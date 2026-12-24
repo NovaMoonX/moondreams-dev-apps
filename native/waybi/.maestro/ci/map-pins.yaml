@@ -22,23 +22,10 @@ appId: dev.moondreams.waybi
 # it (a permission error), and putting it back doesn't bring the listener back.
 - runScript:
     file: scripts/mapPins.js
-- tapOn:
-    id: tab-map
-# The tap on the Map tab sometimes did nothing on the CI emulator and the flow stayed on Sharing (#1780, Dec 24). Tap
-# once more if the map isn't showing after 8 seconds, and list that tap on the PR.
-- extendedWaitUntil:
-    visible:
-      id: map-screen
-    timeout: 8000
-    optional: true
 - runFlow:
-    when:
-      notVisible:
-        id: map-screen
-    commands:
-      - takeScreenshot: second-tap-map-tab
-      - tapOn:
-          id: tab-map
+    file: subflows/tap-tab.yaml
+    env:
+      TAB: map
 - extendedWaitUntil:
     visible: Robin Map
     timeout: 20000

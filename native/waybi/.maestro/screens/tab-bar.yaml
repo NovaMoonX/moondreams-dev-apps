@@ -10,8 +10,10 @@ appId: dev.moondreams.waybi
 - assertVisible: Map
 - assertVisible: Sharing
 - takeScreenshot: 01-map-tab
-- tapOn:
-    id: tab-sharing
+- runFlow:
+    file: ../ci/subflows/tap-tab.yaml
+    env:
+      TAB: sharing
 - extendedWaitUntil:
     visible: Your circles
     timeout: 10000

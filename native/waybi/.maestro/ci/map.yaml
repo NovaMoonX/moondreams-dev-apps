@@ -29,8 +29,10 @@ appId: dev.moondreams.waybi
 - tapOn:
     id: people-sheet-header
 - waitForAnimationToEnd
-- tapOn:
-    id: tab-sharing
+- runFlow:
+    file: subflows/tap-tab.yaml
+    env:
+      TAB: sharing
 - extendedWaitUntil:
     visible: The map shows who you see. This is who sees you.
     timeout: 5000
@@ -76,8 +78,10 @@ appId: dev.moondreams.waybi
     id: tab-places
 - assertNotVisible:
     id: tab-history
-- tapOn:
-    id: tab-sharing
+- runFlow:
+    file: subflows/tap-tab.yaml
+    env:
+      TAB: sharing
 - extendedWaitUntil:
     visible: The map shows who you see. This is who sees you.
     timeout: 5000

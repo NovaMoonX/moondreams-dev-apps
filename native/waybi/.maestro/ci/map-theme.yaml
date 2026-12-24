@@ -12,8 +12,10 @@ appId: dev.moondreams.waybi
 ---
 - runScript:
     file: scripts/mapPins.js
-- tapOn:
-    id: tab-map
+- runFlow:
+    file: subflows/tap-tab.yaml
+    env:
+      TAB: map
 - extendedWaitUntil:
     visible: Robin Map
     timeout: 20000

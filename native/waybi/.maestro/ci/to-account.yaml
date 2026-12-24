@@ -13,8 +13,10 @@ appId: dev.moondreams.waybi
       visible:
         id: tab-sharing
     commands:
-      - tapOn:
-          id: tab-sharing
+      - runFlow:
+          file: subflows/tap-tab.yaml
+          env:
+            TAB: sharing
 - tapOn: Your account
 - extendedWaitUntil:
     visible: Sign out

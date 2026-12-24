@@ -32,8 +32,10 @@ env:
     env:
       PHONE: ${PHONE}
 - runFlow: subflows/past-asks.yaml
-- tapOn:
-    id: tab-sharing
+- runFlow:
+    file: subflows/tap-tab.yaml
+    env:
+      TAB: sharing
 - tapOn: Your account
 # Centred, so the row is clear of the Sign out footer even if a section above it settles after the scroll.
 - scrollUntilVisible:
