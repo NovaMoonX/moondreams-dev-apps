@@ -8,6 +8,12 @@ Everything the owner reports about Waybi, newest first: what she saw, where, wha
 
 Help answer: **Yes** when a person could meet the same thing (with its draft in `help/` once written), **No** when only the build could.
 
+## Dec 24
+
+| When (ET) | What she saw or said                                                                                                                                                                                                                                                  | What changed                                                                                                                                           | Status | Help answer |
+| --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | ------ | ----------- |
+| 4:41 AM   | The status page should only mention what matters, be easy to read, and be rewritten rather than appended to: too much scrolling, too many blocks of text, too many points that don't matter after the moment. "Should be a given for all status pages going forward." | The Waybi status page is rewritten; every app's status page follows `docs/conventions/status-pages.md`, with the rules in a comment at the page's top. | Rule   | No          |
+
 ## Dec 23
 
 | When (ET) | What she saw or said                                                                                                                                                                                                                                                                                                                                                                               | What changed                                                                                                                                                                                                                                                                                                                                    | Status              | Help answer                                               |
