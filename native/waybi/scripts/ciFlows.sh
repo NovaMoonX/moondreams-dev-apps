@@ -162,13 +162,7 @@ flow_shots() {
   { find "$here" -maxdepth 1 -name '*.png'; [ -d "$out" ] && find "$out" -name '*.png' "$@"; } \
     | grep -vE '/(screenshot-[^/]*|01-welcome|02-sign-in|03-home)\.png$' || true
 }
-# Stop starting screens runs 6 minutes before the job's limit (LIMIT_MINUTES, from STARTED in mobile-qa.yml), so a long
-# run ends with its pictures uploaded and the PR comment posted, naming what didn't run. A job cut off at its limit posts
-# nothing (#1801, Dec 24).
-not_run=()
-out_of_time() {
-  [ -n "${STARTED:-}" ] && [ -n "${LIMIT_MINUTES:-}" ] && [ $(( ($(date +%s) - STARTED) / 60 )) -ge $(( LIMIT_MINUTES - 6 )) ]
-}
+source scripts/ciTimeBudget.sh
 # home runs first in both modes whenever any screens flow runs: light then dark back to back from the same start, so a
 # flow that leaks state into the next shows up there first, named, with what was on screen.
 if [ ${#screens[@]} -gt 0 ] && [ -e .maestro/screens/home.yaml ]; then
@@ -308,10 +302,5 @@ if runs live && [ "${LIVE_CLOSED:-false}" = true ]; then
     status=1
   fi
 fi
-if [ ${#not_run[@]} -gt 0 ]; then
-  status=1
-  echo "::error::Out of time: ${#not_run[@]} screens runs didn't start before the ${LIMIT_MINUTES}-minute limit: ${not_run[*]}."
-  mkdir -p "$OUT/screens"
-  echo "Out of time before the ${LIMIT_MINUTES}-minute limit, so these didn't run: ${not_run[*]}." >> "$OUT/screens/failures.txt"
-fi
+report_not_run
 exit "$status"

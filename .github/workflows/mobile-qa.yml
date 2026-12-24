@@ -103,6 +103,10 @@ jobs:
       - name: Check the flows' text selectors
         if: env.RUN == 'true'
         run: bash scripts/maestroLint.sh
+      # Seconds too: a screens run skipped for time must end the checks red, so a PR never merges on unchecked screens.
+      - name: Check the time budget fails a run that skipped screens
+        if: env.RUN == 'true'
+        run: bash scripts/ciTimeBudgetTest.sh
       - uses: actions/setup-node@v4
         if: env.RUN == 'true'
         with:
