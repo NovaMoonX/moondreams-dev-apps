@@ -50,6 +50,11 @@
           }
         }
       },
+      "liveWanted": {
+        "$uid": {
+          ".read": "auth != null && auth.uid === $uid"
+        }
+      },
       "stream": {
         "$uid": {
           ".read": "auth != null && (auth.uid === $uid || (!root.child('waybi/deletions/' + $uid).exists() && ((root.child('waybi/direct/' + $uid + '/' + auth.uid + '/until').isNumber() && root.child('waybi/direct/' + $uid + '/' + auth.uid + '/until').val() > now) || (root.child('waybi/access/' + $uid + '/' + auth.uid + '/stream/via').isString() && root.child('waybi/circles/' + root.child('waybi/access/' + $uid + '/' + auth.uid + '/stream/via').val() + '/members/' + auth.uid).exists() && root.child('waybi/circles/' + root.child('waybi/access/' + $uid + '/' + auth.uid + '/stream/via').val() + '/members/' + $uid + '/level').val() === 'stream' && (!root.child('waybi/circles/' + root.child('waybi/access/' + $uid + '/' + auth.uid + '/stream/via').val() + '/members/' + $uid + '/breakUntil').exists() || root.child('waybi/circles/' + root.child('waybi/access/' + $uid + '/' + auth.uid + '/stream/via').val() + '/members/' + $uid + '/breakUntil').val() <= now)) || (root.child('waybi/access/' + $uid + '/' + auth.uid + '/goLive/via').isString() && root.child('waybi/circles/' + root.child('waybi/access/' + $uid + '/' + auth.uid + '/goLive/via').val() + '/members/' + auth.uid).exists() && root.child('waybi/circles/' + root.child('waybi/access/' + $uid + '/' + auth.uid + '/goLive/via').val() + '/members/' + $uid + '/level').isString() && root.child('waybi/circles/' + root.child('waybi/access/' + $uid + '/' + auth.uid + '/goLive/via').val() + '/members/' + $uid + '/level').val() !== 'nothing' && root.child('waybi/circles/' + root.child('waybi/access/' + $uid + '/' + auth.uid + '/goLive/via').val() + '/members/' + $uid + '/goLive/until').isNumber() && root.child('waybi/circles/' + root.child('waybi/access/' + $uid + '/' + auth.uid + '/goLive/via').val() + '/members/' + $uid + '/goLive/until').val() > now && (!root.child('waybi/circles/' + root.child('waybi/access/' + $uid + '/' + auth.uid + '/goLive/via').val() + '/members/' + $uid + '/breakUntil').exists() || root.child('waybi/circles/' + root.child('waybi/access/' + $uid + '/' + auth.uid + '/goLive/via').val() + '/members/' + $uid + '/breakUntil').val() <= now)))))",
