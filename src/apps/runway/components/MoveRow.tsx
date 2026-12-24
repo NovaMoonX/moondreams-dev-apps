@@ -187,7 +187,7 @@ function MoveRow({
                     key={`${part.name}:${part.finalName}:${index}`}
                     className='flex flex-wrap items-start justify-between gap-x-3 p-3'
                   >
-                    <span className='min-w-0'>
+                    <span className='min-w-0 flex-1'>
                       <span className='block font-medium break-words'>
                         {part.name}
                       </span>

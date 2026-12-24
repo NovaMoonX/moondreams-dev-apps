@@ -13,7 +13,8 @@ export function useIsOutOfView() {
       state.observer?.disconnect();
       state.observer = new IntersectionObserver(
         ([entry]) => setIsOut(entry.intersectionRatio < 0.5),
-        { threshold: 0.5, rootMargin: `0px 0px -${covered}px 0px` },
+        // One pixel more than the bar: at exactly half, the middle of the element is already under it.
+        { threshold: 0.5, rootMargin: `0px 0px -${covered + 1}px 0px` },
       );
       state.observer.observe(node);
     };
