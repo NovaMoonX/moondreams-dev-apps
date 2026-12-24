@@ -321,9 +321,12 @@ export function buildDemands(
   carriesEarlier = false,
 ): Demand[] {
   const planned = new Set(days.map((day) => day.dayKey));
-  const skipBefore = carriesEarlier
-    ? days.reduce((first, day) => Math.min(first, day.on), Infinity)
-    : undefined;
+  const firstDrafted =
+    carriesEarlier && days.length > 0
+      ? days.reduce((first, day) => (compareDays(day, first) < 0 ? day : first))
+      : undefined;
+  const isWalked = (day: { on: number; dayKey: string }) =>
+    firstDrafted !== undefined && compareDays(day, firstDrafted) < 0;
   const moneyOf = (day: { dayKey: string; moneyCents?: Cents }) =>
     dayMoney.get(day.dayKey) ?? day.moneyCents ?? 0;
   const chronological = [...incomeDays]
@@ -360,10 +363,7 @@ export function buildDemands(
         const asks = asked(day);
         const total =
           asks.length === 1 ? asks[0] : asks.reduce((sum, ask) => sum + ask, 0);
-        const cents =
-          skipBefore !== undefined && day.on < skipBefore
-            ? 0
-            : Math.min(total, acc.room);
+        const cents = isWalked(day) ? 0 : Math.min(total, acc.room);
         acc.parts.push({
           day,
           shares: asks.length === 1 ? [cents] : splitAcrossParts(asks, cents),
@@ -412,7 +412,7 @@ export function buildDemands(
   const goalDemands = goals.flatMap((goal) => {
     const parts = getParts(goal);
     return planGoalContributions(goal, chronological, priorDays, {
-      skipBefore,
+      skipBefore: firstDrafted,
       ownDayKeys: planned,
     })
       .filter(({ day }) => planned.has(day.dayKey))
@@ -443,9 +443,7 @@ export function buildDemands(
     ...sharePercentDemands([...envelopeDemands, ...goalDemands], dayMoney),
     ...buildBillDemands(
       planned,
-      skipBefore === undefined
-        ? chronological
-        : chronological.filter((day) => day.on >= skipBefore),
+      chronological.filter((day) => !isWalked(day)),
       bills,
       horizon,
       stance,
@@ -456,7 +454,7 @@ export function buildDemands(
       horizonItems,
       horizon,
       stance,
-      skipBefore,
+      firstDrafted,
     ),
   ];
   return result;
@@ -1207,7 +1205,7 @@ export function planCostShares(
   horizon: number,
   stance: Stance,
   /** A walk's earlier pays already gave what they could (the item holds it), so only the pays from here share what is left. */
-  from = -Infinity,
+  from?: { on: number; dayKey: string },
 ): CostSharePlan[] {
   const { rest } = item;
   if (rest.kind !== 'pays' && rest.kind !== 'onePay') return [];
@@ -1245,12 +1243,14 @@ export function planCostShares(
             ? (getPriorBeat(cost.schedule) ?? -Infinity)
             : -Infinity;
       const needCents = cover.totalCents - cover.coveredCents;
+      const isFrom = (day: IncomeDayRef) =>
+        from === undefined || compareDays(day, from) >= 0;
       const eligible =
-        picked && picked.on >= from && index === 0
+        picked && isFrom(picked) && index === 0
           ? [picked]
           : chronological.filter(
               (day) =>
-                day.on >= from &&
+                isFrom(day) &&
                 day.on > previous &&
                 day.on <= cover.dueOn &&
                 (day.carriesNoShares !== true ||
@@ -1319,7 +1319,7 @@ function buildHorizonDemands(
   items: readonly DraftHorizonInput[],
   horizon: number,
   stance: Stance,
-  from?: number,
+  from?: { on: number; dayKey: string },
 ): Demand[] {
   const nextAfter = (on: number) =>
     chronological.find((day) => day.on > on)?.on ?? Infinity;

@@ -102,7 +102,7 @@ export function planGoalContributions<D extends PaceDay>(
     /** Only days inside it count: one version's stretch of the goal's plan. */
     window?: PaceWindow;
     /** Days before this are not counted: what they gave is already in `heldCents`. */
-    skipBefore?: number;
+    skipBefore?: Pick<PaceDay, 'on' | 'dayKey'>;
     /** Days that ask by the goal's own funding whatever its runs say. */
     ownDayKeys?: ReadonlySet<string>;
   } = {},
@@ -139,8 +139,10 @@ export function planGoalContributions<D extends PaceDay>(
             : calendar
               ? (calendar.get(day.dayKey) ?? 0)
               : getDayAsk(goal.funding, day);
+      const from = options.skipBefore;
       const isSkipped =
-        options.skipBefore !== undefined && day.on < options.skipBefore;
+        from !== undefined &&
+        (day.on < from.on || (day.on === from.on && day.dayKey < from.dayKey));
       const cents = isSkipped ? 0 : isRest ? acc.left : Math.min(ask, acc.left);
       const entry = asks
         ? { day, cents, shares: splitAcrossParts(asks, cents) }

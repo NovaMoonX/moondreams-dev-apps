@@ -9,6 +9,7 @@ import type {
   GoalSealed,
   Priority,
 } from '@apps/runway/types';
+import { getPerPayTake } from '@apps/runway/utils/setAmounts';
 
 export interface ChangedPay {
   dayKey: string;
@@ -36,7 +37,19 @@ export interface ChangedItem {
 /** What is short once the change is made, read over the whole changed plan. */
 export interface ChangeStanding {
   /** What each bill is short by its due day, before the change and after it. */
-  bills: Readonly<Record<string, { beforeCents: Cents; afterCents: Cents }>>;
+  bills: Readonly<
+    Record<
+      string,
+      {
+        beforeCents: Cents;
+        afterCents: Cents;
+        /** What the change newly leaves short of payments not yet due, each with the day its money leaves. */
+        open: readonly { cents: Cents; payOn: number }[];
+      }
+    >
+  >;
+  /** The coming pays that carry shares. */
+  payOns: readonly number[];
   /** Some Must is short after the change, whether or not the change caused it. */
   isMustShort: boolean;
 }
@@ -55,6 +68,8 @@ export interface DescribeChangeInput {
   /** Something comes up short that the lines alone don't show, so nothing is called safe or untouched. */
   isNewlyShort?: boolean;
   standing?: ChangeStanding;
+  /** The dates a take from each pay would cover; without them no take is sized. */
+  takeSpan?: { effectiveFrom: number; effectiveUntil: number | null };
 }
 
 export interface GiveRow {
@@ -98,6 +113,8 @@ export interface ChangeReading {
   priorities: PriorityRow[] | null;
   goalsBehind: GoalBehind[];
   shortCents: Cents;
+  /** What each pay has to find for `shortCents`; a bill's share is split over the pays before it is due. */
+  takeCents: Cents;
   isHidden: boolean;
 }
 
@@ -237,6 +254,7 @@ export function describeGives({
   leadIds,
   isNewlyShort = false,
   standing,
+  takeSpan,
 }: DescribeChangeInput): ChangeReading {
   const empty = {
     gives: [],
@@ -246,6 +264,7 @@ export function describeGives({
     priorities: null,
     goalsBehind: [],
     shortCents: 0,
+    takeCents: 0,
     isHidden,
   };
   if (isHidden)
@@ -270,15 +289,29 @@ export function describeGives({
     changed[0];
   const date = formatDateOrdinalUTC(first.on);
   const isOnePay = scope.kind === 'onePay';
-  const billShortCents = Object.entries(standing?.bills ?? {}).reduce(
-    (sum, [id, { beforeCents, afterCents }]) =>
-      id === subject?.itemId || items[id]?.priority === 'must'
-        ? sum + Math.max(0, afterCents - beforeCents)
-        : sum,
+  const ownBills = Object.entries(standing?.bills ?? {}).filter(
+    ([id]) => id === subject?.itemId || items[id]?.priority === 'must',
+  );
+  const billShortCents = ownBills.reduce(
+    (sum, [, { beforeCents, afterCents }]) =>
+      sum + Math.max(0, afterCents - beforeCents),
     0,
   );
-  const shortCents =
-    getShort(first, items, subject?.itemId ?? null) + billShortCents;
+  const lineShortCents = getShort(first, items, subject?.itemId ?? null);
+  const shortCents = lineShortCents + billShortCents;
+  const takeCents =
+    takeSpan === undefined
+      ? 0
+      : lineShortCents +
+        getPerPayTake(
+          ownBills.flatMap(([, bill]) => bill.open),
+          (standing?.payOns ?? []).filter(
+            (on) =>
+              on >= takeSpan.effectiveFrom &&
+              (takeSpan.effectiveUntil === null ||
+                on < takeSpan.effectiveUntil),
+          ),
+        );
   const every = (subject && items[subject.itemId]?.every) || WORDS.every.pay;
   const rows = toRows(first, items);
   const own = subject ? findLine(first, subject.itemId) : null;
@@ -559,6 +592,7 @@ export function describeGives({
     priorities: subject === null && payDelta < 0 ? getPriorities() : null,
     goalsBehind,
     shortCents,
+    takeCents,
     isHidden,
   };
 }

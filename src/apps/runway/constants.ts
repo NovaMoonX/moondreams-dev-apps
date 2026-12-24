@@ -1187,6 +1187,7 @@ export const RECORD_WORDS = {
 export const SET_AMOUNTS_WORDS = {
   title: 'Set the amounts',
   lead: (need: string) => `Cover ${need}`,
+  leadPerPay: (need: string) => `Cover ${need} each pay`,
   amountFor: (name: string) => `Amount from ${name}`,
   typeFor: (name: string) => `Type the amount from ${name}`,
   wasNow: (was: string, now: string) => `${was} → ${now}`,

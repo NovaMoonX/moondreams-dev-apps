@@ -49,6 +49,7 @@ import {
   selectSettledKey,
   selectStance,
   type DraftView,
+  selectComingDays,
 } from '@apps/runway/store/selectors/runwaySelectors';
 import { selectBillFillFacts } from '@apps/runway/store/selectors/billFillSelectors';
 import type { ChangeStanding } from '@apps/runway/utils/describeChange';
@@ -918,8 +919,24 @@ export function previewStanding(
   const lookaheads = { before: selectLookahead(state, today), after: walked };
   const read = (source: RootState, lookahead: Lookahead) => {
     const { isReady, bills, shorts } = readBillShorts(source, today, lookahead);
+    const payments = selectBillFillFacts(source, today, lookahead).payments;
     return {
       isReady,
+      open: shorts.flatMap((short) => {
+        const payment = payments[short.itemId]?.find(
+          (entry) => entry.dueOn === short.openDueOn,
+        );
+        return payment && payment.payOn > today
+          ? [
+              {
+                itemId: short.itemId,
+                dueOn: short.openDueOn,
+                payOn: payment.payOn,
+                cents: short.shortCents,
+              },
+            ]
+          : [];
+      }),
       musts: new Set(
         bills
           .filter(({ version }) => version.payload.priority === 'must')
@@ -946,9 +963,24 @@ export function previewStanding(
         {
           beforeCents: before.cents[id] ?? 0,
           afterCents: after.cents[id] ?? 0,
+          open: after.open
+            .filter((entry) => entry.itemId === id)
+            .map(({ dueOn, payOn, cents }) => ({
+              payOn,
+              cents: Math.max(
+                0,
+                cents -
+                  (before.open.find(
+                    (other) => other.itemId === id && other.dueOn === dueOn,
+                  )?.cents ?? 0),
+              ),
+            })),
         },
       ]),
     ),
+    payOns: selectComingDays(layered, today)
+      .filter((day) => day.carriesNoShares !== true)
+      .map((day) => day.on),
     // Nothing is called covered before the money has been read.
     isMustShort:
       !after.isReady ||

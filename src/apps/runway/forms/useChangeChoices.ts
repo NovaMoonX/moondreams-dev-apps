@@ -208,19 +208,20 @@ export function useChangeChoices({
   /** The places, asked to cover the short figure the preview leads with when the change leaves one. */
   const askElsewhere = () => {
     if (settledJson === null || span?.kind !== 'version') return elsewhere;
-    const { shortCents } = describeGives({
+    const { takeCents } = describeGives({
       pays: basePays,
       items: changedItems,
       subject: kind === 'payLine' ? null : { itemId, name: '' },
       scope: { kind: 'onward' },
       isHidden: false,
+      takeSpan: span,
       standing: previewStanding(
         store.getState(),
         today,
         JSON.parse(settledJson) as PreviewChange,
       ),
     });
-    return listElsewhere(shortCents);
+    return listElsewhere(takeCents);
   };
 
   // A take the new dates leave no room for is kept, but not written.

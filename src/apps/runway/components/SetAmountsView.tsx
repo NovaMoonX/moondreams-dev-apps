@@ -230,7 +230,9 @@ function SetAmountsView({
     <div className='space-y-4'>
       <p className='text-muted-foreground text-sm'>
         <MaskedText>
-          {SET_AMOUNTS_WORDS.lead(formatCentsShort(need))}
+          {(isPerPay ? SET_AMOUNTS_WORDS.leadPerPay : SET_AMOUNTS_WORDS.lead)(
+            formatCentsShort(need),
+          )}
         </MaskedText>
       </p>
       {status.isShort && status.target > 0 && (

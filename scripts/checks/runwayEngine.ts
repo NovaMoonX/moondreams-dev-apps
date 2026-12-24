@@ -6019,7 +6019,12 @@ const version = (
       run(weeks, {
         horizonItems: [
           { ...wedding, rest: { kind: 'outside' as const } },
-          { ...wedding, id: 'w2', rest: { kind: 'pays' as const } },
+          {
+            ...wedding,
+            id: 'w2',
+            rest: { kind: 'pays' as const },
+            heldCents: 143_000,
+          },
           {
             ...wedding,
             id: 'w3',
@@ -6028,7 +6033,7 @@ const version = (
         ],
       }).horizonShort,
       [],
-      'outside items, outside costs and pays items add nothing',
+      'outside items, outside costs and covered pays items add nothing',
     );
 
     const pick = weekly[5];

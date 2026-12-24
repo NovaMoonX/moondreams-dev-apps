@@ -360,7 +360,8 @@ assert.deepEqual(
 // Essentials are covered only when no Must is short after the change, old shortfalls included.
 const quiet = [pay(0, [{ itemId: 'dining', was: 100, now: 200 }])];
 const safeWith = (isMustShort: boolean) =>
-  read(quiet, DINING, { standing: { bills: {}, isMustShort } }).safe;
+  read(quiet, DINING, { standing: { bills: {}, payOns: [], isMustShort } })
+    .safe;
 assert.ok(safeWith(false).includes('Every essential stays covered'));
 assert.ok(!safeWith(true).includes('Every essential stays covered'));
 
@@ -389,7 +390,8 @@ const readBill = (afterCents: number) =>
   read(shared, RENT, {
     items: billItems,
     standing: {
-      bills: { rent: { beforeCents: 0, afterCents } },
+      bills: { rent: { beforeCents: 0, afterCents, open: [] } },
+      payOns: [],
       isMustShort: afterCents > 0,
     },
   });

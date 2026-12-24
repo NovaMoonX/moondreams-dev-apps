@@ -280,6 +280,23 @@ export const suggestByPriority = (
       { amounts: {}, left: Math.max(0, need) },
     ).amounts;
 
+/** The least amount from every pay that finds each shortfall from the pays on or before its pay-on day; one with no pay left asks nothing. */
+export const getPerPayTake = (
+  shorts: readonly { cents: Cents; payOn: number }[],
+  payOns: readonly number[],
+): Cents =>
+  [...shorts]
+    .sort((a, b) => a.payOn - b.payOn)
+    .reduce<{ take: Cents; total: Cents }>(
+      (acc, { cents, payOn }) => {
+        const count = payOns.filter((on) => on <= payOn).length;
+        if (count === 0) return acc;
+        const total = acc.total + cents;
+        return { take: Math.max(acc.take, Math.ceil(total / count)), total };
+      },
+      { take: 0, total: 0 },
+    ).take;
+
 export const lowerByTake = (plannedCents: Cents, take: Cents): Cents =>
   Math.max(0, plannedCents - take);
 
