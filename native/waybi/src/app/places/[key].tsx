@@ -24,7 +24,7 @@ import { useUnits } from '@/lib/useUnits';
 import { CircleSwitches } from '@/places/CircleSwitches';
 import { circlesLine, Group, SwitchRow } from '@/places/parts';
 import { PlaceMap } from '@/places/PlaceMap';
-import { sizeLabel, type VisiblePlace } from '@/places/placeModel';
+import { isSpotLine, sizeLabel, type VisiblePlace } from '@/places/placeModel';
 import { type PlacesView, usePlaces } from '@/places/usePlaces';
 import { usePutInCircle } from '@/places/usePutInCircle';
 
@@ -336,8 +336,15 @@ export default function PlaceScreen() {
         >
           {place.name}
         </Text>
+        {/* Long-press copies the address, or the map numbers when nothing near the pin has a name. */}
         <Text
           testID='place-address'
+          selectable={Boolean(place.address)}
+          accessibilityLabel={
+            isSpotLine(place.address)
+              ? `Map position, latitude and longitude: ${place.address}`
+              : undefined
+          }
           className='text-foreground font-sans text-[15px]'
         >
           {place.address || 'No street address. The map shows where it is.'}
