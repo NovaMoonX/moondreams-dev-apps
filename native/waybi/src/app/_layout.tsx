@@ -118,6 +118,7 @@ function Routes() {
         <Stack.Screen name='places/yours' />
         <Stack.Screen name='places/[key]' />
         <Stack.Screen name='tracking' />
+        <Stack.Screen name='history-map' />
         <Stack.Screen name='location-ask' />
         <Stack.Screen name='location-needed' />
         <Stack.Screen name='notify-ask' />

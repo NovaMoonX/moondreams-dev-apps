@@ -192,6 +192,24 @@ await check(
   },
 );
 
+await check(
+  "the owner's day keeps each trip's route, and the copy others read never does",
+  async () => {
+    const db = memory(NY);
+    const midnight = Date.UTC(2026, 11, 22, 5);
+    workday(db, midnight);
+    await updateHistory(db.store, 'kai', midnight + 17 * HOUR);
+    const own = db.days.get('2026-12-22')!.entries.find((e) => e.kind === 'trip');
+    assert.ok(own?.kind === 'trip' && (own.route?.length ?? 0) >= 2, 'the owner sees the drive');
+    const seen = db.shared.get('2026-12-22')!.entries;
+    assert.ok(seen.some((e) => e.kind === 'trip'), 'others still see that there was a drive');
+    assert.ok(
+      seen.every((e) => !('route' in e)),
+      'but not the way it went (routes for Live and On the map viewers come with their own rule)',
+    );
+  },
+);
+
 await check('the next upload only works out days with new points', async () => {
   const db = memory(NY);
   const d1 = Date.UTC(2026, 11, 21, 5);

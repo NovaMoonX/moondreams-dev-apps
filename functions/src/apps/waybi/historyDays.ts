@@ -250,6 +250,17 @@ export function cutBreaks(
   return out;
 }
 
+/**
+ * The copy others read never carries a trip's route: the owner asked for routes only for people who see them Live or
+ * On the map (Dec 23), which needs its own reader rule, and a route cut at a break would still show where they went.
+ */
+export const withoutRoutes = (entries: DayEntry[]): DayEntry[] =>
+  entries.map((entry) => {
+    if (entry.kind !== 'trip') return entry;
+    const { route: _route, ...rest } = entry;
+    return rest;
+  });
+
 const breakSpans = (breaks: BreakInterval[]) =>
   breaks.map(({ startMs, endMs }) => [startMs, endMs] as const);
 
@@ -279,7 +290,7 @@ export async function shareDays(
       if (day === null) continue;
       await store.writeSharedDay(uid, key, {
         ...day,
-        entries: cutBreaks(day.entries, breakSpans(breaks), nowMs),
+        entries: withoutRoutes(cutBreaks(day.entries, breakSpans(breaks), nowMs)),
       });
     }
     const again = await store.readBreaks(uid);

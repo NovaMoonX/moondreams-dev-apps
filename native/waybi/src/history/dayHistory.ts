@@ -33,7 +33,15 @@ export type Trip = {
   distanceM: number;
   /** Still going: on the move now, with a point in the last few minutes. */
   ongoing: boolean;
+  /**
+   * The way they went, from where they left to where they got, thinned to at most ROUTE_MAX_POINTS (routeOf). Only
+   * the owner's own day has it: the copy others read leaves it out (historyDays.ts, shareDays).
+   */
+  route?: RoutePoint[];
 };
+
+/** One point of a trip's route: where, and when, so the map can show the time along it. */
+export type RoutePoint = { lat: number; lon: number; atMs: number };
 
 /** Time with no points (tracking off, the phone off or out of signal): where they were isn't known. */
 export type Unknown = { kind: 'unknown'; fromMs: number; toMs: number };
@@ -50,6 +58,10 @@ export const LEAVE_RADIUS_M = 100;
 export const GAP_MS = 30 * 60 * 1000;
 /** A trip with no point for this long is no longer ongoing (the core's silence rule). */
 export const MOVING_SILENCE_MS = 10 * 60 * 1000;
+/** A route keeps a point only where leaving it out would move the line more than this (about a street's width). */
+export const ROUTE_TOLERANCE_M = 15;
+/** The most points one trip's route keeps, so a long drive stays small to store and draw. */
+export const ROUTE_MAX_POINTS = 150;
 
 const EARTH_M = 6_371_000;
 const rad = (deg: number) => (deg * Math.PI) / 180;
@@ -70,12 +82,12 @@ export function distanceM(
 // While walking the points: the entry being built, with its last point, and the finished ones.
 type Open =
   | { kind: 'stop'; place: KeptPoint; fromMs: number; last: KeptPoint }
-  | { kind: 'trip'; fromMs: number; distanceM: number; last: KeptPoint };
+  | { kind: 'trip'; fromMs: number; distanceM: number; last: KeptPoint; path: KeptPoint[] };
 type Walk = { done: DayEntry[]; open: Open | null };
 
 const openFor = (p: KeptPoint): Open =>
   p.reason === 'MOVING'
-    ? { kind: 'trip', fromMs: p.atMs, distanceM: 0, last: p }
+    ? { kind: 'trip', fromMs: p.atMs, distanceM: 0, last: p, path: [p] }
     : { kind: 'stop', place: p, fromMs: p.atMs, last: p };
 
 const close = (open: Open, toMs: number): DayEntry =>
@@ -93,6 +105,7 @@ const close = (open: Open, toMs: number): DayEntry =>
         toMs,
         distanceM: open.distanceM,
         ongoing: false,
+        route: routeOf(open.path),
       };
 
 function step(walk: Walk, p: KeptPoint): Walk {
@@ -109,6 +122,8 @@ function step(walk: Walk, p: KeptPoint): Walk {
   }
   if (open.kind === 'trip') {
     const distance = open.distanceM + distanceM(open.last, p);
+    // The path is this walk's own array, so it grows in place (a long drive has thousands of points).
+    open.path.push(p);
     if (p.reason === 'MOVING')
       return { done, open: { ...open, distanceM: distance, last: p } };
     // A STOP ends the trip where they got there; any other still point means the trip ended unrecorded there.
@@ -121,7 +136,8 @@ function step(walk: Walk, p: KeptPoint): Walk {
     done.push(close(open, p.atMs));
     return {
       done,
-      open: { kind: 'trip', fromMs: p.atMs, distanceM: away, last: p },
+      // The route starts where they left from.
+      open: { kind: 'trip', fromMs: p.atMs, distanceM: away, last: p, path: [{ ...open.place, atMs: open.last.atMs }, p] },
     };
   }
   // A STOP or a fresh START somewhere else: they moved without a recorded trip (a short walk, tracking restarted).
@@ -154,6 +170,7 @@ const joinShortStops = (entries: DayEntry[]): DayEntry[] =>
       toMs: entry.toMs,
       distanceM: prevPrev.distanceM + entry.distanceM,
       ongoing: entry.ongoing,
+      route: routeOf([...(prevPrev.route ?? []), ...(entry.route ?? [])]),
     };
     return [...out.slice(0, -2), joined];
   }, []);
@@ -200,6 +217,54 @@ export function readDay(
             { kind: 'unknown', fromMs: open.last.atMs, toMs: end },
           ];
   return joinShortStops([...done, ...last]);
+}
+
+// How far `p` is from the line a to b, in metres, on a flat map around a (fine at a trip's scale).
+function offLineM(p: { lat: number; lon: number }, a: { lat: number; lon: number }, b: { lat: number; lon: number }): number {
+  const k = Math.cos(rad(a.lat));
+  const x = (q: { lon: number }) => rad(q.lon - a.lon) * k * EARTH_M;
+  const y = (q: { lat: number }) => rad(q.lat - a.lat) * EARTH_M;
+  const [bx, by, px, py] = [x(b), y(b), x(p), y(p)];
+  const len2 = bx * bx + by * by;
+  const t = len2 === 0 ? 0 : Math.max(0, Math.min(1, (px * bx + py * by) / len2));
+  return Math.hypot(px - t * bx, py - t * by);
+}
+
+// Douglas-Peucker: keeps the first and last points, and any point the line would miss by more than `toleranceM`.
+function thin<T extends { lat: number; lon: number }>(points: T[], toleranceM: number): T[] {
+  if (points.length <= 2) return points;
+  const keep = new Array<boolean>(points.length).fill(false);
+  keep[0] = keep[points.length - 1] = true;
+  const spans: [number, number][] = [[0, points.length - 1]];
+  while (spans.length > 0) {
+    const [from, to] = spans.pop()!;
+    let far = -1;
+    let farM = toleranceM;
+    for (let i = from + 1; i < to; i++) {
+      const m = offLineM(points[i], points[from], points[to]);
+      if (m > farM) [far, farM] = [i, m];
+    }
+    if (far !== -1) {
+      keep[far] = true;
+      spans.push([from, far], [far, to]);
+    }
+  }
+  return points.filter((_, i) => keep[i]);
+}
+
+/**
+ * A trip's route from its points: lines thinned to a street's width, then more if it's still over ROUTE_MAX_POINTS,
+ * with places to 5 decimals (about a metre).
+ */
+export function routeOf(points: { lat: number; lon: number; atMs: number }[]): RoutePoint[] {
+  let tolerance = ROUTE_TOLERANCE_M;
+  let route = thin(points, tolerance);
+  while (route.length > ROUTE_MAX_POINTS) {
+    tolerance *= 2;
+    route = thin(points, tolerance);
+  }
+  const round = (n: number) => Math.round(n * 1e5) / 1e5;
+  return route.map((q) => ({ lat: round(q.lat), lon: round(q.lon), atMs: q.atMs }));
 }
 
 /**

@@ -4,7 +4,7 @@
 // The app has no test runner, so this runs the pure functions with Node's type stripping. Run: npm run -s history:check
 import assert from 'node:assert/strict';
 
-import { readDay, tripSummary } from '../src/history/dayHistory.ts';
+import { distanceM, readDay, ROUTE_MAX_POINTS, routeOf, tripSummary } from '../src/history/dayHistory.ts';
 
 const DAY0 = Date.UTC(2026, 11, 22, 5, 0, 0); // midnight in New York
 const DAY1 = DAY0 + 24 * 60 * 60 * 1000;
@@ -38,6 +38,32 @@ const commute = [
 const kinds = (day) => day.map((e) => e.kind);
 
 const cases = [
+  ['a trip keeps its route, from where they left to where they got, in order', () => {
+    const day = readDay(commute, DAY0, DAY1, at(21));
+    const route = day[1].route;
+    assert.ok(route.length >= 2, `a route of at least two points, got ${route.length}`);
+    assert.ok(distanceM(route[0], HOME) < 20, 'it starts at home');
+    assert.ok(distanceM(route.at(-1), WORK) < 20, 'it ends at work');
+    assert.ok(route.every((q, i) => i === 0 || q.atMs >= route[i - 1].atMs), 'its times only go forward');
+    assert.ok(route.length <= 3, `a straight drive needs only its ends and a few points, got ${route.length}`);
+  }],
+  ['a route keeps its turns and drops points along a straight line', () => {
+    const corner = { lat: HOME.lat, lon: WORK.lon };
+    const pts = [
+      ...Array.from({ length: 20 }, (_, i) => ({ ...between(HOME, corner, i / 19), atMs: i * MIN })),
+      ...Array.from({ length: 20 }, (_, i) => ({ ...between(corner, WORK, (i + 1) / 20), atMs: (20 + i) * MIN })),
+    ];
+    const route = routeOf(pts);
+    assert.equal(route.length, 3, `start, the corner and the end, got ${route.length}`);
+    assert.ok(distanceM(route[1], corner) < 5, 'the corner stays');
+  }],
+  ['a long winding drive is thinned to the most a route keeps', () => {
+    const pts = Array.from({ length: 5000 }, (_, i) => ({ lat: 40 + i * 0.0002, lon: -74 + (i % 2) * 0.001, atMs: i * 1000 }));
+    const route = routeOf(pts);
+    assert.ok(route.length <= ROUTE_MAX_POINTS && route.length >= 2, `at most ${ROUTE_MAX_POINTS}, got ${route.length}`);
+    assert.equal(route[0].atMs, 0);
+    assert.equal(route.at(-1).atMs, 4999 * 1000);
+  }],
   ['a commute reads home, trip, work, trip, home, with the arrival times', () => {
     const day = readDay(commute, DAY0, DAY1, at(21));
     assert.deepEqual(kinds(day), ['stop', 'trip', 'stop', 'trip', 'stop']);
@@ -65,6 +91,13 @@ const cases = [
     const shop = day.at(-3);
     assert.equal(shop.fromMs, at(10, 8));
     assert.equal(shop.toMs, at(10, 18));
+  }],
+  ['two trips joined at a light keep one route through the light', () => {
+    const points = [...still(at(8), at(9), HOME), ...trip(at(9), HOME, SHOP, 6).slice(0, 7), ...trip(at(9, 8), SHOP, WORK, 6)];
+    const day = readDay(points, DAY0, DAY1, at(12));
+    const trips = day.filter((e) => e.kind === 'trip');
+    assert.equal(trips.length, 1);
+    assert.ok(distanceM(trips[0].route[0], HOME) < 20 && distanceM(trips[0].route.at(-1), WORK) < 20);
   }],
   ['a two-minute stop at a light joins two trips into one', () => {
     const light = between(HOME, WORK, 0.5);

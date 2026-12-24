@@ -24,6 +24,27 @@ appId: dev.moondreams.waybi
     visible: 'Unnamed spot.*'
     timeout: 10000
 - takeScreenshot: history-yesterday
+# Yesterday on one map, full screen: four routes, two of them on the same roads for a stretch; then one trip picked,
+# drawn on top with its start and end times while the others fade.
+- tapOn:
+    id: history-map-card
+- extendedWaitUntil:
+    visible:
+      id: history-map
+    timeout: 10000
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: history-map-day
+- tapOn:
+    id: history-map-trip-5
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: history-map-trip
+- tapOn: Back
+- extendedWaitUntil:
+    visible:
+      id: history-screen
+    timeout: 10000
 - tapOn:
     id: tab-map
 - extendedWaitUntil:
