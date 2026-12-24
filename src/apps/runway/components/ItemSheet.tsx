@@ -1,6 +1,7 @@
 import PutOffRow from '@apps/runway/components/PutOffRow';
 import { canPutOff } from '@apps/runway/utils/putOff';
 import {
+  Fragment,
   useMemo,
   useRef,
   useState,
@@ -16,6 +17,7 @@ import {
   Calculator,
   Check,
   Ellipsis,
+  TriangleAlert,
   FolderOpen,
   ListChecks,
   HandCoins,
@@ -108,7 +110,7 @@ import NextFillRow from '@apps/runway/components/NextFillRow';
 import BillFillRow from '@apps/runway/components/BillFillRow';
 import { MaskedText } from '@apps/runway/components/MaskedText';
 import BillFillView from '@apps/runway/components/BillFillView';
-import { getBillFill } from '@apps/runway/utils/billFill';
+import { describePaidSources, getBillFill } from '@apps/runway/utils/billFill';
 import {
   describeLateBill,
   getLateBillSplit,
@@ -207,7 +209,7 @@ import {
   useForgetBillMatch,
 } from '@apps/runway/hooks/useAutoPay';
 import BillNoticeCard from '@apps/runway/components/BillNoticeCard';
-import { useBillPaid, useMarkFreeChange } from '@apps/runway/hooks/useBillPaid';
+import { useBillPaid, useMarkEffect } from '@apps/runway/hooks/useBillPaid';
 import { useIsSelfPaying } from '@apps/runway/hooks/useSelfPaying';
 import { useHoldsUndo } from '@apps/runway/hooks/useHoldsUndo';
 import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
@@ -754,7 +756,7 @@ function ItemSheet({
   const isSelfPaying = useIsSelfPaying(itemId, payment?.dueOn ?? null, today);
   const isAutopayBill = useIsSelfPaying(itemId, null, today);
   const billCover = useAppSelector(selectBillCover);
-  const owedChangeCents = useMarkFreeChange(itemId, owed?.dueOn ?? null);
+  const owedEffect = useMarkEffect(itemId, owed?.dueOn ?? null);
   const lateSplit = payment
     ? getLateBillSplit(billPayments ?? [], lateDueOns, payment.dueOn, today)
     : null;
@@ -1960,19 +1962,28 @@ function ItemSheet({
   };
   const openHistory = () => goTo('history');
 
-  const getMarkPaidSub = (due: NonNullable<typeof payment>) => {
-    if (paidWithCard !== null) return CARD_WORDS.chargedTo(paidWithCard);
-    if (owedPaid.needsAmount) return undefined;
-    // What the mark does to Free to Spend, which the confirm says too.
-    const changeCents = owedChangeCents;
-    if (changeCents === 0) return undefined;
-    const change = formatCentsShort(Math.abs(changeCents));
-    if (changeCents > 0) return mask(ITEM_SHEET_R2_WORDS.freeUpText(change));
-    return mask(
-      due.dueOn > today
-        ? ITEM_SHEET_R2_WORDS.paidTodayFromFreeText(change)
-        : ITEM_SHEET_R2_WORDS.paidFromFreeText(change),
-    );
+  /** The line under Mark paid, one entry for each part that may start a new line. */
+  const getMarkPaidSub = (due: NonNullable<typeof payment>): string[] => {
+    if (paidWithCard !== null) return [CARD_WORDS.chargedTo(paidWithCard)];
+    if (owedPaid.needsAmount || owedEffect === null) return [];
+    const { freeChangeCents } = owedEffect;
+    const sources = describePaidSources(owedEffect, formatCentsShort, {
+      isFreeSaid: true,
+    });
+    if (sources.length === 0) {
+      if (freeChangeCents === 0) return [];
+      const change = formatCentsShort(Math.abs(freeChangeCents));
+      return [
+        freeChangeCents > 0
+          ? ITEM_SHEET_R2_WORDS.freeUpText(change)
+          : ITEM_SHEET_R2_WORDS.paidFromFreeText(change),
+      ];
+    }
+    const [first, ...others] = sources;
+    return [
+      due.dueOn > today ? ITEM_SHEET_R2_WORDS.ifPaidToday(first) : first,
+      ...others,
+    ];
   };
   const forget = async () => {
     const isConfirmed = await confirm({
@@ -1984,6 +1995,12 @@ function ItemSheet({
   };
 
   const ownHero = getOwnHero();
+  const markPaidSub = owed ? getMarkPaidSub(owed) : [];
+  // Once a later payment is paid past a late one, "next" would name the paid one.
+  const paidPastLateLabel =
+    oldestLate && payment?.paid && payment.dueOn > oldestLate.dueOn
+      ? formatDateOrdinalUTC(payment.dueOn)
+      : null;
   const quick =
     quickChange ?? (figureLabel === undefined ? ownQuick : undefined);
   const isPlainEdit =
@@ -2068,11 +2085,17 @@ function ItemSheet({
               : 'text-foreground',
           )}
         >
+          {isLateShort(lateSplit) && (
+            <TriangleAlert
+              className='mr-1.5 inline-block h-4 w-4 align-[-3px]'
+              aria-hidden='true'
+            />
+          )}
           <MaskedText>{describeLateBill(lateSplit)}</MaskedText>
         </p>
       )}
       <SheetHead
-        label={figureLabel ?? ownHero.label}
+        label={paidPastLateLabel ?? figureLabel ?? ownHero.label}
         figure={figure ?? ownHero.figure}
         suffix={figureSuffix}
         fact={fact ?? ownHero.fact}
@@ -2137,26 +2160,18 @@ function ItemSheet({
               ? LATE_BILL_WORDS.markPaid(formatDateOrdinalUTC(oldestLate.dueOn))
               : CHECKLIST_WORDS.markPaid}
           </Button>
-          {getMarkPaidSub(owed) !== undefined && (
+          {markPaidSub.length > 0 && (
             <p className='text-muted-foreground text-center text-[13px]'>
-              {getMarkPaidSub(owed)}
+              {markPaidSub.map((part, index) => (
+                <Fragment key={part}>
+                  {index > 0 && ' '}
+                  <span className='inline-block'>
+                    {mask(part)}
+                    {index < markPaidSub.length - 1 && ','}
+                  </span>
+                </Fragment>
+              ))}
             </p>
-          )}
-          {laterDueOn !== null && (
-            <Button
-              type='button'
-              variant='tertiary'
-              className='w-full'
-              disabled={paid.isBusy}
-              onClick={() => {
-                if (paid.needsAmount) setIsAskingLaterPaid(true);
-                else void paid.mark();
-              }}
-            >
-              {LATE_BILL_WORDS.markPaidInstead(
-                formatDateOrdinalUTC(laterDueOn),
-              )}
-            </Button>
           )}
         </div>
       )}
@@ -2379,6 +2394,18 @@ function ItemSheet({
           open={openedAccount}
           onChange={setOpenedAccount}
         />
+        {hasBillRow && laterDueOn !== null && !owedPaid.isPaid && (
+          <ActionRow
+            isGrouped
+            icon={<Check />}
+            label={LATE_BILL_WORDS.markPaid(formatDateOrdinalUTC(laterDueOn))}
+            isDisabled={paid.isBusy}
+            onClick={() => {
+              if (paid.needsAmount) setIsAskingLaterPaid(true);
+              else void paid.mark();
+            }}
+          />
+        )}
         {hasBillRow && paid.isPaid && (
           <ActionRow
             isGrouped

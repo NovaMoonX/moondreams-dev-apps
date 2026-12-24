@@ -75,8 +75,8 @@ const byNewest =
 const isArrival = (entry: ItemMoneyEntry) =>
   entry.kind === 'start' || entry.kind === 'pay';
 
-/** Oldest first. Two devices' clocks can disagree, so money out that would take the total below nothing waits for that day's next money in. */
-const keepAboveNothing = (
+/** Oldest first. Two devices' clocks can disagree on a bill, so money out that would take it below nothing waits, and holds back later money out, when that day's later money in covers it. */
+const waitForCover = (
   oldest: readonly ItemMoneyEntry[],
   openingCents: Cents,
 ): ItemMoneyEntry[] =>
@@ -87,19 +87,31 @@ const keepAboveNothing = (
   }>(
     ({ done, waiting, held }, entry, index) => {
       const isDayEnd = oldest[index + 1]?.on !== entry.on;
-      const queue = entry.cents > 0 ? [entry, ...waiting] : [...waiting, entry];
-      return queue.reduce(
+      const laterInCents = oldest
+        .slice(index + 1)
+        .filter((next) => next.on === entry.on && next.cents > 0)
+        .reduce((sum, next) => sum + next.cents, 0);
+      const isWaiting =
+        entry.cents < 0 &&
+        (waiting.length > 0 ||
+          (held + entry.cents < 0 && held + entry.cents + laterInCents >= 0));
+      const queued = isWaiting ? [...waiting, entry] : waiting;
+      const taken = isWaiting ? done : [...done, entry];
+      const heldNext = isWaiting ? held : held + entry.cents;
+      const released = queued.reduce(
         (acc, next) => {
-          if (!isDayEnd && next.cents < 0 && acc.held + next.cents < 0)
-            acc.waiting.push(next);
+          const isHeldBack =
+            !isDayEnd && (acc.waiting.length > 0 || acc.held + next.cents < 0);
+          if (isHeldBack) acc.waiting.push(next);
           else {
             acc.done.push(next);
             acc.held += next.cents;
           }
           return acc;
         },
-        { done, waiting: [] as ItemMoneyEntry[], held },
+        { done: taken, waiting: [] as ItemMoneyEntry[], held: heldNext },
       );
+      return released;
     },
     { done: [], waiting: [], held: openingCents },
   ).done;
@@ -296,18 +308,11 @@ export function collectItemMoney(
   return result;
 }
 
-/** Each entry with what the item held after it, worked back from what it holds now, so the newest row always matches the item's figure however far back the list is cut. */
-export function withHeldAfter(
-  entries: readonly ItemMoneyEntry[],
+const toRows = (
+  newest: readonly ItemMoneyEntry[],
   heldNowCents: Cents,
-): ItemMoneyRow[] {
-  const openingCents =
-    heldNowCents - entries.reduce((sum, entry) => sum + entry.cents, 0);
-  const newest = keepAboveNothing(
-    [...entries].reverse(),
-    openingCents,
-  ).reverse();
-  return newest.reduce<{ rows: ItemMoneyRow[]; held: Cents }>(
+): ItemMoneyRow[] =>
+  newest.reduce<{ rows: ItemMoneyRow[]; held: Cents }>(
     (acc, entry) => {
       acc.rows.push({ ...entry, heldAfterCents: acc.held });
       acc.held -= entry.cents;
@@ -315,6 +320,20 @@ export function withHeldAfter(
     },
     { rows: [], held: heldNowCents },
   ).rows;
+
+/** Each entry with what the item held after it, worked back from what it holds now, so the newest row always matches the item's figure however far back the list is cut. Only a bill's day is ever reordered. */
+export function withHeldAfter(
+  entries: readonly ItemMoneyEntry[],
+  heldNowCents: Cents,
+  isBill = false,
+): ItemMoneyRow[] {
+  if (!isBill) return toRows(entries, heldNowCents);
+  const openingCents =
+    heldNowCents - entries.reduce((sum, entry) => sum + entry.cents, 0);
+  return toRows(
+    waitForCover([...entries].reverse(), openingCents).reverse(),
+    heldNowCents,
+  );
 }
 
 /** The rows with one row for whatever days summed away (a closing) did, placed where those days fall, so every total adds up to the item's figure. */
@@ -328,7 +347,7 @@ export function withBroughtForward(
   if (before === null || gap === 0) return [...rows];
   const olderAt = rows.findIndex((row) => row.on < before);
   const cut = olderAt === -1 ? rows.length : olderAt;
-  return withHeldAfter(
+  return toRows(
     [
       ...rows.slice(0, cut),
       {

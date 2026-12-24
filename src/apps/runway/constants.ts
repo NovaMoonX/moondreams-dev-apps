@@ -3455,7 +3455,6 @@ export const LATE_BILL_WORDS = {
   startIn: 'Held when you started',
   markPaid: (date: string) => `Mark ${date} paid`,
   markPaidTitle: (date: string) => `Mark ${date} paid?`,
-  markPaidInstead: (date: string) => `Mark ${date} paid instead`,
   notPaid: (date: string) => `Mark ${date} not paid`,
 } as const;
 
@@ -3795,28 +3794,21 @@ export const ITEM_SHEET_R2_WORDS = {
   freeUpText: (amount: string) => `Free to Spend goes up ${amount}`,
   freeDownText: (amount: string) => `Free to Spend goes down ${amount}`,
   unheldText: (dates: string, isOne: boolean) =>
-    `${dates} ${isOne ? 'stays' : 'stay'} unpaid with nothing set aside`,
-  setAsideSource: (amount: string, date: string) =>
-    `the ${amount} set aside for ${date}`,
-  cameFromSetAside: (amount: string, date: string) =>
-    `${amount} came from what’s set aside for ${date}`,
-  fromSetAside: (amount: string, date: string) =>
-    `${amount} from what’s set aside for ${date}`,
+    `${dates} ${isOne ? 'stays' : 'stay'} unpaid`,
+  fromDate: (amount: string, date: string) => `${amount} from ${date}`,
+  datesShare: (date: string, amount: string) => `${date}’s ${amount}`,
   comesFromFree: (amount: string) => `${amount} comes from Free to Spend`,
-  cameFromFree: (amount: string) => `${amount} came from Free to Spend`,
-  uses: (sources: string) => `Uses ${sources}`,
+  takes: (sources: string) => `Takes ${sources}`,
+  ifPaidToday: (sources: string) => `If paid today, ${sources}`,
   otherPayments: (amount: string) => `${amount} from other payments`,
   otherPlaces: (amount: string) => `${amount} from other places`,
   nothingElse: 'Nothing else changes.',
   freeDownInAllText: (amount: string) =>
     `Free to Spend goes down ${amount} in all`,
   paymentName: (bill: string, date: string) => `${bill}’s ${date} payment`,
-  paymentPaid: (bill: string, date: string) =>
-    `${bill}’s ${date} payment is paid`,
+  paymentPaid: (bill: string, date: string) => `${bill}’s ${date} is paid`,
   paymentPaidWith: (bill: string, date: string, card: string) =>
-    `${bill}’s ${date} payment is paid with ${card}`,
-  paidTodayFromFreeText: (amount: string) =>
-    `If paid today, ${amount} from Free to Spend`,
+    `${bill}’s ${date} is paid with ${card}`,
   stopsAt: (amount: string) => `Stops filling at ${amount}`,
   fullStopsAt: (amount: string) => `Full · stops at ${amount}`,
   fullAt: (amount: string) => `Full\u00a0at\u00a0${amount}`,
@@ -5683,7 +5675,6 @@ export const CARD_WORDS = {
   comingDueMany: (count: number) => `${count} cards due`,
   historyStart: 'Owed when tracking started',
   beforeTracking: (day: string) => `Pick ${day} or a later day.`,
-  markedAllWith: (cards: string) => `Charged to ${cards}.`,
   markedPaidWith: (bill: string, card: string) =>
     `Marked ${bill} paid, charged to ${card}`,
   freeWaitingHelp:

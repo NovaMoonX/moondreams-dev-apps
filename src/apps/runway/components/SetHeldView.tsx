@@ -1,7 +1,14 @@
 import { useRef, useState } from 'react';
 import { useStore } from 'react-redux';
 
-import { Check, ChevronDown, LogIn, Lock, Wallet } from 'lucide-react';
+import {
+  Check,
+  ChevronDown,
+  LogIn,
+  Lock,
+  TriangleAlert,
+  Wallet,
+} from 'lucide-react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
@@ -840,6 +847,12 @@ function SetHeldView({
               : 'text-foreground',
           )}
         >
+          {isLateShort(lateBefore) && (
+            <TriangleAlert
+              className='mr-1.5 inline-block h-4 w-4 align-[-3px]'
+              aria-hidden='true'
+            />
+          )}
           <MaskedText>{describeLateBill(lateBefore)}</MaskedText>
         </p>
       )}

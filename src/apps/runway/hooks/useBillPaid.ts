@@ -50,21 +50,22 @@ import {
 export const needsPaidAmount = (payment: BillPayment | null) =>
   payment !== null && payment.ranged !== null;
 
-/** What marking a payment paid today, in full, changes Free to Spend by, worked out once per change of the figures; 0 where there is nothing to mark or the bill varies. */
-export function useMarkFreeChange(billId: string, dueOn: number | null) {
+/** What marking a payment paid today, in full, does, worked out once per change of the figures; null where there is nothing to mark or the bill varies. */
+export function useMarkEffect(billId: string, dueOn: number | null) {
   const today = todayAsUtcDate(useNow(60_000));
   const payments = useAppSelector((state) => selectBillPayments(state, today));
   const freeCents = useAppSelector(selectFreeToSpend);
   const cover = useAppSelector(selectBillCover);
   return useMemo(() => {
     const payment = payments[billId]?.find((entry) => entry.dueOn === dueOn);
-    if (!payment || payment.paid !== null || needsPaidAmount(payment)) return 0;
+    if (!payment || payment.paid !== null || needsPaidAmount(payment))
+      return null;
     return readPaidEffect(
       store.getState(),
       today,
       [{ billId, payment, amountCents: payment.totalCents }],
       { payments, freeCents, cover },
-    ).freeChangeCents;
+    );
   }, [billId, dueOn, today, payments, freeCents, cover]);
 }
 

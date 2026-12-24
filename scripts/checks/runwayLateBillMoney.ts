@@ -713,7 +713,10 @@ const effectFrom = (
     after: sideOf(after),
   });
 const sayEffect = (effect: ReturnType<typeof effectFrom>, isDone = false) =>
-  describePaidEffect(effect, String, { isDone, isFreeSaid: true }).map(plain);
+  describePaidEffect(effect, String, { isDone, isFreeSaid: true }).map((line) =>
+    // A date in another year is written the other way round.
+    plain(line).replace(/([A-Z][a-z]{2} \d+\w{2})’s (\d+)/g, '$2 from $1'),
+  );
 /** The confirm's words against the figures they stand for. */
 const checkWords = (
   label: string,
@@ -761,9 +764,7 @@ const checkWords = (
     assert.ok(lines.length <= 2, `${at}: over two sentences`);
     const down = text.match(/Free to Spend goes down (\d+)/);
     const up = text.match(/Free to Spend goes up (\d+)/);
-    const fromFree = text.match(
-      /(\d+) (?:comes from|came from|from) Free to Spend/,
-    );
+    const fromFree = text.match(/(\d+) (?:comes from|from) Free to Spend/);
     const net = down ? -Number(down[1]) : up ? Number(up[1]) : null;
     // Free to Spend is folded away only as the smallest of three or more sources.
     if (net !== null) assert.equal(net, change, at);
@@ -772,9 +773,7 @@ const checkWords = (
     if (net !== null && fromFree)
       assert.notEqual(Number(fromFree[1]), -change, `${at}: said twice`);
     const named = [
-      ...text.matchAll(
-        /(\d+) (?:(?:came )?from what’s )?set aside for (\w+ \w+)/g,
-      ),
+      ...text.matchAll(/(\d+) from ([A-Z][a-z]{2} \d+\w{2})/g),
     ].map((match) => `${match[2]} ${match[1]}`);
     const expected = lost.map((other) => `${other.date} ${other.lost}`);
     if (sources.length <= 2) assert.deepEqual(named, expected, `${at}: used`);
@@ -792,8 +791,7 @@ const checkWords = (
         `${at}: folded`,
       );
     }
-    const line =
-      lines.find((entry) => entry.includes('nothing set aside')) ?? '';
+    const line = lines.find((entry) => /stays? unpaid/.test(entry)) ?? '';
     assert.equal(line !== '', unheld.length > 0, `${at}: unheld`);
     unheld.forEach((other) =>
       assert.ok(line.includes(other.date), `${at}: unheld ${other.date}`),
@@ -864,7 +862,7 @@ const saidOf = (dueOn: number) => {
   return sayEffect(effectFrom([{ payment, amountCents }], before, after));
 };
 assert.deepEqual(saidOf(d(12, 20)), [
-  'Uses the 40000 set aside for Jan 20th and 10000 from Free to Spend',
+  'Takes 40000 from Jan 20th and 10000 from Free to Spend',
   'Free to Spend goes down 50000 in all',
 ]);
 
@@ -983,13 +981,10 @@ assert.deepEqual(
       unheld: [{ billId: 'gym', dueOn: d(12, 20) }],
     },
     String,
-    { isDone: false, isFreeSaid: false },
+    { isDone: true, isFreeSaid: false },
     (billId) => ({ rent: 'Rent', gym: 'Gym' })[billId] ?? '',
   ).map(plain),
-  [
-    'Uses the 7 set aside for Rent’s Jan 20th',
-    'Gym’s Dec 20th stays unpaid with nothing set aside',
-  ],
+  ['7 from Rent’s Jan 20th', 'Gym’s Dec 20th stays unpaid'],
 );
 
 // More than two sources name the two largest and add up the rest.
@@ -1008,9 +1003,7 @@ assert.deepEqual(
     isDone: true,
     isFreeSaid: true,
   }).map(plain),
-  [
-    '700 came from what’s set aside for Dec 20th, 100 from Free to Spend, 40 from other payments',
-  ],
+  ['700 from Dec 20th, 100 from Free to Spend, 40 from other payments'],
 );
 
 // Hiding amounts leaves the word after one readable.
@@ -1092,6 +1085,7 @@ Array.from({ length: 300 }, (_, index) => {
   const rows = withHeldAfter(
     collectItemMoney('rent', selectBalanceInputs(stateOf(after))),
     computeFigures(inputOf(after)).detail.assignedByItem.rent ?? 0,
+    true,
   );
   assert.ok(
     rows.every((row) => row.heldAfterCents >= 0),
@@ -1141,6 +1135,7 @@ Array.from({ length: 300 }, (_, index) => {
   const rows = withHeldAfter(
     collectItemMoney('rent', selectBalanceInputs(stateOf(o))),
     held,
+    true,
   );
   assert.ok(
     rows.every((row) => row.heldAfterCents >= 0),
@@ -1205,8 +1200,8 @@ assert.deepEqual(getLateDueOns(lookaheadFor(january), 'rent', january.today), [
   d(12, 20),
 ]);
 assert.deepEqual(saidOf(d(1, 20)), [
-  'Uses the 70000 set aside for Dec 20th',
-  'Dec 20th stays unpaid with nothing set aside, and Free to Spend goes up 70000',
+  'Takes 70000 from Dec 20th',
+  'Dec 20th stays unpaid, and Free to Spend goes up 70000',
 ]);
 
 const twoLate = splitOf(
@@ -1244,6 +1239,7 @@ Array.from({ length: 300 }, (_, index) => {
   const rows = withHeldAfter(
     collectItemMoney('rent', selectBalanceInputs(stateOf(o))),
     heldAfter(made.moves.length),
+    true,
   );
   const ids = made.moves.map((entry) => entry.id);
   assert.deepEqual(

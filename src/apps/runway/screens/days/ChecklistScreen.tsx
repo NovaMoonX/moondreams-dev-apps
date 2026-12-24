@@ -704,30 +704,35 @@ function ChecklistScreen({ day, lines }: ChecklistScreenProps) {
           }),
         ),
       ];
+      const effectNote =
+        written.length === 0
+          ? undefined
+          : maskText(
+              describePaidEffect(
+                effect,
+                formatCentsShort,
+                { isDone: true, isFreeSaid: true },
+                unpaid.length > 1 ? getBillName : null,
+              ).join(', and '),
+            ) || undefined;
+      const cardNote =
+        chargedCards.length === 0
+          ? undefined
+          : CARD_WORDS.chargedTo(chargedCards.join(', '));
+      const [firstNote, ...otherNotes] = [
+        effectNote,
+        cardNote,
+        varyingNote,
+      ].filter((note) => note !== undefined);
       addToast({
         title:
           written.length === 0 && unpaid.length > 0
             ? CHECKLIST_R3_WORDS.nothingToMark
             : CHECKLIST_R3_WORDS.markedAllPaid(written.length),
         description:
-          [
-            written.length === 0
-              ? undefined
-              : maskText(
-                  describePaidEffect(
-                    effect,
-                    formatCentsShort,
-                    { isDone: true, isFreeSaid: true },
-                    unpaid.length > 1 ? getBillName : null,
-                  ).join(', and '),
-                ) || undefined,
-            varyingNote ??
-              (chargedCards.length === 0
-                ? undefined
-                : CARD_WORDS.markedAllWith(chargedCards.join(', '))),
-          ]
-            .filter(Boolean)
-            .join('. ') || undefined,
+          otherNotes.length === 0
+            ? firstNote
+            : `${firstNote}. ${otherNotes.join(', and ')}`,
         type: 'success',
         action:
           written.length === 0 && lineIds.length === 0
