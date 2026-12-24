@@ -22,6 +22,8 @@ import { Pip } from '@/art/WaybiArt';
 import { Group, PlaceRow } from '@/places/parts';
 import {
   MAX_OWN_PLACES,
+  addressOf,
+  nearStreet,
   placesAt,
   type Spot,
   type VisiblePlace,
@@ -189,7 +191,11 @@ export default function AddPlace() {
       setHere(inside);
       return;
     }
-    openEdit({ lat: String(mySpot.lat), lng: String(mySpot.lng) });
+    openEdit({
+      lat: String(mySpot.lat),
+      lng: String(mySpot.lng),
+      address: nearStreet(street),
+    });
   };
 
   const first = here?.[0] ?? null;
@@ -311,6 +317,7 @@ export default function AddPlace() {
                           lat: String(found.lat),
                           lng: String(found.lng),
                           name: found.name.slice(0, 40),
+                          address: addressOf(found),
                         })
                       }
                     />
@@ -375,6 +382,7 @@ export default function AddPlace() {
                     openEdit({
                       lat: String(mySpot.lat),
                       lng: String(mySpot.lng),
+                      address: nearStreet(street),
                     });
                 }}
               >

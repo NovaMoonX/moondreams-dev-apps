@@ -1,13 +1,16 @@
 import assert from 'node:assert/strict';
 
 import {
+  addressOf,
   canChangePlace,
   circlesWithOwnCopy,
   clampRadius,
+  cleanAddress,
   PLACE_SIZE_STOPS,
   distanceM,
   leavePlacesWrites,
   mergePlaces,
+  nearStreet,
   placesAt,
   readCirclePlaces,
   readOwnPlaces,
@@ -39,6 +42,7 @@ const school = {
   lat: 40.7,
   lng: -74.0,
   radiusM: 150,
+  address: '12 Oak St, Springfield',
 };
 
 check('a size stays in range and lands on a nearby stop', () => {
@@ -352,6 +356,38 @@ check(
       'c1',
       'c2',
     ]);
+  },
+);
+
+check(
+  'the address goes with the place to every copy, and a place without one keeps none',
+  () => {
+    const added = save({ isNew: true, circlesAfter: ['c1'] });
+    assert.equal(
+      (added['userPlaces/me/p1'] as { address: string }).address,
+      '12 Oak St, Springfield',
+    );
+    assert.equal(
+      (added['circlePlaces/c1/p1'] as { address: string }).address,
+      '12 Oak St, Springfield',
+    );
+    const pinned = save({
+      isNew: true,
+      fields: { ...school, address: '  ' },
+      circlesAfter: ['c1'],
+    });
+    assert.equal('address' in (pinned['circlePlaces/c1/p1'] as object), false);
+    const cleared = save({
+      fields: { ...school, address: '' },
+      circlesBefore: ['c1'],
+      circlesAfter: ['c1'],
+    });
+    assert.equal(cleared['circlePlaces/c1/p1/address'], null);
+    assert.equal(cleared['userPlaces/me/p1/address'], null);
+    assert.equal(cleanAddress('x'.repeat(250))?.length, 200);
+    assert.equal(addressOf({ name: '12 Oak St', detail: '' }), '12 Oak St');
+    assert.equal(nearStreet('Maple Ave'), 'Near Maple Ave');
+    assert.equal(nearStreet(null), '');
   },
 );
 

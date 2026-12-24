@@ -92,6 +92,11 @@ function OwnPlace({ place, view, uid, onRemoving }: PartProps) {
   return (
     <>
       <GroupHeading>Who hears when you get here or leave</GroupHeading>
+      <Text className='text-muted-foreground -mt-2 font-sans text-[13px]'>
+        {place.address
+          ? 'People in a circle you add it to see its name and address.'
+          : 'People in a circle you add it to see its name and where it is.'}
+      </Text>
       <CircleSwitches
         circles={circles}
         uid={uid}
@@ -119,6 +124,7 @@ function OwnPlace({ place, view, uid, onRemoving }: PartProps) {
                 lat: String(ownCopy.lat),
                 lng: String(ownCopy.lng),
                 radiusM: String(ownCopy.radiusM),
+                address: ownCopy.address,
               },
             })
           }
@@ -241,6 +247,7 @@ function CirclePlace({ place, view, uid, onRemoving }: PartProps) {
                     lat: String(place.lat),
                     lng: String(place.lng),
                     radiusM: String(place.radiusM),
+                    address: place.address,
                   },
                 })
               }
@@ -328,6 +335,12 @@ export default function PlaceScreen() {
           className='font-title text-foreground text-[30px] leading-[35px]'
         >
           {place.name}
+        </Text>
+        <Text
+          testID='place-address'
+          className='text-foreground font-sans text-[15px]'
+        >
+          {place.address || 'No street address. The map shows where it is.'}
         </Text>
         <Text className='text-muted-foreground font-sans text-sm'>
           <Copy text={subline} />

@@ -55,7 +55,31 @@ export type PlaceFields = Spot & {
   name: string;
   kind: PlaceKind;
   radiusM: number;
+  /**
+   * The address everyone who sees the place sees with its name (owner, Dec 23: "Place visibility should also include
+   * the address"): the one the search found, or "Near" the street at a dropped pin; '' when Waybi couldn't name one.
+   */
+  address: string;
 };
+
+/** The longest address the rules take; a longer one is cut. */
+export const MAX_ADDRESS_LENGTH = 200;
+
+/** An address as saved: trimmed and cut to fit, or null when there's none, so the database keeps no empty one. */
+export const cleanAddress = (address: string): string | null => {
+  const trimmed = address.trim().slice(0, MAX_ADDRESS_LENGTH).trim();
+  return trimmed.length > 0 ? trimmed : null;
+};
+
+/** What a search result reads as an address: its name, then the town and the rest. */
+export const addressOf = (found: { name: string; detail: string }) =>
+  [found.name, found.detail]
+    .filter((part) => part.trim().length > 0)
+    .join(', ');
+
+/** The line for a dropped pin: the street it's near, when Waybi could name one. */
+export const nearStreet = (street: string | null) =>
+  street && street.trim().length > 0 ? `Near ${street.trim()}` : '';
 
 /** `waybi/userPlaces/{uid}/{pid}`: the maker's own copy, with the circles it is in. */
 export type OwnPlace = PlaceFields & {
@@ -135,12 +159,19 @@ export const kindForName = (name: string): PlaceKind =>
   )?.kind ?? 'pin';
 
 function readFields(record: Record<string, unknown>): PlaceFields | null {
-  const { name, kind, lat, lng, radiusM } = record;
+  const { name, kind, lat, lng, radiusM, address } = record;
   return typeof name === 'string' &&
     typeof lat === 'number' &&
     typeof lng === 'number' &&
     typeof radiusM === 'number'
-    ? { name, kind: isKind(kind) ? kind : 'pin', lat, lng, radiusM }
+    ? {
+        name,
+        kind: isKind(kind) ? kind : 'pin',
+        lat,
+        lng,
+        radiusM,
+        address: typeof address === 'string' ? address : '',
+      }
     : null;
 }
 
@@ -254,12 +285,20 @@ export function mergePlaces(
   return [...mine, ...shared.values()];
 }
 
-const pickFields = ({ name, kind, lat, lng, radiusM }: PlaceFields) => ({
+const pickFields = ({
   name,
   kind,
   lat,
   lng,
   radiusM,
+  address,
+}: PlaceFields) => ({
+  name,
+  kind,
+  lat,
+  lng,
+  radiusM,
+  address,
 });
 
 const EARTH_RADIUS_M = 6_371_000;
@@ -318,14 +357,17 @@ export function savePlaceWrites(input: SaveInput): Writes {
   const isMember = (cid: string) => myCircleIds.includes(cid);
   const before = input.circlesBefore;
   const after = input.circlesAfter.filter(isMember);
+  const address = cleanAddress(fields.address);
+  // A whole copy leaves out an address it hasn't got; a change writes null, which removes an old one.
   const body = {
     name: fields.name,
     kind: fields.kind,
     lat: fields.lat,
     lng: fields.lng,
     radiusM: clampRadius(fields.radiusM),
+    ...(address ? { address } : {}),
   };
-  const change = { ...body, updatedAt: stamp, updatedBy: uid };
+  const change = { ...body, address, updatedAt: stamp, updatedBy: uid };
   const ownPath = `userPlaces/${uid}/${pid}`;
   const own = input.isNew
     ? [
@@ -342,7 +384,7 @@ export function savePlaceWrites(input: SaveInput): Writes {
         ],
       ]
     : [
-        ...fieldWrites(ownPath, { ...body, updatedAt: stamp }),
+        ...fieldWrites(ownPath, { ...body, address, updatedAt: stamp }),
         ...after.map((cid) => [`${ownPath}/circles/${cid}`, true]),
         ...before
           .filter((cid) => !after.includes(cid))
@@ -404,6 +446,7 @@ export const editLeftPlaceWrites = (
   [`circlePlaces/${cid}/${pid}/lat`]: fields.lat,
   [`circlePlaces/${cid}/${pid}/lng`]: fields.lng,
   [`circlePlaces/${cid}/${pid}/radiusM`]: clampRadius(fields.radiusM),
+  [`circlePlaces/${cid}/${pid}/address`]: cleanAddress(fields.address),
   [`circlePlaces/${cid}/${pid}/updatedAt`]: stamp,
   [`circlePlaces/${cid}/${pid}/updatedBy`]: uid,
 });

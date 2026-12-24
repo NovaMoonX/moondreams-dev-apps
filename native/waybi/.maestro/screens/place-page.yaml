@@ -10,6 +10,9 @@ appId: dev.moondreams.waybi
 - extendedWaitUntil:
     visible: WHO HEARS WHEN YOU GET HERE OR LEAVE
     timeout: 10000
+# Everyone who sees a place sees its address (owner, Dec 23), and the page says so before you add it to a circle.
+- assertVisible: 80 Pine St, New York, NY
+- assertVisible: People in a circle you add it to see its name and address.
 - takeScreenshot: 01-yours
 - back
 - scrollUntilVisible:
@@ -20,6 +23,7 @@ appId: dev.moondreams.waybi
 - extendedWaitUntil:
     visible: Added by Kai.*
     timeout: 10000
+- assertVisible: Near Bedford Ave
 - takeScreenshot: 02-from-kai
 - back
 - scrollUntilVisible:

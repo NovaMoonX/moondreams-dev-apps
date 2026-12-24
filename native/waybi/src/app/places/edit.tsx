@@ -13,7 +13,12 @@ import { Pressable, Text, View } from 'react-native';
 import { useAuth } from '@/auth/AuthProvider';
 import { BackButton, goBack, useAndroidBack } from '@/circles/parts';
 import { memberName, OFFLINE_LINE, OfflineError } from '@/data/circles';
-import { changeLeftPlace, newPlaceId, savePlace } from '@/data/places';
+import {
+  changeLeftPlace,
+  newPlaceId,
+  savePlace,
+  streetAt,
+} from '@/data/places';
 import { useShowError } from '@/debug/DebugDetails';
 import { formatDistance } from '@/lib/units';
 import { useUnits } from '@/lib/useUnits';
@@ -21,7 +26,9 @@ import { PlaceMap } from '@/places/PlaceMap';
 import {
   cleanPlaceName,
   defaultRadius,
+  distanceM,
   kindForName,
+  nearStreet,
   PLACE_KINDS,
   type PlaceKind,
   QUICK_PLACE_NAMES,
@@ -44,11 +51,16 @@ type Params = {
   radiusM?: string;
   pid?: string;
   cid?: string;
+  /** The place's address so far: what the search found, or the street a pin is near. */
+  address?: string;
   /** Waybi had no spot for the person, so the pin starts on a map of the whole country. */
   noSpot?: string;
 };
 
 const MAP_HEIGHT = 240;
+
+/** An address stays with a pin moved this little; a pin moved further gets the street it's near instead. */
+const ADDRESS_HOLDS_M = 75;
 
 const asKind = (value: string | undefined): PlaceKind =>
   PLACE_KINDS.includes(value as PlaceKind) ? (value as PlaceKind) : 'pin';
@@ -95,7 +107,20 @@ export default function EditPlace() {
   }, [isChanged, isNew, confirm, params.name]);
   useAndroidBack(leave);
 
-  const fields = () => ({
+  // The address goes with the place to everyone who sees it, so it has to match where the pin ends up.
+  const addressNow = async (): Promise<string> => {
+    const startAddress = params.address ?? '';
+    const isNear = distanceM(start, center) <= ADDRESS_HOLDS_M;
+    if (startAddress && isNear) return startAddress;
+    try {
+      const answer = await streetAt(center);
+      return nearStreet(answer.places[0]?.name ?? null);
+    } catch {
+      return isNear ? startAddress : '';
+    }
+  };
+
+  const fields = (address: string) => ({
     name: cleanName ?? '',
     kind:
       params.kind && name === params.name
@@ -104,9 +129,13 @@ export default function EditPlace() {
     lat: center.lat,
     lng: center.lng,
     radiusM,
+    address,
   });
 
-  const next = () =>
+  const next = async () => {
+    setIsSaving(true);
+    const address = await addressNow();
+    setIsSaving(false);
     router.push({
       pathname: '/places/circles',
       params: {
@@ -116,8 +145,10 @@ export default function EditPlace() {
         lat: String(center.lat),
         lng: String(center.lng),
         radiusM: String(radiusM),
+        address,
       },
     });
+  };
 
   const save = async () => {
     if (!cleanName || !params.pid) return;
@@ -131,13 +162,14 @@ export default function EditPlace() {
     }
     setIsSaving(true);
     try {
+      const address = await addressNow();
       if (params.mode === 'left' && params.cid) {
-        await changeLeftPlace(uid, params.cid, params.pid, fields());
+        await changeLeftPlace(uid, params.cid, params.pid, fields(address));
       } else {
         await savePlace({
           uid,
           pid: params.pid,
-          fields: fields(),
+          fields: fields(address),
           circlesBefore: place?.circleIds ?? [],
           circlesAfter: place?.circleIds ?? [],
           myCircleIds,
