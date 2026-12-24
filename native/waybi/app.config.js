@@ -76,7 +76,7 @@ module.exports = {
         backgroundColor: '#B4A8CC',
       },
       googleServicesFile,
-      // An invite link (https://apps.moondreams.dev/waybi/join/K7Q4MD, packages/shared/src/waybi/invite.ts) opens the
+      // An invite link (the site's /waybi/join/K7Q4MD, packages/shared/src/waybi/invite.ts) opens the
       // app straight away once Android verifies the site's /.well-known/assetlinks.json; until then it opens the page.
       intentFilters: [
         {
