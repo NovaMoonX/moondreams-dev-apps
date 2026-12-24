@@ -1,0 +1,18 @@
+# Ask to check in, for the person asked: the screen "Kai is asking how you are" opens (waybi://check-in/<uid>), with
+# Go Live for 1 hour, I'm OK and Not now, and the line that Waybi isn't an emergency service (owner, Dec 23: every
+# notification opens what it's about). Answering needs the server's functions, which the screens run doesn't start,
+# so the picture is the check.
+appId: dev.moondreams.waybi
+---
+- runFlow: lib/start.yaml
+- runScript: lib/45-check-in.js
+- openLink: waybi://check-in/seed-kai
+- extendedWaitUntil:
+    visible: Kai is asking how you are
+    timeout: 15000
+- assertVisible:
+    id: check-in-live
+- assertVisible: I'm OK
+- assertVisible: Not now
+- assertVisible: .*emergency.*
+- takeScreenshot: 01-check-in-ask

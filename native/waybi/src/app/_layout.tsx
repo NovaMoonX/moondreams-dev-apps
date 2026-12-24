@@ -117,6 +117,7 @@ function Routes() {
         <Stack.Screen name='tracking' />
         <Stack.Screen name='look/[uid]' />
         <Stack.Screen name='look/from/[uid]' />
+        <Stack.Screen name='check-in/[uid]' />
         <Stack.Screen name='location-ask' />
         <Stack.Screen name='location-needed' />
         <Stack.Screen name='notify-ask' />
