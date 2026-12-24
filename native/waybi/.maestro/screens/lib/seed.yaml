@@ -5,3 +5,4 @@ appId: dev.moondreams.waybi
 ---
 - runScript: 10-people-circles-spots.js
 - runScript: 30-live.js
+- runScript: 60-history.js
