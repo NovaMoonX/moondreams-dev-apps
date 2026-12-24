@@ -439,6 +439,8 @@ type Person = {
   liveUntilMs: number | null;
   /** How often their phone sends right now, which sets when **Last seen** shows (src/data/freshness.ts `readPace`). */
   pace: Pace;
+  /** A still iPhone's own word that it sends again only once it moves (src/data/freshness.ts STILL_QUIET_MS). */
+  stillQuiet: boolean;
 };
 
 /** What a screen reader says for a person's pin: their name, and Live or why it is slowed. */
@@ -605,7 +607,9 @@ export default function MapHome() {
       liveStopped: dot !== null && dot.pause !== null && !dot.slowed,
       spotMode: read?.spot?.mode ?? null,
     });
-    const byAge = personFreshness({ atMs: spotMs, breakUntil: member.breakUntil, isLiveLevel: false, pace }, serverNow);
+    // A still iPhone's own word, only while its latest spot is the one shown (not a newer Live record).
+    const stillQuiet = !dot?.current && read?.spot?.stillQuiet === true;
+    const byAge = personFreshness({ atMs: spotMs, breakUntil: member.breakUntil, isLiveLevel: false, pace, stillQuiet }, serverNow);
     const freshness = byAge !== 'break' && dot?.isLive ? 'live' : byAge;
     const onBreak = freshness === 'break';
     const sees = seesSpot(member) || seesLive(member);
@@ -630,6 +634,7 @@ export default function MapHome() {
       slowed: !onBreak && (dot?.slowed ?? false),
       liveUntilMs: onBreak ? null : (dot?.liveUntilMs ?? null),
       pace,
+      stillQuiet,
     };
   });
   // Where each person is in words, and the viewer's own town to word it from (#1791).
@@ -698,7 +703,7 @@ export default function MapHome() {
   // The next moment anything on show changes: a spot's age or freshness, a break ending, or a spot read after it.
   const nextChange = Math.min(
     ...people.flatMap((person) =>
-      person.spotMs === null ? [] : [nextChangeAtMs(person.spotMs, serverNow, { isLiveLevel: false, pace: person.pace })],
+      person.spotMs === null ? [] : [nextChangeAtMs(person.spotMs, serverNow, { isLiveLevel: false, pace: person.pace, stillQuiet: person.stillQuiet })],
     ),
     ...people.flatMap((person) => (person.liveUntilMs === null ? [] : [person.liveUntilMs])),
     ...(openPerson && mySpotMs !== null ? [nextChangeAtMs(mySpotMs, serverNow, myAge)] : []),
