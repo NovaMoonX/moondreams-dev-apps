@@ -17,7 +17,7 @@ Next version (0.1.4):
 - Your account shows Google's and Apple's logos and a phone icon beside each way to sign in.
 - Your invite code is ready the moment your circle is made.
 - The tabs at the bottom always sit above your phone's own buttons, folded or unfolded.
-- You can delete your Waybi account from Your account, and change your mind for 14 days.
+- You can delete your Waybi account from Your account, and change your mind for 14 days. It asks about your places the same way leaving a circle does.
 - The intro's drawings are tidier, with nothing overlapping.
 
 Shipped over the air:
