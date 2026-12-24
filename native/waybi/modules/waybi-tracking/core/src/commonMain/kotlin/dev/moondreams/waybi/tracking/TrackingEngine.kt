@@ -171,7 +171,11 @@ class TrackingEngine(val config: TrackingConfig = TrackingConfig()) {
         val anchor = s.anchor!!
         val dist = distanceM(anchor, p)
         if (dist <= leaveRadius(anchor, p)) {
-            // Back inside: it was drift, or a short step out.
+            // Back inside: it was drift, or a short step out. While the activity sensor still says moving, the fix is
+            // more likely an old one (the phone hands back its last fix when asked) than a return: the window stays
+            // open until it runs out, so a sensor that repeats "driving" every few seconds doesn't flip the mode each
+            // time (Dec 23 road trip, 42 flips in 5 minutes).
+            if (movingActivity(s)) return s
             return s.copy(mode = Mode.STATIONARY, pending = emptyList(), confirmingSinceMs = null)
         }
         val pending = (s.pending + p).takeLast(MAX_PENDING)
@@ -201,8 +205,11 @@ class TrackingEngine(val config: TrackingConfig = TrackingConfig()) {
         var s = state.copy(activity = event.activity, activityConfidence = event.confidence)
         if (s.mode == Mode.STOPPED) return s
         val moving = movingActivity(s)
+        // Only a change to moving opens a confirm window: the sensor repeats its reading, and a window that ran out
+        // with the phone still inside isn't opened again by the same reading.
+        val becameMoving = moving && !movingActivity(state)
         s = when {
-            s.mode == Mode.STATIONARY && moving && s.anchor != null ->
+            s.mode == Mode.STATIONARY && becameMoving && s.anchor != null ->
                 s.copy(mode = Mode.CONFIRMING, pending = emptyList(), confirmingSinceMs = event.nowMs)
             s.mode == Mode.CONFIRMING && moving && s.pending.isNotEmpty() -> confirm(s, out)
             s.mode == Mode.MOVING -> maybeStop(s, event.nowMs, out)
