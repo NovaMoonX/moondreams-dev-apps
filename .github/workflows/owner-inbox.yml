@@ -51,10 +51,25 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      # GitHub's earlier answers with their ETags (scripts/ownerInbox/run.ts): an unchanged read comes back 304, which
+      # doesn't count against the token's 1,000 reads an hour. The newest run's copy is restored; each run saves its own.
+      - name: Restore GitHub's earlier answers
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/owner-inbox-cache.json
+          key: owner-inbox-etags-${{ github.run_id }}
+          restore-keys: owner-inbox-etags-
       - name: Rebuild the inbox
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           # A pull request runs its own branch's script, so only runs of the default branch's code get the key.
           PIPELINE_KEY: ${{ github.event_name != 'pull_request' && secrets.PIPELINE_KEY || '' }}
+          OWNER_INBOX_CACHE: ${{ runner.temp }}/owner-inbox-cache.json
         run: node scripts/ownerInbox/run.ts
+      - name: Save GitHub's answers for the next run
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/owner-inbox-cache.json
+          key: owner-inbox-etags-${{ github.run_id }}

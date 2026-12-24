@@ -5,7 +5,7 @@
 //   node scripts/ownerInbox/run.ts --from prs.json # builds from saved PRs with their raw status
 //                                                  # comments (implies --dry-run)
 
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 
 import {
   INBOX_MARKER,
@@ -35,22 +35,63 @@ const isDryRun = args.includes('--dry-run') || fromFile !== null;
 const repo = process.env.REPO ?? '';
 const token = process.env.GH_TOKEN ?? '';
 
+// GitHub's answers from earlier runs, kept by actions/cache between runs (OWNER_INBOX_CACHE). A read sends the saved
+// ETag, and GitHub answers 304 when nothing changed; a 304 doesn't count against the token's hourly allowance. Every
+// run reads all ~140 open PRs (two reads each), and before this the inbox alone used up the repo's 1,000 an hour
+// (Dec 24, 21:01 UTC, owner-inbox and other checks failing with "API rate limit exceeded for installation").
+const cachePath = process.env.OWNER_INBOX_CACHE ?? '';
+type Saved = Record<string, { etag: string; body: unknown }>;
+const loadCache = (): Saved => {
+  if (!cachePath || !existsSync(cachePath)) return {};
+  try {
+    return JSON.parse(readFileSync(cachePath, 'utf8')) as Saved;
+  } catch {
+    return {};
+  }
+};
+const saved = loadCache();
+const used: Saved = {};
+const reads = { fresh: 0, unchanged: 0 };
+let finished = false;
+/**
+ * A run that finished keeps only the answers it read, so closed PRs drop out and the cache never grows past what one
+ * run needs; a run that stopped early keeps the earlier answers too, so the next run still has them.
+ */
+process.on('exit', () => {
+  if (cachePath) writeFileSync(cachePath, JSON.stringify(finished ? used : { ...saved, ...used }));
+  console.log(`GitHub reads: ${reads.fresh} counted, ${reads.unchanged} unchanged (304, not counted).`);
+});
+
 const api = async <T>(path: string, init: RequestInit = {}): Promise<T> => {
+  const isRead = (init.method ?? 'GET') === 'GET' && !path.startsWith('/graphql');
+  const before = isRead ? saved[path] : undefined;
   const response = await fetch(`https://api.github.com${path}`, {
     ...init,
     headers: {
       Accept: 'application/vnd.github+json',
       Authorization: `Bearer ${token}`,
       'X-GitHub-Api-Version': '2022-11-28',
+      ...(before ? { 'If-None-Match': before.etag } : {}),
       ...init.headers,
     },
   });
+  if (before && response.status === 304) {
+    reads.unchanged += 1;
+    used[path] = before;
+    return before.body as T;
+  }
   if (!response.ok) {
     throw new Error(
       `${init.method ?? 'GET'} ${path}: ${response.status} ${await response.text()}`,
     );
   }
-  return (await response.json()) as T;
+  const body = (await response.json()) as T;
+  if (isRead) {
+    reads.fresh += 1;
+    const etag = response.headers.get('etag');
+    if (etag) used[path] = { etag, body };
+  }
+  return body;
 };
 
 /** Every page of a list endpoint, 100 at a time. */
@@ -348,3 +389,4 @@ if (isDryRun) {
     );
   }
 }
+finished = true;
