@@ -3,14 +3,15 @@ import { minimatch } from 'minimatch';
 
 import { APP_REGISTRY, getAppPlatforms } from '../../src/lib/app/app.registry';
 import { PRERENDERED_PAGES } from '../../src/prerender/pages';
-import { appBanner, bannerAddress, hashOf } from '../appWiring/bannerAddress';
+import { appBannerPath, hashOf, publicPictureAddress, readPictureVersions, withPictureVersions } from '../appWiring/pictureAddress';
 
 // A missing build file answered with the page (200, text/html) is stored by the edge and the browser under the
 // file's name, and a screen can't load until that copy expires. This holds the hosting rewrite and the worker to a
 // real 404 kept nowhere, hashed files kept for good, and the page and service worker re-checked on every load.
 // With --live <origin> it asks the deployed site the same questions. Pages that must read without scripts
 // (src/prerender/pages.ts) are served from their own prerendered file, and live, their HTML holds their words.
-// A chat app asking for an app's page gets that app's own preview, with its banner at the current picture's address.
+// A chat app asking for an app's page gets that app's own preview, with its banner at the current picture's address, and the tab and
+// home-screen icons are at theirs.
 
 const failures: string[] = [];
 const expect = (isTrue: boolean, message: string) => {
@@ -44,9 +45,11 @@ const respond = (body: string, type: string, status = 200) =>
 const LINK_PREVIEW_AGENT = 'Moondreams preview check (reads pages like WhatsApp)';
 const metaPattern = (property: string) => new RegExp(`(<meta\\s+property="${property}"\\s+content=")([^"]*)(")`);
 const readMeta = (html: string, property: string) => html.match(metaPattern(property))?.[2] ?? null;
+const pictureVersions = readPictureVersions();
+const bannerAddress = (id: string) => publicPictureAddress(appBannerPath(id), pictureVersions);
 const PREVIEWED_APPS = APP_REGISTRY.filter((app) => app.productPage || getAppPlatforms(app).includes('web'));
 const previewProblems = (html: string, app: { id: string; path: string }) => {
-  const address = bannerAddress(appBanner(app.id));
+  const address = bannerAddress(app.id);
   return ['og:image', 'twitter:image']
     .filter((property) => readMeta(html, property) !== address)
     .map((property) => `${app.path} previews with ${property} ${readMeta(html, property)}, not ${address}`);
@@ -138,8 +141,7 @@ const readLivePreview = async (origin: string, app: { id: string; path: string }
   return previewProblems(await page.text(), app);
 };
 
-const readLivePicture = async (id: string) => {
-  const address = bannerAddress(appBanner(id));
+const readLivePicture = async (address: string) => {
   const picture = await fetchForPreview(address);
   if (typeof picture === 'string') return [picture];
   if (!picture.ok) return [`${address} answered ${picture.status}`];
@@ -147,11 +149,29 @@ const readLivePicture = async (id: string) => {
   return isCurrent ? [] : [`${address} isn't the current picture`];
 };
 
+// The tab and home-screen icons: the build versions them, so the live page and manifest hold the source's own, versioned.
+const readLiveIcons = async (origin: string, page: string, source: string) => {
+  const wanted = Array.from(
+    withPictureVersions(readFileSync(source, 'utf8'), pictureVersions).matchAll(/["'](\/[\w./-]+\?v=\w+)["']/g),
+    (match) => match[1],
+  );
+  const served = await fetchForPreview(`${origin}${page}`);
+  if (typeof served === 'string') return [served];
+  const text = await served.text();
+  const missing = wanted.filter((path) => !text.includes(path)).map((path) => `${page} doesn't name ${path}`);
+  const pictures = await Promise.all(wanted.map((path) => readLivePicture(`${origin}${path}`)));
+  return [...missing, ...pictures.flat()];
+};
+
 // A worker deployed seconds ago reaches every Cloudflare location within about a minute.
 const PREVIEW_TRIES = 7;
 const readLivePreviews = async (origin: string, triesLeft = PREVIEW_TRIES): Promise<string[]> => {
   const found = await Promise.all(
-    PREVIEWED_APPS.flatMap((app) => [readLivePreview(origin, app), readLivePicture(app.id)]),
+    [
+      ...PREVIEWED_APPS.flatMap((app) => [readLivePreview(origin, app), readLivePicture(bannerAddress(app.id))]),
+      readLiveIcons(origin, '/', 'index.html'),
+      readLiveIcons(origin, '/manifest-main.json', 'public/manifest-main.json'),
+    ],
   );
   const problems = found.flat();
   if (problems.length === 0 || triesLeft <= 1) return problems;
