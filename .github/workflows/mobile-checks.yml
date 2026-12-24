@@ -83,6 +83,7 @@ jobs:
       - run: npm run live:check
       # What a viewer sees of a Live sharer: who is read, the Live label windows, slowed and paused, on a fixed clock.
       - run: npm run live-dot:check
+      - run: npm run pin-box:check
       # The line under each name on the map's list: places, roads and speed, "Near you", towns, miles, levels (src/map/whereLine.ts).
       - run: npm run -s where-line:check
       # A spot's stopped reasons are one list in the rules, the app and both trackers.

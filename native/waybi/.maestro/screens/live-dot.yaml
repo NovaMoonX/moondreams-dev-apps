@@ -13,13 +13,14 @@ appId: dev.moondreams.waybi
     visible: Kai
     timeout: 20000
 
-# Walking: Kai's dot with its green ring, and Live in the list ("On the move" shows only while Live does).
+# Walking: Kai's dot with its green ring, and Live in the list: the line under Kai's name says where they're moving
+# ("On Brooklyn Avenue · 3 mph", or "On the move" until the street is found, #1794), shown only while Live does.
 - runScript:
     file: lib/30-live.js
     env:
       STEP: '1'
 - extendedWaitUntil:
-    visible: On the move
+    visible: 'On [A-Z].*|On the move.*'
     timeout: 10000
 - takeScreenshot: 01-live-dot
 
@@ -29,7 +30,7 @@ appId: dev.moondreams.waybi
     env:
       STEP: '2'
 - waitForAnimationToEnd
-- assertVisible: On the move
+- assertVisible: 'On [A-Z].*|On the move.*'
 - takeScreenshot: 02-live-dot-moved
 
 # Kai's battery is low: Live is slowed, the list says why, and the info button explains it.
@@ -41,7 +42,7 @@ appId: dev.moondreams.waybi
 - extendedWaitUntil:
     visible: 'Live slowed: their battery is low'
     timeout: 10000
-- assertNotVisible: On the move
+- assertNotVisible: 'On [A-Z].*|On the move.*'
 - takeScreenshot: 03-live-slowed
 - tapOn:
     id: live-slowed-info
@@ -55,7 +56,8 @@ appId: dev.moondreams.waybi
     timeout: 5000
 
 # The list folded down, so Kai's pin is clear of it: still slowed, the pin carries its low-battery badge beside its ring.
-# Android draws pins as pictures outside what Maestro can read, so this picture is the check. Then the list goes back
+# Android draws pins as pictures outside what Maestro can read, so this picture is the check: the whole ring, halo and
+# badge show, never cut off at a square edge (each pin sits in a fixed 64pt box, npm run pin-box:check). Then the list goes back
 # to the middle (dragged to the top, and Back folds it there) for the theme switch.
 - swipe:
     start: 50%, 50%
