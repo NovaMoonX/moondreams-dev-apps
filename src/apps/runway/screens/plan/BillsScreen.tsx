@@ -59,7 +59,9 @@ import {
   getBillStartsOn,
   isUndatedBill,
 } from '@apps/runway/utils/billText';
+import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { useBillShorts } from '@apps/runway/hooks/useBillShorts';
+import { describeLateShort } from '@apps/runway/utils/homeCards';
 import { useDueBillEntries } from '@apps/runway/hooks/useDueBillEntries';
 import { useDueCostRows } from '@apps/runway/hooks/useDueCostRows';
 import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
@@ -111,6 +113,7 @@ function BillsScreen() {
   const dueCosts = useDueCostRows(lookahead, today);
   const dueBills = useDueBillEntries(lookahead, today);
   const billShorts = useBillShorts(today, lookahead, dueBills);
+  const { isHidden } = useValuesHidden();
   const { checks } = useAutoChecks();
   const hasDue = dueBills.length + dueCosts.length + checks.length > 0;
   const groups = useAppSelector((state) => selectGroups(state, today));
@@ -258,6 +261,10 @@ function BillsScreen() {
       )) ??
     openBill?.payment ??
     null;
+  const getLateLine = (billId: string) => {
+    const late = billShorts.find(({ itemId }) => itemId === billId)?.late;
+    return late ? describeLateShort(late, isHidden) : null;
+  };
   const openRow = (billId: string, dueOn: number | null) => {
     setOpenBillId(billId);
     setOpenDueOn(dueOn);
@@ -302,6 +309,7 @@ function BillsScreen() {
                   payment={payment}
                   startsOn={startsOn}
                   comingLine={comingLine}
+                  lateLine={getLateLine(item.id)}
                   planStance={stance}
                   today={today}
                   onOpen={() => openRow(item.id, null)}

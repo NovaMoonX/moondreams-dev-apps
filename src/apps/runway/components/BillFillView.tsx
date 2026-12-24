@@ -30,6 +30,8 @@ interface BillFillViewProps {
   onBack: () => void;
   /** Absent where nothing is short or the person cannot move money from here. */
   onCover?: () => void;
+  isOutOfReach?: boolean;
+  markPaid?: { label: string; onMark: () => void };
   /** Absent where the person cannot set money aside from here. */
   onMoveDue?: () => void;
   onSetAside?: () => void;
@@ -98,6 +100,8 @@ function BillFillView({
   exceptDayKey,
   onBack,
   onCover,
+  isOutOfReach = false,
+  markPaid,
   onSetAside,
   onMoveDue,
 }: BillFillViewProps) {
@@ -117,6 +121,7 @@ function BillFillView({
 
   const isNoPayLeft = summary.remainingPays === 0;
   const getShortText = () => {
+    if (isOutOfReach) return BILL_FILL_WORDS.shortOutOfReach;
     if (!isNoPayLeft) return BILL_FILL_WORDS.shortNote;
     return onCover ? BILL_FILL_WORDS.shortCover : BILL_FILL_WORDS.shortNoPay;
   };
@@ -363,8 +368,14 @@ function BillFillView({
             {COVER_FROM_WORDS.cover}
           </Button>
         )}
+        {notice?.tone === 'warning' && markPaid && (
+          <Button type='button' className='w-full' onClick={markPaid.onMark}>
+            {markPaid.label}
+          </Button>
+        )}
         {!isHidden &&
           notice?.tone === 'warning' &&
+          !markPaid &&
           isNoPayLeft &&
           !onCover &&
           onMoveDue && (

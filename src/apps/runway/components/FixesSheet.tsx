@@ -304,7 +304,7 @@ function FixesSheet({ lookahead }: FixesSheetProps) {
                       closeFixes();
                       setOpenShort({
                         ...row.short,
-                        isCover: hasSpare && !row.short.isPassedOver,
+                        isCover: hasSpare && row.short.coverCents > 0,
                       });
                     }}
                   />
@@ -356,7 +356,7 @@ function FixesSheet({ lookahead }: FixesSheetProps) {
             target={{
               id: openShort.itemId,
               name: openShort.name,
-              cents: openShort.shortCents,
+              cents: openShort.coverCents,
             }}
             onClose={leaveShort}
             onLeave={() => setOpenShort(null)}

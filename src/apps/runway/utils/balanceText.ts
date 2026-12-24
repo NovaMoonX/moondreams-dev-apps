@@ -28,7 +28,10 @@ export function getMoneySentence(
   if (figure.kind === 'over') {
     return MONEY_CARD_WORDS.over(formatCents(figure.cents), nextDate);
   }
-  if (figure.cents === 0) return MONEY_CARD_WORDS.zero(nextDate);
+  if (figure.cents === 0)
+    return isAllCovered
+      ? MONEY_CARD_WORDS.zero(nextDate)
+      : MONEY_CARD_WORDS.zeroOpen(nextDate);
   if (nextDate === null) return MONEY_CARD_WORDS.noNextPay;
   return isAllCovered
     ? MONEY_CARD_WORDS.untilCovered(nextDate)

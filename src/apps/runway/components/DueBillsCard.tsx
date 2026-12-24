@@ -63,6 +63,10 @@ import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
 import { getBillCardName } from '@apps/runway/utils/cardText';
 import { describeDueDay } from '@apps/runway/utils/billText';
 import { useBillShorts } from '@apps/runway/hooks/useBillShorts';
+import {
+  describeLateShort,
+  type BillShort,
+} from '@apps/runway/utils/homeCards';
 import { useDueBillEntries } from '@apps/runway/hooks/useDueBillEntries';
 import { isTrackingLevel } from '@apps/runway/engine/level';
 import { UNDO_WINDOW_MS } from '@/lib/undo';
@@ -86,6 +90,7 @@ interface DueBillRowProps {
   payment: BillPayment | null;
   /** What it is still short by its day, zero when it is covered. */
   shortCents: Cents;
+  late: BillShort['late'];
   emoji: string | null;
   today: number;
   onOpen: () => void;
@@ -113,6 +118,7 @@ function DueBillRow({
   due,
   payment,
   shortCents,
+  late,
   emoji,
   today,
   onOpen,
@@ -231,7 +237,7 @@ function DueBillRow({
   };
 
   return (
-    <li className='flex items-center first:[&>button]:rounded-t-2xl last:[&>button]:rounded-b-2xl'>
+    <li className='flex flex-wrap items-center first:[&>button]:rounded-t-2xl last:[&>button]:rounded-b-2xl'>
       <Button
         type='button'
         variant='tertiary'
@@ -242,18 +248,20 @@ function DueBillRow({
         <ItemBadge name={name} emoji={emoji} itemId={due.billId} />
         <span className='block min-w-0 flex-1'>
           <span className='line-clamp-2 font-medium break-words'>{name}</span>
-          <span
-            className={join(
-              'block text-sm break-words',
-              due.isOverdue || (shortCents > 0 && !isHidden)
-                ? 'text-(--runway-warning-ink)'
-                : 'text-muted-foreground',
-            )}
-          >
-            {[getDueLine(due, today), shortCents > 0 && getShortWord()]
-              .filter(Boolean)
-              .join(' · ')}
-          </span>
+          {!late && (
+            <span
+              className={join(
+                'block text-sm break-words',
+                due.isOverdue || (shortCents > 0 && !isHidden)
+                  ? 'text-(--runway-warning-ink)'
+                  : 'text-muted-foreground',
+              )}
+            >
+              {[getDueLine(due, today), shortCents > 0 && getShortWord()]
+                .filter(Boolean)
+                .join(' · ')}
+            </span>
+          )}
         </span>
       </Button>
       <span className='flex shrink-0 flex-col items-end gap-1 py-2 pr-3'>
@@ -275,6 +283,12 @@ function DueBillRow({
           {DUE_WORDS.markPaid}
         </Button>
       </span>
+      {late && (
+        // Its own full-width line: beside the amount it would wrap on a phone.
+        <p className='w-full px-3 pb-3 text-sm text-(--runway-warning-ink)'>
+          {describeLateShort(late, isHidden)}
+        </p>
+      )}
       {isAsking && payment && (
         <PaidAmountSheet
           payment={toBillAmountPayment(
@@ -623,6 +637,7 @@ function DueBillsCard({
         due={entry}
         payment={paymentOf(entry)}
         shortCents={shortOf(entry)?.shortCents ?? 0}
+        late={shortOf(entry)?.late ?? null}
         emoji={payload ? emojiOf(payload.emoji, payload.groupId) : null}
         today={today}
         onOpen={() =>

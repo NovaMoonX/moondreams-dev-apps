@@ -117,6 +117,7 @@ import {
   getPaymentStanding,
   getLateChoice,
   getOldestLate,
+  isFundable,
   isPassedOver,
 } from '@apps/runway/utils/billFill';
 import { useBillFillFacts } from '@apps/runway/hooks/useBillFillFacts';
@@ -222,7 +223,7 @@ import {
   useForgetBillMatch,
 } from '@apps/runway/hooks/useAutoPay';
 import BillNoticeCard from '@apps/runway/components/BillNoticeCard';
-import { useBillPaid } from '@apps/runway/hooks/useBillPaid';
+import { useBillPaid, useMarkFreeChange } from '@apps/runway/hooks/useBillPaid';
 import { useIsSelfPaying } from '@apps/runway/hooks/useSelfPaying';
 import { useHoldsUndo } from '@apps/runway/hooks/useHoldsUndo';
 import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
@@ -705,6 +706,11 @@ function ItemSheet({
     onUndone: isInstead ? onUndone : undefined,
     isDated: true,
   });
+  const shownChangeCents = useMarkFreeChange(itemId, payment?.dueOn ?? null);
+  const passedChangeCents = useMarkFreeChange(
+    itemId,
+    passedPayment?.dueOn ?? null,
+  );
   const latePaid = useBillPaid({
     billId: itemId,
     billName: version?.payload.name ?? '',
@@ -786,7 +792,7 @@ function ItemSheet({
       ? openedPayment.dueOn
       : getNextUnpaidDueOn(billPayments ?? [], today);
   const lateSplit = payment
-    ? getLateBillSplit(billPayments ?? [], lateDueOns, splitThroughOn, today)
+    ? getLateBillSplit(itemId, billFacts, lateDueOns, splitThroughOn)
     : null;
   const billSetAsideCents =
     lateSplit?.heldCents ?? payment?.fundedCents ?? Math.max(0, heldCents);
@@ -795,16 +801,6 @@ function ItemSheet({
       ? 0
       : (getPaymentStanding(itemId, payment, billFacts).cover?.coveredCents ??
         0);
-  // Short only once Free to Spend has done what it can, as every other surface says it.
-  const lateShortCents =
-    lateSplit === null || !billFacts.isReady
-      ? null
-      : lateSplit.late.reduce((sum, { dueOn }) => {
-          const entry = billPayments?.find((other) => other.dueOn === dueOn);
-          return entry
-            ? sum + getPaymentShortCents(itemId, entry, billFacts)
-            : sum;
-        }, 0);
   const matchedPurchase = useAppSelector((state) =>
     state.runway.purchases.reduce<OpenPurchase | null>(
       (newest, purchase) =>
@@ -1883,12 +1879,16 @@ function ItemSheet({
     paid.isReady &&
     payment !== null &&
     !(isSelfPaying && !paid.isPaid);
-  const canCoverBill =
-    hasStarted && hasSpare && billShortCents > 0 && (canChange || hasBillRow);
-  const isLatePassedOver =
-    hasBillRow &&
+  const isOutOfReach =
+    billShortCents > 0 &&
     payment != null &&
-    isPassedOver(payment, billFacts.payments[itemId] ?? []);
+    !isFundable(payment, billFacts.payments[itemId] ?? [], today);
+  const canCoverBill =
+    hasStarted &&
+    hasSpare &&
+    billShortCents > 0 &&
+    !isOutOfReach &&
+    (canChange || hasBillRow);
   const coverButton = canCoverBill && (
     <Button
       type='button'
@@ -2012,11 +2012,11 @@ function ItemSheet({
     due: NonNullable<typeof payment>,
     marking: typeof paid,
     cardName: string | null,
+    changeCents: number,
   ) => {
     if (cardName !== null) return CARD_WORDS.chargedTo(cardName);
     if (marking.needsAmount) return undefined;
     // What the mark does to Free to Spend, which the confirm says too.
-    const changeCents = marking.getEffect(due.totalCents).freeChangeCents;
     if (changeCents > 0)
       return mask(
         ITEM_SHEET_R2_WORDS.freeUpText(formatCentsShort(changeCents)),
@@ -2060,7 +2060,7 @@ function ItemSheet({
   };
   const markPaidSub =
     hasBillRow && payment && !paid.isPaid
-      ? getMarkPaidSub(payment, paid, paidWithCard)
+      ? getMarkPaidSub(payment, paid, paidWithCard, shownChangeCents)
       : undefined;
   const forget = async () => {
     const isConfirmed = await confirm({
@@ -2167,14 +2167,12 @@ function ItemSheet({
         <p
           className={join(
             'text-sm font-medium',
-            (lateShortCents === null
-              ? isLateShort(lateSplit)
-              : lateShortCents > 0) && !isHidden
+            isLateShort(lateSplit) && !isHidden
               ? 'text-(--runway-warning-ink)'
               : 'text-foreground',
           )}
         >
-          <MaskedText>{describeLateBill(lateSplit, lateShortCents)}</MaskedText>
+          <MaskedText>{describeLateBill(lateSplit)}</MaskedText>
         </p>
       )}
       <SheetHead
@@ -2218,7 +2216,7 @@ function ItemSheet({
       {billFill !== null && (
         <BillFillRow fill={billFill} onOpen={() => goTo('fill')} />
       )}
-      {!isLatePassedOver && coverButton}
+      {coverButton}
       {isTrackEnvelope && (
         <Button
           type='button'
@@ -2283,11 +2281,15 @@ function ItemSheet({
             )}
           </Button>
           <p className='text-muted-foreground text-center text-[13px]'>
-            {getMarkPaidSub(passedPayment, paidOther, otherCardName)}
+            {getMarkPaidSub(
+              passedPayment,
+              paidOther,
+              otherCardName,
+              passedChangeCents,
+            )}
           </p>
         </div>
       )}
-      {isLatePassedOver && coverButton}
       {comingChanges.length > 0 && (
         <ComingChangesRow
           changes={comingChanges}
@@ -3250,8 +3252,26 @@ function ItemSheet({
           ? () => openChange('due')
           : undefined
       }
+      isOutOfReach={isOutOfReach}
+      markPaid={
+        isOutOfReach && hasBillRow && !paid.isPaid
+          ? {
+              label:
+                payment.dueOn < today
+                  ? ITEM_SHEET_R2_WORDS.markDated(
+                      formatDateOrdinalUTC(payment.dueOn),
+                    )
+                  : CHECKLIST_WORDS.markPaid,
+              onMark: () => {
+                goBack();
+                if (paid.needsAmount) setIsAskingPaid(true);
+                else void paid.mark();
+              },
+            }
+          : undefined
+      }
       onSetAside={
-        canChange && payment?.paid === null
+        canChange && !isOutOfReach && payment?.paid === null
           ? () => (hasStarted ? goOn('setAside') : setIsStartOpen(true))
           : undefined
       }

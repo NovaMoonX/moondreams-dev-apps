@@ -51,9 +51,10 @@ import {
 import { selectAccountSharesWaiting } from '@apps/runway/store/selectors/waitingMoveSelectors';
 import { selectBalanceInputs } from '@apps/runway/store/selectors/balanceSelectors';
 import {
-  selectBillPaymentsWithMove,
+  stateWithMoves,
   withMove,
 } from '@apps/runway/store/selectors/lateBillSelectors';
+import { selectBillFillFacts } from '@apps/runway/store/selectors/billFillSelectors';
 import { useDeferredLookahead } from '@apps/runway/useDeferredLookahead';
 import {
   describeLateRows,
@@ -318,28 +319,33 @@ function MoveMoneySheet({
     if (toPlace?.kind !== 'bill' || toId === null || !isReady) return null;
     const lateDueOns = getLateDueOns(lookahead, toId, today);
     if (lateDueOns.length === 0) return null;
-    const payments =
-      selectBillPaymentsWithMove(store.getState(), today, {
-        id: moveId,
-        kind: 'transfer',
-        date: today,
-        refId: toId,
-        reversesMoveId: null,
-        createdAt: today,
-        payload: {
-          fromId,
-          toId,
-          cents,
-          note: null,
-          isOutside: false,
-          route,
+    const facts = selectBillFillFacts(
+      stateWithMoves(store.getState(), [
+        {
+          id: moveId,
+          kind: 'transfer',
+          date: today,
+          refId: toId,
+          reversesMoveId: null,
+          createdAt: today,
+          payload: {
+            fromId,
+            toId,
+            cents,
+            note: null,
+            isOutside: false,
+            route,
+          },
         },
-      })[toId] ?? [];
-    return getLateBillSplit(
-      payments,
-      lateDueOns,
-      getNextUnpaidDueOn(payments, today),
+      ]),
       today,
+      null,
+    );
+    return getLateBillSplit(
+      toId,
+      facts,
+      lateDueOns,
+      getNextUnpaidDueOn(facts.payments[toId] ?? [], today),
     );
   };
   const latePreview = frozen === null ? getLatePreview() : frozen.latePreview;

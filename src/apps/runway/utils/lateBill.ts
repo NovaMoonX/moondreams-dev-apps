@@ -6,6 +6,10 @@ import type { BillPayment } from '@apps/runway/engine/demands';
 import { CLOSING_SETTLE_DAYS } from '@apps/runway/engine/engineConstants';
 import type { FundedDay } from '@apps/runway/engine/progress';
 import type { Lookahead } from '@apps/runway/engine/lookahead';
+import {
+  getPaymentShortCents,
+  type BillFillFacts,
+} from '@apps/runway/utils/billFill';
 import type { Cents, DateOnly, OpenMove } from '@apps/runway/types';
 
 interface SplitPayment {
@@ -24,6 +28,8 @@ export interface LateBillSplit {
   upcoming: SplitPayment[];
   /** All the bill holds for the late payments and the upcoming ones. */
   heldCents: Cents;
+  /** What the late payments lack once Free to Spend has done what it can, the figure every screen says. */
+  shortCents: Cents;
 }
 
 /** The due dates of a bill's payments that are past due and still to be marked paid, oldest first. */
@@ -87,11 +93,13 @@ const getSources = (payment: BillPayment): FundedDay[] =>
 
 /** How a bill's money splits between its late unpaid payments and the others up to `nextDueOn`; null when nothing earlier is late. */
 export function getLateBillSplit(
-  payments: readonly BillPayment[],
+  billId: string,
+  facts: BillFillFacts,
   lateDueOns: readonly DateOnly[],
   nextDueOn: DateOnly | null,
-  today: DateOnly,
 ): LateBillSplit | null {
+  const { today } = facts;
+  const payments = facts.payments[billId] ?? [];
   const lastPaidDue = Math.max(
     ...payments.flatMap((payment) => (payment.paid ? [payment.dueOn] : [])),
   );
@@ -134,31 +142,26 @@ export function getLateBillSplit(
     upcoming,
     heldCents:
       lateHeldCents + upcoming.reduce((sum, entry) => sum + entry.heldCents, 0),
+    shortCents: late.reduce(
+      (sum, payment) => sum + getPaymentShortCents(billId, payment, facts),
+      0,
+    ),
   };
   return result;
 }
 
 const getShort = (split: LateBillSplit) =>
-  split.lateHeldCents >= split.lateTotalCents
-    ? null
-    : formatCents(split.lateTotalCents - split.lateHeldCents);
+  split.shortCents > 0 ? formatCents(split.shortCents) : null;
 
 /** The one line that says what is late and whether its money is there. */
-export const describeLateBill = (
-  split: LateBillSplit,
-  shortCents: Cents | null = null,
-) =>
+export const describeLateBill = (split: LateBillSplit) =>
   LATE_BILL_WORDS.late(
     split.count,
     formatDateOrdinalUTC(split.firstDueOn),
-    shortCents === null
-      ? getShort(split)
-      : shortCents > 0
-        ? formatCents(shortCents)
-        : null,
+    getShort(split),
   );
 
-export const isLateShort = (split: LateBillSplit) => getShort(split) !== null;
+export const isLateShort = (split: LateBillSplit) => split.shortCents > 0;
 
 /** What the set-aside total covers, as the amount field's label. */
 export const describeLateLabel = (split: LateBillSplit) => {

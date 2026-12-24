@@ -11,10 +11,7 @@ import {
   type BillPayment,
   type DraftBillInput,
 } from '../../src/apps/runway/engine/demands.ts';
-import {
-  CLOSING_SETTLE_DAYS,
-  START_DAY_KEY,
-} from '../../src/apps/runway/engine/engineConstants.ts';
+import { START_DAY_KEY } from '../../src/apps/runway/engine/engineConstants.ts';
 import { collectItemMoney } from '../../src/apps/runway/engine/itemMoney.ts';
 import {
   collectFunded,
@@ -34,6 +31,7 @@ import {
   getFillShortCents,
   getPaymentFill,
   getPaymentShortCents,
+  isFundable,
   getLateChoice,
   isLeftForOlder,
   type BillFillFacts,
@@ -1200,23 +1198,26 @@ const horizon = utc(2027, 10, 1);
     due
       .filter((row) => row.short > 0)
       .forEach((row) => {
-        const isPassedOver = facts.payments[row.id].some(
-          (later) => later.paid !== null && later.dueOn > row.payment.dueOn,
-        );
-        // Money moved in today reaches no payment the engine treats as passed over, or late past the settling days.
-        if (
-          isPassedOver ||
-          row.payment.dueOn < today - CLOSING_SETTLE_DAYS * DAY_MS
-        ) {
+        if (!isFundable(row.payment, facts.payments[row.id], today)) {
           seen.outOfReach += 1;
           return;
         }
         if (tried.has(row.id)) return;
         tried.add(row.id);
         seen.moved += 1;
+        // What a door offers: the sum of what moved money can still reach.
+        const offeredCents = sum(
+          due
+            .filter(
+              (other) =>
+                other.id === row.id &&
+                isFundable(other.payment, facts.payments[other.id], today),
+            )
+            .map((other) => other.short),
+        );
         const after = readPlan(plan, {
           billId: row.id,
-          cents: row.short,
+          cents: offeredCents,
         }).facts;
         // The money may land first on an older payment the bill held too little for, so the bill's due shortfall is what has to drop.
         const dueShortAfter = sum(
@@ -1237,7 +1238,7 @@ const horizon = utc(2027, 10, 1);
             .filter((other) => other.id === row.id)
             .map((other) => other.short),
         );
-        if (dueShortAfter > dueShort - row.short) {
+        if (dueShortAfter > dueShort - offeredCents) {
           fail('d: still short after', seed);
         }
         rows.forEach((other) => {

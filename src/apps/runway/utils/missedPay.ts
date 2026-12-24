@@ -4,6 +4,7 @@ import { addUtcDays } from '@apps/runway/engine/dates';
 import {
   getPaymentShortCents,
   getPaymentStanding,
+  isFundable,
   type BillFillFacts,
 } from '@apps/runway/utils/billFill';
 import type { Cents, DateOnly } from '@apps/runway/types';
@@ -16,6 +17,7 @@ export interface MissedBill {
   dueOn: DateOnly;
   /** What it still lacks; zero when it is already covered. */
   shortCents: Cents;
+  isReachable: boolean;
   coveredBy: 'paid' | 'free' | 'setAside';
 }
 
@@ -36,7 +38,15 @@ export function getMissedPay(
   const until = nextOn ?? addUtcDays(missed.on, NO_NEXT_PAY_DAYS);
   const toMissedBill = (id: string, payment: BillPayment): MissedBill => {
     const { dueOn, paid, totalCents, parts } = payment;
-    if (paid !== null) return { id, dueOn, shortCents: 0, coveredBy: 'paid' };
+    if (paid !== null)
+      return {
+        id,
+        dueOn,
+        shortCents: 0,
+        isReachable: false,
+        coveredBy: 'paid',
+      };
+    const isReachable = isFundable(payment, payments[id], today);
     const facts: BillFillFacts = {
       isReady: held.isReady,
       today,
@@ -54,6 +64,7 @@ export function getMissedPay(
         id,
         dueOn,
         shortCents,
+        isReachable,
         coveredBy:
           shortCents === 0 && heldCents < totalCents ? 'free' : 'setAside',
       };
@@ -67,6 +78,7 @@ export function getMissedPay(
       id,
       dueOn,
       shortCents: Math.max(0, gapCents - coveredCents),
+      isReachable,
       coveredBy: coveredCents > 0 ? 'free' : 'setAside',
     };
   };

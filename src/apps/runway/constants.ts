@@ -1290,6 +1290,7 @@ export const MISSED_PAY_WORDS = {
   due: (day: string) => `Due ${day}`,
   perPay: 'Its share for this pay',
   stillShort: 'Still short',
+  openPayment: 'Mark it paid',
   coverRow: 'Cover',
   next: (pausedUntil: string | null, bills: string[]) => {
     const pause =
@@ -1748,6 +1749,11 @@ export const CHECKLIST_WORDS = {
   billsGroup: 'Bills to pay',
   setAsideDue: (when: string) => `Set aside · due\u00a0${when}`,
   costsGroup: 'Costs to pay',
+  shortFor: (amount: string, date: string) => `${amount} short for ${date}`,
+  comingReady: (date: string) => `${date} set aside`,
+  comingEmpty: (date: string) => `${date} waits for money`,
+  comingPartly: (date: string, has: string, total: string) =>
+    `${date}: ${has} of ${total}`,
   allBillsPaid: 'All bills paid',
   allBillsPaidAction: 'Mark all bills paid',
   markPaid: 'Mark paid',
@@ -2238,6 +2244,11 @@ export const MONEY_CARD_WORDS = {
     date === null
       ? 'Everything has a job.'
       : `Everything has a job until ${date}.`,
+  /** Zero free while something in the plan still needs a look, so it claims nothing is in order. */
+  zeroOpen: (date: string | null) =>
+    date === null
+      ? 'Nothing is free to spend.'
+      : `Nothing is free to spend until ${date}.`,
   over: (amount: string, date: string | null) =>
     date === null
       ? `You’re ${amount} past what’s free.`
@@ -4059,6 +4070,12 @@ export const LATE_BILL_WORDS = {
       ? `${what}, but the money is ready`
       : `${what}: ${short} short`;
   },
+  /** A row's own line; no figure while amounts are hidden. */
+  rowShort: (count: number, date: string, short: string | null) => {
+    const what = count === 1 ? `${date} late` : `${count} late from ${date}`;
+    if (short !== null) return `${what}: ${short} short`;
+    return count === 1 ? `${date} is late` : what;
+  },
   label: (first: string, last: string, count: number) => {
     if (count === 1) return `For ${first}`;
     return `For ${first} ${count === 2 ? 'and' : 'to'} ${last} together`;
@@ -4421,6 +4438,8 @@ export const BILL_FILL_WORDS = {
     `${amount} short by ${date}. Cover it from money you have.`,
   shortNoPay: (amount: string, date: string) =>
     `${amount} short by ${date}. Pay it when money comes in, or move its due date.`,
+  shortOutOfReach: (amount: string, date: string) =>
+    `${amount} short for ${date}. Money added now won’t count toward it.`,
   fromFree: (amount: string) => `${amount} from Free to Spend`,
   showAmounts: 'Show amounts to see how it fills up',
   openPay: (date: string) => `Open the ${date} pay`,

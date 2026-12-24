@@ -64,6 +64,7 @@ interface BillRowProps {
   /** A one-time bill in a group: the group's monthly total leaves it out, and its row says so. */
   /** Said in the row's one line in place of the due date. */
   detailOverride?: string | null;
+  lateLine?: string | null;
   /** Which figure leads: what it comes to a month, or the payment. */
   figureKind?: 'monthly' | 'payment';
   reorder?: ItemRowReorder;
@@ -136,6 +137,7 @@ function BillRow({
   startsOn = null,
   comingLine = null,
   detailOverride = null,
+  lateLine = null,
   figureKind = 'monthly',
   reorder,
   isHighlighted = false,
@@ -194,6 +196,7 @@ function BillRow({
   const dueLine = comingLine ? `${baseLine}\u00a0· ${comingLine}` : baseLine;
   const shownLine =
     detailOverride ??
+    lateLine ??
     (payer === null ? dueLine : AUTO_PAY_WORDS.dueLinePayer(dueLine, payer));
 
   return (
@@ -203,11 +206,13 @@ function BillRow({
       nameMark={isMarked && <KeptInMark />}
       emoji={emoji}
       detail={shownLine}
-      isDetailWarning={isUndated && detailOverride === null}
-      detailLead={detailLead}
+      isDetailWarning={
+        detailOverride === null && (isUndated || lateLine !== null)
+      }
+      detailLead={lateLine === null ? detailLead : null}
       figure={amount}
       figureWord={figureWord}
-      ariaLabel={`${bill.name}, ${amount}${figureWord ? ` ${figureWord}` : ''}. ${detailLead ? `${detailLead.text}. ` : ''}${shownLine}. ${isMarked ? `${HOLDS_PROMPT_WORDS.unchosenMark}. ` : ''}Open`}
+      ariaLabel={`${bill.name}, ${amount}${figureWord ? ` ${figureWord}` : ''}. ${detailLead && lateLine === null ? `${detailLead.text}. ` : ''}${shownLine}. ${isMarked ? `${HOLDS_PROMPT_WORDS.unchosenMark}. ` : ''}Open`}
       onOpen={reorder ? undefined : onOpen}
       reorder={reorder}
       isHighlighted={isHighlighted}

@@ -51,21 +51,20 @@ import {
 } from '@apps/runway/store/actions/transferActions';
 import { selectAccountSharesWaiting } from '@apps/runway/store/selectors/waitingMoveSelectors';
 import {
-  selectBillPaymentsWithMove,
+  stateWithMoves,
   withMove,
 } from '@apps/runway/store/selectors/lateBillSelectors';
+import { selectBillFillFacts } from '@apps/runway/store/selectors/billFillSelectors';
 import { selectBalanceInputs } from '@apps/runway/store/selectors/balanceSelectors';
 import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import {
   selectAccounts,
-  selectBillPayments,
   selectEnvelopes,
   selectGoals,
   selectItemLooks,
   selectMainAccountId,
 } from '@apps/runway/store/selectors/runwaySelectors';
 import type { Cents, MoveRoute } from '@apps/runway/types';
-import type { BillPayment } from '@apps/runway/engine/demands';
 import {
   describeLateBill,
   describeLateLabel,
@@ -491,33 +490,38 @@ function SetHeldView({
   const isLate = lateDueOns.length > 0;
   const runway = useAppSelector((state) => (isLate ? state.runway : null));
   const store = useStore<RootState>();
-  const splitOf = (payments: BillPayment[] | undefined) =>
-    getLateBillSplit(payments ?? [], lateDueOns, nextDueOn, today);
+  const splitOf = (state: RootState) =>
+    getLateBillSplit(
+      itemId,
+      selectBillFillFacts(state, today, null),
+      lateDueOns,
+      nextDueOn,
+    );
   const liveLateBefore =
-    isLate && runway !== null
-      ? splitOf(selectBillPayments(store.getState(), today)[itemId])
-      : null;
+    isLate && runway !== null ? splitOf(store.getState()) : null;
   const lateBefore = frozen === null ? liveLateBefore : frozen.lateBefore;
   // Only the amount decides the split, so it is said before a source is picked.
   const getLatePreview = () =>
     lateBefore !== null && amountBlocker === null
       ? splitOf(
-          selectBillPaymentsWithMove(store.getState(), today, {
-            id: moveId,
-            kind: 'transfer',
-            date: today,
-            refId: itemId,
-            reversesMoveId: null,
-            createdAt: today,
-            payload: {
-              fromId: isRaising ? null : itemId,
-              toId: isRaising ? itemId : null,
-              cents,
-              note: null,
-              isOutside: false,
-              route: null,
+          stateWithMoves(store.getState(), [
+            {
+              id: moveId,
+              kind: 'transfer',
+              date: today,
+              refId: itemId,
+              reversesMoveId: null,
+              createdAt: today,
+              payload: {
+                fromId: isRaising ? null : itemId,
+                toId: isRaising ? itemId : null,
+                cents,
+                note: null,
+                isOutside: false,
+                route: null,
+              },
             },
-          })[itemId],
+          ]),
         )
       : null;
   const latePreview = frozen === null ? getLatePreview() : frozen.latePreview;

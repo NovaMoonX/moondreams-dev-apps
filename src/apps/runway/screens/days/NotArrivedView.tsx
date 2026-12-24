@@ -198,15 +198,20 @@ function NotArrivedView({
       },
     ];
   });
+  const toBillRow = ({ id, dueOn, shortCents }: (typeof due)[number]) => ({
+    id,
+    name: names.get(id)?.name ?? '',
+    emoji: emojiOf(names.get(id)?.emoji ?? null, id),
+    cents: shortCents,
+    detail: MISSED_PAY_WORDS.due(formatDateOrdinalUTC(dueOn)),
+  });
   const billNeeds = due
-    .filter(({ shortCents }) => shortCents > 0)
-    .map(({ id, dueOn, shortCents }) => ({
-      id,
-      name: names.get(id)?.name ?? '',
-      emoji: emojiOf(names.get(id)?.emoji ?? null, id),
-      cents: shortCents,
-      detail: MISSED_PAY_WORDS.due(formatDateOrdinalUTC(dueOn)),
-    }));
+    .filter((entry) => entry.shortCents > 0 && entry.isReachable)
+    .map(toBillRow);
+  // Still short, but only marking it paid or moving its date helps.
+  const outOfReach = due.filter(
+    (entry) => entry.shortCents > 0 && !entry.isReachable,
+  );
   const needed: NeededRow[] =
     frozen?.needed ??
     [...billNeeds, ...otherNeeds].reduce<NeededRow[]>(
@@ -454,6 +459,33 @@ function NotArrivedView({
       </ActionSection>
     );
 
+  const openPayment = (itemId: string) => {
+    onClose();
+    afterBackLayersClose(() => void showOnPlan('bills', { itemId }));
+  };
+  const getOutOfReach = () =>
+    outOfReach.length > 0 && (
+      <ActionSection caption={MISSED_PAY_WORDS.stillShort}>
+        <ul className='border-border divide-border divide-y rounded-2xl border bg-(--color-card)'>
+          {outOfReach.map((entry) => (
+            <li key={`${entry.id}_${entry.dueOn}`}>
+              <Button
+                variant='base'
+                className='flex h-auto min-h-14 w-full flex-wrap items-center justify-start gap-x-3 gap-y-1 rounded-none px-3 py-2 text-left font-normal whitespace-normal'
+                onClick={() => openPayment(entry.id)}
+              >
+                {getRowFace(toBillRow(entry), MISSED_PAY_WORDS.openPayment)}
+                <ChevronRight
+                  className='text-muted-foreground h-4 w-4 shrink-0'
+                  aria-hidden='true'
+                />
+              </Button>
+            </li>
+          ))}
+        </ul>
+      </ActionSection>
+    );
+
   const getNextLine = () =>
     nextOn !== null &&
     (hasPausedWant || laterBills.length > 0) && (
@@ -483,12 +515,13 @@ function NotArrivedView({
       ) : (
         <div className='space-y-5 pb-5'>
           <p className='text-muted-foreground text-sm'>
-            {need === 0
+            {need === 0 && outOfReach.length === 0
               ? MISSED_PAY_WORDS.allCovered(untilText, isSkipped)
               : MISSED_PAY_WORDS.lead(untilText, isSkipped)}
           </p>
           {getCovered()}
           {getNeeded()}
+          {getOutOfReach()}
           {!isSkipped && need > 0 && (
             <CoverFromPlaces
               need={need}

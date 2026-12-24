@@ -1,6 +1,6 @@
 import {
   getPaymentShortCents,
-  isPassedOver,
+  isFundable,
   type BillFillFacts,
 } from '@apps/runway/utils/billFill';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
@@ -10,6 +10,7 @@ import {
   FIX_WORDS,
   HOME_CARD_RULES,
   HOME_CARD_WORDS,
+  LATE_BILL_WORDS,
   LINK_WORDS,
   MAIN_NUDGE_WORDS,
   NEEDS_LOOK_WORDS,
@@ -521,7 +522,11 @@ const toBillCards = (input: HomeCardsInput): HomeCard[] => {
   const shortAmount = formatCentsShort(
     shorts.reduce((sum, { shortCents }) => sum + shortCents, 0),
   );
+  const getLateShort = (bill: (typeof due)[number]) =>
+    shorts.find((short) => short.itemId === bill.id)?.late ?? null;
   const getDueLine = (bill: (typeof due)[number]) => {
+    const late = getLateShort(bill);
+    if (late) return describeLateShort(late, false);
     const line = bill.isOverdue
       ? HOME_CARD_WORDS.billWasDue(formatDateOrdinalUTC(bill.dueOn))
       : HOME_CARD_WORDS.billDueToday;
@@ -529,10 +534,14 @@ const toBillCards = (input: HomeCardsInput): HomeCard[] => {
       ? HOME_CARD_WORDS.billDueShort(shortAmount, line)
       : line;
   };
-  const getSeveralLine = () =>
-    shorts.length > 0
+  const getSeveralLine = () => {
+    const [only, ...others] = shorts;
+    if (only?.late && others.length === 0)
+      return `${only.name}: ${describeLateShort(only.late, false)}`;
+    return shorts.length > 0
       ? HOME_CARD_WORDS.billsDueShort(shorts.length, due.length, shortAmount)
       : HOME_CARD_WORDS.purchasesLine(due.map(({ name }) => name));
+  };
   const bills: HomeCard[] = first
     ? [
         toCard({
@@ -824,9 +833,20 @@ export interface BillShort {
   shortCents: Cents;
   /** No row asks to pay it (put off, or not yet due with its money taken by an older one), so its shortfall is said on its own. */
   isUnlisted: boolean;
-  /** A later payment was marked paid with this one left, so paying it leads, not covering it. */
-  isPassedOver: boolean;
+  /** What money moved in today can still reach; zero when only marking it paid is left. */
+  coverCents: Cents;
+  late: { count: number; dueOn: number; shortCents: Cents } | null;
 }
+
+export const describeLateShort = (
+  late: NonNullable<BillShort['late']>,
+  isHidden: boolean,
+) =>
+  LATE_BILL_WORDS.rowShort(
+    late.count,
+    formatDateOrdinalUTC(late.dueOn),
+    isHidden ? null : formatCentsShort(late.shortCents),
+  );
 
 const describeBillShort = (short: BillShort): FixRow => ({
   eyebrow: HOME_CARD_WORDS.shortEyebrow,
@@ -867,12 +887,27 @@ export const getBillShorts = (
     isUnlisted: boolean,
     fallbackCents: Cents = 0,
   ): BillShort[] => {
+    const list = facts.payments[billId] ?? [];
     const shorts = dueOns
       .map((dueOn) => ({
         dueOn,
         cents: getShort(billId, dueOn, fallbackCents),
       }))
       .filter((entry) => entry.cents > 0);
+    const isReachable = (dueOn: number) => {
+      const payment = list.find((entry) => entry.dueOn === dueOn);
+      return !payment || isFundable(payment, list, facts.today);
+    };
+    const lateDueOns = dueOns.filter((dueOn) => dueOn < facts.today);
+    const lateShorts = shorts.filter((entry) => entry.dueOn < facts.today);
+    const late =
+      lateShorts.length > 0
+        ? {
+            count: lateDueOns.length,
+            dueOn: lateDueOns[0],
+            shortCents: lateShorts.reduce((sum, entry) => sum + entry.cents, 0),
+          }
+        : null;
     return shorts.length > 0
       ? [
           {
@@ -882,11 +917,10 @@ export const getBillShorts = (
             openDueOn: shorts[0].dueOn,
             shortCents: shorts.reduce((sum, entry) => sum + entry.cents, 0),
             isUnlisted,
-            isPassedOver: (facts.payments[billId] ?? []).some(
-              (payment) =>
-                payment.dueOn === shorts[0].dueOn &&
-                isPassedOver(payment, facts.payments[billId]),
-            ),
+            coverCents: shorts
+              .filter((entry) => isReachable(entry.dueOn))
+              .reduce((sum, entry) => sum + entry.cents, 0),
+            late,
           },
         ]
       : [];
@@ -1084,11 +1118,11 @@ const toWarningCards = (input: HomeCardsInput): HomeCard[] => {
     isOne && input.hasSpare
       ? [
           ...billShorts
-            .filter((short) => !short.isPassedOver)
+            .filter((short) => short.coverCents > 0)
             .map((short) => ({
               itemId: short.itemId,
               name: short.name,
-              cents: short.shortCents,
+              cents: short.coverCents,
             })),
           ...nextShorts.map((short) => ({
             itemId: short.itemId,

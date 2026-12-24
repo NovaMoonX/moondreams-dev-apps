@@ -6,7 +6,14 @@ import { useAuth } from '@/hooks/useAuth';
 import { useNow } from '@/hooks/useNow';
 import { store, useAppSelector } from '@/store';
 import { getErrorMessage } from '@/utils/errorUtils';
-import { AUTO_PAY_WORDS } from '@apps/runway/constants';
+import { AUTO_PAY_WORDS, ITEM_SHEET_R2_WORDS } from '@apps/runway/constants';
+import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
+import { describePaidEffect } from '@apps/runway/utils/billFill';
+import {
+  readMatchEffect,
+  readMatchInput,
+} from '@apps/runway/utils/paidPreview';
+import { formatCents } from '@/utils/moneyUtils';
 import { resolvePayFromAccountId } from '@apps/runway/engine/accounts';
 import {
   getMatchedKeys,
@@ -14,15 +21,10 @@ import {
   rankBillPayments,
   rankChargeCandidates,
 } from '@apps/runway/engine/autoPay';
-import {
-  getHeldFor,
-  getMarkCardId,
-  toWrittenMark,
-} from '@apps/runway/engine/autoPayWrite';
+import { toWrittenMark } from '@apps/runway/engine/autoPayWrite';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import { isTrackingLevel } from '@apps/runway/engine/level';
 import { isOwnMoveKind } from '@apps/runway/engine/matching';
-import { countMarks } from '@apps/runway/engine/progress';
 import { inTurn } from '@apps/runway/hooks/paidQueue';
 import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
 import {
@@ -85,26 +87,19 @@ async function writeMatch(uid: string, charge: ChargeToMatch) {
 
 async function writeClaimedMatch(uid: string, charge: ChargeToMatch) {
   const encryption = await getRunwayEncryption(uid);
-  const state = store.getState();
-  const payment = findBillPayment(charge.billId, charge.dueOn);
+  const { payment, cardId } = readMatchInput(
+    store.getState(),
+    todayAsUtcDate(),
+    charge.purchase,
+    charge.billId,
+    charge.dueOn,
+  );
   const result = await inTurn(() =>
     matchChargeToBill(uid, encryption, {
       purchase: charge.purchase,
       bill: { id: charge.billId, name: charge.billName },
-      payment: {
-        dueOn: charge.dueOn,
-        paid: payment?.paid ? toWrittenMark(charge.billId, payment.paid) : null,
-        marks: countMarks(state.runway.moves, charge.billId, charge.dueOn),
-        fundedCents: payment
-          ? getHeldFor(payment, charge.purchase.amountCents)
-          : 0,
-      },
-      cardId: getMarkCardId(
-        selectLevel(state),
-        state.runway.versions,
-        charge.billId,
-        charge.dueOn,
-      ),
+      payment,
+      cardId,
       learn: true,
       isPicked: charge.isPicked,
     }),
@@ -241,6 +236,7 @@ export function usePickCharge() {
   const { user } = useAuth();
   const { addToast } = useToast();
   const showMatched = useMatchedToast();
+  const maskText = useMaskedText();
 
   const pick = async (
     purchase: OpenPurchase,
@@ -250,6 +246,20 @@ export function usePickCharge() {
   ) => {
     if (!user) return false;
     try {
+      const effect = readMatchEffect(
+        store.getState(),
+        todayAsUtcDate(),
+        purchase,
+        billId,
+        dueOn,
+      );
+      const effectText = effect
+        ? maskText(
+            describePaidEffect(effect, formatCents, (cents) =>
+              ITEM_SHEET_R2_WORDS.paidFromFreeText(formatCents(cents)),
+            ).join('. '),
+          )
+        : '';
       const result = await writeMatch(user.uid, {
         purchase,
         billId,
@@ -266,9 +276,14 @@ export function usePickCharge() {
         user.uid,
         [result],
         AUTO_PAY_WORDS.pickedOne(chargeName, billName),
-        selectLevel(store.getState()) === 'link'
-          ? AUTO_PAY_WORDS.pickedRemembers
-          : undefined,
+        [
+          effectText,
+          selectLevel(store.getState()) === 'link'
+            ? AUTO_PAY_WORDS.pickedRemembers
+            : AUTO_PAY_WORDS.matchedSub,
+        ]
+          .filter(Boolean)
+          .join('. '),
       );
       return true;
     } catch (error) {

@@ -325,7 +325,8 @@ const electricShort = {
       dueOn: day(3),
       openDueOn: day(3),
       isUnlisted: false,
-      isPassedOver: false,
+      coverCents: 86000,
+      late: null,
       shortCents: 86000,
     },
   ],
@@ -356,7 +357,8 @@ const dueElectric = {
       dueOn: TODAY,
       openDueOn: TODAY,
       isUnlisted: false,
-      isPassedOver: false,
+      coverCents: 86000,
+      late: null,
       shortCents: 86000,
     },
   ],
@@ -379,7 +381,8 @@ const laterShort = build({
       dueOn: day(3),
       openDueOn: day(3),
       isUnlisted: false,
-      isPassedOver: false,
+      coverCents: 4000,
+      late: null,
       shortCents: 4000,
     },
   ],
@@ -492,7 +495,7 @@ const lateCard = build({
     { billId: 'e', name: 'Electric', dueOn: day(-1), isOverdue: true },
   ],
 }).cards[0];
-assert.match(lateCard.line ?? '', /^\$260 short/);
+assert.match(lateCard.line, /^Dec\s30th late: \$260 short$/);
 
 const picks = [
   {
@@ -680,6 +683,10 @@ assert.doesNotMatch(
   getMoneySentence(amount(100), 'Jan 2nd', false, false),
   /taken care/,
 );
+assert.doesNotMatch(
+  getMoneySentence(amount(0), 'Jan 2nd', false, false),
+  /has a job/,
+);
 const CLEAR = {
   problems: [],
   due: [],
@@ -809,7 +816,8 @@ const shortToday = [
     dueOn: day(0),
     openDueOn: day(0),
     isUnlisted: false,
-    isPassedOver: false,
+    coverCents: 36000,
+    late: null,
     shortCents: 36000,
   },
 ];
@@ -846,5 +854,27 @@ assert.deepEqual(describeDueBills(dueEntries, [], true), {
   text: 'Electric is due today',
   claimedId: null,
 });
+
+// A late payment that is short is named on the card with what it lacks.
+const lateShort = shortToday.map((short) => ({
+  ...short,
+  dueOn: day(-4),
+  openDueOn: day(-4),
+  coverCents: 0,
+  late: { count: 1, dueOn: day(-4), shortCents: 36000 },
+}));
+const [lateBillCard] = build({
+  dueBills: [{ ...dueToday[0], dueOn: day(-4), isOverdue: true }],
+  billShorts: lateShort,
+  hasSpare: true,
+}).cards;
+assert.match(lateBillCard.line, /^\w+\s\d+\w{2} late: \$360 short$/);
+
+// A short payment no due row claims still keeps the all-clear line away.
+assert.equal(
+  describeDueBills(dueEntries, [{ ...shortToday[0], dueOn: day(5) }], false)
+    ?.text,
+  'Electric is $360 short',
+);
 
 console.log('Runway Home cards checks passed');

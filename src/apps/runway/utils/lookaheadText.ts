@@ -70,8 +70,9 @@ export function describeDueBills(
       (bill) => bill.billId === entry.itemId && bill.dueOn === entry.dueOn,
     ),
   );
-  const short =
-    dueShort.length > 0 ? dueShort : shorts.filter((entry) => entry.isUnlisted);
+  const unlisted = shorts.filter((entry) => entry.isUnlisted);
+  // Anything short is said, so this never gives way to the all-clear line.
+  const short = [dueShort, unlisted].find((list) => list.length > 0) ?? shorts;
   if (short.length === 0) return null;
   const claimedId = dueShort.length > 0 || first ? null : short[0].itemId;
   if (isHidden)

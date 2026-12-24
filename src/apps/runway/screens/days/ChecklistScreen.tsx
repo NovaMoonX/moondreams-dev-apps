@@ -43,6 +43,7 @@ import {
   DUE_WORDS,
   HORIZON_WORDS,
   ITEM_SHEET_R2_WORDS,
+  LATE_BILL_WORDS,
   NEEDS_LOOK_WORDS,
   PAID_AMOUNT_WORDS,
   PAYDAY_WORDS,
@@ -53,7 +54,6 @@ import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import { getLineTitle } from '@apps/runway/engine/differences';
 import type { CostPayment } from '@apps/runway/engine/horizon';
 import type { PayStays } from '@apps/runway/engine/payTransfers';
-import { countMarks } from '@apps/runway/engine/progress';
 import { useCostPaid } from '@apps/runway/hooks/useCostPaid';
 import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
 import {
@@ -91,13 +91,9 @@ import { usePaydayContext } from '@apps/runway/hooks/useComingUp';
 import { useBillFillFacts } from '@apps/runway/hooks/useBillFillFacts';
 import { getOldestLate, isLeftForOlder } from '@apps/runway/utils/billFill';
 import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
-import {
-  needsPaidAmount,
-  readPaidEffect,
-  useBillPaid,
-} from '@apps/runway/hooks/useBillPaid';
+import { needsPaidAmount, useBillPaid } from '@apps/runway/hooks/useBillPaid';
+import { readHandMark, readPaidEffect } from '@apps/runway/utils/paidPreview';
 import { getBillCardName, getCardName } from '@apps/runway/utils/cardText';
-import { getMarkCardId } from '@apps/runway/engine/autoPayWrite';
 import { isTrackingLevel } from '@apps/runway/engine/level';
 import {
   toHopView,
@@ -178,11 +174,17 @@ function ChecklistBillRow({
     return due === null ? setAside : `${setAside} · ${due}`;
   };
   const progress = getProgress();
-  const getDetail = () => {
-    if (shortCents > 0)
-      return isHidden
-        ? NEEDS_LOOK_WORDS.short
-        : `${formatCentsShort(shortCents)} short`;
+  const getOwnDetail = () => {
+    if (shortCents > 0 && payment) {
+      if (isHidden) return NEEDS_LOOK_WORDS.short;
+      const date = formatDateOrdinalUTC(payment.dueOn);
+      const amount = formatCentsShort(shortCents);
+      return payment.dueOn < today
+        ? LATE_BILL_WORDS.rowShort(1, date, amount)
+        : CHECKLIST_WORDS.shortFor(amount, date);
+    }
+    if (isWaiting && payment && payment.fundedCents <= 0)
+      return `${BILL_WORDS.waiting} · ${getDueText(payment.dueOn, today)}`;
     if (isWaiting) return progress ?? BILL_WORDS.waiting;
     if (isAuto) return AUTO_PAY_WORDS.paysItselfLine;
     if (isAhead && payment && payment.paid === null)
@@ -190,6 +192,30 @@ function ChecklistBillRow({
         formatNearDayUTC(payment.dueOn, today, formatDateOrdinalUTC),
       );
     return progress;
+  };
+  // The row's payment may be a coming one while an earlier one is late.
+  const getComingDetail = (coming: BillPayment) => {
+    if (shortCents > 0 || coming.paid !== null) return getOwnDetail();
+    const date = formatDateOrdinalUTC(coming.dueOn);
+    if (coming.fundedCents >= coming.totalCents)
+      return CHECKLIST_WORDS.comingReady(date);
+    if (coming.fundedCents <= 0) return CHECKLIST_WORDS.comingEmpty(date);
+    return CHECKLIST_WORDS.comingPartly(
+      date,
+      formatCentsShort(coming.fundedCents),
+      formatCentsShort(coming.totalCents),
+    );
+  };
+  const getDetail = () => {
+    if (!hasEarlierLate || oldestLate === null || payment === null)
+      return getOwnDetail();
+    const own = getComingDetail(payment);
+    const late = LATE_BILL_WORDS.rowShort(
+      1,
+      formatDateOrdinalUTC(oldestLate.dueOn),
+      null,
+    );
+    return own ? `${own} · ${late}` : late;
   };
   const isUnticked = isAuto || isAhead || isWaiting || shortCents > 0;
   const dayAmount = formatCents(line.cents);
@@ -709,33 +735,28 @@ function ChecklistScreen({
       addToast({ title: leftNote, type: 'info' });
       return;
     }
+    const getBillName = (billId: string) => {
+      const row = ready.find((entry) => entry.line.itemId === billId);
+      return row ? getLineTitle(row.line) : '';
+    };
     isMarkingRef.current = true;
     setIsMarkingAll(true);
     try {
       const encryption = await getRunwayEncryption(user.uid);
-      const effect = readPaidEffect(
-        unpaid.map((mark) => ({
-          ...mark,
-          amountCents: mark.payment.totalCents,
-        })),
-      );
+      const before = store.getState();
       const written = await markBillsPaid(
         user.uid,
         encryption,
-        unpaid.map(({ billId, payment }) => ({
-          billId,
-          cardId: getMarkCardId(
-            selectLevel(store.getState()),
-            store.getState().runway.versions,
+        unpaid.map(({ billId, payment }) =>
+          readHandMark(
+            store.getState(),
+            todayAsUtcDate(),
             billId,
-            payment.dueOn,
+            payment,
+            payment.totalCents,
+            moves,
           ),
-          dueOn: payment.dueOn,
-          amountCents: payment.totalCents,
-          fundedCents: payment.heldNowCents,
-          paidOn: todayAsUtcDate(),
-          marks: countMarks(moves, billId, payment.dueOn),
-        })),
+        ),
         dayLines,
       );
       const { cards } = store.getState().runway;
@@ -747,6 +768,18 @@ function ChecklistScreen({
           }),
         ),
       ];
+      // Only what was written: a row paid meanwhile is skipped.
+      const effect = readPaidEffect(
+        before,
+        todayAsUtcDate(),
+        unpaid
+          .filter(({ billId, payment }) =>
+            written.some(
+              (mark) => mark.billId === billId && mark.dueOn === payment.dueOn,
+            ),
+          )
+          .map((mark) => ({ ...mark, amountCents: mark.payment.totalCents })),
+      );
       addToast({
         title:
           written.length === 0 && unpaid.length > 0
@@ -757,8 +790,12 @@ function ChecklistScreen({
             written.length === 0
               ? undefined
               : maskText(
-                  describePaidEffect(effect, formatCents, (cents) =>
-                    ITEM_SHEET_R2_WORDS.paidFromFreeText(formatCents(cents)),
+                  describePaidEffect(
+                    effect,
+                    formatCents,
+                    (cents) =>
+                      ITEM_SHEET_R2_WORDS.paidFromFreeText(formatCents(cents)),
+                    written.length > 1 ? getBillName : null,
                   ).join('. '),
                 ) || undefined,
             chargedCards.length === 0

@@ -12,16 +12,21 @@ import {
   withHeldAfter,
 } from '../../src/apps/runway/engine/itemMoney.ts';
 import { deriveBalances } from '../../src/apps/runway/engine/balances.ts';
-import { getHeldFor } from '../../src/apps/runway/engine/autoPayWrite.ts';
+import {
+  getHeldFor,
+  toWrittenMark,
+} from '../../src/apps/runway/engine/autoPayWrite.ts';
 import {
   describePaidEffect,
   getPaidEffect,
 } from '../../src/apps/runway/utils/billFill.ts';
 import { selectBalanceInputs } from '../../src/apps/runway/store/selectors/balanceSelectors.ts';
 import {
-  selectBillPaymentsWithMove,
+  stateWithMoves,
   withMove,
 } from '../../src/apps/runway/store/selectors/lateBillSelectors.ts';
+import { selectBillFillFacts } from '../../src/apps/runway/store/selectors/billFillSelectors.ts';
+import { selectBillPayments } from '../../src/apps/runway/store/selectors/runwaySelectors.ts';
 import { selectLookahead } from '../../src/apps/runway/store/selectors/lookaheadSelectors.ts';
 import {
   describeLateBill,
@@ -33,6 +38,10 @@ import {
   getNextUnpaidDueOn,
 } from '../../src/apps/runway/utils/lateBill.ts';
 import { formatDateOrdinalUTC } from '../../src/utils/formatUtils.ts';
+import {
+  toHandMoves,
+  toMatchMoves,
+} from '../../src/apps/runway/utils/paidPreview.ts';
 import type { RootState } from '../../src/store/index.ts';
 import type {
   OpenDay,
@@ -174,6 +183,9 @@ interface Case {
   /** At Link, the bank's figure for the one account. */
   bankCents?: number;
   level?: 'plan' | 'track' | 'link';
+  charges?: OpenPurchase[];
+  /** The card the bill is charged to, with no balance from a bank. */
+  cardId?: string;
 }
 
 const inputOf = (o: Case): FiguresInput => {
@@ -213,6 +225,7 @@ const inputOf = (o: Case): FiguresInput => {
         stanceOverride: null,
         groupId: null,
         payOnDay: o.payOnDay ?? null,
+        ...(o.cardId ? { paidByCardId: o.cardId } : {}),
       }),
       ...(pay
         ? [
@@ -236,9 +249,20 @@ const inputOf = (o: Case): FiguresInput => {
     days: (o.pays ?? []).map((entry) => entry.day),
     records: (o.pays ?? []).map((entry) => entry.record),
     moves: [begin(o.startCents ?? 500_000), ...(o.moves ?? [])],
-    purchases: [],
-    needsHome: [],
-    cards: [],
+    purchases: o.charges ?? [],
+    needsHome: (o.charges ?? []).filter((charge) => charge.needsHome),
+    cards: o.cardId
+      ? [
+          {
+            id: o.cardId,
+            createdAt: start,
+            updatedAt: start,
+            archivedAt: null,
+            linkId: null,
+            name: 'Card',
+          } as unknown as FiguresInput['cards'][number],
+        ]
+      : [],
     savedAccounts:
       o.bankCents === undefined
         ? []
@@ -302,6 +326,9 @@ const stateOf = (o: Case) => {
     runway: {
       ...input,
       isLoaded: true,
+      isCardsLoaded: true,
+      shown: { from: start, closing: null, startDate: start },
+      recordsFor: input.days.map((day) => day.id).join(','),
       links: [],
       matchKeys: {},
       matchSources: {},
@@ -578,12 +605,13 @@ assert.equal(
 );
 
 // What the bill's sheet says while an earlier payment is late and unpaid.
+const factsOf = (o: Case) => selectBillFillFacts(stateOf(o), o.today, null);
 const splitOf = (o: Case, nextDueOn: number) =>
   getLateBillSplit(
-    computeFigures(inputOf(o)).detail.payments.rent,
+    'rent',
+    factsOf(o),
     getLateDueOns(lookaheadFor(o), 'rent', o.today),
     nextDueOn,
-    o.today,
   );
 const onThe20th: Schedule = {
   kind: 'monthly',
@@ -599,6 +627,8 @@ const lateRent = {
   moves: [moved(d(12, 19), 70_000)],
   pays: [confirmedPay(d(12, 22), 40_000)],
 };
+// Nothing is left free here, so what the bill lacks is what it is short.
+const brokeRent = { ...lateRent, startCents: 70_000 };
 /** A raise or a lowering made today, `at` milliseconds into it. */
 const change = (difference: number, at: number) => {
   const made =
@@ -616,7 +646,7 @@ const change = (difference: number, at: number) => {
 };
 const setTo = (total: number) =>
   splitOf(
-    { ...lateRent, moves: [...lateRent.moves, change(total - 110_000, 1)] },
+    { ...brokeRent, moves: [...brokeRent.moves, change(total - 110_000, 1)] },
     d(1, 20),
   )!;
 const figuresOfSplit = (split: ReturnType<typeof setTo>) => [
@@ -624,10 +654,15 @@ const figuresOfSplit = (split: ReturnType<typeof setTo>) => [
   split.upcoming[0]?.heldCents,
   split.heldCents,
 ];
+assert.equal(
+  plain(describeLateBill(splitOf(lateRent, d(1, 20))!)),
+  'Dec 20th is late, but the money is ready',
+  'Free to Spend covers it',
+);
 const rowsOf = (split: ReturnType<typeof setTo>) =>
   describeLateRows(split).map((row) => plain(`${row.name} | ${row.text}`));
 
-const short = splitOf(lateRent, d(1, 20))!;
+const short = splitOf(brokeRent, d(1, 20))!;
 assert.deepEqual(figuresOfSplit(short), [70_000, 40_000, 110_000]);
 assert.equal(plain(describeLateBill(short)), 'Dec 20th is late: $500.00 short');
 assert.equal(
@@ -655,7 +690,7 @@ assert.equal(
 );
 assert.equal(
   plain(describeLateToast(setTo(50_000), false, '$600.00')),
-  'Took back $600.00. Dec 20th is $700.00 short.',
+  'Took back $600.00. Dec 20th is $500.00 short.',
 );
 
 // What is typed is what the two read together, raised or lowered.
@@ -664,7 +699,7 @@ assert.deepEqual(figuresOfSplit(setTo(50_000)), [50_000, 0, 50_000]);
 assert.equal(setTo(200_000).heldCents, 200_000);
 
 // A payment two ahead counts the one between.
-const twoAhead = splitOf(lateRent, d(2, 20))!;
+const twoAhead = splitOf(brokeRent, d(2, 20))!;
 assert.deepEqual(
   twoAhead.upcoming.map((entry) => entry.dueOn),
   [d(1, 20), d(2, 20)],
@@ -685,14 +720,17 @@ const sideOf = (figures: Figures) => ({
   freeCents: figures.balances.freeToSpendCents,
   cover: figures.billCover,
 });
+type Marked = {
+  payment: Figures['detail']['payments']['rent'][number];
+  amountCents: number;
+};
 const effectFrom = (
-  payment: Figures['detail']['payments']['rent'][number],
-  amountCents: number,
+  marked: readonly Marked[],
   before: Figures,
   after: Figures,
 ) =>
   getPaidEffect({
-    marks: [{ billId: 'rent', payment, amountCents }],
+    marks: marked.map((mark) => ({ billId: 'rent', ...mark })),
     before: sideOf(before),
     after: sideOf(after),
   });
@@ -701,12 +739,12 @@ const sayEffect = (effect: ReturnType<typeof effectFrom>) =>
 /** The confirm's words against the figures they stand for. */
 const checkWords = (
   label: string,
-  payment: Figures['detail']['payments']['rent'][number],
-  amountCents: number,
+  marked: readonly Marked[],
   before: Figures,
   after: Figures,
 ) => {
-  const lines = sayEffect(effectFrom(payment, amountCents, before, after));
+  const lines = sayEffect(effectFrom(marked, before, after));
+  const markedDueOns = marked.map((mark) => mark.payment.dueOn);
   const change =
     after.balances.freeToSpendCents - before.balances.freeToSpendCents;
   const said = lines.flatMap((line) => {
@@ -719,7 +757,7 @@ const checkWords = (
     const next = after.detail.payments.rent.find(
       (later) => later.dueOn === entry.dueOn,
     );
-    if (!next || entry.paid !== null || entry.dueOn === payment.dueOn)
+    if (!next || entry.paid !== null || markedDueOns.includes(entry.dueOn))
       return [];
     const covered = (of: typeof entry) =>
       Math.min(of.fundedCents, of.totalCents);
@@ -728,7 +766,7 @@ const checkWords = (
         date: plain(formatDateOrdinalUTC(entry.dueOn)),
         lost: covered(entry) - covered(next),
         isUnheld:
-          entry.dueOn < payment.dueOn &&
+          markedDueOns.some((dueOn) => dueOn > entry.dueOn) &&
           covered(next) === 0 &&
           !after.billCover.payments.some(
             (cover) => cover.dueOn === entry.dueOn && cover.coveredCents > 0,
@@ -792,7 +830,7 @@ const markedCount = Array.from({ length: 3_000 }, (_, index) => {
     (before.detail.assignedByItem.rent ?? 0) - usedCents,
     `${label} held`,
   );
-  checkWords(label, payment, amountCents, before, after);
+  checkWords(label, [{ payment, amountCents }], before, after);
   return unpaid[0].dueOn === payment.dueOn ? 0 : 1;
 }).reduce<number>((sum, used) => sum + used, 0);
 assert.ok(markedCount > 200, `marks out of turn: ${markedCount}`);
@@ -812,13 +850,194 @@ const saidOf = (dueOn: number) => {
   const after = computeFigures(
     inputOf({ ...lateRent, moves: [...lateRent.moves, mark] }),
   );
-  checkWords(`lateRent ${dueOn}`, payment, amountCents, before, after);
-  return sayEffect(effectFrom(payment, amountCents, before, after));
+  checkWords(`lateRent ${dueOn}`, [{ payment, amountCents }], before, after);
+  return sayEffect(effectFrom([{ payment, amountCents }], before, after));
 };
 assert.deepEqual(saidOf(d(12, 20)), [
   'Free to Spend goes down 50000',
   'This uses the 40000 set aside for Jan 20th',
 ]);
+
+// Mark everything paid writes several payments at once, each as a hand mark.
+const byHand = (plan: Case, payment: Marked['payment'], amountCents: number) =>
+  toHandMoves(stateOf(plan), plan.today, [
+    { billId: 'rent', payment, amountCents },
+  ])[0];
+const withMoves = (plan: Case, ...moves: OpenMove[]) =>
+  computeFigures(
+    inputOf({ ...plan, moves: [...(plan.moves ?? []), ...moves] }),
+  );
+Array.from({ length: 600 }, (_, index) => {
+  const plan = planAt(index);
+  const before = computeFigures(inputOf(plan));
+  const pick = random(11_000 + index * 2_917);
+  const marked = before.detail.payments.rent
+    .filter((payment) => payment.paid === null)
+    .slice(0, 4)
+    .filter((_, at) => pick(at, 2) === 1)
+    .map((payment) => ({ payment, amountCents: payment.totalCents }));
+  const after = withMoves(
+    plan,
+    ...toHandMoves(
+      stateOf(plan),
+      plan.today,
+      marked.map((mark) => ({ billId: 'rent', ...mark })),
+    ),
+  );
+  checkWords(`mark all ${index}`, marked, before, after);
+  return index;
+});
+
+// A bill charged to a card: the preview is the mark the write makes, so the words say what the write does.
+const changedByCard = Array.from({ length: 600 }, (_, index) => {
+  const level = index % 2 === 0 ? 'track' : 'link';
+  const plan: Case = {
+    ...planAt(index),
+    level,
+    bankCents: 900_000,
+    cardId: 'visa',
+  };
+  const before = computeFigures(inputOf(plan));
+  const pick = random(17_000 + index * 3_301);
+  const marked = before.detail.payments.rent
+    .filter((payment) => payment.paid === null)
+    .slice(0, 3)
+    .filter((_, at) => at === 0 || pick(at, 2) === 1)
+    .map((payment) => ({ payment, amountCents: payment.totalCents }));
+  if (marked.length === 0) return 0;
+  const written = marked.map(({ payment, amountCents }) =>
+    move(`m_${payment.dueOn}`, 'billPaid', payment.dueOn, {
+      amountCents,
+      paidOn: plan.today,
+      fromFreeCents: Math.max(
+        0,
+        amountCents - getHeldFor(payment, amountCents),
+      ),
+      cardId: 'visa',
+    }),
+  );
+  // A real write is made after every move already there.
+  const after = withMoves(
+    plan,
+    ...written.map((entry) => ({ ...entry, createdAt: plan.today + 1 })),
+  );
+  const previewed = withMoves(
+    plan,
+    ...toHandMoves(
+      stateOf(plan),
+      plan.today,
+      marked.map((mark) => ({ billId: 'rent', ...mark })),
+    ),
+  );
+  const figuresOf = (figures: Figures) => [
+    figures.balances.freeToSpendCents,
+    ...figures.detail.payments.rent.map((payment) => payment.fundedCents),
+  ];
+  assert.deepEqual(
+    figuresOf(previewed),
+    figuresOf(after),
+    `card ${index} ${level}: preview and write`,
+  );
+  checkWords(`card ${index} ${level}`, marked, before, after);
+  return after.balances.freeToSpendCents === before.balances.freeToSpendCents
+    ? 0
+    : 1;
+}).reduce<number>((sum, used) => sum + used, 0);
+assert.ok(changedByCard < 600, 'some card marks leave Free to Spend alone');
+
+// A bank charge picked for a payment, unmarked or already marked by hand.
+const chargeOf = (amountCents: number, date: number) =>
+  ({
+    id: 'charge',
+    date,
+    createdAt: date,
+    updatedAt: date,
+    source: 'link',
+    status: 'posted',
+    merchant: 'Landlord',
+    amountCents,
+    needsHome: true,
+    lines: [],
+    billRef: null,
+    costRef: null,
+    pairedWithId: null,
+    incomeDayId: null,
+    paidByCardId: null,
+    accountId: 'checking',
+  }) as unknown as OpenPurchase;
+Array.from({ length: 600 }, (_, index) => {
+  const level = index % 2 === 0 ? 'track' : 'link';
+  const plan: Case = { ...planAt(index), level, bankCents: 900_000 };
+  const pick = random(13_000 + index * 4_409);
+  const open = computeFigures(inputOf(plan)).detail.payments.rent.filter(
+    (payment) => payment.paid === null,
+  );
+  const chosen = open[pick(1, Math.min(3, open.length) || 1)];
+  if (!chosen) return index;
+  const amountCents = Math.round(
+    chosen.totalCents * [1, 0.4, 1.25][pick(2, 3)],
+  );
+  const charge = chargeOf(amountCents, plan.today);
+  const earlier =
+    pick(3, 3) === 0 ? [byHand(plan, chosen, chosen.totalCents)] : [];
+  const started: Case = {
+    ...plan,
+    moves: [...(plan.moves ?? []), ...earlier],
+    charges: [charge],
+  };
+  const before = computeFigures(inputOf(started));
+  const payment = before.detail.payments.rent.find(
+    (entry) => entry.dueOn === chosen.dueOn,
+  )!;
+  const replace = payment.paid ? toWrittenMark('rent', payment.paid) : null;
+  const match = toMatchMoves(
+    stateOf(started),
+    plan.today,
+    charge,
+    'rent',
+    payment.dueOn,
+  )!;
+  assert.equal(match.moves.length, replace ? 2 : 1, `match ${index} replaces`);
+  const after = computeFigures(
+    inputOf({
+      ...started,
+      moves: [
+        ...(started.moves ?? []),
+        ...match.moves.map((entry) => ({
+          ...entry,
+          createdAt: plan.today + 1,
+        })),
+      ],
+      charges: [match.matched],
+    }),
+  );
+  checkWords(
+    `match ${index} ${level} ${replace ? 'replacing' : 'new'}`,
+    [{ payment, amountCents }],
+    before,
+    after,
+  );
+  return index;
+});
+
+// Over several bills, each date is the bill's.
+assert.deepEqual(
+  describePaidEffect(
+    {
+      fromFreeCents: 0,
+      freeChangeCents: 0,
+      uses: [{ billId: 'rent', cents: 7, dueOn: d(1, 20) }],
+      unheld: [{ billId: 'gym', dueOn: d(12, 20) }],
+    },
+    String,
+    null,
+    (billId) => ({ rent: 'Rent', gym: 'Gym' })[billId] ?? '',
+  ).map(plain),
+  [
+    'This uses the 7 set aside for Rent’s Jan 20th',
+    'Gym’s Dec 20th stays unpaid, and nothing is held for it',
+  ],
+);
 
 // A save in flight already holds the move, so the preview of it is not counted twice.
 const stored = selectBalanceInputs(
@@ -873,10 +1092,10 @@ Array.from({ length: 300 }, (_, index) => {
   // The write can be read back ahead of moves made before it.
   const after = written([last, ...earlier, ...lateRent.moves]);
   const preview = (o: Case) =>
-    selectBillPaymentsWithMove(stateOf(o), o.today, {
-      ...last,
-      createdAt: o.today,
-    }).rent;
+    selectBillPayments(
+      stateWithMoves(stateOf(o), [{ ...last, createdAt: o.today }]),
+      o.today,
+    ).rent;
   const readBack = computeFigures(inputOf(after)).detail.payments.rent;
   const amounts = (list: typeof readBack) =>
     list.slice(0, 3).map((payment) => payment.fundedCents);
@@ -1012,7 +1231,12 @@ assert.deepEqual(saidOf(d(1, 20)), [
 ]);
 
 const twoLate = splitOf(
-  { schedule: weekly, today: d(1, 9), moves: [moved(d(1, 9), 180_000)] },
+  {
+    schedule: weekly,
+    today: d(1, 9),
+    startCents: 180_000,
+    moves: [moved(d(1, 9), 180_000)],
+  },
   d(1, 15),
 )!;
 assert.deepEqual(
