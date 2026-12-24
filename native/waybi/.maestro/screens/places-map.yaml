@@ -11,7 +11,7 @@ appId: dev.moondreams.waybi
       id: map-style-loads
     timeout: 30000
 - extendedWaitUntil:
-    visible: Kai, seen.*
+    visible: Kai
     timeout: 20000
 - waitForAnimationToEnd:
     timeout: 5000
