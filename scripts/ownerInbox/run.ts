@@ -35,70 +35,58 @@ const isDryRun = args.includes('--dry-run') || fromFile !== null;
 const repo = process.env.REPO ?? '';
 const token = process.env.GH_TOKEN ?? '';
 
-// GitHub's answers from earlier runs, kept by actions/cache between runs (OWNER_INBOX_CACHE). A read sends the saved
-// ETag, and GitHub answers 304 when nothing changed; a 304 doesn't count against the token's hourly allowance. Every
-// run reads all ~140 open PRs (two reads each), and before this the inbox alone used up the repo's 1,000 an hour
-// (Dec 24, 21:01 UTC, owner-inbox and other checks failing with "API rate limit exceeded for installation").
+// What the last run read for each PR, kept by actions/cache between runs (OWNER_INBOX_CACHE). Every run used to read
+// all ~140 open PRs (their comments and their checks), about 300 reads a run, and the inbox alone used up the repo's
+// 1,000 reads an hour (Dec 24, 21:01 UTC: owner-inbox and other checks failing with "API rate limit exceeded for
+// installation"). GitHub doesn't answer "not modified" across Actions tokens, so the saving comes from skipping what
+// can't have changed: a PR's comments are read again only when the PR's updated_at moved (a new or edited comment
+// moves it), and its checks only when its head commit changed or they weren't green yet.
+interface CachedPr {
+  updatedAt: string;
+  sha: string;
+  ci: CiState;
+  status: { body: string; updated_at: string } | null;
+}
 const cachePath = process.env.OWNER_INBOX_CACHE ?? '';
-type Saved = Record<string, { etag: string; body: unknown }>;
-const loadCache = (): Saved => {
+const loadCache = (): Record<string, CachedPr> => {
   if (!cachePath || !existsSync(cachePath)) return {};
   try {
-    return JSON.parse(readFileSync(cachePath, 'utf8')) as Saved;
+    return JSON.parse(readFileSync(cachePath, 'utf8')) as Record<string, CachedPr>;
   } catch {
     return {};
   }
 };
-const saved = loadCache();
-console.log(`Saved GitHub answers from the last run: ${Object.keys(saved).length}.`);
-let shown = false;
-const used: Saved = {};
-const reads = { fresh: 0, unchanged: 0 };
+const lastRun = loadCache();
+const thisRun: Record<string, CachedPr> = {};
+let reads = 0;
+let reused = 0;
 let finished = false;
 /**
- * A run that finished keeps only the answers it read, so closed PRs drop out and the cache never grows past what one
- * run needs; a run that stopped early keeps the earlier answers too, so the next run still has them.
+ * A run that finished keeps only the PRs it saw, so closed PRs drop out; a run that stopped early keeps the earlier
+ * ones too, so the next run still has them.
  */
 process.on('exit', () => {
-  if (cachePath) writeFileSync(cachePath, JSON.stringify(finished ? used : { ...saved, ...used }));
-  console.log(`GitHub reads: ${reads.fresh} counted, ${reads.unchanged} unchanged (304, not counted).`);
+  if (cachePath) writeFileSync(cachePath, JSON.stringify(finished ? thisRun : { ...lastRun, ...thisRun }));
+  console.log(`GitHub reads: ${reads}. Reads skipped because nothing had changed: ${reused}.`);
 });
 
 const api = async <T>(path: string, init: RequestInit = {}): Promise<T> => {
-  const isRead = (init.method ?? 'GET') === 'GET' && !path.startsWith('/graphql');
-  const before = isRead ? saved[path] : undefined;
+  if ((init.method ?? 'GET') === 'GET') reads += 1;
   const response = await fetch(`https://api.github.com${path}`, {
     ...init,
     headers: {
       Accept: 'application/vnd.github+json',
       Authorization: `Bearer ${token}`,
       'X-GitHub-Api-Version': '2022-11-28',
-      ...(before ? { 'If-None-Match': before.etag } : {}),
       ...init.headers,
     },
   });
-  // The first read that had a saved answer says what GitHub did with its ETag, so a run that saves nothing shows why.
-  if (before && !shown) {
-    shown = true;
-    console.log(`First saved read: sent ${before.etag}, got ${response.status} with ${response.headers.get('etag')}.`);
-  }
-  if (before && response.status === 304) {
-    reads.unchanged += 1;
-    used[path] = before;
-    return before.body as T;
-  }
   if (!response.ok) {
     throw new Error(
       `${init.method ?? 'GET'} ${path}: ${response.status} ${await response.text()}`,
     );
   }
-  const body = (await response.json()) as T;
-  if (isRead) {
-    reads.fresh += 1;
-    const etag = response.headers.get('etag');
-    if (etag) used[path] = { etag, body };
-  }
-  return body;
+  return (await response.json()) as T;
 };
 
 /** Every page of a list endpoint, 100 at a time. */
@@ -120,6 +108,7 @@ interface ApiPull {
   base: { ref: string };
   labels: { name: string }[];
   merged_at?: string | null;
+  updated_at: string;
 }
 interface ApiComment {
   id: number;
@@ -145,20 +134,14 @@ const getCi = async (sha: string): Promise<CiState> => {
   return summarizeCi(runs);
 };
 
-const readStatusComment = async (number: number) => {
-  const comments = await apiAll<ApiComment>(
-    `/repos/${repo}/issues/${number}/comments`,
-  );
-  return (
-    comments.findLast(
-      (comment) =>
-        comment.body.trimStart().startsWith(STATUS_MARKER) &&
-        TRUSTED.has(comment.author_association),
-    ) ?? null
-  );
-};
 
-const readPr = async (pull: ApiPull): Promise<InboxPr> => {
+/** The PR's newest trusted status comment, read only when the PR changed since the last run. */
+const statusFor = async (pull: ApiPull, key: string) => {
+  const before = lastRun[key];
+  if (before && before.updatedAt === pull.updated_at) {
+    reused += 1;
+    return before.status;
+  }
   const comments = await apiAll<ApiComment>(
     `/repos/${repo}/issues/${pull.number}/comments`,
   );
@@ -167,6 +150,24 @@ const readPr = async (pull: ApiPull): Promise<InboxPr> => {
       comment.body.trimStart().startsWith(STATUS_MARKER) &&
       TRUSTED.has(comment.author_association),
   );
+  return status ? { body: status.body, updated_at: status.updated_at } : null;
+};
+
+/** The head commit's checks, read again only for a new commit or checks that weren't green yet. */
+const ciFor = async (pull: ApiPull, key: string): Promise<CiState> => {
+  const before = lastRun[key];
+  if (before && before.sha === pull.head.sha && before.ci === 'green') {
+    reused += 1;
+    return before.ci;
+  }
+  return getCi(pull.head.sha);
+};
+
+const readPr = async (pull: ApiPull): Promise<InboxPr> => {
+  const key = `open:${pull.number}`;
+  const status = await statusFor(pull, key);
+  const ci = await ciFor(pull, key);
+  thisRun[key] = { updatedAt: pull.updated_at, sha: pull.head.sha, ci, status };
   return {
     number: pull.number,
     title: pull.title,
@@ -175,7 +176,7 @@ const readPr = async (pull: ApiPull): Promise<InboxPr> => {
     base: pull.base.ref,
     isDraft: pull.draft,
     labels: pull.labels.map((label) => label.name),
-    ci: await getCi(pull.head.sha),
+    ci,
     bodySessionUrl: findSessionLink(pull.body),
     status: status ? parseStatus(status.body, status.updated_at) : null,
     gallery: parseGallery(pull.body),
@@ -273,7 +274,10 @@ const readMergedPrs = async (): Promise<MergedPr[]> => {
   // One PR at a time, like the open ones; a PR with no session has no one to read its lists, and a failed read leaves only that PR's lists empty.
   return recent.reduce<Promise<MergedPr[]>>(async (done, pull) => {
     const status = findSessionLink(pull.body)
-      ? await readStatusComment(pull.number).catch((error: Error) => {
+      ? await statusFor(pull, `merged:${pull.number}`).then((found) => {
+          thisRun[`merged:${pull.number}`] = { updatedAt: pull.updated_at, sha: pull.head.sha, ci: 'none', status: found };
+          return found;
+        }).catch((error: Error) => {
           console.log(
             `::warning::Status of merged #${pull.number} not read: ${error.message}`,
           );
