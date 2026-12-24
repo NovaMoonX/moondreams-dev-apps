@@ -1,0 +1,17 @@
+# Places, with the made-up places loaded: yours first, then each circle's, a circle place showing who added it.
+appId: dev.moondreams.waybi
+---
+- runFlow: lib/start.yaml
+- tapOn:
+    id: tab-places
+- extendedWaitUntil:
+    visible:
+      id: places-yours
+    timeout: 20000
+- extendedWaitUntil:
+    visible:
+      id: place-School
+    timeout: 10000
+- takeScreenshot: 01-places
+- scroll
+- takeScreenshot: 02-from-circles

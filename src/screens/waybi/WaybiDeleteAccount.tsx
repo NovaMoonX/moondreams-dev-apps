@@ -56,6 +56,10 @@ export default function WaybiDeleteAccount() {
           <li>Your current spot and the path you took</li>
           <li>Your circle memberships, and circles only you are in</li>
           <li>Shares you made with one person</li>
+          <li>
+            Your places, unless you chose to keep them in your circles. Places
+            you keep show as added by someone who left, without your name.
+          </li>
         </DocList>
       </DocSection>
 
