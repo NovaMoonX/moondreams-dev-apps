@@ -13,6 +13,7 @@ import { watchLooksAtMe } from '@/look/looks';
 import { stopTrackingAfterLooks } from '@/look/lookTracking';
 
 import { isTrackingAvailable, setTrackingLive } from '../../modules/waybi-tracking';
+import { liveLeaseMs } from './liveLease';
 import { callChanged, type LiveCall, nextLookAtMs, planLiveCall } from './liveState';
 
 type Mine = Pick<CircleMember, 'level' | 'breakUntil' | 'goLive'>;
@@ -90,7 +91,7 @@ export function useLiveDriver(uid: string | null) {
       wasBatteryLow: wasBatteryLow.current,
       nowMs: Date.now(),
     };
-    const { state, call } = planLiveCall(inputs);
+    const { state, call } = planLiveCall(inputs, liveLeaseMs());
     wasBatteryLow.current = state.batteryLow;
     if (callChanged(last.current, call)) {
       last.current = call;
