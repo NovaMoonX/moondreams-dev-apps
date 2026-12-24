@@ -40,6 +40,7 @@
     "shares:check": "node --experimental-strip-types --no-warnings scripts/checkShares.mjs",
     "live:check": "node --experimental-strip-types --no-warnings scripts/checkLiveState.mjs",
     "live-dot:check": "node --experimental-strip-types --no-warnings scripts/checkLiveDot.mjs",
+    "where-line:check": "node --experimental-strip-types --no-warnings scripts/checkWhereLine.mjs",
     "units:check": "node --experimental-strip-types --no-warnings scripts/checkUnits.mjs && node scripts/checkBareM.mjs",
     "photo:check": "node --experimental-strip-types --no-warnings scripts/checkPhoto.mjs",
     "bars:check": "node --experimental-strip-types --no-warnings scripts/checkSystemBars.mjs",
