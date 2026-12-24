@@ -2,10 +2,10 @@ import { useAppSelector } from '@/store';
 import type { DueCard } from '@apps/runway/engine/cards';
 import {
   type CardMoveRow,
-  selectCardMoveRows,
   selectCardMovesSaved,
   selectLandedMoveIds,
 } from '@apps/runway/store/selectors/cardMoveSelectors';
+import { selectCardMoveRows } from '@apps/runway/store/selectors/waitingMoveSelectors';
 import type { CardMovesSealed, DateOnly } from '@apps/runway/types';
 import {
   getMovedSoFar,

@@ -13,7 +13,6 @@ import type {
 import { getCardNamer } from '@apps/runway/engine/pairing';
 import { selectBankBacking } from '@apps/runway/store/selectors/balanceSelectors';
 import { selectBalances } from '@apps/runway/store/selectors/billCoverSelectors';
-import { selectCardMoveRows } from '@apps/runway/store/selectors/cardMoveSelectors';
 import {
   selectAccountHoldings,
   selectAccounts,
@@ -27,7 +26,10 @@ import {
   selectMainAccountId,
   selectOpenHorizonItems,
 } from '@apps/runway/store/selectors/runwaySelectors';
-import { selectAccountSharesWaiting } from '@apps/runway/store/selectors/waitingMoveSelectors';
+import {
+  selectAccountSharesWaiting,
+  selectCardMoveRows,
+} from '@apps/runway/store/selectors/waitingMoveSelectors';
 import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import { selectHomeMoves } from '@apps/runway/store/selectors/moveSelectors';
 import { selectStoppedHolding } from '@apps/runway/store/selectors/stoppedSelectors';

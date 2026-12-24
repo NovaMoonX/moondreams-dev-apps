@@ -69,10 +69,10 @@ import {
   selectDrawnBankBacking,
 } from '@apps/runway/store/selectors/billCoverSelectors';
 import {
-  selectCardMoveRows,
   selectCardMovesSaved,
   selectLandedMoveIds,
 } from '@apps/runway/store/selectors/cardMoveSelectors';
+import { selectCardMoveRows } from '@apps/runway/store/selectors/waitingMoveSelectors';
 import {
   selectBankDueByCard,
   selectCardsWithBankDue,

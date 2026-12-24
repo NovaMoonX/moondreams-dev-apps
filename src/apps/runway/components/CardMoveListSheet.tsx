@@ -19,10 +19,10 @@ import { getListedCards } from '@apps/runway/engine/moveTick';
 import { getWaitingCardMoves } from '@apps/runway/hooks/useOpenCardMoves';
 import { selectBalances } from '@apps/runway/store/selectors/billCoverSelectors';
 import {
-  selectCardMoveRows,
   selectCardMovesSaved,
   selectLandedMoveIds,
 } from '@apps/runway/store/selectors/cardMoveSelectors';
+import { selectCardMoveRows } from '@apps/runway/store/selectors/waitingMoveSelectors';
 import {
   selectBankDueByCard,
   selectCardsWithBankDue,
