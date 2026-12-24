@@ -16,9 +16,10 @@ import {
   CodeBoxes,
   goBack,
   GroupHeading,
-  LevelOptions,
   useAndroidBack,
 } from '@/circles/parts';
+import { LevelPicker } from '@/circles/LevelPicker';
+import { SeesLink } from '@/circles/SeesLink';
 import {
   formatCode,
   getInvite,
@@ -36,6 +37,9 @@ import {
 import type { SharingLevel } from '@/data/sharing';
 import { readMyPlaces, watchMyPlaces } from '@/data/places';
 import { useShowError } from '@/debug/DebugDetails';
+import { NotSentYet, stillSees } from '@/circles/NotSentYet';
+import { useNowUntil } from '@/circles/useCircleSees';
+import { useWaitingLevel } from '@/data/pendingChoices';
 import { LeaveWithPlacesSheet, type PlacesChoice } from '@/places/LeaveChoice';
 import {
   leavePlacesWrites,
@@ -69,6 +73,9 @@ export default function CircleScreen() {
   const closeInvite = useCallback(() => setInviteOpen(false), []);
   const name = meta?.name ?? '';
   const mine = members?.find((member) => member.uid === uid);
+  const waitingLevel = useWaitingLevel(uid, cid);
+  // A break ending by itself changes what the circle still sees, so the line under a waiting change redraws then.
+  const [nowMs] = useNowUntil([mine ?? null]);
   const lastOne = members !== null && members.length <= 1;
   useAndroidBack(goBack);
 
@@ -85,7 +92,7 @@ export default function CircleScreen() {
   }, [error, showError]);
 
   const pick = (level: SharingLevel) =>
-    setMyLevel(uid, cid, level).catch((failure: unknown) =>
+    setMyLevel(uid, cid, level, mine?.level ?? level).catch((failure: unknown) =>
       showError(`Couldn't change what ${name} sees. Try again.`, failure),
     );
 
@@ -184,7 +191,9 @@ export default function CircleScreen() {
       {mine ? (
         <>
           <GroupHeading>{`What ${name} can see`}</GroupHeading>
-          <LevelOptions value={mine.level} onChange={pick} circleName={name} />
+          <LevelPicker value={waitingLevel ?? mine.level} onChange={pick} circleName={name} />
+          <NotSentYet uid={uid} cid={cid} name={name} still={stillSees(mine, nowMs)} />
+          <SeesLink cid={cid} name={name} me={mine ?? null} />
         </>
       ) : null}
       <GroupHeading>In this circle</GroupHeading>
