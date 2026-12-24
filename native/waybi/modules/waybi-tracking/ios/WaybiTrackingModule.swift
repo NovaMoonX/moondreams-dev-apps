@@ -16,6 +16,11 @@ public final class WaybiTrackingModule: Module {
       TrackingController.shared.recentPoints(limit: max(1, min(limit, 500)))
     }
 
+    // Waybi came to the front (src/tracking/useResumeOnOpen.ts): a launch alone doesn't cover coming back from the background.
+    AsyncFunction("resume") {
+      TrackingController.shared.resumeIfTracking()
+    }
+
     AsyncFunction("setDemand") { (untilMs: Double) in
       guard untilMs.isFinite else { return }
       TrackingController.shared.send(["type": "demand", "untilMs": Int64(untilMs)])

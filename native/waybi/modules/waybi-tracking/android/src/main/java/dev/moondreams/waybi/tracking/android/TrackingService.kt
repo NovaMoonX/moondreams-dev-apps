@@ -6,7 +6,11 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.Manifest
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
+import android.os.PowerManager
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.location.Location
@@ -80,6 +84,14 @@ class TrackingService : Service() {
         super.onCreate()
         TrackingController.init(this)
         fused = LocationServices.getFusedLocationProviderClient(this)
+        // Sent only to receivers registered while the app runs, so the service listens while it is up.
+        ContextCompat.registerReceiver(this, powerSave, IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED), ContextCompat.RECEIVER_NOT_EXPORTED)
+    }
+
+    private val powerSave = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            TrackingController.powerSaveChanged(TrackingController.powerSave())
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -108,6 +120,7 @@ class TrackingService : Service() {
 
     override fun onDestroy() {
         TrackingController.counters.flush()
+        runCatching { unregisterReceiver(powerSave) }
         main.removeCallbacksAndMessages(null)
         stopUpdates()
         TrackingController.detach(this)

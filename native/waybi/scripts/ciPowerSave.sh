@@ -1,0 +1,145 @@
+#!/usr/bin/env bash
+# Tracking after power saving (Dec 24). Nova's partner turned power saving on; tracking ended with it and didn't come
+# back for 17 hours, after power saving was off again, until Waybi was opened, and even then the new spot took
+# 3 minutes. This check runs that on the emulator, Waybi closed from recents throughout until the last stage:
+#   1. Waybi open, tracking on at place A: a spot reaches the database.
+#   2. Waybi closed, power saving on, and Waybi held back as power saving does on many phones (background running
+#      refused, the app's process ended): moved to place B, no spot may arrive. This shows the cause, not a fix.
+#   3. Power saving off and Waybi allowed again, still closed: says whether a spot from B arrives within 4 minutes by
+#      itself (the 15-minute background check, TrackingWatchdog, may take longer, so this only reports).
+#   4. Waybi opened: a spot from B must reach the database within 60 seconds.
+# What it doesn't prove: Samsung's own power saving does more than Android's (sleeping apps), and a real phone is in
+# a pocket, not on a desk with the screen on. Nova's partner's phone is the real test after 0.1.4.
+# Uses #1817's harness (ciLiveClosed.sh): the same feeds, recents removal and database reads. Run by ciFlows.sh with
+# the Live-with-Waybi-closed check.
+set -uo pipefail
+cd "$(dirname "$0")/.."
+OUT=.qa/ci/power-save
+mkdir -p "$OUT"
+PKG=dev.moondreams.waybi
+PROJECT=moondreams-dev-apps
+DB="http://127.0.0.1:9000"
+NS="$PROJECT-default-rtdb"
+LOG="$OUT/power-save.txt"
+: > "$LOG"
+note() { echo "$*" | tee -a "$LOG"; }
+restore_phone() {
+  timeout 15 adb shell settings put global low_power 0 < /dev/null > /dev/null 2>&1 || true
+  timeout 15 adb shell dumpsys battery reset < /dev/null > /dev/null 2>&1 || true
+  timeout 15 adb shell cmd appops set $PKG RUN_ANY_IN_BACKGROUND allow < /dev/null > /dev/null 2>&1 || true
+}
+counters() {
+  local f
+  echo "::group::Tracking counters on the phone${1:+ ($1)}"
+  for f in $(timeout 20 adb shell "run-as $PKG ls shared_prefs" < /dev/null 2>/dev/null | tr -d '\r'); do
+    timeout 20 adb shell "run-as $PKG cat shared_prefs/$f" < /dev/null 2>/dev/null || true
+  done | grep -oE '[a-zA-Z]+\.[a-zA-Z.]+&quot;:[0-9]+' | sed 's/&quot;//' | sort -u || true
+  echo "::endgroup::"
+}
+fail() {
+  echo "::error::Tracking after power saving: $1"
+  echo "$1" > "$OUT/failure.txt"
+  adb exec-out screencap -p > "$OUT/stopped.png" 2>/dev/null || true
+  echo "::group::Tracking after power saving: the tracking service and location"
+  timeout 20 adb shell dumpsys activity services "$PKG" < /dev/null | grep -E "ServiceRecord|isForeground|startRequested" | head -n 10 || true
+  timeout 20 adb shell dumpsys location < /dev/null | grep -iE "last location|gps provider|fused" | head -n 12 || true
+  echo "::endgroup::"
+  echo "::group::Tracking after power saving: the tracking service's log"
+  adb logcat -d -s WaybiTracking:V ReactNativeJS:V < /dev/null | grep -v "Reanimated" | tail -n 80 || true
+  echo "::endgroup::"
+  counters
+  restore_phone
+  exit 1
+}
+
+ME=$(curl -sf -H 'Authorization: Bearer owner' -H 'Content-Type: application/json' \
+  -d '{"email":["test.person@example.com"]}' \
+  "http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/projects/$PROJECT/accounts:lookup" | jq -r '.users[0].localId')
+[ -n "$ME" ] && [ "$ME" != null ] || fail "the test person's account wasn't found."
+# The newest spot uploaded (its key is the measured time, ms), and where it is.
+newest_key() {
+  curl -sf -H 'Authorization: Bearer owner' "$DB/waybi/points/$ME.json?ns=$NS&orderBy=%22%24key%22&limitToLast=1" \
+    | jq -r 'if type == "object" then (keys | last) else "0" end' 2>/dev/null || echo 0
+}
+newest_lat() {
+  curl -sf -H 'Authorization: Bearer owner' "$DB/waybi/points/$ME.json?ns=$NS&orderBy=%22%24key%22&limitToLast=1" \
+    | jq -r 'if type == "object" then (to_entries | last | .value.lat) else 0 end' 2>/dev/null || echo 0
+}
+
+# Made-up places 22 km apart, standing still at each: A near 40.68, B near 40.88.
+PLACE=A
+feed_mode=console
+feed() {
+  local lat lon
+  if [ "$PLACE" = A ]; then lat=40.680000; lon=-73.950000; else lat=40.880000; lon=-73.950000; fi
+  if [ "$feed_mode" = console ]; then
+    adb emu geo fix "$lon" "$lat" > /dev/null 2>&1 || true
+  else
+    timeout 15 adb shell cmd location providers set-test-provider-location gps --location "$lat,$lon" --accuracy 5 < /dev/null > /dev/null 2>&1 || true
+  fi
+}
+phone_has_location() { timeout 20 adb shell dumpsys location < /dev/null 2>/dev/null | grep -q "last location=Location"; }
+feed_for() { local end=$(( $(date +%s) + $1 )); while [ "$(date +%s)" -lt "$end" ]; do feed; sleep 5; done; }
+at_b() { awk -v l="$(newest_lat)" 'BEGIN { exit !(l > 40.85) }'; }
+
+adb shell svc power stayon true > /dev/null 2>&1 || true
+adb shell cmd location set-location-enabled true > /dev/null 2>&1 || true
+feed_for 30
+if ! phone_has_location; then
+  feed_mode=test
+  timeout 15 adb shell appops set com.android.shell android:mock_location allow < /dev/null || true
+  timeout 15 adb shell cmd location providers add-test-provider gps < /dev/null || true
+  timeout 15 adb shell cmd location providers set-test-provider-enabled gps true < /dev/null || true
+  note "No location from the emulator's console; feeding spots through Android's test provider for GPS."
+fi
+
+# 1. Waybi open at A.
+for _ in $(seq 1 12); do feed_for 10; [ "$(newest_key)" != 0 ] && break; done
+[ "$(newest_key)" != 0 ] || fail "no spot reached the database in 2 minutes with Waybi open and tracking on."
+note "Waybi open: spots arriving at A."
+
+# 2. Closed, power saving on, held back, moved to B.
+adb shell input keyevent KEYCODE_HOME; sleep 2
+TASK=$(adb shell dumpsys activity recents < /dev/null | grep -E "Recent #[0-9]+: Task\{[^}]* A=[0-9]*:$PKG" | head -n 1 | grep -oE 'Task\{[0-9a-f]+ #[0-9]+' | grep -oE '[0-9]+$')
+[ -n "$TASK" ] && adb shell am stack remove "$TASK" < /dev/null
+adb shell dumpsys battery unplug < /dev/null
+adb shell settings put global low_power 1 < /dev/null
+# What power saving does to a background app on many phones: no running in the background, and the process ended.
+adb shell cmd appops set $PKG RUN_ANY_IN_BACKGROUND ignore < /dev/null
+sleep 3
+PID=$(adb shell pidof $PKG < /dev/null | tr -d '\r')
+[ -n "$PID" ] && timeout 15 adb shell "run-as $PKG kill -9 $PID" < /dev/null
+sleep 3
+note "Power saving on, Waybi closed and held back (process ${PID:-none} ended, now: $(adb shell pidof $PKG < /dev/null | tr -d '\r' || echo none))."
+BEFORE=$(newest_key)
+PLACE=B
+feed_for 180
+if [ "$(newest_key)" != "$BEFORE" ] && at_b; then
+  note "Power saving on: a spot from B arrived anyway, so the emulator doesn't reproduce the stop (reported, not failed)."
+else
+  note "Power saving on: no spot from B in 3 minutes. That is the stop Nova's partner saw."
+fi
+counters "power saving on"
+
+# 3. Power saving off, Waybi allowed again, still closed.
+adb shell settings put global low_power 0 < /dev/null
+adb shell dumpsys battery reset < /dev/null
+adb shell cmd appops set $PKG RUN_ANY_IN_BACKGROUND allow < /dev/null
+self=no
+for _ in $(seq 1 24); do feed_for 10; if at_b; then self=yes; break; fi; done
+note "Power saving off, Waybi still closed: a spot from B arrived by itself within 4 minutes: $self."
+counters "power saving off, closed"
+
+# 4. Waybi opened: a spot from B within 60 seconds.
+if [ "$self" = no ]; then
+  OPENED=$(date +%s)
+  adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 < /dev/null > /dev/null 2>&1
+  got=no
+  for _ in $(seq 1 12); do feed_for 5; if at_b; then got=yes; break; fi; done
+  [ "$got" = yes ] || fail "Waybi opened after power saving: no spot from B reached the database in 60 seconds."
+  note "Waybi opened: a spot from B reached the database $(( $(date +%s) - OPENED )) seconds after opening."
+fi
+adb exec-out screencap -p > "$OUT/power-save-02-after.png" 2>/dev/null || true
+counters "end"
+restore_phone
+note "Tracking after power saving: passed."

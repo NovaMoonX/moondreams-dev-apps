@@ -20,7 +20,7 @@ class TrackingEngine(val config: TrackingConfig = TrackingConfig()) {
      * not say these again.
      */
     fun restore(state: State, nowMs: Long): Result {
-        val r = process(state, Event.Tick(nowMs))
+        val r = process(state, Event.Resume(nowMs))
         val again = buildList {
             if (r.commands.none { it is Command.SetTrackingProfile }) add(Command.SetTrackingProfile(r.state.profile, r.state.intervalMs))
             if (r.commands.none { it is Command.ScheduleWake }) add(Command.ScheduleWake(r.state.wakeAtMs))
@@ -41,6 +41,7 @@ class TrackingEngine(val config: TrackingConfig = TrackingConfig()) {
             is Event.Sample -> sample(due, event, out)
             is Event.ActivityChange -> activity(due, event, out)
             is Event.Tick -> due
+            is Event.Resume -> afterGap(due, event.nowMs, out)
             is Event.Demand -> demand(due, event, out)
             is Event.Connectivity -> {
                 // Points kept before a stop still go up when the network comes back.
@@ -54,6 +55,19 @@ class TrackingEngine(val config: TrackingConfig = TrackingConfig()) {
     }
 
     // ---- events -------------------------------------------------------------------------
+
+    /** See [Event.Resume]. */
+    private fun afterGap(state: State, nowMs: Long, out: MutableList<Command>): State {
+        if (state.mode == Mode.STOPPED) return state
+        val last = state.lastAccepted
+        if (last != null && nowMs - last.atMs < config.staleAfterMs) return state
+        val reset = state.copy(mode = Mode.STATIONARY, anchor = null, pending = emptyList(), confirmingSinceMs = null, stillCenter = null, stillSinceMs = null)
+        // Asked for straight away, not through a viewer's allowance: this is the phone's own spot, and it may be hours old.
+        val until = nowMs + config.freshAfterGapMs
+        if (reset.demandUntilMs != null && reset.demandUntilMs >= until) return reset
+        out += Command.ApplyDemandWindow(until)
+        return reset.copy(demandStartedMs = reset.demandStartedMs ?: nowMs, demandUntilMs = until)
+    }
 
     private fun start(state: State, out: MutableList<Command>): State {
         if (state.mode != Mode.STOPPED) return state
@@ -155,6 +169,11 @@ class TrackingEngine(val config: TrackingConfig = TrackingConfig()) {
 
     private fun stationarySample(s: State, p: Point, out: MutableList<Command>): State {
         val anchor = s.anchor!!
+        if (anchor.accuracyM > config.maxAccuracyM) {
+            // The anchor was a rough first fix: a good one says where the phone really is. Not a departure, so it
+            // takes the anchor's place and goes up at once, as a start would.
+            return persist(s.copy(anchor = p), p, PersistReason.START, out)
+        }
         if (distanceM(anchor, p) > leaveRadius(anchor, p)) {
             val moving = movingActivity(s)
             val next = s.copy(mode = Mode.CONFIRMING, pending = listOf(p), confirmingSinceMs = p.atMs)
@@ -278,7 +297,8 @@ class TrackingEngine(val config: TrackingConfig = TrackingConfig()) {
 
     private fun rejection(state: State, p: Point, nowMs: Long): DiscardReason? {
         if (nowMs - p.atMs > config.maxSampleAgeMs) return DiscardReason.TOO_OLD
-        if (p.accuracyM > config.maxAccuracyM) return DiscardReason.INACCURATE
+        val limit = if (state.anchor == null && state.mode != Mode.STOPPED) config.roughAccuracyM else config.maxAccuracyM
+        if (p.accuracyM > limit) return DiscardReason.INACCURATE
         val last = state.lastAccepted ?: return null
         if (p.atMs <= last.atMs) return DiscardReason.OUT_OF_ORDER
         // After a long gap (a flight, a phone left off) any distance is possible.

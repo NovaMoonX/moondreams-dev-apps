@@ -127,6 +127,7 @@ final class TrackingController: NSObject, CLLocationManagerDelegate {
       let (kept, waiting) = store.counts()
       return [
         "mode": reply["mode"] ?? "STOPPED",
+        "powerSave": ProcessInfo.processInfo.isLowPowerModeEnabled,
         "profile": reply["profile"] ?? "OFF",
         "intervalMs": reply["intervalMs"] ?? 0,
         "freshness": reply["freshness"] ?? "NO_FIX",

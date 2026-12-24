@@ -64,6 +64,13 @@ sealed interface Event {
     /** The wake the core asked for with [Command.ScheduleWake] (or any later time). */
     data class Tick(override val nowMs: Long) : Event
 
+    /**
+     * The app opened, or tracking picked up after the process died (a restart, power saving, Android ending it).
+     * After [TrackingConfig.staleAfterMs] with no fix the phone may be somewhere else entirely: the old spot is let go
+     * and a short high-accuracy window gets a fresh one (Dec 24, a phone left 17 hours on its last spot).
+     */
+    data class Resume(override val nowMs: Long) : Event
+
     /** A viewer wants a fresher spot until [untilMs]; a time in the past ends the wish. */
     data class Demand(override val nowMs: Long, val untilMs: Long) : Event
     data class Connectivity(override val nowMs: Long, val online: Boolean) : Event

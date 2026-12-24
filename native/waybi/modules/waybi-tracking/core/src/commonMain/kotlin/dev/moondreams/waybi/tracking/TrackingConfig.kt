@@ -12,6 +12,14 @@ data class TrackingConfig(
     val maxSampleAgeMs: Long = 120_000,
     /** A sample less accurate than this is ignored. */
     val maxAccuracyM: Double = 100.0,
+    /**
+     * The first fix after a start or a long gap is kept even this rough (a network fix in a building, or with power
+     * saving on), so the map shows roughly where the phone is now rather than a spot hours old. It is kept with its
+     * accuracy, so the app can show it as rough, and the next fix within [maxAccuracyM] replaces it.
+     */
+    val roughAccuracyM: Double = 2_000.0,
+    /** When the app opens, or tracking picks up again, after [staleAfterMs] with no fix: high accuracy this long. */
+    val freshAfterGapMs: Long = 60_000,
     /** A jump implying a faster speed than this, beyond both samples' accuracy, is ignored. */
     val maxPlausibleSpeedMps: Double = 70.0,
     /** The jump check only compares against a fix this recent. */

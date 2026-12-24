@@ -55,6 +55,7 @@ class JsonEngine {
             "start" -> Event.Start(now)
             "stop" -> Event.Stop(now)
             "tick" -> Event.Tick(now)
+            "resume" -> Event.Resume(now)
             "sample" -> Event.Sample(
                 now,
                 Point(
