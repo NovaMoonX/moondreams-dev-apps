@@ -68,10 +68,7 @@ import {
   selectBalances,
   selectDrawnBankBacking,
 } from '@apps/runway/store/selectors/billCoverSelectors';
-import {
-  selectCardMovesSaved,
-  selectLandedMoveIds,
-} from '@apps/runway/store/selectors/cardMoveSelectors';
+import { selectCardMovesSaved } from '@apps/runway/store/selectors/cardMoveSelectors';
 import { selectCardMoveRows } from '@apps/runway/store/selectors/waitingMoveSelectors';
 import {
   selectBankDueByCard,
@@ -182,7 +179,6 @@ export function useHomeCards() {
   );
   const moveRows = useAppSelector(selectCardMoveRows);
   const savedMoves = useAppSelector(selectCardMovesSaved);
-  const landedMoves = useAppSelector(selectLandedMoveIds);
 
   const intake = useEmailIntake();
   const emailEvents = useEmailEvents();
@@ -453,16 +449,13 @@ export function useHomeCards() {
       ),
     })),
     payMoves: getPayMoves(),
-    cardMoves: getWaitingCardMoves(
-      moveRows,
-      savedMoves,
-      landedMoves,
-      dueCards,
-    ).map(({ due, cents }) => ({
-      cardId: due.card.id,
-      name: getCardName(due.card, allCards),
-      cents,
-    })),
+    cardMoves: getWaitingCardMoves(moveRows, savedMoves, dueCards).map(
+      ({ due, cents }) => ({
+        cardId: due.card.id,
+        name: getCardName(due.card, allCards),
+        cents,
+      }),
+    ),
     emailConfirm: getEmailConfirm(),
     overdueEmails: overdueEmails.length,
     toPlace:

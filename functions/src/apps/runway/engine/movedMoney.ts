@@ -8,7 +8,13 @@ import type {
 import { CARD_PAYMENT_CATEGORY } from './cards.js';
 import { DAY_MS } from './dates.js';
 import { isOwnMoveKind, PAIR_DAYS } from './matching.js';
-import type { Cents, DateOnly, OpenPurchase } from '../runwayTypes.js';
+import { toTickRef, type PayTransfer } from './payTransfers.js';
+import type {
+  CardMoveRecord,
+  Cents,
+  DateOnly,
+  OpenPurchase,
+} from '../runwayTypes.js';
 
 export type MovedPurchase = Pick<
   OpenPurchase,
@@ -27,6 +33,7 @@ export type MovedPurchase = Pick<
   | 'paidByCardId'
   | 'lines'
   | 'createdAt'
+  | 'refundOfId'
 >;
 
 /** A transfer ticked by hand: what the bank has matched to it, and in `cents` the rest. */
@@ -40,6 +47,8 @@ export interface TickedMove {
   /** The payday it belongs to; money sent before this is not for it. */
   dayOn: DateOnly;
   cardParts: readonly { cardId: string; cents: Cents }[];
+  /** Recorded by hand, so it answers only for a matched transfer made about then. */
+  isRecord?: boolean;
 }
 
 export interface MovedAccount {
@@ -363,7 +372,12 @@ function takeMatched(
   paired: ReturnType<typeof getPaired>,
 ) {
   return [...ticked]
-    .sort((a, b) => a.tickedOn - b.tickedOn || a.id.localeCompare(b.id))
+    .sort(
+      (a, b) =>
+        Number(a.isRecord ?? false) - Number(b.isRecord ?? false) ||
+        a.tickedOn - b.tickedOn ||
+        a.id.localeCompare(b.id),
+    )
     .reduce<{
       used: ReadonlySet<string>;
       moves: (TickedMove & { sentOn: DateOnly | null })[];
@@ -414,6 +428,63 @@ function getTicked(
   }));
 }
 
+/** A recorded card move not yet at the bank, read as a ticked transfer so it moves the same money. */
+export const toRecordedMove = (
+  record: CardMoveRecord,
+  recordedOn: DateOnly,
+): TickedMove => ({
+  id: `record-${record.id}`,
+  fromAccountId: record.fromAccountId,
+  toAccountId: record.toAccountId,
+  cents: record.cents,
+  matchedCents: 0,
+  // A backdated day must not leave out charges the person was looking at.
+  tickedOn: Math.max(record.movedOn, recordedOn),
+  dayOn: record.movedOn,
+  cardParts: [{ cardId: record.cardId, cents: record.cents }],
+  isRecord: true,
+});
+
+/** What of each payday transfer's card money has been recorded as moved, by `toTickRef` and card, newest payday first. */
+export function getRecordedByLine(
+  records: readonly CardMoveRecord[],
+  days: readonly {
+    dayKey: string;
+    hops: readonly Pick<
+      PayTransfer,
+      'lineId' | 'fromAccountId' | 'toAccountId' | 'parts'
+    >[];
+  }[],
+): ReadonlyMap<string, ReadonlyMap<string, Cents>> {
+  const newest = [...days].sort((a, b) => b.dayKey.localeCompare(a.dayKey));
+  return records.reduce((byLine, record) => {
+    const lines = newest.flatMap((day) =>
+      day.hops
+        .filter(
+          (hop) =>
+            hop.fromAccountId === record.fromAccountId &&
+            hop.toAccountId === record.toAccountId,
+        )
+        .map((hop) => ({
+          ref: toTickRef(day.dayKey, hop.lineId),
+          asked: sumCents(
+            hop.parts.filter((part) => part.itemId === record.cardId),
+          ),
+        })),
+    );
+    lines.reduce((left, { ref, asked }) => {
+      const cards = byLine.get(ref) ?? new Map<string, Cents>();
+      const already = cards.get(record.cardId) ?? 0;
+      const cents = Math.max(0, Math.min(left, asked - already));
+      if (cents > 0) {
+        byLine.set(ref, new Map([...cards, [record.cardId, already + cents]]));
+      }
+      return left - cents;
+    }, record.cents);
+    return byLine;
+  }, new Map<string, ReadonlyMap<string, Cents>>());
+}
+
 const sumCents = (list: readonly { cents: number }[]) =>
   list.reduce((total, entry) => total + entry.cents, 0);
 
@@ -453,19 +524,13 @@ function getPaidCents(
   );
 }
 
-/** How much of a payment went on the card's charges already kept where it was paid from. Payments cover the oldest owed first. */
-function getKeptPaidCents(
+/** A card's charge lines no longer waited for, newest first, less what was returned to the card. */
+function getSettledRows(
   cardId: string,
-  accountId: string,
-  paidCents: Cents,
   shares: AccountShares,
-  input: MovedMoneyInput,
-): Cents {
-  // A payment counted on the way through a middle account was made from the card's own pay-from account.
-  const payers = new Set([
-    accountId,
-    input.cards.find((card) => card.id === cardId)?.payFromId,
-  ]);
+  purchases: readonly MovedPurchase[],
+  isKept: (envelopeId: string | null) => boolean,
+) {
   const lineKey = (purchaseId: string, itemId: string | null) =>
     `${purchaseId}>${itemId ?? ''}`;
   const owed = shares.accounts
@@ -476,10 +541,13 @@ function getKeptPaidCents(
       const key = lineKey(part.purchaseId, part.itemId);
       return byLine.set(key, (byLine.get(key) ?? 0) + part.cents);
     }, new Map<string, Cents>());
-  return input.purchases
+  const rows = purchases
     .filter(
       (entry) =>
-        (entry.paidByCardId ?? null) === cardId && entry.source !== 'email',
+        (entry.paidByCardId ?? null) === cardId &&
+        entry.source !== 'email' &&
+        entry.pairKind !== 'cardPayment' &&
+        entry.category !== CARD_PAYMENT_CATEGORY,
     )
     .sort(
       (a, b) =>
@@ -487,23 +555,82 @@ function getKeptPaidCents(
         (b.createdAt ?? 0) - (a.createdAt ?? 0) ||
         b.id.localeCompare(a.id),
     )
-    .flatMap((entry) =>
-      entry.lines.map((line) => ({
-        accountId:
-          input.holderById[line.envelopeId ?? ''] ?? input.mainAccountId,
-        cents: line.cents - (owed.get(lineKey(entry.id, line.envelopeId)) ?? 0),
-      })),
-    )
-    .reduce(
-      ({ left, kept }, line) => {
-        const cents = Math.max(0, Math.min(left, line.cents));
-        return {
-          left: left - cents,
-          kept: kept + (payers.has(line.accountId) ? cents : 0),
-        };
-      },
-      { left: paidCents, kept: 0 },
-    ).kept;
+    .flatMap((entry) => {
+      // A return not filed yet has no lines.
+      const lines =
+        entry.lines.length === 0 && entry.amountCents < 0
+          ? [{ envelopeId: null, cents: entry.amountCents }]
+          : entry.lines;
+      return lines.map((line) => ({
+        entry,
+        envelopeId: line.envelopeId,
+        cents: line.cents,
+      }));
+    });
+  // A return nothing identifies comes off a charge kept where it was paid from: asking again is safer than not asking.
+  const left = rows.reduceRight(
+    (cents, row, at) => {
+      if (row.cents >= 0) return cents;
+      const rank = (index: number) => {
+        const { entry, envelopeId } = rows[index];
+        return (
+          (entry.id === row.entry.refundOfId ? 8 : 0) +
+          (entry.amountCents === -row.entry.amountCents ? 4 : 0) +
+          (row.envelopeId !== null && envelopeId === row.envelopeId ? 2 : 0) +
+          (isKept(envelopeId) ? 1 : 0)
+        );
+      };
+      return rows
+        .map((_, index) => index)
+        .filter(
+          (index) =>
+            cents[index] > 0 && rows[index].entry.date <= row.entry.date,
+        )
+        .sort((a, b) => rank(b) - rank(a) || a - b)
+        .reduce(
+          (next, index) => {
+            const taken = Math.min(next[index], -next[at]);
+            return next.map((value, i) =>
+              i === index ? value - taken : i === at ? value + taken : value,
+            );
+          },
+          cents.map((value, index) => (index === at ? row.cents : value)),
+        );
+    },
+    rows.map((row) => row.cents),
+  );
+  return rows.map((row, at) => {
+    const waiting = owed.get(lineKey(row.entry.id, row.envelopeId)) ?? 0;
+    return { ...row, cents: Math.max(0, left[at] - Math.max(0, waiting)) };
+  });
+}
+
+/** How much of a payment went on the card's charges already kept where it was paid from. Payments cover the oldest owed first. */
+function getKeptPaidCents(
+  cardId: string,
+  accountId: string,
+  paidCents: Cents,
+  shares: AccountShares,
+  input: MovedMoneyInput,
+): Cents {
+  if (paidCents <= 0) return 0;
+  // A payment counted on the way through a middle account was made from the card's own pay-from account.
+  const payers = new Set([
+    accountId,
+    input.cards.find((card) => card.id === cardId)?.payFromId,
+  ]);
+  const isKept = (envelopeId: string | null) =>
+    payers.has(input.holderById[envelopeId ?? ''] ?? input.mainAccountId);
+  return getSettledRows(cardId, shares, input.purchases, isKept).reduce(
+    ({ left, kept }, row) => {
+      const cents = Math.min(left, row.cents);
+      return {
+        left: left - cents,
+        kept: kept + (isKept(row.envelopeId) ? cents : 0),
+      };
+    },
+    { left: paidCents, kept: 0 },
+  ).kept;
 }
 
 /** A transfer less the card money already paid out where it went; `used` is what earlier transfers there answered for. */
@@ -612,6 +739,8 @@ function carryCardMoney(
           money.parts.filter(
             (part) =>
               part.kind === 'moved' &&
+              // Another ticked or recorded move's money is not this one's.
+              dates.has(part.purchaseId) &&
               part.otherAccountId === carried.toAccountId &&
               part.on >= carried.since,
           ),
@@ -783,10 +912,15 @@ export function applyMovedMoney(
     .filter(
       (pair) =>
         pair.isComing &&
+        // A record answers only for a transfer made about when it says.
         !input.ticked.some(
           (move) =>
             move.fromAccountId === pair.fromAccountId &&
-            move.toAccountId === pair.toAccountId,
+            move.toAccountId === pair.toAccountId &&
+            (!move.isRecord ||
+              (pair.outOn >=
+                Math.max(move.dayOn, move.tickedOn - PAIR_DAYS * DAY_MS) &&
+                pair.outOn <= move.tickedOn + PAIR_DAYS * DAY_MS)),
         ),
     )
     .map((pair) => ({

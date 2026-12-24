@@ -29,7 +29,13 @@ import {
   getOpenTransfer,
 } from '@apps/runway/engine/payTransfers';
 import { selectLedgerOnlyBalances as selectBalances } from '@apps/runway/store/selectors/balanceSelectors';
-import { selectCardMoveInputs } from '@apps/runway/store/selectors/cardMoveSelectors';
+import {
+  selectCardDueOnByCard,
+  selectCardMoveInputs,
+  selectCardMovesSaved,
+  selectLandedMoveIds,
+} from '@apps/runway/store/selectors/cardMoveSelectors';
+import { getRecordedByLine } from '@apps/runway/engine/movedMoney';
 import { selectBankOwedByCard } from '@apps/runway/store/selectors/cardBankSelectors';
 import { selectCardsWithBankDue } from '@apps/runway/store/selectors/cardStatementSelectors';
 import { selectAllPurchases } from '@apps/runway/store/selectors/emailSelectors';
@@ -237,7 +243,7 @@ const selectPaydayMoves = createSelector(
         selectPayTransfers(state, today, entry.dayKey),
       ),
   ],
-  (listed, plans): PaydayMoves[] =>
+  (listed, plans): (PaydayMoves & { hops: readonly PayTransfer[] })[] =>
     listed.confirmed.map((entry, index) => ({
       dayKey: entry.dayKey,
       ...getEntryWindow(listed, entry),
@@ -256,11 +262,30 @@ const selectRecordedTicks = createSelector(
   getRecordedTicks,
 );
 
+/** The card moves recorded for the current due days that the bank has not shown. */
+export const selectOpenRecords = createSelector(
+  [selectCardMovesSaved, selectLandedMoveIds, selectCardDueOnByCard],
+  (saved, landed, dueOnByCard) =>
+    saved.records.filter(
+      (record) =>
+        !landed.has(record.id) && record.dueOn === dueOnByCard[record.cardId],
+    ),
+);
+
+const selectRecordedByLine = createSelector(
+  [selectOpenRecords, selectPaydayMoves],
+  getRecordedByLine,
+);
+
 export interface DayMoveState {
   /** The lines of the day's checklist that are done. */
   done: ReadonlySet<string>;
-  /** The money matched to each transfer, by `toTickRef`. */
+  /** The money matched or recorded as moved toward each transfer, by `toTickRef`. */
   moved: ReadonlyMap<string, number>;
+  /** The money matched alone. */
+  matched: ReadonlyMap<string, number>;
+  /** What was recorded as moved toward each transfer, by card. */
+  recorded: ReadonlyMap<string, ReadonlyMap<string, number>>;
 }
 
 export const selectDayMoveState = createSelector(
@@ -270,18 +295,35 @@ export const selectDayMoveState = createSelector(
     selectPayTransfers,
     selectMovedByLine,
     selectRecordedTicks,
+    selectRecordedByLine,
     selectDayKey,
   ],
-  (day, plan, moved, recorded, dayKey): DayMoveState => ({
-    done: getDoneLines({
-      dayKey,
-      lists: day ?? NO_TICKS,
-      hops: plan.transfers,
+  (day, plan, matched, ticks, recorded, dayKey): DayMoveState => {
+    // The bank may be showing the recorded money itself, so the two are never added.
+    const moved = [...recorded].reduce(
+      (byLine, [ref, cards]) =>
+        byLine.set(
+          ref,
+          Math.max(
+            byLine.get(ref) ?? 0,
+            [...cards.values()].reduce((sum, cents) => sum + cents, 0),
+          ),
+        ),
+      new Map(matched),
+    );
+    return {
+      done: getDoneLines({
+        dayKey,
+        lists: day ?? NO_TICKS,
+        hops: plan.transfers,
+        moved,
+        recorded: ticks,
+      }),
       moved,
+      matched,
       recorded,
-    }),
-    moved,
-  }),
+    };
+  },
 );
 
 /** The latest confirmed day's transfers still to do, only while the window to the next income day is open. */
@@ -300,8 +342,12 @@ export const selectHomeMoves = createSelector(
     if (!latest || !state || end === null || end <= today) return null;
     const open = moves.flatMap((move) => {
       if (state.done.has(move.lineId)) return [];
-      const moved = state.moved.get(toTickRef(latest.dayKey, move.lineId)) ?? 0;
-      const left = getOpenTransfer(move, moved);
+      const ref = toTickRef(latest.dayKey, move.lineId);
+      const left = getOpenTransfer(
+        move,
+        state.moved.get(ref) ?? 0,
+        state.recorded.get(ref),
+      );
       return left === null ? [] : [left];
     });
     return open.length === 0 ? null : { dayKey: latest.dayKey, moves: open };

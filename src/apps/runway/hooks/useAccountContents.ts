@@ -37,6 +37,7 @@ import type { Cents, OpenAccount } from '@apps/runway/types';
 import {
   getArrivedCents,
   getBarCents,
+  markComingIn,
   isOffBar,
   mergeItems,
   splitPassing,
@@ -302,15 +303,6 @@ export function useAccountContents(account: OpenAccount, today: number) {
     // Money on its way out again is covered by what is still on its way in, before it takes any of the balance.
     const passedCents = Math.min(movedInCents, movedOutCents);
     const notInCents = movedInCents - passedCents;
-    // What the balance itself backs: money still on its way in is taken off the lines before it counts as free.
-    const rawFreeCents =
-      own.freeCents === null ? null : own.freeCents - notInCents;
-    const missingCents = Math.min(
-      notInCents,
-      Math.max(0, -(rawFreeCents ?? 0)),
-    );
-    const hereFreeCents =
-      rawFreeCents === null ? null : rawFreeCents + missingCents;
     const withArriving = (row: ContentsRow): ContentsRow => {
       const barCents = getArrivedCents(
         row.cents,
@@ -424,13 +416,13 @@ export function useAccountContents(account: OpenAccount, today: number) {
         card: cardOf(entry.cardId),
         detail: ACCOUNT_WORDS.startedOutSub,
       })),
-      ...(hereFreeCents !== null && (hereFreeCents >= 0 || isUnscaled)
+      ...(own.freeCents !== null && (own.freeCents >= 0 || isUnscaled)
         ? [
             {
               id: 'free-to-spend',
               name: ACCOUNT_WORDS.freeToSpendLine,
               emoji: null,
-              cents: Math.max(0, hereFreeCents),
+              cents: Math.max(0, own.freeCents),
               kind: 'free' as const,
             },
           ]
@@ -486,47 +478,27 @@ export function useAccountContents(account: OpenAccount, today: number) {
         { left: passedCents, list: [] },
       ).list,
     ];
-    const withMissing = rows.reduce<{ left: number; list: ContentsRow[] }>(
-      ({ left, list }, row) => {
-        const isLine =
-          row.kind === 'held' || row.kind === 'counted' || row.kind === 'card';
-        const cents = isLine
-          ? Math.max(0, Math.min(left, getBarCents(row)))
-          : 0;
-        const [from] = own.moved.filter((move) => move.cents > 0);
-        return {
-          left: left - cents,
-          list: [
-            ...list,
-            cents === 0
-              ? row
-              : {
-                  ...row,
-                  barCents: getBarCents(row) - cents,
-                  comingIn: [
-                    ...(row.comingIn ?? []),
-                    { fromAccountId: from.otherAccountId, cents },
-                  ],
-                },
-          ],
-        };
-      },
-      { left: missingCents, list: [] },
-    ).list;
+    const marked = markComingIn(rows, own.moved, notInCents);
+    const free = marked.find((row) => row.kind === 'free');
+    // What of the free money the balance holds.
+    const hereFreeCents =
+      own.freeCents === null
+        ? null
+        : own.freeCents - (free ? free.cents - getBarCents(free) : 0);
     // Transfers through several accounts can leave a little no row covers; it is said, so the list always adds up.
     const restCents =
       hereFreeCents === null || own.balanceCents === null
         ? 0
-        : withMissing
+        : marked
             .filter((row) => row.kind !== 'free' && !isOffBar(row))
             .reduce(
               (left, row) => left - getBarCents(row),
               own.balanceCents - hereFreeCents,
             );
     return restCents === 0
-      ? withMissing
+      ? marked
       : [
-          ...withMissing,
+          ...marked,
           {
             id: 'rest',
             name: ACCOUNT_WORDS.sumOther,

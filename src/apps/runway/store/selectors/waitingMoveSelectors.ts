@@ -15,6 +15,7 @@ import { getHolderById } from '@apps/runway/engine/accounts';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import {
   applyMovedMoney,
+  toRecordedMove,
   type TickedMove,
 } from '@apps/runway/engine/movedMoney';
 import { toTickRef } from '@apps/runway/engine/payTransfers';
@@ -29,6 +30,7 @@ import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import {
   selectDayMoveState,
   selectHomeMoves,
+  selectOpenRecords,
   selectPayTransfers,
 } from '@apps/runway/store/selectors/moveSelectors';
 import {
@@ -95,7 +97,7 @@ const selectTickedMoves = createSelector(
   (confirmed, cards, days, states, plans): TickedMove[] =>
     confirmed.flatMap((entry, index) => {
       const day = days[index];
-      const { done, moved } = states[index];
+      const { done, moved, matched, recorded } = states[index];
       return (day?.doneLineIds ?? []).flatMap((lineId): TickedMove[] => {
         const note = day?.moveNotes[lineId];
         const hop = plans[index].transfers.find(
@@ -105,13 +107,14 @@ const selectTickedMoves = createSelector(
         const cents = note?.cents ?? hop?.cents;
         if (!done.has(lineId) || !toAccountId || cents === undefined) return [];
         const id = toTickRef(entry.dayKey, lineId);
+        const recordedCards = recorded.get(id) ?? new Map<string, number>();
         return [
           {
             id,
             fromAccountId: note?.fromAccountId ?? hop?.fromAccountId ?? null,
             toAccountId,
             cents: Math.max(0, cents - (moved.get(id) ?? 0)),
-            matchedCents: Math.min(cents, moved.get(id) ?? 0),
+            matchedCents: Math.min(cents, matched.get(id) ?? 0),
             tickedOn: note ? todayAsUtcDate(note.tickedAt) : entry.on,
             dayOn: entry.on,
             // What was ticked, so it never grows as the plan is worked again.
@@ -123,12 +126,25 @@ const selectTickedMoves = createSelector(
                       part.itemId === card.id ? total + part.cents : total,
                     0,
                   );
-              return held > 0 ? [{ cardId: card.id, cents: held }] : [];
+              // A recorded move carries its own money.
+              const left = held - (recordedCards.get(card.id) ?? 0);
+              return left > 0 ? [{ cardId: card.id, cents: left }] : [];
             }),
           },
         ];
       });
     }),
+);
+
+/** A recorded card move goes through the same path as a tick, so every screen leaves the same amount. */
+const selectMovesWithRecords = createSelector(
+  [selectTickedMoves, selectOpenRecords],
+  (ticked, records): TickedMove[] => [
+    ...ticked,
+    ...records.map((record) =>
+      toRecordedMove(record, todayAsUtcDate(record.createdAt)),
+    ),
+  ],
 );
 
 const selectAccountSharesMoved = createSelector(
@@ -142,7 +158,7 @@ const selectAccountSharesMoved = createSelector(
     (state: RootState) => state.runway.moves,
     (state: RootState, today: number) =>
       selectLevel(state) === 'link' && selectIsLedgerReady(state)
-        ? selectTickedMoves(state, today)
+        ? selectMovesWithRecords(state, today)
         : NO_TICKED,
     selectMainAccountId,
     selectToday,

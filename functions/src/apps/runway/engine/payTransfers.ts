@@ -154,6 +154,8 @@ export function toLeftTransfer(transfer: PayTransfer, moved: Cents) {
 export function getOpenTransfer(
   transfer: PayTransfer,
   moved: Cents,
+  /** The part of `moved` recorded for a card, which comes off that card's part first. */
+  recorded: ReadonlyMap<string, Cents> = new Map(),
 ): PayTransfer | null {
   if (moved <= 0) return transfer;
   if (moved >= transfer.cents) return null;
@@ -161,12 +163,16 @@ export function getOpenTransfer(
   const asks = transfer.parts.filter(
     (part) => part.itemId !== MOVED_EXTRA_PART_ID,
   );
+  const named = asks.map((part) => ({
+    ...part,
+    cents: Math.max(0, part.cents - (recorded.get(part.itemId) ?? 0)),
+  }));
   const cuts = coverMoved(
-    asks,
+    named,
     transfer.toAccountId,
-    asks.reduce((sum, part) => sum + part.cents, 0) - cents,
+    named.reduce((sum, part) => sum + part.cents, 0) - cents,
   );
-  const parts = asks.flatMap((part) => {
+  const parts = named.flatMap((part) => {
     const left = part.cents - (cuts.get(part) ?? 0);
     return left > 0 ? [{ ...part, cents: left }] : [];
   });

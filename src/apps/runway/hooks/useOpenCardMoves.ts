@@ -17,11 +17,10 @@ import {
 export const getWaitingCardMoves = (
   rows: readonly CardMoveRow[],
   saved: CardMovesSealed,
-  landed: ReadonlySet<string>,
   dueCards: readonly DueCard[],
 ) =>
   dueCards.flatMap((due) => {
-    const open = getOpenCardMoves(rows, saved, landed, due.card.id, due.dueOn);
+    const open = getOpenCardMoves(rows, due.card.id, due.dueOn);
     return open.length === 0 || isMoveDone(saved.done, due.card.id, due.dueOn)
       ? []
       : [
@@ -40,7 +39,7 @@ export function useOpenCardMoves(cardId: string, dueOn: DateOnly | null) {
   const landed = useAppSelector(selectLandedMoveIds);
   return {
     landed,
-    open: getOpenCardMoves(rows, saved, landed, cardId, dueOn),
+    open: getOpenCardMoves(rows, cardId, dueOn),
     moved: dueOn === null ? [] : getMovedSoFar(saved.records, cardId, dueOn),
     isDone: dueOn !== null && isMoveDone(saved.done, cardId, dueOn),
   };

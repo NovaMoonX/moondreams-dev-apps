@@ -5,6 +5,7 @@ import type {
   CardMoneyPart,
   WaitingMove,
 } from '@apps/runway/engine/accountShares';
+import type { MovedMoney } from '@apps/runway/engine/movedMoney';
 import type { Cents, Level } from '@apps/runway/types';
 
 const MAX_PARTS = 6;
@@ -97,12 +98,73 @@ const getPartLabel = (row: ContentsRow) =>
   row.chip ??
   (row.kind === 'unexplained' ? ACCOUNT_WORDS.notExplainedShort : row.name);
 
+/**
+ * Money moved in that the balance does not show yet, set on the card rows it travelled for, then on what else the
+ * account holds, so free money is only short of it when nothing else can be.
+ */
+export function markComingIn(
+  rows: readonly ContentsRow[],
+  moved: readonly (MovedMoney & { cents: Cents })[],
+  notInCents: Cents,
+): ContentsRow[] {
+  const incoming = moved.filter((move) => move.cents > 0);
+  const [from] = incoming;
+  const incomingIds = new Set(incoming.map((move) => move.id));
+  const getCarriedCents = (row: ContentsRow) =>
+    (row.parts ?? []).reduce(
+      (sum, part) =>
+        part.kind === 'moved' && incomingIds.has(`${part.purchaseId}-in`)
+          ? sum + part.cents
+          : sum,
+      0,
+    );
+  const lines = rows.filter((row) =>
+    ['held', 'counted', 'card'].includes(row.kind),
+  );
+  const claims = [
+    ...lines.map((row) => ({ row, cap: getCarriedCents(row) })),
+    ...[...lines, ...rows.filter((row) => row.kind === 'free')].map((row) => ({
+      row,
+      cap: getBarCents(row),
+    })),
+  ];
+  const taken = claims.reduce<{ left: Cents; byId: Map<string, Cents> }>(
+    ({ left, byId }, { row, cap }) => {
+      const already = byId.get(row.id) ?? 0;
+      const cents = Math.max(
+        0,
+        Math.min(left, cap, getBarCents(row) - already),
+      );
+      return {
+        left: left - cents,
+        byId: byId.set(row.id, already + cents),
+      };
+    },
+    { left: notInCents, byId: new Map() },
+  ).byId;
+  return rows.map((row) => {
+    const cents = taken.get(row.id) ?? 0;
+    return cents === 0
+      ? row
+      : {
+          ...row,
+          barCents: getBarCents(row) - cents,
+          comingIn: [
+            ...(row.comingIn ?? []),
+            { fromAccountId: from.otherAccountId, cents },
+          ],
+        };
+  });
+}
+
 /** Money on its way in, or waiting on money that is: listed apart, so the rows above it add up to the balance. */
 export const isOffBar = (row: ContentsRow) =>
   (row.kind === 'passing' ||
     row.kind === 'waiting' ||
     row.kind === 'arriving' ||
-    row.kind === 'moved') &&
+    row.kind === 'moved' ||
+    // Free money wholly on its way in is still listed.
+    (row.kind === 'free' && row.cents > 0)) &&
   getBarCents(row) === 0;
 
 export interface PassingThrough {
