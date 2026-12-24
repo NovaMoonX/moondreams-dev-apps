@@ -10,6 +10,8 @@ import {
 import { useEffect, useState } from 'react';
 import { Share } from 'react-native';
 
+import { INVITE_CODE_CHARS, inviteMessage, inviteUrl } from '@shared/waybi/invite';
+
 import { makeInviteCache } from '@/data/inviteCache';
 import { dropWaitingChoices, sendChoice } from '@/data/pendingChoices';
 import { CallableError, callFunction } from '@/lib/firebase/callable';
@@ -239,7 +241,7 @@ export const cleanCode = (value: string) =>
     .replace(/[^A-Z0-9]/g, '')
     .slice(0, 6);
 
-const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+const CODE_CHARS = INVITE_CODE_CHARS;
 const PASTED_CODE = [
   /JOIN\/([A-Z0-9]{6})(?![A-Z0-9])/,
   new RegExp(
@@ -260,8 +262,11 @@ export function codeFromText(value: string): string {
   return cleanCode(found ?? value);
 }
 
-/** The link that opens **Join with an invite** with the code filled in. */
-export const inviteLink = (code: string) => `waybi://join/${code}`;
+/**
+ * The link that opens **Join with an invite** with the code filled in: an https link on the site (a tappable link in
+ * any messaging app), which opens the app where it's installed and the invite page where it isn't.
+ */
+export const inviteLink = (code: string) => inviteUrl(code);
 
 export type Invite = { code: string; expiresAt: number };
 
@@ -300,7 +305,7 @@ export const joinWithInvite = (code: string) =>
  */
 export const shareInvite = (circleName: string, code: string) =>
   Share.share({
-    message: `Join my circle "${circleName}" on Waybi. Open ${inviteLink(code)} on your phone, or type the code ${formatCode(code)} in Waybi.`,
+    message: inviteMessage(circleName, code),
   });
 
 /** A refusal the server gave a reason for (a wrong or ended code): trying the same again won't help. */
