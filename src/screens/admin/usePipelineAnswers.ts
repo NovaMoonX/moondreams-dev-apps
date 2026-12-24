@@ -16,6 +16,7 @@ import {
   isKeepDefault,
   toIssues,
   toItems,
+  toChatDraft,
   toMarks,
   type AnswerDraft,
 } from './pipelineDrafts';
@@ -23,6 +24,7 @@ import {
   getAnswerSlots,
   stripLinks,
   type AnswerSlot,
+  type ChatAnswer,
   type PipelineEntry,
 } from './pipelineUtils';
 
@@ -68,8 +70,8 @@ export function usePipelineAnswers(entries: PipelineEntry[]) {
     sentAt[slot.id] !== undefined &&
     slot.statusAt <= sentAt[slot.id];
   const getDraft = (id: string) => drafts[id] ?? EMPTY;
-  const getReady = (scope: AnswerSlot[]) =>
-    scope.filter((slot) => !isSent(slot) && isAnswered(slot, getDraft(slot.id)));
+  const getReady = (scope: AnswerSlot[], draftOf = getDraft) =>
+    scope.filter((slot) => !isSent(slot) && isAnswered(slot, draftOf(slot.id)));
   // One comment holds the most items; a pull request's ticks stop at it.
   const getItemCount = (prNumber: number) =>
     getReady(slots.filter((slot) => slot.prNumber === prNumber)).reduce(
@@ -83,11 +85,16 @@ export function usePipelineAnswers(entries: PipelineEntry[]) {
       [id]: { ...(current[id] ?? EMPTY), ...patch },
     }));
 
-  const send = async (scope: AnswerSlot[]) => {
-    const ready = getReady(scope);
+  // `chosen` sends these drafts in place of the ones on screen: the owner's confirmed chat answers, exactly as she saw them.
+  const send = async (
+    scope: AnswerSlot[],
+    chosen: Record<string, AnswerDraft> = {},
+  ) => {
+    const draftOf = (id: string) => chosen[id] ?? getDraft(id);
+    const ready = getReady(scope, draftOf);
     if (ready.length === 0 || sendingRef.current) return false;
     const answers = ready.reduce<PipelineAnswersForPr[]>((all, slot) => {
-      const draft = getDraft(slot.id);
+      const draft = draftOf(slot.id);
       const items = toItems(slot, draft);
       const issues = toIssues(slot, draft);
       const marks = toMarks(slot);
@@ -257,6 +264,12 @@ export function usePipelineAnswers(entries: PipelineEntry[]) {
       setUnsure([]);
     },
     send,
+    /** Sends the owner's chat answers she confirmed on From chat, each as the option the session wrote. */
+    confirmChatAnswers: (chats: ChatAnswer[]) =>
+      send(
+        chats.map((chat) => chat.slot),
+        Object.fromEntries(chats.map((chat) => [chat.slot.id, toChatDraft(chat)])),
+      ),
   };
 }
 

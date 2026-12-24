@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -455,5 +455,51 @@ assert.equal(
 );
 // The rules matrix runs in CI.
 assert.match(read('.github/workflows/check-firestore-indexes.yml'), /npm run check:owner-answers-rules/);
+
+// Confirm all: a session can propose the owner's chat answer, but only her tap on the dashboard records it.
+const asked = '- [ ] Keep the question when someone leaves? (who: owner)\n  - Yes, keep it (Recommended)\n  - No, drop it';
+const proposed = '- [ ] Keep the question when someone leaves? (who: owner)\n  - Answered in chat: "Keep the question" (Dec 23, 3:33 PM ET) (Recommended)\n  - Yes, keep it\n  - No, drop it';
+const [askedLine] = collectOwnerLines(null, asked);
+const [proposedLine] = collectOwnerLines(null, proposed);
+// Proposing it changes nothing on its own: the line still waits for Nova.
+assert.equal(reviewOwnerLines([proposedLine], { ok: true, ids: new Set() }).isPassing, false);
+// It is the same item, so it isn't counted twice, but its options changed, so an answer to the old options no longer counts.
+assert.equal(proposedLine.key, askedLine.key);
+assert.notEqual(proposedLine.id, askedLine.id);
+assert.equal(reviewOwnerLines([proposedLine], { ok: true, ids: new Set([askedLine.id]) }).isPassing, false);
+// A session ticking it as well doesn't count: only a record from the dashboard does.
+const tickedBySession = collectOwnerLines(null, proposed.replace('- [ ]', '- [x]'));
+const tickedReview = reviewOwnerLines(tickedBySession, { ok: true, ids: new Set() });
+assert.equal(tickedReview.isPassing, false);
+assert.ok(tickedReview.lines.some((line) => line.includes('not from the dashboard')));
+// Her record for the line as proposed passes it.
+assert.equal(reviewOwnerLines([proposedLine], { ok: true, ids: new Set([proposedLine.id]) }).isPassing, true);
+// The server records her confirmed chat answer only while the line still offers those words, so a session can't swap them after she read them.
+const proposedWithLink = proposed.replace('(Dec 23, 3:33 PM ET)', '([Dec 23, 3:33 PM ET](https://claude.ai/messages/x))');
+const confirmed = 'Answered in chat: "Keep the question" (Dec 23, 3:33 PM ET)';
+const keysNow = server.findRecordKeys('Keep the question when someone leaves?', proposedWithLink);
+assert.equal(keysNow.length, 1);
+assert.deepEqual(server.keepChatChoice(keysNow, [confirmed]), keysNow);
+const swapped = server.findRecordKeys('Keep the question when someone leaves?', proposedWithLink.replace('Keep the question"', 'Drop the question"'));
+assert.deepEqual(server.keepChatChoice(swapped, [confirmed]), []);
+// An ordinary pick keeps every key, as before.
+assert.deepEqual(server.keepChatChoice(swapped, ['No, drop it']), swapped);
+// Records are written only by the owner's callables, and each checks her admin sign-in before anything else.
+const recordWriters = ['pipeline/answerPipelineQuestions.ts', 'pipeline/ownerAnswers.ts'];
+for (const name of readdirSync('functions/src', { recursive: true }) as string[]) {
+  if (!name.endsWith('.ts') || !/\b(writeOwnerRecords|forgetOwnerRecords)\(/.test(read(`functions/src/${name}`))) continue;
+  assert.ok(recordWriters.includes(name), `${name} writes owner records; only the dashboard's callables may`);
+}
+const writer = read('functions/src/pipeline/answerPipelineQuestions.ts');
+const callableNames = [...writer.matchAll(/export const (\w+) = onCall\(/g)].map(([, name]) => name);
+const guarded = [...writer.matchAll(/export const (\w+) = onCall\([^]*?async \(request\) => \{\s*\n\s*([^\n]+)/g)];
+assert.deepEqual(guarded.map(([, name]) => name), callableNames);
+assert.ok(callableNames.includes('answerPipelineQuestions') && callableNames.includes('settlePipelineAsk'));
+for (const [, name, firstLine] of guarded) {
+  assert.equal(firstLine.trim(), 'assertAdmin(request.auth);', `${name} must check the owner's sign-in first`);
+}
+// The open read for the check writes nothing.
+const openRead = read('functions/src/pipeline/ownerAnswers.ts').split('export const readOwnerReviewAnswers')[1];
+assert.doesNotMatch(openRead, /writeOwnerRecords|forgetOwnerRecords|\.set\(|\.delete\(|batch\(/);
 
 console.log('owner review: ok');

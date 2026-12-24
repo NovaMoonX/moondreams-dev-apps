@@ -899,3 +899,40 @@ export const stripLinks = (text: string) =>
 /** The muted line for a pipeline that loaded in part, naming what is missing. */
 export const getPartialFailureLine = (sessionsFailed: boolean) =>
   `Part of the pipeline couldn't load (${sessionsFailed ? 'sessions' : 'pull requests'}).`;
+
+/**
+ * How a session writes the owner's chat answer under a line: as its first option, the owner's words after this lead.
+ * A session only proposes it; it counts once the owner confirms it on the dashboard, signed in as herself.
+ */
+export const CHAT_ANSWER_LEAD = 'Answered in chat:';
+
+const CHAT_ANSWER = /^\s*answered in chat:\s*/i;
+
+export interface ChatAnswer {
+  slot: AnswerSlot;
+  /** The option the owner confirms, exactly as the session wrote it. */
+  option: PipelineOption;
+  /** The owner's words as the session quoted them, links and all. */
+  words: string;
+}
+
+/** A question whose first option is the owner's chat answer, waiting for her to confirm it. */
+export function getChatAnswer(slot: AnswerSlot): ChatAnswer | null {
+  if (slot.kind !== 'question') return null;
+  const [option] = slot.options;
+  if (!option || !CHAT_ANSWER.test(option.label)) return null;
+  const words = option.label.replace(CHAT_ANSWER, '').trim();
+  return words === '' ? null : { slot, option, words };
+}
+
+/** Every chat answer waiting for the owner's confirmation, by session, in the order the Pipeline lists them. */
+export const getChatGroups = (entries: PipelineEntry[]) =>
+  entries
+    .map((entry) => ({
+      entry,
+      answers: getAnswerSlots(entry).flatMap((slot) => {
+        const answer = getChatAnswer(slot);
+        return answer ? [answer] : [];
+      }),
+    }))
+    .filter((group) => group.answers.length > 0);

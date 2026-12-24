@@ -217,3 +217,30 @@ export const findRecordKeys = (shown: string, ...texts: (string | null)[]) => {
   const key = toItemKey(fromPlain(shown));
   return key === '' ? [] : Array.from(listOwnerItems(...texts).get(key) ?? []);
 };
+
+const CHAT_ANSWER = /^\s*answered in chat:/i;
+
+// An option as the owner read it: links as their words, no "(Recommended)", in the item key's spelling.
+const toOptionWords = (text: string) =>
+  toItemKey(
+    fromPlain(text)
+      .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+      .replace(/\s*\(recommended\)/gi, ''),
+  );
+
+/**
+ * A chat answer the owner confirmed counts only for a line whose options still carry those exact words, so a session
+ * can't change what it proposed after she read it: the record keys that hold her choice, or every key when she picked
+ * no chat answer.
+ */
+export const keepChatChoice = (recordKeys: string[], choices: readonly string[]) => {
+  const chat = choices.find((choice) => CHAT_ANSWER.test(choice));
+  if (chat === undefined) return recordKeys;
+  const words = toOptionWords(chat);
+  return recordKeys.filter((recordKey) =>
+    recordKey
+      .split('\n')
+      .slice(1)
+      .some((option) => toOptionWords(option.replace(/^- /, '')) === words),
+  );
+};

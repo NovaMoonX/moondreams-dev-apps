@@ -11,12 +11,14 @@ import {
   getSendState,
   toIssues,
   toItems,
+  toChatDraft,
   toMarks,
   type AnswerDraft,
 } from '../../src/screens/admin/pipelineDrafts.ts';
 import {
   buildPipeline,
   getAnswerSlots,
+  getChatGroups,
   getMergeBlock,
   type AnswerSlot,
 } from '../../src/screens/admin/pipelineUtils.ts';
@@ -268,5 +270,38 @@ const ownerItem = (isTask: boolean, settled: 'done' | null) =>
 assert.equal(getMergeBlock(ready, [ownerItem(true, null)]), 'It has a step waiting on you.');
 assert.equal(getMergeBlock(ready, [ownerItem(false, null)]), 'It has an open question for you.');
 assert.equal(getMergeBlock(ready, [ownerItem(true, 'done')]), null);
+
+// From chat lists a question only where a session put her chat answer first, and confirming it sends exactly that option.
+const chatOption = 'Answered in chat: "Keep the question" ([Dec 23, 3:33 PM ET](https://claude.ai/messages/x)) (Recommended)';
+const chatEntry = entryFor(
+  toInbox([
+    pr({
+      ownerItems: [
+        { text: 'Keep the question?', options: [{ label: chatOption, images: [] }, { label: 'No, drop it', images: [] }], isMulti: false, isTask: false, settled: null },
+        { text: 'Which header?', options: [{ label: 'Big', images: [] }, { label: `Small, ${chatOption}`, images: [] }], isMulti: false, isTask: false, settled: null },
+        { text: 'Make the key (to do)', options: [{ label: chatOption, images: [] }], isMulti: false, isTask: true, settled: null },
+        { text: 'Already settled?', options: [{ label: chatOption, images: [] }], isMulti: false, isTask: false, settled: { outcome: 'done', at: NOW } },
+      ],
+    }),
+  ]),
+);
+const chats = getChatGroups([chatEntry]).flatMap((group) => group.answers);
+assert.deepEqual(
+  chats.map((chat) => chat.slot.text),
+  ['Keep the question?'],
+  'only an open question whose first option is a chat answer, never a step, a settled line or a later option',
+);
+assert.equal(chats[0].words, '"Keep the question" ([Dec 23, 3:33 PM ET](https://claude.ai/messages/x))');
+const chatDraft = toChatDraft(chats[0]);
+assert.deepEqual(chatDraft.choices, ['Answered in chat: "Keep the question" (Dec 23, 3:33 PM ET)']);
+assert.deepEqual(toItems(chats[0].slot, chatDraft), [
+  {
+    question: 'Keep the question?',
+    choices: ['Answered in chat: "Keep the question" (Dec 23, 3:33 PM ET)'],
+    other: null,
+    note: null,
+    ownerText: 'Keep the question?',
+  },
+]);
 
 console.log('pipeline answers: ok');

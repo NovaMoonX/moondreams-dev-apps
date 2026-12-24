@@ -21,6 +21,7 @@ import {
 import {
   findRecordKeys,
   isForOwner,
+  keepChatChoice,
   listOwnerItems,
   toAnswerId,
   toItemKey,
@@ -408,7 +409,7 @@ const toChangedLine = (question: string) =>
 const toOwnerRecordKeys = (items: AnswerItem[], ...texts: (string | null)[]): string[] | string => {
   const found = items
     .filter((item) => item.ownerText !== null)
-    .map((item) => ({ item, keys: findRecordKeys(item.ownerText ?? '', ...texts) }));
+    .map((item) => ({ item, keys: keepChatChoice(findRecordKeys(item.ownerText ?? '', ...texts), item.choices) }));
   const missing = found.find(({ keys }) => keys.length === 0);
   return missing ? toChangedLine(missing.item.question) : found.flatMap(({ keys }) => keys);
 };

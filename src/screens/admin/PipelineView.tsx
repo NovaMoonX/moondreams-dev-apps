@@ -17,6 +17,7 @@ import {
 } from './constants';
 import IconTile from '@/ui/IconTile';
 import AnswerAllSubview from './AnswerAllSubview';
+import FromChatSubview from './FromChatSubview';
 import PipelineCostView from './PipelineCostView';
 import PipelineMapView from './PipelineMapView';
 import { SentLine, StatusDot } from './PipelineParts';
@@ -25,6 +26,7 @@ import {
   formatPipelineTime,
   getAnswerSlots,
   getAskedSlots,
+  getChatGroups,
   getMergeTargets,
   getPartialFailureLine,
   toListedWords,
@@ -77,6 +79,7 @@ function PipelineView({
   const { tab, setTab } = useDashboardUrlState();
   const activeTab: PipelineTabValue = tab ?? 'now';
   const [isAnsweringAll, setIsAnsweringAll] = useState(false);
+  const [isConfirmingChat, setIsConfirmingChat] = useState(false);
   const [isWaitingExpanded, setIsWaitingExpanded] = useState(false);
   const { sessions, inbox, isLoading, hasError, sessionsFailed, inboxFailed } =
     pipeline;
@@ -171,7 +174,10 @@ function PipelineView({
               {entry.name}
             </span>
             <span className='text-muted-foreground block truncate text-xs'>
-              {firstAsk || (entry.decisions.length > 0 ? 'Calls made for you' : 'Follow-ups to look at')}
+              {firstAsk ||
+                (entry.decisions.length > 0
+                  ? 'Calls made for you'
+                  : 'Follow-ups to look at')}
             </span>
             <span className='text-muted-foreground block truncate pt-0.5 text-xs'>
               {entry.time}
@@ -232,6 +238,9 @@ function PipelineView({
   const answerCount = groups.waiting
     .flatMap((entry) => getAskedSlots(getAnswerSlots(entry)))
     .filter((slot) => !answers.isSent(slot)).length;
+  const chatCount = getChatGroups(groups.waiting)
+    .flatMap((group) => group.answers)
+    .filter((chat) => !answers.isSent(chat.slot)).length;
   const isEmpty = allEntries.length === 0;
   const isUnknown = (isLoading || hasError) && isEmpty;
   const getFigure = (count: number) => (isUnknown ? '–' : count);
@@ -309,6 +318,18 @@ function PipelineView({
             </div>
             <div className='flex flex-wrap justify-end gap-2'>
               {mergeAllButton}
+              {chatCount > 0 ? (
+                <Button
+                  type='button'
+                  variant='secondary'
+                  size='sm'
+                  rounded='full'
+                  className="relative px-3 before:absolute before:-inset-x-1 before:-inset-y-2 before:content-['']"
+                  onClick={() => setIsConfirmingChat(true)}
+                >
+                  From chat ({chatCount})
+                </Button>
+              ) : null}
               {answerCount > 0 ? (
                 <Button
                   type='button'
@@ -371,6 +392,14 @@ function PipelineView({
           entries={groups.waiting}
           answers={answers}
           onClose={() => setIsAnsweringAll(false)}
+        />
+      ) : null}
+
+      {isConfirmingChat ? (
+        <FromChatSubview
+          entries={groups.waiting}
+          answers={answers}
+          onClose={() => setIsConfirmingChat(false)}
         />
       ) : null}
     </div>

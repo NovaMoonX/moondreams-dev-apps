@@ -6,6 +6,7 @@ import {
   splitOtherOption,
   stripLinks,
   type AnswerSlot,
+  type ChatAnswer,
 } from './pipelineUtils';
 
 export interface AnswerDraft {
@@ -23,6 +24,12 @@ export const EMPTY_DRAFT: AnswerDraft = {
   note: '',
   changes: {},
 };
+
+/** The owner's confirmed chat answer as a draft: the session's option picked, and nothing of her own added. */
+export const toChatDraft = (chat: ChatAnswer): AnswerDraft => ({
+  ...EMPTY_DRAFT,
+  choices: [stripLinks(chat.option.label).slice(0, 300)],
+});
 
 const KEEP_ALL = 'Sounds good, keep them all';
 const KEEP_REST = 'Keep the rest';
