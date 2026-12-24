@@ -6,7 +6,6 @@ import {
   type LayerSpecification,
   Map,
   type StyleSpecification,
-  ViewAnnotation,
 } from '@maplibre/maplibre-react-native';
 import { Button, cn, Screen, Sheet, useToast } from '@moondreams/native-ui';
 import { router, useFocusEffect, useIsFocused, useNavigation } from 'expo-router';
@@ -42,9 +41,11 @@ import { liveDetail, pinLook, readLiveDot, readsFor } from '@/live/liveDot';
 import { slowedExplainer, viewerPausedLine } from '@/live/liveCopy';
 import { cameraFrame, FRAME_START, framePadding, type FrameSpot, nextFrameStep } from '@/map/frame';
 import { LiveDotPin } from '@/map/LiveDotPin';
+import { pickMySpot } from '@/map/mySpotPick';
 import { OpenInMapsSheet } from '@/map/OpenInMapsSheet';
 import { storeLabelLayer } from '@/map/storeLabels';
 import { useLiveRecords } from '@/map/useLiveRecords';
+import { useMyFix } from '@/map/useMyFix';
 import { useReceivedLog } from '@/tracking/useReceivedLog';
 import { Pip } from '@/art/WaybiArt';
 import { photoUri } from '@/photos/photoModel';
@@ -409,7 +410,9 @@ export default function MapHome() {
   const names = useMemo(() => Object.fromEntries(others.map((member) => [member.uid, nameOf(member)])), [others]);
   const reads = useSpots(watched, (id) => names[id] ?? 'someone', inFront);
   const liveReads = useLiveRecords(liveWatched, (id) => names[id] ?? 'someone', inFront, refreshNow);
-  const mySpot = uid ? (reads[uid]?.spot ?? null) : null;
+  // Your own dot follows this phone's latest fix, not just the upload every few minutes (owner, Dec 23 drive).
+  const myFix = useMyFix(inFront);
+  const mySpot = uid ? pickMySpot(reads[uid]?.spot ?? null, myFix) : null;
   useReceivedLog(
     others.map((member) => ({ uid: member.uid, name: names[member.uid] ?? null, level: member.level })),
     reads,
@@ -654,7 +657,7 @@ export default function MapHome() {
             );
           })}
           {mySpot ? (
-            <ViewAnnotation key={`me${pinsKey}`} id='me' lngLat={[mySpot.lon, mySpot.lat]}>
+            <LiveDotPin id='me' lngLat={[mySpot.lon, mySpot.lat]} lookKey={`me${pinsKey}`} onPress={() => goTo(mySpot)}>
               <View
                 accessibilityLabel='You'
                 className='bg-dusk border-popover h-9 w-9 items-center justify-center overflow-hidden rounded-full border-[3px]'
@@ -666,7 +669,7 @@ export default function MapHome() {
                   <Pip size={26} />
                 )}
               </View>
-            </ViewAnnotation>
+            </LiveDotPin>
           ) : null}
         </Map>
         {__DEV__ ? (
