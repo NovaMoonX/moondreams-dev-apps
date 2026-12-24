@@ -7,6 +7,9 @@ its update number instead (people already have those, so the next What's new lea
 boils "Next version" down into that version's entry in src/constants/whatsNew.ts, then clears both lists.
 
 Next version (0.1.4):
+- A Places tab for the spots your circles care about.
+- Save your places, like Home and School: use where you are, search an address, or drop a pin, then pick how big each one is.
+- Add a place to your circles so they see it too. Nobody sees a place until you add it, and you can keep your own visits to any circle's place to yourself.
 - Add your photo after your first circle, or any time in Your account. Your circles see it on your pin instead of Pip.
 - Your account shows Google's and Apple's logos and a phone icon beside each way to sign in.
 - Your invite code is ready the moment your circle is made.
