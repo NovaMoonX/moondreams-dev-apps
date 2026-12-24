@@ -5,8 +5,9 @@
 #   1. Waybi open, tracking on at place A: a spot reaches the database.
 #   2. Waybi closed, power saving on, and Waybi held back as power saving does on many phones (background running
 #      refused, the app's process ended): moved to place B, no spot may arrive. This shows the cause, not a fix.
-#   3. Power saving off and Waybi allowed again, still closed: says whether a spot from B arrives within 4 minutes by
-#      itself (the 15-minute background check, TrackingWatchdog, may take longer, so this only reports).
+#   3. Power saving off and Waybi allowed again, still closed: says whether a spot from B arrives within 2 minutes by
+#      itself; if not, runs Waybi's scheduled jobs as Android would once the 15-minute check is due, and says whether a
+#      spot from B follows within 3 minutes. This stage only reports.
 #   4. Waybi opened: a spot from B must reach the database within 60 seconds.
 # What it doesn't prove: Samsung's own power saving does more than Android's (sleeping apps), and a real phone is in
 # a pocket, not on a desk with the screen on. Nova's partner's phone is the real test after 0.1.4.
@@ -125,8 +126,20 @@ adb shell settings put global low_power 0 < /dev/null
 adb shell dumpsys battery reset < /dev/null
 adb shell cmd appops set $PKG RUN_ANY_IN_BACKGROUND allow < /dev/null
 self=no
-for _ in $(seq 1 24); do feed_for 10; if at_b; then self=yes; break; fi; done
-note "Power saving off, Waybi still closed: a spot from B arrived by itself within 4 minutes: $self."
+for _ in $(seq 1 12); do feed_for 10; if at_b; then self=yes; break; fi; done
+note "Power saving off, Waybi still closed: a spot from B arrived by itself within 2 minutes: $self."
+# The 15-minute background check (TrackingWatchdog) can't be waited out here, so its job is run now, as Android would
+# run it once its 15 minutes are up: Android's job scheduler runs Waybi's scheduled jobs on request (cmd jobscheduler
+# run -f). Then 3 minutes for a spot from B, Waybi still closed. This shows what the check does when it runs; that
+# Android lets it run every 15 minutes after power saving is the Mac's longer test.
+if [ "$self" = no ]; then
+  jobs=$(timeout 20 adb shell dumpsys jobscheduler < /dev/null 2>/dev/null | grep -oE "JOB #u[0-9]+a[0-9]+/[0-9]+: [0-9a-f]+ $PKG/androidx.work.impl.background.systemjob.SystemJobService" | grep -oE "/[0-9]+:" | tr -d '/:' | sort -u)
+  note "Waybi's scheduled jobs on the phone: ${jobs:-none}."
+  for id in $jobs; do timeout 15 adb shell cmd jobscheduler run -f "$PKG" "$id" < /dev/null > /dev/null 2>&1 || true; done
+  for _ in $(seq 1 18); do feed_for 10; if at_b; then self=watchdog; break; fi; done
+  note "After running Waybi's scheduled jobs (the 15-minute check among them), Waybi still closed: a spot from B arrived within 3 minutes: $([ "$self" = watchdog ] && echo yes || echo no)."
+  [ "$self" = watchdog ] && echo "Tracking after power saving: the 15-minute check brought tracking back with Waybi closed." >> "$OUT/proved.txt"
+fi
 counters "power saving off, closed"
 
 # 4. Waybi opened: a spot from B within 60 seconds.
