@@ -255,6 +255,7 @@
     "pipeline:secrets": "bash scripts/pipelineSecrets.sh",
     "runway:plaid-secrets": "bash scripts/runway/plaidSecrets.sh",
     "wallet:setup": "bash scripts/wallet/setup.sh",
+    "redesign:try": "bash scripts/redesign/try.sh",
     "local:services": "tsx scripts/localServices.ts",
     "prelocal:app": "bash scripts/lib/ensureDeps.sh",
     "local:app": "tsx scripts/localApp.ts",
