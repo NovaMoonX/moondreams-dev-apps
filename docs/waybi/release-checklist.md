@@ -85,3 +85,4 @@ Each line names what to do and what should happen. A line that the Maestro flows
 - [ ] **Play's internal testing** shows the new version and it updates over the old one, keeping you signed in and the tracking counters.
 - [ ] **What's new** in Play matches `BETA_UPDATE_NOTES.txt`.
 - [ ] **The Waybi status page** shows the version as out.
+- [ ] **Invite link on a phone** (#1754, owner: "Can do", Dec 24): send your partner an invite from **Share**; the message shows a tappable `https://apps.moondreams.dev/waybi/join/…` link with Waybi's banner, and tapping it on their phone, with 0.1.4 installed, opens Waybi on **Join with an invite** with the code filled in. If it opens the web page instead, Android hasn't verified the link yet: note it, and use the page's **Open in Waybi**.
