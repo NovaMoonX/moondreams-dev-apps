@@ -9176,10 +9176,21 @@ const version = (
     'Rent',
     'a standing shortfall carries its item, so a note about another item never hides it',
   );
+  const eve = rentShort.on - 86_400_000;
   assert.equal(
-    describeCoverage(look(day, [rentShort]), rentShort.on - 86_400_000).text,
+    describeCoverage(look(day, [{ ...rentShort, isBill: false }]), eve).text,
     'Short tomorrow',
     'the headline counts the first problem from today',
+  );
+  assert.deepEqual(
+    [
+      describeCoverage(look(day, [rentShort]), eve).isClear,
+      describeCoverage(look(day, [rentShort]), eve, [
+        { openDueOn: rentShort.on },
+      ]).text,
+    ],
+    [true, 'Short tomorrow'],
+    'a pay’s short share of a bill counts only when the bill itself is short',
   );
   assert.equal(
     describeCoverage(look(day), day).text,
@@ -20174,8 +20185,8 @@ console.log('runway engine: ok');
   });
   assert.deepEqual(
     carries[1].added,
-    {},
-    'a cost line adds nothing to the carry: its share already spreads what is left over every pay, and a repays line gives back to Free to Spend',
+    { moving: 2_000, trip: 1_000 },
+    'a cost line is held for the later days, and a repays line gives back to Free to Spend',
   );
 
   assert.deepEqual(

@@ -456,6 +456,7 @@ export function buildDemands(
       horizonItems,
       horizon,
       stance,
+      skipBefore,
     ),
   ];
   return result;
@@ -1205,6 +1206,8 @@ export function planCostShares(
   chronological: readonly IncomeDayRef[],
   horizon: number,
   stance: Stance,
+  /** A walk's earlier pays already gave what they could (the item holds it), so only the pays from here share what is left. */
+  from = -Infinity,
 ): CostSharePlan[] {
   const { rest } = item;
   if (rest.kind !== 'pays' && rest.kind !== 'onePay') return [];
@@ -1243,10 +1246,11 @@ export function planCostShares(
             : -Infinity;
       const needCents = cover.totalCents - cover.coveredCents;
       const eligible =
-        picked && index === 0
+        picked && picked.on >= from && index === 0
           ? [picked]
           : chronological.filter(
               (day) =>
+                day.on >= from &&
                 day.on > previous &&
                 day.on <= cover.dueOn &&
                 (day.carriesNoShares !== true ||
@@ -1315,6 +1319,7 @@ function buildHorizonDemands(
   items: readonly DraftHorizonInput[],
   horizon: number,
   stance: Stance,
+  from?: number,
 ): Demand[] {
   const nextAfter = (on: number) =>
     chronological.find((day) => day.on > on)?.on ?? Infinity;
@@ -1365,6 +1370,7 @@ function buildHorizonDemands(
       chronological,
       horizon,
       stance,
+      from,
     ).flatMap((plan) =>
       (plan.repays
         ? [plan.repays]

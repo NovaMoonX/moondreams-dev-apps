@@ -1929,7 +1929,15 @@ function BillFormBody({
   const [addedId] = useState(() => generateUuid());
   const addedJson =
     !editing && !draft && !fromCost && candidate
-      ? toAddedChange(addedId, 'bill', candidate, startsOn ?? today, today, 0)
+      ? toAddedChange(
+          addedId,
+          'bill',
+          candidate,
+          today,
+          today,
+          planStart === null ? 0 : startingCents,
+          planStart,
+        )
       : null;
   const firstDueOn = candidate?.timing.schedule.anchor ?? null;
   const previewJson =
@@ -2145,6 +2153,10 @@ function BillFormBody({
       return;
     }
     if (!user) return;
+    if (!navigator.onLine) {
+      setError(CHANGE_WORDS.addOffline);
+      return;
+    }
 
     setError(null);
     setIsSaving(true);

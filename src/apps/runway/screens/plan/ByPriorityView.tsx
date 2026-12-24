@@ -288,7 +288,7 @@ function ByPriorityView() {
   const lanes = order.sections.map((section) => {
     const all = section.items
       .flatMap((item) => rows.get(item.itemId) ?? [])
-      .filter((row) => !isIdle(row));
+      .filter((row) => !isIdle(row) || isNoted(row));
     return {
       tier: section.tier,
       notes: all.filter((row) => row.rowId === row.itemId && isNoted(row))
@@ -300,7 +300,7 @@ function ByPriorityView() {
     .flatMap((section) =>
       section.items.flatMap((item) => rows.get(item.itemId) ?? []),
     )
-    .filter((row) => isIdle(row) && isFound(row));
+    .filter((row) => isIdle(row) && !isNoted(row) && isFound(row));
   const openBill = openBillId === null ? undefined : billById.get(openBillId);
 
   if (!isLoaded) {

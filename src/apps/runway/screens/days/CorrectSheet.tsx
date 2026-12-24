@@ -293,7 +293,14 @@ function CorrectSheet({ dayKey, base, onClose }: CorrectSheetProps) {
   }).length;
 
   const getBlocker = (): Blocker | null => {
-    if (!hasAmount) return { text: CONFIRM_WORDS.needsAmount, door: null };
+    if (!hasAmount)
+      return {
+        text:
+          arrivedCents === 0
+            ? CORRECT_WORDS.neverCame
+            : CONFIRM_WORDS.needsAmount,
+        door: null,
+      };
     if (hasBadLine) return { text: CONFIRM_WORDS.needsLineAmount, door: null };
     if (isCoverAsked)
       return { text: CONFIRM_COVER_WORDS.needsCover, door: 'cover' };
@@ -576,6 +583,7 @@ function CorrectSheet({ dayKey, base, onClose }: CorrectSheetProps) {
           <PayHoursField
             pay={isFromBank ? null : toPayHours(payLine)}
             hours={hours}
+            isAmountSaved
             onHours={(worked, text) => {
               setHours(worked);
               setIsAmountOpen(false);
@@ -589,6 +597,7 @@ function CorrectSheet({ dayKey, base, onClose }: CorrectSheetProps) {
                 emptyText={isHidden && !isAmountOpen ? MASK : undefined}
                 onChange={(text) => {
                   setIsAmountOpen(true);
+                  setHours('');
                   changeAmount(text);
                 }}
                 suffix={

@@ -7,7 +7,8 @@ import {
   toFiguresInput,
   type FiguresInput,
 } from '../../src/apps/runway/engine/figures.ts';
-import { DAY_MS } from '../../src/apps/runway/engine/dates.ts';
+import { getNextTierRank } from '../../src/apps/runway/engine/priorities.ts';
+import { DAY_MS, toDayKey } from '../../src/apps/runway/engine/dates.ts';
 import {
   collectItemMoney,
   withHeldAfter,
@@ -29,7 +30,23 @@ import {
   withMove,
 } from '../../src/apps/runway/store/selectors/lateBillSelectors.ts';
 import { selectBillFillFacts } from '../../src/apps/runway/store/selectors/billFillSelectors.ts';
-import { selectBillPayments } from '../../src/apps/runway/store/selectors/runwaySelectors.ts';
+import {
+  computeDraftView,
+  selectBillPayments,
+  selectBillProgress,
+  selectDraftHeldByItem,
+  selectRefillWaitingIds,
+  selectSettledKey,
+  selectStance,
+} from '../../src/apps/runway/store/selectors/runwaySelectors.ts';
+import {
+  getPreviewInputs,
+  previewChange,
+  previewLookahead,
+  toAddedChange,
+  type PreviewChange,
+  type PreviewVersion,
+} from '../../src/apps/runway/store/selectors/previewSelectors.ts';
 import { selectLookahead } from '../../src/apps/runway/store/selectors/lookaheadSelectors.ts';
 import {
   describeLateBill,
@@ -1453,5 +1470,532 @@ const coveredShapes = Array.from({ length: 1_500 }, (_, index) => {
   return offered.payment.payOn < plan.today;
 });
 assert.ok(coveredShapes.filter(Boolean).length > 50, 'pay-on days passed');
+
+// A cost's short share is made up by later pays before its due day, and settling the first pay as the
+// walk said leaves the later answer as it was.
+{
+  const today = d(11, 20);
+  const fridays = [d(11, 27), d(12, 4), d(12, 11), d(12, 18)];
+  const dueOn = d(12, 19);
+  interface Plan {
+    pay: number;
+    fee: number;
+    events: { id: string; cents: number }[];
+  }
+  const walkState = (o: Plan, settled: ReturnType<typeof confirmedPay>[]) => {
+    const base = stateOf({ today, startCents: 0 });
+    const items = [
+      item('fee', 'bill'),
+      item('job', 'source'),
+      item('line', 'payLine', 'job'),
+      ...o.events.map((event) => item(event.id, 'horizon')),
+    ];
+    const versions = [
+      version('fee', 'bill', {
+        name: 'Fee',
+        emoji: null,
+        priority: 'must',
+        orderIndex: 1,
+        amount: exact(o.fee),
+        timing: {
+          kind: 'date',
+          schedule: { kind: 'once', anchor: d(11, 28), monthDays: [] },
+        },
+        ending: never,
+        fundedBy: { kind: 'suggested' },
+        stanceOverride: null,
+        groupId: null,
+        payOnDay: null,
+      }),
+      version('job', 'source', { name: 'Job', pairings: [] }),
+      version('line', 'payLine', {
+        name: 'Pay',
+        accountId: null,
+        schedule: { kind: 'weekly', anchor: fridays[0], monthDays: [] },
+        amount: exact(o.pay),
+        ending: { onDate: fridays[3], afterCount: null },
+        stanceOverride: null,
+        pairings: [],
+      }),
+      ...o.events.map((event, index) =>
+        version(event.id, 'horizon', {
+          name: event.id,
+          emoji: null,
+          happensOn: dueOn,
+          happensUntil: null,
+          priority: 'must',
+          orderIndex: index + 2,
+          rest: { kind: 'pays' },
+          note: null,
+          costs: [
+            {
+              id: `cost_${event.id}`,
+              name: event.id,
+              amount: exact(event.cents),
+              schedule: { kind: 'once', anchor: dueOn, monthDays: [] },
+              ending: never,
+              isOutside: false,
+              pricedOn: null,
+              endsAfter: null,
+              becameBillId: null,
+              becameBillOn: null,
+              priority: null,
+              note: null,
+              hasNoDate: false,
+            },
+          ],
+          state: 'open',
+          stateOn: null,
+          stateMoney: null,
+          links: [],
+          goalId: null,
+        }),
+      ),
+    ];
+    const days = settled.map((entry) => entry.day);
+    return {
+      runway: {
+        ...base.runway,
+        items,
+        versions,
+        days,
+        records: settled.map((entry) => entry.record),
+        recordsFor: days.map((day) => day.id).join(','),
+      },
+    } as unknown as RootState;
+  };
+  const shortsOf = (state: RootState) =>
+    asOf(today, () => selectLookahead(state, today)).horizonShort.map(
+      ({ itemId, shortCents }) => [itemId, shortCents],
+    );
+  /** The first pay marked as received, with what the walk had it set aside. */
+  const settleFirst = (o: Plan) => {
+    const state = walkState(o, []);
+    const view = asOf(today, () =>
+      computeDraftView(
+        state.runway.items,
+        state.runway.versions,
+        selectStance(state),
+        state.runway.days,
+        toDayKey('line', fridays[0]),
+        today,
+        selectDraftHeldByItem(state),
+        selectRefillWaitingIds(state),
+        selectSettledKey(state),
+        selectBillProgress(state),
+        { carriesEarlier: true, isCached: false },
+      ),
+    );
+    assert.ok(view);
+    const first = confirmedPay(fridays[0], 0);
+    return {
+      day: {
+        ...first.day,
+        id: toDayKey('line', fridays[0]),
+        payLineId: 'line',
+        sourceId: 'job',
+      },
+      record: {
+        ...first.record,
+        dayId: toDayKey('line', fridays[0]),
+        payload: {
+          arrivedCents: o.pay,
+          lines: view.draft.lines
+            .filter((line) => line.cents > 0)
+            .map((line) => ({
+              lineId: line.lineId,
+              itemId: line.itemId,
+              cents: line.cents,
+              repaysFree: false,
+              costId: line.costId ?? null,
+            })),
+        },
+      },
+    } as unknown as ReturnType<typeof confirmedPay>;
+  };
+
+  const cases: [string, Plan, [string, number][]][] = [
+    [
+      'a tight first pay is made up by three roomy ones',
+      { pay: 30_000, fee: 25_000, events: [{ id: 'ev', cents: 60_000 }] },
+      [],
+    ],
+    [
+      'pays that cannot carry it say what is left short by the due day',
+      { pay: 15_000, fee: 10_000, events: [{ id: 'ev', cents: 60_000 }] },
+      [['ev', 10_000]],
+    ],
+    [
+      'two events share the same free money once, the first in order first',
+      {
+        pay: 30_000,
+        fee: 30_000,
+        events: [
+          { id: 'ev', cents: 60_000 },
+          { id: 'two', cents: 33_000 },
+        ],
+      },
+      [['two', 3_000]],
+    ],
+  ];
+  cases.forEach(([name, plan, expected]) => {
+    assert.deepEqual(shortsOf(walkState(plan, [])), expected, name);
+    assert.deepEqual(
+      shortsOf(walkState(plan, [settleFirst(plan)])),
+      expected,
+      `${name}, after the first pay is settled`,
+    );
+  });
+
+  const random = (seed: number) => () => {
+    seed = (seed * 48271) % 2147483647;
+    return seed / 2147483647;
+  };
+  const next = random(29);
+  const dollars = (most: number) => Math.floor(next() * most) * 1_000;
+  Array.from({ length: 60 }, () => ({
+    pay: 5_000 + dollars(40),
+    fee: 1_000 + dollars(50),
+    events: [
+      { id: 'ev', cents: 5_000 + dollars(90) },
+      { id: 'two', cents: 5_000 + dollars(60) },
+    ],
+  })).forEach((plan) => {
+    assert.deepEqual(
+      shortsOf(walkState(plan, [settleFirst(plan)])),
+      shortsOf(walkState(plan, [])),
+      `the walk says the same once its first pay is settled: ${JSON.stringify(plan)}`,
+    );
+  });
+
+  // A new bill with money already set aside previews the pays it has once saved.
+  const gym = {
+    name: 'Gym',
+    emoji: null,
+    priority: 'must',
+    orderIndex: 5,
+    amount: exact(60_000),
+    timing: {
+      kind: 'date',
+      schedule: { kind: 'once', anchor: dueOn, monthDays: [] },
+    },
+    ending: never,
+    fundedBy: { kind: 'suggested' },
+    stanceOverride: null,
+    groupId: null,
+    payOnDay: null,
+  };
+  const before = walkState({ pay: 5_000, fee: 0, events: [] }, []);
+  const change = JSON.parse(
+    toAddedChange(
+      'gym',
+      'bill',
+      gym as unknown as PreviewVersion['payload'],
+      today,
+      today,
+      45_000,
+      start,
+    ),
+  ) as PreviewChange;
+  const saved = {
+    runway: {
+      ...before.runway,
+      items: [...before.runway.items, item('gym', 'bill')],
+      versions: [...before.runway.versions, version('gym', 'bill', gym)],
+      moves: [
+        ...before.runway.moves,
+        {
+          ...move('aside', 'start', start, {
+            amountCents: 45_000,
+            holding: 'bill',
+          }),
+          refId: 'gym',
+        },
+      ],
+    },
+  } as unknown as RootState;
+  const preview = asOf(today, () =>
+    previewChange(getPreviewInputs(before, today), change),
+  );
+  const savedDraft = (on: number) =>
+    asOf(today, () =>
+      computeDraftView(
+        saved.runway.items,
+        saved.runway.versions,
+        selectStance(saved),
+        saved.runway.days,
+        toDayKey('line', on),
+        today,
+        selectDraftHeldByItem(saved),
+        selectRefillWaitingIds(saved),
+        selectSettledKey(saved),
+        selectBillProgress(saved),
+      ),
+    );
+  // $150 still to save over four pays of $50 leaves $12.50 of each.
+  assert.deepEqual(
+    fridays.map((on) => savedDraft(on)?.draft.freeToSpend.cents),
+    [1_250, 1_250, 1_250, 1_250],
+  );
+  assert.deepEqual(
+    preview.map((day) => day.effect.freeAfterCents),
+    [1_250, 1_250, 1_250, 1_250],
+    'the preview counts the money already set aside',
+  );
+  assert.deepEqual(
+    asOf(today, () => previewLookahead(before, today, change)).after.problems,
+    [],
+    'and the walk calls nothing short',
+  );
+}
+
+// A new item previews every pay the way the saved plan reads it, among events made the same day.
+{
+  const today = d(11, 20);
+  const fridays = [d(11, 27), d(12, 4), d(12, 11), d(12, 18)];
+  const dueOn = d(12, 19);
+  const tiers = ['must', 'should', 'want'] as const;
+  const next = (() => {
+    let seed = 7_331;
+    return (most: number) => {
+      seed = (seed * 48271) % 2147483647;
+      return seed % most;
+    };
+  })();
+  const eachPay = (cents: number) => ({
+    amount: { kind: 'exact', cents },
+    cadence: { kind: 'everyIncomeDay' },
+  });
+  const idle = {
+    amount: { kind: 'exact', cents: 0 },
+    cadence: { kind: 'none' },
+  };
+  const madeToday = (id: string, kind: PlanItemDoc['kind'], at: number) => ({
+    ...item(id, kind),
+    createdAt: today + at,
+  });
+  const billOf = (
+    name: string,
+    cents: number,
+    priority: string,
+    orderIndex: number,
+  ) => ({
+    name,
+    emoji: null,
+    priority,
+    orderIndex,
+    amount: exact(cents),
+    timing: {
+      kind: 'date',
+      schedule: { kind: 'once', anchor: dueOn, monthDays: [] },
+    },
+    ending: never,
+    fundedBy: { kind: 'suggested' },
+    stanceOverride: null,
+    groupId: null,
+    payOnDay: null,
+  });
+  const potOf = (
+    kind: string,
+    cents: number,
+    priority: string,
+    orderIndex: number,
+  ) => ({
+    name: kind,
+    emoji: null,
+    priority,
+    orderIndex,
+    groupId: null,
+    funding: eachPay(cents),
+    ...(kind === 'goal'
+      ? { targetCents: cents * 40, targetDate: null, state: 'active' }
+      : { maxCents: null, refillBelow: null, spillTo: [] }),
+  });
+  const compared = Array.from({ length: 300 }, (_, index) => {
+    const base = stateOf({ today, startCents: 0 });
+    const tierOf = () => tiers[next(3)];
+    const rent = billOf('Rent', (1 + next(40)) * 1_000, tierOf(), 1_000);
+    const savings = potOf('envelope', (1 + next(30)) * 1_000, tierOf(), 2_000);
+    const rankAfter = (payloads: object[], tier: string) =>
+      getNextTierRank(
+        payloads.map((payload) => ({ version: { payload } })) as never,
+        tier as never,
+      );
+    const surgeryTier = tierOf();
+    const surgery = {
+      name: 'Surgery',
+      emoji: null,
+      happensOn: dueOn,
+      happensUntil: null,
+      priority: surgeryTier,
+      orderIndex: rankAfter([rent, savings], surgeryTier),
+      rest: { kind: 'pays' },
+      note: null,
+      costs: [
+        {
+          id: 'cost',
+          name: 'Surgery',
+          amount: exact((1 + next(90)) * 2_000),
+          schedule: { kind: 'once', anchor: dueOn, monthDays: [] },
+          ending: never,
+          isOutside: false,
+          pricedOn: null,
+          endsAfter: null,
+          becameBillId: null,
+          becameBillOn: null,
+          priority: null,
+          note: null,
+          hasNoDate: false,
+        },
+      ],
+      state: 'open',
+      stateOn: null,
+      stateMoney: null,
+      links: [],
+      goalId: null,
+    };
+    const kind = (['goal', 'envelope', 'bill'] as const)[next(3)];
+    const priority = tierOf();
+    // The bill, envelope and goal forms rank among themselves, so a new one can tie with an event.
+    const orderIndex = rankAfter([rent, savings], priority);
+    const cents = (1 + next(30)) * 1_000;
+    const added =
+      kind === 'bill'
+        ? billOf('New', cents, priority, orderIndex)
+        : potOf(kind, cents, priority, orderIndex);
+    const from =
+      kind !== 'bill' && next(2) === 0 ? fridays[next(3) + 1] : today;
+    const heldCents = kind === 'envelope' || next(2) === 0 ? 0 : cents >> 1;
+    const payload =
+      kind === 'goal' && heldCents > 0
+        ? { ...added, startingCents: heldCents }
+        : added;
+    const holds = kind === 'bill' && heldCents > 0;
+    const before = {
+      runway: {
+        ...base.runway,
+        items: [
+          madeToday('rent', 'bill', 1),
+          madeToday('savings', 'envelope', 2),
+          madeToday('surgery', 'horizon', 3),
+          item('job', 'source'),
+          item('line', 'payLine', 'job'),
+        ],
+        versions: [
+          version('rent', 'bill', rent),
+          version('savings', 'envelope', savings),
+          version('surgery', 'horizon', surgery),
+          version('job', 'source', { name: 'Job', pairings: [] }),
+          version('line', 'payLine', {
+            name: 'Pay',
+            accountId: null,
+            schedule: { kind: 'weekly', anchor: fridays[0], monthDays: [] },
+            amount: exact((5 + next(60)) * 1_000),
+            ending: { onDate: fridays[3], afterCount: null },
+            stanceOverride: null,
+            pairings: [],
+          }),
+        ],
+      },
+    } as unknown as RootState;
+    const firstVersion = (effectiveFrom: number, body: object, id: string) =>
+      ({
+        ...version('new', kind, body),
+        id,
+        effectiveFrom,
+      }) as unknown as OpenVersion;
+    const saved = {
+      runway: {
+        ...before.runway,
+        items: [...before.runway.items, madeToday('new', kind, 9)],
+        versions: [
+          ...before.runway.versions,
+          ...(from > today
+            ? [
+                firstVersion(today, { ...payload, funding: idle }, 'v_idle'),
+                {
+                  ...firstVersion(from, payload, 'v_from'),
+                  createdAt: today + 10,
+                },
+              ]
+            : [firstVersion(today, payload, 'v_new')]),
+        ],
+        moves: holds
+          ? [
+              ...before.runway.moves,
+              {
+                ...move('aside', 'start', today, {
+                  amountCents: heldCents,
+                  holding: 'bill',
+                }),
+                refId: 'new',
+              },
+            ]
+          : before.runway.moves,
+      },
+    } as unknown as RootState;
+    const change = JSON.parse(
+      toAddedChange(
+        'new',
+        kind,
+        payload as unknown as PreviewVersion['payload'],
+        from,
+        today,
+        heldCents,
+        holds ? today : null,
+      ),
+    ) as PreviewChange;
+    const draftOf = (state: RootState, on: number) => {
+      const view = computeDraftView(
+        state.runway.items,
+        state.runway.versions,
+        selectStance(state),
+        state.runway.days,
+        toDayKey('line', on),
+        today,
+        selectDraftHeldByItem(state),
+        selectRefillWaitingIds(state),
+        selectSettledKey(state),
+        selectBillProgress(state),
+      );
+      assert.ok(view);
+      return view.draft;
+    };
+    const sum = (lines: { itemId: string; cents: number }[], itemId: string) =>
+      lines
+        .filter((line) => line.itemId === itemId)
+        .reduce((total, line) => total + line.cents, 0);
+    const preview = asOf(today, () =>
+      previewChange(getPreviewInputs(before, today), change),
+    );
+    return asOf(today, () =>
+      fridays.map((on) => {
+        const now = draftOf(before, on);
+        const then = draftOf(saved, on);
+        const shown = preview.find((day) => day.on === on)?.effect;
+        const ids = ['rent', 'savings', 'surgery', 'new'];
+        assert.deepEqual(
+          [
+            ...ids.map(
+              (id) =>
+                sum(now.lines, id) +
+                (shown?.lines ?? [])
+                  .filter((line) => line.itemId === id)
+                  .reduce(
+                    (total, line) => total + line.afterCents - line.beforeCents,
+                    0,
+                  ),
+            ),
+            shown?.freeAfterCents ?? now.freeToSpend.cents,
+          ],
+          [...ids.map((id) => sum(then.lines, id)), then.freeToSpend.cents],
+          `plan ${index}: ${kind} ${priority} from ${from} holding ${heldCents} on ${on}`,
+        );
+        return sum(then.lines, 'new');
+      }),
+    );
+  });
+  assert.ok(compared.filter((cents) => cents.some(Boolean)).length > 100);
+}
 
 console.log('runway late bill money: ok');

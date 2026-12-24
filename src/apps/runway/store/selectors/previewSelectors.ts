@@ -7,6 +7,7 @@ import {
   getOneTimePayLineIds,
   getPairedByBill,
 } from '@apps/runway/engine/comingDays';
+import { START_DAY_KEY } from '@apps/runway/engine/engineConstants';
 import {
   planOverrideCarry,
   type OverrideCarry,
@@ -51,7 +52,8 @@ import {
 } from '@apps/runway/store/selectors/runwaySelectors';
 import { selectBillFillFacts } from '@apps/runway/store/selectors/billFillSelectors';
 import type { ChangeStanding } from '@apps/runway/utils/describeChange';
-import { dropBillPayShorts, getBillShorts } from '@apps/runway/utils/homeCards';
+import { getBillShorts } from '@apps/runway/utils/homeCards';
+import { dropBillPayShorts } from '@apps/runway/utils/lookaheadText';
 import type { ComingDay } from '@apps/runway/engine/comingDays';
 import type {
   BillFundedBy,
@@ -116,6 +118,8 @@ export type PreviewChange =
       item: PlanItemDoc;
       version: PreviewVersion;
       heldCents: number;
+      /** For a bill: the plan's starting day, which money already set aside for it counts from. */
+      heldOn?: number | null;
     }
   | {
       /** A cost handed to a bill that is not saved yet: the bill's first version and the item's, with the money brought along. */
@@ -244,6 +248,16 @@ const unpin = (openDays: Slice['days'], scope: PreviewUnpin | undefined) =>
           : entry,
       );
 
+// A saved item is newer than every item already there, which is what breaks a tie in the order.
+const asNewest = <T extends { createdAt: number }>(
+  item: T,
+  items: readonly { createdAt: number }[],
+): T => ({
+  ...item,
+  createdAt:
+    Math.max(item.createdAt, ...items.map(({ createdAt }) => createdAt)) + 1,
+});
+
 const layerPlan = (
   inputs: Pick<PreviewInputs, 'items' | 'versions' | 'openDays'>,
   change: PreviewChange,
@@ -265,7 +279,7 @@ const layerPlan = (
   }
   if (change.kind === 'makeBill') {
     return {
-      items: [...items, change.item],
+      items: [...items, asNewest(change.item, items)],
       versions: [
         ...versions,
         ...change.versions.map((version, index) => ({
@@ -291,7 +305,7 @@ const layerPlan = (
   }
   if (change.kind === 'addItem') {
     return {
-      items: [...items, change.item],
+      items: [...items, asNewest(change.item, items)],
       versions: layerVersion<OpenVersion>(versions, change.version),
       openDays,
     };
@@ -324,56 +338,80 @@ const withBrought = (
   inputs: Pick<PreviewInputs, 'heldByItem' | 'billProgress'>,
   change: PreviewChange,
 ) =>
-  change.kind === 'version' && change.move
+  change.kind === 'addItem' &&
+  change.item.kind === 'bill' &&
+  change.heldCents > 0 &&
+  change.heldOn != null
     ? {
         heldByItem: {
           ...inputs.heldByItem,
-          ...Object.fromEntries(
-            [
-              ...(change.move.fromId === null
-                ? []
-                : [[change.move.fromId, -change.move.cents] as const]),
-              ...(change.move.toId === null
-                ? []
-                : [[change.move.toId, change.move.cents] as const]),
-            ].map(([itemId, cents]) => [
-              itemId,
-              Math.max(0, (inputs.heldByItem[itemId] ?? 0) + cents),
-            ]),
-          ),
+          [change.item.id]: change.heldCents,
         },
-        billProgress: inputs.billProgress,
+        billProgress: {
+          ...inputs.billProgress,
+          [change.item.id]: {
+            funded: [
+              {
+                dayKey: START_DAY_KEY,
+                on: change.heldOn,
+                cents: change.heldCents,
+              },
+            ],
+            paid: [],
+            startDate: change.heldOn,
+          },
+        },
       }
-    : change.kind !== 'makeBill' || change.bringCents + change.freeCents <= 0
-      ? inputs
-      : {
+    : change.kind === 'version' && change.move
+      ? {
           heldByItem: {
             ...inputs.heldByItem,
-            [change.itemId]: Math.max(
-              0,
-              (inputs.heldByItem[change.itemId] ?? 0) -
-                change.bringCents -
-                change.freeCents,
+            ...Object.fromEntries(
+              [
+                ...(change.move.fromId === null
+                  ? []
+                  : [[change.move.fromId, -change.move.cents] as const]),
+                ...(change.move.toId === null
+                  ? []
+                  : [[change.move.toId, change.move.cents] as const]),
+              ].map(([itemId, cents]) => [
+                itemId,
+                Math.max(0, (inputs.heldByItem[itemId] ?? 0) + cents),
+              ]),
             ),
           },
-          billProgress:
-            change.bringCents <= 0
-              ? inputs.billProgress
-              : {
-                  ...inputs.billProgress,
-                  [change.item.id]: {
-                    funded: [
-                      {
-                        dayKey: `moved_${WHAT_IF_VERSION_ID}`,
-                        on: change.on,
-                        cents: change.bringCents,
-                        isMoved: true,
-                      },
-                    ],
-                    paid: [],
+          billProgress: inputs.billProgress,
+        }
+      : change.kind !== 'makeBill' || change.bringCents + change.freeCents <= 0
+        ? inputs
+        : {
+            heldByItem: {
+              ...inputs.heldByItem,
+              [change.itemId]: Math.max(
+                0,
+                (inputs.heldByItem[change.itemId] ?? 0) -
+                  change.bringCents -
+                  change.freeCents,
+              ),
+            },
+            billProgress:
+              change.bringCents <= 0
+                ? inputs.billProgress
+                : {
+                    ...inputs.billProgress,
+                    [change.item.id]: {
+                      funded: [
+                        {
+                          dayKey: `moved_${WHAT_IF_VERSION_ID}`,
+                          on: change.on,
+                          cents: change.bringCents,
+                          isMoved: true,
+                        },
+                      ],
+                      paid: [],
+                    },
                   },
-                },
-        };
+          };
 
 /** A bill, envelope or goal not saved yet, as the preview layers it over the plan; dates and ids only, nothing is written. */
 export const toAddedChange = (
@@ -383,6 +421,7 @@ export const toAddedChange = (
   from: number,
   today: number,
   heldCents: number,
+  heldOn: number | null = null,
 ): string =>
   JSON.stringify({
     kind: 'addItem',
@@ -405,6 +444,7 @@ export const toAddedChange = (
       payload,
     },
     heldCents,
+    heldOn,
   });
 
 export interface PreviewDay {
@@ -709,6 +749,27 @@ const layerState = (
       : null;
   };
   const previewMove = getPreviewMove();
+  // Money already set aside for a new bill is saved as a starting amount, so the walks read it as one.
+  const startMoves =
+    change.kind === 'addItem' &&
+    change.item.kind === 'bill' &&
+    change.heldCents > 0 &&
+    change.heldOn != null
+      ? [
+          {
+            id: `start_${WHAT_IF_VERSION_ID}`,
+            kind: 'start' as const,
+            date: change.heldOn,
+            refId: change.item.id,
+            reversesMoveId: null,
+            createdAt: Number.MAX_SAFE_INTEGER,
+            payload: {
+              amountCents: change.heldCents,
+              holding: 'bill' as const,
+            },
+          },
+        ]
+      : [];
   const layeredState = {
     ...state,
     runway: {
@@ -736,7 +797,7 @@ const layerState = (
               },
             },
           ]
-        : state.runway.moves,
+        : [...state.runway.moves, ...startMoves],
     },
   };
   return layeredState;
@@ -807,12 +868,19 @@ const withRuledShorts = (
   };
 };
 
-/** How far the plan holds as it stands and with the change layered over it, from the same lookahead Home reads. */
-export function previewLookahead(
+const layeredWalks = new WeakMap<
+  PreviewChange,
+  { state: RootState; today: number; layered: RootState; after: Lookahead }
+>();
+
+// A layered state is new on every call, so two readings of one change would walk the plan twice.
+const walkLayered = (
   state: RootState,
   today: number,
   change: PreviewChange,
-): { before: Lookahead; after: Lookahead } {
+) => {
+  const kept = layeredWalks.get(change);
+  if (kept && kept.state === state && kept.today === today) return kept;
   const layered = layerState(state, today, change);
   const after = selectLookahead(
     layered,
@@ -821,6 +889,18 @@ export function previewLookahead(
       ? { [change.item.id]: change.heldCents }
       : undefined,
   );
+  const walk = { state, today, layered, after };
+  layeredWalks.set(change, walk);
+  return walk;
+};
+
+/** How far the plan holds as it stands and with the change layered over it, from the same lookahead Home reads. */
+export function previewLookahead(
+  state: RootState,
+  today: number,
+  change: PreviewChange,
+): { before: Lookahead; after: Lookahead } {
+  const { layered, after } = walkLayered(state, today, change);
   const result = {
     before: withRuledShorts(state, today, selectLookahead(state, today)),
     after: withRuledShorts(layered, today, after),
@@ -834,17 +914,8 @@ export function previewStanding(
   today: number,
   change: PreviewChange,
 ): ChangeStanding {
-  const layered = layerState(state, today, change);
-  const lookaheads = {
-    before: selectLookahead(state, today),
-    after: selectLookahead(
-      layered,
-      today,
-      change.kind === 'addItem'
-        ? { [change.item.id]: change.heldCents }
-        : undefined,
-    ),
-  };
+  const { layered, after: walked } = walkLayered(state, today, change);
+  const lookaheads = { before: selectLookahead(state, today), after: walked };
   const read = (source: RootState, lookahead: Lookahead) => {
     const { isReady, bills, shorts } = readBillShorts(source, today, lookahead);
     return {

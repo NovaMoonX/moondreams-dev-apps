@@ -20,6 +20,13 @@ import {
 
 export { isSameLookahead, sortProblems };
 
+/** A bill's or a cost's share a pay can't give is that pay's to say: whether it is whole by its due day is `getBillShort`'s and `horizonShort`'s. */
+export const dropBillPayShorts = (problems: readonly LookaheadProblem[]) =>
+  problems.filter(
+    (problem) =>
+      problem.kind !== 'short' || (!problem.isBill && !problem.costId),
+  );
+
 /** "today", "tomorrow", "in 3 days" or "on Nov 18": the day a problem falls on, counted from `today`. */
 const onDay = (on: number, today: number) => {
   if (on <= today) return 'today';
@@ -28,12 +35,23 @@ const onDay = (on: number, today: number) => {
 };
 
 /** How far the plan covers every bill, counted from today in words that need no year to read: "Your plan covers every bill for the next 12 months", "Your plan comes up short tomorrow". */
-export function describeCoverage(lookahead: Lookahead, today: number) {
-  const [first] = sortProblems(lookahead.problems);
-  if (first) {
+export function describeCoverage(
+  lookahead: Lookahead,
+  today: number,
+  billShorts: readonly Pick<BillShort, 'openDueOn'>[] = [],
+) {
+  // A pay's short share of a bill or a cost counts only when its payment won't be whole.
+  const shortDays = [
+    ...dropBillPayShorts(lookahead.problems).map((problem) => problem.on),
+    ...billShorts.map((short) => short.openDueOn),
+    ...lookahead.horizonShort.flatMap((short) =>
+      short.kind === 'pays' ? [short.dueOn] : [],
+    ),
+  ];
+  if (shortDays.length > 0) {
     return {
       isClear: false,
-      text: `${COVERAGE_WORDS.shortLead} ${onDay(first.on, today)}`,
+      text: `${COVERAGE_WORDS.shortLead} ${onDay(Math.min(...shortDays), today)}`,
     };
   }
   if (lookahead.incomeEndsOn !== null) {
@@ -370,6 +388,8 @@ export interface HoldsBlock {
   isStanding?: boolean;
   /** The item a standing shortfall is of, so a note about that same item can stand in for it. */
   standingItemId?: string | null;
+  /** The item a shortfall this change causes is of. */
+  itemId?: string;
   /** The day a warning names, so the card that lists the days can keep it in view. */
   namedOn?: number | null;
   /** The warning is that no pay comes before a bill is due, so a door to the pay that ends sits under it. */
@@ -567,6 +587,10 @@ export function describeHoldsBlocks(
             after.incomeEndsOn,
           ),
           namedOn: first.problem.on,
+          itemId:
+            first.problem.kind === 'short'
+              ? first.problem.itemId
+              : first.problem.billId,
           isIncomeFix:
             first.problem.kind === 'noIncome' &&
             first.problem.reason === 'noIncome',

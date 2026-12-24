@@ -9,6 +9,7 @@ import type { ChangeSpan } from '@apps/runway/utils/fromWhen';
 import {
   getPreviewInputs,
   previewChange,
+  previewStanding,
   type PreviewChange,
   type PreviewDay,
   type PreviewVersion,
@@ -112,7 +113,9 @@ export function useChangeChoices({
     );
 
   /** The places that get a set amount on every pay, with what the change takes from each. */
-  const listElsewhere = (): {
+  const listElsewhere = (
+    shortCents = 0,
+  ): {
     need: Cents;
     places: ElsewherePlace[];
     leftOut: string[];
@@ -137,7 +140,7 @@ export function useChangeChoices({
         0,
       );
     // Free to Spend takes its part of a smaller pay, which leaves that much less to find.
-    const need =
+    const given =
       kind === 'payLine'
         ? first.effect.moneyBeforeCents -
           first.effect.moneyAfterCents -
@@ -146,6 +149,7 @@ export function useChangeChoices({
             first.effect.freeBeforeCents - first.effect.freeAfterCents,
           )
         : sum(itemId, 'afterCents') - sum(itemId, 'beforeCents') + short;
+    const need = shortCents > 0 ? shortCents : given;
     const listed = [
       ...envelopes,
       ...goals.filter(({ version }) => isSavingFor(version.payload)),
@@ -162,6 +166,10 @@ export function useChangeChoices({
           item.id,
           span.effectiveFrom,
         )[0]?.payload ?? version.payload;
+      // Against a shortfall, only money the change still leaves a place can cover it.
+      const isLeftByChange =
+        shortCents > 0 &&
+        first.effect.lines.some((line) => line.itemId === item.id);
       return item.id === itemId ||
         funding.cadence.kind !== 'everyIncomeDay' ||
         funding.amount.kind !== 'exact' ||
@@ -173,7 +181,9 @@ export function useChangeChoices({
               name,
               hasCents: funding.amount.cents,
               plannedCents: funding.amount.cents,
-              givenCents: first.givenBefore[item.id] ?? 0,
+              givenCents: isLeftByChange
+                ? sum(item.id, 'afterCents')
+                : (first.givenBefore[item.id] ?? 0),
               floor: 0,
               priority,
               orderIndex,
@@ -194,6 +204,24 @@ export function useChangeChoices({
   };
 
   const elsewhere = listElsewhere();
+
+  /** The places, asked to cover the short figure the preview leads with when the change leaves one. */
+  const askElsewhere = () => {
+    if (settledJson === null || span?.kind !== 'version') return elsewhere;
+    const { shortCents } = describeGives({
+      pays: basePays,
+      items: changedItems,
+      subject: kind === 'payLine' ? null : { itemId, name: '' },
+      scope: { kind: 'onward' },
+      isHidden: false,
+      standing: previewStanding(
+        store.getState(),
+        today,
+        JSON.parse(settledJson) as PreviewChange,
+      ),
+    });
+    return listElsewhere(shortCents);
+  };
 
   // A take the new dates leave no room for is kept, but not written.
   const { applying: takes, lapsedIds } = splitTakes(
@@ -317,6 +345,7 @@ export function useChangeChoices({
     takes,
     lapsedNames: [...new Set(lapsed)].map(nameOf),
     elsewhere,
+    askElsewhere,
     sideEdits,
     planSide,
     getMergedJson,

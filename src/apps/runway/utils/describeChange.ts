@@ -71,6 +71,8 @@ export interface PayRow {
   from: string | null;
   left: string;
   right: string | null;
+  /** The pay's other moved lines, told when the row is opened. */
+  more: string[];
 }
 
 export interface PriorityRow {
@@ -312,9 +314,35 @@ export function describeGives({
         ]
       : [],
   );
+  const lossOf = (row: GiveRow) => row.beforeCents - row.afterCents;
+  const firstLoss = Math.max(
+    0,
+    ...givers.filter((row) => row.id !== FREE_ID).map(lossOf),
+  );
+  // What a later pay takes the most from is named up front when this pay takes less from anything.
+  const [laterGiver] = changed
+    .filter((pay) => pay !== first)
+    .flatMap((pay) =>
+      toRows(pay, items)
+        .filter(
+          (row) =>
+            row.id !== FREE_ID &&
+            lossOf(row) > firstLoss &&
+            !rows.some(({ id }) => id === row.id) &&
+            !pay.effect.lines.some(
+              (line) => line.key === row.id && line.itemId === subject?.itemId,
+            ),
+        )
+        .map((row) => ({
+          ...row,
+          note: WORDS.onPay(formatDateOrdinalUTC(pay.on)),
+        })),
+    )
+    .sort((a, b) => lossOf(b) - lossOf(a));
   const listed = [
     ...shortRows,
     ...rows.filter(isSubjectRow).map((row) => ({ ...row, note: null })),
+    ...(laterGiver ? [laterGiver] : []),
     ...[...givers, ...(ownDelta > 0 ? [] : gainers)].sort(
       (a, b) => Number(isLead(b)) - Number(isLead(a)),
     ),
@@ -413,20 +441,25 @@ export function describeGives({
       (mine && mine.afterCents < mine.beforeCents
         ? others.find((row) => row.afterCents > row.beforeCents)
         : undefined);
+    const restOf = (told: (GiveRow | undefined)[]) =>
+      lines.filter((row) => !told.includes(row)).map(describe);
     if (mine)
       return {
         left: describe(mine),
         right: other ? describe(other) : null,
+        more: restOf([mine, other]),
       };
     if (subject === null && isPayMoved(pay))
       return {
         left: WORDS.pay(money(pay.effect.moneyAfterCents)),
         right: other ? describe(other) : null,
+        more: restOf([other]),
       };
     const [head, next] = lines;
     return {
       left: head ? describe(head) : WORDS.sameMoney,
       right: next ? describe(next) : null,
+      more: restOf([head, next]),
     };
   };
 

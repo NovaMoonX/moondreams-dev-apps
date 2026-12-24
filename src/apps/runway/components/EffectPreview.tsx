@@ -405,7 +405,9 @@ function EffectPreview({
     ownHolds !== null &&
     shortNote !== undefined &&
     ownHolds.shortIds.has(shortNote.itemId) &&
-    ownHolds.blocks.some((block) => block.tone === 'warning');
+    ownHolds.blocks.some(
+      (block) => block.tone === 'warning' && block.itemId === shortNote.itemId,
+    );
   const noteText = isShortSaid ? null : shortText;
   const shownBlocks =
     holdsText && !(isCompact && holdsText.isSame)

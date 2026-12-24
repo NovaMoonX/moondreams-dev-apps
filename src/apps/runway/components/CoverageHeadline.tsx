@@ -12,6 +12,7 @@ import {
   HOME_WORDS,
 } from '@apps/runway/constants';
 import type { Lookahead } from '@apps/runway/engine/lookahead';
+import type { BillShort } from '@apps/runway/utils/homeCards';
 import { describeCoverage } from '@apps/runway/utils/lookaheadText';
 
 interface CoverageHeadlineProps {
@@ -43,6 +44,7 @@ interface HoldsThroughLineProps {
   today: number;
   /** A help icon at the end of the line, for what the figure leaves out. */
   help?: ReactNode;
+  billShorts: readonly BillShort[];
   /** What is due now and short, shown as a door in place of the coverage line. */
   due?: { isShort: boolean; text: string; onOpen: () => void } | null;
 }
@@ -52,6 +54,7 @@ export function HoldsThroughLine({
   lookahead,
   today,
   help,
+  billShorts,
   due = null,
 }: HoldsThroughLineProps) {
   if (due) {
@@ -81,7 +84,7 @@ export function HoldsThroughLine({
       <p className='text-muted-foreground text-sm'>{HOME_WORDS.noBills}</p>
     );
   }
-  const { isClear, text } = describeCoverage(lookahead, today);
+  const { isClear, text } = describeCoverage(lookahead, today, billShorts);
   const lastSpace = text.lastIndexOf(' ');
   return (
     <div className='flex min-h-10 items-center gap-1'>

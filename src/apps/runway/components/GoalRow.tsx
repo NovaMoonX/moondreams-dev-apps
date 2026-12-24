@@ -1,3 +1,4 @@
+import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { useState } from 'react';
 
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
@@ -96,6 +97,16 @@ function GoalRow({
   const emoji = useItemEmoji(goal.emoji, goal.groupId);
   const savedCents = Math.min(heldCents, goal.targetCents);
   const progress = `${formatCentsShort(savedCents)} of ${formatCentsShort(goal.targetCents)}`;
+  const { isHidden } = useValuesHidden();
+  const isBehindLine =
+    !isHidden &&
+    !isPart &&
+    startsLine === null &&
+    !pace.isComplete &&
+    isSavingFor(goal) &&
+    goal.funding.amount.kind !== 'rest' &&
+    pace.targetDate !== null &&
+    pace.state === 'behind';
   const paceLine =
     startsLine ??
     `${detailLead === null ? '' : `${detailLead} · `}${describePaceShort(goal, pace)}${
@@ -112,6 +123,8 @@ function GoalRow({
         nameMark={isMarked && <KeptInMark />}
         emoji={emoji}
         detail={isPart ? funding : paceLine}
+        isDetailWarning={isBehindLine && !short}
+        isDetailInked
         figure={
           isPart && goal.funding.amount.kind === 'exact'
             ? formatCentsShort(goal.funding.amount.cents)

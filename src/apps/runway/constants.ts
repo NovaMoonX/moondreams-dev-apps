@@ -1202,6 +1202,8 @@ export const SET_AMOUNTS_WORDS = {
   nothingToUse: 'Nothing here has money to give yet.',
   reset: 'Back to the suggested amounts',
   use: 'Use these amounts',
+  coverShort: (found: string, left: string) =>
+    `Cover ${found}, ${left} stays short`,
   essentials: (count: number) => `Musts and bills (${count})`,
   door: 'Set the amounts yourself',
   fromNow: 'Cover it from money you have now',
@@ -1408,6 +1410,7 @@ export const CORRECT_WORDS = {
   undoFailed: 'This did not undo',
   note: 'Add a note',
   notePlaceholder: 'Why it changed',
+  neverCame: 'A pay that never came can’t be recorded on a confirmed day yet.',
   nothingChanged: 'Change an amount to continue.',
   offline: 'No connection. Nothing was saved.',
   elsewhere: 'Changed on another device. Reopen this day.',
@@ -1425,8 +1428,12 @@ export const MAX_PREVIEW_DAYS = 26;
 export const MAX_CHANGE_DAYS_AHEAD = 3600;
 
 export const CHANGE_WORDS = {
-  savesOnline: 'Saves when you’re back online.',
-  keepOpen: 'Keep this open until then.',
+  offline: 'You’re offline.',
+  addOffline:
+    'You’re offline, so nothing was added. Add it once you’re back online.',
+  keepOpen: 'Keep this open and save once you’re back online.',
+  backOnline: 'You’re back online.',
+  saveNow: 'Save when you’re ready.',
   savedButStale: 'Saved. Some per-pay changes are still on.',
   changedWhileReviewing: 'Changed somewhere else. Check it, then save again.',
   fromHeading: 'From',
@@ -8189,6 +8196,8 @@ export const PAY_HOURS_WORDS = {
   choice: 'Say it by',
   hours: 'Hours worked',
   amount: 'Amount',
+  notKept:
+    'Hours aren’t saved, so this starts from the amount. Type them to work it out again.',
   field: {
     weekly: 'Hours in this pay',
     everyOtherWeek: 'Hours in this pay, two weeks',
@@ -8258,6 +8267,8 @@ export const CHANGE_GIVES_WORDS = {
   from: (names: string) => `It comes from ${names}.`,
   to: (names: string) => `It goes to ${names}.`,
   short: (amount: string) => `That leaves ${amount} short.`,
+  onPay: (date: string) => `On ${date}`,
+  andMore: (count: number) => `and ${count} more`,
   nothingGives: 'Nothing else gets less.',
   paysAdded: (on: string) => `New pays start on ${on}.`,
   paysRemoved: (on: string) => `Pays stop from ${on}.`,

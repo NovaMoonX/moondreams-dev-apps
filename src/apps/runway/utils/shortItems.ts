@@ -1,11 +1,13 @@
 import type { DateOnly, Cents } from '@apps/runway/types';
-import type { Lookahead } from '@apps/runway/engine/lookahead';
+import type { HorizonShort, Lookahead } from '@apps/runway/engine/lookahead';
 import {
-  dropBillPayShorts,
   groupShortsByItem,
   type BillShort,
 } from '@apps/runway/utils/homeCards';
-import { getHomeHorizonShort } from '@apps/runway/utils/lookaheadText';
+import {
+  dropBillPayShorts,
+  getHomeHorizonShort,
+} from '@apps/runway/utils/lookaheadText';
 
 export interface ShortRow {
   itemId: string;
@@ -14,6 +16,8 @@ export interface ShortRow {
   on: DateOnly;
   isHorizon: boolean;
   source: 'pay' | 'bill' | 'horizon';
+  /** A Horizon payment Free to Spend can't front, which has its own cause to say. */
+  fronted?: Extract<HorizonShort, { kind: 'fronted' }>;
 }
 
 interface ShortItemsInput {
@@ -56,6 +60,7 @@ export function selectShortItems({
       on: short.dueOn,
       isHorizon: true,
       source: 'horizon',
+      ...(short.kind === 'fronted' && { fronted: short }),
     }),
   );
   const rows = [...fromPays, ...fromBills, ...fromHorizon];

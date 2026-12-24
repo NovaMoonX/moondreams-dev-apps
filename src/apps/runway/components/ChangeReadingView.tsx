@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react';
 
+import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
 import { Check } from 'lucide-react';
 
@@ -29,6 +30,7 @@ function ChangeReadingView({
 }: ChangeReadingViewProps) {
   const [isAllRows, setIsAllRows] = useState(false);
   const [isPaysOpen, setIsPaysOpen] = useState(false);
+  const [openPays, setOpenPays] = useState<readonly string[]>([]);
   const { gives, priorities, pays, safe, after } = reading;
   const rows = isAllRows ? gives : gives.slice(0, ROWS_SHOWN);
 
@@ -120,6 +122,22 @@ function ChangeReadingView({
                     <span className='min-w-0 wrap-break-word'>
                       <MaskedText>{pay.right}</MaskedText>
                     </span>
+                  )}
+                  {openPays.includes(pay.dayKey) &&
+                    pay.more.map((line) => (
+                      <span key={line} className='min-w-0 wrap-break-word'>
+                        <MaskedText>{line}</MaskedText>
+                      </span>
+                    ))}
+                  {pay.more.length > 0 && !openPays.includes(pay.dayKey) && (
+                    <Button
+                      type='button'
+                      variant='link'
+                      className="relative h-auto min-h-0 p-0 text-sm leading-5 before:absolute before:-inset-x-2 before:-inset-y-2.5 before:content-['']"
+                      onClick={() => setOpenPays([...openPays, pay.dayKey])}
+                    >
+                      {WORDS.andMore(pay.more.length)}
+                    </Button>
                   )}
                 </span>
               </li>

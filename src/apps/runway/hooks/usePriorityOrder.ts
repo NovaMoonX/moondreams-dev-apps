@@ -46,7 +46,9 @@ export function usePriorityOrder(today: number) {
   const comingDays = useAppSelector((state) => selectComingDays(state, today));
   const lookahead = useDeferredLookahead(today, isLoaded);
 
-  const shortIds = new Set(useShortItems(today).map((short) => short.itemId));
+  const shortPayments = new Set(
+    useShortItems(today).map((short) => `${short.itemId}|${short.on}`),
+  );
   // A bill's or a cost's share counts only when the payment won't be whole by its due day.
   const shortDay =
     (lookahead?.shortDays ?? [])
@@ -57,7 +59,10 @@ export function usePriorityOrder(today: number) {
             (line) =>
               line.pairing === null &&
               line.shortBy > 0 &&
-              ((line.bill === null && !line.cost) || shortIds.has(line.itemId)),
+              ((line.bill === null && !line.cost) ||
+                shortPayments.has(
+                  `${line.itemId}|${line.bill?.dueOn ?? line.cost?.dueOn}`,
+                )),
           ),
         },
       }))

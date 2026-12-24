@@ -12,7 +12,7 @@ import type { ChangeChoices } from '@apps/runway/forms/useChangeChoices';
 
 function ChangeChoicesView({ choices }: { choices: ChangeChoices }) {
   const { isHidden } = useValuesHidden();
-  const [isSetting, setIsSetting] = useState(false);
+  const [asked, setAsked] = useState<ChangeChoices['elsewhere'] | null>(null);
   const { elsewhere, takes, goalsBehind, goalPicks } = choices;
   const hasTakes = Object.values(takes).some((cents) => cents > 0);
 
@@ -24,7 +24,7 @@ function ChangeChoicesView({ choices }: { choices: ChangeChoices }) {
             type='button'
             variant='link'
             className='min-h-10 px-0'
-            onClick={() => setIsSetting(true)}
+            onClick={() => setAsked(choices.askElsewhere())}
           >
             {WORDS.takeElsewhere}
           </Button>
@@ -64,25 +64,24 @@ function ChangeChoicesView({ choices }: { choices: ChangeChoices }) {
           />
         </div>
       ))}
-      {isSetting && (
+      {asked !== null && (
         <SetAmountsView
-          need={elsewhere.need}
+          need={asked.need}
           isPerPay
+          isPartialAllowed
           note={
-            elsewhere.leftOut.length > 0
-              ? WORDS.shortLeftOut(elsewhere.leftOut)
-              : null
+            asked.leftOut.length > 0 ? WORDS.shortLeftOut(asked.leftOut) : null
           }
-          places={elsewhere.places.map((place) => ({
+          places={asked.places.map((place) => ({
             ...place,
             mark: <ItemMark itemId={place.id} name={place.name} />,
           }))}
           initial={hasTakes ? takes : null}
           onUse={(amounts) => {
             choices.setTakes(amounts);
-            setIsSetting(false);
+            setAsked(null);
           }}
-          onClose={() => setIsSetting(false)}
+          onClose={() => setAsked(null)}
         />
       )}
     </div>

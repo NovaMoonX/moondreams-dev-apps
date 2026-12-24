@@ -49,6 +49,8 @@ interface SetAmountsViewProps {
   initial?: Amounts | null;
   isPerPay?: boolean;
   note?: string | null;
+  /** Lets a split that covers only part of the need be used. */
+  isPartialAllowed?: boolean;
   onUse: (amounts: Record<string, Cents>) => void;
   onClose: () => void;
 }
@@ -63,6 +65,7 @@ function SetAmountsView({
   initial = null,
   isPerPay = false,
   note = null,
+  isPartialAllowed = false,
   onUse,
   onClose,
 }: SetAmountsViewProps) {
@@ -75,6 +78,7 @@ function SetAmountsView({
   );
   const [isUnfolded, setIsUnfolded] = useState(false);
   const status = getStatus(places, amounts, need);
+  const isPartial = isPartialAllowed && status.found > 0 && status.found < need;
   const requestClose = useDiscardGuard({
     isDirty: !isSame(places, amounts, start),
     onClose,
@@ -300,10 +304,19 @@ function SetAmountsView({
             note={getNote()}
             rightActions={
               <Button
-                disabled={!status.canUse}
+                disabled={!status.canUse && !isPartial}
                 onClick={() => onUse({ ...amounts })}
               >
-                {SET_AMOUNTS_WORDS.use}
+                <span>
+                  <MaskedText>
+                    {isPartial
+                      ? SET_AMOUNTS_WORDS.coverShort(
+                          formatCentsShort(status.found),
+                          formatCentsShort(need - status.found),
+                        )
+                      : SET_AMOUNTS_WORDS.use}
+                  </MaskedText>
+                </span>
               </Button>
             }
           />

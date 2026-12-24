@@ -26,6 +26,8 @@ interface PayHoursFieldProps {
   hours: string;
   onHours: (hours: string, amount: string) => void;
   isDisabled?: boolean;
+  /** The amount below was saved earlier and the hours behind it were not. */
+  isAmountSaved?: boolean;
   /** Told whether the hours lead, so the amount does not take focus. */
   children: (isByHours: boolean) => ReactNode;
 }
@@ -35,6 +37,7 @@ function PayHoursField({
   hours,
   onHours,
   isDisabled = false,
+  isAmountSaved = false,
   children,
 }: PayHoursFieldProps) {
   const [entry, setEntry] = useLocalStorageState<Entry>(
@@ -74,6 +77,11 @@ function PayHoursField({
               onHours(text, filled === null ? '' : centsToInputValue(filled));
             }}
           />
+          {isAmountSaved && hours === '' && (
+            <p className='text-muted-foreground text-sm'>
+              {PAY_HOURS_WORDS.notKept}
+            </p>
+          )}
           {cents !== null && (
             <p className='text-muted-foreground text-sm'>
               <MaskedText>

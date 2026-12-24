@@ -565,6 +565,42 @@ const horizon = utc(2027, 10, 1);
     [{ count: 1, dueOn: late.dueOn, shortCents: 6_500 }, 6_500, null],
     'a late bill',
   );
+  // Worked by hand: $50 of Free to Spend goes to the late bill, $15 short; water's pays give $21.66 and
+  // nothing by Jan 12 beyond what made $43.33, so $21.67 is short; gas is made whole in time.
+  const both = factsOf({ a: 2_167, b: 0, c: 2_166, d: 2_167 }, [january]);
+  const three = getBillShorts(
+    {
+      ...both,
+      lookahead: {
+        steps: [
+          ...both.lookahead!.steps,
+          { dayKey: 'b', lines: [{ itemId: 'gas', cents: 6_500 }] },
+        ],
+      } as unknown as BillFillFacts['lookahead'],
+      payments: {
+        water: [january],
+        gas: [water(utc(2027, 1, 12), ['b'])].map((payment) => ({
+          ...payment,
+          parts: [{ day: pays.b, cents: 6_500 }],
+        })),
+        power: [late],
+      },
+      freeToSpendCents: 5_000,
+    },
+    [],
+    [{ billId: 'power', dueOn: late.dueOn }],
+    { water: 'Water', gas: 'Gas', power: 'Power' },
+  );
+  assert.deepEqual(
+    Object.fromEntries(
+      three.map((entry) => [entry.itemId, [entry.openDueOn, entry.shortCents]]),
+    ),
+    {
+      power: [late.dueOn, 1_500],
+      water: [january.dueOn, 2_167],
+    },
+    'each short payment once, with its own figure',
+  );
 }
 
 // A late bill takes what it holds and then Free to Spend; several take it oldest first, never the same money twice.

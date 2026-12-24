@@ -44,6 +44,7 @@ import { formatDayTitle } from '@apps/runway/utils/dayTitle';
 import {
   describeGroupShort,
   groupProblems,
+  dropBillPayShorts,
 } from '@apps/runway/utils/lookaheadText';
 import { describeMinimumShort } from '@apps/runway/utils/cardText';
 import type { ComingUpItem } from '@apps/runway/utils/paydaySteps';
@@ -372,13 +373,6 @@ export const isEveryEnvelopeFunded = (
     ({ id, takesMoney }) =>
       (assignedByItem[id] ?? 0) >= 0 &&
       (!takesMoney || (heldByItem[id] ?? 0) > 0),
-  );
-
-/** A bill's or a cost's share a pay can't give is that pay's to say: whether it is whole by its due day is `getBillShort`'s and `horizonShort`'s. */
-export const dropBillPayShorts = (problems: readonly LookaheadProblem[]) =>
-  problems.filter(
-    (problem) =>
-      problem.kind !== 'short' || (!problem.isBill && !problem.costId),
   );
 
 /** Nothing in the plan runs short, lacks a date or is due to pay; false until the walk is ready, so no line promises too early. */

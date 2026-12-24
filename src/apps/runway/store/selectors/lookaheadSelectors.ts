@@ -45,19 +45,23 @@ const selectOpenDays = (state: RootState) => state.runway.days;
 const selectStartDate = (state: RootState) =>
   state.runway.plan?.startDate ?? null;
 
-/** Each bill's progress with what the walked days of a lookahead gave it added. */
+/** Each item's progress with what the walked days of a lookahead gave it added. */
 const withCarry = (
   progress: Record<string, BillProgressInput>,
   carry: LookaheadCarry,
 ) =>
-  Object.keys(carry.funded).reduce(
-    (acc, id) => ({
-      ...acc,
-      [id]: {
-        ...(progress[id] ?? NO_PROGRESS),
-        funded: [...(progress[id] ?? NO_PROGRESS).funded, ...carry.funded[id]],
-      },
-    }),
+  [...Object.keys(carry.funded), ...Object.keys(carry.paid)].reduce(
+    (acc, id) => {
+      const own = progress[id] ?? NO_PROGRESS;
+      return {
+        ...acc,
+        [id]: {
+          ...own,
+          funded: [...own.funded, ...(carry.funded[id] ?? [])],
+          costPaid: [...(own.costPaid ?? []), ...(carry.paid[id] ?? [])],
+        },
+      };
+    },
     progress,
   );
 

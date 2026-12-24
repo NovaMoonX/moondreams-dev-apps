@@ -22,6 +22,7 @@ import DuePaid from '@apps/runway/components/DuePaid';
 import { useDueNow } from '@apps/runway/hooks/useDueNow';
 import { MaskedText } from '@apps/runway/components/MaskedText';
 import { DRAFT_WORDS, PAYDAY_WORDS } from '@apps/runway/constants';
+import NotArrivedView from '@apps/runway/screens/days/NotArrivedView';
 import { getLineTitle } from '@apps/runway/engine/differences';
 import { selectBillCover } from '@apps/runway/store/selectors/billCoverSelectors';
 import type { Cents } from '@apps/runway/types';
@@ -200,6 +201,7 @@ function PaydayWalk({ dayKey, onClose }: PaydayWalkProps) {
   const planStance = useAppSelector(selectStance);
   const [light, setLight] = useState<LightPay | null>(null);
   const [kept, setKept] = useState<KeptAnswer | null>(null);
+  const [missed, setMissed] = useState<ListedDay | null>(null);
   const [placing, setPlacing] = useState<{
     pay: LightPay;
     view: DraftView;
@@ -280,6 +282,7 @@ function PaydayWalk({ dayKey, onClose }: PaydayWalkProps) {
             setPlacing({ pay, view: placed, isTyped })
           }
           onConfirmed={confirmStep}
+          onNotArrived={() => setMissed(current)}
           onExit={
             confirmed.length > 0
               ? () => {
@@ -467,6 +470,17 @@ function PaydayWalk({ dayKey, onClose }: PaydayWalkProps) {
             confirmStep();
           }}
           onClose={() => setLight(null)}
+        />
+      )}
+      {missed && (
+        <NotArrivedView
+          day={missed}
+          isOverlay
+          onBack={() => setMissed(null)}
+          onClose={() => {
+            setMissed(null);
+            onClose();
+          }}
         />
       )}
       {placing && (

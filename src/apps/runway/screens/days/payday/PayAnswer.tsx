@@ -25,6 +25,7 @@ import PayHoursField from '@apps/runway/components/PayHoursField';
 import {
   CONFIRM_COVER_WORDS,
   CONFIRM_WORDS,
+  PAY_MORE_WORDS,
   CONFIRM_FLOW_WORDS,
   DEPOSIT_WORDS,
   PAYDAY_WORDS,
@@ -84,6 +85,8 @@ interface PayAnswerProps {
   /** More came in than planned: opens the sheet that places it. */
   onPlace: (pay: LightPay, view: DraftView, isTyped: boolean) => void;
   onConfirmed: () => void;
+  /** Opens the page for a pay that never came. */
+  onNotArrived: () => void;
   onExit?: () => void;
   exitLabel?: string;
   children: React.ReactNode;
@@ -97,6 +100,7 @@ function PayAnswer({
   onLight,
   onPlace,
   onConfirmed,
+  onNotArrived,
   onExit,
   exitLabel,
   children,
@@ -256,6 +260,7 @@ function PayAnswer({
       );
       setTyped(null);
       setIsFromHours(false);
+      setHours('');
       addToast({ title: DEPOSIT_WORDS.unlinked, type: 'success' });
     } catch (unlinkError) {
       addToast({
@@ -307,6 +312,22 @@ function PayAnswer({
       >
         {primary.label}
       </Button>
+      {isAsking && !hasAmount && !isAwaitingReveal && (
+        <div className='text-center'>
+          <p className='text-muted-foreground text-sm'>
+            {CONFIRM_WORDS.needsAmount}
+          </p>
+          <Button
+            type='button'
+            variant='link'
+            className='min-h-10'
+            disabled={isSaving}
+            onClick={onNotArrived}
+          >
+            {PAY_MORE_WORDS.withoutSub}
+          </Button>
+        </div>
+      )}
       {planCents > 0 && (
         <p className='text-muted-foreground text-center text-sm'>
           <MaskedText>
@@ -367,6 +388,7 @@ function PayAnswer({
                   onChange={(amount) => {
                     setTyped(amount);
                     setIsFromHours(false);
+                    setHours('');
                   }}
                   focusOnOpen={isDifferent && typed === null && !isByHours}
                   disabled={isSaving}
@@ -410,7 +432,7 @@ function PayAnswer({
                   className='mt-2 min-h-10'
                   onClick={() =>
                     sendTo((pay) =>
-                      onPlace(pay, view, typed !== null && !isHoursAmount),
+                      onPlace(pay, view, typed !== null && !isFromHours),
                     )
                   }
                 >

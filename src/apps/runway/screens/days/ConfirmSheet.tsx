@@ -605,7 +605,10 @@ function ConfirmSheet({
               label={CONFIRM_WORDS.amount}
               value={isMasked ? '' : formData.amount}
               emptyText={isMasked ? MASK : undefined}
-              onChange={(amount) => setAmount(amount)}
+              onChange={(amount) => {
+                setHours('');
+                setAmount(amount);
+              }}
               autoFocus={isVarying && !isByHours}
               disabled={isSaving}
               hint={

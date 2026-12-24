@@ -339,8 +339,6 @@ export function useChangeFlow({
       isPlanning: false,
     }).length > 1;
   const setStep = (next: ChangeStep) => {
-    // A waiting save holds the answers as they were; going back to change them drops it.
-    onlineWaitRef.current?.abort();
     const target =
       next === 'reason' && step === 'form' && asksWhen ? 'when' : next;
     reviewedRef.current = target === 'reason' ? (plan?.written ?? null) : null;
@@ -412,15 +410,21 @@ export function useChangeFlow({
     if (isSavingRef.current || !user || candidate === null || span === null)
       return;
     onlineWaitRef.current?.abort();
-    // A transaction fails offline rather than queueing, so the save waits for the connection itself.
+    // A transaction fails offline rather than queueing, and saving unasked on reconnect would miss later edits.
     if (!navigator.onLine) {
       onlineWaitRef.current = new AbortController();
-      window.addEventListener('online', () => void save(reason), {
-        once: true,
-        signal: onlineWaitRef.current.signal,
-      });
+      window.addEventListener(
+        'online',
+        () =>
+          addToast({
+            title: CHANGE_WORDS.backOnline,
+            description: CHANGE_WORDS.saveNow,
+            type: 'info',
+          }),
+        { once: true, signal: onlineWaitRef.current.signal },
+      );
       addToast({
-        title: CHANGE_WORDS.savesOnline,
+        title: CHANGE_WORDS.offline,
         description: CHANGE_WORDS.keepOpen,
         type: 'info',
       });

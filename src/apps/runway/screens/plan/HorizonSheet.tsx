@@ -314,7 +314,8 @@ function HorizonSheet({
   const goals = useAppSelector((state) => selectGoals(state, today));
   // While hidden every item keeps the same lines, so a missing line never tells an empty balance.
   // The pays' shortfall is only known from the look-ahead; a fronted one has its own notice.
-  const paysShort = short && !shortfall && !fronted ? short : null;
+  const frontedShort = fronted ?? short?.fronted ?? null;
+  const paysShort = short && !shortfall && !frontedShort ? short : null;
   const notice = shortfall ?? paysShort;
   const noticeDueOn = shortfall ? shortfall.dueOn : paysShort?.on;
   const getShortBody = () => {
@@ -1243,13 +1244,13 @@ function HorizonSheet({
               </div>
             </InlineNotice>
           )}
-          {fronted && !shortfall && (
+          {frontedShort && !shortfall && (
             <InlineNotice tone='warning'>
               <p>
                 {FIX_WORDS.frontedSummary(
-                  fronted.name,
-                  formatDateOrdinalUTC(fronted.dueOn),
-                  formatDateOrdinalUTC(fronted.payOn),
+                  frontedShort.name,
+                  formatDateOrdinalUTC(frontedShort.dueOn),
+                  formatDateOrdinalUTC(frontedShort.payOn),
                 )}
               </p>
             </InlineNotice>
