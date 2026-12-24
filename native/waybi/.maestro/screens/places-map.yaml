@@ -1,0 +1,18 @@
+# The map with the picked circle's places as rings and pictures. On CI's emulator a map's pins and pictures are drawn
+# into the map and never reach the screen's element list (Kai's pin isn't there either), so this flow waits for the map
+# and takes the picture; opening a place from its picture is on the release check list.
+appId: dev.moondreams.waybi
+---
+- runFlow: lib/start.yaml
+- tapOn:
+    id: tab-map
+- extendedWaitUntil:
+    visible:
+      id: map-style-loads
+    timeout: 30000
+- extendedWaitUntil:
+    visible: Kai
+    timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: 01-map
