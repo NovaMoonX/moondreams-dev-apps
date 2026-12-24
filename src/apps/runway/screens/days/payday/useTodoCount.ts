@@ -41,20 +41,38 @@ const getDayTodos = (
   return { ...rows, hopIds: [...hopIds], done };
 };
 
+const countOpen = ({
+  bills,
+  costs,
+  hopIds,
+  done,
+}: ReturnType<typeof getDayTodos>) =>
+  bills.filter(({ line, payment }) =>
+    payment ? payment.paid === null : !done.has(line.lineId),
+  ).length +
+  costs.filter(({ payment }) => !payment.paid).length +
+  hopIds.filter((lineId) => !done.has(lineId)).length;
+
 export function useTodoCount(
   days: readonly ListedDay[],
   today: number,
   nextPayOn: number | null,
 ) {
   const context = usePaydayContext(today);
-  return useAppSelector((state) =>
-    days.reduce((sum, day) => {
-      const todos = getDayTodos(state, context, day, nextPayOn);
-      return (
-        sum + todos.bills.length + todos.costs.length + todos.hopIds.length
+  const getSum =
+    (count: (todos: ReturnType<typeof getDayTodos>) => number) =>
+    (state: RootState) =>
+      days.reduce(
+        (sum, day) => sum + count(getDayTodos(state, context, day, nextPayOn)),
+        0,
       );
-    }, 0),
+  const rows = useAppSelector(
+    getSum(
+      ({ bills, costs, hopIds }) => bills.length + costs.length + hopIds.length,
+    ),
   );
+  const open = useAppSelector(getSum(countOpen));
+  return { rows, open };
 }
 
 /** How many of a pay's to-dos were never ticked once a later pay has come; 0 before then, and for a pay that can't be changed. */
@@ -69,13 +87,6 @@ export function useUntickedCount(day: ListedDay) {
       !selectIsDayCorrectable(state, day.dayKey)
     )
       return 0;
-    const todos = getDayTodos(state, context, day, nextPayOn);
-    return (
-      todos.bills.filter(({ line, payment }) =>
-        payment ? payment.paid === null : !todos.done.has(line.lineId),
-      ).length +
-      todos.costs.filter(({ payment }) => !payment.paid).length +
-      todos.hopIds.filter((lineId) => !todos.done.has(lineId)).length
-    );
+    return countOpen(getDayTodos(state, context, day, nextPayOn));
   });
 }

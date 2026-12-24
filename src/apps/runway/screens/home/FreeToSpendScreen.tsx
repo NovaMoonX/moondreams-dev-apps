@@ -174,9 +174,14 @@ function FreeToSpendScreen({ onClose }: FreeToSpendScreenProps) {
   const lookahead = useDeferredLookahead(today, isLedgerReady);
   const { isAllCovered, isBeforeFirstPay } = useIsAllCovered(today, lookahead);
   const getTakeBackView = () => {
-    const { assignedToEnvelopesCents, assignedToGoalsCents } = balances;
+    const {
+      assignedToEnvelopesCents,
+      assignedToGoalsCents,
+      assignedToBillsCents,
+    } = balances;
     if (figure.kind !== 'over') return null;
-    if (assignedToEnvelopesCents + assignedToGoalsCents <= 0) return null;
+    if (assignedToEnvelopesCents + assignedToGoalsCents <= 0)
+      return assignedToBillsCents > 0 ? 'heldBills' : null;
     return assignedToEnvelopesCents >= assignedToGoalsCents
       ? 'heldEnvelopes'
       : 'heldGoals';
@@ -502,9 +507,11 @@ function FreeToSpendScreen({ onClose }: FreeToSpendScreenProps) {
                 icon={<Undo2 />}
                 label={HOME_CARD_WORDS.overBack}
                 subtitle={
-                  takeBackView === 'heldGoals'
-                    ? HOME_CARD_WORDS.overBackGoals
-                    : HOME_CARD_WORDS.overBackEnvelopes
+                  {
+                    heldGoals: HOME_CARD_WORDS.overBackGoals,
+                    heldEnvelopes: HOME_CARD_WORDS.overBackEnvelopes,
+                    heldBills: HOME_CARD_WORDS.overBackBills,
+                  }[takeBackView]
                 }
                 onClick={() => openHeldView(takeBackView)}
               />

@@ -509,7 +509,8 @@ export const getPaymentShortCents = (
 
 interface PaidSide {
   payments: Readonly<Record<string, readonly BillPayment[]>>;
-  freeCents: Cents;
+  /** Null where there is no Free to Spend to speak of, so nothing is said of it. */
+  freeCents: Cents | null;
   cover: Pick<BillCover, 'payments'> | null;
 }
 
@@ -554,20 +555,27 @@ export const getPaidEffect = (input: {
       });
     },
   );
+  const getFree = () => {
+    if (before.freeCents === null || after.freeCents === null)
+      return { fromFreeCents: 0, freeChangeCents: 0, freeAfterCents: 0 };
+    return {
+      fromFreeCents: marks.reduce(
+        (sum, { billId, payment, amountCents }) =>
+          sum +
+          Math.max(
+            0,
+            amountCents -
+              getHeldFor(payment, amountCents) -
+              getCoveredCents(before.cover, billId, payment.dueOn),
+          ),
+        0,
+      ),
+      freeChangeCents: after.freeCents - before.freeCents,
+      freeAfterCents: after.freeCents,
+    };
+  };
   return {
-    fromFreeCents: marks.reduce(
-      (sum, { billId, payment, amountCents }) =>
-        sum +
-        Math.max(
-          0,
-          amountCents -
-            getHeldFor(payment, amountCents) -
-            getCoveredCents(before.cover, billId, payment.dueOn),
-        ),
-      0,
-    ),
-    freeChangeCents: after.freeCents - before.freeCents,
-    freeAfterCents: after.freeCents,
+    ...getFree(),
     uses: others.flatMap(({ billId, dueOn, lostCents }) =>
       lostCents > 0 ? [{ billId, cents: lostCents, dueOn }] : [],
     ),

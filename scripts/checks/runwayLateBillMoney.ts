@@ -794,6 +794,18 @@ const checkWords = (
   });
   const lost = others.filter((other) => other.lost > 0);
   const unheld = others.filter((other) => other.isUnheld);
+  // A plan that never said what it holds has no Free to Spend to speak of.
+  const silent = getPaidEffect({
+    marks: marked.map((mark) => ({ billId: 'rent', ...mark })),
+    before: { ...sideOf(before), freeCents: null },
+    after: { ...sideOf(after), freeCents: null },
+  });
+  [false, true].forEach((isDone) =>
+    assert.ok(
+      !sayEffect(silent, isDone).join(' ').includes('Free to Spend'),
+      `${label}: said with no money`,
+    ),
+  );
   const sources = [
     ...lost.map((other) => ({ cents: other.lost, date: other.date })),
     ...(change < 0 && effect.fromFreeCents > 0

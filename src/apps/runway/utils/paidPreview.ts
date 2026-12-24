@@ -6,18 +6,24 @@ import {
   toMarkPayload,
   toMatchNext,
   toPaidPayload,
+  toReplacement,
   toWrittenMark,
 } from '@apps/runway/engine/autoPayWrite';
 import type { BillPayment } from '@apps/runway/engine/demands';
 import { countMarks, getUndoMoveId } from '@apps/runway/engine/progress';
 import {
   selectBillCover,
-  selectFreeToSpend,
+  selectSpokenFree,
 } from '@apps/runway/store/selectors/billCoverSelectors';
 import { stateWithMoves } from '@apps/runway/store/selectors/lateBillSelectors';
 import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import { selectBillPayments } from '@apps/runway/store/selectors/runwaySelectors';
-import type { Cents, DateOnly, OpenPurchase } from '@apps/runway/types';
+import type {
+  Cents,
+  DateOnly,
+  OpenMove,
+  OpenPurchase,
+} from '@apps/runway/types';
 import { getPaidEffect } from '@apps/runway/utils/billFill';
 
 type PaidMarks = Parameters<typeof getPaidEffect>[0]['marks'];
@@ -25,7 +31,7 @@ type PaidSide = Parameters<typeof getPaidEffect>[0]['before'];
 
 const toSide = (state: RootState, today: DateOnly): PaidSide => ({
   payments: selectBillPayments(state, today),
-  freeCents: selectFreeToSpend(state),
+  freeCents: selectSpokenFree(state),
   cover: selectBillCover(state),
 });
 
@@ -204,4 +210,87 @@ export const readMatchEffect = (
     before: toSide(state, today),
     after: toSide(next, today),
   });
+};
+
+/** What a mark that only draws on Free to Spend does to it, from the moves writing it would add. */
+const toFreeEffect = (
+  state: RootState,
+  moves: Parameters<typeof stateWithMoves>[1],
+  fromFreeCents: Cents,
+): ReturnType<typeof getPaidEffect> => {
+  const before = selectSpokenFree(state);
+  const after = selectSpokenFree(stateWithMoves(state, moves));
+  const isSpoken = before !== null && after !== null;
+  return {
+    fromFreeCents: isSpoken ? fromFreeCents : 0,
+    freeChangeCents: isSpoken ? after - before : 0,
+    freeAfterCents: isSpoken ? after : 0,
+    uses: [],
+    unheld: [],
+  };
+};
+
+export const readCostEffect = (
+  state: RootState,
+  today: DateOnly,
+  itemId: string,
+  payload: Extract<OpenMove, { kind: 'costPaid' }>['payload'],
+) =>
+  toFreeEffect(
+    state,
+    [
+      {
+        id: `paid_preview_${payload.costId}_${payload.dueOn}`,
+        kind: 'costPaid',
+        date: payload.dueOn,
+        refId: itemId,
+        reversesMoveId: null,
+        createdAt: today,
+        payload,
+      },
+    ],
+    payload.fromFreeCents,
+  );
+
+/** What saying a paid bill came to `amountCents` would do to Free to Spend; only the part beyond what it was marked with draws more. */
+export const readCorrectionEffect = (
+  state: RootState,
+  today: DateOnly,
+  billId: string,
+  payment: BillPayment,
+  amountCents: Cents,
+) => {
+  if (payment.paid === null) return toFreeEffect(state, [], 0);
+  const old = toWrittenMark(billId, payment.paid);
+  const next = toReplacement(old, amountCents, {
+    isEstimate: false,
+    purchaseId: null,
+  });
+  const move = {
+    kind: 'billPaid' as const,
+    date: payment.dueOn,
+    refId: billId,
+    createdAt: today,
+  };
+  return toFreeEffect(
+    state,
+    [
+      {
+        ...move,
+        id: getUndoMoveId(old.moveId),
+        reversesMoveId: old.moveId,
+        payload: toPaidPayload(old),
+      },
+      {
+        ...move,
+        id: `paid_preview_${billId}_${payment.dueOn}`,
+        reversesMoveId: null,
+        payload: toPaidPayload({
+          ...next,
+          moveId: `paid_preview_${billId}_${payment.dueOn}`,
+        }),
+      },
+    ],
+    Math.max(0, next.fromFreeCents - old.fromFreeCents),
+  );
 };

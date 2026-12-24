@@ -9,7 +9,8 @@ import { getErrorMessage } from '@/utils/errorUtils';
 import { AUTO_PAY_WORDS, ITEM_SHEET_R2_WORDS } from '@apps/runway/constants';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
-import { describePaidEffect } from '@apps/runway/utils/billFill';
+import { readCorrectionEffect } from '@apps/runway/utils/paidPreview';
+import { describePaidEffect, isLeftOver } from '@apps/runway/utils/billFill';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { selectLookahead } from '@apps/runway/store/selectors/lookaheadSelectors';
 import {
@@ -394,6 +395,8 @@ export function useUnmatchCharge() {
 export function useCorrectPaidAmount() {
   const { user } = useAuth();
   const { addToast } = useToast();
+  const maskText = useMaskedText();
+  const { isHidden } = useValuesHidden();
 
   const correct = async (input: {
     billId: string;
@@ -405,6 +408,16 @@ export function useCorrectPaidAmount() {
     try {
       const paid = findBillPayment(input.billId, input.dueOn)?.paid ?? null;
       if (paid === null) throw new Error(AUTO_PAY_WORDS.changedElsewhere);
+      const payment = findBillPayment(input.billId, input.dueOn);
+      const effect =
+        payment &&
+        readCorrectionEffect(
+          store.getState(),
+          todayAsUtcDate(),
+          input.billId,
+          payment,
+          input.amountCents,
+        );
       const encryption = await getRunwayEncryption(user.uid);
       await inTurn(() =>
         correctPaidAmount(user.uid, encryption, {
@@ -417,6 +430,15 @@ export function useCorrectPaidAmount() {
       );
       addToast({
         title: AUTO_PAY_WORDS.amountSaved(input.billName),
+        description:
+          effect && isLeftOver(effect, isHidden)
+            ? maskText(
+                describePaidEffect(effect, formatCentsShort, {
+                  isDone: true,
+                  isHidden,
+                }).join(', and '),
+              )
+            : undefined,
         type: 'success',
       });
       return true;

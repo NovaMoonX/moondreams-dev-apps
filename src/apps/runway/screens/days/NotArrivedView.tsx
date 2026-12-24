@@ -43,6 +43,7 @@ import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
 import {
   toNotArrivedStep,
   toPutBackStep,
+  asDayStepRace,
 } from '@apps/runway/store/actions/dayActions';
 import {
   selectBalances,
@@ -300,7 +301,7 @@ function NotArrivedView({
   const fail = (failure: unknown) =>
     isOfflineFailure(failure)
       ? CONFIRM_WORDS.offline
-      : getErrorMessage(failure, MOVE_WORDS.failed);
+      : getErrorMessage(asDayStepRace(failure), MOVE_WORDS.failed);
 
   const putBack = async (undo: Awaited<ReturnType<typeof moveCover>>) => {
     if (!user) return;

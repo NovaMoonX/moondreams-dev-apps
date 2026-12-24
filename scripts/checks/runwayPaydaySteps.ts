@@ -5,7 +5,6 @@ import type { BillPayment } from '@apps/runway/engine/demands';
 import type { RecordLine } from '@apps/runway/types';
 import type { BillCover } from '@apps/runway/engine/billCover';
 import { getMissedPay } from '@apps/runway/utils/missedPay';
-import { getStillToPlace } from '@apps/runway/utils/coverChoice';
 import {
   PAYDAY_DONE_STEP,
   getBackStep,
@@ -264,9 +263,5 @@ assert.equal(getLineNote({ ...share, bill: null }, TODAY), null);
 assert.equal(getBackStep(3, true), 1);
 assert.equal(getBackStep(3, false), 2);
 assert.equal(getBackStep(2, true), 1);
-
-// A light pay's lead and footer say one figure.
-assert.equal(getStillToPlace(104200, 4200), 100000);
-assert.equal(getStillToPlace(104200, 104200), 104200);
 
 console.log('Runway payday steps checks passed');

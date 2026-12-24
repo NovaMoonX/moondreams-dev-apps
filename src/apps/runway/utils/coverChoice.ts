@@ -47,10 +47,6 @@ export function getCoverState(
   };
 }
 
-/** The one figure a light pay's lead and footer both say; the whole need once it has all been placed. */
-export const getStillToPlace = (need: number, covered: number) =>
-  covered >= need ? need : need - covered;
-
 export const getTakes = (places: readonly AmountPlace[], amounts: Amounts) =>
   places.flatMap(({ id }) =>
     (amounts[id] ?? 0) > 0 ? [{ id, cents: amounts[id] }] : [],

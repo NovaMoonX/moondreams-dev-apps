@@ -203,15 +203,13 @@ function PaydayWalk({ dayKey, onClose }: PaydayWalkProps) {
   };
   const otherBills = useDueBillEntries(otherDue, today);
   const otherCosts = useDueCostRows(otherDue, today);
-  const todoCount =
-    useTodoCount(days, today, nextPayOn) +
-    otherBills.length +
-    otherCosts.length;
+  const todos = useTodoCount(days, today, nextPayOn);
+  const otherCount = otherBills.length + otherCosts.length;
 
   const { checks } = useAutoChecks();
   const subscriptionTasks = useSubscriptionTasks();
-  const isNothingToDo =
-    todoCount + checks.length + subscriptionTasks.length === 0;
+  const askCount = otherCount + checks.length + subscriptionTasks.length;
+  const isNothingToDo = todos.rows + askCount === 0;
   const [isArriving, setIsArriving] = useState(false);
   const enterToday = () => {
     setIsArriving(true);
@@ -289,7 +287,7 @@ function PaydayWalk({ dayKey, onClose }: PaydayWalkProps) {
     if (step === 2) {
       return (
         <StepGuide
-          title={PAYDAY_WORDS.todayTitle(todoCount)}
+          title={PAYDAY_WORDS.todayTitle(todos.open + askCount)}
           primary={{ label: PAYDAY_WORDS.next(2), onClick: () => goTo(3) }}
           onExit={onClose}
           exitLabel={PAYDAY_WORDS.finishLater}
