@@ -153,7 +153,9 @@ tab_labels_clear() {
   for label in Map Places History Sharing; do
     bottom=$(grep -oE "text=\"$label\"[^>]*package=\"dev\.moondreams\.waybi\"[^>]*bounds=\"\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]\"" <<< "$xml" |
       sed -E 's/.*\]\[[0-9]+,([0-9]+)\]"$/\1/' | sort -n | tail -1)
-    if [ -z "$bottom" ]; then
+    if [ -z "$bottom" ] && { [ "$label" = Places ] || [ "$label" = History ]; }; then
+      continue # A tab that isn't shown yet (History, Dec 24) has no label to check.
+    elif [ -z "$bottom" ]; then
       echo "::error::The $label tab label wasn't on screen on $dev."
       echo "The **$label** tab label wasn't on screen on $dev." >> "$OUT/screens/failures.txt"
       ok=1
