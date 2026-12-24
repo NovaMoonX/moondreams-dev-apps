@@ -41,6 +41,7 @@ import type { OpenAccount } from '@apps/runway/types';
 import {
   getArrivedCents,
   getAskedArrivals,
+  getOtherCardMoves,
   getBarCents,
   isCardMoveAsked,
   isOffBar,
@@ -384,21 +385,14 @@ export function useAccountContents(account: OpenAccount, today: number) {
         );
         const asked = isAsked ? move : undefined;
         const others = move
-          ? cardMoveRows.filter(
-              (row) =>
-                row.cardId === entry.cardId &&
-                row.fromAccountId !== own.accountId,
+          ? getOtherCardMoves(cardMoveRows, entry.cardId, own.accountId)
+          : null;
+        const alsoFrom = others
+          ? ACCOUNT_WORDS.partsAlsoFrom(
+              formatCents(others.cents),
+              others.fromAccountIds.map(accountNameOf).join(', '),
             )
-          : [];
-        const alsoFrom =
-          others.length === 0
-            ? undefined
-            : ACCOUNT_WORDS.partsAlsoFrom(
-                formatCents(others.reduce((sum, row) => sum + row.cents, 0)),
-                others
-                  .map((row) => accountNameOf(row.fromAccountId))
-                  .join(', '),
-              );
+          : undefined;
         const getCardDetail = () => {
           if (asked) {
             return ACCOUNT_WORDS.waitingMovesTo(

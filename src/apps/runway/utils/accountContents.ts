@@ -202,6 +202,23 @@ export const isCardMoveAsked = (
       hop.parts.some((part) => part.itemId === cardId),
   );
 
+/** What accounts other than this one still have to send for a card, or `null` when none does. */
+export const getOtherCardMoves = (
+  rows: readonly { cardId: string; fromAccountId: string; cents: number }[],
+  cardId: string,
+  accountId: string,
+) => {
+  const others = rows.filter(
+    (row) => row.cardId === cardId && row.fromAccountId !== accountId,
+  );
+  return others.length === 0
+    ? null
+    : {
+        cents: others.reduce((sum, row) => sum + row.cents, 0),
+        fromAccountIds: others.map((row) => row.fromAccountId),
+      };
+};
+
 /** The card money listed as coming into an account: only what the account sending it is asked to move now. */
 export const getAskedArrivals = (
   moves: readonly WaitingMove[],

@@ -8,10 +8,13 @@ import {
   type AccountShares,
   type SharePurchase,
 } from '../../src/apps/runway/engine/accountShares.ts';
+import { getHolderById } from '../../src/apps/runway/engine/accounts.ts';
+import { applyMovedMoney } from '../../src/apps/runway/engine/movedMoney.ts';
 import { getHolderClaimedIds } from '../../src/apps/runway/engine/holderMoves.ts';
 import {
   getCardHops,
   getAskedArrivals,
+  getOtherCardMoves,
   getToMoveCents,
   isCardMoveAsked,
   splitPassing,
@@ -1424,5 +1427,162 @@ assert.deepEqual(
 );
 // A ticked move is no longer waiting, so nothing is left to list as coming.
 assert.deepEqual(getAskedArrivals([], payHop, new Set(['v'])), [], 'ticked');
+
+// One card, pay-from b, its money held in a ($50), w ($20) and x ($30).
+const spread = [
+  { id: 'fun', from: 'a', cents: 50_00 },
+  { id: 'gas', from: 'w', cents: 20_00 },
+  { id: 'pet', from: 'x', cents: 30_00 },
+];
+const spreadAccounts = ['a', 'b', 'w', 'x'].map((id) => ({
+  ...account(id, true),
+  balanceCents: 1_000_00,
+  holds: spread.filter((entry) => entry.from === id).map((entry) => entry.id),
+}));
+const spreadCharges = spread.map((entry) => ({
+  id: `charge-${entry.id}`,
+  date: payOn,
+  source: 'link',
+  status: 'posted',
+  amountCents: entry.cents,
+  accountId: null,
+  paidByCardId: 'v',
+  lines: [{ envelopeId: entry.id, cents: entry.cents, via: 'chosen' }],
+  pairedWithId: null,
+  pairKind: null,
+  createdAt: payOn,
+})) as never;
+const spreadCard = { id: 'v', payFromAccountId: 'b' };
+const spreadShares = getAccountShares({
+  accounts: spreadAccounts,
+  cashAccounts: spreadAccounts.map((entry) => ({
+    ...entry,
+    cents: entry.balanceCents,
+  })) as never,
+  mainAccountId: 'a',
+  assignedByItem: {},
+  reserveByCard: { v: 100_00 },
+  items: spread.map(({ id }) => ({ id, kind: 'envelope', isReleased: false })),
+  horizonGoalIds: {},
+  cards: [spreadCard],
+  purchases: spreadCharges,
+  today: payOn,
+});
+const toCardRows = (shares: typeof spreadShares) =>
+  shares.cardNeeds.flatMap((need) =>
+    need.transfers.map((transfer) => ({
+      cardId: need.cardId,
+      fromAccountId: transfer.fromAccountId,
+      cents: transfer.cents,
+    })),
+  );
+assert.deepEqual(
+  getOtherCardMoves(toCardRows(spreadShares), 'v', 'a'),
+  { cents: 50_00, fromAccountIds: ['w', 'x'] },
+  'also from two, none moved',
+);
+const gasMoved = applyMovedMoney(spreadShares, {
+  accounts: spreadAccounts.map(({ id }) => ({
+    id,
+    balanceOn: null,
+    isFromBank: true,
+  })),
+  purchases: spreadCharges,
+  ticked: [
+    {
+      id: 'r',
+      fromAccountId: 'w',
+      toAccountId: 'b',
+      cents: 20_00,
+      matchedCents: 0,
+      tickedOn: payOn,
+      dayOn: payOn,
+      cardParts: [{ cardId: 'v', cents: 20_00 }],
+    },
+  ],
+  recordedPayments: [],
+  cards: [{ id: 'v', payFromId: 'b' }],
+  holderById: getHolderById(spreadAccounts),
+  mainAccountId: 'a',
+  today: payOn,
+});
+assert.deepEqual(
+  getOtherCardMoves(toCardRows(gasMoved), 'v', 'a'),
+  { cents: 30_00, fromAccountIds: ['x'] },
+  'a moved share leaves the line',
+);
+assert.equal(getOtherCardMoves(toCardRows(gasMoved), 'v', 'x')?.cents, 50_00);
+assert.equal(getOtherCardMoves([], 'v', 'a'), null, 'nothing else to send');
+
+// a sends to the card's pay-from b through m: two payday hops, one card move from a to b.
+const routePart = {
+  itemId: 'v',
+  name: 'Card',
+  cents: 40_00,
+  finalAccountId: 'b',
+};
+const routeHops = [
+  { fromAccountId: 'a', toAccountId: 'm', parts: [routePart] },
+  { fromAccountId: 'm', toAccountId: 'b', parts: [routePart] },
+];
+const emptyShare = (accountId: string) => ({
+  accountId,
+  held: [],
+  counted: [],
+  freeCents: 100_00,
+  waitingOut: [],
+  waitingIn: [],
+});
+const layRoute = (
+  hops: typeof routeHops,
+  cardFrom: string | null,
+): ReturnType<typeof applyWaitingMoves> =>
+  applyWaitingMoves(
+    {
+      accounts: ['a', 'm', 'b'].map(emptyShare),
+      unplaced: { cents: 0 },
+      freeCents: 300_00,
+    } as never,
+    [
+      ...hops.map((hop) => ({
+        ...hop,
+        door: { kind: 'payday' as const, dayKey: 'd' },
+        code: null,
+      })),
+      ...(cardFrom === null
+        ? []
+        : [
+            {
+              door: { kind: 'card' as const, cardId: 'v' },
+              fromAccountId: cardFrom,
+              toAccountId: 'b',
+              code: null,
+              parts: [{ ...routePart, itemId: 'card:v' }],
+            },
+          ]),
+    ],
+  );
+const arrivals = (
+  laid: ReturnType<typeof applyWaitingMoves>,
+  accountId: string,
+  hops: typeof routeHops,
+) =>
+  getAskedArrivals(
+    laid.accounts.find((entry) => entry.accountId === accountId)!.waitingIn,
+    hops,
+    new Set(),
+  ).map((entry) => [entry.otherAccountId, entry.cents]);
+const untouched = layRoute(routeHops, 'a');
+assert.deepEqual(arrivals(untouched, 'b', routeHops), [['a', 40_00]], 'asked');
+assert.deepEqual(arrivals(untouched, 'm', routeHops), [], 'middle');
+assert.deepEqual(arrivals(untouched, 'b', []), [], 'sender not asking');
+const firstLeg = routeHops.slice(1);
+const atMiddle = layRoute(firstLeg, 'm');
+assert.deepEqual(arrivals(atMiddle, 'b', firstLeg), [['m', 40_00]], 'from m');
+assert.deepEqual(arrivals(atMiddle, 'm', firstLeg), [], 'middle, one tick');
+const allTicked = layRoute([], null);
+assert.deepEqual(arrivals(allTicked, 'b', []), [], 'ticked, final');
+assert.deepEqual(arrivals(allTicked, 'm', []), [], 'ticked, middle');
+assert.equal(allTicked.freeCents, 300_00);
 
 console.log('runwayTransferTick: all checks passed');
