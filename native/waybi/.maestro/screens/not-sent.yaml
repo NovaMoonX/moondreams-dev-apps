@@ -12,7 +12,7 @@ appId: dev.moondreams.waybi
 - setAirplaneMode: enabled
 - tapOn: You see them, they don't see you
 - extendedWaitUntil:
-    visible: Not sent yet. .*
+    visible: "Not sent yet. Until you're back online, Family still sees your dot on the map."
     timeout: 10000
 # The new pick stays ticked while it waits, not the circle's old level (Dec 24: the old one stayed ticked).
 - assertVisible:

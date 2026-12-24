@@ -188,7 +188,7 @@ export default function CircleScreen() {
         <>
           <GroupHeading>{`What ${name} can see`}</GroupHeading>
           <LevelOptions value={waitingLevel ?? mine.level} onChange={pick} circleName={name} />
-          <NotSentYet uid={uid} cid={cid} />
+          <NotSentYet uid={uid} cid={cid} name={name} still={mine.level} />
         </>
       ) : null}
       <GroupHeading>In this circle</GroupHeading>
