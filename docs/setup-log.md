@@ -6,6 +6,7 @@ A step that is only waiting is not listed here; it stays on the app's status pag
 
 | When (ET) | App | Step | Where | Notes |
 |---|---|---|---|---|
+| 2026-12-24, 4:36 AM | Waybi | **Associated Domains** turned on for the identifier `dev.moondreams.waybi` (her word: "Done") | Apple Certificates, Identifiers & Profiles | So iPhone opens invite links in Waybi (#1754); takes effect with the next iOS build |
 | 2026-12-23, 12:08 AM | Waybi | Sent the Play **App signing key** certificate's SHA-256 fingerprint (a public hash; Firebase Hosting already lists it in the site's `/.well-known/assetlinks.json`) | Play Console, Test and release, Setup, App signing | For invite links that open the app (#1754); Play moved this page off App integrity |
 | 2026-12-22, 1:15 PM | Waybi | The functions can read the Geoapify key (`npm run waybi:geoapify-secret`) | Google Cloud Secret Manager | For places search (#1685) |
 | 2026-12-22, 1:09 PM | Waybi | **Push Notifications** capability ticked on the identifier `dev.moondreams.waybi` | Apple Certificates, Identifiers & Profiles | For iPhone push (#1705); the app still needs a new iOS build with the `aps-environment` entitlement |
