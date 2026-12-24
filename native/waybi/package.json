@@ -26,6 +26,8 @@
     "map-frame:check": "node --experimental-strip-types --no-warnings scripts/checkMapFrame.mjs",
     "open-in-maps:check": "node --experimental-strip-types --no-warnings scripts/checkOpenInMaps.mjs",
     "stopped:check": "node scripts/checkStoppedReasons.js",
+    "tracking-database:check": "node scripts/checkTrackingDatabase.js",
+    "live-lease:check": "node scripts/checkLiveLease.js",
     "debug:check": "node scripts/checkDebugCollapsed.js",
     "database-emulator:check": "node scripts/patchRnfbDatabaseEmulator.js --check",
     "postinstall": "node scripts/patchRnfbDatabaseEmulator.js",
