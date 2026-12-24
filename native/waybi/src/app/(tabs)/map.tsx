@@ -24,6 +24,7 @@ import Svg, { Circle, Path } from 'react-native-svg';
 import { scheduleOnRN } from 'react-native-worklets';
 import { useCSSVariable } from 'uniwind';
 
+import { useAccountCheckSettled } from '@/account/useAccountGone';
 import { useAuth } from '@/auth/AuthProvider';
 import { PersonAvatar, PersonRow, UNNAMED } from '@/components/PersonRow';
 import { memberShows } from '@/data/breakTimes';
@@ -415,6 +416,39 @@ const CenterIcon = ({ color }: { color: string }) => (
   </Svg>
 );
 
+/** The longest the map waits for the start-up account check before it starts anyway (a check that never comes back). */
+const MAP_START_WAIT_MS = 5000;
+/** A beat after the tab is ready, so a redirect or sign-out already under way lands before the map starts. */
+const MAP_START_BEAT_MS = 250;
+
+/**
+ * Whether the MapLibre map may start: its tab focused, this run's first account check back (or `MAP_START_WAIT_MS`
+ * gone by), and a beat after that. On a cold start into a deleted or leaving account the app signs out or
+ * moves to Your account in its first second; a map that started then and was pulled down mid-start crashed MapLibre
+ * (ConcurrentModificationException in MapView's onMapReady, CI on #1764). Once started it stays, so switching tabs
+ * doesn't start it again.
+ */
+function useMapCanStart(uid: string | null): boolean {
+  const isFocused = useIsFocused();
+  const settled = useAccountCheckSettled(uid);
+  const [waitedOut, setWaitedOut] = useState(false);
+  const [started, setStarted] = useState(false);
+  useEffect(() => {
+    if (started || settled) return undefined;
+    const timer = setTimeout(() => setWaitedOut(true), MAP_START_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, [started, settled]);
+  const ready = isFocused && (settled || waitedOut);
+  useEffect(() => {
+    if (started || !ready) return undefined;
+    // InteractionManager is gone from React Native 0.88, so a short timer gives navigation that beat. A screen pulled
+    // down first clears it, and the map never starts.
+    const timer = setTimeout(() => setStarted(true), MAP_START_BEAT_MS);
+    return () => clearTimeout(timer);
+  }, [started, ready]);
+  return started;
+}
+
 export default function MapHome() {
   const { user } = useAuth();
   const uid = user?.uid ?? null;
@@ -565,6 +599,7 @@ export default function MapHome() {
   const ink = String(useCSSVariable('--color-foreground') ?? '');
 
   const camera = useRef<CameraRef>(null);
+  const mapStarted = useMapCanStart(uid);
   const sheet = useRef<BottomSheet>(null);
   const [sheetIndex, setSheetIndex] = useState(1);
   const [areaHeight, setAreaHeight] = useState(0);
@@ -623,7 +658,8 @@ export default function MapHome() {
     latestSpots.current = spotsToFrame;
   });
   useEffect(() => {
-    if (areaHeight === 0) return;
+    // The camera exists only once the map has started; framing waits for it instead of being spent on nothing.
+    if (areaHeight === 0 || !mapStarted) return;
     const step = nextFrameStep(frameState.current, {
       cid: frameFor,
       holders,
@@ -636,7 +672,7 @@ export default function MapHome() {
     const frame = cameraFrame(latestSpots.current.map((entry) => entry.spot), paddingAt(sheetIndex));
     if (frame?.kind === 'fit') camera.current?.fitBounds(frame.bounds, { padding: frame.padding, duration: 600 });
     else if (frame) camera.current?.flyTo({ center: frame.center, zoom: frame.zoom, padding: frame.padding, duration: 600 });
-  }, [frameFor, holders, allRead, waitedFor, areaHeight, paddingAt, sheetIndex]);
+  }, [frameFor, holders, allRead, waitedFor, areaHeight, paddingAt, sheetIndex, mapStarted]);
 
   const goTo = useCallback(
     (spot: LiveSpot) => {
@@ -711,64 +747,69 @@ export default function MapHome() {
           setMapSize({ width, height });
         }}
       >
-        <Map
-          ref={mapRef}
-          style={StyleSheet.absoluteFill}
-          mapStyle={style}
-          logo={false}
-          attribution={false}
-          compass={false}
-          touchPitch={false}
-          onRegionWillChange={(event) => {
-            if (event.nativeEvent.userInteraction) touched.current = frameFor;
-          }}
-          onRegionDidChange={() => setMapMoved((count) => count + 1)}
-          onDidFinishLoadingStyle={() => setStyleLoads((count) => count + 1)}
-        >
-          <Camera ref={camera} initialViewState={{ center: [-98.5, 39.5], zoom: 2.5 }} />
-          {layers.map((layer) => (
-            <Layer key={layer.id} {...layer} />
-          ))}
-          <PlacesOnMap places={places} cid={circle?.cid ?? null} pinsKey={pinsKey} />
-          {pinned.map((person) => {
-            const spot = person.spot as LiveSpot;
-            return (
-              <LiveDotPin
-                key={person.member.uid}
-                id={person.member.uid}
-                lngLat={[spot.lon, spot.lat]}
-                lookKey={`${pinsKey}:${pinLook(person)}`}
-                onPress={() => goTo(spot)}
-              >
-                <View accessibilityLabel={pinLabel(person)}>
-                  <PersonAvatar
-                    uid={person.member.uid}
-                    name={person.name}
-                    photo={photos[person.member.uid] ?? null}
-                    freshness={person.freshness}
-                    slowed={person.slowed}
-                    onMap
-                  />
+        {/* Until the map may start, its land colour stands in, so the screen looks the same a beat earlier. */}
+        {mapStarted ? (
+          <Map
+            ref={mapRef}
+            style={StyleSheet.absoluteFill}
+            mapStyle={style}
+            logo={false}
+            attribution={false}
+            compass={false}
+            touchPitch={false}
+            onRegionWillChange={(event) => {
+              if (event.nativeEvent.userInteraction) touched.current = frameFor;
+            }}
+            onRegionDidChange={() => setMapMoved((count) => count + 1)}
+            onDidFinishLoadingStyle={() => setStyleLoads((count) => count + 1)}
+          >
+            <Camera ref={camera} initialViewState={{ center: [-98.5, 39.5], zoom: 2.5 }} />
+            {layers.map((layer) => (
+              <Layer key={layer.id} {...layer} />
+            ))}
+            <PlacesOnMap places={places} cid={circle?.cid ?? null} pinsKey={pinsKey} />
+            {pinned.map((person) => {
+              const spot = person.spot as LiveSpot;
+              return (
+                <LiveDotPin
+                  key={person.member.uid}
+                  id={person.member.uid}
+                  lngLat={[spot.lon, spot.lat]}
+                  lookKey={`${pinsKey}:${pinLook(person)}`}
+                  onPress={() => goTo(spot)}
+                >
+                  <View accessibilityLabel={pinLabel(person)}>
+                    <PersonAvatar
+                      uid={person.member.uid}
+                      name={person.name}
+                      photo={photos[person.member.uid] ?? null}
+                      freshness={person.freshness}
+                      slowed={person.slowed}
+                      onMap
+                    />
+                  </View>
+                </LiveDotPin>
+              );
+            })}
+            {mySpot ? (
+              <ViewAnnotation key={`me${pinsKey}`} id='me' lngLat={[mySpot.lon, mySpot.lat]}>
+                <View
+                  accessibilityLabel='You'
+                  className='bg-dusk border-popover h-9 w-9 items-center justify-center overflow-hidden rounded-full border-[3px]'
+                >
+                  {/* Your photo in place of Pip, once you've added one (Your account). */}
+                  {myPhoto ? (
+                    <Image source={{ uri: photoUri(myPhoto) }} accessibilityIgnoresInvertColors className='h-full w-full' />
+                  ) : (
+                    <Pip size={26} />
+                  )}
                 </View>
-              </LiveDotPin>
-            );
-          })}
-          {mySpot ? (
-            <ViewAnnotation key={`me${pinsKey}`} id='me' lngLat={[mySpot.lon, mySpot.lat]}>
-              <View
-                accessibilityLabel='You'
-                className='bg-dusk border-popover h-9 w-9 items-center justify-center overflow-hidden rounded-full border-[3px]'
-              >
-                {/* Your photo in place of Pip, once you've added one (Your account). */}
-                {myPhoto ? (
-                  <Image source={{ uri: photoUri(myPhoto) }} accessibilityIgnoresInvertColors className='h-full w-full' />
-                ) : (
-                  <Pip size={26} />
-                )}
-              </View>
-            </ViewAnnotation>
-          ) : null}
-        </Map>
+              </ViewAnnotation>
+            ) : null}
+          </Map>
+        ) : (
+          <View testID='map-waiting' style={[StyleSheet.absoluteFill, { backgroundColor: land }]} />
+        )}
         {__DEV__ ? (
           <Text testID='map-style-loads' style={styles.probe}>
             {`style loads ${styleLoads}, ${scheme}`}

@@ -72,6 +72,9 @@ export default function TabsLayout() {
   // send them there again.
   const { user } = useAuth();
   const deletion = usePendingDeletion(user?.uid ?? null);
+  // Only the background until that first read is back, so someone sent to Your account goes there before the map
+  // exists. A map mounted and pulled down while still starting crashed MapLibre (CI on #1764).
+  if (!deletion.loaded) return <View className='bg-background flex-1' />;
   if (deletion.loaded && showOnce('deletion-check') && deletion.pending)
     return <Redirect href='/account' />;
   // Each opens at most once per run, so "Not now" goes on to the map instead of bringing it straight back.
