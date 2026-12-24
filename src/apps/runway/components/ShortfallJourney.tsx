@@ -30,7 +30,7 @@ interface CoverCardProps {
   /** Free to Spend as it reads today, which at Link a cover leaves where it is. */
   freeNowCents: Cents;
   /** Why Free to Spend drops further than the cover, when it needs saying. */
-  note?: string | null;
+  note?: ReactNode;
   isHidden: boolean;
   isDisabled: boolean;
   onCover: () => void;
@@ -76,10 +76,15 @@ export function CoverCard({
             ? CONFIRM_FLOW_WORDS.coveredStays
             : CONFIRM_FLOW_WORDS.coveredAfter}{' '}
           <SensitiveValue>{formatCents(freeAfterCents)}</SensitiveValue>.
-          {!isHidden && note !== null && (
-            <span className='text-muted-foreground block'>{note}</span>
-          )}
         </p>
+        {!isHidden &&
+          (typeof note === 'string' ? (
+            <p className='text-muted-foreground order-last w-full text-sm'>
+              {note}
+            </p>
+          ) : (
+            note
+          ))}
         <RevealChip
           icon={<Undo2 className='h-4 w-4' aria-hidden='true' />}
           onClick={onUndo}

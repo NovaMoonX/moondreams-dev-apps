@@ -50,7 +50,6 @@ import {
   SEE_ITEM_WORDS,
 } from '@apps/runway/constants';
 import { SeenItemSheet } from '@apps/runway/components/DraftLine';
-import { getCoveredCents } from '@apps/runway/engine/billCover';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import { getLineTitle } from '@apps/runway/engine/differences';
 import type { CostPayment } from '@apps/runway/engine/horizon';
@@ -91,6 +90,7 @@ import {
   isPartFunded,
   getRowAmountCents,
   getRestSplit,
+  isRestSaid,
 } from '@apps/runway/utils/paydaySteps';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
 import type { BillPayment } from '@apps/runway/engine/demands';
@@ -121,7 +121,7 @@ import {
 import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
 import { getAccountMoveName } from '@apps/runway/utils/accountText';
 import { UNDO_WINDOW_MS } from '@/lib/undo';
-import { getLateBills } from '@apps/runway/utils/lookaheadText';
+import { isAnythingLate } from '@apps/runway/utils/lookaheadText';
 import { useDeferredLookahead } from '@apps/runway/useDeferredLookahead';
 import {
   getLateBillSplit,
@@ -212,11 +212,7 @@ function ChecklistBillRow({
       payment.fundedCents > 0 && payment.fundedCents < payment.totalCents;
     if (payment.paid === null && isPartly && !isAskingAmount)
       return [
-        (payment.dueOn <= today ||
-          getCoveredCents(billFacts.billCover, line.itemId, payment.dueOn) >
-            0) &&
-        hasFreeToSpend &&
-        billFacts.isReady
+        hasFreeToSpend && isRestSaid(line.itemId, payment, billFacts)
           ? getRestWords(payment)
           : setAside,
         getDueText(payment.dueOn, today),
@@ -779,10 +775,10 @@ function ChecklistScreen({
     (row) => row.payment?.paid === null && !isShort(row),
   );
   const doneCount = ready.filter(isSettled).length;
-  // A late bill with no row on this day counts too; until the look-ahead is read, none is ruled out.
+  // A late bill or cost with no row on this day counts too; until the look-ahead is read, none is ruled out.
   const hasLateBill =
     lookahead === null ||
-    getLateBills(lookahead).length > 0 ||
+    isAnythingLate(lookahead) ||
     [...steps.today.bills, ...steps.comingUp.bills, ...steps.later.bills].some(
       (row) => isBillRowLate(row, billFacts),
     );

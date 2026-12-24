@@ -1,3 +1,4 @@
+import { join } from '@moondreamsdev/dreamer-ui/utils';
 import {
   CircleCheck,
   CircleDashed,
@@ -151,7 +152,11 @@ function DayRow({
       hasUnpaid,
       isHidden,
     });
-    return { text: ending.text, Mark: SETTLED_MARKS[ending.mark] };
+    return {
+      text: ending.text,
+      Mark: SETTLED_MARKS[ending.mark],
+      isWarning: ending.mark === 'short' && !isHidden,
+    };
   };
   const getEnding = () => {
     if (isConfirmedShown) return null;
@@ -188,25 +193,23 @@ function DayRow({
       ? `${firstShort.name} ${shortFigure} short`
       : `${shorts.length} short, ${firstShort.name} ${shortFigure}`
     : undefined;
-  const warningLine = !firstShort ? undefined : isHidden ? (
-    NEEDS_LOOK_WORDS.short
-  ) : shorts.length === 1 ? (
-    <>
-      {firstShort.name}{' '}
-      {!isHidden && <SensitiveValue>{`${shortFigure} `}</SensitiveValue>}
-      short
-    </>
-  ) : (
-    <>
-      {shorts.length} short
-      {!isHidden && (
+  // Hidden, a coming day's warning is neutral like every other.
+  const isQuietShort = firstShort !== undefined && isHidden;
+  const warningLine =
+    !firstShort || isHidden ? undefined : shorts.length === 1 ? (
+      <>
+        {firstShort.name} <SensitiveValue>{`${shortFigure} `}</SensitiveValue>
+        short
+      </>
+    ) : (
+      <>
+        {shorts.length} short
         <span className='max-[359px]:hidden'>
           {' · '}
           {firstShort.name} <SensitiveValue>{shortFigure}</SensitiveValue>
         </span>
-      )}
-    </>
-  );
+      </>
+    );
   const detail = note ?? statusLabel ?? phrase ?? plain;
   const amount = formatCents(cents);
 
@@ -226,10 +229,25 @@ function DayRow({
           </span>
         </span>
       }
-      detail={warningLine ? undefined : detail}
+      detail={warningLine || isQuietShort ? undefined : detail}
       detailNode={
-        ending && !warningLine && !note ? (
+        isQuietShort ? (
           <span className='text-muted-foreground flex items-start gap-1.5 text-sm'>
+            <TriangleAlert
+              className='mt-0.5 size-3.5 shrink-0'
+              aria-hidden='true'
+            />
+            {NEEDS_LOOK_WORDS.short}
+          </span>
+        ) : ending && !warningLine && !note ? (
+          <span
+            className={join(
+              'flex items-start gap-1.5 text-sm',
+              'isWarning' in ending && ending.isWarning
+                ? 'text-(--runway-warning-ink)'
+                : 'text-muted-foreground',
+            )}
+          >
             <ending.Mark
               className='mt-0.5 size-3.5 shrink-0'
               aria-hidden='true'

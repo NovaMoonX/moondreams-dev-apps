@@ -21,7 +21,10 @@ import {
   pickThisPay,
 } from '@apps/runway/utils/homeCards';
 import { selectShortItems } from '@apps/runway/utils/shortItems';
-import { describeDueBills } from '@apps/runway/utils/lookaheadText';
+import {
+  describeDueBills,
+  isAnythingLate,
+} from '@apps/runway/utils/lookaheadText';
 import { getComingUp, type PaydayDay } from '@apps/runway/utils/paydaySteps';
 import type { BillCover } from '@apps/runway/engine/billCover';
 import type { BillPayment } from '@apps/runway/engine/demands';
@@ -1626,5 +1629,52 @@ assert.equal(
   true,
 );
 assert.equal(isMarkedMove(charge('n', { source: 'link' })), false);
+
+// No card says the bills are covered while a bill or a one-time cost is late.
+const withDue = (bill: boolean, cost: boolean) =>
+  ({
+    due: [{ isOverdue: bill }],
+    dueCosts: [{ isOverdue: cost }],
+  }) as unknown as Lookahead;
+assert.equal(isAnythingLate(null), false);
+assert.equal(isAnythingLate(withDue(false, false)), false);
+assert.equal(isAnythingLate(withDue(true, false)), true);
+assert.equal(isAnythingLate(withDue(false, true)), true);
+
+// Never "yours to enjoy" while a late or due bill counts on the money.
+const sentence = (cents: number, drawnCents: number, isHidden = false) =>
+  getMoneySentence(
+    { kind: 'amount', cents },
+    'Jan 2nd',
+    isHidden,
+    true,
+    false,
+    false,
+    [{ names: ['Vet bill'], cents: drawnCents }],
+  );
+assert.equal(sentence(30_000, 30_000), 'Vet bill needs all of it.');
+assert.equal(sentence(50_000, 30_000), 'Vet bill needs $300.00 of it.');
+assert.equal(sentence(50_000, 30_000, true), 'Vet bill needs money from it.');
+const taking = (isHidden: boolean) =>
+  getMoneySentence(
+    { kind: 'amount', cents: 50_000 },
+    'Jan 2nd',
+    isHidden,
+    true,
+    false,
+    false,
+    [
+      { names: ['Vet bill'], cents: 30_000 },
+      { names: ['Netflix'], cents: 1_600, isSelfPaid: true },
+    ],
+  );
+assert.equal(
+  taking(false),
+  'Vet bill needs $300.00 of it. Netflix may still take $16.00 of it.',
+);
+assert.equal(
+  taking(true),
+  'Vet bill needs money from it. Netflix may still take money from it.',
+);
 
 console.log('Runway Home cards checks passed');

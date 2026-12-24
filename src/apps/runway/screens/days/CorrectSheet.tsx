@@ -4,6 +4,7 @@ import { Button, Input } from '@moondreamsdev/dreamer-ui/components';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 
 import AmountHero from '@/components/AmountHero';
+import PlanShareNote from '@apps/runway/components/PlanShareNote';
 import { ActionSection } from '@apps/runway/components/ActionSection';
 import BackLink from '@/components/BackLink';
 import BeforeAfterRow from '@/components/BeforeAfterRow';
@@ -181,14 +182,7 @@ function CorrectSheet({ dayKey, base, onClose }: CorrectSheetProps) {
   }, []);
 
   const arrivedCents = parseMoneyToCents(amount);
-  const isPayAway = useAppSelector((state) =>
-    selectIsPayAway(state, {
-      dayKey,
-      dayOn,
-      arrivedCents: arrivedCents ?? base.arrivedCents,
-      today: todayAsUtcDate(),
-    }),
-  );
+  const isPayAway = useAppSelector((state) => selectIsPayAway(state, dayKey));
   const parsed = Object.entries(lineInputs).map(
     ([lineId, text]) => [lineId, parseMoneyToCents(text)] as const,
   );
@@ -340,15 +334,35 @@ function CorrectSheet({ dayKey, base, onClose }: CorrectSheetProps) {
       saved.freeAfterCents,
       Math.max(0, -(saving?.freeToSpendCents ?? 0)),
     );
+  const isFreeRowShown =
+    saved !== null && freeCents !== null && saved.freeAfterCents !== freeCents;
   // A lowered bill says on its own row what Free to Spend takes over, so the two never read as cancelling.
-  const lowered = new Map(
+  const lowered = new Set(
     (saving?.changes ?? [])
       .filter((change) => change.afterCents < change.beforeCents)
-      .map((change) => [change.itemId, change.beforeCents - change.afterCents]),
+      .map((change) => change.itemId),
   );
   const heldById = new Map(
     (saved?.held ?? []).map((entry) => [entry.billId, entry.cents]),
   );
+  // What a bill is held for is shared over its lowered lines, so it is never said twice.
+  const takenOver = (saving?.changes ?? []).reduce<{
+    left: Record<string, Cents>;
+    byLine: Record<string, Cents>;
+  }>(
+    (acc, change) => {
+      const left = acc.left[change.itemId] ?? heldById.get(change.itemId) ?? 0;
+      const cents = Math.min(
+        left,
+        Math.max(0, change.beforeCents - change.afterCents),
+      );
+      return {
+        left: { ...acc.left, [change.itemId]: left - cents },
+        byLine: { ...acc.byLine, [change.lineId]: cents },
+      };
+    },
+    { left: {}, byLine: {} },
+  ).byLine;
   const heldNotes = describeHeld(
     (saved?.held ?? []).filter((entry) => !lowered.has(entry.billId)),
     new Set(),
@@ -415,7 +429,7 @@ function CorrectSheet({ dayKey, base, onClose }: CorrectSheetProps) {
       return `Saved so far ${formatCents(now)} to ${formatCents(now + delta)}.`;
     }
     if (kind === 'bill') {
-      const heldCents = heldById.get(change.itemId) ?? 0;
+      const heldCents = takenOver[change.lineId] ?? 0;
       if (delta < 0 && heldCents > 0) {
         return CORRECT_COVER_WORDS.lessHeld(
           formatCents(-delta),
@@ -583,7 +597,7 @@ function CorrectSheet({ dayKey, base, onClose }: CorrectSheetProps) {
           <PayHoursField
             pay={isFromBank ? null : toPayHours(payLine)}
             hours={hours}
-            isAmountSaved
+            isAmountSaved={!isAmountOpen && amount !== ''}
             onHours={(worked, text) => {
               setHours(worked);
               setIsAmountOpen(false);
@@ -652,14 +666,15 @@ function CorrectSheet({ dayKey, base, onClose }: CorrectSheetProps) {
                   freeAfterCents={covering?.freeAfterCents ?? freeNowCents}
                   freeNowCents={freeNowCents}
                   note={
-                    isPayAwayDrop(
-                      isPayAway,
-                      freeNowCents,
-                      covering?.freeAfterCents ?? freeNowCents,
-                      cover,
-                    )
-                      ? CONFIRM_FLOW_WORDS.notInBankShort
-                      : null
+                    <PlanShareNote
+                      className='order-last w-full'
+                      isUnmatched={isPayAwayDrop(
+                        isPayAway,
+                        freeNowCents,
+                        covering?.freeAfterCents ?? freeNowCents,
+                        cover,
+                      )}
+                    />
                   }
                   isHidden={isHidden}
                   isDisabled={isSaving}
@@ -744,45 +759,41 @@ function CorrectSheet({ dayKey, base, onClose }: CorrectSheetProps) {
                     afterLabel={CORRECT_WORDS.corrected}
                   />
                 )}
-                {saved !== null &&
-                  freeCents !== null &&
-                  (saved.freeAfterCents !== freeCents ||
-                    saving.freeToSpendCents < 0) && (
-                    <BeforeAfterRow
-                      isPrivate
-                      title={CORRECT_COVER_WORDS.freeRow}
-                      before={formatCents(freeCents)}
-                      after={formatCents(saved.freeAfterCents)}
-                      beforeLabel={CORRECT_COVER_WORDS.now}
-                      afterLabel={CORRECT_WORDS.corrected}
-                      detail={
-                        <>
-                          {saving.freeToSpendCents < 0 && (
-                            <p className='text-muted-foreground text-sm'>
-                              <MaskedText>
-                                {CORRECT_COVER_WORDS.coversDay(
-                                  formatCents(-saving.freeToSpendCents),
-                                )}
-                              </MaskedText>
-                            </p>
-                          )}
-                          {!isHidden && isPayNoted && (
-                            <p className='text-muted-foreground text-sm'>
-                              {CONFIRM_FLOW_WORDS.notInBank}
-                            </p>
-                          )}
-                        </>
-                      }
-                    />
-                  )}
-                <BeforeAfterRow
-                  isPrivate
-                  title={DRAFT_WORDS.dayLeft}
-                  before={formatCents(Math.max(0, base.freeToSpendCents))}
-                  after={formatCents(Math.max(0, saving.freeToSpendCents))}
-                  beforeLabel={CORRECT_WORDS.confirmed}
-                  afterLabel={CORRECT_WORDS.corrected}
-                />
+                {isFreeRowShown && (
+                  <BeforeAfterRow
+                    isPrivate
+                    title={CORRECT_COVER_WORDS.freeRow}
+                    before={formatCents(freeCents)}
+                    after={formatCents(saved.freeAfterCents)}
+                    beforeLabel={CORRECT_COVER_WORDS.now}
+                    afterLabel={CORRECT_WORDS.corrected}
+                    detail={
+                      <>
+                        {saving.freeToSpendCents < 0 && (
+                          <p className='text-muted-foreground text-sm'>
+                            <MaskedText>
+                              {CORRECT_COVER_WORDS.coversDay(
+                                formatCents(-saving.freeToSpendCents),
+                              )}
+                            </MaskedText>
+                          </p>
+                        )}
+                        <PlanShareNote isUnmatched={!isHidden && isPayNoted} />
+                      </>
+                    }
+                  />
+                )}
+                {Math.max(0, base.freeToSpendCents) !==
+                  Math.max(0, saving.freeToSpendCents) && (
+                  <BeforeAfterRow
+                    isPrivate
+                    title={DRAFT_WORDS.dayLeft}
+                    before={formatCents(Math.max(0, base.freeToSpendCents))}
+                    after={formatCents(Math.max(0, saving.freeToSpendCents))}
+                    beforeLabel={CORRECT_WORDS.confirmed}
+                    afterLabel={CORRECT_WORDS.corrected}
+                  />
+                )}
                 {saving.changes.map((change) => {
                   const effect = [
                     !isKeptFree && Object.hasOwn(back, change.lineId)
@@ -823,6 +834,17 @@ function CorrectSheet({ dayKey, base, onClose }: CorrectSheetProps) {
                   );
                 })}
               </ul>
+              {!isFreeRowShown &&
+                saving.freeToSpendCents <
+                  Math.min(0, base.freeToSpendCents) && (
+                  <p className='text-muted-foreground text-sm'>
+                    <MaskedText>
+                      {CORRECT_COVER_WORDS.freeCoversDay(
+                        formatCents(-saving.freeToSpendCents),
+                      )}
+                    </MaskedText>
+                  </p>
+                )}
             </ActionSection>
           )}
           {heldNotes.map((note) => (

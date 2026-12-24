@@ -1221,8 +1221,12 @@ export const LIGHT_PAY_WORDS = {
       .filter(Boolean)
       .join(' '),
   placed: (amount: string | null) => `${amount ?? 'All of it'} has a place.`,
-  spareCovers: (isMost: boolean) =>
-    `Spare money covers ${isMost ? 'most' : 'part'} of it.`,
+  spareCovers: (amount: string) =>
+    `${amount} of it is money this pay would have left free.`,
+  freeNeeds: (names: readonly string[], amount: string | null) =>
+    `${nameList(names)} ${
+      names.length === 1 ? 'is late and needs' : 'are late and need'
+    } ${amount ?? 'money'} from Free to Spend.`,
   essentialsWhole: 'Your essentials stay whole.',
   takesEssential: 'It has to take from something essential.',
   usesEssential: 'This takes from your essentials.',
@@ -1316,13 +1320,20 @@ export const MISSED_PAY_WORDS = {
     by: 'paid' | 'free' | 'setAside',
     isLate: boolean,
     held: string | null = null,
+    freeSoFar: string | null = null,
   ) => {
+    const partFree =
+      held === null
+        ? `${freeSoFar} from Free to Spend so far`
+        : `${held} set aside, ${freeSoFar} from Free to Spend so far`;
     const words = {
       paid: 'paid',
       free:
-        held === null
-          ? 'Free to Spend covers it'
-          : `${held} set aside, Free to Spend covers the rest`,
+        freeSoFar !== null
+          ? partFree
+          : held === null
+            ? 'Free to Spend covers it'
+            : `${held} set aside, Free to Spend covers the rest`,
       setAside: held === null ? 'set aside' : `${held} set aside so far`,
     };
     return `${isLate ? 'Late, was due' : 'Due'} ${due} · ${words[by]}`;
@@ -1337,14 +1348,13 @@ export const MISSED_PAY_WORDS = {
   coverRow: 'Cover',
   next: (pausedUntil: string | null, bills: string[]) => {
     const pause =
-      pausedUntil === null ? null : `Wants take a break until ${pausedUntil}`;
-    if (bills.length === 0) return `${pause}.`;
+      pausedUntil === null ? '' : `Wants take a break until ${pausedUntil}. `;
+    if (bills.length === 0) return pause.trim();
     const named =
-      bills.length === 1
-        ? `${bills[0]} payment`
-        : `${bills.slice(0, -1).join(', ')} and ${bills.at(-1)} payments`;
-    const caught = `later pays catch up on the next ${named}.`;
-    return pause === null ? `L${caught.slice(1)}` : `${pause}, and ${caught}`;
+      bills.length > 2
+        ? `${bills[0]}, ${bills[1]} and ${bills.length - 2} more`
+        : bills.join(' and ');
+    return `${pause}Later pays catch up on ${named}.`;
   },
   needsPick: 'Pick what covers it.',
   plan: 'Plan around it',
@@ -2335,6 +2345,14 @@ export const MONEY_CARD_WORDS = {
       ? `You’re ${amount} past what’s free.`
       : `You’re ${amount} past what’s free. Your next pay is ${date}.`,
   noNextPay: 'Yours to enjoy. No pay is planned after today.',
+  needed: (names: readonly string[], part: string | null) =>
+    `${nameList(names)} ${names.length === 1 ? 'needs' : 'need'} ${
+      part === null ? 'money from it' : `${part} of it`
+    }.`,
+  mayTake: (names: readonly string[], part: string | null) =>
+    `${nameList(names)} may still take ${
+      part === null ? 'money from it' : `${part} of it`
+    }.`,
   unknown: 'Say what you have and this fills in.',
   addBalance: 'Add your balance',
   short: (amount: string) => `${amount} short`,
@@ -2548,7 +2566,7 @@ export const HOME_CARD_WORDS = {
   lateCame: 'It came, I just didn’t say',
   lateCameSub: 'Go through it now',
   lateOtherAccount: 'It went to another account',
-  lateOtherAccountSub: 'Find the deposit on the pay’s page',
+  lateOtherAccountSub: 'See the deposit and link it to this pay',
   lateRunning: 'It’s running late',
   lateRunningSub: 'We’ll check again tomorrow',
   lateAsked: 'We’ll check again tomorrow',
@@ -2785,7 +2803,19 @@ export const SETUP_FLOW_WORDS = {
     names.length === 2
       ? `${names[0]} and ${names[1]}`
       : `${names[0]}, ${names[1]} and ${names.length - 2} more`,
+  lesser: (names: readonly string[]) =>
+    names.length === 1
+      ? `${names[0]} gets less from this pay`
+      : `${SETUP_FLOW_WORDS.shortNames(names)} get less from this pay`,
+  alsoLesser: (names: readonly string[]) =>
+    names.length === 1
+      ? `${names[0]} also gets less.`
+      : `${SETUP_FLOW_WORDS.shortNames(names)} also get less.`,
+  alsoLesserNext: 'Change an amount now, or sort it out from Home.',
+  lesserNext: 'You can change an amount now, or later in Plan.',
+  lesserLater: 'You can change an amount later in Plan.',
   shortNext: 'Change an amount, or keep going and sort it out from Home.',
+  shortLater: 'You can sort it out from Home.',
   shortCovered:
     'Your account has enough to cover it. You can do that from Home.',
   leftOutTitle: 'Not in your plan yet',
@@ -4991,7 +5021,7 @@ export const DAYS_WORDS = {
   allSet: 'All set',
   allBills: 'All set · every bill covered',
   short: (amount: string | null) =>
-    amount === null ? 'Something came up short' : `${amount} short`,
+    amount === null ? 'Something came up short' : RECORD_WORDS.short(amount),
   light: (amount: string | null, fact: string) =>
     `${amount === null ? 'Came in light' : `${amount} light`} · ${fact}`,
   nothingElse: 'nothing else changed',
@@ -5774,10 +5804,17 @@ export const CONFIRM_FLOW_WORDS = {
   coverPartAction: 'Use Free\u00a0to\u00a0Spend for part',
   coveredAfter: 'Free\u00a0to\u00a0Spend will be',
   coveredStays: 'Free\u00a0to\u00a0Spend stays at',
-  notInBank: 'This pay isn’t in your bank yet.',
-  notInBankShort: 'Pay not in bank yet',
+  notInBankFor: (date: string) =>
+    `No deposit is matched to your pay on ${date}, so the plan’s share comes out of what’s in your accounts.`,
+  notInBank:
+    'No deposit is matched to this pay, so the plan’s share comes out of what’s in your accounts.',
   payToPlan: (amount: string, isOneTime: boolean) =>
     `${amount} of this ${isOneTime ? 'money' : 'pay'} goes to your plan`,
+  awayLine: (amount: string | null) =>
+    amount === null
+      ? 'Plan’s share: from your accounts'
+      : `${amount} to your plan, from your accounts`,
+  awayTitle: 'Why it comes from your accounts',
   undo: 'Undo',
   suggestCaption: 'What gets less',
   suggestDetail: (planned: string) => `Planned ${planned}`,
@@ -5833,6 +5870,8 @@ export const CORRECT_COVER_WORDS = {
   needsCuts: 'Give items less',
   freeRow: 'Free\u00a0to\u00a0Spend',
   coversDay: (amount: string) => `Covers ${amount} of this day.`,
+  freeCoversDay: (amount: string) =>
+    `Free\u00a0to\u00a0Spend covers ${amount} of this day.`,
   lessHeld: (less: string, held: string | null) =>
     `${less} less set aside. Free\u00a0to\u00a0Spend covers ${held === null ? 'it' : `${held} of it`}.`,
   now: 'Now',

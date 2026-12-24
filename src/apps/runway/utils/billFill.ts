@@ -3,6 +3,10 @@ import {
   CLOSING_SETTLE_DAYS,
   START_DAY_KEY,
 } from '@apps/runway/engine/engineConstants';
+import {
+  isSelfPaying,
+  type SelfPayingFacts,
+} from '@apps/runway/engine/autoPay';
 import { getHeldFor } from '@apps/runway/engine/autoPayWrite';
 import type { BillPayment } from '@apps/runway/engine/demands';
 import { getCoveredCents, type BillCover } from '@apps/runway/engine/billCover';
@@ -347,6 +351,27 @@ const shareFree = (
   };
 };
 
+const getDrawnByBill = (
+  covered: ReadonlyMap<GapShare, Cents>,
+  billCover: BillFillFacts['billCover'],
+) => {
+  const taken = [...covered].reduce<Record<string, Cents>>(
+    (sums, [{ billId }, cents]) => ({
+      ...sums,
+      [billId]: (sums[billId] ?? 0) + cents,
+    }),
+    {},
+  );
+  return Object.entries(taken).flatMap(([billId, cents]) => {
+    const drawnCents =
+      cents -
+      (billCover?.payments ?? [])
+        .filter((entry) => entry.billId === billId)
+        .reduce((sum, entry) => sum + entry.coveredCents, 0);
+    return drawnCents > 0 ? [{ billId, cents: drawnCents }] : [];
+  });
+};
+
 const toStanding = (share: GapShare, coveredCents: Cents): PaymentStanding => ({
   payment: share.isLate ? { ...share.payment, parts: [] } : share.payment,
   cover:
@@ -368,6 +393,7 @@ const readStandings = (facts: BillFillFacts) => {
       ]),
     ),
     freeDrawnCents: free.drawnCents,
+    drawnByBill: getDrawnByBill(free.covered, facts.billCover),
   };
 };
 
@@ -400,6 +426,28 @@ export const getPaymentStanding = (
 /** The Free to Spend the shortfalls already count on, so nothing else is offered it. */
 export const getFreeDrawnCents = (facts: BillFillFacts): Cents =>
   getStandings(facts).freeDrawnCents;
+
+/** The bills the shortfalls count on Free to Spend for, beyond what it already holds for them. */
+export const getFreeDrawnShares = (facts: BillFillFacts) =>
+  facts.isReady ? getStandings(facts).drawnByBill : [];
+
+/** `getFreeDrawnShares` for what is said to the person. A bill that pays itself has no row to act on: at Link its charge may still be on the way, at Track it is marked on the day and dropped. */
+export const getAskedDrawnShares = (
+  facts: BillFillFacts,
+  selfPaying: Readonly<Record<string, SelfPayingFacts | undefined>>,
+) =>
+  getFreeDrawnShares(facts).flatMap((share) => {
+    const bill = selfPaying[share.billId];
+    const isSelfPaid =
+      bill !== undefined &&
+      !(facts.payments[share.billId] ?? []).some(
+        (payment) =>
+          payment.paid === null &&
+          payment.dueOn <= facts.today &&
+          !isSelfPaying(bill, payment.dueOn, facts.today),
+      );
+    return isSelfPaid && !bill.isAtLink ? [] : [{ ...share, isSelfPaid }];
+  });
 
 /** The payments Free to Spend holds money for that stay short, each with what it is short everywhere it is said. */
 export const getCoverShorts = (facts: BillFillFacts) =>

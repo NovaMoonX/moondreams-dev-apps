@@ -63,8 +63,10 @@ import {
   NO_COVER_CHOICE,
   type CoverChoice,
 } from '@apps/runway/utils/coverChoice';
+import { useDeferredLookahead } from '@apps/runway/useDeferredLookahead';
 import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
 import { getMissedPay, getStillSetAside } from '@apps/runway/utils/missedPay';
+import { isAnythingLate } from '@apps/runway/utils/lookaheadText';
 import { isOfflineFailure } from '@apps/runway/utils/offlineText';
 import { useBillFillFacts } from '@apps/runway/hooks/useBillFillFacts';
 import {
@@ -154,6 +156,7 @@ function NotArrivedView({
   const [isSetting, setIsSetting] = useState(false);
 
   const billFacts = useBillFillFacts(today, null);
+  const lookahead = useDeferredLookahead(today, isReady);
   const {
     nextOn,
     until,
@@ -237,12 +240,16 @@ function NotArrivedView({
         .filter(({ id }) => names.has(id))
         .map((entry) => ({ ...entry, coveredBy: 'setAside' as const })),
       ...due.filter(
-        ({ shortCents, heldCents }) => shortCents === 0 || heldCents > 0,
+        (entry) =>
+          entry.shortCents === 0 ||
+          entry.heldCents > 0 ||
+          entry.coveredCents > 0,
       ),
     ].map((entry) => {
       const { id, dueOn, coveredBy } = entry;
       const shortCents = 'shortCents' in entry ? entry.shortCents : 0;
       const heldCents = 'heldCents' in entry ? entry.heldCents : 0;
+      const freeCents = 'coveredCents' in entry ? entry.coveredCents : 0;
       const totalCents =
         payments[id]?.find((payment) => payment.dueOn === dueOn)?.totalCents ??
         0;
@@ -258,6 +265,7 @@ function NotArrivedView({
           coveredBy,
           isLate,
           isPartHeld ? formatCentsShort(heldCents) : null,
+          shortCents > 0 && freeCents > 0 ? formatCentsShort(freeCents) : null,
         ),
       };
     });
@@ -563,6 +571,8 @@ function NotArrivedView({
           <p className='text-muted-foreground text-sm'>
             {need === 0 &&
             outOfReach.length === 0 &&
+            lookahead !== null &&
+            !isAnythingLate(lookahead) &&
             (isSkipped || !covered.some((row) => row.isLate))
               ? MISSED_PAY_WORDS.allCovered(untilText, isSkipped)
               : MISSED_PAY_WORDS.lead(untilText, isSkipped)}
