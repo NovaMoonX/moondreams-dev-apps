@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { Text, View } from 'react-native';
 import { DebugIcon } from '@/debug/DebugIcon';
 
-import { PersonRow } from '@/components/PersonRow';
+import { PersonAvatar, PersonRow } from '@/components/PersonRow';
 import { type MapsPerson, OpenInMapsSheet } from '@/map/OpenInMapsSheet';
 
 // A development screen (waybi://dev/components) showing every shared piece in Waybi's look, for the PR's light and
@@ -118,6 +118,17 @@ export default function Components() {
       <View className='gap-1'>
         <Label description='As the map lists them, with Open in maps beside each spot on show.'>People</Label>
         <PeopleSample />
+      </View>
+
+      <View className='gap-1'>
+        <Label description="Pins as the map draws them (CI's emulator draws no map pins): recent, not sent in 45 min, last seen hours ago.">
+          Pins
+        </Label>
+        <View testID='pin-samples' className='flex-row items-center gap-6 py-2'>
+          <PersonAvatar uid='sample-kai' name='Kai' freshness='recent' onMap />
+          <PersonAvatar uid='sample-sam' name='Sam' freshness='gettingOld' onMap />
+          <PersonAvatar uid='sample-robin' name='Robin' freshness='lastKnown' onMap />
+        </View>
       </View>
 
       <View className='gap-4'>

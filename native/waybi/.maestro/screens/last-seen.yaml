@@ -20,8 +20,7 @@ appId: dev.moondreams.waybi
 - extendedWaitUntil:
     visible: Last seen.*
     timeout: 15000
-- assertVisible:
-    id: pin-last-seen-badge
+# The pin's clock isn't asserted: CI's emulator draws no map pins (src/map/MyPin.tsx); the components screen shows it.
 - takeScreenshot: 01-last-seen-17-hr
 - runScript:
     file: lib/last-seen.js
@@ -45,3 +44,14 @@ appId: dev.moondreams.waybi
     visible: Around.*
     timeout: 15000
 - takeScreenshot: 03-rough-spot
+# The pins themselves, from the components screen, since CI's emulator draws no map pins: recent, 45 min, hours old.
+- openLink: waybi://dev/components
+- scrollUntilVisible:
+    element:
+      id: pin-samples
+    direction: DOWN
+    timeout: 15000
+    centerElement: true
+- assertVisible:
+    id: pin-last-seen-badge
+- takeScreenshot: 04-pins
