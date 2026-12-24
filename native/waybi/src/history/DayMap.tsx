@@ -92,10 +92,22 @@ export function DayMap({
     lines.find((line) => line.id === picked) ?? null;
   const box = pickedLine ? tripBox(pickedLine) : dayBox(lines, stops);
   const boxKey = box?.join(',') ?? '';
+  // The whole day's box: the map opens on it, and a new day (another box) opens a new map. A fit sent on load
+  // sometimes never moved the camera (CI's second run opened on the whole country), so opening uses no fit.
+  const day = dayBox(lines, stops);
+  const dayKey = day?.join(',') ?? '';
+  const padding = {
+    top: EDGE,
+    right: EDGE,
+    bottom: EDGE + bottomCovered,
+    left: EDGE,
+  };
 
-  // The whole day on opening and on a new day; the picked trip when one is picked.
+  // A picked trip, and back to the whole day when it's let go; the opening view comes from initialViewState.
+  const shownKey = useRef(dayKey);
   useEffect(() => {
-    if (boxKey === '' || !loaded) return;
+    if (boxKey === '' || !loaded || boxKey === shownKey.current) return;
+    shownKey.current = boxKey;
     const [w, s, e, n] = boxKey.split(',').map(Number);
     camera.current?.fitBounds([w, s, e, n], {
       padding: {
@@ -108,12 +120,21 @@ export function DayMap({
     });
   }, [boxKey, bottomCovered, loaded]);
 
+  if (day === null)
+    return (
+      <View
+        style={height ? { height } : StyleSheet.absoluteFill}
+        className='bg-muted'
+      />
+    );
+
   return (
     <View
       style={height ? { height } : StyleSheet.absoluteFill}
       className='overflow-hidden'
     >
       <Map
+        key={dayKey}
         style={StyleSheet.absoluteFill}
         mapStyle={style}
         logo={false}
@@ -127,10 +148,7 @@ export function DayMap({
         onPress={interactive ? () => onPick?.(null) : undefined}
         onDidFinishLoadingMap={() => setLoaded(true)}
       >
-        <Camera
-          ref={camera}
-          initialViewState={{ center: [-98.5, 39.5], zoom: 2.5 }}
-        />
+        <Camera ref={camera} initialViewState={{ bounds: day, padding }} />
         <GeoJSONSource
           id='day-routes'
           data={routes}
