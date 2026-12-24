@@ -122,7 +122,7 @@ export default function CheckInScreen() {
       </Text>
       {open ? (
         <Text className='text-muted-foreground font-sans text-sm'>
-          Waybi isn't an emergency service. In an emergency, call your local emergency number.
+          {"Waybi isn't an emergency service. In an emergency, call your local emergency number."}
         </Text>
       ) : null}
     </Screen>
