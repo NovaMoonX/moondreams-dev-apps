@@ -7,14 +7,10 @@ import { getWeekSpend } from '@apps/runway/utils/homeCards';
 function WeeklyShare(props: Parameters<typeof getWeekSpend>[0]) {
   const { isHidden } = useValuesHidden();
   const cents = getWeekSpend(props);
-  if (cents === null) return null;
+  if (cents === null || isHidden) return null;
   return (
     <p className='font-medium'>
-      {isHidden ? (
-        PAYDAY_WORDS.weeklyHidden
-      ) : (
-        <MaskedText>{PAYDAY_WORDS.weekly(formatCentsShort(cents))}</MaskedText>
-      )}
+      <MaskedText>{PAYDAY_WORDS.weekly(formatCentsShort(cents))}</MaskedText>
     </p>
   );
 }

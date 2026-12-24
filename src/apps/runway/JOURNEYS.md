@@ -16,7 +16,7 @@ A change that touches a journey is walked at every level it lists, in every stat
 
 1. Two days before payday, a card on Home mentions it, after anything that needs you. It has a close button, since there is nothing to do yet.
 2. A look at what this pay will do. Car insurance has its note right on its row. If the pay comes early, you can go through it now.
-3. Check your bank. One tap if it is all there.
+3. Check your bank. One tap if it is all there; a pay that varies asks how much came in.
 4. From here it is the same as payday: today's to-dos, then what's coming up.
 
 ## `payday` Payday
@@ -30,7 +30,7 @@ A change that touches a journey is walked at every level it lists, in every stat
   - Link: the first card says your bank shows the pay, a bill ticks itself once the bank shows it, and the card payment follows the savings card.
 
 1. On payday, the first card on Home says so. Every card is the same size.
-2. The plan for this pay. Essentials open by themselves because car insurance has a note: it is due Jan 5, and this pay finishes setting it aside.
+2. The plan for this pay. A group with a note opens by itself, here because car insurance is due Jan 5 and this pay finishes setting it aside.
 3. Three short steps, named at the top. First, the pay itself.
 4. Step 2 is only what to do today. Tick what you have done. Anything left stays on Home.
 5. Car insurance is ticked. Moving savings can wait, and Home will keep a card for it.

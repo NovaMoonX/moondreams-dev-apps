@@ -256,7 +256,9 @@ function PaydayWalk({ dayKey, onClose }: PaydayWalkProps) {
                   enterToday();
                   void keep(2);
                 }
-              : undefined
+              : view.day.amount.lowCents !== view.day.amount.highCents
+                ? onClose
+                : undefined
           }
           exitLabel={PAYDAY_WORDS.notHereYet}
         >

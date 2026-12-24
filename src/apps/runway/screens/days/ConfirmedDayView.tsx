@@ -143,19 +143,21 @@ function ConfirmedDayView({ day, onWalk }: ConfirmedDayViewProps) {
       <div className='space-y-4'>
         {isCorrectable && (
           <>
-            <div className='space-y-3 [&:not(:has(>*+*))]:hidden'>
-              <SectionDivider label={PAYDAY_WORDS.stillToDo} />
-              <ChecklistScreen
-                day={day}
-                part='todo'
-                nextPayOn={nextPayOn}
-                isHeaded
-              />
-            </div>
-            <div className='space-y-3 [&:not(:has(>*+*))]:hidden'>
-              <SectionDivider label={PAYDAY_WORDS.comingTitle} />
-              <ChecklistScreen day={day} part='coming' nextPayOn={nextPayOn} />
-            </div>
+            <ChecklistScreen
+              day={day}
+              part='todo'
+              nextPayOn={nextPayOn}
+              heading={PAYDAY_WORDS.stillToDo}
+              isHeaded
+              hasLateInTodo
+            />
+            <ChecklistScreen
+              day={day}
+              part='coming'
+              nextPayOn={nextPayOn}
+              heading={PAYDAY_WORDS.comingTitle}
+              hasLateInTodo
+            />
           </>
         )}
         {isMonthly && (

@@ -91,3 +91,23 @@ export function getMissedPay(
     .sort((a, b) => a.dueOn - b.dueOn);
   return { nextOn, until, bills };
 }
+
+/** Bills due before the missed pay, still to be paid, whose money earlier pays already set aside. */
+export const getStillSetAside = (
+  missed: { on: DateOnly },
+  payments: Readonly<Record<string, readonly BillPayment[]>>,
+  sinceByBill: Readonly<Record<string, DateOnly>>,
+): { id: string; dueOn: DateOnly }[] =>
+  Object.entries(payments)
+    .flatMap(([id, list]) =>
+      list
+        .filter(
+          (payment) =>
+            payment.paid === null &&
+            payment.dueOn < missed.on &&
+            payment.dueOn >= (sinceByBill[id] ?? 0) &&
+            payment.fundedCents >= payment.totalCents,
+        )
+        .map(({ dueOn }) => ({ id, dueOn })),
+    )
+    .sort((a, b) => a.dueOn - b.dueOn);

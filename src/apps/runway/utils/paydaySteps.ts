@@ -8,6 +8,7 @@ import { DAY_MS, todayAsUtcDate } from '@apps/runway/engine/dates';
 import { getLineTitle } from '@apps/runway/engine/differences';
 import type { CostPayment } from '@apps/runway/engine/horizon';
 import {
+  getOldestLate,
   getPaymentShortCents,
   type BillFillFacts,
 } from '@apps/runway/utils/billFill';
@@ -15,6 +16,7 @@ import type {
   HorizonCost,
   HorizonSealed,
   PaydayProgress,
+  Priority,
   RecordLine,
 } from '@apps/runway/types';
 
@@ -113,6 +115,13 @@ export interface PaydayCostRow {
   payment: CostPayment;
 }
 
+/** A row with nothing to tick yet: paid by itself, or not due. */
+export const isQuietBillRow = (
+  { isAhead, isAuto, isWaiting, payment }: PaydayBillRow,
+  today: number,
+) =>
+  isAhead || isAuto || (isWaiting && payment !== null && payment.dueOn > today);
+
 /** One confirmed day's rows for the walk: what to do today, what is coming before the next pay, and what comes later. */
 export function getPaydaySteps(day: PaydayDay, context: PaydayContext) {
   const { today, nextPayOn } = context;
@@ -162,12 +171,7 @@ export function getPaydaySteps(day: PaydayDay, context: PaydayContext) {
   });
   const isLater = (dueOn: number | undefined) =>
     nextPayOn !== null && dueOn !== undefined && dueOn > nextPayOn;
-  const quiet = bills.filter(
-    ({ isAhead, isAuto, isWaiting, payment }) =>
-      isAhead ||
-      isAuto ||
-      (isWaiting && payment !== null && payment.dueOn > today),
-  );
+  const quiet = bills.filter((row) => isQuietBillRow(row, today));
   const aheadCosts = costs.filter((row) => row.payment.dueOn > today);
   return {
     today: {
@@ -182,6 +186,34 @@ export function getPaydaySteps(day: PaydayDay, context: PaydayContext) {
       bills: quiet.filter((row) => isLater(row.payment?.dueOn)),
       costs: aheadCosts.filter((row) => isLater(row.payment.dueOn)),
     },
+  };
+}
+
+/** For a day's own page: a bill with a late payment still unpaid, or one paid today, stays with what needs doing however far off its next one is. */
+export function withLateToDo(
+  steps: ReturnType<typeof getPaydaySteps>,
+  facts: BillFillFacts,
+): ReturnType<typeof getPaydaySteps> {
+  if (!facts.isReady) return steps;
+  const isLate = (row: PaydayBillRow) =>
+    getOldestLate(row.line.itemId, facts) !== null;
+  const isDue = (row: PaydayBillRow) =>
+    isLate(row) ||
+    (facts.payments[row.line.itemId] ?? []).some(
+      ({ dueOn, paid }) => dueOn < facts.today && paid?.paidOn === facts.today,
+    );
+  const moved = [...steps.comingUp.bills, ...steps.later.bills]
+    .filter(isDue)
+    // A late one is owed now, so its tick opens the bill rather than staying hidden.
+    .map((row) =>
+      isLate(row) ? { ...row, isAuto: false, isAhead: false } : row,
+    );
+  const keep = (rows: readonly PaydayBillRow[]) =>
+    rows.filter((row) => !isDue(row));
+  return {
+    today: { ...steps.today, bills: [...steps.today.bills, ...moved] },
+    comingUp: { ...steps.comingUp, bills: keep(steps.comingUp.bills) },
+    later: { ...steps.later, bills: keep(steps.later.bills) },
   };
 }
 
@@ -307,6 +339,18 @@ export function getLineNote(
     return 'completes';
   return dueOn - today <= SOON_DAYS * DAY_MS ? 'dueSoon' : null;
 }
+
+/** Whether a line's note is worth opening its group for: a Want or Should that only came up short is not. */
+export const isGroupNote = (
+  line: Parameters<typeof getLineNote>[0] & { tier: Priority },
+  today: number,
+) => {
+  const note = getLineNote(line, today);
+  if (note !== 'short') return note !== null;
+  return (
+    line.tier === 'must' || line.bill !== null || line.pairing?.state === 'held'
+  );
+};
 
 let requestedWalk: string | null = null;
 

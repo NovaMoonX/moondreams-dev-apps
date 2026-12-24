@@ -165,6 +165,11 @@ function LightPaySheet({
   const billLineIds = new Set(
     draft.lines.flatMap((line) => (line.bill === null ? [] : [line.lineId])),
   );
+  const dueNowIds = new Set(
+    draft.lines.flatMap((line) =>
+      line.bill !== null && line.bill.dueOn <= today ? [line.lineId] : [],
+    ),
+  );
   const linePlaces: LightPlace[] = lines
     .filter((line) => line.cents > 0 && !line.repaysFree)
     .map((line) => {
@@ -310,7 +315,6 @@ function LightPaySheet({
         lineNotes: {},
         coverCents,
       });
-      addToast({ title: LIGHT_PAY_WORDS.done, type: 'success' });
       onDone();
     } catch (confirmError) {
       const message = isOfflineFailure(confirmError)
@@ -362,6 +366,11 @@ function LightPaySheet({
                       )}
               </SensitiveValue>
             </span>
+            {dueNowIds.has(place.id) && (
+              <span className='text-warning block text-sm font-normal'>
+                {LIGHT_PAY_WORDS.dueNow}
+              </span>
+            )}
           </span>
           {isPicked && (
             <span className='shrink-0 font-medium tabular-nums'>
@@ -450,7 +459,13 @@ function LightPaySheet({
           </ActionSection>
         )}
         {others.length > 0 && (
-          <ActionSection caption={LIGHT_PAY_WORDS.others}>
+          <ActionSection
+            caption={
+              chosen.length > 0
+                ? LIGHT_PAY_WORDS.others
+                : LIGHT_PAY_WORDS.pickFrom
+            }
+          >
             {getRows(shownOthers, false)}
             {others.length > shownOthers.length && (
               <Button

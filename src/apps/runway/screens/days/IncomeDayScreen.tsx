@@ -76,7 +76,7 @@ import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import { getPaySplit } from '@apps/runway/utils/homeCards';
 import {
   clearPaydayWalkRequest,
-  getLineNote,
+  isGroupNote,
   isPaydayWalkRequested,
 } from '@apps/runway/utils/paydaySteps';
 import NotArrivedView from '@apps/runway/screens/days/NotArrivedView';
@@ -564,12 +564,8 @@ function DraftDay({ dayKey, onClose, onWalk, onNotArrived }: DraftDayProps) {
       priority,
       lines,
       totalCents: lines.reduce((sum, line) => sum + line.cents, 0),
-      noteCount: lines.filter(
-        (line) =>
-          isFix(line) ||
-          line.pairing?.state === 'held' ||
-          getLineNote(line, today) !== null,
-      ).length,
+      noteCount: lines.filter((line) => isFix(line) || isGroupNote(line, today))
+        .length,
     };
   }).filter((group) => group.lines.length > 0);
   const isMonthly = planVersions.some(
@@ -668,7 +664,7 @@ function DraftDay({ dayKey, onClose, onWalk, onNotArrived }: DraftDayProps) {
           }
           onCorrect={null}
         />
-        {undated.length > 0 && !day.carriesNoShares && (
+        {day.on <= today && undated.length > 0 && !day.carriesNoShares && (
           <UndatedBillsRow
             names={undated.map(({ name }) => name)}
             label={BILL_WORDS.offPlanTitle(
@@ -726,7 +722,7 @@ function DraftDay({ dayKey, onClose, onWalk, onNotArrived }: DraftDayProps) {
           </FoldedSection>
         )}
         <ActionGroup isRoomy>
-          {level !== 'plan' && (
+          {level !== 'plan' && day.on <= today && previousOn !== null && (
             <ActionRow
               isGrouped
               isRoomy

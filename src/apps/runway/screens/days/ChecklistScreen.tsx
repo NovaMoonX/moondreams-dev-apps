@@ -79,6 +79,8 @@ import {
 import { useRecordedEmoji } from '@apps/runway/hooks/useItemEmoji';
 import {
   getPaydaySteps,
+  isQuietBillRow,
+  withLateToDo,
   getRowShortCents,
 } from '@apps/runway/utils/paydaySteps';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
@@ -106,6 +108,12 @@ import {
 import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
 import { getAccountMoveName } from '@apps/runway/utils/accountText';
 import { UNDO_WINDOW_MS } from '@/lib/undo';
+import { useDeferredLookahead } from '@apps/runway/useDeferredLookahead';
+import {
+  getLateBillSplit,
+  getLateDueOns,
+  getNextUnpaidDueOn,
+} from '@apps/runway/utils/lateBill';
 import { type ListedDay } from '@apps/runway/engine/depositDays';
 
 interface ChecklistBillRowProps {
@@ -150,7 +158,9 @@ function ChecklistBillRow({
     onUndone: () => onDone(false),
     isQuick: true,
   });
-  const oldestLate = getOldestLate(line.itemId, useBillFillFacts(today, null));
+  const lookahead = useDeferredLookahead(today, true);
+  const billFacts = useBillFillFacts(today, lookahead);
+  const oldestLate = getOldestLate(line.itemId, billFacts);
   // Ticking would take a later payment than the one that is owed first.
   const hasEarlierLate =
     payment !== null && oldestLate !== null && oldestLate.dueOn < payment.dueOn;
@@ -209,15 +219,28 @@ function ChecklistBillRow({
       formatCentsShort(coming.totalCents),
     );
   };
+  const getLateWords = (oldest: BillPayment) => {
+    const split = getLateBillSplit(
+      line.itemId,
+      billFacts,
+      getLateDueOns(lookahead, line.itemId, today),
+      getNextUnpaidDueOn(billFacts.payments[line.itemId] ?? [], today),
+    );
+    return LATE_BILL_WORDS.rowShort(
+      split?.count ?? 1,
+      formatDateOrdinalUTC(split?.firstDueOn ?? oldest.dueOn),
+      isHidden || !split || split.shortCents <= 0
+        ? null
+        : formatCentsShort(split.shortCents),
+    );
+  };
   const getDetail = () => {
     if (!hasEarlierLate || oldestLate === null || payment === null)
       return getOwnDetail();
+    const late = getLateWords(oldestLate);
+    // The row's own payment is one of the late ones counted.
+    if (payment.paid === null && payment.dueOn < today) return late;
     const own = getComingDetail(payment);
-    const late = LATE_BILL_WORDS.rowShort(
-      1,
-      formatDateOrdinalUTC(oldestLate.dueOn),
-      null,
-    );
     return own ? `${own} · ${late}` : late;
   };
   const isUnticked = isAuto || isAhead || isWaiting || shortCents > 0;
@@ -596,6 +619,7 @@ interface ChecklistScreenProps {
   heading?: string;
   /** The host's own heading already names the list, so a lone group adds none. */
   isHeaded?: boolean;
+  hasLateInTodo?: boolean;
 }
 
 /** What to do with the money of a confirmed day: the bills it set money aside for, ready to pay or still waiting for the rest. */
@@ -605,6 +629,7 @@ function ChecklistScreen({
   nextPayOn,
   heading,
   isHeaded = false,
+  hasLateInTodo = false,
 }: ChecklistScreenProps) {
   const record = useAppSelector((state) =>
     selectEffectiveSplit(state, day.dayKey),
@@ -682,15 +707,17 @@ function ChecklistScreen({
   const isLandingUnknown =
     accounts.length >= 2 &&
     plan.transfers.some((transfer) => transfer.fromAccountId === null);
-  const rows = getPaydaySteps(
+  const steps = getPaydaySteps(
     { dayKey: day.dayKey, on: day.on, lines },
     { ...context, nextPayOn },
   );
+  const rows = hasLateInTodo ? withLateToDo(steps, billFacts) : steps;
   const dueCostRows = rows.today.costs;
   const costDoneCount = dueCostRows.filter(
     ({ payment }) => payment.paid,
   ).length;
-  const ready = rows.today.bills;
+  // A late bill paid today stays listed, but its next payment isn't something to tick.
+  const ready = rows.today.bills.filter((row) => !isQuietBillRow(row, today));
   const isSettled = (row: (typeof ready)[number]) =>
     row.payment ? row.payment.paid !== null : done.has(row.line.lineId);
   const isShort = (row: (typeof ready)[number]) =>
@@ -996,11 +1023,27 @@ function ChecklistScreen({
     );
   }
 
-  if (ready.length === 0 && hopRows.length === 0 && dueCostRows.length === 0)
+  if (
+    rows.today.bills.length === 0 &&
+    hopRows.length === 0 &&
+    dueCostRows.length === 0
+  )
     return null;
+  const isNothingOpen =
+    ready.every(isSettled) &&
+    rows.today.bills.every(
+      (row) => getOldestLate(row.line.itemId, billFacts) === null,
+    ) &&
+    dueCostRows.every(({ payment }) => payment.paid) &&
+    hopRows.every((row) => done.has(row.view.lineId));
 
   return (
     <section aria-label={CHECKLIST_WORDS.title} className='space-y-3'>
+      {heading && (
+        <SectionDivider
+          label={isNothingOpen ? PAYDAY_WORDS.doneHeading : heading}
+        />
+      )}
       {ready.length > 1 && (
         <div className='border-border flex min-h-12 items-center gap-3 rounded-2xl border bg-(--color-card) px-3'>
           {isAllSettled ? (
@@ -1036,7 +1079,7 @@ function ChecklistScreen({
           </span>
         </div>
       )}
-      {ready.length > 0 && (
+      {rows.today.bills.length > 0 && (
         <ChecklistGroup
           label={
             isHeaded && hopRows.length === 0 && !hasCosts
@@ -1046,15 +1089,16 @@ function ChecklistScreen({
           doneCount={doneCount}
           total={ready.length}
         >
-          {ready.map((row) => (
+          {rows.today.bills.map((row) => (
             <ChecklistBillRow
               key={row.line.lineId}
               line={row.line}
               payment={row.payment}
               today={today}
               isDone={done.has(row.line.lineId)}
-              isAuto={false}
-              isAhead={false}
+              isAuto={row.isAuto}
+              isAhead={row.isAhead}
+              isWaiting={row.isWaiting && !ready.includes(row)}
               shortCents={getRowShortCents(row, nextPayOn, context)}
               dayKey={day.dayKey}
               onDone={(isDone) => setDone([row.line.lineId], isDone)}

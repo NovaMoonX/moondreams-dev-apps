@@ -1218,12 +1218,13 @@ export const LIGHT_PAY_WORDS = {
   suggested: 'We’d take it from',
   picked: 'Taking it from',
   others: 'Or pick others',
+  pickFrom: 'Pick what covers it',
+  dueNow: 'Due now, so taking from it leaves it short',
   wasNow: (was: string, now: string) => `${was} → ${now}`,
   has: (amount: string) => `Has ${amount}`,
   hasThisPay: (amount: string) => `Has ${amount} this pay`,
   showAll: (count: number) => `Show all ${count}`,
   use: 'Use this',
-  done: 'Pay confirmed',
   failed: 'This did not confirm. Nothing was changed.',
   already: 'This pay is already confirmed.',
   gone: 'This pay is no longer on your plan.',
@@ -1298,10 +1299,10 @@ export const MISSED_PAY_WORDS = {
     if (bills.length === 0) return `${pause}.`;
     const named =
       bills.length === 1
-        ? `${bills[0]} catches`
-        : `${bills.slice(0, -1).join(', ')} and ${bills.at(-1)} catch`;
-    const caught = `${named} up from your next pays.`;
-    return pause === null ? caught : `${pause}, and ${caught}`;
+        ? `${bills[0]} payment`
+        : `${bills.slice(0, -1).join(', ')} and ${bills.at(-1)} payments`;
+    const caught = `later pays catch up on the next ${named}.`;
+    return pause === null ? `L${caught.slice(1)}` : `${pause}, and ${caught}`;
   },
   needsPick: 'Pick what covers it.',
   plan: 'Plan around it',
@@ -1689,6 +1690,7 @@ export const PAYDAY_WORDS = {
   resume: 'Pick up where you left off',
   payTitle: (amount: string, from: string) =>
     `Your pay: ${amount} from ${from}`,
+  payFrom: (from: string) => `Your pay from ${from}`,
   allHere: (amount: string | null) =>
     amount === null ? 'All of it is here' : `All ${amount} is here`,
   different: 'A different amount came in',
@@ -1722,6 +1724,7 @@ export const PAYDAY_WORDS = {
   nothingComing: 'Nothing else is due before your next pay.',
   notSaved: 'Your place did not save',
   stillToDo: 'Still to do',
+  doneHeading: 'Done',
   whereItWent: 'Where it went',
   afterNextPay: 'After your next pay',
   cards: 'Card payments',
@@ -1734,7 +1737,6 @@ export const PAYDAY_WORDS = {
   planChange: 'Open this pay on Plan',
   already: 'It already came in',
   weekly: (amount: string) => `About ${amount} a week to spend`,
-  weeklyHidden: 'What’s left to spend each week',
   gettingIt: 'Getting this pay.',
 } as const;
 
@@ -4793,6 +4795,8 @@ export const PAUSE_PAY_WORDS = {
 
 export const DAYS_WORDS = {
   billsCovered: 'Every bill covered',
+  billsLate: (name: string, count: number) =>
+    count === 1 ? `${name} is late` : `${count} bills late`,
   notTicked: (count: number) => `${count} not ticked off`,
   coming: 'Coming up',
   earlier: 'Earlier',

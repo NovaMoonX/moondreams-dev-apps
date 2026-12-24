@@ -4,7 +4,9 @@ import { DAY_MS } from '@apps/runway/engine/dates';
 import type { BillPayment } from '@apps/runway/engine/demands';
 import type { RecordLine } from '@apps/runway/types';
 import type { BillCover } from '@apps/runway/engine/billCover';
-import { getMissedPay } from '@apps/runway/utils/missedPay';
+import { getMissedPay, getStillSetAside } from '@apps/runway/utils/missedPay';
+import { getUnpaidFromPay } from '@apps/runway/utils/dayOutcome';
+import type { BillFillFacts } from '@apps/runway/utils/billFill';
 import { getStillToPlace } from '@apps/runway/utils/coverChoice';
 import {
   PAYDAY_DONE_STEP,
@@ -14,6 +16,9 @@ import {
   getLineNote,
   getPaydaySteps,
   getRowShortCents,
+  isGroupNote,
+  isQuietBillRow,
+  withLateToDo,
   withPaydayStep,
 } from '@apps/runway/utils/paydaySteps';
 
@@ -268,5 +273,119 @@ assert.equal(getBackStep(2, true), 1);
 // A light pay's lead and footer say one figure.
 assert.equal(getStillToPlace(104200, 4200), 100000);
 assert.equal(getStillToPlace(104200, 104200), 104200);
+
+// Set aside for a bill that fell due before the missed pay: covered, and never counted twice.
+assert.deepEqual(
+  getStillSetAside(
+    { on: day(14) },
+    {
+      rent: [payment(day(8))],
+      phone: [payment(day(5), { fundedCents: 400 })],
+      paid: [payment(day(6), { paid: { paidOn: day(6) } as never })],
+      next: [payment(day(20))],
+    },
+    {},
+  ),
+  [{ id: 'rent', dueOn: day(8) }],
+);
+
+const facts = (
+  payments: Record<string, BillPayment[]>,
+  isReady = true,
+): BillFillFacts => ({
+  isReady,
+  today: TODAY,
+  billCover: null,
+  lookahead: null,
+  payments,
+  freeToSpendCents: 0,
+  sinceByBill: {},
+});
+const unpaidFrom = (list: BillPayment[], isReady = true) =>
+  getUnpaidFromPay(
+    { dayKey: 'pay', on: day(-10) },
+    [{ ...line('rent'), name: 'Rent', costName: null, shortBy: 0 }],
+    new Set(['rent']),
+    facts({ rent: list }, isReady),
+  );
+assert.deepEqual(unpaidFrom([payment(day(-3))]), {
+  hasUnpaid: true,
+  lateNames: ['Rent'],
+});
+assert.deepEqual(unpaidFrom([payment(day(3))]), {
+  hasUnpaid: true,
+  lateNames: [],
+});
+assert.deepEqual(
+  unpaidFrom([payment(day(-3), { paid: { paidOn: day(-3) } as never })]),
+  { hasUnpaid: false, lateNames: [] },
+);
+assert.deepEqual(unpaidFrom([payment(day(-3))], false), {
+  hasUnpaid: true,
+  lateNames: [],
+});
+
+// On the day's page a late bill is a thing to do, however far off its next payment is; paid today, it stays there.
+const onPage = (late: BillPayment) =>
+  withLateToDo(
+    getPaydaySteps(
+      { dayKey: 'pay', on: day(-10), lines: [line('power')] },
+      {
+        today: TODAY,
+        nextPayOn: day(14),
+        billIds: new Set(['power']),
+        billPayments: { power: [late, payment(day(5))] },
+        selfPaying: {},
+        horizons: [],
+        costPayments: {},
+        billCover: null,
+        lookahead: null,
+        freeToSpendCents: 0,
+        sinceByBill: {},
+      },
+    ),
+    facts({ power: [late, payment(day(5))] }),
+  );
+const lateSteps = getPaydaySteps(
+  { dayKey: 'pay', on: day(-1), lines: [line('power')] },
+  {
+    today: TODAY,
+    nextPayOn: day(14),
+    billIds: new Set(['power']),
+    billPayments: { power: [payment(day(5))] },
+    selfPaying: {},
+    horizons: [],
+    costPayments: {},
+    billCover: null,
+    lookahead: null,
+    freeToSpendCents: 0,
+    sinceByBill: {},
+  },
+);
+const moved = withLateToDo(
+  lateSteps,
+  facts({ power: [payment(day(-20)), payment(day(5))] }),
+);
+assert.deepEqual(names(moved.today.bills), ['power']);
+assert.equal(moved.today.bills[0].isAhead, false);
+assert.deepEqual(names(moved.comingUp.bills), []);
+assert.deepEqual(
+  names(
+    onPage(payment(day(-20), { paid: { paidOn: TODAY } as never })).today.bills,
+  ),
+  ['power'],
+);
+
+// The next one of a bill paid late today has nothing to tick, though its money went to the late one.
+const [drained] = onPage(
+  payment(day(-20), { paid: { paidOn: TODAY } as never }),
+).today.bills;
+assert.equal(isQuietBillRow(drained, TODAY), true);
+
+// Only an essential or a bill running short opens its group by itself.
+const spare = { ...share, bill: null, shortBy: 1 };
+assert.equal(isGroupNote({ ...spare, tier: 'want' }, TODAY), false);
+assert.equal(isGroupNote({ ...spare, tier: 'must' }, TODAY), true);
+assert.equal(isGroupNote({ ...share, shortBy: 1, tier: 'want' }, TODAY), true);
 
 console.log('Runway payday steps checks passed');

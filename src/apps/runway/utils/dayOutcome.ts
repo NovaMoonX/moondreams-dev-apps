@@ -1,5 +1,50 @@
 import { getLineTitle } from '@apps/runway/engine/differences';
-import type { Cents, RecordLine } from '@apps/runway/types';
+import { getOldestLate, type BillFillFacts } from '@apps/runway/utils/billFill';
+import type { Cents, DateOnly, RecordLine } from '@apps/runway/types';
+
+/** The bills a confirmed pay was for that are still unpaid: whether any is, and the names of the late ones by the warnings' own test. */
+export function getUnpaidFromPay(
+  day: { dayKey: string; on: DateOnly },
+  lines: readonly RecordLine[],
+  billIds: ReadonlySet<string>,
+  facts: BillFillFacts,
+) {
+  // Unread payments can't call a bill paid or late.
+  if (!facts.isReady) return { hasUnpaid: true, lateNames: [] };
+  const open = lines
+    .filter(
+      (line) =>
+        billIds.has(line.itemId) && (line.cents > 0 || line.shortBy > 0),
+    )
+    .map((line) => {
+      const list = facts.payments[line.itemId] ?? [];
+      const next = list.find((payment) => payment.dueOn >= day.on);
+      const ofPay = list.filter(
+        (payment) =>
+          payment === next ||
+          (payment.funded ?? []).some((entry) => entry.dayKey === day.dayKey),
+      );
+      return {
+        name: getLineTitle(line),
+        isUnpaid: ofPay.some(
+          (payment) =>
+            payment.paid === null &&
+            payment.dueOn >= (facts.sinceByBill[line.itemId] ?? 0),
+        ),
+        isLate:
+          getOldestLate(line.itemId, {
+            ...facts,
+            payments: { [line.itemId]: ofPay },
+          }) !== null,
+      };
+    });
+  return {
+    hasUnpaid: open.some(({ isUnpaid }) => isUnpaid),
+    lateNames: [
+      ...new Set(open.filter(({ isLate }) => isLate).map(({ name }) => name)),
+    ],
+  };
+}
 
 export type DayOutcome =
   | { kind: 'short'; cents: Cents }

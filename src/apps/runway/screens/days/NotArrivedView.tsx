@@ -62,7 +62,7 @@ import {
   type CoverChoice,
 } from '@apps/runway/utils/coverChoice';
 import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
-import { getMissedPay } from '@apps/runway/utils/missedPay';
+import { getMissedPay, getStillSetAside } from '@apps/runway/utils/missedPay';
 import { isOfflineFailure } from '@apps/runway/utils/offlineText';
 import { useBillFillFacts } from '@apps/runway/hooks/useBillFillFacts';
 import {
@@ -227,16 +227,19 @@ function NotArrivedView({
     );
   const covered: CoveredRow[] =
     frozen?.covered ??
-    due
-      .filter(({ shortCents }) => shortCents === 0)
-      .map(({ id, dueOn, coveredBy }) => ({
-        key: `${id}_${dueOn}`,
-        name: names.get(id)?.name ?? '',
-        detail: MISSED_PAY_WORDS.coveredBill(
-          formatDateOrdinalUTC(dueOn),
-          coveredBy,
-        ),
-      }));
+    [
+      ...getStillSetAside(day, payments, billFacts.sinceByBill)
+        .filter(({ id }) => names.has(id))
+        .map((entry) => ({ ...entry, coveredBy: 'setAside' as const })),
+      ...due.filter(({ shortCents }) => shortCents === 0),
+    ].map(({ id, dueOn, coveredBy }) => ({
+      key: `${id}_${dueOn}`,
+      name: names.get(id)?.name ?? '',
+      detail: MISSED_PAY_WORDS.coveredBill(
+        formatDateOrdinalUTC(dueOn),
+        coveredBy,
+      ),
+    }));
   const laterBills = [
     ...new Set(
       lines.flatMap((line) =>

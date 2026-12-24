@@ -14,6 +14,8 @@ import { useAppSelector } from '@/store';
 import ItemRow from '@apps/runway/components/ItemRow';
 import { MaskedText } from '@apps/runway/components/MaskedText';
 import { useUntickedCount } from '@apps/runway/screens/days/payday/useTodoCount';
+import { useBillFillFacts } from '@apps/runway/hooks/useBillFillFacts';
+import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import { effectiveStance, pick } from '@apps/runway/engine/stance';
 import {
   DAY_STATUS_LABELS,
@@ -21,7 +23,7 @@ import {
   MOVE_WORDS,
   NEEDS_LOOK_WORDS,
 } from '@apps/runway/constants';
-import { getDayOutcome } from '@apps/runway/utils/dayOutcome';
+import { getDayOutcome, getUnpaidFromPay } from '@apps/runway/utils/dayOutcome';
 import {
   selectEffectiveSplit,
   selectProposedRecord,
@@ -83,6 +85,7 @@ function DayRow({
       : null,
   );
   const items = useAppSelector((state) => state.runway.items);
+  const billFacts = useBillFillFacts(todayAsUtcDate(), null);
   const isSkipped = day.status === 'notArrived';
   const plannedCents = pick(stance, day.amount, 'income');
   const cents = isSkipped ? 0 : (record?.arrivedCents ?? plannedCents);
@@ -90,6 +93,19 @@ function DayRow({
     day.status === 'coming' && day.amount.lowCents !== day.amount.highCents;
   const getOutcome = () => {
     if (!record) return null;
+    const billIds = new Set(
+      items.flatMap((item) => (item.kind === 'bill' ? [item.id] : [])),
+    );
+    const { hasUnpaid, lateNames } = getUnpaidFromPay(
+      day,
+      record.lines,
+      billIds,
+      billFacts,
+    );
+    const late =
+      lateNames.length === 0
+        ? null
+        : DAYS_WORDS.billsLate(lateNames[0], lateNames.length);
     const outcome = getDayOutcome({
       expectedCents: proposed?.payload.expectedCents ?? null,
       arrivedCents: record.arrivedCents,
@@ -97,20 +113,22 @@ function DayRow({
       lines: record.lines,
       proposedLines: proposed?.payload.lines ?? [],
       freeName: MOVE_WORDS.freeToSpend,
-      billIds: new Set(
-        items.flatMap((item) => (item.kind === 'bill' ? [item.id] : [])),
-      ),
+      billIds,
     });
     const unticked =
       untickedCount > 0 ? DAYS_WORDS.notTicked(untickedCount) : null;
     const withUnticked = (text: string | null) =>
       [text, unticked].filter(Boolean).join(' · ');
     if (outcome.kind === 'allSet') {
+      if (late !== null) return { text: late, Mark: TriangleAlert };
       if (unticked !== null) {
         return {
           text: withUnticked(outcome.hasBills ? DAYS_WORDS.billsCovered : null),
           Mark: CircleDashed,
         };
+      }
+      if (hasUnpaid) {
+        return { text: DAYS_WORDS.billsCovered, Mark: CircleCheck };
       }
       return {
         text: outcome.hasBills ? DAYS_WORDS.allBills : DAYS_WORDS.allSet,
@@ -123,7 +141,8 @@ function DayRow({
       : {
           text: DAYS_WORDS.light(
             figure,
-            unticked ??
+            late ??
+              unticked ??
               (outcome.coveredBy === null
                 ? DAYS_WORDS.nothingElse
                 : DAYS_WORDS.coveredBy(outcome.coveredBy)),
