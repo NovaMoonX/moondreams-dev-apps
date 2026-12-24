@@ -20,11 +20,11 @@ import {
   formatCentsShort,
   parseMoneyToCents,
 } from '@/utils/moneyUtils';
+import PlanShareNote from '@apps/runway/components/PlanShareNote';
 import { MaskedText } from '@apps/runway/components/MaskedText';
 import {
   CONFIRM_COVER_WORDS,
   CONFIRM_WORDS,
-  CONFIRM_FLOW_WORDS,
   DEPOSIT_WORDS,
   PAYDAY_WORDS,
 } from '@apps/runway/constants';
@@ -277,31 +277,14 @@ function PayAnswer({
   const note = kept?.error ?? (hasHolds ? CONFIRM_WORDS.holds : null);
   const primary = getPrimary();
   const primaryButton = (
-    <>
-      <Button
-        type='button'
-        className='h-auto min-h-11 w-full whitespace-normal'
-        disabled={primary.isDisabled}
-        onClick={primary.onClick}
-      >
-        {primary.label}
-      </Button>
-      {planCents > 0 && (
-        <p className='text-muted-foreground text-center text-sm'>
-          <MaskedText>
-            {CONFIRM_FLOW_WORDS.payToPlan(
-              formatCents(planCents),
-              getOneTimePayIds(plan).has(day.payLineId),
-            )}
-          </MaskedText>
-        </p>
-      )}
-      {isAwayNoted && (
-        <p className='text-muted-foreground text-center text-sm text-pretty'>
-          {CONFIRM_FLOW_WORDS.notInBank}
-        </p>
-      )}
-    </>
+    <Button
+      type='button'
+      className='h-auto min-h-11 w-full whitespace-normal'
+      disabled={primary.isDisabled}
+      onClick={primary.onClick}
+    >
+      {primary.label}
+    </Button>
   );
 
   const dateField = (
@@ -398,6 +381,12 @@ function PayAnswer({
             {PAYDAY_WORDS.different}
           </Button>
         )}
+        <PlanShareNote
+          planCents={planCents}
+          isOneTime={getOneTimePayIds(plan).has(day.payLineId)}
+          isUnmatched={isAwayNoted}
+          className='flex justify-center text-center'
+        />
         {!isAsking && dateField}
         {note && (
           <p role='alert' className='text-sm'>

@@ -1338,14 +1338,13 @@ export const MISSED_PAY_WORDS = {
   coverRow: 'Cover',
   next: (pausedUntil: string | null, bills: string[]) => {
     const pause =
-      pausedUntil === null ? null : `Wants take a break until ${pausedUntil}`;
-    if (bills.length === 0) return `${pause}.`;
+      pausedUntil === null ? '' : `Wants take a break until ${pausedUntil}. `;
+    if (bills.length === 0) return pause.trim();
     const named =
-      bills.length === 1
-        ? `${bills[0]} payment`
-        : `${bills.slice(0, -1).join(', ')} and ${bills.at(-1)} payments`;
-    const caught = `later pays catch up on the next ${named}.`;
-    return pause === null ? `L${caught.slice(1)}` : `${pause}, and ${caught}`;
+      bills.length > 2
+        ? `${bills[0]}, ${bills[1]} and ${bills.length - 2} more`
+        : bills.join(' and ');
+    return `${pause}Later pays catch up on ${named}.`;
   },
   needsPick: 'Pick what covers it.',
   plan: 'Plan around it',
@@ -2335,6 +2334,10 @@ export const MONEY_CARD_WORDS = {
   noNextPay: 'Yours to enjoy. No pay is planned after today.',
   needed: (names: readonly string[], part: string | null) =>
     `${nameList(names)} ${names.length === 1 ? 'needs' : 'need'} ${
+      part === null ? 'money from it' : `${part} of it`
+    }.`,
+  mayTake: (names: readonly string[], part: string | null) =>
+    `${nameList(names)} may still take ${
       part === null ? 'money from it' : `${part} of it`
     }.`,
   unknown: 'Say what you have and this fills in.',
@@ -5701,6 +5704,11 @@ export const CONFIRM_FLOW_WORDS = {
     'No deposit is matched to this pay, so the plan’s share comes out of what’s in your accounts.',
   payToPlan: (amount: string, isOneTime: boolean) =>
     `${amount} of this ${isOneTime ? 'money' : 'pay'} goes to your plan`,
+  awayLine: (amount: string | null) =>
+    amount === null
+      ? 'Plan’s share: from your accounts'
+      : `${amount} to your plan, from your accounts`,
+  awayTitle: 'Why it comes from your accounts',
   undo: 'Undo',
   suggestCaption: 'What gets less',
   suggestDetail: (planned: string) => `Planned ${planned}`,

@@ -20,6 +20,7 @@ import type {
   PaydayProgress,
   Priority,
   RecordLine,
+  Cents,
 } from '@apps/runway/types';
 
 export const PAYDAY_DONE_STEP = 4;
@@ -369,6 +370,35 @@ export function getPayGaps(
       };
     });
 }
+
+/** The bills short by more than their own rows say: a card entry says each of its payments, a to-do row only its own, and neither past an earlier late one. */
+export const getUnsaidGaps = <Gap extends { billId: string; short: Cents }>(
+  gaps: readonly Gap[],
+  carded: readonly Omit<CardedPayment, 'isOverdue'>[],
+  rows: readonly { billId: string; dueOn: number }[],
+  facts: BillFillFacts,
+) =>
+  gaps.filter(({ billId, short }) => {
+    const late = getOldestLate(billId, facts);
+    const said = [
+      ...carded
+        .filter((entry) => entry.id === billId)
+        .flatMap((entry) => [entry.dueOn, ...entry.laterDueOn]),
+      ...rows
+        .filter(
+          (row) =>
+            row.billId === billId && (late === null || late.dueOn >= row.dueOn),
+        )
+        .map((row) => row.dueOn),
+    ];
+    const saidCents = (facts.payments[billId] ?? [])
+      .filter((payment) => said.includes(payment.dueOn))
+      .reduce(
+        (sum, payment) => sum + getPaymentShortCents(billId, payment, facts),
+        0,
+      );
+    return short > saidCents;
+  });
 
 /** No all-clear while a bill is late or anything is still in the due list. */
 export const isEveryBillSettled = ({

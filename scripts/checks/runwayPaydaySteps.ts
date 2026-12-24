@@ -36,6 +36,7 @@ import {
   getDueNowPlace,
   getRestSplit,
   getPayGaps,
+  getUnsaidGaps,
   getStillToPayNames,
   getPaidToday,
   isEveryBillSettled,
@@ -357,15 +358,52 @@ const overdue = (offset: number) => ({
   freeToSpendCents: 30_000,
   sinceByBill: {},
 });
-const askedIds = (offset: number, isSelf: boolean) =>
+const asked = (offset: number, level: 'none' | 'track' | 'link') =>
   getAskedDrawnShares(
     overdue(offset),
-    isSelf ? { vet: { paysItself: true, isAtLink: true } } : {},
-  ).map(({ billId }) => billId);
-assert.deepEqual(askedIds(-2, false), ['vet']);
-assert.deepEqual(askedIds(-2, true), []);
-assert.deepEqual(askedIds(0, true), []);
-assert.deepEqual(askedIds(-90, true), ['vet']);
+    level === 'none'
+      ? {}
+      : { vet: { paysItself: true, isAtLink: level === 'link' } },
+  ).map(({ billId, isSelfPaid }) => [billId, isSelfPaid]);
+assert.deepEqual(asked(-2, 'none'), [['vet', false]]);
+assert.deepEqual(asked(-2, 'link'), [['vet', true]]);
+assert.deepEqual(asked(0, 'link'), [['vet', true]]);
+assert.deepEqual(asked(-2, 'track'), []);
+assert.deepEqual(asked(0, 'track'), []);
+// Past the days a charge is waited for, it is the person's to act on again.
+assert.deepEqual(asked(-90, 'link'), [['vet', false]]);
+
+const twice = {
+  ...overdue(-2),
+  freeToSpendCents: 0,
+  billCover: {
+    payments: [day(-30), day(-2)].map((dueOn) => ({
+      billId: 'vet',
+      dueOn,
+      payOn: dueOn,
+      coveredCents: 0,
+      shortCents: 10_000,
+    })),
+  },
+  payments: {
+    vet: [-30, -2].map((offset) =>
+      missedBill(day(offset), {
+        payOn: day(offset),
+        totalCents: 10_000,
+        fundedCents: 0,
+      }),
+    ),
+  },
+} as unknown as Parameters<typeof getUnsaidGaps>[3];
+const unsaid = (laterDueOn: number[]) =>
+  getUnsaidGaps(
+    [{ billId: 'vet', short: 20_000 }],
+    [{ id: 'vet', dueOn: day(-30), laterDueOn }],
+    [],
+    twice,
+  ).length;
+assert.equal(unsaid([]), 1);
+assert.equal(unsaid([day(-2)]), 0);
 assert.deepEqual(
   missed.bills.map(({ id, shortCents, coveredBy }) => [
     id,

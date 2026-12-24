@@ -22,12 +22,17 @@ export function useFreeDraw(today: number) {
   }));
   return {
     shares,
-    total:
-      shares.length === 0
-        ? null
-        : {
-            names: shares.map((share) => share.name),
-            cents: shares.reduce((sum, share) => sum + share.cents, 0),
-          },
+    total: [false, true].flatMap((isSelfPaid) => {
+      const group = shares.filter((share) => share.isSelfPaid === isSelfPaid);
+      return group.length === 0
+        ? []
+        : [
+            {
+              names: group.map((share) => share.name),
+              cents: group.reduce((sum, share) => sum + share.cents, 0),
+              isSelfPaid,
+            },
+          ];
+    }),
   };
 }

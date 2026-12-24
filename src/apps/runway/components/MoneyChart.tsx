@@ -192,7 +192,7 @@ function MoneyChart({ today, lookahead }: MoneyChartProps) {
                     {
                       x: lowest.on,
                       y: pick(lowest),
-                      label: `${MONEY_CHART_WORDS.lowest} ${formatAxisCentsShort(pick(lowest))} · ${formatDateOrdinalUTC(lowest.on)}`,
+                      label: `${MONEY_CHART_WORDS.lowest} ${formatAxisCentsShort(pick(lowest))} · ${formatDay(lowest.on)}`,
                       side: 'left',
                     },
                   ]

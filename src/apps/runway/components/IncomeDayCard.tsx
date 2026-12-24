@@ -1,3 +1,4 @@
+import { join } from '@moondreamsdev/dreamer-ui/utils';
 import {
   CircleCheck,
   CircleDashed,
@@ -151,7 +152,11 @@ function DayRow({
       hasUnpaid,
       isHidden,
     });
-    return { text: ending.text, Mark: SETTLED_MARKS[ending.mark] };
+    return {
+      text: ending.text,
+      Mark: SETTLED_MARKS[ending.mark],
+      isWarning: ending.mark === 'short' && !isHidden,
+    };
   };
   const getEnding = () => {
     if (isConfirmedShown) return null;
@@ -229,7 +234,14 @@ function DayRow({
       detail={warningLine ? undefined : detail}
       detailNode={
         ending && !warningLine && !note ? (
-          <span className='text-muted-foreground flex items-start gap-1.5 text-sm'>
+          <span
+            className={join(
+              'flex items-start gap-1.5 text-sm',
+              'isWarning' in ending && ending.isWarning
+                ? 'text-(--runway-warning-ink)'
+                : 'text-muted-foreground',
+            )}
+          >
             <ending.Mark
               className='mt-0.5 size-3.5 shrink-0'
               aria-hidden='true'

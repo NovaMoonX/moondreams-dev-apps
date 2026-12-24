@@ -431,22 +431,22 @@ export const getFreeDrawnCents = (facts: BillFillFacts): Cents =>
 export const getFreeDrawnShares = (facts: BillFillFacts) =>
   facts.isReady ? getStandings(facts).drawnByBill : [];
 
-/** `getFreeDrawnShares` for what is said to the person: a bill the app pays by itself has no row to act on. */
+/** `getFreeDrawnShares` for what is said to the person. A bill that pays itself has no row to act on: at Link its charge may still be on the way, at Track it is marked on the day and dropped. */
 export const getAskedDrawnShares = (
   facts: BillFillFacts,
   selfPaying: Readonly<Record<string, SelfPayingFacts | undefined>>,
 ) =>
-  getFreeDrawnShares(facts).filter(({ billId }) => {
-    const bill = selfPaying[billId];
-    return (
-      bill === undefined ||
-      (facts.payments[billId] ?? []).some(
+  getFreeDrawnShares(facts).flatMap((share) => {
+    const bill = selfPaying[share.billId];
+    const isSelfPaid =
+      bill !== undefined &&
+      !(facts.payments[share.billId] ?? []).some(
         (payment) =>
           payment.paid === null &&
           payment.dueOn <= facts.today &&
           !isSelfPaying(bill, payment.dueOn, facts.today),
-      )
-    );
+      );
+    return isSelfPaid && !bill.isAtLink ? [] : [{ ...share, isSelfPaid }];
   });
 
 /** The payments Free to Spend holds money for that stay short, each with what it is short everywhere it is said. */

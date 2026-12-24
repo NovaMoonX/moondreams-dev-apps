@@ -19,6 +19,7 @@ import ValuesEyeButton from '@/components/ValuesEyeButton';
 import { useAuth } from '@/hooks/useAuth';
 import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { store, useAppSelector, type RootState } from '@/store';
+import PlanShareNote from '@apps/runway/components/PlanShareNote';
 import { useRecordedEmojiResolver } from '@apps/runway/hooks/useItemEmoji';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
@@ -636,18 +637,11 @@ function ConfirmSheet({
           <MaskedText>{note}</MaskedText>
         </p>
       ))}
-      {planCents > 0 && (
-        <p className='text-muted-foreground text-sm'>
-          <MaskedText>
-            {CONFIRM_FLOW_WORDS.payToPlan(formatCents(planCents), isOneTime)}
-          </MaskedText>
-        </p>
-      )}
-      {isAwayNoted && (
-        <p className='text-muted-foreground text-sm'>
-          {CONFIRM_FLOW_WORDS.notInBank}
-        </p>
-      )}
+      <PlanShareNote
+        planCents={planCents}
+        isOneTime={isOneTime}
+        isUnmatched={isAwayNoted}
+      />
       <FoldedDateField
         label={PAYDAY_WORDS.arrivedOn}
         value={formData.arrivedOn}

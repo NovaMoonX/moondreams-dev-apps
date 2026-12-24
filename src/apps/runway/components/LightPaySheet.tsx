@@ -15,6 +15,7 @@ import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { store, useAppSelector } from '@/store';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { formatCents, formatCentsShort } from '@/utils/moneyUtils';
+import PlanShareNote from '@apps/runway/components/PlanShareNote';
 import { useFreeDraw } from '@apps/runway/hooks/useFreeDraw';
 import { ActionSection } from '@apps/runway/components/ActionSection';
 import ItemBadge from '@apps/runway/components/ItemBadge';
@@ -24,7 +25,6 @@ import SetAmountsView, {
 } from '@apps/runway/components/SetAmountsView';
 import {
   CONFIRM_COVER_WORDS,
-  CONFIRM_FLOW_WORDS,
   CONFIRM_WORDS,
   DRAFT_WORDS,
   LIGHT_PAY_WORDS,
@@ -335,17 +335,13 @@ function LightPaySheet({
     covered === need
       ? getPayPlanCents(isLink, freeCents, freeAfterCents, rowsCents)
       : 0;
-  const planNote =
-    planCents === 0
-      ? null
-      : CONFIRM_FLOW_WORDS.payToPlan(formatCents(planCents), isOneTime);
-  const awayNote =
+  const isAway =
     covered === need &&
-    isPayAwayDrop(isPayAway, freeCents, freeAfterCents, rowsCents)
-      ? CONFIRM_FLOW_WORDS.notInBank
-      : null;
-  const lateDraws = freeDraw.shares.filter((share) => share.isLate);
-  const freeNotes = [
+    isPayAwayDrop(isPayAway, freeCents, freeAfterCents, rowsCents);
+  const lateDraws = freeDraw.shares.filter(
+    (share) => share.isLate && !share.isSelfPaid,
+  );
+  const movedNotes = [
     moved.length === 0
       ? null
       : LIGHT_PAY_WORDS.freeGives(movedNames, sumOf(moved)),
@@ -355,8 +351,8 @@ function LightPaySheet({
           also.map((entry) => entry.name),
           sumOf(also),
         ),
-    planNote,
-    awayNote,
+  ].flatMap((text) => (text === null ? [] : [text]));
+  const lateNotes = [
     lateDraws.length === 0
       ? null
       : LIGHT_PAY_WORDS.freeNeeds(
@@ -364,6 +360,13 @@ function LightPaySheet({
           sumOf(lateDraws),
         ),
   ].flatMap((text) => (text === null ? [] : [text]));
+
+  const getNotes = (notes: readonly string[]) =>
+    notes.map((text) => (
+      <p key={text} className='text-muted-foreground text-sm'>
+        <MaskedText>{text}</MaskedText>
+      </p>
+    ));
 
   const toggle = (id: string) => {
     setCustom(null);
@@ -630,11 +633,13 @@ function LightPaySheet({
             </p>
           )}
           {getChoices()}
-          {freeNotes.map((text) => (
-            <p key={text} className='text-muted-foreground text-sm'>
-              <MaskedText>{text}</MaskedText>
-            </p>
-          ))}
+          {getNotes(movedNotes)}
+          <PlanShareNote
+            planCents={planCents}
+            isOneTime={isOneTime}
+            isUnmatched={isAway}
+          />
+          {getNotes(lateNotes)}
           {need > 0 && isCovered && (
             <p role='status' className='text-success text-center font-medium'>
               <MaskedText>

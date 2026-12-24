@@ -197,6 +197,8 @@ function MarkerCallout({
   const base = box.isBelow ? box.y + 0.5 : box.y + box.height - 0.5;
   const tip = box.isBelow ? cy + 4 : cy - 4;
   const arrowX = Math.max(box.x + 8, Math.min(cx, box.x + box.width - 8));
+  // A box lifted far off its dot gets a hairline: a filled pointer that long reads as data.
+  const isFar = Math.abs(tip - base) > CALLOUT_ARROW + CALLOUT_LIFT;
   const dot = (
     <circle
       cx={cx}
@@ -221,19 +223,32 @@ function MarkerCallout({
         fill='var(--color-popover)'
         stroke='var(--color-border)'
       />
-      <path
-        d={`M${arrowX - ARROW_HALF},${base} L${arrowX},${tip} L${arrowX + ARROW_HALF},${base} Z`}
-        fill='var(--color-popover)'
-        stroke='var(--color-border)'
-        strokeLinejoin='round'
-      />
-      <rect
-        x={arrowX - ARROW_HALF - 0.5}
-        y={box.isBelow ? box.y - 0.5 : box.y + box.height - 2}
-        width={ARROW_HALF * 2 + 1}
-        height={2.5}
-        fill='var(--color-popover)'
-      />
+      {isFar ? (
+        <line
+          x1={arrowX}
+          y1={base}
+          x2={cx}
+          y2={box.isBelow ? cy + 5 : cy - 5}
+          stroke='var(--color-muted-foreground)'
+          strokeOpacity={0.5}
+        />
+      ) : (
+        <>
+          <path
+            d={`M${arrowX - ARROW_HALF},${base} L${arrowX},${tip} L${arrowX + ARROW_HALF},${base} Z`}
+            fill='var(--color-popover)'
+            stroke='var(--color-border)'
+            strokeLinejoin='round'
+          />
+          <rect
+            x={arrowX - ARROW_HALF - 0.5}
+            y={box.isBelow ? box.y - 0.5 : box.y + box.height - 2}
+            width={ARROW_HALF * 2 + 1}
+            height={2.5}
+            fill='var(--color-popover)'
+          />
+        </>
+      )}
       <text
         textAnchor='middle'
         fontSize={11}

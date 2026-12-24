@@ -33,6 +33,7 @@ import { devicePushQueryOptions } from '@/lib/notifications/notificationsQueries
 import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { formatCents } from '@/utils/moneyUtils';
 import { useAppSelector } from '@/store';
+import PlanShareNote from '@apps/runway/components/PlanShareNote';
 import { selectUnmatchedPayDayKey } from '@apps/runway/utils/savedPreview';
 import { useFreeDraw } from '@apps/runway/hooks/useFreeDraw';
 import PriorityMark from '@apps/runway/components/PriorityMark';
@@ -48,7 +49,6 @@ import {
   HOME_CARD_WORDS,
   HOME_WORDS,
   MONEY_CARD_WORDS,
-  CONFIRM_FLOW_WORDS,
 } from '@apps/runway/constants';
 import { CheckAmountBody } from '@apps/runway/screens/home/CheckAmountScreen';
 import { CheckBalanceBody } from '@apps/runway/screens/home/CheckBalanceScreen';
@@ -392,13 +392,11 @@ function FreeToSpendScreen({ onClose }: FreeToSpendScreenProps) {
                 )}
               />
             </p>
-            {unmatchedPayOn !== null && (
-              <p className='text-muted-foreground mt-1 text-sm text-pretty'>
-                {CONFIRM_FLOW_WORDS.notInBankFor(
-                  formatDateOrdinalUTC(unmatchedPayOn),
-                )}
-              </p>
-            )}
+            <PlanShareNote
+              isUnmatched={unmatchedPayOn !== null}
+              payOn={unmatchedPayOn}
+              className='mt-1'
+            />
             {figure.kind === 'unknown' && (
               <Button
                 type='button'

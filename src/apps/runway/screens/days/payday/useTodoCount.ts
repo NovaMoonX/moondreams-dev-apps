@@ -16,6 +16,7 @@ import { usePayDays } from '@apps/runway/screens/days/payday/usePayDays';
 import {
   countOpenTodos,
   getPaydaySteps,
+  getRowShortCents,
   isQuietBillRow,
   omitCardedRows,
   type CardedPayment,
@@ -81,13 +82,16 @@ export function useTodoCount(
       }),
     ),
   );
-  const billIds = useAppSelector((state) =>
+  const billRows = useAppSelector((state) =>
     days
       .flatMap((day) =>
         omitCardedRows(
           getDayTodos(state, context, day, nextPayOn).bills,
           carded,
-        ).map((row) => row.line.itemId),
+        ).map((row) => {
+          const isShort = getRowShortCents(row, nextPayOn, context) > 0;
+          return `${row.line.itemId}:${isShort ? row.payment?.dueOn : 0}`;
+        }),
       )
       .join(),
   );
@@ -119,7 +123,10 @@ export function useTodoCount(
     rows,
     open,
     toPay: toPay === '' ? [] : toPay.split('\n'),
-    billIds: billIds === '' ? [] : billIds.split(','),
+    billRows: (billRows === '' ? [] : billRows.split(',')).map((row) => {
+      const [billId, dueOn] = row.split(':');
+      return { billId, dueOn: Number(dueOn) };
+    }),
   };
 }
 

@@ -66,6 +66,8 @@ import {
   getBackStep,
   getStillToPayNames,
   getPayGaps,
+  getUnsaidGaps,
+  type CardedPayment,
 } from '@apps/runway/utils/paydaySteps';
 import type { ListedDay } from '@apps/runway/engine/depositDays';
 
@@ -120,7 +122,8 @@ function ConfirmedPay({ day }: { day: ListedDay }) {
 /** What the pays left short; a bill with no row of its own on the step comes back as one to draw. */
 function usePayGaps(
   days: readonly ListedDay[],
-  listedBillIds: ReadonlySet<string>,
+  carded: readonly CardedPayment[],
+  billRows: readonly { billId: string; dueOn: number }[],
 ) {
   const { isHidden } = useValuesHidden();
   const records = useAppSelector(
@@ -150,23 +153,35 @@ function usePayGaps(
     short: shortCents,
   }));
   const money = (cents: Cents) => (isHidden ? null : formatCents(cents));
-  const shortBills = gaps.flatMap(({ billId, name, short, dueOn }) =>
-    short > 0 && dueOn !== null ? [{ billId, name, short, dueOn }] : [],
+  const listed = new Set([
+    ...carded.map((entry) => entry.id),
+    ...billRows.map((row) => row.billId),
+  ]);
+  const rows = gaps.flatMap(({ billId, name, short, dueOn }) =>
+    short > 0 && dueOn !== null && !listed.has(billId)
+      ? [{ billId, name, short, dueOn }]
+      : [],
   );
-  const shorts = gaps
-    .filter((gap) => gap.short > 0 && gap.dueOn === null)
-    .map((gap) =>
-      isHidden ? gap.name : `${gap.name} ${formatCents(gap.short)}`,
-    );
+  const shorts = getUnsaidGaps(
+    gaps.filter((gap) => !rows.some((row) => row.billId === gap.billId)),
+    carded,
+    billRows,
+    facts,
+  ).map((gap) =>
+    isHidden ? gap.name : `${gap.name} ${formatCents(gap.short)}`,
+  );
   return {
-    notes: [
-      ...gaps
-        .filter((gap) => gap.covered > 0)
-        .map((gap) => PAYDAY_WORDS.freeCovers(gap.name, money(gap.covered))),
-      ...(shorts.length === 0 ? [] : [PAYDAY_WORDS.stillShort(shorts)]),
-    ],
+    notes: gaps
+      .filter(
+        (gap) =>
+          gap.covered > 0 &&
+          !listed.has(gap.billId) &&
+          !rows.some((row) => row.billId === gap.billId),
+      )
+      .map((gap) => PAYDAY_WORDS.freeCovers(gap.name, money(gap.covered))),
+    shortNote: shorts.length === 0 ? null : PAYDAY_WORDS.stillShort(shorts),
     hasShort: shorts.length > 0,
-    rows: shortBills.filter(({ billId }) => !listedBillIds.has(billId)),
+    rows,
   };
 }
 
@@ -261,6 +276,7 @@ function PaydayWalk({ dayKey, onClose }: PaydayWalkProps) {
   const { user } = useAuth();
   const { addToast } = useToast();
   const { showOnPlan } = useRunwayUrlState();
+  const { isHidden } = useValuesHidden();
   const { today, days: payDays, nextPayOn } = usePayDays(dayKey);
   const progress = useAppSelector(
     (state) => state.runway.plan?.paydaySteps ?? null,
@@ -318,12 +334,10 @@ function PaydayWalk({ dayKey, onClose }: PaydayWalkProps) {
   const { carded } = dueNow;
   const todos = useTodoCount(days, today, nextPayOn, carded);
   const askCount = dueNow.count;
-  const gaps = usePayGaps(
-    days,
-    new Set([...todos.billIds, ...carded.map((entry) => entry.id)]),
-  );
+  const gaps = usePayGaps(days, carded, todos.billRows);
   const isNothingToDo =
-    todos.rows + askCount + gaps.notes.length + gaps.rows.length === 0;
+    todos.rows + askCount + gaps.notes.length + gaps.rows.length === 0 &&
+    !gaps.hasShort;
   const todayCount = todos.open + askCount + gaps.rows.length;
   const toPayNames = getStillToPayNames(todos.toPay, carded, dueNow.pastCards);
   const [isArriving, setIsArriving] = useState(false);
@@ -419,6 +433,24 @@ function PaydayWalk({ dayKey, onClose }: PaydayWalkProps) {
           <div className='space-y-4'>
             {gaps.rows.length > 0 && (
               <ShortBillRows rows={gaps.rows} today={today} />
+            )}
+            {gaps.shortNote !== null && (
+              <p
+                className={join(
+                  'flex items-start gap-1.5 text-sm',
+                  isHidden
+                    ? 'text-muted-foreground'
+                    : 'text-(--runway-warning-ink)',
+                )}
+              >
+                <TriangleAlert
+                  className='mt-0.5 size-3.5 shrink-0'
+                  aria-hidden='true'
+                />
+                <span className='min-w-0'>
+                  <MaskedText>{gaps.shortNote}</MaskedText>
+                </span>
+              </p>
             )}
             {gaps.notes.length > 0 && (
               <div className='text-muted-foreground space-y-1 text-sm'>

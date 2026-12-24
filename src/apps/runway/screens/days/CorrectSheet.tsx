@@ -4,6 +4,7 @@ import { Button, Input } from '@moondreamsdev/dreamer-ui/components';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 
 import AmountHero from '@/components/AmountHero';
+import PlanShareNote from '@apps/runway/components/PlanShareNote';
 import { ActionSection } from '@apps/runway/components/ActionSection';
 import BackLink from '@/components/BackLink';
 import BeforeAfterRow from '@/components/BeforeAfterRow';
@@ -625,14 +626,15 @@ function CorrectSheet({ dayKey, base, onClose }: CorrectSheetProps) {
                   freeAfterCents={covering?.freeAfterCents ?? freeNowCents}
                   freeNowCents={freeNowCents}
                   note={
-                    isPayAwayDrop(
-                      isPayAway,
-                      freeNowCents,
-                      covering?.freeAfterCents ?? freeNowCents,
-                      cover,
-                    )
-                      ? CONFIRM_FLOW_WORDS.notInBank
-                      : null
+                    <PlanShareNote
+                      className='order-last w-full'
+                      isUnmatched={isPayAwayDrop(
+                        isPayAway,
+                        freeNowCents,
+                        covering?.freeAfterCents ?? freeNowCents,
+                        cover,
+                      )}
+                    />
                   }
                   isHidden={isHidden}
                   isDisabled={isSaving}
@@ -739,23 +741,24 @@ function CorrectSheet({ dayKey, base, onClose }: CorrectSheetProps) {
                               </MaskedText>
                             </p>
                           )}
-                          {!isHidden && isPayNoted && (
-                            <p className='text-muted-foreground text-sm'>
-                              {CONFIRM_FLOW_WORDS.notInBank}
-                            </p>
-                          )}
+                          <PlanShareNote
+                            isUnmatched={!isHidden && isPayNoted}
+                          />
                         </>
                       }
                     />
                   )}
-                <BeforeAfterRow
-                  isPrivate
-                  title={DRAFT_WORDS.dayLeft}
-                  before={formatCents(Math.max(0, base.freeToSpendCents))}
-                  after={formatCents(Math.max(0, saving.freeToSpendCents))}
-                  beforeLabel={CORRECT_WORDS.confirmed}
-                  afterLabel={CORRECT_WORDS.corrected}
-                />
+                {Math.max(0, base.freeToSpendCents) !==
+                  Math.max(0, saving.freeToSpendCents) && (
+                  <BeforeAfterRow
+                    isPrivate
+                    title={DRAFT_WORDS.dayLeft}
+                    before={formatCents(Math.max(0, base.freeToSpendCents))}
+                    after={formatCents(Math.max(0, saving.freeToSpendCents))}
+                    beforeLabel={CORRECT_WORDS.confirmed}
+                    afterLabel={CORRECT_WORDS.corrected}
+                  />
+                )}
                 {saving.changes.map((change) => {
                   const effect = [
                     !isKeptFree && Object.hasOwn(back, change.lineId)

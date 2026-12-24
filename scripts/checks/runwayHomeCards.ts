@@ -1544,10 +1544,31 @@ const sentence = (cents: number, drawnCents: number, isHidden = false) =>
     true,
     false,
     false,
-    { names: ['Vet bill'], cents: drawnCents },
+    [{ names: ['Vet bill'], cents: drawnCents }],
   );
 assert.equal(sentence(30_000, 30_000), 'Vet bill needs all of it.');
 assert.equal(sentence(50_000, 30_000), 'Vet bill needs $300.00 of it.');
 assert.equal(sentence(50_000, 30_000, true), 'Vet bill needs money from it.');
+const taking = (isHidden: boolean) =>
+  getMoneySentence(
+    { kind: 'amount', cents: 50_000 },
+    'Jan 2nd',
+    isHidden,
+    true,
+    false,
+    false,
+    [
+      { names: ['Vet bill'], cents: 30_000 },
+      { names: ['Netflix'], cents: 1_600, isSelfPaid: true },
+    ],
+  );
+assert.equal(
+  taking(false),
+  'Vet bill needs $300.00 of it. Netflix may still take $16.00 of it.',
+);
+assert.equal(
+  taking(true),
+  'Vet bill needs money from it. Netflix may still take money from it.',
+);
 
 console.log('Runway Home cards checks passed');
