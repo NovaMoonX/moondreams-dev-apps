@@ -196,8 +196,8 @@ const toTodo = (candidate: Candidate, reach: Reach | undefined) =>
         : { purchaseIds: [...reach.bank.purchaseIds], date: reach.on },
   }) satisfies HolderMoveTodo;
 
-/** Newest first. Only Link sees a transfer arrive; below it a move drops once both accounts' typed balances are dated on or after it. */
-export function getHolderMoveTodos(input: HolderMoveInput): HolderMoveTodo[] {
+/** Every move's bank transfer to make or made, however long ago it was reached. */
+const getAllTodos = (input: HolderMoveInput): HolderMoveTodo[] => {
   const reversals = new Map(
     input.moves.flatMap((move) =>
       move.kind === 'transfer' && move.reversesMoveId
@@ -239,7 +239,7 @@ export function getHolderMoveTodos(input: HolderMoveInput): HolderMoveTodo[] {
     reversalCandidates,
     banks.filter((bank) => !taken.has(bank.id)),
   );
-  const todos = [
+  return [
     ...originals.flatMap((candidate) =>
       reversals.has(candidate.moveId) && !reached.has(candidate.moveId)
         ? []
@@ -249,6 +249,10 @@ export function getHolderMoveTodos(input: HolderMoveInput): HolderMoveTodo[] {
       toTodo(candidate, reversalReached.get(candidate.moveId)),
     ),
   ];
+};
+
+/** The to-dos still listed, newest first. Only Link sees a transfer arrive; below it a move drops once both accounts' typed balances are dated on or after it. */
+export function getHolderMoveTodos(input: HolderMoveInput): HolderMoveTodo[] {
   const typedOn = (accountId: string) =>
     input.accounts.find((account) => account.id === accountId)?.balanceOn ??
     null;
@@ -257,7 +261,7 @@ export function getHolderMoveTodos(input: HolderMoveInput): HolderMoveTodo[] {
     const to = typedOn(todo.route.toAccountId);
     return from !== null && to !== null && from >= todo.date && to >= todo.date;
   };
-  return todos
+  return getAllTodos(input)
     .filter((todo) =>
       todo.reached !== null
         ? input.today - todo.reached.date <= REACHED_DAYS * DAY_MS
@@ -267,7 +271,8 @@ export function getHolderMoveTodos(input: HolderMoveInput): HolderMoveTodo[] {
     .sort((a, b) => b.date - a.date || a.moveId.localeCompare(b.moveId));
 }
 
-export const getReachedBankIds = (
-  todos: readonly HolderMoveTodo[],
-): Set<string> =>
-  new Set(todos.flatMap((todo) => todo.reached?.purchaseIds ?? []));
+/** The purchases of every bank transfer a move has reached, listed or not, so nothing else ever counts them. */
+export const getHolderClaimedIds = (input: HolderMoveInput): Set<string> =>
+  new Set(
+    getAllTodos(input).flatMap((todo) => todo.reached?.purchaseIds ?? []),
+  );

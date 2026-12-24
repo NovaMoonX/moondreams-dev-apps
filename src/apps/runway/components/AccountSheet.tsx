@@ -651,7 +651,39 @@ function AccountSheet({
   };
   const waitingRows = allContentsRows.filter((row) => row.kind === 'waiting');
   const passingRows = allContentsRows.filter((row) => row.kind === 'passing');
-  const moving = [...waitingRows, ...passingRows];
+  const payHops = (movesIn?.moves ?? []).filter(
+    (hop) => hop.fromAccountId === account.id,
+  );
+  // A card's money the payday sends from here is listed as the card's row, not as a waiting one.
+  const payCardRows = allContentsRows.filter(
+    (row) =>
+      row.kind === 'card' &&
+      payHops.some((hop) =>
+        hop.parts.some((part) => part.itemId === row.card?.id),
+      ),
+  );
+  const moving = [...waitingRows, ...payCardRows, ...passingRows];
+  const onlyPayHop =
+    payHops.length === 1 &&
+    payCardRows.length > 0 &&
+    passingRows.length === 0 &&
+    waitingRows.every((row) =>
+      row.doors?.every((door) => door.kind === 'payday'),
+    )
+      ? payHops[0]
+      : null;
+  const getMovingDetail = () => {
+    const toName = (id: string) => ACCOUNT_WORDS.actTo(accountNameOf(id));
+    if (onlyPayHop !== null) {
+      const names = onlyPayHop.parts.map((part) => part.name);
+      return `${joinNames(names)}, ${toName(onlyPayHop.toAccountId)}`;
+    }
+    return moving.length === 1 && biggest.route && waitingRows.length > 0
+      ? [biggest.detail, toName(biggest.route.toAccountId)]
+          .filter(Boolean)
+          .join(', ')
+      : joinNames(moving.map((row) => row.chip ?? row.name));
+  };
   const [biggest] = [...moving].sort((a, b) => b.cents - a.cents);
   const movingCents = moving.reduce((sum, row) => sum + row.cents, 0);
   const getOpenMoving = () => {
@@ -668,22 +700,10 @@ function AccountSheet({
   const openMoving = getOpenMoving();
   const toMove = openMoving
     ? {
-        title: (waitingRows.length > 0
+        title: (waitingRows.length + payCardRows.length > 0
           ? ACCOUNT_WORDS.frontToMove
           : ACCOUNT_WORDS.frontPassing)(formatCents(movingCents)),
-        detail:
-          moving.length === 1 && biggest.route && waitingRows.length > 0
-            ? [
-                biggest.detail,
-                ACCOUNT_WORDS.actTo(
-                  openAccounts.find(
-                    (entry) => entry.id === biggest.route?.toAccountId,
-                  )?.name ?? '',
-                ),
-              ]
-                .filter(Boolean)
-                .join(', ')
-            : joinNames(moving.map((row) => row.chip ?? row.name)),
+        detail: getMovingDetail(),
         open: openMoving,
       }
     : null;
