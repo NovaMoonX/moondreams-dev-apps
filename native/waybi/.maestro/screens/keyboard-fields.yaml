@@ -41,6 +41,8 @@ appId: dev.moondreams.waybi
 - extendedWaitUntil:
     visible: Maple Avenue
     timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 3000
 - assertVisible: Maple Court
 - takeScreenshot: 02-add-place-search
 # Scrolling up by hand with the field still focused stays put: the screen moves to the results once, and never pulls

@@ -1,5 +1,5 @@
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { type LayoutChangeEvent, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { type LayoutChangeEvent, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import {
   KeyboardAvoidingView,
   KeyboardAwareScrollView,
@@ -37,6 +37,8 @@ export function Screen({ children, scroll = true, footer, className, inTabs = fa
   // check again), so it never fights a scroll of ours, and the gap goes back right after, so later typing or the
   // person's own scrolling isn't pulled back.
   const [raisedOffset, setRaisedOffset] = useState<number | null>(null);
+  // TEMPORARY (#1844): what the folded phone check measures; taken out before merge.
+  const [probe, setProbe] = useState('none');
   const lowerTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => clearTimeout(lowerTimer.current ?? undefined), []);
   const baseOffset = (footer ? footerHeight : 0) + FOOTER_GAP;
@@ -44,7 +46,9 @@ export function Screen({ children, scroll = true, footer, className, inTabs = fa
     (fieldHeight: number) => {
       const visible = windowHeight - KeyboardController.state().height;
       const offset = visible - (insets.top + TOP_ROOM + fieldHeight);
+      if (__DEV__) setProbe(`asked h=${Math.round(fieldHeight)} off=${Math.round(offset)}`);
       if (offset <= baseOffset) return;
+      if (__DEV__) setProbe(`raise h=${Math.round(fieldHeight)} kb=${Math.round(KeyboardController.state().height)} win=${Math.round(windowHeight)} top=${Math.round(insets.top)} off=${Math.round(offset)} base=${baseOffset}`);
       setRaisedOffset(offset);
       clearTimeout(lowerTimer.current ?? undefined);
       lowerTimer.current = setTimeout(() => setRaisedOffset(null), LOWER_AFTER_MS);
@@ -78,6 +82,7 @@ export function Screen({ children, scroll = true, footer, className, inTabs = fa
             {content}
           </KeyboardAvoidingView>
         )}
+        {__DEV__ ? <Text testID='screen-probe' accessibilityLabel={`probe ${probe}`} style={styles.probe}>{probe}</Text> : null}
         {footer ? <StickyFooter onLayout={(event) => setFooterHeight(event.nativeEvent.layout.height)}>{footer}</StickyFooter> : null}
       </View>
     </ScreenScroll.Provider>
@@ -124,4 +129,4 @@ export function useBringToTop() {
   return { onLayout, bringToTop };
 }
 
-const styles = StyleSheet.create({ grow: { flexGrow: 1 } });
+const styles = StyleSheet.create({ grow: { flexGrow: 1 }, probe: { position: 'absolute', top: 0, left: 0, fontSize: 1, opacity: 0.01 } });
