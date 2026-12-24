@@ -3,8 +3,7 @@ import { type LayoutChangeEvent, StyleSheet, Text, useWindowDimensions, View } f
 import {
   KeyboardAvoidingView,
   KeyboardAwareScrollView,
-  KeyboardController,
-  KeyboardEvents,
+  useReanimatedKeyboardAnimation,
 } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -42,20 +41,26 @@ export function Screen({ children, scroll = true, footer, className, inTabs = fa
   const lowerTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => clearTimeout(lowerTimer.current ?? undefined), []);
   const baseOffset = (footer ? footerHeight : 0) + FOOTER_GAP;
+  // The keyboard's height as the library animates it (negative while it is up). Its events are what the library's own
+  // scrolling runs on; the plain show and hide events stayed silent on CI's folded phone.
+  const { height: keyboardMove } = useReanimatedKeyboardAnimation();
+  const keyboardHeight = useCallback(() => Math.abs(keyboardMove.value), [keyboardMove]);
   const raise = useCallback(
     (fieldHeight: number) => {
-      const visible = windowHeight - KeyboardController.state().height;
-      const offset = visible - (insets.top + TOP_ROOM + fieldHeight);
-      if (__DEV__) setProbe(`asked h=${Math.round(fieldHeight)} off=${Math.round(offset)}`);
+      const keyboard = Math.abs(keyboardMove.value);
+      const offset = windowHeight - keyboard - (insets.top + TOP_ROOM + fieldHeight);
+      if (__DEV__) setProbe(`raise h=${Math.round(fieldHeight)} kb=${Math.round(keyboard)} win=${Math.round(windowHeight)} top=${Math.round(insets.top)} off=${Math.round(offset)} base=${baseOffset}`);
       if (offset <= baseOffset) return;
-      if (__DEV__) setProbe(`raise h=${Math.round(fieldHeight)} kb=${Math.round(KeyboardController.state().height)} win=${Math.round(windowHeight)} top=${Math.round(insets.top)} off=${Math.round(offset)} base=${baseOffset}`);
       setRaisedOffset(offset);
       clearTimeout(lowerTimer.current ?? undefined);
       lowerTimer.current = setTimeout(() => setRaisedOffset(null), LOWER_AFTER_MS);
     },
-    [windowHeight, insets.top, baseOffset],
+    [windowHeight, insets.top, baseOffset, keyboardMove],
   );
-  const scrollValue = useMemo(() => ({ raise: scroll ? raise : null }), [scroll, raise]);
+  const scrollValue = useMemo(
+    () => ({ raise: scroll ? raise : null, keyboardHeight, note: __DEV__ ? setProbe : undefined }),
+    [scroll, raise, keyboardHeight],
+  );
   // With a footer, the content ends where the footer starts; without one, above the home indicator or the tab bar.
   const endPadding = footer ? footerHeight : inTabs ? 0 : insets.bottom;
   const sides = { paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right };
@@ -89,7 +94,11 @@ export function Screen({ children, scroll = true, footer, className, inTabs = fa
   );
 }
 
-const ScreenScroll = createContext<{ raise: ((fieldHeight: number) => void) | null }>({ raise: null });
+const ScreenScroll = createContext<{
+  raise: ((fieldHeight: number) => void) | null;
+  keyboardHeight: () => number;
+  note?: (text: string) => void;
+}>({ raise: null, keyboardHeight: () => 0 });
 
 /** Room left above a field brought to the top, so the row above it still peeks out. */
 const TOP_ROOM = 12;
@@ -107,25 +116,23 @@ const LOWER_AFTER_MS = 800;
  * `scroll={false}`.
  */
 export function useBringToTop() {
-  const { raise } = useContext(ScreenScroll);
+  const { raise, keyboardHeight, note } = useContext(ScreenScroll);
   const height = useRef<number | null>(null);
   const onLayout = useCallback((event: LayoutChangeEvent) => {
     height.current = event.nativeEvent.layout.height;
   }, []);
   const bringToTop = useCallback(() => {
-    const go = () => {
-      if (raise && height.current !== null) raise(height.current);
+    note?.(`called h=${height.current} raise=${raise ? 'yes' : 'no'} kb=${Math.round(keyboardHeight())}`);
+    if (!raise) return;
+    // Until the keyboard is up there's no height to measure against, so look again every tenth of a second for up
+    // to two seconds.
+    let tries = 0;
+    const attempt = () => {
+      if (height.current !== null && keyboardHeight() > 0) return raise(height.current);
+      if (++tries < 20) setTimeout(attempt, 100);
     };
-    // Before the keyboard is up there's no keyboard height to measure against, so wait for it. The keyboard
-    // library's own events, not React Native's Keyboard: with the library handling the keyboard on Android, React
-    // Native's events can stay silent.
-    if (KeyboardController.isVisible()) return go();
-    const shown = KeyboardEvents.addListener('keyboardDidShow', () => {
-      shown.remove();
-      go();
-    });
-    setTimeout(() => shown.remove(), 2000);
-  }, [raise]);
+    attempt();
+  }, [raise, keyboardHeight, note]);
   return { onLayout, bringToTop };
 }
 
