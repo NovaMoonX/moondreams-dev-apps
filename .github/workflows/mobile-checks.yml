@@ -63,6 +63,7 @@ jobs:
       - run: npm run map-reads:check
       # The map frames everyone in the circle on show, clear of the people sheet, and stops once the person moves it.
       - run: npm run map-frame:check
+      - run: npm run pin-piles:check
       # Open in maps hands another app the spot and a place or time label, never the person's name; shop names wait for street level.
       - run: npm run open-in-maps:check
       # Where Waybi opens: the welcome on a fresh install, sign-in after it, home when signed in; every guard names its redirect.

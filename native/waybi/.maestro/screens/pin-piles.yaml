@@ -1,0 +1,22 @@
+# Pins on top of each other (Nova, Dec 23: "how do we handle pins that are overlapped?"): the test person stands at
+# Kai's spot, so the map shows one pile pin with a 2 on it instead of one pin hiding the other. Zooming can't pull
+# them apart, so a tap on the pile opens it out into a ring, one pin each. Android draws pins as pictures outside what
+# Maestro can read, so the pictures are the check; the tap lands where the map centers a single spot with the list in
+# the middle (src/map/frame.ts), which is where the pile sits.
+appId: dev.moondreams.waybi
+---
+- runFlow: lib/start.yaml
+- runScript: lib/45-pile.js
+- extendedWaitUntil:
+    visible:
+      id: map-screen
+    timeout: 30000
+- extendedWaitUntil:
+    visible: Kai
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: 01-pile
+- tapOn:
+    point: 50%, 27%
+- waitForAnimationToEnd
+- takeScreenshot: 02-pile-opened
