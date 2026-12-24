@@ -5499,7 +5499,10 @@ export const ACCOUNT_WORDS = {
   inAccounts: 'In your accounts',
   onItsWay: (amount: string) => `${amount} on its way to a card`,
   notCounted: (amount: string) => `${amount} not counted`,
-  isAllMoney: (amount: string) => `All your money: ${amount}`,
+  isAllMoney: (amount: string, after: string) =>
+    after === ''
+      ? `All your money: ${amount}`
+      : `All your money: ${amount} after ${after}`,
   allMoneyBar: 'Your money by account',
   count: (count: number) => (count === 1 ? '1 account' : `${count} accounts`),
   pullsFrom: 'Cards and bills pull from it',
@@ -6662,7 +6665,6 @@ export const PAIR_WORDS = {
     'Into your own account? Leave it waiting. Runway offers to match it on arrival.',
   moveWaitsSkip:
     'Into your own account? Tap Skip for now. Runway offers to match it on arrival.',
-  heldTitle: 'This looks like a move between your accounts',
   heldIn: (amount: string, into: string, day: string, from: string) =>
     `${amount} already arrived in ${into} on ${day}. They pair once ${from} clears this one.`,
   cardWhichTitle: (card: string | null, from: string | null) =>
@@ -6735,6 +6737,13 @@ export const MEMORY_WORDS = {
   forgetConfirm: 'Forget it',
   forgotten: 'Forgotten',
   failed: 'That was not forgotten.',
+} as const;
+
+// A phone this short has no room for the floating add pill at rest, so an icon button in the flow stands in.
+export const SHORT_PHONE_CLASS = {
+  onlyShort: 'hidden [@media(max-height:700px)]:inline-flex',
+  onlyTall: '[@media(max-height:700px)]:hidden',
+  tighter: '[@media(max-height:700px)]:space-y-3',
 } as const;
 
 /** The day the bank debug log began keeping what each sync sent; nothing before it was recorded. */

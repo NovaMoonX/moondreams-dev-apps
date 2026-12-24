@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { Button } from '@moondreamsdev/dreamer-ui/components';
+import { join } from '@moondreamsdev/dreamer-ui/utils';
 import {
   ArrowLeftRight,
   Layers,
@@ -39,6 +41,7 @@ import {
   PAIR_WORDS,
   RULE_WORDS,
   RUNWAY_SEARCH_THRESHOLD,
+  SHORT_PHONE_CLASS,
   SPEND_WORDS,
 } from '@apps/runway/constants';
 import PurchaseForm from '@apps/runway/forms/PurchaseForm';
@@ -212,6 +215,9 @@ function SpendScreen() {
     periodFor === range.key ||
     (recentFrom !== null && range.from >= recentFrom);
   const areDoorsReady = isLoaded && isPeriodReady && isRulesLoaded;
+  const unmatchedCount = bankMoves.filter((purchase) =>
+    isLongUnmatched(purchase, today),
+  ).length;
   const doors = !areDoorsReady
     ? []
     : [
@@ -251,15 +257,15 @@ function SpendScreen() {
                 short: 'moves',
                 icon: <ArrowLeftRight />,
                 label: PAIR_WORDS.doorTitle,
-                subtitle: PAIR_WORDS.waitingCount(pairCount),
+                subtitle:
+                  unmatchedCount > 0
+                    ? PAIR_WORDS.notMatched(unmatchedCount)
+                    : PAIR_WORDS.waitingCount(pairCount),
                 onClick: () => openView('accountMoves'),
               },
             ]
           : []),
       ];
-  const unmatchedCount = bankMoves.filter((purchase) =>
-    isLongUnmatched(purchase, today),
-  ).length;
   const rulesNeedLine =
     homelessCount > 0 && isTrackingLevel(level)
       ? RULE_WORDS.doorNeedsHome(homelessCount)
@@ -300,6 +306,7 @@ function SpendScreen() {
       ? SPEND_FILTER_WORDS.toPay
       : SPEND_FILTER_WORDS.inFree;
   };
+  const openForm = () => setFormKey((current) => (current ?? 0) + 1);
   const resetPaging = () => setShown(SPEND_PAGE_SIZE);
 
   const kindCounts = SPEND_KINDS.reduce<Record<SpendKind, number>>(
@@ -653,7 +660,7 @@ function SpendScreen() {
       );
     }
     return (
-      <div className='space-y-4'>
+      <div className={join('space-y-4', SHORT_PHONE_CLASS.tighter)}>
         <div>
           <p className='text-muted-foreground text-xs'>
             {kindId === 'moneyIn' && SPEND_FILTER_WORDS.cameIn}
@@ -846,14 +853,36 @@ function SpendScreen() {
   };
 
   return (
-    <div className='space-y-4'>
-      <SectionHeader title={SPEND_WORDS.title} action={periodChip} />
-      {getBody()}
-      <FloatingAction
-        label={SPEND_WORDS.newPurchase}
-        icon={<ShoppingBag className='h-5 w-5' aria-hidden='true' />}
-        onClick={() => setFormKey((current) => (current ?? 0) + 1)}
+    <div className={join('space-y-4', SHORT_PHONE_CLASS.tighter)}>
+      <SectionHeader
+        title={SPEND_WORDS.title}
+        action={
+          <div className='flex items-center gap-2'>
+            {periodChip}
+            <Button
+              type='button'
+              size='stripped'
+              rounded='full'
+              aria-label={SPEND_WORDS.newPurchase}
+              className={join(
+                'h-10 w-10 shrink-0',
+                SHORT_PHONE_CLASS.onlyShort,
+              )}
+              onClick={openForm}
+            >
+              <ShoppingBag className='h-5 w-5' aria-hidden='true' />
+            </Button>
+          </div>
+        }
       />
+      {getBody()}
+      <div className={SHORT_PHONE_CLASS.onlyTall}>
+        <FloatingAction
+          label={SPEND_WORDS.newPurchase}
+          icon={<ShoppingBag className='h-5 w-5' aria-hidden='true' />}
+          onClick={openForm}
+        />
+      </div>
       {isDoorsOpen && (
         <FormSheet
           isOpen

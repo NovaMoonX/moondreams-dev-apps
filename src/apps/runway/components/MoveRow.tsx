@@ -67,6 +67,14 @@ function MoveRow({
       hasBankBalance(target, state.runway.accountBalances),
   );
 
+  // A bill that left after the balance was typed makes its sum disagree with the row, so it isn't told then.
+  const isBalanceTold =
+    move !== null &&
+    move.balanceCents !== null &&
+    (view.parts.some((part) => part.finalName !== to) ||
+      move.moveCents === view.cents ||
+      move.moveCents === view.cents - movedCents);
+
   return (
     <li>
       <ul>
@@ -114,33 +122,35 @@ function MoveRow({
               </MaskedText>
             </p>
           )}
-          <div className='space-y-2'>
-            <h3 className='text-muted-foreground text-sm font-medium'>
-              {ACCOUNT_MOVE_WORDS.partsHeading}
-            </h3>
-            <ul className='border-border divide-border bg-card divide-y rounded-2xl border'>
-              {view.parts.map((part, index) => (
-                <li
-                  key={`${part.name}:${part.finalName}:${index}`}
-                  className='flex items-start justify-between gap-3 p-3'
-                >
-                  <span className='min-w-0'>
-                    <span className='block font-medium break-words'>
-                      {part.name}
+          {view.parts.length > 0 && (
+            <div className='space-y-2'>
+              <h3 className='text-muted-foreground text-sm font-medium'>
+                {ACCOUNT_MOVE_WORDS.partsHeading}
+              </h3>
+              <ul className='border-border divide-border bg-card divide-y rounded-2xl border'>
+                {view.parts.map((part, index) => (
+                  <li
+                    key={`${part.name}:${part.finalName}:${index}`}
+                    className='flex items-start justify-between gap-3 p-3'
+                  >
+                    <span className='min-w-0'>
+                      <span className='block font-medium break-words'>
+                        {part.name}
+                      </span>
+                      <span className='text-muted-foreground block text-sm'>
+                        {part.dueOn !== null &&
+                          `${formatDateOrdinalUTC(part.dueOn)} · `}
+                        {ACCOUNT_MOVE_WORDS.endsIn(part.finalName)}
+                      </span>
                     </span>
-                    <span className='text-muted-foreground block text-sm'>
-                      {part.dueOn !== null &&
-                        `${formatDateOrdinalUTC(part.dueOn)} · `}
-                      {ACCOUNT_MOVE_WORDS.endsIn(part.finalName)}
+                    <span className='shrink-0 font-semibold tabular-nums'>
+                      <SensitiveValue>{formatCents(part.cents)}</SensitiveValue>
                     </span>
-                  </span>
-                  <span className='shrink-0 font-semibold tabular-nums'>
-                    <SensitiveValue>{formatCents(part.cents)}</SensitiveValue>
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </div>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
           <div className='border-border bg-card space-y-2 rounded-2xl border p-3'>
             <span className='text-muted-foreground block text-sm'>
               {view.code === null
@@ -162,13 +172,13 @@ function MoveRow({
             />
             {ACCOUNT_MOVE_WORDS.tickLabel}
           </label>
-          {move !== null && (
+          {move !== null && (move.balanceCents === null || isBalanceTold) && (
             <p className='text-muted-foreground text-sm'>
-              {move.balanceCents !== null && balanceDate !== null ? (
+              {isBalanceTold && balanceDate !== null ? (
                 <MaskedText>
                   {ACCOUNT_MOVE_WORDS.freshBalance(
                     to,
-                    formatCents(move.balanceCents),
+                    formatCents(move.balanceCents ?? 0),
                     formatDateOrdinalUTC(balanceDate),
                     formatCents(move.moveCents),
                     formatCents(move.pullsCents),

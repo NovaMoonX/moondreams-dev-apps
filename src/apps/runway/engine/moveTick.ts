@@ -184,6 +184,10 @@ export interface DayMoveContext {
   /** Each bill due inside the day's window and not paid by a card, with the account it says it is paid from. */
   windowBillPayFrom: ReadonlyMap<string, string | null>;
   cardMoves?: readonly CardMoveInput[];
+  /** Every bill, paid or not: what the payday asked before any of them left. */
+  askedBills: MoveBillInput[];
+  /** Cash that has left an account: bills paid or past their day, and card payments marked. */
+  pulls: { accountId: string | null; on: DateOnly; cents: Cents }[];
 }
 
 /** What one confirmed day's moves are worked out from; null when the day is not confirmed. */
@@ -204,25 +208,49 @@ export function getDayMoveContext(
   const payLineVersions = input.versions.filter(
     (version): version is PayLineVersion => version.kind === 'payLine',
   );
-  const bills = Object.entries(input.billPayments).flatMap(
-    ([billId, payments]): MoveBillInput[] =>
+  const billRows = Object.entries(input.billPayments).flatMap(
+    ([billId, payments]) =>
       payments.flatMap((payment) => {
         const version = resolveVersion(billVersions, billId, payment.dueOn);
-        return payment.paid === null && version
-          ? [
-              {
-                id: billId,
-                name: version.payload.name,
-                dueOn: payment.payOn,
-                cents: payment.totalCents,
-                paidByCardId: isTrack
-                  ? (version.payload.paidByCardId ?? null)
-                  : null,
-                accountId: version.payload.accountId ?? null,
-              },
-            ]
-          : [];
+        if (!version) return [];
+        const bill: MoveBillInput = {
+          id: billId,
+          name: version.payload.name,
+          dueOn: payment.payOn,
+          cents: payment.totalCents,
+          paidByCardId: isTrack ? (version.payload.paidByCardId ?? null) : null,
+          accountId: version.payload.accountId ?? null,
+        };
+        return [{ bill, paid: payment.paid }];
       }),
+  );
+  const bills = billRows.flatMap((row) => (row.paid ? [] : [row.bill]));
+  const billPulls = billRows.flatMap(({ bill, paid }) => {
+    if (bill.paidByCardId !== null || paid?.cardId) return [];
+    if (!paid && bill.dueOn >= today) return [];
+    return [
+      {
+        accountId: bill.accountId,
+        on: paid?.paidOn ?? bill.dueOn,
+        cents: paid?.amountCents ?? bill.cents,
+      },
+    ];
+  });
+  const reversed = new Set(input.moves.map((move) => move.reversesMoveId));
+  const cardPulls = input.moves.flatMap((move) =>
+    move.kind === 'cardPayment' &&
+    move.reversesMoveId === null &&
+    !reversed.has(move.id)
+      ? [
+          {
+            accountId:
+              input.allCards.find((card) => card.id === move.refId)
+                ?.payFromAccountId ?? null,
+            on: move.date,
+            cents: move.payload.amountCents,
+          },
+        ]
+      : [],
   );
   const windowDays = Math.ceil((end - start) / DAY_MS);
   const listedCards = getListedCards(input.allCards, input.reserveByCard);
@@ -266,6 +294,8 @@ export function getDayMoveContext(
     bills,
     cards,
     cardMoves: input.cardMoves,
+    askedBills: billRows.map((row) => row.bill),
+    pulls: [...billPulls, ...cardPulls],
     windowBillPayFrom: new Map(
       bills
         .filter(

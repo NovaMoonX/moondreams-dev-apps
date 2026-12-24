@@ -152,11 +152,13 @@ const getEntryWindow = (
 const selectSplitOfDay = (state: RootState, _today: number, dayKey: string) =>
   selectEffectiveSplit(state, dayKey);
 
-const selectDayWindow = (state: RootState, today: number, dayKey: string) => {
-  const listed = selectListedDays(state, today);
-  const entry = listed.confirmed.find((day) => day.dayKey === dayKey);
-  return entry ? getEntryWindow(listed, entry) : null;
-};
+const selectDayWindow = createSelector(
+  [selectListedDays, selectDayKey],
+  (listed, dayKey) => {
+    const entry = listed.confirmed.find((day) => day.dayKey === dayKey);
+    return entry ? getEntryWindow(listed, entry) : null;
+  },
+);
 
 /**
  * The transfers one confirmed pay asks for, hop by hop with their codes, and what stays in the account it landed in;

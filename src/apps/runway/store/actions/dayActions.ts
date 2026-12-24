@@ -650,10 +650,17 @@ export async function correctDay(
     const kept = keepTicks(ticks, sealedPayload.changes);
     const byHand = day.handDoneLineIds ?? [];
     const keptByHand = keepTicks(byHand, sealedPayload.changes);
-    if (kept.length !== ticks.length || keptByHand.length !== byHand.length) {
+    const undone = day.handUndoneLineIds ?? [];
+    const keptUndone = keepTicks(undone, sealedPayload.changes);
+    if (
+      kept.length !== ticks.length ||
+      keptByHand.length !== byHand.length ||
+      keptUndone.length !== undone.length
+    ) {
       transaction.update(ref, {
         doneLineIds: kept,
         handDoneLineIds: keptByHand,
+        handUndoneLineIds: keptUndone,
       });
     }
   }).catch((error: unknown) => {

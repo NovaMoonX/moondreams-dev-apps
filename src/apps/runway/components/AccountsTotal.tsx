@@ -38,20 +38,18 @@ function AccountsTotal({ accounts, onOpen }: AccountsTotalProps) {
       .filter((account) => !account.countedTowardTotal)
       .reduce((sum, account) => sum + (account.balanceCents ?? 0), 0);
     const causes = [
-      { cents: pendingCents, words: ACCOUNT_WORDS.stillPending },
+      { cents: pendingCents, words: ACCOUNT_WORDS.pendingAmount },
       { cents: startedOutCents, words: ACCOUNT_WORDS.onItsWay },
       { cents: notCountedCents, words: ACCOUNT_WORDS.notCounted },
     ].filter((cause) => cause.cents > 0);
     const explained = causes.reduce((sum, cause) => sum + cause.cents, 0);
-    const all = ACCOUNT_WORDS.isAllMoney(formatCents(allCents));
-    return explained === totalCents - allCents
-      ? [
-          causes
+    const after =
+      explained === totalCents - allCents
+        ? causes
             .map((cause) => cause.words(formatCents(cause.cents)))
-            .join(', '),
-          all,
-        ].join(' · ')
-      : all;
+            .join(', ')
+        : '';
+    return ACCOUNT_WORDS.isAllMoney(formatCents(allCents), after);
   };
   const joinLine = getJoinLine();
   return (

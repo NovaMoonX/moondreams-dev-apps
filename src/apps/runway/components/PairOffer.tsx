@@ -176,7 +176,6 @@ function PairOffer({
   if (offered.length === 0 && heldIn) {
     return (
       <div className='space-y-2'>
-        <p className='text-sm font-medium'>{PAIR_WORDS.heldTitle}</p>
         <p className='text-muted-foreground text-sm'>
           {mask(
             PAIR_WORDS.heldIn(

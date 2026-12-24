@@ -67,9 +67,11 @@ interface MoneyCardProps {
   rangeNote: string | null;
   /** The walk ahead, once ready: what decides whether the line may say all is covered. */
   lookahead: Lookahead | null;
+  /** Drawn at the figure's top right. */
+  action?: ReactNode;
 }
 
-function MoneyCard({ today, rangeNote, lookahead }: MoneyCardProps) {
+function MoneyCard({ today, rangeNote, lookahead, action }: MoneyCardProps) {
   const { isAllCovered, isBeforeFirstPay } = useIsAllCovered(today, lookahead);
   const isBankBacked = useAppSelector(selectDrawnBankBacking).isBacked;
   const balances = useAppSelector(selectBalances);
@@ -147,7 +149,7 @@ function MoneyCard({ today, rangeNote, lookahead }: MoneyCardProps) {
         value={isOther ? 'other' : 'free'}
         onChange={(next) => setIsOther(next === 'other')}
       />
-      <div className='px-1'>
+      <div className='relative px-1'>
         {!isOther ? (
           getFree()
         ) : isPlan ? (
@@ -160,6 +162,8 @@ function MoneyCard({ today, rangeNote, lookahead }: MoneyCardProps) {
             }
           />
         )}
+        {/* Over the label's line, so the figure keeps the card's whole width. */}
+        <div className='absolute -top-1 right-1'>{action}</div>
       </div>
       {isAddingBalance && (
         <StartingAmountsSheet

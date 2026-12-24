@@ -519,4 +519,260 @@ function checkOnce(seed: number) {
 }
 Array.from({ length: 4000 }, (_, at) => at + 1).forEach(checkOnce);
 
+/** One payday walked through time (moves, bills paid or passing, balances typed, unmatching) against what B truly lacks. */
+function checkTimeline(seed: number, isChain: boolean) {
+  const next = seeded(seed);
+  const ids = isChain ? ['b', 'b', 'c'] : ['b', 'b', 'b'];
+  const bills = ids.slice(0, 1 + next(2) + (isChain ? 1 : 0)).map((to, at) => ({
+    id: `bill${at}`,
+    to: isChain && at === 0 ? 'c' : to,
+    dueOn: payOn + next(14) * DAY,
+    cents: (1 + next(12)) * 5_000,
+    paidOn: null as number | null,
+  }));
+  const startB = next(3) === 0 ? (1 + next(8)) * 5_000 : 0;
+  const world = {
+    day: 0,
+    phase: startB > 0 ? 1 : 0,
+    typed: {
+      b: startB > 0 ? { cents: startB, on: payOn } : null,
+      c: null as { cents: number; on: number } | null,
+    } as Record<string, { cents: number; on: number } | null>,
+    truth: { a: 0, b: startB, c: 0 } as Record<string, number>,
+    moves: [] as { entry: MatchedPair; from: string; to: string }[],
+    canUnmatch: false,
+    log: [] as string[],
+  };
+  const today = () => payOn + world.day * DAY;
+  const pull = (bill: (typeof bills)[number]) => {
+    world.truth[bill.to] = Math.max(0, world.truth[bill.to] - bill.cents);
+  };
+  const passDay = () => {
+    bills
+      .filter((bill) => bill.paidOn === null && bill.dueOn === today())
+      .forEach(pull);
+    world.day += 1;
+    world.phase = 0;
+    world.canUnmatch = false;
+  };
+  const enter = (phase: number) => {
+    if (world.phase > phase) passDay();
+    world.phase = phase;
+    world.canUnmatch = false;
+  };
+  const read = () => {
+    const dayInput: DayMovesInput = {
+      ...input,
+      today: today(),
+      versions: [
+        version('payLine', 'pay', { name: 'Pay', accountId: 'a' }),
+        ...bills.map((bill) =>
+          version('bill', bill.id, {
+            name: bill.id,
+            paidByCardId: null,
+            accountId: bill.to,
+          }),
+        ),
+      ],
+      billPayments: Object.fromEntries(
+        bills.map((bill) => [
+          bill.id,
+          [
+            {
+              ...payment(bill.dueOn, bill.cents),
+              paid:
+                bill.paidOn === null
+                  ? null
+                  : {
+                      paidOn: bill.paidOn,
+                      amountCents: bill.cents,
+                      cardId: null,
+                    },
+            } as unknown as BillPayment,
+          ],
+        ]),
+      ),
+      accounts: input.accounts.map((entry) => ({
+        ...entry,
+        balanceCents: world.typed[entry.id]?.cents ?? null,
+        balanceOn: world.typed[entry.id]?.on ?? null,
+      })),
+    };
+    const pairs = world.moves.map((move) => move.entry);
+    const plan = planOf(dayInput, {
+      pairs,
+      routes: isChain ? routes : [{ fromAccountId: 'a', toAccountId: 'b' }],
+    });
+    const moved = getMovedByLine(
+      pairs,
+      [{ ...payday, hops: plan.transfers }],
+      new Set(),
+    );
+    const done = getDoneLines({
+      dayKey: 'd1',
+      lists: { doneLineIds: [], handDoneLineIds: [], handUndoneLineIds: [] },
+      hops: plan.transfers,
+      moved,
+      recorded: new Set(),
+    });
+    return (to: string) => {
+      const hop = plan.transfers.find((entry) => entry.toAccountId === to);
+      const sent = hop ? (moved.get(toTickRef('d1', hop.lineId)) ?? 0) : 0;
+      return {
+        isDrawn: hop !== undefined,
+        isDone: hop !== undefined && done.has(hop.lineId),
+        left: hop ? Math.max(0, hop.cents - sent) : 0,
+        sent,
+      };
+    };
+  };
+  const owed = (to: string) =>
+    bills
+      .filter(
+        (bill) =>
+          bill.to === to && bill.paidOn === null && bill.dueOn >= today(),
+      )
+      .reduce((sum, bill) => sum + bill.cents, 0);
+  const check = () => {
+    const tag = `seed ${seed} chain ${isChain}\n${world.log.join('\n')}`;
+    const lineOf = read();
+    const needB = Math.max(0, owed('b') - world.truth.b);
+    const lineB = lineOf('b');
+    assert.equal(lineB.left, needB, `B asks what it lacks: ${tag}`);
+    assert.equal(lineB.isDone, needB === 0 && lineB.sent > 0, `B done: ${tag}`);
+    const isMovedInWindow = world.moves.some(
+      (move) => move.to === 'b' && move.entry.into.date < payOn + 14 * DAY,
+    );
+    assert.ok(!isMovedInWindow || lineB.isDrawn, `a move stays drawn: ${tag}`);
+    if (!isChain) {
+      return;
+    }
+    const needC = Math.max(0, owed('c') - world.truth.c);
+    const spareC = Math.max(0, world.truth.c - owed('c'));
+    const lineC = lineOf('c');
+    assert.ok(
+      lineC.left >= needC + Math.max(0, needB - spareC),
+      `C asks at least what is lacked: ${tag}`,
+    );
+    assert.ok(lineC.left <= needC + needB, `C asks no more: ${tag}`);
+    assert.ok(
+      !lineC.isDone || (needC === 0 && needB <= spareC),
+      `C not done while short: ${tag}`,
+    );
+  };
+  const steps = [
+    () => {
+      enter(0);
+      const lineOf = read();
+      const to = isChain && next(2) === 0 ? 'c' : 'b';
+      const from = isChain && to === 'b' ? 'c' : 'a';
+      const asked = lineOf(to).left;
+      const wanted =
+        next(2) === 0 && asked > 0 ? asked : (1 + next(12)) * 5_000;
+      const cents = from === 'c' ? Math.min(wanted, world.truth.c) : wanted;
+      if (cents === 0) return;
+      world.moves.push({
+        entry: pair(`m${world.log.length}`, from, to, cents, today()),
+        from,
+        to,
+      });
+      if (from !== 'a') world.truth[from] -= cents;
+      world.truth[to] += cents;
+      world.canUnmatch = true;
+      world.log.push(`day ${world.day} move ${from}>${to} ${cents}`);
+    },
+    () => {
+      enter(1);
+      const id = isChain && next(2) === 0 ? 'c' : 'b';
+      world.typed[id] = { cents: world.truth[id], on: today() };
+      world.log.push(`day ${world.day} typed ${id} ${world.truth[id]}`);
+    },
+    () => {
+      const open = bills.filter(
+        (bill) => bill.paidOn === null && bill.dueOn >= today(),
+      );
+      if (open.length === 0) return;
+      enter(2);
+      const still = bills.filter(
+        (bill) => bill.paidOn === null && bill.dueOn >= today(),
+      );
+      if (still.length === 0) return;
+      const bill = still[next(still.length)];
+      bill.paidOn = today();
+      pull(bill);
+      world.log.push(`day ${world.day} paid ${bill.id}`);
+    },
+    () => {
+      passDay();
+      world.log.push('next day');
+    },
+    () => {
+      if (!world.canUnmatch) return;
+      const move = world.moves.pop();
+      if (!move) return;
+      if (move.from !== 'a')
+        world.truth[move.from] -= move.entry.into.amountCents;
+      world.truth[move.to] += move.entry.into.amountCents;
+      world.canUnmatch = false;
+      world.log.push('unmatched');
+    },
+  ];
+  world.log.push(
+    bills
+      .map((b) => `${b.id} ${b.to} ${(b.dueOn - payOn) / DAY} ${b.cents}`)
+      .join(', ') + ` start ${startB}`,
+  );
+  Array.from({ length: 14 }).forEach(() => {
+    steps[next(steps.length)]();
+    check();
+  });
+}
+/** Rent pulls after half the ask was moved: the move covers none of the phone bill that is left. */
+function checkRentThenPhone(phoneCents: number) {
+  const bills = [
+    { id: 'rent', dueOn: payOn + 4 * DAY, cents: 50_000 },
+    { id: 'phone', dueOn: payOn + 11 * DAY, cents: phoneCents },
+  ];
+  const plan = planOf(
+    {
+      ...input,
+      today: payOn + 6 * DAY,
+      versions: [
+        input.versions[0],
+        ...bills.map((bill) =>
+          version('bill', bill.id, {
+            name: bill.id,
+            paidByCardId: null,
+            accountId: 'b',
+          }),
+        ),
+      ],
+      billPayments: Object.fromEntries(
+        bills.map((bill) => [bill.id, [payment(bill.dueOn, bill.cents)]]),
+      ),
+    },
+    {
+      routes: [{ fromAccountId: 'a', toAccountId: 'b' }],
+      pairs: [pair('half', 'a', 'b', 50_000, payOn + DAY)],
+    },
+  );
+  assert.deepEqual(
+    plan.transfers.map((hop) => hop.cents),
+    [50_000 + phoneCents],
+    `rent then a ${phoneCents} phone bill`,
+  );
+  assert.deepEqual(
+    plan.transfers[0].parts.map((part) => part.cents),
+    [phoneCents, 50_000],
+    'what it is for adds up to the row',
+  );
+}
+[60_000, 6_000].forEach(checkRentThenPhone);
+Array.from({ length: 4000 }, (_, at) => at + 1).forEach((seed) =>
+  checkTimeline(seed, false),
+);
+Array.from({ length: 4000 }, (_, at) => at + 1).forEach((seed) =>
+  checkTimeline(seed, true),
+);
+
 console.log('runwayTransferTick: all checks passed');
