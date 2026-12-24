@@ -210,6 +210,28 @@ export const getSentOnCents = (
   movedOutCents: number,
 ) => Math.max(0, Math.min(-restCents, incomingCents, movedOutCents));
 
+/** The parts of the transfers still to come into an account that go on to where it already sent money. */
+export const getIncomingPassingOn = (
+  hops: readonly {
+    fromAccountId: string | null;
+    toAccountId: string;
+    parts: readonly { finalAccountId: string; cents: number }[];
+  }[],
+  accountId: string,
+  sentToIds: readonly string[],
+) =>
+  hops.flatMap(({ fromAccountId, toAccountId, parts }) =>
+    toAccountId !== accountId || fromAccountId === null
+      ? []
+      : parts
+          .filter((part) => sentToIds.includes(part.finalAccountId))
+          .map((part) => ({
+            fromAccountId,
+            toAccountId: part.finalAccountId,
+            cents: part.cents,
+          })),
+  );
+
 /** What accounts other than this one still have to send for a card, or `null` when none does. */
 export const getOtherCardMoves = (
   rows: readonly { cardId: string; fromAccountId: string; cents: number }[],

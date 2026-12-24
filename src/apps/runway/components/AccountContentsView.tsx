@@ -8,6 +8,7 @@ import {
   CircleHelp,
   Clock,
   CreditCard,
+  Hourglass,
   ListChecks,
 } from 'lucide-react';
 
@@ -70,6 +71,12 @@ const VERY_SHORT_SCREEN_MAX_HEIGHT = 499;
 
 const ROWS =
   'border-border divide-border bg-card divide-y overflow-hidden rounded-2xl border [&_button:focus-visible]:-outline-offset-2';
+
+const getSearchText = (row: ContentsRow) =>
+  (row.kind === 'sentOn'
+    ? `${row.name} ${row.detail}`
+    : row.name
+  ).toLocaleLowerCase();
 
 const codesOf = (row: ContentsRow) => [
   ...(row.route?.codes ?? []),
@@ -146,7 +153,7 @@ function RowMark({ row }: { row: ContentsRow }) {
   if (row.kind === 'sentOn') {
     return (
       <IconTile>
-        <ArrowUpRight />
+        <Hourglass />
       </IconTile>
     );
   }
@@ -255,7 +262,7 @@ export function WorkedSum({
   const [search, setSearch] = useState('');
   const searchKey = search.trim().toLocaleLowerCase();
   const shown = operands.filter((row) =>
-    row.name.toLocaleLowerCase().includes(searchKey),
+    getSearchText(row).includes(searchKey),
   );
   const chevronRoom = (opensComing ||
     operands.some((row) => getOpener(row) !== null)) && (
@@ -441,7 +448,7 @@ function AccountContentsView({
   const shown = (selected?.rows ?? ordered)
     .slice()
     .sort((a, b) => ordered.indexOf(a) - ordered.indexOf(b))
-    .filter((row) => row.name.toLocaleLowerCase().includes(searchKey));
+    .filter((row) => getSearchText(row).includes(searchKey));
   // "Counted here" names the exception: per row where some items did choose this account, once under the list when none did.
   const hasCounted = rows.some((row) => row.kind === 'counted');
   const isCountedMixed = hasCounted && rows.some((row) => row.kind === 'held');
@@ -547,7 +554,14 @@ function AccountContentsView({
               </span>
             )}
             {row.detail && (
-              <span className='text-muted-foreground line-clamp-3 min-[360px]:line-clamp-2'>
+              <span
+                className={join(
+                  'text-muted-foreground',
+                  row.kind === 'sentOn'
+                    ? 'block'
+                    : 'line-clamp-3 min-[360px]:line-clamp-2',
+                )}
+              >
                 {row.detail}
               </span>
             )}

@@ -19,6 +19,7 @@ import {
   getAskedArrivals,
   getOtherCardMoves,
   getSentOnCents,
+  getIncomingPassingOn,
   getToMoveCents,
   isCardMoveAsked,
   splitPassing,
@@ -1662,11 +1663,13 @@ const passed = (isFromBank: boolean, ticked: ('a' | 'b')[]) => {
       share.balanceCents! + movedNet - share.freeCents! - bar - leaving;
     const sentOn = getSentOnCents(
       rest,
-      hops
-        .filter((hop) => hop.toAccountId === share.accountId)
-        .flatMap((hop) => hop.parts)
-        .filter((part) => part.finalAccountId !== share.accountId)
-        .reduce((sum, part) => sum + part.cents, 0),
+      getIncomingPassingOn(
+        hops,
+        share.accountId,
+        share.moved.flatMap((entry) =>
+          entry.cents < 0 ? [entry.otherAccountId] : [],
+        ),
+      ).reduce((sum, part) => sum + part.cents, 0),
       -Math.min(0, movedNet),
     );
     return [
@@ -1679,7 +1682,7 @@ const passed = (isFromBank: boolean, ticked: ('a' | 'b')[]) => {
   });
   return { free: laid.freeCents, sheets };
 };
-// Each row: account, Free to Spend, moved and not shown, "Sent on", "Everything else".
+// Each row: account, Free to Spend, moved and not shown, "Waiting on", "Everything else".
 [false, true].forEach((isFromBank) => {
   const label = isFromBank ? 'linked' : 'typed';
   assert.deepEqual(
@@ -1798,6 +1801,29 @@ const passed = (isFromBank: boolean, ticked: ('a' | 'b')[]) => {
     [900_00, 550_00, 300_00],
   );
 });
+const onward = (finalAccountId: string, cents: number) => ({
+  finalAccountId,
+  cents,
+});
+assert.deepEqual(
+  getIncomingPassingOn(
+    [
+      {
+        fromAccountId: 'a',
+        toAccountId: 'b',
+        parts: [onward('w', 600_00), onward('b', 50_00), onward('x', 20_00)],
+      },
+      { fromAccountId: 'w', toAccountId: 'b', parts: [onward('b', 56_40)] },
+      { fromAccountId: null, toAccountId: 'b', parts: [onward('w', 1_00)] },
+    ],
+    'b',
+    ['w', 'x'],
+  ),
+  [
+    { fromAccountId: 'a', toAccountId: 'w', cents: 600_00 },
+    { fromAccountId: 'a', toAccountId: 'x', cents: 20_00 },
+  ],
+);
 assert.equal(getSentOnCents(-700_00, 600_00, 700_00), 600_00, 'truly short');
 assert.equal(getSentOnCents(-600_00, 0, 600_00), 0, 'nothing coming');
 assert.equal(getSentOnCents(-600_00, 600_00, 0), 0, 'nothing sent');

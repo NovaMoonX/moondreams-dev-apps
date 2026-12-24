@@ -43,6 +43,7 @@ import {
   getAskedArrivals,
   getOtherCardMoves,
   getSentOnCents,
+  getIncomingPassingOn,
   getBarCents,
   isCardMoveAsked,
   isOffBar,
@@ -494,35 +495,26 @@ export function useAccountContents(account: OpenAccount, today: number) {
             );
     const movedOut = own.moved.filter((move) => move.cents < 0);
     // Only a transfer whose money goes on to where this account already sent it fills the gap.
-    const incoming = (isLink ? (payday?.moves ?? []) : []).flatMap((hop) =>
-      hop.toAccountId === own.accountId && hop.fromAccountId !== null
-        ? hop.parts
-            .filter((part) =>
-              movedOut.some(
-                (move) => move.otherAccountId === part.finalAccountId,
-              ),
-            )
-            .map((part) => ({
-              fromAccountId: hop.fromAccountId!,
-              cents: part.cents,
-            }))
-        : [],
+    const incoming = getIncomingPassingOn(
+      isLink ? (payday?.moves ?? []) : [],
+      own.accountId,
+      movedOut.map((move) => move.otherAccountId),
     );
     const sentOnCents = getSentOnCents(
       restCents,
       incoming.reduce((sum, move) => sum + move.cents, 0),
       -movedOut.reduce((sum, move) => sum + move.cents, 0),
     );
-    const namesOf = (ids: string[]) => [...new Set(ids.map(accountNameOf))];
+    const namesOf = (ids: string[]) =>
+      toShortNames([...new Set(ids.map(accountNameOf))]);
+    const waitingOn = namesOf(incoming.map((move) => move.fromAccountId));
     const otherCents = restCents + sentOnCents;
     const sentOnRow: ContentsRow = {
       id: 'sent-on',
-      name: ACCOUNT_WORDS.sentOnTo(
-        namesOf(movedOut.map((move) => move.otherAccountId)),
-      ),
-      chip: ACCOUNT_WORDS.chipSentOn,
-      detail: ACCOUNT_WORDS.sentOnWaits(
-        namesOf(incoming.map((move) => move.fromAccountId)),
+      name: ACCOUNT_WORDS.sentOnWaiting(waitingOn),
+      chip: ACCOUNT_WORDS.sentOnWaiting(waitingOn),
+      detail: ACCOUNT_WORDS.sentOnAlready(
+        namesOf(incoming.map((move) => move.toAccountId)),
       ),
       emoji: null,
       cents: -sentOnCents,
