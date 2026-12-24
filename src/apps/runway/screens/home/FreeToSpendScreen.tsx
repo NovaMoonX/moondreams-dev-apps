@@ -33,6 +33,8 @@ import { devicePushQueryOptions } from '@/lib/notifications/notificationsQueries
 import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { formatCents } from '@/utils/moneyUtils';
 import { useAppSelector } from '@/store';
+import { selectUnmatchedPayDayKey } from '@apps/runway/utils/savedPreview';
+import { useFreeDraw } from '@apps/runway/hooks/useFreeDraw';
 import PriorityMark from '@apps/runway/components/PriorityMark';
 import {
   ALERT_WORDS,
@@ -46,6 +48,7 @@ import {
   HOME_CARD_WORDS,
   HOME_WORDS,
   MONEY_CARD_WORDS,
+  CONFIRM_FLOW_WORDS,
 } from '@apps/runway/constants';
 import { CheckAmountBody } from '@apps/runway/screens/home/CheckAmountScreen';
 import { CheckBalanceBody } from '@apps/runway/screens/home/CheckBalanceScreen';
@@ -176,6 +179,10 @@ function FreeToSpendScreen({ onClose }: FreeToSpendScreenProps) {
   const today = todayAsUtcDate(now);
   const lookahead = useDeferredLookahead(today, isLedgerReady);
   const { isAllCovered, isBeforeFirstPay } = useIsAllCovered(today, lookahead);
+  const freeDraw = useFreeDraw(today);
+  const isPayUnmatched = useAppSelector(
+    (state) => selectUnmatchedPayDayKey(state, today) !== null,
+  );
   const getTakeBackView = () => {
     const {
       assignedToEnvelopesCents,
@@ -378,9 +385,15 @@ function FreeToSpendScreen({ onClose }: FreeToSpendScreenProps) {
                   isAllCovered,
                   isBeforeFirstPay,
                   isBankBacked,
+                  freeDraw.total,
                 )}
               />
             </p>
+            {isPayUnmatched && (
+              <p className='text-muted-foreground mt-1 text-sm text-pretty'>
+                {CONFIRM_FLOW_WORDS.notInBank}
+              </p>
+            )}
             {figure.kind === 'unknown' && (
               <Button
                 type='button'

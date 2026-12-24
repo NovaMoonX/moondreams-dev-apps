@@ -17,6 +17,7 @@ import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { useAppDispatch, useAppSelector } from '@/store';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { formatCents, formatCentsShort } from '@/utils/moneyUtils';
+import { useFreeDraw } from '@apps/runway/hooks/useFreeDraw';
 import { MaskedText } from '@apps/runway/components/MaskedText';
 import PriorityMark from '@apps/runway/components/PriorityMark';
 import {
@@ -73,6 +74,7 @@ interface MoneyCardProps {
 
 function MoneyCard({ today, rangeNote, lookahead, action }: MoneyCardProps) {
   const { isAllCovered, isBeforeFirstPay } = useIsAllCovered(today, lookahead);
+  const freeDraw = useFreeDraw(today);
   const isBankBacked = useAppSelector(selectDrawnBankBacking).isBacked;
   const balances = useAppSelector(selectBalances);
   const isPlan = useAppSelector((state) => selectLevel(state) === 'plan');
@@ -109,6 +111,7 @@ function MoneyCard({ today, rangeNote, lookahead, action }: MoneyCardProps) {
               isAllCovered,
               isBeforeFirstPay,
               isBankBacked,
+              freeDraw.total,
             )}
           />
           {rangeNote !== null && !isHidden && (

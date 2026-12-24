@@ -8,7 +8,7 @@ import {
   toRecordLines,
 } from '../../src/apps/runway/engine/confirm.ts';
 import { getCoveredCents } from '../../src/apps/runway/engine/billCover.ts';
-import { DAY_MS, toDayKey } from '../../src/apps/runway/engine/dates.ts';
+import { DAY_MS } from '../../src/apps/runway/engine/dates.ts';
 import { sumLines } from '../../src/apps/runway/engine/differences.ts';
 import {
   selectBalances,
@@ -24,6 +24,7 @@ import {
   isPayAwayDrop,
   previewConfirmCover,
   selectIsPayAway,
+  selectUnmatchedPayDayKey,
   previewCorrection,
   previewCorrectionCover,
   stateWithConfirmed,
@@ -871,7 +872,7 @@ assert.deepEqual(correctionAt('link', 200_000, 120_000, 150_000), {
   const [first] = selectComingDays(state, today);
   assert.equal(selectPlanWithoutPay(state, first.dayKey).freeCents, 420_000);
 }
-// The reason beside a drop bigger than the cover: at Link, only when no money in could be this pay.
+// The reason beside a drop bigger than the cover: at Link, only while no deposit is matched to the pay.
 const moneyIn = (cents: number, date: number, dayKey: string | null = null) =>
   ({
     id: `in-${cents}-${date}`,
@@ -888,125 +889,48 @@ const moneyIn = (cents: number, date: number, dayKey: string | null = null) =>
 
 (
   [
-    // [level, what came in as money, what the person says came in, is the reason shown]
-    ['link', [], 120_000, true],
-    // Under half the usual $2,000 and in the bank.
-    ['link', [moneyIn(80_000, today)], 80_000, false],
-    // Not in: only a little interest, and a paycheck from five weeks back.
-    [
-      'link',
-      [moneyIn(12, today), moneyIn(200_000, today - 35 * DAY_MS)],
-      80_000,
-      true,
-    ],
-    // Partly in: $500 of the $1,200.
-    ['link', [moneyIn(50_000, today)], 120_000, false],
-    ['track', [], 120_000, false],
-    ['plan', [], 120_000, false],
+    // [level, the deposit, is the reason shown]
+    ['link', 'none', true],
+    ['link', 'unrelated', true],
+    ['link', 'matched', false],
+    ['track', 'none', false],
+    ['plan', 'none', false],
   ] as const
-).forEach(([level, purchases, arrivedCents, isShown]) => {
+).forEach(([level, deposit, isShown]) => {
   const state = levelState(level, 420_000);
   const [first] = selectComingDays(state, today);
+  const purchases = {
+    none: [],
+    unrelated: [moneyIn(200_000, today)],
+    matched: [moneyIn(120_000, today, first.dayKey)],
+  }[deposit];
   const read = {
     ...state,
     runway: { ...state.runway, purchases },
   } as unknown as RootState;
-  const isPayAway = selectIsPayAway(read, {
-    dayKey: first.dayKey,
-    dayOn: first.on,
-    arrivedCents,
-    today,
-  });
+  const isPayAway = selectIsPayAway(read, first.dayKey);
   assert.equal(isPayAwayDrop(isPayAway, 270_000, 120_000, 30_000), isShown);
 });
-// Money that can't be this pay leaves the reason standing; a deposit still pending may be it.
-(
-  [
-    [{ accountId: null }, true],
-    [{ category: 'TRANSFER_IN_ACCOUNT_TRANSFER' }, true],
-    [{ status: 'pending' }, false],
-  ] as const
-).forEach(([change, isAway]) => {
-  const state = levelState('link', 420_000);
-  const [first] = selectComingDays(state, today);
-  const read = {
-    ...state,
-    runway: {
-      ...state.runway,
-      purchases: [{ ...moneyIn(120_000, today), ...change }],
-    },
-  } as unknown as RootState;
-  assert.equal(
-    selectIsPayAway(read, {
-      dayKey: first.dayKey,
-      dayOn: first.on,
-      arrivedCents: 120_000,
-      today,
-    }),
-    isAway,
-  );
-});
-// The payday moved: money tied to the old day, or another open day of the line, may be this pay; a confirmed day's may not.
-(
-  [
-    // [the old day's document, is the reason shown]
-    [null, false],
-    ['skipped', false],
-    ['confirmed', true],
-  ] as const
-).forEach(([status, isAway]) => {
-  const state = levelState('link', 420_000);
-  const [first] = selectComingDays(state, today);
-  const oldDayKey = toDayKey(first.payLineId, today - 3 * DAY_MS);
-  const read = {
-    ...state,
-    runway: {
-      ...state.runway,
-      purchases: [moneyIn(120_000, today - 3 * DAY_MS, oldDayKey)],
-      days:
-        status === null
-          ? []
-          : [
-              {
-                id: oldDayKey,
-                status,
-                payLineId: first.payLineId,
-                sourceId: first.sourceId,
-                expectedOn: today - 3 * DAY_MS,
-              },
-            ],
-    },
-  } as unknown as RootState;
-  assert.equal(
-    selectIsPayAway(read, {
-      dayKey: first.dayKey,
-      dayOn: first.on,
-      arrivedCents: 120_000,
-      today,
-    }),
-    isAway,
-  );
-});
-// Linked to the day, even in part, leaves it untold.
+// Once saved: said for the latest confirmed pay, for 14 days, until a deposit is matched.
 {
   const state = levelState('link', 420_000);
-  const [first] = selectComingDays(state, today);
-  const read = {
-    ...state,
+  const input = toConfirmInput(state, 200_000);
+  const saved = stateWithConfirmed(state, input);
+  assert.equal(selectUnmatchedPayDayKey(saved, today), input.dayId);
+  assert.equal(
+    selectUnmatchedPayDayKey(saved, today + 14 * DAY_MS),
+    input.dayId,
+  );
+  assert.equal(selectUnmatchedPayDayKey(saved, today + 15 * DAY_MS), null);
+  const matched = {
+    ...saved,
     runway: {
-      ...state.runway,
-      purchases: [moneyIn(50_000, today, first.dayKey)],
+      ...saved.runway,
+      purchases: [moneyIn(200_000, today, input.dayId)],
     },
   } as unknown as RootState;
-  assert.equal(
-    selectIsPayAway(read, {
-      dayKey: first.dayKey,
-      dayOn: first.on,
-      arrivedCents: 120_000,
-      today,
-    }),
-    false,
-  );
+  assert.equal(selectUnmatchedPayDayKey(matched, today), null);
+  assert.equal(selectUnmatchedPayDayKey(state, today), null);
 }
 mock.timers.reset();
 console.log('cover card: the figures at Plan, Track and Link');

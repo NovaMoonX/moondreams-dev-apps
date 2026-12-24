@@ -121,7 +121,7 @@ import {
 import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
 import { getAccountMoveName } from '@apps/runway/utils/accountText';
 import { UNDO_WINDOW_MS } from '@/lib/undo';
-import { getLateBills } from '@apps/runway/utils/lookaheadText';
+import { isAnythingLate } from '@apps/runway/utils/lookaheadText';
 import { useDeferredLookahead } from '@apps/runway/useDeferredLookahead';
 import {
   getLateBillSplit,
@@ -779,10 +779,10 @@ function ChecklistScreen({
     (row) => row.payment?.paid === null && !isShort(row),
   );
   const doneCount = ready.filter(isSettled).length;
-  // A late bill with no row on this day counts too; until the look-ahead is read, none is ruled out.
+  // A late bill or cost with no row on this day counts too; until the look-ahead is read, none is ruled out.
   const hasLateBill =
     lookahead === null ||
-    getLateBills(lookahead).length > 0 ||
+    isAnythingLate(lookahead) ||
     [...steps.today.bills, ...steps.comingUp.bills, ...steps.later.bills].some(
       (row) => isBillRowLate(row, billFacts),
     );

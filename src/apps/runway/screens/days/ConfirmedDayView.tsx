@@ -4,6 +4,7 @@ import { FileText, Lock, Pencil } from 'lucide-react';
 import ActionGroup from '@/components/ActionGroup';
 import ActionRow from '@/components/ActionRow';
 
+import { selectUnmatchedPayDayKey } from '@apps/runway/utils/savedPreview';
 import {
   DepositFound,
   UnlinkDepositRow,
@@ -31,6 +32,7 @@ import {
   ITEM_SHEET_R2_WORDS,
   PAYDAY_WORDS,
   RECORD_WORDS,
+  CONFIRM_FLOW_WORDS,
 } from '@apps/runway/constants';
 import { selectRecentFrom } from '@apps/runway/store/selectors/historySelectors';
 import CorrectSheet from '@apps/runway/screens/days/CorrectSheet';
@@ -92,6 +94,9 @@ function ConfirmedDayView({ day, onWalk }: ConfirmedDayViewProps) {
     selectIsDayCorrectable(state, day.dayKey),
   );
   const [isCorrecting, setIsCorrecting] = useState(false);
+  const isPayUnmatched = useAppSelector(
+    (state) => selectUnmatchedPayDayKey(state, today) === day.dayKey,
+  );
   const record = useAppSelector((state) =>
     selectEffectiveSplit(state, day.dayKey),
   );
@@ -162,6 +167,11 @@ function ConfirmedDayView({ day, onWalk }: ConfirmedDayViewProps) {
     );
     return (
       <div className='space-y-4'>
+        {isPayUnmatched && (
+          <p className='text-muted-foreground text-sm text-pretty'>
+            {CONFIRM_FLOW_WORDS.notInBank}
+          </p>
+        )}
         {isCorrectable && (
           <>
             <ChecklistScreen

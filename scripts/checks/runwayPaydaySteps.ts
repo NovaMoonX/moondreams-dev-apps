@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 
 import { DAY_MS } from '@apps/runway/engine/dates';
+import { MISSED_PAY_WORDS } from '@apps/runway/constants';
 import { getDueCards } from '@apps/runway/engine/cards';
 import type { BillPayment } from '@apps/runway/engine/demands';
 import type { OpenCard, RecordLine } from '@apps/runway/types';
@@ -31,6 +32,7 @@ import {
   splitDueNow,
   getDueNowPlace,
   getRestSplit,
+  getPayGaps,
   getStillToPayNames,
   getPaidToday,
   isEveryBillSettled,
@@ -221,6 +223,81 @@ const missed = getMissedPay(
   },
 );
 assert.equal(missed.nextOn, day(28));
+assert.deepEqual(
+  missed.bills.map(({ id, coveredCents }) => [id, coveredCents]),
+  [
+    ['earlier', 0],
+    ['settled', 0],
+    ['free', 800],
+    ['partly', 100],
+    ['after', 0],
+  ].filter(([id]) => missed.bills.some((bill) => bill.id === id)),
+);
+// A late bill Free to Spend covers part of: $300 of $325.
+const [lateVet] = getMissedPay(
+  pay(14),
+  [pay(28)],
+  { vet: [missedBill(day(15), { totalCents: 32_500, fundedCents: 0 })] },
+  { payments: [] },
+  day(20),
+  30_000,
+  { sinceByBill: {}, isReady: true },
+).bills;
+assert.deepEqual(
+  [lateVet.shortCents, lateVet.coveredCents, lateVet.coveredBy],
+  [2_500, 30_000, 'free'],
+);
+assert.equal(
+  MISSED_PAY_WORDS.coveredBill('Jan 3rd', 'free', true, null, '$300'),
+  'Late, was due Jan 3rd · $300 from Free to Spend so far',
+);
+
+// One figure for a bill on payday: late, due today and due later, each with Free to Spend's part.
+const gapOf = (dueOffset: number, totalCents: number, freeCents: number) => {
+  const payment = missedBill(day(dueOffset), {
+    payOn: day(dueOffset),
+    totalCents,
+    fundedCents: 0,
+  });
+  const isLater = dueOffset > 0;
+  const [gap] = getPayGaps(
+    [
+      {
+        payOn: day(0),
+        lines: [
+          { itemId: 'vet', tier: 'must', shortBy: totalCents } as RecordLine,
+        ],
+      },
+    ],
+    new Set(['vet']),
+    [{ on: day(14) }],
+    {
+      isReady: true,
+      today: day(0),
+      billCover: {
+        payments: isLater
+          ? ([
+              {
+                billId: 'vet',
+                dueOn: day(dueOffset),
+                payOn: day(dueOffset),
+                coveredCents: freeCents,
+                shortCents: totalCents - freeCents,
+              },
+            ] as BillCover['payments'])
+          : [],
+      },
+      lookahead: null,
+      payments: { vet: [payment] },
+      freeToSpendCents: isLater ? 0 : freeCents,
+      sinceByBill: {},
+    },
+  );
+  return [gap.coveredCents, gap.shortCents];
+};
+assert.deepEqual(gapOf(-3, 32_500, 30_000), [30_000, 2_500]);
+assert.deepEqual(gapOf(0, 10_000, 4_000), [4_000, 6_000]);
+assert.deepEqual(gapOf(5, 10_000, 4_000), [4_000, 6_000]);
 assert.deepEqual(
   missed.bills.map(({ id, shortCents, coveredBy }) => [
     id,

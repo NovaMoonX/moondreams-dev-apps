@@ -106,7 +106,7 @@ import type {
   Priority,
 } from '@apps/runway/types';
 import { useDeferredLookahead } from '@apps/runway/useDeferredLookahead';
-import { getLateBills } from '@apps/runway/utils/lookaheadText';
+import { isAnythingLate } from '@apps/runway/utils/lookaheadText';
 import { describePairedBy } from '@apps/runway/utils/fundingText';
 import {
   describeReorder,
@@ -979,7 +979,7 @@ function PrioritiesScreen({ onClose }: PrioritiesScreenProps) {
       );
     }
     if (lookahead.firstShortDay === null) {
-      if (getLateBills(lookahead).length > 0) return null;
+      if (isAnythingLate(lookahead)) return null;
       return (
         <p className='text-muted-foreground text-sm'>
           {PRIORITIES_WORDS.allCovered}

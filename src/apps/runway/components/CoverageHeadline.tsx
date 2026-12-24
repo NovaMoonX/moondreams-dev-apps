@@ -12,7 +12,10 @@ import {
   HOME_WORDS,
 } from '@apps/runway/constants';
 import type { Lookahead } from '@apps/runway/engine/lookahead';
-import { describeCoverage } from '@apps/runway/utils/lookaheadText';
+import {
+  describeCoverage,
+  isAnythingLate,
+} from '@apps/runway/utils/lookaheadText';
 
 interface CoverageHeadlineProps {
   freeCents: number;
@@ -82,6 +85,7 @@ export function HoldsThroughLine({
     );
   }
   const { isClear, text } = describeCoverage(lookahead, today);
+  if (isClear && isAnythingLate(lookahead)) return null;
   const lastSpace = text.lastIndexOf(' ');
   return (
     <div className='flex min-h-10 items-center gap-1'>

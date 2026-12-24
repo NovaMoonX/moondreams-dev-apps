@@ -7,7 +7,7 @@ import { ChevronRight, Wallet } from 'lucide-react';
 import AppCheckbox from '@/components/AppCheckbox';
 import FormSheet from '@/components/FormSheet';
 import ModalFooterActions from '@/components/ModalFooterActions';
-import SensitiveValue from '@/components/SensitiveValue';
+import SensitiveValue, { MASK } from '@/components/SensitiveValue';
 import ValuesEyeButton from '@/components/ValuesEyeButton';
 import { useAuth } from '@/hooks/useAuth';
 import { useDiscardGuard } from '@/hooks/useDiscardGuard';
@@ -15,6 +15,7 @@ import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { store, useAppSelector } from '@/store';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { formatCents, formatCentsShort } from '@/utils/moneyUtils';
+import { useFreeDraw } from '@apps/runway/hooks/useFreeDraw';
 import { ActionSection } from '@apps/runway/components/ActionSection';
 import ItemBadge from '@apps/runway/components/ItemBadge';
 import { MaskedText } from '@apps/runway/components/MaskedText';
@@ -113,6 +114,7 @@ function LightPaySheet({
   const { addToast } = useToast();
   const { isHidden } = useValuesHidden();
   const today = todayAsUtcDate();
+  const freeDraw = useFreeDraw(today);
   const view = useAppSelector((state) =>
     selectDraft(state, incomeDayKey, today),
   );
@@ -124,12 +126,7 @@ function LightPaySheet({
   const isLink = useAppSelector((state) => selectLevel(state) === 'link');
   const balances = useAppSelector(selectBalances);
   const isPayAway = useAppSelector((state) =>
-    selectIsPayAway(state, {
-      dayKey: incomeDayKey,
-      dayOn: view?.day.on ?? null,
-      arrivedCents: receivedCents,
-      today,
-    }),
+    selectIsPayAway(state, incomeDayKey),
   );
   const plan = useAppSelector((state) => selectResolvedPlan(state, today));
   const emojiOf = useRecordedEmojiResolver();
@@ -311,7 +308,9 @@ function LightPaySheet({
       : null;
     return [
       need < short
-        ? LIGHT_PAY_WORDS.spareCovers(!isHidden && need * 2 < short)
+        ? LIGHT_PAY_WORDS.spareCovers(
+            isHidden ? MASK : formatCentsShort(short - need),
+          )
         : null,
       placing,
       getEssentialText(),
@@ -329,22 +328,24 @@ function LightPaySheet({
       places.find((place) => place.id === entry.lineId)?.name ?? 'A bill',
   );
   // Only once the gap is closed: a partial pick has no save to measure.
+  const rowsCents =
+    (amounts[FREE_PLACE] ?? 0) +
+    also.reduce((sum, entry) => sum + entry.cents, 0);
   const planCents =
     covered === need
-      ? getPayPlanCents(
-          isLink,
-          isPayAway,
-          freeCents,
-          freeAfterCents,
-          (amounts[FREE_PLACE] ?? 0) +
-            also.reduce((sum, entry) => sum + entry.cents, 0),
-        )
+      ? getPayPlanCents(isLink, freeCents, freeAfterCents, rowsCents)
       : 0;
   const planNote =
     planCents === 0
       ? null
       : CONFIRM_FLOW_WORDS.payToPlan(formatCents(planCents), isOneTime);
+  const awayNote =
+    covered === need &&
+    isPayAwayDrop(isPayAway, freeCents, freeAfterCents, rowsCents)
+      ? CONFIRM_FLOW_WORDS.notInBank
+      : null;
   const isFreeRowShown = !custom && need > 0 && chosenIds.includes(FREE_PLACE);
+  const lateDraws = freeDraw.shares.filter((share) => share.isLate);
   const freeNotes = [
     moved.length === 0
       ? null
@@ -356,6 +357,13 @@ function LightPaySheet({
           sumOf(also),
         ),
     isFreeRowShown ? null : planNote,
+    awayNote,
+    lateDraws.length === 0
+      ? null
+      : LIGHT_PAY_WORDS.freeNeeds(
+          lateDraws.map((share) => share.name),
+          sumOf(lateDraws),
+        ),
   ].flatMap((text) => (text === null ? [] : [text]));
 
   const toggle = (id: string) => {
@@ -492,19 +500,6 @@ function LightPaySheet({
                 </SensitiveValue>
               )}
             </span>
-            {isPicked &&
-              isFree &&
-              !isHidden &&
-              isPayAwayDrop(
-                isPayAway,
-                place.hasCents,
-                freeAfterShown,
-                take,
-              ) && (
-                <span className='text-muted-foreground block text-sm font-normal'>
-                  {CONFIRM_FLOW_WORDS.notInBankShort}
-                </span>
-              )}
             {isPicked && isFree && planNote && (
               <span className='text-muted-foreground block text-sm font-normal'>
                 <MaskedText>{planNote}</MaskedText>

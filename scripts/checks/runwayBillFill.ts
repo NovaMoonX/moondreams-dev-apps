@@ -1,3 +1,4 @@
+import type { RecordLine } from '@apps/runway/types';
 import assert from 'node:assert/strict';
 
 import { deriveBalances } from '../../src/apps/runway/engine/balances.ts';
@@ -23,6 +24,7 @@ import {
   sumTransfers,
   type TransferEntry,
 } from '../../src/apps/runway/engine/progress.ts';
+import { getPayGaps } from '@apps/runway/utils/paydaySteps';
 import {
   getBillFill,
   getFreeDrawnCents,
@@ -31,6 +33,7 @@ import {
   getFillShortCents,
   getPaymentFill,
   getPaymentShortCents,
+  getFreeDrawnShares,
   isFundable,
   getLateChoice,
   isLeftForOlder,
@@ -1108,7 +1111,14 @@ const horizon = utc(2027, 10, 1);
   const failures: Record<string, number[]> = {};
   const fail = (rule: string, seed: number) =>
     (failures[rule] ??= []).push(seed);
-  const seen = { late: 0, short: 0, moved: 0, looked: 0, outOfReach: 0 };
+  const seen = {
+    late: 0,
+    short: 0,
+    moved: 0,
+    looked: 0,
+    outOfReach: 0,
+    onlyLate: 0,
+  };
 
   times(3000, (index) => index + 1).forEach((seed) => {
     const plan = makePlan(seed);
@@ -1312,6 +1322,47 @@ const horizon = utc(2027, 10, 1);
         )
         .map((row) => row.short),
     );
+    // Payday's second step says a late bill's shortfall as its rows, its sheet and Home do.
+    plan.bills.forEach(({ id }) => {
+      const ofBill = rows.filter((row) => row.id === id);
+      const late = ofBill.filter((row) => row.payment.dueOn < today);
+      const lateShort = sum(late.map((row) => row.short));
+      const isOnlyLate = ofBill.every(
+        (row) => row.payment.dueOn < today || row.short === 0,
+      );
+      if (lateShort === 0 || !isOnlyLate) return;
+      seen.onlyLate += 1;
+      const [gap] = getPayGaps(
+        [
+          {
+            payOn: today,
+            lines: [
+              { itemId: id, tier: 'must', shortBy: 1 } as unknown as RecordLine,
+            ],
+          },
+        ],
+        new Set([id]),
+        plan.days,
+        facts,
+      );
+      const home = sum(
+        listed
+          .filter((entry) => entry.itemId === id)
+          .map((entry) => entry.shortCents),
+      );
+      if (gap.shortCents !== lateShort || home !== lateShort) {
+        fail('f: two shortfalls for one bill', seed);
+      }
+      const drawn = getFreeDrawnShares(facts)
+        .filter((share) => share.billId === id)
+        .map((share) => share.cents);
+      if (
+        sum(drawn) >
+        sum(ofBill.map((row) => row.standing.cover?.coveredCents ?? 0))
+      ) {
+        fail('f: Free to Spend drawn past what it covers', seed);
+      }
+    });
     if (sum(listed.map((entry) => entry.shortCents)) !== expectListed) {
       fail('e: covered said while short, or the reverse', seed);
     }
@@ -1329,7 +1380,10 @@ const horizon = utc(2027, 10, 1);
   );
   assert.deepEqual(found, [], JSON.stringify(seen));
   assert.ok(
-    seen.late > 1000 && seen.short > 500 && seen.looked > 500,
+    seen.late > 1000 &&
+      seen.short > 500 &&
+      seen.looked > 500 &&
+      seen.onlyLate > 500,
     JSON.stringify(seen),
   );
 }

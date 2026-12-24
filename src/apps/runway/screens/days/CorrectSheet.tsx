@@ -168,14 +168,7 @@ function CorrectSheet({ dayKey, base, onClose }: CorrectSheetProps) {
   }, []);
 
   const arrivedCents = parseMoneyToCents(amount);
-  const isPayAway = useAppSelector((state) =>
-    selectIsPayAway(state, {
-      dayKey,
-      dayOn,
-      arrivedCents: arrivedCents ?? base.arrivedCents,
-      today: todayAsUtcDate(),
-    }),
-  );
+  const isPayAway = useAppSelector((state) => selectIsPayAway(state, dayKey));
   const parsed = Object.entries(lineInputs).map(
     ([lineId, text]) => [lineId, parseMoneyToCents(text)] as const,
   );
@@ -321,14 +314,32 @@ function CorrectSheet({ dayKey, base, onClose }: CorrectSheetProps) {
       Math.max(0, -(saving?.freeToSpendCents ?? 0)),
     );
   // A lowered bill says on its own row what Free to Spend takes over, so the two never read as cancelling.
-  const lowered = new Map(
+  const lowered = new Set(
     (saving?.changes ?? [])
       .filter((change) => change.afterCents < change.beforeCents)
-      .map((change) => [change.itemId, change.beforeCents - change.afterCents]),
+      .map((change) => change.itemId),
   );
   const heldById = new Map(
     (saved?.held ?? []).map((entry) => [entry.billId, entry.cents]),
   );
+  // What a bill is held for is shared over its lowered lines, so it is never said twice.
+  const takenOver = (saving?.changes ?? []).reduce<{
+    left: Record<string, Cents>;
+    byLine: Record<string, Cents>;
+  }>(
+    (acc, change) => {
+      const left = acc.left[change.itemId] ?? heldById.get(change.itemId) ?? 0;
+      const cents = Math.min(
+        left,
+        Math.max(0, change.beforeCents - change.afterCents),
+      );
+      return {
+        left: { ...acc.left, [change.itemId]: left - cents },
+        byLine: { ...acc.byLine, [change.lineId]: cents },
+      };
+    },
+    { left: {}, byLine: {} },
+  ).byLine;
   const heldNotes = describeHeld(
     (saved?.held ?? []).filter((entry) => !lowered.has(entry.billId)),
     new Set(),
@@ -395,7 +406,7 @@ function CorrectSheet({ dayKey, base, onClose }: CorrectSheetProps) {
       return `Saved so far ${formatCents(now)} to ${formatCents(now + delta)}.`;
     }
     if (kind === 'bill') {
-      const heldCents = heldById.get(change.itemId) ?? 0;
+      const heldCents = takenOver[change.lineId] ?? 0;
       if (delta < 0 && heldCents > 0) {
         return CORRECT_COVER_WORDS.lessHeld(
           formatCents(-delta),
@@ -620,7 +631,7 @@ function CorrectSheet({ dayKey, base, onClose }: CorrectSheetProps) {
                       covering?.freeAfterCents ?? freeNowCents,
                       cover,
                     )
-                      ? CONFIRM_FLOW_WORDS.notInBankShort
+                      ? CONFIRM_FLOW_WORDS.notInBank
                       : null
                   }
                   isHidden={isHidden}

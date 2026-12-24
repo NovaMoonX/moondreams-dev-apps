@@ -14,6 +14,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { afterBackLayersClose } from '@/hooks/useBackHistory';
 import { useAppSelector } from '@/store';
+import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { formatCents, formatCentsShort } from '@/utils/moneyUtils';
 import SectionDivider from '@/components/SectionDivider';
@@ -23,7 +24,7 @@ import { useDueNow } from '@apps/runway/hooks/useDueNow';
 import { MaskedText } from '@apps/runway/components/MaskedText';
 import { DRAFT_WORDS, PAYDAY_WORDS } from '@apps/runway/constants';
 import { getLineTitle } from '@apps/runway/engine/differences';
-import { selectBillCover } from '@apps/runway/store/selectors/billCoverSelectors';
+import { useBillFillFacts } from '@apps/runway/hooks/useBillFillFacts';
 import type { Cents } from '@apps/runway/types';
 import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
 import ChecklistScreen from '@apps/runway/screens/days/ChecklistScreen';
@@ -39,6 +40,7 @@ import { usePayDays } from '@apps/runway/screens/days/payday/usePayDays';
 import { useTodoCount } from '@apps/runway/screens/days/payday/useTodoCount';
 import { savePaydayStep } from '@apps/runway/store/actions/planActions';
 import {
+  selectComingDays,
   selectDraft,
   selectEffectiveSplit,
   selectIsDayCorrectable,
@@ -53,6 +55,7 @@ import {
   PAYDAY_DONE_STEP,
   getBackStep,
   getStillToPayNames,
+  getPayGaps,
 } from '@apps/runway/utils/paydaySteps';
 import type { ListedDay } from '@apps/runway/engine/depositDays';
 
@@ -110,31 +113,26 @@ function usePayGaps(days: readonly ListedDay[]) {
     (state) => days.map((day) => selectEffectiveSplit(state, day.dayKey)),
     shallowEqual,
   );
-  const cover = useAppSelector(selectBillCover);
+  const today = todayAsUtcDate();
+  const facts = useBillFillFacts(today, null);
+  const comingDays = useAppSelector((state) => selectComingDays(state, today));
   const items = useAppSelector((state) => state.runway.items);
   const billIds = new Set(
     items.filter((item) => item.kind === 'bill').map((item) => item.id),
   );
-  const gaps = records
-    .flatMap((record) => record?.lines ?? [])
-    .filter(
-      (line) =>
-        line.shortBy > 0 && (line.tier === 'must' || billIds.has(line.itemId)),
-    )
-    .map((line) => {
-      const covered = Math.min(
-        line.shortBy,
-        cover.payments
-          .filter((payment) => payment.billId === line.itemId)
-          .reduce((sum, payment) => sum + payment.coveredCents, 0),
-      );
-      return {
-        name: getLineTitle(line) || DRAFT_WORDS.billFallback,
-        cents: line.cents,
-        covered,
-        short: line.shortBy - covered,
-      };
-    });
+  const gaps = getPayGaps(
+    days.map((day, index) => ({
+      payOn: day.on,
+      lines: records[index]?.lines ?? [],
+    })),
+    billIds,
+    comingDays,
+    facts,
+  ).map(({ line, coveredCents, shortCents }) => ({
+    name: getLineTitle(line) || DRAFT_WORDS.billFallback,
+    covered: coveredCents,
+    short: shortCents,
+  }));
   const money = (cents: Cents) => (isHidden ? null : formatCents(cents));
   const shorts = gaps
     .filter((gap) => gap.short > 0)
@@ -143,7 +141,7 @@ function usePayGaps(days: readonly ListedDay[]) {
     );
   return [
     ...gaps
-      .filter((gap) => gap.cents === 0 && gap.covered > 0)
+      .filter((gap) => gap.covered > 0)
       .map((gap) => PAYDAY_WORDS.freeCovers(gap.name, money(gap.covered))),
     ...(shorts.length === 0 ? [] : [PAYDAY_WORDS.stillShort(shorts)]),
   ];

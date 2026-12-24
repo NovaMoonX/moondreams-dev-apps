@@ -49,6 +49,7 @@ import { formatRange } from '@apps/runway/utils/rangeText';
 import {
   createLedgerMemo,
   getPayPlanCents,
+  isPayAwayDrop,
   previewConfirm,
   selectIsPayAway,
 } from '@apps/runway/utils/savedPreview';
@@ -131,18 +132,13 @@ function PayAnswer({
   const plan = useAppSelector((state) => selectResolvedPlan(state, today));
   const isLink = useAppSelector((state) => selectLevel(state) === 'link');
   const isPayAway = useAppSelector((state) =>
-    selectIsPayAway(state, {
-      dayKey: day.dayKey,
-      dayOn: day.on,
-      arrivedCents: arrivedCents ?? draft.moneyCents,
-      today,
-    }),
+    selectIsPayAway(state, day.dayKey),
   );
   const stance = effectiveStance(planStance, day.stanceOverride);
-  const getPlanCents = () => {
-    if (!isLink || isPayAway || !hasAmount || isLess || isAwaitingReveal)
-      return 0;
-    if (date === null || date > today || hasHolds) return 0;
+  const getDrop = () => {
+    const nothing = { planCents: 0, isAwayNoted: false };
+    if (!isLink || !hasAmount || isLess || isAwaitingReveal) return nothing;
+    if (date === null || date > today || hasHolds) return nothing;
     const saved = readSaved(
       ledger,
       [day, stance, view.fingerprint, date, arrivedCents],
@@ -160,15 +156,23 @@ function PayAnswer({
           edits: {},
         }),
     );
-    return getPayPlanCents(
-      isLink,
-      isPayAway,
-      balances.freeToSpendCents,
-      saved.freeAfterCents,
-      saved.held.reduce((sum, entry) => sum + entry.cents, 0),
-    );
+    const heldCents = saved.held.reduce((sum, entry) => sum + entry.cents, 0);
+    return {
+      planCents: getPayPlanCents(
+        isLink,
+        balances.freeToSpendCents,
+        saved.freeAfterCents,
+        heldCents,
+      ),
+      isAwayNoted: isPayAwayDrop(
+        isPayAway,
+        balances.freeToSpendCents,
+        saved.freeAfterCents,
+        heldCents,
+      ),
+    };
   };
-  const planCents = getPlanCents();
+  const { planCents, isAwayNoted } = getDrop();
 
   const keep = (error: string | null = null) =>
     onKeep({ dayKey: day.dayKey, typed, arrivedOn, isDifferent, error });
@@ -290,6 +294,11 @@ function PayAnswer({
               getOneTimePayIds(plan).has(day.payLineId),
             )}
           </MaskedText>
+        </p>
+      )}
+      {isAwayNoted && (
+        <p className='text-muted-foreground text-center text-sm text-pretty'>
+          {CONFIRM_FLOW_WORDS.notInBank}
         </p>
       )}
     </>

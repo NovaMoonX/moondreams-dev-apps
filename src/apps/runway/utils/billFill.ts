@@ -347,6 +347,27 @@ const shareFree = (
   };
 };
 
+const getDrawnByBill = (
+  covered: ReadonlyMap<GapShare, Cents>,
+  billCover: BillFillFacts['billCover'],
+) => {
+  const taken = [...covered].reduce<Record<string, Cents>>(
+    (sums, [{ billId }, cents]) => ({
+      ...sums,
+      [billId]: (sums[billId] ?? 0) + cents,
+    }),
+    {},
+  );
+  return Object.entries(taken).flatMap(([billId, cents]) => {
+    const drawnCents =
+      cents -
+      (billCover?.payments ?? [])
+        .filter((entry) => entry.billId === billId)
+        .reduce((sum, entry) => sum + entry.coveredCents, 0);
+    return drawnCents > 0 ? [{ billId, cents: drawnCents }] : [];
+  });
+};
+
 const toStanding = (share: GapShare, coveredCents: Cents): PaymentStanding => ({
   payment: share.isLate ? { ...share.payment, parts: [] } : share.payment,
   cover:
@@ -368,6 +389,7 @@ const readStandings = (facts: BillFillFacts) => {
       ]),
     ),
     freeDrawnCents: free.drawnCents,
+    drawnByBill: getDrawnByBill(free.covered, facts.billCover),
   };
 };
 
@@ -400,6 +422,10 @@ export const getPaymentStanding = (
 /** The Free to Spend the shortfalls already count on, so nothing else is offered it. */
 export const getFreeDrawnCents = (facts: BillFillFacts): Cents =>
   getStandings(facts).freeDrawnCents;
+
+/** The bills the shortfalls count on Free to Spend for, beyond what it already holds for them. */
+export const getFreeDrawnShares = (facts: BillFillFacts) =>
+  facts.isReady ? getStandings(facts).drawnByBill : [];
 
 /** The payments Free to Spend holds money for that stay short, each with what it is short everywhere it is said. */
 export const getCoverShorts = (facts: BillFillFacts) =>

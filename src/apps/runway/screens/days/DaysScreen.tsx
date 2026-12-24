@@ -30,7 +30,7 @@ import { useDueBillEntries } from '@apps/runway/hooks/useDueBillEntries';
 import { useDueCostRows } from '@apps/runway/hooks/useDueCostRows';
 import {
   describeDaysLine,
-  getLateBills,
+  isAnythingLate,
 } from '@apps/runway/utils/lookaheadText';
 import { HoldsThroughLine } from '@apps/runway/components/CoverageHeadline';
 import IncomeDayCard from '@apps/runway/components/IncomeDayCard';
@@ -195,8 +195,7 @@ function DaysScreen() {
     isHidden,
     lateCostNames,
   );
-  const isAnyLate =
-    getLateBills(lookahead).length > 0 || lateCostNames.length > 0;
+  const isAnyLate = isAnythingLate(lookahead);
   const [isDueOpen, setIsDueOpen] = useState(false);
   const getShorts = (dayKey: string) =>
     (lookahead?.problems ?? []).flatMap((problem) =>

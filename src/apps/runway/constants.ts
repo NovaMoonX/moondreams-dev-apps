@@ -1211,8 +1211,12 @@ export const LIGHT_PAY_WORDS = {
       .filter(Boolean)
       .join(' '),
   placed: (amount: string | null) => `${amount ?? 'All of it'} has a place.`,
-  spareCovers: (isMost: boolean) =>
-    `Spare money covers ${isMost ? 'most' : 'part'} of it.`,
+  spareCovers: (amount: string) =>
+    `${amount} of it is money this pay would have left free.`,
+  freeNeeds: (names: readonly string[], amount: string | null) =>
+    `${nameList(names)} ${
+      names.length === 1 ? 'is late and needs' : 'are late and need'
+    } ${amount ?? 'money'} from Free to Spend.`,
   essentialsWhole: 'Your essentials stay whole.',
   takesEssential: 'It has to take from something essential.',
   usesEssential: 'This takes from your essentials.',
@@ -1306,13 +1310,20 @@ export const MISSED_PAY_WORDS = {
     by: 'paid' | 'free' | 'setAside',
     isLate: boolean,
     held: string | null = null,
+    freeSoFar: string | null = null,
   ) => {
+    const partFree =
+      held === null
+        ? `${freeSoFar} from Free to Spend so far`
+        : `${held} set aside, ${freeSoFar} from Free to Spend so far`;
     const words = {
       paid: 'paid',
       free:
-        held === null
-          ? 'Free to Spend covers it'
-          : `${held} set aside, Free to Spend covers the rest`,
+        freeSoFar !== null
+          ? partFree
+          : held === null
+            ? 'Free to Spend covers it'
+            : `${held} set aside, Free to Spend covers the rest`,
       setAside: held === null ? 'set aside' : `${held} set aside so far`,
     };
     return `${isLate ? 'Late, was due' : 'Due'} ${due} · ${words[by]}`;
@@ -2322,6 +2333,10 @@ export const MONEY_CARD_WORDS = {
       ? `You’re ${amount} past what’s free.`
       : `You’re ${amount} past what’s free. Your next pay is ${date}.`,
   noNextPay: 'Yours to enjoy. No pay is planned after today.',
+  needed: (names: readonly string[], part: string | null) =>
+    `${nameList(names)} ${names.length === 1 ? 'needs' : 'need'} ${
+      part === null ? 'money from it' : `${part} of it`
+    }.`,
   unknown: 'Say what you have and this fills in.',
   addBalance: 'Add your balance',
   short: (amount: string) => `${amount} short`,
@@ -2533,7 +2548,7 @@ export const HOME_CARD_WORDS = {
   lateCame: 'It came, I just didn’t say',
   lateCameSub: 'Go through it now',
   lateOtherAccount: 'It went to another account',
-  lateOtherAccountSub: 'Find the deposit on the pay’s page',
+  lateOtherAccountSub: 'See the deposit and link it to this pay',
   lateRunning: 'It’s running late',
   lateRunningSub: 'We’ll check again tomorrow',
   lateAsked: 'We’ll check again tomorrow',
@@ -5680,8 +5695,8 @@ export const CONFIRM_FLOW_WORDS = {
   coverPartAction: 'Use Free\u00a0to\u00a0Spend for part',
   coveredAfter: 'Free\u00a0to\u00a0Spend will be',
   coveredStays: 'Free\u00a0to\u00a0Spend stays at',
-  notInBank: 'This pay isn’t in your bank yet.',
-  notInBankShort: 'Pay not in bank yet',
+  notInBank:
+    'No deposit is matched to this pay, so the plan’s share comes out of what’s in your accounts.',
   payToPlan: (amount: string, isOneTime: boolean) =>
     `${amount} of this ${isOneTime ? 'money' : 'pay'} goes to your plan`,
   undo: 'Undo',

@@ -107,7 +107,7 @@ import {
 import { getCardName } from '@apps/runway/utils/cardText';
 import {
   getHomeHorizonShort,
-  getLateBills,
+  isAnythingLate,
 } from '@apps/runway/utils/lookaheadText';
 import { useSkippedPicks } from '@apps/runway/hooks/useSkippedPicks';
 import { parseSetupAnswers } from '@apps/runway/utils/setupAnswers';
@@ -386,8 +386,8 @@ export function useHomeCards() {
       );
       if (today >= until) return [];
       const shortCents = bills.reduce((sum, bill) => sum + bill.shortCents, 0);
-      // "Your bills are covered" is never said while one is late.
-      if (shortCents === 0 && getLateBills(lookahead).length > 0) return [];
+      // "Your bills are covered" is never said while a bill or cost is late.
+      if (shortCents === 0 && isAnythingLate(lookahead)) return [];
       return [{ dayKey: day.dayKey, on: day.on, shortCents }];
     });
 

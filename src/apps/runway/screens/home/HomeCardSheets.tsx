@@ -38,6 +38,7 @@ import {
   SET_AMOUNTS_WORDS,
 } from '@apps/runway/constants';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
+import { findDepositDays } from '@apps/runway/engine/matching';
 import BillForm from '@apps/runway/forms/BillForm';
 import EnvelopeForm from '@apps/runway/forms/EnvelopeForm';
 import GoalForm from '@apps/runway/forms/GoalForm';
@@ -48,13 +49,17 @@ import EmailOverdueScreen from '@apps/runway/screens/home/EmailOverdueScreen';
 import HeldInPromptScreen from '@apps/runway/screens/link/HeldInPromptScreen';
 import EmailPurchasesScreen from '@apps/runway/screens/plan/EmailPurchasesScreen';
 import CoverFromSheet from '@apps/runway/components/CoverFromSheet';
+import MoneyInSheet from '@apps/runway/components/MoneyInSheet';
 import NotArrivedView from '@apps/runway/screens/days/NotArrivedView';
 import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import {
   selectAccounts,
   selectAllCards,
   selectGoals,
+  selectDepositDays,
+  selectLinkWaiting,
   selectListedDays,
+  selectMainAccountId,
   selectResolvedPlan,
 } from '@apps/runway/store/selectors/runwaySelectors';
 import { HOME_CARD_ICONS } from '@apps/runway/screens/home/homeCardIcons';
@@ -80,6 +85,26 @@ function LatePaySheet({
   );
   const isLink = useAppSelector((state) => selectLevel(state) === 'link');
   const [isNever, setIsNever] = useState(false);
+  const mainAccountId = useAppSelector(selectMainAccountId);
+  const purchases = useAppSelector((state) => state.runway.purchases);
+  const waiting = useAppSelector(selectLinkWaiting);
+  const depositDays = useAppSelector((state) =>
+    selectDepositDays(state, today),
+  );
+  const offers = findDepositDays(waiting, depositDays, purchases).offers;
+  const elsewhere = waiting.find(
+    (deposit) =>
+      deposit.accountId !== null &&
+      deposit.accountId !== mainAccountId &&
+      offers.get(deposit.id)?.includes(dayKey),
+  );
+  const [shownDepositId, setShownDepositId] = useState<string | null>(null);
+  const shownDeposit = purchases.find(
+    (purchase) => purchase.id === shownDepositId,
+  );
+  if (shownDeposit) {
+    return <MoneyInSheet purchase={shownDeposit} onClose={onClose} />;
+  }
   if (!day) return null;
   if (isNever) {
     return (
@@ -117,7 +142,7 @@ function LatePaySheet({
             subtitle={HOME_CARD_WORDS.lateCameSub}
             onClick={openPay}
           />
-          {isLink && (
+          {isLink && elsewhere && (
             <ActionRow
               isGrouped
               isRoomy
@@ -125,7 +150,7 @@ function LatePaySheet({
               icon={<Landmark />}
               label={HOME_CARD_WORDS.lateOtherAccount}
               subtitle={HOME_CARD_WORDS.lateOtherAccountSub}
-              onClick={openPay}
+              onClick={() => setShownDepositId(elsewhere.id)}
             />
           )}
           <ActionRow
