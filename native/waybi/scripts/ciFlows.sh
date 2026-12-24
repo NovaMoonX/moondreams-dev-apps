@@ -208,5 +208,60 @@ if [ ${#screens[@]} -gt 0 ]; then
     done
   done
   adb shell cmd uimode night no
+  # Each screen on a Galaxy Fold 8, folded (its cover screen) and unfolded (its inner screen), and with three-button
+  # navigation, light only (docs/conventions/foldables.md; the owner's rule for every app, Dec 23, after the tab bar sat
+  # under Android's buttons on her OnePlus 12 and was cut off on a folded Fold 8). The emulator takes each screen's
+  # size and density (Samsung: cover 5.5 in at 10:16, inner 7.6 in at 4:3; 1248 x 1972 and 1828 x 2448 pixels, about
+  # 475 and 730 dp wide). Three-button navigation is the taller bar, on the Pixel 7's own size. The theme switch and
+  # the pin check run once, above, on the Pixel 7 only.
+  devices=("fold-folded:1248x1972:420:gesture" "fold-unfolded:1828x2448:400:gesture" "three-button:::threebutton")
+  # Which screens: the ones this PR changed, plus Home and the tab bar. With the all-screens label, every screen once
+  # in light already takes about 11 minutes, and three more passes of all of them would pass the job's 40-minute limit
+  # (#1780's first run), so all-screens adds no extra device pictures beyond those.
+  device_screens=()
+  for name in "${screens[@]}"; do
+    case " ${SCREENS_CHANGED:-} " in
+      *"/.maestro/screens/$name.yaml"*|*"/.maestro/screens/$name.after-theme.yaml"*) device_screens+=("$name") ;;
+      *) case "$name" in home|tab-bar) device_screens+=("$name") ;; esac ;;
+    esac
+  done
+  for spec in "${devices[@]}"; do
+    IFS=: read -r dev size density nav <<< "$spec"
+    if [ -n "$size" ]; then adb shell wm size "$size"; adb shell wm density "$density"; fi
+    if [ "$nav" = threebutton ]; then
+      adb shell cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.threebutton || true
+      sleep 3
+    fi
+    # Check the phone really changed, so a typo in a device line can't pass with the wrong pictures (#1780's first green
+    # run showed gesture navigation under "Three-button navigation").
+    if [ -n "$size" ] && ! adb shell wm size | grep -q "Override size: $size"; then
+      status=1; echo "::error::The emulator did not switch to $size for $dev."
+      echo "The emulator did not switch to the $dev screen size." >> "$OUT/screens/failures.txt"
+    fi
+    if [ "$nav" = threebutton ] && ! adb shell cmd overlay list | grep -qF '[x] com.android.internal.systemui.navbar.threebutton'; then
+      status=1; echo "::error::The emulator did not switch to three-button navigation."
+      echo "The emulator did not switch to three-button navigation." >> "$OUT/screens/failures.txt"
+    fi
+    for name in "${device_screens[@]}"; do
+      runout="$OUT/screens/run-$dev-$name"; mkdir -p "$runout"
+      echo "::group::Screens: $name ($dev)"
+      (cd .maestro/screens && maestro test "$name.yaml" --test-output-dir "../../$runout" > "../../$runout/maestro.log" 2>&1)
+      rc=$?
+      cat "$runout/maestro.log"
+      echo "::endgroup::"
+      if [ "$rc" -ne 0 ]; then
+        status=1
+        echo "::error::The screens flow $name failed on $dev."
+        echo "\`$name\` failed on $dev." >> "$OUT/screens/failures.txt"
+        adb exec-out screencap -p > "$OUT/screens/${name}--stopped--$dev.png"
+        echo "::group::On screen when $name stopped ($dev)"; on_screen; echo "::endgroup::"
+      fi
+      while IFS= read -r shot; do
+        mv "$shot" "$OUT/screens/${name}--$(basename "$shot" .png)--$dev.png"
+      done < <(flow_shots .maestro/screens "$runout" -not -path '*/after-theme/*')
+    done
+    if [ -n "$size" ]; then adb shell wm size reset; adb shell wm density reset; fi
+    if [ "$nav" = threebutton ]; then adb shell cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.gestural || true; sleep 3; fi
+  done
 fi
 exit "$status"
