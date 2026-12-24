@@ -294,6 +294,8 @@ const cases = [
       assert.notEqual(look('gettingOld'), look('lastKnown'), 'dashed amber to gray is the same size');
       assert.notEqual(look('recent'), look('recent', { slowed: true }), 'the slowed badge adds no size');
       assert.notEqual(look('recent', { name: null }), look('recent'), 'a new initial adds no size');
+      assert.notEqual(look('live', { travel: 'vehicle' }), look('live'), 'the travel sign adds no size');
+      assert.notEqual(look('live', { travel: 'vehicle' }), look('live', { travel: 'walking' }), 'nor does a new one');
     },
   ],
 ];

@@ -255,7 +255,9 @@ final class TrackingController: NSObject, CLLocationManagerDelegate {
     case "live":
       let moving = (c["moving"] as? Bool) ?? false
       store.count(moving ? "live.moving" : "live.still")
-      if let point = c["point"] as? [String: Any] { liveUploader.send(point: point, moving: moving, uid: uid) }
+      let travel = c["travel"] as? String
+      if let travel { store.count("live.travel.\(travel)") }
+      if let point = c["point"] as? [String: Any] { liveUploader.send(point: point, moving: moving, travel: travel, uid: uid) }
     default: break
     }
   }
@@ -320,10 +322,11 @@ final class TrackingController: NSObject, CLLocationManagerDelegate {
     motionOn = true
     motion.startActivityUpdates(to: OperationQueue()) { [weak self] a in
       guard let self, let a else { return }
-      let activity = a.automotive ? "DRIVING" : a.cycling ? "CYCLING" : (a.walking || a.running) ? "WALKING" : a.stationary ? "STILL" : "UNKNOWN"
+      let activity = a.automotive ? "DRIVING" : a.cycling ? "CYCLING" : a.running ? "RUNNING" : a.walking ? "WALKING" : a.stationary ? "STILL" : "UNKNOWN"
       let confidence = a.confidence == .high ? 90 : a.confidence == .medium ? 60 : 30
       self.queue.async { self.store.count("activity.updates") }
-      self.send(["type": "activity", "activity": activity, "confidence": confidence])
+      // The travel sign on the pin takes medium or high as sure (owner, Dec 23); the trip rules keep the number.
+      self.send(["type": "activity", "activity": activity, "confidence": confidence, "sure": a.confidence != .low])
     }
   }
 

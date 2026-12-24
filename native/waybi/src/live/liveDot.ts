@@ -31,23 +31,29 @@ export type LivePause = PauseReason | 'closed' | 'locationOff';
 /** A spot as the map draws it, the shape of `LiveSpot` in src/data/spots.ts. */
 export type DotSpot = { lat: number; lon: number; accuracyM: number; atMs: number; updatedAt: number | null };
 
+/** How the phone says they're getting around, sent only once its motion sensor has been sure of it for 30 seconds. */
+export type Travel = 'walking' | 'running' | 'cycling' | 'vehicle';
+
 /**
  * `waybi/stream/{uid}`: the spot (or none, while the phone has no fix yet), whether they're moving, a pause, and when
- * the server got it.
+ * the server got it; their speed and how they're getting around, for the travel sign (`travelSign` below).
  */
 export type LiveRecord = {
   spot: DotSpot | null;
   moving: boolean | null;
   pause: LivePause | null;
   updatedAt: number | null;
+  speedMps: number | null;
+  travel: Travel | null;
 };
 
 const PAUSES: readonly LivePause[] = ['battery', 'saver', 'closed', 'locationOff'];
+const TRAVELS: readonly Travel[] = ['walking', 'running', 'cycling', 'vehicle'];
 
 /** A `waybi/stream/{uid}` value, or null when it is missing or holds neither a spot nor a pause. */
 export function readLiveRecord(value: unknown): LiveRecord | null {
   if (typeof value !== 'object' || value === null) return null;
-  const { lat, lon, accuracyM, atMs, updatedAt, moving, paused } = value as Record<string, unknown>;
+  const { lat, lon, accuracyM, atMs, updatedAt, moving, paused, speedMps, travel } = value as Record<string, unknown>;
   const hasSpot = typeof lat === 'number' && typeof lon === 'number' && typeof atMs === 'number';
   const pause = PAUSES.find((reason) => reason === paused) ?? null;
   if (!hasSpot && pause === null) return null;
@@ -64,10 +70,20 @@ export function readLiveRecord(value: unknown): LiveRecord | null {
     moving: typeof moving === 'boolean' ? moving : null,
     pause,
     updatedAt: typeof updatedAt === 'number' ? updatedAt : null,
+    speedMps: typeof speedMps === 'number' && speedMps >= 0 ? speedMps : null,
+    travel: TRAVELS.find((mode) => mode === travel) ?? null,
   };
 }
 
-const timeOf = ({ atMs, updatedAt }: DotSpot) => (updatedAt === null ? atMs : Math.min(atMs, updatedAt));
+/** When a spot was taken, in the server's time: a phone clock running fast never makes it newer than it is. */
+export const timeOf = ({ atMs, updatedAt }: DotSpot) => (updatedAt === null ? atMs : Math.min(atMs, updatedAt));
+
+/** Whether the Live record is the newest word: one older than the latest spot is one the phone stopped writing. */
+export function liveIsCurrent(live: LiveRecord | null, latest: DotSpot | null): live is LiveRecord {
+  if (live === null) return false;
+  const recordAt = live.spot !== null ? timeOf(live.spot) : live.updatedAt;
+  return latest === null || recordAt === null || recordAt >= timeOf(latest);
+}
 
 /**
  * - `spot`: the newer of the Live record's spot and the latest spot, so a Live record that stopped coming never hides
@@ -91,9 +107,8 @@ export function readLiveDot(
   nowMs: number,
 ): LiveDot {
   const fromLive = live?.spot ?? null;
-  const recordAt = fromLive !== null ? timeOf(fromLive) : (live?.updatedAt ?? null);
   // A Live record older than the latest spot is one the phone stopped writing: its pause and pace are out of date.
-  const isCurrent = live !== null && (latest === null || recordAt === null || recordAt >= timeOf(latest));
+  const isCurrent = liveIsCurrent(live, latest);
   const pause = isCurrent ? live.pause : null;
   const moving = isCurrent ? live.moving : null;
   const usesLive = isCurrent && fromLive !== null;
@@ -163,10 +178,85 @@ export function liveDetail(dot: LiveDot, pausedLine: (pause: LivePause) => strin
 /**
  * What a pin's picture depends on beyond its size. Android takes a pin's picture again only when its size changes, and
  * Live (60pt), recent (50pt) and an old spot (44pt) differ in size, so those changes redraw in place; the dashed amber
- * and gray rings are the same size, and so are a pin with and without the slowed badge or a new initial, so each of
- * those makes the pin again (src/map/LiveDotPin.tsx).
+ * and gray rings are the same size, and so are a pin with and without the slowed badge, the travel sign or a new
+ * initial, so each of those makes the pin again (src/map/LiveDotPin.tsx).
  */
-export function pinLook({ freshness, slowed, name }: { freshness: Freshness; slowed: boolean; name: string | null }) {
+export function pinLook({
+  freshness,
+  slowed,
+  name,
+  travel = null,
+}: {
+  freshness: Freshness;
+  slowed: boolean;
+  name: string | null;
+  travel?: Travel | null;
+}) {
   const ring = freshness === 'gettingOld' || freshness === 'lastKnown' ? freshness : 'sized';
-  return `${ring}:${slowed ? 'slowed' : ''}:${name ?? ''}`;
+  return `${ring}:${slowed ? 'slowed' : ''}:${name ?? ''}:${travel ?? ''}`;
+}
+
+// The small sign on a person's pin for how they're getting around: walking, running, cycling or in a vehicle (owner,
+// Dec 23, #1784). A wrong sign is worse than none, so it shows only when every check holds:
+//
+// 1-2. The phone sends `travel` only once its motion sensor has said that mode at high confidence for 30 seconds
+//      without a break (the tracking core, modules/waybi-tracking).
+// 3.   Their speed fits the mode: walking up to 5 mph, running 4 to 13, cycling 5 to 25, a vehicle over 15, or slower
+//      once this trip already showed the vehicle sign, so stop-and-go traffic keeps it.
+// 4.   The update is under 2 minutes old, in the server's time.
+// 5.   The viewer sees them at Live or On the map (`showsTravel`), never at Arrive & leave or Nothing.
+//
+// scripts/checkTravelSign.mjs runs these on a fixed clock.
+
+/** An update older than this shows no sign. */
+export const TRAVEL_MAX_AGE_MS = 2 * 60 * 1000;
+/** Metres a second to miles an hour. */
+const MPH = 2.236936;
+
+/**
+ * The speeds, in mph, that fit each mode, ends included, except a vehicle, which must be over 15 mph unless this trip
+ * already showed its sign.
+ */
+export const TRAVEL_MPH: Record<Travel, { min: number; max: number }> = {
+  walking: { min: 0, max: 5 },
+  running: { min: 4, max: 13 },
+  cycling: { min: 5, max: 25 },
+  vehicle: { min: 15, max: Infinity },
+};
+
+/** What a screen reader says for each sign. */
+export const TRAVEL_LABEL: Record<Travel, string> = {
+  walking: 'Walking',
+  running: 'Running',
+  cycling: 'Cycling',
+  vehicle: 'In a vehicle',
+};
+
+/**
+ * Whether the viewer may see the sign at all: only where they see this person at Live or On the map. A Go Live from
+ * Arrive & leave reads the Live record, but still shows no sign.
+ */
+export const showsTravel = (shows: Shows) => shows === 'live' || shows === 'spot';
+
+/**
+ * The sign to draw for someone, or null for none, at `nowMs` in the server's time. `prev` is the sign this pin showed
+ * last, so a vehicle slowed by traffic keeps its sign; `latest` is their latest spot, since a Live record older than it
+ * is one the phone stopped writing.
+ */
+export function travelSign(
+  { live, latest }: { live: LiveRecord | null; latest: DotSpot | null },
+  nowMs: number,
+  prev: Travel | null,
+): Travel | null {
+  if (!liveIsCurrent(live, latest)) return null;
+  const { spot, travel, speedMps, moving } = live;
+  // Closed or location off: no more updates are coming, so the last one's mode may be over.
+  const stopped = live.pause === 'closed' || live.pause === 'locationOff';
+  if (spot === null || travel === null || speedMps === null || moving === false || stopped) return null;
+  if (nowMs - timeOf(spot) >= TRAVEL_MAX_AGE_MS) return null;
+  const mph = speedMps * MPH;
+  const { min, max } = TRAVEL_MPH[travel];
+  if (mph > max) return null;
+  if (travel === 'vehicle') return mph > min || prev === 'vehicle' ? travel : null;
+  return mph >= min ? travel : null;
 }

@@ -38,7 +38,18 @@ import {
 } from '@/data/sharing';
 import { type LiveSpot, watchLiveSpot, watchServerTimeOffset } from '@/data/spots';
 import { useShowError } from '@/debug/DebugDetails';
-import { liveDetail, pinLook, readLiveDot, readsFor } from '@/live/liveDot';
+import {
+  liveDetail,
+  pinLook,
+  readLiveDot,
+  readsFor,
+  showsTravel,
+  TRAVEL_LABEL,
+  TRAVEL_MAX_AGE_MS,
+  timeOf,
+  type Travel,
+  travelSign,
+} from '@/live/liveDot';
 import { slowedExplainer, viewerPausedLine } from '@/live/liveCopy';
 import { cameraFrame, FRAME_START, framePadding, type FrameSpot, nextFrameStep } from '@/map/frame';
 import { LiveDotPin } from '@/map/LiveDotPin';
@@ -348,11 +359,21 @@ type Person = {
   slowed: boolean;
   /** When **Live** gives way to the spot's age. */
   liveUntilMs: number | null;
+  /** How they're getting around, only when every check for the sign holds (`travelSign`), and when it next goes. */
+  travel: Travel | null;
+  travelUntilMs: number | null;
 };
 
-/** What a screen reader says for a person's pin: their name, and Live or why it is slowed. */
-const pinLabel = ({ name, freshness, slowed, liveLine }: Person) =>
-  [name ?? UNNAMED, freshness === 'live' ? 'Live' : null, slowed ? liveLine : null].filter(Boolean).join(', ');
+/** What a screen reader says for a person's pin: their name, Live or why it's slowed, and how they're getting around. */
+const pinLabel = ({ name, freshness, slowed, liveLine, travel }: Person) =>
+  [
+    name ?? UNNAMED,
+    freshness === 'live' ? 'Live' : null,
+    slowed ? liveLine : null,
+    travel ? TRAVEL_LABEL[travel] : null,
+  ]
+    .filter(Boolean)
+    .join(', ');
 
 const ChevronDown = ({ color }: { color: string }) => (
   <Svg width={16} height={16} viewBox='0 0 24 24' fill='none' stroke={color} strokeWidth={2.5} strokeLinecap='round' strokeLinejoin='round'>
@@ -417,6 +438,9 @@ export default function MapHome() {
     serverOffset,
   );
 
+  // The travel sign each pin showed last, so a vehicle slowed by traffic keeps its sign for the rest of the trip. Kept
+  // as state, set again below while drawing when a sign changes (React's way to remember the previous render).
+  const [travelBefore, setTravelBefore] = useState<Record<string, Travel | null>>({});
   const people: Person[] = others.map((member) => {
     const read = readsSpot(member) ? reads[member.uid] : undefined;
     const liveRead = readsLive(member) ? liveReads[member.uid] : undefined;
@@ -428,6 +452,12 @@ export default function MapHome() {
     const byAge = personFreshness({ atMs: spotMs, breakUntil: member.breakUntil, isLiveLevel: false }, serverNow);
     const freshness = byAge !== 'break' && dot?.isLive ? 'live' : byAge;
     const onBreak = freshness === 'break';
+    // Only at Live or On the map: a Go Live from Arrive & leave reads the Live record but shows no sign.
+    const record = liveRead?.record ?? null;
+    const travel =
+      !onBreak && showsTravel(memberShows(member, serverNow))
+        ? travelSign({ live: record, latest: read?.spot ?? null }, serverNow, travelBefore[member.uid] ?? null)
+        : null;
     const sees = seesSpot(member) || seesLive(member);
     const pending = (seesSpot(member) && read === undefined) || (seesLive(member) && liveRead === undefined);
     return {
@@ -441,8 +471,13 @@ export default function MapHome() {
       liveLine: dot && !onBreak ? liveDetail(dot, viewerPausedLine) : null,
       slowed: !onBreak && (dot?.slowed ?? false),
       liveUntilMs: onBreak ? null : (dot?.liveUntilMs ?? null),
+      travel,
+      travelUntilMs: travel !== null && record?.spot ? timeOf(record.spot) + TRAVEL_MAX_AGE_MS : null,
     };
   });
+  if (people.some((person) => (travelBefore[person.member.uid] ?? null) !== person.travel)) {
+    setTravelBefore(Object.fromEntries(people.map((person) => [person.member.uid, person.travel])));
+  }
   const pinned = people.filter((person) => person.spot !== null);
   const mapsPerson = mapsFor === null ? null : (people.find((person) => person.member.uid === mapsFor.uid) ?? null);
 
@@ -452,6 +487,7 @@ export default function MapHome() {
       person.spotMs === null ? [] : [nextChangeAtMs(person.spotMs, serverNow, { isLiveLevel: false })],
     ),
     ...people.flatMap((person) => (person.liveUntilMs === null ? [] : [person.liveUntilMs])),
+    ...people.flatMap((person) => (person.travelUntilMs === null ? [] : [person.travelUntilMs])),
     ...others.flatMap(({ breakUntil }) =>
       breakUntil === null ? [] : [breakUntil, breakUntil + BREAK_GRACE_MS].filter((at) => at > serverNow),
     ),
@@ -647,6 +683,7 @@ export default function MapHome() {
                     photo={photos[person.member.uid] ?? null}
                     freshness={person.freshness}
                     slowed={person.slowed}
+                    travel={person.travel}
                     onMap
                   />
                 </View>

@@ -94,9 +94,37 @@ class TrackingEngine(val config: TrackingConfig = TrackingConfig()) {
         else -> config.liveStillSendMs
     }
 
+    /** How they're getting around, when the sensor has been sure of it for [TrackingConfig.travelSureMs]. */
+    private fun travel(s: State, nowMs: Long): Travel? {
+        val since = s.activitySureSinceMs ?: return null
+        if (nowMs - since < config.travelSureMs) return null
+        return when (s.activity) {
+            Activity.WALKING -> Travel.WALKING
+            Activity.RUNNING -> Travel.RUNNING
+            Activity.CYCLING -> Travel.CYCLING
+            Activity.DRIVING -> Travel.VEHICLE
+            Activity.STILL, Activity.UNKNOWN -> null
+        }
+    }
+
+    /**
+     * The sign this update carries: what the sensor is sure of now. A vehicle sign also stays while the trip goes on and
+     * the sensor says still, isn't sure, or says vehicle again without being sure yet, so a red light or slow traffic
+     * doesn't drop it; any other guess (walking after parking) drops it. Kept only while updates keep coming.
+     */
+    private fun liveTravel(s: State, moving: Boolean, nowMs: Long): Travel? {
+        if (!moving) return null
+        travel(s, nowMs)?.let { return it }
+        val lastAt = s.liveSentMs ?: return null
+        val stopped = s.activity in setOf(Activity.STILL, Activity.UNKNOWN, Activity.DRIVING)
+        val keeps = s.tripTravel == Travel.VEHICLE && stopped && s.mode == Mode.MOVING
+        return if (keeps && nowMs - lastAt <= config.travelKeepMs) Travel.VEHICLE else null
+    }
+
     private fun sendLive(s: State, p: Point, moving: Boolean, nowMs: Long, out: MutableList<Command>): State {
-        out += Command.SendLive(p, moving)
-        return s.copy(liveSent = p, liveSentMs = nowMs)
+        val shown = liveTravel(s, moving, nowMs)
+        out += Command.SendLive(p, moving, shown)
+        return s.copy(liveSent = p, liveSentMs = nowMs, tripTravel = shown)
     }
 
     private fun maybeSendLive(s: State, p: Point, nowMs: Long, out: MutableList<Command>): State {
@@ -198,7 +226,15 @@ class TrackingEngine(val config: TrackingConfig = TrackingConfig()) {
     }
 
     private fun activity(state: State, event: Event.ActivityChange, out: MutableList<Command>): State {
-        var s = state.copy(activity = event.activity, activityConfidence = event.confidence)
+        val sure = event.sure ?: (event.confidence >= config.travelConfidence)
+        // The time it has been sure runs on while the sensor keeps saying the same thing; any change starts it again.
+        val keepsOn = sure && state.activitySureSinceMs != null && state.activity == event.activity
+        val sureSince = if (!sure) null else if (keepsOn) state.activitySureSinceMs else event.nowMs
+        var s = state.copy(
+            activity = event.activity,
+            activityConfidence = event.confidence,
+            activitySureSinceMs = sureSince,
+        )
         if (s.mode == Mode.STOPPED) return s
         val moving = movingActivity(s)
         s = when {
@@ -287,7 +323,7 @@ class TrackingEngine(val config: TrackingConfig = TrackingConfig()) {
         min(config.maxLeaveRadiusM, max(config.leaveRadiusM, anchor.accuracyM + p.accuracyM))
 
     private fun movingActivity(s: State) =
-        s.activity in setOf(Activity.WALKING, Activity.CYCLING, Activity.DRIVING) && s.activityConfidence >= config.movingActivityConfidence
+        s.activity in setOf(Activity.WALKING, Activity.RUNNING, Activity.CYCLING, Activity.DRIVING) && s.activityConfidence >= config.movingActivityConfidence
 
     private fun stillActivity(s: State) =
         s.activity == Activity.STILL && s.activityConfidence >= config.stillActivityConfidence

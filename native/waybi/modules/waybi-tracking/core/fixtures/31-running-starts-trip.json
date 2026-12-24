@@ -1,0 +1,58 @@
+{
+  "name": "31-running-starts-trip",
+  "description": "Running counts as moving just as walking does: the sensor saying running starts confirming a trip, and one sample outside the circle confirms it.",
+  "steps": [
+    {
+      "event": {
+        "type": "start",
+        "at": 0
+      }
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 1,
+        "north": 0,
+        "east": 0,
+        "accuracy": 10
+      }
+    },
+    {
+      "event": {
+        "type": "activity",
+        "at": 10,
+        "activity": "running",
+        "confidence": 90
+      },
+      "note": "sensor says running",
+      "expect": {
+        "mode": "CONFIRMING"
+      }
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 20,
+        "north": 0,
+        "east": 150,
+        "accuracy": 10,
+        "speed": 3
+      },
+      "note": "first sample outside",
+      "expect": {
+        "mode": "MOVING",
+        "commands": [
+          {
+            "type": "persist",
+            "reason": "MOVING",
+            "at": 20
+          },
+          {
+            "type": "profile",
+            "profile": "BALANCED"
+          }
+        ]
+      }
+    }
+  ]
+}
