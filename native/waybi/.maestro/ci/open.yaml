@@ -21,6 +21,20 @@ appId: dev.moondreams.waybi
 - extendedWaitUntil:
     visible: Connect|Get started|Continue|Go home
     timeout: 240000
+    optional: true
+# A cold start now and then leaves Waybi closed with the phone's home screen showing (returning-in-circle on #1821's
+# run, Dec 24; noted in scripts/ciFlows.sh since #1779). Open it once more, and list that on the PR.
+- runFlow:
+    when:
+      notVisible: Connect|Get started|Continue|Go home
+    commands:
+      - takeScreenshot: second-tap-reopen
+      - launchApp:
+          stopApp: true
+      - openLink: exp+waybi://expo-development-client/?url=http%3A%2F%2F10.0.2.2%3A8081&disableOnboarding=1
+- extendedWaitUntil:
+    visible: Connect|Get started|Continue|Go home
+    timeout: 240000
 - runFlow:
     when:
       visible: Connect
