@@ -53,6 +53,7 @@ import { useCirclePlaces, useFirstMapHint, useWhereNames, WHERE_LAYERS, type Whe
 import { isMoving, type WhereAccess, whereLine } from '@/map/whereLine';
 import { useReceivedLog } from '@/tracking/useReceivedLog';
 import { MyPin } from '@/map/MyPin';
+import { YouRow } from '@/map/YouRow';
 import { Pip } from '@/art/WaybiArt';
 import { PlacesOnMap } from '@/places/PlacesOnMap';
 import { usePlaces } from '@/places/usePlaces';
@@ -567,6 +568,25 @@ export default function MapHome() {
         distance: (meters) => formatDistance(meters, units),
       }) ?? person.liveActivity,
   }));
+  // You, at the bottom of the list: your own spot as your circles see it (Nova, Dec 24).
+  const mySpotMs = mySpot ? spotTimeMs(mySpot) : null;
+  const myFreshness = personFreshness({ atMs: mySpotMs, breakUntil: null, isLiveLevel: false }, serverNow);
+  const myWhere = mySpot
+    ? whereLine({
+        access: 'street',
+        spot: mySpot,
+        freshness: myFreshness,
+        moving: false,
+        speedMps: null,
+        names: whereNames[VIEWER_KEY] ?? null,
+        places: circlePlaces,
+        atPlaceName: null,
+        // Worded from nowhere in particular, so it never says "Near you" about you.
+        viewer: { spot: null, town: null },
+        units,
+        distance: (meters) => formatDistance(meters, units),
+      })
+    : null;
   const showHint = useFirstMapHint(people.some((person) => person.spot !== null));
   const pinned = people.filter((person) => person.spot !== null);
   const mapsPerson = mapsFor === null ? null : (people.find((person) => person.member.uid === mapsFor.uid) ?? null);
@@ -925,6 +945,21 @@ export default function MapHome() {
               )
             }
             ItemSeparatorComponent={() => <View className='bg-border ml-[58px] h-px' />}
+            ListFooterComponent={
+              uid ? (
+                <View>
+                  <View className='bg-border ml-[58px] h-px' />
+                  <YouRow
+                    photo={myPhoto}
+                    freshness={myFreshness}
+                    spotMs={mySpotMs}
+                    nowMs={serverNow}
+                    where={myWhere}
+                    onPress={centerOnMe}
+                  />
+                </View>
+              ) : undefined
+            }
             renderItem={({ item: person }: { item: Person }) => (
               <PersonRow
                 uid={person.member.uid}
