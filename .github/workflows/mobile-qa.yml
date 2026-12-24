@@ -22,11 +22,6 @@ permissions:
 concurrency:
   group: mobile-qa-${{ github.head_ref }}
   cancel-in-progress: true
-env:
-  # The limit the check stays under: the job fails past it, and the summary reports the time each part took. A PR with
-  # the all-screens label gets 70: with the renderer that draws pins (#1779) every screen in light takes about 11
-  # minutes on top of the build and the flows, and #1780's all-screens runs ran out of time at 40.
-  LIMIT_MINUTES: ${{ contains(github.event.pull_request.labels.*.name, 'all-screens') && 70 || 40 }}
 jobs:
   changes:
     runs-on: ubuntu-latest
@@ -73,10 +68,14 @@ jobs:
     outputs:
       outcome: ${{ steps.flows.outcome }}
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ ((needs.changes.outputs.live == 'true' || contains(github.event.pull_request.labels.*.name, 'live-closed')) && contains(github.event.pull_request.labels.*.name, 'all-screens') && 90) || ((needs.changes.outputs.live == 'true' || contains(github.event.pull_request.labels.*.name, 'live-closed')) && 60) || (contains(github.event.pull_request.labels.*.name, 'all-screens') && 70) || 40 }}
+    timeout-minutes: ${{ (((needs.changes.outputs.live == 'true' || contains(github.event.pull_request.labels.*.name, 'live-closed')) && (contains(github.event.pull_request.labels.*.name, 'all-screens') || needs.changes.outputs.screens != '')) && 90) || ((needs.changes.outputs.live == 'true' || contains(github.event.pull_request.labels.*.name, 'live-closed')) && 60) || ((contains(github.event.pull_request.labels.*.name, 'all-screens') || needs.changes.outputs.screens != '') && 70) || 40 }}
     env:
-      # Live with Waybi closed adds about 20 minutes (13 of them real minutes with Waybi closed).
-      LIMIT_MINUTES: ${{ ((needs.changes.outputs.live == 'true' || contains(github.event.pull_request.labels.*.name, 'live-closed')) && contains(github.event.pull_request.labels.*.name, 'all-screens') && 90) || ((needs.changes.outputs.live == 'true' || contains(github.event.pull_request.labels.*.name, 'live-closed')) && 60) || (contains(github.event.pull_request.labels.*.name, 'all-screens') && 70) || 40 }}
+      # The limit the check stays under: the job fails past it, and the summary reports the time each part took. 70 for
+      # the all-screens label (every screen in light takes about 11 minutes with the renderer that draws pins, #1779) and,
+      # since #1780, for any PR that changes a screens flow: each such screen then runs four times (light, Fold 8 folded
+      # and unfolded, three-button). 40 otherwise. Nova OK'd 70 for the biggest runs on Dec 23. Live with Waybi closed
+      # adds about 20 minutes (13 of them with Waybi closed): 60, or 90 with the big screens runs (Nova, Dec 24).
+      LIMIT_MINUTES: ${{ (((needs.changes.outputs.live == 'true' || contains(github.event.pull_request.labels.*.name, 'live-closed')) && (contains(github.event.pull_request.labels.*.name, 'all-screens') || needs.changes.outputs.screens != '')) && 90) || ((needs.changes.outputs.live == 'true' || contains(github.event.pull_request.labels.*.name, 'live-closed')) && 60) || ((contains(github.event.pull_request.labels.*.name, 'all-screens') || needs.changes.outputs.screens != '') && 70) || 40 }}
     defaults:
       run:
         working-directory: native/waybi

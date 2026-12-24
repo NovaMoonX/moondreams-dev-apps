@@ -173,8 +173,10 @@ if [ "$copy" != stream ]; then
       sleep 2
     done
     if [ "$try" -eq 1 ]; then
-      echo "::warning::Live with Waybi closed: the server's copy still said '$(wanted_level)' after a minute, so the check wrote the level 'stream' again ($(date -u +%H:%M:%S) UTC)."
-      curl -sf -X PUT -H 'Authorization: Bearer owner' -d '"stream"' "$DB/waybi/circles/seed-circle-family/members/$ME/level.json?ns=$NS" -o /dev/null
+      # Writing the circle's level again doesn't help: it's already "stream", so the server function doesn't run. The
+      # check writes the copy itself instead, as live-closed's seed does, until #1845 fixes the order on the server.
+      echo "::warning::Live with Waybi closed: the server's copy still said '$(wanted_level)' after a minute, so the check wrote the copy as 'stream' itself ($(date -u +%H:%M:%S) UTC). This is the server bug #1845 fixes."
+      curl -sf -X PATCH -H 'Authorization: Bearer owner' -d '{"level":"stream"}' "$DB/waybi/liveWanted/$ME/seed-circle-family.json?ns=$NS" -o /dev/null
     fi
   done
   echo "::group::Live with Waybi closed: the server function that copies levels, in the emulator's log"
