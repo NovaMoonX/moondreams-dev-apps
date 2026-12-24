@@ -109,4 +109,16 @@ class ResumeTest {
         val fix = engine.process(opened.state, Event.Sample(t + 3_000, Point(t + 3_000, homeLat, -74.0, 10.0)))
         assertEquals(listOf(PersistReason.START), kept(fix).map { it.reason })
     }
+
+    @Test
+    fun openingAfterAMoveThatWaitsInAConfirmWindowKeepsTheNewSpotAtOnce() {
+        var s = stillAway()
+        // Fixes at the new place 22 km away arrive and only open a confirm window: nothing kept there yet.
+        val t = 8 * 60_000L
+        s = engine.process(s, Event.Sample(t, Point(t, homeLat, -74.0, 10.0))).state
+        assertEquals(Mode.CONFIRMING, s.mode)
+        val opened = engine.restore(s, t + 30_000, opened = true)
+        val fix = engine.process(opened.state, Event.Sample(t + 33_000, Point(t + 33_000, homeLat, -74.0, 10.0)))
+        assertEquals(listOf(PersistReason.START), kept(fix).map { it.reason })
+    }
 }

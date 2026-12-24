@@ -59,9 +59,10 @@ class TrackingEngine(val config: TrackingConfig = TrackingConfig()) {
     /** See [Event.Resume]. */
     private fun afterGap(state: State, nowMs: Long, opened: Boolean, out: MutableList<Command>): State {
         if (state.mode == Mode.STOPPED) return state
-        val last = state.lastAccepted
-        // Opening the app asks sooner: the person is looking at their own spot now, and a still phone's last fix may
-        // be 5 minutes old (the emulator check: power saving, a move, then opening, had none for 60 seconds).
+        // Opening the app asks sooner, and goes by the last spot kept, not the last fix: a phone that moved while held
+        // back can be getting fixes at the new place that only wait out a 3-minute confirm window, so nothing new
+        // shows (the emulator check: power saving, a 22 km move, then opening, had no new spot for 60 seconds).
+        val last = if (opened) state.lastPersisted else state.lastAccepted
         val gap = if (opened) config.stationaryIntervalMs else config.staleAfterMs
         if (last != null && nowMs - last.atMs < gap) return state
         val reset = state.copy(mode = Mode.STATIONARY, anchor = null, pending = emptyList(), confirmingSinceMs = null, stillCenter = null, stillSinceMs = null)
