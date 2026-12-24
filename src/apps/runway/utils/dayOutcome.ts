@@ -1,3 +1,5 @@
+import { formatCentsShort } from '@/utils/moneyUtils';
+import { DAYS_WORDS } from '@apps/runway/constants';
 import { getLineTitle } from '@apps/runway/engine/differences';
 import { getOldestLate, type BillFillFacts } from '@apps/runway/utils/billFill';
 import { CLOSED_DAY_KEY } from '@apps/runway/engine/closings';
@@ -163,7 +165,7 @@ export function getSettledNote({
   hasUnpaid: boolean;
   hasBills: boolean;
 }): {
-  words: 'late' | 'asPlanned' | 'billsCovered' | 'allBills' | 'allSet' | null;
+  words: 'late' | 'asPlanned' | 'billsCovered' | 'allBills' | 'allSet';
   mark: 'late' | 'unticked' | 'plain' | 'done';
 } {
   if (late !== null) return { words: 'late', mark: 'late' };
@@ -171,7 +173,50 @@ export function getSettledNote({
   if (isAnyLate)
     return { words: 'asPlanned', mark: mark === 'done' ? 'plain' : mark };
   if (mark === 'unticked')
-    return { words: hasBills ? 'billsCovered' : null, mark };
+    return { words: hasBills ? 'billsCovered' : 'asPlanned', mark };
   if (hasUnpaid) return { words: 'billsCovered', mark };
   return { words: hasBills ? 'allBills' : 'allSet', mark };
+}
+
+/** A past pay's row says at most two facts, the worst first; what is not ticked off waits for its page. */
+export function describePayEnding({
+  outcome,
+  late,
+  isAnyLate,
+  untickedCount,
+  hasUnpaid,
+  isHidden,
+}: {
+  outcome: DayOutcome;
+  late: string | null;
+  isAnyLate: boolean;
+  untickedCount: number;
+  hasUnpaid: boolean;
+  isHidden: boolean;
+}): {
+  text: string;
+  mark: 'short' | 'light' | 'late' | 'unticked' | 'plain' | 'done';
+} {
+  if (outcome.kind === 'allSet') {
+    const note = getSettledNote({
+      late,
+      isAnyLate,
+      untickedCount,
+      hasUnpaid,
+      hasBills: outcome.hasBills,
+    });
+    const text = late ?? (note.words === 'late' ? '' : DAYS_WORDS[note.words]);
+    return { text, mark: note.mark };
+  }
+  const figure = isHidden ? null : formatCentsShort(outcome.cents);
+  if (outcome.kind === 'short') {
+    const text = [DAYS_WORDS.short(figure), late].filter(Boolean).join(' · ');
+    return { text, mark: 'short' };
+  }
+  const rest =
+    late ??
+    (outcome.coveredBy === null
+      ? DAYS_WORDS.nothingElse
+      : DAYS_WORDS.coveredBy(outcome.coveredBy));
+  return { text: DAYS_WORDS.light(figure, rest), mark: 'light' };
 }

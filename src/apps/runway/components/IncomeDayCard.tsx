@@ -26,7 +26,7 @@ import {
 } from '@apps/runway/constants';
 import {
   getDayOutcome,
-  getSettledNote,
+  describePayEnding,
   getUnpaidFromPay,
 } from '@apps/runway/utils/dayOutcome';
 import { getOldestLate } from '@apps/runway/utils/billFill';
@@ -53,6 +53,8 @@ const SETTLED_MARKS = {
   unticked: CircleDashed,
   plain: Wallet,
   done: CircleCheck,
+  short: TriangleAlert,
+  light: TrendingDown,
 };
 
 const getStatusLabel = (day: ListedDay) => {
@@ -139,48 +141,17 @@ function DayRow({
       freeName: MOVE_WORDS.freeToSpend,
       billIds,
     });
-    const unticked =
-      untickedCount > 0 ? DAYS_WORDS.notTicked(untickedCount) : null;
-    const withUnticked = (text: string | null) =>
-      [text, unticked].filter(Boolean).join(' · ');
-    if (outcome.kind === 'allSet') {
-      const note = getSettledNote({
-        late,
-        isAnyLate: [...billIds].some(
-          (id) => getOldestLate(id, billFacts) !== null,
-        ),
-        untickedCount,
-        hasUnpaid,
-        hasBills: outcome.hasBills,
-      });
-      const words =
-        note.words === null || note.words === 'late'
-          ? null
-          : DAYS_WORDS[note.words];
-      return {
-        text: late ?? withUnticked(words),
-        Mark: SETTLED_MARKS[note.mark],
-      };
-    }
-    const figure = isHidden ? null : formatCentsShort(outcome.cents);
-    return outcome.kind === 'short'
-      ? {
-          text: [DAYS_WORDS.short(figure), late, unticked]
-            .filter(Boolean)
-            .join(' · '),
-          Mark: TriangleAlert,
-        }
-      : {
-          text: DAYS_WORDS.light(
-            figure,
-            late ??
-              unticked ??
-              (outcome.coveredBy === null
-                ? DAYS_WORDS.nothingElse
-                : DAYS_WORDS.coveredBy(outcome.coveredBy)),
-          ),
-          Mark: TrendingDown,
-        };
+    const ending = describePayEnding({
+      outcome,
+      late,
+      isAnyLate: [...billIds].some(
+        (id) => getOldestLate(id, billFacts) !== null,
+      ),
+      untickedCount,
+      hasUnpaid,
+      isHidden,
+    });
+    return { text: ending.text, Mark: SETTLED_MARKS[ending.mark] };
   };
   const getEnding = () => {
     if (isConfirmedShown) return null;

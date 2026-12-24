@@ -288,10 +288,11 @@ function LightPaySheet({
       : LIGHT_PAY_WORDS.essentialsWhole;
   };
   const getLead = () => {
-    const amount = formatCentsShort(isCovered ? need : toPlace);
+    const amount = formatCentsShort(need);
+    // While something is left to place, the footer beside the button says how much.
     const placing = isCovered
       ? LIGHT_PAY_WORDS.placed(isHidden ? null : amount)
-      : LIGHT_PAY_WORDS.needs(isHidden ? null : amount);
+      : null;
     return [
       need < short
         ? LIGHT_PAY_WORDS.spareCovers(!isHidden && need * 2 < short)
@@ -566,7 +567,7 @@ function LightPaySheet({
         actions={<ValuesEyeButton />}
       >
         <div className='space-y-4'>
-          {need > 0 && (
+          {need > 0 && getLead() !== '' && (
             <p className='text-sm'>
               <MaskedText>{getLead()}</MaskedText>
             </p>

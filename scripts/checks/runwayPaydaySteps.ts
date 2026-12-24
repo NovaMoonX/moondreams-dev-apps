@@ -7,11 +7,16 @@ import type { OpenCard, RecordLine } from '@apps/runway/types';
 import type { BillCover } from '@apps/runway/engine/billCover';
 import { getMissedPay, getStillSetAside } from '@apps/runway/utils/missedPay';
 import {
+  describePayEnding,
   getSettledNote,
   getUnpaidFromPay,
 } from '@apps/runway/utils/dayOutcome';
 import type { BillFillFacts } from '@apps/runway/utils/billFill';
 import {
+  canTopUp,
+  getRowAmountCents,
+  getShownNote,
+  isPartFunded,
   PAYDAY_DONE_STEP,
   countOpenTodos,
   getBackStep,
@@ -24,6 +29,10 @@ import {
   omitCardedItems,
   omitCardedRows,
   splitDueNow,
+  getDueNowPlace,
+  getPaidToday,
+  isEveryBillSettled,
+  omitPastCards,
   withPaydayStep,
   type CardedPayment,
   type PaydayBillRow,
@@ -661,5 +670,153 @@ assert.equal(
   'billsCovered',
 );
 assert.equal(getSettledNote({ ...settled, late: 'x' }).words, 'late');
+
+// An older pay's page carries nothing due now; the current one does, and only one of two on a date.
+const sameDay = [
+  { dayKey: 'b', status: 'confirmed' },
+  { dayKey: 'a', status: 'confirmed' },
+];
+assert.deepEqual(getDueNowPlace('a', sameDay, day(-1), TODAY), {
+  isLivedOn: false,
+  isHolder: false,
+});
+assert.deepEqual(getDueNowPlace('a', sameDay, TODAY, TODAY), {
+  isLivedOn: false,
+  isHolder: false,
+});
+assert.deepEqual(getDueNowPlace('a', sameDay, day(14), TODAY), {
+  isLivedOn: true,
+  isHolder: true,
+});
+assert.deepEqual(getDueNowPlace('b', sameDay, null, TODAY), {
+  isLivedOn: true,
+  isHolder: false,
+});
+
+// A card named past due (the 10th, unpaid) is not also due the 10th of next month.
+const comingCards = [
+  { cardId: 'chase', dueOn: day(13) },
+  { cardId: 'discover', dueOn: day(3) },
+];
+assert.deepEqual(
+  omitPastCards(comingCards, [{ cardId: 'chase', isPastDue: true }], TODAY).map(
+    (card) => card.cardId,
+  ),
+  ['discover'],
+);
+
+const clear = { doneCount: 2, readyCount: 2, hasLateBill: false };
+assert.equal(isEveryBillSettled({ ...clear, dueCount: 1 }), false);
+assert.equal(isEveryBillSettled({ ...clear, dueCount: 0 }), true);
+
+// A late bill from before this pay, before and after Mark paid; one the pay's own row shows stays there.
+const markedToday = { paid: { paidOn: TODAY, amountCents: 4500 } as never };
+const paidNow = (billPayments: Record<string, BillPayment[]>) =>
+  getPaidToday({
+    billPayments,
+    costPayments: {},
+    listedIds: new Set(['rent']),
+    firstPayOn: day(-3),
+    today: TODAY,
+  }).bills.map(({ billId, payment: paid }) => [billId, paid.dueOn]);
+assert.deepEqual(paidNow({ phone: [payment(day(-20))] }), []);
+assert.deepEqual(paidNow({ phone: [payment(day(-20), markedToday)] }), [
+  ['phone', day(-20)],
+]);
+assert.deepEqual(paidNow({ rent: [payment(day(-2), markedToday)] }), []);
+assert.deepEqual(paidNow({ rent: [payment(day(-20), markedToday)] }), [
+  ['rent', day(-20)],
+]);
+assert.deepEqual(paidNow({ phone: [payment(day(5), markedToday)] }), []);
+assert.deepEqual(
+  paidNow({
+    gym: [
+      payment(day(-1), {
+        paid: { paidOn: TODAY, auto: {} } as never,
+      }),
+    ],
+  }),
+  [],
+);
+
+// A short bill is left out of "Mark all paid", and its row leads with what is owed.
+const rentDue = {
+  paid: null,
+  dueOn: 100,
+  totalCents: 125_000,
+  fundedCents: 113_000,
+};
+assert.equal(isPartFunded(rentDue), true);
+assert.equal(isPartFunded({ ...rentDue, fundedCents: 125_000 }), false);
+assert.equal(isPartFunded(null), false);
+const rentRow = {
+  line: { cents: 5500 },
+  payment: rentDue,
+  isAuto: false,
+  isAhead: false,
+  isWaiting: true,
+};
+assert.equal(
+  getRowAmountCents({ row: rentRow, lateCents: null, today: 100 }),
+  125_000,
+);
+assert.equal(
+  getRowAmountCents({ row: rentRow, lateCents: null, today: 99 }),
+  5500,
+);
+assert.equal(
+  getRowAmountCents({ row: rentRow, lateCents: 130_000, today: 99 }),
+  130_000,
+);
+
+// A past pay's row: two facts, the worst first, and nothing about ticks.
+const ending = {
+  late: '2 bills late',
+  isAnyLate: true,
+  untickedCount: 2,
+  hasUnpaid: true,
+  isHidden: false,
+};
+assert.equal(
+  describePayEnding({ ...ending, outcome: { kind: 'short', cents: 2669 } })
+    .text,
+  '$26.69 short · 2 bills late',
+);
+assert.equal(
+  describePayEnding({
+    ...ending,
+    late: null,
+    isAnyLate: false,
+    outcome: { kind: 'allSet', hasBills: false },
+  }).text,
+  'Set aside as planned',
+);
+
+// A coming pay warns only for a Must or a bill that gets less.
+const shortLine = {
+  shortBy: 1599,
+  cents: 0,
+  pairing: null,
+  bill: null,
+};
+assert.equal(getShownNote({ ...shortLine, tier: 'want' }, 100, true), null);
+assert.equal(getShownNote({ ...shortLine, tier: 'should' }, 100, false), null);
+assert.equal(getShownNote({ ...shortLine, tier: 'must' }, 100, false), 'short');
+assert.equal(
+  getShownNote(
+    { ...shortLine, tier: 'want', bill: { totalCents: 1599, dueOn: 100 } },
+    100,
+    false,
+  ),
+  'short',
+);
+
+// Top up is offered only where it would move something.
+const held = (heldCents: number) => ({ pairing: { state: 'held', heldCents } });
+assert.equal(canTopUp(held(0), 5000), false);
+assert.equal(canTopUp(held(2000), 0), true);
+const offered = { pairing: { state: 'offered', heldCents: 0 } };
+assert.equal(canTopUp(offered, 0), false);
+assert.equal(canTopUp(offered, 100), true);
 
 console.log('Runway payday steps checks passed');

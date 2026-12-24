@@ -20,6 +20,7 @@ import { formatCents } from '@/utils/moneyUtils';
 import { MaskedText } from '@apps/runway/components/MaskedText';
 import CoverageHeadline from '@apps/runway/components/CoverageHeadline';
 import DueNow from '@apps/runway/components/DueNow';
+import DuePaid from '@apps/runway/components/DuePaid';
 import { useDueNow } from '@apps/runway/hooks/useDueNow';
 import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
 import { useDeferredLookahead } from '@apps/runway/useDeferredLookahead';
@@ -38,7 +39,7 @@ import ChecklistScreen from '@apps/runway/screens/days/ChecklistScreen';
 import PayDebug from '@apps/runway/screens/days/payday/PayDebug';
 import { usePayDays } from '@apps/runway/screens/days/payday/usePayDays';
 import WeeklyShare from '@apps/runway/screens/days/payday/WeeklyShare';
-import { getLeftStep } from '@apps/runway/utils/paydaySteps';
+import { getDueNowPlace, getLeftStep } from '@apps/runway/utils/paydaySteps';
 import RecordScreen from '@apps/runway/screens/days/RecordScreen';
 import {
   selectEffectiveSplit,
@@ -64,9 +65,18 @@ interface ConfirmedDayViewProps {
 
 /** A confirmed day: what arrived, where it went, and a door to what was planned against it. */
 function ConfirmedDayView({ day, onWalk }: ConfirmedDayViewProps) {
-  const { today, nextPayOn } = usePayDays(day.dayKey);
+  const { today, days, nextPayOn } = usePayDays(day.dayKey);
   const lookahead = useDeferredLookahead(today, true);
-  const dueNow = useDueNow([day], lookahead, today);
+  const dueNow = useDueNow(days, lookahead, today);
+  const { isLivedOn, isHolder } = getDueNowPlace(
+    day.dayKey,
+    days,
+    nextPayOn,
+    today,
+  );
+  const carded = isLivedOn ? dueNow.carded : [];
+  const hasPaidToday =
+    dueNow.paidToday.bills.length + dueNow.paidToday.costs.length > 0;
   const { showOnPlan } = useRunwayUrlState();
   const leftStep = useAppSelector((state) =>
     getLeftStep(state.runway.plan?.paydaySteps ?? null, day.dayKey),
@@ -156,9 +166,15 @@ function ConfirmedDayView({ day, onWalk }: ConfirmedDayViewProps) {
               nextPayOn={nextPayOn}
               heading={PAYDAY_WORDS.stillToDo}
               isHeaded
-              carded={dueNow.carded}
+              carded={carded}
+              dueCount={isLivedOn ? dueNow.count : 0}
+              paidToday={
+                isHolder && hasPaidToday ? (
+                  <DuePaid paid={dueNow.paidToday} today={today} />
+                ) : null
+              }
               due={
-                dueNow.count === 0 ? null : (
+                !isHolder || dueNow.count === 0 ? null : (
                   <DueNow
                     due={dueNow}
                     today={today}
@@ -174,7 +190,7 @@ function ConfirmedDayView({ day, onWalk }: ConfirmedDayViewProps) {
               part='coming'
               nextPayOn={nextPayOn}
               heading={PAYDAY_WORDS.comingTitle}
-              carded={dueNow.carded}
+              carded={carded}
             />
           </>
         )}

@@ -3,7 +3,9 @@ import { useEffect, useRef, useState } from 'react';
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
+import { TriangleAlert } from 'lucide-react';
 
+import ActionRow from '@/components/ActionRow';
 import StepGuide from '@/components/StepGuide';
 import Subview from '@/components/Subview';
 import ValuesEyeButton from '@/components/ValuesEyeButton';
@@ -12,7 +14,9 @@ import { afterBackLayersClose } from '@/hooks/useBackHistory';
 import { useAppSelector } from '@/store';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { formatCentsShort } from '@/utils/moneyUtils';
+import SectionDivider from '@/components/SectionDivider';
 import DueNow from '@apps/runway/components/DueNow';
+import DuePaid from '@apps/runway/components/DuePaid';
 import { useDueNow } from '@apps/runway/hooks/useDueNow';
 import { MaskedText } from '@apps/runway/components/MaskedText';
 import { PAYDAY_WORDS } from '@apps/runway/constants';
@@ -182,6 +186,12 @@ function PaydayWalk({ dayKey, onClose }: PaydayWalkProps) {
   const todos = useTodoCount(days, today, nextPayOn, carded);
   const askCount = dueNow.count;
   const isNothingToDo = todos.rows + askCount === 0;
+  const toPayNames = [
+    ...todos.toPay,
+    ...(dueNow.otherDue?.due ?? []).map(({ name }) => name),
+    ...(dueNow.otherDue?.dueCosts ?? []).map(({ costName }) => costName),
+    ...dueNow.pastCards.map(({ name }) => name),
+  ].filter(Boolean);
   const [isArriving, setIsArriving] = useState(false);
   const enterToday = () => {
     setIsArriving(true);
@@ -275,6 +285,7 @@ function PaydayWalk({ dayKey, onClose }: PaydayWalkProps) {
                   part='todo'
                   nextPayOn={nextPayOn}
                   carded={carded}
+                  dueCount={askCount}
                 />
               ))}
               <DueNow
@@ -284,6 +295,13 @@ function PaydayWalk({ dayKey, onClose }: PaydayWalkProps) {
                   leaveFor(() => void showOnPlan('bills', { itemId }))
                 }
               />
+              {dueNow.paidToday.bills.length + dueNow.paidToday.costs.length >
+                0 && (
+                <div className='space-y-2'>
+                  <SectionDivider label={PAYDAY_WORDS.doneHeading} />
+                  <DuePaid paid={dueNow.paidToday} today={today} />
+                </div>
+              )}
             </div>
             <p className='text-muted-foreground hidden text-sm peer-has-[[role=checkbox]]:block'>
               {PAYDAY_WORDS.todayNote}
@@ -306,10 +324,16 @@ function PaydayWalk({ dayKey, onClose }: PaydayWalkProps) {
         exitLabel={PAYDAY_WORDS.finishLater}
       >
         <div className='flex flex-col gap-4'>
+          {toPayNames.length > 0 && (
+            <ActionRow
+              hasChevron
+              icon={<TriangleAlert />}
+              label={PAYDAY_WORDS.stillToPay}
+              subtitle={PAYDAY_WORDS.payNames(toPayNames)}
+              onClick={() => setChosenStep(2)}
+            />
+          )}
           <div className='peer order-2 space-y-4'>
-            <p className='text-muted-foreground hidden text-sm only:block'>
-              {PAYDAY_WORDS.nothingComing}
-            </p>
             {days.map((day) => (
               <ChecklistScreen
                 key={day.dayKey}
@@ -328,10 +352,13 @@ function PaydayWalk({ dayKey, onClose }: PaydayWalkProps) {
               }
             />
           </div>
-          <p className='text-muted-foreground order-1 hidden text-sm peer-has-[>:not(p)]:block'>
+          <p className='text-muted-foreground order-1 hidden text-sm peer-has-[[data-before-next-pay]]:block'>
             {PAYDAY_WORDS.comingLead(
               nextPayOn === null ? null : formatDateOrdinalUTC(nextPayOn),
             )}
+          </p>
+          <p className='text-muted-foreground order-1 text-sm peer-has-[[data-before-next-pay]]:hidden'>
+            {PAYDAY_WORDS.nothingComing}
           </p>
         </div>
       </StepGuide>
@@ -361,7 +388,18 @@ function PaydayWalk({ dayKey, onClose }: PaydayWalkProps) {
               index + 1 === step ? 'font-semibold' : 'text-muted-foreground',
             )}
           >
-            {index + 1} {name}
+            {index + 1 < step ? (
+              <Button
+                type='button'
+                variant='base'
+                className="relative block h-auto min-h-0! w-full rounded-none p-0! text-left! text-xs leading-4 font-normal before:absolute before:inset-x-0 before:-inset-y-3 before:content-['']"
+                onClick={() => setChosenStep(index + 1)}
+              >
+                {index + 1} {name}
+              </Button>
+            ) : (
+              `${index + 1} ${name}`
+            )}
           </li>
         ))}
       </ol>

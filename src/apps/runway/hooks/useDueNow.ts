@@ -5,8 +5,12 @@ import { useDueBillEntries } from '@apps/runway/hooks/useDueBillEntries';
 import { useDueCards } from '@apps/runway/hooks/useDueCards';
 import { useDueCostRows } from '@apps/runway/hooks/useDueCostRows';
 import { useSubscriptionTasks } from '@apps/runway/hooks/useBankNotices';
-import { selectEffectiveSplit } from '@apps/runway/store/selectors/runwaySelectors';
-import { splitDueNow } from '@apps/runway/utils/paydaySteps';
+import {
+  selectBillPayments,
+  selectCostPayments,
+  selectEffectiveSplit,
+} from '@apps/runway/store/selectors/runwaySelectors';
+import { getPaidToday, splitDueNow } from '@apps/runway/utils/paydaySteps';
 
 /** The one list of what is due now beside these pays' own rows, which the walk's second step, a day's to-dos and their count all read. */
 export function useDueNow(
@@ -24,13 +28,22 @@ export function useDueNow(
       )
       .join(),
   );
-  const otherDue =
-    lookahead &&
-    splitDueNow(
-      lookahead,
-      new Set(listedIds.split(',')),
-      Math.min(...days.map((day) => day.on)),
-    );
+  const listed = new Set(listedIds.split(','));
+  const firstPayOn = Math.min(...days.map((day) => day.on));
+  const otherDue = lookahead && splitDueNow(lookahead, listed, firstPayOn);
+  const billPayments = useAppSelector((state) =>
+    selectBillPayments(state, today),
+  );
+  const costPayments = useAppSelector((state) =>
+    selectCostPayments(state, today),
+  );
+  const paidToday = getPaidToday({
+    billPayments,
+    costPayments,
+    listedIds: listed,
+    firstPayOn,
+    today,
+  });
   const bills = useDueBillEntries(otherDue, today);
   const costs = useDueCostRows(otherDue, today);
   const { checks } = useAutoChecks();
@@ -45,6 +58,7 @@ export function useDueNow(
     otherDue,
     pastCards,
     carded,
+    paidToday,
     count:
       bills.length +
       costs.length +

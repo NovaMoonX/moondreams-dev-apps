@@ -77,6 +77,7 @@ import { getPaySplit } from '@apps/runway/utils/homeCards';
 import {
   clearPaydayWalkRequest,
   isGroupNote,
+  isShortWarned,
   isPaydayWalkRequested,
 } from '@apps/runway/utils/paydaySteps';
 import NotArrivedView from '@apps/runway/screens/days/NotArrivedView';
@@ -423,7 +424,7 @@ function DraftDay({ dayKey, onClose, onWalk, onNotArrived }: DraftDayProps) {
     ),
   );
   const isFix = (line: DraftLineData) =>
-    line.part === null && fixIds.has(line.itemId);
+    line.part === null && fixIds.has(line.itemId) && isShortWarned(line);
   const title = day.sourceName ?? day.payLineName;
 
   const undated = lookahead?.undated ?? [];
@@ -452,6 +453,7 @@ function DraftDay({ dayKey, onClose, onWalk, onNotArrived }: DraftDayProps) {
         key={line.lineId}
         line={line}
         isWarning={isFix(line)}
+        dayLeftCents={draft.freeToSpend.cents}
         isOpen={openLineId === line.lineId}
         onOpenChange={(isOpen) => setOpenLineId(isOpen ? line.lineId : null)}
         name={getPartName(envelope.name, line, draft.lines)}

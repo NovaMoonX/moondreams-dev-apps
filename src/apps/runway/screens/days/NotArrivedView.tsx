@@ -31,7 +31,6 @@ import {
   MISSED_PAY_WORDS,
   MOVE_WORDS,
 } from '@apps/runway/constants';
-import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import type { ListedDay } from '@apps/runway/engine/depositDays';
 import {
@@ -127,7 +126,6 @@ function NotArrivedView({
   const { user } = useAuth();
   const { addToast, removeToast } = useToast();
   const today = todayAsUtcDate();
-  const mask = useMaskedText();
   const isSkipped = day.status === 'notArrived';
   const plannedKey = `${user?.uid}:${day.dayKey}`;
   const view = useAppSelector((state) => selectDraft(state, day.dayKey, today));
@@ -432,9 +430,7 @@ function NotArrivedView({
     needed.length > 0 && (
       <ActionSection
         caption={
-          isSkipped
-            ? MISSED_PAY_WORDS.stillShort
-            : mask(MISSED_PAY_WORDS.needs(formatCentsShort(need), untilText))
+          isSkipped ? MISSED_PAY_WORDS.stillShort : MISSED_PAY_WORDS.needs
         }
       >
         <ul className='border-border divide-border divide-y rounded-2xl border bg-(--color-card)'>
@@ -531,6 +527,16 @@ function NotArrivedView({
         <p className='text-muted-foreground text-sm'>Getting this day.</p>
       ) : (
         <div className='space-y-5 pb-5'>
+          {!isSkipped && need > 0 && (
+            <p>
+              <span className='block text-4xl font-semibold tabular-nums'>
+                <SensitiveValue>{formatCentsShort(need)}</SensitiveValue>
+              </span>
+              <span className='text-muted-foreground text-sm'>
+                {MISSED_PAY_WORDS.needed(untilText)}
+              </span>
+            </p>
+          )}
           <p className='text-muted-foreground text-sm'>
             {need === 0 &&
             outOfReach.length === 0 &&

@@ -504,7 +504,9 @@ function CorrectSheet({ dayKey, base, onClose }: CorrectSheetProps) {
             suffix={
               <p className='font-medium'>
                 {DRAFT_WORDS.dayLeft}{' '}
-                <SensitiveValue>{formatCents(remainder)}</SensitiveValue>
+                <SensitiveValue>
+                  {formatCents(rest > 0 ? remainder : Math.max(0, remainder))}
+                </SensitiveValue>
                 {arrivedCents !== null && (
                   <span className='text-muted-foreground font-normal'>
                     {' '}
@@ -515,7 +517,7 @@ function CorrectSheet({ dayKey, base, onClose }: CorrectSheetProps) {
               </p>
             }
           />
-          {gap > 0 && (
+          {rest > 0 && (
             <InlineNotice
               tone='warning'
               title={
@@ -581,7 +583,6 @@ function CorrectSheet({ dayKey, base, onClose }: CorrectSheetProps) {
             </p>
           )}
           <LineAmountList
-            className='max-h-[max(12rem,calc(92dvh-30rem))]'
             onOpen={setEditingLineId}
             items={visibleLines.map((line) => ({
               id: line.lineId,
@@ -634,7 +635,8 @@ function CorrectSheet({ dayKey, base, onClose }: CorrectSheetProps) {
                 )}
                 {saved !== null &&
                   freeCents !== null &&
-                  saved.freeAfterCents !== freeCents && (
+                  (saved.freeAfterCents !== freeCents ||
+                    saving.freeToSpendCents < 0) && (
                     <BeforeAfterRow
                       isPrivate
                       title={CORRECT_COVER_WORDS.freeRow}
@@ -642,13 +644,24 @@ function CorrectSheet({ dayKey, base, onClose }: CorrectSheetProps) {
                       after={formatCents(saved.freeAfterCents)}
                       beforeLabel={CORRECT_COVER_WORDS.now}
                       afterLabel={CORRECT_WORDS.corrected}
+                      detail={
+                        saving.freeToSpendCents < 0 ? (
+                          <p className='text-muted-foreground text-sm'>
+                            <MaskedText>
+                              {CORRECT_COVER_WORDS.coversDay(
+                                formatCents(-saving.freeToSpendCents),
+                              )}
+                            </MaskedText>
+                          </p>
+                        ) : undefined
+                      }
                     />
                   )}
                 <BeforeAfterRow
                   isPrivate
                   title={DRAFT_WORDS.dayLeft}
-                  before={formatCents(base.freeToSpendCents)}
-                  after={formatCents(saving.freeToSpendCents)}
+                  before={formatCents(Math.max(0, base.freeToSpendCents))}
+                  after={formatCents(Math.max(0, saving.freeToSpendCents))}
                   beforeLabel={CORRECT_WORDS.confirmed}
                   afterLabel={CORRECT_WORDS.corrected}
                 />

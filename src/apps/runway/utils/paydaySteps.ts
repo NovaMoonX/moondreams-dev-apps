@@ -245,6 +245,104 @@ export function splitDueNow<
   };
 }
 
+/** Which confirmed day's page carries what is due now: only the pay being lived on, and one of two on the same date. */
+export function getDueNowPlace(
+  dayKey: string,
+  days: readonly { dayKey: string; status: string }[],
+  nextPayOn: number | null,
+  today: number,
+) {
+  const [holder] = days
+    .filter((day) => day.status === 'confirmed')
+    .map((day) => day.dayKey)
+    .sort();
+  const isLivedOn = nextPayOn === null || nextPayOn > today;
+  return { isLivedOn, isHolder: isLivedOn && holder === dayKey };
+}
+
+/** A card already named as past due is not also coming up. */
+export function omitPastCards<Card extends { cardId: string; dueOn: number }>(
+  coming: readonly Card[],
+  listed: readonly { cardId: string; isPastDue: boolean }[],
+  today: number,
+): Card[] {
+  const past = new Set(
+    listed.flatMap((card) => (card.isPastDue ? [card.cardId] : [])),
+  );
+  return coming.filter((card) => !past.has(card.cardId) && card.dueOn >= today);
+}
+
+/** No all-clear while a bill is late or anything is still in the due list. */
+export const isEveryBillSettled = ({
+  doneCount,
+  readyCount,
+  hasLateBill,
+  dueCount,
+}: {
+  doneCount: number;
+  readyCount: number;
+  hasLateBill: boolean;
+  dueCount: number;
+}) => doneCount === readyCount && !hasLateBill && dueCount === 0;
+
+interface PaidMark {
+  paidOn: number;
+  amountCents: number;
+  auto?: unknown;
+}
+
+/** The bills and costs the person marked paid today from the due list, which no row of these pays shows. */
+export function getPaidToday<
+  Bill extends { dueOn: number; paid: PaidMark | null },
+  Cost extends { costId: string; dueOn: number; paid: PaidMark | null },
+>({
+  billPayments,
+  costPayments,
+  listedIds,
+  firstPayOn,
+  today,
+}: {
+  billPayments: Readonly<Record<string, readonly Bill[]>>;
+  costPayments: Readonly<Record<string, readonly Cost[]>>;
+  listedIds: ReadonlySet<string>;
+  firstPayOn: number;
+  today: number;
+}) {
+  const isFromList = (
+    id: string,
+    payment: { dueOn: number; paid: PaidMark | null },
+    all: readonly { dueOn: number }[],
+  ) => {
+    // The pay's row stands for the first payment due from its own day on.
+    const row = all.find((other) => other.dueOn >= firstPayOn);
+    return (
+      payment.paid !== null &&
+      payment.paid.paidOn === today &&
+      !payment.paid.auto &&
+      payment.dueOn <= today &&
+      !(listedIds.has(id) && row?.dueOn === payment.dueOn)
+    );
+  };
+  return {
+    bills: Object.entries(billPayments).flatMap(([billId, all]) =>
+      all
+        .filter((payment) => isFromList(billId, payment, all))
+        .map((payment) => ({ billId, payment })),
+    ),
+    costs: Object.entries(costPayments).flatMap(([itemId, all]) =>
+      all
+        .filter((payment) =>
+          isFromList(
+            payment.costId,
+            payment,
+            all.filter((other) => other.costId === payment.costId),
+          ),
+        )
+        .map((payment) => ({ itemId, payment })),
+    ),
+  };
+}
+
 /** Leaves out the rows the due card already asks about: the same payment, or any row of something it lists as late. */
 export function omitCardedRows<
   Row extends { line: RecordLine; payment: { dueOn: number } | null },
@@ -396,6 +494,67 @@ export function getLineNote(
   return dueOn - today <= SOON_DAYS * DAY_MS ? 'dueSoon' : null;
 }
 
+/** A Want or Should getting less on a pay still coming is the plan at work, not a warning. */
+export const isShortWarned = (line: {
+  tier: Priority;
+  bill: object | null;
+  pairing: { state: string } | null;
+}) =>
+  line.tier === 'must' || line.bill !== null || line.pairing?.state === 'held';
+
+/** The note a coming pay's row carries under it; `isFix` is the look-ahead saying this pay runs short. */
+export function getShownNote(
+  line: Parameters<typeof getLineNote>[0] & Parameters<typeof isShortWarned>[0],
+  today: number,
+  isFix: boolean,
+): LineNote | null {
+  const note = getLineNote(line, today) ?? (isFix ? 'short' : null);
+  return note === 'short' && !isShortWarned(line) ? null : note;
+}
+
+// Money already held for a line is what its Top up releases; any other line needs some left over.
+export const canTopUp = (
+  line: { pairing: { state: string; heldCents: number } | null },
+  dayLeftCents: number,
+) =>
+  line.pairing?.state === 'held'
+    ? line.pairing.heldCents > 0
+    : dayLeftCents > 0;
+
+/** Marking it paid would take part of it from Free to Spend, so only its own row does that. */
+export const isPartFunded = (
+  payment: Pick<BillPayment, 'paid' | 'fundedCents' | 'totalCents'> | null,
+) =>
+  payment !== null &&
+  payment.paid === null &&
+  payment.fundedCents < payment.totalCents;
+
+/** The figure a bill's row leads with: what is owed once it is due, never this pay's share of it. */
+export function getRowAmountCents({
+  row,
+  lateCents,
+  today,
+}: {
+  row: {
+    line: { cents: number };
+    payment: Pick<BillPayment, 'paid' | 'dueOn' | 'totalCents'> | null;
+    isAuto: boolean;
+    isAhead: boolean;
+    isWaiting: boolean;
+  };
+  /** An older late payment the row stands for, when there is one. */
+  lateCents: number | null;
+  today: number;
+}) {
+  const { line, payment, isAuto, isAhead, isWaiting } = row;
+  if (lateCents !== null) return lateCents;
+  if (payment && payment.paid === null && payment.dueOn <= today)
+    return payment.totalCents;
+  return isAuto || isAhead || isWaiting || !payment
+    ? line.cents
+    : (payment.paid?.amountCents ?? payment.totalCents);
+}
+
 /** Whether a line's note is worth opening its group for: a Want or Should that only came up short is not. */
 export const isGroupNote = (
   line: Parameters<typeof getLineNote>[0] & { tier: Priority },
@@ -403,9 +562,7 @@ export const isGroupNote = (
 ) => {
   const note = getLineNote(line, today);
   if (note !== 'short') return note !== null;
-  return (
-    line.tier === 'must' || line.bill !== null || line.pairing?.state === 'held'
-  );
+  return isShortWarned(line);
 };
 
 let requestedWalk: string | null = null;

@@ -74,11 +74,10 @@ const monthFormat = new Intl.DateTimeFormat('en-US', {
   timeZone: 'UTC',
 });
 
-/** Runs of days in one calendar year, in order; a run outside `thisYear` is headed by its year, since a row's badge shows only the month and day. */
-const groupByYear = (days: ListedDay[], thisYear: number) =>
-  days.reduce<{ year: number | null; days: ListedDay[] }[]>((groups, day) => {
-    const dayYear = new Date(day.on).getUTCFullYear();
-    const year = dayYear === thisYear ? null : dayYear;
+/** Runs of days in one calendar year, in order, since a row's badge shows only the month and day. */
+const groupByYear = (days: ListedDay[]) =>
+  days.reduce<{ year: number; days: ListedDay[] }[]>((groups, day) => {
+    const year = new Date(day.on).getUTCFullYear();
     const last = groups.at(-1);
     if (last && last.year === year) {
       return [...groups.slice(0, -1), { year, days: [...last.days, day] }];
@@ -86,8 +85,11 @@ const groupByYear = (days: ListedDay[], thisYear: number) =>
     return [...groups, { year, days: [day] }];
   }, []);
 
-const getGroupLabel = (title: string | null, year: number | null) =>
-  [title, year].filter((part) => part !== null).join(' · ');
+// The titled first run leaves this year unsaid; a later divider is only its year, so it always says it.
+const getGroupLabel = (title: string | null, year: number, thisYear: number) =>
+  [title, title !== null && year === thisYear ? null : year]
+    .filter((part) => part !== null)
+    .join(' · ');
 
 type DaysView = (typeof DAYS_VIEWS)[number];
 
@@ -278,12 +280,13 @@ function DaysScreen() {
           </p>
         ) : (
           <div className='space-y-2'>
-            {groupByYear(visibleDays, thisYear).map((group, index) => (
+            {groupByYear(visibleDays).map((group, index) => (
               <div key={group.days[0].dayKey} className='space-y-2'>
                 <SectionDivider
                   label={getGroupLabel(
                     index === 0 ? DAYS_WORDS.coming : null,
                     group.year,
+                    thisYear,
                   )}
                 />
                 <ul className='border-border divide-border bg-card divide-y rounded-2xl border'>
@@ -319,12 +322,13 @@ function DaysScreen() {
         )}
         {earlier.length > 0 && (
           <div className='space-y-2'>
-            {groupByYear(visibleSettled, thisYear).map((group, index) => (
+            {groupByYear(visibleSettled).map((group, index) => (
               <div key={group.days[0].dayKey} className='space-y-2'>
                 <SectionDivider
                   label={getGroupLabel(
                     index === 0 ? DAYS_WORDS.earlier : null,
                     group.year,
+                    thisYear,
                   )}
                 />
                 <ul className='border-border divide-border bg-card divide-y rounded-2xl border'>

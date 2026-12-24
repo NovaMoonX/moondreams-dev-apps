@@ -1,6 +1,8 @@
 import { useAppSelector, type RootState } from '@/store';
 import { usePaydayContext } from '@apps/runway/hooks/useComingUp';
 import type { ListedDay } from '@apps/runway/engine/depositDays';
+import { getLineTitle } from '@apps/runway/engine/differences';
+import { HORIZON_WORDS } from '@apps/runway/constants';
 import {
   selectDayMoveState,
   selectPayTransfers,
@@ -79,7 +81,31 @@ export function useTodoCount(
       }),
     ),
   );
-  return { rows, open };
+  // One string, so the store's answer compares equal until a line really changes.
+  const toPay = useAppSelector((state) =>
+    days
+      .flatMap((day) => {
+        const todos = getDayTodos(state, context, day, nextPayOn);
+        const isDue = (row: {
+          payment: { paid: object | null; dueOn: number } | null;
+        }) =>
+          row.payment !== null &&
+          row.payment.paid === null &&
+          row.payment.dueOn <= today;
+        return [
+          ...omitCardedRows(todos.bills, carded)
+            .filter(isDue)
+            .map((row) => getLineTitle(row.line)),
+          ...omitCardedRows(todos.costs, carded)
+            .filter(isDue)
+            .map((row) =>
+              HORIZON_WORDS.costLineName(row.cost.name, row.horizon.name),
+            ),
+        ];
+      })
+      .join('\n'),
+  );
+  return { rows, open, toPay: toPay === '' ? [] : toPay.split('\n') };
 }
 
 /** How many of a pay's to-dos were never ticked once a later pay has come; 0 before then, and for a pay that can't be changed. */

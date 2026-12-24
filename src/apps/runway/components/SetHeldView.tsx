@@ -630,6 +630,11 @@ function SetHeldView({
             : [{ name: freeChange.name, text: freeIn(freeChange.spare) }]),
         ];
 
+  // The figure the tap changes most sits over the buttons, where the pills can't push it off screen.
+  const footRow =
+    rows.find((row) => row.name === MOVE_WORDS.freeToSpendNow) ?? rows.at(0);
+  const listRows = rows.filter((row) => row !== footRow);
+
   const getFreeName = () => {
     if (place !== null) return place.name;
     return source === 'account' && account !== null
@@ -1027,12 +1032,12 @@ function SetHeldView({
           )}
         </>
       )}
-      {rows.length > 0 && (
+      {listRows.length > 0 && (
         <ul
           aria-label='What changes'
           className='border-border divide-border bg-card divide-y rounded-2xl border'
         >
-          {rows.map((row) => (
+          {listRows.map((row) => (
             <li key={row.name} className='px-3 py-2 text-sm'>
               <p className='flex items-baseline justify-between gap-3'>
                 <span className='min-w-0 break-words'>{row.name}</span>
@@ -1056,6 +1061,16 @@ function SetHeldView({
       )}
       {rawError !== null && <DebugDetails message={rawError} />}
       <ModalFooterActions
+        top={
+          footRow && (
+            <p className='mb-2 flex items-baseline justify-between gap-3 text-sm'>
+              <span className='min-w-0'>{footRow.name}</span>
+              <span className='shrink-0 font-medium whitespace-nowrap tabular-nums'>
+                <MaskedText>{footRow.text}</MaskedText>
+              </span>
+            </p>
+          )
+        }
         note={error ?? blocker}
         cancelAction={
           <Button

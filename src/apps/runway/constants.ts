@@ -1209,8 +1209,6 @@ export const LIGHT_PAY_WORDS = {
     [isOneTime ? 'This money' : 'This pay', 'came in', short, 'light']
       .filter(Boolean)
       .join(' '),
-  needs: (amount: string | null) =>
-    `${amount ?? 'Some of it'} still needs a place.`,
   placed: (amount: string | null) => `${amount ?? 'All of it'} has a place.`,
   spareCovers: (isMost: boolean) =>
     `Spare money covers ${isMost ? 'most' : 'part'} of it.`,
@@ -1307,8 +1305,9 @@ export const MISSED_PAY_WORDS = {
     isLate: boolean,
   ) =>
     `${isLate ? 'Late, was due' : 'Due'} ${due} · ${{ paid: 'paid', free: 'Free to Spend covers it', setAside: 'set aside' }[by]}`,
-  needs: (amount: string, until: string | null) =>
-    until === null ? `Needs ${amount}` : `Needs ${amount} before ${until}`,
+  needed: (until: string | null) =>
+    until === null ? 'still needed' : `still needed before ${until}`,
+  needs: 'What needs it',
   due: (day: string) => `Due ${day}`,
   perPay: 'Its share for this pay',
   stillShort: 'Still short',
@@ -1711,6 +1710,8 @@ export const PACE_STATE_LABELS: Record<(typeof PACE_STATES)[number], string> = {
 export const PAYDAY_WORDS = {
   notHereYet: 'Not here yet',
   payday: 'Payday',
+  paidToday: (due: string) => `Paid today · due ${due}`,
+  paidLate: (due: string) => `Paid today · was due ${due}`,
   steps: ['Your pay', 'Today', 'Coming up'],
   stepsLabel: 'The three steps',
   go: 'Go through it · 3 short steps',
@@ -1749,6 +1750,13 @@ export const PAYDAY_WORDS = {
   comingLead: (date: string | null) =>
     date === null ? 'What this money is for.' : `Before ${date}`,
   nothingComing: 'Nothing else is due before your next pay.',
+  stillToPay: 'Still to pay today',
+  payNames: (names: readonly string[]) =>
+    names.length > 3
+      ? `${names.slice(0, 2).join(', ')} and ${names.length - 2} more`
+      : names.length > 1
+        ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`
+        : (names[0] ?? ''),
   notSaved: 'Your place did not save',
   stillToDo: 'Still to do',
   doneHeading: 'Done',
@@ -1768,6 +1776,8 @@ export const PAYDAY_WORDS = {
 } as const;
 
 export const CHECKLIST_WORDS = {
+  restFromFree: (setAside: string) =>
+    `${setAside}, rest from Free\u00a0to\u00a0Spend`,
   title: 'Checklist',
   everything: 'Mark everything done',
   everythingShort: 'Mark all done',
@@ -1791,6 +1801,7 @@ export const CHECKLIST_WORDS = {
 /** Money to move into the accounts that bills and cards pull from, after an income day. */
 export const ACCOUNT_MOVE_WORDS = {
   group: 'Move money',
+  markAll: 'Mark all moved',
   summary: (amount: string, to: string, from: string | null, by: string) =>
     from === null
       ? `Move ${amount} to ${to} by ${by}`
@@ -4834,7 +4845,6 @@ export const DAYS_WORDS = {
   asPlanned: 'Set aside as planned',
   billsLate: (name: string, count: number) =>
     count === 1 ? `${name} is late` : `${count} bills late`,
-  notTicked: (count: number) => `${count} not ticked off`,
   coming: 'Coming up',
   earlier: 'Earlier',
   seeAll: (count: number) => `See all ${count}`,
@@ -5703,6 +5713,7 @@ export const CORRECT_COVER_WORDS = {
     `That is beyond the ${covered} this day already covers from Free\u00a0to\u00a0Spend.`,
   needsCuts: 'Give items less',
   freeRow: 'Free\u00a0to\u00a0Spend',
+  coversDay: (amount: string) => `Covers ${amount} of this day.`,
   now: 'Now',
   freeLead: 'Once this day gives back what it left, Free\u00a0to\u00a0Spend is',
   coverGone:
