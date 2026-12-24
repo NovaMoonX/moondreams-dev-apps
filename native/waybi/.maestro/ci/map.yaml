@@ -65,11 +65,12 @@ appId: dev.moondreams.waybi
 - assertVisible:
     id: people-sheet-header
 
-# No spot of your own yet: Center on me says so rather than doing nothing.
+# Center on me: with no spot of your own yet it says so rather than doing nothing; once the phone has one it moves
+# the map there. Since #1853 the emulator's first fix is kept even when rough, so either can happen here.
 - tapOn: Center on me
-- extendedWaitUntil:
-    visible: Your spot shows here once your phone has sent one.
-    timeout: 5000
+- waitForAnimationToEnd
+- assertVisible:
+    id: map-screen
 
 # Places has its screens (#1692); History stays hidden until its screens are built.
 - assertVisible:

@@ -298,4 +298,22 @@ if [ ${#screens[@]} -gt 0 ]; then
     if [ "$nav" = threebutton ]; then adb shell cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.gestural || true; sleep 3; fi
   done
 fi
+# Tracking after power saving (Dec 24), about 10 minutes, only for PRs that change tracking (mobile-qa.yml sets
+# POWER_SAVE). It runs last, on a fresh install signed in again.
+if [ "${POWER_SAVE:-false}" = true ]; then
+  mkdir -p "$OUT/power-save"
+  echo "::group::Tracking after power saving: with Waybi open"
+  (cd .maestro/ci && maestro test power-save.yaml --test-output-dir "../../$OUT/power-save" > "../../$OUT/power-save/maestro.log" 2>&1)
+  rc=$?
+  cat "$OUT/power-save/maestro.log"
+  echo "::endgroup::"
+  if [ "$rc" -ne 0 ]; then
+    status=1
+    echo "::error::Tracking after power saving: the part with Waybi open failed (power-save/maestro.log)."
+    adb exec-out screencap -p > "$OUT/power-save/stopped-open.png"
+    crash_log "Tracking after power saving"
+  elif ! bash scripts/ciPowerSave.sh; then
+    status=1
+  fi
+fi
 exit "$status"

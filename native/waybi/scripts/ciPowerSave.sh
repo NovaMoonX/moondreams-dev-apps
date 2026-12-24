@@ -10,8 +10,7 @@
 #   4. Waybi opened: a spot from B must reach the database within 60 seconds.
 # What it doesn't prove: Samsung's own power saving does more than Android's (sleeping apps), and a real phone is in
 # a pocket, not on a desk with the screen on. Nova's partner's phone is the real test after 0.1.4.
-# Uses #1817's harness (ciLiveClosed.sh): the same feeds, recents removal and database reads. Run by ciFlows.sh with
-# the Live-with-Waybi-closed check.
+# Feeds spots the way the Live-with-Waybi-closed check does (#1817). Run by ciFlows.sh for PRs that change tracking.
 set -uo pipefail
 cd "$(dirname "$0")/.."
 OUT=.qa/ci/power-save
