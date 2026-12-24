@@ -1,7 +1,7 @@
 package dev.moondreams.waybi.tracking.android
 
+import android.content.Context
 import com.google.firebase.database.DataSnapshot
-import com.google.firebase.database.FirebaseDatabase
 import dev.moondreams.waybi.tracking.Event
 import dev.moondreams.waybi.tracking.LiveMode
 
@@ -20,14 +20,14 @@ object LiveCheck {
     @Volatile private var lastAskMs = 0L
 
     /** Called on each Live send (at least once a minute while Live runs). */
-    fun maybeRenew(uid: String?, mode: LiveMode, untilMs: Long?, nowMs: Long) {
+    fun maybeRenew(context: Context, uid: String?, mode: LiveMode, untilMs: Long?, nowMs: Long) {
         if (uid == null || mode == LiveMode.OFF || untilMs == null) return
         if (nowMs - lastAskMs < CHECK_EVERY_MS) return
         // Renewing early is cheap, but there's nothing to gain while the lease has most of a day left.
         if (untilMs - nowMs > LEASE_MS - CHECK_EVERY_MS) return
         lastAskMs = nowMs
         TrackingController.counters.add("liveCheck.asked")
-        FirebaseDatabase.getInstance().reference.child("waybi/liveWanted/$uid").get()
+        FirebaseSetup.database(context).reference.child("waybi/liveWanted/$uid").get()
             .addOnSuccessListener { snapshot ->
                 val now = TrackingController.now()
                 val (wanted, changesAtMs) = wantedNow(snapshot, now)
