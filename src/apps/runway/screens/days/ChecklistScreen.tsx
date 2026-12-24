@@ -79,6 +79,8 @@ import {
 import { useRecordedEmoji } from '@apps/runway/hooks/useItemEmoji';
 import {
   getPaydaySteps,
+  omitCardedRows,
+  type CardedPayment,
   isQuietBillRow,
   withLateToDo,
   getRowShortCents,
@@ -620,6 +622,7 @@ interface ChecklistScreenProps {
   /** The host's own heading already names the list, so a lone group adds none. */
   isHeaded?: boolean;
   hasLateInTodo?: boolean;
+  carded?: readonly CardedPayment[];
 }
 
 /** What to do with the money of a confirmed day: the bills it set money aside for, ready to pay or still waiting for the rest. */
@@ -630,6 +633,7 @@ function ChecklistScreen({
   heading,
   isHeaded = false,
   hasLateInTodo = false,
+  carded = [],
 }: ChecklistScreenProps) {
   const record = useAppSelector((state) =>
     selectEffectiveSplit(state, day.dayKey),
@@ -711,7 +715,15 @@ function ChecklistScreen({
     { dayKey: day.dayKey, on: day.on, lines },
     { ...context, nextPayOn },
   );
-  const rows = hasLateInTodo ? withLateToDo(steps, billFacts) : steps;
+  const found = hasLateInTodo ? withLateToDo(steps, billFacts) : steps;
+  const rows = {
+    ...found,
+    today: {
+      ...found.today,
+      bills: omitCardedRows(found.today.bills, carded),
+      costs: omitCardedRows(found.today.costs, carded),
+    },
+  };
   const dueCostRows = rows.today.costs;
   const costDoneCount = dueCostRows.filter(
     ({ payment }) => payment.paid,

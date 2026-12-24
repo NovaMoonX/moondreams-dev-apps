@@ -217,6 +217,29 @@ export function withLateToDo(
   };
 }
 
+/** A bill or cost the due card lists, by the id its pay line carries. */
+export interface CardedPayment {
+  id: string;
+  dueOn: number;
+  laterDueOn: number[];
+}
+
+/** Leaves out the rows whose payment the due card already lists, so one bill is asked about in one place. */
+export function omitCardedRows<
+  Row extends { line: RecordLine; payment: { dueOn: number } | null },
+>(rows: readonly Row[], carded: readonly CardedPayment[]) {
+  return rows.filter(
+    ({ line, payment }) =>
+      !carded.some(
+        (entry) =>
+          entry.id === (line.costId ?? line.itemId) &&
+          (payment === null ||
+            entry.dueOn === payment.dueOn ||
+            entry.laterDueOn.includes(payment.dueOn)),
+      ),
+  );
+}
+
 export const getNextPayOn = (on: number, days: readonly { on: number }[]) => {
   const later = days.map((day) => day.on).filter((other) => other > on);
   return later.length === 0 ? null : Math.min(...later);

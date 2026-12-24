@@ -125,7 +125,10 @@ import {
 } from '@apps/runway/utils/homeCards';
 import { getCardName, getMinimumDueOn } from '@apps/runway/utils/cardText';
 import { getLinkedStatement } from '@apps/runway/engine/moveTick';
-import { getHomeHorizonShort } from '@apps/runway/utils/lookaheadText';
+import {
+  getHomeHorizonShort,
+  getLateBills,
+} from '@apps/runway/utils/lookaheadText';
 import { useSkippedPicks } from '@apps/runway/hooks/useSkippedPicks';
 import { parseSetupAnswers } from '@apps/runway/utils/setupAnswers';
 import { useDeferredLookahead } from '@apps/runway/useDeferredLookahead';
@@ -440,6 +443,8 @@ export function useHomeCards() {
       );
       if (today >= until) return [];
       const shortCents = bills.reduce((sum, bill) => sum + bill.shortCents, 0);
+      // "Your bills are covered" is never said while one is late.
+      if (shortCents === 0 && getLateBills(lookahead).length > 0) return [];
       return [{ dayKey: day.dayKey, on: day.on, shortCents }];
     });
 

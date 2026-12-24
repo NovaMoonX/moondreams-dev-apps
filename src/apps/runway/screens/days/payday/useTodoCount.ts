@@ -13,6 +13,8 @@ import {
 import { usePayDays } from '@apps/runway/screens/days/payday/usePayDays';
 import {
   getPaydaySteps,
+  omitCardedRows,
+  type CardedPayment,
   type PaydayContext,
 } from '@apps/runway/utils/paydaySteps';
 
@@ -45,13 +47,17 @@ export function useTodoCount(
   days: readonly ListedDay[],
   today: number,
   nextPayOn: number | null,
+  carded: readonly CardedPayment[],
 ) {
   const context = usePaydayContext(today);
   return useAppSelector((state) =>
     days.reduce((sum, day) => {
       const todos = getDayTodos(state, context, day, nextPayOn);
       return (
-        sum + todos.bills.length + todos.costs.length + todos.hopIds.length
+        sum +
+        omitCardedRows(todos.bills, carded).length +
+        omitCardedRows(todos.costs, carded).length +
+        todos.hopIds.length
       );
     }, 0),
   );

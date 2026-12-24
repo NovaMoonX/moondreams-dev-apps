@@ -18,9 +18,16 @@ import {
   getRowShortCents,
   isGroupNote,
   isQuietBillRow,
+  omitCardedRows,
   withLateToDo,
   withPaydayStep,
 } from '@apps/runway/utils/paydaySteps';
+import type { Lookahead } from '@apps/runway/engine/lookahead';
+import {
+  describeDaysLine,
+  describeHoldsBlocks,
+  getLateBills,
+} from '@apps/runway/utils/lookaheadText';
 
 const TODAY = Date.UTC(2026, 11, 31);
 const day = (offset: number) => TODAY + offset * DAY_MS;
@@ -387,5 +394,75 @@ const spare = { ...share, bill: null, shortBy: 1 };
 assert.equal(isGroupNote({ ...spare, tier: 'want' }, TODAY), false);
 assert.equal(isGroupNote({ ...spare, tier: 'must' }, TODAY), true);
 assert.equal(isGroupNote({ ...share, shortBy: 1, tier: 'want' }, TODAY), true);
+
+// A bill the due card lists has no row beside it; one it says nothing about keeps its row.
+const cardRow = (itemId: string, dueOn: number) => ({
+  line: line(itemId),
+  payment: { dueOn },
+});
+const carded = [{ id: 'rent', dueOn: day(-30), laterDueOn: [day(1)] }];
+assert.deepEqual(
+  names(
+    omitCardedRows(
+      [
+        cardRow('rent', day(1)),
+        cardRow('rent', day(31)),
+        cardRow('power', day(1)),
+      ],
+      carded,
+    ),
+  ),
+  ['rent', 'power'],
+);
+assert.equal(omitCardedRows([cardRow('rent', day(-30))], carded).length, 0);
+assert.equal(omitCardedRows([cardRow('rent', day(1))], []).length, 1);
+
+// No all-clear while a bill is late; with none, the line is as it was.
+const dueEntry = (billId: string, isOverdue: boolean) => ({
+  billId,
+  name: billId,
+  dueOn: day(isOverdue ? -3 : 0),
+  payOn: day(isOverdue ? -3 : 0),
+  isOverdue,
+  laterDueOn: [],
+});
+const look = (due: Lookahead['due']) =>
+  ({
+    due,
+    problems: [],
+    holdsThrough: day(300),
+    incomeEndsOn: null,
+  }) as unknown as Lookahead;
+const lateRent = dueEntry('Rent', true);
+assert.deepEqual(
+  getLateBills(look([lateRent, dueEntry('Power', false)])).map(
+    ({ billId }) => billId,
+  ),
+  ['Rent'],
+);
+assert.equal(
+  describeDaysLine(look([dueEntry('Power', false)]), [], [], false),
+  null,
+);
+assert.deepEqual(describeDaysLine(look([lateRent]), [lateRent], [], false), {
+  isShort: true,
+  text: 'Rent is late',
+  claimedId: null,
+});
+assert.equal(
+  describeDaysLine(look([lateRent]), [], [], false)?.claimedId,
+  'Rent',
+);
+assert.equal(
+  describeDaysLine(
+    look([lateRent, dueEntry('Car', true)]),
+    [lateRent],
+    [],
+    false,
+  )?.text,
+  '2 bills late',
+);
+assert.equal(describeHoldsBlocks(look([]), look([])).length, 1);
+assert.equal(describeHoldsBlocks(look([lateRent]), look([lateRent])).length, 0);
 
 console.log('Runway payday steps checks passed');

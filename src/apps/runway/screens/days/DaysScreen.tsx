@@ -27,7 +27,10 @@ import {
 import BillsDueSheet from '@apps/runway/components/BillsDueSheet';
 import { useBillShorts } from '@apps/runway/hooks/useBillShorts';
 import { useDueBillEntries } from '@apps/runway/hooks/useDueBillEntries';
-import { describeDueBills } from '@apps/runway/utils/lookaheadText';
+import {
+  describeDaysLine,
+  getLateBills,
+} from '@apps/runway/utils/lookaheadText';
 import { HoldsThroughLine } from '@apps/runway/components/CoverageHeadline';
 import IncomeDayCard from '@apps/runway/components/IncomeDayCard';
 import { getMonthStart } from '@apps/runway/engine/closings';
@@ -155,7 +158,9 @@ function DaysScreen() {
     if (oneTimeIds.has(day.payLineId)) return DAYS_WORDS.oneTime;
     if (changedKeys.has(day.dayKey)) return DAYS_WORDS.changed;
     if (!lookahead) return undefined;
-    return day.dayKey === nextKey ? DAYS_WORDS.nextAllSet : DAYS_WORDS.usual;
+    return day.dayKey === nextKey && !isAnyLate
+      ? DAYS_WORDS.nextAllSet
+      : DAYS_WORDS.usual;
   };
   const cushionParts = cushion
     ? [
@@ -177,7 +182,8 @@ function DaysScreen() {
   const { isHidden } = useValuesHidden();
   const dueBills = useDueBillEntries(lookahead, today);
   const billShorts = useBillShorts(today, lookahead, dueBills);
-  const dueText = describeDueBills(dueBills, billShorts, isHidden);
+  const dueText = describeDaysLine(lookahead, dueBills, billShorts, isHidden);
+  const isAnyLate = getLateBills(lookahead).length > 0;
   const [isDueOpen, setIsDueOpen] = useState(false);
   const getShorts = (dayKey: string) =>
     (lookahead?.problems ?? []).flatMap((problem) =>

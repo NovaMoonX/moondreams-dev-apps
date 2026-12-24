@@ -203,8 +203,12 @@ function PaydayWalk({ dayKey, onClose }: PaydayWalkProps) {
   };
   const otherBills = useDueBillEntries(otherDue, today);
   const otherCosts = useDueCostRows(otherDue, today);
+  const carded = [
+    ...otherBills.map((entry) => ({ ...entry, id: entry.billId })),
+    ...otherCosts.map(({ entry }) => ({ ...entry, id: entry.costId })),
+  ];
   const todoCount =
-    useTodoCount(days, today, nextPayOn) +
+    useTodoCount(days, today, nextPayOn, carded) +
     otherBills.length +
     otherCosts.length;
 
@@ -304,6 +308,7 @@ function PaydayWalk({ dayKey, onClose }: PaydayWalkProps) {
                   day={day}
                   part='todo'
                   nextPayOn={nextPayOn}
+                  carded={carded}
                 />
               ))}
               <DueBillsCard
