@@ -5,7 +5,10 @@
 // runs the pure functions with Node's type stripping. Run: npm run -s look:check
 import assert from 'node:assert/strict';
 
+import { readdirSync, readFileSync } from 'node:fs';
+
 import * as server from '../../../functions/src/apps/waybi/look.ts';
+import { pushTarget } from '../src/look/pushTarget.ts';
 import {
   ANSWER_WITHIN_MS,
   canAsk,
@@ -133,6 +136,30 @@ const cases = [
       assert.equal(readLookWake(undefined, 'kai', NOW), null);
       // The server's own wake reads back.
       assert.equal(readLookWake(server.lookWake('kai', NOW + LOOK_MS), 'kai', NOW), NOW + LOOK_MS);
+    },
+  ],
+  [
+    'every notification the server sends opens somewhere in the app when tapped (owner, Dec 23)',
+    () => {
+      // Each `path:` in the server's Waybi pushes, with its ids made up. A new kind of notification fails here until
+      // pushTarget sends its tap somewhere. Waiting for its screen: the check-in ask (its answer screen is its own PR).
+      const waiting = [/^\/check-in\//];
+      const dir = new URL('../../../functions/src/apps/waybi/', import.meta.url);
+      const paths = readdirSync(dir)
+        .filter((file) => file.endsWith('.ts'))
+        .flatMap((file) =>
+          [...readFileSync(new URL(file, dir), 'utf8').matchAll(/path: `(\/[^`]*)`/g)].map((m) =>
+            m[1].replace(/\$\{[^}]+\}/g, 'abc123'),
+          ),
+        );
+      assert.ok(paths.length >= 5, `found only ${paths.length} notification paths`);
+      for (const path of paths) {
+        if (waiting.some((w) => w.test(path))) continue;
+        assert.ok(pushTarget(path) !== null, `a tap on a notification for ${path} opens nothing`);
+      }
+      assert.deepEqual(pushTarget('/person/abc123'), { pathname: '/(tabs)/map', params: { focus: 'abc123' } });
+      assert.equal(pushTarget('/look/from/abc123'), '/look/from/abc123');
+      assert.equal(pushTarget('https://example.com'), null);
     },
   ],
   [

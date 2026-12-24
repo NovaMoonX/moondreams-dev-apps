@@ -11,14 +11,15 @@ import { router } from 'expo-router';
 import { useEffect, useRef } from 'react';
 
 import { wake } from './lookWake';
+import { pushTarget } from './pushTarget';
 
-// A tap on a Look now notification opens its screen (#1784). Only `/look/...` paths: no other Waybi push opens a
-// screen from a tap yet (an item on the PR). With Waybi open, the phone shows no notification itself, so a Look one
-// shows as a toast with a button to its screen: the person is always told someone is looking (#1771).
+// A tap on a Waybi notification opens what it's about (pushTarget.ts): Look now's screens, and the map on a person
+// for a check-in reply or a place alert. With Waybi open, the phone shows no notification itself, so a Look one shows
+// as a toast with a button to its screen: the person is always told someone is looking (#1771).
 
 const lookPath = (message: RemoteMessage | null) => {
-  const path = message?.data?.path;
-  return typeof path === 'string' && /^\/look\/(from\/)?[A-Za-z0-9_-]{1,128}$/.test(path) ? path : null;
+  const target = pushTarget(message?.data?.path);
+  return typeof target === 'string' ? target : null;
 };
 
 /** While signed in: a Look push in front wakes Live and shows as a toast, and a tap on one opens its screen. */
@@ -33,8 +34,8 @@ export function useLookPushes(uid: string | null): void {
     if (uid === null) return;
     const messaging = getMessaging(getApp());
     const open = (message: RemoteMessage | null) => {
-      const path = lookPath(message);
-      if (path) router.push(path as never);
+      const target = pushTarget(message?.data?.path);
+      if (target) router.push(target as never);
     };
     getInitialNotification(messaging)
       .then(open)

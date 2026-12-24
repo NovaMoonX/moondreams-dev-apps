@@ -9,7 +9,7 @@ import {
   ViewAnnotation,
 } from '@maplibre/maplibre-react-native';
 import { Button, cn, Screen, Sheet, useToast } from '@moondreams/native-ui';
-import { router, useFocusEffect, useIsFocused, useNavigation } from 'expo-router';
+import { router, useFocusEffect, useIsFocused, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, BackHandler, Image, Linking, Platform, Pressable, StyleSheet, Text, useColorScheme, View } from 'react-native';
 import Animated, {
@@ -580,6 +580,18 @@ export default function MapHome() {
     },
     [frameFor, paddingAt],
   );
+
+  // A tap on a check-in reply or a place alert opens the map on that person (src/look/pushTarget.ts), once their spot
+  // is in; each tap's focus is used once.
+  const { focus } = useLocalSearchParams<{ focus?: string }>();
+  const focused = useRef<string | null>(null);
+  const focusSpot = focus ? (pinned.find((person) => person.member.uid === focus)?.spot ?? null) : null;
+  useEffect(() => {
+    if (!focus || !focusSpot || focused.current === focus) return;
+    focused.current = focus;
+    goTo(focusSpot);
+    router.setParams({ focus: undefined });
+  }, [focus, focusSpot, goTo]);
 
   const centerOnMe = () => {
     if (mySpot) goTo(mySpot);
