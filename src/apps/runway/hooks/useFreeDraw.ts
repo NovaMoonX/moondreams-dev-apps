@@ -1,12 +1,19 @@
 import { useAppSelector } from '@/store';
 import { useBillFillFacts } from '@apps/runway/hooks/useBillFillFacts';
+import { selectSelfPayingBills } from '@apps/runway/store/selectors/autoPaySelectors';
 import { selectBills } from '@apps/runway/store/selectors/runwaySelectors';
-import { getFreeDrawnShares, getOldestLate } from '@apps/runway/utils/billFill';
+import {
+  getAskedDrawnShares,
+  getOldestLate,
+} from '@apps/runway/utils/billFill';
 
 export function useFreeDraw(today: number) {
   const facts = useBillFillFacts(today, null);
   const bills = useAppSelector((state) => selectBills(state, today));
-  const shares = getFreeDrawnShares(facts).map((share) => ({
+  const selfPaying = useAppSelector((state) =>
+    selectSelfPayingBills(state, today),
+  );
+  const shares = getAskedDrawnShares(facts, selfPaying).map((share) => ({
     ...share,
     name:
       bills.find(({ item }) => item.id === share.billId)?.version.payload

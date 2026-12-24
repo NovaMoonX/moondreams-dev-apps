@@ -344,7 +344,6 @@ function LightPaySheet({
     isPayAwayDrop(isPayAway, freeCents, freeAfterCents, rowsCents)
       ? CONFIRM_FLOW_WORDS.notInBank
       : null;
-  const isFreeRowShown = !custom && need > 0 && chosenIds.includes(FREE_PLACE);
   const lateDraws = freeDraw.shares.filter((share) => share.isLate);
   const freeNotes = [
     moved.length === 0
@@ -356,7 +355,7 @@ function LightPaySheet({
           also.map((entry) => entry.name),
           sumOf(also),
         ),
-    isFreeRowShown ? null : planNote,
+    planNote,
     awayNote,
     lateDraws.length === 0
       ? null
@@ -500,11 +499,6 @@ function LightPaySheet({
                 </SensitiveValue>
               )}
             </span>
-            {isPicked && isFree && planNote && (
-              <span className='text-muted-foreground block text-sm font-normal'>
-                <MaskedText>{planNote}</MaskedText>
-              </span>
-            )}
             {dueNowIds.has(place.id) && (
               <span className='text-warning block text-sm font-normal'>
                 {LIGHT_PAY_WORDS.dueNow}

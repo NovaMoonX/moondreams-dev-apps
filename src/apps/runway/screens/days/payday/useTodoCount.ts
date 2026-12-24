@@ -81,6 +81,16 @@ export function useTodoCount(
       }),
     ),
   );
+  const billIds = useAppSelector((state) =>
+    days
+      .flatMap((day) =>
+        omitCardedRows(
+          getDayTodos(state, context, day, nextPayOn).bills,
+          carded,
+        ).map((row) => row.line.itemId),
+      )
+      .join(),
+  );
   // One string, so the store's answer compares equal until a line really changes.
   const toPay = useAppSelector((state) =>
     days
@@ -105,7 +115,12 @@ export function useTodoCount(
       })
       .join('\n'),
   );
-  return { rows, open, toPay: toPay === '' ? [] : toPay.split('\n') };
+  return {
+    rows,
+    open,
+    toPay: toPay === '' ? [] : toPay.split('\n'),
+    billIds: billIds === '' ? [] : billIds.split(','),
+  };
 }
 
 /** How many of a pay's to-dos were never ticked once a later pay has come; 0 before then, and for a pay that can't be changed. */

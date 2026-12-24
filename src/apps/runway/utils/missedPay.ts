@@ -7,7 +7,17 @@ import {
   isFundable,
   type BillFillFacts,
 } from '@apps/runway/utils/billFill';
+import type { DepositMatches } from '@apps/runway/engine/matching';
 import type { Cents, DateOnly } from '@apps/runway/types';
+
+/** The pay days a person may link a waiting deposit to; a clear pick counts too, since the server's pass leaves old ones. */
+export const getOfferedDayKeys = (
+  { clear, offers }: DepositMatches,
+  depositId: string,
+): string[] => {
+  const picked = clear.get(depositId);
+  return picked === undefined ? (offers.get(depositId) ?? []) : [picked];
+};
 
 /** How far ahead "until the next pay" reaches when no other pay is coming. */
 const NO_NEXT_PAY_DAYS = 31;

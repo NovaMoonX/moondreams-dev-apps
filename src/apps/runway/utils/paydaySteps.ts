@@ -337,12 +337,23 @@ export function getPayGaps(
         !billIds.has(line.itemId) ||
         lines.findIndex((other) => other.line.itemId === line.itemId) === index,
     )
-    .map(({ line, payOn }) => {
+    .map(({ line }) => {
       if (!billIds.has(line.itemId))
-        return { line, coveredCents: 0, shortCents: line.shortBy };
-      const payments = getPayments(line.itemId, payOn);
+        return { line, coveredCents: 0, shortCents: line.shortBy, dueOn: null };
+      // Each walked pay short on this bill may be the last before a different payment.
+      const payments = [
+        ...new Set(
+          lines
+            .filter((other) => other.line.itemId === line.itemId)
+            .flatMap((other) => getPayments(line.itemId, other.payOn)),
+        ),
+      ];
       return {
         line,
+        dueOn:
+          payments.find(
+            (payment) => getPaymentShortCents(line.itemId, payment, facts) > 0,
+          )?.dueOn ?? null,
         coveredCents: payments.reduce(
           (sum, payment) =>
             sum +

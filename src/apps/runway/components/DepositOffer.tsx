@@ -19,6 +19,7 @@ import {
   selectLostPairs,
   selectLinkWaiting,
 } from '@apps/runway/store/selectors/runwaySelectors';
+import { getOfferedDayKeys } from '@apps/runway/utils/missedPay';
 import type { OpenPurchase } from '@apps/runway/types';
 
 interface DepositOfferProps {
@@ -26,7 +27,7 @@ interface DepositOfferProps {
   onDone: () => void;
 }
 
-/** The pay days a waiting deposit may be, when none is clearly it: tapping one links the deposit to that day. Draws nothing when no pay day is close. */
+/** The pay days a waiting deposit may be, or the one it clearly is: tapping one links the deposit to that day. Draws nothing when no pay day is close. */
 function DepositOffer({ deposit, onDone }: DepositOfferProps) {
   const { user } = useAuth();
   const { isHidden } = useValuesHidden();
@@ -51,8 +52,9 @@ function DepositOffer({ deposit, onDone }: DepositOfferProps) {
       pairKind: null,
     })),
   ];
-  const offered = (
-    findDepositDays(waiting, days, purchases).offers.get(deposit.id) ?? []
+  const offered = getOfferedDayKeys(
+    findDepositDays(waiting, days, purchases),
+    deposit.id,
   ).flatMap((dayKey) => {
     const day = days.find((entry) => entry.dayKey === dayKey);
     const named = [...listed.open, ...listed.confirmed].find(

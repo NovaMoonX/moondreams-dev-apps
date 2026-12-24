@@ -12,7 +12,10 @@ import {
   getSettledNote,
   getUnpaidFromPay,
 } from '@apps/runway/utils/dayOutcome';
-import type { BillFillFacts } from '@apps/runway/utils/billFill';
+import {
+  getAskedDrawnShares,
+  type BillFillFacts,
+} from '@apps/runway/utils/billFill';
 import {
   canTopUp,
   getRowAmountCents,
@@ -230,8 +233,7 @@ assert.deepEqual(
     ['settled', 0],
     ['free', 800],
     ['partly', 100],
-    ['after', 0],
-  ].filter(([id]) => missed.bills.some((bill) => bill.id === id)),
+  ],
 );
 // A late bill Free to Spend covers part of: $300 of $325.
 const [lateVet] = getMissedPay(
@@ -298,6 +300,72 @@ const gapOf = (dueOffset: number, totalCents: number, freeCents: number) => {
 assert.deepEqual(gapOf(-3, 32_500, 30_000), [30_000, 2_500]);
 assert.deepEqual(gapOf(0, 10_000, 4_000), [4_000, 6_000]);
 assert.deepEqual(gapOf(5, 10_000, 4_000), [4_000, 6_000]);
+// Two walked pays short on two payments of one bill: both count, on one row.
+const twoPays = [day(0), day(14)].map((payOn) => ({
+  payOn,
+  lines: [{ itemId: 'vet', tier: 'must', shortBy: 10_000 } as RecordLine],
+}));
+const both = getPayGaps(
+  twoPays,
+  new Set(['vet']),
+  [{ on: day(14) }, { on: day(28) }],
+  {
+    isReady: true,
+    today: day(0),
+    billCover: {
+      payments: [5, 19].map((offset) => ({
+        billId: 'vet',
+        dueOn: day(offset),
+        payOn: day(offset),
+        coveredCents: 0,
+        shortCents: 10_000,
+      })) as BillCover['payments'],
+    },
+    lookahead: null,
+    payments: {
+      vet: [5, 19].map((offset) =>
+        missedBill(day(offset), {
+          payOn: day(offset),
+          totalCents: 10_000,
+          fundedCents: 0,
+        }),
+      ),
+    },
+    freeToSpendCents: 0,
+    sinceByBill: {},
+  },
+);
+assert.deepEqual(
+  both.map(({ shortCents, dueOn }) => [shortCents, dueOn]),
+  [[20_000, day(5)]],
+);
+// A bill the app pays itself has no row to act on, so no sentence names it; at Link one long unmarked is the person's again.
+const overdue = (offset: number) => ({
+  isReady: true,
+  today: day(0),
+  billCover: { payments: [] },
+  lookahead: null,
+  payments: {
+    vet: [
+      missedBill(day(offset), {
+        payOn: day(offset),
+        totalCents: 10_000,
+        fundedCents: 0,
+      }),
+    ],
+  },
+  freeToSpendCents: 30_000,
+  sinceByBill: {},
+});
+const askedIds = (offset: number, isSelf: boolean) =>
+  getAskedDrawnShares(
+    overdue(offset),
+    isSelf ? { vet: { paysItself: true, isAtLink: true } } : {},
+  ).map(({ billId }) => billId);
+assert.deepEqual(askedIds(-2, false), ['vet']);
+assert.deepEqual(askedIds(-2, true), []);
+assert.deepEqual(askedIds(0, true), []);
+assert.deepEqual(askedIds(-90, true), ['vet']);
 assert.deepEqual(
   missed.bills.map(({ id, shortCents, coveredBy }) => [
     id,

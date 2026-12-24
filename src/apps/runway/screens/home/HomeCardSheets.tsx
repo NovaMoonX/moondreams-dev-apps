@@ -39,6 +39,7 @@ import {
 } from '@apps/runway/constants';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import { findDepositDays } from '@apps/runway/engine/matching';
+import { getOfferedDayKeys } from '@apps/runway/utils/missedPay';
 import BillForm from '@apps/runway/forms/BillForm';
 import EnvelopeForm from '@apps/runway/forms/EnvelopeForm';
 import GoalForm from '@apps/runway/forms/GoalForm';
@@ -91,12 +92,12 @@ function LatePaySheet({
   const depositDays = useAppSelector((state) =>
     selectDepositDays(state, today),
   );
-  const offers = findDepositDays(waiting, depositDays, purchases).offers;
+  const matches = findDepositDays(waiting, depositDays, purchases);
   const elsewhere = waiting.find(
     (deposit) =>
       deposit.accountId !== null &&
       deposit.accountId !== mainAccountId &&
-      offers.get(deposit.id)?.includes(dayKey),
+      getOfferedDayKeys(matches, deposit.id).includes(dayKey),
   );
   const [shownDepositId, setShownDepositId] = useState<string | null>(null);
   const shownDeposit = purchases.find(

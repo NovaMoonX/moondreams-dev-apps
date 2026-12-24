@@ -5695,6 +5695,8 @@ export const CONFIRM_FLOW_WORDS = {
   coverPartAction: 'Use Free\u00a0to\u00a0Spend for part',
   coveredAfter: 'Free\u00a0to\u00a0Spend will be',
   coveredStays: 'Free\u00a0to\u00a0Spend stays at',
+  notInBankFor: (date: string) =>
+    `No deposit is matched to your pay on ${date}, so the plan’s share comes out of what’s in your accounts.`,
   notInBank:
     'No deposit is matched to this pay, so the plan’s share comes out of what’s in your accounts.',
   payToPlan: (amount: string, isOneTime: boolean) =>

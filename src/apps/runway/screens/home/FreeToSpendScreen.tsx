@@ -180,9 +180,12 @@ function FreeToSpendScreen({ onClose }: FreeToSpendScreenProps) {
   const lookahead = useDeferredLookahead(today, isLedgerReady);
   const { isAllCovered, isBeforeFirstPay } = useIsAllCovered(today, lookahead);
   const freeDraw = useFreeDraw(today);
-  const isPayUnmatched = useAppSelector(
-    (state) => selectUnmatchedPayDayKey(state, today) !== null,
-  );
+  const unmatchedPayOn = useAppSelector((state) => {
+    const dayKey = selectUnmatchedPayDayKey(state, today);
+    return (
+      state.runway.days.find((day) => day.id === dayKey)?.arrivedOn ?? null
+    );
+  });
   const getTakeBackView = () => {
     const {
       assignedToEnvelopesCents,
@@ -389,9 +392,11 @@ function FreeToSpendScreen({ onClose }: FreeToSpendScreenProps) {
                 )}
               />
             </p>
-            {isPayUnmatched && (
+            {unmatchedPayOn !== null && (
               <p className='text-muted-foreground mt-1 text-sm text-pretty'>
-                {CONFIRM_FLOW_WORDS.notInBank}
+                {CONFIRM_FLOW_WORDS.notInBankFor(
+                  formatDateOrdinalUTC(unmatchedPayOn),
+                )}
               </p>
             )}
             {figure.kind === 'unknown' && (

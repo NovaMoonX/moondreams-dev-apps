@@ -1219,7 +1219,7 @@ async function setDepositDay(
   const changeId = generateUuid();
   const now = Math.max(Date.now(), previous.updatedAt + 1);
 
-  await runHeldTransaction(uid, async (transaction) => {
+  return runHeldTransaction(uid, async (transaction) => {
     const [stored, day, plan] = await Promise.all([
       transaction.get(purchaseRef(uid, previous.id)),
       next.incomeDayId === null
@@ -1232,6 +1232,12 @@ async function setDepositDay(
     if (!stored.exists()) throw new Error(DEPOSIT_WORDS.gone);
     const storedDoc = stored.data() as PurchaseDoc;
     if (storedDoc.updatedAt !== previous.updatedAt) {
+      // The server's pass may have linked it to this same day first, which is what was asked.
+      const held =
+        next.incomeDayId === null
+          ? null
+          : await openJson<PurchaseSealed>(storedDoc.sealed, encryption);
+      if (held?.incomeDayId === next.incomeDayId) return storedDoc.updatedAt;
       throw new Error(SPEND_WORDS.changedElsewhere);
     }
     if (previous.incomeDayId === next.incomeDayId) {
@@ -1270,8 +1276,8 @@ async function setDepositDay(
         sealed: changeSealed,
       } satisfies ChangeDoc,
     );
+    return now;
   });
-  return now;
 }
 
 /** Links a deposit waiting in Needs a home to the income day it is, taking it out of Needs a home with no envelopes. */

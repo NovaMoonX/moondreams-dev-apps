@@ -15,6 +15,7 @@ import { getCoveredCents } from '@apps/runway/engine/billCover';
 import {
   selectBalances,
   selectBillCover,
+  selectDrawnBankBacking,
 } from '@apps/runway/store/selectors/billCoverSelectors';
 import { selectBillFillFacts } from '@apps/runway/store/selectors/billFillSelectors';
 import { stateWithMoves } from '@apps/runway/store/selectors/lateBillSelectors';
@@ -250,9 +251,11 @@ export const previewCorrectionCover = (
   gapCents: Cents,
 ) => readCover(state, stateWithCorrection(state, base, payload), gapCents);
 
-/** Whether no deposit is matched to this day's pay; only ever at Link, where Free to Spend follows the bank. */
+/** Whether no deposit is matched to this day's pay; only ever at Link while Free to Spend comes from the bank's balances. */
 export const selectIsPayAway = (state: RootState, dayKey: string) =>
-  selectLevel(state) === 'link' && selectLinkedDeposit(state, dayKey) === null;
+  selectLevel(state) === 'link' &&
+  selectDrawnBankBacking(state).isBacked &&
+  selectLinkedDeposit(state, dayKey) === null;
 
 /** Whether a Free to Spend that drops further than the cover takes needs the reason: no deposit is matched. */
 export const isPayAwayDrop = (

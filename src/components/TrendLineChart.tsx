@@ -11,6 +11,8 @@ import {
   ReferenceLine,
   useIsTooltipActive,
   usePlotArea,
+  useXAxisScale,
+  useYAxisScale,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -87,28 +89,51 @@ const CALLOUT_HEIGHT = 22;
 const CALLOUT_ARROW = 6;
 const ARROW_HALF = 5;
 const CALLOUT_LIFT = 24;
+const CALLOUT_LINE = 14;
+const END_DOT_RADIUS = 6;
 
-/** A small dot with a label above it and an arrow pointing down at the dot, kept inside the plot. It leans left or right so two callouts can sit side by side; a rising line leaves the up-left of a point clear, so left is the safer side. */
-function MarkerCallout({
+interface Box {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+const isOverlapping = (a: Box, b: Box) =>
+  a.x < b.x + b.width &&
+  b.x < a.x + a.width &&
+  a.y < b.y + b.height &&
+  b.y < a.y + a.height;
+
+const getDotBox = (x: number, y: number): Box => ({
+  x: x - END_DOT_RADIUS - 2,
+  y: y - END_DOT_RADIUS - 2,
+  width: END_DOT_RADIUS * 2 + 4,
+  height: END_DOT_RADIUS * 2 + 4,
+});
+
+/** Where a marker's callout sits inside the plot: above its dot, unless that covers the end dot. */
+function placeCallout({
   cx,
   cy,
   label,
-  side = 'left',
-  isHollow = false,
+  side,
+  plot,
+  endDot,
 }: {
-  cx?: number;
-  cy?: number;
+  cx: number;
+  cy: number;
   label: string;
-  side?: 'left' | 'right';
-  isHollow?: boolean;
+  side: 'left' | 'right';
+  plot: Box;
+  endDot: { x: number; y: number } | null;
 }) {
-  const plot = usePlotArea();
-  const isTooltipActive = useIsTooltipActive();
-  if (cx === undefined || cy === undefined) return null;
-
-  const left = (plot?.x ?? 0) + 2;
-  const right = (plot?.x ?? 0) + (plot?.width ?? 0) - 2;
-  const width = label.length * 6 + 20;
+  const getWidth = (text: string) => text.length * 6 + 20;
+  const left = plot.x + 2;
+  const right = plot.x + plot.width - 2;
+  const lines = getWidth(label) > right - left ? label.split(' · ') : [label];
+  const width = Math.max(...lines.map(getWidth));
+  const height = CALLOUT_HEIGHT + (lines.length - 1) * CALLOUT_LINE;
   const lean = ARROW_HALF + 1;
   const leftX = cx - width + lean;
   const rightX = cx - lean;
@@ -116,7 +141,7 @@ function MarkerCallout({
   const other = side === 'left' ? rightX : leftX;
   const fits = (x: number) => x >= left && x + width <= right;
   const isPreferred = fits(preferred);
-  const boxX = Math.max(
+  const x = Math.max(
     left,
     Math.min(
       isPreferred ? preferred : fits(other) ? other : leftX,
@@ -125,8 +150,53 @@ function MarkerCallout({
   );
   // Off its safe side, the box rides higher on a longer pointer so a line rising beneath it stays visible.
   const arrowLength = CALLOUT_ARROW + (isPreferred ? 0 : CALLOUT_LIFT);
-  const boxY = Math.max(plot?.y ?? 0, cy - arrowLength - 4 - CALLOUT_HEIGHT);
-  const arrowX = Math.max(boxX + 8, Math.min(cx, boxX + width - 8));
+  const above = Math.max(plot.y, cy - arrowLength - 4 - height);
+  const dots = endDot ? [getDotBox(endDot.x, endDot.y), getDotBox(cx, cy)] : [];
+  const isClear = (y: number) =>
+    y >= plot.y &&
+    y + height <= plot.y + plot.height &&
+    !dots.some((dot) => isOverlapping({ x, y, width, height }, dot));
+  const isEndCovered =
+    endDot !== null &&
+    isOverlapping(
+      { x, y: above, width, height },
+      getDotBox(endDot.x, endDot.y),
+    );
+  const y = !isEndCovered
+    ? above
+    : ([
+        endDot.y - END_DOT_RADIUS - 3 - height,
+        endDot.y + END_DOT_RADIUS + 3,
+        cy + CALLOUT_ARROW + 4,
+      ].find(isClear) ?? above);
+  return { x, y, width, height, lines, isBelow: y > cy };
+}
+
+/** A small dot with a label above it and an arrow pointing at the dot, kept inside the plot. It leans left or right so two callouts can sit side by side; a rising line leaves the up-left of a point clear, so left is the safer side. */
+function MarkerCallout({
+  cx,
+  cy,
+  label,
+  side = 'left',
+  isHollow = false,
+  endPoint,
+}: {
+  cx?: number;
+  cy?: number;
+  label: string;
+  side?: 'left' | 'right';
+  isHollow?: boolean;
+  endPoint: TrendPoint | null;
+}) {
+  const plot = usePlotArea();
+  const isTooltipActive = useIsTooltipActive();
+  const endDot = useDotPosition(endPoint);
+  if (cx === undefined || cy === undefined || !plot) return null;
+
+  const box = placeCallout({ cx, cy, label, side, plot, endDot });
+  const base = box.isBelow ? box.y + 0.5 : box.y + box.height - 0.5;
+  const tip = box.isBelow ? cy + 4 : cy - 4;
+  const arrowX = Math.max(box.x + 8, Math.min(cx, box.x + box.width - 8));
   const dot = (
     <circle
       cx={cx}
@@ -143,39 +213,114 @@ function MarkerCallout({
   return (
     <g pointerEvents='none'>
       <rect
-        x={boxX}
-        y={boxY}
-        width={width}
-        height={CALLOUT_HEIGHT}
+        x={box.x}
+        y={box.y}
+        width={box.width}
+        height={box.height}
         rx={CALLOUT_HEIGHT / 2}
         fill='var(--color-popover)'
         stroke='var(--color-border)'
       />
       <path
-        d={`M${arrowX - ARROW_HALF},${boxY + CALLOUT_HEIGHT - 0.5} L${arrowX},${cy - 4} L${arrowX + ARROW_HALF},${boxY + CALLOUT_HEIGHT - 0.5} Z`}
+        d={`M${arrowX - ARROW_HALF},${base} L${arrowX},${tip} L${arrowX + ARROW_HALF},${base} Z`}
         fill='var(--color-popover)'
         stroke='var(--color-border)'
         strokeLinejoin='round'
       />
       <rect
         x={arrowX - ARROW_HALF - 0.5}
-        y={boxY + CALLOUT_HEIGHT - 2}
+        y={box.isBelow ? box.y - 0.5 : box.y + box.height - 2}
         width={ARROW_HALF * 2 + 1}
         height={2.5}
         fill='var(--color-popover)'
       />
       <text
-        x={boxX + width / 2}
-        y={boxY + CALLOUT_HEIGHT / 2 + 4}
         textAnchor='middle'
         fontSize={11}
         fontWeight={500}
         fill='var(--color-popover-foreground)'
       >
-        {label}
+        {box.lines.map((line, index) => (
+          <tspan
+            key={line}
+            x={box.x + box.width / 2}
+            y={box.y + CALLOUT_HEIGHT / 2 + 4 + index * CALLOUT_LINE}
+          >
+            {line}
+          </tspan>
+        ))}
       </text>
       {dot}
     </g>
+  );
+}
+
+function useDotPosition(point: TrendPoint | null) {
+  const xScale = useXAxisScale();
+  const yScale = useYAxisScale();
+  const x = point === null ? undefined : xScale?.(point.x);
+  const y = point?.y == null ? undefined : yScale?.(point.y);
+  return x === undefined || y === undefined ? null : { x, y };
+}
+
+/** A vertical guide whose word gives way to a marker's callout; the line stays. */
+function DividerLine({
+  divider,
+  markers,
+  endPoint,
+}: {
+  divider: { x: number; label: string; labelAt?: 'top' | 'bottom' };
+  markers: readonly ChartMarker[];
+  endPoint: TrendPoint | null;
+}) {
+  const plot = usePlotArea();
+  const xScale = useXAxisScale();
+  const yScale = useYAxisScale();
+  const isTooltipActive = useIsTooltipActive();
+  const endDot = useDotPosition(endPoint);
+  const isAtBottom = divider.labelAt === 'bottom';
+  const isWordCovered = () => {
+    const at = xScale?.(divider.x);
+    if (!plot || !yScale || at === undefined || isTooltipActive) return false;
+    const width = divider.label.length * 6;
+    const word = {
+      x: isAtBottom ? at - 5 - width : at + 3,
+      y: isAtBottom ? plot.y + plot.height - 15 : plot.y + 5,
+      width,
+      height: 10,
+    };
+    return markers.some((marker) => {
+      const cx = xScale?.(marker.x);
+      const cy = yScale(marker.y);
+      if (cx === undefined || cy === undefined) return false;
+      const { side = 'left', label } = marker;
+      return isOverlapping(
+        placeCallout({ cx, cy, label, side, plot, endDot }),
+        word,
+      );
+    });
+  };
+
+  return (
+    <ReferenceLine
+      x={divider.x}
+      stroke='var(--color-muted-foreground)'
+      strokeOpacity={0.35}
+      strokeWidth={1}
+      label={
+        isWordCovered()
+          ? undefined
+          : {
+              value: divider.label,
+              position: isAtBottom ? 'insideBottomRight' : 'insideTopLeft',
+              fill: 'var(--color-muted-foreground)',
+              fontSize: 10,
+              stroke: 'var(--color-popover)',
+              strokeWidth: 4,
+              paintOrder: 'stroke',
+            }
+      }
+    />
   );
 }
 
@@ -504,24 +649,11 @@ function TrendLineChart({
             />
           )}
           {dividers?.map((divider) => (
-            <ReferenceLine
+            <DividerLine
               key={divider.x}
-              x={divider.x}
-              stroke='var(--color-muted-foreground)'
-              strokeOpacity={0.35}
-              strokeWidth={1}
-              label={{
-                value: divider.label,
-                position:
-                  divider.labelAt === 'bottom'
-                    ? 'insideBottomRight'
-                    : 'insideTopLeft',
-                fill: 'var(--color-muted-foreground)',
-                fontSize: 10,
-                stroke: 'var(--color-popover)',
-                strokeWidth: 4,
-                paintOrder: 'stroke',
-              }}
+              divider={divider}
+              markers={markers ?? []}
+              endPoint={isSoft ? last : null}
             />
           ))}
           {markers?.map((marker) => (
@@ -534,6 +666,7 @@ function TrendLineChart({
                   label={marker.label}
                   side={marker.side}
                   isHollow={marker.isHollow}
+                  endPoint={isSoft ? last : null}
                 />
               }
             />

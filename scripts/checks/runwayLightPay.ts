@@ -1,5 +1,7 @@
 // A light pay's sheet against what confirming it saves, over random plans.
 import assert from 'node:assert/strict';
+import { findDepositDays } from '@apps/runway/engine/matching';
+import { getOfferedDayKeys } from '@apps/runway/utils/missedPay';
 import { mock } from 'node:test';
 
 import { toFiguresInput } from '../../src/apps/runway/engine/figures.ts';
@@ -882,6 +884,7 @@ const moneyIn = (cents: number, date: number, dayKey: string | null = null) =>
     amountCents: -cents,
     date,
     needsHome: false,
+    lines: [],
     incomeDayId: dayKey,
     pairedWithId: null,
     assignedBy: 'app',
@@ -911,6 +914,42 @@ const moneyIn = (cents: number, date: number, dayKey: string | null = null) =>
   const isPayAway = selectIsPayAway(read, first.dayKey);
   assert.equal(isPayAwayDrop(isPayAway, 270_000, 120_000, 30_000), isShown);
 });
+// Link with no balance from the bank: Free to Spend is the ledger's figure, so nothing is said of the accounts.
+{
+  const state = levelState('link', 420_000);
+  const [first] = selectComingDays(state, today);
+  const unbacked = {
+    ...state,
+    runway: { ...state.runway, accountBalances: [] },
+  } as unknown as RootState;
+  assert.equal(selectIsPayAway(state, first.dayKey), true);
+  assert.equal(selectIsPayAway(unbacked, first.dayKey), false);
+}
+// A deposit that clearly is a pay, 20 days old: the server's pass skips it, so its sheet offers that day.
+{
+  const matches = findDepositDays(
+    [
+      {
+        ...moneyIn(120_000, today - 20 * DAY_MS),
+        needsHome: true,
+        assignedBy: null,
+      },
+    ],
+    [
+      {
+        dayKey: 'pay',
+        payLineId: 'line',
+        expectedOn: today - 20 * DAY_MS,
+        arrivedOn: null,
+        amount: { lowCents: 120_000, highCents: 120_000 },
+      },
+    ],
+    [],
+  );
+  const id = `in-120000-${today - 20 * DAY_MS}`;
+  assert.equal(matches.offers.has(id), false);
+  assert.deepEqual(getOfferedDayKeys(matches, id), ['pay']);
+}
 // Once saved: said for the latest confirmed pay, for 14 days, until a deposit is matched.
 {
   const state = levelState('link', 420_000);

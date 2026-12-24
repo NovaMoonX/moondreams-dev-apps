@@ -20,9 +20,17 @@ import { formatCents, formatCentsShort } from '@/utils/moneyUtils';
 import SectionDivider from '@/components/SectionDivider';
 import DueNow from '@apps/runway/components/DueNow';
 import DuePaid from '@apps/runway/components/DuePaid';
+import { BillSheet } from '@apps/runway/components/BillRow';
+import ItemRow from '@apps/runway/components/ItemRow';
 import { useDueNow } from '@apps/runway/hooks/useDueNow';
 import { MaskedText } from '@apps/runway/components/MaskedText';
-import { DRAFT_WORDS, PAYDAY_WORDS } from '@apps/runway/constants';
+import {
+  CHECKLIST_WORDS,
+  DRAFT_WORDS,
+  MISSED_PAY_WORDS,
+  NEEDS_LOOK_WORDS,
+  PAYDAY_WORDS,
+} from '@apps/runway/constants';
 import { getLineTitle } from '@apps/runway/engine/differences';
 import { useBillFillFacts } from '@apps/runway/hooks/useBillFillFacts';
 import type { Cents } from '@apps/runway/types';
@@ -40,6 +48,8 @@ import { usePayDays } from '@apps/runway/screens/days/payday/usePayDays';
 import { useTodoCount } from '@apps/runway/screens/days/payday/useTodoCount';
 import { savePaydayStep } from '@apps/runway/store/actions/planActions';
 import {
+  selectBillPayments,
+  selectBills,
   selectComingDays,
   selectDraft,
   selectEffectiveSplit,
@@ -107,7 +117,11 @@ function ConfirmedPay({ day }: { day: ListedDay }) {
   );
 }
 
-function usePayGaps(days: readonly ListedDay[]) {
+/** What the pays left short; a bill with no row of its own on the step comes back as one to draw. */
+function usePayGaps(
+  days: readonly ListedDay[],
+  listedBillIds: ReadonlySet<string>,
+) {
   const { isHidden } = useValuesHidden();
   const records = useAppSelector(
     (state) => days.map((day) => selectEffectiveSplit(state, day.dayKey)),
@@ -128,23 +142,92 @@ function usePayGaps(days: readonly ListedDay[]) {
     billIds,
     comingDays,
     facts,
-  ).map(({ line, coveredCents, shortCents }) => ({
+  ).map(({ line, coveredCents, shortCents, dueOn }) => ({
+    billId: line.itemId,
+    dueOn,
     name: getLineTitle(line) || DRAFT_WORDS.billFallback,
     covered: coveredCents,
     short: shortCents,
   }));
   const money = (cents: Cents) => (isHidden ? null : formatCents(cents));
+  const shortBills = gaps.flatMap(({ billId, name, short, dueOn }) =>
+    short > 0 && dueOn !== null ? [{ billId, name, short, dueOn }] : [],
+  );
   const shorts = gaps
-    .filter((gap) => gap.short > 0)
+    .filter((gap) => gap.short > 0 && gap.dueOn === null)
     .map((gap) =>
       isHidden ? gap.name : `${gap.name} ${formatCents(gap.short)}`,
     );
-  return [
-    ...gaps
-      .filter((gap) => gap.covered > 0)
-      .map((gap) => PAYDAY_WORDS.freeCovers(gap.name, money(gap.covered))),
-    ...(shorts.length === 0 ? [] : [PAYDAY_WORDS.stillShort(shorts)]),
-  ];
+  return {
+    notes: [
+      ...gaps
+        .filter((gap) => gap.covered > 0)
+        .map((gap) => PAYDAY_WORDS.freeCovers(gap.name, money(gap.covered))),
+      ...(shorts.length === 0 ? [] : [PAYDAY_WORDS.stillShort(shorts)]),
+    ],
+    hasShort: shorts.length > 0,
+    rows: shortBills.filter(({ billId }) => !listedBillIds.has(billId)),
+  };
+}
+
+type ShortBill = ReturnType<typeof usePayGaps>['rows'][number];
+
+function ShortBillRows({
+  rows,
+  today,
+}: {
+  rows: readonly ShortBill[];
+  today: number;
+}) {
+  const { isHidden } = useValuesHidden();
+  const bills = useAppSelector((state) => selectBills(state, today));
+  const payments = useAppSelector((state) => selectBillPayments(state, today));
+  const stance = useAppSelector(selectStance);
+  const [opened, setOpened] = useState<ShortBill | null>(null);
+  const openBill = bills.find(({ item }) => item.id === opened?.billId) ?? null;
+  const getPayment = ({ billId, dueOn }: ShortBill) =>
+    (payments[billId] ?? []).find((entry) => entry.dueOn === dueOn) ?? null;
+
+  return (
+    <>
+      <ul className='border-border divide-border divide-y rounded-2xl border bg-(--color-card)'>
+        {rows.map((row) => {
+          const payment = getPayment(row);
+          return (
+            <ItemRow
+              key={row.billId}
+              itemId={row.billId}
+              name={row.name}
+              detail={
+                isHidden
+                  ? NEEDS_LOOK_WORDS.short
+                  : CHECKLIST_WORDS.shortFor(
+                      formatCentsShort(row.short),
+                      formatDateOrdinalUTC(row.dueOn),
+                    )
+              }
+              isDetailWarning={!isHidden}
+              isDetailInked
+              figure={payment ? formatCents(payment.totalCents) : null}
+              onOpen={() => setOpened(row)}
+            />
+          );
+        })}
+      </ul>
+      {opened && openBill && (
+        <BillSheet
+          key={openBill.item.id}
+          billId={openBill.item.id}
+          bill={openBill.version.payload}
+          payment={getPayment(opened)}
+          planStance={stance}
+          today={today}
+          onBack={() => setOpened(null)}
+          onClose={() => setOpened(null)}
+        />
+      )}
+    </>
+  );
 }
 
 /** Holds step 2 back until what is left to do can be read, then decides once whether to stop on it. */
@@ -235,8 +318,13 @@ function PaydayWalk({ dayKey, onClose }: PaydayWalkProps) {
   const { carded } = dueNow;
   const todos = useTodoCount(days, today, nextPayOn, carded);
   const askCount = dueNow.count;
-  const gapNotes = usePayGaps(days);
-  const isNothingToDo = todos.rows + askCount + gapNotes.length === 0;
+  const gaps = usePayGaps(
+    days,
+    new Set([...todos.billIds, ...carded.map((entry) => entry.id)]),
+  );
+  const isNothingToDo =
+    todos.rows + askCount + gaps.notes.length + gaps.rows.length === 0;
+  const todayCount = todos.open + askCount + gaps.rows.length;
   const toPayNames = getStillToPayNames(todos.toPay, carded, dueNow.pastCards);
   const [isArriving, setIsArriving] = useState(false);
   const enterToday = () => {
@@ -319,15 +407,22 @@ function PaydayWalk({ dayKey, onClose }: PaydayWalkProps) {
     if (step === 2) {
       return (
         <StepGuide
-          title={PAYDAY_WORDS.todayTitle(todos.open + askCount)}
+          title={
+            todayCount === 0 && gaps.hasShort
+              ? MISSED_PAY_WORDS.stillShort
+              : PAYDAY_WORDS.todayTitle(todayCount)
+          }
           primary={{ label: PAYDAY_WORDS.next(2), onClick: () => goTo(3) }}
           onExit={onClose}
           exitLabel={PAYDAY_WORDS.finishLater}
         >
           <div className='space-y-4'>
-            {gapNotes.length > 0 && (
+            {gaps.rows.length > 0 && (
+              <ShortBillRows rows={gaps.rows} today={today} />
+            )}
+            {gaps.notes.length > 0 && (
               <div className='text-muted-foreground space-y-1 text-sm'>
-                {gapNotes.map((note) => (
+                {gaps.notes.map((note) => (
                   <p key={note}>
                     <MaskedText>{note}</MaskedText>
                   </p>

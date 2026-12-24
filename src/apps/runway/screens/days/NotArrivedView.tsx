@@ -571,6 +571,7 @@ function NotArrivedView({
           <p className='text-muted-foreground text-sm'>
             {need === 0 &&
             outOfReach.length === 0 &&
+            lookahead !== null &&
             !isAnythingLate(lookahead) &&
             (isSkipped || !covered.some((row) => row.isLate))
               ? MISSED_PAY_WORDS.allCovered(untilText, isSkipped)

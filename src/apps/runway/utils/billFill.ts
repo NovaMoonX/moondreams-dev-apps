@@ -3,6 +3,10 @@ import {
   CLOSING_SETTLE_DAYS,
   START_DAY_KEY,
 } from '@apps/runway/engine/engineConstants';
+import {
+  isSelfPaying,
+  type SelfPayingFacts,
+} from '@apps/runway/engine/autoPay';
 import { getHeldFor } from '@apps/runway/engine/autoPayWrite';
 import type { BillPayment } from '@apps/runway/engine/demands';
 import { getCoveredCents, type BillCover } from '@apps/runway/engine/billCover';
@@ -426,6 +430,24 @@ export const getFreeDrawnCents = (facts: BillFillFacts): Cents =>
 /** The bills the shortfalls count on Free to Spend for, beyond what it already holds for them. */
 export const getFreeDrawnShares = (facts: BillFillFacts) =>
   facts.isReady ? getStandings(facts).drawnByBill : [];
+
+/** `getFreeDrawnShares` for what is said to the person: a bill the app pays by itself has no row to act on. */
+export const getAskedDrawnShares = (
+  facts: BillFillFacts,
+  selfPaying: Readonly<Record<string, SelfPayingFacts | undefined>>,
+) =>
+  getFreeDrawnShares(facts).filter(({ billId }) => {
+    const bill = selfPaying[billId];
+    return (
+      bill === undefined ||
+      (facts.payments[billId] ?? []).some(
+        (payment) =>
+          payment.paid === null &&
+          payment.dueOn <= facts.today &&
+          !isSelfPaying(bill, payment.dueOn, facts.today),
+      )
+    );
+  });
 
 /** The payments Free to Spend holds money for that stay short, each with what it is short everywhere it is said. */
 export const getCoverShorts = (facts: BillFillFacts) =>
