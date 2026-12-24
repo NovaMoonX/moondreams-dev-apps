@@ -2191,7 +2191,14 @@ export const SETUP_FLOW_WORDS = {
     names.length === 2
       ? `${names[0]} and ${names[1]}`
       : `${names[0]}, ${names[1]} and ${names.length - 2} more`,
+  lesser: (names: readonly string[]) =>
+    names.length === 1
+      ? `${names[0]} gets less from this pay`
+      : `${SETUP_FLOW_WORDS.shortNames(names)} get less from this pay`,
+  lesserNext: 'You can change an amount now, or later in Plan.',
+  lesserLater: 'You can change an amount later in Plan.',
   shortNext: 'Change an amount, or keep going and sort it out from Home.',
+  shortLater: 'You can sort it out from Home.',
   shortCovered:
     'Your account has enough to cover it. You can do that from Home.',
   leftOutTitle: 'Not in your plan yet',

@@ -90,12 +90,22 @@ function PaycheckPage({
   }
 
   const total = PARTS.reduce((sum, part) => sum + preview.parts[part], 0);
-  const { shortfalls } = preview;
+  const { shortfalls, lesser } = preview;
   const shortCents = shortfalls.reduce(
     (sum, entry) => sum + entry.shortCents,
     0,
   );
   const isShortListed = shortfalls.length === 1 || isShortOpen;
+  const lesserWords =
+    lesser.length > 0
+      ? SETUP_FLOW_WORDS.lesser(lesser.map((entry) => entry.name))
+      : null;
+  const getShortNext = () => {
+    if (preview.isShortCovered) return SETUP_FLOW_WORDS.shortCovered;
+    return onOpenPick
+      ? SETUP_FLOW_WORDS.shortNext
+      : SETUP_FLOW_WORDS.shortLater;
+  };
   const shownLeftOut = isLeftOutOpen
     ? leftOut
     : leftOut.slice(0, LEFT_OUT_SHOWN);
@@ -228,9 +238,24 @@ function PaycheckPage({
               ))}
           </div>
           <p className='text-muted-foreground text-sm text-pretty'>
-            {preview.isShortCovered
-              ? SETUP_FLOW_WORDS.shortCovered
-              : SETUP_FLOW_WORDS.shortNext}
+            {getShortNext()}
+          </p>
+          {lesserWords && (
+            <p className='text-muted-foreground text-sm text-pretty wrap-anywhere'>
+              {lesserWords}.
+            </p>
+          )}
+        </div>
+      )}
+
+      {/* Nothing is said while amounts are hidden, since "less" gives away how they compare. */}
+      {shortfalls.length === 0 && lesserWords && !isHidden && (
+        <div className='space-y-1'>
+          <p className='font-medium text-pretty wrap-anywhere'>{lesserWords}</p>
+          <p className='text-muted-foreground text-sm text-pretty'>
+            {onOpenPick
+              ? SETUP_FLOW_WORDS.lesserNext
+              : SETUP_FLOW_WORDS.lesserLater}
           </p>
         </div>
       )}

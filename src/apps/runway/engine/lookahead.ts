@@ -274,21 +274,23 @@ const getShortName = (
   return isShared ? getCostLineName(costName, itemName) : costName;
 };
 
-/** Every Must that goes unfunded, and every bill or cost payment that falls due before the next income day and is not set aside in full, in the draft's own order. */
+/** Whether a day's line is reported as short: a Must, or a bill or cost due before the next income day, not set aside in full. */
+export const isReportedShort = (
+  line: Draft['lines'][number],
+  nextOn: DateOnly,
+) =>
+  line.shortBy > 0 &&
+  (line.tier === 'must' ||
+    (line.bill !== null && (line.bill.payOn ?? line.bill.dueOn) < nextOn) ||
+    (line.cost != null && line.cost.dueOn < nextOn));
+
 const findShorts = (
   day: ComingDay,
   nextOn: DateOnly,
   result: LookaheadDraft,
 ): Extract<LookaheadProblem, { kind: 'short' }>[] =>
   result.draft.lines
-    .filter(
-      (entry) =>
-        entry.shortBy > 0 &&
-        (entry.tier === 'must' ||
-          (entry.bill !== null &&
-            (entry.bill.payOn ?? entry.bill.dueOn) < nextOn) ||
-          (entry.cost != null && entry.cost.dueOn < nextOn)),
-    )
+    .filter((line) => isReportedShort(line, nextOn))
     .map((line) => ({
       kind: 'short',
       on: day.on,

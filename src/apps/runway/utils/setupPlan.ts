@@ -2,6 +2,7 @@ import { DEFAULT_PAY_LINE_NAME, PRIORITIES } from '@apps/runway/constants';
 import { DAY_MS, daysInUtcMonth } from '@apps/runway/engine/dates';
 import { buildComingDays } from '@apps/runway/engine/comingDays';
 import { ENVELOPE_ORDER_STEP } from '@apps/runway/engine/engineConstants';
+import { isReportedShort } from '@apps/runway/engine/lookahead';
 import { allocate } from '@apps/runway/engine/money';
 import { occurrences } from '@apps/runway/engine/schedule';
 import { rollForward } from '@apps/runway/lib/budgetDraft';
@@ -563,7 +564,10 @@ export interface PaycheckPreview {
   isRange: boolean;
   parts: Record<Priority | 'free', Cents>;
   rows: PaycheckRow[];
+  /** Only what Home will report as short once saved. */
   shortfalls: { pickId: string; name: string; shortCents: Cents }[];
+  /** Gets less than it asks, which Home says nothing about. */
+  lesser: { pickId: string; name: string }[];
   isShortCovered: boolean;
   /** Bills due before this payday, which no pay covers. */
   dueBeforePayday: {
@@ -683,7 +687,7 @@ export function previewFirstPaycheck(
 ): PaycheckPreview | null {
   const drafts = toDrafts(answers, today);
   const { items, versions } = toPlanDocs(drafts, today);
-  const first = buildComingDays(items, versions, today)[0];
+  const [first, next] = buildComingDays(items, versions, today);
   if (!first) return null;
   const heldByItem = !recordsHoldings(answers)
     ? {}
@@ -749,13 +753,22 @@ export function previewFirstPaycheck(
         drafts.envelopes.some(({ id }) => id === row.pickId),
     )
     .reduce((sum, row) => sum + row.cents, 0);
-  const shortfalls = rows
-    .filter((row) => row.cents < row.wantedCents)
-    .map((row) => ({
-      pickId: row.pickId,
-      name: row.name,
-      shortCents: row.wantedCents - row.cents,
-    }));
+  const shortfalls = rows.flatMap(({ pickId, name }) => {
+    const shortCents = lines
+      .filter(
+        (line) =>
+          line.itemId === pickId && isReportedShort(line, next?.on ?? Infinity),
+      )
+      .reduce((sum, line) => sum + line.shortBy, 0);
+    return shortCents > 0 ? [{ pickId, name, shortCents }] : [];
+  });
+  const lesser = rows
+    .filter(
+      (row) =>
+        row.cents < row.wantedCents &&
+        !shortfalls.some((entry) => entry.pickId === row.pickId),
+    )
+    .map(({ pickId, name }) => ({ pickId, name }));
   const weekKeys = Array.from({ length: WEEKS }, (_, index) => `${index}`);
   return {
     payOn: first.on,
@@ -764,6 +777,7 @@ export function previewFirstPaycheck(
     parts,
     rows,
     shortfalls,
+    lesser,
     isShortCovered: isShortCovered(
       answers,
       drafts,
