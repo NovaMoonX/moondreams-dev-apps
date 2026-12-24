@@ -792,6 +792,8 @@ export async function buildRunwayScaleDocs(
         createdAt: confirmedAt,
         confirmedAt,
         doneLineIds: [],
+        handDoneLineIds: null,
+        handUndoneLineIds: null,
         sealed: null,
       });
       (['proposed', 'confirmed'] as const).forEach((kind) =>

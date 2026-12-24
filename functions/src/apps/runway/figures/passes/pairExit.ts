@@ -1,18 +1,12 @@
-import { FieldValue, type Transaction } from 'firebase-admin/firestore';
+import type { Transaction } from 'firebase-admin/firestore';
 
-import { toTickRef } from '../../engine/payTransfers.js';
-import { getDayTransfers, type DayMovesInput } from '../../engine/moveTick.js';
-import { toSealedPayload } from '../../engine/purchases.js';
 import { openMove, type ReadSealed } from '../../engine/openDocs.js';
 import { getUndoCardPaymentMoveId } from '../../engine/pairing.js';
 import type {
   CardPaymentSealed,
   MoveDoc,
   OpenPurchase,
-  PurchaseSealed,
 } from '../../runwayTypes.js';
-import { getPlan, getDayWindow } from './moveInput.js';
-import { getWholePairs, planTickExits } from './moveCover.js';
 import { openFor, planDoc, sealFor, type PassContext } from './passKit.js';
 
 /**
@@ -54,86 +48,4 @@ export async function readPairExit(
       createdAt: now,
       sealed,
     } satisfies MoveDoc);
-}
-
-export interface PairState {
-  moves: DayMovesInput;
-  /** Every purchase as it stands in this run, pairs made earlier in it included. */
-  purchases: readonly OpenPurchase[];
-}
-
-/** Reads, before the first write, what the purchase leaving its pair does to the payday ticks, and returns the writes: each transfer what is still paired no longer covers is unticked, and a tick that still holds moves its record to a pair that stays. */
-export async function readTickExit(
-  transaction: Transaction,
-  ctx: PassContext,
-  purchase: OpenPurchase,
-  getState: () => Promise<PairState>,
-): Promise<{ unticked: string[]; write: (now: number) => void }> {
-  const none = { unticked: [], write: () => undefined };
-  if (!purchase.pairedWithId && !purchase.tickedDayKey) {
-    return none;
-  }
-  const { moves, purchases } = await getState();
-  const partner = purchases.find((other) => other.id === purchase.pairedWithId);
-  const isMoneyIn = purchase.amountCents < 0;
-  const into = isMoneyIn ? purchase : partner;
-  if (into === undefined) return none;
-  const ids = [purchase.id, purchase.pairedWithId];
-  const rest = getWholePairs(purchases).filter(
-    (pair) => !ids.includes(pair.out.id) && !ids.includes(pair.into.id),
-  );
-  const plan = getPlan(ctx, moves);
-  const exits = planTickExits(
-    {
-      into,
-      fromAccountId: (isMoneyIn ? partner : purchase)?.accountId ?? null,
-    },
-    rest,
-    ({ dayKey, lineId }) => {
-      const hop = getDayTransfers(moves, plan, dayKey).find(
-        (transfer) => transfer.lineId === lineId,
-      );
-      return hop
-        ? { cents: hop.cents, window: getDayWindow(moves, dayKey), hop }
-        : null;
-    },
-  );
-  const days = await Promise.all(
-    exits.map((exit) =>
-      transaction.get(planDoc(ctx, `days/${exit.tick.dayKey}`)),
-    ),
-  );
-  const found = exits.filter((_, index) => days[index].exists);
-  return {
-    unticked: found
-      .filter((exit) => exit.isShort)
-      .map((exit) => `${exit.tick.dayKey} ${exit.tick.lineId}`),
-    write: (now) =>
-      found.forEach(({ tick, isShort, clear, handTo }) => {
-        if (isShort) {
-          transaction.update(planDoc(ctx, `days/${tick.dayKey}`), {
-            doneLineIds: FieldValue.arrayRemove(tick.lineId),
-          });
-        }
-        [
-          ...clear.map((holder) => ({ holder, tickedDayKey: null })),
-          ...(handTo === null
-            ? []
-            : [
-                {
-                  holder: handTo,
-                  tickedDayKey: toTickRef(tick.dayKey, tick.lineId),
-                },
-              ]),
-        ].forEach(({ holder, tickedDayKey }) =>
-          transaction.update(planDoc(ctx, `purchases/${holder.id}`), {
-            updatedAt: Math.max(now, holder.updatedAt + 1),
-            sealed: sealFor(ctx, {
-              ...toSealedPayload(holder),
-              tickedDayKey,
-            } satisfies PurchaseSealed),
-          }),
-        );
-      }),
-  };
 }

@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { ArrowLeftRight, Undo2 } from 'lucide-react';
 
 import ActionGroup from '@/components/ActionGroup';
 import CodeChip from '@/components/CodeChip';
 import SectionDivider from '@/components/SectionDivider';
+import { useNow } from '@/hooks/useNow';
 import ActionRow from '@/components/ActionRow';
 import FormSheet from '@/components/FormSheet';
 import ValuesEyeButton from '@/components/ValuesEyeButton';
@@ -23,6 +24,7 @@ import {
   NEEDS_HOME_WORDS,
   PAIR_WORDS,
 } from '@apps/runway/constants';
+import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import type { HolderMoveTodo } from '@apps/runway/engine/holderMoves';
 import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
 import { useAccountMoveEntries } from '@apps/runway/hooks/useAccountMoveEntries';
@@ -30,7 +32,10 @@ import { useUndoTransfer } from '@apps/runway/hooks/useUndoTransfer';
 import { getAccountMoveName } from '@apps/runway/utils/accountText';
 import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import { usePairNames } from '@apps/runway/hooks/usePairNames';
-import { selectAllCards } from '@apps/runway/store/selectors/runwaySelectors';
+import {
+  isLongUnmatched,
+  selectAllCards,
+} from '@apps/runway/store/selectors/runwaySelectors';
 import type { OpenAccount, OpenPurchase } from '@apps/runway/types';
 import { getCardNamer, getPairSideName } from '@apps/runway/engine/pairing';
 
@@ -253,6 +258,8 @@ const getMoveTitle = (purchase: OpenPurchase) => {
   const own = purchase.label?.trim();
   if (own) return own;
   if (isCardPaymentKind(purchase)) return PAIR_WORDS.cardPayment;
+  const merchant = purchase.merchant?.trim();
+  if (merchant) return merchant;
   return purchase.amountCents > 0 ? PAIR_WORDS.moneyOut : PAIR_WORDS.moneyIn;
 };
 
@@ -353,40 +360,59 @@ export function AccountMoveList({ accountId }: { accountId?: string }) {
     marked.find((purchase) => purchase.id === markedId) ?? null;
   const openedWaiting =
     waiting.find((purchase) => purchase.id === waitingId) ?? null;
+  const today = todayAsUtcDate(useNow(60_000));
+  const waitingGroups = [
+    {
+      label: PAIR_WORDS.longWaitingTitle,
+      rows: waiting.filter((purchase) => isLongUnmatched(purchase, today)),
+      isAfterTodos: false,
+    },
+    {
+      label: PAIR_WORDS.waitingTitle,
+      rows: waiting.filter((purchase) => !isLongUnmatched(purchase, today)),
+      isAfterTodos: true,
+    },
+  ];
 
   return (
     <>
       <div className='space-y-4'>
-        {todos.length > 0 && <TodoList todos={todos} />}
-        {waiting.length > 0 && (
-          <div className='space-y-2'>
-            <SectionDivider label={PAIR_WORDS.waitingTitle} />
-            <ul className='border-border divide-border bg-card divide-y rounded-2xl border'>
-              {waiting.map((purchase) => {
-                const title = getMoveTitle(purchase);
-                const detail = `${formatDateOrdinalUTC(purchase.date)} · ${sideName(purchase)}`;
-                const figure = formatSigned(purchase.amountCents);
-                return (
-                  <ItemRow
-                    key={purchase.id}
-                    name={title}
-                    nameLines={3}
-                    leading={
-                      <MoveMark
-                        purchases={[purchase]}
-                        isCardPayment={isCardPaymentKind(purchase)}
+        {waitingGroups.map((group) => (
+          <Fragment key={group.label}>
+            {group.isAfterTodos && todos.length > 0 && (
+              <TodoList todos={todos} />
+            )}
+            {group.rows.length > 0 && (
+              <div className='space-y-2'>
+                <SectionDivider label={group.label} />
+                <ul className='border-border divide-border bg-card divide-y rounded-2xl border'>
+                  {group.rows.map((purchase) => {
+                    const title = getMoveTitle(purchase);
+                    const detail = `${formatDateOrdinalUTC(purchase.date)} · ${sideName(purchase)}`;
+                    const figure = formatSigned(purchase.amountCents);
+                    return (
+                      <ItemRow
+                        key={purchase.id}
+                        name={title}
+                        nameLines={3}
+                        leading={
+                          <MoveMark
+                            purchases={[purchase]}
+                            isCardPayment={isCardPaymentKind(purchase)}
+                          />
+                        }
+                        detail={detail}
+                        figure={figure}
+                        ariaLabel={`${title}, ${figure}, ${detail}. Open`}
+                        onOpen={() => setWaitingId(purchase.id)}
                       />
-                    }
-                    detail={detail}
-                    figure={figure}
-                    ariaLabel={`${title}, ${figure}, ${detail}. Open`}
-                    onOpen={() => setWaitingId(purchase.id)}
-                  />
-                );
-              })}
-            </ul>
-          </div>
-        )}
+                    );
+                  })}
+                </ul>
+              </div>
+            )}
+          </Fragment>
+        ))}
         {waiting.length > 0 && pairs.length > 0 && (
           <SectionDivider label={PAIR_WORDS.pairedTitle} />
         )}

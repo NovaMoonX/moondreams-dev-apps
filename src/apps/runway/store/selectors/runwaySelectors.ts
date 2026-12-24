@@ -1697,6 +1697,10 @@ export const selectOnItsWay = createSelector(
 );
 
 /** Card payments and moves the bank flagged that are not paired yet, newest first: they wait under Account moves rather than in spending. Money in on its way waits there instead. */
+/** Whether a waiting bank move is old enough to be counted as not matched: more than 3 days. */
+export const isLongUnmatched = (purchase: OpenPurchase, today: number) =>
+  purchase.date < today - 3 * 86_400_000;
+
 export const selectWaitingBankMoves = createSelector(
   [
     selectKnownPurchases,

@@ -19,8 +19,7 @@ import type {
   OpenPurchase,
   PurchaseDoc,
 } from '../../runwayTypes.js';
-import { getPairState } from './moveInput.js';
-import { readPairExit, readTickExit } from './pairExit.js';
+import { readPairExit } from './pairExit.js';
 import {
   createDone,
   isPastDeadline,
@@ -53,15 +52,8 @@ async function turnOne(
     const now = Math.max(Date.now(), purchase.updatedAt + 1);
     const leavePair = await readPairExit(transaction, ctx, purchase, now);
     if (leavePair === null) return false;
-    const leaveTick = await readTickExit(
-      transaction,
-      ctx,
-      purchase,
-      getPairState(ctx),
-    );
     markLedgerWrite(transaction, ctx, planSnap, [purchase.date]);
     leavePair();
-    leaveTick.write(now);
     transaction.update(ref, {
       needsHome: false,
       updatedAt: now,

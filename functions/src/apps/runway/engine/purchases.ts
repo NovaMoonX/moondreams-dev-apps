@@ -84,7 +84,7 @@ export const toAssignedSealed = (
   pairedWithId: null,
   pairKind: null,
   cardPaymentMoveId: null,
-  tickedDayKey: null,
+  tickedDayKey: previous.tickedDayKey,
   storeEmail: previous.storeEmail ?? null,
   orderLog: previous.orderLog ?? null,
 });

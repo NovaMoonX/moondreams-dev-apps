@@ -75,6 +75,7 @@ import {
   selectOnItsWay,
   selectSpendPurchases,
   selectWaitingBankMoves,
+  isLongUnmatched,
 } from '@apps/runway/store/selectors/runwaySelectors';
 import type { OpenPurchase } from '@apps/runway/types';
 import { selectHolderMoveTodos } from '@apps/runway/store/selectors/holderMoveSelectors';
@@ -256,8 +257,8 @@ function SpendScreen() {
             ]
           : []),
       ];
-  const unmatchedCount = bankMoves.filter(
-    (purchase) => purchase.date < today - 3 * DAY_MS,
+  const unmatchedCount = bankMoves.filter((purchase) =>
+    isLongUnmatched(purchase, today),
   ).length;
   const rulesNeedLine =
     homelessCount > 0 && isTrackingLevel(level)

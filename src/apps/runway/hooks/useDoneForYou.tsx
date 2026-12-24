@@ -321,7 +321,10 @@ async function runUndo(uid: string, undo: DoneForYouUndo) {
           undo.names,
           true,
         ),
-        { out: toTakenBack(undo.out), into: toTakenBack(undo.into) },
+        {
+          out: toTakenBack(undo.out, 'auto'),
+          into: toTakenBack(undo.into, 'auto'),
+        },
       );
       return;
     case 'rule':

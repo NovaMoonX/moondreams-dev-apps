@@ -34,10 +34,14 @@ export const getUndoWrite = (
       };
 };
 
-/** A side as an Undo of a pairing leaves it: where it stood, and never paired again unasked. */
-export const toTakenBack = (side: OpenPurchase): PlacementBefore => ({
+/** A side as an Undo of a pairing leaves it: where it stood, and after a match Runway made, never paired again unasked. */
+export const toTakenBack = (
+  side: OpenPurchase,
+  matchedBy: OpenPurchase['assignedBy'],
+): PlacementBefore => ({
   needsHome: side.needsHome,
   lines: side.lines,
   ruleId: side.ruleId,
-  assignedBy: side.assignedBy ?? 'auto',
+  assignedBy:
+    matchedBy === 'auto' ? (side.assignedBy ?? 'auto') : side.assignedBy,
 });

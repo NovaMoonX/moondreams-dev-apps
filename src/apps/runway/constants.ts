@@ -6705,6 +6705,7 @@ export const PAIR_WORDS = {
   moneyOut: 'Money out',
   moneyIn: 'Money in',
   cardPayment: 'Card payment',
+  longWaitingTitle: 'Waiting over 3 days',
   waitingTitle: 'Waiting to pair',
   pairedTitle: 'Paired',
   waitingCardPayment: 'Your bank calls this a card payment',

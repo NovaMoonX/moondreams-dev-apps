@@ -31,8 +31,7 @@ import {
   writeChange,
   type PassContext,
 } from './passKit.js';
-import { getPairState } from './moveInput.js';
-import { readPairExit, readTickExit } from './pairExit.js';
+import { readPairExit } from './pairExit.js';
 
 interface DepositLink {
   deposit: OpenPurchase;
@@ -41,7 +40,7 @@ interface DepositLink {
 }
 
 /**
- * Links a posted deposit to the income day it is, as the phone's link does: it leaves Needs a home with no envelopes, and a pair or tick it was still carrying is taken back. Writes the Done for you entry in the same transaction. Resolves with null, writing nothing, when the deposit changed after it was read, the day was marked not arrived or a guard fails.
+ * Links a posted deposit to the income day it is, as the phone's link does: it leaves Needs a home with no envelopes, and a pair it was still carrying is taken back. Writes the Done for you entry in the same transaction. Resolves with null, writing nothing, when the deposit changed after it was read, the day was marked not arrived or a guard fails.
  */
 async function linkOne(
   ctx: PassContext,
@@ -55,7 +54,6 @@ async function linkOne(
     pairedWithId: null,
     pairKind: null,
     cardPaymentMoveId: null,
-    tickedDayKey: null,
     storeEmail: deposit.storeEmail ?? null,
     orderLog: deposit.orderLog ?? null,
   } satisfies PurchaseSealed);
@@ -79,16 +77,9 @@ async function linkOne(
     const now = Math.max(Date.now(), deposit.updatedAt + 1);
     const leavePair = await readPairExit(transaction, ctx, deposit, now);
     if (leavePair === null) return null;
-    const leaveTick = await readTickExit(
-      transaction,
-      ctx,
-      deposit,
-      getPairState(ctx),
-    );
 
     markLedgerWrite(transaction, ctx, plan, [deposit.date]);
     leavePair();
-    leaveTick.write(now);
     transaction.update(depositRef, {
       needsHome: false,
       updatedAt: now,

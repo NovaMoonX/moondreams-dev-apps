@@ -117,7 +117,6 @@ function LeaveOutRow({
         pairedWithId: null,
         pairKind: null,
         cardPaymentMoveId: null,
-        tickedDayKey: null,
         updatedAt,
       };
       addToast({

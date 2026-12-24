@@ -1,4 +1,10 @@
 // Run against the Firestore emulator: `npm run check:runway-passes-server`. The server's rework runs the automatic matching passes the phone runs on open, once each, with the Done for you entry the phone would write. One function per pass; a new pass adds its own to CASES.
+import {
+  getDoneLines,
+  getMovedByLine,
+  getRecordedTicks,
+  type MatchedPair,
+} from '../../functions/src/apps/runway/engine/moveDone.ts';
 import assert from 'node:assert/strict';
 
 import { getApps, initializeApp } from 'firebase-admin/app';
@@ -51,6 +57,7 @@ import type {
   DoneForYouSealed,
   PayLineSealed,
   PurchaseDoc,
+  OpenPurchase,
   PurchaseSealed,
   ReceiptImageDoc,
 } from '../../functions/src/apps/runway/runwayTypes.ts';
@@ -1106,6 +1113,80 @@ async function checkAccountPairs() {
     'a pair changed after it was read is not paired',
   );
   assert.equal((await doneOf('pair')).length, 2);
+
+  const dayPath = `${plan}/days/day-covered`;
+  const stored = {
+    id: 'day-covered',
+    doneLineIds: [],
+    handDoneLineIds: ['move:other'],
+    handUndoneLineIds: null,
+  };
+  await firestore.doc(dayPath).set(stored);
+  const sides = [
+    ['part-a-out', 40_000, 'acct-checking'],
+    ['part-a-in', -40_000, 'acct-savings'],
+    ['part-b-out', 21_000, 'acct-checking'],
+    ['part-b-in', -21_000, 'acct-savings'],
+  ] as const;
+  await Promise.all(
+    sides.map(([id, cents, accountId]) =>
+      firestore
+        .doc(`${plan}/purchases/${id}`)
+        .set(linkPurchase(id, cents, today - DAY_MS, { accountId })),
+    ),
+  );
+  await run();
+  assert.deepEqual(await raw(dayPath), stored, 'pairing writes no tick');
+  const opened = await Promise.all(
+    sides.map(async ([id, , accountId]) => {
+      const doc = await moved(id);
+      return {
+        ...open<PurchaseSealed>(doc.sealed),
+        id,
+        date: doc.date,
+        accountId,
+      } as unknown as OpenPurchase;
+    }),
+  );
+  const [aOut, aIn, bOut, bIn] = opened;
+  assert.equal(aIn.pairedWithId, 'part-a-out');
+  assert.equal(bIn.tickedDayKey, null);
+  const hops = [
+    {
+      lineId: 'move:acct-savings',
+      fromAccountId: 'acct-checking',
+      toAccountId: 'acct-savings',
+      code: null,
+      cents: 61_000,
+    },
+  ];
+  const isCovered = (pairs: MatchedPair[]) =>
+    getDoneLines({
+      dayKey: 'day-covered',
+      lists: {
+        doneLineIds: [],
+        handDoneLineIds: [],
+        handUndoneLineIds: [],
+      },
+      hops,
+      moved: getMovedByLine(
+        pairs,
+        [
+          {
+            dayKey: 'day-covered',
+            start: today - 3 * DAY_MS,
+            end: today + DAY_MS,
+            hops,
+          },
+        ],
+        new Set(),
+      ),
+      recorded: getRecordedTicks(opened),
+    }).has('move:acct-savings');
+  const first = { out: aOut, into: aIn, kind: 'transfer' as const };
+  const second = { out: bOut, into: bIn, kind: 'transfer' as const };
+  assert.equal(isCovered([first, second]), true, 'two parts cover the move');
+  assert.equal(isCovered([first]), false, 'one part does not');
 }
 
 /** Pass: what a link brought in from before it was made is turned to history, waiting or placed by a rule, once per link. */
