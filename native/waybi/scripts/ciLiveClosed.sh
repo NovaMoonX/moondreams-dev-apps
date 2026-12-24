@@ -59,8 +59,10 @@ diagnose() {
   # Batched uploads from the tracking service: if none landed, the phone's own database writes never reach the emulator.
   echo "waybi/points/$ME (spots uploaded): $(curl -s -H 'Authorization: Bearer owner' "$DB/waybi/points/$ME.json?ns=$NS&shallow=true" | jq -r 'if type == "object" then length else . end' 2>/dev/null)"
   echo "::endgroup::"
+  # What the app told the tracking service about the emulator (configureTrackingUploads), from its saved settings.
+  echo "Upload settings saved on the phone: $(timeout 20 adb shell "run-as $PKG cat shared_prefs/waybi_tracking.xml" < /dev/null 2>/dev/null | grep -E 'emulatorHost|emulatorPort|debugAppCheck' | tr -d '\r\n' | sed 's/  */ /g')"
   echo "::group::Live with Waybi closed: what the phone's Firebase said"
-  adb logcat -d < /dev/null | grep -iE "firebase|PersistentConnection|WebSocket|AppCheck|RepoOperation|WM-WorkerWrapper|SyncWorker|uploads:" | grep -vE "Reanimated|Failed to exchange debug token|Long monitor contention|X-Firebase-Locale" | tail -n 60 || true
+  adb logcat -d < /dev/null | grep -iE "firebase|PersistentConnection|WebSocket|AppCheck|RepoOperation|WM-WorkerWrapper|SyncWorker|Using local emulators|TrackingService" | grep -vE "Reanimated|Failed to exchange debug token|Long monitor contention|X-Firebase-Locale" | tail -n 60 || true
   echo "::endgroup::"
   if [ -n "${RUNNER_TEMP:-}" ] && [ -f "$RUNNER_TEMP/emulators.log" ]; then
     echo "::group::Live with Waybi closed: the database emulator's log"
