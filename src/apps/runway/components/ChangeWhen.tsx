@@ -67,7 +67,7 @@ function ChangeWhen({ flow, onClose }: ChangeWhenProps) {
           isCompact
           changeJson={flow.changeJson}
           holds={flow.holds}
-          choices={<ChangeChoicesView choices={flow.choices} />}
+          choices={<ChangeChoicesView choices={flow.choices} isTakeSaid />}
         />
       )}
       <ModalFooterActions

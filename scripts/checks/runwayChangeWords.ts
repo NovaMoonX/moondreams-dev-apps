@@ -15,7 +15,11 @@ import {
 } from '@apps/runway/utils/setAmounts';
 import { resolveVersion } from '@apps/runway/engine/resolve';
 import { layerVersion } from '@apps/runway/engine/whatIf';
-import type { EnvelopeSealed, OpenVersion } from '@apps/runway/types';
+import type {
+  EnvelopeSealed,
+  GoalSealed,
+  OpenVersion,
+} from '@apps/runway/types';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 
 const DAY = 86_400_000;
@@ -299,10 +303,11 @@ const saved = (
   versions: readonly OpenVersion[],
   span: { effectiveFrom: number; effectiveUntil: number | null },
   takeCents: number,
+  isPaused = false,
 ) => [
   ...versions,
   ...(
-    planSideStretches(versions, 'fun', span, { takeCents, isPaused: false })
+    planSideStretches(versions, 'fun', span, { takeCents, isPaused })
       ?.written ?? []
   ).map(
     (stretch, index) =>
@@ -473,6 +478,19 @@ Array.from({ length: 400 }, (_, seed) => seed).forEach((seed) => {
       was === null || !isInSpan ? was : Math.max(0, was - takeCents);
     assert.equal(amountOn(after, on), expected, `saved, seed ${seed}`);
     assert.equal(amountOn(previewed, on), expected, `preview, seed ${seed}`);
+  });
+  // A goal paused for the change is paused on every day of it and no other.
+  const paused = saved(stored, span, 0, true);
+  Array.from({ length: 320 }, (_, day) => FIRST + day * DAY).forEach((on) => {
+    const version = resolveVersion(paused, 'fun', on);
+    const isInSpan =
+      on >= effectiveFrom && (effectiveUntil === null || on < effectiveUntil);
+    assert.equal(
+      (version?.payload as GoalSealed | undefined)?.state === 'paused',
+      version !== undefined && version !== null && isInSpan,
+      `paused, seed ${seed}`,
+    );
+    assert.equal(amountOn(paused, on), amountOn(stored, on), `held, ${seed}`);
   });
 });
 

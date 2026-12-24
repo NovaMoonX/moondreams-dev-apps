@@ -100,6 +100,14 @@ export type HorizonShort =
       shortCents: Cents;
     }
   | {
+      /** The pays set to carry a cost's payment give less than it needs by its due day. */
+      kind: 'pays';
+      itemId: string;
+      name: string;
+      dueOn: DateOnly;
+      shortCents: Cents;
+    }
+  | {
       /** A cost due before its picked pay is fronted by Free to Spend, which then falls below zero. */
       kind: 'fronted';
       itemId: string;
@@ -159,6 +167,7 @@ export interface Lookahead {
     on: DateOnly;
     draft: Pick<Draft, 'lines'>;
   } | null;
+  shortDays: NonNullable<Lookahead['firstShortDay']>[];
   /** The last income day when nothing follows it for a long stretch. */
   incomeEndsOn: DateOnly | null;
   /** Bills to pay now: the first unpaid payment of each bill due today or before, soonest first (a tie by name), with the due dates of the unpaid ones after it. They are to-dos, not gaps in the plan, so they are not in `problems`. */
@@ -193,6 +202,13 @@ export interface Lookahead {
     freeCents: Cents;
     lines: { itemId: string; cents: Cents }[];
   }[];
+}
+
+interface UnfundedCost {
+  itemId: string;
+  costId: string;
+  dueOn: DateOnly;
+  cents: Cents;
 }
 
 const EMPTY_CARRY: LookaheadCarry = { funded: {}, added: {} };
@@ -408,10 +424,54 @@ const findNoIncome = (
   });
 
 /** A `later` item's first uncovered payment, and every cost payment fronted by Free to Spend (due before the pay picked for it) when the simulated Free to Spend, walked pay by pay, is below zero on its due date and the picked pay's own line is not already short. Outside costs and items are never read. */
+/** Each item's soonest cost payment its pays leave short: an earlier pay's gap is never made up by a later one. */
+const findPayShort = (
+  input: LookaheadInput,
+  unfunded: readonly UnfundedCost[],
+): HorizonShort[] =>
+  (input.horizonItems ?? []).flatMap((item): HorizonShort[] => {
+    const own = unfunded.filter(
+      (entry) => entry.itemId === item.id && entry.dueOn >= input.today,
+    );
+    if (own.length === 0) return [];
+    const first = own.reduce((best, entry) =>
+      entry.dueOn < best.dueOn ? entry : best,
+    );
+    return [
+      {
+        kind: 'pays',
+        itemId: item.id,
+        name: item.name,
+        dueOn: first.dueOn,
+        shortCents: own
+          .filter(
+            (entry) =>
+              entry.costId === first.costId && entry.dueOn === first.dueOn,
+          )
+          .reduce((sum, entry) => sum + entry.cents, 0),
+      },
+    ];
+  });
+
+const toUnfundedCosts = (lines: Draft['lines']): UnfundedCost[] =>
+  lines.flatMap((line) =>
+    line.cost && !line.repaysFree && line.pairing === null && line.shortBy > 0
+      ? [
+          {
+            itemId: line.itemId,
+            costId: line.cost.costId,
+            dueOn: line.cost.dueOn,
+            cents: line.shortBy,
+          },
+        ]
+      : [],
+  );
+
 const findHorizonShort = (
   input: LookaheadInput,
   steps: Lookahead['steps'],
   problems: readonly LookaheadProblem[],
+  unfunded: readonly UnfundedCost[],
 ): HorizonShort[] => {
   const stance = input.stance ?? 'conservative';
   const items = (input.horizonItems ?? []).map((item) => {
@@ -507,7 +567,7 @@ const findHorizonShort = (
         ]
       : [];
   });
-  const result = [...later, ...warned].sort(
+  const result = [...later, ...findPayShort(input, unfunded), ...warned].sort(
     (a, b) => a.dueOn - b.dueOn || a.name.localeCompare(b.name),
   );
   return result;
@@ -530,7 +590,8 @@ export function lookahead(input: LookaheadInput): Lookahead {
   const walked = days.reduce<{
     carry: LookaheadCarry;
     shorts: Extract<LookaheadProblem, { kind: 'short' }>[];
-    firstShortDay: Lookahead['firstShortDay'];
+    shortDays: Lookahead['shortDays'];
+    unfunded: UnfundedCost[];
     steps: Lookahead['steps'];
   }>(
     (acc, day, index) => {
@@ -543,11 +604,13 @@ export function lookahead(input: LookaheadInput): Lookahead {
       return {
         carry: nextCarry(acc.carry, day, result.draft),
         shorts: [...acc.shorts, ...findShorts(day, nextOn, result)],
-        firstShortDay:
-          acc.firstShortDay ??
-          (isShort
-            ? { dayKey: day.dayKey, on: day.on, draft: result.draft }
-            : null),
+        shortDays: isShort
+          ? [
+              ...acc.shortDays,
+              { dayKey: day.dayKey, on: day.on, draft: result.draft },
+            ]
+          : acc.shortDays,
+        unfunded: [...acc.unfunded, ...toUnfundedCosts(result.draft.lines)],
         steps: [
           ...acc.steps,
           {
@@ -563,7 +626,13 @@ export function lookahead(input: LookaheadInput): Lookahead {
         ],
       };
     },
-    { carry: EMPTY_CARRY, shorts: [], firstShortDay: null, steps: [] },
+    {
+      carry: EMPTY_CARRY,
+      shorts: [],
+      shortDays: [],
+      unfunded: [],
+      steps: [],
+    },
   );
   const problems = sortProblems([
     ...findNoIncome(input, walked.carry.funded),
@@ -593,14 +662,20 @@ export function lookahead(input: LookaheadInput): Lookahead {
         .reverse()
         .map((short) => [short.dayKey, short]),
     ),
-    firstShortDay: walked.firstShortDay,
+    firstShortDay: walked.shortDays[0] ?? null,
+    shortDays: walked.shortDays,
     incomeEndsOn,
     due: findDue(input),
     dueCosts: findDueCosts(input),
     undated: input.bills
       .filter((bill) => bill.isUndated)
       .map((bill) => ({ billId: bill.id, name: bill.name })),
-    horizonShort: findHorizonShort(input, walked.steps, problems),
+    horizonShort: findHorizonShort(
+      input,
+      walked.steps,
+      problems,
+      walked.unfunded,
+    ),
     steps: walked.steps,
   };
   return result;

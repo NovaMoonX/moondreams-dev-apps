@@ -16,6 +16,7 @@ import {
   selectIsPlanItemsLoaded,
   selectIsRecordsReady,
 } from '@apps/runway/store/selectors/runwaySelectors';
+import { useShortItems } from '@apps/runway/hooks/useShortItems';
 import { useDeferredLookahead } from '@apps/runway/useDeferredLookahead';
 import type { EnvelopeSealed, GoalSealed } from '@apps/runway/types';
 
@@ -45,7 +46,25 @@ export function usePriorityOrder(today: number) {
   const comingDays = useAppSelector((state) => selectComingDays(state, today));
   const lookahead = useDeferredLookahead(today, isLoaded);
 
-  const shortDay = lookahead?.firstShortDay ?? null;
+  const shortIds = new Set(useShortItems(today).map((short) => short.itemId));
+  // A bill's or a cost's share counts only when the payment won't be whole by its due day.
+  const shortDay =
+    (lookahead?.shortDays ?? [])
+      .map((day) => ({
+        ...day,
+        draft: {
+          lines: day.draft.lines.filter(
+            (line) =>
+              line.pairing === null &&
+              line.shortBy > 0 &&
+              ((line.bill === null && !line.cost) || shortIds.has(line.itemId)),
+          ),
+        },
+      }))
+      .find((day) => day.draft.lines.length > 0) ?? null;
+  const fullShortDraft =
+    lookahead?.shortDays.find((day) => day.dayKey === shortDay?.dayKey)
+      ?.draft ?? null;
   const shortNextOn =
     shortDay === null
       ? null
@@ -54,9 +73,9 @@ export function usePriorityOrder(today: number) {
     comingDays.length === 0 ? null : (comingDays[1]?.on ?? Infinity);
   const isDueFirst = (billId: string) => {
     const fromDay =
-      shortDay === null || shortNextOn === null
+      fullShortDraft === null || shortNextOn === null
         ? null
-        : isDueBeforeNext(shortDay.draft, billId, shortNextOn);
+        : isDueBeforeNext(fullShortDraft, billId, shortNextOn);
     if (fromDay !== null) return fromDay;
     const next = (payments[billId] ?? []).find(
       (payment) => payment.paid === null && payment.dueOn >= today,
@@ -166,6 +185,7 @@ export function usePriorityOrder(today: number) {
     payments,
     comingDays,
     lookahead,
+    shortDay,
     rows: new Map(rows.map((row) => [row.rowId, row])),
     priorityItems,
     order: orderPriorities(priorityItems, shortDay?.draft ?? null),

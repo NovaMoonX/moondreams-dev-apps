@@ -508,6 +508,32 @@ export const isFundable = (
     (!isPassedOver(payment, list) &&
       payment.dueOn >= addUtcDays(today, -CLOSING_SETTLE_DAYS)));
 
+const draftedByLookahead = new WeakMap<
+  NonNullable<BillFillFacts['lookahead']>['steps'],
+  Map<string, Record<string, Cents>>
+>();
+
+// Each step's lines are totalled once per look-ahead: every payment of every bill asks.
+const getDrafted = (
+  steps: NonNullable<BillFillFacts['lookahead']>['steps'],
+  billId: string,
+) => {
+  const byBill = draftedByLookahead.get(steps) ?? new Map();
+  draftedByLookahead.set(steps, byBill);
+  const found = byBill.get(billId);
+  if (found) return found;
+  const totals = Object.fromEntries(
+    steps.map((step) => [
+      step.dayKey,
+      step.lines
+        .filter((line) => line.itemId === billId)
+        .reduce((sum, line) => sum + line.cents, 0),
+    ]),
+  );
+  byBill.set(billId, totals);
+  return totals;
+};
+
 /** One bill's payment filled from what the plan knows now, the figures every row and sheet about it reads. */
 export const getPaymentFill = (
   billId: string,
@@ -520,16 +546,7 @@ export const getPaymentFill = (
     standing.payment,
     standing.cover,
     facts.today,
-    facts.lookahead === null
-      ? null
-      : Object.fromEntries(
-          facts.lookahead.steps.map((step) => [
-            step.dayKey,
-            step.lines
-              .filter((line) => line.itemId === billId)
-              .reduce((sum, line) => sum + line.cents, 0),
-          ]),
-        ),
+    facts.lookahead === null ? null : getDrafted(facts.lookahead.steps, billId),
   );
 };
 
@@ -546,7 +563,8 @@ export const getPaymentShortCents = (
 
 /**
  * The soonest payment still to come that won't be whole by its due day, counting every pay before
- * it; null when each one will. One past the days the plan has worked out is never called short.
+ * it; null when each one will. One past the days the plan has worked out is short only by what
+ * the pays already worked out gave less than planned.
  */
 export const getBillShort = (
   billId: string,
@@ -558,7 +576,7 @@ export const getBillShort = (
     .filter((payment) => payment.dueOn >= facts.today)
     .sort((a, b) => a.dueOn - b.dueOn);
   const getCents = (payment: BillPayment) =>
-    getPaymentFill(billId, payment, facts)?.summary.shortCents ?? 0;
+    getPaymentShortCents(billId, payment, facts);
   const short = upcoming.find(
     (payment) => !isSkipped(payment.dueOn) && getCents(payment) > 0,
   );

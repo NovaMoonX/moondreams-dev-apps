@@ -585,6 +585,8 @@ export const HORIZON_WORDS = {
   ) =>
     `${cost} is planned at ${endWords ? `${endWords}, ` : ''}${planned}, more than the ${available} ${isAfterEarlier ? 'left for it' : 'set aside'}.`,
   shortNothing: (name: string) => `Nothing is set aside for ${name} yet.`,
+  shortPays: (name: string) =>
+    `The pays before then don’t have enough to give ${name} all of it.`,
   shortAfter: (cost: string, earlier: string) =>
     `Nothing is left for ${cost} after ${earlier}.`,
   needsAShortLook: 'Needs a look',
@@ -4614,6 +4616,9 @@ export const DELETE_WORDS = {
   deleted: (name: string) => `Deleted ${name}`,
   undo: 'Undo',
   restored: (name: string) => `${name} is back`,
+  restoredNotMoved: (name: string, to: string) =>
+    `${name} is back, but its money is still in ${to}.`,
+  moveBack: 'Move it back',
   restoredLine: (name: string) => `${name}: brought back.`,
   summary: (name: string) => `${name}: deleted.`,
   changed: 'It was changed on another device. Nothing was changed here.',
@@ -5003,12 +5008,12 @@ export const SHORT_WORDS = {
   rowShort: (amount: string, date: string) => `${amount} short · ${date}`,
   why: 'Why these count as short',
   whyRule: (days: number) =>
-    `Short lines on coming pays, bills due or paying before the next pay, and Horizon costs due within ${days} days.`,
+    `Envelopes and goals a coming pay gives less than they need, bills and Horizon costs that won’t be whole by their due day, and Horizon costs decided later that run out within ${days} days.`,
   whyNone: 'Nothing is short.',
   whySource: {
     pay: 'A coming pay gives less than it needs',
-    bill: 'Due before the next pay and not covered',
-    horizon: 'A Horizon cost the money set aside does not reach',
+    bill: 'Not whole by its due day',
+    horizon: 'A Horizon cost that won’t be covered by its due day',
   },
 } as const;
 

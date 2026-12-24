@@ -129,8 +129,15 @@ function PrioritiesScreen({ onClose }: PrioritiesScreenProps) {
   const { user } = useAuth();
   const { isHidden } = useValuesHidden();
   const today = todayAsUtcDate(useNow(60_000));
-  const { isLoaded, comingDays, lookahead, rows, priorityItems, order } =
-    usePriorityOrder(today);
+  const {
+    isLoaded,
+    comingDays,
+    lookahead,
+    shortDay,
+    rows,
+    priorityItems,
+    order,
+  } = usePriorityOrder(today);
   const isAnythingShort = useShortItems(today).length > 0;
   const versions = useAppSelector((state) => state.runway.versions);
   const [query, setQuery] = useState('');
@@ -145,11 +152,11 @@ function PrioritiesScreen({ onClose }: PrioritiesScreenProps) {
   const cutRef = useRef<HTMLParagraphElement | null>(null);
   const hasScrolledRef = useRef(false);
 
-  const shortDay = lookahead?.firstShortDay ?? null;
   const shortOn = shortDay?.on ?? null;
-  const shortCents = (shortDay?.draft.lines ?? [])
-    .filter((line) => line.pairing === null && line.shortBy > 0)
-    .reduce((sum, line) => sum + line.shortBy, 0);
+  const shortCents = (shortDay?.draft.lines ?? []).reduce(
+    (sum, line) => sum + line.shortBy,
+    0,
+  );
   const total = priorityItems.length;
   const itemById = new Map(priorityItems.map((item) => [item.itemId, item]));
   const nameOf = (itemId: string) => rows.get(itemId)?.name ?? '';
@@ -451,7 +458,7 @@ function PrioritiesScreen({ onClose }: PrioritiesScreenProps) {
         </p>
       );
     }
-    if (lookahead.firstShortDay === null) {
+    if (shortDay === null) {
       if (isAnythingShort || getLateBills(lookahead).length > 0) return null;
       return (
         <p className='text-muted-foreground text-sm'>
@@ -462,9 +469,7 @@ function PrioritiesScreen({ onClose }: PrioritiesScreenProps) {
     if (isHidden) return isDirty ? null : <NeedsALookRow />;
     return (
       <p className='text-muted-foreground text-sm'>
-        {PRIORITIES_WORDS.shortOn(
-          formatDateOrdinalUTC(lookahead.firstShortDay.on),
-        )}{' '}
+        {PRIORITIES_WORDS.shortOn(formatDateOrdinalUTC(shortDay.on))}{' '}
         <HelpTip title={PRIORITIES_WORDS.shortWordTitle}>
           {PRIORITIES_WORDS.shortTip}
         </HelpTip>

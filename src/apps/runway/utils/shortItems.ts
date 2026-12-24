@@ -36,7 +36,7 @@ export function selectShortItems({
       name: short.name,
       shortCents: short.firstShortBy,
       on: short.firstOn,
-      isHorizon: short.isCost,
+      isHorizon: false,
       source: 'pay',
     }),
   );

@@ -926,6 +926,22 @@ assert.deepEqual(
   }),
   [['trip', true, 'horizon']],
 );
+// An event is short only by what its pays won't have given by the due day, however far off.
+const paysShort = (dueOn: number) => ({
+  kind: 'pays' as const,
+  itemId: 'trip',
+  name: 'Trip',
+  dueOn,
+  shortCents: 900,
+});
+assert.deepEqual(shortRows({ horizonShort: [paysShort(day(200))] }), [
+  ['trip', true, 'horizon'],
+]);
+const costLine = {
+  ...short('trip', 'Venue', 14),
+  costId: 'venue',
+};
+assert.deepEqual(shortRows({ problems: [costLine] }), []);
 assert.deepEqual(shortRows({}), []);
 assert.deepEqual(shortRows({}, [{ ...gas, shortCents: 0 }]), []);
 assert.deepEqual(

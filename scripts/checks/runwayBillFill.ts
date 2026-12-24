@@ -1403,10 +1403,6 @@ const horizon = utc(2027, 10, 1);
       if (named.join() !== paidFirst(row).join()) fail('e: paid first', seed);
     });
     // The due ones, and each bill's soonest payment to come that won't be whole.
-    const wholeShort = (row: (typeof rows)[number]) =>
-      row.payment.isBeyondHorizon === true
-        ? (getPaymentFill(row.id, row.payment, facts)?.summary.shortCents ?? 0)
-        : row.short;
     const soonest = plan.bills.flatMap(({ id }) =>
       rows
         .filter(
@@ -1414,7 +1410,7 @@ const horizon = utc(2027, 10, 1);
             row.id === id &&
             row.payment.dueOn >= today &&
             row.payment.payOn > today &&
-            wholeShort(row) > 0,
+            row.short > 0,
         )
         .sort((a, b) => a.payment.dueOn - b.payment.dueOn)
         .slice(0, 1),
@@ -1424,7 +1420,7 @@ const horizon = utc(2027, 10, 1);
         rows
           .filter((row) => row.payment.payOn <= today)
           .map((row) => row.short),
-      ) + sum(soonest.map(wholeShort));
+      ) + sum(soonest.map((row) => row.short));
     if (sum(listed.map((entry) => entry.shortCents)) !== expectListed) {
       fail('e: covered said while short, or the reverse', seed);
     }

@@ -129,13 +129,14 @@ export function describeHoldsChange(before: Lookahead, after: Lookahead) {
   return result;
 }
 
-/** The Horizon warnings Home counts: those due within `HORIZON_WARN_DAYS` of today. */
+/** The Horizon warnings Home counts: every payment the pays leave short, and the others due within `HORIZON_WARN_DAYS`. */
 export const getHomeHorizonShort = (
   lookahead: Lookahead | null,
   today: number,
 ) =>
   (lookahead?.horizonShort ?? []).filter(
-    ({ dueOn }) => dueOn <= today + HORIZON_WARN_DAYS * DAY_MS,
+    ({ kind, dueOn }) =>
+      kind === 'pays' || dueOn <= today + HORIZON_WARN_DAYS * DAY_MS,
   );
 
 type ShortProblem = Extract<LookaheadProblem, { kind: 'short' }>;

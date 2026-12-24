@@ -692,21 +692,88 @@ const layerState = (
   return layeredState;
 };
 
+const readBillShorts = (
+  source: RootState,
+  today: number,
+  lookahead: Lookahead,
+) => {
+  const facts = selectBillFillFacts(source, today, lookahead);
+  const bills = selectBills(source, today);
+  const shorts = getBillShorts(
+    facts,
+    [],
+    lookahead.due,
+    Object.fromEntries(
+      bills.map(({ item, version }) => [item.id, version.payload.name]),
+    ),
+  ).filter((short) => bills.some(({ item }) => item.id === short.itemId));
+  return { isReady: facts.isReady, bills, shorts };
+};
+
+// A pay's short share of a bill or a cost is replaced by what the payment's own row says.
+const withRuledShorts = (
+  source: RootState,
+  today: number,
+  lookahead: Lookahead,
+): Lookahead => {
+  const toShort = (
+    itemId: string,
+    name: string,
+    on: number,
+    cents: number,
+  ) => ({
+    kind: 'short' as const,
+    on,
+    dayKey: `due_${itemId}`,
+    itemId,
+    name,
+    shortBy: cents,
+    tier: 'must' as const,
+  });
+  const bills = readBillShorts(source, today, lookahead)
+    .shorts.filter(
+      (short, index, list) =>
+        list.findIndex((other) => other.itemId === short.itemId) === index &&
+        !lookahead.problems.some(
+          (problem) =>
+            problem.kind === 'noIncome' && problem.billId === short.itemId,
+        ),
+    )
+    .map((short) => ({
+      ...toShort(short.itemId, short.name, short.openDueOn, short.shortCents),
+      costId: null,
+      isBill: true,
+    }));
+  const costs = lookahead.horizonShort
+    .filter((short) => short.kind === 'pays')
+    .map((short) => ({
+      ...toShort(short.itemId, short.name, short.dueOn, short.shortCents),
+      costId: 'pays',
+      isBill: false,
+    }));
+  return {
+    ...lookahead,
+    problems: [...dropBillPayShorts(lookahead.problems), ...bills, ...costs],
+  };
+};
+
 /** How far the plan holds as it stands and with the change layered over it, from the same lookahead Home reads. */
 export function previewLookahead(
   state: RootState,
   today: number,
   change: PreviewChange,
 ): { before: Lookahead; after: Lookahead } {
+  const layered = layerState(state, today, change);
+  const after = selectLookahead(
+    layered,
+    today,
+    change.kind === 'addItem'
+      ? { [change.item.id]: change.heldCents }
+      : undefined,
+  );
   const result = {
-    before: selectLookahead(state, today),
-    after: selectLookahead(
-      layerState(state, today, change),
-      today,
-      change.kind === 'addItem'
-        ? { [change.item.id]: change.heldCents }
-        : undefined,
-    ),
+    before: withRuledShorts(state, today, selectLookahead(state, today)),
+    after: withRuledShorts(layered, today, after),
   };
   return result;
 }
@@ -729,18 +796,9 @@ export function previewStanding(
     ),
   };
   const read = (source: RootState, lookahead: Lookahead) => {
-    const facts = selectBillFillFacts(source, today, lookahead);
-    const bills = selectBills(source, today);
-    const shorts = getBillShorts(
-      facts,
-      [],
-      lookahead.due,
-      Object.fromEntries(
-        bills.map(({ item, version }) => [item.id, version.payload.name]),
-      ),
-    ).filter((short) => bills.some(({ item }) => item.id === short.itemId));
+    const { isReady, bills, shorts } = readBillShorts(source, today, lookahead);
     return {
-      isReady: facts.isReady,
+      isReady,
       musts: new Set(
         bills
           .filter(({ version }) => version.payload.priority === 'must')

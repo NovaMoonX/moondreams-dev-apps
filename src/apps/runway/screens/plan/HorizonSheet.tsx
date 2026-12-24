@@ -116,6 +116,7 @@ import {
 import { getEffectiveRest } from '@apps/runway/engine/horizonGoal';
 import { getRangeEnd } from '@apps/runway/engine/stance';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
+import { useShortItems } from '@apps/runway/hooks/useShortItems';
 import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
 import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
 import {
@@ -289,6 +290,9 @@ function HorizonSheet({
     goalCover,
   );
   const { shortfall } = plan;
+  const short = useShortItems(today).find(
+    (entry) => entry.itemId === itemId && entry.source === 'horizon',
+  );
   const convertBlock = getEventConvertBlock(horizon, {
     entryCount: (paid ?? []).length,
     costPaidCents: balances.costPaidByItem[itemId] ?? 0,
@@ -309,6 +313,10 @@ function HorizonSheet({
   const envelopes = useAppSelector((state) => selectEnvelopes(state, today));
   const goals = useAppSelector((state) => selectGoals(state, today));
   // While hidden every item keeps the same lines, so a missing line never tells an empty balance.
+  // The pays' shortfall is only known from the look-ahead; a fronted one has its own notice.
+  const paysShort = short && !shortfall && !fronted ? short : null;
+  const notice = shortfall ?? paysShort;
+  const noticeDueOn = shortfall ? shortfall.dueOn : paysShort?.on;
   const getShortBody = () => {
     if (!shortfall) return '';
     if (figures.leftCents <= 0 && !isHidden) {
@@ -1019,7 +1027,7 @@ function HorizonSheet({
           itemId={itemId}
           horizon={horizon}
           today={today}
-          shortCents={shortfall?.shortCents ?? null}
+          shortCents={notice?.shortCents ?? null}
           onBack={() => setIsTakingFromPays(false)}
           onClose={onClose}
           closeRef={viewCloseRef}
@@ -1169,16 +1177,17 @@ function HorizonSheet({
               fact={getHeadFact()}
             />
           )}
-          {shortfall && isHidden && <NeedsALookRow />}
-          {shortfall && !isHidden && (
+          {notice && isHidden && <NeedsALookRow />}
+          {notice && noticeDueOn !== undefined && !isHidden && (
             <InlineNotice
               tone='warning'
               title={
                 <MaskedText>
                   {HORIZON_WORDS.shortTitle(
-                    formatCents(shortfall.shortCents),
-                    formatDateOrdinalUTC(shortfall.dueOn),
-                    shortfall.totalShortCents > shortfall.shortCents
+                    formatCents(notice.shortCents),
+                    formatDateOrdinalUTC(noticeDueOn),
+                    shortfall &&
+                      shortfall.totalShortCents > shortfall.shortCents
                       ? formatCents(
                           shortfall.totalShortCents - shortfall.shortCents,
                         )
@@ -1188,7 +1197,11 @@ function HorizonSheet({
               }
             >
               <p>
-                <MaskedText>{getShortBody()}</MaskedText>
+                <MaskedText>
+                  {shortfall
+                    ? getShortBody()
+                    : HORIZON_WORDS.shortPays(horizon.name)}
+                </MaskedText>
               </p>
               <div className='mt-2 flex flex-wrap gap-2'>
                 {hasSpare && (
@@ -1196,7 +1209,7 @@ function HorizonSheet({
                     type='button'
                     size='sm'
                     className={NOTICE_ACTION_CLASSES.warning}
-                    onClick={() => setCovering(shortfall.shortCents)}
+                    onClick={() => setCovering(notice.shortCents)}
                   >
                     {COVER_FROM_WORDS.cover}
                   </Button>
@@ -1211,7 +1224,7 @@ function HorizonSheet({
                       : NOTICE_ACTION_CLASSES.warning
                   }
                   onClick={() =>
-                    setPutting({ initialCents: shortfall.shortCents })
+                    setPutting({ initialCents: notice.shortCents })
                   }
                 >
                   {HORIZON_WORDS.putMore}
@@ -1335,7 +1348,7 @@ function HorizonSheet({
           {goalBlock}
           {changesBlock}
           <ActionGroup isRoomy>
-            {!shortfall && !isChangesOnly && (
+            {!notice && !isChangesOnly && (
               <ActionRow
                 isGrouped
                 isRoomy

@@ -151,8 +151,8 @@ function DeleteItemScreen({
           })
         : null;
       const takeBack = async () => {
-        if (movedOn === null) return;
-        await undoMove({
+        if (movedOn === null) return true;
+        return undoMove({
           moveId,
           bill: null,
           cost: null,
@@ -196,8 +196,22 @@ function DeleteItemScreen({
           addToast({ title: DELETE_WORDS.changed, type: 'info' });
           return;
         }
-        await takeBack();
-        addToast({ title: DELETE_WORDS.restored(name), type: 'success' });
+        await finishRestore();
+      };
+      const finishRestore = async () => {
+        if (await takeBack()) {
+          addToast({ title: DELETE_WORDS.restored(name), type: 'success' });
+          return;
+        }
+        addToast({
+          title: DELETE_WORDS.restoredNotMoved(name, toName),
+          type: 'info',
+          duration: UNDO_WINDOW_MS,
+          action: {
+            label: DELETE_WORDS.moveBack,
+            onClick: () => void finishRestore(),
+          },
+        });
       };
       addToast({
         title: DELETE_WORDS.deleted(name),

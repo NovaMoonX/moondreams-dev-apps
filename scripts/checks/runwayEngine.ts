@@ -6143,13 +6143,19 @@ const version = (
     });
     assert.deepEqual(
       [
-        payShort.horizonShort.length,
+        payShort.horizonShort.map(({ kind, itemId, shortCents, dueOn }) => [
+          kind,
+          itemId,
+          shortCents,
+          dueOn,
+        ]),
         payShort.problems.filter(
           (problem) => problem.kind === 'short' && problem.costId === 'movers',
         ).length,
+        payShort.shortDays.map((day) => day.dayKey)[0],
       ],
-      [0, 1],
-      'a cost its picked pay is already short on warns once, on that pay',
+      [[['pays', 'movers', 50_000, today + 20 * DAY_MS]], 1, pick.dayKey],
+      'a cost its picked pay is already short on warns once',
     );
     assert.equal(
       fronted(0).holdsThrough,
@@ -9049,6 +9055,7 @@ const version = (
     problems,
     shortByDay: {},
     firstShortDay: null,
+    shortDays: [],
     incomeEndsOn: null,
     due: [],
     dueCosts: [],
@@ -13245,6 +13252,7 @@ const version = (
     problems,
     shortByDay: {},
     firstShortDay: null,
+    shortDays: [],
     incomeEndsOn: null,
     undated: [],
     horizonShort: [],

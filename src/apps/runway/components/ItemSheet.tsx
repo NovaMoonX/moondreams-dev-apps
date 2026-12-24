@@ -2227,12 +2227,22 @@ function ItemSheet({
       subtitle: envelope ? mask(describeFundingShort(envelope.funding)) : '',
       onClick: () => openChange(amountStep),
     },
-    itemKind === 'bill' && {
-      key: 'amount',
-      icon: <Pencil />,
-      label: ITEM_QUICK_WORDS.theAmount,
-      onClick: () => openChange('amount'),
-    },
+    itemKind === 'bill' &&
+      quickChange && {
+        key: 'quick',
+        icon: <Pencil />,
+        label: quickChange.label,
+        subtitle: quickChange.subtitle,
+        onClick: () => openChange(quickChange.step),
+      },
+    itemKind === 'bill' &&
+      !isFeeBill &&
+      quickChange?.step !== 'amount' && {
+        key: 'amount',
+        icon: <Pencil />,
+        label: ITEM_QUICK_WORDS.theAmount,
+        onClick: () => openChange('amount'),
+      },
     itemKind === 'goal' && {
       key: 'amount',
       icon: <Pencil />,

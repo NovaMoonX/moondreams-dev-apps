@@ -263,7 +263,6 @@ export interface ShortItem {
   firstOn: number;
   firstDayKey: string;
   firstShortBy: Cents;
-  isCost: boolean;
 }
 
 const PAY_PARTS = ['must', 'should', 'want'] as const;
@@ -375,11 +374,11 @@ export const isEveryEnvelopeFunded = (
       (!takesMoney || (heldByItem[id] ?? 0) > 0),
   );
 
-/** A bill's share a pay can't give is that pay's to say: whether the bill is short is `getBillShort`'s. */
+/** A bill's or a cost's share a pay can't give is that pay's to say: whether it is whole by its due day is `getBillShort`'s and `horizonShort`'s. */
 export const dropBillPayShorts = (problems: readonly LookaheadProblem[]) =>
   problems.filter(
     (problem) =>
-      problem.kind !== 'short' || !problem.isBill || problem.costId !== null,
+      problem.kind !== 'short' || (!problem.isBill && !problem.costId),
   );
 
 /** Nothing in the plan runs short, lacks a date or is due to pay; false until the walk is ready, so no line promises too early. */
@@ -416,7 +415,6 @@ export function groupShortsByItem(
           firstOn: short.on,
           firstDayKey: short.dayKey,
           firstShortBy: short.shortBy,
-          isCost: short.costId !== null && short.costId !== undefined,
         }),
         count: dayKeys.length,
         dayKeys,
@@ -811,11 +809,7 @@ const findCovering = (
     kind === 'bill'
       ? input.billShorts.some((short) => short.itemId === itemId)
       : input.problems.some(
-          (problem) =>
-            problem.kind === 'short' &&
-            (costId === null
-              ? problem.itemId === itemId
-              : problem.costId === costId),
+          (problem) => problem.kind === 'short' && problem.itemId === itemId,
         );
   if (kind === 'card') {
     if (input.dueCards.some((due) => due.cardId === itemId)) return 'cardDue';
@@ -827,7 +821,7 @@ const findCovering = (
     if (input.dueCosts.some((due) => due.costId === costId)) return 'billDue';
     if (input.horizonShort.some((short) => short.itemId === itemId))
       return 'horizonShort';
-    return isShort ? 'fix' : null;
+    return null;
   }
   if (input.dueBills.some((due) => due.billId === itemId)) return 'billDue';
   if (input.autoChecks.some((check) => check.billId === itemId))
@@ -1247,7 +1241,7 @@ const toWarningCards = (input: HomeCardsInput): HomeCard[] => {
   if (!first) return [...over, ...horizon];
   const nextPay = input.openPays.find((pay) => pay.on >= input.today);
   const nextShorts = shorts.filter(
-    (short) => !short.isCost && short.firstDayKey === nextPay?.dayKey,
+    (short) => short.firstDayKey === nextPay?.dayKey,
   );
   const covered = nextShorts.find(
     (short) =>
