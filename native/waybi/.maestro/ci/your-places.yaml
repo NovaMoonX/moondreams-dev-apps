@@ -22,8 +22,10 @@ appId: dev.moondreams.waybi
       visible: Add your phone number
     commands:
       - tapOn: Not now
-- tapOn:
-    id: tab-places
+- runFlow:
+    file: subflows/tap-tab.yaml
+    env:
+      TAB: places
 - tapOn:
     id: add-place
 - tapOn:
@@ -48,8 +50,10 @@ appId: dev.moondreams.waybi
     visible: Gym is saved
     timeout: 20000
 
-- tapOn:
-    id: tab-places
+- runFlow:
+    file: subflows/tap-tab.yaml
+    env:
+      TAB: places
 - tapOn:
     id: open-your-places
 - extendedWaitUntil:

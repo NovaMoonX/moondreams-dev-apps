@@ -1,0 +1,29 @@
+# Opens one of the map tabs (TAB: map, places or sharing) and waits until the bar shows it selected. On the CI
+# emulator a tab tap sometimes does nothing (#1780, #1711, #1833, #1845; a probe of ten taps at person and robot speed
+# on #1849 missed none, and nothing in Waybi moves people back to Map). So if the tab isn't selected after 8 seconds,
+# this takes a second-tap-tab-<TAB> picture and taps once more; the PR comment lists every such tap, so a miss that
+# keeps happening stays visible.
+appId: dev.moondreams.waybi
+---
+- tapOn:
+    id: tab-${TAB}
+- extendedWaitUntil:
+    visible:
+      id: tab-${TAB}
+      selected: true
+    timeout: 8000
+    optional: true
+- runFlow:
+    when:
+      notVisible:
+        id: tab-${TAB}
+        selected: true
+    commands:
+      - takeScreenshot: second-tap-tab-${TAB}
+      - tapOn:
+          id: tab-${TAB}
+- extendedWaitUntil:
+    visible:
+      id: tab-${TAB}
+      selected: true
+    timeout: 20000

@@ -8,31 +8,15 @@ appId: dev.moondreams.waybi
       visible: Start a circle or join one
     commands:
       - tapOn: Maybe later
-# Right after Maybe later's back, a tab tap can be lost and the screen stays on the map (Dec 24, #1845 and #1833; the
-# cause is being looked into on #1849). Wait, check Sharing opened, and tap once more if it didn't.
-- waitForAnimationToEnd:
-    timeout: 5000
 - runFlow:
     when:
       visible:
         id: tab-sharing
     commands:
-      - tapOn:
-          id: tab-sharing
-      - extendedWaitUntil:
-          visible: Your account
-          timeout: 8000
-          optional: true
       - runFlow:
-          when:
-            notVisible: Your account
-          commands:
-            - takeScreenshot: second-tap-to-account-sharing
-            - tapOn:
-                id: tab-sharing
-- extendedWaitUntil:
-    visible: Your account
-    timeout: 20000
+          file: subflows/tap-tab.yaml
+          env:
+            TAB: sharing
 - tapOn: Your account
 - extendedWaitUntil:
     visible: Sign out
