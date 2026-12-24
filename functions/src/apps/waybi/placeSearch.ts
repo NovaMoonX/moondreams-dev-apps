@@ -17,6 +17,12 @@ export interface FoundPlace {
   detail: string;
   lat: number;
   lng: number;
+  /**
+   * For a street lookup: the road's name with no house number, and the town, each only when Geoapify gave one. The
+   * map's list uses them for "Near 2nd Street, Round Rock" (#1791), where a house number would say too much.
+   */
+  street?: string;
+  town?: string;
 }
 
 /** Why nothing came back: no key, the day's budget used up, or the service failed. Null when it answered. */
@@ -124,7 +130,22 @@ export function readGeoapifyResults(body: string): FoundPlace[] {
     )
       return [];
     const id = cleanText(row.place_id, 200) || `${row.lat},${row.lon}`;
-    return [{ id, name, detail, lat: row.lat, lng: row.lon }];
+    const street = cleanText(row.street, 120);
+    const town =
+      cleanText(row.city, 120) ||
+      cleanText(row.town, 120) ||
+      cleanText(row.village, 120);
+    return [
+      {
+        id,
+        name,
+        detail,
+        lat: row.lat,
+        lng: row.lon,
+        ...(street ? { street } : {}),
+        ...(town ? { town } : {}),
+      },
+    ];
   });
 }
 
@@ -138,6 +159,8 @@ export const toFixturePlaces = (request: PlaceSearchRequest): FoundPlace[] => {
         detail: 'Sample street',
         lat: request.lat,
         lng: request.lng,
+        street: 'Maple Avenue',
+        town: 'Sample town',
       },
     ];
   }
