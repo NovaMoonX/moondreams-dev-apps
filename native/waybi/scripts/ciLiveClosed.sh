@@ -162,14 +162,17 @@ note "Waybi open: Live spots arriving."
 # place, on Waybi and on Settings alike (Dec 24 test run). So the check removes Waybi's task from recents with
 # `am stack remove`, the same task removal a swipe asks Android for (logged as "remove-task"). It is not a force stop:
 # the process and the tracking service stay up. Nova's own swipe-away test on a phone covers the real gesture.
-in_recents() { adb shell dumpsys activity recents < /dev/null | grep -q "A=[0-9]*:$PKG"; }
+# Only "Recent #N:" lines count: dumpsys also lists earlier flows' Waybi tasks under mHiddenTasks, which recents
+# never shows.
+recent_lines() { adb shell dumpsys activity recents < /dev/null | grep -E "Recent #[0-9]+: Task\{[^}]* A=[0-9]*:$PKG"; }
+in_recents() { recent_lines > /dev/null; }
 adb shell input keyevent KEYCODE_HOME; sleep 2
-TASK=$(adb shell dumpsys activity recents < /dev/null | grep -E "A=[0-9]*:$PKG" | head -n 1 | grep -oE 'Task\{[0-9a-f]+ #[0-9]+' | grep -oE '[0-9]+$')
+TASK=$(recent_lines | head -n 1 | grep -oE 'Task\{[0-9a-f]+ #[0-9]+' | grep -oE '[0-9]+$')
 [ -n "$TASK" ] || fail "Waybi wasn't in recents to close."
 PID_BEFORE=$(adb shell pidof $PKG < /dev/null | tr -d '\r')
 adb shell am stack remove "$TASK" < /dev/null
 sleep 5
-in_recents && fail "Waybi's task was still in recents after removing it: $(adb shell dumpsys activity recents < /dev/null | grep -E "A=[0-9]*:$PKG" | head -n 2 | tr -s ' ' | tr -d '\r')"
+in_recents && fail "Waybi's task was still in recents after removing it: $(recent_lines | head -n 2 | tr -s ' ' | tr -d '\r')"
 ACTIVITIES=$(adb shell dumpsys activity activities < /dev/null | grep -cE "ActivityRecord\{[^}]* $PKG/" || true)
 note "Waybi's task $TASK removed from recents. Process $PID_BEFORE before, $(adb shell pidof $PKG < /dev/null | tr -d '\r' || echo none) after. Waybi screens left: $ACTIVITIES. Service: $(adb shell dumpsys activity services $PKG < /dev/null | grep -c TrackingService) running."
 [ "$ACTIVITIES" -eq 0 ] || note "Waybi's screen was still there 5 seconds after its task was removed."
