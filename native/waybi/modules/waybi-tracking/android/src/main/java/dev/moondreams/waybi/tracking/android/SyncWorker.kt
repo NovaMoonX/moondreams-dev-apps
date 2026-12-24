@@ -19,6 +19,7 @@ import com.google.firebase.database.FirebaseDatabase
 import com.google.firebase.database.ServerValue
 import dev.moondreams.waybi.tracking.BatchUpload
 import dev.moondreams.waybi.tracking.SyncUrgency
+import dev.moondreams.waybi.tracking.WaitingChoice
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
@@ -56,6 +57,13 @@ class SyncWorker(context: Context, params: WorkerParameters) : Worker(context, p
         if (uid == null) {
             // Nobody signed in: the points wait, and signing in asks for an upload.
             counters.add("sync.signedOut")
+            return Result.success()
+        }
+        // Waiting level changes and breaks go first, by the app's rules, so the hold can end without Waybi open.
+        if (TrackingController.uploadsHeld() && !sendWaitingChoices(uid)) return Result.retry()
+        if (TrackingController.uploadsHeld()) {
+            // A change that shows a circle less waits to reach the server first; lifting the hold asks again.
+            counters.add("sync.held")
             return Result.success()
         }
         val step = upload.run(uid) { nextBatch(uid) }
@@ -106,6 +114,57 @@ class SyncWorker(context: Context, params: WorkerParameters) : Worker(context, p
             ) + stopped
         }
         return updates to batch.map { (at, row) -> at to (row["reason"] as String) }
+    }
+
+    /**
+     * Sends the level changes and breaks the app left waiting (#1832), as the app's src/data/pendingChoices.ts would:
+     * reads what the circle has, then sends or drops each by WaitingChoice's rules. Once none left shows a circle less,
+     * the hold lifts and this run's upload goes on. The app finds them already there next time it opens, and drops its
+     * own copy. A refused change is dropped here too: the app's copy still shows the person the refusal when it opens.
+     * Returns false when the server didn't answer in time (no signal yet), so the run is tried again later.
+     */
+    private fun sendWaitingChoices(uid: String): Boolean {
+        val picks = TrackingController.waitingChoices(uid)
+        if (picks.isEmpty()) return true
+        val database = FirebaseDatabase.getInstance()
+        val left = picks.toMutableList()
+        val now = System.currentTimeMillis()
+        var answered = true
+        for (pick in picks) {
+            val member = database.reference.child("waybi/circles/${pick.cid}/members/$uid")
+            try {
+                val snap = Tasks.await(member.get(), 20, TimeUnit.SECONDS)
+                val server = if (!snap.exists()) null else WaitingChoice.Member(
+                    level = snap.child("level").getValue(String::class.java) ?: "nothing",
+                    breakUntil = snap.child("breakUntil").getValue(Long::class.java),
+                )
+                if (pick.decide(server, now) == WaitingChoice.Decision.SEND) {
+                    Tasks.await(member.updateChildren(mapOf(pick.field to pick.value)), 20, TimeUnit.SECONDS)
+                    TrackingController.counters.add("choice.sent")
+                } else {
+                    TrackingController.counters.add("choice.dropped")
+                }
+                left.remove(pick)
+            } catch (e: TimeoutException) {
+                // No answer yet: a change already sent stays queued in the database and lands by itself.
+                answered = false
+                break
+            } catch (e: ExecutionException) {
+                if (e.cause?.message?.contains("Permission denied", ignoreCase = true) != true) {
+                    // Offline ("Client is offline") or another passing error: kept for the next run.
+                    answered = false
+                    break
+                }
+                Log.w(TAG, "waiting change refused", e.cause)
+                TrackingController.counters.add("choice.refused")
+                left.remove(pick)
+            }
+        }
+        if (!answered) TrackingController.counters.add("choice.waiting")
+        val stillHeld = left.any { it.holdsUploads(now) }
+        val json = if (left.isEmpty()) null else WaitingChoice.listToJson(left)
+        TrackingController.holdUploads(stillHeld, uid.takeIf { json != null }, json, ask = false)
+        return answered
     }
 
     /**

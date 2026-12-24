@@ -27,6 +27,7 @@
     "open-in-maps:check": "node --experimental-strip-types --no-warnings scripts/checkOpenInMaps.mjs",
     "stopped:check": "node scripts/checkStoppedReasons.js",
     "write-queue:check": "node scripts/checkNoQueuePurge.js",
+    "pending:check": "node --experimental-strip-types --no-warnings scripts/checkPending.mjs",
     "debug:check": "node scripts/checkDebugCollapsed.js",
     "database-emulator:check": "node scripts/patchRnfbDatabaseEmulator.js --check",
     "postinstall": "node scripts/patchRnfbDatabaseEmulator.js",

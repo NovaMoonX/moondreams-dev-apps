@@ -67,6 +67,14 @@ final class Uploader {
   /// until then nothing touches the database, so the emulator can still be connected and every write has a token.
   static var firebaseConfigured = false
 
+  private static let heldKey = "waybi.uploadsHeld"
+  /// True while a level change or break that shows a circle less hasn't reached the server (the app's
+  /// src/data/pendingChoices.ts, #1832): uploads and Live writes wait, so no spot taken after it gets there first.
+  static var held: Bool {
+    get { UserDefaults.standard.bool(forKey: heldKey) }
+    set { UserDefaults.standard.set(newValue, forKey: heldKey) }
+  }
+
   init(queue: DispatchQueue, store: TrackingStore, live: @escaping () -> Live, uploaded: @escaping (Int) -> Void) {
     self.queue = queue
     self.store = store
@@ -144,6 +152,12 @@ final class Uploader {
     guard let uid = FirebaseBridge.currentUid else {
       // Nobody signed in: the points wait, and signing in asks for an upload.
       store.count("sync.signedOut")
+      finish(failed: false)
+      return
+    }
+    guard !Self.held else {
+      // Lifting the hold asks for an upload (TrackingController.holdUploads).
+      store.count("sync.held")
       finish(failed: false)
       return
     }
