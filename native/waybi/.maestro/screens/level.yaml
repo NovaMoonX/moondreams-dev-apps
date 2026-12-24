@@ -58,6 +58,24 @@ appId: dev.moondreams.waybi
     id: break-end
 - takeScreenshot: level-break
 
+# A level changed with no signal while the break runs: the circle still sees **Taking a break**, so the line says so.
+- setAirplaneMode: enabled
+- runFlow:
+    when:
+      notVisible: They hear when you come and go
+    commands:
+      - tapOn:
+          id: level-summary
+- tapOn: They hear when you come and go
+- extendedWaitUntil:
+    visible: "Not sent yet. Until you're back online, Family still sees that you're taking a break."
+    timeout: 10000
+- takeScreenshot: level-break-not-sent
+- setAirplaneMode: disabled
+- extendedWaitUntil:
+    notVisible: "Not sent yet. .*"
+    timeout: 30000
+
 # End the break so later flows see the normal seed, then go back to the map.
 - runScript:
     file: lib/level-break.js
