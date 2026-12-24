@@ -1,6 +1,7 @@
 import { HOME_WORDS, MONEY_CARD_WORDS } from '@apps/runway/constants';
 import type { FreeToSpendFigure } from '@apps/runway/engine/balances';
 import { formatCents } from '@/utils/moneyUtils';
+import type { Cents } from '@apps/runway/types';
 
 /** The Free to Spend figure in the words Home's card and its detail both use. */
 export function describeFreeToSpend(figure: FreeToSpendFigure) {
@@ -24,8 +25,25 @@ export function getMoneySentence(
   isAllCovered: boolean,
   isBeforeFirstPay = false,
   isBankBacked = false,
+  drawn: readonly {
+    names: readonly string[];
+    cents: Cents;
+    isSelfPaid?: boolean;
+  }[] = [],
 ) {
   if (figure.kind === 'unknown') return MONEY_CARD_WORDS.unknown;
+  // Nothing is called the person's to enjoy while a bill due now counts on it.
+  if (drawn.length > 0 && figure.kind === 'amount' && figure.cents > 0) {
+    return drawn
+      .map(({ names, cents, isSelfPaid }) => {
+        const part = cents >= figure.cents ? 'all' : formatCents(cents);
+        const say = isSelfPaid
+          ? MONEY_CARD_WORDS.mayTake
+          : MONEY_CARD_WORDS.needed;
+        return say(names, isHidden ? null : part);
+      })
+      .join(' ');
+  }
   if (isHidden) return MONEY_CARD_WORDS.hidden(nextDate);
   if (figure.kind === 'over') {
     return MONEY_CARD_WORDS.over(formatCents(figure.cents), nextDate);

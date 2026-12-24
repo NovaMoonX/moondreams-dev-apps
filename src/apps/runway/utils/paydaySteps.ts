@@ -2,6 +2,7 @@ import {
   isSelfPaying,
   type SelfPayingFacts,
 } from '@apps/runway/engine/autoPay';
+import { getCoveredCents } from '@apps/runway/engine/billCover';
 import { HORIZON_WORDS } from '@apps/runway/constants';
 import type { BillPayment } from '@apps/runway/engine/demands';
 import { DAY_MS, todayAsUtcDate } from '@apps/runway/engine/dates';
@@ -10,14 +11,17 @@ import type { CostPayment } from '@apps/runway/engine/horizon';
 import {
   getOldestLate,
   getPaymentShortCents,
+  getPaymentStanding,
   type BillFillFacts,
 } from '@apps/runway/utils/billFill';
 import type {
+  DateOnly,
   HorizonCost,
   HorizonSealed,
   PaydayProgress,
   Priority,
   RecordLine,
+  Cents,
 } from '@apps/runway/types';
 
 export const PAYDAY_DONE_STEP = 4;
@@ -283,6 +287,44 @@ export function getRestSplit(
   return { freeCents: rest - short, shortCents: short };
 }
 
+/** A part-funded bill's row names where the rest comes from once it is due or has a cover drawn for it. */
+export const isRestSaid = (
+  itemId: string,
+  payment: BillPayment,
+  facts: BillFillFacts,
+) =>
+  payment.paid === null &&
+  payment.fundedCents > 0 &&
+  payment.fundedCents < payment.totalCents &&
+  payment.ranged === null &&
+  facts.isReady &&
+  facts.freeToSpendCents !== null &&
+  (payment.dueOn <= facts.today ||
+    getCoveredCents(facts.billCover, itemId, payment.dueOn) > 0);
+
+/** Whether a pay's bill row itself says Free to Spend covers part of it; a late or short row says that instead. */
+export const isCoverSaidByRow = (
+  row: PaydayBillRow,
+  nextPayOn: number | null,
+  context: Omit<PaydayContext, 'nextPayOn'>,
+) => {
+  const { line, payment, isWaiting, isAuto, isAhead } = row;
+  if (!payment || (!isWaiting && (isAuto || isAhead))) return false;
+  const facts = {
+    isReady: true,
+    ...context,
+    payments: context.billPayments,
+  };
+  const late = getOldestLate(line.itemId, facts);
+  if (late !== null && late.dueOn < payment.dueOn) return false;
+  const short = getPaymentShortCents(line.itemId, payment, facts);
+  return (
+    getRowShortCents(row, nextPayOn, context) === 0 &&
+    isRestSaid(line.itemId, payment, facts) &&
+    getRestSplit(payment, short).freeCents > 0
+  );
+};
+
 /** A card already named as past due is not also coming up. */
 export function omitPastCards<Card extends { cardId: string; dueOn: number }>(
   coming: readonly Card[],
@@ -294,6 +336,108 @@ export function omitPastCards<Card extends { cardId: string; dueOn: number }>(
   );
   return coming.filter((card) => !past.has(card.cardId) && card.dueOn >= today);
 }
+
+/** What each confirmed pay left short, and what Free to Spend does for it: a bill's figures are its payments', the same its rows and sheets say. */
+export function getPayGaps(
+  pays: readonly { payOn: DateOnly; lines: readonly RecordLine[] }[],
+  billIds: ReadonlySet<string>,
+  comingDays: readonly { on: DateOnly }[],
+  facts: BillFillFacts,
+) {
+  // Its late payments, then the ones this pay is the last before, or the next it only saves toward.
+  const getPayments = (billId: string, payOn: DateOnly) => {
+    const unpaid = (facts.payments[billId] ?? []).filter(
+      (payment) =>
+        payment.paid === null &&
+        payment.dueOn >= (facts.sinceByBill[billId] ?? 0),
+    );
+    const nextOn = comingDays.find((coming) => coming.on > payOn)?.on;
+    const ahead = unpaid.filter(
+      (payment) => payment.dueOn >= facts.today && payment.payOn >= payOn,
+    );
+    const before = ahead.filter(
+      (payment) => nextOn === undefined || payment.payOn < nextOn,
+    );
+    return [
+      ...unpaid.filter((payment) => payment.dueOn < facts.today),
+      ...(before.length > 0 ? before : ahead.slice(0, 1)),
+    ];
+  };
+  const lines = pays
+    .flatMap(({ payOn, lines: ofPay }) =>
+      ofPay.map((line) => ({ line, payOn })),
+    )
+    .filter(
+      ({ line }) =>
+        line.shortBy > 0 && (line.tier === 'must' || billIds.has(line.itemId)),
+    );
+  return lines
+    .filter(
+      ({ line }, index) =>
+        !billIds.has(line.itemId) ||
+        lines.findIndex((other) => other.line.itemId === line.itemId) === index,
+    )
+    .map(({ line }) => {
+      if (!billIds.has(line.itemId))
+        return { line, coveredCents: 0, shortCents: line.shortBy, dueOn: null };
+      // Each walked pay short on this bill may be the last before a different payment.
+      const payments = [
+        ...new Set(
+          lines
+            .filter((other) => other.line.itemId === line.itemId)
+            .flatMap((other) => getPayments(line.itemId, other.payOn)),
+        ),
+      ];
+      return {
+        line,
+        dueOn:
+          payments.find(
+            (payment) => getPaymentShortCents(line.itemId, payment, facts) > 0,
+          )?.dueOn ?? null,
+        coveredCents: payments.reduce(
+          (sum, payment) =>
+            sum +
+            (getPaymentStanding(line.itemId, payment, facts).cover
+              ?.coveredCents ?? 0),
+          0,
+        ),
+        shortCents: payments.reduce(
+          (sum, payment) =>
+            sum + getPaymentShortCents(line.itemId, payment, facts),
+          0,
+        ),
+      };
+    });
+}
+
+/** The bills short by more than their own rows say: a card entry says each of its payments, a to-do row only its own, and neither past an earlier late one. */
+export const getUnsaidGaps = <Gap extends { billId: string; short: Cents }>(
+  gaps: readonly Gap[],
+  carded: readonly Omit<CardedPayment, 'isOverdue'>[],
+  rows: readonly { billId: string; dueOn: number }[],
+  facts: BillFillFacts,
+) =>
+  gaps.filter(({ billId, short }) => {
+    const late = getOldestLate(billId, facts);
+    const said = [
+      ...carded
+        .filter((entry) => entry.id === billId)
+        .flatMap((entry) => [entry.dueOn, ...entry.laterDueOn]),
+      ...rows
+        .filter(
+          (row) =>
+            row.billId === billId && (late === null || late.dueOn >= row.dueOn),
+        )
+        .map((row) => row.dueOn),
+    ];
+    const saidCents = (facts.payments[billId] ?? [])
+      .filter((payment) => said.includes(payment.dueOn))
+      .reduce(
+        (sum, payment) => sum + getPaymentShortCents(billId, payment, facts),
+        0,
+      );
+    return short > saidCents;
+  });
 
 /** No all-clear while a bill is late or anything is still in the due list. */
 export const isEveryBillSettled = ({

@@ -33,6 +33,9 @@ import { devicePushQueryOptions } from '@/lib/notifications/notificationsQueries
 import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { formatCents } from '@/utils/moneyUtils';
 import { useAppSelector } from '@/store';
+import PlanShareNote from '@apps/runway/components/PlanShareNote';
+import { selectUnmatchedPayDayKey } from '@apps/runway/utils/savedPreview';
+import { useFreeDraw } from '@apps/runway/hooks/useFreeDraw';
 import PriorityMark from '@apps/runway/components/PriorityMark';
 import {
   ALERT_WORDS,
@@ -176,6 +179,13 @@ function FreeToSpendScreen({ onClose }: FreeToSpendScreenProps) {
   const today = todayAsUtcDate(now);
   const lookahead = useDeferredLookahead(today, isLedgerReady);
   const { isAllCovered, isBeforeFirstPay } = useIsAllCovered(today, lookahead);
+  const freeDraw = useFreeDraw(today);
+  const unmatchedPayOn = useAppSelector((state) => {
+    const dayKey = selectUnmatchedPayDayKey(state, today);
+    return (
+      state.runway.days.find((day) => day.id === dayKey)?.arrivedOn ?? null
+    );
+  });
   const getTakeBackView = () => {
     const {
       assignedToEnvelopesCents,
@@ -378,9 +388,15 @@ function FreeToSpendScreen({ onClose }: FreeToSpendScreenProps) {
                   isAllCovered,
                   isBeforeFirstPay,
                   isBankBacked,
+                  freeDraw.total,
                 )}
               />
             </p>
+            <PlanShareNote
+              isUnmatched={unmatchedPayOn !== null}
+              payOn={unmatchedPayOn}
+              className='mt-1'
+            />
             {figure.kind === 'unknown' && (
               <Button
                 type='button'

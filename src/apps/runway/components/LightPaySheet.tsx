@@ -7,7 +7,7 @@ import { ChevronRight, Wallet } from 'lucide-react';
 import AppCheckbox from '@/components/AppCheckbox';
 import FormSheet from '@/components/FormSheet';
 import ModalFooterActions from '@/components/ModalFooterActions';
-import SensitiveValue from '@/components/SensitiveValue';
+import SensitiveValue, { MASK } from '@/components/SensitiveValue';
 import ValuesEyeButton from '@/components/ValuesEyeButton';
 import { useAuth } from '@/hooks/useAuth';
 import { useDiscardGuard } from '@/hooks/useDiscardGuard';
@@ -15,6 +15,8 @@ import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { store, useAppSelector } from '@/store';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { formatCents, formatCentsShort } from '@/utils/moneyUtils';
+import PlanShareNote from '@apps/runway/components/PlanShareNote';
+import { useFreeDraw } from '@apps/runway/hooks/useFreeDraw';
 import { ActionSection } from '@apps/runway/components/ActionSection';
 import ItemBadge from '@apps/runway/components/ItemBadge';
 import { MaskedText } from '@apps/runway/components/MaskedText';
@@ -23,7 +25,6 @@ import SetAmountsView, {
 } from '@apps/runway/components/SetAmountsView';
 import {
   CONFIRM_COVER_WORDS,
-  CONFIRM_FLOW_WORDS,
   CONFIRM_WORDS,
   DRAFT_WORDS,
   LIGHT_PAY_WORDS,
@@ -113,6 +114,7 @@ function LightPaySheet({
   const { addToast } = useToast();
   const { isHidden } = useValuesHidden();
   const today = todayAsUtcDate();
+  const freeDraw = useFreeDraw(today);
   const view = useAppSelector((state) =>
     selectDraft(state, incomeDayKey, today),
   );
@@ -124,12 +126,7 @@ function LightPaySheet({
   const isLink = useAppSelector((state) => selectLevel(state) === 'link');
   const balances = useAppSelector(selectBalances);
   const isPayAway = useAppSelector((state) =>
-    selectIsPayAway(state, {
-      dayKey: incomeDayKey,
-      dayOn: view?.day.on ?? null,
-      arrivedCents: receivedCents,
-      today,
-    }),
+    selectIsPayAway(state, incomeDayKey),
   );
   const plan = useAppSelector((state) => selectResolvedPlan(state, today));
   const emojiOf = useRecordedEmojiResolver();
@@ -311,7 +308,9 @@ function LightPaySheet({
       : null;
     return [
       need < short
-        ? LIGHT_PAY_WORDS.spareCovers(!isHidden && need * 2 < short)
+        ? LIGHT_PAY_WORDS.spareCovers(
+            isHidden ? MASK : formatCentsShort(short - need),
+          )
         : null,
       placing,
       getEssentialText(),
@@ -329,23 +328,20 @@ function LightPaySheet({
       places.find((place) => place.id === entry.lineId)?.name ?? 'A bill',
   );
   // Only once the gap is closed: a partial pick has no save to measure.
+  const rowsCents =
+    (amounts[FREE_PLACE] ?? 0) +
+    also.reduce((sum, entry) => sum + entry.cents, 0);
   const planCents =
     covered === need
-      ? getPayPlanCents(
-          isLink,
-          isPayAway,
-          freeCents,
-          freeAfterCents,
-          (amounts[FREE_PLACE] ?? 0) +
-            also.reduce((sum, entry) => sum + entry.cents, 0),
-        )
+      ? getPayPlanCents(isLink, freeCents, freeAfterCents, rowsCents)
       : 0;
-  const planNote =
-    planCents === 0
-      ? null
-      : CONFIRM_FLOW_WORDS.payToPlan(formatCents(planCents), isOneTime);
-  const isFreeRowShown = !custom && need > 0 && chosenIds.includes(FREE_PLACE);
-  const freeNotes = [
+  const isAway =
+    covered === need &&
+    isPayAwayDrop(isPayAway, freeCents, freeAfterCents, rowsCents);
+  const lateDraws = freeDraw.shares.filter(
+    (share) => share.isLate && !share.isSelfPaid,
+  );
+  const movedNotes = [
     moved.length === 0
       ? null
       : LIGHT_PAY_WORDS.freeGives(movedNames, sumOf(moved)),
@@ -355,8 +351,22 @@ function LightPaySheet({
           also.map((entry) => entry.name),
           sumOf(also),
         ),
-    isFreeRowShown ? null : planNote,
   ].flatMap((text) => (text === null ? [] : [text]));
+  const lateNotes = [
+    lateDraws.length === 0
+      ? null
+      : LIGHT_PAY_WORDS.freeNeeds(
+          lateDraws.map((share) => share.name),
+          sumOf(lateDraws),
+        ),
+  ].flatMap((text) => (text === null ? [] : [text]));
+
+  const getNotes = (notes: readonly string[]) =>
+    notes.map((text) => (
+      <p key={text} className='text-muted-foreground text-sm'>
+        <MaskedText>{text}</MaskedText>
+      </p>
+    ));
 
   const toggle = (id: string) => {
     setCustom(null);
@@ -492,24 +502,6 @@ function LightPaySheet({
                 </SensitiveValue>
               )}
             </span>
-            {isPicked &&
-              isFree &&
-              !isHidden &&
-              isPayAwayDrop(
-                isPayAway,
-                place.hasCents,
-                freeAfterShown,
-                take,
-              ) && (
-                <span className='text-muted-foreground block text-sm font-normal'>
-                  {CONFIRM_FLOW_WORDS.notInBankShort}
-                </span>
-              )}
-            {isPicked && isFree && planNote && (
-              <span className='text-muted-foreground block text-sm font-normal'>
-                <MaskedText>{planNote}</MaskedText>
-              </span>
-            )}
             {dueNowIds.has(place.id) && (
               <span className='text-warning block text-sm font-normal'>
                 {LIGHT_PAY_WORDS.dueNow}
@@ -641,11 +633,13 @@ function LightPaySheet({
             </p>
           )}
           {getChoices()}
-          {freeNotes.map((text) => (
-            <p key={text} className='text-muted-foreground text-sm'>
-              <MaskedText>{text}</MaskedText>
-            </p>
-          ))}
+          {getNotes(movedNotes)}
+          <PlanShareNote
+            planCents={planCents}
+            isOneTime={isOneTime}
+            isUnmatched={isAway}
+          />
+          {getNotes(lateNotes)}
           {need > 0 && isCovered && (
             <p role='status' className='text-success text-center font-medium'>
               <MaskedText>

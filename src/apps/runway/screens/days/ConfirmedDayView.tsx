@@ -4,6 +4,8 @@ import { FileText, Lock, Pencil } from 'lucide-react';
 import ActionGroup from '@/components/ActionGroup';
 import ActionRow from '@/components/ActionRow';
 
+import PlanShareNote from '@apps/runway/components/PlanShareNote';
+import { selectUnmatchedPayDayKey } from '@apps/runway/utils/savedPreview';
 import {
   DepositFound,
   UnlinkDepositRow,
@@ -92,6 +94,9 @@ function ConfirmedDayView({ day, onWalk }: ConfirmedDayViewProps) {
     selectIsDayCorrectable(state, day.dayKey),
   );
   const [isCorrecting, setIsCorrecting] = useState(false);
+  const isPayUnmatched = useAppSelector(
+    (state) => selectUnmatchedPayDayKey(state, today) === day.dayKey,
+  );
   const record = useAppSelector((state) =>
     selectEffectiveSplit(state, day.dayKey),
   );
@@ -162,6 +167,7 @@ function ConfirmedDayView({ day, onWalk }: ConfirmedDayViewProps) {
     );
     return (
       <div className='space-y-4'>
+        <PlanShareNote isUnmatched={isPayUnmatched} />
         {isCorrectable && (
           <>
             <ChecklistScreen

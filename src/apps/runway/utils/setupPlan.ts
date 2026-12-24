@@ -6,6 +6,7 @@ import { settleHourly } from '@apps/runway/engine/hourlyPay';
 import { occurrences } from '@apps/runway/engine/schedule';
 import { rollForward } from '@apps/runway/lib/budgetDraft';
 import type { CreateIncomeInput } from '@apps/runway/store/actions/itemActions';
+import { computeLookahead } from '@apps/runway/store/selectors/lookaheadSelectors';
 import { computeDraftView } from '@apps/runway/store/selectors/runwaySelectors';
 import { getWeekSpend } from '@apps/runway/utils/homeCards';
 import {
@@ -579,7 +580,10 @@ export interface PaycheckPreview {
   isRange: boolean;
   parts: Record<Priority | 'free', Cents>;
   rows: PaycheckRow[];
+  /** Only what Home will report as short once saved. */
   shortfalls: { pickId: string; name: string; shortCents: Cents }[];
+  /** Gets less than it asks, which Home says nothing about. */
+  lesser: { pickId: string; name: string }[];
   isShortCovered: boolean;
   /** Bills due before this payday, which no pay covers. */
   dueBeforePayday: {
@@ -771,13 +775,44 @@ export function previewFirstPaycheck(
         drafts.envelopes.some(({ id }) => id === row.pickId),
     )
     .reduce((sum, row) => sum + row.cents, 0);
-  const shortfalls = rows
-    .filter((row) => row.cents < row.wantedCents)
-    .map((row) => ({
-      pickId: row.pickId,
-      name: row.name,
-      shortCents: row.wantedCents - row.cents,
-    }));
+  // Home's own walk, so a second pay on the same date is counted as Home counts it.
+  const { problems } = computeLookahead(
+    { items, versions, openDays: [] },
+    {
+      stance,
+      today,
+      heldByItem,
+      waitingIds: new Set(),
+      settledKey: '',
+      billProgress: {},
+      startDate: null,
+      recentFrom: null,
+      comingDays: coming,
+      bills: [],
+      payments: {},
+    },
+  );
+  const shortfalls = PRIORITIES.flatMap((priority) =>
+    entries.filter(({ value }) => value.priority === priority),
+  ).flatMap(({ id, value }) => {
+    const shortCents = problems.reduce(
+      (sum, problem) =>
+        problem.kind === 'short' &&
+        problem.on === first.on &&
+        problem.itemId === id
+          ? sum + problem.shortBy
+          : sum,
+      0,
+    );
+    return shortCents > 0 ? [{ pickId: id, name: value.name, shortCents }] : [];
+  });
+  const lesser = rows
+    .filter(
+      (row) =>
+        row.cents < row.wantedCents &&
+        !shortfalls.some((entry) => entry.pickId === row.pickId),
+    )
+    .map(({ pickId, name }) => ({ pickId, name }));
   return {
     payOn: first.on,
     payCents: moneyCents,
@@ -785,6 +820,7 @@ export function previewFirstPaycheck(
     parts,
     rows,
     shortfalls,
+    lesser,
     isShortCovered: isShortCovered(
       answers,
       drafts,

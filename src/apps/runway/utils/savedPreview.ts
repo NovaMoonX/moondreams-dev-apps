@@ -7,23 +7,23 @@ import {
 } from '@apps/runway/engine/confirm';
 import {
   getCorrectionId,
+  getDayCover,
   type EffectiveSplit,
 } from '@apps/runway/engine/correct';
-import { DAY_MS, payLineIdOfDayKey } from '@apps/runway/engine/dates';
+import { DAY_MS } from '@apps/runway/engine/dates';
 import { getCoveredCents } from '@apps/runway/engine/billCover';
-import { isOwnMoveKind } from '@apps/runway/engine/matching';
 import {
   selectBalances,
   selectBillCover,
+  selectDrawnBankBacking,
 } from '@apps/runway/store/selectors/billCoverSelectors';
 import { selectBillFillFacts } from '@apps/runway/store/selectors/billFillSelectors';
 import { stateWithMoves } from '@apps/runway/store/selectors/lateBillSelectors';
 import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import {
   selectBills,
+  selectEffectiveSplit,
   selectLinkedDeposit,
-  selectListedDays,
-  selectPendingHolds,
 } from '@apps/runway/store/selectors/runwaySelectors';
 import {
   getPaymentShortCents,
@@ -251,59 +251,13 @@ export const previewCorrectionCover = (
   gapCents: Cents,
 ) => readCover(state, stateWithCorrection(state, base, payload), gapCents);
 
-// Any money in that is near the day and large enough to be some of this pay leaves it untold, however it was sorted.
-const PAY_REACH_MS = 14 * DAY_MS;
-const PAY_PART = 0.1;
+/** Whether no deposit is matched to this day's pay; only ever at Link while Free to Spend comes from the bank's balances. */
+export const selectIsPayAway = (state: RootState, dayKey: string) =>
+  selectLevel(state) === 'link' &&
+  selectDrawnBankBacking(state).isBacked &&
+  selectLinkedDeposit(state, dayKey) === null;
 
-// A deposit tied to a day that is gone, or to another unconfirmed day of this pay line, may be this pay after its day moved.
-const getStrandedCheck = (state: RootState, pay: PayAsked) => {
-  const listed = selectListedDays(state, pay.today);
-  const known = new Set([
-    ...[...listed.open, ...listed.confirmed].map((day) => day.dayKey),
-    ...state.runway.days.map((day) => day.id),
-  ]);
-  const confirmed = new Set(
-    state.runway.days
-      .filter((day) => day.status === 'confirmed')
-      .map((day) => day.id),
-  );
-  return (dayKey: string) =>
-    !confirmed.has(dayKey) &&
-    (!known.has(dayKey) ||
-      payLineIdOfDayKey(dayKey) === payLineIdOfDayKey(pay.dayKey));
-};
-
-const isPayMaybeIn = (state: RootState, pay: PayAsked) => {
-  if (selectLinkedDeposit(state, pay.dayKey) !== null) return true;
-  const from = Math.min(pay.dayOn ?? pay.today, pay.today) - PAY_REACH_MS;
-  const isStranded = getStrandedCheck(state, pay);
-  const held = selectPendingHolds(state);
-  return state.runway.purchases.some(
-    (purchase) =>
-      purchase.source === 'link' &&
-      purchase.accountId !== null &&
-      !isOwnMoveKind(purchase) &&
-      !held.has(purchase.id) &&
-      (purchase.incomeDayId === null || isStranded(purchase.incomeDayId)) &&
-      purchase.pairedWithId === null &&
-      -purchase.amountCents >= Math.max(1, pay.arrivedCents * PAY_PART) &&
-      purchase.date >= from,
-  );
-};
-
-interface PayAsked {
-  dayKey: string;
-  dayOn: DateOnly | null;
-  /** What the person says came in. */
-  arrivedCents: Cents;
-  today: DateOnly;
-}
-
-/** Whether this day's pay is surely missing from what Free to Spend reads; only ever at Link, where it follows the bank. */
-export const selectIsPayAway = (state: RootState, pay: PayAsked) =>
-  selectLevel(state) === 'link' && !isPayMaybeIn(state, pay);
-
-/** Whether a Free to Spend that drops further than the cover takes needs the reason that the pay is not in the bank. */
+/** Whether a Free to Spend that drops further than the cover takes needs the reason: no deposit is matched. */
 export const isPayAwayDrop = (
   isPayAway: boolean,
   beforeCents: Cents,
@@ -311,20 +265,38 @@ export const isPayAwayDrop = (
   coverCents: Cents,
 ) => isPayAway && beforeCents - afterCents > coverCents;
 
-/** What a saved pay takes off Free to Spend beyond what the sheet's rows account for; only at Link, and never beside the not-in-bank reason. */
+/** What a saved pay takes off Free to Spend beyond what the sheet's rows account for; only at Link. */
 export const getPayPlanCents = (
   isLink: boolean,
-  isPayAway: boolean,
   beforeCents: Cents,
   afterCents: Cents,
   rowsCents: Cents,
 ) =>
-  isLink && !isPayAway
+  isLink
     ? Math.max(
         0,
         Math.max(0, beforeCents) - Math.max(0, afterCents) - rowsCents,
       )
     : 0;
+
+const UNMATCHED_PAY_DAYS = 14;
+
+/** The latest confirmed pay, while it is recent, unmatched and its share still comes out of the accounts. */
+export const selectUnmatchedPayDayKey = (
+  state: RootState,
+  today: DateOnly,
+): string | null => {
+  const [latest] = state.runway.days
+    .filter((day) => day.status === 'confirmed')
+    .sort((a, b) => (b.arrivedOn ?? 0) - (a.arrivedOn ?? 0));
+  if (!latest || !selectIsPayAway(state, latest.id)) return null;
+  if (today - (latest.arrivedOn ?? 0) > UNMATCHED_PAY_DAYS * DAY_MS)
+    return null;
+  const record = selectEffectiveSplit(state, latest.id);
+  if (!record) return null;
+  const takenCents = record.lines.reduce((sum, line) => sum + line.cents, 0);
+  return takenCents > getDayCover(record) ? latest.id : null;
+};
 
 export interface FreeMovePreview {
   /** Both as Home says Free to Spend, what it holds for bills taken off. */

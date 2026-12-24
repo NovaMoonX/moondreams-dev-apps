@@ -1153,6 +1153,10 @@ function IncomeFormBody({
       return;
     }
     if (!user) return;
+    if (!navigator.onLine) {
+      setError(CHANGE_WORDS.addOffline);
+      return;
+    }
     setError(null);
     setIsSaving(true);
     try {

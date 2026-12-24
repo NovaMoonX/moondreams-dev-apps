@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 
 import { DAY_MS } from '@apps/runway/engine/dates';
+import { MISSED_PAY_WORDS } from '@apps/runway/constants';
 import { getDueCards } from '@apps/runway/engine/cards';
 import type { BillPayment } from '@apps/runway/engine/demands';
 import type { OpenCard, RecordLine } from '@apps/runway/types';
@@ -11,7 +12,10 @@ import {
   getSettledNote,
   getUnpaidFromPay,
 } from '@apps/runway/utils/dayOutcome';
-import type { BillFillFacts } from '@apps/runway/utils/billFill';
+import {
+  getAskedDrawnShares,
+  type BillFillFacts,
+} from '@apps/runway/utils/billFill';
 import {
   canTopUp,
   getRowAmountCents,
@@ -31,6 +35,8 @@ import {
   splitDueNow,
   getDueNowPlace,
   getRestSplit,
+  getPayGaps,
+  getUnsaidGaps,
   getStillToPayNames,
   getPaidToday,
   isEveryBillSettled,
@@ -221,6 +227,183 @@ const missed = getMissedPay(
   },
 );
 assert.equal(missed.nextOn, day(28));
+assert.deepEqual(
+  missed.bills.map(({ id, coveredCents }) => [id, coveredCents]),
+  [
+    ['earlier', 0],
+    ['settled', 0],
+    ['free', 800],
+    ['partly', 100],
+  ],
+);
+// A late bill Free to Spend covers part of: $300 of $325.
+const [lateVet] = getMissedPay(
+  pay(14),
+  [pay(28)],
+  { vet: [missedBill(day(15), { totalCents: 32_500, fundedCents: 0 })] },
+  { payments: [] },
+  day(20),
+  30_000,
+  { sinceByBill: {}, isReady: true },
+).bills;
+assert.deepEqual(
+  [lateVet.shortCents, lateVet.coveredCents, lateVet.coveredBy],
+  [2_500, 30_000, 'free'],
+);
+assert.equal(
+  MISSED_PAY_WORDS.coveredBill('Jan 3rd', 'free', true, null, '$300'),
+  'Late, was due Jan 3rd · $300 from Free to Spend so far',
+);
+
+// One figure for a bill on payday: late, due today and due later, each with Free to Spend's part.
+const gapOf = (dueOffset: number, totalCents: number, freeCents: number) => {
+  const payment = missedBill(day(dueOffset), {
+    payOn: day(dueOffset),
+    totalCents,
+    fundedCents: 0,
+  });
+  const isLater = dueOffset > 0;
+  const [gap] = getPayGaps(
+    [
+      {
+        payOn: day(0),
+        lines: [
+          { itemId: 'vet', tier: 'must', shortBy: totalCents } as RecordLine,
+        ],
+      },
+    ],
+    new Set(['vet']),
+    [{ on: day(14) }],
+    {
+      isReady: true,
+      today: day(0),
+      billCover: {
+        payments: isLater
+          ? ([
+              {
+                billId: 'vet',
+                dueOn: day(dueOffset),
+                payOn: day(dueOffset),
+                coveredCents: freeCents,
+                shortCents: totalCents - freeCents,
+              },
+            ] as BillCover['payments'])
+          : [],
+      },
+      lookahead: null,
+      payments: { vet: [payment] },
+      freeToSpendCents: isLater ? 0 : freeCents,
+      sinceByBill: {},
+    },
+  );
+  return [gap.coveredCents, gap.shortCents];
+};
+assert.deepEqual(gapOf(-3, 32_500, 30_000), [30_000, 2_500]);
+assert.deepEqual(gapOf(0, 10_000, 4_000), [4_000, 6_000]);
+assert.deepEqual(gapOf(5, 10_000, 4_000), [4_000, 6_000]);
+// Two walked pays short on two payments of one bill: both count, on one row.
+const twoPays = [day(0), day(14)].map((payOn) => ({
+  payOn,
+  lines: [{ itemId: 'vet', tier: 'must', shortBy: 10_000 } as RecordLine],
+}));
+const both = getPayGaps(
+  twoPays,
+  new Set(['vet']),
+  [{ on: day(14) }, { on: day(28) }],
+  {
+    isReady: true,
+    today: day(0),
+    billCover: {
+      payments: [5, 19].map((offset) => ({
+        billId: 'vet',
+        dueOn: day(offset),
+        payOn: day(offset),
+        coveredCents: 0,
+        shortCents: 10_000,
+      })) as BillCover['payments'],
+    },
+    lookahead: null,
+    payments: {
+      vet: [5, 19].map((offset) =>
+        missedBill(day(offset), {
+          payOn: day(offset),
+          totalCents: 10_000,
+          fundedCents: 0,
+        }),
+      ),
+    },
+    freeToSpendCents: 0,
+    sinceByBill: {},
+  },
+);
+assert.deepEqual(
+  both.map(({ shortCents, dueOn }) => [shortCents, dueOn]),
+  [[20_000, day(5)]],
+);
+// A bill the app pays itself has no row to act on, so no sentence names it; at Link one long unmarked is the person's again.
+const overdue = (offset: number) => ({
+  isReady: true,
+  today: day(0),
+  billCover: { payments: [] },
+  lookahead: null,
+  payments: {
+    vet: [
+      missedBill(day(offset), {
+        payOn: day(offset),
+        totalCents: 10_000,
+        fundedCents: 0,
+      }),
+    ],
+  },
+  freeToSpendCents: 30_000,
+  sinceByBill: {},
+});
+const asked = (offset: number, level: 'none' | 'track' | 'link') =>
+  getAskedDrawnShares(
+    overdue(offset),
+    level === 'none'
+      ? {}
+      : { vet: { paysItself: true, isAtLink: level === 'link' } },
+  ).map(({ billId, isSelfPaid }) => [billId, isSelfPaid]);
+assert.deepEqual(asked(-2, 'none'), [['vet', false]]);
+assert.deepEqual(asked(-2, 'link'), [['vet', true]]);
+assert.deepEqual(asked(0, 'link'), [['vet', true]]);
+assert.deepEqual(asked(-2, 'track'), []);
+assert.deepEqual(asked(0, 'track'), []);
+// Past the days a charge is waited for, it is the person's to act on again.
+assert.deepEqual(asked(-90, 'link'), [['vet', false]]);
+
+const twice = {
+  ...overdue(-2),
+  freeToSpendCents: 0,
+  billCover: {
+    payments: [day(-30), day(-2)].map((dueOn) => ({
+      billId: 'vet',
+      dueOn,
+      payOn: dueOn,
+      coveredCents: 0,
+      shortCents: 10_000,
+    })),
+  },
+  payments: {
+    vet: [-30, -2].map((offset) =>
+      missedBill(day(offset), {
+        payOn: day(offset),
+        totalCents: 10_000,
+        fundedCents: 0,
+      }),
+    ),
+  },
+} as unknown as Parameters<typeof getUnsaidGaps>[3];
+const unsaid = (laterDueOn: number[]) =>
+  getUnsaidGaps(
+    [{ billId: 'vet', short: 20_000 }],
+    [{ id: 'vet', dueOn: day(-30), laterDueOn }],
+    [],
+    twice,
+  ).length;
+assert.equal(unsaid([]), 1);
+assert.equal(unsaid([day(-2)]), 0);
 assert.deepEqual(
   missed.bills.map(({ id, shortCents, coveredBy }) => [
     id,
@@ -828,7 +1011,7 @@ const ending = {
 assert.equal(
   describePayEnding({ ...ending, outcome: { kind: 'short', cents: 2669 } })
     .text,
-  '$26.69 short · 2 bills late',
+  'Was $26.69 short · 2 bills late',
 );
 assert.equal(
   describePayEnding({

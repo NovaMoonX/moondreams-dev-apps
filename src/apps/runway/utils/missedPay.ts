@@ -7,7 +7,17 @@ import {
   isFundable,
   type BillFillFacts,
 } from '@apps/runway/utils/billFill';
+import type { DepositMatches } from '@apps/runway/engine/matching';
 import type { Cents, DateOnly } from '@apps/runway/types';
+
+/** The pay days a person may link a waiting deposit to; a clear pick counts too, since the server's pass leaves old ones. */
+export const getOfferedDayKeys = (
+  { clear, offers }: DepositMatches,
+  depositId: string,
+): string[] => {
+  const picked = clear.get(depositId);
+  return picked === undefined ? (offers.get(depositId) ?? []) : [picked];
+};
 
 /** How far ahead "until the next pay" reaches when no other pay is coming. */
 const NO_NEXT_PAY_DAYS = 31;
@@ -20,6 +30,7 @@ export interface MissedBill {
   isReachable: boolean;
   coveredBy: 'paid' | 'free' | 'setAside';
   heldCents: Cents;
+  coveredCents: Cents;
 }
 
 /** The bills a pay that isn't coming leaves until the next one, with what each still lacks. `payments` and `cover` are the plan without that pay, so a bill Free to Spend already holds money for never asks twice. */
@@ -47,6 +58,7 @@ export function getMissedPay(
         isReachable: false,
         coveredBy: 'paid',
         heldCents: 0,
+        coveredCents: 0,
       };
     const isReachable = isFundable(payment, payments[id], today);
     const facts: BillFillFacts = {
@@ -62,14 +74,18 @@ export function getMissedPay(
     const heldCents = standing.payment.fundedCents;
     if (dueOn < today) {
       const shortCents = getPaymentShortCents(id, payment, facts);
+      const coveredCents = standing.cover?.coveredCents ?? 0;
       return {
         id,
         dueOn,
         shortCents,
         isReachable,
         coveredBy:
-          shortCents === 0 && heldCents < totalCents ? 'free' : 'setAside',
+          coveredCents > 0 || (shortCents === 0 && heldCents < totalCents)
+            ? 'free'
+            : 'setAside',
         heldCents,
+        coveredCents,
       };
     }
     const gapCents = Math.max(
@@ -84,6 +100,7 @@ export function getMissedPay(
       isReachable,
       coveredBy: coveredCents > 0 ? 'free' : 'setAside',
       heldCents,
+      coveredCents,
     };
   };
   const bills = Object.entries(payments)

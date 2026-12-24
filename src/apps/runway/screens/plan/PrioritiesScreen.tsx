@@ -79,7 +79,7 @@ import {
 import type { OpenVersion, Priority } from '@apps/runway/types';
 import { describeBillRepeat } from '@apps/runway/utils/billText';
 import { describeFundingShort } from '@apps/runway/utils/fundingText';
-import { getLateBills } from '@apps/runway/utils/lookaheadText';
+import { isAnythingLate } from '@apps/runway/utils/lookaheadText';
 import {
   describeReorder,
   describeSaved,
@@ -491,7 +491,7 @@ function PrioritiesScreen({ onClose }: PrioritiesScreenProps) {
       );
     }
     if (shortDay === null) {
-      if (isAnythingShort || getLateBills(lookahead).length > 0) return null;
+      if (isAnythingShort || isAnythingLate(lookahead)) return null;
       return (
         <p className='text-muted-foreground text-sm'>
           {PRIORITIES_WORDS.allCovered}

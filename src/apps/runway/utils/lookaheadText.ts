@@ -69,6 +69,10 @@ export function describeCoverage(
 export const getLateBills = (lookahead: Lookahead | null) =>
   (lookahead?.due ?? []).filter((bill) => bill.isOverdue);
 
+export const isAnythingLate = (lookahead: Lookahead | null) =>
+  getLateBills(lookahead).length > 0 ||
+  (lookahead?.dueCosts ?? []).some((cost) => cost.isOverdue);
+
 /** The line at the top of Days: a shortfall with its figure first, then anything late, so no all-clear is drawn over a late bill. */
 export function describeDaysLine(
   lookahead: Lookahead | null,
@@ -555,12 +559,10 @@ export function describeHoldsBlocks(
       figure: null,
     };
   };
-  // "Your plan covers every bill" is never said while one is late.
+  // "Your plan covers every bill" is never said while a bill or cost is late.
   const settled = () => {
     const block = holds();
-    return block.tone === 'success' && getLateBills(after).length > 0
-      ? []
-      : [block];
+    return block.tone === 'success' && isAnythingLate(after) ? [] : [block];
   };
   if (isSameLookahead(before, after)) {
     return after.holdsThrough === null && after.problems.length === 0

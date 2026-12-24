@@ -34,6 +34,16 @@ internal object FirebaseSetup {
         return instance ?: FirebaseDatabase.getInstance().also { instance = it }
     }
 
+    /**
+     * A development build pointed at the test database: the only place test-only timings (LiveCheck's short lease)
+     * apply. A release build is never debuggable, so this is false there whatever was saved.
+     */
+    fun usesEmulator(context: Context): Boolean {
+        val debuggable = context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
+        val prefs = TrackingController.firebaseSettings()
+        return debuggable && prefs.getString(EMULATOR_HOST, null) != null && prefs.getInt(EMULATOR_PORT, 0) > 0
+    }
+
     @Synchronized
     fun ensure(context: Context) {
         if (done) return
@@ -52,6 +62,10 @@ internal object FirebaseSetup {
         val port = prefs.getInt(EMULATOR_PORT, 0)
         // Only a development build talks to the emulator; a release build never does, whatever was saved.
         if (debuggable && host != null && port > 0) {
+            // The database's own connection log (logcat tags PersistentConnection, Connection), so the phone checks
+            // show when the service's connection drops and comes back. Only before the instance's first use, so it
+            // may already be too late when the app's JavaScript got here first; that's fine.
+            runCatching { db.setLogLevel(com.google.firebase.database.Logger.Level.DEBUG) }
             // Fails if the JavaScript side already pointed this instance at the emulator, which is the same place.
             runCatching { db.useEmulator(host, port) }
         }

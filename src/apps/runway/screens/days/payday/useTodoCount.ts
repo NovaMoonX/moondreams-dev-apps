@@ -16,6 +16,8 @@ import { usePayDays } from '@apps/runway/screens/days/payday/usePayDays';
 import {
   countOpenTodos,
   getPaydaySteps,
+  getRowShortCents,
+  isCoverSaidByRow,
   isQuietBillRow,
   omitCardedRows,
   type CardedPayment,
@@ -81,6 +83,20 @@ export function useTodoCount(
       }),
     ),
   );
+  const billRows = useAppSelector((state) =>
+    days
+      .flatMap((day) =>
+        omitCardedRows(
+          getDayTodos(state, context, day, nextPayOn).bills,
+          carded,
+        ).map((row) => {
+          const isShort = getRowShortCents(row, nextPayOn, context) > 0;
+          const saysCover = isCoverSaidByRow(row, nextPayOn, context);
+          return `${row.line.itemId}:${isShort ? row.payment?.dueOn : 0}:${saysCover ? 1 : 0}`;
+        }),
+      )
+      .join(),
+  );
   // One string, so the store's answer compares equal until a line really changes.
   const toPay = useAppSelector((state) =>
     days
@@ -105,7 +121,15 @@ export function useTodoCount(
       })
       .join('\n'),
   );
-  return { rows, open, toPay: toPay === '' ? [] : toPay.split('\n') };
+  return {
+    rows,
+    open,
+    toPay: toPay === '' ? [] : toPay.split('\n'),
+    billRows: (billRows === '' ? [] : billRows.split(',')).map((row) => {
+      const [billId, dueOn, saysCover] = row.split(':');
+      return { billId, dueOn: Number(dueOn), saysCover: saysCover === '1' };
+    }),
+  };
 }
 
 /** How many of a pay's to-dos were never ticked once a later pay has come; 0 before then, and for a pay that can't be changed. */
