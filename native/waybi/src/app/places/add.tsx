@@ -7,7 +7,7 @@ import {
 } from '@moondreams/native-ui';
 import { router } from 'expo-router';
 import { LocateFixed, Map as MapIcon } from 'lucide-react-native';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { useCSSVariable } from 'uniwind';
 
@@ -191,11 +191,18 @@ export default function AddPlace() {
           ),
     [places, typed],
   );
-  const answers = search.kind === 'found' ? search.places.length : search.kind;
+  // Once per time the field has focus: when answers first show. After that the page stays where the person puts it,
+  // so scrolling up to read or tap something near the top is never pulled back.
+  const hasAnswers = search.kind !== 'idle' || fromCircles.length > 0;
+  const broughtUp = useRef(false);
   const { bringToTop } = searchSpot;
   useEffect(() => {
-    if (typing && (answers !== 'idle' || fromCircles.length > 0)) bringToTop();
-  }, [typing, answers, fromCircles.length, bringToTop]);
+    if (!typing) broughtUp.current = false;
+    else if (hasAnswers && !broughtUp.current) {
+      broughtUp.current = true;
+      bringToTop();
+    }
+  }, [typing, hasAnswers, bringToTop]);
 
   const useWhereIAm = () => {
     if (!mySpot || !live) return;
