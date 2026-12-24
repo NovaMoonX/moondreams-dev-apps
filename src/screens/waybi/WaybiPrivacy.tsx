@@ -160,9 +160,10 @@ export default function WaybiPrivacy() {
           about 30 days after your phone sent it. Everything else is kept while
           your account is open. When you delete your account in the app, your
           circles stop seeing you right away, and within 14 days your Waybi data
-          and phone number are removed for good. Until then you can cancel.
-          Daily backups of some account details are kept for 14 days, so those
-          copies go within 14 days after that. See{' '}
+          and phone number are removed for good. Your places go too, unless you
+          chose to keep them in your circles. Until then you can cancel. Daily
+          backups of some account details are kept for 14 days, so those copies
+          go within 14 days after that. See{' '}
           <Link to={WAYBI_PATHS.deleteAccount}>Delete your account</Link>.
         </p>
       </DocSection>
