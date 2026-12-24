@@ -15,7 +15,9 @@ appId: dev.moondreams.waybi
     visible: Not sent yet. .*
     timeout: 10000
 - takeScreenshot: 01-not-sent-yet
-# Close Waybi before it could send, bring the signal back, and open it again.
+# Close Waybi before it could send and bring the signal back. A cold link starts the app's process but, in a
+# development build, stops at the server picker without Waybi's own code: so the change that reaches the server here
+# was sent by Android's tracking itself (SyncWorker), as it would be with Waybi closed (seen Dec 24, run 51579379020).
 - stopApp
 - setAirplaneMode: disabled
 - openLink: waybi://circles/seed-circle-family
@@ -24,6 +26,20 @@ appId: dev.moondreams.waybi
     env:
       CID: seed-circle-family
       WANT: nothing
+# Then Waybi itself opens, finds the change already there, and drops its own copy: no "Not sent yet".
+- openLink: exp+waybi://expo-development-client/?url=http%3A%2F%2F10.0.2.2%3A8081
+- runFlow:
+    when:
+      visible: Connect
+    commands:
+      - tapOn: http://
+      - inputText: 10.0.2.2:8081
+      - tapOn: Connect
+- extendedWaitUntil:
+    visible:
+      id: tab-map
+    timeout: 120000
+- openLink: waybi://circles/seed-circle-family
 - extendedWaitUntil:
     visible: WHAT FAMILY CAN SEE
     timeout: 20000
