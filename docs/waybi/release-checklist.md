@@ -37,7 +37,7 @@ Each line names what to do and what should happen. A line that the Maestro flows
 
 - [ ] **Places, then +, then Use where I am now:** your street shows under it; inside a place already saved, Waybi offers it first (**Open** it, or save another here). (Maestro covers the search path, `places.yaml`.)
 - [ ] **Search an address:** suggestions come after three letters, with "Search by Geoapify · © OpenStreetMap" under them; tapping one opens the pin with its name filled in. On the first Play release with places, this is the live search's proof (owner, Dec 23: "Wait for Play release").
-- [ ] **A place's address:** a place added from a search shows that address under its name, on your phone and on someone else's in the circle; a dropped pin shows "Near" and the street, and a pin moved far from its address gets the street it's near instead. Adding it to a circle says people there will see the address.
+- [ ] **A place's address:** a place added from a search shows that address under its name, on your phone and on someone else's in the circle; a dropped pin shows "Near" and the street (or, with no street, the neighborhood, park, lake or town), and a pin moved far from its address gets the name nearest its new spot. Adding it to a circle says people there will see the address.
 - [ ] **Drop a pin with no spot yet:** the map starts on the whole country and says to zoom in.
 - [ ] **Move the map under the pin, tap each size label, drag the slider:** the circle follows, the map zooms to keep it in view, and Back with changes asks **Keep editing** or **Discard** (the iPhone's edge swipe is off there).
 - [ ] **Which circles:** every circle starts off; turning one on says who will see the place; **Save place** shows it under **Yours**.
@@ -52,9 +52,19 @@ Each line names what to do and what should happen. A line that the Maestro flows
 - [ ] **On the blocking screen, Your account:** opens your account, **Sign out** works, and Back returns to the blocking screen.
 - [ ] **A friend watching you** while you turn location off: they read why your spot stopped, and it still says so after the tracker's next upload.
 - [ ] **Notifications ask after the location ask:** it shows once, and **Not now** keeps it away after reopening Waybi.
+
 ## Units and words on every screen
 
 - [ ] **Distances:** miles by default, kilometres when chosen in settings; close by, the smaller unit (feet, or metres in km mode). Minutes read "min", never a bare number or "m" (owner, Dec 22: "Is this 20 minutes or 20 miles? ... Design should've caught this").
+
+## Before 0.1.4 can go out
+
+0.1.4 goes to Play only on the owner's word. These come first:
+
+- [ ] **Required: Live keeps running with Waybi closed.** Today Live turns itself off about 10 minutes after Waybi is closed or put in the background. Close Waybi with Live on, leave the phone for 30 minutes, and the person watching still sees Live moving. A CI check covers it too (the Live lane's fix; the owner said 0.1.4 waits for it, Dec 23 10:17 PM ET).
+- [ ] **Required: the map opens without crashing on a cold start** ([#1770](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1770)). Close Waybi fully and open it three times: the map shows each time. CI's three-reopen check covers it too. Before this fix, CI's phone crashed now and then as the map loaded after a restart, and a real phone could too.
+- [ ] **Required: the owner has reviewed the help answers on Live's limits** in [#1763](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1763) (why Live stops, leaving a circle, Live's battery), since she OK'd [#1805](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1805)'s limits as long as the help center makes them clear.
+- [ ] **Target: the missing-permission banner, Physical activity included** ([#1759](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1759)). Deny location, then Physical activity: the map and **Sharing** each say what's missing and how to turn it on. If it isn't ready, the owner decides whether 0.1.4 waits for it.
 
 ## Added in 0.1.4
 
