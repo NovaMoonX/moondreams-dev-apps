@@ -22,9 +22,6 @@ permissions:
 concurrency:
   group: mobile-qa-${{ github.head_ref }}
   cancel-in-progress: true
-env:
-  # The limit the check stays under: the job fails past it, and the summary reports the time each part took.
-  LIMIT_MINUTES: 40
 jobs:
   changes:
     runs-on: ubuntu-latest
@@ -60,7 +57,13 @@ jobs:
     outputs:
       outcome: ${{ steps.flows.outcome }}
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: ${{ (contains(github.event.pull_request.labels.*.name, 'all-screens') || needs.changes.outputs.screens != '') && 70 || 40 }}
+    env:
+      # The limit the check stays under: the job fails past it, and the summary reports the time each part took. 70 for
+      # the all-screens label (every screen in light takes about 11 minutes with the renderer that draws pins, #1779) and,
+      # since #1780, for any PR that changes a screens flow: each such screen then runs four times (light, Fold 8 folded
+      # and unfolded, three-button). 40 otherwise. Nova OK'd 70 for the biggest runs on Dec 23.
+      LIMIT_MINUTES: ${{ (contains(github.event.pull_request.labels.*.name, 'all-screens') || needs.changes.outputs.screens != '') && 70 || 40 }}
     defaults:
       run:
         working-directory: native/waybi

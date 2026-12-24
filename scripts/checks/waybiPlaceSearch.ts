@@ -166,6 +166,40 @@ await check(
   },
 );
 
+await check(
+  'a street lookup also gives the road without its house number, and the town, only when Geoapify has them',
+  () => {
+    const street = JSON.stringify({
+      results: [
+        {
+          address_line1: '48 Maple Avenue',
+          address_line2: 'Round Rock, TX',
+          street: 'Maple Avenue',
+          housenumber: '48',
+          city: 'Round Rock',
+          lat: 30.5,
+          lon: -97.7,
+          place_id: 'r1',
+        },
+        {
+          address_line1: 'Farm Road',
+          street: '  ',
+          village: 'Jollyville',
+          lat: 30.4,
+          lon: -97.7,
+          place_id: 'r2',
+        },
+      ],
+    });
+    const [first, second] = readGeoapifyResults(street);
+    assert.equal(first.street, 'Maple Avenue');
+    assert.equal(first.town, 'Round Rock');
+    assert.ok(!JSON.stringify(first.street).includes('48'));
+    assert.equal('street' in second, false);
+    assert.equal(second.town, 'Jollyville');
+  },
+);
+
 await check('fewer than three letters asks nobody', async () => {
   const { deps: d, seen } = deps();
   assert.deepEqual(
