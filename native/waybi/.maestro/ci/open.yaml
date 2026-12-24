@@ -32,6 +32,18 @@ appId: dev.moondreams.waybi
 - extendedWaitUntil:
     visible: Get started|Continue|Go home
     timeout: 240000
+# Now and then the build can't reach Metro on the first try ("There was a problem loading the project", seen on the
+# Fold 8 unfolded pass of #1821's run on Dec 24). Its Go home button would match the check below and send the flow
+# to the launcher, so reload once instead. The second-tap picture lists the reload on the PR.
+- runFlow:
+    when:
+      visible: There was a problem loading the project.*
+    commands:
+      - takeScreenshot: second-tap-metro-reload
+      - tapOn: Reload
+      - extendedWaitUntil:
+          visible: Get started|Continue|Toggle performance monitor
+          timeout: 240000
 - runFlow:
     when:
       visible: Continue
