@@ -96,15 +96,18 @@ function PaycheckPage({
     0,
   );
   const isShortListed = shortfalls.length === 1 || isShortOpen;
-  const lesserWords =
-    lesser.length > 0
-      ? SETUP_FLOW_WORDS.lesser(lesser.map((entry) => entry.name))
-      : null;
+  const lesserNames = lesser.map((entry) => entry.name);
   const getShortNext = () => {
-    if (preview.isShortCovered) return SETUP_FLOW_WORDS.shortCovered;
-    return onOpenPick
-      ? SETUP_FLOW_WORDS.shortNext
-      : SETUP_FLOW_WORDS.shortLater;
+    const also =
+      lesserNames.length > 0 ? SETUP_FLOW_WORDS.alsoLesser(lesserNames) : null;
+    // "Cover it" has to follow the shortfall it means, so the other items come after.
+    if (preview.isShortCovered)
+      return [SETUP_FLOW_WORDS.shortCovered, also].filter(Boolean).join(' ');
+    if (!onOpenPick)
+      return [also, SETUP_FLOW_WORDS.shortLater].filter(Boolean).join(' ');
+    return also
+      ? `${also} ${SETUP_FLOW_WORDS.alsoLesserNext}`
+      : SETUP_FLOW_WORDS.shortNext;
   };
   const shownLeftOut = isLeftOutOpen
     ? leftOut
@@ -237,21 +240,18 @@ function PaycheckPage({
                 </Button>
               ))}
           </div>
-          <p className='text-muted-foreground text-sm text-pretty'>
+          <p className='text-muted-foreground text-sm text-pretty wrap-anywhere'>
             {getShortNext()}
           </p>
-          {lesserWords && (
-            <p className='text-muted-foreground text-sm text-pretty wrap-anywhere'>
-              {lesserWords}.
-            </p>
-          )}
         </div>
       )}
 
       {/* Nothing is said while amounts are hidden, since "less" gives away how they compare. */}
-      {shortfalls.length === 0 && lesserWords && !isHidden && (
+      {shortfalls.length === 0 && lesserNames.length > 0 && !isHidden && (
         <div className='space-y-1'>
-          <p className='font-medium text-pretty wrap-anywhere'>{lesserWords}</p>
+          <p className='font-medium text-balance wrap-anywhere'>
+            {SETUP_FLOW_WORDS.lesser(lesserNames)}
+          </p>
           <p className='text-muted-foreground text-sm text-pretty'>
             {onOpenPick
               ? SETUP_FLOW_WORDS.lesserNext

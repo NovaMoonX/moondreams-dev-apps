@@ -525,7 +525,7 @@ const homeShorts = (answers: SetupAnswers) => {
   const [first, next] = buildComingDays(items, versions, today);
   const listed = problems.reduce<Record<string, number>>(
     (acc, problem) =>
-      problem.kind === 'short' && problem.dayKey === first.dayKey
+      problem.kind === 'short' && problem.on === first.on
         ? {
             ...acc,
             [problem.itemId]: (acc[problem.itemId] ?? 0) + problem.shortBy,
@@ -616,6 +616,45 @@ assert.deepEqual(namesOf(assertSaysWhatHomeSays(billBeforeNext)), [
 ]);
 const nothingShort = weeklyFrom(100000, [['Groceries', 'must', 20000]]);
 assert.deepEqual(namesOf(assertSaysWhatHomeSays(nothingShort)), [[], []]);
+
+// Two pays on one date: a bill Home marks short on the second is not one that only "gets less".
+const twoPays = withCarried(
+  add(
+    weeklyFrom(100000, [['Groceries', 'must', 100000]]),
+    'Streaming',
+    'want',
+    'bill',
+    { cents: 5000, dueOn: day('2027-01-10') },
+  ),
+  {
+    // The first takes the typed pay; the second keeps its own amount, on the same dates.
+    incomes: [
+      budget.incomes[0],
+      {
+        id: 'second',
+        value: {
+          ...budget.incomes[0].value,
+          sourceName: 'Side job',
+          amount: { lowCents: 10000, highCents: 10000 },
+        },
+      },
+    ],
+    bills: [],
+    envelopes: [],
+    goals: [],
+  },
+);
+const twoPaysSaved = savedPlan(twoPays);
+assert.equal(
+  buildComingDays(twoPaysSaved.items, twoPaysSaved.versions, today).filter(
+    (entry) => entry.on === day('2027-01-01'),
+  ).length,
+  2,
+);
+assert.deepEqual(namesOf(assertSaysWhatHomeSays(twoPays)), [
+  ['Groceries', 'Streaming'],
+  [],
+]);
 
 // Random plans: setup warns about exactly what Home lists for that pay.
 const nextRandom = (() => {

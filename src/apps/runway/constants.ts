@@ -2195,6 +2195,11 @@ export const SETUP_FLOW_WORDS = {
     names.length === 1
       ? `${names[0]} gets less from this pay`
       : `${SETUP_FLOW_WORDS.shortNames(names)} get less from this pay`,
+  alsoLesser: (names: readonly string[]) =>
+    names.length === 1
+      ? `${names[0]} also gets less.`
+      : `${SETUP_FLOW_WORDS.shortNames(names)} also get less.`,
+  alsoLesserNext: 'Change an amount now, or sort it out from Home.',
   lesserNext: 'You can change an amount now, or later in Plan.',
   lesserLater: 'You can change an amount later in Plan.',
   shortNext: 'Change an amount, or keep going and sort it out from Home.',

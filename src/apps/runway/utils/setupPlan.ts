@@ -2,11 +2,11 @@ import { DEFAULT_PAY_LINE_NAME, PRIORITIES } from '@apps/runway/constants';
 import { DAY_MS, daysInUtcMonth } from '@apps/runway/engine/dates';
 import { buildComingDays } from '@apps/runway/engine/comingDays';
 import { ENVELOPE_ORDER_STEP } from '@apps/runway/engine/engineConstants';
-import { isReportedShort } from '@apps/runway/engine/lookahead';
 import { allocate } from '@apps/runway/engine/money';
 import { occurrences } from '@apps/runway/engine/schedule';
 import { rollForward } from '@apps/runway/lib/budgetDraft';
 import type { CreateIncomeInput } from '@apps/runway/store/actions/itemActions';
+import { computeLookahead } from '@apps/runway/store/selectors/lookaheadSelectors';
 import { computeDraftView } from '@apps/runway/store/selectors/runwaySelectors';
 import {
   hasBankMoney,
@@ -687,7 +687,8 @@ export function previewFirstPaycheck(
 ): PaycheckPreview | null {
   const drafts = toDrafts(answers, today);
   const { items, versions } = toPlanDocs(drafts, today);
-  const [first, next] = buildComingDays(items, versions, today);
+  const coming = buildComingDays(items, versions, today);
+  const first = coming[0];
   if (!first) return null;
   const heldByItem = !recordsHoldings(answers)
     ? {}
@@ -753,14 +754,36 @@ export function previewFirstPaycheck(
         drafts.envelopes.some(({ id }) => id === row.pickId),
     )
     .reduce((sum, row) => sum + row.cents, 0);
-  const shortfalls = rows.flatMap(({ pickId, name }) => {
-    const shortCents = lines
-      .filter(
-        (line) =>
-          line.itemId === pickId && isReportedShort(line, next?.on ?? Infinity),
-      )
-      .reduce((sum, line) => sum + line.shortBy, 0);
-    return shortCents > 0 ? [{ pickId, name, shortCents }] : [];
+  // Home's own walk, so a second pay on the same date is counted as Home counts it.
+  const { problems } = computeLookahead(
+    { items, versions, openDays: [] },
+    {
+      stance,
+      today,
+      heldByItem,
+      waitingIds: new Set(),
+      settledKey: '',
+      billProgress: {},
+      startDate: null,
+      recentFrom: null,
+      comingDays: coming,
+      bills: [],
+      payments: {},
+    },
+  );
+  const shortfalls = PRIORITIES.flatMap((priority) =>
+    entries.filter(({ value }) => value.priority === priority),
+  ).flatMap(({ id, value }) => {
+    const shortCents = problems.reduce(
+      (sum, problem) =>
+        problem.kind === 'short' &&
+        problem.on === first.on &&
+        problem.itemId === id
+          ? sum + problem.shortBy
+          : sum,
+      0,
+    );
+    return shortCents > 0 ? [{ pickId: id, name: value.name, shortCents }] : [];
   });
   const lesser = rows
     .filter(
