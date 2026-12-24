@@ -128,34 +128,35 @@ const checkWorker = async () => {
   failures.push(...previews.flat().map((problem) => `worker: ${problem}`));
 };
 
-const readLivePreviews = async (origin: string) => {
-  const problems = await Promise.all(
-    PREVIEWED_APPS.map(async (app) => {
-      const response = await fetch(`${origin}${app.path}`, { headers: { 'user-agent': LINK_PREVIEW_AGENT } });
-      return previewProblems(await response.text(), app);
-    }),
-  );
-  return problems.flat();
+const fetchForPreview = (address: string) =>
+  fetch(address, { headers: { 'user-agent': LINK_PREVIEW_AGENT } }).catch((error: Error) => `${address} couldn't be read: ${error.message}`);
+
+const readLivePreview = async (origin: string, app: { id: string; path: string }) => {
+  const page = await fetchForPreview(`${origin}${app.path}`);
+  if (typeof page === 'string') return [page];
+  if (!page.ok) return [`${app.path} answered ${page.status} to a chat app, so its preview couldn't be read`];
+  return previewProblems(await page.text(), app);
+};
+
+const readLivePicture = async (id: string) => {
+  const address = bannerAddress(appBanner(id));
+  const picture = await fetchForPreview(address);
+  if (typeof picture === 'string') return [picture];
+  if (!picture.ok) return [`${address} answered ${picture.status}`];
+  const isCurrent = address.endsWith(`?v=${hashOf(new Uint8Array(await picture.arrayBuffer()))}`);
+  return isCurrent ? [] : [`${address} isn't the current picture`];
 };
 
 // A worker deployed seconds ago reaches every Cloudflare location within about a minute.
 const PREVIEW_TRIES = 7;
-const checkLivePreviews = async (origin: string, triesLeft = PREVIEW_TRIES): Promise<void> => {
-  const problems = await readLivePreviews(origin);
-  if (problems.length > 0 && triesLeft > 1) {
-    await new Promise((resolve) => setTimeout(resolve, 10_000));
-    return checkLivePreviews(origin, triesLeft - 1);
-  }
-  failures.push(...problems.map((problem) => `live: ${problem}`));
-
-  await Promise.all(
-    PREVIEWED_APPS.map(async ({ id }) => {
-      const address = bannerAddress(appBanner(id));
-      const response = await fetch(address);
-      const isCurrent = response.ok && address.endsWith(`?v=${hashOf(new Uint8Array(await response.arrayBuffer()))}`);
-      expect(isCurrent, `live: ${address} isn't the current picture (answered ${response.status})`);
-    }),
+const readLivePreviews = async (origin: string, triesLeft = PREVIEW_TRIES): Promise<string[]> => {
+  const found = await Promise.all(
+    PREVIEWED_APPS.flatMap((app) => [readLivePreview(origin, app), readLivePicture(app.id)]),
   );
+  const problems = found.flat();
+  if (problems.length === 0 || triesLeft <= 1) return problems;
+  await new Promise((resolve) => setTimeout(resolve, 10_000));
+  return readLivePreviews(origin, triesLeft - 1);
 };
 
 const checkLive = async (origin: string) => {
@@ -203,7 +204,7 @@ const checkLive = async (origin: string) => {
     }),
   );
 
-  await checkLivePreviews(origin);
+  failures.push(...(await readLivePreviews(origin)).map((problem) => `live: ${problem}`));
 
   const entry = (await page.text()).match(/\/assets\/index-[\w-]+\.js/)?.[0];
   expect(Boolean(entry), 'live: the page names no entry file');
