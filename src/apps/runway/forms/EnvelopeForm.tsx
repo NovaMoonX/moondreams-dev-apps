@@ -1,3 +1,6 @@
+import { toAddedChange } from '@apps/runway/store/selectors/previewSelectors';
+import { generateUuid } from '@/utils/idUtils';
+import EffectPreview from '@apps/runway/components/EffectPreview';
 import { useMemo, useState } from 'react';
 
 import EmojiField from '@/components/EmojiField';
@@ -491,6 +494,7 @@ function EnvelopeFormBody({
       summaryLabel: FORM_FLOW_WORDS.name,
       summaryValue: formData.name.trim(),
       isAnswered: formData.name.trim() !== '',
+      blocker: formData.name.trim() === '' ? FORM_FLOW_WORDS.needsName : null,
       render: () => (
         <div className='space-y-4'>
           <Input
@@ -787,6 +791,18 @@ function EnvelopeFormBody({
   };
 
   const candidate = blocker === null ? buildEnvelope(formData) : null;
+  const [addedId] = useState(() => generateUuid());
+  const addedJson =
+    !editing && !draft && candidate
+      ? toAddedChange(
+          addedId,
+          'envelope',
+          candidate,
+          startsOn ?? today,
+          today,
+          0,
+        )
+      : null;
   const flow = useChangeFlow({
     itemId: editing?.itemId ?? '',
     kind: 'envelope',
@@ -968,6 +984,9 @@ function EnvelopeFormBody({
                 )}
                 <QuestionFlow flow={questions} />
               </>
+            )}
+            {addedJson !== null && !isAsking && (
+              <EffectPreview changeJson={addedJson} emptyText='' />
             )}
             {!(isQuick && quickStep) && !page && changeSection}
             {subpage === undefined && (

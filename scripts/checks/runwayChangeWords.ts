@@ -7,11 +7,13 @@ import {
   type ChangedPay,
   type DescribeChangeInput,
 } from '@apps/runway/utils/describeChange';
+import { describeChange } from '@apps/runway/utils/changeText';
 import {
   lowerByTake,
   planSideStretches,
   splitShortPlaces,
   splitTakes,
+  suggestByPriority,
 } from '@apps/runway/utils/setAmounts';
 import { resolveVersion } from '@apps/runway/engine/resolve';
 import { layerVersion } from '@apps/runway/engine/whatIf';
@@ -114,7 +116,7 @@ assert.deepEqual(
 assert.equal(up.pays.length, 4);
 assert.deepEqual(
   [up.pays[0].left, up.pays[0].right],
-  ['Rent $650', 'Fun money $17'],
+  ['Rent $625 → $650', 'Fun money $42 → $17'],
 );
 assert.equal(up.after, 'And every pay after, until something else changes.');
 assert.deepEqual(up.safe, [
@@ -493,5 +495,83 @@ Array.from({ length: 400 }, (_, seed) => seed).forEach((seed) => {
     assert.equal(amountOn(paused, on), amountOn(stored, on), `held, ${seed}`);
   });
 });
+
+// The money does not move, only what the pay is short for it.
+const starved = pay(0, []);
+starved.effect.shortened = [
+  {
+    itemId: 'dining',
+    key: 'dining',
+    putInCents: 0,
+    beforeShortCents: 6_000,
+    afterShortCents: 10_000,
+  },
+];
+const cannot = read([starved], DINING);
+assert.equal(
+  cannot.sentence,
+  `Dining can’t get $40 more on ${JAN2}. Nothing else gets less.`,
+);
+assert.deepEqual(
+  cannot.gives.map((row) => [row.name, row.note]),
+  [['Dining', '$100 short']],
+);
+const freed = pay(0, [], [50_000, 50_000]);
+freed.effect.shortened = [
+  {
+    ...starved.effect.shortened[0],
+    beforeShortCents: 30_000,
+    afterShortCents: 0,
+  },
+];
+assert.equal(
+  read([freed], DINING).sentence,
+  `Dining stops asking for $300 from ${JAN2}. Nothing else gets less.`,
+);
+
+const trip = { itemId: 'trip', name: 'Vacation' };
+assert.equal(
+  read(
+    [
+      {
+        ...pay(0, [{ itemId: 'trip', was: 30_000, now: 0 }], [10_000, 40_000]),
+        fullIds: ['trip'],
+      },
+    ],
+    trip,
+  ).sentence,
+  `Vacation is fully saved by ${JAN2}, $300 back each pay. It goes to Free to Spend.`,
+);
+
+// Wants give before Shoulds, the lowest ranked first, and a Must is never picked.
+assert.deepEqual(
+  suggestByPriority(
+    [
+      { id: 'rent', hasCents: 90_000, priority: 'must', orderIndex: 0 },
+      { id: 'trip', hasCents: 20_000, priority: 'should', orderIndex: 1 },
+      { id: 'dining', hasCents: 5_000, priority: 'want', orderIndex: 2 },
+      { id: 'fun', hasCents: 4_000, priority: 'want', orderIndex: 3 },
+    ],
+    12_000,
+  ),
+  { fun: 4_000, dining: 5_000, trip: 3_000 },
+);
+
+const lineOf = (lowCents: number, highCents: number) =>
+  ({
+    name: 'Main job',
+    amount: { lowCents, highCents },
+    schedule: { kind: 'biweekly', anchor: FIRST, monthDays: [] },
+    ending: { onDate: null, afterCount: null },
+    pairings: [],
+  }) as unknown as Parameters<typeof describeChange>[0];
+assert.equal(
+  describeChange(
+    lineOf(120_000, 180_000),
+    lineOf(90_000, 150_000),
+    () => 'a card',
+  ),
+  'Amount $1,200.00–$1,800.00 → $900.00–$1,500.00',
+);
 
 console.log('runway change words: ok');

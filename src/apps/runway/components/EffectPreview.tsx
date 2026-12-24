@@ -1,3 +1,8 @@
+import type {
+  BillSealed,
+  EnvelopeSealed,
+  GoalSealed,
+} from '@apps/runway/types';
 import { useDeferredValue, useMemo, type ReactNode } from 'react';
 import { useStore } from 'react-redux';
 
@@ -11,6 +16,7 @@ import ChangeReadingView from '@apps/runway/components/ChangeReadingView';
 import { useChangedItems } from '@apps/runway/hooks/useChangedItems';
 import {
   describeGives,
+  getFundedEvery,
   type ChangeScope,
 } from '@apps/runway/utils/describeChange';
 import NeedsALookRow from '@apps/runway/components/NeedsALookRow';
@@ -280,6 +286,7 @@ function EffectPreview({
     return {
       blocks: describeHoldsBlocks(before, after, isHidden, oneTimeNotes),
       isSame,
+      shortIds: new Set(after.horizonShort.map((short) => short.itemId)),
     };
     // The plan slices are what the lookahead reads; the store snapshot is read at that moment.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -334,11 +341,29 @@ function EffectPreview({
       days
         .flatMap((day) => Object.entries(day.names))
         .find(([id]) => id === subjectId)?.[1].name ?? null;
+    // An item being added isn't among the saved ones yet, so it is described from its own draft.
+    const added =
+      change.kind === 'addItem' && change.item.kind !== 'horizon'
+        ? (change.version.payload as BillSealed | EnvelopeSealed | GoalSealed)
+        : null;
+    const items =
+      added === null || subjectId === null
+        ? changedItems
+        : {
+            ...changedItems,
+            [subjectId]: {
+              priority: added.priority,
+              every: getFundedEvery(added),
+              isBill: 'timing' in added,
+              isGoal: change.kind === 'addItem' && change.item.kind === 'goal',
+              isLast: false,
+            },
+          };
     const reading = describeGives({
       pays: days,
-      items: changedItems,
+      items,
       subject:
-        subjectId !== null && subjectName !== null && subjectId in changedItems
+        subjectId !== null && subjectName !== null && subjectId in items
           ? { itemId: subjectId, name: subjectName }
           : null,
       scope: getScope(change),
@@ -375,6 +400,13 @@ function EffectPreview({
 
   const isLeadShown =
     describeLead !== undefined && days !== null && days.length > 0;
+  // The warning already says what the event is short by its date, so the pays' own split is not a second figure.
+  const isShortSaid =
+    ownHolds !== null &&
+    shortNote !== undefined &&
+    ownHolds.shortIds.has(shortNote.itemId) &&
+    ownHolds.blocks.some((block) => block.tone === 'warning');
+  const noteText = isShortSaid ? null : shortText;
   const shownBlocks =
     holdsText && !(isCompact && holdsText.isSame)
       ? holdsText.blocks.filter(
@@ -383,7 +415,7 @@ function EffectPreview({
             !(isStandingQuiet && block.isStanding === true) &&
             !(
               block.isStanding === true &&
-              shortText !== null &&
+              noteText !== null &&
               block.standingItemId === shortNote?.itemId
             ),
         )
@@ -414,7 +446,7 @@ function EffectPreview({
     body === null &&
     movedNotes.length === 0 &&
     shownBlocks.length === 0 &&
-    shortText === null &&
+    noteText === null &&
     !isLeadShown &&
     lead === null
   ) {
@@ -435,10 +467,10 @@ function EffectPreview({
           {note.text}
         </InlineNotice>
       ))}
-      {shortText !== null && (
+      {noteText !== null && (
         <div data-change-warning=''>
           <InlineNotice tone='warning'>
-            <MaskedText>{shortText}</MaskedText>
+            <MaskedText>{noteText}</MaskedText>
           </InlineNotice>
         </div>
       )}

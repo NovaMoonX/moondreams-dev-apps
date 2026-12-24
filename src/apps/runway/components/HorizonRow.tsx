@@ -8,8 +8,10 @@ import {
   getChangesOnlyDoneOn,
   getLinkSpan,
 } from '@apps/runway/engine/horizonLinks';
+import { getLiveCosts } from '@apps/runway/engine/horizon';
 import ItemRow, { type ItemRowReorder } from '@apps/runway/components/ItemRow';
 import {
+  BILL_WORDS,
   HORIZON_END_WORDS,
   HORIZON_WORDS,
   NEEDS_LOOK_WORDS,
@@ -125,8 +127,18 @@ function HorizonRow({
       : HORIZON_WORDS.nothingDue;
   };
   const detail = getDetail();
+  // Beside rows that lead with a month's amount, an event of one-time costs reads as a one-time bill does.
+  const isOnce =
+    hasFigureWord &&
+    !isDone &&
+    plan.covers.length > 0 &&
+    getLiveCosts(horizon).every((cost) => cost.schedule.kind === 'once');
   const left = formatCentsShort(
-    isDone ? figures.spentCents : figures.leftCents,
+    isDone
+      ? figures.spentCents
+      : isOnce
+        ? plan.covers.reduce((sum, cover) => sum + cover.totalCents, 0)
+        : figures.leftCents,
   );
 
   return (
@@ -145,14 +157,16 @@ function HorizonRow({
             ? horizon.state === 'calledOff'
               ? HORIZON_END_WORDS.paid
               : HORIZON_END_WORDS.spent
-            : hasFigureWord
-              ? HORIZON_WORDS.setAsideWord
-              : null
+            : isOnce
+              ? BILL_WORDS.once
+              : hasFigureWord
+                ? HORIZON_WORDS.setAsideWord
+                : null
         }
         ariaLabel={
           isChangesOnly
             ? `${horizon.name}. ${detail}. Open`
-            : `${horizon.name}, ${left} ${isDone ? 'spent' : 'left'}. ${detail}. Open`
+            : `${horizon.name}, ${left} ${isDone ? 'spent' : isOnce ? BILL_WORDS.once : 'left'}. ${detail}. Open`
         }
         onOpen={
           reorder

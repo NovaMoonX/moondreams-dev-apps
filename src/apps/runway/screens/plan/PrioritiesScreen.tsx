@@ -8,6 +8,7 @@ import {
 import { ListOrdered, Loader, Lock, TriangleAlert } from 'lucide-react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
+import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
 
 import ActionRow from '@/components/ActionRow';
@@ -30,14 +31,18 @@ import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useNow } from '@/hooks/useNow';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { store, useAppSelector } from '@/store';
+import { UNDO_WINDOW_MS } from '@/lib/undo';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
-import { formatCents } from '@/utils/moneyUtils';
+import { formatCents, formatCentsShort } from '@/utils/moneyUtils';
 import { ActionTitle } from '@apps/runway/components/ActionSection';
 import EffectPreview from '@apps/runway/components/EffectPreview';
+import ItemMark from '@apps/runway/components/ItemMark';
+import { MaskedText } from '@apps/runway/components/MaskedText';
 import NeedsALookRow from '@apps/runway/components/NeedsALookRow';
 import PriorityMark from '@apps/runway/components/PriorityMark';
 import {
+  BILL_WORDS,
   PRIORITIES,
   PRIORITIES_WORDS,
   PRIORITY_LABELS,
@@ -45,6 +50,7 @@ import {
   RUNWAY_SEARCH_THRESHOLD,
 } from '@apps/runway/constants';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
+import { getPartRows } from '@apps/runway/engine/priorities';
 import {
   applyMove,
   buildMoves,
@@ -63,8 +69,16 @@ import {
   type PreviewDay,
   type PreviewVersion,
 } from '@apps/runway/store/selectors/previewSelectors';
-import { selectHorizonVersionId } from '@apps/runway/store/selectors/runwaySelectors';
+import {
+  selectBills,
+  selectEnvelopes,
+  selectGoals,
+  selectHorizonItems,
+  selectHorizonVersionId,
+} from '@apps/runway/store/selectors/runwaySelectors';
 import type { OpenVersion, Priority } from '@apps/runway/types';
+import { describeBillRepeat } from '@apps/runway/utils/billText';
+import { describeFundingShort } from '@apps/runway/utils/fundingText';
 import { getLateBills } from '@apps/runway/utils/lookaheadText';
 import {
   describeReorder,
@@ -86,22 +100,37 @@ interface EditState {
   step: 'edit' | 'confirm';
 }
 
-/** The last saved order, kept so one Undo can write the previous ranks back. */
-interface SavedOrder {
-  restore: PriorityAssignment[];
-  /** What the save wrote, so Undo leaves alone an item changed again since. */
-  written: PriorityAssignment[];
-  summary: string;
-  detail: string;
-  movedIds: string[];
-  status: 'saved' | 'undoing' | 'restored';
-  error: string | null;
-}
-
 type RankedVersion = Extract<
   OpenVersion,
   { kind: 'bill' | 'envelope' | 'goal' | 'horizon' }
 >;
+
+/** Every row's level and place as the store holds them now, so an Undo tapped later leaves alone what changed since. */
+const getStoredRanks = (today: number) => {
+  const state = store.getState();
+  return new Map(
+    [
+      ...selectBills(state, today),
+      ...selectEnvelopes(state, today),
+      ...selectGoals(state, today),
+      ...selectHorizonItems(state, today),
+    ].flatMap(({ item, version: { payload } }) => [
+      [
+        item.id,
+        { tier: payload.priority, orderIndex: payload.orderIndex },
+      ] as const,
+      ...('funding' in payload
+        ? getPartRows(item.id, payload).map(
+            (part) =>
+              [
+                part.rowId,
+                { tier: part.tier, orderIndex: part.orderIndex },
+              ] as const,
+          )
+        : []),
+    ]),
+  );
+};
 
 const getBaseVersionIds = (
   moves: readonly { itemId: string; kind: string }[],
@@ -131,6 +160,9 @@ function PrioritiesScreen({ onClose }: PrioritiesScreenProps) {
   const today = todayAsUtcDate(useNow(60_000));
   const {
     isLoaded,
+    bills,
+    envelopes,
+    goals,
     comingDays,
     lookahead,
     shortDay,
@@ -146,7 +178,7 @@ function PrioritiesScreen({ onClose }: PrioritiesScreenProps) {
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [flashedIds, setFlashedIds] = useState<string[]>([]);
-  const [saved, setSaved] = useState<SavedOrder | null>(null);
+  const { addToast } = useToast();
   const isSavingRef = useRef(false);
   const confirmShownAtRef = useRef(0);
   const cutRef = useRef<HTMLParagraphElement | null>(null);
@@ -267,7 +299,6 @@ function PrioritiesScreen({ onClose }: PrioritiesScreenProps) {
     );
 
   const setWorking = (itemId: string, working: Tiers) => {
-    setSaved(null);
     setFlashedIds([itemId]);
     patchEdit((current) => ({
       ...current,
@@ -360,25 +391,28 @@ function PrioritiesScreen({ onClose }: PrioritiesScreenProps) {
         effectiveFrom: today,
         baseVersionIds: getBaseVersionIds(moves, today),
       });
-      setSaved({
-        restore: assignments.flatMap((assignment) => {
-          const before = itemById.get(assignment.itemId);
-          return before === undefined
-            ? []
-            : [
-                {
-                  itemId: before.itemId,
-                  tier: before.tier,
-                  orderIndex: before.orderIndex,
-                },
-              ];
-        }),
-        written: assignments,
-        summary,
-        detail: savedText,
-        movedIds: [...movedIds],
-        status: 'saved',
-        error: null,
+      const restore = assignments.flatMap((assignment) => {
+        const before = itemById.get(assignment.itemId);
+        return before === undefined
+          ? []
+          : [
+              {
+                itemId: before.itemId,
+                tier: before.tier,
+                orderIndex: before.orderIndex,
+              },
+            ];
+      });
+      const written = assignments;
+      addToast({
+        title: PRIORITIES_WORDS.savedBar,
+        description: savedText,
+        type: 'success',
+        duration: UNDO_WINDOW_MS,
+        action: {
+          label: PRIORITIES_WORDS.undo,
+          onClick: () => void undo(user.uid, restore, written, summary),
+        },
       });
       setFlashedIds([...movedIds]);
       setEdit(null);
@@ -396,48 +430,46 @@ function PrioritiesScreen({ onClose }: PrioritiesScreenProps) {
     void save();
   };
 
-  const undo = async () => {
-    if (isSavingRef.current || !user || saved === null) return;
-    if (saved.status !== 'saved') return;
-    const restore = saved.restore.filter(({ itemId }) => {
-      const now = itemById.get(itemId);
-      const written = saved.written.find((entry) => entry.itemId === itemId);
+  const undo = async (
+    uid: string,
+    restore: readonly PriorityAssignment[],
+    written: readonly PriorityAssignment[],
+    savedSummary: string,
+  ) => {
+    const ranks = getStoredRanks(today);
+    const unchanged = restore.filter(({ itemId }) => {
+      const now = ranks.get(itemId);
+      const wrote = written.find((entry) => entry.itemId === itemId);
       return (
         now !== undefined &&
-        written !== undefined &&
-        now.tier === written.tier &&
-        now.orderIndex === written.orderIndex
+        wrote !== undefined &&
+        now.tier === wrote.tier &&
+        now.orderIndex === wrote.orderIndex
       );
     });
-    if (restore.length === 0) {
-      setSaved({ ...saved, error: PRIORITIES_WORDS.undoStale });
+    if (unchanged.length === 0) {
+      addToast({ title: PRIORITIES_WORDS.undoStale, type: 'info' });
       return;
     }
-    isSavingRef.current = true;
-    setSaved({ ...saved, status: 'undoing', error: null });
     try {
-      const encryption = await getRunwayEncryption(user.uid);
+      const encryption = await getRunwayEncryption(uid);
       const moves = buildMoves(
-        restore,
+        unchanged,
         store.getState().runway.versions as RankedVersion[],
         today,
       );
-      await reorderItems(user.uid, encryption, {
+      await reorderItems(uid, encryption, {
         moves,
-        summary: PRIORITIES_WORDS.undid(saved.summary),
+        summary: PRIORITIES_WORDS.undid(savedSummary),
         effectiveFrom: today,
         baseVersionIds: getBaseVersionIds(moves, today),
       });
-      setSaved({ ...saved, status: 'restored', error: null });
-      setFlashedIds(saved.movedIds);
+      addToast({ title: PRIORITIES_WORDS.restored, type: 'success' });
     } catch (undoError) {
-      setSaved({
-        ...saved,
-        status: 'saved',
-        error: getErrorMessage(undoError, PRIORITIES_WORDS.undoFailed),
+      addToast({
+        title: getErrorMessage(undoError, PRIORITIES_WORDS.undoFailed),
+        type: 'error',
       });
-    } finally {
-      isSavingRef.current = false;
     }
   };
 
@@ -534,6 +566,35 @@ function PrioritiesScreen({ onClose }: PrioritiesScreenProps) {
     },
   );
 
+  /** What a row is set to get, or a bill's amount; an event has no one figure. */
+  const getGets = (rowId: string) => {
+    const itemId = rows.get(rowId)?.itemId ?? rowId;
+    const bill = bills.find(({ item }) => item.id === itemId)?.version.payload;
+    if (bill) {
+      const { amount, timing } = bill;
+      const figure =
+        amount.lowCents === amount.highCents
+          ? formatCentsShort(amount.highCents)
+          : `${formatCentsShort(amount.lowCents)}–${formatCentsShort(amount.highCents)}`;
+      return timing.schedule.kind === 'once'
+        ? `${figure} ${BILL_WORDS.once}`
+        : `${figure} · ${describeBillRepeat(timing.schedule)}`;
+    }
+    const funded = [...envelopes, ...goals].find(
+      ({ item }) => item.id === itemId,
+    )?.version.payload;
+    if (!funded) return null;
+    const parts = getPartRows(itemId, funded);
+    const part = parts.find((entry) => entry.rowId === rowId);
+    if (parts.length === 0) return describeFundingShort(funded.funding);
+    return describeFundingShort({
+      ...funded.funding,
+      amount: part
+        ? { kind: 'exact', cents: part.cents }
+        : funded.funding.amount,
+    });
+  };
+
   const renderRow = ({ id }: { id: string }) => {
     const item = itemById.get(id);
     const isCut =
@@ -551,6 +612,7 @@ function PrioritiesScreen({ onClose }: PrioritiesScreenProps) {
         {isCut ? (
           <p
             ref={cutRef}
+            data-cut
             className='flex scroll-mt-24 flex-wrap items-center gap-x-1.5 py-1 text-[13px] text-(--runway-warning-ink)'
           >
             <TriangleAlert
@@ -569,8 +631,16 @@ function PrioritiesScreen({ onClose }: PrioritiesScreenProps) {
             flashedIds.includes(id) ? 'bg-accent' : 'bg-(--color-card)',
           )}
         >
-          <span className='min-w-0 flex-1 text-sm font-medium break-words'>
-            {nameOf(id)}
+          <ItemMark itemId={rows.get(id)?.itemId ?? id} name={nameOf(id)} />
+          <span className='min-w-0 flex-1'>
+            <span className='block text-sm font-medium break-words'>
+              {nameOf(id)}
+            </span>
+            {getGets(id) !== null && (
+              <span className='text-muted-foreground block text-xs'>
+                <MaskedText>{getGets(id) as string}</MaskedText>
+              </span>
+            )}
           </span>
           {item && !isMovable(item) && (
             <span className='text-muted-foreground flex shrink-0 items-center gap-1 text-xs'>
@@ -623,6 +693,8 @@ function PrioritiesScreen({ onClose }: PrioritiesScreenProps) {
           handleLabel={PRIORITIES_WORDS.handle}
           handleSide='start'
           isPlain
+          // The grip stays beside its card, never beside the warning line drawn above it.
+          className='[&_[data-reorder-row]:has([data-cut])>[data-reorder-handle]]:mb-1.5 [&_[data-reorder-row]:has([data-cut])>[data-reorder-handle]]:self-end'
         />
         {isSearching && groups.length === 0 && (
           <p className='text-muted-foreground text-sm'>
@@ -763,45 +835,6 @@ function PrioritiesScreen({ onClose }: PrioritiesScreenProps) {
                 >
                   {PRIORITIES_WORDS.save}
                 </Button>
-              }
-            />
-          </div>
-        )}
-        {!isDirty && saved !== null && (
-          <div className={PINNED_FOOTER_CLASS}>
-            <ModalFooterActions
-              note={
-                saved.error ?? (
-                  <span className='[@media(max-height:500px)]:hidden'>
-                    {saved.status === 'restored' ? null : saved.detail}
-                  </span>
-                )
-              }
-              leftActions={
-                <span
-                  className='flex min-h-10 items-center text-sm font-medium'
-                  role='status'
-                >
-                  {saved.status === 'restored'
-                    ? PRIORITIES_WORDS.restored
-                    : PRIORITIES_WORDS.savedBar}
-                </span>
-              }
-              rightActions={
-                saved.status === 'restored' ? null : (
-                  <span className='flex justify-end'>
-                    <Button
-                      type='button'
-                      variant='secondary'
-                      className='px-5 whitespace-nowrap'
-                      loading={saved.status === 'undoing'}
-                      disabled={saved.status === 'undoing'}
-                      onClick={() => void undo()}
-                    >
-                      {PRIORITIES_WORDS.undo}
-                    </Button>
-                  </span>
-                )
               }
             />
           </div>

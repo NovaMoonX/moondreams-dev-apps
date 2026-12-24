@@ -5,6 +5,7 @@ import { ArrowUpDown, Info, ListOrdered, Loader } from 'lucide-react';
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 
 import EmptyCard from '@/components/EmptyCard';
+import FoldedSection from '@/components/FoldedSection';
 import LazyMount from '@/components/LazyMount';
 import SearchInput from '@/components/SearchInput';
 import SensitiveValue from '@/components/SensitiveValue';
@@ -33,7 +34,9 @@ import {
   PRIORITY_MEANINGS,
 } from '@apps/runway/constants';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
+import { isEnvelopeFull } from '@apps/runway/engine/convertItem';
 import { getPartRows } from '@apps/runway/engine/priorities';
+import { useNotBegunIds } from '@apps/runway/hooks/useGroupFigures';
 import { useGoalPaces } from '@apps/runway/hooks/useGoalPaces';
 import { usePriorityMonthly } from '@apps/runway/hooks/usePlanOverview';
 import {
@@ -45,6 +48,7 @@ import { selectBalances } from '@apps/runway/store/selectors/billCoverSelectors'
 import {
   selectHeldByItem,
   selectPairedBy,
+  selectRefillWaitingIds,
   selectStance,
 } from '@apps/runway/store/selectors/runwaySelectors';
 import type {
@@ -55,6 +59,7 @@ import type {
 } from '@apps/runway/types';
 import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
 import { getBillStartsOn, isUndatedBill } from '@apps/runway/utils/billText';
+import { isIdleItem } from '@apps/runway/utils/changeText';
 import { describePairedBy } from '@apps/runway/utils/fundingText';
 
 const ROWS_PER_CHUNK = 12;
@@ -129,6 +134,8 @@ function ByPriorityView() {
   const stance = useAppSelector(selectStance);
   const versions = useAppSelector((state) => state.runway.versions);
   const paces = useGoalPaces(today);
+  const notBegun = useNotBegunIds(today);
+  const waitingIds = useAppSelector(selectRefillWaitingIds);
   const [query, setQuery] = useState('');
   const [openBillId, setOpenBillId] = useState<string | null>(null);
 
@@ -158,6 +165,26 @@ function ByPriorityView() {
     if (isUndatedBill(bill.version.payload)) return true;
     if (getLateLine(billId) !== null) return true;
     return getBillShort(billId, facts) !== null;
+  };
+
+  /** Starts later, full, completed or not being saved for. */
+  const isIdle = ({ itemId, kind }: PriorityRow) => {
+    if (notBegun.has(itemId)) return true;
+    if (kind === 'goal')
+      return (
+        paceById.get(itemId)?.isComplete === true ||
+        isIdleItem(goalById.get(itemId)?.version.payload)
+      );
+    const envelope = envelopeById.get(itemId)?.version.payload;
+    return (
+      envelope !== undefined &&
+      (isIdleItem(envelope) ||
+        isEnvelopeFull(
+          envelope.maxCents,
+          heldByItem[itemId] ?? 0,
+          waitingIds.has(itemId),
+        ))
+    );
   };
 
   const isNoted = (row: PriorityRow) =>
@@ -256,17 +283,24 @@ function ByPriorityView() {
   const total = rows.size;
   const hasSearch = total >= SEARCH_FROM;
   const needle = hasSearch ? query.trim().toLowerCase() : '';
+  const isFound = (row: PriorityRow) =>
+    !needle || row.name.toLowerCase().includes(needle);
   const lanes = order.sections.map((section) => {
-    const all = section.items.flatMap((item) => rows.get(item.itemId) ?? []);
+    const all = section.items
+      .flatMap((item) => rows.get(item.itemId) ?? [])
+      .filter((row) => !isIdle(row));
     return {
       tier: section.tier,
       notes: all.filter((row) => row.rowId === row.itemId && isNoted(row))
         .length,
-      shown: needle
-        ? all.filter((row) => row.name.toLowerCase().includes(needle))
-        : all,
+      shown: all.filter(isFound),
     };
   });
+  const idleRows = order.sections
+    .flatMap((section) =>
+      section.items.flatMap((item) => rows.get(item.itemId) ?? []),
+    )
+    .filter((row) => isIdle(row) && isFound(row));
   const openBill = openBillId === null ? undefined : billById.get(openBillId);
 
   if (!isLoaded) {
@@ -303,6 +337,17 @@ function ByPriorityView() {
         <Info className='mt-0.5 h-4 w-4 shrink-0' aria-hidden='true' />
         <span>{BY_PRIORITY_WORDS.lightPay}</span>
       </p>
+      {total > 1 && (
+        <Button
+          type='button'
+          variant='secondary'
+          className='w-full gap-2'
+          onClick={() => void openMoreEntry('priorities')}
+        >
+          <ArrowUpDown className='h-4 w-4' aria-hidden='true' />
+          {BY_PRIORITY_WORDS.change}
+        </Button>
+      )}
       {hasSearch && (
         <SearchInput
           value={query}
@@ -376,21 +421,29 @@ function ByPriorityView() {
             </div>
           </section>
         ))}
-      {needle && lanes.every((lane) => lane.shown.length === 0) && (
-        <p className='text-muted-foreground text-sm'>
-          {PRIORITIES_WORDS.noMatch}
-        </p>
-      )}
-      {total > 1 && (
-        <Button
-          type='button'
-          variant='secondary'
-          className='w-full gap-2'
-          onClick={() => void openMoreEntry('priorities')}
+      {needle &&
+        idleRows.length === 0 &&
+        lanes.every((lane) => lane.shown.length === 0) && (
+          <p className='text-muted-foreground text-sm'>
+            {PRIORITIES_WORDS.noMatch}
+          </p>
+        )}
+      {idleRows.length > 0 && (
+        <FoldedSection
+          key={needle ? 'found' : 'all'}
+          label={BY_PRIORITY_WORDS.idle}
+          count={idleRows.length}
+          isInitiallyOpen={needle !== ''}
         >
-          <ArrowUpDown className='h-4 w-4' aria-hidden='true' />
-          {BY_PRIORITY_WORDS.change}
-        </Button>
+          <div className='border-border bg-card divide-border divide-y rounded-2xl border'>
+            {idleRows.map((row) => (
+              <ul key={row.rowId}>
+                {renderRow(row)}
+                {getNote(row)}
+              </ul>
+            ))}
+          </div>
+        </FoldedSection>
       )}
       {openBill && (
         <BillSheet

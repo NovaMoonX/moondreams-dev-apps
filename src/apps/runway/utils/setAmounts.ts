@@ -7,6 +7,7 @@ import type {
   EnvelopeSealed,
   GoalSealed,
   OpenVersion,
+  Priority,
 } from '@apps/runway/types';
 
 export interface AmountPlace {
@@ -250,6 +251,34 @@ export const splitShortPlaces = <T extends PlannedPlace>(
     .filter((place) => place.givenCents < place.plannedCents)
     .map((place) => place.name),
 });
+
+/** What each place is suggested to give: Wants first, then Shoulds, the lowest ranked first; a Must is never picked. */
+export const suggestByPriority = (
+  places: readonly {
+    id: string;
+    hasCents: Cents;
+    priority: Priority;
+    orderIndex: number;
+  }[],
+  need: Cents,
+): Amounts =>
+  [...places]
+    .filter(({ priority }) => priority !== 'must')
+    .sort(
+      (a, b) =>
+        Number(a.priority !== 'want') - Number(b.priority !== 'want') ||
+        b.orderIndex - a.orderIndex,
+    )
+    .reduce<{ amounts: Amounts; left: Cents }>(
+      (acc, place) => {
+        const take = Math.min(place.hasCents, acc.left);
+        return {
+          amounts: { ...acc.amounts, [place.id]: take },
+          left: acc.left - take,
+        };
+      },
+      { amounts: {}, left: Math.max(0, need) },
+    ).amounts;
 
 export const lowerByTake = (plannedCents: Cents, take: Cents): Cents =>
   Math.max(0, plannedCents - take);

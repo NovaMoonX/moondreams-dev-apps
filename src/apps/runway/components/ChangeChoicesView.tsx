@@ -10,16 +10,7 @@ import SetAmountsView from '@apps/runway/components/SetAmountsView';
 import { CHANGE_GIVES_WORDS as WORDS } from '@apps/runway/constants';
 import type { ChangeChoices } from '@apps/runway/forms/useChangeChoices';
 
-interface ChangeChoicesViewProps {
-  choices: ChangeChoices;
-  /** Off where the sentence and rows that already say each take are in view. */
-  isTakeSaid?: boolean;
-}
-
-function ChangeChoicesView({
-  choices,
-  isTakeSaid = false,
-}: ChangeChoicesViewProps) {
+function ChangeChoicesView({ choices }: { choices: ChangeChoices }) {
   const { isHidden } = useValuesHidden();
   const [isSetting, setIsSetting] = useState(false);
   const { elsewhere, takes, goalsBehind, goalPicks } = choices;
@@ -48,15 +39,6 @@ function ChangeChoicesView({
             </Button>
           )}
         </div>
-      )}
-      {isTakeSaid && !isHidden && choices.takeLines.length > 0 && (
-        <p className='text-muted-foreground'>
-          {WORDS.taking(
-            choices.takeLines.map(
-              ({ name, cents }) => `${formatCentsShort(cents)} from ${name}`,
-            ),
-          )}
-        </p>
       )}
       {choices.lapsedNames.length > 0 && (
         <p role='status'>{WORDS.lapsed(choices.lapsedNames)}</p>

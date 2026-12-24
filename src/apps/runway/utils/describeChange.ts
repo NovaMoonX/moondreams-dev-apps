@@ -18,6 +18,8 @@ export interface ChangedPay {
   kind: 'changed' | 'added' | 'removed';
   effect: DayEffect;
   names: Record<string, { name: string }>;
+  /** Goals that ask this pay for nothing because they hold their target by then. */
+  fullIds?: readonly string[];
 }
 
 export interface ChangedItem {
@@ -167,6 +169,16 @@ const findLine = (pay: ChangedPay, itemId: string) => {
       };
 };
 
+/** How much shorter the item itself comes on a pay, whether or not its money moved. */
+const getShorter = ({ effect }: ChangedPay, itemId: string): Cents =>
+  [...effect.lines, ...effect.shortened]
+    .filter((entry) => entry.itemId === itemId)
+    .reduce(
+      (sum, entry) =>
+        sum + (entry.afterShortCents ?? 0) - (entry.beforeShortCents ?? 0),
+      0,
+    );
+
 const toRows = (
   pay: ChangedPay,
   items: DescribeChangeInput['items'],
@@ -249,7 +261,11 @@ export function describeGives({
         ? findLine(pay, subject.itemId) !== null ||
           getShort(pay, items, subject.itemId) > 0
         : isPayMoved(pay),
-    ) ?? changed[0];
+    ) ??
+    changed.find(
+      (pay) => subject !== null && getShorter(pay, subject.itemId) !== 0,
+    ) ??
+    changed[0];
   const date = formatDateOrdinalUTC(first.on);
   const isOnePay = scope.kind === 'onePay';
   const billShortCents = Object.entries(standing?.bills ?? {}).reduce(
@@ -278,7 +294,26 @@ export function describeGives({
     (row) => !isSubjectRow(row) && row.afterCents > row.beforeCents,
   );
   const isLead = (row: GiveRow) => !!leadIds?.has(row.id);
+  // A bill is short by its due day, so one pay's share never names it.
+  const shorter =
+    subject && ownDelta === 0 && !items[subject.itemId]?.isBill
+      ? getShorter(first, subject.itemId)
+      : 0;
+  const shortRows = first.effect.shortened.flatMap((entry): GiveRow[] =>
+    shorter > 0 && entry.itemId === subject?.itemId
+      ? [
+          {
+            id: entry.key,
+            name: first.names[entry.key]?.name ?? subject.name,
+            note: WORDS.stillShort(money(entry.afterShortCents)),
+            beforeCents: entry.putInCents,
+            afterCents: entry.putInCents,
+          },
+        ]
+      : [],
+  );
   const listed = [
+    ...shortRows,
     ...rows.filter(isSubjectRow).map((row) => ({ ...row, note: null })),
     ...[...givers, ...(ownDelta > 0 ? [] : gainers)].sort(
       (a, b) => Number(isLead(b)) - Number(isLead(a)),
@@ -293,6 +328,19 @@ export function describeGives({
         ? WORDS.onePayIs(date, figure, delta, payDelta > 0)
         : WORDS.payIs(date, figure, delta, payDelta > 0);
     }
+    if (subject !== null && shorter !== 0)
+      return shorter > 0
+        ? WORDS.cantGet(
+            subject.name,
+            money(shorter),
+            date,
+            first.effect.shortened.some(
+              (entry) =>
+                entry.itemId === subject.itemId &&
+                (entry.putInCents > 0 || (entry.beforeShortCents ?? 0) > 0),
+            ),
+          )
+        : WORDS.asksNoMore(subject.name, money(-shorter), date);
     if (subject === null || own === null || ownDelta === 0)
       return WORDS.split(date);
     if (own.beforeCents === 0)
@@ -303,6 +351,8 @@ export function describeGives({
         isOnePay,
         every,
       );
+    if (own.afterCents === 0 && first.fullIds?.includes(subject.itemId))
+      return WORDS.full(subject.name, date, money(own.beforeCents), every);
     if (own.afterCents === 0)
       return WORDS.stops(
         subject.name,
@@ -321,7 +371,9 @@ export function describeGives({
     );
   };
   const getRest = () => {
-    if (shortCents > 0) return WORDS.short(money(shortCents));
+    // The lead already gave this figure.
+    if (shortCents > 0 && shortCents !== shorter)
+      return WORDS.short(money(shortCents));
     if (givers.length > 0)
       return WORDS.from(listNames(givers.map((row) => row.name)));
     if (gainers.length > 0 && ownDelta <= 0)
@@ -346,7 +398,8 @@ export function describeGives({
 
   const getPayCells = (pay: ChangedPay) => {
     const lines = toRows(pay, items);
-    const describe = (row: GiveRow) => `${row.name} ${money(row.afterCents)}`;
+    const describe = (row: GiveRow) =>
+      `${row.name} ${money(row.beforeCents)} → ${money(row.afterCents)}`;
     const mine = subject
       ? lines.find((row) =>
           pay.effect.lines.some(

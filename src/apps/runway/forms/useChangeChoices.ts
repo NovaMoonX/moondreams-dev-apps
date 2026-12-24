@@ -30,6 +30,7 @@ import { isSavingFor } from '@apps/runway/engine/pace';
 import {
   planSideStretches,
   splitShortPlaces,
+  suggestByPriority,
   splitTakes,
 } from '@apps/runway/utils/setAmounts';
 
@@ -135,16 +136,22 @@ export function useChangeChoices({
           ),
         0,
       );
+    // Free to Spend takes its part of a smaller pay, which leaves that much less to find.
     const need =
       kind === 'payLine'
-        ? first.effect.moneyBeforeCents - first.effect.moneyAfterCents
+        ? first.effect.moneyBeforeCents -
+          first.effect.moneyAfterCents -
+          Math.max(
+            0,
+            first.effect.freeBeforeCents - first.effect.freeAfterCents,
+          )
         : sum(itemId, 'afterCents') - sum(itemId, 'beforeCents') + short;
     const listed = [
       ...envelopes,
       ...goals.filter(({ version }) => isSavingFor(version.payload)),
     ].flatMap(({ item, version }) => {
       // The amount planned on the day the change starts, not today's.
-      const { funding, name, priority } =
+      const { funding, name, priority, orderIndex } =
         getVersionStretches<
           (typeof versions)[number] & { payload: EnvelopeSealed },
           EnvelopeSealed
@@ -168,16 +175,22 @@ export function useChangeChoices({
               plannedCents: funding.amount.cents,
               givenCents: first.givenBefore[item.id] ?? 0,
               floor: 0,
-              suggestedCents: Math.max(
-                0,
-                sum(item.id, 'beforeCents') - sum(item.id, 'afterCents'),
-              ),
+              priority,
+              orderIndex,
               isEssential: priority === 'must',
             },
           ];
     });
     const { offered, leftOut } = splitShortPlaces(listed);
-    return { need: Math.max(0, need), places: offered, leftOut };
+    const suggested = suggestByPriority(offered, need);
+    return {
+      need: Math.max(0, need),
+      places: offered.map((place) => ({
+        ...place,
+        suggestedCents: suggested[place.id] ?? 0,
+      })),
+      leftOut,
+    };
   };
 
   const elsewhere = listElsewhere();
@@ -302,10 +315,6 @@ export function useChangeChoices({
     goalsBehind,
     goalPicks: active.goals,
     takes,
-    takeLines: Object.entries(takes).map(([id, cents]) => ({
-      name: nameOf(id),
-      cents,
-    })),
     lapsedNames: [...new Set(lapsed)].map(nameOf),
     elsewhere,
     sideEdits,

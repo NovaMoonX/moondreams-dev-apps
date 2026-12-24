@@ -1,3 +1,7 @@
+import { toAddedChange } from '@apps/runway/store/selectors/previewSelectors';
+import { generateUuid } from '@/utils/idUtils';
+import EffectPreview from '@apps/runway/components/EffectPreview';
+import AvailableAmountChip from '@/components/AvailableAmountChip';
 import { useMemo, useState } from 'react';
 
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
@@ -460,12 +464,21 @@ function GoalFormBody({
   };
   const getAmountHint = (data: FundingFormData) => {
     const suggestion = getSuggestion(data);
-    return suggestion === null || date === null
-      ? null
-      : suggestion.text(
-          formatCents(suggestion.cents),
-          formatDateOrdinalUTC(date),
-        );
+    if (suggestion === null || date === null) return null;
+    const text = suggestion.text(
+      formatCents(suggestion.cents),
+      formatDateOrdinalUTC(date),
+    );
+    const filled = centsToInputValue(suggestion.cents);
+    return data.mode === 'exact' && data.amount === filled ? (
+      text
+    ) : (
+      <AvailableAmountChip
+        onClick={() => set({ mode: 'exact', amount: filled })}
+      >
+        {text}
+      </AvailableAmountChip>
+    );
   };
   const getNoDateLine = () => {
     const funding = buildFundingRule(formData, {
@@ -496,6 +509,7 @@ function GoalFormBody({
       summaryLabel: FORM_FLOW_WORDS.name,
       summaryValue: formData.name.trim(),
       isAnswered: formData.name.trim() !== '',
+      blocker: formData.name.trim() === '' ? FORM_FLOW_WORDS.needsName : null,
       render: () => (
         <div className='space-y-4'>
           <Input
@@ -532,7 +546,10 @@ function GoalFormBody({
       summaryValue:
         targetCents !== null && targetCents > 0 ? formatCents(targetCents) : '',
       isAnswered: targetCents !== null && targetCents > 0,
-      blocker: formData.target.trim() === '' ? null : FORM_FLOW_WORDS.badAmount,
+      blocker:
+        formData.target.trim() === ''
+          ? FORM_FLOW_WORDS.needsAmount
+          : FORM_FLOW_WORDS.badAmount,
       render: () => (
         <AmountField
           isHero
@@ -823,6 +840,18 @@ function GoalFormBody({
   };
 
   const candidate = blocker === null ? buildGoal(formData) : null;
+  const [addedId] = useState(() => generateUuid());
+  const addedJson =
+    !editing && !draft && candidate
+      ? toAddedChange(
+          addedId,
+          'goal',
+          candidate,
+          startsOn ?? today,
+          today,
+          currentCents,
+        )
+      : null;
   const flow = useChangeFlow({
     itemId: editing?.itemId ?? '',
     kind: 'goal',
@@ -1022,6 +1051,9 @@ function GoalFormBody({
                 )}
                 <QuestionFlow flow={questions} />
               </>
+            )}
+            {addedJson !== null && !isAsking && (
+              <EffectPreview changeJson={addedJson} emptyText='' />
             )}
             {!(isQuick && quickStep) && !page && changeSection}
             {subpage === undefined && (

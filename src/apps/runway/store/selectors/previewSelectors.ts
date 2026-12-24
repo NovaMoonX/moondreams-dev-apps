@@ -375,6 +375,38 @@ const withBrought = (
                 },
         };
 
+/** A bill, envelope or goal not saved yet, as the preview layers it over the plan; dates and ids only, nothing is written. */
+export const toAddedChange = (
+  id: string,
+  kind: 'bill' | 'envelope' | 'goal',
+  payload: PreviewVersion['payload'],
+  from: number,
+  today: number,
+  heldCents: number,
+): string =>
+  JSON.stringify({
+    kind: 'addItem',
+    item: {
+      id,
+      kind,
+      parentId: null,
+      createdAt: today,
+      endedAt: null,
+      archivedAt: null,
+      heldReleasedOn: null,
+      becameItemId: null,
+    },
+    version: {
+      itemId: id,
+      kind,
+      effectiveFrom: from,
+      effectiveUntil: null,
+      changeId: 'what-if',
+      payload,
+    },
+    heldCents,
+  });
+
 export interface PreviewDay {
   dayKey: string;
   on: number;
@@ -386,6 +418,8 @@ export interface PreviewDay {
   givenBefore: Record<string, number>;
   /** Names for the lines, by item id. */
   names: Record<string, { name: string; emoji: string | null }>;
+  /** Goals that ask this pay for nothing because they hold their target by then. */
+  fullIds?: string[];
 }
 
 const emptyEffect = (
@@ -448,6 +482,10 @@ export function previewChange(
       a.on - b.on || (a.dayKey < b.dayKey ? -1 : a.dayKey > b.dayKey ? 1 : 0),
   );
 
+  const goalIds = new Set(
+    layered.items.filter((item) => item.kind === 'goal').map(({ id }) => id),
+  );
+
   const effectOf = (day: (typeof ordered)[number]): PreviewDay[] => {
     const before = draftOf(real, day.dayKey);
     const after = draftOf(layered, day.dayKey);
@@ -467,6 +505,17 @@ export function previewChange(
     );
     if (before && after) {
       const effect = compareDrafts(before.draft, after.draft);
+      // A set amount every pay is cut to nothing only by a target already met.
+      const fullIds = after.draft.lines
+        .filter(
+          (line) =>
+            goalIds.has(line.itemId) &&
+            line.reason.cadence === 'everyIncomeDay' &&
+            line.ask.kind === 'exact' &&
+            line.demandCents === 0 &&
+            line.shortBy === 0,
+        )
+        .map((line) => line.itemId);
       return effect
         ? [
             {
@@ -477,6 +526,7 @@ export function previewChange(
               effect,
               givenBefore,
               names,
+              fullIds,
             },
           ]
         : [];

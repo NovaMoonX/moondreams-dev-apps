@@ -88,17 +88,24 @@ function SetAmountsView({
     change(id, parseMoneyToCents(text) ?? 0);
   };
 
-  const getStatusLine = () =>
-    status.canUse
-      ? SET_AMOUNTS_WORDS.covered(
+  const getStatusLine = () => {
+    if (!status.canUse)
+      return SET_AMOUNTS_WORDS.found(
+        formatCentsShort(status.found),
+        formatCentsShort(status.target),
+        formatCentsShort(status.toGo),
+      );
+    return status.found < need
+      ? SET_AMOUNTS_WORDS.partly(
           formatCentsShort(status.found),
-          formatCentsShort(status.target),
+          formatCentsShort(need),
+          formatCentsShort(need - status.found),
         )
-      : SET_AMOUNTS_WORDS.found(
+      : SET_AMOUNTS_WORDS.covered(
           formatCentsShort(status.found),
-          formatCentsShort(status.target),
-          formatCentsShort(status.toGo),
+          formatCentsShort(need),
         );
+  };
 
   const getNote = () => {
     if (status.target === 0) return SET_AMOUNTS_WORDS.nothingToUse;

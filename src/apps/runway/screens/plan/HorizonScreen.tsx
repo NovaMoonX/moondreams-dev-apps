@@ -41,10 +41,19 @@ import {
 } from '@apps/runway/store/selectors/runwaySelectors';
 import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
 
-function ShortReasons({ today }: { today: number }) {
-  const shorts = useShortItems(today);
+function ShortReasons({
+  today,
+  itemIds,
+}: {
+  today: number;
+  itemIds: readonly string[];
+}) {
+  const shorts = useShortItems(today).filter(({ itemId }) =>
+    itemIds.includes(itemId),
+  );
   const mask = useMaskedText();
   const [isOpen, setIsOpen] = useState(false);
+  if (shorts.length === 0) return null;
   return (
     <>
       <BehindTheScenesRow
@@ -189,7 +198,7 @@ function HorizonScreen() {
     <div className='space-y-4'>
       <SectionHeader title={HORIZON_WORDS.title} />
       {getBody()}
-      <ShortReasons today={today} />
+      <ShortReasons today={today} itemIds={items.map(({ item }) => item.id)} />
       <FloatingAction
         label={HORIZON_WORDS.addLabel}
         icon={<CalendarClock className='h-5 w-5' aria-hidden='true' />}

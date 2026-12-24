@@ -1192,6 +1192,8 @@ export const SET_AMOUNTS_WORDS = {
   wasNow: (was: string, now: string) => `${was} → ${now}`,
   wasNowPerPay: (was: string, now: string) => `${was} → ${now} each pay`,
   covered: (found: string, need: string) => `Covered: ${found} of ${need}`,
+  partly: (found: string, need: string, left: string) =>
+    `${found} of ${need} found · ${left} stays short`,
   found: (found: string, need: string, toGo: string) =>
     `${found} of ${need} found · ${toGo} to go`,
   toGo: (toGo: string) => `${toGo} still to find.`,
@@ -1423,6 +1425,8 @@ export const MAX_PREVIEW_DAYS = 26;
 export const MAX_CHANGE_DAYS_AHEAD = 3600;
 
 export const CHANGE_WORDS = {
+  savesOnline: 'Saves when you’re back online.',
+  keepOpen: 'Keep this open until then.',
   savedButStale: 'Saved. Some per-pay changes are still on.',
   changedWhileReviewing: 'Changed somewhere else. Check it, then save again.',
   fromHeading: 'From',
@@ -4246,6 +4250,8 @@ export const HORIZON_WARN_DAYS = 30;
 
 /** The words of the one-question-at-a-time forms and their hero amounts. */
 export const FORM_FLOW_WORDS = {
+  needsName: 'Give it a name.',
+  needsAmount: 'Type an amount.',
   useTitle: 'How should the plan use it?',
   useLabel: 'How the plan uses it',
   usePlan: 'Plan with it',
@@ -4447,7 +4453,8 @@ export const ITEM_TILE_WORDS = {
   more: 'More',
   moreSub: (names: readonly string[], stop: string | null) => {
     const shown = [...names.slice(0, stop === null ? 3 : 2)];
-    const text = formatList(stop === null ? shown : [...shown, stop]);
+    const text =
+      stop === null ? formatList(shown) : [...shown, stop].join(', ');
     return text.charAt(0).toUpperCase() + text.slice(1);
   },
   moreHorizon: 'Horizon',
@@ -4460,8 +4467,8 @@ export const ITEM_TILE_WORDS = {
   moreToEvent: 'making it an event',
   morePin: 'pin',
   moreForget: 'what it learned',
-  moreStop: 'ending it',
-  moreArchive: 'archiving',
+  moreStop: 'end it',
+  moreArchive: 'archive it',
   moreSetAmount: 'set amount',
   moreMove: 'move money',
   moreSetAside: 'set aside',
@@ -4479,11 +4486,6 @@ export const ITEM_QUICK_WORDS = {
   horizonSub: 'When you know what it will cost',
   pause: 'Pause it',
   pauseBillSub: 'For a month or more',
-  editMore: {
-    envelope: 'Edit name, emoji, limit and more',
-    bill: 'Edit name, due date and more',
-    goal: 'Edit target, date and more',
-  },
 } as const;
 
 export const FROM_SPEND_WORDS = {
@@ -4600,7 +4602,7 @@ export const DELETE_WORDS = {
   toFree: 'Deleting it moves that money to Free\u00a0to\u00a0Spend.',
   billHolds: (name: string, amount: string) =>
     `${name} has ${amount} set aside. Deleting it moves that money to Free\u00a0to\u00a0Spend.`,
-  eachPay: (funding: string) => `It stops getting ${funding}.`,
+  eachPay: (funding: string) => `It was set to get ${funding}.`,
   nothing: (name: string) => `${name} holds no money.`,
   purchases: (name: string) =>
     `Its purchases stay in Spend, still marked ${name}.`,
@@ -4644,7 +4646,7 @@ export const ITEM_SHEET_R2_WORDS = {
   comesFromFree: (amount: string) => `${amount} comes from Free to Spend`,
   takes: (sources: string) => `Takes ${sources}`,
   leavingOver: (text: string, amount: string, endsOnName: boolean) =>
-    `${text}, leaving ${endsOnName ? 'it' : 'Free to Spend'} ${amount} over`,
+    `${text}, ${endsOnName ? 'which' : 'so Free to Spend'} would be ${amount} over`,
   ifPaidToday: (sources: string) => `If paid today, ${sources}`,
   otherPayments: (amount: string) => `${amount} from other payments`,
   otherPlaces: (amount: string) => `${amount} from other places`,
@@ -5002,6 +5004,7 @@ export const PLAN_VIEW_EMOJI = {
 export const BY_PRIORITY_WORDS = {
   lightPay: 'When a pay is light, the fun stuff gives first.',
   change: 'Change what comes first',
+  idle: 'Not getting money now',
   addBill: 'Add a bill',
 } as const;
 
@@ -8238,6 +8241,13 @@ export const CHANGE_GIVES_WORDS = {
     isOnePay
       ? `${name} gets nothing on ${on} only, ${amount} less.`
       : `${name} stops from ${on}, ${amount} back ${every}.`,
+  cantGet: (name: string, amount: string, on: string, hasSome: boolean) =>
+    `${name} can’t get ${amount}${hasSome ? ' more' : ''} on ${on}.`,
+  asksNoMore: (name: string, amount: string, on: string) =>
+    `${name} stops asking for ${amount} from ${on}.`,
+  stillShort: (amount: string) => `${amount} short`,
+  full: (name: string, on: string, amount: string, every: string) =>
+    `${name} is fully saved by ${on}, ${amount} back ${every}.`,
   every: {
     pay: 'each pay',
     every2: 'every other pay',
@@ -8290,7 +8300,6 @@ export const CHANGE_GIVES_WORDS = {
   letWait: 'Let it wait',
   letWaitDetail: (amount: string, every: string) =>
     `It gets ${amount} less ${every}`,
-  taking: (parts: readonly string[]) => `Taking ${parts.join(', ')} each pay.`,
   lapsed: (names: readonly string[]) =>
     names.length === 1
       ? `With these dates, your choice for ${names[0]} no longer applies.`

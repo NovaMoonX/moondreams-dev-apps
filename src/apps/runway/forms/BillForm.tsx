@@ -1,3 +1,4 @@
+import { toAddedChange } from '@apps/runway/store/selectors/previewSelectors';
 import { UNDO_WINDOW_MS } from '@/lib/undo';
 import { useEffect, useMemo, useState } from 'react';
 
@@ -1191,6 +1192,7 @@ function BillFormBody({
       summaryLabel: FORM_FLOW_WORDS.name,
       summaryValue: formData.name.trim(),
       isAnswered: formData.name.trim() !== '',
+      blocker: formData.name.trim() === '' ? FORM_FLOW_WORDS.needsName : null,
       render: ({ moveOn }) => (
         <div className='space-y-4'>
           <Input
@@ -1236,7 +1238,8 @@ function BillFormBody({
       summaryLabel: FORM_FLOW_WORDS.amount,
       summaryValue: describeAmountDraft(formData.amount),
       isAnswered: parseAmountDraft(formData.amount) !== null,
-      blocker: getAmountDraftProblem(formData.amount),
+      blocker:
+        getAmountDraftProblem(formData.amount) ?? FORM_FLOW_WORDS.needsAmount,
       render: () => (
         <div className='space-y-2'>
           <RangeAmountField
@@ -1923,6 +1926,11 @@ function BillFormBody({
   };
 
   const candidate = blocker === null ? buildBill(formData) : null;
+  const [addedId] = useState(() => generateUuid());
+  const addedJson =
+    !editing && !draft && !fromCost && candidate
+      ? toAddedChange(addedId, 'bill', candidate, startsOn ?? today, today, 0)
+      : null;
   const firstDueOn = candidate?.timing.schedule.anchor ?? null;
   const previewJson =
     fromCost && candidate && firstDueOn !== null && bringChoice !== null
@@ -2404,6 +2412,9 @@ function BillFormBody({
                   ) : null
                 }
               />
+            )}
+            {addedJson !== null && !isAsking && (
+              <EffectPreview changeJson={addedJson} emptyText='' />
             )}
             {!(isQuick && quickStep) && !page && changeSection}
             {subpage === undefined && (

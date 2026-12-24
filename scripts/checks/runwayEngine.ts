@@ -1857,7 +1857,7 @@ const version = (
         undefined,
         () => 'the pay on the 30th',
       ),
-      'Comes out of spread across your pays to the pay on the 30th',
+      'Comes out of spread across your pays → the pay on the 30th',
       'a Comes out of change reads as plain words',
     );
     // A window with no pin of its own spreads as before, whatever is pinned in other months.
@@ -4842,7 +4842,7 @@ const version = (
       payload(15_000) as ItemPayload,
       () => 'a card',
     ),
-    'Funding $100.00 every income day to $150.00 every income day',
+    'Funding $100.00 every income day → $150.00 every income day',
   );
   const legacyLine = {
     name: 'Paycheck',
@@ -4861,7 +4861,7 @@ const version = (
       } as ItemPayload,
       () => 'a card',
     ),
-    'Amount $1,000.00 to $1,200.00',
+    'Amount $1,000.00 → $1,200.00',
     'a pay line written before pairings and ranges existed can be changed',
   );
   assert.equal(

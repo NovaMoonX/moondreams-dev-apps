@@ -289,7 +289,7 @@ const getParts = (
     const lineAfter = after as PayLineSealed;
     return [
       ...base,
-      diff('Amount', lineBefore.amount, lineAfter.amount, formatRange),
+      diff('Amount', lineBefore.amount, lineAfter.amount, formatRangeDash),
       diff(
         HOURLY_WORDS.changeLabel,
         lineBefore.hourly ?? null,
@@ -340,7 +340,7 @@ const getParts = (
     const billAfter = after as BillSealed;
     return [
       ...base,
-      diff('Amount', billBefore.amount, billAfter.amount, formatRange),
+      diff('Amount', billBefore.amount, billAfter.amount, formatRangeDash),
       diff(
         'Matters',
         billBefore.priority,
@@ -515,7 +515,7 @@ export const isMoneylessChange = (before: ItemPayload, after: ItemPayload) => {
 /** True when two payloads say the same thing. */
 export const isSamePayload = (a: ItemPayload, b: ItemPayload) => same(a, b);
 
-/** What differs, from and to: "Amount $1,250.00 to $1,300.00; Name Rent to Home rent". */
+/** What differs, from and to: "Amount $1,250.00 → $1,300.00; Name Rent → Home rent". */
 export function describeChange(
   before: ItemPayload,
   after: ItemPayload,
@@ -534,13 +534,13 @@ export function describeChange(
   )
     .flatMap((part) => (part === null ? [] : [part]))
     .map((part) =>
-      typeof part === 'string' ? part : `${part[0]} ${part[1]} to ${part[2]}`,
+      typeof part === 'string' ? part : `${part[0]} ${part[1]} → ${part[2]}`,
     )
     .join('; ');
   return result;
 }
 
-/** What an edit from a day on replaces: "This replaces your change from Jan 1, 2027 (Amount $1,250.00 to $1,300.00)."; null when it replaces nothing. */
+/** What an edit from a day on replaces: "This replaces your change from Jan 1, 2027 (Amount $1,250.00 → $1,300.00)."; null when it replaces nothing. */
 export function describeReplaced(
   replaced: readonly {
     effectiveFrom: number;

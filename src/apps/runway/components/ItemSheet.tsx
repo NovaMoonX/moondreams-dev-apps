@@ -2299,7 +2299,7 @@ function ItemSheet({
       ? {
           heldCents: holdsMoney && !isReleased ? heldCents : 0,
           eachPay:
-            funding === null || isUnfunded
+            funding === null || isUnfunded || pairedNames !== ''
               ? null
               : describeFundingShort(funding),
           pairedNames: pairedNames === '' ? [] : pairedNames.split('\n'),
@@ -2950,16 +2950,6 @@ function ItemSheet({
             onClick={() => goTo('more')}
           />
         </ActionGroup>
-      )}
-      {isEditable && (
-        <Button
-          type='button'
-          variant='secondary'
-          className='min-h-11 w-full'
-          onClick={() => setPhase('edit')}
-        >
-          {ITEM_QUICK_WORDS.editMore[itemKind as 'envelope' | 'bill' | 'goal']}
-        </Button>
       )}
     </div>
   );

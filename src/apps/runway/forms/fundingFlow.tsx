@@ -505,7 +505,7 @@ export function buildFundingSteps({
     isAnswered: amount !== null,
     blocker:
       data.amount.trim() === '' && data.mode !== 'rest'
-        ? null
+        ? FORM_FLOW_WORDS.needsAmount
         : data.mode === 'percent' && isPaycheck
           ? FORM_FLOW_WORDS.badPercent
           : FORM_FLOW_WORDS.badAmount,
