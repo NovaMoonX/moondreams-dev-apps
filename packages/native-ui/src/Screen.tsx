@@ -1,5 +1,5 @@
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { type LayoutChangeEvent, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { type LayoutChangeEvent, StyleSheet, useWindowDimensions, View } from 'react-native';
 import {
   KeyboardAvoidingView,
   KeyboardAwareScrollView,
@@ -44,8 +44,6 @@ export function Screen({ children, scroll = true, footer, className, inTabs = fa
   // check again), so it never fights a scroll of ours, and the gap goes back right after, so later typing or the
   // person's own scrolling isn't pulled back.
   const [raisedOffset, setRaisedOffset] = useState<number | null>(null);
-  // TEMPORARY (#1844): what the folded phone check measures; taken out before merge.
-  const [probe, setProbe] = useState('none');
   const lowerTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => clearTimeout(lowerTimer.current ?? undefined), []);
   const baseOffset = (footer ? footerHeight : 0) + FOOTER_GAP;
@@ -57,7 +55,6 @@ export function Screen({ children, scroll = true, footer, className, inTabs = fa
     (fieldHeight: number) => {
       const keyboard = Math.abs(keyboardMove.value);
       const offset = windowHeight - keyboard - (insets.top + TOP_ROOM + fieldHeight);
-      if (__DEV__) setProbe(`raise h=${Math.round(fieldHeight)} kb=${Math.round(keyboard)} win=${Math.round(windowHeight)} top=${Math.round(insets.top)} off=${Math.round(offset)} base=${baseOffset}`);
       if (offset <= baseOffset) return;
       setRaisedOffset(offset);
       clearTimeout(lowerTimer.current ?? undefined);
@@ -66,7 +63,7 @@ export function Screen({ children, scroll = true, footer, className, inTabs = fa
     [windowHeight, insets.top, baseOffset, keyboardMove],
   );
   const scrollValue = useMemo(
-    () => ({ raise: scroll ? raise : null, keyboardHeight, note: __DEV__ ? setProbe : undefined }),
+    () => ({ raise: scroll ? raise : null, keyboardHeight }),
     [scroll, raise, keyboardHeight],
   );
   useEffect(() => {
@@ -103,7 +100,6 @@ export function Screen({ children, scroll = true, footer, className, inTabs = fa
             {content}
           </KeyboardAvoidingView>
         )}
-        {__DEV__ ? <Text testID='screen-probe' accessibilityLabel={`probe ${probe}`} style={styles.probe}>{probe}</Text> : null}
         {footer ? <StickyFooter onLayout={(event) => setFooterHeight(event.nativeEvent.layout.height)}>{footer}</StickyFooter> : null}
       </View>
     </ScreenScroll.Provider>
@@ -114,10 +110,11 @@ export function Screen({ children, scroll = true, footer, className, inTabs = fa
 export type ScreenLink = {
   raise: ((fieldHeight: number) => void) | null;
   keyboardHeight: () => number;
-  note?: (text: string) => void;
 };
 
-const ScreenScroll = createContext<ScreenLink>({ raise: null, keyboardHeight: () => 0 });
+/** The context's value outside any Screen: nothing to raise, which `useBringToTop` warns about in dev builds. */
+const NO_SCREEN: ScreenLink = { raise: null, keyboardHeight: () => 0 };
+const ScreenScroll = createContext<ScreenLink>(NO_SCREEN);
 
 /** Room left above a field brought to the top, so the row above it still peeks out. */
 const TOP_ROOM = 12;
@@ -145,11 +142,10 @@ export function useBringToTop() {
   }, []);
   const bringToTop = useCallback(() => {
     const screen = link.current ?? fromContext;
-    const { raise, keyboardHeight, note } = screen;
-    note?.(`called h=${height.current} raise=${raise ? 'yes' : 'no'} kb=${Math.round(keyboardHeight())}`);
+    const { raise, keyboardHeight } = screen;
     if (!raise) {
       // An empty default means the hook isn't connected to a Screen (see `link`); `bars:check` catches it too.
-      if (__DEV__ && screen === fromContext && fromContext.raise === null && !fromContext.note)
+      if (__DEV__ && !link.current && fromContext === NO_SCREEN)
         console.warn('useBringToTop: not connected to a Screen; pass its link to <Screen link={…}>.');
       return;
     }
@@ -165,4 +161,4 @@ export function useBringToTop() {
   return { onLayout, bringToTop, link };
 }
 
-const styles = StyleSheet.create({ grow: { flexGrow: 1 }, probe: { position: 'absolute', top: 0, left: 0, fontSize: 1, opacity: 0.01 } });
+const styles = StyleSheet.create({ grow: { flexGrow: 1 } });
