@@ -284,7 +284,7 @@ if [ ${#screens[@]} -gt 0 ]; then
   done
 fi
 # Live with Waybi closed (#1805), about 20 minutes, so only for releases (a version change in app.config.js), the live-closed label
-# and PRs that change tracking or Live (mobile-qa.yml sets LIVE_CLOSED). It runs last: it moves the phone's clock, and puts it back.
+# and PRs that change tracking or Live (mobile-qa.yml sets LIVE_CLOSED). It runs last.
 if runs live && [ "${LIVE_CLOSED:-false}" = true ]; then
   mkdir -p "$OUT/live-closed"
   echo "::group::Live with Waybi closed: with Waybi open"

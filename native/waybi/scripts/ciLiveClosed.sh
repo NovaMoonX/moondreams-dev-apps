@@ -3,12 +3,14 @@
 # renewed a 10-minute Live lease, and once Android closed Waybi nothing renewed it. This check runs the app that way:
 #   1. Waybi open: the test person on Live in a circle (.maestro/ci/live-closed.yaml), Live spots arriving.
 #   2. Waybi's task removed from recents, as a swipe does (no swipe works on CI's emulator; not a force stop),
-#      and 13 real minutes of new spots fed to the emulator: Live spots must keep arriving past the old 10 minutes.
-#   3. The phone's clock moved 2 hours on: the tracking service asks the server whether Live is still wanted and
-#      renews it for a day (its liveCheck.renewed counter), then 23 more hours on, past the end of the first day's
-#      lease: Live spots must still arrive.
+#      and 13 real minutes of new spots fed to the emulator: Live spots must keep arriving past the old 10 minutes,
+#      and past several of the 5-minute leases that test builds on the test database get in place of a day (#1838).
+#      The tracking service asks the server whether Live is still wanted and renews the lease each time (its
+#      liveCheck.renewed counter), so the renewals must show up too.
 # What it doesn't prove: the screen stays on (a real phone dozes), so this is Android closing the app, not a day in a
-# pocket; and the clock jumps stand in for a real day, so it can't catch something that only goes wrong slowly.
+# pocket; and the short lease stands in for a day, so it can't catch something that only goes wrong slowly.
+# The phone's clock isn't moved any more: with only the phone's clock moved and the test servers on real time, the
+# phone stopped writing to the test database at the first move (Dec 24), so that couldn't show a day passing.
 # Called by ciFlows.sh for a release (app.config.js changes), the live-closed label, or a change to tracking or Live code.
 set -uo pipefail
 cd "$(dirname "$0")/.."
@@ -31,7 +33,6 @@ fail() {
   echo "::endgroup::"
   diagnose
   counters
-  restore_clock
   exit 1
 }
 # The tracking service's counters, from its saved preferences. run-as is given no input and a time limit: run with a
@@ -43,7 +44,8 @@ prefs() {
   done
 }
 counters() {
-  echo "::group::Tracking counters on the phone"
+  echo "::group::Tracking counters on the phone${1:+ ($1)}"
+  echo "The emulator's newest location fix: $(timeout 20 adb shell dumpsys location < /dev/null 2>/dev/null | grep -m1 -oE 'last location=Location\[gps [^]]*\]' || echo none)"
   prefs | grep -oE '[a-zA-Z]+\.[a-zA-Z]+&quot;:[0-9]+' | sed 's/&quot;//' | sort -u || true
   echo "::endgroup::"
 }
@@ -79,15 +81,6 @@ diagnose() {
 }
 
 host_ms() { echo $(( $(date +%s) * 1000 )); }
-phone_ms() { echo $(( $(adb shell date +%s | tr -d '\r') * 1000 )); }
-set_phone_clock() {
-  # Milliseconds since 1970. AlarmManager's own command tells the system the time changed, like a person setting it.
-  adb shell cmd alarm set-time "$1" >/dev/null 2>&1 || adb shell "date -u @$(( $1 / 1000 ))" >/dev/null 2>&1 || true
-}
-restore_clock() {
-  set_phone_clock "$(host_ms)"
-  adb shell settings put global auto_time 1 >/dev/null 2>&1 || true
-}
 
 # The test person's account, and when their Live record last reached the database (server time, ms).
 ME=$(curl -sf -H 'Authorization: Bearer owner' -H 'Content-Type: application/json' \
@@ -134,7 +127,10 @@ watch_live() {
   start=$(date +%s)
   while :; do
     for _ in 1 2 3 4; do feed; sleep 15; done
-    now=$(host_ms); at=$(stream_at); age=$(( (now - at) / 1000 ))
+    now=$(host_ms); at=$(stream_at)
+    # No Live record at all: Live was turned off and its record removed, as the old 10-minute lease did (#1818).
+    [ "$at" -gt 0 ] || fail "$stage, $(( ($(date +%s) - start) / 60 )) min: the Live record is gone, so Live was turned off."
+    age=$(( (now - at) / 1000 ))
     [ "$age" -gt "$worst" ] && worst=$age
     note "$stage, $(( ($(date +%s) - start) / 60 )) min: newest Live spot ${age} s old"
     [ "$age" -le 150 ] || fail "$stage: no Live spot for ${age} seconds (the newest is from $(date -u -d @$((at / 1000)) +%H:%M:%S) UTC)."
@@ -177,21 +173,11 @@ ACTIVITIES=$(adb shell dumpsys activity activities < /dev/null | grep -cE "Activ
 note "Waybi's task $TASK removed from recents. Process $PID_BEFORE before, $(adb shell pidof $PKG < /dev/null | tr -d '\r' || echo none) after. Waybi screens left: $ACTIVITIES. Service: $(adb shell dumpsys activity services $PKG < /dev/null | grep -c TrackingService) running."
 [ "$ACTIVITIES" -eq 0 ] || note "Waybi's screen was still there 5 seconds after its task was removed."
 adb exec-out screencap -p > "$OUT/live-closed-03-closed.png" 2>/dev/null || true
+counters "with Waybi open"
 watch_live 780 "Closed"
 
-# 3. The clock moved on. 2 hours: the lease has under 23 hours left, so the service asks and renews it.
-adb root >/dev/null 2>&1 && adb wait-for-device || true
-base=$(phone_ms)
-set_phone_clock $(( base + 2 * 3600 * 1000 ))
-note "Phone clock moved 2 hours on: $(adb shell date -u | tr -d '\r')."
-watch_live 120 "2 hours on"
 n=$(renewed)
 note "liveCheck.renewed on the phone: ${n:-0}"
-[ "${n:-0}" -ge 1 ] || fail "the tracking service didn't renew Live 2 hours on (liveCheck.renewed is ${n:-0})."
-set_phone_clock $(( base + 25 * 3600 * 1000 ))
-note "Phone clock moved 25 hours on from the start, past the first day's lease: $(adb shell date -u | tr -d '\r')."
-watch_live 120 "25 hours on"
-
-counters
-restore_clock
-note "Live kept going with Waybi closed: past 10 minutes, renewed, and past a day."
+counters "after 13 minutes closed"
+[ "${n:-0}" -ge 2 ] || fail "the tracking service renewed Live only ${n:-0} times in 13 minutes with Waybi closed (its lease is 5 minutes in test builds, #1838)."
+note "Live kept going with Waybi closed: past 10 minutes and past several 5-minute leases, renewed each time."
