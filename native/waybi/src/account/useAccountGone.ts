@@ -46,6 +46,31 @@ export function useAccountDeletedNotice(): boolean {
   );
 }
 
+// Which account's first "is it still there?" check has come back this run. The map waits for it, so a cold start
+// into a deleted account signs out before the map exists, instead of pulling the map down while it is still starting
+// (MapLibre crashed doing that, CI on #1764).
+let checkedUid: string | null = null;
+const checkedListeners = new Set<() => void>();
+function setCheckedUid(uid: string) {
+  if (checkedUid === uid) return;
+  checkedUid = uid;
+  checkedListeners.forEach((listener) => listener());
+}
+
+/** True once this run's first account check for `uid` came back with the account there, or couldn't tell. */
+export function useAccountCheckSettled(uid: string | null): boolean {
+  const current = useSyncExternalStore(
+    (listener) => {
+      checkedListeners.add(listener);
+      return () => {
+        checkedListeners.delete(listener);
+      };
+    },
+    () => checkedUid,
+  );
+  return uid !== null && current === uid;
+}
+
 let cancelTappedAt: number | null = null;
 /** Called as **Cancel deletion** is tapped, so the request vanishing just after isn't read as the sweep. */
 export function noteCancelTapped() {
@@ -87,10 +112,14 @@ export function useAccountGone() {
       const now = Date.now();
       if (!isRecheckDue(lastCheckedAt.current, now)) return;
       lastCheckedAt.current = now;
-      reload(current).catch((error) => {
-        // Offline and every other failure: the next return to the app asks again.
-        if (isAccountGoneCode((error as { code?: string }).code)) signOutDeletedAccount(uid, showError);
-      });
+      reload(current)
+        .then(() => setCheckedUid(uid))
+        .catch((error) => {
+          // Gone: sign out, and the map never starts. Offline and every other failure: the map may start, and the
+          // next return to the app asks again.
+          if (isAccountGoneCode((error as { code?: string }).code)) signOutDeletedAccount(uid, showError);
+          else setCheckedUid(uid);
+        });
     };
     check();
     const subscription = AppState.addEventListener('change', (state) => {
