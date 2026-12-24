@@ -41,16 +41,21 @@ export type PlacesView = {
   failedCircleIds: string[];
 };
 
-/**
- * Everything Places needs, as it changes: the person's own places, their circles with names and members, each
- * circle's places and their own quiet switches. A refused or failed read says so once, through `useShowError`.
- */
 /** How long a refused circle read waits to see whether the person just left that circle. */
 const LEFT_GRACE_MS = 3000;
 
-export function usePlaces(uid: string): PlacesView {
+/**
+ * Everything Places needs, as it changes: the person's own places, their circles with names and members, each
+ * circle's places and their own quiet switches. A refused or failed read says so once, through `useShowError`.
+ * With `enabled` false (the map while the app isn't in front) nothing is read; reading starts again when it's true.
+ */
+export function usePlaces(
+  uid: string,
+  { enabled = true }: { enabled?: boolean } = {},
+): PlacesView {
   const showError = useShowError();
-  const { cids, error: circlesError } = useMyCircleIds(uid || null);
+  const reader = enabled ? uid : '';
+  const { cids, error: circlesError } = useMyCircleIds(reader || null);
   const [own, setOwn] = useState<{ uid: string; list: OwnPlace[] } | null>(
     null,
   );
@@ -66,20 +71,20 @@ export function usePlaces(uid: string): PlacesView {
   }, [circlesError, showError]);
 
   useEffect(() => {
-    if (!uid) return;
+    if (!reader) return;
     const stopOwn = watchMyPlaces(
-      uid,
-      (list) => setOwn({ uid, list }),
+      reader,
+      (list) => setOwn({ uid: reader, list }),
       (error) => showError("Couldn't load your places.", error),
     );
-    const stopQuiet = watchMyQuietPlaces(uid, setQuiet, (error) =>
+    const stopQuiet = watchMyQuietPlaces(reader, setQuiet, (error) =>
       showError("Couldn't load your place settings.", error),
     );
     return () => {
       stopOwn();
       stopQuiet();
     };
-  }, [uid, showError]);
+  }, [reader, showError]);
 
   const idsKey = (cids ?? []).slice().sort().join(',');
   // Leaving a circle refuses its reads a moment before the person's circle list drops it. A refusal is only an error
