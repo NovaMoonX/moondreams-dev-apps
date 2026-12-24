@@ -84,6 +84,7 @@ const openSite = async () => {
     live: VERSIONS[0] as Version,
     held: null as string | null,
     isCutOff: false,
+    requests: [] as string[],
     release: () => undefined as void,
   };
   const gate = new Promise<void>((resolve) => {
@@ -91,6 +92,7 @@ const openSite = async () => {
   });
   const server = createServer(async (request, response) => {
     const pathname = new URL(request.url ?? '/', 'http://local').pathname;
+    site.requests.push(pathname);
     if (site.isCutOff && ['/sw.js', '/index.html'].includes(pathname)) return response.destroy();
     if (site.held && pathname.endsWith(site.held)) await gate;
     const dir = path.join(root, site.live);
@@ -185,6 +187,14 @@ const STANDALONE = `{
   });
 }`;
 
+// A page that stops answering holds an evaluate forever, since those take no timeout of their own.
+const WALK_LIMIT_MS = 150000;
+const within = <T>(work: Promise<T>, ms: number, note: () => string): Promise<T> =>
+  Promise.race([
+    work,
+    new Promise<T>((_, reject) => setTimeout(() => reject(new Error(note())), ms)),
+  ]);
+
 const walk = async (
   label: string,
   steps: (page: Page, site: Awaited<ReturnType<typeof openSite>>['site']) => Promise<void>,
@@ -196,18 +206,30 @@ const walk = async (
   const page = await context.newPage();
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  try {
+  const run = async () => {
     await page.goto(`${origin}/waypoint`);
     await waitForVersion(page, '1.0.0');
     await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller), '', LONG);
     await steps(page, site);
+  };
+  try {
+    await within(
+      run(),
+      WALK_LIMIT_MS,
+      () => `Stuck for ${WALK_LIMIT_MS / 1000} seconds, last asked for ${site.requests.slice(-3).join(', ')}`,
+    );
   } catch (error) {
-    const text = await page.evaluate(() => document.body.innerText.slice(0, 160)).catch(() => '');
-    const running = await readRunningVersion(page).catch(() => null);
+    const unread = () => 'The page stopped answering';
+    const text = await within(
+      page.evaluate(() => document.body.innerText.slice(0, 160)),
+      5000,
+      unread,
+    ).catch(unread);
+    const running = await within(readRunningVersion(page), 5000, unread).catch(() => null);
     report(label, false, `on ${running}: ${String(error).split('\n')[0]} | ${text.replace(/\s+/g, ' ')} | ${errors.slice(0, 2).join('; ')}`);
   } finally {
     site.release();
-    await context.close();
+    await within(context.close(), 10000, () => 'The page would not close').catch(() => undefined);
     close();
   }
 };
@@ -346,7 +368,7 @@ try {
   ]);
   if (!held) failures.push('The build has no Helm file to hold back, so the slow download was never slow');
 } finally {
-  await browser.close();
+  await within(browser.close(), 10000, () => 'The browser would not close').catch(() => undefined);
 }
 
 if (failures.length > 0) {

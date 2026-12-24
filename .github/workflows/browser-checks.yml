@@ -17,9 +17,13 @@ on:
       - 'package.json'
       - 'package-lock.json'
       - '.github/workflows/browser-checks.yml'
+concurrency:
+  group: browser-checks-${{ github.head_ref }}
+  cancel-in-progress: true
 jobs:
   browser_checks:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
