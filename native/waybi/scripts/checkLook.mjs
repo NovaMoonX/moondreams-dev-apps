@@ -142,8 +142,7 @@ const cases = [
     'every notification the server sends opens somewhere in the app when tapped (owner, Dec 23)',
     () => {
       // Each `path:` in the server's Waybi pushes, with its ids made up. A new kind of notification fails here until
-      // pushTarget sends its tap somewhere. Waiting for its screen: the check-in ask (its answer screen is its own PR).
-      const waiting = [/^\/check-in\//];
+      // pushTarget sends its tap somewhere.
       const dir = new URL('../../../functions/src/apps/waybi/', import.meta.url);
       const paths = readdirSync(dir)
         .filter((file) => file.endsWith('.ts'))
@@ -154,10 +153,11 @@ const cases = [
         );
       assert.ok(paths.length >= 5, `found only ${paths.length} notification paths`);
       for (const path of paths) {
-        if (waiting.some((w) => w.test(path))) continue;
         assert.ok(pushTarget(path) !== null, `a tap on a notification for ${path} opens nothing`);
       }
       assert.deepEqual(pushTarget('/person/abc123'), { pathname: '/(tabs)/map', params: { focus: 'abc123' } });
+      // Until its answer screen lands (#1808), a check-in ask opens the map on whoever asked.
+      assert.deepEqual(pushTarget('/check-in/abc123'), { pathname: '/(tabs)/map', params: { focus: 'abc123' } });
       assert.equal(pushTarget('/look/from/abc123'), '/look/from/abc123');
       assert.equal(pushTarget('https://example.com'), null);
     },
