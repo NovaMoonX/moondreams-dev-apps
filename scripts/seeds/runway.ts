@@ -2553,6 +2553,8 @@ async function writeSeedIncome(
     createdAt: addedAt + 3 * DAY_MS,
     confirmedAt: null,
     doneLineIds: [],
+    handDoneLineIds: null,
+    handUndoneLineIds: null,
     moveNotes: null,
     sealed: await sealJson(override, encryption),
   };
@@ -2811,6 +2813,8 @@ async function writeSeedConfirmedDays(
           ? await sealJson(correction, encryption)
           : null,
         doneLineIds: withBills ? [`${dayId}:seed-bill-laptop`] : [],
+        handDoneLineIds: null,
+        handUndoneLineIds: null,
         sealedDay: await sealJson(EMPTY_SEED_OVERRIDE, encryption),
         sealedProposed: await sealJson(proposed, encryption),
         sealedConfirmed: await sealJson(confirmed, encryption),
@@ -2829,6 +2833,8 @@ async function writeSeedConfirmedDays(
       createdAt: confirmedAt,
       confirmedAt,
       doneLineIds: entry.doneLineIds,
+      handDoneLineIds: null,
+      handUndoneLineIds: null,
       moveNotes: null,
       sealed: entry.sealedDay,
     };
@@ -4960,6 +4966,7 @@ async function writeSeedPurchases(
       status: 'posted',
       accountId: 'seed-account-checking-a',
       cardId: null,
+      category: 'TRANSFER_OUT_ACCOUNT_TRANSFER',
     },
     {
       id: 'seed-link-transfer-in',
@@ -4969,6 +4976,7 @@ async function writeSeedPurchases(
       status: 'posted',
       accountId: 'seed-account-checking-b',
       cardId: null,
+      category: 'TRANSFER_IN_ACCOUNT_TRANSFER',
     },
     {
       id: 'seed-link-unclear-out-a',
@@ -4978,6 +4986,7 @@ async function writeSeedPurchases(
       status: 'posted',
       accountId: 'seed-account-checking-a',
       cardId: null,
+      category: 'TRANSFER_OUT_ACCOUNT_TRANSFER',
     },
     {
       id: 'seed-link-unclear-out-b',
@@ -4987,6 +4996,7 @@ async function writeSeedPurchases(
       status: 'posted',
       accountId: 'seed-account-checking-a',
       cardId: null,
+      category: 'TRANSFER_OUT_ACCOUNT_TRANSFER',
     },
     {
       id: 'seed-link-unclear-in',
@@ -4996,6 +5006,7 @@ async function writeSeedPurchases(
       status: 'posted',
       accountId: 'seed-account-checking-b',
       cardId: null,
+      category: 'TRANSFER_IN_ACCOUNT_TRANSFER',
     },
     {
       id: 'seed-link-card-payment-out',
@@ -5025,6 +5036,7 @@ async function writeSeedPurchases(
       status: 'pending',
       accountId: 'seed-account-checking-a',
       cardId: null,
+      category: 'TRANSFER_OUT_ACCOUNT_TRANSFER',
     },
     {
       id: 'seed-link-held-in',
@@ -5034,6 +5046,7 @@ async function writeSeedPurchases(
       status: 'posted',
       accountId: 'seed-account-checking-b',
       cardId: null,
+      category: 'TRANSFER_IN_ACCOUNT_TRANSFER',
     },
     {
       id: 'seed-link-pending-in',

@@ -51,7 +51,6 @@ const steps = getPaydaySteps(
     dayKey: 'pay',
     on: day(0),
     lines: ids.map((id) => line(id, id === 'zero' ? 0 : 1000)),
-    doneLineIds: [],
   },
   {
     today: TODAY,

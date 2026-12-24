@@ -374,12 +374,18 @@ function HomeCardSheets({
   const card: OpenedCard | null =
     open?.door === 'cardPay'
       ? { cardId: open.cardId, view: 'pay' }
-      : open?.door === 'cardMoves'
-        ? { cardId: open.cardId, view: 'moves' }
-        : moved;
+      : open?.door === 'card'
+        ? { cardId: open.cardId, view: 'menu' }
+        : open?.door === 'cardMoves'
+          ? { cardId: open.cardId, view: 'moves' }
+          : moved;
   const changeCard = (next: OpenedCard | null) => {
     setMoved(next);
-    if (open?.door === 'cardPay' || open?.door === 'cardMoves') {
+    if (
+      open?.door === 'cardPay' ||
+      open?.door === 'card' ||
+      open?.door === 'cardMoves'
+    ) {
       onChange(null);
     }
   };

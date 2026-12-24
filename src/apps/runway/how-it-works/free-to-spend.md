@@ -20,7 +20,7 @@ An archived or ended bill, envelope or goal stops holding money from its last da
 
 - **A pay that hasn't arrived.** Money counts only once you confirm the day. What a coming pay will give is planning.
 - **"Left from this day".** What one income day leaves after every item got its share. It is a plan figure for that day. It joins Free to Spend when you confirm the day, and the plan never draws on Free to Spend before then. If you confirm less than planned and choose "Cover it from Free to Spend", that day's "Left from this day" goes below zero by exactly the amount covered, so Free to Spend falls by it.
-- **Purchases waiting in Needs a home.** They still count: the money already left, so Free to Spend already fell. Sorting one only makes an envelope exact.
+- **Purchases waiting in Needs a home.** They still count: the money already left, so Free to Spend already fell. Placing one only makes an envelope exact.
 - **Moves between your own accounts, and card payments.** Neither is spending or income.
 - **Pending money in.** At Link, money that hasn't posted is "On its way". It is not counted until the bank settles it.
 - **Not knowing.** Until you say how much you have, Free to Spend reads "Not set yet", never $0.

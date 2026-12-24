@@ -128,7 +128,6 @@ export function useComingUp(
         dayKey: day.dayKey,
         on: day.on,
         lines: splits[index]?.lines ?? [],
-        doneLineIds: [],
       },
       nextPayOn: getNextPayOn(day.on, allDays),
     }))

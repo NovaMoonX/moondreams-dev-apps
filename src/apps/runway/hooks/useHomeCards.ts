@@ -18,6 +18,11 @@ import { isConfirmNoticeDue } from '@/lib/emailForwarding/confirmNotice';
 import { auth } from '@/lib/firebase/config';
 import { store, useAppDispatch, useAppSelector } from '@/store';
 import { waitUntil } from '@/utils/waitUntil';
+import { useCanLinkBank } from '@apps/runway/hooks/useCanLinkBank';
+import {
+  selectCardNextStep,
+  type CardNextStep,
+} from '@apps/runway/store/selectors/cardNextStepSelectors';
 import {
   CARD_DUE_WARN_DAYS,
   DONE_FOR_YOU_DAYS,
@@ -91,6 +96,7 @@ import {
   selectComingDays,
   selectAllHorizonItems,
   selectBills,
+  selectConfirmedEver,
   selectClosedCardIds,
   selectEnvelopes,
   selectGoals,
@@ -228,9 +234,6 @@ export function useHomeCards() {
   });
   const events = useAppSelector((state) => selectAllHorizonItems(state, today));
   const versions = useAppSelector((state) => state.runway.versions);
-  const hasConfirmedDay = useAppSelector((state) =>
-    state.runway.days.some((day) => day.status === 'confirmed'),
-  );
   // One string, so the store's answer compares equal until a day is confirmed.
   const confirmedDays = useAppSelector((state) =>
     state.runway.days
@@ -238,6 +241,7 @@ export function useHomeCards() {
       .map((day) => day.id)
       .join(),
   );
+  const confirmedEver = useAppSelector(selectConfirmedEver);
   const backing = useAppSelector(selectDrawnBankBacking);
   const isBankReady = useAppSelector(
     (state) =>
@@ -287,6 +291,15 @@ export function useHomeCards() {
             getLinkedStatement(state.runway, due.card),
             getMinimumDueOn(due.card, due, today),
           ) ?? '',
+      )
+      .join(),
+  ).split(',');
+  const canLink = useCanLinkBank();
+  const nextSteps = useAppSelector((state) =>
+    dueCards
+      .map(
+        (due) =>
+          selectCardNextStep(state, due.card.id, due.dueOn, canLink) ?? '',
       )
       .join(),
   ).split(',');
@@ -435,7 +448,7 @@ export function useHomeCards() {
     isHidden,
     level,
     freeCents: balances.hasMoney ? balances.freeToSpendCents : null,
-    hasConfirmedPay: listed.confirmed.length > 0,
+    hasConfirmedPay: confirmedEver === 'yes',
     openPays: listed.open
       .filter(
         (day) => day.status !== 'notArrived' && day.status !== 'confirmed',
@@ -476,6 +489,7 @@ export function useHomeCards() {
       name: getCardName(due.card, allCards),
       dueOn: due.dueOn,
       inDays: due.inDays,
+      nextStep: (nextSteps[index] || null) as CardNextStep,
       isPastDue: due.isPastDue,
       minimumCents: minimums[index] === '' ? null : Number(minimums[index]),
       waitingCents: getCardToPayCents(
@@ -526,7 +540,7 @@ export function useHomeCards() {
     horizonNudge: getHorizonNudge(),
     isTrackInvited:
       level === 'plan' &&
-      hasConfirmedDay &&
+      confirmedEver === 'yes' &&
       (plan?.trackingPeriods.length ?? 0) === 0 &&
       !isTrackDismissed,
     isBankBackedNew:

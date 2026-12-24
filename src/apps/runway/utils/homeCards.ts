@@ -5,6 +5,7 @@ import {
 } from '@apps/runway/utils/billFill';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { formatCentsShort } from '@/utils/moneyUtils';
+import type { CardNextStep } from '@apps/runway/store/selectors/cardNextStepSelectors';
 import { describeNoticeWarning } from '@apps/runway/components/emailWords';
 import {
   FIX_WORDS,
@@ -76,6 +77,7 @@ export type HomeCardAction =
   | { door: 'reconnect'; linkId: string; bank: string }
   | { door: 'billsDue' }
   | { door: 'cardPay'; cardId: string }
+  | { door: 'card'; cardId: string }
   | { door: 'cardMoves'; cardId: string }
   | { door: 'cardMoveList' }
   | { door: 'emailSetup' }
@@ -205,6 +207,7 @@ export interface HomeCardsInput {
     name: string;
     dueOn: number;
     inDays: number;
+    nextStep: CardNextStep;
     isPastDue: boolean;
     waitingCents: Cents;
     minimumCents: Cents | null;
@@ -284,6 +287,91 @@ export function getPaySplit(
     shortCents: Math.max(0, -freeCents),
   };
 }
+
+export type ThisPayPick<T> =
+  | { kind: 'pay'; pay: T }
+  | { kind: 'loading' | 'failed' | 'unfound' }
+  | { kind: 'none'; next: T | null };
+
+/**
+ * The pay This pay shows: the newest confirmed or landed one in the window, else the one read from before it.
+ * `none` only when the plan is known to hold no confirmed pay.
+ */
+export function pickThisPay<
+  T extends { on: number; status: string; arrivedOn?: number | null },
+>({
+  today,
+  isLoaded,
+  confirmed,
+  open,
+  needsEarlier,
+  earlier,
+}: {
+  today: number;
+  isLoaded: boolean;
+  /** Newest first. */
+  confirmed: readonly T[];
+  /** Oldest first. */
+  open: readonly T[];
+  needsEarlier: boolean;
+  earlier: { pay: T | null; hasFailed: boolean; isCapped: boolean } | null;
+}): ThisPayPick<T> {
+  if (!isLoaded) return { kind: 'loading' };
+  const done = confirmed.find((day) => (day.arrivedOn ?? day.on) <= today);
+  const landed = open
+    .filter((day) => day.on <= today && day.status !== 'notArrived')
+    .at(-1);
+  const pay = done && (!landed || done.on >= landed.on) ? done : landed;
+  if (pay) return { kind: 'pay', pay };
+  if (needsEarlier) {
+    if (earlier === null) return { kind: 'loading' };
+    if (earlier.hasFailed) return { kind: 'failed' };
+    if (earlier.pay) return { kind: 'pay', pay: earlier.pay };
+    if (earlier.isCapped) return { kind: 'unfound' };
+  }
+  return { kind: 'none', next: open.find((day) => day.on > today) ?? null };
+}
+
+const WEEKLY_FROM_DAYS = 28;
+
+/** A week's share of what a pay leaves to spend until the next, in whole dollars; null under four weeks, with no next day or nothing to spend. */
+export function getWeekSpend({
+  payOn,
+  nextOn,
+  freeCents,
+  wantCents,
+}: {
+  payOn: number;
+  nextOn: number | null;
+  freeCents: Cents;
+  wantCents: Cents;
+}): Cents | null {
+  if (nextOn === null) return null;
+  const days = Math.round((nextOn - payOn) / DAY_MS);
+  if (days < WEEKLY_FROM_DAYS) return null;
+  const spendCents = Math.max(0, freeCents) + wantCents;
+  const week = Math.floor((spendCents * 7) / days / 100) * 100;
+  return week > 0 ? week : null;
+}
+
+/** The next coming pay's day after `payOn`; null when none is coming, as after a pay that ended. */
+export const getNextPayOn = (
+  open: readonly { on: number; status: string }[],
+  payOn: number,
+) =>
+  open.find((day) => day.on > payOn && day.status !== 'notArrived')?.on ?? null;
+
+/** Every envelope holds nothing below zero, and each that takes money was given some; one spent down to nothing still counts. */
+export const isEveryEnvelopeFunded = (
+  envelopes: readonly { id: string; takesMoney: boolean }[],
+  heldByItem: Readonly<Record<string, Cents>>,
+  assignedByItem: Readonly<Record<string, Cents>>,
+) =>
+  envelopes.every(
+    ({ id, takesMoney }) =>
+      (assignedByItem[id] ?? 0) >= 0 &&
+      (!takesMoney || (heldByItem[id] ?? 0) > 0),
+  );
 
 /** Nothing in the plan runs short, lacks a date or is due to pay; false until the walk is ready, so no line promises too early. */
 export const isPlanCovered = (lookahead: Lookahead | null) =>
@@ -632,7 +720,10 @@ const toCardDueCards = (input: HomeCardsInput): HomeCard[] =>
           ? null
           : describeMinimumShort(due.minimumCents),
       ),
-      action: { door: 'cardPay', cardId: due.cardId },
+      action: {
+        door: due.nextStep === 'pay' ? 'cardPay' : 'card',
+        cardId: due.cardId,
+      },
     });
   });
 
@@ -814,7 +905,10 @@ const toEmailCards = (input: HomeCardsInput): HomeCard[] => {
               placeable > 0
                 ? HOME_CARD_WORDS.placeTitle(placeable)
                 : HOME_CARD_WORDS.sortTitle(toPlace),
-            line: HOME_CARD_WORDS.placeLine,
+            line:
+              placeable > 0 && toPlace > placeable
+                ? HOME_CARD_WORDS.placeAlsoLine(toPlace - placeable)
+                : HOME_CARD_WORDS.placeLine,
             action: { door: placeable > 0 ? 'place' : 'needsHome' },
           }),
         ]

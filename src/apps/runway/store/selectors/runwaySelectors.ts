@@ -76,6 +76,7 @@ import {
   selectRecentFrom,
 } from '@apps/runway/store/selectors/historySelectors';
 import {
+  getEffectiveSplit,
   getRecordChain,
   type EffectiveSplit,
 } from '@apps/runway/engine/correct';
@@ -138,6 +139,7 @@ import {
   findAccountPairs,
   findLostPairs,
   isBankMove,
+  isOwnMoveKind,
 } from '@apps/runway/engine/matching';
 import { needsNewHome } from '@apps/runway/engine/rules';
 import { getOpenRoutes } from '@apps/runway/engine/routes';
@@ -332,31 +334,88 @@ export const selectListedDays = createSelector(
   getListedDays,
 );
 
+const toConfirmedListed = (
+  versions: readonly OpenVersion[],
+  today: DateOnly,
+  docs: readonly OpenDay[],
+): ListedDay[] =>
+  docs
+    .filter((doc) => doc.status === 'confirmed')
+    .flatMap((doc) => {
+      const described = describeDay(versions, {
+        payLineId: doc.payLineId,
+        sourceId: doc.sourceId,
+        expectedOn: doc.expectedOn,
+      });
+      return described
+        ? [
+            {
+              ...described,
+              status: doc.status,
+              isOverdue: described.on < today,
+              arrivedOn: doc.arrivedOn ?? null,
+            },
+          ]
+        : [];
+    })
+    .sort((a, b) => b.on - a.on || (a.dayKey < b.dayKey ? -1 : 1));
+
 /** The confirmed days of the older month Days has open, newest first. Read-only and never summed into a balance. */
 export const selectHistoryListedDays = createSelector(
   [selectVersions, selectOn, (state: RootState) => state.runway.historyDays],
-  (versions, today, historyDays): ListedDay[] =>
-    historyDays
-      .filter((doc) => doc.status === 'confirmed')
-      .flatMap((doc) => {
-        const described = describeDay(versions, {
-          payLineId: doc.payLineId,
-          sourceId: doc.sourceId,
-          expectedOn: doc.expectedOn,
-        });
-        return described
-          ? [
-              {
-                ...described,
-                status: doc.status,
-                isOverdue: described.on < today,
-                arrivedOn: doc.arrivedOn ?? null,
-              },
-            ]
-          : [];
-      })
-      .sort((a, b) => b.on - a.on || (a.dayKey < b.dayKey ? -1 : 1)),
+  toConfirmedListed,
 );
+
+/** True when the recent window holds no confirmed pay but an older month, already closed, might. */
+export const selectNeedsLastPay = (state: RootState) => {
+  const from = selectRecentFrom(state);
+  const startDate = selectStartDate(state);
+  return (
+    from !== null &&
+    startDate !== null &&
+    startDate < from &&
+    state.runway.daysFrom !== null &&
+    !state.runway.days.some((day) => day.status === 'confirmed')
+  );
+};
+
+export const selectLastPayRead = (state: RootState) =>
+  state.runway.lastPay?.before === selectRecentFrom(state)
+    ? state.runway.lastPay
+    : null;
+
+const selectLastPayDays = createSelector(
+  [(state: RootState) => state.runway.lastPay],
+  (read) => (read?.day ? [read.day] : []),
+);
+
+const selectLastPayListed = createSelector(
+  [selectVersions, selectOn, selectLastPayDays],
+  toConfirmedListed,
+);
+
+const selectLastPaySplit = createSelector(
+  [(state: RootState) => state.runway.lastPay],
+  (read) => getEffectiveSplit(read?.records ?? []),
+);
+
+export const selectLastPay = (state: RootState, today: DateOnly) => ({
+  pay: selectLastPayListed(state, today)[0] ?? null,
+  split: selectLastPaySplit(state),
+});
+
+/** Whether the plan has ever had a confirmed pay, as far as the window and the older read say. */
+export const selectConfirmedEver = (
+  state: RootState,
+): 'yes' | 'no' | 'unknown' => {
+  if (state.runway.days.some((day) => day.status === 'confirmed')) return 'yes';
+  if (state.runway.daysFrom === null) return 'unknown';
+  if (!selectNeedsLastPay(state)) return 'no';
+  const read = selectLastPayRead(state);
+  if (read === null || read.error !== null) return 'unknown';
+  if (read.day) return 'yes';
+  return read.isCapped ? 'unknown' : 'no';
+};
 
 /** The confirmed days' ids among every day read, as one string, or null until the days are read; the records listener restarts when it changes, and reads ahead of a wider window before it is shown. */
 export const selectConfirmedDayIds = (state: RootState): string | null =>
@@ -1577,7 +1636,7 @@ export const selectSpendPurchases = createSelector(
 );
 
 /** Posted money in held by a pending money out that may be its other side, by the money in's id → the pending purchase. */
-const selectPendingHolds = createSelector(
+export const selectPendingHolds = createSelector(
   [selectKnownPurchases, (state: RootState) => state.runway.needsHome],
   findPendingHolds,
 );
@@ -1638,6 +1697,10 @@ export const selectOnItsWay = createSelector(
   },
 );
 
+/** Whether a waiting bank move is old enough to be counted as not matched: more than 3 days. */
+export const isLongUnmatched = (purchase: OpenPurchase, today: number) =>
+  purchase.date < today - 3 * 86_400_000;
+
 /** Card payments and moves the bank flagged that are not paired yet, newest first: they wait under Account moves rather than in spending. Money in on its way waits there instead. */
 export const selectWaitingBankMoves = createSelector(
   [
@@ -1660,6 +1723,20 @@ export const selectWaitingBankMoves = createSelector(
       .sort(byNewest);
     return result;
   },
+);
+
+export const isMarkedMove = (purchase: OpenPurchase) =>
+  purchase.source === 'link' &&
+  purchase.amountCents > 0 &&
+  !purchase.needsHome &&
+  purchase.lines.length === 0 &&
+  purchase.pairedWithId === null &&
+  purchase.incomeDayId === null &&
+  (purchase.billRef ?? null) === null;
+
+export const selectMarkedMoves = createSelector(
+  [selectKnownPurchases],
+  (purchases) => purchases.filter(isMarkedMove).sort(byNewest),
 );
 
 /** The deposit linked to each income day, by the day's key; when two devices linked two, the lower id holds the day. */
@@ -1842,7 +1919,7 @@ export const selectLostPairs = createSelector(
         ),
 );
 
-/** True while "Sort new charges later" is on. */
+/** True while "Place new charges later" is on. */
 export const selectIsSortingPaused = (state: RootState) =>
   state.runway.plan?.sorting?.isPaused ?? false;
 
@@ -1966,10 +2043,43 @@ export const selectAwaitingSortCount = createSelector(
 
 export type { NeedsHomeMove };
 
-/** `selectNeedsHome` split for the screen (`toNeedsHomeSections`). */
+/** `selectNeedsHome` split for the screen (`toNeedsHomeSections`), with a charge the bank files as a move, or whose arrived other side it does, among the moves. */
 export const selectNeedsHomeSections = createSelector(
-  [selectNeedsHome],
-  toNeedsHomeSections,
+  [
+    selectNeedsHome,
+    selectPendingHolds,
+    (state: RootState) => state.runway.needsHome,
+  ],
+  (list, holds, waiting) => {
+    const sections = toNeedsHomeSections(list);
+    const intoByOut = waiting.reduce((byOut, entry) => {
+      const out = holds.get(entry.id);
+      return out === undefined || byOut.has(out.id)
+        ? byOut
+        : byOut.set(out.id, entry);
+    }, new Map<string, OpenPurchase>());
+    const held = sections.charges.flatMap((out): NeedsHomeMove[] => {
+      const into = intoByOut.get(out.id);
+      // Amount and days alone would call a same-priced store refund a move.
+      if (into === undefined || (!isOwnMoveKind(out) && !isOwnMoveKind(into)))
+        return [];
+      const kind =
+        (into.paidByCardId ?? null) === null ? 'transfer' : 'cardPayment';
+      return [
+        {
+          purchase: out,
+          others: [{ purchase: into, kind }],
+          isAmbiguous: false,
+        },
+      ];
+    });
+    const heldIds = new Set(held.map(({ purchase }) => purchase.id));
+    return {
+      ...sections,
+      moves: [...sections.moves, ...held],
+      charges: sections.charges.filter(({ id }) => !heldIds.has(id)),
+    };
+  },
 );
 
 export const selectIsNeedsHomeLoaded = (state: RootState) =>

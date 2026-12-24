@@ -60,12 +60,15 @@ import {
   markBillsPaid,
   PartlyMarkedError,
   setLinesDone,
+  type DayTickLines,
   undoBillsPaid,
 } from '@apps/runway/store/actions/moveActions';
 import {
   selectAccountMoves,
   selectPayTransfers,
+  selectDayMoveState,
 } from '@apps/runway/store/selectors/moveSelectors';
+import { toTickRef, toLeftTransfer } from '@apps/runway/engine/payTransfers';
 import {
   selectAccounts,
   selectEffectiveSplit,
@@ -613,11 +616,17 @@ function ChecklistScreen({
   const context = usePaydayContext(today);
   const billFacts = useBillFillFacts(today, null);
   const openDay = useAppSelector((state) => selectOpenDay(state, day.dayKey));
-  const doneIds = openDay?.doneLineIds ?? [];
   const moves = useAppSelector((state) => state.runway.moves);
   const [isMarkingAll, setIsMarkingAll] = useState(false);
   const isMarkingRef = useRef(false);
-  const done = new Set(doneIds);
+  const { done, moved: movedByLine } = useAppSelector((state) =>
+    selectDayMoveState(state, today, day.dayKey),
+  );
+  const tickLists = {
+    doneLineIds: openDay?.doneLineIds ?? [],
+    handDoneLineIds: openDay?.handDoneLineIds ?? [],
+    handUndoneLineIds: openDay?.handUndoneLineIds ?? [],
+  };
 
   const accounts = useAppSelector(selectAccounts);
   const accountMoves = useAppSelector((state) =>
@@ -633,18 +642,34 @@ function ChecklistScreen({
   const notes = openDay?.moveNotes ?? {};
   const liveIds = new Set(plan.transfers.map((transfer) => transfer.lineId));
   const hopRows = [
-    ...plan.transfers.map((transfer) => ({
-      view:
-        done.has(transfer.lineId) && notes[transfer.lineId]
-          ? toNoteView(transfer.lineId, notes[transfer.lineId])
-          : toHopView(transfer, accounts),
-      toAccountId: transfer.toAccountId,
-    })),
+    ...plan.transfers.map((transfer) => {
+      const isDone = done.has(transfer.lineId);
+      const moved =
+        movedByLine.get(toTickRef(day.dayKey, transfer.lineId)) ?? 0;
+      // Moved in full but left unticked by the person: the row keeps its amount and says it has moved.
+      const left =
+        !isDone && moved > 0 && moved < transfer.cents
+          ? toLeftTransfer(transfer, moved)
+          : null;
+      return {
+        view:
+          isDone && notes[transfer.lineId]
+            ? toNoteView(transfer.lineId, notes[transfer.lineId])
+            : toHopView(left?.transfer ?? transfer, accounts),
+        toAccountId: transfer.toAccountId,
+        movedCents: isDone ? 0 : Math.min(moved, transfer.cents),
+        leftCents: left?.transfer.cents ?? 0,
+        usedCents: left?.usedCents ?? 0,
+      };
+    }),
     ...Object.entries(notes)
       .filter(([lineId]) => done.has(lineId) && !liveIds.has(lineId))
       .map(([lineId, note]) => ({
         view: toNoteView(lineId, note),
         toAccountId: note.toAccountId,
+        movedCents: 0,
+        leftCents: 0,
+        usedCents: 0,
       })),
   ];
   const moveDoneCount = hopRows.filter((row) =>
@@ -656,7 +681,7 @@ function ChecklistScreen({
     accounts.length >= 2 &&
     plan.transfers.some((transfer) => transfer.fromAccountId === null);
   const rows = getPaydaySteps(
-    { dayKey: day.dayKey, on: day.on, lines, doneLineIds: doneIds },
+    { dayKey: day.dayKey, on: day.on, lines },
     { ...context, nextPayOn },
   );
   const dueCostRows = rows.today.costs;
@@ -738,7 +763,7 @@ function ChecklistScreen({
         ? []
         : [PAID_AMOUNT_WORDS.leftForTick(namesOf(varying))]),
     ].join('. ');
-    const dayLines = { dayId: day.dayKey, lineIds };
+    const dayLines = { dayId: day.dayKey, lineIds, stood: tickLists };
     if (leftNote && unpaid.length === 0 && lineIds.length === 0) {
       addToast({ title: leftNote, type: 'info' });
       return;
@@ -853,7 +878,7 @@ function ChecklistScreen({
 
   const undoAll = async (
     written: Awaited<ReturnType<typeof markBillsPaid>>,
-    dayLines: { dayId: string; lineIds: readonly string[] },
+    dayLines: DayTickLines,
   ) => {
     if (!user) return;
     try {
@@ -887,7 +912,7 @@ function ChecklistScreen({
         day.dayKey,
         lineIds,
         isDone,
-        doneIds,
+        tickLists,
         isDone
           ? toMoveNotes(
               plan.transfers.filter((transfer) =>
@@ -1064,6 +1089,9 @@ function ChecklistScreen({
                 toAccountId={row.toAccountId}
                 isDone={done.has(row.view.lineId)}
                 onDone={(isDone) => void setDone([row.view.lineId], isDone)}
+                movedCents={row.movedCents}
+                leftCents={row.leftCents}
+                usedCents={row.usedCents}
               />
             ))}
           </ChecklistGroup>

@@ -9,7 +9,7 @@ import Subview from '@/components/Subview';
 import { useAuth } from '@/hooks/useAuth';
 import { useStore } from 'react-redux';
 
-import { useAppDispatch, type RootState } from '@/store';
+import { useAppDispatch, useAppSelector, type RootState } from '@/store';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { waitUntil } from '@/utils/waitUntil';
 import { DELETE_PLAN_WORDS } from '@apps/runway/constants';
@@ -37,12 +37,21 @@ function DeletePlanScreen({ onClose, onDeleted }: DeletePlanScreenProps) {
   const [isBusy, setIsBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const canDelete = isPhraseTyped(phrase) && !isBusy;
+  // A plan that was never tracked holds no purchases, so the words leave them out.
+  const hasPurchases = useAppSelector(
+    ({ runway }) =>
+      (runway.plan?.trackingPeriods.length ?? 0) > 0 ||
+      runway.purchases.length > 0 ||
+      runway.needsHome.length > 0,
+  );
 
   const remove = async () => {
     if (!user || !canDelete) return;
     const isConfirmed = await confirm({
       title: DELETE_PLAN_WORDS.confirmTitle,
-      message: DELETE_PLAN_WORDS.confirmMessage,
+      message: hasPurchases
+        ? DELETE_PLAN_WORDS.confirmMessage
+        : DELETE_PLAN_WORDS.confirmMessageNoPurchases,
       confirmText: DELETE_PLAN_WORDS.confirmText,
       destructive: true,
     });
@@ -78,7 +87,11 @@ function DeletePlanScreen({ onClose, onDeleted }: DeletePlanScreenProps) {
             aria-hidden='true'
           />
           <div className='min-w-0 text-pretty'>
-            <p className='font-semibold'>{DELETE_PLAN_WORDS.goes}</p>
+            <p className='font-semibold'>
+              {hasPurchases
+                ? DELETE_PLAN_WORDS.goes
+                : DELETE_PLAN_WORDS.goesNoPurchases}
+            </p>
             <p>{DELETE_PLAN_WORDS.kept}</p>
           </div>
         </div>

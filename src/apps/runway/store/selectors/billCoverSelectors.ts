@@ -107,6 +107,9 @@ export const selectBalances = (state: RootState): CoveredBalances =>
 export const selectDrawnBankBacking = (state: RootState) =>
   selectHeadStart(state)?.bankBacking ?? selectBankBacking(state);
 
+export const selectAllMoneyCents = (state: RootState) =>
+  selectBalances(state).moneyOnHandCents;
+
 export const selectFreeToSpend = (state: RootState) =>
   selectBalances(state).freeToSpendCents;
 

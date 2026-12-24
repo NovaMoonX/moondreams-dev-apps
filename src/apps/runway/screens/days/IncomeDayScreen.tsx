@@ -69,6 +69,7 @@ import PayDebug from '@apps/runway/screens/days/payday/PayDebug';
 import PaydayWalk from '@apps/runway/screens/days/payday/PaydayWalk';
 import PriorityGroup from '@apps/runway/screens/days/payday/PriorityGroup';
 import WeeklyShare from '@apps/runway/screens/days/payday/WeeklyShare';
+import { usePayDays } from '@apps/runway/screens/days/payday/usePayDays';
 import { PRIORITIES } from '@apps/runway/engine/engineConstants';
 import { DAY_MS } from '@apps/runway/engine/dates';
 import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
@@ -166,6 +167,7 @@ function DraftDay({ dayKey, onClose, onWalk, onNotArrived }: DraftDayProps) {
   const [error, setError] = useState<string | null>(null);
   const [isShowingChanges, setIsShowingChanges] = useState(false);
   const [isReviewingUndo, setIsReviewingUndo] = useState(false);
+  const { nextPayOn } = usePayDays(dayKey);
   const [undoError, setUndoError] = useState<{
     text: string;
     raw: string;
@@ -576,11 +578,9 @@ function DraftDay({ dayKey, onClose, onWalk, onNotArrived }: DraftDayProps) {
       version.itemId === day.payLineId &&
       version.payload.schedule.kind === 'monthly',
   );
-  const weekCents =
-    draft.freeToSpend.cents +
-    draft.lines
-      .filter((line) => line.tier === 'want' && !line.bill && !line.cost)
-      .reduce((sum, line) => sum + line.cents, 0);
+  const wantCents = draft.lines
+    .filter((line) => line.tier === 'want' && !line.bill && !line.cost)
+    .reduce((sum, line) => sum + line.cents, 0);
   const isOneTime = getOneTimePayIds(plan).has(day.payLineId);
   const actions = [
     {
@@ -698,7 +698,14 @@ function DraftDay({ dayKey, onClose, onWalk, onNotArrived }: DraftDayProps) {
           </>
         )}
         <CoverageHeadline freeCents={draft.freeToSpend.cents} />
-        {isMonthly && <WeeklyShare cents={weekCents} />}
+        {isMonthly && (
+          <WeeklyShare
+            payOn={day.on}
+            nextOn={nextPayOn}
+            freeCents={draft.freeToSpend.cents}
+            wantCents={wantCents}
+          />
+        )}
         {view.leftOut.length > 0 && (
           <FoldedSection
             label={PAY_SHARE_WORDS.leftOutHeading}

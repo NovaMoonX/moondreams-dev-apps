@@ -357,6 +357,10 @@ export interface IncomeDayDoc {
   createdAt: number;
   confirmedAt: number | null;
   doneLineIds: string[];
+  /** Lines the person ticked by hand, also in `doneLineIds`; missing or null reads as none. */
+  handDoneLineIds: string[] | null;
+  /** Lines the person took the tick off, which stay off whatever is matched; missing or null reads as none. */
+  handUndoneLineIds: string[] | null;
   /** `MoveNotesSealed`: what each ticked move was when it was ticked; null until one is. A day written before it existed lacks the key. */
   moveNotes: Sealed | null;
   sealed: Sealed | null;
@@ -499,6 +503,8 @@ export interface OpenDay {
   confirmedAt: number | null;
   status: DayStatus;
   doneLineIds: string[];
+  handDoneLineIds: string[];
+  handUndoneLineIds: string[];
   moveNotes: Record<string, MoveNote>;
   override: DayOverrideSealed;
 }
@@ -1457,7 +1463,7 @@ export interface PurchaseSealed {
   pairKind: PurchasePairKind | null;
   /** On the card's side of a card payment: the `cardPayment` move the pairing wrote; null when none (and read as null on an older purchase). */
   cardPaymentMoveId: string | null;
-  /** On the money-in side of a transfer: the income day whose "Move to" item the pairing ticked; null when it ticked none (and read as null on an older purchase). */
+  /** @deprecated The payday transfer an older version ticked on a match (`toTickRef`), kept as it was so the tick can be worked out again; nothing writes one now, and it reads as null on an older purchase. */
   tickedDayKey: string | null;
   /** What a store's email made of it: an order, a refund or a cancellation, with the order number; null on anything else (missing on an older purchase, read as null). */
   storeEmail?: StoreEmail | null;

@@ -2,6 +2,7 @@ import { Fragment, useState, type ReactNode } from 'react';
 import { ChevronRight, Home, ShoppingBag } from 'lucide-react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
+import { join } from '@moondreamsdev/dreamer-ui/utils';
 
 import EmptyCard from '@/components/EmptyCard';
 import FloatingAction from '@/components/FloatingAction';
@@ -24,12 +25,14 @@ import {
   HOME_SECTIONS_WORDS,
   HOME_TILE_COUNT,
   HOME_WORDS,
+  SHORT_PHONE_CLASS,
   SPEND_WORDS,
 } from '@apps/runway/constants';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import { isTrackingLevel } from '@apps/runway/engine/level';
 import PurchaseForm from '@apps/runway/forms/PurchaseForm';
 import { useHomePins } from '@apps/runway/hooks/useHomePins';
+import { useIsOutOfView } from '@apps/runway/hooks/useIsOutOfView';
 import {
   useHomeSections,
   useNewHomeSections,
@@ -94,6 +97,7 @@ function HomeScreen({ onOpenDoneForYou }: HomeScreenProps) {
   const { sections } = useHomeSections();
   const [customizing, setCustomizing] = useState<HomeSectionId[] | null>(null);
   const [isAddingPurchase, setIsAddingPurchase] = useState(false);
+  const [addRef, isAddGone] = useIsOutOfView();
   const [isArranging, setIsArranging] = useState(false);
   const { openDay, showTab, showPlanSection } = useRunwayUrlState();
   const isAccountsLoaded = useAppSelector(selectIsAccountsLoaded);
@@ -213,6 +217,30 @@ function HomeScreen({ onOpenDoneForYou }: HomeScreenProps) {
           today={today}
           rangeNote={hasRanges ? describeRangeBasis(stance, rangeSides) : null}
           lookahead={lookahead}
+          action={
+            isSettled && envelopes.length > 0 ? (
+              <LevelGate level='track'>
+                <div
+                  ref={addRef}
+                  className={join('shrink-0', SHORT_PHONE_CLASS.onlyShort)}
+                >
+                  <Button
+                    type='button'
+                    size='stripped'
+                    rounded='full'
+                    aria-label={SPEND_WORDS.newPurchase}
+                    className='h-10 min-w-10 shrink-0 gap-1.5 px-3 text-sm font-medium max-[359px]:px-0'
+                    onClick={() => setIsAddingPurchase(true)}
+                  >
+                    <ShoppingBag className='h-5 w-5' aria-hidden='true' />
+                    <span className='max-[359px]:hidden'>
+                      {SPEND_WORDS.addShort}
+                    </span>
+                  </Button>
+                </div>
+              </LevelGate>
+            ) : null
+          }
         />
       </div>
       {sections.map((entry) =>
@@ -258,11 +286,13 @@ function HomeScreen({ onOpenDoneForYou }: HomeScreenProps) {
       )}
       {isSettled && envelopes.length > 0 && (
         <LevelGate level='track'>
-          <FloatingAction
-            label={SPEND_WORDS.newPurchase}
-            icon={<ShoppingBag className='h-5 w-5' aria-hidden='true' />}
-            onClick={() => setIsAddingPurchase(true)}
-          />
+          <div className={isAddGone ? undefined : SHORT_PHONE_CLASS.onlyTall}>
+            <FloatingAction
+              label={SPEND_WORDS.newPurchase}
+              icon={<ShoppingBag className='h-5 w-5' aria-hidden='true' />}
+              onClick={() => setIsAddingPurchase(true)}
+            />
+          </div>
         </LevelGate>
       )}
       {isAddingPurchase && (

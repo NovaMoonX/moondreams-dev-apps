@@ -83,6 +83,7 @@ import ReceiptFileInput, {
   type ReceiptChooser,
 } from '@apps/runway/components/ReceiptFileInput';
 import LeaveOutRow from '@apps/runway/components/LeaveOutRow';
+import CountAgainRow from '@apps/runway/components/CountAgainRow';
 import BillPickView from '@apps/runway/components/BillPickView';
 import ItemMark from '@apps/runway/components/ItemMark';
 import NeedsHomeAssign from '@apps/runway/components/NeedsHomeAssign';
@@ -132,6 +133,7 @@ import {
   selectLostPairs,
   selectEnvelopes,
   selectRules,
+  isMarkedMove,
 } from '@apps/runway/store/selectors/runwaySelectors';
 import {
   describeEnvelopes,
@@ -1304,12 +1306,20 @@ function PurchaseScreen({
           )}
           {isWaiting && purchase.amountCents > 0 && (
             <PairOffer purchase={purchase} onDone={onClose}>
-              <NeedsHomeAssign
-                purchase={purchase}
-                onDone={onClose}
-                onSuggestRule={keepOpenToSuggest}
-              />
+              {(moveDoor) => (
+                <NeedsHomeAssign
+                  purchase={purchase}
+                  onDone={onClose}
+                  onSuggestRule={keepOpenToSuggest}
+                  moveDoor={moveDoor}
+                />
+              )}
             </PairOffer>
+          )}
+          {isMarkedMove(purchase) && (
+            <ActionGroup isRoomy>
+              <CountAgainRow purchase={purchase} onDone={onClose} />
+            </ActionGroup>
           )}
           {(heldRule !== null || (isWaiting && purchase.amountCents > 0)) && (
             <ActionGroup isRoomy>
@@ -1330,11 +1340,16 @@ function PurchaseScreen({
             </ActionGroup>
           )}
           {!isWaiting && isOpen && (
-            <NeedsHomeAssign
-              purchase={purchase}
-              onDone={onClose}
-              onSuggestRule={keepOpenToSuggest}
-            />
+            <PairOffer purchase={purchase} onDone={onClose}>
+              {(moveDoor) => (
+                <NeedsHomeAssign
+                  purchase={purchase}
+                  onDone={onClose}
+                  onSuggestRule={keepOpenToSuggest}
+                  moveDoor={moveDoor}
+                />
+              )}
+            </PairOffer>
           )}
           {isPlaceable && billChoices.length > 0 && (
             <div className='space-y-2'>

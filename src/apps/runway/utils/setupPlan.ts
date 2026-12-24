@@ -2,11 +2,11 @@ import { DEFAULT_PAY_LINE_NAME, PRIORITIES } from '@apps/runway/constants';
 import { DAY_MS, daysInUtcMonth } from '@apps/runway/engine/dates';
 import { buildComingDays } from '@apps/runway/engine/comingDays';
 import { ENVELOPE_ORDER_STEP } from '@apps/runway/engine/engineConstants';
-import { allocate } from '@apps/runway/engine/money';
 import { occurrences } from '@apps/runway/engine/schedule';
 import { rollForward } from '@apps/runway/lib/budgetDraft';
 import type { CreateIncomeInput } from '@apps/runway/store/actions/itemActions';
 import { computeDraftView } from '@apps/runway/store/selectors/runwaySelectors';
+import { getWeekSpend } from '@apps/runway/utils/homeCards';
 import {
   hasBankMoney,
   isPickReady,
@@ -572,21 +572,9 @@ export interface PaycheckPreview {
     cents: Cents;
     dueOn: DateOnly;
   }[];
-  /** What is left to spend each week of a monthly pay: Free to Spend and the Want envelopes over four. */
-  weeks: Cents[] | null;
+  /** About what a monthly pay leaves to spend each week: Free to Spend and the Want envelopes over the days to the next. */
+  weekCents: Cents | null;
 }
-
-const WEEKS = 4;
-
-/** A month's money to spend, split into even weeks. */
-export const toWeekShares = (cents: Cents) => {
-  const keys = Array.from({ length: WEEKS }, (_, index) => `${index}`);
-  return allocate(
-    cents,
-    keys.map(() => 1),
-    keys,
-  );
-};
 
 /** The documents `commitStartDraft` would write for these drafts, opened. */
 const toPlanDocs = (drafts: SetupDrafts, today: DateOnly) => {
@@ -693,7 +681,8 @@ export function previewFirstPaycheck(
 ): PaycheckPreview | null {
   const drafts = toDrafts(answers, today);
   const { items, versions } = toPlanDocs(drafts, today);
-  const first = buildComingDays(items, versions, today)[0];
+  const coming = buildComingDays(items, versions, today);
+  const first = coming[0];
   if (!first) return null;
   const heldByItem = !recordsHoldings(answers)
     ? {}
@@ -793,9 +782,14 @@ export function previewFirstPaycheck(
           ]
         : [];
     }),
-    weeks:
+    weekCents:
       answers.payKind === 'monthly'
-        ? toWeekShares(freeToSpend.cents + wantSpending)
+        ? getWeekSpend({
+            payOn: first.on,
+            nextOn: coming.find((day) => day.on > first.on)?.on ?? null,
+            freeCents: freeToSpend.cents,
+            wantCents: wantSpending,
+          })
         : null,
   };
 }

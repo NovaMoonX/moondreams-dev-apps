@@ -5258,6 +5258,8 @@ const version = (
     confirmedAt: null,
     status: 'draft' as const,
     doneLineIds: [],
+    handDoneLineIds: null,
+    handUndoneLineIds: null,
     override: {
       pairings: null,
       holdResolutions: {},
@@ -9291,6 +9293,8 @@ const version = (
       confirmedAt: null,
       status: 'draft',
       doneLineIds: [],
+      handDoneLineIds: null,
+      handUndoneLineIds: null,
       override: {
         pairings: null,
         holdResolutions: {},
@@ -9341,6 +9345,8 @@ const version = (
       confirmedAt: null,
       status: 'draft',
       doneLineIds: [],
+      handDoneLineIds: null,
+      handUndoneLineIds: null,
       override: {
         pairings: null,
         holdResolutions: {},
@@ -10046,6 +10052,8 @@ const version = (
     confirmedAt: null,
     status,
     doneLineIds: [],
+    handDoneLineIds: [],
+    handUndoneLineIds: [],
     moveNotes: {},
     override: {
       pairings: null,

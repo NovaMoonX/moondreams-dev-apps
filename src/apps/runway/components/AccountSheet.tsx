@@ -116,6 +116,7 @@ import {
   getContentsParts,
   getMoveInNeed,
   hasBreakdown,
+  getToMoveCents,
 } from '@apps/runway/utils/accountContents';
 import type { ContentsRow } from '@apps/runway/utils/accountContents';
 import { formatApy } from '@apps/runway/utils/accountText';
@@ -291,7 +292,9 @@ function AccountSheet({
       ? ACCOUNT_WORDS.apyFact(formatApy(account.apyBps))
       : null,
     account.isPullAccount && !(isBankBalance && pendingCents > 0)
-      ? ACCOUNT_WORDS.pullsFrom
+      ? level === 'plan'
+        ? ACCOUNT_WORDS.pullsFromAtPlan
+        : ACCOUNT_WORDS.pullsFrom
       : null,
   ].filter((fact): fact is string => fact !== null);
   const bankLine =
@@ -649,12 +652,51 @@ function AccountSheet({
   };
   const waitingRows = allContentsRows.filter((row) => row.kind === 'waiting');
   const passingRows = allContentsRows.filter((row) => row.kind === 'passing');
+  const payHops =
+    level === 'link'
+      ? (movesIn?.moves ?? []).filter((hop) => hop.fromAccountId === account.id)
+      : [];
+  const otherMoves = isBacked
+    ? (share?.waitingOut ?? []).filter((move) => move.door.kind !== 'payday')
+    : [];
+  const otherCents = otherMoves.reduce((sum, move) => sum + move.cents, 0);
   const moving = [...waitingRows, ...passingRows];
+  const sumOf = (list: readonly { cents: number }[]) =>
+    list.reduce((sum, entry) => sum + entry.cents, 0);
+  const movingCents = getToMoveCents(payHops, otherMoves, moving);
   const [biggest] = [...moving].sort((a, b) => b.cents - a.cents);
-  const movingCents = moving.reduce((sum, row) => sum + row.cents, 0);
+  const getMovingDetail = () => {
+    if (payHops.length > 0) {
+      const toNames = joinNames([
+        ...new Set(
+          [
+            ...payHops.map((hop) => hop.toAccountId),
+            ...otherMoves.map((move) => move.otherAccountId),
+          ].map(accountNameOf),
+        ),
+      ]);
+      const names =
+        payHops.length === 1 && otherCents === 0
+          ? joinNames([...new Set(payHops[0].parts.map((part) => part.name))])
+          : '';
+      return [names, ACCOUNT_WORDS.actTo(toNames)].filter(Boolean).join(', ');
+    }
+    return moving.length === 1 && biggest.route && waitingRows.length > 0
+      ? [
+          biggest.detail,
+          ACCOUNT_WORDS.actTo(accountNameOf(biggest.route.toAccountId)),
+        ]
+          .filter(Boolean)
+          .join(', ')
+      : joinNames(moving.map((row) => row.chip ?? row.name));
+  };
   const getOpenMoving = () => {
-    if (moving.length === 0) return null;
-    if (moving.length > 1) return () => openContents();
+    if (movingCents === 0) return null;
+    if (payHops.length > 0 && otherCents === 0) {
+      const door = { kind: 'payday' as const, dayKey: movesIn?.dayKey ?? '' };
+      return () => openWaiting(door);
+    }
+    if (payHops.length > 0 || moving.length > 1) return () => openContents();
     const doors = biggest.doors ?? [];
     return doors.length === 1
       ? () => openWaiting(doors[0])
@@ -664,24 +706,14 @@ function AccountSheet({
         };
   };
   const openMoving = getOpenMoving();
+  const isPassingOnly =
+    waitingRows.length === 0 && sumOf(passingRows) === movingCents;
   const toMove = openMoving
     ? {
-        title: (waitingRows.length > 0
-          ? ACCOUNT_WORDS.frontToMove
-          : ACCOUNT_WORDS.frontPassing)(formatCents(movingCents)),
-        detail:
-          moving.length === 1 && biggest.route && waitingRows.length > 0
-            ? [
-                biggest.detail,
-                ACCOUNT_WORDS.actTo(
-                  openAccounts.find(
-                    (entry) => entry.id === biggest.route?.toAccountId,
-                  )?.name ?? '',
-                ),
-              ]
-                .filter(Boolean)
-                .join(', ')
-            : joinNames(moving.map((row) => row.chip ?? row.name)),
+        title: (isPassingOnly
+          ? ACCOUNT_WORDS.frontPassing
+          : ACCOUNT_WORDS.frontToMove)(formatCents(movingCents)),
+        detail: getMovingDetail(),
         open: openMoving,
       }
     : null;

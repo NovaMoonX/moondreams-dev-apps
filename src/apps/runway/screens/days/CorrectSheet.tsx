@@ -18,6 +18,8 @@ import SensitiveValue, { MASK } from '@/components/SensitiveValue';
 import ValuesEyeButton from '@/components/ValuesEyeButton';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { store, useAppSelector } from '@/store';
+import { todayAsUtcDate } from '@apps/runway/engine/dates';
+import { selectDayMoveState } from '@apps/runway/store/selectors/moveSelectors';
 import { useRecordedEmojiResolver } from '@apps/runway/hooks/useItemEmoji';
 import { getErrorMessage } from '@/utils/errorUtils';
 import {
@@ -66,10 +68,7 @@ import {
   correctDay,
   DayChangedElsewhere,
 } from '@apps/runway/store/actions/dayActions';
-import {
-  selectHeldByItem,
-  selectOpenDay,
-} from '@apps/runway/store/selectors/runwaySelectors';
+import { selectHeldByItem } from '@apps/runway/store/selectors/runwaySelectors';
 import type { Cents, CorrectionChange } from '@apps/runway/types';
 
 interface CorrectSheetProps {
@@ -96,7 +95,6 @@ function CorrectSheet({ dayKey, base, onClose }: CorrectSheetProps) {
   const emojiOf = useRecordedEmojiResolver();
   const items = useAppSelector((state) => state.runway.items);
   const held = useAppSelector(selectHeldByItem);
-  const openDay = useAppSelector((state) => selectOpenDay(state, dayKey));
   const [step, setStep] = useState<'edit' | 'review'>('edit');
   const [amount, setAmount] = useState(centsToInputValue(base.arrivedCents));
   const [isAmountOpen, setIsAmountOpen] = useState(false);
@@ -277,7 +275,9 @@ function CorrectSheet({ dayKey, base, onClose }: CorrectSheetProps) {
     isBusy: isSaving,
   });
 
-  const ticked = new Set(openDay?.doneLineIds ?? []);
+  const { done: ticked } = useAppSelector((state) =>
+    selectDayMoveState(state, todayAsUtcDate(), dayKey),
+  );
   const hasUntick = changes.some((change) => ticked.has(change.lineId));
 
   const handleSave = async () => {

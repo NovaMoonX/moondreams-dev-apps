@@ -158,7 +158,14 @@ function ConfirmedDayView({ day, onWalk }: ConfirmedDayViewProps) {
             </div>
           </>
         )}
-        {isMonthly && <WeeklyShare cents={freeToSpendCents + wantCents} />}
+        {isMonthly && (
+          <WeeklyShare
+            payOn={day.on}
+            nextOn={nextPayOn}
+            freeCents={freeToSpendCents}
+            wantCents={wantCents}
+          />
+        )}
         {lines.length === 0 ? (
           <EmptyCard icon={<FileText className='h-5 w-5' />}>
             Nothing was set to be funded from this day.

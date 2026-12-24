@@ -130,6 +130,8 @@ export async function saveDayOverride(
       createdAt: Date.now(),
       confirmedAt: null,
       doneLineIds: [],
+      handDoneLineIds: null,
+      handUndoneLineIds: null,
       moveNotes: null,
       sealed,
     };
@@ -484,6 +486,8 @@ export async function confirmDay(
       createdAt: now,
       confirmedAt: now,
       doneLineIds: [],
+      handDoneLineIds: null,
+      handUndoneLineIds: null,
       moveNotes: null,
       sealed: sealedEmpty,
     } satisfies IncomeDayDoc);
@@ -529,6 +533,8 @@ async function toDayStep(
         createdAt: Date.now(),
         confirmedAt: null,
         doneLineIds: [],
+        handDoneLineIds: null,
+        handUndoneLineIds: null,
         moveNotes: null,
         sealed: sealedEmpty,
       } satisfies IncomeDayDoc);
@@ -641,8 +647,20 @@ export async function correctDay(
     } satisfies DayRecordDoc);
     const ticks = day.doneLineIds ?? [];
     const kept = keepTicks(ticks, sealedPayload.changes);
-    if (kept.length !== ticks.length) {
-      transaction.update(ref, { doneLineIds: kept });
+    const byHand = day.handDoneLineIds ?? [];
+    const keptByHand = keepTicks(byHand, sealedPayload.changes);
+    const undone = day.handUndoneLineIds ?? [];
+    const keptUndone = keepTicks(undone, sealedPayload.changes);
+    if (
+      kept.length !== ticks.length ||
+      keptByHand.length !== byHand.length ||
+      keptUndone.length !== undone.length
+    ) {
+      transaction.update(ref, {
+        doneLineIds: kept,
+        handDoneLineIds: keptByHand,
+        handUndoneLineIds: keptUndone,
+      });
     }
   }).catch((error: unknown) => {
     throw asRaceMessage(error, CORRECT_WORDS.elsewhere);
@@ -716,6 +734,8 @@ export async function carryDayOverrides(
           createdAt: Date.now(),
           confirmedAt: null,
           doneLineIds: [],
+          handDoneLineIds: null,
+          handUndoneLineIds: null,
           moveNotes: null,
           sealed,
         } satisfies IncomeDayDoc);

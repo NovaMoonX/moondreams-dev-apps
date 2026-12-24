@@ -145,6 +145,8 @@ const confirmedPay = (on: number, cents: number) => ({
     confirmedAt: on,
     status: 'confirmed',
     doneLineIds: [],
+    handDoneLineIds: [],
+    handUndoneLineIds: [],
     moveNotes: {},
     override: {
       pairings: null,

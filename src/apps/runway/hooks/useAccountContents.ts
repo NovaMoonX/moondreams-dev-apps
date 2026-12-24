@@ -1,4 +1,5 @@
 import { useAppSelector } from '@/store';
+import { formatCents } from '@/utils/moneyUtils';
 import { ACCOUNT_WORDS, joinNames } from '@apps/runway/constants';
 import {
   getAccountBreakdown,
@@ -19,12 +20,15 @@ import {
   selectBills,
   selectEnvelopes,
   selectGoals,
+  selectIsLedgerReady,
   selectItemLooks,
   selectItemNames,
   selectMainAccountId,
   selectOpenHorizonItems,
 } from '@apps/runway/store/selectors/runwaySelectors';
 import { selectAccountSharesWaiting } from '@apps/runway/store/selectors/waitingMoveSelectors';
+import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
+import { selectHomeMoves } from '@apps/runway/store/selectors/moveSelectors';
 import { selectStoppedHolding } from '@apps/runway/store/selectors/stoppedSelectors';
 import type { OpenAccount } from '@apps/runway/types';
 import {
@@ -65,6 +69,10 @@ export function useAccountContents(account: OpenAccount, today: number) {
   const shares = useAppSelector((state) =>
     selectAccountSharesWaiting(state, today),
   );
+  const payday = useAppSelector((state) =>
+    selectIsLedgerReady(state) ? selectHomeMoves(state, today) : null,
+  );
+  const isLink = useAppSelector(selectLevel) === 'link';
   const balances = useAppSelector(selectBalances);
   const assignedByItem = balances.assignedByItem;
   const mainAccountId = useAppSelector(selectMainAccountId);
@@ -196,6 +204,59 @@ export function useAccountContents(account: OpenAccount, today: number) {
           : { items: mergeItems(moves.flatMap((move) => move.items)) }),
         doors: moves.map((move) => move.door),
       };
+    });
+  };
+  const withPaydayNotes = (
+    rows: ContentsRow[],
+    own: AccountShare,
+  ): ContentsRow[] => {
+    const hops = isLink
+      ? (payday?.moves ?? []).filter(
+          (hop) => hop.fromAccountId === own.accountId,
+        )
+      : [];
+    if (hops.length === 0) return rows;
+    const asks = (cents: number) =>
+      ACCOUNT_WORDS.paydayAsks(formatCents(cents));
+    const cardIds = new Set(own.cardMoney.map((entry) => entry.cardId));
+    const askedForCard = (cardId: string) =>
+      hops
+        .flatMap((hop) => hop.parts)
+        .filter((part) => part.itemId === cardId)
+        .reduce((sum, part) => sum + part.cents, 0);
+    // What a hop asks beyond its cards' rows is what the waiting and passing rows to that account should add to.
+    const offBy = new Map(
+      hops.flatMap((hop) => {
+        const asked =
+          hop.cents -
+          hop.parts
+            .filter((part) => cardIds.has(part.itemId))
+            .reduce((sum, part) => sum + part.cents, 0);
+        const listed = own.waitingOut
+          .filter(
+            (move) =>
+              move.door.kind === 'payday' &&
+              move.otherAccountId === hop.toAccountId,
+          )
+          .reduce((sum, move) => sum + move.cents, 0);
+        const row = rows.find(
+          (entry) =>
+            (entry.kind === 'waiting' || entry.kind === 'passing') &&
+            entry.route?.toAccountId === hop.toAccountId,
+        );
+        return asked === listed || row === undefined
+          ? []
+          : [[row.id, asks(hop.cents)] as const];
+      }),
+    );
+    return rows.map((row) => {
+      if (row.kind !== 'card' || row.card === undefined) {
+        return { ...row, note: offBy.get(row.id) };
+      }
+      const asked = askedForCard(row.card.id);
+      return asked === 0 || asked === row.cents
+        ? row
+        : { ...row, note: asks(asked) };
     });
   };
   const getShareRows = (own: AccountShare): ContentsRow[] => {
@@ -421,7 +482,7 @@ export function useAccountContents(account: OpenAccount, today: number) {
       : [];
   const allContentsRows =
     share !== null
-      ? getShareRows(share)
+      ? withPaydayNotes(getShareRows(share), share)
       : [...contentsRows, ...freeRow, ...notExplainedRow];
   return {
     rows: allContentsRows,

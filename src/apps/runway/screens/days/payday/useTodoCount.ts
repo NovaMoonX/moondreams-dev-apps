@@ -1,7 +1,10 @@
 import { useAppSelector, type RootState } from '@/store';
 import { usePaydayContext } from '@apps/runway/hooks/useComingUp';
 import type { ListedDay } from '@apps/runway/engine/depositDays';
-import { selectPayTransfers } from '@apps/runway/store/selectors/moveSelectors';
+import {
+  selectDayMoveState,
+  selectPayTransfers,
+} from '@apps/runway/store/selectors/moveSelectors';
 import {
   selectEffectiveSplit,
   selectIsDayCorrectable,
@@ -19,24 +22,23 @@ const getDayTodos = (
   day: ListedDay,
   nextPayOn: number | null,
 ) => {
-  const doneLineIds = selectOpenDay(state, day.dayKey)?.doneLineIds ?? [];
+  const { done } = selectDayMoveState(state, context.today, day.dayKey);
   const notes = selectOpenDay(state, day.dayKey)?.moveNotes ?? {};
   const hopIds = new Set([
     ...selectPayTransfers(state, context.today, day.dayKey).transfers.map(
       (transfer) => transfer.lineId,
     ),
-    ...Object.keys(notes).filter((lineId) => doneLineIds.includes(lineId)),
+    ...Object.keys(notes).filter((lineId) => done.has(lineId)),
   ]);
   const { today: rows } = getPaydaySteps(
     {
       dayKey: day.dayKey,
       on: day.on,
       lines: selectEffectiveSplit(state, day.dayKey)?.lines ?? [],
-      doneLineIds,
     },
     { ...context, nextPayOn },
   );
-  return { ...rows, hopIds: [...hopIds], done: new Set(doneLineIds) };
+  return { ...rows, hopIds: [...hopIds], done };
 };
 
 export function useTodoCount(

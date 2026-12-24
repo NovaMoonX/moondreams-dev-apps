@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 
-import { DAY_MS } from '@apps/runway/engine/dates';
+import { DAY_MS, todayAsUtcDate } from '@apps/runway/engine/dates';
 import {
   CLOSED_CARD_DAYS,
   CLOSED_CARD_MAX,
@@ -15,15 +15,56 @@ import {
   type HomeCardPay,
   type HomeCardsInput,
   isPlanCovered,
+  getNextPayOn,
+  getWeekSpend,
+  isEveryEnvelopeFunded,
+  pickThisPay,
 } from '@apps/runway/utils/homeCards';
 import { describeDueBills } from '@apps/runway/utils/lookaheadText';
 import { getComingUp, type PaydayDay } from '@apps/runway/utils/paydaySteps';
 import type { BillCover } from '@apps/runway/engine/billCover';
 import type { BillPayment } from '@apps/runway/engine/demands';
+import {
+  emptyClosing,
+  getLastClosableMonth,
+} from '@apps/runway/engine/closings';
+import { getListedDays } from '@apps/runway/engine/depositDays';
+import { readHistory } from '@apps/runway/store/historyView';
+import type {
+  OpenDay,
+  OpenVersion,
+  PlanItemDoc,
+  Schedule,
+} from '@apps/runway/types';
 import type { Lookahead } from '@apps/runway/engine/lookahead';
 import { getMoneySentence } from '@apps/runway/utils/balanceText';
+import {
+  runwayReducer,
+  setLastPay,
+  type RunwayState,
+} from '@apps/runway/store/runwaySlice';
+import {
+  selectConfirmedEver,
+  selectLastPay,
+  selectLastPayRead,
+  selectListedDays,
+  selectNeedsLastPay,
+} from '@apps/runway/store/selectors/runwaySelectors';
+import {
+  selectCardNextStep,
+  type CardNextStep,
+} from '@apps/runway/store/selectors/cardNextStepSelectors';
+import { toAssignedSealed } from '@apps/runway/engine/purchases';
+import {
+  isMarkedMove,
+  selectNeedsHomeSections,
+} from '@apps/runway/store/selectors/runwaySelectors';
+import { getUndoWrite } from '@apps/runway/utils/purchaseUndo';
+import type { RootState } from '@/store';
+import type { OpenPlan, OpenPurchase } from '@apps/runway/types';
 
 const TODAY = Date.UTC(2026, 11, 31);
+const utc = (month: number, date: number) => Date.UTC(2026, month, date);
 const day = (offset: number) => TODAY + offset * DAY_MS;
 
 const NOTHING: HomeCardsInput = {
@@ -121,6 +162,7 @@ const EVERY_ACT: Partial<HomeCardsInput> = {
       dueOn: day(2),
       inDays: 2,
       isPastDue: false,
+      nextStep: 'pay' as const,
       waitingCents: 4000,
       minimumCents: null,
     },
@@ -233,8 +275,8 @@ assert.deepEqual(
     return [card.action.door, card.title];
   }),
   [
-    ['needsHome', '2 things to sort'],
-    ['place', '1 purchase to sort'],
+    ['needsHome', '2 things to place'],
+    ['place', '1 purchase to place'],
   ],
 );
 assert.deepEqual(kinds({ ruleIds: ['x'], level: 'track' }), []);
@@ -641,6 +683,7 @@ const cardDue = {
   dueOn: day(2),
   inDays: 2,
   isPastDue: false,
+  nextStep: 'pay' as const,
   waitingCents: 19700,
   minimumCents: 2500,
 };
@@ -729,7 +772,6 @@ const comingWalks = [
       dayKey: 'p1',
       on: day(-1),
       lines: [comingLine('phone', 'Phone', 3400)],
-      doneLineIds: [],
     } as unknown as PaydayDay,
     nextPayOn: day(13),
   },
@@ -883,5 +925,600 @@ assert.equal(
     ?.text,
   'Electric is $360 short',
 );
+
+// This pay keeps the last confirmed pay after its month closes, and says "first pay" only when there never was one.
+const START = Date.UTC(2026, 11, 23);
+const PAY_ITEMS = [
+  {
+    id: 'p',
+    kind: 'payLine',
+    parentId: null,
+    createdAt: START,
+    endedAt: null,
+    archivedAt: null,
+  },
+] as unknown as PlanItemDoc[];
+const PAY_SCHEDULES: Record<string, { schedule: Schedule; paid: number[] }> = {
+  monthly: {
+    schedule: {
+      kind: 'monthly',
+      anchor: Date.UTC(2026, 11, 31),
+      monthDays: [31],
+    },
+    paid: [Date.UTC(2026, 11, 31)],
+  },
+  biweekly: {
+    schedule: {
+      kind: 'everyOtherWeek',
+      anchor: Date.UTC(2026, 11, 31),
+      monthDays: [],
+    },
+    paid: [Date.UTC(2026, 11, 31), Date.UTC(2027, 0, 14)],
+  },
+};
+for (const [name, { schedule, paid }] of Object.entries(PAY_SCHEDULES)) {
+  const versions = [
+    {
+      id: 'v',
+      itemId: 'p',
+      kind: 'payLine',
+      effectiveFrom: START,
+      effectiveUntil: null,
+      createdAt: START,
+      payload: {
+        name: 'Pay',
+        schedule,
+        amount: { lowCents: 214000, highCents: 214000 },
+        ending: { onDate: null, afterCount: null },
+        pairings: [],
+      },
+    },
+  ] as unknown as OpenVersion[];
+  const confirmed = paid.map(
+    (on) =>
+      ({
+        id: `p_${new Date(on).toISOString().slice(0, 10).replaceAll('-', '')}`,
+        payLineId: 'p',
+        sourceId: null,
+        expectedOn: on,
+        arrivedOn: on,
+        status: 'confirmed',
+      }) as unknown as OpenDay,
+  );
+  for (const date of [1, 5, 16, 27]) {
+    const today = Date.UTC(2027, 0, date);
+    const month = getLastClosableMonth(today);
+    const history = readHistory({
+      isPlanLoaded: true,
+      startDate: START,
+      dirtyFrom: null,
+      closing: month < '2026-12' ? null : emptyClosing(month, START),
+      closingFor: 'none',
+      loadDay: today,
+      failedRebuild: null,
+    });
+    assert.equal(history.status, 'ready', `${name} ${date}`);
+    if (history.status !== 'ready') continue;
+    const made = confirmed.filter((day) => day.expectedOn <= today);
+    const windowDays = made.filter((day) => day.expectedOn >= history.from);
+    const listed = getListedDays(PAY_ITEMS, versions, today, windowDays);
+    const older = getListedDays(PAY_ITEMS, versions, today, made).confirmed[0];
+    const needsEarlier = windowDays.length === 0 && START < history.from;
+    const pick = (earlier: { pay: typeof older; hasFailed: boolean } | null) =>
+      pickThisPay({
+        today,
+        isLoaded: true,
+        ...listed,
+        needsEarlier,
+        earlier: earlier && { ...earlier, isCapped: false },
+      });
+    const shown = pick({ pay: older, hasFailed: false });
+    assert.equal(
+      shown.kind === 'pay' && shown.pay.on,
+      Math.max(...made.map((day) => day.expectedOn)),
+      `${name} ${date}`,
+    );
+    if (needsEarlier) {
+      assert.equal(pick(null).kind, 'loading', `${name} ${date}`);
+      assert.equal(pick({ pay: older, hasFailed: true }).kind, 'failed');
+    }
+  }
+}
+// The monthly pay really does leave the window, or the loop above proves nothing.
+assert.ok(getLastClosableMonth(Date.UTC(2027, 0, 16)) >= '2026-12');
+const NEVER = {
+  today: TODAY,
+  isLoaded: true,
+  confirmed: [],
+  open: [{ on: day(9), status: 'coming' }],
+  needsEarlier: false,
+  earlier: null,
+};
+assert.equal(pickThisPay(NEVER).kind, 'none');
+assert.equal(pickThisPay({ ...NEVER, isLoaded: false }).kind, 'loading');
+
+// A week's share goes by the real days to the next pay, in whole dollars.
+const WEEK = {
+  payOn: TODAY,
+  nextOn: day(31),
+  freeCents: 179000,
+  wantCents: 0,
+};
+assert.equal(getWeekSpend(WEEK), 40400);
+assert.equal(getWeekSpend({ ...WEEK, nextOn: day(30) }), 41700);
+assert.equal(getWeekSpend({ ...WEEK, nextOn: day(28) }), 44700);
+assert.equal(getWeekSpend({ ...WEEK, nextOn: day(27) }), null);
+assert.equal(getWeekSpend({ ...WEEK, nextOn: null }), null);
+assert.equal(getWeekSpend({ ...WEEK, freeCents: -5 }), null);
+// Nothing is "taken care of" before the first pay, over an overspent envelope or one never given money.
+const FOOD = [{ id: 'food', takesMoney: true }];
+assert.equal(isEveryEnvelopeFunded(FOOD, { food: 1 }, { food: 1 }), true);
+assert.equal(isEveryEnvelopeFunded(FOOD, { food: 500 }, { food: 0 }), true);
+assert.equal(isEveryEnvelopeFunded(FOOD, { food: 500 }, { food: -1 }), false);
+assert.equal(isEveryEnvelopeFunded(FOOD, {}, { food: -100 }), false);
+assert.equal(isEveryEnvelopeFunded(FOOD, { food: 0 }, { food: 0 }), false);
+assert.equal(isEveryEnvelopeFunded(FOOD, {}, {}), false);
+assert.equal(
+  isEveryEnvelopeFunded([{ id: 'jar', takesMoney: false }], {}, {}),
+  true,
+);
+assert.equal(
+  getMoneySentence(amount(100), 'Dec 31st', false, false, true),
+  'Your first pay comes Dec 31st.',
+);
+assert.equal(
+  getMoneySentence(amount(100), 'Dec 31st', false, false, true, true),
+  'What your bank holds now, less what’s set aside. Your first pay comes Dec 31st.',
+);
+
+type PayLine = {
+  id: string;
+  kind: Schedule['kind'];
+  anchor: number;
+};
+const paidDay = (id: string, expectedOn: number, arrivedOn = expectedOn) =>
+  ({
+    id: `${id}_${new Date(expectedOn).toISOString().slice(0, 10).replaceAll('-', '')}`,
+    payLineId: id,
+    sourceId: null,
+    expectedOn,
+    arrivedOn,
+    status: 'confirmed',
+  }) as unknown as OpenDay;
+
+const readThisPay = ({
+  lines,
+  made,
+  today,
+  from,
+  stopped,
+}: {
+  lines: PayLine[];
+  made: OpenDay[];
+  today: number;
+  from: number;
+  /** Asks for the weekly figure too, over a pay that goes on, ended or was archived. */
+  stopped?: { endsOn: number | null; archivedAt: number | null };
+}) => {
+  const days = made.filter((d) => d.expectedOn >= from);
+  const base: RunwayState = {
+    ...runwayReducer(undefined, { type: '@@check' }),
+    plan: { startDate: START } as unknown as OpenPlan,
+    shown: { from, closing: null, startDate: START },
+    daysFrom: from,
+    days,
+    items: lines.map(({ id }) => ({
+      ...PAY_ITEMS[0],
+      id,
+      archivedAt: stopped?.archivedAt ?? null,
+    })),
+    versions: lines.map(({ id, kind, anchor }) => ({
+      id: `v${id}`,
+      itemId: id,
+      kind: 'payLine',
+      effectiveFrom: START,
+      effectiveUntil: null,
+      createdAt: START,
+      payload: {
+        name: id,
+        schedule: {
+          kind,
+          anchor,
+          monthDays: kind === 'monthly' ? [31] : [],
+        },
+        amount: { lowCents: 214000, highCents: 214000 },
+        ending: { onDate: stopped?.endsOn ?? null, afterCount: null },
+        pairings: [],
+      },
+    })) as unknown as OpenVersion[],
+  };
+  const older = made
+    .filter((d) => d.expectedOn < from)
+    .sort((a, b) => b.expectedOn - a.expectedOn)[0];
+  const rootOf = (runway: RunwayState) => ({ runway }) as unknown as RootState;
+  const needsEarlier = selectNeedsLastPay(rootOf(base));
+  const state = rootOf(
+    needsEarlier
+      ? runwayReducer(
+          base,
+          setLastPay({
+            before: from,
+            day: older ?? null,
+            records: [],
+            isCapped: false,
+            error: null,
+            isOffline: false,
+          }),
+        )
+      : base,
+  );
+  const read = selectLastPayRead(state);
+  const picked = pickThisPay({
+    today,
+    isLoaded: true,
+    ...selectListedDays(state, today),
+    needsEarlier,
+    earlier: read && {
+      pay: selectLastPay(state, today).pay,
+      hasFailed: read.error !== null,
+      isCapped: read.isCapped,
+    },
+  });
+  const week =
+    stopped && picked.kind === 'pay'
+      ? getWeekSpend({
+          payOn: picked.pay.on,
+          nextOn: getNextPayOn(
+            selectListedDays(state, today).open,
+            picked.pay.on,
+          ),
+          freeCents: 179000,
+          wantCents: 0,
+        })
+      : undefined;
+  return {
+    ...(stopped ? { week } : {}),
+    needsEarlier,
+    ever: selectConfirmedEver(state),
+    shown:
+      picked.kind === 'pay'
+        ? `${picked.pay.payLineId} ${new Date(picked.pay.on).toISOString().slice(0, 10)}`
+        : picked.kind,
+  };
+};
+
+const MONTHLY: PayLine = { id: 'm', kind: 'monthly', anchor: utc(11, 31) };
+const BIWEEKLY: PayLine = {
+  id: 'b',
+  kind: 'everyOtherWeek',
+  anchor: utc(11, 31),
+};
+const ONCE: PayLine = { id: 'o', kind: 'once', anchor: utc(11, 28) };
+const JAN = (date: number) => Date.UTC(2027, 0, date);
+for (const date of [5, 16, 27]) {
+  assert.deepEqual(
+    readThisPay({
+      lines: [MONTHLY],
+      made: [paidDay('m', utc(11, 31))],
+      today: JAN(date),
+      from: JAN(1),
+    }),
+    { needsEarlier: true, ever: 'yes', shown: 'm 2026-12-31' },
+    `monthly on Jan ${date}`,
+  );
+}
+assert.deepEqual(
+  readThisPay({
+    lines: [BIWEEKLY],
+    made: [paidDay('b', utc(11, 31)), paidDay('b', JAN(14))],
+    today: JAN(16),
+    from: JAN(1),
+  }),
+  { needsEarlier: false, ever: 'yes', shown: 'b 2027-01-14' },
+);
+assert.deepEqual(
+  readThisPay({
+    lines: [MONTHLY, BIWEEKLY],
+    made: [paidDay('m', utc(11, 31)), paidDay('b', utc(11, 17))],
+    today: JAN(5),
+    from: JAN(1),
+  }),
+  { needsEarlier: true, ever: 'yes', shown: 'm 2026-12-31' },
+);
+assert.deepEqual(
+  readThisPay({
+    lines: [MONTHLY, ONCE],
+    made: [paidDay('o', utc(11, 28)), paidDay('m', utc(11, 31))],
+    today: JAN(5),
+    from: JAN(1),
+  }),
+  { needsEarlier: true, ever: 'yes', shown: 'm 2026-12-31' },
+);
+assert.deepEqual(
+  readThisPay({
+    lines: [MONTHLY, { ...ONCE, anchor: JAN(10) }],
+    made: [paidDay('m', utc(11, 31)), paidDay('o', JAN(10))],
+    today: JAN(16),
+    from: JAN(1),
+  }),
+  { needsEarlier: false, ever: 'yes', shown: 'o 2027-01-10' },
+);
+assert.deepEqual(
+  readThisPay({
+    lines: [MONTHLY],
+    made: [paidDay('m', utc(11, 31), utc(11, 29))],
+    today: utc(11, 29),
+    from: START,
+  }),
+  { needsEarlier: false, ever: 'yes', shown: 'm 2026-12-31' },
+);
+assert.deepEqual(
+  readThisPay({
+    lines: [BIWEEKLY],
+    made: [paidDay('b', utc(11, 31)), paidDay('b', JAN(14), JAN(12))],
+    today: JAN(12),
+    from: START,
+  }),
+  { needsEarlier: false, ever: 'yes', shown: 'b 2027-01-14' },
+);
+assert.deepEqual(
+  readThisPay({
+    lines: [MONTHLY],
+    made: [],
+    today: utc(11, 27),
+    from: START,
+  }),
+  { needsEarlier: false, ever: 'no', shown: 'none' },
+);
+
+for (const [name, stopped, week] of [
+  ['goes on', { endsOn: null, archivedAt: null }, 40400],
+  ['ended', { endsOn: utc(11, 31), archivedAt: null }, null],
+  ['archived', { endsOn: null, archivedAt: JAN(2) }, null],
+] as const) {
+  assert.deepEqual(
+    readThisPay({
+      lines: [MONTHLY],
+      made: [paidDay('m', utc(11, 31))],
+      today: JAN(5),
+      from: JAN(1),
+      stopped,
+    }),
+    { week, needsEarlier: true, ever: 'yes', shown: 'm 2026-12-31' },
+    name,
+  );
+}
+
+const OLD_PLAN: RunwayState = {
+  ...runwayReducer(undefined, { type: '@@check' }),
+  plan: { startDate: START } as unknown as OpenPlan,
+  shown: { from: JAN(1), closing: null, startDate: START },
+  daysFrom: JAN(1),
+};
+const cappedState = {
+  runway: runwayReducer(
+    OLD_PLAN,
+    setLastPay({
+      before: JAN(1),
+      day: null,
+      records: [],
+      isCapped: true,
+      error: null,
+      isOffline: false,
+    }),
+  ),
+} as unknown as RootState;
+assert.equal(selectConfirmedEver(cappedState), 'unknown');
+assert.equal(
+  pickThisPay({
+    today: JAN(5),
+    isLoaded: true,
+    confirmed: [],
+    open: [],
+    needsEarlier: selectNeedsLastPay(cappedState),
+    earlier: { pay: null, hasFailed: false, isCapped: true },
+  }).kind,
+  'unfound',
+);
+
+// A card whose money still has to move asks for the move first, from either door.
+const soon = todayAsUtcDate() + 2 * DAY_MS;
+const linkState = (mainAccountId: 'a' | 'b', status = 'good') => {
+  const initial = runwayReducer(undefined, { type: '@@check' });
+  const account = (id: string, isPullAccount: boolean) => ({
+    id,
+    name: id,
+    institution: 'Bank',
+    kind: 'checking',
+    holds: [],
+    linkId: 'l',
+    isPullAccount,
+    countedTowardTotal: true,
+    balanceCents: null,
+    balanceOn: null,
+    archivedAt: null,
+    createdAt: 1,
+    updatedAt: 1,
+  });
+  const balance = (id: string, cents: number) => ({
+    id,
+    asOf: Date.now(),
+    cents,
+    availableCents: cents,
+    limitCents: null,
+    hasInstantBalance: null,
+  });
+  return {
+    runway: {
+      ...initial,
+      plan: {
+        startDate: START,
+        mainAccountId,
+        trackingPeriods: [{ from: START, to: null, linkedFrom: START }],
+      },
+      accounts: [account('a', false), account('b', true)],
+      cards: [
+        {
+          id: 'v',
+          issuer: 'Visa',
+          name: null,
+          dueDay: new Date(soon).getUTCDate(),
+          payFromAccountId: 'b',
+          linkId: 'l',
+          archivedAt: null,
+          createdAt: 1,
+          updatedAt: 1,
+        },
+      ],
+      links: [{ id: 'l', status, cardDetails: null }],
+      accountBalances: [
+        balance('a', 500000),
+        balance('b', 90000),
+        balance('v', 20375),
+      ],
+    },
+  } as unknown as RootState;
+};
+const stepOf = (state: RootState) => selectCardNextStep(state, 'v', soon, true);
+assert.equal(stepOf(linkState('a')), 'move');
+assert.equal(stepOf(linkState('b')), 'pay');
+assert.equal(stepOf(linkState('a', 'needsAttention')), 'reconnect');
+const doorOf = (nextStep: CardNextStep) =>
+  build({ level: 'link', dueCards: [{ ...cardDue, nextStep }] })
+    .cards.map(({ action }) => action.door)
+    .find((door) => door === 'card' || door === 'cardPay');
+assert.equal(doorOf(stepOf(linkState('a'))), 'card');
+assert.equal(doorOf(stepOf(linkState('b'))), 'cardPay');
+
+// Both waiting counts are named, so the moves are never hidden behind the purchases.
+const waiting = textOf({ level: 'link', toPlace: 28, placeable: 18 });
+assert.match(waiting, /Plus 10 transfers and deposits to check/);
+
+// Undoing "kept in Free" or "between my accounts" lands each charge where it was.
+const charge = (id: string, extra: Partial<OpenPurchase> = {}) =>
+  ({
+    id,
+    amountCents: 6000,
+    date: todayAsUtcDate() - DAY_MS,
+    createdAt: 1,
+    updatedAt: 1,
+    source: 'link',
+    status: 'posted',
+    needsHome: true,
+    assignedBy: null,
+    ruleId: null,
+    accountId: 'a',
+    paidByCardId: null,
+    category: null,
+    pairedWithId: null,
+    pairKind: null,
+    incomeDayId: null,
+    cardPaymentMoveId: null,
+    billRef: null,
+    refundOfId: null,
+    lines: [{ envelopeId: null, cents: 6000, via: 'free' }],
+    ...extra,
+  }) as OpenPurchase;
+const placedIn = (
+  assignedBy: 'person' | 'auto',
+  ...ids: string[]
+): Partial<OpenPurchase> => ({
+  needsHome: false,
+  assignedBy,
+  ruleId: assignedBy === 'auto' ? 'r' : null,
+  lines: ids.map((envelopeId) => ({
+    envelopeId,
+    cents: 6000 / ids.length,
+    via: 'chosen' as const,
+  })),
+});
+for (const [name, start] of [
+  ['waiting', charge('w')],
+  ['in Free', charge('f', { needsHome: false, assignedBy: 'person' })],
+  ['in an envelope', charge('e', placedIn('person', 'g'))],
+  ['placed by a rule', charge('r', placedIn('auto', 'g'))],
+  ['split', charge('s', placedIn('person', 'g', 'd'))],
+] as [string, OpenPurchase][]) {
+  const left = {
+    ...start,
+    needsHome: false,
+    lines: [],
+    ruleId: null,
+  } as OpenPurchase;
+  const write = getUndoWrite(left, start, start);
+  const sealed = toAssignedSealed(
+    left,
+    write.lines,
+    write.placement.ruleId,
+    write.placement.assignedBy,
+  );
+  assert.deepEqual(
+    {
+      needsHome: write.needsHome,
+      lines: sealed.lines,
+      ruleId: sealed.ruleId,
+      assignedBy: sealed.assignedBy,
+    },
+    {
+      needsHome: start.needsHome,
+      lines: start.lines,
+      ruleId: start.ruleId,
+      assignedBy: start.assignedBy,
+    },
+    name,
+  );
+}
+
+const sectionsOf = (needsHome: OpenPurchase[]) =>
+  selectNeedsHomeSections(
+    {
+      runway: {
+        ...runwayReducer(undefined, { type: '@@check' }),
+        needsHome,
+      },
+    } as unknown as RootState,
+    todayAsUtcDate(),
+  );
+const groceries = charge('g', { status: 'pending', paidByCardId: null });
+const refund = charge('i', {
+  amountCents: -6000,
+  accountId: null,
+  paidByCardId: 'v',
+});
+assert.deepEqual(sectionsOf([groceries, refund]).moves, []);
+assert.equal(sectionsOf([groceries, refund]).charges.length, 1);
+// A flagged charge waits under Account moves; a flagged deposit brings its charge in with the moves.
+const flaggedOut = {
+  ...groceries,
+  category: 'TRANSFER_OUT_ACCOUNT_TRANSFER',
+};
+assert.equal(sectionsOf([flaggedOut, refund]).charges.length, 0);
+const paid = { ...refund, category: 'LOAN_PAYMENTS_CREDIT_CARD_PAYMENT' };
+assert.equal(sectionsOf([groceries, paid]).moves.length, 1);
+assert.equal(sectionsOf([groceries, paid]).charges.length, 0);
+
+const many = [
+  ...Array.from({ length: 1000 }, (_, index) =>
+    charge(`o${index}`, { status: 'pending', amountCents: 1000 + index }),
+  ),
+  ...Array.from({ length: 300 }, (_, index) =>
+    charge(`i${index}`, {
+      amountCents: -(1000 + index),
+      accountId: 'b',
+      category: 'TRANSFER_IN_ACCOUNT_TRANSFER',
+    }),
+  ),
+];
+const startedAt = performance.now();
+const manySections = sectionsOf(many);
+const spent = performance.now() - startedAt;
+assert.equal(manySections.moves.length, 300);
+assert.equal(manySections.charges.length, 700);
+assert.ok(spent < 1_000, `1,000-charge Needs a home took ${spent}ms`);
+assert.equal(
+  isMarkedMove(charge('m', { needsHome: false, lines: [], source: 'link' })),
+  true,
+);
+assert.equal(isMarkedMove(charge('n', { source: 'link' })), false);
 
 console.log('Runway Home cards checks passed');

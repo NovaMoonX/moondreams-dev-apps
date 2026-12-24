@@ -78,7 +78,6 @@ export interface PaydayDay {
   dayKey: string;
   on: number;
   lines: readonly RecordLine[];
-  doneLineIds: readonly string[];
 }
 
 export interface PaydayContext {

@@ -42,7 +42,11 @@ const yesNo = (value: boolean) =>
 export function describeAccountChanged(
   before: AccountSealed,
   after: AccountSealed,
+  isPlan: boolean,
 ): string | null {
+  const describePull = isPlan
+    ? ACCOUNT_WORDS.changePullAtPlan
+    : ACCOUNT_WORDS.changePull;
   const parts = [
     before.name === after.name
       ? null
@@ -61,10 +65,7 @@ export function describeAccountChanged(
       : ACCOUNT_WORDS.changeLastFour(lastFourOf(before), lastFourOf(after)),
     before.isPullAccount === after.isPullAccount
       ? null
-      : ACCOUNT_WORDS.changePull(
-          yesNo(before.isPullAccount),
-          yesNo(after.isPullAccount),
-        ),
+      : describePull(yesNo(before.isPullAccount), yesNo(after.isPullAccount)),
     (before.apyBps ?? null) === (after.apyBps ?? null)
       ? null
       : ACCOUNT_WORDS.changeApy(
