@@ -8,7 +8,7 @@ import { BackButton, Copy, goBack, GroupHeading, useAndroidBack } from '@/circle
 import { DebugOnly } from '@/debug/DebugBlock';
 import { useShowError } from '@/debug/DebugDetails';
 import { CallableError } from '@/lib/firebase/callable';
-import { isLooking, viewerLine, viewerLook, viewerLookChangesAtMs } from '@/look/lookModel';
+import { isLooking, turnedOffLine, viewerLine, viewerLook, viewerLookChangesAtMs } from '@/look/lookModel';
 import { askToLook } from '@/look/looks';
 import { LookSettingRow } from '@/look/LookSettingRow';
 import { askableNow, useLookFrom, useLookSetting, useMyLook, useLookClock, useOtherPerson } from '@/look/useLookPerson';
@@ -46,8 +46,12 @@ function LookScreen() {
   const mine = useMyLook(me, other);
   const theirs = useLookFrom(me, other);
   const setting = useLookSetting(me, other);
+  // Their choice about me: a Never turns the button off and says so (owner, Dec 23: transparency over a fake wait).
+  const theirChoice = useLookSetting(me === null ? null : other, me ?? '');
+
   const now = useLookClock((at) => viewerLookChangesAtMs(mine, at), mine);
   const look = viewerLook(mine, now);
+  const turnedOff = me !== null && theirChoice === 'never' && look.kind !== 'looking';
   const name = person.name ?? 'They';
   const can = askableNow(person.shared, now);
   useAndroidBack(goBack);
@@ -65,9 +69,13 @@ function LookScreen() {
           ? `${name} has had a lot of asks this hour. Try again later.`
           : reason === 'alreadyLive'
             ? `You can already see ${name} Live.`
-            : reason === 'notOnMap'
-              ? 'You can ask to look only at people who share "On the map" with you.'
-              : `Couldn't ask ${name}. Try again.`,
+            : reason === 'turnedOff'
+              ? turnedOffLine(name)
+              : reason === 'notShared'
+                ? `You can ask to look at ${name} once they're back from their break.`
+                : reason === 'tooSoon'
+                  ? `You asked ${name} a moment ago. You can ask again in a few min.`
+                  : `Couldn't ask ${name}. Try again.`,
         error,
       );
     } finally {
@@ -85,7 +93,7 @@ function LookScreen() {
         testID='look-now'
         size='full'
         loading={asking}
-        disabled={asking || look.kind !== 'none' || can !== 'yes'}
+        disabled={asking || look.kind !== 'none' || can !== 'yes' || turnedOff}
         onPress={ask}
       >
         {look.kind === 'waiting' ? 'Waiting for an answer' : 'Look now'}
@@ -106,9 +114,11 @@ function LookScreen() {
           text={
             can === 'alreadyLive' && look.kind !== 'looking'
               ? `You can already see ${name} Live on the **Map**.`
-              : can === 'notOnMap' && look.kind !== 'looking'
-                ? 'You can ask to look only at people who share **On the map** with you.'
-                : viewerLine(look, name, now)
+              : turnedOff
+                ? turnedOffLine(name)
+                : can === 'notShared' && look.kind !== 'looking'
+                  ? `${name} is taking a break, so you can ask to look once they're back.`
+                  : viewerLine(look, name, now)
           }
         />
       </Text>

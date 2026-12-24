@@ -10,6 +10,7 @@ import {
 
 import { type LookRecord, runningLooks } from '@/look/lookModel';
 import { watchLooksAtMe } from '@/look/looks';
+import { stopTrackingAfterLooks } from '@/look/lookTracking';
 
 import { isTrackingAvailable, setTrackingLive } from '../../modules/waybi-tracking';
 import { callChanged, type LiveCall, nextLookAtMs, planLiveCall } from './liveState';
@@ -70,6 +71,13 @@ export function useLiveDriver(uid: string | null) {
       setMine((all) => Object.fromEntries(Object.entries(all).filter(([cid]) => key.split(',').includes(cid))));
     };
   }, [uid, key]);
+
+  // Tracking that started only for a Look (someone on Watch only said yes) stops once no Look at them is running.
+  const anyLook = runningLooks(looks, Date.now()).length > 0;
+  useEffect(() => {
+    if (uid === null || anyLook) return;
+    stopTrackingAfterLooks().catch((error: unknown) => console.warn("Live: couldn't stop tracking after a Look", error));
+  }, [uid, anyLook, tick]);
 
   useEffect(() => {
     if (!isTrackingAvailable || uid === null) return;

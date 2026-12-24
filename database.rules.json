@@ -165,6 +165,7 @@
         "$owner": {
           ".read": "auth != null && auth.uid === $owner",
           "$viewer": {
+            ".read": "auth != null && auth.uid === $viewer",
             ".write": "auth != null && auth.uid === $owner && $viewer !== $owner",
             ".validate": "newData.isString() && (newData.val() === 'always' || newData.val() === 'never')"
           }

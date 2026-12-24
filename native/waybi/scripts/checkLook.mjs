@@ -24,6 +24,7 @@ import {
   readLookWake,
   runningLooks,
   settingCopy,
+  turnedOffLine,
   viewerLine,
   viewerLook,
   viewerLookChangesAtMs,
@@ -59,7 +60,7 @@ const cases = [
     'an open ask waits, then reads as a no once it can’t be answered',
     () => {
       assert.deepEqual(viewerLook(ask(), NOW + MIN), { kind: 'waiting', askedAt: NOW });
-      assert.deepEqual(viewerLook(ask(), NOW + ANSWER_WITHIN_MS + 1), { kind: 'no', askAgainAtMs: NOW + LOOK_GAP_MS });
+      assert.deepEqual(viewerLook(ask(), NOW + ANSWER_WITHIN_MS + 1), { kind: 'no', askAgainAtMs: NOW + ANSWER_WITHIN_MS + LOOK_GAP_MS });
       assert.equal(viewerLookChangesAtMs(ask(), NOW), NOW + ANSWER_WITHIN_MS + 1);
     },
   ],
@@ -74,7 +75,7 @@ const cases = [
     },
   ],
   [
-    'a no (or a Never) waits LOOK_GAP_MS from the ask',
+    'a no waits LOOK_GAP_MS from the no',
     () => {
       assert.deepEqual(viewerLook(declined(NOW), NOW + MIN), { kind: 'no', askAgainAtMs: NOW + LOOK_GAP_MS });
       assert.deepEqual(viewerLook(declined(NOW), NOW + LOOK_GAP_MS), { kind: 'none' });
@@ -135,16 +136,18 @@ const cases = [
     },
   ],
   [
-    'only On the map lets someone ask; Live needs no Look; Arrive & leave, Hidden and a break can’t',
+    'anyone in a circle can be asked, at any level (owner, Dec 23); Live needs no Look; only a break can’t',
     () => {
+      assert.equal(LOOK_GAP_MS, 5 * 60 * 1000);
       assert.equal(canAsk(['spot']), 'yes');
       assert.equal(canAsk(['spot', 'places']), 'yes');
       assert.equal(canAsk(['live']), 'alreadyLive');
       assert.equal(canAsk(['goLive', 'spot']), 'alreadyLive');
-      assert.equal(canAsk(['places']), 'notOnMap');
-      assert.equal(canAsk(['nothing']), 'notOnMap');
-      assert.equal(canAsk(['onBreak']), 'notOnMap');
-      assert.equal(canAsk([]), 'notOnMap');
+      assert.equal(canAsk(['places']), 'yes');
+      assert.equal(canAsk(['nothing']), 'yes');
+      assert.equal(canAsk(['onBreak', 'nothing']), 'yes');
+      assert.equal(canAsk(['onBreak']), 'notShared');
+      assert.equal(canAsk([]), 'notShared');
     },
   ],
   [
@@ -156,6 +159,9 @@ const cases = [
       assert.match(settingCopy('always', 'Robin').line, /without asking you first/);
       assert.match(settingCopy('always', 'Robin').line, /notification each time/);
       assert.match(settingCopy('never', 'Robin').line, /aren't notified/);
+      // A Never shows to the asker as turned off, with who can turn it back on (owner, Dec 23).
+      assert.match(settingCopy('never', 'Robin').line, /asking is turned off/);
+      assert.match(turnedOffLine('Kai'), /^Kai turned off asks to look from you/);
     },
   ],
   [

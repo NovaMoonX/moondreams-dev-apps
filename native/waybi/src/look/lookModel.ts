@@ -7,8 +7,8 @@ import type { Shows } from '../data/breakTimes';
 
 /** How long a Look lasts once allowed. Same as the server's. */
 export const LOOK_MS = 5 * 60 * 1000;
-/** After a Look ends, or a no or an unanswered ask, the same person waits this long to ask again. Same as the server's. */
-export const LOOK_GAP_MS = 10 * 60 * 1000;
+/** After a Look ends, a no, or an ask nobody answered in time, the same person waits this long to ask again. Same as the server's. */
+export const LOOK_GAP_MS = 5 * 60 * 1000;
 /** An ask can be said yes to for this long. Same as the server's. */
 export const ANSWER_WITHIN_MS = 5 * 60 * 1000;
 
@@ -51,8 +51,8 @@ export function readLookRecords(value: unknown): Record<string, LookRecord> {
  * - `none`: no ask, or the last one is long over; they may ask.
  * - `waiting`: asked, no answer yet.
  * - `looking`: allowed, until `untilMs`.
- * - `no`: turned down, or left unanswered; a Never reads the same, so nobody learns which. They may ask again at
- *   `askAgainAtMs`.
+ * - `no`: turned down, or left unanswered. They may ask again at `askAgainAtMs`. (A Never never gets this far: the
+ *   asker's screen shows asking as turned off before they tap, `TURNED_OFF_LINE`.)
  * - `ended`: a Look ended; they may ask again at `askAgainAtMs`.
  */
 export type ViewerLook =
@@ -70,7 +70,11 @@ export function viewerLook(record: LookRecord | null, nowMs: number): ViewerLook
     const again = until + LOOK_GAP_MS;
     return again > nowMs ? { kind: 'ended', askAgainAtMs: again } : { kind: 'none' };
   }
-  const again = record.askedAt + LOOK_GAP_MS;
+  // The wait runs from when the no came, or the time to answer ran out (same as the server's `nextAskAtMs`).
+  const again =
+    record.state === 'declined'
+      ? (record.answeredAt ?? record.askedAt) + LOOK_GAP_MS
+      : record.askedAt + ANSWER_WITHIN_MS + LOOK_GAP_MS;
   if (record.state === 'ask' && nowMs - record.askedAt <= ANSWER_WITHIN_MS)
     return { kind: 'waiting', askedAt: record.askedAt };
   return again > nowMs ? { kind: 'no', askAgainAtMs: again } : { kind: 'none' };
@@ -86,13 +90,18 @@ export function viewerLookChangesAtMs(record: LookRecord | null, nowMs: number):
 }
 
 /**
- * Whether the viewer may ask to look, from what each shared circle shows them of the person (`memberShows`): only On
- * the map lets them ask (the server checks again, one-to-one shares included). Someone already Live needs no Look.
+ * Whether the viewer may ask to look, from what each shared circle shows them of the person (`memberShows`): anyone
+ * in a circle together, at any level, unless every shared circle has them on a break (owner, Dec 23, 9:58 PM ET; the
+ * server checks again, one-to-one shares included). Someone already Live needs no Look.
  */
-export function canAsk(shows: Shows[]): 'yes' | 'alreadyLive' | 'notOnMap' {
+export function canAsk(shows: Shows[]): 'yes' | 'alreadyLive' | 'notShared' {
   if (shows.some((s) => s === 'live' || s === 'goLive')) return 'alreadyLive';
-  return shows.includes('spot') ? 'yes' : 'notOnMap';
+  return shows.some((s) => s !== 'onBreak') ? 'yes' : 'notShared';
 }
+
+/** What the asker reads when the person set Never for them: the Look now button is turned off, and this says why. */
+export const turnedOffLine = (name: string) =>
+  `${name} turned off asks to look from you, so you can't ask right now. ${name} can turn it back on anytime.`;
 
 /** The people the asker may see Live right now through a Look. */
 export const lookingAt = (mine: Record<string, LookRecord>, nowMs: number): string[] =>
@@ -159,7 +168,7 @@ export function settingCopy(setting: LookSetting, name: string): { label: string
   if (setting === 'never')
     return {
       label: 'Never',
-      line: `If ${name} asks to look, the answer is no. They see that you can't share right now, and you aren't notified.`,
+      line: `${name} can't ask to look at you. They see that asking is turned off for them, and you aren't notified.`,
     };
   return { label: 'Ask me', line: `You get a notification and pick yes or no each time ${name} asks.` };
 }

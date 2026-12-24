@@ -7,7 +7,7 @@ import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import {
   answerLook,
   askLook,
-  endLooksOffTheMap,
+  endLooksNoLongerShared,
   askLookPush,
   lookingPush,
   nextAskAtMs,
@@ -152,7 +152,7 @@ export async function endWaybiLooksFor(
   uid: string,
 ): Promise<number> {
   try {
-    const ended = await endLooksOffTheMap(store(root), uid, Date.now());
+    const ended = await endLooksNoLongerShared(store(root), uid, Date.now());
     if (ended > 0) logger.info('waybi.look.endedOffMap', { ended });
     return ended;
   } catch (error) {
@@ -169,7 +169,9 @@ const CODES: Record<
   | 'not-found'
   | 'resource-exhausted'
   | 'failed-precondition'
+  | 'permission-denied'
 > = {
+  turnedOff: 'permission-denied',
   badAnswer: 'invalid-argument',
   noAsk: 'not-found',
   notLooking: 'not-found',

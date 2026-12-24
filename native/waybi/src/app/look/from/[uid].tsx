@@ -8,6 +8,8 @@ import { BackButton, goBack, GroupHeading, useAndroidBack } from '@/circles/part
 import { useShowError } from '@/debug/DebugDetails';
 import { ANSWER_WITHIN_MS, isLooking, isOpenAsk, LOOK_TIMES, minutesLeft } from '@/look/lookModel';
 import { answerLook } from '@/look/looks';
+import { getWhatLookNeeds, LOOK_NEEDS_LINE, lookMissing, startTrackingForLook } from '@/look/lookTracking';
+import { usePermissions } from '@/lib/permissions';
 import { LookSettingRow } from '@/look/LookSettingRow';
 import { useLookFrom, useLookSetting, useLookClock, useOtherPerson } from '@/look/useLookPerson';
 
@@ -20,6 +22,9 @@ export default function LookFromScreen() {
   const showError = useShowError();
   const { addToast } = useToast();
   const [busy, setBusy] = useState<'yes' | 'no' | 'stop' | null>(null);
+  // Anyone can be asked, whatever they share (owner, Dec 23): a yes from someone without location gets it first.
+  const permissions = usePermissions();
+  const missing = lookMissing(permissions);
   const person = useOtherPerson(me, viewer);
   const look = useLookFrom(me, viewer);
   const setting = useLookSetting(me, viewer);
@@ -41,6 +46,12 @@ export default function LookFromScreen() {
   const answer = async (choice: 'yes' | 'no' | 'stop') => {
     setBusy(choice);
     try {
+      if (choice === 'yes') {
+        const need = missing === null ? null : await getWhatLookNeeds(missing);
+        // Nothing is shared until the location is there; the ask stays open, and the line says what's missing.
+        if (need !== null) return;
+        await startTrackingForLook();
+      }
       await answerLook(viewer, choice);
       if (choice === 'yes')
         addToast({ title: `${name} can see you Live for ${LOOK_TIMES.LOOK_MIN} min`, type: 'success' });
@@ -82,7 +93,7 @@ export default function LookFromScreen() {
               disabled={busy !== null}
               onPress={() => answer('yes')}
             >
-              {`Yes, for ${LOOK_TIMES.LOOK_MIN} min`}
+              {missing ? 'Turn on location' : `Yes, for ${LOOK_TIMES.LOOK_MIN} min`}
             </Button>
             <Button
               testID='look-no'
@@ -116,6 +127,11 @@ export default function LookFromScreen() {
       <Text testID='look-from-line' className='text-foreground font-sans text-base'>
         {line}
       </Text>
+      {open && missing ? (
+        <Text testID='look-needs' className='text-muted-foreground font-sans text-sm'>
+          {LOOK_NEEDS_LINE[missing]}
+        </Text>
+      ) : null}
       {me && person.inCircle ? (
         <>
           <GroupHeading>{`Can ${name} look at you?`}</GroupHeading>

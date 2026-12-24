@@ -186,7 +186,10 @@ def sharing_cases(me, me_tok, sharing):
         ('look: a choice that isn\'t one', 'PUT', f'waybi/lookSettings/{s["look"]}/{me}', 'sometimes', tok['look'], 'deny'),
         ('look: a choice for yourself', 'PUT', f'waybi/lookSettings/{s["look"]}/{s["look"]}', 'always', tok['look'], 'deny'),
         ('look: someone gives themselves Always allow', 'PUT', f'waybi/lookSettings/{s["look"]}/{me}', 'always', me_tok, 'deny'),
-        ('look: someone reads whether they may always look', 'GET', f'waybi/lookSettings/{s["look"]}/{me}', None, me_tok, 'deny'),
+        # Owner, Dec 23: a Never shows to the asker as asking turned off, so each person reads the choice made about them.
+        ('look: someone reads the choice made about them', 'GET', f'waybi/lookSettings/{s["look"]}/{me}', None, me_tok, 'allow'),
+        ('look: someone reads the choice made about another person', 'GET', f'waybi/lookSettings/{s["look"]}/{me}', None, tok['stranger'], 'deny'),
+        ('look: someone reads every choice a person made', 'GET', f'waybi/lookSettings/{s["look"]}', None, me_tok, 'deny'),
         ('look: a person reads their own choices', 'GET', f'waybi/lookSettings/{s["look"]}', None, tok['look'], 'allow'),
         # Live: the owner's `waybi/stream` record, read only through a circle still on Live or a running direct share.
         ('live: circle member reads the Live record of someone on Live', 'GET', f'waybi/stream/{s["stream"]}', None, me_tok, 'allow'),

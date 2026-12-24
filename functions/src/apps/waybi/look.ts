@@ -1,13 +1,12 @@
-// Look now (#1784, owner's picks Dec 23, 4:16 PM ET): someone who sees a person On the map, but not Live, asks to see
-// them Live for a few minutes. By default the person gets a notification and says yes or no. Each person picks, for
+// Look now (#1784, owner's picks Dec 23, 4:16 PM ET, and 9:58 PM ET): someone in a circle with a person, at any level,
+// who doesn't already see them Live, asks to see them Live for a few minutes. By default the person gets a notification and says yes or no. Each person picks, for
 // each other person, Ask me (the default), Always allow (they see you Live without asking each time, and you're still
-// notified each time) or Never (their ask is turned down and you aren't notified). A yes is only for the person who
+// notified each time) or Never (they can't ask, and their screen says asking is turned off for them). A yes is only for the person who
 // asked, never the whole circle: the rules read it from `waybi/looks/{owner}/{viewer}`, which only this server writes.
 // Pure, with a store, so scripts/checks/waybiLook.ts runs it on a fixed clock.
 //
-// Kept in one place, each waiting on the owner (PR items): how long a Look lasts, the gap before the same person asks
-// again, that only On the map lets someone ask (never Arrive & leave or Hidden), and that a Never or a No tells the
-// asker the same plain "can't right now".
+// Owner, Dec 23, 9:58 PM ET: the gap before the same person asks again is 5 min; anyone in a circle can be asked,
+// whatever level they share at (a break still ends it); Never is shown to the asker as turned off rather than as a no.
 
 import type { WaybiPush } from './waybiPush.js';
 import type { MemberRecord } from './sharingGrants.js';
@@ -15,7 +14,7 @@ import type { MemberRecord } from './sharingGrants.js';
 /** How long a Look lasts once allowed: the phone sends Live for this long, and the rules let only the asker read it. */
 export const LOOK_MS = 5 * 60 * 1000;
 /** After a Look ends, or an ask is turned down or left unanswered, the same person waits this long to ask again. */
-export const LOOK_GAP_MS = 10 * 60 * 1000;
+export const LOOK_GAP_MS = 5 * 60 * 1000;
 /** An ask can be said yes to for this long; after that it's about a moment that has passed. */
 export const ANSWER_WITHIN_MS = 5 * 60 * 1000;
 /** At most this many asks reach one person in an hour, from everyone together, so a big circle can't flood them. */
@@ -65,10 +64,13 @@ export function nextAskAtMs(
   nowMs: number,
 ): number | null {
   if (record === null) return null;
+  // The wait runs from when the Look, the no, or the time to answer ended (owner, Dec 23: 5 min).
   const at =
     record.state === 'allowed'
       ? (record.untilMs ?? record.askedAt) + LOOK_GAP_MS
-      : record.askedAt + LOOK_GAP_MS;
+      : record.state === 'declined'
+        ? (record.answeredAt ?? record.askedAt) + LOOK_GAP_MS
+        : record.askedAt + ANSWER_WITHIN_MS + LOOK_GAP_MS;
   return at > nowMs ? at : null;
 }
 
@@ -95,30 +97,31 @@ export type LookFacts = {
 };
 
 /**
- * - `yes`: the viewer sees the owner On the map in a circle that isn't on a break, and not Live anywhere.
+ * - `yes`: the two share a circle where the owner isn't on a break, at any level, and the viewer doesn't see them Live.
  * - `alreadyLive`: they already see the owner Live (a circle on Live, a Go Live or a one-to-one share).
- * - `notOnMap`: they don't see the owner's spot at all (Arrive & leave, Hidden, a break, or no circle together).
+ * - `notShared`: no circle together where the owner isn't on a break (or their account is being deleted).
  */
-export type Eligibility = 'yes' | 'alreadyLive' | 'notOnMap';
+export type Eligibility = 'yes' | 'alreadyLive' | 'notShared';
 
 export function lookEligibility(
   { shared, directUntil, deletionPending }: LookFacts,
   nowMs: number,
 ): Eligibility {
-  if (deletionPending) return 'notOnMap';
+  if (deletionPending) return 'notShared';
   const open = shared.filter(
-    (m) =>
-      m.level !== 'nothing' && !(m.breakUntil !== null && m.breakUntil > nowMs),
+    (m) => !(m.breakUntil !== null && m.breakUntil > nowMs),
   );
   const live =
     (directUntil !== null && directUntil > nowMs) ||
     open.some(
       (m) =>
         m.level === 'stream' ||
-        (m.goLiveUntil !== null && m.goLiveUntil > nowMs),
+        (m.level !== 'nothing' &&
+          m.goLiveUntil !== null &&
+          m.goLiveUntil > nowMs),
     );
   if (live) return 'alreadyLive';
-  return open.some((m) => m.level === 'live') ? 'yes' : 'notOnMap';
+  return open.length > 0 ? 'yes' : 'notShared';
 }
 
 export type LookStore = {
@@ -153,7 +156,8 @@ export type LookStore = {
 
 export type Refusal =
   | 'self'
-  | 'notOnMap'
+  | 'notShared'
+  | 'turnedOff'
   | 'alreadyLive'
   | 'tooSoon'
   | 'tooManyAsks'
@@ -174,7 +178,10 @@ export async function askLook(
   if (viewer === owner) return { ok: false, reason: 'self' };
   const can = lookEligibility(await store.facts(owner, viewer), nowMs);
   if (can !== 'yes') return { ok: false, reason: can };
-  const state = outcomeFor(await store.setting(owner, viewer));
+  const setting = await store.setting(owner, viewer);
+  // Never: nothing is written and nobody is notified; the asker's screen already shows asking as turned off.
+  if (setting === 'never') return { ok: false, reason: 'turnedOff' };
+  const state = outcomeFor(setting);
   if (
     state === 'ask' &&
     (await store.asksSince(owner, nowMs - 60 * 60 * 1000)) >=
@@ -194,12 +201,12 @@ export async function askLook(
 
 /**
  * After `uid`'s place in a circle changes (a break, a new level, leaving or being removed): every running Look and
- * open ask with them on either side ends at once when the viewer can't see the owner On the map anymore. The record
+ * open ask with them on either side ends at once when the two no longer share a circle where the owner isn't on a break. The record
  * is removed, so the rules stop the viewer's reads and the owner's phone stops sending Live. A Look that the change
- * leaves standing (the viewer still sees them On the map in another circle, or now sees them Live) runs on. Returns
+ * leaves standing (they still share another circle, or the viewer now sees them Live) runs on. Returns
  * how many ended.
  */
-export async function endLooksOffTheMap(
+export async function endLooksNoLongerShared(
   store: LookStore,
   uid: string,
   nowMs: number,
@@ -210,7 +217,7 @@ export async function endLooksOffTheMap(
     (await store.pairsWith(uid)).map(async ({ owner, viewer }) => {
       if (!live(await store.read(owner, viewer))) return false;
       const can = lookEligibility(await store.facts(owner, viewer), nowMs);
-      return can === 'notOnMap' && store.clear(owner, viewer, live);
+      return can === 'notShared' && store.clear(owner, viewer, live);
     }),
   );
   return ended.filter(Boolean).length;
@@ -254,7 +261,7 @@ export async function answerLook(
     choice === 'yes' &&
     lookEligibility(await store.facts(owner, viewer), nowMs) !== 'yes'
   )
-    return { ok: false, reason: 'notOnMap' };
+    return { ok: false, reason: 'notShared' };
   const after = await store.claimChange(
     owner,
     viewer,

@@ -48,6 +48,27 @@ export const watchLookSetting = (
   onError: (error: Error) => void,
 ) => watch(`waybi/lookSettings/${uid}/${viewer}`, readLookSetting, onChange, onError);
 
+/** Every choice the signed-in person made that isn't Ask me (Always allow or Never), by the other person's id. */
+export const watchMyLookChoices = (
+  uid: string,
+  onChange: (choices: Record<string, LookSetting>) => void,
+  onError: (error: Error) => void,
+) =>
+  watch(
+    `waybi/lookSettings/${uid}`,
+    (value) =>
+      Object.fromEntries(
+        Object.entries(typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : {}).flatMap(
+          ([other, raw]) => {
+            const setting = readLookSetting(raw);
+            return setting === 'ask' ? [] : [[other, setting]];
+          },
+        ),
+      ),
+    onChange,
+    onError,
+  );
+
 /** Ask me is stored as nothing, so it's the default for everyone not picked. */
 export const setLookSetting = (uid: string, viewer: string, setting: LookSetting) => {
   const at = ref(getDatabase(), `waybi/lookSettings/${uid}/${viewer}`);
