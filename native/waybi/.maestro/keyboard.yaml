@@ -75,6 +75,25 @@ appId: dev.moondreams.waybi
     direction: UP
 - tapOn:
     id: open-form
+# The form sheet hadn't opened when the next step looked for its last field on the CI emulator (#1780, Dec 24), like
+# the first tap on Save above: tap once more if it isn't there after 8 seconds, and list that tap on the PR.
+- extendedWaitUntil:
+    visible:
+      id: form-last
+    timeout: 8000
+    optional: true
+- runFlow:
+    when:
+      notVisible:
+        id: form-last
+    commands:
+      - takeScreenshot: second-tap-open-form
+      - tapOn:
+          id: open-form
+- extendedWaitUntil:
+    visible:
+      id: form-last
+    timeout: 20000
 - tapOn:
     id: form-last
 - runFlow:
