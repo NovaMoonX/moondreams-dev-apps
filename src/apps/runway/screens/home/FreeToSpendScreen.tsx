@@ -13,6 +13,7 @@ import {
   Undo2,
   Wallet,
   WalletCards,
+  Banknote,
 } from 'lucide-react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
@@ -39,6 +40,7 @@ import {
   CARD_WORDS,
   CASH_POSITION_WORDS,
   CHECK_WORDS,
+  DAYS_WORDS,
   ENVELOPE_SPEND_WORDS,
   FREE_SUM_WORDS,
   HOME_CARD_WORDS,
@@ -120,6 +122,7 @@ function FreeToSpendScreen({ onClose }: FreeToSpendScreenProps) {
     openHeldView,
     closeHeldView,
     leaveViewForTab,
+    addExpectedFromView,
   } = useRunwayUrlState();
   const mask = useMaskedText();
   const { isHidden, toggle: toggleHidden } = useValuesHidden();
@@ -514,6 +517,17 @@ function FreeToSpendScreen({ onClose }: FreeToSpendScreenProps) {
                   }[takeBackView]
                 }
                 onClick={() => openHeldView(takeBackView)}
+              />
+            )}
+            {takeBackView === null && figure.kind === 'over' && !isHidden && (
+              <ActionRow
+                isGrouped
+                isRoomy
+                hasChevron
+                icon={<Banknote />}
+                label={DAYS_WORDS.addExpected}
+                subtitle={HOME_CARD_WORDS.overNothingSet}
+                onClick={() => void addExpectedFromView()}
               />
             )}
             {isStartOpen && !isBankBacked && (

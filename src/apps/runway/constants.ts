@@ -2410,6 +2410,7 @@ export const HOME_CARD_WORDS = {
   overBackEnvelopes: 'From an envelope',
   overBackGoals: 'From a goal',
   overBackBills: 'From money set aside for a bill',
+  overNothingSet: 'Nothing is set aside to take back',
   coverLine: 'Cover it from Free to Spend',
   coverMore: (line: string, count: number) => `${line} · ${count} more to fix`,
   horizonEyebrow: 'Looking ahead',

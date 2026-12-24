@@ -75,6 +75,10 @@ import {
   selectProposedRecord,
 } from '@apps/runway/store/selectors/runwaySelectors';
 import { getGiveBack } from '@apps/runway/utils/giveBack';
+import {
+  describeHeld,
+  previewCorrection,
+} from '@apps/runway/utils/savedPreview';
 import type { Cents, CorrectionChange } from '@apps/runway/types';
 
 interface CorrectSheetProps {
@@ -98,6 +102,8 @@ function CorrectSheet({ dayKey, base, onClose }: CorrectSheetProps) {
   const cutsId = useId();
   const { isHidden } = useValuesHidden();
   const balances = useAppSelector(selectBalances);
+  // The preview below reads the whole ledger, so any of it changing draws the sheet again.
+  useAppSelector((state) => state.runway);
   const emojiOf = useRecordedEmojiResolver();
   const items = useAppSelector((state) => state.runway.items);
   const held = useAppSelector(selectHeldByItem);
@@ -230,6 +236,19 @@ function CorrectSheet({ dayKey, base, onClose }: CorrectSheetProps) {
     return null;
   };
   const blocker = getBlocker();
+  const saved =
+    step === 'review' && saving !== null && blocker === null
+      ? previewCorrection(store.getState(), base, saving)
+      : null;
+  const heldNotes = describeHeld(
+    saved?.held ?? [],
+    new Set(
+      (saving?.changes ?? [])
+        .filter((change) => change.afterCents < change.beforeCents)
+        .map((change) => change.itemId),
+    ),
+    isHidden,
+  );
 
   const applyCuts = () => {
     setUndoInputs(lineInputs);
@@ -373,7 +392,7 @@ function CorrectSheet({ dayKey, base, onClose }: CorrectSheetProps) {
         note: note.trim() === '' ? null : note.trim(),
         addedCoverCents: cover,
       });
-      if (saving && !isKeptFree && Object.keys(back).length > 0) {
+      if (saving && Object.keys(back).length > 0) {
         offerUndo(user.uid, {
           recordId: getCorrectionId(base.recordId),
           dayId: base.dayId,
@@ -576,20 +595,18 @@ function CorrectSheet({ dayKey, base, onClose }: CorrectSheetProps) {
                     afterLabel={CORRECT_WORDS.corrected}
                   />
                 )}
-                {cover > 0 && (
-                  <BeforeAfterRow
-                    isPrivate
-                    title={CORRECT_COVER_WORDS.freeRow}
-                    before={formatCents(freeCents ?? 0)}
-                    after={formatCents(
-                      (freeCents ?? 0) +
-                        saving.freeToSpendCents -
-                        base.freeToSpendCents,
-                    )}
-                    beforeLabel={CORRECT_COVER_WORDS.now}
-                    afterLabel={CORRECT_WORDS.corrected}
-                  />
-                )}
+                {saved !== null &&
+                  freeCents !== null &&
+                  saved.freeAfterCents !== freeCents && (
+                    <BeforeAfterRow
+                      isPrivate
+                      title={CORRECT_COVER_WORDS.freeRow}
+                      before={formatCents(freeCents)}
+                      after={formatCents(saved.freeAfterCents)}
+                      beforeLabel={CORRECT_COVER_WORDS.now}
+                      afterLabel={CORRECT_WORDS.corrected}
+                    />
+                  )}
                 <BeforeAfterRow
                   isPrivate
                   title={DRAFT_WORDS.dayLeft}
@@ -640,6 +657,11 @@ function CorrectSheet({ dayKey, base, onClose }: CorrectSheetProps) {
               </ul>
             </ActionSection>
           )}
+          {heldNotes.map((note) => (
+            <p key={note} className='text-muted-foreground text-sm'>
+              <MaskedText>{note}</MaskedText>
+            </p>
+          ))}
           {Object.keys(back).length > 0 && (
             <Button
               type='button'
