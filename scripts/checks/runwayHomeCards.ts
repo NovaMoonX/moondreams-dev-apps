@@ -875,7 +875,7 @@ const [moreShortCard] = build({
   billShorts: lateShort.map((short) => ({ ...short, shortCents: 72000 })),
   hasSpare: true,
 }).cards;
-assert.match(moreShortCard.line, /late: \$360 short, \$720 in all$/);
+assert.match(moreShortCard.line, /late: \$720 short in all$/);
 
 // A short payment no due row claims still keeps the all-clear line away.
 assert.equal(

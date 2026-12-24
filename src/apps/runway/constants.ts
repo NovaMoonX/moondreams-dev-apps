@@ -4076,9 +4076,12 @@ export const LATE_BILL_WORDS = {
     if (short !== null) return `${what}: ${short} short`;
     return count === 1 ? `${date} is late` : what;
   },
-  /** After the late line, when more of the bill is short than the late payments. */
-  rowInAll: (line: string, total: string | null) =>
-    total === null ? `${line}, more is short` : `${line}, ${total} in all`,
+  /** The late line when more of the bill is short than the late payments; its figure is the whole shortfall. */
+  rowInAll: (count: number, date: string, total: string | null) => {
+    const what = count === 1 ? `${date} late` : `${count} late`;
+    if (total !== null) return `${what}: ${total} short in all`;
+    return `${count === 1 ? `${date} is late` : what}, more is short`;
+  },
   label: (first: string, last: string, count: number) => {
     if (count === 1) return `For ${first}`;
     return `For ${first} ${count === 2 ? 'and' : 'to'} ${last} together`;

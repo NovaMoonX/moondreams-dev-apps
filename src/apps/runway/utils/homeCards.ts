@@ -842,15 +842,12 @@ export const describeLateShort = (
   shortCents: Cents,
   isHidden: boolean,
 ) => {
-  const line = LATE_BILL_WORDS.rowShort(
+  const isMore = shortCents > late.shortCents;
+  const describe = isMore ? LATE_BILL_WORDS.rowInAll : LATE_BILL_WORDS.rowShort;
+  return describe(
     late.count,
     formatDateOrdinalUTC(late.dueOn),
-    isHidden ? null : formatCentsShort(late.shortCents),
-  );
-  if (shortCents <= late.shortCents) return line;
-  return LATE_BILL_WORDS.rowInAll(
-    line,
-    isHidden ? null : formatCentsShort(shortCents),
+    isHidden ? null : formatCentsShort(isMore ? shortCents : late.shortCents),
   );
 };
 

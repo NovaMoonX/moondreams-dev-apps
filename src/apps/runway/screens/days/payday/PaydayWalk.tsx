@@ -190,10 +190,16 @@ function PaydayWalk({ dayKey, onClose }: PaydayWalkProps) {
   };
 
   const listed = new Set(listedIds.split(','));
+  // A pay's rows start at its own day, so what fell due before it is asked about here.
+  const firstPayOn = Math.min(...days.map((day) => day.on));
+  const isAsked = (id: string, dueOn: number) =>
+    !listed.has(id) || dueOn < firstPayOn;
   const otherDue = lookahead && {
     ...lookahead,
-    due: lookahead.due.filter((entry) => !listed.has(entry.billId)),
-    dueCosts: lookahead.dueCosts.filter((entry) => !listed.has(entry.costId)),
+    due: lookahead.due.filter((entry) => isAsked(entry.billId, entry.dueOn)),
+    dueCosts: lookahead.dueCosts.filter((entry) =>
+      isAsked(entry.costId, entry.dueOn),
+    ),
   };
   const otherBills = useDueBillEntries(otherDue, today);
   const otherCosts = useDueCostRows(otherDue, today);
