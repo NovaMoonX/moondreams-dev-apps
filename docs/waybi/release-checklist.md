@@ -52,9 +52,19 @@ Each line names what to do and what should happen. A line that the Maestro flows
 - [ ] **On the blocking screen, Your account:** opens your account, **Sign out** works, and Back returns to the blocking screen.
 - [ ] **A friend watching you** while you turn location off: they read why your spot stopped, and it still says so after the tracker's next upload.
 - [ ] **Notifications ask after the location ask:** it shows once, and **Not now** keeps it away after reopening Waybi.
+
 ## Units and words on every screen
 
 - [ ] **Distances:** miles by default, kilometres when chosen in settings; close by, the smaller unit (feet, or metres in km mode). Minutes read "min", never a bare number or "m" (owner, Dec 22: "Is this 20 minutes or 20 miles? ... Design should've caught this").
+
+## Before 0.1.4 can go out
+
+0.1.4 goes to Play only on the owner's word. These come first:
+
+- [ ] **Required: Live keeps running with Waybi closed.** Today Live turns itself off about 10 minutes after Waybi is closed or put in the background. Close Waybi with Live on, leave the phone for 30 minutes, and the person watching still sees Live moving. A CI check covers it too (the Live lane's fix; the owner said 0.1.4 waits for it, Dec 23 10:17 PM ET).
+- [ ] **Required: the map opens without crashing on a cold start** ([#1770](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1770)). Close Waybi fully and open it three times: the map shows each time. CI's three-reopen check covers it too. Before this fix, CI's phone crashed now and then as the map loaded after a restart, and a real phone could too.
+- [ ] **Required: the owner has reviewed the help answers on Live's limits** in [#1763](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1763) (why Live stops, leaving a circle, Live's battery), since she OK'd [#1805](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1805)'s limits as long as the help center makes them clear.
+- [ ] **Target: the missing-permission banner, Physical activity included** ([#1759](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1759)). Deny location, then Physical activity: the map and **Sharing** each say what's missing and how to turn it on. If it isn't ready, the owner decides whether 0.1.4 waits for it.
 
 ## Added in 0.1.4
 
