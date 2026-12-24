@@ -18,6 +18,7 @@ import {
   getRowShortCents,
   isGroupNote,
   isQuietBillRow,
+  omitCardedItems,
   omitCardedRows,
   withLateToDo,
   withPaydayStep,
@@ -306,12 +307,17 @@ const facts = (
   freeToSpendCents: 0,
   sinceByBill: {},
 });
-const unpaidFrom = (list: BillPayment[], isReady = true) =>
+const unpaidFrom = (
+  list: BillPayment[],
+  isReady = true,
+  others: { dayKey: string; on: number }[] = [],
+) =>
   getUnpaidFromPay(
     { dayKey: 'pay', on: day(-10) },
     [{ ...line('rent'), name: 'Rent', costName: null, shortBy: 0 }],
     new Set(['rent']),
     facts({ rent: list }, isReady),
+    others,
   );
 assert.deepEqual(unpaidFrom([payment(day(-3))]), {
   hasUnpaid: true,
@@ -321,6 +327,27 @@ assert.deepEqual(unpaidFrom([payment(day(3))]), {
   hasUnpaid: true,
   lateNames: [],
 });
+// With no earlier pay to tell it on, a late payment left from before this one is told here.
+assert.deepEqual(unpaidFrom([payment(day(-20)), payment(day(3))]), {
+  hasUnpaid: true,
+  lateNames: ['Rent'],
+});
+// A late bill is told on the pay that set it aside, else the last one before it was due.
+const lateOn = (due: number, on: number, funded?: string) =>
+  unpaidFrom(
+    [
+      payment(day(due), {
+        funded: funded ? [{ dayKey: funded, on: day(-40), cents: 1 }] : [],
+      }),
+    ],
+    true,
+    [{ dayKey: 'other', on: day(on) }],
+  ).lateNames;
+assert.deepEqual(lateOn(-3, -40), ['Rent']);
+assert.deepEqual(lateOn(-3, -5), []);
+assert.deepEqual(lateOn(-20, -40), []);
+assert.deepEqual(lateOn(-3, -40, 'other'), []);
+assert.deepEqual(lateOn(-3, -5, 'pay'), ['Rent']);
 assert.deepEqual(
   unpaidFrom([payment(day(-3), { paid: { paidOn: day(-3) } as never })]),
   { hasUnpaid: false, lateNames: [] },
@@ -414,6 +441,9 @@ assert.deepEqual(
 );
 assert.equal(omitCardedRows([cardRow('rent', day(-30))], carded).length, 0);
 assert.equal(omitCardedRows([cardRow('rent', day(1))], []).length, 1);
+// What the due card asked about isn't listed again with what's coming, even for its next payment.
+assert.equal(omitCardedItems([cardRow('rent', day(30))], carded).length, 0);
+assert.equal(omitCardedItems([cardRow('gas', day(30))], carded).length, 1);
 
 // No all-clear while a bill is late; with none, the line is as it was.
 const dueEntry = (billId: string, isOverdue: boolean) => ({

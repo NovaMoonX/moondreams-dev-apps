@@ -167,6 +167,8 @@ interface HorizonSheetProps {
   fronted?: Extract<HorizonShort, { kind: 'fronted' }> | null;
   /** A cost to open on, with Back leading to the event's sheet. */
   openCostId?: string | null;
+  /** What a pay leaves it short, to open straight on covering that much. */
+  coverCents?: number | null;
   /** Opened from another record's sheet: the cost's Back returns there, named so. */
   returnLabel?: string | null;
   onClose: () => void;
@@ -180,6 +182,7 @@ function HorizonSheet({
   stance,
   fronted = null,
   openCostId = null,
+  coverCents = null,
   returnLabel = null,
   onClose,
 }: HorizonSheetProps) {
@@ -260,7 +263,7 @@ function HorizonSheet({
   const [addState, setAddState] = useState<'form' | HorizonCost | null>(null);
   const [putting, setPutting] = useState<{
     initialCents: number | null;
-  } | null>(null);
+  } | null>(coverCents === null ? null : { initialCents: coverCents });
   const {
     figures,
     plan,

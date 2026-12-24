@@ -1,6 +1,27 @@
 import { getLineTitle } from '@apps/runway/engine/differences';
 import { getOldestLate, type BillFillFacts } from '@apps/runway/utils/billFill';
+import type { BillPayment } from '@apps/runway/engine/demands';
 import type { Cents, DateOnly, RecordLine } from '@apps/runway/types';
+
+// Each late bill is told on one pay, so a list of pays never counts it twice.
+function isLateOnPay(
+  late: BillPayment | null,
+  day: { dayKey: string; on: DateOnly },
+  paidPays: readonly { dayKey: string; on: DateOnly }[],
+) {
+  if (late === null) return false;
+  const fundedBy = new Set(
+    (late.funded ?? []).flatMap((entry) =>
+      entry.isMoved ? [] : [entry.dayKey],
+    ),
+  );
+  const pays = [day, ...paidPays].sort((a, b) => b.on - a.on);
+  const owner =
+    pays.find((pay) => fundedBy.has(pay.dayKey)) ??
+    pays.find((pay) => pay.on <= late.dueOn) ??
+    pays[pays.length - 1];
+  return owner.dayKey === day.dayKey;
+}
 
 /** The bills a confirmed pay was for that are still unpaid: whether any is, and the names of the late ones by the warnings' own test. */
 export function getUnpaidFromPay(
@@ -8,6 +29,7 @@ export function getUnpaidFromPay(
   lines: readonly RecordLine[],
   billIds: ReadonlySet<string>,
   facts: BillFillFacts,
+  paidPays: readonly { dayKey: string; on: DateOnly }[],
 ) {
   // Unread payments can't call a bill paid or late.
   if (!facts.isReady) return { hasUnpaid: true, lateNames: [] };
@@ -31,11 +53,7 @@ export function getUnpaidFromPay(
             payment.paid === null &&
             payment.dueOn >= (facts.sinceByBill[line.itemId] ?? 0),
         ),
-        isLate:
-          getOldestLate(line.itemId, {
-            ...facts,
-            payments: { [line.itemId]: ofPay },
-          }) !== null,
+        isLate: isLateOnPay(getOldestLate(line.itemId, facts), day, paidPays),
       };
     });
   return {

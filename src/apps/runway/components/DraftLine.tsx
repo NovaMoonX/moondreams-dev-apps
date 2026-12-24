@@ -246,7 +246,7 @@ function DraftLine({
   const rowDetail = getRowDetail();
   const amount = formatCents(line.cents);
   const helpLines = [
-    pairingShort || billShareShort ? reason : null,
+    pairingShort || shortText || billShareShort ? reason : null,
     pairingNote,
     line.bill?.ranged
       ? describeRange(
@@ -343,7 +343,7 @@ function DraftLine({
           figureLabel: ITEM_SHEET_WORDS.fromThisDay,
           figure: amount,
           factPriority: line.tier,
-          fact: `${PRIORITY_LABELS[line.tier]} · ${isHidden && (pairingShort || shortText) ? NEEDS_LOOK_WORDS.short : (pairingShort ?? billShareShort ?? (isDayOnly ? PAY_SHARE_WORDS.changedFor : reason))}`,
+          fact: `${PRIORITY_LABELS[line.tier]} · ${isHidden && (pairingShort || shortText) ? NEEDS_LOOK_WORDS.short : (pairingShort ?? ([shortText, billShareShort].filter(Boolean).join(' · ') || (isDayOnly ? PAY_SHARE_WORDS.changedFor : reason)))}`,
           help:
             helpLines.length > 0 ? (
               <span className='block space-y-2'>

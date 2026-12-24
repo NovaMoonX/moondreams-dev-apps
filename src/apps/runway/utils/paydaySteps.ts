@@ -269,6 +269,17 @@ export function omitCardedRows<
   );
 }
 
+/** Leaves out the rows of a bill or cost the due card lists, whichever of its payments the row is for. */
+export function omitCardedItems<Row extends { line: RecordLine }>(
+  rows: readonly Row[],
+  carded: readonly CardedPayment[],
+) {
+  return rows.filter(
+    ({ line }) =>
+      !carded.some((entry) => entry.id === (line.costId ?? line.itemId)),
+  );
+}
+
 export const getNextPayOn = (on: number, days: readonly { on: number }[]) => {
   const later = days.map((day) => day.on).filter((other) => other > on);
   return later.length === 0 ? null : Math.min(...later);

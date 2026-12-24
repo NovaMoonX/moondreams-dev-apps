@@ -322,9 +322,6 @@ function PayAnswer({
             {exitLabel}
           </Button>
         )}
-        <p className='text-muted-foreground text-center text-sm'>
-          {PAYDAY_WORDS.next(1)}
-        </p>
       </div>
     </StepGuide>
   );

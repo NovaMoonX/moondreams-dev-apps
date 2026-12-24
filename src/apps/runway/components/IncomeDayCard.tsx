@@ -26,6 +26,8 @@ import {
 import { getDayOutcome, getUnpaidFromPay } from '@apps/runway/utils/dayOutcome';
 import {
   selectEffectiveSplit,
+  selectHistoryListedDays,
+  selectListedDays,
   selectProposedRecord,
   selectStance,
 } from '@apps/runway/store/selectors/runwaySelectors';
@@ -86,6 +88,12 @@ function DayRow({
   );
   const items = useAppSelector((state) => state.runway.items);
   const billFacts = useBillFillFacts(todayAsUtcDate(), null);
+  const recentPays = useAppSelector(
+    (state) => selectListedDays(state, todayAsUtcDate()).confirmed,
+  );
+  const olderPays = useAppSelector((state) =>
+    selectHistoryListedDays(state, todayAsUtcDate()),
+  );
   const isSkipped = day.status === 'notArrived';
   const plannedCents = pick(stance, day.amount, 'income');
   const cents = isSkipped ? 0 : (record?.arrivedCents ?? plannedCents);
@@ -101,6 +109,7 @@ function DayRow({
       record.lines,
       billIds,
       billFacts,
+      [...recentPays, ...olderPays],
     );
     const late =
       lateNames.length === 0
