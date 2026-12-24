@@ -1,4 +1,5 @@
 import { Screen } from '@moondreams/native-ui';
+import { router } from 'expo-router';
 import { type ComponentRef, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
@@ -7,7 +8,18 @@ import { useCSSVariable } from 'uniwind';
 import { useAuth } from '@/auth/AuthProvider';
 import { useShowError } from '@/debug/DebugDetails';
 import * as dayRule from '@/history/dayHistory';
-import { type DayRow, dayRows, type PickerDay, phoneClockStyle, pickerDays } from '@/history/dayRows';
+import { DayMap } from '@/history/DayMap';
+import { tripLines } from '@/history/dayMap';
+import {
+  addDays,
+  type DayRow,
+  dayRows,
+  dayStartIn,
+  type PickerDay,
+  phoneClockStyle,
+  pickerDays,
+  settleEntries,
+} from '@/history/dayRows';
 import { useHasAnyDay, useHistoryZone, useNamedPlaces, useNow, useStoredDay } from '@/history/days';
 
 // History (#1607, canvas board "History"): the signed-in person's own day as stops and the trips between them, for
@@ -47,6 +59,16 @@ export default function History() {
     [day.value, dayKey, places, now, clock],
   );
 
+  // The same entries the list shows, so the map's trips line up with its rows.
+  const entries = useMemo(
+    () =>
+      day.value && dayKey ? settleEntries(day.value, dayStartIn(addDays(dayKey, 1), day.value.zone), now, dayRule) : [],
+    [day.value, dayKey, now],
+  );
+  const routed = useMemo(() => new Set(tripLines(entries).map((line) => line.id)), [entries]);
+  const openMap = (trip?: string) =>
+    dayKey && router.push({ pathname: '/history-map', params: trip ? { day: dayKey, trip } : { day: dayKey } });
+
   return (
     <Screen inTabs className='pt-4 pb-6'>
       <View testID='history-screen' className='gap-4'>
@@ -72,7 +94,26 @@ export default function History() {
                 />
               )
             ) : (
-              <Timeline rows={rows} />
+              <>
+                {routed.size > 0 ? (
+                  // The card doesn't move; tapping it opens the day's map full screen.
+                  <Pressable
+                    testID='history-map-card'
+                    accessibilityRole='button'
+                    accessibilityLabel="Open your day's map"
+                    onPress={() => openMap()}
+                    className='overflow-hidden rounded-[20px]'
+                  >
+                    <View pointerEvents='none'>
+                      <DayMap entries={entries} interactive={false} height={180} />
+                    </View>
+                    <View className='bg-popover/90 absolute left-3 top-3 rounded-full px-3 py-1'>
+                      <Text className='font-sans-bold text-foreground text-sm'>Open map</Text>
+                    </View>
+                  </Pressable>
+                ) : null}
+                <Timeline rows={rows} onTrip={(id) => (routed.has(id) ? openMap(id) : undefined)} />
+              </>
             )}
           </>
         ) : null}
@@ -166,22 +207,26 @@ function DayPicker({
 }
 
 /** The day's rows on one line down the left, as the board draws them: stops on the line, trips between. */
-function Timeline({ rows }: { rows: DayRow[] }) {
+/** A trip row's place in the day, from its key (`trip-<fromMs>-<index>`), as the map names trips. */
+const tripId = (row: DayRow) => row.key.split('-').pop() ?? '';
+
+function Timeline({ rows, onTrip }: { rows: DayRow[]; onTrip: (id: string) => void }) {
   const muted = String(useCSSVariable('--color-muted-foreground') ?? '');
   return (
     <View className='relative'>
       <View className='bg-border absolute top-[30px] bottom-[30px] left-3 w-0.5' />
       {rows.map((row) =>
         row.kind === 'trip' ? (
-          <View
+          <Pressable
             key={row.key}
             accessible
             accessibilityLabel={row.line}
+            onPress={() => onTrip(tripId(row))}
             className='min-h-11 flex-row items-center gap-3.5 pl-10'
           >
             {row.mode === 'drove' ? <CarIcon color={muted} /> : <WalkIcon color={muted} />}
             <Text className='font-sans-bold text-muted-foreground flex-1 text-sm'>{row.line}</Text>
-          </View>
+          </Pressable>
         ) : (
           <View
             key={row.key}

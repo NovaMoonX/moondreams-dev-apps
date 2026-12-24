@@ -63,10 +63,17 @@ const WORK = { lat: 40.7033, lon: -73.9881 };
 const build = (key, plan, scale) => {
   const start = midnightOf(key);
   const at = (m) => start + Math.round(m * scale * MIN);
-  return plan.map((e) => {
+  return plan.map((e, i) => {
     const fromMs = at(e.from);
     if (e.kind === 'trip')
-      return { kind: 'trip', fromMs, toMs: at(e.to), distanceM: Math.round(e.m * scale), ongoing: false };
+      return {
+        kind: 'trip',
+        fromMs,
+        toMs: at(e.to),
+        distanceM: Math.round(e.m * scale),
+        ongoing: false,
+        route: routeBetween(plan[i - 1].place, plan[i + 1].place, fromMs, at(e.to), e.via),
+      };
     if (e.kind === 'unknown') return { kind: 'unknown', fromMs, toMs: at(e.to) };
     const stop = { kind: 'stop', lat: e.place.lat, lon: e.place.lon, fromMs };
     if (e.to !== null) stop.toMs = at(e.to);
@@ -74,6 +81,26 @@ const build = (key, plan, scale) => {
   });
 };
 const hm = (h, m) => h * 60 + m;
+
+// A made-up route the way the server keeps one (dayHistory.ts routeOf): along the street grid, first north or south
+// and then east or west unless `via` says east first, with a point every few blocks and the time at each.
+const routeBetween = (a, b, fromMs, toMs, via) => {
+  const corner = via === 'east' ? { lat: a.lat, lon: b.lon } : { lat: b.lat, lon: a.lon };
+  const legs = [a, corner, b];
+  const pts = [];
+  for (let leg = 0; leg < 2; leg += 1)
+    for (let k = 0; k < 4; k += 1) {
+      const f = k / 4;
+      const [p, q] = [legs[leg], legs[leg + 1]];
+      pts.push({ lat: p.lat + (q.lat - p.lat) * f, lon: p.lon + (q.lon - p.lon) * f });
+    }
+  pts.push(b);
+  return pts.map((pt, k) => ({
+    lat: Math.round(pt.lat * 1e5) / 1e5,
+    lon: Math.round(pt.lon * 1e5) / 1e5,
+    atMs: Math.round(fromMs + ((toMs - fromMs) * k) / (pts.length - 1)),
+  }));
+};
 
 // Today's morning: Home, a drive, a short School drop-off, a walk, Elm Street Library, time with tracking off, Home.
 const morning = [
@@ -105,7 +132,7 @@ const day = [
   { kind: 'stop', place: SCHOOL, from: hm(8, 14), to: hm(8, 22) },
   { kind: 'trip', from: hm(8, 22), to: hm(8, 48), m: 4100 },
   { kind: 'stop', place: WORK, from: hm(8, 48), to: hm(17, 10) },
-  { kind: 'trip', from: hm(17, 10), to: hm(17, 34), m: 4300 },
+  { kind: 'trip', from: hm(17, 10), to: hm(17, 34), m: 4300, via: 'east' },
   { kind: 'stop', place: LIBRARY, from: hm(17, 34), to: hm(18, 20) },
   { kind: 'trip', from: hm(18, 20), to: hm(18, 31), m: 850 },
   { kind: 'stop', place: HOME, from: hm(18, 31), to: hm(24, 0) },
