@@ -1,0 +1,23 @@
+# The line under each name says where they are (#1791, #1794): a street or spot from the phone's own map, the town only
+# when it isn't yours, "Near you" when close, and miles only past 1 mile. Kai is on Live (lib/30-live.js), so Kai's
+# line can show speed while moving. The old "Tap to see where they are" line is gone.
+appId: dev.moondreams.waybi
+---
+- runFlow: lib/start.yaml
+- extendedWaitUntil:
+    visible:
+      id: map-screen
+    timeout: 30000
+- extendedWaitUntil:
+    visible: Kai
+    timeout: 20000
+- runScript:
+    file: lib/30-live.js
+    env:
+      STEP: '1'
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    notVisible: Finding where they are.*
+    timeout: 15000
+- assertNotVisible: Tap to see where they are
+- takeScreenshot: 01-where-line
