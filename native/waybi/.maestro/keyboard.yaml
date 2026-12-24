@@ -64,9 +64,24 @@ appId: dev.moondreams.waybi
     start: 50%, 82%
     end: 50%, 99%
     duration: 400
+# The swipe sometimes left the sheet open on the CI emulator (#1817, Dec 24): swipe once more if it's still there,
+# and list that on the PR.
 - extendedWaitUntil:
     notVisible: A sheet
     timeout: 5000
+    optional: true
+- runFlow:
+    when:
+      visible: A sheet
+    commands:
+      - takeScreenshot: second-tap-sheet-swipe
+      - swipe:
+          start: 50%, 82%
+          end: 50%, 99%
+          duration: 400
+- extendedWaitUntil:
+    notVisible: A sheet
+    timeout: 10000
 
 # A FormSheet: the last field and the Send button both stay above the keyboard.
 - scrollUntilVisible:
