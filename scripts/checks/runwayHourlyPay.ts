@@ -13,6 +13,7 @@ import {
   withCarried,
 } from '../../src/apps/runway/utils/setupAnswers.ts';
 import { toDrafts } from '../../src/apps/runway/utils/setupPlan.ts';
+import { getPayFromHours } from '../../src/apps/runway/utils/payHours.ts';
 import { EMPTY_AMOUNT_DRAFT } from '../../src/apps/runway/utils/rangeInput.ts';
 import {
   carryHourly,
@@ -147,5 +148,33 @@ assert.deepEqual(carryHourly(typed, null, 'range'), {
   ...typed,
   mode: 'range',
 });
+
+const paid = (
+  often: 'weekly' | 'everyOtherWeek' | 'twiceMonthly',
+  keep = 85,
+) => ({
+  hourly: { ...hours(27, 27, keep), rateCents: 1_850 },
+  often,
+});
+const usual = (often: 'weekly' | 'everyOtherWeek' | 'twiceMonthly') =>
+  getHourlyRange(paid(often).hourly, often).lowCents;
+assert.equal(getPayFromHours('27', paid('weekly')), usual('weekly'));
+assert.equal(getPayFromHours('27', paid('weekly')), 42_500);
+assert.equal(
+  getPayFromHours('54', paid('everyOtherWeek')),
+  usual('everyOtherWeek'),
+);
+assert.equal(
+  getPayFromHours('58.5', paid('twiceMonthly')),
+  usual('twiceMonthly'),
+);
+assert.equal(getPayFromHours('27', paid('everyOtherWeek')), 42_500);
+assert.equal(getPayFromHours('27', paid('weekly', 100)), 50_000);
+assert.equal(getPayFromHours('27.5', paid('weekly')), 43_200);
+assert.equal(getPayFromHours('0', paid('weekly')), 0);
+assert.equal(getPayFromHours('', paid('weekly')), null);
+assert.equal(getPayFromHours('-1', paid('weekly')), null);
+assert.equal(getPayFromHours('200', paid('weekly')), null);
+assert.equal(getPayFromHours('200', paid('everyOtherWeek')), 314_500);
 
 console.log('Runway hourly pay: all cases pass.');

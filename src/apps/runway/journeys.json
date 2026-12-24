@@ -480,7 +480,7 @@
           "screen": "PaydayWalk"
         },
         {
-          "say": "Type what came in.",
+          "say": "Type what came in. Paid by the hour, type the hours worked.",
           "tap": "What came in",
           "screen": "PaydayWalk"
         },
@@ -782,6 +782,11 @@
           "say": "Acme now reads as hourly, with its range.",
           "tap": null,
           "screen": "IncomeScreen"
+        },
+        {
+          "say": "On payday, type the hours you worked. The amount fills in.",
+          "tap": "Hours worked",
+          "screen": "PaydayWalk"
         }
       ]
     },
@@ -924,7 +929,7 @@
           "screen": "PaydayWalk"
         },
         {
-          "say": "Type what came in.",
+          "say": "Type what came in. Paid by the hour, type the hours worked.",
           "tap": "What came in",
           "screen": "PaydayWalk"
         },

@@ -145,21 +145,23 @@ function DraftLine({
     return null;
   };
   const pairingNote = getPairingNote();
-  const shortText = isShort
-    ? CHECKLIST_R3_WORDS.short(formatCentsShort(line.shortBy))
-    : null;
+  const sayShort = line.bill
+    ? CHECKLIST_R3_WORDS.shortOfShare
+    : CHECKLIST_R3_WORDS.short;
+  const shortWords = sayShort(formatCentsShort(line.shortBy));
+  const shortText = isShort ? shortWords : null;
   const heldCents = line.pairing?.heldCents ?? 0;
   const getPairingShort = () => {
     if (state === 'held')
       return heldCents > 0
-        ? `${formatCentsShort(heldCents)} held · ${formatCentsShort(line.shortBy)} short`
-        : `${formatCentsShort(line.shortBy)} short`;
-    if (state === 'offered') return `${formatCentsShort(line.shortBy)} short`;
+        ? `${formatCentsShort(heldCents)} held · ${shortWords}`
+        : shortWords;
+    if (state === 'offered') return shortWords;
     if (state === 'leftShort')
-      return `${DRAFT_WORDS.leftShort} · ${formatCentsShort(line.shortBy)} short`;
+      return `${DRAFT_WORDS.leftShort} · ${shortWords}`;
     if (state === 'toppedUp')
       return isShort
-        ? `${ITEM_SHEET_R2_WORDS.toppedUp} · still ${formatCentsShort(line.shortBy)} short`
+        ? `${ITEM_SHEET_R2_WORDS.toppedUp} · still ${shortWords}`
         : ITEM_SHEET_R2_WORDS.toppedUp;
     return null;
   };
@@ -184,7 +186,7 @@ function DraftLine({
   const getHeldText = () =>
     heldCents > 0
       ? ITEM_SHEET_R2_WORDS.heldDetail(formatCentsShort(heldCents))
-      : CHECKLIST_R3_WORDS.shortChoose(formatCentsShort(line.shortBy));
+      : CHECKLIST_R3_WORDS.shortChoose(shortWords);
   const getPlainDetail = () => {
     if (line.cost)
       return getCostDetail(
