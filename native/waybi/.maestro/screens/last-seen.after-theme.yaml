@@ -1,0 +1,8 @@
+# After the phone switches theme with Kai's rough spot on the map (last-seen.yaml): Kai's pin and the words are still there.
+appId: dev.moondreams.waybi
+---
+- extendedWaitUntil:
+    visible: Around.*
+    timeout: 10000
+- assertVisible: Kai
+- takeScreenshot: 01-rough-spot

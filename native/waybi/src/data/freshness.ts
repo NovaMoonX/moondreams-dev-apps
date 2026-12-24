@@ -14,17 +14,20 @@ export type LiveLevel = { isLiveLevel: boolean };
 /** Up to this old, a spot from someone on the Live level shows as Live; anyone else's shows its age. */
 export const LIVE_MS = 2 * 60 * 1000;
 /**
- * Up to this old, a spot is recent: a phone sitting still keeps one point every 15 minutes and sends it in a batch,
- * so a person at home all afternoon lands here, never as getting old. Matches the tracking core's `staleAfterMs`.
+ * Up to this old, a spot is recent, where they most likely are. Past it, the screens say **Last seen**, never as if
+ * it were where they are now (Dec 24: Nova's partner showed at a truck stop for 17 hours while home). An Android phone
+ * sitting still keeps a heartbeat point every 15 minutes and uploads within 5, so 45 minutes of nothing means the phone
+ * has gone quiet, not that the person stood still. A still iPhone sends only when it moves, so it can rightly stay
+ * quiet longer: until its phone says when to expect the next spot, an iPhone's old spot reads Last seen too.
  */
-export const RECENT_MS = 20 * 60 * 1000;
+export const RECENT_MS = 45 * 60 * 1000;
 /** Up to this old, a spot is getting old (a dashed amber ring); past it, it is only where they were last seen. */
 export const GETTING_OLD_MS = 3 * 60 * 60 * 1000;
 
 /**
  * - `live`: someone on the Live level, with a spot from the last two minutes.
  * - `recent`: older, still where they most likely are.
- * - `gettingOld`: their phone hasn't sent a spot in a while.
+ * - `gettingOld`: their phone hasn't sent a spot in a while: **Last seen**, with a dashed amber ring.
  * - `lastKnown`: only where they were last seen, hours or days ago.
  * - `break`: taking a break from this circle; nothing about where they are.
  * - `none`: no spot to show (not shared with this circle, or none sent yet).

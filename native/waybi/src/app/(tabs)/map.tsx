@@ -555,6 +555,7 @@ export default function MapHome() {
       whereLine({
         access: person.access,
         spot: person.spot,
+        accuracyM: person.spot?.accuracyM ?? null,
         freshness: person.freshness,
         moving: person.moving,
         speedMps: person.speedMps,

@@ -1,0 +1,47 @@
+# Last seen (Dec 24): a spot their phone sent a while ago never reads as where they are now. Kai shares On the map in
+# Family. 01: Kai's phone last sent a spot 17 hours ago (the gray pin with a clock, "Last seen near ...").
+# 02: 50 minutes ago (the dashed amber pin, "Last seen near ..."). 03: a rough first spot from a minute ago, 900 m
+# sure, after the phone was quiet (#1853): "Around ...".
+appId: dev.moondreams.waybi
+---
+- runFlow: lib/start.yaml
+- runScript:
+    file: lib/last-seen.js
+    env:
+      AGE_MIN: '1020'
+      ACCURACY: '20'
+- extendedWaitUntil:
+    visible:
+      id: map-screen
+    timeout: 30000
+- extendedWaitUntil:
+    visible: 17 hr ago
+    timeout: 20000
+- extendedWaitUntil:
+    visible: Last seen.*
+    timeout: 15000
+- assertVisible:
+    id: pin-last-seen-badge
+- takeScreenshot: 01-last-seen-17-hr
+- runScript:
+    file: lib/last-seen.js
+    env:
+      AGE_MIN: '50'
+      ACCURACY: '20'
+- extendedWaitUntil:
+    visible: 50 min ago
+    timeout: 20000
+- assertVisible: Last seen.*
+- takeScreenshot: 02-last-seen-50-min
+- runScript:
+    file: lib/last-seen.js
+    env:
+      AGE_MIN: '1'
+      ACCURACY: '900'
+- extendedWaitUntil:
+    visible: 1 min ago
+    timeout: 20000
+- extendedWaitUntil:
+    visible: Around.*
+    timeout: 15000
+- takeScreenshot: 03-rough-spot
