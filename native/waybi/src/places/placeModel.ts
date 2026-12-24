@@ -443,6 +443,17 @@ export const canChangePlace = (
   memberIds: string[],
 ) => place.createdBy === uid || !memberIds.includes(place.createdBy);
 
+/** "Home", "Home and Work", "Home, Work and Gym", "Home, Work and 3 more": names for one line of copy. */
+export function listNames(names: string[]): string {
+  if (names.length <= 1) return names[0] ?? '';
+  if (names.length === 2) return `${names[0]} and ${names[1]}`;
+  if (names.length === 3) return `${names[0]}, ${names[1]} and ${names[2]}`;
+  return `${names[0]}, ${names[1]} and ${names.length - 2} more`;
+}
+
+/** The person's own places that are in this circle, which leaving it asks about. */
+export const ownPlacesIn = (own: OwnPlace[], cid: string) =>
+  own.filter((place) => place.circleIds.includes(cid));
 /**
  * The person's circles that already hold their copy of a place, so saving there changes fields rather than writing a
  * whole copy. `goneFrom` names a circle whose copy was just removed but may still be in the last read (Undo).
