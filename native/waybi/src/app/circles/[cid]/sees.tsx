@@ -9,7 +9,7 @@ import { useAuth } from '@/auth/AuthProvider';
 import { alsoElsewhereLine, breakUntilLine, stillSeesLine } from '@/circles/breakCopy';
 import { BackButton, Copy, goBack, GroupHeading, useAndroidBack } from '@/circles/parts';
 import { LevelPicker } from '@/circles/LevelPicker';
-import { NotSentYet } from '@/circles/NotSentYet';
+import { NotSentYet, STILL_SEES, stillSees, useNotSentShown } from '@/circles/NotSentYet';
 import {
   changeLevel,
   startBreak,
@@ -59,7 +59,9 @@ export default function CircleSeesScreen() {
   const level = waitingLevel ?? mine?.level;
   const shownBreak = waitingBreak !== undefined ? waitingBreak : (mine?.breakUntil ?? null);
   const breakUntil = mine && onBreak(shownBreak, nowMs) ? shownBreak : null;
-  const breakWaiting = waitingBreak !== undefined;
+  // The break card says **Not sent yet** itself, so the line under the choice is only for a waiting level.
+  const notSentShown = useNotSentShown(uid, cid);
+  const breakWaiting = waitingBreak !== undefined && notSentShown;
   useAndroidBack(goBack);
 
   // Removed from the circle, or it is gone: its reads are refused, and there is nothing left to show.
@@ -126,7 +128,9 @@ export default function CircleSeesScreen() {
           <>
             <GroupHeading>{`What ${name} can see`}</GroupHeading>
             <LevelPicker value={level ?? mine.level} onChange={pick} circleName={name} />
-            <NotSentYet uid={uid} cid={cid} />
+            {breakWaiting && breakUntil !== null && waitingLevel === null ? null : (
+              <NotSentYet uid={uid} cid={cid} name={name} still={stillSees(mine, nowMs)} />
+            )}
 
             {breakUntil !== null ? (
               <>
@@ -134,12 +138,12 @@ export default function CircleSeesScreen() {
                 <View testID='break-on' className='bg-secondary gap-3 rounded-[18px] px-4 py-[14px]'>
                   <Text className='font-sans-extrabold text-foreground text-base'>
                     {breakWaiting
-                      ? `Break ${breakUntilLine(breakUntil, nowMs)}, not sent yet`
+                      ? `Break ${breakUntilLine(breakUntil, nowMs)}. Not sent yet.`
                       : `You're on a break ${breakUntilLine(breakUntil, nowMs)}`}
                   </Text>
                   {breakWaiting ? (
                     <Text testID='break-not-sent' className='text-foreground font-sans text-sm'>
-                      {`${name} still sees what it saw before until you're back online.`}
+                      {`Until you're back online, ${name || 'this circle'} still ${STILL_SEES[stillSees(mine, nowMs)]}.`}
                     </Text>
                   ) : null}
                   <Button

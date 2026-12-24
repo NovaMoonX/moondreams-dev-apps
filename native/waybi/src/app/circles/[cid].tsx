@@ -37,7 +37,8 @@ import {
 import type { SharingLevel } from '@/data/sharing';
 import { readMyPlaces, watchMyPlaces } from '@/data/places';
 import { useShowError } from '@/debug/DebugDetails';
-import { NotSentYet } from '@/circles/NotSentYet';
+import { NotSentYet, stillSees } from '@/circles/NotSentYet';
+import { useNowUntil } from '@/circles/useCircleSees';
 import { useWaitingLevel } from '@/data/pendingChoices';
 import { LeaveWithPlacesSheet, type PlacesChoice } from '@/places/LeaveChoice';
 import {
@@ -73,6 +74,8 @@ export default function CircleScreen() {
   const name = meta?.name ?? '';
   const mine = members?.find((member) => member.uid === uid);
   const waitingLevel = useWaitingLevel(uid, cid);
+  // A break ending by itself changes what the circle still sees, so the line under a waiting change redraws then.
+  const [nowMs] = useNowUntil([mine ?? null]);
   const lastOne = members !== null && members.length <= 1;
   useAndroidBack(goBack);
 
@@ -189,7 +192,7 @@ export default function CircleScreen() {
         <>
           <GroupHeading>{`What ${name} can see`}</GroupHeading>
           <LevelPicker value={waitingLevel ?? mine.level} onChange={pick} circleName={name} />
-          <NotSentYet uid={uid} cid={cid} />
+          <NotSentYet uid={uid} cid={cid} name={name} still={stillSees(mine, nowMs)} />
           <SeesLink cid={cid} name={name} me={mine ?? null} />
         </>
       ) : null}
