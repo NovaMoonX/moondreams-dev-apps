@@ -77,6 +77,7 @@ Each line names what to do and what should happen. A line that the Maestro flows
 - [ ] **Start a circle:** the invite code shows on the ready screen at once, or "Making your code…" for a moment, never an empty box (#1762).
 - [ ] **Your account:** Google's and Apple's logos and the phone icon show beside each way to sign in (#1657).
 - [ ] **Delete account on a test account:** **Your account**, **Delete account**, **Delete my account** shows the day it runs and **Cancel deletion**; cancelling brings everything back; on the day, the phone signs out with "Your Waybi account was deleted." (#1660; CI runs the closed-app case on every Waybi PR).
+- [ ] **Delete account with a place in a circle:** **Your places in your circles** asks, and **Delete my account** stays off until you pick; with **Keep them**, the circle still shows the place as added by someone who left once the account is gone.
 - [ ] **Fresh install:** the welcome and the four intro pages draw from the shared pictures, nothing overlapping or cut off (#1663).
 
 ## After it's out
