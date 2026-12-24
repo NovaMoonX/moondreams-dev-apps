@@ -710,6 +710,7 @@ const levelState = (level: 'plan' | 'track' | 'link', bankCents: number) => {
   return {
     runway: {
       ...input,
+      periodPurchases: [],
       isLoaded: true,
       isCardsLoaded: true,
       shown: { from: start, closing: null, startDate: start },
@@ -917,6 +918,33 @@ const moneyIn = (cents: number, date: number, dayKey: string | null = null) =>
     today,
   });
   assert.equal(isPayAwayDrop(isPayAway, 270_000, 120_000, 30_000), isShown);
+});
+// Money that can't be this pay leaves the reason standing; a deposit still pending may be it.
+(
+  [
+    [{ accountId: null }, true],
+    [{ category: 'TRANSFER_IN_ACCOUNT_TRANSFER' }, true],
+    [{ status: 'pending' }, false],
+  ] as const
+).forEach(([change, isAway]) => {
+  const state = levelState('link', 420_000);
+  const [first] = selectComingDays(state, today);
+  const read = {
+    ...state,
+    runway: {
+      ...state.runway,
+      purchases: [{ ...moneyIn(120_000, today), ...change }],
+    },
+  } as unknown as RootState;
+  assert.equal(
+    selectIsPayAway(read, {
+      dayKey: first.dayKey,
+      dayOn: first.on,
+      arrivedCents: 120_000,
+      today,
+    }),
+    isAway,
+  );
 });
 // The payday moved: money tied to the old day, or another open day of the line, may be this pay; a confirmed day's may not.
 (

@@ -11335,6 +11335,23 @@ const version = (
     'only posted money in from a linked account waiting in Needs a home is matched',
   );
 
+  // Money a pending transfer out may account for leaves the day to the deposit that is free.
+  const besideHeld = findDepositDays(
+    [
+      deposit('pay', 100_000, 0),
+      deposit('held', 100_000, 0, { accountId: 'savings' }),
+    ],
+    [payDay('pay_a', 0, 100_000)],
+    [
+      deposit('out', -100_000, 0, {
+        status: 'pending',
+        needsHome: false,
+      }),
+    ],
+  );
+  assert.deepEqual([...besideHeld.clear], [['pay', 'pay_a']]);
+  assert.equal(besideHeld.offers.has('held'), false);
+
   const days = [
     payDay('pay_a', -1, 100_000),
     payDay('pay_b', 1, 100_000),

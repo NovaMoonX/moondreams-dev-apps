@@ -507,6 +507,23 @@ assert.equal(
   )?.text,
   '2 bills late',
 );
+// A late one-time cost counts with the late bills, hidden or not, and the list opens.
+[false, true].forEach((isHidden) =>
+  assert.deepEqual(
+    describeDaysLine(
+      look([lateRent, dueEntry('Car', true)]),
+      [lateRent],
+      [],
+      isHidden,
+      ['Tickets'],
+    ),
+    { isShort: true, text: '3 bills late', claimedId: null },
+  ),
+);
+assert.equal(
+  describeDaysLine(look([]), [], [], false, ['Tickets'])?.text,
+  'Tickets is late',
+);
 assert.equal(describeHoldsBlocks(look([]), look([])).length, 1);
 assert.equal(describeHoldsBlocks(look([lateRent]), look([lateRent])).length, 0);
 

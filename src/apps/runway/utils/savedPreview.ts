@@ -11,6 +11,7 @@ import {
 } from '@apps/runway/engine/correct';
 import { DAY_MS, payLineIdOfDayKey } from '@apps/runway/engine/dates';
 import { getCoveredCents } from '@apps/runway/engine/billCover';
+import { isOwnMoveKind } from '@apps/runway/engine/matching';
 import {
   selectBalances,
   selectBillCover,
@@ -22,6 +23,7 @@ import {
   selectBills,
   selectLinkedDeposit,
   selectListedDays,
+  selectPendingHolds,
 } from '@apps/runway/store/selectors/runwaySelectors';
 import {
   getPaymentShortCents,
@@ -275,9 +277,13 @@ const isPayMaybeIn = (state: RootState, pay: PayAsked) => {
   if (selectLinkedDeposit(state, pay.dayKey) !== null) return true;
   const from = Math.min(pay.dayOn ?? pay.today, pay.today) - PAY_REACH_MS;
   const isStranded = getStrandedCheck(state, pay);
+  const held = selectPendingHolds(state);
   return state.runway.purchases.some(
     (purchase) =>
       purchase.source === 'link' &&
+      purchase.accountId !== null &&
+      !isOwnMoveKind(purchase) &&
+      !held.has(purchase.id) &&
       (purchase.incomeDayId === null || isStranded(purchase.incomeDayId)) &&
       purchase.pairedWithId === null &&
       -purchase.amountCents >= Math.max(1, pay.arrivedCents * PAY_PART) &&
@@ -304,6 +310,21 @@ export const isPayAwayDrop = (
   afterCents: Cents,
   coverCents: Cents,
 ) => isPayAway && beforeCents - afterCents > coverCents;
+
+/** What a saved pay takes off Free to Spend beyond what the sheet's rows account for; only at Link, and never beside the not-in-bank reason. */
+export const getPayPlanCents = (
+  isLink: boolean,
+  isPayAway: boolean,
+  beforeCents: Cents,
+  afterCents: Cents,
+  rowsCents: Cents,
+) =>
+  isLink && !isPayAway
+    ? Math.max(
+        0,
+        Math.max(0, beforeCents) - Math.max(0, afterCents) - rowsCents,
+      )
+    : 0;
 
 export interface FreeMovePreview {
   /** Both as Home says Free to Spend, what it holds for bills taken off. */

@@ -320,13 +320,18 @@ function CorrectSheet({ dayKey, base, onClose }: CorrectSheetProps) {
       saved.freeAfterCents,
       Math.max(0, -(saving?.freeToSpendCents ?? 0)),
     );
+  // A lowered bill says on its own row what Free to Spend takes over, so the two never read as cancelling.
+  const lowered = new Map(
+    (saving?.changes ?? [])
+      .filter((change) => change.afterCents < change.beforeCents)
+      .map((change) => [change.itemId, change.beforeCents - change.afterCents]),
+  );
+  const heldById = new Map(
+    (saved?.held ?? []).map((entry) => [entry.billId, entry.cents]),
+  );
   const heldNotes = describeHeld(
-    saved?.held ?? [],
-    new Set(
-      (saving?.changes ?? [])
-        .filter((change) => change.afterCents < change.beforeCents)
-        .map((change) => change.itemId),
-    ),
+    (saved?.held ?? []).filter((entry) => !lowered.has(entry.billId)),
+    new Set(),
     isHidden,
   );
 
@@ -390,6 +395,13 @@ function CorrectSheet({ dayKey, base, onClose }: CorrectSheetProps) {
       return `Saved so far ${formatCents(now)} to ${formatCents(now + delta)}.`;
     }
     if (kind === 'bill') {
+      const heldCents = heldById.get(change.itemId) ?? 0;
+      if (delta < 0 && heldCents > 0) {
+        return CORRECT_COVER_WORDS.lessHeld(
+          formatCents(-delta),
+          heldCents < -delta ? formatCents(heldCents) : null,
+        );
+      }
       return delta > 0
         ? `${formatCents(delta)} more set aside for this bill.`
         : `${formatCents(-delta)} less set aside for this bill.`;

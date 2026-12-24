@@ -53,6 +53,7 @@ import {
   selectResolvedPlan,
   selectStance,
 } from '@apps/runway/store/selectors/runwaySelectors';
+import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import type { Cents, RecordLine } from '@apps/runway/types';
 import { isOfflineFailure } from '@apps/runway/utils/offlineText';
 import { previewLightPay } from '@apps/runway/utils/lightPayPreview';
@@ -60,13 +61,14 @@ import { getOneTimePayIds } from '@apps/runway/utils/payFrom';
 import {
   createLedgerMemo,
   isPayAwayDrop,
+  getPayPlanCents,
   selectIsPayAway,
 } from '@apps/runway/utils/savedPreview';
 import {
   getRoom,
   getTotal,
   takeForPicks,
-  takeFromWants,
+  takeWantsThen,
   type Amounts,
   type PickPlace,
 } from '@apps/runway/utils/setAmounts';
@@ -119,6 +121,7 @@ function LightPaySheet({
   );
   const comingDays = useAppSelector((state) => selectComingDays(state, today));
   const planStance = useAppSelector(selectStance);
+  const isLink = useAppSelector((state) => selectLevel(state) === 'link');
   const balances = useAppSelector(selectBalances);
   const isPayAway = useAppSelector((state) =>
     selectIsPayAway(state, {
@@ -236,7 +239,7 @@ function LightPaySheet({
   const ordered = [...linePlaces, ...(freeCents > 0 ? [freePlace] : [])].sort(
     (a, b) => a.rank - b.rank,
   );
-  const suggested = takeFromWants(ordered, need);
+  const suggested = takeWantsThen(ordered, need, FREE_PLACE);
   const places = ordered.map((place) => ({
     ...place,
     suggestedCents: suggested[place.id] ?? 0,
@@ -325,6 +328,23 @@ function LightPaySheet({
     (entry) =>
       places.find((place) => place.id === entry.lineId)?.name ?? 'A bill',
   );
+  // Only once the gap is closed: a partial pick has no save to measure.
+  const planCents =
+    covered === need
+      ? getPayPlanCents(
+          isLink,
+          isPayAway,
+          freeCents,
+          freeAfterCents,
+          (amounts[FREE_PLACE] ?? 0) +
+            also.reduce((sum, entry) => sum + entry.cents, 0),
+        )
+      : 0;
+  const planNote =
+    planCents === 0
+      ? null
+      : CONFIRM_FLOW_WORDS.payToPlan(formatCents(planCents), isOneTime);
+  const isFreeRowShown = !custom && need > 0 && chosenIds.includes(FREE_PLACE);
   const freeNotes = [
     moved.length === 0
       ? null
@@ -335,6 +355,7 @@ function LightPaySheet({
           also.map((entry) => entry.name),
           sumOf(also),
         ),
+    isFreeRowShown ? null : planNote,
   ].flatMap((text) => (text === null ? [] : [text]));
 
   const toggle = (id: string) => {
@@ -484,6 +505,11 @@ function LightPaySheet({
                   {CONFIRM_FLOW_WORDS.notInBankShort}
                 </span>
               )}
+            {isPicked && isFree && planNote && (
+              <span className='text-muted-foreground block text-sm font-normal'>
+                <MaskedText>{planNote}</MaskedText>
+              </span>
+            )}
             {dueNowIds.has(place.id) && (
               <span className='text-warning block text-sm font-normal'>
                 {LIGHT_PAY_WORDS.dueNow}

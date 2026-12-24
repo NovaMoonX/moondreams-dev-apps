@@ -19,6 +19,7 @@ export interface MissedBill {
   shortCents: Cents;
   isReachable: boolean;
   coveredBy: 'paid' | 'free' | 'setAside';
+  heldCents: Cents;
 }
 
 /** The bills a pay that isn't coming leaves until the next one, with what each still lacks. `payments` and `cover` are the plan without that pay, so a bill Free to Spend already holds money for never asks twice. */
@@ -45,6 +46,7 @@ export function getMissedPay(
         shortCents: 0,
         isReachable: false,
         coveredBy: 'paid',
+        heldCents: 0,
       };
     const isReachable = isFundable(payment, payments[id], today);
     const facts: BillFillFacts = {
@@ -67,6 +69,7 @@ export function getMissedPay(
         isReachable,
         coveredBy:
           shortCents === 0 && heldCents < totalCents ? 'free' : 'setAside',
+        heldCents,
       };
     }
     const gapCents = Math.max(
@@ -80,6 +83,7 @@ export function getMissedPay(
       shortCents: Math.max(0, gapCents - coveredCents),
       isReachable,
       coveredBy: coveredCents > 0 ? 'free' : 'setAside',
+      heldCents,
     };
   };
   const bills = Object.entries(payments)

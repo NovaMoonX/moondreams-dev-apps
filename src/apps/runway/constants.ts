@@ -1176,6 +1176,7 @@ export const RECORD_WORDS = {
   less: (amount: string) => `Got ${amount} less`,
   shortHidden: 'Got less than planned',
   shortHeading: 'Got less than planned',
+  planNeededMore: 'Full pay, plan needed more',
 } as const;
 
 export const SET_AMOUNTS_WORDS = {
@@ -1304,8 +1305,18 @@ export const MISSED_PAY_WORDS = {
     due: string,
     by: 'paid' | 'free' | 'setAside',
     isLate: boolean,
-  ) =>
-    `${isLate ? 'Late, was due' : 'Due'} ${due} · ${{ paid: 'paid', free: 'Free to Spend covers it', setAside: 'set aside' }[by]}`,
+    held: string | null = null,
+  ) => {
+    const words = {
+      paid: 'paid',
+      free:
+        held === null
+          ? 'Free to Spend covers it'
+          : `${held} set aside, Free to Spend covers the rest`,
+      setAside: held === null ? 'set aside' : `${held} set aside so far`,
+    };
+    return `${isLate ? 'Late, was due' : 'Due'} ${due} · ${words[by]}`;
+  },
   needed: (until: string | null) =>
     until === null ? 'still needed' : `still needed before ${until}`,
   needs: 'What needs it',
@@ -1709,6 +1720,11 @@ export const PACE_STATE_LABELS: Record<(typeof PACE_STATES)[number], string> = {
 };
 
 export const PAYDAY_WORDS = {
+  freeCovers: (name: string, amount: string | null) =>
+    amount === null
+      ? `Free to Spend covers ${name}`
+      : `Free to Spend covers ${name}, ${amount}`,
+  stillShort: (names: readonly string[]) => `Still short: ${names.join(', ')}`,
   notHereYet: 'Not here yet',
   payday: 'Payday',
   paidToday: (due: string) => `Paid today · due ${due}`,
@@ -5666,6 +5682,8 @@ export const CONFIRM_FLOW_WORDS = {
   coveredStays: 'Free\u00a0to\u00a0Spend stays at',
   notInBank: 'This pay isn’t in your bank yet.',
   notInBankShort: 'Pay not in bank yet',
+  payToPlan: (amount: string, isOneTime: boolean) =>
+    `${amount} of this ${isOneTime ? 'money' : 'pay'} goes to your plan`,
   undo: 'Undo',
   suggestCaption: 'What gets less',
   suggestDetail: (planned: string) => `Planned ${planned}`,
@@ -5731,6 +5749,8 @@ export const CORRECT_COVER_WORDS = {
   needsCuts: 'Give items less',
   freeRow: 'Free\u00a0to\u00a0Spend',
   coversDay: (amount: string) => `Covers ${amount} of this day.`,
+  lessHeld: (less: string, held: string | null) =>
+    `${less} less set aside. Free\u00a0to\u00a0Spend covers ${held === null ? 'it' : `${held} of it`}.`,
   now: 'Now',
   coverGone:
     'Free\u00a0to\u00a0Spend is now less than you chose to cover. Choose again before you correct the day.',

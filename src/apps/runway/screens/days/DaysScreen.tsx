@@ -27,6 +27,7 @@ import {
 import BillsDueSheet from '@apps/runway/components/BillsDueSheet';
 import { useBillShorts } from '@apps/runway/hooks/useBillShorts';
 import { useDueBillEntries } from '@apps/runway/hooks/useDueBillEntries';
+import { useDueCostRows } from '@apps/runway/hooks/useDueCostRows';
 import {
   describeDaysLine,
   getLateBills,
@@ -184,8 +185,18 @@ function DaysScreen() {
   const { isHidden } = useValuesHidden();
   const dueBills = useDueBillEntries(lookahead, today);
   const billShorts = useBillShorts(today, lookahead, dueBills);
-  const dueText = describeDaysLine(lookahead, dueBills, billShorts, isHidden);
-  const isAnyLate = getLateBills(lookahead).length > 0;
+  const lateCostNames = useDueCostRows(lookahead, today).flatMap((row) =>
+    row.entry.isOverdue ? [row.entry.costName] : [],
+  );
+  const dueText = describeDaysLine(
+    lookahead,
+    dueBills,
+    billShorts,
+    isHidden,
+    lateCostNames,
+  );
+  const isAnyLate =
+    getLateBills(lookahead).length > 0 || lateCostNames.length > 0;
   const [isDueOpen, setIsDueOpen] = useState(false);
   const getShorts = (dayKey: string) =>
     (lookahead?.problems ?? []).flatMap((problem) =>

@@ -74,6 +74,7 @@ import {
   selectResolvedPlan,
   type DraftView,
 } from '@apps/runway/store/selectors/runwaySelectors';
+import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import type { Cents, DateOnly, Stance } from '@apps/runway/types';
 import { isOfflineFailure } from '@apps/runway/utils/offlineText';
 import { getOneTimePayIds } from '@apps/runway/utils/payFrom';
@@ -82,6 +83,7 @@ import {
   describeHeld,
   previewConfirm,
   previewConfirmCover,
+  getPayPlanCents,
   isPayAwayDrop,
   selectIsPayAway,
 } from '@apps/runway/utils/savedPreview';
@@ -192,6 +194,7 @@ function ConfirmSheet({
 
   const arrivedCents = parseMoneyToCents(formData.amount);
   const hasAmount = arrivedCents !== null && arrivedCents > 0;
+  const isLink = useAppSelector((state) => selectLevel(state) === 'link');
   const isPayAway = useAppSelector((state) =>
     selectIsPayAway(state, {
       dayKey: day.dayKey,
@@ -339,6 +342,28 @@ function ConfirmSheet({
             ),
         )
       : null;
+  const planCents =
+    saved !== null && gap === 0 && difference >= 0
+      ? getPayPlanCents(
+          isLink,
+          isPayAway,
+          freeNowCents,
+          saved.freeAfterCents,
+          saved.held.reduce((sum, entry) => sum + entry.cents, 0),
+        )
+      : 0;
+  const getCoverNote = () => {
+    const afterCents = covering?.freeAfterCents ?? freeNowCents;
+    if (isPayAwayDrop(isPayAway, freeNowCents, afterCents, cover))
+      return CONFIRM_FLOW_WORDS.notInBankShort;
+    const otherCents =
+      cover > 0
+        ? getPayPlanCents(isLink, isPayAway, freeNowCents, afterCents, cover)
+        : 0;
+    return otherCents > 0
+      ? mask(CONFIRM_FLOW_WORDS.payToPlan(formatCents(otherCents), isOneTime))
+      : null;
+  };
   const heldNotes = describeHeld(
     saved?.held ?? [],
     new Set(
@@ -584,16 +609,7 @@ function ConfirmSheet({
               freeCents={room < gap ? room : freeNowCents}
               freeAfterCents={covering?.freeAfterCents ?? freeNowCents}
               freeNowCents={freeNowCents}
-              note={
-                isPayAwayDrop(
-                  isPayAway,
-                  freeNowCents,
-                  covering?.freeAfterCents ?? freeNowCents,
-                  cover,
-                )
-                  ? CONFIRM_FLOW_WORDS.notInBankShort
-                  : null
-              }
+              note={getCoverNote()}
               isHidden={isHidden}
               isDisabled={isSaving}
               onCover={() => setCoverChoice(coverable)}
@@ -623,6 +639,13 @@ function ConfirmSheet({
           <MaskedText>{note}</MaskedText>
         </p>
       ))}
+      {planCents > 0 && (
+        <p className='text-muted-foreground text-sm'>
+          <MaskedText>
+            {CONFIRM_FLOW_WORDS.payToPlan(formatCents(planCents), isOneTime)}
+          </MaskedText>
+        </p>
+      )}
       <FoldedDateField
         label={PAYDAY_WORDS.arrivedOn}
         value={formData.arrivedOn}

@@ -4,22 +4,27 @@ import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
 import { TriangleAlert } from 'lucide-react';
+import { shallowEqual } from 'react-redux';
 
 import ActionRow from '@/components/ActionRow';
 import StepGuide from '@/components/StepGuide';
 import Subview from '@/components/Subview';
 import ValuesEyeButton from '@/components/ValuesEyeButton';
 import { useAuth } from '@/hooks/useAuth';
+import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { afterBackLayersClose } from '@/hooks/useBackHistory';
 import { useAppSelector } from '@/store';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
-import { formatCentsShort } from '@/utils/moneyUtils';
+import { formatCents, formatCentsShort } from '@/utils/moneyUtils';
 import SectionDivider from '@/components/SectionDivider';
 import DueNow from '@apps/runway/components/DueNow';
 import DuePaid from '@apps/runway/components/DuePaid';
 import { useDueNow } from '@apps/runway/hooks/useDueNow';
 import { MaskedText } from '@apps/runway/components/MaskedText';
-import { PAYDAY_WORDS } from '@apps/runway/constants';
+import { DRAFT_WORDS, PAYDAY_WORDS } from '@apps/runway/constants';
+import { getLineTitle } from '@apps/runway/engine/differences';
+import { selectBillCover } from '@apps/runway/store/selectors/billCoverSelectors';
+import type { Cents } from '@apps/runway/types';
 import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
 import ChecklistScreen from '@apps/runway/screens/days/ChecklistScreen';
 import ConfirmSheet from '@apps/runway/screens/days/ConfirmSheet';
@@ -97,6 +102,51 @@ function ConfirmedPay({ day }: { day: ListedDay }) {
       )}
     </div>
   );
+}
+
+function usePayGaps(days: readonly ListedDay[]) {
+  const { isHidden } = useValuesHidden();
+  const records = useAppSelector(
+    (state) => days.map((day) => selectEffectiveSplit(state, day.dayKey)),
+    shallowEqual,
+  );
+  const cover = useAppSelector(selectBillCover);
+  const items = useAppSelector((state) => state.runway.items);
+  const billIds = new Set(
+    items.filter((item) => item.kind === 'bill').map((item) => item.id),
+  );
+  const gaps = records
+    .flatMap((record) => record?.lines ?? [])
+    .filter(
+      (line) =>
+        line.shortBy > 0 && (line.tier === 'must' || billIds.has(line.itemId)),
+    )
+    .map((line) => {
+      const covered = Math.min(
+        line.shortBy,
+        cover.payments
+          .filter((payment) => payment.billId === line.itemId)
+          .reduce((sum, payment) => sum + payment.coveredCents, 0),
+      );
+      return {
+        name: getLineTitle(line) || DRAFT_WORDS.billFallback,
+        cents: line.cents,
+        covered,
+        short: line.shortBy - covered,
+      };
+    });
+  const money = (cents: Cents) => (isHidden ? null : formatCents(cents));
+  const shorts = gaps
+    .filter((gap) => gap.short > 0)
+    .map((gap) =>
+      isHidden ? gap.name : `${gap.name} ${formatCents(gap.short)}`,
+    );
+  return [
+    ...gaps
+      .filter((gap) => gap.cents === 0 && gap.covered > 0)
+      .map((gap) => PAYDAY_WORDS.freeCovers(gap.name, money(gap.covered))),
+    ...(shorts.length === 0 ? [] : [PAYDAY_WORDS.stillShort(shorts)]),
+  ];
 }
 
 /** Holds step 2 back until what is left to do can be read, then decides once whether to stop on it. */
@@ -187,7 +237,8 @@ function PaydayWalk({ dayKey, onClose }: PaydayWalkProps) {
   const { carded } = dueNow;
   const todos = useTodoCount(days, today, nextPayOn, carded);
   const askCount = dueNow.count;
-  const isNothingToDo = todos.rows + askCount === 0;
+  const gapNotes = usePayGaps(days);
+  const isNothingToDo = todos.rows + askCount + gapNotes.length === 0;
   const toPayNames = getStillToPayNames(todos.toPay, carded, dueNow.pastCards);
   const [isArriving, setIsArriving] = useState(false);
   const enterToday = () => {
@@ -276,6 +327,15 @@ function PaydayWalk({ dayKey, onClose }: PaydayWalkProps) {
           exitLabel={PAYDAY_WORDS.finishLater}
         >
           <div className='space-y-4'>
+            {gapNotes.length > 0 && (
+              <div className='text-muted-foreground space-y-1 text-sm'>
+                {gapNotes.map((note) => (
+                  <p key={note}>
+                    <MaskedText>{note}</MaskedText>
+                  </p>
+                ))}
+              </div>
+            )}
             <div className='peer space-y-4'>
               {days.map((day) => (
                 <ChecklistScreen
@@ -287,13 +347,7 @@ function PaydayWalk({ dayKey, onClose }: PaydayWalkProps) {
                   dueCount={askCount}
                 />
               ))}
-              <DueNow
-                due={dueNow}
-                today={today}
-                onOpenBill={(itemId) =>
-                  leaveFor(() => void showOnPlan('bills', { itemId }))
-                }
-              />
+              <DueNow due={dueNow} today={today} />
               {dueNow.paidToday.bills.length + dueNow.paidToday.costs.length >
                 0 && (
                 <div className='space-y-2'>
