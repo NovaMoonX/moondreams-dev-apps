@@ -222,7 +222,7 @@ function Joined({
   const level = mine?.level ?? 'places';
 
   const pick = (next: SharingLevel) =>
-    setMyLevel(uid, cid, next).catch((error: unknown) =>
+    setMyLevel(uid, cid, next, level).catch((error: unknown) =>
       showError(`Couldn't change what ${name} sees. Try again.`, error),
     );
 

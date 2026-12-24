@@ -87,6 +87,8 @@ jobs:
       - run: npm run -s where-line:check
       # A spot's stopped reasons are one list in the rules, the app and both trackers.
       - run: npm run stopped:check
+      # Level changes and breaks made offline: newest wins, never undo a newer one, real break times (#1832).
+      - run: npm run -s pending:check
       # Debug details start closed: screens reach debug viewers only through DebugBlock's Details row or useShowError.
       - run: npm run debug:check
       # React Native Firebase is patched so a start-up race on the database emulator can't crash a development build.

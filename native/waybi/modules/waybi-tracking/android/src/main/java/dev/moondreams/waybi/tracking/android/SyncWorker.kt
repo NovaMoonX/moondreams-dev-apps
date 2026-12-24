@@ -56,6 +56,11 @@ class SyncWorker(context: Context, params: WorkerParameters) : Worker(context, p
             counters.add("sync.signedOut")
             return Result.success()
         }
+        if (TrackingController.uploadsHeld()) {
+            // A change that shows a circle less waits to reach the server first; lifting the hold asks again.
+            counters.add("sync.held")
+            return Result.success()
+        }
         val batch = TrackingController.waitingPoints(uid, BATCH)
         if (batch.isEmpty()) return Result.success()
         val updates = HashMap<String, Any>()

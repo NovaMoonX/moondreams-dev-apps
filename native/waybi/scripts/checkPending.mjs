@@ -1,0 +1,80 @@
+// Holds the rules for level changes and breaks kept on the phone until the server has them (src/data/pendingModel.ts,
+// #1832): only the newest pick counts, an old pick never undoes a newer one from another phone, timed breaks keep
+// their real times, a circle left drops its picks, and only picks that show a circle less hold the phone's uploads.
+// Run by `npm run pending:check` and the Mobile checks workflow.
+import assert from 'node:assert/strict';
+
+import { addPending, decide, holdsUploads, removeIfSame } from '../src/data/pendingModel.ts';
+
+const NOW = Date.UTC(2026, 11, 24, 15, 0, 0);
+const MIN = 60 * 1000;
+const level = (value, was, atMs = NOW) => ({ cid: 'family', field: 'level', value, was, atMs });
+const brk = (value, was, atMs = NOW) => ({ cid: 'family', field: 'breakUntil', value, was, atMs });
+const member = (lvl, breakUntil = null) => ({ level: lvl, breakUntil });
+
+const cases = [
+  ['only the newest pick for a circle counts, and it remembers what the server had first', () => {
+    let all = addPending({}, level('nothing', 'live', NOW - 2 * MIN));
+    all = addPending(all, level('places', 'nothing', NOW - MIN));
+    assert.equal(Object.keys(all).length, 1);
+    assert.deepEqual(all['family:level'], level('places', 'live', NOW - MIN));
+  }],
+  ['the server confirming an older pick leaves the newer one waiting', () => {
+    const older = level('nothing', 'live', NOW - 2 * MIN);
+    const all = addPending(addPending({}, older), level('places', 'live', NOW - MIN));
+    assert.equal(Object.keys(removeIfSame(all, older)).length, 1);
+    assert.equal(Object.keys(removeIfSame(all, all['family:level'])).length, 0);
+  }],
+  ['a pick goes up when nothing changed on the server meanwhile', () => {
+    assert.equal(decide(level('nothing', 'live'), member('live'), NOW), 'send');
+  }],
+  ['changed on another phone since: whichever shows the circle less wins', () => {
+    // Hidden here offline; Live set on another phone meanwhile: Hidden still goes.
+    assert.equal(decide(level('nothing', 'live'), member('stream'), NOW), 'send');
+    // Live picked here offline; Hidden set on another phone meanwhile: the Hidden stays.
+    assert.equal(decide(level('stream', 'live'), member('nothing'), NOW), 'drop');
+  }],
+  ['a pick the server already has is dropped', () => {
+    assert.equal(decide(level('nothing', 'live'), member('nothing'), NOW), 'drop');
+  }],
+  ['a break that ended before the signal came back never starts again', () => {
+    assert.equal(decide(brk(NOW - MIN, null, NOW - 61 * MIN), member('live'), NOW), 'drop');
+  }],
+  ['a break partly over still goes, with the end time picked', () => {
+    const pick = brk(NOW + 20 * MIN, null, NOW - 40 * MIN);
+    assert.equal(decide(pick, member('live'), NOW), 'send');
+    assert.equal(pick.value, NOW + 20 * MIN);
+  }],
+  ["I'm back after the break already ended on its own has nothing to end", () => {
+    assert.equal(decide(brk(null, NOW - MIN, NOW - 30 * MIN), member('live', NOW - MIN), NOW), 'drop');
+  }],
+  ["I'm back while the break still runs goes up", () => {
+    assert.equal(decide(brk(null, NOW + 30 * MIN, NOW - MIN), member('live', NOW + 30 * MIN), NOW), 'send');
+  }],
+  ['a pick for a circle the person has left is dropped', () => {
+    assert.equal(decide(level('nothing', 'live'), null, NOW), 'drop');
+    assert.equal(decide(brk(NOW + MIN, null), null, NOW), 'drop');
+  }],
+  ['only picks that show a circle less hold the phone uploads', () => {
+    assert.equal(holdsUploads(level('nothing', 'live'), NOW), true);
+    assert.equal(holdsUploads(level('places', 'stream'), NOW), true);
+    assert.equal(holdsUploads(level('stream', 'live'), NOW), false);
+    assert.equal(holdsUploads(brk(NOW + MIN, null), NOW), true);
+    assert.equal(holdsUploads(brk(null, NOW + MIN), NOW), false);
+    // A break that has ended by now holds nothing.
+    assert.equal(holdsUploads(brk(NOW - MIN, null), NOW), false);
+  }],
+];
+
+const failures = cases.filter(([name, run]) => {
+  try {
+    run();
+    console.log(`ok   ${name}`);
+    return false;
+  } catch (error) {
+    console.error(`FAIL ${name}\n     ${error.message}`);
+    return true;
+  }
+});
+if (failures.length > 0) process.exit(1);
+console.log(`\n${cases.length} pending-choice checks passed.`);

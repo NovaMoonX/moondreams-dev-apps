@@ -28,6 +28,7 @@ import { PermissionWatch } from '@/permissions/PermissionWatch';
 import { UpdateRequired } from '@/versionGate/UpdateRequired';
 import { useVersionGate } from '@/versionGate/versionGate';
 import { useKeepPhotoInCircles } from '@/data/photos';
+import { useWaitingChoices } from '@/data/useWaitingChoices';
 
 // Pip's splash stays up until the fonts are in and any earlier sign-in is restored, so no screen draws in the
 // system font or flashes the sign-in screen first.
@@ -67,6 +68,8 @@ function Routes() {
   const { user, checking } = useAuth();
   // Live sending follows the person's own sharing wherever they are in the app, not only on the map.
   useLiveDriver(user?.uid ?? null);
+  // Level changes and breaks made with no signal go up once there's one, even after Waybi was closed (#1832).
+  useWaitingChoices(user?.uid ?? null);
   const introSeen = useIntroSeen();
   const gate = useVersionGate();
   const background = String(useCSSVariable('--color-background') ?? '');
@@ -124,6 +127,7 @@ function Routes() {
         <Stack.Screen name='dev/components' />
         <Stack.Screen name='dev/keyboard' />
         <Stack.Screen name='dev/theme' />
+        <Stack.Screen name='dev/offline' />
       </Stack.Protected>
       <Stack.Protected guard={user === null} redirectTo={start}>
         {/* Once the intro is seen (Skip, the last page or "I already have an account"), the welcome gives way to

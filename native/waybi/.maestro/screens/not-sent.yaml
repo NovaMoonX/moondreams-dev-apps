@@ -1,0 +1,36 @@
+# A level change made with no signal (#1832): Hidden is picked in Family with the database cut off, the screen says
+# "Not sent yet", Waybi is closed before the signal comes back, and on the next start the change still reaches the
+# server. Fails on main before #1832, where the change lived only in memory and was lost with the app.
+appId: dev.moondreams.waybi
+---
+- runFlow: lib/start.yaml
+- openLink: waybi://circles/seed-circle-family
+- extendedWaitUntil:
+    visible: WHAT FAMILY CAN SEE
+    timeout: 20000
+# Cut the database off (the phone's network stays on), then pick Hidden.
+- openLink: waybi://dev/offline?on=1
+- extendedWaitUntil:
+    visible: WHAT FAMILY CAN SEE
+    timeout: 10000
+- tapOn: You see them, they don't see you
+- extendedWaitUntil:
+    visible: Not sent yet. .*
+    timeout: 10000
+- takeScreenshot: 01-not-sent-yet
+# Close Waybi before it could send, and open it again: a fresh start is online.
+- stopApp
+- launchApp
+- runScript:
+    file: lib/member-level.js
+    env:
+      CID: seed-circle-family
+      WANT: nothing
+- openLink: waybi://circles/seed-circle-family
+- extendedWaitUntil:
+    visible: WHAT FAMILY CAN SEE
+    timeout: 20000
+- extendedWaitUntil:
+    notVisible: Not sent yet. .*
+    timeout: 10000
+- takeScreenshot: 02-sent

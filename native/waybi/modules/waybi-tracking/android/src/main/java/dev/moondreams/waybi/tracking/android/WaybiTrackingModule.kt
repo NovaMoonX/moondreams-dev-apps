@@ -101,6 +101,11 @@ class WaybiTrackingModule : Module() {
             TrackingController.saveFirebaseSettings(emulatorHost, emulatorPort, debugAppCheck)
         }
 
+        Function("holdUploads") { held: Boolean ->
+            TrackingController.init(context)
+            TrackingController.holdUploads(held)
+        }
+
         AsyncFunction("clearData") {
             TrackingController.init(context)
             TrackingController.clearData()

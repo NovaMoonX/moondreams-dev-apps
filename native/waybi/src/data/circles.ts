@@ -11,6 +11,7 @@ import { useEffect, useState } from 'react';
 import { Share } from 'react-native';
 
 import { makeInviteCache } from '@/data/inviteCache';
+import { dropWaitingChoices, sendChoice } from '@/data/pendingChoices';
 import { CallableError, callFunction } from '@/lib/firebase/callable';
 
 import {
@@ -197,9 +198,12 @@ export async function startCircle(
 export const circleMade = ({ written }: CircleInTheMaking) =>
   confirmedWithin(written, 'Making the circle');
 
-/** Changes what one circle sees of the signed-in person. */
-export const setMyLevel = (uid: string, cid: string, level: SharingLevel) =>
-  update(ref(getDatabase(), `waybi/circles/${cid}/members/${uid}`), { level });
+/**
+ * Changes what one circle sees of the signed-in person. `was` is what it had before; the pick is kept on the phone
+ * until the server has it, so a change made with no signal isn't lost if Waybi closes (#1832).
+ */
+export const setMyLevel = (uid: string, cid: string, level: SharingLevel, was: SharingLevel) =>
+  sendChoice(uid, { cid, field: 'level', value: level, was, atMs: Date.now() });
 
 /**
  * Leaves a circle: the person's record and their own list entry go together, so nobody there sees them after.
@@ -220,6 +224,8 @@ export async function leaveCircle(
     }),
     'Leaving the circle',
   );
+  // A change still waiting for this circle has nowhere to go now.
+  await dropWaitingChoices(uid, cid);
 }
 
 /** A code as people read it: K7Q-4MD. */

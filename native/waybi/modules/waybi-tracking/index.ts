@@ -81,6 +81,7 @@ interface NativeTracking {
     emulatorPort: number | null,
     debugAppCheck: boolean,
   ): void;
+  holdUploads?(held: boolean): void;
   /** iOS only: asks for When In Use, then Always, as iOS requires. */
   requestPermission?(): Promise<'granted' | 'foreground-only' | 'denied'>;
   /** iOS only: what is granted now, read without asking. */
@@ -164,6 +165,16 @@ export function configureTrackingUploads(options: {
     options.emulatorPort ?? null,
     options.debugAppCheck,
   );
+}
+
+/**
+ * Holds the phone's own uploads (points, the latest spot and Live) while a level change or break that shows a circle
+ * less is still waiting to reach the server (src/data/pendingChoices.ts, #1832), so no spot taken after the choice
+ * gets there first. Saved on the phone, so it holds across a restart until the app lifts it. Lifting it asks for an
+ * upload straight away.
+ */
+export function holdTrackingUploads(held: boolean) {
+  native?.holdUploads?.(held);
 }
 
 /**

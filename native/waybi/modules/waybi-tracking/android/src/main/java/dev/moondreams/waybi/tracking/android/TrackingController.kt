@@ -278,6 +278,21 @@ internal object TrackingController {
             .apply()
     }
 
+    private const val UPLOADS_HELD = "uploadsHeld"
+
+    /**
+     * True while a level change or break that shows a circle less hasn't reached the server (the app's
+     * src/data/pendingChoices.ts, #1832): uploads and Live writes wait, so no spot taken after it gets there first.
+     */
+    fun uploadsHeld() = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(UPLOADS_HELD, false)
+
+    fun holdUploads(held: Boolean) {
+        val was = uploadsHeld()
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(UPLOADS_HELD, held).apply()
+        // Lifted: what waited goes now.
+        if (was && !held) SyncWorker.Scheduler.request(context, dev.moondreams.waybi.tracking.SyncUrgency.NOW)
+    }
+
     fun storedCounts() = store.counts()
 
     /** The counters, with the time spent at the current effort level so far, so a reading mid-trip is complete. */
