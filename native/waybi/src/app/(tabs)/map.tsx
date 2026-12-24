@@ -43,6 +43,7 @@ import { slowedExplainer, viewerPausedLine } from '@/live/liveCopy';
 import { cameraFrame, FRAME_START, framePadding, type FrameSpot, nextFrameStep } from '@/map/frame';
 import { LiveDotPin } from '@/map/LiveDotPin';
 import { OpenInMapsSheet } from '@/map/OpenInMapsSheet';
+import { useTheirZone } from '@/person/useTheirZone';
 import { storeLabelLayer } from '@/map/storeLabels';
 import { useLiveRecords } from '@/map/useLiveRecords';
 import { useReceivedLog } from '@/tracking/useReceivedLog';
@@ -445,6 +446,8 @@ export default function MapHome() {
   });
   const pinned = people.filter((person) => person.spot !== null);
   const mapsPerson = mapsFor === null ? null : (people.find((person) => person.member.uid === mapsFor.uid) ?? null);
+  // Their time zone, read only while their page is open, for "It’s 2:10 PM for Kai" (#1791).
+  const mapsZone = useTheirZone(mapsFor?.uid ?? null, mapsFor?.isOpen ?? false);
 
   // The next moment anything on show changes: a spot's age or freshness, a break ending, or a spot read after it.
   const nextChange = Math.min(
@@ -838,7 +841,7 @@ export default function MapHome() {
       </Sheet>
 
       <OpenInMapsSheet
-        person={mapsPerson}
+        person={mapsPerson === null ? null : { ...mapsPerson, zone: mapsZone }}
         isOpen={mapsFor?.isOpen ?? false}
         onDone={() => setMapsFor((shown) => (shown === null ? null : { ...shown, isOpen: false }))}
         onClose={() => setMapsFor(null)}

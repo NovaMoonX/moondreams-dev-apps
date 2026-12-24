@@ -1,10 +1,13 @@
 import { Button, Sheet } from '@moondreams/native-ui';
+import { useEffect, useState } from 'react';
 import { Linking, Platform, Text, View } from 'react-native';
 
 import { UNNAMED } from '@/components/PersonRow';
 import { type Freshness, formatAge, formatSeenAt } from '@/data/freshness';
 import { useShowError } from '@/debug/DebugDetails';
+import { phoneTimeZone } from '@/history/timeZone';
 import { openInMapsAction } from '@/map/openInMaps';
+import { theirTimeLine } from '@/person/theirTime';
 
 export type MapsPerson = {
   name: string | null;
@@ -12,7 +15,36 @@ export type MapsPerson = {
   freshness: Freshness;
   /** When the spot was taken, in the server's time. */
   spotMs: number | null;
+  /** Their phone's time zone, when Waybi can read it (src/person/useTheirZone.ts); null or left out shows no line. */
+  zone?: string | null;
 };
+
+const MINUTE = 60 * 1000;
+
+/**
+ * The phone's clock, moved on at each new minute while `on`, so "It’s 2:10 PM for Kai" keeps time; null until the
+ * first reading after `on`, so a time from before the sheet opened never shows.
+ */
+function useMinuteClock(on: boolean): number | null {
+  const [clockMs, setClockMs] = useState<number | null>(null);
+  useEffect(() => {
+    if (!on) return;
+    // First straight away (the sheet may open long after the last tick), then at each new minute.
+    let timer: ReturnType<typeof setTimeout>;
+    const next = (waitMs: number) => {
+      timer = setTimeout(() => {
+        setClockMs(Date.now());
+        next(MINUTE - (Date.now() % MINUTE) + 50);
+      }, waitMs);
+    };
+    next(0);
+    return () => {
+      clearTimeout(timer);
+      setClockMs(null);
+    };
+  }, [on]);
+  return clockMs;
+}
 
 type Props = {
   /** Who it's for; kept while the sheet slides away, so its words don't vanish mid-close. */
@@ -46,6 +78,14 @@ export function OpenInMapsSheet({ person, isOpen, onDone, onClose, nowMs }: Prop
           platform: Platform.OS === 'ios' ? 'ios' : 'android',
         });
   const shownName = person?.name ?? UNNAMED;
+  // What time it is for them, only when their clock reads differently from this phone’s (#1791); kept, like the
+  // name, while the sheet slides away.
+  const theirZone = person?.zone ?? null;
+  const clockMs = useMinuteClock(theirZone !== null);
+  const theirTime =
+    clockMs === null
+      ? null
+      : theirTimeLine({ name: person?.name ?? null, theirZone, viewerZone: phoneTimeZone(), nowMs: clockMs });
 
   const open = async () => {
     if (action === null) return;
@@ -87,6 +127,11 @@ export function OpenInMapsSheet({ person, isOpen, onDone, onClose, nowMs }: Prop
           ? `Your maps app gets the spot, never ${person?.name ? `${person.name}’s` : 'their'} name.`
           : "Their spot isn't on show in this circle right now."}
       </Text>
+      {theirTime ? (
+        <Text testID='their-time' className='font-sans text-foreground pb-2 text-base'>
+          {theirTime}
+        </Text>
+      ) : null}
     </Sheet>
   );
 }
