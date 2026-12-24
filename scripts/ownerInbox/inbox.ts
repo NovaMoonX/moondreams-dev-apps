@@ -819,3 +819,23 @@ export function buildInbox(prs: readonly InboxPr[], now: string): string {
       : [];
   return [...top, ...kept, ...dropped, footer].join('\n');
 }
+
+/** How long green checks on the same commit are trusted before the inbox reads them again. */
+export const CI_TRUST_MS = 60 * 60 * 1000;
+
+/**
+ * Whether the last run's check state for a PR can stand in for reading its checks again. Only green checks on the
+ * same head commit are reused, and only for an hour: a re-run of a check on that commit can turn it red without moving
+ * the commit or the PR, so a check event names the commit it finished on (fresh), and the hour catches a run that a
+ * newer one replaced before it could read that event.
+ */
+export function canReuseCi(
+  before: { sha: string; ci: CiState; checkedAt?: string } | undefined,
+  sha: string,
+  now: number,
+  fresh: ReadonlySet<string>,
+): boolean {
+  if (!before || before.sha !== sha || before.ci !== 'green' || fresh.has(sha)) return false;
+  const checked = before.checkedAt ? Date.parse(before.checkedAt) : NaN;
+  return Number.isFinite(checked) && now - checked < CI_TRUST_MS;
+}

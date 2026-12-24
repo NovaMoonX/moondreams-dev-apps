@@ -11,6 +11,7 @@ import {
   INBOX_MARKER,
   STATUS_MARKER,
   buildInbox,
+  canReuseCi,
   findSessionLink,
   keepOwnerTicks,
   parseGallery,
@@ -40,11 +41,14 @@ const token = process.env.GH_TOKEN ?? '';
 // 1,000 reads an hour (Dec 24, 21:01 UTC: owner-inbox and other checks failing with "API rate limit exceeded for
 // installation"). GitHub doesn't answer "not modified" across Actions tokens, so the saving comes from skipping what
 // can't have changed: a PR's comments are read again only when the PR's updated_at moved (a new or edited comment
-// moves it), and its checks only when its head commit changed or they weren't green yet.
+// moves it), and its checks only when its head commit changed, they weren't green yet, a check just finished on that
+// commit, or they were last read over an hour ago (canReuseCi).
 interface CachedPr {
   updatedAt: string;
   sha: string;
   ci: CiState;
+  /** When the checks were last read, so green ones are read again within the hour (canReuseCi). */
+  checkedAt?: string;
   status: { body: string; updated_at: string } | null;
 }
 const cachePath = process.env.OWNER_INBOX_CACHE ?? '';
@@ -153,21 +157,34 @@ const statusFor = async (pull: ApiPull, key: string) => {
   return status ? { body: status.body, updated_at: status.updated_at } : null;
 };
 
-/** The head commit's checks, read again only for a new commit or checks that weren't green yet. */
-const ciFor = async (pull: ApiPull, key: string): Promise<CiState> => {
-  const before = lastRun[key];
-  if (before && before.sha === pull.head.sha && before.ci === 'green') {
-    reused += 1;
-    return before.ci;
+/** Commits a check just finished on: a run started by a finished check reads that commit's checks again. */
+const freshShas = (): Set<string> => {
+  const path = process.env.GITHUB_EVENT_PATH;
+  if (process.env.GITHUB_EVENT_NAME !== 'workflow_run' || !path || !existsSync(path)) return new Set();
+  try {
+    const sha = (JSON.parse(readFileSync(path, 'utf8')) as { workflow_run?: { head_sha?: string } }).workflow_run?.head_sha;
+    return new Set(sha ? [sha] : []);
+  } catch {
+    return new Set();
   }
-  return getCi(pull.head.sha);
+};
+const fresh = freshShas();
+
+/** The head commit's checks, unless the last run's green on the same commit can stand (canReuseCi). */
+const ciFor = async (pull: ApiPull, key: string): Promise<{ ci: CiState; checkedAt: string }> => {
+  const before = lastRun[key];
+  if (before && canReuseCi(before, pull.head.sha, Date.now(), fresh)) {
+    reused += 1;
+    return { ci: before.ci, checkedAt: before.checkedAt ?? new Date().toISOString() };
+  }
+  return { ci: await getCi(pull.head.sha), checkedAt: new Date().toISOString() };
 };
 
 const readPr = async (pull: ApiPull): Promise<InboxPr> => {
   const key = `open:${pull.number}`;
   const status = await statusFor(pull, key);
-  const ci = await ciFor(pull, key);
-  thisRun[key] = { updatedAt: pull.updated_at, sha: pull.head.sha, ci, status };
+  const { ci, checkedAt } = await ciFor(pull, key);
+  thisRun[key] = { updatedAt: pull.updated_at, sha: pull.head.sha, ci, checkedAt, status };
   return {
     number: pull.number,
     title: pull.title,
