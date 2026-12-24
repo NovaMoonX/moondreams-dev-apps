@@ -15,6 +15,15 @@ adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS >/dev/null 
 sleep 15
 cd .maestro/ci
 status=0
+# A crash on the phone, whatever its flow: Java exceptions with their first lines (a MapLibre
+# ConcurrentModificationException in onMapReady, say) and native crashes, which the flows' own logs never show.
+# Since #1779's renderer switch a cold start has sometimes left Waybi closed with nothing in the app's log.
+crash_log() {
+  echo "::group::$1: crashes on the phone"
+  adb logcat -d -b crash 2>/dev/null | tail -n 80
+  adb logcat -d | grep -E -A12 "FATAL EXCEPTION|Fatal signal|ANR in dev.moondreams.waybi" | tail -n 80
+  echo "::endgroup::"
+}
 maestro test smoke.yaml --format junit --output "../../$OUT/report.xml" --test-output-dir "../../$OUT" > "../../$OUT/maestro.log" 2>&1 || status=$?
 # Delete account end to end, cold start included (#1660), on its own phone account and in its own run, after the smoke
 # flow so the shared test person is untouched.
@@ -32,6 +41,7 @@ if ! maestro test delete-account.yaml --test-output-dir "../../$OUT/delete-accou
   echo "::group::Delete account: the app's log"
   adb logcat -d | grep -E "ReactNativeJS" | tail -n 60
   echo "::endgroup::"
+  crash_log "Delete account"
 fi
 # The map, the theme switch and the pin check (.maestro/ci/map-pins.yaml), on a fresh install after the smoke flow.
 # On Android MapLibre draws pins into the map, so the check compares the map area with Robin Map's spot (pins-on) and
@@ -42,6 +52,7 @@ mkdir -p "../../$OUT/map"
 if ! maestro test map-pins.yaml --test-output-dir "../../$OUT/map" > "../../$OUT/map.log" 2>&1; then
   status=1
   echo "::error::The map flow failed (log: map.log)."
+  crash_log "Map"
   echo "::group::Map: on screen when it stopped"
   adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 && adb exec-out cat /sdcard/ui.xml | grep -o 'text="[^"]*"\|content-desc="[^"]*"' | grep -v '=""' | head -60
   echo "::endgroup::"
@@ -90,6 +101,7 @@ if [ "$status" -ne 0 ]; then
   echo "::group::The app's log"
   adb logcat -d | grep -E "ReactNativeJS|AndroidRuntime|ReactNative|DevLauncher|expo" | tail -n 120
   echo "::endgroup::"
+  crash_log "Smoke"
   echo "::group::Metro"
   tail -n 80 "${RUNNER_TEMP:-/tmp}/metro.log" 2>/dev/null
   echo "::endgroup::"
