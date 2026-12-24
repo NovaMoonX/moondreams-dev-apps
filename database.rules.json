@@ -47,6 +47,9 @@
           },
           "stopped": {
             ".validate": "newData.isString() && (newData.val() === 'location-off' || newData.val() === 'precise-off' || newData.val() === 'background-off')"
+          },
+          "stillQuiet": {
+            ".validate": "newData.isBoolean()"
           }
         }
       },

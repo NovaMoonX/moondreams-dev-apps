@@ -89,6 +89,11 @@ const cases = [
     assert.equal(formatAge(ago(26 * 60 * MIN), NOW), '1 day ago');
     assert.equal(formatAge(ago(3 * 24 * 60 * MIN), NOW), '3 days ago');
   }],
+  ['a still iPhone (stillQuiet) shows its age, not Last seen, up to 3 hours', () => {
+    assert.equal(readFreshness(ago(RECENT_MS + MIN), NOW, { isLiveLevel: false, stillQuiet: true }), 'recent');
+    assert.equal(readFreshness(ago(GETTING_OLD_MS + MIN), NOW, { isLiveLevel: false, stillQuiet: true }), 'lastKnown');
+    assert.equal(readFreshness(ago(RECENT_MS + MIN), NOW, AGE), 'gettingOld');
+  }],
 ];
 
 const failures = cases.flatMap(([name, run]) => {
