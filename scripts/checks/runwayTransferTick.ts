@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import type { ListedDays } from '../../src/apps/runway/engine/depositDays.ts';
 import type { BillPayment } from '../../src/apps/runway/engine/demands.ts';
 import {
+  applyWaitingMoves,
   getAccountShares,
   type AccountShares,
   type SharePurchase,
@@ -19,6 +20,7 @@ import {
 import type { DayMovesInput } from '../../src/apps/runway/engine/moveTick.ts';
 import { getMoveWindow } from '../../src/apps/runway/engine/moves.ts';
 import {
+  getOpenTransfer,
   toLeftTransfer,
   toTickRef,
   type PayTransfer,
@@ -807,8 +809,15 @@ function checkNoRaise(seed: number) {
     );
   };
   const before = asks(false);
-  // Anything moved past what the hop asked is money the sending account held for its own bills.
-  const beyond = Math.max(0, cents - (before.get(to) ?? 0));
+  // Only money moved out of C past its spare can raise A to C, less what the move spares C passing on to B.
+  const spare = Math.max(0, heldC - phone);
+  const beyond =
+    from === 'c'
+      ? Math.max(
+          0,
+          Math.max(0, cents - spare) - Math.min(cents, before.get(to) ?? 0),
+        )
+      : 0;
   asks(true).forEach((left, account) => {
     if (account === to) return;
     assert.ok(
@@ -818,6 +827,137 @@ function checkNoRaise(seed: number) {
   });
 }
 Array.from({ length: 4000 }, (_, at) => at + 1).forEach(checkNoRaise);
+
+/**
+ * Goals kept in B and C, funded by a pay that lands in A: the account sheets call waiting exactly what the checklist and
+ * Home say is left, and each account's Free to Spend still adds up to Home's.
+ */
+function checkWaiting(
+  goals: readonly { id: string; keptIn: string; cents: number }[],
+  balances: Readonly<Record<string, number>>,
+  getMoved: (cents: number) => number,
+  tag: string,
+) {
+  const accounts = ['a', 'c', 'b'].map((id) => ({
+    ...account(id, id !== 'a'),
+    balanceCents: balances[id],
+    balanceOn: payOn,
+    holds: goals.filter((goal) => goal.keptIn === id).map((goal) => goal.id),
+  }));
+  const hops = planOf(
+    { ...input, billPayments: {}, accounts },
+    {
+      split: {
+        lines: goals.map((goal) => ({
+          itemId: goal.id,
+          name: goal.id,
+          cents: goal.cents,
+        })),
+        freeToSpendCents: 0,
+      } as unknown as Parameters<typeof getPaydayTransfers>[1]['split'],
+    },
+  ).transfers;
+  const shares = getAccountShares({
+    accounts,
+    cashAccounts: accounts.map((entry) => ({
+      ...entry,
+      cents: entry.balanceCents,
+    })) as never,
+    mainAccountId: 'a',
+    assignedByItem: Object.fromEntries(
+      goals.map((goal) => [goal.id, goal.cents]),
+    ),
+    reserveByCard: {},
+    items: goals.map((goal) => ({
+      id: goal.id,
+      kind: 'goal' as const,
+      isReleased: false,
+    })),
+    horizonGoalIds: {},
+    cards: [],
+    purchases: [],
+    today: payOn,
+  });
+  const rows = hops.map((hop) => {
+    const moved = getMoved(hop.cents);
+    const left = Math.max(0, hop.cents - moved);
+    const listed =
+      moved > 0 && left > 0 ? toLeftTransfer(hop, moved).transfer : hop;
+    return {
+      hop,
+      left,
+      checklist: left === 0 ? 0 : listed.cents,
+      open: getOpenTransfer(hop, moved),
+    };
+  });
+  const waiting = applyWaitingMoves(
+    shares,
+    rows.flatMap(({ open }) =>
+      open === null || open.fromAccountId === null
+        ? []
+        : [
+            {
+              door: { kind: 'payday' as const, dayKey: 'd1' },
+              fromAccountId: open.fromAccountId,
+              toAccountId: open.toAccountId,
+              code: open.code,
+              parts: open.parts,
+            },
+          ],
+    ),
+  );
+  rows.forEach(({ hop, left, checklist, open }) => {
+    const shown = waiting.accounts
+      .find((share) => share.accountId === hop.toAccountId)
+      ?.waitingIn.reduce((sum, move) => sum + move.cents, 0);
+    assert.equal(checklist, left, `checklist: ${tag}`);
+    assert.equal(open?.cents ?? 0, left, `Home: ${tag}`);
+    assert.equal(shown, left, `account sheet, ${hop.toAccountId}: ${tag}`);
+  });
+  const total = waiting.accounts.reduce(
+    (sum, share) => sum + (share.freeCents ?? 0),
+    -waiting.unplaced.cents,
+  );
+  assert.equal(total, waiting.freeCents, `Free to Spend adds up: ${tag}`);
+  assert.equal(waiting.freeCents, shares.freeCents, `and stays: ${tag}`);
+  return waiting;
+}
+
+const example = checkWaiting(
+  [{ id: 'rent', keptIn: 'b', cents: 50_000 }],
+  { a: 170_000, b: 30_000, c: 0 },
+  () => 30_000,
+  '$300 of a $500 rent hop',
+);
+assert.deepEqual(
+  example.accounts.map((share) => [share.accountId, share.freeCents]),
+  [
+    ['a', 150_000],
+    ['c', 0],
+    ['b', 0],
+  ],
+);
+Array.from({ length: 3000 }, (_, at) => at + 1).forEach((seed) => {
+  const next = seeded(seed);
+  const goals = Array.from({ length: 1 + next(4) }, (_, at) => ({
+    id: `goal${at}`,
+    keptIn: next(3) === 0 ? 'c' : 'b',
+    cents: 5_000 * (1 + next(12)),
+  }));
+  const kind = next(3);
+  const share = 1 + next(9);
+  checkWaiting(
+    goals,
+    { a: 5_000 * next(80), b: 5_000 * next(30), c: 5_000 * next(30) },
+    (cents) =>
+      kind === 0
+        ? 0
+        : kind === 1
+          ? Math.round((cents * share) / 10)
+          : cents + 5_000 * next(2),
+    `seed ${seed} kind ${kind}`,
+  );
+});
 
 /** Rent pulls after half the ask was moved: the move covers none of the phone bill that is left. */
 function checkRentThenPhone(phoneCents: number) {

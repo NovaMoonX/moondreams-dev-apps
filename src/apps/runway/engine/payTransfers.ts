@@ -118,6 +118,37 @@ export function toLeftTransfer(transfer: PayTransfer, moved: Cents) {
   };
 }
 
+/**
+ * A transfer as it still has to be made, for Home and the account sheets; null once it has all moved. What was moved
+ * covers its parts from the first, so what is left of them adds up to what is left of it.
+ */
+export function getOpenTransfer(
+  transfer: PayTransfer,
+  moved: Cents,
+): PayTransfer | null {
+  if (moved <= 0) return transfer;
+  if (moved >= transfer.cents) return null;
+  const cents = transfer.cents - moved;
+  const asks = transfer.parts.filter(
+    (part) => part.itemId !== MOVED_EXTRA_PART_ID,
+  );
+  const covered = asks.reduce((sum, part) => sum + part.cents, 0) - cents;
+  const { parts } = asks.reduce<{ skip: Cents; parts: TransferPart[] }>(
+    (state, part) => {
+      const skipped = Math.min(state.skip, part.cents);
+      return {
+        skip: state.skip - skipped,
+        parts:
+          part.cents > skipped
+            ? [...state.parts, { ...part, cents: part.cents - skipped }]
+            : state.parts,
+      };
+    },
+    { skip: Math.max(0, covered), parts: [] },
+  );
+  return { ...transfer, cents, parts };
+}
+
 export const NO_TRANSFERS: PayTransfersPlan = { transfers: [], stays: null };
 
 /** The id a hop is ticked by: the old `move:<to>` when it leaves the landing account, so earlier ticks keep their meaning. */
