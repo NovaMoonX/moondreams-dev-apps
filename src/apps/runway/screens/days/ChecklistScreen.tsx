@@ -112,6 +112,7 @@ import {
 import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
 import { getAccountMoveName } from '@apps/runway/utils/accountText';
 import { UNDO_WINDOW_MS } from '@/lib/undo';
+import { getLateBills } from '@apps/runway/utils/lookaheadText';
 import { useDeferredLookahead } from '@apps/runway/useDeferredLookahead';
 import {
   getLateBillSplit,
@@ -647,6 +648,7 @@ function ChecklistScreen({
   const { isHidden } = useValuesHidden();
   const today = todayAsUtcDate(useNow(60_000));
   const context = usePaydayContext(today);
+  const lookahead = useDeferredLookahead(today, true);
   const billFacts = useBillFillFacts(today, null);
   const openDay = useAppSelector((state) => selectOpenDay(state, day.dayKey));
   const moves = useAppSelector((state) => state.runway.moves);
@@ -739,12 +741,13 @@ function ChecklistScreen({
   const isShort = (row: (typeof ready)[number]) =>
     getRowShortCents(row, nextPayOn, context) > 0;
   const doneCount = ready.filter(isSettled).length;
-  // Rows left to the due card or a fold count here too.
-  const hasLateBill = [
-    ...found.today.bills,
-    ...found.comingUp.bills,
-    ...found.later.bills,
-  ].some((row) => isBillRowLate(row, billFacts));
+  // A late bill with no row on this day counts too; until the look-ahead is read, none is ruled out.
+  const hasLateBill =
+    lookahead === null ||
+    getLateBills(lookahead).length > 0 ||
+    [...found.today.bills, ...found.comingUp.bills, ...found.later.bills].some(
+      (row) => isBillRowLate(row, billFacts),
+    );
   const isAllSettled = doneCount === ready.length && !hasLateBill;
   const hasCosts = dueCostRows.length > 0;
   const namesBills = hasCosts || accountMoves.length > 0;

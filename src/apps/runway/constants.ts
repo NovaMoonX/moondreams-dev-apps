@@ -4468,6 +4468,7 @@ export const BILL_FILL_WORDS = {
   coverLine: 'Counts until your pays catch up',
   dueLine: "Paid from what's set aside by then",
   dueShortLine: (amount: string) => `${amount} short`,
+  shortOnce: (amount: string, once: string) => `${amount} short ${once}`,
   dueCoveredLine: 'Free to Spend covers the rest',
   duePartialLine: 'Later pays not worked out yet',
   putAside: 'Change what is set aside',
@@ -5472,6 +5473,22 @@ export const HELD_BREAKDOWN_WORDS = {
   short: (date: string) => `Short · due ${date}`,
   shortSetStart: 'Set what you have to cover it',
   notCovered: 'Not covered',
+  partlyOnce: (short: string, once: string) =>
+    `From Free to Spend, ${short} short ${once}`,
+  putAsideAndPartlyOnce: (
+    putAside: string,
+    fromFree: string,
+    short: string,
+    once: string,
+  ) =>
+    `${putAside} put aside · ${fromFree} from Free to Spend, ${short} short ${once}`,
+  shortOnce: (once: string, date: string) => `Short ${once} · due ${date}`,
+} as const;
+
+export const PAID_FIRST_WORDS = {
+  one: (name: string) => `once ${name} is paid`,
+  own: 'once the late payment is paid',
+  several: 'once the bills due before it are paid',
 } as const;
 
 export const CASH_POSITION_WORDS = {

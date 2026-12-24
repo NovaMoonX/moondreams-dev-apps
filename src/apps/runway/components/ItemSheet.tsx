@@ -123,6 +123,7 @@ import {
   isFundable,
 } from '@apps/runway/utils/billFill';
 import { useBillFillFacts } from '@apps/runway/hooks/useBillFillFacts';
+import { usePaidFirstWords } from '@apps/runway/hooks/usePaidFirstWords';
 import { useCoverPlaces } from '@apps/runway/hooks/useCoverMoves';
 import {
   describeLateBill,
@@ -806,6 +807,8 @@ function ItemSheet({
       ? 0
       : (getPaymentStanding(itemId, payment, billFacts).cover?.coveredCents ??
         0);
+  const paidFirstWords = usePaidFirstWords(billFacts);
+  const billOnce = payment ? paidFirstWords(itemId, payment.dueOn) : null;
   const matchedPurchase = useAppSelector((state) =>
     state.runway.purchases.reduce<OpenPurchase | null>(
       (newest, purchase) =>
@@ -2240,7 +2243,11 @@ function ItemSheet({
         />
       )}
       {billFill !== null && (
-        <BillFillRow fill={billFill} onOpen={() => goTo('fill')} />
+        <BillFillRow
+          fill={billFill}
+          once={billOnce}
+          onOpen={() => goTo('fill')}
+        />
       )}
       {coverButton}
       {isTrackEnvelope && (
@@ -3261,6 +3268,7 @@ function ItemSheet({
   const billFillView = billFill ? (
     <BillFillView
       fill={billFill}
+      once={billOnce}
       lateSplit={
         lateSplit?.late.some((entry) => entry.dueOn === payment?.dueOn)
           ? null

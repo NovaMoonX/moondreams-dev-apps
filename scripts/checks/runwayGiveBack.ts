@@ -16,7 +16,10 @@ import type { DayTickLists } from '../../src/apps/runway/engine/moveDone.ts';
 import { toFiguresInput } from '../../src/apps/runway/engine/figures.ts';
 import { deriveBalances } from '../../src/apps/runway/engine/balances.ts';
 import { selectBalanceInputs } from '../../src/apps/runway/store/selectors/balanceSelectors.ts';
-import { selectBalances } from '../../src/apps/runway/store/selectors/billCoverSelectors.ts';
+import {
+  selectBalances,
+  selectBillCover,
+} from '../../src/apps/runway/store/selectors/billCoverSelectors.ts';
 import { selectBillFillFacts } from '../../src/apps/runway/store/selectors/billFillSelectors.ts';
 import {
   selectBillPayments,
@@ -30,9 +33,20 @@ import {
   readLacks,
 } from '../../src/apps/runway/utils/giveBack.ts';
 import {
+  getCoverShorts,
+  getFillShortCents,
   getFreeDrawnCents,
+  getPaidFirstIds,
+  getPaymentFill,
   getPaymentShortCents,
+  getPaymentStanding,
 } from '../../src/apps/runway/utils/billFill.ts';
+import { getBillShorts } from '../../src/apps/runway/utils/homeCards.ts';
+import {
+  getRowShortCents,
+  type PaydayBillRow,
+} from '../../src/apps/runway/utils/paydaySteps.ts';
+import { selectLookahead } from '../../src/apps/runway/store/selectors/lookaheadSelectors.ts';
 import { previewFreeMove } from '../../src/apps/runway/utils/savedPreview.ts';
 import type { RootState } from '../../src/store/index.ts';
 import type {
@@ -117,9 +131,9 @@ const toState = (input: ReturnType<typeof toFiguresInput>) =>
 const patch = (state: RootState, next: object) =>
   ({ ...state, runway: { ...state.runway, ...next } }) as unknown as RootState;
 
-const planAt = (index: number) => {
+const planAt = (index: number, payScale = 1) => {
   const pick = random(1_000 + index * 7_919);
-  const payCents = 80_000 + pick(0, 12) * 10_000;
+  const payCents = (80_000 + pick(0, 12) * 10_000) / payScale;
   const bills = Array.from({ length: 1 + pick(1, 3) }, (_, n) => ({
     id: `bill${n}`,
     cents: (1 + pick(2 + n, 12)) * 5_000,
@@ -720,4 +734,220 @@ const moves = Array.from({ length: 2_000 }, (_, index) => {
 
 console.log(
   `runway free move: ${moves.length} moves, ${moves.filter((entry) => entry.isShort).length} naming a bill, ${moves.filter((entry) => entry.home !== entry.most).length} where Home's figure is not the ledger's, 0 problems`,
+);
+
+mock.timers.reset();
+mock.timers.enable({ apis: ['Date'], now: today + DAY_MS / 2 });
+
+/** $500 held, a $400 bill three days late and a $300 bill still to come, the next pay in fourteen days. */
+const lateThenSoon = (soonInDays: number, isPinnedPastReach: boolean) => {
+  const bill = (
+    id: string,
+    cents: number,
+    due: number,
+    orderIndex: number,
+    fundedBy: object = { kind: 'suggested' },
+  ) =>
+    version(id, 'bill', {
+      name: id,
+      emoji: null,
+      priority: 'must',
+      orderIndex,
+      amount: exact(cents),
+      timing: {
+        kind: 'date',
+        schedule: {
+          kind: 'monthly',
+          anchor: due,
+          monthDays: [new Date(due).getUTCDate()],
+        },
+      },
+      ending: never,
+      fundedBy,
+      stanceOverride: null,
+      groupId: null,
+      payOnDay: null,
+    });
+  return toState(
+    toFiguresInput({
+      today,
+      zone: null,
+      plan: { startDate: start, stance: 'conservative', trackingPeriods: [] },
+      items: [
+        item('job', 'source'),
+        item('line', 'payLine'),
+        item('late', 'bill'),
+        item('soon', 'bill'),
+      ],
+      versions: [
+        version('job', 'source', { name: 'Job', pairings: [] }),
+        version('line', 'payLine', {
+          name: 'Pay',
+          accountId: null,
+          schedule: {
+            kind: 'everyOtherWeek',
+            anchor: today + 14 * DAY_MS,
+            monthDays: [],
+          },
+          amount: exact(100_000),
+          ending: never,
+          stanceOverride: null,
+          pairings: [],
+        }),
+        bill('late', 40_000, today - 3 * DAY_MS, 1),
+        bill(
+          'soon',
+          30_000,
+          today + soonInDays * DAY_MS,
+          2,
+          // Pinned to a pay day that never comes, so no pay carries it.
+          isPinnedPastReach
+            ? { kind: 'pay', payLineId: 'none', monthDay: null }
+            : { kind: 'suggested' },
+        ),
+      ],
+      days: [],
+      records: [],
+      moves: [
+        move('start', 'start', start, null, {
+          amountCents: 50_000,
+          holding: 'money',
+        }),
+      ],
+      purchases: [],
+      needsHome: [],
+      cards: [],
+      savedAccounts: [],
+      accountBalances: [],
+      startedPayments: [],
+      closing: null,
+    }),
+  );
+};
+
+mock.timers.setTime(today + DAY_MS / 2);
+[
+  { soonInDays: 5, isPinned: false },
+  { soonInDays: 20, isPinned: true },
+].forEach(({ soonInDays, isPinned }) => {
+  const state = lateThenSoon(soonInDays, isPinned);
+  const look = selectLookahead(state, today);
+  const facts = selectBillFillFacts(state, today, look);
+  const listed = getBillShorts(
+    facts,
+    selectComingDays(state, today),
+    look.due,
+    { late: 'late', soon: 'soon' },
+  );
+  const dueOn = today + soonInDays * DAY_MS;
+  const soon = facts.payments.soon.find((payment) => payment.dueOn === dueOn)!;
+  const short = getPaymentShortCents('soon', soon, facts);
+  assert.ok(short > 0, `due in ${soonInDays} days: short`);
+  assert.equal(
+    listed.find((entry) => entry.itemId === 'soon')?.shortCents,
+    short,
+    `due in ${soonInDays} days: Home's list names it`,
+  );
+  assert.deepEqual(getPaidFirstIds('soon', dueOn, facts), ['late']);
+});
+
+const mismatches: string[] = [];
+const agreed = Array.from({ length: 4_000 }, (_, index) => {
+  mock.timers.setTime(today + DAY_MS / 2);
+  // Half the lives are paid too little to carry their bills, so Free to Spend holds money past the next pay too.
+  const { state: fresh, pick } = planAt(index, index % 2 === 0 ? 1 : 10);
+  const now = today + pick(50, 14) * 4 * DAY_MS;
+  mock.timers.setTime(now + DAY_MS / 2);
+  const state = pick(51, 2) === 0 ? billPaid(fresh, now, 0) : fresh;
+  const look = selectLookahead(state, now);
+  const facts = selectBillFillFacts(state, now, null);
+  const full = selectBillFillFacts(state, now, look);
+  const comingDays = selectComingDays(state, now);
+  const nextPayOn = comingDays.find((day) => day.on >= now)?.on ?? Infinity;
+  const names = Object.fromEntries(
+    state.runway.items
+      .filter((entry) => entry.kind === 'bill')
+      .map((entry) => [entry.id, entry.id]),
+  );
+  const home = getBillShorts(full, comingDays, look.due, names);
+  const breakdown = getCoverShorts(full);
+  const cover = selectBillCover(state).payments;
+  const counts = Object.keys(names).flatMap((billId) =>
+    (facts.payments[billId] ?? [])
+      .filter((payment) => payment.paid === null)
+      .map((payment) => {
+        const entry = cover.find(
+          (held) => held.billId === billId && held.dueOn === payment.dueOn,
+        );
+        const isDue = payment.dueOn <= now;
+        if (!entry && !isDue) return null;
+        const short = getPaymentShortCents(billId, payment, facts);
+        const at = `life ${index} ${billId} ${(payment.dueOn - now) / DAY_MS}d`;
+        const expect = (surface: string, said: number) => {
+          if (said !== short) {
+            mismatches.push(`${at}: ${surface} ${said}, shortfall ${short}`);
+          }
+        };
+        expect(
+          'sheet',
+          getFillShortCents(getPaymentFill(billId, payment, full)),
+        );
+        expect(
+          'row',
+          getPaymentStanding(billId, payment, facts).cover?.shortCents ?? 0,
+        );
+        expect(
+          'payday',
+          getRowShortCents(
+            {
+              line: { itemId: billId },
+              isWaiting: true,
+              payment,
+            } as unknown as PaydayBillRow,
+            null,
+            { ...full, billPayments: full.payments },
+          ),
+        );
+        if (entry && !isDue) {
+          expect(
+            'breakdown',
+            breakdown.find(
+              (row) => row.billId === billId && row.dueOn === payment.dueOn,
+            )?.shortCents ?? 0,
+          );
+        }
+        const isDrawn = short > (entry?.shortCents ?? short);
+        if (short > 0 && !isDue && (entry!.payOn < nextPayOn || isDrawn)) {
+          const listed = home.find(
+            (row) => row.itemId === billId && row.openDueOn === payment.dueOn,
+          );
+          const isDueListed = look.due.some((bill) => bill.billId === billId);
+          if (!isDueListed) expect('home list', listed?.shortCents ?? 0);
+          if (!home.some((row) => row.itemId === billId)) {
+            mismatches.push(`${at}: home list never names it, short ${short}`);
+          }
+        }
+        if (short > 0 && !isDue && (entry?.shortCents ?? 0) === 0) {
+          if (getPaidFirstIds(billId, payment.dueOn, facts).length === 0) {
+            mismatches.push(`${at}: held in full yet short, nothing named`);
+          }
+        }
+        return {
+          isShort: short > 0,
+          isDrawn: !isDue && isDrawn,
+          isPastPay: !isDue && isDrawn && entry!.payOn >= nextPayOn,
+        };
+      })
+      .filter((found) => found !== null),
+  );
+  return counts;
+}).flat();
+
+assert.deepEqual(
+  mismatches.slice(0, 8),
+  [],
+  `${mismatches.length} disagreements about what a bill is short`,
+);
+console.log(
+  `runway bill shorts: ${agreed.length} payments, ${agreed.filter((entry) => entry.isShort).length} short, ${agreed.filter((entry) => entry.isDrawn).length} by a bill paid first (${agreed.filter((entry) => entry.isPastPay).length} due after the next pay), 0 disagreements`,
 );

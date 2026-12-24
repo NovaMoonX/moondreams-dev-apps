@@ -35,6 +35,7 @@ import {
   getLateChoice,
   isLeftForOlder,
   type BillFillFacts,
+  getPaidFirstIds,
 } from '../../src/apps/runway/utils/billFill.ts';
 import { getBillShorts } from '../../src/apps/runway/utils/homeCards.ts';
 import { describeDueBills } from '../../src/apps/runway/utils/lookaheadText.ts';
@@ -1280,6 +1281,7 @@ const horizon = utc(2027, 10, 1);
         .filter(
           (row) =>
             row.payment.payOn <= today ||
+            getPaidFirstIds(row.id, row.payment.dueOn, facts).length > 0 ||
             facts.billCover?.payments.some(
               (entry) =>
                 entry.billId === row.id &&

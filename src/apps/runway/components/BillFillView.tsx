@@ -31,6 +31,7 @@ interface BillFillViewProps {
   /** Absent where nothing is short or the person cannot move money from here. */
   onCover?: () => void;
   isOutOfReach?: boolean;
+  once: string | null;
   markPaid?: { label: string; onMark: () => void };
   /** Absent where the person cannot set money aside from here. */
   onMoveDue?: () => void;
@@ -95,6 +96,7 @@ const FINISH_ICON: Record<Finish, typeof Check> = {
 
 /** A bill's next payment drawn as a timeline: each pay or move that fills it, solid where the money is in and striped where it is only planned, with what it holds after each, ending on its due day. */
 function BillFillView({
+  once,
   fill,
   lateSplit = null,
   exceptDayKey,
@@ -129,7 +131,10 @@ function BillFillView({
     if (summary.shortCents > 0)
       return {
         tone: 'warning' as const,
-        text: getShortText()(formatCents(summary.shortCents), dueDate),
+        text:
+          once === null
+            ? getShortText()(formatCents(summary.shortCents), dueDate)
+            : `${BILL_FILL_WORDS.shortOnce(formatCents(summary.shortCents), once)}.`,
       };
     if (summary.behindCents > 0)
       return {

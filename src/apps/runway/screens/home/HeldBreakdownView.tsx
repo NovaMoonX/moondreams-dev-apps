@@ -11,7 +11,11 @@ import { BillSheet } from '@apps/runway/components/BillRow';
 import ItemRow from '@apps/runway/components/ItemRow';
 import { HELD_BREAKDOWN_WORDS } from '@apps/runway/constants';
 import { useBillFillFacts } from '@apps/runway/hooks/useBillFillFacts';
-import { getPaymentShortCents } from '@apps/runway/utils/billFill';
+import { usePaidFirstWords } from '@apps/runway/hooks/usePaidFirstWords';
+import {
+  getCoverShorts,
+  getPaymentShortCents,
+} from '@apps/runway/utils/billFill';
 import { useDeferredLookahead } from '@apps/runway/useDeferredLookahead';
 import { BILL_COVER_DAYS } from '@apps/runway/engine/billCover';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
@@ -100,6 +104,7 @@ function HeldBreakdownView({ kind, name, totalCents }: HeldBreakdownViewProps) {
   const { billCover } = balances;
   const lookahead = useDeferredLookahead(today, true);
   const billFacts = useBillFillFacts(today, lookahead);
+  const paidFirstWords = usePaidFirstWords(billFacts);
 
   const openOnPlan = async (
     section: PlanSection,
@@ -147,17 +152,7 @@ function HeldBreakdownView({ kind, name, totalCents }: HeldBreakdownViewProps) {
   };
 
   const shortPayments =
-    kind === 'bills' && billFacts.isReady
-      ? billCover.payments.flatMap((entry) => {
-          const payment = billFacts.payments[entry.billId]?.find(
-            ({ dueOn }) => dueOn === entry.dueOn,
-          );
-          const shortCents = payment
-            ? getPaymentShortCents(entry.billId, payment, billFacts)
-            : entry.shortCents;
-          return shortCents > 0 ? [{ ...entry, shortCents }] : [];
-        })
-      : [];
+    kind === 'bills' && billFacts.isReady ? getCoverShorts(billFacts) : [];
   const isBillShort = (billId: string) =>
     (billFacts.payments[billId] ?? []).some(
       (payment) => getPaymentShortCents(billId, payment, billFacts) > 0,
@@ -177,6 +172,22 @@ function HeldBreakdownView({ kind, name, totalCents }: HeldBreakdownViewProps) {
     if (covered === 0) return null;
     const getSource = () => {
       const isShort = isBillShort(billId);
+      const own = shortPayments.filter((payment) => payment.billId === billId);
+      const once =
+        own.length === 0 ? null : paidFirstWords(billId, own[0].dueOn);
+      if (once !== null) {
+        const short = formatCents(
+          own.reduce((sum, payment) => sum + payment.shortCents, 0),
+        );
+        return putAside > 0
+          ? words.putAsideAndPartlyOnce(
+              formatCents(putAside),
+              formatCents(covered),
+              short,
+              once,
+            )
+          : words.partlyOnce(short, once);
+      }
       if (putAside > 0) {
         return (isShort ? words.putAsideAndPartly : words.putAsideAndCovered)(
           formatCents(putAside),
@@ -267,11 +278,15 @@ function HeldBreakdownView({ kind, name, totalCents }: HeldBreakdownViewProps) {
               <SectionDivider label={HELD_BREAKDOWN_WORDS.notCovered} />
               <ul className='border-border bg-card divide-border divide-y rounded-2xl border'>
                 {shortPayments.map((payment) => {
-                  const detail = isPlanned
-                    ? HELD_BREAKDOWN_WORDS.short(
-                        formatDateOrdinalUTC(payment.dueOn),
-                      )
-                    : HELD_BREAKDOWN_WORDS.shortSetStart;
+                  const once = paidFirstWords(payment.billId, payment.dueOn);
+                  const getDetail = () => {
+                    if (!isPlanned) return HELD_BREAKDOWN_WORDS.shortSetStart;
+                    const date = formatDateOrdinalUTC(payment.dueOn);
+                    return once === null
+                      ? HELD_BREAKDOWN_WORDS.short(date)
+                      : HELD_BREAKDOWN_WORDS.shortOnce(once, date);
+                  };
+                  const detail = getDetail();
                   return (
                     <ItemRow
                       key={`${payment.billId}:${payment.dueOn}`}

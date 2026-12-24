@@ -288,6 +288,7 @@ export function describeBillReadiness(
 export function describeBillFillDoor(
   summary: BillFillSummary,
   isHidden: boolean,
+  once: string | null = null,
 ) {
   const date = formatDateOrdinalUTC(summary.dueOn);
   const isShort = summary.shortCents > 0 || summary.behindCents > 0;
@@ -299,7 +300,9 @@ export function describeBillFillDoor(
       return BILL_FILL_WORDS.behindSoFar(formatCents(summary.behindCents));
     if (summary.isPartial) return BILL_FILL_WORDS.onTrackSoFar;
     if (summary.shortCents > 0)
-      return BILL_FILL_WORDS.shortBy(formatCents(summary.shortCents), date);
+      return once === null
+        ? BILL_FILL_WORDS.shortBy(formatCents(summary.shortCents), date)
+        : BILL_FILL_WORDS.shortOnce(formatCents(summary.shortCents), once);
     if (isCovered) return BILL_FILL_WORDS.covered;
     return summary.fullOn !== null && summary.fullOn > summary.dueOn
       ? BILL_FILL_WORDS.allIn

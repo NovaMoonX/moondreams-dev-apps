@@ -401,6 +401,43 @@ export const getPaymentStanding = (
 export const getFreeDrawnCents = (facts: BillFillFacts): Cents =>
   getStandings(facts).freeDrawnCents;
 
+/** The payments Free to Spend holds money for that stay short, each with what it is short everywhere it is said. */
+export const getCoverShorts = (facts: BillFillFacts) =>
+  (facts.billCover?.payments ?? []).flatMap((entry) => {
+    const payment = facts.payments[entry.billId]?.find(
+      ({ dueOn }) => dueOn === entry.dueOn,
+    );
+    const shortCents = payment
+      ? getPaymentShortCents(entry.billId, payment, facts)
+      : entry.shortCents;
+    return shortCents > 0 ? [{ ...entry, shortCents }] : [];
+  });
+
+/** The bills due now that leave a later payment shorter than what is held for it would have. Empty for any other shortfall. */
+export const getPaidFirstIds = (
+  billId: string,
+  dueOn: DateOnly,
+  facts: BillFillFacts,
+): string[] => {
+  const payment = facts.payments[billId]?.find(
+    (entry) => entry.dueOn === dueOn,
+  );
+  if (!payment || dueOn <= facts.today) return [];
+  const short = getPaymentStanding(billId, payment, facts).cover?.shortCents;
+  const held = getCoverEntry(facts.billCover, billId, dueOn)?.shortCents ?? 0;
+  if ((short ?? 0) <= held) return [];
+  return Object.entries(facts.payments)
+    .filter(([id, list]) =>
+      list.some(
+        (entry) =>
+          entry.paid === null &&
+          entry.dueOn <= facts.today &&
+          (getPaymentStanding(id, entry, facts).cover?.coveredCents ?? 0) > 0,
+      ),
+    )
+    .map(([id]) => id);
+};
+
 /** The oldest late payment of a bill still unpaid, the one any Mark paid for the bill takes first. */
 export const getOldestLate = (
   billId: string,

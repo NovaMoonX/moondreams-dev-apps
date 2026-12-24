@@ -1,4 +1,5 @@
 import {
+  getPaidFirstIds,
   getPaymentShortCents,
   isFundable,
   type BillFillFacts,
@@ -954,7 +955,7 @@ const describeBillShort = (short: BillShort): FixRow => ({
   line: HOME_CARD_WORDS.dueOn(formatDateOrdinalUTC(short.dueOn)),
 });
 
-/** The payments that fall before the next pay, are due already, or lost their money to an older one, and stay short with everything Free to Spend can do. A bill to pay now is one entry for all of its missed payments. */
+/** The payments that fall before the next pay, are due already, or lost their money to an earlier one, and stay short with everything Free to Spend can do. A bill to pay now is one entry for all of its missed payments. */
 export const getBillShorts = (
   facts: BillFillFacts,
   comingDays: readonly { on: number }[],
@@ -1032,7 +1033,9 @@ export const getBillShorts = (
   const isListed = (billId: string, dueOn: number) =>
     due.some((bill) => bill.billId === billId && bill.dueOns.includes(dueOn));
   const covered = (facts.billCover?.payments ?? []).filter(
-    ({ billId, dueOn, payOn }) => payOn < nextPayOn && !isListed(billId, dueOn),
+    ({ billId, dueOn, payOn }) =>
+      !isListed(billId, dueOn) &&
+      (payOn < nextPayOn || getPaidFirstIds(billId, dueOn, facts).length > 0),
   );
   return [
     ...due.flatMap(({ billId, dueOns, isPutOff }) =>
