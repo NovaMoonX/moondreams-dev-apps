@@ -11,10 +11,12 @@ Most of the time their phone isn't letting Waybi check where it is. On their pho
 
 Then have them open Waybi once, so it can send where they are.
 
-## Why did someone's Live stop?
+## Why did my Live stop?
 
-Live keeps going when Waybi is closed, but a few things can stop it. When Live stops, you see the last spot Waybi got from them and how long ago it was, like "20 min ago". Waybi doesn't show a line yet that says Live has stopped, so that time is the best sign.
+Live keeps going when Waybi is closed, but a few things can stop it. When it stops, your circle sees your last spot and how long ago it was, like "20 min ago". To start Live again, open Waybi.
 
-- **No signal for a full day.** About once a day, an Android phone checks in to keep Live going. If it can't for a whole day, Live stops. It starts again when they open Waybi.
-- **On an iPhone.** Live lasts up to a day from the last time Waybi was open. If Waybi is swiped away, the iPhone should start it again once the person moves, so their spot keeps updating, but Live itself ends at the end of that day until they open Waybi. While an iPhone sits still, Live can show a spot that's a few minutes old instead of a few seconds. We haven't tried this on an iPhone yet, and we're working on keeping Live going on iPhones too.
-- **Android's battery limits.** If Waybi's battery use is set to **Restricted**, Android can stop Live. On their phone, open **Settings**, then **Apps**, then **Waybi**, then **Battery**, and pick **Unrestricted**. The words can be a little different on each phone.
+- **No signal for a full day.** About once a day, an Android phone checks in to keep Live going. If yours can't for a whole day, Live stops.
+- **On an iPhone.** Live lasts up to a day from the last time you opened Waybi. If you swipe Waybi away, your spot should start updating again once you move. While your iPhone sits still, your spot can be a few minutes old. We're working on making Live last longer on iPhones.
+- **Android's battery limits.** If Waybi's battery use is set to **Restricted**, Android can stop Live. Open **Settings**, then **Apps**, then **Waybi**, then **Battery**, and pick **Unrestricted**. The words can be a little different on each phone.
+
+If someone else's Live stopped, ask them to open Waybi.
