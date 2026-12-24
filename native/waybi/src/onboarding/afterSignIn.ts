@@ -1,6 +1,7 @@
 import { type Href, router, usePathname } from 'expo-router';
 import { useEffect, useRef } from 'react';
 
+import { usePendingDeletion } from '@/account/PendingDeletion';
 import { useAuth } from '@/auth/AuthProvider';
 import { useMyCircleIds } from '@/data/circles';
 import { usePermissionsFirst } from '@/lib/permissions';
@@ -59,6 +60,9 @@ export function useAfterSignIn(showing: boolean) {
   const pathname = usePathname();
   // The tabs show the permission screens first; the circle step waits until none is left, so the two never race.
   const permissions = usePermissionsFirst('/map');
+  // Someone whose account is set to be deleted goes to Your account first (tabs layout); the circle step waits for
+  // that read and never opens over it (CI on #1770).
+  const deletion = usePendingDeletion(user?.uid ?? null);
   const sentFor = useRef<string | null>(null);
   const signedInAs = useRef<string | null>(null);
 
@@ -84,11 +88,12 @@ export function useAfterSignIn(showing: boolean) {
       !permissions.checking &&
       (permissions.route === null || (permissionsShown(permissions.route) && leftHomeThisRun));
     // Home is the map tab since the tabs open first (#1729), so `/map` counts as Home as well as `/`.
+    if (!deletion.loaded || deletion.pending) return;
     if (!showing || !permissionsDone || !user || cids === null || !HOME_PATHS.includes(pathname)) return;
     // Once per sign-in: coming back to Home later never pushes the step again.
     if (sentFor.current === user.uid && !pendingInviteCode) return;
     sentFor.current = user.uid;
     const step = nextStep(cids.length > 0);
     if (step) router.push(step);
-  }, [showing, permissions, user, cids, pathname]);
+  }, [showing, permissions, user, cids, pathname, deletion.loaded, deletion.pending]);
 }
