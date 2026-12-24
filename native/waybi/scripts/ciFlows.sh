@@ -20,8 +20,8 @@ status=0
 # Since #1779's renderer switch a cold start has sometimes left Waybi closed with nothing in the app's log.
 crash_log() {
   echo "::group::$1: crashes on the phone"
-  adb logcat -d -b crash 2>/dev/null | tail -n 80
-  adb logcat -d | grep -E -A12 "FATAL EXCEPTION|Fatal signal|ANR in dev.moondreams.waybi" | tail -n 80
+  adb logcat -d -b crash 2>/dev/null | tail -n 80 || true
+  adb logcat -d | grep -E -A12 "FATAL EXCEPTION|Fatal signal|ANR in dev.moondreams.waybi" | tail -n 80 || true
   echo "::endgroup::"
 }
 maestro test smoke.yaml --format junit --output "../../$OUT/report.xml" --test-output-dir "../../$OUT" > "../../$OUT/maestro.log" 2>&1 || status=$?
