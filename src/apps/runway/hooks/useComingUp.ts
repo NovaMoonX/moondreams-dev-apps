@@ -49,11 +49,12 @@ export function usePaydayContext(today: number) {
     selectCostPayments(state, today),
   );
   const lookahead = useDeferredLookahead(today, true);
-  const { billCover, freeToSpendCents, heldByBill, sinceByBill } =
-    useBillFillFacts(today, lookahead);
+  const { billCover, freeToSpendCents, sinceByBill } = useBillFillFacts(
+    today,
+    lookahead,
+  );
   return {
     freeToSpendCents,
-    heldByBill,
     sinceByBill,
     today,
     billIds: new Set(

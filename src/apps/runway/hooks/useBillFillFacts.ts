@@ -17,7 +17,6 @@ const UNREAD = {
   billCover: null,
   payments: {},
   freeToSpendCents: null,
-  heldByBill: {},
   sinceByBill: {},
 };
 
@@ -57,7 +56,6 @@ const selectBillFillFacts = createSelector(
       lookahead,
       payments,
       freeToSpendCents: balances.hasMoney ? balances.freeToSpendCents : null,
-      heldByBill: balances.assignedByItem,
       sinceByBill: Object.fromEntries(
         bills.map(({ item }) => [
           item.id,

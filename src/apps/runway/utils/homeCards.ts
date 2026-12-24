@@ -1,5 +1,4 @@
 import {
-  getClaimedPayments,
   getPaymentShortCents,
   isPassedOver,
   type BillFillFacts,
@@ -904,23 +903,12 @@ export const getBillShorts = (
   const covered = (facts.billCover?.payments ?? []).filter(
     ({ billId, dueOn, payOn }) => payOn < nextPayOn && !isListed(billId, dueOn),
   );
-  const claimed = getClaimedPayments(facts).filter(
-    ({ billId, dueOn }) =>
-      Object.hasOwn(names, billId) &&
-      !isListed(billId, dueOn) &&
-      !covered.some(
-        (entry) => entry.billId === billId && entry.dueOn === dueOn,
-      ),
-  );
   return [
     ...due.flatMap(({ billId, dueOns, isPutOff }) =>
       toShort(billId, names[billId], dueOns, isPutOff),
     ),
     ...covered.flatMap(({ billId, name, dueOn, shortCents }) =>
       toShort(billId, name, [dueOn], false, shortCents),
-    ),
-    ...claimed.flatMap(({ billId, dueOn }) =>
-      toShort(billId, names[billId], [dueOn], true),
     ),
   ];
 };

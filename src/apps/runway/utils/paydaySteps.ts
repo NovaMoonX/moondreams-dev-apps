@@ -96,7 +96,6 @@ export interface PaydayContext {
   billCover: BillFillFacts['billCover'];
   lookahead: BillFillFacts['lookahead'];
   freeToSpendCents: BillFillFacts['freeToSpendCents'];
-  heldByBill: BillFillFacts['heldByBill'];
   sinceByBill: BillFillFacts['sinceByBill'];
 }
 
@@ -203,7 +202,6 @@ export const getRowShortCents = (
     | 'lookahead'
     | 'billPayments'
     | 'freeToSpendCents'
-    | 'heldByBill'
     | 'sinceByBill'
   >,
 ) =>

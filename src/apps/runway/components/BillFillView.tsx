@@ -10,13 +10,21 @@ import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { formatCents } from '@/utils/moneyUtils';
 import { MaskedText } from '@apps/runway/components/MaskedText';
-import { BILL_FILL_WORDS, COVER_FROM_WORDS } from '@apps/runway/constants';
+import {
+  BILL_FILL_WORDS,
+  COVER_FROM_WORDS,
+  LATE_BILL_WORDS,
+} from '@apps/runway/constants';
+import { START_DAY_KEY } from '@apps/runway/engine/engineConstants';
+import type { FundedDay } from '@apps/runway/engine/progress';
 import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
 import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
 import type { BillFill, BillFillStep } from '@apps/runway/utils/billFill';
+import type { LateBillSplit } from '@apps/runway/utils/lateBill';
 
 interface BillFillViewProps {
   fill: BillFill;
+  lateSplit?: LateBillSplit | null;
   /** An income day the pay rows never lead to, because the sheet was opened from it. */
   exceptDayKey?: string;
   onBack: () => void;
@@ -61,6 +69,13 @@ const getDotClass = (step: BillFillStep) => {
   return 'border-primary/60 bg-(--color-card)';
 };
 
+const getSourceName = (source: FundedDay) => {
+  if (source.isMoved === true)
+    return LATE_BILL_WORDS.movedIn(formatDateOrdinalUTC(source.on));
+  if (source.dayKey === START_DAY_KEY) return LATE_BILL_WORDS.startIn;
+  return LATE_BILL_WORDS.payIn(formatDateOrdinalUTC(source.on));
+};
+
 type Finish = 'met' | 'short' | 'open';
 
 const FINISH_CLASS: Record<Finish, string> = {
@@ -79,6 +94,7 @@ const FINISH_ICON: Record<Finish, typeof Check> = {
 /** A bill's next payment drawn as a timeline: each pay or move that fills it, solid where the money is in and striped where it is only planned, with what it holds after each, ending on its due day. */
 function BillFillView({
   fill,
+  lateSplit = null,
   exceptDayKey,
   onBack,
   onCover,
@@ -156,6 +172,51 @@ function BillFillView({
           {BILL_FILL_WORDS.subtitle(formatCents(summary.totalCents), dueDate)}
         </MaskedText>
       </p>
+      {lateSplit !== null && (
+        <>
+          {lateSplit.late.map((payment) => (
+            <div key={payment.dueOn} className='space-y-1 text-sm'>
+              <p className='font-medium'>
+                <MaskedText>
+                  {LATE_BILL_WORDS.group(
+                    formatDateOrdinalUTC(payment.dueOn),
+                    true,
+                    formatCents(payment.heldCents),
+                    formatCents(payment.totalCents),
+                  )}
+                </MaskedText>
+              </p>
+              {payment.sources.map((source) => (
+                <p
+                  key={source.dayKey}
+                  className='text-muted-foreground flex justify-between gap-3'
+                >
+                  <span>{getSourceName(source)}</span>
+                  <span className='tabular-nums'>
+                    <MaskedText>
+                      {BILL_FILL_WORDS.amount(formatCents(source.cents))}
+                    </MaskedText>
+                  </span>
+                </p>
+              ))}
+            </div>
+          ))}
+          <p className='text-sm font-medium'>
+            <MaskedText>
+              {LATE_BILL_WORDS.group(
+                dueDate,
+                false,
+                formatCents(
+                  lateSplit.upcoming.find(
+                    (entry) => entry.dueOn === summary.dueOn,
+                  )?.heldCents ?? 0,
+                ),
+                formatCents(summary.totalCents),
+              )}
+            </MaskedText>
+          </p>
+        </>
+      )}
       <div className='space-y-3'>
         {isHidden ? (
           <Button

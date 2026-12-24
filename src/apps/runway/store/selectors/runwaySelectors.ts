@@ -1095,6 +1095,7 @@ export function computeDraftView(
     paired: pairedByBill.get(item.id),
     oneTimePayLineIds,
     progress: billProgress[item.id] ?? NO_PROGRESS,
+    today,
   }));
   const horizonItems = resolvedHorizon.map(({ item, version }) => ({
     itemId: item.id,

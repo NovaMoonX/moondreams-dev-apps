@@ -424,7 +424,6 @@ assert.deepEqual(
       lookahead: null,
       payments: {},
       freeToSpendCents: 0,
-      heldByBill: {},
       sinceByBill: {},
       billCover: {
         payments: [
@@ -454,8 +453,8 @@ const shortsOf = (heldNowCents: number, freeToSpendCents: number | null) => {
     payOn: day(-2),
     totalCents: 36000,
     parts: [],
-    fundedCents: Math.min(heldNowCents, 10000),
-    carriedInCents: Math.min(heldNowCents, 10000),
+    fundedCents: heldNowCents,
+    carriedInCents: heldNowCents,
     heldNowCents,
     paid: null,
   });
@@ -469,7 +468,6 @@ const shortsOf = (heldNowCents: number, freeToSpendCents: number | null) => {
         e: [heldBill(day(-1))],
       } as unknown as Record<string, BillPayment[]>,
       freeToSpendCents,
-      heldByBill: { e: heldNowCents },
       sinceByBill: {},
     },
     [{ on: day(7) }],
@@ -752,7 +750,6 @@ const coming = (step: number, at: number, paidOn: number | null = null) =>
       billCover: null,
       lookahead: null,
       freeToSpendCents: 0,
-      heldByBill: {},
       sinceByBill: {},
     },
   );

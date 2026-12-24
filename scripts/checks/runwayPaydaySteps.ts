@@ -72,7 +72,6 @@ const steps = getPaydaySteps(
     billCover: null,
     lookahead: null,
     freeToSpendCents: 0,
-    heldByBill: {},
     sinceByBill: {},
   },
 );
@@ -102,7 +101,6 @@ const covering = (coveredCents: number, shortCents: number) => ({
   today: TODAY,
   billPayments: {},
   freeToSpendCents: 0,
-  heldByBill: {},
   sinceByBill: {},
   billCover: {
     payments: [{ billId: 'rent', dueOn: day(5), coveredCents, shortCents }],
@@ -163,7 +161,8 @@ const missedBill = (
     dueOn,
     totalCents: 1000,
     heldNowCents: 200,
-    fundedCents: 0,
+    fundedCents: 200,
+    carriedInCents: 200,
     parts: [],
     paid: null,
     ...extra,
@@ -188,14 +187,6 @@ const missed = getMissedPay(
   day(1),
   0,
   {
-    heldByBill: {
-      before: 200,
-      earlier: 200,
-      settled: 200,
-      after: 200,
-      free: 200,
-      partly: 200,
-    },
     sinceByBill: {},
     isReady: true,
   },
@@ -222,13 +213,18 @@ const lateAfter = (freeToSpendCents: number | null, heldNowCents = 200) =>
     [pay(28)],
     {
       late: [
-        missedBill(day(15), { payOn: day(15), fundedCents: 0, heldNowCents }),
+        missedBill(day(15), {
+          payOn: day(15),
+          fundedCents: heldNowCents,
+          carriedInCents: heldNowCents,
+          heldNowCents,
+        }),
       ],
     },
     null,
     day(17),
     freeToSpendCents,
-    { heldByBill: { late: heldNowCents }, sinceByBill: {}, isReady: true },
+    { sinceByBill: {}, isReady: true },
   ).bills.map(({ shortCents, coveredBy }) => [shortCents, coveredBy]);
 assert.deepEqual(lateAfter(0), [[800, 'setAside']]);
 assert.deepEqual(lateAfter(5000), [[0, 'free']]);
@@ -240,7 +236,6 @@ assert.deepEqual(
 );
 assert.equal(
   getMissedPay(pay(14), [pay(14)], {}, null, day(1), 0, {
-    heldByBill: {},
     sinceByBill: {},
     isReady: true,
   }).until,

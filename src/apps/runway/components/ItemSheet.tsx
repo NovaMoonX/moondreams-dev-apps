@@ -107,6 +107,7 @@ import { useDeferredLookahead } from '@apps/runway/useDeferredLookahead';
 import CoverFromSheet from '@apps/runway/components/CoverFromSheet';
 import NextFillRow from '@apps/runway/components/NextFillRow';
 import BillFillRow from '@apps/runway/components/BillFillRow';
+import { MaskedText } from '@apps/runway/components/MaskedText';
 import BillFillView from '@apps/runway/components/BillFillView';
 import {
   getFillShortCents,
@@ -120,6 +121,14 @@ import {
 } from '@apps/runway/utils/billFill';
 import { useBillFillFacts } from '@apps/runway/hooks/useBillFillFacts';
 import { useCoverPlaces } from '@apps/runway/hooks/useCoverMoves';
+import {
+  describeLateBill,
+  getLateBillSplit,
+  getLateDueOns,
+  getLateMarked,
+  getNextUnpaidDueOn,
+  isLateShort,
+} from '@apps/runway/utils/lateBill';
 import SetHeldView from '@apps/runway/components/SetHeldView';
 import StartingAmountsSheet from '@apps/runway/forms/StartingAmountsSheet';
 import ItemHistoryView from '@apps/runway/components/ItemHistoryView';
@@ -166,6 +175,7 @@ import {
   MAX_NOTE_LENGTH,
   MEMORY_WORDS,
   BILL_SET_ASIDE_WORDS,
+  LATE_BILL_WORDS,
   SPEND_WORDS,
   SPILL_WORDS,
   ALERT_WORDS,
@@ -667,6 +677,9 @@ function ItemSheet({
           (entry) => entry.dueOn === takenOn,
         ) ?? openedPayment);
   const isOpened = payment?.dueOn === openedPayment?.dueOn;
+  const billPayments = openedFacts.payments[itemId];
+  const moves = useAppSelector((state) => state.runway.moves);
+  const lateMarked = getLateMarked(billPayments ?? [], moves, today);
   const paid = useBillPaid({
     billId: itemId,
     billName: version?.payload.name ?? '',
@@ -691,6 +704,12 @@ function ItemSheet({
     onMarked: isInstead ? onMarked : undefined,
     onUndone: isInstead ? onUndone : undefined,
     isDated: true,
+  });
+  const latePaid = useBillPaid({
+    billId: itemId,
+    billName: version?.payload.name ?? '',
+    payment: lateMarked,
+    onUndone: lateMarked?.dueOn === openedPayment?.dueOn ? onUndone : undefined,
   });
   const [isAskingPaid, setIsAskingPaid] = useState(false);
   const [isAskingOther, setIsAskingOther] = useState(false);
@@ -757,15 +776,35 @@ function ItemSheet({
   ]);
   const isSelfPaying = useIsSelfPaying(itemId, payment?.dueOn ?? null, today);
   const isAutopayBill = useIsSelfPaying(itemId, null, today);
-  const billSetAsideCents = payment?.fundedCents ?? Math.max(0, heldCents);
   const hasSpare = useCoverPlaces(today, [itemId]).length > 0;
   const billLookahead = useDeferredLookahead(today, kind === 'bill');
   const billFacts = useBillFillFacts(today, billLookahead);
+  const lateDueOns = getLateDueOns(billLookahead, itemId, today);
+  // The split runs through the next payment still to come, not the late one the sheet may be showing.
+  const splitThroughOn =
+    openedPayment?.paid === null && openedPayment.dueOn >= today
+      ? openedPayment.dueOn
+      : getNextUnpaidDueOn(billPayments ?? [], today);
+  const lateSplit = payment
+    ? getLateBillSplit(billPayments ?? [], lateDueOns, splitThroughOn, today)
+    : null;
+  const billSetAsideCents =
+    lateSplit?.heldCents ?? payment?.fundedCents ?? Math.max(0, heldCents);
   const billCoveredCents =
     payment === null || payment === undefined
       ? 0
       : (getPaymentStanding(itemId, payment, billFacts).cover?.coveredCents ??
         0);
+  // Short only once Free to Spend has done what it can, as every other surface says it.
+  const lateShortCents =
+    lateSplit === null || !billFacts.isReady
+      ? null
+      : lateSplit.late.reduce((sum, { dueOn }) => {
+          const entry = billPayments?.find((other) => other.dueOn === dueOn);
+          return entry
+            ? sum + getPaymentShortCents(itemId, entry, billFacts)
+            : sum;
+        }, 0);
   const matchedPurchase = useAppSelector((state) =>
     state.runway.purchases.reduce<OpenPurchase | null>(
       (newest, purchase) =>
@@ -1969,29 +2008,33 @@ function ItemSheet({
   };
   const openHistory = () => goTo('history');
 
-  const getMarkPaidSub = (due: NonNullable<typeof payment>) => {
-    if (paidWithCard !== null) return CARD_WORDS.chargedTo(paidWithCard);
-    if (paid.needsAmount) return undefined;
-    const standing = getPaymentStanding(itemId, due, billFacts);
-    if (isPassedOver(due, billFacts.payments[itemId] ?? [])) {
-      const notSetCents = due.totalCents - standing.payment.fundedCents;
-      return notSetCents <= 0
-        ? undefined
-        : mask(
-            ITEM_SHEET_R2_WORDS.notSetAsideText(formatCentsShort(notSetCents)),
-          );
-    }
-    const { fromFreeCents } = paid.getEffect();
+  const getMarkPaidSub = (
+    due: NonNullable<typeof payment>,
+    marking: typeof paid,
+    cardName: string | null,
+  ) => {
+    if (cardName !== null) return CARD_WORDS.chargedTo(cardName);
+    if (marking.needsAmount) return undefined;
+    // What the mark does to Free to Spend, which the confirm says too.
+    const changeCents = marking.getEffect(due.totalCents).freeChangeCents;
+    if (changeCents > 0)
+      return mask(
+        ITEM_SHEET_R2_WORDS.freeUpText(formatCentsShort(changeCents)),
+      );
+    const fromFreeCents = -changeCents;
     if (fromFreeCents <= 0) return undefined;
     const isAhead = due.dueOn > today;
     const gapFromFreeCents = hasMoney
       ? fromFreeCents -
         Math.max(0, freeToSpendCents - getFreeDrawnCents(billFacts))
       : 0;
-    const gapCents =
-      due.payOn < today
+    const getGapCents = () => {
+      if (isPassedOver(due, billFacts.payments[itemId] ?? [])) return 0;
+      return due.payOn < today
         ? getPaymentShortCents(itemId, due, billFacts)
         : gapFromFreeCents;
+    };
+    const gapCents = getGapCents();
     if (gapCents <= 0) {
       const fromFree = formatCentsShort(fromFreeCents);
       return mask(
@@ -2015,6 +2058,10 @@ function ItemSheet({
         : ITEM_SHEET_R2_WORDS.shortToPayText(short),
     );
   };
+  const markPaidSub =
+    hasBillRow && payment && !paid.isPaid
+      ? getMarkPaidSub(payment, paid, paidWithCard)
+      : undefined;
   const forget = async () => {
     const isConfirmed = await confirm({
       title: AUTO_PAY_WORDS.forgetTitle(payload.name),
@@ -2116,6 +2163,20 @@ function ItemSheet({
   const menu = (
     <div className='space-y-4 [@media(max-height:599px)]:space-y-2.5'>
       {onBackToCaller && <BackLink onBack={onBackToCaller} />}
+      {lateSplit !== null && (
+        <p
+          className={join(
+            'text-sm font-medium',
+            (lateShortCents === null
+              ? isLateShort(lateSplit)
+              : lateShortCents > 0) && !isHidden
+              ? 'text-(--runway-warning-ink)'
+              : 'text-foreground',
+          )}
+        >
+          <MaskedText>{describeLateBill(lateSplit, lateShortCents)}</MaskedText>
+        </p>
+      )}
       <SheetHead
         label={switchedHero?.label ?? figureLabel ?? ownHero.label}
         figure={switchedHero?.figure ?? figure ?? ownHero.figure}
@@ -2188,9 +2249,9 @@ function ItemSheet({
                 )
               : CHECKLIST_WORDS.markPaid}
           </Button>
-          {getMarkPaidSub(payment) !== undefined && (
+          {markPaidSub !== undefined && (
             <p className='text-muted-foreground text-center text-[13px]'>
-              {getMarkPaidSub(payment)}
+              {markPaidSub}
             </p>
           )}
           {openedPayment !== null && choice.insteadDueOn !== null && (
@@ -2222,7 +2283,7 @@ function ItemSheet({
             )}
           </Button>
           <p className='text-muted-foreground text-center text-[13px]'>
-            {getMarkPaidSub(passedPayment)}
+            {getMarkPaidSub(passedPayment, paidOther, otherCardName)}
           </p>
         </div>
       )}
@@ -2455,6 +2516,19 @@ function ItemSheet({
             onClick={() => void paid.undo()}
           />
         )}
+        {itemKind === 'bill' &&
+          lateMarked &&
+          !(paid.isPaid && lateMarked.dueOn === payment?.dueOn) && (
+            <ActionRow
+              isGrouped
+              icon={<Undo2 />}
+              label={LATE_BILL_WORDS.notPaid(
+                formatDateOrdinalUTC(lateMarked.dueOn),
+              )}
+              isDisabled={latePaid.isBusy}
+              onClick={() => void latePaid.undo()}
+            />
+          )}
         {isChoosingAdd && (
           <ChoiceTilesSheet
             title={FROM_SPEND_WORDS.chooserTitle(payload.name)}
@@ -3163,6 +3237,11 @@ function ItemSheet({
   const billFillView = billFill ? (
     <BillFillView
       fill={billFill}
+      lateSplit={
+        lateSplit?.late.some((entry) => entry.dueOn === payment?.dueOn)
+          ? null
+          : lateSplit
+      }
       exceptDayKey={fromDayKey}
       onBack={goBack}
       onCover={canChange && canCoverBill ? () => goOn('cover') : undefined}
@@ -3185,8 +3264,10 @@ function ItemSheet({
       name={payload.name}
       heldCents={billSetAsideCents}
       paymentCents={payment?.totalCents ?? null}
+      lateDueOns={lateDueOns}
+      nextDueOn={splitThroughOn}
       progressNote={
-        payment
+        payment && !lateSplit
           ? BILL_SET_ASIDE_WORDS.dueNote(
               formatCents(payment.totalCents),
               formatDateOrdinalUTC(payment.dueOn),

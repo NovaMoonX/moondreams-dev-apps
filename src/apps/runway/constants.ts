@@ -1821,7 +1821,6 @@ export const PAID_AMOUNT_WORDS = {
   belowRange: (range: string) => `Below its usual ${range}`,
   fromFree: (amount: string) => `${amount} more comes from Free to Spend`,
   stays: (amount: string, name: string) => `${amount} stays with ${name}`,
-  fromFreeOnly: (amount: string) => `${amount} comes from Free to Spend`,
   failed: 'It was not marked paid.',
   alreadyPaid: (name: string) => `${name} is already marked paid.`,
   leftForTick: (names: readonly string[]) =>
@@ -4052,6 +4051,47 @@ export const BILL_SET_ASIDE_WORDS = {
     `${name} was added, but what is set aside for it did not record. Open the bill and choose Set aside amount.`,
 } as const;
 
+export const LATE_BILL_WORDS = {
+  late: (count: number, date: string, short: string | null) => {
+    const what =
+      count === 1 ? `${date} is late` : `${count} late payments from ${date}`;
+    return short === null
+      ? `${what}, but the money is ready`
+      : `${what}: ${short} short`;
+  },
+  label: (first: string, last: string, count: number) => {
+    if (count === 1) return `For ${first}`;
+    return `For ${first} ${count === 2 ? 'and' : 'to'} ${last} together`;
+  },
+  after: 'After this',
+  rowName: (count: number, date: string) =>
+    count === 1 ? date : `${count} late from ${date}`,
+  rowLate: (short: string | null) =>
+    short === null ? 'Covered' : `${short} short`,
+  rowHeld: (amount: string) => `${amount} set aside`,
+  takes: (amount: string, count: number, date: string) =>
+    count === 1
+      ? `Takes ${amount} from your late ${date} payment`
+      : `Takes ${amount} from your ${count} late payments`,
+  toast: (
+    isRaising: boolean,
+    amount: string,
+    count: number,
+    date: string,
+    short: string | null,
+  ) => {
+    const who = count === 1 ? `${date} is` : 'Your late payments are';
+    const state = short === null ? 'covered' : `${short} short`;
+    return `${isRaising ? 'Set aside' : 'Took back'} ${amount}. ${who} ${state}.`;
+  },
+  group: (date: string, isLate: boolean, held: string, total: string) =>
+    `${date}${isLate ? ', late' : ''} · ${held} of ${total}`,
+  movedIn: (date: string) => `Set aside ${date}`,
+  payIn: (date: string) => `From your ${date} pay`,
+  startIn: 'Held when you started',
+  notPaid: (date: string) => `Mark ${date} not paid`,
+} as const;
+
 export const PROBLEM_WORDS = {
   title: 'Things to fix',
   one: '1 thing to fix',
@@ -4398,11 +4438,14 @@ export const ITEM_SHEET_R2_WORDS = {
   latePayment: 'Late payment',
   latePaymentPaid: 'Payment',
   dueFact: (date: string) => `due\u00a0${date}`,
-  notSetAsideText: (amount: string) => `${amount} isn’t set aside for it`,
-  usesNextText: (amount: string, date: string) =>
-    `This uses the ${amount} set aside for ${date}`,
   shortToPayText: (amount: string) => `You’re ${amount} short to pay it`,
   shortTodayText: (amount: string) => `You’re ${amount} short if paid today`,
+  freeUpText: (amount: string) => `Free to Spend goes up ${amount}`,
+  freeDownText: (amount: string) => `Free to Spend goes down ${amount}`,
+  unheldText: (dates: string, isOne: boolean) =>
+    `${dates} ${isOne ? 'stays' : 'stay'} unpaid, and nothing is held for ${isOne ? 'it' : 'them'}`,
+  usesNextText: (amount: string, date: string) =>
+    `This uses the ${amount} set aside for ${date}`,
   paidTodayFromFreeText: (amount: string) =>
     `If paid today, ${amount} from Free to Spend`,
   stopsAt: (amount: string) => `Stops filling at ${amount}`,

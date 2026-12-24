@@ -1,3 +1,4 @@
+import { describePaidEffect } from '@apps/runway/utils/billFill';
 import { Fragment, useRef, useState } from 'react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
@@ -202,24 +203,23 @@ function DueBillRow({
             ? ITEM_SHEET_R2_WORDS.markedPaid(name)
             : CARD_WORDS.markedPaidWith(name, cardName),
       description:
-        cardName !== null && due.laterDueOn.length > 0
-          ? CARD_WORDS.markedAllWith(cardName)
-          : maskText(
-              [
-                cardName === null && effect.fromFreeCents > 0
-                  ? ITEM_SHEET_R2_WORDS.paidFromFreeText(
-                      formatCents(effect.fromFreeCents),
-                    )
-                  : null,
-                effect.uses &&
-                  ITEM_SHEET_R2_WORDS.usesNextText(
-                    formatCents(effect.uses.cents),
-                    formatDateOrdinalUTC(effect.uses.dueOn),
-                  ),
-              ]
-                .filter(Boolean)
-                .join('. '),
-            ) || undefined,
+        [
+          cardName !== null && due.laterDueOn.length > 0
+            ? CARD_WORDS.markedAllWith(cardName)
+            : undefined,
+          maskText(
+            describePaidEffect(
+              effect,
+              formatCents,
+              cardName === null
+                ? (cents) =>
+                    ITEM_SHEET_R2_WORDS.paidFromFreeText(formatCents(cents))
+                : null,
+            ).join('. '),
+          ),
+        ]
+          .filter(Boolean)
+          .join('. ') || undefined,
       type: 'success',
       duration: UNDO_WINDOW_MS,
       action: {

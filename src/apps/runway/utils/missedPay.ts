@@ -27,7 +27,7 @@ export function getMissedPay(
   cover: Pick<BillCover, 'payments'> | null,
   today: DateOnly,
   freeToSpendCents: Cents | null,
-  held: Pick<BillFillFacts, 'isReady' | 'heldByBill' | 'sinceByBill'>,
+  held: Pick<BillFillFacts, 'isReady' | 'sinceByBill'>,
 ) {
   const next = comingDays.find(
     (coming) => coming.on > missed.on && coming.dayKey !== missed.dayKey,
@@ -44,7 +44,6 @@ export function getMissedPay(
       lookahead: null,
       payments,
       freeToSpendCents,
-      heldByBill: held.heldByBill,
       sinceByBill: held.sinceByBill,
     };
     const standing = getPaymentStanding(id, payment, facts);
