@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getAuth } from '@react-native-firebase/auth';
+import { get, getDatabase, ref, remove, set } from '@react-native-firebase/database';
 import { type Href, router } from 'expo-router';
 import { useEffect, useSyncExternalStore } from 'react';
 
@@ -12,7 +13,8 @@ import { readPermissions, requiredMissing } from '@/lib/permissions';
 // to Hidden (and new ones as they join or start them), and the map and Sharing show a calm note with a way to start
 // sharing instead of the warning.
 //
-// Kept per account on this phone, as a mode:
+// Kept on the account (`waybi/watchMode/{uid}`, only that person reads and writes it) and copied on this phone, so a
+// new phone doesn't ask a watcher for location again (owner, Dec 23: why on the device?). As a mode:
 // - 'watching': chose to only watch; the calm note shows.
 // - 'started': was watching, then picked a level that needs location (owner, Dec 23: "the banner is useful for when a
 //   user changes from this setting to one which requires their location"). Waybi asks for location then; if they
@@ -41,8 +43,9 @@ export async function setWatchMode(mode: WatchMode | null): Promise<void> {
   const uid = getAuth().currentUser?.uid;
   if (!uid) return;
   publish(uid, mode);
-  if (mode) await AsyncStorage.setItem(keyFor(uid), mode);
-  else await AsyncStorage.removeItem(keyFor(uid));
+  const onAccount = ref(getDatabase(), `waybi/watchMode/${uid}`);
+  if (mode) await Promise.all([AsyncStorage.setItem(keyFor(uid), mode), set(onAccount, mode)]);
+  else await Promise.all([AsyncStorage.removeItem(keyFor(uid)), remove(onAccount)]);
 }
 
 /** This account's mode, for code outside a screen (null when nobody is signed in or they never chose to watch). */
@@ -50,7 +53,17 @@ export async function readWatchMode(): Promise<WatchMode | null> {
   const uid = getAuth().currentUser?.uid;
   if (!uid) return null;
   if (current?.uid === uid) return current.mode;
-  const mode = parse(await AsyncStorage.getItem(keyFor(uid)));
+  const onPhone = await AsyncStorage.getItem(keyFor(uid));
+  // A new phone has no copy yet: the account's choice decides, and is copied here. An unreadable account reads as no
+  // choice, so the location ask shows, as before.
+  const onAccount =
+    onPhone === null
+      ? await get(ref(getDatabase(), `waybi/watchMode/${uid}`))
+          .then((snapshot) => (snapshot.val() as string | null) ?? null)
+          .catch(() => null)
+      : null;
+  const mode = parse(onPhone ?? onAccount);
+  if (onPhone === null && mode) await AsyncStorage.setItem(keyFor(uid), mode);
   publish(uid, mode);
   return mode;
 }
