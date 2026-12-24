@@ -108,17 +108,6 @@ export function DayMap({
     });
   }, [boxKey, bottomCovered, loaded]);
 
-  const lineColor = [
-    'match',
-    ['get', 'color'],
-    0,
-    colors[0],
-    1,
-    colors[1],
-    2,
-    colors[2],
-    colors[3],
-  ];
   return (
     <View
       style={height ? { height } : StyleSheet.absoluteFill}
@@ -173,7 +162,17 @@ export function DayMap({
             id='day-routes-line'
             layout={{ 'line-cap': 'round', 'line-join': 'round' }}
             paint={{
-              'line-color': lineColor,
+              'line-color': [
+                'match',
+                ['get', 'color'],
+                0,
+                colors[0],
+                1,
+                colors[1],
+                2,
+                colors[2],
+                colors[3],
+              ],
               'line-width': ['match', ['get', 'state'], 'picked', 6, 4],
               'line-opacity': ['match', ['get', 'state'], 'faded', 0.35, 1],
             }}
