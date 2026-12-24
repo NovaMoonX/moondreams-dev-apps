@@ -153,6 +153,19 @@ done
 [ $(( ($(host_ms) - $(stream_at)) / 1000 )) -le 60 ] || fail "Live never started with Waybi open (no Live spot in 2 minutes)."
 note "Waybi open: Live spots arriving."
 
+# The server mirrors each person's level into waybi/liveWanted, which the service reads to renew Live. The screens seed
+# first puts the test person on the "live" level in Family, then live-closed's seed moves them to "stream", and the
+# server's copy of the first change can land after the second (Dec 24: Live stopped at minute 4, every check answered
+# "not wanted", and the copy said "live" while the circle said "stream"). So wait for the copy to match, writing the
+# level once more if it doesn't. A real level change goes through the same server mirror.
+wanted_level() { curl -s -H 'Authorization: Bearer owner' "$DB/waybi/liveWanted/$ME/seed-circle-family/level.json?ns=$NS" | tr -d '"'; }
+for try in 1 2; do
+  for _ in $(seq 1 30); do [ "$(wanted_level)" = stream ] && break 2; sleep 2; done
+  [ "$try" -eq 1 ] && { note "The server's copy of the level said '$(wanted_level)' after a minute; writing Live once more."; curl -sf -X PUT -H 'Authorization: Bearer owner' -d '"stream"' "$DB/waybi/circles/seed-circle-family/members/$ME/level.json?ns=$NS" -o /dev/null; }
+done
+[ "$(wanted_level)" = stream ] || fail "the server's copy of the test person's level says '$(wanted_level)', not Live, so the service would turn Live off."
+note "The server's copy of the level says Live."
+
 # 2. Closed from recents. The service keeps running; the app's screens and their timers are gone.
 # No swipe closes an app from recents on CI's emulator: adb swipes, flings and Maestro's swipe all left the card in
 # place, on Waybi and on Settings alike (Dec 24 test run). So the check removes Waybi's task from recents with
