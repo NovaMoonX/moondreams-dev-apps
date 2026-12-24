@@ -17,7 +17,7 @@ data class TrackingConfig(
     /** The jump check only compares against a fix this recent. */
     val jumpCheckWindowMs: Long = 600_000,
     /**
-     * A fix kept earlier that is dated more than this after the current time means the phone's clock went back (#1839).
+     * A fix kept earlier that is dated more than this after the current time means the phone's clock went back (#1841).
      * Fixes are dated from their age on the time-since-boot clock, so no fix, however late, is ever dated after now.
      */
     val clockBackSlackMs: Long = 60_000,

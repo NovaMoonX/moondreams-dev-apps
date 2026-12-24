@@ -4,7 +4,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-/** The phone's clock going back (#1839): tracking carries on at once instead of waiting for the clock to catch up. */
+/** The phone's clock going back (#1841): tracking carries on at once instead of waiting for the clock to catch up. */
 class ClockBackTest {
     private val engine = TrackingEngine()
     private val hour = 3_600_000L

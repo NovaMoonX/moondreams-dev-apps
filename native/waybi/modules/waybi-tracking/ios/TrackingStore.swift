@@ -103,7 +103,7 @@ final class TrackingStore {
   }
 
   /// The newest point already uploaded for [uid], so the latest spot never moves back in time. Points dated after
-  /// `notAfter` don't count: they were kept before the phone's clock went back (#1839), and counting them would hold
+  /// `notAfter` don't count: they were kept before the phone's clock went back (#1841), and counting them would hold
   /// the latest spot still until the clock caught up.
   func newestUploadedAt(uid: String, notAfter: Int64) -> Int64? {
     var stmt: OpaquePointer?
