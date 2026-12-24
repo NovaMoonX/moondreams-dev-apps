@@ -1,5 +1,4 @@
 # Adding a place: search, the name and size step with the slider, the circle picker, and the question on leaving.
-# Saves a place, so each pass after the first starts from the saved test data, not this one's (ciFlows.sh, #1836).
 appId: dev.moondreams.waybi
 ---
 - runFlow: lib/start.yaml
