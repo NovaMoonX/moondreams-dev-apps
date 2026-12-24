@@ -221,7 +221,7 @@ export default function AddPlace() {
     : '';
 
   return (
-    <Screen className='gap-4 pt-14'>
+    <Screen className='gap-4 pt-14' link={searchSpot.link}>
       <BackButton />
       <View className='gap-1'>
         <Text

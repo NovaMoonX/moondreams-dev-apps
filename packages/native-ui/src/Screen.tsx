@@ -23,6 +23,11 @@ export type ScreenProps = {
   className?: string;
   /** A tab's screen: the tab bar below already keeps clear of the home indicator, so the content ends at the bar. */
   inTabs?: boolean;
+  /**
+   * `useBringToTop().link`, when the hook is called in the component that renders this `Screen` (rather than inside
+   * it): a hook above the Screen can't read the Screen's context, so the Screen hands itself over this way.
+   */
+  link?: { current: ScreenLink | null };
 };
 
 /**
@@ -30,7 +35,7 @@ export type ScreenProps = {
  * visible while typing, the footer sits on the keys, and nothing is left behind when the keyboard closes. A screen
  * never adds its own (`.claude/rules/native.md`).
  */
-export function Screen({ children, scroll = true, footer, className, inTabs = false }: ScreenProps) {
+export function Screen({ children, scroll = true, footer, className, inTabs = false, link }: ScreenProps) {
   const insets = useSafeAreaInsets();
   const [footerHeight, setFooterHeight] = useState(0);
   const { height: windowHeight } = useWindowDimensions();
@@ -64,6 +69,13 @@ export function Screen({ children, scroll = true, footer, className, inTabs = fa
     () => ({ raise: scroll ? raise : null, keyboardHeight, note: __DEV__ ? setProbe : undefined }),
     [scroll, raise, keyboardHeight],
   );
+  useEffect(() => {
+    if (!link) return;
+    link.current = scrollValue;
+    return () => {
+      link.current = null;
+    };
+  }, [link, scrollValue]);
   // With a footer, the content ends a clear gap above it, so the last row never runs into the buttons (owner, Dec 23);
   // without one, above the home indicator or the tab bar.
   const endPadding = footer ? footerHeight + CONTENT_GAP : inTabs ? 0 : insets.bottom;
@@ -98,11 +110,14 @@ export function Screen({ children, scroll = true, footer, className, inTabs = fa
   );
 }
 
-const ScreenScroll = createContext<{
+/** What a `Screen` offers a field that wants to be brought to its top. */
+export type ScreenLink = {
   raise: ((fieldHeight: number) => void) | null;
   keyboardHeight: () => number;
   note?: (text: string) => void;
-}>({ raise: null, keyboardHeight: () => 0 });
+};
+
+const ScreenScroll = createContext<ScreenLink>({ raise: null, keyboardHeight: () => 0 });
 
 /** Room left above a field brought to the top, so the row above it still peeks out. */
 const TOP_ROOM = 12;
@@ -120,12 +135,17 @@ const LOWER_AFTER_MS = 800;
  * `scroll={false}`.
  */
 export function useBringToTop() {
-  const { raise, keyboardHeight, note } = useContext(ScreenScroll);
+  // Inside a Screen the context has it; in the component that renders the Screen, pass `link` to it instead (#1843:
+  // Add a place and Places called this above their Screen, so the context was empty and nothing ever moved).
+  const fromContext = useContext(ScreenScroll);
+  const link = useRef<ScreenLink | null>(null);
   const height = useRef<number | null>(null);
   const onLayout = useCallback((event: LayoutChangeEvent) => {
     height.current = event.nativeEvent.layout.height;
   }, []);
   const bringToTop = useCallback(() => {
+    const screen = link.current ?? fromContext;
+    const { raise, keyboardHeight, note } = screen;
     note?.(`called h=${height.current} raise=${raise ? 'yes' : 'no'} kb=${Math.round(keyboardHeight())}`);
     if (!raise) return;
     // Until the keyboard is up there's no height to measure against, so look again every tenth of a second for up
@@ -136,8 +156,8 @@ export function useBringToTop() {
       if (++tries < 20) setTimeout(attempt, 100);
     };
     attempt();
-  }, [raise, keyboardHeight, note]);
-  return { onLayout, bringToTop };
+  }, [fromContext]);
+  return { onLayout, bringToTop, link };
 }
 
 const styles = StyleSheet.create({ grow: { flexGrow: 1 }, probe: { position: 'absolute', top: 0, left: 0, fontSize: 1, opacity: 0.01 } });

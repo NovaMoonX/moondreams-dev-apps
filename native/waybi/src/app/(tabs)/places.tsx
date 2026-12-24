@@ -200,7 +200,7 @@ export default function Places() {
   const isSearching = query.trim() !== '';
 
   return (
-    <Screen inTabs className='gap-4 pt-6'>
+    <Screen inTabs className='gap-4 pt-6' link={searchSpot.link}>
       <View className='flex-row items-start'>
         <View className='flex-1 gap-0.5'>
           <Text
