@@ -1,12 +1,58 @@
 # Live with Waybi closed (#1805): the first part, with Waybi open. The test person signs in, is put on Live in the
-# made-up Family circle, answers the location asks the way a person does (location-ask.yaml starts tracking), and
-# ends on the map. scripts/ciLiveClosed.sh then checks Live is sending, swipes Waybi away from recents and keeps
-# checking that Live spots arrive with Waybi closed.
+# made-up Family circle, answers the location asks the way a person does (which starts tracking), and ends on the map.
+# scripts/ciLiveClosed.sh then checks Live is sending, swipes Waybi away from recents and keeps checking that Live
+# spots arrive with Waybi closed. Each ask is answered only if Android shows it: earlier flows on the same emulator
+# can leave location already allowed (the first run went straight from Continue to the notifications ask).
 appId: dev.moondreams.waybi
 ---
 - runFlow: ../screens/lib/start.yaml
 - runScript: scripts/liveClosedSeed.js
-- runFlow: location-ask.yaml
+- openLink: waybi://location-ask?next=%2Fnotify-ask
+- extendedWaitUntil:
+    visible: Waybi keeps an eye out
+    timeout: 10000
+- tapOn: Continue
+- extendedWaitUntil:
+    visible: While using the app|Know when they get home|One more step|Your account
+    timeout: 15000
+- runFlow:
+    when:
+      visible: While using the app
+    commands:
+      - tapOn: While using the app
+      - waitForAnimationToEnd
+- runFlow:
+    when:
+      visible: .*physical activity.*
+    commands:
+      - tapOn: Allow
+- runFlow:
+    when:
+      visible: One more step
+    commands:
+      - tapOn: Open settings
+      - extendedWaitUntil:
+          visible: Allow all the time
+          timeout: 10000
+      - tapOn: Allow all the time
+      - back
+- extendedWaitUntil:
+    visible: Know when they get home|Your account
+    timeout: 15000
+- runFlow:
+    when:
+      visible: Know when they get home
+    commands:
+      - tapOn: Continue
+      - waitForAnimationToEnd
+      - runFlow:
+          when:
+            visible: Allow
+          commands:
+            - tapOn: Allow
+- extendedWaitUntil:
+    visible: Your account
+    timeout: 15000
 - tapOn:
     id: tab-map
 - extendedWaitUntil:
