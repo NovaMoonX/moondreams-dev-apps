@@ -45,6 +45,8 @@ import {
 } from '@apps/runway/store/actions/purchaseActions';
 import { selectBalances } from '@apps/runway/store/selectors/billCoverSelectors';
 import {
+  getDayWindow,
+  getMovedCents,
   selectCodeTick,
   selectMoveTick,
 } from '@apps/runway/store/selectors/moveSelectors';
@@ -52,8 +54,10 @@ import { findCodesIn } from '@apps/runway/engine/transferCodes';
 import { readTickRef } from '@apps/runway/engine/payTransfers';
 import { toMoveNotes } from '@apps/runway/utils/moveText';
 import {
+  selectAccountPairs,
   selectAllCards,
   selectItemLooks,
+  selectListedDays,
 } from '@apps/runway/store/selectors/runwaySelectors';
 import type {
   MergedPurchase,
@@ -315,8 +319,17 @@ async function tickMove(
           );
   const unticked =
     untickedRef === null ? null : readTickRef(untickedRef, into.accountId);
+  const listed = selectListedDays(state, today);
   if (
     tick === null ||
+    getMovedCents(
+      selectAccountPairs(state),
+      getDayWindow(listed, tick.dayKey),
+      tick.transfer,
+      into.id,
+    ) -
+      into.amountCents <
+      tick.transfer.cents ||
     (tick.isDone &&
       !(unticked?.dayKey === tick.dayKey && unticked.lineId === tick.lineId))
   ) {
@@ -383,6 +396,7 @@ export function usePairAccountsWithUndo() {
             entry.names,
             true,
           ),
+          { out: entry.out, into: entry.into },
         );
       }, Promise.resolve());
       if (memoryId !== null) {
@@ -515,7 +529,7 @@ export function useUnpairAccounts() {
           void pairAccounts(
             uid,
             [{ out: back.out, into: back.into, kind: pair.kind }],
-            'person',
+            pair.out.assignedBy ?? 'person',
             true,
           ).catch((undoError: unknown) =>
             addToast({

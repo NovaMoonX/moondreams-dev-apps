@@ -14,10 +14,14 @@ import {
 import { findAccountPairs } from '../../engine/matching.js';
 import { AUTO_MATCH_DAYS } from '../../engine/mergeMatch.js';
 import {
+  getDayTransfers,
+  getNextIncomeOn,
   getTransferTick,
   type DayMovesInput,
   type MoveTick,
+  type TransferPlan,
 } from '../../engine/moveTick.js';
+import { getMoveWindow } from '../../engine/moves.js';
 import {
   describeAccountPair,
   getCardNamer,
@@ -142,26 +146,22 @@ function readTick(
     (entry) => entry.id === into.accountId,
   );
   if (!account?.isPullAccount) return null;
-  const tick = getTransferTick(
-    moves,
-    {
-      routes: getOpenRoutes(
-        ctx.transferPlan.routes,
-        new Set(moves.accounts.map((entry) => entry.id)),
-      ),
-      mainAccountId: ctx.transferPlan.mainAccountId,
-      records: ctx.input.records,
-    },
-    ctx.input.days,
-    {
-      codes: [out, into].flatMap((side) =>
-        findCodesIn(`${side.merchant ?? ''} ${side.bankName ?? ''}`),
-      ),
-      toAccountId: account.id,
-      fromAccountId: out.accountId,
-      on: into.date,
-    },
-  );
+  const plan = {
+    routes: getOpenRoutes(
+      ctx.transferPlan.routes,
+      new Set(moves.accounts.map((entry) => entry.id)),
+    ),
+    mainAccountId: ctx.transferPlan.mainAccountId,
+    records: ctx.input.records,
+  };
+  const tick = getTransferTick(moves, plan, ctx.input.days, {
+    codes: [out, into].flatMap((side) =>
+      findCodesIn(`${side.merchant ?? ''} ${side.bankName ?? ''}`),
+    ),
+    toAccountId: account.id,
+    fromAccountId: out.accountId,
+    on: into.date,
+  });
   const ticked =
     into.tickedDayKey === null
       ? null
@@ -173,9 +173,46 @@ function readTick(
   ) {
     return null;
   }
-  return new Set([...tick.doneIds, tick.lineId]).size > MAX_DONE_LINE_IDS
+  return !isHopCovered(ctx, moves, plan, tick, into) ||
+    new Set([...tick.doneIds, tick.lineId]).size > MAX_DONE_LINE_IDS
     ? null
     : tick;
+}
+
+function isHopCovered(
+  ctx: PassContext,
+  moves: DayMovesInput,
+  plan: TransferPlan,
+  tick: MoveTick,
+  into: OpenPurchase,
+) {
+  const entry = moves.listed.confirmed.find(
+    (day) => day.dayKey === tick.dayKey,
+  );
+  const hop = getDayTransfers(moves, plan, tick.dayKey).find(
+    (candidate) => candidate.lineId === tick.lineId,
+  );
+  if (!entry || !hop) return false;
+  const { start, end } = getMoveWindow(
+    entry.arrivedOn ?? entry.on,
+    getNextIncomeOn(moves.listed, entry),
+  );
+  const byId = new Map(ctx.input.purchases.map((other) => [other.id, other]));
+  const earlierCents = ctx.input.purchases
+    .filter(
+      (other) =>
+        other.id !== into.id &&
+        other.pairKind === 'transfer' &&
+        other.amountCents < 0 &&
+        other.accountId === hop.toAccountId &&
+        (hop.fromAccountId === null ||
+          byId.get(other.pairedWithId ?? '')?.accountId ===
+            hop.fromAccountId) &&
+        other.date >= start &&
+        other.date < end,
+    )
+    .reduce((sum, other) => sum - other.amountCents, 0);
+  return earlierCents - into.amountCents >= hop.cents;
 }
 
 /**

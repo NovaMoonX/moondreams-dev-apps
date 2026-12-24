@@ -38,6 +38,7 @@ interface MoveRowProps {
   toAccountId: string;
   isDone: boolean;
   onDone: (isDone: boolean) => void;
+  movedCents?: number;
 }
 
 /** One transfer between the person's accounts: ticking it says it is done (Runway moves nothing), the code goes in the bank transfer's memo, and its chevron lists what the money is for. */
@@ -48,6 +49,7 @@ function MoveRow({
   toAccountId,
   isDone,
   onDone,
+  movedCents = 0,
 }: MoveRowProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [account, setAccount] = useState<OpenedAccount | null>(null);
@@ -105,6 +107,13 @@ function MoveRow({
           <p className='text-sm'>
             <MaskedText>{`${describeHopSummary(view)}.`}</MaskedText>
           </p>
+          {movedCents > 0 && (
+            <p className='text-muted-foreground text-sm'>
+              <MaskedText>
+                {ACCOUNT_MOVE_WORDS.alreadyMoved(formatCents(movedCents))}
+              </MaskedText>
+            </p>
+          )}
           <div className='space-y-2'>
             <h3 className='text-muted-foreground text-sm font-medium'>
               {ACCOUNT_MOVE_WORDS.partsHeading}

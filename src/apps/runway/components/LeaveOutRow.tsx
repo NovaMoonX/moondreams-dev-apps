@@ -5,18 +5,19 @@ import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 
 import ActionRow from '@/components/ActionRow';
 import { useAuth } from '@/hooks/useAuth';
+import { useAppSelector } from '@/store';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { NEEDS_HOME_WORDS } from '@apps/runway/constants';
 import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
 import {
   assignPurchase,
-  returnPurchaseToWaiting,
+  undoPlacement,
 } from '@apps/runway/store/actions/purchaseActions';
+import { selectItemLooks } from '@apps/runway/store/selectors/runwaySelectors';
 import type { OpenPurchase } from '@apps/runway/types';
 import {
   describePurchaseAssigned,
   describePurchaseKeptFree,
-  describePurchaseReturned,
 } from '@apps/runway/utils/purchaseText';
 import { UNDO_WINDOW_MS } from '@/lib/undo';
 
@@ -52,6 +53,7 @@ interface LeaveOutRowProps {
   purchase: OpenPurchase;
   onDone: () => void;
   onStart?: () => void;
+  onUndone?: () => void;
   /** Keeps a charge or refund counted in Free to Spend with no envelope, instead of marking it as no spending or income. */
   isKeepFree?: boolean;
   /** The row's own words where the usual ones would not fit the question asked. */
@@ -64,12 +66,14 @@ function LeaveOutRow({
   purchase,
   onDone,
   onStart,
+  onUndone,
   isKeepFree = false,
   label,
   subtitle,
 }: LeaveOutRowProps) {
   const { user } = useAuth();
   const { addToast } = useToast();
+  const looks = useAppSelector(selectItemLooks);
   const [isBusy, setIsBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const words = getWords(purchase, isKeepFree);
@@ -81,6 +85,12 @@ function LeaveOutRow({
     setError(null);
     try {
       const uid = user.uid;
+      const before = {
+        needsHome: purchase.needsHome,
+        lines: purchase.lines,
+        ruleId: purchase.ruleId,
+        assignedBy: purchase.assignedBy,
+      };
       const lines = isKeepFree
         ? [
             {
@@ -119,14 +129,16 @@ function LeaveOutRow({
           onClick: () =>
             void getRunwayEncryption(uid)
               .then((encryption) =>
-                returnPurchaseToWaiting(
+                undoPlacement(
                   uid,
                   encryption,
                   leftOut,
-                  describePurchaseReturned(leftOut, () => ''),
-                  { ruleId: null, assignedBy: 'person' },
+                  before,
+                  (id) => looks.get(id)?.name ?? 'An envelope',
+                  before,
                 ),
               )
+              .then(() => onUndone?.())
               .catch((undoError: unknown) =>
                 addToast({
                   title: NEEDS_HOME_WORDS.undoFailed,

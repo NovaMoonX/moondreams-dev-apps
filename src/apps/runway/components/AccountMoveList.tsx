@@ -11,6 +11,7 @@ import { useAppSelector } from '@/store';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { formatCents } from '@/utils/moneyUtils';
 import HopRoute from '@apps/runway/components/HopRoute';
+import CountAgainRow from '@apps/runway/components/CountAgainRow';
 import ItemRow from '@apps/runway/components/ItemRow';
 import LeaveOutRow from '@apps/runway/components/LeaveOutRow';
 import PairOffer from '@apps/runway/components/PairOffer';
@@ -308,14 +309,48 @@ function WaitingMoveSheet({
   );
 }
 
-/** The accounts' moves: transfers still to make, sides waiting to pair and pairs, for every account or only one. */
+function MarkedMoveSheet({
+  purchase,
+  onClose,
+}: {
+  purchase: OpenPurchase;
+  onClose: () => void;
+}) {
+  const sideName = useSideName();
+  return (
+    <FormSheet
+      isOpen
+      isDrawerWhenShort
+      onClose={onClose}
+      title={getMoveTitle(purchase)}
+      actions={<ValuesEyeButton />}
+    >
+      <div className='space-y-4 pb-4'>
+        <SheetHead
+          label={PAIR_WORDS.markedTitle}
+          figure={formatSigned(purchase.amountCents)}
+          fact={`${formatDateOrdinalUTC(purchase.date)} · ${sideName(purchase)}`}
+          secondFact={purchase.bankName?.trim() || purchase.merchant || null}
+        />
+        <ActionGroup isRoomy>
+          <CountAgainRow purchase={purchase} onDone={onClose} />
+        </ActionGroup>
+      </div>
+    </FormSheet>
+  );
+}
+
+/** The accounts' moves: transfers still to make, sides waiting to pair, pairs and charges marked as a move, for every account or only one. */
 export function AccountMoveList({ accountId }: { accountId?: string }) {
-  const { todos, waiting, pairs } = useAccountMoveEntries(accountId);
+  const { todos, waiting, pairs, marked } = useAccountMoveEntries(accountId);
   const namesOf = usePairNames();
   const sideName = useSideName();
   const [openId, setOpenId] = useState<string | null>(null);
   const [waitingId, setWaitingId] = useState<string | null>(null);
   const opened = pairs.find((pair) => pair.out.id === openId) ?? null;
+  const [markedId, setMarkedId] = useState<string | null>(null);
+  const openedMarked =
+    marked.find((purchase) => purchase.id === markedId) ?? null;
   const openedWaiting =
     waiting.find((purchase) => purchase.id === waitingId) ?? null;
 
@@ -357,6 +392,7 @@ export function AccountMoveList({ accountId }: { accountId?: string }) {
         )}
         {pairs.length === 0 ? (
           waiting.length === 0 &&
+          marked.length === 0 &&
           todos.length === 0 && (
             <p className='text-muted-foreground text-sm'>{PAIR_WORDS.empty}</p>
           )
@@ -391,7 +427,43 @@ export function AccountMoveList({ accountId }: { accountId?: string }) {
             </ul>
           </>
         )}
+        {marked.length > 0 && (
+          <div className='space-y-2'>
+            <SectionDivider label={PAIR_WORDS.markedTitle} />
+            <ul className='border-border divide-border bg-card divide-y rounded-2xl border'>
+              {marked.map((purchase) => {
+                const title = getMoveTitle(purchase);
+                const detail = `${formatDateOrdinalUTC(purchase.date)} · ${sideName(purchase)}`;
+                const figure = formatSigned(purchase.amountCents);
+                return (
+                  <ItemRow
+                    key={purchase.id}
+                    name={title}
+                    nameLines={3}
+                    leading={
+                      <MoveMark
+                        purchases={[purchase]}
+                        isCardPayment={isCardPaymentKind(purchase)}
+                      />
+                    }
+                    detail={detail}
+                    figure={figure}
+                    ariaLabel={`${title}, ${figure}, ${detail}. Open`}
+                    onOpen={() => setMarkedId(purchase.id)}
+                  />
+                );
+              })}
+            </ul>
+          </div>
+        )}
       </div>
+      {openedMarked !== null && (
+        <MarkedMoveSheet
+          key={openedMarked.id}
+          purchase={openedMarked}
+          onClose={() => setMarkedId(null)}
+        />
+      )}
       {openedWaiting !== null && (
         <WaitingMoveSheet
           key={openedWaiting.id}

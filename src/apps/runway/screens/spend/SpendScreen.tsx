@@ -67,6 +67,7 @@ import {
   selectIsMovesLoaded,
   selectIsRulesLoaded,
   selectAccountPairs,
+  selectMarkedMoves,
   selectAllCards,
   selectRules,
   selectRulesNeedingHome,
@@ -167,9 +168,11 @@ function SpendScreen() {
     closeGroups,
     openView,
   } = useRunwayUrlState();
+  const bankMoves = useAppSelector(selectWaitingBankMoves);
   const pairCount =
     useAppSelector(selectAccountPairs).length +
-    useAppSelector(selectWaitingBankMoves).length +
+    bankMoves.length +
+    useAppSelector(selectMarkedMoves).length +
     useAppSelector(selectHolderMoveTodos).filter(
       (todo) => todo.reached === null,
     ).length;
@@ -253,6 +256,20 @@ function SpendScreen() {
             ]
           : []),
       ];
+  const unmatchedCount = bankMoves.filter(
+    (purchase) => purchase.date < today - 3 * DAY_MS,
+  ).length;
+  const rulesNeedLine =
+    homelessCount > 0 && isTrackingLevel(level)
+      ? RULE_WORDS.doorNeedsHome(homelessCount)
+      : null;
+  const doorsLine =
+    [
+      rulesNeedLine,
+      unmatchedCount > 0 ? PAIR_WORDS.notMatched(unmatchedCount) : null,
+    ]
+      .filter((line) => line !== null)
+      .join(' · ') || undefined;
   const doorsLabel = SPEND_WORDS.doors(doors.map((door) => door.short));
   const [onlyDoor] = doors.length === 1 ? doors : [];
   const total = purchases
@@ -747,13 +764,7 @@ function SpendScreen() {
             hasChevron
             icon={onlyDoor?.icon ?? <Layers />}
             label={onlyDoor?.label ?? doorsLabel}
-            subtitle={
-              onlyDoor !== undefined
-                ? onlyDoor.subtitle
-                : homelessCount > 0 && isTrackingLevel(level)
-                  ? RULE_WORDS.doorNeedsHome(homelessCount)
-                  : undefined
-            }
+            subtitle={onlyDoor !== undefined ? onlyDoor.subtitle : doorsLine}
             onClick={onlyDoor?.onClick ?? (() => setIsDoorsOpen(true))}
           />
         )}

@@ -1569,6 +1569,7 @@ export const ACCOUNT_MOVE_WORDS = {
       : `Move ${amount} from ${from} to ${to}`,
   sheetTitle: (to: string) => `Move to ${to}`,
   partsHeading: 'What it is for',
+  alreadyMoved: (amount: string) => `${amount} of it has already moved.`,
   endsIn: (account: string) => `Ends in ${account}`,
   copyCode: 'Copy code',
   tickLabel: 'Done',
@@ -2113,10 +2114,10 @@ export const HOME_CARD_WORDS = {
   overdueLine: 'Your bank hasn’t shown them yet',
   placeEyebrow: 'Needs a home',
   placeTitle: (count: number) =>
-    count === 1 ? '1 purchase to sort' : `${count} purchases to sort`,
+    count === 1 ? '1 purchase to place' : `${count} purchases to place`,
   sortTitle: (count: number) =>
-    count === 1 ? '1 thing to sort' : `${count} things to sort`,
-  placeLine: 'They already count. Sorting just makes it exact',
+    count === 1 ? '1 thing to place' : `${count} things to place`,
+  placeLine: 'They already count. Placing just makes it exact',
   placeAlsoLine: (count: number) =>
     count === 1
       ? 'Plus 1 transfer or deposit to check'
@@ -5498,7 +5499,7 @@ export const ACCOUNT_WORDS = {
   inAccounts: 'In your accounts',
   onItsWay: (amount: string) => `${amount} on its way to a card`,
   notCounted: (amount: string) => `${amount} not counted`,
-  isAllMoney: (amount: string) => `${amount} is all your money`,
+  isAllMoney: (amount: string) => `All your money: ${amount}`,
   allMoneyBar: 'Your money by account',
   count: (count: number) => (count === 1 ? '1 account' : `${count} accounts`),
   pullsFrom: 'Cards and bills pull from it',
@@ -6541,7 +6542,7 @@ export const NEEDS_HOME_WORDS = {
   selectAll: 'Select all',
   clearAll: 'Clear all',
   cancelSelect: 'Cancel',
-  nothingTicked: 'Tick the charges you want to sort together.',
+  nothingTicked: 'Tick the charges you want to place together.',
   bulkKeepFree: 'Keep in Free to Spend',
   bulkKeepFreeShort: 'Keep free',
   bulkPut: 'Put in an envelope',
@@ -6604,7 +6605,7 @@ export const PLACE_WORDS = {
         : `All ${count} purchases are sorted.`,
   stillWaiting: (count: number) => `${count} still waiting`,
   stillWaitingSub: 'Each one stays in Free to Spend until you place it.',
-  stillWaitingAnySub: 'They’ll be here when you want to sort them.',
+  stillWaitingAnySub: 'They’ll be here when you want to place them.',
   otherLeft: (count: number) =>
     `${count} ${count === 1 ? 'transfer or deposit' : 'transfers and deposits'} left to check.`,
   seeRest: 'See the rest',
@@ -6658,7 +6659,9 @@ export const PAIR_WORDS = {
   moveDoor: 'It’s between my accounts',
   moveTitle: 'A move between your accounts',
   moveWaits:
-    'Going to an account Runway sees? Leave this one, and it’s offered to pair when the money shows up there.',
+    'Into your own account? Leave it waiting. Runway offers to match it on arrival.',
+  moveWaitsSkip:
+    'Into your own account? Tap Skip for now. Runway offers to match it on arrival.',
   heldTitle: 'This looks like a move between your accounts',
   heldIn: (amount: string, into: string, day: string, from: string) =>
     `${amount} already arrived in ${into} on ${day}. They pair once ${from} clears this one.`,
@@ -6708,6 +6711,12 @@ export const PAIR_WORDS = {
   waitingTransfer: 'Your bank calls this a move between accounts',
   isSpending: 'This is spending',
   isSpendingSub: 'Back on Purchases, from Free to Spend',
+  markedTitle: 'Marked as moves',
+  markedRow: 'Marked as a move',
+  countAgain: 'Count it again',
+  countedAgain: 'Counted again',
+  notMatched: (count: number) =>
+    `${count} ${count === 1 ? 'move' : 'moves'} not matched yet`,
 } as const;
 
 export const MEMORY_WORDS = {

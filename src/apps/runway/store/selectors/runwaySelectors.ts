@@ -139,6 +139,7 @@ import {
   findAccountPairs,
   findLostPairs,
   isBankMove,
+  isOwnMoveKind,
 } from '@apps/runway/engine/matching';
 import { needsNewHome } from '@apps/runway/engine/rules';
 import { getOpenRoutes } from '@apps/runway/engine/routes';
@@ -1719,6 +1720,20 @@ export const selectWaitingBankMoves = createSelector(
   },
 );
 
+export const isMarkedMove = (purchase: OpenPurchase) =>
+  purchase.source === 'link' &&
+  purchase.amountCents > 0 &&
+  !purchase.needsHome &&
+  purchase.lines.length === 0 &&
+  purchase.pairedWithId === null &&
+  purchase.incomeDayId === null &&
+  (purchase.billRef ?? null) === null;
+
+export const selectMarkedMoves = createSelector(
+  [selectKnownPurchases],
+  (purchases) => purchases.filter(isMarkedMove).sort(byNewest),
+);
+
 /** The deposit linked to each income day, by the day's key; when two devices linked two, the lower id holds the day. */
 const selectDepositsByDay = createSelector([selectPurchases], getDepositsByDay);
 
@@ -2023,7 +2038,7 @@ export const selectAwaitingSortCount = createSelector(
 
 export type { NeedsHomeMove };
 
-/** `selectNeedsHome` split for the screen (`toNeedsHomeSections`), with a charge whose other side has already arrived among the moves rather than the charges. */
+/** `selectNeedsHome` split for the screen (`toNeedsHomeSections`), with a charge the bank files as a move, or whose arrived other side it does, among the moves. */
 export const selectNeedsHomeSections = createSelector(
   [
     selectNeedsHome,
@@ -2032,9 +2047,17 @@ export const selectNeedsHomeSections = createSelector(
   ],
   (list, holds, waiting) => {
     const sections = toNeedsHomeSections(list);
+    const intoByOut = waiting.reduce((byOut, entry) => {
+      const out = holds.get(entry.id);
+      return out === undefined || byOut.has(out.id)
+        ? byOut
+        : byOut.set(out.id, entry);
+    }, new Map<string, OpenPurchase>());
     const held = sections.charges.flatMap((out): NeedsHomeMove[] => {
-      const into = waiting.find((entry) => holds.get(entry.id)?.id === out.id);
-      if (into === undefined) return [];
+      const into = intoByOut.get(out.id);
+      // Amount and days alone would call a same-priced store refund a move.
+      if (into === undefined || (!isOwnMoveKind(out) && !isOwnMoveKind(into)))
+        return [];
       const kind =
         (into.paidByCardId ?? null) === null ? 'transfer' : 'cardPayment';
       return [

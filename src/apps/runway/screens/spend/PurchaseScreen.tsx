@@ -83,6 +83,7 @@ import ReceiptFileInput, {
   type ReceiptChooser,
 } from '@apps/runway/components/ReceiptFileInput';
 import LeaveOutRow from '@apps/runway/components/LeaveOutRow';
+import CountAgainRow from '@apps/runway/components/CountAgainRow';
 import BillPickView from '@apps/runway/components/BillPickView';
 import ItemMark from '@apps/runway/components/ItemMark';
 import NeedsHomeAssign from '@apps/runway/components/NeedsHomeAssign';
@@ -132,6 +133,7 @@ import {
   selectLostPairs,
   selectEnvelopes,
   selectRules,
+  isMarkedMove,
 } from '@apps/runway/store/selectors/runwaySelectors';
 import {
   describeEnvelopes,
@@ -1313,6 +1315,11 @@ function PurchaseScreen({
                 />
               )}
             </PairOffer>
+          )}
+          {isMarkedMove(purchase) && (
+            <ActionGroup isRoomy>
+              <CountAgainRow purchase={purchase} onDone={onClose} />
+            </ActionGroup>
           )}
           {(heldRule !== null || (isWaiting && purchase.amountCents > 0)) && (
             <ActionGroup isRoomy>

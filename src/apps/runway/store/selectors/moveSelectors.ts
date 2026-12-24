@@ -2,6 +2,7 @@ import { createSelector } from '@reduxjs/toolkit';
 
 import type { RootState } from '@/store';
 import { keepOpenAccountId } from '@apps/runway/engine/accounts';
+import type { ListedDays } from '@apps/runway/engine/depositDays';
 import {
   getDayMoveContext,
   getNextIncomeOn,
@@ -24,16 +25,18 @@ import { selectBankOwedByCard } from '@apps/runway/store/selectors/cardBankSelec
 import { selectCardsWithBankDue } from '@apps/runway/store/selectors/cardStatementSelectors';
 import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import {
+  selectAccountPairs,
   selectAccounts,
   selectBillPayments,
   selectEffectiveSplit,
   selectListedDays,
   selectMainAccountId,
   selectOpenRoutes,
+  type AccountPairEntry,
 } from '@apps/runway/store/selectors/runwaySelectors';
 import { getAccountMoveName } from '@apps/runway/utils/accountText';
 import { toHopView } from '@apps/runway/utils/moveText';
-import type { DateOnly } from '@apps/runway/types';
+import type { Cents, DateOnly } from '@apps/runway/types';
 
 const selectVersions = (state: RootState) => state.runway.versions;
 const selectMoves = (state: RootState) => state.runway.moves;
@@ -213,6 +216,39 @@ const selectLatestDone = (state: RootState, today: number) => {
   );
 };
 
+export const getDayWindow = (listed: ListedDays, dayKey: string) => {
+  const entry = listed.confirmed.find((day) => day.dayKey === dayKey);
+  return entry
+    ? getMoveWindow(entry.arrivedOn ?? entry.on, getNextIncomeOn(listed, entry))
+    : null;
+};
+
+/** What paired moves along a transfer's route have already carried inside its payday's window. */
+export const getMovedCents = (
+  pairs: readonly AccountPairEntry[],
+  window: { start: number; end: number } | null,
+  hop: Pick<PayTransfer, 'fromAccountId' | 'toAccountId'>,
+  exceptId: string | null = null,
+): Cents =>
+  window === null
+    ? 0
+    : pairs
+        .filter(
+          ({ out, into, kind }) =>
+            kind === 'transfer' &&
+            into.id !== exceptId &&
+            into.accountId === hop.toAccountId &&
+            (hop.fromAccountId === null ||
+              out.accountId === hop.fromAccountId) &&
+            into.date >= window.start &&
+            into.date < window.end,
+        )
+        .reduce((sum, { into }) => sum - into.amountCents, 0);
+
+// Moved in full yet unticked is the person's untick, so the whole amount stands.
+export const getLeftCents = (cents: Cents, movedCents: Cents): Cents =>
+  movedCents < cents ? cents - movedCents : cents;
+
 /** The latest confirmed day's transfers still to do: unticked, and only while the window to the next income day is open. */
 export const selectHomeMoves = createSelector(
   [
@@ -221,10 +257,18 @@ export const selectHomeMoves = createSelector(
     selectLatestEnd,
     selectLatestDone,
     (_state: RootState, today: number) => today,
+    selectListedDays,
+    selectAccountPairs,
   ],
-  (latest, moves, end, done, today): HomeMoves | null => {
+  (latest, moves, end, done, today, listed, pairs): HomeMoves | null => {
     if (!latest || end === null || end <= today) return null;
-    const open = moves.filter((move) => !done.includes(move.lineId));
+    const window = getDayWindow(listed, latest.dayKey);
+    const open = moves
+      .filter((move) => !done.includes(move.lineId))
+      .map((move) => ({
+        ...move,
+        cents: getLeftCents(move.cents, getMovedCents(pairs, window, move)),
+      }));
     return open.length === 0 ? null : { dayKey: latest.dayKey, moves: open };
   },
 );

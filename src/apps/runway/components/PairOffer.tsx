@@ -14,7 +14,7 @@ import ItemRow from '@apps/runway/components/ItemRow';
 import LeaveOutRow from '@apps/runway/components/LeaveOutRow';
 import PurchaseMark from '@apps/runway/components/PurchaseMark';
 import { NEEDS_HOME_WORDS, PAIR_WORDS } from '@apps/runway/constants';
-import { findAccountPairs } from '@apps/runway/engine/matching';
+import { findAccountPairs, isOwnMoveKind } from '@apps/runway/engine/matching';
 import { usePairAccountsWithUndo } from '@apps/runway/hooks/useBankMatch';
 import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
 import {
@@ -30,6 +30,7 @@ interface PairOfferProps {
   purchase: OpenPurchase;
   onDone: () => void;
   onStart?: () => void;
+  onUndone?: () => void;
   /** What to ask instead (the envelope or the pay), shown at once when nothing is offered and otherwise behind the button that says it is not a move or card payment; as a function it is handed the quiet way back to the move question. */
   children: ReactNode | ((moveDoor: ReactNode) => ReactNode);
   /** Shown under the offer while it is the question. */
@@ -41,6 +42,7 @@ function PairOffer({
   purchase,
   onDone,
   onStart,
+  onUndone,
   children,
   after,
 }: PairOfferProps) {
@@ -119,20 +121,30 @@ function PairOffer({
   const heldIn =
     waiting.find((entry) => holds.get(entry.id)?.id === purchase.id) ?? null;
   const hasOtherSide = self !== undefined && (offered.length > 0 || !!heldIn);
+  const isHeldMove =
+    heldIn !== null && (isOwnMoveKind(purchase) || isOwnMoveKind(heldIn));
+  // A deposit neither side's bank calls a move waits behind the quiet way in.
+  const isUnasked =
+    offered.length === 0 && heldIn !== null && !isHeldMove && !isMoveAsked;
   const moveDoor =
-    purchase.source === 'link' && isOut ? (
+    purchase.source === 'link' &&
+    isOut &&
+    (purchase.paidByCardId ?? null) === null ? (
       <Button
         type='button'
         variant='tertiary'
         className='h-auto min-h-10 w-full gap-2 whitespace-normal'
-        onClick={() => (hasOtherSide ? setIsElse(false) : setIsMoveAsked(true))}
+        onClick={() => {
+          setIsElse(false);
+          setIsMoveAsked(true);
+        }}
       >
         <ArrowLeftRight className='h-4 w-4 shrink-0' aria-hidden='true' />
         {PAIR_WORDS.moveDoor}
       </Button>
     ) : null;
 
-  if (isMoveAsked) {
+  if (isMoveAsked && !hasOtherSide) {
     return (
       <div className='space-y-3'>
         <BackHeading
@@ -141,17 +153,22 @@ function PairOffer({
         />
         {self && (
           <p className='text-muted-foreground text-sm'>
-            {PAIR_WORDS.moveWaits}
+            {after ? PAIR_WORDS.moveWaitsSkip : PAIR_WORDS.moveWaits}
           </p>
         )}
         <ActionGroup isRoomy>
-          <LeaveOutRow purchase={purchase} onStart={onStart} onDone={onDone} />
+          <LeaveOutRow
+            purchase={purchase}
+            onStart={onStart}
+            onUndone={onUndone}
+            onDone={onDone}
+          />
         </ActionGroup>
         {after}
       </div>
     );
   }
-  if (!hasOtherSide || isElse) {
+  if (!hasOtherSide || isElse || isUnasked) {
     return (
       <>{typeof children === 'function' ? children(moveDoor) : children}</>
     );
@@ -174,7 +191,10 @@ function PairOffer({
           type='button'
           variant='secondary'
           className='w-full'
-          onClick={() => setIsElse(true)}
+          onClick={() => {
+            setIsMoveAsked(false);
+            setIsElse(true);
+          }}
         >
           {PAIR_WORDS.unpair}
         </Button>

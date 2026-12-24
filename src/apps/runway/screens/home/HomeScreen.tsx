@@ -214,6 +214,21 @@ function HomeScreen({ onOpenDoneForYou }: HomeScreenProps) {
           rangeNote={hasRanges ? describeRangeBasis(stance, rangeSides) : null}
           lookahead={lookahead}
         />
+        {isSettled && envelopes.length > 0 && (
+          <LevelGate level='track'>
+            <div className='hidden [@media(max-height:600px)]:block'>
+              <Button
+                type='button'
+                variant='secondary'
+                className='h-12 w-full gap-2'
+                onClick={() => setIsAddingPurchase(true)}
+              >
+                <ShoppingBag className='h-5 w-5' aria-hidden='true' />
+                {SPEND_WORDS.newPurchase}
+              </Button>
+            </div>
+          </LevelGate>
+        )}
       </div>
       {sections.map((entry) =>
         entry.isShown ? (
@@ -258,11 +273,14 @@ function HomeScreen({ onOpenDoneForYou }: HomeScreenProps) {
       )}
       {isSettled && envelopes.length > 0 && (
         <LevelGate level='track'>
-          <FloatingAction
-            label={SPEND_WORDS.newPurchase}
-            icon={<ShoppingBag className='h-5 w-5' aria-hidden='true' />}
-            onClick={() => setIsAddingPurchase(true)}
-          />
+          {/* On a short phone the floating pill sits over the hero figure, so the in-flow button stands in. */}
+          <div className='[@media(max-height:600px)]:hidden'>
+            <FloatingAction
+              label={SPEND_WORDS.newPurchase}
+              icon={<ShoppingBag className='h-5 w-5' aria-hidden='true' />}
+              onClick={() => setIsAddingPurchase(true)}
+            />
+          </div>
         </LevelGate>
       )}
       {isAddingPurchase && (

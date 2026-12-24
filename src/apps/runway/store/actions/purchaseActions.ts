@@ -68,10 +68,15 @@ import {
 } from '@apps/runway/store/listeners/openLedger';
 import { removeReceiptImagesOf } from '@apps/runway/store/actions/receiptActions';
 import {
+  describePurchaseAssigned,
   describePurchaseKeptFree,
   describePurchaseRemoval,
   describePurchaseReturned,
 } from '@apps/runway/utils/purchaseText';
+import {
+  getUndoWrite,
+  type PlacementBefore,
+} from '@apps/runway/utils/purchaseUndo';
 import type {
   Cents,
   CardPaymentCovers,
@@ -813,26 +818,31 @@ export const undoPlacement = (
   uid: string,
   encryption: RunwayEncryption,
   placed: OpenPurchase,
-  before: Pick<OpenPurchase, 'needsHome' | 'lines' | 'ruleId' | 'assignedBy'>,
+  before: PlacementBefore,
   nameOf: (envelopeId: string) => string,
-) =>
-  before.needsHome
-    ? returnPurchaseToWaiting(
-        uid,
-        encryption,
-        placed,
-        describePurchaseReturned(placed, nameOf),
-        { ruleId: null, assignedBy: 'person' },
-      )
-    : assignPurchase(
-        uid,
-        encryption,
-        placed,
-        before.lines,
-        describePurchaseKeptFree(placed, nameOf),
-        false,
-        { ruleId: before.ruleId, assignedBy: before.assignedBy },
-      );
+  waitingAs?: PurchasePlacement,
+) => {
+  const { needsHome, lines, placement } = getUndoWrite(
+    placed,
+    before,
+    waitingAs,
+  );
+  const getSummary = () => {
+    if (needsHome) return describePurchaseReturned(placed, nameOf);
+    return lines.length === 0 || lines.some((line) => line.envelopeId !== null)
+      ? describePurchaseAssigned(placed, lines, nameOf)
+      : describePurchaseKeptFree(placed, nameOf);
+  };
+  return assignPurchase(
+    uid,
+    encryption,
+    placed,
+    lines,
+    getSummary(),
+    needsHome,
+    placement,
+  );
+};
 
 /** A cost a charge adds to its item as it is tied to it: the item's next version with the cost in it, from `on`. */
 export interface NewCostVersion {
@@ -1593,14 +1603,26 @@ export const getWaitingLines = (amountCents: Cents): PurchaseLine[] =>
     ? [{ envelopeId: null, cents: amountCents, via: 'free' }]
     : [];
 
-/** Sends a pair back to Needs a home, each as the bank brought it in, in one transaction that refuses when either changed first or they are not paired with each other. Both are marked as the person's, so no pass pairs them again. A card payment's move is taken back by appending the move that reverses it. A change-log entry is written with it. */
+/** Sends a pair back to Needs a home, each as `restore` says it stood, else as the bank brought it in and marked as the person's so no pass pairs it again, in one transaction that refuses when either changed first or they are not paired with each other. A card payment's move is taken back by appending the move that reverses it. A change-log entry is written with it. */
 export async function unpairAccountPurchases(
   uid: string,
   encryption: RunwayEncryption,
   out: OpenPurchase,
   into: OpenPurchase,
   summary: string,
+  restore: { out: PlacementBefore; into: PlacementBefore } | null = null,
 ): Promise<{ out: OpenPurchase; into: OpenPurchase }> {
+  const getBack = (
+    side: OpenPurchase,
+    before: PlacementBefore | undefined,
+  ) => ({
+    needsHome: before?.needsHome ?? true,
+    lines: before?.lines ?? getWaitingLines(side.amountCents),
+    ruleId: before === undefined ? side.ruleId : before.ruleId,
+    assignedBy: before === undefined ? ('person' as const) : before.assignedBy,
+  });
+  const backOut = getBack(out, restore?.out);
+  const backInto = getBack(into, restore?.into);
   if (out.pairedWithId !== into.id || into.pairedWithId !== out.id) {
     throw new Error(PAIR_WORDS.notPaired);
   }
@@ -1608,8 +1630,9 @@ export async function unpairAccountPurchases(
     sealJson(
       {
         ...toSealedPayload(out),
-        lines: getWaitingLines(out.amountCents),
-        assignedBy: 'person',
+        lines: backOut.lines,
+        ruleId: backOut.ruleId,
+        assignedBy: backOut.assignedBy,
         pairedWithId: null,
         pairKind: null,
         cardPaymentMoveId: null,
@@ -1620,8 +1643,9 @@ export async function unpairAccountPurchases(
     sealJson(
       {
         ...toSealedPayload(into),
-        lines: getWaitingLines(into.amountCents),
-        assignedBy: 'person',
+        lines: backInto.lines,
+        ruleId: backInto.ruleId,
+        assignedBy: backInto.assignedBy,
         pairedWithId: null,
         pairKind: null,
         cardPaymentMoveId: null,
@@ -1643,12 +1667,12 @@ export async function unpairAccountPurchases(
     markLedgerWrite(transaction, uid, plan.data(), [out.date, into.date]);
     leavePair();
     transaction.update(purchaseRef(uid, out.id), {
-      needsHome: true,
+      needsHome: backOut.needsHome,
       updatedAt: now,
       sealed: outSealed,
     });
     transaction.update(purchaseRef(uid, into.id), {
-      needsHome: true,
+      needsHome: backInto.needsHome,
       updatedAt: now,
       sealed: inSealed,
     });
@@ -1668,9 +1692,7 @@ export async function unpairAccountPurchases(
   return {
     out: {
       ...out,
-      lines: getWaitingLines(out.amountCents),
-      needsHome: true,
-      assignedBy: 'person',
+      ...backOut,
       pairedWithId: null,
       pairKind: null,
       cardPaymentMoveId: null,
@@ -1679,9 +1701,7 @@ export async function unpairAccountPurchases(
     },
     into: {
       ...into,
-      lines: getWaitingLines(into.amountCents),
-      needsHome: true,
-      assignedBy: 'person',
+      ...backInto,
       pairedWithId: null,
       pairKind: null,
       cardPaymentMoveId: null,

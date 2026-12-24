@@ -60,14 +60,19 @@ import {
   undoBillsPaid,
 } from '@apps/runway/store/actions/moveActions';
 import {
+  getDayWindow,
+  getLeftCents,
+  getMovedCents,
   selectAccountMoves,
   selectPayTransfers,
 } from '@apps/runway/store/selectors/moveSelectors';
 import {
   selectAccounts,
+  selectAccountPairs,
   selectBillPayments,
   selectCostPayments,
   selectHorizonItems,
+  selectListedDays,
   selectOpenDay,
   selectOpenRoutes,
   selectStance,
@@ -537,20 +542,34 @@ function ChecklistScreen({ day, lines }: ChecklistScreenProps) {
   );
   const { openRoutes } = useRunwayUrlState();
   const notes = openDay?.moveNotes ?? {};
+  const pairs = useAppSelector(selectAccountPairs);
+  const listed = useAppSelector((state) => selectListedDays(state, today));
+  const moveWindow = getDayWindow(listed, day.dayKey);
   const liveIds = new Set(plan.transfers.map((transfer) => transfer.lineId));
   const hopRows = [
-    ...plan.transfers.map((transfer) => ({
-      view:
-        done.has(transfer.lineId) && notes[transfer.lineId]
-          ? toNoteView(transfer.lineId, notes[transfer.lineId])
-          : toHopView(transfer, accounts),
-      toAccountId: transfer.toAccountId,
-    })),
+    ...plan.transfers.map((transfer) => {
+      const isDone = done.has(transfer.lineId);
+      const cents = isDone
+        ? transfer.cents
+        : getLeftCents(
+            transfer.cents,
+            getMovedCents(pairs, moveWindow, transfer),
+          );
+      return {
+        view:
+          isDone && notes[transfer.lineId]
+            ? toNoteView(transfer.lineId, notes[transfer.lineId])
+            : toHopView({ ...transfer, cents }, accounts),
+        toAccountId: transfer.toAccountId,
+        movedCents: transfer.cents - cents,
+      };
+    }),
     ...Object.entries(notes)
       .filter(([lineId]) => done.has(lineId) && !liveIds.has(lineId))
       .map(([lineId, note]) => ({
         view: toNoteView(lineId, note),
         toAccountId: note.toAccountId,
+        movedCents: 0,
       })),
   ];
   const moveDoneCount = hopRows.filter((row) =>
@@ -875,6 +894,7 @@ function ChecklistScreen({ day, lines }: ChecklistScreenProps) {
                 toAccountId={row.toAccountId}
                 isDone={done.has(row.view.lineId)}
                 onDone={(isDone) => void setDone([row.view.lineId], isDone)}
+                movedCents={row.movedCents}
               />
             ))}
           </ChecklistGroup>

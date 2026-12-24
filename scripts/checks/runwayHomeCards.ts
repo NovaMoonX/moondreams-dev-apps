@@ -48,8 +48,18 @@ import {
   selectCardNextStep,
   type CardNextStep,
 } from '@apps/runway/store/selectors/cardNextStepSelectors';
+import { toAssignedSealed } from '@apps/runway/engine/purchases';
+import {
+  isMarkedMove,
+  selectNeedsHomeSections,
+} from '@apps/runway/store/selectors/runwaySelectors';
+import {
+  getLeftCents,
+  getMovedCents,
+} from '../../src/apps/runway/store/selectors/moveSelectors';
+import { getUndoWrite } from '@apps/runway/utils/purchaseUndo';
 import type { RootState } from '@/store';
-import type { OpenPlan } from '@apps/runway/types';
+import type { OpenPlan, OpenPurchase } from '@apps/runway/types';
 
 const TODAY = Date.UTC(2026, 11, 31);
 const utc = (month: number, date: number) => Date.UTC(2026, month, date);
@@ -258,8 +268,8 @@ assert.deepEqual(
     return [card.action.door, card.title];
   }),
   [
-    ['needsHome', '2 things to sort'],
-    ['place', '1 purchase to sort'],
+    ['needsHome', '2 things to place'],
+    ['place', '1 purchase to place'],
   ],
 );
 assert.deepEqual(kinds({ ruleIds: ['x'], level: 'track' }), []);
@@ -984,4 +994,146 @@ assert.equal(doorOf(stepOf(linkState('b'))), 'cardPay');
 // Both waiting counts are named, so the moves are never hidden behind the purchases.
 const waiting = textOf({ level: 'link', toPlace: 28, placeable: 18 });
 assert.match(waiting, /Plus 10 transfers and deposits to check/);
+
+// Undoing "kept in Free" or "between my accounts" lands each charge where it was.
+const charge = (id: string, extra: Partial<OpenPurchase> = {}) =>
+  ({
+    id,
+    amountCents: 6000,
+    date: todayAsUtcDate() - DAY_MS,
+    createdAt: 1,
+    updatedAt: 1,
+    source: 'link',
+    status: 'posted',
+    needsHome: true,
+    assignedBy: null,
+    ruleId: null,
+    accountId: 'a',
+    paidByCardId: null,
+    category: null,
+    pairedWithId: null,
+    pairKind: null,
+    incomeDayId: null,
+    cardPaymentMoveId: null,
+    billRef: null,
+    refundOfId: null,
+    lines: [{ envelopeId: null, cents: 6000, via: 'free' }],
+    ...extra,
+  }) as OpenPurchase;
+const placedIn = (
+  assignedBy: 'person' | 'auto',
+  ...ids: string[]
+): Partial<OpenPurchase> => ({
+  needsHome: false,
+  assignedBy,
+  ruleId: assignedBy === 'auto' ? 'r' : null,
+  lines: ids.map((envelopeId) => ({
+    envelopeId,
+    cents: 6000 / ids.length,
+    via: 'chosen' as const,
+  })),
+});
+for (const [name, start] of [
+  ['waiting', charge('w')],
+  ['in Free', charge('f', { needsHome: false, assignedBy: 'person' })],
+  ['in an envelope', charge('e', placedIn('person', 'g'))],
+  ['placed by a rule', charge('r', placedIn('auto', 'g'))],
+  ['split', charge('s', placedIn('person', 'g', 'd'))],
+] as [string, OpenPurchase][]) {
+  const left = {
+    ...start,
+    needsHome: false,
+    lines: [],
+    ruleId: null,
+  } as OpenPurchase;
+  const write = getUndoWrite(left, start, start);
+  const sealed = toAssignedSealed(
+    left,
+    write.lines,
+    write.placement.ruleId,
+    write.placement.assignedBy,
+  );
+  assert.deepEqual(
+    {
+      needsHome: write.needsHome,
+      lines: sealed.lines,
+      ruleId: sealed.ruleId,
+      assignedBy: sealed.assignedBy,
+    },
+    {
+      needsHome: start.needsHome,
+      lines: start.lines,
+      ruleId: start.ruleId,
+      assignedBy: start.assignedBy,
+    },
+    name,
+  );
+}
+
+const sectionsOf = (needsHome: OpenPurchase[]) =>
+  selectNeedsHomeSections(
+    {
+      runway: {
+        ...runwayReducer(undefined, { type: '@@check' }),
+        needsHome,
+      },
+    } as unknown as RootState,
+    todayAsUtcDate(),
+  );
+const groceries = charge('g', { status: 'pending', paidByCardId: null });
+const refund = charge('i', {
+  amountCents: -6000,
+  accountId: null,
+  paidByCardId: 'v',
+});
+assert.deepEqual(sectionsOf([groceries, refund]).moves, []);
+assert.equal(sectionsOf([groceries, refund]).charges.length, 1);
+// A flagged charge waits under Account moves; a flagged deposit brings its charge in with the moves.
+const flaggedOut = {
+  ...groceries,
+  category: 'TRANSFER_OUT_ACCOUNT_TRANSFER',
+};
+assert.equal(sectionsOf([flaggedOut, refund]).charges.length, 0);
+const paid = { ...refund, category: 'LOAN_PAYMENTS_CREDIT_CARD_PAYMENT' };
+assert.equal(sectionsOf([groceries, paid]).moves.length, 1);
+assert.equal(sectionsOf([groceries, paid]).charges.length, 0);
+
+const many = [
+  ...Array.from({ length: 1000 }, (_, index) =>
+    charge(`o${index}`, { status: 'pending', amountCents: 1000 + index }),
+  ),
+  ...Array.from({ length: 300 }, (_, index) =>
+    charge(`i${index}`, {
+      amountCents: -(1000 + index),
+      accountId: 'b',
+      category: 'TRANSFER_IN_ACCOUNT_TRANSFER',
+    }),
+  ),
+];
+const startedAt = performance.now();
+const manySections = sectionsOf(many);
+const spent = performance.now() - startedAt;
+assert.equal(manySections.moves.length, 300);
+assert.equal(manySections.charges.length, 700);
+assert.ok(spent < 1_000, `1,000-charge Needs a home took ${spent}ms`);
+const hop = { fromAccountId: 'a', toAccountId: 'b' };
+const paired = (id: string, cents: number) => ({
+  kind: 'transfer' as const,
+  out: charge(`out-${id}`),
+  into: charge(id, { accountId: 'b', amountCents: -cents, date: 5 }),
+});
+const carried = getMovedCents([paired('x', 25000)], { start: 0, end: 10 }, hop);
+assert.equal(carried, 25000);
+assert.equal(getLeftCents(77299, carried), 52299);
+assert.equal(getLeftCents(77299, 77299), 77299);
+assert.equal(
+  getMovedCents([paired('x', 25000)], { start: 6, end: 10 }, hop),
+  0,
+);
+assert.equal(
+  isMarkedMove(charge('m', { needsHome: false, lines: [], source: 'link' })),
+  true,
+);
+assert.equal(isMarkedMove(charge('n', { source: 'link' })), false);
+
 console.log('Runway Home cards checks passed');
