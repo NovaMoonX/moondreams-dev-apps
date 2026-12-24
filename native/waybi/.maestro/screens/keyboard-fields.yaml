@@ -21,7 +21,7 @@ appId: dev.moondreams.waybi
     commands:
       - tapOn:
           id: places-search
-      - inputText: Sch
+      - runFlow: {file: ../ci/type.yaml, env: {FIELD: places-search, TEXT: Sch, NAME: places-search}}
       - extendedWaitUntil:
           visible:
             id: place-School
@@ -36,7 +36,7 @@ appId: dev.moondreams.waybi
     timeout: 10000
 - tapOn:
     id: place-search
-- inputText: Maple
+- runFlow: {file: ../ci/type.yaml, env: {FIELD: place-search, TEXT: Maple, NAME: place-search}}
 - extendedWaitUntil:
     visible: Maple Avenue
     timeout: 20000

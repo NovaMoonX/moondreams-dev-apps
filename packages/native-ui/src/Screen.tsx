@@ -1,6 +1,12 @@
 import { createContext, type ReactNode, useCallback, useContext, useMemo, useRef, useState } from 'react';
-import { Keyboard, type LayoutChangeEvent, StyleSheet, View } from 'react-native';
-import { KeyboardAvoidingView, KeyboardAwareScrollView, type KeyboardAwareScrollViewRef } from 'react-native-keyboard-controller';
+import { type LayoutChangeEvent, StyleSheet, View } from 'react-native';
+import {
+  KeyboardAvoidingView,
+  KeyboardAwareScrollView,
+  type KeyboardAwareScrollViewRef,
+  KeyboardController,
+  KeyboardEvents,
+} from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { cn } from './cn';
@@ -86,9 +92,11 @@ export function useBringToTop() {
     const go = () => {
       if (scrollTo && top.current !== null) scrollTo(top.current - TOP_ROOM);
     };
-    // Before the keyboard is up the screen has no room below to scroll into, so wait for it.
-    if (Keyboard.isVisible()) return go();
-    const shown = Keyboard.addListener('keyboardDidShow', () => {
+    // Before the keyboard is up the screen has no room below to scroll into, so wait for it. The keyboard
+    // library's own events, not React Native's Keyboard: with the library handling the keyboard on Android, React
+    // Native's events can stay silent, and the first try on CI's phone never scrolled.
+    if (KeyboardController.isVisible()) return go();
+    const shown = KeyboardEvents.addListener('keyboardDidShow', () => {
       shown.remove();
       go();
     });

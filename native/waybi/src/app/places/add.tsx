@@ -194,6 +194,7 @@ export default function AddPlace() {
   // Once per time the field has focus: when answers first show. After that the page stays where the person puts it,
   // so scrolling up to read or tap something near the top is never pulled back.
   const hasAnswers = search.kind !== 'idle' || fromCircles.length > 0;
+  const searching = typing && hasAnswers;
   const broughtUp = useRef(false);
   const { bringToTop } = searchSpot;
   useEffect(() => {
@@ -245,34 +246,40 @@ export default function AddPlace() {
         </View>
       ) : (
         <>
-          <Pressable
-            testID='use-where-i-am'
-            accessibilityRole='button'
-            disabled={!live || !loaded}
-            onPress={useWhereIAm}
-            className='bg-muted flex-row items-center gap-3 rounded-[20px] px-4 py-3.5'
-          >
-            <View className='bg-secondary size-[46px] items-center justify-center rounded-[14px]'>
-              <LocateFixed size={22} color={ink} strokeWidth={2} />
-            </View>
-            <View className='min-w-0 flex-1'>
-              <Text className='font-sans-extrabold text-foreground text-[17px]'>
-                Use where I am now
-              </Text>
-              <Text className='text-muted-foreground font-sans text-sm'>
-                {live
-                  ? spotLine(live, street, now)
-                  : live === null
-                    ? "Waybi doesn't have your spot yet. Search for the place instead."
-                    : 'Finding your spot…'}
-              </Text>
-            </View>
-          </Pressable>
-          {live && now - live.atMs <= FRESH_MS ? (
-            <Text className='text-muted-foreground -mt-2 text-center font-sans text-[13px]'>
-              {`Your phone knows where you are to within ${(formatAccuracy(live.accuracyM, unit) ?? '').replace(/^About /, 'about ')}.`}
-            </Text>
-          ) : null}
+          {/* While a search has answers, Use where I am steps aside so the answers sit right under the field,
+              above the keyboard, on short screens too (#1843). It's back as soon as the field is left. */}
+          {searching ? null : (
+            <>
+              <Pressable
+                testID='use-where-i-am'
+                accessibilityRole='button'
+                disabled={!live || !loaded}
+                onPress={useWhereIAm}
+                className='bg-muted flex-row items-center gap-3 rounded-[20px] px-4 py-3.5'
+              >
+                <View className='bg-secondary size-[46px] items-center justify-center rounded-[14px]'>
+                  <LocateFixed size={22} color={ink} strokeWidth={2} />
+                </View>
+                <View className='min-w-0 flex-1'>
+                  <Text className='font-sans-extrabold text-foreground text-[17px]'>
+                    Use where I am now
+                  </Text>
+                  <Text className='text-muted-foreground font-sans text-sm'>
+                    {live
+                      ? spotLine(live, street, now)
+                      : live === null
+                        ? "Waybi doesn't have your spot yet. Search for the place instead."
+                        : 'Finding your spot…'}
+                  </Text>
+                </View>
+              </Pressable>
+              {live && now - live.atMs <= FRESH_MS ? (
+                <Text className='text-muted-foreground -mt-2 text-center font-sans text-[13px]'>
+                  {`Your phone knows where you are to within ${(formatAccuracy(live.accuracyM, unit) ?? '').replace(/^About /, 'about ')}.`}
+                </Text>
+              ) : null}
+            </>
+          )}
 
           <View onLayout={searchSpot.onLayout}>
             <Input
