@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
@@ -62,7 +62,10 @@ function PaycheckPage({
   onAddPay,
 }: PaycheckPageProps) {
   const { isHidden } = useValuesHidden();
-  const preview = previewFirstPaycheck(answers, today);
+  const preview = useMemo(
+    () => previewFirstPaycheck(answers, today),
+    [answers, today],
+  );
   const leftOut = getLeftOut(answers, today);
   const [openPart, setOpenPart] = useState<Part | null>(
     () => PARTS.find((part) => (preview?.parts[part] ?? 0) > 0) ?? null,
