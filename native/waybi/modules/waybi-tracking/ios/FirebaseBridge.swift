@@ -61,12 +61,4 @@ enum FirebaseBridge {
     _ = root.perform(selector, with: values as NSDictionary, with: completion as AnyObject)
     return true
   }
-
-  /// Drops writes the SDK still holds for later, so a retry's copy isn't sent beside them.
-  static func purgeOutstandingWrites() {
-    let selector = NSSelectorFromString("purgeOutstandingWrites")
-    // Returns nothing, so the result of perform is never read.
-    guard let database, database.responds(to: selector) else { return }
-    _ = database.perform(selector)
-  }
 }
