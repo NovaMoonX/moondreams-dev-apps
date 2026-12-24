@@ -89,6 +89,7 @@ interface NativeTracking {
   requestNotificationPermission?(): Promise<IosAnswer>;
   /** Android only: the phone-wide Location switch, which turns location off whatever the app's permission says. */
   isLocationEnabled?(): boolean;
+  isBackgroundRestricted?(): boolean;
 }
 
 type IosAnswer = 'notDetermined' | 'denied' | 'authorized';
@@ -130,6 +131,10 @@ export const requestIosNotificationPermission = async () =>
 /** Android: whether the phone's own Location switch is on. True where it can't be read (iOS reports it as denied). */
 export const isPhoneLocationOn = () =>
   native?.isLocationEnabled ? native.isLocationEnabled() : true;
+
+/** Android: whether Waybi's battery setting is Restricted, which lets Android stop tracking in the background. */
+export const isBackgroundRestricted = () =>
+  native?.isBackgroundRestricted ? native.isBackgroundRestricted() : false;
 
 /** Starts tracking. Location permission, background location included, must already be granted. */
 export const startTracking = () => need().start();

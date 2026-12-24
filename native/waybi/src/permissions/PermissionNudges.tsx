@@ -15,7 +15,8 @@ import { turnOnEncouraged, usePermissions } from '@/lib/permissions';
 
 const LINES = {
   notifications: 'Turn on notifications to hear when your people get home or leave.',
-  motion: 'Let Waybi tell when you are sitting still, so it checks in less and your battery lasts.',
+  motion:
+    'Turn on Physical activity so Waybi can tell when you start a trip or sit still. Your circles see trips sooner, and your battery lasts longer.',
 } as const;
 type Name = keyof typeof LINES;
 
@@ -47,7 +48,7 @@ function useDismissed(uid: string | undefined, onError: (error: unknown) => void
   return [dismissed, setDismissed] as const;
 }
 
-export function PermissionNudges() {
+export function PermissionNudges({ className }: { className?: string } = {}) {
   const state = usePermissions();
   const { user } = useAuth();
   const uid = user?.uid;
@@ -84,7 +85,7 @@ export function PermissionNudges() {
   };
 
   return (
-    <View className='gap-2'>
+    <View className={className ? `gap-2 ${className}` : 'gap-2'}>
       {off.map((name) => (
         <View key={name} className='bg-muted flex-row items-center gap-1 rounded-[18px] py-1 pr-1 pl-4'>
           <Text className='text-foreground flex-1 font-sans text-sm leading-5'>{LINES[name]}</Text>

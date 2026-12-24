@@ -7,6 +7,7 @@ import { AppState, Linking, PermissionsAndroid, Platform } from 'react-native';
 
 import {
   getTrackingStatus,
+  isBackgroundRestricted,
   isPhoneLocationOn,
   isTrackingAvailable,
   readIosNotificationPermission,
@@ -34,6 +35,8 @@ export type PermissionState = {
   precise: boolean;
   notifications: Encouraged;
   motion: Encouraged;
+  /** Android's battery setting for Waybi is Restricted, so tracking and Live can stop in the background. */
+  backgroundRestricted: boolean;
 };
 /**
  * The first required permission still missing: any location, the phone's own Location switch, precise location, or
@@ -129,6 +132,7 @@ async function readAndroid(asked: Asked): Promise<PermissionState> {
     precise: fine,
     notifications: encouraged(notify, 'notifications'),
     motion: encouraged(motion, 'motion'),
+    backgroundRestricted: isBackgroundRestricted(),
   };
 }
 
@@ -160,6 +164,8 @@ async function readIos(asked: Asked): Promise<PermissionState> {
     precise: read?.precise ?? false,
     notifications: answer(notify, 'notifications'),
     motion: answer(read?.motion, 'motion'),
+    // iOS has no Restricted setting like Android's; Background App Refresh doesn't stop location updates.
+    backgroundRestricted: false,
   };
 }
 

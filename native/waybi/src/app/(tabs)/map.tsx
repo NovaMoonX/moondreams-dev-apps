@@ -47,6 +47,7 @@ import { storeLabelLayer } from '@/map/storeLabels';
 import { useLiveRecords } from '@/map/useLiveRecords';
 import { useReceivedLog } from '@/tracking/useReceivedLog';
 import { Pip } from '@/art/WaybiArt';
+import { PermissionNudges } from '@/permissions/PermissionNudges';
 import { RequiredBanner } from '@/permissions/RequiredBanner';
 import { photoUri } from '@/photos/photoModel';
 
@@ -761,6 +762,8 @@ export default function MapHome() {
                 </Pressable>
                 {circles.failed && circles.list.length > 0 ? couldntLoad : null}
                 <RequiredBanner className='mb-2' />
+                {/* Physical activity and notifications, each one closable line (owner, Dec 23: flagged where it matters). */}
+                <PermissionNudges className='mb-2' />
               </View>
             }
             ListEmptyComponent={

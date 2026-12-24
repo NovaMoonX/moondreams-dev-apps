@@ -1,8 +1,9 @@
 import { Button, cn } from '@moondreams/native-ui';
 import { router, usePathname } from 'expo-router';
-import { Text, View } from 'react-native';
+import { Linking, Text, View } from 'react-native';
 
 import { useAuth } from '@/auth/AuthProvider';
+import { Copy } from '@/circles/parts';
 import {
   type Missing,
   requiredMissing,
@@ -62,6 +63,26 @@ export function RequiredBanner({ className }: { className?: string }) {
           }
         >
           Start sharing
+        </Button>
+      </View>
+    );
+  if (!missing && state?.backgroundRestricted)
+    return (
+      // Live and the spot need the tracking service to keep running, so this is flagged as strongly as location.
+      <View testID='restricted-banner' className={cn('bg-secondary gap-2 rounded-[18px] px-4 py-3', className)}>
+        <Text className='font-sans-extrabold text-secondary-foreground text-base'>
+          {'Android can pause Waybi'}
+        </Text>
+        <Text className='text-secondary-foreground font-sans text-sm leading-5'>
+          <Copy bold='text-secondary-foreground' text="Waybi's battery setting is Restricted, so Android can stop it when your phone is put away, and your circles lose you, Live too. In **Battery**, pick **Optimized** or **Unrestricted**." />
+        </Text>
+        <Button
+          testID='restricted-banner-fix'
+          size='sm'
+          className='self-start'
+          onPress={() => void Linking.openSettings()}
+        >
+          Open settings
         </Button>
       </View>
     );

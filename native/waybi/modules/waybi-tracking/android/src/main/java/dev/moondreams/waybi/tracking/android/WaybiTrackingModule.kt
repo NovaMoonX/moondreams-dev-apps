@@ -35,6 +35,13 @@ class WaybiTrackingModule : Module() {
             manager != null && LocationManagerCompat.isLocationEnabled(manager)
         }
 
+        // Android's battery setting for Waybi set to Restricted: the service can be stopped in the background, and Live
+        // and the spot stop with it until Waybi opens again.
+        Function("isBackgroundRestricted") {
+            val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
+            android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P && manager?.isBackgroundRestricted == true
+        }
+
         Function("getStatus") {
             TrackingController.init(context)
             val s = TrackingController.state
