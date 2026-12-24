@@ -5,6 +5,7 @@ import {
   Layer,
   type LayerSpecification,
   Map,
+  type MapRef,
   type StyleSpecification,
   ViewAnnotation,
 } from '@maplibre/maplibre-react-native';
@@ -23,6 +24,7 @@ import Svg, { Circle, Path } from 'react-native-svg';
 import { scheduleOnRN } from 'react-native-worklets';
 import { useCSSVariable } from 'uniwind';
 
+import { useAccountCheckSettled } from '@/account/useAccountGone';
 import { useAuth } from '@/auth/AuthProvider';
 import { PersonAvatar, PersonRow, UNNAMED } from '@/components/PersonRow';
 import { memberShows } from '@/data/breakTimes';
@@ -38,6 +40,8 @@ import {
 } from '@/data/sharing';
 import { type LiveSpot, watchLiveSpot, watchServerTimeOffset } from '@/data/spots';
 import { useShowError } from '@/debug/DebugDetails';
+import { formatDistance } from '@/lib/units';
+import { useUnits } from '@/lib/useUnits';
 import { liveDetail, pinLook, readLiveDot, readsFor } from '@/live/liveDot';
 import { slowedExplainer, viewerPausedLine } from '@/live/liveCopy';
 import { cameraFrame, FRAME_START, framePadding, type FrameSpot, nextFrameStep } from '@/map/frame';
@@ -45,9 +49,13 @@ import { LiveDotPin } from '@/map/LiveDotPin';
 import { OpenInMapsSheet } from '@/map/OpenInMapsSheet';
 import { storeLabelLayer } from '@/map/storeLabels';
 import { useLiveRecords } from '@/map/useLiveRecords';
+import { useCirclePlaces, useFirstMapHint, useWhereNames, WHERE_LAYERS, type WhereAsk } from '@/map/useWhereNames';
+import { isMoving, type WhereAccess, whereLine } from '@/map/whereLine';
 import { useReceivedLog } from '@/tracking/useReceivedLog';
 import { Pip } from '@/art/WaybiArt';
 import { photoUri } from '@/photos/photoModel';
+import { PlacesOnMap } from '@/places/PlacesOnMap';
+import { usePlaces } from '@/places/usePlaces';
 
 // The map home (canvas boards ScreenMap and DarkMap): the circle on show, everyone in it you can see as an avatar
 // at their spot, and a sheet listing them with how fresh each spot is (src/data/freshness.ts), redrawn whenever what
@@ -58,6 +66,8 @@ const TILES_URL = 'https://tiles.openfreemap.org/planet';
 const GLYPHS_URL = 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf';
 const COPYRIGHT_URL = 'https://www.openstreetmap.org/copyright';
 const PERSON_ZOOM = 15;
+/** The viewer's own spot among the names looked up, for their town; never a person's id, which has no colon. */
+const VIEWER_KEY = 'viewer:me';
 /** How long framing waits for a slow spot once the first has come in, before framing what it has. */
 const FRAME_WAIT_MS = 1500;
 /** The list folded down, at the canvas's height, and opened up; the map keeps its people above the first two. */
@@ -140,6 +150,31 @@ function mapLayers(c: MapColors): LayerSpecification[] {
           'text-size': 11,
         },
         paint: { 'text-color': c.label, 'text-halo-color': c.halo, 'text-halo-width': 1.5 },
+      },
+      // Read, never seen: the names the line under each person's name comes from (src/map/useWhereNames.ts). The map
+      // only answers a feature query for a layer it draws, so these draw at a sliver of opacity in the land colour.
+      {
+        id: WHERE_LAYERS.roads,
+        type: 'line',
+        source: 'openmaptiles',
+        'source-layer': 'transportation_name',
+        paint: { 'line-color': c.land, 'line-opacity': 0.01, 'line-width': 1 },
+      },
+      {
+        id: WHERE_LAYERS.spots,
+        type: 'circle',
+        source: 'openmaptiles',
+        'source-layer': 'poi',
+        minzoom: 14,
+        paint: { 'circle-color': c.land, 'circle-opacity': 0.01, 'circle-radius': 1 },
+      },
+      {
+        id: WHERE_LAYERS.towns,
+        type: 'circle',
+        source: 'openmaptiles',
+        'source-layer': 'place',
+        filter: ['in', ['get', 'class'], ['literal', ['city', 'town', 'village', 'hamlet']]],
+        paint: { 'circle-color': c.land, 'circle-opacity': 0.01, 'circle-radius': 1 },
       },
       {
         id: 'place-name',
@@ -253,8 +288,10 @@ function useCircles(uid: string | null, inFront: boolean): Circles {
   useEffect(() => {
     if (idsKey === '' || !inFront) return;
     const stops = idsKey.split(',').flatMap((cid) => [
-      watchCircleMeta(
-        cid,
+      // Patient, as the spots are: being taken out of a circle refuses its reads a moment before the list of
+      // circles drops it, and that list's change stops this watch before anyone is told.
+      watchPatiently<CircleMeta | null>(
+        (onValue, onError) => watchCircleMeta(cid, onValue, onError),
         (meta) => {
           setMetas((all) => ({ ...all, [cid]: meta }));
           setFailures(settledOn(`meta:${cid}`));
@@ -264,8 +301,8 @@ function useCircles(uid: string | null, inFront: boolean): Circles {
           showError("Couldn't load one of your circles.", error);
         },
       ),
-      watchCircleMembers(
-        cid,
+      watchPatiently<CircleMember[]>(
+        (onValue, onError) => watchCircleMembers(cid, onValue, onError),
         (list) => {
           setMembers((all) => ({ ...all, [cid]: list }));
           setFailures(settledOn(`members:${cid}`));
@@ -343,8 +380,16 @@ type Person = {
   spotMs: number | null;
   loading: boolean;
   failed: boolean;
-  /** For someone sharing Live with the viewer: what they're doing, or why Live is slowed or paused. */
+  /** For someone sharing Live with the viewer: why Live is slowed or paused. */
   liveLine: string | null;
+  /** While **Live** shows and isn't paused: what they're doing ("On the move"), until their names are found. */
+  liveActivity: string | null;
+  /** How much of them this line may say (src/map/whereLine.ts). */
+  access: WhereAccess;
+  moving: boolean | null;
+  speedMps: number | null;
+  /** Where they are in words. */
+  where: string | null;
   slowed: boolean;
   /** When **Live** gives way to the spot's age. */
   liveUntilMs: number | null;
@@ -373,6 +418,39 @@ const CenterIcon = ({ color }: { color: string }) => (
   </Svg>
 );
 
+/** The longest the map waits for the start-up account check before it starts anyway (a check that never comes back). */
+const MAP_START_WAIT_MS = 5000;
+/** A beat after the tab is ready, so a redirect or sign-out already under way lands before the map starts. */
+const MAP_START_BEAT_MS = 250;
+
+/**
+ * Whether the MapLibre map may start: its tab focused, this run's first account check back (or `MAP_START_WAIT_MS`
+ * gone by), and a beat after that. On a cold start into a deleted or leaving account the app signs out or
+ * moves to Your account in its first second; a map that started then and was pulled down mid-start crashed MapLibre
+ * (ConcurrentModificationException in MapView's onMapReady, CI on #1764). Once started it stays, so switching tabs
+ * doesn't start it again.
+ */
+function useMapCanStart(uid: string | null): boolean {
+  const isFocused = useIsFocused();
+  const settled = useAccountCheckSettled(uid);
+  const [waitedOut, setWaitedOut] = useState(false);
+  const [started, setStarted] = useState(false);
+  useEffect(() => {
+    if (started || settled) return undefined;
+    const timer = setTimeout(() => setWaitedOut(true), MAP_START_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, [started, settled]);
+  const ready = isFocused && (settled || waitedOut);
+  useEffect(() => {
+    if (started || !ready) return undefined;
+    // InteractionManager is gone from React Native 0.88, so a short timer gives navigation that beat. A screen pulled
+    // down first clears it, and the map never starts.
+    const timer = setTimeout(() => setStarted(true), MAP_START_BEAT_MS);
+    return () => clearTimeout(timer);
+  }, [started, ready]);
+  return started;
+}
+
 export default function MapHome() {
   const { user } = useAuth();
   const uid = user?.uid ?? null;
@@ -388,6 +466,11 @@ export default function MapHome() {
   const [explainingSlowed, setExplainingSlowed] = useState(false);
   const [mapsFor, setMapsFor] = useState<{ uid: string; isOpen: boolean } | null>(null);
   const circle = circles.list.find(({ cid }) => cid === pickedCid) ?? circles.list[0] ?? null;
+  const placesView = usePlaces(uid ?? '', { enabled: inFront });
+  // Away from the map nothing is read, so the list empties; the pictures keep the last full list until the map has
+  // read its places again, or MapLibre makes their annotations again and leaves a stray tap target (Android check).
+  const [places, setPlaces] = useState(placesView.places);
+  if (inFront && placesView.loaded && places !== placesView.places) setPlaces(placesView.places);
   // Photos of the people in the circle on show; anyone without one keeps their initial.
   const photos = useCirclePhotos(circle?.cid ?? null);
   const circleName = circle?.meta?.name ?? 'Your circle';
@@ -417,7 +500,9 @@ export default function MapHome() {
     serverOffset,
   );
 
-  const people: Person[] = others.map((member) => {
+  const units = useUnits();
+  const circlePlaces = useCirclePlaces(circle?.cid ?? null, inFront);
+  const unworded: Person[] = others.map((member) => {
     const read = readsSpot(member) ? reads[member.uid] : undefined;
     const liveRead = readsLive(member) ? liveReads[member.uid] : undefined;
     const dot = readsLive(member)
@@ -429,6 +514,9 @@ export default function MapHome() {
     const freshness = byAge !== 'break' && dot?.isLive ? 'live' : byAge;
     const onBreak = freshness === 'break';
     const sees = seesSpot(member) || seesLive(member);
+    const shows = memberShows(member, serverNow);
+    const access: WhereAccess =
+      shows === 'live' || shows === 'spot' || shows === 'goLive' ? 'street' : shows === 'places' ? 'places' : 'none';
     const pending = (seesSpot(member) && read === undefined) || (seesLive(member) && liveRead === undefined);
     return {
       member,
@@ -438,11 +526,48 @@ export default function MapHome() {
       spotMs: onBreak ? null : spotMs,
       loading: sees && spot === null && pending,
       failed: spot === null && !pending && ((read?.failed ?? false) || (liveRead?.failed ?? false)),
-      liveLine: dot && !onBreak ? liveDetail(dot, viewerPausedLine) : null,
+      liveLine: dot && !onBreak && dot.pause !== null ? liveDetail(dot, viewerPausedLine) : null,
+      liveActivity: dot && !onBreak && dot.pause === null ? liveDetail(dot, viewerPausedLine) : null,
+      access,
+      moving: dot?.moving ?? null,
+      speedMps: dot?.speedMps ?? null,
+      where: null,
       slowed: !onBreak && (dot?.slowed ?? false),
       liveUntilMs: onBreak ? null : (dot?.liveUntilMs ?? null),
     };
   });
+  // Where each person is in words, and the viewer's own town to word it from (#1791).
+  const [mapMoved, setMapMoved] = useState(0);
+  const mapRef = useRef<MapRef>(null);
+  const [mapSize, setMapSize] = useState({ width: 0, height: 0 });
+  const whereAsks: WhereAsk[] = [
+    ...(mySpot ? [{ key: VIEWER_KEY, spot: mySpot, moving: false }] : []),
+    ...unworded.flatMap((person) =>
+      person.spot && person.access === 'street'
+        ? [{ key: person.member.uid, spot: person.spot, moving: isMoving(person) }]
+        : [],
+    ),
+  ];
+  const whereNames = useWhereNames(whereAsks, mapRef, mapSize.width, mapSize.height, inFront, mapMoved);
+  const people: Person[] = unworded.map((person) => ({
+    ...person,
+    where:
+      whereLine({
+        access: person.access,
+        spot: person.spot,
+        freshness: person.freshness,
+        moving: person.moving,
+        speedMps: person.speedMps,
+        names: whereNames[person.member.uid] ?? null,
+        places: circlePlaces,
+        atPlaceName: null,
+        viewer: { spot: mySpot, town: whereNames[VIEWER_KEY]?.town ?? null },
+        waiting: person.liveActivity,
+        units,
+        distance: (meters) => formatDistance(meters, units),
+      }) ?? person.liveActivity,
+  }));
+  const showHint = useFirstMapHint(people.some((person) => person.spot !== null));
   const pinned = people.filter((person) => person.spot !== null);
   const mapsPerson = mapsFor === null ? null : (people.find((person) => person.member.uid === mapsFor.uid) ?? null);
 
@@ -476,6 +601,7 @@ export default function MapHome() {
   const ink = String(useCSSVariable('--color-foreground') ?? '');
 
   const camera = useRef<CameraRef>(null);
+  const mapStarted = useMapCanStart(uid);
   const sheet = useRef<BottomSheet>(null);
   const [sheetIndex, setSheetIndex] = useState(1);
   const [areaHeight, setAreaHeight] = useState(0);
@@ -534,7 +660,8 @@ export default function MapHome() {
     latestSpots.current = spotsToFrame;
   });
   useEffect(() => {
-    if (areaHeight === 0) return;
+    // The camera exists only once the map has started; framing waits for it instead of being spent on nothing.
+    if (areaHeight === 0 || !mapStarted) return;
     const step = nextFrameStep(frameState.current, {
       cid: frameFor,
       holders,
@@ -547,7 +674,7 @@ export default function MapHome() {
     const frame = cameraFrame(latestSpots.current.map((entry) => entry.spot), paddingAt(sheetIndex));
     if (frame?.kind === 'fit') camera.current?.fitBounds(frame.bounds, { padding: frame.padding, duration: 600 });
     else if (frame) camera.current?.flyTo({ center: frame.center, zoom: frame.zoom, padding: frame.padding, duration: 600 });
-  }, [frameFor, holders, allRead, waitedFor, areaHeight, paddingAt, sheetIndex]);
+  }, [frameFor, holders, allRead, waitedFor, areaHeight, paddingAt, sheetIndex, mapStarted]);
 
   const goTo = useCallback(
     (spot: LiveSpot) => {
@@ -613,62 +740,78 @@ export default function MapHome() {
 
   return (
     <Screen inTabs scroll={false} className='px-0'>
-      <View testID='map-screen' className='flex-1' onLayout={(event) => setAreaHeight(event.nativeEvent.layout.height)}>
-        <Map
-          style={StyleSheet.absoluteFill}
-          mapStyle={style}
-          logo={false}
-          attribution={false}
-          compass={false}
-          touchPitch={false}
-          onRegionWillChange={(event) => {
-            if (event.nativeEvent.userInteraction) touched.current = frameFor;
-          }}
-          onDidFinishLoadingStyle={() => setStyleLoads((count) => count + 1)}
-        >
-          <Camera ref={camera} initialViewState={{ center: [-98.5, 39.5], zoom: 2.5 }} />
-          {layers.map((layer) => (
-            <Layer key={layer.id} {...layer} />
-          ))}
-          {pinned.map((person) => {
-            const spot = person.spot as LiveSpot;
-            return (
-              <LiveDotPin
-                key={person.member.uid}
-                id={person.member.uid}
-                lngLat={[spot.lon, spot.lat]}
-                lookKey={`${pinsKey}:${pinLook(person)}`}
-                onPress={() => goTo(spot)}
-              >
-                <View accessibilityLabel={pinLabel(person)}>
-                  <PersonAvatar
-                    uid={person.member.uid}
-                    name={person.name}
-                    photo={photos[person.member.uid] ?? null}
-                    freshness={person.freshness}
-                    slowed={person.slowed}
-                    onMap
-                  />
+      <View
+        testID='map-screen'
+        className='flex-1'
+        onLayout={(event) => {
+          const { width, height } = event.nativeEvent.layout;
+          setAreaHeight(height);
+          setMapSize({ width, height });
+        }}
+      >
+        {/* Until the map may start, its land colour stands in, so the screen looks the same a beat earlier. */}
+        {mapStarted ? (
+          <Map
+            ref={mapRef}
+            style={StyleSheet.absoluteFill}
+            mapStyle={style}
+            logo={false}
+            attribution={false}
+            compass={false}
+            touchPitch={false}
+            onRegionWillChange={(event) => {
+              if (event.nativeEvent.userInteraction) touched.current = frameFor;
+            }}
+            onRegionDidChange={() => setMapMoved((count) => count + 1)}
+            onDidFinishLoadingStyle={() => setStyleLoads((count) => count + 1)}
+          >
+            <Camera ref={camera} initialViewState={{ center: [-98.5, 39.5], zoom: 2.5 }} />
+            {layers.map((layer) => (
+              <Layer key={layer.id} {...layer} />
+            ))}
+            <PlacesOnMap places={places} cid={circle?.cid ?? null} pinsKey={pinsKey} />
+            {pinned.map((person) => {
+              const spot = person.spot as LiveSpot;
+              return (
+                <LiveDotPin
+                  key={person.member.uid}
+                  id={person.member.uid}
+                  lngLat={[spot.lon, spot.lat]}
+                  lookKey={`${pinsKey}:${pinLook(person)}`}
+                  onPress={() => goTo(spot)}
+                >
+                  <View accessibilityLabel={pinLabel(person)}>
+                    <PersonAvatar
+                      uid={person.member.uid}
+                      name={person.name}
+                      photo={photos[person.member.uid] ?? null}
+                      freshness={person.freshness}
+                      slowed={person.slowed}
+                      onMap
+                    />
+                  </View>
+                </LiveDotPin>
+              );
+            })}
+            {mySpot ? (
+              <ViewAnnotation key={`me${pinsKey}`} id='me' lngLat={[mySpot.lon, mySpot.lat]}>
+                <View
+                  accessibilityLabel='You'
+                  className='bg-dusk border-popover h-9 w-9 items-center justify-center overflow-hidden rounded-full border-[3px]'
+                >
+                  {/* Your photo in place of Pip, once you've added one (Your account). */}
+                  {myPhoto ? (
+                    <Image source={{ uri: photoUri(myPhoto) }} accessibilityIgnoresInvertColors className='h-full w-full' />
+                  ) : (
+                    <Pip size={26} />
+                  )}
                 </View>
-              </LiveDotPin>
-            );
-          })}
-          {mySpot ? (
-            <ViewAnnotation key={`me${pinsKey}`} id='me' lngLat={[mySpot.lon, mySpot.lat]}>
-              <View
-                accessibilityLabel='You'
-                className='bg-dusk border-popover h-9 w-9 items-center justify-center overflow-hidden rounded-full border-[3px]'
-              >
-                {/* Your photo in place of Pip, once you've added one (Your account). */}
-                {myPhoto ? (
-                  <Image source={{ uri: photoUri(myPhoto) }} accessibilityIgnoresInvertColors className='h-full w-full' />
-                ) : (
-                  <Pip size={26} />
-                )}
-              </View>
-            </ViewAnnotation>
-          ) : null}
-        </Map>
+              </ViewAnnotation>
+            ) : null}
+          </Map>
+        ) : (
+          <View testID='map-waiting' style={[StyleSheet.absoluteFill, { backgroundColor: land }]} />
+        )}
         {__DEV__ ? (
           <Text testID='map-style-loads' style={styles.probe}>
             {`style loads ${styleLoads}, ${scheme}`}
@@ -758,6 +901,11 @@ export default function MapHome() {
                   </Text>
                   {hasCircle ? <Text className='font-sans text-muted-foreground text-sm'>{countLine}</Text> : null}
                 </Pressable>
+                {showHint ? (
+                  <Text testID='map-first-hint' className='font-sans text-muted-foreground pb-1 text-sm'>
+                    Tap someone to see them on the map.
+                  </Text>
+                ) : null}
                 {circles.failed && circles.list.length > 0 ? couldntLoad : null}
               </View>
             }
@@ -802,6 +950,7 @@ export default function MapHome() {
                 onPress={person.spot ? () => goTo(person.spot as LiveSpot) : undefined}
                 onOpenInMaps={person.spot ? () => setMapsFor({ uid: person.member.uid, isOpen: true }) : undefined}
                 liveLine={person.liveLine}
+                whereLine={person.where}
                 onExplainLive={person.slowed ? () => setExplainingSlowed(true) : undefined}
               />
             )}
