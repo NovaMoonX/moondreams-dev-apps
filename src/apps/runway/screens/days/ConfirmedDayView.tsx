@@ -22,7 +22,6 @@ import CoverageHeadline from '@apps/runway/components/CoverageHeadline';
 import DueNow from '@apps/runway/components/DueNow';
 import DuePaid from '@apps/runway/components/DuePaid';
 import { useDueNow } from '@apps/runway/hooks/useDueNow';
-import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
 import { useDeferredLookahead } from '@apps/runway/useDeferredLookahead';
 import RecordLineRow from '@apps/runway/components/RecordLineRow';
 import {
@@ -44,6 +43,7 @@ import RecordScreen from '@apps/runway/screens/days/RecordScreen';
 import {
   selectEffectiveSplit,
   selectIsDayCorrectable,
+  selectProposedRecord,
   selectIsDayRecordsReady,
 } from '@apps/runway/store/selectors/runwaySelectors';
 import { type ListedDay } from '@apps/runway/engine/depositDays';
@@ -72,7 +72,6 @@ function ConfirmedDayView({ day, onWalk }: ConfirmedDayViewProps) {
   const carded = isLivedOn ? dueNow.carded : [];
   const hasPaidToday =
     dueNow.paidToday.bills.length + dueNow.paidToday.costs.length > 0;
-  const { showOnPlan } = useRunwayUrlState();
   const leftStep = useAppSelector((state) =>
     getLeftStep(state.runway.plan?.paydaySteps ?? null, day.dayKey),
   );
@@ -97,6 +96,10 @@ function ConfirmedDayView({ day, onWalk }: ConfirmedDayViewProps) {
     selectEffectiveSplit(state, day.dayKey),
   );
   const title = day.sourceName ?? day.payLineName;
+  const expectedCents = useAppSelector(
+    (state) =>
+      selectProposedRecord(state, day.dayKey)?.payload.expectedCents ?? null,
+  );
   const items = useAppSelector((state) => state.runway.items);
   const billIds = new Set(
     items.filter((item) => item.kind === 'bill').map((item) => item.id),
@@ -136,7 +139,13 @@ function ConfirmedDayView({ day, onWalk }: ConfirmedDayViewProps) {
         {dayLeft}
         {unfunded.length > 0 && (
           <div className='space-y-2'>
-            <SectionDivider label={RECORD_WORDS.shortHeading} />
+            <SectionDivider
+              label={
+                expectedCents !== null && record.arrivedCents >= expectedCents
+                  ? RECORD_WORDS.planNeededMore
+                  : RECORD_WORDS.shortHeading
+              }
+            />
             <ul className='border-border divide-border divide-y rounded-2xl border bg-(--color-card)'>
               {unfunded.map((line) => (
                 <RecordLineRow
@@ -170,13 +179,7 @@ function ConfirmedDayView({ day, onWalk }: ConfirmedDayViewProps) {
               }
               due={
                 !isHolder || dueNow.count === 0 ? null : (
-                  <DueNow
-                    due={dueNow}
-                    today={today}
-                    onOpenBill={(itemId) =>
-                      void showOnPlan('bills', { itemId })
-                    }
-                  />
+                  <DueNow due={dueNow} today={today} />
                 )
               }
             />

@@ -13,7 +13,7 @@ import FormSheet from '@/components/FormSheet';
 import ModalFooterActions from '@/components/ModalFooterActions';
 import RevealChip from '@/components/RevealChip';
 import SearchInput from '@/components/SearchInput';
-import SensitiveValue from '@/components/SensitiveValue';
+import SensitiveValue, { MASK } from '@/components/SensitiveValue';
 import SummaryRow from '@/components/SummaryRow';
 import ValuesEyeButton from '@/components/ValuesEyeButton';
 import { useAuth } from '@/hooks/useAuth';
@@ -74,6 +74,7 @@ import {
   selectResolvedPlan,
   type DraftView,
 } from '@apps/runway/store/selectors/runwaySelectors';
+import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import type { Cents, DateOnly, Stance } from '@apps/runway/types';
 import { isOfflineFailure } from '@apps/runway/utils/offlineText';
 import { getOneTimePayIds } from '@apps/runway/utils/payFrom';
@@ -82,7 +83,8 @@ import {
   describeHeld,
   previewConfirm,
   previewConfirmCover,
-  getPayAwayNote,
+  getPayPlanCents,
+  isPayAwayDrop,
   selectIsPayAway,
 } from '@apps/runway/utils/savedPreview';
 import { formatRange } from '@apps/runway/utils/rangeText';
@@ -104,6 +106,8 @@ interface ConfirmSheetProps {
   stance: Stance;
   /** The amount already answered before the sheet opened. */
   receivedCents?: Cents | null;
+  /** The person typed that amount themselves, so it shows while amounts are hidden. */
+  isReceivedTyped?: boolean;
   arrivedOn?: DateOnly;
   onClose: () => void;
 }
@@ -130,13 +134,14 @@ function ConfirmSheet({
   view,
   stance,
   receivedCents = null,
+  isReceivedTyped = false,
   arrivedOn: openingArrivedOn,
   onClose,
   onConfirmed,
 }: ConfirmSheetProps) {
   const { user } = useAuth();
   const { addToast } = useToast();
-  const { isHidden } = useValuesHidden();
+  const { isHidden, toggle } = useValuesHidden();
   const mask = useMaskedText();
   const isMounted = useRef(true);
   const coverId = useId();
@@ -144,9 +149,6 @@ function ConfirmSheet({
   const { day, draft } = view;
   const today = todayAsUtcDate();
   const balances = useAppSelector(selectBalances);
-  const isPayAway = useAppSelector((state) =>
-    selectIsPayAway(state, day.dayKey, today),
-  );
   // The preview below reads the whole ledger, so any of it changing draws the sheet again.
   const ledger = useAppSelector((state) => state.runway);
   const emojiOf = useRecordedEmojiResolver();
@@ -178,6 +180,10 @@ function ConfirmSheet({
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [retypeCount, setRetypeCount] = useState(0);
+  const [isAmountTyped, setIsAmountTyped] = useState(isReceivedTyped);
+  const [typedLineIds, setTypedLineIds] = useState<ReadonlySet<string>>(
+    new Set(),
+  );
 
   useEffect(() => {
     isMounted.current = true;
@@ -188,6 +194,15 @@ function ConfirmSheet({
 
   const arrivedCents = parseMoneyToCents(formData.amount);
   const hasAmount = arrivedCents !== null && arrivedCents > 0;
+  const isLink = useAppSelector((state) => selectLevel(state) === 'link');
+  const isPayAway = useAppSelector((state) =>
+    selectIsPayAway(state, {
+      dayKey: day.dayKey,
+      dayOn: day.on,
+      arrivedCents: arrivedCents ?? 0,
+      today,
+    }),
+  );
   const arrivedOn = fromDateInputValue(formData.arrivedOn) ?? null;
   const plannedText = isHidden ? null : formatCentsShort(draft.moneyCents);
   const isOneTime = getOneTimePayIds(plan).has(day.payLineId);
@@ -224,6 +239,9 @@ function ConfirmSheet({
     );
   const remainder = hasAmount ? getRemainder(arrivedCents, adjusted) : 0;
   const gap = Math.max(0, -remainder);
+  // A figure filled in for the person stays behind the mask, and nothing around it says how it compares.
+  const isMasked = isHidden && !isAmountTyped && formData.amount !== '';
+  const isAwaitingReveal = isMasked && difference !== 0;
   const toSaveInput = (
     amountCents: Cents,
     on: DateOnly,
@@ -310,7 +328,10 @@ function ConfirmSheet({
         )
       : whole;
   const saved =
-    blocker === null && arrivedCents !== null && arrivedOn !== null
+    blocker === null &&
+    !isAwaitingReveal &&
+    arrivedCents !== null &&
+    arrivedOn !== null
       ? readPreview(
           ledger,
           [day, stance, view.fingerprint, arrivedOn, arrivedCents, edits],
@@ -321,6 +342,28 @@ function ConfirmSheet({
             ),
         )
       : null;
+  const planCents =
+    saved !== null && gap === 0 && difference >= 0
+      ? getPayPlanCents(
+          isLink,
+          isPayAway,
+          freeNowCents,
+          saved.freeAfterCents,
+          saved.held.reduce((sum, entry) => sum + entry.cents, 0),
+        )
+      : 0;
+  const getCoverNote = () => {
+    const afterCents = covering?.freeAfterCents ?? freeNowCents;
+    if (isPayAwayDrop(isPayAway, freeNowCents, afterCents, cover))
+      return CONFIRM_FLOW_WORDS.notInBankShort;
+    const otherCents =
+      cover > 0
+        ? getPayPlanCents(isLink, isPayAway, freeNowCents, afterCents, cover)
+        : 0;
+    return otherCents > 0
+      ? mask(CONFIRM_FLOW_WORDS.payToPlan(formatCents(otherCents), isOneTime))
+      : null;
+  };
   const heldNotes = describeHeld(
     saved?.held ?? [],
     new Set(
@@ -333,6 +376,10 @@ function ConfirmSheet({
 
   const applyCuts = () => {
     setUndoInputs(lineInputs);
+    setTypedLineIds(
+      (current) =>
+        new Set([...current].filter((lineId) => !(lineId in suggestion))),
+    );
     setLineInputs((current) => ({
       ...current,
       ...toInputs(suggestion, lines),
@@ -354,8 +401,10 @@ function ConfirmSheet({
     setIsChoosing(true);
   };
 
-  const setLineInput = (lineId: string, text: string) =>
+  const setLineInput = (lineId: string, text: string) => {
+    setTypedLineIds((current) => new Set([...current, lineId]));
     setLineInputs((current) => ({ ...current, [lineId]: text }));
+  };
 
   const handleConfirm = async () => {
     if (
@@ -434,6 +483,7 @@ function ConfirmSheet({
     setFormData((current) => ({ ...current, ...patch }));
 
   const setAmount = (amount: string) => {
+    setIsAmountTyped(true);
     setField({ amount });
     setCoverChoice(0);
     setUndoInputs(null);
@@ -447,7 +497,7 @@ function ConfirmSheet({
 
   const getFooterNote = () => {
     if (error) return error;
-    if (blocker === null) return null;
+    if (blocker === null || isAwaitingReveal) return null;
     if (blocker.door === null) return blocker.text;
     return (
       <BlockerDoor
@@ -470,7 +520,7 @@ function ConfirmSheet({
   };
 
   const getNotice = () => {
-    if (!hasAmount || difference === 0) return null;
+    if (!hasAmount || difference === 0 || isAwaitingReveal) return null;
     const amount = formatCents(Math.abs(difference));
     if (difference > 0) {
       return (
@@ -525,7 +575,7 @@ function ConfirmSheet({
           key={retypeCount}
           focusOnOpen={retypeCount > 0}
           ways={
-            isAllHere && retypeCount === 0
+            (isAllHere || isMasked) && retypeCount === 0
               ? [
                   {
                     label: CONFIRM_WORDS.different,
@@ -535,7 +585,8 @@ function ConfirmSheet({
               : []
           }
           label={CONFIRM_WORDS.amount}
-          value={formData.amount}
+          value={isMasked ? '' : formData.amount}
+          emptyText={isMasked ? MASK : undefined}
           onChange={setAmount}
           autoFocus={isVarying}
           disabled={isSaving}
@@ -547,7 +598,7 @@ function ConfirmSheet({
         />
         {getNotice()}
       </div>
-      {hasAmount && gap > 0 && (
+      {hasAmount && gap > 0 && !isAwaitingReveal && (
         <ActionSection caption={CONFIRM_FLOW_WORDS.coverCaption}>
           <div className='border-border rounded-2xl border p-3'>
             <CoverCard
@@ -558,12 +609,7 @@ function ConfirmSheet({
               freeCents={room < gap ? room : freeNowCents}
               freeAfterCents={covering?.freeAfterCents ?? freeNowCents}
               freeNowCents={freeNowCents}
-              note={getPayAwayNote(
-                isPayAway,
-                freeNowCents,
-                covering?.freeAfterCents ?? freeNowCents,
-                cover,
-              )}
+              note={getCoverNote()}
               isHidden={isHidden}
               isDisabled={isSaving}
               onCover={() => setCoverChoice(coverable)}
@@ -572,7 +618,7 @@ function ConfirmSheet({
           </div>
         </ActionSection>
       )}
-      {hasAmount && hasCuts && (
+      {!isHidden && hasAmount && hasCuts && (
         <ActionSection caption={CONFIRM_FLOW_WORDS.suggestCaption}>
           {cutsSection}
         </ActionSection>
@@ -593,6 +639,13 @@ function ConfirmSheet({
           <MaskedText>{note}</MaskedText>
         </p>
       ))}
+      {planCents > 0 && (
+        <p className='text-muted-foreground text-sm'>
+          <MaskedText>
+            {CONFIRM_FLOW_WORDS.payToPlan(formatCents(planCents), isOneTime)}
+          </MaskedText>
+        </p>
+      )}
       <FoldedDateField
         label={PAYDAY_WORDS.arrivedOn}
         value={formData.arrivedOn}
@@ -602,6 +655,7 @@ function ConfirmSheet({
         disabled={isSaving}
       />
       {difference !== 0 &&
+        !isAwaitingReveal &&
         (!isNoting && formData.note === '' ? (
           <div>
             <RevealChip onClick={() => setIsNoting(true)}>
@@ -636,16 +690,22 @@ function ConfirmSheet({
           </Button>
         }
         rightActions={
-          <Button
-            type='button'
-            loading={isSaving}
-            disabled={isSaving || blocker !== null}
-            onClick={() => void handleConfirm()}
-          >
-            {isAllHere
-              ? CONFIRM_WORDS.allHere(plannedText)
-              : CONFIRM_WORDS.confirm}
-          </Button>
+          isAwaitingReveal ? (
+            <Button type='button' onClick={toggle}>
+              {CONFIRM_COVER_WORDS.show}
+            </Button>
+          ) : (
+            <Button
+              type='button'
+              loading={isSaving}
+              disabled={isSaving || blocker !== null}
+              onClick={() => void handleConfirm()}
+            >
+              {isAllHere
+                ? CONFIRM_WORDS.allHere(plannedText)
+                : CONFIRM_WORDS.confirm}
+            </Button>
+          )
         }
       />
     </div>
@@ -699,7 +759,7 @@ function ConfirmSheet({
               </div>
             </div>
             <div className='flex flex-wrap gap-2'>
-              {suggested.length > 0 && (
+              {!isHidden && suggested.length > 0 && (
                 <RevealChip onClick={applyCuts}>
                   {CONFIRM_WORDS.lowestFirst}
                 </RevealChip>
@@ -744,9 +804,13 @@ function ConfirmSheet({
                 itemId: original.itemId,
                 name: getLineTitle(original) || 'Bill',
                 emoji: emojiOf(original.emoji, original.itemId),
-                value: Object.hasOwn(lineInputs, line.lineId)
-                  ? lineInputs[line.lineId]
-                  : centsToInputValue(original.cents),
+                value:
+                  isHidden && !typedLineIds.has(line.lineId)
+                    ? ''
+                    : Object.hasOwn(lineInputs, line.lineId)
+                      ? lineInputs[line.lineId]
+                      : centsToInputValue(original.cents),
+                placeholder: isHidden ? MASK : undefined,
                 plannedCents: original.cents,
                 isChanged: line.cents !== original.cents,
                 note: lineNotes[line.lineId] ?? '',

@@ -29,8 +29,6 @@ interface CoverCardProps {
   freeAfterCents: Cents;
   /** Free to Spend as it reads today, which at Link a cover leaves where it is. */
   freeNowCents: Cents;
-  /** The words before the figure, when Free to Spend is not the plain figure ("Without this day's leftover, Free to Spend is"). */
-  freeLead?: string;
   /** Why Free to Spend drops further than the cover, when it needs saying. */
   note?: string | null;
   isHidden: boolean;
@@ -48,7 +46,6 @@ export function CoverCard({
   freeCents,
   freeAfterCents,
   freeNowCents,
-  freeLead = CONFIRM_FLOW_WORDS.coverLead,
   note = null,
   isHidden,
   isDisabled,
@@ -91,32 +88,32 @@ export function CoverCard({
         </RevealChip>
       </div>
     );
-    const isGrown = isHidden
-      ? gapCents > coverCents
-      : coverableCents > coverCents;
-    if (!isGrown) return covered;
+    if (isHidden) {
+      if (gapCents <= coverCents) return covered;
+      return (
+        <div className='space-y-3'>
+          {covered}
+          {showDoor}
+        </div>
+      );
+    }
+    if (coverableCents <= coverCents) return covered;
     return (
       <div className='space-y-3'>
         {covered}
         <p className='text-sm'>
-          {isHidden
-            ? COVER_GROWN_WORDS.grownHidden
-            : COVER_GROWN_WORDS.grown(formatCents(gapCents))}
+          {COVER_GROWN_WORDS.grown(formatCents(gapCents))}
         </p>
-        {isHidden ? (
-          showDoor
-        ) : (
-          <Button
-            id={id}
-            type='button'
-            variant='secondary'
-            className='w-full'
-            disabled={isDisabled}
-            onClick={onCover}
-          >
-            {COVER_GROWN_WORDS.coverMore(formatCents(coverableCents))}
-          </Button>
-        )}
+        <Button
+          id={id}
+          type='button'
+          variant='secondary'
+          className='w-full'
+          disabled={isDisabled}
+          onClick={onCover}
+        >
+          {COVER_GROWN_WORDS.coverMore(formatCents(coverableCents))}
+        </Button>
       </div>
     );
   }
@@ -135,13 +132,20 @@ export function CoverCard({
       </p>
     );
   }
+  const isCapped = freeCents < freeNowCents;
+  const lead =
+    coverableCents === gapCents
+      ? CONFIRM_FLOW_WORDS.canCover
+      : CONFIRM_FLOW_WORDS.canCoverPart;
   return (
     <div className='space-y-3'>
       <p className='text-sm'>
-        {freeLead} <SensitiveValue>{formatCents(freeCents)}</SensitiveValue>
-        {coverableCents === gapCents
-          ? CONFIRM_COVER_WORDS.coverAll
-          : CONFIRM_COVER_WORDS.coverPart}
+        {isCapped ? lead : CONFIRM_FLOW_WORDS.coverLead}{' '}
+        <SensitiveValue>{formatCents(freeCents)}</SensitiveValue>
+        {!isCapped &&
+          (coverableCents === gapCents
+            ? CONFIRM_COVER_WORDS.coverAll
+            : CONFIRM_COVER_WORDS.coverPart)}
       </p>
       <Button
         id={id}

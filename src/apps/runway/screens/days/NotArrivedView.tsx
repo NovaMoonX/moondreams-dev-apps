@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
-import { CalendarX, ChevronRight, Undo2 } from 'lucide-react';
+import { CalendarX, ChevronRight, CircleDashed, Undo2 } from 'lucide-react';
 
 import ModalFooterActions from '@/components/ModalFooterActions';
 import SensitiveValue from '@/components/SensitiveValue';
@@ -25,6 +25,7 @@ import CoverFromPlaces, {
 } from '@apps/runway/components/CoverFromPlaces';
 import CoverFromSheet from '@apps/runway/components/CoverFromSheet';
 import ItemBadge from '@apps/runway/components/ItemBadge';
+import { MaskedText } from '@apps/runway/components/MaskedText';
 import {
   CONFIRM_WORDS,
   COVER_FROM_WORDS,
@@ -91,6 +92,7 @@ interface CoveredRow {
   name: string;
   detail: string;
   isLate: boolean;
+  isPartly: boolean;
 }
 
 // The skipped page can open while the toast's Undo is still live: it takes the toast's place, money and all.
@@ -234,17 +236,31 @@ function NotArrivedView({
       ...getStillSetAside(day, payments, billFacts.sinceByBill)
         .filter(({ id }) => names.has(id))
         .map((entry) => ({ ...entry, coveredBy: 'setAside' as const })),
-      ...due.filter(({ shortCents }) => shortCents === 0),
-    ].map(({ id, dueOn, coveredBy }) => ({
-      key: `${id}_${dueOn}`,
-      name: names.get(id)?.name ?? '',
-      isLate: coveredBy !== 'paid' && isLateDue(id, dueOn),
-      detail: MISSED_PAY_WORDS.coveredBill(
-        formatDateOrdinalUTC(dueOn),
-        coveredBy,
-        coveredBy !== 'paid' && isLateDue(id, dueOn),
+      ...due.filter(
+        ({ shortCents, heldCents }) => shortCents === 0 || heldCents > 0,
       ),
-    }));
+    ].map((entry) => {
+      const { id, dueOn, coveredBy } = entry;
+      const shortCents = 'shortCents' in entry ? entry.shortCents : 0;
+      const heldCents = 'heldCents' in entry ? entry.heldCents : 0;
+      const totalCents =
+        payments[id]?.find((payment) => payment.dueOn === dueOn)?.totalCents ??
+        0;
+      const isLate = coveredBy !== 'paid' && isLateDue(id, dueOn);
+      const isPartHeld = heldCents > 0 && heldCents < totalCents;
+      return {
+        key: `${id}_${dueOn}`,
+        name: names.get(id)?.name ?? '',
+        isLate,
+        isPartly: shortCents > 0,
+        detail: MISSED_PAY_WORDS.coveredBill(
+          formatDateOrdinalUTC(dueOn),
+          coveredBy,
+          isLate,
+          isPartHeld ? formatCentsShort(heldCents) : null,
+        ),
+      };
+    });
   const laterBills = [
     ...new Set(
       lines.flatMap((line) =>
@@ -388,7 +404,14 @@ function NotArrivedView({
               key={row.key}
               className='flex min-h-11 items-center gap-3 px-3 py-2 text-sm'
             >
-              <TickMark variant='soft' />
+              {row.isPartly ? (
+                <CircleDashed
+                  className='text-muted-foreground size-5 shrink-0'
+                  aria-hidden='true'
+                />
+              ) : (
+                <TickMark variant='soft' />
+              )}
               <span className='min-w-0 flex-1'>
                 <span className='block font-medium wrap-break-word'>
                   {row.name}
@@ -401,7 +424,7 @@ function NotArrivedView({
                       : 'text-muted-foreground',
                   )}
                 >
-                  {row.detail}
+                  <MaskedText>{row.detail}</MaskedText>
                 </span>
               </span>
             </li>
@@ -540,7 +563,7 @@ function NotArrivedView({
           <p className='text-muted-foreground text-sm'>
             {need === 0 &&
             outOfReach.length === 0 &&
-            !covered.some((row) => row.isLate)
+            (isSkipped || !covered.some((row) => row.isLate))
               ? MISSED_PAY_WORDS.allCovered(untilText, isSkipped)
               : MISSED_PAY_WORDS.lead(untilText, isSkipped)}
           </p>

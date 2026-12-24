@@ -50,6 +50,7 @@ import {
   SEE_ITEM_WORDS,
 } from '@apps/runway/constants';
 import { SeenItemSheet } from '@apps/runway/components/DraftLine';
+import { getCoveredCents } from '@apps/runway/engine/billCover';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import { getLineTitle } from '@apps/runway/engine/differences';
 import type { CostPayment } from '@apps/runway/engine/horizon';
@@ -211,7 +212,11 @@ function ChecklistBillRow({
       payment.fundedCents > 0 && payment.fundedCents < payment.totalCents;
     if (payment.paid === null && isPartly && !isAskingAmount)
       return [
-        payment.dueOn <= today && hasFreeToSpend && billFacts.isReady
+        (payment.dueOn <= today ||
+          getCoveredCents(billFacts.billCover, line.itemId, payment.dueOn) >
+            0) &&
+        hasFreeToSpend &&
+        billFacts.isReady
           ? getRestWords(payment)
           : setAside,
         getDueText(payment.dueOn, today),
@@ -1058,6 +1063,7 @@ function ChecklistScreen({
                 nextPayOn,
                 context,
               )}
+              hasFreeToSpend={context.freeToSpendCents !== null}
               dayKey={day.dayKey}
               onDone={(isDone) => setDone([line.lineId], isDone)}
             />

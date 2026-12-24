@@ -204,8 +204,14 @@ export function findDepositDays(
   const free = [...days]
     .filter((day) => !linked.has(day.dayKey))
     .sort((a, b) => compareKeys(a.dayKey, b.dayKey));
+  // Money a pending transfer out may account for never claims a day.
+  const held = findPendingMoveHolds([
+    ...new Map(
+      [...purchases, ...waiting].map((purchase) => [purchase.id, purchase]),
+    ).values(),
+  ]);
   const deposits = waiting
-    .filter(isWaitingDeposit)
+    .filter((purchase) => isWaitingDeposit(purchase) && !held.has(purchase.id))
     .sort((a, b) => compareKeys(a.id, b.id));
   const nearest = (deposit: OpenPurchase, reach: number) => {
     const cents = -deposit.amountCents;
