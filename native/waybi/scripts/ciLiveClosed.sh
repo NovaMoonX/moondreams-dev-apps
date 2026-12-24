@@ -2,7 +2,7 @@
 # Live keeps going with Waybi closed (#1805). Nova's partner saw her "20 minutes ago" while she was on Live: the app
 # renewed a 10-minute Live lease, and once Android closed Waybi nothing renewed it. This check runs the app that way:
 #   1. Waybi open: the test person on Live in a circle (.maestro/ci/live-closed.yaml), Live spots arriving.
-#   2. Waybi swiped away from recents, as a person closes it (not a force stop, which Android treats differently),
+#   2. Waybi's task removed from recents, as a swipe does (no swipe works on CI's emulator; not a force stop),
 #      and 13 real minutes of new spots fed to the emulator: Live spots must keep arriving past the old 10 minutes.
 #   3. The phone's clock moved 2 hours on: the tracking service asks the server whether Live is still wanted and
 #      renews it for a day (its liveCheck.renewed counter), then 23 more hours on, past the end of the first day's
@@ -157,28 +157,22 @@ done
 [ $(( ($(host_ms) - $(stream_at)) / 1000 )) -le 60 ] || fail "Live never started with Waybi open (no Live spot in 2 minutes)."
 note "Waybi open: Live spots arriving."
 
-# 2. Swiped away from recents. The service keeps running; the app's screens and their timers are gone.
-# Recents can open with a tip over it ("Select text and images…") that takes the first swipe, so the swipe is tried up
-# to three times, from the middle of Waybi's card to the top, each time checking that Waybi's card is gone. Maestro does
-# the first two swipes (adb's slower `input swipe` never closed the card), and a quick adb fling the last.
+# 2. Closed from recents. The service keeps running; the app's screens and their timers are gone.
+# No swipe closes an app from recents on CI's emulator: adb swipes, flings and Maestro's swipe all left the card in
+# place, on Waybi and on Settings alike (Dec 24 test run). So the check removes Waybi's task from recents with
+# `am stack remove`, the same task removal a swipe asks Android for (logged as "remove-task"). It is not a force stop:
+# the process and the tracking service stay up. Nova's own swipe-away test on a phone covers the real gesture.
 in_recents() { adb shell dumpsys activity recents < /dev/null | grep -q "A=[0-9]*:$PKG"; }
-read -r W H < <(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1 | tr x ' ')
-for try in 1 2 3; do
-  adb shell input keyevent KEYCODE_HOME; sleep 2
-  adb shell input keyevent KEYCODE_APP_SWITCH; sleep 3
-  adb exec-out screencap -p > "$OUT/live-closed-02-recents-$try.png" 2>/dev/null || true
-  if [ "$try" -lt 3 ]; then
-    (cd .maestro/ci && maestro test live-closed-swipe.yaml > "../../$OUT/swipe-$try.log" 2>&1) || note "Maestro's swipe $try didn't finish (swipe-$try.log)."
-  else
-    adb shell input swipe $((W / 2)) $((H * 45 / 100)) $((W / 2)) $((H * 3 / 100)) 120
-  fi
-  sleep 3
-  adb shell input keyevent KEYCODE_HOME; sleep 2
-  in_recents || break
-  note "Waybi's card was still in recents after swipe $try: $(adb shell dumpsys activity recents < /dev/null | grep -E "A=[0-9]*:$PKG" | head -n 2 | tr -s ' ' | tr -d '\r')"
-done
-in_recents && fail "Waybi was still in recents after three swipes."
-note "Waybi swiped away. Process: $(adb shell pidof $PKG | tr -d '\r' || echo none). Service: $(adb shell dumpsys activity services $PKG | grep -c TrackingService) running."
+adb shell input keyevent KEYCODE_HOME; sleep 2
+TASK=$(adb shell dumpsys activity recents < /dev/null | grep -E "A=[0-9]*:$PKG" | head -n 1 | grep -oE 'Task\{[0-9a-f]+ #[0-9]+' | grep -oE '[0-9]+$')
+[ -n "$TASK" ] || fail "Waybi wasn't in recents to close."
+PID_BEFORE=$(adb shell pidof $PKG < /dev/null | tr -d '\r')
+adb shell am stack remove "$TASK" < /dev/null
+sleep 5
+in_recents && fail "Waybi's task was still in recents after removing it: $(adb shell dumpsys activity recents < /dev/null | grep -E "A=[0-9]*:$PKG" | head -n 2 | tr -s ' ' | tr -d '\r')"
+ACTIVITIES=$(adb shell dumpsys activity activities < /dev/null | grep -cE "ActivityRecord\{[^}]* $PKG/" || true)
+note "Waybi's task $TASK removed from recents. Process $PID_BEFORE before, $(adb shell pidof $PKG < /dev/null | tr -d '\r' || echo none) after. Waybi screens left: $ACTIVITIES. Service: $(adb shell dumpsys activity services $PKG < /dev/null | grep -c TrackingService) running."
+[ "$ACTIVITIES" -eq 0 ] || note "Waybi's screen was still there 5 seconds after its task was removed."
 adb exec-out screencap -p > "$OUT/live-closed-03-closed.png" 2>/dev/null || true
 watch_live 780 "Closed"
 
