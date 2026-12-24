@@ -32,12 +32,12 @@ import {
 // History screen it doesn't move (a tap opens the full screen); full screen it pans and zooms, a tap on a route picks
 // that trip, and the picked trip's start and end times sit at its ends.
 
-/** The route colours, in order (dayMap.ts ROUTE_COLORS). Green is kept for Live, so it isn't one of them. */
+/** The route colours, in order (dayMap.ts ROUTE_COLORS): four hues set apart in global.css, none of them Live's green. */
 const COLOR_VARS = [
-  '--color-primary',
-  '--color-fig',
-  '--color-warning',
-  '--color-dusk',
+  '--color-route-1',
+  '--color-route-2',
+  '--color-route-3',
+  '--color-route-4',
 ] as const;
 const EDGE = 40;
 

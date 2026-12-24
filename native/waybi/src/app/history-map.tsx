@@ -29,7 +29,7 @@ import { useNamedPlaces, useNow, useStoredDay } from '@/history/days';
 // fade so routes on the same road stay clear. Only your own day: the copy others read has no routes.
 
 const LIST_HEIGHT = 150;
-const COLOR_CLASSES = ['bg-primary', 'bg-fig', 'bg-warning', 'bg-dusk'];
+const COLOR_CLASSES = ['bg-route-1', 'bg-route-2', 'bg-route-3', 'bg-route-4'];
 
 export default function HistoryMap() {
   const { user } = useAuth();
