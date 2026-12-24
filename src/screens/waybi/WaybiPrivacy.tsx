@@ -10,8 +10,9 @@ import { WAYBI_POLICY_DATE, WAYBI_SUPPORT_EMAIL } from './waybiContent';
 // WAYBI_POLICY_DATE too (.claude/rules/waybi.md). Places' data and address search (Geoapify, through our server,
 // with the typed text and an area rounded to about 11 km or a spot to about 110 m) are on main (#1685) and now have
 // their screens (#1692), so their lines are below; the Live level's data (#1682) gets its lines with its screen PR.
-// Leaving a circle and deleting your account each ask what happens to your places there (#1695, #1774), and those
-// PRs change the Keeping and deleting lines here and on the deletion page. Lines waiting on their
+// The street lookup also names where someone is on the map's list (#1791). Leaving a circle and deleting your account
+// each ask what happens to your places there (#1695, #1774), and those PRs change the Keeping and deleting lines here
+// and on the deletion page. Lines waiting on their
 // PR: arrive and leave notes (#1604), the map from OpenFreeMap (#1653: it gets the IP address and the map area on screen, never the location),
 // notifications through Firebase and Apple, and Delete account (#1660, which this page and the deletion page already
 // describe). The 30-day path cleanup is on main (#1689, pruneWaybiPoints runs daily), so the path lines say 30 days.
@@ -134,8 +135,15 @@ export default function WaybiPrivacy() {
           </li>
           <li>
             <strong>Geoapify</strong> finds the address you type when you add a
-            place. Waybi&apos;s server sends it the words you typed and a rough
-            area, never your account.
+            place, and names the street near a spot, so the people who can see
+            where you are read &quot;Near 2nd Street&quot; when the map on their
+            phone has no name there. Waybi&apos;s server sends it the words you
+            typed and a rough area, or the spot rounded to about 360 feet, never
+            who you are.{' '}
+            <a href='https://www.geoapify.com/privacy-policy/'>
+              Geoapify&apos;s privacy policy
+            </a>
+            .
           </li>
         </DocList>
       </DocSection>
