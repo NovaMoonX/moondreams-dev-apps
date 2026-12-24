@@ -10,6 +10,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { cn } from './cn';
 import { FOOTER_GAP, StickyFooter } from './StickyFooter';
 
+/** Room between the end of the content and a footer's top, on top of the footer's own top padding. */
+const CONTENT_GAP = 24;
+
 export type ScreenProps = {
   children: ReactNode;
   /** Scrolls, and scrolls the focused field above the keyboard (and above the footer). Default true. */
@@ -61,8 +64,9 @@ export function Screen({ children, scroll = true, footer, className, inTabs = fa
     () => ({ raise: scroll ? raise : null, keyboardHeight, note: __DEV__ ? setProbe : undefined }),
     [scroll, raise, keyboardHeight],
   );
-  // With a footer, the content ends where the footer starts; without one, above the home indicator or the tab bar.
-  const endPadding = footer ? footerHeight : inTabs ? 0 : insets.bottom;
+  // With a footer, the content ends a clear gap above it, so the last row never runs into the buttons (owner, Dec 23);
+  // without one, above the home indicator or the tab bar.
+  const endPadding = footer ? footerHeight + CONTENT_GAP : inTabs ? 0 : insets.bottom;
   const sides = { paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right };
   // The end padding sits on the content: keyboard-controller's KeyboardAvoidingView sets its own paddingBottom.
   const content = (

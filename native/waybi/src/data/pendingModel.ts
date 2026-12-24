@@ -1,0 +1,69 @@
+// A level change or a break made with no signal, kept on the phone until the server has it (#1832). Without this,
+// the database keeps the change only in memory: if Waybi closes first, it is lost, and the circle goes on seeing the
+// person as before. Pure, with no imports, so scripts/checkPending.mjs runs it on a fixed clock.
+
+type Level = 'stream' | 'live' | 'places' | 'nothing';
+
+/** One waiting change for one circle. A break ending with **I'm back** waits as `breakUntil: null`. */
+export type Pending =
+  | { cid: string; field: 'level'; value: Level; was: Level; atMs: number }
+  | { cid: string; field: 'breakUntil'; value: number | null; was: number | null; atMs: number };
+
+/** What the server holds for the person in that circle, or null when they're no longer in it. */
+export type ServerMember = { level: Level; breakUntil: number | null } | null;
+
+/** Waiting changes, by circle and field: only the newest pick for each counts. */
+export type PendingSet = Record<string, Pending>;
+
+export const pendingKey = (p: Pick<Pending, 'cid' | 'field'>) => `${p.cid}:${p.field}`;
+
+/** Adds a pick, replacing any earlier one for the same circle and field. `was` stays the first one's: the server's. */
+export function addPending(all: PendingSet, pick: Pending): PendingSet {
+  const before = all[pendingKey(pick)];
+  const was = before ? before.was : pick.was;
+  return { ...all, [pendingKey(pick)]: { ...pick, was } as Pending };
+}
+
+/** Takes a pick off once the server has it, unless a newer pick for the same circle and field came meanwhile. */
+export function removeIfSame(all: PendingSet, sent: Pending): PendingSet {
+  const now = all[pendingKey(sent)];
+  if (!now || now.atMs !== sent.atMs) return all;
+  const { [pendingKey(sent)]: _, ...rest } = all;
+  return rest;
+}
+
+const SHARES: Record<Level, number> = { stream: 3, live: 2, places: 1, nothing: 0 };
+
+const breakRunning = (until: number | null, nowMs: number) => until !== null && until > nowMs;
+
+/** Whether `a` shows the circle less than `b`. */
+function sharesLess(p: Pending, a: Level | number | null, b: Level | number | null, nowMs: number): boolean {
+  if (p.field === 'level') return SHARES[a as Level] < SHARES[b as Level];
+  return breakRunning(a as number | null, nowMs) && !breakRunning(b as number | null, nowMs);
+}
+
+/** Whether a waiting pick shows the circle less than what it has now: uploads wait for these to go first. */
+export function holdsUploads(p: Pending, nowMs: number): boolean {
+  return sharesLess(p, p.value, p.was, nowMs);
+}
+
+export type Decision = 'send' | 'drop';
+
+/**
+ * What to do with a waiting pick once there's a signal:
+ * - Not in the circle any more: drop it.
+ * - A break that has already ended doesn't start again; one partly over keeps its real end time (it's sent as is).
+ * - Already what the server holds: drop it.
+ * - Changed on another phone since the pick: the newer one isn't known, so whichever shows the circle less wins.
+ */
+export function decide(p: Pending, server: ServerMember, nowMs: number): Decision {
+  if (server === null) return 'drop';
+  if (p.field === 'breakUntil' && p.value !== null && p.value <= nowMs) return 'drop';
+  const there = p.field === 'level' ? server.level : server.breakUntil;
+  if (there === p.value) return 'drop';
+  // An "I'm back" whose break has ended on its own meanwhile has nothing left to end.
+  if (p.field === 'breakUntil' && p.value === null && !breakRunning(server.breakUntil, nowMs)) return 'drop';
+  const changedElsewhere = there !== p.was;
+  if (!changedElsewhere) return 'send';
+  return sharesLess(p, p.value, there, nowMs) ? 'send' : 'drop';
+}
