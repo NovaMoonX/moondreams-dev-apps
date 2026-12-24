@@ -22,11 +22,6 @@ permissions:
 concurrency:
   group: mobile-qa-${{ github.head_ref }}
   cancel-in-progress: true
-env:
-  # The limit the check stays under: the job fails past it, and the summary reports the time each part took. A PR with
-  # the all-screens label gets 70: with the renderer that draws pins (#1779) every screen in light takes about 11
-  # minutes on top of the build and the flows, and #1780's all-screens runs ran out of time at 40.
-  LIMIT_MINUTES: ${{ contains(github.event.pull_request.labels.*.name, 'all-screens') && 70 || 40 }}
 jobs:
   changes:
     runs-on: ubuntu-latest
@@ -81,12 +76,13 @@ jobs:
         part: [core, screens, live]
     name: waybi-android-flows (${{ matrix.part }})
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ (matrix.part == 'screens' && contains(github.event.pull_request.labels.*.name, 'all-screens') && 70) || (matrix.part == 'live' && 50) || 40 }}
+    timeout-minutes: ${{ (matrix.part == 'screens' && (contains(github.event.pull_request.labels.*.name, 'all-screens') || needs.changes.outputs.screens != '') && 70) || (matrix.part == 'live' && 50) || 40 }}
     env:
       PART: ${{ matrix.part }}
-      # The limit each part stays under: 40 minutes, 70 for the screens part with all-screens (Nova, Dec 23), 50 for
+      # The limit each part stays under: 40 minutes, 70 for the screens part with all-screens or a changed screens flow (Nova, Dec 23; since #1780
+      # each changed screen runs four times), 50 for
       # Live with Waybi closed, which has 13 real minutes with Waybi closed in it.
-      LIMIT_MINUTES: ${{ (matrix.part == 'screens' && contains(github.event.pull_request.labels.*.name, 'all-screens') && 70) || (matrix.part == 'live' && 50) || 40 }}
+      LIMIT_MINUTES: ${{ (matrix.part == 'screens' && (contains(github.event.pull_request.labels.*.name, 'all-screens') || needs.changes.outputs.screens != '') && 70) || (matrix.part == 'live' && 50) || 40 }}
       # Whether this part has anything to run. Pushes to main only build, in the core part.
       RUN: ${{ (matrix.part == 'core') || (github.event_name == 'pull_request' && ((matrix.part == 'screens' && (contains(github.event.pull_request.labels.*.name, 'all-screens') || needs.changes.outputs.screens != '')) || (matrix.part == 'live' && (needs.changes.outputs.live == 'true' || contains(github.event.pull_request.labels.*.name, 'live-closed'))))) }}
     defaults:
