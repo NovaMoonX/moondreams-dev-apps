@@ -1,4 +1,5 @@
 # Your places: each of yours with the circles that hear about it, and the sheet for one of them.
+# Lists the places in the test data, which every pass after the first gets back as saved (ciFlows.sh, #1836).
 appId: dev.moondreams.waybi
 ---
 - runFlow: lib/start.yaml
