@@ -30,6 +30,18 @@ appId: dev.moondreams.waybi
       - takeScreenshot: 01-places-search
       - hideKeyboard
       - eraseText: 3
+# Searching brought the search box to the top, so Add a place scrolled off; it comes back once the keyboard closes.
+- extendedWaitUntil:
+    visible:
+      id: add-place
+    timeout: 5000
+- runFlow:
+    when:
+      notVisible:
+        id: add-place
+    commands:
+      - swipe:
+          direction: DOWN
 - tapOn:
     id: add-place
 - extendedWaitUntil:
