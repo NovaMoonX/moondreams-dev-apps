@@ -84,20 +84,25 @@ function PaidAmountSheet({
         ? [sentences.join(', and ')]
         : sentences
     ).map((line) => (line.endsWith('.') ? line : `${line}.`));
-    if (cardName !== null)
+    const staysText =
+      leftCents === 0
+        ? null
+        : PAID_AMOUNT_WORDS.stays(formatCents(leftCents), payment.keeperName);
+    if (cardName !== null) {
+      const rest =
+        lines.length > 0 || staysText === null ? lines : [`${staysText}.`];
       return (
         <InlineNotice tone='info'>
-          {lines.length > 0
-            ? [`${CARD_WORDS.chargedTo(cardName)}.`, ...lines].join(' ')
+          {rest.length > 0
+            ? [`${CARD_WORDS.chargedTo(cardName)}.`, ...rest].join(' ')
             : CARD_WORDS.chargedTo(cardName)}
         </InlineNotice>
       );
+    }
     if (lines.length > 0)
       return <InlineNotice tone='warning'>{lines.join(' ')}</InlineNotice>;
-    return leftCents === 0 ? null : (
-      <InlineNotice tone='info'>
-        {PAID_AMOUNT_WORDS.stays(formatCents(leftCents), payment.keeperName)}
-      </InlineNotice>
+    return staysText === null ? null : (
+      <InlineNotice tone='info'>{staysText}</InlineNotice>
     );
   };
 
