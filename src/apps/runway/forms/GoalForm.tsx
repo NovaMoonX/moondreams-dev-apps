@@ -428,17 +428,21 @@ function GoalFormBody({
     formData.date === null ||
     (date !== null && date >= today && date <= lastDate);
   const leftCents = Math.max(0, (targetCents ?? 0) - currentCents);
+  // Building decades of income days is slow, so it waits for the date to change.
+  const paceDays = useMemo(
+    () =>
+      date === null || !isDateAnswered
+        ? comingDays
+        : extendComingDays(comingDays, planItems, planVersions, today, [date]),
+    [comingDays, planItems, planVersions, today, date, isDateAnswered],
+  );
   const getSuggestion = (data: FundingFormData) => {
-    if (date === null || leftCents === 0) return null;
+    if (date === null || !isDateAnswered || leftCents === 0) return null;
     if (data.often === 'none') return null;
     if (data.often === 'paycheck') {
-      const count = extendComingDays(
-        comingDays,
-        planItems,
-        planVersions,
-        today,
-        [date],
-      ).filter((day) => day.on >= today && day.on <= date).length;
+      const count = paceDays.filter(
+        (day) => day.on >= today && day.on <= date,
+      ).length;
       return data.mode === 'exact' && count > 0
         ? {
             cents: Math.ceil(leftCents / count),

@@ -24,6 +24,7 @@ import type {
   EnvelopeSealed,
   FundingRule,
   GoalSealed,
+  Hourly,
   MoneyRange,
   OpenVersion,
   PlanItemDoc,
@@ -94,6 +95,17 @@ const toUpcoming = (schedule: Schedule, today: DateOnly): Schedule => {
   return { ...schedule, anchor: next ?? anchor };
 };
 
+/** The setup calculator's hours as a pay keeps them; only a pay that varies was worked out from them. */
+const toPayHourly = ({ payKind, hours }: SetupAnswers): Hourly | null =>
+  payKind !== 'varies' || !hours?.often
+    ? null
+    : {
+        rateCents: hours.rateCents,
+        minutesLow: Math.round(hours.lowHours * 60),
+        minutesHigh: Math.round(hours.highHours * 60),
+        keepPercent: hours.keepPercent,
+      };
+
 const toIncomes = (
   answers: SetupAnswers,
   today: DateOnly,
@@ -102,12 +114,13 @@ const toIncomes = (
   const payName = answers.payName.trim();
   const finish = (value: CreateIncomeInput) => {
     const upcoming = toUpcoming(value.schedule, today);
-    return {
+    return settleHourly({
       ...value,
       schedule: upcoming,
       startDate: upcoming.anchor ?? today,
-    };
+    });
   };
+  const hourly = toPayHourly(answers);
   const fromCarried = carried.incomes
     .map(({ id, value }, index) => ({
       id,
@@ -119,6 +132,7 @@ const toIncomes = (
               amount: pay ?? value.amount,
               schedule: schedule ?? value.schedule,
               accountId: payAccountId ?? value.accountId,
+              hourly: hourly ?? value.hourly ?? null,
             }
           : value,
       ),
@@ -143,6 +157,7 @@ const toIncomes = (
         stanceOverride: null,
         accountId: payAccountId,
         isKeptFree: null,
+        hourly,
         schedule,
         ending: { onDate: null, afterCount: null },
         startDate: schedule.anchor,
