@@ -37,6 +37,7 @@ import {
 import type { SharingLevel } from '@/data/sharing';
 import { readMyPlaces, watchMyPlaces } from '@/data/places';
 import { useShowError } from '@/debug/DebugDetails';
+import { NotSentYet } from '@/circles/NotSentYet';
 import { LeaveWithPlacesSheet, type PlacesChoice } from '@/places/LeaveChoice';
 import {
   leavePlacesWrites,
@@ -86,7 +87,7 @@ export default function CircleScreen() {
   }, [error, showError]);
 
   const pick = (level: SharingLevel) =>
-    setMyLevel(uid, cid, level).catch((failure: unknown) =>
+    setMyLevel(uid, cid, level, mine?.level ?? level).catch((failure: unknown) =>
       showError(`Couldn't change what ${name} sees. Try again.`, failure),
     );
 
@@ -186,6 +187,7 @@ export default function CircleScreen() {
         <>
           <GroupHeading>{`What ${name} can see`}</GroupHeading>
           <LevelPicker value={mine.level} onChange={pick} circleName={name} />
+          <NotSentYet uid={uid} cid={cid} />
           <SeesLink cid={cid} name={name} me={mine ?? null} />
         </>
       ) : null}

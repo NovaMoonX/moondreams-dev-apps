@@ -1,7 +1,7 @@
 import { Button, Screen, useToast } from '@moondreams/native-ui';
 import { router, useLocalSearchParams } from 'expo-router';
 import { ChevronRight, Info } from 'lucide-react-native';
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { Platform, Pressable, Text, View } from 'react-native';
 import { useCSSVariable } from 'uniwind';
 
@@ -9,6 +9,7 @@ import { useAuth } from '@/auth/AuthProvider';
 import { alsoElsewhereLine, breakUntilLine, stillSeesLine } from '@/circles/breakCopy';
 import { BackButton, Copy, goBack, GroupHeading, useAndroidBack } from '@/circles/parts';
 import { LevelPicker } from '@/circles/LevelPicker';
+import { NotSentYet } from '@/circles/NotSentYet';
 import {
   changeLevel,
   startBreak,
@@ -18,7 +19,7 @@ import {
   useOtherCircles,
 } from '@/circles/useCircleSees';
 import { type BreakChoice, onBreak } from '@/data/breakTimes';
-import { OFFLINE_LINE, OfflineError, peopleLine, useCircle, useMyCircleIds } from '@/data/circles';
+import { peopleLine, useCircle, useMyCircleIds } from '@/data/circles';
 import type { SharingLevel } from '@/data/sharing';
 import { useShowError } from '@/debug/DebugDetails';
 import { liveBatteryNote } from '@/live/liveCopy';
@@ -47,7 +48,6 @@ export default function CircleSeesScreen() {
   const showError = useShowError();
   const { addToast } = useToast();
   const muted = String(useCSSVariable('--color-muted-foreground') ?? '');
-  const [busy, setBusy] = useState(false);
   const name = meta?.name ?? '';
   const mine = members?.find((member) => member.uid === uid) ?? null;
   // A break or a Go Live ending by itself redraws the screen, here and in the other circles' line.
@@ -71,29 +71,21 @@ export default function CircleSeesScreen() {
     if (othersError) showError("Couldn't read your other circles. Try again.", othersError);
   }, [othersError, showError]);
 
-  const write = async (run: () => Promise<void>, failed: string) => {
-    setBusy(true);
-    try {
-      await run();
-      refreshNow();
-    } catch (failure) {
-      showError(failure instanceof OfflineError ? OFFLINE_LINE : failed, failure);
-    } finally {
-      setBusy(false);
-    }
+  // The change shows at once and, with no signal, waits on the phone (**Not sent yet** under the choice). The promise
+  // only says whether the server took it, so nothing here waits on it; a refusal says so.
+  const write = (run: () => Promise<void>, failed: string) => {
+    refreshNow();
+    run().catch((failure: unknown) => showError(failed, failure));
   };
 
   const pick = (level: SharingLevel) => {
     if (level === mine?.level) return;
-    void write(async () => {
-      await changeLevel(uid, cid, level);
-      if (level === 'stream')
-        addToast({ title: liveBatteryNote(Platform.OS === 'ios' ? 'ios' : 'android'), type: 'info' });
-    }, `Couldn't change what ${name} sees. Try again.`);
+    if (level === 'stream') addToast({ title: liveBatteryNote(Platform.OS === 'ios' ? 'ios' : 'android'), type: 'info' });
+    write(() => changeLevel(uid, cid, level, mine?.level ?? level), `Couldn't change what ${name} sees. Try again.`);
   };
 
   const takeBreakFor = (choice: BreakChoice) =>
-    void write(() => startBreak(cid, uid, choice), `Couldn't start your break from ${name}. Try again.`);
+    write(() => startBreak(cid, uid, choice, mine?.breakUntil ?? null), `Couldn't start your break from ${name}. Try again.`);
 
   // The server grants a spot from any circle two people share, so only people in no other sharing circle with the
   // person see **Taking a break**; the line names the others.
@@ -125,6 +117,7 @@ export default function CircleSeesScreen() {
           <>
             <GroupHeading>{`What ${name} can see`}</GroupHeading>
             <LevelPicker value={mine.level} onChange={pick} circleName={name} />
+            <NotSentYet uid={uid} cid={cid} />
 
             {breakUntil !== null ? (
               <>
@@ -136,8 +129,7 @@ export default function CircleSeesScreen() {
                   <Button
                     testID='break-end'
                     size='full'
-                    loading={busy}
-                    onPress={() => void write(() => stopBreak(cid, uid), `Couldn't end your break. Try again.`)}
+                    onPress={() => write(() => stopBreak(cid, uid, mine?.breakUntil ?? null), `Couldn't end your break. Try again.`)}
                   >
                     I&apos;m back
                   </Button>
@@ -154,7 +146,6 @@ export default function CircleSeesScreen() {
                       variant='outline'
                       size='sm'
                       className='min-w-0 flex-1 px-1'
-                      disabled={busy}
                       onPress={() => takeBreakFor(item.choice)}
                     >
                       {item.label}

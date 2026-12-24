@@ -1,8 +1,7 @@
-import { getDatabase, onValue, ref } from '@react-native-firebase/database';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { type BreakChoice, breakEnd, memberChangesAt, nextLocalMorning } from '@/data/breakTimes';
-import { OfflineError, setMyLevel } from '@/data/circles';
+import { setMyLevel } from '@/data/circles';
 import { endBreak, takeBreak } from '@/data/levels';
 import { watchMyPlaces, watchMyQuietPlaces } from '@/data/places';
 import { type CircleMember, type SharingLevel, watchCircleMembers, watchCircleMeta } from '@/data/sharing';
@@ -107,63 +106,19 @@ export function useNowUntil(members: (CircleMember | null)[]): [number, () => vo
   return [nowMs, refresh];
 }
 
-const CONNECT_WAIT_MS = 5_000;
-const WRITE_WAIT_MS = 15_000;
+// With no signal, these are kept on the phone until the server has them (#1832, src/data/pendingChoices.ts), and the
+// screen says **Not sent yet** meanwhile. Each promise settles once the server has the change, and rejects only if
+// the server refuses it, so the screen doesn't wait on them.
 
-/**
- * Runs `write` only once the phone is connected to the database, and gives up with an `OfflineError` when it isn't
- * within a few seconds or the write goes unconfirmed for a while, so the screen's buttons never stay waiting offline.
- * The same pattern as `leaveCircle` in src/data/circles.ts (whose helpers that file keeps to itself).
- */
-async function whileConnected(write: () => Promise<void>, what: string): Promise<void> {
-  await new Promise<void>((resolve, reject) => {
-    let settled = false;
-    let stop = () => {};
-    const settle = (finish: () => void) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      stop();
-      finish();
-    };
-    const timer = setTimeout(
-      () => settle(() => reject(new OfflineError(`Not connected to the database after ${CONNECT_WAIT_MS / 1000} s`))),
-      CONNECT_WAIT_MS,
-    );
-    stop = onValue(ref(getDatabase(), '.info/connected'), (snapshot) => {
-      if (snapshot.val() === true) settle(resolve);
-    });
-    if (settled) stop();
-  });
-  await new Promise<void>((resolve, reject) => {
-    const timer = setTimeout(
-      () => reject(new OfflineError(`${what} wasn't confirmed within ${WRITE_WAIT_MS / 1000} s`)),
-      WRITE_WAIT_MS,
-    );
-    write().then(
-      () => {
-        clearTimeout(timer);
-        resolve();
-      },
-      (error: unknown) => {
-        clearTimeout(timer);
-        reject(error);
-      },
-    );
-  });
+/** Changes what `cid` sees of the person. `was` is what it saw before. */
+export const changeLevel = (uid: string, cid: string, level: SharingLevel, was: SharingLevel) =>
+  setMyLevel(uid, cid, level, was);
+
+/** Takes a break from `cid` for the picked time, counted from now (`breakEnd`). `was` is the break it had, if any. */
+export function startBreak(cid: string, uid: string, choice: BreakChoice, was: number | null): Promise<void> {
+  const now = Date.now();
+  return takeBreak(cid, uid, breakEnd(choice, now, nextLocalMorning(now)), was);
 }
 
-/** Changes what `cid` sees of the person; refused offline. */
-export const changeLevel = (uid: string, cid: string, level: SharingLevel) =>
-  whileConnected(() => setMyLevel(uid, cid, level), 'Changing what the circle sees');
-
-/** Takes a break from `cid` for the picked time, counted from now (`breakEnd`); refused offline. */
-export function startBreak(cid: string, uid: string, choice: BreakChoice): Promise<void> {
-  return whileConnected(() => {
-    const now = Date.now();
-    return takeBreak(cid, uid, breakEnd(choice, now, nextLocalMorning(now)));
-  }, 'Taking a break');
-}
-
-/** **I'm back**: ends the break from `cid` now; refused offline. */
-export const stopBreak = (cid: string, uid: string) => whileConnected(() => endBreak(cid, uid), 'Ending the break');
+/** **I'm back**: ends the break from `cid` now. */
+export const stopBreak = (cid: string, uid: string, was: number | null) => endBreak(cid, uid, was);
