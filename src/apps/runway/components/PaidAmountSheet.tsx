@@ -87,7 +87,10 @@ function PaidAmountSheet({
     const staysText =
       leftCents === 0
         ? null
-        : PAID_AMOUNT_WORDS.stays(formatCents(leftCents), payment.keeperName);
+        : PAID_AMOUNT_WORDS.stays(
+            formatCentsShort(leftCents),
+            payment.keeperName,
+          );
     if (cardName !== null) {
       const rest =
         lines.length > 0 || staysText === null ? lines : [`${staysText}.`];
