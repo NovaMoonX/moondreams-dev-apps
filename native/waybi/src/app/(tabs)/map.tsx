@@ -569,6 +569,20 @@ export default function MapHome() {
   }));
   const showHint = useFirstMapHint(people.some((person) => person.spot !== null));
   const pinned = people.filter((person) => person.spot !== null);
+  // Where every pin stands, so a place's picture steps aside for the person in it (PlacesOnMap).
+  const pinSpotsKey = [mySpot, ...pinned.map((person) => person.spot)]
+    .flatMap((spot) => (spot ? [`${spot.lat},${spot.lon}`] : []))
+    .join(';');
+  const pinSpots = useMemo(
+    () =>
+      pinSpotsKey === ''
+        ? []
+        : pinSpotsKey.split(';').map((pair) => {
+            const [lat, lng] = pair.split(',').map(Number);
+            return { lat, lng };
+          }),
+    [pinSpotsKey],
+  );
   const mapsPerson = mapsFor === null ? null : (people.find((person) => person.member.uid === mapsFor.uid) ?? null);
 
   // The next moment anything on show changes: a spot's age or freshness, a break ending, or a spot read after it.
@@ -769,7 +783,7 @@ export default function MapHome() {
             {layers.map((layer) => (
               <Layer key={layer.id} {...layer} />
             ))}
-            <PlacesOnMap places={places} cid={circle?.cid ?? null} pinsKey={pinsKey} />
+            <PlacesOnMap places={places} cid={circle?.cid ?? null} pinsKey={pinsKey} people={pinSpots} />
             {pinned.map((person) => {
               const spot = person.spot as LiveSpot;
               return (

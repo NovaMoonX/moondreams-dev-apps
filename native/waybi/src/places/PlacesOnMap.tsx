@@ -12,7 +12,7 @@ import { FIRST_LABEL_LAYER } from '@/map/style';
 
 import { PlaceIcon } from './parts';
 import { circlePolygon } from './PlaceMap';
-import type { VisiblePlace } from './placeModel';
+import { placesWithSomeoneIn, type Spot, type VisiblePlace } from './placeModel';
 
 /**
  * Places drawn on the main map: the picked circle's places (the person's own among them), each as its ring with its
@@ -23,12 +23,15 @@ export function PlacesOnMap({
   places,
   cid,
   pinsKey,
+  people,
 }: {
   places: VisiblePlace[];
   /** The circle the map shows; null shows only the person's own places. */
   cid: string | null;
   /** The map's key suffix that redraws pins after a style reload on Android, where they are pictures in the style. */
   pinsKey: string;
+  /** Where the pins on the map are, the person's own among them: a place with someone in it shows only its ring. */
+  people: Spot[];
 }) {
   const primary = String(useCSSVariable('--color-primary') ?? '');
   const shown = useMemo(
@@ -38,6 +41,7 @@ export function PlacesOnMap({
         : places.filter((place) => place.circleIds.includes(cid)),
     [places, cid],
   );
+  const occupied = useMemo(() => placesWithSomeoneIn(shown, people), [shown, people]);
   const rings = useMemo<GeoJSON.FeatureCollection>(
     () => ({
       type: 'FeatureCollection',
@@ -67,7 +71,7 @@ export function PlacesOnMap({
           }}
         />
       </GeoJSONSource>
-      {shown.map((place) => (
+      {shown.filter((place) => !occupied.has(place.key)).map((place) => (
         <ViewAnnotation
           key={`place:${place.key}${pinsKey}`}
           id={`place:${place.key}`}

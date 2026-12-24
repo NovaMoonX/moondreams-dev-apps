@@ -277,6 +277,17 @@ export function distanceM(a: Spot, b: Spot): number {
   return 2 * EARTH_RADIUS_M * Math.asin(Math.min(1, Math.sqrt(h)));
 }
 
+/**
+ * The places someone on the map is inside, by key. The main map leaves those places' pictures out and keeps their
+ * rings: a person's pin and a place's picture on one spot drew one over the other, and on a folded Fold 8 the place's
+ * picture hid the person's own pin (Dec 24 Fold pictures). The person's pin stands for both while they're there.
+ */
+export const placesWithSomeoneIn = (
+  places: (PlaceFields & { key: string })[],
+  spots: Spot[],
+): Set<string> =>
+  new Set(places.filter((place) => spots.some((spot) => distanceM(spot, place) <= place.radiusM)).map((place) => place.key));
+
 /** The places a spot is inside, the nearest centre first: what "already a place here" offers. */
 export const placesAt = <T extends PlaceFields>(spot: Spot, places: T[]): T[] =>
   places

@@ -11,6 +11,7 @@ import {
   mergePlaces,
   ownPlacesIn,
   placesAt,
+  placesWithSomeoneIn,
   readCirclePlaces,
   readOwnPlaces,
   removePlaceWrites,
@@ -56,6 +57,15 @@ check('a size stays in range and lands on a nearby stop', () => {
   // Saving keeps a size as it is, only in range, so a mile stop isn't moved onto a meter one.
   assert.equal(clampRadius(152), 152);
   assert.equal(clampRadius(640.2), 500);
+});
+
+check('a place with someone in it shows only its ring, so its picture never covers their pin', () => {
+  const home = { ...school, key: 'home', name: 'Home', radiusM: 60 };
+  const gym = { ...school, key: 'gym', name: 'Gym', lat: 40.71 };
+  const inside = placesWithSomeoneIn([home, gym], [{ lat: 40.7003, lng: -74.0 }]);
+  assert.deepEqual([...inside], ['home'], 'about 33 m from home, inside its 60 m ring');
+  assert.deepEqual([...placesWithSomeoneIn([home], [{ lat: 40.701, lng: -74.0 }])], [], 'about 110 m out: outside the ring');
+  assert.deepEqual([...placesWithSomeoneIn([home, gym], [])], []);
 });
 
 check('distances along the ground are right to a meter or two', () => {

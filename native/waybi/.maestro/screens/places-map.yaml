@@ -1,6 +1,7 @@
 # The map with the picked circle's places as rings and pictures. On CI's emulator a map's pins and pictures are drawn
 # into the map and never reach the screen's element list (Kai's pin isn't there either), so this flow waits for the map
-# and takes the picture; opening a place from its picture is on the release check list.
+# and takes the picture; opening a place from its picture is on the release check list. The test person stands at Home
+# (lib/10 and lib/20), so Home shows its ring and their own pin, without Home's picture on top (check:waybi-places).
 appId: dev.moondreams.waybi
 ---
 - runFlow: lib/start.yaml
