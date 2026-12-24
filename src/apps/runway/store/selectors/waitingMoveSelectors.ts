@@ -11,6 +11,7 @@ import {
   type AccountShares,
   type WaitingMoveInput,
 } from '@apps/runway/engine/accountShares';
+import { getHolderById } from '@apps/runway/engine/accounts';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import {
   applyMovedMoney,
@@ -36,6 +37,7 @@ import {
   selectIsLedgerReady,
   selectItemNames,
   selectListedDays,
+  selectMainAccountId,
   selectOpenDay,
 } from '@apps/runway/store/selectors/runwaySelectors';
 
@@ -142,6 +144,7 @@ const selectAccountSharesMoved = createSelector(
       selectLevel(state) === 'link' && selectIsLedgerReady(state)
         ? selectTickedMoves(state, today)
         : NO_TICKED,
+    selectMainAccountId,
     selectToday,
   ],
   (
@@ -153,6 +156,7 @@ const selectAccountSharesMoved = createSelector(
     cards,
     moves,
     ticked,
+    mainAccountId,
     today,
   ): AccountShares =>
     level !== 'link'
@@ -183,6 +187,8 @@ const selectAccountSharesMoved = createSelector(
             id: card.id,
             payFromId: resolvePayFromAccountId(card.payFromAccountId, accounts),
           })),
+          holderById: getHolderById(accounts),
+          mainAccountId,
           today,
         }),
 );

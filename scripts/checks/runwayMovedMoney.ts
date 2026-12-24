@@ -195,11 +195,17 @@ function run(seed: number, isChain: boolean, totals: Totals) {
     ...(bill ? [{ ...bill, kind: 'bill' as const }] : []),
   ];
   const charge = next(2) === 0 ? 1_000 * (1 + next(40)) : 0;
+  // Groceries already kept where the card is paid from, older than every other charge so a payment covers them first.
+  const kept = next(3) === 0 ? 1_000 * (1 + next(40)) : 0;
+  const hasAnyCard = charge + kept > 0;
+  const envelopes = [{ id: 'groceries', keptIn: 'b' }];
   const holds = (id: string) =>
-    items.filter((item) => item.keptIn === id).map((item) => item.id);
+    [...items, ...envelopes]
+      .filter((item) => item.keptIn === id)
+      .map((item) => item.id);
   const cash: Record<string, number> = {
     a: 2_000_000 + charge,
-    b: 5_000 * next(8),
+    b: 5_000 * next(8) + kept,
     c: 5_000 * next(8),
   };
   const posted = { ...cash };
@@ -218,6 +224,23 @@ function run(seed: number, isChain: boolean, totals: Totals) {
         { fromAccountId: 'a', toAccountId: 'b' },
         { fromAccountId: 'a', toAccountId: 'c' },
       ];
+  const groceries: SharePurchase[] = kept
+    ? [
+        {
+          id: 'groceries',
+          date: payOn - 12 * DAY,
+          source: 'link',
+          status: 'posted',
+          amountCents: kept,
+          accountId: null,
+          paidByCardId: 'v',
+          lines: [{ envelopeId: 'groceries', cents: kept, via: 'chosen' }],
+          pairedWithId: null,
+          pairKind: null,
+          createdAt: 1,
+        } as unknown as SharePurchase,
+      ]
+    : [];
   const charges: SharePurchase[] = charge
     ? [
         {
@@ -237,8 +260,9 @@ function run(seed: number, isChain: boolean, totals: Totals) {
     : [];
   let sent: Sent[] = [];
   let ticks: Tick[] = [];
-  let cardAt: Record<string, number> = { a: charge, b: 0, c: 0 };
-  let owed = charge;
+  let cardAt: Record<string, number> = { a: charge, b: kept, c: 0 };
+  let owed = charge + kept;
+  let keptOwed = kept;
   /** Charges made during the month, card payments, and the other money in and out of each account. */
   let ledger: SharePurchase[] = [];
   let recorded: { cardId: string; cents: number; on: number }[] = [];
@@ -310,11 +334,13 @@ function run(seed: number, isChain: boolean, totals: Totals) {
         ];
       }
     }
-    const due = cardAt.b;
+    // Sometimes only the groceries are paid, and what was sent waits.
+    const due = keptOwed > 0 && next(2) === 0 ? keptOwed : cardAt.b;
     paidToday = false;
     if (due > 0 && next(4) === 0) {
       owed -= due;
-      cardAt = { ...cardAt, b: 0 };
+      keptOwed = Math.max(0, keptOwed - due);
+      cardAt = { ...cardAt, b: cardAt.b - due };
       cash.b -= due;
       posted.b -= due;
       if (isBank.b) {
@@ -455,6 +481,7 @@ function run(seed: number, isChain: boolean, totals: Totals) {
         }),
       );
     const everything = [
+      ...groceries,
       ...charges,
       ...ledger,
       ...spending,
@@ -470,10 +497,10 @@ function run(seed: number, isChain: boolean, totals: Totals) {
       assignedByItem: Object.fromEntries(
         items.map((item) => [item.id, item.cents]),
       ),
-      reserveByCard: charge ? { v: owed } : {},
+      reserveByCard: hasAnyCard ? { v: owed } : {},
       items: items.map(({ id, kind }) => ({ id, kind, isReleased: false })),
       horizonGoalIds: {},
-      cards: charge ? [card] : [],
+      cards: hasAnyCard ? [card] : [],
       purchases: everything,
       today,
     });
@@ -518,8 +545,8 @@ function run(seed: number, isChain: boolean, totals: Totals) {
           }
         : {},
       accounts,
-      allCards: charge ? [card] : [],
-      reserveByCard: charge ? { v: owed } : {},
+      allCards: hasAnyCard ? [card] : [],
+      reserveByCard: hasAnyCard ? { v: owed } : {},
       level: 'link',
       versions: [
         version('payLine', 'pay', { name: 'Pay', accountId: 'a' }),
@@ -587,8 +614,12 @@ function run(seed: number, isChain: boolean, totals: Totals) {
       })),
       purchases: everything as unknown as OpenPurchase[],
       recordedPayments: recorded,
+      holderById: Object.fromEntries(
+        [...items, ...envelopes].map((item) => [item.id, item.keptIn]),
+      ),
+      mainAccountId: 'a',
       ticked,
-      cards: charge ? [{ id: 'v', payFromId: 'b' }] : [],
+      cards: hasAnyCard ? [{ id: 'v', payFromId: 'b' }] : [],
       today,
     });
     return { hops, laid, plain: shares };
@@ -677,13 +708,6 @@ function run(seed: number, isChain: boolean, totals: Totals) {
         !isCurrent(tick.hop.fromAccountId!, tick) &&
         !isCurrent(tick.hop.toAccountId, tick),
     );
-    const isBehind =
-      isBank[id] &&
-      other.some(
-        (entry) =>
-          entry.accountId === id && entry.on > read[id].day && entry.on <= day,
-      );
-    if (isBehind) return 'notCurrent';
     // The bank can't say which of two equal transfers out of one account a send was, with neither receiver linked.
     const isTwin = made.some(
       (tick) =>
@@ -710,7 +734,19 @@ function run(seed: number, isChain: boolean, totals: Totals) {
             t.hop.cents === tick.hop.cents &&
             t.hop.fromAccountId === tick.hop.fromAccountId &&
             ([t, tick].some((x) => !x.isMade || movesOf(x).length > 1) ||
-              (!isBank[t.hop.toAccountId] && !isBank[tick.hop.toAccountId])),
+              (!isBank[t.hop.toAccountId] && !isBank[tick.hop.toAccountId]) ||
+              // The send seen can be the other's until the linked receiver shows its own.
+              [
+                [t, tick],
+                [tick, t],
+              ].some(
+                ([linked, typed]) =>
+                  isBank[linked.hop.toAccountId] &&
+                  !isBank[typed.hop.toAccountId] &&
+                  !movesOf(linked).every((move) =>
+                    isShown(move, move.hop.toAccountId, day),
+                  ),
+              )),
         ),
     );
     if (isSwappable) return 'twinSwapped';
@@ -834,7 +870,18 @@ function run(seed: number, isChain: boolean, totals: Totals) {
         items
           .filter((item) => item.keptIn === id)
           .reduce((sum, item) => sum + item.cents, 0) + cardAt[id];
-      const expected = cash[id] - placed;
+      // A balance read before a purchase still holds its money.
+      const unread = isBank[id]
+        ? other
+            .filter(
+              (entry) =>
+                entry.accountId === id &&
+                entry.on > read[id].day &&
+                entry.on <= day,
+            )
+            .reduce((sum, entry) => sum + entry.cents, 0)
+        : 0;
+      const expected = cash[id] + unread - placed;
       const differs = got.freeCents !== expected;
       const reason = reasons[index];
       if (reason !== null) {

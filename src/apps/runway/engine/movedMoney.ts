@@ -24,6 +24,8 @@ export type MovedPurchase = Pick<
   | 'billRef'
   | 'assignedBy'
   | 'paidByCardId'
+  | 'lines'
+  | 'createdAt'
 >;
 
 /** A transfer ticked by hand: what the bank has matched to it, and in `cents` the rest. */
@@ -52,6 +54,8 @@ export interface MovedMoneyInput {
   cards: readonly { id: string; payFromId: string | null }[];
   /** Card payments the person recorded by hand. */
   recordedPayments: readonly { cardId: string; cents: Cents; on: DateOnly }[];
+  holderById: Readonly<Record<string, string>>;
+  mainAccountId: string | null;
   today: DateOnly;
 }
 
@@ -448,10 +452,64 @@ function getPaidCents(
   );
 }
 
+/** How much of a payment went on the card's charges already kept where it was paid from. Payments cover the oldest owed first. */
+function getKeptPaidCents(
+  cardId: string,
+  accountId: string,
+  paidCents: Cents,
+  shares: AccountShares,
+  input: MovedMoneyInput,
+): Cents {
+  // A payment counted on the way through a middle account was made from the card's own pay-from account.
+  const payers = new Set([
+    accountId,
+    input.cards.find((card) => card.id === cardId)?.payFromId,
+  ]);
+  const lineKey = (purchaseId: string, itemId: string | null) =>
+    `${purchaseId}>${itemId ?? ''}`;
+  const owed = shares.accounts
+    .flatMap((share) => share.cardMoney)
+    .flatMap((money) => (money.cardId === cardId ? money.parts : []))
+    .reduce((byLine, part) => {
+      if (part.kind !== 'charge') return byLine;
+      const key = lineKey(part.purchaseId, part.itemId);
+      return byLine.set(key, (byLine.get(key) ?? 0) + part.cents);
+    }, new Map<string, Cents>());
+  return input.purchases
+    .filter(
+      (entry) =>
+        (entry.paidByCardId ?? null) === cardId && entry.source !== 'email',
+    )
+    .sort(
+      (a, b) =>
+        b.date - a.date ||
+        (b.createdAt ?? 0) - (a.createdAt ?? 0) ||
+        b.id.localeCompare(a.id),
+    )
+    .flatMap((entry) =>
+      entry.lines.map((line) => ({
+        accountId:
+          input.holderById[line.envelopeId ?? ''] ?? input.mainAccountId,
+        cents: line.cents - (owed.get(lineKey(entry.id, line.envelopeId)) ?? 0),
+      })),
+    )
+    .reduce(
+      ({ left, kept }, line) => {
+        const cents = Math.max(0, Math.min(left, line.cents));
+        return {
+          left: left - cents,
+          kept: kept + (payers.has(line.accountId) ? cents : 0),
+        };
+      },
+      { left: paidCents, kept: 0 },
+    ).kept;
+}
+
 /** A transfer less the card money already paid out where it went; `used` is what earlier transfers there answered for. */
 function takePaid(
   carried: Carried,
   used: ReadonlyMap<string, Cents>,
+  shares: AccountShares,
   input: MovedMoneyInput,
 ) {
   const { byCard, toAccountId } = carried;
@@ -462,7 +520,10 @@ function takePaid(
         .map((card) => card.id);
   const answered = cardIds.map((cardId) => {
     const key = `${byCard ? 'ticked' : 'matched'}>${cardId}>${toAccountId}`;
-    const paid = getPaidCents(cardId, toAccountId, carried.paidSince, input);
+    const total = getPaidCents(cardId, toAccountId, carried.paidSince, input);
+    // A payment uses up the card money already kept there before any that was sent.
+    const paid =
+      total - getKeptPaidCents(cardId, toAccountId, total, shares, input);
     const cents = Math.max(
       0,
       Math.min(
@@ -785,7 +846,7 @@ export function applyMovedMoney(
     used: ReadonlyMap<string, Cents>;
   }>(
     (next, move) => {
-      const { carried, used } = takePaid(move, next.used, input);
+      const { carried, used } = takePaid(move, next.used, shares, input);
       return { shares: carryCardMoney(next.shares, carried, input), used };
     },
     { shares, used: new Map() },
