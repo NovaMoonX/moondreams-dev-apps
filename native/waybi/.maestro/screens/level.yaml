@@ -3,6 +3,9 @@
 # (lib/level-break.js), which is ended again before the flow leaves. Nothing in the tabs leads to a circle's page in
 # this stack yet, so it opens the circle by its link and taps through to the screen from there.
 appId: dev.moondreams.waybi
+# Signal back on however the flow ends (its break step turns it off), so later flows keep a network.
+onFlowComplete:
+  - setAirplaneMode: disabled
 ---
 - runFlow: lib/start.yaml
 - openLink: waybi://circles/seed-circle-family
@@ -66,6 +69,10 @@ appId: dev.moondreams.waybi
     commands:
       - tapOn:
           id: level-summary
+- scrollUntilVisible:
+    element: They hear when you come and go
+    direction: DOWN
+    centerElement: true
 - tapOn: They hear when you come and go
 - extendedWaitUntil:
     visible: "Not sent yet. Until you're back online, Family still sees that you're taking a break."

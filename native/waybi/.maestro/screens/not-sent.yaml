@@ -3,6 +3,9 @@
 # server. Fails on main before #1832, where the change lived only in memory and was lost with the app.
 # Airplane mode, so the whole phone has no signal, as for a person in a tunnel.
 appId: dev.moondreams.waybi
+# Signal back on however the flow ends, so a failure here never leaves the next flows without a network.
+onFlowComplete:
+  - setAirplaneMode: disabled
 ---
 - runFlow: lib/start.yaml
 - openLink: waybi://circles/seed-circle-family
@@ -17,6 +20,11 @@ appId: dev.moondreams.waybi
     commands:
       - tapOn:
           id: level-summary
+# On the Fold 8's small cover screen the last choice can sit under the buttons at the bottom: bring it to the middle.
+- scrollUntilVisible:
+    element: You see them, they don't see you
+    direction: DOWN
+    centerElement: true
 - tapOn: You see them, they don't see you
 - extendedWaitUntil:
     visible: "Not sent yet. Until you're back online, Family still sees your dot on the map."
