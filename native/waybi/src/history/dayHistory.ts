@@ -33,8 +33,11 @@ export type Trip = {
   distanceM: number;
   /** Still going: on the move now, with a point in the last few minutes. */
   ongoing: boolean;
-  /** The way they went, from where they left to where they got, thinned to at most ROUTE_MAX_POINTS (routeOf). */
-  route: RoutePoint[];
+  /**
+   * The way they went, from where they left to where they got, thinned to at most ROUTE_MAX_POINTS (routeOf). Only
+   * the owner's own day has it: the copy others read leaves it out (historyDays.ts, shareDays).
+   */
+  route?: RoutePoint[];
 };
 
 /** One point of a trip's route: where, and when, so the map can show the time along it. */
@@ -167,7 +170,7 @@ const joinShortStops = (entries: DayEntry[]): DayEntry[] =>
       toMs: entry.toMs,
       distanceM: prevPrev.distanceM + entry.distanceM,
       ongoing: entry.ongoing,
-      route: routeOf([...prevPrev.route, ...entry.route]),
+      route: routeOf([...(prevPrev.route ?? []), ...(entry.route ?? [])]),
     };
     return [...out.slice(0, -2), joined];
   }, []);
