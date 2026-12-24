@@ -286,7 +286,7 @@ function DueBillRow({
       {late && (
         // Its own full-width line: beside the amount it would wrap on a phone.
         <p className='w-full px-3 pb-3 text-sm text-(--runway-warning-ink)'>
-          {describeLateShort(late, isHidden)}
+          {describeLateShort(late, shortCents, isHidden)}
         </p>
       )}
       {isAsking && payment && (

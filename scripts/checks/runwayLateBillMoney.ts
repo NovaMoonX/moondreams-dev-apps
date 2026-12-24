@@ -1,5 +1,6 @@
 // Money moved into a bill after its pay-on or due day stays with that payment: `npm run check:runway-engine`.
 import assert from 'node:assert/strict';
+import { mock } from 'node:test';
 
 import {
   computeFigures,
@@ -19,6 +20,8 @@ import {
 import {
   describePaidEffect,
   getPaidEffect,
+  getPaymentShortCents,
+  isFundable,
 } from '../../src/apps/runway/utils/billFill.ts';
 import { selectBalanceInputs } from '../../src/apps/runway/store/selectors/balanceSelectors.ts';
 import {
@@ -338,7 +341,15 @@ const stateOf = (o: Case) => {
     },
   } as unknown as RootState;
 };
-const lookaheadFor = (o: Case) => selectLookahead(stateOf(o), o.today);
+/** The selectors read the clock, so they are read as of the case's own day. */
+const asOf = <T>(today: number, read: () => T): T => {
+  mock.timers.enable({ apis: ['Date'], now: today + DAY_MS / 2 });
+  const result = read();
+  mock.timers.reset();
+  return result;
+};
+const lookaheadFor = (o: Case) =>
+  asOf(o.today, () => selectLookahead(stateOf(o), o.today));
 
 const dec20 = moved(d(12, 20));
 const jan3 = moved(d(1, 3));
@@ -605,7 +616,8 @@ assert.equal(
 );
 
 // What the bill's sheet says while an earlier payment is late and unpaid.
-const factsOf = (o: Case) => selectBillFillFacts(stateOf(o), o.today, null);
+const factsOf = (o: Case) =>
+  asOf(o.today, () => selectBillFillFacts(stateOf(o), o.today, null));
 const splitOf = (o: Case, nextDueOn: number) =>
   getLateBillSplit(
     'rent',
@@ -1249,5 +1261,56 @@ assert.equal(
 );
 
 assert.equal(splitOf({ ...lateRent, today: d(12, 19) }, d(12, 20)), null);
+
+// Money from elsewhere into a bill lowers what it is short by the same amount, pay-on days passed or not.
+const shortOf = (o: Case) => {
+  const facts = factsOf(o);
+  return (facts.payments.rent ?? []).map((payment) => ({
+    payment,
+    isOffered: isFundable(payment, facts.payments.rent, o.today),
+    cents: getPaymentShortCents('rent', payment, facts),
+  }));
+};
+const totalShort = (o: Case) =>
+  shortOf(o).reduce((sum, row) => sum + row.cents, 0);
+const passedPayOn: Case = {
+  today: d(1, 28),
+  payOnDay: 15,
+  moves: [moved(d(1, 7), 50_000)],
+};
+assert.equal(totalShort(passedPayOn), 0, 'ample money is never short');
+const coveredShapes = Array.from({ length: 1_500 }, (_, index) => {
+  const pick = random(20_000 + index * 3_571);
+  const made = planAt(index);
+  // A mark drawn wholly from Free to Spend never overdraws the bill, which new money would repay first.
+  const plan = {
+    ...made,
+    moves: (made.moves ?? []).map((entry) =>
+      entry.kind === 'billPaid'
+        ? ({
+            ...entry,
+            payload: {
+              ...entry.payload,
+              fromFreeCents: (entry.payload as { amountCents: number })
+                .amountCents,
+            },
+          } as OpenMove)
+        : entry,
+    ),
+    startCents: [0, 50_000, 200_000, 400_000][pick(1, 4)],
+  };
+  const offered = shortOf(plan).find((row) => row.isOffered && row.cents > 0);
+  if (offered === undefined) return false;
+  const cents = pick(2, 2) === 0 ? offered.cents : Math.ceil(offered.cents / 2);
+  const covered = {
+    ...plan,
+    startCents: plan.startCents + cents,
+    moves: [...(plan.moves ?? []), moved(plan.today, cents)],
+  };
+  if ((plan.moves ?? []).some((move) => move.date === plan.today)) return false;
+  assert.equal(totalShort(covered), totalShort(plan) - cents, `cover ${index}`);
+  return offered.payment.payOn < plan.today;
+});
+assert.ok(coveredShapes.filter(Boolean).length > 50, 'pay-on days passed');
 
 console.log('runway late bill money: ok');

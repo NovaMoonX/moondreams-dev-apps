@@ -869,6 +869,13 @@ const [lateBillCard] = build({
   hasSpare: true,
 }).cards;
 assert.match(lateBillCard.line, /^\w+\s\d+\w{2} late: \$360 short$/);
+// A later payment short as well is counted after it.
+const [moreShortCard] = build({
+  dueBills: [{ ...dueToday[0], dueOn: day(-4), isOverdue: true }],
+  billShorts: lateShort.map((short) => ({ ...short, shortCents: 72000 })),
+  hasSpare: true,
+}).cards;
+assert.match(moreShortCard.line, /late: \$360 short, \$720 in all$/);
 
 // A short payment no due row claims still keeps the all-clear line away.
 assert.equal(

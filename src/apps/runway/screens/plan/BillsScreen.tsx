@@ -262,8 +262,10 @@ function BillsScreen() {
     openBill?.payment ??
     null;
   const getLateLine = (billId: string) => {
-    const late = billShorts.find(({ itemId }) => itemId === billId)?.late;
-    return late ? describeLateShort(late, isHidden) : null;
+    const short = billShorts.find(({ itemId }) => itemId === billId);
+    return short?.late
+      ? describeLateShort(short.late, short.shortCents, isHidden)
+      : null;
   };
   const openRow = (billId: string, dueOn: number | null) => {
     setOpenBillId(billId);

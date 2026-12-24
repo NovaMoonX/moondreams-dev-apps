@@ -522,11 +522,10 @@ const toBillCards = (input: HomeCardsInput): HomeCard[] => {
   const shortAmount = formatCentsShort(
     shorts.reduce((sum, { shortCents }) => sum + shortCents, 0),
   );
-  const getLateShort = (bill: (typeof due)[number]) =>
-    shorts.find((short) => short.itemId === bill.id)?.late ?? null;
   const getDueLine = (bill: (typeof due)[number]) => {
-    const late = getLateShort(bill);
-    if (late) return describeLateShort(late, false);
+    const short = shorts.find(({ itemId }) => itemId === bill.id);
+    if (short?.late)
+      return describeLateShort(short.late, short.shortCents, false);
     const line = bill.isOverdue
       ? HOME_CARD_WORDS.billWasDue(formatDateOrdinalUTC(bill.dueOn))
       : HOME_CARD_WORDS.billDueToday;
@@ -537,7 +536,7 @@ const toBillCards = (input: HomeCardsInput): HomeCard[] => {
   const getSeveralLine = () => {
     const [only, ...others] = shorts;
     if (only?.late && others.length === 0)
-      return `${only.name}: ${describeLateShort(only.late, false)}`;
+      return `${only.name}: ${describeLateShort(only.late, only.shortCents, false)}`;
     return shorts.length > 0
       ? HOME_CARD_WORDS.billsDueShort(shorts.length, due.length, shortAmount)
       : HOME_CARD_WORDS.purchasesLine(due.map(({ name }) => name));
@@ -840,13 +839,20 @@ export interface BillShort {
 
 export const describeLateShort = (
   late: NonNullable<BillShort['late']>,
+  shortCents: Cents,
   isHidden: boolean,
-) =>
-  LATE_BILL_WORDS.rowShort(
+) => {
+  const line = LATE_BILL_WORDS.rowShort(
     late.count,
     formatDateOrdinalUTC(late.dueOn),
     isHidden ? null : formatCentsShort(late.shortCents),
   );
+  if (shortCents <= late.shortCents) return line;
+  return LATE_BILL_WORDS.rowInAll(
+    line,
+    isHidden ? null : formatCentsShort(shortCents),
+  );
+};
 
 const describeBillShort = (short: BillShort): FixRow => ({
   eyebrow: HOME_CARD_WORDS.shortEyebrow,
