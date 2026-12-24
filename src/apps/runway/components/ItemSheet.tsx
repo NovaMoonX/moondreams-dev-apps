@@ -1972,9 +1972,7 @@ function ItemSheet({
     const alone = charged === null ? [] : [charged];
     if (owedPaid.needsAmount || owedEffect === null) return alone;
     const { freeChangeCents } = owedEffect;
-    const sources = describePaidSources(owedEffect, formatCentsShort, {
-      isFreeSaid: true,
-    });
+    const sources = describePaidSources(owedEffect, formatCentsShort);
     if (sources.length === 0) {
       if (charged !== null || freeChangeCents === 0) return alone;
       const change = formatCentsShort(Math.abs(freeChangeCents));

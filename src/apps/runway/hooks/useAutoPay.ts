@@ -264,7 +264,6 @@ export function usePickCharge() {
         ? maskText(
             describePaidEffect(effect, formatCentsShort, {
               isDone: true,
-              isFreeSaid: true,
             }).join(', and '),
           )
         : '';

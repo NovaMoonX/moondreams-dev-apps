@@ -174,7 +174,6 @@ function DueBillRow({ due, payment, emoji, today, onOpen }: DueBillRowProps) {
     const effectText = maskText(
       describePaidEffect(effect, formatCentsShort, {
         isDone: true,
-        isFreeSaid: cardName === null,
       }).join(', and '),
     );
     const getTitle = () => {

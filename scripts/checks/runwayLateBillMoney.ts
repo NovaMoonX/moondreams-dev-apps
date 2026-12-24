@@ -183,6 +183,7 @@ interface Case {
   /** At Link, the bank's figure for the one account. */
   bankCents?: number;
   level?: 'plan' | 'track' | 'link';
+  isOnCard?: boolean;
   charges?: OpenPurchase[];
 }
 
@@ -223,6 +224,7 @@ const inputOf = (o: Case): FiguresInput => {
         stanceOverride: null,
         groupId: null,
         payOnDay: o.payOnDay ?? null,
+        paidByCardId: o.isOnCard ? 'card' : null,
       }),
       ...(pay
         ? [
@@ -248,7 +250,20 @@ const inputOf = (o: Case): FiguresInput => {
     moves: [begin(o.startCents ?? 500_000), ...(o.moves ?? [])],
     purchases: o.charges ?? [],
     needsHome: (o.charges ?? []).filter((charge) => charge.needsHome),
-    cards: [],
+    cards: o.isOnCard
+      ? [
+          {
+            id: 'card',
+            createdAt: start,
+            updatedAt: start,
+            archivedAt: null,
+            linkId: null,
+            issuer: 'Chase',
+            name: 'Sapphire',
+            dueDay: null,
+          },
+        ]
+      : [],
     savedAccounts:
       o.bankCents === undefined
         ? []
@@ -713,7 +728,7 @@ const effectFrom = (
     after: sideOf(after),
   });
 const sayEffect = (effect: ReturnType<typeof effectFrom>, isDone = false) =>
-  describePaidEffect(effect, String, { isDone, isFreeSaid: true }).map((line) =>
+  describePaidEffect(effect, String, { isDone }).map((line) =>
     // A date in another year is written the other way round.
     plain(line).replace(/([A-Z][a-z]{2} \d+\w{2})’s (\d+)/g, '$2 from $1'),
   );
@@ -896,6 +911,25 @@ Array.from({ length: 600 }, (_, index) => {
   return index;
 });
 
+// A card-charged bill takes from Free to Spend too, so its words say the same real drop.
+const cardDrops = Array.from({ length: 600 }, (_, index) => {
+  const plan: Case = { ...planAt(index), level: 'track', isOnCard: true };
+  const before = computeFigures(inputOf(plan));
+  const payment = before.detail.payments.rent.find(
+    (entry) => entry.paid === null,
+  );
+  if (!payment) return 0;
+  const amountCents = Math.round(payment.totalCents * (index % 2 ? 1.25 : 1));
+  const mark = byHand(plan, payment, amountCents);
+  assert.equal(mark.payload.cardId, 'card');
+  const after = withMoves(plan, mark);
+  checkWords(`card ${index}`, [{ payment, amountCents }], before, after);
+  return after.balances.freeToSpendCents < before.balances.freeToSpendCents
+    ? 1
+    : 0;
+}).reduce<number>((sum, used) => sum + used, 0);
+assert.ok(cardDrops > 100, `card drops: ${cardDrops}`);
+
 // A bank charge picked for a payment, unmarked or already marked by hand.
 const chargeOf = (amountCents: number, date: number) =>
   ({
@@ -981,7 +1015,7 @@ assert.deepEqual(
       unheld: [{ billId: 'gym', dueOn: d(12, 20) }],
     },
     String,
-    { isDone: true, isFreeSaid: false },
+    { isDone: true },
     (billId) => ({ rent: 'Rent', gym: 'Gym' })[billId] ?? '',
   ).map(plain),
   ['7 from Rent’s Jan 20th', 'Gym’s Dec 20th stays unpaid'],
@@ -1001,7 +1035,6 @@ const manySources = {
 assert.deepEqual(
   describePaidEffect(manySources, String, {
     isDone: true,
-    isFreeSaid: true,
   }).map(plain),
   ['700 from Dec 20th, 100 from Free to Spend, 40 from other payments'],
 );

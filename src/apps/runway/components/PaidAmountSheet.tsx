@@ -65,7 +65,7 @@ function PaidAmountSheet({
     if (paidCents === null || isHidden || isCorrection) return null;
     const effect = payment.getEffect?.(paidCents);
     const getPlainLines = () => {
-      if (cardName !== null || paidCents <= heldCents) return [];
+      if (paidCents <= heldCents) return [];
       const fromFreeCents = paidCents - heldCents;
       return [
         fromFreeCents === paidCents
@@ -76,7 +76,6 @@ function PaidAmountSheet({
     const sentences = effect
       ? describePaidEffect(effect, formatCentsShort, {
           isDone: false,
-          isFreeSaid: cardName === null,
         })
       : getPlainLines();
     // The card takes one of the notice's two sentences.

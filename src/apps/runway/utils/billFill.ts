@@ -287,10 +287,9 @@ const getDueText = (
 const getPaidSources = (
   { fromFreeCents, freeChangeCents, uses }: PaidEffect,
   money: (cents: Cents) => string,
-  isFreeSaid: boolean,
 ) => {
   // A mark that frees more than it takes from Free to Spend has no money of its own to name there.
-  const freeCents = isFreeSaid && freeChangeCents < 0 ? fromFreeCents : 0;
+  const freeCents = freeChangeCents < 0 ? fromFreeCents : 0;
   const sources = [
     ...uses.map((use) => ({ cents: use.cents, use })),
     ...(freeCents > 0 ? [{ cents: freeCents, use: null }] : []),
@@ -316,15 +315,9 @@ const getPaidSources = (
 export const describePaidSources = (
   effect: PaidEffect,
   money: (cents: Cents) => string,
-  {
-    isFreeSaid,
-    nameOf = null,
-  }: {
-    isFreeSaid: boolean;
-    nameOf?: ((billId: string) => string) | null;
-  },
+  nameOf: ((billId: string) => string) | null = null,
 ): string[] => {
-  const { named, restText } = getPaidSources(effect, money, isFreeSaid);
+  const { named, restText } = getPaidSources(effect, money);
   const words = ITEM_SHEET_R2_WORDS;
   return [
     ...named.map(({ cents, use }) =>
@@ -340,22 +333,15 @@ export const describePaidSources = (
 export const describePaidEffect = (
   effect: PaidEffect,
   money: (cents: Cents) => string,
-  { isDone, isFreeSaid }: { isDone: boolean; isFreeSaid: boolean },
+  { isDone }: { isDone: boolean },
   nameOf: ((billId: string) => string) | null = null,
 ): string[] => {
   const { fromFreeCents, freeChangeCents, unheld } = effect;
   const words = ITEM_SHEET_R2_WORDS;
-  const { named, restText, freeCents } = getPaidSources(
-    effect,
-    money,
-    isFreeSaid,
-  );
+  const { named, restText, freeCents } = getPaidSources(effect, money);
   const getSourceText = () => {
     if (isDone)
-      return (
-        describePaidSources(effect, money, { isFreeSaid, nameOf }).join(', ') ||
-        null
-      );
+      return describePaidSources(effect, money, nameOf).join(', ') || null;
     if (named.length === 0) return null;
     if (named.length === 1 && named[0].use === null)
       return words.comesFromFree(money(named[0].cents));

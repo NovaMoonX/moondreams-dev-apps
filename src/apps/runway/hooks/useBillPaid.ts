@@ -253,7 +253,7 @@ export function useBillPaid({
     const lines = describePaidEffect(
       effect,
       (cents) => mask(formatCentsShort(cents)),
-      { isDone: false, isFreeSaid: true },
+      { isDone: false },
     );
     if (
       (isAlwaysAsked || lines.length > 0) &&

@@ -183,7 +183,6 @@ function ChecklistBillRow({
     const effectText = marked
       ? describePaidEffect(marked.effect, formatCentsShort, {
           isDone: true,
-          isFreeSaid: true,
         }).join(', and ')
       : '';
     const state = store.getState();
@@ -711,7 +710,7 @@ function ChecklistScreen({ day, lines }: ChecklistScreenProps) {
               describePaidEffect(
                 effect,
                 formatCentsShort,
-                { isDone: true, isFreeSaid: true },
+                { isDone: true },
                 unpaid.length > 1 ? getBillName : null,
               ).join(', and '),
             ) || undefined;
