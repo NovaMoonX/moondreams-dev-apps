@@ -1,4 +1,4 @@
-import type { DayEntry, Stop, Trip, Unknown } from './dayHistory';
+import type { DayEntry, RoutePoint, Stop, Trip, Unknown } from './dayHistory';
 
 // What the History tab shows of one stored day (`waybi/history/{uid}/days/{key}`, written by the server's
 // historyDays.ts): the day picker's days and labels, and the day as rows of stops, trips and time that isn't known,
@@ -131,6 +131,17 @@ export function dayLabel(key: string, today: string): string {
 
 const num = (value: unknown): number | null => (typeof value === 'number' && Number.isFinite(value) ? value : null);
 
+// A stored route; RTDB can hand an array back as an object keyed 0, 1, 2. Points it can't read are left out.
+function readRoute(value: unknown): RoutePoint[] {
+  if (!value || typeof value !== 'object') return [];
+  return Object.values(value as Record<string, unknown>).flatMap((q) => {
+    if (!q || typeof q !== 'object') return [];
+    const r = q as Record<string, unknown>;
+    const [lat, lon, atMs] = [num(r.lat), num(r.lon), num(r.atMs)];
+    return lat === null || lon === null || atMs === null ? [] : [{ lat, lon, atMs }];
+  });
+}
+
 function readEntry(value: unknown): DayEntry | null {
   if (!value || typeof value !== 'object') return null;
   const e = value as Record<string, unknown>;
@@ -145,7 +156,7 @@ function readEntry(value: unknown): DayEntry | null {
   const toMs = num(e.toMs);
   if (toMs === null) return null;
   if (e.kind === 'trip')
-    return { kind: 'trip', fromMs, toMs, distanceM: num(e.distanceM) ?? 0, ongoing: e.ongoing === true };
+    return { kind: 'trip', fromMs, toMs, distanceM: num(e.distanceM) ?? 0, ongoing: e.ongoing === true, route: readRoute(e.route) };
   if (e.kind === 'unknown') return { kind: 'unknown', fromMs, toMs };
   return null;
 }
