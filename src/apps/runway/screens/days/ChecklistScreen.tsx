@@ -566,6 +566,7 @@ function ChecklistScreen({ day, lines }: ChecklistScreenProps) {
         movedCents: isDone ? 0 : Math.min(moved, transfer.cents),
         leftCents: left?.transfer.cents ?? 0,
         usedCents: left?.usedCents ?? 0,
+        covered: left?.covered ?? [],
       };
     }),
     ...Object.entries(notes)
@@ -576,6 +577,7 @@ function ChecklistScreen({ day, lines }: ChecklistScreenProps) {
         movedCents: 0,
         leftCents: 0,
         usedCents: 0,
+        covered: [],
       })),
   ];
   const moveDoneCount = hopRows.filter((row) =>
@@ -903,6 +905,7 @@ function ChecklistScreen({ day, lines }: ChecklistScreenProps) {
                 movedCents={row.movedCents}
                 leftCents={row.leftCents}
                 usedCents={row.usedCents}
+                covered={row.covered}
               />
             ))}
           </ChecklistGroup>

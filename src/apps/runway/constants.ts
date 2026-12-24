@@ -1555,11 +1555,11 @@ export const ACCOUNT_MOVE_WORDS = {
   ) =>
     `${account} held ${balance} on ${date}, so ${left} of the ${pulls} is left to move.`,
   staleBalance: (account: string, date: string) =>
-    `${account}'s balance was last updated ${date}, before this pay, so the move counts all of it. Enter what it holds today and the amount to move shrinks.`,
+    `${account}'s balance was last updated ${date}, before this pay, so none of it is counted. Enter what it holds today and the amount to move shrinks.`,
   noBalance: (account: string) =>
-    `${account} has no balance yet, so the move counts all of it. Enter what it holds today and the amount to move shrinks.`,
+    `${account} has no balance yet, so nothing it holds is counted. Enter what it holds today and the amount to move shrinks.`,
   staleBankBalance: (account: string, date: string) =>
-    `${account}'s balance from your bank is from ${date}, before this pay, so the move counts all of it. It updates the next time the bank syncs.`,
+    `${account}'s balance from your bank is from ${date}, before this pay, so none of it is counted. It updates the next time the bank syncs.`,
   updateBalance: (account: string) => `Update ${account}'s balance`,
   updateBalanceSub: 'What it holds today',
   hint: "Put each code in the transfer's memo, so you can always tell what the money was for. Transfers between banks take none.",
@@ -1569,6 +1569,17 @@ export const ACCOUNT_MOVE_WORDS = {
       : `Move ${amount} from ${from} to ${to}`,
   sheetTitle: (to: string) => `Move to ${to}`,
   partsHeading: 'What it is for',
+  covered: (whole: readonly string[], part: string | null) => {
+    if (part === null && whole.length <= 2)
+      return `Covered ${joinNames(whole)}`;
+    if (whole.length === 0) return `Covered part of ${part}`;
+    if (whole.length === 1) return `Covered ${whole[0]}, some ${part}`;
+    const [first, second, ...rest] = whole;
+    const lead = `Covered ${first}, ${second}`;
+    if (rest.length === 0) return `${lead} and part of 1 more`;
+    const more = `${lead} and ${rest.length} more`;
+    return part === null ? more : `${more}, and part of another`;
+  },
   movedSoFar: (amount: string) => `${amount} already moved`,
   movedAndLeft: (moved: string, left: string, hasPaidBills: boolean) =>
     `${moved} already moved${hasPaidBills ? ' and has paid bills' : ''}. ${left} is left.`,
