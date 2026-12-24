@@ -1,4 +1,13 @@
-import type { Cents } from '@apps/runway/types';
+import {
+  getVersionStretches,
+  planStretches,
+} from '@apps/runway/engine/resolve';
+import type {
+  Cents,
+  EnvelopeSealed,
+  GoalSealed,
+  OpenVersion,
+} from '@apps/runway/types';
 
 export interface AmountPlace {
   id: string;
@@ -230,3 +239,69 @@ export const splitShortPlaces = <T extends PlannedPlace>(
 
 export const lowerByTake = (plannedCents: Cents, take: Cents): Cents =>
   Math.max(0, plannedCents - take);
+
+type FundedPayload = EnvelopeSealed | GoalSealed;
+type SideVersion = OpenVersion & { payload: FundedPayload };
+
+/** A take and a pause laid on every stretch from the change on, each losing the take from its own per-pay amount. */
+export const planSideStretches = (
+  stored: readonly OpenVersion[],
+  itemId: string,
+  span: { effectiveFrom: number; effectiveUntil: number | null },
+  { takeCents, isPaused }: { takeCents: Cents; isPaused: boolean },
+) => {
+  const versions = stored as readonly SideVersion[];
+  const first = getVersionStretches<SideVersion, FundedPayload>(
+    versions,
+    itemId,
+    span.effectiveFrom,
+  )[0]?.payload;
+  if (!first) return null;
+  const before = planStretches<SideVersion, FundedPayload>(
+    versions,
+    itemId,
+    span,
+    first,
+    first,
+  ).written;
+  const lower = (payload: FundedPayload): FundedPayload => {
+    const { amount, cadence } = payload.funding;
+    const taken =
+      takeCents > 0 &&
+      amount.kind === 'exact' &&
+      cadence.kind === 'everyIncomeDay'
+        ? {
+            ...payload,
+            funding: {
+              ...payload.funding,
+              amount: {
+                kind: 'exact' as const,
+                cents: lowerByTake(amount.cents, takeCents),
+              },
+            },
+          }
+        : payload;
+    return isPaused ? { ...(taken as GoalSealed), state: 'paused' } : taken;
+  };
+  const written = before.map((stretch) => ({
+    ...stretch,
+    payload: lower(stretch.payload),
+  }));
+  return { before, written };
+};
+
+/** The takes a change still has room for on its dates, and the places whose take it no longer does. */
+export const splitTakes = (
+  takes: Amounts,
+  need: Cents,
+  places: readonly { id: string; hasCents: Cents }[],
+) => {
+  const asked = Object.entries(takes).filter(([, cents]) => cents > 0);
+  const fits = ([id, cents]: [string, Cents]) =>
+    need > 0 &&
+    places.some((place) => place.id === id && cents <= place.hasCents);
+  return {
+    applying: Object.fromEntries(asked.filter(fits)),
+    lapsedIds: asked.filter((entry) => !fits(entry)).map(([id]) => id),
+  };
+};

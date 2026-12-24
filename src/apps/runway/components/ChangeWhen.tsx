@@ -4,6 +4,7 @@ import BackLink from '@/components/BackLink';
 import ModalFooterActions from '@/components/ModalFooterActions';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { ActionTitle } from '@apps/runway/components/ActionSection';
+import ChangeChoicesView from '@apps/runway/components/ChangeChoicesView';
 import ChoiceCard from '@apps/runway/components/ChoiceCard';
 import EffectPreview from '@apps/runway/components/EffectPreview';
 import { CHANGE_WORDS, FORM_FLOW_WORDS } from '@apps/runway/constants';
@@ -61,11 +62,12 @@ function ChangeWhen({ flow, onClose }: ChangeWhenProps) {
           />
         ))}
       </div>
-      {chosen !== null && flow.whenBlocker === null && (
+      {chosen !== null && flow.dateBlocker === null && (
         <EffectPreview
           isCompact
           changeJson={flow.changeJson}
           holds={flow.holds}
+          choices={<ChangeChoicesView choices={flow.choices} />}
         />
       )}
       <ModalFooterActions

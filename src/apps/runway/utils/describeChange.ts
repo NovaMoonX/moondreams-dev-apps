@@ -2,9 +2,18 @@ import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { formatCentsShort } from '@/utils/moneyUtils';
 import { CHANGE_GIVES_WORDS as WORDS } from '@apps/runway/constants';
 import type { DayEffect } from '@apps/runway/engine/whatIf';
-import type { Cents, Priority } from '@apps/runway/types';
+import type {
+  BillSealed,
+  Cents,
+  EnvelopeSealed,
+  GoalSealed,
+  Priority,
+} from '@apps/runway/types';
 
 export interface ChangedPay {
+  dayKey: string;
+  /** The income the pay comes from, said when two pays share a day. */
+  title: string;
   on: number;
   kind: 'changed' | 'added' | 'removed';
   effect: DayEffect;
@@ -16,6 +25,18 @@ export interface ChangedItem {
   isGoal: boolean;
   /** Ranked last in its priority. */
   isLast: boolean;
+  /** A bill is short by its due day, never by one pay's share. */
+  isBill?: boolean;
+  /** How often it is funded, when that isn't every pay. */
+  every?: string;
+}
+
+/** What is short once the change is made, read over the whole changed plan. */
+export interface ChangeStanding {
+  /** What each bill is short by its due day, before the change and after it. */
+  bills: Readonly<Record<string, { beforeCents: Cents; afterCents: Cents }>>;
+  /** Some Must is short after the change, whether or not the change caused it. */
+  isMustShort: boolean;
 }
 
 export type ChangeScope =
@@ -31,6 +52,7 @@ export interface DescribeChangeInput {
   leadIds?: ReadonlySet<string>;
   /** Something comes up short that the lines alone don't show, so nothing is called safe or untouched. */
   isNewlyShort?: boolean;
+  standing?: ChangeStanding;
 }
 
 export interface GiveRow {
@@ -42,7 +64,9 @@ export interface GiveRow {
 }
 
 export interface PayRow {
+  dayKey: string;
   on: number;
+  from: string | null;
   left: string;
   right: string | null;
 }
@@ -58,6 +82,7 @@ export interface GoalBehind {
   itemId: string;
   name: string;
   lessCents: Cents;
+  every: string;
 }
 
 export interface ChangeReading {
@@ -86,6 +111,27 @@ const listNames = (names: readonly string[]) => {
 
 const money = formatCentsShort;
 
+/** How often an item takes from a pay, in words; a rule spread over a period takes from every pay. */
+export const getFundedEvery = (
+  payload: BillSealed | EnvelopeSealed | GoalSealed,
+) => {
+  if ('funding' in payload) {
+    const { cadence, pay } = payload.funding;
+    if (cadence.kind === 'everyNth')
+      return cadence.n === 2 ? WORDS.every.every2 : WORDS.every.every3;
+    if (cadence.kind === 'chosen') return WORDS.every.chosen;
+    return pay && pay.monthDay !== null ? WORDS.every.month : WORDS.every.pay;
+  }
+  const { fundedBy, timing } = payload;
+  if (fundedBy.kind === 'chosen') return WORDS.every.chosen;
+  const isMonthly =
+    timing.kind === 'date' && timing.schedule.kind === 'monthly';
+  const isOncePerDue =
+    fundedBy.kind === 'lastBefore' ||
+    (fundedBy.kind === 'pay' && fundedBy.monthDay !== null);
+  return isMonthly && isOncePerDue ? WORDS.every.month : WORDS.every.pay;
+};
+
 /** What the item being changed, and any Must, can't get on one pay that it could before. */
 const getShort = (
   { effect }: ChangedPay,
@@ -95,7 +141,8 @@ const getShort = (
   [...effect.lines, ...effect.shortened]
     .filter(
       ({ itemId }) =>
-        itemId === subjectId || items[itemId]?.priority === 'must',
+        !items[itemId]?.isBill &&
+        (itemId === subjectId || items[itemId]?.priority === 'must'),
     )
     .reduce(
       (sum, entry) =>
@@ -175,6 +222,7 @@ export function describeGives({
   isHidden,
   leadIds,
   isNewlyShort = false,
+  standing,
 }: DescribeChangeInput): ChangeReading {
   const empty = {
     gives: [],
@@ -204,7 +252,16 @@ export function describeGives({
     ) ?? changed[0];
   const date = formatDateOrdinalUTC(first.on);
   const isOnePay = scope.kind === 'onePay';
-  const shortCents = getShort(first, items, subject?.itemId ?? null);
+  const billShortCents = Object.entries(standing?.bills ?? {}).reduce(
+    (sum, [id, { beforeCents, afterCents }]) =>
+      id === subject?.itemId || items[id]?.priority === 'must'
+        ? sum + Math.max(0, afterCents - beforeCents)
+        : sum,
+    0,
+  );
+  const shortCents =
+    getShort(first, items, subject?.itemId ?? null) + billShortCents;
+  const every = (subject && items[subject.itemId]?.every) || WORDS.every.pay;
   const rows = toRows(first, items);
   const own = subject ? findLine(first, subject.itemId) : null;
   const payDelta = first.effect.moneyAfterCents - first.effect.moneyBeforeCents;
@@ -239,15 +296,28 @@ export function describeGives({
     if (subject === null || own === null || ownDelta === 0)
       return WORDS.split(date);
     if (own.beforeCents === 0)
-      return WORDS.starts(subject.name, money(own.afterCents), date, isOnePay);
+      return WORDS.starts(
+        subject.name,
+        money(own.afterCents),
+        date,
+        isOnePay,
+        every,
+      );
     if (own.afterCents === 0)
-      return WORDS.stops(subject.name, money(own.beforeCents), date, isOnePay);
+      return WORDS.stops(
+        subject.name,
+        money(own.beforeCents),
+        date,
+        isOnePay,
+        every,
+      );
     return WORDS.gets(
       subject.name,
       money(Math.abs(ownDelta)),
       ownDelta > 0,
       date,
       isOnePay,
+      every,
     );
   };
   const getRest = () => {
@@ -268,12 +338,13 @@ export function describeGives({
             itemId: line.itemId,
             name: first.names[line.key]?.name ?? WORDS.removedItem,
             lessCents: line.beforeCents - line.afterCents,
+            every: items[line.itemId]?.every ?? WORDS.every.pay,
           },
         ]
       : [],
   );
 
-  const getPayRow = (pay: ChangedPay): PayRow => {
+  const getPayCells = (pay: ChangedPay) => {
     const lines = toRows(pay, items);
     const describe = (row: GiveRow) => `${row.name} ${money(row.afterCents)}`;
     const mine = subject
@@ -291,29 +362,38 @@ export function describeGives({
         : undefined);
     if (mine)
       return {
-        on: pay.on,
         left: describe(mine),
         right: other ? describe(other) : null,
       };
     if (subject === null && isPayMoved(pay))
       return {
-        on: pay.on,
         left: WORDS.pay(money(pay.effect.moneyAfterCents)),
         right: other ? describe(other) : null,
       };
     const [head, next] = lines;
     return {
-      on: pay.on,
       left: head ? describe(head) : WORDS.sameMoney,
       right: next ? describe(next) : null,
     };
   };
 
+  const getPayRows = (shown: readonly ChangedPay[]): PayRow[] =>
+    shown.map((pay) => ({
+      dayKey: pay.dayKey,
+      on: pay.on,
+      from: shown.some((other) => other !== pay && other.on === pay.on)
+        ? pay.title
+        : null,
+      ...getPayCells(pay),
+    }));
+
+  const isMustShort = standing?.isMustShort === true;
   const isMustHit = changed.some((pay) =>
     [...pay.effect.lines, ...pay.effect.shortened].some(
       (entry) =>
         items[entry.itemId]?.priority === 'must' &&
-        ((entry.afterShortCents ?? 0) > (entry.beforeShortCents ?? 0) ||
+        !items[entry.itemId]?.isBill &&
+        ((entry.afterShortCents ?? 0) > 0 ||
           ('afterCents' in entry &&
             entry.itemId !== subject?.itemId &&
             entry.afterCents < entry.beforeCents)),
@@ -323,14 +403,15 @@ export function describeGives({
     (pay) => pay.effect.freeBeforeCents === pay.effect.freeAfterCents,
   );
   const hasGoal = Object.values(items).some((item) => item.isGoal);
-  const isGoalHit = changed.some((pay) =>
-    pay.effect.lines.some(
-      (line) =>
-        items[line.itemId]?.isGoal &&
-        line.itemId !== subject?.itemId &&
-        line.afterCents < line.beforeCents,
-    ),
-  );
+  // A pay added or taken away moves what goals get without a line to show it.
+  const isGoalHit =
+    changed.length !== pays.length ||
+    changed.some((pay) =>
+      pay.effect.lines.some(
+        (line) =>
+          items[line.itemId]?.isGoal && line.afterCents !== line.beforeCents,
+      ),
+    );
 
   const getPriorities = (): PriorityRow[] => [
     ...TIERS.map((tier) => {
@@ -372,17 +453,20 @@ export function describeGives({
     gives: listed,
     pays: isOnePay
       ? []
-      : changed
-          .filter((pay) => toRows(pay, items).length > 0 || isPayMoved(pay))
-          .slice(0, PAYS_SHOWN)
-          .map(getPayRow),
+      : getPayRows(
+          changed
+            .filter((pay) => toRows(pay, items).length > 0 || isPayMoved(pay))
+            .slice(0, PAYS_SHOWN),
+        ),
     after: isOnePay
       ? null
       : scope.kind === 'until'
         ? WORDS.through(formatDateOrdinalUTC(scope.lastOn))
         : WORDS.everyAfter,
     safe: [
-      ...(isMustHit || isNewlyShort ? [] : [WORDS.essentialsSafe]),
+      ...(isMustHit || isMustShort || isNewlyShort || billShortCents > 0
+        ? []
+        : [WORDS.essentialsSafe]),
       ...(hasGoal && !isGoalHit ? [WORDS.goalsSafe] : []),
       ...(isFreeSame ? [WORDS.freeSame] : []),
     ],

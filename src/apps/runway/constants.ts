@@ -8173,16 +8173,36 @@ export const CHANGE_GIVES_WORDS = {
     isMore: boolean,
     on: string,
     isOnePay: boolean,
+    every: string,
   ) =>
-    `${name} gets ${delta} ${isMore ? 'more' : 'less'} ${isOnePay ? `on ${on} only` : `each pay from ${on}`}.`,
-  starts: (name: string, amount: string, on: string, isOnePay: boolean) =>
+    `${name} gets ${delta} ${isMore ? 'more' : 'less'} ${isOnePay ? `on ${on} only` : `${every} from ${on}`}.`,
+  starts: (
+    name: string,
+    amount: string,
+    on: string,
+    isOnePay: boolean,
+    every: string,
+  ) =>
     isOnePay
       ? `${name} gets ${amount} on ${on} only.`
-      : `${name} starts on ${on} with ${amount} from each pay.`,
-  stops: (name: string, amount: string, on: string, isOnePay: boolean) =>
+      : `${name} starts on ${on} with ${amount} ${every.endsWith('pay') ? `from ${every}` : every}.`,
+  stops: (
+    name: string,
+    amount: string,
+    on: string,
+    isOnePay: boolean,
+    every: string,
+  ) =>
     isOnePay
       ? `${name} gets nothing on ${on} only, ${amount} less.`
-      : `${name} stops from ${on}, ${amount} back each pay.`,
+      : `${name} stops from ${on}, ${amount} back ${every}.`,
+  every: {
+    pay: 'each pay',
+    every2: 'every other pay',
+    every3: 'every third pay',
+    chosen: 'on each chosen day',
+    month: 'each month',
+  },
   from: (names: string) => `It comes from ${names}.`,
   to: (names: string) => `It goes to ${names}.`,
   short: (amount: string) => `That leaves ${amount} short.`,
@@ -8226,11 +8246,18 @@ export const CHANGE_GIVES_WORDS = {
       : `${names.length} items already get less than planned, so they aren’t listed.`,
   goalBehind: (name: string) => `${name} falls behind. What would you like?`,
   letWait: 'Let it wait',
-  letWaitDetail: (amount: string) => `It gets ${amount} less each pay`,
+  letWaitDetail: (amount: string, every: string) =>
+    `It gets ${amount} less ${every}`,
+  taking: (parts: readonly string[]) => `Taking ${parts.join(', ')} each pay.`,
+  lapsed: (names: readonly string[]) =>
+    names.length === 1
+      ? `With these dates, your choice for ${names[0]} no longer applies.`
+      : `With these dates, your choices for ${names.length} items no longer apply.`,
   pause: 'Pause it',
   pauseDetail: 'Nothing goes in until you start it again',
   pickGoal: 'Pick what happens to the goal that falls behind.',
-  sideFailed: 'Saved, but part of your choice did not',
+  sideFailed: (name: string) => `Saved, but ${name} did not change`,
+  sideFailedDetail: 'Open it to change its amount.',
   debugTitle: 'Behind the scenes',
   debugMessage: (count: number) => `${count} changed pays.`,
 } as const;

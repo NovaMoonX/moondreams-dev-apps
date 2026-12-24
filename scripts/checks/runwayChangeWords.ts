@@ -2,11 +2,20 @@ import assert from 'node:assert/strict';
 
 import {
   describeGives,
+  getFundedEvery,
   type ChangedItem,
   type ChangedPay,
   type DescribeChangeInput,
 } from '@apps/runway/utils/describeChange';
-import { lowerByTake, splitShortPlaces } from '@apps/runway/utils/setAmounts';
+import {
+  lowerByTake,
+  planSideStretches,
+  splitShortPlaces,
+  splitTakes,
+} from '@apps/runway/utils/setAmounts';
+import { resolveVersion } from '@apps/runway/engine/resolve';
+import { layerVersion } from '@apps/runway/engine/whatIf';
+import type { EnvelopeSealed, OpenVersion } from '@apps/runway/types';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 
 const DAY = 86_400_000;
@@ -39,6 +48,8 @@ const pay = (
   free: [number, number] = [50_000, 50_000],
   money: [number, number] = [214_000, 214_000],
 ): ChangedPay => ({
+  dayKey: `pay_${index}`,
+  title: 'Main job',
   on: FIRST + index * 14 * DAY,
   kind: 'changed',
   names: NAMES,
@@ -169,7 +180,7 @@ assert.deepEqual(
   ],
 );
 assert.deepEqual(less.goalsBehind, [
-  { itemId: 'trip', name: 'Vacation', lessCents: 25_000 },
+  { itemId: 'trip', name: 'Vacation', lessCents: 25_000, every: 'each pay' },
 ]);
 assert.deepEqual(less.safe, ['Every essential stays covered']);
 
@@ -252,5 +263,217 @@ assert.deepEqual(
 );
 assert.deepEqual(takePlaces.leftOut, ['Home projects']);
 assert.equal(lowerByTake(takePlaces.offered[0].plannedCents, 15_000), 5_000);
+
+// A take lowers each stretch's own amount, from the change on, and never below nothing.
+const versionOf = (
+  id: string,
+  cents: number,
+  effectiveFrom: number,
+  createdAt: number,
+  effectiveUntil: number | null = null,
+) =>
+  ({
+    id,
+    itemId: 'fun',
+    kind: 'envelope',
+    createdAt,
+    effectiveFrom,
+    effectiveUntil,
+    changeId: id,
+    payload: {
+      name: 'Fun money',
+      funding: {
+        amount: { kind: 'exact', cents },
+        cadence: { kind: 'everyIncomeDay' },
+      },
+    },
+  }) as unknown as OpenVersion;
+const MARCH = Date.UTC(2027, 2, 1);
+const amountOn = (versions: readonly OpenVersion[], on: number) => {
+  const amount = (
+    resolveVersion(versions, 'fun', on)?.payload as EnvelopeSealed | undefined
+  )?.funding.amount;
+  return amount?.kind === 'exact' ? amount.cents : null;
+};
+const saved = (
+  versions: readonly OpenVersion[],
+  span: { effectiveFrom: number; effectiveUntil: number | null },
+  takeCents: number,
+) => [
+  ...versions,
+  ...(
+    planSideStretches(versions, 'fun', span, { takeCents, isPaused: false })
+      ?.written ?? []
+  ).map(
+    (stretch, index) =>
+      ({
+        ...versions[0],
+        ...stretch,
+        id: `take_${index}`,
+        createdAt: 1_000,
+      }) as unknown as OpenVersion,
+  ),
+];
+const planned = [
+  versionOf('a', 10_000, FIRST, 1),
+  versionOf('b', 20_000, MARCH, 2),
+];
+const lowered = saved(
+  planned,
+  { effectiveFrom: FIRST, effectiveUntil: null },
+  2_000,
+);
+assert.deepEqual(
+  [amountOn(lowered, FIRST), amountOn(lowered, MARCH)],
+  [8_000, 18_000],
+);
+assert.equal(
+  amountOn(
+    saved(planned, { effectiveFrom: FIRST, effectiveUntil: null }, 15_000),
+    FIRST,
+  ),
+  0,
+);
+
+// Takes that the new dates have no room for are said, not dropped or written.
+const roomy = [{ id: 'fun', hasCents: 10_000 }];
+assert.deepEqual(splitTakes({ fun: 2_000 }, 5_000, roomy), {
+  applying: { fun: 2_000 },
+  lapsedIds: [],
+});
+assert.deepEqual(
+  [
+    splitTakes({ fun: 2_000 }, 0, roomy).lapsedIds,
+    splitTakes({ fun: 20_000 }, 5_000, roomy).lapsedIds,
+    splitTakes({ fun: 2_000 }, 5_000, []).lapsedIds,
+  ],
+  [['fun'], ['fun'], ['fun']],
+);
+
+// Essentials are covered only when no Must is short after the change, old shortfalls included.
+const quiet = [pay(0, [{ itemId: 'dining', was: 100, now: 200 }])];
+const safeWith = (isMustShort: boolean) =>
+  read(quiet, DINING, { standing: { bills: {}, isMustShort } }).safe;
+assert.ok(safeWith(false).includes('Every essential stays covered'));
+assert.ok(!safeWith(true).includes('Every essential stays covered'));
+
+// Goals get the same only when none moves, the edited one and a goal that gets more included.
+[
+  [25_000, 30_000],
+  [25_000, 20_000],
+].forEach(([was, now]) => {
+  const moved = [pay(0, [{ itemId: 'trip', was, now }])];
+  assert.ok(
+    !read(moved, { itemId: 'trip', name: 'Vacation' }).safe.includes(
+      'Your goals get the same as before',
+    ),
+  );
+  assert.ok(
+    !read(moved, DINING).safe.includes('Your goals get the same as before'),
+  );
+});
+
+// A bill's share short on one pay is not short when it is whole by its due day.
+const billItems = { ...ITEMS, rent: { ...ITEMS.rent, isBill: true } };
+const shared = [
+  pay(0, [{ itemId: 'rent', was: 62_500, now: 70_000, short: 1_500 }]),
+];
+const readBill = (afterCents: number) =>
+  read(shared, RENT, {
+    items: billItems,
+    standing: {
+      bills: { rent: { beforeCents: 0, afterCents } },
+      isMustShort: afterCents > 0,
+    },
+  });
+assert.equal(readBill(0).shortCents, 0);
+assert.ok(readBill(0).safe.includes('Every essential stays covered'));
+assert.match(readBill(900).sentence, /That leaves \$9 short\.$/);
+
+// An item funded less often than every pay is worded by how often it is.
+assert.equal(
+  read([pay(0, [{ itemId: 'dining', was: 100, now: 200 }])], DINING, {
+    items: {
+      ...ITEMS,
+      dining: { ...ITEMS.dining, every: 'every other pay' },
+    },
+  }).sentence,
+  `Dining gets $1 more every other pay from ${JAN2}. Nothing else gets less.`,
+);
+assert.equal(
+  getFundedEvery({
+    funding: {
+      amount: { kind: 'exact', cents: 1 },
+      cadence: { kind: 'everyNth', n: 2, anchorDayKey: 'a' },
+    },
+  } as unknown as EnvelopeSealed),
+  'every other pay',
+);
+
+// Two pays on one day are told apart by their income.
+const sameDay = read(
+  [
+    pay(0, [{ itemId: 'dining', was: 100, now: 200 }]),
+    {
+      ...pay(0, [{ itemId: 'dining', was: 100, now: 200 }]),
+      dayKey: 'side',
+      title: 'Side job',
+    },
+  ],
+  DINING,
+);
+assert.deepEqual(
+  sameDay.pays.map((row) => [row.dayKey, row.from]),
+  [
+    ['pay_0', 'Main job'],
+    ['side', 'Side job'],
+  ],
+);
+
+// Random plans with planned changes: every later amount after saving a take is what the preview showed.
+let state = 7;
+const below = (limit: number) => {
+  state = (state * 48_271) % 2_147_483_647;
+  return state % limit;
+};
+Array.from({ length: 400 }, (_, seed) => seed).forEach((seed) => {
+  const stored = Array.from({ length: 1 + below(4) }, (_, index) => {
+    const from = index === 0 ? FIRST : FIRST + below(200) * DAY;
+    return versionOf(
+      `v${index}`,
+      below(30_000),
+      from,
+      index + 1,
+      index > 0 && below(4) === 0 ? from + (1 + below(60)) * DAY : null,
+    );
+  });
+  const effectiveFrom = FIRST + below(120) * DAY;
+  const effectiveUntil =
+    below(3) === 0 ? effectiveFrom + (1 + below(90)) * DAY : null;
+  const span = { effectiveFrom, effectiveUntil };
+  const takeCents = 1 + below(12_000);
+  const stretches = planSideStretches(stored, 'fun', span, {
+    takeCents,
+    isPaused: false,
+  })!.written;
+  const previewed = stretches.reduce<OpenVersion[]>(
+    (versions, stretch) =>
+      layerVersion<OpenVersion>(versions, {
+        ...stored[0],
+        ...stretch,
+      } as unknown as OpenVersion),
+    stored,
+  );
+  const after = saved(stored, span, takeCents);
+  Array.from({ length: 320 }, (_, day) => FIRST + day * DAY).forEach((on) => {
+    const was = amountOn(stored, on);
+    const isInSpan =
+      on >= effectiveFrom && (effectiveUntil === null || on < effectiveUntil);
+    const expected =
+      was === null || !isInSpan ? was : Math.max(0, was - takeCents);
+    assert.equal(amountOn(after, on), expected, `saved, seed ${seed}`);
+    assert.equal(amountOn(previewed, on), expected, `preview, seed ${seed}`);
+  });
+});
 
 console.log('runway change words: ok');

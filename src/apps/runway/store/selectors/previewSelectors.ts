@@ -42,12 +42,16 @@ import { selectLookahead } from '@apps/runway/store/selectors/lookaheadSelectors
 import {
   computeDraftView,
   selectBillProgress,
+  selectBills,
   selectDraftHeldByItem,
   selectRefillWaitingIds,
   selectSettledKey,
   selectStance,
   type DraftView,
 } from '@apps/runway/store/selectors/runwaySelectors';
+import { selectBillFillFacts } from '@apps/runway/store/selectors/billFillSelectors';
+import type { ChangeStanding } from '@apps/runway/utils/describeChange';
+import { dropBillPayShorts, getBillShorts } from '@apps/runway/utils/homeCards';
 import type { ComingDay } from '@apps/runway/engine/comingDays';
 import type {
   BillFundedBy,
@@ -624,12 +628,12 @@ export function previewItemShorts(
   };
 }
 
-/** How far the plan holds as it stands and with the change layered over it, from the same lookahead Home reads. */
-export function previewLookahead(
+/** The store as the change would leave it. */
+const layerState = (
   state: RootState,
   today: number,
   change: PreviewChange,
-): { before: Lookahead; after: Lookahead } {
+): RootState => {
   const { items, versions, openDays } = layerPlan(
     {
       items: state.runway.items,
@@ -685,10 +689,19 @@ export function previewLookahead(
         : state.runway.moves,
     },
   };
+  return layeredState;
+};
+
+/** How far the plan holds as it stands and with the change layered over it, from the same lookahead Home reads. */
+export function previewLookahead(
+  state: RootState,
+  today: number,
+  change: PreviewChange,
+): { before: Lookahead; after: Lookahead } {
   const result = {
     before: selectLookahead(state, today),
     after: selectLookahead(
-      layeredState,
+      layerState(state, today, change),
       today,
       change.kind === 'addItem'
         ? { [change.item.id]: change.heldCents }
@@ -696,6 +709,75 @@ export function previewLookahead(
     ),
   };
   return result;
+}
+
+/** What is short by its day before the change and after it, by the rule every screen reads. */
+export function previewStanding(
+  state: RootState,
+  today: number,
+  change: PreviewChange,
+): ChangeStanding {
+  const layered = layerState(state, today, change);
+  const lookaheads = {
+    before: selectLookahead(state, today),
+    after: selectLookahead(
+      layered,
+      today,
+      change.kind === 'addItem'
+        ? { [change.item.id]: change.heldCents }
+        : undefined,
+    ),
+  };
+  const read = (source: RootState, lookahead: Lookahead) => {
+    const facts = selectBillFillFacts(source, today, lookahead);
+    const bills = selectBills(source, today);
+    const shorts = getBillShorts(
+      facts,
+      [],
+      lookahead.due,
+      Object.fromEntries(
+        bills.map(({ item, version }) => [item.id, version.payload.name]),
+      ),
+    ).filter((short) => bills.some(({ item }) => item.id === short.itemId));
+    return {
+      isReady: facts.isReady,
+      musts: new Set(
+        bills
+          .filter(({ version }) => version.payload.priority === 'must')
+          .map(({ item }) => item.id),
+      ),
+      cents: shorts.reduce<Record<string, number>>(
+        (sum, short) => ({
+          ...sum,
+          [short.itemId]: (sum[short.itemId] ?? 0) + short.shortCents,
+        }),
+        {},
+      ),
+    };
+  };
+  const before = read(state, lookaheads.before);
+  const after = read(layered, lookaheads.after);
+  const ids = [
+    ...new Set([...Object.keys(before.cents), ...Object.keys(after.cents)]),
+  ];
+  return {
+    bills: Object.fromEntries(
+      ids.map((id) => [
+        id,
+        {
+          beforeCents: before.cents[id] ?? 0,
+          afterCents: after.cents[id] ?? 0,
+        },
+      ]),
+    ),
+    // Nothing is called covered before the money has been read.
+    isMustShort:
+      !after.isReady ||
+      Object.keys(after.cents).some((id) => after.musts.has(id)) ||
+      dropBillPayShorts(lookaheads.after.problems).some(
+        (problem) => problem.kind === 'short' && problem.tier === 'must',
+      ),
+  };
 }
 
 /** Where the days the person changed for themselves go when a change moves their payday; nothing moves for any other change. */

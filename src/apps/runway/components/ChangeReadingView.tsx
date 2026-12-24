@@ -103,9 +103,14 @@ function ChangeReadingView({
           </p>
           <ul className='grid grid-cols-[max-content_minmax(0,1fr)] gap-x-3 gap-y-1.5'>
             {pays.map((pay) => (
-              <li key={pay.on} className='contents'>
+              <li key={pay.dayKey} className='contents'>
                 <span className='font-semibold'>
                   {formatDateOrdinalUTC(pay.on)}
+                  {pay.from && (
+                    <span className='text-muted-foreground block text-xs font-normal'>
+                      {pay.from}
+                    </span>
+                  )}
                 </span>
                 <span className='flex min-w-0 flex-wrap justify-between gap-x-2 tabular-nums'>
                   <span className='min-w-0 wrap-break-word'>

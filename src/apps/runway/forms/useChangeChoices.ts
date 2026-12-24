@@ -3,7 +3,7 @@ import { useStore } from 'react-redux';
 
 import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { useAppSelector, type RootState } from '@/store';
-import { isSameValue, planStretches } from '@apps/runway/engine/resolve';
+import { getVersionStretches, isSameValue } from '@apps/runway/engine/resolve';
 import { CHANGE_GIVES_WORDS } from '@apps/runway/constants';
 import type { ChangeSpan } from '@apps/runway/utils/fromWhen';
 import {
@@ -27,7 +27,11 @@ import type {
   OpenVersion,
 } from '@apps/runway/types';
 import { isSavingFor } from '@apps/runway/engine/pace';
-import { lowerByTake, splitShortPlaces } from '@apps/runway/utils/setAmounts';
+import {
+  planSideStretches,
+  splitShortPlaces,
+  splitTakes,
+} from '@apps/runway/utils/setAmounts';
 
 export type GoalPick = 'wait' | 'pause';
 
@@ -35,6 +39,7 @@ export interface SideEdit {
   itemId: string;
   kind: 'envelope' | 'goal';
   name: string;
+  /** The item as it stands, and as it will, on the day the change starts. */
   current: EnvelopeSealed | GoalSealed;
   candidate: EnvelopeSealed | GoalSealed;
 }
@@ -49,7 +54,7 @@ export interface ElsewherePlace {
 }
 
 interface Picks {
-  /** The change these picks were made for; they lapse when it changes. */
+  /** What is being changed, without its dates; the picks lapse when it changes. */
   key: string | null;
   takes: Record<string, Cents>;
   goals: Record<string, GoalPick>;
@@ -61,6 +66,8 @@ interface UseChangeChoicesArgs {
   itemId: string;
   kind: ItemKind;
   baseJson: string | null;
+  /** The edited item as the form has it, or null while it is unfinished. */
+  changeKey: string | null;
   span: ChangeSpan | null;
   today: number;
 }
@@ -70,6 +77,7 @@ export function useChangeChoices({
   itemId,
   kind,
   baseJson,
+  changeKey,
   span,
   today,
 }: UseChangeChoicesArgs) {
@@ -78,7 +86,8 @@ export function useChangeChoices({
   const goals = useAppSelector((state) => selectGoals(state, today));
   const changedItems = useChangedItems(today);
   const [picks, setPicks] = useState<Picks>(NONE);
-  const active = picks.key === baseJson ? picks : NONE;
+  const active = picks.key === changeKey ? picks : NONE;
+  const versions = useAppSelector((state) => state.runway.versions);
 
   const { isHidden } = useValuesHidden();
   const settledJson = useDeferredValue(baseJson);
@@ -101,128 +110,7 @@ export function useChangeChoices({
         effect.lines.some((line) => line.itemId === itemId),
     );
 
-  const toSideEdit = (id: string): SideEdit | null => {
-    const envelope = envelopes.find(({ item }) => item.id === id);
-    const goal = goals.find(({ item }) => item.id === id);
-    const current = (envelope ?? goal)?.version.payload;
-    if (!current) return null;
-    const take = active.takes[id] ?? 0;
-    const { amount } = current.funding;
-    const reduced =
-      take > 0 && amount.kind === 'exact'
-        ? {
-            ...current,
-            funding: {
-              ...current.funding,
-              amount: {
-                kind: 'exact' as const,
-                cents: lowerByTake(amount.cents, take),
-              },
-            },
-          }
-        : current;
-    const candidate =
-      active.goals[id] === 'pause'
-        ? { ...(reduced as GoalSealed), state: 'paused' as const }
-        : reduced;
-    return isSameValue(candidate, current)
-      ? null
-      : {
-          itemId: id,
-          kind: goal ? 'goal' : 'envelope',
-          name: current.name,
-          current,
-          candidate,
-        };
-  };
-  const getSideEdits = (ids: readonly string[]) =>
-    span?.kind !== 'version'
-      ? []
-      : [...new Set(ids)].flatMap((id) => toSideEdit(id) ?? []);
-  const sideEdits = getSideEdits([
-    ...Object.keys(active.takes),
-    ...Object.keys(active.goals),
-  ]);
-
-  const planSide = (
-    edit: SideEdit,
-    versions: readonly OpenVersion[],
-    bounds: { effectiveFrom: number; effectiveUntil: number | null },
-  ) =>
-    planStretches(
-      versions as readonly (OpenVersion & {
-        payload: EnvelopeSealed | GoalSealed;
-      })[],
-      edit.itemId,
-      bounds,
-      edit.current,
-      edit.candidate,
-    ).written;
-
-  const merge = (
-    edits: readonly SideEdit[],
-    versions: readonly OpenVersion[],
-  ) => {
-    if (baseJson === null || edits.length === 0 || span?.kind !== 'version')
-      return baseJson;
-    const base = JSON.parse(baseJson) as PreviewChange;
-    if (base.kind !== 'versions') return baseJson;
-    const added = edits.flatMap((edit) =>
-      planSide(edit, versions, span).map(
-        (stretch) =>
-          ({
-            itemId: edit.itemId,
-            kind: edit.kind,
-            effectiveFrom: stretch.effectiveFrom,
-            effectiveUntil: stretch.effectiveUntil,
-            changeId: 'what-if',
-            payload: stretch.payload,
-          }) as PreviewVersion,
-      ),
-    );
-    const merged: PreviewChange = {
-      ...base,
-      versions: [...base.versions, ...added],
-    };
-    return JSON.stringify(merged);
-  };
-  const getMergedJson = (versions: readonly OpenVersion[]) =>
-    merge(sideEdits, versions);
-
-  // A goal the person's own takes keep whole is no longer asked about; a paused one still is.
-  const takeEdits = getSideEdits(Object.keys(active.takes)).map((edit) => ({
-    ...edit,
-    candidate: {
-      ...edit.candidate,
-      ...('state' in edit.current ? { state: edit.current.state } : {}),
-    },
-  }));
-  const takenJson =
-    takeEdits.length === 0
-      ? null
-      : merge(takeEdits, store.getState().runway.versions);
-  const takenPays = useMemo(
-    () =>
-      takenJson === null
-        ? null
-        : previewChange(
-            getPreviewInputs(store.getState(), today),
-            JSON.parse(takenJson) as PreviewChange,
-          ),
-    [takenJson, store, today],
-  );
-  const goalsBehind =
-    kind !== 'payLine' || span?.kind !== 'version' || isHidden
-      ? []
-      : describeGives({
-          pays: takenPays ?? basePays,
-          items: changedItems,
-          subject: null,
-          scope: { kind: 'onward' },
-          isHidden: false,
-        }).goalsBehind;
-
-  /** The places that get a set amount on every pay, with what the change takes from each today. */
+  /** The places that get a set amount on every pay, with what the change takes from each. */
   const listElsewhere = (): {
     need: Cents;
     places: ElsewherePlace[];
@@ -255,7 +143,18 @@ export function useChangeChoices({
       ...envelopes,
       ...goals.filter(({ version }) => isSavingFor(version.payload)),
     ].flatMap(({ item, version }) => {
-      const { funding, name, priority } = version.payload;
+      // The amount planned on the day the change starts, not today's.
+      const { funding, name, priority } =
+        getVersionStretches<
+          (typeof versions)[number] & { payload: EnvelopeSealed },
+          EnvelopeSealed
+        >(
+          versions as readonly ((typeof versions)[number] & {
+            payload: EnvelopeSealed;
+          })[],
+          item.id,
+          span.effectiveFrom,
+        )[0]?.payload ?? version.payload;
       return item.id === itemId ||
         funding.cadence.kind !== 'everyIncomeDay' ||
         funding.amount.kind !== 'exact' ||
@@ -281,6 +180,120 @@ export function useChangeChoices({
     return { need: Math.max(0, need), places: offered, leftOut };
   };
 
+  const elsewhere = listElsewhere();
+
+  // A take the new dates leave no room for is kept, but not written.
+  const { applying: takes, lapsedIds } = splitTakes(
+    active.takes,
+    elsewhere.need,
+    elsewhere.places,
+  );
+
+  const planSide = (
+    edit: Pick<SideEdit, 'itemId'>,
+    stored: readonly OpenVersion[],
+    bounds: { effectiveFrom: number; effectiveUntil: number | null },
+    pick: { takeCents: Cents; isPaused: boolean },
+  ) => planSideStretches(stored, edit.itemId, bounds, pick);
+
+  const getSideEdits = (
+    taken: Record<string, Cents>,
+    paused: readonly string[],
+  ) =>
+    span?.kind !== 'version'
+      ? []
+      : [...new Set([...Object.keys(taken), ...paused])].flatMap((id) => {
+          const pick = {
+            takeCents: taken[id] ?? 0,
+            isPaused: paused.includes(id),
+          };
+          const plan = planSide({ itemId: id }, versions, span, pick);
+          const goal = goals.find(({ item }) => item.id === id);
+          return plan === null ||
+            plan.before.length === 0 ||
+            isSameValue(plan.before, plan.written)
+            ? []
+            : [
+                {
+                  itemId: id,
+                  kind: goal ? ('goal' as const) : ('envelope' as const),
+                  name: plan.before[0].payload.name,
+                  current: plan.before[0].payload,
+                  candidate: plan.written[0].payload,
+                  pick,
+                  stretches: plan.written,
+                },
+              ];
+        });
+
+  const merge = (edits: ReturnType<typeof getSideEdits>) => {
+    if (baseJson === null || edits.length === 0 || span?.kind !== 'version')
+      return baseJson;
+    const base = JSON.parse(baseJson) as PreviewChange;
+    if (base.kind !== 'versions') return baseJson;
+    const added = edits.flatMap((edit) =>
+      edit.stretches.map(
+        (stretch) =>
+          ({
+            itemId: edit.itemId,
+            kind: edit.kind,
+            effectiveFrom: stretch.effectiveFrom,
+            effectiveUntil: stretch.effectiveUntil,
+            changeId: 'what-if',
+            payload: stretch.payload,
+          }) as PreviewVersion,
+      ),
+    );
+    const merged: PreviewChange = {
+      ...base,
+      versions: [...base.versions, ...added],
+    };
+    return JSON.stringify(merged);
+  };
+  // A goal the person's own takes keep whole is no longer asked about; a paused one still is.
+  const takeEdits = getSideEdits(takes, []);
+  const takenJson = takeEdits.length === 0 ? null : merge(takeEdits);
+  const settledTaken = useDeferredValue(takenJson);
+  const takenPays = useMemo(
+    () =>
+      settledTaken === null
+        ? null
+        : previewChange(
+            getPreviewInputs(store.getState(), today),
+            JSON.parse(settledTaken) as PreviewChange,
+          ),
+    [settledTaken, store, today],
+  );
+  const behind =
+    kind !== 'payLine' || span?.kind !== 'version'
+      ? []
+      : describeGives({
+          pays: takenPays ?? basePays,
+          items: changedItems,
+          subject: null,
+          scope: { kind: 'onward' },
+          isHidden: false,
+        }).goalsBehind;
+
+  const goalsBehind = isHidden ? [] : behind;
+  const answered = Object.entries(active.goals);
+  const isBehind = (id: string) => behind.some((goal) => goal.itemId === id);
+  const sideEdits = getSideEdits(
+    takes,
+    answered.flatMap(([id, pick]) =>
+      pick === 'pause' && isBehind(id) ? [id] : [],
+    ),
+  );
+  const getMergedJson = () => merge(sideEdits);
+
+  const nameOf = (id: string) =>
+    [...envelopes, ...goals].find(({ item }) => item.id === id)?.version.payload
+      .name ?? CHANGE_GIVES_WORDS.removedItem;
+  const lapsed = [
+    ...lapsedIds,
+    ...answered.map(([id]) => id).filter((id) => !isBehind(id)),
+  ];
+
   const blocker = goalsBehind.some(({ itemId: id }) => !active.goals[id])
     ? CHANGE_GIVES_WORDS.pickGoal
     : null;
@@ -288,8 +301,13 @@ export function useChangeChoices({
   return {
     goalsBehind,
     goalPicks: active.goals,
-    takes: active.takes,
-    elsewhere: listElsewhere(),
+    takes,
+    takeLines: Object.entries(takes).map(([id, cents]) => ({
+      name: nameOf(id),
+      cents,
+    })),
+    lapsedNames: [...new Set(lapsed)].map(nameOf),
+    elsewhere,
     sideEdits,
     planSide,
     getMergedJson,
@@ -297,11 +315,11 @@ export function useChangeChoices({
     pickGoal: (id: string, pick: GoalPick) =>
       setPicks({
         ...active,
-        key: baseJson,
+        key: changeKey,
         goals: { ...active.goals, [id]: pick },
       }),
     setTakes: (takes: Record<string, Cents>) =>
-      setPicks({ ...active, key: baseJson, takes }),
+      setPicks({ ...active, key: changeKey, takes }),
   };
 }
 

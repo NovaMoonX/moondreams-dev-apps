@@ -37,6 +37,7 @@ import {
   previewItemShorts,
   previewLookahead,
   previewOverrideCarry,
+  previewStanding,
   type ItemShortsReading,
   type PreviewChange,
   type PreviewDay,
@@ -295,6 +296,16 @@ function EffectPreview({
   ]);
   const holdsText = holds === undefined ? ownHolds : holds;
 
+  const standing = useMemo(
+    () =>
+      settledVirtual === null || isHidden
+        ? undefined
+        : previewStanding(store.getState(), today, settledVirtual),
+    // Read from the same plan slices as the lookahead above.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [settledVirtual, isLedgerReady, today, items, versions, openDays, isHidden],
+  );
+
   const getBody = () => {
     if (virtual === null || days === null) {
       return waitingText === undefined ? null : (
@@ -332,6 +343,7 @@ function EffectPreview({
           : null,
       scope: getScope(change),
       isHidden,
+      standing,
       isNewlyShort:
         holdsText?.blocks.some(
           (block) => block.tone === 'warning' && block.isStanding !== true,

@@ -376,8 +376,15 @@ export function useChangeFlow({
               }
             : undefined,
         );
-  const choices = useChangeChoices({ itemId, kind, baseJson, span, today });
-  const changeJson = choices.getMergedJson(allVersions);
+  const choices = useChangeChoices({
+    itemId,
+    kind,
+    baseJson,
+    changeKey: candidate === null ? null : JSON.stringify([itemId, candidate]),
+    span,
+    today,
+  });
+  const changeJson = choices.getMergedJson();
   const replaced = isMoneyless ? [] : (plan?.replaced ?? []);
   const [warningBox, setWarningBox] = useState<HTMLElement | null>(null);
   const {
@@ -543,12 +550,16 @@ export function useChangeFlow({
                 edit,
                 store.getState().runway.versions,
                 span,
-              ),
+                edit.pick,
+              )?.written,
             });
           } catch (sideError) {
             addToast({
-              title: CHANGE_GIVES_WORDS.sideFailed,
-              description: getErrorMessage(sideError, edit.name),
+              title: CHANGE_GIVES_WORDS.sideFailed(edit.name),
+              description: getErrorMessage(
+                sideError,
+                CHANGE_GIVES_WORDS.sideFailedDetail,
+              ),
               type: 'error',
             });
           }
@@ -607,12 +618,13 @@ export function useChangeFlow({
     }
   };
 
-  const whenBlocker = !hasPickedWhen
+  const dateBlocker = !hasPickedWhen
     ? CHANGE_WORDS.whenBlocker
     : (spanBlocker ??
       (span?.kind === 'day' && candidate !== null
         ? getDayOnlyBlocker(kind, current, candidate)
         : null));
+  const whenBlocker = dateBlocker ?? choices.blocker;
 
   const getBlocker = (formBlocker: string | null) => {
     if (formBlocker !== null) return formBlocker;
@@ -642,6 +654,7 @@ export function useChangeFlow({
     presetDay,
     hasPickedWhen,
     pickWhen,
+    dateBlocker,
     whenBlocker,
     note,
     setNote,

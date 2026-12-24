@@ -40,6 +40,18 @@ function ChangeChoicesView({ choices }: { choices: ChangeChoices }) {
           )}
         </div>
       )}
+      {!isHidden && choices.takeLines.length > 0 && (
+        <p className='text-muted-foreground'>
+          {WORDS.taking(
+            choices.takeLines.map(
+              ({ name, cents }) => `${formatCentsShort(cents)} from ${name}`,
+            ),
+          )}
+        </p>
+      )}
+      {choices.lapsedNames.length > 0 && (
+        <p role='status'>{WORDS.lapsed(choices.lapsedNames)}</p>
+      )}
       {goalsBehind.map((goal) => (
         <div key={goal.itemId} className='space-y-2'>
           <p className='font-medium'>{WORDS.goalBehind(goal.name)}</p>
@@ -49,7 +61,10 @@ function ChangeChoicesView({ choices }: { choices: ChangeChoices }) {
               {
                 value: 'wait',
                 title: WORDS.letWait,
-                body: WORDS.letWaitDetail(formatCentsShort(goal.lessCents)),
+                body: WORDS.letWaitDetail(
+                  formatCentsShort(goal.lessCents),
+                  goal.every,
+                ),
               },
               { value: 'pause', title: WORDS.pause, body: WORDS.pauseDetail },
             ]}

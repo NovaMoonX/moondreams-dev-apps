@@ -6,7 +6,10 @@ import {
   selectEnvelopes,
   selectGoals,
 } from '@apps/runway/store/selectors/runwaySelectors';
-import type { ChangedItem } from '@apps/runway/utils/describeChange';
+import {
+  getFundedEvery,
+  type ChangedItem,
+} from '@apps/runway/utils/describeChange';
 
 export function useChangedItems(today: number): Record<string, ChangedItem> {
   const bills = useAppSelector((state) => selectBills(state, today));
@@ -18,13 +21,17 @@ export function useChangedItems(today: number): Record<string, ChangedItem> {
       id: item.id,
       priority: version.payload.priority,
       orderIndex: version.payload.orderIndex,
+      every: getFundedEvery(version.payload),
     }));
+    const billIds = new Set(bills.map(({ item }) => item.id));
     const goalIds = new Set(goals.map(({ item }) => item.id));
     return Object.fromEntries(
-      all.map(({ id, priority, orderIndex }) => [
+      all.map(({ id, priority, orderIndex, every }) => [
         id,
         {
           priority,
+          every,
+          isBill: billIds.has(id),
           isGoal: goalIds.has(id),
           isLast: all.every(
             (other) =>
