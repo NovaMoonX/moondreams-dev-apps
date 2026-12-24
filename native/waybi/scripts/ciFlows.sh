@@ -8,6 +8,11 @@ mkdir -p "$OUT"
 adb wait-for-device
 adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 adb reverse tcp:8081 tcp:8081
+# The database emulator tells each client it lives at 127.0.0.1:9000, and the Firebase SDK reconnects there after an
+# idle disconnect. On the phone that address is the phone itself, so the tracking service's writes hung forever
+# once its first connection went idle (live-closed, Dec 24). Forwarding the phone's own port 9000 to the emulator
+# makes that address work too. Test setup only: real servers give a real address.
+adb reverse tcp:9000 tcp:9000
 # A busy emulator just after boot can show "Pixel Launcher isn't responding" over everything (run 10 of #1652). Hide
 # Android's crash and not-responding dialogs, and give the launcher a moment to settle before the first flow.
 adb shell settings put global hide_error_dialogs 1 || true

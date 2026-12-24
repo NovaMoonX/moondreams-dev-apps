@@ -47,6 +47,7 @@ Each line names what to do and what should happen. A line that the Maestro flows
 - [ ] **Remove a place:** asks first, then it's gone from Places and the screen goes back.
 - [ ] **Map with places:** the picked circle's places show as rings with their pictures, people's pins sit on top of them (also after switching light and dark), and tapping a place's picture opens it.
 - [ ] **Map tab:** the picked circle's places (yours among them) show as rings with their picture in the middle; switching circles changes which circle's places show; tapping a picture opens the place.
+- [ ] **Leave a circle where you added a place (with someone else still in it):** the sheet names your places and asks **Keep them in …** or **Take them with me**; **Leave …** stays off until you pick. Taken places drop off the circle and stay under **Yours**; left ones stay for the others, and anyone there can change them.
 
 ## Location and notifications
 
@@ -76,6 +77,7 @@ Each line names what to do and what should happen. A line that the Maestro flows
 - [ ] **Start a circle:** the invite code shows on the ready screen at once, or "Making your code…" for a moment, never an empty box (#1762).
 - [ ] **Your account:** Google's and Apple's logos and the phone icon show beside each way to sign in (#1657).
 - [ ] **Delete account on a test account:** **Your account**, **Delete account**, **Delete my account** shows the day it runs and **Cancel deletion**; cancelling brings everything back; on the day, the phone signs out with "Your Waybi account was deleted." (#1660; CI runs the closed-app case on every Waybi PR).
+- [ ] **Delete account with a place in a circle:** **Your places in your circles** asks, and **Delete my account** stays off until you pick; with **Keep them**, the circle still shows the place as added by someone who left once the account is gone.
 - [ ] **Fresh install:** the welcome and the four intro pages draw from the shared pictures, nothing overlapping or cut off (#1663).
 
 ## After it's out

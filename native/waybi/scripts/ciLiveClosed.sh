@@ -59,8 +59,10 @@ diagnose() {
   # Batched uploads from the tracking service: if none landed, the phone's own database writes never reach the emulator.
   echo "waybi/points/$ME (spots uploaded): $(curl -s -H 'Authorization: Bearer owner' "$DB/waybi/points/$ME.json?ns=$NS&shallow=true" | jq -r 'if type == "object" then length else . end' 2>/dev/null)"
   echo "::endgroup::"
+  # What the app told the tracking service about the emulator (configureTrackingUploads), from its saved settings.
+  echo "Upload settings saved on the phone: $(timeout 20 adb shell "run-as $PKG cat shared_prefs/waybi_tracking.xml" < /dev/null 2>/dev/null | grep -E 'emulatorHost|emulatorPort|debugAppCheck' | tr -d '\r\n' | sed 's/  */ /g')"
   echo "::group::Live with Waybi closed: what the phone's Firebase said"
-  adb logcat -d < /dev/null | grep -iE "firebase|PersistentConnection|WebSocket|AppCheck|RepoOperation|WM-WorkerWrapper|SyncWorker|uploads:" | grep -vE "Reanimated|Failed to exchange debug token|Long monitor contention|X-Firebase-Locale" | tail -n 60 || true
+  adb logcat -d < /dev/null | grep -iE "firebase|PersistentConnection|WebSocket|AppCheck|RepoOperation|WM-WorkerWrapper|SyncWorker|Using local emulators|TrackingService" | grep -vE "Reanimated|Failed to exchange debug token|Long monitor contention|X-Firebase-Locale" | tail -n 60 || true
   echo "::endgroup::"
   if [ -n "${RUNNER_TEMP:-}" ] && [ -f "$RUNNER_TEMP/emulators.log" ]; then
     echo "::group::Live with Waybi closed: the database emulator's log"
@@ -154,18 +156,28 @@ for _ in $(seq 1 12); do
 done
 [ $(( ($(host_ms) - $(stream_at)) / 1000 )) -le 60 ] || fail "Live never started with Waybi open (no Live spot in 2 minutes)."
 note "Waybi open: Live spots arriving."
-diagnose
 
 # 2. Swiped away from recents. The service keeps running; the app's screens and their timers are gone.
-adb shell input keyevent KEYCODE_HOME; sleep 2
-adb shell input keyevent KEYCODE_APP_SWITCH; sleep 3
-adb exec-out screencap -p > "$OUT/live-closed-02-recents.png" 2>/dev/null || true
+# Recents can open with a tip over it ("Select text and images…") that takes the first swipe, so the swipe is tried up
+# to three times, from the middle of Waybi's card to the top, each time checking that Waybi's card is gone. Maestro does
+# the first two swipes (adb's slower `input swipe` never closed the card), and a quick adb fling the last.
+in_recents() { adb shell dumpsys activity recents < /dev/null | grep -q "A=[0-9]*:$PKG"; }
 read -r W H < <(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1 | tr x ' ')
-adb shell input swipe $((W / 2)) $((H * 6 / 10)) $((W / 2)) $((H / 10)) 200; sleep 3
-adb shell input keyevent KEYCODE_HOME; sleep 2
-if adb shell dumpsys activity recents | grep -q "A=[0-9]*:$PKG"; then
-  fail "Waybi was still in recents after the swipe."
-fi
+for try in 1 2 3; do
+  adb shell input keyevent KEYCODE_HOME; sleep 2
+  adb shell input keyevent KEYCODE_APP_SWITCH; sleep 3
+  adb exec-out screencap -p > "$OUT/live-closed-02-recents-$try.png" 2>/dev/null || true
+  if [ "$try" -lt 3 ]; then
+    (cd .maestro/ci && maestro test live-closed-swipe.yaml > "../../$OUT/swipe-$try.log" 2>&1) || note "Maestro's swipe $try didn't finish (swipe-$try.log)."
+  else
+    adb shell input swipe $((W / 2)) $((H * 45 / 100)) $((W / 2)) $((H * 3 / 100)) 120
+  fi
+  sleep 3
+  adb shell input keyevent KEYCODE_HOME; sleep 2
+  in_recents || break
+  note "Waybi's card was still in recents after swipe $try: $(adb shell dumpsys activity recents < /dev/null | grep -E "A=[0-9]*:$PKG" | head -n 2 | tr -s ' ' | tr -d '\r')"
+done
+in_recents && fail "Waybi was still in recents after three swipes."
 note "Waybi swiped away. Process: $(adb shell pidof $PKG | tr -d '\r' || echo none). Service: $(adb shell dumpsys activity services $PKG | grep -c TrackingService) running."
 adb exec-out screencap -p > "$OUT/live-closed-03-closed.png" 2>/dev/null || true
 watch_live 780 "Closed"

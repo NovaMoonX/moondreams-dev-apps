@@ -2,7 +2,6 @@ package dev.moondreams.waybi.tracking.android
 
 import android.content.Context
 import android.content.pm.ApplicationInfo
-import android.util.Log
 import com.google.firebase.appcheck.FirebaseAppCheck
 import com.google.firebase.appcheck.debug.DebugAppCheckProviderFactory
 import com.google.firebase.appcheck.playintegrity.PlayIntegrityAppCheckProviderFactory
@@ -22,6 +21,19 @@ internal object FirebaseSetup {
     @Volatile
     private var done = false
 
+    // The one database instance the service uses. Pointing an instance at the emulator changes the address the
+    // Firebase SDK files it under, so a later FirebaseDatabase.getInstance() hands back a fresh instance on the real
+    // database, which refuses the emulator's test sign-in. A release build never points at the emulator, so there the
+    // kept instance is the same one getInstance() returns. `npm run tracking-database:check` fails any other caller.
+    @Volatile
+    private var instance: FirebaseDatabase? = null
+
+    /** The database for the service's reads and writes, set up as the app asked (the emulator in a development build). */
+    fun database(context: Context): FirebaseDatabase {
+        ensure(context)
+        return instance ?: FirebaseDatabase.getInstance().also { instance = it }
+    }
+
     @Synchronized
     fun ensure(context: Context) {
         if (done) return
@@ -34,21 +46,14 @@ internal object FirebaseSetup {
             PlayIntegrityAppCheckProviderFactory.getInstance()
         }
         runCatching { FirebaseAppCheck.getInstance().installAppCheckProviderFactory(factory) }
+        val db = FirebaseDatabase.getInstance()
+        instance = db
         val host = prefs.getString(EMULATOR_HOST, null)
         val port = prefs.getInt(EMULATOR_PORT, 0)
         // Only a development build talks to the emulator; a release build never does, whatever was saved.
         if (debuggable && host != null && port > 0) {
             // Fails if the JavaScript side already pointed this instance at the emulator, which is the same place.
-            val applied = runCatching { FirebaseDatabase.getInstance().useEmulator(host, port) }
-            // Development builds only: says where background uploads go, so a test run can tell the emulator from
-            // the real database when uploads never arrive.
-            Log.i(
-                "WaybiTracking",
-                "uploads: emulator $host:$port ${applied.exceptionOrNull()?.message ?: "applied"}; " +
-                    "database ${FirebaseDatabase.getInstance().reference}",
-            )
-        } else if (debuggable) {
-            Log.i("WaybiTracking", "uploads: no emulator saved (host=$host, port=$port); database ${FirebaseDatabase.getInstance().reference}")
+            runCatching { db.useEmulator(host, port) }
         }
     }
 }
