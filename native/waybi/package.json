@@ -42,6 +42,7 @@
     "live-dot:check": "node --experimental-strip-types --no-warnings scripts/checkLiveDot.mjs",
     "button-labels:check": "node scripts/checkButtonLabels.mjs",
     "look:check": "node --experimental-strip-types --no-warnings scripts/checkLook.mjs",
+    "where-line:check": "node --experimental-strip-types --no-warnings scripts/checkWhereLine.mjs",
     "units:check": "node --experimental-strip-types --no-warnings scripts/checkUnits.mjs && node scripts/checkBareM.mjs",
     "photo:check": "node --experimental-strip-types --no-warnings scripts/checkPhoto.mjs",
     "bars:check": "node --experimental-strip-types --no-warnings scripts/checkSystemBars.mjs",

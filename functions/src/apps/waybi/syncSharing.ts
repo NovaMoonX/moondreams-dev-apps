@@ -10,6 +10,8 @@ import {
   type SharingLog,
   type SharingStore,
 } from './sharingSync.js';
+import { readMemberRecord } from './sharingGrants.js';
+import { liveWantedEntry } from './liveWanted.js';
 
 if (getApps().length === 0) {
   initializeApp();
@@ -63,6 +65,14 @@ export const syncWaybiCircleMember = onValueWritten(
       },
     );
     if (written > 0) logger.info('waybi.sharing.grantsWritten', { written });
+    // The person's own phone reads this to keep Live going with Waybi closed (liveWanted.ts).
+    const entry = liveWantedEntry(
+      readMemberRecord(event.data.after.val()),
+    );
+    const mirror = event.data.after.ref.root.child(
+      `waybi/liveWanted/${uid}/${cid}`,
+    );
+    await (entry === null ? mirror.remove() : mirror.set(entry));
   },
 );
 

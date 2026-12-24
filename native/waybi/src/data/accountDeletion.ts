@@ -37,11 +37,14 @@ export const watchPendingDeletion = (
     onError,
   );
 
-/** Asks for the account to be deleted; asking again keeps the first date. */
-export const requestAccountDeletion = () =>
+/**
+ * Asks for the account to be deleted; asking again keeps the first date. `places` is what happens to the person's own
+ * places in their circles: `leave` leaves them for the others without their name, `take` removes them.
+ */
+export const requestAccountDeletion = (places: 'leave' | 'take') =>
   callFunction<{ requestedAt: number; deleteAt: number }>(
     'requestWaybiAccountDeletion',
-    {},
+    { places },
   );
 
 /** Takes the request back. Refused with `details.reason` `already-deleting` once the sweep has started. */
