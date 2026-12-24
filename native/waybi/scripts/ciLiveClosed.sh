@@ -56,7 +56,17 @@ diagnose() {
   for path in "waybi/circles/seed-circle-family/members/$ME" "waybi/liveWanted/$ME" "waybi/stream/$ME" "waybi/live/$ME"; do
     echo "$path: $(curl -s -H 'Authorization: Bearer owner' "$DB/$path.json?ns=$NS" | head -c 400)"
   done
+  # Batched uploads from the tracking service: if none landed, the phone's own database writes never reach the emulator.
+  echo "waybi/points/$ME (spots uploaded): $(curl -s -H 'Authorization: Bearer owner' "$DB/waybi/points/$ME.json?ns=$NS&shallow=true" | jq -r 'if type == "object" then length else . end' 2>/dev/null)"
   echo "::endgroup::"
+  echo "::group::Live with Waybi closed: what the phone's Firebase said"
+  adb logcat -d < /dev/null | grep -iE "firebase|PersistentConnection|WebSocket|AppCheck|RepoOperation|WM-WorkerWrapper|SyncWorker" | grep -v "Reanimated" | tail -n 80 || true
+  echo "::endgroup::"
+  if [ -n "${RUNNER_TEMP:-}" ] && [ -f "$RUNNER_TEMP/emulators.log" ]; then
+    echo "::group::Live with Waybi closed: the database emulator's log"
+    grep -iE "database|websocket|rules|warn|error" "$RUNNER_TEMP/emulators.log" | tail -n 40 || true
+    echo "::endgroup::"
+  fi
   echo "::group::Live with Waybi closed: the tracking service and location"
   timeout 20 adb shell dumpsys activity services "$PKG" < /dev/null | grep -E "ServiceRecord|isForeground|startRequested" | head -n 10 || true
   timeout 20 adb shell dumpsys location < /dev/null | grep -iE "last location|gps provider|fused" | head -n 12 || true
