@@ -20,6 +20,7 @@ import {
   getLateMarked,
   isDueDateNeeded,
 } from '@apps/runway/utils/lateBill';
+import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { describePaidEffect } from '@apps/runway/utils/billFill';
 import { readHandMark, readPaidEffect } from '@apps/runway/utils/paidPreview';
 import {
@@ -167,6 +168,8 @@ interface UseBillPaidOptions {
   payment: BillPayment | null;
   /** Runs after a mark, so a checklist can tick the line it came from. */
   onMarked?: () => void;
+  /** Runs as the write begins, before the lists can move on to the next payment. */
+  onMarking?: () => void;
   /** Runs after an undo, so a checklist can untick the line it marked. */
   onUndone?: () => void;
   /** A tick that an Undo toast can take back asks no confirm. */
@@ -183,6 +186,7 @@ export function useBillPaid({
   billName,
   payment,
   onMarked,
+  onMarking,
   onUndone,
   isQuick = false,
   confirmTitle,
@@ -191,6 +195,7 @@ export function useBillPaid({
   const { user } = useAuth();
   const { confirm } = useActionModal();
   const mask = useMaskedText();
+  const { isHidden } = useValuesHidden();
   const { addToast } = useToast();
   const moves = useAppSelector((state) => state.runway.moves);
   const isLedgerReady = useAppSelector(
@@ -253,7 +258,7 @@ export function useBillPaid({
     const lines = describePaidEffect(
       effect,
       (cents) => mask(formatCentsShort(cents)),
-      { isDone: false },
+      { isDone: false, isHidden },
     );
     if (
       (isAlwaysAsked || lines.length > 0) &&
@@ -271,6 +276,7 @@ export function useBillPaid({
       });
       if (!isConfirmed) return null;
     }
+    onMarking?.();
     const done = await run(async (uid) => {
       const written = await markPaymentPaid(
         uid,

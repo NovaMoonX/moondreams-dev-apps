@@ -7,6 +7,7 @@ import { useNow } from '@/hooks/useNow';
 import { store, useAppSelector } from '@/store';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { AUTO_PAY_WORDS, ITEM_SHEET_R2_WORDS } from '@apps/runway/constants';
+import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
 import { describePaidEffect } from '@apps/runway/utils/billFill';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
@@ -244,6 +245,7 @@ export function usePickCharge() {
   const { addToast } = useToast();
   const showMatched = useMatchedToast();
   const maskText = useMaskedText();
+  const { isHidden } = useValuesHidden();
 
   const pick = async (
     purchase: OpenPurchase,
@@ -264,6 +266,7 @@ export function usePickCharge() {
         ? maskText(
             describePaidEffect(effect, formatCentsShort, {
               isDone: true,
+              isHidden,
             }).join(', and '),
           )
         : '';

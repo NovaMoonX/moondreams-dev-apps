@@ -4482,6 +4482,8 @@ export const ITEM_SHEET_R2_WORDS = {
   datesShare: (date: string, amount: string) => `${date}’s ${amount}`,
   comesFromFree: (amount: string) => `${amount} comes from Free to Spend`,
   takes: (sources: string) => `Takes ${sources}`,
+  leavingOver: (text: string, amount: string, endsOnName: boolean) =>
+    `${text}, leaving ${endsOnName ? 'it' : 'Free to Spend'} ${amount} over`,
   ifPaidToday: (sources: string) => `If paid today, ${sources}`,
   otherPayments: (amount: string) => `${amount} from other payments`,
   otherPlaces: (amount: string) => `${amount} from other places`,

@@ -113,6 +113,8 @@ import { MaskedText } from '@apps/runway/components/MaskedText';
 import BillFillView from '@apps/runway/components/BillFillView';
 import {
   describePaidSources,
+  getLeftOverText,
+  isLeftOver,
   getFillShortCents,
   getPaymentFill,
   getPaymentStanding,
@@ -690,9 +692,9 @@ function ItemSheet({
     confirmTitle: getConfirmTitle(
       payment?.dueOn === oldestLate?.dueOn ? payment?.dueOn : undefined,
     ),
+    onMarking: () => setMarkedOn(payment?.dueOn ?? null),
     onMarked: () => {
-      if (!isOpened) setMarkedOn(payment?.dueOn ?? null);
-      else onMarked?.();
+      if (isOpened) onMarked?.();
     },
     onUndone: isOpened ? onUndone : undefined,
   });
@@ -2022,16 +2024,27 @@ function ItemSheet({
     const alone = charged === null ? [] : [charged];
     if (marking.needsAmount || effect === null) return alone;
     const { freeChangeCents } = effect;
-    const sources = describePaidSources(effect, formatCentsShort);
-    if (sources.length === 0) {
-      if (charged !== null || freeChangeCents === 0) return alone;
+    const isOver = isLeftOver(effect, isHidden);
+    const addOver = (texts: string[]) =>
+      texts.map((text, index) =>
+        isOver && index === texts.length - 1
+          ? getLeftOverText(text, effect, formatCentsShort)
+          : text,
+      );
+    const named = describePaidSources(effect, formatCentsShort);
+    if (named.length === 0) {
+      if (freeChangeCents === 0 || (charged !== null && !isOver)) return alone;
       const change = formatCentsShort(Math.abs(freeChangeCents));
       return [
-        freeChangeCents > 0
-          ? ITEM_SHEET_R2_WORDS.freeUpText(change)
-          : ITEM_SHEET_R2_WORDS.paidFromFreeText(change),
+        ...alone.map((text) => `${text}.`),
+        ...addOver([
+          freeChangeCents > 0
+            ? ITEM_SHEET_R2_WORDS.freeUpText(change)
+            : ITEM_SHEET_R2_WORDS.paidFromFreeText(change),
+        ]),
       ];
     }
+    const sources = addOver(named);
     const [first, ...others] = sources;
     if (due.dueOn <= today) return [...alone, ...sources];
     return [

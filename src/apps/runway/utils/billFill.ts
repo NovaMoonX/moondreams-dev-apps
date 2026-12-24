@@ -567,6 +567,7 @@ export const getPaidEffect = (input: {
       0,
     ),
     freeChangeCents: after.freeCents - before.freeCents,
+    freeAfterCents: after.freeCents,
     uses: others.flatMap(({ billId, dueOn, lostCents }) =>
       lostCents > 0 ? [{ billId, cents: lostCents, dueOn }] : [],
     ),
@@ -634,11 +635,28 @@ export const describePaidSources = (
   ];
 };
 
+/** Never true while amounts are hidden, which must not give away that Free to Spend runs over. */
+export const isLeftOver = (
+  { freeChangeCents, freeAfterCents }: PaidEffect,
+  isHidden: boolean,
+) => !isHidden && freeChangeCents < 0 && freeAfterCents < 0;
+
+export const getLeftOverText = (
+  text: string,
+  { freeAfterCents }: PaidEffect,
+  money: (cents: Cents) => string,
+) =>
+  ITEM_SHEET_R2_WORDS.leavingOver(
+    text,
+    money(-freeAfterCents),
+    text.endsWith('Free to Spend'),
+  );
+
 /** A mark's effect in at most two sentences without their stops: where the money comes from, then what else changes. */
 export const describePaidEffect = (
   effect: PaidEffect,
   money: (cents: Cents) => string,
-  { isDone }: { isDone: boolean },
+  { isDone, isHidden }: { isDone: boolean; isHidden: boolean },
   nameOf: ((billId: string) => string) | null = null,
 ): string[] => {
   const { fromFreeCents, freeChangeCents, unheld } = effect;
@@ -668,18 +686,24 @@ export const describePaidEffect = (
       freeCents > 0 ? words.freeDownInAllText : words.freeDownText;
     return getText(money(-freeChangeCents));
   };
-  const others = [
+  const netText = getNetText();
+  const addOver = (text: string | null) =>
+    text !== null && isLeftOver(effect, isHidden)
+      ? getLeftOverText(text, effect, money)
+      : text;
+  const unheldText =
     unheld.length > 0
       ? words.unheldText(
           formatList(unheld.map((entry) => getDueText(entry, nameOf))),
           unheld.length === 1,
         )
-      : null,
-    getNetText(),
-  ]
+      : null;
+  const others = [unheldText, addOver(netText)]
     .filter((text): text is string => text !== null)
     .join(', and ');
-  return [getSourceText(), others || null].filter(
-    (line): line is string => line !== null,
-  );
+  const sourceText = getSourceText();
+  return [
+    netText === null ? addOver(sourceText) : sourceText,
+    others || null,
+  ].filter((line): line is string => line !== null);
 };

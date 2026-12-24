@@ -76,6 +76,7 @@ function PaidAmountSheet({
     const sentences = effect
       ? describePaidEffect(effect, formatCentsShort, {
           isDone: false,
+          isHidden,
         })
       : getPlainLines();
     // The card takes one of the notice's two sentences.

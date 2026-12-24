@@ -197,6 +197,7 @@ function DueBillRow({
     const effectText = maskText(
       describePaidEffect(effect, formatCentsShort, {
         isDone: true,
+        isHidden,
       }).join(', and '),
     );
     const getTitle = () => {

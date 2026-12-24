@@ -756,7 +756,7 @@ const effectFrom = (
     after: sideOf(after),
   });
 const sayEffect = (effect: ReturnType<typeof effectFrom>, isDone = false) =>
-  describePaidEffect(effect, String, { isDone }).map((line) =>
+  describePaidEffect(effect, String, { isDone, isHidden: false }).map((line) =>
     // A date in another year is written the other way round.
     plain(line).replace(/([A-Z][a-z]{2} \d+\w{2})’s (\d+)/g, '$2 from $1'),
   );
@@ -805,6 +805,18 @@ const checkWords = (
     const text = lines.join(' | ');
     const at = `${label} ${isDone ? 'done' : 'ahead'}: ${text}`;
     assert.ok(lines.length <= 2, `${at}: over two sentences`);
+    const over = text.match(/leaving (?:it|Free to Spend) (\d+) over/);
+    const left = after.balances.freeToSpendCents;
+    assert.equal(
+      over ? Number(over[1]) : null,
+      change < 0 && left < 0 ? -left : null,
+      `${at}: over`,
+    );
+    const hidden = describePaidEffect(effect, String, {
+      isDone,
+      isHidden: true,
+    });
+    assert.ok(!hidden.join(' ').includes(' over'), `${at}: hidden`);
     const down = text.match(/Free to Spend goes down (\d+)/);
     const up = text.match(/Free to Spend goes up (\d+)/);
     const fromFree = text.match(/(\d+) (?:comes from|from) Free to Spend/);
@@ -1096,11 +1108,12 @@ assert.deepEqual(
     {
       fromFreeCents: 0,
       freeChangeCents: 0,
+      freeAfterCents: 0,
       uses: [{ billId: 'rent', cents: 7, dueOn: d(1, 20) }],
       unheld: [{ billId: 'gym', dueOn: d(12, 20) }],
     },
     String,
-    { isDone: true },
+    { isDone: true, isHidden: false },
     (billId) => ({ rent: 'Rent', gym: 'Gym' })[billId] ?? '',
   ).map(plain),
   ['7 from Rent’s Jan 20th', 'Gym’s Dec 20th stays unpaid'],
@@ -1110,6 +1123,7 @@ assert.deepEqual(
 const manySources = {
   fromFreeCents: 100,
   freeChangeCents: -100,
+  freeAfterCents: 0,
   uses: [
     { billId: 'rent', cents: 700, dueOn: d(12, 20) },
     { billId: 'rent', cents: 30, dueOn: d(1, 20) },
@@ -1120,6 +1134,7 @@ const manySources = {
 assert.deepEqual(
   describePaidEffect(manySources, String, {
     isDone: true,
+    isHidden: false,
   }).map(plain),
   ['700 from Dec 20th, 100 from Free to Spend, 40 from other payments'],
 );

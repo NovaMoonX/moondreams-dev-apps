@@ -258,6 +258,7 @@ function ChecklistBillRow({
     const effectText = marked
       ? describePaidEffect(marked.effect, formatCentsShort, {
           isDone: true,
+          isHidden,
         }).join(', and ')
       : '';
     const state = store.getState();
@@ -612,6 +613,7 @@ function ChecklistScreen({
   const { user } = useAuth();
   const { addToast } = useToast();
   const maskText = useMaskedText();
+  const { isHidden } = useValuesHidden();
   const today = todayAsUtcDate(useNow(60_000));
   const context = usePaydayContext(today);
   const billFacts = useBillFillFacts(today, null);
@@ -826,7 +828,7 @@ function ChecklistScreen({
                   describePaidEffect(
                     effect,
                     formatCentsShort,
-                    { isDone: true },
+                    { isDone: true, isHidden },
                     written.length > 1 ? getBillName : null,
                   ).join(', and '),
                 ) || undefined,
