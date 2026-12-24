@@ -333,6 +333,7 @@ function DaysScreen() {
                       key={day.dayKey}
                       day={day}
                       isConfirmedShown={false}
+                      listedPays={earlier}
                       onOpen={() => openDay(day.dayKey)}
                     />
                   ))}

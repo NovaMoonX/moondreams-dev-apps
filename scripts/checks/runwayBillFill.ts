@@ -1276,12 +1276,33 @@ const horizon = utc(2027, 10, 1);
       dueBills,
       Object.fromEntries(plan.bills.map(({ id }) => [id, id])),
     );
+    // Which due bills Free to Spend pays ahead of a later one, read from the standings alone.
+    const drawnFirst = [
+      ...new Set(
+        due
+          .filter((row) => (row.standing.cover?.coveredCents ?? 0) > 0)
+          .map((row) => row.id),
+      ),
+    ].sort();
+    const paidFirst = (row: (typeof rows)[number]) => {
+      const held = facts.billCover?.payments.find(
+        (entry) => entry.billId === row.id && entry.dueOn === row.payment.dueOn,
+      );
+      const isShorter =
+        row.payment.dueOn > today &&
+        (row.standing.cover?.shortCents ?? 0) > (held?.shortCents ?? 0);
+      return isShorter ? drawnFirst : [];
+    };
+    rows.forEach((row) => {
+      const named = getPaidFirstIds(row.id, row.payment.dueOn, facts).sort();
+      if (named.join() !== paidFirst(row).join()) fail('e: paid first', seed);
+    });
     const expectListed = sum(
       rows
         .filter(
           (row) =>
             row.payment.payOn <= today ||
-            getPaidFirstIds(row.id, row.payment.dueOn, facts).length > 0 ||
+            paidFirst(row).length > 0 ||
             facts.billCover?.payments.some(
               (entry) =>
                 entry.billId === row.id &&

@@ -1,25 +1,45 @@
 import { getLineTitle } from '@apps/runway/engine/differences';
 import { getOldestLate, type BillFillFacts } from '@apps/runway/utils/billFill';
+import { CLOSED_DAY_KEY } from '@apps/runway/engine/closings';
+import { START_DAY_KEY } from '@apps/runway/engine/engineConstants';
+import type { FundedDay } from '@apps/runway/engine/progress';
 import type { BillPayment } from '@apps/runway/engine/demands';
 import type { Cents, DateOnly, RecordLine } from '@apps/runway/types';
 
-// Each late bill is told on one pay, so a list of pays never counts it twice.
+interface PaidPay {
+  dayKey: string;
+  on: DateOnly;
+  lines: readonly RecordLine[];
+}
+
+const isOpenLineOf = (itemId: string) => (line: RecordLine) =>
+  line.itemId === itemId && (line.cents > 0 || line.shortBy > 0);
+
+// A closed month keeps what each pay set aside under the pay's date alone.
+const isFromPay = (entry: FundedDay, pay: PaidPay) =>
+  entry.dayKey === CLOSED_DAY_KEY
+    ? entry.on === pay.on
+    : entry.dayKey === pay.dayKey;
+
+// Each late bill is told on one listed pay that shows it, so the list never drops it or counts it twice.
 function isLateOnPay(
+  itemId: string,
   late: BillPayment | null,
-  day: { dayKey: string; on: DateOnly },
-  paidPays: readonly { dayKey: string; on: DateOnly }[],
+  day: PaidPay,
+  listedPays: readonly PaidPay[],
 ) {
   if (late === null) return false;
-  const fundedBy = new Set(
-    (late.funded ?? []).flatMap((entry) =>
-      entry.isMoved ? [] : [entry.dayKey],
-    ),
+  const funding = (late.funded ?? []).filter(
+    (entry) => !entry.isMoved && entry.dayKey !== START_DAY_KEY,
   );
-  const pays = [day, ...paidPays].sort((a, b) => b.on - a.on);
+  const pays = [day, ...listedPays]
+    .filter((pay) => pay.lines.some(isOpenLineOf(itemId)))
+    .sort((a, b) => b.on - a.on || a.dayKey.localeCompare(b.dayKey));
+  const lastBeforeDue = pays.find((pay) => pay.on <= late.dueOn);
+  // A funding pay that isn't listed hands the bill to the newest one that is.
   const owner =
-    pays.find((pay) => fundedBy.has(pay.dayKey)) ??
-    pays.find((pay) => pay.on <= late.dueOn) ??
-    pays[pays.length - 1];
+    pays.find((pay) => funding.some((entry) => isFromPay(entry, pay))) ??
+    (funding.length > 0 ? pays[0] : (lastBeforeDue ?? pays[pays.length - 1]));
   return owner.dayKey === day.dayKey;
 }
 
@@ -29,7 +49,7 @@ export function getUnpaidFromPay(
   lines: readonly RecordLine[],
   billIds: ReadonlySet<string>,
   facts: BillFillFacts,
-  paidPays: readonly { dayKey: string; on: DateOnly }[],
+  listedPays: readonly PaidPay[],
 ) {
   // Unread payments can't call a bill paid or late.
   if (!facts.isReady) return { hasUnpaid: true, lateNames: [] };
@@ -53,7 +73,12 @@ export function getUnpaidFromPay(
             payment.paid === null &&
             payment.dueOn >= (facts.sinceByBill[line.itemId] ?? 0),
         ),
-        isLate: isLateOnPay(getOldestLate(line.itemId, facts), day, paidPays),
+        isLate: isLateOnPay(
+          line.itemId,
+          getOldestLate(line.itemId, facts),
+          { ...day, lines },
+          listedPays.filter((pay) => pay.dayKey !== day.dayKey),
+        ),
       };
     });
   return {

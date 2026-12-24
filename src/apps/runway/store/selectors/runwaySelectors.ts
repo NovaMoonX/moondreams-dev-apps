@@ -515,8 +515,11 @@ export const selectRecordChain = (state: RootState, dayId: string) =>
   selectHistoryChainsByDay(state).get(dayId) ??
   NO_CHAIN;
 
-const selectSplitsByDay = createSelector([selectChainsByDay], toSplitsByDay);
-const selectHistorySplitsByDay = createSelector(
+export const selectSplitsByDay = createSelector(
+  [selectChainsByDay],
+  toSplitsByDay,
+);
+export const selectHistorySplitsByDay = createSelector(
   [selectHistoryChainsByDay],
   toSplitsByDay,
 );

@@ -26,8 +26,8 @@ import {
 import { getDayOutcome, getUnpaidFromPay } from '@apps/runway/utils/dayOutcome';
 import {
   selectEffectiveSplit,
-  selectHistoryListedDays,
-  selectListedDays,
+  selectHistorySplitsByDay,
+  selectSplitsByDay,
   selectProposedRecord,
   selectStance,
 } from '@apps/runway/store/selectors/runwaySelectors';
@@ -53,6 +53,8 @@ interface IncomeDayCardProps {
   shorts?: { name: string; shortBy: number }[];
   /** False under a heading of past pays: a confirmed one then says how it ended. */
   isConfirmedShown?: boolean;
+  /** The days of the list this row is in: a late bill is told on only one of them. */
+  listedPays?: readonly ListedDay[];
   /** One phrase in place of the weekday line. */
   phrase?: string;
   /** Words that lead the detail line ("Next income day"). */
@@ -67,6 +69,7 @@ function DayRow({
   day,
   shorts = [],
   isConfirmedShown = true,
+  listedPays = [],
   phrase,
   lead,
   isPrivate = true,
@@ -88,12 +91,8 @@ function DayRow({
   );
   const items = useAppSelector((state) => state.runway.items);
   const billFacts = useBillFillFacts(todayAsUtcDate(), null);
-  const recentPays = useAppSelector(
-    (state) => selectListedDays(state, todayAsUtcDate()).confirmed,
-  );
-  const olderPays = useAppSelector((state) =>
-    selectHistoryListedDays(state, todayAsUtcDate()),
-  );
+  const splits = useAppSelector(selectSplitsByDay);
+  const olderSplits = useAppSelector(selectHistorySplitsByDay);
   const isSkipped = day.status === 'notArrived';
   const plannedCents = pick(stance, day.amount, 'income');
   const cents = isSkipped ? 0 : (record?.arrivedCents ?? plannedCents);
@@ -109,7 +108,10 @@ function DayRow({
       record.lines,
       billIds,
       billFacts,
-      [...recentPays, ...olderPays],
+      listedPays.flatMap(({ dayKey, on }) => {
+        const split = splits.get(dayKey) ?? olderSplits.get(dayKey);
+        return split ? [{ dayKey, on, lines: split.lines }] : [];
+      }),
     );
     const late =
       lateNames.length === 0
@@ -146,7 +148,12 @@ function DayRow({
     }
     const figure = isHidden ? null : formatCentsShort(outcome.cents);
     return outcome.kind === 'short'
-      ? { text: withUnticked(DAYS_WORDS.short(figure)), Mark: TriangleAlert }
+      ? {
+          text: [DAYS_WORDS.short(figure), late, unticked]
+            .filter(Boolean)
+            .join(' · '),
+          Mark: TriangleAlert,
+        }
       : {
           text: DAYS_WORDS.light(
             figure,

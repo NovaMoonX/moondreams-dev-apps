@@ -307,14 +307,20 @@ const facts = (
   freeToSpendCents: 0,
   sinceByBill: {},
 });
+const rentLine = {
+  ...line('rent'),
+  name: 'Rent',
+  costName: null,
+  shortBy: 0,
+};
 const unpaidFrom = (
   list: BillPayment[],
   isReady = true,
-  others: { dayKey: string; on: number }[] = [],
+  others: { dayKey: string; on: number; lines: RecordLine[] }[] = [],
 ) =>
   getUnpaidFromPay(
     { dayKey: 'pay', on: day(-10) },
-    [{ ...line('rent'), name: 'Rent', costName: null, shortBy: 0 }],
+    [rentLine],
     new Set(['rent']),
     facts({ rent: list }, isReady),
     others,
@@ -333,7 +339,12 @@ assert.deepEqual(unpaidFrom([payment(day(-20)), payment(day(3))]), {
   lateNames: ['Rent'],
 });
 // A late bill is told on the pay that set it aside, else the last one before it was due.
-const lateOn = (due: number, on: number, funded?: string) =>
+const lateOn = (
+  due: number,
+  on: number,
+  funded?: string,
+  lines: RecordLine[] = [rentLine],
+) =>
   unpaidFrom(
     [
       payment(day(due), {
@@ -341,13 +352,51 @@ const lateOn = (due: number, on: number, funded?: string) =>
       }),
     ],
     true,
-    [{ dayKey: 'other', on: day(on) }],
+    [{ dayKey: 'other', on: day(on), lines }],
   ).lateNames;
 assert.deepEqual(lateOn(-3, -40), ['Rent']);
 assert.deepEqual(lateOn(-3, -5), []);
 assert.deepEqual(lateOn(-20, -40), []);
 assert.deepEqual(lateOn(-3, -40, 'other'), []);
 assert.deepEqual(lateOn(-3, -5, 'pay'), ['Rent']);
+// A pay without the bill's line never takes it, and a funding pay that isn't listed hands it to the newest listed one.
+assert.deepEqual(lateOn(-3, -5, undefined, []), ['Rent']);
+assert.deepEqual(lateOn(-3, -40, 'gone'), ['Rent']);
+assert.deepEqual(lateOn(-3, -5, 'start'), []);
+// A closed month's entry finds its pay by date (day(-40) here); with that pay unlisted, the newest one takes it.
+assert.deepEqual(lateOn(-3, -40, 'closed'), []);
+assert.deepEqual(lateOn(-3, -20, 'closed'), ['Rent']);
+assert.deepEqual(lateOn(-20, -5, 'gone'), []);
+
+// Every late bill with a line on a listed pay is told exactly once.
+const roll = (seed: number) => {
+  const x = Math.sin(seed) * 10000;
+  return x - Math.floor(x);
+};
+Array.from({ length: 2000 }, (_, seed) => {
+  const at = (n: number) => roll(seed * 50 + n + 1);
+  const pays = Array.from({ length: 1 + Math.floor(at(0) * 5) }, (_, i) => ({
+    dayKey: `p${i}`,
+    on: day(-Math.floor(at(1 + i) * 60)),
+    lines: at(10 + i) < 0.5 ? [rentLine] : [],
+  }));
+  const fundedKey = at(20) < 0.5 ? `p${Math.floor(at(21) * 7)}` : null;
+  const late = payment(day(-1 - Math.floor(at(22) * 50)), {
+    funded: fundedKey ? [{ dayKey: fundedKey, on: day(-40), cents: 1 }] : [],
+  });
+  const told = pays.filter(
+    (pay) =>
+      getUnpaidFromPay(
+        pay,
+        pay.lines,
+        new Set(['rent']),
+        facts({ rent: [late] }),
+        pays,
+      ).lateNames.length > 0,
+  );
+  const isShown = pays.some((pay) => pay.lines.length > 0);
+  assert.equal(told.length, isShown ? 1 : 0, `told once, seed ${seed}`);
+});
 assert.deepEqual(
   unpaidFrom([payment(day(-3), { paid: { paidOn: day(-3) } as never })]),
   { hasUnpaid: false, lateNames: [] },
