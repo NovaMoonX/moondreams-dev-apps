@@ -1,4 +1,10 @@
-import { Button, Input, Screen, Sheet } from '@moondreams/native-ui';
+import {
+  Button,
+  Input,
+  Screen,
+  Sheet,
+  useBringToTop,
+} from '@moondreams/native-ui';
 import { router } from 'expo-router';
 import { LocateFixed, Map as MapIcon } from 'lucide-react-native';
 import { useEffect, useMemo, useState } from 'react';
@@ -163,6 +169,10 @@ export default function AddPlace() {
   const street = useStreet(mySpot);
   const [query, setQuery] = useState('');
   const search = useAddressSearch(query, mySpot);
+  // While the person types, the search field goes to the top of the screen so its answers show above the keyboard;
+  // on a short screen (a folded Fold 8, large text) they otherwise sat behind it (#1843).
+  const searchSpot = useBringToTop();
+  const [typing, setTyping] = useState(false);
   const [here, setHere] = useState<VisiblePlace[] | null>(null);
   const [now] = useState(() => Date.now());
   const unit = useUnits();
@@ -181,6 +191,11 @@ export default function AddPlace() {
           ),
     [places, typed],
   );
+  const answers = search.kind === 'found' ? search.places.length : search.kind;
+  const { bringToTop } = searchSpot;
+  useEffect(() => {
+    if (typing && (answers !== 'idle' || fromCircles.length > 0)) bringToTop();
+  }, [typing, answers, fromCircles.length, bringToTop]);
 
   const useWhereIAm = () => {
     if (!mySpot || !live) return;
@@ -252,15 +267,19 @@ export default function AddPlace() {
             </Text>
           ) : null}
 
-          <Input
-            testID='place-search'
-            value={query}
-            onChangeText={setQuery}
-            placeholder='Search an address or place'
-            returnKeyType='search'
-            autoCorrect={false}
-            accessibilityLabel='Search an address or place'
-          />
+          <View onLayout={searchSpot.onLayout}>
+            <Input
+              testID='place-search'
+              value={query}
+              onChangeText={setQuery}
+              placeholder='Search an address or place'
+              returnKeyType='search'
+              autoCorrect={false}
+              accessibilityLabel='Search an address or place'
+              onFocus={() => setTyping(true)}
+              onBlur={() => setTyping(false)}
+            />
+          </View>
 
           {fromCircles.length > 0 ? (
             <View className='gap-1.5'>

@@ -1,4 +1,10 @@
-import { Button, cn, Input, Screen } from '@moondreams/native-ui';
+import {
+  Button,
+  cn,
+  Input,
+  Screen,
+  useBringToTop,
+} from '@moondreams/native-ui';
 import { router } from 'expo-router';
 import { Plus } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
@@ -153,6 +159,8 @@ export default function Places() {
   const uid = user?.uid ?? '';
   const { loaded, places, circles, failedCircleIds } = usePlaces(uid);
   const [query, setQuery] = useState('');
+  // Searching your places takes the field to the top, so the places it finds show above the keyboard (#1843).
+  const searchSpot = useBringToTop();
   const [picked, setPicked] = useState<Filter>('all');
   const hasFilters = places.length >= SEARCH_FROM;
   // A chip that's gone (the list got short, or the person left that circle) stops filtering.
@@ -217,8 +225,10 @@ export default function Places() {
       </View>
 
       {hasFilters ? (
-        <View className='gap-2.5'>
+        <View className='gap-2.5' onLayout={searchSpot.onLayout}>
           <Input
+            testID='places-search'
+            onFocus={searchSpot.bringToTop}
             value={query}
             onChangeText={setQuery}
             placeholder='Search your places'

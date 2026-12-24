@@ -1,0 +1,63 @@
+# What you type into stays readable and tappable with the keyboard up (#1843: on a folded Galaxy Fold 8 the address
+# results of Add a place sat behind the keyboard). Each step types into a field and, without closing the keyboard,
+# checks that what the person needs next is on screen: the places a search finds, the addresses for a new place, and
+# the button under the phone number. Maestro counts anything behind the keyboard as not visible, so a covered result
+# or button fails here. Whenever a PR runs screens flows, the phone checks also run this one on the folded Fold 8, the
+# shortest screen (scripts/ciFlows.sh; docs/conventions/foldables.md, "Nothing behind the keyboard").
+appId: dev.moondreams.waybi
+---
+- runFlow: lib/start.yaml
+- tapOn:
+    id: tab-places
+- extendedWaitUntil:
+    visible:
+      id: place-School
+    timeout: 20000
+# Searching your places shows only when there are enough of them to need it.
+- runFlow:
+    when:
+      visible:
+        id: places-search
+    commands:
+      - tapOn:
+          id: places-search
+      - inputText: Sch
+      - extendedWaitUntil:
+          visible:
+            id: place-School
+          timeout: 5000
+      - takeScreenshot: 01-places-search
+      - hideKeyboard
+      - eraseText: 3
+- tapOn:
+    id: add-place
+- extendedWaitUntil:
+    visible: Add a place
+    timeout: 10000
+- tapOn:
+    id: place-search
+- inputText: Maple
+- extendedWaitUntil:
+    visible: Maple Avenue
+    timeout: 20000
+- assertVisible: Maple Court
+- takeScreenshot: 02-add-place-search
+- hideKeyboard
+- back
+- runFlow: ../ci/to-account.yaml
+# Only someone with no phone number on the account has Add your phone number.
+- runFlow:
+    when:
+      visible: Add your phone number
+    commands:
+      - tapOn: Add your phone number
+      - extendedWaitUntil:
+          visible: Your phone number
+          timeout: 10000
+      - tapOn: \(555\) 123-4567
+      - inputText: '5551234567'
+      - extendedWaitUntil:
+          visible: Text me a code
+          timeout: 5000
+      - takeScreenshot: 03-phone-number
+      - hideKeyboard
