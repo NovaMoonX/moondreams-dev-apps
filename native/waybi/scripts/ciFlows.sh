@@ -13,6 +13,12 @@ adb reverse tcp:8081 tcp:8081
 adb shell settings put global hide_error_dialogs 1 || true
 adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS >/dev/null 2>&1 || true
 sleep 15
+# The job runs in parts, each on its own runner (mobile-qa.yml): core (the smoke flow, Delete account and the map),
+# screens (the screens flows and the device passes) and live (Live with Waybi closed). One long run on one runner was
+# stopped by GitHub at about 55 minutes, twice (#1780), likely for using the runner's CPU and disk for that long.
+# PART=all, or none set, runs everything here, as before.
+PART=${PART:-all}
+runs() { [ "$PART" = all ] || [ "$PART" = "$1" ]; }
 cd .maestro/ci
 status=0
 # A crash on the phone, whatever its flow: Java exceptions with their first lines (a MapLibre
@@ -24,6 +30,7 @@ crash_log() {
   adb logcat -d | grep -E -A12 "FATAL EXCEPTION|Fatal signal|ANR in dev.moondreams.waybi" | tail -n 80 || true
   echo "::endgroup::"
 }
+if runs core; then
 maestro test smoke.yaml --format junit --output "../../$OUT/report.xml" --test-output-dir "../../$OUT" > "../../$OUT/maestro.log" 2>&1 || status=$?
 # Delete account end to end, cold start included (#1660), on its own phone account and in its own run, after the smoke
 # flow so the shared test person is untouched.
@@ -78,7 +85,9 @@ else
   # The pin check's pictures are for the check, not for review.
   mkdir -p "../../$OUT/checks"; mv "$on_shot" "$off_shot" "../../$OUT/checks/" 2>/dev/null || true
 fi
+fi
 cd ../..
+if runs core; then
 # The whole log goes in the job output too, since the run's artifact can be slow to reach.
 echo "::group::Maestro log"; cat "$OUT/maestro.log"; echo "::endgroup::"
 echo "::group::Delete account log"; cat "$OUT/delete-account.log" 2>/dev/null; echo "::endgroup::"
@@ -106,6 +115,7 @@ if [ "$status" -ne 0 ]; then
   tail -n 80 "${RUNNER_TEMP:-/tmp}/metro.log" 2>/dev/null
   echo "::endgroup::"
 fi
+fi
 set +e
 # Screens in light and dark (.maestro/screens/, README there): each flow a PR adds or changes there, or every one with
 # the all-screens label, runs once with the phone light and once dark. Each starts from a fresh install
@@ -126,6 +136,7 @@ else
     esac
   done
 fi
+runs screens || screens=()
 # The same flow named twice (its file and its after-theme file both changed) runs once.
 if [ ${#screens[@]} -gt 0 ]; then
   mapfile -t screens < <(printf '%s\n' "${screens[@]}" | sort -u)
@@ -266,7 +277,7 @@ if [ ${#screens[@]} -gt 0 ]; then
 fi
 # Live with Waybi closed (#1805), about 20 minutes, so only for releases (a version change in app.config.js), the live-closed label
 # and PRs that change tracking or Live (mobile-qa.yml sets LIVE_CLOSED). It runs last: it moves the phone's clock, and puts it back.
-if [ "${LIVE_CLOSED:-false}" = true ]; then
+if runs live && [ "${LIVE_CLOSED:-false}" = true ]; then
   mkdir -p "$OUT/live-closed"
   echo "::group::Live with Waybi closed: with Waybi open"
   (cd .maestro/ci && maestro test live-closed.yaml --test-output-dir "../../$OUT/live-closed" > "../../$OUT/live-closed/maestro.log" 2>&1)
