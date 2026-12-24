@@ -68,6 +68,7 @@ export function LineAmountList({
 interface LineAmountViewProps {
   name: string;
   value: string;
+  emptyText?: string;
   onChange: (text: string) => void;
   onBack: () => void;
   /** What the line was before this sheet changed it. */
@@ -89,6 +90,7 @@ interface LineAmountViewProps {
 export function LineAmountView({
   name,
   value,
+  emptyText,
   onChange,
   onBack,
   plannedCents,
@@ -105,6 +107,7 @@ export function LineAmountView({
       <AmountHero
         label={`${name} amount`}
         value={value}
+        emptyText={emptyText}
         onChange={onChange}
         disabled={isDisabled}
         suffix={

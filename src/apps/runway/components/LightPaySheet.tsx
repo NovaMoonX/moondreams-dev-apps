@@ -14,7 +14,7 @@ import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { store, useAppSelector } from '@/store';
 import { getErrorMessage } from '@/utils/errorUtils';
-import { formatCentsShort } from '@/utils/moneyUtils';
+import { formatCents, formatCentsShort } from '@/utils/moneyUtils';
 import { ActionSection } from '@apps/runway/components/ActionSection';
 import ItemBadge from '@apps/runway/components/ItemBadge';
 import { MaskedText } from '@apps/runway/components/MaskedText';
@@ -23,6 +23,7 @@ import SetAmountsView, {
 } from '@apps/runway/components/SetAmountsView';
 import {
   CONFIRM_COVER_WORDS,
+  CONFIRM_FLOW_WORDS,
   CONFIRM_WORDS,
   DRAFT_WORDS,
   LIGHT_PAY_WORDS,
@@ -58,7 +59,7 @@ import { previewLightPay } from '@apps/runway/utils/lightPayPreview';
 import { getOneTimePayIds } from '@apps/runway/utils/payFrom';
 import {
   createLedgerMemo,
-  getPayAwayNote,
+  isPayAwayDrop,
   selectIsPayAway,
 } from '@apps/runway/utils/savedPreview';
 import {
@@ -120,7 +121,12 @@ function LightPaySheet({
   const planStance = useAppSelector(selectStance);
   const balances = useAppSelector(selectBalances);
   const isPayAway = useAppSelector((state) =>
-    selectIsPayAway(state, incomeDayKey, today),
+    selectIsPayAway(state, {
+      dayKey: incomeDayKey,
+      dayOn: view?.day.on ?? null,
+      arrivedCents: receivedCents,
+      today,
+    }),
   );
   const plan = useAppSelector((state) => selectResolvedPlan(state, today));
   const emojiOf = useRecordedEmojiResolver();
@@ -403,30 +409,31 @@ function LightPaySheet({
     }
   };
 
-  // Free to Spend's row says where saving leaves it, what it also holds for a bill included.
-  // Where it follows the bank the figure stays, and the chip is what this day takes from it.
-  const getAfter = (place: LightPlace) =>
-    place.id === FREE_PLACE
-      ? Math.max(0, freeAfterCents)
-      : place.hasCents - (amounts[place.id] ?? 0);
-  const getGiven = (place: LightPlace) => {
-    const after = getAfter(place);
-    return after === place.hasCents
-      ? (amounts[place.id] ?? 0)
-      : Math.max(0, place.hasCents - after);
-  };
-  const getPickedDetail = (place: LightPlace) => {
-    const after = getAfter(place);
-    return !isHidden && after === place.hasCents
-      ? LIGHT_PAY_WORDS.stays(formatCentsShort(after))
-      : LIGHT_PAY_WORDS.wasNow(
+  // Free to Spend's row: what it gives the gap, then where the save leaves it.
+  const freeAfterShown = Math.max(0, freeAfterCents);
+  const getPickedDetail = (place: LightPlace) =>
+    place.id === FREE_PLACE ? (
+      <>
+        {LIGHT_PAY_WORDS.then}{' '}
+        <SensitiveValue>{formatCents(freeAfterShown)}</SensitiveValue>
+      </>
+    ) : (
+      <SensitiveValue>
+        {LIGHT_PAY_WORDS.wasNow(
           formatCentsShort(place.hasCents),
-          formatCentsShort(after),
-        );
-  };
+          formatCentsShort(place.hasCents - (amounts[place.id] ?? 0)),
+        )}
+      </SensitiveValue>
+    );
 
   const getRow = (place: LightPlace, isPicked: boolean) => {
-    const take = isPicked ? getGiven(place) : 0;
+    const take = isPicked ? (amounts[place.id] ?? 0) : 0;
+    const isFree = place.id === FREE_PLACE;
+    const chip = isPicked && take > 0 && (
+      <span className='shrink-0 font-medium tabular-nums'>
+        <SensitiveValue>{`−${isFree ? formatCents(take) : formatCentsShort(take)}`}</SensitiveValue>
+      </span>
+    );
     return (
       <li key={place.id}>
         <Button
@@ -444,41 +451,46 @@ function LightPaySheet({
           />
           {place.mark}
           <span className='min-w-0 flex-1'>
-            <span className='block font-medium wrap-break-word'>
-              {place.name}
+            {/* Beside the name, not the whole row, so Free to Spend's two lines fit at 320px. */}
+            <span className='flex items-center justify-between gap-2'>
+              <span className='min-w-0 font-medium wrap-break-word'>
+                {place.name}
+              </span>
+              {isFree && chip}
             </span>
             <span className='text-muted-foreground block text-sm font-normal'>
-              <SensitiveValue>
-                {isPicked
-                  ? getPickedDetail(place)
-                  : place.line === null
+              {isPicked ? (
+                getPickedDetail(place)
+              ) : (
+                <SensitiveValue>
+                  {place.line === null
                     ? LIGHT_PAY_WORDS.has(formatCentsShort(place.hasCents))
                     : LIGHT_PAY_WORDS.hasThisPay(
                         formatCentsShort(place.hasCents),
                       )}
-              </SensitiveValue>
+                </SensitiveValue>
+              )}
             </span>
-            {isPicked && place.id === FREE_PLACE && !isHidden && (
-              <span className='text-muted-foreground block text-sm font-normal'>
-                {getPayAwayNote(
-                  isPayAway,
-                  place.hasCents,
-                  getAfter(place),
-                  amounts[FREE_PLACE] ?? 0,
-                )}
-              </span>
-            )}
+            {isPicked &&
+              isFree &&
+              !isHidden &&
+              isPayAwayDrop(
+                isPayAway,
+                place.hasCents,
+                freeAfterShown,
+                take,
+              ) && (
+                <span className='text-muted-foreground block text-sm font-normal'>
+                  {CONFIRM_FLOW_WORDS.notInBankShort}
+                </span>
+              )}
             {dueNowIds.has(place.id) && (
               <span className='text-warning block text-sm font-normal'>
                 {LIGHT_PAY_WORDS.dueNow}
               </span>
             )}
           </span>
-          {isPicked && take > 0 && (
-            <span className='shrink-0 font-medium tabular-nums'>
-              <SensitiveValue>{`-${formatCentsShort(take)}`}</SensitiveValue>
-            </span>
-          )}
+          {!isFree && chip}
         </Button>
       </li>
     );
@@ -538,7 +550,7 @@ function LightPaySheet({
                   </span>
                   <span className='shrink-0 font-medium tabular-nums'>
                     <SensitiveValue>
-                      {`-${formatCentsShort(amounts[place.id] ?? 0)}`}
+                      {`−${formatCentsShort(amounts[place.id] ?? 0)}`}
                     </SensitiveValue>
                   </span>
                 </li>
