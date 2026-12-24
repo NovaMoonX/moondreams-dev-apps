@@ -16,6 +16,11 @@ data class TrackingConfig(
     val maxPlausibleSpeedMps: Double = 70.0,
     /** The jump check only compares against a fix this recent. */
     val jumpCheckWindowMs: Long = 600_000,
+    /**
+     * A fix kept earlier that is dated more than this after the current time means the phone's clock went back (#1839).
+     * Fixes are dated from their age on the time-since-boot clock, so no fix, however late, is ever dated after now.
+     */
+    val clockBackSlackMs: Long = 60_000,
     /** How far from the anchor a sample must be to count as leaving it (grows with poor accuracy). */
     val leaveRadiusM: Double = 100.0,
     val maxLeaveRadiusM: Double = 300.0,

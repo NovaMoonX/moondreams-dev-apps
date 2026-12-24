@@ -164,7 +164,8 @@ final class Uploader {
     var updates: [String: Any] = [:]
     for (at, row) in batch { updates["waybi/points/\(uid)/\(at)"] = row }
     // Catching up oldest first after days offline: the latest spot only ever moves forward.
-    let sentBefore = store.newestUploadedAt(uid: uid)
+    // A minute of slack, the core's clockBackSlackMs: points dated later were kept before the clock went back.
+    let sentBefore = store.newestUploadedAt(uid: uid, notAfter: Int64(Date().timeIntervalSince1970 * 1000) + 60_000)
     if sentBefore == nil || newest.at >= sentBefore! {
       let state = live()
       var spot = newest.row.filter { $0.key != "reason" }

@@ -102,12 +102,15 @@ final class TrackingStore {
     return rows
   }
 
-  /// The newest point already uploaded for [uid], so the latest spot never moves back in time.
-  func newestUploadedAt(uid: String) -> Int64? {
+  /// The newest point already uploaded for [uid], so the latest spot never moves back in time. Points dated after
+  /// `notAfter` don't count: they were kept before the phone's clock went back (#1839), and counting them would hold
+  /// the latest spot still until the clock caught up.
+  func newestUploadedAt(uid: String, notAfter: Int64) -> Int64? {
     var stmt: OpaquePointer?
-    guard sqlite3_prepare_v2(db, "SELECT MAX(at) FROM points WHERE uploaded = 1 AND uid = ?", -1, &stmt, nil) == SQLITE_OK else { return nil }
+    guard sqlite3_prepare_v2(db, "SELECT MAX(at) FROM points WHERE uploaded = 1 AND uid = ? AND at <= ?", -1, &stmt, nil) == SQLITE_OK else { return nil }
     defer { sqlite3_finalize(stmt) }
     bindText(stmt, 1, uid)
+    sqlite3_bind_int64(stmt, 2, notAfter)
     guard sqlite3_step(stmt) == SQLITE_ROW, sqlite3_column_type(stmt, 0) != SQLITE_NULL else { return nil }
     return sqlite3_column_int64(stmt, 0)
   }
