@@ -120,7 +120,7 @@ export function toLeftTransfer(transfer: PayTransfer, moved: Cents) {
 
 /**
  * A transfer as it still has to be made, for Home and the account sheets; null once it has all moved. What was moved
- * covers what stays there with a day to be paid by, then what goes on to another account, then the rest.
+ * covers what is due first wherever it ends up, undated money last; on a tie, money going on before money that stays.
  */
 export function getOpenTransfer(
   transfer: PayTransfer,
@@ -132,12 +132,14 @@ export function getOpenTransfer(
   const asks = transfer.parts.filter(
     (part) => part.itemId !== MOVED_EXTRA_PART_ID,
   );
-  const rankOf = (part: TransferPart) => {
-    if (part.finalAccountId !== transfer.toAccountId) return 1;
-    return part.dueOn === null ? 2 : 0;
-  };
+  const goesOn = (part: TransferPart) =>
+    part.finalAccountId !== transfer.toAccountId;
   const { cuts } = [...asks]
-    .sort((a, b) => rankOf(a) - rankOf(b))
+    .sort(
+      (a, b) =>
+        (a.dueOn ?? Infinity) - (b.dueOn ?? Infinity) ||
+        Number(goesOn(b)) - Number(goesOn(a)),
+    )
     .reduce<{ skip: Cents; cuts: Map<TransferPart, Cents> }>(
       (state, part) => {
         const cut = Math.min(state.skip, part.cents);

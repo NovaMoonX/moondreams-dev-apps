@@ -1195,6 +1195,42 @@ assert.deepEqual(
   ],
   'dated stays are covered before onward parts, and other stays after them',
 );
+const byDueDate = getOpenTransfer(
+  {
+    lineId: 'move:b',
+    code: null,
+    fromAccountId: 'a',
+    toAccountId: 'b',
+    cents: 46_299,
+    byOn: null,
+    isUnrouted: false,
+    parts: (
+      [
+        ['card', 'b', 17_299, 9],
+        ['phone', 'b', 5_000, 7],
+        ['water', 'b', 1_000, 5],
+        ['rent', 'w', 8_000, 5],
+        ['groceries', 'w', 15_000, null],
+      ] as const
+    ).map(([itemId, finalAccountId, cents, days]) => ({
+      itemId,
+      name: itemId,
+      cents,
+      dueOn: days === null ? null : payOn + days * DAY,
+      finalAccountId,
+    })),
+  },
+  10_000,
+);
+assert.deepEqual(
+  byDueDate?.parts.map((part) => [part.itemId, part.cents]),
+  [
+    ['card', 17_299],
+    ['phone', 4_000],
+    ['groceries', 15_000],
+  ],
+  'the earliest due is covered first wherever it ends up, onward before a stay on the same day',
+);
 const carded = checkWaiting(
   [
     { id: 'groceries', keptIn: 'b', cents: 15_000 },
