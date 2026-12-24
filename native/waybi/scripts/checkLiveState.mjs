@@ -95,6 +95,9 @@ const cases = [
   ['the app tells tracking Live is on for a circle on Live, with a lease it renews', () => {
     const plan = planLiveCall(inputs({ myCircles: [circle('stream')], batteryPct: null }));
     assert.deepEqual(plan.call, { mode: 'ON', untilMs: NOW + LIVE_LEASE_MS, pausedReason: null });
+    // Owner, Dec 23: Live stopped about 10 min after Android paused Waybi. A circle on Live has to outlast a closed or
+    // paused app by far more than a still evening (the service sends "still here" every minute without the app).
+    assert.ok(LIVE_LEASE_MS >= 12 * HOUR, `a closed app keeps Live only ${LIVE_LEASE_MS / 60000} min`);
     assert.equal(nextLookAtMs(inputs({ myCircles: [circle('stream')] })), NOW + LIVE_RENEW_MS);
   }],
   ['the lease ends when a Go Live ends, and the app looks again then', () => {

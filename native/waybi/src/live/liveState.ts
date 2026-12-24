@@ -90,8 +90,13 @@ export function nextLiveChangeAtMs({
   return times.length === 0 ? null : Math.min(...times);
 }
 
-/** How long one call keeps Live on; the app renews it well before then, so a closed app stops sending soon after. */
-export const LIVE_LEASE_MS = 10 * 60 * 1000;
+/**
+ * How long one call keeps Live on when nothing timed ends it sooner (a circle on Live). The tracking service keeps
+ * Live going for this long without the app, so Live holds with Waybi swiped away or paused by the phone (owner, Dec 23:
+ * her partner saw her "20 minutes ago" while she was on Live, since a 10 min lease ran out once Android paused the
+ * app). The app renews it whenever it runs, and changes made in the app reach tracking at once.
+ */
+export const LIVE_LEASE_MS = 24 * 60 * 60 * 1000;
 /** How often the app renews a lease that is still wanted. */
 export const LIVE_RENEW_MS = 4 * 60 * 1000;
 
@@ -103,8 +108,8 @@ export type LiveCall = {
 
 /**
  * What to tell tracking now: Live on, slowed or off, and until when. The lease ends at the next time Live may switch by
- * itself (a break, a Go Live or a one-to-one share ending), or after LIVE_LEASE_MS, whichever is first, so a phone that
- * stops hearing from the app turns Live off on its own.
+ * itself (a break, a Go Live or a one-to-one share ending), or after LIVE_LEASE_MS, whichever is first. A timed Live
+ * stops on time with Waybi closed; Live from a circle keeps going in the tracking service until the app says otherwise.
  */
 export function planLiveCall(inputs: LiveInputs): { state: LiveState; call: LiveCall } {
   const state = readLiveState(inputs);

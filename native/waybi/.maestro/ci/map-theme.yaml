@@ -18,6 +18,9 @@ appId: dev.moondreams.waybi
     visible: Robin Map
     timeout: 20000
 - waitForAnimationToEnd
+# The line under a name says where they are, never the old "Tap to see where they are" (#1791).
+- assertNotVisible: Tap to see where they are
+- assertNotVisible: Tap to see where they were last
 - assertVisible:
     id: map-style-loads
     text: style loads 1, .*
