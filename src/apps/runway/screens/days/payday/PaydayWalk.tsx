@@ -153,6 +153,7 @@ function PaydayWalk({ dayKey, onClose }: PaydayWalkProps) {
   const [placing, setPlacing] = useState<{
     pay: LightPay;
     view: DraftView;
+    isTyped: boolean;
   } | null>(null);
   const step = current ? 1 : reached;
 
@@ -224,7 +225,9 @@ function PaydayWalk({ dayKey, onClose }: PaydayWalkProps) {
           kept={kept?.dayKey === current.dayKey ? kept : null}
           onKeep={setKept}
           onLight={setLight}
-          onPlace={(pay, placed) => setPlacing({ pay, view: placed })}
+          onPlace={(pay, placed, isTyped) =>
+            setPlacing({ pay, view: placed, isTyped })
+          }
           onConfirmed={confirmStep}
           onExit={
             confirmed.length > 0
@@ -417,6 +420,7 @@ function PaydayWalk({ dayKey, onClose }: PaydayWalkProps) {
           view={view?.day.dayKey === placing.pay.dayKey ? view : placing.view}
           stance={effectiveStance(planStance, placing.view.day.stanceOverride)}
           receivedCents={placing.pay.cents}
+          isReceivedTyped={placing.isTyped}
           arrivedOn={placing.pay.arrivedOn}
           onConfirmed={confirmStep}
           onClose={() => setPlacing(null)}

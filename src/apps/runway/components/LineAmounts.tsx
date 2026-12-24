@@ -151,6 +151,7 @@ export interface LineAmountField {
   emoji: string | null;
   /** What the person typed, or the planned amount while untouched. */
   value: string;
+  placeholder?: string;
   plannedCents: number;
   isChanged: boolean;
   /** Why it changed, asked only once it differs. */
@@ -210,6 +211,7 @@ export function LineAmountEditList({
                 className='h-10 text-base!'
                 ariaLabel={CONFIRM_FLOW_WORDS.amountOf(item.name)}
                 value={item.value}
+                placeholder={item.placeholder}
                 disabled={isDisabled}
                 onChange={(text) => onChange(item.id, text)}
                 wrapperClassName='w-28 shrink-0'

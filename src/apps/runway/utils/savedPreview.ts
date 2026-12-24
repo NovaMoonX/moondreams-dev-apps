@@ -9,7 +9,7 @@ import {
   getCorrectionId,
   type EffectiveSplit,
 } from '@apps/runway/engine/correct';
-import { DAY_MS } from '@apps/runway/engine/dates';
+import { DAY_MS, payLineIdOfDayKey } from '@apps/runway/engine/dates';
 import { getCoveredCents } from '@apps/runway/engine/billCover';
 import {
   selectBalances,
@@ -21,6 +21,7 @@ import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import {
   selectBills,
   selectLinkedDeposit,
+  selectListedDays,
 } from '@apps/runway/store/selectors/runwaySelectors';
 import {
   getPaymentShortCents,
@@ -252,13 +253,32 @@ export const previewCorrectionCover = (
 const PAY_REACH_MS = 14 * DAY_MS;
 const PAY_PART = 0.1;
 
+// A deposit tied to a day that is gone, or to another unconfirmed day of this pay line, may be this pay after its day moved.
+const getStrandedCheck = (state: RootState, pay: PayAsked) => {
+  const listed = selectListedDays(state, pay.today);
+  const known = new Set([
+    ...[...listed.open, ...listed.confirmed].map((day) => day.dayKey),
+    ...state.runway.days.map((day) => day.id),
+  ]);
+  const confirmed = new Set(
+    state.runway.days
+      .filter((day) => day.status === 'confirmed')
+      .map((day) => day.id),
+  );
+  return (dayKey: string) =>
+    !confirmed.has(dayKey) &&
+    (!known.has(dayKey) ||
+      payLineIdOfDayKey(dayKey) === payLineIdOfDayKey(pay.dayKey));
+};
+
 const isPayMaybeIn = (state: RootState, pay: PayAsked) => {
   if (selectLinkedDeposit(state, pay.dayKey) !== null) return true;
   const from = Math.min(pay.dayOn ?? pay.today, pay.today) - PAY_REACH_MS;
+  const isStranded = getStrandedCheck(state, pay);
   return state.runway.purchases.some(
     (purchase) =>
       purchase.source === 'link' &&
-      purchase.incomeDayId === null &&
+      (purchase.incomeDayId === null || isStranded(purchase.incomeDayId)) &&
       purchase.pairedWithId === null &&
       -purchase.amountCents >= Math.max(1, pay.arrivedCents * PAY_PART) &&
       purchase.date >= from,

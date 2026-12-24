@@ -6,6 +6,7 @@ import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 import AmountHero from '@/components/AmountHero';
 import FoldedDateField from '@/components/FoldedDateField';
 import InlineNotice from '@/components/InlineNotice';
+import { MASK } from '@/components/SensitiveValue';
 import RevealChip from '@/components/RevealChip';
 import StepGuide from '@/components/StepGuide';
 import { useAuth } from '@/hooks/useAuth';
@@ -21,6 +22,7 @@ import {
 } from '@/utils/moneyUtils';
 import { MaskedText } from '@apps/runway/components/MaskedText';
 import {
+  CONFIRM_COVER_WORDS,
   CONFIRM_WORDS,
   DEPOSIT_WORDS,
   PAYDAY_WORDS,
@@ -62,7 +64,7 @@ interface PayAnswerProps {
   onKeep: (answer: KeptAnswer) => void;
   onLight: (light: LightPay) => void;
   /** More came in than planned: opens the sheet that places it. */
-  onPlace: (pay: LightPay, view: DraftView) => void;
+  onPlace: (pay: LightPay, view: DraftView, isTyped: boolean) => void;
   onConfirmed: () => void;
   onExit?: () => void;
   exitLabel?: string;
@@ -83,7 +85,7 @@ function PayAnswer({
 }: PayAnswerProps) {
   const { user } = useAuth();
   const { addToast } = useToast();
-  const { isHidden } = useValuesHidden();
+  const { isHidden, toggle } = useValuesHidden();
   const { day, draft } = view;
   const deposit = useAppSelector((state) =>
     selectLinkedDeposit(state, day.dayKey),
@@ -104,6 +106,9 @@ function PayAnswer({
   const hasAmount = arrivedCents !== null && arrivedCents > 0;
   const isLess = hasAmount && arrivedCents < draft.moneyCents;
   const isMore = hasAmount && arrivedCents > draft.moneyCents;
+  // A figure filled in from the bank stays behind the mask; one that differs from the plan is never saved unseen.
+  const isMasked = isHidden && typed === null && deposit !== null;
+  const isAwaitingReveal = isMasked && arrivedCents !== draft.moneyCents;
   const date = fromDateInputValue(arrivedOn) ?? null;
   const hasHolds = countUnresolvedHolds(draft) > 0;
   const money = (cents: Cents) => (isHidden ? null : formatCentsShort(cents));
@@ -187,6 +192,12 @@ function PayAnswer({
         onClick: () => void confirm(),
         isDisabled,
       };
+    if (isAwaitingReveal)
+      return {
+        label: CONFIRM_COVER_WORDS.show,
+        onClick: toggle,
+        isDisabled: false,
+      };
     if (isLess)
       return {
         label: PAYDAY_WORDS.lessNext,
@@ -246,7 +257,8 @@ function PayAnswer({
           <div className='space-y-3'>
             <AmountHero
               label={PAYDAY_WORDS.howMuch}
-              value={text}
+              value={isMasked ? '' : text}
+              emptyText={isMasked ? MASK : undefined}
               onChange={setTyped}
               focusOnOpen={isDifferent && typed === null}
               disabled={isSaving}
@@ -267,7 +279,7 @@ function PayAnswer({
                 </RevealChip>
               </div>
             )}
-            {isMore && (
+            {isMore && !isAwaitingReveal && (
               <InlineNotice
                 tone='success'
                 title={
@@ -286,7 +298,9 @@ function PayAnswer({
                   variant='secondary'
                   size='sm'
                   className='mt-2 min-h-10'
-                  onClick={() => sendTo((pay) => onPlace(pay, view))}
+                  onClick={() =>
+                    sendTo((pay) => onPlace(pay, view, typed !== null))
+                  }
                 >
                   {PAYDAY_WORDS.placeIt}
                 </Button>

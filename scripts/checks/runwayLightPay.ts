@@ -8,7 +8,7 @@ import {
   toRecordLines,
 } from '../../src/apps/runway/engine/confirm.ts';
 import { getCoveredCents } from '../../src/apps/runway/engine/billCover.ts';
-import { DAY_MS } from '../../src/apps/runway/engine/dates.ts';
+import { DAY_MS, toDayKey } from '../../src/apps/runway/engine/dates.ts';
 import { sumLines } from '../../src/apps/runway/engine/differences.ts';
 import {
   selectBalances,
@@ -917,6 +917,47 @@ const moneyIn = (cents: number, date: number, dayKey: string | null = null) =>
     today,
   });
   assert.equal(isPayAwayDrop(isPayAway, 270_000, 120_000, 30_000), isShown);
+});
+// The payday moved: money tied to the old day, or another open day of the line, may be this pay; a confirmed day's may not.
+(
+  [
+    // [the old day's document, is the reason shown]
+    [null, false],
+    ['skipped', false],
+    ['confirmed', true],
+  ] as const
+).forEach(([status, isAway]) => {
+  const state = levelState('link', 420_000);
+  const [first] = selectComingDays(state, today);
+  const oldDayKey = toDayKey(first.payLineId, today - 3 * DAY_MS);
+  const read = {
+    ...state,
+    runway: {
+      ...state.runway,
+      purchases: [moneyIn(120_000, today - 3 * DAY_MS, oldDayKey)],
+      days:
+        status === null
+          ? []
+          : [
+              {
+                id: oldDayKey,
+                status,
+                payLineId: first.payLineId,
+                sourceId: first.sourceId,
+                expectedOn: today - 3 * DAY_MS,
+              },
+            ],
+    },
+  } as unknown as RootState;
+  assert.equal(
+    selectIsPayAway(read, {
+      dayKey: first.dayKey,
+      dayOn: first.on,
+      arrivedCents: 120_000,
+      today,
+    }),
+    isAway,
+  );
 });
 // Linked to the day, even in part, leaves it untold.
 {
