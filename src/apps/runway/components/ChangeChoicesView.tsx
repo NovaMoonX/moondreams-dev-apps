@@ -61,6 +61,12 @@ function ChangeChoicesView({ choices }: { choices: ChangeChoices }) {
       {isSetting && (
         <SetAmountsView
           need={elsewhere.need}
+          isPerPay
+          note={
+            elsewhere.leftOut.length > 0
+              ? WORDS.shortLeftOut(elsewhere.leftOut)
+              : null
+          }
           places={elsewhere.places.map((place) => ({
             ...place,
             mark: <ItemMark itemId={place.id} name={place.name} />,

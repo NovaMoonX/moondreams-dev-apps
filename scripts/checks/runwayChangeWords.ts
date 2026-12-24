@@ -6,6 +6,7 @@ import {
   type ChangedPay,
   type DescribeChangeInput,
 } from '@apps/runway/utils/describeChange';
+import { lowerByTake, splitShortPlaces } from '@apps/runway/utils/setAmounts';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 
 const DAY = 86_400_000;
@@ -234,5 +235,22 @@ assert.deepEqual(
   [[], [], [], []],
 );
 assert.equal(hidden.priorities, null);
+
+// Planned $1,500 and given $495.47: $150 taken would save $345.47 on every later pay.
+const takePlaces = splitShortPlaces([
+  {
+    id: 'projects',
+    name: 'Home projects',
+    plannedCents: 150_000,
+    givenCents: 49_547,
+  },
+  { id: 'phone', name: 'New phone', plannedCents: 20_000, givenCents: 20_000 },
+]);
+assert.deepEqual(
+  takePlaces.offered.map(({ id }) => id),
+  ['phone'],
+);
+assert.deepEqual(takePlaces.leftOut, ['Home projects']);
+assert.equal(lowerByTake(takePlaces.offered[0].plannedCents, 15_000), 5_000);
 
 console.log('runway change words: ok');

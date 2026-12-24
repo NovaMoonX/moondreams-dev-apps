@@ -1,5 +1,8 @@
 import { useBillFillFacts } from '@apps/runway/hooks/useBillFillFacts';
-import { getPaymentStanding } from '@apps/runway/utils/billFill';
+import {
+  getPaymentShortCents,
+  getPaymentStanding,
+} from '@apps/runway/utils/billFill';
 import { useDeferredLookahead } from '@apps/runway/useDeferredLookahead';
 import { useState } from 'react';
 import { CreditCard } from 'lucide-react';
@@ -126,7 +129,11 @@ const useReadiness = (
   const facts = useBillFillFacts(today, lookahead);
   if (payment === null || !facts.isReady) return { lead: null };
   const standing = getPaymentStanding(billId, payment, facts);
-  return describeBillReadiness(standing.payment, standing.cover);
+  // The figure the bill's sheet says, so a row never stays quiet about a short one.
+  return describeBillReadiness(standing.payment, {
+    coveredCents: standing.cover?.coveredCents ?? 0,
+    shortCents: getPaymentShortCents(billId, payment, facts),
+  });
 };
 
 /** A bill in the plan: its name, when it is next due and its amount; it opens the bill's sheet. */

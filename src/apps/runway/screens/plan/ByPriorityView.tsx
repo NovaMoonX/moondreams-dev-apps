@@ -21,7 +21,7 @@ import ShortNote from '@apps/runway/components/ShortNote';
 import { useBillFillFacts } from '@apps/runway/hooks/useBillFillFacts';
 import { useBillShorts } from '@apps/runway/hooks/useBillShorts';
 import { useDueBillEntries } from '@apps/runway/hooks/useDueBillEntries';
-import { getPaymentStanding } from '@apps/runway/utils/billFill';
+import { getPaymentShortCents } from '@apps/runway/utils/billFill';
 import { describeLateShort } from '@apps/runway/utils/homeCards';
 import {
   BILL_WORDS,
@@ -54,11 +54,7 @@ import type {
   Priority,
 } from '@apps/runway/types';
 import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
-import {
-  describeBillReadiness,
-  getBillStartsOn,
-  isUndatedBill,
-} from '@apps/runway/utils/billText';
+import { getBillStartsOn, isUndatedBill } from '@apps/runway/utils/billText';
 import { describePairedBy } from '@apps/runway/utils/fundingText';
 
 const ROWS_PER_CHUNK = 12;
@@ -155,30 +151,24 @@ function ByPriorityView() {
       : null;
   };
 
-  /** Whether the bill's own row already says it is short or needs a date. */
+  /** Whether the bill's own row says it is short or needs a date. */
   const isSaidByBill = (billId: string) => {
     const bill = billById.get(billId);
     if (!bill) return false;
     if (isUndatedBill(bill.version.payload)) return true;
     if (getLateLine(billId) !== null) return true;
     const payment = getNextPayment(billId);
-    if (payment === null || !facts.isReady) return false;
-    const standing = getPaymentStanding(billId, payment, facts);
-    return (
-      describeBillReadiness(standing.payment, standing.cover).lead?.isOver ===
-      true
-    );
+    return payment !== null && getPaymentShortCents(billId, payment, facts) > 0;
   };
 
   const isNoted = (row: PriorityRow) =>
-    shortById.has(row.itemId) ||
-    (row.kind === 'bill' && isSaidByBill(row.itemId));
+    row.kind === 'bill' ? isSaidByBill(row.itemId) : shortById.has(row.itemId);
 
   const getNote = (row: PriorityRow) => {
     // An event's row says it itself; a part's note sits under the item's own row.
     if (row.kind === 'horizon' || row.rowId !== row.itemId) return null;
-    const short = shortById.get(row.itemId);
-    if (short && !(row.kind === 'bill' && isSaidByBill(row.itemId)))
+    const short = row.kind === 'bill' ? undefined : shortById.get(row.itemId);
+    if (short)
       return (
         <li>
           <ShortNote short={short} />

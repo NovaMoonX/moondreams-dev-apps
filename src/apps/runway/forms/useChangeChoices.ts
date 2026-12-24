@@ -27,6 +27,7 @@ import type {
   OpenVersion,
 } from '@apps/runway/types';
 import { isSavingFor } from '@apps/runway/engine/pace';
+import { lowerByTake, splitShortPlaces } from '@apps/runway/utils/setAmounts';
 
 export type GoalPick = 'wait' | 'pause';
 
@@ -107,8 +108,6 @@ export function useChangeChoices({
     if (!current) return null;
     const take = active.takes[id] ?? 0;
     const { amount } = current.funding;
-    // A short pay gives less than is asked, so money is only freed below what it gives.
-    const given = amount.kind === 'exact' ? findFirstPay()?.givenBefore[id] : 0;
     const reduced =
       take > 0 && amount.kind === 'exact'
         ? {
@@ -117,7 +116,7 @@ export function useChangeChoices({
               ...current.funding,
               amount: {
                 kind: 'exact' as const,
-                cents: Math.min(amount.cents, given ?? amount.cents) - take,
+                cents: lowerByTake(amount.cents, take),
               },
             },
           }
@@ -224,11 +223,15 @@ export function useChangeChoices({
         }).goalsBehind;
 
   /** The places that get a set amount on every pay, with what the change takes from each today. */
-  const listElsewhere = (): { need: Cents; places: ElsewherePlace[] } => {
-    if (baseJson === null || span?.kind !== 'version')
-      return { need: 0, places: [] };
+  const listElsewhere = (): {
+    need: Cents;
+    places: ElsewherePlace[];
+    leftOut: string[];
+  } => {
+    const none = { need: 0, places: [], leftOut: [] };
+    if (baseJson === null || span?.kind !== 'version') return none;
     const first = findFirstPay();
-    if (!first) return { need: 0, places: [] };
+    if (!first) return none;
     const sum = (id: string, field: 'beforeCents' | 'afterCents') =>
       first.effect.lines
         .filter((line) => line.itemId === id)
@@ -248,12 +251,11 @@ export function useChangeChoices({
       kind === 'payLine'
         ? first.effect.moneyBeforeCents - first.effect.moneyAfterCents
         : sum(itemId, 'afterCents') - sum(itemId, 'beforeCents') + short;
-    const places = [
+    const listed = [
       ...envelopes,
       ...goals.filter(({ version }) => isSavingFor(version.payload)),
     ].flatMap(({ item, version }) => {
       const { funding, name, priority } = version.payload;
-      const given = first.givenBefore[item.id] ?? 0;
       return item.id === itemId ||
         funding.cadence.kind !== 'everyIncomeDay' ||
         funding.amount.kind !== 'exact' ||
@@ -263,7 +265,9 @@ export function useChangeChoices({
             {
               id: item.id,
               name,
-              hasCents: Math.min(funding.amount.cents, given),
+              hasCents: funding.amount.cents,
+              plannedCents: funding.amount.cents,
+              givenCents: first.givenBefore[item.id] ?? 0,
               floor: 0,
               suggestedCents: Math.max(
                 0,
@@ -273,7 +277,8 @@ export function useChangeChoices({
             },
           ];
     });
-    return { need: Math.max(0, need), places };
+    const { offered, leftOut } = splitShortPlaces(listed);
+    return { need: Math.max(0, need), places: offered, leftOut };
   };
 
   const blocker = goalsBehind.some(({ itemId: id }) => !active.goals[id])

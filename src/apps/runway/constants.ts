@@ -1187,6 +1187,7 @@ export const SET_AMOUNTS_WORDS = {
   amountFor: (name: string) => `Amount from ${name}`,
   typeFor: (name: string) => `Type the amount from ${name}`,
   wasNow: (was: string, now: string) => `${was} → ${now}`,
+  wasNowPerPay: (was: string, now: string) => `${was} → ${now} each pay`,
   covered: (found: string, need: string) => `Covered: ${found} of ${need}`,
   found: (found: string, need: string, toGo: string) =>
     `${found} of ${need} found · ${toGo} to go`,
@@ -8218,6 +8219,10 @@ export const CHANGE_GIVES_WORDS = {
   fewerRows: 'Show fewer',
   takeElsewhere: 'Take it from something else',
   takeReset: 'Go back to what Runway suggests',
+  shortLeftOut: (names: readonly string[]) =>
+    names.length === 1
+      ? `${names[0]} already gets less than planned, so it isn’t listed.`
+      : `${names.length} items already get less than planned, so they aren’t listed.`,
   goalBehind: (name: string) => `${name} falls behind. What would you like?`,
   letWait: 'Let it wait',
   letWaitDetail: (amount: string) => `It gets ${amount} less each pay`,

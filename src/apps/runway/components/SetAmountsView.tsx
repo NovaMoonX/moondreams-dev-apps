@@ -47,6 +47,8 @@ interface SetAmountsViewProps {
   places: readonly SetAmountsPlace[];
   /** The split the person already set, when changing it. */
   initial?: Amounts | null;
+  isPerPay?: boolean;
+  note?: string | null;
   onUse: (amounts: Record<string, Cents>) => void;
   onClose: () => void;
 }
@@ -59,6 +61,8 @@ function SetAmountsView({
   need,
   places,
   initial = null,
+  isPerPay = false,
+  note = null,
   onUse,
   onClose,
 }: SetAmountsViewProps) {
@@ -135,7 +139,9 @@ function SetAmountsView({
             </span>
             <span className='text-muted-foreground block text-xs tabular-nums'>
               <SensitiveValue>
-                {SET_AMOUNTS_WORDS.wasNow(
+                {(isPerPay
+                  ? SET_AMOUNTS_WORDS.wasNowPerPay
+                  : SET_AMOUNTS_WORDS.wasNow)(
                   formatCentsShort(place.hasCents),
                   formatCentsShort(place.hasCents - cents),
                 )}
@@ -242,6 +248,11 @@ function SetAmountsView({
           </li>
         )}
       </ul>
+      {note !== null && (
+        <p className='text-muted-foreground text-sm text-pretty'>
+          <MaskedText>{note}</MaskedText>
+        </p>
+      )}
       {!isSame(places, amounts, suggested) && (
         <Button
           variant='tertiary'

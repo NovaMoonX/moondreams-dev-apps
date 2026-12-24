@@ -210,3 +210,23 @@ export function splitMoves(
     { moves: [], open: [...targets] },
   ).moves;
 }
+
+export interface PlannedPlace {
+  id: string;
+  name: string;
+  plannedCents: Cents;
+  givenCents: Cents;
+}
+
+// A take from a place this pay already shorts would save far less than planned minus the take.
+export const splitShortPlaces = <T extends PlannedPlace>(
+  places: readonly T[],
+) => ({
+  offered: places.filter((place) => place.givenCents >= place.plannedCents),
+  leftOut: places
+    .filter((place) => place.givenCents < place.plannedCents)
+    .map((place) => place.name),
+});
+
+export const lowerByTake = (plannedCents: Cents, take: Cents): Cents =>
+  Math.max(0, plannedCents - take);
