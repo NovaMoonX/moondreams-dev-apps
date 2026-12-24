@@ -29,20 +29,41 @@ fail() {
   echo "::group::Live with Waybi closed: crashes on the phone"
   adb logcat -d -b crash 2>/dev/null | tail -n 80 || true
   echo "::endgroup::"
-  echo "::group::Live with Waybi closed: the tracking service's log"
-  adb logcat -d | grep -iE "waybi|tracking|LiveCheck" | tail -n 120 || true
-  echo "::endgroup::"
+  diagnose
   counters
   restore_clock
   exit 1
 }
+# The tracking service's counters, from its saved preferences. run-as is given no input and a time limit: run with a
+# shell and a wildcard it waited forever (#1817's first runs).
+prefs() {
+  local f
+  for f in $(timeout 20 adb shell "run-as $PKG ls shared_prefs" < /dev/null 2>/dev/null | tr -d '\r'); do
+    timeout 20 adb shell "run-as $PKG cat shared_prefs/$f" < /dev/null 2>/dev/null || true
+  done
+}
 counters() {
   echo "::group::Tracking counters on the phone"
-  adb shell run-as "$PKG" sh -c 'cat shared_prefs/*.xml' 2>/dev/null | grep -oE '(live|liveCheck)\.[a-zA-Z]+&quot;:[0-9]+' | sed 's/&quot;//' || true
+  prefs | grep -oE '[a-zA-Z]+\.[a-zA-Z]+&quot;:[0-9]+' | sed 's/&quot;//' | sort -u || true
   echo "::endgroup::"
 }
 renewed() {
-  adb shell run-as "$PKG" sh -c 'cat shared_prefs/*.xml' 2>/dev/null | grep -oE 'liveCheck\.renewed&quot;:[0-9]+' | grep -oE '[0-9]+$' | head -1
+  prefs | grep -oE 'liveCheck\.renewed&quot;:[0-9]+' | grep -oE '[0-9]+$' | head -1
+}
+# What the phone and the database say, when a stage fails.
+diagnose() {
+  echo "::group::Live with Waybi closed: the database"
+  for path in "waybi/circles/seed-circle-family/members/$ME" "waybi/liveWanted/$ME" "waybi/stream/$ME" "waybi/live/$ME"; do
+    echo "$path: $(curl -s -H 'Authorization: Bearer owner' "$DB/$path.json?ns=$NS" | head -c 400)"
+  done
+  echo "::endgroup::"
+  echo "::group::Live with Waybi closed: the tracking service and location"
+  timeout 20 adb shell dumpsys activity services "$PKG" < /dev/null | grep -E "ServiceRecord|isForeground|startRequested" | head -n 10 || true
+  timeout 20 adb shell dumpsys location < /dev/null | grep -iE "last location|gps provider|fused" | head -n 12 || true
+  echo "::endgroup::"
+  echo "::group::Live with Waybi closed: the app's and the tracking service's log"
+  adb logcat -d -s WaybiTracking:V ReactNativeJS:V | tail -n 100 || true
+  echo "::endgroup::"
 }
 
 host_ms() { echo $(( $(date +%s) * 1000 )); }
@@ -100,6 +121,7 @@ for _ in $(seq 1 12); do
 done
 [ $(( ($(host_ms) - $(stream_at)) / 1000 )) -le 60 ] || fail "Live never started with Waybi open (no Live spot in 2 minutes)."
 note "Waybi open: Live spots arriving."
+diagnose
 
 # 2. Swiped away from recents. The service keeps running; the app's screens and their timers are gone.
 adb shell input keyevent KEYCODE_HOME; sleep 2
