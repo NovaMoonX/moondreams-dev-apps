@@ -8,6 +8,7 @@ import {
   type DeletionStore,
   DELETION_DELAY_MS,
   deleteDueAccounts,
+  FORMER_MEMBER,
   NODES_NOT_KEYED_BY_PERSON,
   PERSON_DOCUMENT_COLLECTIONS,
   PERSON_KEYS_UNDER_OTHERS,
@@ -149,6 +150,18 @@ const member = (level: 'live' | 'places' | 'nothing') => ({
   level,
 });
 const spot = { lat: 40.7, lon: -74, accuracyM: 12, atMs: 1, updatedAt: 1 };
+const placeBy = (createdBy: string, updatedBy: string) => ({
+  name: 'School',
+  kind: 'school',
+  lat: 40.7,
+  lng: -74,
+  radiusM: 150,
+  createdBy,
+  addedByName: createdBy === 'gone' ? 'Gone' : 'A',
+  createdAt: 1,
+  updatedAt: 1,
+  updatedBy,
+});
 
 /**
  * `gone` asks to delete their account. They are alone in `solo`, with `a` and `b` in `family`, share directly with
@@ -190,6 +203,13 @@ async function seedWorld() {
         gone: { b: { until: 50 * DAY } },
       },
       inviteMisses: { gone: { count: 2 } },
+      // A place they added to family (they changed it last), and one a added that they changed last.
+      circlePlaces: {
+        family: {
+          gonePlace1: placeBy('gone', 'gone'),
+          aPlace1234: placeBy('a', 'gone'),
+        },
+      },
       // Each member's photo copy in family; theirs goes when they leave, a's stays.
       circlePhotos: {
         family: {
@@ -269,6 +289,7 @@ await check(
       requestedAt: 1_000,
       deleteAt: 1_000 + DELETION_DELAY_MS,
       startedAt: null,
+      places: 'take',
     });
     assert.ok(DELETION_DELAY_MS < 14 * DAY);
     assert.ok(DELETION_DELAY_MS > 13 * DAY);
@@ -286,6 +307,61 @@ await check('Asking again keeps the first date', async () => {
   const again = await requestDeletion(db.store, 'gone', 5 * DAY);
   assert.equal(again.requestedAt, 1_000);
   assert.equal(again.deleteAt, 1_000 + DELETION_DELAY_MS);
+});
+
+await check(
+  'Their places in their circles go by their answer: taken, or kept without their id or name',
+  async () => {
+    // Taken (also what an app that didn't ask sends): their place leaves family; a's place stays, marked as a's.
+    const taken = await seedWorld();
+    await requestDeletion(taken.store, 'gone', 1_000);
+    await deleteDueAccounts(
+      taken.store,
+      memoryAccount().account,
+      1_000 + DELETION_DELAY_MS,
+      memoryLog().log,
+    );
+    assert.equal(taken.get('waybi/circlePlaces/family/gonePlace1'), null);
+    assert.equal(
+      taken.get('waybi/circlePlaces/family/aPlace1234/updatedBy'),
+      'a',
+    );
+    // Kept: it stays for a and b, shown as added by someone who left, so anyone still there can change it.
+    const kept = await seedWorld();
+    await requestDeletion(kept.store, 'gone', 1_000, 'take');
+    await requestDeletion(kept.store, 'gone', 2_000, 'leave');
+    assert.equal(
+      (kept.get('waybi/deletions/gone') as { places: string }).places,
+      'leave',
+    );
+    await deleteDueAccounts(
+      kept.store,
+      memoryAccount().account,
+      1_000 + DELETION_DELAY_MS,
+      memoryLog().log,
+    );
+    const place = kept.get('waybi/circlePlaces/family/gonePlace1') as Record<
+      string,
+      unknown
+    >;
+    assert.equal(place.name, 'School');
+    assert.equal(place.createdBy, FORMER_MEMBER);
+    assert.equal(place.updatedBy, FORMER_MEMBER);
+    assert.equal(place.addedByName, 'someone who left');
+    assert.equal(
+      kept.get('waybi/circlePlaces/family/aPlace1234/updatedBy'),
+      'a',
+    );
+    assert.ok(!JSON.stringify(kept.get('waybi')).includes('"Gone"'));
+  },
+);
+
+await check('An answer after the sweep started changes nothing', async () => {
+  const db = await seedWorld();
+  await requestDeletion(db.store, 'gone', 1_000, 'take');
+  await db.store.write('waybi/deletions/gone/startedAt', 2_000);
+  const record = await requestDeletion(db.store, 'gone', 3_000, 'leave');
+  assert.equal(record.places, 'take');
 });
 
 await check(
