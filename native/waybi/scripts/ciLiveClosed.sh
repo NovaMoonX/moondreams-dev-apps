@@ -153,37 +153,19 @@ done
 [ $(( ($(host_ms) - $(stream_at)) / 1000 )) -le 60 ] || fail "Live never started with Waybi open (no Live spot in 2 minutes)."
 note "Waybi open: Live spots arriving."
 
-# The server mirrors each person's level into waybi/liveWanted, which the service reads to renew Live. On #1839 (Dec 24)
-# the copy said "live" while the circle said "stream": the screens seed puts the test person on "live" in Family, then
-# live-closed's seed moves them to "stream", and the copy ended on the first. Whether that can also happen on the real
-# server is open (asked of the Live lane). The check needs a clean start, so it waits for the copy to match and writes
-# the level once more if it doesn't, but always says so with times, as a warning, so this can't hide a real bug.
+# The server mirrors each person's level into waybi/liveWanted, which the service reads to renew Live. Two quick level
+# changes once left that copy on the older one, so Live stopped early (found here on Dec 24, fixed in #1845). The check
+# waits up to a minute for the copy to say Live and fails if it doesn't: it never writes the copy itself.
 wanted_level() { curl -s -H 'Authorization: Bearer owner' "$DB/waybi/liveWanted/$ME/seed-circle-family/level.json?ns=$NS" | tr -d '"'; }
 circle_level() { curl -s -H 'Authorization: Bearer owner' "$DB/waybi/circles/seed-circle-family/members/$ME/level.json?ns=$NS" | tr -d '"'; }
-copy=$(wanted_level); circle=$(circle_level)
-note "$(date -u +%H:%M:%S) UTC: the circle says '$circle', the server's copy says '$copy'."
-if [ "$copy" != stream ]; then
-  echo "::warning::Live with Waybi closed: the server's copy of the test person's level said '$copy' while the circle said '$circle' ($(date -u +%H:%M:%S) UTC)."
-  last=$copy
-  for try in 1 2; do
-    for _ in $(seq 1 30); do
-      now_copy=$(wanted_level)
-      [ "$now_copy" != "$last" ] && { note "$(date -u +%H:%M:%S) UTC: the server's copy changed to '$now_copy'."; last=$now_copy; }
-      [ "$now_copy" = stream ] && break 2
-      sleep 2
-    done
-    if [ "$try" -eq 1 ]; then
-      # Writing the circle's level again doesn't help: it's already "stream", so the server function doesn't run. The
-      # check writes the copy itself instead, as live-closed's seed does, until #1845 fixes the order on the server.
-      echo "::warning::Live with Waybi closed: the server's copy still said '$(wanted_level)' after a minute, so the check wrote the copy as 'stream' itself ($(date -u +%H:%M:%S) UTC). This is the server bug #1845 fixes."
-      curl -sf -X PATCH -H 'Authorization: Bearer owner' -d '{"level":"stream"}' "$DB/waybi/liveWanted/$ME/seed-circle-family.json?ns=$NS" -o /dev/null
-    fi
-  done
+note "$(date -u +%H:%M:%S) UTC: the circle says '$(circle_level)', the server's copy says '$(wanted_level)'."
+for _ in $(seq 1 30); do [ "$(wanted_level)" = stream ] && break; sleep 2; done
+if [ "$(wanted_level)" != stream ]; then
   echo "::group::Live with Waybi closed: the server function that copies levels, in the emulator's log"
   grep -iE "syncWaybiCircleMember" "${RUNNER_TEMP:-/tmp}/emulators.log" 2>/dev/null | tail -n 30 || true
   echo "::endgroup::"
+  fail "the server's copy of the test person's level says '$(wanted_level)' while the circle says '$(circle_level)', so the service would turn Live off ($(date -u +%H:%M:%S) UTC)."
 fi
-[ "$(wanted_level)" = stream ] || fail "the server's copy of the test person's level says '$(wanted_level)', not Live, so the service would turn Live off."
 note "The server's copy of the level says Live."
 
 # 2. Closed from recents. The service keeps running; the app's screens and their timers are gone.
