@@ -253,8 +253,10 @@ function useCircles(uid: string | null, inFront: boolean): Circles {
   useEffect(() => {
     if (idsKey === '' || !inFront) return;
     const stops = idsKey.split(',').flatMap((cid) => [
-      watchCircleMeta(
-        cid,
+      // Patient, like the spot reads: someone taken out of a circle and put back (or a grant not written yet) gets
+      // a refused read first, and a plain listener stopped there for good until Waybi restarted (CI on #1779).
+      watchPatiently<CircleMeta | null>(
+        (onValue, onError) => watchCircleMeta(cid, onValue, onError),
         (meta) => {
           setMetas((all) => ({ ...all, [cid]: meta }));
           setFailures(settledOn(`meta:${cid}`));
@@ -264,8 +266,8 @@ function useCircles(uid: string | null, inFront: boolean): Circles {
           showError("Couldn't load one of your circles.", error);
         },
       ),
-      watchCircleMembers(
-        cid,
+      watchPatiently<CircleMember[]>(
+        (onValue, onError) => watchCircleMembers(cid, onValue, onError),
         (list) => {
           setMembers((all) => ({ ...all, [cid]: list }));
           setFailures(settledOn(`members:${cid}`));

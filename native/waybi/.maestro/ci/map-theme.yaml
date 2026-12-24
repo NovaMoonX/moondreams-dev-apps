@@ -56,3 +56,18 @@ appId: dev.moondreams.waybi
 - extendedWaitUntil:
     notVisible: Robin Map
     timeout: 10000
+# Put back in the circle while the map is open: the map shows the circle again without a restart (CI on #1779, where
+# the circle's listener died on the refused read and never came back). Then taken away again for the next flow.
+- runScript:
+    file: scripts/mapPins.js
+- extendedWaitUntil:
+    visible: Robin Map
+    timeout: 30000
+- takeScreenshot: 12-map-pins-put-back
+- runScript:
+    file: scripts/mapPins.js
+    env:
+      MODE: clear
+- extendedWaitUntil:
+    notVisible: Robin Map
+    timeout: 10000
