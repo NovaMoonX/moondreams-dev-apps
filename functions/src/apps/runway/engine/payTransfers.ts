@@ -113,11 +113,54 @@ function coverMoved(
     ).cuts;
 }
 
+/** What the moved money covers of each part: a record's own card first, then the rest in the order parts are met. */
+function getCuts(
+  asks: TransferPart[],
+  toAccountId: string,
+  moved: Cents,
+  recorded: ReadonlyMap<string, Cents>,
+): ReadonlyMap<TransferPart, Cents> {
+  const named = asks.reduce<{
+    left: Cents;
+    cards: Map<string, Cents>;
+    cuts: Map<TransferPart, Cents>;
+  }>(
+    ({ left, cards, cuts }, part) => {
+      const cut = Math.max(
+        0,
+        Math.min(left, part.cents, cards.get(part.itemId) ?? 0),
+      );
+      return {
+        left: left - cut,
+        cards: cards.set(part.itemId, (cards.get(part.itemId) ?? 0) - cut),
+        cuts: cuts.set(part, cut),
+      };
+    },
+    { left: Math.max(0, moved), cards: new Map(recorded), cuts: new Map() },
+  );
+  const rest = asks.map((part) => ({
+    ...part,
+    cents: part.cents - (named.cuts.get(part) ?? 0),
+  }));
+  const others = coverMoved(rest, toAccountId, named.left);
+  return new Map(
+    asks.map((part, at) => [
+      part,
+      (named.cuts.get(part) ?? 0) + (others.get(rest[at]) ?? 0),
+    ]),
+  );
+}
+
 /**
  * A transfer part way moved, as what is left: the moved money that still counts toward it comes off its parts, and
  * the part for what was moved beyond them, which has paid bills since, leaves it.
  */
-export function toLeftTransfer(transfer: PayTransfer, moved: Cents) {
+export function toLeftTransfer(
+  transfer: PayTransfer,
+  moved: Cents,
+  /** The part of `moved` recorded for a card, which comes off that card's part first. */
+  recorded: ReadonlyMap<string, Cents> = new Map(),
+) {
   const asks = transfer.parts.filter(
     (part) => part.itemId !== MOVED_EXTRA_PART_ID,
   );
@@ -136,9 +179,10 @@ export function toLeftTransfer(transfer: PayTransfer, moved: Cents) {
   };
   return {
     usedCents,
-    covered: [...coverMoved(asks, transfer.toAccountId, counted)].flatMap(
-      ([part, cents]) =>
-        cents > 0 ? [{ name: part.name, isWhole: cents === part.cents }] : [],
+    covered: [
+      ...getCuts(asks, transfer.toAccountId, counted, recorded),
+    ].flatMap(([part, cents]) =>
+      cents > 0 ? [{ name: part.name, isWhole: cents === part.cents }] : [],
     ),
     transfer: {
       ...transfer,
@@ -163,16 +207,13 @@ export function getOpenTransfer(
   const asks = transfer.parts.filter(
     (part) => part.itemId !== MOVED_EXTRA_PART_ID,
   );
-  const named = asks.map((part) => ({
-    ...part,
-    cents: Math.max(0, part.cents - (recorded.get(part.itemId) ?? 0)),
-  }));
-  const cuts = coverMoved(
-    named,
+  const cuts = getCuts(
+    asks,
     transfer.toAccountId,
-    named.reduce((sum, part) => sum + part.cents, 0) - cents,
+    asks.reduce((sum, part) => sum + part.cents, 0) - cents,
+    recorded,
   );
-  const parts = named.flatMap((part) => {
+  const parts = asks.flatMap((part) => {
     const left = part.cents - (cuts.get(part) ?? 0);
     return left > 0 ? [{ ...part, cents: left }] : [];
   });

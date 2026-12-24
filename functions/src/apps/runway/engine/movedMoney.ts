@@ -6,7 +6,7 @@ import type {
   CardMoneyPart,
 } from './accountShares.js';
 import { CARD_PAYMENT_CATEGORY } from './cards.js';
-import { DAY_MS } from './dates.js';
+import { DAY_MS, todayAsUtcDate } from './dates.js';
 import { isOwnMoveKind, PAIR_DAYS } from './matching.js';
 import { toTickRef, type PayTransfer } from './payTransfers.js';
 import type {
@@ -121,7 +121,7 @@ const isSideOfPair = (
 };
 
 /** Each matched transfer's sides whose balance is from before it. A pending charge is already set aside where it sits. */
-function getPaired(input: MovedMoneyInput) {
+function getPaired(input: Pick<MovedMoneyInput, 'accounts' | 'purchases'>) {
   const byId = new Map(input.purchases.map((entry) => [entry.id, entry]));
   const accounts = new Map(input.accounts.map((entry) => [entry.id, entry]));
   const isOlder = (accountId: string, on: DateOnly) => {
@@ -160,6 +160,11 @@ function getPaired(input: MovedMoneyInput) {
 }
 
 type Own = MovedPurchase;
+
+type TickInput = Pick<
+  MovedMoneyInput,
+  'accounts' | 'purchases' | 'ticked' | 'today'
+>;
 
 const pickExact = (
   list: readonly Own[],
@@ -235,7 +240,7 @@ const sideKey = (move: TickedMove, accountId: string) =>
  * Which of an account's own transactions each ticked transfer was sent as, none used twice. The oldest tick takes the
  * oldest, so two transfers of one amount are matched in the order they were asked, unless only one arrived.
  */
-function claimSends(input: MovedMoneyInput) {
+function claimSends(input: TickInput) {
   const own = input.purchases.filter(
     (entry) => entry.source === 'link' && entry.pairedWithId === null,
   );
@@ -295,7 +300,7 @@ const IN_BALANCE: Judged = { until: null, cents: 0 };
  */
 function judge(
   move: TickedMove,
-  input: MovedMoneyInput,
+  input: TickInput,
   bySide: ReadonlyMap<string, Own[]>,
 ) {
   const accounts = new Map(input.accounts.map((entry) => [entry.id, entry]));
@@ -351,6 +356,7 @@ function judge(
   );
   return {
     move,
+    isDisproved,
     from,
     to,
     movedOn,
@@ -416,10 +422,7 @@ function takeMatched(
     ).moves;
 }
 
-function getTicked(
-  input: MovedMoneyInput,
-  paired: ReturnType<typeof getPaired>,
-) {
+function getTicked(input: TickInput, paired: ReturnType<typeof getPaired>) {
   const moves = takeMatched(input.ticked, paired);
   const bySide = claimSends({ ...input, ticked: moves });
   return moves.map((move) => ({
@@ -428,12 +431,14 @@ function getTicked(
   }));
 }
 
+const RECORD_ID = 'record-';
+
 /** A recorded card move not yet at the bank, read as a ticked transfer so it moves the same money. */
 export const toRecordedMove = (
   record: CardMoveRecord,
   recordedOn: DateOnly,
 ): TickedMove => ({
-  id: `record-${record.id}`,
+  id: `${RECORD_ID}${record.id}`,
   fromAccountId: record.fromAccountId,
   toAccountId: record.toAccountId,
   cents: record.cents,
@@ -445,11 +450,41 @@ export const toRecordedMove = (
   isRecord: true,
 });
 
-/** What of each payday transfer's card money has been recorded as moved, by `toTickRef` and card, newest payday first. */
+/** The records nothing has confirmed in the days a transfer takes: read as never moved, as a tick's money is. */
+export function getExpiredRecordIds(
+  records: readonly CardMoveRecord[],
+  input: Pick<MovedMoneyInput, 'accounts' | 'purchases' | 'today'> & {
+    /** What was ticked, so a transfer of its own never answers for a record. */
+    ticked: readonly TickedMove[];
+  },
+): ReadonlySet<string> {
+  if (records.length === 0) return new Set();
+  const ticked = [
+    ...input.ticked,
+    ...records.map((record) =>
+      toRecordedMove(record, todayAsUtcDate(record.createdAt)),
+    ),
+  ];
+  return new Set(
+    getTicked({ ...input, ticked }, getPaired(input)).flatMap(
+      ({ move, isDisproved }) =>
+        move.isRecord && isDisproved && move.matchedCents === 0
+          ? [move.id.slice(RECORD_ID.length)]
+          : [],
+    ),
+  );
+}
+
+/**
+ * What of each payday transfer's card money has been recorded as moved, by `toTickRef` and card, newest payday first.
+ * A line ticked before a record was made already had its money, so that record is for something newer.
+ */
 export function getRecordedByLine(
   records: readonly CardMoveRecord[],
   days: readonly {
     dayKey: string;
+    /** When each ticked line was ticked. */
+    tickedAt?: Readonly<Record<string, number>>;
     hops: readonly Pick<
       PayTransfer,
       'lineId' | 'fromAccountId' | 'toAccountId' | 'parts'
@@ -462,6 +497,7 @@ export function getRecordedByLine(
       day.hops
         .filter(
           (hop) =>
+            record.createdAt <= (day.tickedAt?.[hop.lineId] ?? Infinity) &&
             hop.fromAccountId === record.fromAccountId &&
             hop.toAccountId === record.toAccountId,
         )

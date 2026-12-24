@@ -217,11 +217,18 @@ export function WorkedSum({
       row.kind !== 'unexplained' &&
       row.kind !== 'arriving' &&
       row.kind !== 'passing' &&
-      (getBarCents(row) !== 0 || (row.comingIn ?? []).length > 0),
+      (row.moved !== undefined ||
+        getBarCents(row) !== 0 ||
+        (row.comingIn ?? []).length > 0),
   );
+  // Money moved and not in the balance yet is added when coming in, and taken out when going.
+  const getTakenCents = (row: ContentsRow) => {
+    if (!row.moved) return getBarCents(row);
+    return row.moved.isComing ? -row.cents : row.cents;
+  };
   const otherCents =
     (balanceCents ?? 0) -
-    operands.reduce((total, row) => total + getBarCents(row), 0) -
+    operands.reduce((total, row) => total + getTakenCents(row), 0) -
     resultCents;
   const frame =
     'border-border divide-border bg-card divide-y rounded-2xl border';
@@ -286,7 +293,7 @@ export function WorkedSum({
             const open = getOpener(row);
             const comingIn = row.comingIn ?? [];
             const takenCents =
-              getBarCents(row) +
+              getTakenCents(row) +
               comingIn.reduce((sum, entry) => sum + entry.cents, 0);
             const comingLines = comingIn.map((entry) => {
               const arriving = rows.find(
@@ -328,7 +335,9 @@ export function WorkedSum({
                       : row.name}
                   </span>
                   <span className='shrink-0 text-sm whitespace-nowrap tabular-nums'>
-                    <SensitiveValue>{formatSigned(-takenCents)}</SensitiveValue>
+                    <SensitiveValue>
+                      {`${takenCents < 0 ? '+' : ''}${formatSigned(-takenCents)}`}
+                    </SensitiveValue>
                   </span>
                   {open !== null ? CHEVRON : chevronRoom}
                 </RowFrame>

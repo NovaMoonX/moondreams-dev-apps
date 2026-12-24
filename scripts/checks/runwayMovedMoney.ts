@@ -24,20 +24,31 @@ import type { DayMovesInput } from '../../src/apps/runway/engine/moveTick.ts';
 import { getMoveWindow } from '../../src/apps/runway/engine/moves.ts';
 import {
   getOpenTransfer,
+  toLeftTransfer,
   toTickRef,
   type PayTransfer,
 } from '../../src/apps/runway/engine/payTransfers.ts';
+import { todayAsUtcDate } from '../../src/apps/runway/engine/dates.ts';
+import { runwayReducer } from '../../src/apps/runway/store/runwaySlice.ts';
+import { selectCardDueOnByCard } from '../../src/apps/runway/store/selectors/cardMoveSelectors.ts';
+import {
+  selectHomeMoves,
+  selectPayTransfers,
+} from '../../src/apps/runway/store/selectors/moveSelectors.ts';
+import {
+  selectAccountSharesWaiting,
+  selectCardMoveRows,
+} from '../../src/apps/runway/store/selectors/waitingMoveSelectors.ts';
+import type { RootState } from '../../src/store/index.ts';
 import type {
+  CardMoveRecord,
+  MoveNote,
   OpenAccount,
   OpenCard,
   OpenPurchase,
   OpenVersion,
 } from '../../src/apps/runway/types.ts';
-import {
-  getBarCents,
-  markComingIn,
-  type ContentsRow,
-} from '../../src/apps/runway/utils/accountContents.ts';
+import {} from '../../src/apps/runway/utils/accountContents.ts';
 
 const DAY = 86_400_000;
 const payOn = Date.UTC(2026, 10, 1);
@@ -143,9 +154,12 @@ interface Totals {
   recordOff: number;
   recordMet: number;
   returnWrong: number;
+  returnWorse: number;
   returnAsked: number;
   accountRows: number;
-  wasShort: number;
+  movedRows: number;
+  homeReads: number;
+  homeOff: number;
 }
 
 const noTotals = (): Totals => ({
@@ -177,9 +191,12 @@ const noTotals = (): Totals => ({
   recordOff: 0,
   recordMet: 0,
   returnWrong: 0,
+  returnWorse: 0,
   returnAsked: 0,
   accountRows: 0,
-  wasShort: 0,
+  movedRows: 0,
+  homeReads: 0,
+  homeOff: 0,
 });
 
 /**
@@ -1028,6 +1045,12 @@ function run(seed: number, isChain: boolean, totals: Totals) {
       // A return nothing places can only be checked for never asking too little, below.
       if (kinds.size > 0) {
         totals.returnWrong += 1;
+        const main = plain.accounts.find((entry) => entry.accountId === id)!;
+        totals.returnWorse +=
+          Math.abs(got.freeCents! - expected) >
+          Math.abs(main.freeCents! - expected)
+            ? 1
+            : 0;
         return;
       }
       totals.wrong += 1;
@@ -1142,40 +1165,40 @@ function run(seed: number, isChain: boolean, totals: Totals) {
     });
   };
 
-  /** The account sheet's rows: free money reads as the plan's figure, short of it in the balance only past every line. */
-  const markOne = (laid: AccountShares) =>
+  /** The account sheet's rows lead with all they hold, so they add to the balance with what is moved and not in it yet. */
+  const markOne = (laid: AccountShares) => {
+    const sum = (list: readonly { cents: number }[]) =>
+      list.reduce((total, entry) => total + entry.cents, 0);
     laid.accounts.forEach((share) => {
-      const free = share.freeCents ?? 0;
-      const row = (kind: ContentsRow['kind'], id: string, cents: number) =>
-        ({ id, kind, cents, name: id, emoji: null }) as ContentsRow;
-      const lines = [
-        ...share.held.map((line) => row('held', line.id, line.cents)),
-        ...share.counted.map((line) => row('counted', line.id, line.cents)),
-        ...share.cardMoney.map((money) => ({
-          ...row('card', `card-${money.cardId}`, money.cents),
-          parts: money.parts,
-        })),
-      ];
-      const moved = share.moved;
-      const sum = (list: readonly number[]) =>
-        list.reduce((total, cents) => total + cents, 0);
-      const notIn = Math.max(0, sum(moved.map((move) => move.cents)));
-      const marked = markComingIn(
-        [...lines, row('free', 'free', Math.max(0, free))],
-        moved,
-        notIn,
-      );
-      const shownFree = marked[marked.length - 1];
-      assert.equal(shownFree.cents, Math.max(0, free), `free row: ${seed}`);
-      const onLines = sum(lines.map((line) => Math.max(0, getBarCents(line))));
+      if (share.freeCents === null || share.balanceCents === null) return;
+      const rows =
+        sum(share.held) +
+        sum(share.counted) +
+        sum(share.cardMoney) +
+        sum(share.startedOut) +
+        share.pendingCents +
+        share.freeCents;
       assert.equal(
-        shownFree.cents - getBarCents(shownFree),
-        Math.max(0, Math.min(shownFree.cents, notIn - onLines)),
-        `free coming in: ${seed}`,
+        rows - sum(share.moved),
+        share.balanceCents,
+        `rows add up: ${seed}`,
       );
       totals.accountRows += 1;
-      totals.wasShort += Math.max(0, free - notIn) < Math.max(0, free) ? 1 : 0;
+      totals.movedRows += share.moved.length > 0 ? 1 : 0;
     });
+    if (laid.freeCents === null) return;
+    // One balance showing a transfer the other doesn't leaves it in neither sum: the rows count it, Home does not yet.
+    const inFlight = sum(laid.accounts.flatMap((share) => share.moved));
+    assert.equal(
+      sum(laid.accounts.map((share) => ({ cents: share.freeCents ?? 0 }))) -
+        laid.unplaced.cents -
+        inFlight,
+      laid.freeCents,
+      `free rows against Home: ${seed}`,
+    );
+    totals.homeReads += 1;
+    totals.homeOff += inFlight === 0 ? 0 : 1;
+  };
 
   const planning = view(0, true);
   // A plan worked from a misplaced return asks for the wrong amounts before anything is ticked.
@@ -1274,6 +1297,367 @@ function run(seed: number, isChain: boolean, totals: Totals) {
   });
 }
 
+// The same money through the selectors the screens read, over a tick and a record made in either order.
+const realToday = todayAsUtcDate();
+
+type Step =
+  | { kind: 'tick' }
+  | { kind: 'record'; cardId: string; cents: number }
+  | { kind: 'charge'; cardId: string };
+
+function playScreens(
+  days: number,
+  isLinked: boolean,
+  cardIds: string[],
+  steps: Step[],
+) {
+  const madeAt = Date.now() - days * DAY;
+  const paidOn = realToday - days * DAY;
+  const dayKey = `pay_${new Date(paidOn).toISOString().slice(0, 10).replaceAll('-', '')}`;
+  const version = (id: string, itemId: string, kind: string, payload: object) =>
+    ({
+      id,
+      itemId,
+      kind,
+      createdAt: 1,
+      effectiveFrom: realToday - 60 * DAY,
+      effectiveUntil: null,
+      changeId: 'c',
+      payload,
+    }) as unknown as OpenVersion;
+  const item = (id: string, kind: string, parentId: string | null = null) => ({
+    id,
+    kind,
+    parentId,
+    createdAt: 1,
+    endedAt: null,
+    archivedAt: null,
+  });
+  const ofAccount = (id: string, cents: number) => ({
+    ...account(id, isLinked, []),
+    name: id,
+    institution: 'Bank',
+    kind: 'checking',
+    isPullAccount: id === 'b',
+    countedTowardTotal: true,
+    linkId: isLinked ? 'l' : null,
+    balanceCents: cents,
+    // A bank that has not shown the move yet, or past the wait one read since.
+    balanceOn: !isLinked || days <= WINDOW ? paidOn - DAY : realToday,
+    archivedAt: null,
+  });
+  const balance = (id: string, cents: number) => ({
+    id,
+    asOf: days > WINDOW ? Date.now() : madeAt - DAY,
+    cents,
+    availableCents: cents,
+    limitCents: null,
+    hasInstantBalance: null,
+  });
+  const charge = (cardId: string, id: string, date: number) => ({
+    id,
+    amountCents: 20_000,
+    date,
+    createdAt: 1,
+    accountId: cardId,
+    cardId,
+    source: 'bank',
+    status: 'posted',
+    needsHome: false,
+    lines: [{ envelopeId: null, amountCents: 20_000 }],
+    tipCents: 0,
+    note: null,
+    merchant: 'Shop',
+    bankName: null,
+    pairedWithId: null,
+    pairKind: null,
+    emailWaiting: null,
+    emailEventId: null,
+    expenseId: null,
+  });
+  const initial = runwayReducer(undefined, { type: '@@check' });
+  const build = (
+    charges: ReturnType<typeof charge>[],
+    records: CardMoveRecord[],
+    notes: Record<string, MoveNote>,
+  ) => {
+    const owed = (cardId: string) =>
+      charges
+        .filter((entry) => entry.cardId === cardId)
+        .reduce((sum, entry) => sum + entry.amountCents, 0);
+    return {
+      runway: {
+        ...initial,
+        items: [
+          item('src', 'source'),
+          item('pay', 'payLine', 'src'),
+          item('rent', 'bill'),
+        ],
+        versions: [
+          version('vs', 'src', 'source', { name: 'Acme', pairings: [] }),
+          version('vp', 'pay', 'payLine', {
+            name: 'Paycheck',
+            accountId: 'a',
+            schedule: { kind: 'biweekly', anchor: paidOn, everyDays: 14 },
+            amount: { lowCents: 300_000, highCents: 300_000 },
+            ending: { onDate: null, afterCount: null },
+            stanceOverride: null,
+            pairings: [],
+          }),
+          version('vr', 'rent', 'bill', {
+            name: 'Rent',
+            emoji: null,
+            priority: 'must',
+            orderIndex: 1,
+            accountId: 'b',
+            amount: { lowCents: 30_000, highCents: 30_000 },
+            timing: {
+              kind: 'date',
+              schedule: {
+                kind: 'monthly',
+                anchor: realToday + 2 * DAY,
+                monthDays: [new Date(realToday + 2 * DAY).getUTCDate()],
+              },
+            },
+            ending: { onDate: null, afterCount: null },
+            fundedBy: { kind: 'lastBefore' },
+            groupId: null,
+            stanceOverride: null,
+          }),
+        ],
+        plan: {
+          startDate: realToday - 30 * DAY,
+          mainAccountId: 'a',
+          trackingPeriods: [
+            {
+              from: realToday - 30 * DAY,
+              to: null,
+              linkedFrom: realToday - 30 * DAY,
+            },
+          ],
+          cardMoves: { records, done: [] },
+        },
+        accounts: [ofAccount('a', 500_000), ofAccount('b', 0)],
+        accountBalances: [
+          ...(isLinked ? [balance('a', 500_000), balance('b', 0)] : []),
+          ...cardIds.map((id) => balance(id, owed(id))),
+        ],
+        links: [{ id: 'l', status: 'active', cardDetails: null }],
+        cards: cardIds.map((id, at) => ({
+          id,
+          issuer: `Card${at}`,
+          name: null,
+          dueDay: new Date(realToday + 2 * DAY).getUTCDate(),
+          payFromAccountId: 'b',
+          linkId: 'l',
+          archivedAt: null,
+          createdAt: at + 1,
+          updatedAt: 1,
+        })),
+        cardStatements: cardIds.map((id) => ({
+          id,
+          asOf: Date.now(),
+          minimumCents: 3_500,
+          statementCents: owed(id),
+          statementOn: realToday - 9 * DAY,
+          dueOn: realToday + 2 * DAY,
+          lastPaymentCents: null,
+          lastPaymentOn: null,
+        })),
+        days: [
+          {
+            id: dayKey,
+            payLineId: 'pay',
+            sourceId: 'src',
+            expectedOn: paidOn,
+            arrivedOn: paidOn,
+            confirmedAt: paidOn,
+            status: 'confirmed',
+            doneLineIds: Object.keys(notes),
+            handDoneLineIds: Object.keys(notes),
+            handUndoneLineIds: [],
+            moveNotes: notes,
+            override: {},
+          },
+        ],
+        recordsFor: dayKey,
+        shown: { from: realToday - 30 * DAY, closing: null },
+        daysFrom: realToday - 30 * DAY,
+        isCardsLoaded: true,
+        purchases: charges,
+      },
+    } as unknown as RootState;
+  };
+  const start = {
+    charges: cardIds.map((id) => charge(id, `old-${id}`, paidOn - DAY)),
+    records: [] as CardMoveRecord[],
+    notes: {} as Record<string, MoveNote>,
+  };
+  const end = steps.reduce((held, step, at) => {
+    if (step.kind === 'charge') {
+      return {
+        ...held,
+        charges: [
+          ...held.charges,
+          charge(step.cardId, `new-${step.cardId}`, paidOn),
+        ],
+      };
+    }
+    const state = build(held.charges, held.records, held.notes);
+    if (step.kind === 'record') {
+      const dueOn = selectCardDueOnByCard(state)[step.cardId];
+      assert.ok(dueOn, 'the card is due');
+      return {
+        ...held,
+        records: [
+          ...held.records,
+          {
+            id: `r${at}`,
+            cardId: step.cardId,
+            dueOn,
+            fromAccountId: 'a',
+            toAccountId: 'b',
+            cents: step.cents,
+            movedOn: paidOn,
+            createdAt: madeAt + at,
+          },
+        ],
+      };
+    }
+    const hop = selectPayTransfers(state, realToday, dayKey).transfers[0];
+    assert.ok(hop, 'the payday asks for a transfer');
+    return {
+      ...held,
+      notes: {
+        [hop.lineId]: {
+          code: hop.code,
+          fromAccountId: hop.fromAccountId,
+          toAccountId: hop.toAccountId,
+          fromName: 'a',
+          toName: 'b',
+          cents: hop.cents,
+          parts: hop.parts.map((part) => ({
+            name: part.name,
+            cents: part.cents,
+            finalName: 'b',
+          })),
+          tickedAt: madeAt + at,
+        },
+      },
+    };
+  }, start);
+  const state = build(end.charges, end.records, end.notes);
+  const accounts = selectAccountSharesWaiting(state, realToday).accounts;
+  const into = accounts.find((entry) => entry.accountId === 'b');
+  assert.ok(into);
+  const rows = selectCardMoveRows(state);
+  const total = (list: readonly { cents: number }[]) =>
+    list.reduce((sum, entry) => sum + entry.cents, 0);
+  return {
+    home: total(selectHomeMoves(state, realToday)?.moves ?? []),
+    cards: cardIds.map((id) => total(rows.filter((row) => row.cardId === id))),
+    coming: total(into.moved),
+    asked: total(into.waitingIn),
+  };
+}
+
+const TICK: Step = { kind: 'tick' };
+const record = (cents: number, cardId = 'v'): Step => ({
+  kind: 'record',
+  cardId,
+  cents,
+});
+const newCharge = (cardId = 'v'): Step => ({ kind: 'charge', cardId });
+const DOLLARS = 100;
+
+const SCREEN_CASES: {
+  name: string;
+  cardIds: string[];
+  steps: Step[];
+  /** Home, each card's rows, B's money coming and B's money asked, in dollars; then the same once nothing was confirmed in time. */
+  live: [number, number[], number, number];
+  expired: [number, number[], number, number];
+}[] = [
+  {
+    name: 'nothing made',
+    cardIds: ['v'],
+    steps: [],
+    live: [500, [200], 0, 200],
+    expired: [500, [200], 0, 200],
+  },
+  {
+    name: 'tick alone',
+    cardIds: ['v'],
+    steps: [TICK],
+    live: [0, [0], 500, 0],
+    expired: [0, [200], 0, 200],
+  },
+  {
+    name: 'tick, new charge, record',
+    cardIds: ['v'],
+    steps: [TICK, newCharge(), record(200 * DOLLARS)],
+    live: [0, [0], 700, 0],
+    expired: [0, [400], 0, 400],
+  },
+  {
+    name: 'record, tick',
+    cardIds: ['v'],
+    steps: [record(200 * DOLLARS), TICK],
+    live: [0, [0], 500, 0],
+    expired: [0, [200], 0, 200],
+  },
+  {
+    name: 'record, no tick',
+    cardIds: ['v'],
+    steps: [record(200 * DOLLARS)],
+    live: [300, [0], 200, 0],
+    expired: [500, [200], 0, 200],
+  },
+  {
+    name: 'two records around a tick',
+    cardIds: ['v'],
+    steps: [record(100 * DOLLARS), TICK, newCharge(), record(100 * DOLLARS)],
+    live: [0, [100], 600, 100],
+    expired: [0, [400], 0, 400],
+  },
+  {
+    name: 'two cards on a transfer',
+    cardIds: ['v', 'w'],
+    steps: [
+      TICK,
+      newCharge('v'),
+      newCharge('w'),
+      record(200 * DOLLARS, 'v'),
+      record(200 * DOLLARS, 'w'),
+    ],
+    live: [0, [0, 0], 1100, 0],
+    expired: [0, [400, 400], 0, 800],
+  },
+];
+
+const screenFails = SCREEN_CASES.flatMap((entry) =>
+  Array.from({ length: 7 }, (_, days) => days).flatMap((days) =>
+    [true, false].flatMap((isLinked) => {
+      const got = playScreens(days, isLinked, entry.cardIds, entry.steps);
+      // Only a bank's balance can show that money never arrived.
+      const [home, cards, coming, asked] =
+        isLinked && days > WINDOW ? entry.expired : entry.live;
+      const want = {
+        home: home * DOLLARS,
+        cards: cards.map((cents) => cents * DOLLARS),
+        coming: coming * DOLLARS,
+        asked: asked * DOLLARS,
+      };
+      return JSON.stringify(got) === JSON.stringify(want)
+        ? []
+        : [
+            `${entry.name}, ${days} days, ${isLinked ? 'linked' : 'typed'}: ${JSON.stringify(got)} not ${JSON.stringify(want)}`,
+          ];
+    }),
+  ),
+);
+
+const RETURN_WORSE = 28;
 const SEEDS = Number(process.env.SEEDS ?? 4000);
 const totals = noTotals();
 Array.from({ length: SEEDS }, (_, at) => at + 1).forEach((seed) => {
@@ -1290,10 +1674,15 @@ console.log(
   `recorded moves: ${totals.recordOff} of ${totals.records} left another amount to move; ${totals.recordMet} had a payment or transfer that day`,
 );
 console.log(
-  `plans with a return: ${totals.returnWrong} account checks off and ${totals.returnAsked} cards asking again; never too little`,
+  `plans with a return: ${totals.returnWrong} account checks off and ${totals.returnAsked} cards asking again; ${totals.returnWorse} farther from the truth than with nothing moved; never too little`,
 );
 console.log(
-  `account sheets: ${totals.accountRows} read; free money less what is coming in would have shown less than the plan in ${totals.wasShort}`,
+  `account sheets: ${totals.accountRows} read, ${totals.movedRows} with moved money, rows and the group adding to the balance; Free rows differ from Home by a one-sided transfer in ${totals.homeOff} of ${totals.homeReads}`,
+);
+// A return tied to no charge leaves which one it paid back unknown until it is filed.
+assert.ok(
+  SEEDS !== 4000 || totals.returnWorse <= RETURN_WORSE,
+  `${totals.returnWorse} return reads farther from the truth than with nothing moved`,
 );
 assert.equal(totals.recordOff, 0, 'recorded moves');
 assert.equal(
@@ -1301,5 +1690,67 @@ assert.equal(
   0,
   `seeds ${[...totals.wrongSeeds].slice(0, 10)}`,
 );
+
+// A record made after the newest payday's tick lands on an older line still unticked, never on the ticked one.
+const paydayOf = (dayKey: string, tickedAt?: number) => ({
+  dayKey,
+  tickedAt: (tickedAt === undefined ? {} : { line: tickedAt }) as Record<
+    string,
+    number
+  >,
+  hops: [
+    {
+      lineId: 'line',
+      fromAccountId: 'a',
+      toAccountId: 'b',
+      parts: [{ itemId: 'v', cents: 20_000 }],
+    },
+  ] as unknown as PayTransfer[],
+});
+const landedOn = (createdAt: number) => [
+  ...getRecordedByLine(
+    [
+      {
+        id: 'r',
+        cardId: 'v',
+        dueOn: payOn,
+        fromAccountId: 'a',
+        toAccountId: 'b',
+        cents: 20_000,
+        movedOn: payOn,
+        createdAt,
+      },
+    ],
+    [paydayOf('pay_2', 5), paydayOf('pay_1')],
+  ).keys(),
+];
+assert.deepEqual(landedOn(6), [toTickRef('pay_1', 'line')]);
+assert.deepEqual(landedOn(5), [toTickRef('pay_2', 'line')]);
+
+// The checklist's row names the same money as covered as Home's does.
+const shared = {
+  lineId: 'line',
+  fromAccountId: 'a',
+  toAccountId: 'b',
+  cents: 50_000,
+  parts: [
+    { itemId: 'rent', name: 'Rent', cents: 30_000, finalAccountId: 'b' },
+    { itemId: 'v', name: 'Visa', cents: 20_000, finalAccountId: 'b' },
+  ],
+} as unknown as PayTransfer;
+const forCard = new Map([['v', 20_000]]);
+assert.deepEqual(
+  toLeftTransfer(shared, 20_000, forCard).covered.map(({ name }) => name),
+  ['Visa'],
+);
+assert.deepEqual(
+  getOpenTransfer(shared, 20_000, forCard)?.parts.map(({ itemId }) => itemId),
+  ['rent'],
+);
+
+console.log(
+  `screens: ${screenFails.length} of ${SCREEN_CASES.length * 14} tick and record orders disagree`,
+);
+assert.deepEqual(screenFails, [], screenFails.slice(0, 12).join('\n'));
 
 console.log('runwayMovedMoney: all checks passed');

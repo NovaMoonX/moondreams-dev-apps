@@ -110,6 +110,7 @@ import {
   selectOpenRoutes,
   selectRouteMemories,
 } from '@apps/runway/store/selectors/runwaySelectors';
+import { selectCardMoveRows } from '@apps/runway/store/selectors/waitingMoveSelectors';
 import type { OpenAccount } from '@apps/runway/types';
 import {
   formatSigned,
@@ -196,6 +197,7 @@ function AccountSheet({
   const allCards = useAppSelector(selectAllCards);
   const bankOwedByCard = useAppSelector(selectBankOwedByCard);
   const cardNameOf = getCardNamer(allCards);
+  const cardMoveRows = useAppSelector(selectCardMoveRows);
   const allPurchases = useAppSelector(selectAllPurchases);
   const accountPairs = useAppSelector(selectAccountPairs);
   const [openPurchaseId, setOpenPurchaseId] = useState<string | null>(null);
@@ -663,7 +665,21 @@ function AccountSheet({
   const moving = [...waitingRows, ...passingRows];
   const sumOf = (list: readonly { cents: number }[]) =>
     list.reduce((sum, entry) => sum + entry.cents, 0);
-  const movingCents = getToMoveCents(payHops, otherMoves, moving);
+  // A card's money moves from here too, less what a payday transfer already asks for it.
+  const cardHops = (isBacked ? cardMoveRows : []).flatMap((row) => {
+    const asked = sumOf(
+      payHops
+        .filter((hop) => hop.toAccountId === row.toAccountId)
+        .flatMap((hop) => hop.parts)
+        .filter((part) => part.itemId === row.cardId),
+    );
+    return row.fromAccountId === account.id && row.cents > asked
+      ? [{ ...row, cents: row.cents - asked }]
+      : [];
+  });
+  const cardHopCents = sumOf(cardHops);
+  const movingCents =
+    getToMoveCents(payHops, otherMoves, moving) + cardHopCents;
   const [biggest] = [...moving].sort((a, b) => b.cents - a.cents);
   const getMovingDetail = () => {
     if (payHops.length > 0) {
@@ -672,16 +688,30 @@ function AccountSheet({
           [
             ...payHops.map((hop) => hop.toAccountId),
             ...otherMoves.map((move) => move.otherAccountId),
+            ...cardHops.map((hop) => hop.toAccountId),
           ].map(accountNameOf),
         ),
       ]);
       const names =
         payHops.length === 1 && otherCents === 0
           ? ACCOUNT_WORDS.actNames([
-              ...new Set(payHops[0].parts.map((part) => part.name)),
+              ...new Set([
+                ...payHops[0].parts.map((part) => part.name),
+                ...cardHops.map((hop) => cardNameOf(hop.cardId)),
+              ]),
             ])
           : '';
       return [names, ACCOUNT_WORDS.actTo(toNames)].filter(Boolean).join(', ');
+    }
+    if (cardHops.length > 0) {
+      const names = ACCOUNT_WORDS.actNames([
+        ...moving.map((row) => row.chip ?? row.name),
+        ...new Set(cardHops.map((hop) => cardNameOf(hop.cardId))),
+      ]);
+      const toIds = [...new Set(cardHops.map((hop) => hop.toAccountId))];
+      return moving.length === 0 && toIds.length === 1
+        ? `${names}, ${ACCOUNT_WORDS.actTo(accountNameOf(toIds[0]))}`
+        : names;
     }
     return moving.length === 1 && biggest.route && waitingRows.length > 0
       ? [
@@ -700,11 +730,14 @@ function AccountSheet({
   };
   const getOpenMoving = () => {
     if (movingCents === 0) return null;
-    if (payHops.length > 0 && otherCents === 0) {
+    if (payHops.length > 0 && otherCents + cardHopCents === 0) {
       const door = { kind: 'payday' as const, dayKey: movesIn?.dayKey ?? '' };
       return () => openWaiting(door);
     }
-    if (payHops.length > 0 || moving.length > 1) return () => openContents();
+    if (payHops.length > 0 || moving.length + cardHops.length > 1)
+      return () => openContents();
+    if (cardHops.length === 1)
+      return () => openWaiting({ kind: 'card', cardId: cardHops[0].cardId });
     const doors = biggest.doors ?? [];
     return doors.length === 1
       ? () => openWaiting(doors[0])

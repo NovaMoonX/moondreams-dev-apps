@@ -5555,6 +5555,7 @@ export const ACCOUNT_WORDS = {
   frontToMove: (amount: string) => `${amount} to move`,
   paydayAsks: (amount: string) => `The payday asks ${amount}`,
   waitingMovesTo: (name: string) => `Moves to ${name}`,
+  firstAndMore: (first: string, more: number) => `${first} and ${more} more`,
   whyWaiting:
     'Money here that is for something kept in another account, until you make the transfer.',
   whyComing:
@@ -5823,7 +5824,7 @@ export const ACCOUNT_WORDS = {
   notInBalanceYet: 'Not in this balance yet',
   movedFrom: (name: string) => `Moved from ${name}`,
   movedTo: (name: string) => `Moved to ${name}`,
-  movedShort: (day: string) => `${day} · not shown yet`,
+  movedShort: 'Not shown yet',
   movedOn: (day: string) => `Moved ${day}`,
   movedRoute: (from: string, to: string) => `From ${from} to ${to}`,
   movedUntil: {

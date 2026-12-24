@@ -1,7 +1,6 @@
 import { useAppSelector } from '@/store';
-import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { formatCents } from '@/utils/moneyUtils';
-import { ACCOUNT_WORDS, joinNames } from '@apps/runway/constants';
+import { ACCOUNT_WORDS } from '@apps/runway/constants';
 import {
   getAccountBreakdown,
   getHolderById,
@@ -33,11 +32,10 @@ import {
 import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import { selectHomeMoves } from '@apps/runway/store/selectors/moveSelectors';
 import { selectStoppedHolding } from '@apps/runway/store/selectors/stoppedSelectors';
-import type { Cents, OpenAccount } from '@apps/runway/types';
+import type { OpenAccount } from '@apps/runway/types';
 import {
   getArrivedCents,
   getBarCents,
-  markComingIn,
   isOffBar,
   mergeItems,
   splitPassing,
@@ -148,6 +146,10 @@ export function useAccountContents(account: OpenAccount, today: number) {
       ? undefined
       : { id: card.id, issuer: card.issuer, linkId: card.linkId };
   };
+  const toShortNames = (names: readonly string[]) =>
+    names.length > 1
+      ? ACCOUNT_WORDS.firstAndMore(names[0], names.length - 1)
+      : (names[0] ?? '');
   const toWaitingRows = (
     list: readonly WaitingMove[],
     own: AccountShare,
@@ -197,7 +199,7 @@ export function useAccountContents(account: OpenAccount, today: number) {
         cents,
         kind,
         card: door.kind === 'card' ? cardOf(door.cardId) : undefined,
-        detail: names.length > 0 ? joinNames(names) : null,
+        detail: toShortNames(names) || null,
         route: {
           fromAccountId: kind === 'waiting' ? own.accountId : otherId,
           toAccountId: kind === 'waiting' ? otherId : own.accountId,
@@ -292,17 +294,6 @@ export function useAccountContents(account: OpenAccount, today: number) {
       0,
       split.arriving.reduce((sum, move) => sum + move.cents, 0) - absorbedCents,
     );
-    const movedInCents = own.moved.reduce(
-      (sum, move) => sum + Math.max(0, move.cents),
-      0,
-    );
-    const movedOutCents = own.moved.reduce(
-      (sum, move) => sum + Math.max(0, -move.cents),
-      0,
-    );
-    // Money on its way out again is covered by what is still on its way in, before it takes any of the balance.
-    const passedCents = Math.min(movedInCents, movedOutCents);
-    const notInCents = movedInCents - passedCents;
     const withArriving = (row: ContentsRow): ContentsRow => {
       const barCents = getArrivedCents(
         row.cents,
@@ -362,10 +353,6 @@ export function useAccountContents(account: OpenAccount, today: number) {
       items: entry.items,
       doors: entry.doors,
     }));
-    const cardCodeOf = (cardId: string) =>
-      cardMoveRows.find(
-        (row) => row.cardId === cardId && row.fromAccountId === own.accountId,
-      )?.code ?? null;
     const rows: ContentsRow[] = [
       ...own.held.flatMap((line) => toNamedRow(line, 'held').map(withArriving)),
       ...own.counted.flatMap((line) =>
@@ -373,13 +360,10 @@ export function useAccountContents(account: OpenAccount, today: number) {
       ),
       ...own.cardMoney.map((entry): ContentsRow => {
         const names = entry.itemIds.map(nameOf).filter((name) => name !== '');
-        const movesTo = shares.cardNeeds
-          .find((need) => need.cardId === entry.cardId)
-          ?.transfers.find(
-            (transfer) => transfer.fromAccountId === own.accountId,
-          )?.toAccountId;
-        const what =
-          names.length > 0 ? joinNames(names) : ACCOUNT_WORDS.cardMoneyOther;
+        const move = cardMoveRows.find(
+          (row) =>
+            row.cardId === entry.cardId && row.fromAccountId === own.accountId,
+        );
         return {
           id: `card-${entry.cardId}`,
           name: ACCOUNT_WORDS.cardMoney(cardNameOf(entry.cardId)),
@@ -388,11 +372,10 @@ export function useAccountContents(account: OpenAccount, today: number) {
           kind: 'card',
           card: cardOf(entry.cardId),
           parts: entry.parts,
-          code: movesTo === undefined ? null : cardCodeOf(entry.cardId),
-          detail:
-            movesTo === undefined
-              ? what
-              : `${ACCOUNT_WORDS.waitingMovesTo(accountNameOf(movesTo))} · ${what}`,
+          code: move?.code ?? null,
+          detail: move
+            ? ACCOUNT_WORDS.waitingMovesTo(accountNameOf(move.toAccountId))
+            : toShortNames(names) || ACCOUNT_WORDS.cardMoneyOther,
         };
       }),
       ...waitingWithBar,
@@ -432,84 +415,44 @@ export function useAccountContents(account: OpenAccount, today: number) {
         ...toWaitingRows(split.arriving, own, 'arriving'),
         ...toWaitingRows(cardArrivals, own, 'arriving'),
       ].map((row) => ({ ...row, barCents: 0 })),
-      ...own.moved.reduce<{ left: Cents; list: ContentsRow[] }>(
-        ({ left, list }, move) => {
-          const isComing = move.cents > 0;
-          const cents = Math.abs(move.cents);
-          const passed = isComing ? 0 : Math.min(cents, left);
-          const toRow = (
-            part: string,
-            partCents: Cents,
-            isInBalance: boolean,
-          ): ContentsRow[] =>
-            partCents === 0
-              ? []
-              : [
-                  {
-                    id: `moved-${move.id}${part}`,
-                    name: (isComing
-                      ? ACCOUNT_WORDS.movedFrom
-                      : ACCOUNT_WORDS.movedTo)(
-                      accountNameOf(move.otherAccountId),
-                    ),
-                    emoji: null,
-                    cents: partCents,
-                    kind: 'moved',
-                    detail: ACCOUNT_WORDS.movedShort(
-                      formatDateOrdinalUTC(move.movedOn),
-                    ),
-                    moved: {
-                      fromAccountId: isComing
-                        ? move.otherAccountId
-                        : own.accountId,
-                      toAccountId: isComing
-                        ? own.accountId
-                        : move.otherAccountId,
-                      on: move.movedOn,
-                      until: move.until,
-                      isComing,
-                    },
-                    ...(isInBalance ? {} : { barCents: 0 }),
-                  },
-                ];
-          return {
-            left: left - passed,
-            list: [
-              ...list,
-              ...(isComing
-                ? toRow('', cents, false)
-                : [
-                    // Money that has left is still part of the balance, past what passes through from elsewhere.
-                    ...toRow('', cents - passed, true),
-                    ...toRow('-passed', passed, false),
-                  ]),
-            ],
-          };
-        },
-        { left: passedCents, list: [] },
-      ).list,
+      ...own.moved.map((move): ContentsRow => {
+        const isComing = move.cents > 0;
+        return {
+          id: `moved-${move.id}`,
+          name: (isComing ? ACCOUNT_WORDS.movedFrom : ACCOUNT_WORDS.movedTo)(
+            accountNameOf(move.otherAccountId),
+          ),
+          emoji: null,
+          cents: Math.abs(move.cents),
+          kind: 'moved',
+          detail: ACCOUNT_WORDS.movedShort,
+          moved: {
+            fromAccountId: isComing ? move.otherAccountId : own.accountId,
+            toAccountId: isComing ? own.accountId : move.otherAccountId,
+            on: move.movedOn,
+            until: move.until,
+            isComing,
+          },
+          barCents: 0,
+        };
+      }),
     ];
-    const marked = markComingIn(rows, own.moved, notInCents);
-    const free = marked.find((row) => row.kind === 'free');
-    // What of the free money the balance holds.
-    const hereFreeCents =
-      own.freeCents === null
-        ? null
-        : own.freeCents - (free ? free.cents - getBarCents(free) : 0);
+    // The rows hold money as moved; the balance does not yet, by what the moved rows list.
+    const movedNetCents = own.moved.reduce((sum, move) => sum + move.cents, 0);
     // Transfers through several accounts can leave a little no row covers; it is said, so the list always adds up.
     const restCents =
-      hereFreeCents === null || own.balanceCents === null
+      own.freeCents === null || own.balanceCents === null
         ? 0
-        : marked
+        : rows
             .filter((row) => row.kind !== 'free' && !isOffBar(row))
             .reduce(
               (left, row) => left - getBarCents(row),
-              own.balanceCents - hereFreeCents,
+              own.balanceCents + movedNetCents - own.freeCents,
             );
     return restCents === 0
-      ? marked
+      ? rows
       : [
-          ...marked,
+          ...rows,
           {
             id: 'rest',
             name: ACCOUNT_WORDS.sumOther,

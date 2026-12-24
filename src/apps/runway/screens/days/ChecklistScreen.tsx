@@ -502,9 +502,11 @@ function ChecklistScreen({ day, lines }: ChecklistScreenProps) {
   );
   const [isMarkingAll, setIsMarkingAll] = useState(false);
   const isMarkingRef = useRef(false);
-  const { done, moved: movedByLine } = useAppSelector((state) =>
-    selectDayMoveState(state, today, day.dayKey),
-  );
+  const {
+    done,
+    moved: movedByLine,
+    recorded,
+  } = useAppSelector((state) => selectDayMoveState(state, today, day.dayKey));
   const tickLists = {
     doneLineIds: openDay?.doneLineIds ?? [],
     handDoneLineIds: openDay?.handDoneLineIds ?? [],
@@ -550,12 +552,12 @@ function ChecklistScreen({ day, lines }: ChecklistScreenProps) {
   const hopRows = [
     ...plan.transfers.map((transfer) => {
       const isDone = done.has(transfer.lineId);
-      const moved =
-        movedByLine.get(toTickRef(day.dayKey, transfer.lineId)) ?? 0;
+      const ref = toTickRef(day.dayKey, transfer.lineId);
+      const moved = movedByLine.get(ref) ?? 0;
       // Moved in full but left unticked by the person: the row keeps its amount and says it has moved.
       const left =
         !isDone && moved > 0 && moved < transfer.cents
-          ? toLeftTransfer(transfer, moved)
+          ? toLeftTransfer(transfer, moved, recorded.get(ref))
           : null;
       return {
         view:

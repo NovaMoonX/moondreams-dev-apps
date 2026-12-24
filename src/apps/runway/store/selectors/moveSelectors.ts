@@ -1,3 +1,4 @@
+import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import { selectAccountShares } from '@apps/runway/store/selectors/accountShareSelectors';
 import { createSelector, lruMemoize } from '@reduxjs/toolkit';
 import { shallowEqual } from 'react-redux';
@@ -35,7 +36,11 @@ import {
   selectCardMovesSaved,
   selectLandedMoveIds,
 } from '@apps/runway/store/selectors/cardMoveSelectors';
-import { getRecordedByLine } from '@apps/runway/engine/movedMoney';
+import {
+  getExpiredRecordIds,
+  getRecordedByLine,
+} from '@apps/runway/engine/movedMoney';
+import { hasBankBalance } from '@apps/runway/engine/accounts';
 import { selectBankOwedByCard } from '@apps/runway/store/selectors/cardBankSelectors';
 import { selectCardsWithBankDue } from '@apps/runway/store/selectors/cardStatementSelectors';
 import { selectAllPurchases } from '@apps/runway/store/selectors/emailSelectors';
@@ -44,6 +49,7 @@ import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import {
   selectAccountPairs,
   selectAccounts,
+  selectIsLedgerReady,
   selectBillPayments,
   selectEffectiveSplit,
   selectListedDays,
@@ -262,19 +268,102 @@ const selectRecordedTicks = createSelector(
   getRecordedTicks,
 );
 
-/** The card moves recorded for the current due days that the bank has not shown. */
+const selectConfirmedDays = createSelector(
+  [
+    selectListedDays,
+    (state: RootState) => state.runway.days,
+    (state: RootState) => state.runway.historyDays,
+  ],
+  (listed, days, historyDays) =>
+    listed.confirmed.map(({ dayKey, on }) => ({
+      dayKey,
+      on,
+      day:
+        days.find((entry) => entry.id === dayKey) ??
+        historyDays.find((entry) => entry.id === dayKey) ??
+        null,
+    })),
+);
+
+/** The card moves recorded for the current due days that the bank has not shown and that have not run out. */
 export const selectOpenRecords = createSelector(
-  [selectCardMovesSaved, selectLandedMoveIds, selectCardDueOnByCard],
-  (saved, landed, dueOnByCard) =>
-    saved.records.filter(
+  [
+    selectCardMovesSaved,
+    selectLandedMoveIds,
+    selectCardDueOnByCard,
+    selectConfirmedDays,
+    selectAccounts,
+    (state: RootState) => state.runway.accountBalances,
+    selectAllPurchases,
+    selectIsLedgerReady,
+    (_state: RootState, today: number) => today,
+  ],
+  (
+    saved,
+    landed,
+    dueOnByCard,
+    days,
+    accounts,
+    balances,
+    purchases,
+    isReady,
+    today,
+  ) => {
+    const open = saved.records.filter(
       (record) =>
         !landed.has(record.id) && record.dueOn === dueOnByCard[record.cardId],
-    ),
+    );
+    if (!isReady) return open;
+    const expired = getExpiredRecordIds(open, {
+      accounts: accounts.map((account) => ({
+        id: account.id,
+        balanceOn: account.balanceOn,
+        isFromBank: hasBankBalance(account, balances),
+      })),
+      purchases,
+      today,
+      ticked: days.flatMap(({ dayKey, on, day }) =>
+        (day?.doneLineIds ?? []).flatMap((lineId) => {
+          const note = day?.moveNotes[lineId];
+          return note
+            ? [
+                {
+                  id: toTickRef(dayKey, lineId),
+                  fromAccountId: note.fromAccountId,
+                  toAccountId: note.toAccountId,
+                  cents: note.cents,
+                  matchedCents: 0,
+                  tickedOn: todayAsUtcDate(note.tickedAt),
+                  dayOn: on,
+                  cardParts: [],
+                },
+              ]
+            : [];
+        }),
+      ),
+    });
+    return open.filter((record) => !expired.has(record.id));
+  },
 );
 
 const selectRecordedByLine = createSelector(
-  [selectOpenRecords, selectPaydayMoves],
-  getRecordedByLine,
+  [selectOpenRecords, selectPaydayMoves, selectConfirmedDays],
+  (records, paydays, days) =>
+    getRecordedByLine(
+      records,
+      paydays.map((payday) => {
+        const day = days.find((entry) => entry.dayKey === payday.dayKey)?.day;
+        return {
+          ...payday,
+          tickedAt: Object.fromEntries(
+            (day?.doneLineIds ?? []).flatMap((lineId) => {
+              const note = day?.moveNotes[lineId];
+              return note ? [[lineId, note.tickedAt]] : [];
+            }),
+          ),
+        };
+      }),
+    ),
 );
 
 export interface DayMoveState {
