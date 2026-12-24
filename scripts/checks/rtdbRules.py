@@ -180,12 +180,13 @@ def sharing_cases(me, me_tok, sharing):
         ('go live: a member changes their level while a Go Live runs', 'PATCH', f'waybi/circles/{c["goLive"]}/members/{s["goLive"]}', {'level': 'live'}, tok['goLive'], 'allow'),
         ('live: a member sets their own level to Live', 'PATCH', f'waybi/circles/{c["live"]}/members/{me}', {'level': 'stream'}, me_tok, 'allow'),
         ('live: a member sets their own level back to On the map', 'PATCH', f'waybi/circles/{c["live"]}/members/{me}', {'level': 'live'}, me_tok, 'allow'),
-        # A person's time zone (#1791): read by whoever sees their spot (On the map, Live, a running direct share), so
-        # their page can say what time it is for them; never the rest of their day history, and never Arrive & leave.
+        # A person's time zone (#1791): read by whoever sees their spot or places (On the map, Live, Arrive & leave, a
+        # running direct share), so their page can say what time it is for them; never the rest of their day history.
         ('time zone: a circle member reads the zone of someone On the map', 'GET', f'waybi/history/{s["live"]}/zone', None, me_tok, 'allow'),
         ('time zone: a circle member reads the zone of someone on Live', 'GET', f'waybi/history/{s["stream"]}/zone', None, me_tok, 'allow'),
         ('time zone: a direct share before its end reads the zone', 'GET', f'waybi/history/{s["direct"]}/zone', None, me_tok, 'allow'),
-        ('time zone: Arrive & leave cannot read the zone (even with a stale grant)', 'GET', f'waybi/history/{s["places"]}/zone', None, me_tok, 'deny'),
+        # Nova, Dec 23: "Include all levels" (#1793): Arrive & leave viewers read the zone too; Watch only shares nothing.
+        ('time zone: a circle member reads the zone of someone on Arrive & leave', 'GET', f'waybi/history/{s["places"]}/zone', None, me_tok, 'allow'),
         ('time zone: Nothing cannot read the zone (even with a stale grant)', 'GET', f'waybi/history/{s["nothing"]}/zone', None, me_tok, 'deny'),
         ('time zone: someone on a break hides their zone', 'GET', f'waybi/history/{s["onBreak"]}/zone', None, me_tok, 'deny'),
         ('time zone: a direct share past its end cannot read the zone', 'GET', f'waybi/history/{s["expired"]}/zone', None, me_tok, 'deny'),
