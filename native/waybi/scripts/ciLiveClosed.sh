@@ -86,14 +86,34 @@ stream_at() {
   curl -sf -H 'Authorization: Bearer owner' "$DB/waybi/stream/$ME/updatedAt.json?ns=$NS" | tr -d '"' | grep -E '^[0-9]+$' || echo 0
 }
 
-# Spots along Fulton Street in Brooklyn, a few meters apart each step, so the phone sees someone walking.
+# Spots along Fulton Street in Brooklyn, a few meters apart each step, so the phone sees someone walking. The
+# emulator's console (adb emu geo fix) sets the GPS position; if the phone still has no location after the first few,
+# Android's test provider for GPS takes over. The first runs fed spots that never arrived (last location=null) and
+# didn't say why, so a failed feed now prints its answer once.
 step=0
+feed_mode=console
+feed_said=0
 feed() {
-  local lat lon
+  local lat lon out
   lat=$(awk -v s="$step" 'BEGIN { printf "%.6f", 40.6800 + s * 0.00008 }')
   lon=$(awk -v s="$step" 'BEGIN { printf "%.6f", -73.9500 + s * 0.00010 }')
-  adb emu geo fix "$lon" "$lat" >/dev/null 2>&1 || true
+  if [ "$feed_mode" = console ]; then
+    out=$(adb emu geo fix "$lon" "$lat" 2>&1) || true
+  else
+    out=$(timeout 15 adb shell cmd location providers set-test-provider-location gps --location "$lat,$lon" --accuracy 5 < /dev/null 2>&1) || true
+  fi
+  if [ -n "$out" ] && [ "$out" != OK ] && [ "$feed_said" = 0 ]; then note "Feeding a spot ($feed_mode) answered: $out"; feed_said=1; fi
   step=$((step + 1))
+}
+phone_has_location() {
+  timeout 20 adb shell dumpsys location < /dev/null 2>/dev/null | grep -q "last location=Location"
+}
+use_test_provider() {
+  feed_mode=test
+  timeout 15 adb shell appops set com.android.shell android:mock_location allow < /dev/null || true
+  timeout 15 adb shell cmd location providers add-test-provider gps < /dev/null || true
+  timeout 15 adb shell cmd location providers set-test-provider-enabled gps true < /dev/null || true
+  note "No location from the emulator's console after 30 seconds; feeding spots through Android's test provider for GPS."
 }
 # Feeds spots for $1 seconds and checks every minute that a Live spot arrived in the last 150 seconds (Live sends at
 # least once a minute, moving or still). $2 names the stage for the log.
@@ -113,6 +133,9 @@ watch_live() {
 
 adb shell svc power stayon true >/dev/null 2>&1 || true
 adb shell settings put global auto_time 0 >/dev/null 2>&1 || true
+adb shell cmd location set-location-enabled true >/dev/null 2>&1 || true
+for _ in 1 2 3; do feed; sleep 10; done
+phone_has_location || use_test_provider
 
 # 1. Waybi open on the map, the test person on Live.
 for _ in $(seq 1 12); do
