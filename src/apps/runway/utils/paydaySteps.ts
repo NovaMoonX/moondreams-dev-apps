@@ -2,6 +2,7 @@ import {
   isSelfPaying,
   type SelfPayingFacts,
 } from '@apps/runway/engine/autoPay';
+import { getCoveredCents } from '@apps/runway/engine/billCover';
 import { HORIZON_WORDS } from '@apps/runway/constants';
 import type { BillPayment } from '@apps/runway/engine/demands';
 import { DAY_MS, todayAsUtcDate } from '@apps/runway/engine/dates';
@@ -285,6 +286,44 @@ export function getRestSplit(
   const short = Math.min(rest, Math.max(0, shortCents));
   return { freeCents: rest - short, shortCents: short };
 }
+
+/** A part-funded bill's row names where the rest comes from once it is due or has a cover drawn for it. */
+export const isRestSaid = (
+  itemId: string,
+  payment: BillPayment,
+  facts: BillFillFacts,
+) =>
+  payment.paid === null &&
+  payment.fundedCents > 0 &&
+  payment.fundedCents < payment.totalCents &&
+  payment.ranged === null &&
+  facts.isReady &&
+  facts.freeToSpendCents !== null &&
+  (payment.dueOn <= facts.today ||
+    getCoveredCents(facts.billCover, itemId, payment.dueOn) > 0);
+
+/** Whether a pay's bill row itself says Free to Spend covers part of it; a late or short row says that instead. */
+export const isCoverSaidByRow = (
+  row: PaydayBillRow,
+  nextPayOn: number | null,
+  context: Omit<PaydayContext, 'nextPayOn'>,
+) => {
+  const { line, payment, isWaiting, isAuto, isAhead } = row;
+  if (!payment || (!isWaiting && (isAuto || isAhead))) return false;
+  const facts = {
+    isReady: true,
+    ...context,
+    payments: context.billPayments,
+  };
+  const late = getOldestLate(line.itemId, facts);
+  if (late !== null && late.dueOn < payment.dueOn) return false;
+  const short = getPaymentShortCents(line.itemId, payment, facts);
+  return (
+    getRowShortCents(row, nextPayOn, context) === 0 &&
+    isRestSaid(line.itemId, payment, facts) &&
+    getRestSplit(payment, short).freeCents > 0
+  );
+};
 
 /** A card already named as past due is not also coming up. */
 export function omitPastCards<Card extends { cardId: string; dueOn: number }>(

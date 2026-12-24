@@ -198,7 +198,7 @@ function MarkerCallout({
   const tip = box.isBelow ? cy + 4 : cy - 4;
   const arrowX = Math.max(box.x + 8, Math.min(cx, box.x + box.width - 8));
   // A box lifted far off its dot gets a hairline: a filled pointer that long reads as data.
-  const isFar = Math.abs(tip - base) > CALLOUT_ARROW + CALLOUT_LIFT;
+  const isFar = Math.abs(tip - base) > CALLOUT_ARROW + CALLOUT_LIFT + 1;
   const dot = (
     <circle
       cx={cx}

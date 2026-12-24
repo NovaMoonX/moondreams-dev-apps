@@ -17,6 +17,7 @@ import {
   countOpenTodos,
   getPaydaySteps,
   getRowShortCents,
+  isCoverSaidByRow,
   isQuietBillRow,
   omitCardedRows,
   type CardedPayment,
@@ -90,7 +91,8 @@ export function useTodoCount(
           carded,
         ).map((row) => {
           const isShort = getRowShortCents(row, nextPayOn, context) > 0;
-          return `${row.line.itemId}:${isShort ? row.payment?.dueOn : 0}`;
+          const saysCover = isCoverSaidByRow(row, nextPayOn, context);
+          return `${row.line.itemId}:${isShort ? row.payment?.dueOn : 0}:${saysCover ? 1 : 0}`;
         }),
       )
       .join(),
@@ -124,8 +126,8 @@ export function useTodoCount(
     open,
     toPay: toPay === '' ? [] : toPay.split('\n'),
     billRows: (billRows === '' ? [] : billRows.split(',')).map((row) => {
-      const [billId, dueOn] = row.split(':');
-      return { billId, dueOn: Number(dueOn) };
+      const [billId, dueOn, saysCover] = row.split(':');
+      return { billId, dueOn: Number(dueOn), saysCover: saysCover === '1' };
     }),
   };
 }

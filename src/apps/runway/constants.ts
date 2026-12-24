@@ -4929,7 +4929,7 @@ export const DAYS_WORDS = {
   allSet: 'All set',
   allBills: 'All set · every bill covered',
   short: (amount: string | null) =>
-    amount === null ? 'Something came up short' : `${amount} short`,
+    amount === null ? 'Something came up short' : RECORD_WORDS.short(amount),
   light: (amount: string | null, fact: string) =>
     `${amount === null ? 'Came in light' : `${amount} light`} · ${fact}`,
   nothingElse: 'nothing else changed',

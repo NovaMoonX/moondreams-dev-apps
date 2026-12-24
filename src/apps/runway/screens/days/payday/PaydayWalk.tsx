@@ -123,7 +123,11 @@ function ConfirmedPay({ day }: { day: ListedDay }) {
 function usePayGaps(
   days: readonly ListedDay[],
   carded: readonly CardedPayment[],
-  billRows: readonly { billId: string; dueOn: number }[],
+  billRows: readonly {
+    billId: string;
+    dueOn: number;
+    saysCover: boolean;
+  }[],
 ) {
   const { isHidden } = useValuesHidden();
   const records = useAppSelector(
@@ -175,11 +179,10 @@ function usePayGaps(
       .filter(
         (gap) =>
           gap.covered > 0 &&
-          !listed.has(gap.billId) &&
-          !rows.some((row) => row.billId === gap.billId),
+          !billRows.some((row) => row.billId === gap.billId && row.saysCover),
       )
       .map((gap) => PAYDAY_WORDS.freeCovers(gap.name, money(gap.covered))),
-    shortNote: shorts.length === 0 ? null : PAYDAY_WORDS.stillShort(shorts),
+    shorts,
     hasShort: shorts.length > 0,
     rows,
   };
@@ -339,6 +342,7 @@ function PaydayWalk({ dayKey, onClose }: PaydayWalkProps) {
     todos.rows + askCount + gaps.notes.length + gaps.rows.length === 0 &&
     !gaps.hasShort;
   const todayCount = todos.open + askCount + gaps.rows.length;
+  const isShortHeading = todayCount === 0 && gaps.hasShort;
   const toPayNames = getStillToPayNames(todos.toPay, carded, dueNow.pastCards);
   const [isArriving, setIsArriving] = useState(false);
   const enterToday = () => {
@@ -422,7 +426,7 @@ function PaydayWalk({ dayKey, onClose }: PaydayWalkProps) {
       return (
         <StepGuide
           title={
-            todayCount === 0 && gaps.hasShort
+            isShortHeading
               ? MISSED_PAY_WORDS.stillShort
               : PAYDAY_WORDS.todayTitle(todayCount)
           }
@@ -434,7 +438,7 @@ function PaydayWalk({ dayKey, onClose }: PaydayWalkProps) {
             {gaps.rows.length > 0 && (
               <ShortBillRows rows={gaps.rows} today={today} />
             )}
-            {gaps.shortNote !== null && (
+            {gaps.hasShort && (
               <p
                 className={join(
                   'flex items-start gap-1.5 text-sm',
@@ -448,7 +452,11 @@ function PaydayWalk({ dayKey, onClose }: PaydayWalkProps) {
                   aria-hidden='true'
                 />
                 <span className='min-w-0'>
-                  <MaskedText>{gaps.shortNote}</MaskedText>
+                  <MaskedText>
+                    {isShortHeading
+                      ? gaps.shorts.join(', ')
+                      : PAYDAY_WORDS.stillShort(gaps.shorts)}
+                  </MaskedText>
                 </span>
               </p>
             )}

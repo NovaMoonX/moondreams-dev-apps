@@ -1011,7 +1011,7 @@ const ending = {
 assert.equal(
   describePayEnding({ ...ending, outcome: { kind: 'short', cents: 2669 } })
     .text,
-  '$26.69 short · 2 bills late',
+  'Was $26.69 short · 2 bills late',
 );
 assert.equal(
   describePayEnding({

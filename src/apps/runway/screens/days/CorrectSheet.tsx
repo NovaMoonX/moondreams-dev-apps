@@ -721,8 +721,7 @@ function CorrectSheet({ dayKey, base, onClose }: CorrectSheetProps) {
                 )}
                 {saved !== null &&
                   freeCents !== null &&
-                  (saved.freeAfterCents !== freeCents ||
-                    saving.freeToSpendCents < 0) && (
+                  saved.freeAfterCents !== freeCents && (
                     <BeforeAfterRow
                       isPrivate
                       title={CORRECT_COVER_WORDS.freeRow}
