@@ -20,6 +20,18 @@ import {
 } from '../../src/apps/runway/store/selectors/runwaySelectors.ts';
 import { previewLightPay } from '../../src/apps/runway/utils/lightPayPreview.ts';
 import {
+  previewConfirm,
+  previewCorrection,
+} from '../../src/apps/runway/utils/savedPreview.ts';
+import {
+  buildCorrection,
+  getEffectiveSplit,
+} from '../../src/apps/runway/engine/correct.ts';
+import { getGiveBack } from '../../src/apps/runway/utils/giveBack.ts';
+import { selectProposedRecord } from '../../src/apps/runway/store/selectors/runwaySelectors.ts';
+import { selectPlanWithoutPay } from '../../src/apps/runway/store/selectors/billCoverSelectors.ts';
+import { getMissedPay } from '../../src/apps/runway/utils/missedPay.ts';
+import {
   getRoom,
   takeForPicks,
   type PickPlace,
@@ -331,4 +343,250 @@ assert.ok(tally.some((entry) => entry.isMoved));
 mock.timers.reset();
 console.log(
   `light pay preview: ${tally.length} light pays match what saving gives (${tally.filter((entry) => entry.wasWrong).length} would not have)`,
+);
+
+mock.timers.enable({ apis: ['Date'], now: today + DAY_MS / 2 });
+
+const BLANK_DAY = {
+  confirmedAt: today,
+  doneLineIds: [],
+  handDoneLineIds: [],
+  handUndoneLineIds: [],
+  moveNotes: {},
+  override: {
+    pairings: null,
+    holdResolutions: {},
+    payloads: {},
+    billCents: {},
+    horizonCents: null,
+  },
+};
+
+// What the confirm sheet and the correction's review show, against a state saved by hand.
+const sheets = Array.from({ length: 3_000 }, (_, index) => {
+  const { state, pick } = planAt(index);
+  const [first] = selectComingDays(state, today);
+  if (!first || first.on !== today) return null;
+  const view = selectDraft(state, first.dayKey, today);
+  if (!view) return null;
+  const { day, draft } = view;
+  const lines = toRecordLines(draft, view.items);
+  const arrivedCents = Math.max(
+    100,
+    draft.moneyCents + (pick(40, 30) - 20) * 2_500,
+  );
+  const lowered = Object.fromEntries(
+    lines
+      .filter((line, n) => line.cents > 0 && pick(41 + n, 3) === 0)
+      .map((line) => [line.lineId, Math.floor(line.cents / 2)]),
+  );
+  const input = {
+    dayId: first.dayKey,
+    day,
+    draft,
+    names: view.items,
+    stance: 'conservative' as const,
+    fingerprint: view.fingerprint,
+    arrivedOn: today,
+    arrivedCents,
+    note: null,
+    edits: lowered,
+  };
+  const { proposed, confirmed } = buildRecords(input);
+  const savedDay = {
+    ...BLANK_DAY,
+    id: first.dayKey,
+    payLineId: day.payLineId,
+    sourceId: day.sourceId,
+    expectedOn: day.on,
+    arrivedOn: today,
+    status: 'confirmed',
+  };
+  const record = (
+    id: string,
+    kind: string,
+    payload: unknown,
+    supersedesId: string | null,
+  ) => ({
+    id,
+    dayId: first.dayKey,
+    kind,
+    createdAt: today,
+    payload,
+    supersedesId,
+  });
+  const proposedRecord = record('p', 'proposed', proposed, null);
+  const withRecords = (records: unknown[]) =>
+    ({
+      ...state,
+      runway: { ...state.runway, days: [savedDay], records },
+    }) as unknown as RootState;
+  const after = withRecords([
+    proposedRecord,
+    record(`${first.dayKey}_confirmed`, 'confirmed', confirmed, null),
+  ]);
+  assert.equal(
+    previewConfirm(state, input).freeAfterCents,
+    selectBalances(after).freeToSpendCents,
+    `plan ${index}: confirm sheet`,
+  );
+
+  const base = getEffectiveSplit(
+    after.runway.records.filter((entry) => entry.kind !== 'proposed'),
+  )!;
+  const correctedTo = Math.max(
+    100,
+    base.arrivedCents + (pick(50, 30) - 8) * 2_500,
+  );
+  const stored = selectProposedRecord(after, first.dayKey)!;
+  const back = getGiveBack({
+    base,
+    proposed: stored,
+    arrivedCents: correctedTo,
+    edits: {},
+    items: after.runway.items,
+    moves: after.runway.moves,
+    today,
+  });
+  const payload = buildCorrection({
+    base,
+    arrivedCents: correctedTo,
+    edits: back,
+    note: null,
+  });
+  if (payload.lines.some((line) => line.cents < 0)) return null;
+  const corrected = withRecords([
+    ...after.runway.records,
+    record('c', 'correction', payload, base.recordId),
+  ]);
+  assert.equal(
+    previewCorrection(after, base, payload).freeAfterCents,
+    selectBalances(corrected).freeToSpendCents,
+    `plan ${index}: correction review`,
+  );
+  const next = getEffectiveSplit(
+    corrected.runway.records.filter((entry) => entry.kind !== 'proposed'),
+  )!;
+  Object.entries(back).forEach(([lineId, cents]) =>
+    assert.equal(
+      next.lines.find((line) => line.lineId === lineId)?.cents,
+      cents,
+      `plan ${index}: given back`,
+    ),
+  );
+  return { isGivingBack: Object.keys(back).length > 0 };
+}).filter((entry) => entry !== null);
+
+assert.ok(sheets.length > 1_000, `only ${sheets.length} pays`);
+assert.ok(sheets.some((entry) => entry.isGivingBack));
+
+// The missed-pay page: what it says each bill lacks and what Free to Spend holds, against saving it.
+const transfer = (
+  id: string,
+  fromId: string | null,
+  toId: string,
+  cents: number,
+  date: number,
+) =>
+  ({
+    id,
+    kind: 'transfer',
+    date,
+    refId: null,
+    reversesMoveId: null,
+    createdAt: date,
+    payload: {
+      fromId,
+      toId,
+      cents,
+      note: null,
+      isOutside: false,
+      route: null,
+    },
+  }) as unknown as OpenMove;
+
+const missed = Array.from({ length: 3_000 }, (_, index) => {
+  const { state: bare, envelopes } = planAt(index);
+  const set = Math.max(0, selectBalances(bare).freeToSpendCents);
+  const holder = envelopes[0]?.id;
+  const state = {
+    ...bare,
+    runway: {
+      ...bare.runway,
+      moves: [
+        ...bare.runway.moves,
+        ...(holder && set > 0
+          ? [transfer('set', null, holder, set, today - DAY_MS)]
+          : []),
+      ],
+    },
+  } as unknown as RootState;
+  const [first] = selectComingDays(state, today);
+  if (!first) return null;
+  const plan = selectPlanWithoutPay(state, first.dayKey);
+  const facts = { isReady: true, sinceByBill: {} };
+  const read = (of: typeof plan) =>
+    getMissedPay(
+      first,
+      of.comingDays,
+      of.payments,
+      of.cover,
+      today,
+      of.freeCents,
+      facts,
+    ).bills;
+  const save = (moves: OpenMove[]) =>
+    ({
+      ...state,
+      runway: {
+        ...state.runway,
+        moves: [...state.runway.moves, ...moves],
+        days: [
+          {
+            ...BLANK_DAY,
+            id: first.dayKey,
+            payLineId: first.payLineId,
+            sourceId: first.sourceId,
+            expectedOn: first.on,
+            arrivedOn: null,
+            status: 'notArrived',
+          },
+        ],
+      },
+    }) as unknown as RootState;
+  assert.equal(
+    selectBalances(save([])).freeToSpendCents,
+    plan.freeCents,
+    `plan ${index}: missed pay, Free to Spend`,
+  );
+  const short = read(plan).filter(
+    (bill) => bill.shortCents > 0 && bill.isReachable,
+  )[0];
+  const given = Math.min(
+    short?.shortCents ?? 0,
+    holder ? (selectBalances(state).assignedByItem[holder] ?? 0) : 0,
+  );
+  if (!short || given <= 0 || !holder) return { isMoved: false };
+  const saved = save([transfer('cover', holder, short.id, given, today)]);
+  const now = selectPlanWithoutPay(saved, first.dayKey);
+  const left = read(now).find(
+    (bill) => bill.id === short.id && bill.dueOn === short.dueOn,
+  );
+  assert.equal(
+    left?.shortCents,
+    short.shortCents - given,
+    `plan ${index}: missed pay, still short`,
+  );
+  assert.equal(
+    selectBalances(saved).freeToSpendCents,
+    now.freeCents,
+    `plan ${index}: missed pay, Free to Spend after`,
+  );
+  return { isMoved: true };
+}).filter((entry) => entry !== null);
+
+assert.ok(missed.some((entry) => entry.isMoved));
+mock.timers.reset();
+console.log(
+  `saved previews: ${sheets.length} confirms and corrections and ${missed.length} missed pays (${missed.filter((entry) => entry.isMoved).length} covering a bill) match what saving gives`,
 );

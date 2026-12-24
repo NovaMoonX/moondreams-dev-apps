@@ -577,6 +577,12 @@ export function useRunwayUrlSource() {
     window.history.replaceState(entry, '');
   };
 
+  /** Leaves a Home view for Days with its "Add expected money" form already open. */
+  const addExpectedFromView = () =>
+    leaveViewForTab('days', undefined, undefined, () => {
+      void setRequestedAdd('expectedIncome', { history: 'replace' });
+    });
+
   const state = {
     activeTab,
     addRequest: requestedAdd,
@@ -586,6 +592,7 @@ export function useRunwayUrlSource() {
     openView,
     closeView,
     leaveViewForTab,
+    addExpectedFromView,
     /** Opens a purchase on Spend from anywhere, in the same update that shows the tab. */
     showPurchaseOnSpend: (purchaseId: string) =>
       leaveViewForTab('spend', undefined, undefined, () => {
