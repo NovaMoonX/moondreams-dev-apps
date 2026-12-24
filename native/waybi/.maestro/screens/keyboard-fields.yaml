@@ -9,9 +9,10 @@ appId: dev.moondreams.waybi
 - runFlow: lib/start.yaml
 - tapOn:
     id: tab-places
+# On the folded Fold 8 the School row starts below the fold, so wait for the list's first heading instead.
 - extendedWaitUntil:
     visible:
-      id: place-School
+      id: places-yours
     timeout: 20000
 # Searching your places shows only when there are enough of them to need it.
 - runFlow:
@@ -53,7 +54,9 @@ appId: dev.moondreams.waybi
     visible: Add a place
     timeout: 3000
 - takeScreenshot: 03-scrolled-up
-- tapOn: Back
+# By id: with three-button navigation, Android's own Back button is also called "Back".
+- tapOn:
+    id: back
 - extendedWaitUntil:
     visible:
       id: add-place
