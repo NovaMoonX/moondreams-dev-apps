@@ -280,7 +280,7 @@ const chatEntry = entryFor(
         { text: 'Keep the question?', options: [{ label: chatOption, images: [] }, { label: 'No, drop it', images: [] }], isMulti: false, isTask: false, settled: null },
         { text: 'Which header?', options: [{ label: 'Big', images: [] }, { label: `Small, ${chatOption}`, images: [] }], isMulti: false, isTask: false, settled: null },
         { text: 'Make the key (to do)', options: [{ label: chatOption, images: [] }], isMulti: false, isTask: true, settled: null },
-        { text: 'Already settled?', options: [{ label: chatOption, images: [] }], isMulti: false, isTask: false, settled: { outcome: 'done', at: NOW } },
+        { text: 'Already settled?', options: [{ label: chatOption, images: [] }], isMulti: false, isTask: false, settled: 'done' },
       ],
     }),
   ]),
