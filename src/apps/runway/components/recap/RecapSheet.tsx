@@ -7,11 +7,12 @@ import FormSheet from '@/components/FormSheet';
 import SectionDivider from '@/components/SectionDivider';
 import SensitiveValue from '@/components/SensitiveValue';
 import ValuesEyeButton from '@/components/ValuesEyeButton';
+import { useIsShortScreen } from '@/hooks/useIsShortScreen';
 import { MaskedText } from '@apps/runway/components/MaskedText';
 import { HOME_WORDS, RECAP_WORDS } from '@apps/runway/constants';
 import type { Recap, RecapNumber } from '@apps/runway/recap/types';
 import { HOME_CARD_ICONS } from '@apps/runway/screens/home/homeCardIcons';
-import type { HomeCard } from '@apps/runway/utils/homeCards';
+import type { HomeCard, HomeCardAction } from '@apps/runway/utils/homeCards';
 
 const HIDDEN_AMOUNT = '••••';
 
@@ -31,10 +32,16 @@ function Figure({ text }: { text: string }) {
 interface NumberTileProps {
   number: RecapNumber;
   isHero?: boolean;
+  isOneLine?: boolean;
   onOpen: () => void;
 }
 
-function NumberTile({ number, isHero = false, onOpen }: NumberTileProps) {
+function NumberTile({
+  number,
+  isHero = false,
+  isOneLine = false,
+  onOpen,
+}: NumberTileProps) {
   return (
     <Button
       type='button'
@@ -42,10 +49,16 @@ function NumberTile({ number, isHero = false, onOpen }: NumberTileProps) {
       className={join(
         'border-border text-foreground! h-auto w-full flex-col items-start justify-start gap-0 rounded-2xl border px-3 py-1 text-left font-normal whitespace-normal',
         isHero && 'bg-accent',
+        isOneLine && 'min-h-10 flex-row items-center justify-between gap-3',
       )}
       onClick={onOpen}
     >
-      <span className='text-muted-foreground flex w-full items-center justify-between text-xs font-medium'>
+      <span
+        className={join(
+          'text-muted-foreground flex items-center justify-between text-xs font-medium',
+          isOneLine ? 'gap-1' : 'w-full',
+        )}
+      >
         {number.label}
         <ChevronRight className='size-4' aria-hidden='true' />
       </span>
@@ -72,6 +85,13 @@ function NumberTile({ number, isHero = false, onOpen }: NumberTileProps) {
   );
 }
 
+const findScroller = (element: HTMLElement | null): HTMLElement | null => {
+  if (!element) return null;
+  return /auto|scroll/.test(getComputedStyle(element).overflowY)
+    ? element
+    : findScroller(element.parentElement);
+};
+
 interface RecapSheetProps {
   recap: Recap;
   cards: readonly HomeCard[];
@@ -79,10 +99,13 @@ interface RecapSheetProps {
   date: string;
   asOf: string | null;
   sorted: HomeCard | null;
+  scrollTop: number;
+  onScrolled: (scrollTop: number) => void;
   onClose: () => void;
   onTurnOff: () => void;
   onOpenCard: (card: HomeCard) => void;
   onOpenHome: () => void;
+  onOpenNeed: (action: HomeCardAction) => void;
   onOpenNumber: (id: RecapNumber['id']) => void;
 }
 
@@ -93,14 +116,31 @@ function RecapSheet({
   date,
   asOf,
   sorted,
+  scrollTop,
+  onScrolled,
   onClose,
   onTurnOff,
   onOpenCard,
   onOpenHome,
+  onOpenNeed,
   onOpenNumber,
 }: RecapSheetProps) {
   const hero = recap.numbers.find((number) => number.id === 'free');
   const others = recap.numbers.filter((number) => number.id !== 'free');
+  const isShort = useIsShortScreen();
+  const isVeryShort = useIsShortScreen(430);
+  const heroTile = hero && (
+    <NumberTile
+      number={hero}
+      isHero
+      isOneLine={isVeryShort}
+      onOpen={() => onOpenNumber(hero.id)}
+    />
+  );
+  const restore = (element: HTMLDivElement | null) => {
+    const scroller = findScroller(element);
+    if (scroller) scroller.scrollTop = scrollTop;
+  };
 
   return (
     <FormSheet
@@ -109,28 +149,22 @@ function RecapSheet({
       title={greeting}
       actions={<ValuesEyeButton />}
     >
-      <div className='space-y-1.5'>
+      <div
+        ref={restore}
+        className='space-y-1.5'
+        onClickCapture={(event) =>
+          onScrolled(findScroller(event.currentTarget)?.scrollTop ?? 0)
+        }
+      >
         <p className='text-muted-foreground -mt-3 text-sm'>
           {asOf === null ? date : `${date} · ${asOf}`}
         </p>
+        {recap.since && <p className='text-sm font-medium'>{recap.since}</p>}
         {recap.quiet && <p className='text-pretty'>{recap.quiet}</p>}
+        {isShort && heroTile}
         {recap.needsYou.length > 0 && (
           <section className='space-y-1'>
-            <SectionDivider
-              label={recap.headline}
-              trailing={
-                recap.more && (
-                  <Button
-                    type='button'
-                    variant='link'
-                    className='relative h-auto p-0 text-xs after:absolute after:-inset-x-1 after:-inset-y-3'
-                    onClick={onOpenHome}
-                  >
-                    {recap.more.label}
-                  </Button>
-                )
-              }
-            />
+            <SectionDivider label={recap.headline} />
             <ul className='border-border divide-border divide-y overflow-hidden rounded-2xl border'>
               {recap.needsYou.map((need) => {
                 const card = cards.find((entry) => entry.id === need.id);
@@ -141,7 +175,11 @@ function RecapSheet({
                       type='button'
                       variant='tertiary'
                       className='text-foreground! h-auto min-h-11 w-full justify-start gap-3 rounded-none px-3 py-1 text-left font-normal whitespace-normal'
-                      onClick={() => (card ? onOpenCard(card) : onOpenHome())}
+                      onClick={() => {
+                        if (card) return onOpenCard(card);
+                        if (need.action) return onOpenNeed(need.action);
+                        onOpenHome();
+                      }}
                     >
                       <Icon
                         className={join(
@@ -153,10 +191,10 @@ function RecapSheet({
                         aria-hidden='true'
                       />
                       <span className='min-w-0 flex-1'>
-                        <span className='line-clamp-1 text-sm leading-5 font-medium break-all'>
+                        <span className='line-clamp-2 text-sm leading-5 font-medium break-words'>
                           <MaskedText>{need.title}</MaskedText>
                         </span>
-                        <span className='text-muted-foreground line-clamp-1 text-xs break-all'>
+                        <span className='text-muted-foreground line-clamp-2 text-xs break-words'>
                           <MaskedText>{need.line}</MaskedText>
                         </span>
                       </span>
@@ -168,19 +206,29 @@ function RecapSheet({
                   </li>
                 );
               })}
+              {recap.more && (
+                <li>
+                  <Button
+                    type='button'
+                    variant='tertiary'
+                    className='text-foreground! h-auto min-h-11 w-full justify-between rounded-none px-3 py-1 text-sm font-normal'
+                    onClick={onOpenHome}
+                  >
+                    {recap.more.label}
+                    <ChevronRight
+                      className='text-muted-foreground size-4 shrink-0'
+                      aria-hidden='true'
+                    />
+                  </Button>
+                </li>
+              )}
             </ul>
           </section>
         )}
         {recap.numbers.length > 0 && (
           <section className='space-y-1'>
             <SectionDivider label={RECAP_WORDS.numbers} />
-            {hero && (
-              <NumberTile
-                number={hero}
-                isHero
-                onOpen={() => onOpenNumber(hero.id)}
-              />
-            )}
+            {!isShort && heroTile}
             <div
               className={join(
                 'grid items-stretch gap-2',
@@ -199,7 +247,13 @@ function RecapSheet({
         )}
         {(recap.changed.length > 0 || sorted) && (
           <section className='space-y-1'>
-            <SectionDivider label={recap.since ?? RECAP_WORDS.sinceYesterday} />
+            {recap.changed.length > 0 && (
+              <SectionDivider
+                label={
+                  recap.since ? RECAP_WORDS.changed : RECAP_WORDS.sinceYesterday
+                }
+              />
+            )}
             <ul className='space-y-1 text-xs leading-4'>
               {recap.changed.map((line) => (
                 <li key={line} className='text-pretty break-words'>
@@ -220,18 +274,20 @@ function RecapSheet({
             )}
           </section>
         )}
+        <div className='py-4'>
+          <Button
+            type='button'
+            variant='tertiary'
+            className='text-muted-foreground! h-10 w-full text-xs font-normal'
+            onClick={onTurnOff}
+          >
+            {RECAP_WORDS.turnOff}
+          </Button>
+        </div>
       </div>
-      <div className='form-footer space-y-0.5'>
+      <div className='form-footer'>
         <Button type='button' className='min-h-11 w-full' onClick={onClose}>
           {RECAP_WORDS.start}
-        </Button>
-        <Button
-          type='button'
-          variant='tertiary'
-          className='text-muted-foreground! relative h-8 w-full text-xs font-normal after:absolute after:inset-x-0 after:-inset-y-1'
-          onClick={onTurnOff}
-        >
-          {RECAP_WORDS.turnOff}
         </Button>
       </div>
     </FormSheet>

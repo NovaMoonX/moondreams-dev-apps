@@ -8180,7 +8180,9 @@ export const RECAP_WORDS = {
   name: 'Morning recap',
   greeting: (name: string | null) =>
     name === null ? 'Good morning' : `Good morning, ${name}`,
-  needsYou: 'Needs you',
+  needsYou: (count: number) =>
+    count === 1 ? '1 thing needs you' : `${count} things need you`,
+  changed: 'What changed',
   numbers: 'Your numbers',
   sinceYesterday: 'Since yesterday',
   start: 'Start the day',

@@ -70,6 +70,7 @@ const PAYS = 3;
 export interface AskFactsResult {
   facts: AskFacts;
   isLoaded: boolean;
+  lookahead: Lookahead | null;
   /** The figures the morning recap shows and keeps for the next day. */
   recapFigures: RecapFigures;
   /** Where each fact was read from, for the debug view. */
@@ -447,6 +448,7 @@ export function useAskFacts(): AskFactsResult {
   return {
     facts,
     recapFigures,
+    lookahead,
     isLoaded: isLedgerReady && isItemsLoaded && lookahead !== null,
     sources: SOURCES,
   };

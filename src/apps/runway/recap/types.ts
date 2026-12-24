@@ -1,4 +1,5 @@
 import type { AskDoor, AskPay } from '@apps/runway/ask/types';
+import type { HomeCardAction } from '@apps/runway/utils/homeCards';
 import type { Cents, DateOnly, Level, RecapSnapshot } from '@apps/runway/types';
 
 export type { RecapSnapshot };
@@ -11,6 +12,8 @@ export interface RecapCard {
   title: string;
   line: string;
   door: AskDoor | null;
+  /** Set on a row Home has no card for, which opens its own screen. */
+  action?: HomeCardAction;
 }
 
 export interface RecapFigures {
@@ -32,6 +35,8 @@ export interface RecapPurchase {
   /** Below zero for money in. */
   cents: Cents;
   createdAt: number;
+  /** The day the money moved, which a bank link backfills long after. */
+  on: DateOnly;
   holderId: string | null;
 }
 
@@ -44,8 +49,8 @@ export interface RecapInput {
   snapshots: readonly RecapSnapshot[];
   purchases: readonly RecapPurchase[];
   level: Level;
-  /** What rules out an all-clear even when no card asks for anything. */
-  behind: 'late' | 'short' | null;
+  /** What is late or short, named; shown when no card asks for anything, so there is no all-clear over it. */
+  behind: readonly RecapCard[];
   areAmountsHidden: boolean;
   isOn: boolean;
   startDate: DateOnly | null;
@@ -54,13 +59,17 @@ export interface RecapInput {
   /** The day Runway was last opened on this device before now. */
   openedOn: DateOnly | null;
   isLoaded: boolean;
+  maxNeeds: number;
 }
 
 export type RecapHiddenReason =
   | 'turnedOff'
   | 'noStartingDay'
   | 'loading'
+  | 'beforeMorning'
   | 'afterNoon'
+  | 'firstDay'
+  | 'nothingYet'
   | 'notFirstOpen'
   | 'alreadySeen';
 

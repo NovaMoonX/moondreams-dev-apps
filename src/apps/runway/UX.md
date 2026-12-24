@@ -59,7 +59,7 @@ Spend (Track, Link)  purchases to place stay open until the last one (#1588)
 
 ```
 Every tab's header   Ask → Ask Runway (sheet; the first time, what it is) · eye · gear
-First open before noon → Morning recap (sheet), then the tab
+First open of a morning (4 am to noon) → Morning recap (sheet), then the tab
 
 Sign in
  └─ Plan has a bill, envelope, goal or starting day?
@@ -598,4 +598,4 @@ Home opens on the figures the server worked out ahead of time, so Free to Spend 
 
 **Ask.** A small face and "Ask" lead the header of Home, Days, Plan and Spend (face only below 360px and on a payday's page). A dot marks it until it is first opened. The first open explains it once; a download is offered only when a version fits the phone and is available. The sheet says what you are looking at, suggests up to three questions, shows the question and then the answer in large text with a door to the screen it came from, and keeps the last three pairs above for this visit only. Nothing takes focus on open. While amounts are hidden an answer that holds them is masked, with the eye on the sheet. A Home card introduces it once, and Settings holds the download.
 
-**Morning recap.** On the first open before noon it opens by itself once the tabs are showing and no other sheet is: "Good morning" with the first name, the date, what needs you (four rows, the rest behind "and N more"), Free to Spend with All your money and next pay beside it, and what changed since yesterday. "Start the day" closes it; "Turn off morning recaps" and the Settings switch turn it off. A quiet morning says so in one line above the numbers. Offline it says when the figures are from. What the app sorted on its own is a line inside the recap, so its toast is not said a second time.
+**Morning recap.** On the first open of a morning (4 am to noon), or coming back to Runway on a new one, it opens by itself once the tabs are showing and the person is not busy elsewhere (then it is dropped for that load; never on the first day): "Good morning" with the first name, the date, what needs you (headed "9 things need you": four rows, two or three on a short screen with Free to Spend moved above them, the rest behind a "5 more" row; a late bill or cost or a shortfall with no card is a row of its own; hidden, only a shortfall folds into "Something needs a look"). Back from anything opened out of it returns to the recap. Back after more than a day away, it says "Since" the day it compares with, Free to Spend with All your money and next pay beside it, and what changed since yesterday. "Start the day" closes it; "Turn off morning recaps", a quiet line at the end with an Undo on its toast, and the Settings switch turn it off. A quiet morning says so in one line above the numbers. Offline it says when the figures are from. What the app sorted on its own is a line inside the recap, so its toast is not said a second time.

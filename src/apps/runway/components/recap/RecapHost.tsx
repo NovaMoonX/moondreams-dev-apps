@@ -4,19 +4,22 @@ import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 
 import { useAuth } from '@/hooks/useAuth';
 import { afterBackLayersClose } from '@/hooks/useBackHistory';
+import { isPersonBusy } from '@/hooks/useDoneForYouToast';
 import { useNetworkStatus } from '@/hooks/useNetworkStatus';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
-import { hasDialogOnTop } from '@/utils/dialogUtils';
+import { UNDO_WINDOW_MS } from '@/lib/undo';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { dayInZone } from '@apps/runway/engine/dates';
 import RecapSheet from '@apps/runway/components/recap/RecapSheet';
 import { useRecapInput } from '@apps/runway/components/recap/useRecapInput';
-import { RECAP_WORDS } from '@apps/runway/constants';
+import { HOME_CARD_WORDS, RECAP_WORDS } from '@apps/runway/constants';
 import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
-import { buildRecap } from '@apps/runway/recap/buildRecap';
+import { buildRecap, toRecapDay } from '@apps/runway/recap/buildRecap';
 import {
   keepRecapDecision,
+  keepRecapPass,
   readRecapDecision,
+  readRecapPass,
   setRecapStatus,
 } from '@apps/runway/recap/status';
 import type { RecapNumber, RecapSnapshot } from '@apps/runway/recap/types';
@@ -25,11 +28,17 @@ import { useRunHomeCard } from '@apps/runway/screens/home/useRunHomeCard';
 import { keepRecap, setRecapOn } from '@apps/runway/store/actions/planActions';
 import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
 import { formatDayTitle } from '@apps/runway/utils/dayTitle';
-import type { HomeCard, HomeCardAction } from '@apps/runway/utils/homeCards';
+import type { HomeCardAction } from '@apps/runway/utils/homeCards';
 
 // A one-time note waiting to open gets there first.
 const LET_OTHERS_OPEN_MS = 900;
-const RECHECK_MS = 400;
+const WATCH_MS = 250;
+// Long enough for what a row opens to be on screen.
+const LEAVE_TICKS = 16;
+
+// A full-screen view counts too: a hidden tab's own is not marked open.
+const isAway = () =>
+  isPersonBusy() || document.documentElement.hasAttribute('data-subview-open');
 
 const isSameFigures = (a: RecapSnapshot, b: RecapSnapshot) =>
   JSON.stringify({ ...a, takenAt: 0 }) === JSON.stringify({ ...b, takenAt: 0 });
@@ -53,7 +62,18 @@ interface RecapHostProps {
   onOpenDoneForYou: () => void;
 }
 
-function RecapHost({ isClear, toastedKey, onOpenDoneForYou }: RecapHostProps) {
+interface RecapPassProps extends RecapHostProps {
+  /** Nothing more is wanted from this pass, so what it reads can be let go. */
+  onFinished: () => void;
+}
+
+/** One look at the morning: decides once its figures are read, and shows the recap or drops it. */
+function RecapPass({
+  isClear,
+  toastedKey,
+  onOpenDoneForYou,
+  onFinished,
+}: RecapPassProps) {
   const { user } = useAuth();
   const uid = user?.uid ?? '';
   const { addToast } = useToast();
@@ -67,68 +87,109 @@ function RecapHost({ isClear, toastedKey, onOpenDoneForYou }: RecapHostProps) {
   const [isClosed, setIsClosed] = useState(false);
   const [sheetAction, setSheetAction] = useState<HomeCardAction | null>(null);
   const isKept = useRef(false);
-
-  const decision = buildRecap({ ...input, openedOn });
-  const latest = useRef({ input, snapshot, why: decision.why, isScrambled });
-  useEffect(() => {
-    latest.current = { input, snapshot, why: decision.why, isScrambled };
+  const [scrollTop, setScrollTop] = useState(0);
+  // A tap still has its door to run, a sheet it opened to hold, or a way back to wait for.
+  const held = useRef({
+    isRunning: false,
+    hasSheet: false,
+    isClosed: false,
+    watch: 0,
   });
+  useEffect(() => {
+    const current = held.current;
+    return () => window.clearInterval(current.watch);
+  }, []);
+
+  const { why } = buildRecap({ ...input, openedOn });
+  const latest = useRef({
+    input,
+    cards,
+    snapshot,
+    why,
+    isScrambled,
+    isClear,
+    onFinished,
+  });
+  useEffect(() => {
+    latest.current = {
+      input,
+      cards,
+      snapshot,
+      why,
+      isScrambled,
+      isClear,
+      onFinished,
+    };
+  });
+
+  const release = () => {
+    const { isRunning, hasSheet, isClosed: isShut, watch } = held.current;
+    if (isShut && !isRunning && !hasSheet && watch === 0) {
+      latest.current.onFinished();
+    }
+  };
+
+  const showSheet = (next: HomeCardAction | null) => {
+    held.current.hasSheet = next !== null;
+    setSheetAction(next);
+    release();
+  };
 
   const { run } = useRunHomeCard({
     close,
     onOpenAsk: () => {},
     onOpenDoneForYou,
-    onOpenSheet: setSheetAction,
+    onOpenSheet: showSheet,
   });
 
-  const isDue = decision.isShown && openedAt === null;
-  const isDecidedHidden =
-    openedAt === null &&
-    decision.hiddenReason !== null &&
-    decision.hiddenReason !== 'loading';
+  useEffect(() => {
+    setRecapStatus('pending');
+  }, []);
 
   useEffect(() => {
-    if (!input.isLoaded || !isDecidedHidden) return;
-    setRecapStatus('done');
-    keepRecapDecision(uid, {
-      on: dayInZone(Date.now(), null),
-      at: Date.now(),
-      why: latest.current.why,
-    });
-  }, [input.isLoaded, isDecidedHidden, uid]);
-
-  useEffect(() => {
-    if (!isDue || !isClear) return;
-    const open = () => {
-      if (hasDialogOnTop()) return;
-      window.clearInterval(timer.every);
-      const { snapshot: figures, why, isScrambled: isMadeUp } = latest.current;
+    if (!input.isLoaded) return;
+    const decide = () => {
+      const current = latest.current;
       const now = Date.now();
       const today = dayInZone(now, null);
+      const day = toRecapDay(now, null);
+      const decision = buildRecap({ ...current.input, openedOn, now });
+      const isBlocked = decision.isShown && (!current.isClear || isAway());
+      keepRecapPass(`${uid}:${day}`);
+      keepRecapDecision(uid, {
+        // Dropped for this load only, so the next open this morning still has it.
+        on: isBlocked ? (openedOn ?? 0) : day,
+        at: now,
+        why: isBlocked
+          ? ['Dropped: busy elsewhere', ...decision.why]
+          : decision.why,
+      });
+      if (!decision.isShown || isBlocked) {
+        setRecapStatus('done');
+        current.onFinished();
+        return;
+      }
       setOpenedAt(now);
       setRecapStatus('open');
-      keepRecapDecision(uid, { on: today, at: now, why });
-      try {
-        localStorage.setItem(toastedKey, String(now));
-      } catch {
-        // Without storage the toast may say it once more.
+      if (current.cards.some((card) => card.kind === 'doneForYou')) {
+        try {
+          localStorage.setItem(toastedKey, String(now));
+        } catch {
+          // Without storage the toast may say it once more.
+        }
       }
-      if (isMadeUp) return;
+      if (current.isScrambled) return;
       getRunwayEncryption(uid)
-        .then((encryption) => keepRecap(uid, encryption, figures, today))
+        .then((encryption) =>
+          keepRecap(uid, encryption, current.snapshot, today),
+        )
         .catch((error: unknown) =>
           console.error('The recap was not marked seen', error),
         );
     };
-    const timer = { first: 0, every: 0 };
-    timer.first = window.setTimeout(() => {
-      timer.every = window.setInterval(open, RECHECK_MS);
-    }, LET_OTHERS_OPEN_MS);
-    return () => {
-      window.clearTimeout(timer.first);
-      window.clearInterval(timer.every);
-    };
-  }, [isDue, isClear, uid, toastedKey]);
+    const timer = window.setTimeout(decide, LET_OTHERS_OPEN_MS);
+    return () => window.clearTimeout(timer);
+  }, [input.isLoaded, openedOn, uid, toastedKey]);
 
   const canKeep = input.isLoaded && !isScrambled && !isOffline;
   useEffect(() => {
@@ -147,32 +208,81 @@ function RecapHost({ isClear, toastedKey, onOpenDoneForYou }: RecapHostProps) {
   const finish = () => {
     setIsClosed(true);
     setRecapStatus('done');
+    held.current.isClosed = true;
+    release();
   };
+
+  const act = (door: () => void) => {
+    held.current.isRunning = true;
+    afterBackLayersClose(() => {
+      door();
+      held.current.isRunning = false;
+      release();
+    });
+  };
+
+  // Back from what a row opened lands where the recap was, so it opens there again.
+  const visit = (door: () => void) =>
+    act(() => {
+      const from = window.location.href;
+      const seen = { ticks: 0, isGone: false, clear: 0 };
+      const stop = () => {
+        window.clearInterval(held.current.watch);
+        held.current.watch = 0;
+      };
+      const check = () => {
+        const isClearNow = latest.current.isClear && !isAway();
+        const isBack = isClearNow && window.location.href === from;
+        if (!seen.isGone) {
+          seen.isGone = !isBack;
+          seen.ticks += 1;
+          if (seen.isGone || seen.ticks < LEAVE_TICKS) return;
+          stop();
+          return release();
+        }
+        seen.clear = isClearNow ? seen.clear + 1 : 0;
+        if (seen.clear < 2) return;
+        stop();
+        if (!isBack) return release();
+        held.current.isClosed = false;
+        setIsClosed(false);
+        setRecapStatus('open');
+      };
+      held.current.watch = window.setInterval(check, WATCH_MS);
+      door();
+    });
 
   const turnOff = async () => {
     finish();
-    try {
-      await setRecapOn(uid, await getRunwayEncryption(uid), false);
-      addToast({ title: RECAP_WORDS.turnedOff, type: 'success' });
-    } catch (error) {
-      addToast({
-        title: getErrorMessage(error, 'The setting did not save.'),
-        type: 'error',
-      });
-    }
+    const save = async (isOn: boolean) => {
+      try {
+        await setRecapOn(uid, await getRunwayEncryption(uid), isOn);
+        return true;
+      } catch (error) {
+        addToast({
+          title: getErrorMessage(error, 'The setting did not save.'),
+          type: 'error',
+        });
+        return false;
+      }
+    };
+    if (!(await save(false))) return;
+    addToast({
+      title: RECAP_WORDS.turnedOff,
+      type: 'success',
+      duration: UNDO_WINDOW_MS,
+      action: { label: HOME_CARD_WORDS.undo, onClick: () => void save(true) },
+    });
   };
 
   const openNumber = (id: RecapNumber['id']) =>
-    afterBackLayersClose(() => {
+    visit(() => {
       if (id === 'nextPay') return void (nextPay && openDay(nextPay.dayKey));
       if (id === 'all' && isFromBank) {
         return void openMoreEntry('accounts');
       }
       void openView('freeToSpend');
     });
-
-  const openCard = (card: HomeCard) =>
-    afterBackLayersClose(() => run(card.action));
 
   const isOpen = openedAt !== null && !isClosed;
   const recap =
@@ -204,10 +314,13 @@ function RecapHost({ isClear, toastedKey, onOpenDoneForYou }: RecapHostProps) {
               : null
           }
           sorted={cards.find((card) => card.kind === 'doneForYou') ?? null}
+          scrollTop={scrollTop}
+          onScrolled={setScrollTop}
           onClose={finish}
           onTurnOff={() => void turnOff()}
-          onOpenCard={openCard}
-          onOpenHome={() => afterBackLayersClose(() => void showTab('home'))}
+          onOpenCard={(card) => visit(() => run(card.action))}
+          onOpenNeed={(action) => visit(() => run(action))}
+          onOpenHome={() => act(() => void showTab('home'))}
           onOpenNumber={openNumber}
         />
       )}
@@ -215,11 +328,45 @@ function RecapHost({ isClear, toastedKey, onOpenDoneForYou }: RecapHostProps) {
         open={sheetAction}
         more={[]}
         onRun={run}
-        onChange={setSheetAction}
+        onChange={showSheet}
         onDismiss={(id) => void close(id)}
         onAskLater={(id) => void close(id)}
       />
     </>
+  );
+}
+
+/** Looks at the morning when Runway loads and when it comes back into view on a new day. */
+function RecapHost(props: RecapHostProps) {
+  const uid = useAuth().user?.uid ?? '';
+  const [pass, setPass] = useState(() => {
+    const day = toRecapDay(Date.now(), null);
+    return { day, isOn: readRecapPass() !== `${uid}:${day}` };
+  });
+
+  useEffect(() => {
+    if (!pass.isOn) setRecapStatus('done');
+  }, [pass.isOn]);
+
+  useEffect(() => {
+    const look = () => {
+      if (document.visibilityState !== 'visible') return;
+      const day = toRecapDay(Date.now(), null);
+      setPass((current) =>
+        current.day === day ? current : { day, isOn: true },
+      );
+    };
+    document.addEventListener('visibilitychange', look);
+    return () => document.removeEventListener('visibilitychange', look);
+  }, []);
+
+  if (!pass.isOn) return null;
+  return (
+    <RecapPass
+      key={pass.day}
+      {...props}
+      onFinished={() => setPass((current) => ({ ...current, isOn: false }))}
+    />
   );
 }
 
