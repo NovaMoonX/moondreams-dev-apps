@@ -56,7 +56,10 @@ import {
 import {
   getLeftCents,
   getMovedCents,
-} from '../../src/apps/runway/store/selectors/moveSelectors';
+  planTickExits,
+} from '../../src/apps/runway/utils/moveCover';
+import { toTickRef } from '../../src/apps/runway/engine/payTransfers';
+import * as server from '../../functions/src/apps/runway/figures/passes/moveCover.ts';
 import { getUndoWrite } from '@apps/runway/utils/purchaseUndo';
 import type { RootState } from '@/store';
 import type { OpenPlan, OpenPurchase } from '@apps/runway/types';
@@ -1119,16 +1122,103 @@ assert.ok(spent < 1_000, `1,000-charge Needs a home took ${spent}ms`);
 const hop = { fromAccountId: 'a', toAccountId: 'b' };
 const paired = (id: string, cents: number) => ({
   kind: 'transfer' as const,
-  out: charge(`out-${id}`),
-  into: charge(id, { accountId: 'b', amountCents: -cents, date: 5 }),
+  out: charge(`out-${id}`, { accountId: 'a', amountCents: cents }),
+  into: charge(id, {
+    accountId: 'b',
+    amountCents: -cents,
+    date: 5,
+    tickedDayKey: null,
+  }),
 });
-const carried = getMovedCents([paired('x', 25000)], { start: 0, end: 10 }, hop);
+const payday = { dayKey: 'pay', lineId: 'move' };
+const span = { start: 0, end: 10 };
+const carried = getMovedCents([paired('x', 25000)], span, hop, payday);
 assert.equal(carried, 25000);
-assert.equal(getLeftCents(77299, carried), 52299);
-assert.equal(getLeftCents(77299, 77299), 77299);
 assert.equal(
-  getMovedCents([paired('x', 25000)], { start: 6, end: 10 }, hop),
+  getLeftCents(77299, [paired('x', 25000)], span, hop, payday),
+  52299,
+);
+assert.equal(getLeftCents(25000, [paired('x', 25000)], span, hop, payday), 0);
+assert.equal(
+  getMovedCents([paired('x', 25000)], { start: 6, end: 10 }, hop, payday),
   0,
+);
+
+const SIDES = [
+  { getMovedCents, planTickExits },
+  { getMovedCents: server.getMovedCents, planTickExits: server.planTickExits },
+];
+const seeded = (seed: number) => {
+  let state = seed;
+  return (below: number) => {
+    state = (state * 48271) % 2147483647;
+    return state % below;
+  };
+};
+type Side = (typeof SIDES)[number];
+
+/** Pairs every part then takes some back in any order, keeping the tick as the app and the server do. */
+function runMoves(side: Side, seed: number) {
+  const next = seeded(seed);
+  const parts = Array.from({ length: 1 + next(4) }, (_, at) =>
+    paired(`p${at}`, 100 * (1 + next(6))),
+  );
+  const total = parts.reduce((sum, part) => sum + part.out.amountCents, 0);
+  const cents =
+    next(3) === 0 ? total + 100 : Math.max(100, total - 100 * next(4));
+  const ref = toTickRef(payday.dayKey, payday.lineId);
+  const record = (pair: (typeof parts)[number], held: string | null) => ({
+    ...pair,
+    into: { ...pair.into, tickedDayKey: held },
+  });
+  const seen: unknown[] = [];
+  let pairs: typeof parts = [];
+  let isDone = false;
+  const check = () => {
+    const moved = side.getMovedCents(pairs, span, hop, payday);
+    assert.equal(isDone, moved >= cents, `seed ${seed}: ticked when covered`);
+    if (!isDone) {
+      const left = getLeftCents(cents, pairs, span, hop, payday);
+      assert.equal(left + moved, cents, `seed ${seed}: left and moved`);
+    }
+    seen.push([isDone, moved]);
+  };
+  parts.forEach((part) => {
+    const covers =
+      side.getMovedCents(pairs, span, hop, payday, part.into.id) +
+        part.out.amountCents >=
+      cents;
+    const isTicking = covers && !isDone;
+    pairs = [...pairs, record(part, isTicking ? ref : null)];
+    isDone = isDone || isTicking;
+    check();
+  });
+  Array.from({ length: next(parts.length + 1) }).forEach(() => {
+    const gone = pairs[next(pairs.length)];
+    pairs = pairs.filter((pair) => pair !== gone);
+    side
+      .planTickExits(
+        { into: gone.into, fromAccountId: gone.out.accountId },
+        pairs,
+        () => ({ cents, window: span, hop }),
+      )
+      .forEach((exit) => {
+        const cleared = exit.clear.map((into) => into.id);
+        pairs = pairs.map((pair) =>
+          cleared.includes(pair.into.id)
+            ? record(pair, null)
+            : pair.into.id === exit.handTo?.id
+              ? record(pair, ref)
+              : pair,
+        );
+        isDone = isDone && !exit.isShort;
+      });
+    check();
+  });
+  return seen;
+}
+Array.from({ length: 2000 }, (_, at) => at + 1).forEach((seed) =>
+  assert.deepEqual(runMoves(SIDES[0], seed), runMoves(SIDES[1], seed)),
 );
 assert.equal(
   isMarkedMove(charge('m', { needsHome: false, lines: [], source: 'link' })),

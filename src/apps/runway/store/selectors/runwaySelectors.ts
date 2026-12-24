@@ -1914,7 +1914,7 @@ export const selectLostPairs = createSelector(
         ),
 );
 
-/** True while "Sort new charges later" is on. */
+/** True while "Place new charges later" is on. */
 export const selectIsSortingPaused = (state: RootState) =>
   state.runway.plan?.sorting?.isPaused ?? false;
 

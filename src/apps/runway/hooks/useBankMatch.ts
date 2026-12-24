@@ -46,10 +46,10 @@ import {
 import { selectBalances } from '@apps/runway/store/selectors/billCoverSelectors';
 import {
   getDayWindow,
-  getMovedCents,
   selectCodeTick,
   selectMoveTick,
 } from '@apps/runway/store/selectors/moveSelectors';
+import { getMovedCents } from '@apps/runway/utils/moveCover';
 import { findCodesIn } from '@apps/runway/engine/transferCodes';
 import { readTickRef } from '@apps/runway/engine/payTransfers';
 import { toMoveNotes } from '@apps/runway/utils/moveText';
@@ -68,6 +68,7 @@ import type {
 } from '@apps/runway/types';
 import { getPurchaseTitle } from '@apps/runway/utils/purchaseText';
 import { UNDO_WINDOW_MS } from '@/lib/undo';
+import { toTakenBack } from '@apps/runway/utils/purchaseUndo';
 
 interface MatchPair {
   bank: OpenPurchase;
@@ -326,6 +327,7 @@ async function tickMove(
       selectAccountPairs(state),
       getDayWindow(listed, tick.dayKey),
       tick.transfer,
+      tick,
       into.id,
     ) -
       into.amountCents <
@@ -396,7 +398,10 @@ export function usePairAccountsWithUndo() {
             entry.names,
             true,
           ),
-          { out: entry.out, into: entry.into },
+          {
+            out: toTakenBack(entry.out),
+            into: toTakenBack(entry.into),
+          },
         );
       }, Promise.resolve());
       if (memoryId !== null) {

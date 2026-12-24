@@ -33,3 +33,11 @@ export const getUndoWrite = (
         placement: { ruleId: before.ruleId, assignedBy: before.assignedBy },
       };
 };
+
+/** A side as an Undo of a pairing leaves it: where it stood, and never paired again unasked. */
+export const toTakenBack = (side: OpenPurchase): PlacementBefore => ({
+  needsHome: side.needsHome,
+  lines: side.lines,
+  ruleId: side.ruleId,
+  assignedBy: side.assignedBy ?? 'auto',
+});

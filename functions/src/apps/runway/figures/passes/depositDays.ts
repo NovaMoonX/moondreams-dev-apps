@@ -31,6 +31,7 @@ import {
   writeChange,
   type PassContext,
 } from './passKit.js';
+import { getPairState } from './moveInput.js';
 import { readPairExit, readTickExit } from './pairExit.js';
 
 interface DepositLink {
@@ -78,11 +79,16 @@ async function linkOne(
     const now = Math.max(Date.now(), deposit.updatedAt + 1);
     const leavePair = await readPairExit(transaction, ctx, deposit, now);
     if (leavePair === null) return null;
-    const leaveTick = await readTickExit(transaction, ctx, deposit);
+    const leaveTick = await readTickExit(
+      transaction,
+      ctx,
+      deposit,
+      getPairState(ctx),
+    );
 
     markLedgerWrite(transaction, ctx, plan, [deposit.date]);
     leavePair();
-    leaveTick?.write();
+    leaveTick.write(now);
     transaction.update(depositRef, {
       needsHome: false,
       updatedAt: now,

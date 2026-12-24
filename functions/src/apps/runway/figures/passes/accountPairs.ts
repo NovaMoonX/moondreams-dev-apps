@@ -1,27 +1,17 @@
 import type { DocumentSnapshot } from 'firebase-admin/firestore';
 import { FieldValue } from 'firebase-admin/firestore';
 
-import { getBankDueDay } from '../../engine/cards.js';
 import { DAY_MS } from '../../engine/dates.js';
-import { getListedDays } from '../../engine/depositDays.js';
-import { findEmailTwins } from '../../engine/emailTwins.js';
 import { MAX_DONE_LINE_IDS } from '../../engine/engineConstants.js';
-import {
-  getBankOwed,
-  mergePurchases,
-  toTwinnedEmailIds,
-} from '../../engine/figures.js';
 import { findAccountPairs } from '../../engine/matching.js';
 import { AUTO_MATCH_DAYS } from '../../engine/mergeMatch.js';
 import {
   getDayTransfers,
-  getNextIncomeOn,
   getTransferTick,
   type DayMovesInput,
   type MoveTick,
   type TransferPlan,
 } from '../../engine/moveTick.js';
-import { getMoveWindow } from '../../engine/moves.js';
 import {
   describeAccountPair,
   getCardNamer,
@@ -34,26 +24,22 @@ import {
 import { toSealedPayload } from '../../engine/purchases.js';
 import type {
   CardPaymentSealed,
-  CardStatementSealed,
-  LinkDoc,
   MoveDoc,
-  OpenCard,
-  OpenCardStatement,
   OpenPurchase,
   PurchaseDoc,
   PurchasePairKind,
   PurchaseSealed,
 } from '../../runwayTypes.js';
 import { readTickRef, toTickRef } from '../../engine/payTransfers.js';
-import { getOpenRoutes } from '../../engine/routes.js';
 import { findCodesIn } from '../../engine/transferCodes.js';
+import { getMovedCents, getWholePairs } from './moveCover.js';
+import { getDayWindow, getPlan, readMoveInput } from './moveInput.js';
 import { readPairExit, readTickExit } from './pairExit.js';
 import {
   createDone,
   isPastDeadline,
   markLedgerWrite,
   logPassFailure,
-  openFor,
   planDoc,
   sealFor,
   writeChange,
@@ -68,92 +54,19 @@ interface AccountPair {
   kind: PurchasePairKind;
 }
 
-/** What the tick needs from the bank, read only when a transfer is about to be paired. */
-async function readMoveInput(ctx: PassContext): Promise<DayMovesInput> {
-  const { input, figures, today } = ctx;
-  const [statementDocs, linkDocs] = await Promise.all([
-    ctx.firestore
-      .collection(`apps/runway/plans/${ctx.uid}/cardStatements`)
-      .get(),
-    ctx.firestore.collection(`apps/runway/plans/${ctx.uid}/links`).get(),
-  ]);
-  const cardStatements = statementDocs.docs.map((entry): OpenCardStatement => ({
-    ...openFor<CardStatementSealed>(ctx, entry.get('sealed')),
-    id: entry.id,
-    asOf: entry.get('asOf') as number,
-  }));
-  const links = linkDocs.docs.map((entry) => ({
-    id: entry.id,
-    status: (entry.data() as LinkDoc).status,
-  }));
-  const runway = { cardStatements, links };
-  const twinned = toTwinnedEmailIds(
-    findEmailTwins(mergePurchases(input.needsHome, input.purchases)),
-  );
-  const allCards = [...input.cards]
-    .sort((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id))
-    .map((card): OpenCard => {
-      const statement =
-        card.linkId !== null &&
-        links.some(
-          (link) => link.id === card.linkId && link.status === 'active',
-        )
-          ? (cardStatements.find((entry) => entry.id === card.id) ?? null)
-          : null;
-      const day = getBankDueDay(statement);
-      return day === null ? card : { ...card, dueDay: day };
-    });
-  return {
-    listed: getListedDays(input.items, input.versions, today, input.days),
-    billPayments: figures.detail.payments,
-    accounts: [...input.accounts]
-      .filter((account) => account.archivedAt === null)
-      .sort((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id)),
-    allCards,
-    reserveByCard: figures.balances.reserveByCard,
-    level: figures.level,
-    versions: input.versions,
-    moves: input.moves,
-    startDate: input.plan.startDate ?? 0,
-    bankDue: {
-      owed: getBankOwed(
-        figures.level,
-        input.cards,
-        input.accountBalances,
-        input.purchases,
-        input.needsHome,
-        input.startedPayments,
-        twinned,
-        today,
-      ),
-      runway,
-      started: input.startedPayments,
-      purchases: input.purchases,
-    },
-    today,
-    zone: input.zone,
-  };
-}
-
 /** The tick a transfer into a pull account makes on its income day's checklist, or null when it makes none. */
 function readTick(
   ctx: PassContext,
   moves: DayMovesInput,
   out: OpenPurchase,
   into: OpenPurchase,
+  purchases: readonly OpenPurchase[],
 ): MoveTick | null {
   const account = ctx.input.accounts.find(
     (entry) => entry.id === into.accountId,
   );
   if (!account?.isPullAccount) return null;
-  const plan = {
-    routes: getOpenRoutes(
-      ctx.transferPlan.routes,
-      new Set(moves.accounts.map((entry) => entry.id)),
-    ),
-    mainAccountId: ctx.transferPlan.mainAccountId,
-    records: ctx.input.records,
-  };
+  const plan = getPlan(ctx, moves);
   const tick = getTransferTick(moves, plan, ctx.input.days, {
     codes: [out, into].flatMap((side) =>
       findCodesIn(`${side.merchant ?? ''} ${side.bankName ?? ''}`),
@@ -173,45 +86,32 @@ function readTick(
   ) {
     return null;
   }
-  return !isHopCovered(ctx, moves, plan, tick, into) ||
+  return !isHopCovered(moves, plan, tick, out, into, purchases) ||
     new Set([...tick.doneIds, tick.lineId]).size > MAX_DONE_LINE_IDS
     ? null
     : tick;
 }
 
 function isHopCovered(
-  ctx: PassContext,
   moves: DayMovesInput,
   plan: TransferPlan,
   tick: MoveTick,
+  out: OpenPurchase,
   into: OpenPurchase,
+  purchases: readonly OpenPurchase[],
 ) {
-  const entry = moves.listed.confirmed.find(
-    (day) => day.dayKey === tick.dayKey,
-  );
   const hop = getDayTransfers(moves, plan, tick.dayKey).find(
     (candidate) => candidate.lineId === tick.lineId,
   );
-  if (!entry || !hop) return false;
-  const { start, end } = getMoveWindow(
-    entry.arrivedOn ?? entry.on,
-    getNextIncomeOn(moves.listed, entry),
+  if (!hop) return false;
+  const earlierCents = getMovedCents(
+    getWholePairs(purchases).filter(
+      (pair) => pair.out.id !== out.id && pair.into.id !== into.id,
+    ),
+    getDayWindow(moves, tick.dayKey),
+    hop,
+    tick,
   );
-  const byId = new Map(ctx.input.purchases.map((other) => [other.id, other]));
-  const earlierCents = ctx.input.purchases
-    .filter(
-      (other) =>
-        other.id !== into.id &&
-        other.pairKind === 'transfer' &&
-        other.amountCents < 0 &&
-        other.accountId === hop.toAccountId &&
-        (hop.fromAccountId === null ||
-          byId.get(other.pairedWithId ?? '')?.accountId ===
-            hop.fromAccountId) &&
-        other.date >= start &&
-        other.date < end,
-    )
-    .reduce((sum, other) => sum - other.amountCents, 0);
   return earlierCents - into.amountCents >= hop.cents;
 }
 
@@ -222,6 +122,7 @@ async function pairOne(
   ctx: PassContext,
   { out, into, kind }: AccountPair,
   getMoves: () => Promise<DayMovesInput>,
+  purchases: readonly OpenPurchase[],
 ): Promise<OpenPurchase[] | null> {
   if (
     !out.needsHome ||
@@ -239,7 +140,9 @@ async function pairOne(
     ctx.figures.balances.reserveByCard,
   );
   const tick =
-    kind === 'transfer' ? readTick(ctx, await getMoves(), out, into) : null;
+    kind === 'transfer'
+      ? readTick(ctx, await getMoves(), out, into, purchases)
+      : null;
   const names = {
     from: getPairSideName(
       out,
@@ -288,7 +191,10 @@ async function pairOne(
       readPairExit(transaction, ctx, into, now),
     ]);
     if (leaveOut === null || leaveInto === null) return null;
-    const oldTick = await readTickExit(transaction, ctx, into);
+    const oldTick = await readTickExit(transaction, ctx, into, async () => ({
+      moves: await getMoves(),
+      purchases,
+    }));
     const freshDone = (daySnap?.get('doneLineIds') ?? []) as string[];
     const tickDayKey =
       tick !== null &&
@@ -324,11 +230,9 @@ async function pairOne(
     markLedgerWrite(transaction, ctx, planSnap, [out.date, into.date]);
     leaveOut();
     leaveInto();
-    if (
-      oldTick !== null &&
-      !(oldTick.dayKey === tickDayKey && oldTick.lineId === tick?.lineId)
-    ) {
-      oldTick.write();
+    // A tick this pairing is about to make again must not be taken back in the same write.
+    if (!oldTick.unticked.includes(`${tickDayKey} ${tick?.lineId}`)) {
+      oldTick.write(now);
     }
     if (tick !== null && tickDayKey !== null) {
       transaction.update(planDoc(ctx, `days/${tickDayKey}`), {
@@ -433,17 +337,30 @@ export async function runAccountPairs(
     cache.current ??= readMoveInput(ctx);
     return cache.current;
   };
+  const written = new Map<string, OpenPurchase>();
+  const current = () =>
+    [
+      ...new Map(
+        [...ctx.input.purchases, ...ctx.input.needsHome].map((purchase) => [
+          purchase.id,
+          purchase,
+        ]),
+      ),
+    ].map(([id, purchase]) => written.get(id) ?? purchase);
   return pairs.reduce<Promise<number>>(async (previous, pair) => {
     const count = await previous;
     if (count >= limit || isPastDeadline(ctx)) return count;
-    const paired = await pairOne(ctx, pair, getMoves).catch(
+    const paired = await pairOne(ctx, pair, getMoves, current()).catch(
       (error: unknown) => {
         logPassFailure('accountPair', ctx, error);
         return null;
       },
     );
     if (paired === null) return count;
-    paired.forEach((purchase) => ctx.touched.add(purchase.id));
+    paired.forEach((purchase) => {
+      ctx.touched.add(purchase.id);
+      written.set(purchase.id, purchase);
+    });
     return count + 1;
   }, Promise.resolve(0));
 }

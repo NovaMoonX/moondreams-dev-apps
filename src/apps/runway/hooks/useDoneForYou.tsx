@@ -37,6 +37,7 @@ import {
   undoStoreRefund,
   undoTakeOff,
 } from '@apps/runway/store/actions/storeOrderActions';
+import { toTakenBack } from '@apps/runway/utils/purchaseUndo';
 import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
 import { undoChargeMatch } from '@apps/runway/store/actions/autoPayActions';
 import {
@@ -320,6 +321,7 @@ async function runUndo(uid: string, undo: DoneForYouUndo) {
           undo.names,
           true,
         ),
+        { out: toTakenBack(undo.out), into: toTakenBack(undo.into) },
       );
       return;
     case 'rule':

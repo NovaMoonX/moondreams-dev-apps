@@ -8,6 +8,7 @@ import {
   getNextIncomeOn,
   type DayMovesInput,
 } from '@apps/runway/engine/moveTick';
+import { getLeftCents } from '@apps/runway/utils/moveCover';
 import {
   getAccountMoves,
   getMoveWindow,
@@ -32,11 +33,10 @@ import {
   selectListedDays,
   selectMainAccountId,
   selectOpenRoutes,
-  type AccountPairEntry,
 } from '@apps/runway/store/selectors/runwaySelectors';
 import { getAccountMoveName } from '@apps/runway/utils/accountText';
 import { toHopView } from '@apps/runway/utils/moveText';
-import type { Cents, DateOnly } from '@apps/runway/types';
+import type { DateOnly } from '@apps/runway/types';
 
 const selectVersions = (state: RootState) => state.runway.versions;
 const selectMoves = (state: RootState) => state.runway.moves;
@@ -223,32 +223,6 @@ export const getDayWindow = (listed: ListedDays, dayKey: string) => {
     : null;
 };
 
-/** What paired moves along a transfer's route have already carried inside its payday's window. */
-export const getMovedCents = (
-  pairs: readonly AccountPairEntry[],
-  window: { start: number; end: number } | null,
-  hop: Pick<PayTransfer, 'fromAccountId' | 'toAccountId'>,
-  exceptId: string | null = null,
-): Cents =>
-  window === null
-    ? 0
-    : pairs
-        .filter(
-          ({ out, into, kind }) =>
-            kind === 'transfer' &&
-            into.id !== exceptId &&
-            into.accountId === hop.toAccountId &&
-            (hop.fromAccountId === null ||
-              out.accountId === hop.fromAccountId) &&
-            into.date >= window.start &&
-            into.date < window.end,
-        )
-        .reduce((sum, { into }) => sum - into.amountCents, 0);
-
-// Moved in full yet unticked is the person's untick, so the whole amount stands.
-export const getLeftCents = (cents: Cents, movedCents: Cents): Cents =>
-  movedCents < cents ? cents - movedCents : cents;
-
 /** The latest confirmed day's transfers still to do: unticked, and only while the window to the next income day is open. */
 export const selectHomeMoves = createSelector(
   [
@@ -267,8 +241,12 @@ export const selectHomeMoves = createSelector(
       .filter((move) => !done.includes(move.lineId))
       .map((move) => ({
         ...move,
-        cents: getLeftCents(move.cents, getMovedCents(pairs, window, move)),
-      }));
+        cents: getLeftCents(move.cents, pairs, window, move, {
+          dayKey: latest.dayKey,
+          lineId: move.lineId,
+        }),
+      }))
+      .filter((move) => move.cents > 0);
     return open.length === 0 ? null : { dayKey: latest.dayKey, moves: open };
   },
 );

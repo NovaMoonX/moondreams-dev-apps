@@ -1372,7 +1372,7 @@
           "screen": "AddRuleSheet"
         }
       ]
-    }    ,
+    },
     {
       "id": "move",
       "name": "Move money between accounts",
@@ -1394,6 +1394,69 @@
           "say": "How much, then where to, then a last look at what changes.",
           "tap": "Next",
           "screen": "MoveMoneySheet"
+        }
+      ]
+    },
+    {
+      "id": "aside",
+      "name": "A payment between your accounts",
+      "person": "The owner, who tracks",
+      "levels": ["link"],
+      "issue": 1588,
+      "steps": [
+        {
+          "say": "A waiting bank charge opens from Spend.",
+          "tap": "CVS Pharmacy",
+          "screen": "SpendScreen"
+        },
+        {
+          "say": "Under the envelopes, It’s between my accounts.",
+          "tap": "It’s between my accounts",
+          "screen": "PurchaseScreen"
+        },
+        {
+          "say": "It went to an account Runway doesn’t see, so it stops counting, with an Undo.",
+          "tap": "To an account Runway doesn’t see",
+          "screen": "PairOffer"
+        },
+        {
+          "say": "Later, Account moves lists it under Marked as moves. Open it and count it again.",
+          "tap": "Count it again",
+          "screen": "AccountMoveList"
+        },
+        {
+          "say": "It waits to be placed again, with an Undo.",
+          "tap": null,
+          "screen": "AccountMoveList"
+        }
+      ]
+    },
+    {
+      "id": "match",
+      "name": "Match a transfer's two sides",
+      "person": "The owner, who tracks",
+      "levels": ["link"],
+      "issue": 1588,
+      "steps": [
+        {
+          "say": "Transfers and deposits to check have their own door on Spend.",
+          "tap": "2 transfers and deposits to check",
+          "screen": "SpendScreen"
+        },
+        {
+          "say": "A side whose other half may have arrived says so. Open it.",
+          "tap": "Transfer to Checking B",
+          "screen": "NeedsHomeScreen"
+        },
+        {
+          "say": "Tap the other side to pair them. Neither counts as spending or income, with an Undo.",
+          "tap": "Pair them",
+          "screen": "PairOffer"
+        },
+        {
+          "say": "Account moves lists the pair, from one account to the other.",
+          "tap": null,
+          "screen": "AccountMoveList"
         }
       ]
     }

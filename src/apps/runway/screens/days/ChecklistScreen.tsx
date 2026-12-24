@@ -61,11 +61,10 @@ import {
 } from '@apps/runway/store/actions/moveActions';
 import {
   getDayWindow,
-  getLeftCents,
-  getMovedCents,
   selectAccountMoves,
   selectPayTransfers,
 } from '@apps/runway/store/selectors/moveSelectors';
+import { getLeftCents } from '@apps/runway/utils/moveCover';
 import {
   selectAccounts,
   selectAccountPairs,
@@ -549,19 +548,21 @@ function ChecklistScreen({ day, lines }: ChecklistScreenProps) {
   const hopRows = [
     ...plan.transfers.map((transfer) => {
       const isDone = done.has(transfer.lineId);
-      const cents = isDone
+      const left = isDone
         ? transfer.cents
-        : getLeftCents(
-            transfer.cents,
-            getMovedCents(pairs, moveWindow, transfer),
-          );
+        : getLeftCents(transfer.cents, pairs, moveWindow, transfer, {
+            dayKey: day.dayKey,
+            lineId: transfer.lineId,
+          });
+      // Moved in full with no tick to show for it: the row keeps its amount and says it has moved.
+      const cents = left === 0 ? transfer.cents : left;
       return {
         view:
           isDone && notes[transfer.lineId]
             ? toNoteView(transfer.lineId, notes[transfer.lineId])
             : toHopView({ ...transfer, cents }, accounts),
         toAccountId: transfer.toAccountId,
-        movedCents: transfer.cents - cents,
+        movedCents: left === 0 ? transfer.cents : transfer.cents - left,
       };
     }),
     ...Object.entries(notes)

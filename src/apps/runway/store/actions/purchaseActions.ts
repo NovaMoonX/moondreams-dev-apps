@@ -12,6 +12,16 @@ import {
 
 import { db } from '@lib/firebase/config';
 
+import { store } from '@/store';
+import { planTickExits } from '@apps/runway/utils/moveCover';
+import {
+  getDayWindow,
+  selectPayTransfers,
+} from '@apps/runway/store/selectors/moveSelectors';
+import {
+  selectAccountPairs,
+  selectListedDays,
+} from '@apps/runway/store/selectors/runwaySelectors';
 import { generateUuid } from '@/utils/idUtils';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import {
@@ -40,7 +50,7 @@ import { createSealedReader } from '@lib/security';
 import { openJson, sealJson } from '@apps/runway/security';
 import { markLedgerWrite } from '@apps/runway/store/actions/closingActions';
 import { setLinesDone } from '@apps/runway/store/actions/moveActions';
-import { readTickRef, toTickRef } from '@apps/runway/engine/payTransfers';
+import { toTickRef } from '@apps/runway/engine/payTransfers';
 import {
   findOpenCostMark,
   getCostPaidChange,
@@ -616,7 +626,7 @@ export async function editPurchase(
       } satisfies ChangeDoc,
     );
   });
-  await untickPairMove(uid, previous);
+  await untickPairMove(uid, encryption, previous);
 }
 
 /** Puts a purchase in a group, or a new one, or in none, and changes nothing else: it stays sorted or waiting as it was. `dropGroupId` removes a group this purchase alone started. Returns the purchase's new `updatedAt`, for an Undo. Refuses when the purchase changed first. */
@@ -789,7 +799,7 @@ export async function assignPurchase(
       );
     }
   });
-  await untickPairMove(uid, previous);
+  await untickPairMove(uid, encryption, previous);
   return now;
 }
 
@@ -1276,7 +1286,7 @@ async function setDepositDay(
       } satisfies ChangeDoc,
     );
   });
-  await untickPairMove(uid, previous);
+  await untickPairMove(uid, encryption, previous);
   return now;
 }
 
@@ -1360,19 +1370,61 @@ async function readPairExit(
     } satisfies MoveDoc);
 }
 
-/** Unticks the income day's transfer the pairing ticked, only while the purchase still records it; a tick that does not clear never fails the change that left the pair. */
+/** Unticks each payday transfer that what is still paired no longer covers, after a purchase left its pair; a tick that does not clear never fails the change that left it. */
 async function untickPairMove(
   uid: string,
-  purchase: Pick<OpenPurchase, 'tickedDayKey' | 'accountId'>,
+  encryption: RunwayEncryption,
+  previous: OpenPurchase,
 ) {
-  if (purchase.tickedDayKey === null) return;
-  const tick = readTickRef(purchase.tickedDayKey, purchase.accountId);
-  if (tick === null) return;
-  try {
-    await setLinesDone(uid, tick.dayKey, [tick.lineId], false, []);
-  } catch (error) {
-    console.error('A move to an account was not unticked', error);
-  }
+  if (!previous.pairedWithId && !previous.tickedDayKey) return;
+  const state = store.getState();
+  const today = todayAsUtcDate();
+  const { needsHome, purchases, periodPurchases } = state.runway;
+  const partner = [...needsHome, ...periodPurchases, ...purchases].find(
+    (entry) => entry.id === previous.pairedWithId,
+  );
+  const isMoneyIn = previous.amountCents < 0;
+  const into = isMoneyIn ? previous : partner;
+  if (into === undefined) return;
+  const ids = [previous.id, previous.pairedWithId];
+  const rest = selectAccountPairs(state).filter(
+    (pair) => !ids.includes(pair.out.id) && !ids.includes(pair.into.id),
+  );
+  const listed = selectListedDays(state, today);
+  const exits = planTickExits(
+    {
+      into,
+      fromAccountId: (isMoneyIn ? partner : previous)?.accountId ?? null,
+    },
+    rest,
+    ({ dayKey, lineId }) => {
+      const hop = selectPayTransfers(state, today, dayKey).transfers.find(
+        (transfer) => transfer.lineId === lineId,
+      );
+      return hop
+        ? { cents: hop.cents, window: getDayWindow(listed, dayKey), hop }
+        : null;
+    },
+  );
+  await exits.reduce(async (done, exit) => {
+    await done;
+    const { dayKey, lineId } = exit.tick;
+    try {
+      if (exit.isShort) {
+        await setLinesDone(uid, dayKey, [lineId], false, []);
+      }
+      await Promise.all(
+        exit.clear.map((holder) =>
+          writeTickRecord(uid, encryption, holder, null),
+        ),
+      );
+      if (exit.handTo !== null) {
+        await recordPairTick(uid, encryption, exit.handTo, dayKey, lineId);
+      }
+    } catch (error) {
+      console.error('A move to an account was not unticked', error);
+    }
+  }, Promise.resolve());
 }
 
 /** Records on the money-in side of a transfer which income day's transfer line the pairing ticked (`tickedDayKey` holds `toTickRef`, or a bare day from before lines were named), so every way out of the pair can untick it. Resolves with the purchase as it now stands; refuses when it changed first. */
@@ -1383,7 +1435,15 @@ export async function recordPairTick(
   dayKey: string,
   lineId: string,
 ): Promise<OpenPurchase> {
-  const tickedDayKey = toTickRef(dayKey, lineId);
+  return writeTickRecord(uid, encryption, into, toTickRef(dayKey, lineId));
+}
+
+async function writeTickRecord(
+  uid: string,
+  encryption: RunwayEncryption,
+  into: OpenPurchase,
+  tickedDayKey: string | null,
+): Promise<OpenPurchase> {
   const sealed = await sealJson(
     { ...toSealedPayload(into), tickedDayKey } satisfies PurchaseSealed,
     encryption,
@@ -1569,7 +1629,7 @@ export async function pairAccountPurchases(
     );
     return paymentId;
   });
-  await untickPairMove(uid, into);
+  await untickPairMove(uid, encryption, into);
   return {
     out: {
       ...out,
@@ -1688,7 +1748,7 @@ export async function unpairAccountPurchases(
       } satisfies ChangeDoc,
     );
   });
-  await untickPairMove(uid, into);
+  await untickPairMove(uid, encryption, into);
   return {
     out: {
       ...out,
