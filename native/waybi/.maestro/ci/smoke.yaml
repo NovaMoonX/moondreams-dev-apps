@@ -1,11 +1,233 @@
-# Waybi's phone checks on every PR (#1533, .github/workflows/mobile-qa.yml): a development build on the Android
-# emulator, against the Firebase emulators, with Metro serving the JavaScript. One flow, so the steps share the
-# signed-in app: the welcome a fresh install shows, sign in, every way of closing a question, two questions in a row, and the keyboard check.
-# Run it yourself the same way: npm run start:emulators, then maestro test .maestro/ci/smoke.yaml
+# THROWAWAY probe (CI lane, Dec 24): does a Sharing tap right after Maybe later miss, and does the app ever move
+# back to the map on its own? Not for merge.
 appId: dev.moondreams.waybi
 ---
-- runFlow: open.yaml
-- runFlow: welcome.yaml
-- runFlow: sign-in.yaml
-- runFlow: sheets.yaml
-- runFlow: ../keyboard.yaml
+- runFlow: signed-in.yaml
+# Round 1 (robot speed)
+- launchApp:
+    clearState: false
+    stopApp: true
+- openLink: exp+waybi://expo-development-client/?url=http%3A%2F%2F10.0.2.2%3A8081&disableOnboarding=1
+- runFlow:
+    when:
+      visible: Connect
+    commands:
+      - tapOn: http://
+      - inputText: 10.0.2.2:8081
+      - tapOn: Connect
+- extendedWaitUntil:
+    visible: Start a circle or join one|Map
+    timeout: 30000
+- runFlow:
+    when:
+      visible: Start a circle or join one
+    commands:
+      - tapOn: Maybe later
+- tapOn:
+    id: tab-sharing
+- extendedWaitUntil:
+    visible: The map shows who you see.*
+    timeout: 3000
+    optional: true
+- runFlow:
+    when:
+      notVisible: The map shows who you see.*
+    commands:
+      - takeScreenshot: probe-1-missed
+      - tapOn:
+          id: tab-sharing
+      - extendedWaitUntil:
+          visible: The map shows who you see.*
+          timeout: 8000
+- takeScreenshot: probe-1-on-sharing
+# Stays on Sharing for 10 seconds: nothing in the app moves it back to the map.
+- extendedWaitUntil:
+    visible: zz-never-there
+    timeout: 10000
+    optional: true
+- assertVisible: The map shows who you see.*
+- takeScreenshot: probe-1-after-10s
+# Round 2 (robot speed)
+- launchApp:
+    clearState: false
+    stopApp: true
+- openLink: exp+waybi://expo-development-client/?url=http%3A%2F%2F10.0.2.2%3A8081&disableOnboarding=1
+- runFlow:
+    when:
+      visible: Connect
+    commands:
+      - tapOn: http://
+      - inputText: 10.0.2.2:8081
+      - tapOn: Connect
+- extendedWaitUntil:
+    visible: Start a circle or join one|Map
+    timeout: 30000
+- runFlow:
+    when:
+      visible: Start a circle or join one
+    commands:
+      - tapOn: Maybe later
+- tapOn:
+    id: tab-sharing
+- extendedWaitUntil:
+    visible: The map shows who you see.*
+    timeout: 3000
+    optional: true
+- runFlow:
+    when:
+      notVisible: The map shows who you see.*
+    commands:
+      - takeScreenshot: probe-2-missed
+      - tapOn:
+          id: tab-sharing
+      - extendedWaitUntil:
+          visible: The map shows who you see.*
+          timeout: 8000
+- takeScreenshot: probe-2-on-sharing
+# Stays on Sharing for 10 seconds: nothing in the app moves it back to the map.
+- extendedWaitUntil:
+    visible: zz-never-there
+    timeout: 10000
+    optional: true
+- assertVisible: The map shows who you see.*
+- takeScreenshot: probe-2-after-10s
+# Round 3 (robot speed)
+- launchApp:
+    clearState: false
+    stopApp: true
+- openLink: exp+waybi://expo-development-client/?url=http%3A%2F%2F10.0.2.2%3A8081&disableOnboarding=1
+- runFlow:
+    when:
+      visible: Connect
+    commands:
+      - tapOn: http://
+      - inputText: 10.0.2.2:8081
+      - tapOn: Connect
+- extendedWaitUntil:
+    visible: Start a circle or join one|Map
+    timeout: 30000
+- runFlow:
+    when:
+      visible: Start a circle or join one
+    commands:
+      - tapOn: Maybe later
+- tapOn:
+    id: tab-sharing
+- extendedWaitUntil:
+    visible: The map shows who you see.*
+    timeout: 3000
+    optional: true
+- runFlow:
+    when:
+      notVisible: The map shows who you see.*
+    commands:
+      - takeScreenshot: probe-3-missed
+      - tapOn:
+          id: tab-sharing
+      - extendedWaitUntil:
+          visible: The map shows who you see.*
+          timeout: 8000
+- takeScreenshot: probe-3-on-sharing
+# Stays on Sharing for 10 seconds: nothing in the app moves it back to the map.
+- extendedWaitUntil:
+    visible: zz-never-there
+    timeout: 10000
+    optional: true
+- assertVisible: The map shows who you see.*
+- takeScreenshot: probe-3-after-10s
+# Round 4 (after a short wait, like a person)
+- launchApp:
+    clearState: false
+    stopApp: true
+- openLink: exp+waybi://expo-development-client/?url=http%3A%2F%2F10.0.2.2%3A8081&disableOnboarding=1
+- runFlow:
+    when:
+      visible: Connect
+    commands:
+      - tapOn: http://
+      - inputText: 10.0.2.2:8081
+      - tapOn: Connect
+- extendedWaitUntil:
+    visible: Start a circle or join one|Map
+    timeout: 30000
+- runFlow:
+    when:
+      visible: Start a circle or join one
+    commands:
+      - tapOn: Maybe later
+      - extendedWaitUntil:
+          visible: zz-never-there
+          timeout: 400
+          optional: true
+- tapOn:
+    id: tab-sharing
+- extendedWaitUntil:
+    visible: The map shows who you see.*
+    timeout: 3000
+    optional: true
+- runFlow:
+    when:
+      notVisible: The map shows who you see.*
+    commands:
+      - takeScreenshot: probe-4-missed
+      - tapOn:
+          id: tab-sharing
+      - extendedWaitUntil:
+          visible: The map shows who you see.*
+          timeout: 8000
+- takeScreenshot: probe-4-on-sharing
+# Stays on Sharing for 10 seconds: nothing in the app moves it back to the map.
+- extendedWaitUntil:
+    visible: zz-never-there
+    timeout: 10000
+    optional: true
+- assertVisible: The map shows who you see.*
+- takeScreenshot: probe-4-after-10s
+# Round 5 (after a short wait, like a person)
+- launchApp:
+    clearState: false
+    stopApp: true
+- openLink: exp+waybi://expo-development-client/?url=http%3A%2F%2F10.0.2.2%3A8081&disableOnboarding=1
+- runFlow:
+    when:
+      visible: Connect
+    commands:
+      - tapOn: http://
+      - inputText: 10.0.2.2:8081
+      - tapOn: Connect
+- extendedWaitUntil:
+    visible: Start a circle or join one|Map
+    timeout: 30000
+- runFlow:
+    when:
+      visible: Start a circle or join one
+    commands:
+      - tapOn: Maybe later
+      - extendedWaitUntil:
+          visible: zz-never-there
+          timeout: 400
+          optional: true
+- tapOn:
+    id: tab-sharing
+- extendedWaitUntil:
+    visible: The map shows who you see.*
+    timeout: 3000
+    optional: true
+- runFlow:
+    when:
+      notVisible: The map shows who you see.*
+    commands:
+      - takeScreenshot: probe-5-missed
+      - tapOn:
+          id: tab-sharing
+      - extendedWaitUntil:
+          visible: The map shows who you see.*
+          timeout: 8000
+- takeScreenshot: probe-5-on-sharing
+# Stays on Sharing for 10 seconds: nothing in the app moves it back to the map.
+- extendedWaitUntil:
+    visible: zz-never-there
+    timeout: 10000
+    optional: true
+- assertVisible: The map shows who you see.*
+- takeScreenshot: probe-5-after-10s
