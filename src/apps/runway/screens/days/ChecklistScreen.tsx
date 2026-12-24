@@ -1,3 +1,4 @@
+import { describePaidEffect } from '@apps/runway/utils/billFill';
 import { useEffect, useRef, useState } from 'react';
 
 import { ChevronDown, Landmark, Signpost, Wallet } from 'lucide-react';
@@ -84,7 +85,11 @@ import type {
 import { selectSelfPayingBills } from '@apps/runway/store/selectors/autoPaySelectors';
 import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
-import { needsPaidAmount, useBillPaid } from '@apps/runway/hooks/useBillPaid';
+import {
+  needsPaidAmount,
+  readPaidEffect,
+  useBillPaid,
+} from '@apps/runway/hooks/useBillPaid';
 import { getBillCardName, getCardName } from '@apps/runway/utils/cardText';
 import { getMarkCardId } from '@apps/runway/engine/autoPayWrite';
 import { isTrackingLevel } from '@apps/runway/engine/level';
@@ -180,7 +185,11 @@ function ChecklistBillRow({
     const isWritten = next ? marked !== null : await paid.undo();
     setPending(null);
     if (!isWritten) return false;
-    const uses = marked?.effect.uses ?? null;
+    const effectLines = marked
+      ? describePaidEffect(marked.effect, formatCents, (cents) =>
+          ITEM_SHEET_R2_WORDS.paidFromFreeText(formatCents(cents)),
+        )
+      : [];
     const state = store.getState();
     const cardName = isTrackingLevel(selectLevel(state))
       ? getBillCardName(
@@ -196,14 +205,7 @@ function ChecklistBillRow({
         : cardName === null
           ? ITEM_SHEET_R2_WORDS.markedPaid(getLineTitle(line))
           : CARD_WORDS.markedPaidWith(getLineTitle(line), cardName),
-      description: uses
-        ? maskText(
-            ITEM_SHEET_R2_WORDS.usesNextText(
-              formatCents(uses.cents),
-              formatDateOrdinalUTC(uses.dueOn),
-            ),
-          )
-        : undefined,
+      description: maskText(effectLines.join('. ')) || undefined,
       type: 'success',
       duration: UNDO_WINDOW_MS,
       action: {
@@ -501,6 +503,7 @@ function StaysList({ heading, stays }: { heading: string; stays: PayStays }) {
 function ChecklistScreen({ day, lines }: ChecklistScreenProps) {
   const { user } = useAuth();
   const { addToast } = useToast();
+  const maskText = useMaskedText();
   const today = todayAsUtcDate(useNow(60_000));
   const items = useAppSelector((state) => state.runway.items);
   const emojiOf = useRecordedEmojiResolver();
@@ -661,6 +664,12 @@ function ChecklistScreen({ day, lines }: ChecklistScreenProps) {
     setIsMarkingAll(true);
     try {
       const encryption = await getRunwayEncryption(user.uid);
+      const effect = readPaidEffect(
+        unpaid.map((mark) => ({
+          ...mark,
+          amountCents: mark.payment.totalCents,
+        })),
+      );
       const written = await markBillsPaid(
         user.uid,
         encryption,
@@ -696,6 +705,13 @@ function ChecklistScreen({ day, lines }: ChecklistScreenProps) {
             : CHECKLIST_R3_WORDS.markedAllPaid(written.length),
         description:
           [
+            written.length === 0
+              ? undefined
+              : maskText(
+                  describePaidEffect(effect, formatCents, (cents) =>
+                    ITEM_SHEET_R2_WORDS.paidFromFreeText(formatCents(cents)),
+                  ).join('. '),
+                ) || undefined,
             chargedCards.length === 0
               ? undefined
               : CARD_WORDS.markedAllWith(chargedCards.join(', ')),

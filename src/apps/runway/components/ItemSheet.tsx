@@ -1961,17 +1961,16 @@ function ItemSheet({
 
   const getMarkPaidSub = (due: NonNullable<typeof payment>) => {
     if (paidWithCard !== null) return CARD_WORDS.chargedTo(paidWithCard);
-    // What the mark would write, which the confirm says too.
-    const shortCents =
-      due.totalCents -
-      due.heldNowCents -
-      getCoveredCents(billCover, itemId, due.dueOn);
-    if (owedPaid.needsAmount || shortCents <= 0) return undefined;
-    const fromFree = formatCentsShort(shortCents);
+    if (owedPaid.needsAmount) return undefined;
+    // What the mark does to Free to Spend, which the confirm says too.
+    const changeCents = owedPaid.getEffect(due.totalCents).freeChangeCents;
+    if (changeCents === 0) return undefined;
+    const change = formatCentsShort(Math.abs(changeCents));
+    if (changeCents > 0) return mask(ITEM_SHEET_R2_WORDS.freeUpText(change));
     return mask(
       due.dueOn > today
-        ? ITEM_SHEET_R2_WORDS.paidTodayFromFreeText(fromFree)
-        : ITEM_SHEET_R2_WORDS.paidFromFreeText(fromFree),
+        ? ITEM_SHEET_R2_WORDS.paidTodayFromFreeText(change)
+        : ITEM_SHEET_R2_WORDS.paidFromFreeText(change),
     );
   };
   const forget = async () => {

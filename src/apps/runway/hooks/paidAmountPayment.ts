@@ -1,3 +1,4 @@
+import type { PaidEffect } from '@apps/runway/utils/billFill';
 import { useAppSelector } from '@/store';
 import type { BillPayment } from '@apps/runway/engine/demands';
 import { getHeldFor } from '@apps/runway/engine/autoPayWrite';
@@ -18,13 +19,8 @@ export interface PaidAmountPayment {
   heldMostCents: Cents;
   /** What a payment of that amount would use from what is set aside; the rest comes out of Free to Spend. */
   getHeldCents: (amountCents: Cents) => Cents;
-  /** What marking it at that amount takes from the next payment's money; null when only a bill can. */
-  getEffect:
-    | ((amountCents: Cents) => {
-        fromFreeCents: Cents;
-        uses: { cents: Cents; dueOn: number } | null;
-      })
-    | null;
+  /** What marking it at that amount does to the figures; null when only a bill can say. */
+  getEffect: ((amountCents: Cents) => PaidEffect) | null;
   /** Already marked paid, possibly from another screen while the sheet is open. */
   isPaid: boolean;
   /** The card it is charged to; null when it is paid in cash. */

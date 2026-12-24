@@ -3800,6 +3800,10 @@ export const ITEM_SHEET_R2_WORDS = {
   firstDateNote: 'Nothing is set aside for it until it has a date.',
   resumeSub: 'From the next income day',
   paidFromFreeText: (amount: string) => `${amount} from Free to Spend`,
+  freeUpText: (amount: string) => `Free to Spend goes up ${amount}`,
+  freeDownText: (amount: string) => `Free to Spend goes down ${amount}`,
+  unheldText: (dates: string, isOne: boolean) =>
+    `${dates} ${isOne ? 'stays' : 'stay'} unpaid, and nothing is held for ${isOne ? 'it' : 'them'}`,
   usesNextText: (amount: string, date: string) =>
     `This uses the ${amount} set aside for ${date}`,
   paidTodayFromFreeText: (amount: string) =>

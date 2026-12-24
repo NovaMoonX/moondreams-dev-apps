@@ -2,6 +2,10 @@ import { DAY_MS } from '@apps/runway/engine/dates';
 import { START_DAY_KEY } from '@apps/runway/engine/engineConstants';
 import { getHeldFor } from '@apps/runway/engine/autoPayWrite';
 import type { BillPayment } from '@apps/runway/engine/demands';
+import { getCoveredCents, type BillCover } from '@apps/runway/engine/billCover';
+import { ITEM_SHEET_R2_WORDS } from '@apps/runway/constants';
+import { formatDateOrdinalUTC } from '@/utils/formatUtils';
+import { formatList } from '@/utils/formatUtils';
 import type { Cents, DateOnly } from '@apps/runway/types';
 
 export type BillFillKind = 'start' | 'moved' | 'pay' | 'cover';
@@ -198,46 +202,106 @@ export function getBillFill(
   return result;
 }
 
-/** What marking a payment paid takes from Free to Spend, and from the money set aside for the bill's next one. */
-export const getPaidEffect = (input: {
-  payment: BillPayment;
-  amountCents: Cents;
-  billId: string;
+interface PaidSide {
   payments: Readonly<Record<string, readonly BillPayment[]>>;
-  coveredCents: Cents;
+  freeCents: Cents;
+  cover: Pick<BillCover, 'payments'> | null;
+}
+
+/** What marking payments paid does, read from the figures without and with the marks. */
+export const getPaidEffect = (input: {
+  marks: readonly {
+    billId: string;
+    payment: BillPayment;
+    amountCents: Cents;
+  }[];
+  before: PaidSide;
+  after: PaidSide;
 }) => {
-  const { payment, amountCents } = input;
-  const heldCents = getHeldFor(payment, amountCents);
-  const list = input.payments[input.billId] ?? [];
-  const unpaid = list.filter((entry) => entry.paid === null);
-  // Paying around an older unpaid one or a later paid one moves money on, so nothing is taken from the next.
-  const isInTurn = list.every((entry) =>
-    entry.paid === null
-      ? entry.dueOn >= payment.dueOn
-      : entry.dueOn < payment.dueOn,
+  const { marks, before, after } = input;
+  // Spare above a payment's own amount is not money it loses.
+  const toCovered = (entry: BillPayment) =>
+    Math.min(entry.fundedCents, entry.totalCents);
+  const others = [...new Set(marks.map((mark) => mark.billId))].flatMap(
+    (billId) => {
+      const marked = marks
+        .filter((mark) => mark.billId === billId)
+        .map((mark) => mark.payment.dueOn);
+      return (before.payments[billId] ?? []).flatMap((entry) => {
+        if (entry.paid !== null || marked.includes(entry.dueOn)) return [];
+        const next = after.payments[billId]?.find(
+          (later) => later.dueOn === entry.dueOn,
+        );
+        if (!next) return [];
+        const isPassedOver = marked.some((dueOn) => dueOn > entry.dueOn);
+        return [
+          {
+            dueOn: entry.dueOn,
+            lostCents: toCovered(entry) - toCovered(next),
+            isUnheld:
+              isPassedOver &&
+              toCovered(next) +
+                getCoveredCents(after.cover, billId, entry.dueOn) ===
+                0,
+          },
+        ];
+      });
+    },
   );
-  const next = !isInTurn
-    ? null
-    : (unpaid
-        .filter((later) => later.dueOn > payment.dueOn)
-        .sort((a, b) => a.dueOn - b.dueOn)[0] ?? null);
-  const overCents = Math.max(
-    0,
-    heldCents - Math.min(payment.fundedCents, payment.totalCents),
-  );
-  // What it takes off the next one's covered amount; spare above that amount goes first.
-  const fromNextCents = next
-    ? Math.max(
-        0,
-        Math.min(next.fundedCents, next.totalCents) -
-          Math.max(0, next.fundedCents - overCents),
-      )
-    : 0;
   return {
-    fromFreeCents: Math.max(0, amountCents - heldCents - input.coveredCents),
-    uses:
-      next !== null && fromNextCents > 0
-        ? { cents: fromNextCents, dueOn: next.dueOn }
-        : null,
+    fromFreeCents: marks.reduce(
+      (sum, { billId, payment, amountCents }) =>
+        sum +
+        Math.max(
+          0,
+          amountCents -
+            getHeldFor(payment, amountCents) -
+            getCoveredCents(before.cover, billId, payment.dueOn),
+        ),
+      0,
+    ),
+    freeChangeCents: after.freeCents - before.freeCents,
+    uses: others.flatMap(({ dueOn, lostCents }) =>
+      lostCents > 0 ? [{ cents: lostCents, dueOn }] : [],
+    ),
+    unheldDueOns: others.flatMap(({ dueOn, isUnheld }) =>
+      isUnheld ? [dueOn] : [],
+    ),
   };
+};
+
+export type PaidEffect = ReturnType<typeof getPaidEffect>;
+
+/** A mark's effect in sentences without their stops: the change to Free to Spend, then what it takes from other payments. */
+export const describePaidEffect = (
+  effect: PaidEffect,
+  money: (cents: Cents) => string,
+  sayFromFree: ((cents: Cents) => string) | null,
+): string[] => {
+  const { fromFreeCents, freeChangeCents, uses, unheldDueOns } = effect;
+  const getFreeText = () => {
+    if (freeChangeCents === -fromFreeCents)
+      return fromFreeCents > 0 && sayFromFree
+        ? sayFromFree(fromFreeCents)
+        : null;
+    if (freeChangeCents === 0) return null;
+    return freeChangeCents > 0
+      ? ITEM_SHEET_R2_WORDS.freeUpText(money(freeChangeCents))
+      : ITEM_SHEET_R2_WORDS.freeDownText(money(-freeChangeCents));
+  };
+  return [
+    getFreeText(),
+    ...uses.map((use) =>
+      ITEM_SHEET_R2_WORDS.usesNextText(
+        money(use.cents),
+        formatDateOrdinalUTC(use.dueOn),
+      ),
+    ),
+    unheldDueOns.length > 0
+      ? ITEM_SHEET_R2_WORDS.unheldText(
+          formatList(unheldDueOns.map(formatDateOrdinalUTC)),
+          unheldDueOns.length === 1,
+        )
+      : null,
+  ].filter((line): line is string => line !== null);
 };

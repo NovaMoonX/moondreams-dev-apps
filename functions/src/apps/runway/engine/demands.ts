@@ -943,14 +943,16 @@ export function planBillPayments(
         );
         return acc;
       }, []);
-  const windows = dueList.map((_, index) =>
+  const getWindow = (index: number) =>
     progress.funded.filter((entry) => {
       const edges = isCarried(entry) ? movedThrough : pays;
       return (
         entry.on > (edges[index - 1] ?? -Infinity) && entry.on <= edges[index]
       );
-    }),
-  );
+    });
+  // With nothing moved or paid, only the payments still shown need their money, which the lookahead asks for on every day.
+  const isAsFunded = !hasMoved && paidByDue.size === 0;
+  const windows = isAsFunded ? [] : dueList.map((_, index) => getWindow(index));
   /** What a mark took of the money set aside; one made before the starting day took none. */
   const getUsed = (paid: PaidPayment) =>
     paid.paidOn < (progress.startDate ?? -Infinity)
@@ -959,7 +961,7 @@ export function planBillPayments(
   // What a payment leaves of the money moved in or held at the start is there for the next; a paid one leaves all it did not use.
   const carriedIn = dueList.reduce<{ into: Cents[]; spare: Cents }>(
     (acc, { dueOn, stretch }, index) => {
-      if (!hasMoved && paidByDue.size === 0) {
+      if (isAsFunded) {
         acc.into.push(0);
         return { into: acc.into, spare: 0 };
       }
@@ -983,36 +985,38 @@ export function planBillPayments(
     },
     { into: [], spare: 0 },
   ).into;
-  const heldCents =
-    sumFunded(progress.funded) -
-    progress.paid.reduce((sum, mark) => sum + getUsed(mark), 0);
   // Unpaid payments never show more between them than the bill holds, the earliest first and skipped ones last.
-  const isAsFunded = !hasMoved && paidByDue.size === 0;
-  const unfilled = dueList.map((_, index) => ({
-    carried: Math.max(0, carriedIn[index]),
-    confirmed: windows[index],
-  }));
-  const fillOrder = dueList
-    .map(({ dueOn }, index) => ({ index, isLast: isSkipped(dueOn) }))
-    .sort((a, b) => Number(a.isLast) - Number(b.isLast));
-  const filled = fillOrder.reduce<{ list: typeof unfilled; left: Cents }>(
-    ({ list, left }, { index }) => {
-      const { dueOn, stretch } = dueList[index];
-      const { carried, confirmed } = list[index];
-      if (isAsFunded || paidByDue.has(dueOn)) return { list, left };
-      const funded = sumFunded(confirmed) + carried;
-      const counted = Math.min(funded, figuresOf(stretch).amountCents);
-      const excess = counted > left ? funded - Math.max(0, left) : 0;
-      const kept = Math.max(0, carried - excess);
-      const entry = {
-        carried: kept,
-        confirmed: lessOwed(confirmed, excess - (carried - kept)),
-      };
-      list[index] = entry;
-      return { list, left: left - counted };
-    },
-    { list: unfilled, left: heldCents },
-  ).list;
+  const fillFromHeld = () => {
+    const heldCents =
+      sumFunded(progress.funded) -
+      progress.paid.reduce((sum, mark) => sum + getUsed(mark), 0);
+    const unfilled = dueList.map((_, index) => ({
+      carried: Math.max(0, carriedIn[index]),
+      confirmed: windows[index],
+    }));
+    const fillOrder = dueList
+      .map(({ dueOn }, index) => ({ index, isLast: isSkipped(dueOn) }))
+      .sort((a, b) => Number(a.isLast) - Number(b.isLast));
+    return fillOrder.reduce<{ list: typeof unfilled; left: Cents }>(
+      ({ list, left }, { index }) => {
+        const { dueOn, stretch } = dueList[index];
+        const { carried, confirmed } = list[index];
+        if (paidByDue.has(dueOn)) return { list, left };
+        const funded = sumFunded(confirmed) + carried;
+        const counted = Math.min(funded, figuresOf(stretch).amountCents);
+        const excess = counted > left ? funded - Math.max(0, left) : 0;
+        const kept = Math.max(0, carried - excess);
+        const entry = {
+          carried: kept,
+          confirmed: lessOwed(confirmed, excess - (carried - kept)),
+        };
+        list[index] = entry;
+        return { list, left: left - counted };
+      },
+      { list: unfilled, left: heldCents },
+    ).list;
+  };
+  const filled = isAsFunded ? null : fillFromHeld();
   const result = dueList
     .slice(first)
     .map(({ dueOn, payOn, stretch }, offset) => {
@@ -1026,7 +1030,10 @@ export function planBillPayments(
             indexAfter(chronological, payOn),
           )
         : chronological.filter((day) => day.on > previous && day.on <= payOn);
-      const { carried, confirmed } = filled[index];
+      const { carried, confirmed } = filled?.[index] ?? {
+        carried: 0,
+        confirmed: getWindow(index),
+      };
       const fundedCents = sumFunded(confirmed) + carried;
       const paid = paidByDue.get(dueOn) ?? null;
       const eligible = getEligibleDays(

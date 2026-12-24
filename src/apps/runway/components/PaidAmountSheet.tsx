@@ -1,3 +1,4 @@
+import { describePaidEffect } from '@apps/runway/utils/billFill';
 import { useState } from 'react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
@@ -9,7 +10,6 @@ import ModalFooterActions from '@/components/ModalFooterActions';
 import ValuesEyeButton from '@/components/ValuesEyeButton';
 import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
-import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { formatCents, parseMoneyToCents } from '@/utils/moneyUtils';
 import { MaskedText } from '@apps/runway/components/MaskedText';
 import {
@@ -18,7 +18,6 @@ import {
   MAX_PURCHASE_CENTS,
   AUTO_PAY_WORDS,
   PAID_AMOUNT_WORDS,
-  ITEM_SHEET_R2_WORDS,
   VARIES_HINT,
 } from '@apps/runway/constants';
 import type { PaidAmountPayment } from '@apps/runway/hooks/paidAmountPayment';
@@ -60,27 +59,30 @@ function PaidAmountSheet({
 
   const getNotice = () => {
     if (paidCents === null || isHidden || isCorrection) return null;
+    const effect = payment.getEffect?.(paidCents);
+    const getFromFreeText = (fromFreeCents: number) =>
+      fromFreeCents === paidCents
+        ? PAID_AMOUNT_WORDS.allFromFree
+        : PAID_AMOUNT_WORDS.fromFree(formatCents(fromFreeCents));
+    const getPlainLines = () =>
+      cardName === null && paidCents > heldCents
+        ? [getFromFreeText(paidCents - heldCents)]
+        : [];
+    const lines = effect
+      ? describePaidEffect(
+          effect,
+          formatCents,
+          cardName === null ? getFromFreeText : null,
+        ).map((line) => (line.endsWith('.') ? line : `${line}.`))
+      : getPlainLines();
     if (cardName !== null)
       return (
         <InlineNotice tone='info'>
-          {CARD_WORDS.chargedTo(cardName)}
+          {lines.length > 0
+            ? [`${CARD_WORDS.chargedTo(cardName)}.`, ...lines].join(' ')
+            : CARD_WORDS.chargedTo(cardName)}
         </InlineNotice>
       );
-    const uses = payment.getEffect?.(paidCents).uses ?? null;
-    const getFromFreeText = () => {
-      if (paidCents <= heldCents) return null;
-      return heldCents === 0
-        ? PAID_AMOUNT_WORDS.allFromFree
-        : PAID_AMOUNT_WORDS.fromFree(formatCents(paidCents - heldCents));
-    };
-    const lines = [
-      getFromFreeText(),
-      uses &&
-        `${ITEM_SHEET_R2_WORDS.usesNextText(
-          formatCents(uses.cents),
-          formatDateOrdinalUTC(uses.dueOn),
-        )}.`,
-    ].filter(Boolean);
     if (lines.length > 0)
       return <InlineNotice tone='warning'>{lines.join(' ')}</InlineNotice>;
     return leftCents === 0 ? null : (

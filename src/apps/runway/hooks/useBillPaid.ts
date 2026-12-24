@@ -7,19 +7,24 @@ import { store, useAppSelector } from '@/store';
 import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { formatCents } from '@/utils/moneyUtils';
-import { formatDateOrdinalUTC } from '@/utils/formatUtils';
-import { getPaidEffect } from '@apps/runway/utils/billFill';
+import { describePaidEffect, getPaidEffect } from '@apps/runway/utils/billFill';
 import {
   CHECKLIST_R3_WORDS,
   CHECKLIST_WORDS,
-  ITEM_SHEET_R2_WORDS,
   PAID_HISTORY_WORDS,
 } from '@apps/runway/constants';
-import { getHeldFor, getMarkCardId } from '@apps/runway/engine/autoPayWrite';
+import {
+  getHeldFor,
+  getMarkCardId,
+  toMarkPayload,
+} from '@apps/runway/engine/autoPayWrite';
+import { stateWithMoves } from '@apps/runway/store/selectors/lateBillSelectors';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import type { BillPayment } from '@apps/runway/engine/demands';
-import { getCoveredCents } from '@apps/runway/engine/billCover';
-import { selectBillCover } from '@apps/runway/store/selectors/billCoverSelectors';
+import {
+  selectBillCover,
+  selectFreeToSpend,
+} from '@apps/runway/store/selectors/billCoverSelectors';
 import type { Cents, WrittenPaidMark } from '@apps/runway/types';
 import { countMarks } from '@apps/runway/engine/progress';
 import { inTurn } from '@apps/runway/hooks/paidQueue';
@@ -41,28 +46,36 @@ import {
 export const needsPaidAmount = (payment: BillPayment | null) =>
   payment !== null && payment.ranged !== null;
 
-const readPaidEffect = (
-  billId: string,
-  payment: BillPayment,
-  amountCents: Cents,
+/** What marking these payments paid today would do to the store's figures. */
+export const readPaidEffect = (
+  marks: Parameters<typeof getPaidEffect>[0]['marks'],
 ) => {
   const state = store.getState();
   const today = todayAsUtcDate();
-  const effect = getPaidEffect({
-    billId,
-    payment,
-    amountCents,
-    payments: selectBillPayments(state, today),
-    coveredCents: getCoveredCents(
-      selectBillCover(state),
-      billId,
-      payment.dueOn,
-    ),
+  const next = stateWithMoves(
+    state,
+    marks.map(({ billId, payment, amountCents }) => ({
+      id: `paid_preview_${billId}_${payment.dueOn}`,
+      kind: 'billPaid' as const,
+      date: payment.dueOn,
+      refId: billId,
+      reversesMoveId: null,
+      createdAt: today,
+      payload: toMarkPayload({
+        amountCents,
+        fundedCents: getHeldFor(payment, amountCents),
+        paidOn: today,
+        cardId: null,
+        auto: null,
+      }),
+    })),
+  );
+  const toSide = (source: typeof state) => ({
+    payments: selectBillPayments(source, today),
+    freeCents: selectFreeToSpend(source),
+    cover: selectBillCover(source),
   });
-  return {
-    fromFreeCents: effect.fromFreeCents,
-    uses: payment.dueOn < today ? effect.uses : null,
-  };
+  return getPaidEffect({ marks, before: toSide(state), after: toSide(next) });
 };
 
 /** Records a bill's payment paid today, at `amountCents` when given; resolves with what it wrote, or null when the payment was already paid. */
@@ -225,30 +238,26 @@ export function useBillPaid({
   } | null> => {
     if (!payment || payment.paid) return null;
     if (amountCents === undefined && needsPaidAmount(payment)) return null;
-    const effect = readPaidEffect(
-      billId,
-      payment,
-      amountCents ?? payment.totalCents,
+    const effect = readPaidEffect([
+      { billId, payment, amountCents: amountCents ?? payment.totalCents },
+    ]);
+    const lines = describePaidEffect(
+      effect,
+      (cents) => mask(formatCents(cents)),
+      (cents) =>
+        `${mask(formatCents(cents))} of it is not set aside yet and comes out of Free to Spend`,
     );
-    const { fromFreeCents, uses } = effect;
     if (
-      (isAlwaysAsked || fromFreeCents > 0 || uses !== null) &&
+      (isAlwaysAsked || lines.length > 0) &&
       !isQuick &&
       amountCents === undefined
     ) {
       const isConfirmed = await confirm({
         title: confirmTitle ?? `Mark ${billName} paid`,
         message: [
-          fromFreeCents > 0
-            ? `${mask(formatCents(fromFreeCents))} of it is not set aside yet and comes out of Free to Spend.`
-            : null,
-          uses !== null
-            ? `${ITEM_SHEET_R2_WORDS.usesNextText(mask(formatCents(uses.cents)), formatDateOrdinalUTC(uses.dueOn))}.`
-            : null,
+          ...lines.map((line) => `${line}.`),
           'Later income days stop setting this payment aside.',
-        ]
-          .filter(Boolean)
-          .join(' '),
+        ].join(' '),
         confirmText: CHECKLIST_WORDS.markPaid,
       });
       if (!isConfirmed) return null;
@@ -296,9 +305,17 @@ export function useBillPaid({
     markWritten,
     undo,
     getEffect: (amountCents?: Cents) =>
-      payment === null
-        ? { fromFreeCents: 0, uses: null }
-        : readPaidEffect(billId, payment, amountCents ?? payment.totalCents),
+      readPaidEffect(
+        payment
+          ? [
+              {
+                billId,
+                payment,
+                amountCents: amountCents ?? payment.totalCents,
+              },
+            ]
+          : [],
+      ),
   };
   return result;
 }
