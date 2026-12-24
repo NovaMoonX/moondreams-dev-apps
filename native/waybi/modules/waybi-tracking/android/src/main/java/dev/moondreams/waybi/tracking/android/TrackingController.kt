@@ -394,7 +394,7 @@ internal object TrackingController {
             is Command.SendLive -> {
                 counters.add("live.${if (c.moving) "moving" else "still"}")
                 LiveUploader.send(context, c.point, c.moving, uid)
-                LiveCheck.maybeRenew(uid, state.liveMode, state.liveUntilMs, now())
+                LiveCheck.maybeRenew(context, uid, state.liveMode, state.liveUntilMs, now())
             }
         }
     }

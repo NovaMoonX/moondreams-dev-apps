@@ -12,7 +12,7 @@ import {
   type SharingLog,
   type SharingStore,
 } from './sharingSync.js';
-import { liveWantedEntry } from './liveWanted.js';
+import { syncLiveWanted } from './liveWanted.js';
 
 if (getApps().length === 0) {
   initializeApp();
@@ -70,14 +70,9 @@ export const syncWaybiCircleMember = onValueWritten(
         after,
         Date.parse(event.time) || Date.now(),
       );
-    // The person's own phone reads this to keep Live going with Waybi closed (liveWanted.ts).
-    const entry = liveWantedEntry(
-      readMemberRecord(event.data.after.val()),
-    );
-    const mirror = event.data.after.ref.root.child(
-      `waybi/liveWanted/${uid}/${cid}`,
-    );
-    await (entry === null ? mirror.remove() : mirror.set(entry));
+    // The person's own phone reads this to keep Live going with Waybi closed (liveWanted.ts). From the record as it
+    // is now, never the event's value: runs can finish out of order, and the newest choice must win.
+    await syncLiveWanted(rtdbStore(event.data.after.ref.root), cid, uid, sharingLog);
   },
 );
 

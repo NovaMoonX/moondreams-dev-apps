@@ -135,8 +135,8 @@ on_screen() {
   adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 && adb exec-out cat /sdcard/ui.xml \
     | grep -o 'text="[^"]*"\|content-desc="[^"]*"\|resource-id="[^"]*"' | grep -v '=""' | head -80
 }
-# The emulators keep each flow's data for the next on purpose: the dark run signs in as someone already in the light
-# run's circles, which is how a blank screen after sign-in for someone in a circle was caught (#1720, #1723).
+# After the first screens run, each run signs in as someone already in the made-up circles, which is how a blank screen
+# after sign-in for someone in a circle was caught (#1720, #1723); screens_db_reset below keeps that.
 # A flow's own takeScreenshot pictures. Maestro writes them into --test-output-dir when one is given, not beside the
 # flow, so both places are searched (#1721 and #1727 ran their screens flows and published none of their pictures).
 # Left out: Maestro's own failure pictures (screenshot-...) and the shared start's welcome, sign-in and home, which
@@ -145,6 +145,33 @@ flow_shots() {
   local here="$1" out="$2"; shift 2
   { find "$here" -maxdepth 1 -name '*.png'; [ -d "$out" ] && find "$out" -name '*.png' "$@"; } \
     | grep -vE '/(screenshot-[^/]*|01-welcome|02-sign-in|03-home)\.png$' || true
+}
+# Every screens run after the first starts from the same database: the one the first run (home, light) left. A flow
+# that changes a setting (look-now saves Never) would otherwise leave it for the next pass of the same flow, so the
+# folded Fold 8 pass started from the light pass's choice (#1795, Dec 24). The saved copy is taken after home, so every
+# later run still signs in as someone already in the made-up circles (#1720, #1723). Only the Realtime Database holds
+# the test person's data; Firestore keeps the server's own config and counts. About a second each.
+SCREENS_DB="${RUNNER_TEMP:-/tmp}/screens-db.json"
+screens_runs=0
+screens_db_reset() {
+  local url="http://127.0.0.1:9000/.json?ns=moondreams-dev-apps-default-rtdb"
+  if [ "$screens_runs" -eq 0 ]; then
+    :
+  elif [ ! -s "$SCREENS_DB" ]; then
+    if curl -sf -H 'Authorization: Bearer owner' "$url" -o "$SCREENS_DB"; then
+      echo "Screens: saved the test data after the first run ($(wc -c < "$SCREENS_DB") bytes)."
+    else
+      status=1; echo "::error::Couldn't save the test database after the first screens run."
+    fi
+  else
+    local t0; t0=$(date +%s%N)
+    if curl -sf -X PUT -H 'Authorization: Bearer owner' -H 'Content-Type: application/json' --data-binary "@$SCREENS_DB" "$url" -o /dev/null; then
+      echo "Screens: put the saved test data back in $(( ($(date +%s%N) - t0) / 1000000 )) ms."
+    else
+      status=1; echo "::error::Couldn't put the test database back before a screens run."
+    fi
+  fi
+  screens_runs=$((screens_runs + 1))
 }
 # home runs first in both modes whenever any screens flow runs: light then dark back to back from the same start, so a
 # flow that leaks state into the next shows up there first, named, with what was on screen.
@@ -162,6 +189,7 @@ if [ ${#screens[@]} -gt 0 ]; then
     adb shell cmd uimode night "$([ "$mode" = dark ] && echo yes || echo no)"
     for name in "${screens[@]}"; do
       runout="$OUT/screens/run-$mode-$name"; mkdir -p "$runout"
+      screens_db_reset
       echo "::group::Screens: $name ($mode)"
       (cd .maestro/screens && maestro test "$name.yaml" --test-output-dir "../../$runout" > "../../$runout/maestro.log" 2>&1)
       rc=$?
@@ -208,5 +236,61 @@ if [ ${#screens[@]} -gt 0 ]; then
     done
   done
   adb shell cmd uimode night no
+  # Each screen on a Galaxy Fold 8, folded (its cover screen) and unfolded (its inner screen), and with three-button
+  # navigation, light only (docs/conventions/foldables.md; the owner's rule for every app, Dec 23, after the tab bar sat
+  # under Android's buttons on her OnePlus 12 and was cut off on a folded Fold 8). The emulator takes each screen's
+  # size and density (Samsung: cover 5.5 in at 10:16, inner 7.6 in at 4:3; 1248 x 1972 and 1828 x 2448 pixels, about
+  # 475 and 730 dp wide). Three-button navigation is the taller bar, on the Pixel 7's own size. The theme switch and
+  # the pin check run once, above, on the Pixel 7 only.
+  devices=("fold-folded:1248x1972:420:gesture" "fold-unfolded:1828x2448:400:gesture" "three-button:::threebutton")
+  # Which screens: the ones this PR changed, plus Home and the tab bar. With the all-screens label, every screen once
+  # in light already takes about 11 minutes, and three more passes of all of them would pass the job's 40-minute limit
+  # (#1780's first run), so all-screens adds no extra device pictures beyond those.
+  device_screens=()
+  for name in "${screens[@]}"; do
+    case " ${SCREENS_CHANGED:-} " in
+      *"/.maestro/screens/$name.yaml"*|*"/.maestro/screens/$name.after-theme.yaml"*) device_screens+=("$name") ;;
+      *) case "$name" in home|tab-bar) device_screens+=("$name") ;; esac ;;
+    esac
+  done
+  for spec in "${devices[@]}"; do
+    IFS=: read -r dev size density nav <<< "$spec"
+    if [ -n "$size" ]; then adb shell wm size "$size"; adb shell wm density "$density"; fi
+    if [ "$nav" = threebutton ]; then
+      adb shell cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.threebutton || true
+      sleep 3
+    fi
+    # Check the phone really changed, so a typo in a device line can't pass with the wrong pictures (#1780's first green
+    # run showed gesture navigation under "Three-button navigation").
+    if [ -n "$size" ] && ! adb shell wm size | grep -q "Override size: $size"; then
+      status=1; echo "::error::The emulator did not switch to $size for $dev."
+      echo "The emulator did not switch to the $dev screen size." >> "$OUT/screens/failures.txt"
+    fi
+    if [ "$nav" = threebutton ] && ! adb shell cmd overlay list | grep -qF '[x] com.android.internal.systemui.navbar.threebutton'; then
+      status=1; echo "::error::The emulator did not switch to three-button navigation."
+      echo "The emulator did not switch to three-button navigation." >> "$OUT/screens/failures.txt"
+    fi
+    for name in "${device_screens[@]}"; do
+      runout="$OUT/screens/run-$dev-$name"; mkdir -p "$runout"
+      screens_db_reset
+      echo "::group::Screens: $name ($dev)"
+      (cd .maestro/screens && maestro test "$name.yaml" --test-output-dir "../../$runout" > "../../$runout/maestro.log" 2>&1)
+      rc=$?
+      cat "$runout/maestro.log"
+      echo "::endgroup::"
+      if [ "$rc" -ne 0 ]; then
+        status=1
+        echo "::error::The screens flow $name failed on $dev."
+        echo "\`$name\` failed on $dev." >> "$OUT/screens/failures.txt"
+        adb exec-out screencap -p > "$OUT/screens/${name}--stopped--$dev.png"
+        echo "::group::On screen when $name stopped ($dev)"; on_screen; echo "::endgroup::"
+      fi
+      while IFS= read -r shot; do
+        mv "$shot" "$OUT/screens/${name}--$(basename "$shot" .png)--$dev.png"
+      done < <(flow_shots .maestro/screens "$runout" -not -path '*/after-theme/*')
+    done
+    if [ -n "$size" ]; then adb shell wm size reset; adb shell wm density reset; fi
+    if [ "$nav" = threebutton ]; then adb shell cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.gestural || true; sleep 3; fi
+  done
 fi
 exit "$status"
