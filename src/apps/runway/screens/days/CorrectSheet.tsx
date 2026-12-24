@@ -314,6 +314,8 @@ function CorrectSheet({ dayKey, base, onClose }: CorrectSheetProps) {
       saved.freeAfterCents,
       Math.max(0, -(saving?.freeToSpendCents ?? 0)),
     );
+  const isFreeRowShown =
+    saved !== null && freeCents !== null && saved.freeAfterCents !== freeCents;
   // A lowered bill says on its own row what Free to Spend takes over, so the two never read as cancelling.
   const lowered = new Set(
     (saving?.changes ?? [])
@@ -719,34 +721,30 @@ function CorrectSheet({ dayKey, base, onClose }: CorrectSheetProps) {
                     afterLabel={CORRECT_WORDS.corrected}
                   />
                 )}
-                {saved !== null &&
-                  freeCents !== null &&
-                  saved.freeAfterCents !== freeCents && (
-                    <BeforeAfterRow
-                      isPrivate
-                      title={CORRECT_COVER_WORDS.freeRow}
-                      before={formatCents(freeCents)}
-                      after={formatCents(saved.freeAfterCents)}
-                      beforeLabel={CORRECT_COVER_WORDS.now}
-                      afterLabel={CORRECT_WORDS.corrected}
-                      detail={
-                        <>
-                          {saving.freeToSpendCents < 0 && (
-                            <p className='text-muted-foreground text-sm'>
-                              <MaskedText>
-                                {CORRECT_COVER_WORDS.coversDay(
-                                  formatCents(-saving.freeToSpendCents),
-                                )}
-                              </MaskedText>
-                            </p>
-                          )}
-                          <PlanShareNote
-                            isUnmatched={!isHidden && isPayNoted}
-                          />
-                        </>
-                      }
-                    />
-                  )}
+                {isFreeRowShown && (
+                  <BeforeAfterRow
+                    isPrivate
+                    title={CORRECT_COVER_WORDS.freeRow}
+                    before={formatCents(freeCents)}
+                    after={formatCents(saved.freeAfterCents)}
+                    beforeLabel={CORRECT_COVER_WORDS.now}
+                    afterLabel={CORRECT_WORDS.corrected}
+                    detail={
+                      <>
+                        {saving.freeToSpendCents < 0 && (
+                          <p className='text-muted-foreground text-sm'>
+                            <MaskedText>
+                              {CORRECT_COVER_WORDS.coversDay(
+                                formatCents(-saving.freeToSpendCents),
+                              )}
+                            </MaskedText>
+                          </p>
+                        )}
+                        <PlanShareNote isUnmatched={!isHidden && isPayNoted} />
+                      </>
+                    }
+                  />
+                )}
                 {Math.max(0, base.freeToSpendCents) !==
                   Math.max(0, saving.freeToSpendCents) && (
                   <BeforeAfterRow
@@ -798,6 +796,17 @@ function CorrectSheet({ dayKey, base, onClose }: CorrectSheetProps) {
                   );
                 })}
               </ul>
+              {!isFreeRowShown &&
+                saving.freeToSpendCents <
+                  Math.min(0, base.freeToSpendCents) && (
+                  <p className='text-muted-foreground text-sm'>
+                    <MaskedText>
+                      {CORRECT_COVER_WORDS.freeCoversDay(
+                        formatCents(-saving.freeToSpendCents),
+                      )}
+                    </MaskedText>
+                  </p>
+                )}
             </ActionSection>
           )}
           {heldNotes.map((note) => (

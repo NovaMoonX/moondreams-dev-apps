@@ -5786,6 +5786,8 @@ export const CORRECT_COVER_WORDS = {
   needsCuts: 'Give items less',
   freeRow: 'Free\u00a0to\u00a0Spend',
   coversDay: (amount: string) => `Covers ${amount} of this day.`,
+  freeCoversDay: (amount: string) =>
+    `Free\u00a0to\u00a0Spend covers ${amount} of this day.`,
   lessHeld: (less: string, held: string | null) =>
     `${less} less set aside. Free\u00a0to\u00a0Spend covers ${held === null ? 'it' : `${held} of it`}.`,
   now: 'Now',
