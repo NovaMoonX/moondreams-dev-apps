@@ -60,7 +60,10 @@ class TrackingEngine(val config: TrackingConfig = TrackingConfig()) {
     private fun afterGap(state: State, nowMs: Long, opened: Boolean, out: MutableList<Command>): State {
         if (state.mode == Mode.STOPPED) return state
         val last = state.lastAccepted
-        if (last != null && nowMs - last.atMs < config.staleAfterMs) return state
+        // Opening the app asks sooner: the person is looking at their own spot now, and a still phone's last fix may
+        // be 5 minutes old (the emulator check: power saving, a move, then opening, had none for 60 seconds).
+        val gap = if (opened) config.stationaryIntervalMs else config.staleAfterMs
+        if (last != null && nowMs - last.atMs < gap) return state
         val reset = state.copy(mode = Mode.STATIONARY, anchor = null, pending = emptyList(), confirmingSinceMs = null, stillCenter = null, stillSinceMs = null)
         // Each window with no good fix since waits twice as long as the last; the person opening the app never waits.
         val tried = if (opened) 0 else state.gapWindows

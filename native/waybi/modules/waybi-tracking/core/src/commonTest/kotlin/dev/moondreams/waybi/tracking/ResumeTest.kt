@@ -96,4 +96,17 @@ class ResumeTest {
         val good = engine.process(s, Event.Sample(t + 1_000, Point(t + 1_000, homeLat, -74.0, 20.0))).state
         assertEquals(0, good.gapWindows)
     }
+
+    @Test
+    fun openingTheAppAsksSoonerThanACheckWithWaybiClosed() {
+        val s = stillAway()
+        // 7 minutes after the last fix, as in the emulator check: power saving, a move, then Waybi opened.
+        val t = 7 * 60_000L
+        assertTrue(engine.restore(s, t).commands.none { it is Command.ApplyDemandWindow }, "the 15-minute check waits for 20 min")
+        val opened = engine.restore(s, t, opened = true)
+        assertNull(opened.state.anchor)
+        assertTrue(opened.commands.any { it is Command.ApplyDemandWindow && it.expiresAtMs != null })
+        val fix = engine.process(opened.state, Event.Sample(t + 3_000, Point(t + 3_000, homeLat, -74.0, 10.0)))
+        assertEquals(listOf(PersistReason.START), kept(fix).map { it.reason })
+    }
 }
