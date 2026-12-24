@@ -147,7 +147,12 @@ export function useBringToTop() {
     const screen = link.current ?? fromContext;
     const { raise, keyboardHeight, note } = screen;
     note?.(`called h=${height.current} raise=${raise ? 'yes' : 'no'} kb=${Math.round(keyboardHeight())}`);
-    if (!raise) return;
+    if (!raise) {
+      // An empty default means the hook isn't connected to a Screen (see `link`); `bars:check` catches it too.
+      if (__DEV__ && screen === fromContext && fromContext.raise === null && !fromContext.note)
+        console.warn('useBringToTop: not connected to a Screen; pass its link to <Screen link={…}>.');
+      return;
+    }
     // Until the keyboard is up there's no height to measure against, so look again every tenth of a second for up
     // to two seconds.
     let tries = 0;
