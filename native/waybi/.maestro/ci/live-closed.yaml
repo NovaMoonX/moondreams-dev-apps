@@ -50,11 +50,18 @@ appId: dev.moondreams.waybi
             visible: Allow
           commands:
             - tapOn: Allow
+# Someone in a circle lands on the map after the asks; anyone else on Your account, with the tab bar.
 - extendedWaitUntil:
-    visible: Your account
+    visible:
+      id: map-screen|tab-map
     timeout: 15000
-- tapOn:
-    id: tab-map
+- runFlow:
+    when:
+      notVisible:
+        id: map-screen
+    commands:
+      - tapOn:
+          id: tab-map
 - extendedWaitUntil:
     visible:
       id: map-screen
