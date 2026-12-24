@@ -70,4 +70,30 @@ class ResumeTest {
         assertEquals(Mode.STOPPED, r.state.mode)
         assertTrue(r.commands.none { it is Command.ApplyDemandWindow })
     }
+
+    @Test
+    fun fewerFreshSpotWindowsWhileOnlyRoughFixesCome() {
+        var s = stillAway()
+        val minute = 60_000L
+        var t = 17 * hour
+        val windows = mutableListOf<Long>()
+        // The 15-minute check runs all day, and every fix inside the building is rough.
+        repeat(24 * 4) {
+            val r = engine.restore(s, t)
+            if (r.commands.any { it is Command.ApplyDemandWindow && it.expiresAtMs != null }) windows += t
+            s = engine.process(r.state, Event.Sample(t + 5_000, Point(t + 5_000, homeLat, -74.0, 900.0))).state
+            s = engine.process(s, Event.Tick(t + 2 * minute)).state
+            t += 15 * minute
+        }
+        val gaps = windows.zipWithNext { a, b -> (b - a) / minute }
+        assertTrue(windows.size <= 8, "windows at ${windows.map { (it - 17 * hour) / minute }}")
+        assertTrue(gaps.zipWithNext().all { (a, b) -> b >= a }, "waits grow: $gaps")
+        assertTrue(gaps.last() <= 4 * 60 + 15, "never more than about 4 hours apart: $gaps")
+
+        // Opening the app asks again at once.
+        assertTrue(engine.restore(s, t, opened = true).commands.any { it is Command.ApplyDemandWindow && it.expiresAtMs != null })
+        // A good fix starts over.
+        val good = engine.process(s, Event.Sample(t + 1_000, Point(t + 1_000, homeLat, -74.0, 20.0))).state
+        assertEquals(0, good.gapWindows)
+    }
 }

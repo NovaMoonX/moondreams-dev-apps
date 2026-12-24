@@ -19,8 +19,8 @@ class TrackingEngine(val config: TrackingConfig = TrackingConfig()) {
      * that fell due while the process was gone. `process` only reports changes, so it would
      * not say these again.
      */
-    fun restore(state: State, nowMs: Long): Result {
-        val r = process(state, Event.Resume(nowMs))
+    fun restore(state: State, nowMs: Long, opened: Boolean = false): Result {
+        val r = process(state, Event.Resume(nowMs, opened))
         val again = buildList {
             if (r.commands.none { it is Command.SetTrackingProfile }) add(Command.SetTrackingProfile(r.state.profile, r.state.intervalMs))
             if (r.commands.none { it is Command.ScheduleWake }) add(Command.ScheduleWake(r.state.wakeAtMs))
@@ -41,7 +41,7 @@ class TrackingEngine(val config: TrackingConfig = TrackingConfig()) {
             is Event.Sample -> sample(due, event, out)
             is Event.ActivityChange -> activity(due, event, out)
             is Event.Tick -> due
-            is Event.Resume -> afterGap(due, event.nowMs, out)
+            is Event.Resume -> afterGap(due, event.nowMs, event.opened, out)
             is Event.Demand -> demand(due, event, out)
             is Event.Connectivity -> {
                 // Points kept before a stop still go up when the network comes back.
@@ -57,16 +57,22 @@ class TrackingEngine(val config: TrackingConfig = TrackingConfig()) {
     // ---- events -------------------------------------------------------------------------
 
     /** See [Event.Resume]. */
-    private fun afterGap(state: State, nowMs: Long, out: MutableList<Command>): State {
+    private fun afterGap(state: State, nowMs: Long, opened: Boolean, out: MutableList<Command>): State {
         if (state.mode == Mode.STOPPED) return state
         val last = state.lastAccepted
         if (last != null && nowMs - last.atMs < config.staleAfterMs) return state
         val reset = state.copy(mode = Mode.STATIONARY, anchor = null, pending = emptyList(), confirmingSinceMs = null, stillCenter = null, stillSinceMs = null)
+        // Each window with no good fix since waits twice as long as the last; the person opening the app never waits.
+        val tried = if (opened) 0 else state.gapWindows
+        val wait = min(config.maxGapWindowWaitMs, config.staleAfterMs shl min(tried, 10))
+        val lastAt = state.gapWindowAtMs
+        if (!opened && tried > 0 && lastAt != null && nowMs - lastAt < wait) return reset
+        val counted = reset.copy(gapWindows = tried + 1, gapWindowAtMs = nowMs)
         // Asked for straight away, not through a viewer's allowance: this is the phone's own spot, and it may be hours old.
         val until = nowMs + config.freshAfterGapMs
-        if (reset.demandUntilMs != null && reset.demandUntilMs >= until) return reset
+        if (counted.demandUntilMs != null && counted.demandUntilMs >= until) return counted
         out += Command.ApplyDemandWindow(until)
-        return reset.copy(demandStartedMs = reset.demandStartedMs ?: nowMs, demandUntilMs = until)
+        return counted.copy(demandStartedMs = counted.demandStartedMs ?: nowMs, demandUntilMs = until)
     }
 
     private fun start(state: State, out: MutableList<Command>): State {
@@ -145,6 +151,7 @@ class TrackingEngine(val config: TrackingConfig = TrackingConfig()) {
             return state
         }
         var s = state.copy(lastAccepted = p)
+        if (p.accuracyM <= config.maxAccuracyM && s.gapWindows != 0) s = s.copy(gapWindows = 0, gapWindowAtMs = null)
 
         if (s.anchor == null) {
             // First fix since starting: it becomes the anchor and goes up straight away.

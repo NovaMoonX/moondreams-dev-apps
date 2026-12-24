@@ -155,19 +155,19 @@ internal object TrackingController {
      * carry on if tracking was on. Android may refuse the start (no background location, or the
      * app not allowed to start a service just then); that is counted, and the next chance retries.
      */
-    fun resumeIfTracking(appContext: Context) {
+    fun resumeIfTracking(appContext: Context, opened: Boolean = false) {
         init(appContext)
         if (state.mode == Mode.STOPPED) return
         // A refused start still restores: with no service the profile it sets goes to the fallback request, so the
         // fresh spot after a gap is still asked for.
         if (service == null) startService(needBackground = true)
-        restoreState()
+        restoreState(opened)
     }
 
     /** The system restarted the service itself: the state picks up, without starting it again. */
-    fun restoreState() {
+    fun restoreState(opened: Boolean = false) {
         thread.execute {
-            val r = engine.restore(state, now())
+            val r = engine.restore(state, now(), opened)
             commit(r.state, r.commands)
         }
     }

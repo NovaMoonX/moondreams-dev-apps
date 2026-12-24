@@ -18,7 +18,7 @@ public final class WaybiTrackingModule: Module {
 
     // Waybi came to the front (src/tracking/useResumeOnOpen.ts): a launch alone doesn't cover coming back from the background.
     AsyncFunction("resume") {
-      TrackingController.shared.resumeIfTracking()
+      TrackingController.shared.resumeIfTracking(opened: true)
     }
 
     AsyncFunction("setDemand") { (untilMs: Double) in

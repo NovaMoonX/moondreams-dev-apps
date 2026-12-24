@@ -20,6 +20,8 @@ data class TrackingConfig(
     val roughAccuracyM: Double = 2_000.0,
     /** When the app opens, or tracking picks up again, after [staleAfterMs] with no fix: high accuracy this long. */
     val freshAfterGapMs: Long = 60_000,
+    /** The longest wait between those windows while no good fix comes (they double from [staleAfterMs]: 20, 40, 80 min...). */
+    val maxGapWindowWaitMs: Long = 4 * 3_600_000L,
     /** A jump implying a faster speed than this, beyond both samples' accuracy, is ignored. */
     val maxPlausibleSpeedMps: Double = 70.0,
     /** The jump check only compares against a fix this recent. */

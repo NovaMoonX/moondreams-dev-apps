@@ -21,7 +21,7 @@ class WaybiTrackingModule : Module() {
         OnCreate {
             appContext.reactContext?.let {
                 TrackingController.init(it)
-                TrackingController.resumeIfTracking(it)
+                TrackingController.resumeIfTracking(it, opened = true)
             }
         }
 
@@ -100,7 +100,7 @@ class WaybiTrackingModule : Module() {
         // Waybi came to the front (src/tracking/useResumeOnOpen.ts): the service may be gone with the process kept.
         AsyncFunction("resume") {
             TrackingController.counters.add("resumes.open")
-            TrackingController.resumeIfTracking(context)
+            TrackingController.resumeIfTracking(context, opened = true)
         }
 
         AsyncFunction("setDemand") { untilMs: Double ->
