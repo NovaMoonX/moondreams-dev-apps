@@ -158,11 +158,18 @@ screens_db_reset() {
   if [ "$screens_runs" -eq 0 ]; then
     :
   elif [ ! -s "$SCREENS_DB" ]; then
-    curl -sf -H 'Authorization: Bearer owner' "$url" -o "$SCREENS_DB" \
-      || { status=1; echo "::error::Couldn't save the test database after the first screens run."; }
+    if curl -sf -H 'Authorization: Bearer owner' "$url" -o "$SCREENS_DB"; then
+      echo "Screens: saved the test data after the first run ($(wc -c < "$SCREENS_DB") bytes)."
+    else
+      status=1; echo "::error::Couldn't save the test database after the first screens run."
+    fi
   else
-    curl -sf -X PUT -H 'Authorization: Bearer owner' -H 'Content-Type: application/json' --data-binary "@$SCREENS_DB" "$url" -o /dev/null \
-      || { status=1; echo "::error::Couldn't put the test database back before a screens run."; }
+    local t0; t0=$(date +%s%N)
+    if curl -sf -X PUT -H 'Authorization: Bearer owner' -H 'Content-Type: application/json' --data-binary "@$SCREENS_DB" "$url" -o /dev/null; then
+      echo "Screens: put the saved test data back in $(( ($(date +%s%N) - t0) / 1000000 )) ms."
+    else
+      status=1; echo "::error::Couldn't put the test database back before a screens run."
+    fi
   fi
   screens_runs=$((screens_runs + 1))
 }
