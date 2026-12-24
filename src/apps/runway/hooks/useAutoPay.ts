@@ -88,6 +88,8 @@ async function writeMatch(uid: string, charge: ChargeToMatch) {
 async function writeClaimedMatch(uid: string, charge: ChargeToMatch) {
   const encryption = await getRunwayEncryption(uid);
   const { payment, cardId } = readMatchInput(
+    store.getState(),
+    todayAsUtcDate(),
     charge.purchase,
     charge.billId,
     charge.dueOn,
@@ -244,7 +246,13 @@ export function usePickCharge() {
   ) => {
     if (!user) return false;
     try {
-      const effect = readMatchEffect(purchase, billId, dueOn);
+      const effect = readMatchEffect(
+        store.getState(),
+        todayAsUtcDate(),
+        purchase,
+        billId,
+        dueOn,
+      );
       const effectText = effect
         ? maskText(
             describePaidEffect(effect, formatCents, (cents) =>

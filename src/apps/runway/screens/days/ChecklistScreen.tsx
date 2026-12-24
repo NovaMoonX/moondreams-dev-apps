@@ -664,6 +664,8 @@ function ChecklistScreen({ day, lines }: ChecklistScreenProps) {
     try {
       const encryption = await getRunwayEncryption(user.uid);
       const effect = readPaidEffect(
+        store.getState(),
+        todayAsUtcDate(),
         unpaid.map((mark) => ({
           ...mark,
           amountCents: mark.payment.totalCents,
@@ -673,7 +675,14 @@ function ChecklistScreen({ day, lines }: ChecklistScreenProps) {
         user.uid,
         encryption,
         unpaid.map(({ billId, payment }) =>
-          readHandMark(billId, payment, payment.totalCents, moves),
+          readHandMark(
+            store.getState(),
+            todayAsUtcDate(),
+            billId,
+            payment,
+            payment.totalCents,
+            moves,
+          ),
         ),
         dayLines,
       );

@@ -51,10 +51,12 @@ export function useMarkFreeChange(billId: string, dueOn: number | null) {
     const payment = payments[billId]?.find((entry) => entry.dueOn === dueOn);
     if (!payment || payment.paid !== null || needsPaidAmount(payment)) return 0;
     return readPaidEffect(
+      store.getState(),
+      today,
       [{ billId, payment, amountCents: payment.totalCents }],
       { payments, freeCents, cover },
     ).freeChangeCents;
-  }, [billId, dueOn, payments, freeCents, cover]);
+  }, [billId, dueOn, today, payments, freeCents, cover]);
 }
 
 /** Records a bill's payment paid today, at `amountCents` when given; resolves with what it wrote, or null when the payment was already paid. */
@@ -67,7 +69,14 @@ export async function markPaymentPaid(
   amountCents: Cents = payment.totalCents,
 ) {
   const encryption = await getRunwayEncryption(uid);
-  const input = readHandMark(billId, payment, amountCents, moves);
+  const input = readHandMark(
+    store.getState(),
+    todayAsUtcDate(),
+    billId,
+    payment,
+    amountCents,
+    moves,
+  );
   const written = await inTurn(() =>
     markBillPaid(uid, encryption, { ...input, billName }),
   );
@@ -203,7 +212,7 @@ export function useBillPaid({
   } | null> => {
     if (!payment || payment.paid) return null;
     if (amountCents === undefined && needsPaidAmount(payment)) return null;
-    const effect = readPaidEffect([
+    const effect = readPaidEffect(store.getState(), todayAsUtcDate(), [
       { billId, payment, amountCents: amountCents ?? payment.totalCents },
     ]);
     const lines = describePaidEffect(
@@ -271,6 +280,8 @@ export function useBillPaid({
     undo,
     getEffect: (amountCents?: Cents) =>
       readPaidEffect(
+        store.getState(),
+        todayAsUtcDate(),
         payment
           ? [
               {

@@ -14,10 +14,6 @@ import {
 import { deriveBalances } from '../../src/apps/runway/engine/balances.ts';
 import {
   getHeldFor,
-  toHandMark,
-  toMarkPayload,
-  toMatchNext,
-  toPaidPayload,
   toWrittenMark,
 } from '../../src/apps/runway/engine/autoPayWrite.ts';
 import {
@@ -40,6 +36,10 @@ import {
   getNextUnpaidDueOn,
 } from '../../src/apps/runway/utils/lateBill.ts';
 import { formatDateOrdinalUTC } from '../../src/utils/formatUtils.ts';
+import {
+  toHandMoves,
+  toMatchMoves,
+} from '../../src/apps/runway/utils/paidPreview.ts';
 import type { RootState } from '../../src/store/index.ts';
 import type {
   OpenDay,
@@ -833,20 +833,9 @@ assert.deepEqual(saidOf(d(12, 20)), [
 
 // Mark everything paid writes several payments at once, each as a hand mark.
 const byHand = (plan: Case, payment: Marked['payment'], amountCents: number) =>
-  move(`m_${payment.dueOn}`, 'billPaid', payment.dueOn, {
-    ...toMarkPayload({
-      ...toHandMark({
-        level: plan.level ?? 'plan',
-        versions: [],
-        moves: plan.moves ?? [],
-        billId: 'rent',
-        payment,
-        amountCents,
-        today: plan.today,
-      }),
-      auto: null,
-    }),
-  });
+  toHandMoves(stateOf(plan), plan.today, [
+    { billId: 'rent', payment, amountCents },
+  ])[0];
 const withMoves = (plan: Case, ...moves: OpenMove[]) =>
   computeFigures(
     inputOf({ ...plan, moves: [...(plan.moves ?? []), ...moves] }),
@@ -862,7 +851,11 @@ Array.from({ length: 600 }, (_, index) => {
     .map((payment) => ({ payment, amountCents: payment.totalCents }));
   const after = withMoves(
     plan,
-    ...marked.map((mark) => byHand(plan, mark.payment, mark.amountCents)),
+    ...toHandMoves(
+      stateOf(plan),
+      plan.today,
+      marked.map((mark) => ({ billId: 'rent', ...mark })),
+    ),
   );
   checkWords(`mark all ${index}`, marked, before, after);
   return index;
@@ -913,44 +906,25 @@ Array.from({ length: 600 }, (_, index) => {
     (entry) => entry.dueOn === chosen.dueOn,
   )!;
   const replace = payment.paid ? toWrittenMark('rent', payment.paid) : null;
-  const next = toMatchNext({
-    purchase: charge,
-    billId: 'rent',
-    dueOn: payment.dueOn,
-    replace,
-    fundedCents: getHeldFor(payment, amountCents),
-    cardId: null,
-  });
-  const at = plan.today + 1;
-  const written = {
-    ...move(`c_${payment.dueOn}`, 'billPaid', payment.dueOn, {
-      ...toPaidPayload({ ...next, moveId: `c_${payment.dueOn}` }),
-    }),
-    createdAt: at,
-  };
-  const reversal = replace
-    ? [
-        {
-          ...takenBack(plan.today, earlier[0]),
-          createdAt: at,
-        },
-      ]
-    : [];
+  const match = toMatchMoves(
+    stateOf(started),
+    plan.today,
+    charge,
+    'rent',
+    payment.dueOn,
+  )!;
+  assert.equal(match.moves.length, replace ? 2 : 1, `match ${index} replaces`);
   const after = computeFigures(
     inputOf({
       ...started,
-      moves: [...(started.moves ?? []), ...reversal, written],
-      charges: [
-        {
-          ...charge,
-          needsHome: false,
-          billRef: {
-            billId: 'rent',
-            dueOn: payment.dueOn,
-            moveId: written.id,
-          },
-        },
+      moves: [
+        ...(started.moves ?? []),
+        ...match.moves.map((entry) => ({
+          ...entry,
+          createdAt: plan.today + 1,
+        })),
       ],
+      charges: [match.matched],
     }),
   );
   checkWords(

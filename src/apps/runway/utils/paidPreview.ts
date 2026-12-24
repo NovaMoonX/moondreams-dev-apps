@@ -1,4 +1,4 @@
-import { store, type RootState } from '@/store';
+import type { RootState } from '@/store';
 import {
   getHeldFor,
   getMarkCardId,
@@ -8,7 +8,6 @@ import {
   toPaidPayload,
   toWrittenMark,
 } from '@apps/runway/engine/autoPayWrite';
-import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import type { BillPayment } from '@apps/runway/engine/demands';
 import { countMarks, getUndoMoveId } from '@apps/runway/engine/progress';
 import {
@@ -30,44 +29,52 @@ const toSide = (state: RootState, today: DateOnly): PaidSide => ({
   cover: selectBillCover(state),
 });
 
-/** A payment marked paid by hand today, from the store as it stands. */
+/** A payment marked paid by hand today, as the state given would write it. */
 export const readHandMark = (
+  state: RootState,
+  today: DateOnly,
   billId: string,
   payment: BillPayment,
   amountCents: Cents,
-  moves: Parameters<typeof countMarks>[0] = store.getState().runway.moves,
-) => {
-  const state = store.getState();
-  return toHandMark({
+  moves: Parameters<typeof countMarks>[0] = state.runway.moves,
+) =>
+  toHandMark({
     level: selectLevel(state),
     versions: state.runway.versions,
     moves,
     billId,
     payment,
     amountCents,
-    today: todayAsUtcDate(),
+    today,
   });
-};
+
+/** The moves marking these payments paid by hand today would write. */
+export const toHandMoves = (
+  state: RootState,
+  today: DateOnly,
+  marks: PaidMarks,
+) =>
+  marks.map(({ billId, payment, amountCents }) => ({
+    id: `paid_preview_${billId}_${payment.dueOn}`,
+    kind: 'billPaid' as const,
+    date: payment.dueOn,
+    refId: billId,
+    reversesMoveId: null,
+    createdAt: today,
+    payload: toMarkPayload({
+      ...readHandMark(state, today, billId, payment, amountCents),
+      auto: null,
+    }),
+  }));
 
 /** What marking these payments paid today would do to the store's figures; `before` is them as a screen already holds them. */
-export const readPaidEffect = (marks: PaidMarks, before?: PaidSide) => {
-  const state = store.getState();
-  const today = todayAsUtcDate();
-  const next = stateWithMoves(
-    state,
-    marks.map(({ billId, payment, amountCents }) => ({
-      id: `paid_preview_${billId}_${payment.dueOn}`,
-      kind: 'billPaid' as const,
-      date: payment.dueOn,
-      refId: billId,
-      reversesMoveId: null,
-      createdAt: today,
-      payload: toMarkPayload({
-        ...readHandMark(billId, payment, amountCents),
-        auto: null,
-      }),
-    })),
-  );
+export const readPaidEffect = (
+  state: RootState,
+  today: DateOnly,
+  marks: PaidMarks,
+  before?: PaidSide,
+) => {
+  const next = stateWithMoves(state, toHandMoves(state, today, marks));
   return getPaidEffect({
     marks,
     before: before ?? toSide(state, today),
@@ -75,15 +82,16 @@ export const readPaidEffect = (marks: PaidMarks, before?: PaidSide) => {
   });
 };
 
-/** What matching a charge to a payment writes it with, from the store as it stands. */
+/** What matching a charge to a payment writes it with, as the state given has it. */
 export const readMatchInput = (
+  state: RootState,
+  today: DateOnly,
   purchase: OpenPurchase,
   billId: string,
   dueOn: DateOnly,
 ) => {
-  const state = store.getState();
   const payment =
-    selectBillPayments(state, todayAsUtcDate())[billId]?.find(
+    selectBillPayments(state, today)[billId]?.find(
       (entry) => entry.dueOn === dueOn,
     ) ?? null;
   return {
@@ -103,16 +111,22 @@ export const readMatchInput = (
   };
 };
 
-/** What picking this charge for a payment would do to the store's figures: its mark written, the charge no longer spending. */
-export const readMatchEffect = (
+/** The moves picking this charge for a payment would write, and the charge as it would read after; null with no such payment. */
+export const toMatchMoves = (
+  state: RootState,
+  today: DateOnly,
   purchase: OpenPurchase,
   billId: string,
   dueOn: DateOnly,
 ) => {
-  const { found, payment, cardId } = readMatchInput(purchase, billId, dueOn);
+  const { found, payment, cardId } = readMatchInput(
+    state,
+    today,
+    purchase,
+    billId,
+    dueOn,
+  );
   if (found === null) return null;
-  const state = store.getState();
-  const today = todayAsUtcDate();
   const replace = payment.paid;
   const moveId = `paid_preview_${billId}_${dueOn}`;
   const move = {
@@ -121,7 +135,7 @@ export const readMatchEffect = (
     refId: billId,
     createdAt: today,
   };
-  const withMarks = stateWithMoves(state, [
+  const moves = [
     ...(replace
       ? [
           {
@@ -148,7 +162,7 @@ export const readMatchEffect = (
         moveId,
       }),
     },
-  ]);
+  ];
   const matched: OpenPurchase = {
     ...purchase,
     needsHome: false,
@@ -157,12 +171,26 @@ export const readMatchEffect = (
     assignedBy: 'person',
     billRef: { billId, dueOn, moveId },
   };
-  const next: RootState = {
+  return { found, moves, matched };
+};
+
+/** What picking this charge for a payment would do to the store's figures: its mark written, the charge no longer spending. */
+export const readMatchEffect = (
+  state: RootState,
+  today: DateOnly,
+  purchase: OpenPurchase,
+  billId: string,
+  dueOn: DateOnly,
+) => {
+  const match = toMatchMoves(state, today, purchase, billId, dueOn);
+  if (match === null) return null;
+  const withMarks = stateWithMoves(state, match.moves);
+  const next = {
     ...withMarks,
     runway: {
       ...withMarks.runway,
       purchases: withMarks.runway.purchases.map((entry) =>
-        entry.id === purchase.id ? matched : entry,
+        entry.id === purchase.id ? match.matched : entry,
       ),
       needsHome: withMarks.runway.needsHome.filter(
         (entry) => entry.id !== purchase.id,
@@ -170,7 +198,9 @@ export const readMatchEffect = (
     },
   };
   return getPaidEffect({
-    marks: [{ billId, payment: found, amountCents: purchase.amountCents }],
+    marks: [
+      { billId, payment: match.found, amountCents: purchase.amountCents },
+    ],
     before: toSide(state, today),
     after: toSide(next, today),
   });
