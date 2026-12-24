@@ -60,7 +60,7 @@ diagnose() {
   echo "waybi/points/$ME (spots uploaded): $(curl -s -H 'Authorization: Bearer owner' "$DB/waybi/points/$ME.json?ns=$NS&shallow=true" | jq -r 'if type == "object" then length else . end' 2>/dev/null)"
   echo "::endgroup::"
   echo "::group::Live with Waybi closed: what the phone's Firebase said"
-  adb logcat -d < /dev/null | grep -iE "firebase|PersistentConnection|WebSocket|AppCheck|RepoOperation|WM-WorkerWrapper|SyncWorker" | grep -v "Reanimated" | tail -n 80 || true
+  adb logcat -d < /dev/null | grep -iE "firebase|PersistentConnection|WebSocket|AppCheck|RepoOperation|WM-WorkerWrapper|SyncWorker|uploads:" | grep -vE "Reanimated|Failed to exchange debug token|Long monitor contention|X-Firebase-Locale" | tail -n 60 || true
   echo "::endgroup::"
   if [ -n "${RUNNER_TEMP:-}" ] && [ -f "$RUNNER_TEMP/emulators.log" ]; then
     echo "::group::Live with Waybi closed: the database emulator's log"
@@ -72,7 +72,7 @@ diagnose() {
   timeout 20 adb shell dumpsys location < /dev/null | grep -iE "last location|gps provider|fused" | head -n 12 || true
   echo "::endgroup::"
   echo "::group::Live with Waybi closed: the app's and the tracking service's log"
-  adb logcat -d -s WaybiTracking:V ReactNativeJS:V | tail -n 100 || true
+  adb logcat -d -s WaybiTracking:V ReactNativeJS:V < /dev/null | grep -v "Reanimated" | tail -n 100 || true
   echo "::endgroup::"
 }
 
