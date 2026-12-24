@@ -73,11 +73,11 @@ export function useLiveDriver(uid: string | null) {
   }, [uid, key]);
 
   // Tracking that started only for a Look (someone on Watch only said yes) stops once no Look at them is running.
-  const anyLook = runningLooks(looks, Date.now()).length > 0;
+  // Checked in the effect (not during render, which must not read the clock) on each change to the Looks and each tick.
   useEffect(() => {
-    if (uid === null || anyLook) return;
+    if (uid === null || runningLooks(looks, Date.now()).length > 0) return;
     stopTrackingAfterLooks().catch((error: unknown) => console.warn("Live: couldn't stop tracking after a Look", error));
-  }, [uid, anyLook, tick]);
+  }, [uid, looks, tick]);
 
   useEffect(() => {
     if (!isTrackingAvailable || uid === null) return;
