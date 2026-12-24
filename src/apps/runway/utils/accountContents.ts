@@ -36,7 +36,12 @@ export interface ContentsRow {
   /** Why the row's amount is not the payday's, where the two differ. */
   note?: string;
   /** The card a row's money is for. */
-  card?: { id: string; issuer: string; linkId: string | null };
+  card?: {
+    id: string;
+    issuer: string;
+    linkId: string | null;
+    alsoFrom?: string;
+  };
   /** What a card's money is made of, here or on its way here, adding up to `cents`. */
   parts?: readonly CardMoneyPart[];
   /** What a transfer not made yet is for; money with no item is the rest of `cents`. */
@@ -195,6 +200,18 @@ export const isCardMoveAsked = (
     (hop) =>
       hop.fromAccountId === accountId &&
       hop.parts.some((part) => part.itemId === cardId),
+  );
+
+/** The card money listed as coming into an account: only what the account sending it is asked to move now. */
+export const getAskedArrivals = (
+  moves: readonly WaitingMove[],
+  hops: Parameters<typeof isCardMoveAsked>[0],
+  waitingCardIds: ReadonlySet<string>,
+) =>
+  moves.filter(
+    ({ door, otherAccountId }) =>
+      door.kind === 'card' &&
+      isCardMoveAsked(hops, otherAccountId, door.cardId, waitingCardIds),
   );
 
 /** Money that arrives and leaves again for the same thing, taken out of both lists as one passing row, so the two never add to more than the account holds. */

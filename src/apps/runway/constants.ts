@@ -5804,6 +5804,8 @@ export const ACCOUNT_WORDS = {
   partsRest: 'The rest',
   partsSearch: 'Search what makes this up',
   partsSeeCard: (card: string) => `See ${card}`,
+  partsAlsoFrom: (amount: string, from: string) =>
+    `Also ${amount} from ${from}`,
   partShareOf: (amount: string) => `part of ${amount}`,
   partAlreadyMoved: 'Already moved',
   partAlreadyHere: 'Already here',

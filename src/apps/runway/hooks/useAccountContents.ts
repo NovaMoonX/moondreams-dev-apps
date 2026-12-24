@@ -40,6 +40,7 @@ import { selectStoppedHolding } from '@apps/runway/store/selectors/stoppedSelect
 import type { OpenAccount } from '@apps/runway/types';
 import {
   getArrivedCents,
+  getAskedArrivals,
   getBarCents,
   isCardMoveAsked,
   isOffBar,
@@ -149,11 +150,11 @@ export function useAccountContents(account: OpenAccount, today: number) {
             ].find((row) => row.itemId === line.id)?.fact,
           },
         ];
-  const cardOf = (cardId: string) => {
+  const cardOf = (cardId: string, alsoFrom?: string) => {
     const card = allCards.find((entry) => entry.id === cardId);
     return card === undefined
       ? undefined
-      : { id: card.id, issuer: card.issuer, linkId: card.linkId };
+      : { id: card.id, issuer: card.issuer, linkId: card.linkId, alsoFrom };
   };
   const toShortNames = (names: readonly string[]) =>
     names.length > 1
@@ -275,8 +276,10 @@ export function useAccountContents(account: OpenAccount, today: number) {
     });
   };
   const getShareRows = (own: AccountShare): ContentsRow[] => {
-    const cardArrivals = own.waitingIn.filter(
-      (move) => move.door.kind === 'card',
+    const cardArrivals = getAskedArrivals(
+      own.waitingIn,
+      payday?.moves ?? [],
+      waitingCardIds,
     );
     const split = splitPassing(
       own.waitingIn.filter((move) => move.door.kind !== 'card'),
@@ -380,6 +383,22 @@ export function useAccountContents(account: OpenAccount, today: number) {
           waitingCardIds,
         );
         const asked = isAsked ? move : undefined;
+        const others = move
+          ? cardMoveRows.filter(
+              (row) =>
+                row.cardId === entry.cardId &&
+                row.fromAccountId !== own.accountId,
+            )
+          : [];
+        const alsoFrom =
+          others.length === 0
+            ? undefined
+            : ACCOUNT_WORDS.partsAlsoFrom(
+                formatCents(others.reduce((sum, row) => sum + row.cents, 0)),
+                others
+                  .map((row) => accountNameOf(row.fromAccountId))
+                  .join(', '),
+              );
         const getCardDetail = () => {
           if (asked) {
             return ACCOUNT_WORDS.waitingMovesTo(
@@ -401,7 +420,7 @@ export function useAccountContents(account: OpenAccount, today: number) {
           emoji: null,
           cents: entry.cents,
           kind: 'card',
-          card: cardOf(entry.cardId),
+          card: cardOf(entry.cardId, alsoFrom),
           parts: entry.parts,
           code: asked?.code ?? null,
           detail: getCardDetail(),

@@ -18,6 +18,7 @@ import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { formatCents } from '@/utils/moneyUtils';
 import { useIsShortScreen } from '@/hooks/useIsShortScreen';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
+import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
 import HopRoute from '@apps/runway/components/HopRoute';
 import IconTile from '@apps/runway/components/IconTile';
 import ItemRow from '@apps/runway/components/ItemRow';
@@ -124,6 +125,7 @@ function AccountRowBreakdown({
   const dueOnByCard = useAppSelector(selectCardDueOnByCard);
   const isVeryShort = useIsShortScreen(VERY_SHORT_SCREEN_MAX_HEIGHT);
   const accounts = useAppSelector(selectAccounts);
+  const mask = useMaskedText();
   const [search, setSearch] = useState('');
   const byId = new Map(purchases.map((purchase) => [purchase.id, purchase]));
   const nameOf = (itemId: string) => looks.get(itemId)?.name ?? '';
@@ -273,6 +275,15 @@ function AccountRowBreakdown({
       : door.kind === 'payday'
         ? ACCOUNT_WORDS.doorPayday
         : ACCOUNT_WORDS.doorTodo;
+  const alsoFrom =
+    row.card?.alsoFrom === undefined ? undefined : mask(row.card.alsoFrom);
+  const getDoorSubtitle = (door: WaitingDoor) => {
+    if (door.kind !== 'card') return undefined;
+    if (door.cardId === row.card?.id && alsoFrom !== undefined) return alsoFrom;
+    return dueOnByCard[door.cardId] === undefined
+      ? ACCOUNT_WORDS.doorCardNotDue
+      : undefined;
+  };
   const moreCents = isOffBar(row) ? 0 : row.cents - getBarCents(row);
   const headLabel = isOffBar(row)
     ? ACCOUNT_WORDS.notInBalanceYet
@@ -433,11 +444,7 @@ function AccountRowBreakdown({
               hasChevron
               icon={door.kind === 'card' ? <CreditCard /> : <ListChecks />}
               label={doorLabelOf(door)}
-              subtitle={
-                door.kind === 'card' && dueOnByCard[door.cardId] === undefined
-                  ? ACCOUNT_WORDS.doorCardNotDue
-                  : undefined
-              }
+              subtitle={getDoorSubtitle(door)}
               onClick={() => onOpenDoor(door)}
             />
           ))}
@@ -511,6 +518,7 @@ function AccountRowBreakdown({
             hasChevron
             icon={<CreditCard />}
             label={ACCOUNT_WORDS.partsSeeCard(cardNameOf(card.id))}
+            subtitle={alsoFrom}
             onClick={() => onOpenCard(card.id, 'menu')}
           />
         </ActionGroup>

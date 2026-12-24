@@ -11,10 +11,12 @@ import {
 import { getHolderClaimedIds } from '../../src/apps/runway/engine/holderMoves.ts';
 import {
   getCardHops,
+  getAskedArrivals,
   getToMoveCents,
   isCardMoveAsked,
   splitPassing,
 } from '../../src/apps/runway/utils/accountContents.ts';
+import type { WaitingMove } from '../../src/apps/runway/engine/accountShares.ts';
 import { getWaitingCardMoves } from '../../src/apps/runway/utils/cardMoveRecords.ts';
 import {
   getDoneLines,
@@ -1401,5 +1403,26 @@ assert.equal(isCardMoveAsked([], 'a', 'v', new Set(['v'])), true, 'on Home');
 assert.equal(isCardMoveAsked(payHop, 'a', 'v', new Set()), true, 'on payday');
 assert.equal(isCardMoveAsked(payHop, 'w', 'v', new Set()), false, 'other hop');
 assert.equal(isCardMoveAsked([], 'a', 'v', new Set()), false, 'not due yet');
+
+const comingToB: WaitingMove = {
+  otherAccountId: 'a',
+  cents: 295_30,
+  items: [],
+  code: null,
+  door: { kind: 'card', cardId: 'v' },
+};
+assert.deepEqual(getAskedArrivals([comingToB], [], new Set()), [], 'unasked');
+assert.deepEqual(
+  getAskedArrivals([comingToB], payHop, new Set()),
+  [comingToB],
+  'asked on payday',
+);
+assert.deepEqual(
+  getAskedArrivals([comingToB], [], new Set(['v'])),
+  [comingToB],
+  'asked on Home',
+);
+// A ticked move is no longer waiting, so nothing is left to list as coming.
+assert.deepEqual(getAskedArrivals([], payHop, new Set(['v'])), [], 'ticked');
 
 console.log('runwayTransferTick: all checks passed');

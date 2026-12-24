@@ -1074,7 +1074,9 @@ function AccountSheet({
     ].filter((tile) => tile !== false);
     const hasContents =
       account.holds.length > 0 ||
-      (share?.waitingOut.length ?? 0) + (share?.waitingIn.length ?? 0) > 0;
+      allContentsRows.some((row) =>
+        ['waiting', 'passing', 'arriving'].includes(row.kind),
+      );
     return (
       <div className='space-y-4 [@media(max-height:599px)]:space-y-2.5'>
         <SheetHead
