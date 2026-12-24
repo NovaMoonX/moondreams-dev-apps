@@ -125,8 +125,13 @@ type RowProps = {
   onPress?: () => void;
   /** Offered only while the viewer can see the person's spot: opens it in the phone's own map app. */
   onOpenInMaps?: () => void;
-  /** For someone sharing Live: what they're doing, or why Live is slowed or paused (`liveDetail`). */
+  /** For someone sharing Live: why Live is slowed or paused, or what they're doing (`liveDetail`). */
   liveLine?: string | null;
+  /**
+   * Where they are in words, as far as the viewer's level lets them see (src/map/whereLine.ts): "At Home",
+   * "On I-35 · 62 mph", "Near 2nd Street, Round Rock · 3.2 mi away". Null keeps the row's own line.
+   */
+  whereLine?: string | null;
   /** Offered while their Live is slowed: says what that means. */
   onExplainLive?: () => void;
 };
@@ -135,28 +140,30 @@ type Status = Omit<RowProps, 'uid' | 'name' | 'onPress' | 'onOpenInMaps' | 'onEx
 
 /**
  * What the line under a person's name says, in what the viewer experiences rather than a setting's name. The badge
- * beside it already gives a spot's age, so the line never repeats it as a time.
+ * beside it already gives a spot's age, so the line never repeats it as a time. Where they are (`whereLine`) comes
+ * after a break, a paused or slowed Live and anything that kept their spot from loading.
  */
-function detailLine({ level, freshness, spotMs, breakUntil, loading, failed, nowMs, liveLine }: Status) {
+function detailLine({ level, freshness, spotMs, breakUntil, loading, failed, nowMs, liveLine, whereLine }: Status) {
   if (freshness === 'break' && breakUntil !== null) return `Taking a break until ${formatClock(breakUntil, nowMs)}`;
   if (liveLine) return liveLine;
-  if (level === 'places') return 'You hear when they come and go';
+  if (level === 'places') return whereLine ?? 'You hear when they come and go';
   if (level === 'nothing') return "You don't see where they are";
   if (failed) return "Couldn't load their spot";
   if (loading) return 'Finding their spot…';
   if (spotMs === null) return 'Nothing from their phone yet';
+  if (whereLine) return whereLine;
   if (freshness === 'live') return 'You see them move as it happens';
-  if (freshness === 'recent') return 'Tap to see where they are';
-  return 'Tap to see where they were last';
+  return 'Finding where they are…';
 }
 
 /** What a screen reader says for the row: the spot's age in words where the screen shows it in the badge. */
 function spokenDetail(status: Status, detail: string) {
-  const { freshness, spotMs, nowMs, liveLine } = status;
+  const { freshness, spotMs, nowMs } = status;
   const showsAge = freshness === 'recent' || freshness === 'gettingOld' || freshness === 'lastKnown';
   const age = showsAge && spotMs !== null ? `seen ${formatAge(spotMs, nowMs).toLowerCase()}` : null;
-  if (liveLine && age) return `${liveLine}, ${age}`;
-  return age ?? detail;
+  // "·" reads oddly aloud, so a screen reader hears a comma there.
+  const said = detail.replace(/ · /g, ', ');
+  return age ? `${said}, ${age}` : said;
 }
 
 /** One person in the map's list: avatar, name, what their spot says, and how fresh it is. */
@@ -181,7 +188,11 @@ export function PersonRow({ uid, name, photo = null, onPress, onOpenInMaps, onEx
             {shownName}
           </Text>
           {/* A Live sharer's slowed or paused line says why in full, so it may take a second line. */}
-          <Text numberOfLines={status.liveLine ? 2 : 1} className='font-sans text-muted-foreground text-sm'>
+          <Text
+            testID='person-where'
+            numberOfLines={status.liveLine ? 2 : 1}
+            className='font-sans text-muted-foreground text-sm'
+          >
             {detail}
           </Text>
         </View>
