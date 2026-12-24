@@ -12,6 +12,7 @@ import {
   ownPlacesIn,
   placesAt,
   placesWithSomeoneIn,
+  ringToOpen,
   readCirclePlaces,
   readOwnPlaces,
   removePlaceWrites,
@@ -66,6 +67,14 @@ check('a place with someone in it shows only its ring, so its picture never cove
   assert.deepEqual([...inside], ['home'], 'about 33 m from home, inside its 60 m ring');
   assert.deepEqual([...placesWithSomeoneIn([home], [{ lat: 40.701, lng: -74.0 }])], [], 'about 110 m out: outside the ring');
   assert.deepEqual([...placesWithSomeoneIn([home, gym], [])], []);
+});
+
+check('a tap on the map rings opens the smallest place under the finger, and nothing elsewhere', () => {
+  const ring = (key: string, radiusM: number) => ({ properties: { key, radiusM } });
+  assert.equal(ringToOpen([ring('park', 400), ring('cafe', 40), ring('block', 120)]), 'cafe');
+  assert.equal(ringToOpen([ring('home', 150)]), 'home');
+  assert.equal(ringToOpen([]), null);
+  assert.equal(ringToOpen([{ properties: null }, { properties: { key: 3 } }]), null, 'features that are not places are ignored');
 });
 
 check('distances along the ground are right to a meter or two', () => {

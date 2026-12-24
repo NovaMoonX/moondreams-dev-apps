@@ -12,7 +12,7 @@ import { FIRST_LABEL_LAYER } from '@/map/style';
 
 import { PlaceIcon } from './parts';
 import { circlePolygon } from './PlaceMap';
-import { placesWithSomeoneIn, type Spot, type VisiblePlace } from './placeModel';
+import { placesWithSomeoneIn, ringToOpen, type Spot, type VisiblePlace } from './placeModel';
 
 /**
  * Places drawn on the main map: the picked circle's places (the person's own among them), each as its ring with its
@@ -45,15 +45,28 @@ export function PlacesOnMap({
   const rings = useMemo<GeoJSON.FeatureCollection>(
     () => ({
       type: 'FeatureCollection',
-      features: shown.map((place) =>
-        circlePolygon({ lat: place.lat, lng: place.lng }, place.radiusM),
-      ),
+      // Each ring carries its place, so a tap on the ring opens it (the picture is hidden while someone is there).
+      features: shown.map((place) => ({
+        ...circlePolygon({ lat: place.lat, lng: place.lng }, place.radiusM),
+        properties: { key: place.key, radiusM: place.radiusM },
+      })),
     }),
     [shown],
   );
   return (
     <>
-      <GeoJSONSource id='map-places' data={rings}>
+      <GeoJSONSource
+        id='map-places'
+        data={rings}
+        // A tap inside a ring opens its place; with rings inside rings, the smallest. A person's pin sits above the
+        // map, so a tap on a pin reaches the pin and never the ring under it.
+        onPress={(event) => {
+          const key = ringToOpen(event.nativeEvent.features);
+          if (key === null) return;
+          event.stopPropagation();
+          router.push({ pathname: '/places/[key]', params: { key } });
+        }}
+      >
         <Layer
           type='fill'
           beforeId={FIRST_LABEL_LAYER}

@@ -288,6 +288,17 @@ export const placesWithSomeoneIn = (
 ): Set<string> =>
   new Set(places.filter((place) => spots.some((spot) => distanceM(spot, place) <= place.radiusM)).map((place) => place.key));
 
+/** The place to open from a tap on the rings: of the rings under the finger, the smallest. */
+export function ringToOpen(features: { properties?: Record<string, unknown> | null }[]): string | null {
+  const rings = features.flatMap((feature) => {
+    const key = feature.properties?.key;
+    const radiusM = feature.properties?.radiusM;
+    return typeof key === 'string' && typeof radiusM === 'number' ? [{ key, radiusM }] : [];
+  });
+  if (rings.length === 0) return null;
+  return rings.reduce((small, ring) => (ring.radiusM < small.radiusM ? ring : small)).key;
+}
+
 /** The places a spot is inside, the nearest centre first: what "already a place here" offers. */
 export const placesAt = <T extends PlaceFields>(spot: Spot, places: T[]): T[] =>
   places
