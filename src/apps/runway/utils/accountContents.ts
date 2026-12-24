@@ -143,6 +143,60 @@ export const getToMoveCents = (
     : [...hops, ...waitingOut.filter((move) => move.door.kind !== 'payday')]
   ).reduce((sum, entry) => sum + entry.cents, 0);
 
+/** An account's card moves still to ask for: the waiting cards' rows, less what a payday hop from it already sends for that card to the same end. */
+export const getCardHops = <
+  Row extends {
+    cardId: string;
+    fromAccountId: string;
+    toAccountId: string;
+    cents: number;
+  },
+>(
+  hops: readonly {
+    fromAccountId: string | null;
+    parts: readonly {
+      itemId: string | null;
+      finalAccountId: string;
+      cents: number;
+    }[];
+  }[],
+  rows: readonly Row[],
+  accountId: string,
+  waitingCardIds: ReadonlySet<string>,
+): Row[] =>
+  rows.flatMap((row) => {
+    if (row.fromAccountId !== accountId || !waitingCardIds.has(row.cardId)) {
+      return [];
+    }
+    // A hop through a middle account names it, so the card's money is matched by where it ends.
+    const asked = hops
+      .filter((hop) => hop.fromAccountId === accountId)
+      .flatMap((hop) => hop.parts)
+      .filter(
+        (part) =>
+          part.itemId === row.cardId && part.finalAccountId === row.toAccountId,
+      )
+      .reduce((sum, part) => sum + part.cents, 0);
+    return row.cents > asked ? [{ ...row, cents: row.cents - asked }] : [];
+  });
+
+/** Whether a card's move from an account is asked for now, by Home's card list or a payday transfer from it. */
+export const isCardMoveAsked = (
+  hops: readonly {
+    fromAccountId: string | null;
+    parts: readonly { itemId: string | null }[];
+  }[],
+  accountId: string,
+  cardId: string,
+  waitingCardIds: ReadonlySet<string>,
+) =>
+  waitingCardIds.has(cardId) ||
+  hops.some(
+    (hop) =>
+      hop.fromAccountId === accountId &&
+      hop.parts.some((part) => part.itemId === cardId),
+  );
+
 /** Money that arrives and leaves again for the same thing, taken out of both lists as one passing row, so the two never add to more than the account holds. */
 export const splitPassing = (
   arriving: readonly WaitingMove[],

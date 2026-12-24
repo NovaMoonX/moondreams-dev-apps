@@ -1,3 +1,4 @@
+import type { DueCard } from '@apps/runway/engine/cards';
 import { getCardMoveCode } from '@apps/runway/engine/cardMoveCodes';
 import { DAY_MS } from '@apps/runway/engine/dates';
 import { findCodesIn } from '@apps/runway/engine/transferCodes';
@@ -212,3 +213,24 @@ export const getOpenCardMoves = (
   dueOn: DateOnly | null,
 ): CardMoveRow[] =>
   dueOn === null ? [] : rows.filter((row) => row.cardId === cardId);
+
+/** The cards Home asks about: something still open and the due day not marked "That's all for now". */
+export const getWaitingCardMoves = <
+  Row extends { cardId: string; cents: number },
+>(
+  rows: readonly Row[],
+  saved: Pick<CardMovesSealed, 'done'>,
+  dueCards: readonly DueCard[],
+) =>
+  dueCards.flatMap((due) => {
+    const open = rows.filter((row) => row.cardId === due.card.id);
+    return open.length === 0 || isMoveDone(saved.done, due.card.id, due.dueOn)
+      ? []
+      : [
+          {
+            due,
+            count: open.length,
+            cents: open.reduce((sum, row) => sum + row.cents, 0),
+          },
+        ];
+  });

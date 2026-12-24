@@ -33,6 +33,7 @@ import {
   HOME_CARD_WORDS,
   LINK_WORDS,
 } from '@apps/runway/constants';
+import { getWaitingCardMoves } from '@apps/runway/utils/cardMoveRecords';
 import { getMinimumDue, getDueCards } from '@apps/runway/engine/cards';
 import { DAY_MS, todayAsUtcDate } from '@apps/runway/engine/dates';
 import {
@@ -57,7 +58,6 @@ import {
 import { useHoldsPrompt } from '@apps/runway/hooks/useHoldsPrompt';
 import { useMainAccountAsk } from '@apps/runway/hooks/useMainAccountAsk';
 import { useNotSharedFixes } from '@apps/runway/hooks/useNotSharedFixes';
-import { getWaitingCardMoves } from '@apps/runway/hooks/useOpenCardMoves';
 import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
 import { setClosedCards } from '@apps/runway/store/actions/planActions';
 import {

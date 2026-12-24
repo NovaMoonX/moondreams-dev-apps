@@ -10,9 +10,12 @@ import {
 } from '../../src/apps/runway/engine/accountShares.ts';
 import { getHolderClaimedIds } from '../../src/apps/runway/engine/holderMoves.ts';
 import {
+  getCardHops,
   getToMoveCents,
+  isCardMoveAsked,
   splitPassing,
 } from '../../src/apps/runway/utils/accountContents.ts';
+import { getWaitingCardMoves } from '../../src/apps/runway/utils/cardMoveRecords.ts';
 import {
   getDoneLines,
   getMatchedLine,
@@ -1343,5 +1346,60 @@ Array.from({ length: 4000 }, (_, at) => at + 1).forEach((seed) =>
 Array.from({ length: 4000 }, (_, at) => at + 1).forEach((seed) =>
   checkTimeline(seed, true),
 );
+
+const sheetTotal = (
+  hop: { toAccountId: string } | null,
+  rowCents: number,
+  isDone = false,
+) => {
+  const hops =
+    hop === null
+      ? []
+      : [
+          {
+            ...hop,
+            fromAccountId: 'a',
+            cents: 50_000,
+            parts: [
+              { itemId: 'rent', finalAccountId: 'b', cents: 30_000 },
+              { itemId: 'v', finalAccountId: 'b', cents: 20_000 },
+            ],
+          },
+        ];
+  const rows = [
+    { cardId: 'v', fromAccountId: 'a', toAccountId: 'b', cents: rowCents },
+  ];
+  const due = { card: { id: 'v' }, dueOn: payOn + 5 * DAY };
+  const waiting = getWaitingCardMoves(
+    rows,
+    { done: isDone ? [{ cardId: 'v', dueOn: due.dueOn }] : [] } as never,
+    [due] as never,
+  );
+  const cardHops = getCardHops(
+    hops,
+    rows,
+    'a',
+    new Set(waiting.map((entry) => entry.due.card.id)),
+  );
+  return (
+    getToMoveCents(hops, [], []) +
+    cardHops.reduce((sum, row) => sum + row.cents, 0)
+  );
+};
+assert.equal(
+  sheetTotal({ toAccountId: 'c' }, 20_000),
+  50_000,
+  'through a middle',
+);
+assert.equal(sheetTotal({ toAccountId: 'b' }, 20_000), 50_000, 'direct');
+assert.equal(sheetTotal({ toAccountId: 'c' }, 35_000), 65_000, 'more on card');
+assert.equal(sheetTotal(null, 20_000), 20_000, 'no payday transfer');
+assert.equal(sheetTotal(null, 20_000, true), 0, "That's all for now");
+
+const payHop = [{ fromAccountId: 'a', parts: [{ itemId: 'v' }] }];
+assert.equal(isCardMoveAsked([], 'a', 'v', new Set(['v'])), true, 'on Home');
+assert.equal(isCardMoveAsked(payHop, 'a', 'v', new Set()), true, 'on payday');
+assert.equal(isCardMoveAsked(payHop, 'w', 'v', new Set()), false, 'other hop');
+assert.equal(isCardMoveAsked([], 'a', 'v', new Set()), false, 'not due yet');
 
 console.log('runwayTransferTick: all checks passed');

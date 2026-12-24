@@ -74,6 +74,7 @@ import { getPendingCents, hasBankBalance } from '@apps/runway/engine/accounts';
 import type { WaitingDoor } from '@apps/runway/engine/accountShares';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import { getCardNamer } from '@apps/runway/engine/pairing';
+import { useWaitingCardIds } from '@apps/runway/hooks/useOpenCardMoves';
 import { useAccountContents } from '@apps/runway/hooks/useAccountContents';
 import { useAccountMoveEntries } from '@apps/runway/hooks/useAccountMoveEntries';
 import { useAccountInterest } from '@apps/runway/hooks/useAccountInterest';
@@ -115,6 +116,7 @@ import type { OpenAccount } from '@apps/runway/types';
 import {
   formatSigned,
   getContentsParts,
+  getCardHops,
   getMoveInNeed,
   hasBreakdown,
   getToMoveCents,
@@ -198,6 +200,7 @@ function AccountSheet({
   const bankOwedByCard = useAppSelector(selectBankOwedByCard);
   const cardNameOf = getCardNamer(allCards);
   const cardMoveRows = useAppSelector(selectCardMoveRows);
+  const waitingCardIds = useWaitingCardIds(cardMoveRows, today);
   const allPurchases = useAppSelector(selectAllPurchases);
   const accountPairs = useAppSelector(selectAccountPairs);
   const [openPurchaseId, setOpenPurchaseId] = useState<string | null>(null);
@@ -665,18 +668,13 @@ function AccountSheet({
   const moving = [...waitingRows, ...passingRows];
   const sumOf = (list: readonly { cents: number }[]) =>
     list.reduce((sum, entry) => sum + entry.cents, 0);
-  // A card's money moves from here too, less what a payday transfer already asks for it.
-  const cardHops = (isBacked ? cardMoveRows : []).flatMap((row) => {
-    const asked = sumOf(
-      payHops
-        .filter((hop) => hop.toAccountId === row.toAccountId)
-        .flatMap((hop) => hop.parts)
-        .filter((part) => part.itemId === row.cardId),
-    );
-    return row.fromAccountId === account.id && row.cents > asked
-      ? [{ ...row, cents: row.cents - asked }]
-      : [];
-  });
+  // A card's money moves from here too, for the cards Home asks about.
+  const cardHops = getCardHops(
+    payHops,
+    isBacked ? cardMoveRows : [],
+    account.id,
+    waitingCardIds,
+  );
   const cardHopCents = sumOf(cardHops);
   const movingCents =
     getToMoveCents(payHops, otherMoves, moving) + cardHopCents;

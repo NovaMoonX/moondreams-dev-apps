@@ -16,7 +16,6 @@ import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
 import { getDueCards } from '@apps/runway/engine/cards';
 import { getListedCards } from '@apps/runway/engine/moveTick';
-import { getWaitingCardMoves } from '@apps/runway/hooks/useOpenCardMoves';
 import { selectBalances } from '@apps/runway/store/selectors/billCoverSelectors';
 import { selectCardMovesSaved } from '@apps/runway/store/selectors/cardMoveSelectors';
 import { selectCardMoveRows } from '@apps/runway/store/selectors/waitingMoveSelectors';
@@ -29,7 +28,10 @@ import {
   selectAllCards,
 } from '@apps/runway/store/selectors/runwaySelectors';
 import { getAccountMoveName } from '@apps/runway/utils/accountText';
-import { getOpenCardMoves } from '@apps/runway/utils/cardMoveRecords';
+import {
+  getOpenCardMoves,
+  getWaitingCardMoves,
+} from '@apps/runway/utils/cardMoveRecords';
 import { describeCardDue } from '@apps/runway/utils/cardText';
 
 function MoveRow({

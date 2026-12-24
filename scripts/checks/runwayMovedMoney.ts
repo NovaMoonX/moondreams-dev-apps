@@ -1303,6 +1303,7 @@ const realToday = todayAsUtcDate();
 type Step =
   | { kind: 'tick' }
   | { kind: 'record'; cardId: string; cents: number }
+  | { kind: 'payment'; cardId: string; cents: number }
   | { kind: 'charge'; cardId: string };
 
 function playScreens(
@@ -1380,14 +1381,27 @@ function playScreens(
     charges: ReturnType<typeof charge>[],
     records: CardMoveRecord[],
     notes: Record<string, MoveNote>,
+    payments: { cardId: string; cents: number }[],
   ) => {
     const owed = (cardId: string) =>
       charges
         .filter((entry) => entry.cardId === cardId)
-        .reduce((sum, entry) => sum + entry.amountCents, 0);
+        .reduce((sum, entry) => sum + entry.amountCents, 0) -
+      payments
+        .filter((entry) => entry.cardId === cardId)
+        .reduce((sum, entry) => sum + entry.cents, 0);
     return {
       runway: {
         ...initial,
+        moves: payments.map((entry, at) => ({
+          id: `paid${at}`,
+          kind: 'cardPayment',
+          refId: entry.cardId,
+          reversesMoveId: null,
+          date: paidOn,
+          createdAt: paidOn,
+          payload: { amountCents: entry.cents, covers: null },
+        })),
         items: [
           item('src', 'source'),
           item('pay', 'payLine', 'src'),
@@ -1492,6 +1506,7 @@ function playScreens(
     charges: cardIds.map((id) => charge(id, `old-${id}`, paidOn - DAY)),
     records: [] as CardMoveRecord[],
     notes: {} as Record<string, MoveNote>,
+    payments: [] as { cardId: string; cents: number }[],
   };
   const end = steps.reduce((held, step, at) => {
     if (step.kind === 'charge') {
@@ -1503,7 +1518,16 @@ function playScreens(
         ],
       };
     }
-    const state = build(held.charges, held.records, held.notes);
+    if (step.kind === 'payment') {
+      return {
+        ...held,
+        payments: [
+          ...held.payments,
+          { cardId: step.cardId, cents: step.cents },
+        ],
+      };
+    }
+    const state = build(held.charges, held.records, held.notes, held.payments);
     if (step.kind === 'record') {
       const dueOn = selectCardDueOnByCard(state)[step.cardId];
       assert.ok(dueOn, 'the card is due');
@@ -1546,7 +1570,7 @@ function playScreens(
       },
     };
   }, start);
-  const state = build(end.charges, end.records, end.notes);
+  const state = build(end.charges, end.records, end.notes, end.payments);
   const accounts = selectAccountSharesWaiting(state, realToday).accounts;
   const into = accounts.find((entry) => entry.accountId === 'b');
   assert.ok(into);
@@ -1568,6 +1592,11 @@ const record = (cents: number, cardId = 'v'): Step => ({
   cents,
 });
 const newCharge = (cardId = 'v'): Step => ({ kind: 'charge', cardId });
+const pay = (cents: number, cardId = 'v'): Step => ({
+  kind: 'payment',
+  cardId,
+  cents,
+});
 const DOLLARS = 100;
 
 const SCREEN_CASES: {
@@ -1619,6 +1648,13 @@ const SCREEN_CASES: {
     steps: [record(100 * DOLLARS), TICK, newCharge(), record(100 * DOLLARS)],
     live: [0, [100], 600, 100],
     expired: [0, [400], 0, 400],
+  },
+  {
+    name: 'tick, payment, new charge, record',
+    cardIds: ['v'],
+    steps: [TICK, pay(200 * DOLLARS), newCharge(), record(200 * DOLLARS)],
+    live: [0, [0], 700, 0],
+    expired: [0, [200], 0, 200],
   },
   {
     name: 'two cards on a transfer',

@@ -5555,6 +5555,7 @@ export const ACCOUNT_WORDS = {
   frontToMove: (amount: string) => `${amount} to move`,
   paydayAsks: (amount: string) => `The payday asks ${amount}`,
   waitingMovesTo: (name: string) => `Moves to ${name}`,
+  cardDue: (day: string) => `Due ${day}`,
   firstAndMore: (first: string, more: number) => `${first} and ${more} more`,
   whyWaiting:
     'Money here that is for something kept in another account, until you make the transfer.',

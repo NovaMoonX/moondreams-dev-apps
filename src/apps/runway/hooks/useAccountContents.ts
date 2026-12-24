@@ -1,6 +1,11 @@
 import { useAppSelector } from '@/store';
+import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { formatCents } from '@/utils/moneyUtils';
 import { ACCOUNT_WORDS } from '@apps/runway/constants';
+import { getNextDueOn } from '@apps/runway/engine/cards';
+import { selectCardsWithBankDue } from '@apps/runway/store/selectors/cardStatementSelectors';
+import { useWaitingCardIds } from '@apps/runway/hooks/useOpenCardMoves';
+import { selectCardDueOnByCard } from '@apps/runway/store/selectors/cardMoveSelectors';
 import {
   getAccountBreakdown,
   getHolderById,
@@ -36,6 +41,7 @@ import type { OpenAccount } from '@apps/runway/types';
 import {
   getArrivedCents,
   getBarCents,
+  isCardMoveAsked,
   isOffBar,
   mergeItems,
   splitPassing,
@@ -82,6 +88,9 @@ export function useAccountContents(account: OpenAccount, today: number) {
   const looks = useAppSelector(selectItemLooks);
   const allCards = useAppSelector(selectAllCards);
   const cardMoveRows = useAppSelector(selectCardMoveRows);
+  const waitingCardIds = useWaitingCardIds(cardMoveRows, today);
+  const dueOnByCard = useAppSelector(selectCardDueOnByCard);
+  const bankDueCards = useAppSelector(selectCardsWithBankDue);
   const cardNameOf = getCardNamer(allCards);
   const nameOf = (id: string) =>
     itemNames.find((item) => item.id === id)?.name ?? '';
@@ -364,6 +373,28 @@ export function useAccountContents(account: OpenAccount, today: number) {
           (row) =>
             row.cardId === entry.cardId && row.fromAccountId === own.accountId,
         );
+        const isAsked = isCardMoveAsked(
+          payday?.moves ?? [],
+          own.accountId,
+          entry.cardId,
+          waitingCardIds,
+        );
+        const asked = isAsked ? move : undefined;
+        const getCardDetail = () => {
+          if (asked) {
+            return ACCOUNT_WORDS.waitingMovesTo(
+              accountNameOf(asked.toAccountId),
+            );
+          }
+          const dueDay =
+            bankDueCards.find((card) => card.id === entry.cardId)?.dueDay ??
+            null;
+          const dueOn =
+            dueOnByCard[entry.cardId] ?? getNextDueOn(dueDay, today);
+          return move && dueOn !== null
+            ? ACCOUNT_WORDS.cardDue(formatDateOrdinalUTC(dueOn))
+            : toShortNames(names) || ACCOUNT_WORDS.cardMoneyOther;
+        };
         return {
           id: `card-${entry.cardId}`,
           name: ACCOUNT_WORDS.cardMoney(cardNameOf(entry.cardId)),
@@ -372,10 +403,8 @@ export function useAccountContents(account: OpenAccount, today: number) {
           kind: 'card',
           card: cardOf(entry.cardId),
           parts: entry.parts,
-          code: move?.code ?? null,
-          detail: move
-            ? ACCOUNT_WORDS.waitingMovesTo(accountNameOf(move.toAccountId))
-            : toShortNames(names) || ACCOUNT_WORDS.cardMoneyOther,
+          code: asked?.code ?? null,
+          detail: getCardDetail(),
         };
       }),
       ...waitingWithBar,
