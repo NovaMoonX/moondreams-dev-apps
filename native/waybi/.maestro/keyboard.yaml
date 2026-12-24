@@ -16,8 +16,12 @@ appId: dev.moondreams.waybi
     direction: DOWN
 - tapOn:
     id: screen-field
-- inputText: Grandma's house
-- assertVisible: Grandma's house
+- runFlow:
+    file: ci/type.yaml
+    env:
+      FIELD: screen-field
+      TEXT: "Grandma's house"
+      NAME: screen
 # Tapped with the keyboard still open: it only lands if Save sits above the keys. It opens the sheet.
 - waitForAnimationToEnd:
     timeout: 5000
@@ -47,8 +51,12 @@ appId: dev.moondreams.waybi
 - takeScreenshot: kb-02-sheet
 - tapOn:
     id: sheet-field
-- inputText: Work
-- assertVisible: Work
+- runFlow:
+    file: ci/type.yaml
+    env:
+      FIELD: sheet-field
+      TEXT: "Work"
+      NAME: sheet
 - hideKeyboard
 # Dragged down from its title, the way a person closes it (the same slow drag as sheets.yaml). A quick swipe from the
 # title's middle didn't close it on the emulator (run on #1709).
@@ -69,8 +77,12 @@ appId: dev.moondreams.waybi
     id: open-form
 - tapOn:
     id: form-last
-- inputText: The last one
-- assertVisible: The last one
+- runFlow:
+    file: ci/type.yaml
+    env:
+      FIELD: form-last
+      TEXT: "The last one"
+      NAME: form
 # Tapped with the keyboard still open: Send must sit above the keys.
 - tapOn:
     id: form-submit

@@ -86,6 +86,20 @@ env:
     env:
       STEP: finish
 - openLink: exp+waybi://expo-development-client/?url=http%3A%2F%2F10.0.2.2%3A8081
+# Since the emulator's renderer switch (#1779), this cold start's link has twice left the phone on its home screen
+# with Waybi not open and nothing in its log (the places PRs, Dec 23). If neither Waybi's answer nor the development
+# launcher shows in 60 seconds, the flow takes a second-tap-open-cold-start picture (listed on the PR) and opens it
+# once more, the way a person would tap the icon again.
+- extendedWaitUntil:
+    visible: Your Waybi account was deleted.|Connect
+    timeout: 60000
+    optional: true
+- runFlow:
+    when:
+      notVisible: Your Waybi account was deleted.|Connect
+    commands:
+      - takeScreenshot: second-tap-open-cold-start
+      - openLink: exp+waybi://expo-development-client/?url=http%3A%2F%2F10.0.2.2%3A8081
 - runFlow:
     when:
       visible: Connect
