@@ -12,7 +12,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { LABEL_MAX_SCALE, TAB_BAR, tabBarContentHeight } from '../src/ui/tabBar.ts';
+import { bottomInset, LABEL_MAX_SCALE, TAB_BAR, tabBarContentHeight } from '../src/ui/tabBar.ts';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const APP = path.join(ROOT, 'src/app');
@@ -26,10 +26,18 @@ const contents = (scale) => TAB_BAR.itemPad * 2 + TAB_BAR.icon + TAB_BAR.labelLi
 });
 assert.equal(tabBarContentHeight(0.85), tabBarContentHeight(1), 'a smaller text size keeps the bar at its normal height');
 const layout = fs.readFileSync(path.join(APP, '(tabs)/_layout.tsx'), 'utf8');
-if (!/height:\s*barHeight/.test(layout) || !/tabBarContentHeight\(.*\)\s*\+\s*insets\.bottom/.test(layout))
-  problems.push('(tabs)/_layout.tsx: the tab bar height must be tabBarContentHeight(...) + insets.bottom.');
-if (!/paddingBottom:\s*insets\.bottom\s*\+/.test(layout))
-  problems.push("(tabs)/_layout.tsx: the tab bar's bottom padding must start from insets.bottom.");
+// The bottom room: the largest of the safe-area inset and what Android reports drawn there, never less than the inset,
+// and never the gesture area (owner, Dec 24: labels under the buttons on her OnePlus 12).
+assert.equal(bottomInset(48, null), 48, 'with no readings the bar keeps the safe-area inset');
+assert.equal(bottomInset(48, { navigationBars: 48, tappableElement: 48 }), 48, 'a phone that reports right gets no gap');
+assert.equal(bottomInset(24, { navigationBars: 24, tappableElement: 0 }), 24, 'gesture navigation gets no gap');
+assert.equal(bottomInset(31, { navigationBars: 48, tappableElement: 48 }), 48, 'a short safe-area inset gives way to the bar');
+if (!/bottom\s*=\s*bottomInset\(insets\.bottom,/.test(layout))
+  problems.push('(tabs)/_layout.tsx: the bottom room must be bottomInset(insets.bottom, ...).');
+if (!/height:\s*barHeight/.test(layout) || !/tabBarContentHeight\(.*\)\s*\+\s*bottom;/.test(layout))
+  problems.push('(tabs)/_layout.tsx: the tab bar height must be tabBarContentHeight(...) + bottom.');
+if (!/paddingBottom:\s*bottom\s*\+/.test(layout))
+  problems.push("(tabs)/_layout.tsx: the tab bar's bottom padding must start from the bottom room.");
 if (!/maxFontSizeMultiplier=\{LABEL_MAX_SCALE\}/.test(layout))
   problems.push('(tabs)/_layout.tsx: the tab label must cap its text size at LABEL_MAX_SCALE.');
 
