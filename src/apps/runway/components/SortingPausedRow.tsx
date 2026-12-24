@@ -11,7 +11,7 @@ import { SORTING_WORDS } from '@apps/runway/constants';
 import { setSortingPaused } from '@apps/runway/store/actions/planActions';
 import { selectIsSortingPaused } from '@apps/runway/store/selectors/runwaySelectors';
 
-/** The "Sort new charges later" switch: it writes at once and shows its own failure, so nothing else on the screen is locked. */
+/** The "Place new charges later" switch: it writes at once and shows its own failure, so nothing else on the screen is locked. */
 function SortingPausedRow() {
   const { user } = useAuth();
   const isPaused = useAppSelector(selectIsSortingPaused);

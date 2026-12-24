@@ -201,7 +201,7 @@ export function getAccountMoves(input: AccountMovesInput): AccountMove[] {
             {
               accountId: account.id,
               fromAccountId,
-              byOn: items[0].dueOn,
+              byOn: items[0]?.dueOn ?? input.dayOn,
               pullsCents,
               balanceCents,
               moveCents,

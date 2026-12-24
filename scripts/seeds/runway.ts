@@ -2553,6 +2553,8 @@ async function writeSeedIncome(
     createdAt: addedAt + 3 * DAY_MS,
     confirmedAt: null,
     doneLineIds: [],
+    handDoneLineIds: null,
+    handUndoneLineIds: null,
     moveNotes: null,
     sealed: await sealJson(override, encryption),
   };
@@ -2811,6 +2813,8 @@ async function writeSeedConfirmedDays(
           ? await sealJson(correction, encryption)
           : null,
         doneLineIds: withBills ? [`${dayId}:seed-bill-laptop`] : [],
+        handDoneLineIds: null,
+        handUndoneLineIds: null,
         sealedDay: await sealJson(EMPTY_SEED_OVERRIDE, encryption),
         sealedProposed: await sealJson(proposed, encryption),
         sealedConfirmed: await sealJson(confirmed, encryption),
@@ -2829,6 +2833,8 @@ async function writeSeedConfirmedDays(
       createdAt: confirmedAt,
       confirmedAt,
       doneLineIds: entry.doneLineIds,
+      handDoneLineIds: null,
+      handUndoneLineIds: null,
       moveNotes: null,
       sealed: entry.sealedDay,
     };

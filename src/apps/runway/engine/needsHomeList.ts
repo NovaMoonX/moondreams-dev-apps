@@ -79,7 +79,7 @@ export function findPendingHolds(
   );
 }
 
-/** Whether "Sort new charges later" keeps a charge out of Needs a home (paused, or made before sorting began); the list adds its own exceptions for pairs and lost links. */
+/** Whether "Place new charges later" keeps a charge out of Needs a home (paused, or made before sorting began); the list adds its own exceptions for pairs and lost links. */
 export const isQuietBySorting = (
   purchase: Pick<OpenPurchase, 'amountCents' | 'createdAt'>,
   sorting: SortingState | null,

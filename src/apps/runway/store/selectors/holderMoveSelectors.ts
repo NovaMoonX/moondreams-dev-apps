@@ -33,9 +33,12 @@ const selectHolderTodoState = createSelector(
   ],
   (level, moves, accounts, purchases, records, today) => {
     const bankMoves = getOwnAccountMoves(purchases);
+    // A move an older version ticked a payday with is that payday's, while it is still paired.
     const ticked = new Set(
       purchases.flatMap((purchase) =>
-        (purchase.tickedDayKey ?? null) === null ? [] : [purchase.id],
+        (purchase.tickedDayKey ?? null) === null || !purchase.pairedWithId
+          ? []
+          : [purchase.id],
       ),
     );
     return getHolderMoveTodos({

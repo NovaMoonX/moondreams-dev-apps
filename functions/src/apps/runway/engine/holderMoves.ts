@@ -197,26 +197,6 @@ const toTodo = (candidate: Candidate, reach: Reach | undefined) =>
         : { purchaseIds: [...reach.bank.purchaseIds], date: reach.on },
   }) satisfies HolderMoveTodo;
 
-/** Whether a bank transfer with no code could be the one an unreached move is waiting for (same route, exact amount, within a week of the move), so no payday hop claims it by route alone. */
-export const isAwaitedByTodo = (
-  todos: readonly HolderMoveTodo[],
-  bank: {
-    fromAccountId: string;
-    toAccountId: string;
-    cents: Cents;
-    on: number;
-  },
-): boolean =>
-  todos.some(
-    (todo) =>
-      todo.reached === null &&
-      todo.route.fromAccountId === bank.fromAccountId &&
-      todo.route.toAccountId === bank.toAccountId &&
-      todo.cents === bank.cents &&
-      bank.on >= todo.date &&
-      bank.on - todo.date <= MATCH_DAYS * DAY_MS,
-  );
-
 /** Newest first. Only Link sees a transfer arrive; below it a move drops once both accounts' typed balances are dated on or after it. */
 export function getHolderMoveTodos(input: HolderMoveInput): HolderMoveTodo[] {
   const reversals = new Map(

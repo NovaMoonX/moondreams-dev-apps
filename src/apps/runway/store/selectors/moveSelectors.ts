@@ -1,7 +1,8 @@
-import { createSelector } from '@reduxjs/toolkit';
+import { selectAccountShares } from '@apps/runway/store/selectors/accountShareSelectors';
+import { createSelector, lruMemoize } from '@reduxjs/toolkit';
+import { shallowEqual } from 'react-redux';
 
 import type { RootState } from '@/store';
-import { keepOpenAccountId } from '@apps/runway/engine/accounts';
 import type { ListedDays } from '@apps/runway/engine/depositDays';
 import {
   getDayMoveContext,
@@ -9,13 +10,20 @@ import {
   type DayMovesInput,
 } from '@apps/runway/engine/moveTick';
 import {
+  getDoneLines,
+  getPaydayTransfers,
+  getMovedByLine,
+  getRecordedTicks,
+  type DayTickLists,
+  type PaydayMoves,
+} from '@apps/runway/engine/moveDone';
+import {
   getAccountMoves,
   getMoveWindow,
   type AccountMove,
 } from '@apps/runway/engine/moves';
 import {
-  getPayTransfers,
-  NO_TRANSFERS,
+  toTickRef,
   type PayTransfer,
   type PayTransfersPlan,
 } from '@apps/runway/engine/payTransfers';
@@ -23,6 +31,8 @@ import { selectLedgerOnlyBalances as selectBalances } from '@apps/runway/store/s
 import { selectCardMoveInputs } from '@apps/runway/store/selectors/cardMoveSelectors';
 import { selectBankOwedByCard } from '@apps/runway/store/selectors/cardBankSelectors';
 import { selectCardsWithBankDue } from '@apps/runway/store/selectors/cardStatementSelectors';
+import { selectAllPurchases } from '@apps/runway/store/selectors/emailSelectors';
+import { selectHolderClaimedPurchaseIds } from '@apps/runway/store/selectors/holderMoveSelectors';
 import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import {
   selectAccountPairs,
@@ -31,12 +41,12 @@ import {
   selectEffectiveSplit,
   selectListedDays,
   selectMainAccountId,
+  selectOpenDay,
   selectOpenRoutes,
-  type AccountPairEntry,
 } from '@apps/runway/store/selectors/runwaySelectors';
 import { getAccountMoveName } from '@apps/runway/utils/accountText';
 import { toHopView } from '@apps/runway/utils/moveText';
-import type { Cents, DateOnly } from '@apps/runway/types';
+import type { DateOnly } from '@apps/runway/types';
 
 const selectVersions = (state: RootState) => state.runway.versions;
 const selectMoves = (state: RootState) => state.runway.moves;
@@ -61,7 +71,11 @@ const selectDayKey = (_state: RootState, _today: number, dayKey: string) =>
 
 const NO_MOVES: AccountMove[] = [];
 const NO_TRANSFER_LIST: PayTransfer[] = [];
-const NO_DONE: string[] = [];
+const NO_TICKS: DayTickLists = {
+  doneLineIds: [],
+  handDoneLineIds: [],
+  handUndoneLineIds: [],
+};
 
 /** What every confirmed day's moves are worked out from. */
 const selectDayMovesInput = createSelector(
@@ -130,56 +144,64 @@ export const selectAccountMoves = createSelector(
           cardMoves: context.cardMoves,
         }),
 );
+const getEntryWindow = (
+  listed: ListedDays,
+  entry: ListedDays['confirmed'][number],
+) => getMoveWindow(entry.arrivedOn ?? entry.on, getNextIncomeOn(listed, entry));
+
 const selectSplitOfDay = (state: RootState, _today: number, dayKey: string) =>
   selectEffectiveSplit(state, dayKey);
 
-/** The transfers one confirmed pay asks for, hop by hop with their codes, and what stays in the account it landed in; empty when the day is not confirmed or no account is named. */
+const selectDayWindow = (state: RootState, today: number, dayKey: string) => {
+  const listed = selectListedDays(state, today);
+  const entry = listed.confirmed.find((day) => day.dayKey === dayKey);
+  return entry ? getEntryWindow(listed, entry) : null;
+};
+
+/**
+ * The transfers one confirmed pay asks for, hop by hop with their codes, and what stays in the account it landed in;
+ * empty when the day is not confirmed or no account is named. A hop's amount is what it asked before any matched
+ * transfer reached the bank, so what is left is that less what has been matched to it.
+ */
 export const selectPayTransfers = createSelector(
   [
-    selectAccounts,
-    selectAccountMoves,
-    selectMoveContext,
+    selectDayMovesInput,
+    selectDayWindow,
     selectOpenRoutes,
     selectMainAccountId,
     selectSplitOfDay,
     selectDayKey,
+    selectAccountPairs,
+    selectHolderClaimedPurchaseIds,
+    selectAccountShares,
   ],
   (
-    accounts,
-    moves,
-    context,
+    input,
+    window,
     routes,
     mainAccountId,
     split,
     dayKey,
-  ): PayTransfersPlan => {
-    if (!context || accounts.length === 0) return NO_TRANSFERS;
-    const landingAccountId =
-      keepOpenAccountId(context.payAccountId, accounts) ?? mainAccountId;
-    return getPayTransfers({
+    pairs,
+    claimedIds,
+    shares,
+  ): PayTransfersPlan =>
+    getPaydayTransfers(input, {
       dayKey,
-      accounts,
+      window,
       routes,
-      landingAccountId,
       mainAccountId,
-      moves,
-      windowBillPayFrom: context.windowBillPayFrom,
-      lines: (split?.lines ?? [])
-        .filter((line) => !line.repaysFree)
-        .map((line) => ({
-          itemId: line.itemId,
-          name: line.costName ?? line.name,
-          cents: line.cents,
-        })),
-      freeToSpendCents: split?.freeToSpendCents ?? 0,
+      split,
       accountNameById: Object.fromEntries(
-        accounts.map((account) => [
+        input.accounts.map((account) => [
           account.id,
-          getAccountMoveName(account, accounts),
+          getAccountMoveName(account, input.accounts),
         ]),
       ),
-    });
-  },
+      pairs,
+      claimedIds,
+      shares: shares.accounts,
+    }),
 );
 
 export interface HomeMoves {
@@ -200,153 +222,92 @@ const selectLatestMoves = (state: RootState, today: number) => {
 const selectLatestEnd = (state: RootState, today: number) => {
   const listed = selectListedDays(state, today);
   const latest = listed.confirmed[0];
-  return latest
-    ? getMoveWindow(
-        latest.arrivedOn ?? latest.on,
-        getNextIncomeOn(listed, latest),
-      ).end
-    : null;
+  return latest ? getEntryWindow(listed, latest).end : null;
 };
 
-const selectLatestDone = (state: RootState, today: number) => {
-  const latest = selectLatestConfirmed(state, today);
-  return (
-    state.runway.days.find((day) => day.id === latest?.dayKey)?.doneLineIds ??
-    NO_DONE
-  );
-};
+/** Each confirmed day's transfers with its window, newest first; the same array while none of them changed. */
+const selectPaydayMoves = createSelector(
+  [
+    selectListedDays,
+    (state: RootState, today: number) =>
+      selectListedDays(state, today).confirmed.map((entry) =>
+        selectPayTransfers(state, today, entry.dayKey),
+      ),
+  ],
+  (listed, plans): PaydayMoves[] =>
+    listed.confirmed.map((entry, index) => ({
+      dayKey: entry.dayKey,
+      ...getEntryWindow(listed, entry),
+      hops: plans[index].transfers,
+    })),
+  { memoize: lruMemoize, memoizeOptions: { equalityCheck: shallowEqual } },
+);
 
-export const getDayWindow = (listed: ListedDays, dayKey: string) => {
-  const entry = listed.confirmed.find((day) => day.dayKey === dayKey);
-  return entry
-    ? getMoveWindow(entry.arrivedOn ?? entry.on, getNextIncomeOn(listed, entry))
-    : null;
-};
+const selectMovedByLine = createSelector(
+  [selectAccountPairs, selectPaydayMoves, selectHolderClaimedPurchaseIds],
+  getMovedByLine,
+);
 
-/** What paired moves along a transfer's route have already carried inside its payday's window. */
-export const getMovedCents = (
-  pairs: readonly AccountPairEntry[],
-  window: { start: number; end: number } | null,
-  hop: Pick<PayTransfer, 'fromAccountId' | 'toAccountId'>,
-  exceptId: string | null = null,
-): Cents =>
-  window === null
-    ? 0
-    : pairs
-        .filter(
-          ({ out, into, kind }) =>
-            kind === 'transfer' &&
-            into.id !== exceptId &&
-            into.accountId === hop.toAccountId &&
-            (hop.fromAccountId === null ||
-              out.accountId === hop.fromAccountId) &&
-            into.date >= window.start &&
-            into.date < window.end,
-        )
-        .reduce((sum, { into }) => sum - into.amountCents, 0);
+const selectRecordedTicks = createSelector(
+  [selectAllPurchases],
+  getRecordedTicks,
+);
 
-// Moved in full yet unticked is the person's untick, so the whole amount stands.
-export const getLeftCents = (cents: Cents, movedCents: Cents): Cents =>
-  movedCents < cents ? cents - movedCents : cents;
+export interface DayMoveState {
+  /** The lines of the day's checklist that are done. */
+  done: ReadonlySet<string>;
+  /** The money matched to each transfer, by `toTickRef`. */
+  moved: ReadonlyMap<string, number>;
+}
 
-/** The latest confirmed day's transfers still to do: unticked, and only while the window to the next income day is open. */
+export const selectDayMoveState = createSelector(
+  [
+    (state: RootState, _today: number, dayKey: string) =>
+      selectOpenDay(state, dayKey),
+    selectPayTransfers,
+    selectMovedByLine,
+    selectRecordedTicks,
+    selectDayKey,
+  ],
+  (day, plan, moved, recorded, dayKey): DayMoveState => ({
+    done: getDoneLines({
+      dayKey,
+      lists: day ?? NO_TICKS,
+      hops: plan.transfers,
+      moved,
+      recorded,
+    }),
+    moved,
+  }),
+);
+
+/** The latest confirmed day's transfers still to do, only while the window to the next income day is open. */
 export const selectHomeMoves = createSelector(
   [
     selectLatestConfirmed,
     selectLatestMoves,
     selectLatestEnd,
-    selectLatestDone,
+    (state: RootState, today: number) => {
+      const latest = selectLatestConfirmed(state, today);
+      return latest ? selectDayMoveState(state, today, latest.dayKey) : null;
+    },
     (_state: RootState, today: number) => today,
-    selectListedDays,
-    selectAccountPairs,
   ],
-  (latest, moves, end, done, today, listed, pairs): HomeMoves | null => {
-    if (!latest || end === null || end <= today) return null;
-    const window = getDayWindow(listed, latest.dayKey);
+  (latest, moves, end, state, today): HomeMoves | null => {
+    if (!latest || !state || end === null || end <= today) return null;
     const open = moves
-      .filter((move) => !done.includes(move.lineId))
-      .map((move) => ({
-        ...move,
-        cents: getLeftCents(move.cents, getMovedCents(pairs, window, move)),
-      }));
+      .filter((move) => !state.done.has(move.lineId))
+      .map((move) => {
+        const moved =
+          state.moved.get(toTickRef(latest.dayKey, move.lineId)) ?? 0;
+        return {
+          ...move,
+          cents: moved < move.cents ? move.cents - moved : move.cents,
+        };
+      });
     return open.length === 0 ? null : { dayKey: latest.dayKey, moves: open };
   },
 );
-
-export interface MoveTick {
-  dayKey: string;
-  lineId: string;
-  /** Ticks already on the day, which a tick is added to. */
-  doneIds: readonly string[];
-  isDone: boolean;
-  /** The transfer as it stands, for the note sealed with the tick. */
-  transfer: PayTransfer;
-}
-
-const toTick = (
-  state: RootState,
-  dayKey: string,
-  transfer: PayTransfer,
-): MoveTick => {
-  const doneIds =
-    state.runway.days.find((entry) => entry.id === dayKey)?.doneLineIds ??
-    NO_DONE;
-  return {
-    dayKey,
-    lineId: transfer.lineId,
-    doneIds,
-    isDone: doneIds.includes(transfer.lineId),
-    transfer,
-  };
-};
-
-/** The checklist item that moving money into this account on this date is: the confirmed income day whose transfers include a hop into the account (from `fromAccountId` when it fits) and whose window holds the date. */
-export const selectMoveTick = (
-  state: RootState,
-  today: number,
-  accountId: string,
-  on: number,
-  fromAccountId: string | null = null,
-): MoveTick | null => {
-  const listed = selectListedDays(state, today);
-  const found = listed.confirmed.flatMap((entry) => {
-    const { start, end } = getMoveWindow(
-      entry.arrivedOn ?? entry.on,
-      getNextIncomeOn(listed, entry),
-    );
-    if (on < start || on >= end) return [];
-    const hops = selectPayTransfers(state, today, entry.dayKey).transfers;
-    const hop =
-      hops.find(
-        (candidate) =>
-          candidate.toAccountId === accountId &&
-          candidate.fromAccountId === fromAccountId,
-      ) ??
-      hops.find(
-        (candidate) =>
-          candidate.toAccountId === accountId &&
-          (fromAccountId === null || candidate.fromAccountId === null),
-      );
-    return hop ? [toTick(state, entry.dayKey, hop)] : [];
-  });
-  return found[0] ?? null;
-};
-
-/** The checklist item a transfer code names, among the confirmed days loaded; the newest day first. */
-export const selectCodeTick = (
-  state: RootState,
-  today: number,
-  codes: readonly string[],
-): MoveTick | null =>
-  selectListedDays(state, today)
-    .confirmed.flatMap((entry) =>
-      selectPayTransfers(state, today, entry.dayKey)
-        .transfers.filter(
-          (hop) => hop.code !== null && codes.includes(hop.code),
-        )
-        .map((hop) => toTick(state, entry.dayKey, hop)),
-    )
-    .at(0) ?? null;
 
 export interface CodeHit {
   code: string;

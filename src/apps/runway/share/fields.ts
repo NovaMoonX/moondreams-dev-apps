@@ -295,6 +295,8 @@ const INCOME_DAY_DOC_FIELDS = {
   createdAt: 'never',
   confirmedAt: 'never',
   doneLineIds: 'never',
+  handDoneLineIds: 'never',
+  handUndoneLineIds: 'never',
   moveNotes: 'never',
   sealed: 'never',
 } satisfies Record<keyof IncomeDayDoc, ShareDecision>;
@@ -1218,7 +1220,8 @@ export const SHARE_FIELDS = {
 
 /** Exported types that are not stored, so have no fields to decide. */
 export const NOT_STORED: Record<string, string> = {
-  RefillMarkPatch: 'a change to the kept refillMarks, built on the device and merged into the plan',
+  RefillMarkPatch:
+    'a change to the kept refillMarks, built on the device and merged into the plan',
   MatchBrand: 'opened view of the logo and website kept in MatchSealed',
   OpenPlan: 'decrypted view of PlanDoc',
   OpenAccount: 'decrypted view of AccountDoc',

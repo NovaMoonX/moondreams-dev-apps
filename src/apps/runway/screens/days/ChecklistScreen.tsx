@@ -57,22 +57,20 @@ import {
   markBillsPaid,
   PartlyMarkedError,
   setLinesDone,
+  type DayTickLines,
   undoBillsPaid,
 } from '@apps/runway/store/actions/moveActions';
 import {
-  getDayWindow,
-  getLeftCents,
-  getMovedCents,
   selectAccountMoves,
   selectPayTransfers,
+  selectDayMoveState,
 } from '@apps/runway/store/selectors/moveSelectors';
+import { toTickRef } from '@apps/runway/engine/payTransfers';
 import {
   selectAccounts,
-  selectAccountPairs,
   selectBillPayments,
   selectCostPayments,
   selectHorizonItems,
-  selectListedDays,
   selectOpenDay,
   selectOpenRoutes,
   selectStance,
@@ -498,14 +496,20 @@ function ChecklistScreen({ day, lines }: ChecklistScreenProps) {
   const emojiOf = useRecordedEmojiResolver();
   const payments = useAppSelector((state) => selectBillPayments(state, today));
   const openDay = useAppSelector((state) => selectOpenDay(state, day.dayKey));
-  const doneIds = openDay?.doneLineIds ?? [];
   const moves = useAppSelector((state) => state.runway.moves);
   const selfPaying = useAppSelector((state) =>
     selectSelfPayingBills(state, today),
   );
   const [isMarkingAll, setIsMarkingAll] = useState(false);
   const isMarkingRef = useRef(false);
-  const done = new Set(doneIds);
+  const { done, moved: movedByLine } = useAppSelector((state) =>
+    selectDayMoveState(state, today, day.dayKey),
+  );
+  const tickLists = {
+    doneLineIds: openDay?.doneLineIds ?? [],
+    handDoneLineIds: openDay?.handDoneLineIds ?? [],
+    handUndoneLineIds: openDay?.handUndoneLineIds ?? [],
+  };
 
   const billIds = new Set(
     items.filter((item) => item.kind === 'bill').map((item) => item.id),
@@ -542,26 +546,24 @@ function ChecklistScreen({ day, lines }: ChecklistScreenProps) {
   );
   const { openRoutes } = useRunwayUrlState();
   const notes = openDay?.moveNotes ?? {};
-  const pairs = useAppSelector(selectAccountPairs);
-  const listed = useAppSelector((state) => selectListedDays(state, today));
-  const moveWindow = getDayWindow(listed, day.dayKey);
   const liveIds = new Set(plan.transfers.map((transfer) => transfer.lineId));
   const hopRows = [
     ...plan.transfers.map((transfer) => {
       const isDone = done.has(transfer.lineId);
-      const cents = isDone
-        ? transfer.cents
-        : getLeftCents(
-            transfer.cents,
-            getMovedCents(pairs, moveWindow, transfer),
-          );
+      const moved =
+        movedByLine.get(toTickRef(day.dayKey, transfer.lineId)) ?? 0;
+      // Moved in full but left unticked by the person: the row keeps its amount and says it has moved.
+      const cents =
+        isDone || moved >= transfer.cents
+          ? transfer.cents
+          : transfer.cents - moved;
       return {
         view:
           isDone && notes[transfer.lineId]
             ? toNoteView(transfer.lineId, notes[transfer.lineId])
             : toHopView({ ...transfer, cents }, accounts),
         toAccountId: transfer.toAccountId,
-        movedCents: transfer.cents - cents,
+        movedCents: isDone ? 0 : Math.min(moved, transfer.cents),
       };
     }),
     ...Object.entries(notes)
@@ -623,7 +625,7 @@ function ChecklistScreen({ day, lines }: ChecklistScreenProps) {
   const hasCosts = dueCostRows.length > 0;
   const namesBills = hasCosts || accountMoves.length > 0;
 
-  if (rows.length === 0 && costRows.length === 0 && accountMoves.length === 0)
+  if (rows.length === 0 && costRows.length === 0 && hopRows.length === 0)
     return null;
 
   const markAll = async () => {
@@ -658,7 +660,7 @@ function ChecklistScreen({ day, lines }: ChecklistScreenProps) {
         : PAID_AMOUNT_WORDS.leftForTick(
             varying.map((row) => getLineTitle(row.line)),
           );
-    const dayLines = { dayId: day.dayKey, lineIds };
+    const dayLines = { dayId: day.dayKey, lineIds, stood: tickLists };
     if (varyingNote && unpaid.length === 0 && lineIds.length === 0) {
       addToast({ title: varyingNote, type: 'info' });
       return;
@@ -750,7 +752,7 @@ function ChecklistScreen({ day, lines }: ChecklistScreenProps) {
 
   const undoAll = async (
     written: Awaited<ReturnType<typeof markBillsPaid>>,
-    dayLines: { dayId: string; lineIds: readonly string[] },
+    dayLines: DayTickLines,
   ) => {
     if (!user) return;
     try {
@@ -784,7 +786,7 @@ function ChecklistScreen({ day, lines }: ChecklistScreenProps) {
         day.dayKey,
         lineIds,
         isDone,
-        doneIds,
+        tickLists,
         isDone
           ? toMoveNotes(
               plan.transfers.filter((transfer) =>

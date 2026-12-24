@@ -53,10 +53,6 @@ import {
   isMarkedMove,
   selectNeedsHomeSections,
 } from '@apps/runway/store/selectors/runwaySelectors';
-import {
-  getLeftCents,
-  getMovedCents,
-} from '../../src/apps/runway/store/selectors/moveSelectors';
 import { getUndoWrite } from '@apps/runway/utils/purchaseUndo';
 import type { RootState } from '@/store';
 import type { OpenPlan, OpenPurchase } from '@apps/runway/types';
@@ -1116,20 +1112,6 @@ const spent = performance.now() - startedAt;
 assert.equal(manySections.moves.length, 300);
 assert.equal(manySections.charges.length, 700);
 assert.ok(spent < 1_000, `1,000-charge Needs a home took ${spent}ms`);
-const hop = { fromAccountId: 'a', toAccountId: 'b' };
-const paired = (id: string, cents: number) => ({
-  kind: 'transfer' as const,
-  out: charge(`out-${id}`),
-  into: charge(id, { accountId: 'b', amountCents: -cents, date: 5 }),
-});
-const carried = getMovedCents([paired('x', 25000)], { start: 0, end: 10 }, hop);
-assert.equal(carried, 25000);
-assert.equal(getLeftCents(77299, carried), 52299);
-assert.equal(getLeftCents(77299, 77299), 77299);
-assert.equal(
-  getMovedCents([paired('x', 25000)], { start: 6, end: 10 }, hop),
-  0,
-);
 assert.equal(
   isMarkedMove(charge('m', { needsHome: false, lines: [], source: 'link' })),
   true,

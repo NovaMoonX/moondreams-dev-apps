@@ -2152,7 +2152,7 @@ export const HOME_CARD_WORDS = {
     names.length === 0 ? 'See what came in' : nameList(names),
   doneEyebrow: 'Done for you',
   doneTitle: (count: number) =>
-    count === 1 ? 'Sorted 1 thing' : `Sorted ${count} things`,
+    count === 1 ? 'Did 1 thing for you' : `Did ${count} things for you`,
   doneLine: 'Have a look, or undo any of it',
   accountEyebrow: 'Your accounts',
   unkeptTitle: (count: number) =>
@@ -4533,7 +4533,7 @@ export const SPEND_FILTER_WORDS = {
   cards: 'Cards',
   accounts: 'Accounts',
   where: 'Envelope',
-  needsHome: 'Not sorted yet',
+  needsHome: 'Not placed yet',
   freeToSpend: 'Free to Spend',
   amount: 'Amount',
   amountLabel: 'Amount range',
@@ -5303,7 +5303,7 @@ export const SETTINGS_WORDS = {
   history: 'History',
   historySub: 'Every change to your plan',
   doneForYou: 'Done for you',
-  doneForYouSub: 'What Runway sorted on its own',
+  doneForYouSub: 'What Runway did on its own',
   hideOnOpen: 'Hide amounts when Runway opens',
   hideOnOpenSub: 'On this device',
 };
@@ -6392,7 +6392,7 @@ export const CARD_FEE_WORDS = {
 
 export const SORTING_WORDS = {
   caption: 'Needs a home',
-  label: 'Sort new charges later',
+  label: 'Place new charges later',
   help: 'Bank charges skip Needs a home. Money in and moves still ask.',
   saveFailed: 'That did not save. Nothing was changed.',
 } as const;
@@ -6454,7 +6454,7 @@ export const NEEDS_HOME_WORDS = {
   countedChip: 'Counted in Free to Spend',
   intro:
     'Each one already counts against Free to Spend. An envelope just makes its number exact.',
-  empty: 'All sorted',
+  empty: 'All placed',
   loading: 'Getting your purchases.',
   newArrivals: (count: number) =>
     `Show ${count} new ${count === 1 ? 'purchase' : 'purchases'}`,
@@ -6599,17 +6599,17 @@ export const PLACE_WORDS = {
   allPlaced: 'All placed',
   allPlacedSub: (count: number) =>
     count === 1
-      ? 'It’s sorted.'
+      ? 'It’s placed.'
       : count === 2
-        ? 'Both purchases are sorted.'
-        : `All ${count} purchases are sorted.`,
+        ? 'Both purchases are placed.'
+        : `All ${count} purchases are placed.`,
   stillWaiting: (count: number) => `${count} still waiting`,
   stillWaitingSub: 'Each one stays in Free to Spend until you place it.',
   stillWaitingAnySub: 'They’ll be here when you want to place them.',
   otherLeft: (count: number) =>
     `${count} ${count === 1 ? 'transfer or deposit' : 'transfers and deposits'} left to check.`,
   seeRest: 'See the rest',
-  gone: 'This one is already sorted.',
+  gone: 'This one is already placed.',
   nextOne: 'Next one',
   done: 'Done',
   cardPlace: (count: number) =>
@@ -6705,6 +6705,7 @@ export const PAIR_WORDS = {
   moneyOut: 'Money out',
   moneyIn: 'Money in',
   cardPayment: 'Card payment',
+  longWaitingTitle: 'Waiting over 3 days',
   waitingTitle: 'Waiting to pair',
   pairedTitle: 'Paired',
   waitingCardPayment: 'Your bank calls this a card payment',
@@ -7349,11 +7350,11 @@ export const PLAN_SELECT_WORDS = {
 export const DONE_FOR_YOU_WORDS = {
   title: 'Done for you',
   summary: (count: number) =>
-    count === 1 ? 'Sorted 1 thing' : `Sorted ${count} things`,
+    count === 1 ? 'Did 1 thing for you' : `Did ${count} things for you`,
   view: 'View',
   empty: 'Nothing done for you yet',
   emptyBody:
-    'When Runway sorts or matches something on its own, it shows here for 30 days.',
+    'When Runway places or matches something on its own, it shows here for 30 days.',
   undo: 'Undo',
   undone: 'Undone',
   today: 'Today',
