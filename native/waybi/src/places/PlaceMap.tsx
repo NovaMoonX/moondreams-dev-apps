@@ -10,7 +10,12 @@ import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { useCSSVariable } from 'uniwind';
 
-import { COPYRIGHT_URL, MAP_CREDIT, useMapStyle } from '@/map/style';
+import {
+  COPYRIGHT_URL,
+  FIRST_LABEL_LAYER,
+  MAP_CREDIT,
+  useMapStyle,
+} from '@/map/style';
 
 import type { Spot } from './placeModel';
 
@@ -24,7 +29,7 @@ const METERS_PER_PIXEL_Z0 = 78_271.517;
 const FILL = 0.6;
 
 /** A ring of points `meters` from a centre, as a GeoJSON polygon. */
-function circlePolygon(center: Spot, meters: number): GeoJSON.Feature {
+export function circlePolygon(center: Spot, meters: number): GeoJSON.Feature {
   const lat = (center.lat * Math.PI) / 180;
   const lng = (center.lng * Math.PI) / 180;
   const angular = meters / EARTH_RADIUS_M;
@@ -170,11 +175,13 @@ export function PlaceMap({
         <GeoJSONSource id='place-ring' data={ring}>
           <Layer
             type='fill'
+            beforeId={FIRST_LABEL_LAYER}
             id='place-ring-fill'
             paint={{ 'fill-color': primary, 'fill-opacity': 0.16 }}
           />
           <Layer
             type='line'
+            beforeId={FIRST_LABEL_LAYER}
             id='place-ring-line'
             paint={{ 'line-color': primary, 'line-width': 2.5 }}
           />
