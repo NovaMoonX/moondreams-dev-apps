@@ -29,7 +29,7 @@ Questions for the owner that can wait. Each lane adds its own here and on its ta
 - **Store screenshots are marketing frames**: one benefit and a short caption per frame on Waybi's plum, eight frames with what sets Waybi apart in the first three, key parts lifted off the screen rather than outlined.
 - **Places can be added to circles**: everyone there can use them and set alerts; leaving a circle asks whether to leave your places or take them; search goes through our server; a slider with labeled stops sets the size; nobody sees a new place until it's added to a circle; anyone still in a circle can change places left with it; each circle place has a switch to stop others hearing when you're there; deleting an account asks the same leave-or-take choice.
 - **Address search uses Geoapify, not Google**, because Google's terms don't allow its results on Waybi's own map.
-- **The Nothing level is explained by its benefit** wherever it appears: you still see where your family or friends are without sharing your own location.
+- **The Hidden level (stored as `nothing`, named Hidden on Dec 22) is explained by its benefit** wherever it appears: you still see where your family or friends are without sharing your own location.
 - **Builds run on GitHub's free machines**, with Expo's cloud as the backup, an `ota` label and an account-wide build guard; a trial of five release builds first (#1668).
 - **The tagline is "Location sharing that feels right."**, and the web page's subheadline names private circles, your dot, arrive and leave notes, and breaks.
 - **Firestore daily backups on, kept 14 days; Delete account keeps the shared Moondreams Dev sign-in; PR test builds only with the `eas-build` label** (#1660, #1664).

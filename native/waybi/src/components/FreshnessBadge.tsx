@@ -6,8 +6,7 @@ type Props = { freshness: Freshness; spotMs: number | null; nowMs: number };
 
 /**
  * The right-hand end of a person's row: the spot's age (amber once it's getting old), and **Break** with no dot while
- * they take one. A green dot and **Live** are kept for the Live sharing level, which nobody is on yet
- * (`src/data/freshness.ts`).
+ * they take one. A green dot and **Live** are only for a Live sharer whose updates keep coming (`src/live/liveDot.ts`).
  */
 export function FreshnessBadge({ freshness, spotMs, nowMs }: Props) {
   if (freshness === 'live') {

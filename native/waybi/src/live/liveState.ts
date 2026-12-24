@@ -89,3 +89,43 @@ export function nextLiveChangeAtMs({
   ].filter((at): at is number => at !== null && at > nowMs);
   return times.length === 0 ? null : Math.min(...times);
 }
+
+/** How long one call keeps Live on; the app renews it well before then, so a closed app stops sending soon after. */
+export const LIVE_LEASE_MS = 10 * 60 * 1000;
+/** How often the app renews a lease that is still wanted. */
+export const LIVE_RENEW_MS = 4 * 60 * 1000;
+
+export type LiveCall = {
+  mode: 'OFF' | 'ON' | 'SLOWED';
+  untilMs: number;
+  pausedReason: 'battery' | 'saver' | null;
+};
+
+/**
+ * What to tell tracking now: Live on, slowed or off, and until when. The lease ends at the next time Live may switch by
+ * itself (a break, a Go Live or a one-to-one share ending), or after LIVE_LEASE_MS, whichever is first, so a phone that
+ * stops hearing from the app turns Live off on its own.
+ */
+export function planLiveCall(inputs: LiveInputs): { state: LiveState; call: LiveCall } {
+  const state = readLiveState(inputs);
+  const next = nextLiveChangeAtMs(inputs);
+  const lease = inputs.nowMs + LIVE_LEASE_MS;
+  const untilMs = next === null ? lease : Math.min(next, lease);
+  if (state.kind === 'off') return { state, call: { mode: 'OFF', untilMs: inputs.nowMs, pausedReason: null } };
+  if (state.kind === 'slowed') return { state, call: { mode: 'SLOWED', untilMs, pausedReason: state.reason } };
+  return { state, call: { mode: 'ON', untilMs, pausedReason: null } };
+}
+
+/** When the app should look again: at the next switch, or to renew the lease, whichever is first. */
+export function nextLookAtMs(inputs: LiveInputs): number {
+  const next = nextLiveChangeAtMs(inputs);
+  const renew = inputs.nowMs + LIVE_RENEW_MS;
+  return next === null ? renew : Math.min(next, renew);
+}
+
+/** Whether a new call changes anything tracking already has: another mode or reason, or a lease to renew. */
+export const callChanged = (before: LiveCall | null, after: LiveCall) =>
+  before === null ||
+  before.mode !== after.mode ||
+  before.pausedReason !== after.pausedReason ||
+  (after.mode !== 'OFF' && after.untilMs !== before.untilMs);

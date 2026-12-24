@@ -5,8 +5,8 @@
 //
 // Live is only for someone on the Live sharing level, and only while their updates keep arriving; everyone else
 // shows their spot's age, however new it is (owner, Dec 21: https://claude.ai/artifact/JmKRt5ZhEu1kMZgRqb3313).
-// That level doesn't exist yet (today's `live` value in `SharingLevel` is the one people see as "On the map"), so
-// every caller passes `isLiveLevel: false` until it does.
+// The map works out Live from the Live record itself (`src/live/liveDot.ts`, 15 seconds moving, 90 still) and passes
+// `isLiveLevel: false` here for the age; other screens still pass false until they read that record.
 
 /** Whether the person shares at the Live level (none can yet, so always false for now). */
 export type LiveLevel = { isLiveLevel: boolean };

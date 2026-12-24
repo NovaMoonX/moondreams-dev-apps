@@ -33,6 +33,25 @@ Each line names what to do and what should happen. A line that the Maestro flows
 - [ ] **Clear the test data:** asks first; **Clear** empties the counters and says "Cleared the test data".
 - [ ] **Swipe Waybi away, then restart the phone:** tracking comes back on its own.
 
+## Location and notifications
+
+- [ ] **Location ask, then each refusal** (Maestro `location-ask.yaml`): **Don't allow**, **While using the app** and **Allow all the time** each land where the flow expects, and the last goes on to the notifications ask.
+- [ ] **Turn the phone's Location switch off with Waybi open in the background, then open it** (a device check, `.maestro/device/location-phone-switch.yaml`): the blocking screen says location is off for the whole phone, **Turn on location** opens the phone's location page, and switching it back on goes on by itself with tracking running again.
+- [ ] **On the blocking screen, Your account:** opens your account, **Sign out** works, and Back returns to the blocking screen.
+- [ ] **A friend watching you** while you turn location off: they read why your spot stopped, and it still says so after the tracker's next upload.
+- [ ] **Notifications ask after the location ask:** it shows once, and **Not now** keeps it away after reopening Waybi.
+## Units and words on every screen
+
+- [ ] **Distances:** miles by default, kilometres when chosen in settings; close by, the smaller unit (feet, or metres in km mode). Minutes read "min", never a bare number or "m" (owner, Dec 22: "Is this 20 minutes or 20 miles? ... Design should've caught this").
+
+## Added in 0.1.4
+
+- [ ] **Bottom tabs on your OnePlus 12 and on the Galaxy Fold 8, folded and unfolded:** **Map** and **Sharing** sit fully above the phone's buttons or gesture bar, with large text too (#1761).
+- [ ] **Start a circle:** the invite code shows on the ready screen at once, or "Making your code…" for a moment, never an empty box (#1762).
+- [ ] **Your account:** Google's and Apple's logos and the phone icon show beside each way to sign in (#1657).
+- [ ] **Delete account on a test account:** **Your account**, **Delete account**, **Delete my account** shows the day it runs and **Cancel deletion**; cancelling brings everything back; on the day, the phone signs out with "Your Waybi account was deleted." (#1660; CI runs the closed-app case on every Waybi PR).
+- [ ] **Fresh install:** the welcome and the four intro pages draw from the shared pictures, nothing overlapping or cut off (#1663).
+
 ## After it's out
 
 - [ ] **Play's internal testing** shows the new version and it updates over the old one, keeping you signed in and the tracking counters.

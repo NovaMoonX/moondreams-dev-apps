@@ -1,10 +1,20 @@
+import { generateUuid } from '@/utils/idUtils';
+import { reportFallback } from '@/lib/fallbacks/fallbacks';
+
 export type TurnLogKind =
+  /** A sitting began or ended, naming the tab. */
+  | 'session'
+  /** What the conversation's own state became (listening, a window, a lock, the microphone given to another tab, what the screen shows). */
+  | 'state'
+  /** Words the recognizer still had in progress, a few a second at most. */
+  | 'partial'
   /** Words the recognizer finished, with its guesses. */
   | 'heard'
   /** What a heard phrase became, or why it became nothing. */
   | 'routed'
   /** A question sent to the assistant. */
   | 'request'
+  | 'context'
   | 'latency'
   | 'note'
   /** The assistant's whole reply as the server returned it. */
@@ -15,7 +25,9 @@ export type TurnLogKind =
   | 'done'
   | 'held'
   | 'failed'
-  | 'error';
+  | 'error'
+  /** What the browser said about listening (an error's raw code, a permission change). */
+  | 'browser';
 
 export type TurnLogValue =
   | string
@@ -34,25 +46,42 @@ export interface TurnLogEntry {
   data: TurnLogData | null;
 }
 
-const KEPT = 300;
+const KEPT = 2000;
 const MAX_TEXT_CHARS = 1200;
+const MAX_CHARS_BY_KIND: Partial<Record<TurnLogKind, number>> = {
+  context: 40_000,
+};
 const KEY = 'speech:turn-log';
 const OWNER_KEY = 'speech:turn-log-owner';
+const DROPPED_KEY = 'speech:turn-log-dropped';
+const TAB_KEY = 'speech:tab-id';
 
-const KINDS: TurnLogKind[] = [
-  'heard',
-  'routed',
-  'request',
-  'latency',
-  'note',
-  'reply',
-  'spoken',
-  'action',
-  'done',
-  'held',
-  'failed',
-  'error',
-];
+const KIND_NOTES: Record<TurnLogKind, string> = {
+  session: 'a sitting began or ended',
+  state: 'how the conversation or screen changed',
+  partial: 'words still being heard',
+  heard: 'a finished phrase',
+  routed: 'what became of it',
+  request: 'a question sent to the assistant',
+  context: 'what the assistant was given',
+  latency: 'how long it took',
+  note: 'a side note',
+  reply: 'the assistant’s whole answer',
+  spoken: 'a line said aloud',
+  action: 'something done',
+  done: 'the end of an answer',
+  held: 'stopped by a limit',
+  failed: 'did not work',
+  error: 'went wrong',
+  browser: 'what the browser reported',
+};
+
+const KINDS = Object.keys(KIND_NOTES) as TurnLogKind[];
+
+/** One line saying what each kind of event is, for a log read away from the app. */
+export const TURN_LOG_LEGEND = `Kinds: ${Object.entries(KIND_NOTES)
+  .map(([kind, note]) => `${kind} = ${note}`)
+  .join('; ')}`;
 
 const isEntry = (value: unknown): value is TurnLogEntry => {
   if (typeof value !== 'object' || value === null) return false;
@@ -76,31 +105,102 @@ const readKept = (): TurnLogEntry[] => {
   }
 };
 
+const reportPageOnly = (stage: string, error: unknown) =>
+  reportFallback({
+    key: 'turn-log-page-only',
+    feature: 'Conversation log',
+    wanted: "keeping the log in this tab's storage",
+    used: 'this page only, so a reload loses it',
+    reason: "the browser refused this tab's storage",
+    cause: {
+      stage,
+      detail:
+        error instanceof Error
+          ? `${error.name}: ${error.message}`
+          : String(error),
+    },
+  });
+
+const readDropped = () => {
+  try {
+    const dropped = Number(window.sessionStorage.getItem(DROPPED_KEY) ?? '0');
+    return Number.isFinite(dropped) && dropped > 0 ? dropped : 0;
+  } catch (error) {
+    reportPageOnly('reading the count of events let go', error);
+    return 0;
+  }
+};
+
+const tab = { id: null as string | null };
+
+const readTabId = () => {
+  if (tab.id !== null) return tab.id;
+  try {
+    const kept = window.sessionStorage.getItem(TAB_KEY);
+    tab.id = kept ?? generateUuid().slice(0, 8);
+    if (kept === null) window.sessionStorage.setItem(TAB_KEY, tab.id);
+  } catch (error) {
+    reportPageOnly("reading this tab's id", error);
+    tab.id = generateUuid().slice(0, 8);
+  }
+  return tab.id;
+};
+
 const store = {
   entries: typeof window === 'undefined' ? [] : readKept(),
+  dropped: typeof window === 'undefined' ? 0 : readDropped(),
   isRecording: false,
   listeners: new Set<() => void>(),
 };
 
-const save = () => {
+const writeKept = (entries: TurnLogEntry[], dropped: number) => {
+  window.sessionStorage.setItem(KEY, JSON.stringify(entries));
+  window.sessionStorage.setItem(DROPPED_KEY, String(dropped));
+};
+
+const dropOldest = (count: number) => {
+  store.dropped += Math.min(count, store.entries.length);
+  store.entries = store.entries.slice(count);
+};
+
+const isStorageFull = (error: unknown) =>
+  error instanceof DOMException &&
+  (error.name === 'QuotaExceededError' ||
+    error.name === 'NS_ERROR_DOM_QUOTA_REACHED');
+
+// A full storage keeps only the newest events that fit, so a reload still shows the latest; this page keeps them all.
+const saveFrom = (from: number): void => {
   try {
-    window.sessionStorage.setItem(KEY, JSON.stringify(store.entries));
-  } catch {
-    // Kept for this page only, so a reload loses it.
+    writeKept(store.entries.slice(from), store.dropped + from);
+  } catch (error) {
+    if (!isStorageFull(error)) {
+      reportPageOnly('saving the log', error);
+      return;
+    }
+    if (from >= store.entries.length) {
+      window.sessionStorage.removeItem(KEY);
+      return;
+    }
+    saveFrom(from + Math.ceil((store.entries.length - from) / 4));
   }
+};
+
+const save = () => {
+  if (typeof window === 'undefined') return;
+  saveFrom(0);
 };
 
 const notify = () => store.listeners.forEach((listener) => listener());
 
-const clip = (text: string) =>
-  text.length > MAX_TEXT_CHARS ? `${text.slice(0, MAX_TEXT_CHARS)}…` : text;
+const clip = (text: string, max: number) =>
+  text.length > max ? `${text.slice(0, max)}…` : text;
 
-const clipValue = (value: TurnLogValue): TurnLogValue => {
-  if (typeof value === 'string') return clip(value);
-  if (Array.isArray(value)) return value.map(clipValue);
+const clipValue = (value: TurnLogValue, max: number): TurnLogValue => {
+  if (typeof value === 'string') return clip(value, max);
+  if (Array.isArray(value)) return value.map((inner) => clipValue(inner, max));
   if (value !== null && typeof value === 'object') {
     return Object.fromEntries(
-      Object.entries(value).map(([key, inner]) => [key, clipValue(inner)]),
+      Object.entries(value).map(([key, inner]) => [key, clipValue(inner, max)]),
     );
   }
   return value;
@@ -118,28 +218,51 @@ export const recordTurn = (
   data: TurnLogData | null = null,
 ) => {
   if (!store.isRecording) return;
+  const max = MAX_CHARS_BY_KIND[kind] ?? MAX_TEXT_CHARS;
   const entry: TurnLogEntry = {
     at: Date.now(),
     kind,
-    text: clip(text),
-    data: data === null ? null : (clipValue(data) as TurnLogData),
+    text: clip(text, max),
+    data: data === null ? null : (clipValue(data, max) as TurnLogData),
   };
-  store.entries = [...store.entries, entry].slice(-KEPT);
+  store.entries = [...store.entries, entry];
+  if (store.entries.length > KEPT) dropOldest(store.entries.length - KEPT);
   save();
   notify();
 };
 
+/** Marks the start or end of a sitting (one screen's use of the conversation in this tab), so a log that spans several reads in parts. */
+export const recordTurnSession = (
+  text: string,
+  data: TurnLogData | null = null,
+) => recordTurn('session', text, { tab: readTabId(), ...data });
+
 export const clearTurnLog = () => {
   store.entries = [];
+  store.dropped = 0;
   save();
   notify();
+};
+
+const claimed: { owner: string | null | undefined } = { owner: undefined };
+
+const isStoredOwner = (uid: string | null) => {
+  try {
+    return window.sessionStorage.getItem(OWNER_KEY) === uid;
+  } catch (error) {
+    reportPageOnly('reading whose log this tab holds', error);
+    // A page with no storage started its log empty, so its first claim owns it.
+    return claimed.owner === undefined;
+  }
 };
 
 /** Keeps the log for one signed-in person: a different one, or nobody, starts it empty (the log holds what someone said and what was done for them). */
 export const claimTurnLog = (uid: string | null) => {
+  if (claimed.owner === uid) return;
+  const isSameOwner = isStoredOwner(uid);
+  claimed.owner = uid;
+  if (isSameOwner) return;
   try {
-    const owner = window.sessionStorage.getItem(OWNER_KEY);
-    if (owner === uid) return;
     if (uid === null) window.sessionStorage.removeItem(OWNER_KEY);
     else window.sessionStorage.setItem(OWNER_KEY, uid);
   } catch {
@@ -156,13 +279,21 @@ export const subscribeTurnLog = (listener: () => void) => {
   };
 };
 
-/** The last 300 events, oldest first, kept across a reload; a new array each time the log changes. */
+/** The last 2000 events, oldest first, kept across a reload; a new array each time the log changes. */
 export const readTurnLog = () => store.entries;
 
+/** This tab's short id, the same across a reload, so logs from two tabs open at once tell apart. */
+export const readTurnLogTab = () =>
+  typeof window === 'undefined' ? '' : readTabId();
+
+/** How many of the oldest events were let go to stay under the cap or the browser's storage. */
+export const readTurnLogDropped = () => store.dropped;
+
 const formatClock = (ms: number) => {
-  const seconds = Math.max(0, Math.round(ms / 1000));
-  const minutes = Math.floor(seconds / 60);
-  return `${String(minutes).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
+  const tenths = Math.max(0, Math.round(ms / 100));
+  const minutes = Math.floor(tenths / 600);
+  const seconds = ((tenths % 600) / 10).toFixed(1);
+  return `${String(minutes).padStart(2, '0')}:${seconds.padStart(4, '0')}`;
 };
 
 const formatValue = (value: TurnLogValue): string => {
@@ -183,19 +314,26 @@ const formatData = (data: TurnLogData | null) =>
         .map(([key, value]) => `${key}: ${formatValue(value)}`)
         .join(', ')}]`;
 
-/** The log as plain text to paste: the `header` lines, then the events grouped by phrase heard (each `heard` starts a turn), one line per event with its time as mm:ss from the first event. */
+/** The log as plain text to paste, in turns that each start at a phrase heard. */
 export const formatTurnLog = (
   entries: TurnLogEntry[],
   header: string[] = [],
 ) => {
   const first = entries[0]?.at ?? 0;
+  const turnAt = new Map(
+    entries
+      .flatMap((entry, index) => (entry.kind === 'heard' ? [index] : []))
+      .map((index, count) => [index, count + 1]),
+  );
   const lines = entries.flatMap((entry, index) => {
     const turnLabel =
-      entry.kind === 'heard'
-        ? `\n── Turn ${entries.slice(0, index + 1).filter((candidate) => candidate.kind === 'heard').length} ──`
-        : index === 0
-          ? '\n── Before the first phrase ──'
-          : null;
+      entry.kind === 'session'
+        ? `\n══ ${entry.text} ══`
+        : entry.kind === 'heard'
+          ? `\n── Turn ${turnAt.get(index)} ──`
+          : index === 0
+            ? '\n── Before the first phrase ──'
+            : null;
     return [
       ...(turnLabel === null ? [] : [turnLabel]),
       `${formatClock(entry.at - first)}  ${entry.kind.padEnd(7)} ${entry.text}${formatData(entry.data)}`,
@@ -206,7 +344,13 @@ export const formatTurnLog = (
     `Events: ${entries.length}`,
     ...(entries.length === 0
       ? ['', 'Nothing recorded yet.']
-      : [`Started: ${new Date(first).toLocaleString()}`, ...lines]),
+      : [
+          `Started: ${new Date(first).toLocaleString()}`,
+          ...(store.dropped > 0
+            ? [`Earlier events let go: ${store.dropped}`]
+            : []),
+          ...lines,
+        ]),
   ].join('\n');
 };
 

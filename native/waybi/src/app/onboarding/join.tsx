@@ -162,9 +162,9 @@ export default function JoinWithCode() {
           }}
           testID='invite-code-input'
           className='absolute inset-0 font-sans'
-          // Android draws a TextInput's text over the boxes unless its colour is set in `style` (text-transparent
-          // isn't applied to it there; Mac emulator check on #1656).
-          style={{ color: 'transparent' }}
+          // Android draws a TextInput's text over the boxes when it is made clear with text-transparent or 'transparent'
+          // (both read as no colour set), so it gets a colour too faint to see (Mac emulator checks on #1656, Dec 22).
+          style={{ color: 'rgba(0,0,0,0.004)' }}
           selectionColor='transparent'
           underlineColorAndroid='transparent'
         />

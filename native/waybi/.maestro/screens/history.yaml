@@ -1,13 +1,13 @@
 # History (MVP 17, #1607): the test person's own day, today and yesterday, from the days seed-history.js writes in
 # the shape the server keeps (New York time, with Home, School and Elm Street Library saved as places; lib/seed.yaml
 # runs it). Each row reads as one line to a screen reader, so its text is matched with room for the rest. Run by
-# scripts/ciFlows.sh after the smoke flow, once with THEME=light and once with THEME=dark. Ends on the map tab, where
+# scripts/ciFlows.sh after the smoke flow, light only. Ends on the map tab, where
 # the next screen flow starts.
 appId: dev.moondreams.waybi
 ---
 - runFlow: lib/start.yaml
-- tapOn:
-    id: tab-history
+# The History tab stays hidden until History ships (map.yaml checks that), so the flow opens the screen by its link.
+- openLink: waybi://history
 - extendedWaitUntil:
     visible:
       id: history-screen

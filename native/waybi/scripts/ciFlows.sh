@@ -16,9 +16,27 @@ sleep 15
 cd .maestro/ci
 status=0
 maestro test smoke.yaml --format junit --output "../../$OUT/report.xml" --test-output-dir "../../$OUT" > "../../$OUT/maestro.log" 2>&1 || status=$?
+# Delete account end to end, cold start included (#1660), on its own phone account and in its own run, after the smoke
+# flow so the shared test person is untouched.
+mkdir -p "../../$OUT/delete-account"
+if ! maestro test delete-account.yaml --test-output-dir "../../$OUT/delete-account" > "../../$OUT/delete-account.log" 2>&1; then
+  status=1
+  echo "::error::Delete account's flow failed (log: delete-account.log)."
+  # What was on screen and what the app said, since the step names only the line it stopped at.
+  echo "::group::Delete account: on screen when it stopped"
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 && adb exec-out cat /sdcard/ui.xml | grep -o 'text="[^"]*"\|content-desc="[^"]*"' | grep -v '=""' | head -60
+  echo "::endgroup::"
+  echo "::group::Delete account: the server functions' log"
+  grep -iE "deletion|Deletion" "${RUNNER_TEMP:-/tmp}/emulators.log" 2>/dev/null | tail -n 40
+  echo "::endgroup::"
+  echo "::group::Delete account: the app's log"
+  adb logcat -d | grep -E "ReactNativeJS" | tail -n 60
+  echo "::endgroup::"
+fi
 cd ../..
 # The whole log goes in the job output too, since the run's artifact can be slow to reach.
 echo "::group::Maestro log"; cat "$OUT/maestro.log"; echo "::endgroup::"
+echo "::group::Delete account log"; cat "$OUT/delete-account.log" 2>/dev/null; echo "::endgroup::"
 # One line per step, in order and nested flows included, so a failure names the exact step it stopped at.
 for f in $(find "$OUT" -maxdepth 3 -name "commands*.json" 2>/dev/null); do
   echo "::group::Steps in $f"
@@ -89,7 +107,11 @@ if [ ${#screens[@]} -gt 0 ] && [ -e .maestro/screens/home.yaml ]; then
 fi
 if [ ${#screens[@]} -gt 0 ]; then
   mkdir -p "$OUT/screens"
-  for mode in light dark; do
+  # Light only, by the owner's rule for every app (Dec 22): dark is established, so a PR asks for dark pictures with the
+  # dark-screens label only when it adds a new kind of element or changes dark mode itself. The theme-switch check
+  # below still runs on every map screen; its pictures stay in the run's files, not on the PR.
+  modes=(light); [ "${DARK_SCREENS:-false}" = true ] && modes=(light dark)
+  for mode in "${modes[@]}"; do
     adb shell cmd uimode night "$([ "$mode" = dark ] && echo yes || echo no)"
     for name in "${screens[@]}"; do
       runout="$OUT/screens/run-$mode-$name"; mkdir -p "$runout"
@@ -129,8 +151,9 @@ if [ ${#screens[@]} -gt 0 ]; then
           echo "::group::On screen when $name stopped after the switch ($mode)"; on_screen; echo "::endgroup::"
         fi
         # Pictures taken after the switch keep the theme they started in, with after-switch in their name.
+        mkdir -p "$OUT/screens/theme-switch"
         while IFS= read -r shot; do
-          mv "$shot" "$OUT/screens/${name}--after-switch-$(basename "$shot" .png)--$mode.png"
+          mv "$shot" "$OUT/screens/theme-switch/${name}--after-switch-$(basename "$shot" .png)--$mode.png"
         done < <(flow_shots .maestro/screens "$runout/after-theme")
         adb shell cmd uimode night "$([ "$mode" = dark ] && echo yes || echo no)"
         sleep 2
