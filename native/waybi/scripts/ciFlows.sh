@@ -135,8 +135,8 @@ on_screen() {
   adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 && adb exec-out cat /sdcard/ui.xml \
     | grep -o 'text="[^"]*"\|content-desc="[^"]*"\|resource-id="[^"]*"' | grep -v '=""' | head -80
 }
-# The emulators keep each flow's data for the next on purpose: the dark run signs in as someone already in the light
-# run's circles, which is how a blank screen after sign-in for someone in a circle was caught (#1720, #1723).
+# After the first screens run, each run signs in as someone already in the made-up circles, which is how a blank screen
+# after sign-in for someone in a circle was caught (#1720, #1723); screens_db_reset below keeps that.
 # A flow's own takeScreenshot pictures. Maestro writes them into --test-output-dir when one is given, not beside the
 # flow, so both places are searched (#1721 and #1727 ran their screens flows and published none of their pictures).
 # Left out: Maestro's own failure pictures (screenshot-...) and the shared start's welcome, sign-in and home, which
@@ -145,6 +145,33 @@ flow_shots() {
   local here="$1" out="$2"; shift 2
   { find "$here" -maxdepth 1 -name '*.png'; [ -d "$out" ] && find "$out" -name '*.png' "$@"; } \
     | grep -vE '/(screenshot-[^/]*|01-welcome|02-sign-in|03-home)\.png$' || true
+}
+# Every screens run after the first starts from the same database: the one the first run (home, light) left. A flow
+# that changes a setting (look-now saves Never) would otherwise leave it for the next pass of the same flow, so the
+# folded Fold 8 pass started from the light pass's choice (#1795, Dec 24). The saved copy is taken after home, so every
+# later run still signs in as someone already in the made-up circles (#1720, #1723). Only the Realtime Database holds
+# the test person's data; Firestore keeps the server's own config and counts. About a second each.
+SCREENS_DB="${RUNNER_TEMP:-/tmp}/screens-db.json"
+screens_runs=0
+screens_db_reset() {
+  local url="http://127.0.0.1:9000/.json?ns=moondreams-dev-apps-default-rtdb"
+  if [ "$screens_runs" -eq 0 ]; then
+    :
+  elif [ ! -s "$SCREENS_DB" ]; then
+    if curl -sf -H 'Authorization: Bearer owner' "$url" -o "$SCREENS_DB"; then
+      echo "Screens: saved the test data after the first run ($(wc -c < "$SCREENS_DB") bytes)."
+    else
+      status=1; echo "::error::Couldn't save the test database after the first screens run."
+    fi
+  else
+    local t0; t0=$(date +%s%N)
+    if curl -sf -X PUT -H 'Authorization: Bearer owner' -H 'Content-Type: application/json' --data-binary "@$SCREENS_DB" "$url" -o /dev/null; then
+      echo "Screens: put the saved test data back in $(( ($(date +%s%N) - t0) / 1000000 )) ms."
+    else
+      status=1; echo "::error::Couldn't put the test database back before a screens run."
+    fi
+  fi
+  screens_runs=$((screens_runs + 1))
 }
 # home runs first in both modes whenever any screens flow runs: light then dark back to back from the same start, so a
 # flow that leaks state into the next shows up there first, named, with what was on screen.
@@ -162,6 +189,7 @@ if [ ${#screens[@]} -gt 0 ]; then
     adb shell cmd uimode night "$([ "$mode" = dark ] && echo yes || echo no)"
     for name in "${screens[@]}"; do
       runout="$OUT/screens/run-$mode-$name"; mkdir -p "$runout"
+      screens_db_reset
       echo "::group::Screens: $name ($mode)"
       (cd .maestro/screens && maestro test "$name.yaml" --test-output-dir "../../$runout" > "../../$runout/maestro.log" 2>&1)
       rc=$?
@@ -244,6 +272,7 @@ if [ ${#screens[@]} -gt 0 ]; then
     fi
     for name in "${device_screens[@]}"; do
       runout="$OUT/screens/run-$dev-$name"; mkdir -p "$runout"
+      screens_db_reset
       echo "::group::Screens: $name ($dev)"
       (cd .maestro/screens && maestro test "$name.yaml" --test-output-dir "../../$runout" > "../../$runout/maestro.log" 2>&1)
       rc=$?
