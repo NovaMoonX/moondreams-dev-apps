@@ -67,7 +67,7 @@ interface MoneyCardProps {
   rangeNote: string | null;
   /** The walk ahead, once ready: what decides whether the line may say all is covered. */
   lookahead: Lookahead | null;
-  /** Drawn at the figure's top right. */
+  /** Drawn beside the figure switch, clear of the figure's own tap area. */
   action?: ReactNode;
 }
 
@@ -137,19 +137,25 @@ function MoneyCard({ today, rangeNote, lookahead, action }: MoneyCardProps) {
       tabIndex={-1}
       className='bg-card border-border space-y-3 rounded-2xl border p-3'
     >
-      <SegmentedControl
-        label={MONEY_CARD_WORDS.figure}
-        options={[
-          { value: 'free', label: MONEY_CARD_WORDS.free },
-          {
-            value: 'other',
-            label: isPlan ? MONEY_CARD_WORDS.thisPay : MONEY_CARD_WORDS.all,
-          },
-        ]}
-        value={isOther ? 'other' : 'free'}
-        onChange={(next) => setIsOther(next === 'other')}
-      />
-      <div className='relative px-1'>
+      <div className='flex items-center gap-2'>
+        {/* Narrow phones give up the segments' side padding so the action fits without cutting a word. */}
+        <div className='min-w-0 flex-1 max-[389px]:[&_button]:px-0'>
+          <SegmentedControl
+            label={MONEY_CARD_WORDS.figure}
+            options={[
+              { value: 'free', label: MONEY_CARD_WORDS.free },
+              {
+                value: 'other',
+                label: isPlan ? MONEY_CARD_WORDS.thisPay : MONEY_CARD_WORDS.all,
+              },
+            ]}
+            value={isOther ? 'other' : 'free'}
+            onChange={(next) => setIsOther(next === 'other')}
+          />
+        </div>
+        {action}
+      </div>
+      <div className='px-1'>
         {!isOther ? (
           getFree()
         ) : isPlan ? (
@@ -162,8 +168,6 @@ function MoneyCard({ today, rangeNote, lookahead, action }: MoneyCardProps) {
             }
           />
         )}
-        {/* Over the label's line, so the figure keeps the card's whole width. */}
-        <div className='absolute -top-1 right-1'>{action}</div>
       </div>
       {isAddingBalance && (
         <StartingAmountsSheet

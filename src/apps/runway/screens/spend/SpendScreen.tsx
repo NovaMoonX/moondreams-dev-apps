@@ -63,6 +63,7 @@ import { isRefundLike } from '@apps/runway/engine/matching';
 import { findCodesIn } from '@apps/runway/engine/transferCodes';
 import { getSpendRange } from '@apps/runway/utils/spendPeriod';
 import { useNow } from '@/hooks/useNow';
+import { useIsOutOfView } from '@apps/runway/hooks/useIsOutOfView';
 import { useSpendSeen } from '@apps/runway/hooks/useSpendSeen';
 import {
   selectExpenses,
@@ -266,17 +267,20 @@ function SpendScreen() {
             ]
           : []),
       ];
-  const rulesNeedLine =
-    homelessCount > 0 && isTrackingLevel(level)
-      ? RULE_WORDS.doorNeedsHome(homelessCount)
-      : null;
+  const needsHomeCount = isTrackingLevel(level) ? homelessCount : 0;
+  const waitingLines = [
+    needsHomeCount > 0 ? RULE_WORDS.doorNeedsHome(needsHomeCount) : null,
+    unmatchedCount > 0 ? PAIR_WORDS.notMatched(unmatchedCount) : null,
+  ].filter((line) => line !== null);
+  const [firstLine] = waitingLines;
+  // Beside "+1 more" the rules line takes its short words, so the row stays one line on a narrow phone.
   const doorsLine =
-    [
-      rulesNeedLine,
-      unmatchedCount > 0 ? PAIR_WORDS.notMatched(unmatchedCount) : null,
-    ]
-      .filter((line) => line !== null)
-      .join(' · ') || undefined;
+    waitingLines.length > 1
+      ? SPEND_WORDS.andMore(
+          needsHomeCount > 0 ? RULE_WORDS.toFix(needsHomeCount) : firstLine,
+          waitingLines.length - 1,
+        )
+      : firstLine;
   const doorsLabel = SPEND_WORDS.doors(doors.map((door) => door.short));
   const [onlyDoor] = doors.length === 1 ? doors : [];
   const total = purchases
@@ -289,6 +293,7 @@ function SpendScreen() {
   const [formKey, setFormKey] = useState<number | null>(null);
   const [amountDraft, setAmountDraft] = useState<AmountEnds | null>(null);
   const [isDoorsOpen, setIsDoorsOpen] = useState(false);
+  const [addRef, isAddGone] = useIsOutOfView();
 
   const nameOf = (envelopeId: string) =>
     looks.get(envelopeId)?.name ?? 'An envelope';
@@ -773,6 +778,11 @@ function SpendScreen() {
             icon={onlyDoor?.icon ?? <Layers />}
             label={onlyDoor?.label ?? doorsLabel}
             subtitle={onlyDoor !== undefined ? onlyDoor.subtitle : doorsLine}
+            ariaLabel={
+              onlyDoor === undefined && waitingLines.length > 1
+                ? `${doorsLabel}. ${waitingLines.join('. ')}`
+                : undefined
+            }
             onClick={onlyDoor?.onClick ?? (() => setIsDoorsOpen(true))}
           />
         )}
@@ -859,23 +869,29 @@ function SpendScreen() {
         action={
           <div className='flex items-center gap-2'>
             {periodChip}
-            <div className={join('shrink-0', SHORT_PHONE_CLASS.onlyShort)}>
+            <div
+              ref={addRef}
+              className={join('shrink-0', SHORT_PHONE_CLASS.onlyShort)}
+            >
               <Button
                 type='button'
                 size='stripped'
                 rounded='full'
                 aria-label={SPEND_WORDS.newPurchase}
-                className='h-10 w-10 shrink-0'
+                className='h-10 min-w-10 shrink-0 gap-1.5 px-3 text-sm font-medium max-[359px]:px-0'
                 onClick={openForm}
               >
                 <ShoppingBag className='h-5 w-5' aria-hidden='true' />
+                <span className='max-[359px]:hidden'>
+                  {SPEND_WORDS.addShort}
+                </span>
               </Button>
             </div>
           </div>
         }
       />
       {getBody()}
-      <div className={SHORT_PHONE_CLASS.onlyTall}>
+      <div className={isAddGone ? undefined : SHORT_PHONE_CLASS.onlyTall}>
         <FloatingAction
           label={SPEND_WORDS.newPurchase}
           icon={<ShoppingBag className='h-5 w-5' aria-hidden='true' />}

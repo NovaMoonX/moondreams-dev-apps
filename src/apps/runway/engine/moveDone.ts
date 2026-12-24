@@ -8,6 +8,7 @@ import {
 import { getAccountMoves } from './moves';
 import {
   getPayTransfers,
+  MOVED_EXTRA_PART_ID,
   NO_TRANSFERS,
   readTickRef,
   toTickRef,
@@ -283,7 +284,12 @@ function getAccountsBeforeMatches(
       pull.on >= since ? [{ on: pull.on, order: 2, cents: -pull.cents }] : [],
     );
     const arrived = arrivedByAccount.get(account.id) ?? 0;
-    if (moves.length === 0 && arrived === 0 && pulls.length === 0) {
+    if (
+      moves.length === 0 &&
+      arrived === 0 &&
+      pulls.length === 0 &&
+      !sentByAccount.get(account.id)
+    ) {
       return { account, usedCents: 0 };
     }
     const there = [...moves, ...pulls]
@@ -483,10 +489,11 @@ export function getPaydayTransfers(
       const usedLeft = used.get(hop.toAccountId) ?? 0;
       const usedHere = Math.min(moved, usedLeft);
       const left = Math.max(0, hop.cents - (moved - usedHere));
-      const usedPart = {
-        itemId: 'paid-since',
-        name: 'Bills paid since you moved it',
-        cents: usedHere,
+      const cents = moved > 0 ? left + moved : hop.cents;
+      const extraPart = {
+        itemId: MOVED_EXTRA_PART_ID,
+        name: 'Extra moved',
+        cents: cents - hop.cents,
         dueOn: null,
         finalAccountId: hop.toAccountId,
       };
@@ -496,10 +503,10 @@ export function getPaydayTransfers(
           ...list,
           {
             ...hop,
-            cents: moved > 0 ? left + moved : hop.cents,
+            cents,
             parts:
-              usedHere > 0 && hop.parts.length > 0
-                ? [...hop.parts, usedPart]
+              extraPart.cents > 0 && hop.parts.length > 0
+                ? [...hop.parts, extraPart]
                 : hop.parts,
           },
         ],

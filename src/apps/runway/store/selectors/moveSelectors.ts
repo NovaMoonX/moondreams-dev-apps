@@ -26,6 +26,7 @@ import {
   toTickRef,
   type PayTransfer,
   type PayTransfersPlan,
+  MOVED_EXTRA_PART_ID,
 } from '@apps/runway/engine/payTransfers';
 import { selectLedgerOnlyBalances as selectBalances } from '@apps/runway/store/selectors/balanceSelectors';
 import { selectCardMoveInputs } from '@apps/runway/store/selectors/cardMoveSelectors';
@@ -302,10 +303,15 @@ export const selectHomeMoves = createSelector(
       .map((move) => {
         const moved =
           state.moved.get(toTickRef(latest.dayKey, move.lineId)) ?? 0;
-        return {
-          ...move,
-          cents: moved < move.cents ? move.cents - moved : move.cents,
-        };
+        return moved > 0 && moved < move.cents
+          ? {
+              ...move,
+              cents: move.cents - moved,
+              parts: move.parts.filter(
+                (part) => part.itemId !== MOVED_EXTRA_PART_ID,
+              ),
+            }
+          : move;
       });
     return open.length === 0 ? null : { dayKey: latest.dayKey, moves: open };
   },

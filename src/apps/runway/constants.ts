@@ -1569,7 +1569,9 @@ export const ACCOUNT_MOVE_WORDS = {
       : `Move ${amount} from ${from} to ${to}`,
   sheetTitle: (to: string) => `Move to ${to}`,
   partsHeading: 'What it is for',
-  alreadyMoved: (amount: string) => `${amount} of it has already moved.`,
+  movedSoFar: (amount: string) => `${amount} already moved`,
+  movedAndLeft: (moved: string, left: string, hasPaidBills: boolean) =>
+    `${moved} already moved${hasPaidBills ? ' and has paid bills' : ''}. ${left} is left.`,
   endsIn: (account: string) => `Ends in ${account}`,
   copyCode: 'Copy code',
   tickLabel: 'Done',
@@ -2560,6 +2562,8 @@ export const SPEND_WORDS = {
   groupTile: 'Group',
   bankName: (name: string) => `On your statement as ${name}`,
   newPurchase: 'Add a purchase',
+  addShort: 'Add',
+  andMore: (first: string, count: number) => `${first} · +${count} more`,
   envelopeAdd: 'Add a purchase',
   sheetTitle: 'Purchase',
   refundSheetTitle: 'Refund',
@@ -7038,6 +7042,7 @@ export const RULE_WORDS = {
   doorCount: (count: number) => `${count} ${count === 1 ? 'rule' : 'rules'}`,
   doorNeedsHome: (count: number) =>
     `${ruleCount(count)} ${count === 1 ? 'needs' : 'need'} a new envelope`,
+  toFix: (count: number) => `${ruleCount(count)} to fix`,
   empty: 'No rules yet. Make one from a purchase with “Always do this”.',
   emptyAdd: 'No rules yet. A rule sends a store’s purchases to an envelope.',
   loading: 'Getting your rules.',

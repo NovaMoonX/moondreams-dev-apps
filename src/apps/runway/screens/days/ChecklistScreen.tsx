@@ -65,7 +65,7 @@ import {
   selectPayTransfers,
   selectDayMoveState,
 } from '@apps/runway/store/selectors/moveSelectors';
-import { toTickRef } from '@apps/runway/engine/payTransfers';
+import { toTickRef, toLeftTransfer } from '@apps/runway/engine/payTransfers';
 import {
   selectAccounts,
   selectBillPayments,
@@ -553,17 +553,19 @@ function ChecklistScreen({ day, lines }: ChecklistScreenProps) {
       const moved =
         movedByLine.get(toTickRef(day.dayKey, transfer.lineId)) ?? 0;
       // Moved in full but left unticked by the person: the row keeps its amount and says it has moved.
-      const cents =
-        isDone || moved >= transfer.cents
-          ? transfer.cents
-          : transfer.cents - moved;
+      const left =
+        !isDone && moved > 0 && moved < transfer.cents
+          ? toLeftTransfer(transfer, moved)
+          : null;
       return {
         view:
           isDone && notes[transfer.lineId]
             ? toNoteView(transfer.lineId, notes[transfer.lineId])
-            : toHopView({ ...transfer, cents }, accounts),
+            : toHopView(left?.transfer ?? transfer, accounts),
         toAccountId: transfer.toAccountId,
         movedCents: isDone ? 0 : Math.min(moved, transfer.cents),
+        leftCents: left?.transfer.cents ?? 0,
+        usedCents: left?.usedCents ?? 0,
       };
     }),
     ...Object.entries(notes)
@@ -572,6 +574,8 @@ function ChecklistScreen({ day, lines }: ChecklistScreenProps) {
         view: toNoteView(lineId, note),
         toAccountId: note.toAccountId,
         movedCents: 0,
+        leftCents: 0,
+        usedCents: 0,
       })),
   ];
   const moveDoneCount = hopRows.filter((row) =>
@@ -897,6 +901,8 @@ function ChecklistScreen({ day, lines }: ChecklistScreenProps) {
                 isDone={done.has(row.view.lineId)}
                 onDone={(isDone) => void setDone([row.view.lineId], isDone)}
                 movedCents={row.movedCents}
+                leftCents={row.leftCents}
+                usedCents={row.usedCents}
               />
             ))}
           </ChecklistGroup>

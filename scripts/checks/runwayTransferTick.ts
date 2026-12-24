@@ -18,7 +18,11 @@ import {
 } from '../../src/apps/runway/engine/moveDone.ts';
 import type { DayMovesInput } from '../../src/apps/runway/engine/moveTick.ts';
 import { getMoveWindow } from '../../src/apps/runway/engine/moves.ts';
-import { toTickRef } from '../../src/apps/runway/engine/payTransfers.ts';
+import {
+  toLeftTransfer,
+  toTickRef,
+  type PayTransfer,
+} from '../../src/apps/runway/engine/payTransfers.ts';
 import type {
   OpenAccount,
   OpenCard,
@@ -286,6 +290,27 @@ assert.deepEqual(
   true,
 );
 
+const sumParts = (hop: PayTransfer) =>
+  hop.parts.reduce((sum, part) => sum + part.cents, 0);
+
+/** A row's parts add up to its figure: the whole when done or untouched, what is left when moved in part. */
+function checkParts(
+  hops: readonly PayTransfer[],
+  moved: ReadonlyMap<string, number>,
+  tag: string,
+) {
+  hops
+    .filter((hop) => hop.parts.length > 0)
+    .forEach((hop) => {
+      assert.equal(sumParts(hop), hop.cents, `parts of the whole: ${tag}`);
+      const sent = moved.get(toTickRef('d1', hop.lineId)) ?? 0;
+      if (sent === 0 || sent >= hop.cents) return;
+      const { transfer } = toLeftTransfer(hop, sent);
+      assert.equal(transfer.cents, hop.cents - sent);
+      assert.equal(sumParts(transfer), transfer.cents, `parts left: ${tag}`);
+    });
+}
+
 const seeded = (seed: number) => {
   let state = seed;
   return (below: number) => {
@@ -474,6 +499,7 @@ function checkOnce(seed: number) {
       [{ ...payday, hops }],
       new Set(),
     );
+    checkParts(hops, moved, `seed ${seed}: once`);
     return {
       hops,
       moved,
@@ -608,6 +634,11 @@ function checkTimeline(seed: number, isChain: boolean) {
       [{ ...payday, hops: plan.transfers }],
       new Set(),
     );
+    checkParts(
+      plan.transfers,
+      moved,
+      `seed ${seed} chain ${isChain}\n${world.log.join('\n')}`,
+    );
     const done = getDoneLines({
       dayKey: 'd1',
       lists: { doneLineIds: [], handDoneLineIds: [], handUndoneLineIds: [] },
@@ -727,6 +758,67 @@ function checkTimeline(seed: number, isChain: boolean) {
     check();
   });
 }
+/**
+ * A to C to B with a bill of C's own after B's, the balances read after money is moved along one hop: the move never
+ * raises what another hop asks.
+ */
+function checkNoRaise(seed: number) {
+  const next = seeded(seed);
+  const rent = 5_000 * (1 + next(12));
+  const phone = 5_000 * (1 + next(14));
+  const rentOn = payOn + (1 + next(8)) * DAY;
+  const phoneOn = rentOn + (1 + next(4)) * DAY;
+  const heldC = 5_000 * next(20);
+  const heldB = next(3) === 0 ? null : 5_000 * next(6);
+  const isFromA = heldC === 0 || next(3) === 0;
+  const cents = isFromA
+    ? 5_000 * (1 + next(14))
+    : 5_000 * (1 + next(heldC / 5_000));
+  const [from, to] = isFromA ? ['a', 'c'] : ['c', 'b'];
+  const asks = (isMoved: boolean) => {
+    const held: Record<string, number | null> = {
+      a: null,
+      b: isMoved && to === 'b' ? (heldB ?? 0) + cents : heldB,
+      c: isMoved ? heldC + (to === 'c' ? cents : -cents) : heldC,
+    };
+    const pairs = isMoved ? [pair('m', from, to, cents, payOn)] : [];
+    const hops = planOf(
+      {
+        ...input,
+        billPayments: {
+          rent: [payment(rentOn, rent)],
+          phone: [payment(phoneOn, phone)],
+        },
+        accounts: input.accounts.map((entry) => ({
+          ...entry,
+          balanceCents: held[entry.id],
+          balanceOn: held[entry.id] === null ? null : payOn,
+        })),
+      },
+      { pairs },
+    ).transfers;
+    const moved = getMovedByLine(pairs, [{ ...payday, hops }], new Set());
+    checkParts(hops, moved, `seed ${seed}: no raise`);
+    return new Map(
+      hops.map((hop) => [
+        hop.toAccountId,
+        Math.max(0, hop.cents - (moved.get(toTickRef('d1', hop.lineId)) ?? 0)),
+      ]),
+    );
+  };
+  const before = asks(false);
+  // Anything moved past what the hop asked is money the sending account held for its own bills.
+  const beyond = Math.max(0, cents - (before.get(to) ?? 0));
+  asks(true).forEach((left, account) => {
+    if (account === to) return;
+    assert.ok(
+      left <= (before.get(account) ?? 0) + beyond,
+      `seed ${seed}: ${cents} ${from}>${to} raised ${account} from ${before.get(account) ?? 0} to ${left}; rent ${rent}, phone ${phone}, C ${heldC}, B ${heldB}`,
+    );
+  });
+}
+Array.from({ length: 4000 }, (_, at) => at + 1).forEach(checkNoRaise);
+
 /** Rent pulls after half the ask was moved: the move covers none of the phone bill that is left. */
 function checkRentThenPhone(phoneCents: number) {
   const bills = [
@@ -768,6 +860,15 @@ function checkRentThenPhone(phoneCents: number) {
   );
 }
 [60_000, 6_000].forEach(checkRentThenPhone);
+
+const overMoved = planOf(input, {
+  routes: [{ fromAccountId: 'a', toAccountId: 'b' }],
+  pairs: [pair('over', 'a', 'b', 100_000, payOn + DAY)],
+}).transfers.find((hop) => hop.toAccountId === 'b');
+assert.ok(overMoved);
+assert.equal(overMoved.cents, 100_000, 'more than asked shows what moved');
+assert.equal(sumParts(overMoved), 100_000, 'and its parts add up to it');
+assert.equal(overMoved.parts.at(-1)?.name, 'Extra moved');
 Array.from({ length: 4000 }, (_, at) => at + 1).forEach((seed) =>
   checkTimeline(seed, false),
 );

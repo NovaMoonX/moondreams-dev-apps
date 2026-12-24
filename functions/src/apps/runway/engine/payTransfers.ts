@@ -84,6 +84,41 @@ export interface PayTransfersPlan {
 /** The part id of Free to Spend when it is sent on to a main account the pay did not land in. */
 export const FREE_TO_SPEND_PART_ID = 'free-to-spend';
 
+/** Parts that say how the money already moved bears on a hop; neither is something the hop is for. */
+export const MOVED_EXTRA_PART_ID = 'moved-extra';
+export const ALREADY_MOVED_PART_ID = 'already-moved';
+
+/**
+ * A transfer part way moved, as what is left: the moved money that still counts toward it comes off its parts, and
+ * the part for what was moved beyond them, which has paid bills since, leaves it.
+ */
+export function toLeftTransfer(transfer: PayTransfer, moved: Cents) {
+  const asks = transfer.parts.filter(
+    (part) => part.itemId !== MOVED_EXTRA_PART_ID,
+  );
+  const usedCents = transfer.parts.reduce(
+    (sum, part) =>
+      part.itemId === MOVED_EXTRA_PART_ID ? sum + part.cents : sum,
+    0,
+  );
+  const counted = moved - usedCents;
+  const already = {
+    itemId: ALREADY_MOVED_PART_ID,
+    name: 'Already moved',
+    cents: -counted,
+    dueOn: null,
+    finalAccountId: transfer.toAccountId,
+  };
+  return {
+    usedCents,
+    transfer: {
+      ...transfer,
+      cents: transfer.cents - moved,
+      parts: counted > 0 && asks.length > 0 ? [...asks, already] : asks,
+    },
+  };
+}
+
 export const NO_TRANSFERS: PayTransfersPlan = { transfers: [], stays: null };
 
 /** The id a hop is ticked by: the old `move:<to>` when it leaves the landing account, so earlier ticks keep their meaning. */

@@ -32,6 +32,7 @@ import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import { isTrackingLevel } from '@apps/runway/engine/level';
 import PurchaseForm from '@apps/runway/forms/PurchaseForm';
 import { useHomePins } from '@apps/runway/hooks/useHomePins';
+import { useIsOutOfView } from '@apps/runway/hooks/useIsOutOfView';
 import {
   useHomeSections,
   useNewHomeSections,
@@ -96,6 +97,7 @@ function HomeScreen({ onOpenDoneForYou }: HomeScreenProps) {
   const { sections } = useHomeSections();
   const [customizing, setCustomizing] = useState<HomeSectionId[] | null>(null);
   const [isAddingPurchase, setIsAddingPurchase] = useState(false);
+  const [addRef, isAddGone] = useIsOutOfView();
   const [isArranging, setIsArranging] = useState(false);
   const { openDay, showTab, showPlanSection } = useRunwayUrlState();
   const isAccountsLoaded = useAppSelector(selectIsAccountsLoaded);
@@ -218,16 +220,22 @@ function HomeScreen({ onOpenDoneForYou }: HomeScreenProps) {
           action={
             isSettled && envelopes.length > 0 ? (
               <LevelGate level='track'>
-                <div className={join('shrink-0', SHORT_PHONE_CLASS.onlyShort)}>
+                <div
+                  ref={addRef}
+                  className={join('shrink-0', SHORT_PHONE_CLASS.onlyShort)}
+                >
                   <Button
                     type='button'
                     size='stripped'
                     rounded='full'
                     aria-label={SPEND_WORDS.newPurchase}
-                    className='h-10 w-10 shrink-0'
+                    className='h-10 min-w-10 shrink-0 gap-1.5 px-3 text-sm font-medium max-[359px]:px-0'
                     onClick={() => setIsAddingPurchase(true)}
                   >
                     <ShoppingBag className='h-5 w-5' aria-hidden='true' />
+                    <span className='max-[359px]:hidden'>
+                      {SPEND_WORDS.addShort}
+                    </span>
                   </Button>
                 </div>
               </LevelGate>
@@ -278,7 +286,7 @@ function HomeScreen({ onOpenDoneForYou }: HomeScreenProps) {
       )}
       {isSettled && envelopes.length > 0 && (
         <LevelGate level='track'>
-          <div className={SHORT_PHONE_CLASS.onlyTall}>
+          <div className={isAddGone ? undefined : SHORT_PHONE_CLASS.onlyTall}>
             <FloatingAction
               label={SPEND_WORDS.newPurchase}
               icon={<ShoppingBag className='h-5 w-5' aria-hidden='true' />}
