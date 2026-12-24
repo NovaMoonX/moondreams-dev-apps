@@ -21,7 +21,7 @@ import ShortNote from '@apps/runway/components/ShortNote';
 import { useBillFillFacts } from '@apps/runway/hooks/useBillFillFacts';
 import { useBillShorts } from '@apps/runway/hooks/useBillShorts';
 import { useDueBillEntries } from '@apps/runway/hooks/useDueBillEntries';
-import { getPaymentShortCents } from '@apps/runway/utils/billFill';
+import { getBillShort } from '@apps/runway/utils/billFill';
 import { describeLateShort } from '@apps/runway/utils/homeCards';
 import {
   BILL_WORDS,
@@ -157,8 +157,7 @@ function ByPriorityView() {
     if (!bill) return false;
     if (isUndatedBill(bill.version.payload)) return true;
     if (getLateLine(billId) !== null) return true;
-    const payment = getNextPayment(billId);
-    return payment !== null && getPaymentShortCents(billId, payment, facts) > 0;
+    return getBillShort(billId, facts) !== null;
   };
 
   const isNoted = (row: PriorityRow) =>

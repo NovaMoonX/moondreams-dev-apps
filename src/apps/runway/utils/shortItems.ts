@@ -1,6 +1,7 @@
 import type { DateOnly, Cents } from '@apps/runway/types';
 import type { Lookahead } from '@apps/runway/engine/lookahead';
 import {
+  dropBillPayShorts,
   groupShortsByItem,
   type BillShort,
 } from '@apps/runway/utils/homeCards';
@@ -29,7 +30,7 @@ export function selectShortItems({
   billShorts,
 }: ShortItemsInput): ShortRow[] {
   if (lookahead === null) return [];
-  const fromPays = groupShortsByItem(lookahead.problems).map(
+  const fromPays = groupShortsByItem(dropBillPayShorts(lookahead.problems)).map(
     (short): ShortRow => ({
       itemId: short.itemId,
       name: short.name,

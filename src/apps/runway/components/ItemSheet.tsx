@@ -118,6 +118,7 @@ import {
   describePaidSources,
   getLeftOverText,
   isLeftOver,
+  getBillShort,
   getFillShortCents,
   getPaymentFill,
   getPaymentStanding,
@@ -184,6 +185,7 @@ import {
   MAX_NOTE_LENGTH,
   MEMORY_WORDS,
   BILL_SET_ASIDE_WORDS,
+  BILL_WORDS,
   LATE_BILL_WORDS,
   SPEND_WORDS,
   SPILL_WORDS,
@@ -853,6 +855,12 @@ function ItemSheet({
       ? getPaymentFill(itemId, payment, billFacts)
       : null;
   const billShortCents = getFillShortCents(billFill);
+  const billShort =
+    itemKind === 'bill' && billLookahead !== null
+      ? getBillShort(itemId, billFacts)
+      : null;
+  const laterShort =
+    billShort && billShort.dueOn !== payment?.dueOn ? billShort : null;
   const endedAt = header?.endedAt ?? null;
 
   const goal = itemKind === 'goal' ? (payload as GoalSealed) : null;
@@ -2429,6 +2437,16 @@ function ItemSheet({
           once={billOnce}
           onOpen={() => goTo('fill')}
         />
+      )}
+      {laterShort && (
+        <InlineNotice tone='info'>
+          <MaskedText>
+            {BILL_WORDS.shortForLead(
+              formatCentsShort(laterShort.cents),
+              formatDateOrdinalUTC(laterShort.dueOn),
+            )}
+          </MaskedText>
+        </InlineNotice>
       )}
       {coverButton}
       {isTrackEnvelope && (

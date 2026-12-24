@@ -134,9 +134,18 @@ const short = (itemId: string, name: string, offset: number) => ({
   costId: null,
   name,
   shortBy: 50000,
-  isBill: true,
+  isBill: false,
   tier: 'must' as const,
 });
+
+assert.equal(
+  splitFixes({
+    problems: [{ ...short('water', 'Water', 14), isBill: true }],
+    billShorts: [],
+  }).shorts.length,
+  0,
+  'a pay giving a bill less is not the bill short',
+);
 
 const build = (extra: Partial<HomeCardsInput>) =>
   buildHomeCards({ ...NOTHING, ...extra });

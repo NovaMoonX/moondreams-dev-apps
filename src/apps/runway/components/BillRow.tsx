@@ -1,5 +1,6 @@
 import { useBillFillFacts } from '@apps/runway/hooks/useBillFillFacts';
 import {
+  getBillShort,
   getPaymentShortCents,
   getPaymentStanding,
 } from '@apps/runway/utils/billFill';
@@ -16,7 +17,7 @@ import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import { selectAllCards } from '@apps/runway/store/selectors/runwaySelectors';
 import { getCardName } from '@apps/runway/utils/cardText';
 import { formatDateOrdinalUTC, formatNearDayUTC } from '@/utils/formatUtils';
-import { formatCents } from '@/utils/moneyUtils';
+import { formatCents, formatCentsShort } from '@/utils/moneyUtils';
 import ItemRow, { type ItemRowReorder } from '@apps/runway/components/ItemRow';
 import { useItemEmoji } from '@apps/runway/hooks/useItemEmoji';
 import ItemSheet, {
@@ -129,10 +130,31 @@ const useReadiness = (
   const facts = useBillFillFacts(today, lookahead);
   if (payment === null || !facts.isReady) return { lead: null };
   const standing = getPaymentStanding(billId, payment, facts);
-  // The figure the bill's sheet says, so a row never stays quiet about a short one.
+  const next = (facts.payments[billId] ?? []).find(
+    (entry) => entry.dueOn >= today,
+  );
+  // A row for one later day speaks for that day's payment alone.
+  if (next?.dueOn !== payment.dueOn) {
+    return describeBillReadiness(standing.payment, {
+      coveredCents: standing.cover?.coveredCents ?? 0,
+      shortCents: getPaymentShortCents(billId, payment, facts),
+    });
+  }
+  const short = getBillShort(billId, facts);
+  if (short && short.dueOn !== payment.dueOn) {
+    return {
+      lead: {
+        text: BILL_WORDS.shortForLead(
+          formatCentsShort(short.cents),
+          formatDateOrdinalUTC(short.dueOn),
+        ),
+        isOver: true,
+      },
+    };
+  }
   return describeBillReadiness(standing.payment, {
     coveredCents: standing.cover?.coveredCents ?? 0,
-    shortCents: getPaymentShortCents(billId, payment, facts),
+    shortCents: short?.cents ?? 0,
   });
 };
 
@@ -186,10 +208,11 @@ function BillRow({
   );
   const { isHidden } = useValuesHidden();
   const readiness = useReadiness(billId ?? itemId ?? '', payment, today);
+  const isNotStarted = startsOn !== null && startsOn > today;
   const detailLead =
     isUndated ||
     detailOverride !== null ||
-    (startsOn !== null && startsOn > today)
+    (isNotStarted && !readiness.lead?.isOver)
       ? null
       : readiness.lead;
   const payer =

@@ -1,5 +1,6 @@
 import {
   getPaidFirstIds,
+  getBillShort,
   getPaymentShortCents,
   isFundable,
   type BillFillFacts,
@@ -374,10 +375,17 @@ export const isEveryEnvelopeFunded = (
       (!takesMoney || (heldByItem[id] ?? 0) > 0),
   );
 
+/** A bill's share a pay can't give is that pay's to say: whether the bill is short is `getBillShort`'s. */
+export const dropBillPayShorts = (problems: readonly LookaheadProblem[]) =>
+  problems.filter(
+    (problem) =>
+      problem.kind !== 'short' || !problem.isBill || problem.costId !== null,
+  );
+
 /** Nothing in the plan runs short, lacks a date or is due to pay; false until the walk is ready, so no line promises too early. */
 export const isPlanCovered = (lookahead: Lookahead | null) =>
   lookahead !== null &&
-  lookahead.problems.length === 0 &&
+  dropBillPayShorts(lookahead.problems).length === 0 &&
   lookahead.due.length === 0 &&
   lookahead.dueCosts.length === 0 &&
   lookahead.undated.length === 0 &&
@@ -799,11 +807,16 @@ const findCovering = (
   input: HomeCardsInput,
   { kind, itemId, costId }: ComingUpItem,
 ): HomeCardKind | null => {
-  const isShort = input.problems.some(
-    (problem) =>
-      problem.kind === 'short' &&
-      (costId === null ? problem.itemId === itemId : problem.costId === costId),
-  );
+  const isShort =
+    kind === 'bill'
+      ? input.billShorts.some((short) => short.itemId === itemId)
+      : input.problems.some(
+          (problem) =>
+            problem.kind === 'short' &&
+            (costId === null
+              ? problem.itemId === itemId
+              : problem.costId === costId),
+        );
   if (kind === 'card') {
     if (input.dueCards.some((due) => due.cardId === itemId)) return 'cardDue';
     return input.cardMoves.some((move) => move.cardId === itemId)
@@ -966,7 +979,7 @@ const describeBillShort = (short: BillShort): FixRow => ({
   line: HOME_CARD_WORDS.dueOn(formatDateOrdinalUTC(short.dueOn)),
 });
 
-/** The payments that fall before the next pay, are due already, or lost their money to an earlier one, and stay short with everything Free to Spend can do. A bill to pay now is one entry for all of its missed payments. */
+/** The bills that stay short with everything Free to Spend can do: one entry for all of a bill's missed payments, and one for its soonest payment still to come that won't be whole by its day. */
 export const getBillShorts = (
   facts: BillFillFacts,
   comingDays: readonly { on: number }[],
@@ -1043,14 +1056,27 @@ export const getBillShorts = (
     }));
   const isListed = (billId: string, dueOn: number) =>
     due.some((bill) => bill.billId === billId && bill.dueOns.includes(dueOn));
+  const coming = Object.keys(names)
+    .flatMap((billId) => {
+      const short = getBillShort(billId, facts, (dueOn) =>
+        isListed(billId, dueOn),
+      );
+      return short ? [{ billId, dueOn: short.dueOn }] : [];
+    })
+    .sort((a, b) => a.dueOn - b.dueOn);
+  // A cost's payment has no bill behind it to ask.
   const covered = (facts.billCover?.payments ?? []).filter(
     ({ billId, dueOn, payOn }) =>
+      !Object.hasOwn(names, billId) &&
       !isListed(billId, dueOn) &&
       (payOn < nextPayOn || getPaidFirstIds(billId, dueOn, facts).length > 0),
   );
   return [
     ...due.flatMap(({ billId, dueOns, isPutOff }) =>
       toShort(billId, names[billId], dueOns, isPutOff),
+    ),
+    ...coming.flatMap(({ billId, dueOn }) =>
+      toShort(billId, names[billId], [dueOn], false),
     ),
     ...covered.flatMap(({ billId, name, dueOn, shortCents }) =>
       toShort(billId, name, [dueOn], false, shortCents),
@@ -1069,7 +1095,7 @@ export const splitFixes = ({
   /** Bills the due card holds, which says what they are short itself. */
   dueBills?: readonly { billId: string; dueOn: number }[];
 }) => {
-  const shorts = groupShortsByItem(problems);
+  const shorts = groupShortsByItem(dropBillPayShorts(problems));
   return {
     shorts,
     billShorts: billShorts

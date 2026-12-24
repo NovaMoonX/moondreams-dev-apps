@@ -1902,6 +1902,7 @@ export const BILL_WORDS = {
   startsOn: (date: string) => `Starts\u00a0${date}`,
   setAsideLead: (amount: string) => `${amount} set aside`,
   shortLead: (amount: string) => `${amount} short`,
+  shortForLead: (amount: string, date: string) => `${amount} short for ${date}`,
   coveredLead: 'Covered by Free to Spend',
   payOnFact: (when: string) => `pay\u00a0${when}`,
   paid: 'Paid',
