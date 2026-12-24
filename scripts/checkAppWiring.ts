@@ -3,6 +3,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { APP_REGISTRY, getAppPlatforms, MOBILE_APP_REGISTRY, WEB_APP_REGISTRY } from '../src/lib/app/app.registry.ts';
+import { appBanner, bannerAddress, SITE_BANNER, withBannerAddress } from './appWiring/bannerAddress.ts';
 import { mobileWiringProblems } from './appWiring/mobileWiring.ts';
 
 // Fails the build when a registered app is missing the usage tracking that the admin dashboard
@@ -69,8 +70,9 @@ const themeProblems = listFiles('src/apps')
 problems.push(...themeProblems);
 
 // A link preview shows the app's banner, so each app's banner must exist, be its own image (a copied placeholder once
-// put Waypoint's banner on every Going Once link), and be the one the worker names for that app.
-const bannerPath = (id: string) => `public/banners/by-app/banner-${id}.png`;
+// put Waypoint's banner on every Going Once link), and be the one the worker names for that app, at the address of
+// the picture as it is now: chat apps keep a picture by its address, so a new one under the old address never shows.
+const bannerPath = (id: string) => `public/banners/${appBanner(id)}`;
 const bannerHashes = WEB_APP_REGISTRY.filter((app) => existsSync(bannerPath(app.id))).map((app) => ({
   id: app.id,
   hash: createHash('sha256').update(readFileSync(bannerPath(app.id))).digest('hex'),
@@ -106,9 +108,6 @@ const bannerProblems = WEB_APP_REGISTRY.flatMap((app) => {
     own ? null : `${app.id}: missing ${bannerPath(app.id)} (make one with npm run make:banner -- ${app.id})`,
     twin ? `${app.id}: ${bannerPath(app.id)} is the same image as ${bannerPath(twin.id)}` : null,
     worker === undefined ? `${app.id}: no entry in cloudflare-worker.js APP_REGISTRY` : null,
-    worker && !worker.image.endsWith(`/banners/by-app/banner-${app.id}.png`)
-      ? `${app.id}: cloudflare-worker.js previews it with ${worker.image}`
-      : null,
     worker && worker.path !== app.path ? `${app.id}: cloudflare-worker.js path is ${worker.path}, the registry's ${app.path}` : null,
     worker && worker.name !== app.name ? `${app.id}: cloudflare-worker.js name is "${worker.name}", the registry's "${app.name}"` : null,
     worker && worker.description !== app.description
@@ -118,6 +117,24 @@ const bannerProblems = WEB_APP_REGISTRY.flatMap((app) => {
 });
 
 problems.push(...bannerProblems);
+
+// Over the worker's entries, so a phone app's shared links are held to it too.
+const addressProblems = workerApps.flatMap(({ id, image }) => {
+  if (!existsSync(bannerPath(id))) {
+    return bannerProblems.some((problem) => problem.includes(`missing ${bannerPath(id)}`)) ? [] : [`${id}: missing ${bannerPath(id)}`];
+  }
+  const address = bannerAddress(appBanner(id));
+  return image === address
+    ? []
+    : [`${id}: cloudflare-worker.js previews it with ${image}, but its banner's address is now ${address} (run npm run make:banner -- ${id} --address)`];
+});
+problems.push(...addressProblems);
+
+const siteHtml = readFileSync('index.html', 'utf8');
+const siteBannerAddress = bannerAddress(SITE_BANNER);
+if (!siteHtml.includes(siteBannerAddress) || withBannerAddress(siteHtml, SITE_BANNER, siteBannerAddress) !== siteHtml) {
+  problems.push(`index.html: every ${SITE_BANNER} address must be the current picture's, ${siteBannerAddress}`);
+}
 
 // A branded app shows its see-through marks beside the menu button and sets its name in its own font
 // (docs/conventions/brand.md), so each file the brand names must be committed and its tagline kept short.

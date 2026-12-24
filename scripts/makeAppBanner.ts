@@ -2,8 +2,9 @@ import { execSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 
 import { APP_REGISTRY } from '../src/lib/app/app.registry';
+import { appBanner, bannerAddress, withBannerAddress } from './appWiring/bannerAddress';
 
-/** Renders `public/banners/by-app/banner-<id>.png` (2560x1440, the link preview's picture): from the app's brand (its mark, tagline, font and the paper or night ground it picked) once it has one, else from its logo, name and primary colour. */
+/** Renders `public/banners/by-app/banner-<id>.png` (2560x1440, the link preview's picture): from the app's brand (its mark, tagline, font and the paper or night ground it picked) once it has one, else from its logo, name and primary colour. Then gives the link preview the new picture's address in `cloudflare-worker.js`; `--address` does only that, for a picture made by hand. */
 
 const args = process.argv.slice(2);
 const appId = args[0];
@@ -11,15 +12,36 @@ const isForced = args.includes('--force');
 const colorArg = args[args.indexOf('--color') + 1];
 const app = APP_REGISTRY.find((entry) => entry.id === appId);
 if (!app) {
-  console.error(`Usage: npm run make:banner -- <app id> [--color #rrggbb] [--force]\nApp ids: ${APP_REGISTRY.map((entry) => entry.id).join(', ')}`);
+  console.error(`Usage: npm run make:banner -- <app id> [--color #rrggbb] [--force]\n       npm run make:banner -- <app id> --address   (the picture was replaced by hand)\nApp ids: ${APP_REGISTRY.map((entry) => entry.id).join(', ')}`);
   process.exit(1);
 }
+
+const WORKER = 'cloudflare-worker.js';
+const setPreviewAddress = () => {
+  const address = bannerAddress(appBanner(app.id));
+  const worker = readFileSync(WORKER, 'utf8');
+  const updated = withBannerAddress(worker, appBanner(app.id), address);
+  if (!updated.includes(address)) {
+    console.log(`${WORKER} has no entry with this banner yet: give ${app.id}'s entry image: '${address}'.`);
+    return;
+  }
+  if (updated !== worker) writeFileSync(WORKER, updated);
+  console.log(`${WORKER} previews ${app.name} with ${address}.`);
+};
 
 const isNight = app.brand?.banner === 'night';
 const logoPath = app.brand
   ? `public/logos/by-app/${app.id}/${isNight ? 'mark-dark' : 'mark'}.svg`
   : `public/logos/by-app/logo-${app.id}.svg`;
-const bannerPath = `public/banners/by-app/banner-${app.id}.png`;
+const bannerPath = `public/banners/${appBanner(app.id)}`;
+if (args.includes('--address')) {
+  if (!existsSync(bannerPath)) {
+    console.error(`${bannerPath} is missing: commit the picture first, or leave out --address to draw one.`);
+    process.exit(1);
+  }
+  setPreviewAddress();
+  process.exit(0);
+}
 if (!existsSync(logoPath)) {
   console.error(
     app.brand
@@ -141,3 +163,4 @@ await page.waitForLoadState('networkidle');
 writeFileSync(bannerPath, await page.screenshot());
 await browser.close();
 console.log(`Wrote ${bannerPath} (${app.name}${app.brand ? ', its brand' : ''}).`);
+setPreviewAddress();

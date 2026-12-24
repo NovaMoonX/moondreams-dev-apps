@@ -1,13 +1,16 @@
 import { readFileSync } from 'node:fs';
 import { minimatch } from 'minimatch';
 
+import { APP_REGISTRY, getAppPlatforms } from '../../src/lib/app/app.registry';
 import { PRERENDERED_PAGES } from '../../src/prerender/pages';
+import { appBanner, bannerAddress, hashOf } from '../appWiring/bannerAddress';
 
 // A missing build file answered with the page (200, text/html) is stored by the edge and the browser under the
 // file's name, and a screen can't load until that copy expires. This holds the hosting rewrite and the worker to a
 // real 404 kept nowhere, hashed files kept for good, and the page and service worker re-checked on every load.
 // With --live <origin> it asks the deployed site the same questions. Pages that must read without scripts
 // (src/prerender/pages.ts) are served from their own prerendered file, and live, their HTML holds their words.
+// A chat app asking for an app's page gets that app's own preview, with its banner at the current picture's address.
 
 const failures: string[] = [];
 const expect = (isTrue: boolean, message: string) => {
@@ -38,19 +41,57 @@ type Script = (url: URL, init?: RequestInit) => Response;
 const respond = (body: string, type: string, status = 200) =>
   new Response(body, { status, headers: { 'content-type': type, 'cache-control': 'max-age=3600' } });
 
+const LINK_PREVIEW_AGENT = 'Moondreams preview check (reads pages like WhatsApp)';
+const metaPattern = (property: string) => new RegExp(`(<meta\\s+property="${property}"\\s+content=")([^"]*)(")`);
+const readMeta = (html: string, property: string) => html.match(metaPattern(property))?.[2] ?? null;
+const PREVIEWED_APPS = APP_REGISTRY.filter((app) => app.productPage || getAppPlatforms(app).includes('web'));
+const previewProblems = (html: string, app: { id: string; path: string }) => {
+  const address = bannerAddress(appBanner(app.id));
+  return ['og:image', 'twitter:image']
+    .filter((property) => readMeta(html, property) !== address)
+    .map((property) => `${app.path} previews with ${property} ${readMeta(html, property)}, not ${address}`);
+};
+
+type Handler = { element: (element: { setAttribute: (name: string, value: string) => void }) => void };
+type Rule = { selector: string; handler: Handler };
+// Stands in for Cloudflare's HTMLRewriter, for the one kind of selector the worker uses, on the page's real head.
+class FakeRewriter {
+  rules: Rule[] = [];
+  on(selector: string, handler: Handler) {
+    this.rules = [...this.rules, { selector, handler }];
+    return this;
+  }
+  transform() {
+    const page = readFileSync('index.html', 'utf8');
+    const html = this.rules.reduce((text, { selector, handler }) => {
+      const property = selector.match(/^meta\[property="([^"]+)"\]$/)?.[1];
+      if (!property || !metaPattern(property).test(text)) {
+        failures.push(`worker: ${selector} matches nothing in index.html, so previews never get it`);
+        return text;
+      }
+      return text.replace(metaPattern(property), (tag, before: string, _old: string, after: string) => {
+        const written: Record<string, string> = {};
+        handler.element({ setAttribute: (name, value) => Object.assign(written, { [name]: value }) });
+        return written.content === undefined ? tag : `${before}${written.content}${after}`;
+      });
+    }, page);
+    return respond(html, 'text/html');
+  }
+}
+
 const checkWorker = async () => {
   const state: { script: Script } = { script: () => respond('', 'text/plain') };
   Object.assign(globalThis, {
-    HTMLRewriter: class {},
+    HTMLRewriter: FakeRewriter,
     fetch: async (request: Request, init?: RequestInit) => state.script(new URL(request.url), init),
   });
   const workerPath = '../../cloudflare-worker.js';
   const worker = (await import(workerPath)).default as {
     fetch: (request: Request) => Promise<Response>;
   };
-  const run = async (path: string, script: Script) => {
+  const run = async (path: string, script: Script, agent = 'Chrome') => {
     state.script = script;
-    return worker.fetch(new Request(`https://apps.example${path}`, { headers: { 'user-agent': 'Chrome' } }));
+    return worker.fetch(new Request(`https://apps.example${path}`, { headers: { 'user-agent': agent } }));
   };
 
   const file = await run('/assets/a-1.js', () => respond('js', 'text/javascript'));
@@ -77,6 +118,45 @@ const checkWorker = async () => {
 
   const serviceWorker = await run('/sw.js', () => respond('sw', 'text/javascript'));
   expect(serviceWorker.headers.get('cache-control') === 'no-cache', 'worker: sw.js may be kept without re-checking');
+
+  const previews = await Promise.all(
+    PREVIEWED_APPS.map(async (app) => {
+      const preview = await run(app.path, () => respond('<html>', 'text/html'), LINK_PREVIEW_AGENT);
+      return previewProblems(await preview.text(), app);
+    }),
+  );
+  failures.push(...previews.flat().map((problem) => `worker: ${problem}`));
+};
+
+const fetchForPreview = (address: string) =>
+  fetch(address, { headers: { 'user-agent': LINK_PREVIEW_AGENT } }).catch((error: Error) => `${address} couldn't be read: ${error.message}`);
+
+const readLivePreview = async (origin: string, app: { id: string; path: string }) => {
+  const page = await fetchForPreview(`${origin}${app.path}`);
+  if (typeof page === 'string') return [page];
+  if (!page.ok) return [`${app.path} answered ${page.status} to a chat app, so its preview couldn't be read`];
+  return previewProblems(await page.text(), app);
+};
+
+const readLivePicture = async (id: string) => {
+  const address = bannerAddress(appBanner(id));
+  const picture = await fetchForPreview(address);
+  if (typeof picture === 'string') return [picture];
+  if (!picture.ok) return [`${address} answered ${picture.status}`];
+  const isCurrent = address.endsWith(`?v=${hashOf(new Uint8Array(await picture.arrayBuffer()))}`);
+  return isCurrent ? [] : [`${address} isn't the current picture`];
+};
+
+// A worker deployed seconds ago reaches every Cloudflare location within about a minute.
+const PREVIEW_TRIES = 7;
+const readLivePreviews = async (origin: string, triesLeft = PREVIEW_TRIES): Promise<string[]> => {
+  const found = await Promise.all(
+    PREVIEWED_APPS.flatMap((app) => [readLivePreview(origin, app), readLivePicture(app.id)]),
+  );
+  const problems = found.flat();
+  if (problems.length === 0 || triesLeft <= 1) return problems;
+  await new Promise((resolve) => setTimeout(resolve, 10_000));
+  return readLivePreviews(origin, triesLeft - 1);
 };
 
 const checkLive = async (origin: string) => {
@@ -124,6 +204,8 @@ const checkLive = async (origin: string) => {
     }),
   );
 
+  failures.push(...(await readLivePreviews(origin)).map((problem) => `live: ${problem}`));
+
   const entry = (await page.text()).match(/\/assets\/index-[\w-]+\.js/)?.[0];
   expect(Boolean(entry), 'live: the page names no entry file');
   if (entry) {
@@ -137,7 +219,7 @@ const liveIndex = process.argv.indexOf('--live');
 await (liveIndex >= 0 ? checkLive(process.argv[liveIndex + 1]) : checkWorker());
 
 if (failures.length > 0) {
-  console.error(failures.map((failure) => `✗ ${failure}`).join('\n'));
+  console.error([...new Set(failures)].map((failure) => `✗ ${failure}`).join('\n'));
   process.exit(1);
 }
-console.log(liveIndex >= 0 ? 'Live serving OK.' : 'Serving rules OK: missing files are 404s kept nowhere.');
+console.log(liveIndex >= 0 ? 'Live serving OK.' : 'Serving rules OK: missing files are 404s kept nowhere, and each app previews with its current banner.');
