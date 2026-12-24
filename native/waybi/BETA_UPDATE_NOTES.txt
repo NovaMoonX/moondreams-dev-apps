@@ -7,6 +7,8 @@ its update number instead (people already have those, so the next What's new lea
 boils "Next version" down into that version's entry in src/constants/whatsNew.ts, then clears both lists.
 
 Next version (0.1.4):
+- Live keeps going after you close Waybi, so your circle still sees you move. This works on Android for now.
+- The map's list says where each person is under their name, like at Home or near a street.
 - A Places tab for the spots your circles care about.
 - Save your places, like Home and School: use where you are, search an address, or drop a pin, then pick how big each one is.
 - Add a place to your circles so they see it too. Nobody sees a place until you add it, and you can keep your own visits to any circle's place to yourself.
