@@ -62,6 +62,8 @@ module.exports = {
         NSMotionUsageDescription: 'Waybi uses motion to tell when you are still, so it checks your location less and saves battery.',
       },
       usesAppleSignIn: true,
+      // Invite links open the app once the site serves /.well-known/apple-app-site-association for this app id.
+      associatedDomains: ['applinks:apps.moondreams.dev'],
       entitlements: {
         // App Check's App Attest needs this entitlement (and App Attest on the app id in Apple's developer portal),
         // or release iPhones get no token once enforcement is on.
@@ -80,6 +82,16 @@ module.exports = {
         backgroundColor: '#B4A8CC',
       },
       googleServicesFile,
+      // An invite link (the site's /waybi/join/K7Q4MD, packages/shared/src/waybi/invite.ts) opens the
+      // app straight away once Android verifies the site's /.well-known/assetlinks.json; until then it opens the page.
+      intentFilters: [
+        {
+          action: 'VIEW',
+          autoVerify: true,
+          data: [{ scheme: 'https', host: 'apps.moondreams.dev', pathPrefix: '/waybi/join/' }],
+          category: ['BROWSABLE', 'DEFAULT'],
+        },
+      ],
     },
     plugins: [
       'expo-router',

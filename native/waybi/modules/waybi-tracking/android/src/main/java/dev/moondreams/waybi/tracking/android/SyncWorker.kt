@@ -14,7 +14,6 @@ import androidx.work.WorkerParameters
 import com.google.android.gms.tasks.Tasks
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.database.DatabaseException
-import com.google.firebase.database.FirebaseDatabase
 import com.google.firebase.database.ServerValue
 import dev.moondreams.waybi.tracking.SyncUrgency
 import java.util.concurrent.ExecutionException
@@ -74,7 +73,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : Worker(context, p
                 "updatedAt" to ServerValue.TIMESTAMP,
             ) + stopped
         }
-        val database = FirebaseDatabase.getInstance()
+        val database = FirebaseSetup.database(applicationContext)
         try {
             Tasks.await(database.reference.updateChildren(updates), 60, TimeUnit.SECONDS)
         } catch (e: TimeoutException) {
