@@ -86,11 +86,27 @@ const unknownFree = () =>
 
 const nextPayOn = (facts: AskFacts) => facts.pays[0]?.on ?? null;
 
+// Free to Spend is never offered as spare while something is late, short or counting on it.
+const findCaveat = (facts: AskFacts) => {
+  const [first] = facts.problems ?? [];
+  if (first) return `${first.name} is still ${money(first.shortCents)} short`;
+  if (facts.isLate) return 'a bill is still late';
+  const names = facts.drawnNames;
+  if (names.length === 0) return null;
+  return `${listed(names, (name) => name)} ${names.length === 1 ? 'counts' : 'count'} on some of it`;
+};
+
 const describeFree = (facts: AskFacts): AskAnswer => {
   const free = facts.freeCents;
   if (free === null) return unknownFree();
   const next = nextPayOn(facts);
-  const then = next === null ? '' : ` Your next pay is ${day(next)}.`;
+  const caveat = findCaveat(facts);
+  const getThen = () => {
+    if (caveat !== null)
+      return ` ${caveat[0].toUpperCase()}${caveat.slice(1)}.`;
+    return next === null ? '' : ` Your next pay is ${day(next)}.`;
+  };
+  const then = getThen();
   if (free < 0)
     return say(`You're over-assigned by ${money(-free)}.${then}`, DOORS.free);
   if (free === 0)
@@ -180,8 +196,10 @@ const describeAfford = (facts: AskFacts, params: AskParams): AskAnswer => {
     );
   const next = nextPayOn(facts);
   const until = next === null ? '' : ` until ${day(next)}`;
+  const caveat = findCaveat(facts);
+  const but = caveat === null ? '' : `, but ${caveat}`;
   return say(
-    `${money(amount)} fits: you'd have ${money(free - amount)} of Free to Spend left${until}.`,
+    `${money(amount)} fits: you'd have ${money(free - amount)} of Free to Spend left${until}${but}.`,
     DOORS.free,
   );
 };
@@ -479,18 +497,27 @@ const describeShort = (facts: AskFacts): AskAnswer => {
   if (problems === null)
     return say("I'm still working that out.", DOORS.home, 'forecast');
   const [first, ...rest] = problems;
-  if (!first)
-    return freeCents === null
-      ? unknownFree()
-      : say('Nothing is short in the plan right now.', DOORS.days);
-  const lead = first.hasNoIncome
-    ? `No income comes before ${first.name} is due on ${day(first.on)}, so it's ${money(first.shortCents)} short.`
-    : `The plan leaves ${first.name} ${money(first.shortCents)} short on ${day(first.on)}.`;
+  if (!first) {
+    if (freeCents === null) return unknownFree();
+    return say(
+      facts.isLate
+        ? 'Nothing is short in the plan, but a bill is still late.'
+        : 'Nothing is short in the plan right now.',
+      DOORS.days,
+    );
+  }
+  const getLead = () => {
+    if (first.isLate)
+      return `${first.name} is ${money(first.shortCents)} short, and it was due ${day(first.on)}.`;
+    return first.hasNoIncome
+      ? `No income comes before ${first.name} is due on ${day(first.on)}, so it's ${money(first.shortCents)} short.`
+      : `The plan leaves ${first.name} ${money(first.shortCents)} short on ${day(first.on)}.`;
+  };
   const more =
     rest.length === 0
       ? ''
       : ` ${plural(rest.length, 'more thing is', 'more things are')} short too.`;
-  return say(`${lead}${more}`, DOORS.home);
+  return say(`${getLead()}${more}`, DOORS.home);
 };
 
 const describeNeedsHome = (facts: AskFacts): AskAnswer => {

@@ -16,7 +16,7 @@ A change that touches a journey is walked at every level it lists, in every stat
 
 1. Two days before payday, a card on Home mentions it, after anything that needs you. It has a close button, since there is nothing to do yet.
 2. A look at what this pay will do. Car insurance has its note right on its row. If the pay comes early, you can go through it now.
-3. Check your bank. One tap if it is all there.
+3. Check your bank. One tap if it is all there; a pay that varies asks how much came in.
 4. From here it is the same as payday: today's to-dos, then what's coming up.
 
 ## `payday` Payday
@@ -30,7 +30,7 @@ A change that touches a journey is walked at every level it lists, in every stat
   - Link: the first card says your bank shows the pay, a bill ticks itself once the bank shows it, and the card payment follows the savings card.
 
 1. On payday, the first card on Home says so. Every card is the same size.
-2. The plan for this pay. Essentials open by themselves because car insurance has a note: it is due Jan 5, and this pay finishes setting it aside.
+2. The plan for this pay. A group with a note opens by itself, here because car insurance is due Jan 5 and this pay finishes setting it aside.
 3. Three short steps, named at the top. First, the pay itself.
 4. Step 2 is only what to do today. Tick what you have done. Anything left stays on Home.
 5. Car insurance is ticked. Moving savings can wait, and Home will keep a card for it.
@@ -327,7 +327,7 @@ A change that touches a journey is walked at every level it lists, in every stat
 
 1. The gear sits in every tab's header, below the Moondreams bar with its avatar.
 2. Accounts, what comes first and History lead.
-3. Accounts. Home's All your money also opens this.
+3. Accounts. Home's All your money also opens this; its heading is In your accounts, with a line for what is still pending.
 
 ## `buy` Check before buying
 
@@ -387,15 +387,15 @@ A change that touches a journey is walked at every level it lists, in every stat
 ## `start-m` Start: paid monthly
 
 - **For:** Someone paid once a month. Paid once a month, like a school or city job.
-- **Levels:** Plan, Track
+- **Levels:** Plan
 - **Built by:** [#1586](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1586)
-- **By level:** the same at each.
 
 1. Once a month is its own choice.
 2. Type the monthly pay.
 3. Pick the day it lands.
 4. Priorities next.
-5. The month, planned, and shown as four weeks so Runway helps between paydays.
+5. The month, planned, with about what there is to spend each week, so Runway helps between paydays.
+6. Between paydays, This pay on Home says what there is to spend each week.
 
 ## `first` Your first purchase
 
@@ -458,7 +458,7 @@ A change that touches a journey is walked at every level it lists, in every stat
 - **Levels:** Link
 - **Built by:** [#1588](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1588)
 
-1. A card on Spend, or Needs a home on Home, says how many purchases wait to be placed.
+1. A card on Spend, or Needs a home on Home, says how many purchases wait to be placed. Transfers and deposits to check have their own door.
 2. One purchase at a time. An envelope is picked already only when a rule or your history says so, with the reason under it.
 3. The sheet stays open and moves on to the next one. Skip leaves it waiting.
 4. Turn on Always put Venmo here if it should happen on its own from now on, then place it.
@@ -496,3 +496,26 @@ A change that touches a journey is walked at every level it lists, in every stat
 1. Accounts, with the total first. Open the one the money leaves.
 2. The balance, what is waiting and what is in it. Move money is the first tile.
 3. How much, then where to, then a last look at what changes.
+
+## `aside` A payment between your accounts
+
+- **For:** The owner, who tracks. Money that moved, not money spent.
+- **Levels:** Link
+- **Built by:** [#1588](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1588)
+
+1. A waiting bank charge opens from Spend.
+2. Under the envelopes, It’s between my accounts.
+3. It went to an account Runway doesn’t see, so it stops counting, with an Undo.
+4. Later, Account moves lists it under Marked as moves. Open it and count it again.
+5. It waits to be placed again, with an Undo.
+
+## `match` Match a transfer's two sides
+
+- **For:** The owner, who tracks. Both sides came from the bank.
+- **Levels:** Link
+- **Built by:** [#1588](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1588)
+
+1. Transfers and deposits to check have their own door on Spend.
+2. A side whose other half may have arrived says so. Open it.
+3. Tap the other side to pair them. Neither counts as spending or income, with an Undo.
+4. Account moves lists the pair, from one account to the other.

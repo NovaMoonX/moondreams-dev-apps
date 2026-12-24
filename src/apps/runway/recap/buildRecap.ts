@@ -16,6 +16,8 @@ import type {
 
 const MAX_NEEDS = 4;
 const MAX_CHANGES = 4;
+// With the list of things to act on full, one phone screen holds two changes.
+const CHANGES_BESIDE_FULL = 2;
 const SNAPSHOT_DAYS = 8;
 const OLDEST_DAYS = 7;
 const MASK = '••••';
@@ -277,14 +279,27 @@ export function buildRecap(input: RecapInput): Recap {
   const needs = toNeeds(input);
   const shown = needs.slice(0, MAX_NEEDS);
   const rest = needs.length - shown.length;
-  const changed = before ? listChanges(input, before) : [];
-  const isQuiet = needs.length === 0 && changed.length === 0;
+  const changed = (before ? listChanges(input, before) : []).slice(
+    0,
+    shown.length === MAX_NEEDS ? CHANGES_BESIDE_FULL : MAX_CHANGES,
+  );
+  const getBehindLine = () => {
+    if (input.behind === null) return null;
+    if (input.areAmountsHidden) return `${NEEDS_LOOK_WORDS.title}.`;
+    return input.behind === 'late'
+      ? 'A bill is still late.'
+      : 'Something is still short.';
+  };
+  const getQuiet = () => {
+    if (needs.length > 0) return null;
+    return getBehindLine() ?? (changed.length === 0 ? QUIET : null);
+  };
   const since =
     before !== null && before.on < today - DAY_MS && changed.length > 0
       ? `Since ${formatDateOrdinalUTC(before.on)}`
       : null;
   const getHeadline = () => {
-    if (needs.length === 0) return 'Nothing needs you today';
+    if (needs.length === 0) return getBehindLine() ?? 'Nothing needs you today';
     if (input.areAmountsHidden) return RECAP_WORDS.needsYou;
     return `${needs.length} ${needs.length === 1 ? 'thing needs' : 'things need'} you`;
   };
@@ -304,7 +319,7 @@ export function buildRecap(input: RecapInput): Recap {
     numbers: listNumbers(input, before),
     changed,
     since,
-    quiet: isQuiet ? QUIET : null,
+    quiet: getQuiet(),
     why: [
       hiddenReason === null ? 'Shown' : `Not shown: ${hiddenReason}`,
       `Today is ${formatDateOrdinalUTC(today)}, hour ${hourIn(input.now, input.timeZone)}`,

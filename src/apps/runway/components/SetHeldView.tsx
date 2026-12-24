@@ -1,12 +1,21 @@
 import { useRef, useState } from 'react';
+import { useStore } from 'react-redux';
 
-import { Check, ChevronDown, LogIn, Lock, Wallet } from 'lucide-react';
+import {
+  Check,
+  ChevronDown,
+  LogIn,
+  Lock,
+  TriangleAlert,
+  Wallet,
+} from 'lucide-react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
 
 import AmountHero from '@/components/AmountHero';
+import ClearOfFooter from '@/components/ClearOfFooter';
 import BackLink from '@/components/BackLink';
 import DebugDetails from '@/components/DebugDetails';
 import ModalFooterActions from '@/components/ModalFooterActions';
@@ -15,7 +24,7 @@ import SearchInput from '@/components/SearchInput';
 import { useAuth } from '@/hooks/useAuth';
 import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
-import { useAppSelector } from '@/store';
+import { useAppSelector, type RootState } from '@/store';
 import { getErrorMessage } from '@/utils/errorUtils';
 import {
   centsToInputValue,
@@ -29,6 +38,7 @@ import MoveSavedView from '@apps/runway/components/MoveSavedView';
 import {
   AVAILABLE_WORDS,
   BILL_SET_ASIDE_WORDS,
+  LATE_BILL_WORDS,
   MAX_PURCHASE_CENTS,
   MOVE_WORDS,
   RUNWAY_SEARCH_THRESHOLD,
@@ -40,6 +50,7 @@ import {
   getAccountMoveRoute,
   getHolderMoveCode,
 } from '@apps/runway/engine/holderMoves';
+import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
 import { useUndoTransfer } from '@apps/runway/hooks/useUndoTransfer';
 import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
 import {
@@ -47,7 +58,13 @@ import {
   newTransferMoveId,
 } from '@apps/runway/store/actions/transferActions';
 import { selectAccountSharesWaiting } from '@apps/runway/store/selectors/waitingMoveSelectors';
+import {
+  stateWithMoves,
+  withMove,
+} from '@apps/runway/store/selectors/lateBillSelectors';
+import { selectBillFillFacts } from '@apps/runway/store/selectors/billFillSelectors';
 import { selectBalanceInputs } from '@apps/runway/store/selectors/balanceSelectors';
+import { selectFreeToSpend } from '@apps/runway/store/selectors/billCoverSelectors';
 import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import {
   selectAccounts,
@@ -57,10 +74,24 @@ import {
   selectMainAccountId,
 } from '@apps/runway/store/selectors/runwaySelectors';
 import type { Cents, MoveRoute, OpenMove } from '@apps/runway/types';
+import {
+  describeLateBill,
+  describeLateLabel,
+  describeLateRows,
+  describeLateToast,
+  getLateBillSplit,
+  isLateShort,
+  type LateBillSplit,
+} from '@apps/runway/utils/lateBill';
 import { toAccountChoice } from '@apps/runway/utils/accountText';
 import { describeEnvelopeFigure } from '@apps/runway/utils/purchaseText';
 import { isOfflineFailure } from '@apps/runway/utils/offlineText';
 import { UNDO_WINDOW_MS } from '@/lib/undo';
+import {
+  describeShort,
+  previewFreeMove,
+  type FreeMovePreview,
+} from '@apps/runway/utils/savedPreview';
 
 interface SetHeldViewProps {
   itemId: string;
@@ -74,6 +105,9 @@ interface SetHeldViewProps {
   progressNote?: string | null;
   /** A bill's next payment, so a figure above it is said. */
   paymentCents?: Cents | null;
+  /** A bill's late unpaid payments; `heldCents` then covers them and the next one together. */
+  lateDueOns?: number[];
+  nextDueOn?: number | null;
   /** The account that holds it, with what in it is not set aside (null when its balance is not known). */
   account: {
     name: string;
@@ -132,9 +166,11 @@ function SetHeldView({
   kind,
   name,
   heldCents: liveHeldCents,
-  coverNote = null,
-  progressNote = null,
+  coverNote: liveCoverNote = null,
+  progressNote: liveProgressNote = null,
   paymentCents = null,
+  lateDueOns: liveLateDueOns = [],
+  nextDueOn: liveNextDueOn = null,
   account: passedAccount,
   accountId,
   today,
@@ -144,39 +180,50 @@ function SetHeldView({
   const { user } = useAuth();
   const { addToast } = useToast();
   const { isHidden } = useValuesHidden();
+  const mask = useMaskedText();
   const undoMove = useUndoTransfer();
   const liveInputs = useAppSelector(selectBalanceInputs);
   const level = useAppSelector(selectLevel);
+  const homeFreeCents = useAppSelector(selectFreeToSpend);
   const isLink = level === 'link';
   const accounts = useAppSelector(selectAccounts);
   const itemLooks = useAppSelector(selectItemLooks);
   const mainAccountId = useAppSelector(selectMainAccountId);
-  const shares = useAppSelector((state) =>
+  const liveShares = useAppSelector((state) =>
     selectAccountSharesWaiting(state, today),
   );
   const envelopes = useAppSelector((state) => selectEnvelopes(state, today));
   const goals = useAppSelector((state) => selectGoals(state, today));
+  // The save shows its result in the store at once; the form keeps the figures it asked about until it closes or the save fails.
+  const [frozen, setFrozen] = useState<{
+    heldCents: Cents;
+    shares: typeof liveShares;
+    inputs: typeof liveInputs;
+    coverNote: string | null;
+    progressNote: string | null;
+    lateDueOns: number[];
+    nextDueOn: number | null;
+    lateBefore: LateBillSplit | null;
+    latePreview: LateBillSplit | null;
+    freePreview: FreeMovePreview | null;
+  } | null>(null);
+  const heldCents = frozen?.heldCents ?? liveHeldCents;
+  const shares = frozen?.shares ?? liveShares;
+  const inputs = frozen?.inputs ?? liveInputs;
+  const coverNote = frozen === null ? liveCoverNote : frozen.coverNote;
+  const progressNote = frozen === null ? liveProgressNote : frozen.progressNote;
+  const lateDueOns = frozen?.lateDueOns ?? liveLateDueOns;
+  const nextDueOn = frozen === null ? liveNextDueOn : frozen.nextDueOn;
   // The account's own share of Free to Spend is what in it can still be moved, the same figure Move money reads.
   const ownShare =
     accountId === null
       ? undefined
       : shares.accounts.find((entry) => entry.accountId === accountId);
-  const liveAccount =
+  const account =
     passedAccount === null || ownShare === undefined
       ? passedAccount
       : { ...passedAccount, spareCents: ownShare.freeCents };
-  // The save shows its result in the store at once; the form keeps the figures it asked about until the save ends.
-  const [frozen, setFrozen] = useState<{
-    heldCents: Cents;
-    account: typeof liveAccount;
-    inputs: typeof liveInputs;
-    ownFreeCents: Cents | null;
-  } | null>(null);
-  const heldCents = frozen?.heldCents ?? liveHeldCents;
-  const account = frozen === null ? liveAccount : frozen.account;
-  const inputs = frozen?.inputs ?? liveInputs;
-  const ownFreeCents =
-    frozen === null ? (ownShare?.freeCents ?? null) : frozen.ownFreeCents;
+  const ownFreeCents = ownShare?.freeCents ?? null;
   const [moveId] = useState(newTransferMoveId);
   const isBill = kind === 'bill';
   const [openingAmount] = useState(() =>
@@ -216,7 +263,7 @@ function SetHeldView({
     account === null
       ? null
       : getLock(account.spareCents, cents, isHidden, SET_HELD_WORDS.accountIn);
-  // A counted account's own spare cash is the same money as Free to Spend, so Free to Spend is offered only once the account can't cover it.
+  // What a counted account has not set aside is the same money as Free to Spend, so Free to Spend is offered only once the account can't cover it.
   const isFreeShown =
     !account?.isCounted || (isRaising && !isHidden && accountLock !== null);
   const money = formatCents(cents);
@@ -242,7 +289,7 @@ function SetHeldView({
                     : formatCents(account.spareCents),
                   account.isCounted,
                 )
-              : SET_HELD_WORDS.accountOut.body(money, account.isCounted),
+              : SET_HELD_WORDS.accountOut.body(account.isCounted),
             figure: getFigure(account.spareCents, SET_HELD_WORDS.figureFree),
             lock: isRaising ? accountLock : null,
             spareCents: account.spareCents,
@@ -274,10 +321,8 @@ function SetHeldView({
             title: isRaising
               ? SET_HELD_WORDS.freeOut.title
               : SET_HELD_WORDS.freeIn.title,
-            body: (isRaising
-              ? SET_HELD_WORDS.freeOut
-              : SET_HELD_WORDS.freeIn
-            ).body(money),
+            body: (isRaising ? SET_HELD_WORDS.freeOut : SET_HELD_WORDS.freeIn)
+              .body,
             figure: null,
             lock: null,
             spareCents: null,
@@ -440,12 +485,41 @@ function SetHeldView({
   };
   const blocker = amountBlocker ?? getSourceBlocker();
 
+  const move: OpenMove = {
+    id: moveId,
+    kind: 'transfer',
+    date: today,
+    refId: itemId,
+    reversesMoveId: null,
+    createdAt: today,
+    payload: { fromId, toId, cents, note: null, isOutside, route },
+  };
   const after =
     blocker === null
-      ? deriveBalances({
-          ...inputs,
-          moves: [
-            ...inputs.moves,
+      ? deriveBalances({ ...inputs, moves: withMove(inputs.moves, move) })
+      : before;
+  const isLate = lateDueOns.length > 0;
+  const runway = useAppSelector((state) => (isLate ? state.runway : null));
+  const store = useStore<RootState>();
+  const getFreePreview = () =>
+    blocker === null ? previewFreeMove(store.getState(), [move], today) : null;
+  const freePreview = frozen === null ? getFreePreview() : frozen.freePreview;
+  const shortNote = describeShort(freePreview?.short ?? [], isHidden);
+  const splitOf = (state: RootState) =>
+    getLateBillSplit(
+      itemId,
+      selectBillFillFacts(state, today, null),
+      lateDueOns,
+      nextDueOn,
+    );
+  const liveLateBefore =
+    isLate && runway !== null ? splitOf(store.getState()) : null;
+  const lateBefore = frozen === null ? liveLateBefore : frozen.lateBefore;
+  // Only the amount decides the split, so it is said before a source is picked.
+  const getLatePreview = () =>
+    lateBefore !== null && amountBlocker === null
+      ? splitOf(
+          stateWithMoves(store.getState(), [
             {
               id: moveId,
               kind: 'transfer',
@@ -453,11 +527,26 @@ function SetHeldView({
               refId: itemId,
               reversesMoveId: null,
               createdAt: today,
-              payload: { fromId, toId, cents, note: null, isOutside, route },
-            } satisfies OpenMove,
-          ],
-        })
-      : before;
+              payload: {
+                fromId: isRaising ? null : itemId,
+                toId: isRaising ? itemId : null,
+                cents,
+                note: null,
+                isOutside: false,
+                route: null,
+              },
+            },
+          ]),
+        )
+      : null;
+  const latePreview = frozen === null ? getLatePreview() : frozen.latePreview;
+  const lastUpcoming = latePreview?.upcoming.at(-1);
+  const overCents =
+    lastUpcoming !== undefined
+      ? lastUpcoming.heldCents - lastUpcoming.totalCents
+      : lateBefore === null && paymentCents !== null && target !== null
+        ? target - paymentCents
+        : 0;
   const figure = (value: Cents) =>
     kind !== 'envelope'
       ? formatCents(value)
@@ -483,15 +572,26 @@ function SetHeldView({
   const freeChange = getFreeChange();
   const freeIn = (spare: Cents) =>
     `${formatCents(spare)} → ${formatCents(spare + (isRaising ? -cents : cents))}`;
+  // With nothing there to take, no chip offers "Up to $0.00" beside a field that accepts more.
+  const upTo = (spare: Cents) => (spare > 0 ? heldCents + spare : null);
   const getMaxHeld = () => {
     if (place !== null && isRaising)
-      return place.spareCents === null ? null : heldCents + place.spareCents;
+      return place.spareCents === null ? null : upTo(place.spareCents);
     if (account !== null)
       return account.isCounted && account.spareCents !== null
-        ? heldCents + account.spareCents
+        ? upTo(account.spareCents)
         : null;
-    return before.hasMoney ? heldCents + before.freeToSpendCents : null;
+    return before.hasMoney ? upTo(homeFreeCents) : null;
   };
+  const getBelowZeroNote = () => {
+    if (!isRaising || blocker !== null || isHidden) return null;
+    if (freeChange !== null && freeChange.spare - cents < 0)
+      return SET_HELD_WORDS.belowZero(freeChange.name);
+    return source === 'free' && (freePreview?.freeAfterCents ?? 0) < 0
+      ? SET_HELD_WORDS.belowZero(MOVE_WORDS.freeToSpend)
+      : null;
+  };
+  const belowZeroNote = getBelowZeroNote();
   const maxHeldCents = getMaxHeld();
   const rows =
     blocker !== null || target === null
@@ -513,11 +613,15 @@ function SetHeldView({
               ]
             : []),
           ...(before.hasMoney &&
-          after.freeToSpendCents !== before.freeToSpendCents
+          freePreview !== null &&
+          freePreview.freeAfterCents !== freePreview.freeBeforeCents
             ? [
                 {
                   name: MOVE_WORDS.freeToSpendNow,
-                  text: change(before.freeToSpendCents, after.freeToSpendCents),
+                  text: change(
+                    freePreview.freeBeforeCents,
+                    freePreview.freeAfterCents,
+                  ),
                 },
               ]
             : []),
@@ -525,6 +629,11 @@ function SetHeldView({
             ? []
             : [{ name: freeChange.name, text: freeIn(freeChange.spare) }]),
         ];
+
+  // The figure the tap changes most sits over the buttons, where the pills can't push it off screen.
+  const footRow =
+    rows.find((row) => row.name === MOVE_WORDS.freeToSpendNow) ?? rows.at(0);
+  const listRows = rows.filter((row) => row !== footRow);
 
   const getFreeName = () => {
     if (place !== null) return place.name;
@@ -557,7 +666,18 @@ function SetHeldView({
     setError(null);
     setRawError(null);
     setIsSaving(true);
-    setFrozen({ heldCents, account, inputs, ownFreeCents });
+    setFrozen({
+      heldCents,
+      shares,
+      inputs,
+      coverNote,
+      progressNote,
+      lateDueOns,
+      nextDueOn,
+      lateBefore,
+      latePreview,
+      freePreview,
+    });
     try {
       const encryption = await getRunwayEncryption(user.uid);
       const date = await moveLeftover(user.uid, encryption, {
@@ -574,11 +694,13 @@ function SetHeldView({
       });
       addToast({
         title:
-          isBill && !isHidden
-            ? (isRaising
-                ? BILL_SET_ASIDE_WORDS.moved
-                : BILL_SET_ASIDE_WORDS.movedBack)(money, name)
-            : SET_HELD_WORDS.moved(name),
+          latePreview !== null
+            ? mask(describeLateToast(latePreview, isRaising, money))
+            : isBill && !isHidden
+              ? (isRaising
+                  ? BILL_SET_ASIDE_WORDS.moved
+                  : BILL_SET_ASIDE_WORDS.movedBack)(money, name)
+              : SET_HELD_WORDS.moved(name),
         type: 'success',
         duration: UNDO_WINDOW_MS,
         action: {
@@ -615,10 +737,10 @@ function SetHeldView({
           ? MOVE_WORDS.offline
           : getErrorMessage(saveError, MOVE_WORDS.failed),
       );
+      setFrozen(null);
     } finally {
       isSavingRef.current = false;
       setIsSaving(false);
-      setFrozen(null);
     }
   };
 
@@ -720,7 +842,7 @@ function SetHeldView({
         {isChosen && (
           <Check className='text-primary size-4 shrink-0' aria-hidden='true' />
         )}
-        {isChosen && (
+        {isChosen && option.body !== '' && (
           <span className='text-muted-foreground order-last block w-full basis-full pb-0.5 pl-11 text-[13px] leading-[1.125rem]'>
             <MaskedText>{option.body}</MaskedText>
           </span>
@@ -752,17 +874,43 @@ function SetHeldView({
           <MaskedText>{progressNote}</MaskedText>
         </p>
       )}
-      {coverNote !== null && (
+      {lateBefore !== null && (
+        <p
+          className={join(
+            'text-sm font-medium',
+            isLateShort(lateBefore) && !isHidden
+              ? 'text-(--runway-warning-ink)'
+              : 'text-foreground',
+          )}
+        >
+          {isLateShort(lateBefore) && (
+            <TriangleAlert
+              className='mr-1.5 inline-block h-4 w-4 align-[-3px]'
+              aria-hidden='true'
+            />
+          )}
+          <MaskedText>{describeLateBill(lateBefore)}</MaskedText>
+        </p>
+      )}
+      {coverNote !== null && lateBefore === null && (
         <p className='text-muted-foreground text-sm'>
           <MaskedText>{coverNote}</MaskedText>
         </p>
       )}
-      <AmountHero
-        label={isBill ? BILL_SET_ASIDE_WORDS.amount : SET_HELD_WORDS.amount}
-        value={amount}
-        onChange={setAmount}
-        disabled={isSaving}
-      />
+      <ClearOfFooter>
+        <AmountHero
+          label={
+            lateBefore !== null
+              ? describeLateLabel(lateBefore)
+              : isBill
+                ? BILL_SET_ASIDE_WORDS.amount
+                : SET_HELD_WORDS.amount
+          }
+          value={amount}
+          onChange={setAmount}
+          disabled={isSaving}
+        />
+      </ClearOfFooter>
       {!isSaving && (
         <div className='flex justify-center'>
           <AvailableChip
@@ -773,17 +921,24 @@ function SetHeldView({
           />
         </div>
       )}
-      {isBill &&
-        !isHidden &&
-        paymentCents !== null &&
-        target !== null &&
-        target > paymentCents && (
-          <p className='text-muted-foreground text-center text-sm'>
-            {BILL_SET_ASIDE_WORDS.overPayment(
-              formatCents(target - paymentCents),
-            )}
-          </p>
-        )}
+      {latePreview !== null && (
+        <dl className='space-y-1 text-sm' aria-live='polite'>
+          <dt className='text-muted-foreground'>{LATE_BILL_WORDS.after}</dt>
+          {describeLateRows(latePreview).map((row) => (
+            <dd key={row.key} className='flex justify-between gap-3'>
+              <span>{row.name}</span>
+              <span className='font-medium tabular-nums'>
+                <MaskedText>{row.text}</MaskedText>
+              </span>
+            </dd>
+          ))}
+        </dl>
+      )}
+      {isBill && !isHidden && overCents > 0 && (
+        <p className='text-muted-foreground text-center text-sm'>
+          {BILL_SET_ASIDE_WORDS.overPayment(formatCents(overCents))}
+        </p>
+      )}
       {!isBill && heldCents < 0 && target !== 0 && (
         <div className='flex justify-center'>
           <RevealChip
@@ -877,12 +1032,12 @@ function SetHeldView({
           )}
         </>
       )}
-      {rows.length > 0 && (
+      {listRows.length > 0 && (
         <ul
           aria-label='What changes'
           className='border-border divide-border bg-card divide-y rounded-2xl border'
         >
-          {rows.map((row) => (
+          {listRows.map((row) => (
             <li key={row.name} className='px-3 py-2 text-sm'>
               <p className='flex items-baseline justify-between gap-3'>
                 <span className='min-w-0 break-words'>{row.name}</span>
@@ -894,8 +1049,28 @@ function SetHeldView({
           ))}
         </ul>
       )}
+      {belowZeroNote !== null && (
+        <p role='status' className='text-muted-foreground text-sm'>
+          {belowZeroNote}
+        </p>
+      )}
+      {shortNote !== null && (
+        <p role='status' className='text-destructive text-sm'>
+          {shortNote}
+        </p>
+      )}
       {rawError !== null && <DebugDetails message={rawError} />}
       <ModalFooterActions
+        top={
+          footRow && (
+            <p className='mb-2 flex items-baseline justify-between gap-3 text-sm'>
+              <span className='min-w-0'>{footRow.name}</span>
+              <span className='shrink-0 font-medium whitespace-nowrap tabular-nums'>
+                <MaskedText>{footRow.text}</MaskedText>
+              </span>
+            </p>
+          )
+        }
         note={error ?? blocker}
         cancelAction={
           <Button

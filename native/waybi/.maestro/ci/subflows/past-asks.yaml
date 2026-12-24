@@ -1,0 +1,23 @@
+# From a fresh sign-in to the map tabs: "Not now" on the location and notifications asks and "Maybe later" on start a
+# circle or join one, whichever come up, in any order. Used by delete-account.yaml.
+appId: dev.moondreams.waybi
+---
+- repeat:
+    times: 5
+    while:
+      notVisible:
+        id: tab-sharing
+    commands:
+      - extendedWaitUntil:
+          visible: Not now|Maybe later|Sharing
+          timeout: 20000
+      - runFlow:
+          when:
+            visible: Not now
+          commands:
+            - tapOn: Not now
+      - runFlow:
+          when:
+            visible: Maybe later
+          commands:
+            - tapOn: Maybe later

@@ -14,6 +14,7 @@ import { selectRecentFrom } from '@apps/runway/store/selectors/historySelectors'
 import {
   selectHistoryListedDays,
   selectIsHistoryReady,
+  selectListedDays,
 } from '@apps/runway/store/selectors/runwaySelectors';
 import { getHistoryRange } from '@apps/runway/utils/historyWindow';
 import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
@@ -42,6 +43,10 @@ function EarlierDaysView({ month }: EarlierDaysViewProps) {
     (state) => key !== '' && state.runway.historyFailedFor === key,
   );
   const days = useAppSelector((state) => selectHistoryListedDays(state, today));
+  // A late bill the recent pays show isn't told again in an older month.
+  const recentPays = useAppSelector(
+    (state) => selectListedDays(state, today).confirmed,
+  );
 
   const start = getMonthStart(month);
   const needle =
@@ -96,6 +101,7 @@ function EarlierDaysView({ month }: EarlierDaysViewProps) {
                 key={day.dayKey}
                 day={day}
                 isConfirmedShown={false}
+                listedPays={[...recentPays, ...days]}
                 onOpen={() => openDay(day.dayKey)}
               />
             ))}

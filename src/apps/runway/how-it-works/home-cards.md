@@ -7,7 +7,7 @@ Home shows one row of cards, one card at a time, all the same size. Swipe sidewa
 Cards that need you come first:
 
 1. Payday, on the day. A late pay, or a pay your bank shows but you haven't gone through, takes the same place.
-2. Bills due today or past due, a bill to check, and a subscription you cancelled.
+2. Bills due today or past due, a bill to check, and a subscription you cancelled. A due bill that is short says so on its card, not in a second "things to fix" card.
 3. A card payment due in 3 days or less, or past due.
 4. Money to move from a pay or for a card.
 5. Email: a forwarding address to confirm, emails past their date.

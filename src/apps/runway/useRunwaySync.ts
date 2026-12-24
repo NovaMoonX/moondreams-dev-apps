@@ -3,7 +3,10 @@ import { useEffect } from 'react';
 import { useNow } from '@/hooks/useNow';
 import { clearFallback, reportFallback } from '@/lib/fallbacks/fallbacks';
 import { useIsGateOpen } from '@/hooks/useFeatureGates';
-import { EMAIL_PURCHASES_GATE_ID } from '@apps/runway/constants';
+import {
+  EMAIL_PURCHASES_GATE_ID,
+  SETTLED_DAYS_PREVIEW,
+} from '@apps/runway/constants';
 import {
   startEmailEventsListener,
   startEmailFiltersListener,
@@ -45,6 +48,7 @@ import {
   startVersionsListener,
 } from '@apps/runway/store/listeners/itemListeners';
 import {
+  readLastConfirmedDay,
   startDaysListener,
   startRecordsListener,
 } from '@apps/runway/store/listeners/dayListeners';
@@ -71,6 +75,7 @@ import { getSpendRange } from '@apps/runway/utils/spendPeriod';
 import {
   getDayKeyMonth,
   getHistoryRange,
+  getTailRange,
 } from '@apps/runway/utils/historyWindow';
 import { getMonthStart } from '@apps/runway/engine/closings';
 import {
@@ -94,8 +99,11 @@ import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import {
   selectAwaitingSortIds,
   selectConfirmedDayIds,
+  selectIsDaysLoaded,
   selectIsLedgerReady,
   selectLinkHistoryRanges,
+  selectListedDays,
+  selectNeedsLastPay,
 } from '@apps/runway/store/selectors/runwaySelectors';
 import type { OpenPurchase } from '@apps/runway/types';
 import {
@@ -135,6 +143,7 @@ import {
   clearPeriodPurchases,
   setHistoryDays,
   setHistoryFailed,
+  setLastPay,
   setHistoryRecords,
   setLinkHistoryPurchases,
   setPeriodFailed,
@@ -593,6 +602,55 @@ export function useRunwaySync(uid: string | null, attempt: number) {
     };
   }, [uid, keyStatus, listenFrom, dispatch]);
 
+  const needsLastPay = useAppSelector(selectNeedsLastPay);
+  const lastPayAttempt = useAppSelector((state) => state.runway.lastPayAttempt);
+
+  useEffect(() => {
+    if (!uid || keyStatus !== 'ready' || !needsLastPay) return;
+    if (recentFrom === null) return;
+
+    const run = { isCurrent: true, isAnswered: false };
+    const read = () =>
+      openRunwayEncryption(uid)
+        .then((encryption) => readLastConfirmedDay(uid, encryption, recentFrom))
+        .then((found) => {
+          if (!run.isCurrent) return;
+          run.isAnswered = true;
+          dispatch(
+            setLastPay({
+              ...found,
+              before: recentFrom,
+              error: null,
+              isOffline: false,
+            }),
+          );
+        })
+        .catch((error: unknown) => {
+          if (!run.isCurrent || run.isAnswered) return;
+          console.error('The last pay was not read', error);
+          dispatch(
+            setLastPay({
+              day: null,
+              records: [],
+              isCapped: false,
+              before: recentFrom,
+              error: error instanceof Error ? error.message : String(error),
+              isOffline: !navigator.onLine,
+            }),
+          );
+        });
+    const retry = () => {
+      if (!run.isAnswered) void read();
+    };
+    void read();
+    window.addEventListener('online', retry);
+
+    return () => {
+      run.isCurrent = false;
+      window.removeEventListener('online', retry);
+    };
+  }, [uid, keyStatus, needsLastPay, recentFrom, lastPayAttempt, dispatch]);
+
   const level = useAppSelector(selectLevel);
   const linkHistoryRanges = useAppSelector(selectLinkHistoryRanges);
 
@@ -691,12 +749,28 @@ export function useRunwaySync(uid: string | null, attempt: number) {
 
   const windowMonth =
     (openDayKey === null ? null : getDayKeyMonth(openDayKey)) ?? daysMonth;
-  const historyRange =
-    windowMonth !== null &&
-    recentFrom !== null &&
-    getMonthStart(windowMonth) < recentFrom
-      ? getHistoryRange(windowMonth, recentFrom)
-      : null;
+  const isShortOfPays = useAppSelector(
+    (state) =>
+      selectIsDaysLoaded(state) &&
+      selectListedDays(state, today).confirmed.length < SETTLED_DAYS_PREVIEW &&
+      recentFrom !== null &&
+      (state.runway.plan?.startDate ?? recentFrom) < recentFrom,
+  );
+  const getOlderRange = () => {
+    if (recentFrom === null) return null;
+    const tail = isShortOfPays ? getTailRange(recentFrom) : null;
+    if (
+      tail !== null &&
+      daysMonth === null &&
+      windowMonth !== null &&
+      getMonthStart(windowMonth) >= tail.from
+    )
+      return tail;
+    if (windowMonth !== null && getMonthStart(windowMonth) < recentFrom)
+      return getHistoryRange(windowMonth, recentFrom);
+    return tail;
+  };
+  const historyRange = getOlderRange();
   const isHistoryOpen =
     historyRange !== null && (activeTab === 'days' || openDayKey !== null);
   const historyFrom = historyRange?.from ?? 0;

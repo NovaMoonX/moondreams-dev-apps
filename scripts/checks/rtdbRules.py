@@ -8,9 +8,11 @@ member the owner shares On the map or Live with and isn't on a break from), `way
 the same, but only through a circle the owner keeps on Live), `waybi/points/$uid` (the owner only), circles and their
 members, each person's circle list, direct shares, and the function-written `waybi/access` and `waybi/directTo`
 (`waybi/circleTombstones` has no client read or write: it retires a removed circle's id; nor have `waybi/invites`,
-`waybi/circleInvites` and `waybi/inviteMisses`, which only the invite callables use), and places: each
+`waybi/circleInvites` and `waybi/inviteMisses`, which only the invite callables use), `waybi/deletions/$uid`
+(a pending account deletion: its owner reads it, only the deletion callables write it, and while it stands nobody
+else reads the person's spot and their phone adds no spot or day history), and places: each
 person's own (`waybi/userPlaces/$uid`), a circle's (`waybi/circlePlaces/$cid`, its members; changed by its maker, or by
-anyone there once the maker has left it with the circle) and each member's quiet switches (`waybi/placeQuiet/$uid`).
+anyone there once the maker has left it with the circle) and each member's quiet switches (`waybi/placeQuiet/$uid`), and each person's photo (`waybi/myPhoto/$uid`, theirs alone; a copy per circle at `waybi/circlePhotos/$cid/$uid`, read by its members).
 Run by `npm run check:rtdb-rules`, which starts the database emulator with this repo's rules. The emulator accepts
 unsigned tokens, so each caller is a token made here rather than an Auth emulator account.
 """
@@ -52,10 +54,10 @@ def seed_sharing(me, live, point, stream):
     seconds before the trigger catches up, and must never let a read through on its own."""
     s = {k: f'{k}-{NOW}' for k in ('live', 'stream', 'streamBreak', 'goLive', 'goLiveOver', 'goLiveNothing',
                                    'goLiveBreak', 'goLiveBreakOver', 'places', 'nothing', 'onBreak', 'breakOver', 'removedMe',
-                                   'ownerLeft', 'direct', 'expired', 'stranger', 'leave', 'breakOne')}
+                                   'ownerLeft', 'direct', 'expired', 'stranger', 'leave', 'breakOne', 'pending')}
     c = {k: f'c-{k}-{NOW}' for k in ('live', 'stream', 'streamBreak', 'goLive', 'goLiveOver', 'goLiveNothing',
                                      'goLiveBreak', 'goLiveBreakOver', 'places', 'nothing', 'onBreak', 'breakOver', 'removedMe',
-                                     'ownerLeft', 'leave')}
+                                     'ownerLeft', 'leave', 'pending')}
     hour = 3600000
     member = lambda level, **extra: {'joinedAt': NOW, 'level': level, **extra}
     rosters = {
@@ -74,6 +76,8 @@ def seed_sharing(me, live, point, stream):
         'breakOver': {s['breakOver']: member('live', breakUntil=NOW - 60000), me: member('live')},
         'removedMe': {s['removedMe']: member('live')},
         'ownerLeft': {me: member('live')},
+        # Shares Live with `me` in a circle and directly, and has asked for their account to be deleted.
+        'pending': {s['pending']: member('stream'), me: member('live')},
         # Where `me` leaves during the run: a member at Live with `me` until then.
         'leave': {s['leave']: member('live'), me: member('live')},
     }
@@ -99,6 +103,9 @@ def seed_sharing(me, live, point, stream):
     call('PUT', f'waybi/direct/{s["direct"]}/{me}', {'until': NOW + hour, 'createdAt': NOW}, 'owner')
     call('PUT', f'waybi/direct/{s["expired"]}/{me}', {'until': NOW - 1000, 'createdAt': NOW - hour}, 'owner')
     call('PUT', f'waybi/directTo/{me}/{s["direct"]}', {'until': NOW + hour}, 'owner')
+    call('PUT', f'waybi/direct/{s["pending"]}/{me}', {'until': NOW + hour, 'createdAt': NOW}, 'owner')
+    # Only the deletion callable writes this; the rules hide the person while it stands.
+    call('PUT', f'waybi/deletions/{s["pending"]}', {'requestedAt': NOW, 'deleteAt': NOW + 14 * 86400000}, 'owner')
     # A circle the sharing trigger removed once nobody was left in it: only its tombstone remains.
     c['removed'] = f'c-removed-{NOW}'
     call('PUT', f'waybi/circleTombstones/{c["removed"]}', True, 'owner')
@@ -110,11 +117,12 @@ def seed_sharing(me, live, point, stream):
         call('PUT', f'waybi/live/{uid}', live, 'owner')
         call('PUT', f'waybi/stream/{uid}', stream, 'owner')
         call('PUT', f'waybi/points/{uid}/{NOW}', point, 'owner')
-    return {'s': s, 'c': c}
+    return {'s': s, 'c': c, 'live': live, 'point': point, 'stream': stream}
 
 
 def sharing_cases(me, me_tok, sharing):
     s, c = sharing['s'], sharing['c']
+    live, point, stream_rec = sharing['live'], sharing['point'], sharing['stream']
     tok = {k: token(uid) for k, uid in s.items()}
     sv = {'.sv': 'timestamp'}
     hour, day = 3600000, 86400000
@@ -172,6 +180,22 @@ def sharing_cases(me, me_tok, sharing):
         ('live: a member sets their own level back to On the map', 'PATCH', f'waybi/circles/{c["live"]}/members/{me}', {'level': 'live'}, me_tok, 'allow'),
         ('sharing: kept points stay the owner\'s alone, even for a Live viewer', 'GET', f'waybi/points/{s["live"]}', None, me_tok, 'deny'),
         ('sharing: a direct viewer cannot read kept points', 'GET', f'waybi/points/{s["direct"]}', None, me_tok, 'deny'),
+        # A pending account deletion: nobody else sees the person, and their phone can't add a spot or day history.
+        ('deletion: a circle member at Live with a running direct share cannot read the spot of someone whose deletion is pending', 'GET', f'waybi/live/{s["pending"]}', None, me_tok, 'deny'),
+        ('deletion: a circle member cannot read the Live record of someone whose deletion is pending', 'GET', f'waybi/stream/{s["pending"]}', None, me_tok, 'deny'),
+        ('deletion: the phone writes a Live record while the deletion is pending', 'PUT', f'waybi/stream/{s["pending"]}', stream_rec, tok['pending'], 'deny'),
+        ('deletion: the person reads their own spot while their deletion is pending', 'GET', f'waybi/live/{s["pending"]}', None, tok['pending'], 'allow'),
+        ('deletion: the phone uploads a batch while the deletion is pending', 'PATCH', 'waybi',
+         {f'points/{s["pending"]}/{NOW + 1}': point, f'live/{s["pending"]}': live}, tok['pending'], 'deny'),
+        ('deletion: the phone writes a latest spot while the deletion is pending', 'PUT', f'waybi/live/{s["pending"]}', live, tok['pending'], 'deny'),
+        ('deletion: the person clears their own day history while the deletion is pending', 'DELETE', f'waybi/points/{s["pending"]}', None, tok['pending'], 'allow'),
+        ('deletion: the person reads their own deletion request', 'GET', f'waybi/deletions/{s["pending"]}', None, tok['pending'], 'allow'),
+        ('deletion: someone else reads a person\'s deletion request', 'GET', f'waybi/deletions/{s["pending"]}', None, me_tok, 'deny'),
+        ('deletion: someone reads every deletion request', 'GET', 'waybi/deletions', None, me_tok, 'deny'),
+        ('deletion: the person cancels by deleting the request themselves', 'DELETE', f'waybi/deletions/{s["pending"]}', None, tok['pending'], 'deny'),
+        ('deletion: the person moves their own deletion date', 'PATCH', f'waybi/deletions/{s["pending"]}', {'deleteAt': NOW + 60000}, tok['pending'], 'deny'),
+        ('deletion: someone asks for their own deletion by writing the request', 'PUT', f'waybi/deletions/{me}', {'requestedAt': NOW, 'deleteAt': NOW + 60000}, me_tok, 'deny'),
+        ('deletion: someone marks another person for deletion', 'PUT', f'waybi/deletions/{s["live"]}', {'requestedAt': NOW, 'deleteAt': NOW}, me_tok, 'deny'),
         # The derived grants: only the sharing function writes them.
         ('sharing: a viewer writes their own grant', 'PUT', f'waybi/access/{s["stranger"]}/{me}', {'spot': {'via': c['live'], 'from': 0}}, me_tok, 'deny'),
         ('sharing: an owner writes a grant to someone', 'PUT', f'waybi/access/{me}/{s["stranger"]}', {'spot': {'via': c['live'], 'from': 0}}, me_tok, 'deny'),
@@ -307,6 +331,7 @@ def places_cases(me, me_tok, places):
     shared = {**{k: v for k, v in own.items()}, 'createdBy': me, 'addedByName': 'Nova', 'updatedBy': me}
     mine = p['mine']
     edit = lambda who: {'name': 'Renamed', 'updatedAt': sv, 'updatedBy': who}
+    photo = {'jpeg': '/9j/' + 'A' * 200, 'updatedAt': sv}
     return [
         # Who reads a circle's places, and a person's own.
         ('places: a member reads the circle\'s places', 'GET', f'waybi/circlePlaces/{fam}', None, me_tok, 'allow'),
@@ -346,6 +371,24 @@ def places_cases(me, me_tok, places):
         ('places: a member reads another member\'s switches', 'GET', f'waybi/placeQuiet/{me}', None, tok['mom'], 'deny'),
         ('places: a member sets another member\'s switch', 'PUT', f'waybi/placeQuiet/{u["mom"]}/{fam}/{p["mom"]}', True, me_tok, 'deny'),
         ('places: a member sets a switch for a place the circle doesn\'t have', 'PUT', f'waybi/placeQuiet/{me}/{fam}/place-missing-{NOW}', True, me_tok, 'deny'),
+        # A person's photo: their own copy, and a copy in each circle they're in, read only by that circle's members.
+        ('photo: someone saves their own photo', 'PUT', f'waybi/myPhoto/{me}', photo, me_tok, 'allow'),
+        ('photo: someone reads their own photo', 'GET', f'waybi/myPhoto/{me}', None, me_tok, 'allow'),
+        ('photo: someone else reads a person\'s own photo', 'GET', f'waybi/myPhoto/{me}', None, tok['mom'], 'deny'),
+        ('photo: someone saves a photo in another person\'s name', 'PUT', f'waybi/myPhoto/{u["mom"]}', photo, me_tok, 'deny'),
+        ('photo: someone puts their photo in a circle they\'re in', 'PUT', f'waybi/circlePhotos/{fam}/{me}', photo, me_tok, 'allow'),
+        ('photo: a member of the circle reads the photos there', 'GET', f'waybi/circlePhotos/{fam}', None, tok['mom'], 'allow'),
+        ('photo: someone outside the circle reads its photos', 'GET', f'waybi/circlePhotos/{fam}', None, tok['outsider'], 'deny'),
+        ('photo: signed out reads a circle\'s photos', 'GET', f'waybi/circlePhotos/{fam}', None, None, 'deny'),
+        ('photo: someone reads every circle\'s photos', 'GET', 'waybi/circlePhotos', None, me_tok, 'deny'),
+        ('photo: someone puts their photo in a circle they aren\'t in', 'PUT', f'waybi/circlePhotos/{other}/{me}', photo, me_tok, 'deny'),
+        ('photo: a member puts a photo under another member', 'PUT', f'waybi/circlePhotos/{fam}/{u["mom"]}', photo, me_tok, 'deny'),
+        ('photo: someone saves something that isn\'t a JPEG', 'PUT', f'waybi/myPhoto/{me}', {**photo, 'jpeg': 'iVBOR' + 'A' * 200}, me_tok, 'deny'),
+        ('photo: someone saves a photo over 60,000 characters', 'PUT', f'waybi/myPhoto/{me}', {**photo, 'jpeg': '/9j/' + 'A' * 60000}, me_tok, 'deny'),
+        ('photo: someone saves a photo with a made-up time', 'PUT', f'waybi/myPhoto/{me}', {**photo, 'updatedAt': 1}, me_tok, 'deny'),
+        ('photo: someone saves a photo with an extra field', 'PUT', f'waybi/myPhoto/{me}', {**photo, 'note': 'x'}, me_tok, 'deny'),
+        ('photo: someone takes their photo out of a circle', 'DELETE', f'waybi/circlePhotos/{fam}/{me}', None, me_tok, 'allow'),
+        ('photo: someone removes their own photo', 'DELETE', f'waybi/myPhoto/{me}', None, me_tok, 'allow'),
         ('places: someone sets a switch in a circle they aren\'t in', 'PUT', f'waybi/placeQuiet/{me}/{other}/{p["other"]}', True, me_tok, 'deny'),
         ('places: a member writes something other than on into a switch', 'PUT', f'waybi/placeQuiet/{me}/{fam}/{p["mom"]}', 'off', me_tok, 'deny'),
         ('places: a member removes a place its maker left with the circle', 'DELETE', f'waybi/circlePlaces/{fam}/{p["left"]}', None, me_tok, 'allow'),
@@ -478,6 +521,10 @@ def main():
         ('waybi alerts: turns alerts off', 'DELETE', f'waybi/alertsFor/{me}/{other}/place-home-1', None, me_tok, 'allow'),
         ('waybi devices: reads who owns an install', 'GET', 'waybi/meta/deviceOwners/install-abc123', None, me_tok, 'deny'),
         # Day history (#1607): worked out by a function; the owner sets their time zone and reads their own days.
+        # Live kept going with Waybi closed: the person's own level per circle, mirrored by the server for their phone.
+        ('live wanted: a person reads their own', 'GET', f'waybi/liveWanted/{me}', None, me_tok, 'allow'),
+        ('live wanted: someone else reads it', 'GET', f'waybi/liveWanted/{other}', None, me_tok, 'deny'),
+        ('live wanted: a person writes their own', 'PUT', f'waybi/liveWanted/{me}/c1', {'level': 'stream'}, me_tok, 'deny'),
         ('waybi history: sets own time zone', 'PUT', f'waybi/history/{me}/zone', 'America/New_York', me_tok, 'allow'),
         ('waybi history: sets a zone with a plus sign', 'PUT', f'waybi/history/{me}/zone', 'Etc/GMT+5', me_tok, 'allow'),
         ('waybi history: a zone that is not a name', 'PUT', f'waybi/history/{me}/zone', 'New York; rm', me_tok, 'deny'),

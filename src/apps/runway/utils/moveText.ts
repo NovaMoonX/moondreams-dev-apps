@@ -1,7 +1,11 @@
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { formatCents } from '@/utils/moneyUtils';
 import { ACCOUNT_MOVE_WORDS } from '@apps/runway/constants';
-import type { PayTransfer } from '@apps/runway/engine/payTransfers';
+import {
+  ALREADY_MOVED_PART_ID,
+  MOVED_EXTRA_PART_ID,
+  type PayTransfer,
+} from '@apps/runway/engine/payTransfers';
 import type {
   DateOnly,
   MoveNote,
@@ -26,7 +30,8 @@ export interface HopView {
   parts: {
     name: string;
     cents: number;
-    finalName: string;
+    /** Null for a row that is about money already moved rather than something the hop is for. */
+    finalName: string | null;
     dueOn: DateOnly | null;
   }[];
 }
@@ -54,7 +59,11 @@ export const toHopView = (
     parts: transfer.parts.map((part) => ({
       name: part.name,
       cents: part.cents,
-      finalName: nameOf(part.finalAccountId) ?? '',
+      finalName:
+        part.itemId === MOVED_EXTRA_PART_ID ||
+        part.itemId === ALREADY_MOVED_PART_ID
+          ? null
+          : (nameOf(part.finalAccountId) ?? ''),
       dueOn: part.dueOn,
     })),
   };
@@ -70,7 +79,11 @@ export const toNoteView = (lineId: string, note: MoveNote): HopView => ({
   cents: note.cents,
   byOn: null,
   isUnrouted: false,
-  parts: note.parts.map((part) => ({ ...part, dueOn: null })),
+  parts: note.parts.map((part) => ({
+    ...part,
+    finalName: part.finalName || null,
+    dueOn: null,
+  })),
 });
 
 /** What each transfer is now, by line id, for the note sealed when it is ticked. */
@@ -93,7 +106,7 @@ export const toMoveNotes = (
           parts: view.parts.map(({ name, cents, finalName }) => ({
             name,
             cents,
-            finalName,
+            finalName: finalName ?? '',
           })),
         },
       ];

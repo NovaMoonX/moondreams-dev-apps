@@ -6,7 +6,23 @@ import { useAuth } from '@/hooks/useAuth';
 import { useNow } from '@/hooks/useNow';
 import { store, useAppSelector } from '@/store';
 import { getErrorMessage } from '@/utils/errorUtils';
-import { AUTO_PAY_WORDS } from '@apps/runway/constants';
+import { AUTO_PAY_WORDS, ITEM_SHEET_R2_WORDS } from '@apps/runway/constants';
+import { useValuesHidden } from '@/hooks/useValuesHidden';
+import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
+import { readCorrectionEffect } from '@apps/runway/utils/paidPreview';
+import { describePaidEffect, isLeftOver } from '@apps/runway/utils/billFill';
+import { formatDateOrdinalUTC } from '@/utils/formatUtils';
+import { selectLookahead } from '@apps/runway/store/selectors/lookaheadSelectors';
+import {
+  getLateDueOns,
+  getLateMarked,
+  isDueDateNeeded,
+} from '@apps/runway/utils/lateBill';
+import {
+  readMatchEffect,
+  readMatchInput,
+} from '@apps/runway/utils/paidPreview';
+import { formatCentsShort } from '@/utils/moneyUtils';
 import { resolvePayFromAccountId } from '@apps/runway/engine/accounts';
 import {
   getMatchedKeys,
@@ -14,15 +30,10 @@ import {
   rankBillPayments,
   rankChargeCandidates,
 } from '@apps/runway/engine/autoPay';
-import {
-  getHeldFor,
-  getMarkCardId,
-  toWrittenMark,
-} from '@apps/runway/engine/autoPayWrite';
+import { toWrittenMark } from '@apps/runway/engine/autoPayWrite';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import { isTrackingLevel } from '@apps/runway/engine/level';
 import { isOwnMoveKind } from '@apps/runway/engine/matching';
-import { countMarks } from '@apps/runway/engine/progress';
 import { inTurn } from '@apps/runway/hooks/paidQueue';
 import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
 import {
@@ -85,26 +96,19 @@ async function writeMatch(uid: string, charge: ChargeToMatch) {
 
 async function writeClaimedMatch(uid: string, charge: ChargeToMatch) {
   const encryption = await getRunwayEncryption(uid);
-  const state = store.getState();
-  const payment = findBillPayment(charge.billId, charge.dueOn);
+  const { payment, cardId } = readMatchInput(
+    store.getState(),
+    todayAsUtcDate(),
+    charge.purchase,
+    charge.billId,
+    charge.dueOn,
+  );
   const result = await inTurn(() =>
     matchChargeToBill(uid, encryption, {
       purchase: charge.purchase,
       bill: { id: charge.billId, name: charge.billName },
-      payment: {
-        dueOn: charge.dueOn,
-        paid: payment?.paid ? toWrittenMark(charge.billId, payment.paid) : null,
-        marks: countMarks(state.runway.moves, charge.billId, charge.dueOn),
-        fundedCents: payment
-          ? getHeldFor(payment, charge.purchase.amountCents)
-          : 0,
-      },
-      cardId: getMarkCardId(
-        selectLevel(state),
-        state.runway.versions,
-        charge.billId,
-        charge.dueOn,
-      ),
+      payment,
+      cardId,
       learn: true,
       isPicked: charge.isPicked,
     }),
@@ -241,6 +245,8 @@ export function usePickCharge() {
   const { user } = useAuth();
   const { addToast } = useToast();
   const showMatched = useMatchedToast();
+  const maskText = useMaskedText();
+  const { isHidden } = useValuesHidden();
 
   const pick = async (
     purchase: OpenPurchase,
@@ -250,6 +256,35 @@ export function usePickCharge() {
   ) => {
     if (!user) return false;
     try {
+      const effect = readMatchEffect(
+        store.getState(),
+        todayAsUtcDate(),
+        purchase,
+        billId,
+        dueOn,
+      );
+      const effectText = effect
+        ? maskText(
+            describePaidEffect(effect, formatCentsShort, {
+              isDone: true,
+              isHidden,
+            }).join(', and '),
+          )
+        : '';
+      const today = todayAsUtcDate();
+      const state = store.getState();
+      const isNamed =
+        (effect?.uses.length ?? 0) > 0 ||
+        isDueDateNeeded(
+          getLateDueOns(selectLookahead(state, today), billId, today),
+          getLateMarked(
+            selectBillPayments(state, today)[billId] ?? [],
+            state.runway.moves,
+            today,
+          ),
+          dueOn,
+          today,
+        );
       const result = await writeMatch(user.uid, {
         purchase,
         billId,
@@ -265,10 +300,19 @@ export function usePickCharge() {
       showMatched(
         user.uid,
         [result],
-        AUTO_PAY_WORDS.pickedOne(chargeName, billName),
-        selectLevel(store.getState()) === 'link'
-          ? AUTO_PAY_WORDS.pickedRemembers
-          : undefined,
+        AUTO_PAY_WORDS.pickedOne(
+          chargeName,
+          isNamed
+            ? ITEM_SHEET_R2_WORDS.paymentName(
+                billName,
+                formatDateOrdinalUTC(dueOn),
+              )
+            : billName,
+        ),
+        effectText ||
+          (selectLevel(store.getState()) === 'link'
+            ? AUTO_PAY_WORDS.pickedRemembers
+            : AUTO_PAY_WORDS.matchedSub),
       );
       return true;
     } catch (error) {
@@ -351,6 +395,8 @@ export function useUnmatchCharge() {
 export function useCorrectPaidAmount() {
   const { user } = useAuth();
   const { addToast } = useToast();
+  const maskText = useMaskedText();
+  const { isHidden } = useValuesHidden();
 
   const correct = async (input: {
     billId: string;
@@ -362,6 +408,16 @@ export function useCorrectPaidAmount() {
     try {
       const paid = findBillPayment(input.billId, input.dueOn)?.paid ?? null;
       if (paid === null) throw new Error(AUTO_PAY_WORDS.changedElsewhere);
+      const payment = findBillPayment(input.billId, input.dueOn);
+      const effect =
+        payment &&
+        readCorrectionEffect(
+          store.getState(),
+          todayAsUtcDate(),
+          input.billId,
+          payment,
+          input.amountCents,
+        );
       const encryption = await getRunwayEncryption(user.uid);
       await inTurn(() =>
         correctPaidAmount(user.uid, encryption, {
@@ -374,6 +430,15 @@ export function useCorrectPaidAmount() {
       );
       addToast({
         title: AUTO_PAY_WORDS.amountSaved(input.billName),
+        description:
+          effect && isLeftOver(effect, isHidden)
+            ? maskText(
+                describePaidEffect(effect, formatCentsShort, {
+                  isDone: true,
+                  isHidden,
+                }).join(', and '),
+              )
+            : undefined,
         type: 'success',
       });
       return true;

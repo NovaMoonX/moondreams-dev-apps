@@ -93,6 +93,7 @@ interface NeedsHomeAssignProps {
   envelopeId?: string;
   /** One purchase at a time: the pick waits for the footer's button, with `more` above it. */
   step?: { onSkip: () => void; more: ReactNode };
+  moveDoor?: ReactNode;
 }
 
 interface StepShown {
@@ -112,6 +113,7 @@ function NeedsHomeAssign({
   onSuggestRule,
   envelopeId: onlyEnvelopeId,
   step,
+  moveDoor = null,
 }: NeedsHomeAssignProps) {
   const { user } = useAuth();
   const { addToast } = useToast();
@@ -483,7 +485,7 @@ function NeedsHomeAssign({
     purchase.status !== 'pending' &&
     (purchase.billRef ?? null) === null &&
     (purchase.costRef ?? null) === null;
-  if (envelopes.length === 0 && step === undefined) return null;
+  if (envelopes.length === 0 && step === undefined) return <>{moveDoor}</>;
   const otherEnvelopeLabel = canOfferHorizon
     ? NEEDS_HOME_WORDS.otherEnvelopeHorizon
     : NEEDS_HOME_WORDS.otherEnvelope;
@@ -596,7 +598,10 @@ function NeedsHomeAssign({
           {error}
         </p>
       )}
-      <div inert={isBusy}>{step?.more}</div>
+      <div inert={isBusy}>
+        {moveDoor}
+        {step?.more}
+      </div>
       <ModalFooterActions
         cancelAction={
           <Button
@@ -676,6 +681,7 @@ function NeedsHomeAssign({
           />
         )}
       </ul>
+      {moveDoor}
       {error && (
         <p className='text-destructive text-sm' role='alert'>
           {error}

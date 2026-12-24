@@ -6,7 +6,7 @@ import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 import BackLink from '@/components/BackLink';
 import ModalFooterActions from '@/components/ModalFooterActions';
 import { useAuth } from '@/hooks/useAuth';
-import { store } from '@/store';
+import { store, useAppSelector } from '@/store';
 import { formatCents } from '@/utils/moneyUtils';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { ActionTitle } from '@apps/runway/components/ActionSection';
@@ -19,13 +19,19 @@ import {
 import CoverFromSheet from '@apps/runway/components/CoverFromSheet';
 import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
 import { changeItem } from '@apps/runway/store/actions/itemActions';
-import type {
-  ItemShortsReading,
-  PreviewChange,
+import {
+  previewItemShorts,
+  type ItemShortsReading,
+  type PreviewChange,
 } from '@apps/runway/store/selectors/previewSelectors';
 import {
+  selectBillProgress,
+  selectDraftHeldByItem,
   selectHorizonItems,
   selectHorizonVersionId,
+  selectRefillWaitingIds,
+  selectSettledKey,
+  selectStance,
 } from '@apps/runway/store/selectors/runwaySelectors';
 import type { HorizonSealed } from '@apps/runway/types';
 import { UNDO_WINDOW_MS } from '@/lib/undo';
@@ -68,6 +74,26 @@ function TakeFromPaysView({
       payload: { ...horizon, rest: { kind: 'pays' } },
     },
   } satisfies PreviewChange);
+
+  // False when no coming pay asks anything for it, so taking from pays would move nothing.
+  const canTake = useAppSelector(
+    (state) =>
+      previewItemShorts(
+        {
+          items: state.runway.items,
+          versions: state.runway.versions,
+          openDays: state.runway.days,
+          stance: selectStance(state),
+          today,
+          heldByItem: selectDraftHeldByItem(state),
+          waitingIds: selectRefillWaitingIds(state),
+          settledKey: selectSettledKey(state),
+          billProgress: selectBillProgress(state),
+        },
+        JSON.parse(changeJson) as PreviewChange,
+        itemId,
+      ).askedCents > 0,
+  );
 
   const getLive = () =>
     selectHorizonItems(store.getState(), today).find(
@@ -184,11 +210,17 @@ function TakeFromPaysView({
     <div className='flex flex-1 flex-col gap-3 [&_.form-footer]:mt-auto'>
       <BackLink onBack={onBack} />
       <ActionTitle>{HORIZON_WORDS.takeFromPaysTitle}</ActionTitle>
-      <EffectPreview
-        changeJson={changeJson}
-        emptyText={HORIZON_WORDS.effectNone}
-        shortNote={shortNote}
-      />
+      {canTake ? (
+        <EffectPreview
+          changeJson={changeJson}
+          emptyText={HORIZON_WORDS.effectNone}
+          shortNote={shortNote}
+        />
+      ) : (
+        <p className='text-muted-foreground text-sm'>
+          {HORIZON_WORDS.takeFromPaysNone}
+        </p>
+      )}
       {shortCents !== null && shortCents > 0 && (
         <Button
           type='button'
@@ -213,14 +245,16 @@ function TakeFromPaysView({
           </Button>
         }
         rightActions={
-          <Button
-            type='button'
-            loading={isSaving}
-            disabled={isSaving}
-            onClick={() => void save()}
-          >
-            {HORIZON_WORDS.takeFromPaysConfirm}
-          </Button>
+          canTake && (
+            <Button
+              type='button'
+              loading={isSaving}
+              disabled={isSaving}
+              onClick={() => void save()}
+            >
+              {HORIZON_WORDS.takeFromPaysConfirm}
+            </Button>
+          )
         }
       />
     </div>

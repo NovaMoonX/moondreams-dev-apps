@@ -2,11 +2,12 @@ import { DEFAULT_PAY_LINE_NAME, PRIORITIES } from '@apps/runway/constants';
 import { DAY_MS, daysInUtcMonth } from '@apps/runway/engine/dates';
 import { buildComingDays } from '@apps/runway/engine/comingDays';
 import { ENVELOPE_ORDER_STEP } from '@apps/runway/engine/engineConstants';
-import { allocate } from '@apps/runway/engine/money';
 import { occurrences } from '@apps/runway/engine/schedule';
 import { rollForward } from '@apps/runway/lib/budgetDraft';
 import type { CreateIncomeInput } from '@apps/runway/store/actions/itemActions';
+import { computeLookahead } from '@apps/runway/store/selectors/lookaheadSelectors';
 import { computeDraftView } from '@apps/runway/store/selectors/runwaySelectors';
+import { getWeekSpend } from '@apps/runway/utils/homeCards';
 import {
   hasBankMoney,
   isPickReady,
@@ -563,7 +564,10 @@ export interface PaycheckPreview {
   isRange: boolean;
   parts: Record<Priority | 'free', Cents>;
   rows: PaycheckRow[];
+  /** Only what Home will report as short once saved. */
   shortfalls: { pickId: string; name: string; shortCents: Cents }[];
+  /** Gets less than it asks, which Home says nothing about. */
+  lesser: { pickId: string; name: string }[];
   isShortCovered: boolean;
   /** Bills due before this payday, which no pay covers. */
   dueBeforePayday: {
@@ -572,21 +576,9 @@ export interface PaycheckPreview {
     cents: Cents;
     dueOn: DateOnly;
   }[];
-  /** What is left to spend each week of a monthly pay: Free to Spend and the Want envelopes over four. */
-  weeks: Cents[] | null;
+  /** About what a monthly pay leaves to spend each week: Free to Spend and the Want envelopes over the days to the next. */
+  weekCents: Cents | null;
 }
-
-const WEEKS = 4;
-
-/** A month's money to spend, split into even weeks. */
-export const toWeekShares = (cents: Cents) => {
-  const keys = Array.from({ length: WEEKS }, (_, index) => `${index}`);
-  return allocate(
-    cents,
-    keys.map(() => 1),
-    keys,
-  );
-};
 
 /** The documents `commitStartDraft` would write for these drafts, opened. */
 const toPlanDocs = (drafts: SetupDrafts, today: DateOnly) => {
@@ -693,7 +685,8 @@ export function previewFirstPaycheck(
 ): PaycheckPreview | null {
   const drafts = toDrafts(answers, today);
   const { items, versions } = toPlanDocs(drafts, today);
-  const first = buildComingDays(items, versions, today)[0];
+  const coming = buildComingDays(items, versions, today);
+  const first = coming[0];
   if (!first) return null;
   const heldByItem = !recordsHoldings(answers)
     ? {}
@@ -759,13 +752,44 @@ export function previewFirstPaycheck(
         drafts.envelopes.some(({ id }) => id === row.pickId),
     )
     .reduce((sum, row) => sum + row.cents, 0);
-  const shortfalls = rows
-    .filter((row) => row.cents < row.wantedCents)
-    .map((row) => ({
-      pickId: row.pickId,
-      name: row.name,
-      shortCents: row.wantedCents - row.cents,
-    }));
+  // Home's own walk, so a second pay on the same date is counted as Home counts it.
+  const { problems } = computeLookahead(
+    { items, versions, openDays: [] },
+    {
+      stance,
+      today,
+      heldByItem,
+      waitingIds: new Set(),
+      settledKey: '',
+      billProgress: {},
+      startDate: null,
+      recentFrom: null,
+      comingDays: coming,
+      bills: [],
+      payments: {},
+    },
+  );
+  const shortfalls = PRIORITIES.flatMap((priority) =>
+    entries.filter(({ value }) => value.priority === priority),
+  ).flatMap(({ id, value }) => {
+    const shortCents = problems.reduce(
+      (sum, problem) =>
+        problem.kind === 'short' &&
+        problem.on === first.on &&
+        problem.itemId === id
+          ? sum + problem.shortBy
+          : sum,
+      0,
+    );
+    return shortCents > 0 ? [{ pickId: id, name: value.name, shortCents }] : [];
+  });
+  const lesser = rows
+    .filter(
+      (row) =>
+        row.cents < row.wantedCents &&
+        !shortfalls.some((entry) => entry.pickId === row.pickId),
+    )
+    .map(({ pickId, name }) => ({ pickId, name }));
   return {
     payOn: first.on,
     payCents: moneyCents,
@@ -773,6 +797,7 @@ export function previewFirstPaycheck(
     parts,
     rows,
     shortfalls,
+    lesser,
     isShortCovered: isShortCovered(
       answers,
       drafts,
@@ -793,9 +818,14 @@ export function previewFirstPaycheck(
           ]
         : [];
     }),
-    weeks:
+    weekCents:
       answers.payKind === 'monthly'
-        ? toWeekShares(freeToSpend.cents + wantSpending)
+        ? getWeekSpend({
+            payOn: first.on,
+            nextOn: coming.find((day) => day.on > first.on)?.on ?? null,
+            freeCents: freeToSpend.cents,
+            wantCents: wantSpending,
+          })
         : null,
   };
 }

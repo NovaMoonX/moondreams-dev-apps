@@ -278,6 +278,45 @@ internal object TrackingController {
             .apply()
     }
 
+    private const val UPLOADS_HELD = "uploadsHeld"
+    private const val WAITING_UID = "waitingChoicesUid"
+    private const val WAITING_PICKS = "waitingChoices"
+
+    /**
+     * True while a level change or break that shows a circle less hasn't reached the server (the app's
+     * src/data/pendingChoices.ts, #1832): uploads and Live writes wait, so no spot taken after it gets there first.
+     */
+    fun uploadsHeld() = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(UPLOADS_HELD, false)
+
+    /**
+     * [picksJson] is the app's copy of the waiting changes for [uid]: SyncWorker sends them itself as soon as there's
+     * a signal (sendWaitingChoices), even after a restart with Waybi closed, and lifts the hold once none holds.
+     */
+    fun holdUploads(held: Boolean, uid: String? = null, picksJson: String? = null, ask: Boolean = true) {
+        val was = uploadsHeld()
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putBoolean(UPLOADS_HELD, held)
+            .putString(WAITING_UID, uid.takeIf { picksJson != null })
+            .putString(WAITING_PICKS, picksJson)
+            .apply()
+        // Lifted: what waited goes now. Held with picks: try sending them now; WorkManager waits for a signal.
+        // SyncWorker passes ask = false: it goes on with its own run.
+        if (ask && ((was && !held) || (held && picksJson != null))) {
+            SyncWorker.Scheduler.request(context, dev.moondreams.waybi.tracking.SyncUrgency.NOW)
+        }
+    }
+
+    /** The waiting changes the app handed over, if they're for [uid]. */
+    fun waitingChoices(uid: String): List<dev.moondreams.waybi.tracking.WaitingChoice> {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (prefs.getString(WAITING_UID, null) != uid) return emptyList()
+        return try {
+            dev.moondreams.waybi.tracking.WaitingChoice.listFromJson(prefs.getString(WAITING_PICKS, null))
+        } catch (e: Exception) {
+            emptyList()
+        }
+    }
+
     fun storedCounts() = store.counts()
 
     /** The counters, with the time spent at the current effort level so far, so a reading mid-trip is complete. */
@@ -394,6 +433,7 @@ internal object TrackingController {
             is Command.SendLive -> {
                 counters.add("live.${if (c.moving) "moving" else "still"}")
                 LiveUploader.send(context, c.point, c.moving, uid)
+                LiveCheck.maybeRenew(context, uid, state.liveMode, state.liveUntilMs, now())
             }
         }
     }

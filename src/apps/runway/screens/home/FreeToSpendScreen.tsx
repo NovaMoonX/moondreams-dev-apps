@@ -13,6 +13,7 @@ import {
   Undo2,
   Wallet,
   WalletCards,
+  Banknote,
 } from 'lucide-react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
@@ -32,6 +33,9 @@ import { devicePushQueryOptions } from '@/lib/notifications/notificationsQueries
 import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { formatCents } from '@/utils/moneyUtils';
 import { useAppSelector } from '@/store';
+import PlanShareNote from '@apps/runway/components/PlanShareNote';
+import { selectUnmatchedPayDayKey } from '@apps/runway/utils/savedPreview';
+import { useFreeDraw } from '@apps/runway/hooks/useFreeDraw';
 import PriorityMark from '@apps/runway/components/PriorityMark';
 import {
   ALERT_WORDS,
@@ -39,6 +43,7 @@ import {
   CARD_WORDS,
   CASH_POSITION_WORDS,
   CHECK_WORDS,
+  DAYS_WORDS,
   ENVELOPE_SPEND_WORDS,
   FREE_SUM_WORDS,
   HOME_CARD_WORDS,
@@ -120,6 +125,7 @@ function FreeToSpendScreen({ onClose }: FreeToSpendScreenProps) {
     openHeldView,
     closeHeldView,
     leaveViewForTab,
+    addExpectedFromView,
   } = useRunwayUrlState();
   const mask = useMaskedText();
   const { isHidden, toggle: toggleHidden } = useValuesHidden();
@@ -172,11 +178,23 @@ function FreeToSpendScreen({ onClose }: FreeToSpendScreenProps) {
   const figure = getFreeToSpendFigure(balances);
   const today = todayAsUtcDate(now);
   const lookahead = useDeferredLookahead(today, isLedgerReady);
-  const isAllCovered = useIsAllCovered(today, lookahead);
+  const { isAllCovered, isBeforeFirstPay } = useIsAllCovered(today, lookahead);
+  const freeDraw = useFreeDraw(today);
+  const unmatchedPayOn = useAppSelector((state) => {
+    const dayKey = selectUnmatchedPayDayKey(state, today);
+    return (
+      state.runway.days.find((day) => day.id === dayKey)?.arrivedOn ?? null
+    );
+  });
   const getTakeBackView = () => {
-    const { assignedToEnvelopesCents, assignedToGoalsCents } = balances;
+    const {
+      assignedToEnvelopesCents,
+      assignedToGoalsCents,
+      assignedToBillsCents,
+    } = balances;
     if (figure.kind !== 'over') return null;
-    if (assignedToEnvelopesCents + assignedToGoalsCents <= 0) return null;
+    if (assignedToEnvelopesCents + assignedToGoalsCents <= 0)
+      return assignedToBillsCents > 0 ? 'heldBills' : null;
     return assignedToEnvelopesCents >= assignedToGoalsCents
       ? 'heldEnvelopes'
       : 'heldGoals';
@@ -368,9 +386,17 @@ function FreeToSpendScreen({ onClose }: FreeToSpendScreenProps) {
                   nextPayOn === null ? null : formatDateOrdinalUTC(nextPayOn),
                   isHidden,
                   isAllCovered,
+                  isBeforeFirstPay,
+                  isBankBacked,
+                  freeDraw.total,
                 )}
               />
             </p>
+            <PlanShareNote
+              isUnmatched={unmatchedPayOn !== null}
+              payOn={unmatchedPayOn}
+              className='mt-1'
+            />
             {figure.kind === 'unknown' && (
               <Button
                 type='button'
@@ -500,11 +526,24 @@ function FreeToSpendScreen({ onClose }: FreeToSpendScreenProps) {
                 icon={<Undo2 />}
                 label={HOME_CARD_WORDS.overBack}
                 subtitle={
-                  takeBackView === 'heldGoals'
-                    ? HOME_CARD_WORDS.overBackGoals
-                    : HOME_CARD_WORDS.overBackEnvelopes
+                  {
+                    heldGoals: HOME_CARD_WORDS.overBackGoals,
+                    heldEnvelopes: HOME_CARD_WORDS.overBackEnvelopes,
+                    heldBills: HOME_CARD_WORDS.overBackBills,
+                  }[takeBackView]
                 }
                 onClick={() => openHeldView(takeBackView)}
+              />
+            )}
+            {takeBackView === null && figure.kind === 'over' && !isHidden && (
+              <ActionRow
+                isGrouped
+                isRoomy
+                hasChevron
+                icon={<Banknote />}
+                label={DAYS_WORDS.addExpected}
+                subtitle={HOME_CARD_WORDS.overNothingSet}
+                onClick={() => void addExpectedFromView()}
               />
             )}
             {isStartOpen && !isBankBacked && (

@@ -12,15 +12,16 @@ import { describeBillFillDoor } from '@apps/runway/utils/billText';
 
 interface BillFillRowProps {
   fill: BillFill;
+  once: string | null;
   onOpen: () => void;
 }
 
 /** A bill's next payment as a door to how it fills up: whether it is met by its due date, one line on the pays that fill it, a thin bar of what is in against what is planned, and what is set aside of the whole under it. While amounts are hidden it draws no bar, and a shortfall is the neutral "needs a look" row. */
-function BillFillRow({ fill, onOpen }: BillFillRowProps) {
+function BillFillRow({ fill, once, onOpen }: BillFillRowProps) {
   const mask = useMaskedText();
   const { isHidden } = useValuesHidden();
   const { summary, steps } = fill;
-  const words = describeBillFillDoor(summary, isHidden);
+  const words = describeBillFillDoor(summary, isHidden, once);
   if (isHidden && words.isShort) return <NeedsALookRow />;
 
   const plannedCents = steps
@@ -48,7 +49,7 @@ function BillFillRow({ fill, onOpen }: BillFillRowProps) {
           isHidden
             ? null
             : mask(
-                `${BILL_FILL_WORDS.setAsideNow(formatCents(Math.max(0, summary.setAsideCents)))} ${BILL_FILL_WORDS.ofTotal(formatCents(summary.totalCents))}`,
+                `${summary.shortCents > 0 && summary.coveredCents > 0 ? `${BILL_FILL_WORDS.fromFree(formatCents(summary.coveredCents))}. ` : ''}${BILL_FILL_WORDS.setAsideNow(formatCents(Math.max(0, summary.setAsideCents)))} ${BILL_FILL_WORDS.ofTotal(formatCents(summary.totalCents))}`,
               ),
         ]
           .filter((part) => part !== null)
@@ -88,6 +89,13 @@ function BillFillRow({ fill, onOpen }: BillFillRowProps) {
                 className='runway-fill-planned h-full'
                 style={{ width: `${plannedPercent}%` }}
               />
+            </span>
+          )}
+          {!isHidden && summary.shortCents > 0 && summary.coveredCents > 0 && (
+            <span className='text-muted-foreground mt-1 block text-[13px]'>
+              {mask(
+                BILL_FILL_WORDS.fromFree(formatCents(summary.coveredCents)),
+              )}
             </span>
           )}
           {!isHidden && (

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
@@ -12,6 +12,7 @@ import { MaskedText } from '@apps/runway/components/MaskedText';
 import NeedsALookRow from '@apps/runway/components/NeedsALookRow';
 import PriorityMark from '@apps/runway/components/PriorityMark';
 import {
+  MONEY_CARD_WORDS,
   PRIORITY_LABELS,
   PRIORITY_MEANINGS,
   SETUP_FLOW_WORDS,
@@ -62,7 +63,10 @@ function PaycheckPage({
   onAddPay,
 }: PaycheckPageProps) {
   const { isHidden } = useValuesHidden();
-  const preview = previewFirstPaycheck(answers, today);
+  const preview = useMemo(
+    () => previewFirstPaycheck(answers, today),
+    [answers, today],
+  );
   const leftOut = getLeftOut(answers, today);
   const [openPart, setOpenPart] = useState<Part | null>(
     () => PARTS.find((part) => (preview?.parts[part] ?? 0) > 0) ?? null,
@@ -90,12 +94,25 @@ function PaycheckPage({
   }
 
   const total = PARTS.reduce((sum, part) => sum + preview.parts[part], 0);
-  const { shortfalls } = preview;
+  const { shortfalls, lesser } = preview;
   const shortCents = shortfalls.reduce(
     (sum, entry) => sum + entry.shortCents,
     0,
   );
   const isShortListed = shortfalls.length === 1 || isShortOpen;
+  const lesserNames = lesser.map((entry) => entry.name);
+  const getShortNext = () => {
+    const also =
+      lesserNames.length > 0 ? SETUP_FLOW_WORDS.alsoLesser(lesserNames) : null;
+    // "Cover it" has to follow the shortfall it means, so the other items come after.
+    if (preview.isShortCovered)
+      return [SETUP_FLOW_WORDS.shortCovered, also].filter(Boolean).join(' ');
+    if (!onOpenPick)
+      return [also, SETUP_FLOW_WORDS.shortLater].filter(Boolean).join(' ');
+    return also
+      ? `${also} ${SETUP_FLOW_WORDS.alsoLesserNext}`
+      : SETUP_FLOW_WORDS.shortNext;
+  };
   const shownLeftOut = isLeftOutOpen
     ? leftOut
     : leftOut.slice(0, LEFT_OUT_SHOWN);
@@ -227,10 +244,22 @@ function PaycheckPage({
                 </Button>
               ))}
           </div>
+          <p className='text-muted-foreground text-sm text-pretty wrap-anywhere'>
+            {getShortNext()}
+          </p>
+        </div>
+      )}
+
+      {/* Nothing is said while amounts are hidden, since "less" gives away how they compare. */}
+      {shortfalls.length === 0 && lesserNames.length > 0 && !isHidden && (
+        <div className='space-y-1'>
+          <p className='font-medium text-balance wrap-anywhere'>
+            {SETUP_FLOW_WORDS.lesser(lesserNames)}
+          </p>
           <p className='text-muted-foreground text-sm text-pretty'>
-            {preview.isShortCovered
-              ? SETUP_FLOW_WORDS.shortCovered
-              : SETUP_FLOW_WORDS.shortNext}
+            {onOpenPick
+              ? SETUP_FLOW_WORDS.lesserNext
+              : SETUP_FLOW_WORDS.lesserLater}
           </p>
         </div>
       )}
@@ -314,24 +343,12 @@ function PaycheckPage({
         </p>
       ))}
 
-      {preview.weeks && (
-        <ul className='grid grid-cols-2 gap-2'>
-          {preview.weeks.map((cents, index) => (
-            <li
-              key={index}
-              className='border-border bg-card rounded-xl border p-3'
-            >
-              <p className='text-muted-foreground text-sm'>
-                {SETUP_FLOW_WORDS.week(index + 1)}
-              </p>
-              <p className='font-semibold'>
-                <MaskedText>
-                  {SETUP_FLOW_WORDS.toSpend(formatCentsShort(cents))}
-                </MaskedText>
-              </p>
-            </li>
-          ))}
-        </ul>
+      {preview.weekCents !== null && (
+        <p className='font-medium'>
+          <MaskedText>
+            {MONEY_CARD_WORDS.weekSpend(formatCentsShort(preview.weekCents))}
+          </MaskedText>
+        </p>
       )}
 
       {leftOut.length > 0 && (

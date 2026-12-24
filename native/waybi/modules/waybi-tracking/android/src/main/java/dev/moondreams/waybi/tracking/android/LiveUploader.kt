@@ -2,7 +2,6 @@ package dev.moondreams.waybi.tracking.android
 
 import android.content.Context
 import com.google.firebase.database.DatabaseError
-import com.google.firebase.database.FirebaseDatabase
 import com.google.firebase.database.ServerValue
 import dev.moondreams.waybi.tracking.Point
 
@@ -35,6 +34,11 @@ object LiveUploader {
             TrackingController.counters.add("live.signedOut")
             return
         }
+        if (TrackingController.uploadsHeld()) {
+            // A change that shows a circle less waits to reach the server first; the next point goes once it has.
+            TrackingController.counters.add("live.held")
+            return
+        }
         if (inFlight) {
             waiting = Triple(point, moving, uid)
             TrackingController.counters.add("live.coalesced")
@@ -50,8 +54,7 @@ object LiveUploader {
         waiting = null
         if (uid == null) return
         try {
-            FirebaseSetup.ensure(context)
-            FirebaseDatabase.getInstance().reference.child("waybi/stream/$uid").removeValue()
+            FirebaseSetup.database(context).reference.child("waybi/stream/$uid").removeValue()
                 .addOnFailureListener { TrackingController.counters.add("live.clearFailed") }
         } catch (e: Exception) {
             TrackingController.counters.add("live.clearFailed")
@@ -60,7 +63,6 @@ object LiveUploader {
 
     private fun write(context: Context, point: Point, moving: Boolean, uid: String) {
         try {
-            FirebaseSetup.ensure(context)
             val record = buildMap<String, Any> {
                 put("lat", point.lat)
                 put("lon", point.lon)
@@ -71,7 +73,7 @@ object LiveUploader {
                 pausedReason(context)?.let { put("paused", it) }
                 put("updatedAt", ServerValue.TIMESTAMP)
             }
-            FirebaseDatabase.getInstance().reference.child("waybi/stream/$uid").setValue(record) { error, _ ->
+            FirebaseSetup.database(context).reference.child("waybi/stream/$uid").setValue(record) { error, _ ->
                 TrackingController.counters.add(
                     when (error?.code) {
                         null -> "live.sent"

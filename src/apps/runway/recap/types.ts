@@ -44,6 +44,8 @@ export interface RecapInput {
   snapshots: readonly RecapSnapshot[];
   purchases: readonly RecapPurchase[];
   level: Level;
+  /** What rules out an all-clear even when no card asks for anything. */
+  behind: 'late' | 'short' | null;
   areAmountsHidden: boolean;
   isOn: boolean;
   startDate: DateOnly | null;

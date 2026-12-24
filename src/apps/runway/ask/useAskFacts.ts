@@ -11,7 +11,10 @@ import {
 } from '@apps/runway/engine/moveTick';
 import { getMinimumDue } from '@apps/runway/engine/cards';
 import { effectiveStance, pick } from '@apps/runway/engine/stance';
+import { useBillFillFacts } from '@apps/runway/hooks/useBillFillFacts';
+import { useBillShorts } from '@apps/runway/hooks/useBillShorts';
 import { useDueBillEntries } from '@apps/runway/hooks/useDueBillEntries';
+import { useFreeDraw } from '@apps/runway/hooks/useFreeDraw';
 import { useGoalPaces } from '@apps/runway/hooks/useGoalPaces';
 import {
   selectBalances,
@@ -33,6 +36,7 @@ import {
   selectAllCards,
   selectBillPayments,
   selectBills,
+  selectDraft,
   selectEnvelopes,
   selectIsLedgerReady,
   selectIsPlanItemsLoaded,
@@ -49,8 +53,15 @@ import {
   getMinimumDueOn,
   isCardDueSoon,
 } from '@apps/runway/utils/cardText';
+import { getPaymentShortCents } from '@apps/runway/utils/billFill';
+import { splitFixes, type BillShort } from '@apps/runway/utils/homeCards';
+import {
+  getHomeHorizonShort,
+  isAnythingLate,
+} from '@apps/runway/utils/lookaheadText';
+import type { Lookahead } from '@apps/runway/engine/lookahead';
 
-import type { AskFacts } from './types';
+import type { AskFacts, AskProblem } from './types';
 import type { RecapFigures } from '@apps/runway/recap/types';
 
 const BILL_DAYS = 45;
@@ -74,13 +85,81 @@ const SOURCES: Record<keyof AskFacts, string> = {
   madeOf: 'selectBalances.assignedTo*',
   accounts: 'selectAccounts, accountBalances, describeBankFacts',
   pays: 'selectListedDays, selectStance, useDeferredLookahead steps',
-  bills: 'selectBills, selectBillPayments, selectBillCover, useDueBillEntries',
+  bills: 'selectBills, selectBillPayments, getPaymentShortCents',
   envelopes: 'selectEnvelopes, selectBalances.assignedByItem, getNextFill',
   goals: 'useGoalPaces, selectBalances.assignedByItem',
   cards: 'getListedCards, getCardDueNow, getCardPendingCents',
   cardsOwedLine: 'describeCardsOwed',
-  problems: 'useDeferredLookahead problems',
+  problems: 'splitFixes over useBillShorts and useDeferredLookahead',
+  isLate: 'isAnythingLate',
+  drawnNames: 'useFreeDraw',
   needsHomeCount: 'selectNeedsHomeSections',
+};
+
+/** What Home names as short, one line a thing, soonest first. */
+const listProblems = (
+  lookahead: Lookahead,
+  billShorts: readonly BillShort[],
+  dueBills: Lookahead['due'],
+  today: number,
+): AskProblem[] => {
+  const fixes = splitFixes({
+    problems: lookahead.problems,
+    billShorts,
+    dueBills,
+  });
+  const dueShorts = billShorts.filter((short) =>
+    dueBills.some(
+      (bill) => bill.billId === short.itemId && bill.dueOn === short.dueOn,
+    ),
+  );
+  const toBill = (short: BillShort) => ({
+    name: short.name,
+    shortCents: short.shortCents,
+    on: short.dueOn,
+    hasNoIncome: false,
+    isLate: short.late !== null,
+  });
+  return [
+    ...dueShorts.map(toBill),
+    ...fixes.shorts
+      .filter((short) => !dueShorts.some((due) => due.itemId === short.itemId))
+      .map((short) => ({
+        name: short.name,
+        shortCents: short.firstShortBy,
+        on: short.firstOn,
+        hasNoIncome: false,
+        isLate: false,
+      })),
+    ...fixes.billShorts.map(toBill),
+    ...lookahead.problems.flatMap((problem) =>
+      problem.kind === 'short' ||
+      billShorts.some(({ itemId }) => itemId === problem.billId)
+        ? []
+        : [
+            {
+              name: problem.name,
+              shortCents: problem.shortBy,
+              on: problem.on,
+              hasNoIncome:
+                problem.kind === 'noIncome' && problem.reason === 'noIncome',
+              isLate: false,
+            },
+          ],
+    ),
+    ...getHomeHorizonShort(lookahead, today).map((short) => ({
+      name: short.name,
+      shortCents: short.shortCents,
+      on: short.dueOn,
+      hasNoIncome: false,
+      isLate: false,
+    })),
+  ]
+    .sort((a, b) => a.on - b.on)
+    .filter(
+      (problem, index, all) =>
+        all.findIndex((other) => other.name === problem.name) === index,
+    );
 };
 
 export function useAskFacts(): AskFactsResult {
@@ -100,6 +179,18 @@ export function useAskFacts(): AskFactsResult {
   const payments = useAppSelector((state) => selectBillPayments(state, today));
   const cover = useAppSelector(selectBillCover);
   const dueEntries = useDueBillEntries(lookahead, today);
+  const billShorts = useBillShorts(today, lookahead, dueEntries);
+  const fillFacts = useBillFillFacts(today, lookahead);
+  const freeDraw = useFreeDraw(today);
+  const nextDayKey = listedDays.open.find(
+    (day) => !day.isOverdue && day.on >= today && day.status !== 'notArrived',
+  )?.dayKey;
+  // The figure the pay's own page leads with.
+  const nextMoneyCents = useAppSelector((state) =>
+    nextDayKey === undefined
+      ? null
+      : (selectDraft(state, nextDayKey, today)?.draft.moneyCents ?? null),
+  );
   const envelopes = useAppSelector((state) => selectEnvelopes(state, today));
   const goalPaces = useGoalPaces(today);
   const allCards = useAppSelector(selectAllCards);
@@ -128,7 +219,10 @@ export function useAskFacts(): AskFactsResult {
         (entry) => entry.dayKey === day.dayKey,
       );
       const isRanged = day.amount.lowCents !== day.amount.highCents;
-      const planned = pick(amountStance, day.amount, 'income');
+      const planned =
+        day.dayKey === nextDayKey && nextMoneyCents !== null
+          ? nextMoneyCents
+          : pick(amountStance, day.amount, 'income');
       return {
         dayKey: day.dayKey,
         name: day.sourceName ?? day.payLineName,
@@ -157,11 +251,12 @@ export function useAskFacts(): AskFactsResult {
 
   const billFacts = bills.flatMap(({ item, version }) =>
     (payments[item.id] ?? []).flatMap((payment) => {
-      const isOverdue = dueEntries.some(
+      // Put off or not, a payment past its day is still late.
+      const isOverdue = (lookahead?.due ?? []).some(
         (entry) =>
           entry.billId === item.id &&
-          entry.dueOn === payment.dueOn &&
-          entry.dueOn < today,
+          payment.dueOn < today &&
+          [entry.dueOn, ...(entry.laterDueOn ?? [])].includes(payment.dueOn),
       );
       const isAhead =
         payment.dueOn >= today && payment.dueOn <= today + BILL_DAYS * DAY_MS;
@@ -179,7 +274,10 @@ export function useAskFacts(): AskFactsResult {
           lowCents: isRanged ? lowCents : payment.totalCents,
           highCents: isRanged ? highCents : payment.totalCents,
           setAsideCents: payment.fundedCents,
-          shortCents: covered?.shortCents ?? 0,
+          shortCents:
+            payment.paid === null
+              ? getPaymentShortCents(item.id, payment, fillFacts)
+              : 0,
           isCoveredByFree: (covered?.coveredCents ?? 0) > 0,
           isAutopay: isTracking && version.payload.paysItself === true,
           isPaid: payment.paid !== null,
@@ -292,13 +390,12 @@ export function useAskFacts(): AskFactsResult {
     problems:
       lookahead === null
         ? null
-        : lookahead.problems.map((problem) => ({
-            name: problem.name,
-            shortCents: problem.shortBy,
-            on: problem.on,
-            hasNoIncome:
-              problem.kind === 'noIncome' && problem.reason === 'noIncome',
-          })),
+        : listProblems(lookahead, billShorts, dueEntries, today),
+    isLate: isAnythingLate(lookahead),
+    drawnNames:
+      figure.kind === 'amount' && figure.cents > 0
+        ? freeDraw.total.flatMap(({ names }) => names)
+        : [],
     needsHomeCount: isTracking
       ? needsHome.moves.length +
         needsHome.moneyIn.length +
@@ -307,10 +404,16 @@ export function useAskFacts(): AskFactsResult {
       : 0,
   };
 
+  const getNextPay = () => {
+    const [first] = facts.pays;
+    if (!first) return null;
+    if (nextMoneyCents === null) return first;
+    return { ...first, lowCents: nextMoneyCents, highCents: nextMoneyCents };
+  };
   const recapFigures: RecapFigures = {
     freeCents: facts.freeCents,
     allCents: facts.allCents,
-    nextPay: facts.pays[0] ?? null,
+    nextPay: getNextPay(),
     holders: [
       ...facts.accounts.map(({ id, name, balanceCents }) => ({
         id,

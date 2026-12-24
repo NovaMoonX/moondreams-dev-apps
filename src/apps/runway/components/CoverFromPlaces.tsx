@@ -1,8 +1,10 @@
 import { Button } from '@moondreamsdev/dreamer-ui/components';
-import { ChevronRight } from 'lucide-react';
+import { CalendarClock, ChevronRight } from 'lucide-react';
 
+import ActionRow from '@/components/ActionRow';
 import AppCheckbox from '@/components/AppCheckbox';
 import SensitiveValue from '@/components/SensitiveValue';
+import SkipQuestionButton from '@/components/SkipQuestionButton';
 import { formatCentsShort } from '@/utils/moneyUtils';
 import { ActionSection } from '@apps/runway/components/ActionSection';
 import { MaskedText } from '@apps/runway/components/MaskedText';
@@ -25,6 +27,11 @@ interface CoverFromPlacesProps {
   /** The host draws `CoverSetAmounts`, since a sheet has to step aside for it. */
   onSet: () => void;
   disabled?: boolean;
+  nothing?: {
+    kind: Parameters<typeof COVER_FROM_WORDS.nothing>[0];
+    door?: { name: string; onOpen: () => void };
+  };
+  isToGoInFooter?: boolean;
 }
 
 export function CoverSetAmounts({
@@ -61,9 +68,14 @@ function CoverFromPlaces({
   onChange,
   onSet,
   disabled = false,
+  nothing = { kind: 'other' },
+  isToGoInFooter = false,
 }: CoverFromPlacesProps) {
-  const { amounts, found, toGo, canUse, isShort, target, hasNothing } =
-    getCoverState(places, need, choice);
+  const { amounts, found, canUse, isShort, target, hasNothing } = getCoverState(
+    places,
+    need,
+    choice,
+  );
   const { picked, custom, isOther } = choice;
 
   const toggle = (id: string) =>
@@ -75,59 +87,53 @@ function CoverFromPlaces({
       isOther: false,
     });
 
-  const getRow = (
-    key: string,
-    name: string,
-    detail: string,
-    isTicked: boolean,
-    onClick: () => void,
-  ) => (
-    <li key={key}>
-      <Button
-        variant='base'
-        aria-pressed={isTicked}
-        aria-label={name}
-        disabled={disabled}
-        onClick={onClick}
-        className='flex h-auto min-h-14 w-full items-center gap-3 rounded-none px-3 py-2 text-left'
-      >
-        <AppCheckbox isDisplayOnly checked={isTicked} className='opacity-100' />
-        <span className='min-w-0 flex-1'>
-          <span className='block font-medium wrap-break-word'>{name}</span>
-          <span className='text-muted-foreground block text-sm font-normal'>
-            <MaskedText>{detail}</MaskedText>
+  const getRow = (place: SetAmountsPlace, detail: string) => {
+    const isTicked = picked.includes(place.id);
+    return (
+      <li key={place.id}>
+        <Button
+          variant='base'
+          aria-pressed={isTicked}
+          aria-label={place.name}
+          disabled={disabled}
+          onClick={() => toggle(place.id)}
+          className='flex h-auto min-h-14 w-full items-center gap-3 rounded-none px-3 py-2 text-left max-[359px]:gap-2'
+        >
+          <AppCheckbox
+            isDisplayOnly
+            checked={isTicked}
+            className='opacity-100'
+          />
+          {place.mark}
+          <span className='min-w-0 flex-1'>
+            <span className='block font-medium wrap-break-word'>
+              {place.name}
+            </span>
+            <span className='text-muted-foreground block text-sm font-normal'>
+              <MaskedText>{detail}</MaskedText>
+            </span>
           </span>
-        </span>
-        {(amounts[key] ?? 0) > 0 && (
-          <span className='shrink-0 font-medium tabular-nums'>
-            <SensitiveValue>
-              {`-${formatCentsShort(amounts[key])}`}
-            </SensitiveValue>
-          </span>
-        )}
-      </Button>
-    </li>
-  );
+          {(amounts[place.id] ?? 0) > 0 && (
+            <span className='shrink-0 font-medium tabular-nums'>
+              <SensitiveValue>
+                {`-${formatCentsShort(amounts[place.id])}`}
+              </SensitiveValue>
+            </span>
+          )}
+        </Button>
+      </li>
+    );
+  };
 
   const getPicks = () => (
     <ul className='border-border divide-border divide-y overflow-hidden rounded-2xl border bg-(--color-card)'>
       {places.map((place) =>
         getRow(
-          place.id,
-          place.name,
+          place,
           place.id === FREE_PLACE_ID
             ? COVER_FROM_WORDS.has(formatCentsShort(place.hasCents))
             : COVER_FROM_WORDS.holds(formatCentsShort(place.hasCents)),
-          picked.includes(place.id),
-          () => toggle(place.id),
         ),
-      )}
-      {getRow(
-        'other',
-        COVER_FROM_WORDS.other,
-        COVER_FROM_WORDS.otherDetail,
-        isOther,
-        () => onChange({ picked: [], custom: null, isOther: !isOther }),
       )}
     </ul>
   );
@@ -171,43 +177,66 @@ function CoverFromPlaces({
     return SET_AMOUNTS_WORDS.found(
       formatCentsShort(found),
       formatCentsShort(need),
-      formatCentsShort(toGo),
+      formatCentsShort(need - found),
     );
   };
+
+  if (hasNothing) {
+    return (
+      <div className='space-y-2'>
+        <p className='text-muted-foreground text-sm'>
+          {COVER_FROM_WORDS.nothing(nothing.kind)}
+        </p>
+        {nothing.door && (
+          <ActionRow
+            hasChevron
+            icon={<CalendarClock />}
+            label={COVER_FROM_WORDS.openBill(nothing.door.name)}
+            subtitle={COVER_FROM_WORDS.openBillSub}
+            onClick={nothing.door.onOpen}
+          />
+        )}
+      </div>
+    );
+  }
 
   return (
     <ActionSection
       caption={custom ? SET_AMOUNTS_WORDS.yours : COVER_FROM_WORDS.pick}
     >
-      {hasNothing ? (
-        <p className='text-muted-foreground text-sm'>
-          {COVER_FROM_WORDS.nothing}
+      {custom ? getYours() : getPicks()}
+      {found > 0 && !(isToGoInFooter && !canUse) && (
+        <p
+          role='status'
+          className={
+            canUse && !isShort
+              ? 'text-success pt-1 text-center text-sm font-medium'
+              : 'pt-1 text-center text-sm font-medium'
+          }
+        >
+          <MaskedText>{getStatusLine()}</MaskedText>
         </p>
-      ) : (
-        <>
-          {custom ? getYours() : getPicks()}
-          {found > 0 && (
-            <p
-              role='status'
-              className={
-                canUse && !isShort
-                  ? 'text-success pt-1 text-center text-sm font-medium'
-                  : 'pt-1 text-center text-sm font-medium'
-              }
-            >
-              <MaskedText>{getStatusLine()}</MaskedText>
-            </p>
-          )}
-          <Button
-            variant='tertiary'
-            className='min-h-10 w-full gap-1'
-            disabled={disabled}
-            onClick={onSet}
-          >
-            {custom ? SET_AMOUNTS_WORDS.change : SET_AMOUNTS_WORDS.door}
-            <ChevronRight className='size-4' aria-hidden='true' />
-          </Button>
-        </>
+      )}
+      <Button
+        variant='tertiary'
+        className='min-h-10 w-full gap-1'
+        disabled={disabled}
+        onClick={onSet}
+      >
+        {custom ? SET_AMOUNTS_WORDS.change : SET_AMOUNTS_WORDS.door}
+        <ChevronRight className='size-4' aria-hidden='true' />
+      </Button>
+      {!custom && (
+        <SkipQuestionButton
+          label={COVER_FROM_WORDS.other}
+          skippedLabel={COVER_FROM_WORDS.other}
+          note={COVER_FROM_WORDS.otherDetail}
+          isSkipped={isOther}
+          onSkip={() => {
+            if (disabled) return;
+            onChange({ picked: [], custom: null, isOther: !isOther });
+          }}
+        />
       )}
     </ActionSection>
   );

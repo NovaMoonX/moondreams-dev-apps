@@ -4,7 +4,11 @@ import { useAppSelector } from '@/store';
 import { useAskFacts } from '@apps/runway/ask/useAskFacts';
 import { useHomeCards } from '@apps/runway/hooks/useHomeCards';
 import { buildSnapshot } from '@apps/runway/recap/buildRecap';
-import type { RecapCard, RecapPurchase } from '@apps/runway/recap/types';
+import type {
+  RecapCard,
+  RecapInput,
+  RecapPurchase,
+} from '@apps/runway/recap/types';
 
 export function useRecapInput() {
   const now = useNow(60_000);
@@ -42,6 +46,12 @@ export function useRecapInput() {
       holderId: purchase.paidByCardId ?? purchase.accountId,
     }));
 
+  const getBehind = (): RecapInput['behind'] => {
+    if (facts.isLate) return 'late';
+    const isShort =
+      (facts.problems?.length ?? 0) > 0 || (facts.freeCents ?? 0) < 0;
+    return isShort ? 'short' : null;
+  };
   const isLoaded = plan !== null && areFactsLoaded && homeCards.isLoaded;
   const input = {
     now,
@@ -51,6 +61,7 @@ export function useRecapInput() {
     snapshots: plan?.recapSnapshots ?? [],
     purchases,
     level: facts.level,
+    behind: getBehind(),
     areAmountsHidden: isHidden,
     isOn: plan?.recapOffAt === null,
     startDate: plan?.startDate ?? null,

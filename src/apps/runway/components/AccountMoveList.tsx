@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { ArrowLeftRight, Undo2 } from 'lucide-react';
 
 import ActionGroup from '@/components/ActionGroup';
 import CodeChip from '@/components/CodeChip';
 import SectionDivider from '@/components/SectionDivider';
+import { useNow } from '@/hooks/useNow';
 import ActionRow from '@/components/ActionRow';
 import FormSheet from '@/components/FormSheet';
 import ValuesEyeButton from '@/components/ValuesEyeButton';
@@ -11,6 +12,7 @@ import { useAppSelector } from '@/store';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { formatCents } from '@/utils/moneyUtils';
 import HopRoute from '@apps/runway/components/HopRoute';
+import CountAgainRow from '@apps/runway/components/CountAgainRow';
 import ItemRow from '@apps/runway/components/ItemRow';
 import LeaveOutRow from '@apps/runway/components/LeaveOutRow';
 import PairOffer from '@apps/runway/components/PairOffer';
@@ -22,6 +24,7 @@ import {
   NEEDS_HOME_WORDS,
   PAIR_WORDS,
 } from '@apps/runway/constants';
+import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import type { HolderMoveTodo } from '@apps/runway/engine/holderMoves';
 import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
 import { useAccountMoveEntries } from '@apps/runway/hooks/useAccountMoveEntries';
@@ -29,7 +32,10 @@ import { useUndoTransfer } from '@apps/runway/hooks/useUndoTransfer';
 import { getAccountMoveName } from '@apps/runway/utils/accountText';
 import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import { usePairNames } from '@apps/runway/hooks/usePairNames';
-import { selectAllCards } from '@apps/runway/store/selectors/runwaySelectors';
+import {
+  isLongUnmatched,
+  selectAllCards,
+} from '@apps/runway/store/selectors/runwaySelectors';
 import type { OpenAccount, OpenPurchase } from '@apps/runway/types';
 import { getCardNamer, getPairSideName } from '@apps/runway/engine/pairing';
 
@@ -252,6 +258,8 @@ const getMoveTitle = (purchase: OpenPurchase) => {
   const own = purchase.label?.trim();
   if (own) return own;
   if (isCardPaymentKind(purchase)) return PAIR_WORDS.cardPayment;
+  const merchant = purchase.merchant?.trim();
+  if (merchant) return merchant;
   return purchase.amountCents > 0 ? PAIR_WORDS.moneyOut : PAIR_WORDS.moneyIn;
 };
 
@@ -308,55 +316,109 @@ function WaitingMoveSheet({
   );
 }
 
-/** The accounts' moves: transfers still to make, sides waiting to pair and pairs, for every account or only one. */
+function MarkedMoveSheet({
+  purchase,
+  onClose,
+}: {
+  purchase: OpenPurchase;
+  onClose: () => void;
+}) {
+  const sideName = useSideName();
+  return (
+    <FormSheet
+      isOpen
+      isDrawerWhenShort
+      onClose={onClose}
+      title={getMoveTitle(purchase)}
+      actions={<ValuesEyeButton />}
+    >
+      <div className='space-y-4 pb-4'>
+        <SheetHead
+          label={PAIR_WORDS.markedTitle}
+          figure={formatSigned(purchase.amountCents)}
+          fact={`${formatDateOrdinalUTC(purchase.date)} · ${sideName(purchase)}`}
+          secondFact={purchase.bankName?.trim() || purchase.merchant || null}
+        />
+        <ActionGroup isRoomy>
+          <CountAgainRow purchase={purchase} onDone={onClose} />
+        </ActionGroup>
+      </div>
+    </FormSheet>
+  );
+}
+
+/** The accounts' moves: transfers still to make, sides waiting to pair, pairs and charges marked as a move, for every account or only one. */
 export function AccountMoveList({ accountId }: { accountId?: string }) {
-  const { todos, waiting, pairs } = useAccountMoveEntries(accountId);
+  const { todos, waiting, pairs, marked } = useAccountMoveEntries(accountId);
   const namesOf = usePairNames();
   const sideName = useSideName();
   const [openId, setOpenId] = useState<string | null>(null);
   const [waitingId, setWaitingId] = useState<string | null>(null);
   const opened = pairs.find((pair) => pair.out.id === openId) ?? null;
+  const [markedId, setMarkedId] = useState<string | null>(null);
+  const openedMarked =
+    marked.find((purchase) => purchase.id === markedId) ?? null;
   const openedWaiting =
     waiting.find((purchase) => purchase.id === waitingId) ?? null;
+  const today = todayAsUtcDate(useNow(60_000));
+  const waitingGroups = [
+    {
+      label: PAIR_WORDS.longWaitingTitle,
+      rows: waiting.filter((purchase) => isLongUnmatched(purchase, today)),
+      isAfterTodos: false,
+    },
+    {
+      label: PAIR_WORDS.waitingTitle,
+      rows: waiting.filter((purchase) => !isLongUnmatched(purchase, today)),
+      isAfterTodos: true,
+    },
+  ];
 
   return (
     <>
       <div className='space-y-4'>
-        {todos.length > 0 && <TodoList todos={todos} />}
-        {waiting.length > 0 && (
-          <div className='space-y-2'>
-            <SectionDivider label={PAIR_WORDS.waitingTitle} />
-            <ul className='border-border divide-border bg-card divide-y rounded-2xl border'>
-              {waiting.map((purchase) => {
-                const title = getMoveTitle(purchase);
-                const detail = `${formatDateOrdinalUTC(purchase.date)} · ${sideName(purchase)}`;
-                const figure = formatSigned(purchase.amountCents);
-                return (
-                  <ItemRow
-                    key={purchase.id}
-                    name={title}
-                    nameLines={3}
-                    leading={
-                      <MoveMark
-                        purchases={[purchase]}
-                        isCardPayment={isCardPaymentKind(purchase)}
+        {waitingGroups.map((group) => (
+          <Fragment key={group.label}>
+            {group.isAfterTodos && todos.length > 0 && (
+              <TodoList todos={todos} />
+            )}
+            {group.rows.length > 0 && (
+              <div className='space-y-2'>
+                <SectionDivider label={group.label} />
+                <ul className='border-border divide-border bg-card divide-y rounded-2xl border'>
+                  {group.rows.map((purchase) => {
+                    const title = getMoveTitle(purchase);
+                    const detail = `${formatDateOrdinalUTC(purchase.date)} · ${sideName(purchase)}`;
+                    const figure = formatSigned(purchase.amountCents);
+                    return (
+                      <ItemRow
+                        key={purchase.id}
+                        name={title}
+                        nameLines={3}
+                        leading={
+                          <MoveMark
+                            purchases={[purchase]}
+                            isCardPayment={isCardPaymentKind(purchase)}
+                          />
+                        }
+                        detail={detail}
+                        figure={figure}
+                        ariaLabel={`${title}, ${figure}, ${detail}. Open`}
+                        onOpen={() => setWaitingId(purchase.id)}
                       />
-                    }
-                    detail={detail}
-                    figure={figure}
-                    ariaLabel={`${title}, ${figure}, ${detail}. Open`}
-                    onOpen={() => setWaitingId(purchase.id)}
-                  />
-                );
-              })}
-            </ul>
-          </div>
-        )}
+                    );
+                  })}
+                </ul>
+              </div>
+            )}
+          </Fragment>
+        ))}
         {waiting.length > 0 && pairs.length > 0 && (
           <SectionDivider label={PAIR_WORDS.pairedTitle} />
         )}
         {pairs.length === 0 ? (
           waiting.length === 0 &&
+          marked.length === 0 &&
           todos.length === 0 && (
             <p className='text-muted-foreground text-sm'>{PAIR_WORDS.empty}</p>
           )
@@ -391,7 +453,43 @@ export function AccountMoveList({ accountId }: { accountId?: string }) {
             </ul>
           </>
         )}
+        {marked.length > 0 && (
+          <div className='space-y-2'>
+            <SectionDivider label={PAIR_WORDS.markedTitle} />
+            <ul className='border-border divide-border bg-card divide-y rounded-2xl border'>
+              {marked.map((purchase) => {
+                const title = getMoveTitle(purchase);
+                const detail = `${formatDateOrdinalUTC(purchase.date)} · ${sideName(purchase)}`;
+                const figure = formatSigned(purchase.amountCents);
+                return (
+                  <ItemRow
+                    key={purchase.id}
+                    name={title}
+                    nameLines={3}
+                    leading={
+                      <MoveMark
+                        purchases={[purchase]}
+                        isCardPayment={isCardPaymentKind(purchase)}
+                      />
+                    }
+                    detail={detail}
+                    figure={figure}
+                    ariaLabel={`${title}, ${figure}, ${detail}. Open`}
+                    onOpen={() => setMarkedId(purchase.id)}
+                  />
+                );
+              })}
+            </ul>
+          </div>
+        )}
       </div>
+      {openedMarked !== null && (
+        <MarkedMoveSheet
+          key={openedMarked.id}
+          purchase={openedMarked}
+          onClose={() => setMarkedId(null)}
+        />
+      )}
       {openedWaiting !== null && (
         <WaitingMoveSheet
           key={openedWaiting.id}

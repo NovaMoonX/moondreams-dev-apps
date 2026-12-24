@@ -1,6 +1,18 @@
-import { DAY_MS } from '@apps/runway/engine/dates';
-import { START_DAY_KEY } from '@apps/runway/engine/engineConstants';
+import { addUtcDays, DAY_MS, startOfUtcDay } from '@apps/runway/engine/dates';
+import {
+  CLOSING_SETTLE_DAYS,
+  START_DAY_KEY,
+} from '@apps/runway/engine/engineConstants';
+import {
+  isSelfPaying,
+  type SelfPayingFacts,
+} from '@apps/runway/engine/autoPay';
+import { getHeldFor } from '@apps/runway/engine/autoPayWrite';
 import type { BillPayment } from '@apps/runway/engine/demands';
+import { getCoveredCents, type BillCover } from '@apps/runway/engine/billCover';
+import type { Lookahead } from '@apps/runway/engine/lookahead';
+import { ITEM_SHEET_R2_WORDS } from '@apps/runway/constants';
+import { formatDateOrdinalUTC, formatList } from '@/utils/formatUtils';
 import type { Cents, DateOnly } from '@apps/runway/types';
 
 export type BillFillKind = 'start' | 'moved' | 'pay' | 'cover';
@@ -57,7 +69,7 @@ export interface BillFill {
   summary: BillFillSummary;
 }
 
-/** How an unpaid bill's next payment fills up: what is in, each pay still to come and what Free to Spend adds, in order with a running total, and when it is met. Null for a paid payment or one with nothing in or planned. */
+/** How an unpaid bill's next payment fills up: what is in, each pay still to come and what Free to Spend adds, in order with a running total, and when it is met. Null for a paid payment, or one with nothing in, planned or short. */
 export function getBillFill(
   payment: BillPayment,
   cover: { coveredCents: Cents; shortCents: Cents } | null,
@@ -69,7 +81,12 @@ export function getBillFill(
   const coverShortCents = cover?.shortCents ?? 0;
   const funded = payment.funded ?? [];
   const planned = payment.parts.filter((part) => part.cents > 0);
-  if (payment.fundedCents <= 0 && planned.length === 0 && coveredCents <= 0)
+  if (
+    payment.fundedCents <= 0 &&
+    planned.length === 0 &&
+    coveredCents <= 0 &&
+    coverShortCents <= 0
+  )
     return null;
 
   const startCents =
@@ -196,3 +213,590 @@ export function getBillFill(
   };
   return result;
 }
+
+export interface BillFillFacts {
+  /** False until the ledger is read, while the payments here know nothing of what was paid. */
+  isReady: boolean;
+  today: DateOnly;
+  billCover: Pick<BillCover, 'payments'> | null;
+  /** Null until the plan has looked ahead; the pays then count at their planned shares. */
+  lookahead: Pick<Lookahead, 'steps'> | null;
+  /** Every bill's payments, so they share one Free to Spend. */
+  payments: Readonly<Record<string, readonly BillPayment[]>>;
+  /** What Mark paid would draw on; null while no money has been read, which counts as none. */
+  freeToSpendCents: Cents | null;
+  /** The day each bill's payments count from; an earlier one never marked paid takes nothing. */
+  sinceByBill: Readonly<Record<string, DateOnly>>;
+}
+
+export interface PaymentStanding {
+  payment: BillPayment;
+  cover: { coveredCents: Cents; shortCents: Cents } | null;
+}
+
+export const getBillSince = (
+  createdAt: number,
+  startDate: DateOnly | null,
+  recentFrom: DateOnly | null,
+): DateOnly =>
+  Math.max(startOfUtcDay(createdAt), startDate ?? 0, recentFrom ?? 0);
+
+const toStandingKey = (billId: string, dueOn: DateOnly) => `${billId}_${dueOn}`;
+
+const getCoverEntry = (
+  billCover: BillFillFacts['billCover'],
+  billId: string,
+  dueOn: DateOnly,
+) =>
+  billCover?.payments.find(
+    (entry) => entry.billId === billId && entry.dueOn === dueOn,
+  ) ?? null;
+
+interface GapShare {
+  billId: string;
+  payment: BillPayment;
+  isDue: boolean;
+  isLate: boolean;
+  gapCents: Cents;
+  entry: ReturnType<typeof getCoverEntry>;
+}
+
+/** What each unpaid payment is missing once its own money and the pays still ahead are counted. */
+const readGaps = (
+  billId: string,
+  list: readonly BillPayment[],
+  { today, billCover, sinceByBill }: BillFillFacts,
+): GapShare[] =>
+  list
+    .filter(
+      (payment) =>
+        payment.paid === null && payment.dueOn >= (sinceByBill[billId] ?? 0),
+    )
+    .map((payment) => {
+      const isDue = payment.dueOn <= today;
+      const isLate = payment.dueOn < today;
+      const partsCents = isLate
+        ? 0
+        : payment.parts.reduce((sum, part) => sum + part.cents, 0);
+      // Past the days worked out, later pays are unknown, so nothing is missing yet.
+      const gapCents =
+        !isDue && payment.isBeyondHorizon === true
+          ? 0
+          : Math.max(0, payment.totalCents - payment.fundedCents - partsCents);
+      return {
+        billId,
+        payment,
+        isDue,
+        isLate,
+        gapCents,
+        entry: isLate ? null : getCoverEntry(billCover, billId, payment.dueOn),
+      };
+    });
+
+/** All of Free to Spend, the cover's included: payments due by today first, a bill at a time from the one waiting longest, then what the cover holds for later ones. */
+const shareFree = (
+  shares: readonly GapShare[],
+  { billCover, freeToSpendCents }: BillFillFacts,
+) => {
+  const coverList = billCover?.payments ?? [];
+  const reservedCents = coverList.reduce(
+    (sum, entry) => sum + entry.coveredCents,
+    0,
+  );
+  const due = shares.filter((share) => share.isDue);
+  const later = shares.filter((share) => !share.isDue);
+  const firstDueOn = (billId: string) =>
+    Math.min(
+      ...due
+        .filter((share) => share.billId === billId)
+        .map((share) => share.payment.dueOn),
+    );
+  const wants = [
+    ...[...due]
+      .sort(
+        (a, b) =>
+          firstDueOn(a.billId) - firstDueOn(b.billId) ||
+          a.billId.localeCompare(b.billId) ||
+          a.payment.dueOn - b.payment.dueOn,
+      )
+      .map((share) => ({ share, limitCents: share.gapCents })),
+    ...coverList.flatMap((entry) =>
+      later
+        .filter(
+          (share) =>
+            share.billId === entry.billId &&
+            share.payment.dueOn === entry.dueOn,
+        )
+        .map((share) => ({ share, limitCents: entry.coveredCents })),
+    ),
+  ];
+  const walked = wants.reduce<{ left: Cents; covered: Map<GapShare, Cents> }>(
+    (acc, { share, limitCents }) => {
+      const takenCents = Math.min(acc.left, limitCents, share.gapCents);
+      acc.covered.set(share, takenCents);
+      return { left: acc.left - takenCents, covered: acc.covered };
+    },
+    {
+      left: Math.max(0, (freeToSpendCents ?? 0) + reservedCents),
+      covered: new Map(),
+    },
+  );
+  const takenCents = [...walked.covered.values()].reduce(
+    (sum, cents) => sum + cents,
+    0,
+  );
+  return {
+    covered: walked.covered,
+    drawnCents: Math.max(0, takenCents - reservedCents),
+  };
+};
+
+const getDrawnByBill = (
+  covered: ReadonlyMap<GapShare, Cents>,
+  billCover: BillFillFacts['billCover'],
+) => {
+  const taken = [...covered].reduce<Record<string, Cents>>(
+    (sums, [{ billId }, cents]) => ({
+      ...sums,
+      [billId]: (sums[billId] ?? 0) + cents,
+    }),
+    {},
+  );
+  return Object.entries(taken).flatMap(([billId, cents]) => {
+    const drawnCents =
+      cents -
+      (billCover?.payments ?? [])
+        .filter((entry) => entry.billId === billId)
+        .reduce((sum, entry) => sum + entry.coveredCents, 0);
+    return drawnCents > 0 ? [{ billId, cents: drawnCents }] : [];
+  });
+};
+
+const toStanding = (share: GapShare, coveredCents: Cents): PaymentStanding => ({
+  payment: share.isLate ? { ...share.payment, parts: [] } : share.payment,
+  cover:
+    share.isDue || share.entry !== null
+      ? { coveredCents, shortCents: share.gapCents - coveredCents }
+      : null,
+});
+
+const readStandings = (facts: BillFillFacts) => {
+  const shares = Object.entries(facts.payments).flatMap(([billId, list]) =>
+    readGaps(billId, list, facts),
+  );
+  const free = shareFree(shares, facts);
+  return {
+    standings: new Map(
+      shares.map((share) => [
+        toStandingKey(share.billId, share.payment.dueOn),
+        toStanding(share, free.covered.get(share) ?? 0),
+      ]),
+    ),
+    freeDrawnCents: free.drawnCents,
+    drawnByBill: getDrawnByBill(free.covered, facts.billCover),
+  };
+};
+
+const standingsCache = new WeakMap<
+  BillFillFacts,
+  ReturnType<typeof readStandings>
+>();
+
+const getStandings = (facts: BillFillFacts) => {
+  const cached = standingsCache.get(facts);
+  if (cached) return cached;
+  const result = readStandings(facts);
+  standingsCache.set(facts, result);
+  return result;
+};
+
+/** A payment as it stands on what is set aside for it and what Free to Spend does for it; a paid one, or one from before the bill counts, is as planned. */
+export const getPaymentStanding = (
+  billId: string,
+  payment: BillPayment,
+  facts: BillFillFacts,
+): PaymentStanding =>
+  (payment.paid === null
+    ? getStandings(facts).standings.get(toStandingKey(billId, payment.dueOn))
+    : undefined) ?? {
+    payment,
+    cover: getCoverEntry(facts.billCover, billId, payment.dueOn),
+  };
+
+/** The Free to Spend the shortfalls already count on, so nothing else is offered it. */
+export const getFreeDrawnCents = (facts: BillFillFacts): Cents =>
+  getStandings(facts).freeDrawnCents;
+
+/** The bills the shortfalls count on Free to Spend for, beyond what it already holds for them. */
+export const getFreeDrawnShares = (facts: BillFillFacts) =>
+  facts.isReady ? getStandings(facts).drawnByBill : [];
+
+/** `getFreeDrawnShares` for what is said to the person. A bill that pays itself has no row to act on: at Link its charge may still be on the way, at Track it is marked on the day and dropped. */
+export const getAskedDrawnShares = (
+  facts: BillFillFacts,
+  selfPaying: Readonly<Record<string, SelfPayingFacts | undefined>>,
+) =>
+  getFreeDrawnShares(facts).flatMap((share) => {
+    const bill = selfPaying[share.billId];
+    const isSelfPaid =
+      bill !== undefined &&
+      !(facts.payments[share.billId] ?? []).some(
+        (payment) =>
+          payment.paid === null &&
+          payment.dueOn <= facts.today &&
+          !isSelfPaying(bill, payment.dueOn, facts.today),
+      );
+    return isSelfPaid && !bill.isAtLink ? [] : [{ ...share, isSelfPaid }];
+  });
+
+/** The payments Free to Spend holds money for that stay short, each with what it is short everywhere it is said. */
+export const getCoverShorts = (facts: BillFillFacts) =>
+  (facts.billCover?.payments ?? []).flatMap((entry) => {
+    const payment = facts.payments[entry.billId]?.find(
+      ({ dueOn }) => dueOn === entry.dueOn,
+    );
+    const shortCents = payment
+      ? getPaymentShortCents(entry.billId, payment, facts)
+      : entry.shortCents;
+    return shortCents > 0 ? [{ ...entry, shortCents }] : [];
+  });
+
+/** The bills due now that leave a later payment shorter than what is held for it would have. Empty for any other shortfall. */
+export const getPaidFirstIds = (
+  billId: string,
+  dueOn: DateOnly,
+  facts: BillFillFacts,
+): string[] => {
+  const payment = facts.payments[billId]?.find(
+    (entry) => entry.dueOn === dueOn,
+  );
+  if (!payment || dueOn <= facts.today) return [];
+  const short = getPaymentStanding(billId, payment, facts).cover?.shortCents;
+  const held = getCoverEntry(facts.billCover, billId, dueOn)?.shortCents ?? 0;
+  if ((short ?? 0) <= held) return [];
+  return Object.entries(facts.payments)
+    .filter(([id, list]) =>
+      list.some(
+        (entry) =>
+          entry.paid === null &&
+          entry.dueOn <= facts.today &&
+          (getPaymentStanding(id, entry, facts).cover?.coveredCents ?? 0) > 0,
+      ),
+    )
+    .map(([id]) => id);
+};
+
+/** The oldest late payment of a bill still unpaid, the one any Mark paid for the bill takes first. */
+export const getOldestLate = (
+  billId: string,
+  { today, payments, sinceByBill }: BillFillFacts,
+): BillPayment | null =>
+  (payments[billId] ?? [])
+    .filter(
+      (payment) =>
+        payment.paid === null &&
+        payment.dueOn < today &&
+        payment.dueOn >= (sinceByBill[billId] ?? 0),
+    )
+    .sort((a, b) => a.dueOn - b.dueOn)[0] ?? null;
+
+/** Which payment a bill's sheet shows, and the other one it offers to mark: the later one it was opened on, or a late one passed over by a paid one. */
+export const getLateChoice = (
+  opened: BillPayment | null,
+  oldestLate: BillPayment | null,
+) => {
+  const shown = {
+    dueOn: opened?.dueOn ?? null,
+    insteadDueOn: null,
+    passedDueOn: null,
+  };
+  if (oldestLate === null) return shown;
+  if (opened !== null && oldestLate.dueOn >= opened.dueOn) return shown;
+  if (opened !== null && opened.paid !== null)
+    return { ...shown, passedDueOn: oldestLate.dueOn };
+  return {
+    dueOn: oldestLate.dueOn,
+    insteadDueOn: opened?.dueOn ?? null,
+    passedDueOn: null,
+  };
+};
+
+/** Whether marking several at once would skip past a late payment of the bill that isn't among them. */
+export const isLeftForOlder = (
+  billId: string,
+  dueOn: DateOnly,
+  batch: ReadonlySet<DateOnly>,
+  { today, payments, sinceByBill }: BillFillFacts,
+) =>
+  (payments[billId] ?? []).some(
+    (older) =>
+      older.paid === null &&
+      older.dueOn < dueOn &&
+      older.dueOn < today &&
+      older.dueOn >= (sinceByBill[billId] ?? 0) &&
+      !batch.has(older.dueOn),
+  );
+
+/** A payment left unpaid while a later one of the same bill was marked paid. */
+export const isPassedOver = (
+  payment: BillPayment,
+  list: readonly BillPayment[],
+) =>
+  payment.paid === null &&
+  list.some((later) => later.paid !== null && later.dueOn > payment.dueOn);
+
+/** Whether money moved in today can reach a payment: never a late one a later one was paid past, or one past the settling days. */
+export const isFundable = (
+  payment: BillPayment,
+  list: readonly BillPayment[],
+  today: DateOnly,
+) =>
+  payment.paid === null &&
+  (payment.dueOn >= today ||
+    (!isPassedOver(payment, list) &&
+      payment.dueOn >= addUtcDays(today, -CLOSING_SETTLE_DAYS)));
+
+/** One bill's payment filled from what the plan knows now, the figures every row and sheet about it reads. */
+export const getPaymentFill = (
+  billId: string,
+  payment: BillPayment,
+  facts: BillFillFacts,
+) => {
+  if (!facts.isReady) return null;
+  const standing = getPaymentStanding(billId, payment, facts);
+  return getBillFill(
+    standing.payment,
+    standing.cover,
+    facts.today,
+    facts.lookahead === null
+      ? null
+      : Object.fromEntries(
+          facts.lookahead.steps.map((step) => [
+            step.dayKey,
+            step.lines
+              .filter((line) => line.itemId === billId)
+              .reduce((sum, line) => sum + line.cents, 0),
+          ]),
+        ),
+  );
+};
+
+/** What a payment is short once every pay and Free to Spend have done what they can. */
+export const getFillShortCents = (fill: BillFill | null): Cents =>
+  fill ? fill.summary.shortCents || fill.summary.behindCents : 0;
+
+/** What a payment is short, the one figure every surface shows. */
+export const getPaymentShortCents = (
+  billId: string,
+  payment: BillPayment,
+  facts: BillFillFacts,
+): Cents => getFillShortCents(getPaymentFill(billId, payment, facts));
+
+interface PaidSide {
+  payments: Readonly<Record<string, readonly BillPayment[]>>;
+  /** Null where there is no Free to Spend to speak of, so nothing is said of it. */
+  freeCents: Cents | null;
+  cover: Pick<BillCover, 'payments'> | null;
+}
+
+/** What marking payments paid does, read from the figures without and with the marks. */
+export const getPaidEffect = (input: {
+  marks: readonly {
+    billId: string;
+    payment: BillPayment;
+    amountCents: Cents;
+  }[];
+  before: PaidSide;
+  after: PaidSide;
+}) => {
+  const { marks, before, after } = input;
+  // Spare above a payment's own amount is not money it loses.
+  const toCovered = (entry: BillPayment) =>
+    Math.min(entry.fundedCents, entry.totalCents);
+  const others = [...new Set(marks.map((mark) => mark.billId))].flatMap(
+    (billId) => {
+      const marked = marks
+        .filter((mark) => mark.billId === billId)
+        .map((mark) => mark.payment.dueOn);
+      return (before.payments[billId] ?? []).flatMap((entry) => {
+        if (entry.paid !== null || marked.includes(entry.dueOn)) return [];
+        const next = after.payments[billId]?.find(
+          (later) => later.dueOn === entry.dueOn,
+        );
+        if (!next) return [];
+        const isPassedOver = marked.some((dueOn) => dueOn > entry.dueOn);
+        return [
+          {
+            billId,
+            dueOn: entry.dueOn,
+            lostCents: toCovered(entry) - toCovered(next),
+            isUnheld:
+              isPassedOver &&
+              toCovered(next) +
+                getCoveredCents(after.cover, billId, entry.dueOn) ===
+                0,
+          },
+        ];
+      });
+    },
+  );
+  const getFree = () => {
+    if (before.freeCents === null || after.freeCents === null)
+      return { fromFreeCents: 0, freeChangeCents: 0, freeAfterCents: 0 };
+    return {
+      fromFreeCents: marks.reduce(
+        (sum, { billId, payment, amountCents }) =>
+          sum +
+          Math.max(
+            0,
+            amountCents -
+              getHeldFor(payment, amountCents) -
+              getCoveredCents(before.cover, billId, payment.dueOn),
+          ),
+        0,
+      ),
+      freeChangeCents: after.freeCents - before.freeCents,
+      freeAfterCents: after.freeCents,
+    };
+  };
+  return {
+    ...getFree(),
+    uses: others.flatMap(({ billId, dueOn, lostCents }) =>
+      lostCents > 0 ? [{ billId, cents: lostCents, dueOn }] : [],
+    ),
+    unheld: others.flatMap(({ billId, dueOn, isUnheld }) =>
+      isUnheld ? [{ billId, dueOn }] : [],
+    ),
+  };
+};
+
+export type PaidEffect = ReturnType<typeof getPaidEffect>;
+
+type PaidUse = PaidEffect['uses'][number];
+
+const getDueText = (
+  { billId, dueOn }: Pick<PaidUse, 'billId' | 'dueOn'>,
+  nameOf: ((billId: string) => string) | null,
+) =>
+  nameOf
+    ? `${nameOf(billId)}’s ${formatDateOrdinalUTC(dueOn)}`
+    : formatDateOrdinalUTC(dueOn);
+
+/** The payments and Free to Spend a mark takes from, the two largest named when there are more and the rest added up. */
+const getPaidSources = (
+  { fromFreeCents, freeChangeCents, uses }: PaidEffect,
+  money: (cents: Cents) => string,
+) => {
+  // A mark that frees more than it takes from Free to Spend has no money of its own to name there.
+  const freeCents = freeChangeCents < 0 ? fromFreeCents : 0;
+  const sources = [
+    ...uses.map((use) => ({ cents: use.cents, use })),
+    ...(freeCents > 0 ? [{ cents: freeCents, use: null }] : []),
+  ];
+  const largest = [...sources].sort((a, b) => b.cents - a.cents).slice(0, 2);
+  const named =
+    sources.length > 2
+      ? sources.filter((source) => largest.includes(source))
+      : sources;
+  const rest = sources.filter((source) => !named.includes(source));
+  const restCents = rest.reduce((sum, source) => sum + source.cents, 0);
+  const getRestText = rest.every((source) => source.use)
+    ? ITEM_SHEET_R2_WORDS.otherPayments
+    : ITEM_SHEET_R2_WORDS.otherPlaces;
+  return {
+    named,
+    restText: rest.length === 0 ? [] : [getRestText(money(restCents))],
+    freeCents,
+  };
+};
+
+/** Each source of a mark as its own few words, such as "$400 from Jan 20th"; empty when it takes nothing from anywhere else. */
+export const describePaidSources = (
+  effect: PaidEffect,
+  money: (cents: Cents) => string,
+  nameOf: ((billId: string) => string) | null = null,
+): string[] => {
+  const { named, restText } = getPaidSources(effect, money);
+  const words = ITEM_SHEET_R2_WORDS;
+  return [
+    ...named.map(({ cents, use }) =>
+      use === null
+        ? words.paidFromFreeText(money(cents))
+        : words.fromDate(money(cents), getDueText(use, nameOf)),
+    ),
+    ...restText,
+  ];
+};
+
+/** Never true while amounts are hidden, which must not give away that Free to Spend runs over. */
+export const isLeftOver = (
+  { freeChangeCents, freeAfterCents }: PaidEffect,
+  isHidden: boolean,
+) => !isHidden && freeChangeCents < 0 && freeAfterCents < 0;
+
+export const getLeftOverText = (
+  text: string,
+  { freeAfterCents }: PaidEffect,
+  money: (cents: Cents) => string,
+) =>
+  ITEM_SHEET_R2_WORDS.leavingOver(
+    text,
+    money(-freeAfterCents),
+    text.endsWith('Free to Spend'),
+  );
+
+/** A mark's effect in at most two sentences without their stops: where the money comes from, then what else changes. */
+export const describePaidEffect = (
+  effect: PaidEffect,
+  money: (cents: Cents) => string,
+  { isDone, isHidden }: { isDone: boolean; isHidden: boolean },
+  nameOf: ((billId: string) => string) | null = null,
+): string[] => {
+  const { fromFreeCents, freeChangeCents, unheld } = effect;
+  const words = ITEM_SHEET_R2_WORDS;
+  const { named, restText, freeCents } = getPaidSources(effect, money);
+  const getSourceText = () => {
+    if (isDone)
+      return describePaidSources(effect, money, nameOf).join(', ') || null;
+    if (named.length === 0) return null;
+    if (named.length === 1 && named[0].use === null)
+      return words.comesFromFree(money(named[0].cents));
+    const texts = named.map(({ cents, use }) => {
+      if (use === null) return words.paidFromFreeText(money(cents));
+      const date = getDueText(use, nameOf);
+      // A date that carries its year reads badly with an ’s on it.
+      return date.includes(',')
+        ? words.fromDate(money(cents), date)
+        : words.datesShare(date, money(cents));
+    });
+    return words.takes(formatList([...texts, ...restText]));
+  };
+  const getNetText = () => {
+    if (freeChangeCents === -fromFreeCents) return null;
+    if (freeChangeCents === 0) return null;
+    if (freeChangeCents > 0) return words.freeUpText(money(freeChangeCents));
+    const getText =
+      freeCents > 0 ? words.freeDownInAllText : words.freeDownText;
+    return getText(money(-freeChangeCents));
+  };
+  const netText = getNetText();
+  const addOver = (text: string | null) =>
+    text !== null && isLeftOver(effect, isHidden)
+      ? getLeftOverText(text, effect, money)
+      : text;
+  const unheldText =
+    unheld.length > 0
+      ? words.unheldText(
+          formatList(unheld.map((entry) => getDueText(entry, nameOf))),
+          unheld.length === 1,
+        )
+      : null;
+  const others = [unheldText, addOver(netText)]
+    .filter((text): text is string => text !== null)
+    .join(', and ');
+  const sourceText = getSourceText();
+  return [
+    netText === null ? addOver(sourceText) : sourceText,
+    others || null,
+  ].filter((line): line is string => line !== null);
+};

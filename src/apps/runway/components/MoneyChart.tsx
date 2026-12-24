@@ -160,7 +160,10 @@ function MoneyChart({ today, lookahead }: MoneyChartProps) {
           <TrendLineChart
             isSoft
             isSecondaryAhead
-            className='h-32 [@media(max-height:600px)]:h-24'
+            // The short-screen height leaves the lowest point's callout nowhere clear of today's dot.
+            className={
+              hasLowest ? 'h-32' : 'h-32 [@media(max-height:600px)]:h-24'
+            }
             data={data}
             seriesLabel={MONEY_CHART_WORDS.all}
             secondaryLabel={
@@ -189,7 +192,7 @@ function MoneyChart({ today, lookahead }: MoneyChartProps) {
                     {
                       x: lowest.on,
                       y: pick(lowest),
-                      label: `${MONEY_CHART_WORDS.lowest} ${formatAxisCentsShort(pick(lowest))} · ${formatDateOrdinalUTC(lowest.on)}`,
+                      label: `${MONEY_CHART_WORDS.lowest} ${formatAxisCentsShort(pick(lowest))} · ${formatDay(lowest.on)}`,
                       side: 'left',
                     },
                   ]

@@ -14,6 +14,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { useCSSVariable } from 'uniwind';
 
+import { useAccountGone } from '@/account/useAccountGone';
 import { AuthProvider, useAuth } from '@/auth/AuthProvider';
 import { DebugDetailsProvider } from '@/debug/DebugDetails';
 import { useRememberTimeZone } from '@/history/timeZone';
@@ -26,6 +27,8 @@ import { startRoute } from '@/onboarding/startRoute';
 import { PermissionWatch } from '@/permissions/PermissionWatch';
 import { UpdateRequired } from '@/versionGate/UpdateRequired';
 import { useVersionGate } from '@/versionGate/versionGate';
+import { useKeepPhotoInCircles } from '@/data/photos';
+import { useWaitingChoices } from '@/data/useWaitingChoices';
 
 // Pip's splash stays up until the fonts are in and any earlier sign-in is restored, so no screen draws in the
 // system font or flashes the sign-in screen first.
@@ -65,14 +68,20 @@ function Routes() {
   const { user, checking } = useAuth();
   // Live sending follows the person's own sharing wherever they are in the app, not only on the map.
   useLiveDriver(user?.uid ?? null);
+  // Level changes and breaks made with no signal go up once there's one, even after Waybi was closed (#1832).
+  useWaitingChoices(user?.uid ?? null);
   const introSeen = useIntroSeen();
   const gate = useVersionGate();
   const background = String(useCSSVariable('--color-background') ?? '');
   const ready = !checking && introSeen !== null;
+  // A deleted account signs out here, wherever the person is in the app.
+  useAccountGone();
   // Signed in with no circle yet, Home moves on to start-or-join (or to an invite link that came before sign-in).
   useAfterSignIn(ready && !gate.updateRequired);
   useDeviceToken(user?.uid ?? null);
   useRememberTimeZone(user?.uid ?? null);
+  // Your photo, copied into each circle you join or make (src/data/photos.ts).
+  useKeepPhotoInCircles(user?.uid ?? null);
 
   useEffect(() => {
     if (ready) SplashScreen.hideAsync();
@@ -97,12 +106,20 @@ function Routes() {
         <Stack.Screen name='(tabs)' />
         <Stack.Screen name='account' />
         <Stack.Screen name='add-phone' />
+        <Stack.Screen name='delete-account' />
         <Stack.Screen name='onboarding/start-or-join' />
         <Stack.Screen name='onboarding/start' />
         <Stack.Screen name='onboarding/join' />
         <Stack.Screen name='onboarding/ready' />
+        <Stack.Screen name='onboarding/photo' />
         <Stack.Screen name='circles/index' />
         <Stack.Screen name='circles/[cid]' />
+        <Stack.Screen name='places/add' />
+        {/* Leaving these asks Keep editing or Discard, so the iPhone's edge swipe can't skip the question. */}
+        <Stack.Screen name='places/edit' options={{ gestureEnabled: false }} />
+        <Stack.Screen name='places/circles' options={{ gestureEnabled: false }} />
+        <Stack.Screen name='places/yours' />
+        <Stack.Screen name='places/[key]' />
         <Stack.Screen name='tracking' />
         <Stack.Screen name='location-ask' />
         <Stack.Screen name='location-needed' />

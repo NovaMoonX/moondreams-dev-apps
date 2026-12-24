@@ -5,25 +5,13 @@ import {
   collectTransferEntries,
   sumTransfers,
 } from '../../src/apps/runway/engine/progress.ts';
-import type { ListedDays } from '../../src/apps/runway/engine/depositDays.ts';
 import {
   getAccountMoveRoute,
   getHolderMoveCode,
   getHolderMoveTodos,
-  isAwaitedByTodo,
   type HolderBankMove,
 } from '../../src/apps/runway/engine/holderMoves.ts';
-import {
-  getTransferTick,
-  type DayMovesInput,
-  type TransferPlan,
-} from '../../src/apps/runway/engine/moveTick.ts';
-import type {
-  MoveRoute,
-  OpenAccount,
-  OpenMove,
-  OpenVersion,
-} from '../../src/apps/runway/types.ts';
+import type { MoveRoute, OpenMove } from '../../src/apps/runway/types.ts';
 import {
   getLandedMoveIds,
   getLandedRecordIds,
@@ -321,103 +309,6 @@ assert.deepEqual(
   'no records land nothing',
 );
 
-const account2 = (id: string, isPullAccount: boolean) =>
-  ({
-    id,
-    createdAt: 1,
-    updatedAt: 1,
-    archivedAt: null,
-    linkId: null,
-    name: id,
-    institution: 'Bank',
-    kind: 'checking',
-    countedTowardTotal: true,
-    isPullAccount,
-    lastFour: null,
-    balanceCents: null,
-    balanceOn: null,
-    holds: [],
-    apyBps: null,
-    interestDay: null,
-  }) as unknown as OpenAccount;
-const payVersion = {
-  id: 'v_pay',
-  itemId: 'pay',
-  createdAt: 1,
-  effectiveFrom: 0,
-  effectiveUntil: null,
-  changeId: 'c_pay',
-  kind: 'payLine',
-  payload: { name: 'Pay', accountId: 'a' },
-} as unknown as OpenVersion;
-const dayInput = (moves: OpenMove[]): DayMovesInput => ({
-  listed: {
-    open: [],
-    confirmed: [
-      {
-        dayKey: 'd1',
-        payLineId: 'pay',
-        sourceId: null,
-        on: day(1),
-        sourceName: null,
-        payLineName: 'Pay',
-        amount: { minCents: 200_000, maxCents: 200_000 },
-        stanceOverride: null,
-        status: 'confirmed',
-        isOverdue: false,
-        arrivedOn: null,
-      },
-    ],
-  } as unknown as ListedDays,
-  billPayments: {
-    rent: [
-      { dueOn: day(6), payOn: day(6), totalCents: 50_000, paid: null } as never,
-    ],
-  },
-  accounts: [account2('a', false), account2('b', true)],
-  allCards: [],
-  reserveByCard: {},
-  level: 'plan',
-  versions: [
-    payVersion,
-    {
-      id: 'v_rent',
-      itemId: 'rent',
-      createdAt: 1,
-      effectiveFrom: 0,
-      effectiveUntil: null,
-      changeId: 'c_rent',
-      kind: 'bill',
-      payload: { name: 'Rent', paidByCardId: null, accountId: 'b' },
-    } as unknown as OpenVersion,
-  ],
-  moves,
-  startDate: day(1) - 30 * DAY,
-  bankDue: { owed: {}, runway: [] as never, started: [], purchases: [] },
-  today: day(1),
-});
-const plan: TransferPlan = {
-  routes: [{ fromAccountId: 'a', toAccountId: 'b' }],
-  mainAccountId: 'a',
-  records: [],
-};
-const tick = (moves: OpenMove[], codes: string[]) =>
-  getTransferTick(dayInput(moves), plan, [{ id: 'd1', doneLineIds: [] }], {
-    codes,
-    toAccountId: 'b',
-    fromAccountId: 'a',
-    on: day(2),
-  });
-assert.equal(
-  tick([], [])?.dayKey,
-  'd1',
-  'with no code a move into the account by route ticks the payday hop',
-);
-assert.equal(
-  tick([move], [code]),
-  null,
-  'a holder move code never ticks a payday hop by route',
-);
 assert.deepEqual(getAccountMoveRoute('track', 'a', 'b'), route, 'two accounts');
 assert.equal(getAccountMoveRoute('track', 'a', 'a'), null, 'one account');
 assert.equal(getAccountMoveRoute('plan', 'a', 'b'), null, 'no route at Plan');
@@ -461,31 +352,5 @@ assert.equal(
   null,
   'nor a transfer more than 7 days later',
 );
-
-{
-  const [todo] = run([crossMove], []);
-  const awaited = (cents: number, on: number) =>
-    isAwaitedByTodo([todo], {
-      fromAccountId: crossRoute.fromAccountId,
-      toAccountId: crossRoute.toAccountId,
-      cents,
-      on,
-    });
-  assert.equal(
-    awaited(todo.cents, todo.date + DAY),
-    true,
-    'an uncoded transfer a move waits for is kept from a payday hop',
-  );
-  assert.equal(
-    awaited(todo.cents + 1, todo.date + DAY),
-    false,
-    'not another amount',
-  );
-  assert.equal(
-    awaited(todo.cents, todo.date + 8 * DAY),
-    false,
-    'nor after a week',
-  );
-}
 
 console.log('runway holder moves: ok');

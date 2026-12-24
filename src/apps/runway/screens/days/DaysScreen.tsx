@@ -11,6 +11,7 @@ import SectionDivider from '@/components/SectionDivider';
 import SwipeViews, { type SwipeViewsHandle } from '@/components/SwipeViews';
 import ShowMoreButton from '@/components/ShowMoreButton';
 import { useNow } from '@/hooks/useNow';
+import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { useAppSelector } from '@/store';
 import { formatCents } from '@/utils/moneyUtils';
 import { MaskedText } from '@apps/runway/components/MaskedText';
@@ -23,12 +24,23 @@ import {
   PROBLEM_WORDS,
   SETTLED_DAYS_PREVIEW,
 } from '@apps/runway/constants';
+import BillsDueSheet from '@apps/runway/components/BillsDueSheet';
+import { useBillShorts } from '@apps/runway/hooks/useBillShorts';
+import { useDueBillEntries } from '@apps/runway/hooks/useDueBillEntries';
+import { useDueCostRows } from '@apps/runway/hooks/useDueCostRows';
+import {
+  describeDaysLine,
+  isAnythingLate,
+} from '@apps/runway/utils/lookaheadText';
 import { HoldsThroughLine } from '@apps/runway/components/CoverageHeadline';
 import IncomeDayCard from '@apps/runway/components/IncomeDayCard';
 import { getMonthStart } from '@apps/runway/engine/closings';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import { selectRecentFrom } from '@apps/runway/store/selectors/historySelectors';
-import { listHistoryMonths } from '@apps/runway/utils/historyWindow';
+import {
+  getTailRange,
+  listHistoryMonths,
+} from '@apps/runway/utils/historyWindow';
 import DaysCalendarView from '@apps/runway/screens/days/DaysCalendarView';
 import EarlierDaysView from '@apps/runway/screens/days/EarlierDaysView';
 import { useDeferredLookahead } from '@apps/runway/useDeferredLookahead';
@@ -43,7 +55,9 @@ import {
 } from '@apps/runway/store/selectors/lookaheadSelectors';
 import {
   selectHasEverHadIncome,
+  selectHistoryListedDays,
   selectIsDaysLoaded,
+  selectIsHistoryReady,
   selectIsMovesLoaded,
   selectIsPlanItemsLoaded,
   selectIsRecordsReady,
@@ -61,11 +75,10 @@ const monthFormat = new Intl.DateTimeFormat('en-US', {
   timeZone: 'UTC',
 });
 
-/** Runs of days in one calendar year, in order; a run outside `thisYear` is headed by its year, since a row's badge shows only the month and day. */
-const groupByYear = (days: ListedDay[], thisYear: number) =>
-  days.reduce<{ year: number | null; days: ListedDay[] }[]>((groups, day) => {
-    const dayYear = new Date(day.on).getUTCFullYear();
-    const year = dayYear === thisYear ? null : dayYear;
+/** Runs of days in one calendar year, in order, since a row's badge shows only the month and day. */
+const groupByYear = (days: ListedDay[]) =>
+  days.reduce<{ year: number; days: ListedDay[] }[]>((groups, day) => {
+    const year = new Date(day.on).getUTCFullYear();
     const last = groups.at(-1);
     if (last && last.year === year) {
       return [...groups.slice(0, -1), { year, days: [...last.days, day] }];
@@ -73,8 +86,11 @@ const groupByYear = (days: ListedDay[], thisYear: number) =>
     return [...groups, { year, days: [day] }];
   }, []);
 
-const getGroupLabel = (title: string | null, year: number | null) =>
-  [title, year].filter((part) => part !== null).join(' · ');
+// The titled first run leaves this year unsaid; a later divider is only its year, so it always says it.
+const getGroupLabel = (title: string | null, year: number, thisYear: number) =>
+  [title, title !== null && year === thisYear ? null : year]
+    .filter((part) => part !== null)
+    .join(' · ');
 
 type DaysView = (typeof DAYS_VIEWS)[number];
 
@@ -104,9 +120,27 @@ function DaysScreen() {
   const isPastSkip = (day: ListedDay) =>
     day.status === 'notArrived' && day.on < today;
   const comingDays = allDays.filter((day) => !isPastSkip(day));
-  const earlier = [...confirmed, ...allDays.filter(isPastSkip)].sort(
+  const recentEarlier = [...confirmed, ...allDays.filter(isPastSkip)].sort(
     (a, b) => b.on - a.on,
   );
+  const recentFrom = useAppSelector(selectRecentFrom);
+  const olderDays = useAppSelector((state) =>
+    selectHistoryListedDays(state, today),
+  );
+  const isTailReady = useAppSelector(
+    (state) =>
+      recentFrom !== null &&
+      selectIsHistoryReady(state, getTailRange(recentFrom).key),
+  );
+  // Just after a month turns the recent window holds few pays, so the newest older ones make up the last few.
+  const earlier = [
+    ...recentEarlier,
+    ...(isTailReady
+      ? olderDays
+          .filter((day) => !recentEarlier.some((r) => r.dayKey === day.dayKey))
+          .slice(0, Math.max(0, SETTLED_DAYS_PREVIEW - recentEarlier.length))
+      : []),
+  ];
   const days = comingDays.slice(0, COMING_DAYS_CAP);
   const plan = useAppSelector((state) => selectResolvedPlan(state, today));
   const oneTimeIds = getOneTimePayIds(plan);
@@ -127,7 +161,9 @@ function DaysScreen() {
     if (oneTimeIds.has(day.payLineId)) return DAYS_WORDS.oneTime;
     if (changedKeys.has(day.dayKey)) return DAYS_WORDS.changed;
     if (!lookahead) return undefined;
-    return day.dayKey === nextKey ? DAYS_WORDS.nextAllSet : DAYS_WORDS.usual;
+    return day.dayKey === nextKey && !isAnyLate
+      ? DAYS_WORDS.nextAllSet
+      : DAYS_WORDS.usual;
   };
   const cushionParts = cushion
     ? [
@@ -143,15 +179,30 @@ function DaysScreen() {
     showDaysView,
     addRequest,
     clearAdd,
+    showOnPlan,
   } = useRunwayUrlState();
   const isCalendar = daysView === 'calendar';
+  const { isHidden } = useValuesHidden();
+  const dueBills = useDueBillEntries(lookahead, today);
+  const billShorts = useBillShorts(today, lookahead, dueBills);
+  const lateCostNames = useDueCostRows(lookahead, today).flatMap((row) =>
+    row.entry.isOverdue ? [row.entry.costName] : [],
+  );
+  const dueText = describeDaysLine(
+    lookahead,
+    dueBills,
+    billShorts,
+    isHidden,
+    lateCostNames,
+  );
+  const isAnyLate = isAnythingLate(lookahead);
+  const [isDueOpen, setIsDueOpen] = useState(false);
   const getShorts = (dayKey: string) =>
     (lookahead?.problems ?? []).flatMap((problem) =>
       problem.kind === 'short' && problem.dayKey === dayKey
         ? [{ name: problem.name, shortBy: problem.shortBy }]
         : [],
     );
-  const recentFrom = useAppSelector(selectRecentFrom);
   const startDate = useAppSelector(
     (state) => state.runway.plan?.startDate ?? null,
   );
@@ -239,12 +290,13 @@ function DaysScreen() {
           </p>
         ) : (
           <div className='space-y-2'>
-            {groupByYear(visibleDays, thisYear).map((group, index) => (
+            {groupByYear(visibleDays).map((group, index) => (
               <div key={group.days[0].dayKey} className='space-y-2'>
                 <SectionDivider
                   label={getGroupLabel(
                     index === 0 ? DAYS_WORDS.coming : null,
                     group.year,
+                    thisYear,
                   )}
                 />
                 <ul className='border-border divide-border bg-card divide-y rounded-2xl border'>
@@ -280,12 +332,13 @@ function DaysScreen() {
         )}
         {earlier.length > 0 && (
           <div className='space-y-2'>
-            {groupByYear(visibleSettled, thisYear).map((group, index) => (
+            {groupByYear(visibleSettled).map((group, index) => (
               <div key={group.days[0].dayKey} className='space-y-2'>
                 <SectionDivider
                   label={getGroupLabel(
                     index === 0 ? DAYS_WORDS.earlier : null,
                     group.year,
+                    thisYear,
                   )}
                 />
                 <ul className='border-border divide-border bg-card divide-y rounded-2xl border'>
@@ -294,6 +347,7 @@ function DaysScreen() {
                       key={day.dayKey}
                       day={day}
                       isConfirmedShown={false}
+                      listedPays={earlier}
                       onOpen={() => openDay(day.dayKey)}
                     />
                   ))}
@@ -329,30 +383,43 @@ function DaysScreen() {
               onBack={() => showDaysMonth(null)}
             />
           )}
-          {earlierMonth === null && lookahead && days.length > 0 && (
-            <HoldsThroughLine
-              lookahead={lookahead}
-              today={today}
-              help={
-                (cushion || rangeSides.income || rangeSides.expense) && (
-                  <HelpTip title={PROBLEM_WORDS.stanceTitle}>
-                    {cushion && (
-                      <p>
-                        Conservative planning is holding back{' '}
-                        <MaskedText>{formatCents(cushion.cents)}</MaskedText>
-                        {cushionParts.length > 0 &&
-                          ` across ${cushionParts.join(' and ')}`}
-                        .
-                      </p>
-                    )}
-                    {(rangeSides.income || rangeSides.expense) && (
-                      <p>{describeRangeBasis(stance, rangeSides)}</p>
-                    )}
-                  </HelpTip>
-                )
-              }
-            />
-          )}
+          {earlierMonth === null &&
+            lookahead &&
+            (days.length > 0 || dueText) && (
+              <HoldsThroughLine
+                due={
+                  dueText && {
+                    ...dueText,
+                    onOpen: () => {
+                      if (dueText.claimedId === null) return setIsDueOpen(true);
+                      void showOnPlan('bills', {
+                        itemId: dueText.claimedId,
+                      });
+                    },
+                  }
+                }
+                lookahead={lookahead}
+                today={today}
+                help={
+                  (cushion || rangeSides.income || rangeSides.expense) && (
+                    <HelpTip title={PROBLEM_WORDS.stanceTitle}>
+                      {cushion && (
+                        <p>
+                          Conservative planning is holding back{' '}
+                          <MaskedText>{formatCents(cushion.cents)}</MaskedText>
+                          {cushionParts.length > 0 &&
+                            ` across ${cushionParts.join(' and ')}`}
+                          .
+                        </p>
+                      )}
+                      {(rangeSides.income || rangeSides.expense) && (
+                        <p>{describeRangeBasis(stance, rangeSides)}</p>
+                      )}
+                    </HelpTip>
+                  )
+                }
+              />
+            )}
         </div>
         {getMonthChip(view)}
       </div>
@@ -392,6 +459,7 @@ function DaysScreen() {
       >
         {renderView(daysView)}
       </SwipeViews>
+      {isDueOpen && <BillsDueSheet onClose={() => setIsDueOpen(false)} />}
       {hasIncome && earlierMonth === null && (
         <FloatingAction
           label={DAYS_WORDS.addExpected}

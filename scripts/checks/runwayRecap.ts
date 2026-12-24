@@ -51,6 +51,7 @@ const INPUT: RecapInput = {
   snapshots: [YESTERDAY],
   purchases: [],
   level: 'track',
+  behind: null,
   areAmountsHidden: false,
   isOn: true,
   startDate: utc(11, 1),
@@ -239,5 +240,13 @@ const drawn = flat(
 assert.doesNotMatch(drawn, /\$|\bshort\b|\bover\b|\bUp\b|\bDown\b|went from/);
 assert.deepEqual(hidden.changed, ['2 new purchases.', 'Rent was paid.']);
 assert.equal(hidden.needsYou.length, 1);
+
+// Nothing to tap is not an all-clear while a bill is late or short.
+assert.equal(recap({ behind: 'late' }).quiet, 'A bill is still late.');
+assert.equal(recap({ behind: 'short' }).quiet, 'Something is still short.');
+assert.equal(
+  recap({ behind: 'short', areAmountsHidden: true }).quiet,
+  'Something needs a look.',
+);
 
 console.log('runway recap checks passed');

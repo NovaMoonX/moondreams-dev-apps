@@ -204,8 +204,14 @@ export function findDepositDays(
   const free = [...days]
     .filter((day) => !linked.has(day.dayKey))
     .sort((a, b) => compareKeys(a.dayKey, b.dayKey));
+  // Money a pending transfer out may account for never claims a day.
+  const held = findPendingMoveHolds([
+    ...new Map(
+      [...purchases, ...waiting].map((purchase) => [purchase.id, purchase]),
+    ).values(),
+  ]);
   const deposits = waiting
-    .filter(isWaitingDeposit)
+    .filter((purchase) => isWaitingDeposit(purchase) && !held.has(purchase.id))
     .sort((a, b) => compareKeys(a.id, b.id));
   const nearest = (deposit: OpenPurchase, reach: number) => {
     const cents = -deposit.amountCents;
@@ -294,7 +300,7 @@ export const canOfferRule = (purchase: OpenPurchase) =>
   !OWN_MOVE_CATEGORIES.has(purchase.category ?? '');
 
 /** A purchase the bank files as a card payment or a move between the person's own accounts, waiting or placed. */
-export const isOwnMoveKind = (purchase: OpenPurchase) =>
+export const isOwnMoveKind = (purchase: Pick<OpenPurchase, 'category'>) =>
   OWN_MOVE_CATEGORIES.has(purchase.category ?? '');
 
 /** A synced purchase the bank calls a card payment or a move between the person's own accounts, still waiting and unpaired: not spending until the person says it is. */

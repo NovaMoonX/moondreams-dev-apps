@@ -17,6 +17,7 @@ import EmptyCard from '@/components/EmptyCard';
 import KeptViews, { KeptView } from '@/components/KeptViews';
 import { useNetworkStatus } from '@/hooks/useNetworkStatus';
 import { useDoneForYouToast } from '@/hooks/useDoneForYouToast';
+import { leaveEntryToReopen } from '@/hooks/useBackHistory';
 import { useNow } from '@/hooks/useNow';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { useAppDispatch, useAppSelector } from '@/store';
@@ -70,7 +71,6 @@ import SettingsScreen from '@apps/runway/screens/plan/SettingsScreen';
 import PrioritiesScreen from '@apps/runway/screens/plan/PrioritiesScreen';
 import PlanScreen from '@apps/runway/screens/plan/PlanScreen';
 import { useRunwayTheme } from '@apps/runway/useRunwayTheme';
-import { getDayKeyMonth } from '@apps/runway/utils/historyWindow';
 import RunwayUrlStateProvider from '@apps/runway/RunwayUrlStateProvider';
 import {
   useRunwayActiveTab,
@@ -257,6 +257,7 @@ function RunwayContent() {
     openDayKey,
     closeDay,
     showDaysMonth,
+    getMonthUnderDay,
     moreEntry,
     openMoreEntry,
     closeMoreEntry,
@@ -390,14 +391,9 @@ function RunwayContent() {
       selectIsDayOlderThanRecent(state, openDayKey) &&
       state.runway.historyFor === null,
   );
-  const isOpenDayOlder = useAppSelector(
-    (state) =>
-      openDayKey !== null && selectIsDayOlderThanRecent(state, openDayKey),
-  );
-  // An older day takes the place of its month's view in history, so closing it returns there.
+  // A day opened from a month's list takes that list's place in history, so closing it returns there.
   const closeOpenDay = () => {
-    const month =
-      isOpenDayOlder && openDayKey !== null ? getDayKeyMonth(openDayKey) : null;
+    const month = getMonthUnderDay();
     closeDay();
     if (month !== null && activeTab === 'days') showDaysMonth(month);
   };
@@ -827,7 +823,22 @@ function RunwayContent() {
   );
 }
 
+const isReloadOnDay = () => {
+  const [load] = performance.getEntriesByType(
+    'navigation',
+  ) as PerformanceNavigationTiming[];
+  return (
+    load?.type === 'reload' &&
+    new URL(load.name).searchParams.has('day') &&
+    new URLSearchParams(window.location.search).has('day')
+  );
+};
+
 function RunwayPage() {
+  // A reload strips the open day's mark from its entry, so its layer would push a second one and Back would do nothing once.
+  useLayoutEffect(() => {
+    if (isReloadOnDay()) leaveEntryToReopen('day');
+  }, []);
   return (
     <ValuesHiddenProvider scopeId='runway'>
       <RunwayUrlStateProvider>

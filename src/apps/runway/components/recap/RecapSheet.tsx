@@ -109,7 +109,7 @@ function RecapSheet({
       title={greeting}
       actions={<ValuesEyeButton />}
     >
-      <div className='space-y-2 pb-2'>
+      <div className='space-y-1.5'>
         <p className='text-muted-foreground -mt-3 text-sm'>
           {asOf === null ? date : `${date} · ${asOf}`}
         </p>
@@ -211,7 +211,7 @@ function RecapSheet({
               <Button
                 type='button'
                 variant='link'
-                className='h-10 gap-1 p-0 text-sm'
+                className='relative h-8 gap-1 p-0 text-sm after:absolute after:inset-x-0 after:-inset-y-1'
                 onClick={() => onOpenCard(sorted)}
               >
                 {sorted.title} while you were away

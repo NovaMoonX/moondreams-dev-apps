@@ -39,8 +39,6 @@ import {
 import { createSealedReader } from '@lib/security';
 import { openJson, sealJson } from '@apps/runway/security';
 import { markLedgerWrite } from '@apps/runway/store/actions/closingActions';
-import { setLinesDone } from '@apps/runway/store/actions/moveActions';
-import { readTickRef, toTickRef } from '@apps/runway/engine/payTransfers';
 import {
   findOpenCostMark,
   getCostPaidChange,
@@ -68,10 +66,15 @@ import {
 } from '@apps/runway/store/listeners/openLedger';
 import { removeReceiptImagesOf } from '@apps/runway/store/actions/receiptActions';
 import {
+  describePurchaseAssigned,
   describePurchaseKeptFree,
   describePurchaseRemoval,
   describePurchaseReturned,
 } from '@apps/runway/utils/purchaseText';
+import {
+  getUndoWrite,
+  type PlacementBefore,
+} from '@apps/runway/utils/purchaseUndo';
 import type {
   Cents,
   CardPaymentCovers,
@@ -552,7 +555,7 @@ export async function editPurchase(
         pairedWithId: null,
         pairKind: null,
         cardPaymentMoveId: null,
-        tickedDayKey: null,
+        tickedDayKey: previous.tickedDayKey,
         storeEmail: previous.storeEmail ?? null,
         orderLog: previous.orderLog ?? null,
       } satisfies PurchaseSealed,
@@ -611,7 +614,6 @@ export async function editPurchase(
       } satisfies ChangeDoc,
     );
   });
-  await untickPairMove(uid, previous);
 }
 
 /** Puts a purchase in a group, or a new one, or in none, and changes nothing else: it stays sorted or waiting as it was. `dropGroupId` removes a group this purchase alone started. Returns the purchase's new `updatedAt`, for an Undo. Refuses when the purchase changed first. */
@@ -784,7 +786,6 @@ export async function assignPurchase(
       );
     }
   });
-  await untickPairMove(uid, previous);
   return now;
 }
 
@@ -813,26 +814,31 @@ export const undoPlacement = (
   uid: string,
   encryption: RunwayEncryption,
   placed: OpenPurchase,
-  before: Pick<OpenPurchase, 'needsHome' | 'lines' | 'ruleId' | 'assignedBy'>,
+  before: PlacementBefore,
   nameOf: (envelopeId: string) => string,
-) =>
-  before.needsHome
-    ? returnPurchaseToWaiting(
-        uid,
-        encryption,
-        placed,
-        describePurchaseReturned(placed, nameOf),
-        { ruleId: null, assignedBy: 'person' },
-      )
-    : assignPurchase(
-        uid,
-        encryption,
-        placed,
-        before.lines,
-        describePurchaseKeptFree(placed, nameOf),
-        false,
-        { ruleId: before.ruleId, assignedBy: before.assignedBy },
-      );
+  waitingAs?: PurchasePlacement,
+) => {
+  const { needsHome, lines, placement } = getUndoWrite(
+    placed,
+    before,
+    waitingAs,
+  );
+  const getSummary = () => {
+    if (needsHome) return describePurchaseReturned(placed, nameOf);
+    return lines.length === 0 || lines.some((line) => line.envelopeId !== null)
+      ? describePurchaseAssigned(placed, lines, nameOf)
+      : describePurchaseKeptFree(placed, nameOf);
+  };
+  return assignPurchase(
+    uid,
+    encryption,
+    placed,
+    lines,
+    getSummary(),
+    needsHome,
+    placement,
+  );
+};
 
 /** A cost a charge adds to its item as it is tied to it: the item's next version with the cost in it, from `on`. */
 export interface NewCostVersion {
@@ -1167,7 +1173,6 @@ export async function assignPurchases(
           pairedWithId: null,
           pairKind: null,
           cardPaymentMoveId: null,
-          tickedDayKey: null,
           updatedAt,
         } satisfies OpenPurchase;
       }),
@@ -1203,7 +1208,7 @@ async function setDepositDay(
         pairedWithId: null,
         pairKind: null,
         cardPaymentMoveId: null,
-        tickedDayKey: null,
+        tickedDayKey: previous.tickedDayKey,
         storeEmail: previous.storeEmail ?? null,
         orderLog: previous.orderLog ?? null,
       } satisfies PurchaseSealed,
@@ -1214,7 +1219,7 @@ async function setDepositDay(
   const changeId = generateUuid();
   const now = Math.max(Date.now(), previous.updatedAt + 1);
 
-  await runHeldTransaction(uid, async (transaction) => {
+  return runHeldTransaction(uid, async (transaction) => {
     const [stored, day, plan] = await Promise.all([
       transaction.get(purchaseRef(uid, previous.id)),
       next.incomeDayId === null
@@ -1227,6 +1232,12 @@ async function setDepositDay(
     if (!stored.exists()) throw new Error(DEPOSIT_WORDS.gone);
     const storedDoc = stored.data() as PurchaseDoc;
     if (storedDoc.updatedAt !== previous.updatedAt) {
+      // The server's pass may have linked it to this same day first, which is what was asked.
+      const held =
+        next.incomeDayId === null
+          ? null
+          : await openJson<PurchaseSealed>(storedDoc.sealed, encryption);
+      if (held?.incomeDayId === next.incomeDayId) return storedDoc.updatedAt;
       throw new Error(SPEND_WORDS.changedElsewhere);
     }
     if (previous.incomeDayId === next.incomeDayId) {
@@ -1265,9 +1276,8 @@ async function setDepositDay(
         sealed: changeSealed,
       } satisfies ChangeDoc,
     );
+    return now;
   });
-  await untickPairMove(uid, previous);
-  return now;
 }
 
 /** Links a deposit waiting in Needs a home to the income day it is, taking it out of Needs a home with no envelopes. */
@@ -1348,42 +1358,6 @@ async function readPairExit(
       createdAt: now,
       sealed,
     } satisfies MoveDoc);
-}
-
-/** Unticks the income day's transfer the pairing ticked, only while the purchase still records it; a tick that does not clear never fails the change that left the pair. */
-async function untickPairMove(
-  uid: string,
-  purchase: Pick<OpenPurchase, 'tickedDayKey' | 'accountId'>,
-) {
-  if (purchase.tickedDayKey === null) return;
-  const tick = readTickRef(purchase.tickedDayKey, purchase.accountId);
-  if (tick === null) return;
-  try {
-    await setLinesDone(uid, tick.dayKey, [tick.lineId], false, []);
-  } catch (error) {
-    console.error('A move to an account was not unticked', error);
-  }
-}
-
-/** Records on the money-in side of a transfer which income day's transfer line the pairing ticked (`tickedDayKey` holds `toTickRef`, or a bare day from before lines were named), so every way out of the pair can untick it. Resolves with the purchase as it now stands; refuses when it changed first. */
-export async function recordPairTick(
-  uid: string,
-  encryption: RunwayEncryption,
-  into: OpenPurchase,
-  dayKey: string,
-  lineId: string,
-): Promise<OpenPurchase> {
-  const tickedDayKey = toTickRef(dayKey, lineId);
-  const sealed = await sealJson(
-    { ...toSealedPayload(into), tickedDayKey } satisfies PurchaseSealed,
-    encryption,
-  );
-  const now = Math.max(Date.now(), into.updatedAt + 1);
-  await runHeldTransaction(uid, async (transaction) => {
-    await readUnchanged(transaction, uid, into);
-    transaction.update(purchaseRef(uid, into.id), { updatedAt: now, sealed });
-  });
-  return { ...into, tickedDayKey, updatedAt: now };
 }
 
 /** Writes the items read from a receipt onto a purchase, changing nothing else; refuses when the purchase changed first. Resolves with the purchase as it now stands. */
@@ -1496,7 +1470,6 @@ export async function pairAccountPurchases(
           pairedWithId: into.id,
           pairKind: kind,
           cardPaymentMoveId: null,
-          tickedDayKey: null,
         } satisfies PurchaseSealed,
         encryption,
       ),
@@ -1508,7 +1481,6 @@ export async function pairAccountPurchases(
           pairedWithId: out.id,
           pairKind: kind,
           cardPaymentMoveId: paymentId,
-          tickedDayKey: null,
         } satisfies PurchaseSealed,
         encryption,
       ),
@@ -1559,7 +1531,6 @@ export async function pairAccountPurchases(
     );
     return paymentId;
   });
-  await untickPairMove(uid, into);
   return {
     out: {
       ...out,
@@ -1569,7 +1540,6 @@ export async function pairAccountPurchases(
       pairedWithId: into.id,
       pairKind: kind,
       cardPaymentMoveId: null,
-      tickedDayKey: null,
       updatedAt: now,
     },
     into: {
@@ -1580,7 +1550,6 @@ export async function pairAccountPurchases(
       pairedWithId: out.id,
       pairKind: kind,
       cardPaymentMoveId: moveId,
-      tickedDayKey: null,
       updatedAt: now,
     },
     moveId,
@@ -1593,65 +1562,109 @@ export const getWaitingLines = (amountCents: Cents): PurchaseLine[] =>
     ? [{ envelopeId: null, cents: amountCents, via: 'free' }]
     : [];
 
-/** Sends a pair back to Needs a home, each as the bank brought it in, in one transaction that refuses when either changed first or they are not paired with each other. Both are marked as the person's, so no pass pairs them again. A card payment's move is taken back by appending the move that reverses it. A change-log entry is written with it. */
+/** A side nobody placed or moved since the pairing wrote it. */
+const isAsPaired = (live: OpenPurchase, paired: OpenPurchase) =>
+  live.needsHome === paired.needsHome &&
+  live.assignedBy === paired.assignedBy &&
+  isSameLines(live.lines, paired.lines);
+
+/** Sends a pair back to Needs a home, each as `restore` says it stood, else as the bank brought it in and marked as the person's so no pass pairs it again. Both sides are read again in the transaction, so what else changed on them is kept; it refuses when they are no longer paired with each other or either was placed since. A card payment's move is taken back by appending the move that reverses it. A change-log entry is written with it. */
 export async function unpairAccountPurchases(
   uid: string,
   encryption: RunwayEncryption,
   out: OpenPurchase,
   into: OpenPurchase,
   summary: string,
+  restore: { out: PlacementBefore; into: PlacementBefore } | null = null,
 ): Promise<{ out: OpenPurchase; into: OpenPurchase }> {
-  if (out.pairedWithId !== into.id || into.pairedWithId !== out.id) {
-    throw new Error(PAIR_WORDS.notPaired);
-  }
-  const [outSealed, inSealed, changeSealed] = await Promise.all([
-    sealJson(
-      {
-        ...toSealedPayload(out),
-        lines: getWaitingLines(out.amountCents),
-        assignedBy: 'person',
-        pairedWithId: null,
-        pairKind: null,
-        cardPaymentMoveId: null,
-        tickedDayKey: null,
-      } satisfies PurchaseSealed,
-      encryption,
-    ),
-    sealJson(
-      {
-        ...toSealedPayload(into),
-        lines: getWaitingLines(into.amountCents),
-        assignedBy: 'person',
-        pairedWithId: null,
-        pairKind: null,
-        cardPaymentMoveId: null,
-        tickedDayKey: null,
-      } satisfies PurchaseSealed,
-      encryption,
-    ),
-    sealJson({ summary, note: null } satisfies ChangeSealed, encryption),
-  ]);
+  const getBack = (
+    side: OpenPurchase,
+    before: PlacementBefore | undefined,
+  ) => ({
+    needsHome: before?.needsHome ?? true,
+    lines: before?.lines ?? getWaitingLines(side.amountCents),
+    ruleId: before === undefined ? side.ruleId : before.ruleId,
+    assignedBy: before === undefined ? ('person' as const) : before.assignedBy,
+  });
+  const changeSealed = await sealJson(
+    { summary, note: null } satisfies ChangeSealed,
+    encryption,
+  );
   const changeId = generateUuid();
-  const now = Math.max(Date.now(), out.updatedAt + 1, into.updatedAt + 1);
+  const read = createSealedReader(encryption, openJson);
 
-  await runHeldTransaction(uid, async (transaction) => {
-    const [plan, leavePair] = await Promise.all([
+  return runHeldTransaction(uid, async (transaction) => {
+    const [plan, storedOut, storedIn] = await Promise.all([
       transaction.get(planRef(uid)),
-      readPairExit(transaction, uid, encryption, into, now),
-      readPairUnchanged(transaction, uid, out, into),
+      transaction.get(purchaseRef(uid, out.id)),
+      transaction.get(purchaseRef(uid, into.id)),
     ]);
-    markLedgerWrite(transaction, uid, plan.data(), [out.date, into.date]);
+    if (!storedOut.exists() || !storedIn.exists()) {
+      throw new Error(PAIR_WORDS.gone);
+    }
+    const [liveOut, liveIn] = await Promise.all(
+      [storedOut, storedIn].map((stored) =>
+        openPurchase(
+          { ...(stored.data() as PurchaseDoc), id: stored.id },
+          read,
+        ),
+      ),
+    );
+    if (liveOut.pairedWithId !== into.id || liveIn.pairedWithId !== out.id) {
+      throw new Error(PAIR_WORDS.notPaired);
+    }
+    if (!isAsPaired(liveOut, out) || !isAsPaired(liveIn, into)) {
+      throw new Error(SPEND_WORDS.changedElsewhere);
+    }
+    const now = Math.max(
+      Date.now(),
+      liveOut.updatedAt + 1,
+      liveIn.updatedAt + 1,
+    );
+    const leavePair = await readPairExit(
+      transaction,
+      uid,
+      encryption,
+      liveIn,
+      now,
+    );
+    const takeBack = async (live: OpenPurchase, before?: PlacementBefore) => {
+      const back = getBack(live, before);
+      const sealed = await sealJson(
+        {
+          ...toSealedPayload(live),
+          lines: back.lines,
+          ruleId: back.ruleId,
+          assignedBy: back.assignedBy,
+          pairedWithId: null,
+          pairKind: null,
+          cardPaymentMoveId: null,
+        } satisfies PurchaseSealed,
+        encryption,
+      );
+      const next: OpenPurchase = {
+        ...live,
+        ...back,
+        pairedWithId: null,
+        pairKind: null,
+        cardPaymentMoveId: null,
+        updatedAt: now,
+      };
+      return { next, sealed };
+    };
+    const [backOut, backInto] = await Promise.all([
+      takeBack(liveOut, restore?.out),
+      takeBack(liveIn, restore?.into),
+    ]);
+    markLedgerWrite(transaction, uid, plan.data(), [liveOut.date, liveIn.date]);
     leavePair();
-    transaction.update(purchaseRef(uid, out.id), {
-      needsHome: true,
-      updatedAt: now,
-      sealed: outSealed,
-    });
-    transaction.update(purchaseRef(uid, into.id), {
-      needsHome: true,
-      updatedAt: now,
-      sealed: inSealed,
-    });
+    [backOut, backInto].forEach(({ next, sealed }) =>
+      transaction.update(purchaseRef(uid, next.id), {
+        needsHome: next.needsHome,
+        updatedAt: now,
+        sealed,
+      }),
+    );
     transaction.set(
       doc(db, 'apps', 'runway', 'plans', uid, 'changes', changeId),
       {
@@ -1663,32 +1676,8 @@ export async function unpairAccountPurchases(
         sealed: changeSealed,
       } satisfies ChangeDoc,
     );
+    return { out: backOut.next, into: backInto.next };
   });
-  await untickPairMove(uid, into);
-  return {
-    out: {
-      ...out,
-      lines: getWaitingLines(out.amountCents),
-      needsHome: true,
-      assignedBy: 'person',
-      pairedWithId: null,
-      pairKind: null,
-      cardPaymentMoveId: null,
-      tickedDayKey: null,
-      updatedAt: now,
-    },
-    into: {
-      ...into,
-      lines: getWaitingLines(into.amountCents),
-      needsHome: true,
-      assignedBy: 'person',
-      pairedWithId: null,
-      pairKind: null,
-      cardPaymentMoveId: null,
-      tickedDayKey: null,
-      updatedAt: now,
-    },
-  };
 }
 
 const imageRef = (uid: string, purchaseId: string, imageId: string) =>

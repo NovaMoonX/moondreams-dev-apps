@@ -1,10 +1,18 @@
 import { useEffect, useState } from 'react';
-import { ChevronRight, Mail, Receipt } from 'lucide-react';
-
 import {
-  Button,
-  DropdownMenuFactories,
-} from '@moondreamsdev/dreamer-ui/components';
+  ArrowUpToLine,
+  CalendarCog,
+  CalendarX,
+  CheckCheck,
+  ChevronRight,
+  Ellipsis,
+  History,
+  Mail,
+  Receipt,
+  Undo2,
+} from 'lucide-react';
+
+import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 
 import NeedsALookRow from '@apps/runway/components/NeedsALookRow';
@@ -13,7 +21,7 @@ import ActionGroup from '@/components/ActionGroup';
 import ActionRow from '@/components/ActionRow';
 import EmptyCard from '@/components/EmptyCard';
 import ModalFooterActions from '@/components/ModalFooterActions';
-import EllipsisDropdown from '@/components/EllipsisDropdown';
+import FormSheet from '@/components/FormSheet';
 import FoldedSection from '@/components/FoldedSection';
 import {
   DepositFound,
@@ -29,6 +37,7 @@ import { useAppSelector } from '@/store';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { formatCents, formatCentsShort } from '@/utils/moneyUtils';
 import ValuesEyeButton from '@/components/ValuesEyeButton';
+import { getOneTimePayIds } from '@apps/runway/utils/payFrom';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { MaskedText } from '@apps/runway/components/MaskedText';
 import CoverageHeadline from '@apps/runway/components/CoverageHeadline';
@@ -37,7 +46,6 @@ import UndatedBillsRow from '@apps/runway/components/UndatedBillsRow';
 import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
 import {
   BILL_WORDS,
-  CONFIRM_WORDS,
   CHECKLIST_R3_WORDS,
   DAY_CHANGES_WORDS,
   DAYS_WORDS,
@@ -46,6 +54,7 @@ import {
   HORIZON_WORDS,
   PAY_SHARE_WORDS,
   ITEM_SHEET_WORDS,
+  PAY_MORE_WORDS,
   PAYDAY_WORDS,
 } from '@apps/runway/constants';
 import PairingsEditor from '@apps/runway/forms/PairingsEditor';
@@ -61,13 +70,15 @@ import PayDebug from '@apps/runway/screens/days/payday/PayDebug';
 import PaydayWalk from '@apps/runway/screens/days/payday/PaydayWalk';
 import PriorityGroup from '@apps/runway/screens/days/payday/PriorityGroup';
 import WeeklyShare from '@apps/runway/screens/days/payday/WeeklyShare';
+import { usePayDays } from '@apps/runway/screens/days/payday/usePayDays';
 import { PRIORITIES } from '@apps/runway/engine/engineConstants';
 import { DAY_MS } from '@apps/runway/engine/dates';
 import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import { getPaySplit } from '@apps/runway/utils/homeCards';
 import {
   clearPaydayWalkRequest,
-  getLineNote,
+  isGroupNote,
+  isShortWarned,
   isPaydayWalkRequested,
 } from '@apps/runway/utils/paydaySteps';
 import NotArrivedView from '@apps/runway/screens/days/NotArrivedView';
@@ -107,6 +118,7 @@ import {
   selectIsRecordsReady,
   selectListedDays,
   selectStance,
+  selectResolvedPlan,
 } from '@apps/runway/store/selectors/runwaySelectors';
 import { describeRange } from '@apps/runway/utils/rangeText';
 
@@ -119,8 +131,6 @@ interface IncomeDayScreenProps {
 }
 
 const WALK_OPENS_DAYS = 2;
-
-const { option } = DropdownMenuFactories;
 
 const getNameKey = (line: DraftLineData) =>
   line.costId ? getCostNameKey(line.itemId, line.costId) : line.itemId;
@@ -153,11 +163,13 @@ function DraftDay({ dayKey, onClose, onWalk, onNotArrived }: DraftDayProps) {
   const { addToast } = useToast();
   const [isEditingFunds, setIsEditingFunds] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  const [isShowingMore, setIsShowingMore] = useState(false);
   const [openLineId, setOpenLineId] = useState<string | null>(null);
   const [fundsFromLineId, setFundsFromLineId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isShowingChanges, setIsShowingChanges] = useState(false);
   const [isReviewingUndo, setIsReviewingUndo] = useState(false);
+  const { nextPayOn } = usePayDays(dayKey);
   const [undoError, setUndoError] = useState<{
     text: string;
     raw: string;
@@ -185,6 +197,7 @@ function DraftDay({ dayKey, onClose, onWalk, onNotArrived }: DraftDayProps) {
   const changeableIds = useAppSelector(selectChangeableKey);
   const { showOnPlan, showTab } = useRunwayUrlState();
   const level = useAppSelector(selectLevel);
+  const plan = useAppSelector((state) => selectResolvedPlan(state, today));
 
   if (!view || !isDaysLoaded || !isRecordsReady) {
     return (
@@ -412,7 +425,7 @@ function DraftDay({ dayKey, onClose, onWalk, onNotArrived }: DraftDayProps) {
     ),
   );
   const isFix = (line: DraftLineData) =>
-    line.part === null && fixIds.has(line.itemId);
+    line.part === null && fixIds.has(line.itemId) && isShortWarned(line);
   const title = day.sourceName ?? day.payLineName;
 
   const undated = lookahead?.undated ?? [];
@@ -441,6 +454,7 @@ function DraftDay({ dayKey, onClose, onWalk, onNotArrived }: DraftDayProps) {
         key={line.lineId}
         line={line}
         isWarning={isFix(line)}
+        dayLeftCents={draft.freeToSpend.cents}
         isOpen={openLineId === line.lineId}
         onOpenChange={(isOpen) => setOpenLineId(isOpen ? line.lineId : null)}
         name={getPartName(envelope.name, line, draft.lines)}
@@ -553,12 +567,8 @@ function DraftDay({ dayKey, onClose, onWalk, onNotArrived }: DraftDayProps) {
       priority,
       lines,
       totalCents: lines.reduce((sum, line) => sum + line.cents, 0),
-      noteCount: lines.filter(
-        (line) =>
-          isFix(line) ||
-          line.pairing?.state === 'held' ||
-          getLineNote(line, today) !== null,
-      ).length,
+      noteCount: lines.filter((line) => isFix(line) || isGroupNote(line, today))
+        .length,
     };
   }).filter((group) => group.lines.length > 0);
   const isMonthly = planVersions.some(
@@ -567,39 +577,57 @@ function DraftDay({ dayKey, onClose, onWalk, onNotArrived }: DraftDayProps) {
       version.itemId === day.payLineId &&
       version.payload.schedule.kind === 'monthly',
   );
-  const weekCents =
-    draft.freeToSpend.cents +
-    draft.lines
-      .filter((line) => line.tier === 'want' && !line.bill && !line.cost)
-      .reduce((sum, line) => sum + line.cents, 0);
-  const menu = [
-    { label: ITEM_SHEET_WORDS.funds, value: 'funds' },
-    planChanges.length > 0 && {
-      label: PAYDAY_WORDS.changes,
-      value: 'changes',
+  const wantCents = draft.lines
+    .filter((line) => line.tier === 'want' && !line.bill && !line.cost)
+    .reduce((sum, line) => sum + line.cents, 0);
+  const isOneTime = getOneTimePayIds(plan).has(day.payLineId);
+  const actions = [
+    {
+      icon: <ArrowUpToLine />,
+      label: PAY_MORE_WORDS.funds,
+      subtitle: PAY_MORE_WORDS.fundsSub,
+      onSelect: () => setIsEditingFunds(true),
     },
-    { label: PAYDAY_WORDS.planChange, value: 'plan' },
+    planChanges.length > 0 && {
+      icon: <History />,
+      label: PAYDAY_WORDS.changes,
+      subtitle: PAY_MORE_WORDS.changesSub,
+      onSelect: () => setIsShowingChanges(true),
+    },
+    {
+      icon: <CalendarCog />,
+      label: PAYDAY_WORDS.planChange,
+      subtitle: PAY_MORE_WORDS.planSub,
+      onSelect: () => {
+        onClose();
+        afterBackLayersClose(
+          () => void showOnPlan('income', { itemId: day.payLineId }),
+        );
+      },
+    },
     hasChanges &&
       dayChanges.length > 0 && {
+        icon: <Undo2 />,
         label: DAY_CHANGES_WORDS.action(dayChanges.length),
-        value: 'undo',
+        subtitle: DAY_CHANGES_WORDS.actionSub(
+          dayChanges.map((change) => change.name),
+        ),
+        onSelect: () => setIsReviewingUndo(true),
       },
-    !isNear && { label: PAYDAY_WORDS.already, value: 'walk' },
-    { label: CONFIRM_WORDS.markNotArrived, value: 'notArrived' },
-  ].flatMap((item) => (item ? [option(item)] : []));
-  const select = (value: string) => {
-    if (value === 'funds') setIsEditingFunds(true);
-    if (value === 'changes') setIsShowingChanges(true);
-    if (value === 'undo') setIsReviewingUndo(true);
-    if (value === 'walk') onWalk();
-    if (value === 'notArrived') onNotArrived();
-    if (value === 'plan') {
-      onClose();
-      afterBackLayersClose(
-        () => void showOnPlan('income', { itemId: day.payLineId }),
-      );
-    }
-  };
+    !isNear && {
+      icon: <CheckCheck />,
+      label: PAYDAY_WORDS.already,
+      subtitle: PAY_MORE_WORDS.alreadySub,
+      onSelect: onWalk,
+    },
+    // The same rule the walk opens by: a pay weeks out can't have failed to come yet.
+    isNear && {
+      icon: <CalendarX />,
+      label: PAY_MORE_WORDS.without(isOneTime),
+      subtitle: PAY_MORE_WORDS.withoutSub,
+      onSelect: onNotArrived,
+    },
+  ].flatMap((action) => (action ? [action] : []));
 
   return (
     <>
@@ -616,13 +644,18 @@ function DraftDay({ dayKey, onClose, onWalk, onNotArrived }: DraftDayProps) {
               <MaskedText>{statusLine}</MaskedText>
             </p>
           </div>
-          <EllipsisDropdown
-            ariaLabel={PAYDAY_WORDS.more}
-            className="relative shrink-0 before:absolute before:-inset-1 before:content-['']"
+          <Button
+            type='button'
+            variant='tertiary'
+            size='stripped'
+            className="relative grid size-9 shrink-0 place-items-center before:absolute before:-inset-1 before:content-['']"
+            aria-label={PAYDAY_WORDS.more}
+            aria-haspopup='dialog'
             disabled={isSaving}
-            items={menu}
-            onItemSelect={select}
-          />
+            onClick={() => setIsShowingMore(true)}
+          >
+            <Ellipsis className='size-5' aria-hidden='true' />
+          </Button>
         </div>
         <DepositFound
           dayKey={dayKey}
@@ -634,7 +667,7 @@ function DraftDay({ dayKey, onClose, onWalk, onNotArrived }: DraftDayProps) {
           }
           onCorrect={null}
         />
-        {undated.length > 0 && !day.carriesNoShares && (
+        {day.on <= today && undated.length > 0 && !day.carriesNoShares && (
           <UndatedBillsRow
             names={undated.map(({ name }) => name)}
             label={BILL_WORDS.offPlanTitle(
@@ -664,7 +697,14 @@ function DraftDay({ dayKey, onClose, onWalk, onNotArrived }: DraftDayProps) {
           </>
         )}
         <CoverageHeadline freeCents={draft.freeToSpend.cents} />
-        {isMonthly && <WeeklyShare cents={weekCents} />}
+        {isMonthly && (
+          <WeeklyShare
+            payOn={day.on}
+            nextOn={nextPayOn}
+            freeCents={draft.freeToSpend.cents}
+            wantCents={wantCents}
+          />
+        )}
         {view.leftOut.length > 0 && (
           <FoldedSection
             label={PAY_SHARE_WORDS.leftOutHeading}
@@ -685,7 +725,7 @@ function DraftDay({ dayKey, onClose, onWalk, onNotArrived }: DraftDayProps) {
           </FoldedSection>
         )}
         <ActionGroup isRoomy>
-          {level !== 'plan' && (
+          {level !== 'plan' && day.on <= today && previousOn !== null && (
             <ActionRow
               isGrouped
               isRoomy
@@ -720,6 +760,29 @@ function DraftDay({ dayKey, onClose, onWalk, onNotArrived }: DraftDayProps) {
           </div>
         )}
       </div>
+      <FormSheet
+        isOpen={isShowingMore}
+        onClose={() => setIsShowingMore(false)}
+        title={PAYDAY_WORDS.more}
+      >
+        <ActionGroup isRoomy>
+          {actions.map(({ icon, label, subtitle, onSelect }) => (
+            <ActionRow
+              key={label}
+              isGrouped
+              isRoomy
+              hasChevron
+              icon={icon}
+              label={label}
+              subtitle={subtitle}
+              onClick={() => {
+                setIsShowingMore(false);
+                afterBackLayersClose(onSelect, { keepsPage: true });
+              }}
+            />
+          ))}
+        </ActionGroup>
+      </FormSheet>
       {isEditingFunds && (
         <PairingsEditor
           isOpen
@@ -809,7 +872,7 @@ function IncomeDayScreen({ dayKey, onClose }: IncomeDayScreenProps) {
         }
       >
         {listed?.status === 'confirmed' ? (
-          <ConfirmedDayView day={listed} onClose={onClose} onWalk={walk} />
+          <ConfirmedDayView day={listed} onWalk={walk} />
         ) : (
           <DraftDay
             dayKey={dayKey}

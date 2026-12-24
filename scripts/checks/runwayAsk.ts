@@ -173,8 +173,16 @@ const FACTS: AskFacts = {
   ],
   cardsOwedLine: '$412.50 to pay',
   problems: [
-    { name: 'Rent', shortCents: 4000, on: on(1, 1, 2027), hasNoIncome: false },
+    {
+      name: 'Rent',
+      shortCents: 4000,
+      on: on(1, 1, 2027),
+      hasNoIncome: false,
+      isLate: false,
+    },
   ],
+  isLate: false,
+  drawnNames: [],
   needsHomeCount: 3,
 };
 
@@ -247,6 +255,19 @@ says('afford', FACTS, /\$80\.00 fits.*\$152\.00 .*until Jan 2nd, 2027/, {
 says('afford', FACTS, /\$40\.00 more than what's free/, { amountCents: 27200 });
 says('afford', FACTS, /\$0\.00 of Free to Spend left/, { amountCents: 23200 });
 says('afford', OVER, /already below zero/, { amountCents: 100 });
+says(
+  'free',
+  FACTS,
+  /\$232\.00 of Free to Spend\. Rent is still \$40\.00 short\./,
+);
+says('afford', FACTS, /, but Rent is still \$40\.00 short\./, {
+  amountCents: 8000,
+});
+says(
+  'short',
+  { ...FACTS, problems: [], isLate: true },
+  /Nothing is short .* still late/,
+);
 says('nextPay', EMPTY, /No pay is coming up/);
 says('payCovers', EMPTY, /No pay is coming up/);
 says('billsNext', EMPTY, /haven't added a bill/);

@@ -20,7 +20,7 @@ An archived or ended bill, envelope or goal stops holding money from its last da
 
 - **A pay that hasn't arrived.** Money counts only once you confirm the day. What a coming pay will give is planning.
 - **"Left from this day".** What one income day leaves after every item got its share. It is a plan figure for that day. It joins Free to Spend when you confirm the day, and the plan never draws on Free to Spend before then. If you confirm less than planned and choose "Cover it from Free to Spend", that day's "Left from this day" goes below zero by exactly the amount covered, so Free to Spend falls by it.
-- **Purchases waiting in Needs a home.** They still count: the money already left, so Free to Spend already fell. Sorting one only makes an envelope exact.
+- **Purchases waiting in Needs a home.** They still count: the money already left, so Free to Spend already fell. Placing one only makes an envelope exact.
 - **Moves between your own accounts, and card payments.** Neither is spending or income.
 - **Pending money in.** At Link, money that hasn't posted is "On its way". It is not counted until the bank settles it.
 - **Not knowing.** Until you say how much you have, Free to Spend reads "Not set yet", never $0.
@@ -54,6 +54,12 @@ Each bill holds what confirmed days have set aside for it. For a payment due to 
 - Payments are covered Must first, then Should, then Want, in the plan's order, until Free to Spend runs out.
 - The covered amount is counted in "Held for bills" and nowhere else, so Free to Spend falls by it. Nothing is stored. The cover moves as your bills, pays and money move.
 - A payment already past due isn't covered. It is a to-do on Home ("To pay now"). What Free to Spend can't cover is left short, and that is a Thing to fix.
+
+**Money you move into a bill yourself** counts for the payment you are on:
+
+- It counts for the next payment until that payment's due date, even after the day you set to pay it, or until the day you mark it paid if that is later.
+- A late payment you haven't marked paid still takes money you move for 15 days after its due date. After that, the money counts for the payment that follows.
+- Whatever a payment doesn't need carries on to the next one. If you paid more than planned, less carries on.
 
 Marking a bill paid before it is fully set aside takes the missing part from Free to Spend. The bill's sheet says how much first. The quick tick on a checklist or on Home skips the question and says it in its toast.
 

@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { Button } from '@moondreamsdev/dreamer-ui/components';
+import { join } from '@moondreamsdev/dreamer-ui/utils';
 import {
   ArrowLeftRight,
   Layers,
@@ -39,6 +41,7 @@ import {
   PAIR_WORDS,
   RULE_WORDS,
   RUNWAY_SEARCH_THRESHOLD,
+  SHORT_PHONE_CLASS,
   SPEND_WORDS,
 } from '@apps/runway/constants';
 import PurchaseForm from '@apps/runway/forms/PurchaseForm';
@@ -60,6 +63,7 @@ import { isRefundLike } from '@apps/runway/engine/matching';
 import { findCodesIn } from '@apps/runway/engine/transferCodes';
 import { getSpendRange } from '@apps/runway/utils/spendPeriod';
 import { useNow } from '@/hooks/useNow';
+import { useIsOutOfView } from '@apps/runway/hooks/useIsOutOfView';
 import { useSpendSeen } from '@apps/runway/hooks/useSpendSeen';
 import {
   selectExpenses,
@@ -67,6 +71,7 @@ import {
   selectIsMovesLoaded,
   selectIsRulesLoaded,
   selectAccountPairs,
+  selectMarkedMoves,
   selectAllCards,
   selectRules,
   selectRulesNeedingHome,
@@ -74,6 +79,7 @@ import {
   selectOnItsWay,
   selectSpendPurchases,
   selectWaitingBankMoves,
+  isLongUnmatched,
 } from '@apps/runway/store/selectors/runwaySelectors';
 import type { OpenPurchase } from '@apps/runway/types';
 import { selectHolderMoveTodos } from '@apps/runway/store/selectors/holderMoveSelectors';
@@ -167,9 +173,11 @@ function SpendScreen() {
     closeGroups,
     openView,
   } = useRunwayUrlState();
+  const bankMoves = useAppSelector(selectWaitingBankMoves);
   const pairCount =
     useAppSelector(selectAccountPairs).length +
-    useAppSelector(selectWaitingBankMoves).length +
+    bankMoves.length +
+    useAppSelector(selectMarkedMoves).length +
     useAppSelector(selectHolderMoveTodos).filter(
       (todo) => todo.reached === null,
     ).length;
@@ -208,6 +216,9 @@ function SpendScreen() {
     periodFor === range.key ||
     (recentFrom !== null && range.from >= recentFrom);
   const areDoorsReady = isLoaded && isPeriodReady && isRulesLoaded;
+  const unmatchedCount = bankMoves.filter((purchase) =>
+    isLongUnmatched(purchase, today),
+  ).length;
   const doors = !areDoorsReady
     ? []
     : [
@@ -247,12 +258,29 @@ function SpendScreen() {
                 short: 'moves',
                 icon: <ArrowLeftRight />,
                 label: PAIR_WORDS.doorTitle,
-                subtitle: PAIR_WORDS.waitingCount(pairCount),
+                subtitle:
+                  unmatchedCount > 0
+                    ? PAIR_WORDS.notMatched(unmatchedCount)
+                    : PAIR_WORDS.waitingCount(pairCount),
                 onClick: () => openView('accountMoves'),
               },
             ]
           : []),
       ];
+  const needsHomeCount = isTrackingLevel(level) ? homelessCount : 0;
+  const waitingLines = [
+    needsHomeCount > 0 ? RULE_WORDS.doorNeedsHome(needsHomeCount) : null,
+    unmatchedCount > 0 ? PAIR_WORDS.notMatched(unmatchedCount) : null,
+  ].filter((line) => line !== null);
+  const [firstLine] = waitingLines;
+  // Beside "+1 more" the rules line takes its short words, so the row stays one line on a narrow phone.
+  const doorsLine =
+    waitingLines.length > 1
+      ? SPEND_WORDS.andMore(
+          needsHomeCount > 0 ? RULE_WORDS.toFix(needsHomeCount) : firstLine,
+          waitingLines.length - 1,
+        )
+      : firstLine;
   const doorsLabel = SPEND_WORDS.doors(doors.map((door) => door.short));
   const [onlyDoor] = doors.length === 1 ? doors : [];
   const total = purchases
@@ -265,6 +293,7 @@ function SpendScreen() {
   const [formKey, setFormKey] = useState<number | null>(null);
   const [amountDraft, setAmountDraft] = useState<AmountEnds | null>(null);
   const [isDoorsOpen, setIsDoorsOpen] = useState(false);
+  const [addRef, isAddGone] = useIsOutOfView();
 
   const nameOf = (envelopeId: string) =>
     looks.get(envelopeId)?.name ?? 'An envelope';
@@ -282,6 +311,7 @@ function SpendScreen() {
       ? SPEND_FILTER_WORDS.toPay
       : SPEND_FILTER_WORDS.inFree;
   };
+  const openForm = () => setFormKey((current) => (current ?? 0) + 1);
   const resetPaging = () => setShown(SPEND_PAGE_SIZE);
 
   const kindCounts = SPEND_KINDS.reduce<Record<SpendKind, number>>(
@@ -635,7 +665,7 @@ function SpendScreen() {
       );
     }
     return (
-      <div className='space-y-4'>
+      <div className={join('space-y-4', SHORT_PHONE_CLASS.tighter)}>
         <div>
           <p className='text-muted-foreground text-xs'>
             {kindId === 'moneyIn' && SPEND_FILTER_WORDS.cameIn}
@@ -747,12 +777,11 @@ function SpendScreen() {
             hasChevron
             icon={onlyDoor?.icon ?? <Layers />}
             label={onlyDoor?.label ?? doorsLabel}
-            subtitle={
-              onlyDoor !== undefined
-                ? onlyDoor.subtitle
-                : homelessCount > 0 && isTrackingLevel(level)
-                  ? RULE_WORDS.doorNeedsHome(homelessCount)
-                  : undefined
+            subtitle={onlyDoor !== undefined ? onlyDoor.subtitle : doorsLine}
+            ariaLabel={
+              onlyDoor === undefined && waitingLines.length > 1
+                ? `${doorsLabel}. ${waitingLines.join('. ')}`
+                : undefined
             }
             onClick={onlyDoor?.onClick ?? (() => setIsDoorsOpen(true))}
           />
@@ -834,14 +863,41 @@ function SpendScreen() {
   };
 
   return (
-    <div className='space-y-4'>
-      <SectionHeader title={SPEND_WORDS.title} action={periodChip} />
-      {getBody()}
-      <FloatingAction
-        label={SPEND_WORDS.newPurchase}
-        icon={<ShoppingBag className='h-5 w-5' aria-hidden='true' />}
-        onClick={() => setFormKey((current) => (current ?? 0) + 1)}
+    <div className={join('space-y-4', SHORT_PHONE_CLASS.tighter)}>
+      <SectionHeader
+        title={SPEND_WORDS.title}
+        action={
+          <div className='flex items-center gap-2'>
+            {periodChip}
+            <div
+              ref={addRef}
+              className={join('shrink-0', SHORT_PHONE_CLASS.onlyShort)}
+            >
+              <Button
+                type='button'
+                size='stripped'
+                rounded='full'
+                aria-label={SPEND_WORDS.newPurchase}
+                className='h-10 min-w-10 shrink-0 gap-1.5 px-3 text-sm font-medium max-[359px]:px-0'
+                onClick={openForm}
+              >
+                <ShoppingBag className='h-5 w-5' aria-hidden='true' />
+                <span className='max-[359px]:hidden'>
+                  {SPEND_WORDS.addShort}
+                </span>
+              </Button>
+            </div>
+          </div>
+        }
       />
+      {getBody()}
+      <div className={isAddGone ? undefined : SHORT_PHONE_CLASS.onlyTall}>
+        <FloatingAction
+          label={SPEND_WORDS.newPurchase}
+          icon={<ShoppingBag className='h-5 w-5' aria-hidden='true' />}
+          onClick={openForm}
+        />
+      </div>
       {isDoorsOpen && (
         <FormSheet
           isOpen

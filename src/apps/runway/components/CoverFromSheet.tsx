@@ -7,22 +7,31 @@ import BackLink from '@/components/BackLink';
 import FormSheet from '@/components/FormSheet';
 import ModalFooterActions from '@/components/ModalFooterActions';
 import ValuesEyeButton from '@/components/ValuesEyeButton';
+import { afterBackLayersClose } from '@/hooks/useBackHistory';
 import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { UNDO_WINDOW_MS } from '@/lib/undo';
+import { useAppSelector } from '@/store';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { formatCentsShort } from '@/utils/moneyUtils';
 import CoverFromPlaces, {
   CoverSetAmounts,
 } from '@apps/runway/components/CoverFromPlaces';
 import { MaskedText } from '@apps/runway/components/MaskedText';
-import { COVER_FROM_WORDS, MOVE_WORDS } from '@apps/runway/constants';
+import {
+  COVER_FROM_WORDS,
+  MOVE_WORDS,
+  SET_AMOUNTS_WORDS,
+} from '@apps/runway/constants';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import {
   useCoverMoves,
   useCoverPlaces,
+  useFreeDrawn,
   type CoverTarget,
 } from '@apps/runway/hooks/useCoverMoves';
 import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
+import { selectBills } from '@apps/runway/store/selectors/runwaySelectors';
+import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
 import {
   getCoverState,
   getTakes,
@@ -42,8 +51,16 @@ interface CoverFromSheetProps {
   /** Where leaving that first page goes; closes everything otherwise. */
   onBack?: () => void;
   onCovered?: () => void;
-  /** Set when an open sheet swaps this in as its own view: `closeRef` is filled with the guarded close while it shows. */
-  host?: { onClose: () => void; closeRef?: RefObject<(() => void) | null> };
+  /** Closes everything on the way to the bill, where `onClose` would reopen what is behind. */
+  onLeave?: () => void;
+  /** Replaces the usual way to the bill, for a page Back should return to. */
+  onOpenBill?: (itemId: string) => void;
+  /** Set when an open sheet swaps this in as its own view: `closeRef` is filled with the guarded close while it shows, which also asks for what the view behind it holds (`isDirty`). */
+  host?: {
+    onClose: () => void;
+    closeRef?: RefObject<(() => void) | null>;
+    isDirty?: boolean;
+  };
 }
 
 /** Covers what one thing is short from wherever the person picks, written once with an Undo. */
@@ -54,19 +71,32 @@ function CoverFromSheet({
   isAsked = false,
   onBack = onClose,
   onCovered,
+  onLeave = onClose,
+  onOpenBill,
   host,
 }: CoverFromSheetProps) {
   const today = todayAsUtcDate();
   const { addToast } = useToast();
   const mask = useMaskedText();
   const places = useCoverPlaces(today, [target.id]);
+  const drawn = useFreeDrawn(today);
+  const isBill = useAppSelector((state) =>
+    selectBills(state, today).some(({ item }) => item.id === target.id),
+  );
+  const { showOnPlan } = useRunwayUrlState();
   const cover = useCoverMoves();
   const [choice, setChoice] = useState<CoverChoice>(NO_COVER_CHOICE);
   const [need] = useState(target.cents);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isSetting, setIsSetting] = useState(isSettingFirst);
-  const { amounts, isReady, toGo } = getCoverState(places, need, choice);
+  const {
+    amounts,
+    isReady,
+    toGo,
+    isShort,
+    target: canFind,
+  } = getCoverState(places, need, choice);
   const takes = choice.isOther ? [] : getTakes(places, amounts);
 
   const guard = {
@@ -76,6 +106,7 @@ function CoverFromSheet({
   const requestClose = useDiscardGuard({ ...guard, onClose });
   useDiscardGuard({
     ...guard,
+    isDirty: guard.isDirty || !!host?.isDirty,
     onClose: host?.onClose ?? onClose,
     closeRef: host?.closeRef,
   });
@@ -118,7 +149,27 @@ function CoverFromSheet({
   const getNote = () => {
     if (error) return error;
     if (isReady) return undefined;
+    if (isShort) {
+      return mask(
+        SET_AMOUNTS_WORDS.short(
+          formatCentsShort(canFind),
+          formatCentsShort(need - canFind),
+        ),
+      );
+    }
     return mask(COVER_FROM_WORDS.toGo(formatCentsShort(toGo)));
+  };
+
+  const openBill = () => {
+    if (onOpenBill) {
+      onClose();
+      afterBackLayersClose(() => onOpenBill(target.id), { keepsPage: true });
+      return;
+    }
+    onLeave();
+    afterBackLayersClose(
+      () => void showOnPlan('bills', { itemId: target.id, step: 'moveDue' }),
+    );
   };
 
   const body = (
@@ -141,7 +192,25 @@ function CoverFromSheet({
           onChange={setChoice}
           onSet={() => setIsSetting(true)}
           disabled={isSaving}
+          isToGoInFooter
+          nothing={{
+            kind: isBill ? 'bill' : 'other',
+            door:
+              isBill && !host
+                ? { name: target.name, onOpen: openBill }
+                : undefined,
+          }}
         />
+        {drawn !== null && (
+          <p className='text-muted-foreground text-sm'>
+            {mask(
+              COVER_FROM_WORDS.drawn(
+                formatCentsShort(drawn.cents),
+                drawn.names,
+              ),
+            )}
+          </p>
+        )}
       </div>
       <ModalFooterActions
         note={getNote()}

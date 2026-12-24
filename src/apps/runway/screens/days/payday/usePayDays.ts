@@ -20,6 +20,7 @@ export function usePayDays(dayKey: string) {
   return {
     today,
     days,
+    allDays: all,
     nextPayOn: on === null ? null : getNextPayOn(on, [...all, ...coming]),
   };
 }

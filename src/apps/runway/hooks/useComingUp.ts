@@ -26,6 +26,8 @@ import {
   selectEffectiveSplit,
   selectHorizonItems,
 } from '@apps/runway/store/selectors/runwaySelectors';
+import { useBillFillFacts } from '@apps/runway/hooks/useBillFillFacts';
+import { useDeferredLookahead } from '@apps/runway/useDeferredLookahead';
 import { getCardName } from '@apps/runway/utils/cardText';
 import {
   getComingUp,
@@ -46,7 +48,14 @@ export function usePaydayContext(today: number) {
   const costPayments = useAppSelector((state) =>
     selectCostPayments(state, today),
   );
+  const lookahead = useDeferredLookahead(today, true);
+  const { billCover, freeToSpendCents, sinceByBill } = useBillFillFacts(
+    today,
+    lookahead,
+  );
   return {
+    freeToSpendCents,
+    sinceByBill,
     today,
     billIds: new Set(
       items.filter((item) => item.kind === 'bill').map((item) => item.id),
@@ -55,6 +64,8 @@ export function usePaydayContext(today: number) {
     selfPaying,
     horizons,
     costPayments,
+    billCover,
+    lookahead,
   };
 }
 
@@ -117,7 +128,6 @@ export function useComingUp(
         dayKey: day.dayKey,
         on: day.on,
         lines: splits[index]?.lines ?? [],
-        doneLineIds: [],
       },
       nextPayOn: getNextPayOn(day.on, allDays),
     }))

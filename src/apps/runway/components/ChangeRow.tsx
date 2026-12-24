@@ -221,9 +221,7 @@ function ChangeRow({
               PAID_HISTORY_WORDS.confirm(
                 move.bill.name,
                 formatDateOrdinalUTC(move.bill.dueOn),
-                move.bill.fromFreeCents > 0
-                  ? formatCents(move.bill.fromFreeCents)
-                  : null,
+                formatCents(move.bill.amountCents),
               ),
             )
           : mask(`${move.undoText}.`),

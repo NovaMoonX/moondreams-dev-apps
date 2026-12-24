@@ -84,6 +84,7 @@ export interface AskProblem {
   shortCents: Cents;
   on: DateOnly;
   hasNoIncome: boolean;
+  isLate: boolean;
 }
 
 /** What the app already shows, as values; null where the app says it does not know. */
@@ -102,6 +103,9 @@ export interface AskFacts {
   cards: AskCard[];
   cardsOwedLine: string | null;
   problems: AskProblem[] | null;
+  isLate: boolean;
+  /** Bills counting on Free to Spend, so none of it is called wholly spare. */
+  drawnNames: string[];
   needsHomeCount: number;
 }
 

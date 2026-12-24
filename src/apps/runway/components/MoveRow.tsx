@@ -11,6 +11,7 @@ import SensitiveValue from '@/components/SensitiveValue';
 import ValuesEyeButton from '@/components/ValuesEyeButton';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { formatCents } from '@/utils/moneyUtils';
+import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { useAppSelector } from '@/store';
 import AccountSheets, {
   type OpenedAccount,
@@ -38,6 +39,13 @@ interface MoveRowProps {
   toAccountId: string;
   isDone: boolean;
   onDone: (isDone: boolean) => void;
+  movedCents?: number;
+  /** What is left of a transfer moved in part; 0 otherwise. */
+  leftCents?: number;
+  /** The share of the moved money that has paid bills since. */
+  usedCents?: number;
+  /** What the moved money covered, in the order it covered it. */
+  covered?: readonly { name: string; isWhole: boolean }[];
 }
 
 /** One transfer between the person's accounts: ticking it says it is done (Runway moves nothing), the code goes in the bank transfer's memo, and its chevron lists what the money is for. */
@@ -48,14 +56,23 @@ function MoveRow({
   toAccountId,
   isDone,
   onDone,
+  movedCents = 0,
+  leftCents = 0,
+  usedCents = 0,
+  covered = [],
 }: MoveRowProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [account, setAccount] = useState<OpenedAccount | null>(null);
   const mask = useMaskedText();
+  const { isHidden } = useValuesHidden();
   const title = describeHopTitle(view);
   const join = (name: string, code: string | null) =>
     code === null ? name : `${name}. ${code}`;
   const amount = mask(formatCents(view.cents));
+  const movedSoFar =
+    movedCents > 0
+      ? ACCOUNT_MOVE_WORDS.movedSoFar(formatCents(movedCents))
+      : null;
   const to = view.toName;
   const target = accounts.find((entry) => entry.id === toAccountId);
   const balanceDate = target?.balanceOn ?? null;
@@ -65,22 +82,63 @@ function MoveRow({
       hasBankBalance(target, state.runway.accountBalances),
   );
 
+  // Whole or part compares two amounts, so nothing is said while they are hidden.
+  const coveredLine =
+    isHidden || covered.length === 0
+      ? null
+      : ACCOUNT_MOVE_WORDS.covered(
+          [
+            ...new Set(
+              covered.filter((part) => part.isWhole).map((part) => part.name),
+            ),
+          ],
+          covered.find((part) => !part.isWhole)?.name ?? null,
+        );
+
+  // A bill that left after the balance was typed makes its sum disagree with the row, so it isn't told then.
+  const onwardCents = view.parts.reduce(
+    (sum, part) =>
+      part.finalName !== null && part.finalName !== to ? sum + part.cents : sum,
+    0,
+  );
+  const isBalanceTold =
+    move !== null &&
+    move.balanceCents !== null &&
+    move.moveCents === view.cents - onwardCents;
+
   return (
     <li>
       <ul>
         <ItemRow
           name={amount}
           detailNode={
-            <HopRoute
-              fromAccountId={view.fromAccountId}
-              fromName={view.fromName}
-              toAccountId={view.toAccountId}
-              toName={to}
-              accounts={accounts}
-            />
+            <>
+              <HopRoute
+                fromAccountId={view.fromAccountId}
+                fromName={view.fromName}
+                toAccountId={view.toAccountId}
+                toName={to}
+                accounts={accounts}
+              />
+              {movedSoFar !== null && (
+                <span className='text-muted-foreground block text-sm'>
+                  <MaskedText>{movedSoFar}</MaskedText>
+                </span>
+              )}
+            </>
           }
-          ariaLabel={join(mask(title), view.code)}
-          hiddenAriaLabel={join(mask(title), view.code)}
+          ariaLabel={join(
+            movedSoFar === null
+              ? mask(title)
+              : `${mask(title)}. ${mask(movedSoFar)}`,
+            view.code,
+          )}
+          hiddenAriaLabel={join(
+            movedSoFar === null
+              ? mask(title)
+              : `${mask(title)}. ${mask(movedSoFar)}`,
+            view.code,
+          )}
           openLabel={mask(title)}
           tick={{
             checked: isDone,
@@ -105,33 +163,58 @@ function MoveRow({
           <p className='text-sm'>
             <MaskedText>{`${describeHopSummary(view)}.`}</MaskedText>
           </p>
-          <div className='space-y-2'>
-            <h3 className='text-muted-foreground text-sm font-medium'>
-              {ACCOUNT_MOVE_WORDS.partsHeading}
-            </h3>
-            <ul className='border-border divide-border bg-card divide-y rounded-2xl border'>
-              {view.parts.map((part, index) => (
-                <li
-                  key={`${part.name}:${part.finalName}:${index}`}
-                  className='flex items-start justify-between gap-3 p-3'
-                >
-                  <span className='min-w-0'>
-                    <span className='block font-medium break-words'>
-                      {part.name}
+          {movedSoFar !== null && (
+            <p className='text-muted-foreground text-sm'>
+              <MaskedText>
+                {leftCents > 0
+                  ? ACCOUNT_MOVE_WORDS.movedAndLeft(
+                      formatCents(movedCents),
+                      formatCents(leftCents),
+                      usedCents > 0,
+                    )
+                  : `${movedSoFar}.`}
+              </MaskedText>
+            </p>
+          )}
+          {view.parts.length > 0 && (
+            <div className='space-y-2'>
+              <h3 className='text-muted-foreground text-sm font-medium'>
+                {ACCOUNT_MOVE_WORDS.partsHeading}
+              </h3>
+              <ul className='border-border divide-border bg-card divide-y rounded-2xl border'>
+                {view.parts.map((part, index) => (
+                  <li
+                    key={`${part.name}:${part.finalName}:${index}`}
+                    className='flex flex-wrap items-start justify-between gap-x-3 p-3'
+                  >
+                    <span className='min-w-0 flex-1'>
+                      <span className='block font-medium break-words'>
+                        {part.name}
+                      </span>
+                      {part.finalName !== null && (
+                        <span className='text-muted-foreground block text-sm'>
+                          {part.dueOn !== null &&
+                            `${formatDateOrdinalUTC(part.dueOn)} · `}
+                          {ACCOUNT_MOVE_WORDS.endsIn(part.finalName)}
+                        </span>
+                      )}
                     </span>
-                    <span className='text-muted-foreground block text-sm'>
-                      {part.dueOn !== null &&
-                        `${formatDateOrdinalUTC(part.dueOn)} · `}
-                      {ACCOUNT_MOVE_WORDS.endsIn(part.finalName)}
+                    <span className='shrink-0 font-semibold tabular-nums'>
+                      {part.cents < 0 && '−'}
+                      <SensitiveValue>
+                        {formatCents(Math.abs(part.cents))}
+                      </SensitiveValue>
                     </span>
-                  </span>
-                  <span className='shrink-0 font-semibold tabular-nums'>
-                    <SensitiveValue>{formatCents(part.cents)}</SensitiveValue>
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </div>
+                    {part.cents < 0 && coveredLine !== null && (
+                      <span className='text-muted-foreground block basis-full text-sm'>
+                        {coveredLine}
+                      </span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
           <div className='border-border bg-card space-y-2 rounded-2xl border p-3'>
             <span className='text-muted-foreground block text-sm'>
               {view.code === null
@@ -153,13 +236,13 @@ function MoveRow({
             />
             {ACCOUNT_MOVE_WORDS.tickLabel}
           </label>
-          {move !== null && (
+          {move !== null && (move.balanceCents === null || isBalanceTold) && (
             <p className='text-muted-foreground text-sm'>
-              {move.balanceCents !== null && balanceDate !== null ? (
+              {isBalanceTold && balanceDate !== null ? (
                 <MaskedText>
                   {ACCOUNT_MOVE_WORDS.freshBalance(
                     to,
-                    formatCents(move.balanceCents),
+                    formatCents(move.balanceCents ?? 0),
                     formatDateOrdinalUTC(balanceDate),
                     formatCents(move.moveCents),
                     formatCents(move.pullsCents),
