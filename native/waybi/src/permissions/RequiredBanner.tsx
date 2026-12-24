@@ -6,6 +6,7 @@ import { useAuth } from '@/auth/AuthProvider';
 import { Copy } from '@/circles/parts';
 import {
   type Missing,
+  type PermissionState,
   requiredMissing,
   usePermissions,
 } from '@/lib/permissions';
@@ -29,11 +30,13 @@ const LINES: Record<Missing, string> = {
     'Waybi sees where you are only while it is open, so your circles lose you when you put your phone away.',
 };
 
-export function RequiredBanner({ className }: { className?: string }) {
-  const state = usePermissions();
+/** `preview` draws the banner for a made-up state (the dev components screen's pictures), never the phone's own. */
+export function RequiredBanner({ className, preview }: { className?: string; preview?: PermissionState }) {
+  const read = usePermissions();
+  const state = preview ?? read;
   const pathname = usePathname();
   const { user } = useAuth();
-  const watching = useWatchOnly(user?.uid ?? null);
+  const watching = useWatchOnly(user?.uid ?? null) && !preview;
   const missing = state ? requiredMissing(state) : null;
   // Only watching is a choice, not a problem: a calm note with a way to start, in place of the warning.
   if (watching)

@@ -4,6 +4,9 @@ import { Redirect } from 'expo-router';
 import { useState } from 'react';
 import { Text, View } from 'react-native';
 import { DebugIcon } from '@/debug/DebugIcon';
+import type { PermissionState } from '@/lib/permissions';
+import { PermissionNudges } from '@/permissions/PermissionNudges';
+import { RequiredBanner } from '@/permissions/RequiredBanner';
 
 import { PersonRow } from '@/components/PersonRow';
 import { type MapsPerson, OpenInMapsSheet } from '@/map/OpenInMapsSheet';
@@ -56,6 +59,29 @@ function PeopleSample() {
   );
 }
 
+// Every permission line Waybi shows, for the pictures: the CI phone starts with everything granted (screens flow
+// permission-lines.yaml).
+const GRANTED: PermissionState = {
+  location: 'always',
+  phoneLocationOn: true,
+  canAskLocation: true,
+  precise: true,
+  notifications: 'on',
+  motion: 'on',
+  backgroundRestricted: false,
+};
+
+function PermissionLines() {
+  return (
+    <View testID='permission-lines' className='gap-3'>
+      <Label>Permission lines</Label>
+      <RequiredBanner preview={{ ...GRANTED, backgroundRestricted: true }} />
+      <RequiredBanner preview={{ ...GRANTED, location: 'while-using' }} />
+      <PermissionNudges preview={{ ...GRANTED, motion: 'off', notifications: 'off' }} />
+    </View>
+  );
+}
+
 export default function Components() {
   const { addToast } = useToast();
   const { confirm } = useActionModal();
@@ -89,6 +115,7 @@ export default function Components() {
   return (
     <Screen className='gap-6 pt-6'>
       <Text className='font-title text-foreground text-3xl'>Components</Text>
+      <PermissionLines />
 
       <View className='gap-3'>
         <Label>Buttons</Label>

@@ -1,0 +1,15 @@
+# What Waybi shows when something it needs is off (owner, Dec 23: flagged where it matters, more strongly for what
+# matters more). The CI phone starts with every permission granted, so the dev components screen draws each line for a
+# made-up state: Android's Restricted battery setting and location only while using the app (banners that can't be
+# closed), then Physical activity and notifications off (closable lines).
+appId: dev.moondreams.waybi
+---
+- runFlow: lib/start.yaml
+- openLink: waybi://dev/components
+- extendedWaitUntil:
+    visible:
+      id: permission-lines
+    timeout: 20000
+- assertVisible: Android can pause Waybi
+- assertVisible: .*Physical activity.*
+- takeScreenshot: 01-permission-lines
