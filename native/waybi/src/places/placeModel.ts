@@ -89,7 +89,7 @@ export type SpotNames = {
  * The line for a dropped pin: the street it's near, or else the next largest thing that has a name (owner, Dec 23:
  * "Fallback to the next largest key element... near a neighborhood, an area or the city"): the neighborhood, then the
  * park, lake, trail or district, then the town, with the town after the rest when it adds something. '' when Waybi
- * could name nothing (`pinLine` then gives the spot's numbers).
+ * could name nothing (the place page then shows the spot's numbers, `spotLine`).
  */
 export function pinAddress(names: SpotNames | null | undefined): string {
   const clean = (value: string | undefined) => value?.trim() ?? '';
@@ -103,25 +103,12 @@ export function pinAddress(names: SpotNames | null | undefined): string {
 
 /**
  * A spot as short map numbers, "30.2672, -97.7431": four decimals (about 11 m), plain, so they paste into any map
- * app. A dropped pin where nothing nearby has a name, not even a town, shows these instead of a sentence (owner,
- * Dec 24: "why not show an abbreviated longitude and latitude").
+ * app. A place's page shows them when it has no address (owner, Dec 24: "why not show an abbreviated longitude and
+ * latitude"). Worked out from the point when shown, never saved as the address, so a later lookup or edit can still
+ * give it a real one.
  */
 export const spotLine = (spot: { lat: number; lng: number }): string =>
   `${spot.lat.toFixed(4)}, ${spot.lng.toFixed(4)}`;
-
-const SPOT_LINE = /^-?\d{1,2}\.\d{4}, -?\d{1,3}\.\d{4}$/;
-
-/** Whether an address is `spotLine`'s numbers rather than words. */
-export const isSpotLine = (address: string): boolean => SPOT_LINE.test(address.trim());
-
-/**
- * What a dropped pin's address is once the street lookup has answered: `pinAddress`, or the spot's numbers when
- * nothing nearby has a name. Only for an answer that came back (not one skipped for no key, the day's limit or a
- * failure): then Waybi can't tell that nothing has a name, and the address stays empty.
- */
-export function pinLine(names: SpotNames | null | undefined, spot: { lat: number; lng: number }): string {
-  return pinAddress(names) || spotLine(spot);
-}
 
 /** `waybi/userPlaces/{uid}/{pid}`: the maker's own copy, with the circles it is in. */
 export type OwnPlace = PlaceFields & {

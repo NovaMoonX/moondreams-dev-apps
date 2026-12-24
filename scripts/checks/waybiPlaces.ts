@@ -12,9 +12,7 @@ import {
   listNames,
   mergePlaces,
   ownPlacesIn,
-  isSpotLine,
   pinAddress,
-  pinLine,
   spotLine,
   placesAt,
   readCirclePlaces,
@@ -447,24 +445,14 @@ check(
   },
 );
 
-check(
-  'a dropped pin where nothing has a name, not even a town, reads as its map numbers',
-  () => {
-    // Out at sea: four decimals, plain, so they paste into a map app.
-    assert.equal(pinLine({}, { lat: 36.5, lng: -40.25 }), '36.5000, -40.2500');
-    assert.equal(pinLine(undefined, { lat: 30.26721, lng: -97.74306 }), '30.2672, -97.7431');
-    assert.equal(spotLine({ lat: -33.86882, lng: 151.20929 }), '-33.8688, 151.2093');
-    // Any name wins over the numbers.
-    assert.equal(pinLine({ town: 'Austin' }, { lat: 30.2672, lng: -97.7431 }), 'Near Austin');
-    assert.equal(isSpotLine('36.5000, -40.2500'), true);
-    assert.equal(isSpotLine('-33.8688, 151.2093'), true);
-    assert.equal(isSpotLine('Near Austin'), false);
-    assert.equal(isSpotLine('80 Pine St, New York, NY'), false);
-    assert.equal(isSpotLine(''), false);
-    // Saved like any address (and as short), so only people who see the place see them.
-    assert.equal(cleanAddress(pinLine({}, { lat: -89.99999, lng: -179.99999 })), '-90.0000, -180.0000');
-  },
-);
+check('a place with no address shows its map numbers, short enough to paste into a map app', () => {
+  assert.equal(spotLine({ lat: 36.5, lng: -40.25 }), '36.5000, -40.2500');
+  assert.equal(spotLine({ lat: 30.26721, lng: -97.74306 }), '30.2672, -97.7431');
+  assert.equal(spotLine({ lat: -33.86882, lng: 151.20929 }), '-33.8688, 151.2093');
+  // Never saved: a pin where nothing has a name keeps no address, so a later lookup can still name it.
+  assert.equal(pinAddress({}), '');
+  assert.equal(cleanAddress(''), null);
+});
 
 check('the size stops read as round numbers in miles', () => {
   const stops = PLACE_SIZE_STOPS.imperial.map((stop) =>

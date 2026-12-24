@@ -27,9 +27,8 @@ import {
   cleanPlaceName,
   defaultRadius,
   distanceM,
-  isSpotLine,
   kindForName,
-  pinLine,
+  pinAddress,
   PLACE_KINDS,
   type PlaceKind,
   QUICK_PLACE_NAMES,
@@ -110,17 +109,14 @@ export default function EditPlace() {
 
   // The address goes with the place to everyone who sees it, so it has to match where the pin ends up.
   const addressNow = async (): Promise<string> => {
-    // Numbers are kept only while the pin hasn't moved at all: they say exactly where it is.
     const startAddress = params.address ?? '';
-    const moved = distanceM(start, center);
-    const holds = isSpotLine(startAddress) ? moved === 0 : moved <= ADDRESS_HOLDS_M;
-    if (startAddress && holds) return startAddress;
-    const fallback = holds ? startAddress : '';
+    const isNear = distanceM(start, center) <= ADDRESS_HOLDS_M;
+    if (startAddress && isNear) return startAddress;
     try {
       const answer = await streetAt(center);
-      return answer.skipped ? fallback : pinLine(answer.places[0], center);
+      return pinAddress(answer.places[0]);
     } catch {
-      return fallback;
+      return isNear ? startAddress : '';
     }
   };
 

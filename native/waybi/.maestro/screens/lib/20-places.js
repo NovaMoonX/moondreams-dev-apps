@@ -22,8 +22,8 @@ const mine = {
   'seed-place-work': ['Work', 'work', 40.6928, -73.9903, 150, [fam, friends], 18, '80 Pine St, New York, NY'],
   'seed-place-gym': ['Gym', 'gym', 40.6775, -73.9496, 100, [], 10, 'Near Malcolm X Blvd'],
   'seed-place-park': ['The good taco place', 'pin', 40.6719, -73.9632, 100, [friends], 4, ''],
-  // Out at sea, where nothing has a name: its address is the spot's map numbers (owner, Dec 24).
-  'seed-place-sea': ['Buoy', 'pin', 36.5, -40.25, 100, [], 2, '36.5000, -40.2500'],
+  // Out at sea, where nothing has a name: no address, so its page shows the spot's map numbers (owner, Dec 24).
+  'seed-place-sea': ['Buoy', 'pin', 36.5, -40.25, 100, [], 2, ''],
 };
 const own = {};
 for (const [pid, [name, kind, lat, lng, radiusM, circles, ago, address]] of Object.entries(mine)) {

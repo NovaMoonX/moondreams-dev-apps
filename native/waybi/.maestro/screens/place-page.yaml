@@ -1,6 +1,6 @@
 # A place's page three ways: one of yours in two circles, one Kai added to Family (with your switch for whether
 # people can hear when you're there, off for this one), one left with Friends by someone who has gone, and one at
-# sea where nothing has a name, which shows the spot's map numbers.
+# sea with no address, whose page shows the spot's map numbers.
 # Uses the places in the test data, which every pass after the first gets back as saved (ciFlows.sh, #1836).
 appId: dev.moondreams.waybi
 ---
