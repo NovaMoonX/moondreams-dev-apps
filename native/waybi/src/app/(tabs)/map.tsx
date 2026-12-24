@@ -47,6 +47,7 @@ import { OpenInMapsSheet } from '@/map/OpenInMapsSheet';
 import { storeLabelLayer } from '@/map/storeLabels';
 import { useLiveRecords } from '@/map/useLiveRecords';
 import { canAsk, type LookRecord, lookingAt } from '@/look/lookModel';
+import { LookingAtYou } from '@/look/LookingAtYou';
 import { watchMyLooks } from '@/look/looks';
 import { useReceivedLog } from '@/tracking/useReceivedLog';
 import { Pip } from '@/art/WaybiArt';
@@ -728,6 +729,11 @@ export default function MapHome() {
           </View>
         ) : null}
 
+        {/* While someone is looking at you through Look now, a plain line with Stop, just under the top controls. */}
+        <View pointerEvents='box-none' style={[styles.lookingAtYou, { top: TOP_CONTROLS_BOTTOM }]}>
+          <LookingAtYou me={uid} />
+        </View>
+
         {/* The map's own corner: the credit OpenStreetMap asks for, and Center on me, riding just above the sheet. */}
         <Animated.View
           pointerEvents={sheetIndex === TOP_SNAP ? 'none' : 'box-none'}
@@ -906,6 +912,7 @@ export default function MapHome() {
 const styles = StyleSheet.create({
   // Read by Maestro, never seen: a line too small and faint to show, in development builds only.
   probe: { position: 'absolute', left: 0, top: 0, fontSize: 2, lineHeight: 3, opacity: 0.02 },
+  lookingAtYou: { position: 'absolute', left: 16, right: 16 },
   sheet: { borderTopLeftRadius: 28, borderTopRightRadius: 28 },
   handle: { width: 40, height: 5, borderRadius: 3 },
   list: { paddingHorizontal: 20, paddingBottom: 24 },

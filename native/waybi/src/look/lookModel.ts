@@ -106,6 +106,17 @@ export const runningLooks = (atMe: Record<string, LookRecord>, nowMs: number): {
     isLooking(record, nowMs) && record.untilMs !== null ? [{ until: record.untilMs }] : [],
   );
 
+/** For the looked-at person's own screen: who is looking at them now, the Look ending soonest first. */
+export const lookersNow = (atMe: Record<string, LookRecord>, nowMs: number): { uid: string; untilMs: number }[] =>
+  Object.entries(atMe)
+    .flatMap(([uid, record]) =>
+      isLooking(record, nowMs) && record.untilMs !== null ? [{ uid, untilMs: record.untilMs }] : [],
+    )
+    .sort((a, b) => a.untilMs - b.untilMs || a.uid.localeCompare(b.uid));
+
+/** The sign's words after the bold name, the same as the Always allow notification's title. */
+export const LOOKING_AT_YOU = 'is looking at where you are';
+
 /** Whether a Look is running now: allowed and not yet over. */
 export const isLooking = (record: LookRecord | null, nowMs: number) =>
   record !== null && record.state === 'allowed' && record.untilMs !== null && record.untilMs > nowMs;

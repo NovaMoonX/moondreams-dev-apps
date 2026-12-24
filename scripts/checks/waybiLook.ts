@@ -8,6 +8,7 @@ import {
   answerLook,
   askLook,
   askLookPush,
+  endLooksOffTheMap,
   lookEligibility,
   lookingPush,
   nextAskAtMs,
@@ -74,6 +75,16 @@ function memory(
       const after = next(r);
       looks.set(`${o}/${v}`, after);
       return after;
+    },
+    pairsWith: async (uid) =>
+      [...looks.keys()]
+        .map((k) => k.split('/'))
+        .filter(([o, v]) => o === uid || v === uid)
+        .map(([owner, viewer]) => ({ owner, viewer })),
+    clear: async (o, v, ok) => {
+      if (!ok(looks.get(`${o}/${v}`) ?? null)) return false;
+      looks.delete(`${o}/${v}`);
+      return true;
     },
   };
   return { store: s, looks };
@@ -420,6 +431,67 @@ await check(
       { ok: false, reason: 'tooManyAsks' },
     );
     assert.equal((await askLook(db.store, 'mom', 'kai', NOW)).ok, true);
+  },
+);
+
+await check(
+  'a break, a new level or leaving ends a running Look and an open ask at once',
+  async () => {
+    // A break by the person being looked at.
+    const facts: Record<string, Partial<LookFacts>> = {
+      'kai/mom': onMap,
+      'kai/sam': onMap,
+    };
+    const db = memory(facts, { 'kai/mom': 'always' });
+    await askLook(db.store, 'mom', 'kai', NOW);
+    await askLook(db.store, 'sam', 'kai', NOW);
+    const onBreak = { shared: [member('live', { breakUntil: NOW + 60 * MIN })] };
+    facts['kai/mom'] = onBreak;
+    facts['kai/sam'] = onBreak;
+    assert.equal(await endLooksOffTheMap(db.store, 'kai', NOW + MIN), 2);
+    assert.equal(db.looks.size, 0);
+    // A move to Arrive & leave or Hidden.
+    const level: Record<string, Partial<LookFacts>> = { 'kai/mom': onMap };
+    const lv = memory(level, { 'kai/mom': 'always' });
+    await askLook(lv.store, 'mom', 'kai', NOW);
+    level['kai/mom'] = { shared: [member('places')] };
+    assert.equal(await endLooksOffTheMap(lv.store, 'kai', NOW + MIN), 1);
+    // The asker leaves, or the person removes them: no circle together is left. The change is the asker's.
+    const left: Record<string, Partial<LookFacts>> = { 'kai/mom': onMap };
+    const gone = memory(left, { 'kai/mom': 'always' });
+    await askLook(gone.store, 'mom', 'kai', NOW);
+    left['kai/mom'] = { shared: [] };
+    assert.equal(await endLooksOffTheMap(gone.store, 'mom', NOW + MIN), 1);
+    assert.equal(gone.looks.size, 0);
+  },
+);
+
+await check(
+  'a change that leaves the person on the map, or a Look already over, ends nothing',
+  async () => {
+    const facts: Record<string, Partial<LookFacts>> = { 'kai/mom': onMap };
+    const db = memory(facts, { 'kai/mom': 'always' });
+    await askLook(db.store, 'mom', 'kai', NOW);
+    // A break in one circle while On the map in another.
+    facts['kai/mom'] = {
+      shared: [member('live', { breakUntil: NOW + 60 * MIN }), member('live')],
+    };
+    assert.equal(await endLooksOffTheMap(db.store, 'kai', NOW + MIN), 0);
+    // Now Live in a circle: the Look is no longer needed, but nothing more is shown, so it runs out by itself.
+    facts['kai/mom'] = { shared: [member('stream')] };
+    assert.equal(await endLooksOffTheMap(db.store, 'kai', NOW + MIN), 0);
+    // An ended Look keeps its record, so the wait before asking again still holds.
+    facts['kai/mom'] = { shared: [member('places')] };
+    assert.equal(
+      await endLooksOffTheMap(db.store, 'kai', NOW + LOOK_MS + 1),
+      0,
+    );
+    assert.equal(db.looks.size, 1);
+    // Someone else's change touches only their own Looks.
+    const other = memory({ 'kai/mom': onMap }, { 'kai/mom': 'always' });
+    await askLook(other.store, 'mom', 'kai', NOW);
+    assert.equal(await endLooksOffTheMap(other.store, 'sam', NOW + MIN), 0);
+    assert.equal(other.looks.size, 1);
   },
 );
 

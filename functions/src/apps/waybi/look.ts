@@ -141,6 +141,14 @@ export type LookStore = {
     ok: (now: LookRecord | null) => boolean,
     next: (now: LookRecord) => LookRecord,
   ): Promise<LookRecord | null>;
+  /** Every pair with `uid` on either side: the Looks at them and the Looks they asked for. */
+  pairsWith(uid: string): Promise<{ owner: string; viewer: string }[]>;
+  /** Removes the record and its copy only if `ok` holds for the stored one; false when it didn't. */
+  clear(
+    owner: string,
+    viewer: string,
+    ok: (now: LookRecord | null) => boolean,
+  ): Promise<boolean>;
 };
 
 export type Refusal =
@@ -182,6 +190,30 @@ export async function askLook(
   if (!(await store.claimAsk(owner, viewer, record, nowMs)))
     return { ok: false, reason: 'tooSoon' };
   return { ok: true, record };
+}
+
+/**
+ * After `uid`'s place in a circle changes (a break, a new level, leaving or being removed): every running Look and
+ * open ask with them on either side ends at once when the viewer can't see the owner On the map anymore. The record
+ * is removed, so the rules stop the viewer's reads and the owner's phone stops sending Live. A Look that the change
+ * leaves standing (the viewer still sees them On the map in another circle, or now sees them Live) runs on. Returns
+ * how many ended.
+ */
+export async function endLooksOffTheMap(
+  store: LookStore,
+  uid: string,
+  nowMs: number,
+): Promise<number> {
+  const live = (r: LookRecord | null) =>
+    isLooking(r, nowMs) || isOpenAsk(r, nowMs);
+  const ended = await Promise.all(
+    (await store.pairsWith(uid)).map(async ({ owner, viewer }) => {
+      if (!live(await store.read(owner, viewer))) return false;
+      const can = lookEligibility(await store.facts(owner, viewer), nowMs);
+      return can === 'notOnMap' && store.clear(owner, viewer, live);
+    }),
+  );
+  return ended.filter(Boolean).length;
 }
 
 export type LookAnswer = 'yes' | 'no' | 'stop';

@@ -7,6 +7,7 @@ import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import {
   answerLook,
   askLook,
+  endLooksOffTheMap,
   askLookPush,
   lookingPush,
   nextAskAtMs,
@@ -110,7 +111,57 @@ const store = (root: Reference): LookStore => ({
     await mirror(root, owner, viewer, written);
     return written;
   },
+  pairsWith: async (uid) => {
+    const [atThem, theirs] = await Promise.all([
+      root.child(`waybi/looks/${uid}`).get(),
+      root.child(`waybi/lookOut/${uid}`).get(),
+    ]);
+    const pairs = [
+      ...keysOf(atThem.val()).map((viewer) => ({ owner: uid, viewer })),
+      ...keysOf(theirs.val()).map((owner) => ({ owner, viewer: uid })),
+    ];
+    // A pair can be listed from both sides, once under each person.
+    return pairs.filter(
+      (p, i) =>
+        pairs.findIndex((q) => q.owner === p.owner && q.viewer === p.viewer) ===
+        i,
+    );
+  },
+  clear: async (owner, viewer, ok) => {
+    let cleared = false;
+    const r = await root.child(`waybi/looks/${owner}/${viewer}`).transaction(
+      (now: unknown) => {
+        cleared = ok(readLookRecord(now));
+        return cleared ? null : now;
+      },
+      undefined,
+      false,
+    );
+    if (!r.committed || !cleared) return false;
+    await root.child(`waybi/lookOut/${viewer}/${owner}`).remove();
+    return true;
+  },
 });
+
+/**
+ * After `uid`'s record in a circle is written (syncWaybiCircleMember): ends the Looks with them that lost the map.
+ * Never throws, so the sharing sync it runs beside isn't held up.
+ */
+export async function endWaybiLooksFor(
+  root: Reference,
+  uid: string,
+): Promise<number> {
+  try {
+    const ended = await endLooksOffTheMap(store(root), uid, Date.now());
+    if (ended > 0) logger.info('waybi.look.endedOffMap', { ended });
+    return ended;
+  } catch (error) {
+    logger.warn('waybi.look.endFailed', {
+      code: (error as { code?: string })?.code ?? 'unknown',
+    });
+    return 0;
+  }
+}
 
 const CODES: Record<
   string,

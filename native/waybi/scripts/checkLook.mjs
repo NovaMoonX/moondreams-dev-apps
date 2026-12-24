@@ -13,6 +13,8 @@ import {
   isOpenAsk,
   LOOK_GAP_MS,
   LOOK_MS,
+  LOOKING_AT_YOU,
+  lookersNow,
   lookingAt,
   minutesLeft,
   openAsks,
@@ -89,6 +91,20 @@ const cases = [
           assert.equal(mayAsk, server.nextAskAtMs(serverRecord, at) === null, `${r.state} at +${(at - NOW) / MIN} min`);
         }
       }
+    },
+  ],
+  [
+    'the looked-at person’s sign lists each running Look, soonest to end first, in the notification’s words',
+    () => {
+      const atMe = { mom: allowed(NOW + 4 * MIN), sam: ask(), ana: allowed(NOW + MIN), kim: declined(), old: allowed(NOW) };
+      assert.deepEqual(lookersNow(atMe, NOW), [
+        { uid: 'ana', untilMs: NOW + MIN },
+        { uid: 'mom', untilMs: NOW + 4 * MIN },
+      ]);
+      assert.deepEqual(lookersNow(atMe, NOW + MIN), [{ uid: 'mom', untilMs: NOW + 4 * MIN }]);
+      assert.deepEqual(lookersNow({}, NOW), []);
+      assert.equal(`Robin ${LOOKING_AT_YOU}`, server.lookingPush('Robin', 'robin', 'kai', NOW + LOOK_MS).title);
+      assert.ok(!/\bnote\b/i.test(LOOKING_AT_YOU));
     },
   ],
   [
