@@ -154,16 +154,6 @@ export function getCorrectionGap(
   return result;
 }
 
-/** What Free to Spend can give a correction's cover: Free to Spend now, less what the day left that the correction takes back. Null when Free to Spend is unknown. */
-export function getFreeForCorrection(
-  freeCents: Cents | null,
-  base: { freeToSpendCents: Cents },
-): Cents | null {
-  if (freeCents === null) return null;
-  const result = freeCents - Math.max(0, base.freeToSpendCents);
-  return result;
-}
-
 /** The most a corrected day may leave below nothing: the cover it had plus what the person chose to add from Free to Spend now. */
 export function getCorrectionCover(
   base: { freeToSpendCents: Cents },

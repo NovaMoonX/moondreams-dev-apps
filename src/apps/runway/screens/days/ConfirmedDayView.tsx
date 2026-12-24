@@ -65,15 +65,10 @@ interface ConfirmedDayViewProps {
 
 /** A confirmed day: what arrived, where it went, and a door to what was planned against it. */
 function ConfirmedDayView({ day, onWalk }: ConfirmedDayViewProps) {
-  const { today, days, nextPayOn } = usePayDays(day.dayKey);
+  const { today, days, allDays, nextPayOn } = usePayDays(day.dayKey);
   const lookahead = useDeferredLookahead(today, true);
   const dueNow = useDueNow(days, lookahead, today);
-  const { isLivedOn, isHolder } = getDueNowPlace(
-    day.dayKey,
-    days,
-    nextPayOn,
-    today,
-  );
+  const { isLivedOn, isHolder } = getDueNowPlace(day.dayKey, allDays);
   const carded = isLivedOn ? dueNow.carded : [];
   const hasPaidToday =
     dueNow.paidToday.bills.length + dueNow.paidToday.costs.length > 0;

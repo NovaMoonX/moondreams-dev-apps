@@ -89,6 +89,7 @@ import {
   isBillRowSettled,
   isPartFunded,
   getRowAmountCents,
+  getRestSplit,
 } from '@apps/runway/utils/paydaySteps';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
 import type { BillPayment } from '@apps/runway/engine/demands';
@@ -101,7 +102,11 @@ import type {
 import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import { usePaydayContext } from '@apps/runway/hooks/useComingUp';
 import { useBillFillFacts } from '@apps/runway/hooks/useBillFillFacts';
-import { getOldestLate, isLeftForOlder } from '@apps/runway/utils/billFill';
+import {
+  getOldestLate,
+  getPaymentShortCents,
+  isLeftForOlder,
+} from '@apps/runway/utils/billFill';
 import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
 import { needsPaidAmount, useBillPaid } from '@apps/runway/hooks/useBillPaid';
 import { readHandMark, readPaidEffect } from '@apps/runway/utils/paidPreview';
@@ -187,14 +192,27 @@ function ChecklistBillRow({
       : isAskingAmount
         ? PAID_AMOUNT_WORDS.rowHint
         : (getChecklistProgress(payment) ?? BILL_WORDS.readyToPay);
+  const getRestWords = (due: BillPayment) => {
+    const rest = getRestSplit(
+      due,
+      getPaymentShortCents(line.itemId, due, billFacts),
+    );
+    const words = setAside ?? '';
+    if (rest.shortCents === 0) return CHECKLIST_WORDS.restFromFree(words);
+    if (isHidden) return `${words}, ${NEEDS_LOOK_WORDS.short}`;
+    const short = formatCents(rest.shortCents);
+    return rest.freeCents === 0
+      ? CHECKLIST_WORDS.restShort(words, short)
+      : CHECKLIST_WORDS.restSplit(words, formatCents(rest.freeCents), short);
+  };
   const getProgress = () => {
     if (payment === null || isAskingAmount) return setAside;
     const isPartly =
       payment.fundedCents > 0 && payment.fundedCents < payment.totalCents;
     if (payment.paid === null && isPartly && !isAskingAmount)
       return [
-        payment.dueOn <= today && hasFreeToSpend
-          ? CHECKLIST_WORDS.restFromFree(setAside ?? '')
+        payment.dueOn <= today && hasFreeToSpend && billFacts.isReady
+          ? getRestWords(payment)
           : setAside,
         getDueText(payment.dueOn, today),
       ].join(' · ');

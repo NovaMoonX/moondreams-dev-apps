@@ -1236,6 +1236,7 @@ export const LIGHT_PAY_WORDS = {
   pickFrom: 'Pick what covers it',
   dueNow: 'Due now, so taking from it leaves it short',
   wasNow: (was: string, now: string) => `${was} → ${now}`,
+  stays: (amount: string) => `Stays at ${amount}`,
   has: (amount: string) => `Has ${amount}`,
   hasThisPay: (amount: string) => `Has ${amount} this pay`,
   showAll: (count: number) => `Show all ${count}`,
@@ -1778,6 +1779,9 @@ export const PAYDAY_WORDS = {
 export const CHECKLIST_WORDS = {
   restFromFree: (setAside: string) =>
     `${setAside}, rest from Free\u00a0to\u00a0Spend`,
+  restSplit: (setAside: string, free: string, short: string) =>
+    `${setAside}, ${free} from Free\u00a0to\u00a0Spend, ${short} short`,
+  restShort: (setAside: string, short: string) => `${setAside}, ${short} short`,
   title: 'Checklist',
   everything: 'Mark everything done',
   everythingShort: 'Mark all done',
@@ -5646,6 +5650,7 @@ export const CONFIRM_FLOW_WORDS = {
   coverAction: 'Cover it from Free\u00a0to\u00a0Spend',
   coverPartAction: 'Use Free\u00a0to\u00a0Spend for part',
   coveredAfter: 'Free\u00a0to\u00a0Spend will be',
+  coveredStays: 'Free\u00a0to\u00a0Spend stays at',
   undo: 'Undo',
   suggestCaption: 'What gets less',
   suggestDetail: (planned: string) => `Planned ${planned}`,

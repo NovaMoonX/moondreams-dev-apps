@@ -57,7 +57,6 @@ import {
   getCorrectionGap,
   getCorrectionId,
   getDayCover,
-  getFreeForCorrection,
   type EffectiveSplit,
 } from '@apps/runway/engine/correct';
 import {
@@ -80,11 +79,16 @@ import {
   createLedgerMemo,
   describeHeld,
   previewCorrection,
+  previewCorrectionCover,
 } from '@apps/runway/utils/savedPreview';
 import type { Cents, CorrectionChange, DateOnly } from '@apps/runway/types';
 import type { DayTickLists } from '@apps/runway/engine/moveDone';
 
 const readPreview = createLedgerMemo<ReturnType<typeof previewCorrection>>();
+const readWholeCover =
+  createLedgerMemo<ReturnType<typeof previewCorrectionCover>>();
+const readCutCover =
+  createLedgerMemo<ReturnType<typeof previewCorrectionCover>>();
 const readLackMemo = createLedgerMemo<ReturnType<typeof readLacks>>();
 
 const readBaseLacks = (
@@ -219,9 +223,20 @@ function CorrectSheet({ dayKey, base, onClose }: CorrectSheetProps) {
   const gap = hasAmount ? getCorrectionGap(base, remainder) : 0;
   const figure = getFreeToSpendFigure(balances);
   const freeCents = figure.kind === 'amount' ? figure.cents : null;
-  const coverFree = getFreeForCorrection(freeCents, base);
-  const coverable = getCoverable(gap, coverFree);
-  const isCoverGone = coverChoice > (coverFree ?? 0);
+  const whole =
+    gap > 0 && saving !== null && !hasBadLine
+      ? readWholeCover(ledger, [base.recordId, saving, gap], () =>
+          previewCorrectionCover(store.getState(), base, saving, gap),
+        )
+      : null;
+  const room = whole?.roomCents ?? 0;
+  const coverable = getCoverable(gap, room);
+  const isCoverGone =
+    whole !== null && Math.min(coverChoice, gap) > Math.max(0, room);
+  const freeNowCents = balances.freeToSpendCents;
+  // At Track and Plan the day takes back what it left before anything can be covered.
+  const isGivingBack =
+    base.freeToSpendCents > 0 && whole?.freeAfterCents !== freeNowCents;
   const cover = isCoverGone ? 0 : Math.min(coverChoice, gap);
   const rest = gap - cover;
   const isOfferingCover = rest > 0 && coverable > cover;
@@ -262,6 +277,22 @@ function CorrectSheet({ dayKey, base, onClose }: CorrectSheetProps) {
     return null;
   };
   const blocker = getBlocker();
+  // With part covered, the figure is the save once the rest comes off the items.
+  const cut =
+    cover > 0 && rest > 0 && arrivedCents !== null
+      ? buildCorrection({
+          base,
+          arrivedCents,
+          edits: { ...savedEdits, ...suggestion },
+          note: null,
+        })
+      : null;
+  const covering =
+    cut === null
+      ? whole
+      : readCutCover(ledger, [base.recordId, cut, gap], () =>
+          previewCorrectionCover(store.getState(), base, cut, gap),
+        );
   const saved =
     step === 'review' && saving !== null && blocker === null
       ? readPreview(ledger, [base.recordId, saving], () =>
@@ -402,12 +433,12 @@ function CorrectSheet({ dayKey, base, onClose }: CorrectSheetProps) {
 
   const handleSave = async () => {
     if (!user || blocker !== null || arrivedCents === null) return;
-    const currentFree = getFreeToSpendFigure(selectBalances(store.getState()));
-    const nowForCover = getFreeForCorrection(
-      currentFree.kind === 'amount' ? currentFree.cents : null,
-      base,
-    );
-    if (cover > 0 && cover > (nowForCover ?? 0)) {
+    const isCoverShort =
+      cover > 0 &&
+      saving !== null &&
+      cover >
+        previewCorrectionCover(store.getState(), base, saving, gap).roomCents;
+    if (isCoverShort) {
       setCoverChoice(0);
       setError(CORRECT_COVER_WORDS.coverGone);
       setStep('edit');
@@ -543,12 +574,11 @@ function CorrectSheet({ dayKey, base, onClose }: CorrectSheetProps) {
                   gapCents={gap}
                   coverableCents={coverable}
                   coverCents={cover}
-                  freeCents={coverFree ?? 0}
-                  freeAfterCents={(coverFree ?? 0) - cover}
+                  freeCents={isGivingBack || room < gap ? room : freeNowCents}
+                  freeAfterCents={covering?.freeAfterCents ?? freeNowCents}
+                  freeNowCents={freeNowCents}
                   freeLead={
-                    base.freeToSpendCents > 0
-                      ? CORRECT_COVER_WORDS.freeLead
-                      : undefined
+                    isGivingBack ? CORRECT_COVER_WORDS.freeLead : undefined
                   }
                   isHidden={isHidden}
                   isDisabled={isSaving}

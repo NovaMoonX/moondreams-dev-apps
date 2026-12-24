@@ -21,7 +21,10 @@ import {
 import { previewLightPay } from '../../src/apps/runway/utils/lightPayPreview.ts';
 import {
   previewConfirm,
+  previewConfirmCover,
   previewCorrection,
+  previewCorrectionCover,
+  stateWithConfirmed,
 } from '../../src/apps/runway/utils/savedPreview.ts';
 import {
   buildCorrection,
@@ -41,6 +44,8 @@ import {
 } from '../../src/apps/runway/utils/setAmounts.ts';
 import type { RootState } from '../../src/store/index.ts';
 import type {
+  OpenAccount,
+  OpenAccountBalance,
   OpenMove,
   OpenVersion,
   PlanItemDoc,
@@ -599,3 +604,268 @@ mock.timers.reset();
 console.log(
   `saved previews: ${sheets.length} confirms and corrections and ${missed.length} missed pays (${missed.filter((entry) => entry.isMoved).length} covering a bill) match what saving gives`,
 );
+
+// The cover card's figures at each level, typed by hand: $1,000 to start, a $2,000 pay, one $1,500 envelope.
+mock.timers.enable({ apis: ['Date'], now: today + DAY_MS / 2 });
+
+const levelState = (level: 'plan' | 'track' | 'link', bankCents: number) => {
+  const input = toFiguresInput({
+    today,
+    zone: null,
+    plan: {
+      startDate: start,
+      stance: 'conservative',
+      trackingPeriods:
+        level === 'plan'
+          ? []
+          : [
+              {
+                from: start,
+                to: null,
+                linkedFrom: level === 'link' ? start : null,
+              },
+            ],
+    },
+    items: [
+      item('job', 'source'),
+      item('line', 'payLine', 'job'),
+      item('env0', 'envelope'),
+    ],
+    versions: [
+      version('job', 'source', { name: 'Job', pairings: [] }),
+      version('line', 'payLine', {
+        name: 'Pay',
+        accountId: null,
+        schedule: { kind: 'everyOtherWeek', anchor: today, monthDays: [] },
+        amount: exact(200_000),
+        ending: never,
+        stanceOverride: null,
+        pairings: [],
+      }),
+      version('env0', 'envelope', {
+        name: 'Home',
+        emoji: null,
+        priority: 'must',
+        orderIndex: 1,
+        funding: {
+          amount: { kind: 'exact', cents: 150_000 },
+          cadence: { kind: 'everyIncomeDay' },
+        },
+        ending: never,
+        groupId: null,
+      }),
+    ],
+    days: [],
+    records: [],
+    moves: [
+      {
+        id: 'start',
+        kind: 'start',
+        date: start,
+        refId: null,
+        reversesMoveId: null,
+        createdAt: start,
+        payload: { amountCents: 100_000, holding: 'money' },
+      } as unknown as OpenMove,
+    ],
+    purchases: [],
+    needsHome: [],
+    cards: [],
+    savedAccounts: [
+      {
+        id: 'checking',
+        createdAt: start,
+        updatedAt: start,
+        archivedAt: null,
+        linkId: 'bank',
+        name: 'Checking',
+        institution: 'Bank',
+        kind: 'checking',
+        countedTowardTotal: true,
+        isPullAccount: true,
+        lastFour: null,
+        balanceCents: null,
+        balanceOn: null,
+        holds: [],
+        apyBps: null,
+        interestDay: null,
+      } as unknown as OpenAccount,
+    ],
+    accountBalances: [
+      {
+        id: 'checking',
+        asOf: today,
+        cents: bankCents,
+        availableCents: bankCents,
+        limitCents: null,
+        isInstant: null,
+      } as unknown as OpenAccountBalance,
+    ],
+    startedPayments: [],
+    closing: null,
+  });
+  return {
+    runway: {
+      ...input,
+      isLoaded: true,
+      isCardsLoaded: true,
+      shown: { from: start, closing: null, startDate: start },
+      recordsFor: '',
+      links: [],
+      matchKeys: {},
+      matchSources: {},
+      closingFor: 'none',
+      loadDay: today,
+      failedRebuild: null,
+    },
+  } as unknown as RootState;
+};
+
+const toConfirmInput = (state: RootState, arrivedCents: number) => {
+  const [first] = selectComingDays(state, today);
+  const view = selectDraft(state, first.dayKey, today)!;
+  return {
+    dayId: first.dayKey,
+    day: view.day,
+    draft: view.draft,
+    names: view.items,
+    stance: 'conservative' as const,
+    fingerprint: view.fingerprint,
+    arrivedOn: today,
+    arrivedCents,
+    note: null,
+    edits: {},
+  };
+};
+
+// A $2,000 pay confirmed, then corrected to what came in.
+const correctionAt = (
+  level: 'plan' | 'track' | 'link',
+  bankCents: number,
+  arrivedCents: number,
+  envelopeCents: number,
+) => {
+  const state = levelState(level, bankCents);
+  const confirmed = stateWithConfirmed(state, toConfirmInput(state, 200_000));
+  const base = getEffectiveSplit(confirmed.runway.records)!;
+  const payload = buildCorrection({
+    base,
+    arrivedCents,
+    edits: { [base.lines[0].lineId]: envelopeCents },
+    note: null,
+  });
+  const gap = Math.max(0, -payload.freeToSpendCents);
+  return {
+    now: selectBalances(confirmed).freeToSpendCents,
+    saved: previewCorrection(confirmed, base, payload).freeAfterCents,
+    ...previewCorrectionCover(confirmed, base, payload, gap),
+  };
+};
+
+(['plan', 'track'] as const).forEach((level) => {
+  // Covered: $1,200 came in, the envelope keeps $1,500, $300 comes from Free to Spend.
+  assert.deepEqual(correctionAt(level, 420_000, 120_000, 150_000), {
+    now: 150_000,
+    saved: 70_000,
+    roomCents: 100_000,
+    freeAfterCents: 70_000,
+  });
+  // Not covered: the envelope gets $300 less instead.
+  assert.equal(correctionAt(level, 420_000, 120_000, 120_000).saved, 100_000);
+});
+// At Link the bank's $4,200 doesn't move, so covering leaves Free to Spend where it is.
+assert.deepEqual(correctionAt('link', 420_000, 120_000, 150_000), {
+  now: 270_000,
+  saved: 270_000,
+  roomCents: 300_000,
+  freeAfterCents: 270_000,
+});
+assert.equal(correctionAt('link', 420_000, 120_000, 120_000).saved, 300_000);
+// $500 free and $500 left by the day: taking one from the other left nothing to cover with.
+assert.deepEqual(correctionAt('link', 200_000, 120_000, 150_000), {
+  now: 50_000,
+  saved: 50_000,
+  roomCents: 80_000,
+  freeAfterCents: 50_000,
+});
+
+// An $800 bill due before the next pay, added after the day was confirmed, keeps what it claims: $200 is all there is to cover with.
+{
+  const state = levelState('plan', 0);
+  const confirmed = stateWithConfirmed(state, toConfirmInput(state, 200_000));
+  const withBill = {
+    ...confirmed,
+    runway: {
+      ...confirmed.runway,
+      items: [...confirmed.runway.items, item('rent', 'bill')],
+      versions: [
+        ...confirmed.runway.versions,
+        version('rent', 'bill', {
+          name: 'Rent',
+          emoji: null,
+          priority: 'must',
+          orderIndex: 2,
+          amount: exact(80_000),
+          timing: {
+            kind: 'date',
+            schedule: {
+              kind: 'monthly',
+              anchor: today + 5 * DAY_MS,
+              monthDays: [new Date(today + 5 * DAY_MS).getUTCDate()],
+            },
+          },
+          ending: never,
+          fundedBy: { kind: 'suggested' },
+          stanceOverride: null,
+          groupId: null,
+          payOnDay: null,
+        }),
+      ],
+    },
+  } as unknown as RootState;
+  const base = getEffectiveSplit(withBill.runway.records)!;
+  const payload = buildCorrection({
+    base,
+    arrivedCents: 120_000,
+    edits: {},
+    note: null,
+  });
+  assert.deepEqual(previewCorrectionCover(withBill, base, payload, 30_000), {
+    roomCents: 20_000,
+    freeAfterCents: 0,
+  });
+}
+
+// A light pay: $1,200 comes in for the $1,500 envelope. At Link the deposit is already in the bank.
+(
+  [
+    ['plan', 100_000, 70_000, 100_000],
+    ['link', 420_000, 270_000, 300_000],
+  ] as const
+).forEach(([level, now, after, roomCents]) => {
+  const state = levelState(level, 420_000);
+  const input = toConfirmInput(state, 120_000);
+  assert.equal(selectBalances(state).freeToSpendCents, now);
+  assert.deepEqual(previewConfirmCover(state, input, 30_000), {
+    roomCents,
+    freeAfterCents: after,
+  });
+  assert.equal(previewConfirm(state, input).freeAfterCents, after);
+  assert.equal(
+    previewLightPay(state, {
+      ...input,
+      freeId: 'free',
+      amounts: { free: 30_000 },
+    }).freeAfterCents,
+    after,
+  );
+});
+
+// A missed pay at Link: what Free to Spend can give is the bank's $4,200, nothing carried yet.
+{
+  const state = levelState('link', 420_000);
+  const [first] = selectComingDays(state, today);
+  assert.equal(selectPlanWithoutPay(state, first.dayKey).freeCents, 420_000);
+}
+mock.timers.reset();
+console.log('cover card: the figures at Plan, Track and Link');

@@ -156,23 +156,6 @@ export const previewConfirm = (
   input: BuildRecordsInput & SavedDay,
 ) => readSaved(state, stateWithConfirmed(state, input));
 
-export const previewCorrection = (
-  state: RootState,
-  base: EffectiveSplit,
-  payload: CorrectionSealed,
-) =>
-  readSaved(
-    state,
-    withRecord(state, {
-      id: getCorrectionId(base.recordId),
-      dayId: base.dayId,
-      kind: 'correction',
-      createdAt: Number.MAX_SAFE_INTEGER,
-      supersedesId: base.recordId,
-      payload,
-    } as OpenRecord),
-  );
-
 // Two measures, since a payment can read short of its pace while Free to Spend still has it covered.
 const readBillShorts = (state: RootState, today: DateOnly) => {
   const facts = selectBillFillFacts(state, today, null);
@@ -192,6 +175,73 @@ const readBillShorts = (state: RootState, today: DateOnly) => {
     };
   });
 };
+
+export interface CoverPreview {
+  /** The most of the day's gap Free to Spend can give; below zero or zero when it has none. */
+  roomCents: Cents;
+  freeAfterCents: Cents;
+}
+
+// The cover itself, since a day only simulated here has no records read for the fill facts to run on.
+const readUncovered = (state: RootState) =>
+  selectBillCover(state).payments.map(({ billId, dueOn, shortCents }) => ({
+    key: `${billId}_${dueOn}`,
+    cents: shortCents,
+  }));
+
+// Read from the day saved with its lines whole, never from today's figure: at Link the bank decides what moves.
+const readCover = (
+  before: RootState,
+  after: RootState,
+  gapCents: Cents,
+): CoverPreview => {
+  const { isStarted, hasMoney, freeToSpendCents } = selectBalances(after);
+  const was = new Map(
+    readUncovered(before).map(({ key, cents }) => [key, cents]),
+  );
+  const newlyUncovered = readUncovered(after).reduce(
+    (sum, { key, cents }) => sum + Math.max(0, cents - (was.get(key) ?? 0)),
+    0,
+  );
+  return {
+    roomCents:
+      isStarted && hasMoney ? gapCents + freeToSpendCents - newlyUncovered : 0,
+    freeAfterCents: freeToSpendCents,
+  };
+};
+
+const stateWithCorrection = (
+  state: RootState,
+  base: EffectiveSplit,
+  payload: CorrectionSealed,
+) =>
+  withRecord(state, {
+    id: getCorrectionId(base.recordId),
+    dayId: base.dayId,
+    kind: 'correction',
+    createdAt: Number.MAX_SAFE_INTEGER,
+    supersedesId: base.recordId,
+    payload,
+  } as OpenRecord);
+
+export const previewCorrection = (
+  state: RootState,
+  base: EffectiveSplit,
+  payload: CorrectionSealed,
+) => readSaved(state, stateWithCorrection(state, base, payload));
+
+export const previewConfirmCover = (
+  state: RootState,
+  input: BuildRecordsInput & SavedDay,
+  gapCents: Cents,
+) => readCover(state, stateWithConfirmed(state, input), gapCents);
+
+export const previewCorrectionCover = (
+  state: RootState,
+  base: EffectiveSplit,
+  payload: CorrectionSealed,
+  gapCents: Cents,
+) => readCover(state, stateWithCorrection(state, base, payload), gapCents);
 
 export interface FreeMovePreview {
   /** Both as Home says Free to Spend, what it holds for bills taken off. */

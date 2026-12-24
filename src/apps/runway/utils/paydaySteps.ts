@@ -245,19 +245,42 @@ export function splitDueNow<
   };
 }
 
-/** Which confirmed day's page carries what is due now: only the pay being lived on, and one of two on the same date. */
+/** Which confirmed day's page carries what is due now: the latest confirmed pay's until a newer one is confirmed, and one of two on that date. */
 export function getDueNowPlace(
   dayKey: string,
-  days: readonly { dayKey: string; status: string }[],
-  nextPayOn: number | null,
-  today: number,
+  days: readonly { dayKey: string; on: number; status: string }[],
 ) {
-  const [holder] = days
-    .filter((day) => day.status === 'confirmed')
+  const confirmed = days.filter((day) => day.status === 'confirmed');
+  const latestOn = Math.max(...confirmed.map((day) => day.on));
+  const latest = confirmed
+    .filter((day) => day.on === latestOn)
     .map((day) => day.dayKey)
     .sort();
-  const isLivedOn = nextPayOn === null || nextPayOn > today;
-  return { isLivedOn, isHolder: isLivedOn && holder === dayKey };
+  return { isLivedOn: latest.includes(dayKey), isHolder: latest[0] === dayKey };
+}
+
+/** What "Still to pay today" names: the pays' own unpaid rows, then what the due list draws, put-offs left out. */
+export const getStillToPayNames = (
+  rowNames: readonly string[],
+  carded: readonly ({ name: string } | { costName: string })[],
+  pastCards: readonly { name: string }[],
+) =>
+  [
+    ...rowNames,
+    ...carded.map((entry) =>
+      'costName' in entry ? entry.costName : entry.name,
+    ),
+    ...pastCards.map(({ name }) => name),
+  ].filter(Boolean);
+
+/** What is not set aside for a due payment, split into what Free to Spend covers and what stays short. */
+export function getRestSplit(
+  { totalCents, fundedCents }: Pick<BillPayment, 'totalCents' | 'fundedCents'>,
+  shortCents: number,
+) {
+  const rest = Math.max(0, totalCents - fundedCents);
+  const short = Math.min(rest, Math.max(0, shortCents));
+  return { freeCents: rest - short, shortCents: short };
 }
 
 /** A card already named as past due is not also coming up. */

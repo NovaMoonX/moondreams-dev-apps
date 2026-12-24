@@ -27,6 +27,8 @@ interface CoverCardProps {
   freeCents: Cents;
   /** Free to Spend once the cover is taken. */
   freeAfterCents: Cents;
+  /** Free to Spend as it reads today, which at Link a cover leaves where it is. */
+  freeNowCents: Cents;
   /** The words before the figure, when Free to Spend is not the plain figure ("Without this day's leftover, Free to Spend is"). */
   freeLead?: string;
   isHidden: boolean;
@@ -43,6 +45,7 @@ export function CoverCard({
   coverCents,
   freeCents,
   freeAfterCents,
+  freeNowCents,
   freeLead = CONFIRM_FLOW_WORDS.coverLead,
   isHidden,
   isDisabled,
@@ -55,7 +58,10 @@ export function CoverCard({
         <p className='min-w-0 flex-1 text-sm' role='status'>
           {CONFIRM_COVER_WORDS.coveredLead}{' '}
           <SensitiveValue>{formatCents(coverCents)}</SensitiveValue>{' '}
-          {CONFIRM_COVER_WORDS.coveredTail} {CONFIRM_FLOW_WORDS.coveredAfter}{' '}
+          {CONFIRM_COVER_WORDS.coveredTail}{' '}
+          {!isHidden && freeAfterCents === freeNowCents
+            ? CONFIRM_FLOW_WORDS.coveredStays
+            : CONFIRM_FLOW_WORDS.coveredAfter}{' '}
           <SensitiveValue>{formatCents(freeAfterCents)}</SensitiveValue>.
         </p>
         <RevealChip

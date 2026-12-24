@@ -397,10 +397,26 @@ function LightPaySheet({
   };
 
   // Free to Spend's row says where saving leaves it, what it also holds for a bill included.
-  const getGiven = (place: LightPlace) =>
+  // Where it follows the bank the figure stays, and the chip is what this day takes from it.
+  const getAfter = (place: LightPlace) =>
     place.id === FREE_PLACE
-      ? Math.max(0, place.hasCents - freeAfterCents)
-      : (amounts[place.id] ?? 0);
+      ? Math.max(0, freeAfterCents)
+      : place.hasCents - (amounts[place.id] ?? 0);
+  const getGiven = (place: LightPlace) => {
+    const after = getAfter(place);
+    return after === place.hasCents
+      ? (amounts[place.id] ?? 0)
+      : Math.max(0, place.hasCents - after);
+  };
+  const getPickedDetail = (place: LightPlace) => {
+    const after = getAfter(place);
+    return !isHidden && after === place.hasCents
+      ? LIGHT_PAY_WORDS.stays(formatCentsShort(after))
+      : LIGHT_PAY_WORDS.wasNow(
+          formatCentsShort(place.hasCents),
+          formatCentsShort(after),
+        );
+  };
 
   const getRow = (place: LightPlace, isPicked: boolean) => {
     const take = isPicked ? getGiven(place) : 0;
@@ -427,10 +443,7 @@ function LightPaySheet({
             <span className='text-muted-foreground block text-sm font-normal'>
               <SensitiveValue>
                 {isPicked
-                  ? LIGHT_PAY_WORDS.wasNow(
-                      formatCentsShort(place.hasCents),
-                      formatCentsShort(place.hasCents - take),
-                    )
+                  ? getPickedDetail(place)
                   : place.line === null
                     ? LIGHT_PAY_WORDS.has(formatCentsShort(place.hasCents))
                     : LIGHT_PAY_WORDS.hasThisPay(

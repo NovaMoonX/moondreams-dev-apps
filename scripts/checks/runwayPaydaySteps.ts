@@ -30,6 +30,8 @@ import {
   omitCardedRows,
   splitDueNow,
   getDueNowPlace,
+  getRestSplit,
+  getStillToPayNames,
   getPaidToday,
   isEveryBillSettled,
   omitPastCards,
@@ -671,27 +673,56 @@ assert.equal(
 );
 assert.equal(getSettledNote({ ...settled, late: 'x' }).words, 'late');
 
-// An older pay's page carries nothing due now; the current one does, and only one of two on a date.
-const sameDay = [
-  { dayKey: 'b', status: 'confirmed' },
-  { dayKey: 'a', status: 'confirmed' },
-];
-assert.deepEqual(getDueNowPlace('a', sameDay, day(-1), TODAY), {
-  isLivedOn: false,
-  isHolder: false,
+// The pay being lived on is the latest confirmed one, whatever the next one was expected to do; one of two on a date.
+const listedPay = (dayKey: string, on: number, status = 'confirmed') => ({
+  dayKey,
+  on,
+  status,
 });
-assert.deepEqual(getDueNowPlace('a', sameDay, TODAY, TODAY), {
-  isLivedOn: false,
-  isHolder: false,
+const older = listedPay('z', day(-14));
+['coming', 'notArrived'].forEach((status) => {
+  const all = [older, listedPay('b', day(-7)), listedPay('n', day(-1), status)];
+  assert.deepEqual(getDueNowPlace('b', all), {
+    isLivedOn: true,
+    isHolder: true,
+  });
+  assert.deepEqual(getDueNowPlace('z', all), {
+    isLivedOn: false,
+    isHolder: false,
+  });
 });
-assert.deepEqual(getDueNowPlace('a', sameDay, day(14), TODAY), {
+const sameDay = [older, listedPay('b', day(-1)), listedPay('a', day(-1))];
+assert.deepEqual(getDueNowPlace('a', sameDay), {
   isLivedOn: true,
   isHolder: true,
 });
-assert.deepEqual(getDueNowPlace('b', sameDay, null, TODAY), {
+assert.deepEqual(getDueNowPlace('b', sameDay), {
   isLivedOn: true,
   isHolder: false,
 });
+
+// A late bill put off to Friday is not in what the due list draws, so "Still to pay today" leaves it out.
+assert.deepEqual(
+  getStillToPayNames(
+    ['Music'],
+    [{ name: 'Rent' }, { costName: 'Flights' }],
+    [{ name: 'Chase' }],
+  ),
+  ['Music', 'Rent', 'Flights', 'Chase'],
+);
+assert.deepEqual(getStillToPayNames([], [], []), []);
+
+// $20 of $100 set aside: Free to Spend is named only for what it covers.
+const bill = { totalCents: 10000, fundedCents: 2000 };
+assert.deepEqual(getRestSplit(bill, 8000), {
+  freeCents: 0,
+  shortCents: 8000,
+});
+assert.deepEqual(getRestSplit(bill, 3000), {
+  freeCents: 5000,
+  shortCents: 3000,
+});
+assert.deepEqual(getRestSplit(bill, 0), { freeCents: 8000, shortCents: 0 });
 
 // A card named past due (the 10th, unpaid) is not also due the 10th of next month.
 const comingCards = [

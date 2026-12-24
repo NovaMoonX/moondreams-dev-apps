@@ -47,6 +47,7 @@ import {
   getLeftStep,
   PAYDAY_DONE_STEP,
   getBackStep,
+  getStillToPayNames,
 } from '@apps/runway/utils/paydaySteps';
 import type { ListedDay } from '@apps/runway/engine/depositDays';
 
@@ -186,12 +187,7 @@ function PaydayWalk({ dayKey, onClose }: PaydayWalkProps) {
   const todos = useTodoCount(days, today, nextPayOn, carded);
   const askCount = dueNow.count;
   const isNothingToDo = todos.rows + askCount === 0;
-  const toPayNames = [
-    ...todos.toPay,
-    ...(dueNow.otherDue?.due ?? []).map(({ name }) => name),
-    ...(dueNow.otherDue?.dueCosts ?? []).map(({ costName }) => costName),
-    ...dueNow.pastCards.map(({ name }) => name),
-  ].filter(Boolean);
+  const toPayNames = getStillToPayNames(todos.toPay, carded, dueNow.pastCards);
   const [isArriving, setIsArriving] = useState(false);
   const enterToday = () => {
     setIsArriving(true);
