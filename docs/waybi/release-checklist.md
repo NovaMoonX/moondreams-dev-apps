@@ -47,6 +47,7 @@ Each line names what to do and what should happen. A line that the Maestro flows
 - [ ] **Remove a place:** asks first, then it's gone from Places and the screen goes back.
 - [ ] **Map with places:** the picked circle's places show as rings with their pictures, people's pins sit on top of them (also after switching light and dark), and tapping a place's picture opens it.
 - [ ] **Map tab:** the picked circle's places (yours among them) show as rings with their picture in the middle; switching circles changes which circle's places show; tapping a picture opens the place.
+- [ ] **Leave a circle where you added a place (with someone else still in it):** the sheet names your places and asks **Keep them in …** or **Take them with me**; **Leave …** stays off until you pick. Taken places drop off the circle and stay under **Yours**; left ones stay for the others, and anyone there can change them.
 
 ## Location and notifications
 
