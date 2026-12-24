@@ -136,3 +136,28 @@ export function useWaitingSince(uid: string, cid: string): number | null {
   });
 }
 
+
+/**
+ * The level picked for this circle that hasn't reached the server yet, or null when none is waiting. The screen shows
+ * it in place of the server's, so a pick made with no signal stays picked (seen Dec 24: the old level stayed ticked
+ * under "Not sent yet", which reads as if the tap didn't take).
+ */
+export function useWaitingLevel(uid: string, cid: string): Level | null {
+  return useSyncExternalStore(subscribe, () => {
+    if (owner !== uid) return null;
+    const pick = current[`${cid}:level`];
+    return pick?.field === 'level' ? pick.value : null;
+  });
+}
+
+/**
+ * The break picked for this circle that hasn't reached the server yet: its end time, or null for a break ended with
+ * no signal. Undefined when no break change is waiting.
+ */
+export function useWaitingBreak(uid: string, cid: string): number | null | undefined {
+  return useSyncExternalStore(subscribe, () => {
+    if (owner !== uid) return undefined;
+    const pick = current[`${cid}:breakUntil`];
+    return pick?.field === 'breakUntil' ? pick.value : undefined;
+  });
+}

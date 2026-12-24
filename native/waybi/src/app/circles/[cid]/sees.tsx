@@ -23,6 +23,7 @@ import { peopleLine, useCircle, useMyCircleIds } from '@/data/circles';
 import type { SharingLevel } from '@/data/sharing';
 import { useShowError } from '@/debug/DebugDetails';
 import { liveBatteryNote } from '@/live/liveCopy';
+import { useWaitingBreak, useWaitingLevel } from '@/data/pendingChoices';
 
 // What a circle sees (canvas ScreenCircleLevel, #1599): what this circle sees of the person, a break from it, and
 // the places it hears about. Every choice is written at once to the person's own member record, so there is nothing
@@ -52,7 +53,13 @@ export default function CircleSeesScreen() {
   const mine = members?.find((member) => member.uid === uid) ?? null;
   // A break or a Go Live ending by itself redraws the screen, here and in the other circles' line.
   const [nowMs, refreshNow] = useNowUntil([mine, ...others.map((other) => other.me)]);
-  const breakUntil = mine && onBreak(mine.breakUntil, nowMs) ? mine.breakUntil : null;
+  // A pick made with no signal shows at once, as picked, with **Not sent yet**: the circle keeps the old one till then.
+  const waitingLevel = useWaitingLevel(uid, cid);
+  const waitingBreak = useWaitingBreak(uid, cid);
+  const level = waitingLevel ?? mine?.level;
+  const shownBreak = waitingBreak !== undefined ? waitingBreak : (mine?.breakUntil ?? null);
+  const breakUntil = mine && onBreak(shownBreak, nowMs) ? shownBreak : null;
+  const breakWaiting = waitingBreak !== undefined;
   useAndroidBack(goBack);
 
   // Removed from the circle, or it is gone: its reads are refused, and there is nothing left to show.
@@ -79,7 +86,7 @@ export default function CircleSeesScreen() {
   };
 
   const pick = (level: SharingLevel) => {
-    if (level === mine?.level) return;
+    if (level === (waitingLevel ?? mine?.level)) return;
     if (level === 'stream') addToast({ title: liveBatteryNote(Platform.OS === 'ios' ? 'ios' : 'android'), type: 'info' });
     write(() => changeLevel(uid, cid, level, mine?.level ?? level), `Couldn't change what ${name} sees. Try again.`);
   };
@@ -89,9 +96,11 @@ export default function CircleSeesScreen() {
 
   // The server grants a spot from any circle two people share, so only people in no other sharing circle with the
   // person see **Taking a break**; the line names the others.
-  const hidden = mine?.level === 'nothing' && breakUntil === null;
+  const hidden = level === 'nothing' && breakUntil === null;
   const breakLine = hidden
-    ? `**${name}** already sees nothing of you, so a break wouldn't change anything for them.`
+    ? mine?.level === 'nothing'
+      ? `**${name}** already sees nothing of you, so a break wouldn't change anything for them.`
+      : `Once this is sent, **${name}** sees nothing of you, so a break wouldn't change anything for them.`
     : [
         `People only in **${name}** see **Taking a break** instead of where you are.`,
         alsoElsewhereLine(members ?? [], uid, others, nowMs),
@@ -116,7 +125,7 @@ export default function CircleSeesScreen() {
         {mine ? (
           <>
             <GroupHeading>{`What ${name} can see`}</GroupHeading>
-            <LevelPicker value={mine.level} onChange={pick} circleName={name} />
+            <LevelPicker value={level ?? mine.level} onChange={pick} circleName={name} />
             <NotSentYet uid={uid} cid={cid} />
 
             {breakUntil !== null ? (
@@ -124,8 +133,15 @@ export default function CircleSeesScreen() {
                 <GroupHeading>{`On a break from ${name}`}</GroupHeading>
                 <View testID='break-on' className='bg-secondary gap-3 rounded-[18px] px-4 py-[14px]'>
                   <Text className='font-sans-extrabold text-foreground text-base'>
-                    {`You're on a break ${breakUntilLine(breakUntil, nowMs)}`}
+                    {breakWaiting
+                      ? `Break ${breakUntilLine(breakUntil, nowMs)}, not sent yet`
+                      : `You're on a break ${breakUntilLine(breakUntil, nowMs)}`}
                   </Text>
+                  {breakWaiting ? (
+                    <Text testID='break-not-sent' className='text-foreground font-sans text-sm'>
+                      {`${name} still sees what it saw before until you're back online.`}
+                    </Text>
+                  ) : null}
                   <Button
                     testID='break-end'
                     size='full'
