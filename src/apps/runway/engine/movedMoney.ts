@@ -4,8 +4,9 @@ import type {
   CardMoneyHere,
   CardMoneyPart,
 } from './accountShares';
+import { CARD_PAYMENT_CATEGORY } from './cards';
 import { DAY_MS } from './dates';
-import { PAIR_DAYS } from './matching';
+import { isOwnMoveKind, PAIR_DAYS } from './matching';
 import type { Cents, DateOnly, OpenPurchase } from '@apps/runway/types';
 
 export type MovedPurchase = Pick<
@@ -18,6 +19,11 @@ export type MovedPurchase = Pick<
   | 'accountId'
   | 'pairedWithId'
   | 'pairKind'
+  | 'category'
+  | 'incomeDayId'
+  | 'billRef'
+  | 'assignedBy'
+  | 'paidByCardId'
 >;
 
 /** A transfer ticked by hand: what the bank has matched to it, and in `cents` the rest. */
@@ -44,6 +50,8 @@ export interface MovedMoneyInput {
   purchases: readonly MovedPurchase[];
   ticked: readonly TickedMove[];
   cards: readonly { id: string; payFromId: string | null }[];
+  /** Card payments the person recorded by hand. */
+  recordedPayments: readonly { cardId: string; cents: Cents; on: DateOnly }[];
   today: DateOnly;
 }
 
@@ -76,6 +84,8 @@ interface Carried {
   byCard: ReadonlyMap<string, Cents> | null;
   /** Moves already made between the two since this day are part of it. */
   since: DateOnly;
+  /** The day the money moved; a card paid from then on has used it. */
+  paidSince: DateOnly;
 }
 
 const UNEXPLAINED_DAYS = 31;
@@ -156,7 +166,15 @@ const pickExact = (
         return rest === null ? null : [entry, ...rest];
       }, null);
 
-/** The account's own transactions that a ticked transfer was sent as: one, or a few that add up to it. */
+/** A pay, a bill, a card payment or a placed purchase is already accounted for, whatever its amount. */
+const isSomethingElse = (entry: Own) =>
+  entry.incomeDayId !== null ||
+  (entry.billRef ?? null) !== null ||
+  entry.assignedBy !== null ||
+  entry.category === CARD_PAYMENT_CATEGORY ||
+  (entry.category ?? '').startsWith('INCOME');
+
+/** The account's own transactions that a ticked transfer was sent as: one, or a few bank transfers that add up to it. */
 function findSends(
   own: readonly Own[],
   taken: ReadonlySet<string>,
@@ -170,6 +188,7 @@ function findSends(
     .filter(
       (entry) =>
         !taken.has(entry.id) &&
+        !isSomethingElse(entry) &&
         entry.accountId === accountId &&
         Math.sign(entry.amountCents) === Math.sign(amountCents) &&
         Math.abs(entry.amountCents) <= Math.abs(amountCents) &&
@@ -177,11 +196,20 @@ function findSends(
         entry.date <= last,
     )
     .sort((a, b) => a.date - b.date || a.id.localeCompare(b.id));
-  return Array.from({ length: MAX_SENDS }, (_, at) => at + 1).reduce<Own[]>(
-    (hit, size) =>
+  const transfers = list.filter(isOwnMoveKind);
+  // What the bank calls a transfer comes first; anything else only ever answers alone.
+  const tries = [
+    ...Array.from({ length: MAX_SENDS }, (_, at) => ({
+      from: transfers,
+      size: at + 1,
+    })),
+    { from: list, size: 1 },
+  ];
+  return tries.reduce<Own[]>(
+    (hit, { from, size }) =>
       hit.length > 0
         ? hit
-        : (pickExact(list, Math.abs(amountCents), size) ?? []),
+        : (pickExact(from, Math.abs(amountCents), size) ?? []),
     [],
   );
 }
@@ -191,7 +219,7 @@ const sideKey = (move: TickedMove, accountId: string) =>
 
 /**
  * Which of an account's own transactions each ticked transfer was sent as, none used twice. The oldest tick takes the
- * oldest, so two transfers of one amount are matched in the order they were asked.
+ * oldest, so two transfers of one amount are matched in the order they were asked, unless only one arrived.
  */
 function claimSends(input: MovedMoneyInput) {
   const own = input.purchases.filter(
@@ -202,9 +230,18 @@ function claimSends(input: MovedMoneyInput) {
       account.isFromBank && account.balanceOn !== null ? [account.id] : [],
     ),
   );
+  // A tick whose linked receiver shows no such money is the likelier one of two equal amounts never to have been sent.
+  const lacksArrival = (move: TickedMove) =>
+    linked.has(move.toAccountId) &&
+    findSends(own, new Set(), move, move.toAccountId, -move.cents).length === 0;
   const sides = input.ticked
     .filter((move) => move.cents > 0)
-    .sort((a, b) => a.tickedOn - b.tickedOn || a.id.localeCompare(b.id))
+    .sort(
+      (a, b) =>
+        Number(lacksArrival(a)) - Number(lacksArrival(b)) ||
+        a.tickedOn - b.tickedOn ||
+        a.id.localeCompare(b.id),
+    )
     .flatMap((move) =>
       [
         { accountId: move.fromAccountId, cents: move.cents },
@@ -303,6 +340,10 @@ function judge(
     from,
     to,
     movedOn,
+    leftOn:
+      sides[0].sends.length === 0
+        ? null
+        : Math.min(...sides[0].sends.map((entry) => entry.date)),
     sentCents:
       move.matchedCents +
       (!isDisproved && (isRecent || found.length > 0 || hasTyped)
@@ -311,13 +352,151 @@ function judge(
   };
 }
 
-function getTicked(input: MovedMoneyInput) {
-  const bySide = claimSends(input);
-  return input.ticked.map((move) => judge(move, input, bySide));
+/** A matched transfer between a tick's two accounts is its money, even once the plan's line can't be matched to it. */
+function takeMatched(
+  ticked: readonly TickedMove[],
+  paired: ReturnType<typeof getPaired>,
+) {
+  return [...ticked]
+    .sort((a, b) => a.tickedOn - b.tickedOn || a.id.localeCompare(b.id))
+    .reduce<{
+      used: ReadonlySet<string>;
+      moves: (TickedMove & { sentOn: DateOnly | null })[];
+    }>(
+      ({ used, moves }, move) => {
+        const found = paired.filter(
+          (pair) =>
+            !used.has(pair.outId) &&
+            pair.fromAccountId === move.fromAccountId &&
+            pair.toAccountId === move.toAccountId &&
+            pair.outOn >=
+              Math.max(move.dayOn, move.tickedOn - PAIR_DAYS * DAY_MS) &&
+            pair.outOn <= move.tickedOn + PAIR_DAYS * DAY_MS,
+        );
+        const more = Math.max(
+          0,
+          Math.min(move.cents, sumCents(found) - move.matchedCents),
+        );
+        return {
+          used: new Set([...used, ...found.map((pair) => pair.outId)]),
+          moves: [
+            ...moves,
+            {
+              ...move,
+              cents: move.cents - more,
+              matchedCents: move.matchedCents + more,
+              sentOn:
+                found.length === 0
+                  ? null
+                  : Math.min(...found.map((pair) => pair.outOn)),
+            },
+          ],
+        };
+      },
+      { used: new Set(), moves: [] },
+    ).moves;
+}
+
+function getTicked(
+  input: MovedMoneyInput,
+  paired: ReturnType<typeof getPaired>,
+) {
+  const moves = takeMatched(input.ticked, paired);
+  const bySide = claimSends({ ...input, ticked: moves });
+  return moves.map((move) => ({
+    ...judge(move, input, bySide),
+    matchedOn: move.sentOn,
+  }));
 }
 
 const sumCents = (list: readonly { cents: number }[]) =>
   list.reduce((total, entry) => total + entry.cents, 0);
+
+/** What has been paid on a card from an account since a day, by the bank's payments or the person's records, whichever is more. */
+function getPaidCents(
+  cardId: string,
+  accountId: string,
+  since: DateOnly,
+  input: MovedMoneyInput,
+): Cents {
+  const payFromId = input.cards.find((card) => card.id === cardId)?.payFromId;
+  // Which card a payment went to is known only from that card's own credit for it.
+  const isForCard = (payment: MovedPurchase) =>
+    input.purchases.some(
+      (credit) =>
+        (credit.paidByCardId ?? null) === cardId &&
+        (credit.id === payment.pairedWithId ||
+          (payment.pairedWithId === null &&
+            credit.amountCents === -payment.amountCents &&
+            Math.abs(credit.date - payment.date) <= PAIR_DAYS * DAY_MS)),
+    );
+  const seen = input.purchases.filter(
+    (entry) =>
+      entry.amountCents > 0 &&
+      (entry.accountId === accountId || entry.accountId === payFromId) &&
+      entry.date >= since &&
+      (entry.pairKind === 'cardPayment' ||
+        entry.category === CARD_PAYMENT_CATEGORY) &&
+      isForCard(entry),
+  );
+  const recorded = input.recordedPayments.filter(
+    (entry) => entry.cardId === cardId && entry.on >= since,
+  );
+  return Math.max(
+    sumCents(seen.map((entry) => ({ cents: entry.amountCents }))),
+    sumCents(recorded),
+  );
+}
+
+/** A transfer less the card money already paid out where it went; `used` is what earlier transfers there answered for. */
+function takePaid(
+  carried: Carried,
+  used: ReadonlyMap<string, Cents>,
+  input: MovedMoneyInput,
+) {
+  const { byCard, toAccountId } = carried;
+  const cardIds = byCard
+    ? [...byCard.keys()]
+    : input.cards
+        .filter((card) => card.payFromId === toAccountId)
+        .map((card) => card.id);
+  const answered = cardIds.map((cardId) => {
+    const key = `${byCard ? 'ticked' : 'matched'}>${cardId}>${toAccountId}`;
+    const paid = getPaidCents(cardId, toAccountId, carried.paidSince, input);
+    const cents = Math.max(
+      0,
+      Math.min(
+        byCard?.get(cardId) ?? carried.cents,
+        paid - (used.get(key) ?? 0),
+      ),
+    );
+    return { cardId, key, cents };
+  });
+  const paidOf = new Map(answered.map((row) => [row.cardId, row.cents]));
+  return {
+    carried: {
+      ...carried,
+      cents: byCard
+        ? carried.cents
+        : Math.max(0, carried.cents - sumCents(answered)),
+      byCard:
+        byCard &&
+        new Map(
+          [...byCard].map(([cardId, cents]) => [
+            cardId,
+            cents - (paidOf.get(cardId) ?? 0),
+          ]),
+        ),
+    },
+    used: new Map([
+      ...used,
+      ...answered.map((row): [string, Cents] => [
+        row.key,
+        (used.get(row.key) ?? 0) + row.cents,
+      ]),
+    ]),
+  };
+}
 
 /** Moves a transfer's card money from where it left to where it went, and takes it off what each card still asks for. */
 function carryCardMoney(
@@ -480,7 +659,7 @@ export function applyMovedMoney(
   input: MovedMoneyInput,
 ): AccountShares {
   const paired = getPaired(input);
-  const ticked = getTicked(input);
+  const ticked = getTicked(input, paired);
   const toSides = (move: {
     id: string;
     fromAccountId: string | null;
@@ -536,12 +715,13 @@ export function applyMovedMoney(
       toSides({ ...move, movedOn, outOn: movedOn, from, to }),
     ),
   ];
-  // The shares limit what a matched transfer carries by the payer's balance, which may not hold all of a ticked one yet.
+  // The shares limit what a matched transfer carries by the payer's balance, which may not hold all of it yet. A ticked
+  // one carries what its note says, never the rest of the transfer.
   const matched: Carried[] = paired
     .filter(
       (pair) =>
-        pair.isComing ||
-        input.ticked.some(
+        pair.isComing &&
+        !input.ticked.some(
           (move) =>
             move.fromAccountId === pair.fromAccountId &&
             move.toAccountId === pair.toAccountId,
@@ -555,6 +735,7 @@ export function applyMovedMoney(
       cents: pair.cents,
       byCard: null,
       since: pair.movedOn,
+      paidSince: pair.movedOn,
     }));
   const isLastHop = (move: TickedMove) =>
     move.cardParts.every((part) =>
@@ -564,11 +745,24 @@ export function applyMovedMoney(
       ),
     );
   const sent: Carried[] = ticked
-    .flatMap(({ move, sentCents }) =>
-      sentCents > 0 && move.fromAccountId !== null && move.cardParts.length > 0
-        ? [{ move, sentCents, fromAccountId: move.fromAccountId }]
-        : [],
-    )
+    .flatMap(({ move, sentCents, leftOn, matchedOn }) => {
+      if (
+        sentCents === 0 ||
+        move.fromAccountId === null ||
+        move.cardParts.length === 0
+      ) {
+        return [];
+      }
+      const seen = [leftOn, matchedOn].flatMap((on) =>
+        on === null ? [] : [on],
+      );
+      // With nothing showing it leave, it may have been sent any day a transfer takes before the tick.
+      const sentOn =
+        seen.length > 0
+          ? Math.min(move.tickedOn, ...seen)
+          : Math.max(move.dayOn, move.tickedOn - PAIR_DAYS * DAY_MS);
+      return [{ move, sentCents, sentOn, fromAccountId: move.fromAccountId }];
+    })
     // Money reaches a middle account before it leaves it.
     .sort(
       (a, b) =>
@@ -576,7 +770,7 @@ export function applyMovedMoney(
         a.move.tickedOn - b.move.tickedOn ||
         a.move.id.localeCompare(b.move.id),
     )
-    .map(({ move, sentCents, fromAccountId }) => ({
+    .map(({ move, sentCents, sentOn, fromAccountId }) => ({
       id: move.id,
       fromAccountId,
       toAccountId: move.toAccountId,
@@ -584,11 +778,18 @@ export function applyMovedMoney(
       cents: sentCents,
       byCard: new Map(move.cardParts.map((part) => [part.cardId, part.cents])),
       since: move.dayOn,
+      paidSince: sentOn,
     }));
-  const laid = [...matched, ...sent].reduce<AccountShares>(
-    (next, move) => carryCardMoney(next, move, input),
-    shares,
-  );
+  const laid = [...matched, ...sent].reduce<{
+    shares: AccountShares;
+    used: ReadonlyMap<string, Cents>;
+  }>(
+    (next, move) => {
+      const { carried, used } = takePaid(move, next.used, input);
+      return { shares: carryCardMoney(next.shares, carried, input), used };
+    },
+    { shares, used: new Map() },
+  ).shares;
   return {
     ...laid,
     accounts: laid.accounts.map((share) => {

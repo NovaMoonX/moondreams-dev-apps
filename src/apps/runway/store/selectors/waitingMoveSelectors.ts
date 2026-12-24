@@ -18,6 +18,7 @@ import {
 } from '@apps/runway/engine/movedMoney';
 import { toTickRef } from '@apps/runway/engine/payTransfers';
 import { getCardName } from '@apps/runway/engine/cardNames';
+import { getNotedCardCents } from '@apps/runway/utils/cardMoveText';
 import { ACCOUNT_WORDS } from '@apps/runway/constants';
 import { selectAccountShares } from '@apps/runway/store/selectors/accountShareSelectors';
 import { selectAllPurchases } from '@apps/runway/store/selectors/emailSelectors';
@@ -111,9 +112,17 @@ const selectTickedMoves = createSelector(
             matchedCents: Math.min(cents, moved.get(id) ?? 0),
             tickedOn: note ? todayAsUtcDate(note.tickedAt) : entry.on,
             dayOn: entry.on,
-            cardParts: (hop?.parts ?? [])
-              .filter((part) => cards.some((card) => card.id === part.itemId))
-              .map((part) => ({ cardId: part.itemId, cents: part.cents })),
+            // What was ticked, so it never grows as the plan is worked again.
+            cardParts: cards.flatMap((card) => {
+              const held = note
+                ? getNotedCardCents(note.parts, getCardName(card, cards))
+                : (hop?.parts ?? []).reduce(
+                    (total, part) =>
+                      part.itemId === card.id ? total + part.cents : total,
+                    0,
+                  );
+              return held > 0 ? [{ cardId: card.id, cents: held }] : [];
+            }),
           },
         ];
       });
@@ -128,6 +137,7 @@ const selectAccountSharesMoved = createSelector(
     (state: RootState) => state.runway.accountBalances,
     selectAllPurchases,
     selectAllCards,
+    (state: RootState) => state.runway.moves,
     (state: RootState, today: number) =>
       selectLevel(state) === 'link' && selectIsLedgerReady(state)
         ? selectTickedMoves(state, today)
@@ -141,6 +151,7 @@ const selectAccountSharesMoved = createSelector(
     balances,
     purchases,
     cards,
+    moves,
     ticked,
     today,
   ): AccountShares =>
@@ -154,6 +165,20 @@ const selectAccountSharesMoved = createSelector(
           })),
           purchases,
           ticked,
+          recordedPayments: moves.flatMap((move) =>
+            move.kind === 'cardPayment' &&
+            move.refId !== null &&
+            !move.reversesMoveId &&
+            !moves.some((other) => other.reversesMoveId === move.id)
+              ? [
+                  {
+                    cardId: move.refId,
+                    cents: move.payload.amountCents,
+                    on: move.date,
+                  },
+                ]
+              : [],
+          ),
           cards: cards.map((card) => ({
             id: card.id,
             payFromId: resolvePayFromAccountId(card.payFromAccountId, accounts),

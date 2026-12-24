@@ -123,6 +123,12 @@ interface Totals {
   unmadeUnlinked: number;
   notCurrent: number;
   unmatchedParts: number;
+  spareMatched: number;
+  spareDiffered: number;
+  twinTyped: number;
+  twinSwapped: number;
+  twinDiffered: number;
+  unfiledSameAmount: number;
 }
 
 const noTotals = (): Totals => ({
@@ -143,6 +149,12 @@ const noTotals = (): Totals => ({
   unmadeUnlinked: 0,
   notCurrent: 0,
   unmatchedParts: 0,
+  spareMatched: 0,
+  spareDiffered: 0,
+  twinTyped: 0,
+  twinSwapped: 0,
+  twinDiffered: 0,
+  unfiledSameAmount: 0,
 });
 
 /**
@@ -156,13 +168,22 @@ function run(seed: number, isChain: boolean, totals: Totals) {
     b: next(3) > 0,
     c: next(3) > 0,
   };
-  const goals = Array.from({ length: 1 + next(3) }, (_, at) => ({
-    id: `goal${at}`,
-    keptIn: next(3) === 0 ? 'c' : 'b',
-    cents: 5_000 * (1 + next(12)),
-  }));
+  // Two moves of one amount out of one account, in one plan in four.
+  const twin = !isChain && next(4) === 0 ? 5_000 * (1 + next(12)) : null;
+  const goals =
+    twin === null
+      ? Array.from({ length: 1 + next(3) }, (_, at) => ({
+          id: `goal${at}`,
+          keptIn: next(3) === 0 ? 'c' : 'b',
+          cents: 5_000 * (1 + next(12)),
+        }))
+      : ['b', 'c'].map((keptIn, at) => ({
+          id: `goal${at}`,
+          keptIn,
+          cents: twin,
+        }));
   const bill =
-    next(2) === 0
+    twin === null && next(2) === 0
       ? {
           id: 'rent',
           keptIn: isChain ? 'c' : 'b',
@@ -217,7 +238,114 @@ function run(seed: number, isChain: boolean, totals: Totals) {
   let sent: Sent[] = [];
   let ticks: Tick[] = [];
   let cardAt: Record<string, number> = { a: charge, b: 0, c: 0 };
+  let owed = charge;
+  /** Charges made during the month, card payments, and the other money in and out of each account. */
+  let ledger: SharePurchase[] = [];
+  let recorded: { cardId: string; cents: number; on: number }[] = [];
+  let other: {
+    id: string;
+    on: number;
+    accountId: string;
+    cents: number;
+    kind: string;
+  }[] = [];
   const sameDayRetype = new Set<string>();
+
+  const bankLine = (id: string, on: number, fields: Record<string, unknown>) =>
+    ({
+      id,
+      date: payOn + on * DAY,
+      source: 'link',
+      status: 'posted',
+      merchant: null,
+      bankName: null,
+      tickedDayKey: null,
+      lines: [],
+      paidByCardId: null,
+      pairKind: null,
+      pairedWithId: null,
+      incomeDayId: null,
+      billRef: null,
+      assignedBy: null,
+      createdAt: 1,
+      category: null,
+      ...fields,
+    }) as unknown as SharePurchase;
+
+  /** An ordinary month: a new card charge, a purchase or a paycheck, and the card paid from the account that pays it. */
+  let paidToday = false;
+  const live = (day: number) => {
+    if (day === 0) return;
+    if (charge > 0 && next(6) === 0) {
+      const cents = 1_000 * (1 + next(20));
+      owed += cents;
+      cardAt = { ...cardAt, a: cardAt.a + cents };
+      ledger = [
+        ...ledger,
+        bankLine(`charge${day}`, day, {
+          amountCents: cents,
+          accountId: null,
+          paidByCardId: 'v',
+          lines: [{ envelopeId: null, cents, via: 'chosen' }],
+        }),
+      ];
+    }
+    if (next(3) === 0) {
+      // Money on a typed account is only known once its balance is typed again.
+      const accountId =
+        ['a', 'b', 'c'].filter((id) => isBank[id])[next(3)] ?? 'a';
+      const amounts = sent.map((move) => move.cents);
+      const cents =
+        amounts.length > 0 && next(2) === 0
+          ? amounts[next(amounts.length)]
+          : 1_000 * (1 + next(30));
+      const kinds = ['filed', 'unfiled', 'filed', 'pay', 'paycheck'];
+      const kind = kinds[next(kinds.length)];
+      const signed = kind === 'pay' || kind === 'paycheck' ? -cents : cents;
+      if (isBank[accountId]) {
+        cash[accountId] -= signed;
+        other = [
+          ...other,
+          { id: `o${day}`, on: day, accountId, cents: signed, kind },
+        ];
+      }
+    }
+    const due = cardAt.b;
+    paidToday = false;
+    if (due > 0 && next(4) === 0) {
+      owed -= due;
+      cardAt = { ...cardAt, b: 0 };
+      cash.b -= due;
+      posted.b -= due;
+      if (isBank.b) {
+        ledger = [
+          ...ledger,
+          bankLine(`pay${day}`, day, {
+            amountCents: due,
+            accountId: 'b',
+            pairKind: 'cardPayment',
+            pairedWithId: `credit${day}`,
+            category: 'LOAN_PAYMENTS_CREDIT_CARD_PAYMENT',
+          }),
+          bankLine(`credit${day}`, day, {
+            amountCents: -due,
+            accountId: null,
+            paidByCardId: 'v',
+            pairKind: 'cardPayment',
+            pairedWithId: `pay${day}`,
+            category: 'LOAN_PAYMENTS_CREDIT_CARD_PAYMENT',
+          }),
+        ];
+      } else {
+        recorded = [
+          ...recorded,
+          { cardId: 'v', cents: due, on: payOn + day * DAY },
+        ];
+      }
+      // A person paying a card sees the balance it came from.
+      paidToday = true;
+    }
+  };
 
   const step = (day: number) => {
     // Money posts, then balances are read, then the person ticks.
@@ -232,6 +360,12 @@ function run(seed: number, isChain: boolean, totals: Totals) {
         lastPost[toAccountId] = day;
       }
     });
+    other
+      .filter((entry) => entry.on === day)
+      .forEach((entry) => {
+        posted[entry.accountId] -= entry.cents;
+        lastPost[entry.accountId] = day;
+      });
     if (day > 0) {
       ['a', 'b', 'c'].forEach((id) => {
         if (isBank[id] ? next(5) < 3 : next(4) === 0) {
@@ -276,7 +410,10 @@ function run(seed: number, isChain: boolean, totals: Totals) {
                 pairKind: null,
                 pairedWithId: null,
                 createdAt: 1,
-                category: null,
+                category: 'TRANSFER_OUT_ACCOUNT_TRANSFER',
+                incomeDayId: null,
+                billRef: null,
+                assignedBy: null,
               } as unknown as OpenPurchase,
             ]
           : [];
@@ -296,6 +433,33 @@ function run(seed: number, isChain: boolean, totals: Totals) {
         ? [{ out, into, kind: 'transfer' }]
         : [];
     });
+    const spending = other
+      .filter((entry) => entry.on <= day && isBank[entry.accountId])
+      .map((entry) =>
+        bankLine(entry.id, entry.on, {
+          accountId: entry.accountId,
+          amountCents: entry.cents,
+          ...(entry.kind === 'filed'
+            ? {
+                assignedBy: 'person',
+                category: 'FOOD_AND_DRINK',
+                lines: [
+                  { envelopeId: null, cents: entry.cents, via: 'chosen' },
+                ],
+              }
+            : entry.kind === 'unfiled'
+              ? { category: 'GENERAL_MERCHANDISE' }
+              : entry.kind === 'pay'
+                ? { incomeDayId: 'other', category: 'INCOME_WAGES' }
+                : { category: 'INCOME_WAGES' }),
+        }),
+      );
+    const everything = [
+      ...charges,
+      ...ledger,
+      ...spending,
+      ...(shown as unknown as SharePurchase[]),
+    ];
     const shares = getAccountShares({
       accounts,
       cashAccounts: accounts.map((entry) => ({
@@ -306,11 +470,11 @@ function run(seed: number, isChain: boolean, totals: Totals) {
       assignedByItem: Object.fromEntries(
         items.map((item) => [item.id, item.cents]),
       ),
-      reserveByCard: charge ? { v: charge } : {},
+      reserveByCard: charge ? { v: owed } : {},
       items: items.map(({ id, kind }) => ({ id, kind, isReleased: false })),
       horizonGoalIds: {},
       cards: charge ? [card] : [],
-      purchases: [...charges, ...(shown as unknown as SharePurchase[])],
+      purchases: everything,
       today,
     });
     const cardMoves = shares.cardNeeds.flatMap((need) =>
@@ -355,7 +519,7 @@ function run(seed: number, isChain: boolean, totals: Totals) {
         : {},
       accounts,
       allCards: charge ? [card] : [],
-      reserveByCard: charge ? { v: charge } : {},
+      reserveByCard: charge ? { v: owed } : {},
       level: 'link',
       versions: [
         version('payLine', 'pay', { name: 'Pay', accountId: 'a' }),
@@ -421,7 +585,8 @@ function run(seed: number, isChain: boolean, totals: Totals) {
         balanceOn: entry.balanceOn,
         isFromBank: isBank[entry.id],
       })),
-      purchases: [...(charges as unknown as OpenPurchase[]), ...shown],
+      purchases: everything as unknown as OpenPurchase[],
+      recordedPayments: recorded,
       ticked,
       cards: charge ? [{ id: 'v', payFromId: 'b' }] : [],
       today,
@@ -512,6 +677,61 @@ function run(seed: number, isChain: boolean, totals: Totals) {
         !isCurrent(tick.hop.fromAccountId!, tick) &&
         !isCurrent(tick.hop.toAccountId, tick),
     );
+    const isBehind =
+      isBank[id] &&
+      other.some(
+        (entry) =>
+          entry.accountId === id && entry.on > read[id].day && entry.on <= day,
+      );
+    if (isBehind) return 'notCurrent';
+    // The bank can't say which of two equal transfers out of one account a send was, with neither receiver linked.
+    const isTwin = made.some(
+      (tick) =>
+        !tick.isMade &&
+        ticks.some(
+          (t) =>
+            t !== tick &&
+            t.isMade &&
+            t.hop.cents === tick.hop.cents &&
+            t.hop.fromAccountId === tick.hop.fromAccountId &&
+            !isBank[t.hop.toAccountId] &&
+            !isBank[tick.hop.toAccountId] &&
+            (touches(t, id) || touches(tick, id)),
+        ),
+    );
+    if (isTwin) return 'twinTyped';
+    // Two equal transfers out of one account, one unsent or sent in parts: one send can answer for either.
+    const isSwappable = made.some(
+      (tick) =>
+        touches(tick, id) &&
+        ticks.some(
+          (t) =>
+            t !== tick &&
+            t.hop.cents === tick.hop.cents &&
+            t.hop.fromAccountId === tick.hop.fromAccountId &&
+            ([t, tick].some((x) => !x.isMade || movesOf(x).length > 1) ||
+              (!isBank[t.hop.toAccountId] && !isBank[tick.hop.toAccountId])),
+        ),
+    );
+    if (isSwappable) return 'twinSwapped';
+    // A purchase Runway has not filed, of the very amount, can pass for a transfer never sent.
+    const isLookalike = made.some(
+      (tick) =>
+        touches(tick, id) &&
+        other.some(
+          (entry) =>
+            entry.kind === 'unfiled' &&
+            [tick.hop, ...movesOf(tick)].some(
+              (move) => Math.abs(entry.cents) === move.cents,
+            ) &&
+            // It passes first only when it is dated no later than the send itself.
+            (!tick.isMade ||
+              movesOf(tick).every(
+                (move) => entry.on <= postedOn(move, entry.accountId),
+              )),
+        ),
+    );
+    if (isLookalike) return 'unfiledSameAmount';
     const isStale =
       isBank[id] &&
       lastPost[id] > read[id].day &&
@@ -545,10 +765,16 @@ function run(seed: number, isChain: boolean, totals: Totals) {
     return isUnmatched ? 'unmatchedParts' : null;
   };
 
-  const compare = (day: number, laid: AccountShares, plain: AccountShares) => {
+  const compare = (
+    day: number,
+    laid: AccountShares,
+    plain: AccountShares,
+    hops: readonly PayTransfer[],
+  ) => {
     assert.equal(laid.freeCents, plain.freeCents, `total: ${seed}`);
     const detail = () => ({
       day,
+      charge,
       isChain,
       isBank,
       read,
@@ -560,7 +786,7 @@ function run(seed: number, isChain: boolean, totals: Totals) {
         t.day,
         t.isMade,
         t.hop.cents,
-        t.hop.parts.map((p) => [p.itemId, p.cents]),
+        JSON.stringify(t.hop.parts.map((p) => [p.itemId, p.cents])),
       ]),
       sent: sent.map((m) => [
         m.hop.lineId,
@@ -572,7 +798,36 @@ function run(seed: number, isChain: boolean, totals: Totals) {
       ]),
     });
     const isDebug = process.env.DEBUG_SEED === `${seed}${isChain ? 'c' : ''}`;
-    const reasons = ['a', 'b', 'c'].map((id) => whyApart(day, id));
+    // The shares themselves hand a matched transfer's spare money to the card, whatever it was sent for.
+    const isSpare =
+      plain.accounts.some((entry) =>
+        entry.cardMoney.some((money) =>
+          money.parts.some((part) => part.kind === 'moved'),
+        ),
+      ) &&
+      plain.accounts.some(
+        (entry) =>
+          entry.cardMoney.reduce((sum, money) => sum + money.cents, 0) <
+          cardAt[entry.accountId],
+      );
+    const reasons = ['a', 'b', 'c'].map(
+      (id) => whyApart(day, id) ?? (isSpare ? 'spareMatched' : null),
+    );
+    const made = ticks.filter((tick) => tick.day <= day);
+    const tags = [
+      made.some((t) => !hops.some((h) => h.lineId === t.hop.lineId))
+        ? 'gone'
+        : '',
+      ledger.some((l) => l.id.startsWith('pay')) || recorded.length > 0
+        ? 'paid'
+        : '',
+      made.some((t) => !t.isMade) ? 'unmade' : '',
+      made.some((t) => hasCard(t)) ? 'card' : '',
+      made.some((t) => movesOf(t).length > 1) ? 'parts' : '',
+      made.some((t) => t.sentOn < t.day) ? 'early' : '',
+      made.some((t) => day <= t.day + WINDOW) ? 'recent' : '',
+      other.some((o) => o.kind === 'unfiled') ? 'unfiled' : '',
+    ].filter(Boolean);
     ['a', 'b', 'c'].forEach((id, index) => {
       const got = laid.accounts.find((entry) => entry.accountId === id)!;
       const placed =
@@ -585,10 +840,17 @@ function run(seed: number, isChain: boolean, totals: Totals) {
       if (reason !== null) {
         (totals[reason] as number) += 1;
         totals.windowDiffered += reason === 'window' && differs ? 1 : 0;
+        totals.twinDiffered += reason === 'twinSwapped' && differs ? 1 : 0;
+        totals.spareDiffered += reason === 'spareMatched' && differs ? 1 : 0;
         return;
       }
       totals.checks += 1;
       if (!differs) return;
+      if (process.env.FAILS) {
+        console.log(
+          `FAIL ${seed}${isChain ? 'c' : ''} ${day} ${id} ${tags.join('+')} d=${got.freeCents! - expected}`,
+        );
+      }
       totals.wrong += 1;
       totals.wrongSeeds.add(seed);
       totals.falseWarnings += got.freeCents! < 0 && expected >= 0 ? 1 : 0;
@@ -600,6 +862,17 @@ function run(seed: number, isChain: boolean, totals: Totals) {
           expected,
           moved: got.moved,
           card: got.cardMoney,
+          all: JSON.stringify(
+            laid.accounts.map((x) => [
+              x.accountId,
+              x.cardMoney.map((m) => [m.cents, m.parts]),
+            ]),
+          ),
+          ledger: JSON.stringify([
+            ledger.map((l) => [l.id, l.amountCents, (l.date - payOn) / DAY]),
+            other.map((o) => [o.kind, o.accountId, o.cents, o.on]),
+            owed,
+          ]),
           ...detail(),
         });
       }
@@ -618,6 +891,11 @@ function run(seed: number, isChain: boolean, totals: Totals) {
     // A later payday is still planned from the shares that can't see ticks.
     totals.laterPayday += sumAsked(plain) > unsent ? 1 : 0;
     if (asked === unsent) return;
+    if (process.env.FAILS) {
+      console.log(
+        `ASK ${seed}${isChain ? 'c' : ''} ${day} d=${asked - unsent}`,
+      );
+    }
     totals.wrongSeeds.add(seed);
     totals.askedAgain += asked > unsent ? 1 : 0;
     totals.notAsked += asked < unsent ? 1 : 0;
@@ -632,7 +910,8 @@ function run(seed: number, isChain: boolean, totals: Totals) {
       (tick) => tick.hop.toAccountId === hop.fromAccountId,
     );
     const day = Math.max(before?.day ?? 1, 1 + next(6));
-    const isMade = next(8) > 0;
+    // Money is sent onward only once it has reached the middle.
+    const isMade = next(8) > 0 && (before?.isMade ?? true);
     if (!isMade) return [...list, { hop, day, isMade, sentOn: LAST_DAY + 1 }];
     // Asked moves are made in their own order: onward only once the money reached the middle.
     const arrived = Math.max(
@@ -668,7 +947,13 @@ function run(seed: number, isChain: boolean, totals: Totals) {
   }, []);
 
   Array.from({ length: LAST_DAY + 1 }, (_, day) => day).forEach((day) => {
+    live(day);
     step(day);
+    if (paidToday) {
+      read.b = { cents: isBank.b ? posted.b : cash.b, day };
+      sameDayRetype.delete('b');
+      paidToday = false;
+    }
     ticks
       .filter((tick) => tick.isMade && tick.sentOn === day)
       .forEach(({ hop }) => {
@@ -704,8 +989,8 @@ function run(seed: number, isChain: boolean, totals: Totals) {
             read[id] = { cents: cash[id], day };
           });
       });
-    const { laid, plain } = view(day, false);
-    compare(day, laid!, plain!);
+    const { laid, plain, hops } = view(day, false);
+    compare(day, laid!, plain!, hops);
   });
 }
 
@@ -719,7 +1004,7 @@ console.log(
   `${totals.wrong} of ${totals.checks} account checks wrong (${totals.falseWarnings} false warnings, ${totals.hidden} hidden); card asks, ${totals.askChecks} checked: ${totals.askedAgain} asked again, ${totals.notAsked} not asked; ${totals.wrongSeeds.size} of ${SEEDS} seeds`,
 );
 console.log(
-  `apart: ${totals.window} in the 3-day window (${totals.windowDiffered} differed), ${totals.notTicked} sent and not ticked yet, ${totals.retypedSameDay} retyped the same day, ${totals.typedBeforeTick} typed between an unseen send and its tick, ${totals.unmadeUnlinked} never sent with neither side linked, ${totals.notCurrent} balances not current, ${totals.unmatchedParts} card money sent in unmatched parts; in ${totals.laterPayday} of the card ask checks a later payday's plan would still list sent money`,
+  `apart: ${totals.window} in the 3-day window (${totals.windowDiffered} differed), ${totals.notTicked} sent and not ticked yet, ${totals.retypedSameDay} retyped the same day, ${totals.typedBeforeTick} typed between an unseen send and its tick, ${totals.unmadeUnlinked} never sent with neither side linked, ${totals.notCurrent} balances not current, ${totals.unmatchedParts} card money sent in unmatched parts, ${totals.spareMatched} a matched transfer's spare taken for the card by the shares (${totals.spareDiffered} differed), ${totals.twinTyped} one of two equal transfers unsent with both receivers typed, ${totals.twinSwapped} otherwise near two equal transfers, one unsent, in parts or both typed (${totals.twinDiffered} differed), ${totals.unfiledSameAmount} an unfiled purchase of a never-sent amount; in ${totals.laterPayday} of the card ask checks a later payday's plan would still list sent money`,
 );
 assert.equal(
   totals.wrongSeeds.size,
