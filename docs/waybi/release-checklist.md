@@ -44,6 +44,13 @@ Each line names what to do and what should happen. A line that the Maestro flows
 
 - [ ] **Distances:** miles by default, kilometres when chosen in settings; close by, the smaller unit (feet, or metres in km mode). Minutes read "min", never a bare number or "m" (owner, Dec 22: "Is this 20 minutes or 20 miles? ... Design should've caught this").
 
+## Before 0.1.4 can go out
+
+0.1.4 goes to Play only on the owner's word. These come first:
+
+- [ ] **Required: Live keeps running with Waybi closed.** Today Live turns itself off about 10 minutes after Waybi is closed or put in the background. Close Waybi with Live on, leave the phone for 30 minutes, and the person watching still sees Live moving. A CI check covers it too (the Live lane's fix; the owner said 0.1.4 waits for it, Dec 23 10:17 PM ET).
+- [ ] **Target: the missing-permission banner, Physical activity included** ([#1759](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1759)). Deny location, then Physical activity: the map and **Sharing** each say what's missing and how to turn it on. If it isn't ready, the owner decides whether 0.1.4 waits for it.
+
 ## Added in 0.1.4
 
 - [ ] **Bottom tabs on your OnePlus 12 and on the Galaxy Fold 8, folded and unfolded:** **Map** and **Sharing** sit fully above the phone's buttons or gesture bar, with large text too (#1761).
