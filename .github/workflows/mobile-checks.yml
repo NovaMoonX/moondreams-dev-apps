@@ -87,6 +87,8 @@ jobs:
       - run: npm run -s where-line:check
       # A spot's stopped reasons are one list in the rules, the app and both trackers.
       - run: npm run stopped:check
+      # The tracking service gets its database only from FirebaseSetup, so test builds write to the emulator (#1817).
+      - run: npm run tracking-database:check
       # Debug details start closed: screens reach debug viewers only through DebugBlock's Details row or useShowError.
       - run: npm run debug:check
       # React Native Firebase is patched so a start-up race on the database emulator can't crash a development build.

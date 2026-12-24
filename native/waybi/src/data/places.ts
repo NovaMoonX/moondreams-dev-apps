@@ -1,4 +1,5 @@
 import {
+  get,
   getDatabase,
   onValue,
   push,
@@ -46,6 +47,13 @@ export const watchMyPlaces = (
   onChange: (places: OwnPlace[]) => void,
   onError: (error: Error) => void,
 ) => watch(`waybi/userPlaces/${uid}`, readOwnPlaces, onChange, onError);
+
+/** The signed-in person's own places as they are now, read once (for a write that must not miss a new one). */
+export async function readMyPlaces(uid: string): Promise<OwnPlace[]> {
+  await whenConnected();
+  const snapshot = await get(ref(getDatabase(), `waybi/userPlaces/${uid}`));
+  return readOwnPlaces(snapshot.val());
+}
 
 /** A circle's places; readable by its members only. */
 export const watchCirclePlaces = (
