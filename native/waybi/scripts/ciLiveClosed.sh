@@ -127,7 +127,10 @@ watch_live() {
   start=$(date +%s)
   while :; do
     for _ in 1 2 3 4; do feed; sleep 15; done
-    now=$(host_ms); at=$(stream_at); age=$(( (now - at) / 1000 ))
+    now=$(host_ms); at=$(stream_at)
+    # No Live record at all: Live was turned off and its record removed, as the old 10-minute lease did (#1818).
+    [ "$at" -gt 0 ] || fail "$stage, $(( ($(date +%s) - start) / 60 )) min: the Live record is gone, so Live was turned off."
+    age=$(( (now - at) / 1000 ))
     [ "$age" -gt "$worst" ] && worst=$age
     note "$stage, $(( ($(date +%s) - start) / 60 )) min: newest Live spot ${age} s old"
     [ "$age" -le 150 ] || fail "$stage: no Live spot for ${age} seconds (the newest is from $(date -u -d @$((at / 1000)) +%H:%M:%S) UTC)."
