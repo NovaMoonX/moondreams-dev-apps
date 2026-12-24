@@ -15,6 +15,7 @@ export function QuietAlertsRow({ uid }: { uid: string }) {
   const [on, setOn] = useState<boolean | null>(null);
   const showError = useShowError();
   const plum = String(useCSSVariable('--color-primary') ?? '');
+  const knob = String(useCSSVariable('--color-popover') ?? '');
   useEffect(
     () =>
       onValue(
@@ -46,6 +47,8 @@ export function QuietAlertsRow({ uid }: { uid: string }) {
         disabled={on === null}
         onValueChange={change}
         trackColor={{ true: plum }}
+        // Android's own knob is teal; ours matches the app's surfaces.
+        thumbColor={knob}
       />
     </View>
   );
