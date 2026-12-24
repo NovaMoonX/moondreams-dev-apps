@@ -28,6 +28,7 @@
     "stopped:check": "node scripts/checkStoppedReasons.js",
     "write-queue:check": "node scripts/checkNoQueuePurge.js",
     "pending:check": "node --experimental-strip-types --no-warnings scripts/checkPending.mjs",
+    "tracking-database:check": "node scripts/checkTrackingDatabase.js",
     "debug:check": "node scripts/checkDebugCollapsed.js",
     "database-emulator:check": "node scripts/patchRnfbDatabaseEmulator.js --check",
     "postinstall": "node scripts/patchRnfbDatabaseEmulator.js",

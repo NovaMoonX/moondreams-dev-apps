@@ -15,7 +15,6 @@ import com.google.android.gms.tasks.Task
 import com.google.android.gms.tasks.Tasks
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.database.DatabaseException
-import com.google.firebase.database.FirebaseDatabase
 import com.google.firebase.database.ServerValue
 import dev.moondreams.waybi.tracking.BatchUpload
 import dev.moondreams.waybi.tracking.SyncUrgency
@@ -66,6 +65,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : Worker(context, p
             counters.add("sync.held")
             return Result.success()
         }
+        FirebaseTarget.context = applicationContext
         val step = upload.run(uid) { nextBatch(uid) }
         return when (step) {
             BatchUpload.Step.Nothing -> Result.success()
@@ -126,7 +126,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : Worker(context, p
     private fun sendWaitingChoices(uid: String): Boolean {
         val picks = TrackingController.waitingChoices(uid)
         if (picks.isEmpty()) return true
-        val database = FirebaseDatabase.getInstance()
+        val database = FirebaseSetup.database(applicationContext)
         val left = picks.toMutableList()
         val now = System.currentTimeMillis()
         var answered = true
@@ -247,8 +247,12 @@ class SyncWorker(context: Context, params: WorkerParameters) : Worker(context, p
 
     /** The database, seen through the core's upload rules (BatchUpload). */
     private object FirebaseTarget : BatchUpload.Target<Task<Void>> {
+        /** Set by each run before it sends: FirebaseSetup gives the one database instance (the emulator in test builds). */
+        @Volatile
+        var context: Context? = null
+
         override fun send(updates: Map<String, Any>): Task<Void> =
-            FirebaseDatabase.getInstance().reference.updateChildren(updates)
+            FirebaseSetup.database(checkNotNull(context)).reference.updateChildren(updates)
 
         override fun await(handle: Task<Void>, timeoutMs: Long): BatchUpload.Outcome = try {
             Tasks.await(handle, timeoutMs, TimeUnit.MILLISECONDS)
