@@ -82,7 +82,7 @@ export default function LookFromScreen() {
               disabled={busy !== null}
               onPress={() => answer('yes')}
             >
-              Yes, for {LOOK_TIMES.LOOK_MIN} min
+              {`Yes, for ${LOOK_TIMES.LOOK_MIN} min`}
             </Button>
             <Button
               testID='look-no'

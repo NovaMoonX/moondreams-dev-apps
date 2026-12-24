@@ -85,6 +85,7 @@ jobs:
       - run: npm run live:check
       # What a viewer sees of a Live sharer: who is read, the Live label windows, slowed and paused, on a fixed clock.
       - run: npm run live-dot:check
+      - run: npm run button-labels:check
       # Look now: what the asker sees, which Looks keep a phone on Live, the push wake, and the server's times kept in step.
       - run: npm run -s look:check
       # A spot's stopped reasons are one list in the rules, the app and both trackers.

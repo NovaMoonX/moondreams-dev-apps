@@ -48,7 +48,8 @@ appId: dev.moondreams.waybi
     file: lib/40-look.js
     env:
       LOOKING: '1'
-- back
+# Opened by a link, the screen has nothing to go back to, so its Back button takes you home.
+- tapOn: Back
 - extendedWaitUntil:
     visible:
       id: tab-map
