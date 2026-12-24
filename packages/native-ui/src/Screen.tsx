@@ -1,9 +1,8 @@
-import { createContext, type ReactNode, useCallback, useContext, useMemo, useRef, useState } from 'react';
-import { type LayoutChangeEvent, StyleSheet, View } from 'react-native';
+import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { type LayoutChangeEvent, StyleSheet, useWindowDimensions, View } from 'react-native';
 import {
   KeyboardAvoidingView,
   KeyboardAwareScrollView,
-  type KeyboardAwareScrollViewRef,
   KeyboardController,
   KeyboardEvents,
 } from 'react-native-keyboard-controller';
@@ -32,9 +31,27 @@ export type ScreenProps = {
 export function Screen({ children, scroll = true, footer, className, inTabs = false }: ScreenProps) {
   const insets = useSafeAreaInsets();
   const [footerHeight, setFooterHeight] = useState(0);
-  const scrollRef = useRef<KeyboardAwareScrollViewRef>(null);
-  const scrollTo = useCallback((y: number) => scrollRef.current?.scrollTo({ y: Math.max(0, y), animated: true }), []);
-  const scrollValue = useMemo(() => ({ scrollTo: scroll ? scrollTo : null }), [scroll, scrollTo]);
+  const { height: windowHeight } = useWindowDimensions();
+  // While a field is being brought to the top, the gap the keyboard library keeps under the focused field grows
+  // until the field sits at the top. The library does the scrolling itself (a change of `bottomOffset` makes it
+  // check again), so it never fights a scroll of ours, and the gap goes back right after, so later typing or the
+  // person's own scrolling isn't pulled back.
+  const [raisedOffset, setRaisedOffset] = useState<number | null>(null);
+  const lowerTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => clearTimeout(lowerTimer.current ?? undefined), []);
+  const baseOffset = (footer ? footerHeight : 0) + FOOTER_GAP;
+  const raise = useCallback(
+    (fieldHeight: number) => {
+      const visible = windowHeight - KeyboardController.state().height;
+      const offset = visible - (insets.top + TOP_ROOM + fieldHeight);
+      if (offset <= baseOffset) return;
+      setRaisedOffset(offset);
+      clearTimeout(lowerTimer.current ?? undefined);
+      lowerTimer.current = setTimeout(() => setRaisedOffset(null), LOWER_AFTER_MS);
+    },
+    [windowHeight, insets.top, baseOffset],
+  );
+  const scrollValue = useMemo(() => ({ raise: scroll ? raise : null }), [scroll, raise]);
   // With a footer, the content ends where the footer starts; without one, above the home indicator or the tab bar.
   const endPadding = footer ? footerHeight : inTabs ? 0 : insets.bottom;
   const sides = { paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right };
@@ -50,8 +67,7 @@ export function Screen({ children, scroll = true, footer, className, inTabs = fa
       <View className='flex-1 bg-background' style={sides}>
         {scroll ? (
           <KeyboardAwareScrollView
-            ref={scrollRef}
-            bottomOffset={(footer ? footerHeight : 0) + FOOTER_GAP}
+            bottomOffset={raisedOffset ?? baseOffset}
             keyboardShouldPersistTaps='handled'
             contentContainerStyle={styles.grow}
           >
@@ -68,10 +84,13 @@ export function Screen({ children, scroll = true, footer, className, inTabs = fa
   );
 }
 
-const ScreenScroll = createContext<{ scrollTo: ((y: number) => void) | null }>({ scrollTo: null });
+const ScreenScroll = createContext<{ raise: ((fieldHeight: number) => void) | null }>({ raise: null });
 
 /** Room left above a field brought to the top, so the row above it still peeks out. */
 const TOP_ROOM = 12;
+
+/** How long the raised gap stays: long enough for the library's scroll to start, then back to normal. */
+const LOWER_AFTER_MS = 800;
 
 /**
  * For a field whose answers appear below it as the person types, such as a search with results under it. The screen
@@ -83,25 +102,25 @@ const TOP_ROOM = 12;
  * `scroll={false}`.
  */
 export function useBringToTop() {
-  const { scrollTo } = useContext(ScreenScroll);
-  const top = useRef<number | null>(null);
+  const { raise } = useContext(ScreenScroll);
+  const height = useRef<number | null>(null);
   const onLayout = useCallback((event: LayoutChangeEvent) => {
-    top.current = event.nativeEvent.layout.y;
+    height.current = event.nativeEvent.layout.height;
   }, []);
   const bringToTop = useCallback(() => {
     const go = () => {
-      if (scrollTo && top.current !== null) scrollTo(top.current - TOP_ROOM);
+      if (raise && height.current !== null) raise(height.current);
     };
-    // Before the keyboard is up the screen has no room below to scroll into, so wait for it. The keyboard
+    // Before the keyboard is up there's no keyboard height to measure against, so wait for it. The keyboard
     // library's own events, not React Native's Keyboard: with the library handling the keyboard on Android, React
-    // Native's events can stay silent, and the first try on CI's phone never scrolled.
+    // Native's events can stay silent.
     if (KeyboardController.isVisible()) return go();
     const shown = KeyboardEvents.addListener('keyboardDidShow', () => {
       shown.remove();
       go();
     });
     setTimeout(() => shown.remove(), 2000);
-  }, [scrollTo]);
+  }, [raise]);
   return { onLayout, bringToTop };
 }
 

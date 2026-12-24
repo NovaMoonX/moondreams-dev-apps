@@ -54,9 +54,24 @@ appId: dev.moondreams.waybi
     visible: Add a place
     timeout: 3000
 - takeScreenshot: 03-scrolled-up
-# By id: with three-button navigation, Android's own Back button is also called "Back".
+# By id: with three-button navigation, Android's own Back button is also called "Back". On the three-button phone
+# the first tap has once only closed the keyboard; if it does again, the flow takes a second-tap-back picture (listed
+# on the PR, so it is checked on a phone) and taps once more, the way a person would.
 - tapOn:
     id: back
+- extendedWaitUntil:
+    visible:
+      id: add-place
+    timeout: 8000
+    optional: true
+- runFlow:
+    when:
+      notVisible:
+        id: add-place
+    commands:
+      - takeScreenshot: second-tap-back
+      - tapOn:
+          id: back
 - extendedWaitUntil:
     visible:
       id: add-place
