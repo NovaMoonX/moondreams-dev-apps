@@ -2,6 +2,7 @@
 // yet, as at the end of a break, must not end the read for good or show an error. Runs on a fake clock with Node's
 // type stripping. Run: npm run -s map-reads:check
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 
 import { RETRY_WAITS_MS, watchPatiently } from '../src/data/patientWatch.ts';
 
@@ -64,6 +65,15 @@ const cases = [
     h.runAll();
     assert.equal(h.log.starts, 1);
     assert.equal(h.log.gaveUp.length, 0);
+  }],
+  ['the map reads every circle, its people and their spots patiently', () => {
+    // Taken out of a circle while the map is up: its reads are refused a moment before the list of circles drops
+    // it, so a direct read showed "Couldn't load one of your circles" with nothing wrong (the map check's clean-up).
+    const map = readFileSync(new URL('../src/app/(tabs)/map.tsx', import.meta.url), 'utf8');
+    for (const read of ['watchCircleMeta', 'watchCircleMembers', 'watchLiveSpot']) {
+      const direct = map.split('\n').filter((line) => line.includes(`${read}(`) && !line.includes('onValue, onError'));
+      assert.deepEqual(direct, [], `${read} is read without watchPatiently`);
+    }
   }],
   ['the waits are 2, 5 and 15 seconds', () => assert.deepEqual([...RETRY_WAITS_MS], [2_000, 5_000, 15_000])],
 ];
