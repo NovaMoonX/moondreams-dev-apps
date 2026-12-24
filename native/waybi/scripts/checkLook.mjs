@@ -142,7 +142,8 @@ const cases = [
     'every notification the server sends opens somewhere in the app when tapped (owner, Dec 23)',
     () => {
       // Each `path:` in the server's Waybi pushes, with its ids made up. A new kind of notification fails here until
-      // pushTarget sends its tap somewhere.
+      // pushTarget sends its tap somewhere, and a path it opens as is must be a screen in src/app.
+      const waiting = [];
       const dir = new URL('../../../functions/src/apps/waybi/', import.meta.url);
       const paths = readdirSync(dir)
         .filter((file) => file.endsWith('.ts'))
@@ -153,11 +154,17 @@ const cases = [
         );
       assert.ok(paths.length >= 5, `found only ${paths.length} notification paths`);
       for (const path of paths) {
-        assert.ok(pushTarget(path) !== null, `a tap on a notification for ${path} opens nothing`);
+        if (waiting.some((w) => w.test(path))) continue;
+        const target = pushTarget(path);
+        assert.ok(target !== null, `a tap on a notification for ${path} opens nothing`);
+        if (typeof target === 'string') {
+          const folder = target.slice(0, target.lastIndexOf('/'));
+          const files = readdirSync(new URL(`../src/app${folder}/`, import.meta.url));
+          assert.ok(files.includes('[uid].tsx'), `no screen in src/app for ${path}`);
+        }
       }
       assert.deepEqual(pushTarget('/person/abc123'), { pathname: '/(tabs)/map', params: { focus: 'abc123' } });
-      // Until its answer screen lands (#1808), a check-in ask opens the map on whoever asked.
-      assert.deepEqual(pushTarget('/check-in/abc123'), { pathname: '/(tabs)/map', params: { focus: 'abc123' } });
+      assert.equal(pushTarget('/check-in/abc123'), '/check-in/abc123');
       assert.equal(pushTarget('/look/from/abc123'), '/look/from/abc123');
       assert.equal(pushTarget('https://example.com'), null);
     },
