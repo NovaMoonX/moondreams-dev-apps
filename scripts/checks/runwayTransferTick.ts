@@ -9,7 +9,10 @@ import {
   type SharePurchase,
 } from '../../src/apps/runway/engine/accountShares.ts';
 import { getHolderClaimedIds } from '../../src/apps/runway/engine/holderMoves.ts';
-import { splitPassing } from '../../src/apps/runway/utils/accountContents.ts';
+import {
+  getToMoveCents,
+  splitPassing,
+} from '../../src/apps/runway/utils/accountContents.ts';
 import {
   getDoneLines,
   getMatchedLine,
@@ -956,16 +959,17 @@ const sumCents = (list: readonly { cents: number }[]) =>
 function checkWaiting(
   goals: readonly { id: string; keptIn: string; cents: number }[],
   balances: Readonly<Record<string, number>>,
-  getMoved: (cents: number) => number,
+  getMoved: (cents: number, toAccountId: string) => number,
   tag: string,
+  card?: { toId: string; cents: number },
 ) {
   const accounts = ['a', 'c', 'b'].map((id) => ({
     ...account(id, id !== 'a'),
     balanceCents: balances[id],
-    balanceOn: payOn,
+    balanceOn: id === card?.toId ? payOn - DAY : payOn,
     holds: goals.filter((goal) => goal.keptIn === id).map((goal) => goal.id),
   }));
-  const hops = planOf(
+  const planned = planOf(
     { ...input, billPayments: {}, accounts },
     {
       split: {
@@ -978,6 +982,25 @@ function checkWaiting(
       } as unknown as Parameters<typeof getPaydayTransfers>[1]['split'],
     },
   ).transfers;
+  // A card payment the hop into its account also asks for, which no item's money on the source covers.
+  const hops = planned.map((hop) =>
+    hop.toAccountId !== card?.toId
+      ? hop
+      : {
+          ...hop,
+          cents: hop.cents + card.cents,
+          parts: [
+            ...hop.parts,
+            {
+              itemId: 'card',
+              name: 'card',
+              cents: card.cents,
+              dueOn: payOn + 5 * DAY,
+              finalAccountId: hop.toAccountId,
+            },
+          ],
+        },
+  );
   const shares = getAccountShares({
     accounts,
     cashAccounts: accounts.map((entry) => ({
@@ -1000,7 +1023,7 @@ function checkWaiting(
     today: payOn,
   });
   const rows = hops.map((hop) => {
-    const moved = getMoved(hop.cents);
+    const moved = getMoved(hop.cents, hop.toAccountId);
     const left = Math.max(0, hop.cents - moved);
     const listed =
       moved > 0 && left > 0 ? toLeftTransfer(hop, moved).transfer : hop;
@@ -1027,13 +1050,23 @@ function checkWaiting(
           ],
     ),
   );
+  const cardLeftOf = (list: typeof rows) =>
+    sumCents(
+      list.flatMap(({ open }) =>
+        (open?.parts ?? []).filter((part) => part.itemId === 'card'),
+      ),
+    );
+  const homeLeftOf = (list: typeof rows) =>
+    sumCents(list.map(({ open }) => ({ cents: open?.cents ?? 0 })));
   rows.forEach(({ hop, left, checklist, open }) => {
-    const shown = waiting.accounts
-      .find((share) => share.accountId === hop.toAccountId)
-      ?.waitingIn.reduce((sum, move) => sum + move.cents, 0);
     assert.equal(checklist, left, `checklist: ${tag}`);
     assert.equal(open?.cents ?? 0, left, `Home: ${tag}`);
-    assert.equal(shown, left, `account sheet, ${hop.toAccountId}: ${tag}`);
+    if (hop.toAccountId !== card?.toId) return;
+    assert.equal(
+      sumCents(open?.parts.filter((part) => part.itemId === 'card') ?? []),
+      Math.max(0, card.cents - (hop.cents - left)),
+      `dated stays are covered before onward parts: ${tag}`,
+    );
   });
   waiting.accounts.forEach((share) => {
     const x = share.accountId;
@@ -1041,38 +1074,66 @@ function checkWaiting(
       goals.some((goal) => goal.id === id && goal.keptIn === x);
     const split = splitPassing(share.waitingIn, share.waitingOut, x);
     const passing = split.passing.flatMap((entry) => entry.items);
-    const into = rows.find((row) => row.hop.toAccountId === x);
-    const outOf = rows.find((row) => row.hop.fromAccountId === x);
+    const into = rows.filter((row) => row.hop.toAccountId === x);
+    const outOf = rows.filter((row) => row.hop.fromAccountId === x);
+    const outHops = outOf.flatMap(({ open }) => (open === null ? [] : [open]));
+    const toMove = getToMoveCents(outHops, share.waitingOut, [
+      ...split.leaving,
+      ...passing,
+    ]);
+    assert.equal(toMove, homeLeftOf(outOf), `to move, ${x}: ${tag}`);
+    assert.equal(
+      sumCents(share.waitingOut) + cardLeftOf(outOf),
+      homeLeftOf(outOf),
+      `the rows add to it, ${x}: ${tag}`,
+    );
+    assert.equal(
+      sumCents(share.waitingIn),
+      homeLeftOf(into) - cardLeftOf(into),
+      `account sheet, coming into ${x}: ${tag}`,
+    );
     const onwardAsk = sumCents(
-      (into?.hop.parts ?? []).filter((part) => part.finalAccountId !== x),
+      into.flatMap(({ hop }) =>
+        hop.parts.filter((part) => part.finalAccountId !== x),
+      ),
     );
     const onwardLeft = sumCents(
-      (into?.open?.parts ?? []).filter((part) => part.finalAccountId !== x),
+      into.flatMap(({ open }) =>
+        (open?.parts ?? []).filter((part) => part.finalAccountId !== x),
+      ),
     );
     assert.equal(
       onwardLeft,
-      Math.max(0, onwardAsk - (into ? into.hop.cents - into.left : 0)),
-      `what was moved goes on before what stays, ${x}: ${tag}`,
+      into.reduce((total, { hop, left }) => {
+        const own = hop.parts.filter((part) => part.finalAccountId !== x);
+        const dated = x === card?.toId ? card.cents : 0;
+        return (
+          total +
+          Math.max(0, sumCents(own) - Math.max(0, hop.cents - left - dated))
+        );
+      }, 0),
+      `what was moved goes to dated stays, then on, ${x}: ${tag}`,
     );
+    assert.ok(onwardLeft <= onwardAsk, `never more goes on than asked: ${tag}`);
     assert.ok(
       passing.every((item) => !isKeptHere(item.id)),
       `only money kept elsewhere passes, ${x}: ${tag}`,
     );
     assert.equal(
       sumCents(split.arriving) + sumCents(passing),
-      into?.left ?? 0,
+      sumCents(share.waitingIn),
       `coming and passing are what is left to arrive, ${x}: ${tag}`,
     );
     assert.equal(
       sumCents(split.leaving) + sumCents(passing),
-      outOf?.left ?? 0,
+      sumCents(share.waitingOut),
       `waiting and passing are what is left to send on, ${x}: ${tag}`,
     );
     assert.ok(
       sumCents(passing) <= onwardLeft,
       `no more passes than arrives to go on, ${x}: ${tag}`,
     );
-    if (into === undefined || outOf === undefined) {
+    if (into.length === 0 || outOf.length === 0) {
       assert.equal(passing.length, 0, `an end stop passes nothing: ${tag}`);
     }
   });
@@ -1082,7 +1143,7 @@ function checkWaiting(
   );
   assert.equal(total, waiting.freeCents, `Free to Spend adds up: ${tag}`);
   assert.equal(waiting.freeCents, shares.freeCents, `and stays: ${tag}`);
-  return waiting;
+  return { ...waiting, rows };
 }
 
 const example = checkWaiting(
@@ -1105,19 +1166,20 @@ const cardAndOnward = getOpenTransfer(
     code: null,
     fromAccountId: 'a',
     toAccountId: 'b',
-    cents: 77_299,
+    cents: 87_299,
     byOn: null,
     isUnrouted: false,
     parts: [
-      ['card', 'b', 17_299],
+      ['savings', 'b', 10_000],
       ['groceries', 'w', 15_000],
       ['cushion', 'w', 15_000],
       ['vacation', 'w', 30_000],
+      ['card', 'b', 17_299],
     ].map(([itemId, finalAccountId, cents]) => ({
       itemId,
       name: itemId,
       cents,
-      dueOn: null,
+      dueOn: itemId === 'card' ? payOn + 5 * DAY : null,
       finalAccountId,
     })) as PayTransfer['parts'],
   },
@@ -1126,11 +1188,34 @@ const cardAndOnward = getOpenTransfer(
 assert.deepEqual(
   cardAndOnward?.parts.map((part) => [part.itemId, part.cents]),
   [
-    ['card', 17_299],
-    ['cushion', 5_000],
+    ['savings', 10_000],
+    ['groceries', 7_299],
+    ['cushion', 15_000],
     ['vacation', 30_000],
   ],
-  'a card payment is still to come while money for elsewhere has arrived',
+  'dated stays are covered before onward parts, and other stays after them',
+);
+const carded = checkWaiting(
+  [
+    { id: 'groceries', keptIn: 'b', cents: 15_000 },
+    { id: 'cushion', keptIn: 'b', cents: 15_000 },
+    { id: 'vacation', keptIn: 'b', cents: 30_000 },
+  ],
+  { a: 500_000, c: 65_000, b: 0 },
+  (_cents, toAccountId) => (toAccountId === 'c' ? 25_000 : 0),
+  'a card part in the hop, the stop balance dated before the pay',
+  { toId: 'c', cents: 17_299 },
+);
+assert.deepEqual(
+  carded.rows.map(({ hop, left }) => [
+    hop.fromAccountId,
+    hop.toAccountId,
+    left,
+  ]),
+  [
+    ['a', 'c', 52_299],
+    ['c', 'b', 60_000],
+  ],
 );
 ['b', 'c'].forEach((keptIn) =>
   checkWaiting(
@@ -1160,6 +1245,9 @@ Array.from({ length: 3000 }, (_, at) => at + 1).forEach((seed) => {
           ? Math.round((cents * share) / 10)
           : cents + 5_000 * next(2),
     `seed ${seed} kind ${kind}`,
+    next(2) === 0
+      ? undefined
+      : { toId: next(2) === 0 ? 'b' : 'c', cents: 100 * (1 + next(300)) },
   );
 });
 

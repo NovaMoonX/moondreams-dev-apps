@@ -31,6 +31,8 @@ export interface ContentsRow {
   kind: ContentsKind;
   /** A line under the name, for rows that say what their money is for. */
   detail?: string | null;
+  /** Why the row's amount is not the payday's, where the two differ. */
+  note?: string;
   /** The card a row's money is for. */
   card?: { id: string; issuer: string; linkId: string | null };
   /** What a card's money is made of, here or on its way here, adding up to `cents`. */
@@ -110,6 +112,17 @@ export interface PassingThrough {
   codes: string[];
   doors: WaitingMove['door'][];
 }
+
+/** An account sheet's "to move": its payday hops' own left, which Home shows, plus what other moves wait to send; with no hop, what its rows list. */
+export const getToMoveCents = (
+  hops: readonly { cents: number }[],
+  waitingOut: readonly WaitingMove[],
+  rows: readonly { cents: number }[],
+) =>
+  (hops.length === 0
+    ? rows
+    : [...hops, ...waitingOut.filter((move) => move.door.kind !== 'payday')]
+  ).reduce((sum, entry) => sum + entry.cents, 0);
 
 /** Money that arrives and leaves again for the same thing, taken out of both lists as one passing row, so the two never add to more than the account holds. */
 export const splitPassing = (

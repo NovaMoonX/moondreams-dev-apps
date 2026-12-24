@@ -496,6 +496,11 @@ function AccountContentsView({
                 </MaskedText>
               </span>
             )}
+            {row.note && (
+              <span className='text-muted-foreground block'>
+                <MaskedText>{row.note}</MaskedText>
+              </span>
+            )}
             {row.detail && (
               <span className='text-muted-foreground line-clamp-3 min-[360px]:line-clamp-2'>
                 {row.detail}

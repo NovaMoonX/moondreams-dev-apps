@@ -120,7 +120,7 @@ export function toLeftTransfer(transfer: PayTransfer, moved: Cents) {
 
 /**
  * A transfer as it still has to be made, for Home and the account sheets; null once it has all moved. What was moved
- * covers the parts that go on from the account it lands in before those that stay there, such as a card's payment.
+ * covers what stays there with a day to be paid by, then what goes on to another account, then the rest.
  */
 export function getOpenTransfer(
   transfer: PayTransfer,
@@ -132,24 +132,25 @@ export function getOpenTransfer(
   const asks = transfer.parts.filter(
     (part) => part.itemId !== MOVED_EXTRA_PART_ID,
   );
-  const goesOn = (part: TransferPart) =>
-    part.finalAccountId !== transfer.toAccountId;
-  const { cuts } = [
-    ...asks.filter(goesOn),
-    ...asks.filter((part) => !goesOn(part)),
-  ].reduce<{ skip: Cents; cuts: Map<TransferPart, Cents> }>(
-    (state, part) => {
-      const cut = Math.min(state.skip, part.cents);
-      return { skip: state.skip - cut, cuts: state.cuts.set(part, cut) };
-    },
-    {
-      skip: Math.max(
-        0,
-        asks.reduce((sum, part) => sum + part.cents, 0) - cents,
-      ),
-      cuts: new Map(),
-    },
-  );
+  const rankOf = (part: TransferPart) => {
+    if (part.finalAccountId !== transfer.toAccountId) return 1;
+    return part.dueOn === null ? 2 : 0;
+  };
+  const { cuts } = [...asks]
+    .sort((a, b) => rankOf(a) - rankOf(b))
+    .reduce<{ skip: Cents; cuts: Map<TransferPart, Cents> }>(
+      (state, part) => {
+        const cut = Math.min(state.skip, part.cents);
+        return { skip: state.skip - cut, cuts: state.cuts.set(part, cut) };
+      },
+      {
+        skip: Math.max(
+          0,
+          asks.reduce((sum, part) => sum + part.cents, 0) - cents,
+        ),
+        cuts: new Map(),
+      },
+    );
   const parts = asks.flatMap((part) => {
     const left = part.cents - (cuts.get(part) ?? 0);
     return left > 0 ? [{ ...part, cents: left }] : [];

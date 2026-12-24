@@ -5542,6 +5542,7 @@ export const ACCOUNT_WORDS = {
   chipCardFrom: (card: string, from: string) => `${card}, from ${from}`,
   frontPassing: (amount: string) => `${amount} passing through`,
   frontToMove: (amount: string) => `${amount} to move`,
+  paydayAsks: (amount: string) => `The payday asks ${amount}`,
   waitingMovesTo: (name: string) => `Moves to ${name}`,
   whyWaiting:
     'Money here that is for something kept in another account, until you make the transfer.',
