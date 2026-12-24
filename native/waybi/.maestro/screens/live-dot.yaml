@@ -55,7 +55,8 @@ appId: dev.moondreams.waybi
     timeout: 5000
 
 # The list folded down, so Kai's pin is clear of it: still slowed, the pin carries its low-battery badge beside its ring.
-# Android draws pins as pictures outside what Maestro can read, so this picture is the check. Then the list goes back
+# Android draws pins as pictures outside what Maestro can read, so this picture is the check: the whole ring, halo and
+# badge show, never cut off at a square edge (each pin sits in a fixed 64pt box, npm run pin-box:check). Then the list goes back
 # to the middle (dragged to the top, and Back folds it there) for the theme switch.
 - swipe:
     start: 50%, 50%

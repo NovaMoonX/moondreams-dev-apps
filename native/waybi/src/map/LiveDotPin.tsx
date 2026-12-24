@@ -1,10 +1,20 @@
 import { ViewAnnotation } from '@maplibre/maplibre-react-native';
 import { type ReactElement, useEffect, useRef, useState } from 'react';
-import { Platform } from 'react-native';
+import { Platform, View } from 'react-native';
 
 import { GLIDE_FRAME_MS, glideAt, glideFrame, shouldGlide } from '@/live/liveDot';
 
 const FRAME_MS = Platform.OS === 'ios' ? GLIDE_FRAME_MS.ios : GLIDE_FRAME_MS.android;
+
+/**
+ * Every pin sits in the same fixed square, set in plain numbers rather than classes. Android draws a pin into the map
+ * as a picture of its box, taken when the box is first laid out; a Live pin's ring and halo (60pt across, PersonRow's
+ * `mapRing`) were sometimes cut off at a square edge when that picture was taken before the ring's padding applied.
+ * A box that never changes size can't be caught mid-layout. `npm run pin-box:check` keeps it larger than the biggest
+ * pin.
+ */
+export const PIN_BOX_PT = 64;
+const PIN_BOX = { width: PIN_BOX_PT, height: PIN_BOX_PT, alignItems: 'center', justifyContent: 'center' } as const;
 
 type Props = {
   id: string;
@@ -55,7 +65,9 @@ export function LiveDotPin({ id, lngLat, lookKey, onPress, children }: Props) {
 
   return (
     <ViewAnnotation key={lookKey} id={id} lngLat={shown} onPress={onPress}>
-      {children}
+      <View collapsable={false} style={PIN_BOX}>
+        {children}
+      </View>
     </ViewAnnotation>
   );
 }
