@@ -10,3 +10,13 @@ Most of the time their phone isn't letting Waybi check where it is. On their pho
 4. **Check their level for your circle.** At **Hidden** or **Arrive & leave**, they don't show a dot. They can change it on the circle's page.
 
 Then have them open Waybi once, so it can send where they are.
+
+## Why did someone's Live stop?
+
+Live keeps going when Waybi is closed, but a few things can stop it. When Live stops, you see the last spot Waybi got from them and how long ago it was, like "20 min ago". Waybi doesn't show a line yet that says Live has stopped, so that time is the best sign.
+
+- **No signal for a full day.** About once a day, their phone checks in to keep Live going. If it can't for a whole day, Live stops. It starts again when they open Waybi.
+- **Waybi was swiped away on an iPhone.** Live stays off until they open Waybi again. If the iPhone closed Waybi by itself, Live usually comes back once they move about a third of a mile.
+- **Android's battery limits.** If Waybi's battery use is set to **Restricted**, Android can stop Live. On their phone, open **Settings**, then **Apps**, then **Waybi**, then **Battery**, and pick **Unrestricted**. The words can be a little different on each phone.
+
+On an iPhone sitting still, Live can also show a spot that's a few minutes old instead of a few seconds.

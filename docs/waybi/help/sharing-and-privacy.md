@@ -25,3 +25,9 @@ Places you didn't add to a circle are always deleted.
 Changed your mind? Tap **Cancel deletion** on **Your account** any time in the 14 days.
 
 More on deleting your account: [Delete your account](https://apps.moondreams.dev/waybi/delete-account).
+
+## If I'm taken out of a circle, does my phone keep sharing with it?
+
+Nobody in that circle can see you once you're out. Waybi's database only lets people in a circle read what's shared with it.
+
+If Waybi was closed when it happened, your phone may keep sending Live for up to a day, until you next open Waybi. Nobody can see what it sends. It only uses some of your battery. Open Waybi and it stops right away.
