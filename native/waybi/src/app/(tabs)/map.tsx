@@ -5,6 +5,7 @@ import {
   Layer,
   type LayerSpecification,
   Map,
+  type MapRef,
   type StyleSpecification,
   ViewAnnotation,
 } from '@maplibre/maplibre-react-native';
@@ -38,6 +39,8 @@ import {
 } from '@/data/sharing';
 import { type LiveSpot, watchLiveSpot, watchServerTimeOffset } from '@/data/spots';
 import { useShowError } from '@/debug/DebugDetails';
+import { formatDistance } from '@/lib/units';
+import { useUnits } from '@/lib/useUnits';
 import { liveDetail, pinLook, readLiveDot, readsFor } from '@/live/liveDot';
 import { slowedExplainer, viewerPausedLine } from '@/live/liveCopy';
 import { cameraFrame, FRAME_START, framePadding, type FrameSpot, nextFrameStep } from '@/map/frame';
@@ -45,6 +48,8 @@ import { LiveDotPin } from '@/map/LiveDotPin';
 import { OpenInMapsSheet } from '@/map/OpenInMapsSheet';
 import { storeLabelLayer } from '@/map/storeLabels';
 import { useLiveRecords } from '@/map/useLiveRecords';
+import { useCirclePlaces, useFirstMapHint, useWhereNames, WHERE_LAYERS, type WhereAsk } from '@/map/useWhereNames';
+import { isMoving, type WhereAccess, whereLine } from '@/map/whereLine';
 import { useReceivedLog } from '@/tracking/useReceivedLog';
 import { Pip } from '@/art/WaybiArt';
 import { photoUri } from '@/photos/photoModel';
@@ -58,6 +63,8 @@ const TILES_URL = 'https://tiles.openfreemap.org/planet';
 const GLYPHS_URL = 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf';
 const COPYRIGHT_URL = 'https://www.openstreetmap.org/copyright';
 const PERSON_ZOOM = 15;
+/** The viewer's own spot among the names looked up, for their town; never a person's id, which has no colon. */
+const VIEWER_KEY = 'viewer:me';
 /** How long framing waits for a slow spot once the first has come in, before framing what it has. */
 const FRAME_WAIT_MS = 1500;
 /** The list folded down, at the canvas's height, and opened up; the map keeps its people above the first two. */
@@ -140,6 +147,31 @@ function mapLayers(c: MapColors): LayerSpecification[] {
           'text-size': 11,
         },
         paint: { 'text-color': c.label, 'text-halo-color': c.halo, 'text-halo-width': 1.5 },
+      },
+      // Read, never seen: the names the line under each person's name comes from (src/map/useWhereNames.ts). The map
+      // only answers a feature query for a layer it draws, so these draw at a sliver of opacity in the land colour.
+      {
+        id: WHERE_LAYERS.roads,
+        type: 'line',
+        source: 'openmaptiles',
+        'source-layer': 'transportation_name',
+        paint: { 'line-color': c.land, 'line-opacity': 0.01, 'line-width': 1 },
+      },
+      {
+        id: WHERE_LAYERS.spots,
+        type: 'circle',
+        source: 'openmaptiles',
+        'source-layer': 'poi',
+        minzoom: 14,
+        paint: { 'circle-color': c.land, 'circle-opacity': 0.01, 'circle-radius': 1 },
+      },
+      {
+        id: WHERE_LAYERS.towns,
+        type: 'circle',
+        source: 'openmaptiles',
+        'source-layer': 'place',
+        filter: ['in', ['get', 'class'], ['literal', ['city', 'town', 'village', 'hamlet']]],
+        paint: { 'circle-color': c.land, 'circle-opacity': 0.01, 'circle-radius': 1 },
       },
       {
         id: 'place-name',
@@ -343,8 +375,16 @@ type Person = {
   spotMs: number | null;
   loading: boolean;
   failed: boolean;
-  /** For someone sharing Live with the viewer: what they're doing, or why Live is slowed or paused. */
+  /** For someone sharing Live with the viewer: why Live is slowed or paused. */
   liveLine: string | null;
+  /** While **Live** shows and isn't paused: what they're doing ("On the move"), until their names are found. */
+  liveActivity: string | null;
+  /** How much of them this line may say (src/map/whereLine.ts). */
+  access: WhereAccess;
+  moving: boolean | null;
+  speedMps: number | null;
+  /** Where they are in words. */
+  where: string | null;
   slowed: boolean;
   /** When **Live** gives way to the spot's age. */
   liveUntilMs: number | null;
@@ -417,7 +457,9 @@ export default function MapHome() {
     serverOffset,
   );
 
-  const people: Person[] = others.map((member) => {
+  const units = useUnits();
+  const circlePlaces = useCirclePlaces(circle?.cid ?? null, inFront);
+  const unworded: Person[] = others.map((member) => {
     const read = readsSpot(member) ? reads[member.uid] : undefined;
     const liveRead = readsLive(member) ? liveReads[member.uid] : undefined;
     const dot = readsLive(member)
@@ -429,6 +471,9 @@ export default function MapHome() {
     const freshness = byAge !== 'break' && dot?.isLive ? 'live' : byAge;
     const onBreak = freshness === 'break';
     const sees = seesSpot(member) || seesLive(member);
+    const shows = memberShows(member, serverNow);
+    const access: WhereAccess =
+      shows === 'live' || shows === 'spot' || shows === 'goLive' ? 'street' : shows === 'places' ? 'places' : 'none';
     const pending = (seesSpot(member) && read === undefined) || (seesLive(member) && liveRead === undefined);
     return {
       member,
@@ -438,11 +483,48 @@ export default function MapHome() {
       spotMs: onBreak ? null : spotMs,
       loading: sees && spot === null && pending,
       failed: spot === null && !pending && ((read?.failed ?? false) || (liveRead?.failed ?? false)),
-      liveLine: dot && !onBreak ? liveDetail(dot, viewerPausedLine) : null,
+      liveLine: dot && !onBreak && dot.pause !== null ? liveDetail(dot, viewerPausedLine) : null,
+      liveActivity: dot && !onBreak && dot.pause === null ? liveDetail(dot, viewerPausedLine) : null,
+      access,
+      moving: dot?.moving ?? null,
+      speedMps: dot?.speedMps ?? null,
+      where: null,
       slowed: !onBreak && (dot?.slowed ?? false),
       liveUntilMs: onBreak ? null : (dot?.liveUntilMs ?? null),
     };
   });
+  // Where each person is in words, and the viewer's own town to word it from (#1791).
+  const [mapMoved, setMapMoved] = useState(0);
+  const mapRef = useRef<MapRef>(null);
+  const [mapSize, setMapSize] = useState({ width: 0, height: 0 });
+  const whereAsks: WhereAsk[] = [
+    ...(mySpot ? [{ key: VIEWER_KEY, spot: mySpot, moving: false }] : []),
+    ...unworded.flatMap((person) =>
+      person.spot && person.access === 'street'
+        ? [{ key: person.member.uid, spot: person.spot, moving: isMoving(person) }]
+        : [],
+    ),
+  ];
+  const whereNames = useWhereNames(whereAsks, mapRef, mapSize.width, mapSize.height, inFront, mapMoved);
+  const people: Person[] = unworded.map((person) => ({
+    ...person,
+    where:
+      whereLine({
+        access: person.access,
+        spot: person.spot,
+        freshness: person.freshness,
+        moving: person.moving,
+        speedMps: person.speedMps,
+        names: whereNames[person.member.uid] ?? null,
+        places: circlePlaces,
+        atPlaceName: null,
+        viewer: { spot: mySpot, town: whereNames[VIEWER_KEY]?.town ?? null },
+        waiting: person.liveActivity,
+        units,
+        distance: (meters) => formatDistance(meters, units),
+      }) ?? person.liveActivity,
+  }));
+  const showHint = useFirstMapHint(people.some((person) => person.spot !== null));
   const pinned = people.filter((person) => person.spot !== null);
   const mapsPerson = mapsFor === null ? null : (people.find((person) => person.member.uid === mapsFor.uid) ?? null);
 
@@ -613,8 +695,17 @@ export default function MapHome() {
 
   return (
     <Screen inTabs scroll={false} className='px-0'>
-      <View testID='map-screen' className='flex-1' onLayout={(event) => setAreaHeight(event.nativeEvent.layout.height)}>
+      <View
+        testID='map-screen'
+        className='flex-1'
+        onLayout={(event) => {
+          const { width, height } = event.nativeEvent.layout;
+          setAreaHeight(height);
+          setMapSize({ width, height });
+        }}
+      >
         <Map
+          ref={mapRef}
           style={StyleSheet.absoluteFill}
           mapStyle={style}
           logo={false}
@@ -624,6 +715,7 @@ export default function MapHome() {
           onRegionWillChange={(event) => {
             if (event.nativeEvent.userInteraction) touched.current = frameFor;
           }}
+          onRegionDidChange={() => setMapMoved((count) => count + 1)}
           onDidFinishLoadingStyle={() => setStyleLoads((count) => count + 1)}
         >
           <Camera ref={camera} initialViewState={{ center: [-98.5, 39.5], zoom: 2.5 }} />
@@ -758,6 +850,11 @@ export default function MapHome() {
                   </Text>
                   {hasCircle ? <Text className='font-sans text-muted-foreground text-sm'>{countLine}</Text> : null}
                 </Pressable>
+                {showHint ? (
+                  <Text testID='map-first-hint' className='font-sans text-muted-foreground pb-1 text-sm'>
+                    Tap someone to see them on the map.
+                  </Text>
+                ) : null}
                 {circles.failed && circles.list.length > 0 ? couldntLoad : null}
               </View>
             }
@@ -802,6 +899,7 @@ export default function MapHome() {
                 onPress={person.spot ? () => goTo(person.spot as LiveSpot) : undefined}
                 onOpenInMaps={person.spot ? () => setMapsFor({ uid: person.member.uid, isOpen: true }) : undefined}
                 liveLine={person.liveLine}
+                whereLine={person.where}
                 onExplainLive={person.slowed ? () => setExplainingSlowed(true) : undefined}
               />
             )}
