@@ -63,6 +63,8 @@ import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
 import { getBillCardName } from '@apps/runway/utils/cardText';
 import { describeDueDay } from '@apps/runway/utils/billText';
 import { useBillShorts } from '@apps/runway/hooks/useBillShorts';
+import CoverFromSheet from '@apps/runway/components/CoverFromSheet';
+import { useCoverPlaces } from '@apps/runway/hooks/useCoverMoves';
 import {
   describeLateShort,
   type BillShort,
@@ -90,6 +92,8 @@ interface DueBillRowProps {
   payment: BillPayment | null;
   /** What it is still short by its day, zero when it is covered. */
   shortCents: Cents;
+  /** What a cover would move in for it, zero when none can. */
+  coverCents: Cents;
   late: BillShort['late'];
   emoji: string | null;
   today: number;
@@ -118,6 +122,7 @@ function DueBillRow({
   due,
   payment,
   shortCents,
+  coverCents,
   late,
   emoji,
   today,
@@ -137,6 +142,8 @@ function DueBillRow({
   const { isHidden } = useValuesHidden();
   const [isAsking, setIsAsking] = useState(false);
   const sheetCardName = useBillCardName(due.billId, payment?.dueOn ?? null);
+  const hasSpare = useCoverPlaces(today, [due.billId]).length > 0;
+  const [covering, setCovering] = useState<Cents | null>(null);
 
   const undo = async (written: WrittenPaidMark) => {
     if (!user || isUndoing.current) return;
@@ -270,7 +277,25 @@ function DueBillRow({
         >
           {DUE_WORDS.markPaid}
         </Button>
+        {hasSpare && coverCents > 0 && (
+          <Button
+            type='button'
+            variant='tertiary'
+            size='sm'
+            className="text-primary! relative before:absolute before:-inset-x-1 before:-inset-y-1.5 before:content-['']"
+            aria-label={`${DUE_WORDS.cover}: ${name}`}
+            onClick={() => setCovering(coverCents)}
+          >
+            {DUE_WORDS.cover}
+          </Button>
+        )}
       </span>
+      {covering !== null && (
+        <CoverFromSheet
+          target={{ id: due.billId, name, cents: covering }}
+          onClose={() => setCovering(null)}
+        />
+      )}
       {late && (
         // Its own full-width line: beside the amount it would wrap on a phone.
         <p className='w-full px-3 pb-3 text-sm text-(--runway-warning-ink)'>
@@ -625,6 +650,7 @@ function DueBillsCard({
         due={entry}
         payment={paymentOf(entry)}
         shortCents={shortOf(entry)?.shortCents ?? 0}
+        coverCents={shortOf(entry)?.coverCents ?? 0}
         late={shortOf(entry)?.late ?? null}
         emoji={payload ? emojiOf(payload.emoji, payload.groupId) : null}
         today={today}

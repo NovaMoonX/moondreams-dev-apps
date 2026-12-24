@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
+import { join } from '@moondreamsdev/dreamer-ui/utils';
 import { CalendarX, ChevronRight, Undo2 } from 'lucide-react';
 
 import ModalFooterActions from '@/components/ModalFooterActions';
@@ -90,6 +91,7 @@ interface CoveredRow {
   key: string;
   name: string;
   detail: string;
+  isLate: boolean;
 }
 
 // The skipped page can open while the toast's Undo is still live: it takes the toast's place, money and all.
@@ -226,6 +228,8 @@ function NotArrivedView({
           : [...rows, row],
       [],
     );
+  const isLateDue = (id: string, dueOn: number) =>
+    dueOn < today && dueOn >= (billFacts.sinceByBill[id] ?? 0);
   const covered: CoveredRow[] =
     frozen?.covered ??
     [
@@ -236,9 +240,11 @@ function NotArrivedView({
     ].map(({ id, dueOn, coveredBy }) => ({
       key: `${id}_${dueOn}`,
       name: names.get(id)?.name ?? '',
+      isLate: coveredBy !== 'paid' && isLateDue(id, dueOn),
       detail: MISSED_PAY_WORDS.coveredBill(
         formatDateOrdinalUTC(dueOn),
         coveredBy,
+        coveredBy !== 'paid' && isLateDue(id, dueOn),
       ),
     }));
   const laterBills = [
@@ -389,7 +395,14 @@ function NotArrivedView({
                 <span className='block font-medium wrap-break-word'>
                   {row.name}
                 </span>
-                <span className='text-muted-foreground block'>
+                <span
+                  className={join(
+                    'block',
+                    row.isLate
+                      ? 'text-(--runway-warning-ink)'
+                      : 'text-muted-foreground',
+                  )}
+                >
                   {row.detail}
                 </span>
               </span>
@@ -519,7 +532,9 @@ function NotArrivedView({
       ) : (
         <div className='space-y-5 pb-5'>
           <p className='text-muted-foreground text-sm'>
-            {need === 0 && outOfReach.length === 0
+            {need === 0 &&
+            outOfReach.length === 0 &&
+            !covered.some((row) => row.isLate)
               ? MISSED_PAY_WORDS.allCovered(untilText, isSkipped)
               : MISSED_PAY_WORDS.lead(untilText, isSkipped)}
           </p>

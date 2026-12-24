@@ -528,6 +528,7 @@ export const HORIZON_WORDS = {
   needsPay: 'Pick the pay that carries it.',
   restOnePaySummary: (date: string) => `The ${date} pay`,
   effectNone: 'No pay moves.',
+  takeFromPaysNone: 'No pay moves: none comes before it’s due.',
   lineDue: (date: string) => `due\u00A0${date}`,
   lineBack: 'Back to Free to Spend',
   lineBackSheet: (cost: string, date: string) =>
@@ -1300,8 +1301,12 @@ export const MISSED_PAY_WORDS = {
   allCovered: (until: string | null, isSkipped: boolean) =>
     `${isSkipped ? 'Your bills are' : 'You’re'} covered ${until === null ? 'for now' : `until ${until}`}.`,
   covered: 'Already covered',
-  coveredBill: (due: string, by: 'paid' | 'free' | 'setAside') =>
-    `Due ${due} · ${{ paid: 'paid', free: 'Free to Spend covers it', setAside: 'set aside' }[by]}`,
+  coveredBill: (
+    due: string,
+    by: 'paid' | 'free' | 'setAside',
+    isLate: boolean,
+  ) =>
+    `${isLate ? 'Late, was due' : 'Due'} ${due} · ${{ paid: 'paid', free: 'Free to Spend covers it', setAside: 'set aside' }[by]}`,
   needs: (amount: string, until: string | null) =>
     until === null ? `Needs ${amount}` : `Needs ${amount} before ${until}`,
   due: (day: string) => `Due ${day}`,
@@ -1937,6 +1942,7 @@ export const DUE_WORDS = {
   alreadyPaid: (name: string) => `${name} was already marked paid`,
   stillDue: (count: number) => `${count} still due`,
   openBills: (name: string) => `Open ${name}`,
+  cover: 'Cover',
   undoOffline: (name: string) => `Couldn't undo. ${name} is still paid`,
   undoFailed: "Couldn't undo. Open the bill",
 } as const;

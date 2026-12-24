@@ -31,11 +31,8 @@ export function getUnpaidFromPay(
             payment.paid === null &&
             payment.dueOn >= (facts.sinceByBill[line.itemId] ?? 0),
         ),
-        isLate:
-          getOldestLate(line.itemId, {
-            ...facts,
-            payments: { [line.itemId]: ofPay },
-          }) !== null,
+        // Any late payment of the bill counts, as the pay's own page lists it.
+        isLate: getOldestLate(line.itemId, facts) !== null,
       };
     });
   return {

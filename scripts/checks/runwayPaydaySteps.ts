@@ -18,6 +18,7 @@ import {
   getRowShortCents,
   isGroupNote,
   isQuietBillRow,
+  omitCardedItems,
   omitCardedRows,
   withLateToDo,
   withPaydayStep,
@@ -321,6 +322,11 @@ assert.deepEqual(unpaidFrom([payment(day(3))]), {
   hasUnpaid: true,
   lateNames: [],
 });
+// A late payment left from before the pay still counts, as the pay's own page lists it.
+assert.deepEqual(unpaidFrom([payment(day(-20)), payment(day(3))]), {
+  hasUnpaid: true,
+  lateNames: ['Rent'],
+});
 assert.deepEqual(
   unpaidFrom([payment(day(-3), { paid: { paidOn: day(-3) } as never })]),
   { hasUnpaid: false, lateNames: [] },
@@ -414,6 +420,9 @@ assert.deepEqual(
 );
 assert.equal(omitCardedRows([cardRow('rent', day(-30))], carded).length, 0);
 assert.equal(omitCardedRows([cardRow('rent', day(1))], []).length, 1);
+// What the due card asked about isn't listed again with what's coming, even for its next payment.
+assert.equal(omitCardedItems([cardRow('rent', day(30))], carded).length, 0);
+assert.equal(omitCardedItems([cardRow('gas', day(30))], carded).length, 1);
 
 // No all-clear while a bill is late; with none, the line is as it was.
 const dueEntry = (billId: string, isOverdue: boolean) => ({

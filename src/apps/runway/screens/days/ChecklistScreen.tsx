@@ -79,6 +79,7 @@ import {
 import { useRecordedEmoji } from '@apps/runway/hooks/useItemEmoji';
 import {
   getPaydaySteps,
+  omitCardedItems,
   omitCardedRows,
   type CardedPayment,
   isQuietBillRow,
@@ -722,6 +723,16 @@ function ChecklistScreen({
       ...found.today,
       bills: omitCardedRows(found.today.bills, carded),
       costs: omitCardedRows(found.today.costs, carded),
+    },
+    comingUp: {
+      ...found.comingUp,
+      bills: omitCardedItems(found.comingUp.bills, carded),
+      costs: omitCardedItems(found.comingUp.costs, carded),
+    },
+    later: {
+      ...found.later,
+      bills: omitCardedItems(found.later.bills, carded),
+      costs: omitCardedItems(found.later.costs, carded),
     },
   };
   const dueCostRows = rows.today.costs;
