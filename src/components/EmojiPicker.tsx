@@ -94,10 +94,11 @@ const EMOJI = [
 interface EmojiPickerProps {
   value: string;
   onPick: (emoji: string) => void;
+  onRemove?: () => void;
 }
 
 /** Suggested emoji with a search, and a box that takes any emoji from the keyboard. It draws in place, so the host swaps it in and out. */
-function EmojiPicker({ value, onPick }: EmojiPickerProps) {
+function EmojiPicker({ value, onPick, onRemove }: EmojiPickerProps) {
   const [query, setQuery] = useState('');
   const needle = query.trim().toLowerCase();
   const matches = EMOJI.filter((entry) => entry.words.includes(needle));
@@ -108,6 +109,16 @@ function EmojiPicker({ value, onPick }: EmojiPickerProps) {
         onChange={setQuery}
         placeholder='Search emoji'
       />
+      {onRemove && value !== '' && (
+        <Button
+          type='button'
+          variant='tertiary'
+          className='text-muted-foreground min-h-10 w-full'
+          onClick={onRemove}
+        >
+          Remove emoji
+        </Button>
+      )}
       <div className='grid grid-cols-6 gap-2 sm:grid-cols-8'>
         {matches.map(({ emoji, words }) => (
           <Button

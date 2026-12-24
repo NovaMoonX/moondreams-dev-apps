@@ -176,7 +176,7 @@ A change that touches a journey is walked at every level it lists, in every stat
 1. Open today's pay.
 2. Go through it.
 3. Less came in than planned.
-4. Type what came in.
+4. Type what came in. Paid by the hour, type the hours worked.
 5. Continue.
 6. Fun money is picked for you. To split it yourself, open Set the amounts yourself.
 7. One slider for each Want and Free to Spend, starting from the suggestion. Tap an amount to type it. Fun money: $20.
@@ -277,6 +277,7 @@ A change that touches a journey is walked at every level it lists, in every stat
 7. How much reaches your bank. The range works itself out.
 8. Save. It starts today; Plan a change starts it later.
 9. Acme now reads as hourly, with its range.
+10. On payday, type the hours you worked. The amount fills in.
 
 ## `start-f` Start from your budget
 
@@ -342,7 +343,7 @@ A change that touches a journey is walked at every level it lists, in every stat
 1. Open today's pay.
 2. Go through it.
 3. Less came in than planned.
-4. Type what came in.
+4. Type what came in. Paid by the hour, type the hours worked.
 5. Continue.
 6. Fun money is picked for you, with its before and after. Everything else is your call.
 7. Now Fun money and Dining share the $40.

@@ -4705,7 +4705,9 @@ export const CHECKLIST_R3_WORDS = {
   markAllFailed: 'Those bills were not marked paid',
   needsConnection: 'No connection. Nothing was changed.',
   short: (amount: string) => `${amount} short`,
-  shortChoose: (amount: string) => `${amount} short · choose`,
+  /** A bill's line is one pay's part of a payment, so it says which figure is short. */
+  shortOfShare: (amount: string) => `${amount} short of this pay’s share`,
+  shortChoose: (short: string) => `${short} · choose`,
   shortNote: (name: string, amount: string) =>
     `${name} ${amount} short · choose first`,
   heldNote: (name: string, amount: string) =>
@@ -8178,6 +8180,20 @@ export const HOURLY_WORDS = {
   missing: 'Add how often, your rate and both hours',
   basis: (low: number, high: number, rate: string) =>
     `${low === high ? low : `${low} to ${high}`} hours a week at ${rate}`,
+};
+
+export const PAY_HOURS_WORDS = {
+  choice: 'Say it by',
+  hours: 'Hours worked',
+  amount: 'Amount',
+  field: {
+    weekly: 'Hours in this pay',
+    everyOtherWeek: 'Hours in this pay, two weeks',
+    twiceMonthly: 'Hours in this pay, half a month',
+    monthly: 'Hours in this pay, one month',
+  },
+  worked: (hours: number, rate: string, about: string, isHeld: boolean) =>
+    `${hours} ${hours === 1 ? 'hour' : 'hours'} at ${rate}, about ${about}${isHeld ? ' after what’s held back' : ''}`,
 };
 
 export const CHANGE_GIVES_WORDS = {

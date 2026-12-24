@@ -475,6 +475,7 @@ function PaydayWalk({ dayKey, onClose }: PaydayWalkProps) {
           stance={effectiveStance(planStance, placing.view.day.stanceOverride)}
           receivedCents={placing.pay.cents}
           isReceivedTyped={placing.isTyped}
+          receivedHours={kept?.dayKey === placing.pay.dayKey ? kept.hours : ''}
           arrivedOn={placing.pay.arrivedOn}
           onConfirmed={confirmStep}
           onClose={() => setPlacing(null)}

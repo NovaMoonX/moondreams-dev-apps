@@ -90,6 +90,7 @@ import { effectiveStance } from '@apps/runway/engine/stance';
 import {
   EMPTY_HOURS_DRAFT,
   isHoursDraft,
+  carryHourly,
   readHoursDraft,
   toHoursDraft,
   type HoursDraft,
@@ -542,12 +543,11 @@ function IncomeFormBody({
 
   const leaveHourly = () => {
     const range = readAmount(formData, false);
+    const isRange = range !== null && range.lowCents !== range.highCents;
     return set({
       frequency: 'once',
       isByHour: false,
-      ...(range
-        ? { amount: toAmountDraft(range, getStanceOverride(formData.amount)) }
-        : {}),
+      amount: carryHourly(formData.amount, range, isRange ? 'range' : 'exact'),
     });
   };
 
@@ -765,7 +765,11 @@ function IncomeFormBody({
                     ? { isByHour: true }
                     : {
                         isByHour: false,
-                        amount: { ...formData.amount, mode: kind },
+                        amount: carryHourly(
+                          formData.amount,
+                          isByHour ? amountRange : null,
+                          kind,
+                        ),
                       },
                 )
               }

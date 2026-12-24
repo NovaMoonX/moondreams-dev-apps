@@ -21,6 +21,7 @@ import {
   parseMoneyToCents,
 } from '@/utils/moneyUtils';
 import { MaskedText } from '@apps/runway/components/MaskedText';
+import PayHoursField from '@apps/runway/components/PayHoursField';
 import {
   CONFIRM_COVER_WORDS,
   CONFIRM_WORDS,
@@ -45,6 +46,7 @@ import {
 } from '@apps/runway/store/selectors/runwaySelectors';
 import type { Cents } from '@apps/runway/types';
 import { isOfflineFailure } from '@apps/runway/utils/offlineText';
+import { selectPayLineOn, toPayHours } from '@apps/runway/utils/payHours';
 import { formatRange } from '@apps/runway/utils/rangeText';
 import {
   createLedgerMemo,
@@ -67,6 +69,9 @@ export interface KeptAnswer {
   typed: string | null;
   arrivedOn: string;
   isDifferent: boolean;
+  hours: string;
+  /** The typed amount is the one the hours filled, so it stays behind the mask. */
+  isFromHours: boolean;
   error: string | null;
 }
 
@@ -107,6 +112,11 @@ function PayAnswer({
   const isVarying = day.amount.lowCents !== day.amount.highCents;
   const [isDifferent, setIsDifferent] = useState(kept?.isDifferent ?? false);
   const [typed, setTyped] = useState<string | null>(kept?.typed ?? null);
+  const [hours, setHours] = useState(kept?.hours ?? '');
+  const [isFromHours, setIsFromHours] = useState(kept?.isFromHours ?? false);
+  const payLine = useAppSelector((state) =>
+    selectPayLineOn(state, day.payLineId, day.on),
+  );
   const [arrivedOn, setArrivedOn] = useState(
     kept?.arrivedOn ?? toDateInputValue(today),
   );
@@ -114,13 +124,19 @@ function PayAnswer({
   const isAsking = isDifferent || isVarying || deposit !== null;
   const bankText =
     deposit === null ? '' : centsToInputValue(-deposit.amountCents);
-  const text = typed ?? bankText;
+  // A linked deposit wins over what the hours filled in.
+  const isHoursAmount = isFromHours && deposit === null;
+  const text = isFromHours && deposit !== null ? bankText : (typed ?? bankText);
   const arrivedCents = isAsking ? parseMoneyToCents(text) : draft.moneyCents;
   const hasAmount = arrivedCents !== null && arrivedCents > 0;
   const isLess = hasAmount && arrivedCents < draft.moneyCents;
   const isMore = hasAmount && arrivedCents > draft.moneyCents;
   // A figure filled in from the bank stays behind the mask; one that differs from the plan is never saved unseen.
-  const isMasked = isHidden && typed === null && deposit !== null;
+  const isMasked =
+    isHidden &&
+    (isHoursAmount
+      ? text !== ''
+      : deposit !== null && (typed === null || isFromHours));
   const isAwaitingReveal = isMasked && arrivedCents !== draft.moneyCents;
   const date = fromDateInputValue(arrivedOn) ?? null;
   const hasHolds = countUnresolvedHolds(draft) > 0;
@@ -171,7 +187,15 @@ function PayAnswer({
   const planCents = getPlanCents();
 
   const keep = (error: string | null = null) =>
-    onKeep({ dayKey: day.dayKey, typed, arrivedOn, isDifferent, error });
+    onKeep({
+      dayKey: day.dayKey,
+      typed,
+      arrivedOn,
+      isDifferent,
+      hours,
+      isFromHours,
+      error,
+    });
   const sendTo = (open: (pay: LightPay) => void) => {
     if (arrivedCents === null || date === null) return;
     keep();
@@ -231,6 +255,7 @@ function PayAnswer({
         describeDepositLinked(deposit, day.on, true),
       );
       setTyped(null);
+      setIsFromHours(false);
       addToast({ title: DEPOSIT_WORDS.unlinked, type: 'success' });
     } catch (unlinkError) {
       addToast({
@@ -324,23 +349,39 @@ function PayAnswer({
         {!isAsking && primaryButton}
         {isAsking ? (
           <div className='space-y-3'>
-            <AmountHero
-              label={PAYDAY_WORDS.howMuch}
-              value={isMasked ? '' : text}
-              emptyText={isMasked ? MASK : undefined}
-              onChange={setTyped}
-              focusOnOpen={isDifferent && typed === null}
-              disabled={isSaving}
-              hint={
-                deposit !== null ? (
-                  PAYDAY_WORDS.fromBank
-                ) : isVarying ? (
-                  <MaskedText>
-                    {PAYDAY_WORDS.usually(formatRange(day.amount))}
-                  </MaskedText>
-                ) : undefined
-              }
-            />
+            <PayHoursField
+              pay={deposit === null ? toPayHours(payLine) : null}
+              hours={hours}
+              onHours={(worked, amount) => {
+                setHours(worked);
+                setTyped(amount);
+                setIsFromHours(true);
+              }}
+              isDisabled={isSaving}
+            >
+              {(isByHours) => (
+                <AmountHero
+                  label={PAYDAY_WORDS.howMuch}
+                  value={isMasked ? '' : text}
+                  emptyText={isMasked ? MASK : undefined}
+                  onChange={(amount) => {
+                    setTyped(amount);
+                    setIsFromHours(false);
+                  }}
+                  focusOnOpen={isDifferent && typed === null && !isByHours}
+                  disabled={isSaving}
+                  hint={
+                    deposit !== null ? (
+                      PAYDAY_WORDS.fromBank
+                    ) : isVarying ? (
+                      <MaskedText>
+                        {PAYDAY_WORDS.usually(formatRange(day.amount))}
+                      </MaskedText>
+                    ) : undefined
+                  }
+                />
+              )}
+            </PayHoursField>
             {deposit !== null && (
               <div className='flex justify-center'>
                 <RevealChip onClick={() => void notThis()}>
@@ -368,7 +409,9 @@ function PayAnswer({
                   size='sm'
                   className='mt-2 min-h-10'
                   onClick={() =>
-                    sendTo((pay) => onPlace(pay, view, typed !== null))
+                    sendTo((pay) =>
+                      onPlace(pay, view, typed !== null && !isHoursAmount),
+                    )
                   }
                 >
                   {PAYDAY_WORDS.placeIt}

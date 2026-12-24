@@ -1,4 +1,5 @@
-import type { Hourly } from '@apps/runway/types';
+import type { Hourly, MoneyRange } from '@apps/runway/types';
+import { toAmountDraft, type AmountDraft } from '@apps/runway/utils/rangeInput';
 import { centsToInputValue, parseMoneyToCents } from '@/utils/moneyUtils';
 
 const MAX_HOURS = 168;
@@ -45,6 +46,16 @@ export const readHoursDraft = (draft: HoursDraft): Hourly | null => {
       }
     : null;
 };
+
+/** The typed amount after leaving "By the hour": what the hours made, shown the way now chosen. */
+export const carryHourly = (
+  draft: AmountDraft,
+  range: MoneyRange | null,
+  mode: AmountDraft['mode'],
+): AmountDraft =>
+  range === null
+    ? { ...draft, mode }
+    : { ...toAmountDraft(range, null), stance: draft.stance, mode };
 
 export const toHoursDraft = (hourly: Hourly): HoursDraft => ({
   rate: centsToInputValue(hourly.rateCents),

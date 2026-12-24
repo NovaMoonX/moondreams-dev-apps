@@ -147,7 +147,8 @@ export function EditPage({
   onDelete,
 }: EditPageProps) {
   const { isHidden, toggle } = useValuesHidden();
-  const [isLimitOpen, setIsLimitOpen] = useState(false);
+  // Only the switch closes it: emptying the box to retype the figure must not take the box away.
+  const [isLimitOpen, setIsLimitOpen] = useState(() => !!limit?.isSet);
   const isLimited = !!limit && (limit.isSet || isLimitOpen);
   const getRank = (id: string) => {
     const rank = order.indexOf(id);
@@ -223,6 +224,10 @@ export function EditPage({
           onEmoji(picked);
           onPicking(false);
         }}
+        onRemove={() => {
+          onEmoji('');
+          onPicking(false);
+        }}
       />
     );
   }
@@ -241,7 +246,11 @@ export function EditPage({
             aria-hidden='true'
             className='bg-accent flex h-16 w-16 items-center justify-center rounded-2xl text-4xl'
           >
-            {emoji || fallbackEmoji || '🙂'}
+            {emoji || fallbackEmoji || (
+              <span className='text-3xl font-semibold'>
+                {Array.from(name.trim())[0]?.toUpperCase()}
+              </span>
+            )}
           </span>
           <span className='bg-accent text-accent-foreground rounded-full px-3 py-1 text-sm font-medium'>
             {EDIT_PAGE_WORDS.change}
