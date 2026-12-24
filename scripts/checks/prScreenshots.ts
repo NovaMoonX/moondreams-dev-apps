@@ -95,36 +95,57 @@ function findProblems(section: string[]): string[] {
   return [...empty, ...cellProblems, ...linkProblems];
 }
 
-// GitHub answers 503 now and then when many images are fetched at once.
-async function fetchWithRetry(url: string, triesLeft = 2): Promise<Response> {
+const RETRY_WAITS_MS = [2_000, 5_000, 12_000, 25_000];
+const LANES = 6;
+
+// GitHub answers 503 or 429 for a while when many images are fetched at once.
+async function fetchWithRetry(
+  url: string,
+  waits = RETRY_WAITS_MS,
+): Promise<Response> {
   const response = await fetch(url, {
     redirect: 'follow',
     signal: AbortSignal.timeout(15_000),
+  }).catch((error: unknown) => {
+    if (waits.length === 0) throw error;
+    return null;
   });
-  if (response.status < 500 || triesLeft <= 1) return response;
-  await response.body?.cancel();
-  await new Promise((resolve) => setTimeout(resolve, 2_000));
-  return fetchWithRetry(url, triesLeft - 1);
+  const isBusy =
+    response === null || response.status === 429 || response.status >= 500;
+  if (response !== null && (!isBusy || waits.length === 0)) return response;
+  await response?.body?.cancel();
+  await new Promise((resolve) => setTimeout(resolve, waits[0]));
+  return fetchWithRetry(url, waits.slice(1));
+}
+
+async function findImageProblem(url: string): Promise<string | null> {
+  try {
+    const response = await fetchWithRetry(url);
+    await response.body?.cancel();
+    const type = response.headers.get('content-type') ?? '';
+    if (!response.ok)
+      return `An image does not load (${response.status}): ${url}`;
+    return type.startsWith('image/')
+      ? null
+      : `An image link is not an image (${type}): ${url}`;
+  } catch (error) {
+    return `An image could not be fetched (${error instanceof Error ? error.message : 'unknown'}): ${url}`;
+  }
 }
 
 async function findDeadImages(urls: string[]): Promise<string[]> {
-  const results = await Promise.all(
-    urls.map(async (url) => {
-      try {
-        const response = await fetchWithRetry(url);
-        await response.body?.cancel();
-        const type = response.headers.get('content-type') ?? '';
-        if (!response.ok)
-          return `An image does not load (${response.status}): ${url}`;
-        return type.startsWith('image/')
-          ? null
-          : `An image link is not an image (${type}): ${url}`;
-      } catch (error) {
-        return `An image could not be fetched (${error instanceof Error ? error.message : 'unknown'}): ${url}`;
-      }
-    }),
+  const lanes = Array.from({ length: LANES }, (_, lane) =>
+    urls.filter((_url, index) => index % LANES === lane),
   );
-  return results.filter((problem) => problem !== null);
+  const results = await Promise.all(
+    lanes.map((lane) =>
+      lane.reduce<Promise<(string | null)[]>>(
+        async (found, url) => [...(await found), await findImageProblem(url)],
+        Promise.resolve([]),
+      ),
+    ),
+  );
+  return results.flat().filter((problem) => problem !== null);
 }
 
 const section = readSection(readBody(process.argv.slice(2)));
