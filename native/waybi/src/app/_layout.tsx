@@ -114,6 +114,7 @@ function Routes() {
         <Stack.Screen name='onboarding/photo' />
         <Stack.Screen name='circles/index' />
         <Stack.Screen name='circles/[cid]' />
+        <Stack.Screen name='circles/[cid]/sees' />
         <Stack.Screen name='places/add' />
         {/* Leaving these asks Keep editing or Discard, so the iPhone's edge swipe can't skip the question. */}
         <Stack.Screen name='places/edit' options={{ gestureEnabled: false }} />
