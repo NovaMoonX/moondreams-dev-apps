@@ -14,6 +14,7 @@ import {
   LIVE_RENEW_MS,
   nextLookAtMs,
   planLiveCall,
+  TEST_LIVE_LEASE_MS,
 } from '../src/live/liveState.ts';
 import { sharerPausedLine, slowedExplainer, viewerPausedLine } from '../src/live/liveCopy.ts';
 
@@ -105,6 +106,12 @@ const cases = [
     // paused app by far more than a still evening (the service sends "still here" every minute without the app).
     assert.ok(LIVE_LEASE_MS >= 12 * HOUR, `a closed app keeps Live only ${LIVE_LEASE_MS / 60000} min`);
     assert.equal(nextLookAtMs(inputs({ myCircles: [circle('stream')] })), NOW + LIVE_RENEW_MS);
+  }],
+  ['a test build can pass a short lease, and a release keeps the day', () => {
+    const plan = planLiveCall(inputs({ myCircles: [circle('stream')], batteryPct: null }), TEST_LIVE_LEASE_MS);
+    assert.equal(plan.call.untilMs, NOW + TEST_LIVE_LEASE_MS);
+    assert.ok(TEST_LIVE_LEASE_MS > LIVE_RENEW_MS, 'an open app must renew the short lease before it ends');
+    assert.equal(planLiveCall(inputs({ myCircles: [circle('stream')], batteryPct: null })).call.untilMs, NOW + LIVE_LEASE_MS);
   }],
   ['the lease ends when a Go Live ends, and the app looks again then', () => {
     const end = NOW + 2 * 60 * 1000;

@@ -97,6 +97,13 @@ export function nextLiveChangeAtMs({
  * app). The app renews it whenever it runs, and changes made in the app reach tracking at once.
  */
 export const LIVE_LEASE_MS = 24 * 60 * 60 * 1000;
+/**
+ * The lease in an Android test build on the test database only (src/live/liveLease.ts): a few minutes, so the phone
+ * checks see the tracking service renew Live several times with Waybi closed, without moving the phone's clock.
+ * Longer than LIVE_RENEW_MS, so an open app still renews it in time. `npm run live-lease:check` fails a release
+ * build that could use it.
+ */
+export const TEST_LIVE_LEASE_MS = 5 * 60 * 1000;
 /** How often the app renews a lease that is still wanted. */
 export const LIVE_RENEW_MS = 4 * 60 * 1000;
 
@@ -111,10 +118,13 @@ export type LiveCall = {
  * itself (a break, a Go Live or a one-to-one share ending), or after LIVE_LEASE_MS, whichever is first. A timed Live
  * stops on time with Waybi closed; Live from a circle keeps going in the tracking service until the app says otherwise.
  */
-export function planLiveCall(inputs: LiveInputs): { state: LiveState; call: LiveCall } {
+export function planLiveCall(
+  inputs: LiveInputs,
+  leaseMs: number = LIVE_LEASE_MS,
+): { state: LiveState; call: LiveCall } {
   const state = readLiveState(inputs);
   const next = nextLiveChangeAtMs(inputs);
-  const lease = inputs.nowMs + LIVE_LEASE_MS;
+  const lease = inputs.nowMs + leaseMs;
   const untilMs = next === null ? lease : Math.min(next, lease);
   if (state.kind === 'off') return { state, call: { mode: 'OFF', untilMs: inputs.nowMs, pausedReason: null } };
   if (state.kind === 'slowed') return { state, call: { mode: 'SLOWED', untilMs, pausedReason: state.reason } };
