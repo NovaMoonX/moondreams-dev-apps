@@ -85,7 +85,6 @@
     "check:waybi-retention": "tsx scripts/checks/waybiRetention.ts",
     "check:waybi-retention-emulator": "firebase emulators:exec --only database --project demo-waybi-retention \"tsx scripts/checks/waybiRetentionEmulator.ts\"",
     "check:waybi-history": "tsx scripts/checks/waybiHistoryDays.ts",
-    "check:waybi-live-wanted": "tsx scripts/checks/waybiLiveWanted.ts",
     "check:rtdb-rules": "firebase emulators:exec --only database --project demo-rules-matrix \"python3 scripts/checks/rtdbRules.py\"",
     "check:gate-rules": "firebase emulators:exec --only auth,firestore --project demo-gate-rules \"python3 scripts/checks/gateRules.py\"",
     "check:app-config-rules": "firebase emulators:exec --only firestore --project demo-rules-matrix \"python3 scripts/checks/appConfigRules.py\"",
