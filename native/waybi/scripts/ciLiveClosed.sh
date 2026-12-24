@@ -156,18 +156,22 @@ for _ in $(seq 1 12); do
 done
 [ $(( ($(host_ms) - $(stream_at)) / 1000 )) -le 60 ] || fail "Live never started with Waybi open (no Live spot in 2 minutes)."
 note "Waybi open: Live spots arriving."
-diagnose
 
 # 2. Swiped away from recents. The service keeps running; the app's screens and their timers are gone.
-adb shell input keyevent KEYCODE_HOME; sleep 2
-adb shell input keyevent KEYCODE_APP_SWITCH; sleep 3
-adb exec-out screencap -p > "$OUT/live-closed-02-recents.png" 2>/dev/null || true
+# Recents can open with a tip over it ("Select text and images…") that takes the first swipe, so the swipe is tried up
+# to three times, from the middle of Waybi's card to the top, each time checking that Waybi's card is gone.
+in_recents() { adb shell dumpsys activity recents < /dev/null | grep -q "A=[0-9]*:$PKG"; }
 read -r W H < <(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1 | tr x ' ')
-adb shell input swipe $((W / 2)) $((H * 6 / 10)) $((W / 2)) $((H / 10)) 200; sleep 3
-adb shell input keyevent KEYCODE_HOME; sleep 2
-if adb shell dumpsys activity recents | grep -q "A=[0-9]*:$PKG"; then
-  fail "Waybi was still in recents after the swipe."
-fi
+for try in 1 2 3; do
+  adb shell input keyevent KEYCODE_HOME; sleep 2
+  adb shell input keyevent KEYCODE_APP_SWITCH; sleep 3
+  adb exec-out screencap -p > "$OUT/live-closed-02-recents-$try.png" 2>/dev/null || true
+  adb shell input swipe $((W / 2)) $((H * 45 / 100)) $((W / 2)) $((H * 3 / 100)) 350; sleep 3
+  adb shell input keyevent KEYCODE_HOME; sleep 2
+  in_recents || break
+  note "Waybi's card was still in recents after swipe $try."
+done
+in_recents && fail "Waybi was still in recents after three swipes."
 note "Waybi swiped away. Process: $(adb shell pidof $PKG | tr -d '\r' || echo none). Service: $(adb shell dumpsys activity services $PKG | grep -c TrackingService) running."
 adb exec-out screencap -p > "$OUT/live-closed-03-closed.png" 2>/dev/null || true
 watch_live 780 "Closed"
