@@ -2,10 +2,11 @@ import { useState } from 'react';
 import type { ReactNode } from 'react';
 import {
   ArrowDown,
+  ArrowDownLeft,
+  ArrowUpRight,
   ChevronRight,
   CircleHelp,
   Clock,
-  ArrowLeftRight,
   CreditCard,
   ListChecks,
 } from 'lucide-react';
@@ -18,6 +19,7 @@ import SearchInput from '@/components/SearchInput';
 import SegmentedBar from '@/components/SegmentedBar';
 import CodeChip from '@/components/CodeChip';
 import SensitiveValue from '@/components/SensitiveValue';
+import { useIsShortScreen } from '@/hooks/useIsShortScreen';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { useAppSelector } from '@/store';
 import { formatCents } from '@/utils/moneyUtils';
@@ -38,6 +40,7 @@ import {
   formatSigned,
   getBarCents,
   getContentsParts,
+  getOffBarSign,
   hasBreakdown,
   isOffBar,
   BELOW_ID,
@@ -61,6 +64,8 @@ const WHY: Record<ContentsKind, string> = {
   passing: ACCOUNT_WORDS.whyPassing,
   moved: ACCOUNT_WORDS.whyMoved,
 };
+
+const VERY_SHORT_SCREEN_MAX_HEIGHT = 499;
 
 const ROWS =
   'border-border divide-border bg-card divide-y overflow-hidden rounded-2xl border [&_button:focus-visible]:-outline-offset-2';
@@ -133,7 +138,7 @@ function RowMark({ row }: { row: ContentsRow }) {
   if (row.kind === 'moved') {
     return (
       <IconTile>
-        <ArrowLeftRight />
+        {row.moved?.isComing ? <ArrowDownLeft /> : <ArrowUpRight />}
       </IconTile>
     );
   }
@@ -165,14 +170,16 @@ function RowFrame({
   children: ReactNode;
 }) {
   return open === null ? (
-    <div className='flex min-h-14 items-center gap-3 px-3 py-2'>{children}</div>
+    <div className='flex min-h-14 items-center gap-3 px-3 py-2 max-[359px]:gap-2 max-[359px]:px-2'>
+      {children}
+    </div>
   ) : (
     <Button
       type='button'
       variant='tertiary'
       data-row-frame
       className={join(
-        'text-foreground! h-auto min-h-14 w-full items-center justify-start gap-3 rounded-none px-3! py-2 font-normal whitespace-normal',
+        'text-foreground! h-auto min-h-14 w-full items-center justify-start gap-3 rounded-none px-3! py-2 font-normal whitespace-normal max-[359px]:gap-2 max-[359px]:px-2!',
         !isTintedByParent && 'hover:bg-muted/60',
       )}
       onClick={open}
@@ -294,7 +301,7 @@ export function WorkedSum({
                   <RowFrame open={comingOpen}>
                     {arriving !== undefined && <RowMark row={arriving} />}
                     <span className='min-w-0 flex-1 text-left'>
-                      <span className='block text-sm font-medium break-words'>
+                      <span className='line-clamp-2 text-sm font-medium break-words'>
                         {arriving?.name ?? ACCOUNT_WORDS.sumComingIn}
                       </span>
                       <span className='text-muted-foreground block text-xs break-words'>
@@ -403,11 +410,15 @@ function AccountContentsView({
 }: AccountContentsViewProps) {
   const { isHidden, isScrambled } = useValuesHidden();
   const isUnscaled = isHidden || isScrambled;
+  const isVeryShort = useIsShortScreen(VERY_SHORT_SCREEN_MAX_HEIGHT);
   const [search, setSearch] = useState('');
   const [pickedId, setPickedId] = useState<string | null>(null);
   const opened = rows.find((row) => row.id === openedIds.at(-1)) ?? null;
   const entries = getContentsParts(rows, isUnscaled);
-  const selected = entries.find((entry) => entry.part.id === pickedId) ?? null;
+  // The bar is left out on a very short screen, so the rows are on screen.
+  const selected = isVeryShort
+    ? null
+    : (entries.find((entry) => entry.part.id === pickedId) ?? null);
   const searchKey = search.trim().toLocaleLowerCase();
   const ordered = isUnscaled ? rows : byBiggest(rows);
   const shown = (selected?.rows ?? ordered)
@@ -471,6 +482,7 @@ function AccountContentsView({
     );
   }
 
+  const hasOpeners = shown.some((row) => getOpener(row) !== null);
   const renderRow = (row: ContentsRow) => {
     const open = getOpener(row);
     const shownCents = isOffBar(row) ? row.cents : getBarCents(row);
@@ -492,7 +504,7 @@ function AccountContentsView({
               row.kind === 'unexplained' && 'text-muted-foreground',
             )}
           >
-            <span className='block font-medium'>{row.name}</span>
+            <span className='line-clamp-2 font-medium'>{row.name}</span>
             {row.kind === 'counted' && isCountedMixed && (
               <span className='text-muted-foreground block'>
                 {ACCOUNT_WORDS.countedHere}
@@ -522,9 +534,15 @@ function AccountContentsView({
               !isHidden && row.cents < 0 && 'text-destructive',
             )}
           >
-            <SensitiveValue>{formatSigned(shownCents)}</SensitiveValue>
+            <SensitiveValue>
+              {`${getOffBarSign(row)}${formatSigned(shownCents)}`}
+            </SensitiveValue>
           </span>
-          {open !== null && CHEVRON}
+          {open !== null
+            ? CHEVRON
+            : hasOpeners && (
+                <span className='size-4 shrink-0' aria-hidden='true' />
+              )}
         </RowFrame>
         {codesOf(row).length > 0 && (
           <div className='flex flex-wrap gap-2 pr-3 pb-2.5 pl-16'>
@@ -549,7 +567,7 @@ function AccountContentsView({
           {ACCOUNT_WORDS.noBalance}
         </p>
       )}
-      {entries.length > 0 && (
+      {entries.length > 0 && !isVeryShort && (
         <SegmentedBar
           parts={entries.map((entry) => entry.part)}
           selectedId={selected?.part.id ?? null}
@@ -575,6 +593,7 @@ function AccountContentsView({
               value={search}
               onChange={setSearch}
               placeholder={ACCOUNT_WORDS.contentsSearch}
+              isCompact={isVeryShort}
             />
           )}
           {shown.length === 0 ? (

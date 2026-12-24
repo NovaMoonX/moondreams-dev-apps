@@ -667,7 +667,7 @@ function AccountSheet({
   const [biggest] = [...moving].sort((a, b) => b.cents - a.cents);
   const getMovingDetail = () => {
     if (payHops.length > 0) {
-      const toNames = joinNames([
+      const toNames = ACCOUNT_WORDS.actNames([
         ...new Set(
           [
             ...payHops.map((hop) => hop.toAccountId),
@@ -677,18 +677,26 @@ function AccountSheet({
       ]);
       const names =
         payHops.length === 1 && otherCents === 0
-          ? joinNames([...new Set(payHops[0].parts.map((part) => part.name))])
+          ? ACCOUNT_WORDS.actNames([
+              ...new Set(payHops[0].parts.map((part) => part.name)),
+            ])
           : '';
       return [names, ACCOUNT_WORDS.actTo(toNames)].filter(Boolean).join(', ');
     }
     return moving.length === 1 && biggest.route && waitingRows.length > 0
       ? [
-          biggest.detail,
+          biggest.items
+            ? ACCOUNT_WORDS.actNames([
+                ...new Set(
+                  biggest.items.map((item) => item.name).filter(Boolean),
+                ),
+              ])
+            : biggest.detail,
           ACCOUNT_WORDS.actTo(accountNameOf(biggest.route.toAccountId)),
         ]
           .filter(Boolean)
           .join(', ')
-      : joinNames(moving.map((row) => row.chip ?? row.name));
+      : ACCOUNT_WORDS.actNames(moving.map((row) => row.chip ?? row.name));
   };
   const getOpenMoving = () => {
     if (movingCents === 0) return null;

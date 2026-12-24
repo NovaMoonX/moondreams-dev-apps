@@ -5,6 +5,7 @@ import type {
   CardMoneyPart,
   WaitingMove,
 } from '@apps/runway/engine/accountShares';
+import type { MovedMoney } from '@apps/runway/engine/movedMoney';
 import type { Cents, Level } from '@apps/runway/types';
 
 const MAX_PARTS = 6;
@@ -42,6 +43,13 @@ export interface ContentsRow {
   items?: readonly WaitingMove['items'][number][];
   chip?: string;
   code?: string | null;
+  moved?: {
+    fromAccountId: string;
+    toAccountId: string;
+    on: MovedMoney['movedOn'];
+    until: MovedMoney['until'];
+    isComing: boolean;
+  };
   route?: {
     fromAccountId: string;
     toAccountId: string;
@@ -62,7 +70,8 @@ export const hasBreakdown = (row: ContentsRow) =>
   row.kind === 'started' ||
   row.kind === 'waiting' ||
   row.kind === 'arriving' ||
-  row.kind === 'passing';
+  row.kind === 'passing' ||
+  row.kind === 'moved';
 
 /** What of a row's money is in the balance now. */
 export const getBarCents = (row: ContentsRow) => row.barCents ?? row.cents;
@@ -104,6 +113,14 @@ export const isOffBar = (row: ContentsRow) =>
     row.kind === 'arriving' ||
     row.kind === 'moved') &&
   getBarCents(row) === 0;
+
+/** The sign an amount listed outside the balance leads with: money coming in or going out. */
+export const getOffBarSign = (row: ContentsRow) => {
+  if (!isOffBar(row)) return '';
+  if (row.moved) return row.moved.isComing ? '+' : '−';
+  if (row.kind === 'arriving') return '+';
+  return row.kind === 'waiting' ? '−' : '';
+};
 
 export interface PassingThrough {
   fromAccountId: string;

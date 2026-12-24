@@ -5621,6 +5621,10 @@ export const ACCOUNT_WORDS = {
   update: 'Update',
   more: 'More',
   moveIt: 'Move it',
+  actNames: (names: readonly string[]) =>
+    names.length <= 2
+      ? joinNames(names)
+      : `${names[0]}, ${names[1]} and ${names.length - 2} more`,
   move: 'Move',
   moveIn: (amount: string) => `Move ${amount} in`,
   moveInSub: 'From another account',
@@ -5819,13 +5823,13 @@ export const ACCOUNT_WORDS = {
   notInBalanceYet: 'Not in this balance yet',
   movedFrom: (name: string) => `Moved from ${name}`,
   movedTo: (name: string) => `Moved to ${name}`,
+  movedShort: (day: string) => `Moved ${day} · not shown yet`,
+  movedOn: (day: string) => `Moved ${day}`,
+  movedRoute: (from: string, to: string) => `From ${from} to ${to}`,
   movedUntil: {
-    shown: (day: string) =>
-      `Moved ${day}. Counted until your bank shows it, for up to 3 days.`,
-    balance: (day: string) =>
-      `Moved ${day}. Counted until this balance catches up.`,
-    typed: (day: string) =>
-      `Moved ${day}. Counted until you enter a balance on a later day.`,
+    shown: 'Counted until your bank shows it, for up to 3 days.',
+    balance: 'Counted until this balance catches up.',
+    typed: 'Counted until you enter a balance on a later day.',
   },
   whyMoved:
     'Money you have already moved that this balance does not show yet. There is nothing left to do.',
