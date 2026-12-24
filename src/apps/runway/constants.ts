@@ -1210,10 +1210,26 @@ export const LIGHT_PAY_WORDS = {
       .join(' '),
   needs: (amount: string | null) =>
     `${amount ?? 'Some of it'} still needs a place.`,
+  placed: (amount: string | null) => `${amount ?? 'All of it'} has a place.`,
   spareCovers: (isMost: boolean) =>
     `Spare money covers ${isMost ? 'most' : 'part'} of it.`,
   essentialsWhole: 'Your essentials stay whole.',
   takesEssential: 'It has to take from something essential.',
+  usesEssential: 'This takes from your essentials.',
+  freeAlso: (names: readonly string[], amount: string | null) =>
+    `Free to Spend also puts ${amount ?? 'money'} into ${
+      names.length === 1
+        ? `${names[0]}, which is due soon.`
+        : `${names.length} bills due soon.`
+    }`,
+  freeGives: (names: readonly string[], amount: string | null) =>
+    `${
+      names.length === 1
+        ? `${names[0]} is due soon`
+        : `${names.length} bills are due soon`
+    }, so Free to Spend gives ${amount ?? 'some'} of ${
+      names.length === 1 ? 'its' : 'their'
+    } share.`,
   spare: 'What it had spare takes care of it. Nothing else changes.',
   suggested: 'We’d take it from',
   picked: 'Taking it from',
@@ -1360,6 +1376,12 @@ export const CORRECT_WORDS = {
   corrected: 'Corrected',
   before: 'Before',
   save: 'Correct this day',
+  givesBack: 'Gets back what the short pay took.',
+  keepInFree: 'Keep it in Free to Spend instead',
+  giveItBack: 'Give back what the short pay took',
+  saved: 'Day corrected',
+  undo: 'Undo',
+  undoFailed: 'This did not undo',
   note: 'Add a note',
   notePlaceholder: 'Why it changed',
   nothingChanged: 'Change an amount to continue.',
@@ -1713,7 +1735,7 @@ export const PAYDAY_WORDS = {
     step === 1 ? 'Next: today' : step === 2 ? 'Next: coming up' : 'Done',
   finishLater: 'Finish later',
   todayTitle: (count: number) => {
-    if (count === 0) return 'Nothing to do today';
+    if (count === 0) return 'Nothing left to do today';
     if (count === 1) return 'One thing to do today';
     return `${count === 2 ? 'Two' : count} things to do today`;
   },
@@ -2389,6 +2411,7 @@ export const HOME_CARD_WORDS = {
   overBack: 'Take some back',
   overBackEnvelopes: 'From an envelope',
   overBackGoals: 'From a goal',
+  overBackBills: 'From money set aside for a bill',
   coverLine: 'Cover it from Free to Spend',
   coverMore: (line: string, count: number) => `${line} · ${count} more to fix`,
   horizonEyebrow: 'Looking ahead',

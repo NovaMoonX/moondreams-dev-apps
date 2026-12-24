@@ -353,6 +353,13 @@ const asRaceMessage = (error: unknown, message: string) =>
     ? new DayChangedElsewhere(message)
     : error;
 
+/** The words for a day step refused because another device settled the day first; any other failure comes back as it was. */
+export const asDayStepRace = (error: unknown) =>
+  asRaceMessage(
+    error,
+    'This day was settled on another device. Nothing was changed.',
+  );
+
 const dayRef = (uid: string, dayId: string) =>
   doc(db, 'apps', 'runway', 'plans', uid, 'days', dayId);
 

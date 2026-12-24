@@ -12,7 +12,9 @@ import {
 } from '@apps/runway/store/selectors/runwaySelectors';
 import { usePayDays } from '@apps/runway/screens/days/payday/usePayDays';
 import {
+  countOpenTodos,
   getPaydaySteps,
+  isQuietBillRow,
   omitCardedRows,
   type CardedPayment,
   type PaydayContext,
@@ -50,17 +52,34 @@ export function useTodoCount(
   carded: readonly CardedPayment[],
 ) {
   const context = usePaydayContext(today);
-  return useAppSelector((state) =>
-    days.reduce((sum, day) => {
-      const todos = getDayTodos(state, context, day, nextPayOn);
-      return (
-        sum +
-        omitCardedRows(todos.bills, carded).length +
-        omitCardedRows(todos.costs, carded).length +
-        todos.hopIds.length
-      );
-    }, 0),
+  const getSum =
+    (count: (todos: ReturnType<typeof getDayTodos>) => number) =>
+    (state: RootState) =>
+      days.reduce((sum, day) => {
+        const todos = getDayTodos(state, context, day, nextPayOn);
+        return (
+          sum +
+          count({
+            ...todos,
+            bills: omitCardedRows(todos.bills, carded),
+            costs: omitCardedRows(todos.costs, carded),
+          })
+        );
+      }, 0);
+  const rows = useAppSelector(
+    getSum(
+      ({ bills, costs, hopIds }) => bills.length + costs.length + hopIds.length,
+    ),
   );
+  const open = useAppSelector(
+    getSum((todos) =>
+      countOpenTodos({
+        ...todos,
+        bills: todos.bills.filter((row) => !isQuietBillRow(row, today)),
+      }),
+    ),
+  );
+  return { rows, open };
 }
 
 /** How many of a pay's to-dos were never ticked once a later pay has come; 0 before then, and for a pay that can't be changed. */
@@ -75,13 +94,6 @@ export function useUntickedCount(day: ListedDay) {
       !selectIsDayCorrectable(state, day.dayKey)
     )
       return 0;
-    const todos = getDayTodos(state, context, day, nextPayOn);
-    return (
-      todos.bills.filter(({ line, payment }) =>
-        payment ? payment.paid === null : !todos.done.has(line.lineId),
-      ).length +
-      todos.costs.filter(({ payment }) => !payment.paid).length +
-      todos.hopIds.filter((lineId) => !todos.done.has(lineId)).length
-    );
+    return countOpenTodos(getDayTodos(state, context, day, nextPayOn));
   });
 }

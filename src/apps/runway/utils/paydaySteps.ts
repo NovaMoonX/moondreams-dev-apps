@@ -217,6 +217,24 @@ export function withLateToDo(
   };
 }
 
+/** How many of a pay's rows are still unticked or unpaid. */
+export const countOpenTodos = ({
+  bills,
+  costs,
+  hopIds,
+  done,
+}: {
+  bills: readonly PaydayBillRow[];
+  costs: readonly PaydayCostRow[];
+  hopIds: readonly string[];
+  done: ReadonlySet<string>;
+}) =>
+  bills.filter(({ line, payment }) =>
+    payment ? payment.paid === null : !done.has(line.lineId),
+  ).length +
+  costs.filter(({ payment }) => !payment.paid).length +
+  hopIds.filter((lineId) => !done.has(lineId)).length;
+
 /** A bill or cost the due card lists, by the id its pay line carries. */
 export interface CardedPayment {
   id: string;

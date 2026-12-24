@@ -1,4 +1,4 @@
-import { describePaidEffect } from '@apps/runway/utils/billFill';
+import { describePaidEffect, isLeftOver } from '@apps/runway/utils/billFill';
 import { useState } from 'react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
@@ -62,23 +62,17 @@ function PaidAmountSheet({
   });
 
   const getNotice = () => {
-    if (paidCents === null || isHidden || isCorrection) return null;
+    if (paidCents === null || isHidden) return null;
     const effect = payment.getEffect?.(paidCents);
-    const getPlainLines = () => {
-      if (paidCents <= heldCents) return [];
-      const fromFreeCents = paidCents - heldCents;
-      return [
-        fromFreeCents === paidCents
-          ? PAID_AMOUNT_WORDS.allFromFree
-          : PAID_AMOUNT_WORDS.fromFree(formatCents(fromFreeCents)),
-      ];
-    };
-    const sentences = effect
-      ? describePaidEffect(effect, formatCentsShort, {
-          isDone: false,
-          isHidden,
-        })
-      : getPlainLines();
+    // A correction already happened, so it only speaks when it takes Free to Spend over.
+    if (isCorrection && !(effect && isLeftOver(effect, isHidden))) return null;
+    const sentences =
+      effect &&
+      describePaidEffect(effect, formatCentsShort, {
+        isDone: false,
+        isHidden,
+      });
+    if (!sentences) return null;
     // The card takes one of the notice's two sentences.
     const lines = (
       cardName !== null && sentences.length > 1

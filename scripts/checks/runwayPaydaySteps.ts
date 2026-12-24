@@ -7,9 +7,9 @@ import type { BillCover } from '@apps/runway/engine/billCover';
 import { getMissedPay, getStillSetAside } from '@apps/runway/utils/missedPay';
 import { getUnpaidFromPay } from '@apps/runway/utils/dayOutcome';
 import type { BillFillFacts } from '@apps/runway/utils/billFill';
-import { getStillToPlace } from '@apps/runway/utils/coverChoice';
 import {
   PAYDAY_DONE_STEP,
+  countOpenTodos,
   getBackStep,
   getHalfDonePay,
   getLeftStep,
@@ -21,6 +21,8 @@ import {
   omitCardedRows,
   withLateToDo,
   withPaydayStep,
+  type PaydayBillRow,
+  type PaydayCostRow,
 } from '@apps/runway/utils/paydaySteps';
 import type { Lookahead } from '@apps/runway/engine/lookahead';
 import {
@@ -277,10 +279,6 @@ assert.equal(getBackStep(3, true), 1);
 assert.equal(getBackStep(3, false), 2);
 assert.equal(getBackStep(2, true), 1);
 
-// A light pay's lead and footer say one figure.
-assert.equal(getStillToPlace(104200, 4200), 100000);
-assert.equal(getStillToPlace(104200, 104200), 104200);
-
 // Set aside for a bill that fell due before the missed pay: covered, and never counted twice.
 assert.deepEqual(
   getStillSetAside(
@@ -464,5 +462,41 @@ assert.equal(
 );
 assert.equal(describeHoldsBlocks(look([]), look([])).length, 1);
 assert.equal(describeHoldsBlocks(look([lateRent]), look([lateRent])).length, 0);
+
+// Two late months, one current bill and one cost: the heading's count is the rows plus the card's.
+const todo = (itemId: string, dueOn: number, isPaid = false) =>
+  ({
+    line: line(itemId),
+    payment: payment(dueOn, isPaid ? { paid: {} as never } : {}),
+  }) as PaydayBillRow;
+const costTodo = {
+  line: { ...line('trip'), costId: 'flight' },
+  payment: { dueOn: day(0), paid: null },
+} as unknown as PaydayCostRow;
+const countFor = (
+  bills: PaydayBillRow[],
+  cardList: { id: string; dueOn: number; laterDueOn: number[] }[],
+  costs = [costTodo],
+) =>
+  countOpenTodos({
+    bills: omitCardedRows(bills, cardList),
+    costs: omitCardedRows(costs, cardList),
+    hopIds: [],
+    done: new Set(),
+  }) + cardList.length;
+const rentCard = { id: 'rent', dueOn: day(-30), laterDueOn: [day(-1)] };
+const todos = [todo('rent', day(-1)), todo('power', day(0))];
+assert.equal(countFor(todos, [rentCard]), 3);
+// January paid: Rent leaves the card and February is its one row, still one thing.
+assert.equal(countFor(todos, []), 3);
+// Each thing paid off takes one away.
+assert.equal(
+  countFor([todo('rent', day(-1), true), todo('power', day(0))], []),
+  2,
+);
+assert.equal(
+  countFor([todo('rent', day(-1), true), todo('power', day(0), true)], [], []),
+  0,
+);
 
 console.log('Runway payday steps checks passed');

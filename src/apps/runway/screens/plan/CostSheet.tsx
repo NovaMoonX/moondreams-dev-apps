@@ -28,6 +28,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { afterBackLayersClose, useSheetHistory } from '@/hooks/useBackHistory';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { store, useAppSelector } from '@/store';
+import { getLeftOverText, isLeftOver } from '@apps/runway/utils/billFill';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { formatCents } from '@/utils/moneyUtils';
@@ -75,7 +76,10 @@ import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
 import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
 import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
 import { changeItem } from '@apps/runway/store/actions/itemActions';
-import { selectBalances } from '@apps/runway/store/selectors/billCoverSelectors';
+import {
+  selectBalances,
+  selectSpokenFree,
+} from '@apps/runway/store/selectors/billCoverSelectors';
 import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import {
   selectCostPaid,
@@ -297,6 +301,7 @@ function CostSheet({
   const { showOnPlan } = useRunwayUrlState();
   const level = useAppSelector(selectLevel);
   const isTrack = isTrackingLevel(level);
+  const hasFree = useAppSelector((state) => selectSpokenFree(state) !== null);
   const isLink = level === 'link';
   const isRestoring = useRef(false);
   const payments = useAppSelector((state) => selectCostPayments(state, today))[
@@ -543,7 +548,8 @@ function CostSheet({
     return [
       fromItem > 0 &&
         COST_PAID_WORDS.fromItem(horizon.name, formatCents(fromItem)),
-      entry.fromFreeCents > 0 &&
+      hasFree &&
+        entry.fromFreeCents > 0 &&
         COST_PAID_WORDS.fromFree(formatCents(entry.fromFreeCents)),
     ]
       .filter(Boolean)
@@ -605,7 +611,7 @@ function CostSheet({
         : describeCostGivesBack(
             horizon.name,
             entry.amountCents,
-            entry.fromFreeCents,
+            hasFree ? entry.fromFreeCents : 0,
             isTrack && !isChargeEntry(entry) ? entry.mark : 'item',
           );
     if (horizon.state !== 'finished') return gives;
@@ -622,6 +628,7 @@ function CostSheet({
     if (costPaid.needsAmount) return COST_PAID_WORDS.markSubRange;
     const total = next?.totalCents ?? 0;
     const { fromItemCents, fromFreeCents } = settleCostPaid(total, heldCents);
+    if (!hasFree) return null;
     // While hidden the sentence is one shape, so it never tells whether Free to Spend is drawn on.
     if (isHidden) {
       return COST_PAID_WORDS.markSubFree(
@@ -631,9 +638,14 @@ function CostSheet({
       );
     }
     if (fromFreeCents === 0) return null;
-    return fromItemCents === 0
-      ? COST_PAID_WORDS.markSubNothingLeft(formatCents(fromFreeCents))
-      : COST_PAID_WORDS.markSubFreePart(formatCents(fromFreeCents));
+    const text =
+      fromItemCents === 0
+        ? COST_PAID_WORDS.markSubNothingLeft(formatCents(fromFreeCents))
+        : COST_PAID_WORDS.markSubFreePart(formatCents(fromFreeCents));
+    const effect = costPaid.getFreeEffect(total, fromFreeCents);
+    return isLeftOver(effect, isHidden)
+      ? getLeftOverText(text, effect, formatCents)
+      : text;
   };
 
   const dueFor =

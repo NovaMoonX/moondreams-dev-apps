@@ -7,7 +7,7 @@ import { useNow } from '@/hooks/useNow';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import {
   selectBillCover,
-  selectFreeToSpend,
+  selectSpokenFree,
 } from '@apps/runway/store/selectors/billCoverSelectors';
 import { store, useAppSelector } from '@/store';
 import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
@@ -21,7 +21,7 @@ import {
   isDueDateNeeded,
 } from '@apps/runway/utils/lateBill';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
-import { describePaidEffect } from '@apps/runway/utils/billFill';
+import { describePaidEffect, isLeftOver } from '@apps/runway/utils/billFill';
 import { readHandMark, readPaidEffect } from '@apps/runway/utils/paidPreview';
 import {
   CHECKLIST_R3_WORDS,
@@ -55,7 +55,7 @@ export const needsPaidAmount = (payment: BillPayment | null) =>
 export function useMarkEffect(billId: string, dueOn: number | null) {
   const today = todayAsUtcDate(useNow(60_000));
   const payments = useAppSelector((state) => selectBillPayments(state, today));
-  const freeCents = useAppSelector(selectFreeToSpend);
+  const freeCents = useAppSelector(selectSpokenFree);
   const cover = useAppSelector(selectBillCover);
   return useMemo(() => {
     const payment = payments[billId]?.find((entry) => entry.dueOn === dueOn);
@@ -172,7 +172,7 @@ interface UseBillPaidOptions {
   onMarking?: () => void;
   /** Runs after an undo, so a checklist can untick the line it marked. */
   onUndone?: () => void;
-  /** A tick that an Undo toast can take back asks no confirm. */
+  /** A tick that an Undo toast can take back, so it asks no confirm unless it takes Free to Spend below zero. */
   isQuick?: boolean;
   /** The confirm's title, in place of "Mark … paid". */
   confirmTitle?: string;
@@ -262,7 +262,8 @@ export function useBillPaid({
     );
     if (
       (isAlwaysAsked || lines.length > 0) &&
-      !isQuick &&
+      // A one-tap mark asks only before it would take Free to Spend below zero.
+      (!isQuick || isLeftOver(effect, false)) &&
       amountCents === undefined
     ) {
       const isConfirmed = await confirm({
