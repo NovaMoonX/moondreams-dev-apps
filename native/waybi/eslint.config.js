@@ -69,6 +69,7 @@ module.exports = defineConfig([
         FIREBASE_HOST: 'readonly',
         RTDB_NS: 'readonly',
         MODE: 'readonly',
+        WAIT_MS: 'readonly',
       },
     },
     rules: { 'no-var': 'off' },
