@@ -11,10 +11,12 @@ import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.Worker
 import androidx.work.WorkerParameters
+import com.google.android.gms.tasks.Task
 import com.google.android.gms.tasks.Tasks
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.database.DatabaseException
 import com.google.firebase.database.ServerValue
+import dev.moondreams.waybi.tracking.BatchUpload
 import dev.moondreams.waybi.tracking.SyncUrgency
 import dev.moondreams.waybi.tracking.WaitingChoice
 import java.util.concurrent.ExecutionException
@@ -63,8 +65,38 @@ class SyncWorker(context: Context, params: WorkerParameters) : Worker(context, p
             counters.add("sync.held")
             return Result.success()
         }
+        FirebaseTarget.context = applicationContext
+        val step = upload.run(uid) { nextBatch(uid) }
+        return when (step) {
+            BatchUpload.Step.Nothing -> Result.success()
+            is BatchUpload.Step.Landed -> {
+                val batch = step.batch
+                TrackingController.uploaded(batch)
+                counters.add("sync.batches")
+                counters.add("sync.points", batch.size.toLong())
+                // More may be waiting: a full batch, or the points kept while an earlier batch was still queued.
+                Scheduler.askAgainAfterRun(SyncUrgency.NOW)
+                Result.success()
+            }
+            BatchUpload.Step.StillQueued -> {
+                // Left queued in the SDK, never cancelled: cancelling would also drop the app's own writes, such as
+                // a level change or a break (#1831). The next run waits on this same write instead of sending a copy.
+                counters.add("sync.timedOut")
+                Result.retry()
+            }
+            is BatchUpload.Step.Refused -> {
+                // The rules refused the batch: trying again sends the same refusal. Counted, and left waiting.
+                Log.w(TAG, "upload refused", step.cause)
+                counters.add("sync.refused")
+                Result.failure()
+            }
+        }
+    }
+
+    /** The oldest waiting points, as one multi-path update, and what to mark uploaded once it lands. */
+    private fun nextBatch(uid: String): Pair<Map<String, Any>, List<Pair<Long, String>>>? {
         val batch = TrackingController.waitingPoints(uid, BATCH)
-        if (batch.isEmpty()) return Result.success()
+        if (batch.isEmpty()) return null
         val updates = HashMap<String, Any>()
         for ((at, row) in batch) updates["waybi/points/$uid/$at"] = row
         val (newestAt, newest) = batch.last()
@@ -81,30 +113,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : Worker(context, p
                 "updatedAt" to ServerValue.TIMESTAMP,
             ) + stopped
         }
-        val database = FirebaseSetup.database(applicationContext)
-        try {
-            Tasks.await(database.reference.updateChildren(updates), 60, TimeUnit.SECONDS)
-        } catch (e: TimeoutException) {
-            // The SDK would keep this write queued and send it later beside the retry's copy: drop it.
-            database.purgeOutstandingWrites()
-            counters.add("sync.timedOut")
-            return Result.retry()
-        } catch (e: ExecutionException) {
-            val cause = e.cause
-            // A write that can't reach the server waits in the SDK rather than failing, so a failed task is a refusal.
-            if (cause is DatabaseException || cause?.message?.contains("Permission denied", ignoreCase = true) == true) {
-                // The rules refused the batch: trying again sends the same refusal. Counted, and left waiting.
-                Log.w(TAG, "upload refused", cause)
-                counters.add("sync.refused")
-                return Result.failure()
-            }
-            throw e
-        }
-        TrackingController.uploaded(batch.map { (at, row) -> at to (row["reason"] as String) })
-        counters.add("sync.batches")
-        counters.add("sync.points", batch.size.toLong())
-        if (batch.size == BATCH) Scheduler.askAgainAfterRun(SyncUrgency.NOW)
-        return Result.success()
+        return updates to batch.map { (at, row) -> at to (row["reason"] as String) }
     }
 
     /**
@@ -231,5 +240,33 @@ class SyncWorker(context: Context, params: WorkerParameters) : Worker(context, p
     private companion object {
         const val TAG = "WaybiTracking"
         const val BATCH = 500
+
+        /** The process's one batch upload, so a batch that timed out is waited on by the next run, not sent again. */
+        val upload = BatchUpload<Task<Void>, List<Pair<Long, String>>>(FirebaseTarget)
+    }
+
+    /** The database, seen through the core's upload rules (BatchUpload). */
+    private object FirebaseTarget : BatchUpload.Target<Task<Void>> {
+        /** Set by each run before it sends: FirebaseSetup gives the one database instance (the emulator in test builds). */
+        @Volatile
+        var context: Context? = null
+
+        override fun send(updates: Map<String, Any>): Task<Void> =
+            FirebaseSetup.database(checkNotNull(context)).reference.updateChildren(updates)
+
+        override fun await(handle: Task<Void>, timeoutMs: Long): BatchUpload.Outcome = try {
+            Tasks.await(handle, timeoutMs, TimeUnit.MILLISECONDS)
+            BatchUpload.Outcome.Landed
+        } catch (e: TimeoutException) {
+            BatchUpload.Outcome.TimedOut
+        } catch (e: ExecutionException) {
+            val cause = e.cause
+            // A write that can't reach the server waits in the SDK rather than failing, so a failed task is a refusal.
+            if (cause is DatabaseException || cause?.message?.contains("Permission denied", ignoreCase = true) == true) {
+                BatchUpload.Outcome.Refused(cause ?: e)
+            } else {
+                throw e
+            }
+        }
     }
 }
