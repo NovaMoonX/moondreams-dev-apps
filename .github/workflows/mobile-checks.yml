@@ -87,6 +87,8 @@ jobs:
       - run: npm run stopped:check
       # Debug details start closed: screens reach debug viewers only through DebugBlock's Details row or useShowError.
       - run: npm run debug:check
+      # React Native Firebase is patched so a start-up race on the database emulator can't crash a development build.
+      - run: npm run -s database-emulator:check
       # Whether the phone sends Live: circles, Go Live, breaks, Nothing and the battery rule, on a fixed clock.
       # Distances in miles or kilometres, minutes as "min", and no bare "m" after a number in src/ (src/lib/units.ts).
       - run: npm run -s units:check
