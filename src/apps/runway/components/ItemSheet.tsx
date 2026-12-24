@@ -362,6 +362,8 @@ export interface ItemSheetProps {
   onClose: () => void;
   /** What the figure is ("Each income day", "Next payment", "Saved"). */
   figureLabel?: string;
+  /** The figure is the bill's next payment, which a later one paid past a late one replaces with what was paid. */
+  isNextPayment?: boolean;
   /** Left out for an item with no amount of its own (an income source). */
   figure?: string;
   /** Small words after the figure ("of $600"). */
@@ -525,6 +527,7 @@ function ItemSheet({
   today,
   onClose,
   figureLabel,
+  isNextPayment = false,
   figure,
   figureSuffix,
   fact,
@@ -1964,14 +1967,16 @@ function ItemSheet({
 
   /** The line under Mark paid, one entry for each part that may start a new line. */
   const getMarkPaidSub = (due: NonNullable<typeof payment>): string[] => {
-    if (paidWithCard !== null) return [CARD_WORDS.chargedTo(paidWithCard)];
-    if (owedPaid.needsAmount || owedEffect === null) return [];
+    const charged =
+      paidWithCard === null ? null : CARD_WORDS.chargedTo(paidWithCard);
+    const alone = charged === null ? [] : [charged];
+    if (owedPaid.needsAmount || owedEffect === null) return alone;
     const { freeChangeCents } = owedEffect;
     const sources = describePaidSources(owedEffect, formatCentsShort, {
       isFreeSaid: true,
     });
     if (sources.length === 0) {
-      if (freeChangeCents === 0) return [];
+      if (charged !== null || freeChangeCents === 0) return alone;
       const change = formatCentsShort(Math.abs(freeChangeCents));
       return [
         freeChangeCents > 0
@@ -1980,8 +1985,10 @@ function ItemSheet({
       ];
     }
     const [first, ...others] = sources;
+    if (due.dueOn <= today) return [...alone, ...sources];
     return [
-      due.dueOn > today ? ITEM_SHEET_R2_WORDS.ifPaidToday(first) : first,
+      ...alone.map((text) => `${text}.`),
+      ITEM_SHEET_R2_WORDS.ifPaidToday(first),
       ...others,
     ];
   };
@@ -1997,9 +2004,12 @@ function ItemSheet({
   const ownHero = getOwnHero();
   const markPaidSub = owed ? getMarkPaidSub(owed) : [];
   // Once a later payment is paid past a late one, "next" would name the paid one.
-  const paidPastLateLabel =
-    oldestLate && payment?.paid && payment.dueOn > oldestLate.dueOn
-      ? formatDateOrdinalUTC(payment.dueOn)
+  const paidPastLate =
+    isNextPayment &&
+    oldestLate &&
+    payment?.paid &&
+    payment.dueOn > oldestLate.dueOn
+      ? payment.paid
       : null;
   const quick =
     quickChange ?? (figureLabel === undefined ? ownQuick : undefined);
@@ -2095,8 +2105,16 @@ function ItemSheet({
         </p>
       )}
       <SheetHead
-        label={paidPastLateLabel ?? figureLabel ?? ownHero.label}
-        figure={figure ?? ownHero.figure}
+        label={
+          paidPastLate
+            ? formatDateOrdinalUTC(paidPastLate.dueOn)
+            : (figureLabel ?? ownHero.label)
+        }
+        figure={
+          paidPastLate
+            ? formatCents(paidPastLate.amountCents)
+            : (figure ?? ownHero.figure)
+        }
         suffix={figureSuffix}
         fact={fact ?? ownHero.fact}
         priority={factPriority ?? (fact ? undefined : ownHero.priority)}
@@ -2167,7 +2185,9 @@ function ItemSheet({
                   {index > 0 && ' '}
                   <span className='inline-block'>
                     {mask(part)}
-                    {index < markPaidSub.length - 1 && ','}
+                    {index < markPaidSub.length - 1 &&
+                      !part.endsWith('.') &&
+                      ','}
                   </span>
                 </Fragment>
               ))}

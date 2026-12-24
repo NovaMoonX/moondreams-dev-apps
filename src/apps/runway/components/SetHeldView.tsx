@@ -15,6 +15,7 @@ import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
 
 import AmountHero from '@/components/AmountHero';
+import ClearOfFooter from '@/components/ClearOfFooter';
 import BackLink from '@/components/BackLink';
 import DebugDetails from '@/components/DebugDetails';
 import ModalFooterActions from '@/components/ModalFooterActions';
@@ -861,18 +862,20 @@ function SetHeldView({
           <MaskedText>{coverNote}</MaskedText>
         </p>
       )}
-      <AmountHero
-        label={
-          lateBefore !== null
-            ? describeLateLabel(lateBefore)
-            : isBill
-              ? BILL_SET_ASIDE_WORDS.amount
-              : SET_HELD_WORDS.amount
-        }
-        value={amount}
-        onChange={setAmount}
-        disabled={isSaving}
-      />
+      <ClearOfFooter>
+        <AmountHero
+          label={
+            lateBefore !== null
+              ? describeLateLabel(lateBefore)
+              : isBill
+                ? BILL_SET_ASIDE_WORDS.amount
+                : SET_HELD_WORDS.amount
+          }
+          value={amount}
+          onChange={setAmount}
+          disabled={isSaving}
+        />
+      </ClearOfFooter>
       {!isSaving && (
         <div className='flex justify-center'>
           <AvailableChip

@@ -8,6 +8,7 @@ import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
 
 import AmountHero from '@/components/AmountHero';
+import ClearOfFooter from '@/components/ClearOfFooter';
 import BackLink from '@/components/BackLink';
 import CodeChip from '@/components/CodeChip';
 import DebugDetails from '@/components/DebugDetails';
@@ -546,12 +547,14 @@ function MoveMoneySheet({
       blocker: amountBlocker,
       render: () => (
         <div className='space-y-3'>
-          <AmountHero
-            label={MOVE_MONEY_WORDS.amountLabel}
-            value={amount}
-            onChange={setAmount}
-            disabled={isSaving}
-          />
+          <ClearOfFooter>
+            <AmountHero
+              label={MOVE_MONEY_WORDS.amountLabel}
+              value={amount}
+              onChange={setAmount}
+              disabled={isSaving}
+            />
+          </ClearOfFooter>
           {fromPlace !== null && fromPlace.spareCents !== null && (
             <div className='flex justify-center'>
               <AvailableChip cents={cap} onUse={setAmount} current={amount} />
