@@ -5828,6 +5828,13 @@ export const ACCOUNT_WORDS = {
   movedFrom: (name: string) => `Moved from ${name}`,
   movedTo: (name: string) => `Moved to ${name}`,
   movedShort: 'Not shown yet',
+  sentOnTo: (names: string[]) => `Sent on to ${names.join(' and ')}`,
+  sentOnWaits: (names: string[]) =>
+    names.length === 1
+      ? `Waiting for ${names[0]}’s transfer to fill it`
+      : `Waiting for transfers from ${names.join(' and ')}`,
+  chipSentOn: 'Sent on',
+  whySentOn: 'Sent ahead of money that is still on its way here.',
   movedOn: (day: string) => `Moved ${day}`,
   movedRoute: (from: string, to: string) => `From ${from} to ${to}`,
   movedUntil: {

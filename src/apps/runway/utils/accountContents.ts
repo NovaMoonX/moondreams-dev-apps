@@ -23,7 +23,8 @@ export type ContentsKind =
   | 'waiting'
   | 'arriving'
   | 'passing'
-  | 'moved';
+  | 'moved'
+  | 'sentOn';
 
 export interface ContentsRow {
   id: string;
@@ -202,6 +203,13 @@ export const isCardMoveAsked = (
       hop.parts.some((part) => part.itemId === cardId),
   );
 
+/** What of a shortfall is only money sent on ahead of a transfer still to come in; anything beyond it is a real one. */
+export const getSentOnCents = (
+  restCents: number,
+  incomingCents: number,
+  movedOutCents: number,
+) => Math.max(0, Math.min(-restCents, incomingCents, movedOutCents));
+
 /** What accounts other than this one still have to send for a card, or `null` when none does. */
 export const getOtherCardMoves = (
   rows: readonly { cardId: string; fromAccountId: string; cents: number }[],
@@ -364,7 +372,9 @@ export const getContentsParts = (rows: ContentsRow[], isHidden: boolean) => {
             rows: folded,
           },
         ];
-  const below = isHidden ? [] : byBiggest(rows.filter((row) => row.cents < 0));
+  const below = isHidden
+    ? []
+    : byBiggest(rows.filter((row) => row.cents < 0 && row.kind !== 'sentOn'));
   const belowParts =
     below.length === 0
       ? []

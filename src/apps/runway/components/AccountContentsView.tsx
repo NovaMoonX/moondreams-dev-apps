@@ -63,6 +63,7 @@ const WHY: Record<ContentsKind, string> = {
   arriving: ACCOUNT_WORDS.whyComing,
   passing: ACCOUNT_WORDS.whyPassing,
   moved: ACCOUNT_WORDS.whyMoved,
+  sentOn: ACCOUNT_WORDS.whySentOn,
 };
 
 const VERY_SHORT_SCREEN_MAX_HEIGHT = 499;
@@ -139,6 +140,13 @@ function RowMark({ row }: { row: ContentsRow }) {
     return (
       <IconTile>
         {row.moved?.isComing ? <ArrowDownLeft /> : <ArrowUpRight />}
+      </IconTile>
+    );
+  }
+  if (row.kind === 'sentOn') {
+    return (
+      <IconTile>
+        <ArrowUpRight />
       </IconTile>
     );
   }
@@ -308,7 +316,7 @@ export function WorkedSum({
                   <RowFrame open={comingOpen}>
                     {arriving !== undefined && <RowMark row={arriving} />}
                     <span className='min-w-0 flex-1 text-left'>
-                      <span className='line-clamp-2 text-sm font-medium break-words'>
+                      <span className='line-clamp-2 text-sm font-medium break-words max-[359px]:line-clamp-3'>
                         {arriving?.name ?? ACCOUNT_WORDS.sumComingIn}
                       </span>
                       <span className='text-muted-foreground block text-xs break-words'>
@@ -513,7 +521,14 @@ function AccountContentsView({
               row.kind === 'unexplained' && 'text-muted-foreground',
             )}
           >
-            <span className='line-clamp-2 font-medium'>{row.name}</span>
+            <span
+              className={join(
+                'line-clamp-2 font-medium',
+                (row.route || row.moved) && 'max-[359px]:line-clamp-3',
+              )}
+            >
+              {row.name}
+            </span>
             {row.kind === 'counted' && isCountedMixed && (
               <span className='text-muted-foreground block'>
                 {ACCOUNT_WORDS.countedHere}
@@ -540,7 +555,10 @@ function AccountContentsView({
           <span
             className={join(
               'shrink-0 text-sm whitespace-nowrap tabular-nums',
-              !isHidden && row.cents < 0 && 'text-destructive',
+              !isHidden &&
+                row.cents < 0 &&
+                row.kind !== 'sentOn' &&
+                'text-destructive',
             )}
           >
             <SensitiveValue>
