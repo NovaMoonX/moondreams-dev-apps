@@ -1,3 +1,4 @@
+import { pictureAddress } from '@/lib/app/pictureAddress';
 import type { WeatherConditionId } from '@/lib/weather/weatherCodes';
 import type {
   ActivitySetting,
@@ -523,15 +524,15 @@ export const TRIP_SUBVIEW_LABELS: Partial<Record<TripSectionTab, string>> = {
 };
 
 export const WEATHER_BANNER_IMAGES: Record<WeatherConditionId, string | null> = {
-  clear: '/by-app/waypoint/weather/clear.webp',
-  'partly-sunny': '/by-app/waypoint/weather/partly-sunny.webp',
-  overcast: '/by-app/waypoint/weather/overcast.webp',
-  foggy: '/by-app/waypoint/weather/foggy.webp',
-  drizzle: '/by-app/waypoint/weather/drizzle.webp',
-  rain: '/by-app/waypoint/weather/rain.webp',
-  'heavy-rain': '/by-app/waypoint/weather/heavy-rain.webp',
-  snow: '/by-app/waypoint/weather/snow.webp',
-  thunderstorms: '/by-app/waypoint/weather/thunderstorms.webp',
+  clear: pictureAddress('/by-app/waypoint/weather/clear.webp'),
+  'partly-sunny': pictureAddress('/by-app/waypoint/weather/partly-sunny.webp'),
+  overcast: pictureAddress('/by-app/waypoint/weather/overcast.webp'),
+  foggy: pictureAddress('/by-app/waypoint/weather/foggy.webp'),
+  drizzle: pictureAddress('/by-app/waypoint/weather/drizzle.webp'),
+  rain: pictureAddress('/by-app/waypoint/weather/rain.webp'),
+  'heavy-rain': pictureAddress('/by-app/waypoint/weather/heavy-rain.webp'),
+  snow: pictureAddress('/by-app/waypoint/weather/snow.webp'),
+  thunderstorms: pictureAddress('/by-app/waypoint/weather/thunderstorms.webp'),
   unknown: null,
 };
 

@@ -28,6 +28,8 @@ import { PermissionWatch } from '@/permissions/PermissionWatch';
 import { UpdateRequired } from '@/versionGate/UpdateRequired';
 import { useVersionGate } from '@/versionGate/versionGate';
 import { useKeepPhotoInCircles } from '@/data/photos';
+import { useWaitingChoices } from '@/data/useWaitingChoices';
+import { useResumeOnOpen } from '@/tracking/useResumeOnOpen';
 
 // Pip's splash stays up until the fonts are in and any earlier sign-in is restored, so no screen draws in the
 // system font or flashes the sign-in screen first.
@@ -67,6 +69,8 @@ function Routes() {
   const { user, checking } = useAuth();
   // Live sending follows the person's own sharing wherever they are in the app, not only on the map.
   useLiveDriver(user?.uid ?? null);
+  // Level changes and breaks made with no signal go up once there's one, even after Waybi was closed (#1832).
+  useWaitingChoices(user?.uid ?? null);
   const introSeen = useIntroSeen();
   const gate = useVersionGate();
   const background = String(useCSSVariable('--color-background') ?? '');
@@ -77,6 +81,7 @@ function Routes() {
   useAfterSignIn(ready && !gate.updateRequired);
   useDeviceToken(user?.uid ?? null);
   useRememberTimeZone(user?.uid ?? null);
+  useResumeOnOpen(user != null);
   // Your photo, copied into each circle you join or make (src/data/photos.ts).
   useKeepPhotoInCircles(user?.uid ?? null);
 
@@ -113,6 +118,13 @@ function Routes() {
         <Stack.Screen name='onboarding/photo' />
         <Stack.Screen name='circles/index' />
         <Stack.Screen name='circles/[cid]' />
+        <Stack.Screen name='circles/[cid]/sees' />
+        <Stack.Screen name='places/add' />
+        {/* Leaving these asks Keep editing or Discard, so the iPhone's edge swipe can't skip the question. */}
+        <Stack.Screen name='places/edit' options={{ gestureEnabled: false }} />
+        <Stack.Screen name='places/circles' options={{ gestureEnabled: false }} />
+        <Stack.Screen name='places/yours' />
+        <Stack.Screen name='places/[key]' />
         <Stack.Screen name='tracking' />
         <Stack.Screen name='location-ask' />
         <Stack.Screen name='location-needed' />

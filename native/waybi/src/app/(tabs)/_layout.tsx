@@ -1,7 +1,8 @@
 import { Redirect } from 'expo-router';
 import { Tabs } from 'expo-router/js-tabs';
 import type { ReactNode } from 'react';
-import { type ColorValue, PixelRatio, Text, View } from 'react-native';
+import { useMemo } from 'react';
+import { type ColorValue, PixelRatio, Text, useWindowDimensions, View } from 'react-native';
 // The tab bar is the one bar outside @moondreams/native-ui that meets the system's bottom inset itself.
 // eslint-disable-next-line no-restricted-imports
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -12,7 +13,9 @@ import { usePendingDeletion } from '@/account/PendingDeletion';
 import { useAuth } from '@/auth/AuthProvider';
 import { usePermissionsFirst } from '@/lib/permissions';
 import { showOnce } from '@/permissions/shownThisRun';
-import { LABEL_MAX_SCALE, TAB_BAR, tabBarContentHeight } from '@/ui/tabBar';
+import { bottomInset, LABEL_MAX_SCALE, TAB_BAR, tabBarContentHeight } from '@/ui/tabBar';
+
+import { readBottomBars } from '../../../modules/waybi-tracking';
 
 // The signed-in home: Map, Places, History and Sharing, as the canvas board "Map home" draws the bar. The selected
 // tab's icon sits in a lavender pill. The bar keeps clear of the home indicator itself.
@@ -72,6 +75,9 @@ export default function TabsLayout() {
   // send them there again.
   const { user } = useAuth();
   const deletion = usePendingDeletion(user?.uid ?? null);
+  // Only the background until that first read is back, so someone sent to Your account goes there before the map
+  // exists. A map mounted and pulled down while still starting crashed MapLibre (CI on #1764).
+  if (!deletion.loaded) return <View className='bg-background flex-1' />;
   if (deletion.loaded && showOnce('deletion-check') && deletion.pending)
     return <Redirect href='/account' />;
   // Each opens at most once per run, so "Not now" goes on to the map instead of bringing it straight back.
@@ -82,7 +88,13 @@ export default function TabsLayout() {
 function Home() {
   // The bar ends above whatever the system draws at the bottom (gesture bar, three buttons, a folded or unfolded Fold).
   const insets = useSafeAreaInsets();
-  const barHeight = tabBarContentHeight(PixelRatio.getFontScale()) + insets.bottom;
+  // Android's own readings of the bottom bar, read again whenever the safe area or the window changes (a fold, a turn, a
+  // switch between buttons and gestures): the bar keeps clear of the largest of them (src/ui/tabBar.ts).
+  const { width, height } = useWindowDimensions();
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- width and height are what make Android's readings change.
+  const bars = useMemo(() => readBottomBars(), [insets.bottom, width, height]);
+  const bottom = bottomInset(insets.bottom, bars);
+  const barHeight = tabBarContentHeight(PixelRatio.getFontScale()) + bottom;
   const surface = String(useCSSVariable('--color-popover') ?? '');
   const line = String(useCSSVariable('--color-border') ?? '');
   const selected = String(useCSSVariable('--color-secondary-foreground') ?? '');
@@ -109,7 +121,7 @@ function Home() {
           borderTopWidth: 1,
           height: barHeight,
           paddingTop: TAB_BAR.padTop,
-          paddingBottom: insets.bottom + TAB_BAR.padBottom,
+          paddingBottom: bottom + TAB_BAR.padBottom,
         },
         tabBarLabel: TabLabel,
       }}
@@ -117,8 +129,7 @@ function Home() {
       <Tabs.Screen name='map' options={{ title: 'Map', tabBarIcon: icon(MapIcon), tabBarButtonTestID: 'tab-map' }} />
       <Tabs.Screen
         name='places'
-        // Hidden until its screens are built (0.1.3 is the app as people use it, owner Dec 22).
-        options={{ href: null, title: 'Places', tabBarIcon: icon(PlacesIcon), tabBarButtonTestID: 'tab-places' }}
+        options={{ title: 'Places', tabBarIcon: icon(PlacesIcon), tabBarButtonTestID: 'tab-places' }}
       />
       <Tabs.Screen
         name='history'

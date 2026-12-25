@@ -166,6 +166,80 @@ await check(
   },
 );
 
+await check(
+  'a street lookup also gives the road without its house number, and the town, only when Geoapify has them',
+  () => {
+    const street = JSON.stringify({
+      results: [
+        {
+          address_line1: '48 Maple Avenue',
+          address_line2: 'Round Rock, TX',
+          street: 'Maple Avenue',
+          housenumber: '48',
+          city: 'Round Rock',
+          lat: 30.5,
+          lon: -97.7,
+          place_id: 'r1',
+        },
+        {
+          address_line1: 'Farm Road',
+          street: '  ',
+          village: 'Jollyville',
+          lat: 30.4,
+          lon: -97.7,
+          place_id: 'r2',
+        },
+      ],
+    });
+    const [first, second] = readGeoapifyResults(street);
+    assert.equal(first.street, 'Maple Avenue');
+    assert.equal(first.town, 'Round Rock');
+    assert.ok(!JSON.stringify(first.street).includes('48'));
+    assert.equal('street' in second, false);
+    assert.equal(second.town, 'Jollyville');
+  },
+);
+
+await check(
+  'a street lookup with no street gives the neighborhood, and a lake or trail its name, for the next largest name',
+  () => {
+    const [rural, lake, county] = readGeoapifyResults(
+      JSON.stringify({
+        results: [
+          {
+            address_line1: 'Pleasant Valley',
+            suburb: 'Pleasant Valley',
+            city: 'Hutto',
+            result_type: 'suburb',
+            lat: 30.5,
+            lon: -97.5,
+          },
+          {
+            address_line1: 'Lady Bird Lake',
+            name: 'Lady Bird Lake',
+            city: 'Austin',
+            result_type: 'amenity',
+            lat: 30.26,
+            lon: -97.75,
+          },
+          {
+            address_line1: 'Williamson County',
+            county: 'Williamson County',
+            result_type: 'county',
+            lat: 30.7,
+            lon: -97.6,
+          },
+        ],
+      }),
+    );
+    assert.equal(rural.neighborhood, 'Pleasant Valley');
+    assert.equal('area' in rural, false);
+    assert.equal(lake.area, 'Lady Bird Lake');
+    assert.equal(county.area, 'Williamson County');
+    assert.equal('street' in county, false);
+  },
+);
+
 await check('fewer than three letters asks nobody', async () => {
   const { deps: d, seen } = deps();
   assert.deepEqual(

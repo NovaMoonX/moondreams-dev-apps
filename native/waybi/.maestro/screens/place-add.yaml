@@ -1,0 +1,61 @@
+# Adding a place: search, the name and size step with the slider, the circle picker, and the question on leaving.
+appId: dev.moondreams.waybi
+---
+- runFlow: lib/start.yaml
+- tapOn:
+    id: tab-places
+- tapOn:
+    id: add-place
+- extendedWaitUntil:
+    visible: Add a place
+    timeout: 10000
+- takeScreenshot: 01-add
+- tapOn:
+    id: place-search
+- inputText: Maple
+- extendedWaitUntil:
+    visible: Maple Avenue
+    timeout: 20000
+- takeScreenshot: 02-search
+- hideKeyboard
+- tapOn: Maple Avenue
+- extendedWaitUntil:
+    visible: Name this place
+    timeout: 5000
+# Typing the name: the map folds away while the keyboard is open, so the field and its chips stay above Next
+# (at the OnePlus 12's size the field sat behind Next with the keyboard up, Dec 25).
+- tapOn:
+    id: place-name
+- waitForAnimationToEnd:
+    timeout: 2000
+- assertVisible:
+    id: place-name
+- assertVisible:
+    id: place-next
+- takeScreenshot: 03a-name-keyboard
+- hideKeyboard
+- waitForAnimationToEnd:
+    timeout: 2000
+- tapOn: School
+- tapOn: Neighborhood
+- takeScreenshot: 03-name-and-size
+- tapOn:
+    id: place-next
+- extendedWaitUntil:
+    visible: Add School to your circles\?
+    timeout: 5000
+# The address the search found goes with the place, and the step says people will see it (owner, Dec 23).
+- assertVisible: .*see School and its address, Maple Avenue, Sample town, on their map.*
+- tapOn:
+    id: circle-switch-Family
+- takeScreenshot: 04-circles
+# Back from the circles goes back a step to the name and size, with nothing lost; Back again asks before discarding.
+- back
+- extendedWaitUntil:
+    visible: Name this place
+    timeout: 5000
+- back
+- extendedWaitUntil:
+    visible: Discard this place\?
+    timeout: 5000
+- takeScreenshot: 05-discard

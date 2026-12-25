@@ -49,6 +49,12 @@ export interface TrackingStatus {
   countersSinceMs?: number | null;
   /** The battery as read just now. Missing on iOS. */
   battery?: BatteryReading | null;
+  /** For the tracking log (Dec 24): whether the tracking service runs now. Missing on iOS, which has none. */
+  serviceRunning?: boolean;
+  /** Power saving (Battery Saver, Low Power Mode) is on now. */
+  powerSave?: boolean;
+  /** Location as the phone allows it now: all the time, only while Waybi is open, or not at all. */
+  locationAccess?: 'always' | 'while-using' | 'off';
 }
 
 /**
@@ -66,6 +72,7 @@ interface NativeTracking {
   getStatus(): TrackingStatus;
   getRecentPoints(limit: number): TrackedPoint[];
   setDemand(untilMs: number): Promise<void>;
+  resume(): Promise<void>;
   setLive(
     mode: LiveMode,
     untilMs: number,
@@ -81,6 +88,7 @@ interface NativeTracking {
     emulatorPort: number | null,
     debugAppCheck: boolean,
   ): void;
+  holdUploads?(held: boolean, uid: string | null, picksJson: string | null): void;
   /** iOS only: asks for When In Use, then Always, as iOS requires. */
   requestPermission?(): Promise<'granted' | 'foreground-only' | 'denied'>;
   /** iOS only: what is granted now, read without asking. */
@@ -89,6 +97,23 @@ interface NativeTracking {
   requestNotificationPermission?(): Promise<IosAnswer>;
   /** Android only: the phone-wide Location switch, which turns location off whatever the app's permission says. */
   isLocationEnabled?(): boolean;
+  /** Android only: what Android reports at the bottom of the screen, in dp (`getBottomBars`). */
+  getBottomBars?(): BottomBars | null;
+}
+
+/** What Android reports at the bottom of the screen, in dp: the readings that tell a short reported bar apart. */
+export interface BottomBars {
+  navigationBars: number;
+  navigationBarsIgnoringVisibility: number;
+  tappableElement: number;
+  mandatorySystemGestures: number;
+  systemBars: number;
+  /** 0 three buttons, 1 two buttons, 2 gestures, -1 not reported. */
+  navigationMode: number;
+  windowHeight: number;
+  displayHeight: number;
+  density: number;
+  fontScale: number;
 }
 
 type IosAnswer = 'notDetermined' | 'denied' | 'authorized';
@@ -104,6 +129,9 @@ const native = requireOptionalNativeModule<NativeTracking>('WaybiTracking');
 
 /** False where the native side isn't built in (a build without the module, or the web). */
 export const isTrackingAvailable = native != null;
+
+/** Android: the bottom bars as Android reports them; null on iOS, before there's a window, or in a build without them. */
+export const readBottomBars = (): BottomBars | null => native?.getBottomBars?.() ?? null;
 
 function need(): NativeTracking {
   if (!native)
@@ -138,6 +166,11 @@ export const stopTracking = (reason: StoppedReason | null = null) =>
   need().stop(reason);
 export const getTrackingStatus = () => need().getStatus();
 export const getRecentPoints = (limit = 50) => need().getRecentPoints(limit);
+/**
+ * Waybi came to the front: if tracking is on, make sure it runs (Android may have ended it, with power saving for one)
+ * and, after a long gap with no spot, get a fresh one at once rather than at the slow still-phone pace.
+ */
+export const resumeTracking = () => need().resume();
 /** Asks for fresher spots until `untilMs`, as a viewer would; a time in the past ends it. */
 export const setTrackingDemand = (untilMs: number) => need().setDemand(untilMs);
 /**
@@ -164,6 +197,18 @@ export function configureTrackingUploads(options: {
     options.emulatorPort ?? null,
     options.debugAppCheck,
   );
+}
+
+/**
+ * Holds the phone's own uploads (points, the latest spot and Live) while a level change or break that shows a circle
+ * less is still waiting to reach the server (src/data/pendingChoices.ts, #1832), so no spot taken after the choice
+ * gets there first. Saved on the phone, so it holds across a restart until the app lifts it. Lifting it asks for an
+ * upload straight away. `picks` are the waiting changes themselves ({cid, field, value, was, atMs}): on Android the
+ * tracking sends them as soon as there's a signal, by the same rules as the app (src/data/pendingCases.json), so the
+ * hold ends within moments even if Waybi stays closed. iOS uploads nothing until Waybi opens, so it keeps only the hold.
+ */
+export function holdTrackingUploads(held: boolean, uid: string | null = null, picks: readonly object[] = []) {
+  native?.holdUploads?.(held, uid, picks.length > 0 ? JSON.stringify(picks) : null);
 }
 
 /**

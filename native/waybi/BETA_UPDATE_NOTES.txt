@@ -1,18 +1,12 @@
 Beta update notes
 
-Current version: 0.1.3
+Current version: 0.1.4
 
 Each PR adds what changed for people here, short and warm. A PR labeled `ota` puts its bullets under "Shipped over the air" with
 its update number instead (people already have those, so the next What's new leaves them out). The PR that bumps the version
 boils "Next version" down into that version's entry in src/constants/whatsNew.ts, then clears both lists.
 
-Next version (0.1.4):
-- Add your photo after your first circle, or any time in Your account. Your circles see it on your pin instead of Pip.
-- Your account shows Google's and Apple's logos and a phone icon beside each way to sign in.
-- Your invite code is ready the moment your circle is made.
-- The tabs at the bottom always sit above your phone's own buttons, folded or unfolded.
-- You can delete your Waybi account from Your account, and change your mind for 14 days.
-- The intro's drawings are tidier, with nothing overlapping.
+Next version (0.1.5):
 - When Waybi needs an update, Update Waybi opens Google Play or TestFlight so you can get it.
 
 Shipped over the air:

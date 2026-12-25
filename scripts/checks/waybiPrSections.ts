@@ -1,31 +1,134 @@
 // Two checks on a Waybi PR's body and labels (.github/workflows/waybi-pr-sections.yml):
-// 1. A PR that changes Waybi (the app, its server functions or its web pages) has a "## How this meets Waybi's
-//    principles" section with a line each for Simple, Transparent and Trustworthy (docs/waybi/principles.md; the
-//    owner, Dec 23: every Waybi PR shows it was evaluated against them).
+// 1. A PR that changes Waybi for the people who use it (the app, its server functions, its web pages or their shared
+//    copy) has a "## How this meets Waybi's principles" section with a line each for Simple, Transparent and
+//    Trustworthy (docs/waybi/principles.md; the owner, Dec 23: every Waybi PR shows it was evaluated against them,
+//    and later the same day: only PRs that affect the product for customers), and a "**Checked against personas:**"
+//    line walking it as each of Waybi's people (native/waybi/PRODUCT.md; the owner, Dec 23, every app). Tests,
+//    fixtures, CI flows, scripts and docs don't count, so a PR that changes only those needs neither.
 // 2. A PR labelled `feedback` (it answers something the owner reported) adds or changes its entry in
 //    docs/waybi/feedback-log.md, so the log can't fall behind (the owner, Dec 23).
 // 3. Any PR, in every app: each PR or issue its body names is a link, never a bare #1234 (the owner, Dec 23: "Link
 //    each PR. Should always be linked in messages, PRs and issues"; CLAUDE.md "Anything that can be a link is one").
 //    A `Resolves #N` line stays as it is, since GitHub closes the issue from it.
-// Input: PR_BODY, PR_LABELS (comma-separated) and CHANGED (newline-separated paths). `tsx` with --self-test runs the
-// cases below.
+// 4. Any PR, in every phone app, that changes how a screen looks (a screen's code, the shared phone components, the
+//    app's styles, theme or images) has a "## Design review" section: the commit it reviewed, a link to a light-mode
+//    picture of each changed screen on a regular phone, the Fold 8 folded and the Fold 8 unfolded, and the verdict of
+//    the whole-screen step in .claude/agents/design-reviewer.md. The review stands until a later push changes a screen
+//    file again; a push that changes no screen keeps it. Written after Add a place (#1692) was reviewed from code
+//    alone, with no pictures, and a top gap, an empty lower half and a stretched unfolded view went to the owner
+//    (the owner, Dec 24: "it should have caught it").
+// 5. Any PR that adds a phone screen says which of two or three drawn layouts it built and why, on a
+//    "**Layouts considered:**" line (mobile-design.md "Draw two or three layouts before building a screen").
+// Input: PR_BODY, PR_LABELS (comma-separated), CHANGED and ADDED (newline-separated paths) and HEAD_SHA. `tsx` with
+// --self-test runs the cases below.
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 
 export const PRINCIPLES_HEADING = "## How this meets Waybi's principles";
 export const PRINCIPLES = ['Simple', 'Transparent', 'Trustworthy'] as const;
 export const FEEDBACK_LOG = 'docs/waybi/feedback-log.md';
+export const PERSONAS_LINE = /\*\*Checked against personas:?\*\*:?\s*\S/;
 
-const WAYBI_PATHS = [
-  /^native\/waybi\//,
+// What ships to the people who use Waybi: the app's code, art and native modules, its server functions, its web pages
+// and the copy they share.
+const PRODUCT_PATHS = [
+  /^native\/waybi\/(src|assets|modules)\//,
+  /^native\/waybi\/(app\.config\.js|global\.css|index\.js)$/,
   /^functions\/src\/apps\/waybi\//,
   /^src\/screens\/waybi\//,
   /^packages\/shared\/src\/waybi\//,
 ];
 
-export function touchesWaybi(changed: string[]): boolean {
-  return changed.some((path) =>
-    WAYBI_PATHS.some((pattern) => pattern.test(path)),
+// Inside those folders, what people never get: tests, their fixtures and notes for whoever works on the code.
+const NOT_PRODUCT = [
+  /\.(test|spec)\.[cm]?[jt]sx?$/,
+  /(^|\/)(__tests__|tests?|fixtures)\//,
+  /\.md$/,
+];
+
+export function changesProduct(changed: string[]): boolean {
+  return changed.some(
+    (path) =>
+      PRODUCT_PATHS.some((pattern) => pattern.test(path)) &&
+      !NOT_PRODUCT.some((pattern) => pattern.test(path)),
   );
+}
+
+// What changes how a phone app's screens look. Development-only screens (src/app/dev) and tests don't.
+const SCREEN_PATHS = [
+  /^native\/[^/]+\/src\/.+\.tsx$/,
+  /^native\/[^/]+\/src\/theme\//,
+  /^native\/[^/]+\/global\.css$/,
+  /^native\/[^/]+\/assets\/.+\.(png|jpe?g|webp|svg)$/,
+  /^packages\/native-ui\/src\/.+\.tsx$/,
+];
+const NOT_SCREEN = [
+  /\.(test|spec)\.[cm]?[jt]sx?$/,
+  /(^|\/)(__tests__|tests?|fixtures)\//,
+  /^native\/[^/]+\/src\/app\/dev\//,
+];
+export function screenFiles(changed: string[]): string[] {
+  return changed.filter(
+    (path) =>
+      SCREEN_PATHS.some((pattern) => pattern.test(path)) &&
+      !NOT_SCREEN.some((pattern) => pattern.test(path)),
+  );
+}
+// A new screen: a route file a phone app adds (not a layout or a development screen).
+export function newScreens(added: string[]): string[] {
+  return added.filter(
+    (path) =>
+      /^native\/[^/]+\/src\/app\/.+\.tsx$/.test(path) &&
+      !/\/_layout\.tsx$/.test(path) &&
+      !NOT_SCREEN.some((pattern) => pattern.test(path)),
+  );
+}
+export const DESIGN_HEADING = '## Design review';
+export const DESIGN_SIZES = ['Regular phone', 'Fold 8 folded', 'Fold 8 unfolded'] as const;
+export const LAYOUTS_LINE = /\*\*Layouts considered:?\*\*:?\s*\S/;
+
+/** Screen files changed between a reviewed commit and the head, or null when the commit can't be found. */
+export function screensChangedSince(reviewed: string, head: string): string[] | null {
+  try {
+    execFileSync('git', ['merge-base', '--is-ancestor', reviewed, head], { stdio: 'ignore' });
+    const out = execFileSync('git', ['diff', '--name-only', reviewed, head], { encoding: 'utf8' });
+    return screenFiles(out.split('\n').map((line) => line.trim()).filter(Boolean));
+  } catch {
+    return null;
+  }
+}
+
+/** What the design review section is missing, as lines for the job's output. */
+export function designReviewProblems(
+  body: string,
+  sinceReview: (sha: string) => string[] | null,
+): string[] {
+  const text = section(body, DESIGN_HEADING);
+  if (text === null)
+    return [
+      `This PR changes how a phone screen looks: add a "${DESIGN_HEADING}" section with the commit reviewed, a link to a light-mode picture of each changed screen on a ${DESIGN_SIZES.join(', ')}, and the verdict of the whole-screen step (.claude/agents/design-reviewer.md).`,
+    ];
+  const found: string[] = [];
+  const sha = text.match(/Reviewed at:?\**:?\s*`?([0-9a-f]{7,40})`?/i)?.[1];
+  if (!sha)
+    found.push('The design review needs a "Reviewed at: <commit>" line naming the commit its pictures came from.');
+  DESIGN_SIZES.forEach((size) => {
+    const line = text.split('\n').find((l) => l.toLowerCase().includes(size.toLowerCase()));
+    if (!line || !/https?:\/\/\S+/.test(line))
+      found.push(`The design review needs a "${size}" line with a link to its picture.`);
+  });
+  if (!/\*\*Verdict:?\*\*:?\s*\S/.test(text))
+    found.push('The design review needs a "**Verdict:**" line: what the whole-screen step found, and the better layout if there is one.');
+  if (sha) {
+    const since = sinceReview(sha);
+    if (since === null)
+      found.push(`The design review's commit ${sha} isn't in this PR's history: review the pictures of the current screens.`);
+    else if (since.length > 0)
+      found.push(
+        `Screens changed after the design review (${since.slice(0, 5).join(', ')}${since.length > 5 ? ', …' : ''}): review new pictures and update "Reviewed at".`,
+      );
+  }
+  return found;
 }
 
 /** The text of a `## ` section, up to the next `## ` heading, or null when it isn't there. */
@@ -59,9 +162,16 @@ export function problems(
   body: string,
   labels: string[],
   changed: string[],
+  added: string[] = [],
+  sinceReview: (sha: string) => string[] | null = () => [],
 ): string[] {
   const found: string[] = [];
-  if (touchesWaybi(changed)) {
+  if (screenFiles(changed).length > 0) found.push(...designReviewProblems(body, sinceReview));
+  if (newScreens(added).length > 0 && !LAYOUTS_LINE.test(body))
+    found.push(
+      `This PR adds a screen (${newScreens(added).join(', ')}): add a "**Layouts considered:**" line saying which of the two or three drawn layouts it built and why (mobile-design.md).`,
+    );
+  if (changesProduct(changed)) {
     const text = section(body, PRINCIPLES_HEADING);
     if (text === null)
       found.push(
@@ -78,6 +188,10 @@ export function problems(
             `The principles section needs a line for **${name}** with what the change does for it.`,
           );
       });
+    if (!PERSONAS_LINE.test(body))
+      found.push(
+        'Add a "**Checked against personas:**" line: each person in native/waybi/PRODUCT.md the change touches, and what changes for them.',
+      );
   }
   const bare = bareReferences(body);
   if (bare.length > 0)
@@ -92,10 +206,23 @@ export function problems(
 }
 
 if (process.argv.includes('--self-test')) {
-  const app = ['native/waybi/src/app/(tabs)/map.tsx'];
-  const good = `## Before\nx\n${PRINCIPLES_HEADING}\n- **Simple:** one tap fewer.\n- **Transparent:** No change, nothing new is shown.\n- **Trustworthy:** the rule still refuses others.\n## Checks\n`;
+  // A product change with no screen in it, for the principle and feedback cases.
+  const app = ['native/waybi/src/data/places.ts'];
+  const scr = ['native/waybi/src/app/(tabs)/map.tsx'];
+  const good = `## Before\nx\n${PRINCIPLES_HEADING}\n- **Simple:** one tap fewer.\n- **Transparent:** No change, nothing new is shown.\n- **Trustworthy:** the rule still refuses others.\n**Checked against personas:** the watcher sees no change.\n## Checks\n`;
   assert.deepEqual(problems(good, [], app), []);
-  assert.equal(problems('## Before\n', [], app).length, 1);
+  assert.equal(problems('## Before\n', [], app).length, 2);
+  assert.equal(
+    problems(
+      good.replace(
+        '**Checked against personas:** the watcher sees no change.\n',
+        '',
+      ),
+      [],
+      app,
+    ).length,
+    1,
+  );
   assert.equal(
     problems(
       good.replace('- **Transparent:** No change, nothing new is shown.\n', ''),
@@ -106,12 +233,12 @@ if (process.argv.includes('--self-test')) {
   );
   assert.equal(
     problems(`${PRINCIPLES_HEADING}\n- **Simple:**\n`, [], app).length,
-    3,
+    4,
   );
   assert.deepEqual(problems('', [], ['src/screens/runway/x.tsx']), []);
   assert.equal(
     problems('', [], ['functions/src/apps/waybi/invites.ts']).length,
-    1,
+    2,
   );
   assert.equal(problems(good, ['feedback'], app).length, 1);
   assert.deepEqual(problems(good, ['feedback'], [...app, FEEDBACK_LOG]), []);
@@ -125,7 +252,44 @@ if (process.argv.includes('--self-test')) {
     [],
   );
   assert.equal(problems('See #1767.', [], ['src/screens/runway/x.tsx']).length, 1);
-  console.log('Waybi PR sections: 12 cases pass.');
+  // Only what people get needs the section: tests, fixtures, CI flows, scripts and docs don't (the owner, Dec 23).
+  assert.deepEqual(
+    problems(
+      '',
+      [],
+      [
+        'native/waybi/.maestro/screens/update-required.yaml',
+        'native/waybi/scripts/checkWayForward.js',
+        'native/waybi/PRODUCT.md',
+        'native/waybi/modules/waybi-tracking/core/fixtures/01-start-first-fix.json',
+        'functions/src/apps/waybi/__tests__/invites.test.ts',
+        'native/waybi/src/data/shareTimes.test.ts',
+        'docs/waybi/principles.md',
+      ],
+    ),
+    [],
+  );
+  assert.equal(problems('', [], ['native/waybi/app.config.js']).length, 2);
+  assert.equal(problems('', [], ['packages/shared/src/waybi/copy/levels.ts']).length, 2);
+  // A phone screen's look needs a design review of pictures (Dec 24, after Add a place).
+  const review = `${good}${DESIGN_HEADING}\nReviewed at: \`abc1234\`\n- Regular phone: https://example.com/a.png\n- Fold 8 folded: https://example.com/b.png\n- Fold 8 unfolded: https://example.com/c.png\n**Verdict:** the search sits first; nothing better.\n`;
+  assert.deepEqual(problems(review, [], scr), []);
+  assert.equal(problems(good, [], scr).length, 1);
+  assert.equal(problems(review.replace('- Fold 8 unfolded: https://example.com/c.png\n', ''), [], scr).length, 1);
+  assert.equal(problems(review.replace(/\*\*Verdict:\*\*.*\n/, ''), [], scr).length, 1);
+  assert.equal(problems(review, [], scr, [], () => ['native/waybi/src/app/places/add.tsx']).length, 1);
+  assert.equal(problems(review, [], scr, [], () => null).length, 1);
+  // A push that changes no screen keeps the review; a development screen or a test needs none.
+  assert.deepEqual(problems(review, [], scr, [], () => []), []);
+  assert.deepEqual(screenFiles(['native/waybi/src/app/dev/keyboard.tsx', 'native/waybi/src/data/places.ts', 'native/waybi/src/x.test.tsx']), []);
+  assert.deepEqual(screenFiles(['packages/native-ui/src/Sheet.tsx']), ['packages/native-ui/src/Sheet.tsx']);
+  // #1692 (Add a place, Dec 23) as it was opened: no design review and no layouts line, so it fails both.
+  const pr1692 = ['native/waybi/src/app/(tabs)/places.tsx', 'native/waybi/src/app/places/add.tsx', 'native/waybi/src/app/places/[key].tsx', 'native/waybi/src/places/PlaceMap.tsx', 'native/waybi/src/data/places.ts', 'native/waybi/.maestro/screens/place-add.yaml'];
+  const p1692 = problems(good, [], pr1692, ['native/waybi/src/app/places/add.tsx', 'native/waybi/src/app/places/[key].tsx', 'native/waybi/src/places/PlaceMap.tsx']);
+  assert.equal(p1692.length, 2);
+  assert.ok(p1692[0].includes(DESIGN_HEADING) && p1692[1].includes('Layouts considered'));
+  assert.deepEqual(problems(`${review}**Layouts considered:** B, the list with the search first, since it puts typing first.\n`, [], pr1692, ['native/waybi/src/app/places/add.tsx']), []);
+  console.log('Waybi PR sections: 28 cases pass.');
 } else {
   const labels = (process.env.PR_LABELS ?? '')
     .split(',')
@@ -135,14 +299,25 @@ if (process.argv.includes('--self-test')) {
     .split('\n')
     .map((path) => path.trim())
     .filter(Boolean);
-  const found = problems(process.env.PR_BODY ?? '', labels, changed);
+  const added = (process.env.ADDED ?? '')
+    .split('\n')
+    .map((path) => path.trim())
+    .filter(Boolean);
+  const head = process.env.HEAD_SHA ?? 'HEAD';
+  // Only this PR's own screens count: a screen that came in from main when the branch was brought up to date doesn't
+  // need a new review of this PR.
+  const own = new Set(screenFiles(changed));
+  const found = problems(process.env.PR_BODY ?? '', labels, changed, added, (sha) => {
+    const since = screensChangedSince(sha, head);
+    return since === null ? null : since.filter((path) => own.has(path));
+  });
   if (found.length > 0) {
     found.forEach((line) => console.log(`::error::${line}`));
     process.exit(1);
   }
   console.log(
-    touchesWaybi(changed)
+    changesProduct(changed)
       ? 'Waybi principles section present.'
-      : 'Not a Waybi PR: no principles section needed.',
+      : 'No change to Waybi for the people who use it: no principles section needed.',
   );
 }
