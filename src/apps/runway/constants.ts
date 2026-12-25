@@ -2966,7 +2966,8 @@ export const SPEND_WORDS = {
     return joined.charAt(0).toUpperCase() + joined.slice(1);
   },
   moreLabel: 'More',
-  moreSub: 'Change, rules and remove',
+  moreSub: (hasRules: boolean) =>
+    hasRules ? 'Change, rules and remove' : 'Change and remove',
   inEnvelope: (name: string) => `In ${name}`,
   splitAcross: (count: number) => `Split across ${count} envelopes`,
   changeEnvelope: 'Change the envelope',

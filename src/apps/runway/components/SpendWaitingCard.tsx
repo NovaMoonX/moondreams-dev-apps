@@ -6,7 +6,11 @@ import ItemRow from '@apps/runway/components/ItemRow';
 import PlaceSheet from '@apps/runway/components/PlaceSheet';
 import { PLACE_WORDS, RULE_WORDS } from '@apps/runway/constants';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
-import { selectNeedsHomeSections } from '@apps/runway/store/selectors/runwaySelectors';
+import { pickLikelyTwins } from '@apps/runway/engine/matching';
+import {
+  selectNeedsHomeSections,
+  selectSameAsOffers,
+} from '@apps/runway/store/selectors/runwaySelectors';
 import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
 
 function SpendWaitingCard({ homelessCount }: { homelessCount: number }) {
@@ -17,9 +21,16 @@ function SpendWaitingCard({ homelessCount }: { homelessCount: number }) {
   const { openView } = useRunwayUrlState();
   const [isPlacing, setIsPlacing] = useState(false);
   const placeCount = sections.charges.length;
-  const twiceCount = sections.maybeTwice.length;
+  const offers = useAppSelector(selectSameAsOffers);
+  // The same test the walk asks by.
+  const twiceCount =
+    sections.maybeTwice.length +
+    sections.charges.filter(
+      (charge) =>
+        pickLikelyTwins(charge, offers.get(charge.id) ?? []).length > 0,
+    ).length;
   const otherCount = sections.moves.length + sections.moneyIn.length;
-  const toPlaceCount = placeCount + twiceCount;
+  const toPlaceCount = placeCount + sections.maybeTwice.length;
   const placeTitle =
     placeCount > 0
       ? PLACE_WORDS.cardPlace(toPlaceCount)

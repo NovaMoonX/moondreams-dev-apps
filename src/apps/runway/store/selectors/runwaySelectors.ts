@@ -142,6 +142,7 @@ import {
 import {
   findAccountPairs,
   findLostPairs,
+  findPurchaseMatches,
   isBankMove,
   isOwnMoveKind,
 } from '@apps/runway/engine/matching';
@@ -1872,6 +1873,27 @@ export const selectHistoryPurchases = createSelector(
 export const selectHistoryDuplicates = createSelector(
   [selectHistoryPurchases, selectIsLinkHistory],
   findHistoryDuplicates,
+);
+
+/** The purchases added by hand each bank charge may be, keyed by the charge's id. */
+export const selectSameAsOffers = createSelector(
+  [
+    selectLinkWaiting,
+    (state: RootState) => state.runway.purchases,
+    selectHistoryPurchases,
+    selectHistoryDuplicates,
+  ],
+  (waiting, windowPurchases, history, { offers }) => {
+    const byId = new Map(history.map((entry) => [entry.id, entry]));
+    return new Map(
+      [...offers, ...findPurchaseMatches(waiting, windowPurchases).offers].map(
+        ([bankId, typedIds]) => [
+          bankId,
+          typedIds.flatMap((id) => byId.get(id) ?? []),
+        ],
+      ),
+    );
+  },
 );
 
 // The list keeps history until it is turned, so a charge that still counts is never on no screen.

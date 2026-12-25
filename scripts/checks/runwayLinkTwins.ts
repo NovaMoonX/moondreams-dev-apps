@@ -12,7 +12,9 @@ import {
   findTwinOf,
   toAccountKey,
 } from '../../src/apps/runway/engine/twinLinks.ts';
-import type { OpenLink } from '../../src/apps/runway/types.ts';
+import { pickLikelyTwins } from '../../src/apps/runway/engine/matching.ts';
+import { listNeedsHome } from '../../src/apps/runway/engine/needsHomeList.ts';
+import type { OpenLink, OpenPurchase } from '../../src/apps/runway/types.ts';
 
 const DAY = 86_400_000;
 
@@ -212,6 +214,62 @@ assert.equal(
     now,
   ),
   true,
+);
+
+// A purchase added by hand may be the bank's only at the same amount or the same store, unless opened.
+const spent = (id: string, patch: Partial<OpenPurchase>) =>
+  ({
+    id,
+    source: 'manual',
+    status: null,
+    needsHome: false,
+    paidByCardId: null,
+    accountId: null,
+    merchant: null,
+    label: null,
+    amountCents: 4_310,
+    date: now,
+    createdAt: now,
+    lines: [{ envelopeId: 'e', cents: 4_310, via: 'chosen' }],
+    refundOfId: null,
+    costRef: null,
+    billRef: null,
+    notSameAs: null,
+    pairedWithId: null,
+    assignedBy: 'person',
+    ...patch,
+  }) as OpenPurchase;
+const charge = spent('b', { source: 'link', merchant: 'Uber' });
+assert.deepEqual(
+  pickLikelyTwins(charge, [
+    spent('shop', { amountCents: 3_850, merchant: 'Shell' }),
+    spent('tip', { amountCents: 3_850, merchant: 'UBER 0142' }),
+    spent('same', {}),
+  ]).map(({ id }) => id),
+  ['tip', 'same'],
+);
+const twiceCount = (typed: OpenPurchase) =>
+  listNeedsHome({
+    waiting: [],
+    lostDeposits: [],
+    lostPairs: [],
+    historyPurchases: [charge, typed],
+    duplicates: {
+      clear: new Map(),
+      offers: new Map([[charge.id, [typed.id]]]),
+    },
+    sorting: null,
+    moneyInAsks: new Set(),
+    merging: new Set(),
+    isLinkHistory: () => true,
+  }).maybeTwice.length;
+assert.equal(
+  twiceCount(spent('t', { amountCents: 3_900, merchant: 'Shell' })),
+  0,
+);
+assert.equal(
+  twiceCount(spent('t', { amountCents: 3_900, merchant: 'Uber' })),
+  1,
 );
 
 console.log('runway link twins: ok');
