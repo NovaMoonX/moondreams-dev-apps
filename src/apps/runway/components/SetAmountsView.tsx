@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useDeferredValue, useState, type ReactNode } from 'react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
@@ -56,6 +56,8 @@ interface SetAmountsViewProps {
   note?: string | null;
   /** Lets a split that covers only part of the need be used. */
   isPartialAllowed?: boolean;
+  /** Replaces the line under a place's name, for one whose figure the split alone doesn't say. */
+  getDetail?: (placeId: string, amounts: Amounts) => string | null;
   onUse: (amounts: Record<string, Cents>) => void;
   onClose: () => void;
 }
@@ -74,6 +76,7 @@ function SetAmountsView({
   lead = null,
   note = null,
   isPartialAllowed = false,
+  getDetail,
   onUse,
   onClose,
 }: SetAmountsViewProps) {
@@ -86,6 +89,9 @@ function SetAmountsView({
     null,
   );
   const [isUnfolded, setIsUnfolded] = useState(false);
+  const [stuckId, setStuckId] = useState<string | null>(null);
+  // A detail can be slow to work out, so a drag never waits for it.
+  const detailAmounts = useDeferredValue(amounts);
   const status = getStatus(places, amounts, need);
   const isPartial = isPartialAllowed && status.found > 0 && status.found < need;
   const isShare = titleCents !== undefined && titleCents !== need;
@@ -106,9 +112,17 @@ function SetAmountsView({
   const change = (id: string, cents: Cents) =>
     setAmounts((current) => setAmount(places, current, id, cents, need));
 
-  const type = (id: string, text: string) => {
-    setTyping({ id, text });
-    change(id, parseMoneyToCents(text) ?? 0);
+  // Held back by what the others already give, not by what this place holds.
+  const isHeldBack = (place: SetAmountsPlace, cents: Cents) => {
+    const limit = getLimit(places, amounts, place.id, need);
+    return cents > limit && limit < getRoom(place);
+  };
+
+  const type = (place: SetAmountsPlace, text: string) => {
+    const cents = parseMoneyToCents(text) ?? 0;
+    setTyping({ id: place.id, text });
+    setStuckId(isHeldBack(place, cents) ? place.id : null);
+    change(place.id, cents);
   };
 
   const getStatusLine = () => {
@@ -156,6 +170,19 @@ function SetAmountsView({
     const room = getRoom(place);
     const limit = getLimit(places, amounts, place.id, need);
     const isTyping = typing?.id === place.id;
+    const detail = getDetail?.(place.id, detailAmounts) ?? null;
+    const getHeld = () => {
+      if (cents === 0)
+        return (isPerPay ? SET_AMOUNTS_WORDS.hasPerPay : SET_AMOUNTS_WORDS.has)(
+          formatCentsShort(place.hasCents),
+        );
+      return (
+        isPerPay ? SET_AMOUNTS_WORDS.wasNowPerPay : SET_AMOUNTS_WORDS.wasNow
+      )(
+        formatCentsShort(place.hasCents),
+        formatCentsShort(place.hasCents - cents),
+      );
+    };
     return (
       <li key={place.id} className='space-y-1 px-3 py-2'>
         <div className='flex items-center gap-3'>
@@ -165,18 +192,7 @@ function SetAmountsView({
               {place.name}
             </span>
             <span className='text-muted-foreground block text-xs tabular-nums'>
-              <SensitiveValue>
-                {cents === 0
-                  ? (isPerPay
-                      ? SET_AMOUNTS_WORDS.hasPerPay
-                      : SET_AMOUNTS_WORDS.has)(formatCentsShort(place.hasCents))
-                  : (isPerPay
-                      ? SET_AMOUNTS_WORDS.wasNowPerPay
-                      : SET_AMOUNTS_WORDS.wasNow)(
-                      formatCentsShort(place.hasCents),
-                      formatCentsShort(place.hasCents - cents),
-                    )}
-              </SensitiveValue>
+              <SensitiveValue>{detail ?? getHeld()}</SensitiveValue>
             </span>
           </span>
           {isTyping ? (
@@ -193,7 +209,7 @@ function SetAmountsView({
             >
               <MoneyInput
                 value={typing.text}
-                onChange={(text) => type(place.id, text)}
+                onChange={(text) => type(place, text)}
                 ariaLabel={SET_AMOUNTS_WORDS.amountFor(place.name)}
                 autoFocus
               />
@@ -227,14 +243,25 @@ function SetAmountsView({
           max={room}
           limit={limit}
           step={100}
-          snap={(raw) => slideTo(raw, limit)}
+          snap={(raw) => {
+            if (isHeldBack(place, raw)) setStuckId(place.id);
+            return slideTo(raw, limit);
+          }}
           onChange={(next) => {
             setTyping(null);
+            // A push against the limit changes nothing, which is when to say why.
+            if (next === cents && limit < room) setStuckId(place.id);
+            if (next < cents) setStuckId(null);
             change(place.id, next);
           }}
           formatValue={(value) => formatCentsShort(value)}
           disabled={room === 0}
         />
+        {stuckId === place.id && (
+          <p role='status' className='text-muted-foreground text-xs'>
+            {SET_AMOUNTS_WORDS.lowerFirst}
+          </p>
+        )}
       </li>
     );
   };
@@ -294,6 +321,7 @@ function SetAmountsView({
           className='w-full'
           onClick={() => {
             setTyping(null);
+            setStuckId(null);
             setAmounts(suggested);
           }}
         >

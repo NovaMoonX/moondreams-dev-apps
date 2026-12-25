@@ -503,7 +503,7 @@ export function useChangeFlow({
     if (span?.kind === 'version' && span.effectiveUntil !== null) {
       return `${name}: ${words}, from ${formatDateOrdinalUTC(span.effectiveFrom)} through ${formatDateOrdinalUTC(span.effectiveUntil - DAY_MS)}, then it goes back.`;
     }
-    return `${name}: ${words}, from ${formatDateOrdinalUTC(span?.kind === 'version' ? span.effectiveFrom : today)}.`;
+    return `${name}: ${words}, starting ${formatDateOrdinalUTC(span?.kind === 'version' ? span.effectiveFrom : today)}.`;
   };
 
   const save = async (reason: string | null) => {

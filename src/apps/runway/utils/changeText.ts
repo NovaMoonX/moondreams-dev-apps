@@ -21,6 +21,7 @@ import {
 } from '@apps/runway/constants';
 import {
   describeBillTiming,
+  describeDueMove,
   describePayOnDay,
 } from '@apps/runway/utils/billText';
 import { getExtras } from '@apps/runway/engine/parts';
@@ -351,12 +352,15 @@ const getParts = (
         billAfter.priority,
         (value) => PRIORITY_LABELS[value],
       ),
-      diff(
-        'Due',
-        billBefore.timing.schedule,
-        billAfter.timing.schedule,
-        describeBillTiming,
-      ),
+      same(billBefore.timing.schedule, billAfter.timing.schedule)
+        ? null
+        : [
+            'Due date',
+            ...describeDueMove(
+              billBefore.timing.schedule,
+              billAfter.timing.schedule,
+            ),
+          ],
       diff(
         FORM_FLOW_WORDS.payOn,
         billBefore.payOnDay ?? null,

@@ -107,6 +107,17 @@ interface OutcomeInput {
   billIds: ReadonlySet<string>;
 }
 
+/** What a pay leaves short, the same before it is confirmed and after. */
+export function getShortCents(
+  lines: readonly Pick<RecordLine, 'tier' | 'itemId' | 'shortBy'>[],
+  billIds: ReadonlySet<string>,
+): Cents {
+  // A Want or Should trimmed to fit a light pay is how it was covered, not a shortfall.
+  return lines
+    .filter((line) => line.tier === 'must' || billIds.has(line.itemId))
+    .reduce((sum, line) => sum + line.shortBy, 0);
+}
+
 /** How a confirmed pay ended up, read from its records: short, light and what made up for it, or all set. */
 export function getDayOutcome({
   expectedCents,
@@ -117,10 +128,7 @@ export function getDayOutcome({
   freeName,
   billIds,
 }: OutcomeInput): DayOutcome {
-  // A Want or Should trimmed to fit a light pay is how it was covered, not a shortfall.
-  const shortCents = lines
-    .filter((line) => line.tier === 'must' || billIds.has(line.itemId))
-    .reduce((sum, line) => sum + line.shortBy, 0);
+  const shortCents = getShortCents(lines, billIds);
   if (shortCents > 0) return { kind: 'short', cents: shortCents };
   const light = (expectedCents ?? arrivedCents) - arrivedCents;
   if (light > 0) {

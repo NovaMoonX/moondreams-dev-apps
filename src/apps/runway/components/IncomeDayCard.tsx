@@ -67,6 +67,8 @@ interface IncomeDayCardProps {
   day: ListedDay;
   /** What the plan leaves short on this day, in order; they become one warning line in the detail's place. */
   shorts?: { name: string; shortBy: number }[];
+  /** The next pay's whole shortfall, said instead of the lines'. */
+  totalShort?: number;
   /** False under a heading of past pays: a confirmed one then says how it ended. */
   isConfirmedShown?: boolean;
   /** The days of the list this row is in: a late bill is told on only one of them. */
@@ -84,6 +86,7 @@ interface IncomeDayCardProps {
 function DayRow({
   day,
   shorts = [],
+  totalShort = 0,
   isConfirmedShown = true,
   listedPays = [],
   phrase,
@@ -188,15 +191,22 @@ function DayRow({
     .join(' · ');
   const [firstShort] = shorts;
   const shortFigure = firstShort ? formatCentsShort(firstShort.shortBy) : '';
-  const note = firstShort
-    ? shorts.length === 1
+  const totalFigure = formatCentsShort(totalShort);
+  const getNote = () => {
+    if (totalShort > 0) return DAYS_WORDS.short(totalFigure);
+    if (!firstShort) return undefined;
+    return shorts.length === 1
       ? `${firstShort.name} ${shortFigure} short`
-      : `${shorts.length} short, ${firstShort.name} ${shortFigure}`
-    : undefined;
+      : `${shorts.length} short, ${firstShort.name} ${shortFigure}`;
+  };
+  const note = getNote();
   // Hidden, a coming day's warning is neutral like every other.
-  const isQuietShort = firstShort !== undefined && isHidden;
-  const warningLine =
-    !firstShort || isHidden ? undefined : shorts.length === 1 ? (
+  const isQuietShort = note !== undefined && isHidden;
+  const getWarningLine = () => {
+    if (note === undefined || isHidden) return undefined;
+    if (totalShort > 0)
+      return <SensitiveValue>{DAYS_WORDS.short(totalFigure)}</SensitiveValue>;
+    return shorts.length === 1 ? (
       <>
         {firstShort.name} <SensitiveValue>{`${shortFigure} `}</SensitiveValue>
         short
@@ -210,6 +220,8 @@ function DayRow({
         </span>
       </>
     );
+  };
+  const warningLine = getWarningLine();
   const detail = note ?? statusLabel ?? phrase ?? plain;
   const amount = formatCents(cents);
 
