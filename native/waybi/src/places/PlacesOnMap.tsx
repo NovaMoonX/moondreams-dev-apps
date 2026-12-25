@@ -8,6 +8,7 @@ import { useMemo } from 'react';
 import { View } from 'react-native';
 import { useCSSVariable } from 'uniwind';
 
+import { PIN_TOUCH_PT, worldPoint } from '@/map/pinPiles';
 import { FIRST_LABEL_LAYER } from '@/map/style';
 
 import { PlaceIcon } from './parts';
@@ -23,12 +24,22 @@ export function PlacesOnMap({
   places,
   cid,
   pinsKey,
+  people = [],
+  zoom,
 }: {
   places: VisiblePlace[];
   /** The circle the map shows; null shows only the person's own places. */
   cid: string | null;
   /** The map's key suffix that redraws pins after a style reload on Android, where they are pictures in the style. */
   pinsKey: string;
+  /**
+   * Where people's pins are. People come first (Nova, Dec 25: what has priority when things overlap), so a place's icon
+   * that would touch a person's pin isn't drawn; its ring still shows. A briefcase once sat on a pile in place of its
+   * initial (CI, Dec 25).
+   */
+  people?: { lon: number; lat: number }[];
+  /** The map's zoom, to tell what touches on screen. */
+  zoom?: number;
 }) {
   const primary = String(useCSSVariable('--color-primary') ?? '');
   const shown = useMemo(
@@ -67,7 +78,7 @@ export function PlacesOnMap({
           }}
         />
       </GeoJSONSource>
-      {shown.map((place) => (
+      {shown.filter((place) => zoom === undefined || !touchesPerson(place, people, zoom)).map((place) => (
         <ViewAnnotation
           key={`place:${place.key}${pinsKey}`}
           id={`place:${place.key}`}
@@ -93,4 +104,15 @@ export function PlacesOnMap({
       ))}
     </>
   );
+}
+
+/** A place icon (48 points) touches a person's pin (up to 44) when their middles are closer than half of both. */
+const ICON_CLEAR_PT = (48 + PIN_TOUCH_PT) / 2;
+
+function touchesPerson(place: VisiblePlace, people: { lon: number; lat: number }[], zoom: number): boolean {
+  const [px, py] = worldPoint(place.lng, place.lat, zoom);
+  return people.some((person) => {
+    const [x, y] = worldPoint(person.lon, person.lat, zoom);
+    return (x - px) ** 2 + (y - py) ** 2 < ICON_CLEAR_PT ** 2;
+  });
 }

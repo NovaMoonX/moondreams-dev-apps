@@ -25,6 +25,7 @@
     "freshness:check": "node --experimental-strip-types --no-warnings scripts/checkFreshness.mjs",
     "map-reads:check": "node --experimental-strip-types --no-warnings scripts/checkMapReads.mjs",
     "map-frame:check": "node --experimental-strip-types --no-warnings scripts/checkMapFrame.mjs",
+    "pin-piles:check": "node --experimental-strip-types --no-warnings scripts/checkPinPiles.mjs",
     "open-in-maps:check": "node --experimental-strip-types --no-warnings scripts/checkOpenInMaps.mjs",
     "stopped:check": "node scripts/checkStoppedReasons.js",
     "write-queue:check": "node scripts/checkNoQueuePurge.js",

@@ -1,0 +1,115 @@
+# Pins drawn as they should be (Nova, Dec 25: her pin was an empty circle though she had set a photo; the Mac's
+# emulator then showed pins as blank white discs; dots must never cover each other). CI's emulator draws pins, so
+# scripts/checkPinPixels.py reads these pictures after the run and fails the run on a blank pin, a pin with no
+# count where two share a spot, or a photo that never shows. Made-up people and the made-up face only.
+#   01: you at Kai's spot, no photos: one pile with your initials and a 2.
+#   02: both photos arrive with the map open: the pile shows a photo.
+#   03: the pile tapped open: two pins side by side.
+#   04: you 25 m from Kai: one pile; 05: tapped, the map zooms until both show.
+#   06: Waybi closed and opened again (a cold start): the pins still drawn.
+appId: dev.moondreams.waybi
+---
+# The phone's own location is set to the test spot: CI's regular light phone once sent its own fix (Los Angeles) over
+# the flow's spot, so no pile formed and the map zoomed out to the whole country (Dec 25).
+- setLocation:
+    latitude: 40.6782
+    longitude: -73.9442
+- runFlow: lib/start.yaml
+- runScript: lib/45-pile.js
+- runScript: lib/pin-no-photos.js
+- extendedWaitUntil:
+    visible:
+      id: map-screen
+    timeout: 30000
+- extendedWaitUntil:
+    visible: Kai
+    timeout: 20000
+- waitForAnimationToEnd
+# Time for the camera to land and the pins to be pictured again.
+- extendedWaitUntil:
+    visible: 'nothing shows this text'
+    optional: true
+    timeout: 3000
+- takeScreenshot: 01-same-spot-no-photo
+- runScript: lib/pin-photos.js
+# A few seconds for the photos to reach the phone and load (Maestro has no plain wait).
+- extendedWaitUntil:
+    visible: 'nothing shows this text'
+    optional: true
+    timeout: 5000
+- takeScreenshot: 02-same-spot-photo-late
+- tapOn:
+    point: 50%, 27%
+- waitForAnimationToEnd
+# Time for the camera to land and the pins to be pictured again.
+- extendedWaitUntil:
+    visible: 'nothing shows this text'
+    optional: true
+    timeout: 3000
+- takeScreenshot: 03-same-spot-opened
+- assertVisible:
+    id: map-pile-spread
+    text: 'opened side-by-side:yes'
+- setLocation:
+    latitude: 40.67842
+    longitude: -73.9441
+- runScript: lib/pin-close.js
+- tapOn:
+    id: tab-sharing
+- tapOn:
+    id: tab-map
+- extendedWaitUntil:
+    visible: Kai
+    timeout: 20000
+- waitForAnimationToEnd
+# Time for the camera to land and the pins to be pictured again.
+- extendedWaitUntil:
+    visible: 'nothing shows this text'
+    optional: true
+    timeout: 3000
+- takeScreenshot: 04-close-together
+- tapOn:
+    point: 50%, 27%
+- waitForAnimationToEnd
+# Time for the camera to land and the pins to be pictured again.
+- extendedWaitUntil:
+    visible: 'nothing shows this text'
+    optional: true
+    timeout: 3000
+- takeScreenshot: 05-close-zoomed
+# Apart, with room between them, and above the sheet's top edge (the Mac, Dec 25: under it and still touching).
+- assertVisible:
+    id: map-pile-spread
+    text: 'apart:yes .* above-sheet:yes .*'
+# A development build opens to its server picker after a cold start, so open the app's bundle first, as
+# not-sent.yaml does; then the map.
+- stopApp
+- openLink: exp+waybi://expo-development-client/?url=http%3A%2F%2F10.0.2.2%3A8081
+- runFlow:
+    when:
+      visible: Connect
+    commands:
+      - tapOn: http://
+      - inputText: 10.0.2.2:8081
+      - tapOn: Connect
+- extendedWaitUntil:
+    visible:
+      id: tab-map
+    timeout: 120000
+- runFlow:
+    when:
+      visible: Start a circle or join one
+    commands:
+      - tapOn: Maybe later
+- tapOn:
+    id: tab-map
+- extendedWaitUntil:
+    visible: Kai
+    timeout: 30000
+- waitForAnimationToEnd
+# Time for the camera to land and the pins to be pictured again.
+- extendedWaitUntil:
+    visible: 'nothing shows this text'
+    optional: true
+    timeout: 3000
+- takeScreenshot: 06-cold-start

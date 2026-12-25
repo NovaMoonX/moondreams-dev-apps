@@ -7,6 +7,7 @@ import { useCSSVariable } from 'uniwind';
 import { FreshnessBadge } from '@/components/FreshnessBadge';
 import { type Freshness, formatAge, formatClock } from '@/data/freshness';
 import type { SharingLevel } from '@/data/sharing';
+import { PinPhoto } from '@/map/PinPhoto';
 import { photoUri, type StoredPhoto } from '@/photos/photoModel';
 
 const TONES = ['bg-avatar-1', 'bg-avatar-2', 'bg-avatar-3', 'bg-avatar-4'] as const;
@@ -60,8 +61,8 @@ function LastSeenBadge() {
 }
 
 /**
- * A person's round 44pt avatar with their initial. On the map its ring says how fresh the spot is: plum for recent,
- * outside the avatar, and a dashed amber ring for getting old and a gray one with a clock for last known, both faded,
+ * A person's round 44pt avatar with their initial. On the map every pin has the same light border, and its ring says how
+ * fresh the spot is: a dashed amber ring for getting old and a gray one with a clock for last known, both faded,
  * so an old spot never looks like where they are now. A green ring with a halo is for Live, only while a Live sharer's updates keep coming
  * (`src/live/liveDot.ts`). A slowed Live sharer's pin adds a low-battery badge and keeps the ring for its spot's age.
  * In the list an old spot looks as it does on the map (faded, the clock once hours old) and a break is marked; a recent
@@ -82,7 +83,15 @@ export function PersonAvatar({ uid, name, freshness, slowed = false, onMap = fal
         photo && 'overflow-hidden',
       )}
     >
-      {photo ? (
+      {photo && onMap ? (
+        // On the map the initial shows until the photo has loaded, and if it fails (src/map/PinPhoto.tsx).
+        <PinPhoto
+          photo={photo}
+          initial={initial}
+          initialClass={cn('font-sans-extrabold text-base', onBreak ? 'text-muted-foreground' : 'text-avatar-foreground')}
+          imageClass={onBreak ? 'opacity-50' : undefined}
+        />
+      ) : photo ? (
         // A break keeps the photo but fades it, so "Taking a break" still reads at a glance.
         <Image
           source={{ uri: photoUri(photo) }}
@@ -116,7 +125,7 @@ export function PersonAvatar({ uid, name, freshness, slowed = false, onMap = fal
   );
 }
 
-/** The ring around a pin: a 3pt ring and a 5pt halo for Live, 60pt across, as the canvas draws them; plum for recent. */
+/** The ring around a pin: a 3pt ring and a 5pt halo for Live, 60pt across, as the canvas draws them; a light 3pt border on every other. */
 function mapRing(freshness: Freshness, avatar: ReactNode) {
   if (freshness === 'live') {
     return (
@@ -125,8 +134,10 @@ function mapRing(freshness: Freshness, avatar: ReactNode) {
       </View>
     );
   }
-  if (freshness === 'recent') return <View className='bg-primary rounded-full p-[3px]'>{avatar}</View>;
-  return avatar;
+  // Every other pin, yours included, has the same light 3pt border, so all pins are one size (Nova, Dec 25: "the circles
+  // are different sizes", "I don't like the bold, dark border"). A recent spot needs no mark of its own: the old states
+  // carry theirs inside it (a dashed amber ring, a gray ring and a clock, faded).
+  return <View className='bg-popover rounded-full p-[3px]'>{avatar}</View>;
 }
 
 type RowProps = {
