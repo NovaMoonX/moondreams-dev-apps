@@ -214,9 +214,17 @@ if timeout 30 adb root < /dev/null > /dev/null 2>&1 && timeout 30 adb wait-for-d
   # service's database connection can't come back after it idles, and the next check's Live spots stop (#1881, Dec 25).
   reverse() { timeout 15 adb reverse tcp:8081 tcp:8081 < /dev/null > /dev/null; timeout 15 adb reverse tcp:9000 tcp:9000 < /dev/null > /dev/null; }
   reverse
-  push() { timeout 20 adb shell am broadcast -a com.google.android.c2dm.intent.RECEIVE \
-    -n "$PKG/com.google.firebase.iid.FirebaseInstanceIdReceiver" --es from ci --es google.delivered_priority high \
-    --es google.original_priority high --es google.message_id "ci-$(date +%s%N)" "$@" < /dev/null > /dev/null 2>&1; }
+  # Sent to the whole app (-p), as Google Play services sends a push: Firebase's own receiver shows a notification,
+  # and React Native Firebase's receiver (ReactNativeFirebaseMessagingReceiver) is the one that runs Waybi's JS
+  # handler; its service's onMessageReceived does nothing. Aimed at Firebase's receiver alone, the JS handler never
+  # ran (#1881, Dec 25). A high-priority push also puts the app on Android's short allow list so it may start the
+  # headless task from the background; the temp allow list below does that here.
+  push() {
+    timeout 15 adb shell cmd deviceidle tempwhitelist -d 30000 "$PKG" < /dev/null > /dev/null 2>&1 || true
+    timeout 20 adb shell am broadcast -a com.google.android.c2dm.intent.RECEIVE -p "$PKG" \
+      --es from ci --es google.delivered_priority high --es google.original_priority high \
+      --es google.message_id "ci-$(date +%s%N)" "$@" < /dev/null 2>&1 | tail -n 1
+  }
   adb shell input keyevent KEYCODE_HOME; sleep 2
   TASK=$(adb shell dumpsys activity recents < /dev/null | grep -E "Recent #[0-9]+: Task\{[^}]* A=[0-9]*:$PKG" | head -n 1 | grep -oE 'Task\{[0-9a-f]+ #[0-9]+' | grep -oE '[0-9]+$')
   [ -n "$TASK" ] && adb shell am stack remove "$TASK" < /dev/null
@@ -231,8 +239,10 @@ if timeout 30 adb root < /dev/null > /dev/null 2>&1 && timeout 30 adb wait-for-d
   ALIVE=$(adb shell pidof $PKG < /dev/null | tr -d '\r')
   BEFORE=$(newest_key)
   note "Silent push: Waybi closed, process before the push: ${ALIVE:-none}."
-  timeout 15 adb logcat -c < /dev/null || true
-  push --es kind waybi-quiet-check
+  MARK="waybi-ci-push-$(date +%s)"
+  timeout 15 adb shell log -t WaybiCI "$MARK" < /dev/null || true
+  after_push() { timeout 15 adb logcat -d < /dev/null 2>/dev/null | sed -n "/$MARK/,\$p"; }
+  note "Silent push: Android's answer to the broadcast: $(push --es kind waybi-quiet-check)"
   # What this proves: the push reaches Waybi closed and its handler resumes tracking. Whether that resume takes a new
   # spot depends on how old the saved one is: here it is a few minutes old, under the 5-minute pace for a phone that
   # is still, so the right answer is no new spot (#1881's run kept none, Dec 25). The server only pushes after 45 min
@@ -241,11 +251,14 @@ if timeout 30 adb root < /dev/null > /dev/null 2>&1 && timeout 30 adb wait-for-d
   woke=no; fresh=no
   for _ in $(seq 1 12); do
     feed_for 5
-    timeout 15 adb logcat -d < /dev/null 2>/dev/null | grep -q "Waybi quiet check: tracking resumed" && woke=yes
+    after_push | grep -q "Waybi quiet check: tracking resumed" && woke=yes
     [ "$(newest_key)" != "$BEFORE" ] && at_b && fresh=yes
     [ "$woke" = yes ] && break
   done
   counters "silent push"
+  echo "::group::Silent push: the phone's log after the push"
+  after_push | grep -E "RNFirebase|FirebaseMessaging|HeadlessJs|ReactNativeJS|WaybiTracking|ActivityManager.*$PKG" | tail -n 60 || true
+  echo "::endgroup::"
   [ "$woke" = yes ] || fail "the server's silent push didn't reach Waybi's tracking within 60 seconds with Waybi closed."
   note "Silent push: the push reached Waybi closed and resumed tracking; a new spot came: $fresh."
   if [ -z "$ALIVE" ]; then
