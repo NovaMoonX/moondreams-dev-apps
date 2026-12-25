@@ -209,10 +209,23 @@ export function getDayMoveContext(
   const payLineVersions = input.versions.filter(
     (version): version is PayLineVersion => version.kind === 'payLine',
   );
+  // Grouped once: looking through every version for every payment grows with both.
+  const versionsByBill = billVersions.reduce(
+    (groups, version) =>
+      groups.set(version.itemId, [
+        ...(groups.get(version.itemId) ?? []),
+        version,
+      ]),
+    new Map<string, BillVersion[]>(),
+  );
   const billRows = Object.entries(input.billPayments).flatMap(
     ([billId, payments]) =>
       payments.flatMap((payment) => {
-        const version = resolveVersion(billVersions, billId, payment.dueOn);
+        const version = resolveVersion(
+          versionsByBill.get(billId) ?? [],
+          billId,
+          payment.dueOn,
+        );
         if (!version) return [];
         const bill: MoveBillInput = {
           id: billId,

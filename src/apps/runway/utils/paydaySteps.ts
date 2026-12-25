@@ -379,7 +379,13 @@ export function getPayGaps(
     )
     .map(({ line }) => {
       if (!billIds.has(line.itemId))
-        return { line, coveredCents: 0, shortCents: line.shortBy, dueOn: null };
+        return {
+          line,
+          coveredCents: 0,
+          shortCents: line.shortBy,
+          dueOn: null,
+          covers: [],
+        };
       // Each walked pay short on this bill may be the last before a different payment.
       const payments = [
         ...new Set(
@@ -388,19 +394,20 @@ export function getPayGaps(
             .flatMap((other) => getPayments(line.itemId, other.payOn)),
         ),
       ];
+      const covers = payments.flatMap((payment) => {
+        const cents =
+          getPaymentStanding(line.itemId, payment, facts).cover?.coveredCents ??
+          0;
+        return cents > 0 ? [{ dueOn: payment.dueOn, cents }] : [];
+      });
       return {
         line,
+        covers,
         dueOn:
           payments.find(
             (payment) => getPaymentShortCents(line.itemId, payment, facts) > 0,
           )?.dueOn ?? null,
-        coveredCents: payments.reduce(
-          (sum, payment) =>
-            sum +
-            (getPaymentStanding(line.itemId, payment, facts).cover
-              ?.coveredCents ?? 0),
-          0,
-        ),
+        coveredCents: covers.reduce((sum, cover) => sum + cover.cents, 0),
         shortCents: payments.reduce(
           (sum, payment) =>
             sum + getPaymentShortCents(line.itemId, payment, facts),
@@ -408,6 +415,42 @@ export function getPayGaps(
         ),
       };
     });
+}
+
+export const getCoverKey = (billId: string, dueOn: number) =>
+  `${billId}:${dueOn}`;
+
+/** Where each payment's cover is said: on the row for that payment, else summed by bill for a sentence; neither when the row says it already. */
+export function placeCovers(
+  gaps: readonly {
+    billId: string;
+    covers: readonly { dueOn: number; cents: Cents }[];
+  }[],
+  rows: readonly { billId: string; dueOn: number; saysCover: boolean }[],
+) {
+  const saidByKey = new Map(
+    rows.map((row) => [getCoverKey(row.billId, row.dueOn), row.saysCover]),
+  );
+  const covers = gaps.flatMap(({ billId, covers: ofBill }) =>
+    ofBill.map((cover) => ({
+      ...cover,
+      billId,
+      key: getCoverKey(billId, cover.dueOn),
+    })),
+  );
+  return {
+    onRows: Object.fromEntries(
+      covers
+        .filter((cover) => saidByKey.get(cover.key) === false)
+        .map((cover) => [cover.key, cover.cents]),
+    ),
+    elsewhere: gaps.flatMap(({ billId }) => {
+      const cents = covers
+        .filter((cover) => cover.billId === billId && !saidByKey.has(cover.key))
+        .reduce((sum, cover) => sum + cover.cents, 0);
+      return cents > 0 ? [{ billId, cents }] : [];
+    }),
+  };
 }
 
 /** The bills short by more than their own rows say: a card entry says each of its payments, a to-do row only its own, and neither past an earlier late one. */

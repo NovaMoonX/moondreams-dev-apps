@@ -35,7 +35,9 @@ import {
   splitDueNow,
   getDueNowPlace,
   getRestSplit,
+  getCoverKey,
   getPayGaps,
+  placeCovers,
   getUnsaidGaps,
   getStillToPayNames,
   getPaidToday,
@@ -339,6 +341,82 @@ const both = getPayGaps(
 assert.deepEqual(
   both.map(({ shortCents, dueOn }) => [shortCents, dueOn]),
   [[20_000, day(5)]],
+);
+// A row says its own payment's cover, never the bill's total.
+const coveredGaps = (late: BillPayment['paid'], offsets: number[]) =>
+  getPayGaps(
+    [day(0), day(14)].map((payOn) => ({
+      payOn,
+      lines: [{ itemId: 'vet', tier: 'must', shortBy: 10_000 } as RecordLine],
+    })),
+    new Set(['vet']),
+    [{ on: day(14) }, { on: day(28) }],
+    {
+      isReady: true,
+      today: day(0),
+      billCover: {
+        payments: offsets
+          .filter((offset) => offset > 0)
+          .map((offset) => ({
+            billId: 'vet',
+            dueOn: day(offset),
+            payOn: day(offset),
+            coveredCents: offset * 100,
+            shortCents: 10_000 - offset * 100,
+          })) as BillCover['payments'],
+      },
+      lookahead: null,
+      payments: {
+        vet: offsets.map((offset) => ({
+          ...missedBill(day(offset), {
+            payOn: day(offset),
+            totalCents: 10_000,
+            fundedCents: 0,
+          }),
+          ...(offset < 0 ? { paid: late } : {}),
+        })),
+      },
+      freeToSpendCents: offsets[0] < 0 && late === null ? 14_000 : 0,
+      sinceByBill: {},
+    },
+  ).map((gap) => ({ billId: gap.line.itemId, covers: gap.covers }));
+const vetRow = (offset: number, saysCover = false) => ({
+  billId: 'vet',
+  dueOn: day(offset),
+  saysCover,
+});
+const lateAndNext = coveredGaps(null, [-3, 5]);
+assert.deepEqual(placeCovers(lateAndNext, [vetRow(-3), vetRow(5)]), {
+  onRows: {
+    [getCoverKey('vet', day(-3))]: 10_000,
+    [getCoverKey('vet', day(5))]: 500,
+  },
+  elsewhere: [],
+});
+assert.deepEqual(placeCovers(lateAndNext, [vetRow(-3)]), {
+  onRows: { [getCoverKey('vet', day(-3))]: 10_000 },
+  elsewhere: [{ billId: 'vet', cents: 500 }],
+});
+// Once the row is ticked it says nothing, and the next payment's cover is not moved onto it.
+const ticked = coveredGaps(
+  { on: day(0), amountCents: 10_000 } as unknown as BillPayment['paid'],
+  [-3, 5],
+);
+assert.deepEqual(placeCovers(ticked, [vetRow(-3)]), {
+  onRows: {},
+  elsewhere: [{ billId: 'vet', cents: 500 }],
+});
+// One bill in two pays: each row has its own, and a row that already says it adds nothing.
+assert.deepEqual(
+  placeCovers(coveredGaps(null, [5, 19]), [vetRow(5), vetRow(19, true)]),
+  { onRows: { [getCoverKey('vet', day(5))]: 500 }, elsewhere: [] },
+);
+assert.deepEqual(
+  placeCovers(coveredGaps(null, [5, 19]), [vetRow(5), vetRow(19)]).onRows,
+  {
+    [getCoverKey('vet', day(5))]: 500,
+    [getCoverKey('vet', day(19))]: 1_900,
+  },
 );
 // A bill the app pays itself has no row to act on, so no sentence names it; at Link one long unmarked is the person's again.
 const overdue = (offset: number) => ({
