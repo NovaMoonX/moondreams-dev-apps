@@ -15,6 +15,7 @@ import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
 import dev.moondreams.waybi.tracking.PlaceCommand
 import dev.moondreams.waybi.tracking.PlaceEvent
+import dev.moondreams.waybi.tracking.Activity
 import dev.moondreams.waybi.tracking.PlaceWatch
 import dev.moondreams.waybi.tracking.PlacesCodec
 import dev.moondreams.waybi.tracking.PlacesState
@@ -73,6 +74,13 @@ internal object GeofenceController {
         init(appContext)
         if (state.places.isEmpty()) return
         send(PlaceEvent.Fix(nowMs, point))
+    }
+
+    /** A confident activity reading, for arrivals by car (#1605): walking after a stop inside counts at once. */
+    fun moving(appContext: Context, nowMs: Long, activity: Activity) {
+        init(appContext)
+        if (state.places.isEmpty() || (activity != Activity.WALKING && activity != Activity.DRIVING)) return
+        send(PlaceEvent.Moving(nowMs, activity, nowMs))
     }
 
     /** Tracking started or came back after a restart: put the fences back (Android drops them at a restart). */

@@ -69,7 +69,18 @@ final class GeofenceController: NSObject, CLLocationManagerDelegate {
     guard let atMs = sample["atMs"], let lat = sample["lat"], let lon = sample["lon"], let accuracy = sample["accuracyM"] else { return }
     queue.async {
       guard self.placesKnown else { return }
-      self.process("{\"type\":\"fix\",\"nowMs\":\(Self.now()),\"atMs\":\(atMs),\"lat\":\(lat),\"lon\":\(lon),\"accuracyM\":\(accuracy)}")
+      let speed = (sample["speedMps"] as? Double).map { ",\"speedMps\":\($0)" } ?? ""
+      self.process("{\"type\":\"fix\",\"nowMs\":\(Self.now()),\"atMs\":\(atMs),\"lat\":\(lat),\"lon\":\(lon),\"accuracyM\":\(accuracy)\(speed)}")
+    }
+  }
+
+  /// A confident activity reading (walking or driving), for arrivals by car (#1605).
+  func moving(_ activity: String) {
+    guard activity == "WALKING" || activity == "DRIVING" else { return }
+    queue.async {
+      guard self.placesKnown else { return }
+      let now = Self.now()
+      self.process("{\"type\":\"moving\",\"nowMs\":\(now),\"activity\":\"\(activity)\",\"atMs\":\(now)}")
     }
   }
 

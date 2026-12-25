@@ -54,6 +54,7 @@ class ActivityReceiver : BroadcastReceiver() {
         TrackingController.init(context)
         TrackingController.counters.add("activity.updates")
         TrackingController.send(Event.ActivityChange(TrackingController.now(), activity, best.confidence))
+        if (best.confidence >= 75) GeofenceController.moving(context, TrackingController.now(), activity)
         TrackingController.checkService()
     }
 

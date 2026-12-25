@@ -198,6 +198,22 @@ class PlaceWatchTest {
     }
 
     @Test
+    fun gettingOutAndWalkingCountsAtOnce() {
+        // Parked at 60 s; the activity sensor says walking at 85 s: arrived then, not a minute after parking.
+        val (_, commands) = run(
+            watching,
+            fixS(0, -800.0, 13.0),
+            fixS(55, -30.0, 5.0),
+            fixS(60, 0.0, 0.0),
+            PlaceEvent.Moving(85_000, Activity.WALKING, 85_000),
+        )
+        assertEquals(listOf(Visit(home.id, VisitKind.ARRIVE, 55_000, listOf("fam"))), visits(commands))
+        // Walking that the sensor saw before the car stopped says nothing about getting out.
+        val (_, early) = run(watching, fixS(0, -800.0, 13.0), PlaceEvent.Moving(30_000, Activity.WALKING, 30_000), fixS(55, -30.0, 5.0), fixS(60, 0.0, 0.0))
+        assertEquals(emptyList(), visits(early))
+    }
+
+    @Test
     fun aShortDropOffIsNoArrival() {
         val (_, commands) = run(watching, fixS(0, -800.0, 13.0), fixS(55, -20.0, 4.0), fixS(60, 0.0, 0.0), fixS(85, 0.0, 0.0), fixS(95, 50.0, 6.0), fixS(130, 600.0, 13.0), PlaceEvent.Tick(30 * MIN))
         assertEquals(emptyList(), visits(commands))

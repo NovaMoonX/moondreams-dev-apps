@@ -100,6 +100,12 @@ sealed interface PlaceEvent {
     /** A geofence crossing, measured at [atMs] (which can be well before it is delivered). */
     data class Fence(override val nowMs: Long, val placeId: String, val entered: Boolean, val atMs: Long) : PlaceEvent
 
+    /**
+     * The phone's activity sensor, when it is sure (adapters send only confident readings): walking after a stop inside
+     * means the person got out, so the arrival counts at once; driving counts like a fix at driving speed.
+     */
+    data class Moving(override val nowMs: Long, val activity: Activity, val atMs: Long) : PlaceEvent
+
     /** The phone left the [Ring]: time to pick the nearest places again. */
     data class LeftRing(override val nowMs: Long) : PlaceEvent
 
@@ -214,6 +220,7 @@ object PlaceWatch {
             }
             is PlaceEvent.Fix -> fix(confirmedFirst, event.point)
             is PlaceEvent.Fence -> fence(confirmedFirst, event)
+            is PlaceEvent.Moving -> moving(confirmedFirst, event)
             is PlaceEvent.LeftRing, is PlaceEvent.Tick, is PlaceEvent.Pause -> state
         }
         s = confirm(s, now, commands)
@@ -285,6 +292,17 @@ object PlaceWatch {
             lastDriveMs = lastDrive,
             slowRunSinceMs = slowRun,
         )
+    }
+
+    private fun moving(state: PlacesState, e: PlaceEvent.Moving): PlacesState = when (e.activity) {
+        Activity.WALKING -> state.copy(status = state.status.mapValues { (_, st) ->
+            val c = st.crossing
+            if (c != null && c.kind == VisitKind.ARRIVE && c.slowSinceMs != null && e.atMs >= c.slowSinceMs) {
+                st.copy(crossing = c.copy(onFoot = true))
+            } else st
+        })
+        Activity.DRIVING -> state.copy(lastDriveMs = maxOf(e.atMs, state.lastDriveMs ?: 0), slowRunSinceMs = null)
+        else -> state
     }
 
     /** What a fix says about moving: its speed (null when unknown), how far it is from the place's centre, and how sure. */
@@ -464,7 +482,11 @@ class PlacesJson {
                 json.decodeFromJsonElement(ListSerializer(WatchedPlace.serializer()), o.getValue("places")),
                 str("limit").toDouble().toInt(),
             )
-            "fix" -> PlaceEvent.Fix(now, Point(long("atMs"), dbl("lat"), dbl("lon"), dbl("accuracyM")))
+            "fix" -> PlaceEvent.Fix(
+                now,
+                Point(long("atMs"), dbl("lat"), dbl("lon"), dbl("accuracyM"), o["speedMps"]?.let { (it as? JsonPrimitive)?.content?.toDoubleOrNull()?.takeIf { s -> s >= 0 } }),
+            )
+            "moving" -> PlaceEvent.Moving(now, Activity.valueOf(str("activity")), long("atMs"))
             "fence" -> PlaceEvent.Fence(now, str("placeId"), str("entered") == "true", long("atMs"))
             "leftRing" -> PlaceEvent.LeftRing(now)
             "tick" -> PlaceEvent.Tick(now)
