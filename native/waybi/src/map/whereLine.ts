@@ -57,7 +57,7 @@ export type WhereInput = {
    */
   atPlaceName?: string | null;
   viewer: { spot: LatLon | null; town: string | null };
-  /** What to say while the names are on their way, such as Live's "Staying put"; "Finding where they are…" if none. */
+  /** What to say while the names are on their way, such as Live's "Staying put"; otherwise the plain line (how far, or "Their spot is on the map"). */
   waiting?: string | null;
   units: 'imperial' | 'metric';
   /** "3.2 mi" for meters, as src/lib/units.ts words it. */
@@ -133,10 +133,12 @@ export function whereLine(input: WhereInput): string | null {
   }
 
   if (away !== null && away <= NEAR_YOU_M) return lead('Near you');
-  if (names === null) return input.waiting ?? 'Finding where they are…';
-  if (names.spot) return lead(`At ${names.spot}${townPart}${awayPart}`);
-  if (names.road) return lead(`Near ${names.road}${townPart}${awayPart}`);
-  if (names.area) return lead(`Near ${names.area}${townPart}${awayPart}`);
+  // Names not here yet (no signal, or the map data still on its way): say only what's true either way, since the pin
+  // already shows where they are. With no signal this can stay for a long time, so it never says it's still looking.
+  if (names === null && input.waiting) return input.waiting;
+  if (names?.spot) return lead(`At ${names.spot}${townPart}${awayPart}`);
+  if (names?.road) return lead(`Near ${names.road}${townPart}${awayPart}`);
+  if (names?.area) return lead(`Near ${names.area}${townPart}${awayPart}`);
   if (town) return lead(`In ${town}${awayPart}`);
   const plainAway = away !== null ? input.distance(away) : null;
   return plainAway ? lead(`${plainAway} away`) : 'Their spot is on the map';

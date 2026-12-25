@@ -127,8 +127,9 @@ check('miles away only past 1 mile, in the viewer\'s units, never a bare "m"', (
     assert.doesNotMatch(shown, /\d m\b/);
 });
 
-check('not known yet: "Finding where they are…"; known with no name: the distance, or a plain line', () => {
-  assert.equal(line({ names: null }), 'Finding where they are…');
+check('names not here yet, or no name: the distance or a plain line, never "Finding" (no signal can last hours)', () => {
+  assert.equal(line({ names: null, spot: north(700) }), '0.4 mi away');
+  assert.equal(line({ names: null, viewer: { spot: null, town: null } }), 'Their spot is on the map');
   assert.equal(line({ names: null, waiting: 'Staying put' }), 'Staying put');
   assert.equal(line({ names: null, waiting: 'Staying put', places: [HOME] }), 'At Home');
   assert.equal(line({ names: names(), spot: north(700) }), '0.4 mi away');

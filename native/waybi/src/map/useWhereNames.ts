@@ -25,7 +25,7 @@ import {
 // gets the same name on every phone, at every zoom and screen size. The phone fetches those tiles from the map
 // service itself, the same tiles the map draws, and nothing about the spot goes to our server or to Geoapify. Each
 // tile is fetched once per session, only for people the viewer can see where they are, and only while the map is in
-// front; a pin moving inside a tile fetches nothing. With no signal the line waits ("Finding where they are…") and
+// front; a pin moving inside a tile fetches nothing. With no signal the line says only how far away they are (or "Their spot is on the map") and
 // fills in once the tile comes; it never shows a stand-in name that changes later.
 
 /** The map's tiles (the same source as the map's style, src/app/(tabs)/map.tsx). */
