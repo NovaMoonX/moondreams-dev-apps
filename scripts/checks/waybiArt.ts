@@ -3,6 +3,7 @@ import { join, relative } from 'node:path';
 
 import { ART_PALETTE, ART_ROLES, ART_TOKENS, PIP } from '../../packages/shared/src/waybi/art/index.ts';
 import { WAYBI_ART_FILES } from '../waybi/artFiles.ts';
+import { illustrationBoxes } from './drawings/boxes.ts';
 
 // Waybi's illustrations have one home, packages/shared/src/waybi/art, which the app's intro and the Waybi web page
 // both draw from, so they can't drift apart (owner, Dec 21). This fails when:
@@ -20,24 +21,8 @@ const ROOT = process.cwd();
 const RENDERERS = new Set(['native/waybi/src/art/WaybiArt.tsx', 'src/screens/waybi/WaybiArt.tsx']);
 /** Where the two sides draw: the app's code, the shared phone components and the Waybi pages. */
 const SIDES = ['native/waybi/src', 'packages/native-ui/src', 'src/screens/waybi', 'src/screens/home/StoreApps.tsx'];
-/** An SVG wider or taller than this is an illustration, not an icon. */
-const ICON_MAX = 64;
 /** react-native-svg pieces only a drawing needs: an icon gets by with Svg, Path and Circle. */
 const SCENE_PIECES = ['Rect', 'Ellipse', 'G', 'Text', 'Polygon', 'Line'];
-
-/** The SVG boxes in a file whose viewBox is bigger than an icon's, or is worked out rather than written. */
-export function illustrationBoxes(source: string): string[] {
-  const written = Array.from(
-    source.matchAll(/viewBox=\{?['"`]\s*-?[\d.]+\s+-?[\d.]+\s+([\d.]+)\s+([\d.]+)\s*['"`]\}?/g),
-  )
-    .filter((match) => Number(match[1]) > ICON_MAX || Number(match[2]) > ICON_MAX)
-    .map((match) => match[0]);
-  const computed = Array.from(
-    source.matchAll(/viewBox=\{(?!['"`]\s*-?[\d.]+\s+-?[\d.]+\s+[\d.]+\s+[\d.]+\s*['"`]\})[^}]*\}/g),
-    (match) => match[0],
-  );
-  return [...written, ...computed];
-}
 
 /** react-native-svg drawing pieces a file uses, by named import or as `Svg.Rect` from a namespace import. */
 export function importsScenePieces(source: string): string[] {

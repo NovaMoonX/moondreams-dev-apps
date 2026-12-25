@@ -75,6 +75,7 @@
     "check:gates": "TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/gates.ts",
     "check:waybi-sharing": "tsx scripts/checks/waybiSharing.ts",
     "check:waybi-art": "tsx scripts/checks/waybiArt.ts",
+    "check:drawings": "tsx scripts/checks/drawings.ts",
     "make:waybi-art": "tsx scripts/waybi/makeArt.ts",
     "check:waybi-copy": "tsx scripts/checks/waybiCopy.ts",
     "check:notification-words": "tsx scripts/checks/notificationWords.ts --self-test && tsx scripts/checks/notificationWords.ts",

@@ -1,3 +1,7 @@
+// Off because the owner answers in chat. What else to turn back on with it:
+// docs/decisions/2026-12-25-answers-in-chat.md
+export const IS_PIPELINE_ON = false as boolean;
+
 export const MEMBER_SEARCH_THRESHOLD = 8;
 
 export const APP_SEARCH_THRESHOLD = 8;
