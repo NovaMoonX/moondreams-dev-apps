@@ -5,7 +5,7 @@
 import { readdirSync, readFileSync, writeFileSync, mkdirSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { build } from 'vite';
+import { build, loadConfigFromFile } from 'vite';
 
 const root = path.resolve(import.meta.dirname, '..');
 const dist = path.join(root, 'dist');
@@ -17,8 +17,11 @@ const alias = Object.fromEntries(
 );
 
 rmSync(out, { recursive: true, force: true });
+const site = await loadConfigFromFile({ command: 'build', mode: 'production' }, path.join(root, 'vite.config.ts'));
+const pictures = site.config.plugins.flat().find((plugin) => plugin?.name === 'picture-addresses');
 await build({
   configFile: false,
+  define: pictures.config().define,
   root,
   logLevel: 'warn',
   resolve: { alias: { ...alias, '@shared': path.join(root, 'packages/shared/src'), '@': path.join(root, 'src') } },
