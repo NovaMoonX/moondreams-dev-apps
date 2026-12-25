@@ -669,10 +669,10 @@ const levelLive: Art = {
   ],
 };
 
-/** On the map: your dot where you were a few minutes ago, updated now and then. */
+/** Every 5-15 min (once On the map): your dot where you were a few minutes ago, updated now and then. */
 const levelOnMap: Art = {
   about:
-    'On the map: a plum dot resting on the map with a "5 min ago" pill, Pip in the corner.',
+    'Every 5-15 min: a plum dot resting on the map with a "5 min ago" pill, Pip in the corner.',
   width: 342,
   height: 200,
   card: 'tint',

@@ -102,6 +102,8 @@ jobs:
       # Whether the phone sends Live: circles, Go Live, breaks, Nothing and the battery rule, on a fixed clock.
       # Distances in miles or kilometres, minutes as "min", and no bare "m" after a number in src/ (src/lib/units.ts).
       - run: npm run -s units:check
+      # How often each sharing level says it updates matches the tracker (On the map: about every 5 minutes moving, 15 still).
+      - run: npm run -s level-timing:check
       # Where Waybi opens: the welcome on a fresh install, sign-in after it, home when signed in; every guard names its redirect.
       - run: npm run tracking:check
       # Bundles the JavaScript the way a build would (Metro, packages/, Uniwind's classes, one React) without the Android SDK.

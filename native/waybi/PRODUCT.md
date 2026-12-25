@@ -13,7 +13,7 @@ Waybi's people, written as personas: who they are, what they want from Waybi, wh
 - **Needs.** Circles she sets up once (one with her partner, one with family), a map she can read at a glance, to be notified when someone gets home.
 - **Frustrations.** A dot that looks current but is old; an alert that arrives hours late as if it were new; an app that drains her battery more than others.
 - **In her words.** "I just want to know everyone's okay without having to ask."
-- **Levels she uses.** **On the map** with her partner, **Arrive & leave** with family.
+- **Levels she uses.** **Every 5-15 min** with her partner, **Arrive & leave** with family.
 - **Main journeys.** Start a circle and invite people; check the map; hear when someone gets home; change what a circle sees or take a break.
 
 ### Sam, the partner on the road
@@ -23,7 +23,7 @@ Waybi's people, written as personas: who they are, what they want from Waybi, wh
 - **Needs.** Waybi working quietly in the background, a quick way to share live on a long drive, a way to step away for an evening.
 - **Frustrations.** Being asked for the same permission again and again; being seen during a break; a dead battery at the end of the day.
 - **In their words.** "Set it and forget it. Just don't kill my battery."
-- **Levels they use.** **Live** or **On the map**.
+- **Levels they use.** **Live** or **Every 5-15 min**.
 - **Main journeys.** Join by invite; Go Live for a drive; take a break and come back.
 
 ### Linda, the observer

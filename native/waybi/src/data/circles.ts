@@ -10,6 +10,7 @@ import {
 import { useEffect, useState } from 'react';
 import { Share } from 'react-native';
 
+import { WAYBI_EVERY_5_15_PACE } from '@shared/waybi/copy';
 import { INVITE_CODE_CHARS, inviteMessage, inviteUrl } from '@shared/waybi/invite';
 
 import { makeInviteCache } from '@/data/inviteCache';
@@ -50,30 +51,40 @@ export const LEVEL_CHOICES: readonly {
   title: string;
   body: string;
   chip: string;
+  /**
+   * What the level costs in battery, shown on its own line with a battery icon so it stands out (owner, Dec 23: "lean
+   * into the battery explanation for different share levels ... so users are clear of the battery commitment").
+   * `more` draws it in the warning colour.
+   */
+  battery: { line: string; more: boolean };
 }[] = [
   {
     level: 'stream',
     title: 'They see you move, live',
-    body: 'Your dot moves with you, every few seconds while you travel. Uses more battery.',
+    body: 'Your dot moves with you, about every second while you travel.',
     chip: 'Live',
+    battery: { line: 'Uses more battery while you move', more: true },
   },
   {
     level: 'live',
     title: 'They see you on the map',
-    body: 'Your dot moves as you do, whenever they look.',
-    chip: 'On the map',
+    body: `Your dot updates ${WAYBI_EVERY_5_15_PACE}`,
+    chip: 'Every 5-15 min',
+    battery: { line: 'Easy on battery', more: false },
   },
   {
     level: 'places',
     title: 'They hear when you come and go',
     body: "No dot. They're notified when you get to or leave places you share, like home.",
     chip: 'Arrive & leave',
+    battery: { line: 'Easy on battery', more: false },
   },
   {
     level: 'nothing',
     title: "You see them, they don't see you",
     body: 'You stay in the circle and still see what they share with you, like their dot on the map.',
-    chip: 'Hidden',
+    chip: 'Watch only',
+    battery: { line: 'No battery for sharing', more: false },
   },
 ];
 

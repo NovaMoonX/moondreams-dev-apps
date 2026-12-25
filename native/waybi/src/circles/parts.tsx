@@ -1,6 +1,6 @@
 import { cn } from '@moondreams/native-ui';
 import { router, useFocusEffect } from 'expo-router';
-import { ChevronLeft, ChevronRight, Plus, Ticket } from 'lucide-react-native';
+import { BatteryFull, BatteryLow, ChevronLeft, ChevronRight, Plus, Ticket } from 'lucide-react-native';
 import { type ReactNode, useCallback } from 'react';
 import { ActivityIndicator, BackHandler, Pressable, Text, View } from 'react-native';
 import { useCSSVariable } from 'uniwind';
@@ -152,7 +152,7 @@ export function LevelOptions({
             key={choice.level}
             accessibilityRole='radio'
             accessibilityState={{ checked: picked }}
-            accessibilityLabel={`${choice.title}. ${body}`}
+            accessibilityLabel={`${choice.title}. ${body} ${choice.battery.line}.`}
             onPress={() => onChange(choice.level)}
             className={
               picked
@@ -181,10 +181,27 @@ export function LevelOptions({
               >
                 {body}
               </Text>
+              <LevelBattery line={choice.battery.line} more={choice.battery.more} />
             </View>
           </Pressable>
         );
       })}
+    </View>
+  );
+}
+
+/**
+ * A level's battery cost on its own line with a battery icon, so it stands out from the line above (owner, Dec 23).
+ * Live's is in the warning colour; the others are muted.
+ */
+function LevelBattery({ line, more }: { line: string; more: boolean }) {
+  const warning = useColor('warning');
+  const muted = useColor('muted-foreground');
+  const Icon = more ? BatteryLow : BatteryFull;
+  return (
+    <View testID={more ? 'level-battery-more' : undefined} className='mt-1.5 flex-row items-center gap-1.5'>
+      <Icon size={16} color={more ? warning : muted} strokeWidth={2.25} />
+      <Text className={cn('font-sans-bold text-[13px]', more ? 'text-warning' : 'text-muted-foreground')}>{line}</Text>
     </View>
   );
 }
