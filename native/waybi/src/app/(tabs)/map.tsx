@@ -834,6 +834,13 @@ export default function MapHome() {
             {`style loads ${styleLoads}, ${scheme}`}
           </Text>
         ) : null}
+        {__DEV__ ? (
+          // Each pin on the map with the look it was last made with, so a screens flow waits for an old spot's pin to be
+          // made again before its picture (a half-redrawn pin once showed as a plain green dot, Dec 24).
+          <Text testID='map-pin-looks' style={styles.probe}>
+            {pinned.map((person) => `${person.name ?? person.member.uid}:${person.freshness}`).join(' ') || 'no pins'}
+          </Text>
+        ) : null}
 
         {hasCircle ? (
           <View className='absolute left-4 right-4 top-3 flex-row items-center justify-between'>

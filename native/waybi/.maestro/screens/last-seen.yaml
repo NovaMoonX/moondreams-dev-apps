@@ -20,7 +20,15 @@ appId: dev.moondreams.waybi
 - extendedWaitUntil:
     visible: Last seen.*
     timeout: 15000
-# The pin's clock isn't asserted: CI's emulator draws no map pins (src/map/MyPin.tsx); the components screen shows it.
+# Kai's pin is made again as an old spot before the picture, and given a moment to be drawn: a pin redrawn in place
+# from Live once showed as a plain green dot (map-pin-looks lists each pin's look; the components screen shows the pins).
+- extendedWaitUntil:
+    visible:
+      id: map-pin-looks
+      text: '.*Kai:lastKnown.*'
+    timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 3000
 - takeScreenshot: 01-last-seen-17-hr
 - runScript:
     file: lib/last-seen.js
@@ -31,6 +39,13 @@ appId: dev.moondreams.waybi
     visible: 50 min ago
     timeout: 20000
 - assertVisible: Last seen.*
+- extendedWaitUntil:
+    visible:
+      id: map-pin-looks
+      text: '.*Kai:gettingOld.*'
+    timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 3000
 - takeScreenshot: 02-last-seen-50-min
 - runScript:
     file: lib/last-seen.js
@@ -43,6 +58,13 @@ appId: dev.moondreams.waybi
 - extendedWaitUntil:
     visible: Around.*
     timeout: 15000
+- extendedWaitUntil:
+    visible:
+      id: map-pin-looks
+      text: '.*Kai:recent.*'
+    timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 3000
 - takeScreenshot: 03-rough-spot
 # The pins themselves, from the components screen, since CI's emulator draws no map pins: recent, 45 min, hours old.
 - openLink: waybi://dev/components
