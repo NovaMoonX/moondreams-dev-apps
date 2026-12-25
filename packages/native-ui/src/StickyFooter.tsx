@@ -4,6 +4,7 @@ import { KeyboardStickyView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { cn } from './cn';
+import { READABLE_WIDTH } from './Screen';
 
 /** The space kept between the footer's last row and whatever is under it: the keyboard, or the screen's edge. */
 export const FOOTER_GAP = 12;
@@ -37,5 +38,7 @@ export function StickyFooter({ children, className, onLayout }: StickyFooterProp
 
 const styles = StyleSheet.create({
   pinned: { position: 'absolute', left: 0, right: 0, bottom: 0 },
-  readable: { width: '100%', maxWidth: 600, alignSelf: 'center' },
+  // The Screen's content is capped at READABLE_WIDTH with its px-5 inside the cap; here px-5 sits outside, so the cap
+  // takes the padding off too, and on an unfolded Fold the buttons line up with the rows above them.
+  readable: { width: '100%', maxWidth: READABLE_WIDTH - 2 * 20, alignSelf: 'center' },
 });
