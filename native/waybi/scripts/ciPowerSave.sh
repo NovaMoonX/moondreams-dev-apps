@@ -139,8 +139,8 @@ note "Power saving off, Waybi still closed: a spot from B arrived by itself with
 # run -f). Then 3 minutes for a spot from B, Waybi still closed. This shows what the check does when it runs; that
 # Android lets it run every 15 minutes after power saving is the Mac's longer test.
 if [ "$self" = no ]; then
-  timeout 20 adb shell dumpsys jobscheduler < /dev/null 2>/dev/null | grep -E "JOB #.*$PKG" | head -5 || true
-  jobs=$(timeout 20 adb shell dumpsys jobscheduler < /dev/null 2>/dev/null | grep -E "JOB #.*$PKG" | grep -oE "JOB #u[0-9]+a[0-9]+/[0-9]+" | grep -oE "[0-9]+$" | sort -u)
+  timeout 60 adb shell dumpsys jobscheduler "$PKG" < /dev/null 2>/dev/null | grep -E "JOB #|Pending queue|Ready" | head -8 || true
+  jobs=$(timeout 60 adb shell dumpsys jobscheduler "$PKG" < /dev/null 2>/dev/null | grep -E "JOB #" | grep -oE "JOB #u[0-9]+a[0-9]+/[0-9]+" | grep -oE "[0-9]+$" | sort -u)
   note "Waybi's scheduled jobs on the phone: ${jobs:-none}."
   for id in $jobs; do timeout 15 adb shell cmd jobscheduler run -f "$PKG" "$id" < /dev/null > /dev/null 2>&1 || true; done
   for _ in $(seq 1 18); do feed_for 10; if at_b; then self=watchdog; break; fi; done
