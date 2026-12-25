@@ -8,7 +8,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import {
-  addedByLine,
+  canChangePicture,
   PICTURE_CHOICES,
   pictureFromName,
   readCirclePicture,
@@ -35,40 +35,54 @@ const photo = { kind: 'photo', jpeg, by: 'kai' };
 
 check('every suggested circle name starts with a picture of its own', () => {
   const picked = ['Us two', 'Family', 'Friends', 'Roommates'].map(pictureFromName);
-  assert.deepEqual(picked, ['pair', 'nest', 'balloons', 'house']);
+  assert.deepEqual(picked, ['pair', 'family', 'friends', 'home']);
 });
 check('a name gives the same picture however it is typed, and any name gives one that exists', () => {
   assert.equal(pictureFromName('  the  FAMILY '), pictureFromName('The Family'));
-  assert.equal(pictureFromName('Lake trip'), 'mountains');
+  assert.equal(pictureFromName('Lake trip'), 'trip');
   const ids = PICTURE_CHOICES.map(({ id }) => id);
   ['', 'Book club', 'Équipe', '家族', '🦉', 'x'.repeat(60)].forEach((name) => assert.ok(ids.includes(pictureFromName(name))));
 });
-check('names with no hint spread over the set, so two circles seldom look alike', () => {
-  const names = Array.from({ length: 200 }, (_, n) => `Circle ${n}`);
-  assert.equal(new Set(names.map(pictureFromName)).size, PICTURE_CHOICES.length);
+check('each kind of circle gets its own picture from its name, and a name that says nothing gets Pip', () => {
+  const kinds = {
+    pair: 'You & me',
+    party: "Maya's birthday",
+    trip: 'Family trip',
+    school: 'College friends',
+    work: 'Work crew',
+    team: 'Soccer team',
+    home: 'Home',
+    family: 'The Family',
+    friends: 'Friends',
+    pip: 'Book club',
+  };
+  Object.entries(kinds).forEach(([id, name]) => assert.equal(pictureFromName(name), id, name));
+  assert.equal(Object.keys(kinds).length, PICTURE_CHOICES.length);
 });
 check('what is stored is read back, and anything else counts as nothing', () => {
-  assert.deepEqual(readCirclePicture({ pic: 'moon', updatedAt: 1 }), { kind: 'ready', id: 'moon' });
+  assert.deepEqual(readCirclePicture({ pic: 'trip', updatedAt: 1 }), { kind: 'ready', id: 'trip' });
   assert.deepEqual(readCirclePicture({ jpeg, by: 'kai', updatedAt: 1 }), photo);
   [null, 'x', {}, { pic: 'dragon' }, { jpeg: 'iVBOR', by: 'kai' }, { jpeg }].forEach((value) =>
     assert.equal(readCirclePicture(value), null),
   );
 });
 check('a picture from a newer Waybi shows the one from the name until the app is updated', () => {
-  assert.deepEqual(shownPicture(readCirclePicture({ pic: 'dragon', updatedAt: 1 }), 'Family'), { kind: 'ready', id: 'nest' });
+  assert.deepEqual(shownPicture(readCirclePicture({ pic: 'dragon', updatedAt: 1 }), 'Family'), { kind: 'ready', id: 'family' });
 });
 check('what is written is a ready-made name or a photo with who added it, never both', () => {
-  assert.deepEqual(toWrite({ kind: 'ready', id: 'moon' }), { pic: 'moon' });
+  assert.deepEqual(toWrite({ kind: 'ready', id: 'trip' }), { pic: 'trip' });
   assert.deepEqual(toWrite(photo), { jpeg, by: 'kai' });
   assert.equal(samePicture(photo, { ...photo }), true);
-  assert.equal(samePicture(photo, { kind: 'ready', id: 'moon' }), false);
+  assert.equal(samePicture(photo, { kind: 'ready', id: 'trip' }), false);
 });
-check('the sheet says who added a photo, never an email address', () => {
-  const members = [{ uid: 'kai', name: 'Kai' }, { uid: 'mo', name: 'mo@example.com' }];
-  assert.equal(addedByLine(photo, members, 'me'), 'Added by Kai');
-  assert.equal(addedByLine(photo, members, 'kai'), 'Added by you');
-  assert.equal(addedByLine({ ...photo, by: 'mo' }, members, 'me'), 'Added by someone in the circle');
-  assert.equal(addedByLine({ kind: 'ready', id: 'moon' }, members, 'me'), null);
+check('only the person who made the circle may change it, on the phone and in the database rules', () => {
+  assert.equal(canChangePicture({ createdBy: 'maya' }, 'maya'), true);
+  assert.equal(canChangePicture({ createdBy: 'maya' }, 'sam'), false);
+  assert.equal(canChangePicture(null, 'maya'), false);
+  assert.equal(canChangePicture({ createdBy: '' }, ''), false);
+  assert.match(read('src/app/circles/[cid].tsx'), /canChangePicture\(meta, uid\) \? <ChangePicture /);
+  const rules = JSON.parse(fs.readFileSync(path.join(ROOT, '../../database.rules.json'), 'utf8')).rules.waybi;
+  assert.match(rules.circlePicture.$cid['.write'], /meta\/createdBy'\)\.val\(\) === auth\.uid/);
 });
 
 check('the picker offers every drawn picture, and nothing that is not drawn', () => {

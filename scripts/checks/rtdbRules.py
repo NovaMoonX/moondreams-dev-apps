@@ -12,7 +12,7 @@ members, each person's circle list, direct shares, and the function-written `way
 (a pending account deletion: its owner reads it, only the deletion callables write it, and while it stands nobody
 else reads the person's spot and their phone adds no spot or day history), and places: each
 person's own (`waybi/userPlaces/$uid`), a circle's (`waybi/circlePlaces/$cid`, its members; changed by its maker, or by
-anyone there once the maker has left it with the circle) and each member's quiet switches (`waybi/placeQuiet/$uid`), and each person's photo (`waybi/myPhoto/$uid`, theirs alone; a copy per circle at `waybi/circlePhotos/$cid/$uid`, read by its members), and a circle's own picture (`waybi/circlePicture/$cid`: its members read it and any of them changes it).
+anyone there once the maker has left it with the circle) and each member's quiet switches (`waybi/placeQuiet/$uid`), and each person's photo (`waybi/myPhoto/$uid`, theirs alone; a copy per circle at `waybi/circlePhotos/$cid/$uid`, read by its members), and a circle's own picture (`waybi/circlePicture/$cid`: its members read it and only the one who made the circle changes it).
 Run by `npm run check:rtdb-rules`, which starts the database emulator with this repo's rules. The emulator accepts
 unsigned tokens, so each caller is a token made here rather than an Auth emulator account.
 """
@@ -392,30 +392,33 @@ def places_cases(me, me_tok, places):
         ('photo: someone saves a photo with an extra field', 'PUT', f'waybi/myPhoto/{me}', {**photo, 'note': 'x'}, me_tok, 'deny'),
         ('photo: someone takes their photo out of a circle', 'DELETE', f'waybi/circlePhotos/{fam}/{me}', None, me_tok, 'allow'),
         ('photo: someone removes their own photo', 'DELETE', f'waybi/myPhoto/{me}', None, me_tok, 'allow'),
-        # A circle's own picture: read by its members only, changed by any of them, a ready-made one or a photo.
-        ('circle picture: a member picks a ready-made one', 'PUT', f'waybi/circlePicture/{fam}', {'pic': 'nest', 'updatedAt': sv}, me_tok, 'allow'),
-        ('circle picture: another member reads it', 'GET', f'waybi/circlePicture/{fam}', None, tok['mom'], 'allow'),
-        ('circle picture: another member gives it a photo', 'PUT', f'waybi/circlePicture/{fam}', {**photo, 'by': u['mom']}, tok['mom'], 'allow'),
-        ('circle picture: a member swaps only the photo inside another member\'s picture', 'PUT', f'waybi/circlePicture/{fam}/jpeg', '/9j/' + 'B' * 200, me_tok, 'deny'),
-        ('circle picture: a member swaps the photo and the time, keeping another member\'s name on it', 'PATCH', f'waybi/circlePicture/{fam}', {'jpeg': '/9j/' + 'B' * 200, 'updatedAt': sv}, me_tok, 'deny'),
-        ('circle picture: a member replaces another member\'s photo with their own', 'PUT', f'waybi/circlePicture/{fam}', {**photo, 'by': me}, me_tok, 'allow'),
+        # A circle's own picture: read by its members, changed only by the member who made the circle (here mom).
+        ('circle picture: the circle\'s maker picks a ready-made one', 'PUT', f'waybi/circlePicture/{fam}', {'pic': 'family', 'updatedAt': sv}, tok['mom'], 'allow'),
+        ('circle picture: another member reads it', 'GET', f'waybi/circlePicture/{fam}', None, me_tok, 'allow'),
+        ('circle picture: a member who didn\'t make the circle picks one', 'PUT', f'waybi/circlePicture/{fam}', {'pic': 'trip', 'updatedAt': sv}, me_tok, 'deny'),
+        ('circle picture: a member who didn\'t make the circle gives it a photo', 'PUT', f'waybi/circlePicture/{fam}', {**photo, 'by': me}, me_tok, 'deny'),
+        ('circle picture: a member who didn\'t make the circle removes it', 'DELETE', f'waybi/circlePicture/{fam}', None, me_tok, 'deny'),
+        ('circle picture: the circle\'s maker gives it a photo', 'PUT', f'waybi/circlePicture/{fam}', {**photo, 'by': u['mom']}, tok['mom'], 'allow'),
+        ('circle picture: another member swaps only the photo inside it', 'PUT', f'waybi/circlePicture/{fam}/jpeg', '/9j/' + 'B' * 200, me_tok, 'deny'),
+        ('circle picture: another member swaps the photo and the time, keeping the maker\'s name on it', 'PATCH', f'waybi/circlePicture/{fam}', {'jpeg': '/9j/' + 'B' * 200, 'updatedAt': sv}, me_tok, 'deny'),
+        ('circle picture: the circle\'s maker goes back to a ready-made one', 'PUT', f'waybi/circlePicture/{fam}', {'pic': 'home', 'updatedAt': sv}, tok['mom'], 'allow'),
         ('circle picture: someone outside the circle reads it (an invite link alone doesn\'t show it)', 'GET', f'waybi/circlePicture/{fam}', None, tok['outsider'], 'deny'),
         ('circle picture: signed out reads it', 'GET', f'waybi/circlePicture/{fam}', None, None, 'deny'),
         ('circle picture: someone reads every circle\'s picture', 'GET', 'waybi/circlePicture', None, me_tok, 'deny'),
         ('circle picture: a member reads a circle they aren\'t in', 'GET', f'waybi/circlePicture/{other}', None, me_tok, 'deny'),
-        ('circle picture: someone outside the circle changes it', 'PUT', f'waybi/circlePicture/{fam}', {'pic': 'moon', 'updatedAt': sv}, tok['outsider'], 'deny'),
-        ('circle picture: signed out changes it', 'PUT', f'waybi/circlePicture/{fam}', {'pic': 'moon', 'updatedAt': sv}, None, 'deny'),
+        ('circle picture: someone outside the circle changes it', 'PUT', f'waybi/circlePicture/{fam}', {'pic': 'trip', 'updatedAt': sv}, tok['outsider'], 'deny'),
+        ('circle picture: signed out changes it', 'PUT', f'waybi/circlePicture/{fam}', {'pic': 'trip', 'updatedAt': sv}, None, 'deny'),
         ('circle picture: someone outside the circle removes it', 'DELETE', f'waybi/circlePicture/{fam}', None, tok['outsider'], 'deny'),
-        ('circle picture: a member adds a photo in another member\'s name', 'PUT', f'waybi/circlePicture/{fam}', {**photo, 'by': u['mom']}, me_tok, 'deny'),
-        ('circle picture: a photo without who added it', 'PUT', f'waybi/circlePicture/{fam}', photo, me_tok, 'deny'),
-        ('circle picture: a photo and a ready-made one at once', 'PUT', f'waybi/circlePicture/{fam}', {**photo, 'by': me, 'pic': 'nest'}, me_tok, 'deny'),
-        ('circle picture: neither a photo nor a ready-made one', 'PUT', f'waybi/circlePicture/{fam}', {'updatedAt': sv}, me_tok, 'deny'),
-        ('circle picture: something that isn\'t a JPEG', 'PUT', f'waybi/circlePicture/{fam}', {**photo, 'by': me, 'jpeg': 'iVBOR' + 'A' * 200}, me_tok, 'deny'),
-        ('circle picture: a photo over 60,000 characters', 'PUT', f'waybi/circlePicture/{fam}', {**photo, 'by': me, 'jpeg': '/9j/' + 'A' * 60000}, me_tok, 'deny'),
-        ('circle picture: a ready-made name that isn\'t one', 'PUT', f'waybi/circlePicture/{fam}', {'pic': 'https://x', 'updatedAt': sv}, me_tok, 'deny'),
-        ('circle picture: a made-up time', 'PUT', f'waybi/circlePicture/{fam}', {'pic': 'nest', 'updatedAt': 1}, me_tok, 'deny'),
-        ('circle picture: an extra field', 'PUT', f'waybi/circlePicture/{fam}', {'pic': 'nest', 'updatedAt': sv, 'note': 'x'}, me_tok, 'deny'),
-        ('circle picture: a picture for a circle that doesn\'t exist', 'PUT', f'waybi/circlePicture/circle-missing-{NOW}', {'pic': 'nest', 'updatedAt': sv}, me_tok, 'deny'),
+        ('circle picture: the maker adds a photo in another member\'s name', 'PUT', f'waybi/circlePicture/{fam}', {**photo, 'by': me}, tok['mom'], 'deny'),
+        ('circle picture: a photo without who added it', 'PUT', f'waybi/circlePicture/{fam}', photo, tok['mom'], 'deny'),
+        ('circle picture: a photo and a ready-made one at once', 'PUT', f'waybi/circlePicture/{fam}', {**photo, 'by': u['mom'], 'pic': 'family'}, tok['mom'], 'deny'),
+        ('circle picture: neither a photo nor a ready-made one', 'PUT', f'waybi/circlePicture/{fam}', {'updatedAt': sv}, tok['mom'], 'deny'),
+        ('circle picture: something that isn\'t a JPEG', 'PUT', f'waybi/circlePicture/{fam}', {**photo, 'by': u['mom'], 'jpeg': 'iVBOR' + 'A' * 200}, tok['mom'], 'deny'),
+        ('circle picture: a photo over 60,000 characters', 'PUT', f'waybi/circlePicture/{fam}', {**photo, 'by': u['mom'], 'jpeg': '/9j/' + 'A' * 60000}, tok['mom'], 'deny'),
+        ('circle picture: a ready-made name that isn\'t one', 'PUT', f'waybi/circlePicture/{fam}', {'pic': 'https://x', 'updatedAt': sv}, tok['mom'], 'deny'),
+        ('circle picture: a made-up time', 'PUT', f'waybi/circlePicture/{fam}', {'pic': 'family', 'updatedAt': 1}, tok['mom'], 'deny'),
+        ('circle picture: an extra field', 'PUT', f'waybi/circlePicture/{fam}', {'pic': 'family', 'updatedAt': sv, 'note': 'x'}, tok['mom'], 'deny'),
+        ('circle picture: a picture for a circle that doesn\'t exist', 'PUT', f'waybi/circlePicture/circle-missing-{NOW}', {'pic': 'family', 'updatedAt': sv}, me_tok, 'deny'),
         ('places: someone sets a switch in a circle they aren\'t in', 'PUT', f'waybi/placeQuiet/{me}/{other}/{p["other"]}', True, me_tok, 'deny'),
         ('places: a member writes something other than on into a switch', 'PUT', f'waybi/placeQuiet/{me}/{fam}/{p["mom"]}', 'off', me_tok, 'deny'),
         ('places: a member removes a place its maker left with the circle', 'DELETE', f'waybi/circlePlaces/{fam}/{p["left"]}', None, me_tok, 'allow'),
@@ -425,9 +428,10 @@ def places_cases(me, me_tok, places):
           f'userPlaces/{me}/{mine}/circles/{fam}': None, f'placeQuiet/{me}/{fam}': None}, me_tok, 'allow'),
         ('places: after leaving, the person reads the circle\'s places', 'GET', f'waybi/circlePlaces/{fam}', None, me_tok, 'deny'),
         ('circle picture: after leaving, the person reads it', 'GET', f'waybi/circlePicture/{fam}', None, me_tok, 'deny'),
-        ('circle picture: after leaving, the person changes it', 'PUT', f'waybi/circlePicture/{fam}', {'pic': 'moon', 'updatedAt': sv}, me_tok, 'deny'),
+        ('circle picture: after leaving, the person changes it', 'PUT', f'waybi/circlePicture/{fam}', {'pic': 'trip', 'updatedAt': sv}, me_tok, 'deny'),
         ('places: after leaving, the person adds a place to the circle again', 'PUT', f'waybi/circlePlaces/{fam}/{mine}', shared, me_tok, 'deny'),
-        ('places: someone still in the circle reads the places left there', 'GET', f'waybi/circlePlaces/{fam}/{p["mom"]}', None, tok['mom'], 'allow'),
+        ('places: someone still in the circle reads the places left there', 'GET', f'waybi/circlePlaces/{fam}/{p["mom"]}', None, tok['mom'], 'allow'),        ('circle picture: the circle\'s maker leaves', 'DELETE', f'waybi/circles/{fam}/members/{u["mom"]}', None, tok['mom'], 'allow'),
+        ('circle picture: after leaving, the circle\'s maker changes it', 'PUT', f'waybi/circlePicture/{fam}', {'pic': 'trip', 'updatedAt': sv}, tok['mom'], 'deny'),
     ]
 
 

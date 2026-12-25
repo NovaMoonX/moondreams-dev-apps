@@ -29,15 +29,18 @@ export const pip = (transform?: string) => owl(PIP, transform);
 
 export type OwlColours = Record<keyof typeof PIP, `#${string}`>;
 
+/** Pip's ears, as the canvas draws them. */
+const EARS = ['M58 54 Q50 24 78 38 Z', 'M142 54 Q150 24 122 38 Z'] as const;
+
 /** An owl of Pip's shape in its 200 × 200 box, in the colours given: Pip's own, or a friend's. */
-export function owl(colours: OwlColours, transform?: string): ArtNode {
+export function owl(colours: OwlColours, transform?: string, ears: readonly [string, string] = EARS): ArtNode {
   return {
     kind: 'group',
     transform,
     children: [
       {
         kind: 'path',
-        d: 'M58 54 Q50 24 78 38 Z',
+        d: ears[0],
         fill: colours.tuft,
         stroke: colours.tuft,
         strokeWidth: 6,
@@ -45,7 +48,7 @@ export function owl(colours: OwlColours, transform?: string): ArtNode {
       },
       {
         kind: 'path',
-        d: 'M142 54 Q150 24 122 38 Z',
+        d: ears[1],
         fill: colours.tuft,
         stroke: colours.tuft,
         strokeWidth: 6,

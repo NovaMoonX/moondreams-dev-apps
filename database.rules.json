@@ -444,7 +444,7 @@
       "circlePicture": {
         "$cid": {
           ".read": "auth != null && root.child('waybi/circles/' + $cid + '/members/' + auth.uid).exists()",
-          ".write": "auth != null && root.child('waybi/circles/' + $cid + '/members/' + auth.uid).exists() && (!newData.hasChild('jpeg') || newData.child('by').val() === auth.uid)",
+          ".write": "auth != null && root.child('waybi/circles/' + $cid + '/members/' + auth.uid).exists() && root.child('waybi/circles/' + $cid + '/meta/createdBy').val() === auth.uid && (!newData.hasChild('jpeg') || newData.child('by').val() === auth.uid)",
           ".validate": "newData.hasChild('updatedAt') && ((newData.hasChild('pic') && !newData.hasChild('jpeg') && !newData.hasChild('by')) || (newData.hasChildren(['jpeg', 'by']) && !newData.hasChild('pic')))",
           "pic": {
             ".validate": "newData.isString() && newData.val().matches(/^[a-z]{1,16}$/)"

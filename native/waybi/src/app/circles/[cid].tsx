@@ -20,6 +20,7 @@ import {
 } from '@/circles/parts';
 import { CirclePicture } from '@/circles/CirclePicture';
 import { ChangePicture } from '@/circles/CirclePictureSheet';
+import { canChangePicture } from '@/circles/pictureModel';
 import { LevelPicker } from '@/circles/LevelPicker';
 import { SeesLink } from '@/circles/SeesLink';
 import {
@@ -193,7 +194,7 @@ export default function CircleScreen() {
               ? `${peopleLine(members, uid)} · each person chooses what this circle sees of them`
               : ' '}
           </Text>
-          <ChangePicture cid={cid} name={name} uid={uid} members={members} />
+          {canChangePicture(meta, uid) ? <ChangePicture cid={cid} name={name} uid={uid} /> : null}
         </View>
       </View>
       {mine ? (

@@ -25,7 +25,7 @@ import {
   useCircle,
   useMyCircleIds,
 } from '@/data/circles';
-import type { CircleMember, SharingLevel } from '@/data/sharing';
+import type { SharingLevel } from '@/data/sharing';
 import { useShowError } from '@/debug/DebugDetails';
 import { WaybiArt } from '@/art/WaybiArt';
 import { useWaitingLevel } from '@/data/pendingChoices';
@@ -89,13 +89,7 @@ export default function Ready() {
       onDone={goOn}
     />
   ) : (
-    <Started
-      cid={cid}
-      name={name}
-      uid={user?.uid ?? ''}
-      members={circle.members}
-      onDone={goOn}
-    />
+    <Started cid={cid} name={name} uid={user?.uid ?? ''} onDone={goOn} />
   );
 }
 
@@ -103,13 +97,11 @@ function Started({
   cid,
   name,
   uid,
-  members,
   onDone,
 }: {
   cid: string;
   name: string;
   uid: string;
-  members: CircleMember[] | null;
   onDone: () => void;
 }) {
   const showError = useShowError();
@@ -170,7 +162,7 @@ function Started({
       {compact ? null : (
         <View className='items-center gap-3'>
           <CirclePicture cid={cid} name={name || null} size={120} />
-          <ChangePicture cid={cid} name={name} uid={uid} members={members} />
+          <ChangePicture cid={cid} name={name} uid={uid} />
         </View>
       )}
       <View className='gap-2.5'>

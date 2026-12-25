@@ -28,7 +28,7 @@ export function PictureDisc({ picture, size, className }: { picture: StoredPictu
 }
 
 /**
- * A circle's own picture wherever the circle is shown: the photo or ready-made picture someone in it picked, or the one
+ * A circle's own picture wherever the circle is shown: the photo or ready-made picture its maker picked, or the one
  * from its name. A quiet disc stands in until both are read, so a photo never flashes in over another picture.
  */
 export function CirclePicture({ cid, name, size }: { cid: string; name: string | null; size: number }) {
