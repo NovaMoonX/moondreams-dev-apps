@@ -233,6 +233,40 @@ function getAppMeta(url) {
   return meta;
 }
 
+// Model files under a versioned path, from R2. Null (binding or object missing) leaves the request to Hosting.
+async function fetchModelFile(request, url, env) {
+  if (!env?.MODELS || !url.pathname.startsWith('/models/v1/')) return null;
+  if (request.method !== 'GET' && request.method !== 'HEAD') return null;
+  const key = url.pathname.slice(1);
+  const object =
+    request.method === 'HEAD'
+      ? await env.MODELS.head(key)
+      : await env.MODELS.get(key, { range: request.headers, onlyIf: request.headers });
+  if (!object) return null;
+
+  const headers = new Headers();
+  object.writeHttpMetadata(headers);
+  headers.set('ETag', object.httpEtag);
+  headers.set('Accept-Ranges', 'bytes');
+  headers.set('Cache-Control', 'public, max-age=31536000, immutable');
+  if (request.method === 'HEAD') {
+    headers.set('Content-Length', String(object.size));
+    return new Response(null, { headers });
+  }
+  // R2 answers a failed condition with the object's details and no body.
+  if (!object.body) return new Response(null, { status: 304, headers });
+  if (!request.headers.has('range') || !object.range) {
+    headers.set('Content-Length', String(object.size));
+    return new Response(object.body, { headers });
+  }
+  const { offset = 0, length = object.size - offset, suffix } = object.range;
+  const start = suffix === undefined ? offset : Math.max(0, object.size - suffix);
+  const count = suffix === undefined ? length : object.size - start;
+  headers.set('Content-Range', `bytes ${start}-${start + count - 1}/${object.size}`);
+  headers.set('Content-Length', String(count));
+  return new Response(object.body, { status: 206, headers });
+}
+
 // iPhone invite links (https://apps.moondreams.dev/waybi/join/<code>) open Waybi through this file. Firebase Hosting
 // answers the path itself with every path on the site (`/*`) for Waybi, which would send any link to the site into
 // Waybi on an iPhone that has it; the worker answers first with only Waybi's invite pages. Android's
@@ -252,6 +286,8 @@ const appleAppSiteAssociation = () =>
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
+    const modelFile = await fetchModelFile(request, url, env);
+    if (modelFile) return modelFile;
 
     if (url.pathname === '/.well-known/apple-app-site-association') {
       return appleAppSiteAssociation();

@@ -2411,6 +2411,9 @@ export const MONEY_CARD_WORDS = {
 } as const;
 
 export const HOME_CARD_WORDS = {
+  done: 'Done',
+  paid: 'Paid',
+  moveDone: 'Move marked done',
   payday: 'Payday',
   paydayTodayTitle: (amount: string | null, from: string | null) => {
     const source = from === null ? '' : ` from ${from}`;
@@ -2531,6 +2534,7 @@ export const HOME_CARD_WORDS = {
   overNothingSet: 'Nothing is set aside to take back',
   coverLine: 'Cover it from Free to Spend',
   coverMore: (line: string, count: number) => `${line} · ${count} more to fix`,
+  andMore: (count: number) => `and ${count} more`,
   horizonEyebrow: 'Looking ahead',
   horizonTitle: (name: string, amount: string) =>
     `${name} will be ${amount} short`,
@@ -2565,6 +2569,8 @@ export const HOME_CARD_WORDS = {
   bankLine: 'See what changed and why',
   settingsMovedTitle: 'Accounts and settings moved',
   settingsMovedLine: 'Find them under the gear',
+  askTitle: 'Ask Runway about your money',
+  askLine: 'Answers from your plan, on this device',
   draftEyebrow: 'Not finished',
   draftLine: 'Pick up where you left off',
   skippedEyebrow: 'Skipped in setup',
@@ -2663,6 +2669,7 @@ export const HOME_CARD_RULES = {
   trackInvite: 'A Plan person has confirmed a pay and never tracked',
   bankBacked: 'Free to Spend started coming from the bank and was not read',
   settingsMoved: 'Set up before the new first-time setup',
+  askRunway: 'Ask Runway has never been opened',
 } as const;
 
 export const SETUP_FLOW_WORDS = {
@@ -2958,6 +2965,16 @@ export const MAX_RECEIPTS_PER_PURCHASE = 10;
 export const RECEIPT_MAX_DIMENSION = 2400;
 
 export const SPEND_WORDS = {
+  savedTitle: 'Saved',
+  saving: 'Saving…',
+  notSaved: (amount: string) => `Your ${amount} purchase did not save.`,
+  savedWorking: 'Working out what’s left…',
+  savedLeft: (name: string, amount: string) => `${name} has ${amount} left.`,
+  savedOver: (name: string, amount: string) => `${name} is ${amount} over.`,
+  savedFree: (amount: string) => `Free to Spend is ${amount}.`,
+  savedOnly: 'Your purchase is saved.',
+  savedDone: 'Done',
+  addAnother: 'Add another',
   title: 'Purchases',
   since: (day: string) => `Since ${day}`,
   span: (from: string, to: string) => `${from} to ${to}`,
@@ -6801,6 +6818,7 @@ export const CARD_WORDS = {
   minimumQuick: (amount: string) => `Minimum ${amount}`,
   everythingQuick: (amount: string) => `Everything waiting ${amount}`,
   quickAmounts: 'Or pay',
+  morePending: (amount: string) => `${amount} more is still pending`,
   minimumDueOn: (when: string) => `Due ${when}`,
   minimumWasDue: (when: string) => `Was due ${when}`,
   minimumPaid: 'Paid',
@@ -8305,6 +8323,101 @@ export const MOVE_TODO_WORDS = {
   todoClears: 'It clears once both balances are updated after this day',
   paydayRoute: 'Payday route',
   paydayRouteNotSet: 'Set how money moves on payday',
+} as const;
+
+export const ASK_WORDS = {
+  name: 'Ask Runway',
+  button: 'Ask',
+  isNew: 'Ask Runway, new',
+  introTitle: 'Ask Runway about your money',
+  introLine:
+    'Questions about your own plan, answered right here on this device.',
+  introOnPhone: 'It runs on this device. Nothing you ask ever leaves it.',
+  introOnlyAnswers: 'It only answers. It can’t change your plan or move money.',
+  introNoInternet:
+    'It can’t answer anything about news, prices or what’s happening now.',
+  introSize: (size: string) =>
+    `It takes about ${size} of space. You can remove it in Settings.`,
+  download: (size: string) => `Download, about ${size}`,
+  notNow: 'Not now',
+  start: 'Start asking',
+  hidden: 'Amounts are hidden, so this answer is too.',
+  datesOnly: 'Amounts are hidden, so I can only tell you dates.',
+  wifi: 'It’s a big download, so use Wi-Fi if you can.',
+  savingData:
+    'This device is saving data or on a mobile connection. Wait for Wi-Fi if you can.',
+  downloading: 'Downloading…',
+  downloadingOf: (done: number, total: number) =>
+    `Downloading… ${done} of ${total} MB`,
+  cancel: 'Cancel',
+  retry: 'Try again',
+  downloadProblem: {
+    download: 'The download didn’t finish. Check your connection.',
+    space: 'There isn’t room on this device to keep it.',
+    check: 'What arrived wasn’t the expected file. Please try again later.',
+  },
+  lookingAt: (screen: string) => `Looking at: ${screen}`,
+  screens: { home: 'Home', days: 'Days', spend: 'Spend', plan: 'Plan' },
+  payday: 'A payday',
+  onPhone: (isOffline: boolean) =>
+    isOffline ? 'On this device · offline' : 'On this device',
+  close: 'Close',
+  showAmounts: 'Show amounts',
+  tryAsking: 'Try asking',
+  askElse: 'Ask something else',
+  field: 'Ask about your money',
+  send: 'Send',
+  noMatch: 'I don’t have an answer for that yet. Try one of these.',
+  working: 'Working on it',
+  loading: 'Reading your plan…',
+  footnote:
+    'Answers come from your plan. It can explain, but it can’t change anything.',
+  rowDescription:
+    'A small download lets Ask Runway word its answers and understand more questions.',
+  settingsCaption: 'Ask Runway',
+  debugTitle: 'What Ask was given',
+} as const;
+
+export const RECAP_WORDS = {
+  name: 'Morning recap',
+  greeting: (name: string | null) =>
+    name === null ? 'Good morning' : `Good morning, ${name}`,
+  needsYou: 'Needs you',
+  numbers: 'Your numbers',
+  latePays: (count: number) => `${count} pays haven’t shown up`,
+  freeWent: (isUp: boolean) => `Free to Spend went ${isUp ? 'up' : 'down'}`,
+  moneyCame: 'Money came in',
+  payCame: (date: string) => `Your ${date} pay came in`,
+  charged: (name: string) => (name ? `1 purchase at ${name}` : '1 purchase'),
+  billsPaid: (names: string, count: number) =>
+    `${names} ${count === 1 ? 'was' : 'were'} paid`,
+  andOthers: (biggest: string, count: number) => `${biggest} and ${count} more`,
+  setAside: (name: string, amount: string | null) =>
+    `${amount ?? 'Money'} set aside for ${name}`,
+  takenBack: (name: string, amount: string | null) =>
+    `${amount ?? 'Money'} back from ${name}`,
+  wentOver: (name: string) => `${name} went over`,
+  paymentUndone: (name: string) => `${name}'s payment was undone`,
+  setAsideUndone: (name: string) =>
+    `Setting money aside for ${name} was undone`,
+  takeBackUndone: (name: string) => `Taking money back from ${name} was undone`,
+  payCorrected: (day: string) => `Your ${day} pay was corrected`,
+  sinceYesterday: 'Since yesterday',
+  start: 'Start the day',
+  turnOff: 'Turn off morning recaps',
+  turningOff: 'Turning off…',
+  turnOffFailed:
+    'Morning recaps couldn’t be turned off, so they’re still on. Check your connection and try again.',
+  turnOnFailed:
+    'Morning recaps couldn’t be turned back on, so they’re still off. Check your connection and try again.',
+  turnedOff: 'Morning recaps are off. Turn them on again in Settings.',
+  settingsLine: 'One screen on your first open before noon',
+  asOf: (time: string) => `As of ${time}`,
+  debugRow: 'Why the recap did or didn’t open',
+  debugTitle: 'Morning recap',
+  debugDecided: 'What this device decided',
+  debugNow: 'If it were asked now',
+  debugCompared: 'Compared with',
 } as const;
 
 export const HOURLY_WORDS = {

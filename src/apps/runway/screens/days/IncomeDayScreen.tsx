@@ -17,6 +17,7 @@ import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
 
 import NeedsALookRow from '@apps/runway/components/NeedsALookRow';
+import AskButton from '@apps/runway/components/ask/AskButton';
 import ActionGroup from '@/components/ActionGroup';
 import ActionRow from '@/components/ActionRow';
 import EmptyCard from '@/components/EmptyCard';
@@ -875,7 +876,12 @@ function IncomeDayScreen({ dayKey, onClose }: IncomeDayScreenProps) {
       <Subview
         title={on === null ? 'Income day' : formatDayTitle(on)}
         onClose={onClose}
-        headerAction={<ValuesEyeButton />}
+        headerAction={
+          <div className='flex shrink-0 items-center gap-3'>
+            <AskButton screen='days' dayKey={dayKey} isFaceOnly />
+            <ValuesEyeButton />
+          </div>
+        }
       >
         {listed?.status === 'confirmed' ? (
           <ConfirmedDayView day={listed} onWalk={walk} />

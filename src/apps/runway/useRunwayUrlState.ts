@@ -37,6 +37,7 @@ import {
   RUNWAY_VIEWS,
   SETTINGS_VIEWS,
 } from '@apps/runway/constants';
+import type { AskDoorTarget } from '@apps/runway/ask/types';
 import { isMonthKey } from '@apps/runway/engine/closings';
 import { revealItem } from '@apps/runway/utils/revealItem';
 import {
@@ -580,6 +581,76 @@ export function useRunwayUrlSource() {
     window.history.replaceState(entry, '');
   };
 
+  /** Opens what an Ask answer's door names on an entry of its own, so Back returns to the screen Ask was asked from. */
+  const openFromAsk = async (target: AskDoorTarget) => {
+    const replace = { history: 'replace' } as const;
+    const isOverDay = new URLSearchParams(window.location.search).has('day');
+    const getDoor = (): {
+      address: Record<string, string | null>;
+      layer: string | null;
+      open: () => unknown;
+    } => {
+      if ('tab' in target) {
+        const tab = target.tab === DEFAULT_RUNWAY_TAB ? null : target.tab;
+        return {
+          address: { tab },
+          layer: null,
+          open: () => setRequestedTab(tab, replace),
+        };
+      }
+      if ('section' in target) {
+        return {
+          address: { tab: 'plan' },
+          layer: null,
+          open: async () => {
+            await setRequestedTab('plan', replace);
+            await showPlanSection(target.section);
+            if (target.itemId) await openItemAt(target.itemId);
+          },
+        };
+      }
+      if ('more' in target) {
+        return {
+          address: { more: target.more },
+          layer: 'more',
+          open: () => setRequestedMore(target.more, replace),
+        };
+      }
+      if (target.view === 'fixes') {
+        return {
+          address: { tab: null, fixes: 'true' },
+          layer: 'fixes',
+          open: async () => {
+            await setRequestedTab(null, replace);
+            await setRequestedFixes(true, replace);
+          },
+        };
+      }
+      const view =
+        target.view === 'needsHome' ? 'needsHome' : ('freeToSpend' as const);
+      return {
+        address: { view },
+        layer: 'view',
+        open: () => setRequestedView(view, replace),
+      };
+    };
+    const door = getDoor();
+    if (isOverDay) leaveEntryToReopen('day');
+    // The screen's param is on the entry before it mounts, so its Back layer takes this entry.
+    pushAddressStep(
+      { ...door.address, ...(isOverDay && { day: null }) },
+      'runwayAskDoor',
+    );
+    // Not a tab step: the Home tab must not step back onto the entry that reopens Ask.
+    const { runwayTabStep, askReturn, ...entry } = window.history.state ?? {};
+    void runwayTabStep;
+    void askReturn;
+    window.history.replaceState(entry, '');
+    if (door.layer !== null) leaveEntryToReopen(door.layer);
+    if (isOverDay) await setRequestedDay(null, replace);
+    await door.open();
+  };
+
   /** Leaves a Home view for Days with its "Add expected money" form already open. */
   const addExpectedFromView = () =>
     leaveViewForTab('days', undefined, undefined, () => {
@@ -596,6 +667,7 @@ export function useRunwayUrlSource() {
     closeView,
     leaveViewForTab,
     addExpectedFromView,
+    openFromAsk,
     /** Opens a purchase on Spend from anywhere, in the same update that shows the tab. */
     showPurchaseOnSpend: (purchaseId: string) =>
       leaveViewForTab('spend', undefined, undefined, () => {

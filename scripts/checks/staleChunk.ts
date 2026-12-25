@@ -7,6 +7,8 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
+import { checkBundleSize } from './bundleSize';
+
 // A page left open across a deploy opens a screen whose file the deploy removed: it reloads once into the new version, and a second miss inside half a minute shows the error screen instead of looping. Two real builds, served the way Hosting serves them; it needs Playwright's Chromium.
 interface Page {
   goto: (url: string) => Promise<unknown>;
@@ -78,6 +80,7 @@ const buildInto = (name: string) => {
 };
 const before = buildInto('before');
 const after = buildInto('after');
+await checkBundleSize(after);
 const newScript = (
   await readFile(path.join(after, 'index.html'), 'utf8')
 ).match(/assets\/index-[^"]+\.js/)?.[0];

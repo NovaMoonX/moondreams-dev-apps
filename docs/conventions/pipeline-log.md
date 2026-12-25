@@ -4,6 +4,10 @@ One row per change to the pipeline or proposal about it, newest first (`pipeline
 
 | Date | Scope | Signal | Change or proposal | Owner file | Outcome |
 |---|---|---|---|---|---|
+| 2026-12-25 | shared | Each added caution made a composed answer longer | A longest shape, asserted by its check and re-read after a fix | `design-ux.md`, `product-reviewer.md` | done |
+| 2026-12-25 | shared | Reassurance guarded by question wordings kept slipping through | Guarded where the sentence is built; the check crosses subjects, adjectives and times | `product.md`, `technical-reviewer.md` | done |
+| 2026-12-25 | shared | A recap reported a payment that had been undone | An undo is its own event; act and undo in one window cancel | `product.md`, `product-reviewer.md` | done |
+| 2026-12-25 | shared | A dev server started before the links served broken styles | A worktree is linked before its first server start | `orchestrate` | done |
 | 2026-12-25 | shared | A question box was patched phrase by phrase over three review rounds | Reassurance goes through one function; single problems and a late day are tried | `product.md`, `technical-reviewer.md`, `product-reviewer.md` | done |
 | 2026-12-25 | shared | A recap named a reason its movements did not add up to | A reason shows only when recorded movements equal the change | `product.md`, `technical-reviewer.md` | done |
 | 2026-12-25 | shared | Forbidden-word checks passed a hidden view that still differed | Problem and healthy views compared word for word, in order | `product.md`, `design-reviewer.md`, `.claude/rules/runway.md` | done |

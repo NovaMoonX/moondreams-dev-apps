@@ -293,6 +293,7 @@ export type TransactionStep = (transaction: Transaction) => Promise<() => void>;
 export async function runHeldTransaction<T>(
   uid: string,
   body: (transaction: Transaction) => Promise<T>,
+  onHeld?: () => void,
 ): Promise<T> {
   const token = generateUuid();
   const encryption = await getRunwayEncryption(uid).catch(() => null);
@@ -327,6 +328,7 @@ export async function runHeldTransaction<T>(
         { token },
       );
     store.dispatch(holdWrites(input));
+    onHeld?.();
   };
   try {
     const result = await runRecordedTransaction(body, hold);
