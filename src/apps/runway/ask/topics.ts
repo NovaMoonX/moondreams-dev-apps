@@ -13,9 +13,11 @@ import {
   day,
   describeMissed,
   describeStale,
+  isNothing,
   listDoubts,
   listed,
   money,
+  readSentences,
   readStanding,
   topTrouble,
   VERDICT,
@@ -581,7 +583,6 @@ const describeWindow = (
   facts: AskFacts,
   before: number,
   when: string,
-  isAskingOk = false,
   isPastSight = false,
 ): AskAnswer => {
   const due = listDue(facts, before);
@@ -606,7 +607,7 @@ const describeWindow = (
     return `Nothing ${past.length > 0 ? 'else ' : ''}is due ${when}.`;
   };
   const getSecond = (hasFigures: boolean) => {
-    if (hasFigures && (ahead.length > 0 || past.length > 0 || isAskingOk))
+    if (hasFigures && (ahead.length > 0 || past.length > 0))
       if (trouble) return trouble;
     if (ahead.length > 0 || past.length > 0 || !next) return '';
     return `Next is ${next.name} on ${day(next.dueOn)}.`;
@@ -630,14 +631,7 @@ const describeDueBy = (facts: AskFacts, params: AskParams): AskAnswer => {
       : until === facts.today + DAY_MS
         ? 'by tomorrow'
         : `by ${day(until)}`;
-  const isAskingOk = VERDICT.test(params.words.join(' '));
-  return describeWindow(
-    facts,
-    until + DAY_MS,
-    when,
-    isAskingOk,
-    params.isPastSight,
-  );
+  return describeWindow(facts, until + DAY_MS, when, params.isPastSight);
 };
 
 // "This week" runs through Sunday.
@@ -1619,8 +1613,32 @@ const findStaleScope = (id: string, params: AskParams): StaleScope => {
 
 const SIGHT_LEAD = 'I can only see bills up to';
 
-const firstSentence = (text: string) =>
-  text.split(/(?<=[.?!])\s+(?=[A-Z$])/)[0];
+const firstSentence = (text: string) => readSentences(text)[0] ?? '';
+
+const TROUBLE_WORDS = /short|\bover|past due|overdue|\blate\b|behind/i;
+
+const hasNothing = (text: string) => readSentences(text).some(isNothing);
+
+// "Nothing" never goes out alone while the plan has trouble, whichever builder said it.
+const withTrouble = (facts: AskFacts, text: string) => {
+  if (!hasNothing(text)) return text;
+  const lead = firstSentence(text);
+  const trouble =
+    topTrouble(facts, WHOLE_PLAN, lead) ||
+    (isNothing(lead) ? topTrouble(facts, WHOLE_PLAN) : '');
+  const isSaid = text.toLowerCase().includes(trouble.toLowerCase());
+  return trouble && !isSaid ? two(lead, trouble) : text;
+};
+
+// Hidden, "nothing" is a verdict: only a plain date statement stays in front of saying so.
+const toDatesOnly = (said: string, isVerdict: boolean) => {
+  const lead = firstSentence(said);
+  const isDateOnly =
+    !isVerdict &&
+    /\bdue\b/.test(lead) &&
+    !/past due|short|\bover|behind|\blate\b|waiting/i.test(lead);
+  return isDateOnly ? two(lead, ASK_WORDS.datesOnly) : ASK_WORDS.datesOnly;
+};
 
 // What every answer owes beside its own words: how far the plan reaches, and old figures last.
 const addNotes = (
@@ -1629,30 +1647,43 @@ const addNotes = (
   params: AskParams,
   answer: AskAnswer,
 ): AskAnswer => {
-  if (answer.missing !== null && answer.missing !== 'starting money')
-    return answer;
-  // With amounts hidden, no verdict is given: names and dates alone can read as an all-clear.
   const isVerdict = VERDICT.test(params.words.join(' '));
-  const withheld = isVerdict ? ASK_WORDS.hidden : answer.hidden;
+  const isNone = [answer.text, answer.hidden ?? ''].some(hasNothing);
+  const getWithheld = () => {
+    if (isNone) return toDatesOnly(answer.hidden ?? answer.text, isVerdict);
+    // With amounts hidden, no verdict is given: names and dates alone can read as an all-clear.
+    return isVerdict ? ASK_WORDS.hidden : answer.hidden;
+  };
+  if (answer.missing !== null && answer.missing !== 'starting money')
+    return isNone
+      ? {
+          ...answer,
+          text: withTrouble(facts, answer.text),
+          hidden: getWithheld(),
+        }
+      : answer;
+  const withheld = getWithheld();
   const caveat = describeStale(facts, findStaleScope(id, params)) ?? '';
   const lead = params.kindLabel === null ? '' : `As ${params.kindLabel}, `;
   const wrap = (text: string) => {
-    const main =
+    const sighted =
       params.isPastSight && id !== 'dueBy'
         ? two(
             firstSentence(text),
             `${SIGHT_LEAD} ${day(facts.today + BILL_DAYS * DAY_MS)}.`,
           )
         : text;
-    return two(`${lead}${main}`, caveat);
+    return sighted;
   };
-  const text = wrap(answer.text);
+  const close = (main: string) => two(`${lead}${main}`, caveat);
+  const text = close(withTrouble(facts, wrap(answer.text)));
   return {
     ...answer,
     text,
     caveat,
     figures: text.match(FIGURE_PATTERN) ?? [],
-    hidden: withheld === null ? null : wrap(withheld),
+    hidden:
+      withheld === null ? null : close(isNone ? withheld : wrap(withheld)),
   };
 };
 
@@ -1976,7 +2007,20 @@ export const joinAnswers = (
         ),
       );
     };
-    const parts = [tail ? firstSentence(bare[0]) : getBoth()];
+    // A "nothing" keeps the trouble said with it.
+    const guarded = bare.find(
+      (text) => isNothing(firstSentence(text)) && readSentences(text)[1],
+    );
+    const getMain = () => {
+      const warning = guarded ? readSentences(guarded)[1] : '';
+      if (tail) return warning || firstSentence(bare[0]);
+      const other = bare.map(firstSentence).find((text) => !isNothing(text));
+      // Beside a sentence that is itself the trouble, the usual joining keeps it.
+      return warning && other && !TROUBLE_WORDS.test(other)
+        ? two(other, warning)
+        : getBoth();
+    };
+    const parts = [getMain()];
     const caveats = new Set(answers.map((answer) => answer.caveat));
     const [caveat = ''] = [...caveats].filter(Boolean);
     return two(...parts, tail, caveat);

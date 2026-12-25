@@ -235,7 +235,17 @@ export const topTrouble = (
     .filter((name) => said.includes(name));
   return (
     listDoubts(readStanding(facts, { areas })).find(
-      (line) => !names.some((name) => line.includes(name)),
+      (line) =>
+        !said.includes(line) && !names.some((name) => line.includes(name)),
     ) ?? ''
   );
 };
+
+export const readSentences = (text: string) =>
+  text.split(/(?<=[.?!])\s+(?=[A-Z$])/).filter(Boolean);
+
+/** Whether a sentence says there is none of something, which can be heard as an all-clear. */
+export const isNothing = (sentence: string) =>
+  /\bnothing\b(?! changes)|\bnone\b|^(As an? \w+, )?(no (bill|card|payment|pay)\b|I see no\b)/i.test(
+    sentence,
+  );

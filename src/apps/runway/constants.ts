@@ -8288,6 +8288,7 @@ export const ASK_WORDS = {
   notNow: 'Not now',
   start: 'Start asking',
   hidden: 'Amounts are hidden, so this answer is too.',
+  datesOnly: 'Amounts are hidden, so I can only tell you dates.',
   wifi: 'It’s a big download, so use Wi-Fi if you can.',
   savingData:
     'This device is saving data or on a mobile connection. Wait for Wi-Fi if you can.',

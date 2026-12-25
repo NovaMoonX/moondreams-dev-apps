@@ -37,6 +37,12 @@ import {
   getShownDoor,
   type AskPair,
 } from '../../src/apps/runway/ask/visit.ts';
+import {
+  isNothing,
+  readSentences,
+  readStanding,
+  WHOLE_PLAN,
+} from '../../src/apps/runway/ask/standing.ts';
 import { ASK_WORDS } from '../../src/apps/runway/constants.ts';
 import type {
   AskBill,
@@ -353,7 +359,7 @@ says('afford', FACTS, /\$152\.00\. Goal gym is past due\./, {
 says(
   'short',
   { ...FACTS, problems: [], isLate: true },
-  /^Goal gym is past due\. Nothing else is short\.$/,
+  /^Goal gym is past due\. Dining out is \$18\.00 over\.$/,
 );
 says('nextPay', EMPTY, /No pay is coming up/);
 says('payCovers', EMPTY, /No pay is coming up/);
@@ -1068,7 +1074,7 @@ const stepCases: Record<string, [Partial<AskFacts['cards'][number]>, RegExp]> =
     ],
     share: [
       { bankName: 'Chase', owedCents: 0, pendingCents: 500 },
-      /^At the last update, nothing was waiting on Savor\. Savor hasn't updated lately/,
+      /^At the last update, nothing was waiting on Savor\. Goal gym is past due\. Savor hasn't updated lately/,
     ],
     move: [
       { owedCents: 0, pendingCents: 500, moveCents: 500, moveTo: 'Checking A' },
@@ -2122,8 +2128,6 @@ const SHAPES: AskFacts[] = [
   ...EVERY.map((trouble) => TROUBLES[trouble].make(SOUND)),
   everyTrouble,
 ];
-const readSentences = (text: string) =>
-  text.split(/(?<=[.?!])\s+(?=[A-Z$])/).filter(Boolean);
 const countOf = (text: string, name: string) =>
   text.split(new RegExp(`\\b${name}\\b`)).length - 1;
 const assertShape = (text: string, caveat: string, facts: AskFacts) => {
@@ -2203,7 +2207,9 @@ const TIMES = [
         routes.forEach(({ topicId, params }) => {
           const answer = ask(topicId, facts, params);
           assert.ok(
-            flat(answer?.hidden ?? '').startsWith(ASK_WORDS.hidden),
+            [ASK_WORDS.hidden, ASK_WORDS.datesOnly].some((words) =>
+              flat(answer?.hidden ?? '').startsWith(words),
+            ),
             `${question} -> ${answer?.hidden ?? answer?.text}`,
           );
         });
@@ -2232,6 +2238,95 @@ assert.match(
 assert.match(
   answerAll('whats in checking', SOUND),
   /^Checking A has \$1,640\.00\./,
+);
+
+// Whatever is asked, "nothing" comes with what is wrong, and hidden it only gives dates.
+const SUBJECTS = [
+  'bills',
+  'cards',
+  'envelopes',
+  'goals',
+  'rent',
+  'savor',
+  'everything',
+  'money',
+  'pay',
+];
+const ADJECTIVES = [
+  'ok',
+  'okay',
+  'good',
+  'fine',
+  'alright',
+  'safe',
+  'covered',
+  'clear',
+  'all set',
+  'set',
+  'on track',
+  'short',
+  'behind',
+  'ready',
+  'due',
+  'overdue',
+  'late',
+  'over',
+  'paid',
+  'waiting',
+];
+const ASKED = [
+  ...QUESTIONS,
+  ...SUBJECTS.flatMap((subject) =>
+    ADJECTIVES.flatMap((adjective) =>
+      TIMES.flatMap((time) =>
+        [
+          `are my ${subject} ${adjective} ${time}`,
+          `any ${subject} ${adjective} ${time}`,
+          `is ${subject} ${adjective} ${time}`,
+        ].map((question) => question.trim()),
+      ),
+    ),
+  ),
+];
+const WRONG = SHAPES.filter(
+  (facts) => readStanding(facts, { areas: WHOLE_PLAN }).wrong.length > 0,
+);
+assert.ok(WRONG.length >= 8);
+WRONG.forEach((facts) => {
+  const wrong = readStanding(facts, { areas: WHOLE_PLAN }).wrong.map(flat);
+  ASKED.forEach((question) => {
+    const { routes, leftOut } = routeQuestions(question, facts, 'home');
+    const answers = routes.flatMap(
+      ({ topicId, params }) => ask(topicId, facts, params) ?? [],
+    );
+    const joined =
+      answers.length > 1 || leftOut !== null
+        ? joinAnswers(answers, leftOut)
+        : answers[0];
+    if (!joined) return;
+    const text = flat(joined.text);
+    if (readSentences(text).some(isNothing))
+      assert.ok(
+        wrong.some((line) => text.toLowerCase().includes(line.toLowerCase())) ||
+          readSentences(text).some(
+            (sentence) =>
+              !isNothing(sentence) && /short|past due|\bover/.test(sentence),
+          ),
+        `${question} -> ${text}`,
+      );
+    const hidden = flat(joined.hidden ?? '');
+    if (readSentences(text).some(isNothing))
+      assert.ok(
+        hidden.includes(ASK_WORDS.datesOnly),
+        `${question} hidden -> ${hidden || text}`,
+      );
+    assertShape(text, flat(joined.caveat), facts);
+    if (hidden) assertShape(hidden, flat(joined.caveat), facts);
+  });
+});
+assert.match(
+  answerAll('are my bills set today', TROUBLES.short.make(SOUND)),
+  /^Nothing is due today\. Rent is \$40\.00 short\./,
 );
 
 console.log('runway ask checks passed');
