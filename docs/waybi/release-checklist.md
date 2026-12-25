@@ -37,6 +37,7 @@ Each line names what to do and what should happen. A line that the Maestro flows
 
 - [ ] **Places, then +, then Use where I am now:** your street shows under it; inside a place already saved, Waybi offers it first (**Open** it, or save another here). (Maestro covers the search path, `places.yaml`.)
 - [ ] **Search an address:** suggestions come after three letters, with "Search by Geoapify · © OpenStreetMap" under them; tapping one opens the pin with its name filled in. On the first Play release with places, this is the live search's proof (owner, Dec 23: "Wait for Play release").
+- [ ] **Search with larger text:** in the phone's settings, set the font size to the largest, then on a short screen (a folded Fold 8 if you have one) search an address on Add a place and search Places: the search box moves to the top and the results sit above the keyboard; a swipe reaches any beyond the third. The phone checks cover normal text only ([#1844](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1844)).
 - [ ] **Drop a pin with no spot yet:** the map starts on the whole country and says to zoom in.
 - [ ] **Move the map under the pin, tap each size label, drag the slider:** the circle follows, the map zooms to keep it in view, and Back with changes asks **Keep editing** or **Discard** (the iPhone's edge swipe is off there).
 - [ ] **Which circles:** every circle starts off; turning one on says who will see the place; **Save place** shows it under **Yours**.
