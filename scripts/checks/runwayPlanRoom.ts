@@ -515,6 +515,7 @@ assert.equal(
 const NOTHING: HomeCardsInput = {
   today: TODAY,
   isHidden: false,
+  isAskNew: false,
   level: 'plan',
   freeCents: 0,
   hasConfirmedPay: true,
