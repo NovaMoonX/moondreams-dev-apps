@@ -7,5 +7,6 @@ its update number instead (people already have those, so the next What's new lea
 boils "Next version" down into that version's entry in src/constants/whatsNew.ts, then clears both lists.
 
 Next version (0.1.5):
+- The map's circle button now shows what that circle sees of you, like Live or On a break, and so does each circle in its list.
 
 Shipped over the air:
