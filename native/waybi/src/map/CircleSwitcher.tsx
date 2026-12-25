@@ -11,7 +11,7 @@ import type { LivePause } from '@/live/liveDot';
 // (src/circles/myBadge.ts), since the level differs by circle and the map is where people look first.
 
 export type SwitcherCircle = { cid: string; name: string; members: CircleMember[] };
-type Shared = { uid: string; nowMs: number; pause: LivePause | null };
+type Shared = { uid: string; nowMs: number; pause: LivePause | null | undefined; noSignal: boolean };
 
 const meIn = (circle: SwitcherCircle, uid: string) => circle.members.find((member) => member.uid === uid) ?? null;
 
@@ -79,20 +79,20 @@ function CircleRow({
       accessibilityState={{ selected }}
       accessibilityLabel={[`${circle.name}.`, `${people}.`, mine?.spoken].filter(Boolean).join(' ')}
       onPress={onPress}
-      className={cn('min-h-[60px] flex-row items-center gap-3 rounded-2xl px-4 py-2', selected && 'bg-secondary')}
+      className={cn('min-h-[64px] justify-center gap-1 rounded-2xl px-4 py-2.5', selected && 'bg-secondary')}
     >
-      <View className='min-w-0 flex-1'>
-        <Text numberOfLines={1} className='font-sans-extrabold text-foreground text-base'>
-          {circle.name}
-        </Text>
+      <Text numberOfLines={2} className='font-sans-extrabold text-foreground text-base'>
+        {circle.name}
+      </Text>
+      <View className='flex-row items-center gap-2'>
+        {mine ? <MyLevelBadge badge={mine.badge} onTint={selected} /> : null}
         <Text className='font-sans text-muted-foreground text-sm'>{people}</Text>
       </View>
-      {mine ? <MyLevelBadge badge={mine.badge} onTint={selected} /> : null}
     </Pressable>
   );
 }
 
-/** The list the button opens: tap a circle to show it on the map. */
+/** The list the button opens: tap a circle to show it on the map. The badge sits under the name, as on the button. */
 export function CirclePicker({
   circles,
   selectedCid,
@@ -112,7 +112,7 @@ export function CirclePicker({
       isOpen={isOpen}
       onClose={onClose}
       title='Your circles'
-      description='Beside each one is what it sees of you.'
+      description='Under each name is what that circle sees of you.'
       scroll
     >
       <View className='pb-2'>

@@ -18,8 +18,10 @@ export type BadgeInputs = {
   /** A change picked here is still waiting for a signal, so the circle has the old one. */
   notSent: boolean;
   missing: Missing | null;
-  /** Why this phone's Live isn't at full pace, from the Live record the circle reads. */
-  pause: LivePause | null;
+  /** Why this phone's Live isn't at full pace, from the Live record the circle reads; undefined until it is read. */
+  pause: LivePause | null | undefined;
+  /** The phone has been out of touch for a while, so nothing it sends is arriving. */
+  noSignal: boolean;
 };
 
 /**
@@ -31,8 +33,11 @@ export type MyBadge = { word: string; tone: 'live' | 'plain' | 'attention' };
 
 const attention = (word: string): MyBadge => ({ word, tone: 'attention' });
 
-/** The badge for one circle. A waiting change comes first, since every other answer is about to change. */
-export function myBadge({ shows, words, notSent, missing, pause }: BadgeInputs): MyBadge {
+/**
+ * The badge for one circle, or null while Live can't be told from slowed yet. A waiting change comes first, since every
+ * other answer is about to change. No signal is said only for Live: the other levels never promise a spot this minute.
+ */
+export function myBadge({ shows, words, notSent, missing, pause, noSignal }: BadgeInputs): MyBadge | null {
   if (notSent) return attention('Not sent yet');
   if (shows === 'onBreak') return { word: 'On a break', tone: 'plain' };
   // Hidden sends nothing, so a phone with no location changes nothing for this circle.
@@ -40,6 +45,8 @@ export function myBadge({ shows, words, notSent, missing, pause }: BadgeInputs):
   if (missing === 'location' || missing === 'phone-location') return attention('Location off');
   if (missing !== null) return attention('Not updating');
   if (shows === 'live' || shows === 'goLive') {
+    if (noSignal) return attention('No signal');
+    if (pause === undefined) return null;
     if (pause === 'battery' || pause === 'saver') return attention(`${words.stream} slowed`);
     if (pause === 'locationOff') return attention('Location off');
     if (pause === 'closed') return attention(`${words.stream} paused`);

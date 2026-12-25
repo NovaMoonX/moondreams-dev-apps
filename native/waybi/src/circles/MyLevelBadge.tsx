@@ -21,26 +21,38 @@ type Mine = {
   me: CircleMember | null;
   /** The server's time, so a break ends here when it ends for the circle. */
   nowMs: number;
-  /** Why this phone's Live isn't at full pace (`watchMyLivePause`). */
-  pause: LivePause | null;
+  /** Why this phone's Live isn't at full pace (`watchMyLivePause`); undefined until it is read. */
+  pause: LivePause | null | undefined;
+  noSignal: boolean;
 };
 
 /**
  * What a circle sees of the signed-in person now (src/circles/myBadge.ts): the badge, and the words a screen reader
- * says for it. Null until the person's own record is read, so a badge never shows a guess.
+ * says for it. Null until what it depends on is read, so a badge never shows a guess.
  */
-export function useMyBadge({ uid, cid, name, me, nowMs, pause }: Mine): { badge: MyBadge; spoken: string } | null {
+export function useMyBadge({
+  uid,
+  cid,
+  name,
+  me,
+  nowMs,
+  pause,
+  noSignal,
+}: Mine): { badge: MyBadge; spoken: string } | null {
   const notSent = useNotSentShown(uid, cid);
   const server = useStillOnServer(uid, cid, me);
   const permissions = usePermissions();
-  if (me === null) return null;
+  if (me === null || permissions === null) return null;
   const badge = myBadge({
-    shows: memberShows(me, nowMs),
+    // The phone's own copy already holds a change that hasn't been sent; the circle has what the server has.
+    shows: memberShows({ ...me, ...server }, nowMs),
     words: WORDS,
     notSent,
-    missing: permissions ? requiredMissing(permissions) : null,
+    missing: requiredMissing(permissions),
     pause,
+    noSignal,
   });
+  if (badge === null) return null;
   return {
     badge,
     spoken: notSent ? notSentLine(name, stillSees(server ?? me, nowMs)) : `Your sharing: ${badge.word}.`,

@@ -91,7 +91,7 @@ check("Till I'm back is a time a Date can hold and the rules take", () => {
 // The badge on the map's circle button and in its list (src/circles/myBadge.ts): what's true now, not the level picked.
 const words = { stream: 'Live', live: 'On the map', places: 'Arrive & leave', nothing: 'Hidden' };
 const badge = (member, extra = {}) =>
-  myBadge({ shows: memberShows(member, NOW), words, notSent: false, missing: null, pause: null, ...extra });
+  myBadge({ shows: memberShows(member, NOW), words, notSent: false, missing: null, pause: null, noSignal: false, ...extra });
 
 check("the badge says the level's own name, and only Live at full pace gets the green dot", () => {
   assert.deepEqual(badge(m('stream')), { word: 'Live', tone: 'live' });
@@ -106,6 +106,7 @@ check('the badge never reads as plain Live while the circle sees something else'
   assert.equal(badge(m('stream', { breakUntil: NOW + HOUR })).word, 'On a break');
   for (const [extra, word] of [
     [{ notSent: true }, 'Not sent yet'],
+    [{ noSignal: true }, 'No signal'],
     [{ pause: 'battery' }, 'Live slowed'],
     [{ pause: 'saver' }, 'Live slowed'],
     [{ pause: 'closed' }, 'Live paused'],
@@ -121,6 +122,9 @@ check('the badge never reads as plain Live while the circle sees something else'
 check('a slowed Live or a missing location changes no badge it has nothing to do with', () => {
   assert.equal(badge(m('live'), { pause: 'battery' }).word, 'On the map');
   assert.equal(badge(m('nothing'), { missing: 'location' }).word, 'Hidden');
+  assert.equal(badge(m('live'), { noSignal: true }).word, 'On the map');
+  // Before the phone's own Live record is read there is no badge, rather than a guess of Live.
+  assert.equal(badge(m('stream'), { pause: undefined }), null);
   assert.equal(badge(m('live', { breakUntil: NOW + HOUR }), { missing: 'location' }).word, 'On a break');
   // Hidden picked with no signal: the circle still sees the old level, so the badge doesn't say Hidden yet.
   assert.equal(badge(m('nothing'), { notSent: true }).word, 'Not sent yet');

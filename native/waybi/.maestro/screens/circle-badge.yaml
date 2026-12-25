@@ -33,6 +33,7 @@ onFlowComplete:
       id: circle-switcher
       text: "Friends. Your sharing: Arrive & leave. Switch circle"
     timeout: 10000
+- waitForAnimationToEnd
 - tapOn:
     id: circle-switcher
 - extendedWaitUntil:

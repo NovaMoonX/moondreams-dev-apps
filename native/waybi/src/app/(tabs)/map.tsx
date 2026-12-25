@@ -29,6 +29,7 @@ import { useAuth } from '@/auth/AuthProvider';
 import { PersonAvatar, PersonRow, UNNAMED } from '@/components/PersonRow';
 import { memberChangesAt, memberShows } from '@/data/breakTimes';
 import { type Freshness, nextChangeAtMs, type Pace, personFreshness, readPace, spotTimeMs } from '@/data/freshness';
+import { useNoSignal } from '@/data/connection';
 import { watchMyLivePause } from '@/data/liveRecord';
 import { watchPatiently } from '@/data/patientWatch';
 import { useCirclePhotos, useMyPhoto } from '@/data/photos';
@@ -336,20 +337,24 @@ function useCircles(uid: string | null, inFront: boolean): Circles {
 
 /**
  * Why this phone's own Live isn't at full pace, read only while one of the circles gets Live: the same value those
- * circles read, so the badge can't say more than they see.
+ * circles read, so the badge can't say more than they see. Undefined until it is read.
  */
-function useMyLivePause(uid: string | null, wanted: boolean): LivePause | null {
+function useMyLivePause(uid: string | null, wanted: boolean): LivePause | null | undefined {
   const showError = useShowError();
   const [read, setRead] = useState<{ uid: string; pause: LivePause | null } | null>(null);
   useEffect(() => {
     if (uid === null || !wanted) return;
-    return watchPatiently<LivePause | null>(
+    const stop = watchPatiently<LivePause | null>(
       (onValue, onError) => watchMyLivePause(uid, onValue, onError),
       (pause) => setRead({ uid, pause }),
       (error) => showError("Couldn't check whether your Live is slowed.", error),
     );
+    return () => {
+      stop();
+      setRead(null);
+    };
   }, [uid, wanted, showError]);
-  return read !== null && read.uid === uid ? read.pause : null;
+  return read !== null && read.uid === uid ? read.pause : undefined;
 }
 
 type SpotRead = { spot: LiveSpot | null; failed: boolean };
@@ -495,6 +500,7 @@ export default function MapHome() {
   const switcherCircles = circles.list.map(({ cid, meta, members }) => ({ cid, name: meta?.name ?? 'Your circle', members }));
   const myRecords = circles.list.flatMap(({ members }) => members.filter((member) => member.uid === uid));
   const myPause = useMyLivePause(uid, inFront && myRecords.some((me) => readsFor(memberShows(me, serverNow)).live));
+  const noSignal = useNoSignal(inFront);
   const shownCircle = switcherCircles.find(({ cid }) => cid === circle?.cid) ?? null;
 
   const others = useMemo(
@@ -891,6 +897,7 @@ export default function MapHome() {
               circle={shownCircle}
               nowMs={serverNow}
               pause={myPause}
+              noSignal={noSignal}
               chevron={muted}
               onPress={() => setPicking(true)}
             />
@@ -1023,6 +1030,7 @@ export default function MapHome() {
         selectedCid={circle?.cid ?? null}
         nowMs={serverNow}
         pause={myPause}
+        noSignal={noSignal}
         isOpen={picking}
         onClose={() => setPicking(false)}
         onPick={(cid) => {
