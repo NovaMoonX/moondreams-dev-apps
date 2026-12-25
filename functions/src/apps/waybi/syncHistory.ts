@@ -6,11 +6,13 @@ import { onValueWritten } from 'firebase-functions/v2/database';
 import { readBreaks } from './breakIntervals.js';
 import {
   reshareAfterBreak,
+  reshareFromStart,
   updateHistory,
   type HistoryStore,
   type RawPoint,
   type StoredDay,
 } from './historyDays.js';
+import { isDayChoice } from './sharingGrants.js';
 
 if (getApps().length === 0) {
   initializeApp();
@@ -164,6 +166,10 @@ const historyStore = (root: Reference): HistoryStore => ({
   removeSharedDay: async (uid, key) => {
     await root.child(`waybi/historyShared/${uid}/days/${key}`).remove();
   },
+  readShareStart: async (uid) => {
+    const start = (await root.child(`waybi/historyStart/${uid}`).get()).val();
+    return isDayChoice(start) ? (start as { day: string }).day : null;
+  },
 });
 
 /**
@@ -238,5 +244,21 @@ export const shareWaybiHistoryOnBreak = onValueWritten(
     );
     if (days.length > 0)
       logger.info('waybi.history.reshared', { days: days.length });
+  },
+);
+
+/**
+ * After the person first says yes to sharing their day, or takes it back (`waybi/historyStart/{uid}`): shares their
+ * kept days from that day on, or removes the shared copy. Their grants move in syncSharing.ts.
+ */
+export const reshareWaybiHistoryOnStart = onValueWritten(
+  { ...OPTIONS, ref: '/waybi/historyStart/{uid}' },
+  async (event) => {
+    const days = await reshareFromStart(
+      historyStore(event.data.after.ref.root),
+      event.params.uid,
+      Date.now(),
+    );
+    logger.info('waybi.history.shareStart', { days: days.length });
   },
 );

@@ -66,10 +66,27 @@ type View = {
 
 const historyOffPath = (owner: string) => `waybi/historyOff/${owner}`;
 
-/** The day history switches of each of `owners`, read once a pass. */
+/**
+ * An owner's day history choices as one value for `readHistoryOff`: the switches (`waybi/historyOff`), when they first
+ * said yes to sharing their day (`waybi/historyStart`) and the people they said yes to one by one (`waybi/historyYes`).
+ */
+async function readHistoryChoices(store: SharingStore, owner: string) {
+  const [off, start, yes] = await Promise.all([
+    store.read(historyOffPath(owner)),
+    store.read(`waybi/historyStart/${owner}`),
+    store.read(`waybi/historyYes/${owner}`),
+  ]);
+  const parts =
+    typeof off === 'object' && off !== null
+      ? (off as Record<string, unknown>)
+      : {};
+  return { ...parts, start, yes };
+}
+
+/** The day history choices of each of `owners`, read once a pass. */
 async function readHistoryOffs(store: SharingStore, owners: string[]) {
   const values = await Promise.all(
-    owners.map((owner) => store.read(historyOffPath(owner))),
+    owners.map((owner) => readHistoryChoices(store, owner)),
   );
   return new Map(owners.map((owner, i) => [owner, values[i]]));
 }
@@ -336,7 +353,8 @@ export async function syncMember(
 }
 
 /**
- * After the owner turns day history off or back on for a person or a circle (`waybi/historyOff/{owner}`): rewrites
+ * After the owner turns day history off or back on for a person or a circle (`waybi/historyOff/{owner}`), first says
+ * yes to sharing their day (`waybi/historyStart`) or says yes to one person (`waybi/historyYes`): rewrites
  * the owner's grant to everyone they share a circle with, so the `history` part points at a circle that still grants
  * the day (or is gone). The rules re-check the switches at read time, so until this runs a switch can only refuse a
  * read, never widen one. Only the owner's side moves; settles like `syncMember`. Returns how many grants it wrote.
@@ -351,7 +369,7 @@ export async function syncHistoryOff(
     const [index, grants, historyOff] = await Promise.all([
       store.read(`waybi/userCircles/${owner}`),
       store.read(`waybi/access/${owner}`),
-      store.read(historyOffPath(owner)),
+      readHistoryChoices(store, owner),
     ]);
     const cids = keysOf(index).sort().slice(0, MAX_CIRCLES_PER_PERSON);
     const lists = await Promise.all(
