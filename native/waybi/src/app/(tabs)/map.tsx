@@ -677,6 +677,22 @@ export default function MapHome() {
     else if (frame) camera.current?.flyTo({ center: frame.center, zoom: frame.zoom, padding: frame.padding, duration: 600 });
   }, [frameFor, holders, allRead, waitedFor, areaHeight, paddingAt, sheetIndex, mapStarted]);
 
+  // Folding or unfolding a phone changes the map's size under a frame made for the old size, which can leave a pin
+  // under the sheet or the map credit (Galaxy Fold folded, Dec 24). Unless the person has moved the map, the circle is
+  // framed again for the new size.
+  const framedSize = useRef<{ width: number; height: number } | null>(null);
+  useEffect(() => {
+    if (!mapStarted || mapSize.width === 0 || mapSize.height === 0) return;
+    const before = framedSize.current;
+    framedSize.current = mapSize;
+    if (before === null) return;
+    const changed = Math.abs(before.width - mapSize.width) > 40 || Math.abs(before.height - mapSize.height) > 40;
+    if (!changed || !frameState.current.done || touched.current === frameFor) return;
+    const frame = cameraFrame(latestSpots.current.map((entry) => entry.spot), paddingAt(sheetIndex));
+    if (frame?.kind === 'fit') camera.current?.fitBounds(frame.bounds, { padding: frame.padding, duration: 0 });
+    else if (frame) camera.current?.flyTo({ center: frame.center, zoom: frame.zoom, padding: frame.padding, duration: 0 });
+  }, [mapSize, mapStarted, frameFor, paddingAt, sheetIndex]);
+
   const goTo = useCallback(
     (spot: LiveSpot) => {
       touched.current = frameFor;
