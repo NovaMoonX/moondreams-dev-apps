@@ -1,22 +1,35 @@
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 
 import { useActionModal, useToast } from '@moondreamsdev/dreamer-ui/hooks';
 
 import { useAuth } from '@/hooks/useAuth';
+import { useNow } from '@/hooks/useNow';
+import { todayAsUtcDate } from '@apps/runway/engine/dates';
+import {
+  selectBillCover,
+  selectFreeToSpend,
+} from '@apps/runway/store/selectors/billCoverSelectors';
 import { store, useAppSelector } from '@/store';
 import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
 import { getErrorMessage } from '@/utils/errorUtils';
-import { formatCents } from '@/utils/moneyUtils';
+import { formatCentsShort } from '@/utils/moneyUtils';
+import { formatDateOrdinalUTC } from '@/utils/formatUtils';
+import { selectLookahead } from '@apps/runway/store/selectors/lookaheadSelectors';
+import {
+  getLateDueOns,
+  getLateMarked,
+  isDueDateNeeded,
+} from '@apps/runway/utils/lateBill';
+import { describePaidEffect } from '@apps/runway/utils/billFill';
+import { readHandMark, readPaidEffect } from '@apps/runway/utils/paidPreview';
 import {
   CHECKLIST_R3_WORDS,
   CHECKLIST_WORDS,
+  ITEM_SHEET_R2_WORDS,
+  LATE_BILL_WORDS,
   PAID_HISTORY_WORDS,
 } from '@apps/runway/constants';
-import { getHeldFor, getMarkCardId } from '@apps/runway/engine/autoPayWrite';
-import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import type { BillPayment } from '@apps/runway/engine/demands';
-import { getCoveredCents } from '@apps/runway/engine/billCover';
-import { selectBillCover } from '@apps/runway/store/selectors/billCoverSelectors';
 import type { Cents, WrittenPaidMark } from '@apps/runway/types';
 import { countMarks } from '@apps/runway/engine/progress';
 import { inTurn } from '@apps/runway/hooks/paidQueue';
@@ -27,8 +40,8 @@ import {
   markBillPaid,
   undoBillPaid,
 } from '@apps/runway/store/actions/moveActions';
-import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import {
+  selectBillPayments,
   selectIsMovesLoaded,
   selectIsRecordsReady,
 } from '@apps/runway/store/selectors/runwaySelectors';
@@ -36,6 +49,48 @@ import {
 /** A payment whose bill varies is marked with what it came to, so it never records the planned figure. */
 export const needsPaidAmount = (payment: BillPayment | null) =>
   payment !== null && payment.ranged !== null;
+
+/** What marking a payment paid today, in full, does, worked out once per change of the figures; null where there is nothing to mark or the bill varies. */
+export function useMarkEffect(billId: string, dueOn: number | null) {
+  const today = todayAsUtcDate(useNow(60_000));
+  const payments = useAppSelector((state) => selectBillPayments(state, today));
+  const freeCents = useAppSelector(selectFreeToSpend);
+  const cover = useAppSelector(selectBillCover);
+  return useMemo(() => {
+    const payment = payments[billId]?.find((entry) => entry.dueOn === dueOn);
+    if (!payment || payment.paid !== null || needsPaidAmount(payment))
+      return null;
+    return readPaidEffect(
+      store.getState(),
+      today,
+      [{ billId, payment, amountCents: payment.totalCents }],
+      { payments, freeCents, cover },
+    );
+  }, [billId, dueOn, today, payments, freeCents, cover]);
+}
+
+const readIsNamed = (
+  billId: string,
+  dueOn: number,
+  effect: ReturnType<typeof readPaidEffect>,
+) => {
+  const state = store.getState();
+  const today = todayAsUtcDate();
+  return (
+    effect.uses.length > 0 ||
+    effect.unheld.length > 0 ||
+    isDueDateNeeded(
+      getLateDueOns(selectLookahead(state, today), billId, today),
+      getLateMarked(
+        selectBillPayments(state, today)[billId] ?? [],
+        state.runway.moves,
+        today,
+      ),
+      dueOn,
+      today,
+    )
+  );
+};
 
 /** Records a bill's payment paid today, at `amountCents` when given; resolves with what it wrote, or null when the payment was already paid. */
 export async function markPaymentPaid(
@@ -47,23 +102,16 @@ export async function markPaymentPaid(
   amountCents: Cents = payment.totalCents,
 ) {
   const encryption = await getRunwayEncryption(uid);
-  const state = store.getState();
+  const input = readHandMark(
+    store.getState(),
+    todayAsUtcDate(),
+    billId,
+    payment,
+    amountCents,
+    moves,
+  );
   const written = await inTurn(() =>
-    markBillPaid(uid, encryption, {
-      billId,
-      billName,
-      cardId: getMarkCardId(
-        selectLevel(state),
-        state.runway.versions,
-        billId,
-        payment.dueOn,
-      ),
-      dueOn: payment.dueOn,
-      amountCents,
-      fundedCents: getHeldFor(payment, amountCents),
-      paidOn: todayAsUtcDate(),
-      marks: countMarks(moves, billId, payment.dueOn),
-    }),
+    markBillPaid(uid, encryption, { ...input, billName }),
   );
   return written;
 }
@@ -123,6 +171,10 @@ interface UseBillPaidOptions {
   onUndone?: () => void;
   /** A tick that an Undo toast can take back asks no confirm. */
   isQuick?: boolean;
+  /** Names the payment in the confirm, when it is not the one the screen shows. */
+  confirmTitle?: string;
+  /** Confirms even when the mark takes nothing from anywhere else. */
+  isAlwaysAsked?: boolean;
 }
 
 /** Marks a bill's payment paid, ahead of its due date or not, or takes the mark back; `isReady` is false until the ledger has loaded. */
@@ -133,6 +185,8 @@ export function useBillPaid({
   onMarked,
   onUndone,
   isQuick = false,
+  confirmTitle,
+  isAlwaysAsked = false,
 }: UseBillPaidOptions) {
   const { user } = useAuth();
   const { confirm } = useActionModal();
@@ -187,24 +241,33 @@ export function useBillPaid({
     amountCents?: Cents,
   ): Promise<{
     mark: WrittenPaidMark | null;
+    effect: ReturnType<typeof readPaidEffect>;
+    isNamed: boolean;
   } | null> => {
     if (!payment || payment.paid) return null;
     if (amountCents === undefined && needsPaidAmount(payment)) return null;
-    const unfundedCents = Math.max(
-      0,
-      payment.totalCents -
-        payment.heldNowCents -
-        getCoveredCents(
-          selectBillCover(store.getState()),
-          billId,
-          payment.dueOn,
-        ),
+    const effect = readPaidEffect(store.getState(), todayAsUtcDate(), [
+      { billId, payment, amountCents: amountCents ?? payment.totalCents },
+    ]);
+    const isNamed = readIsNamed(billId, payment.dueOn, effect);
+    const lines = describePaidEffect(
+      effect,
+      (cents) => mask(formatCentsShort(cents)),
+      { isDone: false },
     );
-    if (unfundedCents > 0 && !isQuick && amountCents === undefined) {
+    if (
+      (isAlwaysAsked || lines.length > 0) &&
+      !isQuick &&
+      amountCents === undefined
+    ) {
       const isConfirmed = await confirm({
-        title: `Mark ${billName} paid`,
-        message: `${mask(formatCents(unfundedCents))} of it is not set aside yet and comes out of Free to Spend. Later income days stop setting this payment aside.`,
-        confirmText: CHECKLIST_WORDS.markPaid,
+        title: confirmTitle ?? `Mark ${billName} paid`,
+        message:
+          lines.map((line) => `${line}.`).join(' ') ||
+          ITEM_SHEET_R2_WORDS.nothingElse,
+        confirmText: isNamed
+          ? LATE_BILL_WORDS.markPaid(formatDateOrdinalUTC(payment.dueOn))
+          : CHECKLIST_WORDS.markPaid,
       });
       if (!isConfirmed) return null;
     }
@@ -220,7 +283,7 @@ export function useBillPaid({
       onMarked?.();
       return written;
     }, `${billName} was not marked paid`);
-    return done === null ? null : { mark: done.value };
+    return done === null ? null : { mark: done.value, effect, isNamed };
   };
 
   const mark = async (amountCents?: Cents) =>
@@ -250,6 +313,20 @@ export function useBillPaid({
     mark,
     markWritten,
     undo,
+    getEffect: (amountCents?: Cents) =>
+      readPaidEffect(
+        store.getState(),
+        todayAsUtcDate(),
+        payment
+          ? [
+              {
+                billId,
+                payment,
+                amountCents: amountCents ?? payment.totalCents,
+              },
+            ]
+          : [],
+      ),
   };
   return result;
 }

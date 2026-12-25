@@ -1,3 +1,4 @@
+import { describePaidEffect } from '@apps/runway/utils/billFill';
 import { useEffect, useRef, useState } from 'react';
 
 import { ChevronDown, Landmark, Signpost, Wallet } from 'lucide-react';
@@ -50,7 +51,6 @@ import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import { getLineTitle } from '@apps/runway/engine/differences';
 import type { CostPayment } from '@apps/runway/engine/horizon';
 import type { PayStays } from '@apps/runway/engine/payTransfers';
-import { countMarks } from '@apps/runway/engine/progress';
 import { useCostPaid } from '@apps/runway/hooks/useCostPaid';
 import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
 import {
@@ -83,9 +83,10 @@ import type {
 } from '@apps/runway/types';
 import { selectSelfPayingBills } from '@apps/runway/store/selectors/autoPaySelectors';
 import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
+import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
 import { needsPaidAmount, useBillPaid } from '@apps/runway/hooks/useBillPaid';
+import { readHandMark, readPaidEffect } from '@apps/runway/utils/paidPreview';
 import { getBillCardName, getCardName } from '@apps/runway/utils/cardText';
-import { getMarkCardId } from '@apps/runway/engine/autoPayWrite';
 import { isTrackingLevel } from '@apps/runway/engine/level';
 import {
   toHopView,
@@ -124,6 +125,7 @@ function ChecklistBillRow({
   const [isOpen, setIsOpen] = useState(false);
   const [isSeeingItem, setIsSeeingItem] = useState(false);
   const { addToast } = useToast();
+  const maskText = useMaskedText();
   const paid = useBillPaid({
     billId: line.itemId,
     billName: getLineTitle(line),
@@ -174,9 +176,15 @@ function ChecklistBillRow({
     }
     const paidCents = payment.paid?.amountCents;
     setPending(next);
-    const isWritten = next ? await paid.mark(amountCents) : await paid.undo();
+    const marked = next ? await paid.markWritten(amountCents) : null;
+    const isWritten = next ? marked !== null : await paid.undo();
     setPending(null);
     if (!isWritten) return false;
+    const effectText = marked
+      ? describePaidEffect(marked.effect, formatCentsShort, {
+          isDone: true,
+        }).join(', and ')
+      : '';
     const state = store.getState();
     const cardName = isTrackingLevel(selectLevel(state))
       ? getBillCardName(
@@ -186,12 +194,21 @@ function ChecklistBillRow({
           payment.dueOn,
         )
       : null;
+    const getTitle = () => {
+      const name = getLineTitle(line);
+      if (!next) return ITEM_SHEET_R2_WORDS.unmarkedPaid(name);
+      const date = formatDateOrdinalUTC(payment.dueOn);
+      if (cardName === null)
+        return marked?.isNamed
+          ? ITEM_SHEET_R2_WORDS.paymentPaid(name, date)
+          : ITEM_SHEET_R2_WORDS.markedPaid(name);
+      return marked?.isNamed
+        ? ITEM_SHEET_R2_WORDS.paymentPaidWith(name, date, cardName)
+        : CARD_WORDS.markedPaidWith(name, cardName);
+    };
     addToast({
-      title: !next
-        ? ITEM_SHEET_R2_WORDS.unmarkedPaid(getLineTitle(line))
-        : cardName === null
-          ? ITEM_SHEET_R2_WORDS.markedPaid(getLineTitle(line))
-          : CARD_WORDS.markedPaidWith(getLineTitle(line), cardName),
+      title: getTitle(),
+      description: maskText(effectText) || undefined,
       type: 'success',
       duration: UNDO_WINDOW_MS,
       action: {
@@ -272,6 +289,7 @@ function ChecklistBillRow({
             getLineTitle(line),
             payment,
             sheetCardName,
+            paid.getEffect,
           )}
           onMark={(cents) => toggle(true, cents)}
           onClose={() => setIsAsking(false)}
@@ -488,6 +506,7 @@ function StaysList({ heading, stays }: { heading: string; stays: PayStays }) {
 function ChecklistScreen({ day, lines }: ChecklistScreenProps) {
   const { user } = useAuth();
   const { addToast } = useToast();
+  const maskText = useMaskedText();
   const today = todayAsUtcDate(useNow(60_000));
   const items = useAppSelector((state) => state.runway.items);
   const emojiOf = useRecordedEmojiResolver();
@@ -644,27 +663,35 @@ function ChecklistScreen({ day, lines }: ChecklistScreenProps) {
       addToast({ title: varyingNote, type: 'info' });
       return;
     }
+    const getBillName = (billId: string) => {
+      const row = ready.find((entry) => entry.line.itemId === billId);
+      return row ? getLineTitle(row.line) : '';
+    };
     isMarkingRef.current = true;
     setIsMarkingAll(true);
     try {
       const encryption = await getRunwayEncryption(user.uid);
+      const effect = readPaidEffect(
+        store.getState(),
+        todayAsUtcDate(),
+        unpaid.map((mark) => ({
+          ...mark,
+          amountCents: mark.payment.totalCents,
+        })),
+      );
       const written = await markBillsPaid(
         user.uid,
         encryption,
-        unpaid.map(({ billId, payment }) => ({
-          billId,
-          cardId: getMarkCardId(
-            selectLevel(store.getState()),
-            store.getState().runway.versions,
+        unpaid.map(({ billId, payment }) =>
+          readHandMark(
+            store.getState(),
+            todayAsUtcDate(),
             billId,
-            payment.dueOn,
+            payment,
+            payment.totalCents,
+            moves,
           ),
-          dueOn: payment.dueOn,
-          amountCents: payment.totalCents,
-          fundedCents: payment.heldNowCents,
-          paidOn: todayAsUtcDate(),
-          marks: countMarks(moves, billId, payment.dueOn),
-        })),
+        ),
         dayLines,
       );
       const { cards } = store.getState().runway;
@@ -676,20 +703,35 @@ function ChecklistScreen({ day, lines }: ChecklistScreenProps) {
           }),
         ),
       ];
+      const effectNote =
+        written.length === 0
+          ? undefined
+          : maskText(
+              describePaidEffect(
+                effect,
+                formatCentsShort,
+                { isDone: true },
+                unpaid.length > 1 ? getBillName : null,
+              ).join(', and '),
+            ) || undefined;
+      const cardNote =
+        chargedCards.length === 0
+          ? undefined
+          : CARD_WORDS.chargedTo(chargedCards.join(', '));
+      const [firstNote, ...otherNotes] = [
+        effectNote,
+        cardNote,
+        varyingNote,
+      ].filter((note) => note !== undefined);
       addToast({
         title:
           written.length === 0 && unpaid.length > 0
             ? CHECKLIST_R3_WORDS.nothingToMark
             : CHECKLIST_R3_WORDS.markedAllPaid(written.length),
         description:
-          [
-            chargedCards.length === 0
-              ? undefined
-              : CARD_WORDS.markedAllWith(chargedCards.join(', ')),
-            varyingNote,
-          ]
-            .filter(Boolean)
-            .join('. ') || undefined,
+          otherNotes.length === 0
+            ? firstNote
+            : `${firstNote}. ${otherNotes.join(', and ')}`,
         type: 'success',
         action:
           written.length === 0 && lineIds.length === 0

@@ -63,8 +63,58 @@ export type ItemMoneyEntry =
 
 export type ItemMoneyRow = ItemMoneyEntry & { heldAfterCents: Cents };
 
-const newestFirst = (a: ItemMoneyEntry, b: ItemMoneyEntry) =>
-  b.on - a.on || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0);
+/** Newest day first; within a day the starting amount and pays came first, then everything else in the order made. */
+const byNewest =
+  (madeAt: ReadonlyMap<string, number>) =>
+  (a: ItemMoneyEntry, b: ItemMoneyEntry) =>
+    b.on - a.on ||
+    Number(isArrival(a)) - Number(isArrival(b)) ||
+    (madeAt.get(b.id) ?? 0) - (madeAt.get(a.id) ?? 0) ||
+    (a.id < b.id ? 1 : a.id > b.id ? -1 : 0);
+
+const isArrival = (entry: ItemMoneyEntry) =>
+  entry.kind === 'start' || entry.kind === 'pay';
+
+/** Oldest first. Two devices' clocks can disagree on a bill, so money out that would take it below nothing waits, and holds back later money out, when that day's later money in covers it. */
+const waitForCover = (
+  oldest: readonly ItemMoneyEntry[],
+  openingCents: Cents,
+): ItemMoneyEntry[] =>
+  oldest.reduce<{
+    done: ItemMoneyEntry[];
+    waiting: ItemMoneyEntry[];
+    held: Cents;
+  }>(
+    ({ done, waiting, held }, entry, index) => {
+      const isDayEnd = oldest[index + 1]?.on !== entry.on;
+      const laterInCents = oldest
+        .slice(index + 1)
+        .filter((next) => next.on === entry.on && next.cents > 0)
+        .reduce((sum, next) => sum + next.cents, 0);
+      const isWaiting =
+        entry.cents < 0 &&
+        (waiting.length > 0 ||
+          (held + entry.cents < 0 && held + entry.cents + laterInCents >= 0));
+      const queued = isWaiting ? [...waiting, entry] : waiting;
+      const taken = isWaiting ? done : [...done, entry];
+      const heldNext = isWaiting ? held : held + entry.cents;
+      const released = queued.reduce(
+        (acc, next) => {
+          const isHeldBack =
+            !isDayEnd && (acc.waiting.length > 0 || acc.held + next.cents < 0);
+          if (isHeldBack) acc.waiting.push(next);
+          else {
+            acc.done.push(next);
+            acc.held += next.cents;
+          }
+          return acc;
+        },
+        { done: taken, waiting: [] as ItemMoneyEntry[], held: heldNext },
+      );
+      return released;
+    },
+    { done: [], waiting: [], held: openingCents },
+  ).done;
 
 /** What moved one item's money in the loaded ledger, newest first, from the inputs the balances sum. A bill's paid payments are `paid` entries for what they took from what it set aside. */
 export function collectItemMoney(
@@ -234,16 +284,35 @@ export function collectItemMoney(
     ...moves,
     ...paid,
     ...billPaid,
-  ].sort(newestFirst);
+  ].sort(
+    byNewest(
+      new Map([
+        // A corrected pay keeps the time it was first confirmed.
+        ...[...input.records]
+          .sort((a, b) => b.createdAt - a.createdAt)
+          .map((record): [string, number] => [
+            `pay_${record.dayId}`,
+            record.createdAt,
+          ]),
+        ...(input.purchases ?? []).map((entry): [string, number] => [
+          entry.id,
+          entry.createdAt,
+        ]),
+        ...input.moves.flatMap((move): [string, number][] => [
+          [move.id, move.createdAt],
+          [`${move.id}_${itemId}`, move.createdAt],
+        ]),
+      ]),
+    ),
+  );
   return result;
 }
 
-/** Each entry with what the item held after it, worked back from what it holds now, so the newest row always matches the item's figure however far back the list is cut. */
-export function withHeldAfter(
-  entries: readonly ItemMoneyEntry[],
+const toRows = (
+  newest: readonly ItemMoneyEntry[],
   heldNowCents: Cents,
-): ItemMoneyRow[] {
-  return entries.reduce<{ rows: ItemMoneyRow[]; held: Cents }>(
+): ItemMoneyRow[] =>
+  newest.reduce<{ rows: ItemMoneyRow[]; held: Cents }>(
     (acc, entry) => {
       acc.rows.push({ ...entry, heldAfterCents: acc.held });
       acc.held -= entry.cents;
@@ -251,6 +320,20 @@ export function withHeldAfter(
     },
     { rows: [], held: heldNowCents },
   ).rows;
+
+/** Each entry with what the item held after it, worked back from what it holds now, so the newest row always matches the item's figure however far back the list is cut. Only a bill's day is ever reordered. */
+export function withHeldAfter(
+  entries: readonly ItemMoneyEntry[],
+  heldNowCents: Cents,
+  isBill = false,
+): ItemMoneyRow[] {
+  if (!isBill) return toRows(entries, heldNowCents);
+  const openingCents =
+    heldNowCents - entries.reduce((sum, entry) => sum + entry.cents, 0);
+  return toRows(
+    waitForCover([...entries].reverse(), openingCents).reverse(),
+    heldNowCents,
+  );
 }
 
 /** The rows with one row for whatever days summed away (a closing) did, placed where those days fall, so every total adds up to the item's figure. */
@@ -264,7 +347,7 @@ export function withBroughtForward(
   if (before === null || gap === 0) return [...rows];
   const olderAt = rows.findIndex((row) => row.on < before);
   const cut = olderAt === -1 ? rows.length : olderAt;
-  return withHeldAfter(
+  return toRows(
     [
       ...rows.slice(0, cut),
       {
