@@ -20,6 +20,7 @@ import type {
   PayLineSealed,
   Pairing,
   DayOverrideSealed,
+  DayPlanEdit,
   MoveNotesSealed,
   MoveNote,
   IncomeDayDoc,
@@ -265,11 +266,27 @@ const PAY_LINE_SEALED_FIELDS = {
   hourly: 'never',
 } satisfies Record<keyof PayLineSealed, ShareDecision>;
 
+const HOURLY_FIELDS = {
+  rateCents: 'never',
+  minutesLow: 'never',
+  minutesHigh: 'never',
+  keepPercent: 'never',
+} satisfies Record<keyof Hourly, ShareDecision>;
+
 const PAIRING_FIELDS = {
   targetItemId: 'notUseful',
   amount: 'never',
   topUpFromAnySource: 'notUseful',
 } satisfies Record<keyof Pairing, ShareDecision>;
+
+const DAY_PLAN_EDIT_FIELDS = {
+  changeId: 'never',
+  itemId: 'never',
+  before: 'never',
+  after: 'never',
+  isBeforeOwn: 'never',
+  isAfterOwn: 'never',
+} satisfies Record<keyof DayPlanEdit, ShareDecision>;
 
 const DAY_OVERRIDE_SEALED_FIELDS = {
   pairings: 'notUseful',
@@ -1135,8 +1152,10 @@ export const SHARE_FIELDS = {
   Schedule: SCHEDULE_FIELDS,
   SourceSealed: SOURCE_SEALED_FIELDS,
   PayLineSealed: PAY_LINE_SEALED_FIELDS,
+  Hourly: HOURLY_FIELDS,
   Pairing: PAIRING_FIELDS,
   DayOverrideSealed: DAY_OVERRIDE_SEALED_FIELDS,
+  DayPlanEdit: DAY_PLAN_EDIT_FIELDS,
   MoveNotesSealed: MOVE_NOTES_SEALED_FIELDS,
   MoveNote: MOVE_NOTE_FIELDS,
   IncomeDayDoc: INCOME_DAY_DOC_FIELDS,
