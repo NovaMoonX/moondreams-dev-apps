@@ -29,6 +29,7 @@ import {
   AUTO_PAY_WORDS,
   BILL_WORDS,
   CARD_FEE_WORDS,
+  LATE_BILL_WORDS,
   PLAN_ROOM_WORDS,
   HOLDS_PROMPT_WORDS,
   ITEM_SHEET_R2_WORDS,
@@ -56,6 +57,7 @@ import { usePaidWithAction } from '@apps/runway/hooks/usePaidWithAction';
 import { describeRange } from '@apps/runway/utils/rangeText';
 import KeptInMark from '@apps/runway/components/KeptInMark';
 import { useNeedsAccountChoice } from '@apps/runway/hooks/useHoldsPrompt';
+import { getOwedPayment } from '@apps/runway/utils/shownPayments';
 
 interface BillRowProps {
   /** On Plan's own list: a dot after the name while no account is chosen for its money. */
@@ -196,7 +198,14 @@ function BillRow({
   const isMarked = hasKeptInMark && isChoiceAsked;
   const stance = effectiveStance(planStance, bill.stanceOverride);
   const cents = pick(stance, bill.amount, 'expense');
-  const paymentCents = payment && !payment.paid ? payment.totalCents : cents;
+  const isPaused = useAppSelector((state) =>
+    selectIsPaused(state, itemId ?? '', today),
+  );
+  const facts = useBillFillFacts(today, null);
+  const owed = isPaused ? getOwedPayment(billId ?? itemId ?? '', facts) : null;
+  const shownPayment = payment ?? owed;
+  const paymentCents =
+    shownPayment && !shownPayment.paid ? shownPayment.totalCents : cents;
   const monthly =
     figureKind === 'monthly'
       ? describeBillMonthly(
@@ -207,19 +216,30 @@ function BillRow({
   const amount = monthly?.figure ?? formatCentsShort(paymentCents);
   const isUndated = isUndatedBill(bill);
   const emoji = useItemEmoji(bill.emoji, bill.groupId);
-  const isPaused = useAppSelector((state) =>
-    selectIsPaused(state, itemId ?? '', today),
-  );
-  const stateLine = isPaused
-    ? PLAN_ROOM_WORDS.pausedRow
-    : getDueLine(payment, bill.timing.schedule, isUndated, today, startsOn);
+  const getStateLine = () => {
+    if (isPaused && owed === null) return PLAN_ROOM_WORDS.pausedRow;
+    if (owed && owed.dueOn < today)
+      return LATE_BILL_WORDS.rowShort(
+        1,
+        formatDateOrdinalUTC(owed.dueOn),
+        null,
+      );
+    return getDueLine(
+      shownPayment,
+      bill.timing.schedule,
+      isUndated,
+      today,
+      startsOn,
+    );
+  };
+  const stateLine = getStateLine();
   const isSelfPaying = useIsSelfPaying(
     itemId ?? '',
-    payment?.dueOn ?? null,
+    shownPayment?.dueOn ?? null,
     today,
   );
   const { isHidden } = useValuesHidden();
-  const readiness = useReadiness(billId ?? itemId ?? '', payment, today);
+  const readiness = useReadiness(billId ?? itemId ?? '', shownPayment, today);
   const isNotStarted = startsOn !== null && startsOn > today;
   // While amounts are hidden a short bill is drawn exactly as a healthy one.
   const shownLate = isHidden ? null : lateLine;

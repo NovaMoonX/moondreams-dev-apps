@@ -873,11 +873,7 @@ export function planBillPayments(
         : getHeldNow(Number.MAX_SAFE_INTEGER);
     return { heldNowCents, heldMostCents };
   };
-  // A paused bill owes nothing, so it lists no payment unless one was already marked.
-  const paidDues = new Set(progress.paid.map((entry) => entry.dueOn));
-  const dueList = getDues(stretches, horizon).filter(
-    ({ dueOn, stretch }) => stretch.amount.highCents > 0 || paidDues.has(dueOn),
-  );
+  const dueList = getDues(stretches, horizon);
   const pays = dueList.map((entry) => entry.payOn);
   const moved = matchMovedDates(
     progress.paid.map((entry) => entry.dueOn),

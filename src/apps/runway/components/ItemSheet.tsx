@@ -338,6 +338,7 @@ import { getEachTimeCents } from '@apps/runway/engine/alerts';
 import { useAlerts } from '@apps/runway/hooks/useAlerts';
 import { getAlertsSummary } from '@apps/runway/utils/alertText';
 import { getCardNamer } from '@apps/runway/engine/pairing';
+import { getOwedPayment } from '@apps/runway/utils/shownPayments';
 
 type View =
   | 'menu'
@@ -732,6 +733,11 @@ function ItemSheet({
       null,
   );
   const startAgain = useStartAgain();
+  // A paused bill that still owes a payment reads as that payment does, with Start again second.
+  const isShownPaused =
+    pause !== null &&
+    (pause.kind !== 'bill' ||
+      (markedOn === null && getOwedPayment(itemId, openedFacts) === null));
   const paid = useBillPaid({
     billId: itemId,
     billName: version?.payload.name ?? '',
@@ -1959,7 +1965,7 @@ function ItemSheet({
     itemKind === 'bill' &&
     version !== null &&
     version.effectiveFrom <= today &&
-    pause === null &&
+    !isShownPaused &&
     paid.isReady &&
     payment !== null &&
     !(isSelfPaying && !paid.isPaid);
@@ -2003,6 +2009,14 @@ function ItemSheet({
       ? { isKeptFree: version.payload.isKeptFree === true }
       : null;
 
+  // A $0 payment has no fill row, so money already set aside for it is said here.
+  const heldOnEmpty =
+    itemKind === 'bill' &&
+    payment?.paid === null &&
+    payment.totalCents === 0 &&
+    payment.fundedCents > 0
+      ? LATE_BILL_WORDS.rowHeld(formatCentsShort(payment.fundedCents))
+      : null;
   const getOwnHero = (): {
     label: string;
     figure?: string;
@@ -2186,6 +2200,17 @@ function ItemSheet({
     else if (goal && !isUnfunded) goTo('resume');
     else openChange('often');
   };
+  const startAgainButton = (
+    <Button
+      type='button'
+      variant={isShownPaused ? 'primary' : 'secondary'}
+      className='w-full gap-2'
+      onClick={restart}
+    >
+      <Play className='h-4 w-4' aria-hidden='true' />
+      {PLAN_ROOM_WORDS.startAgain}
+    </Button>
+  );
   const baseTiles: (ActionTile | false)[] = [
     canSetHeld && {
       key: 'setHeld',
@@ -2838,7 +2863,7 @@ function ItemSheet({
           switchedHero?.label ??
           (paidNext
             ? formatDateOrdinalUTC(paidNext.dueOn)
-            : pause !== null
+            : isShownPaused
               ? PLAN_ROOM_WORDS.pausedRow
               : (figureLabel ?? ownHero.label))
         }
@@ -2853,7 +2878,7 @@ function ItemSheet({
         priority={
           factPriority ?? (!switchedHero && fact ? undefined : ownHero.priority)
         }
-        secondFact={secondFact ?? ownHero.secondFact}
+        secondFact={secondFact ?? heldOnEmpty ?? ownHero.secondFact}
         help={help}
       />
       {extra}
@@ -2921,12 +2946,7 @@ function ItemSheet({
           )}
         </InlineNotice>
       )}
-      {pause !== null && canChange && (
-        <Button type='button' className='w-full gap-2' onClick={restart}>
-          <Play className='h-4 w-4' aria-hidden='true' />
-          {PLAN_ROOM_WORDS.startAgain}
-        </Button>
-      )}
+      {isShownPaused && canChange && startAgainButton}
       {isTrackEnvelope && (
         <Button
           type='button'
@@ -2982,6 +3002,7 @@ function ItemSheet({
           )}
         </div>
       )}
+      {pause !== null && !isShownPaused && canChange && startAgainButton}
       {comingChanges.length > 0 && (
         <ComingChangesRow
           changes={comingChanges}
