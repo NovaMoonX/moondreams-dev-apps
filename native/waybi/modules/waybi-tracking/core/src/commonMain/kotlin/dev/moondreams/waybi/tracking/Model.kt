@@ -150,6 +150,12 @@ data class State(
      */
     val gapWindows: Int = 0,
     val gapWindowAtMs: Long? = null,
+    /**
+     * Until when the first spot after a gap is only provisional: a more accurate fix before then takes its place, with
+     * no jump test against it, since that first fix can be a network guess from where the phone used to be (the
+     * emulator check, Dec 24: a 100 m fix at the old place after opening Waybi, then every real fix turned away).
+     */
+    val provisionalUntilMs: Long? = null,
 )
 
 data class Result(val state: State, val commands: List<Command>)

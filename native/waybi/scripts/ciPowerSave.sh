@@ -142,9 +142,17 @@ if [ "$self" = no ]; then
   timeout 60 adb shell dumpsys jobscheduler "$PKG" < /dev/null 2>/dev/null > "$OUT/jobs.txt" || true
   # The job lines differ between Android versions ("JOB #u0a210/5: ..." or "#u0a210/5 ..."); the readiness line after each says why it waits.
   grep -nE "u[0-9]+a[0-9]+/[0-9]+|Ready:|Unsatisfied|Required constraints|Earliest run time" "$OUT/jobs.txt" | head -20 || true
-  jobs=$(grep -oE "u[0-9]+a[0-9]+/[0-9]+" "$OUT/jobs.txt" | grep -oE "[0-9]+$" | sort -u)
+  # WorkManager's jobs sit in a namespace on newer Android ("JOB androidx.work.systemjobscheduler:u0a209/2: ..."), and
+  # running one by hand needs that namespace (-n). Only Waybi's own job lines count, not the other apps' list below.
+  jobs=$(grep -E "^ *JOB .*@?$PKG/" "$OUT/jobs.txt" | grep -oE "JOB ([A-Za-z0-9_.]+:)?#?u[0-9]+a[0-9]+/[0-9]+" | sed -E 's/^JOB //; s/#//' | sort -u)
   note "Waybi's scheduled jobs on the phone: ${jobs:-none}."
-  for id in $jobs; do timeout 15 adb shell cmd jobscheduler run -f "$PKG" "$id" < /dev/null > /dev/null 2>&1 || true; done
+  for job in $jobs; do
+    id=${job##*/}
+    case "$job" in
+      *:*) timeout 15 adb shell cmd jobscheduler run -f -n "${job%%:*}" "$PKG" "$id" < /dev/null || true ;;
+      *) timeout 15 adb shell cmd jobscheduler run -f "$PKG" "$id" < /dev/null || true ;;
+    esac
+  done
   for _ in $(seq 1 18); do feed_for 10; if at_b; then self=watchdog; break; fi; done
   note "After running Waybi's scheduled jobs (the 15-minute check among them), Waybi still closed: a spot from B arrived within 3 minutes: $([ "$self" = watchdog ] && echo yes || echo no)."
   [ "$self" = watchdog ] && echo "Tracking after power saving: the 15-minute check brought tracking back with Waybi closed." >> "$OUT/proved.txt"
