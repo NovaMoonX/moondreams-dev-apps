@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# A push to main runs only the core part: its Live part shows "success" in a few seconds without running (RUN is
+# false off a PR). To test Live on main, open a PR from main with this script touched or the live-closed label.
 # Live keeps going with Waybi closed (#1805). Nova's partner saw her "20 minutes ago" while she was on Live: the app
 # renewed a 10-minute Live lease, and once Android closed Waybi nothing renewed it. This check runs the app that way:
 #   1. Waybi open: the test person on Live in a circle (.maestro/ci/live-closed.yaml), Live spots arriving.
