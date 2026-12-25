@@ -14,14 +14,15 @@ import {
 } from '../../packages/shared/src/waybi/art/index.ts';
 import { APP_REGISTRY } from '../../src/lib/app/app.registry.ts';
 import { illustrationBoxes } from './drawings/boxes.ts';
-import { drawingProblems, filePair, pairProblem, sharedDrawing } from './drawings/drawing.ts';
+import { drawingProblems, filePair, pairProblem, sceneProblems, sharedDrawing } from './drawings/drawing.ts';
 
 // Every drawing with a light and a dark version, in every app, keeps its meaning in both (owner, Dec 25, Waybi's page
 // in dark: two of the owl's three pins were the same colour and the map's roads were gone; "ensure this doesn't happen
 // again for any app"). For each drawing it reads which parts meet, off the drawing itself, and fails when:
 // - two parts that meet look the same, in light or in dark (a white label on a white road, a road as dark as the land),
 // - two colours that are clearly different in light look alike in dark,
-// - words are too faint on what is behind them, in either.
+// - words are too faint on what is behind them, in either,
+// - in a map scene, a park or a label runs over a road (a park showing on both sides of a street).
 // It covers Waybi's shared art, every mark in public/ whose light and dark files are the same shapes (it names the ones
 // it can't compare), and drawings made in code, which are listed below; words are read in the shared art only. It proves itself first on the drawings that got through.
 //
@@ -70,8 +71,10 @@ const rolePaint = (role: ArtRole) => ({ name: role, light: ART_PALETTE.light[rol
 const sharedArt: [string, Art][] = [...Object.entries(WAYBI_ART), ['pip', PIP_ART]];
 const sharedProblems = sharedArt.flatMap(([id, art]) => {
   const card = art.card;
+  const drawing = sharedDrawing(`Waybi's ${id}`, art);
   return [
-    ...drawingProblems(sharedDrawing(`Waybi's ${id}`, art)),
+    ...drawingProblems(drawing),
+    ...sceneProblems(drawing),
     ...(card === 'none'
       ? []
       : PAGES.flatMap((page) => {
@@ -153,7 +156,16 @@ const road = {
 } as const satisfies Art['nodes'][number];
 const label = { kind: 'rect', x: 60, y: 36, width: 80, height: 28, rx: 14, fill: 'sheet' } as const;
 const samples: Record<
-  'pins' | 'road' | 'row' | 'bareLabel' | 'outlinedLabel' | 'faintWords' | 'groupedRoad' | 'lostOutline',
+  | 'pins'
+  | 'road'
+  | 'row'
+  | 'bareLabel'
+  | 'outlinedLabel'
+  | 'faintWords'
+  | 'groupedRoad'
+  | 'lostOutline'
+  | 'splitPark'
+  | 'clearPark',
   Art
 > = {
   pins: {
@@ -169,6 +181,8 @@ const samples: Record<
   bareLabel: { ...box, card: 'tint', nodes: [road, label] },
   outlinedLabel: { ...box, card: 'tint', nodes: [road, { ...label, stroke: 'edge', strokeWidth: 1.5 }] },
   groupedRoad: { ...box, card: 'tint', nodes: [{ kind: 'group', opacity: 0.9, children: [road] }] },
+  splitPark: { ...box, card: 'tint', nodes: [{ ...label, fill: 'park' }, road] },
+  clearPark: { ...box, card: 'tint', nodes: [{ ...label, y: 64, fill: 'park' }, road] },
   lostOutline: { ...box, card: 'sheet', nodes: [{ ...label, stroke: 'row', strokeWidth: 1.5 }] },
   faintWords: {
     ...box,
@@ -200,6 +214,10 @@ const selfTest = [
   finds(sampleProblems('lostOutline', before), 'dark: ', 'row', 'sheet')
     ? null
     : "passes an outline that can't be seen",
+  finds(sceneProblems(sharedDrawing('splitPark', samples.splitPark)), 'park meets road')
+    ? null
+    : 'passes a park on both sides of a road',
+  sceneProblems(sharedDrawing('clearPark', samples.clearPark)).length === 0 ? null : 'fails a park beside a road',
   finds(sampleProblems('faintWords'), 'the words "S"') ? null : 'passes words too faint to read',
   (['pins', 'road', 'row', 'outlinedLabel'] as const).every((id) => sampleProblems(id).length === 0)
     ? null

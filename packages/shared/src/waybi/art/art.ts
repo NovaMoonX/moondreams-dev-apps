@@ -118,7 +118,12 @@ const places: Art = {
   height: 250,
   card: 'tint',
   nodes: [
-    { kind: 'ellipse', cx: 250, cy: 200, rx: 70, ry: 34, fill: 'park' },
+    // The park fills its corner of the crossroads, set back from both roads.
+    {
+      kind: 'path',
+      d: 'M212 160 Q260 162 304 170 Q320 173 320 188 V216 Q320 234 302 234 H224 Q213 234 211 223 Q204 196 200 172 Q198 159 212 160 Z',
+      fill: 'park',
+    },
     {
       kind: 'path',
       d: 'M-10 150 Q120 126 352 162',
@@ -161,8 +166,8 @@ const places: Art = {
       labelX: 0,
     }),
     placePin({
-      x: 252,
-      y: 210,
+      x: 256,
+      y: 222,
       label: 'School',
       pillX: -33,
       pillWidth: 66,
@@ -601,7 +606,11 @@ const celebrate: Art = {
 // worked out (the Live sharing task), so its drawing may change with it.
 const mapGround = () =>
   [
-    { kind: 'ellipse', cx: 262, cy: 156, rx: 62, ry: 28, fill: 'park' },
+    {
+      kind: 'path',
+      d: 'M246 133 Q284 137 306 141 Q322 144 322 158 V170 Q322 186 306 186 H248 Q234 186 234 172 V146 Q234 132 246 133 Z',
+      fill: 'park',
+    },
     {
       kind: 'path',
       d: 'M-10 126 Q150 100 352 136',
@@ -623,7 +632,7 @@ const mapGround = () =>
 /** Live: your dot moving on the map right now, with the path it just took behind it. */
 const levelLive: Art = {
   about:
-    'Live: a green dot moving on the map with a dashed trail behind it and a "Live" pill, Pip in the corner.',
+    'Live: a green dot moving on the map with a dashed trail behind it along the road and a "Live" pill, Pip in the corner.',
   width: 342,
   height: 200,
   card: 'tint',
@@ -631,18 +640,18 @@ const levelLive: Art = {
     ...mapGround(),
     {
       kind: 'path',
-      d: 'M54 170 Q100 120 192 116',
+      d: 'M34 120.1 Q109 112.2 192 116.8',
       stroke: 'live',
       strokeWidth: 3,
       strokeDasharray: '3 7',
       fill: 'none',
       strokeLinecap: 'round',
     },
-    { kind: 'circle', cx: 204, cy: 114, r: 26, fill: 'liveRing' },
+    { kind: 'circle', cx: 204, cy: 117.5, r: 26, fill: 'liveRing' },
     {
       kind: 'circle',
       cx: 204,
-      cy: 114,
+      cy: 117.5,
       r: 11,
       fill: 'live',
       stroke: 'sheet',
@@ -685,7 +694,7 @@ const levelOnMap: Art = {
     {
       kind: 'circle',
       cx: 204,
-      cy: 114,
+      cy: 117.5,
       r: 11,
       fill: 'first',
       stroke: 'sheet',
@@ -727,7 +736,7 @@ const levelArriveLeave: Art = {
     ...mapGround(),
     {
       kind: 'path',
-      d: 'M40 182 Q70 150 112 140',
+      d: 'M10 138 Q34 176 80 183',
       stroke: 'first',
       strokeWidth: 2,
       strokeDasharray: '2 6',
@@ -735,8 +744,8 @@ const levelArriveLeave: Art = {
       strokeLinecap: 'round',
     },
     placePin({
-      x: 124,
-      y: 140,
+      x: 96,
+      y: 186,
       label: 'Home',
       pillX: -30,
       pillWidth: 60,
@@ -802,7 +811,7 @@ const levelHidden: Art = {
     ...mapGround(),
     {
       kind: 'circle',
-      cx: 112,
+      cx: 106,
       cy: 104,
       r: 14,
       fill: 'first',
@@ -811,7 +820,7 @@ const levelHidden: Art = {
     },
     {
       kind: 'text',
-      x: 112,
+      x: 106,
       y: 108,
       textAnchor: 'middle',
       font: 'label',
@@ -821,7 +830,7 @@ const levelHidden: Art = {
     },
     {
       kind: 'rect',
-      x: 88,
+      x: 82,
       y: 60,
       width: 48,
       height: 24,
@@ -832,7 +841,7 @@ const levelHidden: Art = {
     },
     {
       kind: 'text',
-      x: 112,
+      x: 106,
       y: 76,
       textAnchor: 'middle',
       font: 'label',
@@ -842,8 +851,8 @@ const levelHidden: Art = {
     },
     {
       kind: 'circle',
-      cx: 246,
-      cy: 150,
+      cx: 268,
+      cy: 111,
       r: 14,
       fill: 'second',
       stroke: 'sheet',
@@ -851,8 +860,8 @@ const levelHidden: Art = {
     },
     {
       kind: 'text',
-      x: 246,
-      y: 154,
+      x: 268,
+      y: 115,
       textAnchor: 'middle',
       font: 'label',
       fontSize: 12,
@@ -861,8 +870,8 @@ const levelHidden: Art = {
     },
     {
       kind: 'rect',
-      x: 224,
-      y: 106,
+      x: 246,
+      y: 67,
       width: 44,
       height: 24,
       rx: 12,
@@ -872,8 +881,8 @@ const levelHidden: Art = {
     },
     {
       kind: 'text',
-      x: 246,
-      y: 122,
+      x: 268,
+      y: 83,
       textAnchor: 'middle',
       font: 'label',
       fontSize: 11,

@@ -276,3 +276,18 @@ export function drawingProblems(drawing: Drawing): string[] {
     }),
   );
 }
+
+/** What has to stand clear of what in a map scene, by role: a park that runs under a road shows on both sides of it. */
+const KEEP_CLEAR = [
+  { a: 'park', b: 'road', why: 'keep the park to one side of the road, set back from it' },
+  { a: 'edge', b: 'road', why: 'move the label off the road' },
+];
+
+/** Parts of a map scene that sit where they wouldn't in a real one (owner, Dec 25: a park on both sides of a street). */
+export function sceneProblems(drawing: Drawing): string[] {
+  const { met } = meetings(drawing);
+  const names = Array.from(met.keys(), (key) => key.split(' ').map((hex) => drawing.labels.get(hex)?.name));
+  return KEEP_CLEAR.filter(({ a, b }) => names.some((pair) => pair.includes(a) && pair.includes(b))).map(
+    ({ a, b, why }) => `${drawing.name}: ${a} meets ${b}; ${why}`,
+  );
+}

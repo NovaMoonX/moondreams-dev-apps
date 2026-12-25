@@ -12,6 +12,7 @@ Help answer: **Yes** when a person could meet the same thing (with its draft in 
 
 | When (ET) | What she saw or said | What changed | Status | Help answer |
 | --------- | -------------------- | ------------ | ------ | ----------- |
+| 12:35 AM  | Took back her yes to the new drawings: by the school, "the green patch spills over the other side of the street, which is odd", in light and dark. | Parks fill one corner of the crossroads, set back from both roads, in every map drawing; Home, Mom and Sam's labels moved off the roads and the Live trail follows the road. `check:drawings` fails a park or label on a road, and the design review asks whether the scene makes sense. | In progress ([#1877](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1877)) | No |
 | 12:00 AM  | On Waybi's web page: "the dark assets don't appear as expected." Two of the owl's three pins are the same color in dark, and "the map doesn't look correct". Fix it "for all our iterations in dark mode, and then ensure this doesn't happen again for any app." | All twelve of Waybi's drawings have dark colors of their own (roads, parks, a second plum, rows, outlines round labels), on the web page and in the app's intro; map labels stand clear of roads in light too. `check:drawings` and the design review cover every app's drawings in both modes. | In progress ([#1877](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1877)) | No |
 
 ## Dec 24
