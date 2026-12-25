@@ -13,5 +13,8 @@ export const QUIET_CHECK = 'waybi-quiet-check';
 
 setBackgroundMessageHandler(getMessaging(getApp()), async (message) => {
   if (message.data?.kind !== QUIET_CHECK || !isTrackingAvailable) return;
-  await resumeTracking().catch((error) => console.warn('Could not check tracking for the server', error));
+  await resumeTracking()
+    // The phone checks for this line (scripts/ciPowerSave.sh): it shows the push reached tracking with Waybi closed.
+    .then(() => console.info('Waybi quiet check: tracking resumed'))
+    .catch((error) => console.warn('Could not check tracking for the server', error));
 });

@@ -210,6 +210,10 @@ note "Tracking after power saving: passed."
 # over, which needs root; without root this stage is skipped and says so.
 if timeout 30 adb root < /dev/null > /dev/null 2>&1 && timeout 30 adb wait-for-device < /dev/null && sleep 3 \
   && [ "$(timeout 10 adb shell id -u < /dev/null | tr -d '\r')" = 0 ]; then
+  # adb root and unroot restart adbd, which drops the port forwards ciFlows.sh set up. Without 9000 the tracking
+  # service's database connection can't come back after it idles, and the next check's Live spots stop (#1881, Dec 25).
+  reverse() { timeout 15 adb reverse tcp:8081 tcp:8081 < /dev/null > /dev/null; timeout 15 adb reverse tcp:9000 tcp:9000 < /dev/null > /dev/null; }
+  reverse
   push() { timeout 20 adb shell am broadcast -a com.google.android.c2dm.intent.RECEIVE \
     -n "$PKG/com.google.firebase.iid.FirebaseInstanceIdReceiver" --es from ci --es google.delivered_priority high \
     --es google.original_priority high --es google.message_id "ci-$(date +%s%N)" "$@" < /dev/null > /dev/null 2>&1; }
@@ -227,16 +231,27 @@ if timeout 30 adb root < /dev/null > /dev/null 2>&1 && timeout 30 adb wait-for-d
   ALIVE=$(adb shell pidof $PKG < /dev/null | tr -d '\r')
   BEFORE=$(newest_key)
   note "Silent push: Waybi closed, process before the push: ${ALIVE:-none}."
+  timeout 15 adb logcat -c < /dev/null || true
   push --es kind waybi-quiet-check
-  woke=no
-  for _ in $(seq 1 12); do feed_for 5; if [ "$(newest_key)" != "$BEFORE" ] && at_b; then woke=yes; break; fi; done
+  # What this proves: the push reaches Waybi closed and its handler resumes tracking. Whether that resume takes a new
+  # spot depends on how old the saved one is: here it is a few minutes old, under the 5-minute pace for a phone that
+  # is still, so the right answer is no new spot (#1881's run kept none, Dec 25). The server only pushes after 45 min
+  # with no spot; that case, the old spot let go and a fresh one kept at once, is ResumeTest's
+  # openingAfterAGapAsksForAFreshSpotAndLetsTheOldOneGo, the same resume (opened) this handler calls.
+  woke=no; fresh=no
+  for _ in $(seq 1 12); do
+    feed_for 5
+    timeout 15 adb logcat -d < /dev/null 2>/dev/null | grep -q "Waybi quiet check: tracking resumed" && woke=yes
+    [ "$(newest_key)" != "$BEFORE" ] && at_b && fresh=yes
+    [ "$woke" = yes ] && break
+  done
   counters "silent push"
-  [ "$woke" = yes ] || fail "the server's silent push didn't bring a fresh spot within 60 seconds with Waybi closed."
+  [ "$woke" = yes ] || fail "the server's silent push didn't reach Waybi's tracking within 60 seconds with Waybi closed."
+  note "Silent push: the push reached Waybi closed and resumed tracking; a new spot came: $fresh."
   if [ -z "$ALIVE" ]; then
-    note "Silent push: Waybi woke closed and a fresh spot reached the database."
-    echo "The server's silent push woke Waybi closed and brought a fresh spot (#1856)." >> "$OUT/proved.txt"
+    echo "The server's silent push woke Waybi closed and resumed tracking (#1856)." >> "$OUT/proved.txt"
   else
-    note "Silent push: a fresh spot came, but Android had already started Waybi again by itself, so this run doesn't show the push woke it."
+    note "Silent push: Android had already started Waybi again by itself, so this run doesn't show the push started it."
   fi
   # The notifications, with Waybi in the background so Android shows them itself, as it would from the server.
   adb shell cmd uimode night no < /dev/null > /dev/null 2>&1 || true
@@ -260,6 +275,7 @@ if timeout 30 adb root < /dev/null > /dev/null 2>&1 && timeout 30 adb wait-for-d
   sleep 3; shade stopped
   timeout 20 adb shell dumpsys notification --noredact < /dev/null 2>/dev/null | grep -A3 "pkg=$PKG" | grep -E "icon=|tag=" | head -n 4 || true
   timeout 30 adb unroot < /dev/null > /dev/null 2>&1 || true; timeout 30 adb wait-for-device < /dev/null || true
+  sleep 3; reverse || fail "couldn't put back the port forwards after adb unroot."
   restore_phone
 else
   note "Silent push: skipped, this emulator gives no root to hand Waybi a push."
