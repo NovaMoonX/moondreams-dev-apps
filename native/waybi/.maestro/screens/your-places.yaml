@@ -1,0 +1,23 @@
+# Your places: each of yours with the circles that hear about it, and the sheet for one of them.
+# Lists the places in the test data, which every pass after the first gets back as saved (ciFlows.sh, #1836).
+appId: dev.moondreams.waybi
+---
+- runFlow: lib/start.yaml
+- tapOn:
+    id: tab-places
+- tapOn:
+    id: open-your-places
+- extendedWaitUntil:
+    visible: Your places
+    timeout: 10000
+- extendedWaitUntil:
+    visible:
+      id: your-place-Work
+    timeout: 10000
+- takeScreenshot: 01-list
+- tapOn:
+    id: your-place-Work
+- extendedWaitUntil:
+    visible: Who hears when you get here or leave
+    timeout: 5000
+- takeScreenshot: 02-sheet

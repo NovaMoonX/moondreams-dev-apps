@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { Text, View } from 'react-native';
 import { DebugIcon } from '@/debug/DebugIcon';
 
-import { PersonRow } from '@/components/PersonRow';
+import { PersonAvatar, PersonRow } from '@/components/PersonRow';
 import { type MapsPerson, OpenInMapsSheet } from '@/map/OpenInMapsSheet';
 
 // A development screen (waybi://dev/components) showing every shared piece in Waybi's look, for the PR's light and
@@ -22,9 +22,9 @@ const MINUTE = 60 * 1000;
 function PeopleSample() {
   const [nowMs] = useState(() => Date.now());
   const [shown, setShown] = useState<{ person: MapsPerson; isOpen: boolean } | null>(null);
-  const people: (MapsPerson & { uid: string; name: string })[] = [
-    { uid: 'sample-kai', name: 'Kai', spot: { lat: 40.758, lon: -73.9855 }, freshness: 'recent', spotMs: nowMs - 4 * MINUTE },
-    { uid: 'sample-robin', name: 'Robin', spot: { lat: 40.6782, lon: -73.9442 }, freshness: 'lastKnown', spotMs: nowMs - 2 * 24 * 60 * MINUTE },
+  const people: (MapsPerson & { uid: string; name: string; where: string })[] = [
+    { uid: 'sample-kai', name: 'Kai', spot: { lat: 40.758, lon: -73.9855 }, freshness: 'recent', spotMs: nowMs - 4 * MINUTE, where: 'Near 7th Avenue · 3.2 mi away' },
+    { uid: 'sample-robin', name: 'Robin', spot: { lat: 40.6782, lon: -73.9442 }, freshness: 'lastKnown', spotMs: nowMs - 2 * 24 * 60 * MINUTE, where: 'Last seen near Eastern Parkway, Brooklyn' },
   ];
   return (
     <View>
@@ -42,6 +42,7 @@ function PeopleSample() {
           nowMs={nowMs}
           onPress={() => {}}
           onOpenInMaps={() => setShown({ person, isOpen: true })}
+          whereLine={person.where}
         />
       ))}
       <OpenInMapsSheet
@@ -117,6 +118,17 @@ export default function Components() {
       <View className='gap-1'>
         <Label description='As the map lists them, with Open in maps beside each spot on show.'>People</Label>
         <PeopleSample />
+      </View>
+
+      <View className='gap-1'>
+        <Label description="Pins as the map draws them (CI's emulator draws no map pins): recent, quiet past its mark (45 min for a still phone), last seen hours ago.">
+          Pins
+        </Label>
+        <View testID='pin-samples' className='flex-row items-center gap-6 py-2'>
+          <PersonAvatar uid='sample-kai' name='Kai' freshness='recent' onMap />
+          <PersonAvatar uid='sample-sam' name='Sam' freshness='gettingOld' onMap />
+          <PersonAvatar uid='sample-robin' name='Robin' freshness='lastKnown' onMap />
+        </View>
       </View>
 
       <View className='gap-4'>

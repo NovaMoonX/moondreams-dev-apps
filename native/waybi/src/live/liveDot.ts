@@ -38,6 +38,8 @@ export type DotSpot = { lat: number; lon: number; accuracyM: number; atMs: numbe
 export type LiveRecord = {
   spot: DotSpot | null;
   moving: boolean | null;
+  /** Meters a second, as the phone measured it with the spot; null when it didn't. */
+  speedMps: number | null;
   pause: LivePause | null;
   updatedAt: number | null;
 };
@@ -47,7 +49,7 @@ const PAUSES: readonly LivePause[] = ['battery', 'saver', 'closed', 'locationOff
 /** A `waybi/stream/{uid}` value, or null when it is missing or holds neither a spot nor a pause. */
 export function readLiveRecord(value: unknown): LiveRecord | null {
   if (typeof value !== 'object' || value === null) return null;
-  const { lat, lon, accuracyM, atMs, updatedAt, moving, paused } = value as Record<string, unknown>;
+  const { lat, lon, accuracyM, atMs, updatedAt, moving, speedMps, paused } = value as Record<string, unknown>;
   const hasSpot = typeof lat === 'number' && typeof lon === 'number' && typeof atMs === 'number';
   const pause = PAUSES.find((reason) => reason === paused) ?? null;
   if (!hasSpot && pause === null) return null;
@@ -62,6 +64,7 @@ export function readLiveRecord(value: unknown): LiveRecord | null {
         }
       : null,
     moving: typeof moving === 'boolean' ? moving : null,
+    speedMps: hasSpot && typeof speedMps === 'number' && Number.isFinite(speedMps) && speedMps >= 0 ? speedMps : null,
     pause,
     updatedAt: typeof updatedAt === 'number' ? updatedAt : null,
   };
@@ -70,6 +73,7 @@ export function readLiveRecord(value: unknown): LiveRecord | null {
 const timeOf = ({ atMs, updatedAt }: DotSpot) => (updatedAt === null ? atMs : Math.min(atMs, updatedAt));
 
 /**
+ * - `current`: the Live record is still the one being written, so its `moving` and slow-down set the pace.
  * - `spot`: the newer of the Live record's spot and the latest spot, so a Live record that stopped coming never hides
  *   a newer spot from On the map's record.
  * - `isLive`: show **Live** now (the Live record's own spot, under its window, with no pause).
@@ -78,9 +82,13 @@ const timeOf = ({ atMs, updatedAt }: DotSpot) => (updatedAt === null ? atMs : Ma
  */
 export type LiveDot = {
   spot: DotSpot | null;
+  /** The Live record is the one the phone is writing now (not older than the latest spot), so its pace counts. */
+  current: boolean;
   isLive: boolean;
   liveUntilMs: number | null;
   moving: boolean | null;
+  /** The Live record's speed, only while it is the current record. */
+  speedMps: number | null;
   pause: LivePause | null;
   slowed: boolean;
 };
@@ -103,9 +111,11 @@ export function readLiveDot(
   const isLive = liveUntilMs !== null && nowMs < liveUntilMs;
   return {
     spot,
+    current: isCurrent,
     isLive,
     liveUntilMs: isLive ? liveUntilMs : null,
     moving,
+    speedMps: usesLive ? live.speedMps : null,
     pause,
     slowed: pause === 'battery' || pause === 'saver',
   };
@@ -161,12 +171,11 @@ export function liveDetail(dot: LiveDot, pausedLine: (pause: LivePause) => strin
 }
 
 /**
- * What a pin's picture depends on beyond its size. Android takes a pin's picture again only when its size changes, and
- * Live (60pt), recent (50pt) and an old spot (44pt) differ in size, so those changes redraw in place; the dashed amber
- * and gray rings are the same size, and so are a pin with and without the slowed badge or a new initial, so each of
- * those makes the pin again (src/map/LiveDotPin.tsx).
+ * What a pin's picture depends on. Android draws each pin into the map as a picture, and a change of look that only
+ * changed its size used to be redrawn in place; going from Live (60pt) to an old spot (44pt) could leave the half-drawn
+ * picture, a plain green dot with no letter, fade or clock (Dec 24, last-seen pictures), so an old spot looked like the
+ * strongest pin on the map. Every change of freshness, badge or initial now makes the pin again (src/map/LiveDotPin.tsx).
  */
 export function pinLook({ freshness, slowed, name }: { freshness: Freshness; slowed: boolean; name: string | null }) {
-  const ring = freshness === 'gettingOld' || freshness === 'lastKnown' ? freshness : 'sized';
-  return `${ring}:${slowed ? 'slowed' : ''}:${name ?? ''}`;
+  return `${freshness}:${slowed ? 'slowed' : ''}:${name ?? ''}`;
 }
