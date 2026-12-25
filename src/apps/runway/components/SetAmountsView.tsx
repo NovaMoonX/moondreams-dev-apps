@@ -29,6 +29,7 @@ import {
   getRoom,
   getStatus,
   getSuggested,
+  getTotal,
   setAmount,
   slideTo,
   type AmountPlace,
@@ -112,10 +113,11 @@ function SetAmountsView({
   const change = (id: string, cents: Cents) =>
     setAmounts((current) => setAmount(places, current, id, cents, need));
 
-  // Held back by what the others already give, not by what this place holds.
+  // Held back by what the others already give, not by what this place holds or the need alone.
   const isHeldBack = (place: SetAmountsPlace, cents: Cents) => {
     const limit = getLimit(places, amounts, place.id, need);
-    return cents > limit && limit < getRoom(place);
+    const others = getTotal(places, amounts) - (amounts[place.id] ?? 0);
+    return others > 0 && cents > limit && limit < getRoom(place);
   };
 
   const type = (place: SetAmountsPlace, text: string) => {
@@ -250,7 +252,8 @@ function SetAmountsView({
           onChange={(next) => {
             setTyping(null);
             // A push against the limit changes nothing, which is when to say why.
-            if (next === cents && limit < room) setStuckId(place.id);
+            if (next === cents && isHeldBack(place, next + 1))
+              setStuckId(place.id);
             if (next < cents) setStuckId(null);
             change(place.id, next);
           }}
