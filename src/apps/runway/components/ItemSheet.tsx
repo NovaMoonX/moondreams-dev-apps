@@ -417,6 +417,7 @@ export interface ItemSheetProps {
   factPriority?: Priority;
   /** A second muted line under the fact. */
   secondFact?: string | null;
+  isSecondFactWarning?: boolean;
   /** Takes the place of the "Balance over time" row's title when the goal has a pace to tell. */
   balanceTitle?: string;
   /** A caveat about the figure (the end of a range, a pairing), behind a help icon by it. */
@@ -592,6 +593,7 @@ function ItemSheet({
   fact,
   factPriority,
   secondFact,
+  isSecondFactWarning,
   balanceTitle,
   help,
   quickChange,
@@ -2898,6 +2900,7 @@ function ItemSheet({
           factPriority ?? (!switchedHero && fact ? undefined : ownHero.priority)
         }
         secondFact={secondFact ?? heldOnEmpty ?? ownHero.secondFact}
+        isSecondFactWarning={isSecondFactWarning}
         help={help}
       />
       {extra}
