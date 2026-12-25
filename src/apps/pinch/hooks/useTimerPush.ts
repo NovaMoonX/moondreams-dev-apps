@@ -1,4 +1,10 @@
-import { useCallback, useEffect, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type RefObject,
+} from 'react';
 
 import { useAuth } from '@/hooks/useAuth';
 import { isDevicePushOn } from '@/lib/notifications/devicePush';
@@ -38,11 +44,12 @@ const adopt = (timers: CookTimer[], reminderIds: Record<string, string>) =>
   );
 
 /**
- * Backs each running cooking timer with a push that goes out just after its end, for when the screen is off, while the person has turned timer pushes on and this device is reachable. Pausing, resetting, dismissing or leaving cancels it; a timer that ends while the page is open cancels it too, since the page rings by itself, and the push it leaves when hidden is marked so the in-app toast skips it. `restoredIds` hands back the pushes of a session picked up again (by timer id), so they are kept or cancelled, never doubled. Returns each timer's push id, and a number that changes when one is written, for the saved copy.
+ * Backs each running cooking timer with a push that goes out just after its end, for when the screen is off, while the person has turned timer pushes on and this device is reachable. Pausing, resetting, dismissing or leaving cancels it; a timer that ends while the page is open cancels it too, since the page rings by itself, and the push it leaves when hidden is marked so the in-app toast skips it. `restoredIds` hands back the pushes of a session picked up again (by timer id), so they are kept or cancelled, never doubled. `shouldKeepOnUnmount` is set only while the session is saved for a pick-up; leaving signed out never keeps one. Returns each timer's push id, and a number that changes when one is written, for the saved copy.
  */
 export function useTimerPush(
   timers: CookTimer[],
   restoredIds: Record<string, string>,
+  shouldKeepOnUnmount?: RefObject<boolean>,
 ) {
   const { user } = useAuth();
   const uid = user?.uid ?? null;
@@ -53,6 +60,10 @@ export function useTimerPush(
   );
   const [scheduled] = useState(() => adopt(timers, restoredIds));
   const [revision, setRevision] = useState(0);
+  const uidRef = useRef(uid);
+  useEffect(() => {
+    uidRef.current = uid;
+  }, [uid]);
 
   useEffect(() => {
     scheduled.forEach((entry, timerId) => {
@@ -96,10 +107,12 @@ export function useTimerPush(
     () => () => {
       scheduled.forEach((entry, timerId) => {
         scheduled.delete(timerId);
-        cancelTimerPush(entry.reminderId);
+        if (shouldKeepOnUnmount?.current !== true || uidRef.current === null) {
+          cancelTimerPush(entry.reminderId);
+        }
       });
     },
-    [scheduled],
+    [scheduled, shouldKeepOnUnmount],
   );
 
   const getReminderId = useCallback(

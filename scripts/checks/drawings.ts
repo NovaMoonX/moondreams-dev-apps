@@ -52,6 +52,7 @@ const CODE_DRAWINGS: CodeDrawing[] = [
   { file: 'src/components/AssistantOrb.tsx', why: 'one accent colour, lit from inside with white' },
   { file: 'src/components/BrandMarks.tsx', why: "other companies' logos, in the colours they set" },
   { file: 'src/components/PhotoMosaic.tsx', why: 'the seams between photos' },
+  { file: 'src/components/ProgressRing.tsx', why: "a ring in the theme's own border and accent colours" },
   { file: 'src/apps/a-list/components/calendar/PosterSplit.tsx', why: 'the seams between posters' },
   { file: 'src/screens/waybi/WaybiArt.tsx', why: "draws Waybi's shared art, checked above" },
   { file: 'native/waybi/src/art/WaybiArt.tsx', why: "draws Waybi's shared art, checked above" },

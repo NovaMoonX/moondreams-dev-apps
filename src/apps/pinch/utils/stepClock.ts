@@ -66,6 +66,17 @@ export const parseStepClock = (value: unknown): StepClockTotals => {
 export const sumStepClock = (totals: StepClockTotals) =>
   Object.values(totals).reduce((sum, ms) => sum + ms, 0);
 
+export const getDishClockMs = (
+  totals: StepClockTotals,
+  recipeId: string,
+  stepCount: number,
+) =>
+  (totals[GATHER_CLOCK_KEY] ?? 0) +
+  Array.from({ length: stepCount }).reduce<number>(
+    (sum, _, index) => sum + (totals[getStepClockKey(recipeId, index)] ?? 0),
+    0,
+  );
+
 const toSeconds = (ms: number | undefined) => Math.round((ms ?? 0) / 1_000);
 
 /** Where one recipe's cook went: the gather time (shared by a plate's recipes) and each step's total, at least 1 for a step shown and 0 only for one never shown. */

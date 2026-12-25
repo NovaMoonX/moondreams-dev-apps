@@ -17,6 +17,7 @@ import {
 import type {
   Cook,
   MealItem,
+  PlannedMeal,
   PlateCookRecipe,
   Recipe,
 } from '@apps/pinch/types';
@@ -275,6 +276,100 @@ export const getPlateNext = (
     : { kind: 'FINISH' };
   return result;
 };
+
+/** The dishes a session holds once `incoming` joins: one already there (or repeated) is left out, and only what fits under `max` is taken, in order. */
+export const addCookDishes = <T extends { recipeId: string }>(
+  current: T[],
+  incoming: T[],
+  max: number,
+) => {
+  const known = new Set(current.map((dish) => dish.recipeId));
+  const fresh = incoming.filter(
+    (dish, at) =>
+      !known.has(dish.recipeId) &&
+      incoming.findIndex((other) => other.recipeId === dish.recipeId) === at,
+  );
+  const added = fresh.slice(0, Math.max(0, max - current.length));
+  return {
+    dishes: [...current, ...added],
+    added,
+    skippedCount: fresh.length - added.length,
+  };
+};
+
+/** The dish after `fromId` in line order that is not cooked yet, wrapping round; null when `fromId` is the only one left. */
+export const getNextUnfinishedDish = (
+  order: string[],
+  finishedIds: string[],
+  fromId: string,
+) => {
+  const at = order.indexOf(fromId);
+  const after = [...order.slice(at + 1), ...order.slice(0, Math.max(0, at))];
+  return after.find((id) => id !== fromId && !finishedIds.includes(id)) ?? null;
+};
+
+export type DishFinish = { kind: 'ALL'; count: number } | { kind: 'ONE' };
+
+/** What the primary on a dish's last step finishes: every dish still cooking when each of them is on its last step, otherwise just this one. */
+export const getDishFinish = (
+  unfinished: { stepIndex: number; stepCount: number }[],
+): DishFinish =>
+  unfinished.every(
+    (dish) =>
+      dish.stepCount === 0 ||
+      Math.min(dish.stepIndex, dish.stepCount - 1) >= dish.stepCount - 1,
+  )
+    ? { kind: 'ALL', count: unfinished.length }
+    : { kind: 'ONE' };
+
+const FINISH_TITLE_CHARS = 14;
+
+export const getFinishLabel = (finish: DishFinish, title: string) => {
+  if (finish.kind === 'ALL') return finish.count > 1 ? 'Finish all' : 'Finish';
+  const trimmed = title.trim();
+  return `Finish ${
+    trimmed.length > FINISH_TITLE_CHARS
+      ? `${trimmed.slice(0, FINISH_TITLE_CHARS - 1).trimEnd()}…`
+      : trimmed
+  }`;
+};
+
+/** Cooks to write, split by the planned meal each belongs to (null for none), in the order first met. */
+export const groupByPlannedMeal = <T extends { plannedMealId: string | null }>(
+  targets: T[],
+) =>
+  targets.reduce<{ plannedMealId: string | null; targets: T[] }[]>(
+    (groups, target) =>
+      groups.some((group) => group.plannedMealId === target.plannedMealId)
+        ? groups.map((group) =>
+            group.plannedMealId === target.plannedMealId
+              ? { ...group, targets: [...group.targets, target] }
+              : group,
+          )
+        : [
+            ...groups,
+            { plannedMealId: target.plannedMealId, targets: [target] },
+          ],
+    [],
+  );
+
+/** The dishes of today's planned meals the picker offers: each recipe with steps, once, not yet cooked for that meal, with the servings the plan has for it. */
+export const getPlanDishChoices = <
+  M extends Pick<PlannedMeal, 'id' | 'name' | 'items'>,
+>(
+  meals: M[],
+  recipesById: Map<string, Pick<Recipe, 'steps'>>,
+  isCooked: (plannedMealId: string, recipeId: string) => boolean,
+) =>
+  meals.flatMap((meal) => {
+    const all = getPlateCookRecipes(
+      meal.items,
+      recipesById,
+      meal.items.map((item) => item.refId),
+    );
+    const dishes = all.filter((dish) => !isCooked(meal.id, dish.recipeId));
+    return dishes.length === 0 ? [] : [{ meal, dishes }];
+  });
 
 /** A timer's name: its step's first words, after its recipe's name when the session cooks several. */
 export const getTimerCaption = (timer: {

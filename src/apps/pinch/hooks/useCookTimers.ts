@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type RefObject,
+} from 'react';
 
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 
@@ -116,7 +123,12 @@ const playBeeps = (context: AudioContext) =>
 export function useCookTimers(
   initialTimers: CookTimer[] = NO_TIMERS,
   restoredReminderIds: Record<string, string> = NO_REMINDERS,
+  options: {
+    isNamingDishes?: boolean;
+    shouldKeepPushes?: RefObject<boolean>;
+  } = {},
 ) {
+  const { isNamingDishes = true, shouldKeepPushes } = options;
   const { addToast } = useToast();
   const [timers, setTimers] = useState<CookTimer[]>(initialTimers);
   const [notice, setNotice] = useState<Notice>(
@@ -125,17 +137,27 @@ export function useCookTimers(
   const [focus, setFocus] = useState<TimerFocus>(UNFOCUSED);
   const [finishedSlots, setFinishedSlots] = useState<string[]>([]);
   const timersRef = useRef<CookTimer[]>(initialTimers);
+  const named = useMemo(
+    () =>
+      isNamingDishes
+        ? timers
+        : timers.map((timer): CookTimer => ({ ...timer, recipeTitle: null })),
+    [timers, isNamingDishes],
+  );
   const { getReminderId, pushRevision } = useTimerPush(
-    timers,
+    named,
     restoredReminderIds,
+    shouldKeepPushes,
   );
   const addToastRef = useRef(addToast);
+  const isNamingRef = useRef(isNamingDishes);
   const audioRef = useRef<AudioContext | null>(null);
   const ringsRef = useRef(new Map<string, AlertRing>());
 
   useEffect(() => {
     addToastRef.current = addToast;
-  }, [addToast]);
+    isNamingRef.current = isNamingDishes;
+  }, [addToast, isNamingDishes]);
 
   useEffect(
     () => () => {
@@ -183,7 +205,7 @@ export function useCookTimers(
         finished.forEach((timer) =>
           addToastRef.current({
             title: 'Timer done',
-            description: `${getTimerCaption(timer)} · ${timer.label}`,
+            description: `${getTimerCaption(isNamingRef.current ? timer : { ...timer, recipeTitle: null })} · ${timer.label}`,
             type: 'success',
             duration: 10_000,
           }),
@@ -493,6 +515,53 @@ export function useCookTimers(
 
   const unfocus = () => setFocus(UNFOCUSED);
 
+  const removeDish = (recipeId: string) => {
+    const before = timersRef.current;
+    const removed = before.filter((timer) => timer.recipeId === recipeId);
+    if (removed.length === 0) return removed;
+    const removedIds = new Set(removed.map((timer) => timer.id));
+    const rest = before.filter((timer) => !removedIds.has(timer.id));
+    removed.forEach((timer) => ringsRef.current.delete(timer.id));
+    commit(rest);
+    setFocus((current) =>
+      current.isShown &&
+      removedIds.has(getFocusedTimerId(before, current.pickedId) ?? '')
+        ? {
+            isShown: rest.some((timer) => timer.status === 'done'),
+            pickedId: null,
+          }
+        : {
+            ...current,
+            pickedId: removedIds.has(current.pickedId ?? '')
+              ? null
+              : current.pickedId,
+          },
+    );
+    if (rest.length === 0) {
+      setNotice((current) => (current === 'showing' ? 'seen' : current));
+    }
+    return removed;
+  };
+
+  const restore = (list: CookTimer[]) => {
+    const room = Math.max(
+      0,
+      MAX_COOK_TIMERS - countLiveTimers(timersRef.current),
+    );
+    const fits = list.reduce<CookTimer[]>(
+      (kept, timer) =>
+        !isLive(timer) || kept.filter(isLive).length < room
+          ? [...kept, timer]
+          : kept,
+      [],
+    );
+    if (fits.length === 0) return;
+    commit(dropOldFinished([...timersRef.current, ...fits]));
+    if (fits.some(isLive)) {
+      setNotice((current) => (current === 'unseen' ? 'showing' : current));
+    }
+  };
+
   const clear = () => {
     timersRef.current.forEach((timer) => logTimer('cleared', timer));
     ringsRef.current.clear();
@@ -510,10 +579,10 @@ export function useCookTimers(
   const focusedId = focus.isShown
     ? getFocusedTimerId(timers, focus.pickedId)
     : null;
-  const focused = timers.find((timer) => timer.id === focusedId) ?? null;
+  const focused = named.find((timer) => timer.id === focusedId) ?? null;
 
   return {
-    timers,
+    timers: named,
     liveCount,
     focused,
     /** Slots of times that finished and were dismissed, for this session only. */
@@ -535,6 +604,8 @@ export function useCookTimers(
     dismiss,
     focus: focusTimer,
     unfocus,
+    removeDish,
+    restore,
     clear,
   };
 }

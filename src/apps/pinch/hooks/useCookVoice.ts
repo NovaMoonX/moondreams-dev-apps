@@ -193,6 +193,10 @@ export interface CookVoiceActions {
     candidates: string[],
   ) => CookVoiceResult;
   cycleRecipe: (direction: 1 | -1) => CookVoiceResult;
+  addDish: (query: string | null, isAsked: boolean) => CookVoiceResult;
+  switchDish: (query: string) => CookVoiceResult;
+  listDishes: () => CookVoiceResult;
+  dishTimeLeft: (recipeId: string) => CookVoiceResult;
   setServings: (
     change: CookServingsChange,
     recipeId: string | null,
@@ -313,6 +317,14 @@ export const runCookCommand = (
       return actions.switchRecipe(command.recipeId, command.candidates);
     case 'CYCLE_RECIPE':
       return actions.cycleRecipe(command.direction);
+    case 'ADD_DISH':
+      return actions.addDish(command.query, command.isAsked);
+    case 'SWITCH_DISH':
+      return actions.switchDish(command.query);
+    case 'LIST_DISHES':
+      return actions.listDishes();
+    case 'DISH_TIME_LEFT':
+      return actions.dishTimeLeft(command.recipeId);
     case 'SET_SERVINGS':
       return actions.setServings(command.change, command.recipeId ?? null);
     case 'DISH_ANSWER':
@@ -384,6 +396,8 @@ const ANSWERED_QUESTIONS = new Set<CookCommand['kind']>([
   'CONVERT_AMOUNT',
   'TELL_SERVINGS',
   'TIME_LEFT',
+  'DISH_TIME_LEFT',
+  'LIST_DISHES',
   'READ_TOOLS',
 ]);
 const UNANSWERED_QUESTIONS = new Set<CookCommand['kind']>([

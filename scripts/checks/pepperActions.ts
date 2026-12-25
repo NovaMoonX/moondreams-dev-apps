@@ -32,6 +32,8 @@ const valid: Record<string, unknown> = {
   add_to_shopping_list: { items: [{ name: 'milk', amount: null }] },
   undo_last: {},
   end_conversation: {},
+  switch_dish: { name: 'pasta' },
+  add_dish: { name: 'risotto' },
 };
 assert.deepEqual(
   Object.keys(valid).sort(),
@@ -309,6 +311,20 @@ assert.equal(
   manyItems.kind === 'add_to_shopping_list' && manyItems.items.length,
   20,
 );
+
+// Dishes: the same commands the voice makes.
+assert.deepEqual(read('switch_dish', { name: 'the pasta' }), {
+  kind: 'cook',
+  command: { kind: 'SWITCH_DISH', query: 'the pasta' },
+});
+assert.deepEqual(read('add_dish', { name: 'risotto' }), {
+  kind: 'cook',
+  command: { kind: 'ADD_DISH', query: 'risotto', isAsked: false },
+});
+['switch_dish', 'add_dish'].forEach((name) => {
+  assert.ok(isInvalid(name, { name: '' }), name);
+  assert.ok(isInvalid(name, {}), name);
+});
 
 // Undo, and the things nothing here ever does.
 assert.deepEqual(read('undo_last', {}), { kind: 'undo_last' });

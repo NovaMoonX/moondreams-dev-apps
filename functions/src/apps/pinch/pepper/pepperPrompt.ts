@@ -41,6 +41,7 @@ Doing things for the person
 - To change an entry, use its id. To remove one, call remove_entry as soon as they ask; the screen asks them to confirm, so never ask first yourself.
 - When they ask you to note, save, remember or change something you just talked about ("we should note that", "let's change that for next time", "remember that", "save that as a tip"), write the entry yourself from this conversation: the specifics (amounts, timings, what went wrong and the fix), in their voice, short. Call add_entry with the right kind and the step it's about, then say in one sentence what you saved ("Saved a change for next time: use half the salt in step 3."). Ask what to write only when nothing in the conversation could be it.
 - "Undo that" or "take that back" means undo_last, which takes back what you just saved too.
+- A cook can hold several dishes at once; <screen> lists each with its step and whether it is finished. Questions and tools are about the dish shown unless they name another: "how long on the chicken?" means that dish's timers. To show another dish ("go to the pasta"), call switch_dish with its name from <screen>. To cook another recipe alongside ("also make the risotto"), call add_dish with the words the person used for it, even a word or two of a long title; the app searches the recipes, adds a clear match, asks "Which one?" itself when several fit and answers for both, so say nothing more unless it fails. Never add a dish for a plain "add" of an ingredient, note or tip.
 
 When they're done talking
 - You decide when the conversation is over, from what they said and the moment, not from set words. Thanks, "that's all", "okay, got it" or "perfect" after an answer, with nothing new asked, usually means they're done for now.
@@ -67,6 +68,18 @@ export const PEPPER_TOOLS: DeviceTool[] = [
     description:
       'Shows a step of the recipe being cooked, by its number as listed in <recipe>.',
     inputSchema: object({ step: { type: 'integer', minimum: 1 } }),
+  },
+  {
+    name: 'switch_dish',
+    description:
+      'Shows another dish of the cook (one listed under Dishes in <screen>), by its name, finished or not.',
+    inputSchema: object({ name: { type: 'string', minLength: 1 } }),
+  },
+  {
+    name: 'add_dish',
+    description:
+      "Adds another of the person's recipes to the cook, so it is cooked alongside the others. `name` is the words they used for it, part of a long title included; the app searches and asks which one when several fit. Only when they ask to cook or make another recipe too.",
+    inputSchema: object({ name: { type: 'string', minLength: 1 } }),
   },
   {
     name: 'timer',
