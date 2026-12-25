@@ -1,6 +1,7 @@
 import { readHeldReleasedOn } from './endings';
 import { DEFAULT_CURRENCY_CODE } from './engineConstants';
 import { readHorizon } from './horizon';
+import { settleHourly } from './hourlyPay';
 import { readStance } from './stance';
 import type {
   AccountBalanceDoc,
@@ -255,12 +256,18 @@ export async function openVersion(
   }
   if (version.kind === 'payLine') {
     const payload = await read<
-      Omit<PayLineSealed, 'pairings'> & { pairings?: Pairing[] }
+      Omit<PayLineSealed, 'pairings' | 'hourly'> & {
+        pairings?: Pairing[];
+        hourly?: PayLineSealed['hourly'];
+      }
     >(version.sealed);
     return {
       ...base,
       kind: 'payLine',
-      payload: { ...payload, pairings: normalizePairings(payload.pairings) },
+      payload: settleHourly({
+        ...payload,
+        pairings: normalizePairings(payload.pairings),
+      }),
     };
   }
   if (version.kind === 'envelope') {
@@ -362,6 +369,7 @@ export async function openDay(
       pairings: opened?.pairings ?? null,
       holdResolutions: opened?.holdResolutions ?? {},
       payloads: opened?.payloads ?? {},
+      planEdits: opened?.planEdits ?? null,
       billCents: opened?.billCents ?? {},
       horizonCents: opened?.horizonCents ?? null,
     },
@@ -430,6 +438,10 @@ export function openPlan(
     setup: null,
     closedCards: null,
     seenHomeSections: null,
+    askSeenAt: null,
+    recapOffAt: null,
+    recapSeenOn: null,
+    recapSnapshots: null,
     paydaySteps: null,
   };
   const result: OpenPlan = {
@@ -466,6 +478,10 @@ export function openPlan(
     setup: fields.setup ?? null,
     closedCards: fields.closedCards ?? null,
     seenHomeSections: fields.seenHomeSections ?? null,
+    askSeenAt: fields.askSeenAt ?? null,
+    recapOffAt: fields.recapOffAt ?? null,
+    recapSeenOn: fields.recapSeenOn ?? null,
+    recapSnapshots: fields.recapSnapshots ?? null,
     paydaySteps: fields.paydaySteps ?? null,
   };
   return result;

@@ -15,6 +15,7 @@ import {
   type NoticeWarning,
   type SubscriptionTask,
 } from '@apps/runway/engine/bankNotices';
+import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import { isTrackingLevel } from '@apps/runway/engine/level';
 import { selectEmailEvents } from '@apps/runway/store/selectors/emailSelectors';
 import { selectRecentFrom } from '@apps/runway/store/selectors/historySelectors';
@@ -50,11 +51,17 @@ const selectNoticeEvents = createSelector(
       : [],
 );
 
+// Read as of the day, not the instant: each new instant would work every bill's payments out again.
+const selectTodaysBills = (state: RootState, now: number) =>
+  selectBills(state, todayAsUtcDate(now));
+const selectTodaysPayments = (state: RootState, now: number) =>
+  selectBillPayments(state, todayAsUtcDate(now));
+
 /** The live bills as the notices read them. Takes the current time as its second argument. */
 const selectNoticeBills = createSelector(
   [
-    selectBills,
-    selectBillPayments,
+    selectTodaysBills,
+    selectTodaysPayments,
     selectMoves,
     selectMatchKeys,
     selectStartDate,

@@ -12,6 +12,7 @@ import {
   HOME_WORDS,
 } from '@apps/runway/constants';
 import type { Lookahead } from '@apps/runway/engine/lookahead';
+import type { BillShort } from '@apps/runway/utils/homeCards';
 import {
   describeCoverage,
   isAnythingLate,
@@ -24,6 +25,8 @@ interface CoverageHeadlineProps {
 /** What the day's money leaves once every item has had its turn (less than nothing when the person covered the difference from Free to Spend): its own framed block under the day's lines, in the card's neutral colour so the figure above it stays the one emphasized surface. */
 function CoverageHeadline({ freeCents }: CoverageHeadlineProps) {
   const { isHidden } = useValuesHidden();
+  // Hidden, the block is the same whatever the figure, so it can't tell over from under.
+  if (!isHidden && freeCents === 0) return null;
   return (
     <div className='border-border bg-card flex min-h-12 items-center justify-between gap-3 rounded-2xl border px-3 py-2'>
       <span className='min-w-0'>
@@ -46,6 +49,7 @@ interface HoldsThroughLineProps {
   today: number;
   /** A help icon at the end of the line, for what the figure leaves out. */
   help?: ReactNode;
+  billShorts: readonly BillShort[];
   /** What is due now and short, shown as a door in place of the coverage line. */
   due?: { isShort: boolean; text: string; onOpen: () => void } | null;
 }
@@ -55,6 +59,7 @@ export function HoldsThroughLine({
   lookahead,
   today,
   help,
+  billShorts,
   due = null,
 }: HoldsThroughLineProps) {
   if (due) {
@@ -84,7 +89,7 @@ export function HoldsThroughLine({
       <p className='text-muted-foreground text-sm'>{HOME_WORDS.noBills}</p>
     );
   }
-  const { isClear, text } = describeCoverage(lookahead, today);
+  const { isClear, text } = describeCoverage(lookahead, today, billShorts);
   if (isClear && isAnythingLate(lookahead)) return null;
   const lastSpace = text.lastIndexOf(' ');
   return (

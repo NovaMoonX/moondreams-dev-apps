@@ -69,8 +69,9 @@ interface ConfirmedDayViewProps {
 function ConfirmedDayView({ day, onWalk }: ConfirmedDayViewProps) {
   const { today, days, allDays, nextPayOn } = usePayDays(day.dayKey);
   const lookahead = useDeferredLookahead(today, true);
-  const dueNow = useDueNow(days, lookahead, today);
   const { isLivedOn, isHolder } = getDueNowPlace(day.dayKey, allDays);
+  // Only the pay being lived on asks for what is due now.
+  const dueNow = useDueNow(days, isLivedOn ? lookahead : null, today);
   const carded = isLivedOn ? dueNow.carded : [];
   const hasPaidToday =
     dueNow.paidToday.bills.length + dueNow.paidToday.costs.length > 0;
@@ -153,12 +154,7 @@ function ConfirmedDayView({ day, onWalk }: ConfirmedDayViewProps) {
             />
             <ul className='border-border divide-border divide-y rounded-2xl border bg-(--color-card)'>
               {unfunded.map((line) => (
-                <RecordLineRow
-                  key={line.lineId}
-                  line={line}
-                  isBill={billIds.has(line.itemId)}
-                  isShortSaidAbove
-                />
+                <RecordLineRow key={line.lineId} line={line} isShortSaidAbove />
               ))}
             </ul>
           </div>

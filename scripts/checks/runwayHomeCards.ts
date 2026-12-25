@@ -20,6 +20,7 @@ import {
   isEveryEnvelopeFunded,
   pickThisPay,
 } from '@apps/runway/utils/homeCards';
+import { selectShortItems } from '@apps/runway/utils/shortItems';
 import {
   describeDueBills,
   isAnythingLate,
@@ -64,6 +65,13 @@ import {
 } from '@apps/runway/store/selectors/runwaySelectors';
 import { getUndoWrite } from '@apps/runway/utils/purchaseUndo';
 import type { RootState } from '@/store';
+import { selectBalances } from '@apps/runway/store/selectors/billCoverSelectors';
+import { selectBankOwedByCard } from '@apps/runway/store/selectors/cardBankSelectors';
+import {
+  getCardPendingCents,
+  selectPendingByCard,
+} from '@apps/runway/store/selectors/cardPendingSelectors';
+import { getAllOnItsWayCents } from '@apps/runway/utils/cardOnWay';
 import type { OpenPlan, OpenPurchase } from '@apps/runway/types';
 
 const TODAY = Date.UTC(2026, 11, 31);
@@ -112,7 +120,10 @@ const NOTHING: HomeCardsInput = {
   isTrackInvited: false,
   isBankBackedNew: false,
   isSettingsMovedNew: false,
+  isAskNew: false,
   skippedPicks: [],
+  roomGapCents: 0,
+  roomSavedAt: null,
   closedIds: [],
 };
 
@@ -136,9 +147,18 @@ const short = (itemId: string, name: string, offset: number) => ({
   costId: null,
   name,
   shortBy: 50000,
-  isBill: true,
+  isBill: false,
   tier: 'must' as const,
 });
+
+assert.equal(
+  splitFixes({
+    problems: [{ ...short('water', 'Water', 14), isBill: true }],
+    billShorts: [],
+  }).shorts.length,
+  0,
+  'a pay giving a bill less is not the bill short',
+);
 
 const build = (extra: Partial<HomeCardsInput>) =>
   buildHomeCards({ ...NOTHING, ...extra });
@@ -166,6 +186,7 @@ const EVERY_ACT: Partial<HomeCardsInput> = {
       inDays: 2,
       isPastDue: false,
       nextStep: 'pay' as const,
+      isBankHeld: false,
       waitingCents: 4000,
       minimumCents: null,
     },
@@ -178,6 +199,7 @@ const EVERY_ACT: Partial<HomeCardsInput> = {
     names: ['Rent', 'Gym'],
     toName: null,
     isSavings: false,
+    lineId: null,
   },
   emailConfirm: { provider: 'Gmail', at: 1 },
   toPlace: 3,
@@ -229,6 +251,7 @@ const ALL_KNOW: Partial<HomeCardsInput> = {
   level: 'link',
   isBankBackedNew: true,
   isSettingsMovedNew: true,
+  isAskNew: true,
   isPrioritiesAsked: true,
   isTrackInvited: true,
   isMainAccountAsked: true,
@@ -247,6 +270,9 @@ assert.ok(!kinds(ALL_KNOW).includes('unkept'));
 const withAct = kinds({ ...ALL_KNOW, dueBills: EVERY_ACT.dueBills });
 assert.equal(withAct[0], 'billDue');
 assert.equal(withAct.length, HOME_CARD_CAP);
+
+assert.deepEqual(kinds({ isAskNew: true }), ['askRunway']);
+assert.deepEqual(kinds({ isAskNew: true, closedIds: ['askRunway'] }), []);
 
 const rule = build({ level: 'link', ruleIds: ['x', 'y'] }).cards[0];
 assert.deepEqual(rule.closeIds, ['rules:x', 'rules:y']);
@@ -393,6 +419,9 @@ const [several] = build({
 }).cards;
 assert.equal(several.title, '2 things to fix');
 assert.equal(several.action.door, 'fixes');
+assert.equal(several.brief?.line, 'and 1 more');
+assert.notEqual(several.brief?.title, several.title);
+assert.deepEqual(several.brief?.action, { door: 'fixes' });
 const dueElectric = {
   ...electricShort,
   billShorts: [
@@ -445,12 +474,17 @@ const twoDue = build({
 }).cards;
 assert.equal(twoDue.length, 1);
 assert.equal(twoDue[0].line, '1 of them is $860 short');
+assert.deepEqual(twoDue[0].brief, {
+  title: 'Electric is due today',
+  line: 'and 1 more',
+  action: { door: 'billsDue' },
+});
 const hiddenDue = build({ ...dueElectric, isHidden: true }).cards;
 assert.doesNotMatch(textOf({ ...dueElectric, isHidden: true }), /\$|short|860/);
-assert.equal(
-  hiddenDue.find(({ kind }) => kind === 'fix')?.action.door,
-  'billsDue',
-);
+assert.deepEqual(hiddenDue.find(({ kind }) => kind === 'fix')?.action, {
+  door: 'billsDue',
+  reveals: true,
+});
 const listed = splitFixes({
   ...electricShort,
   problems: [...electricShort.problems, short('r', 'Rent', 2)],
@@ -687,6 +721,7 @@ const cardDue = {
   inDays: 2,
   isPastDue: false,
   nextStep: 'pay' as const,
+  isBankHeld: false,
   waitingCents: 19700,
   minimumCents: 2500,
 };
@@ -849,6 +884,103 @@ assert.deepEqual(kinds({ comingUp: phone, openPays: [pay(0)] }), [
   'paydayToday',
   'comingUp',
 ]);
+
+const shortRows = (
+  extra: Partial<Lookahead>,
+  payments: {
+    billId: string;
+    name: string;
+    dueOn: number;
+    payOn: number;
+    shortCents: number;
+  }[] = [],
+) =>
+  selectShortItems({
+    lookahead: {
+      problems: [],
+      horizonShort: [],
+      ...extra,
+    } as unknown as Lookahead,
+    billShorts: getBillShorts(
+      {
+        isReady: true,
+        today: TODAY,
+        lookahead: null,
+        payments: {},
+        freeToSpendCents: 0,
+        sinceByBill: {},
+        billCover: {
+          payments: payments.map((payment) => ({
+            ...payment,
+            gapCents: payment.shortCents,
+            coveredCents: 0,
+          })),
+        } as unknown as BillCover,
+      },
+      [{ on: day(7) }],
+    ),
+  }).map(({ itemId, isHorizon, source }) => [itemId, isHorizon, source]);
+const gas = {
+  billId: 'gas',
+  name: 'Gas',
+  dueOn: TODAY,
+  payOn: TODAY,
+  shortCents: 500,
+};
+assert.deepEqual(shortRows({ problems: [short('gym', 'Gym', 14)] }), [
+  ['gym', false, 'pay'],
+]);
+assert.deepEqual(shortRows({}, [gas]), [['gas', false, 'bill']]);
+assert.deepEqual(shortRows({}, [{ ...gas, payOn: day(7) }]), []);
+assert.deepEqual(
+  shortRows({
+    horizonShort: [
+      {
+        kind: 'later',
+        itemId: 'trip',
+        name: 'Trip',
+        dueOn: day(20),
+        shortCents: 900,
+      },
+      {
+        kind: 'later',
+        itemId: 'far',
+        name: 'Far',
+        dueOn: day(200),
+        shortCents: 900,
+      },
+    ],
+  }),
+  [
+    ['trip', true, 'horizon'],
+    ['far', true, 'horizon'],
+  ],
+);
+// An event is short only by what its pays won't have given by the due day, however far off.
+const paysShort = (dueOn: number) => ({
+  kind: 'pays' as const,
+  itemId: 'trip',
+  name: 'Trip',
+  dueOn,
+  shortCents: 900,
+});
+assert.deepEqual(shortRows({ horizonShort: [paysShort(day(200))] }), [
+  ['trip', true, 'horizon'],
+]);
+const costLine = {
+  ...short('trip', 'Venue', 14),
+  costId: 'venue',
+};
+assert.deepEqual(shortRows({ problems: [costLine] }), []);
+assert.deepEqual(shortRows({}), []);
+assert.deepEqual(shortRows({}, [{ ...gas, shortCents: 0 }]), []);
+assert.deepEqual(
+  selectShortItems({
+    lookahead: null,
+    billShorts: [],
+  }),
+  [],
+);
 
 // A short bill due today turns its card to a warning; hidden amounts give nothing away.
 const dueToday = [
@@ -1386,6 +1518,63 @@ const stepOf = (state: RootState) => selectCardNextStep(state, 'v', soon, true);
 assert.equal(stepOf(linkState('a')), 'move');
 assert.equal(stepOf(linkState('b')), 'pay');
 assert.equal(stepOf(linkState('a', 'needsAttention')), 'reconnect');
+// A pending charge is not waiting to be paid: sending the rest leaves nothing to ask for, as the card's sheet says.
+const withPending = (sentCents: number) => {
+  const state = linkState('b');
+  return {
+    runway: {
+      ...state.runway,
+      purchases: [
+        {
+          id: 'p',
+          source: 'link',
+          status: 'pending',
+          paidByCardId: 'v',
+          accountId: null,
+          billRef: null,
+          refundOfId: null,
+          pairedWithId: null,
+          createdAt: 1,
+          date: todayAsUtcDate(),
+          amountCents: 5000,
+          lines: [{ envelopeId: null, cents: 5000, via: 'free' }],
+        },
+      ],
+      startedPayments: [
+        {
+          id: 's',
+          cardId: 'v',
+          amountCents: sentCents,
+          startedOn: todayAsUtcDate(),
+          createdAt: Date.now(),
+        },
+      ],
+    },
+  } as unknown as RootState;
+};
+const reserveV = selectBalances(withPending(1)).reserveByCard.v ?? 0;
+const pendingV = getCardPendingCents(
+  selectPendingByCard(withPending(1)),
+  'v',
+  reserveV,
+);
+assert.ok(pendingV > 0 && reserveV > pendingV);
+const toPayV = reserveV - pendingV;
+for (const [sentCents, step] of [
+  [toPayV, null],
+  [toPayV - 1, 'pay'],
+] as const) {
+  const state = withPending(sentCents);
+  assert.equal(stepOf(state), step);
+  assert.equal(
+    getAllOnItsWayCents(
+      reserveV,
+      pendingV,
+      selectBankOwedByCard(state).v?.waiting ?? [],
+    ) === null,
+    step === 'pay',
+  );
+}
 const doorOf = (nextStep: CardNextStep) =>
   build({ level: 'link', dueCards: [{ ...cardDue, nextStep }] })
     .cards.map(({ action }) => action.door)
@@ -1569,6 +1758,36 @@ assert.equal(
 assert.equal(
   taking(true),
   'Vet bill needs money from it. Netflix may still take money from it.',
+);
+
+// A card carries its act only where one tap asks nothing and the amount is in view.
+const actsOf = (extra: Partial<HomeCardsInput>) =>
+  build(extra).cards.flatMap((card) => (card.act ? [card.act] : []));
+const oneMove = {
+  payMoves: { ...EVERY_ACT.payMoves!, count: 1, lineId: 'line1' },
+};
+assert.deepEqual(actsOf(oneMove), [
+  { kind: 'moveDone', dayKey: 'pay_old', lineId: 'line1' },
+]);
+assert.deepEqual(actsOf({ ...oneMove, isHidden: true }), []);
+assert.deepEqual(actsOf({ payMoves: EVERY_ACT.payMoves }), []);
+const toPayCard = { ...EVERY_ACT.dueCards![0], nextStep: 'pay' as const };
+assert.deepEqual(actsOf({ dueCards: [toPayCard] }), [
+  { kind: 'cardPaid', cardId: toPayCard.cardId, cents: 4000 },
+]);
+assert.deepEqual(
+  actsOf({ dueCards: [{ ...toPayCard, minimumCents: 2500 }] }),
+  [],
+);
+assert.deepEqual(actsOf({ dueCards: [toPayCard], isHidden: true }), []);
+assert.deepEqual(
+  actsOf({ dueCards: [{ ...toPayCard, nextStep: 'move' as const }] }),
+  [],
+);
+assert.deepEqual(actsOf({ dueCards: [{ ...toPayCard, waitingCents: 0 }] }), []);
+assert.deepEqual(
+  actsOf({ dueCards: [{ ...toPayCard, isBankHeld: true }] }),
+  [],
 );
 
 console.log('Runway Home cards checks passed');

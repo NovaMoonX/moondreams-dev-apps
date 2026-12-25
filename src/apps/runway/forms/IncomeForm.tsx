@@ -25,7 +25,10 @@ import { useAuth } from '@/hooks/useAuth';
 import { clearFormDraft } from '@lib/app/formDrafts';
 import { store, useAppSelector } from '@/store';
 import { getEventLink } from '@apps/runway/utils/eventLink';
-import { selectAllHorizonItems } from '@apps/runway/store/selectors/runwaySelectors';
+import {
+  selectAllHorizonItems,
+  selectComingDays,
+} from '@apps/runway/store/selectors/runwaySelectors';
 import { fromDateInputValue, toDateInputValue } from '@/utils/dateInputUtils';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
@@ -35,11 +38,13 @@ import {
   DEFAULT_PAY_LINE_NAME,
   FORM_DRAFT_PREFIX,
   FORM_FLOW_WORDS,
+  HOURLY_WORDS,
   INCOME_ENDING_LABELS,
   INCOME_ENDINGS,
   INCOME_FREQUENCIES,
   MAX_ENDING_COUNT,
   MAX_NAME_LENGTH,
+  PAUSE_BILL_WORDS,
   PAUSE_PAY_WORDS,
   SCHEDULE_LABELS,
   PART_OF_WORDS,
@@ -75,13 +80,39 @@ import BackLink from '@/components/BackLink';
 import QuickChange from '@apps/runway/components/QuickChange';
 import ChangeSection from '@apps/runway/components/ChangeSection';
 import { ChangeFlowContext } from '@apps/runway/forms/changeFlowContext';
+import {
+  useChangeStart,
+  useFollowingData,
+  usePayloadOn,
+} from '@apps/runway/forms/useStartFields';
+import {
+  DATA_GROUPS,
+  getPayloadKeys,
+  holdUntouched,
+  withFields,
+} from '@apps/runway/utils/startFields';
+import { getStartOn } from '@apps/runway/utils/fromWhen';
 import { useChangeFlow } from '@apps/runway/forms/useChangeFlow';
 import {
+  getPayStartOptions,
   getPlanAheadFrom,
   INITIAL_FROM_WHEN,
   type FromWhenValue,
 } from '@apps/runway/utils/fromWhen';
 import RangeAmountField from '@apps/runway/forms/RangeAmountField';
+import HoursFields from '@apps/runway/components/HoursFields';
+import RangeNote from '@apps/runway/components/RangeNote';
+import { getHourlyRange, toPayOften } from '@apps/runway/engine/hourlyPay';
+import { effectiveStance } from '@apps/runway/engine/stance';
+import {
+  EMPTY_HOURS_DRAFT,
+  isHoursDraft,
+  carryHourly,
+  readHoursDraft,
+  toHoursDraft,
+  type HoursDraft,
+} from '@apps/runway/utils/hoursDraft';
+import { formatRange } from '@apps/runway/utils/rangeText';
 import {
   describeAmountDraft,
   EMPTY_AMOUNT_DRAFT,
@@ -107,6 +138,7 @@ import { getAccountMoveName } from '@apps/runway/utils/accountText';
 import { keepOpenAccountId } from '@apps/runway/engine/accounts';
 import { maskSummaries } from '@apps/runway/utils/maskSummaries';
 import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
+import { describeChangeTitle } from '@apps/runway/utils/changeText';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
 import DateInput from '@/components/DateInput';
 
@@ -126,11 +158,18 @@ interface IncomeFormData {
   endCount: string;
   accountId: string | null;
   keepsFree: boolean;
+  isByHour: boolean;
+  hours: HoursDraft;
 }
 
 const parseIncomeDraftFields = (stored: unknown) =>
   readDraftFields<IncomeFormData>(
-    withDraftDefaults(stored, { accountId: null, keepsFree: false }),
+    withDraftDefaults(stored, {
+      accountId: null,
+      keepsFree: false,
+      isByHour: false,
+      hours: EMPTY_HOURS_DRAFT,
+    }),
     {
       source: isPickOrCreate,
       payName: isText,
@@ -144,6 +183,8 @@ const parseIncomeDraftFields = (stored: unknown) =>
       endCount: isText,
       accountId: isNullableText,
       keepsFree: isFlag,
+      isByHour: isFlag,
+      hours: isHoursDraft,
     },
   );
 
@@ -162,6 +203,8 @@ interface IncomeFormProps {
   editing?: EditingIncome;
   /** A question to open first when changing a pay line ("amount"); every answer starts folded otherwise. */
   openStep?: IncomeStepId | null;
+  /** The income day whose pay a change from here starts at. */
+  presetDayKey?: string;
   /** The open event a change from here is part of when the form opens. */
   presetEventId?: string;
   /** The change is for a later day: its "When it starts" opens on that question. */
@@ -248,6 +291,23 @@ const EMPTY_PAY_LINE: PayLineSealed = {
   accountId: null,
   pairings: [],
   isKeptFree: null,
+  hourly: null,
+};
+
+/** The hours the pay is worked out from; a one-time pay is never by the hour. */
+const readHourly = (data: IncomeFormData) =>
+  data.isByHour && data.frequency !== 'once'
+    ? readHoursDraft(data.hours)
+    : null;
+
+const readAmount = (data: IncomeFormData, allowsZero: boolean) => {
+  if (!data.isByHour || data.frequency === 'once')
+    return parseAmountDraft(data.amount, allowsZero);
+  const hourly = readHourly(data);
+  const often = toPayOften(data.frequency);
+  if (hourly === null || often === null) return null;
+  const range = getHourlyRange(hourly, often);
+  return range.highCents > 0 ? range : null;
 };
 
 const getSourceName = (data: IncomeFormData, names: Record<string, string>) =>
@@ -302,6 +362,7 @@ const getBlocker = (
   if (!isEditing && sourceName === '')
     return 'Choose or name where it comes from.';
   if (!hasAmount) {
+    if (data.isByHour && data.frequency !== 'once') return HOURLY_WORDS.missing;
     return data.amount.mode === 'range'
       ? 'Enter a low amount and a higher top amount.'
       : 'Enter the amount that goes into your account.';
@@ -329,6 +390,8 @@ const getEditingData = (editing: EditingIncome): IncomeFormData => {
     endCount: '',
     accountId: null,
     keepsFree: false,
+    isByHour: false,
+    hours: EMPTY_HOURS_DRAFT,
   };
   if (editing.kind === 'source') return blank;
   const { payload } = editing;
@@ -340,6 +403,8 @@ const getEditingData = (editing: EditingIncome): IncomeFormData => {
     amount: toAmountDraft(payload.amount, payload.stanceOverride),
     accountId: payload.accountId ?? null,
     keepsFree: payload.isKeptFree === true,
+    isByHour: !!payload.hourly,
+    hours: payload.hourly ? toHoursDraft(payload.hourly) : EMPTY_HOURS_DRAFT,
     frequency: frequency ?? null,
     startDate:
       payload.schedule.anchor === null
@@ -400,6 +465,8 @@ const getDraftData = (input: CreateIncomeInput): IncomeFormData => {
     endCount: ending.afterCount === null ? '' : String(ending.afterCount),
     accountId: input.accountId,
     keepsFree: input.isKeptFree === true,
+    isByHour: !!input.hourly,
+    hours: input.hourly ? toHoursDraft(input.hourly) : EMPTY_HOURS_DRAFT,
   };
 };
 
@@ -412,6 +479,7 @@ function IncomeFormBody({
   defaultFrequency,
   editing,
   openStep = null,
+  presetDayKey,
   presetEventId,
   planAhead,
   eventId,
@@ -430,7 +498,10 @@ function IncomeFormBody({
       ? {
           ...getEditingData(editing),
           ...(isPause
-            ? { amount: toAmountDraft({ lowCents: 0, highCents: 0 }, null) }
+            ? {
+                amount: toAmountDraft({ lowCents: 0, highCents: 0 }, null),
+                isByHour: false,
+              }
             : {}),
         }
       : draft?.initial
@@ -454,6 +525,8 @@ function IncomeFormBody({
             endCount: '',
             accountId: null,
             keepsFree: false,
+            isByHour: false,
+            hours: EMPTY_HOURS_DRAFT,
           },
   );
   const draftKey = draft
@@ -466,13 +539,59 @@ function IncomeFormBody({
     base: draftBase,
     parse: parseIncomeDraft,
   });
-  const [formData, setFormData] = useState<IncomeFormData>(
-    kept.restored?.formData ?? startData,
-  );
   const [error, setError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const allowsZero = editing?.kind === 'payLine';
-  const initialFrom = isPause ? PAUSE_FROM : getPlanAheadFrom(planAhead);
+  const comingDays = useAppSelector((state) => selectComingDays(state, today));
+  const isOncePay =
+    editing?.kind === 'payLine' && editing.payload.schedule.kind === 'once';
+  const asksStartInForm =
+    editing?.kind === 'payLine' &&
+    openStep === 'amount' &&
+    !planAhead &&
+    !isPause;
+  const getInitialFrom = () => {
+    if (isPause)
+      return { ...PAUSE_FROM, date: toDateInputValue(today), count: '1' };
+    if (!asksStartInForm) return getPlanAheadFrom(planAhead);
+    const { options } = getPayStartOptions({
+      days: comingDays.filter(({ payLineId }) => payLineId === editing.itemId),
+      from: INITIAL_FROM_WHEN,
+      presetDayKey: presetDayKey ?? null,
+      today,
+      isOnce: isOncePay,
+    });
+    return options.at(-1)?.from ?? INITIAL_FROM_WHEN;
+  };
+  const initialFrom = getInitialFrom();
+  // A kept start chosen for another pay is not the one this door opened.
+  const keptDayKey = kept.restored?.from?.dayKey;
+  const keptFrom =
+    presetDayKey && keptDayKey && keptDayKey !== presetDayKey
+      ? undefined
+      : kept.restored?.from;
+  const start = useChangeStart(keptFrom ?? initialFrom, planAhead);
+  const payLine = editing?.kind === 'payLine' ? editing : null;
+  const inForce = usePayloadOn(
+    payLine?.itemId,
+    payLine?.payload ?? null,
+    getStartOn(start.from, {
+      today,
+      days: comingDays.filter(({ payLineId }) => payLineId === payLine?.itemId),
+      presetDayKey: presetDayKey ?? null,
+      hasPickedWhen: start.hasPickedWhen,
+    }),
+  );
+  const [formData, setFormData, typedData, typed] =
+    useFollowingData<IncomeFormData>({
+      restored: kept.restored?.formData,
+      startData,
+      inForce:
+        payLine && inForce
+          ? getEditingData({ ...payLine, payload: inForce })
+          : startData,
+      groups: isPause ? [] : DATA_GROUPS.pay,
+    });
   const set = (patch: Partial<IncomeFormData>) =>
     setFormData((current) => ({ ...current, ...patch }));
 
@@ -489,18 +608,30 @@ function IncomeFormBody({
           };
     });
 
+  const leaveHourly = () => {
+    const range = readAmount(formData, false);
+    const isRange = range !== null && range.lowCents !== range.highCents;
+    return set({
+      frequency: 'once',
+      isByHour: false,
+      amount: carryHourly(formData.amount, range, isRange ? 'range' : 'exact'),
+    });
+  };
+
   const applyFrequency = (
     frequency: NonNullable<IncomeFormData['frequency']>,
-  ) =>
-    frequency === 'twiceMonthly' &&
-    formData.firstDay === '' &&
-    formData.secondDay === ''
+  ) => {
+    if (frequency === 'once' && formData.isByHour) return leaveHourly();
+    return frequency === 'twiceMonthly' &&
+      formData.firstDay === '' &&
+      formData.secondDay === ''
       ? setPaydays({
           frequency,
           firstDay: DEFAULT_PAYDAYS[0],
           secondDay: DEFAULT_PAYDAYS[1],
         })
       : set({ frequency });
+  };
 
   const sourceChoices = [
     ...(draft?.sources ?? []),
@@ -549,10 +680,14 @@ function IncomeFormBody({
     : getBlocker(
         formData,
         sourceName,
-        parseAmountDraft(formData.amount, allowsZero) !== null,
+        readAmount(formData, allowsZero) !== null,
         isEditing,
       );
   const isOnce = formData.frequency === 'once';
+  const canBeHourly = !isOnce && defaultFrequency !== 'once';
+  const isByHour = canBeHourly && formData.isByHour;
+  const amountRange = readAmount(formData, allowsZero);
+  const amountKind = isByHour ? 'hourly' : formData.amount.mode;
   const startDate = fromDateInputValue(formData.startDate);
   const isScheduleAnswered =
     formData.frequency !== null && buildSchedule(formData) !== null;
@@ -563,7 +698,7 @@ function IncomeFormBody({
         ? ''
         : isOnce
           ? formatDateOrdinalUTC(startDate)
-          : `${SCHEDULE_LABELS[formData.frequency]} · next ${formatDateOrdinalUTC(startDate)}`;
+          : `Next ${formatDateOrdinalUTC(startDate)}`;
   const endingText =
     formData.endKind === 'never'
       ? INCOME_ENDING_LABELS.never
@@ -671,18 +806,81 @@ function IncomeFormBody({
           ? FORM_FLOW_WORDS.expectedIncomeTitle
           : FORM_FLOW_WORDS.takeHomeTitle,
       summaryLabel: FORM_FLOW_WORDS.takeHome,
-      summaryValue: describeAmountDraft(formData.amount, allowsZero),
-      isAnswered: parseAmountDraft(formData.amount, allowsZero) !== null,
-      blocker: getAmountDraftProblem(formData.amount, allowsZero),
+      summaryValue: isByHour
+        ? amountRange
+          ? formatRange(amountRange)
+          : ''
+        : describeAmountDraft(formData.amount, allowsZero),
+      isAnswered: amountRange !== null,
+      blocker: isByHour
+        ? HOURLY_WORDS.missing
+        : getAmountDraftProblem(formData.amount, allowsZero),
       render: () => (
-        <RangeAmountField
-          isHero
-          label={FORM_FLOW_WORDS.takeHome}
-          side='income'
-          planStance={planStance}
-          value={formData.amount}
-          onChange={(amount) => set({ amount })}
-        />
+        <div className='space-y-4'>
+          {canBeHourly && (
+            <PillGroup
+              label={FORM_FLOW_WORDS.takeHome}
+              options={[
+                { value: 'exact', label: HOURLY_WORDS.sameEach },
+                { value: 'range', label: HOURLY_WORDS.aRange },
+                { value: 'hourly', label: HOURLY_WORDS.byHour },
+              ]}
+              value={amountKind}
+              onChange={(kind) =>
+                set(
+                  kind === 'hourly'
+                    ? { isByHour: true }
+                    : {
+                        isByHour: false,
+                        amount: carryHourly(
+                          formData.amount,
+                          isByHour ? amountRange : null,
+                          kind,
+                        ),
+                      },
+                )
+              }
+            />
+          )}
+          {isByHour ? (
+            <div className='space-y-2'>
+              <HoursFields
+                often={toPayOften(formData.frequency)}
+                onOftenChange={applyFrequency}
+                value={formData.hours}
+                onChange={(patch) =>
+                  setFormData((current) => ({
+                    ...current,
+                    hours: { ...current.hours, ...patch },
+                  }))
+                }
+                range={amountRange}
+              />
+              {amountRange && (
+                <RangeNote
+                  range={amountRange}
+                  stance={effectiveStance(
+                    planStance,
+                    getStanceOverride(formData.amount),
+                  )}
+                  side='income'
+                  isShort
+                  className='text-xs'
+                />
+              )}
+            </div>
+          ) : (
+            <RangeAmountField
+              isHero
+              hasModeSwitch={!canBeHourly}
+              label={FORM_FLOW_WORDS.takeHome}
+              side='income'
+              planStance={planStance}
+              value={formData.amount}
+              onChange={(amount) => set({ amount })}
+            />
+          )}
+        </div>
       ),
     },
     {
@@ -692,6 +890,7 @@ function IncomeFormBody({
       summaryValue:
         formData.frequency === null ? '' : SCHEDULE_LABELS[formData.frequency],
       isAnswered: formData.frequency !== null,
+      isPreAnswered: isByHour && formData.frequency !== null,
       render: ({ moveOn }: QuestionControls) => (
         <PillGroup
           label='How often'
@@ -883,7 +1082,7 @@ function IncomeFormBody({
   const buildPayLine = (data: IncomeFormData): PayLineSealed | null => {
     const schedule = buildSchedule(data);
     const ending = buildEnding(data);
-    const amount = parseAmountDraft(data.amount, allowsZero);
+    const amount = readAmount(data, allowsZero);
     if (!editing || editing.kind !== 'payLine') return null;
     if (!schedule || !ending || amount === null) return null;
     const result: PayLineSealed = {
@@ -899,20 +1098,19 @@ function IncomeFormBody({
         isAccountsLoaded,
       ),
       isKeptFree: data.keepsFree && data.frequency === 'once' ? true : null,
+      hourly: readHourly(data),
     };
     return result;
   };
 
-  const candidate =
-    blocker !== null || !editing
-      ? null
-      : editing.kind === 'source'
-        ? { ...editing.payload, name: formData.payName.trim() }
-        : buildPayLine(formData);
   const current =
     editing?.kind === 'payLine'
       ? {
-          ...editing.payload,
+          ...withFields(
+            editing.payload,
+            inForce ?? editing.payload,
+            getPayloadKeys('pay'),
+          ),
           accountId: keepOpenAccountId(
             editing.payload.accountId ?? null,
             openAccounts,
@@ -920,16 +1118,30 @@ function IncomeFormBody({
           ),
         }
       : (editing?.payload ?? EMPTY_PAY_LINE);
+  const getCandidate = () => {
+    if (blocker !== null || !editing) return null;
+    if (editing.kind === 'source')
+      return { ...editing.payload, name: formData.payName.trim() };
+    const built = buildPayLine(formData);
+    // A pause types the amount itself.
+    return built && !isPause
+      ? holdUntouched('pay', built, current as PayLineSealed, typed)
+      : built;
+  };
+  const candidate = getCandidate();
   const flow = useChangeFlow({
     itemId: editing?.itemId ?? '',
     kind: editing?.kind ?? 'payLine',
     current,
     candidate,
     onDone: onClose,
+    presetDayKey,
     presetEventId,
     planAhead,
+    asksStartInForm,
     initialNote: kept.restored?.note,
-    initialFrom: kept.restored?.from ?? initialFrom,
+    initialFrom: keptFrom ?? initialFrom,
+    start,
   });
   const zeroBlocker =
     candidate !== null &&
@@ -940,14 +1152,18 @@ function IncomeFormBody({
       ? PAUSE_PAY_WORDS.zeroOnlyPause
       : null;
   const editBlocker = flow.getBlocker(blocker ?? zeroBlocker);
+  const reasonTitle =
+    flow.step === 'reason' && flow.candidate !== null
+      ? describeChangeTitle(flow.kind, flow.current, flow.candidate, planStance)
+      : null;
   const isChangeDirty =
     flow.note.trim() !== '' ||
     JSON.stringify(flow.from) !== JSON.stringify(initialFrom);
   const isDirty =
-    JSON.stringify(formData) !== JSON.stringify(startData) || isChangeDirty;
+    JSON.stringify(typedData) !== JSON.stringify(startData) || isChangeDirty;
   const keptValue = useMemo(
-    () => ({ formData, note: flow.note, from: flow.from }),
-    [formData, flow.note, flow.from],
+    () => ({ formData: typedData, note: flow.note, from: flow.from }),
+    [typedData, flow.note, flow.from],
   );
   useKeepFormDraft({
     isRestored: kept.restored !== null,
@@ -955,7 +1171,7 @@ function IncomeFormBody({
     base: draftBase,
     value: keptValue,
     isDirty:
-      JSON.stringify(formData) !== JSON.stringify(startData) || isChangeDirty,
+      JSON.stringify(typedData) !== JSON.stringify(startData) || isChangeDirty,
   });
   const startOver = () => {
     if (user && draftKey) clearFormDraft(user.uid, draftKey);
@@ -973,9 +1189,15 @@ function IncomeFormBody({
     questions.steps.find((step) => step.id === openStep) ?? null;
   const isQuick = !!isEditing && openStep !== null;
   const isAsking = !questions.hasReviewed;
+  const isQuickPay =
+    isQuick && !isAll && openStep === 'amount' && !flow.isPlanning && !isPause;
   const changeSection =
     editing && !isEditingSource && questions.hasReviewed ? (
-      <ChangeSection isIdleShown />
+      <ChangeSection
+        isIdleShown
+        isQuickPay={isQuickPay}
+        isPayAmount={asksStartInForm}
+      />
     ) : null;
   const shownBlocker = editing ? editBlocker : blocker;
 
@@ -983,7 +1205,7 @@ function IncomeFormBody({
     const data = formData;
     const schedule = buildSchedule(data);
     const ending = buildEnding(data);
-    const amount = parseAmountDraft(data.amount, allowsZero);
+    const amount = readAmount(data, allowsZero);
     const startDate = fromDateInputValue(data.startDate);
     if (
       (!draft && !user) ||
@@ -1008,6 +1230,7 @@ function IncomeFormBody({
         isAccountsLoaded,
       ),
       isKeptFree: data.keepsFree && data.frequency === 'once' ? true : null,
+      hourly: readHourly(data),
       schedule,
       ending,
       startDate,
@@ -1019,6 +1242,10 @@ function IncomeFormBody({
       return;
     }
     if (!user) return;
+    if (!navigator.onLine) {
+      setError(CHANGE_WORDS.addOffline);
+      return;
+    }
     setError(null);
     setIsSaving(true);
     try {
@@ -1055,18 +1282,34 @@ function IncomeFormBody({
     kind: editing?.kind ?? 'payLine',
     candidate,
     isPause,
+    isOncePay,
   };
 
   return (
     <FormSheet
       isOpen={isOpen}
       onClose={requestClose}
-      title={editing ? formData.payName.trim() || title : title}
+      title={
+        reasonTitle ??
+        (isPause
+          ? PAUSE_BILL_WORDS.title(formData.payName.trim() || title)
+          : isQuickPay
+            ? CHANGE_WORDS.payTitle
+            : editing
+              ? formData.payName.trim() || title
+              : title)
+      }
       actions={<ValuesEyeButton />}
     >
       <ChangeSteps
         isReason={flow.step !== 'form'}
-        reason={<ChangeReason flow={flow} onClose={requestClose} />}
+        reason={
+          <ChangeReason
+            flow={flow}
+            onClose={requestClose}
+            isTitled={reasonTitle !== null}
+          />
+        }
       >
         <ChangeFlowContext value={flowValue}>
           <div className='space-y-5'>
@@ -1078,9 +1321,14 @@ function IncomeFormBody({
             )}
             {isQuick && quickStep ? (
               <QuickChange
-                step={quickStep}
+                step={
+                  isQuickPay && !isByHour
+                    ? { ...quickStep, title: CHANGE_WORDS.payQuestion }
+                    : quickStep
+                }
+                isPlainQuestion={isByHour && quickStep.id === 'amount'}
                 flow={questions}
-                rowIds={['payName', 'schedule']}
+                rowIds={isQuickPay ? [] : ['payName', 'schedule']}
                 after={changeSection}
                 isAfterFirst={flow.isPlanning}
                 isAll={isAll}
@@ -1092,7 +1340,7 @@ function IncomeFormBody({
                 {openStep !== null && isEditing && (
                   <BackLink onBack={() => setIsAll(false)} />
                 )}
-                <QuestionFlow flow={questions} />
+                {!isPause && <QuestionFlow flow={questions} />}
               </>
             )}
             {!(isQuick && quickStep) && changeSection}

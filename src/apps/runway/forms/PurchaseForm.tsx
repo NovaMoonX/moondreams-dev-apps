@@ -166,7 +166,9 @@ import { useValuesHidden } from '@/hooks/useValuesHidden';
 import PurchaseEffectNotice, {
   CardChargeNotice,
   SpillNotice,
+  type EnvelopeChange,
 } from '@apps/runway/components/PurchaseEffectNotice';
+import PurchaseSavedView from '@apps/runway/components/PurchaseSavedView';
 import ValuesEyeButton from '@/components/ValuesEyeButton';
 import DateInput from '@/components/DateInput';
 import { UNDO_WINDOW_MS } from '@/lib/undo';
@@ -351,6 +353,8 @@ interface PurchaseFormProps {
   /** Money in the bank balance already counts (a waiting bank refund), so Free to Spend is no place for it to go back to. */
   isCountedAlready?: boolean;
   startAt?: 'split';
+  /** Off where the caller shows what follows a save itself. */
+  hasSavedView?: boolean;
   /** On a refund being placed: the purchase it starts as a refund of, which the person can still change. */
   presetOriginalId?: string | null;
   /** A picture shared to the app, with what was already read from it: applied on open as if the person had picked it under Read a receipt, read again only when no reading came with it. */
@@ -385,6 +389,7 @@ function PurchaseFormBody({
   presetOriginalId = null,
   presetReceipt = null,
   startAt,
+  hasSavedView = true,
 }: PurchaseFormProps & StartOverProps) {
   const { user } = useAuth();
   const { addToast } = useToast();
@@ -687,7 +692,18 @@ function PurchaseFormBody({
   }>({ amount: null, merchant: null });
   const receiptUrls = useRef(new Set<string>());
   const [isSaving, setIsSaving] = useState(false);
+  // The write lands in the store before the form closes, so the box keeps what it showed.
+  const [savingEffect, setSavingEffect] = useState<{
+    changes: EnvelopeChange[];
+    freeDropCents: number;
+  } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [saved, setSaved] = useState<{
+    id: string;
+    date: DateOnly;
+    lines: PurchaseLine[];
+    isCounted: boolean;
+  } | null>(null);
 
   useEffect(() => {
     isMounted.current = true;
@@ -1127,7 +1143,7 @@ function PurchaseFormBody({
       effect.freeDropCents - getPurchaseEffect(own, leftById).freeDropCents;
     return { changes, freeDropCents };
   };
-  const preview = getEffect();
+  const preview = isSaving ? savingEffect : getEffect();
 
   const startSplit = () => {
     const first =
@@ -1203,6 +1219,7 @@ function PurchaseFormBody({
       return handleSave(splitAtShortfall(id, amount, shortCents), true);
     }
     setError(null);
+    setSavingEffect(preview);
     setIsSaving(true);
     const takeBack = await moveShortfall(id, shortCents, nameOf(id)).catch(
       (moveError: unknown) => {
@@ -1249,6 +1266,7 @@ function PurchaseFormBody({
       });
     };
     setError(null);
+    setSavingEffect(preview);
     setIsSaving(true);
     try {
       const encryption = await getRunwayEncryption(user.uid);
@@ -1412,16 +1430,26 @@ function PurchaseFormBody({
           },
         });
       }
+      const isShownSaved =
+        hasSavedView && !isRefund && preset === null && added.paid === null;
       finishReceipts(
         added.purchase.id,
-        added.paid !== null
+        added.paid !== null || isShownSaved
           ? null
           : isRefund
             ? 'Refund added'
             : 'Purchase added',
       );
       announceMove();
-      onClose(added.purchase.id);
+      if (!isShownSaved) return onClose(added.purchase.id);
+      if (isMounted.current) {
+        setSaved({
+          id: added.purchase.id,
+          date: input.date,
+          lines: savedLines,
+          isCounted,
+        });
+      }
     } catch (saveError) {
       if (moved) void moved.takeBack();
       if (isMounted.current) {
@@ -2185,14 +2213,16 @@ function PurchaseFormBody({
     key: draftKey,
     base: draftBase,
     value: keptValue,
-    isDirty: snapshot !== startSnapshot,
+    isDirty: saved === null && snapshot !== startSnapshot,
   });
   const startOver = () => {
     if (user) clearFormDraft(user.uid, draftKey);
     onStartOver();
   };
   const requestClose = useDiscardGuard({
-    isDirty: snapshot !== startSnapshot || (pickedReceipts?.length ?? 0) > 0,
+    isDirty:
+      saved === null &&
+      (snapshot !== startSnapshot || (pickedReceipts?.length ?? 0) > 0),
     onClose: onCancel ?? onClose,
     isBusy: isSaving,
     title: editing
@@ -2518,6 +2548,25 @@ function PurchaseFormBody({
       : null;
   };
   const splitBlocker = getSplitBlocker();
+
+  if (saved !== null) {
+    return (
+      <FormSheet
+        isOpen={isOpen}
+        onClose={() => onClose(saved.id)}
+        title={SPEND_WORDS.savedTitle}
+        actions={<ValuesEyeButton />}
+      >
+        <PurchaseSavedView
+          purchaseId={saved.id}
+          date={saved.date}
+          lines={saved.isCounted ? saved.lines : []}
+          onAnother={onStartOver}
+          onDone={() => onClose(saved.id)}
+        />
+      </FormSheet>
+    );
+  }
 
   return (
     <FormSheet

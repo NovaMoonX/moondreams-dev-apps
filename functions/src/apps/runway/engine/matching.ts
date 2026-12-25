@@ -5,6 +5,7 @@ import { DAY_MS } from './dates.js';
 import {
   getMerchantWords,
   isSameMerchant,
+  isSameStore,
 } from './storeNames.js';
 import { getRefundableCents } from './purchases.js';
 import type {
@@ -330,6 +331,17 @@ export const REFUND_LOOKBACK_DAYS = 120;
 
 const getNameOf = (purchase: Pick<OpenPurchase, 'merchant' | 'label'>) =>
   purchase.merchant?.trim() || purchase.label?.trim() || null;
+
+/** The offered purchases close enough to ask about unprompted: the same amount or the same store. */
+export const pickLikelyTwins = (
+  bank: OpenPurchase,
+  offered: readonly OpenPurchase[],
+) =>
+  offered.filter(
+    (typed) =>
+      typed.amountCents === bank.amountCents ||
+      isSameStore(getNameOf(bank), getNameOf(typed)),
+  );
 
 const isIncomeOrMoveIn = (category: string | null) =>
   /^(INCOME_|TRANSFER_IN_)/.test(category ?? '');

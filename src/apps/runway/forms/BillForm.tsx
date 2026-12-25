@@ -1,6 +1,8 @@
+import { toAddedChange } from '@apps/runway/store/selectors/previewSelectors';
 import { UNDO_WINDOW_MS } from '@/lib/undo';
 import { useEffect, useMemo, useState } from 'react';
 
+import { useLiveEmojiResolver } from '@apps/runway/hooks/useItemEmoji';
 import { getFirstMoneyDay } from '@apps/runway/engine/horizonLinks';
 import { Button, Input } from '@moondreamsdev/dreamer-ui/components';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
@@ -35,7 +37,11 @@ import { generateUuid } from '@/utils/idUtils';
 import { fromDateInputValue, toDateInputValue } from '@/utils/dateInputUtils';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
-import { formatCents, parseMoneyToCents } from '@/utils/moneyUtils';
+import {
+  formatCents,
+  parseMoneyToCents,
+  formatCentsShort,
+} from '@/utils/moneyUtils';
 import PriorityMark from '@apps/runway/components/PriorityMark';
 import {
   BILL_EVERY_UNIT_LABELS,
@@ -57,6 +63,7 @@ import {
   MAX_PURCHASE_CENTS,
   CARD_WORDS,
   FORM_DRAFT_PREFIX,
+  EDIT_PAGE_WORDS,
   FORM_FLOW_WORDS,
   PAID_FROM_WORDS,
   INCOME_ENDING_LABELS,
@@ -129,9 +136,27 @@ import BackLink from '@/components/BackLink';
 import ChoiceCard from '@apps/runway/components/ChoiceCard';
 import QuickChange from '@apps/runway/components/QuickChange';
 import { isCardFeeBill } from '@apps/runway/engine/cardFees';
+import type {
+  FormSubpage,
+  RenderFormPage,
+} from '@apps/runway/forms/edit/EditPageParts';
+import { EditShell } from '@apps/runway/forms/edit/EditPageParts';
+import { useKeptInDraft } from '@apps/runway/forms/edit/useKeptInDraft';
 import ChangeSection from '@apps/runway/components/ChangeSection';
 import { ChangeFlowContext } from '@apps/runway/forms/changeFlowContext';
 import { selectResolvedPlan } from '@apps/runway/store/selectors/runwaySelectors';
+import {
+  useChangeStart,
+  useFollowingData,
+  usePayloadOn,
+} from '@apps/runway/forms/useStartFields';
+import {
+  DATA_GROUPS,
+  getPayloadKeys,
+  holdUntouched,
+  withFields,
+} from '@apps/runway/utils/startFields';
+import { getStartOn } from '@apps/runway/utils/fromWhen';
 import { useChangeFlow } from '@apps/runway/forms/useChangeFlow';
 import {
   describePayChoice,
@@ -264,11 +289,10 @@ const isNullableDay = (value: unknown) =>
   (isWholeNumber(value) && Number(value) >= 1 && Number(value) <= LAST_DAY);
 
 const parseBillDraft = (stored: unknown): BillDraft | null => {
-  const draft = readDraftFields<BillDraft>(stored, {
-    formData: () => true,
-    isPriorityChosen: isFlag,
-    ...keptChangeChecks,
-  });
+  const draft = readDraftFields<BillDraft>(
+    withDraftDefaults(stored, { keptInPick: null }),
+    { formData: () => true, isPriorityChosen: isFlag, ...keptChangeChecks },
+  );
   const formData = draft
     ? readDraftFields<BillFormData>(
         withDraftDefaults(draft.formData, {
@@ -324,6 +348,8 @@ export interface BillFromCost {
 type Bring = 'yes' | 'no';
 
 interface BillFormProps {
+  page?: RenderFormPage;
+  subpage?: FormSubpage;
   isOpen: boolean;
   onClose: () => void;
   /** Where Cancel and Discard go, when that is not where a save goes (back to the sheet the form came from). */
@@ -694,6 +720,8 @@ function BillFormBody({
   startsOn,
   noun = 'bill',
   openStep = null,
+  page,
+  subpage,
   draft,
   presetGroupId,
   fromCost,
@@ -842,9 +870,25 @@ function BillFormBody({
     base: draftBase,
     parse: parseBillDraft,
   });
-  const [formData, setFormData] = useState<BillFormData>(
-    kept.restored?.formData ?? startData,
+  const start = useChangeStart(kept.restored?.from, planAhead);
+  const startDays = useAppSelector((state) => selectComingDays(state, today));
+  const inForce = usePayloadOn(
+    editing?.itemId,
+    editing?.payload ?? null,
+    getStartOn(start.from, {
+      today,
+      days: startDays,
+      presetDayKey: presetDayKey ?? null,
+      hasPickedWhen: start.hasPickedWhen,
+    }),
   );
+  const [formData, setFormData, typedData, typed] =
+    useFollowingData<BillFormData>({
+      restored: kept.restored?.formData,
+      startData,
+      inForce: inForce ? getEditingData(inForce, false) : startData,
+      groups: DATA_GROUPS.bill,
+    });
   const [isPriorityChosen, setIsPriorityChosen] = useState(
     kept.restored?.isPriorityChosen ?? startsChosen,
   );
@@ -863,6 +907,8 @@ function BillFormBody({
     return () => observer.disconnect();
   }, [changesEl]);
   const [isSaving, setIsSaving] = useState(false);
+  const getLiveEmoji = useLiveEmojiResolver();
+  const Shell = page ? EditShell : FormSheet;
   const set = (patch: Partial<BillFormData>) =>
     setFormData((current) => ({ ...current, ...patch }));
   const [isPayOnDayShown, setIsPayOnDayShown] = useState(
@@ -1178,6 +1224,7 @@ function BillFormBody({
       summaryLabel: FORM_FLOW_WORDS.name,
       summaryValue: formData.name.trim(),
       isAnswered: formData.name.trim() !== '',
+      blocker: formData.name.trim() === '' ? FORM_FLOW_WORDS.needsName : null,
       render: ({ moveOn }) => (
         <div className='space-y-4'>
           <Input
@@ -1223,7 +1270,8 @@ function BillFormBody({
       summaryLabel: FORM_FLOW_WORDS.amount,
       summaryValue: describeAmountDraft(formData.amount),
       isAnswered: parseAmountDraft(formData.amount) !== null,
-      blocker: getAmountDraftProblem(formData.amount),
+      blocker:
+        getAmountDraftProblem(formData.amount) ?? FORM_FLOW_WORDS.needsAmount,
       render: () => (
         <div className='space-y-2'>
           <RangeAmountField
@@ -1331,7 +1379,7 @@ function BillFormBody({
                   variant='outline'
                   aria-label={FORM_FLOW_WORDS.everyCount}
                   placeholder={formData.everyUnit === 'years' ? '2' : '3'}
-                  autoFocus
+                  autoFocus={!page}
                   value={formData.everyCount}
                   onChange={(event) => set({ everyCount: event.target.value })}
                 />
@@ -1559,7 +1607,7 @@ function BillFormBody({
             summaryLabel: BILL_SET_ASIDE_WORDS.addLabel,
             summaryValue:
               setAsideCents !== null && setAsideCents > 0
-                ? formatCents(setAsideCents)
+                ? formatCentsShort(setAsideCents)
                 : BILL_SET_ASIDE_WORDS.addNone,
             isAnswered:
               formData.setAside.trim() === '' ||
@@ -1909,7 +1957,24 @@ function BillFormBody({
     return result;
   };
 
-  const candidate = blocker === null ? buildBill(formData) : null;
+  const built = blocker === null ? buildBill(formData) : null;
+  const candidate =
+    built && editing
+      ? holdUntouched('bill', built, inForce ?? editing.payload, typed)
+      : built;
+  const [addedId] = useState(() => generateUuid());
+  const addedJson =
+    !editing && !draft && !fromCost && candidate
+      ? toAddedChange(
+          addedId,
+          'bill',
+          candidate,
+          today,
+          today,
+          planStart === null ? 0 : startingCents,
+          planStart,
+        )
+      : null;
   const firstDueOn = candidate?.timing.schedule.anchor ?? null;
   const previewJson =
     fromCost && candidate && firstDueOn !== null && bringChoice !== null
@@ -2038,12 +2103,21 @@ function BillFormBody({
       });
     }
   };
+  const keptIn = useKeptInDraft(
+    editing?.itemId ?? '',
+    formData.name.trim(),
+    kept.restored?.keptInPick,
+  );
   const flow = useChangeFlow({
     itemId: editing?.itemId ?? '',
     kind: 'bill',
     current: editing
       ? {
-          ...editing.payload,
+          ...withFields(
+            editing.payload,
+            inForce ?? editing.payload,
+            getPayloadKeys('bill'),
+          ),
           paidByCardId: editing.payload.paidByCardId ?? null,
           accountId: keepPullAccountId(
             editing.payload.accountId,
@@ -2060,25 +2134,34 @@ function BillFormBody({
     planAhead,
     newGroup: resolveGroup(formData).newGroup,
     onDone: () => {
-      void keepWithChargedAccount();
+      if (keptIn.isDirty) void keptIn.save();
+      else void keepWithChargedAccount();
       onClose();
     },
     afterSave: isFundingChanged ? clearStalePins : undefined,
     clearsPins: isFundingChanged,
     initialNote: kept.restored?.note,
     initialFrom: kept.restored?.from,
+    start,
   });
   const editBlocker = flow.getBlocker(blocker);
   const isChangeDirty =
     flow.note.trim() !== '' ||
     JSON.stringify(flow.from) !== JSON.stringify(flow.initialFrom);
-  const isDirty =
-    JSON.stringify(formData) !== JSON.stringify(startData) ||
+  const isFormDirty =
+    JSON.stringify(typedData) !== JSON.stringify(startData) ||
     isChangeDirty ||
     bring !== null;
+  const isDirty = isFormDirty || (!!page && keptIn.isDirty);
   const keptValue = useMemo(
-    () => ({ formData, isPriorityChosen, note: flow.note, from: flow.from }),
-    [formData, isPriorityChosen, flow.note, flow.from],
+    () => ({
+      formData: typedData,
+      isPriorityChosen,
+      note: flow.note,
+      from: flow.from,
+      keptInPick: keptIn.picked,
+    }),
+    [typedData, isPriorityChosen, flow.note, flow.from, keptIn.picked],
   );
   useKeepFormDraft({
     isRestored: kept.restored !== null,
@@ -2086,9 +2169,10 @@ function BillFormBody({
     base: draftBase,
     value: keptValue,
     isDirty:
-      JSON.stringify(formData) !== JSON.stringify(startData) ||
+      JSON.stringify(typedData) !== JSON.stringify(startData) ||
       isPriorityChosen !== startsChosen ||
-      isChangeDirty,
+      isChangeDirty ||
+      keptIn.isDirty,
   });
   const startOver = () => {
     if (user && draftKey) clearFormDraft(user.uid, draftKey);
@@ -2104,10 +2188,11 @@ function BillFormBody({
   });
   const quickStep = steps.find((step) => step.id === openStep) ?? null;
   const isQuick = !!editing && openStep !== null;
-  const isAsking = !questions.hasReviewed;
+  const isAsking = !page && !questions.hasReviewed;
   const isFirstDate =
     isQuick && editing?.payload.timing.schedule.anchor === null;
-  const shownBlocker = editing ? editBlocker : blocker;
+  const isKeptInOnly = !!page && !isFormDirty && keptIn.isDirty;
+  const shownBlocker = isKeptInOnly ? null : editing ? editBlocker : blocker;
   const changeSection =
     editing && questions.hasReviewed && !isFirstDate ? (
       <div ref={setChangesEl}>
@@ -2124,6 +2209,10 @@ function BillFormBody({
       return;
     }
     if (!user) return;
+    if (!navigator.onLine) {
+      setError(CHANGE_WORDS.addOffline);
+      return;
+    }
 
     setError(null);
     setIsSaving(true);
@@ -2304,10 +2393,17 @@ function BillFormBody({
   };
 
   return (
-    <FormSheet
+    <Shell
       isOpen={isOpen}
-      onClose={requestClose}
-      title={editing ? formData.name.trim() || title : title}
+      onClose={subpage?.onBack ?? requestClose}
+      title={
+        subpage?.title ??
+        (page
+          ? EDIT_PAGE_WORDS.title(formData.name.trim() || title)
+          : editing
+            ? formData.name.trim() || title
+            : title)
+      }
       actions={<ValuesEyeButton />}
     >
       <ChangeSteps
@@ -2322,7 +2418,29 @@ function BillFormBody({
                 onDismiss={kept.hideNotice}
               />
             )}
-            {isQuick && quickStep ? (
+            {page ? (
+              page({
+                changes: isFormDirty && !subpage ? changeSection : null,
+                steps: questions.steps,
+                name: formData.name.trim() || title,
+                emoji: formData.emoji,
+                fallbackEmoji: getLiveEmoji(
+                  null,
+                  formData.group.choice || null,
+                ),
+                onEmoji: (emoji) => set({ emoji }),
+                isDirty: isFormDirty,
+                onName: (name) => set({ name }),
+                priority: {
+                  value: getPriority(formData),
+                  onChange: (priority) => {
+                    setIsPriorityChosen(true);
+                    set({ priority });
+                  },
+                },
+                keptIn,
+              })
+            ) : isQuick && quickStep ? (
               <QuickChange
                 step={quickStep}
                 flow={questions}
@@ -2372,77 +2490,95 @@ function BillFormBody({
                 }
               />
             )}
-            {!(isQuick && quickStep) && changeSection}
-            <ModalFooterActions
-              note={
-                error ??
-                flow.error ??
-                maskNote(isAsking ? questions.blocker : shownBlocker) ??
-                flow.warningHint ??
-                (isChangesHidden && !isAsking && !flow.isUnchanged
-                  ? PAID_FROM_WORDS.seeChanges
-                  : null)
-              }
-              cancelAction={
-                <Button
-                  type='button'
-                  variant='secondary'
-                  onClick={requestClose}
-                  disabled={isSaving}
-                >
-                  Cancel
-                </Button>
-              }
-              rightActions={
-                isAsking ? (
-                  <Button
-                    type='button'
-                    disabled={!questions.open?.isAnswered}
-                    onClick={questions.advance}
-                  >
-                    {FORM_FLOW_WORDS.next}
-                  </Button>
-                ) : (
-                  <Button
-                    type='button'
-                    loading={isSaving}
-                    disabled={
-                      isSaving ||
-                      shownBlocker !== null ||
-                      (isFirstDate && dueDate === undefined)
-                    }
-                    onClick={() => {
-                      if (isFirstDate) {
-                        void flow.save(null);
-                        return;
-                      }
-                      if (editing) {
-                        if (flow.isMoneyless) void flow.save(null);
-                        else flow.setStep('reason');
-                        return;
-                      }
-                      void handleSubmit();
-                    }}
-                  >
-                    {isFirstDate
-                      ? 'Save'
-                      : editing
-                        ? flow.isMoneyless
+            {addedJson !== null && !isAsking && (
+              <EffectPreview changeJson={addedJson} emptyText='' />
+            )}
+            {!(isQuick && quickStep) && !page && changeSection}
+            {subpage === undefined && (
+              <div className='contents'>
+                <ModalFooterActions
+                  note={
+                    page && !isFormDirty
+                      ? undefined
+                      : (error ??
+                        flow.error ??
+                        maskNote(isAsking ? questions.blocker : shownBlocker) ??
+                        flow.warningHint ??
+                        (isChangesHidden && !isAsking && !flow.isUnchanged
+                          ? PAID_FROM_WORDS.seeChanges
+                          : null))
+                  }
+                  cancelAction={
+                    !page && (
+                      <Button
+                        type='button'
+                        variant='secondary'
+                        onClick={requestClose}
+                        disabled={isSaving}
+                      >
+                        Cancel
+                      </Button>
+                    )
+                  }
+                  rightActions={
+                    isAsking ? (
+                      <Button
+                        type='button'
+                        disabled={!questions.open?.isAnswered}
+                        onClick={questions.advance}
+                      >
+                        {FORM_FLOW_WORDS.next}
+                      </Button>
+                    ) : (
+                      <Button
+                        type='button'
+                        loading={isSaving}
+                        disabled={
+                          isSaving ||
+                          shownBlocker !== null ||
+                          (isFirstDate && dueDate === undefined)
+                        }
+                        onClick={() => {
+                          if (isFirstDate) {
+                            void flow.save(null);
+                            return;
+                          }
+                          if (editing) {
+                            if (page && !isFormDirty) {
+                              void keptIn.save();
+                              onClose();
+                              return;
+                            }
+                            if (flow.isMoneyless) void flow.save(null);
+                            else flow.setStep('reason');
+                            return;
+                          }
+                          void handleSubmit();
+                        }}
+                      >
+                        {isFirstDate
                           ? 'Save'
-                          : CHANGE_WORDS.review
-                        : fromCost
-                          ? MAKE_BILL_WORDS.primary
-                          : draft?.initial
-                            ? 'Save'
-                            : 'Add'}
-                  </Button>
-                )
-              }
-            />
+                          : editing
+                            ? flow.isMoneyless || (page && !isFormDirty)
+                              ? page
+                                ? EDIT_PAGE_WORDS.save
+                                : 'Save'
+                              : CHANGE_WORDS.review
+                            : fromCost
+                              ? MAKE_BILL_WORDS.primary
+                              : draft?.initial
+                                ? 'Save'
+                                : 'Add'}
+                      </Button>
+                    )
+                  }
+                />
+              </div>
+            )}
           </div>
         </ChangeFlowContext>
       </ChangeSteps>
-    </FormSheet>
+    </Shell>
   );
 }
 

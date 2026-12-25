@@ -6,7 +6,8 @@ import { LOOKAHEAD_MONTHS } from '@apps/runway/constants';
 import { addUtcMonths } from '@apps/runway/engine/dates';
 import {
   getStanceCushion,
-  lookahead,
+  lookaheadSteps,
+  runNow,
   type Lookahead,
   type LookaheadCarry,
 } from '@apps/runway/engine/lookahead';
@@ -20,10 +21,13 @@ import {
   selectFreeToSpend,
 } from '@apps/runway/store/selectors/billCoverSelectors';
 import { selectRecentFrom } from '@apps/runway/store/selectors/historySelectors';
+import { hashText } from '@apps/runway/engine/fingerprint';
 import { getDayPairingMap } from '@apps/runway/engine/comingDays';
 import { getEffectiveRest } from '@apps/runway/engine/horizonGoal';
 import {
   computeDraftView,
+  selectDraft,
+  selectLinkedDeposit,
   getEventGoalCover,
   selectBillPayments,
   selectBillProgress,
@@ -34,6 +38,7 @@ import {
   selectAllHorizonItems,
   selectSettledKey,
   selectStance,
+  type DraftView,
 } from '@apps/runway/store/selectors/runwaySelectors';
 
 type Slice = RootState['runway'];
@@ -45,19 +50,24 @@ const selectOpenDays = (state: RootState) => state.runway.days;
 const selectStartDate = (state: RootState) =>
   state.runway.plan?.startDate ?? null;
 
-/** Each bill's progress with what the walked days of a lookahead gave it added. */
+/** Each item's progress with what the walked days of a lookahead gave it added. */
 const withCarry = (
   progress: Record<string, BillProgressInput>,
   carry: LookaheadCarry,
 ) =>
-  Object.keys(carry.funded).reduce(
-    (acc, id) => ({
-      ...acc,
-      [id]: {
-        ...(progress[id] ?? NO_PROGRESS),
-        funded: [...(progress[id] ?? NO_PROGRESS).funded, ...carry.funded[id]],
-      },
-    }),
+  [...Object.keys(carry.funded), ...Object.keys(carry.paid)].reduce(
+    (acc, id) => {
+      const own = progress[id] ?? NO_PROGRESS;
+      return {
+        ...acc,
+        [id]: {
+          ...own,
+          isOneStep: true,
+          funded: [...own.funded, ...(carry.funded[id] ?? [])],
+          costPaid: [...(own.costPaid ?? []), ...(carry.paid[id] ?? [])],
+        },
+      };
+    },
     progress,
   );
 
@@ -76,8 +86,100 @@ interface LookaheadPlanInputs {
   openDays: Slice['days'];
 }
 
+interface WalkedDay {
+  view: DraftView;
+  /** The same pay under other day changes, on the money the walk left it. */
+  redraft: (openDays: RootState['runway']['days']) => DraftView | null;
+}
+
+const walkedDays = new WeakMap<Lookahead, Record<string, WalkedDay>>();
+
+/** A coming pay's draft as the walk behind the warnings drafted it, after the pays before it; `draftAlone` for today's and late pays, or before the walk is ready. */
+export function getComingView<Alone extends DraftView | null>(
+  lookahead: Lookahead | null | undefined,
+  day: { dayKey: string; on: number },
+  today: number,
+  draftAlone: () => Alone,
+  openDays?: RootState['runway']['days'],
+): DraftView | Alone {
+  const walked =
+    lookahead && day.on > today
+      ? walkedDays.get(lookahead)?.[day.dayKey]
+      : undefined;
+  if (!walked) return draftAlone();
+  return openDays ? (walked.redraft(openDays) ?? draftAlone()) : walked.view;
+}
+
+const printed = new WeakMap<DraftView, DraftView>();
+
+// The walk drafts without a fingerprint, and a confirm records one.
+const withFingerprint = (view: DraftView): DraftView => {
+  const known = printed.get(view);
+  if (known) return known;
+  const result = {
+    ...view,
+    fingerprint: hashText(
+      JSON.stringify([view.overrideFingerprint, view.draft]),
+    ),
+  };
+  printed.set(view, result);
+  return result;
+};
+
+/** Whether a pay is drafted by the walk: a coming one whose money isn't found. */
+export const selectIsDraftWalked = (
+  state: RootState,
+  dayKey: string,
+  today: number,
+) =>
+  selectComingDays(state, today).some(
+    (day) => day.dayKey === dayKey && day.on > today,
+  ) && selectLinkedDeposit(state, dayKey) === null;
+
+/** The draft of a pay not yet confirmed, the one every screen shows and saves. A pay whose money is found is drafted on what is held now. */
+export function selectComingDraft(
+  state: RootState,
+  dayKey: string,
+  today: number,
+  {
+    lookahead,
+    openDays,
+  }: {
+    lookahead?: Lookahead | null;
+    openDays?: RootState['runway']['days'];
+  } = {},
+): DraftView | null {
+  const draftAlone = () =>
+    selectDraft(
+      openDays
+        ? { ...state, runway: { ...state.runway, days: openDays } }
+        : state,
+      dayKey,
+      today,
+    );
+  if (!selectIsDraftWalked(state, dayKey, today)) return draftAlone();
+  const walked = getComingView(
+    lookahead === undefined ? selectLookahead(state, today) : lookahead,
+    { dayKey, on: Infinity },
+    today,
+    () => null,
+    openDays,
+  );
+  return walked ? withFingerprint(walked) : draftAlone();
+}
+
+const hasTicks = (openDays: RootState['runway']['days'], dayKey: string) => {
+  const open = openDays.find((entry) => entry.id === dayKey);
+  return (
+    open !== undefined &&
+    (open.doneLineIds.length > 0 ||
+      open.handUndoneLineIds.length > 0 ||
+      Object.keys(open.moveNotes).length > 0)
+  );
+};
+
 /** How far the plan holds on the plan as given: each coming income day drafted after the ones before it. */
-export function computeLookahead(
+export function* computeLookaheadSteps(
   plan: LookaheadPlanInputs,
   inputs: {
     stance: ReturnType<typeof selectStance>;
@@ -102,10 +204,11 @@ export function computeLookahead(
     /** The bills that pay themselves; none when the caller has none. */
     selfPaying?: ReturnType<typeof selectSelfPayingBills>;
   },
-): Lookahead {
+): Generator<void, Lookahead> {
   const { items, versions, openDays } = plan;
   const { stance, today, heldByItem, settledKey, billProgress } = inputs;
-  const result = lookahead({
+  const walked: Record<string, WalkedDay> = {};
+  const result = yield* lookaheadSteps({
     today,
     horizon: addUtcMonths(today, LOOKAHEAD_MONTHS),
     days: inputs.comingDays,
@@ -141,31 +244,43 @@ export function computeLookahead(
       paid: billProgress[item.id]?.costPaid ?? [],
     })),
     draftOf: (day, carry) => {
-      const view = computeDraftView(
-        items,
-        versions,
-        stance,
-        openDays,
-        day.dayKey,
-        today,
-        withAdded(heldByItem, carry.added),
-        inputs.waitingIds,
-        settledKey,
-        withCarry(billProgress, carry),
-        {
-          coming: inputs.comingDays,
-          isCached: false,
-          carriesEarlier: true,
-        },
-      );
-      return view ? { draft: view.draft, names: view.items } : null;
+      const draftWith = (source: typeof openDays) =>
+        computeDraftView(
+          items,
+          versions,
+          stance,
+          source,
+          day.dayKey,
+          today,
+          withAdded(heldByItem, carry.added),
+          inputs.waitingIds,
+          settledKey,
+          withCarry(billProgress, carry),
+          {
+            coming: inputs.comingDays,
+            isCached: false,
+            carriesEarlier: true,
+          },
+        );
+      const view = draftWith(openDays);
+      if (!view) return null;
+      // A pay already ticked in part stays on what it was ticked against.
+      if (!hasTicks(openDays, day.dayKey)) {
+        walked[day.dayKey] = { view, redraft: draftWith };
+      }
+      return { draft: view.draft, names: view.items };
     },
   });
+  walkedDays.set(result, walked);
   return result;
 }
 
-/** The lookahead of the plan as it stands. */
-export const selectLookahead = createSelector(
+export const computeLookahead = (
+  ...args: Parameters<typeof computeLookaheadSteps>
+): Lookahead => runNow(computeLookaheadSteps(...args));
+
+/** What `selectLookahead` walks, for a caller that walks it in slices. */
+export const selectLookaheadArgs = createSelector(
   [
     selectItems,
     selectVersions,
@@ -208,27 +323,31 @@ export const selectLookahead = createSelector(
     billCover,
     selfPaying,
     extraHeld,
-  ) =>
-    computeLookahead(
-      { items, versions, openDays },
-      {
-        stance,
-        today,
-        heldByItem: extraHeld ? { ...heldByItem, ...extraHeld } : heldByItem,
-        waitingIds,
-        settledKey,
-        billProgress,
-        startDate,
-        recentFrom,
-        comingDays,
-        bills,
-        payments,
-        horizonItems,
-        freeToSpendCents,
-        billCover,
-        selfPaying,
-      },
-    ),
+  ): Parameters<typeof computeLookaheadSteps> => [
+    { items, versions, openDays },
+    {
+      stance,
+      today,
+      heldByItem: extraHeld ? { ...heldByItem, ...extraHeld } : heldByItem,
+      waitingIds,
+      settledKey,
+      billProgress,
+      startDate,
+      recentFrom,
+      comingDays,
+      bills,
+      payments,
+      horizonItems,
+      freeToSpendCents,
+      billCover,
+      selfPaying,
+    },
+  ],
+);
+
+/** The lookahead of the plan as it stands. */
+export const selectLookahead = createSelector([selectLookaheadArgs], (args) =>
+  computeLookahead(...args),
 );
 
 /** What the plan's stance holds back over the next weeks, or null when it holds nothing back. */

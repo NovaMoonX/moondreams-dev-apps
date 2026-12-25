@@ -949,6 +949,7 @@ const version = (
       ending,
       stanceOverride: null,
       isKeptFree: null,
+      hourly: null,
       accountId: null,
       pairings: [],
     },
@@ -1097,6 +1098,7 @@ const version = (
       ending: { onDate: null, afterCount: 4 },
       stanceOverride: null,
       isKeptFree: null,
+      hourly: null,
       accountId: null,
       pairings: [],
     },
@@ -1855,7 +1857,7 @@ const version = (
         undefined,
         () => 'the pay on the 30th',
       ),
-      'Comes out of spread across your pays to the pay on the 30th',
+      'Comes out of spread across your pays → the pay on the 30th',
       'a Comes out of change reads as plain words',
     );
     // A window with no pin of its own spreads as before, whatever is pinned in other months.
@@ -3779,6 +3781,7 @@ const version = (
       ending: NEVER,
       stanceOverride: null,
       isKeptFree: null,
+      hourly: null,
       accountId: null,
       pairings: [],
     },
@@ -4605,6 +4608,7 @@ const version = (
         ending: never,
         stanceOverride: null,
         isKeptFree: null,
+        hourly: null,
         accountId: null,
         pairings: [],
       },
@@ -4798,6 +4802,7 @@ const version = (
       ending: never,
       stanceOverride: null,
       isKeptFree: null,
+      hourly: null,
       accountId: null,
       pairings: [],
     },
@@ -4837,7 +4842,7 @@ const version = (
       payload(15_000) as ItemPayload,
       () => 'a card',
     ),
-    'Funding $100.00 every income day to $150.00 every income day',
+    'Funding $100.00 every income day → $150.00 every income day',
   );
   const legacyLine = {
     name: 'Paycheck',
@@ -4856,7 +4861,7 @@ const version = (
       } as ItemPayload,
       () => 'a card',
     ),
-    'Amount $1,000.00 to $1,200.00',
+    'Amount $1,000.00 → $1,200.00',
     'a pay line written before pairings and ranges existed can be changed',
   );
   assert.equal(
@@ -5015,6 +5020,7 @@ const version = (
         ending: NEVER,
         stanceOverride: null,
         isKeptFree: null,
+        hourly: null,
         accountId: null,
         pairings: [],
       },
@@ -5752,6 +5758,7 @@ const version = (
         ending: never,
         stanceOverride: null,
         isKeptFree: null,
+        hourly: null,
         accountId: null,
         pairings: [],
       },
@@ -6012,7 +6019,12 @@ const version = (
       run(weeks, {
         horizonItems: [
           { ...wedding, rest: { kind: 'outside' as const } },
-          { ...wedding, id: 'w2', rest: { kind: 'pays' as const } },
+          {
+            ...wedding,
+            id: 'w2',
+            rest: { kind: 'pays' as const },
+            heldCents: 143_000,
+          },
           {
             ...wedding,
             id: 'w3',
@@ -6021,7 +6033,7 @@ const version = (
         ],
       }).horizonShort,
       [],
-      'outside items, outside costs and pays items add nothing',
+      'outside items, outside costs and covered pays items add nothing',
     );
 
     const pick = weekly[5];
@@ -6090,14 +6102,14 @@ const version = (
       0,
       'a payment its own money covers is not fronted',
     );
-    assert.equal(
+    assert.deepEqual(
       fronted(0, {
         horizonItems: [
           { ...movers, rest: { kind: 'onePay' as const, dayKey: 'gone' } },
         ],
-      }).horizonShort.length,
-      0,
-      'a pick that is not coming fronts nothing',
+      }).horizonShort.map((short) => short.kind),
+      ['pays'],
+      'a pick that is not coming fronts nothing, and its payment is still short',
     );
     assert.equal(
       fronted(0, {
@@ -6136,13 +6148,19 @@ const version = (
     });
     assert.deepEqual(
       [
-        payShort.horizonShort.length,
+        payShort.horizonShort.map(({ kind, itemId, shortCents, dueOn }) => [
+          kind,
+          itemId,
+          shortCents,
+          dueOn,
+        ]),
         payShort.problems.filter(
           (problem) => problem.kind === 'short' && problem.costId === 'movers',
         ).length,
+        payShort.shortDays.map((day) => day.dayKey)[0],
       ],
-      [0, 1],
-      'a cost its picked pay is already short on warns once, on that pay',
+      [[['pays', 'movers', 50_000, today + 20 * DAY_MS]], 1, pick.dayKey],
+      'a cost its picked pay is already short on warns once',
     );
     assert.equal(
       fronted(0).holdsThrough,
@@ -9042,6 +9060,7 @@ const version = (
     problems,
     shortByDay: {},
     firstShortDay: null,
+    shortDays: [],
     incomeEndsOn: null,
     due: [],
     dueCosts: [],
@@ -9162,10 +9181,21 @@ const version = (
     'Rent',
     'a standing shortfall carries its item, so a note about another item never hides it',
   );
+  const eve = rentShort.on - 86_400_000;
   assert.equal(
-    describeCoverage(look(day, [rentShort]), rentShort.on - 86_400_000).text,
+    describeCoverage(look(day, [{ ...rentShort, isBill: false }]), eve).text,
     'Short tomorrow',
     'the headline counts the first problem from today',
+  );
+  assert.deepEqual(
+    [
+      describeCoverage(look(day, [rentShort]), eve).isClear,
+      describeCoverage(look(day, [rentShort]), eve, [
+        { openDueOn: rentShort.on },
+      ]).text,
+    ],
+    [true, 'Short tomorrow'],
+    'a pay’s short share of a bill counts only when the bill itself is short',
   );
   assert.equal(
     describeCoverage(look(day), day).text,
@@ -13238,6 +13268,7 @@ const version = (
     problems,
     shortByDay: {},
     firstShortDay: null,
+    shortDays: [],
     incomeEndsOn: null,
     undated: [],
     horizonShort: [],
@@ -14991,6 +15022,7 @@ const version = (
         ending: never,
         stanceOverride: null,
         isKeptFree: null,
+        hourly: null,
         pairings: [],
       },
     },
@@ -16771,8 +16803,8 @@ const version = (
       moneyCents: 100_000,
       freeCents: 0,
       lines: [
-        { itemId: 'food', cents: 0 },
-        { itemId: 'rent', cents: 50_000 },
+        { itemId: 'food', cents: 0, shortBy: 0 },
+        { itemId: 'rent', cents: 50_000, shortBy: 0 },
       ],
     },
     {
@@ -16781,8 +16813,8 @@ const version = (
       moneyCents: 100_000,
       freeCents: 0,
       lines: [
-        { itemId: 'food', cents: 15_000 },
-        { itemId: 'food', cents: 5_000 },
+        { itemId: 'food', cents: 15_000, shortBy: 0 },
+        { itemId: 'food', cents: 5_000, shortBy: 0 },
       ],
     },
   ];
@@ -18510,7 +18542,7 @@ console.log('runway engine: ok');
   );
   assert.deepEqual(
     describeEnvelopeMonthly(calendarFunding(60_000, 'yearly'), 0),
-    { figure: '$50.00', payment: '$600 yearly' },
+    { figure: '$50', payment: '$600 yearly' },
     'G11: a yearly envelope leads with its month and names the amount',
   );
   assert.equal(
@@ -20158,8 +20190,8 @@ console.log('runway engine: ok');
   });
   assert.deepEqual(
     carries[1].added,
-    {},
-    'a cost line adds nothing to the carry: its share already spreads what is left over every pay, and a repays line gives back to Free to Spend',
+    { moving: 2_000, trip: 1_000 },
+    'a cost line is held for the later days, and a repays line gives back to Free to Spend',
   );
 
   assert.deepEqual(

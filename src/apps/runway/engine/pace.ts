@@ -102,7 +102,7 @@ export function planGoalContributions<D extends PaceDay>(
     /** Only days inside it count: one version's stretch of the goal's plan. */
     window?: PaceWindow;
     /** Days before this are not counted: what they gave is already in `heldCents`. */
-    skipBefore?: number;
+    skipBefore?: Pick<PaceDay, 'on' | 'dayKey'>;
     /** Days that ask by the goal's own funding whatever its runs say. */
     ownDayKeys?: ReadonlySet<string>;
   } = {},
@@ -139,8 +139,10 @@ export function planGoalContributions<D extends PaceDay>(
             : calendar
               ? (calendar.get(day.dayKey) ?? 0)
               : getDayAsk(goal.funding, day);
+      const from = options.skipBefore;
       const isSkipped =
-        options.skipBefore !== undefined && day.on < options.skipBefore;
+        from !== undefined &&
+        (day.on < from.on || (day.on === from.on && day.dayKey < from.dayKey));
       const cents = isSkipped ? 0 : isRest ? acc.left : Math.min(ask, acc.left);
       const entry = asks
         ? { day, cents, shares: splitAcrossParts(asks, cents) }
@@ -324,6 +326,31 @@ export function getPace(
     incomeDays,
     priorDays,
   );
+}
+
+/** The smallest exact amount, put in on the rule's own beat, that reaches the target by its date; null when `current` already does, or no amount would. */
+export function getAmountToReach(
+  goal: PaceGoal,
+  current: FundingRule | null,
+  incomeDays: readonly PaceDay[],
+): Cents | null {
+  const { targetDate } = goal;
+  const remaining = goal.targetCents - goal.heldCents;
+  if (targetDate === null || remaining <= 0) return null;
+  const isInTime = (funding: FundingRule) => {
+    const { reachedOn } = getPace({ ...goal, funding }, incomeDays);
+    return reachedOn !== null && reachedOn.on <= targetDate;
+  };
+  const isEnough = (cents: Cents) =>
+    isInTime({ ...goal.funding, amount: { kind: 'exact', cents } });
+  if ((current !== null && isInTime(current)) || !isEnough(remaining))
+    return null;
+  const search = (low: Cents, high: Cents): Cents => {
+    if (low >= high) return low;
+    const middle = Math.floor((low + high) / 2);
+    return isEnough(middle) ? search(low, middle) : search(middle + 1, high);
+  };
+  return search(1, remaining);
 }
 
 export type GoalTrack = 'onTrack' | 'behind';

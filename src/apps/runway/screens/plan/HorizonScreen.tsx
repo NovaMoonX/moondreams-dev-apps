@@ -4,16 +4,23 @@ import { CalendarClock, ChevronDown } from 'lucide-react';
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
 
+import BehindTheScenesRow from '@/components/debug/BehindTheScenesRow';
+import WhyList from '@/components/debug/WhyList';
+import DetailSheet from '@/components/DetailSheet';
 import EmptyCard from '@/components/EmptyCard';
 import FloatingAction from '@/components/FloatingAction';
 import SearchInput from '@/components/SearchInput';
 import SectionHeader from '@/components/SectionHeader';
 import { useNow } from '@/hooks/useNow';
 import { useAppSelector } from '@/store';
+import { formatDateOrdinalUTC } from '@/utils/formatUtils';
+import { formatCents } from '@/utils/moneyUtils';
 import HorizonRow from '@apps/runway/components/HorizonRow';
+import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
 import {
   HORIZON_END_WORDS,
   HORIZON_WORDS,
+  SHORT_WORDS,
   RUNWAY_SEARCH_THRESHOLD,
 } from '@apps/runway/constants';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
@@ -21,8 +28,11 @@ import {
   isHorizonCountedAt,
   usePriorityDial,
 } from '@apps/runway/hooks/usePriorityDial';
+import NeedsALookRow from '@apps/runway/components/NeedsALookRow';
+import { useShortItems } from '@apps/runway/hooks/useShortItems';
 import HorizonSheet from '@apps/runway/screens/plan/HorizonSheet';
 import HorizonForm from '@apps/runway/forms/HorizonForm';
+import { useValuesHidden } from '@/hooks/useValuesHidden';
 import {
   selectAllHorizonItems,
   selectDoneHorizonItems,
@@ -31,6 +41,48 @@ import {
   selectStance,
 } from '@apps/runway/store/selectors/runwaySelectors';
 import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
+
+function ShortReasons({
+  today,
+  itemIds,
+}: {
+  today: number;
+  itemIds: readonly string[];
+}) {
+  const shorts = useShortItems(today).filter(({ itemId }) =>
+    itemIds.includes(itemId),
+  );
+  const mask = useMaskedText();
+  const [isOpen, setIsOpen] = useState(false);
+  if (shorts.length === 0) return null;
+  return (
+    <>
+      <BehindTheScenesRow
+        label={SHORT_WORDS.why}
+        onClick={() => setIsOpen(true)}
+      />
+      {isOpen && (
+        <DetailSheet
+          isOpen
+          title={SHORT_WORDS.why}
+          onClose={() => setIsOpen(false)}
+        >
+          <WhyList
+            rule={SHORT_WORDS.whyRule}
+            emptyText={SHORT_WORDS.whyNone}
+            items={shorts.map((short) => ({
+              id: short.itemId,
+              label: short.name,
+              detail: mask(
+                `${SHORT_WORDS.whySource[short.source]} · ${formatCents(short.shortCents)} on ${formatDateOrdinalUTC(short.on)}`,
+              ),
+            }))}
+          />
+        </DetailSheet>
+      )}
+    </>
+  );
+}
 
 function HorizonScreen() {
   const today = todayAsUtcDate(useNow(60_000));
@@ -60,6 +112,9 @@ function HorizonScreen() {
   const isDoneShown = isDoneOpen || needle !== '';
   const shownId = openId ?? openItem?.itemId ?? null;
   const opened = everything.find(({ item }) => item.id === shownId) ?? null;
+  const { isHidden } = useValuesHidden();
+  const shorts = useShortItems(today);
+  const shownIds = new Set(items.map(({ item }) => item.id));
 
   const getBody = () => {
     if (!isLoaded) {
@@ -79,6 +134,9 @@ function HorizonScreen() {
     }
     return (
       <div className='space-y-3'>
+        {isHidden && shorts.some(({ itemId }) => shownIds.has(itemId)) && (
+          <NeedsALookRow />
+        )}
         {hasSearch && (
           <SearchInput
             value={query}
@@ -147,6 +205,12 @@ function HorizonScreen() {
     <div className='space-y-4'>
       <SectionHeader title={HORIZON_WORDS.title} />
       {getBody()}
+      {!isHidden && (
+        <ShortReasons
+          today={today}
+          itemIds={items.map(({ item }) => item.id)}
+        />
+      )}
       <FloatingAction
         label={HORIZON_WORDS.addLabel}
         icon={<CalendarClock className='h-5 w-5' aria-hidden='true' />}

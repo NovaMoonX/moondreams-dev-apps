@@ -321,9 +321,12 @@ export function buildDemands(
   carriesEarlier = false,
 ): Demand[] {
   const planned = new Set(days.map((day) => day.dayKey));
-  const skipBefore = carriesEarlier
-    ? days.reduce((first, day) => Math.min(first, day.on), Infinity)
-    : undefined;
+  const firstDrafted =
+    carriesEarlier && days.length > 0
+      ? days.reduce((first, day) => (compareDays(day, first) < 0 ? day : first))
+      : undefined;
+  const isWalked = (day: { on: number; dayKey: string }) =>
+    firstDrafted !== undefined && compareDays(day, firstDrafted) < 0;
   const moneyOf = (day: { dayKey: string; moneyCents?: Cents }) =>
     dayMoney.get(day.dayKey) ?? day.moneyCents ?? 0;
   const chronological = [...incomeDays]
@@ -360,10 +363,7 @@ export function buildDemands(
         const asks = asked(day);
         const total =
           asks.length === 1 ? asks[0] : asks.reduce((sum, ask) => sum + ask, 0);
-        const cents =
-          skipBefore !== undefined && day.on < skipBefore
-            ? 0
-            : Math.min(total, acc.room);
+        const cents = isWalked(day) ? 0 : Math.min(total, acc.room);
         acc.parts.push({
           day,
           shares: asks.length === 1 ? [cents] : splitAcrossParts(asks, cents),
@@ -412,7 +412,7 @@ export function buildDemands(
   const goalDemands = goals.flatMap((goal) => {
     const parts = getParts(goal);
     return planGoalContributions(goal, chronological, priorDays, {
-      skipBefore,
+      skipBefore: firstDrafted,
       ownDayKeys: planned,
     })
       .filter(({ day }) => planned.has(day.dayKey))
@@ -443,9 +443,7 @@ export function buildDemands(
     ...sharePercentDemands([...envelopeDemands, ...goalDemands], dayMoney),
     ...buildBillDemands(
       planned,
-      skipBefore === undefined
-        ? chronological
-        : chronological.filter((day) => day.on >= skipBefore),
+      chronological.filter((day) => !isWalked(day)),
       bills,
       horizon,
       stance,
@@ -456,6 +454,7 @@ export function buildDemands(
       horizonItems,
       horizon,
       stance,
+      firstDrafted,
     ),
   ];
   return result;
@@ -670,6 +669,46 @@ export interface BillPayment {
   /** The mark that paid it, or null while it is unpaid; a paid payment asks nothing more. */
   paid: PaidPayment | null;
 }
+
+const isAscending = (edges: readonly number[]) =>
+  edges.every((edge, index) => index === 0 || edges[index - 1] <= edge);
+
+/** Which funded entries fall in each payment's window. Each entry is placed once: filtering the whole history per payment made a long one slow to draft. */
+const toWindowReader = (
+  funded: readonly FundedDay[],
+  count: number,
+  isCarried: (entry: FundedDay) => boolean,
+  carriedEdges: readonly number[],
+  payEdges: readonly number[],
+) => {
+  if (!isAscending(carriedEdges) || !isAscending(payEdges)) {
+    return (index: number) =>
+      funded.filter((entry) => {
+        const edges = isCarried(entry) ? carriedEdges : payEdges;
+        return (
+          entry.on > (edges[index - 1] ?? -Infinity) && entry.on <= edges[index]
+        );
+      });
+  }
+  const windows = Array.from({ length: count }, (): FundedDay[] => []);
+  const firstReaching = (
+    edges: readonly number[],
+    on: number,
+    low = 0,
+    high = edges.length,
+  ): number => {
+    if (low >= high) return low;
+    const middle = (low + high) >> 1;
+    return edges[middle] >= on
+      ? firstReaching(edges, on, low, middle)
+      : firstReaching(edges, on, middle + 1, high);
+  };
+  funded.forEach((entry) => {
+    const edges = isCarried(entry) ? carriedEdges : payEdges;
+    windows[firstReaching(edges, entry.on)]?.push(entry);
+  });
+  return (index: number) => windows[index] ?? [];
+};
 
 /** The entries less `owedCents`, taken from the oldest first. */
 const lessOwed = (list: FundedDay[], owedCents: Cents): FundedDay[] =>
@@ -943,13 +982,13 @@ export function planBillPayments(
         );
         return acc;
       }, []);
-  const getWindow = (index: number) =>
-    progress.funded.filter((entry) => {
-      const edges = isCarried(entry) ? movedThrough : pays;
-      return (
-        entry.on > (edges[index - 1] ?? -Infinity) && entry.on <= edges[index]
-      );
-    });
+  const getWindow = toWindowReader(
+    progress.funded,
+    dueList.length,
+    isCarried,
+    movedThrough,
+    pays,
+  );
   // With nothing moved or paid, only the payments still shown need their money, which the lookahead asks for on every day.
   const isAsFunded = !hasMoved && paidByDue.size === 0;
   const windows = isAsFunded ? [] : dueList.map((_, index) => getWindow(index));
@@ -1104,6 +1143,13 @@ const BILL_CADENCES: Record<BillFundedBy['kind'], DraftCadence> = {
   pay: 'billPay',
 };
 
+// A walk over many days drafts each bill from the same inputs again and again.
+const billPlans = new WeakMap<
+  NonNullable<DraftBillInput['progress']>,
+  Map<string, BillPayment[]>
+>();
+const MAX_KEPT_BILL_PLANS = 512;
+
 /** What each planned day sets aside for each bill; a day demands all it is asked for when the payment falls before the next income day. */
 function buildBillDemands(
   planned: ReadonlySet<string>,
@@ -1115,10 +1161,41 @@ function buildBillDemands(
   const nextAfter = (on: number) =>
     chronological.find((day) => day.on > on)?.on ?? Infinity;
 
-  const result = bills.flatMap((bill) =>
+  const days: { key?: string } = {};
+  const getDaysKey = () =>
+    (days.key ??= chronological
+      .map((day) => `${day.dayKey}:${day.on}:${day.carriesNoShares ?? false}`)
+      .join());
+  const planOf = (bill: DraftBillInput) =>
     planBillPayments(bill, chronological, horizon, stance, {
       firstDayOn: chronological[0]?.on ?? Infinity,
-    }).flatMap((payment) =>
+    });
+  const paymentsOf = (bill: DraftBillInput) => {
+    const { progress = NO_PROGRESS, oneTimePayLineIds, ...rest } = bill;
+    // Only a long history is slow to plan from; naming the rest costs more than it saves.
+    const isQuick =
+      progress.isOneStep === true ||
+      progress.funded.length + progress.paid.length === 0;
+    if (isQuick) return planOf(bill);
+    const kept = billPlans.get(progress) ?? new Map<string, BillPayment[]>();
+    billPlans.set(progress, kept);
+    const key = JSON.stringify([
+      rest,
+      [...(oneTimePayLineIds ?? [])],
+      horizon,
+      stance,
+      getDaysKey(),
+    ]);
+    const found = kept.get(key);
+    if (found) return found;
+    const payments = planOf(bill);
+    if (kept.size >= MAX_KEPT_BILL_PLANS) kept.clear();
+    kept.set(key, payments);
+    return payments;
+  };
+
+  const result = bills.flatMap((bill) =>
+    paymentsOf(bill).flatMap((payment) =>
       payment.parts
         .filter((part) => planned.has(part.day.dayKey))
         .map((part): Demand => ({
@@ -1205,6 +1282,8 @@ export function planCostShares(
   chronological: readonly IncomeDayRef[],
   horizon: number,
   stance: Stance,
+  /** A walk's earlier pays already gave what they could (the item holds it), so only the pays from here share what is left. */
+  from?: { on: number; dayKey: string },
 ): CostSharePlan[] {
   const { rest } = item;
   if (rest.kind !== 'pays' && rest.kind !== 'onePay') return [];
@@ -1242,11 +1321,14 @@ export function planCostShares(
             ? (getPriorBeat(cost.schedule) ?? -Infinity)
             : -Infinity;
       const needCents = cover.totalCents - cover.coveredCents;
+      const isFrom = (day: IncomeDayRef) =>
+        from === undefined || compareDays(day, from) >= 0;
       const eligible =
-        picked && index === 0
+        picked && isFrom(picked) && index === 0
           ? [picked]
           : chronological.filter(
               (day) =>
+                isFrom(day) &&
                 day.on > previous &&
                 day.on <= cover.dueOn &&
                 (day.carriesNoShares !== true ||
@@ -1315,6 +1397,7 @@ function buildHorizonDemands(
   items: readonly DraftHorizonInput[],
   horizon: number,
   stance: Stance,
+  from?: { on: number; dayKey: string },
 ): Demand[] {
   const nextAfter = (on: number) =>
     chronological.find((day) => day.on > on)?.on ?? Infinity;
@@ -1365,6 +1448,7 @@ function buildHorizonDemands(
       chronological,
       horizon,
       stance,
+      from,
     ).flatMap((plan) =>
       (plan.repays
         ? [plan.repays]

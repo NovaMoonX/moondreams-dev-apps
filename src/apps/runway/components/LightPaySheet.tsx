@@ -5,6 +5,7 @@ import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 import { ChevronRight, Wallet } from 'lucide-react';
 
 import AppCheckbox from '@/components/AppCheckbox';
+import FoldedSection from '@/components/FoldedSection';
 import FormSheet from '@/components/FormSheet';
 import ModalFooterActions from '@/components/ModalFooterActions';
 import SensitiveValue, { MASK } from '@/components/SensitiveValue';
@@ -50,10 +51,11 @@ import { selectBalances } from '@apps/runway/store/selectors/billCoverSelectors'
 import {
   selectComingDays,
   selectConfirmedRecord,
-  selectDraft,
   selectResolvedPlan,
   selectStance,
 } from '@apps/runway/store/selectors/runwaySelectors';
+import { selectComingDraft } from '@apps/runway/store/selectors/lookaheadSelectors';
+
 import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import type { Cents, RecordLine } from '@apps/runway/types';
 import { isOfflineFailure } from '@apps/runway/utils/offlineText';
@@ -68,6 +70,7 @@ import {
 import {
   getRoom,
   getTotal,
+  isLightWant,
   takeForPicks,
   takeWantsThen,
   type Amounts,
@@ -77,6 +80,7 @@ import {
 const FREE_PLACE = 'free';
 const OTHERS_SHOWN = 4;
 const readPreview = createLedgerMemo<ReturnType<typeof previewLightPay>>();
+const readSetPreview = createLedgerMemo<ReturnType<typeof previewLightPay>>();
 
 interface LightPaySheetProps {
   incomeDayKey: string;
@@ -116,7 +120,7 @@ function LightPaySheet({
   const today = todayAsUtcDate();
   const freeDraw = useFreeDraw(today);
   const view = useAppSelector((state) =>
-    selectDraft(state, incomeDayKey, today),
+    selectComingDraft(state, incomeDayKey, today),
   );
   const isConfirmed = useAppSelector(
     (state) => selectConfirmedRecord(state, incomeDayKey) !== null,
@@ -205,11 +209,7 @@ function LightPaySheet({
         hasCents: line.cents,
         floor: 0,
         suggestedCents: 0,
-        isWant:
-          line.tier === 'want' &&
-          !billLineIds.has(line.lineId) &&
-          !goalIds.has(line.itemId) &&
-          !protectedIds.has(line.lineId),
+        isWant: isLightWant(line, { billLineIds, goalIds, protectedIds }),
         rank: getRank(line, protectedIds.has(line.lineId)),
         isEssential:
           billLineIds.has(line.lineId) ||
@@ -247,24 +247,34 @@ function LightPaySheet({
     return takeForPicks(places, need, picked);
   };
   const asked = getAmounts();
-  const { amounts, moved, also, freeAfterCents } = readPreview(
-    ledger,
-    [day, stance, view.fingerprint, arrivedOn, receivedCents, note, asked],
-    () =>
-      previewLightPay(store.getState(), {
-        dayId: incomeDayKey,
-        day,
-        draft,
-        names: view.items,
-        stance,
-        fingerprint: view.fingerprint,
-        arrivedOn: arrivedOn ?? today,
-        arrivedCents: receivedCents,
-        note,
-        freeId: FREE_PLACE,
-        amounts: asked,
-      }),
+  const previewWith = (read: typeof readPreview, split: Amounts) =>
+    read(
+      ledger,
+      [day, stance, view.fingerprint, arrivedOn, receivedCents, note, split],
+      () =>
+        previewLightPay(store.getState(), {
+          dayId: incomeDayKey,
+          day,
+          draft,
+          names: view.items,
+          stance,
+          fingerprint: view.fingerprint,
+          arrivedOn: arrivedOn ?? today,
+          arrivedCents: receivedCents,
+          note,
+          freeId: FREE_PLACE,
+          amounts: split,
+        }),
+    );
+  const { amounts, moved, also, freeAfterCents } = previewWith(
+    readPreview,
+    asked,
   );
+  const getFreeThen = (after: Cents) => Math.max(0, after);
+  const getSetDetail = (placeId: string, split: Amounts) =>
+    placeId === FREE_PLACE
+      ? `${LIGHT_PAY_WORDS.then} ${formatCents(getFreeThen(previewWith(readSetPreview, split).freeAfterCents))}`
+      : null;
   const pickedIds =
     picked ??
     places
@@ -281,7 +291,9 @@ function LightPaySheet({
   ];
   const chosen = places.filter((place) => chosenIds.includes(place.id));
   const others = places.filter((place) => !chosenIds.includes(place.id));
-  const shownOthers = isAllShown ? others : others.slice(0, OTHERS_SHOWN);
+  const musts = others.filter((place) => place.line?.tier === 'must');
+  const optional = others.filter((place) => !musts.includes(place));
+  const shownOthers = isAllShown ? optional : optional.slice(0, OTHERS_SHOWN);
   const isEssentialTaken = places.some(
     (place) => place.line?.tier === 'must' && (amounts[place.id] ?? 0) > 0,
   );
@@ -441,7 +453,7 @@ function LightPaySheet({
   };
 
   // Free to Spend's row: what it gives the gap, then where the save leaves it.
-  const freeAfterShown = Math.max(0, freeAfterCents);
+  const freeAfterShown = getFreeThen(freeAfterCents);
   const getPickedDetail = (place: LightPlace) =>
     place.id === FREE_PLACE ? (
       <>
@@ -590,7 +602,7 @@ function LightPaySheet({
             {getRows(chosen, true)}
           </ActionSection>
         )}
-        {others.length > 0 && (
+        {optional.length > 0 && (
           <ActionSection
             caption={
               chosen.length > 0
@@ -599,17 +611,22 @@ function LightPaySheet({
             }
           >
             {getRows(shownOthers, false)}
-            {others.length > shownOthers.length && (
+            {optional.length > shownOthers.length && (
               <Button
                 variant='tertiary'
                 size='sm'
                 className='min-h-10 w-full'
                 onClick={() => setIsAllShown(true)}
               >
-                {LIGHT_PAY_WORDS.showAll(others.length)}
+                {LIGHT_PAY_WORDS.showAll(optional.length)}
               </Button>
             )}
           </ActionSection>
+        )}
+        {musts.length > 0 && (
+          <FoldedSection label={LIGHT_PAY_WORDS.musts} count={musts.length}>
+            {getRows(musts, false)}
+          </FoldedSection>
         )}
       </>
     );
@@ -682,6 +699,7 @@ function LightPaySheet({
           need={need}
           places={places}
           initial={amounts}
+          getDetail={getSetDetail}
           onClose={() => setIsSetting(false)}
           onUse={(next) => {
             const isSuggested = places.every(

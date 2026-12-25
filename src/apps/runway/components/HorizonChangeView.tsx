@@ -184,6 +184,7 @@ function HorizonChangeView({
           onClose={requestBack}
           chips={reasonChips}
           saveLabel={saveLabel}
+          hasPreview={false}
         />
       }
     >

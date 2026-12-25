@@ -5,7 +5,6 @@ import ModalFooterActions from '@/components/ModalFooterActions';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { ActionTitle } from '@apps/runway/components/ActionSection';
 import ChoiceCard from '@apps/runway/components/ChoiceCard';
-import EffectPreview from '@apps/runway/components/EffectPreview';
 import { CHANGE_WORDS, FORM_FLOW_WORDS } from '@apps/runway/constants';
 import type { ChangeFlow } from '@apps/runway/forms/useChangeFlow';
 import { getFromWhenOptions } from '@apps/runway/utils/fromWhen';
@@ -31,11 +30,16 @@ function ChangeWhen({ flow, onClose }: ChangeWhenProps) {
     presetDayKey: flow.presetDayKey,
     today: flow.today,
     isPlanning: false,
-  }).flatMap(({ value, label }) =>
-    value === 'fromDay' || value === 'dayOnly' || value === 'now'
-      ? [{ value, title: label, body: meanings[value] }]
-      : [],
-  );
+  }).flatMap(({ value, label }) => {
+    if (value !== 'fromDay' && value !== 'dayOnly' && value !== 'now')
+      return [];
+    const replacedOn = flow.getReplacedOn({ ...flow.from, choice: value });
+    const body =
+      replacedOn.length === 0
+        ? meanings[value]
+        : `${meanings[value]}. ${CHANGE_WORDS.replacesOn(replacedOn.map(formatDateOrdinalUTC))}`;
+    return [{ value, title: label, body }];
+  });
   const chosen =
     flow.hasPickedWhen &&
     options.some((option) => option.value === flow.from.choice)
@@ -61,15 +65,8 @@ function ChangeWhen({ flow, onClose }: ChangeWhenProps) {
           />
         ))}
       </div>
-      {chosen !== null && flow.whenBlocker === null && (
-        <EffectPreview
-          isCompact
-          changeJson={flow.changeJson}
-          holds={flow.holds}
-        />
-      )}
       <ModalFooterActions
-        note={flow.whenBlocker}
+        note={flow.dateBlocker}
         cancelAction={
           <Button type='button' variant='secondary' onClick={onClose}>
             Cancel
@@ -78,7 +75,7 @@ function ChangeWhen({ flow, onClose }: ChangeWhenProps) {
         rightActions={
           <Button
             type='button'
-            disabled={flow.whenBlocker !== null}
+            disabled={flow.dateBlocker !== null}
             onClick={() => flow.setStep('reason')}
           >
             {FORM_FLOW_WORDS.next}

@@ -105,6 +105,7 @@ interface OutcomeInput {
   proposedLines: readonly RecordLine[];
   freeName: string;
   billIds: ReadonlySet<string>;
+  shortCents: Cents;
 }
 
 /** How a confirmed pay ended up, read from its records: short, light and what made up for it, or all set. */
@@ -116,11 +117,8 @@ export function getDayOutcome({
   proposedLines,
   freeName,
   billIds,
+  shortCents,
 }: OutcomeInput): DayOutcome {
-  // A Want or Should trimmed to fit a light pay is how it was covered, not a shortfall.
-  const shortCents = lines
-    .filter((line) => line.tier === 'must' || billIds.has(line.itemId))
-    .reduce((sum, line) => sum + line.shortBy, 0);
   if (shortCents > 0) return { kind: 'short', cents: shortCents };
   const light = (expectedCents ?? arrivedCents) - arrivedCents;
   if (light > 0) {

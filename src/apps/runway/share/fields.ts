@@ -1,6 +1,7 @@
 import type { ShareDecision } from '@/lib/connections/fieldDecisions';
 import type {
   PlanSealedFields,
+  Hourly,
   MoneyRoute,
   RefillMark,
   HoldsPromptChoice,
@@ -20,6 +21,7 @@ import type {
   PayLineSealed,
   Pairing,
   DayOverrideSealed,
+  DayPlanEdit,
   MoveNotesSealed,
   MoveNote,
   IncomeDayDoc,
@@ -132,6 +134,10 @@ const PLAN_SEALED_FIELDS_FIELDS = {
   setup: 'notUseful',
   closedCards: 'notUseful',
   seenHomeSections: 'notUseful',
+  askSeenAt: 'notUseful',
+  recapOffAt: 'notUseful',
+  recapSeenOn: 'notUseful',
+  recapSnapshots: 'notUseful',
   paydaySteps: 'notUseful',
 } satisfies Record<keyof PlanSealedFields, ShareDecision>;
 
@@ -262,7 +268,15 @@ const PAY_LINE_SEALED_FIELDS = {
   accountId: 'never',
   pairings: 'never',
   isKeptFree: 'never',
+  hourly: 'never',
 } satisfies Record<keyof PayLineSealed, ShareDecision>;
+
+const HOURLY_FIELDS = {
+  rateCents: 'never',
+  minutesLow: 'never',
+  minutesHigh: 'never',
+  keepPercent: 'never',
+} satisfies Record<keyof Hourly, ShareDecision>;
 
 const PAIRING_FIELDS = {
   targetItemId: 'notUseful',
@@ -270,10 +284,20 @@ const PAIRING_FIELDS = {
   topUpFromAnySource: 'notUseful',
 } satisfies Record<keyof Pairing, ShareDecision>;
 
+const DAY_PLAN_EDIT_FIELDS = {
+  changeId: 'never',
+  itemId: 'never',
+  before: 'never',
+  after: 'never',
+  isBeforeOwn: 'never',
+  isAfterOwn: 'never',
+} satisfies Record<keyof DayPlanEdit, ShareDecision>;
+
 const DAY_OVERRIDE_SEALED_FIELDS = {
   pairings: 'notUseful',
   holdResolutions: 'notUseful',
   payloads: 'notUseful',
+  planEdits: 'never',
   billCents: 'never',
   horizonCents: 'never',
 } satisfies Record<keyof DayOverrideSealed, ShareDecision>;
@@ -1133,8 +1157,10 @@ export const SHARE_FIELDS = {
   Schedule: SCHEDULE_FIELDS,
   SourceSealed: SOURCE_SEALED_FIELDS,
   PayLineSealed: PAY_LINE_SEALED_FIELDS,
+  Hourly: HOURLY_FIELDS,
   Pairing: PAIRING_FIELDS,
   DayOverrideSealed: DAY_OVERRIDE_SEALED_FIELDS,
+  DayPlanEdit: DAY_PLAN_EDIT_FIELDS,
   MoveNotesSealed: MOVE_NOTES_SEALED_FIELDS,
   MoveNote: MOVE_NOTE_FIELDS,
   IncomeDayDoc: INCOME_DAY_DOC_FIELDS,

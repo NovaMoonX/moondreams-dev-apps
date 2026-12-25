@@ -24,6 +24,7 @@ import { getPaidMoveId, getUndoMoveId } from '@apps/runway/engine/progress';
 import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
 import { sealJson } from '@apps/runway/security';
 import { selectOpenDay } from '@apps/runway/store/selectors/runwaySelectors';
+import { getHandTicks, getRestoredTicks } from '@apps/runway/utils/handTicks';
 import {
   getLedgerMark,
   markLedgerWrite,
@@ -260,45 +261,6 @@ export interface DayTickLines {
   lineIds: readonly string[];
   stood: DayTickLists;
 }
-
-/** The three lists after `lineIds` are ticked or unticked by hand. */
-const getHandTicks = (
-  lists: DayTickLists,
-  lineIds: readonly string[],
-  isDone: boolean,
-) => {
-  const chosen = new Set(lineIds);
-  const add = (ids: readonly string[]) =>
-    Array.from(new Set([...ids, ...lineIds]));
-  const drop = (ids: readonly string[]) => ids.filter((id) => !chosen.has(id));
-  return {
-    doneLineIds: isDone ? add(lists.doneLineIds) : drop(lists.doneLineIds),
-    handDoneLineIds: isDone
-      ? add(lists.handDoneLineIds)
-      : drop(lists.handDoneLineIds),
-    handUndoneLineIds: isDone
-      ? drop(lists.handUndoneLineIds)
-      : add(lists.handUndoneLineIds),
-  };
-};
-
-/** The three lists with `lineIds` put back in or out of each as `stood` had them. */
-const getRestoredTicks = (
-  lists: DayTickLists,
-  lineIds: readonly string[],
-  stood: DayTickLists,
-) => {
-  const chosen = new Set(lineIds);
-  const restore = (key: keyof DayTickLists) => [
-    ...lists[key].filter((id) => !chosen.has(id)),
-    ...stood[key].filter((id) => chosen.has(id)),
-  ];
-  return {
-    doneLineIds: restore('doneLineIds'),
-    handDoneLineIds: restore('handDoneLineIds'),
-    handUndoneLineIds: restore('handUndoneLineIds'),
-  };
-};
 
 // The day is read and its lists written whole, rather than with `arrayUnion`, so the change can be shown before the server answers.
 const readTickLists = async (
@@ -544,6 +506,32 @@ async function sealMoveNotes(
   };
 }
 
+const dayQueues = new Map<string, Promise<unknown>>();
+
+// Sealing can wait on the key, so without this a later tap's write overtakes an earlier one's.
+const inDayOrder = <T>(
+  uid: string,
+  dayId: string,
+  step: () => Promise<T>,
+): Promise<T> => {
+  const key = `${uid}/${dayId}`;
+  const result = (dayQueues.get(key) ?? Promise.resolve()).then(step);
+  dayQueues.set(
+    key,
+    result.catch(() => undefined),
+  );
+  return result;
+};
+
+const readShownTicks = (dayId: string) => {
+  const day = selectOpenDay(store.getState(), dayId);
+  return {
+    doneLineIds: day?.doneLineIds ?? [],
+    handDoneLineIds: day?.handDoneLineIds ?? [],
+    handUndoneLineIds: day?.handUndoneLineIds ?? [],
+  };
+};
+
 /** Ticks or unticks lines on a confirmed day's checklist by hand, sealing a note of what each ticked move was alongside. Field-scoped, so another device's tick is never overwritten. */
 export async function setLinesDone(
   uid: string,
@@ -557,27 +545,42 @@ export async function setLinesDone(
   if (isDone && next.doneLineIds.length > MAX_DONE_LINE_IDS) {
     throw new Error('This checklist is full. Untick an item first.');
   }
-  const sealedNotes = await sealMoveNotes(uid, dayId, lineIds, isDone, notes);
-  const knownNotes = selectOpenDay(store.getState(), dayId)?.moveNotes;
-  store.dispatch(
-    patchHeld({
-      kind: 'days',
-      id: dayId,
-      fields: {
-        ...next,
-        ...(sealedNotes ? { moveNotes: sealedNotes.notes } : {}),
-      },
-    }),
+  // The server's answer is wrapped, so the next step in the day's queue doesn't wait for it.
+  const { sent, sealedNotes, knownNotes } = await inDayOrder(
+    uid,
+    dayId,
+    async () => {
+      const sealedNotes = await sealMoveNotes(
+        uid,
+        dayId,
+        lineIds,
+        isDone,
+        notes,
+      );
+      const knownNotes = selectOpenDay(store.getState(), dayId)?.moveNotes;
+      store.dispatch(
+        patchHeld({
+          kind: 'days',
+          id: dayId,
+          fields: {
+            ...getHandTicks(readShownTicks(dayId), lineIds, isDone),
+            ...(sealedNotes ? { moveNotes: sealedNotes.notes } : {}),
+          },
+        }),
+      );
+      const add = arrayUnion(...lineIds);
+      const drop = arrayRemove(...lineIds);
+      const sent = updateDoc(dayRef(uid, dayId), {
+        doneLineIds: isDone ? add : drop,
+        handDoneLineIds: isDone ? add : drop,
+        handUndoneLineIds: isDone ? drop : add,
+        ...(sealedNotes ? { moveNotes: sealedNotes.sealed } : {}),
+      });
+      return { sent, sealedNotes, knownNotes };
+    },
   );
-  const add = arrayUnion(...lineIds);
-  const drop = arrayRemove(...lineIds);
   try {
-    await updateDoc(doc(db, 'apps', 'runway', 'plans', uid, 'days', dayId), {
-      doneLineIds: isDone ? add : drop,
-      handDoneLineIds: isDone ? add : drop,
-      handUndoneLineIds: isDone ? drop : add,
-      ...(sealedNotes ? { moveNotes: sealedNotes.sealed } : {}),
-    });
+    await sent;
   } catch (error) {
     const shown = store
       .getState()
@@ -595,6 +598,61 @@ export async function setLinesDone(
         }),
       );
     }
+    throw error;
+  }
+}
+
+/** Takes back one line's hand tick, leaving it in each list only where `stood` had it, so it can still tick itself. */
+export async function restoreLineTick(
+  uid: string,
+  dayId: string,
+  lineId: string,
+  stood: DayTickLists,
+): Promise<void> {
+  const { sent, shown, knownNotes } = await inDayOrder(uid, dayId, async () => {
+    const sealedNotes = await sealMoveNotes(
+      uid,
+      dayId,
+      [lineId],
+      false,
+      undefined,
+    );
+    const knownNotes = selectOpenDay(store.getState(), dayId)?.moveNotes;
+    const shown = readShownTicks(dayId);
+    store.dispatch(
+      patchHeld({
+        kind: 'days',
+        id: dayId,
+        fields: {
+          ...getRestoredTicks(shown, [lineId], stood),
+          ...(sealedNotes ? { moveNotes: sealedNotes.notes } : {}),
+        },
+      }),
+    );
+    const restore = (key: keyof DayTickLists) =>
+      stood[key].includes(lineId) ? arrayUnion(lineId) : arrayRemove(lineId);
+    // Not a transaction: it must queue behind a tick still waiting to send.
+    const sent = updateDoc(dayRef(uid, dayId), {
+      doneLineIds: restore('doneLineIds'),
+      handDoneLineIds: restore('handDoneLineIds'),
+      handUndoneLineIds: restore('handUndoneLineIds'),
+      ...(sealedNotes ? { moveNotes: sealedNotes.sealed } : {}),
+    });
+    return { sent, shown, knownNotes };
+  });
+  try {
+    await sent;
+  } catch (error) {
+    store.dispatch(
+      patchHeld({
+        kind: 'days',
+        id: dayId,
+        fields: {
+          ...shown,
+          ...(knownNotes ? { moveNotes: knownNotes } : {}),
+        },
+      }),
+    );
     throw error;
   }
 }

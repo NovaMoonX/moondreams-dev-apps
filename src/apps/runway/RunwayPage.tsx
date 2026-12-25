@@ -6,6 +6,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  useSyncExternalStore,
 } from 'react';
 import { History, Loader, LockKeyhole, Settings, WifiOff } from 'lucide-react';
 
@@ -39,6 +40,14 @@ import {
   pruneDoneForYou,
   setDoneForYouSeen,
 } from '@apps/runway/store/actions/doneForYouActions';
+import { clearAskVisit } from '@apps/runway/ask/visit';
+import AskButton from '@apps/runway/components/ask/AskButton';
+import RecapHost from '@apps/runway/components/recap/RecapHost';
+import {
+  readRecapStatus,
+  setRecapStatus,
+  subscribeRecapStatus,
+} from '@apps/runway/recap/status';
 import PriorityDial from '@apps/runway/components/PriorityDial';
 import RunwayBottomNav from '@apps/runway/components/RunwayBottomNav';
 import IncomeDayScreen from '@apps/runway/screens/days/IncomeDayScreen';
@@ -46,6 +55,7 @@ import DaysScreen from '@apps/runway/screens/days/DaysScreen';
 import AccountMovesScreen from '@apps/runway/screens/spend/AccountMovesScreen';
 import RulesScreen from '@apps/runway/screens/spend/RulesScreen';
 import NeedsHomeScreen from '@apps/runway/screens/spend/NeedsHomeScreen';
+import FindRoomScreen from '@apps/runway/screens/home/FindRoomScreen';
 import FreeToSpendScreen from '@apps/runway/screens/home/FreeToSpendScreen';
 import SetupFlow from '@apps/runway/screens/start/SetupFlow';
 import SharedReceiptScreen from '@apps/runway/screens/spend/SharedReceiptScreen';
@@ -202,12 +212,13 @@ function RunwayTabs({
 
   return (
     <div className='page pb-28'>
-      <div className='mx-auto max-w-4xl space-y-4 py-6'>
+      <div className='mx-auto max-w-4xl space-y-4 py-6 [@media(max-height:599px)]:py-1'>
         <div className='flex h-10 items-center justify-between gap-3'>
           <h1 className='text-2xl font-semibold'>
             {RUNWAY_TAB_LABELS[activeTab]}
           </h1>
           <div className='flex shrink-0 items-center gap-3'>
+            <AskButton screen={activeTab} />
             {activeTab === 'plan' && <PriorityDial />}
             {hasFigures && <ValuesEyeButton />}
             <HeaderIconButton
@@ -413,6 +424,8 @@ function RunwayContent() {
     () => () => {
       tabScrolls.clear();
       setOpenItemRequest(null);
+      clearAskVisit();
+      setRecapStatus('pending');
     },
     [],
   );
@@ -446,14 +459,21 @@ function RunwayContent() {
       console.error('Done for you was not marked seen', error),
     );
   };
+  // What the app sorted is said by the morning recap when it opens, so the toast waits for it.
+  const recapStatus = useSyncExternalStore(
+    subscribeRecapStatus,
+    readRecapStatus,
+  );
+  const toastedKey = `runway.doneForYouToasted.${user?.uid ?? ''}`;
   useDoneForYouToast({
     items: doneForYou.items,
     isReady:
+      recapStatus === 'done' &&
       user !== null &&
       keyStatus === 'ready' &&
       isPlanLoaded &&
       doneForYou.isReady,
-    storageKey: `runway.doneForYouToasted.${user?.uid ?? ''}`,
+    storageKey: toastedKey,
     buildTitle: DONE_FOR_YOU_WORDS.summary,
     viewLabel: DONE_FOR_YOU_WORDS.view,
     onView: openDoneForYou,
@@ -470,11 +490,29 @@ function RunwayContent() {
     setAttempt((current) => current + 1);
   };
 
+  const isSettingsShown = moreEntry === 'settings';
+  const settingsScroll = useRef(0);
+  useLayoutEffect(() => {
+    if (!isSettingsShown) return;
+    window.scrollTo(0, settingsScroll.current);
+    const keep = () => {
+      settingsScroll.current = window.scrollY;
+    };
+    window.addEventListener('scroll', keep, { passive: true });
+    return () => window.removeEventListener('scroll', keep);
+  }, [isSettingsShown]);
+  useEffect(() => {
+    if (!isSettingsShown && !isUnderSettings) settingsScroll.current = 0;
+  }, [isSettingsShown, isUnderSettings]);
+
+  // Hidden rather than unmounted under a page it opened: its own Back entry stays, and it shows again where it was.
   const settings = (
-    <SettingsScreen
-      onClose={closeMoreEntry}
-      onOpenDoneForYou={openDoneForYou}
-    />
+    <div className={isUnderSettings ? 'hidden' : undefined}>
+      <SettingsScreen
+        onClose={closeMoreEntry}
+        onOpenDoneForYou={openDoneForYou}
+      />
+    </div>
   );
   const closeEntry = isUnderSettings ? backToSettings : closeMoreEntry;
 
@@ -615,6 +653,14 @@ function RunwayContent() {
       return (
         <div>
           <FreeToSpendScreen onClose={closeView} />
+        </div>
+      );
+    }
+
+    if (view === 'findRoom') {
+      return (
+        <div>
+          <FindRoomScreen onClose={closeView} />
         </div>
       );
     }
@@ -777,9 +823,29 @@ function RunwayContent() {
         renderText={(text) => <MaskedText>{text}</MaskedText>}
         titleTrailing={<ValuesEyeButton />}
       />
-      {doneForYou.coverId !== null && (
+      {doneForYou.coverId !== null && recapStatus !== 'open' && (
         <RuleOverCover purchaseId={doneForYou.coverId} onClose={closeCover} />
       )}
+      {user !== null &&
+        keyStatus === 'ready' &&
+        isPlanLoaded &&
+        isPlanItemsLoaded &&
+        setupState === 'ready' &&
+        !isInSetup && (
+          <RecapHost
+            key={user.uid}
+            isClear={
+              view === null &&
+              moreEntry === null &&
+              openDayKey === null &&
+              sharedId === null &&
+              !isRoutesOpen &&
+              !isDoneForYouOpen
+            }
+            toastedKey={toastedKey}
+            onOpenDoneForYou={openDoneForYou}
+          />
+        )}
     </>
   );
 }

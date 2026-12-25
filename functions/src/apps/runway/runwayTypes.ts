@@ -88,8 +88,24 @@ export interface PlanSealedFields {
   closedCards: ClosedCard[] | null;
   /** Home sections whose content the person has been shown, so only content that appears later is new. Null until first recorded; a plan sealed before it existed lacks the key. */
   seenHomeSections: HomeSectionId[] | null;
+  // A plan sealed before these four existed lacks their keys.
+  askSeenAt: number | null;
+  recapOffAt: number | null;
+  recapSeenOn: DateOnly | null;
+  recapSnapshots: RecapSnapshot[] | null;
   /** How far the person got through each income day's three steps. Null until one is started; a plan sealed before it existed lacks the key. */
   paydaySteps: PaydayProgress[] | null;
+}
+
+export interface RecapSnapshot {
+  on: DateOnly;
+  takenAt: number;
+  freeCents: Cents | null;
+  allCents: Cents | null;
+  balances: Record<string, Cents>;
+  overIds: string[];
+  /** `billId:dueOn` of each payment marked paid. */
+  paidKeys: string[];
 }
 
 export interface PaydayProgress {
@@ -300,6 +316,15 @@ export interface SourceSealed {
   pairings: Pairing[];
 }
 
+/** A pay worked out from a rate and a week's hours, held as minutes; the pay's amount is derived from it. */
+export interface Hourly {
+  rateCents: Cents;
+  minutesLow: number;
+  minutesHigh: number;
+  /** The share of gross pay that reaches the bank, in whole percent. */
+  keepPercent: number;
+}
+
 export interface PayLineSealed {
   name: string;
   schedule: Schedule;
@@ -313,6 +338,8 @@ export interface PayLineSealed {
   pairings: Pairing[];
   /** A one-time pay kept free of the plan's shares: only what it pays first comes out of it; a version written before it existed has none. */
   isKeptFree: boolean | null;
+  /** The hours `amount` was worked out from; null for a typed amount, and on a version written before it existed. */
+  hourly: Hourly | null;
 }
 
 /** What a funding line asks for: money, basis points of the day's money, or what the pool then holds. */
@@ -335,11 +362,24 @@ export type HoldChoice = (typeof HOLD_CHOICES)[number];
 export type DayStatus = (typeof DAY_STATUSES)[number];
 export type GoalState = (typeof GOAL_STATES)[number];
 
+/** One change's part in a day's own payload; `before` and `after` are what the day worked out to. */
+export interface DayPlanEdit {
+  changeId: string;
+  itemId: string;
+  before: EnvelopeSealed | GoalSealed;
+  after: EnvelopeSealed | GoalSealed;
+  /** Whether the day held a payload of its own on each side; without one it follows the plan. */
+  isBeforeOwn: boolean;
+  isAfterOwn: boolean;
+}
+
 /** What the person changed for one income day. `pairings` null means the pay line's set applies. */
 export interface DayOverrideSealed {
   pairings: Pairing[] | null;
   /** The choice for a short pairing, by the target's item id. */
   holdResolutions: Record<string, HoldChoice>;
+  /** What changes from a day on took on this day, oldest first, so cancelling one removes only its own part. */
+  planEdits?: DayPlanEdit[] | null;
   /** An envelope's or goal's whole payload for this income day only, by item id; a day written before it existed has none. */
   payloads: Record<string, EnvelopeSealed | GoalSealed>;
   /** What this income day puts toward a bill's payment, by bill id; a day written before it existed has none. */

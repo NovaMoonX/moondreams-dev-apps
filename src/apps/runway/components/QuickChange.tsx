@@ -28,6 +28,8 @@ interface QuickChangeProps {
   onBack: () => void;
   /** Giving an undated item its first date: just the question, no door to the rest. */
   isFirstDate?: boolean;
+  /** The question draws its own fields, not one large figure, so a short screen does not resize them. */
+  isPlainQuestion?: boolean;
   /** What the change does, drawn between the question and the door to the rest. */
   children?: ReactNode;
 }
@@ -43,6 +45,7 @@ function QuickChange({
   onAll,
   onBack,
   isFirstDate = false,
+  isPlainQuestion = false,
 }: QuickChangeProps) {
   const { isHidden, toggle } = useValuesHidden();
   const isMoney = MONEY_STEPS.includes(step.id);
@@ -103,7 +106,13 @@ function QuickChange({
           <Eye className='text-muted-foreground h-5 w-5' aria-hidden='true' />
         </Button>
       ) : (
-        <div className='[@media(max-height:419px)]:[&_button]:hidden [@media(max-height:419px)]:[&_input]:text-2xl [@media(max-height:419px)]:[&_label]:text-2xl [@media(max-height:599px)]:[&_p:first-child]:hidden [@media(min-height:420px)_and_(max-height:599px)]:[&_input]:text-3xl [@media(min-height:420px)_and_(max-height:599px)]:[&_label]:text-3xl'>
+        <div
+          className={
+            isPlainQuestion
+              ? undefined
+              : '[@media(max-height:419px)]:[&_button]:hidden [@media(max-height:419px)]:[&_input]:text-2xl [@media(max-height:419px)]:[&_label]:text-2xl [@media(max-height:599px)]:[&_p:first-child]:hidden [@media(min-height:420px)_and_(max-height:599px)]:[&_input]:text-3xl [@media(min-height:420px)_and_(max-height:599px)]:[&_label]:text-3xl'
+          }
+        >
           {step.render({ moveOn: () => undefined })}
         </div>
       )}

@@ -6,7 +6,11 @@ import { MultiPillGroup, PillGroup } from '@/components/PillGroup';
 import SkipQuestionButton from '@/components/SkipQuestionButton';
 import type { QuestionStep } from '@/hooks/useQuestionFlow';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
-import { parseMoneyToCents, parsePercentToBps } from '@/utils/moneyUtils';
+import {
+  parseMoneyToCents,
+  parsePercentToBps,
+  formatCentsShort,
+} from '@/utils/moneyUtils';
 import {
   CALENDAR_PERIODS,
   CALENDAR_PERIOD_LABELS,
@@ -258,12 +262,16 @@ export function describeFormAmount(
 ) {
   if (amount === null) return '';
   if (data.often === 'none') return '';
+  const words =
+    amount.kind === 'exact'
+      ? formatCentsShort(amount.cents)
+      : describeAmount(amount);
   if (isCalendar(data.often)) {
-    return `${describeAmount(amount)} ${CALENDAR_PERIOD_UNITS[data.often]}`;
+    return `${words} ${CALENDAR_PERIOD_UNITS[data.often]}`;
   }
   if (amount.kind === 'rest') return HOW_OFTEN_WORDS.restTitle;
-  if (amount.kind === 'exact') return `${describeAmount(amount)} each pay`;
-  return describeAmount(amount);
+  if (amount.kind === 'exact') return `${words} each pay`;
+  return words;
 }
 
 interface FundingStepsArgs {
@@ -505,7 +513,7 @@ export function buildFundingSteps({
     isAnswered: amount !== null,
     blocker:
       data.amount.trim() === '' && data.mode !== 'rest'
-        ? null
+        ? FORM_FLOW_WORDS.needsAmount
         : data.mode === 'percent' && isPaycheck
           ? FORM_FLOW_WORDS.badPercent
           : FORM_FLOW_WORDS.badAmount,

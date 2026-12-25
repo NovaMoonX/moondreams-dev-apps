@@ -1,3 +1,6 @@
+import { toAddedChange } from '@apps/runway/store/selectors/previewSelectors';
+import { generateUuid } from '@/utils/idUtils';
+import EffectPreview from '@apps/runway/components/EffectPreview';
 import { useMemo, useState } from 'react';
 
 import EmojiField from '@/components/EmojiField';
@@ -25,6 +28,7 @@ import {
 import { useAuth } from '@/hooks/useAuth';
 import { clearFormDraft } from '@lib/app/formDrafts';
 import { store, useAppSelector } from '@/store';
+import { useLiveEmojiResolver } from '@apps/runway/hooks/useItemEmoji';
 import { getEventLink } from '@apps/runway/utils/eventLink';
 import { getOpenQuickPicks } from '@apps/runway/utils/quickPicks';
 import AddHereDoor from '@apps/runway/components/AddHereDoor';
@@ -40,6 +44,7 @@ import {
   centsToInputValue,
   formatCents,
   parseMoneyToCents,
+  formatCentsShort,
 } from '@/utils/moneyUtils';
 import PriorityMark from '@apps/runway/components/PriorityMark';
 import {
@@ -49,6 +54,7 @@ import {
   QUICK_PICK_COUNT,
   QUICK_PICK_FILLER_WORDS,
   FORM_DRAFT_PREFIX,
+  EDIT_PAGE_WORDS,
   FORM_FLOW_WORDS,
   HOLDS_PROMPT_WORDS,
   MAX_EMOJI_LENGTH,
@@ -92,8 +98,27 @@ import ChangeSteps from '@apps/runway/components/ChangeSteps';
 import ChangeReason from '@apps/runway/components/ChangeReason';
 import BackLink from '@/components/BackLink';
 import QuickChange from '@apps/runway/components/QuickChange';
+import type {
+  FormSubpage,
+  RenderFormPage,
+} from '@apps/runway/forms/edit/EditPageParts';
+import { EditShell } from '@apps/runway/forms/edit/EditPageParts';
+import { useKeptInDraft } from '@apps/runway/forms/edit/useKeptInDraft';
 import ChangeSection from '@apps/runway/components/ChangeSection';
 import { ChangeFlowContext } from '@apps/runway/forms/changeFlowContext';
+import {
+  useChangeStart,
+  useDayEditing,
+  useFollowingData,
+  usePayloadOn,
+} from '@apps/runway/forms/useStartFields';
+import {
+  DATA_GROUPS,
+  getPayloadKeys,
+  holdUntouched,
+  withFields,
+} from '@apps/runway/utils/startFields';
+import { getStartOn } from '@apps/runway/utils/fromWhen';
 import { useChangeFlow } from '@apps/runway/forms/useChangeFlow';
 import {
   NEW_GROUP_ID,
@@ -199,13 +224,13 @@ const describeRefillAnswer = (
   maxCents: number | null,
 ) => {
   if (refillBelow === null) return FORM_FLOW_WORDS.refillRightAway;
-  if (refillBelow.kind === 'cents') return formatCents(refillBelow.cents);
+  if (refillBelow.kind === 'cents') return formatCentsShort(refillBelow.cents);
   const cents = getRefillBelowCents(maxCents, refillBelow);
   return cents === null
     ? FORM_FLOW_WORDS.refillPercentSummary(refillBelow.percent)
     : FORM_FLOW_WORDS.refillPercentAmount(
         refillBelow.percent,
-        formatCents(cents),
+        formatCentsShort(cents),
       );
 };
 
@@ -223,6 +248,8 @@ const parseEnvelopeDraft = (stored: unknown) =>
   readKeptWithChange(stored, parseEnvelopeDraftFields);
 
 interface EnvelopeFormProps {
+  page?: RenderFormPage;
+  subpage?: FormSubpage;
   isOpen: boolean;
   onClose: () => void;
   /** Where Cancel and Discard go, when that is not where a save goes (back to the sheet the form came from). */
@@ -345,7 +372,7 @@ function EnvelopeFormBody({
   onClose,
   onCancel,
   title,
-  editing,
+  editing: saved,
   startFunding,
   presetDayKey,
   presetEventId,
@@ -353,10 +380,13 @@ function EnvelopeFormBody({
   startsOn,
   eventId,
   openStep = null,
+  page,
+  subpage,
   draft,
   presetGroupId,
   preset,
 }: EnvelopeFormProps & StartOverProps) {
+  const { editing, own: dayOwn } = useDayEditing(saved, presetDayKey);
   const { user } = useAuth();
   const today = todayAsUtcDate();
   const comingDays = useAppSelector((state) => selectComingDays(state, today));
@@ -426,12 +456,32 @@ function EnvelopeFormBody({
     base: draftBase,
     parse: parseEnvelopeDraft,
   });
-  const [formData, setFormData] = useState<EnvelopeFormData>(
-    kept.restored?.formData ?? startData,
+  const start = useChangeStart(kept.restored?.from, planAhead);
+  const inForce = usePayloadOn(
+    editing?.itemId,
+    editing?.payload ?? EMPTY_ENVELOPE,
+    getStartOn(start.from, {
+      today,
+      days: comingDays,
+      presetDayKey: presetDayKey ?? null,
+      hasPickedWhen: start.hasPickedWhen,
+    }),
+    dayOwn,
   );
+  const inForceData = editing ? getEditingData(inForce) : startData;
+  const [formData, setFormData, typedData, typed] =
+    useFollowingData<EnvelopeFormData>({
+      restored: kept.restored?.formData,
+      startData,
+      inForce: inForceData,
+      groups: DATA_GROUPS.envelope,
+      typedFromStart: [!!startFunding],
+    });
   const [error, setError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const { addToast } = useToast();
+  const getLiveEmoji = useLiveEmojiResolver();
+  const Shell = page ? EditShell : FormSheet;
   const set = (patch: Partial<EnvelopeFormData>) =>
     setFormData((current) => ({ ...current, ...patch }));
 
@@ -478,6 +528,7 @@ function EnvelopeFormBody({
       summaryLabel: FORM_FLOW_WORDS.name,
       summaryValue: formData.name.trim(),
       isAnswered: formData.name.trim() !== '',
+      blocker: formData.name.trim() === '' ? FORM_FLOW_WORDS.needsName : null,
       render: () => (
         <div className='space-y-4'>
           <Input
@@ -652,7 +703,7 @@ function EnvelopeFormBody({
       title: FORM_FLOW_WORDS.maxTitle,
       summaryLabel: FORM_FLOW_WORDS.max,
       summaryValue:
-        maxCents === null ? FORM_FLOW_WORDS.noMax : formatCents(maxCents),
+        maxCents === null ? FORM_FLOW_WORDS.noMax : formatCentsShort(maxCents),
       isAnswered: true,
       isPreAnswered: true,
       render: () => (
@@ -737,7 +788,7 @@ function EnvelopeFormBody({
   const buildEnvelope = (data: EnvelopeFormData): EnvelopeSealed | null => {
     const funding = buildFundingRule(data, {
       comingDays,
-      saved: editing?.payload.funding,
+      saved: editing ? inForce.funding : undefined,
       today,
     });
     const priority = getPriority(data);
@@ -773,29 +824,61 @@ function EnvelopeFormBody({
     return result;
   };
 
-  const candidate = blocker === null ? buildEnvelope(formData) : null;
+  const current = editing
+    ? withFields(editing.payload, inForce, getPayloadKeys('envelope'))
+    : EMPTY_ENVELOPE;
+  const built = blocker === null ? buildEnvelope(formData) : null;
+  const candidate =
+    built && editing ? holdUntouched('envelope', built, current, typed) : built;
+  const [addedId] = useState(() => generateUuid());
+  const addedJson =
+    !editing && !draft && candidate
+      ? toAddedChange(
+          addedId,
+          'envelope',
+          candidate,
+          startsOn ?? today,
+          today,
+          0,
+        )
+      : null;
+  const keptIn = useKeptInDraft(
+    editing?.itemId ?? '',
+    formData.name.trim(),
+    kept.restored?.keptInPick,
+  );
   const flow = useChangeFlow({
     itemId: editing?.itemId ?? '',
     kind: 'envelope',
-    current: editing?.payload ?? EMPTY_ENVELOPE,
+    current,
     candidate,
     presetDayKey,
     presetEventId,
     planAhead,
     newGroup: resolveGroup(formData).newGroup,
-    onDone: onClose,
+    onDone: () => {
+      void keptIn.save();
+      onClose();
+    },
     initialNote: kept.restored?.note,
     initialFrom: kept.restored?.from,
+    start,
   });
   const editBlocker = flow.getBlocker(blocker);
   const isChangeDirty =
     flow.note.trim() !== '' ||
     JSON.stringify(flow.from) !== JSON.stringify(flow.initialFrom);
-  const isDirty =
-    JSON.stringify(formData) !== JSON.stringify(startData) || isChangeDirty;
+  const isFormDirty =
+    JSON.stringify(typedData) !== JSON.stringify(startData) || isChangeDirty;
+  const isDirty = isFormDirty || (!!page && keptIn.isDirty);
   const keptValue = useMemo(
-    () => ({ formData, note: flow.note, from: flow.from }),
-    [formData, flow.note, flow.from],
+    () => ({
+      formData: typedData,
+      note: flow.note,
+      from: flow.from,
+      keptInPick: keptIn.picked,
+    }),
+    [typedData, flow.note, flow.from, keptIn.picked],
   );
   useKeepFormDraft({
     isRestored: kept.restored !== null,
@@ -803,7 +886,9 @@ function EnvelopeFormBody({
     base: draftBase,
     value: keptValue,
     isDirty:
-      JSON.stringify(formData) !== JSON.stringify(startData) || isChangeDirty,
+      JSON.stringify(typedData) !== JSON.stringify(startData) ||
+      isChangeDirty ||
+      keptIn.isDirty,
   });
   const startOver = () => {
     if (user && draftKey) clearFormDraft(user.uid, draftKey);
@@ -819,10 +904,11 @@ function EnvelopeFormBody({
   });
   const quickStep = steps.find((step) => step.id === openStep) ?? null;
   const isQuick = !!editing && openStep !== null;
-  const isAsking = !questions.hasReviewed;
+  const isAsking = !page && !questions.hasReviewed;
   const changeSection =
     editing && questions.hasReviewed ? <ChangeSection isIdleShown /> : null;
-  const shownBlocker = editing ? editBlocker : blocker;
+  const isKeptInOnly = !!page && !isFormDirty && keptIn.isDirty;
+  const shownBlocker = isKeptInOnly ? null : editing ? editBlocker : blocker;
 
   const handleSubmit = async () => {
     const envelope = buildEnvelope(formData);
@@ -833,6 +919,10 @@ function EnvelopeFormBody({
       return;
     }
     if (!user) return;
+    if (!navigator.onLine) {
+      setError(CHANGE_WORDS.addOffline);
+      return;
+    }
 
     setError(null);
     setIsSaving(true);
@@ -895,10 +985,17 @@ function EnvelopeFormBody({
   };
 
   return (
-    <FormSheet
+    <Shell
       isOpen={isOpen}
-      onClose={requestClose}
-      title={editing ? formData.name.trim() || title : title}
+      onClose={subpage?.onBack ?? requestClose}
+      title={
+        subpage?.title ??
+        (page
+          ? EDIT_PAGE_WORDS.title(formData.name.trim() || title)
+          : editing
+            ? formData.name.trim() || title
+            : title)
+      }
       actions={<ValuesEyeButton />}
     >
       <ChangeSteps
@@ -913,7 +1010,33 @@ function EnvelopeFormBody({
                 onDismiss={kept.hideNotice}
               />
             )}
-            {isQuick && quickStep ? (
+            {page ? (
+              page({
+                changes: isFormDirty && !subpage ? changeSection : null,
+                steps: questions.steps,
+                name: formData.name.trim() || title,
+                emoji: formData.emoji,
+                fallbackEmoji: getLiveEmoji(
+                  null,
+                  formData.group.choice || null,
+                ),
+                onEmoji: (emoji) => set({ emoji }),
+                isDirty: isFormDirty,
+                onName: (name) => set({ name }),
+                priority: {
+                  value: getPriority(formData),
+                  onChange: (priority) => {
+                    setIsPriorityChosen(true);
+                    set({ priority });
+                  },
+                },
+                keptIn,
+                limit: {
+                  isSet: formData.max.trim() !== '',
+                  onClear: () => set({ max: '' }),
+                },
+              })
+            ) : isQuick && quickStep ? (
               <QuickChange
                 step={quickStep}
                 flow={questions}
@@ -932,62 +1055,80 @@ function EnvelopeFormBody({
                 <QuestionFlow flow={questions} />
               </>
             )}
-            {!(isQuick && quickStep) && changeSection}
-            <ModalFooterActions
-              note={
-                error ??
-                flow.error ??
-                maskNote(isAsking ? questions.blocker : shownBlocker) ??
-                flow.warningHint
-              }
-              cancelAction={
-                <Button
-                  type='button'
-                  variant='secondary'
-                  onClick={requestClose}
-                  disabled={isSaving}
-                >
-                  Cancel
-                </Button>
-              }
-              rightActions={
-                isAsking ? (
-                  <Button
-                    type='button'
-                    disabled={!questions.open?.isAnswered}
-                    onClick={questions.advance}
-                  >
-                    {FORM_FLOW_WORDS.next}
-                  </Button>
-                ) : (
-                  <Button
-                    type='button'
-                    loading={isSaving}
-                    disabled={isSaving || shownBlocker !== null}
-                    onClick={() => {
-                      if (editing) {
-                        if (flow.isMoneyless) void flow.save(null);
-                        else flow.setStep('reason');
-                        return;
-                      }
-                      void handleSubmit();
-                    }}
-                  >
-                    {editing
-                      ? flow.isMoneyless
-                        ? 'Save'
-                        : CHANGE_WORDS.review
-                      : draft?.initial
-                        ? 'Save'
-                        : 'Add'}
-                  </Button>
-                )
-              }
-            />
+            {addedJson !== null && !isAsking && (
+              <EffectPreview changeJson={addedJson} emptyText='' />
+            )}
+            {!(isQuick && quickStep) && !page && changeSection}
+            {subpage === undefined && (
+              <div className='contents'>
+                <ModalFooterActions
+                  note={
+                    page && !isFormDirty
+                      ? undefined
+                      : (error ??
+                        flow.error ??
+                        maskNote(isAsking ? questions.blocker : shownBlocker) ??
+                        flow.warningHint)
+                  }
+                  cancelAction={
+                    !page && (
+                      <Button
+                        type='button'
+                        variant='secondary'
+                        onClick={requestClose}
+                        disabled={isSaving}
+                      >
+                        Cancel
+                      </Button>
+                    )
+                  }
+                  rightActions={
+                    isAsking ? (
+                      <Button
+                        type='button'
+                        disabled={!questions.open?.isAnswered}
+                        onClick={questions.advance}
+                      >
+                        {FORM_FLOW_WORDS.next}
+                      </Button>
+                    ) : (
+                      <Button
+                        type='button'
+                        loading={isSaving}
+                        disabled={isSaving || shownBlocker !== null}
+                        onClick={() => {
+                          if (editing) {
+                            if (page && !isFormDirty) {
+                              void keptIn.save();
+                              onClose();
+                              return;
+                            }
+                            if (flow.isMoneyless) void flow.save(null);
+                            else flow.setStep('reason');
+                            return;
+                          }
+                          void handleSubmit();
+                        }}
+                      >
+                        {editing
+                          ? flow.isMoneyless || (page && !isFormDirty)
+                            ? page
+                              ? EDIT_PAGE_WORDS.save
+                              : 'Save'
+                            : CHANGE_WORDS.review
+                          : draft?.initial
+                            ? 'Save'
+                            : 'Add'}
+                      </Button>
+                    )
+                  }
+                />
+              </div>
+            )}
           </div>
         </ChangeFlowContext>
       </ChangeSteps>
-    </FormSheet>
+    </Shell>
   );
 }
 

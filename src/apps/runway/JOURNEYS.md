@@ -62,12 +62,14 @@ A change that touches a journey is walked at every level it lists, in every stat
 - **By level:** the same at each.
 
 1. Plan opens by priority. Rent is a Must.
-2. Quick changes for Rent. The amount is the first one. Edit, top left, has everything else.
-3. Type the new amount.
-4. Pick when it starts.
-5. Then see what it changes.
-6. Exactly what gives: Fun money, from $42 to $17 each pay, on every coming pay. You can pick something else.
-7. Rent reads $1,300 and History says when it changed.
+2. Quick changes for Rent are up front. Starting one from a date is under More.
+3. More holds Plan a change.
+4. What will change?
+5. Type the new amount.
+6. Pick the day it starts.
+7. Then see what changes.
+8. The review names what gives, with before and after, pay by pay. You can take it from something else.
+9. Saved. Plan shows the new amount, and History says when it starts.
 
 ## `paydown` Pay goes down
 
@@ -76,14 +78,16 @@ A change that touches a journey is walked at every level it lists, in every stat
 - **Built by:** [#1581](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1581)
 - **By level:** the same at each.
 
-1. Your Jan 16 pay is going to be smaller.
-2. Any coming pay can change from its own page.
-3. Type the new amount.
-4. Just this paycheck, or from this paycheck on.
-5. Then see what changes.
-6. Each tier says what happens, by name. Vacation falls behind, so it asks you, with nothing picked. (coming: A smaller pay, #1581)
-7. Vacation will wait until September. (coming: A smaller pay, #1581)
-8. The pay page says what the new amount means.
+1. A coming pay is going to be smaller, and so are the ones after it.
+2. Its page has a menu.
+3. The paycheck itself is changed on Plan.
+4. The paycheck opens. The amount is the first quick change.
+5. Type the new amount.
+6. Just that date, or from that date on: the pay you tapped.
+7. Then see what changes.
+8. The review says what happens, by name. Each goal that falls behind asks what you would like, with nothing picked.
+9. With every question answered, Save is ready.
+10. Saved. That pay and every one after show the new amount; earlier ones are as they were.
 
 ## `billshort` Not enough for a bill
 
@@ -113,8 +117,8 @@ A change that touches a journey is walked at every level it lists, in every stat
 2. In Plan, the Horizon pill carries the same dot.
 3. Moving says $230 short on its own row, before you open it.
 4. Each cost, what is set aside, and two ways to close the gap.
-5. Wants are picked first, just this once. The last $30 is yours to pick, or set the amounts yourself. (coming: Cover an event, #1584)
-6. Covered. (coming: Cover an event, #1584)
+5. Pick where it comes from, or set the amounts yourself.
+6. Covered.
 7. Moving reads covered, and the dots and the Home card are gone.
 
 ## `over` Plan asks more than pay
@@ -124,11 +128,11 @@ A change that touches a journey is walked at every level it lists, in every stat
 - **Built by:** [#1574](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1574)
 - **By level:** the same at each.
 
-1. This one uses a bigger sample plan, where Wants are $320 a pay. A card on Home names the gap gently and offers to help.
-2. One bar for the gap and three places to look, in priority order. (coming: Find some room, #1574)
-3. Wants take a break. Most of the gap is gone. (coming: Find some room, #1574)
-4. Vacation starts later. Only $10 left, and Free to Spend covers it. (coming: Find some room, #1574)
-5. The plan fits. The card says paused Wants can come back any time, and it can be closed.
+1. What repeats asks for more than the pay. A card on Home names the gap gently.
+2. One card for each group. Wants that could take a break come first, then Should goals.
+3. One button takes a group, or Choose which takes some. The bar at the foot fills.
+4. What is left shows plainly. Free to Spend covers a small last bit when it can.
+5. The plan fits. The page lists what is paused, and Start again puts it back.
 
 ## `env` Change what an envelope gets
 
@@ -138,11 +142,11 @@ A change that touches a journey is walked at every level it lists, in every stat
 - **By level:** the same at each.
 
 1. Tap an envelope on Home.
-2. The sheet holds quick changes. Close is top right, Edit is top left.
+2. The sheet holds quick changes. Close is top right, and the pencil beside the eye is Edit.
 3. Type the new amount.
-4. See what it changes.
-5. The extra $20 comes from Fun money, named with before and after.
-6. Saved. Back returns to Home.
+4. Then see what changes.
+5. The review shows what it gets, before and after, and anything that gives.
+6. Saved. The sheet closes and you’re back on Home.
 
 ## `cover` Cover a bill your way
 
@@ -176,7 +180,7 @@ A change that touches a journey is walked at every level it lists, in every stat
 1. Open today's pay.
 2. Go through it.
 3. Less came in than planned.
-4. Type what came in.
+4. Type what came in. Paid by the hour, type the hours worked.
 5. Continue.
 6. Fun money is picked for you. To split it yourself, open Set the amounts yourself.
 7. One slider for each Want and Free to Spend, starting from the suggestion. Tap an amount to type it. Fun money: $20.
@@ -193,14 +197,15 @@ A change that touches a journey is walked at every level it lists, in every stat
 - **By level:** the same at each.
 
 1. Tap an envelope on Home.
-2. Edit sits top left, and again at the bottom of the sheet.
-3. A full page, because there is more than one thing to change. The emoji is on top. (coming: Edit an envelope, #1580)
-4. Pick one. (coming: Pick an emoji, #1580)
-5. Done goes back to the edit page. (coming: Pick an emoji, #1580)
-6. Now a stop limit, so Dining stops filling once it holds enough. (coming: Edit an envelope, #1580)
-7. Type the limit. (coming: Edit an envelope, #1580)
-8. The note says what happens at the limit. Save. (coming: Edit an envelope, #1580)
-9. The sheet shows the new emoji and its limit under the amount.
+2. Edit is the pencil beside the eye, and again at the bottom as Edit name, emoji, limit and more.
+3. A full page, because there is more than one thing to change. The emoji is on top.
+4. Pick one, and you’re back on the edit page.
+5. Turn on Stop at a limit, so Dining stops filling once it holds enough.
+6. Type the limit.
+7. Close its sheet. A note says what happens at the limit.
+8. Then see what changes.
+9. The review lists what changes.
+10. Saved. Home shows the new emoji.
 
 ## `envdel` Delete an envelope
 
@@ -208,15 +213,15 @@ A change that touches a journey is walked at every level it lists, in every stat
 - **Levels:** Plan, Track, Link
 - **Built by:** [#1580](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1580)
 - **By level:**
-  - Plan: the delete page says where its money goes each pay.
-  - Track: the delete page also says what it holds, where that goes, and that its purchases stay.
+  - Plan: the delete page says what it holds, where that goes and where its money goes each pay.
+  - Track: the delete page also says its purchases stay.
   - Link: the same as Track.
 
 1. Tap an envelope on Home.
-2. Delete lives on the edit page, not in the sheet.
-3. It is last, in red. (coming: Edit an envelope, #1580)
-4. Its own page says where its money goes each pay. (coming: Delete an envelope, #1580)
-5. Gone from Home, and Free to Spend is higher.
+2. Delete lives on the edit page, not in the sheet. Edit is the pencil beside the eye.
+3. It is last, in red.
+4. Its own page says what it holds, where that goes, and where its money goes each pay.
+5. Gone from Home, with Undo for a moment. Its money is in Free to Spend.
 
 ## `goaledit` Change a goal's date
 
@@ -226,10 +231,14 @@ A change that touches a journey is walked at every level it lists, in every stat
 - **By level:** the same at each.
 
 1. Goals sit in Plan.
-2. Progress first. Edit for the rest.
-3. The date has a No date choice right under it. (coming: Edit a goal, #1580)
-4. The note says what No date means. Save. (coming: Edit a goal, #1580)
-5. It reads no date.
+2. Open the goal.
+3. Progress first. Edit for the rest.
+4. Tap the date row for its sheet, with No date under it.
+5. Take the date off.
+6. The note says what No date means.
+7. Then see what changes.
+8. The review shows the date becoming no date.
+9. Saved. You’re back on Goals, and Edit reads No date.
 
 ## `cards` Home cards and notices
 
@@ -254,12 +263,22 @@ A change that touches a journey is walked at every level it lists, in every stat
 - **By level:** the same at each.
 
 1. Ask sits in the top bar of every main screen, with its own small face so it reads as someone to ask. A dot marks it until you open it.
-2. The first time, it says plainly what it is: on your phone only, no internet, answers only, and how much space it takes. (coming: Ask Runway, #1589)
-3. It knows you are on Home. Try a question. (coming: Ask Runway, #1589)
-4. The answer comes from your plan on the phone. It can explain, but it can't change anything. (coming: Ask Runway, #1589)
+2. The first time, it says plainly what it is: on your phone only and answers only. When a download is offered, it says how much space it takes.
+3. It knows you are on Home. Try a question.
+4. The answer comes from your plan on the phone. It can explain, but it can't change anything.
 5. Now open a payday.
 6. Ask is in this top bar too.
-7. Here it offers questions about this pay. (coming: Ask Runway, #1589)
+7. Here it offers questions about this pay.
+
+## `recap` Start the morning
+
+- **For:** The owner, who tracks.
+- **Levels:** Plan, Track, Link
+- **Built by:** [#1683](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1683)
+- **By level:** the same at each.
+
+1. The first open before noon starts with what needs you, your numbers and what changed since yesterday. A line opens its screen.
+2. Home, as usual. The recap stays away for the rest of the day, on every device.
 
 ## `hours` Pay by the hour
 
@@ -272,11 +291,12 @@ A change that touches a journey is walked at every level it lists, in every stat
 2. Each source of pay.
 3. Pick By the hour.
 4. Your rate.
-5. Fewest hours in a paycheck.
+5. Fewest hours a week.
 6. And the most.
 7. How much reaches your bank. The range works itself out.
-8. It starts from a paycheck, a date or today. Save.
+8. Save. It starts today; Plan a change starts it later.
 9. Acme now reads as hourly, with its range.
+10. On payday, type the hours you worked. The amount fills in.
 
 ## `start-f` Start from your budget
 
@@ -342,7 +362,7 @@ A change that touches a journey is walked at every level it lists, in every stat
 1. Open today's pay.
 2. Go through it.
 3. Less came in than planned.
-4. Type what came in.
+4. Type what came in. Paid by the hour, type the hours worked.
 5. Continue.
 6. Fun money is picked for you, with its before and after. Everything else is your call.
 7. Now Fun money and Dining share the $40.
@@ -411,7 +431,7 @@ A change that touches a journey is walked at every level it lists, in every stat
 2. Type the amount.
 3. Pick the envelope. What is left shows before you save.
 4. Save.
-5. Saved, with Add another right there.
+5. Saved. It says what is left, with Add another and Done.
 6. Back on Spend, with the purchase listed.
 
 ## `start-l` Start with your bank
