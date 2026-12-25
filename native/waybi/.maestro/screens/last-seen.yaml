@@ -66,7 +66,7 @@ appId: dev.moondreams.waybi
 - waitForAnimationToEnd:
     timeout: 3000
 - takeScreenshot: 03-rough-spot
-# The pins themselves, from the components screen, since CI's emulator draws no map pins: recent, 45 min, hours old.
+# The pins themselves, from the components screen, since CI's emulator draws no map pins: recent, quiet past its mark (45 min for a still phone), hours old.
 - openLink: waybi://dev/components
 - scrollUntilVisible:
     element:

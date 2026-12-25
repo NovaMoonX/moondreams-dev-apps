@@ -121,7 +121,7 @@ export default function Components() {
       </View>
 
       <View className='gap-1'>
-        <Label description="Pins as the map draws them (CI's emulator draws no map pins): recent, not sent in 45 min, last seen hours ago.">
+        <Label description="Pins as the map draws them (CI's emulator draws no map pins): recent, quiet past its mark (45 min for a still phone), last seen hours ago.">
           Pins
         </Label>
         <View testID='pin-samples' className='flex-row items-center gap-6 py-2'>

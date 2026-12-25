@@ -73,6 +73,7 @@ export function readLiveRecord(value: unknown): LiveRecord | null {
 const timeOf = ({ atMs, updatedAt }: DotSpot) => (updatedAt === null ? atMs : Math.min(atMs, updatedAt));
 
 /**
+ * - `current`: the Live record is still the one being written, so its `moving` and slow-down set the pace.
  * - `spot`: the newer of the Live record's spot and the latest spot, so a Live record that stopped coming never hides
  *   a newer spot from On the map's record.
  * - `isLive`: show **Live** now (the Live record's own spot, under its window, with no pause).
@@ -81,6 +82,8 @@ const timeOf = ({ atMs, updatedAt }: DotSpot) => (updatedAt === null ? atMs : Ma
  */
 export type LiveDot = {
   spot: DotSpot | null;
+  /** The Live record is the one the phone is writing now (not older than the latest spot), so its pace counts. */
+  current: boolean;
   isLive: boolean;
   liveUntilMs: number | null;
   moving: boolean | null;
@@ -108,6 +111,7 @@ export function readLiveDot(
   const isLive = liveUntilMs !== null && nowMs < liveUntilMs;
   return {
     spot,
+    current: isCurrent,
     isLive,
     liveUntilMs: isLive ? liveUntilMs : null,
     moving,

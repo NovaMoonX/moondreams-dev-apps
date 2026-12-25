@@ -28,7 +28,7 @@ import { useAccountCheckSettled } from '@/account/useAccountGone';
 import { useAuth } from '@/auth/AuthProvider';
 import { PersonAvatar, PersonRow, UNNAMED } from '@/components/PersonRow';
 import { memberShows } from '@/data/breakTimes';
-import { type Freshness, nextChangeAtMs, personFreshness, spotTimeMs } from '@/data/freshness';
+import { type Freshness, nextChangeAtMs, type Pace, personFreshness, readPace, spotTimeMs } from '@/data/freshness';
 import { watchPatiently } from '@/data/patientWatch';
 import { useCirclePhotos, useMyPhoto } from '@/data/photos';
 import {
@@ -393,6 +393,8 @@ type Person = {
   slowed: boolean;
   /** When **Live** gives way to the spot's age. */
   liveUntilMs: number | null;
+  /** How often their phone sends right now, which sets when **Last seen** shows (src/data/freshness.ts `readPace`). */
+  pace: Pace;
 };
 
 /** What a screen reader says for a person's pin: their name, and Live or why it is slowed. */
@@ -510,7 +512,15 @@ export default function MapHome() {
       : null;
     const spot = dot ? dot.spot : (read?.spot ?? null);
     const spotMs = spot ? spotTimeMs(spot) : null;
-    const byAge = personFreshness({ atMs: spotMs, breakUntil: member.breakUntil, isLiveLevel: false }, serverNow);
+    // How long their phone may stay quiet before **Last seen** (owner, Dec 25): by what the viewer may already read.
+    const pace = readPace({
+      liveCurrent: dot?.current ?? false,
+      liveMoving: dot?.moving ?? null,
+      slowed: dot?.slowed ?? false,
+      liveStopped: dot !== null && dot.pause !== null && !dot.slowed,
+      spotMode: read?.spot?.mode ?? null,
+    });
+    const byAge = personFreshness({ atMs: spotMs, breakUntil: member.breakUntil, isLiveLevel: false, pace }, serverNow);
     const freshness = byAge !== 'break' && dot?.isLive ? 'live' : byAge;
     const onBreak = freshness === 'break';
     const sees = seesSpot(member) || seesLive(member);
@@ -534,6 +544,7 @@ export default function MapHome() {
       where: null,
       slowed: !onBreak && (dot?.slowed ?? false),
       liveUntilMs: onBreak ? null : (dot?.liveUntilMs ?? null),
+      pace,
     };
   });
   // Where each person is in words, and the viewer's own town to word it from (#1791).
@@ -575,7 +586,7 @@ export default function MapHome() {
   // The next moment anything on show changes: a spot's age or freshness, a break ending, or a spot read after it.
   const nextChange = Math.min(
     ...people.flatMap((person) =>
-      person.spotMs === null ? [] : [nextChangeAtMs(person.spotMs, serverNow, { isLiveLevel: false })],
+      person.spotMs === null ? [] : [nextChangeAtMs(person.spotMs, serverNow, { isLiveLevel: false, pace: person.pace })],
     ),
     ...people.flatMap((person) => (person.liveUntilMs === null ? [] : [person.liveUntilMs])),
     ...others.flatMap(({ breakUntil }) =>
