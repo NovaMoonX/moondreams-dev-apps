@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 
@@ -7,7 +8,9 @@ import { afterBackLayersClose } from '@/hooks/useBackHistory';
 import { isPersonBusy } from '@/hooks/useDoneForYouToast';
 import { useNetworkStatus } from '@/hooks/useNetworkStatus';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
+import { restartFirestoreConnection } from '@/lib/firebase/syncWatchdog';
 import { UNDO_WINDOW_MS } from '@/lib/undo';
+import { store } from '@/store';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { dayInZone } from '@apps/runway/engine/dates';
 import RecapSheet from '@apps/runway/components/recap/RecapSheet';
@@ -22,6 +25,7 @@ import {
   readRecapPass,
   setRecapStatus,
 } from '@apps/runway/recap/status';
+import { readPlanFromServer } from '@apps/runway/store/listeners/planListener';
 import type { RecapNumber, RecapSnapshot } from '@apps/runway/recap/types';
 import HomeCardSheets from '@apps/runway/screens/home/HomeCardSheets';
 import { useRunHomeCard } from '@apps/runway/screens/home/useRunHomeCard';
@@ -29,6 +33,7 @@ import { keepRecap, setRecapOn } from '@apps/runway/store/actions/planActions';
 import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
 import { formatDayTitle } from '@apps/runway/utils/dayTitle';
 import type { HomeCardAction } from '@apps/runway/utils/homeCards';
+import type { OpenPlan } from '@apps/runway/types';
 
 // A one-time note waiting to open gets there first.
 const LET_OTHERS_OPEN_MS = 900;
@@ -39,6 +44,59 @@ const LEAVE_TICKS = 16;
 // A full-screen view counts too: a hidden tab's own is not marked open.
 const isAway = () =>
   isPersonBusy() || document.documentElement.hasAttribute('data-subview-open');
+
+// Past this, a phone that came back is treated as offline.
+const SERVER_WAIT_MS = 8_000;
+// A step back between tabs can still be in flight when its promise settles.
+const TAB_CHECK_MS = 50;
+const TAB_CHECKS = 40;
+
+const lastTaken = (plan: OpenPlan) =>
+  Math.max(0, ...(plan.recapSnapshots ?? []).map((entry) => entry.takenAt));
+
+// The recap's own writes leave `updatedAt` alone, so its fields are compared too.
+const hasHeard = (held: OpenPlan | null, server: OpenPlan) =>
+  held !== null &&
+  held.updatedAt >= server.updatedAt &&
+  (held.recapSeenOn ?? 0) >= (server.recapSeenOn ?? 0) &&
+  held.recapOffAt === server.recapOffAt &&
+  lastTaken(held) >= lastTaken(server);
+
+const pause = (ms: number) =>
+  new Promise<void>((resolve) => window.setTimeout(resolve, ms));
+
+const until = async (
+  isDone: () => boolean,
+  checks: number,
+): Promise<boolean> => {
+  if (isDone()) return true;
+  if (checks <= 0) return false;
+  await pause(TAB_CHECK_MS);
+  return until(isDone, checks - 1);
+};
+
+const hearFromServer = (uid: string) => {
+  if (!navigator.onLine) return Promise.resolve(false);
+  const hear = async () => {
+    await restartFirestoreConnection();
+    const server = await readPlanFromServer(
+      uid,
+      await getRunwayEncryption(uid),
+    );
+    if (server === null) return false;
+    return until(
+      () => hasHeard(store.getState().runway.plan, server),
+      SERVER_WAIT_MS / TAB_CHECK_MS,
+    );
+  };
+  return Promise.race([
+    hear().catch(() => false),
+    pause(SERVER_WAIT_MS).then(() => false),
+  ]);
+};
+
+const isOnHome = () =>
+  (new URLSearchParams(window.location.search).get('tab') ?? 'home') === 'home';
 
 const isSameFigures = (a: RecapSnapshot, b: RecapSnapshot) =>
   JSON.stringify({ ...a, takenAt: 0 }) === JSON.stringify({ ...b, takenAt: 0 });
@@ -63,6 +121,8 @@ interface RecapHostProps {
 }
 
 interface RecapPassProps extends RecapHostProps {
+  isReturn: boolean;
+  onGiveUp: () => void;
   /** Nothing more is wanted from this pass, so what it reads can be let go. */
   onFinished: () => void;
 }
@@ -73,6 +133,8 @@ function RecapPass({
   toastedKey,
   onOpenDoneForYou,
   onFinished,
+  isReturn,
+  onGiveUp,
 }: RecapPassProps) {
   const { user } = useAuth();
   const uid = user?.uid ?? '';
@@ -87,6 +149,8 @@ function RecapPass({
   const [isClosed, setIsClosed] = useState(false);
   const [sheetAction, setSheetAction] = useState<HomeCardAction | null>(null);
   const isKept = useRef(false);
+  const isDecided = useRef(false);
+  const [isFresh, setIsFresh] = useState(!isReturn);
   const [scrollTop, setScrollTop] = useState(0);
   // A tap still has its door to run, a sheet it opened to hold, or a way back to wait for.
   const held = useRef({
@@ -109,6 +173,7 @@ function RecapPass({
     isScrambled,
     isClear,
     onFinished,
+    onGiveUp,
   });
   useEffect(() => {
     latest.current = {
@@ -119,6 +184,7 @@ function RecapPass({
       isScrambled,
       isClear,
       onFinished,
+      onGiveUp,
     };
   });
 
@@ -147,8 +213,24 @@ function RecapPass({
   }, []);
 
   useEffect(() => {
-    if (!input.isLoaded) return;
+    if (!isReturn) return;
+    const run = { isCurrent: true };
+    void hearFromServer(uid).then((isHeard) => {
+      if (!run.isCurrent) return;
+      if (isHeard) return setIsFresh(true);
+      setRecapStatus('done');
+      latest.current.onGiveUp();
+    });
+    return () => {
+      run.isCurrent = false;
+    };
+  }, [isReturn, uid]);
+
+  useEffect(() => {
+    // Records read for a newly confirmed day flip the input back and forth; one look per pass.
+    if (!isFresh || !input.isLoaded || isDecided.current) return;
     const decide = () => {
+      isDecided.current = true;
       const current = latest.current;
       const now = Date.now();
       const today = dayInZone(now, null);
@@ -189,9 +271,9 @@ function RecapPass({
     };
     const timer = window.setTimeout(decide, LET_OTHERS_OPEN_MS);
     return () => window.clearTimeout(timer);
-  }, [input.isLoaded, openedOn, uid, toastedKey]);
+  }, [isFresh, input.isLoaded, openedOn, uid, toastedKey]);
 
-  const canKeep = input.isLoaded && !isScrambled && !isOffline;
+  const canKeep = isFresh && input.isLoaded && !isScrambled && !isOffline;
   useEffect(() => {
     if (!canKeep || isKept.current) return;
     isKept.current = true;
@@ -212,18 +294,20 @@ function RecapPass({
     release();
   };
 
-  const act = (door: () => void) => {
+  const act = (door: () => void | Promise<void>) => {
     held.current.isRunning = true;
     afterBackLayersClose(() => {
-      door();
-      held.current.isRunning = false;
-      release();
+      void Promise.resolve(door()).then(() => {
+        held.current.isRunning = false;
+        release();
+      });
     });
   };
 
   // Back from what a row opened lands where the recap was, so it opens there again.
-  const visit = (door: () => void) =>
-    act(() => {
+  const visit = (door: () => void, prepare?: () => Promise<void>) =>
+    act(async () => {
+      if (prepare) await prepare();
       const from = window.location.href;
       const seen = { ticks: 0, isGone: false, clear: 0 };
       const stop = () => {
@@ -231,6 +315,12 @@ function RecapPass({
         held.current.watch = 0;
       };
       const check = () => {
+        // Yesterday's recap is never brought back.
+        const now = toRecapDay(Date.now(), null);
+        if (openedAt !== null && now !== toRecapDay(openedAt, null)) {
+          stop();
+          return release();
+        }
         const isClearNow = latest.current.isClear && !isAway();
         const isBack = isClearNow && window.location.href === from;
         if (!seen.isGone) {
@@ -273,6 +363,20 @@ function RecapPass({
       duration: UNDO_WINDOW_MS,
       action: { label: HOME_CARD_WORDS.undo, onClick: () => void save(true) },
     });
+  };
+
+  const open = (action: HomeCardAction) => {
+    if (action.door !== 'fixes') return visit(() => run(action));
+    // The list of fixes is only on Home.
+    visit(
+      // Its Back entry has to be pushed before the address says it is open, or Back lands on it still open.
+      () => flushSync(() => run(action)),
+      async () => {
+        if (isOnHome()) return;
+        void showTab('home');
+        await until(isOnHome, TAB_CHECKS);
+      },
+    );
   };
 
   const openNumber = (id: RecapNumber['id']) =>
@@ -318,8 +422,8 @@ function RecapPass({
           onScrolled={setScrollTop}
           onClose={finish}
           onTurnOff={() => void turnOff()}
-          onOpenCard={(card) => visit(() => run(card.action))}
-          onOpenNeed={(action) => visit(() => run(action))}
+          onOpenCard={(card) => open(card.action)}
+          onOpenNeed={open}
           onOpenHome={() => act(() => void showTab('home'))}
           onOpenNumber={openNumber}
         />
@@ -341,7 +445,7 @@ function RecapHost(props: RecapHostProps) {
   const uid = useAuth().user?.uid ?? '';
   const [pass, setPass] = useState(() => {
     const day = toRecapDay(Date.now(), null);
-    return { day, isOn: readRecapPass() !== `${uid}:${day}` };
+    return { day, isOn: readRecapPass() !== `${uid}:${day}`, isReturn: false };
   });
 
   useEffect(() => {
@@ -353,7 +457,7 @@ function RecapHost(props: RecapHostProps) {
       if (document.visibilityState !== 'visible') return;
       const day = toRecapDay(Date.now(), null);
       setPass((current) =>
-        current.day === day ? current : { day, isOn: true },
+        current.day === day ? current : { day, isOn: true, isReturn: true },
       );
     };
     document.addEventListener('visibilitychange', look);
@@ -365,6 +469,8 @@ function RecapHost(props: RecapHostProps) {
     <RecapPass
       key={pass.day}
       {...props}
+      isReturn={pass.isReturn}
+      onGiveUp={() => setPass({ day: 0, isOn: false, isReturn: true })}
       onFinished={() => setPass((current) => ({ ...current, isOn: false }))}
     />
   );

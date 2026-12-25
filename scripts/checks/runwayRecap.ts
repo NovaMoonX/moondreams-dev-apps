@@ -54,6 +54,7 @@ const INPUT: RecapInput = {
   level: 'track',
   behind: [],
   maxNeeds: 4,
+  loadedFrom: null,
   areAmountsHidden: false,
   isOn: true,
   startDate: utc(11, 1),
@@ -214,6 +215,21 @@ assert.equal(flat(back.since ?? ''), 'Since Dec 1st');
 assert.equal(back.changed.length, 2);
 assert.equal(flat(recap({ snapshots: [weeks] }).since ?? ''), 'Since Dec 1st');
 assert.equal(recap().since, null);
+// Older than what is loaded, a count and a total would be too low, so neither is said.
+const unread = recap({
+  ...spent,
+  snapshots: [weeks],
+  loadedFrom: utc(12, 10),
+  figures: {
+    ...spent.figures,
+    paidBills: [{ key: 'b1:1', name: 'Rent', cents: 125000, holderId: null }],
+  },
+});
+assert.doesNotMatch(
+  flat(unread.changed.join(' ')),
+  /purchase|came in|was paid/,
+);
+assert.equal(flat(unread.since ?? ''), 'Since Dec 1st');
 assert.deepEqual(
   keepSnapshots([weeks], { ...YESTERDAY, on: utc(12, 22) }).map(
     (entry) => entry.on,
@@ -250,8 +266,8 @@ assert.deepEqual(
   [1, 2, 3, 4],
 );
 assert.equal(six.more?.label, '2 more');
-assert.equal(six.headline, '6 things need you');
-assert.equal(recap({ cards: [card(1)] }).headline, '1 thing needs you');
+assert.equal(six.headline, 'Needs you');
+assert.equal(recap({ cards: [card(1)] }).headline, 'Needs you');
 const short = recap({ cards: [card(1), card(2), card(3)], maxNeeds: 2 });
 assert.equal(short.needsYou.length, 2);
 assert.equal(short.more?.count, 1);
@@ -309,7 +325,7 @@ assert.deepEqual(
   ['Rent is still late', 'Venue is still late'],
 );
 assert.equal(late.quiet, null);
-assert.equal(late.headline, '2 things need you');
+assert.equal(late.headline, 'Needs you');
 assert.deepEqual(
   recap({ behind, cards: [card(1)] }).needsYou.map((entry) => entry.id),
   ['card1'],
@@ -324,7 +340,7 @@ assert.deepEqual(
 );
 assert.equal(
   recap({ cards: [card(1), card(2)], areAmountsHidden: true }).headline,
-  '2 things need you',
+  'Needs you',
 );
 
 // Overnight: the small hours belong to the day before, and the morning after is its own.

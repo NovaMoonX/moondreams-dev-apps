@@ -48,6 +48,8 @@ export interface RecapInput {
   figures: RecapFigures;
   snapshots: readonly RecapSnapshot[];
   purchases: readonly RecapPurchase[];
+  /** Purchases and paid bills are read from this day on, so an older comparison would undercount them. */
+  loadedFrom: DateOnly | null;
   level: Level;
   /** What is late or short, named; shown when no card asks for anything, so there is no all-clear over it. */
   behind: readonly RecapCard[];

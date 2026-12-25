@@ -23,6 +23,7 @@ export function useRecapInput() {
   const { isHidden } = useValuesHidden();
   const plan = useAppSelector((state) => state.runway.plan);
   const spending = useAppSelector((state) => state.runway.purchases);
+  const loadedFrom = useAppSelector((state) => state.runway.purchasesFrom);
   const areRecordsLoaded = useAppSelector(
     (state) => state.runway.isBillRemindersLoaded && state.runway.isLinksLoaded,
   );
@@ -115,6 +116,7 @@ export function useRecapInput() {
     figures: recapFigures,
     snapshots: plan?.recapSnapshots ?? [],
     purchases,
+    loadedFrom,
     level: facts.level,
     behind: listBehind(),
     maxNeeds: getMaxNeeds(),

@@ -103,17 +103,19 @@ const describePurchases = (purchases: RecapInput['purchases']) => {
 const listChanges = (input: RecapInput, before: RecapSnapshot): string[] => {
   const { figures, level, areAmountsHidden: isHidden } = input;
   const isTracking = isTrackingLevel(level);
-  const fresh = isTracking
-    ? input.purchases.filter(
-        (entry) =>
-          entry.createdAt > before.takenAt && entry.on >= before.on - DAY_MS,
-      )
-    : [];
+  const isAllRead = input.loadedFrom === null || before.on >= input.loadedFrom;
+  const fresh =
+    isTracking && isAllRead
+      ? input.purchases.filter(
+          (entry) =>
+            entry.createdAt > before.takenAt && entry.on >= before.on - DAY_MS,
+        )
+      : [];
   const spent = fresh.filter((entry) => entry.cents > 0);
   const incoming = fresh.filter((entry) => entry.cents < 0);
-  const paid = figures.paidBills.filter(
-    (bill) => !before.paidKeys.includes(bill.key),
-  );
+  const paid = isAllRead
+    ? figures.paidBills.filter((bill) => !before.paidKeys.includes(bill.key))
+    : [];
   const paidNames = formatList(paid.map((bill) => bill.name));
   const paidLine = `${paidNames} ${paid.length === 1 ? 'was' : 'were'} paid`;
 
@@ -305,7 +307,7 @@ export function buildRecap(input: RecapInput): Recap {
   const result: Recap = {
     isShown: hiddenReason === null,
     hiddenReason,
-    headline: needs.length === 0 ? '' : RECAP_WORDS.needsYou(needs.length),
+    headline: needs.length === 0 ? '' : RECAP_WORDS.needsYou,
     needsYou: shown,
     more:
       rest === 0
