@@ -10,6 +10,9 @@ import {
   getLinkedStatement,
 } from '@apps/runway/engine/moveTick';
 import { effectiveStance, pick } from '@apps/runway/engine/stance';
+import { useNotSharedFixes } from '@apps/runway/hooks/useNotSharedFixes';
+import { useNoticeWarnings } from '@apps/runway/hooks/useBankNotices';
+import { useDueCards } from '@apps/runway/hooks/useDueCards';
 import { useBillFillFacts } from '@apps/runway/hooks/useBillFillFacts';
 import { useBillShorts } from '@apps/runway/hooks/useBillShorts';
 import { useCanLinkBank } from '@apps/runway/hooks/useCanLinkBank';
@@ -34,11 +37,13 @@ import {
   selectAllHorizonItems,
   selectBillPayments,
   selectBills,
+  selectCostPayments,
   selectDraft,
   selectEnvelopes,
   selectHeldByItem,
   selectIsLedgerReady,
   selectIsPlanItemsLoaded,
+  selectLinkedDeposit,
   selectListedDays,
   selectNeedsHomeSections,
   selectStance,
@@ -64,10 +69,11 @@ import {
   toCardsOwedLine,
   listProblems,
 } from './factBuilders';
-import type { AskFacts } from './types';
+import { BILL_DAYS } from './standing';
+import { toAskSince } from './since';
+import type { AskFacts, AskSince } from './types';
 import type { RecapFigures } from '@apps/runway/recap/types';
 
-const BILL_DAYS = 45;
 const PAYS = 3;
 
 export interface AskFactsResult {
@@ -96,6 +102,12 @@ const SOURCES: Record<keyof AskFacts, string> = {
   cardsOwedLine: 'describeCardsOwed',
   problems: 'splitFixes over useBillShorts and useDeferredLookahead',
   isLate: 'isAnythingLate',
+  costs: 'selectCostPayments, lookahead.dueCosts',
+  missedPays: 'selectListedDays, overdue or not arrived',
+  otherFixes: 'useNotSharedFixes, useNoticeWarnings, lookahead.undated',
+  ends: 'selectBills endedAt',
+  since: 'buildRecap over the last recap snapshot',
+  unread: 'useNotSharedFixes, links that need signing in',
   drawnNames: 'useFreeDraw',
   needsHomeCount: 'selectNeedsHomeSections',
   day: 'useAskDay, from selectDraft',
@@ -149,6 +161,19 @@ export function useAskFacts(): AskFactsResult {
   );
   const canLink = useCanLinkBank();
   const cardMoveRows = useAppSelector(selectCardMoveRows);
+  const costPayments = useAppSelector((state) =>
+    selectCostPayments(state, today),
+  );
+  const { listedDueCards } = useDueCards(today);
+  const notShared = useNotSharedFixes();
+  const notices = useNoticeWarnings();
+  // A string, so the store's answer compares equal until it really changes.
+  const bankShown = useAppSelector((state) =>
+    selectListedDays(state, today)
+      .open.filter((day) => selectLinkedDeposit(state, day.dayKey) !== null)
+      .map((day) => day.dayKey)
+      .join(),
+  ).split(',');
 
   const figure = getFreeToSpendFigure(balances);
   const money = toAskMoney(balances);
@@ -280,6 +305,59 @@ export function useAskFacts(): AskFactsResult {
     });
   });
 
+  const overdueCostIds = new Set(
+    (lookahead?.dueCosts ?? [])
+      .filter((entry) => entry.isOverdue)
+      .map((entry) => `${entry.costId}:${entry.dueOn}`),
+  );
+  const costs = selectedHorizon.flatMap(({ item, version }) =>
+    version.payload.costs
+      .filter((cost) => !cost.isOutside && !cost.hasNoDate)
+      .flatMap((cost) =>
+        (costPayments[item.id] ?? []).flatMap((payment) => {
+          if (payment.costId !== cost.id || payment.paid !== null) return [];
+          const isOverdue = overdueCostIds.has(`${cost.id}:${payment.dueOn}`);
+          const isAhead =
+            payment.dueOn >= today &&
+            payment.dueOn <= today + BILL_DAYS * DAY_MS;
+          if (!isAhead && !isOverdue) return [];
+          return [
+            {
+              id: cost.id,
+              itemId: item.id,
+              name: cost.name,
+              dueOn: payment.dueOn,
+              cents: payment.totalCents,
+              isOverdue,
+            },
+          ];
+        }),
+      ),
+  );
+  const missedPays = listedDays.open
+    .filter((day) => day.status === 'notArrived' || day.isOverdue)
+    .map((day) => {
+      const getState = () => {
+        if (day.status === 'notArrived') return 'notArrived' as const;
+        return bankShown.includes(day.dayKey)
+          ? ('atBank' as const)
+          : ('unconfirmed' as const);
+      };
+      return {
+        dayKey: day.dayKey,
+        name: day.sourceName ?? day.payLineName,
+        on: day.on,
+        state: getState(),
+      };
+    });
+  // Past due is read from the same list Home's cards are built from.
+  const askCards = cards.map((card) => {
+    const past = listedDueCards.find(
+      (due) => due.cardId === card.id && due.isPastDue,
+    );
+    return past ? { ...card, isPastDue: true, dueOn: past.dueOn } : card;
+  });
+
   const facts: AskFacts = {
     level,
     today,
@@ -323,7 +401,7 @@ export function useAskFacts(): AskFactsResult {
         heldCents: heldByItem[item.id] ?? 0,
       }),
     ),
-    cards,
+    cards: askCards,
     cardsOwedLine: isTracking
       ? toCardsOwedLine(listedCards, balances.reserveByCard, pendingByCard)
       : null,
@@ -332,6 +410,30 @@ export function useAskFacts(): AskFactsResult {
         ? null
         : listProblems(lookahead, billShorts, dueEntries, today),
     isLate: isAnythingLate(lookahead),
+    costs,
+    missedPays,
+    otherFixes:
+      notShared.length + notices.length + (lookahead?.undated.length ?? 0),
+    ends: bills.flatMap(({ item, version }) =>
+      item.endedAt === null
+        ? []
+        : [{ id: item.id, name: version.payload.name, endsOn: item.endedAt }],
+    ),
+    since: () => null,
+    unread: [
+      ...notShared.map(({ id, name }) => ({ id, name })),
+      ...[...accounts, ...listedCards]
+        .filter((holder) =>
+          runway.links.some(
+            (link) =>
+              link.id === holder.linkId && link.status === 'needsAttention',
+          ),
+        )
+        .map(({ id, name }) => ({
+          id,
+          name: askCards.find((card) => card.id === id)?.name ?? name ?? '',
+        })),
+    ],
     drawnNames:
       figure.kind === 'amount' && figure.cents > 0
         ? freeDraw.total.flatMap(({ names }) => names)
@@ -380,8 +482,23 @@ export function useAskFacts(): AskFactsResult {
     ),
   };
 
+  const readSince = () =>
+    toAskSince({
+      now,
+      figures: recapFigures,
+      snapshots: runway.plan?.recapSnapshots ?? [],
+      purchases: runway.purchases,
+      loadedFrom: runway.purchasesFrom,
+      level,
+    });
+  const kept: { since?: AskSince | null } = {};
+  const since = () => {
+    if (kept.since === undefined) kept.since = readSince();
+    return kept.since;
+  };
+
   return {
-    facts,
+    facts: { ...facts, since },
     recapFigures,
     lookahead,
     isLoaded: isLedgerReady && isItemsLoaded && lookahead !== null,

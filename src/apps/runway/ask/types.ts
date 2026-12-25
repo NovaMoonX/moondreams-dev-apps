@@ -5,11 +5,12 @@ export type AskScreen = 'home' | 'days' | 'spend' | 'plan';
 
 export type AskDoorTarget =
   | { tab: AskScreen }
-  | { view: 'start' | 'freeToSpend' | 'needsHome' }
+  | { view: 'start' | 'freeToSpend' | 'needsHome' | 'fixes' }
   | {
       section: 'income' | 'bills' | 'envelopes' | 'goals' | 'horizon' | 'cards';
+      itemId?: string;
     }
-  | { more: 'accounts' };
+  | { more: 'accounts' | 'changeLog' };
 
 export interface AskDoor {
   label: string;
@@ -88,6 +89,29 @@ export interface AskCard {
   isPastDue: boolean;
 }
 
+export interface AskCost {
+  id: string;
+  itemId: string;
+  name: string;
+  dueOn: DateOnly;
+  cents: Cents | null;
+  isOverdue: boolean;
+}
+
+export interface AskMissedPay {
+  dayKey: string;
+  name: string;
+  on: DateOnly;
+  state: 'notArrived' | 'unconfirmed' | 'atBank';
+}
+
+export interface AskSince {
+  label: string;
+  lines: string[];
+  hiddenLines: string[];
+  freeCents: Cents | null;
+}
+
 /** What one coming income day holds, for questions asked from it. */
 export interface AskDay {
   on: DateOnly;
@@ -132,6 +156,15 @@ export interface AskFacts {
   cardsOwedLine: string | null;
   problems: AskProblem[] | null;
   isLate: boolean;
+  costs: AskCost[];
+  missedPays: AskMissedPay[];
+  /** Things to fix rows that are no shortfall: a bank not shared, a failed payment, a bill with no date. */
+  otherFixes: number;
+  ends: { id: string; name: string; endsOn: DateOnly }[];
+  /** Worked out only when asked for. */
+  since: () => AskSince | null;
+  /** Cards and accounts whose bank figures are stale. */
+  unread: { id: string; name: string }[];
   /** Bills counting on Free to Spend, so none of it is called wholly spare. */
   drawnNames: string[];
   needsHomeCount: number;
@@ -146,12 +179,22 @@ export type AskWord =
 
 export interface AskParams {
   amountCents: Cents | null;
+  /** The amounts one question added up into amountCents. */
+  partsCents: Cents[] | null;
   itemId: string | null;
   word: AskWord | null;
   /** An amount was written that can't be read for certain. */
   isAmountUnclear: boolean;
   /** Something was named that is not exactly one of the person's items. */
   isNameUnclear: boolean;
+  untilOn: DateOnly | null;
+  /** The question reaches past what the plan can see, or to a time that can't be read. */
+  isPastSight: boolean;
+  isAboutBills: boolean;
+  /** Said before an answer when one name belongs to two things. */
+  kindLabel: string | null;
+  spendOn: string | null;
+  words: readonly string[];
 }
 
 export interface AskAnswer {
@@ -161,6 +204,8 @@ export interface AskAnswer {
   missing: string | null;
   /** The items to pick from when the question could mean several. */
   choices: { itemId: string; label: string }[];
+  /** What is said instead while amounts are hidden; null when the text is safe once masked. */
+  hidden: string | null;
 }
 
 export interface AskTopic {

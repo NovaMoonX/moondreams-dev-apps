@@ -1,3 +1,4 @@
+import { ASK_WORDS } from '@apps/runway/constants';
 import type { AskAnswer, AskDoor } from './types';
 
 export interface AskPair {
@@ -7,8 +8,8 @@ export interface AskPair {
   /** Null when nothing matched. */
   answer: string | null;
   door: AskDoor | null;
-  /** The answer says how things stand, so it is withheld while amounts are hidden. */
-  isTelling: boolean;
+  /** What is said instead while amounts are hidden; null when the answer is safe once masked. */
+  hiddenText: string | null;
   choices: AskAnswer['choices'];
 }
 
@@ -17,6 +18,28 @@ export const getAnswerText = (pair: AskPair, isLatest: boolean) =>
   isLatest && pair.choices.length > 0
     ? `${pair.answer} Pick one below.`
     : (pair.answer ?? '');
+
+/** The door as drawn: while amounts are hidden it names nothing the withheld answer doesn't. */
+export const getShownDoor = (
+  { door, hiddenText }: Pick<AskPair, 'door' | 'hiddenText'>,
+  isHidden: boolean,
+): AskDoor | null => {
+  if (!isHidden || !door) return door;
+  const { target } = door;
+  // Things to fix says only that something needs a look then.
+  if ('view' in target && target.view === 'fixes')
+    return { label: 'Open Home', target: { tab: 'home' } };
+  if (
+    hiddenText === ASK_WORDS.hidden &&
+    'section' in target &&
+    target.itemId !== undefined
+  )
+    return {
+      label: `See your ${target.section}`,
+      target: { section: target.section },
+    };
+  return door;
+};
 
 const EARLIER_PAIRS = 3;
 

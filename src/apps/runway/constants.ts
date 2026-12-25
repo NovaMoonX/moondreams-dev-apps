@@ -8148,8 +8148,8 @@ export const ASK_WORDS = {
   isNew: 'Ask Runway, new',
   introTitle: 'Ask Runway about your money',
   introLine:
-    'Questions about your own plan, answered right here on your phone.',
-  introOnPhone: 'It runs on your phone. Nothing you ask ever leaves it.',
+    'Questions about your own plan, answered right here on this device.',
+  introOnPhone: 'It runs on this device. Nothing you ask ever leaves it.',
   introOnlyAnswers: 'It only answers. It can’t change your plan or move money.',
   introNoInternet:
     'It can’t answer anything about news, prices or what’s happening now.',
@@ -8176,7 +8176,7 @@ export const ASK_WORDS = {
   screens: { home: 'Home', days: 'Days', spend: 'Spend', plan: 'Plan' },
   payday: 'A payday',
   onPhone: (isOffline: boolean) =>
-    isOffline ? 'On this phone · offline' : 'On this phone',
+    isOffline ? 'On this device · offline' : 'On this device',
   close: 'Close',
   showAmounts: 'Show amounts',
   tryAsking: 'Try asking',

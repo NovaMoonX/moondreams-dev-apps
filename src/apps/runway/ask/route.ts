@@ -1,6 +1,15 @@
-import { createOptionMatcher, toComparable } from '@/utils/optionMatchUtils';
+import { parseNaturalDate } from '@/utils/naturalDateUtils';
+import {
+  COMMON_WORDS,
+  createOptionMatcher,
+  toComparable,
+  toSoundKey,
+} from '@/utils/optionMatchUtils';
+
+import { DAY_MS } from '@apps/runway/engine/dates';
 
 import { readAskedAmount } from './amount';
+import { BILL_DAYS } from './standing';
 import { ASK_TOPICS, listItemNames, NO_PARAMS } from './topics';
 import type {
   AskFacts,
@@ -15,6 +24,7 @@ export interface AskRoute {
   topicId: string;
   params: AskParams;
   score: number;
+  twins?: AskRoute[];
 }
 
 interface Rule {
@@ -125,10 +135,25 @@ const SLANG: Readonly<Record<string, string>> = {
   r: 'are',
 };
 
-const fixWord = (word: string) =>
-  word.length < 4 || COMMON.has(word) || VOCABULARY.includes(word)
-    ? word
-    : (wordMatcher.match(word, VOCABULARY) ?? word);
+// A short slip the matcher leaves alone ("fre", "spned") is taken when it sounds like just one word here.
+const fixBySound = (word: string) => {
+  if (word.length < 3 || COMMON_WORDS.has(word) || PLAIN_WORDS.has(word))
+    return word;
+  const key = toSoundKey(word);
+  const alike = VOCABULARY.filter(
+    (known) =>
+      known[0] === word[0] &&
+      Math.abs(known.length - word.length) <= 1 &&
+      toSoundKey(known) === key,
+  );
+  return alike.length === 1 ? alike[0] : word;
+};
+
+const fixWord = (word: string, isBySound: boolean) => {
+  if (COMMON.has(word) || VOCABULARY.includes(word)) return word;
+  const typo = word.length < 4 ? null : wordMatcher.match(word, VOCABULARY);
+  return typo ?? (isBySound ? fixBySound(word) : word);
+};
 
 const rule = (
   topicId: string,
@@ -179,6 +204,23 @@ const RULES: readonly Rule[] = [
     /\b(what (does|is|are)|whats|what s)\b.*\b(mean|means)\b|^(what is|whats|what s) (a |an )?(free to spend|set aside|safe to spend|on its way|must|should|want)$|\bmeaning of\b|\bdefine\b/,
     85,
   ),
+  rule('help', /^(help|help me)$|\bwhat can (you|i) (do|ask)\b/, 99),
+  rule('payoff', /\bpaid off\b|\bpay(ing)?\b.*\boff\b|\bpayoff\b/, 65),
+  rule(
+    'afterPay',
+    /\b(left|leftover|have)\b.*\bafter\b.*\bpay\w*|\bafter\b.*\bpay\w*.*\b(left|have)\b/,
+    67,
+  ),
+  rule(
+    'amOk',
+    /\b(am i|are we) (ok|okay|good|alright|all right|fine)\b|\bam i in trouble\b|\b(is )?(everything|it all) (ok|okay|good|alright|all right|fine)\b/,
+    57,
+  ),
+  rule(
+    'spendOn',
+    /\b(spend|budget) (on|for|at) (?!(today|tonight|tomorrow|monday|tuesday|wednesday|thursday|friday|saturday|sunday|this|the week)\b)[a-z]/,
+    39,
+  ),
   rule(
     'whatChanged',
     /\bchanged\b|why did .*(go|drop|fall|went)|went down|\bdid .*\b(change|increase|drop)\b/,
@@ -199,7 +241,11 @@ const RULES: readonly Rule[] = [
     /\b(before|by)\b.*\b(pay ?day|pay ?check|pay|paid)\b/,
     64,
   ),
-  rule('billsOverdue', /\b(overdue|late|missed|past due)\b/, 62),
+  rule(
+    'billsOverdue',
+    /\b(overdue|late|missed|past due)\b|\bmiss(ed|ing)?\b.*\bpayments?\b/,
+    62,
+  ),
   rule(
     'needsHome',
     /\bneeds? (a )?home\b|\bunsorted\b|to sort\b|without (an )?envelope/,
@@ -225,7 +271,7 @@ const RULES: readonly Rule[] = [
   rule('payCovers', /\b(pay|paycheck|payday)\b.*\b(cover|covers|for|go)\b/, 52),
   rule(
     'billCovered',
-    /\b(covered|cover)\b.*\bbills?\b|\bbills?\b.*\bcovered\b/,
+    /\b(covered|cover)\b.*\bbills?\b|\bbills?\b.*\bcovered\b|\b(everything|all)\b.*\bcovered\b/,
     51,
   ),
   rule(
@@ -235,7 +281,7 @@ const RULES: readonly Rule[] = [
   ),
   rule(
     'nextPay',
-    /\b(next pay\w*|pay ?day|paid next|get paid|next check|paycheck)\b|when .*\bpaid?\b|\bwhens?\b.*\bdirect deposit\b/,
+    /\b(next pay\w*|pay ?day|paid next|get paid|next check|paycheck)\b|when .*\bpaid?\b|\bwhens?\b.*\bdirect deposit\b|\bdid (my )?(pay|check|direct deposit) (come|arrive|land|show)|\bdid i get paid\b/,
     46,
   ),
   rule('billsNext', /\bbills?\b|\bdue\b/, 30),
@@ -248,7 +294,7 @@ const RULES: readonly Rule[] = [
   ),
   rule(
     'accounts',
-    /\b(altogether|in total|total money|all my money|accounts?|balances?|bank|how much money (do )?i have)\b|\b(in|my) (checking|savings)\b/,
+    /\b(altogether|in total|total money|all my money|accounts?|balances?|bank|how much money (do )?i have)\b|\b(in|my) (checking|savings)\b|^how much (money )?(do )?i (have|got)( now| right now| altogether)?$/,
     32,
   ),
   rule(
@@ -285,7 +331,7 @@ const itemMatcher = createOptionMatcher<
 
 // Words that ask without naming anything; whatever else is left in a question may be a name.
 const PLAIN_WORDS = new Set(
-  `a about after again ahead all already also altogether am amount an and any anything are around as at away back balance bank be been before being bill budget but by can card cash check checking come coming could cover covered covers currently date day days did do does doing done due each end enough envelope even ever every far for free from fully funded get gets getting give go goal goes going gonna good got had happen has have having hello help hey hi how hows i if im in into is it its ive just kind know last late later least left lemme like list lmk long look lot make many me mine miss money month monthly more most much mum my need needs new next no not now of off ok okay on one only or other our out over overdue owe owed owing paid pay payday paycheck paying payment pays please pls pretty problem r rn really right safe save saved saving savings see set short should show so some soon sorted spend spending still stuff tell than thank thanks that thats the their them then there these they thing things think this those through till time to today tomorrow tonight total totally u under until up upcoming us use used wait waiting wanna want was way we week weekend weekly well were what whats when whens where wheres which who why will with without wont would y yall yet you your yr`.split(
+  `a fine alright off payoff friday monday tuesday wednesday thursday saturday sunday about after again ahead all already also altogether am amount an and any anything are around as at away back balance bank be been before being bill budget but by can card cash check checking come coming could cover covered covers currently date day days did do does doing done due each end enough envelope even ever every everything far for free from fully funded get gets getting give go goal goes going gonna good got had happen has have having hello help hey hi how hows i if im in into is it its ive just kind know last late later least left lemme like list lmk long look lot make many me mine miss money month monthly more most much mum my need needs new next no not now of off ok okay on one only or other our out over overdue owe owed owing paid pay payday paycheck paying payment pays please pls pretty problem r rn really right safe save saved saving savings see set short should show so some soon sorted spend spending still stuff tell than thank thanks that thats the their them then there these they thing things think this those through till time to today tomorrow tonight total totally u under until up upcoming us use used wait waiting wanna want was way we week weekend weekly well were what whats when whens where wheres which who why will with without wont would y yall yet you your yr`.split(
     ' ',
   ),
 );
@@ -299,6 +345,19 @@ const isNaming = (word: string) =>
 
 const SPAN_WORDS = 4;
 
+// Every item that goes by exactly these words, so two that share a name are both answered.
+const findNamesakes = (
+  span: string,
+  items: ReturnType<typeof listItemNames>,
+) => {
+  const wanted = toComparable(span, true);
+  return items.filter((item) =>
+    [item.name, item.name.replace(LAST_FOUR, '')].some(
+      (name) => toComparable(name, true) === wanted,
+    ),
+  );
+};
+
 const findItem = (words: readonly string[], facts: AskFacts) => {
   const items = listItemNames(facts);
   const spans = Array.from(
@@ -311,16 +370,20 @@ const findItem = (words: readonly string[], facts: AskFacts) => {
   );
   return spans.reduce<{
     item: (typeof items)[number];
+    namesakes: typeof items;
     rest: string[];
   } | null>((found, { start, size }) => {
     if (found !== null) return found;
     const span = words.slice(start, start + size).join(' ');
     if (size === 1 && (COMMON.has(span) || span.length < 3)) return null;
-    const item = itemMatcher.match(span, items);
+    const namesakes = findNamesakes(span, items);
+    const item =
+      namesakes.length > 1 ? namesakes[0] : itemMatcher.match(span, items);
     return item === null
       ? null
       : {
           item,
+          namesakes: namesakes.length > 1 ? namesakes : [],
           rest: [...words.slice(0, start), ...words.slice(start + size)],
         };
   }, null);
@@ -344,6 +407,11 @@ const ITEM_BLIND = new Set([
   'payLight',
   'payLine',
   'dayCovers',
+  'help',
+  'payoff',
+  'afterPay',
+  'amOk',
+  'spendOn',
 ]);
 
 // Asked only from a payday.
@@ -371,29 +439,142 @@ const NAMING_TOPICS = new Set([
   'accounts',
 ]);
 
+const ASKING_WORDS = ['ok', 'okay', 'good', 'fine', 'set', 'alright'];
+const GENERAL_WORDS = [...ASKING_WORDS, 'covered', 'paid'];
+const SCOPE_WORDS = [
+  'everything',
+  'anything',
+  'bills',
+  'bill',
+  'cards',
+  'card',
+  'envelopes',
+  'envelope',
+  'goals',
+  'accounts',
+];
+const ASKING_SLIPS: Readonly<Record<string, string>> = {
+  gud: 'good',
+  okey: 'okay',
+  oky: 'okay',
+  oke: 'ok',
+  alrite: 'alright',
+  allright: 'alright',
+  bils: 'bills',
+  payed: 'paid',
+};
+
+const toGeneralWord = (word: string) => {
+  const known = [...GENERAL_WORDS, ...SCOPE_WORDS];
+  const plain = ASKING_SLIPS[word] ?? word;
+  if (known.includes(plain) || PLAIN_WORDS.has(plain) || plain.length < 4)
+    return plain;
+  return wordMatcher.match(plain, known) ?? plain;
+};
+
+// Where a question stops talking about things and starts talking about when.
+const LIMIT = /\b(?:until|till|til|through|thru|by|before|up to)\s+(.+)$/i;
+const PAY_LIMIT =
+  /^(?:(?:my|the|our)\s+)?(?:next\s+)?(?:pay\s?(?:day|check)?\b|(?:(?:i|we)\s+)?(?:am |are |get |got )?paid\b|im paid\b|free to spend)/i;
+const FAR_WORDS =
+  /\b(january|february|april|june|july|august|september|october|november|december|christmas|summer|20\d\d|next (year|month|spring|summer|fall|winter)|(end|rest) of (the )?(year|month)|(\d+|a|few|two|three|six) (months?|years?))\b/i;
+const OTHER_PAID =
+  /\b(get|got|getting|be|am i) paid\b|\bpaid (off|ahead|next)\b|\bdid (i|my|we)\b.*\bpaid\b/;
+const ASKS_FOR_FACT =
+  /^(?:(?:hey|so|ok|and) )?(what|whats|which|why|how|where|when)\b/;
+const NOT_GENERAL = new Set([
+  'cantAdvice',
+  'cantMove',
+  'cantChange',
+  'meaning',
+  'whatChanged',
+  'help',
+  'payoff',
+  'spendOn',
+  'afterPay',
+  'payLight',
+  'payLine',
+  'dayCovers',
+  'needsHome',
+  'freeWhy',
+]);
+
+// "Are we all set", "is everything paid": no one thing is meant, so the whole plan answers.
+const readGeneral = (words: readonly string[]) => {
+  const text = words.join(' ').replace(LIMIT, '').trim();
+  const fixed = text.split(' ').map(toGeneralWord);
+  const said = fixed.join(' ');
+  const isGeneral =
+    fixed.some((word) => GENERAL_WORDS.includes(word)) &&
+    !ASKS_FOR_FACT.test(said) &&
+    !OTHER_PAID.test(said) &&
+    !/\bnext (bill|card|payment)\b/.test(said) &&
+    !fixed.some(
+      (word) =>
+        !SCOPE_WORDS.includes(word) &&
+        !GENERAL_WORDS.includes(word) &&
+        isNaming(word) &&
+        !FAR_WORDS.test(word),
+    );
+  return isGeneral ? { isAboutBills: /\bbills?\b/.test(said) } : null;
+};
+
+const readSight = (text: string, today: number, untilOn: number | null) => {
+  const [, limit = null] = LIMIT.exec(text) ?? [];
+  const isLimited = limit !== null && !PAY_LIMIT.test(limit);
+  if (untilOn !== null) return untilOn > today + BILL_DAYS * DAY_MS;
+  return isLimited || FAR_WORDS.test(text);
+};
+
 /** What a question names: its amount, the item and whether something else was named. */
 export const readParams = (
   text: string,
   facts: AskFacts,
-): { params: AskParams; rest: string } => {
+  isBySound = false,
+): {
+  params: AskParams;
+  rest: string;
+  namesakes: ReturnType<typeof listItemNames>;
+} => {
   const amount = readAskedAmount(text);
   const words = toComparable(text.replace(/[’']/g, ''))
     .split(' ')
     .filter(Boolean);
   const found = findItem(words, facts);
   const fixed = (found?.rest ?? words).map((word) =>
-    fixWord(SLANG[word] ?? word),
+    fixWord(SLANG[word] ?? word, isBySound),
   );
+  const rest = fixed.join(' ');
+  const untilOn = readUntil(text, facts.today);
   return {
+    namesakes: found?.namesakes ?? [],
     params: {
       ...NO_PARAMS,
+      untilOn,
+      isPastSight: readSight(text.replace(/[’']/g, ''), facts.today, untilOn),
+      spendOn:
+        /\b(?:spend|budget) (?:on|for|at) (?:my |the |a )?([a-z]+)/.exec(
+          rest,
+        )?.[1] ?? null,
+      words: fixed,
       amountCents: amount.cents,
       isAmountUnclear: amount.isUnclear,
       itemId: found?.item.id ?? null,
       isNameUnclear: found === null && fixed.some(isNaming),
     },
-    rest: fixed.join(' '),
+    rest,
   };
+};
+
+// "march" and "may" are dates only when capitalised, which "until march 1" plainly means.
+const BOUND_MONTH = /\b(until|till|by|through|before) (ma)(r|rch|y)\b/i;
+
+const readUntil = (text: string, today: number) => {
+  const [found] = parseNaturalDate(text.replace(BOUND_MONTH, '$1 Ma$3'), {
+    now: today + DAY_MS / 2,
+    timeZone: 'UTC',
+  });
+  return found?.due.kind === 'day' ? found.due.date : null;
 };
 
 /** Which prepared topic a typed question means, by rules alone; null when none is clear. */
@@ -402,7 +583,20 @@ export function routeQuestion(
   facts: AskFacts,
   screen: AskScreen,
 ): AskRoute | null {
-  const { params, rest } = readParams(text, facts);
+  // Short slips are only guessed at when the words as typed say nothing.
+  return (
+    routeWords(text, facts, screen, false) ??
+    routeWords(text, facts, screen, true)
+  );
+}
+
+function routeWords(
+  text: string,
+  facts: AskFacts,
+  screen: AskScreen,
+  isBySound: boolean,
+): AskRoute | null {
+  const { params, rest, namesakes } = readParams(text, facts, isBySound);
   // Nothing here says what was already spent.
   if (PAST_SPENDING.test(rest)) return null;
   const found =
@@ -425,6 +619,17 @@ export function routeQuestion(
     },
   });
 
+  const general =
+    found === null && !hasAmount && !NOT_GENERAL.has(best?.topicId ?? '')
+      ? readGeneral(toComparable(text.replace(/[’']/g, '')).split(' '))
+      : null;
+  if (general) {
+    const route = toRoute('amOk', 57, null);
+    return { ...route, params: { ...route.params, ...general } };
+  }
+  // Affording something stays that question, whatever it is for.
+  if (/\bafford\b/.test(rest) && best?.topicId !== 'cantAdvice' && !found)
+    return toRoute('afford', hasAmount ? 80 : 45, null);
   if (best && ITEM_BLIND.has(best.topicId))
     return toRoute(
       best.topicId,
@@ -433,12 +638,27 @@ export function routeQuestion(
     );
   if (hasAmount && AFFORD.test(rest)) return toRoute('afford', 80, null);
   if (found) {
-    const { kind } = found;
-    if (kind === 'card' && /\b(due|owe|when)\b/.test(rest))
-      return toRoute(/\bowe\b/.test(rest) ? 'cardsOwe' : 'cardsNext', 75, null);
-    return toRoute(ITEM_TOPICS[kind], 75, null);
+    const toItemRoute = ({ id, kind }: typeof found) => {
+      const getTopicId = () => {
+        if (kind === 'card' && /\b(due|owe|when)\b/.test(rest))
+          return /\bowe\b/.test(rest) ? 'cardsOwe' : 'cardsNext';
+        return ITEM_TOPICS[kind];
+      };
+      const route = toRoute(getTopicId(), 75, null);
+      return { ...route, params: { ...route.params, itemId: id } };
+    };
+    if (namesakes.length < 2) return toItemRoute(found);
+    const twins = namesakes.map((item) => {
+      const route = toItemRoute(item);
+      const kindLabel = `${item.kind[0].toUpperCase()}${item.kind.slice(1)}`;
+      const digits = LAST_FOUR.exec(item.name)?.[0] ?? '';
+      return {
+        ...route,
+        params: { ...route.params, kindLabel: `${kindLabel}${digits}` },
+      };
+    });
+    return { ...twins[0], twins };
   }
-  if (/\bafford\b/.test(rest)) return toRoute('afford', 45, null);
   // Two topics that fit equally are settled by the screen the question was asked from.
   const onScreen = matches.find(
     (entry) =>
@@ -449,6 +669,109 @@ export function routeQuestion(
   );
   const chosen = onScreen ?? best;
   return chosen ? toRoute(chosen.topicId, chosen.score, null) : null;
+}
+
+const SPLIT =
+  /\s+(?:and|also|plus|or)\s+|\s*[;&+]\s*|\?\s+|,\s+(?=(?:and |also )?(?:what|when|how|is|am|can|do|did|why)\b)|,\s+(?=(?:a |an )?\$)/i;
+// A part that is only a priced thing: "a $100 bag".
+const PRICE_ONLY = /^(?:(?:a|an|the|some) )?\$?\d/i;
+const ANSWERED = 2;
+
+export function routeQuestions(
+  text: string,
+  facts: AskFacts,
+  screen: AskScreen,
+): { routes: AskRoute[]; leftOut: string | null } {
+  const whole = routeQuestion(text, facts, screen);
+  const single = {
+    routes: whole ? (whole.twins ?? [whole]) : [],
+    leftOut: null,
+  };
+  const parts = text
+    .split(SPLIT)
+    .map((part) => part.replace(/[?.!,\s]+$/, '').trim())
+    .filter(Boolean);
+  // "Phone and internet" is one name, not two questions.
+  const isOneName = listItemNames(facts).some(
+    ({ name }) =>
+      /\band\b|&|\+/i.test(name) &&
+      toComparable(text).includes(toComparable(name)),
+  );
+  if (parts.length < 2 || isOneName) return single;
+  // Beside another question, a priced thing ("$300 jacket") asks whether it fits.
+  const readPrice = (part: string): AskRoute | null => {
+    const { params } = readParams(part, facts);
+    return params.amountCents !== null &&
+      (/\s/.test(part) || PRICE_ONLY.test(part))
+      ? { topicId: 'afford', params, score: 40 }
+      : null;
+  };
+  const read = parts.map((part) => {
+    const asked = () => routeQuestion(part, facts, screen);
+    const route = PRICE_ONLY.test(part)
+      ? (readPrice(part) ?? asked())
+      : (asked() ?? readPrice(part));
+    return { part, route };
+  });
+  const found = read.flatMap(({ part, route }) =>
+    route ? [{ part, route }] : [],
+  );
+  const priced = found.filter(
+    ({ route }) =>
+      route.topicId === 'afford' && route.params.amountCents !== null,
+  );
+  // Things bought together are judged by what they cost together.
+  const isAddedUp = priced.length > 1 && !/\sor\s/i.test(text);
+  const sum = (): { part: string; route: AskRoute } => {
+    const partsCents = priced.map(({ route }) => route.params.amountCents ?? 0);
+    const [first] = priced;
+    return {
+      part: first.part,
+      route: {
+        ...first.route,
+        params: {
+          ...first.route.params,
+          itemId: null,
+          partsCents,
+          amountCents: partsCents.reduce((total, cents) => total + cents, 0),
+        },
+      },
+    };
+  };
+  const merged = isAddedUp
+    ? found.flatMap((entry) => {
+        if (entry === priced[0]) return [sum()];
+        return priced.includes(entry) ? [] : [entry];
+      })
+    : found;
+  const routed = merged.filter(
+    ({ route }, index, all) =>
+      all.findIndex(
+        ({ route: other }) =>
+          other.topicId === route.topicId &&
+          other.params.itemId === route.params.itemId &&
+          other.params.amountCents === route.params.amountCents,
+      ) === index,
+  );
+  const missed = read
+    .filter(({ route }) => route === null)
+    .map(({ part }) => part)
+    .filter(
+      (part) => /\d|\s/.test(part) || !PLAIN_WORDS.has(part.toLowerCase()),
+    );
+  if (
+    routed.length === 0 ||
+    (!isAddedUp && routed.length === 1 && missed.length === 0)
+  )
+    return single;
+  const leftOut = [
+    ...missed,
+    ...routed.slice(ANSWERED).map(({ part }) => part),
+  ].join('” and “');
+  return {
+    routes: routed.slice(0, ANSWERED).map(({ route }) => route),
+    leftOut: leftOut === '' ? null : leftOut,
+  };
 }
 
 /** Asks the model to pick one topic id from the closed list, for a question the rules could not place. */

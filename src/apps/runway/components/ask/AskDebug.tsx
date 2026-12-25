@@ -35,27 +35,31 @@ function AskDebug({ trace: typed, facts, sources }: AskDebugProps) {
   const [choice, setChoice] = useState<boolean | null>(null);
   const isHiding = choice ?? isHidden;
   const shownTrace = isHiding && typed !== null ? hideTrace(typed) : typed;
-  const shownFacts = (
-    isHiding
-      ? hideAmountsAndNames({
-          ...facts,
-          cardsOwedLine: facts.cardsOwedLine && HIDDEN,
-          cards: facts.cards.map((card) => ({
-            ...card,
-            moveTo: card.moveTo && HIDDEN,
-            bankName: card.bankName && HIDDEN,
-          })),
-          accounts: facts.accounts.map((account) => ({
-            ...account,
-            freshness: account.freshness && HIDDEN,
-          })),
-          day: facts.day && {
-            ...facts.day,
-            wants: facts.day.wants.map(() => HIDDEN),
-          },
-        })
-      : facts
-  ) as typeof facts;
+  const since = isOpen ? facts.since() : null;
+  const shownFacts = (isHiding
+    ? hideAmountsAndNames({
+        ...facts,
+        cardsOwedLine: facts.cardsOwedLine && HIDDEN,
+        cards: facts.cards.map((card) => ({
+          ...card,
+          moveTo: card.moveTo && HIDDEN,
+          bankName: card.bankName && HIDDEN,
+        })),
+        accounts: facts.accounts.map((account) => ({
+          ...account,
+          freshness: account.freshness && HIDDEN,
+        })),
+        since: since && {
+          ...since,
+          lines: since.lines.map(() => HIDDEN),
+          hiddenLines: since.hiddenLines.map(() => HIDDEN),
+        },
+        day: facts.day && {
+          ...facts.day,
+          wants: facts.day.wants.map(() => HIDDEN),
+        },
+      })
+    : { ...facts, since }) as unknown as typeof facts;
   const given = Object.entries(sources).map(([key, source]) => ({
     fact: key,
     source,

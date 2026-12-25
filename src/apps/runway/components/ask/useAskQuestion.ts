@@ -7,9 +7,14 @@ import {
   buildRoutePrompt,
   readParams,
   readRoute,
-  routeQuestion,
+  routeQuestions,
 } from '@apps/runway/ask/route';
-import { ASK_TOPICS, listItemNames, NO_PARAMS } from '@apps/runway/ask/topics';
+import {
+  ASK_TOPICS,
+  joinAnswers,
+  listItemNames,
+  NO_PARAMS,
+} from '@apps/runway/ask/topics';
 import type { AskFacts, AskParams, AskScreen } from '@apps/runway/ask/types';
 import { keepAskPair, readAskPairs } from '@apps/runway/ask/visit';
 import { acceptAnswer, buildAnswerPrompt } from '@apps/runway/ask/wording';
@@ -87,8 +92,16 @@ export function useAskQuestion(
         routedBy: 'suggestion' as const,
       };
     }
-    const found = routeQuestion(question, facts, screen);
-    if (found) return { ...none, ...found, routedBy: 'rules' as const };
+    const { routes, leftOut } = routeQuestions(question, facts, screen);
+    const [found, ...more] = routes;
+    if (found)
+      return {
+        ...none,
+        ...found,
+        more,
+        leftOut,
+        routedBy: 'rules' as const,
+      };
     const nothing = {
       ...none,
       topicId: null,
@@ -116,11 +129,29 @@ export function useAskQuestion(
     itemId: string | null,
   ) => {
     const route = await findRoute(question, topicId, itemId);
-    const topic = ASK_TOPICS.find((entry) => entry.id === route.topicId);
-    const answer = topic?.answer(facts, route.params) ?? null;
+    const findTopic = (id: string | null) =>
+      ASK_TOPICS.find((entry) => entry.id === id);
+    const topic = findTopic(route.topicId);
+    const first = topic?.answer(facts, route.params) ?? null;
+    const more = 'more' in route ? route.more : [];
+    const leftOut = 'leftOut' in route ? route.leftOut : null;
+    const others = more.flatMap((entry) => {
+      const next = findTopic(entry.topicId)?.answer(facts, entry.params);
+      return next ? [{ topicId: entry.topicId, answer: next }] : [];
+    });
+    const isJoined = others.length > 0 || leftOut !== null;
+    const answer =
+      first && isJoined
+        ? joinAnswers([first, ...others.map((entry) => entry.answer)], leftOut)
+        : first;
+    // A tapped choice answers the topic that offered it.
+    const choiceTopicId =
+      first?.choices.length === 0
+        ? others.find((entry) => entry.answer.choices.length > 0)?.topicId
+        : undefined;
     const base = {
       question,
-      topicId: route.topicId,
+      topicId: choiceTopicId ?? route.topicId,
       score: route.score,
       routedBy: route.routedBy,
       routePrompt: route.routePrompt,
@@ -133,11 +164,9 @@ export function useAskQuestion(
       isModel: false,
       reason: model.isReady ? 'nothing to word' : 'no model on this device',
     };
-    if (!topic || !answer)
-      return { trace: prepared, answer: null, isTelling: false };
-    const isTelling = topic.isTelling && answer.missing === null;
-    if (!model.isReady || answer.choices.length > 0)
-      return { trace: prepared, answer, isTelling };
+    if (!topic || !answer) return { trace: prepared, answer: null };
+    if (!model.isReady || isJoined || answer.choices.length > 0)
+      return { trace: prepared, answer };
     const request = buildAnswerPrompt(
       topic,
       answer,
@@ -158,7 +187,6 @@ export function useAskQuestion(
         reason: accepted.reason,
       },
       answer: { ...answer, text: accepted.text },
-      isTelling,
     };
   };
 
@@ -180,7 +208,7 @@ export function useAskQuestion(
           question,
           answer: result.answer?.text ?? null,
           door: result.answer?.door ?? null,
-          isTelling: result.isTelling,
+          hiddenText: result.answer?.hidden ?? null,
           choices: result.answer?.choices ?? [],
         }),
       );
