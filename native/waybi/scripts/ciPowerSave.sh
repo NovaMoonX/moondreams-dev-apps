@@ -29,6 +29,13 @@ restore_phone() {
   timeout 15 adb shell settings put global low_power 0 < /dev/null > /dev/null 2>&1 || true
   timeout 15 adb shell dumpsys battery reset < /dev/null > /dev/null 2>&1 || true
   timeout 15 adb shell cmd appops set $PKG RUN_ANY_IN_BACKGROUND allow < /dev/null > /dev/null 2>&1 || true
+  # Leave the emulator at place A, where the checks after this one feed their spots: a phone last seen at B, 22 km
+  # away, would make the next check's first spots look like an impossible jump (the Live-with-Waybi-closed check
+  # failed that way on #1853, Dec 25, holding a cached spot at B for its whole run).
+  if declare -F feed > /dev/null; then
+    PLACE=A
+    feed; sleep 3; feed; sleep 3; feed
+  fi
 }
 counters() {
   local f
