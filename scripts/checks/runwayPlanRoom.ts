@@ -20,6 +20,12 @@ import {
   getStartWrite,
 } from '@apps/runway/utils/roomWrites';
 import { resolveVersion } from '@apps/runway/engine/resolve';
+import { planBillPayments } from '@apps/runway/engine/demands';
+import type { BillFillFacts } from '@apps/runway/utils/billFill';
+import {
+  getOwedPayment,
+  toShownPayments,
+} from '@apps/runway/utils/shownPayments';
 import type { RootState } from '@/store';
 import type {
   PlanItemDoc,
@@ -675,6 +681,132 @@ for (const gone of [{ endedAt: TODAY + DAY_MS }, { archivedAt: TODAY }]) {
     `still listed: ${JSON.stringify(gone)}`,
   );
 }
+
+// A bill paused for two months: its empty payments leave the lists, never the engine.
+const pausedFrom = (cents: number, from: number) => ({
+  ...toVersion('rent', 'bill', amountOf(cents), from),
+});
+const DUE = (month: number) => Date.UTC(2027, month, 1);
+const rentVersions = [
+  pausedFrom(10_000, TODAY - 60 * DAY_MS),
+  pausedFrom(0, TODAY),
+  pausedFrom(10_000, DUE(1) + DAY_MS),
+];
+const monthly: Schedule = {
+  kind: 'monthly',
+  anchor: DUE(0),
+  monthDays: [1],
+  intervalMonths: null,
+};
+const stretchOf = (cents: number, from: number) => ({
+  from,
+  ...amountOf(cents),
+  stanceOverride: null,
+  schedule: monthly,
+  ending: never,
+  fundedBy: { kind: 'suggested' as const },
+  payOnDay: null,
+});
+const rent = (stretches: ReturnType<typeof stretchOf>[], funded: number) => ({
+  itemId: 'rent',
+  createdAt: 0,
+  priority: 'must' as const,
+  orderIndex: 0,
+  ...amountOf(10_000),
+  schedule: monthly,
+  ending: never,
+  fundedBy: { kind: 'suggested' as const },
+  stretches,
+  progress: {
+    funded:
+      funded === 0
+        ? []
+        : [
+            {
+              dayKey: 'pay_saved',
+              dueOn: DUE(0),
+              cents: funded,
+              on: TODAY - DAY_MS,
+            },
+          ],
+    paid: [],
+  },
+});
+const weekly = Array.from({ length: 16 }, (_, index) => ({
+  dayKey: `pay_${TODAY + index * 7 * DAY_MS}`,
+  on: TODAY + index * 7 * DAY_MS,
+}));
+const planRent = (stretches: ReturnType<typeof stretchOf>[], funded = 0) =>
+  planBillPayments(rent(stretches, funded), weekly, DUE(4), 'conservative', {
+    today: TODAY,
+  });
+const pausedStretches = [
+  stretchOf(10_000, TODAY - 60 * DAY_MS),
+  stretchOf(0, TODAY),
+  stretchOf(10_000, DUE(1) + DAY_MS),
+];
+const shownOf = (payments: ReturnType<typeof planRent>) =>
+  toShownPayments({ rent: payments }, rentVersions, TODAY).rent;
+const planned = planRent(pausedStretches);
+const resumed = planned.find(({ dueOn }) => dueOn === DUE(2));
+assert.ok(resumed);
+assert.deepEqual(
+  resumed.parts.filter(({ day, cents }) => day.on <= DUE(1) && cents > 0),
+  [],
+  'a pay during the pause set money aside for the payment after it',
+);
+assert.deepEqual(
+  shownOf(planned).map(({ dueOn }) => dueOn),
+  planned
+    .map(({ dueOn }) => dueOn)
+    .filter((dueOn) => dueOn !== DUE(0) && dueOn !== DUE(1)),
+);
+const perPay = (payments: ReturnType<typeof planRent>) =>
+  payments.flatMap(({ parts }) => parts.filter(({ cents }) => cents > 0));
+assert.deepEqual(perPay(shownOf(planned)), perPay(planned));
+
+// A part-saved payment stays listed, and a late one stays late.
+const saved = planRent(pausedStretches, 4_000);
+assert.equal(shownOf(saved)[0].dueOn, DUE(0));
+assert.equal(shownOf(saved)[0].fundedCents, 4_000);
+const owedOf = (payments: ReturnType<typeof planRent>, today: number) =>
+  getOwedPayment('rent', {
+    today,
+    payments: { rent: payments },
+    sinceByBill: {},
+  } as unknown as BillFillFacts);
+assert.equal(owedOf(shownOf(saved), TODAY)?.dueOn, DUE(0));
+const lateVersions = [rentVersions[0], pausedFrom(0, DUE(0) + DAY_MS)];
+const late = toShownPayments(
+  {
+    rent: planBillPayments(
+      rent(
+        [stretchOf(10_000, TODAY - 60 * DAY_MS), stretchOf(0, DUE(0) + DAY_MS)],
+        0,
+      ),
+      weekly,
+      DUE(4),
+      'conservative',
+      { today: DUE(0) + 2 * DAY_MS },
+    ),
+  },
+  lateVersions,
+  DUE(0) + 2 * DAY_MS,
+).rent;
+assert.equal(owedOf(late, DUE(0) + 2 * DAY_MS)?.dueOn, DUE(0));
+assert.deepEqual(
+  late.map(({ dueOn }) => dueOn),
+  [DUE(0)],
+);
+
+// A bill that never asked for anything is not paused.
+const never0 = planRent([stretchOf(0, TODAY - 60 * DAY_MS)]);
+assert.ok(never0.length > 0);
+assert.deepEqual(
+  toShownPayments({ rent: never0 }, [pausedFrom(0, TODAY - 60 * DAY_MS)], TODAY)
+    .rent,
+  never0,
+);
 
 console.log(
   `runway plan room: ${PLANS} plans, ${totals.over} over, ${totals.options} options and ${totals.saves} saves agree to the cent`,

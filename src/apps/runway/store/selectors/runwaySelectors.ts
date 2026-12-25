@@ -87,6 +87,10 @@ import {
   type BillProgressInput,
 } from '@apps/runway/engine/progress';
 import { compareDays, planBillPayments } from '@apps/runway/engine/demands';
+import {
+  isShownPayment,
+  toShownPayments,
+} from '@apps/runway/utils/shownPayments';
 import { getCostNameKey, getCostShareKey } from '@apps/runway/engine/parts';
 import { hashOverride, hashText } from '@apps/runway/engine/fingerprint';
 import {
@@ -1263,6 +1267,7 @@ export function computeDraftView(
     const name = resolvedBills.find(({ item }) => item.id === bill.itemId)
       ?.version.payload.name;
     return inside &&
+      isShownPayment(inside, bill.itemId, versions, today) &&
       name !== undefined &&
       !inside.parts.some((part) => part.day.dayKey === dayKey)
       ? [{ itemId: bill.itemId, name, fundedBy: bill.fundedBy }]
@@ -1474,8 +1479,7 @@ export const selectDraft = createSelector(
   computeDraftView,
 );
 
-/** Every bill's payments with what has been set aside and what is paid, keyed by bill id; the bills screen and the checklist read the same plan. */
-export const selectBillPayments = createSelector(
+const selectPlannedBillPayments = createSelector(
   [
     selectBills,
     selectComingDays,
@@ -1487,6 +1491,12 @@ export const selectBillPayments = createSelector(
     selectVersions,
   ],
   planAllBillPayments,
+);
+
+/** Every bill's payments with what has been set aside and what is paid, keyed by bill id; every screen's list reads these. */
+export const selectBillPayments = createSelector(
+  [selectPlannedBillPayments, selectVersions, selectOn],
+  toShownPayments,
 );
 
 const CHANGEABLE_KINDS = new Set(['envelope', 'goal', 'bill']);
