@@ -271,7 +271,19 @@ const getHiddenReason = (
   return null;
 };
 
-const toNeeds = (input: RecapInput): RecapCard[] => {
+const NEEDS_LOOK: RecapCard = {
+  id: 'needsLook',
+  kind: 'needsLook',
+  need: 'act',
+  rank: 0,
+  title: NEEDS_LOOK_WORDS.title,
+  line: NEEDS_LOOK_WORDS.door,
+  door: { label: 'Open Home', target: { tab: 'home' } },
+};
+
+const toNeeds = (
+  input: Pick<RecapInput, 'cards' | 'behind' | 'areAmountsHidden'>,
+): RecapCard[] => {
   const cards = input.cards
     .filter((card) => card.need === 'act')
     .sort((a, b) => a.rank - b.rank);
@@ -280,18 +292,7 @@ const toNeeds = (input: RecapInput): RecapCard[] => {
   // Home's own cards are already safe to read while hidden; only a shortfall must not say what is short.
   const named = acting.filter((entry) => !entry.id.startsWith('short:'));
   if (named.length === acting.length) return acting;
-  return [
-    ...named,
-    {
-      id: 'needsLook',
-      kind: 'needsLook',
-      need: 'act',
-      rank: 0,
-      title: NEEDS_LOOK_WORDS.title,
-      line: NEEDS_LOOK_WORDS.door,
-      door: { label: 'Open Home', target: { tab: 'home' } },
-    },
-  ];
+  return [...named, NEEDS_LOOK];
 };
 
 // While records are read again the input is partial, so the last whole one is drawn; hiding still applies to it.
@@ -304,8 +305,17 @@ export function createRecapHold<C>() {
       return { input, cards };
     }
     const { areAmountsHidden, maxNeeds } = input;
+    const held = kept.last.input;
+    // Rows built while amounts showed may name what is short or over, and can't be rebuilt mid-reload.
+    const isNewlyHidden =
+      areAmountsHidden && !held.areAmountsHidden && toNeeds(held).length > 0;
     return {
-      input: { ...kept.last.input, areAmountsHidden, maxNeeds },
+      input: {
+        ...held,
+        ...(isNewlyHidden ? { cards: [NEEDS_LOOK], behind: [] } : {}),
+        areAmountsHidden,
+        maxNeeds,
+      },
       cards: kept.last.cards,
     };
   };
