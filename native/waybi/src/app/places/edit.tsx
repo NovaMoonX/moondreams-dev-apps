@@ -11,10 +11,12 @@ import { useCallback, useState } from 'react';
 import {
   Pressable,
   ScrollView,
+  StyleSheet,
   Text,
   useWindowDimensions,
   View,
 } from 'react-native';
+import { useKeyboardState } from 'react-native-keyboard-controller';
 
 import { useAuth } from '@/auth/AuthProvider';
 import { BackButton, goBack, useAndroidBack } from '@/circles/parts';
@@ -65,7 +67,7 @@ type Params = {
 
 const MAP_HEIGHT = 240;
 /** With large text or a short screen the map gives up some height, so the name and size still fit above Next. */
-const MAP_HEIGHT_SMALL = 180;
+const MAP_HEIGHT_SMALL = 140;
 
 /** An address stays with a pin moved this little; a pin moved further gets the street it's near instead. */
 const ADDRESS_HOLDS_M = 75;
@@ -206,6 +208,9 @@ export default function EditPlace() {
   const { height, fontScale } = useWindowDimensions();
   const mapHeight =
     fontScale >= 1.15 || height < 720 ? MAP_HEIGHT_SMALL : MAP_HEIGHT;
+  // While the keyboard is open the map folds away, so the name field and its chips have room above Next (on a
+  // 792 dp tall phone the part under the map was left 0 to 40 dp). It folds, not unmounts, so it keeps its pin and zoom.
+  const keyboardOpen = useKeyboardState((state) => state.isVisible);
 
   return (
     <Screen
@@ -235,24 +240,29 @@ export default function EditPlace() {
         </Text>
       </View>
 
-      <View className='overflow-hidden rounded-[20px]'>
-        <PlaceMap
-          testID='place-map'
-          center={center}
-          radiusM={radiusM}
-          height={mapHeight}
-          onCenterChange={setCenter}
-          startZoomedOut={params.noSpot === '1'}
-        />
-        <View
-          pointerEvents='none'
-          className='bg-popover absolute top-2.5 right-2.5 left-2.5 rounded-xl px-3 py-1.5'
-        >
-          <Text className='text-muted-foreground font-sans text-xs'>
-            {params.noSpot === '1'
-              ? 'Zoom in and move the map to put the pin on the spot.'
-              : 'Move the map to put the pin on the spot.'}
-          </Text>
+      <View
+        testID='place-map-fold'
+        style={keyboardOpen ? styles.folded : undefined}
+      >
+        <View className='overflow-hidden rounded-[20px]'>
+          <PlaceMap
+            testID='place-map'
+            center={center}
+            radiusM={radiusM}
+            height={mapHeight}
+            onCenterChange={setCenter}
+            startZoomedOut={params.noSpot === '1'}
+          />
+          <View
+            pointerEvents='none'
+            className='bg-popover absolute top-2.5 right-2.5 left-2.5 rounded-xl px-3 py-1.5'
+          >
+            <Text className='text-muted-foreground font-sans text-xs'>
+              {params.noSpot === '1'
+                ? 'Zoom in and move the map to put the pin on the spot.'
+                : 'Move the map to put the pin on the spot.'}
+            </Text>
+          </View>
         </View>
       </View>
 
@@ -273,7 +283,8 @@ export default function EditPlace() {
           />
           <View className='flex-row flex-wrap gap-2'>
             {QUICK_PLACE_NAMES.map((quick) => {
-              const isOn = name.trim().toLowerCase() === quick.name.toLowerCase();
+              const isOn =
+                name.trim().toLowerCase() === quick.name.toLowerCase();
               return (
                 <Pressable
                   key={quick.name}
@@ -322,3 +333,7 @@ export default function EditPlace() {
     </Screen>
   );
 }
+
+const styles = StyleSheet.create({
+  folded: { height: 0, overflow: 'hidden' },
+});
