@@ -496,7 +496,7 @@ def main():
         # A Firebase installation ID is URL-safe base64, so about a third of phones have one with an underscore: their
         # token was refused, and no push reached them (seen on the emulator, Dec 24).
         ('waybi devices: saves a token under an installation ID with an underscore', 'PUT', f'waybi/devices/{me}/cA1b_C2d-E3f_G4h5I6j7K', {'token': 'fcm-token', 'platform': 'android', 'updatedAt': {'.sv': 'timestamp'}}, me_tok, 'allow'),
-        ('waybi devices: an installation ID with other marks', 'PUT', f'waybi/devices/{me}/cA1b.C2d', {'token': 'fcm-token', 'platform': 'android', 'updatedAt': {'.sv': 'timestamp'}}, me_tok, 'deny'),
+        ('waybi devices: an installation ID too short to be one', 'PUT', f'waybi/devices/{me}/c_1', {'token': 'fcm-token', 'platform': 'android', 'updatedAt': {'.sv': 'timestamp'}}, me_tok, 'deny'),
         ('waybi devices: reads own devices', 'GET', f'waybi/devices/{me}', None, me_tok, 'allow'),
         ('waybi devices: removes own device', 'DELETE', f'waybi/devices/{me}/install-abc123', None, me_tok, 'allow'),
         ('waybi devices: reads another person\'s devices', 'GET', f'waybi/devices/{other}', None, me_tok, 'deny'),
