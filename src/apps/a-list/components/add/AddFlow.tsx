@@ -1147,12 +1147,6 @@ export function AddFlow({
           </p>
         )}
         {error && <p className='text-destructive text-sm'>{error}</p>}
-        {hasTrailerFailed && (
-          <DebugDetails
-            message={getErrorMessage(trailer.error, 'Unknown error')}
-            facts={['getMovieTrailer', `Movie: ${searchedKey}`]}
-          />
-        )}
         <ModalFooterActions
           rightActions={
             isPast ? (
@@ -1208,6 +1202,12 @@ export function AddFlow({
             )
           }
         />
+        {hasTrailerFailed && (
+          <DebugDetails
+            message={getErrorMessage(trailer.error, 'Unknown error')}
+            facts={['getMovieTrailer', `Movie: ${searchedKey}`]}
+          />
+        )}
       </div>
     );
   };
