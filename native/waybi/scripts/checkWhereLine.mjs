@@ -141,7 +141,15 @@ check('an old spot says "Last seen", so it never reads as where they are now', (
   assert.equal(line({ freshness: 'lastKnown' }), 'Last seen near 2nd Street');
   assert.equal(line({ freshness: 'lastKnown', places: [HOME] }), 'Last seen at Home');
   assert.equal(line({ freshness: 'lastKnown', spot: north(100) }), 'Last seen near you');
-  assert.equal(line({ freshness: 'gettingOld' }), 'Near 2nd Street', 'the amber badge says its age');
+  // Dec 24: 45 minutes with no spot already means the phone went quiet (src/data/freshness.ts).
+  assert.equal(line({ freshness: 'gettingOld' }), 'Last seen near 2nd Street');
+});
+
+check('a rough spot says "Around", never At a shop it may not be at', () => {
+  assert.equal(line({ accuracyM: 900 }), 'Around 2nd Street');
+  assert.equal(line({ accuracyM: 900, freshness: 'lastKnown' }), 'Last seen around 2nd Street');
+  assert.equal(line({ accuracyM: 900, places: [HOME] }), 'Around Home');
+  assert.equal(line({ accuracyM: 60 }), 'Near 2nd Street', 'a good spot keeps its words');
 });
 
 check('levels: Live and On the map get the street and town; Arrive & leave only "At <Place>"; Hidden nothing', () => {
