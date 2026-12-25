@@ -893,7 +893,7 @@ export default function MapHome() {
                       const spot = mySpot as LiveSpot;
                       return (
                         <ViewAnnotation
-                        key={`${ownPinKey(pinsKey, pinned.map((person) => `${person.member.uid}:${pinLook(person)}`))}:${myPlace?.key ?? ''}`}
+                        key={ownPinKey(`${pinsKey}:${myPlace?.key ?? ''}`, pinned.map((person) => `${person.member.uid}:${pinLook(person)}`))}
                         id='me'
                         lngLat={at ?? [spot.lon, spot.lat]}
                       >
