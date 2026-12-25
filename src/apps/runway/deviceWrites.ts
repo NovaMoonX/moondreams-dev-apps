@@ -74,7 +74,7 @@ export const DEVICE_WRITES: {
   },
   {
     file: 'components/recap/RecapHost.tsx',
-    hook: 'RecapHost',
+    hook: 'RecapPass',
     write: 'keepRecap',
     reason:
       'device fact: the figures as the person saw them on this open and that the recap showed',

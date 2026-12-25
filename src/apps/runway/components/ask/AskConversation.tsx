@@ -235,7 +235,7 @@ function AskConversation({
             maxLength={200}
             autoComplete='off'
             enterKeyHint='send'
-            className='min-w-0 flex-1'
+            className='h-10 min-w-0 flex-1'
           />
           <Button
             type='submit'

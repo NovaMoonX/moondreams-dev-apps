@@ -112,7 +112,7 @@ function NumberTile({
         <span
           className={join(
             'block font-semibold tracking-tight break-words tabular-nums',
-            isHero ? 'text-2xl' : 'text-base',
+            isHero ? 'text-2xl' : 'text-base max-[359px]:text-sm',
           )}
         >
           {number.value === '' ? (
