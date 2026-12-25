@@ -35,6 +35,11 @@ const InSheet = createContext(false);
 
 const KEYBOARD_HIDE_WAIT_MS = 500;
 
+// PROBE (throwaway, #1821 keyboard check): logs each step of a sheet's open and close to logcat.
+function probe(title: string | undefined, what: string) {
+  if (__DEV__) console.log(`SheetProbe ${Date.now() % 100000} [${title ?? '-'}] ${what}`);
+}
+
 // Resolves once the keyboard has gone, or after a short wait if its hide event never comes.
 function closeKeyboard(): Promise<void> {
   return Promise.race([KeyboardController.dismiss(), new Promise<void>((resolve) => setTimeout(resolve, KEYBOARD_HIDE_WAIT_MS))]);
@@ -77,6 +82,7 @@ export function Sheet({ isOpen, onClose, title, description, children, footer, s
   const [dismissals, setDismissals] = useState(0);
 
   const close = useCallback(() => {
+    probe(title, `close() in phase ${phase.current}`);
     if (phase.current === 'open') {
       phase.current = 'closing';
       ref.current?.dismiss();
@@ -86,6 +92,7 @@ export function Sheet({ isOpen, onClose, title, description, children, footer, s
   }, []);
 
   useEffect(() => {
+    probe(title, `effect isOpen=${isOpen} phase=${phase.current} keyboard=${KeyboardController.isVisible()} ref=${ref.current ? 'set' : 'null'}`);
     wantOpen.current = isOpen;
     if (!isOpen) {
       reopenWhenClosed.current = false;
@@ -116,6 +123,7 @@ export function Sheet({ isOpen, onClose, title, description, children, footer, s
   // The library has started moving the sheet up: from here dismiss() is safe.
   const onStarted = useCallback(
     (toIndex: number) => {
+      probe(title, `started toIndex=${toIndex} phase=${phase.current}`);
       if (toIndex < 0 || phase.current !== 'opening') return;
       phase.current = 'open';
       if (closeWhenOpen.current || !wantOpen.current) {
@@ -129,6 +137,7 @@ export function Sheet({ isOpen, onClose, title, description, children, footer, s
   const onChange = useCallback((index: number) => onStarted(index), [onStarted]);
 
   const onDismissed = useCallback(() => {
+    probe(title, `dismissed, phase was ${phase.current}`);
     phase.current = 'closed';
     if (reopenWhenClosed.current) {
       // Asked for again while it slid away: that ask still stands, so it isn't a close for the parent.
@@ -145,6 +154,7 @@ export function Sheet({ isOpen, onClose, title, description, children, footer, s
   useEffect(() => {
     if (!isOpen) return;
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      probe(title, 'Back pressed');
       close();
       return true;
     });

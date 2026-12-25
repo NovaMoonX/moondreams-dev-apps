@@ -15,7 +15,14 @@ import { ToastProvider } from './Toast';
  */
 export function NativeUIProvider({ children }: { children: ReactNode }) {
   return (
-    <GestureHandlerRootView style={styles.root}>
+    <GestureHandlerRootView
+      style={styles.root}
+      // PROBE (throwaway): every touch that starts anywhere in the app, with where it landed and what it landed on.
+      onStartShouldSetResponderCapture={(event) => {
+        if (__DEV__) console.log(`SheetProbe ${Date.now() % 100000} TOUCH x=${Math.round(event.nativeEvent.pageX)} y=${Math.round(event.nativeEvent.pageY)} target=${String(event.nativeEvent.target)}`);
+        return false;
+      }}
+    >
       <SafeAreaProvider>
         <KeyboardProvider>
           <ToastProvider>

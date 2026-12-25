@@ -8,4 +8,13 @@ appId: dev.moondreams.waybi
 - runFlow: welcome.yaml
 - runFlow: sign-in.yaml
 - runFlow: sheets.yaml
-- runFlow: ../keyboard.yaml
+- repeat:
+    times: 6
+    commands:
+      - runFlow: ../keyboard.yaml
+      # Leave the keyboard page so the next round opens it fresh, title in view.
+      - pressKey: back
+      - waitForAnimationToEnd:
+          timeout: 3000
+# PROBE: always stop here, so the job prints the app's log.
+- assertVisible: PROBE END NEVER SHOWN

@@ -75,6 +75,22 @@ if [ "$status" -ne 0 ]; then
   adb logcat -d | grep -E "ReactNativeJS|AndroidRuntime|ReactNative|DevLauncher|expo" | tail -n 120
   echo "::endgroup::"
 fi
+# PROBE: right after the smoke flow, before any other flow, the probe's lines, every keyboard-check step, and the screen.
+echo "::group::Probe: the app's probe lines right after smoke"
+adb logcat -d | grep -E "SheetProbe|ActivityTaskManager: START.*waybi|topTransitionProgress|topAttached|Packager" || true
+echo "::endgroup::"
+echo "::group::Probe: smoke steps"
+grep -nE "keyboard|open-form|form-last|A sheet|A form sheet|screen-save|Keyboard check|FAILED|WARNED|second-tap" "../../$OUT/maestro.log" | head -n 400 || true
+echo "::endgroup::"
+echo "::group::Probe: screen right after smoke"
+adb shell uiautomator dump /sdcard/probe.xml >/dev/null 2>&1; adb shell cat /sdcard/probe.xml | grep -oE '(text|content-desc)="[^"]+"' | head -n 40
+echo "::endgroup::"
+echo "::group::Probe: every node's bounds, and the windows on screen"
+adb shell cat /sdcard/probe.xml | grep -oE '<node [^>]*>' | grep -oE '(resource-id|class|text|clickable|bounds)="[^"]*"' | paste -sd' ' | sed 's/class=/\n&/g' | grep -v 'text="Filler' | head -n 80
+adb shell dumpsys window windows | grep -E 'Window #|mFrame=|isVisible|mHasSurface' | head -n 60
+adb shell dumpsys input | grep -iE 'touch|focus' | head -n 20
+echo "::endgroup::"
+exit 1
 # Delete account end to end, cold start included (#1660), on its own phone account and in its own run, after the smoke
 # flow so the shared test person is untouched.
 mkdir -p "../../$OUT/delete-account"
@@ -150,6 +166,9 @@ if [ "$status" -ne 0 ]; then
   # After every flow below the smoke flow: not the screen any one of them stopped on.
   echo "::group::On screen after the last flow"
   adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 && adb exec-out cat /sdcard/ui.xml | grep -o 'text="[^"]*"\|content-desc="[^"]*"' | grep -v '=""' | head -60
+  echo "::endgroup::"
+  echo "::group::Sheet probe"
+  adb logcat -d | grep -E "SheetProbe|ActivityTaskManager: START|topTransitionProgress|topAttached|Packager" || true
   echo "::endgroup::"
   echo "::group::The app's log"
   adb logcat -d | grep -E "ReactNativeJS|AndroidRuntime|ReactNative|DevLauncher|expo" | tail -n 120
