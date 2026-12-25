@@ -1,3 +1,4 @@
+import { news } from '@/news/news';
 import { rememberInviteCode } from '@/onboarding/afterSignIn';
 
 // An invite link (the site's /waybi/join/K7Q4MD, or the app's own waybi://join/K7Q4MD from the
@@ -11,6 +12,8 @@ export function redirectSystemPath({
 }) {
   const code = /(?:^|[/:])join\/([A-Za-z0-9-]{6,8})(?:[/?#]|$)/.exec(path)?.[1];
   if (!code) return path;
+  // They came for the invite: What's new waits for the next time they open Waybi.
+  news.hold();
   const clean = code.toUpperCase().replace(/-/g, '');
   rememberInviteCode(clean);
   return `/onboarding/join?code=${clean}`;

@@ -49,7 +49,7 @@ import { liveDetail, type LivePause, pinLook, readLiveDot, readsFor } from '@/li
 import { ownPinKey } from '@/map/ownPin';
 import { slowedExplainer, viewerPausedLine } from '@/live/liveCopy';
 import { CircleButton, CirclePicker } from '@/map/CircleSwitcher';
-import { cameraFrame, FRAME_START, framePadding, type FrameSpot, nextFrameStep } from '@/map/frame';
+import { cameraFrame, cardFitsOnMap, FRAME_START, framePadding, type FrameSpot, nextFrameStep } from '@/map/frame';
 import { LiveDotPin } from '@/map/LiveDotPin';
 import { OpenInMapsSheet } from '@/map/OpenInMapsSheet';
 import { storeLabelLayer } from '@/map/storeLabels';
@@ -60,6 +60,8 @@ import { useReceivedLog } from '@/tracking/useReceivedLog';
 import { YouRow } from '@/map/YouRow';
 import { Pip } from '@/art/WaybiArt';
 import { photoUri } from '@/photos/photoModel';
+import { NewsCard } from '@/news/NewsCard';
+import { useNewsCard } from '@/news/news';
 import { PlacesOnMap } from '@/places/PlacesOnMap';
 import { usePlaces } from '@/places/usePlaces';
 
@@ -86,9 +88,15 @@ const MAX_WAIT_MS = 60 * 60 * 1000;
 const BREAK_GRACE_MS = 5000;
 /** The credit and Center on me ride this far above the sheet; they fade out before reaching the top controls. */
 const RIDE_HEIGHT = 56;
+/** The part of RIDE_HEIGHT that is the gap under them (Center on me is 44). */
+const RIDE_GAP = 12;
 /** Where the top controls end, with a little room, until they are laid out (they grow with larger text). */
 const TOP_CONTROLS_BOTTOM = 12 + 52 + 8;
 const TOP_SNAP = SNAPS.length - 1;
+/** The What's new card's height until it is laid out, its gap above the sheet, and the row's gap above it. */
+const NEWS_HEIGHT = 66;
+const NEWS_ABOVE_SHEET = 10;
+const NEWS_ROW_GAP = 8;
 
 type MapColors = { land: string; water: string; park: string; road: string; label: string; halo: string; building: string };
 
@@ -668,7 +676,22 @@ export default function MapHome() {
   const [sheetIndex, setSheetIndex] = useState(1);
   const [areaHeight, setAreaHeight] = useState(0);
   const [controlsBottom, setControlsBottom] = useState(TOP_CONTROLS_BOTTOM);
-  const creditFadeStart = controlsBottom + RIDE_HEIGHT;
+  // What's new, one small card just above the list, only in a circle: with no circle the list asks them to start one.
+  const newsShown = useNewsCard(inFront && circle !== null && sheetIndex < TOP_SNAP);
+  const newsWaiting = circle === null ? null : newsShown;
+  const [newsHeight, setNewsHeight] = useState(NEWS_HEIGHT);
+  // RIDE_HEIGHT already holds the row's own gap above the sheet, which the card's takes the place of.
+  const newsRoom = newsHeight + NEWS_ROW_GAP + NEWS_ABOVE_SHEET - RIDE_GAP;
+  const newsOnMap =
+    newsWaiting !== null &&
+    cardFitsOnMap({
+      areaHeight,
+      topCovered: controlsBottom,
+      bottomCovered: areaHeight * SNAPS[1] + RIDE_HEIGHT + newsRoom,
+    });
+  /** The credit and Center on me move up by this much while the card is under them. */
+  const rideLift = newsOnMap ? newsRoom : 0;
+  const creditFadeStart = controlsBottom + RIDE_HEIGHT + rideLift;
   const position = useSharedValue(0);
   const sheetAt = useSharedValue(1);
   const ridesOnSheet = useAnimatedStyle(() => ({
@@ -696,9 +719,10 @@ export default function MapHome() {
       framePadding({
         areaHeight,
         topCovered: controlsBottom,
-        bottomCovered: areaHeight * SNAPS[Math.min(Math.max(index, 0), TOP_SNAP)] + RIDE_HEIGHT,
+        bottomCovered: areaHeight * SNAPS[Math.min(Math.max(index, 0), TOP_SNAP)] + RIDE_HEIGHT + rideLift,
+        withCard: rideLift > 0,
       }),
-    [areaHeight, controlsBottom],
+    [areaHeight, controlsBottom, rideLift],
   );
 
   // Each circle is framed around everyone on show once its first spots are in, and again only if a slow spot adds
@@ -742,19 +766,20 @@ export default function MapHome() {
 
   // Folding or unfolding a phone changes the map's size under a frame made for the old size, which can leave a pin
   // under the sheet or the map credit (Galaxy Fold folded, Dec 24). Unless the person has moved the map, the circle is
-  // framed again for the new size.
-  const framedSize = useRef<{ width: number; height: number } | null>(null);
+  // framed again for the new size, and also when the What's new card comes or goes.
+  const framedSize = useRef<{ width: number; height: number; lift: number } | null>(null);
   useEffect(() => {
     if (!mapStarted || mapSize.width === 0 || mapSize.height === 0) return;
     const before = framedSize.current;
-    framedSize.current = mapSize;
+    framedSize.current = { ...mapSize, lift: rideLift };
     if (before === null) return;
-    const changed = Math.abs(before.width - mapSize.width) > 40 || Math.abs(before.height - mapSize.height) > 40;
+    const resized = Math.abs(before.width - mapSize.width) > 40 || Math.abs(before.height - mapSize.height) > 40;
+    const changed = resized || before.lift !== rideLift;
     if (!changed || !frameState.current.done || touched.current === frameFor) return;
     const frame = cameraFrame(latestSpots.current.map((entry) => entry.spot), paddingAt(sheetIndex));
     if (frame?.kind === 'fit') camera.current?.fitBounds(frame.bounds, { padding: frame.padding, duration: 0 });
     else if (frame) camera.current?.flyTo({ center: frame.center, zoom: frame.zoom, padding: frame.padding, duration: 0 });
-  }, [mapSize, mapStarted, frameFor, paddingAt, sheetIndex]);
+  }, [mapSize, mapStarted, frameFor, paddingAt, sheetIndex, rideLift]);
 
   const goTo = useCallback(
     (spot: LiveSpot) => {
@@ -944,7 +969,7 @@ export default function MapHome() {
         {/* The map's own corner: the credit OpenStreetMap asks for, and Center on me, riding just above the sheet. */}
         <Animated.View
           pointerEvents={sheetIndex === TOP_SNAP ? 'none' : 'box-none'}
-          style={[styles.ridesOnSheet, ridesOnSheet]}
+          style={[styles.ridesOnSheet, { top: -(RIDE_HEIGHT + rideLift) }, ridesOnSheet]}
         >
           <Pressable
             accessibilityRole='link'
@@ -962,6 +987,14 @@ export default function MapHome() {
             <CenterIcon color={ink} />
           </Pressable>
         </Animated.View>
+        {newsOnMap ? (
+          <Animated.View
+            pointerEvents={sheetIndex === TOP_SNAP ? 'none' : 'box-none'}
+            style={[styles.newsOnSheet, { top: -(newsHeight + NEWS_ABOVE_SHEET) }, ridesOnSheet]}
+          >
+            <NewsCard card={newsWaiting} onLayout={(event) => setNewsHeight(Math.round(event.nativeEvent.layout.height))} />
+          </Animated.View>
+        ) : null}
 
         <BottomSheet
           ref={sheet}
@@ -993,6 +1026,11 @@ export default function MapHome() {
                   </Text>
                   {hasCircle ? <Text className='font-sans text-muted-foreground text-sm'>{countLine}</Text> : null}
                 </Pressable>
+                {newsWaiting !== null && !newsOnMap ? (
+                  <View className='pb-2 pt-1'>
+                    <NewsCard card={newsWaiting} inList />
+                  </View>
+                ) : null}
                 {showHint ? (
                   <Text testID='map-first-hint' className='font-sans text-muted-foreground pb-1 text-sm'>
                     Tap someone to see them on the map.
@@ -1115,9 +1153,9 @@ const styles = StyleSheet.create({
   sheet: { borderTopLeftRadius: 28, borderTopRightRadius: 28 },
   handle: { width: 40, height: 5, borderRadius: 3 },
   list: { paddingHorizontal: 20, paddingBottom: 24 },
+  newsOnSheet: { position: 'absolute', left: 16, right: 16, alignItems: 'center' },
   ridesOnSheet: {
     position: 'absolute',
-    top: -RIDE_HEIGHT,
     left: 16,
     right: 16,
     flexDirection: 'row',

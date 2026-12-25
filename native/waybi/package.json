@@ -49,6 +49,7 @@
     "photo:check": "node --experimental-strip-types --no-warnings scripts/checkPhoto.mjs",
     "own-pin:check": "node --experimental-strip-types --no-warnings scripts/checkOwnPin.mjs",
     "bars:check": "node --experimental-strip-types --no-warnings scripts/checkSystemBars.mjs",
+    "whats-new:check": "node --experimental-strip-types --no-warnings scripts/checkWhatsNew.mjs",
     "invite:check": "node --experimental-strip-types --no-warnings scripts/checkInviteReady.mjs"
   },
   "dependencies": {

@@ -1,0 +1,67 @@
+# What's new (Nova, Dec 25): the small card on the map just above the list, closed with ×, back again, and the page See
+# opens, with its row on Your account. A fresh install has nothing new to see, so the dev screen brings the card back,
+# as on a phone that just updated. 01: the card. 02: the page. 03: further down it. 04: the map without the card.
+appId: dev.moondreams.waybi
+---
+- runFlow: lib/start.yaml
+- extendedWaitUntil:
+    visible:
+      id: map-screen
+    timeout: 30000
+- extendedWaitUntil:
+    visible: Kai
+    timeout: 20000
+# A new phone sees no card.
+- assertNotVisible:
+    id: news-card
+- runFlow: lib/news-card.yaml
+- waitForAnimationToEnd
+- assertVisible: New in Waybi
+- assertVisible: Center on me
+- takeScreenshot: 01-card
+- tapOn:
+    id: news-card-close
+- extendedWaitUntil:
+    notVisible:
+      id: news-card
+    timeout: 5000
+- runFlow: lib/news-card.yaml
+- tapOn:
+    id: news-card-see
+- extendedWaitUntil:
+    visible:
+      id: whats-new
+    timeout: 10000
+- assertVisible: Nothing new is shared about you in this update.
+- waitForAnimationToEnd
+- takeScreenshot: 02-page
+- scrollUntilVisible:
+    element: A break from one circle
+    direction: DOWN
+    timeout: 10000
+- takeScreenshot: 03-older-versions
+# Opening it put the card away.
+- back
+- extendedWaitUntil:
+    visible:
+      id: map-screen
+    timeout: 10000
+- waitForAnimationToEnd
+- assertNotVisible:
+    id: news-card
+- takeScreenshot: 04-map-after
+# It can always be found again.
+- runFlow: ../ci/to-account.yaml
+- scrollUntilVisible:
+    element:
+      id: account-whats-new
+    direction: DOWN
+    timeout: 15000
+    centerElement: true
+- takeScreenshot: 05-account-row
+- tapOn:
+    id: account-whats-new
+- extendedWaitUntil:
+    visible:
+      id: whats-new
+    timeout: 10000

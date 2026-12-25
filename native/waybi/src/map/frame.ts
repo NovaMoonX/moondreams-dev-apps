@@ -21,15 +21,32 @@ const SIDE = 48;
  * credit, so a pin at the bottom of the frame sat half under the credit (Dec 24).
  */
 const MIN_VISIBLE = 96;
+/** With the What's new card up the map is shorter: room for the pins between the top controls and the row above it. */
+const MIN_VISIBLE_WITH_CARD = 30;
+/** Half a pin: a pin framed at the bottom edge reaches this far below it. */
+const PIN_RADIUS = 18;
 
 /**
  * The padding that keeps a framed spot in the part of the map the person can see: below the top controls, above
- * the sheet at `sheetHeight` (and whatever rides on it), with at least MIN_VISIBLE left between.
+ * the sheet at `sheetHeight` (and whatever rides on it), with at least MIN_VISIBLE left between (less with the card up).
  */
-export function framePadding(layout: { areaHeight: number; topCovered: number; bottomCovered: number }): FramePadding {
+export function framePadding(layout: {
+  areaHeight: number;
+  topCovered: number;
+  bottomCovered: number;
+  withCard?: boolean;
+}): FramePadding {
   const top = layout.topCovered + EDGE;
-  const roomForBottom = Math.max(EDGE, layout.areaHeight - top - MIN_VISIBLE);
+  const roomForBottom = Math.max(EDGE, layout.areaHeight - top - (layout.withCard ? MIN_VISIBLE_WITH_CARD : MIN_VISIBLE));
   return { top, right: SIDE, bottom: Math.min(layout.bottomCovered + EDGE, roomForBottom), left: SIDE };
+}
+
+/**
+ * Whether the What's new card can sit on the map: under the top controls there must still be room to frame the pins
+ * clear of the card and of the row above it. On a screen too short for that it goes at the top of the list instead.
+ */
+export function cardFitsOnMap(layout: { areaHeight: number; topCovered: number; bottomCovered: number }): boolean {
+  return layout.areaHeight - layout.topCovered - layout.bottomCovered >= EDGE + MIN_VISIBLE_WITH_CARD + PIN_RADIUS;
 }
 
 /** Where the camera goes to show every spot, or null when there is none. */

@@ -8,9 +8,8 @@ const MAX_ENTRIES = 5;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const file = `native/${app.id}/src/constants/whatsNew.ts`;
 
-const release = (await readWhatsNew(app)).find(
-  (entry) => entry.version === version,
-);
+const releases = await readWhatsNew(app);
+const release = releases.find((entry) => entry.version === version);
 if (!release) {
   fail(
     `WHATS_NEW in ${file} has no release for ${version}. Add one in the PR that bumps the version (showModal: false for a quiet one).`,
@@ -32,6 +31,12 @@ if (ageDays > 60)
 if (ageDays < -2)
   fail(
     `WHATS_NEW ${version} is dated ${release.date}, in the future. Use the day you bump the version.`,
+  );
+// An app whose people see each other says, in every version, what changed in what others see of you. Once one version
+// has the line, every later one needs it (docs/conventions/telling-people.md "Who sees you comes first").
+if (releases.some((entry) => entry.whoSeesYou) && !release.whoSeesYou?.trim())
+  fail(
+    `WHATS_NEW ${version} has no whoSeesYou line. Say in one true line what changed in what others see of the person, or "Nothing new is shared about you in this update."`,
   );
 if (release.entries.length === 0)
   fail(
