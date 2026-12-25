@@ -15,6 +15,30 @@ export type WhatsNewRelease = {
 
 export const WHATS_NEW: WhatsNewRelease[] = [
   {
+    version: '0.1.5',
+    date: '2026-12-25',
+    showModal: true,
+    entries: [
+      {
+        emoji: '🏷️',
+        title: 'What each circle sees',
+        description:
+          'The circle button on the map shows what that circle sees of you, like Live or On a break. So does each circle in its list.',
+      },
+      {
+        emoji: '📍',
+        title: 'Find yourself',
+        description:
+          "Your pin stays on top of everyone else's, and you're at the bottom of the people list. Tap yourself to go to your spot.",
+      },
+      {
+        emoji: '🌙',
+        title: 'Better in dark mode',
+        description: "Waybi's drawings look right in dark mode now, so each owl and each road is easy to see.",
+      },
+    ],
+  },
+  {
     version: '0.1.4',
     date: '2026-12-25',
     showModal: true,
