@@ -11,12 +11,15 @@ import { isTrackingLevel } from '@apps/runway/engine/level';
 import type {
   Recap,
   RecapCard,
+  RecapChange,
+  RecapDoor,
   RecapFigures,
   RecapHiddenReason,
   RecapInput,
   RecapNumber,
   RecapSnapshot,
 } from './types';
+import type { HomeCard } from '@apps/runway/utils/homeCards';
 
 const MAX_CHANGES = 4;
 // With the list of things to act on full, one phone screen holds two changes.
@@ -86,9 +89,37 @@ export const pickSnapshot = (
     .filter((entry) => entry.on < today)
     .sort((a, b) => b.on - a.on)[0] ?? null;
 
+/** Home's cards as the recap lists them: none reads as a backlog count, and pays that never came are one row. */
+export const toRecapCards = (homeCards: readonly HomeCard[]): RecapCard[] => {
+  const cards: RecapCard[] = homeCards.map((card) => {
+    const { id, kind, need, rank } = card;
+    const { title, line, action } = card.brief ?? card;
+    return { id, kind, need, rank, title, line, action, door: null };
+  });
+  const getPayDay = ({ action }: RecapCard) =>
+    action?.door === 'latePay' ? action.on : 0;
+  const late = cards
+    .filter((card) => card.kind === 'payLate')
+    .sort((a, b) => getPayDay(a) - getPayDay(b));
+  if (late.length < 2) return cards;
+  const [first, ...rest] = late;
+  const together: RecapCard = {
+    ...first,
+    title: RECAP_WORDS.latePays(late.length),
+    line: formatList(late.map((card) => formatDateOrdinalUTC(getPayDay(card)))),
+    next: rest.flatMap(({ action }) => (action ? [action] : [])),
+  };
+  return [...cards.filter((card) => card.kind !== 'payLate'), together];
+};
+
 interface Change {
-  text: string;
   effectCents: number;
+  change: RecapChange;
+}
+
+interface Cause {
+  text: string;
+  action: RecapDoor;
 }
 
 const describePurchases = (purchases: RecapInput['purchases']) => {
@@ -104,7 +135,96 @@ const describePurchases = (purchases: RecapInput['purchases']) => {
   };
 };
 
-const listChanges = (input: RecapInput, before: RecapSnapshot): string[] => {
+const toPurchaseDoor = (entries: RecapInput['purchases']): RecapDoor | null => {
+  const [first, ...others] = entries;
+  if (!first) return null;
+  return others.length === 0
+    ? { door: 'purchase', purchaseId: first.id }
+    : { door: 'spend' };
+};
+
+const toBillDoor = (paid: RecapFigures['paidBills']): RecapDoor | null => {
+  const [first, ...others] = paid;
+  if (!first) return null;
+  return others.length === 0
+    ? { door: 'bill', itemId: first.key.split(':')[0] }
+    : { door: 'history' };
+};
+
+const toCause = (text: string, action: RecapDoor | null): Cause | null =>
+  action === null ? null : { text, action };
+
+/** Why Free to Spend moved in one direction, from what the app recorded; a cause says no amount, so no tile's figure is repeated. */
+const listCauses = (
+  input: RecapInput,
+  since: number,
+  isUp: boolean,
+  moved: {
+    spent: RecapInput['purchases'];
+    incoming: RecapInput['purchases'];
+    paid: RecapFigures['paidBills'];
+  },
+) => {
+  const changes = input.planChanges.filter((entry) => entry.createdAt > since);
+  const fromChanges = toCause(
+    changes.length === 1
+      ? (changes[0].summary ?? RECAP_WORDS.planChanged).replace(/\.$/, '')
+      : RECAP_WORDS.planChanges(changes.length),
+    changes.length === 0 ? null : { door: 'history' },
+  );
+  if (isUp) {
+    const pays = input.pays
+      .filter((pay) => pay.confirmedAt > since)
+      .sort((a, b) => b.on - a.on);
+    const [pay] = pays;
+    const money = moved.incoming.filter(
+      (entry) => !entry.isPay || pays.length === 0,
+    );
+    return [
+      pay
+        ? toCause(
+            pays.length === 1
+              ? RECAP_WORDS.payCame(formatDateOrdinalUTC(pay.on))
+              : RECAP_WORDS.paysCame(pays.length),
+            { door: 'day', dayKey: pay.dayKey },
+          )
+        : null,
+      toCause(RECAP_WORDS.moneyCame, toPurchaseDoor(money)),
+      fromChanges,
+    ].filter((cause) => cause !== null);
+  }
+  const overIds = input.figures.envelopes
+    .filter((envelope) => envelope.cents < 0)
+    .map((envelope) => envelope.id);
+  // What an envelope held for it leaves Free to Spend where it was.
+  const drawn = moved.spent.filter(
+    (entry) =>
+      entry.envelopeIds.length === 0 ||
+      entry.envelopeIds.some((id) => overIds.includes(id)),
+  );
+  const [largest] = [...drawn].sort((a, b) => b.cents - a.cents);
+  return [
+    largest
+      ? toCause(
+          RECAP_WORDS.charged(drawn.length, largest.name),
+          toPurchaseDoor(drawn),
+        )
+      : null,
+    toCause(
+      RECAP_WORDS.billsPaid(
+        formatList(moved.paid.map(({ name }) => name)),
+        moved.paid.length,
+      ),
+      toBillDoor(moved.paid),
+    ),
+    fromChanges,
+  ].filter((cause) => cause !== null);
+};
+
+const listChanges = (
+  input: RecapInput,
+  before: RecapSnapshot,
+): RecapChange[] => {
   const { figures, level, areAmountsHidden: isHidden } = input;
   const isTracking = isTrackingLevel(level);
   const isAllRead = input.loadedFrom === null || before.on >= input.loadedFrom;
@@ -120,18 +240,28 @@ const listChanges = (input: RecapInput, before: RecapSnapshot): string[] => {
   const paid = isAllRead
     ? figures.paidBills.filter((bill) => !before.paidKeys.includes(bill.key))
     : [];
-  const paidNames = formatList(paid.map((bill) => bill.name));
-  const paidLine = `${paidNames} ${paid.length === 1 ? 'was' : 'were'} paid`;
+  const line = (title: string, action: RecapDoor | null): RecapChange => ({
+    title,
+    detail: null,
+    action,
+  });
 
   // Amounts, and every line that compares two of them, are left out while they are hidden.
   if (isHidden) {
+    const count = `${spent.length} new ${spent.length === 1 ? 'purchase' : 'purchases'}.`;
+    const paidNames = formatList(paid.map((bill) => bill.name));
     return [
-      spent.length === 0
+      spent.length === 0 ? null : line(count, toPurchaseDoor(spent)),
+      incoming.length === 0
         ? null
-        : `${spent.length} new ${spent.length === 1 ? 'purchase' : 'purchases'}.`,
-      incoming.length === 0 ? null : 'Money came in.',
-      paid.length === 0 ? null : `${paidLine}.`,
-    ].filter((line) => line !== null);
+        : line(`${RECAP_WORDS.moneyCame}.`, toPurchaseDoor(incoming)),
+      paid.length === 0
+        ? null
+        : line(
+            `${RECAP_WORDS.billsPaid(paidNames, paid.length)}.`,
+            toBillDoor(paid),
+          ),
+    ].filter((change) => change !== null);
   }
 
   const purchases = describePurchases(spent);
@@ -149,52 +279,89 @@ const listChanges = (input: RecapInput, before: RecapSnapshot): string[] => {
     figures.freeCents === null || before.freeCents === null
       ? 0
       : figures.freeCents - before.freeCents;
+  const allDelta =
+    figures.allCents === null || before.allCents === null
+      ? 0
+      : figures.allCents - before.allCents;
+  const causes =
+    freeDelta === 0
+      ? []
+      : listCauses(input, before.takenAt, freeDelta > 0, {
+          spent,
+          incoming,
+          paid,
+        });
+  const [cause] = causes;
+  const why: RecapChange | null = cause
+    ? {
+        title: RECAP_WORDS.freeWent(freeDelta > 0),
+        detail: causes.map(({ text }) => text).join(' · '),
+        action: causes.length === 1 ? cause.action : { door: 'history' },
+      }
+    : null;
+  // What the Free to Spend line already gives as its cause is not said again.
+  const isSaid = why !== null;
+  const isUp = freeDelta > 0;
   const explained = new Set(
     [...fresh, ...paid].flatMap((entry) =>
       entry.holderId === null ? [] : [entry.holderId],
     ),
   );
+  const isTileFigure = (cents: number) =>
+    cents === figures.freeCents || cents === figures.allCents;
   const changes: (Change | null)[] = [
-    freeDelta === 0 || figures.freeCents === null || before.freeCents === null
-      ? null
-      : {
-          effectCents: Math.abs(freeDelta),
-          text: `Free to Spend went from ${money(before.freeCents)} to ${money(figures.freeCents)}.`,
-        },
-    purchases
+    purchases && !(isSaid && !isUp)
       ? {
           effectCents: purchases.total,
-          text: `${purchases.text}${over.length > 0 ? `, and ${formatList(over)}` : ''}.`,
+          change: line(
+            `${purchases.text}${over.length > 0 ? `, and ${formatList(over)}` : ''}.`,
+            toPurchaseDoor(spent),
+          ),
         }
       : null,
-    inCents > 0
-      ? { effectCents: inCents, text: `${money(inCents)} came in.` }
+    inCents > 0 && !(isSaid && isUp)
+      ? {
+          effectCents: inCents,
+          change: line(
+            inCents === Math.abs(allDelta)
+              ? `${RECAP_WORDS.moneyCame}.`
+              : `${money(inCents)} came in.`,
+            toPurchaseDoor(incoming),
+          ),
+        }
       : null,
-    ...paid.map((bill) => ({
+    ...(isSaid && !isUp ? [] : paid).map((bill) => ({
       effectCents: bill.cents,
-      text: `${bill.name} was paid (${money(bill.cents)}).`,
+      change: line(
+        `${bill.name} was paid (${money(bill.cents)}).`,
+        toBillDoor([bill]),
+      ),
     })),
-    ...(purchases
+    ...(purchases && !(isSaid && !isUp)
       ? []
       : newlyOver.map((envelope, index) => ({
           effectCents: -envelope.cents,
-          text: `${over[index]}.`,
+          change: line(`${over[index]}.`, null),
         }))),
     ...figures.holders.map((holder) => {
       const held = before.balances[holder.id];
       if (held === undefined || holder.cents === null) return null;
       if (holder.cents === held || explained.has(holder.id)) return null;
+      if (isTileFigure(holder.cents)) return null;
       return {
         effectCents: Math.abs(holder.cents - held),
-        text: `${holder.name} went from ${money(held)} to ${money(holder.cents)}.`,
+        change: line(
+          `${holder.name} went from ${money(held)} to ${money(holder.cents)}.`,
+          null,
+        ),
       };
     }),
   ];
-  return changes
+  const rest = changes
     .filter((change) => change !== null)
     .sort((a, b) => b.effectCents - a.effectCents)
-    .slice(0, MAX_CHANGES)
-    .map((change) => change.text);
+    .map(({ change }) => change);
+  return [...(why ? [why] : []), ...rest].slice(0, MAX_CHANGES);
 };
 
 const listNumbers = (
@@ -271,7 +438,7 @@ const getHiddenReason = (
   return null;
 };
 
-const NEEDS_LOOK: RecapCard = {
+const toNeedsLook = (behind: RecapCard | undefined): RecapCard => ({
   id: 'needsLook',
   kind: 'needsLook',
   need: 'act',
@@ -279,7 +446,8 @@ const NEEDS_LOOK: RecapCard = {
   title: NEEDS_LOOK_WORDS.title,
   line: NEEDS_LOOK_WORDS.door,
   door: { label: 'Open Home', target: { tab: 'home' } },
-};
+  action: { ...(behind?.action ?? { door: 'fixes' }), reveals: true },
+});
 
 const toNeeds = (
   input: Pick<RecapInput, 'cards' | 'behind' | 'areAmountsHidden'>,
@@ -292,7 +460,7 @@ const toNeeds = (
   // Home's own cards are already safe to read while hidden; only a shortfall must not say what is short.
   const named = acting.filter((entry) => !entry.id.startsWith('short:'));
   if (named.length === acting.length) return acting;
-  return [...named, NEEDS_LOOK];
+  return [...named, toNeedsLook(undefined)];
 };
 
 // While records are read again the input is partial, so the last whole one is drawn; hiding still applies to it.
@@ -307,12 +475,12 @@ export function createRecapHold<C>() {
     const { areAmountsHidden, maxNeeds } = input;
     const held = kept.last.input;
     // Rows built while amounts showed may name what is short or over, and can't be rebuilt mid-reload.
-    const isNewlyHidden =
-      areAmountsHidden && !held.areAmountsHidden && toNeeds(held).length > 0;
+    const [top] =
+      areAmountsHidden && !held.areAmountsHidden ? toNeeds(held) : [];
     return {
       input: {
         ...held,
-        ...(isNewlyHidden ? { cards: [NEEDS_LOOK], behind: [] } : {}),
+        ...(top ? { cards: [toNeedsLook(top)], behind: [] } : {}),
         areAmountsHidden,
         maxNeeds,
       },

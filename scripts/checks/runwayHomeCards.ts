@@ -398,6 +398,9 @@ const [several] = build({
 }).cards;
 assert.equal(several.title, '2 things to fix');
 assert.equal(several.action.door, 'fixes');
+assert.equal(several.brief?.line, 'and 1 more');
+assert.notEqual(several.brief?.title, several.title);
+assert.deepEqual(several.brief?.action, { door: 'fixes' });
 const dueElectric = {
   ...electricShort,
   billShorts: [
@@ -450,12 +453,17 @@ const twoDue = build({
 }).cards;
 assert.equal(twoDue.length, 1);
 assert.equal(twoDue[0].line, '1 of them is $860 short');
+assert.deepEqual(twoDue[0].brief, {
+  title: 'Electric is due today',
+  line: 'and 1 more',
+  action: { door: 'billsDue' },
+});
 const hiddenDue = build({ ...dueElectric, isHidden: true }).cards;
 assert.doesNotMatch(textOf({ ...dueElectric, isHidden: true }), /\$|short|860/);
-assert.equal(
-  hiddenDue.find(({ kind }) => kind === 'fix')?.action.door,
-  'billsDue',
-);
+assert.deepEqual(hiddenDue.find(({ kind }) => kind === 'fix')?.action, {
+  door: 'billsDue',
+  reveals: true,
+});
 const listed = splitFixes({
   ...electricShort,
   problems: [...electricShort.problems, short('r', 'Rent', 2)],

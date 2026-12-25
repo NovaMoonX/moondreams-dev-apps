@@ -20,11 +20,11 @@ In this order:
 
 ## What it lists
 
-- **Needs you:** up to four of Home's cards (two or three on a short screen) and a "more" row that shows the rest there. If no card asks for anything but a bill or cost is still late, or something is short, each is named instead.
+- **Needs you:** up to four of Home's cards (two or three on a short screen) and a "more" row that shows the rest there. If no card asks for anything but a bill or cost is still late, or something is short, each is named instead. When a lot is waiting, a row names the most important one and "and 18 more" rather than a count, and pays that never came share one row that asks about each in turn.
 - **Your numbers:** Free to Spend, All your money (Track and Link) and the next pay.
-- **Since yesterday:** what changed, one thing a line. Away more than a day, its heading says "Since" the day it compares with; when that is further back than what is loaded, purchases and paid bills are left out rather than counted short. Only purchases dated around then or later count, so linking a bank does not list its history.
+- **Since yesterday:** what changed, one thing a line, each opening what it is about. If Free to Spend moved, its line says why: going up, a pay or money that came in; going down, a charge not taken from an envelope's money or a bill paid; either way, a change to your plan. Several reasons open History. If the app knows no reason, there is no line. Away more than a day, its heading says "Since" the day it compares with; when that is further back than what is loaded, purchases and paid bills are left out rather than counted short. Only purchases dated around then or later count, so linking a bank does not list its history.
 
-With amounts hidden it shows no figures. What is due or late keeps its name and date; a shortfall says only that something needs a look.
+With amounts hidden it shows no figures. What is due or late keeps its name and date; a shortfall says only that something needs a look, and tapping it shows amounts and opens it.
 
 Back from anything you opened out of it returns to the recap. "Turn off morning recaps" sits at the end, with Undo.
 

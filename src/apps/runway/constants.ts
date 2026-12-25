@@ -2485,6 +2485,7 @@ export const HOME_CARD_WORDS = {
   overNothingSet: 'Nothing is set aside to take back',
   coverLine: 'Cover it from Free to Spend',
   coverMore: (line: string, count: number) => `${line} · ${count} more to fix`,
+  andMore: (count: number) => `and ${count} more`,
   horizonEyebrow: 'Looking ahead',
   horizonTitle: (name: string, amount: string) =>
     `${name} will be ${amount} short`,
@@ -8199,6 +8200,19 @@ export const RECAP_WORDS = {
     name === null ? 'Good morning' : `Good morning, ${name}`,
   needsYou: 'Needs you',
   numbers: 'Your numbers',
+  latePays: (count: number) => `${count} pays haven’t shown up`,
+  freeWent: (isUp: boolean) => `Free to Spend went ${isUp ? 'up' : 'down'}`,
+  moneyCame: 'Money came in',
+  payCame: (date: string) => `Your ${date} pay came in`,
+  paysCame: (count: number) => `${count} pays came in`,
+  charged: (count: number, largest: string) =>
+    count === 1
+      ? `1 purchase at ${largest}`
+      : `${count} purchases, the largest at ${largest}`,
+  billsPaid: (names: string, count: number) =>
+    `${names} ${count === 1 ? 'was' : 'were'} paid`,
+  planChanged: 'Your plan changed',
+  planChanges: (count: number) => `${count} changes to your plan`,
   sinceYesterday: 'Since yesterday',
   start: 'Start the day',
   turnOff: 'Turn off morning recaps',

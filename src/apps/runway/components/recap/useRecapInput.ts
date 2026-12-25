@@ -5,7 +5,13 @@ import { useAppSelector } from '@/store';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { useAskFacts } from '@apps/runway/ask/useAskFacts';
 import { useHomeCards } from '@apps/runway/hooks/useHomeCards';
-import { buildSnapshot } from '@apps/runway/recap/buildRecap';
+import { useRecapChanges } from '@apps/runway/components/recap/useRecapChanges';
+import {
+  buildSnapshot,
+  pickSnapshot,
+  toRecapCards,
+} from '@apps/runway/recap/buildRecap';
+import { dayInZone, toDayKey } from '@apps/runway/engine/dates';
 import { getLateBills } from '@apps/runway/utils/lookaheadText';
 import type { RecapCard, RecapPurchase } from '@apps/runway/recap/types';
 
@@ -27,20 +33,15 @@ export function useRecapInput() {
   const areRecordsLoaded = useAppSelector(
     (state) => state.runway.isBillRemindersLoaded && state.runway.isLinksLoaded,
   );
+  const days = useAppSelector((state) => state.runway.days);
+  const before = pickSnapshot(plan?.recapSnapshots ?? [], dayInZone(now, null));
+  const planChanges = useRecapChanges(
+    plan?.recapOffAt === null ? (before?.takenAt ?? null) : null,
+  );
   const allCards = homeCards.cards.flatMap((card) =>
     card.id === 'more' ? card.more : [card],
   );
-  const cards: RecapCard[] = allCards.map(
-    ({ id, kind, need, rank, title, line }) => ({
-      id,
-      kind,
-      need,
-      rank,
-      title,
-      line,
-      door: null,
-    }),
-  );
+  const cards = toRecapCards(allCards);
 
   const purchases: RecapPurchase[] = spending
     .filter(
@@ -50,6 +51,11 @@ export function useRecapInput() {
           (!purchase.billRef && purchase.incomeDayId === null)),
     )
     .map((purchase) => ({
+      id: purchase.id,
+      envelopeIds: purchase.lines.every((line) => line.envelopeId !== null)
+        ? purchase.lines.flatMap((line) => line.envelopeId ?? [])
+        : [],
+      isPay: purchase.incomeDayId !== null,
       name: purchase.merchant ?? purchase.label ?? 'another place',
       cents: purchase.amountCents,
       createdAt: purchase.createdAt,
@@ -108,7 +114,11 @@ export function useRecapInput() {
     return isShort ? 3 : 4;
   };
   const isLoaded =
-    plan !== null && areRecordsLoaded && areFactsLoaded && homeCards.isLoaded;
+    plan !== null &&
+    areRecordsLoaded &&
+    areFactsLoaded &&
+    homeCards.isLoaded &&
+    planChanges !== null;
   const input = {
     now,
     timeZone: null,
@@ -116,6 +126,14 @@ export function useRecapInput() {
     figures: recapFigures,
     snapshots: plan?.recapSnapshots ?? [],
     purchases,
+    planChanges: planChanges ?? [],
+    pays: days
+      .filter((day) => day.status === 'confirmed')
+      .map((day) => ({
+        dayKey: toDayKey(day.payLineId, day.expectedOn),
+        on: day.expectedOn,
+        confirmedAt: day.confirmedAt ?? 0,
+      })),
     loadedFrom,
     level: facts.level,
     behind: listBehind(),

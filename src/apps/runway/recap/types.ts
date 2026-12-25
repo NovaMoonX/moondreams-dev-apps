@@ -12,8 +12,20 @@ export interface RecapCard {
   title: string;
   line: string;
   door: AskDoor | null;
-  /** Set on a row Home has no card for, which opens its own screen. */
   action?: HomeCardAction;
+  /** The questions that follow once this row's own is answered. */
+  next?: HomeCardAction[];
+}
+
+export type RecapDoor =
+  | HomeCardAction
+  | { door: 'purchase'; purchaseId: string }
+  | { door: 'history' };
+
+export interface RecapChange {
+  title: string;
+  detail: string | null;
+  action: RecapDoor | null;
 }
 
 export interface RecapFigures {
@@ -31,6 +43,7 @@ export interface RecapFigures {
 }
 
 export interface RecapPurchase {
+  id: string;
   name: string;
   /** Below zero for money in. */
   cents: Cents;
@@ -38,6 +51,9 @@ export interface RecapPurchase {
   /** The day the money moved, which a bank link backfills long after. */
   on: DateOnly;
   holderId: string | null;
+  /** Empty when any of it came straight out of Free to Spend. */
+  envelopeIds: string[];
+  isPay: boolean;
 }
 
 export interface RecapInput {
@@ -48,6 +64,8 @@ export interface RecapInput {
   figures: RecapFigures;
   snapshots: readonly RecapSnapshot[];
   purchases: readonly RecapPurchase[];
+  planChanges: readonly { createdAt: number; summary: string | null }[];
+  pays: readonly { dayKey: string; on: DateOnly; confirmedAt: number }[];
   /** Purchases and paid bills are read from this day on, so an older comparison would undercount them. */
   loadedFrom: DateOnly | null;
   level: Level;
@@ -89,7 +107,7 @@ export interface Recap {
   needsYou: RecapCard[];
   more: { count: number; label: string; rows: RecapCard[] } | null;
   numbers: RecapNumber[];
-  changed: string[];
+  changed: RecapChange[];
   /** "Since Dec 19th" heading the changes when the comparison is not with yesterday. */
   since: string | null;
   quiet: string | null;

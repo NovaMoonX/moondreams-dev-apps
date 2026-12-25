@@ -29,7 +29,12 @@ import {
   setRecapStatus,
 } from '@apps/runway/recap/status';
 import { readPlanFromServer } from '@apps/runway/store/listeners/planListener';
-import type { RecapNumber, RecapSnapshot } from '@apps/runway/recap/types';
+import type {
+  RecapCard,
+  RecapDoor,
+  RecapNumber,
+  RecapSnapshot,
+} from '@apps/runway/recap/types';
 import HomeCardSheets from '@apps/runway/screens/home/HomeCardSheets';
 import { useRunHomeCard } from '@apps/runway/screens/home/useRunHomeCard';
 import { keepRecap, setRecapOn } from '@apps/runway/store/actions/planActions';
@@ -144,7 +149,8 @@ function RecapPass({
   const { addToast } = useToast();
   const { isScrambled } = useValuesHidden();
   const isOffline = useNetworkStatus() === 'offline';
-  const { showTab, openView, openDay, openMoreEntry } = useRunwayUrlState();
+  const { showTab, openView, openDay, openMoreEntry, showPurchaseOnSpend } =
+    useRunwayUrlState();
   const { input, cards, close, nextPay, isFromBank, snapshot } =
     useRecapInput();
   const [openedOn] = useState(() => readRecapDecision(uid)?.on ?? null);
@@ -202,10 +208,36 @@ function RecapPass({
     }
   };
 
-  const showSheet = (next: HomeCardAction | null) => {
+  // Several pays that never came are asked about one after another.
+  const queue = useRef<{ next: HomeCardAction[]; isAnswered: boolean }>({
+    next: [],
+    isAnswered: false,
+  });
+
+  const takeNext = () => {
+    const { next, isAnswered } = queue.current;
+    if (sheetAction?.door !== 'latePay') return null;
+    const isStillLate = latest.current.cards.some(
+      (card) =>
+        card.action.door === 'latePay' &&
+        card.action.dayKey === sheetAction.dayKey,
+    );
+    if (!isAnswered && isStillLate) return null;
+    queue.current = { next: next.slice(1), isAnswered: false };
+    return next[0] ?? null;
+  };
+
+  const showSheet = (requested: HomeCardAction | null) => {
+    const next = requested ?? takeNext();
     held.current.hasSheet = next !== null;
     setSheetAction(next);
     release();
+  };
+
+  const openNeed = (need: RecapCard) => {
+    queue.current = { next: need.next ?? [], isAnswered: false };
+    if (need.action) return open(need.action);
+    act(() => void showTab('home'));
   };
 
   const { run } = useRunHomeCard({
@@ -405,7 +437,13 @@ function RecapPass({
     });
   };
 
-  const open = (action: HomeCardAction) => {
+  const open = (action: RecapDoor) => {
+    if (action.door === 'purchase') {
+      return visit(() => void showPurchaseOnSpend(action.purchaseId));
+    }
+    if (action.door === 'history') {
+      return visit(() => void openMoreEntry('changeLog'));
+    }
     if (action.door !== 'fixes') return visit(() => run(action));
     // The list of fixes is only on Home.
     visit(
@@ -469,8 +507,8 @@ function RecapPass({
           onTurnOff={() => void turnOff()}
           isTurningOff={isTurningOff}
           onOpenCard={(card) => open(card.action)}
-          onOpenNeed={open}
-          onOpenHome={() => act(() => void showTab('home'))}
+          onOpenNeed={openNeed}
+          onOpenChange={open}
           onOpenNumber={openNumber}
         />
       )}
@@ -480,7 +518,10 @@ function RecapPass({
         onRun={run}
         onChange={showSheet}
         onDismiss={(id) => void close(id)}
-        onAskLater={(id) => void close(id)}
+        onAskLater={(id) => {
+          queue.current.isAnswered = true;
+          void close(id);
+        }}
       />
     </>
   );

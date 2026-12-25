@@ -5,9 +5,12 @@ import {
   createRecapHold,
   buildSnapshot,
   keepSnapshots,
+  toRecapCards,
   toRecapDay,
 } from '../../src/apps/runway/recap/buildRecap.ts';
+import type { HomeCard } from '../../src/apps/runway/utils/homeCards.ts';
 import type {
+  Recap,
   RecapCard,
   RecapFigures,
   RecapInput,
@@ -18,6 +21,10 @@ const DAY = 86_400_000;
 const utc = (month: number, day: number, hour = 0, minute = 0) =>
   Date.UTC(2026, month - 1, day, hour, minute);
 const flat = (text: string) => text.replace(/\u00a0/g, ' ');
+const says = (changes: Recap['changed']) =>
+  changes.map(({ title, detail }) =>
+    flat(detail === null ? title : `${title} | ${detail}`),
+  );
 
 const BEFORE: RecapFigures = {
   freeCents: 31600,
@@ -52,6 +59,8 @@ const INPUT: RecapInput = {
   figures: { ...BEFORE, nextPay: PAY },
   snapshots: [YESTERDAY],
   purchases: [],
+  planChanges: [],
+  pays: [],
   level: 'track',
   behind: [],
   maxNeeds: 4,
@@ -134,6 +143,9 @@ const spent = {
   },
   purchases: [
     {
+      id: 'Safeway',
+      envelopeIds: [],
+      isPay: false,
       name: 'Safeway',
       cents: 6000,
       createdAt: NOW - 1000,
@@ -141,6 +153,9 @@ const spent = {
       holderId: 'c1',
     },
     {
+      id: 'Cafe',
+      envelopeIds: [],
+      isPay: false,
       name: 'Cafe',
       cents: 2400,
       createdAt: NOW - 500,
@@ -148,6 +163,9 @@ const spent = {
       holderId: 'c1',
     },
     {
+      id: 'Old',
+      envelopeIds: [],
+      isPay: false,
       name: 'Old',
       cents: 9900,
       createdAt: NOW - 3 * DAY,
@@ -157,10 +175,11 @@ const spent = {
   ],
 };
 const afterSpend = recap(spent);
-assert.deepEqual(afterSpend.changed.map(flat), [
-  'Free to Spend went from $316.00 to $232.00.',
-  '2 purchases totalling $84.00, the largest at Safeway, and Dining out went $12.00 over.',
+assert.deepEqual(says(afterSpend.changed), [
+  'Free to Spend went down | 2 purchases, the largest at Safeway',
+  'Dining out went $12.00 over.',
 ]);
+assert.deepEqual(afterSpend.changed[0].action, { door: 'spend' });
 assert.equal(afterSpend.quiet, null);
 assert.equal(afterSpend.since, null);
 assert.equal(afterSpend.numbers[0].change, 'Down $84.00');
@@ -176,7 +195,7 @@ const paid = recap({
     paidBills: [{ key: 'b1:1', name: 'Rent', cents: 125000, holderId: 'a1' }],
   },
 });
-assert.deepEqual(paid.changed, [
+assert.deepEqual(says(paid.changed), [
   'Rent was paid ($1,250.00).',
   'Venture X went from $200.00 to $250.00.',
 ]);
@@ -193,12 +212,15 @@ const many = recap({
   },
 });
 assert.equal(many.changed.length, 4);
-assert.match(many.changed[0], /^Bill 6/);
+assert.match(many.changed[0].title, /^Bill 6/);
 
 const income = recap({
   figures: { ...BEFORE, freeCents: 51600 },
   purchases: [
     {
+      id: 'Payer',
+      envelopeIds: [],
+      isPay: false,
       name: 'Payer',
       cents: -20000,
       createdAt: NOW - 1000,
@@ -207,10 +229,13 @@ const income = recap({
     },
   ],
 });
-assert.deepEqual(income.changed, [
-  'Free to Spend went from $316.00 to $516.00.',
-  '$200.00 came in.',
+assert.deepEqual(says(income.changed), [
+  'Free to Spend went up | Money came in',
 ]);
+assert.deepEqual(income.changed[0].action, {
+  door: 'purchase',
+  purchaseId: 'Payer',
+});
 
 // No snapshot, an older one, and one too old.
 const none = recap({ ...spent, snapshots: [] });
@@ -239,7 +264,7 @@ const unread = recap({
   },
 });
 assert.doesNotMatch(
-  flat(unread.changed.join(' ')),
+  says(unread.changed).join(' '),
   /purchase|came in|was paid/,
 );
 assert.equal(flat(unread.since ?? ''), 'Since Dec 1st');
@@ -318,7 +343,7 @@ const drawn = flat(
   ]),
 );
 assert.doesNotMatch(drawn, /\$|\bshort\b|\bover\b|\bUp\b|\bDown\b|went from/);
-assert.deepEqual(hidden.changed, ['2 new purchases.', 'Rent was paid.']);
+assert.deepEqual(says(hidden.changed), ['2 new purchases.', 'Rent was paid.']);
 assert.equal(hidden.needsYou.length, 2);
 
 // What is late or short with no card of its own is a row each.
@@ -380,6 +405,9 @@ assert.equal(recap({ snapshots: [], cards: [card(1)] }).isShown, true);
 const linked = recap({
   purchases: [
     {
+      id: 'Old store',
+      envelopeIds: [],
+      isPay: false,
       name: 'Old store',
       cents: 5000,
       createdAt: NOW - 1000,
@@ -427,6 +455,10 @@ assert.deepEqual(
   ['needsLook'],
 );
 assert.equal(shortRecap.quiet, null);
+assert.deepEqual(shortRecap.needsYou[0].action, {
+  door: 'fixes',
+  reveals: true,
+});
 assert.doesNotMatch(
   JSON.stringify([shortRecap.needsYou, shortRecap.changed, shortRecap.quiet]),
   /Venue|Dining out|short|over\b/,
@@ -434,5 +466,102 @@ assert.doesNotMatch(
 const healthy = hideWhileHeld({});
 assert.deepEqual(healthy.needsYou, []);
 assert.equal(healthy.quiet, quiet.quiet);
+
+// Why Free to Spend moved: said when the app knows, silent when it doesn't, never the tile's figure.
+const up = { ...BEFORE, freeCents: BEFORE.freeCents! + 5471 };
+assert.deepEqual(recap({ figures: up }).changed, []);
+const changedPlan = recap({
+  figures: up,
+  planChanges: [
+    { createdAt: NOW - 1000, summary: 'Groceries changed.' },
+    { createdAt: NOW - 3 * DAY, summary: 'Before the comparison.' },
+  ],
+});
+assert.deepEqual(says(changedPlan.changed), [
+  'Free to Spend went up | Groceries changed',
+]);
+assert.deepEqual(changedPlan.changed[0].action, { door: 'history' });
+const paydayIn = recap({
+  figures: up,
+  pays: [{ dayKey: 'p_1', on: utc(12, 21), confirmedAt: NOW - 1000 }],
+});
+assert.deepEqual(says(paydayIn.changed), [
+  'Free to Spend went up | Your Dec 21st pay came in',
+]);
+assert.deepEqual(paydayIn.changed[0].action, { door: 'day', dayKey: 'p_1' });
+const bothWays = recap({
+  figures: up,
+  pays: [{ dayKey: 'p_1', on: utc(12, 21), confirmedAt: NOW - 1000 }],
+  planChanges: [{ createdAt: NOW - 1000, summary: 'Groceries changed.' }],
+});
+assert.deepEqual(bothWays.changed[0].action, { door: 'history' });
+// The one account holds everything, so its own line would only repeat the tile.
+assert.deepEqual(
+  recap({
+    figures: {
+      ...BEFORE,
+      allCents: 169471,
+      holders: [{ id: 'a1', name: 'Checking A', cents: 169471 }],
+    },
+  }).changed,
+  [],
+);
+
+const homeCard = (id: string, extra: Partial<HomeCard> = {}): HomeCard => ({
+  id,
+  kind: 'billDue',
+  need: 'act',
+  rank: 20,
+  icon: 'late',
+  tone: 'plain',
+  eyebrow: '',
+  title: id,
+  line: '',
+  action: { door: 'billsDue' },
+  otherAction: null,
+  closeIds: [],
+  more: [],
+  brief: null,
+  why: '',
+  ...extra,
+});
+const latePay = (day: number) =>
+  homeCard(`payLate:p_${day}`, {
+    kind: 'payLate',
+    title: `No sign of your Dec ${day}th pay yet`,
+    action: {
+      door: 'latePay',
+      dayKey: `p_${day}`,
+      cardId: `payLate:p_${day}`,
+      on: utc(12, day),
+    },
+  });
+const [oneLate] = toRecapCards([latePay(11)]);
+assert.equal(oneLate.title, 'No sign of your Dec 11th pay yet');
+const [together, ...others] = toRecapCards([latePay(18), latePay(11)]);
+assert.equal(others.length, 0);
+assert.equal(together.title, '2 pays haven’t shown up');
+assert.equal(flat(together.line), 'Dec 11th and Dec 18th');
+assert.equal(
+  together.action?.door === 'latePay' && together.action.dayKey,
+  'p_11',
+);
+assert.deepEqual(
+  together.next?.map((action) => action.door === 'latePay' && action.dayKey),
+  ['p_18'],
+);
+const [counted] = toRecapCards([
+  homeCard('fix', {
+    title: '19 things to fix',
+    brief: {
+      title: 'Phone is $40 short',
+      line: 'and 18 more',
+      action: { door: 'fixes' },
+    },
+  }),
+]);
+assert.equal(counted.title, 'Phone is $40 short');
+assert.equal(counted.line, 'and 18 more');
+assert.deepEqual(counted.action, { door: 'fixes' });
 
 console.log('runway recap checks passed');

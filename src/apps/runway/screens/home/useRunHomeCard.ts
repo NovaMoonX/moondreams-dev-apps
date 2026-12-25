@@ -1,6 +1,7 @@
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 
 import { useNetworkStatus } from '@/hooks/useNetworkStatus';
+import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { HOME_CARD_WORDS } from '@apps/runway/constants';
 import { useReconnectLink } from '@apps/runway/hooks/useReconnectLink';
 import type { HomeCardAction } from '@apps/runway/utils/homeCards';
@@ -31,6 +32,7 @@ export function useRunHomeCard({
   const { addToast } = useToast();
   const networkStatus = useNetworkStatus();
   const { reconnect, busyId } = useReconnectLink();
+  const { isHidden, toggle } = useValuesHidden();
   const {
     openDay,
     openView,
@@ -43,6 +45,7 @@ export function useRunHomeCard({
 
   const run = (action: HomeCardAction) => {
     const { door } = action;
+    if (action.reveals && isHidden) toggle();
     if (action.door === 'day') return void openDay(action.dayKey);
     if (action.door === 'payday') {
       requestPaydayWalk(action.dayKey);

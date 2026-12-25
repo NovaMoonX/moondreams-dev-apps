@@ -13,9 +13,15 @@ import ValuesEyeButton from '@/components/ValuesEyeButton';
 import { useIsShortScreen } from '@/hooks/useIsShortScreen';
 import { MaskedText } from '@apps/runway/components/MaskedText';
 import { HOME_WORDS, RECAP_WORDS } from '@apps/runway/constants';
-import type { Recap, RecapNumber } from '@apps/runway/recap/types';
+import type {
+  Recap,
+  RecapCard,
+  RecapChange,
+  RecapDoor,
+  RecapNumber,
+} from '@apps/runway/recap/types';
 import { HOME_CARD_ICONS } from '@apps/runway/screens/home/homeCardIcons';
-import type { HomeCard, HomeCardAction } from '@apps/runway/utils/homeCards';
+import type { HomeCard } from '@apps/runway/utils/homeCards';
 
 const HIDDEN_AMOUNT = '••••';
 
@@ -29,6 +35,43 @@ function Figure({ text }: { text: string }) {
       <SensitiveValue>{HIDDEN_AMOUNT}</SensitiveValue>
       {after}
     </>
+  );
+}
+
+function ChangeLine({
+  change,
+  onOpen,
+}: {
+  change: RecapChange;
+  onOpen: (action: RecapDoor) => void;
+}) {
+  const { title, detail, action } = change;
+  const words = (
+    <span className='min-w-0 flex-1'>
+      <span className='block'>
+        <MaskedText>{title}</MaskedText>
+      </span>
+      {detail && (
+        <span className='text-muted-foreground block'>
+          <MaskedText>{detail}</MaskedText>
+        </span>
+      )}
+    </span>
+  );
+  if (!action) return words;
+  return (
+    <Button
+      type='button'
+      variant='tertiary'
+      className='text-foreground! h-auto min-h-10 w-full justify-start gap-3 rounded-lg p-0 text-left text-xs leading-4 font-normal whitespace-normal'
+      onClick={() => onOpen(action)}
+    >
+      {words}
+      <ChevronRight
+        className='text-muted-foreground size-4 shrink-0'
+        aria-hidden='true'
+      />
+    </Button>
   );
 }
 
@@ -110,8 +153,8 @@ interface RecapSheetProps {
   onTurnOff: () => void;
   isTurningOff: boolean;
   onOpenCard: (card: HomeCard) => void;
-  onOpenHome: () => void;
-  onOpenNeed: (action: HomeCardAction) => void;
+  onOpenNeed: (need: RecapCard) => void;
+  onOpenChange: (action: RecapDoor) => void;
   onOpenNumber: (id: RecapNumber['id']) => void;
 }
 
@@ -130,8 +173,8 @@ function RecapSheet({
   onTurnOff,
   isTurningOff,
   onOpenCard,
-  onOpenHome,
   onOpenNeed,
+  onOpenChange,
   onOpenNumber,
 }: RecapSheetProps) {
   const hero = recap.numbers.find((number) => number.id === 'free');
@@ -199,12 +242,8 @@ function RecapSheet({
                     <Button
                       type='button'
                       variant='tertiary'
-                      className='text-foreground! h-auto min-h-11 w-full justify-start gap-3 rounded-none px-3 py-1 text-left font-normal whitespace-normal'
-                      onClick={() => {
-                        if (card) return onOpenCard(card);
-                        if (need.action) return onOpenNeed(need.action);
-                        onOpenHome();
-                      }}
+                      className='text-foreground! h-auto min-h-11 w-full justify-start gap-3 rounded-none px-3 py-1 text-left font-normal whitespace-normal focus-visible:outline-offset-[-2px]! focus-visible:ring-inset'
+                      onClick={() => onOpenNeed(need)}
                     >
                       <Icon
                         className={join(
@@ -236,7 +275,7 @@ function RecapSheet({
                   <Button
                     type='button'
                     variant='tertiary'
-                    className='text-foreground! h-auto min-h-11 w-full justify-between rounded-none px-3 py-1 text-sm font-normal'
+                    className='text-foreground! h-auto min-h-11 w-full justify-between rounded-none px-3 py-1 text-sm font-normal focus-visible:outline-offset-[-2px]! focus-visible:ring-inset'
                     onClick={expand}
                   >
                     {more.label}
@@ -278,9 +317,12 @@ function RecapSheet({
               />
             )}
             <ul className='space-y-1 text-xs leading-4'>
-              {recap.changed.map((line) => (
-                <li key={line} className='text-pretty break-words'>
-                  <MaskedText>{line}</MaskedText>
+              {recap.changed.map((change) => (
+                <li
+                  key={`${change.title}${change.detail}`}
+                  className='text-pretty break-words'
+                >
+                  <ChangeLine change={change} onOpen={onOpenChange} />
                 </li>
               ))}
             </ul>
