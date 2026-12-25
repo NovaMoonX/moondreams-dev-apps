@@ -202,6 +202,11 @@ function PayLineRow({
     .join(' · ');
   const depositBrand = useDepositBrand(itemId);
   const { isHidden } = useValuesHidden();
+  const { lowCents, highCents } = payLine.amount;
+  const set =
+    isHidden || lowCents === highCents
+      ? amount
+      : `${formatCentsShort(lowCents)}–${formatCentsShort(highCents)}`;
   const nextWord =
     isHidden || nextCents === null || nextCents === cents
       ? null
@@ -212,9 +217,9 @@ function PayLineRow({
       <ItemRow
         name={payLine.name}
         detail={timing}
-        figure={amount}
+        figure={set}
         figureWord={nextWord}
-        ariaLabel={`${payLine.name}, ${amount}${nextWord ? `, ${nextWord}` : ''}. ${timing}. Open`}
+        ariaLabel={`${payLine.name}, ${set}${nextWord ? `, ${nextWord}` : ''}. ${timing}. Open`}
         onOpen={() => setIsOpen(true)}
         itemId={itemId}
         leading={
@@ -240,7 +245,7 @@ function PayLineRow({
               ? ITEM_SHEET_R2_WORDS.oncePay
               : 'Each pay'
           }
-          figure={amount}
+          figure={set}
           fact={[describeTiming(payLine), describeEnding(payLine)]
             .filter(Boolean)
             .join(' · ')}

@@ -323,6 +323,18 @@ function DeleteItemScreen({
           )}
         </div>
       )}
+      {onPause && (
+        <Button
+          type='button'
+          variant='tertiary'
+          className='text-foreground! min-h-11 w-full justify-between! gap-2 px-0! font-medium'
+          disabled={isSaving}
+          onClick={onPause}
+        >
+          {DELETE_WORDS.pause}
+          <ChevronRight className='size-4 shrink-0' aria-hidden='true' />
+        </Button>
+      )}
       <p className='text-muted-foreground flex items-start gap-2 text-sm'>
         <Info className='mt-0.5 size-4 shrink-0' aria-hidden='true' />
         {kind === 'envelope' && isTrackingLevel(level)
@@ -368,17 +380,7 @@ function DeleteItemScreen({
         />
       )}
       {error !== null && <InlineNotice tone='warning'>{error}</InlineNotice>}
-      <div className='space-y-2'>
-        {onPause && (
-          <Button
-            type='button'
-            variant='secondary'
-            className='min-h-11 w-full'
-            onClick={onPause}
-          >
-            {DELETE_WORDS.pause}
-          </Button>
-        )}
+      <div className='form-footer space-y-2'>
         <Button
           type='button'
           variant='destructive'
