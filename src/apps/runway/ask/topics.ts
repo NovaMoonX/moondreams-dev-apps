@@ -353,8 +353,8 @@ const describeNextPay = (facts: AskFacts): AskAnswer => {
       : noPay();
   const amount =
     first.lowCents === first.highCents
-      ? `of ${money(first.highCents)}`
-      : `of ${money(first.lowCents)} to ${money(first.highCents)}`;
+      ? money(first.highCents)
+      : `${money(first.lowCents)} to ${money(first.highCents)}`;
   const verb = first.isConfirmed ? 'came in' : 'is expected';
   const when = first.on === facts.today ? 'today' : day(first.on);
   const getThen = () => {
@@ -363,7 +363,7 @@ const describeNextPay = (facts: AskFacts): AskAnswer => {
       ? `Then again on ${day(second.on)}.`
       : `Then ${second.name} on ${day(second.on)}.`;
   };
-  const coming = `${first.name} ${amount} ${verb} ${when}.`;
+  const coming = `${amount} from ${first.name} ${verb} ${when}.`;
   return say(
     missed
       ? two(missed, `Next, ${money(first.highCents)} ${verb} ${when}.`)
@@ -681,7 +681,12 @@ const describeMatching = (facts: AskFacts, params: AskParams): AskAnswer => {
   const limit = readLimit(facts, params);
   const inTime = (on: number | null) =>
     limit === null || (on !== null && on < limit.before);
-  const when = limit === null ? '' : ` before ${day(limit.on)}`;
+  const getWhen = () => {
+    if (limit === null) return '';
+    if (limit.before === limit.on) return ` before ${day(limit.on)}`;
+    return limit.on === facts.today ? ' today' : ` by ${day(limit.on)}`;
+  };
+  const when = getWhen();
   const shortOf = (name: string) =>
     facts.problems?.find((problem) => problem.name === name)?.shortCents ?? 0;
   const dueWords = (on: number | null) =>

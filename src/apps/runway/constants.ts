@@ -2553,7 +2553,7 @@ export const HOME_CARD_WORDS = {
   settingsMovedTitle: 'Accounts and settings moved',
   settingsMovedLine: 'Find them under the gear',
   askTitle: 'Ask Runway about your money',
-  askLine: 'Answers from your plan, on your phone',
+  askLine: 'Answers from your plan, on this device',
   draftEyebrow: 'Not finished',
   draftLine: 'Pick up where you left off',
   skippedEyebrow: 'Skipped in setup',
