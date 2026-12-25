@@ -2,10 +2,16 @@ import { cn } from '@moondreams/native-ui';
 import {
   Briefcase,
   ChevronRight,
+  Church,
+  Coffee,
   Dumbbell,
   GraduationCap,
   House,
   MapPin,
+  Stethoscope,
+  Store,
+  Trees,
+  Utensils,
 } from 'lucide-react-native';
 import { type ReactNode, useState } from 'react';
 import { Pressable, Switch, Text, View } from 'react-native';
@@ -26,6 +32,12 @@ const ICONS = {
   work: Briefcase,
   school: GraduationCap,
   gym: Dumbbell,
+  store: Store,
+  food: Utensils,
+  cafe: Coffee,
+  park: Trees,
+  health: Stethoscope,
+  worship: Church,
   pin: MapPin,
 } as const;
 
@@ -145,10 +157,7 @@ export function SwitchRow({
   ];
   return (
     <View
-      className={cn(
-        'flex-row items-center gap-3 py-3',
-        !isLast && 'border-b',
-      )}
+      className={cn('flex-row items-center gap-3 py-3', !isLast && 'border-b')}
       // The colour is set here, not as a class: the class gave a black line on Android (place page, Dec 25).
       style={isLast ? undefined : { borderBottomColor: off }}
     >
@@ -210,7 +219,9 @@ export function SearchRow({
           }}
           className='min-h-11 justify-center'
         >
-          <Text className='font-sans-semibold text-primary text-base'>Cancel</Text>
+          <Text className='font-sans-semibold text-primary text-base'>
+            Cancel
+          </Text>
         </Pressable>
       ) : null}
     </View>

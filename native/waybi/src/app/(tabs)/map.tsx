@@ -10,9 +10,25 @@ import {
   ViewAnnotation,
 } from '@maplibre/maplibre-react-native';
 import { Button, cn, Screen, Sheet, useToast } from '@moondreams/native-ui';
-import { router, useFocusEffect, useIsFocused, useNavigation } from 'expo-router';
+import {
+  router,
+  useFocusEffect,
+  useIsFocused,
+  useNavigation,
+} from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AppState, BackHandler, Image, Linking, Platform, Pressable, StyleSheet, Text, useColorScheme, View } from 'react-native';
+import {
+  AppState,
+  BackHandler,
+  Image,
+  Linking,
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  useColorScheme,
+  View,
+} from 'react-native';
 import Animated, {
   Extrapolation,
   interpolate,
@@ -28,7 +44,14 @@ import { useAccountCheckSettled } from '@/account/useAccountGone';
 import { useAuth } from '@/auth/AuthProvider';
 import { PersonAvatar, PersonRow, UNNAMED } from '@/components/PersonRow';
 import { memberShows } from '@/data/breakTimes';
-import { type Freshness, nextChangeAtMs, type Pace, personFreshness, readPace, spotTimeMs } from '@/data/freshness';
+import {
+  type Freshness,
+  nextChangeAtMs,
+  type Pace,
+  personFreshness,
+  readPace,
+  spotTimeMs,
+} from '@/data/freshness';
 import { watchPatiently } from '@/data/patientWatch';
 import { useCirclePhotos, useMyPhoto } from '@/data/photos';
 import {
@@ -38,23 +61,39 @@ import {
   watchCircleMeta,
   watchMyCircleIds,
 } from '@/data/sharing';
-import { type LiveSpot, watchLiveSpot, watchServerTimeOffset } from '@/data/spots';
+import {
+  type LiveSpot,
+  watchLiveSpot,
+  watchServerTimeOffset,
+} from '@/data/spots';
 import { useShowError } from '@/debug/DebugDetails';
 import { formatDistance } from '@/lib/units';
 import { useUnits } from '@/lib/useUnits';
 import { liveDetail, pinLook, readLiveDot, readsFor } from '@/live/liveDot';
 import { slowedExplainer, viewerPausedLine } from '@/live/liveCopy';
-import { cameraFrame, FRAME_START, framePadding, type FrameSpot, nextFrameStep } from '@/map/frame';
+import {
+  cameraFrame,
+  FRAME_START,
+  framePadding,
+  type FrameSpot,
+  nextFrameStep,
+} from '@/map/frame';
 import { LiveDotPin } from '@/map/LiveDotPin';
 import { OpenInMapsSheet } from '@/map/OpenInMapsSheet';
 import { storeLabelLayer } from '@/map/storeLabels';
 import { useLiveRecords } from '@/map/useLiveRecords';
-import { useCirclePlaces, useFirstMapHint, useWhereNames, WHERE_LAYERS, type WhereAsk } from '@/map/useWhereNames';
+import {
+  useCirclePlaces,
+  useFirstMapHint,
+  useWhereNames,
+  WHERE_LAYERS,
+  type WhereAsk,
+} from '@/map/useWhereNames';
 import { isMoving, type WhereAccess, whereLine } from '@/map/whereLine';
 import { useReceivedLog } from '@/tracking/useReceivedLog';
 import { Pip } from '@/art/WaybiArt';
 import { photoUri } from '@/photos/photoModel';
-import { PlacesOnMap } from '@/places/PlacesOnMap';
+import { PLACES_MIN_ZOOM, PlacesOnMap } from '@/places/PlacesOnMap';
 import { usePlaces } from '@/places/usePlaces';
 
 // The map home (canvas boards ScreenMap and DarkMap): the circle on show, everyone in it you can see as an avatar
@@ -63,7 +102,8 @@ import { usePlaces } from '@/places/usePlaces';
 // keeps the app running in the background. Tiles and attribution: docs/decisions/2026-12-21-waybi-map.md.
 
 const TILES_URL = 'https://tiles.openfreemap.org/planet';
-const GLYPHS_URL = 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf';
+const GLYPHS_URL =
+  'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf';
 const COPYRIGHT_URL = 'https://www.openstreetmap.org/copyright';
 const PERSON_ZOOM = 15;
 /** The viewer's own spot among the names looked up, for their town; never a person's id, which has no colon. */
@@ -82,113 +122,187 @@ const BREAK_GRACE_MS = 5000;
 const RIDE_HEIGHT = 56;
 const TOP_CONTROLS_BOTTOM = 12 + 44 + 8;
 const TOP_SNAP = SNAPS.length - 1;
-const CREDIT_FADE = [TOP_CONTROLS_BOTTOM + RIDE_HEIGHT, TOP_CONTROLS_BOTTOM + RIDE_HEIGHT + 48];
+const CREDIT_FADE = [
+  TOP_CONTROLS_BOTTOM + RIDE_HEIGHT,
+  TOP_CONTROLS_BOTTOM + RIDE_HEIGHT + 48,
+];
 
-type MapColors = { land: string; water: string; park: string; road: string; label: string; halo: string; building: string };
+type MapColors = {
+  land: string;
+  water: string;
+  park: string;
+  road: string;
+  label: string;
+  halo: string;
+  building: string;
+};
 
 /** OpenStreetMap's data (OpenMapTiles layers, served by OpenFreeMap) in the canvas's calm map colours. */
 function mapLayers(c: MapColors): LayerSpecification[] {
   const roadWidth = (base: number) =>
-    ['interpolate', ['exponential', 1.5], ['zoom'], 8, base * 0.3, 14, base * 2, 18, base * 10] as never;
+    [
+      'interpolate',
+      ['exponential', 1.5],
+      ['zoom'],
+      8,
+      base * 0.3,
+      14,
+      base * 2,
+      18,
+      base * 10,
+    ] as never;
   return [
-      { id: 'land', type: 'background', paint: { 'background-color': c.land } },
-      {
-        id: 'park',
-        type: 'fill',
-        source: 'openmaptiles',
-        'source-layer': 'landcover',
-        filter: ['in', ['get', 'class'], ['literal', ['grass', 'wood']]],
-        paint: { 'fill-color': c.park },
+    { id: 'land', type: 'background', paint: { 'background-color': c.land } },
+    {
+      id: 'park',
+      type: 'fill',
+      source: 'openmaptiles',
+      'source-layer': 'landcover',
+      filter: ['in', ['get', 'class'], ['literal', ['grass', 'wood']]],
+      paint: { 'fill-color': c.park },
+    },
+    {
+      id: 'parks',
+      type: 'fill',
+      source: 'openmaptiles',
+      'source-layer': 'park',
+      paint: { 'fill-color': c.park },
+    },
+    {
+      id: 'water',
+      type: 'fill',
+      source: 'openmaptiles',
+      'source-layer': 'water',
+      paint: { 'fill-color': c.water },
+    },
+    {
+      id: 'waterway',
+      type: 'line',
+      source: 'openmaptiles',
+      'source-layer': 'waterway',
+      paint: { 'line-color': c.water, 'line-width': 2 },
+    },
+    {
+      id: 'building',
+      type: 'fill',
+      source: 'openmaptiles',
+      'source-layer': 'building',
+      minzoom: 14,
+      paint: { 'fill-color': c.building },
+    },
+    {
+      id: 'minor-road',
+      type: 'line',
+      source: 'openmaptiles',
+      'source-layer': 'transportation',
+      filter: [
+        'in',
+        ['get', 'class'],
+        ['literal', ['minor', 'service', 'track']],
+      ],
+      layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: { 'line-color': c.road, 'line-width': roadWidth(0.8) },
+    },
+    {
+      id: 'main-road',
+      type: 'line',
+      source: 'openmaptiles',
+      'source-layer': 'transportation',
+      filter: [
+        'in',
+        ['get', 'class'],
+        ['literal', ['motorway', 'trunk', 'primary', 'secondary', 'tertiary']],
+      ],
+      layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: { 'line-color': c.road, 'line-width': roadWidth(1.4) },
+    },
+    // Under road and place names, so those win where labels would overlap.
+    storeLabelLayer({
+      label: c.label,
+      halo: c.halo,
+    }) as StyleSpecification['layers'][number],
+    {
+      id: 'road-name',
+      type: 'symbol',
+      source: 'openmaptiles',
+      'source-layer': 'transportation_name',
+      minzoom: 14,
+      layout: {
+        'symbol-placement': 'line',
+        'text-field': ['get', 'name'],
+        'text-font': ['Noto Sans Regular'],
+        'text-size': 11,
       },
-      { id: 'parks', type: 'fill', source: 'openmaptiles', 'source-layer': 'park', paint: { 'fill-color': c.park } },
-      { id: 'water', type: 'fill', source: 'openmaptiles', 'source-layer': 'water', paint: { 'fill-color': c.water } },
-      {
-        id: 'waterway',
-        type: 'line',
-        source: 'openmaptiles',
-        'source-layer': 'waterway',
-        paint: { 'line-color': c.water, 'line-width': 2 },
+      paint: {
+        'text-color': c.label,
+        'text-halo-color': c.halo,
+        'text-halo-width': 1.5,
       },
-      {
-        id: 'building',
-        type: 'fill',
-        source: 'openmaptiles',
-        'source-layer': 'building',
-        minzoom: 14,
-        paint: { 'fill-color': c.building },
+    },
+    // Read, never seen: the names the line under each person's name comes from (src/map/useWhereNames.ts). The map
+    // only answers a feature query for a layer it draws, so these draw at a sliver of opacity in the land colour.
+    {
+      id: WHERE_LAYERS.roads,
+      type: 'line',
+      source: 'openmaptiles',
+      'source-layer': 'transportation_name',
+      paint: { 'line-color': c.land, 'line-opacity': 0.01, 'line-width': 1 },
+    },
+    {
+      id: WHERE_LAYERS.spots,
+      type: 'circle',
+      source: 'openmaptiles',
+      'source-layer': 'poi',
+      minzoom: 14,
+      paint: {
+        'circle-color': c.land,
+        'circle-opacity': 0.01,
+        'circle-radius': 1,
       },
-      {
-        id: 'minor-road',
-        type: 'line',
-        source: 'openmaptiles',
-        'source-layer': 'transportation',
-        filter: ['in', ['get', 'class'], ['literal', ['minor', 'service', 'track']]],
-        layout: { 'line-cap': 'round', 'line-join': 'round' },
-        paint: { 'line-color': c.road, 'line-width': roadWidth(0.8) },
+    },
+    {
+      id: WHERE_LAYERS.towns,
+      type: 'circle',
+      source: 'openmaptiles',
+      'source-layer': 'place',
+      filter: [
+        'in',
+        ['get', 'class'],
+        ['literal', ['city', 'town', 'village', 'hamlet']],
+      ],
+      paint: {
+        'circle-color': c.land,
+        'circle-opacity': 0.01,
+        'circle-radius': 1,
       },
-      {
-        id: 'main-road',
-        type: 'line',
-        source: 'openmaptiles',
-        'source-layer': 'transportation',
-        filter: ['in', ['get', 'class'], ['literal', ['motorway', 'trunk', 'primary', 'secondary', 'tertiary']]],
-        layout: { 'line-cap': 'round', 'line-join': 'round' },
-        paint: { 'line-color': c.road, 'line-width': roadWidth(1.4) },
+    },
+    {
+      id: 'place-name',
+      type: 'symbol',
+      source: 'openmaptiles',
+      'source-layer': 'place',
+      filter: [
+        'in',
+        ['get', 'class'],
+        ['literal', ['city', 'town', 'village', 'suburb', 'neighbourhood']],
+      ],
+      layout: {
+        'text-field': ['get', 'name'],
+        'text-font': ['Noto Sans Bold'],
+        'text-size': [
+          'match',
+          ['get', 'class'],
+          ['city', 'town'],
+          14,
+          12,
+        ] as never,
       },
-      // Under road and place names, so those win where labels would overlap.
-      storeLabelLayer({ label: c.label, halo: c.halo }) as StyleSpecification['layers'][number],
-      {
-        id: 'road-name',
-        type: 'symbol',
-        source: 'openmaptiles',
-        'source-layer': 'transportation_name',
-        minzoom: 14,
-        layout: {
-          'symbol-placement': 'line',
-          'text-field': ['get', 'name'],
-          'text-font': ['Noto Sans Regular'],
-          'text-size': 11,
-        },
-        paint: { 'text-color': c.label, 'text-halo-color': c.halo, 'text-halo-width': 1.5 },
+      paint: {
+        'text-color': c.label,
+        'text-halo-color': c.halo,
+        'text-halo-width': 1.5,
       },
-      // Read, never seen: the names the line under each person's name comes from (src/map/useWhereNames.ts). The map
-      // only answers a feature query for a layer it draws, so these draw at a sliver of opacity in the land colour.
-      {
-        id: WHERE_LAYERS.roads,
-        type: 'line',
-        source: 'openmaptiles',
-        'source-layer': 'transportation_name',
-        paint: { 'line-color': c.land, 'line-opacity': 0.01, 'line-width': 1 },
-      },
-      {
-        id: WHERE_LAYERS.spots,
-        type: 'circle',
-        source: 'openmaptiles',
-        'source-layer': 'poi',
-        minzoom: 14,
-        paint: { 'circle-color': c.land, 'circle-opacity': 0.01, 'circle-radius': 1 },
-      },
-      {
-        id: WHERE_LAYERS.towns,
-        type: 'circle',
-        source: 'openmaptiles',
-        'source-layer': 'place',
-        filter: ['in', ['get', 'class'], ['literal', ['city', 'town', 'village', 'hamlet']]],
-        paint: { 'circle-color': c.land, 'circle-opacity': 0.01, 'circle-radius': 1 },
-      },
-      {
-        id: 'place-name',
-        type: 'symbol',
-        source: 'openmaptiles',
-        'source-layer': 'place',
-        filter: ['in', ['get', 'class'], ['literal', ['city', 'town', 'village', 'suburb', 'neighbourhood']]],
-        layout: {
-          'text-field': ['get', 'name'],
-          'text-font': ['Noto Sans Bold'],
-          'text-size': ['match', ['get', 'class'], ['city', 'town'], 14, 12] as never,
-        },
-        paint: { 'text-color': c.label, 'text-halo-color': c.halo, 'text-halo-width': 1.5 },
-      },
+    },
   ];
 }
 
@@ -199,15 +313,24 @@ function mapLayers(c: MapColors): LayerSpecification[] {
  * the loaded layers in place (docs/decisions/2026-12-21-waybi-map.md, "Light and dark").
  */
 function mapStyle(c: MapColors): StyleSpecification {
-  return { version: 8, glyphs: GLYPHS_URL, sources: { openmaptiles: { type: 'vector', url: TILES_URL } }, layers: mapLayers(c) };
+  return {
+    version: 8,
+    glyphs: GLYPHS_URL,
+    sources: { openmaptiles: { type: 'vector', url: TILES_URL } },
+    layers: mapLayers(c),
+  };
 }
 
 /** Whether the map is in front of the person: its tab focused and the app not in the background. */
 function useInFront(): boolean {
   const isFocused = useIsFocused();
-  const [isOpen, setIsOpen] = useState(() => AppState.currentState !== 'background');
+  const [isOpen, setIsOpen] = useState(
+    () => AppState.currentState !== 'background',
+  );
   useEffect(() => {
-    const subscription = AppState.addEventListener('change', (state) => setIsOpen(state !== 'background'));
+    const subscription = AppState.addEventListener('change', (state) =>
+      setIsOpen(state !== 'background'),
+    );
     return () => subscription.remove();
   }, []);
   return isFocused && isOpen;
@@ -232,10 +355,18 @@ function useNow(): [number, () => void] {
 }
 
 /** Moves the clock on after `waitMs`, while the map is in front; nothing ticks in the background. */
-function useRedrawAfter(waitMs: number | null, inFront: boolean, now: number, refresh: () => void) {
+function useRedrawAfter(
+  waitMs: number | null,
+  inFront: boolean,
+  now: number,
+  refresh: () => void,
+) {
   useEffect(() => {
     if (!inFront || waitMs === null) return;
-    const timer = setTimeout(refresh, Math.min(Math.max(waitMs, MIN_WAIT_MS), MAX_WAIT_MS));
+    const timer = setTimeout(
+      refresh,
+      Math.min(Math.max(waitMs, MIN_WAIT_MS), MAX_WAIT_MS),
+    );
     return () => clearTimeout(timer);
   }, [waitMs, inFront, now, refresh]);
 }
@@ -246,18 +377,38 @@ function useServerOffset(inFront: boolean): number {
   const [offset, setOffset] = useState(0);
   useEffect(() => {
     if (!inFront) return;
-    return watchServerTimeOffset(setOffset, (error) => showError("Couldn't check the time with Waybi.", error));
+    return watchServerTimeOffset(setOffset, (error) =>
+      showError("Couldn't check the time with Waybi.", error),
+    );
   }, [inFront, showError]);
   return offset;
 }
 
-type CircleView = { cid: string; meta: CircleMeta | null; members: CircleMember[] };
-type Circles = { loaded: boolean; failed: boolean; list: CircleView[]; retry: () => void };
+type CircleView = {
+  cid: string;
+  meta: CircleMeta | null;
+  members: CircleMember[];
+};
+type Circles = {
+  loaded: boolean;
+  failed: boolean;
+  list: CircleView[];
+  retry: () => void;
+};
 type Failures = Record<string, true>;
 
-const failedOn = (key: string) => (all: Failures): Failures => (key in all ? all : { ...all, [key]: true });
-const settledOn = (key: string) => (all: Failures): Failures =>
-  key in all ? Object.fromEntries(Object.entries(all).filter(([other]) => other !== key)) : all;
+const failedOn =
+  (key: string) =>
+  (all: Failures): Failures =>
+    key in all ? all : { ...all, [key]: true };
+const settledOn =
+  (key: string) =>
+  (all: Failures): Failures =>
+    key in all
+      ? Object.fromEntries(
+          Object.entries(all).filter(([other]) => other !== key),
+        )
+      : all;
 
 /** The circles the signed-in person is in, each with its name and members, as they change while the map is up. */
 function useCircles(uid: string | null, inFront: boolean): Circles {
@@ -320,16 +471,27 @@ function useCircles(uid: string | null, inFront: boolean): Circles {
     () =>
       (ids ?? [])
         .filter((cid) => cid in members)
-        .map((cid) => ({ cid, meta: metas[cid] ?? null, members: members[cid] }))
+        .map((cid) => ({
+          cid,
+          meta: metas[cid] ?? null,
+          members: members[cid],
+        }))
         .sort((a, b) => (a.meta?.name ?? '').localeCompare(b.meta?.name ?? '')),
     [ids, metas, members],
   );
-  const failed = Object.keys(failures).some((key) => key === 'ids' || (ids ?? []).includes(key.split(':')[1]));
+  const failed = Object.keys(failures).some(
+    (key) => key === 'ids' || (ids ?? []).includes(key.split(':')[1]),
+  );
   const retry = useCallback(() => {
     setFailures({});
     setAttempt((count) => count + 1);
   }, []);
-  return { loaded: ids !== null && list.length === ids.length, failed, list, retry };
+  return {
+    loaded: ids !== null && list.length === ids.length,
+    failed,
+    list,
+    retry,
+  };
 }
 
 type SpotRead = { spot: LiveSpot | null; failed: boolean };
@@ -338,7 +500,11 @@ type SpotRead = { spot: LiveSpot | null; failed: boolean };
  * The newest spot of each person listed, as it changes while the map is up. A refused read is tried again at 2, 5
  * and 15 seconds (a grant the server hasn't written yet), and only then reported, once per person.
  */
-function useSpots(uids: string[], describe: (uid: string) => string, inFront: boolean): Record<string, SpotRead> {
+function useSpots(
+  uids: string[],
+  describe: (uid: string) => string,
+  inFront: boolean,
+): Record<string, SpotRead> {
   const showError = useShowError();
   const [reads, setReads] = useState<Record<string, SpotRead>>({});
   const describeRef = useRef(describe);
@@ -352,10 +518,14 @@ function useSpots(uids: string[], describe: (uid: string) => string, inFront: bo
     const stops = key.split(',').map((uid) =>
       watchPatiently<LiveSpot | null>(
         (onValue, onError) => watchLiveSpot(uid, onValue, onError),
-        (spot) => setReads((all) => ({ ...all, [uid]: { spot, failed: false } })),
+        (spot) =>
+          setReads((all) => ({ ...all, [uid]: { spot, failed: false } })),
         (error) => {
           setReads((all) => ({ ...all, [uid]: { spot: null, failed: true } }));
-          showError(`Couldn't load ${describeRef.current(uid)}'s spot on the map.`, error);
+          showError(
+            `Couldn't load ${describeRef.current(uid)}'s spot on the map.`,
+            error,
+          );
         },
       ),
     );
@@ -399,22 +569,53 @@ type Person = {
 
 /** What a screen reader says for a person's pin: their name, and Live or why it is slowed. */
 const pinLabel = ({ name, freshness, slowed, liveLine }: Person) =>
-  [name ?? UNNAMED, freshness === 'live' ? 'Live' : null, slowed ? liveLine : null].filter(Boolean).join(', ');
+  [
+    name ?? UNNAMED,
+    freshness === 'live' ? 'Live' : null,
+    slowed ? liveLine : null,
+  ]
+    .filter(Boolean)
+    .join(', ');
 
 const ChevronDown = ({ color }: { color: string }) => (
-  <Svg width={16} height={16} viewBox='0 0 24 24' fill='none' stroke={color} strokeWidth={2.5} strokeLinecap='round' strokeLinejoin='round'>
+  <Svg
+    width={16}
+    height={16}
+    viewBox='0 0 24 24'
+    fill='none'
+    stroke={color}
+    strokeWidth={2.5}
+    strokeLinecap='round'
+    strokeLinejoin='round'
+  >
     <Path d='M6 9l6 6 6-6' />
   </Svg>
 );
 const AddPersonIcon = ({ color }: { color: string }) => (
-  <Svg width={22} height={22} viewBox='0 0 24 24' fill='none' stroke={color} strokeWidth={2} strokeLinecap='round'>
+  <Svg
+    width={22}
+    height={22}
+    viewBox='0 0 24 24'
+    fill='none'
+    stroke={color}
+    strokeWidth={2}
+    strokeLinecap='round'
+  >
     <Circle cx={10} cy={8} r={4} />
     <Path d='M3 20c1-4 4-6 7-6s6 2 7 6' />
     <Path d='M19 8v6M16 11h6' />
   </Svg>
 );
 const CenterIcon = ({ color }: { color: string }) => (
-  <Svg width={22} height={22} viewBox='0 0 24 24' fill='none' stroke={color} strokeWidth={2} strokeLinecap='round'>
+  <Svg
+    width={22}
+    height={22}
+    viewBox='0 0 24 24'
+    fill='none'
+    stroke={color}
+    strokeWidth={2}
+    strokeLinecap='round'
+  >
     <Circle cx={12} cy={12} r={6} />
     <Path d='M12 2v3M12 19v3M2 12h3M19 12h3' />
   </Svg>
@@ -466,37 +667,68 @@ export default function MapHome() {
   const [pickedCid, setPickedCid] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
   const [explainingSlowed, setExplainingSlowed] = useState(false);
-  const [mapsFor, setMapsFor] = useState<{ uid: string; isOpen: boolean } | null>(null);
-  const circle = circles.list.find(({ cid }) => cid === pickedCid) ?? circles.list[0] ?? null;
+  const [mapsFor, setMapsFor] = useState<{
+    uid: string;
+    isOpen: boolean;
+  } | null>(null);
+  const circle =
+    circles.list.find(({ cid }) => cid === pickedCid) ??
+    circles.list[0] ??
+    null;
   const placesView = usePlaces(uid ?? '', { enabled: inFront });
   // Away from the map nothing is read, so the list empties; the pictures keep the last full list until the map has
   // read its places again, or MapLibre makes their annotations again and leaves a stray tap target (Android check).
   const [places, setPlaces] = useState(placesView.places);
-  if (inFront && placesView.loaded && places !== placesView.places) setPlaces(placesView.places);
+  if (inFront && placesView.loaded && places !== placesView.places)
+    setPlaces(placesView.places);
   // Photos of the people in the circle on show; anyone without one keeps their initial.
   const photos = useCirclePhotos(circle?.cid ?? null);
   const circleName = circle?.meta?.name ?? 'Your circle';
 
   const others = useMemo(
-    () => (circle?.members ?? []).filter((member) => member.uid !== uid).sort((a, b) => a.joinedAt - b.joinedAt),
+    () =>
+      (circle?.members ?? [])
+        .filter((member) => member.uid !== uid)
+        .sort((a, b) => a.joinedAt - b.joinedAt),
     [circle, uid],
   );
   // What the rules let this circle see of each member (`readsFor`), even where another circle shares more. Each is
   // read again a few seconds after a break ends.
   const afterGrace = (member: CircleMember) =>
-    member.breakUntil === null || member.breakUntil + BREAK_GRACE_MS <= serverNow;
-  const seesSpot = (member: CircleMember) => readsFor(memberShows(member, serverNow)).spot;
-  const seesLive = (member: CircleMember) => readsFor(memberShows(member, serverNow)).live;
-  const readsSpot = (member: CircleMember) => seesSpot(member) && afterGrace(member);
-  const readsLive = (member: CircleMember) => seesLive(member) && afterGrace(member);
-  const watched = [...(uid ? [uid] : []), ...others.filter(readsSpot).map((member) => member.uid)];
+    member.breakUntil === null ||
+    member.breakUntil + BREAK_GRACE_MS <= serverNow;
+  const seesSpot = (member: CircleMember) =>
+    readsFor(memberShows(member, serverNow)).spot;
+  const seesLive = (member: CircleMember) =>
+    readsFor(memberShows(member, serverNow)).live;
+  const readsSpot = (member: CircleMember) =>
+    seesSpot(member) && afterGrace(member);
+  const readsLive = (member: CircleMember) =>
+    seesLive(member) && afterGrace(member);
+  const watched = [
+    ...(uid ? [uid] : []),
+    ...others.filter(readsSpot).map((member) => member.uid),
+  ];
   const liveWatched = others.filter(readsLive).map((member) => member.uid);
-  const names = useMemo(() => Object.fromEntries(others.map((member) => [member.uid, nameOf(member)])), [others]);
+  const names = useMemo(
+    () =>
+      Object.fromEntries(others.map((member) => [member.uid, nameOf(member)])),
+    [others],
+  );
   const reads = useSpots(watched, (id) => names[id] ?? 'someone', inFront);
-  const liveReads = useLiveRecords(liveWatched, (id) => names[id] ?? 'someone', inFront, refreshNow);
+  const liveReads = useLiveRecords(
+    liveWatched,
+    (id) => names[id] ?? 'someone',
+    inFront,
+    refreshNow,
+  );
   const mySpot = uid ? (reads[uid]?.spot ?? null) : null;
   useReceivedLog(
-    others.map((member) => ({ uid: member.uid, name: names[member.uid] ?? null, level: member.level })),
+    others.map((member) => ({
+      uid: member.uid,
+      name: names[member.uid] ?? null,
+      level: member.level,
+    })),
     reads,
     liveReads,
     serverOffset,
@@ -508,7 +740,10 @@ export default function MapHome() {
     const read = readsSpot(member) ? reads[member.uid] : undefined;
     const liveRead = readsLive(member) ? liveReads[member.uid] : undefined;
     const dot = readsLive(member)
-      ? readLiveDot({ live: liveRead?.record ?? null, latest: read?.spot ?? null }, serverNow)
+      ? readLiveDot(
+          { live: liveRead?.record ?? null, latest: read?.spot ?? null },
+          serverNow,
+        )
       : null;
     const spot = dot ? dot.spot : (read?.spot ?? null);
     const spotMs = spot ? spotTimeMs(spot) : null;
@@ -520,14 +755,23 @@ export default function MapHome() {
       liveStopped: dot !== null && dot.pause !== null && !dot.slowed,
       spotMode: read?.spot?.mode ?? null,
     });
-    const byAge = personFreshness({ atMs: spotMs, breakUntil: member.breakUntil, isLiveLevel: false, pace }, serverNow);
+    const byAge = personFreshness(
+      { atMs: spotMs, breakUntil: member.breakUntil, isLiveLevel: false, pace },
+      serverNow,
+    );
     const freshness = byAge !== 'break' && dot?.isLive ? 'live' : byAge;
     const onBreak = freshness === 'break';
     const sees = seesSpot(member) || seesLive(member);
     const shows = memberShows(member, serverNow);
     const access: WhereAccess =
-      shows === 'live' || shows === 'spot' || shows === 'goLive' ? 'street' : shows === 'places' ? 'places' : 'none';
-    const pending = (seesSpot(member) && read === undefined) || (seesLive(member) && liveRead === undefined);
+      shows === 'live' || shows === 'spot' || shows === 'goLive'
+        ? 'street'
+        : shows === 'places'
+          ? 'places'
+          : 'none';
+    const pending =
+      (seesSpot(member) && read === undefined) ||
+      (seesLive(member) && liveRead === undefined);
     return {
       member,
       name: names[member.uid] ?? null,
@@ -535,9 +779,18 @@ export default function MapHome() {
       spot: onBreak ? null : spot,
       spotMs: onBreak ? null : spotMs,
       loading: sees && spot === null && pending,
-      failed: spot === null && !pending && ((read?.failed ?? false) || (liveRead?.failed ?? false)),
-      liveLine: dot && !onBreak && dot.pause !== null ? liveDetail(dot, viewerPausedLine) : null,
-      liveActivity: dot && !onBreak && dot.pause === null ? liveDetail(dot, viewerPausedLine) : null,
+      failed:
+        spot === null &&
+        !pending &&
+        ((read?.failed ?? false) || (liveRead?.failed ?? false)),
+      liveLine:
+        dot && !onBreak && dot.pause !== null
+          ? liveDetail(dot, viewerPausedLine)
+          : null,
+      liveActivity:
+        dot && !onBreak && dot.pause === null
+          ? liveDetail(dot, viewerPausedLine)
+          : null,
       access,
       moving: dot?.moving ?? null,
       speedMps: dot?.speedMps ?? null,
@@ -549,17 +802,32 @@ export default function MapHome() {
   });
   // Where each person is in words, and the viewer's own town to word it from (#1791).
   const [mapMoved, setMapMoved] = useState(0);
+  // Places show only once the map is close enough to read them by street (PLACES_MIN_ZOOM); farther out, only people.
+  const [placesShown, setPlacesShown] = useState(false);
   const mapRef = useRef<MapRef>(null);
   const [mapSize, setMapSize] = useState({ width: 0, height: 0 });
   const whereAsks: WhereAsk[] = [
     ...(mySpot ? [{ key: VIEWER_KEY, spot: mySpot, moving: false }] : []),
     ...unworded.flatMap((person) =>
       person.spot && person.access === 'street'
-        ? [{ key: person.member.uid, spot: person.spot, moving: isMoving(person) }]
+        ? [
+            {
+              key: person.member.uid,
+              spot: person.spot,
+              moving: isMoving(person),
+            },
+          ]
         : [],
     ),
   ];
-  const whereNames = useWhereNames(whereAsks, mapRef, mapSize.width, mapSize.height, inFront, mapMoved);
+  const whereNames = useWhereNames(
+    whereAsks,
+    mapRef,
+    mapSize.width,
+    mapSize.height,
+    inFront,
+    mapMoved,
+  );
   const people: Person[] = unworded.map((person) => ({
     ...person,
     where:
@@ -579,21 +847,44 @@ export default function MapHome() {
         distance: (meters) => formatDistance(meters, units),
       }) ?? person.liveActivity,
   }));
-  const showHint = useFirstMapHint(people.some((person) => person.spot !== null));
+  const showHint = useFirstMapHint(
+    people.some((person) => person.spot !== null),
+  );
   const pinned = people.filter((person) => person.spot !== null);
-  const mapsPerson = mapsFor === null ? null : (people.find((person) => person.member.uid === mapsFor.uid) ?? null);
+  const mapsPerson =
+    mapsFor === null
+      ? null
+      : (people.find((person) => person.member.uid === mapsFor.uid) ?? null);
 
   // The next moment anything on show changes: a spot's age or freshness, a break ending, or a spot read after it.
   const nextChange = Math.min(
     ...people.flatMap((person) =>
-      person.spotMs === null ? [] : [nextChangeAtMs(person.spotMs, serverNow, { isLiveLevel: false, pace: person.pace })],
+      person.spotMs === null
+        ? []
+        : [
+            nextChangeAtMs(person.spotMs, serverNow, {
+              isLiveLevel: false,
+              pace: person.pace,
+            }),
+          ],
     ),
-    ...people.flatMap((person) => (person.liveUntilMs === null ? [] : [person.liveUntilMs])),
+    ...people.flatMap((person) =>
+      person.liveUntilMs === null ? [] : [person.liveUntilMs],
+    ),
     ...others.flatMap(({ breakUntil }) =>
-      breakUntil === null ? [] : [breakUntil, breakUntil + BREAK_GRACE_MS].filter((at) => at > serverNow),
+      breakUntil === null
+        ? []
+        : [breakUntil, breakUntil + BREAK_GRACE_MS].filter(
+            (at) => at > serverNow,
+          ),
     ),
   );
-  useRedrawAfter(Number.isFinite(nextChange) ? nextChange - serverNow : null, inFront, nowMs, refreshNow);
+  useRedrawAfter(
+    Number.isFinite(nextChange) ? nextChange - serverNow : null,
+    inFront,
+    nowMs,
+    refreshNow,
+  );
 
   const land = String(useCSSVariable('--color-land') ?? '');
   const water = String(useCSSVariable('--color-water') ?? '');
@@ -621,7 +912,12 @@ export default function MapHome() {
   const sheetAt = useSharedValue(1);
   const ridesOnSheet = useAnimatedStyle(() => ({
     transform: [{ translateY: position.value }],
-    opacity: interpolate(position.value, CREDIT_FADE, [0, 1], Extrapolation.CLAMP),
+    opacity: interpolate(
+      position.value,
+      CREDIT_FADE,
+      [0, 1],
+      Extrapolation.CLAMP,
+    ),
   }));
 
   // Where the sheet rests, read from its index as it moves as well as from onAnimate and onChange: onChange alone
@@ -632,7 +928,8 @@ export default function MapHome() {
       return Math.abs(sheetAt.value - snap) < 0.01 ? snap : null;
     },
     (snap, before) => {
-      if (snap !== null && snap >= 0 && snap !== before) scheduleOnRN(setSheetIndex, snap);
+      if (snap !== null && snap >= 0 && snap !== before)
+        scheduleOnRN(setSheetIndex, snap);
     },
   );
   const onSheetAnimate = (_from: number, to: number) => {
@@ -644,7 +941,9 @@ export default function MapHome() {
       framePadding({
         areaHeight,
         topCovered: TOP_CONTROLS_BOTTOM,
-        bottomCovered: areaHeight * SNAPS[Math.min(Math.max(index, 0), TOP_SNAP)] + RIDE_HEIGHT,
+        bottomCovered:
+          areaHeight * SNAPS[Math.min(Math.max(index, 0), TOP_SNAP)] +
+          RIDE_HEIGHT,
       }),
     [areaHeight],
   );
@@ -657,13 +956,22 @@ export default function MapHome() {
   const frameFor = circle?.cid ?? null;
   const spotsToFrame: { uid: string; spot: FrameSpot }[] = [
     ...(uid && mySpot ? [{ uid, spot: mySpot }] : []),
-    ...pinned.map((person) => ({ uid: person.member.uid, spot: person.spot as LiveSpot })),
+    ...pinned.map((person) => ({
+      uid: person.member.uid,
+      spot: person.spot as LiveSpot,
+    })),
   ];
-  const holders = spotsToFrame.map((entry) => entry.uid).sort().join(',');
-  const allRead = watched.every((id) => id in reads) && liveWatched.every((id) => id in liveReads);
+  const holders = spotsToFrame
+    .map((entry) => entry.uid)
+    .sort()
+    .join(',');
+  const allRead =
+    watched.every((id) => id in reads) &&
+    liveWatched.every((id) => id in liveReads);
   const hasHolders = holders !== '';
   useEffect(() => {
-    if (frameFor === null || !hasHolders || allRead || waitedFor === frameFor) return;
+    if (frameFor === null || !hasHolders || allRead || waitedFor === frameFor)
+      return;
     const timer = setTimeout(() => setWaitedFor(frameFor), FRAME_WAIT_MS);
     return () => clearTimeout(timer);
   }, [frameFor, hasHolders, allRead, waitedFor]);
@@ -683,10 +991,32 @@ export default function MapHome() {
     });
     frameState.current = step.state;
     if (!step.frame) return;
-    const frame = cameraFrame(latestSpots.current.map((entry) => entry.spot), paddingAt(sheetIndex));
-    if (frame?.kind === 'fit') camera.current?.fitBounds(frame.bounds, { padding: frame.padding, duration: 600 });
-    else if (frame) camera.current?.flyTo({ center: frame.center, zoom: frame.zoom, padding: frame.padding, duration: 600 });
-  }, [frameFor, holders, allRead, waitedFor, areaHeight, paddingAt, sheetIndex, mapStarted]);
+    const frame = cameraFrame(
+      latestSpots.current.map((entry) => entry.spot),
+      paddingAt(sheetIndex),
+    );
+    if (frame?.kind === 'fit')
+      camera.current?.fitBounds(frame.bounds, {
+        padding: frame.padding,
+        duration: 600,
+      });
+    else if (frame)
+      camera.current?.flyTo({
+        center: frame.center,
+        zoom: frame.zoom,
+        padding: frame.padding,
+        duration: 600,
+      });
+  }, [
+    frameFor,
+    holders,
+    allRead,
+    waitedFor,
+    areaHeight,
+    paddingAt,
+    sheetIndex,
+    mapStarted,
+  ]);
 
   // Folding or unfolding a phone changes the map's size under a frame made for the old size, which can leave a pin
   // under the sheet or the map credit (Galaxy Fold folded, Dec 24). Unless the person has moved the map, the circle is
@@ -697,17 +1027,38 @@ export default function MapHome() {
     const before = framedSize.current;
     framedSize.current = mapSize;
     if (before === null) return;
-    const changed = Math.abs(before.width - mapSize.width) > 40 || Math.abs(before.height - mapSize.height) > 40;
-    if (!changed || !frameState.current.done || touched.current === frameFor) return;
-    const frame = cameraFrame(latestSpots.current.map((entry) => entry.spot), paddingAt(sheetIndex));
-    if (frame?.kind === 'fit') camera.current?.fitBounds(frame.bounds, { padding: frame.padding, duration: 0 });
-    else if (frame) camera.current?.flyTo({ center: frame.center, zoom: frame.zoom, padding: frame.padding, duration: 0 });
+    const changed =
+      Math.abs(before.width - mapSize.width) > 40 ||
+      Math.abs(before.height - mapSize.height) > 40;
+    if (!changed || !frameState.current.done || touched.current === frameFor)
+      return;
+    const frame = cameraFrame(
+      latestSpots.current.map((entry) => entry.spot),
+      paddingAt(sheetIndex),
+    );
+    if (frame?.kind === 'fit')
+      camera.current?.fitBounds(frame.bounds, {
+        padding: frame.padding,
+        duration: 0,
+      });
+    else if (frame)
+      camera.current?.flyTo({
+        center: frame.center,
+        zoom: frame.zoom,
+        padding: frame.padding,
+        duration: 0,
+      });
   }, [mapSize, mapStarted, frameFor, paddingAt, sheetIndex]);
 
   const goTo = useCallback(
     (spot: LiveSpot) => {
       touched.current = frameFor;
-      camera.current?.flyTo({ center: [spot.lon, spot.lat], zoom: PERSON_ZOOM, padding: paddingAt(1), duration: 600 });
+      camera.current?.flyTo({
+        center: [spot.lon, spot.lat],
+        zoom: PERSON_ZOOM,
+        padding: paddingAt(1),
+        duration: 600,
+      });
       sheet.current?.snapToIndex(1);
     },
     [frameFor, paddingAt],
@@ -715,17 +1066,24 @@ export default function MapHome() {
 
   const centerOnMe = () => {
     if (mySpot) goTo(mySpot);
-    else addToast({ title: 'Your spot shows here once your phone has sent one.', type: 'info' });
+    else
+      addToast({
+        title: 'Your spot shows here once your phone has sent one.',
+        type: 'info',
+      });
   };
 
   // Back folds an opened-up list down before it leaves the map, only while the map is the tab in front.
   useFocusEffect(
     useCallback(() => {
       if (sheetIndex < TOP_SNAP) return;
-      const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
-        sheet.current?.snapToIndex(1);
-        return true;
-      });
+      const subscription = BackHandler.addEventListener(
+        'hardwareBackPress',
+        () => {
+          sheet.current?.snapToIndex(1);
+          return true;
+        },
+      );
       return () => subscription.remove();
     }, [sheetIndex]),
   );
@@ -752,15 +1110,24 @@ export default function MapHome() {
 
   const countLine = `${others.length} ${others.length === 1 ? 'person' : 'people'}`;
   const hasCircle = circle !== null;
-  const loading = uid !== null && !circles.loaded && !circles.failed && circles.list.length === 0;
+  const loading =
+    uid !== null &&
+    !circles.loaded &&
+    !circles.failed &&
+    circles.list.length === 0;
   const couldntLoad = (
     <View testID='circles-failed' className='gap-3 py-4'>
-      <Text className='font-sans text-muted-foreground text-base'>
+      <Text className='text-muted-foreground font-sans text-base'>
         {circles.list.length === 0
           ? "Couldn't load your circles. Check your connection, then try again."
           : "Couldn't load all of your circles."}
       </Text>
-      <Button variant='outline' size='sm' className='self-start' onPress={circles.retry}>
+      <Button
+        variant='outline'
+        size='sm'
+        className='self-start'
+        onPress={circles.retry}
+      >
         Try again
       </Button>
     </View>
@@ -790,14 +1157,26 @@ export default function MapHome() {
             onRegionWillChange={(event) => {
               if (event.nativeEvent.userInteraction) touched.current = frameFor;
             }}
-            onRegionDidChange={() => setMapMoved((count) => count + 1)}
+            onRegionDidChange={(event) => {
+              setMapMoved((count) => count + 1);
+              setPlacesShown(event.nativeEvent.zoom >= PLACES_MIN_ZOOM);
+            }}
             onDidFinishLoadingStyle={() => setStyleLoads((count) => count + 1)}
           >
-            <Camera ref={camera} initialViewState={{ center: [-98.5, 39.5], zoom: 2.5 }} />
+            <Camera
+              ref={camera}
+              initialViewState={{ center: [-98.5, 39.5], zoom: 2.5 }}
+            />
             {layers.map((layer) => (
               <Layer key={layer.id} {...layer} />
             ))}
-            <PlacesOnMap places={places} cid={circle?.cid ?? null} pinsKey={pinsKey} />
+            {placesShown ? (
+              <PlacesOnMap
+                places={places}
+                cid={circle?.cid ?? null}
+                pinsKey={pinsKey}
+              />
+            ) : null}
             {pinned.map((person) => {
               const spot = person.spot as LiveSpot;
               return (
@@ -822,14 +1201,22 @@ export default function MapHome() {
               );
             })}
             {mySpot ? (
-              <ViewAnnotation key={`me${pinsKey}`} id='me' lngLat={[mySpot.lon, mySpot.lat]}>
+              <ViewAnnotation
+                key={`me${pinsKey}`}
+                id='me'
+                lngLat={[mySpot.lon, mySpot.lat]}
+              >
                 <View
                   accessibilityLabel='You'
                   className='bg-dusk border-popover h-9 w-9 items-center justify-center overflow-hidden rounded-full border-[3px]'
                 >
                   {/* Your photo in place of Pip, once you've added one (Your account). */}
                   {myPhoto ? (
-                    <Image source={{ uri: photoUri(myPhoto) }} accessibilityIgnoresInvertColors className='h-full w-full' />
+                    <Image
+                      source={{ uri: photoUri(myPhoto) }}
+                      accessibilityIgnoresInvertColors
+                      className='h-full w-full'
+                    />
                   ) : (
                     <Pip size={26} />
                   )}
@@ -838,7 +1225,10 @@ export default function MapHome() {
             ) : null}
           </Map>
         ) : (
-          <View testID='map-waiting' style={[StyleSheet.absoluteFill, { backgroundColor: land }]} />
+          <View
+            testID='map-waiting'
+            style={[StyleSheet.absoluteFill, { backgroundColor: land }]}
+          />
         )}
         {__DEV__ ? (
           <Text testID='map-style-loads' style={styles.probe}>
@@ -849,23 +1239,31 @@ export default function MapHome() {
           // Each pin on the map with the look it was last made with, so a screens flow waits for an old spot's pin to be
           // made again before its picture (a half-redrawn pin once showed as a plain green dot, Dec 24).
           <Text testID='map-pin-looks' style={styles.probe}>
-            {pinned.map((person) => `${person.name ?? person.member.uid}:${person.freshness}`).join(' ') || 'no pins'}
+            {pinned
+              .map(
+                (person) =>
+                  `${person.name ?? person.member.uid}:${person.freshness}`,
+              )
+              .join(' ') || 'no pins'}
           </Text>
         ) : null}
 
         {hasCircle ? (
-          <View className='absolute left-4 right-4 top-3 flex-row items-center justify-between'>
+          <View className='absolute top-3 right-4 left-4 flex-row items-center justify-between'>
             <Pressable
               testID='circle-switcher'
               accessibilityRole='button'
               accessibilityLabel={`${circleName}, switch circle`}
               onPress={() => setPicking(true)}
-              className='bg-popover border-border h-11 flex-row items-center gap-2 rounded-full border pl-2 pr-4'
+              className='bg-popover border-border h-11 flex-row items-center gap-2 rounded-full border pr-4 pl-2'
             >
               <View className='bg-dusk h-[30px] w-[30px] items-center justify-center rounded-full'>
                 <Pip size={24} />
               </View>
-              <Text numberOfLines={1} className='font-sans-extrabold text-foreground max-w-[220px] text-base'>
+              <Text
+                numberOfLines={1}
+                className='font-sans-extrabold text-foreground max-w-[220px] text-base'
+              >
                 {circleName}
               </Text>
               <ChevronDown color={muted} />
@@ -875,7 +1273,11 @@ export default function MapHome() {
               accessibilityLabel='Add someone'
               onPress={() => {
                 // The circle's own page has its invite link and code.
-                if (circle) router.push({ pathname: '/circles/[cid]', params: { cid: circle.cid } });
+                if (circle)
+                  router.push({
+                    pathname: '/circles/[cid]',
+                    params: { cid: circle.cid },
+                  });
               }}
               className='bg-popover border-border h-11 w-11 items-center justify-center rounded-full border'
             >
@@ -894,7 +1296,9 @@ export default function MapHome() {
             onPress={() => Linking.openURL(COPYRIGHT_URL)}
             className='bg-popover shrink rounded-full px-2 py-1'
           >
-            <Text className='font-sans text-muted-foreground text-[11px]'>© OpenStreetMap · OpenMapTiles · OpenFreeMap</Text>
+            <Text className='text-muted-foreground font-sans text-[11px]'>
+              © OpenStreetMap · OpenMapTiles · OpenFreeMap
+            </Text>
           </Pressable>
           <Pressable
             accessibilityRole='button'
@@ -927,17 +1331,31 @@ export default function MapHome() {
                 <Pressable
                   testID='people-sheet-header'
                   accessibilityRole='button'
-                  accessibilityLabel={hasCircle ? `${circleName}, ${countLine}. Show everyone` : 'Your people'}
+                  accessibilityLabel={
+                    hasCircle
+                      ? `${circleName}, ${countLine}. Show everyone`
+                      : 'Your people'
+                  }
                   onPress={() => sheet.current?.snapToIndex(2)}
-                  className='flex-row items-baseline justify-between pb-1.5 pt-3.5'
+                  className='flex-row items-baseline justify-between pt-3.5 pb-1.5'
                 >
-                  <Text numberOfLines={1} className='font-title text-foreground flex-1 text-2xl'>
+                  <Text
+                    numberOfLines={1}
+                    className='font-title text-foreground flex-1 text-2xl'
+                  >
                     {hasCircle ? circleName : 'Your people'}
                   </Text>
-                  {hasCircle ? <Text className='font-sans text-muted-foreground text-sm'>{countLine}</Text> : null}
+                  {hasCircle ? (
+                    <Text className='text-muted-foreground font-sans text-sm'>
+                      {countLine}
+                    </Text>
+                  ) : null}
                 </Pressable>
                 {showHint ? (
-                  <Text testID='map-first-hint' className='font-sans text-muted-foreground pb-1 text-sm'>
+                  <Text
+                    testID='map-first-hint'
+                    className='text-muted-foreground pb-1 font-sans text-sm'
+                  >
                     Tap someone to see them on the map.
                   </Text>
                 ) : null}
@@ -949,11 +1367,11 @@ export default function MapHome() {
                 couldntLoad
               ) : (
                 <View className='gap-3 py-4'>
-                  <Text className='font-sans text-muted-foreground text-base'>
+                  <Text className='text-muted-foreground font-sans text-base'>
                     {loading
                       ? 'Finding your people…'
                       : hasCircle
-                        ? "Nobody else is in this circle yet. Once someone joins, they show up here with how long ago their spot was seen."
+                        ? 'Nobody else is in this circle yet. Once someone joins, they show up here with how long ago their spot was seen.'
                         : 'Once you start or join a circle, the people in it show up here, each with how long ago their spot was seen.'}
                   </Text>
                   {!loading && !hasCircle ? (
@@ -969,7 +1387,9 @@ export default function MapHome() {
                 </View>
               )
             }
-            ItemSeparatorComponent={() => <View className='bg-border ml-[58px] h-px' />}
+            ItemSeparatorComponent={() => (
+              <View className='bg-border ml-[58px] h-px' />
+            )}
             renderItem={({ item: person }: { item: Person }) => (
               <PersonRow
                 uid={person.member.uid}
@@ -982,21 +1402,35 @@ export default function MapHome() {
                 loading={person.loading}
                 failed={person.failed}
                 nowMs={serverNow}
-                onPress={person.spot ? () => goTo(person.spot as LiveSpot) : undefined}
-                onOpenInMaps={person.spot ? () => setMapsFor({ uid: person.member.uid, isOpen: true }) : undefined}
+                onPress={
+                  person.spot ? () => goTo(person.spot as LiveSpot) : undefined
+                }
+                onOpenInMaps={
+                  person.spot
+                    ? () => setMapsFor({ uid: person.member.uid, isOpen: true })
+                    : undefined
+                }
                 liveLine={person.liveLine}
                 whereLine={person.where}
-                onExplainLive={person.slowed ? () => setExplainingSlowed(true) : undefined}
+                onExplainLive={
+                  person.slowed ? () => setExplainingSlowed(true) : undefined
+                }
               />
             )}
           />
         </BottomSheet>
       </View>
 
-      <Sheet isOpen={picking} onClose={() => setPicking(false)} title='Your circles'>
+      <Sheet
+        isOpen={picking}
+        onClose={() => setPicking(false)}
+        title='Your circles'
+      >
         <View className='pb-2'>
           {circles.list.map((item) => {
-            const count = item.members.filter((member) => member.uid !== uid).length;
+            const count = item.members.filter(
+              (member) => member.uid !== uid,
+            ).length;
             const selected = item.cid === circle?.cid;
             return (
               <Pressable
@@ -1007,12 +1441,18 @@ export default function MapHome() {
                   setPickedCid(item.cid);
                   setPicking(false);
                 }}
-                className={cn('h-14 flex-row items-center justify-between rounded-2xl px-4', selected && 'bg-secondary')}
+                className={cn(
+                  'h-14 flex-row items-center justify-between rounded-2xl px-4',
+                  selected && 'bg-secondary',
+                )}
               >
-                <Text numberOfLines={1} className='font-sans-extrabold text-foreground flex-1 text-base'>
+                <Text
+                  numberOfLines={1}
+                  className='font-sans-extrabold text-foreground flex-1 text-base'
+                >
                   {item.meta?.name ?? 'Your circle'}
                 </Text>
-                <Text className='font-sans text-muted-foreground text-sm'>
+                <Text className='text-muted-foreground font-sans text-sm'>
                   {`${count} ${count === 1 ? 'person' : 'people'}`}
                 </Text>
               </Pressable>
@@ -1024,7 +1464,11 @@ export default function MapHome() {
       <OpenInMapsSheet
         person={mapsPerson}
         isOpen={mapsFor?.isOpen ?? false}
-        onDone={() => setMapsFor((shown) => (shown === null ? null : { ...shown, isOpen: false }))}
+        onDone={() =>
+          setMapsFor((shown) =>
+            shown === null ? null : { ...shown, isOpen: false },
+          )
+        }
         onClose={() => setMapsFor(null)}
         nowMs={serverNow}
       />
@@ -1033,7 +1477,10 @@ export default function MapHome() {
         isOpen={explainingSlowed}
         onClose={() => setExplainingSlowed(false)}
         title='Live slowed'
-        description={slowedExplainer('them', Platform.OS === 'ios' ? 'ios' : 'android')}
+        description={slowedExplainer(
+          'them',
+          Platform.OS === 'ios' ? 'ios' : 'android',
+        )}
         footer={
           <Button size='full' onPress={() => setExplainingSlowed(false)}>
             Got it
@@ -1042,7 +1489,6 @@ export default function MapHome() {
       >
         <View />
       </Sheet>
-
     </Screen>
   );
 }
@@ -1050,7 +1496,14 @@ export default function MapHome() {
 // Rounded 28pt at the top with the 40×5 handle and no shadow, as the shared Sheet draws it.
 const styles = StyleSheet.create({
   // Read by Maestro, never seen: a line too small and faint to show, in development builds only.
-  probe: { position: 'absolute', left: 0, top: 0, fontSize: 2, lineHeight: 3, opacity: 0.02 },
+  probe: {
+    position: 'absolute',
+    left: 0,
+    top: 0,
+    fontSize: 2,
+    lineHeight: 3,
+    opacity: 0.02,
+  },
   sheet: { borderTopLeftRadius: 28, borderTopRightRadius: 28 },
   handle: { width: 40, height: 5, borderRadius: 3 },
   list: { paddingHorizontal: 20, paddingBottom: 24 },

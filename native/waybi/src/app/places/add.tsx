@@ -29,6 +29,7 @@ import { Group, PlaceRow, SearchRow } from '@/places/parts';
 import {
   MAX_OWN_PLACES,
   addressOf,
+  kindForCategory,
   pinAddress,
   placesAt,
   type Spot,
@@ -351,7 +352,7 @@ export default function AddPlace() {
                   {search.places.map((found, index) => (
                     <PlaceRow
                       key={found.id}
-                      kind='pin'
+                      kind={kindForCategory(found.category) ?? 'pin'}
                       name={found.name}
                       line={found.detail || ' '}
                       isLast={index === search.places.length - 1}
@@ -361,6 +362,9 @@ export default function AddPlace() {
                           lng: String(found.lng),
                           name: found.name.slice(0, 40),
                           address: addressOf(found),
+                          ...(found.category
+                            ? { category: found.category }
+                            : {}),
                         })
                       }
                     />

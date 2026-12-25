@@ -8,6 +8,8 @@ import {
   cleanAddress,
   PLACE_SIZE_STOPS,
   distanceM,
+  kindForCategory,
+  kindForName,
   leavePlacesWrites,
   listNames,
   mergePlaces,
@@ -445,14 +447,23 @@ check(
   },
 );
 
-check('a place with no address shows its map numbers, short enough to paste into a map app', () => {
-  assert.equal(spotLine({ lat: 36.5, lng: -40.25 }), '36.5000, -40.2500');
-  assert.equal(spotLine({ lat: 30.26721, lng: -97.74306 }), '30.2672, -97.7431');
-  assert.equal(spotLine({ lat: -33.86882, lng: 151.20929 }), '-33.8688, 151.2093');
-  // Never saved: a pin where nothing has a name keeps no address, so a later lookup can still name it.
-  assert.equal(pinAddress({}), '');
-  assert.equal(cleanAddress(''), null);
-});
+check(
+  'a place with no address shows its map numbers, short enough to paste into a map app',
+  () => {
+    assert.equal(spotLine({ lat: 36.5, lng: -40.25 }), '36.5000, -40.2500');
+    assert.equal(
+      spotLine({ lat: 30.26721, lng: -97.74306 }),
+      '30.2672, -97.7431',
+    );
+    assert.equal(
+      spotLine({ lat: -33.86882, lng: 151.20929 }),
+      '-33.8688, 151.2093',
+    );
+    // Never saved: a pin where nothing has a name keeps no address, so a later lookup can still name it.
+    assert.equal(pinAddress({}), '');
+    assert.equal(cleanAddress(''), null);
+  },
+);
 
 check('the size stops read as round numbers in miles', () => {
   const stops = PLACE_SIZE_STOPS.imperial.map((stop) =>
@@ -464,5 +475,25 @@ check('the size stops read as round numbers in miles', () => {
     [100, 150, 300, 500],
   );
 });
+
+check(
+  'a found place gets its picture from its kind, and a quick name wins',
+  () => {
+    assert.equal(kindForCategory('commercial.supermarket'), 'store');
+    assert.equal(kindForCategory('catering.cafe.coffee_shop'), 'cafe');
+    assert.equal(kindForCategory('catering.restaurant.pizza'), 'food');
+    assert.equal(kindForCategory('leisure.park.garden'), 'park');
+    assert.equal(kindForCategory('sport.fitness.fitness_centre'), 'gym');
+    assert.equal(kindForCategory('healthcare.dentist'), 'health');
+    assert.equal(kindForCategory('religion.place_of_worship'), 'worship');
+    // A start that only shares letters isn't a match, and an unknown or missing kind is no picture.
+    assert.equal(kindForCategory('commercialx.shop'), null);
+    assert.equal(kindForCategory('building.residential'), null);
+    assert.equal(kindForCategory(undefined), null);
+    assert.equal(kindForName('Target', 'commercial.department_store'), 'store');
+    assert.equal(kindForName('Gym', 'commercial.supermarket'), 'gym');
+    assert.equal(kindForName('Grandma', undefined), 'pin');
+  },
+);
 
 console.log(`waybi places: ${passed} checks passed`);

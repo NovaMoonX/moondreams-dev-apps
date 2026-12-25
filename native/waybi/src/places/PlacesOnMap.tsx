@@ -15,6 +15,12 @@ import { circlePolygon } from './PlaceMap';
 import type { VisiblePlace } from './placeModel';
 
 /**
+ * The map shows places from this zoom in, about where street names start to show; farther out a place's picture
+ * would sit over a block or more and crowd out the people, so only people show.
+ */
+export const PLACES_MIN_ZOOM = 14;
+
+/**
  * Places drawn on the main map: the picked circle's places (the person's own among them), each as its ring with its
  * picture in the middle, so the map never suggests a circle sees a place it doesn't. With no circle, the person's own
  * places. Tapping the picture opens the place.

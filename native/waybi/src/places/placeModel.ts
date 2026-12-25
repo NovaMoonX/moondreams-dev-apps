@@ -37,7 +37,19 @@ export const MAX_PLACES_PER_CIRCLE = 25;
 export const MAX_OWN_PLACES = 50;
 
 /** The picture a place's row shows. */
-export const PLACE_KINDS = ['home', 'work', 'school', 'gym', 'pin'] as const;
+export const PLACE_KINDS = [
+  'home',
+  'work',
+  'school',
+  'gym',
+  'store',
+  'food',
+  'cafe',
+  'park',
+  'health',
+  'worship',
+  'pin',
+] as const;
 export type PlaceKind = (typeof PLACE_KINDS)[number];
 
 /** The names offered under the name field, each with the picture it brings. */
@@ -181,11 +193,41 @@ export function cleanPlaceName(value: string): string | null {
   return name === '' ? null : name;
 }
 
-/** The picture a name suggests: a quick name's own, else a pin. */
-export const kindForName = (name: string): PlaceKind =>
+/**
+ * The picture for the kind of place the address search found, by its category (`commercial.supermarket`): the first
+ * rule whose start matches, or null when none fits.
+ */
+const CATEGORY_KINDS: readonly [string, PlaceKind][] = [
+  ['sport.fitness', 'gym'],
+  ['catering.cafe', 'cafe'],
+  ['catering', 'food'],
+  ['commercial', 'store'],
+  ['education', 'school'],
+  ['childcare', 'school'],
+  ['healthcare', 'health'],
+  ['leisure.park', 'park'],
+  ['national_park', 'park'],
+  ['natural', 'park'],
+  ['religion', 'worship'],
+  ['office', 'work'],
+];
+export function kindForCategory(
+  category: string | undefined,
+): PlaceKind | null {
+  if (!category) return null;
+  const match = CATEGORY_KINDS.find(
+    ([start]) => category === start || category.startsWith(`${start}.`),
+  );
+  return match ? match[1] : null;
+}
+
+/** The picture a name suggests: a quick name's own, else the kind of place the search found, else a pin. */
+export const kindForName = (name: string, category?: string): PlaceKind =>
   QUICK_PLACE_NAMES.find(
     (quick) => quick.name.toLowerCase() === name.trim().toLowerCase(),
-  )?.kind ?? 'pin';
+  )?.kind ??
+  kindForCategory(category) ??
+  'pin';
 
 function readFields(record: Record<string, unknown>): PlaceFields | null {
   const { name, kind, lat, lng, radiusM, address } = record;

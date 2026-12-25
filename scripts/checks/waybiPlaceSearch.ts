@@ -305,4 +305,36 @@ await check(
   },
 );
 
+await check('a named place keeps its kind; a malformed one is dropped', () => {
+  const [shop, odd, street] = readGeoapifyResults(
+    JSON.stringify({
+      results: [
+        {
+          address_line1: 'Corner Market',
+          lat: 40,
+          lon: -74,
+          result_type: 'amenity',
+          category: 'commercial.supermarket',
+        },
+        {
+          address_line1: 'Odd',
+          lat: 40,
+          lon: -74,
+          result_type: 'amenity',
+          category: 'Not A Category!',
+        },
+        {
+          address_line1: '12 Main St',
+          lat: 40,
+          lon: -74,
+          result_type: 'building',
+        },
+      ],
+    }),
+  );
+  assert.equal(shop?.category, 'commercial.supermarket');
+  assert.equal(odd?.category, undefined);
+  assert.equal(street?.category, undefined);
+});
+
 console.log(`waybi place search: ${passed} checks passed`);
