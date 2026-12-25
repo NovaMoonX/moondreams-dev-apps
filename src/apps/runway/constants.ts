@@ -1633,6 +1633,7 @@ export const DRAFT_WORDS = {
   of: 'of',
   notFunded: 'Not fully funded',
   dayLeft: 'Left from this day',
+  partNeedsFix: 'Something here needs a fix',
   nothingLeft: 'Nothing left after the envelopes',
   tieCreatedAt:
     'Same priority and order as another envelope, so the one added first goes first',

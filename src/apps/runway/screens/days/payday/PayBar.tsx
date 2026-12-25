@@ -1,5 +1,5 @@
 import { useId, useState, type ReactNode } from 'react';
-import { ChevronDown } from 'lucide-react';
+import { ChevronDown, TriangleAlert } from 'lucide-react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
@@ -18,6 +18,7 @@ interface PayBarProps {
     priority: Priority;
     totalCents: Cents;
     noteCount: number;
+    hasFix: boolean;
     rows: ReactNode;
   }[];
 }
@@ -64,7 +65,15 @@ function PayBar({ split, groups }: PayBarProps) {
       </div>
       <ul className='flex flex-wrap gap-2'>
         {groups.map((group) => (
-          <li key={group.priority} className='min-w-24 flex-1'>
+          <li key={group.priority} className='relative min-w-24 flex-1'>
+            {group.hasFix && !isHidden && (
+              <span className='bg-card border-border pointer-events-none absolute -top-2 -right-1 z-10 rounded-full border p-0.5'>
+                <TriangleAlert
+                  className='text-warning size-3.5'
+                  aria-hidden='true'
+                />
+              </span>
+            )}
             <Button
               type='button'
               variant='tertiary'
@@ -83,6 +92,9 @@ function PayBar({ split, groups }: PayBarProps) {
                   part={group.priority}
                   label={PRIORITY_LABELS[group.priority]}
                 />
+                {group.hasFix && !isHidden && (
+                  <span className='sr-only'>{DRAFT_WORDS.partNeedsFix}</span>
+                )}
                 <ChevronDown
                   className={join(
                     'text-muted-foreground size-4 shrink-0',
@@ -97,7 +109,7 @@ function PayBar({ split, groups }: PayBarProps) {
             </Button>
           </li>
         ))}
-        {freeCents > 0 && (
+        {!isHidden && freeCents > 0 && (
           <li className='flex min-h-14 min-w-24 flex-1 flex-col justify-center px-3 py-2'>
             <PartName part='free' label={DRAFT_WORDS.dayLeft} />
             <span className='font-semibold whitespace-nowrap tabular-nums'>

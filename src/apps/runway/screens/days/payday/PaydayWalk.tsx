@@ -68,6 +68,7 @@ import {
   getBackStep,
   getStillToPayNames,
   getPayGaps,
+  placeCovers,
   getUnsaidGaps,
   type CardedPayment,
 } from '@apps/runway/utils/paydaySteps';
@@ -129,6 +130,7 @@ function usePayGaps(
     billId: string;
     dueOn: number;
     saysCover: boolean;
+    ownDueOn: number;
   }[],
 ) {
   const { isHidden } = useValuesHidden();
@@ -151,11 +153,11 @@ function usePayGaps(
     billIds,
     comingDays,
     facts,
-  ).map(({ line, coveredCents, shortCents, dueOn }) => ({
+  ).map(({ line, covers, shortCents, dueOn }) => ({
     billId: line.itemId,
+    covers,
     dueOn,
     name: getLineTitle(line) || DRAFT_WORDS.billFallback,
-    covered: coveredCents,
     short: shortCents,
   }));
   const money = (cents: Cents) => (isHidden ? null : formatCents(cents));
@@ -176,22 +178,26 @@ function usePayGaps(
   ).map((gap) =>
     isHidden ? gap.name : `${gap.name} ${formatCents(gap.short)}`,
   );
-  const hasRow = (billId: string) =>
-    listed.has(billId) || rows.some((row) => row.billId === billId);
-  const unsaid = gaps.filter(
-    (gap) =>
-      gap.covered > 0 &&
-      !billRows.some((row) => row.billId === gap.billId && row.saysCover),
-  );
+  const placed = placeCovers(gaps, [
+    ...billRows.map((row) => ({
+      billId: row.billId,
+      dueOn: row.ownDueOn,
+      saysCover: row.saysCover,
+    })),
+    ...[
+      ...carded.map((entry) => ({ billId: entry.id, dueOn: entry.dueOn })),
+      ...rows,
+    ].map(({ billId, dueOn }) => ({ billId, dueOn, saysCover: false })),
+  ]);
   return {
-    notes: unsaid
-      .filter((gap) => !hasRow(gap.billId))
-      .map((gap) => PAYDAY_WORDS.freeCovers(gap.name, money(gap.covered))),
-    covers: Object.fromEntries(
-      unsaid
-        .filter((gap) => hasRow(gap.billId))
-        .map((gap) => [gap.billId, gap.covered]),
+    notes: placed.elsewhere.map(({ billId, cents }) =>
+      PAYDAY_WORDS.freeCovers(
+        gaps.find((gap) => gap.billId === billId)?.name ??
+          DRAFT_WORDS.billFallback,
+        money(cents),
+      ),
     ),
+    covers: placed.onRows,
     shorts,
     hasShort: shorts.length > 0,
     rows,
@@ -210,7 +216,7 @@ function ShortBillRow({
   onOpen: () => void;
 }) {
   const { isHidden } = useValuesHidden();
-  const cover = useRowCover(row.billId, payment?.totalCents ?? null);
+  const cover = useRowCover(row.billId, row.dueOn, payment?.totalCents ?? null);
   const short = isHidden
     ? NEEDS_LOOK_WORDS.short
     : CHECKLIST_WORDS.shortFor(

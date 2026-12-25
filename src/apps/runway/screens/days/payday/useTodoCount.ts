@@ -92,7 +92,7 @@ export function useTodoCount(
         ).map((row) => {
           const isShort = getRowShortCents(row, nextPayOn, context) > 0;
           const saysCover = isCoverSaidByRow(row, nextPayOn, context);
-          return `${row.line.itemId}:${isShort ? row.payment?.dueOn : 0}:${saysCover ? 1 : 0}`;
+          return `${row.line.itemId}:${isShort ? row.payment?.dueOn : 0}:${saysCover ? 1 : 0}:${row.payment?.dueOn ?? 0}`;
         }),
       )
       .join(),
@@ -126,8 +126,13 @@ export function useTodoCount(
     open,
     toPay: toPay === '' ? [] : toPay.split('\n'),
     billRows: (billRows === '' ? [] : billRows.split(',')).map((row) => {
-      const [billId, dueOn, saysCover] = row.split(':');
-      return { billId, dueOn: Number(dueOn), saysCover: saysCover === '1' };
+      const [billId, dueOn, saysCover, ownDueOn] = row.split(':');
+      return {
+        billId,
+        dueOn: Number(dueOn),
+        saysCover: saysCover === '1',
+        ownDueOn: Number(ownDueOn),
+      };
     }),
   };
 }

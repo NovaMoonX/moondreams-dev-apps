@@ -75,6 +75,7 @@ import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import { getPaySplit } from '@apps/runway/utils/homeCards';
 import {
   clearPaydayWalkRequest,
+  getLineNote,
   isGroupNote,
   isShortWarned,
   isPaydayWalkRequested,
@@ -567,6 +568,11 @@ function DraftDay({ dayKey, onClose, onWalk, onNotArrived }: DraftDayProps) {
       totalCents: lines.reduce((sum, line) => sum + line.cents, 0),
       noteCount: lines.filter((line) => isFix(line) || isGroupNote(line, today))
         .length,
+      hasFix: lines.some(
+        (line) =>
+          isFix(line) ||
+          (getLineNote(line, today) === 'short' && isShortWarned(line)),
+      ),
     };
   }).filter((group) => group.lines.length > 0);
   const isMonthly = planVersions.some(
@@ -690,7 +696,9 @@ function DraftDay({ dayKey, onClose, onWalk, onNotArrived }: DraftDayProps) {
             />
           </>
         )}
-        {(draft.lines.length === 0 || draft.freeToSpend.cents < 0) && (
+        {(draft.lines.length === 0 ||
+          isHidden ||
+          draft.freeToSpend.cents < 0) && (
           <CoverageHeadline freeCents={draft.freeToSpend.cents} />
         )}
         {isMonthly && (

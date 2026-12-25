@@ -138,7 +138,7 @@ function DueBillRow({
     isQuick: true,
   });
   const name = due.name === '' ? AUTO_PAY_WORDS.fallbackBillName : due.name;
-  const cover = useRowCover(due.billId, payment?.totalCents ?? null);
+  const cover = useRowCover(due.billId, due.dueOn, payment?.totalCents ?? null);
   const isUndoing = useRef(false);
   const maskText = useMaskedText();
   const { isHidden } = useValuesHidden();

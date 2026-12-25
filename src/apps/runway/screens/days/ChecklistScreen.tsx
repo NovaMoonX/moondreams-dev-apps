@@ -257,7 +257,11 @@ function ChecklistBillRow({
         : formatCentsShort(split.shortCents),
     );
   };
-  const cover = useRowCover(line.itemId, payment?.totalCents ?? null);
+  const cover = useRowCover(
+    line.itemId,
+    payment?.dueOn ?? null,
+    payment?.totalCents ?? null,
+  );
   const getDetail = () =>
     [
       hasEarlierLate && oldestLate !== null
