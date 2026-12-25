@@ -117,18 +117,18 @@ const cases = [
   ],
   // Rule 5: Live or On the map only.
   [
-    'the sign shows at Live and On the map, and a Go Live from On the map',
+    'the sign shows at Live and On the map, and during a Go Live from any level (owner, Dec 25)',
     () => {
       assert.equal(shows(member('stream')), true);
       assert.equal(shows(member('live')), true);
       assert.equal(shows(member('live', { goLive: { until: NOW + MIN } })), true);
+      assert.equal(shows(member('places', { goLive: { until: NOW + MIN } })), true);
     },
   ],
   [
-    'never at Arrive & leave (a Go Live from there included), Hidden or on a break',
+    'never at Arrive & leave without a Go Live, Hidden or on a break',
     () => {
       assert.equal(shows(member('places')), false);
-      assert.equal(shows(member('places', { goLive: { until: NOW + MIN } })), false);
       assert.equal(shows(member('nothing')), false);
       assert.equal(shows(member('stream', { breakUntil: NOW + MIN })), false);
     },

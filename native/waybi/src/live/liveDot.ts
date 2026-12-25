@@ -233,10 +233,11 @@ export const TRAVEL_LABEL: Record<Travel, string> = {
 };
 
 /**
- * Whether the viewer may see the sign at all: only where they see this person at Live or On the map. A Go Live from
- * Arrive & leave reads the Live record, but still shows no sign.
+ * Whether the viewer may see the sign at all: wherever they read this person's Live record, so at Live, and during
+ * any Look or Go Live whatever the level (owner, Dec 25: a Look always means the same thing). At On the map with no
+ * Look the Live record doesn't open, so `travelSign` finds nothing current and shows none.
  */
-export const showsTravel = (shows: Shows) => shows === 'live' || shows === 'spot';
+export const showsTravel = (shows: Shows) => shows === 'live' || shows === 'spot' || shows === 'goLive';
 
 /**
  * The sign to draw for someone, or null for none, at `nowMs` in the server's time. `prev` is the sign this pin showed
