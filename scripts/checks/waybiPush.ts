@@ -194,4 +194,29 @@ await check(
   },
 );
 
+await check(
+  'data the app reads without a tap keeps only short plain pairs, never the tap path',
+  () => {
+    assert.deepEqual(
+      cleanPush({
+        title: 'x',
+        body: 'y',
+        data: {
+          wake: 'look',
+          untilMs: '123',
+          path: '/evil',
+          'bad-key': 'z',
+          long: 'v'.repeat(201),
+        },
+      }).data,
+      { wake: 'look', untilMs: '123' },
+    );
+    assert.equal(cleanPush({ title: 'x', body: 'y' }).data, undefined);
+    assert.equal(
+      cleanPush({ title: 'x', body: 'y', data: { path: '/a' } }).data,
+      undefined,
+    );
+  },
+);
+
 console.log(`waybi push checks passed (${passed})`);

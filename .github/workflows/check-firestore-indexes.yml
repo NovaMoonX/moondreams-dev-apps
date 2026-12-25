@@ -102,6 +102,7 @@ jobs:
       - run: npm run check:waybi-invites
       - run: npm run check:waybi-push
       - run: npm run check:waybi-check-in
+      - run: npm run check:waybi-look
       - run: npm run check:waybi-visit-alerts
       - run: npm run check:waybi-history
       - run: npm run check:waybi-live-wanted

@@ -7,6 +7,8 @@ import { Text, View } from 'react-native';
 import { useAuth } from '@/auth/AuthProvider';
 import { DebugBlock } from '@/debug/DebugBlock';
 import { USE_FIREBASE_EMULATORS } from '@/lib/firebase/emulators';
+import { LookChoices } from '@/look/LookChoices';
+import { LookingAtYou } from '@/look/LookingAtYou';
 import { watchSiteVersion } from '@/lib/firebase/siteVersion';
 
 type SiteVersion =
@@ -41,6 +43,8 @@ export default function Sharing() {
     <Screen inTabs className='gap-2 pt-6'>
       <Text className='font-title text-foreground text-3xl'>Sharing</Text>
       <Text className='font-sans text-muted-foreground text-base'>The map shows who you see. This is who sees you.</Text>
+      <LookingAtYou me={user?.uid ?? null} className='mt-4' />
+      <LookChoices me={user?.uid ?? null} className='mt-6' />
       <View className='mt-8 gap-2'>
         <Button size='full' onPress={() => router.push('/circles')}>
           Your circles

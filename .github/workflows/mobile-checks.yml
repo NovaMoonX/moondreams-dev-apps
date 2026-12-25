@@ -5,6 +5,8 @@ on:
     paths:
       - 'native/**'
       - 'database.rules.json'
+      # look:check holds the phone's Look now times to the server's.
+      - 'functions/src/apps/waybi/look.ts'
       - 'packages/shared/**'
       - 'packages/native-ui/**'
       - '.github/workflows/mobile-checks.yml'
@@ -85,6 +87,9 @@ jobs:
       - run: npm run live:check
       # What a viewer sees of a Live sharer: who is read, the Live label windows, slowed and paused, on a fixed clock.
       - run: npm run live-dot:check
+      - run: npm run button-labels:check
+      # Look now: what the asker sees, which Looks keep a phone on Live, the push wake, and the server's times kept in step.
+      - run: npm run -s look:check
       # The line under each name on the map's list: places, roads and speed, "Near you", towns, miles, levels (src/map/whereLine.ts).
       - run: npm run -s where-line:check
       # A spot's stopped reasons are one list in the rules, the app and both trackers.

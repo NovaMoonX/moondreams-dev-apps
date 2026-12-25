@@ -5,7 +5,9 @@ Reads are denied at the root (database.rules.json), so every path is private unt
 Today only `appVersion` (the site's version check, read before sign-in), `status/$uid` (presence) and Waybi's paths
 are open: `waybi/live/$uid` (a person's latest spot: the owner, a viewer of an unexpired direct share, or a circle
 member the owner shares On the map or Live with and isn't on a break from), `waybi/stream/$uid` (the Live record:
-the same, but only through a circle the owner keeps on Live), `waybi/points/$uid` (the owner only), circles and their
+the same, but only through a circle the owner keeps on Live, or for the one person a running Look is for: the
+function-written `waybi/looks`, mirrored at `waybi/lookOut`, beside each person's own `waybi/lookSettings`),
+`waybi/points/$uid` (the owner only), circles and their
 members, each person's circle list, direct shares, and the function-written `waybi/access` and `waybi/directTo`
 (`waybi/circleTombstones` has no client read or write: it retires a removed circle's id; nor have `waybi/invites`,
 `waybi/circleInvites` and `waybi/inviteMisses`, which only the invite callables use), `waybi/deletions/$uid`
@@ -54,10 +56,11 @@ def seed_sharing(me, live, point, stream):
     seconds before the trigger catches up, and must never let a read through on its own."""
     s = {k: f'{k}-{NOW}' for k in ('live', 'stream', 'streamBreak', 'goLive', 'goLiveOver', 'goLiveNothing',
                                    'goLiveBreak', 'goLiveBreakOver', 'places', 'nothing', 'onBreak', 'breakOver', 'removedMe',
-                                   'ownerLeft', 'direct', 'expired', 'stranger', 'leave', 'breakOne', 'pending')}
+                                   'ownerLeft', 'direct', 'expired', 'stranger', 'leave', 'breakOne', 'pending',
+                                   'look', 'lookOver', 'lookAsk', 'lookDeclined')}
     c = {k: f'c-{k}-{NOW}' for k in ('live', 'stream', 'streamBreak', 'goLive', 'goLiveOver', 'goLiveNothing',
                                      'goLiveBreak', 'goLiveBreakOver', 'places', 'nothing', 'onBreak', 'breakOver', 'removedMe',
-                                     'ownerLeft', 'leave', 'pending')}
+                                     'ownerLeft', 'leave', 'pending', 'look', 'lookOver', 'lookAsk', 'lookDeclined')}
     hour = 3600000
     member = lambda level, **extra: {'joinedAt': NOW, 'level': level, **extra}
     rosters = {
@@ -78,6 +81,12 @@ def seed_sharing(me, live, point, stream):
         'ownerLeft': {me: member('live')},
         # Shares Live with `me` in a circle and directly, and has asked for their account to be deleted.
         'pending': {s['pending']: member('stream'), me: member('live')},
+        # Look now (#1784): each owner shares On the map with `me`; their record for `me` is a running Look, one that
+        # has ended, an ask not yet answered, and a no.
+        'look': {s['look']: member('live'), me: member('live')},
+        'lookOver': {s['lookOver']: member('live'), me: member('live')},
+        'lookAsk': {s['lookAsk']: member('live'), me: member('live')},
+        'lookDeclined': {s['lookDeclined']: member('live'), me: member('live')},
         # Where `me` leaves during the run: a member at Live with `me` until then.
         'leave': {s['leave']: member('live'), me: member('live')},
     }
@@ -104,6 +113,16 @@ def seed_sharing(me, live, point, stream):
     call('PUT', f'waybi/direct/{s["expired"]}/{me}', {'until': NOW - 1000, 'createdAt': NOW - hour}, 'owner')
     call('PUT', f'waybi/directTo/{me}/{s["direct"]}', {'until': NOW + hour}, 'owner')
     call('PUT', f'waybi/direct/{s["pending"]}/{me}', {'until': NOW + hour, 'createdAt': NOW}, 'owner')
+    # Looks as the Look callables write them: under the owner (read by the rules) and mirrored under the viewer.
+    looks = {
+        'look': {'askedAt': NOW, 'state': 'allowed', 'untilMs': NOW + hour, 'answeredAt': NOW},
+        'lookOver': {'askedAt': NOW - hour, 'state': 'allowed', 'untilMs': NOW - 1000, 'answeredAt': NOW - hour},
+        'lookAsk': {'askedAt': NOW, 'state': 'ask', 'untilMs': NOW + hour},
+        'lookDeclined': {'askedAt': NOW, 'state': 'declined', 'untilMs': NOW + hour, 'answeredAt': NOW},
+    }
+    for k, record in looks.items():
+        call('PUT', f'waybi/looks/{s[k]}/{me}', record, 'owner')
+        call('PUT', f'waybi/lookOut/{me}/{s[k]}', record, 'owner')
     # Only the deletion callable writes this; the rules hide the person while it stands.
     call('PUT', f'waybi/deletions/{s["pending"]}', {'requestedAt': NOW, 'deleteAt': NOW + 14 * 86400000}, 'owner')
     # A circle the sharing trigger removed once nobody was left in it: only its tombstone remains.
@@ -145,6 +164,33 @@ def sharing_cases(me, me_tok, sharing):
         ('sharing: cannot read an owner who left the circle while a stale grant remains', 'GET', f'waybi/live/{s["ownerLeft"]}', None, me_tok, 'deny'),
         ('sharing: a stranger cannot read a shared spot', 'GET', f'waybi/live/{s["live"]}', None, tok['stranger'], 'deny'),
         ('sharing: signed out cannot read a shared spot', 'GET', f'waybi/live/{s["live"]}', None, None, 'deny'),
+        # Look now (#1784): an allowed Look lets only the person who asked read the Live record, and only until it ends.
+        ('look: the asker reads the Live record during a Look', 'GET', f'waybi/stream/{s["look"]}', None, me_tok, 'allow'),
+        ('look: a Look never lets anyone but the asker read the Live record', 'GET', f'waybi/stream/{s["look"]}', None, tok['stranger'], 'deny'),
+        ('look: an ended Look cannot be read Live, with no cleanup run', 'GET', f'waybi/stream/{s["lookOver"]}', None, me_tok, 'deny'),
+        ('look: an ask not yet answered cannot be read Live', 'GET', f'waybi/stream/{s["lookAsk"]}', None, me_tok, 'deny'),
+        ('look: a no cannot be read Live', 'GET', f'waybi/stream/{s["lookDeclined"]}', None, me_tok, 'deny'),
+        ('look: the asker reads their Look', 'GET', f'waybi/looks/{s["look"]}/{me}', None, me_tok, 'allow'),
+        ('look: the looked-at person reads every Look at them', 'GET', f'waybi/looks/{s["look"]}', None, tok['look'], 'allow'),
+        ('look: the asker reads every Look at that person', 'GET', f'waybi/looks/{s["look"]}', None, me_tok, 'deny'),
+        ('look: someone else reads a Look', 'GET', f'waybi/looks/{s["look"]}/{me}', None, tok['stranger'], 'deny'),
+        ('look: the asker reads their own Looks list', 'GET', f'waybi/lookOut/{me}', None, me_tok, 'allow'),
+        ('look: someone reads another person\'s Looks list', 'GET', f'waybi/lookOut/{me}', None, tok['stranger'], 'deny'),
+        ('look: the asker writes a Look for themselves', 'PUT', f'waybi/looks/{s["lookAsk"]}/{me}', {'askedAt': NOW, 'state': 'allowed', 'untilMs': NOW + hour}, me_tok, 'deny'),
+        ('look: the looked-at person writes a Look', 'PUT', f'waybi/looks/{s["lookAsk"]}/{me}', {'askedAt': NOW, 'state': 'allowed', 'untilMs': NOW + hour}, tok['lookAsk'], 'deny'),
+        ('look: the asker writes to their Looks list', 'PUT', f'waybi/lookOut/{me}/{s["lookAsk"]}', {'askedAt': NOW, 'state': 'allowed'}, me_tok, 'deny'),
+        ('look: the asker clears a no', 'DELETE', f'waybi/looks/{s["lookDeclined"]}/{me}', None, me_tok, 'deny'),
+        ('look: a person sets Always allow for someone', 'PUT', f'waybi/lookSettings/{s["look"]}/{me}', 'always', tok['look'], 'allow'),
+        ('look: a person sets Never for someone', 'PUT', f'waybi/lookSettings/{s["look"]}/{me}', 'never', tok['look'], 'allow'),
+        ('look: a person goes back to Ask me by clearing it', 'DELETE', f'waybi/lookSettings/{s["look"]}/{me}', None, tok['look'], 'allow'),
+        ('look: a choice that isn\'t one', 'PUT', f'waybi/lookSettings/{s["look"]}/{me}', 'sometimes', tok['look'], 'deny'),
+        ('look: a choice for yourself', 'PUT', f'waybi/lookSettings/{s["look"]}/{s["look"]}', 'always', tok['look'], 'deny'),
+        ('look: someone gives themselves Always allow', 'PUT', f'waybi/lookSettings/{s["look"]}/{me}', 'always', me_tok, 'deny'),
+        # Owner, Dec 23: a Never shows to the asker as asking turned off, so each person reads the choice made about them.
+        ('look: someone reads the choice made about them', 'GET', f'waybi/lookSettings/{s["look"]}/{me}', None, me_tok, 'allow'),
+        ('look: someone reads the choice made about another person', 'GET', f'waybi/lookSettings/{s["look"]}/{me}', None, tok['stranger'], 'deny'),
+        ('look: someone reads every choice a person made', 'GET', f'waybi/lookSettings/{s["look"]}', None, me_tok, 'deny'),
+        ('look: a person reads their own choices', 'GET', f'waybi/lookSettings/{s["look"]}', None, tok['look'], 'allow'),
         # Live: the owner's `waybi/stream` record, read only through a circle still on Live or a running direct share.
         ('live: circle member reads the Live record of someone on Live', 'GET', f'waybi/stream/{s["stream"]}', None, me_tok, 'allow'),
         ('live: circle member reads the spot of someone on Live', 'GET', f'waybi/live/{s["stream"]}', None, me_tok, 'allow'),

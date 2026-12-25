@@ -18,7 +18,8 @@ Rules:
 - **Made-up data:** `lib/start.yaml` loads `lib/seed.yaml`: two circles (Family and Friends), Kai, Mom on a break
   from Family, Sam, their spots near Brooklyn and a one-to-one share with Sam (`lib/10-people-circles-spots.js`), and
   Kai's Live record (`lib/30-live.js`, which a flow runs again just before a picture of **Live**, with `STEP` to move
-  Kai and `PAUSED` to slow or pause it).
+  Kai and `PAUSED` to slow or pause it), and Kai's open ask to look at the test person (`lib/40-look.js`, which a flow
+  runs again with `LOOKING` set to `1` for a running Look from Mom).
   Data your screen needs beyond that goes in a new seed file `lib/NN-what.js`, listed in `lib/seed.yaml`, written in
   the shape the app and the database rules expect. Only made-up names and places; the emulators start empty on every
   run.
@@ -38,4 +39,6 @@ Standard flows to reuse when a PR changes these screens (add the `all-screens` l
   drawing changes).
 - `sign-in.yaml`: sign-in before the test person is signed in.
 - `returning-in-circle.yaml`: someone already in a circle signs in on a fresh install and lands on the map.
+- `look-now.yaml`: Look now for the person being looked at: the ask's screen, the Looking choices, and the
+  "is looking at where you are" sign on the map and the Sharing tab.
 - `live-dot.yaml`: Kai's Live dot on the map, moving, then slowed with its explainer open, and the slowed pin's badge.

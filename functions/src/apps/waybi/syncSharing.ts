@@ -3,6 +3,7 @@ import type { Reference } from 'firebase-admin/database';
 import { logger } from 'firebase-functions';
 import { onValueWritten } from 'firebase-functions/v2/database';
 
+import { endWaybiLooksFor } from './lookCallables.js';
 import {
   syncDirectShare,
   syncMember,
@@ -43,11 +44,16 @@ const rtdbStore = (root: Reference): SharingStore => ({
     (await root.child(path).transaction(update, undefined, false)).committed,
 });
 
-/** Recomputes who sees whom through a circle whenever someone joins, leaves, is removed, or changes their level or break. */
+/**
+ * Recomputes who sees whom through a circle whenever someone joins, leaves, is removed, or changes their level or
+ * break, and ends any Look that the change took off the map.
+ */
 export const syncWaybiCircleMember = onValueWritten(
   { ...TRIGGER_OPTIONS, ref: '/waybi/circles/{cid}/members/{uid}' },
   async (event) => {
     const { cid, uid } = event.params;
+    // A break, a new level, leaving or being removed can end a Look now (#1784); it runs whatever the sync does.
+    await endWaybiLooksFor(event.data.after.ref.root, uid);
     const written = await syncMember(
       rtdbStore(event.data.after.ref.root),
       cid,
