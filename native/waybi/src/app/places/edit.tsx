@@ -8,7 +8,13 @@ import {
 } from '@moondreams/native-ui';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import {
+  Pressable,
+  ScrollView,
+  Text,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 
 import { useAuth } from '@/auth/AuthProvider';
 import { BackButton, goBack, useAndroidBack } from '@/circles/parts';
@@ -58,6 +64,8 @@ type Params = {
 };
 
 const MAP_HEIGHT = 240;
+/** With large text or a short screen the map gives up some height, so the name and size still fit above Next. */
+const MAP_HEIGHT_SMALL = 180;
 
 /** An address stays with a pin moved this little; a pin moved further gets the street it's near instead. */
 const ADDRESS_HOLDS_M = 75;
@@ -194,6 +202,10 @@ export default function EditPlace() {
   };
 
   const label = sizeLabel(radiusM);
+  // At the OnePlus 12's largest text (1.3) the size labels sat under Next with no way to scroll to them (Dec 25).
+  const { height, fontScale } = useWindowDimensions();
+  const mapHeight =
+    fontScale >= 1.15 || height < 720 ? MAP_HEIGHT_SMALL : MAP_HEIGHT;
 
   return (
     <Screen
@@ -228,7 +240,7 @@ export default function EditPlace() {
           testID='place-map'
           center={center}
           radiusM={radiusM}
-          height={MAP_HEIGHT}
+          height={mapHeight}
           onCenterChange={setCenter}
           startZoomedOut={params.noSpot === '1'}
         />
@@ -244,62 +256,69 @@ export default function EditPlace() {
         </View>
       </View>
 
-      <View className='gap-2'>
-        <Input
-          testID='place-name'
-          value={name}
-          onChangeText={setName}
-          placeholder='Name it, like Home'
-          maxLength={40}
-          accessibilityLabel='Place name'
-        />
-        <View className='flex-row flex-wrap gap-2'>
-          {QUICK_PLACE_NAMES.map((quick) => {
-            const isOn = name.trim().toLowerCase() === quick.name.toLowerCase();
-            return (
-              <Pressable
-                key={quick.name}
-                accessibilityRole='button'
-                accessibilityState={{ selected: isOn }}
-                onPress={() => setName(quick.name)}
-                className={cn(
-                  'h-11 justify-center rounded-full px-4',
-                  isOn ? 'bg-secondary' : 'border-border border',
-                )}
-              >
-                <Text
+      {/* Only the part under the map scrolls, so a drag on the map still moves the pin. */}
+      <ScrollView
+        className='flex-1'
+        contentContainerClassName='gap-4'
+        keyboardShouldPersistTaps='handled'
+      >
+        <View className='gap-2'>
+          <Input
+            testID='place-name'
+            value={name}
+            onChangeText={setName}
+            placeholder='Name it, like Home'
+            maxLength={40}
+            accessibilityLabel='Place name'
+          />
+          <View className='flex-row flex-wrap gap-2'>
+            {QUICK_PLACE_NAMES.map((quick) => {
+              const isOn = name.trim().toLowerCase() === quick.name.toLowerCase();
+              return (
+                <Pressable
+                  key={quick.name}
+                  accessibilityRole='button'
+                  accessibilityState={{ selected: isOn }}
+                  onPress={() => setName(quick.name)}
                   className={cn(
-                    'font-sans-extrabold text-sm',
-                    isOn
-                      ? 'text-secondary-foreground'
-                      : 'text-muted-foreground',
+                    'h-11 justify-center rounded-full px-4',
+                    isOn ? 'bg-secondary' : 'border-border border',
                   )}
                 >
-                  {quick.name}
-                </Text>
-              </Pressable>
-            );
-          })}
+                  <Text
+                    className={cn(
+                      'font-sans-extrabold text-sm',
+                      isOn
+                        ? 'text-secondary-foreground'
+                        : 'text-muted-foreground',
+                    )}
+                  >
+                    {quick.name}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
         </View>
-      </View>
 
-      <View className='gap-1'>
-        <View className='flex-row items-baseline'>
-          <Text className='font-sans-extrabold text-foreground flex-1 text-base'>
-            How big is this place?
-          </Text>
-          <Text className='text-muted-foreground font-sans text-sm'>
-            {label
-              ? `${label}, ${formatDistance(radiusM, unit) ?? ''}`
-              : (formatDistance(radiusM, unit) ?? '')}
+        <View className='gap-1'>
+          <View className='flex-row items-baseline'>
+            <Text className='font-sans-extrabold text-foreground flex-1 text-base'>
+              How big is this place?
+            </Text>
+            <Text className='text-muted-foreground font-sans text-sm'>
+              {label
+                ? `${label}, ${formatDistance(radiusM, unit) ?? ''}`
+                : (formatDistance(radiusM, unit) ?? '')}
+            </Text>
+          </View>
+          <SizeSlider value={radiusM} unit={unit} onChange={setRadiusM} />
+          <Text className='text-muted-foreground font-sans text-[13px]'>
+            Tap a size or slide in between. You count as here once you&apos;re
+            inside the circle.
           </Text>
         </View>
-        <SizeSlider value={radiusM} unit={unit} onChange={setRadiusM} />
-        <Text className='text-muted-foreground font-sans text-[13px]'>
-          Tap a size or slide in between. You count as here once you&apos;re
-          inside the circle.
-        </Text>
-      </View>
+      </ScrollView>
     </Screen>
   );
 }
