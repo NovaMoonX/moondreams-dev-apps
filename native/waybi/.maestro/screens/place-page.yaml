@@ -1,15 +1,27 @@
 # A place's page three ways: one of yours in two circles, one Kai added to Family (with your switch for whether
-# people can hear when you're there, off for this one), and one left with Friends by someone who has gone.
+# people can hear when you're there, off for this one), one left with Friends by someone who has gone, and one at
+# sea with no address, whose page shows the spot's map numbers.
+# Uses the places in the test data, which every pass after the first gets back as saved (ciFlows.sh, #1836).
 appId: dev.moondreams.waybi
 ---
 - runFlow: lib/start.yaml
 - tapOn:
     id: tab-places
+# The list can still be settling as the tab opens; a tap then opened Gym instead of Work (run on 1a16ca1, Pixel).
+- extendedWaitUntil:
+    visible:
+      id: place-Work
+    timeout: 10000
+- waitForAnimationToEnd:
+    timeout: 3000
 - tapOn:
     id: place-Work
 - extendedWaitUntil:
     visible: WHO HEARS WHEN YOU GET HERE OR LEAVE
     timeout: 10000
+# Everyone who sees a place sees its address (owner, Dec 23), and the page says so before you add it to a circle.
+- assertVisible: 80 Pine St, New York, NY
+- assertVisible: People in a circle you add it to see its name and address.
 - takeScreenshot: 01-yours
 - back
 - scrollUntilVisible:
@@ -20,6 +32,7 @@ appId: dev.moondreams.waybi
 - extendedWaitUntil:
     visible: Added by Kai.*
     timeout: 10000
+- assertVisible: Near Bedford Ave
 - takeScreenshot: 02-from-kai
 - back
 - scrollUntilVisible:
@@ -31,3 +44,25 @@ appId: dev.moondreams.waybi
     visible: Added by Ash.*
     timeout: 10000
 - takeScreenshot: 03-left-in-friends
+- back
+- scrollUntilVisible:
+    direction: UP
+    element:
+      id: place-Buoy
+- tapOn:
+    id: place-Buoy
+- extendedWaitUntil:
+    visible: WHO HEARS WHEN YOU GET HERE OR LEAVE
+    timeout: 10000
+- assertVisible:
+    id: place-address
+    text: 36\.5000, -40\.2500
+- assertVisible: Map position
+- takeScreenshot: 04-no-names
+# At the end of the page both buttons rest above the home bar, with room to spare (folded, Dec 25).
+- scrollUntilVisible:
+    direction: DOWN
+    element:
+      text: Remove Buoy
+- scroll
+- takeScreenshot: 05-page-end

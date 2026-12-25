@@ -87,8 +87,14 @@ jobs:
       - run: npm run -s where-line:check
       # A spot's stopped reasons are one list in the rules, the app and both trackers.
       - run: npm run stopped:check
+      # Native code never cancels the database write queue, which holds the app's own writes too (#1831).
+      - run: npm run write-queue:check
+      # Level changes and breaks made offline: newest wins, never undo a newer one, real break times (#1832).
+      - run: npm run -s pending:check
       # The tracking service gets its database only from FirebaseSetup, so test builds write to the emulator (#1817).
       - run: npm run tracking-database:check
+      # The phone checks' short Live lease never reaches a release build (#1817).
+      - run: npm run live-lease:check
       # Debug details start closed: screens reach debug viewers only through DebugBlock's Details row or useShowError.
       - run: npm run debug:check
       # React Native Firebase is patched so a start-up race on the database emulator can't crash a development build.

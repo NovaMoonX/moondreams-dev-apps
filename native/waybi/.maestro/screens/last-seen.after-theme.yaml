@@ -1,0 +1,10 @@
+# After the phone switches theme with the pin samples open (last-seen.yaml ends on the components screen): the pins,
+# the clock on the hours-old one included, are still there.
+appId: dev.moondreams.waybi
+---
+- extendedWaitUntil:
+    visible:
+      id: pin-samples
+    timeout: 10000
+- assertVisible:
+    id: pin-last-seen-badge

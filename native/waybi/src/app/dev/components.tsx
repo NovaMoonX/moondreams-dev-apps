@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { Text, View } from 'react-native';
 import { DebugIcon } from '@/debug/DebugIcon';
 
-import { PersonRow } from '@/components/PersonRow';
+import { PersonAvatar, PersonRow } from '@/components/PersonRow';
 import { MyPin } from '@/map/MyPin';
 import { type MapsPerson, OpenInMapsSheet } from '@/map/OpenInMapsSheet';
 
@@ -125,6 +125,17 @@ export default function Components() {
         <Label description='Your own spot on the map, as the map draws it.'>Your pin</Label>
         <View className='bg-muted items-center rounded-2xl py-6'>
           <MyPin />
+        </View>
+      </View>
+
+      <View className='gap-1'>
+        <Label description="Pins as the map draws them (CI's emulator draws no map pins): recent, quiet past its mark (45 min for a still phone), last seen hours ago.">
+          Pins
+        </Label>
+        <View testID='pin-samples' className='flex-row items-center gap-6 py-2'>
+          <PersonAvatar uid='sample-kai' name='Kai' freshness='recent' onMap />
+          <PersonAvatar uid='sample-sam' name='Sam' freshness='gettingOld' onMap />
+          <PersonAvatar uid='sample-robin' name='Robin' freshness='lastKnown' onMap />
         </View>
       </View>
 

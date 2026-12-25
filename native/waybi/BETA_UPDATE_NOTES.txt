@@ -1,21 +1,11 @@
 Beta update notes
 
-Current version: 0.1.3
+Current version: 0.1.4
 
 Each PR adds what changed for people here, short and warm. A PR labeled `ota` puts its bullets under "Shipped over the air" with
 its update number instead (people already have those, so the next What's new leaves them out). The PR that bumps the version
 boils "Next version" down into that version's entry in src/constants/whatsNew.ts, then clears both lists.
 
-Next version (0.1.4):
-- A Places tab for the spots your circles care about.
-- Save your places, like Home and School: use where you are, search an address, or drop a pin, then pick how big each one is.
-- Add a place to your circles so they see it too. Nobody sees a place until you add it, and you can keep your own visits to any circle's place to yourself.
-- Leaving a circle asks what happens to the places you added there: leave them for the others, or take them with you.
-- Add your photo after your first circle, or any time in Your account. Your circles see it on your pin instead of Pip.
-- Your account shows Google's and Apple's logos and a phone icon beside each way to sign in.
-- Your invite code is ready the moment your circle is made.
-- The tabs at the bottom always sit above your phone's own buttons, folded or unfolded.
-- You can delete your Waybi account from Your account, and change your mind for 14 days.
-- The intro's drawings are tidier, with nothing overlapping.
+Next version (0.1.5):
 
 Shipped over the air:

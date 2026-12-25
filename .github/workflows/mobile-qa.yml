@@ -22,11 +22,6 @@ permissions:
 concurrency:
   group: mobile-qa-${{ github.head_ref }}
   cancel-in-progress: true
-env:
-  # The limit the check stays under: the job fails past it, and the summary reports the time each part took. A PR with
-  # the all-screens label gets 70: with the renderer that draws pins (#1779) every screen in light takes about 11
-  # minutes on top of the build and the flows, and #1780's all-screens runs ran out of time at 40.
-  LIMIT_MINUTES: ${{ contains(github.event.pull_request.labels.*.name, 'all-screens') && 70 || 40 }}
 jobs:
   changes:
     runs-on: ubuntu-latest
@@ -36,7 +31,16 @@ jobs:
     outputs:
       app: ${{ steps.filter.outputs.app }}
       screens: ${{ steps.filter.outputs.screens_files }}
+      tracking: ${{ steps.filter.outputs.tracking }}
+      live: ${{ steps.filter.outputs.live }}
     steps:
+      # On a pull request the filter asks GitHub which files changed; on a push to main it reads them from git, so the
+      # code has to be checked out first. Without this every push to main failed here and never saved the Gradle cache.
+      - uses: actions/checkout@v4
+        if: github.event_name == 'push'
+        with:
+          persist-credentials: false
+          fetch-depth: 0
       - uses: dorny/paths-filter@v3
         id: filter
         with:
@@ -45,36 +49,86 @@ jobs:
           filters: |
             screens:
               - added|modified: 'native/waybi/.maestro/screens/*.yaml'
+            # Tracking code also runs tracking after power saving (scripts/ciPowerSave.sh, Dec 24).
+            tracking:
+              - 'native/waybi/modules/waybi-tracking/**'
+              - 'native/waybi/src/tracking/**'
+              - 'native/waybi/scripts/ciPowerSave.sh'
+              - 'native/waybi/.maestro/ci/power-save.yaml'
+            # Tracking and Live code also runs the Live-with-Waybi-closed check (scripts/ciLiveClosed.sh, #1805).
+            live:
+              - 'native/waybi/modules/waybi-tracking/**'
+              - 'native/waybi/src/live/**'
+              - 'functions/src/apps/waybi/liveWanted.ts'
+              - 'functions/src/apps/waybi/syncSharing.ts'
+              - 'native/waybi/scripts/ciLiveClosed.sh'
+              - 'native/waybi/.maestro/ci/live-closed.yaml'
+              # A release changes the version here (and so does any app config change).
+              - 'native/waybi/app.config.js'
             app:
               - 'native/waybi/**'
               - 'packages/native-ui/**'
               - '.github/workflows/mobile-qa.yml'
-              # The Functions emulator loads every function, so shared server code can break Waybi's callables too.
-              - 'functions/src/apps/waybi/**'
-              - 'functions/src/appKeys/**'
+              # Waybi imports types and copy from here (@shared in tsconfig.json and metro.config.js).
+              - 'packages/shared/**'
+              # The emulators read these rules and settings, and every read the app makes goes through the rules.
+              - 'firebase.json'
+              - 'database.rules.json'
+              - 'firestore.rules'
+              # The Functions emulator loads every function and the run stops if one fails to load, so any server code
+              # can fail the phone checks, not only Waybi's callables.
+              - 'functions/src/**'
+              - 'functions/tsconfig.json'
               - 'functions/package.json'
               - 'functions/package-lock.json'
               - 'scripts/appKeys/**'
-  waybi-android-flows:
+              # Not the root package.json or package-lock.json: the app installs from native/waybi/package-lock.json,
+              # Metro resolves only native/waybi/node_modules, and the Firebase CLI is a pinned npx version.
+  # The phone checks in three parts, each on its own runner at the same time, so none runs long: GitHub stopped a single
+  # 55-minute run partway, twice (#1780), likely for using one runner's CPU and disk for that long. core: the smoke
+  # flow, Delete account and the map. screens: the screens flows this PR changes (every one with all-screens) and their
+  # Galaxy Fold 8 and three-button pictures. live: Live with Waybi closed (scripts/ciLiveClosed.sh). A part with nothing
+  # to run stops after its first step. Each builds the app itself; the Gradle cache keeps that short.
+  waybi-android-part:
     needs: changes
     # A fork's PR gets no secrets, so it can't build with the Firebase config.
     if: needs.changes.outputs.app == 'true' && (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository)
-    outputs:
-      outcome: ${{ steps.flows.outcome }}
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [core, screens, screens-2, live]
+    name: waybi-android-flows (${{ matrix.part }})
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ contains(github.event.pull_request.labels.*.name, 'all-screens') && 70 || 40 }}
+    timeout-minutes: ${{ (startsWith(matrix.part, 'screens') && (contains(github.event.pull_request.labels.*.name, 'all-screens') || needs.changes.outputs.screens != '') && 70) || (matrix.part == 'live' && needs.changes.outputs.tracking == 'true' && 60) || (matrix.part == 'live' && 50) || 40 }}
+    env:
+      PART: ${{ matrix.part }}
+      # The limit each part stays under: 40 minutes, 70 for the screens part with all-screens or a changed screens flow (Nova, Dec 23; since #1780
+      # each changed screen runs four times), 50 for
+      # Live with Waybi closed, which has 13 real minutes with Waybi closed in it; 60 when tracking changes, since
+      # tracking after power saving (scripts/ciPowerSave.sh, Dec 24) runs in this part too and adds about 10 minutes.
+      LIMIT_MINUTES: ${{ (startsWith(matrix.part, 'screens') && (contains(github.event.pull_request.labels.*.name, 'all-screens') || needs.changes.outputs.screens != '') && 70) || (matrix.part == 'live' && needs.changes.outputs.tracking == 'true' && 60) || (matrix.part == 'live' && 50) || 40 }}
+      # Whether this part has anything to run. Pushes to main only build, in the core part.
+      RUN: ${{ (matrix.part == 'core') || (github.event_name == 'pull_request' && ((startsWith(matrix.part, 'screens') && (contains(github.event.pull_request.labels.*.name, 'all-screens') || needs.changes.outputs.screens != '')) || (matrix.part == 'live' && (needs.changes.outputs.live == 'true' || needs.changes.outputs.tracking == 'true' || contains(github.event.pull_request.labels.*.name, 'live-closed'))))) }}
     defaults:
       run:
         working-directory: native/waybi
     steps:
       - uses: actions/checkout@v4
+        if: env.RUN == 'true'
         with:
           persist-credentials: false
       - run: echo "STARTED=$(date +%s)" >> "$GITHUB_ENV"
+        if: env.RUN == 'true'
       # Seconds, not the build's ten minutes: a selector Maestro would read as a different pattern.
       - name: Check the flows' text selectors
+        if: env.RUN == 'true'
         run: bash scripts/maestroLint.sh
+      # Seconds too: a screens run skipped for time must end the checks red, so a PR never merges on unchecked screens.
+      - name: Check the time budget fails a run that skipped screens
+        if: env.RUN == 'true'
+        run: bash scripts/ciTimeBudgetTest.sh
       - uses: actions/setup-node@v4
+        if: env.RUN == 'true'
         with:
           node-version: 22
           cache: npm
@@ -84,34 +138,41 @@ jobs:
       # Two JDKs: 21 for the Firebase emulators (firebase-tools 15 needs Java 21 or newer), and 17, set last so it is the
       # default, for the Android build.
       - uses: actions/setup-java@v4
+        if: env.RUN == 'true'
         with:
           distribution: temurin
           java-version: |
             21
             17
       - uses: gradle/actions/setup-gradle@v4
+        if: env.RUN == 'true'
       - name: Gradle waits out repository rate limits
+        if: env.RUN == 'true'
         run: |
           home="${GRADLE_USER_HOME:-$HOME/.gradle}"
           mkdir -p "$home"
           printf '%s\n' systemProp.org.gradle.internal.repository.max.tentatives=6 \
             systemProp.org.gradle.internal.repository.initial.backoff=2000 >> "$home/gradle.properties"
       - name: Let the emulator use KVM
+        if: env.RUN == 'true'
         working-directory: .
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - name: Firebase config files
+        if: env.RUN == 'true'
         env:
           JSON_B64: ${{ secrets.WAYBI_GOOGLE_SERVICES_JSON_B64 }}
         run: |
           [ -n "$JSON_B64" ] || { echo "::error::The WAYBI_GOOGLE_SERVICES_JSON_B64 secret is missing (npm run release:setup in native/waybi)."; exit 1; }
           echo "$JSON_B64" | base64 -d > google-services.json
       - name: Install packages
+        if: env.RUN == 'true'
         run: |
           npm ci
       - name: Build the development app for Android
+        if: env.RUN == 'true'
         run: |
           npx expo prebuild --platform android --no-install
           bash scripts/ciDevMenu.sh
@@ -128,11 +189,18 @@ jobs:
             sleep "$wait"
           done
           echo "BUILT=$(date +%s)" >> "$GITHUB_ENV"
+          # Free the memory the build held: Gradle's and Kotlin's background processes stay up after it (about 2 to 4 GB)
+          # and nothing later uses them. Two screens runs lost their runner late in the job on 0.1.4's release PR (#1882,
+          # Dec 25), with GitHub naming memory or CPU starvation as a likely cause.
+          (cd android && ./gradlew --stop) || true
+          pkill -f KotlinCompileDaemon || true
+          free -m || true
         env:
           EXPO_NO_TELEMETRY: '1'
       # Circle invites and Delete account go through the server's callables, so the Functions emulator runs too, with
       # the development keyring the root's npm run emulators pins (no production secret is ever read here).
       - name: Build the server functions for the emulator
+        if: env.RUN == 'true'
         working-directory: .
         run: |
           npm ci --prefix functions --no-audit --no-fund
@@ -142,7 +210,7 @@ jobs:
       # writes to the namespace `moondreams-dev-apps` while the app reads `moondreams-dev-apps-default-rtdb`: a callable's
       # write (a deletion request, an invite join) never reached the app (#1660). DATABASE_URL points both at the same one.
       - name: Start the Firebase emulators and Metro
-        if: github.event_name == 'pull_request'
+        if: env.RUN == 'true' && (github.event_name == 'pull_request')
         run: |
           (cd ../.. && DATABASE_URL="https://moondreams-dev-apps-default-rtdb.firebaseio.com" JAVA_HOME="$JAVA_HOME_21_X64" PATH="$JAVA_HOME_21_X64/bin:$PATH" npx --yes firebase-tools@15.27.0 emulators:start --only auth,firestore,database,functions --project moondreams-dev-apps > "$RUNNER_TEMP/emulators.log" 2>&1 &)
           EXPO_PUBLIC_USE_FIREBASE_EMULATORS=true CI=1 npx expo start --dev-client --port 8081 > "$RUNNER_TEMP/metro.log" 2>&1 &
@@ -161,18 +229,20 @@ jobs:
           # Bundle once now, so the app's first open doesn't wait on it.
           curl -sf -o /dev/null "http://127.0.0.1:8081/index.bundle?platform=android&dev=true&minify=false" || echo "::warning::Metro's first bundle didn't finish; the app will ask again."
       - name: Install Maestro
-        if: github.event_name == 'pull_request'
+        if: env.RUN == 'true' && (github.event_name == 'pull_request')
         run: |
           curl -fsSL "https://get.maestro.mobile.dev" | bash
           "$HOME/.maestro/bin/maestro" --version
           echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
       - name: Run the flows on the Android emulator
-        if: github.event_name == 'pull_request'
+        if: env.RUN == 'true' && (github.event_name == 'pull_request')
         id: flows
         uses: reactivecircus/android-emulator-runner@v2
         env:
           SCREENS_CHANGED: ${{ needs.changes.outputs.screens }}
           ALL_SCREENS: ${{ contains(github.event.pull_request.labels.*.name, 'all-screens') }}
+          POWER_SAVE: ${{ needs.changes.outputs.tracking }}
+          LIVE_CLOSED: ${{ (needs.changes.outputs.live == 'true' || contains(github.event.pull_request.labels.*.name, 'live-closed')) }}
           DARK_SCREENS: ${{ contains(github.event.pull_request.labels.*.name, 'dark-screens') }}
           MAESTRO_CLI_NO_ANALYTICS: '1'
           MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED: 'true'
@@ -190,7 +260,7 @@ jobs:
           working-directory: native/waybi
           script: bash scripts/ciFlows.sh
       - name: Time taken
-        if: always()
+        if: always() && env.RUN == 'true'
         run: |
           now=$(date +%s)
           total=$(( (now - STARTED) / 60 )); build=$(( (${BUILT:-$now} - STARTED) / 60 )); flows=$(( (now - ${BUILT:-$now}) / 60 ))
@@ -198,9 +268,9 @@ jobs:
           echo "Build ${build} min, emulator and flows ${flows} min." >> "$GITHUB_STEP_SUMMARY"
           [ "$total" -le "$LIMIT_MINUTES" ] || { echo "::error::The phone checks took ${total} minutes, over the ${LIMIT_MINUTES}-minute limit."; exit 1; }
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && env.RUN == 'true'
         with:
-          name: waybi-android-flows
+          name: waybi-android-flows-${{ matrix.part }}
           path: |
             native/waybi/.qa/ci/
             ${{ runner.temp }}/metro.log
@@ -208,17 +278,35 @@ jobs:
           if-no-files-found: ignore
       # The screenshots and log alone, for the publish job.
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && env.RUN == 'true'
         with:
-          name: waybi-flows-results
+          name: waybi-flows-results-${{ matrix.part }}
           path: native/waybi/.qa/ci/
           if-no-files-found: ignore
+
+  # The check main can require, by its old name: passes only when every part passed or had nothing to run.
+  waybi-android-flows:
+    needs: [changes, waybi-android-part]
+    if: always()
+    runs-on: ubuntu-latest
+    outputs:
+      outcome: ${{ steps.result.outputs.outcome }}
+    steps:
+      - id: result
+        env:
+          RESULT: ${{ needs.waybi-android-part.result }}
+          APP: ${{ needs.changes.outputs.app }}
+        run: |
+          # skipped: no part ran (the app didn't change, or a fork's PR). The parts' own logs say what failed.
+          case "$RESULT" in success) o=success ;; skipped) o=skipped ;; cancelled) o=cancelled ;; *) o=failure ;; esac
+          echo "outcome=$o" >> "$GITHUB_OUTPUT"
+          [ "$o" = success ] || [ "$o" = skipped ] || { echo "::error::A part of the phone checks failed: see waybi-android-flows (core), (screens) and (live)."; exit 1; }
 
   # The only job that writes: it puts the screenshots on the pr-screenshots branch and keeps one comment on the PR.
   # It runs nothing from the app's dependencies.
   publish:
     needs: waybi-android-flows
-    if: always() && !cancelled() && github.event_name == 'pull_request' && needs.waybi-android-flows.result != 'skipped'
+    if: always() && !cancelled() && github.event_name == 'pull_request' && needs.waybi-android-flows.outputs.outcome != 'skipped'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -229,7 +317,8 @@ jobs:
           sparse-checkout: native/waybi/scripts
       - uses: actions/download-artifact@v4
         with:
-          name: waybi-flows-results
+          pattern: waybi-flows-results-*
+          merge-multiple: true
           path: native/waybi/.qa/ci
         continue-on-error: true
       - name: Screenshots and the result on the PR
