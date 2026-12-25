@@ -2966,6 +2966,8 @@ export const RECEIPT_MAX_DIMENSION = 2400;
 
 export const SPEND_WORDS = {
   savedTitle: 'Saved',
+  saving: 'Saving…',
+  notSaved: (amount: string) => `Your ${amount} purchase did not save.`,
   savedWorking: 'Working out what’s left…',
   savedLeft: (name: string, amount: string) => `${name} has ${amount} left.`,
   savedOver: (name: string, amount: string) => `${name} is ${amount} over.`,

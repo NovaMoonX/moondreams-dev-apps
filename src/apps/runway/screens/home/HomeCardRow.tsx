@@ -180,13 +180,15 @@ function HomeCardRow({ onOpenDoneForYou }: HomeCardRowProps) {
       setActedIds(
         (ids) => new Set(Array.from(ids).filter((id) => id !== card.id)),
       );
-    void act(card.act, {
-      release,
-      comeBack: () => {
-        setCurrentId(card.id);
-        release();
-      },
-    });
+    const todo = card.act;
+    const comeBack = () => {
+      setCurrentId(card.id);
+      release();
+    };
+    // After paint, so the next card shows before the write's work starts.
+    requestAnimationFrame(() =>
+      setTimeout(() => void act(todo, { release, comeBack })),
+    );
   };
 
   const closeCard = (id: string, title: string = HOME_CARD_WORDS.closed) => {

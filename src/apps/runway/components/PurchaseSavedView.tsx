@@ -23,6 +23,8 @@ interface PurchaseSavedViewProps {
   purchaseId: string;
   date: DateOnly;
   lines: readonly PurchaseLine[];
+  /** The save is not confirmed yet, so starting another would lose what was typed if it fails. */
+  isPending: boolean;
   onAnother: () => void;
   onDone: () => void;
 }
@@ -32,6 +34,7 @@ function PurchaseSavedView({
   purchaseId,
   date,
   lines,
+  isPending,
   onAnother,
   onDone,
 }: PurchaseSavedViewProps) {
@@ -87,6 +90,8 @@ function PurchaseSavedView({
             type='button'
             variant='secondary'
             className='gap-2'
+            loading={isPending}
+            disabled={isPending}
             onClick={onAnother}
           >
             <Plus className='h-4 w-4 shrink-0' aria-hidden='true' />
