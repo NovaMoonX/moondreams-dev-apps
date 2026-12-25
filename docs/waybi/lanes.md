@@ -17,6 +17,8 @@ A lane's thread is its Claude Duet thread, and the coordinator is the channel se
 
 #1602 (a person's page with Directions, PRs #1714 and #1722) moved from live to the store pictures lane on Dec 25; live keeps the check-ins it calls (#1711, #1808).
 
+**Before building something the owner asks for, look for it in open PRs first, drafts included** (`gh api -X GET search/issues -f q='repo:NovaMoonX/moondreams-dev-apps is:pr is:open <words>'`), and finish that one rather than starting another. On Dec 25 her store button for the update screen (asked Dec 21) was found finished in draft [#1671](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1671), held by an item for her that never reached her in chat. An item for her is asked in chat when the PR is otherwise ready, never left only on the PR.
+
 A new issue or PR takes its lane's label when it is opened. Never add or remove `eas-build`: that label is the owner's, and it starts a build for her phone.
 
 ### build
