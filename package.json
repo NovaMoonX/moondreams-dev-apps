@@ -270,6 +270,7 @@
     "check:waybi-invites": "tsx scripts/checks/waybiInvites.ts",
     "check:waybi-push": "tsx scripts/checks/waybiPush.ts",
     "check:waybi-check-in": "tsx scripts/checks/waybiCheckIn.ts",
+    "check:waybi-place-now": "tsx scripts/checks/waybiPlaceNow.ts",
     "check:waybi-visit-alerts": "tsx scripts/checks/waybiVisitAlerts.ts"
   },
   "dependencies": {

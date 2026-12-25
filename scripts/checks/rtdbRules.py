@@ -304,10 +304,12 @@ def sharing_cases(me, me_tok, sharing):
 def seed_places(me):
     """Waybi's places: a circle `me` shares with its maker, one whose maker has left it there, and one `me` isn't in."""
     u = {k: f'{k}-{NOW}' for k in ('mom', 'gone', 'outsider')}
-    c = {k: f'c-places-{k}-{NOW}' for k in ('family', 'other')}
+    c = {k: f'c-places-{k}-{NOW}' for k in ('family', 'other', 'onBreak', 'nothing')}
     p = {k: f'place-{k}-{NOW}' for k in ('mom', 'left', 'other', 'mine')}
     member = {'joinedAt': NOW, 'level': 'live'}
-    rosters = {'family': {me: member, u['mom']: member}, 'other': {u['mom']: member}}
+    rosters = {'family': {me: member, u['mom']: member}, 'other': {u['mom']: member},
+               'onBreak': {me: member, u['mom']: {**member, 'breakUntil': NOW + 3_600_000}},
+               'nothing': {me: member, u['mom']: {**member, 'level': 'nothing'}}}
     for k, roster in rosters.items():
         call('PUT', f'waybi/circles/{c[k]}', {'meta': {'name': k, 'createdBy': u['mom'], 'createdAt': NOW}, 'members': roster}, 'owner')
         for uid in roster:
@@ -319,6 +321,9 @@ def seed_places(me):
     call('PUT', f'waybi/circlePlaces/{c["other"]}/{p["other"]}', place(u['mom'], 'Office'), 'owner')
     mom_own = {k: v for k, v in place(u['mom'], 'School').items() if k not in ('createdBy', 'addedByName', 'updatedBy')}
     call('PUT', f'waybi/userPlaces/{u["mom"]}/{p["mom"]}', {**mom_own, 'circles': {c['family']: True}}, 'owner')
+    # Where Mom is now, as the server writes it from her visits, in each circle (waybi/placeNow).
+    for k in ('family', 'other', 'onBreak', 'nothing'):
+        call('PUT', f'waybi/placeNow/{c[k]}/{u["mom"]}', {'pid': p['mom'], 'sinceMs': NOW - 7_200_000}, 'owner')
     return {'u': u, 'c': c, 'p': p}
 
 
@@ -401,6 +406,16 @@ def places_cases(me, me_tok, places):
           f'userPlaces/{me}/{mine}/circles/{fam}': None, f'placeQuiet/{me}/{fam}': None}, me_tok, 'allow'),
         ('places: after leaving, the person reads the circle\'s places', 'GET', f'waybi/circlePlaces/{fam}', None, me_tok, 'deny'),
         ('places: after leaving, the person adds a place to the circle again', 'PUT', f'waybi/circlePlaces/{fam}/{mine}', shared, me_tok, 'deny'),
+        # Where someone is now ("Here for 2 hr"): the circle reads it while the person shares arrivals and isn't on a break.
+        ('place now: a member reads where another member is now', 'GET', f'waybi/placeNow/{fam}/{u["mom"]}', None, me_tok, 'allow'),
+        ('place now: someone outside the circle reads it', 'GET', f'waybi/placeNow/{other}/{u["mom"]}', None, me_tok, 'deny'),
+        ('place now: an outsider reads it', 'GET', f'waybi/placeNow/{fam}/{u["mom"]}', None, tok['outsider'], 'deny'),
+        ('place now: signed out reads it', 'GET', f'waybi/placeNow/{fam}/{u["mom"]}', None, None, 'deny'),
+        ('place now: a member reads it while the person is on a break', 'GET', f'waybi/placeNow/{c["onBreak"]}/{u["mom"]}', None, me_tok, 'deny'),
+        ('place now: a member reads it while the person shares nothing', 'GET', f'waybi/placeNow/{c["nothing"]}/{u["mom"]}', None, me_tok, 'deny'),
+        ('place now: a member reads the whole circle at once', 'GET', f'waybi/placeNow/{fam}', None, me_tok, 'deny'),
+        ('place now: the person writes their own', 'PUT', f'waybi/placeNow/{fam}/{u["mom"]}', {'pid': p['mom'], 'sinceMs': NOW}, tok['mom'], 'deny'),
+        ('place now: a member writes another member\'s', 'PUT', f'waybi/placeNow/{fam}/{u["mom"]}', {'pid': p['mom'], 'sinceMs': NOW}, me_tok, 'deny'),
         ('places: someone still in the circle reads the places left there', 'GET', f'waybi/circlePlaces/{fam}/{p["mom"]}', None, tok['mom'], 'allow'),
     ]
 

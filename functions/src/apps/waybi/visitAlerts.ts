@@ -139,7 +139,7 @@ export function wantsAlert(choice: AlertChoice, kind: Visit['kind']): boolean {
 }
 
 /** Whether this circle may hear about the visit now, and what it calls the place. */
-async function circleHears(
+export async function circleHears(
   store: VisitAlertStore,
   uid: string,
   cid: string,

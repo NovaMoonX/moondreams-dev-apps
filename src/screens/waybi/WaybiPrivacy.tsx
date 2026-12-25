@@ -91,12 +91,16 @@ export default function WaybiPrivacy() {
           People in your circles see only what you picked for that circle: where
           you are now, with how accurate it is, how fast you&apos;re going and
           whether you&apos;re still, or nothing. People in a circle see the
-          places you add to it, with their addresses and your name. Your photo,
-          if you added one, shows on your pin for everyone in your circles,
-          whatever they see of you. Nobody but you sees the path you took. A
-          share with one person ends at the time you set, at most 7 days later.
-          A break, a change to what a circle sees, or leaving a circle takes
-          effect right away.
+          places you add to it, with their addresses and your name. When
+          you&apos;re at one of a circle&apos;s places, that circle sees which
+          place and since when, unless you turned off{' '}
+          <strong>People can hear when I&apos;m here</strong> for it; a break,
+          sharing nothing or leaving the place removes it. Your photo, if you
+          added one, shows on your pin for everyone in your circles, whatever
+          they see of you. Nobody but you sees the path you took. A share with
+          one person ends at the time you set, at most 7 days later. A break, a
+          change to what a circle sees, or leaving a circle takes effect right
+          away.
         </p>
       </DocSection>
 

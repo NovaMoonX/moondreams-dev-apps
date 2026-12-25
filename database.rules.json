@@ -442,10 +442,20 @@
         }
       },
       "deletions": {
-        ".indexOn": ["deleteAt"],
+        ".indexOn": [
+          "deleteAt"
+        ],
         "$uid": {
           ".read": "auth != null && auth.uid === $uid",
           ".write": false
+        }
+      },
+      "placeNow": {
+        "$cid": {
+          "$uid": {
+            ".read": "auth != null && root.child('waybi/circles/' + $cid + '/members/' + auth.uid).exists() && (root.child('waybi/circles/' + $cid + '/members/' + $uid).child('level').val() === 'live' || root.child('waybi/circles/' + $cid + '/members/' + $uid).child('level').val() === 'stream' || root.child('waybi/circles/' + $cid + '/members/' + $uid).child('level').val() === 'places') && (!root.child('waybi/circles/' + $cid + '/members/' + $uid).child('breakUntil').exists() || root.child('waybi/circles/' + $cid + '/members/' + $uid).child('breakUntil').val() <= now)",
+            ".write": false
+          }
         }
       }
     }

@@ -21,7 +21,7 @@ if (getApps().length === 0) {
 const keysOf = (value: unknown) =>
   value && typeof value === 'object' ? Object.keys(value) : [];
 
-const visitStore = (root: Reference): VisitAlertStore => ({
+export const visitStore = (root: Reference): VisitAlertStore => ({
   circlesOf: async (uid) =>
     keysOf((await root.child(`waybi/userCircles/${uid}`).get()).val()),
   member: async (cid, uid) =>
