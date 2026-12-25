@@ -26,7 +26,7 @@ const COPY: Record<'1' | '2', Words[]> = {
     },
     {
       level: 'live',
-      name: 'On the map',
+      name: 'Every 5-15 min',
       line: 'They see where you are. It updates about every 5 minutes while you move, and every 15 when you stay put.',
     },
     {
@@ -49,7 +49,7 @@ const COPY: Record<'1' | '2', Words[]> = {
     },
     {
       level: 'live',
-      name: 'On the map',
+      name: 'Every 5-15 min',
       tag: 'About every 5 min',
       line: 'Your spot on the map.',
     },
