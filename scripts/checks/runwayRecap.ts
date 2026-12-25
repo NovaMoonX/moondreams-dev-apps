@@ -225,7 +225,8 @@ const weeks: RecapSnapshot = { ...YESTERDAY, on: utc(12, 1) };
 const back = recap({ ...spent, snapshots: [weeks] });
 assert.equal(flat(back.since ?? ''), 'Since Dec 1st');
 assert.equal(back.changed.length, 2);
-assert.equal(flat(recap({ snapshots: [weeks] }).since ?? ''), 'Since Dec 1st');
+// With nothing changed there is nothing for the day to head.
+assert.equal(recap({ snapshots: [weeks] }).since, null);
 assert.equal(recap().since, null);
 // Older than what is loaded, a count and a total would be too low, so neither is said.
 const unread = recap({
@@ -278,6 +279,10 @@ assert.deepEqual(
   [1, 2, 3, 4],
 );
 assert.equal(six.more?.label, '2 more');
+assert.deepEqual(
+  [...six.needsYou, ...(six.more?.rows ?? [])].map((need) => need.id),
+  ['card1', 'card2', 'card3', 'card4', 'card5', 'card6'],
+);
 assert.equal(six.headline, 'Needs you');
 assert.equal(recap({ cards: [card(1)] }).headline, 'Needs you');
 const short = recap({ cards: [card(1), card(2), card(3)], maxNeeds: 2 });

@@ -158,6 +158,7 @@ function RecapPass({
   const [isTurningOff, setIsTurningOff] = useState(false);
   const [isFresh, setIsFresh] = useState(!isReturn);
   const [scrollTop, setScrollTop] = useState(0);
+  const [isExpanded, setIsExpanded] = useState(false);
   // A tap still has its door to run, a sheet it opened to hold, or a way back to wait for.
   const held = useRef({
     isRunning: false,
@@ -460,6 +461,8 @@ function RecapPass({
           sorted={
             drawn.cards.find((card) => card.kind === 'doneForYou') ?? null
           }
+          isExpanded={isExpanded}
+          onExpand={() => setIsExpanded(true)}
           scrollTop={scrollTop}
           onScrolled={setScrollTop}
           onClose={finish}

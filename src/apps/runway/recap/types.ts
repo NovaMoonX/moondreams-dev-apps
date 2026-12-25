@@ -87,10 +87,10 @@ export interface Recap {
   hiddenReason: RecapHiddenReason | null;
   headline: string;
   needsYou: RecapCard[];
-  more: { count: number; label: string; door: AskDoor } | null;
+  more: { count: number; label: string; rows: RecapCard[] } | null;
   numbers: RecapNumber[];
   changed: string[];
-  /** "Since Dec 19th" when the comparison is not with yesterday. */
+  /** "Since Dec 19th" heading the changes when the comparison is not with yesterday. */
   since: string | null;
   quiet: string | null;
   why: string[];

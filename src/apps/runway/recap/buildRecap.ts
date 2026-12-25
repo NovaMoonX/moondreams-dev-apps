@@ -231,7 +231,7 @@ const listNumbers = (
     const day = formatRelativeDayUTC(
       pay.on,
       dayInZone(input.now, input.timeZone),
-      (on) => `on ${formatDateOrdinalUTC(on)}`,
+      (on) => `on\u00a0${formatDateOrdinalUTC(on)}`,
     );
     return `${isHidden ? MASK : amount} ${day}`;
   };
@@ -337,7 +337,7 @@ export function buildRecap(input: RecapInput): Recap {
     shown.length === input.maxNeeds ? CHANGES_BESIDE_FULL : MAX_CHANGES,
   );
   const since =
-    before !== null && before.on < today - DAY_MS
+    changed.length > 0 && before !== null && before.on < today - DAY_MS
       ? `Since ${formatDateOrdinalUTC(before.on)}`
       : null;
   const result: Recap = {
@@ -351,7 +351,7 @@ export function buildRecap(input: RecapInput): Recap {
         : {
             count: rest,
             label: `${rest} more`,
-            door: { label: 'Open Home', target: { tab: 'home' } },
+            rows: needs.slice(input.maxNeeds),
           },
     numbers: listNumbers(input, before),
     changed,
