@@ -1,8 +1,9 @@
 import { createSelector } from '@reduxjs/toolkit';
 
 import type { RootState } from '@/store';
+import { getBillSince } from '@apps/runway/utils/billFill';
 import { LOOKAHEAD_MONTHS } from '@apps/runway/constants';
-import { addUtcMonths, startOfUtcDay } from '@apps/runway/engine/dates';
+import { addUtcMonths } from '@apps/runway/engine/dates';
 import {
   getStanceCushion,
   lookahead,
@@ -114,11 +115,7 @@ export function computeLookahead(
       isUndated: version.payload.timing.schedule.anchor === null,
       isPick: version.payload.fundedBy.kind === 'pay',
       ...inputs.selfPaying?.[item.id],
-      since: Math.max(
-        startOfUtcDay(item.createdAt),
-        inputs.startDate ?? 0,
-        inputs.recentFrom ?? 0,
-      ),
+      since: getBillSince(item.createdAt, inputs.startDate, inputs.recentFrom),
     })),
     payments: inputs.payments,
     stance,

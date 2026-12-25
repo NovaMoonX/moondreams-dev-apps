@@ -18,6 +18,14 @@ export function getHistoryRange(
   return { from, to, key: `${from}:${to}` };
 }
 
+const TAIL_DAYS = 92;
+
+/** The months just before the recent window, read when it holds too few pays to show the last few. */
+export function getTailRange(recentFrom: DateOnly): SpendRange {
+  const from = getMonthStart(toMonthKey(recentFrom - TAIL_DAYS * DAY_MS));
+  return { from, to: recentFrom, key: `${from}:${recentFrom}` };
+}
+
 /** Every month from the plan's start through the last one that starts before the recent window, newest first. */
 export function listHistoryMonths(
   startDate: DateOnly | null,

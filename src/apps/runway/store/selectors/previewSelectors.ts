@@ -804,6 +804,7 @@ export function previewBillShareView(
     paired: getPairedByBill(versions, openDays, coming, stance).get(billId),
     oneTimePayLineIds: getOneTimePayLineIds(versions),
     progress: inputs.billProgress[billId] ?? NO_PROGRESS,
+    today,
   };
   const horizon = addUtcMonths(today, LOOKAHEAD_MONTHS);
   const share = previewBillShare(

@@ -24,8 +24,11 @@ function BillsDueSheet({ onClose }: { onClose: () => void }) {
   const bills = useAppSelector((state) => selectBills(state, today));
   const payments = useAppSelector((state) => selectBillPayments(state, today));
   const stance = useAppSelector(selectStance);
-  const [openBillId, setOpenBillId] = useState<string | null>(null);
-  const openBill = bills.find(({ item }) => item.id === openBillId) ?? null;
+  const [opened, setOpened] = useState<{
+    billId: string;
+    dueOn: number;
+  } | null>(null);
+  const openBill = bills.find(({ item }) => item.id === opened?.billId) ?? null;
   const hadRows = useRef(false);
   const isAnyDue =
     lookahead === null || lookahead.due.length + lookahead.dueCosts.length > 0;
@@ -33,8 +36,8 @@ function BillsDueSheet({ onClose }: { onClose: () => void }) {
   useEffect(() => {
     if (lookahead === null) return;
     if (count > 0) hadRows.current = true;
-    else if (hadRows.current && openBillId === null) onClose();
-  }, [lookahead, count, openBillId, onClose]);
+    else if (hadRows.current && opened === null) onClose();
+  }, [lookahead, count, opened, onClose]);
 
   return (
     <>
@@ -48,7 +51,7 @@ function BillsDueSheet({ onClose }: { onClose: () => void }) {
           lookahead={lookahead}
           today={today}
           overflow='sheet'
-          onOpenBill={setOpenBillId}
+          onOpenBill={(billId, dueOn) => setOpened({ billId, dueOn })}
         />
       </DetailSheet>
       {openBill && (
@@ -58,13 +61,13 @@ function BillsDueSheet({ onClose }: { onClose: () => void }) {
           bill={openBill.version.payload}
           payment={
             (payments[openBill.item.id] ?? []).find(
-              (entry) => entry.dueOn >= today,
+              (entry) => entry.dueOn === opened?.dueOn,
             ) ?? null
           }
           planStance={stance}
           today={today}
-          onBack={() => setOpenBillId(null)}
-          onClose={() => setOpenBillId(null)}
+          onBack={() => setOpened(null)}
+          onClose={() => setOpened(null)}
         />
       )}
     </>

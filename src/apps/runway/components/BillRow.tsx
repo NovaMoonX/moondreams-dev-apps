@@ -1,3 +1,6 @@
+import { useBillFillFacts } from '@apps/runway/hooks/useBillFillFacts';
+import { getPaymentStanding } from '@apps/runway/utils/billFill';
+import { useDeferredLookahead } from '@apps/runway/useDeferredLookahead';
 import { useState } from 'react';
 import { CreditCard } from 'lucide-react';
 
@@ -6,7 +9,6 @@ import CardForm from '@apps/runway/forms/CardForm';
 import { isCardFeeBill } from '@apps/runway/engine/cardFees';
 import { isTrackingLevel } from '@apps/runway/engine/level';
 import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
-import { selectBillCover } from '@apps/runway/store/selectors/billCoverSelectors';
 import { selectAllCards } from '@apps/runway/store/selectors/runwaySelectors';
 import { getCardName } from '@apps/runway/utils/cardText';
 import { formatDateOrdinalUTC, formatNearDayUTC } from '@/utils/formatUtils';
@@ -62,6 +64,7 @@ interface BillRowProps {
   /** A one-time bill in a group: the group's monthly total leaves it out, and its row says so. */
   /** Said in the row's one line in place of the due date. */
   detailOverride?: string | null;
+  lateLine?: string | null;
   /** Which figure leads: what it comes to a month, or the payment. */
   figureKind?: 'monthly' | 'payment';
   reorder?: ItemRowReorder;
@@ -113,17 +116,16 @@ const getDueLine = (
   return `Due\u00a0${date}`;
 };
 
-const useReadiness = (billId: string, payment: BillPayment | null) => {
-  const cover = useAppSelector((state) =>
-    payment === null
-      ? null
-      : (selectBillCover(state)?.payments.find(
-          (entry) => entry.billId === billId && entry.dueOn === payment.dueOn,
-        ) ?? null),
-  );
-  return payment === null
-    ? { lead: null }
-    : describeBillReadiness(payment, cover);
+const useReadiness = (
+  billId: string,
+  payment: BillPayment | null,
+  today: number,
+) => {
+  const lookahead = useDeferredLookahead(today, true);
+  const facts = useBillFillFacts(today, lookahead);
+  if (payment === null || !facts.isReady) return { lead: null };
+  const standing = getPaymentStanding(billId, payment, facts);
+  return describeBillReadiness(standing.payment, standing.cover);
 };
 
 /** A bill in the plan: its name, when it is next due and its amount; it opens the bill's sheet. */
@@ -135,6 +137,7 @@ function BillRow({
   startsOn = null,
   comingLine = null,
   detailOverride = null,
+  lateLine = null,
   figureKind = 'monthly',
   reorder,
   isHighlighted = false,
@@ -173,7 +176,7 @@ function BillRow({
     payment?.dueOn ?? null,
     today,
   );
-  const readiness = useReadiness(billId ?? itemId ?? '', payment);
+  const readiness = useReadiness(billId ?? itemId ?? '', payment, today);
   const detailLead =
     isUndated ||
     detailOverride !== null ||
@@ -193,6 +196,7 @@ function BillRow({
   const dueLine = comingLine ? `${baseLine}\u00a0· ${comingLine}` : baseLine;
   const shownLine =
     detailOverride ??
+    lateLine ??
     (payer === null ? dueLine : AUTO_PAY_WORDS.dueLinePayer(dueLine, payer));
 
   return (
@@ -202,11 +206,13 @@ function BillRow({
       nameMark={isMarked && <KeptInMark />}
       emoji={emoji}
       detail={shownLine}
-      isDetailWarning={isUndated && detailOverride === null}
-      detailLead={detailLead}
+      isDetailWarning={
+        detailOverride === null && (isUndated || lateLine !== null)
+      }
+      detailLead={lateLine === null ? detailLead : null}
       figure={amount}
       figureWord={figureWord}
-      ariaLabel={`${bill.name}, ${amount}${figureWord ? ` ${figureWord}` : ''}. ${detailLead ? `${detailLead.text}. ` : ''}${shownLine}. ${isMarked ? `${HOLDS_PROMPT_WORDS.unchosenMark}. ` : ''}Open`}
+      ariaLabel={`${bill.name}, ${amount}${figureWord ? ` ${figureWord}` : ''}. ${detailLead && lateLine === null ? `${detailLead.text}. ` : ''}${shownLine}. ${isMarked ? `${HOLDS_PROMPT_WORDS.unchosenMark}. ` : ''}Open`}
       onOpen={reorder ? undefined : onOpen}
       reorder={reorder}
       isHighlighted={isHighlighted}
@@ -333,6 +339,7 @@ export function BillSheet({
             ? 'Next payment'
             : 'Each payment'
       }
+      isNextPayment={payment !== null && payment !== undefined}
       figure={amount}
       fact={fact}
       factPriority={bill.priority}

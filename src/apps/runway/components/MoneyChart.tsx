@@ -160,7 +160,13 @@ function MoneyChart({ today, lookahead }: MoneyChartProps) {
           <TrendLineChart
             isSoft
             isSecondaryAhead
-            className='h-32 [@media(max-height:600px)]:h-24'
+            className={
+              hasLowest
+                ? 'h-44 [@media(max-height:600px)]:h-40'
+                : 'h-36 [@media(max-height:600px)]:h-28'
+            }
+            // The words sit above the plot: a callout row for the lowest point over a row for Today.
+            labelStripPx={ahead.length === 0 ? undefined : hasLowest ? 58 : 20}
             data={data}
             seriesLabel={MONEY_CHART_WORDS.all}
             secondaryLabel={
@@ -189,7 +195,7 @@ function MoneyChart({ today, lookahead }: MoneyChartProps) {
                     {
                       x: lowest.on,
                       y: pick(lowest),
-                      label: `${MONEY_CHART_WORDS.lowest} ${formatAxisCentsShort(pick(lowest))} · ${formatDateOrdinalUTC(lowest.on)}`,
+                      label: `${MONEY_CHART_WORDS.lowest} ${formatAxisCentsShort(pick(lowest))} · ${formatDay(lowest.on)}`,
                       side: 'left',
                     },
                   ]

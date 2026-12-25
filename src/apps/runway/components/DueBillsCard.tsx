@@ -1,3 +1,5 @@
+import { useRowCover } from '@apps/runway/components/PayCover';
+import { describePaidEffect } from '@apps/runway/utils/billFill';
 import { Fragment, useRef, useState } from 'react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
@@ -10,7 +12,8 @@ import ShowMoreButton from '@/components/ShowMoreButton';
 import { useAuth } from '@/hooks/useAuth';
 import { store, useAppSelector } from '@/store';
 import { formatDateOrdinalUTC, formatNearDayUTC } from '@/utils/formatUtils';
-import { formatCents } from '@/utils/moneyUtils';
+import { formatCents, formatCentsShort } from '@/utils/moneyUtils';
+import { useValuesHidden } from '@/hooks/useValuesHidden';
 import ItemBadge from '@apps/runway/components/ItemBadge';
 import AutoAmountSheet from '@apps/runway/components/AutoAmountSheet';
 import { ChargePickerSheet } from '@apps/runway/components/ChargePickerView';
@@ -27,6 +30,7 @@ import {
   DUE_WORDS,
   HORIZON_WORDS,
   ITEM_SHEET_R2_WORDS,
+  NEEDS_LOOK_WORDS,
   PAID_HISTORY_WORDS,
   PURCHASE_COST_WORDS,
 } from '@apps/runway/constants';
@@ -59,6 +63,13 @@ import {
 import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
 import { getBillCardName } from '@apps/runway/utils/cardText';
 import { describeDueDay } from '@apps/runway/utils/billText';
+import { useBillShorts } from '@apps/runway/hooks/useBillShorts';
+import CoverFromSheet from '@apps/runway/components/CoverFromSheet';
+import { useCoverPlaces } from '@apps/runway/hooks/useCoverMoves';
+import {
+  describeLateShort,
+  type BillShort,
+} from '@apps/runway/utils/homeCards';
 import { useDueBillEntries } from '@apps/runway/hooks/useDueBillEntries';
 import { isTrackingLevel } from '@apps/runway/engine/level';
 import { UNDO_WINDOW_MS } from '@/lib/undo';
@@ -80,6 +91,11 @@ type DueRow =
 interface DueBillRowProps {
   due: DueBill;
   payment: BillPayment | null;
+  /** What it is still short by its day, zero when it is covered. */
+  shortCents: Cents;
+  /** What a cover would move in for it, zero when none can. */
+  coverCents: Cents;
+  late: BillShort['late'];
   emoji: string | null;
   today: number;
   onOpen: () => void;
@@ -103,7 +119,16 @@ const getDueLine = (
 };
 
 /** One bill to pay: its name and when it fell due, the amount, and a quick Mark paid with an Undo toast. */
-function DueBillRow({ due, payment, emoji, today, onOpen }: DueBillRowProps) {
+function DueBillRow({
+  due,
+  payment,
+  shortCents,
+  coverCents,
+  late,
+  emoji,
+  today,
+  onOpen,
+}: DueBillRowProps) {
   const { user } = useAuth();
   const { addToast } = useToast();
   const paid = useBillPaid({
@@ -113,10 +138,14 @@ function DueBillRow({ due, payment, emoji, today, onOpen }: DueBillRowProps) {
     isQuick: true,
   });
   const name = due.name === '' ? AUTO_PAY_WORDS.fallbackBillName : due.name;
+  const cover = useRowCover(due.billId, due.dueOn, payment?.totalCents ?? null);
   const isUndoing = useRef(false);
   const maskText = useMaskedText();
+  const { isHidden } = useValuesHidden();
   const [isAsking, setIsAsking] = useState(false);
   const sheetCardName = useBillCardName(due.billId, payment?.dueOn ?? null);
+  const hasSpare = useCoverPlaces(today, [due.billId]).length > 0;
+  const [covering, setCovering] = useState<Cents | null>(null);
 
   const undo = async (written: WrittenPaidMark) => {
     if (!user || isUndoing.current) return;
@@ -145,6 +174,11 @@ function DueBillRow({ due, payment, emoji, today, onOpen }: DueBillRowProps) {
     }
   };
 
+  const getShortWord = () =>
+    isHidden
+      ? NEEDS_LOOK_WORDS.short
+      : `${formatCentsShort(shortCents)}\u00a0short`;
+
   /** Resolves true once the mark is written or was already there. */
   const markPaid = async (amountCents?: Cents) => {
     if (!paid.isReady || paid.isBusy) return false;
@@ -154,7 +188,7 @@ function DueBillRow({ due, payment, emoji, today, onOpen }: DueBillRowProps) {
     }
     const result = await paid.markWritten(amountCents);
     if (result === null) return false;
-    const { mark: written } = result;
+    const { mark: written, effect, isNamed } = result;
     if (written === null) {
       addToast({ title: DUE_WORDS.alreadyPaid(name), type: 'info' });
       return true;
@@ -168,31 +202,27 @@ function DueBillRow({ due, payment, emoji, today, onOpen }: DueBillRowProps) {
           due.dueOn,
         )
       : null;
-    const laterDates = due.laterDueOn.filter((on) => on !== today);
-    const isDueAgainToday = due.laterDueOn.includes(today);
-    const missedTitle = DUE_WORDS.paidMissed(
-      name,
-      formatDateOrdinalUTC(due.dueOn),
-      laterDates.map(formatDateOrdinalUTC),
-      isDueAgainToday,
+    const stillDue = due.laterDueOn.length;
+    const effectText = maskText(
+      describePaidEffect(effect, formatCentsShort, {
+        isDone: true,
+        isHidden,
+      }).join(', and '),
     );
+    const getTitle = () => {
+      const date = formatDateOrdinalUTC(due.dueOn);
+      if (cardName === null)
+        return isNamed
+          ? ITEM_SHEET_R2_WORDS.paymentPaid(name, date)
+          : ITEM_SHEET_R2_WORDS.markedPaid(name);
+      return isNamed
+        ? ITEM_SHEET_R2_WORDS.paymentPaidWith(name, date, cardName)
+        : CARD_WORDS.markedPaidWith(name, cardName);
+    };
     addToast({
-      title:
-        due.laterDueOn.length > 0
-          ? missedTitle
-          : cardName === null
-            ? ITEM_SHEET_R2_WORDS.markedPaid(name)
-            : CARD_WORDS.markedPaidWith(name, cardName),
+      title: getTitle(),
       description:
-        cardName !== null && due.laterDueOn.length > 0
-          ? CARD_WORDS.markedAllWith(cardName)
-          : cardName === null && written.fromFreeCents > 0
-            ? maskText(
-                ITEM_SHEET_R2_WORDS.paidFromFreeText(
-                  formatCents(written.fromFreeCents),
-                ),
-              )
-            : undefined,
+        effectText || (stillDue > 0 ? DUE_WORDS.stillDue(stillDue) : undefined),
       type: 'success',
       duration: UNDO_WINDOW_MS,
       action: {
@@ -204,7 +234,7 @@ function DueBillRow({ due, payment, emoji, today, onOpen }: DueBillRowProps) {
   };
 
   return (
-    <li className='flex items-center first:[&>button]:rounded-t-2xl last:[&>button]:rounded-b-2xl'>
+    <li className='flex flex-wrap items-center first:[&>button]:rounded-t-2xl last:[&>button]:rounded-b-2xl'>
       <Button
         type='button'
         variant='tertiary'
@@ -215,16 +245,20 @@ function DueBillRow({ due, payment, emoji, today, onOpen }: DueBillRowProps) {
         <ItemBadge name={name} emoji={emoji} itemId={due.billId} />
         <span className='block min-w-0 flex-1'>
           <span className='line-clamp-2 font-medium break-words'>{name}</span>
-          <span
-            className={join(
-              'block text-sm break-words',
-              due.isOverdue
-                ? 'text-(--runway-warning-ink)'
-                : 'text-muted-foreground',
-            )}
-          >
-            {getDueLine(due, today)}
-          </span>
+          {!late && (
+            <span
+              className={join(
+                'block text-sm break-words',
+                due.isOverdue || (shortCents > 0 && !isHidden)
+                  ? 'text-(--runway-warning-ink)'
+                  : 'text-muted-foreground',
+              )}
+            >
+              {[getDueLine(due, today), shortCents > 0 && getShortWord(), cover]
+                .filter(Boolean)
+                .join(' · ')}
+            </span>
+          )}
         </span>
       </Button>
       <span className='flex shrink-0 flex-col items-end gap-1 py-2 pr-3'>
@@ -245,10 +279,41 @@ function DueBillRow({ due, payment, emoji, today, onOpen }: DueBillRowProps) {
         >
           {DUE_WORDS.markPaid}
         </Button>
+        {hasSpare && coverCents > 0 && (
+          <Button
+            type='button'
+            variant='tertiary'
+            size='sm'
+            className="text-primary! relative before:absolute before:-inset-x-1 before:-inset-y-1.5 before:content-['']"
+            aria-label={`${DUE_WORDS.cover}: ${name}`}
+            onClick={() => setCovering(coverCents)}
+          >
+            {DUE_WORDS.cover}
+          </Button>
+        )}
       </span>
+      {covering !== null && (
+        <CoverFromSheet
+          target={{ id: due.billId, name, cents: covering }}
+          onClose={() => setCovering(null)}
+        />
+      )}
+      {late && (
+        // Its own full-width line: beside the amount it would wrap on a phone.
+        <p className='w-full px-3 pb-3 text-sm text-(--runway-warning-ink)'>
+          {[describeLateShort(late, shortCents, isHidden), cover]
+            .filter(Boolean)
+            .join(' · ')}
+        </p>
+      )}
       {isAsking && payment && (
         <PaidAmountSheet
-          payment={toBillAmountPayment(due.name, payment, sheetCardName)}
+          payment={toBillAmountPayment(
+            due.name,
+            payment,
+            sheetCardName,
+            paid.getEffect,
+          )}
           onMark={markPaid}
           onClose={() => setIsAsking(false)}
         />
@@ -468,7 +533,7 @@ interface DueBillsCardProps {
   lookahead: Lookahead | null;
   today: number;
   /** Opens the bill where the screen can; the default goes to the Bills section. */
-  onOpenBill?: (billId: string) => void;
+  onOpenBill?: (billId: string, dueOn: number) => void;
   /** `unfold` is the card inside Bills, under a caption-sized heading, which shows the first few rows and the rest in place; `sheet` lists every row under the sheet's own title. */
   overflow: 'sheet' | 'unfold';
 }
@@ -489,6 +554,7 @@ function DueBillsCard({
   const { checks } = useAutoChecks();
   const subscriptionTasks = useSubscriptionTasks();
   const dueBills = useDueBillEntries(lookahead, today);
+  const billShorts = useBillShorts(today, lookahead, dueBills);
   const due: DueRow[] = [
     ...dueBills.map((entry) => ({
       kind: 'bill' as const,
@@ -502,6 +568,10 @@ function DueBillsCard({
     (payments[entry.billId] ?? []).find(
       (payment) => payment.dueOn === entry.dueOn,
     ) ?? null;
+  const shortOf = (entry: DueBill) =>
+    billShorts.find(
+      ({ itemId, dueOn }) => itemId === entry.billId && dueOn === entry.dueOn,
+    );
   const rows: (
     | DueRow
     | { kind: 'check'; check: AutoCheck }
@@ -583,11 +653,14 @@ function DueBillsCard({
       <DueBillRow
         due={entry}
         payment={paymentOf(entry)}
+        shortCents={shortOf(entry)?.shortCents ?? 0}
+        coverCents={shortOf(entry)?.coverCents ?? 0}
+        late={shortOf(entry)?.late ?? null}
         emoji={payload ? emojiOf(payload.emoji, payload.groupId) : null}
         today={today}
         onOpen={() =>
           onOpenBill
-            ? onOpenBill(entry.billId)
+            ? onOpenBill(entry.billId, shortOf(entry)?.openDueOn ?? entry.dueOn)
             : void showOnPlan('bills', { itemId: entry.billId })
         }
       />

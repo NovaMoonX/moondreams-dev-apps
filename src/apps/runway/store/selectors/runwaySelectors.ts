@@ -515,8 +515,11 @@ export const selectRecordChain = (state: RootState, dayId: string) =>
   selectHistoryChainsByDay(state).get(dayId) ??
   NO_CHAIN;
 
-const selectSplitsByDay = createSelector([selectChainsByDay], toSplitsByDay);
-const selectHistorySplitsByDay = createSelector(
+export const selectSplitsByDay = createSelector(
+  [selectChainsByDay],
+  toSplitsByDay,
+);
+export const selectHistorySplitsByDay = createSelector(
   [selectHistoryChainsByDay],
   toSplitsByDay,
 );
@@ -1154,6 +1157,7 @@ export function computeDraftView(
     paired: pairedByBill.get(item.id),
     oneTimePayLineIds,
     progress: billProgress[item.id] ?? NO_PROGRESS,
+    today,
   }));
   const horizonItems = resolvedHorizon.map(({ item, version }) => ({
     itemId: item.id,

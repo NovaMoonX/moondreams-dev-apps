@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type RefObject } from 'react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
@@ -6,21 +6,32 @@ import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 import BackLink from '@/components/BackLink';
 import ModalFooterActions from '@/components/ModalFooterActions';
 import { useAuth } from '@/hooks/useAuth';
-import { store } from '@/store';
+import { store, useAppSelector } from '@/store';
 import { formatCents } from '@/utils/moneyUtils';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { ActionTitle } from '@apps/runway/components/ActionSection';
 import EffectPreview from '@apps/runway/components/EffectPreview';
-import { HORIZON_WORDS, PAY_SHARE_WORDS } from '@apps/runway/constants';
+import {
+  HORIZON_WORDS,
+  PAY_SHARE_WORDS,
+  SET_AMOUNTS_WORDS,
+} from '@apps/runway/constants';
+import CoverFromSheet from '@apps/runway/components/CoverFromSheet';
 import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
 import { changeItem } from '@apps/runway/store/actions/itemActions';
-import type {
-  ItemShortsReading,
-  PreviewChange,
+import {
+  previewItemShorts,
+  type ItemShortsReading,
+  type PreviewChange,
 } from '@apps/runway/store/selectors/previewSelectors';
 import {
+  selectBillProgress,
+  selectDraftHeldByItem,
   selectHorizonItems,
   selectHorizonVersionId,
+  selectRefillWaitingIds,
+  selectSettledKey,
+  selectStance,
 } from '@apps/runway/store/selectors/runwaySelectors';
 import type { HorizonSealed } from '@apps/runway/types';
 import { UNDO_WINDOW_MS } from '@/lib/undo';
@@ -29,7 +40,12 @@ interface TakeFromPaysViewProps {
   itemId: string;
   horizon: HorizonSealed;
   today: number;
+  /** What the item is short now, offered to be covered from money already held. */
+  shortCents?: number | null;
   onBack: () => void;
+  onClose: () => void;
+  /** Filled with the cover view's guarded close while it is open, for the sheet's own close. */
+  closeRef?: RefObject<(() => void) | null>;
 }
 
 /** The view a Horizon item's sheet swaps in to take the rest from the person's pays: what that moves on each pay comes first, then the choice. */
@@ -37,12 +53,16 @@ function TakeFromPaysView({
   itemId,
   horizon,
   today,
+  shortCents = null,
   onBack,
+  onClose,
+  closeRef,
 }: TakeFromPaysViewProps) {
   const { user } = useAuth();
   const { addToast } = useToast();
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [covering, setCovering] = useState<number | null>(null);
   const changeJson = JSON.stringify({
     kind: 'version',
     version: {
@@ -54,6 +74,26 @@ function TakeFromPaysView({
       payload: { ...horizon, rest: { kind: 'pays' } },
     },
   } satisfies PreviewChange);
+
+  // False when no coming pay asks anything for it, so taking from pays would move nothing.
+  const canTake = useAppSelector(
+    (state) =>
+      previewItemShorts(
+        {
+          items: state.runway.items,
+          versions: state.runway.versions,
+          openDays: state.runway.days,
+          stance: selectStance(state),
+          today,
+          heldByItem: selectDraftHeldByItem(state),
+          waitingIds: selectRefillWaitingIds(state),
+          settledKey: selectSettledKey(state),
+          billProgress: selectBillProgress(state),
+        },
+        JSON.parse(changeJson) as PreviewChange,
+        itemId,
+      ).askedCents > 0,
+  );
 
   const getLive = () =>
     selectHorizonItems(store.getState(), today).find(
@@ -155,15 +195,43 @@ function TakeFromPaysView({
     [itemId],
   );
 
+  if (covering !== null) {
+    return (
+      <CoverFromSheet
+        host={{ onClose, closeRef }}
+        target={{ id: itemId, name: horizon.name, cents: covering }}
+        onClose={() => setCovering(null)}
+        onCovered={onBack}
+      />
+    );
+  }
+
   return (
     <div className='flex flex-1 flex-col gap-3 [&_.form-footer]:mt-auto'>
       <BackLink onBack={onBack} />
       <ActionTitle>{HORIZON_WORDS.takeFromPaysTitle}</ActionTitle>
-      <EffectPreview
-        changeJson={changeJson}
-        emptyText={HORIZON_WORDS.effectNone}
-        shortNote={shortNote}
-      />
+      {canTake ? (
+        <EffectPreview
+          changeJson={changeJson}
+          emptyText={HORIZON_WORDS.effectNone}
+          shortNote={shortNote}
+        />
+      ) : (
+        <p className='text-muted-foreground text-sm'>
+          {HORIZON_WORDS.takeFromPaysNone}
+        </p>
+      )}
+      {shortCents !== null && shortCents > 0 && (
+        <Button
+          type='button'
+          variant='tertiary'
+          className='min-h-10 w-full'
+          disabled={isSaving}
+          onClick={() => setCovering(shortCents)}
+        >
+          {SET_AMOUNTS_WORDS.fromNow}
+        </Button>
+      )}
       <ModalFooterActions
         note={error}
         cancelAction={
@@ -177,14 +245,16 @@ function TakeFromPaysView({
           </Button>
         }
         rightActions={
-          <Button
-            type='button'
-            loading={isSaving}
-            disabled={isSaving}
-            onClick={() => void save()}
-          >
-            {HORIZON_WORDS.takeFromPaysConfirm}
-          </Button>
+          canTake && (
+            <Button
+              type='button'
+              loading={isSaving}
+              disabled={isSaving}
+              onClick={() => void save()}
+            >
+              {HORIZON_WORDS.takeFromPaysConfirm}
+            </Button>
+          )
         }
       />
     </div>

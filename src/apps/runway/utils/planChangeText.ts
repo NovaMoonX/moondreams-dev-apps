@@ -39,26 +39,6 @@ export const getChangeFigure = (version: OpenVersion): Figure | null => {
   return null;
 };
 
-/** A change with no figure in it: "Rent stops", "Gym returns", "Groceries changes". */
-export function describePlanChangeShort(change: PlanChange): string {
-  const name = change.after.payload.name;
-  if (change.what === 'stop') return PLAN_CHANGE_WORDS.stops(name);
-  if (change.what === 'start') return PLAN_CHANGE_WORDS.starts(name);
-  if (change.isReturn) return PLAN_CHANGE_WORDS.returns(name);
-  const after = getChangeFigure(change.after);
-  const before = getChangeFigure(change.before);
-  return after?.isZero && !before?.isZero
-    ? PLAN_CHANGE_WORDS.stops(name)
-    : PLAN_CHANGE_WORDS.changes(name);
-}
-
-/** Up to three short changes joined with a dot, then "and N more". */
-export function describePlanChanges(changes: readonly PlanChange[]): string {
-  const shown = changes.slice(0, 3).map(describePlanChangeShort).join(' · ');
-  const rest = changes.length - 3;
-  return rest > 0 ? `${shown} ${PLAN_CHANGE_WORDS.more(rest)}` : shown;
-}
-
 /** What a day's agenda says a change does: "Eating out goes to $40", "Gym stops", "Phone fund starts". Carries amounts, so it is drawn masked. */
 export function describePlanChangeGoes(change: PlanChange): string {
   const name = change.after.payload.name;

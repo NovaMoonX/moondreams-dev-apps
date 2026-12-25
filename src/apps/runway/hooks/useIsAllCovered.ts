@@ -1,3 +1,5 @@
+import { useBillShorts } from '@apps/runway/hooks/useBillShorts';
+import { useDueBillEntries } from '@apps/runway/hooks/useDueBillEntries';
 import { useSkippedPicks } from '@apps/runway/hooks/useSkippedPicks';
 import type { Lookahead } from '@apps/runway/engine/lookahead';
 import { selectBalances } from '@apps/runway/store/selectors/billCoverSelectors';
@@ -25,6 +27,11 @@ export function useIsAllCovered(today: DateOnly, lookahead: Lookahead | null) {
       (day) => day.on <= today && day.status !== 'notArrived',
     ),
   );
+  const billShorts = useBillShorts(
+    today,
+    lookahead,
+    useDueBillEntries(lookahead, today),
+  );
   const confirmedEver = useAppSelector(selectConfirmedEver);
   const envelopes = useAppSelector((state) => selectEnvelopes(state, today));
   const balances = useAppSelector(selectBalances);
@@ -35,6 +42,7 @@ export function useIsAllCovered(today: DateOnly, lookahead: Lookahead | null) {
       confirmedEver === 'yes' &&
       !isPayWaiting &&
       skipped.length === 0 &&
+      billShorts.length === 0 &&
       isPlanCovered(lookahead) &&
       isEveryEnvelopeFunded(
         envelopes.map(({ item, version }) => ({

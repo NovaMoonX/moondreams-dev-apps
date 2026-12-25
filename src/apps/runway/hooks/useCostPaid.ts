@@ -4,6 +4,12 @@ import { useActionModal, useToast } from '@moondreamsdev/dreamer-ui/hooks';
 
 import { useAuth } from '@/hooks/useAuth';
 import { store, useAppSelector } from '@/store';
+import {
+  describePaidEffect,
+  getLeftOverText,
+  isLeftOver,
+} from '@apps/runway/utils/billFill';
+import { readCostEffect } from '@apps/runway/utils/paidPreview';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { formatCents } from '@/utils/moneyUtils';
 import {
@@ -32,7 +38,10 @@ import {
   type WrittenCostPaid,
 } from '@apps/runway/store/actions/horizonActions';
 import { removePurchaseOfCost } from '@apps/runway/store/actions/purchaseActions';
-import { selectBalances } from '@apps/runway/store/selectors/billCoverSelectors';
+import {
+  selectBalances,
+  selectSpokenFree,
+} from '@apps/runway/store/selectors/billCoverSelectors';
 import {
   selectAllHorizonItems,
   isGoalCovering,
@@ -254,7 +263,28 @@ export function useCostPaid({
     return done.value;
   };
 
-  const announce = (written: WrittenCostPaid) => {
+  /** What paying `total` with `fromFreeCents` of it from Free to Spend does there; read before the write. */
+  const getFreeEffect = (total: Cents, fromFreeCents: Cents) => {
+    const goal = getGoalPart(total, fromFreeCents);
+    return readCostEffect(store.getState(), todayAsUtcDate(), itemId, {
+      costId: cost.id,
+      dueOn: payment?.dueOn ?? todayAsUtcDate(),
+      amountCents: total,
+      paidOn: todayAsUtcDate(),
+      fromFreeCents,
+      mark,
+      purchaseId: null,
+      fromGoalCents: goal?.cents ?? 0,
+      goalId: goal?.goalId ?? null,
+      isPart: false,
+      closesParts: false,
+    });
+  };
+
+  const announce = (
+    written: WrittenCostPaid,
+    effect: ReturnType<typeof readCostEffect>,
+  ) => {
     const fromItemCents = written.amountCents - written.fromFreeCents;
     addToast({
       title: mask(
@@ -269,9 +299,12 @@ export function useCostPaid({
             : COST_PAID_WORDS.marked(cost.name),
       ),
       description:
-        written.fromFreeCents > 0
-          ? mask(COST_PAID_WORDS.fromFree(formatCents(written.fromFreeCents)))
-          : undefined,
+        mask(
+          describePaidEffect(effect, formatCents, {
+            isDone: true,
+            isHidden,
+          }).join(', and '),
+        ) || undefined,
       type: 'success',
       duration: UNDO_WINDOW_MS,
       action: {
@@ -295,24 +328,33 @@ export function useCostPaid({
         getHeldNow(itemId),
         mark,
       );
-    if (!isAsked || fromFreeCents === 0 || fromFreeCents === askedCents) {
+    if (
+      !isAsked ||
+      fromFreeCents === 0 ||
+      fromFreeCents === askedCents ||
+      selectSpokenFree(store.getState()) === null
+    ) {
       return fromFreeCents;
     }
     if (isBusyRef.current) return null;
     isBusyRef.current = true;
+    const message = COST_PAID_WORDS.confirmMark(
+      cost.name,
+      formatCents(total),
+      fromGoalCents > 0 && fromItemCents === 0 ? '' : itemName,
+      fromGoalCents + fromItemCents > 0 || isHidden
+        ? formatCents(fromGoalCents + fromItemCents)
+        : null,
+      formatCents(fromFreeCents),
+      fromGoalCents > 0 ? (goalNow?.goalName ?? null) : null,
+    );
+    const effect = getFreeEffect(total, fromFreeCents);
     const isConfirmed = await confirm({
       title: COST_PAID_WORDS.confirmTitle(cost.name),
       message: mask(
-        COST_PAID_WORDS.confirmMark(
-          cost.name,
-          formatCents(total),
-          fromGoalCents > 0 && fromItemCents === 0 ? '' : itemName,
-          fromGoalCents + fromItemCents > 0 || isHidden
-            ? formatCents(fromGoalCents + fromItemCents)
-            : null,
-          formatCents(fromFreeCents),
-          fromGoalCents > 0 ? (goalNow?.goalName ?? null) : null,
-        ),
+        isLeftOver(effect, isHidden)
+          ? `${getLeftOverText(message.replace(/\.$/, ''), effect, formatCents)}.`
+          : message,
       ),
       confirmText: CHECKLIST_WORDS.markPaid,
     }).finally(() => {
@@ -341,6 +383,7 @@ export function useCostPaid({
     const total = amountCents ?? payment.totalCents;
     const fromFreeCents = await settleFrom(total, amountCents === undefined);
     if (fromFreeCents === null) return false;
+    const effect = getFreeEffect(total, fromFreeCents);
     const done = await run(async (uid) => {
       const encryption = await getRunwayEncryption(uid);
       return inTurn(() =>
@@ -367,7 +410,7 @@ export function useCostPaid({
       });
       return true;
     }
-    announce(done.value);
+    announce(done.value, effect);
     return true;
   };
 
@@ -426,6 +469,15 @@ export function useCostPaid({
           heldMostCents: cost.isOutside
             ? 0
             : getHeldNow(itemId) + (getGoalNow(itemId)?.heldCents ?? 0),
+          getEffect: (amountCents) => {
+            const { fromFreeCents } = settleCostPaidWithGoal(
+              amountCents,
+              getGoalNow(itemId)?.heldCents ?? 0,
+              getHeldNow(itemId),
+              mark,
+            );
+            return getFreeEffect(amountCents, fromFreeCents);
+          },
           getHeldCents: (amountCents) =>
             cost.isOutside
               ? amountCents
@@ -439,6 +491,7 @@ export function useCostPaid({
         };
 
   return {
+    getFreeEffect,
     isReady: isLedgerReady && payment !== null,
     isPaid: payment?.paid != null,
     needsAmount,

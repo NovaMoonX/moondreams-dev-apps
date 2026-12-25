@@ -22,6 +22,7 @@ import {
   NEW_PLAN_HOME_SECTIONS,
   readHomeSections,
 } from '@apps/runway/utils/homeSections';
+import { withPaydayStep } from '@apps/runway/utils/paydaySteps';
 import type {
   CardMoveRecord,
   ClosedCard,
@@ -102,6 +103,7 @@ export async function ensurePlan(uid: string, encryption: RunwayEncryption) {
       // A plan made now never had the old places, so it isn't told they moved.
       closedCards: [{ id: 'settingsMoved', closedAt: Date.now() }],
       seenHomeSections: [],
+      paydaySteps: null,
     } satisfies PlanSealedFields,
     encryption,
   );
@@ -191,6 +193,7 @@ export async function setNotify(
         setup: current.setup ?? null,
         closedCards: current.closedCards ?? null,
         seenHomeSections: current.seenHomeSections ?? null,
+        paydaySteps: current.paydaySteps ?? null,
       } satisfies PlanSealedFields,
       encryption,
     );
@@ -219,6 +222,7 @@ export type SealedPatch = Partial<
     | 'setup'
     | 'closedCards'
     | 'seenHomeSections'
+    | 'paydaySteps'
   >
 >;
 
@@ -257,6 +261,7 @@ export async function sealPlanFields(
       setup: current.setup ?? null,
       closedCards: current.closedCards ?? null,
       seenHomeSections: current.seenHomeSections ?? null,
+      paydaySteps: current.paydaySteps ?? null,
       ...patch,
     } satisfies PlanSealedFields,
     encryption,
@@ -357,6 +362,29 @@ export async function setClosedCards(
   );
 }
 
+/** Records the step reached for each income day, never moving one back. */
+export async function savePaydayStep(
+  uid: string,
+  encryption: RunwayEncryption,
+  dayKeys: readonly string[],
+  step: number,
+) {
+  // Unstamped: no figure is worked out from it.
+  await patchSealedFields(
+    uid,
+    encryption,
+    (current) => ({
+      paydaySteps: withPaydayStep(
+        current.paydaySteps ?? [],
+        dayKeys,
+        step,
+        Date.now(),
+      ),
+    }),
+    false,
+  );
+}
+
 /** Adds to the Home sections whose content the person has been shown. */
 export async function markHomeSectionsSeen(
   uid: string,
@@ -428,6 +456,7 @@ export async function dismissHorizonNudge(
         setup: current.setup ?? null,
         closedCards: current.closedCards ?? null,
         seenHomeSections: current.seenHomeSections ?? null,
+        paydaySteps: current.paydaySteps ?? null,
       } satisfies PlanSealedFields,
       encryption,
     );

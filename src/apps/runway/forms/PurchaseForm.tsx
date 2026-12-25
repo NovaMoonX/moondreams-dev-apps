@@ -126,7 +126,10 @@ import {
   editPurchase,
 } from '@apps/runway/store/actions/purchaseActions';
 import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
-import { selectBalances } from '@apps/runway/store/selectors/billCoverSelectors';
+import {
+  selectBalances,
+  selectSpokenFree,
+} from '@apps/runway/store/selectors/billCoverSelectors';
 import { getSpilledLines } from '@apps/runway/store/selectors/spillSelectors';
 import { unspill } from '@apps/runway/engine/spill';
 import {
@@ -1381,7 +1384,7 @@ function PurchaseFormBody({
             ),
           ),
           description:
-            fromFreeCents > 0
+            fromFreeCents > 0 && selectSpokenFree(store.getState()) !== null
               ? mask(PURCHASE_COST_WORDS.addedFree(formatCents(fromFreeCents)))
               : undefined,
           type: 'success',

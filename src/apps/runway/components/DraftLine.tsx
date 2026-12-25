@@ -1,8 +1,15 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { ArrowUpToLine, CalendarDays, Hourglass, Undo2 } from 'lucide-react';
+import {
+  ArrowUpToLine,
+  CalendarDays,
+  Hourglass,
+  Info,
+  Undo2,
+} from 'lucide-react';
 
 import ActionGroup from '@/components/ActionGroup';
 import ActionRow from '@/components/ActionRow';
+import { join } from '@moondreamsdev/dreamer-ui/utils';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { useAppSelector } from '@/store';
 import { formatDateOrdinalUTC, formatNearDayUTC } from '@/utils/formatUtils';
@@ -22,6 +29,7 @@ import {
   HORIZON_WORDS,
   ITEM_SHEET_R2_WORDS,
   ITEM_SHEET_WORDS,
+  LINE_NOTE_WORDS,
   NEEDS_LOOK_WORDS,
   PAY_SHARE_WORDS,
   PRIORITY_LABELS,
@@ -29,6 +37,12 @@ import {
 } from '@apps/runway/constants';
 import { BillSheet } from '@apps/runway/components/BillRow';
 import { resolveCurrentOrNext } from '@apps/runway/engine/resolve';
+import { DAY_MS } from '@apps/runway/engine/dates';
+import {
+  canTopUp,
+  getShownNote,
+  isShortWarned,
+} from '@apps/runway/utils/paydaySteps';
 import {
   selectBillPayments,
   selectStance,
@@ -72,6 +86,7 @@ interface DraftLineProps {
   onResetShare?: (line: DraftLineData) => void;
   /** The shortfall is one of the plan's things to fix, so it wears the warning; any other short line stays neutral. */
   isWarning?: boolean;
+  dayLeftCents: number;
   /** Set where the day opens the line's sheet itself (a door from the footer). */
   isOpen?: boolean;
   onOpenChange?: (isOpen: boolean) => void;
@@ -96,6 +111,7 @@ function DraftLine({
   isDayOnly = false,
   onResetShare,
   isWarning = false,
+  dayLeftCents,
   isOpen: isOpenProp,
   onOpenChange,
   onOpenFunds,
@@ -171,35 +187,83 @@ function DraftLine({
     return `${formatCentsShort(line.cents)} of ${formatCentsShort(totalCents)} · due\u00a0${due}`;
   };
   const billShareShort = getBillShareShort();
+  const getHeldText = () =>
+    heldCents > 0
+      ? ITEM_SHEET_R2_WORDS.heldDetail(formatCentsShort(heldCents))
+      : CHECKLIST_R3_WORDS.shortChoose(formatCentsShort(line.shortBy));
+  const getPlainDetail = () => {
+    if (line.cost)
+      return getCostDetail(
+        itemName,
+        line.repaysFree
+          ? HORIZON_WORDS.lineBack
+          : HORIZON_WORDS.lineDue(formatDateOrdinalUTC(line.cost.dueOn)),
+      );
+    if (isDayOnly) return PAY_SHARE_WORDS.changedFor;
+    return billShareShort ?? reason;
+  };
   const getDetail = () => {
     if (isHidden && (state === 'held' || shortText))
       return { text: NEEDS_LOOK_WORDS.short, isStrong: false };
-    if (state === 'held')
+    if (state === 'held') return { text: getHeldText(), isStrong: true };
+    if (shortText) return { text: shortText, isStrong: isWarning };
+    return { text: getPlainDetail(), isStrong: false };
+  };
+  const isWarned = isShortWarned(line);
+  // What it got of what it wanted, where the plan's own reason would only say the money ran out.
+  const shortShare =
+    isShort && !line.bill && !line.cost && !isDayOnly && state !== 'held'
+      ? LINE_NOTE_WORDS.ofTotal(
+          formatCentsShort(line.cents),
+          formatCentsShort(line.cents + line.shortBy),
+        )
+      : null;
+  const detail =
+    !isWarned && shortShare !== null
+      ? { text: shortShare, isStrong: false }
+      : getDetail();
+  const note = getShownNote(line, today, isWarning);
+  const getNoteText = () => {
+    if (note === null) return null;
+    if (note === 'short') {
+      if (isHidden) return NEEDS_LOOK_WORDS.short;
+      if (state === 'held') return getHeldText();
+      return shortText ?? NEEDS_LOOK_WORDS.short;
+    }
+    if (!line.bill) return null;
+    const { setAsideCents = 0, totalCents, dueOn } = line.bill;
+    if (note === 'completes') {
+      return LINE_NOTE_WORDS.completes(
+        formatNearDayUTC(dueOn, today, formatDateOrdinalUTC),
+      );
+    }
+    return LINE_NOTE_WORDS.dueSoon(
+      Math.round((dueOn - today) / DAY_MS),
+      setAsideCents + line.cents >= totalCents,
+    );
+  };
+  const noteText = getNoteText();
+  // The strip under the row states the fact, so the row's own line says something else.
+  const getRowDetail = () => {
+    if (noteText === null) return detail;
+    if (line.bill && !isDayOnly) {
       return {
         text:
-          heldCents > 0
-            ? ITEM_SHEET_R2_WORDS.heldDetail(formatCentsShort(heldCents))
-            : CHECKLIST_R3_WORDS.shortChoose(formatCentsShort(line.shortBy)),
-        isStrong: true,
-      };
-    if (shortText) return { text: shortText, isStrong: isWarning };
-    if (line.cost)
-      return {
-        text: getCostDetail(
-          itemName,
-          line.repaysFree
-            ? HORIZON_WORDS.lineBack
-            : HORIZON_WORDS.lineDue(formatDateOrdinalUTC(line.cost.dueOn)),
-        ),
+          line.cents === line.bill.totalCents
+            ? null
+            : LINE_NOTE_WORDS.ofTotal(
+                formatCentsShort(line.cents),
+                formatCentsShort(line.bill.totalCents),
+              ),
         isStrong: false,
       };
-    if (isDayOnly) return { text: PAY_SHARE_WORDS.changedFor, isStrong: false };
-    return { text: billShareShort ?? reason, isStrong: false };
+    }
+    return { text: shortShare ?? getPlainDetail(), isStrong: false };
   };
-  const detail = getDetail();
+  const rowDetail = getRowDetail();
   const amount = formatCents(line.cents);
   const helpLines = [
-    pairingShort || billShareShort ? reason : null,
+    pairingShort || shortText || billShareShort ? reason : null,
     pairingNote,
     line.bill?.ranged
       ? describeRange(
@@ -246,14 +310,17 @@ function DraftLine({
             },
           ]
         : [];
+  const offered = canTopUp(line, dayLeftCents)
+    ? choices
+    : choices.filter(({ choice }) => choice !== 'topUp');
   const canUndo =
     Boolean(onUndoChoice) && (state === 'toppedUp' || state === 'leftShort');
   const canResetShare =
     Boolean(onResetShare) && isDayOnly && line.bill !== null;
   const extra =
-    choices.length > 0 || canUndo || canResetShare ? (
+    offered.length > 0 || canUndo || canResetShare ? (
       <ActionGroup caption={ITEM_SHEET_WORDS.lineHeading}>
-        {choices.map(({ choice, label, subtitle, icon }) => (
+        {offered.map(({ choice, label, subtitle, icon }) => (
           <ActionRow
             key={choice}
             isGrouped
@@ -296,7 +363,7 @@ function DraftLine({
           figureLabel: ITEM_SHEET_WORDS.fromThisDay,
           figure: amount,
           factPriority: line.tier,
-          fact: `${PRIORITY_LABELS[line.tier]} · ${isHidden && (pairingShort || shortText) ? NEEDS_LOOK_WORDS.short : (pairingShort ?? billShareShort ?? (isDayOnly ? PAY_SHARE_WORDS.changedFor : reason))}`,
+          fact: `${PRIORITY_LABELS[line.tier]} · ${isHidden && (pairingShort || shortText) ? NEEDS_LOOK_WORDS.short : (pairingShort ?? ([shortText, billShareShort].filter(Boolean).join(' · ') || (isDayOnly ? PAY_SHARE_WORDS.changedFor : reason)))}`,
           help:
             helpLines.length > 0 ? (
               <span className='block space-y-2'>
@@ -334,11 +401,34 @@ function DraftLine({
         logoItemId={line.itemId}
         name={name}
         emoji={emoji}
-        detail={detail.text}
-        isDetailStrong={detail.isStrong && !isHidden}
-        isDetailWarning={isShort && state !== 'held' && !isHidden}
+        detail={rowDetail.text}
+        isDetailStrong={rowDetail.isStrong && !isHidden}
+        isDetailWarning={
+          noteText === null &&
+          isShort &&
+          isWarned &&
+          state !== 'held' &&
+          !isHidden
+        }
         figure={amount}
-        ariaLabel={`${name}: ${PRIORITY_LABELS[line.tier]}, ${amount}. ${detail.text}`}
+        ariaLabel={`${name}: ${PRIORITY_LABELS[line.tier]}, ${amount}. ${[rowDetail.text, noteText].filter(Boolean).join('. ')}`}
+        footnote={
+          noteText === null ? undefined : (
+            <p
+              className={join(
+                'mx-3 mb-3 flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm max-[359px]:mx-2 max-[359px]:px-2',
+                note === 'short'
+                  ? 'bg-(--runway-warning-soft) text-(--runway-warning-ink)'
+                  : 'bg-accent text-accent-foreground',
+              )}
+            >
+              <Info className='size-4 shrink-0' aria-hidden='true' />
+              <span className='min-w-0'>
+                <MaskedText>{noteText}</MaskedText>
+              </span>
+            </p>
+          )
+        }
         onOpen={kind === null && !line.cost ? undefined : () => setIsOpen(true)}
       />
       {isOpen && line.cost && (

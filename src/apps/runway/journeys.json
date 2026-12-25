@@ -20,16 +20,14 @@
           "screen": "IncomeDayScreen"
         },
         {
-          "say": "Check your bank. One tap if it is all there.",
+          "say": "Check your bank. One tap if it is all there; a pay that varies asks how much came in.",
           "tap": "All of it is here",
-          "planned": "Step 1: your pay",
-          "issue": 1577
+          "screen": "PaydayWalk"
         },
         {
           "say": "From here it is the same as payday: today's to-dos, then what's coming up.",
           "tap": null,
-          "planned": "Step 2: today",
-          "issue": 1577
+          "screen": "PaydayWalk"
         }
       ]
     },
@@ -46,33 +44,29 @@
           "screen": "HomeScreen"
         },
         {
-          "say": "The plan for this pay. Essentials open by themselves because car insurance has a note: it is due Jan 5, and this pay finishes setting it aside.",
+          "say": "The plan for this pay. A group with a note opens by itself, here because car insurance is due Jan 5 and this pay finishes setting it aside.",
           "tap": "Go through it",
           "screen": "IncomeDayScreen"
         },
         {
           "say": "Three short steps, named at the top. First, the pay itself.",
           "tap": "All of it is here",
-          "planned": "Step 1: your pay",
-          "issue": 1577
+          "screen": "PaydayWalk"
         },
         {
           "say": "Step 2 is only what to do today. Tick what you have done. Anything left stays on Home.",
           "tap": "Tick the car insurance",
-          "planned": "Step 2: today",
-          "issue": 1577
+          "screen": "PaydayWalk"
         },
         {
           "say": "Car insurance is ticked. Moving savings can wait, and Home will keep a card for it.",
           "tap": "Next: coming up",
-          "planned": "Step 2: today",
-          "issue": 1577
+          "screen": "PaydayWalk"
         },
         {
           "say": "Step 3 is a short list of what this money is set aside for. Nothing to tick: each one stays on Home until it is paid or its day passes.",
           "tap": "Done",
-          "planned": "Step 3: coming up",
-          "issue": 1577
+          "screen": "PaydayWalk"
         },
         {
           "say": "Back on the pay, which now leads with what is still to do and what is coming up. Where it went is folded below.",
@@ -116,20 +110,17 @@
         {
           "say": "What is already covered, what needs money before the next pay, and where it could come from. Nothing is picked for you.",
           "tap": "Free to Spend",
-          "planned": "Without this pay",
-          "issue": 1583
+          "screen": "NotArrivedView"
         },
         {
           "say": "Free to Spend covers most of it. Pick where the rest comes from.",
           "tap": "Emergency fund",
-          "planned": "Without this pay",
-          "issue": 1583
+          "screen": "NotArrivedView"
         },
         {
           "say": "Covered. The note under it says how February's rent catches up.",
           "tap": "Plan around it",
-          "planned": "Without this pay",
-          "issue": 1583
+          "screen": "NotArrivedView"
         },
         {
           "say": "Home says you are covered until Jan 16.",
@@ -266,21 +257,19 @@
           "screen": "ChangeSheetView"
         },
         {
-          "say": "Two bills are short, named with amounts. Savings and the fun stuff pause. You pick how to cover the rest.",
-          "tap": "Free to Spend",
-          "planned": "Not enough for a bill",
-          "issue": 1582
+          "say": "Home says which bill is short and by how much, and offers to cover it.",
+          "tap": "The short bill",
+          "screen": "HomeCards"
         },
         {
           "say": "Free to Spend covers it.",
-          "tap": "Apply",
-          "planned": "Not enough for a bill",
-          "issue": 1582
+          "tap": "Cover it",
+          "screen": "HomeCardSheets"
         },
         {
-          "say": "Every bill is covered this pay.",
+          "say": "The warning is gone from Home, with an Undo.",
           "tap": null,
-          "screen": "IncomeDayScreen"
+          "screen": "HomeCards"
         }
       ]
     },
@@ -315,13 +304,13 @@
           "say": "Wants are picked first, just this once. The last $30 is yours to pick, or set the amounts yourself.",
           "tap": "Free to Spend",
           "planned": "Cover an event",
-          "issue": 1582
+          "issue": 1584
         },
         {
           "say": "Covered.",
           "tap": "Cover it",
           "planned": "Cover an event",
-          "issue": 1582
+          "issue": 1584
         },
         {
           "say": "Moving reads covered, and the dots and the Home card are gone.",
@@ -439,39 +428,34 @@
           "screen": "ChangeSheetView"
         },
         {
-          "say": "$60 to cover. Pick whole places, or set the amounts yourself.",
+          "say": "Home says the bill is $60 short. Open it to pick whole places, or set the amounts yourself.",
           "tap": "Set the amounts yourself",
-          "planned": "Not enough for a bill",
-          "issue": 1582
+          "screen": "CoverFromSheet"
         },
         {
           "say": "One slider for each place. Tap an amount to type it. Free to Spend: $40.",
           "tap": "Free to Spend amount",
-          "planned": "Set the amounts",
-          "issue": 1582
+          "screen": "SetAmountsView"
         },
         {
           "say": "Emergency fund: $20.",
           "tap": "Emergency fund amount",
-          "planned": "Set the amounts",
-          "issue": 1582
+          "screen": "SetAmountsView"
         },
         {
           "say": "All $60 is found.",
           "tap": "Use these amounts",
-          "planned": "Set the amounts",
-          "issue": 1582
+          "screen": "SetAmountsView"
         },
         {
-          "say": "Your amounts show on the page, with a way to change them.",
-          "tap": "Apply",
-          "planned": "Not enough for a bill",
-          "issue": 1582
+          "say": "Your amounts show on the sheet, with a way to change them.",
+          "tap": "Cover it",
+          "screen": "CoverFromSheet"
         },
         {
-          "say": "Every bill is covered this pay.",
+          "say": "The warning is gone from Home, with an Undo.",
           "tap": null,
-          "screen": "IncomeDayScreen"
+          "screen": "HomeCards"
         }
       ]
     },
@@ -495,54 +479,48 @@
         {
           "say": "Less came in than planned.",
           "tap": "A different amount came in",
-          "planned": "Step 1: your pay",
-          "issue": 1577
+          "screen": "PaydayWalk"
         },
         {
           "say": "Type what came in.",
           "tap": "What came in",
-          "screen": "ConfirmSheet"
+          "screen": "PaydayWalk"
         },
         {
           "say": "Continue.",
           "tap": "Continue",
-          "screen": "ConfirmSheet"
+          "screen": "PaydayWalk"
         },
         {
           "say": "Fun money is picked for you. To split it yourself, open Set the amounts yourself.",
           "tap": "Set the amounts yourself",
-          "planned": "A lighter pay",
+          "screen": "LightPaySheet",
           "issue": 1577
         },
         {
           "say": "One slider for each Want and Free to Spend, starting from the suggestion. Tap an amount to type it. Fun money: $20.",
           "tap": "Fun money amount",
-          "planned": "Set the amounts",
-          "issue": 1582
+          "screen": "SetAmountsView"
         },
         {
           "say": "Dining: $13.",
           "tap": "Dining amount",
-          "planned": "Set the amounts",
-          "issue": 1582
+          "screen": "SetAmountsView"
         },
         {
           "say": "$7 to go. Streaming covers it.",
           "tap": "Streaming amount",
-          "planned": "Set the amounts",
-          "issue": 1582
+          "screen": "SetAmountsView"
         },
         {
           "say": "All $40 is found. Back to the suggested amounts is one tap if you change your mind.",
           "tap": "Use these amounts",
-          "planned": "Set the amounts",
-          "issue": 1582
+          "screen": "SetAmountsView"
         },
         {
           "say": "Then today's to-dos and what's coming up, the same as any payday.",
           "tap": null,
-          "planned": "Step 2: today",
-          "issue": 1577
+          "screen": "PaydayWalk"
         }
       ]
     },
@@ -945,36 +923,34 @@
         {
           "say": "Less came in than planned.",
           "tap": "A different amount came in",
-          "planned": "Step 1: your pay",
-          "issue": 1577
+          "screen": "PaydayWalk"
         },
         {
           "say": "Type what came in.",
           "tap": "What came in",
-          "screen": "ConfirmSheet"
+          "screen": "PaydayWalk"
         },
         {
           "say": "Continue.",
           "tap": "Continue",
-          "screen": "ConfirmSheet"
+          "screen": "PaydayWalk"
         },
         {
           "say": "Fun money is picked for you, with its before and after. Everything else is your call.",
           "tap": "Dining",
-          "planned": "A lighter pay",
+          "screen": "LightPaySheet",
           "issue": 1577
         },
         {
           "say": "Now Fun money and Dining share the $40.",
           "tap": "Use this",
-          "planned": "A lighter pay",
+          "screen": "LightPaySheet",
           "issue": 1577
         },
         {
           "say": "Then today's to-dos and what's coming up, the same as any payday.",
           "tap": null,
-          "planned": "Step 2: today",
-          "issue": 1577
+          "screen": "PaydayWalk"
         }
       ]
     },
@@ -1258,26 +1234,24 @@
         {
           "say": "The bank says $2,100. No typing.",
           "tap": "Continue",
-          "planned": "Step 1: your pay",
-          "issue": 1577
+          "screen": "PaydayWalk"
         },
         {
           "say": "Fun money is picked for you. Everything else is your call.",
           "tap": "Dining",
-          "planned": "A lighter pay",
+          "screen": "LightPaySheet",
           "issue": 1577
         },
         {
           "say": "Fun money and Dining share it.",
           "tap": "Use this",
-          "planned": "A lighter pay",
+          "screen": "LightPaySheet",
           "issue": 1577
         },
         {
           "say": "Then today's to-dos and what's coming up.",
           "tap": null,
-          "planned": "Step 2: today",
-          "issue": 1577
+          "screen": "PaydayWalk"
         }
       ]
     },

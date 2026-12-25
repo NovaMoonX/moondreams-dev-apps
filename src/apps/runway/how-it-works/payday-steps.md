@@ -1,16 +1,14 @@
 # Payday in three short steps
 
-Coming with [#1577](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1577), with Home's payday cards in [#1576](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1576) and [#1574](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1574); not built yet. Today you confirm the money on the pay's page and tick a checklist.
-
 The pay's page shows the plan for this pay by priority, with one button: "Go through it · 3 short steps". The steps are named at the top.
 
 ## 1. Your pay
 
-"Your pay: $2,140", from Acme. Choose "All $2,140 is here" or "A different amount came in", which asks how much. Less than planned leads to the light pay choices (see [setting the amounts](setting-the-amounts.md)). At Link the amount comes from your bank.
+"Your pay: $2,140", from Acme. Choose "All $2,140 is here" or "A different amount came in", which asks how much. Less than planned leads to the light pay choices (see [setting the amounts](setting-the-amounts.md)). When two pays land on one day and only one has come, "Not here yet" goes on with the one that has. A pay that varies names no figure until you type it, and offers "Not here yet", which records nothing. At Link the amount comes from your bank.
 
 ## 2. Today
 
-Only what needs doing today, each with a tick: pay the car insurance ($142, due Jan 5), move $380 to savings. Skip any of them. Whatever is not ticked waits on Home as a card until it is done.
+If there is nothing to do today, the walk goes straight on to step 3 (Back still shows step 2). Only what needs doing today, each with a tick: pay the car insurance ($142, due Jan 5), move $380 to savings. Skip any of them. Whatever is not ticked waits on Home as a card until it is done.
 
 ## 3. Coming up
 

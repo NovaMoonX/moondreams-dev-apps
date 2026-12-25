@@ -68,6 +68,7 @@ export function LineAmountList({
 interface LineAmountViewProps {
   name: string;
   value: string;
+  emptyText?: string;
   onChange: (text: string) => void;
   onBack: () => void;
   /** What the line was before this sheet changed it. */
@@ -89,6 +90,7 @@ interface LineAmountViewProps {
 export function LineAmountView({
   name,
   value,
+  emptyText,
   onChange,
   onBack,
   plannedCents,
@@ -105,6 +107,7 @@ export function LineAmountView({
       <AmountHero
         label={`${name} amount`}
         value={value}
+        emptyText={emptyText}
         onChange={onChange}
         disabled={isDisabled}
         suffix={
@@ -148,6 +151,7 @@ export interface LineAmountField {
   emoji: string | null;
   /** What the person typed, or the planned amount while untouched. */
   value: string;
+  placeholder?: string;
   plannedCents: number;
   isChanged: boolean;
   /** Why it changed, asked only once it differs. */
@@ -207,6 +211,7 @@ export function LineAmountEditList({
                 className='h-10 text-base!'
                 ariaLabel={CONFIRM_FLOW_WORDS.amountOf(item.name)}
                 value={item.value}
+                placeholder={item.placeholder}
                 disabled={isDisabled}
                 onChange={(text) => onChange(item.id, text)}
                 wrapperClassName='w-28 shrink-0'

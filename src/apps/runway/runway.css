@@ -257,3 +257,8 @@ html.runway-theme {
   --default-font-family: 'Inter', ui-sans-serif, system-ui, sans-serif;
   --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
 }
+
+/* Set the amounts can be asked for from inside a sheet, so its page sits level with a drawer and, coming later, above it. */
+html.runway-theme .subview-backdrop:has([data-set-amounts]) {
+  z-index: 100;
+}
