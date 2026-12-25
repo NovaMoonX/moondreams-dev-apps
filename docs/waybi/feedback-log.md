@@ -12,7 +12,7 @@ Help answer: **Yes** when a person could meet the same thing (with its draft in 
 
 | When (ET) | What she saw or said | What changed | Status | Help answer |
 | --------- | -------------------- | ------------ | ------ | ----------- |
-| 10:43 AM | On the map: "the dropdown for the circles in the top left should have a badge to indicate the share level for the user, I.e. "Live"". | The circle button and each circle in its list show what that circle sees of you now, a break, a change not sent yet and a slowed Live included ([#PRNUM](https://github.com/NovaMoonX/moondreams-dev-apps/pull/PRNUM)). | In progress | No |
+| 10:43 AM | On the map: "the dropdown for the circles in the top left should have a badge to indicate the share level for the user, I.e. "Live"". | The circle button and each circle in its list show what that circle sees of you now, a break, a change not sent yet and a slowed Live included ([#1908](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1908)). | In progress | No |
 
 ## Dec 24
 
