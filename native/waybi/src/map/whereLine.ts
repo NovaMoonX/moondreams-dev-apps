@@ -2,7 +2,8 @@
 // The first that applies: at one of the circle's places ("At Home"), moving along a road ("On I-35 · 62 mph", speed on
 // Live only), or near a street or a named spot ("Near 2nd Street", "At Zilker Park"), worded from where the viewer is:
 // "Near you" up close, the town only when it isn't the viewer's, and "· 3.2 mi away" only past 1 mile and not at a
-// place. Names come from the map on the phone first and the server's Geoapify lookup second (src/map/useWhereNames.ts).
+// place. Names come from the map data around the spot at one fixed zoom, so they depend only on the spot
+// (`namesFromTiles` below, src/map/useWhereNames.ts).
 // Pure, with type imports only, so scripts/checkWhereLine.mjs runs it with Node.
 
 import type { Freshness } from '../data/freshness';
@@ -13,10 +14,6 @@ export const NEAR_YOU_M = 322;
 export const SHOW_DISTANCE_M = 1609.344;
 /** Faster than a brisk walk (about 5 mph) counts as moving, even when the Live record doesn't say so. */
 export const WALKING_MPS = 2.2;
-/** Names are kept per square of about 110 m (0.001°), so a person staying put needs one lookup. */
-export const CELL_DEGREES = 0.001;
-/** While someone moves, the server is asked about them at most this often. */
-export const SERVER_MOVING_MS = 30 * 1000;
 /** A road this close to the spot is the one they're on or near. */
 export const ROAD_NEAR_M = 60;
 /** A shop or landmark this close to the spot is where they are. */
@@ -27,7 +24,13 @@ export const TOWN_NEAR_M = 20000;
 export type LatLon = { lat: number; lon: number };
 
 /** What the map or the server could name at a spot; null where nothing was found. */
-export type WhereNames = { road: string | null; spot: string | null; town: string | null };
+export type WhereNames = {
+  road: string | null;
+  spot: string | null;
+  town: string | null;
+  /** The neighborhood or district it's in, for "Near Park Slope" when no street is close (#1801's order). */
+  area?: string | null;
+};
 
 /** A place the circle can see, as `CirclePlace` in src/places/placeModel.ts holds it. */
 export type WherePlace = { name: string; lat: number; lng: number; radiusM: number };
@@ -73,8 +76,6 @@ export function metersBetween(a: LatLon, b: LatLon): number {
 }
 
 /** The square a spot's names are kept under. */
-export const cellKey = ({ lat, lon }: LatLon) =>
-  `${Math.round(lat / CELL_DEGREES)}:${Math.round(lon / CELL_DEGREES)}`;
 
 /** "I 35" as people say it, "I-35"; a list of refs ("US 290;TX 71") gives its first. */
 export function roadRef(ref: string): string {
@@ -135,6 +136,7 @@ export function whereLine(input: WhereInput): string | null {
   if (names === null) return input.waiting ?? 'Finding where they are…';
   if (names.spot) return lead(`At ${names.spot}${townPart}${awayPart}`);
   if (names.road) return lead(`Near ${names.road}${townPart}${awayPart}`);
+  if (names.area) return lead(`Near ${names.area}${townPart}${awayPart}`);
   if (town) return lead(`In ${town}${awayPart}`);
   const plainAway = away !== null ? input.distance(away) : null;
   return plainAway ? lead(`${plainAway} away`) : 'Their spot is on the map';
@@ -262,32 +264,95 @@ export function namesFromFeatures(
   return { road, spot: poi ?? (park ? text(park.properties?.name) : null), town };
 }
 
-/** Whether names from the map are enough, or the server should be asked too. */
-export const needsServer = (names: WhereNames) => names.road === null && names.spot === null;
+// Which map tiles name a spot (src/map/useWhereNames.ts). The names depend only on the spot: they're read from the map
+// data at one fixed zoom and measured in meters, never from what the viewer's map happens to draw at its zoom and size
+// (#1791 read the drawn map, so one spot read "At BP" on one phone and "Near Atlantic Avenue" on another).
 
-/** Fills what the map didn't name with what the server named. */
-export const mergeNames = (map: WhereNames, server: WhereNames | null): WhereNames => ({
-  road: map.road ?? server?.road ?? null,
-  spot: map.spot ?? server?.spot ?? null,
-  town: map.town ?? server?.town ?? null,
-});
+/** The zoom the names are read at: OpenMapTiles' last zoom, where every road, shop and park is in the data. */
+export const NAME_ZOOM = 14;
+/** A coarser zoom for the town, when the spot's own tiles hold no town, village or hamlet. */
+export const TOWN_ZOOM = 10;
+/** A spot this close to a tile's edge needs the tile next door too, or names past the line would be missed. */
+export const EDGE_M = 60;
+/** A neighborhood or district label this close names the area a spot is near ("Near Park Slope"). */
+export const AREA_NEAR_M = 1500;
+
+const EARTH_CIRCUMFERENCE_M = 40075016.686;
+const AREA_CLASSES = ['suburb', 'neighbourhood', 'quarter'];
+
+export type TileId = { z: number; x: number; y: number };
+export const tileKey = ({ z, x, y }: TileId) => `${z}/${x}/${y}`;
+
+/** The tile a spot is in at a zoom, and where in it (0 to 1 from the left and the top). */
+export function tileAt(spot: LatLon, z: number): TileId & { fx: number; fy: number } {
+  const n = 2 ** z;
+  const lat = (Math.max(-85.0511, Math.min(85.0511, spot.lat)) * Math.PI) / 180;
+  const tx = ((spot.lon + 180) / 360) * n;
+  const ty = ((1 - Math.log(Math.tan(lat) + 1 / Math.cos(lat)) / Math.PI) / 2) * n;
+  const x = Math.min(n - 1, Math.floor(tx));
+  const y = Math.min(n - 1, Math.max(0, Math.floor(ty)));
+  return { z, x, y, fx: tx - x, fy: ty - y };
+}
 
 /**
- * Whether to ask the server about a person now: never for a square already asked about, and while they move at most
- * every 30 seconds (each new square would otherwise be a lookup).
+ * The tiles that name a spot: its own, plus the one next door on each side it's within EDGE_M of (up to four), so a
+ * spot just across a tile's edge from a road still finds it.
  */
-export function askServerNow({
-  askedCell,
-  moving,
-  lastAskMs,
-  nowMs,
-}: {
-  askedCell: boolean;
-  moving: boolean;
-  lastAskMs: number | null;
-  nowMs: number;
-}): boolean {
-  if (askedCell) return false;
-  if (!moving || lastAskMs === null) return true;
-  return nowMs - lastAskMs >= SERVER_MOVING_MS;
+export function tilesFor(spot: LatLon, z: number = NAME_ZOOM, edgeM: number = EDGE_M): TileId[] {
+  const at = tileAt(spot, z);
+  const n = 2 ** z;
+  const tileM = (EARTH_CIRCUMFERENCE_M * Math.cos((spot.lat * Math.PI) / 180)) / n;
+  const margin = edgeM / tileM;
+  const dxs = [0, ...(at.fx < margin ? [-1] : []), ...(at.fx > 1 - margin ? [1] : [])];
+  const dys = [0, ...(at.fy < margin ? [-1] : []), ...(at.fy > 1 - margin ? [1] : [])];
+  const tiles: TileId[] = [];
+  for (const dx of dxs)
+    for (const dy of dys) {
+      const y = at.y + dy;
+      if (y < 0 || y >= n) continue;
+      tiles.push({ z, x: (at.x + dx + n) % n, y });
+    }
+  return tiles;
+}
+
+/** A tile's features by layer, as GeoJSON (only the layers the names come from). */
+export type TileFeatures = {
+  roads: MapFeature[];
+  spots: MapFeature[];
+  parks: MapFeature[];
+  places: MapFeature[];
+};
+
+const merge = (tiles: TileFeatures[]): TileFeatures => ({
+  roads: tiles.flatMap((tile) => tile.roads),
+  spots: tiles.flatMap((tile) => tile.spots),
+  parks: tiles.flatMap((tile) => tile.parks),
+  places: tiles.flatMap((tile) => tile.places),
+});
+
+const named = (feature: MapFeature) => {
+  const name = feature.properties?.name;
+  return typeof name === 'string' && name.trim() !== '' ? name.trim() : null;
+};
+
+/**
+ * Names at a spot from its tiles at NAME_ZOOM (and, for the town only, its tile at TOWN_ZOOM when those hold none).
+ * The same spot and the same map data always give the same names, whatever zoom or screen the viewer has.
+ */
+export function namesFromTiles(spot: LatLon, nameTiles: TileFeatures[], townTile: TileFeatures | null): WhereNames {
+  const all = merge(nameTiles);
+  const names = namesFromFeatures(spot, { roads: all.roads, spots: all.spots, parks: all.parks, towns: all.places });
+  const town = names.town ?? (townTile ? namesFromFeatures(spot, { roads: [], spots: [], parks: [], towns: townTile.places }).town : null);
+  const area =
+    all.places
+      .flatMap((feature) => {
+        const name = named(feature);
+        const at = pointOf(feature.geometry);
+        return name && at && AREA_CLASSES.includes(String(feature.properties?.class ?? ''))
+          ? [{ name, meters: metersBetween(spot, at) }]
+          : [];
+      })
+      .filter((item) => item.meters <= AREA_NEAR_M)
+      .sort((a, b) => a.meters - b.meters || a.name.localeCompare(b.name))[0]?.name ?? null;
+  return { ...names, town, area };
 }
