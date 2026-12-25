@@ -150,6 +150,8 @@ export function SizeSlider({
                 minimumFontScale={0.7}
                 className={cn(
                   'font-sans-extrabold text-xs',
+                  // The middle labels keep a little space on each side, so a long one never runs into its neighbour.
+                  index > 0 && index < LAST && 'px-1',
                   isOn ? 'text-primary' : 'text-muted-foreground',
                 )}
               >
