@@ -362,7 +362,6 @@ export type HoldChoice = (typeof HOLD_CHOICES)[number];
 export type DayStatus = (typeof DAY_STATUSES)[number];
 export type GoalState = (typeof GOAL_STATES)[number];
 
-/** What the person changed for one income day. `pairings` null means the pay line's set applies. */
 /** One change's part in a day's own payload; `before` and `after` are what the day worked out to. */
 export interface DayPlanEdit {
   changeId: string;
@@ -374,6 +373,7 @@ export interface DayPlanEdit {
   isAfterOwn: boolean;
 }
 
+/** What the person changed for one income day. `pairings` null means the pay line's set applies. */
 export interface DayOverrideSealed {
   pairings: Pairing[] | null;
   /** The choice for a short pairing, by the target's item id. */

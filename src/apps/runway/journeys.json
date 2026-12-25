@@ -348,12 +348,12 @@
           "screen": "HomeScreen"
         },
         {
-          "say": "One bar for the gap. Wants that could take a break come first, then Should goals.",
+          "say": "One card for each group. Wants that could take a break come first, then Should goals.",
           "tap": "Pause a Want",
           "screen": "FindRoomScreen"
         },
         {
-          "say": "Each pick frees what it says, and the bar fills. Tap again to take it back.",
+          "say": "One button takes a group, or Choose which takes some. The bar at the foot fills.",
           "tap": "Stop saving for a goal",
           "screen": "FindRoomScreen"
         },
@@ -363,7 +363,7 @@
           "screen": "FindRoomScreen"
         },
         {
-          "say": "The plan fits. The card says what you paused can come back any time, and it can be closed.",
+          "say": "The plan fits. The page lists what is paused, and Start again puts it back.",
           "tap": null,
           "screen": "HomeScreen"
         }

@@ -11,6 +11,7 @@ import {
 } from '@apps/runway/utils/findRegularMoney';
 import {
   EMPTY_SETUP_ANSWERS,
+  dropUnusedWay,
   addPick,
   getAskedPicks,
   getFirstOpenStep,
@@ -27,6 +28,7 @@ import {
   setHeld,
   setHours,
   setPay,
+  setLevel,
   setPayKind,
   setSchedule,
   setStep,
@@ -211,6 +213,13 @@ assert.equal(setWay(fromBudget, 'questions').picks.length, 0);
 assert.equal(setWay(fromBudget, 'questions').pay, null);
 const withoutRent = removePick(fromBudget, 'b1');
 assert.equal(withoutRent.carried.bills.length, 0);
+
+// Going back to the welcome with nothing given offers both ways again.
+const onlyBudgetPicked = setWay(EMPTY_SETUP_ANSWERS, 'budget');
+assert.equal(dropUnusedWay(onlyBudgetPicked).way, null);
+assert.equal(dropUnusedWay(fromBudget).way, fromBudget.way);
+const levelPicked = setLevel(onlyBudgetPicked, 'plan');
+assert.equal(dropUnusedWay(levelPicked).way, 'budget');
 
 // Resume.
 assert.equal(getFirstOpenStep(EMPTY_SETUP_ANSWERS, open), 'welcome');

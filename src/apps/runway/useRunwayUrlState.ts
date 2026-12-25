@@ -182,7 +182,14 @@ export function useRunwayUrlSource() {
     setRequestedView('checkAmount', { history: 'replace' });
   };
 
-  const closeCheckAmount = () => {
+  const backToFreeToSpend = () => {
+    // Answering Back, the page gets its entry back once its handler ends; written after that, the
+    // address lands on that entry and never on the one under it, which a later Back would reopen.
+    queueMicrotask(() => {
+      writeAddress('view', 'freeToSpend');
+      writeAddress('checkEnvelope', null);
+      writeAddress('checkFrom', null);
+    });
     setRequestedCheckEnvelope(null, { history: 'replace' });
     setRequestedCheckFrom(null, { history: 'replace' });
     setRequestedView('freeToSpend', { history: 'replace' });
@@ -190,22 +197,14 @@ export function useRunwayUrlSource() {
 
   const openCheckBalance = () =>
     setRequestedView('checkBalance', { history: 'replace' });
-  const closeCheckBalance = () =>
-    setRequestedView('freeToSpend', { history: 'replace' });
   const openCashPosition = () =>
     setRequestedView('cashPosition', { history: 'replace' });
-  const closeCashPosition = () =>
-    setRequestedView('freeToSpend', { history: 'replace' });
   const openFreeAlerts = () =>
     setRequestedView('freeToSpendAlerts', { history: 'replace' });
-  const closeFreeAlerts = () =>
-    setRequestedView('freeToSpend', { history: 'replace' });
   const openHeldView = (
     held:
       'heldBills' | 'heldGoals' | 'heldEnvelopes' | 'heldHorizon' | 'heldCards',
   ) => setRequestedView(held, { history: 'replace' });
-  const closeHeldView = () =>
-    setRequestedView('freeToSpend', { history: 'replace' });
 
   const [requestedFixes, setRequestedFixes] = useQueryState(
     'fixes',
@@ -533,6 +532,7 @@ export function useRunwayUrlSource() {
   const openView = (view: (typeof RUNWAY_VIEWS)[number]) =>
     setRequestedView(view, { history: 'replace' });
   const closeView = () => {
+    writeAddress('view', null);
     setRequestedView(null, { history: 'replace' });
     setRequestedCheckEnvelope(null, { history: 'replace' });
     setRequestedCheckFrom(null, { history: 'replace' });
@@ -684,15 +684,11 @@ export function useRunwayUrlSource() {
     checkEnvelope: requestedCheckEnvelope,
     isCheckFromFreeToSpend: requestedCheckFrom === true,
     openCheckAmount,
-    closeCheckAmount,
+    backToFreeToSpend,
     openCheckBalance,
-    closeCheckBalance,
     openCashPosition,
-    closeCashPosition,
     openFreeAlerts,
-    closeFreeAlerts,
     openHeldView,
-    closeHeldView,
     openPurchase,
     closePurchase,
     sharedId: requestedShared,

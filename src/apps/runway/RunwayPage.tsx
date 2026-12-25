@@ -490,11 +490,29 @@ function RunwayContent() {
     setAttempt((current) => current + 1);
   };
 
+  const isSettingsShown = moreEntry === 'settings';
+  const settingsScroll = useRef(0);
+  useLayoutEffect(() => {
+    if (!isSettingsShown) return;
+    window.scrollTo(0, settingsScroll.current);
+    const keep = () => {
+      settingsScroll.current = window.scrollY;
+    };
+    window.addEventListener('scroll', keep, { passive: true });
+    return () => window.removeEventListener('scroll', keep);
+  }, [isSettingsShown]);
+  useEffect(() => {
+    if (!isSettingsShown && !isUnderSettings) settingsScroll.current = 0;
+  }, [isSettingsShown, isUnderSettings]);
+
+  // Hidden rather than unmounted under a page it opened: its own Back entry stays, and it shows again where it was.
   const settings = (
-    <SettingsScreen
-      onClose={closeMoreEntry}
-      onOpenDoneForYou={openDoneForYou}
-    />
+    <div className={isUnderSettings ? 'hidden' : undefined}>
+      <SettingsScreen
+        onClose={closeMoreEntry}
+        onOpenDoneForYou={openDoneForYou}
+      />
+    </div>
   );
   const closeEntry = isUnderSettings ? backToSettings : closeMoreEntry;
 

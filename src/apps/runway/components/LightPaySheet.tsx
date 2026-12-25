@@ -80,6 +80,7 @@ import {
 const FREE_PLACE = 'free';
 const OTHERS_SHOWN = 4;
 const readPreview = createLedgerMemo<ReturnType<typeof previewLightPay>>();
+const readSetPreview = createLedgerMemo<ReturnType<typeof previewLightPay>>();
 
 interface LightPaySheetProps {
   incomeDayKey: string;
@@ -246,24 +247,34 @@ function LightPaySheet({
     return takeForPicks(places, need, picked);
   };
   const asked = getAmounts();
-  const { amounts, moved, also, freeAfterCents } = readPreview(
-    ledger,
-    [day, stance, view.fingerprint, arrivedOn, receivedCents, note, asked],
-    () =>
-      previewLightPay(store.getState(), {
-        dayId: incomeDayKey,
-        day,
-        draft,
-        names: view.items,
-        stance,
-        fingerprint: view.fingerprint,
-        arrivedOn: arrivedOn ?? today,
-        arrivedCents: receivedCents,
-        note,
-        freeId: FREE_PLACE,
-        amounts: asked,
-      }),
+  const previewWith = (read: typeof readPreview, split: Amounts) =>
+    read(
+      ledger,
+      [day, stance, view.fingerprint, arrivedOn, receivedCents, note, split],
+      () =>
+        previewLightPay(store.getState(), {
+          dayId: incomeDayKey,
+          day,
+          draft,
+          names: view.items,
+          stance,
+          fingerprint: view.fingerprint,
+          arrivedOn: arrivedOn ?? today,
+          arrivedCents: receivedCents,
+          note,
+          freeId: FREE_PLACE,
+          amounts: split,
+        }),
+    );
+  const { amounts, moved, also, freeAfterCents } = previewWith(
+    readPreview,
+    asked,
   );
+  const getFreeThen = (after: Cents) => Math.max(0, after);
+  const getSetDetail = (placeId: string, split: Amounts) =>
+    placeId === FREE_PLACE
+      ? `${LIGHT_PAY_WORDS.then} ${formatCents(getFreeThen(previewWith(readSetPreview, split).freeAfterCents))}`
+      : null;
   const pickedIds =
     picked ??
     places
@@ -442,7 +453,7 @@ function LightPaySheet({
   };
 
   // Free to Spend's row: what it gives the gap, then where the save leaves it.
-  const freeAfterShown = Math.max(0, freeAfterCents);
+  const freeAfterShown = getFreeThen(freeAfterCents);
   const getPickedDetail = (place: LightPlace) =>
     place.id === FREE_PLACE ? (
       <>
@@ -688,6 +699,7 @@ function LightPaySheet({
           need={need}
           places={places}
           initial={amounts}
+          getDetail={getSetDetail}
           onClose={() => setIsSetting(false)}
           onUse={(next) => {
             const isSuggested = places.every(

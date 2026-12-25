@@ -146,6 +146,8 @@ import ItemHistoryView from '@apps/runway/components/ItemHistoryView';
 import MemoriesSheet from '@apps/runway/components/MemoriesSheet';
 import { CheckAmountBody } from '@apps/runway/screens/home/CheckAmountScreen';
 import ItemPurchasesView from '@apps/runway/components/ItemPurchasesView';
+import { useStartAgain } from '@apps/runway/hooks/useSaveRoom';
+import { selectPlanPauses } from '@apps/runway/store/selectors/planRoomSelectors';
 import PauseBillSheet from '@apps/runway/components/PauseBillSheet';
 import PurchaseScreen from '@apps/runway/screens/spend/PurchaseScreen';
 import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
@@ -181,7 +183,9 @@ import {
   HORIZON_PLAN_WORDS,
   HORIZON_WORDS,
   ITEM_KIND_NOUNS,
+  HOW_OFTEN_WORDS,
   ITEM_QUICK_WORDS,
+  PLAN_ROOM_WORDS,
   ITEM_SHEET_R2_WORDS,
   ITEM_SHEET_WORDS,
   ITEM_TILE_WORDS,
@@ -337,6 +341,10 @@ import { getEachTimeCents } from '@apps/runway/engine/alerts';
 import { useAlerts } from '@apps/runway/hooks/useAlerts';
 import { getAlertsSummary } from '@apps/runway/utils/alertText';
 import { getCardNamer } from '@apps/runway/engine/pairing';
+import {
+  getOwedPayment,
+  isOfferedToMark,
+} from '@apps/runway/utils/shownPayments';
 
 type View =
   | 'menu'
@@ -726,6 +734,18 @@ function ItemSheet({
     dueOn === undefined
       ? undefined
       : LATE_BILL_WORDS.markPaidTitle(formatDateOrdinalUTC(dueOn));
+  const pause = useAppSelector(
+    (state) =>
+      selectPlanPauses(state, today).find((found) => found.itemId === itemId) ??
+      null,
+  );
+  const startAgain = useStartAgain();
+  // A paused bill that still owes a payment reads as that payment does, with Start again second.
+  const isShownPaused =
+    pause !== null &&
+    (pause.kind !== 'bill' ||
+      (markedOn === null &&
+        getOwedPayment(itemId, openedFacts, versions) === null));
   const paid = useBillPaid({
     billId: itemId,
     billName: version?.payload.name ?? '',
@@ -744,6 +764,16 @@ function ItemSheet({
       (entry) => entry.dueOn === choice.passedDueOn,
     ) ?? null;
   const isInstead = choice.insteadDueOn !== null;
+  const offeredDueOn =
+    choice.insteadDueOn !== null &&
+    isOfferedToMark(
+      itemId,
+      choice.insteadDueOn,
+      pause?.kind === 'bill',
+      versions,
+    )
+      ? choice.insteadDueOn
+      : null;
   const otherPayment = isInstead ? openedPayment : passedPayment;
   // A passed-over payment isn't the one the opener asked about, so its callbacks stay out of it.
   const paidOther = useBillPaid({
@@ -1954,6 +1984,7 @@ function ItemSheet({
     itemKind === 'bill' &&
     version !== null &&
     version.effectiveFrom <= today &&
+    !isShownPaused &&
     paid.isReady &&
     payment !== null &&
     !(isSelfPaying && !paid.isPaid);
@@ -1997,6 +2028,14 @@ function ItemSheet({
       ? { isKeptFree: version.payload.isKeptFree === true }
       : null;
 
+  // A $0 payment has no fill row, so money already set aside for it is said here.
+  const heldOnEmpty =
+    itemKind === 'bill' &&
+    payment?.paid === null &&
+    payment.totalCents === 0 &&
+    payment.fundedCents > 0
+      ? LATE_BILL_WORDS.rowHeld(formatCentsShort(payment.fundedCents))
+      : null;
   const getOwnHero = (): {
     label: string;
     figure?: string;
@@ -2174,6 +2213,23 @@ function ItemSheet({
     canChange &&
     (!dayAction || kind !== 'bill') &&
     (quick === undefined || quick.label === ITEM_SHEET_R2_WORDS.change);
+  // An envelope or goal paused on its own page starts again the way that page does it.
+  const restart = () => {
+    if (pause?.kind === 'bill' || pause?.isFromRoom) void startAgain(itemId);
+    else if (goal && !isUnfunded) goTo('resume');
+    else openChange('often');
+  };
+  const startAgainButton = (
+    <Button
+      type='button'
+      variant={isShownPaused ? 'primary' : 'secondary'}
+      className='w-full gap-2'
+      onClick={restart}
+    >
+      <Play className='h-4 w-4' aria-hidden='true' />
+      {PLAN_ROOM_WORDS.startAgain}
+    </Button>
+  );
   const baseTiles: (ActionTile | false)[] = [
     canSetHeld && {
       key: 'setHeld',
@@ -2323,9 +2379,11 @@ function ItemSheet({
       key: 'amount',
       icon: <Pencil />,
       label: ITEM_QUICK_WORDS.eachPay,
-      subtitle: goal
-        ? mask(describeFundingShort(goal.funding, [], 'goal'))
-        : '',
+      subtitle: isPaused
+        ? HOW_OFTEN_WORDS.notBeingAdded
+        : goal
+          ? mask(describeFundingShort(goal.funding, [], 'goal'))
+          : '',
       onClick: () => openChange(amountStep),
     },
     itemKind === 'envelope' &&
@@ -2361,6 +2419,7 @@ function ItemSheet({
         onClick: () => goTo('pause'),
       },
     itemKind === 'bill' &&
+      pause === null &&
       planAheadChoices.includes('stretch') && {
         key: 'pause',
         icon: <Pause />,
@@ -2473,7 +2532,7 @@ function ItemSheet({
     (itemKind === 'bill' &&
       (check?.kind === 'amount' || check?.kind === 'charge')) ||
     (canChange && !!dayAction) ||
-    (hasBillRow && choice.insteadDueOn !== null && !paid.isPaid) ||
+    (hasBillRow && offeredDueOn !== null && !paid.isPaid) ||
     (hasBillRow && paid.isPaid) ||
     (itemKind === 'bill' && !!lateMarked);
   const sheetRows = (
@@ -2639,7 +2698,7 @@ function ItemSheet({
           onClick={() => void removeLimit()}
         />
       )}
-      {isStoppable && isUnfunded && (
+      {isStoppable && isUnfunded && pause === null && (
         <ActionRow
           isGrouped
           hasChevron
@@ -2652,7 +2711,7 @@ function ItemSheet({
           onClick={() => openChange('often')}
         />
       )}
-      {isStoppable && goal && isPaused && !isUnfunded && (
+      {isStoppable && goal && isPaused && !isUnfunded && pause === null && (
         <ActionRow
           isGrouped
           hasChevron
@@ -2823,7 +2882,9 @@ function ItemSheet({
           switchedHero?.label ??
           (paidNext
             ? formatDateOrdinalUTC(paidNext.dueOn)
-            : (figureLabel ?? ownHero.label))
+            : isShownPaused
+              ? PLAN_ROOM_WORDS.pausedRow
+              : (figureLabel ?? ownHero.label))
         }
         figure={
           switchedHero?.figure ??
@@ -2836,7 +2897,7 @@ function ItemSheet({
         priority={
           factPriority ?? (!switchedHero && fact ? undefined : ownHero.priority)
         }
-        secondFact={secondFact ?? ownHero.secondFact}
+        secondFact={secondFact ?? heldOnEmpty ?? ownHero.secondFact}
         help={help}
       />
       {extra}
@@ -2916,9 +2977,11 @@ function ItemSheet({
           )}
         </InlineNotice>
       )}
+      {isShownPaused && canChange && startAgainButton}
       {isTrackEnvelope && (
         <Button
           type='button'
+          variant={pause === null ? 'primary' : 'secondary'}
           className='w-full gap-2'
           onClick={() =>
             fromSpend.length > 0 ? setIsChoosingAdd(true) : setPhase('purchase')
@@ -2970,6 +3033,7 @@ function ItemSheet({
           )}
         </div>
       )}
+      {pause !== null && !isShownPaused && canChange && startAgainButton}
       {comingChanges.length > 0 && (
         <ComingChangesRow
           changes={comingChanges}
@@ -3067,12 +3131,12 @@ function ItemSheet({
               onClick={() => goTo('planChoice')}
             />
           )}
-          {hasBillRow && choice.insteadDueOn !== null && !paid.isPaid && (
+          {hasBillRow && offeredDueOn !== null && !paid.isPaid && (
             <ActionRow
               isGrouped
               icon={<Check />}
               label={LATE_BILL_WORDS.markPaid(
-                formatDateOrdinalUTC(choice.insteadDueOn),
+                formatDateOrdinalUTC(offeredDueOn),
               )}
               isDisabled={paidOther.isBusy}
               onClick={markOther}

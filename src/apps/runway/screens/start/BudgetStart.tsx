@@ -564,7 +564,7 @@ interface BudgetStartProps {
   /** Adds what was reviewed; a rejection is shown here and the review stays open. */
   onAdd: (draft: Pick<StartDraft, DraftKind>) => Promise<void>;
   /** Leaves for the choice of how to start. */
-  onBack: () => void;
+  onBack: (hasInput: boolean) => void;
   /** Leaves the setup altogether. */
   onExit: () => void;
   /** Goes on to the steps without a budget. */
@@ -687,7 +687,7 @@ function BudgetStart({
   const stepBack = () => {
     if (isAdding) return;
     if (isReading) return askStop();
-    if (reading === null) return onBack();
+    if (reading === null) return onBack(hasInput);
     if (phase === 'review') return askDrop();
     goTo('review');
   };

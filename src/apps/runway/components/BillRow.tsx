@@ -14,6 +14,7 @@ import CardForm from '@apps/runway/forms/CardForm';
 import { isCardFeeBill } from '@apps/runway/engine/cardFees';
 import { isTrackingLevel } from '@apps/runway/engine/level';
 import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
+import { selectIsPaused } from '@apps/runway/store/selectors/planRoomSelectors';
 import { selectAllCards } from '@apps/runway/store/selectors/runwaySelectors';
 import { getCardName } from '@apps/runway/utils/cardText';
 import { formatDateOrdinalUTC, formatNearDayUTC } from '@/utils/formatUtils';
@@ -28,6 +29,8 @@ import {
   AUTO_PAY_WORDS,
   BILL_WORDS,
   CARD_FEE_WORDS,
+  LATE_BILL_WORDS,
+  PLAN_ROOM_WORDS,
   HOLDS_PROMPT_WORDS,
   ITEM_SHEET_R2_WORDS,
   MAKE_BILL_WORDS,
@@ -54,6 +57,7 @@ import { usePaidWithAction } from '@apps/runway/hooks/usePaidWithAction';
 import { describeRange } from '@apps/runway/utils/rangeText';
 import KeptInMark from '@apps/runway/components/KeptInMark';
 import { useNeedsAccountChoice } from '@apps/runway/hooks/useHoldsPrompt';
+import { getRowPayments } from '@apps/runway/utils/shownPayments';
 
 interface BillRowProps {
   /** On Plan's own list: a dot after the name while no account is chosen for its money. */
@@ -194,7 +198,20 @@ function BillRow({
   const isMarked = hasKeptInMark && isChoiceAsked;
   const stance = effectiveStance(planStance, bill.stanceOverride);
   const cents = pick(stance, bill.amount, 'expense');
-  const paymentCents = payment && !payment.paid ? payment.totalCents : cents;
+  const isPaused = useAppSelector((state) =>
+    selectIsPaused(state, itemId ?? '', today),
+  );
+  const facts = useBillFillFacts(today, null);
+  const versions = useAppSelector((state) => state.runway.versions);
+  const { owed, shown: shownPayment } = getRowPayments(
+    billId ?? itemId ?? '',
+    payment,
+    isPaused,
+    facts,
+    versions,
+  );
+  const paymentCents =
+    shownPayment && !shownPayment.paid ? shownPayment.totalCents : cents;
   const monthly =
     figureKind === 'monthly'
       ? describeBillMonthly(
@@ -205,20 +222,30 @@ function BillRow({
   const amount = monthly?.figure ?? formatCentsShort(paymentCents);
   const isUndated = isUndatedBill(bill);
   const emoji = useItemEmoji(bill.emoji, bill.groupId);
-  const stateLine = getDueLine(
-    payment,
-    bill.timing.schedule,
-    isUndated,
-    today,
-    startsOn,
-  );
+  const getStateLine = () => {
+    if (isPaused && owed === null) return PLAN_ROOM_WORDS.pausedRow;
+    if (owed && owed.dueOn < today)
+      return LATE_BILL_WORDS.rowShort(
+        1,
+        formatDateOrdinalUTC(owed.dueOn),
+        null,
+      );
+    return getDueLine(
+      shownPayment,
+      bill.timing.schedule,
+      isUndated,
+      today,
+      startsOn,
+    );
+  };
+  const stateLine = getStateLine();
   const isSelfPaying = useIsSelfPaying(
     itemId ?? '',
-    payment?.dueOn ?? null,
+    shownPayment?.dueOn ?? null,
     today,
   );
   const { isHidden } = useValuesHidden();
-  const readiness = useReadiness(billId ?? itemId ?? '', payment, today);
+  const readiness = useReadiness(billId ?? itemId ?? '', shownPayment, today);
   const isNotStarted = startsOn !== null && startsOn > today;
   // While amounts are hidden a short bill is drawn exactly as a healthy one.
   const shownLate = isHidden ? null : lateLine;
@@ -306,6 +333,9 @@ export function BillSheet({
 }: BillSheetProps) {
   const [pickedStep, setPickedStep] = useState<string | null>(null);
   const [isCardOpen, setIsCardOpen] = useState(false);
+  const isPaused = useAppSelector((state) =>
+    selectIsPaused(state, billId, today),
+  );
   const isFeeBill = isCardFeeBill(bill);
   const level = useAppSelector(selectLevel);
   const cards = useAppSelector(selectAllCards);
@@ -343,7 +373,7 @@ export function BillSheet({
         : `paid\u00a0${formatNearDayUTC(payment.paid.paidOn, today, formatDateOrdinalUTC)}`;
     if (payment)
       return `due\u00a0${describeDueDay(schedule, payment.dueOn, today)}`;
-    return 'No payment left';
+    return isPaused ? null : 'No payment left';
   };
   const getPayOnFact = () => {
     if (
@@ -354,6 +384,12 @@ export function BillSheet({
     )
       return null;
     return BILL_WORDS.payOnFact(describeDueDay(null, payment.payOn, today));
+  };
+  const getFigureLabel = () => {
+    if (!payment) return 'Each payment';
+    if (payment.paid) return 'Next payment';
+    if (payment.dueOn < today) return ITEM_SHEET_R2_WORDS.latePayment;
+    return isSavingUp ? BILL_WORDS.savingUpFor : 'Next payment';
   };
   const fact = [
     PRIORITY_LABELS[bill.priority],
@@ -394,13 +430,7 @@ export function BillSheet({
       itemId={billId}
       kind='bill'
       today={today}
-      figureLabel={
-        payment && !payment.paid && isSavingUp
-          ? BILL_WORDS.savingUpFor
-          : payment
-            ? 'Next payment'
-            : 'Each payment'
-      }
+      figureLabel={getFigureLabel()}
       isNextPayment={payment !== null && payment !== undefined}
       figure={amount}
       fact={fact}

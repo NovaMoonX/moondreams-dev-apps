@@ -53,7 +53,7 @@ import { savePaydayStep } from '@apps/runway/store/actions/planActions';
 import {
   selectBillPayments,
   selectBills,
-  selectComingDays,
+  selectPayDays,
   selectEffectiveSplit,
   selectIsDayCorrectable,
   selectDraft,
@@ -143,7 +143,7 @@ function usePayGaps(
   );
   const today = todayAsUtcDate();
   const facts = useBillFillFacts(today, null);
-  const comingDays = useAppSelector((state) => selectComingDays(state, today));
+  const payDays = useAppSelector((state) => selectPayDays(state, today));
   const items = useAppSelector((state) => state.runway.items);
   const billIds = new Set(
     items.filter((item) => item.kind === 'bill').map((item) => item.id),
@@ -154,7 +154,7 @@ function usePayGaps(
       lines: records[index]?.lines ?? [],
     })),
     billIds,
-    comingDays,
+    payDays,
     facts,
   ).map(({ line, covers, shortCents, dueOn }) => ({
     billId: line.itemId,

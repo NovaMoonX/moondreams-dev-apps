@@ -712,6 +712,14 @@ export const setWay = (answers: SetupAnswers, way: SetupWay): SetupAnswers => {
   };
 };
 
+/** Picking a way in is not an answer on its own: with nothing given since, both ways are open again. */
+export const dropUnusedWay = (answers: SetupAnswers): SetupAnswers =>
+  SETUP_STEPS.some(
+    (step) => step !== 'welcome' && isStepAnswered(step, answers),
+  )
+    ? answers
+    : { ...answers, way: null };
+
 export const setLevel = (
   answers: SetupAnswers,
   level: Level,
