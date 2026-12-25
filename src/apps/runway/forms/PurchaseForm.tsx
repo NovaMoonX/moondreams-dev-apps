@@ -166,6 +166,7 @@ import { useValuesHidden } from '@/hooks/useValuesHidden';
 import PurchaseEffectNotice, {
   CardChargeNotice,
   SpillNotice,
+  type EnvelopeChange,
 } from '@apps/runway/components/PurchaseEffectNotice';
 import PurchaseSavedView from '@apps/runway/components/PurchaseSavedView';
 import ValuesEyeButton from '@/components/ValuesEyeButton';
@@ -691,6 +692,11 @@ function PurchaseFormBody({
   }>({ amount: null, merchant: null });
   const receiptUrls = useRef(new Set<string>());
   const [isSaving, setIsSaving] = useState(false);
+  // The write lands in the store before the form closes, so the box keeps what it showed.
+  const [savingEffect, setSavingEffect] = useState<{
+    changes: EnvelopeChange[];
+    freeDropCents: number;
+  } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<{
     id: string;
@@ -1137,7 +1143,7 @@ function PurchaseFormBody({
       effect.freeDropCents - getPurchaseEffect(own, leftById).freeDropCents;
     return { changes, freeDropCents };
   };
-  const preview = getEffect();
+  const preview = isSaving ? savingEffect : getEffect();
 
   const startSplit = () => {
     const first =
@@ -1213,6 +1219,7 @@ function PurchaseFormBody({
       return handleSave(splitAtShortfall(id, amount, shortCents), true);
     }
     setError(null);
+    setSavingEffect(preview);
     setIsSaving(true);
     const takeBack = await moveShortfall(id, shortCents, nameOf(id)).catch(
       (moveError: unknown) => {
@@ -1259,6 +1266,7 @@ function PurchaseFormBody({
       });
     };
     setError(null);
+    setSavingEffect(preview);
     setIsSaving(true);
     try {
       const encryption = await getRunwayEncryption(user.uid);

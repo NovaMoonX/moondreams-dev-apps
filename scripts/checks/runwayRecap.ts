@@ -187,6 +187,52 @@ assert.equal(afterSpend.quiet, null);
 assert.equal(afterSpend.since, null);
 assert.equal(afterSpend.numbers[0].change, 'Down $84.00');
 
+const [safeway, cafe] = spent.purchases;
+assert.equal(
+  says(
+    recap({
+      ...spent,
+      purchases: [{ ...safeway, name: null }],
+      figures: { ...spent.figures, freeCents: spent.figures.freeCents + 2400 },
+    }).changed,
+  )[0],
+  'Free to Spend went down | 1 purchase',
+);
+assert.equal(
+  says(
+    recap({
+      ...spent,
+      purchases: [{ ...safeway, name: null }],
+      figures: {
+        ...spent.figures,
+        envelopes: [],
+        freeCents: spent.figures.freeCents - 1,
+      },
+    }).changed,
+  )[1],
+  '1 purchase of $60.00.',
+);
+const mixed = (first: string | null, second: string | null) =>
+  says(
+    recap({
+      ...spent,
+      purchases: [
+        { ...safeway, name: first },
+        { ...cafe, name: second },
+      ],
+      figures: {
+        ...spent.figures,
+        envelopes: [],
+        freeCents: spent.figures.freeCents - 1,
+      },
+    }).changed,
+  )[1];
+assert.equal(
+  mixed('Safeway', null),
+  '2 purchases totalling $84.00, the largest at Safeway.',
+);
+assert.equal(mixed(null, 'Cafe'), '2 purchases totalling $84.00.');
+
 // A paid bill and a balance that moved with no purchase are their own lines.
 const paid = recap({
   figures: {

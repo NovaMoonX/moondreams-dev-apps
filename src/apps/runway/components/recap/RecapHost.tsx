@@ -10,7 +10,8 @@ import { useNetworkStatus } from '@/hooks/useNetworkStatus';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { restartFirestoreConnection } from '@/lib/firebase/syncWatchdog';
 import { UNDO_WINDOW_MS } from '@/lib/undo';
-import { store } from '@/store';
+import { store, useAppSelector } from '@/store';
+import MoneyInSheet from '@apps/runway/components/MoneyInSheet';
 import { dayInZone } from '@apps/runway/engine/dates';
 import RecapSheet from '@apps/runway/components/recap/RecapSheet';
 import { useRecapInput } from '@apps/runway/components/recap/useRecapInput';
@@ -36,6 +37,7 @@ import type {
   RecapSnapshot,
 } from '@apps/runway/recap/types';
 import HomeCardSheets from '@apps/runway/screens/home/HomeCardSheets';
+import PurchaseScreen from '@apps/runway/screens/spend/PurchaseScreen';
 import { useRunHomeCard } from '@apps/runway/screens/home/useRunHomeCard';
 import { keepRecap, setRecapOn } from '@apps/runway/store/actions/planActions';
 import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
@@ -149,8 +151,16 @@ function RecapPass({
   const { addToast } = useToast();
   const { isScrambled } = useValuesHidden();
   const isOffline = useNetworkStatus() === 'offline';
-  const { showTab, openView, openDay, openMoreEntry, showPurchaseOnSpend } =
-    useRunwayUrlState();
+  const { showTab, openView, openDay, openMoreEntry } = useRunwayUrlState();
+  const [purchaseId, setPurchaseId] = useState<string | null>(null);
+  const openedDeposit = useAppSelector(
+    (state) =>
+      state.runway.purchases.find(
+        (purchase) =>
+          purchase.id === purchaseId &&
+          (purchase.needsHome || purchase.incomeDayId !== null),
+      ) ?? null,
+  );
   const { input, cards, close, nextPay, isFromBank, snapshot } =
     useRecapInput();
   const [openedOn] = useState(() => readRecapDecision(uid)?.on ?? null);
@@ -246,6 +256,13 @@ function RecapPass({
     onOpenDoneForYou,
     onOpenSheet: showSheet,
   });
+
+  // Over the screen the recap was on, so one Back returns to it.
+  const showPurchase = (id: string | null) => {
+    held.current.hasSheet = id !== null;
+    setPurchaseId(id);
+    release();
+  };
 
   useEffect(() => {
     setRecapStatus('pending');
@@ -372,7 +389,12 @@ function RecapPass({
     act(async () => {
       if (prepare) await prepare();
       const from = window.location.href;
-      const seen = { ticks: 0, isGone: false, clear: 0 };
+      const seen = {
+        ticks: 0,
+        isGone: false,
+        clear: 0,
+        landed: null as string | null,
+      };
       const stop = () => {
         window.clearInterval(held.current.watch);
         held.current.watch = 0;
@@ -395,6 +417,11 @@ function RecapPass({
         }
         seen.clear = isClearNow ? seen.clear + 1 : 0;
         if (seen.clear < 2) return;
+        // A row that opens a tab leaves nothing on top, so Back from there is still waited for.
+        if (!isBack) {
+          seen.landed ??= window.location.href;
+          if (window.location.href === seen.landed) return;
+        }
         stop();
         if (!isBack) return release();
         held.current.isClosed = false;
@@ -439,7 +466,7 @@ function RecapPass({
 
   const open = (action: RecapDoor) => {
     if (action.door === 'purchase') {
-      return visit(() => void showPurchaseOnSpend(action.purchaseId));
+      return visit(() => showPurchase(action.purchaseId));
     }
     if (action.door === 'history') {
       return visit(() => void openMoreEntry('changeLog'));
@@ -510,6 +537,21 @@ function RecapPass({
           onOpenNeed={openNeed}
           onOpenChange={open}
           onOpenNumber={openNumber}
+        />
+      )}
+      {openedDeposit !== null && (
+        <MoneyInSheet
+          key={openedDeposit.id}
+          purchase={openedDeposit}
+          onClose={() => showPurchase(null)}
+        />
+      )}
+      {purchaseId !== null && openedDeposit === null && (
+        <PurchaseScreen
+          key={purchaseId}
+          purchaseId={purchaseId}
+          onOpen={showPurchase}
+          onClose={() => showPurchase(null)}
         />
       )}
       <HomeCardSheets

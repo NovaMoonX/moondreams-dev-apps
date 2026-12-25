@@ -122,12 +122,13 @@ const describePurchases = (purchases: RecapInput['purchases']) => {
   const [largest] = [...purchases].sort((a, b) => b.cents - a.cents);
   const total = purchases.reduce((sum, entry) => sum + entry.cents, 0);
   if (!largest) return null;
+  const at = largest.name ? ` at ${largest.name}` : '';
   return {
     total,
     text:
       purchases.length === 1
-        ? `1 purchase of ${money(total)} at ${largest.name}`
-        : `${purchases.length} purchases totalling ${money(total)}, the largest at ${largest.name}`,
+        ? `1 purchase of ${money(total)}${at}`
+        : `${purchases.length} purchases totalling ${money(total)}${at && `, the largest${at}`}`,
   };
 };
 
@@ -167,7 +168,7 @@ const listPurchaseMovements = (
       .filter((line) => line.envelopeId === null)
       .reduce((sum, line) => sum + line.cents, 0),
     kind: 'purchase',
-    name: entry.name,
+    name: entry.name ?? '',
     action: { door: 'purchase', purchaseId: entry.id },
   }));
   const overspent = input.figures.envelopes

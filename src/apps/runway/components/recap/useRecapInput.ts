@@ -53,7 +53,7 @@ export function useRecapInput() {
     .map((purchase) => ({
       id: purchase.id,
       lines: purchase.lines,
-      name: purchase.merchant ?? purchase.label ?? 'another place',
+      name: purchase.merchant ?? purchase.label ?? null,
       cents: purchase.amountCents,
       createdAt: purchase.createdAt,
       on: purchase.date,

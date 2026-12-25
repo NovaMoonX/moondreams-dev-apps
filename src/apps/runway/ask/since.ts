@@ -32,7 +32,7 @@ export function toAskSince({
           (!purchase.billRef && purchase.incomeDayId === null)),
     )
     .map((purchase) => ({
-      name: purchase.merchant ?? purchase.label ?? 'another place',
+      name: purchase.merchant ?? purchase.label ?? null,
       cents: purchase.amountCents,
       createdAt: purchase.createdAt,
       on: purchase.date,

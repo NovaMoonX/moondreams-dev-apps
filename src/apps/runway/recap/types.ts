@@ -44,7 +44,7 @@ export interface RecapFigures {
 
 export interface RecapPurchase {
   id: string;
-  name: string;
+  name: string | null;
   /** Below zero for money in. */
   cents: Cents;
   createdAt: number;
