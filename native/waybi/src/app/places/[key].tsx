@@ -336,19 +336,34 @@ export default function PlaceScreen() {
         >
           {place.name}
         </Text>
-        {/* With no address, the spot's map numbers. Long-press copies either, for a map app. */}
-        <Text
-          testID='place-address'
-          selectable
-          accessibilityLabel={
-            place.address
-              ? undefined
-              : `Map position, latitude and longitude: ${spotLine(place)}`
-          }
-          className='text-foreground font-sans text-[15px]'
-        >
-          {place.address || spotLine(place)}
-        </Text>
+        {/* With no address, the spot's map numbers, labelled so nobody wonders what they are. Long-press copies the
+            address or just the numbers, for a map app. */}
+        {place.address ? (
+          <Text
+            testID='place-address'
+            selectable
+            className='text-foreground font-sans text-[15px]'
+          >
+            {place.address}
+          </Text>
+        ) : (
+          <View
+            className='flex-row flex-wrap items-baseline gap-x-1.5'
+            accessible
+            accessibilityLabel={`Map position, latitude and longitude: ${spotLine(place)}`}
+          >
+            <Text className='text-muted-foreground font-sans text-sm'>
+              Map position
+            </Text>
+            <Text
+              testID='place-address'
+              selectable
+              className='text-foreground font-sans text-[15px]'
+            >
+              {spotLine(place)}
+            </Text>
+          </View>
+        )}
         <Text className='text-muted-foreground font-sans text-sm'>
           <Copy text={subline} />
         </Text>

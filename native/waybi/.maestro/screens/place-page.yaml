@@ -57,6 +57,7 @@ appId: dev.moondreams.waybi
 - assertVisible:
     id: place-address
     text: 36\.5000, -40\.2500
+- assertVisible: Map position
 - takeScreenshot: 04-no-names
 # At the end of the page both buttons rest above the home bar, with room to spare (folded, Dec 25).
 - scrollUntilVisible:
