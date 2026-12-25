@@ -7,5 +7,7 @@ its update number instead (people already have those, so the next What's new lea
 boils "Next version" down into that version's entry in src/constants/whatsNew.ts, then clears both lists.
 
 Next version (0.1.5):
+- Tap someone to open their page: how fresh their spot is, how close they are, and directions to them.
+- When someone's break has no end time, their circle sees "Taking a break", without a wrong date.
 
 Shipped over the air:

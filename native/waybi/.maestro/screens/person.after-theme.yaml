@@ -1,0 +1,9 @@
+# After the phone switches theme with Kai's page open (person.yaml): the page is still there, with its words and button.
+appId: dev.moondreams.waybi
+---
+- extendedWaitUntil:
+    visible:
+      id: person-page
+    timeout: 10000
+- assertVisible: Last seen, .* ago
+- assertVisible: Directions to Kai
