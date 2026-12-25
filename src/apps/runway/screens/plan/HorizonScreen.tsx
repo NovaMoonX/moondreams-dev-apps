@@ -28,9 +28,11 @@ import {
   isHorizonCountedAt,
   usePriorityDial,
 } from '@apps/runway/hooks/usePriorityDial';
+import NeedsALookRow from '@apps/runway/components/NeedsALookRow';
 import { useShortItems } from '@apps/runway/hooks/useShortItems';
 import HorizonSheet from '@apps/runway/screens/plan/HorizonSheet';
 import HorizonForm from '@apps/runway/forms/HorizonForm';
+import { useValuesHidden } from '@/hooks/useValuesHidden';
 import {
   selectAllHorizonItems,
   selectDoneHorizonItems,
@@ -110,6 +112,9 @@ function HorizonScreen() {
   const isDoneShown = isDoneOpen || needle !== '';
   const shownId = openId ?? openItem?.itemId ?? null;
   const opened = everything.find(({ item }) => item.id === shownId) ?? null;
+  const { isHidden } = useValuesHidden();
+  const shorts = useShortItems(today);
+  const shownIds = new Set(items.map(({ item }) => item.id));
 
   const getBody = () => {
     if (!isLoaded) {
@@ -129,6 +134,9 @@ function HorizonScreen() {
     }
     return (
       <div className='space-y-3'>
+        {isHidden && shorts.some(({ itemId }) => shownIds.has(itemId)) && (
+          <NeedsALookRow />
+        )}
         {hasSearch && (
           <SearchInput
             value={query}
@@ -197,7 +205,12 @@ function HorizonScreen() {
     <div className='space-y-4'>
       <SectionHeader title={HORIZON_WORDS.title} />
       {getBody()}
-      <ShortReasons today={today} itemIds={items.map(({ item }) => item.id)} />
+      {!isHidden && (
+        <ShortReasons
+          today={today}
+          itemIds={items.map(({ item }) => item.id)}
+        />
+      )}
       <FloatingAction
         label={HORIZON_WORDS.addLabel}
         icon={<CalendarClock className='h-5 w-5' aria-hidden='true' />}

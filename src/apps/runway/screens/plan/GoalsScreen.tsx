@@ -60,7 +60,9 @@ import {
 } from '@apps/runway/hooks/usePriorityDial';
 import { useGoalsSaved } from '@apps/runway/hooks/useGoalsSaved';
 import { describePlanTotal } from '@apps/runway/utils/billText';
+import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
+import NeedsALookRow from '@apps/runway/components/NeedsALookRow';
 import { useShortItems } from '@apps/runway/hooks/useShortItems';
 import { revealItem } from '@apps/runway/utils/revealItem';
 
@@ -100,6 +102,7 @@ function GoalsScreen() {
   const [query, setQuery] = useState('');
   const [openGroupId, setOpenGroupId] = useState<string | null>(null);
   const figuresByGroup = useGroupFigures(today, dial);
+  const { isHidden } = useValuesHidden();
 
   const selection = usePlanSelection(
     'goals',
@@ -255,8 +258,14 @@ function GoalsScreen() {
     }
     return (
       <div className='space-y-3'>
+        {isHidden &&
+          (behindGoals.length > 0 ||
+            goals.some(({ item }) => shortById.has(item.id))) && (
+            <NeedsALookRow />
+          )}
         {trackedGoals.length > 0 &&
           !isSelecting &&
+          !isHidden &&
           (behindGoals.length === 0 ? (
             <div className='flex min-h-10 items-center gap-1'>
               <CircleCheck

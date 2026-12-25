@@ -17,7 +17,6 @@ import {
   HOLDS_PROMPT_WORDS,
   HOME_PIN_WORDS,
   ITEM_SHEET_R2_WORDS,
-  NEEDS_LOOK_WORDS,
   PLAN_SELECT_WORDS,
   PRIORITY_DIAL_WORDS,
   PRIORITY_LABELS,
@@ -106,7 +105,7 @@ function EnvelopeTile({
   select,
   onHold,
   hasKeptInMark = false,
-  short = null,
+  short: found = null,
   isGlance = false,
 }: EnvelopeTileProps) {
   const isMarked = useIsKeptInAsked(itemId) && hasKeptInMark;
@@ -120,6 +119,7 @@ function EnvelopeTile({
       ? openItem
       : null;
   const { isHidden } = useValuesHidden();
+  const short = isHidden ? null : found;
   const level = useAppSelector(selectLevel);
   const waitingIds = useAppSelector(selectRefillWaitingIds);
   const { value, word } = describeEnvelopeFigure(level, cents);
@@ -228,7 +228,6 @@ function EnvelopeTile({
       ? `${BILL_WORDS.startsOn(formatNearDayUTC(startsOn, today, formatDateOrdinalUTC))} · ${getRowDetail()}`
       : getRowDetail();
   const getGlanceLine = () => {
-    if (short && isHidden) return NEEDS_LOOK_WORDS.short;
     if (short)
       return SHORT_WORDS.rowShort(
         formatCentsShort(short.shortCents),
@@ -297,7 +296,7 @@ function EnvelopeTile({
           emoji={emoji}
           detail={shownDetail}
           detailLead={shownLead}
-          isDetailWarning={isGlance && short !== null && !isHidden}
+          isDetailWarning={isGlance && short !== null}
           isDetailInked={isGlance}
           figure={rowFigure}
           figureWord={

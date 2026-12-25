@@ -42,6 +42,7 @@ import {
   usePriorityOrder,
   type PriorityRow,
 } from '@apps/runway/hooks/usePriorityOrder';
+import NeedsALookRow from '@apps/runway/components/NeedsALookRow';
 import { useShortItems } from '@apps/runway/hooks/useShortItems';
 import { selectBalances } from '@apps/runway/store/selectors/billCoverSelectors';
 import {
@@ -174,15 +175,17 @@ function ByPriorityView() {
   const goalById = new Map(goals.map((entry) => [entry.item.id, entry]));
   const horizonById = new Map(horizons.map((entry) => [entry.item.id, entry]));
   const paceById = new Map(paces.map((entry) => [entry.item.id, entry.pace]));
-  const shortById = new Map(shorts.map((short) => [short.itemId, short]));
+  // While amounts are hidden the rows are drawn as if nothing were short, and one row says to look.
+  const shownShorts = isHidden ? [] : shorts;
+  const shortById = new Map(shownShorts.map((short) => [short.itemId, short]));
 
   const getNextPayment = (billId: string) =>
     (payments[billId] ?? []).find((entry) => entry.dueOn >= today) ?? null;
 
   const getLateLine = (billId: string) => {
     const short = billShorts.find(({ itemId }) => itemId === billId);
-    return short?.late
-      ? describeLateShort(short.late, short.shortCents, isHidden)
+    return short?.late && !isHidden
+      ? describeLateShort(short.late, short.shortCents, false)
       : null;
   };
 
@@ -192,7 +195,7 @@ function ByPriorityView() {
     if (!bill) return false;
     if (isUndatedBill(bill.version.payload)) return true;
     if (getLateLine(billId) !== null) return true;
-    return getBillShort(billId, facts) !== null;
+    return !isHidden && getBillShort(billId, facts) !== null;
   };
 
   /** Starts later, full, completed or not being saved for. */
@@ -226,8 +229,9 @@ function ByPriorityView() {
     if (row.rowId !== row.itemId) return false;
     if (row.kind !== 'bill') return shortById.has(row.itemId);
     return (
-      getLateLine(row.itemId) !== null ||
-      getBillShort(row.itemId, facts) !== null
+      !isHidden &&
+      (getLateLine(row.itemId) !== null ||
+        getBillShort(row.itemId, facts) !== null)
     );
   };
 
@@ -336,6 +340,8 @@ function ByPriorityView() {
     )
     .filter((row) => isIdle(row) && !isNoted(row) && isFound(row));
   const openBill = openBillId === null ? undefined : billById.get(openBillId);
+  const isWarned =
+    shorts.length > 0 || paces.some(({ track }) => track === 'behind');
 
   if (!isLoaded) {
     return (
@@ -367,6 +373,7 @@ function ByPriorityView() {
 
   return (
     <div className='space-y-3 [@media(max-height:599px)]:space-y-1'>
+      {isHidden && isWarned && <NeedsALookRow />}
       <div className='flex items-start gap-2'>
         <p className='text-muted-foreground flex min-w-0 flex-1 items-start gap-2 text-sm'>
           <Info className='mt-0.5 h-4 w-4 shrink-0' aria-hidden='true' />
@@ -431,9 +438,7 @@ function ByPriorityView() {
                     totals[lane.tier].highCents > 0
                       ? PLAN_OVERVIEW_WORDS.monthly
                       : PLAN_OVERVIEW_WORDS.nothingYet,
-                    !isHidden && lane.short > 0
-                      ? SHORT_WORDS.count(lane.short)
-                      : null,
+                    lane.short > 0 ? SHORT_WORDS.count(lane.short) : null,
                   ]
                     .filter(Boolean)
                     .join(' · ')}
