@@ -676,59 +676,75 @@ const getIncomeEnd = (input: LookaheadInput): DateOnly | null => {
   return isOver ? last.on : null;
 };
 
+interface LookaheadWalk {
+  carry: LookaheadCarry;
+  shorts: Extract<LookaheadProblem, { kind: 'short' }>[];
+  shortDays: Lookahead['shortDays'];
+  steps: Lookahead['steps'];
+}
+
+const walkDay = (
+  input: LookaheadInput,
+  acc: LookaheadWalk,
+  day: ComingDay,
+  index: number,
+): LookaheadWalk => {
+  const { days } = input;
+  const carry = payPassedCosts(input, acc.carry, day.on);
+  const result = input.draftOf(day, carry);
+  if (!result) return { ...acc, carry };
+  const nextOn = days[index + 1]?.on ?? input.horizon + DAY_MS;
+  const isShort = result.draft.lines.some(
+    (line) => line.pairing === null && line.shortBy > 0,
+  );
+  return {
+    carry: nextCarry(carry, day, result.draft),
+    shorts: [...acc.shorts, ...findShorts(day, nextOn, result)],
+    shortDays: isShort
+      ? [
+          ...acc.shortDays,
+          { dayKey: day.dayKey, on: day.on, draft: result.draft },
+        ]
+      : acc.shortDays,
+    steps: [
+      ...acc.steps,
+      {
+        dayKey: day.dayKey,
+        on: day.on,
+        moneyCents: result.draft.moneyCents,
+        freeCents: result.draft.freeToSpend.cents,
+        lines: result.draft.lines.map(({ itemId, cents, shortBy }) => ({
+          itemId,
+          cents,
+          shortBy,
+        })),
+      },
+    ],
+  };
+};
+
+export function runNow<T>(steps: Generator<void, T>): T {
+  const step = steps.next();
+  return step.done ? step.value : runNow(steps);
+}
+
 /**
  * Walks the coming income days in order, each drafted as if the days before it were confirmed as
  * drafted and nothing was spent, and says how far the plan holds and what stops it. Pure: the draft
  * for a day comes from the caller.
  */
-export function lookahead(input: LookaheadInput): Lookahead {
+export function* lookaheadSteps(
+  input: LookaheadInput,
+): Generator<void, Lookahead> {
   const { days } = input;
-  const walked = days.reduce<{
-    carry: LookaheadCarry;
-    shorts: Extract<LookaheadProblem, { kind: 'short' }>[];
-    shortDays: Lookahead['shortDays'];
-    steps: Lookahead['steps'];
-  }>(
-    (acc, day, index) => {
-      const carry = payPassedCosts(input, acc.carry, day.on);
-      const result = input.draftOf(day, carry);
-      if (!result) return { ...acc, carry };
-      const nextOn = days[index + 1]?.on ?? input.horizon + DAY_MS;
-      const isShort = result.draft.lines.some(
-        (line) => line.pairing === null && line.shortBy > 0,
-      );
-      return {
-        carry: nextCarry(carry, day, result.draft),
-        shorts: [...acc.shorts, ...findShorts(day, nextOn, result)],
-        shortDays: isShort
-          ? [
-              ...acc.shortDays,
-              { dayKey: day.dayKey, on: day.on, draft: result.draft },
-            ]
-          : acc.shortDays,
-        steps: [
-          ...acc.steps,
-          {
-            dayKey: day.dayKey,
-            on: day.on,
-            moneyCents: result.draft.moneyCents,
-            freeCents: result.draft.freeToSpend.cents,
-            lines: result.draft.lines.map(({ itemId, cents, shortBy }) => ({
-              itemId,
-              cents,
-              shortBy,
-            })),
-          },
-        ],
-      };
-    },
-    {
-      carry: EMPTY_CARRY,
-      shorts: [],
-      shortDays: [],
-      steps: [],
-    },
-  );
+  const state: { walked: LookaheadWalk } = {
+    walked: { carry: EMPTY_CARRY, shorts: [], shortDays: [], steps: [] },
+  };
+  for (const [index, day] of days.entries()) {
+    state.walked = walkDay(input, state.walked, day, index);
+    yield;
+  }
+  const { walked } = state;
   const problems = sortProblems([
     ...findNoIncome(input, walked.carry.funded),
     ...walked.shorts,
@@ -775,6 +791,9 @@ export function lookahead(input: LookaheadInput): Lookahead {
   };
   return result;
 }
+
+export const lookahead = (input: LookaheadInput): Lookahead =>
+  runNow(lookaheadSteps(input));
 
 /** The first walked income day that gives an item money, with what all its parts get that day (`isAsked` counts what it asks for, given or not); null when none in the walked stretch does. */
 export function getNextFill(

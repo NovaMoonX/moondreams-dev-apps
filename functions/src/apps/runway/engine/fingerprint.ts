@@ -1,16 +1,13 @@
 // Generated from src/apps/runway/engine/fingerprint.ts by scripts/checks/serverCopies.ts. Do not edit; run npm run connections:vendor.
 /** A 53-bit hash of text (cyrb53): names the inputs of a draft so an unchanged plan reuses it. */
 export function hashText(text: string): string {
-  const seeds = Array.from(text).reduce(
-    (acc, character) => {
-      const code = character.codePointAt(0) ?? 0;
-      return {
-        a: Math.imul(acc.a ^ code, 2_654_435_761),
-        b: Math.imul(acc.b ^ code, 1_597_334_677),
-      };
-    },
-    { a: 0xdeadbeef, b: 0x41c6ce57 },
-  );
+  const seeds = { a: 0xdeadbeef, b: 0x41c6ce57 };
+  // Not an array of characters: a plan's whole inputs are hashed on every draft.
+  for (const character of text) {
+    const code = character.codePointAt(0) ?? 0;
+    seeds.a = Math.imul(seeds.a ^ code, 2_654_435_761);
+    seeds.b = Math.imul(seeds.b ^ code, 1_597_334_677);
+  }
   const a =
     Math.imul(seeds.a ^ (seeds.a >>> 16), 2_246_822_507) ^
     Math.imul(seeds.b ^ (seeds.b >>> 13), 3_266_489_909);

@@ -406,7 +406,8 @@ function describeChangeProblem(
   more: number,
   isHidden: boolean,
   note: string | null,
-  grewBy: number | null = null,
+  wasCents = 0,
+  nowCents = 0,
   incomeEndsOn: number | null = null,
 ) {
   const name = problem.name === '' ? 'A bill' : problem.name;
@@ -438,10 +439,19 @@ function describeChangeProblem(
       figure: null,
     };
   }
-  const figure = formatCents(grewBy ?? problem.shortBy);
   const why = note === null || problem.kind !== 'short' ? '' : `: ${note}`;
+  // Already short without the change: only the difference is the change's doing.
+  if (wasCents > 0) {
+    const figure = formatCents(nowCents);
+    return {
+      text: `With this change, ${name} goes from ${formatCents(wasCents)} to ${figure} short on ${on}${why}.${tail}`,
+      figure,
+      hasNote: why !== '',
+    };
+  }
+  const figure = formatCents(problem.shortBy);
   return {
-    text: `With this change, the plan leaves ${name} ${figure}${grewBy === null ? '' : ' more'} short on ${on}${why}.${tail}`,
+    text: `With this change, the plan leaves ${name} ${figure} short on ${on}${why}.${tail}`,
     figure,
     hasNote: why !== '',
   };
@@ -449,6 +459,19 @@ function describeChangeProblem(
 
 const getProblemKey = (problem: LookaheadProblem) =>
   `${problem.kind}:${problem.kind === 'short' ? `${problem.itemId}:${problem.costId ?? ''}` : problem.billId}`;
+
+/** Everything one item is short of under one kind of problem. */
+const getShortTotal = (
+  problems: readonly LookaheadProblem[],
+  of: LookaheadProblem,
+) =>
+  problems.reduce(
+    (sum, problem) =>
+      getProblemKey(problem) === getProblemKey(of) && 'shortBy' in problem
+        ? sum + problem.shortBy
+        : sum,
+    0,
+  );
 
 export interface CreatedProblem {
   problem: LookaheadProblem;
@@ -569,23 +592,41 @@ export function describeHoldsBlocks(
       ? []
       : settled();
   }
+  const measure = (entry: LookaheadProblem) => ({
+    problem: entry,
+    wasCents: getShortTotal(before.problems, entry),
+    nowCents: getShortTotal(after.problems, entry),
+  });
   const found = getCreatedProblems(before.problems, after.problems);
-  const created = sortProblems(found.map((entry) => entry.problem)).flatMap(
-    (problem) => found.filter((entry) => entry.problem === problem),
-  );
-  const [first] = created;
+  // A shortfall the change only moves to another day is not news.
+  const created = sortProblems(found.map((entry) => entry.problem))
+    .map(measure)
+    .filter(
+      ({ wasCents, nowCents }) => wasCents === 0 || wasCents !== nowCents,
+    );
+  // One the change shrinks is said too, after anything it makes worse.
+  const shrunk = isHidden
+    ? []
+    : sortProblems([...after.problems])
+        .map(measure)
+        .filter(({ wasCents, nowCents }) => nowCents < wasCents);
+  const isWorse = (entry: (typeof created)[number]) =>
+    entry.wasCents === 0 || entry.nowCents > entry.wasCents;
+  const worse = created.filter(isWorse);
+  const [first] = worse.length > 0 ? worse : shrunk;
   const problem: HoldsBlock[] = first
     ? [
         {
-          tone: 'warning',
+          tone: isWorse(first) ? 'warning' : 'info',
           ...describeChangeProblem(
             first.problem,
-            created.length - 1,
+            Math.max(0, worse.length - 1),
             isHidden,
             first.problem.kind === 'short'
               ? (notes[first.problem.dayKey] ?? null)
               : null,
-            first.grewBy,
+            first.wasCents,
+            first.nowCents,
             after.incomeEndsOn,
           ),
           namedOn: first.problem.on,

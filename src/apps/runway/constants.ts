@@ -1465,6 +1465,7 @@ export const CHANGE_WORDS = {
   dateLabel: 'Starts on',
   dateBlocker: 'Pick a day after today, within ten years.',
   previewHeading: 'What this changes',
+  previewWorking: 'Working out your coming paydays…',
   previewNone: 'No pay changes.',
   freeNow: 'Left from this day now',
   freeAfter: 'After',
@@ -8337,6 +8338,22 @@ export const CHANGE_GIVES_WORDS = {
     isOnePay
       ? `${name} gets nothing on ${on} only, ${amount} less.`
       : `${name} stops from ${on}, ${amount} back ${every}.`,
+  getsOn: (name: string, delta: string, isMore: boolean, on: string) =>
+    `${name} gets ${delta} ${isMore ? 'more' : 'less'} on ${on}.`,
+  getsThen: (
+    name: string,
+    delta: string,
+    isMore: boolean,
+    on: string,
+    later: string,
+    isLaterMore: boolean,
+    every: string,
+  ) =>
+    `${name} gets ${delta} ${isMore ? 'more' : 'less'} on ${on}, then ${later} ${isLaterMore ? 'more' : 'less'} ${every}.`,
+  asks: (name: string, isMore: boolean, on: string) =>
+    `${name} asks for ${isMore ? 'more' : 'less'} from ${on}.`,
+  lessShort: (name: string, amount: string, on: string) =>
+    `${name} comes up ${amount} less short on ${on}.`,
   cantGet: (name: string, amount: string, on: string, hasSome: boolean) =>
     `${name} can’t get ${amount}${hasSome ? ' more' : ''} on ${on}.`,
   asksNoMore: (name: string, amount: string, on: string) =>
@@ -8352,8 +8369,15 @@ export const CHANGE_GIVES_WORDS = {
   },
   from: (names: string) => `It comes from ${names}.`,
   to: (names: string) => `It goes to ${names}.`,
-  short: (amount: string, names: string | null, on: string | null) =>
-    `That leaves ${names === null ? '' : `${names} `}${amount} short${on === null ? '' : ` on ${on}`}.`,
+  short: (
+    amount: string,
+    names: string | null,
+    on: string | null,
+    isMore = false,
+  ) =>
+    `That leaves ${names === null ? '' : `${names} `}${amount}${isMore ? ' more' : ''} short${on === null ? '' : ` on ${on}`}.`,
+  shortGrows: (name: string, from: string, to: string, on: string | null) =>
+    `${name} goes from ${from} to ${to} short${on === null ? '' : ` on ${on}`}.`,
   shortBy: (amount: string) => `${amount} short`,
   itemCount: (count: number) => `${count} items`,
   setToGet: 'What it is set to get',

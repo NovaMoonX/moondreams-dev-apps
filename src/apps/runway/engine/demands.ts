@@ -669,6 +669,46 @@ export interface BillPayment {
   paid: PaidPayment | null;
 }
 
+const isAscending = (edges: readonly number[]) =>
+  edges.every((edge, index) => index === 0 || edges[index - 1] <= edge);
+
+/** Which funded entries fall in each payment's window. Each entry is placed once: filtering the whole history per payment made a long one slow to draft. */
+const toWindowReader = (
+  funded: readonly FundedDay[],
+  count: number,
+  isCarried: (entry: FundedDay) => boolean,
+  carriedEdges: readonly number[],
+  payEdges: readonly number[],
+) => {
+  if (!isAscending(carriedEdges) || !isAscending(payEdges)) {
+    return (index: number) =>
+      funded.filter((entry) => {
+        const edges = isCarried(entry) ? carriedEdges : payEdges;
+        return (
+          entry.on > (edges[index - 1] ?? -Infinity) && entry.on <= edges[index]
+        );
+      });
+  }
+  const windows = Array.from({ length: count }, (): FundedDay[] => []);
+  const firstReaching = (
+    edges: readonly number[],
+    on: number,
+    low = 0,
+    high = edges.length,
+  ): number => {
+    if (low >= high) return low;
+    const middle = (low + high) >> 1;
+    return edges[middle] >= on
+      ? firstReaching(edges, on, low, middle)
+      : firstReaching(edges, on, middle + 1, high);
+  };
+  funded.forEach((entry) => {
+    const edges = isCarried(entry) ? carriedEdges : payEdges;
+    windows[firstReaching(edges, entry.on)]?.push(entry);
+  });
+  return (index: number) => windows[index] ?? [];
+};
+
 /** The entries less `owedCents`, taken from the oldest first. */
 const lessOwed = (list: FundedDay[], owedCents: Cents): FundedDay[] =>
   owedCents <= 0
@@ -941,13 +981,13 @@ export function planBillPayments(
         );
         return acc;
       }, []);
-  const getWindow = (index: number) =>
-    progress.funded.filter((entry) => {
-      const edges = isCarried(entry) ? movedThrough : pays;
-      return (
-        entry.on > (edges[index - 1] ?? -Infinity) && entry.on <= edges[index]
-      );
-    });
+  const getWindow = toWindowReader(
+    progress.funded,
+    dueList.length,
+    isCarried,
+    movedThrough,
+    pays,
+  );
   // With nothing moved or paid, only the payments still shown need their money, which the lookahead asks for on every day.
   const isAsFunded = !hasMoved && paidByDue.size === 0;
   const windows = isAsFunded ? [] : dueList.map((_, index) => getWindow(index));
@@ -1102,6 +1142,13 @@ const BILL_CADENCES: Record<BillFundedBy['kind'], DraftCadence> = {
   pay: 'billPay',
 };
 
+// A walk over many days drafts each bill from the same inputs again and again.
+const billPlans = new WeakMap<
+  NonNullable<DraftBillInput['progress']>,
+  Map<string, BillPayment[]>
+>();
+const MAX_KEPT_BILL_PLANS = 512;
+
 /** What each planned day sets aside for each bill; a day demands all it is asked for when the payment falls before the next income day. */
 function buildBillDemands(
   planned: ReadonlySet<string>,
@@ -1113,10 +1160,41 @@ function buildBillDemands(
   const nextAfter = (on: number) =>
     chronological.find((day) => day.on > on)?.on ?? Infinity;
 
-  const result = bills.flatMap((bill) =>
+  const days: { key?: string } = {};
+  const getDaysKey = () =>
+    (days.key ??= chronological
+      .map((day) => `${day.dayKey}:${day.on}:${day.carriesNoShares ?? false}`)
+      .join());
+  const planOf = (bill: DraftBillInput) =>
     planBillPayments(bill, chronological, horizon, stance, {
       firstDayOn: chronological[0]?.on ?? Infinity,
-    }).flatMap((payment) =>
+    });
+  const paymentsOf = (bill: DraftBillInput) => {
+    const { progress = NO_PROGRESS, oneTimePayLineIds, ...rest } = bill;
+    // Only a long history is slow to plan from; naming the rest costs more than it saves.
+    const isQuick =
+      progress.isOneStep === true ||
+      progress.funded.length + progress.paid.length === 0;
+    if (isQuick) return planOf(bill);
+    const kept = billPlans.get(progress) ?? new Map<string, BillPayment[]>();
+    billPlans.set(progress, kept);
+    const key = JSON.stringify([
+      rest,
+      [...(oneTimePayLineIds ?? [])],
+      horizon,
+      stance,
+      getDaysKey(),
+    ]);
+    const found = kept.get(key);
+    if (found) return found;
+    const payments = planOf(bill);
+    if (kept.size >= MAX_KEPT_BILL_PLANS) kept.clear();
+    kept.set(key, payments);
+    return payments;
+  };
+
+  const result = bills.flatMap((bill) =>
+    paymentsOf(bill).flatMap((payment) =>
       payment.parts
         .filter((part) => planned.has(part.day.dayKey))
         .map((part): Demand => ({

@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 
 import { useAuth } from '@/hooks/useAuth';
+import { toDateInputValue } from '@/utils/dateInputUtils';
 import { useStore } from 'react-redux';
 
 import { useAppSelector, type RootState } from '@/store';
@@ -345,6 +346,19 @@ export function useChangeFlow({
     setStaleFacts(null);
     setStepState(target);
   };
+  /** Moves the start from the review step; a change that lasts a while or is for one day keeps its own answer. */
+  const startOn =
+    from.choice === 'stretch' || from.choice === 'dayOnly'
+      ? undefined
+      : (on: number) => {
+          // The plan last reviewed was for the old start.
+          reviewedRef.current = null;
+          setFrom((value) => ({
+            ...value,
+            choice: 'date',
+            date: toDateInputValue(on),
+          }));
+        };
   const pickWhen = (choice: FromWhenValue['choice']) => {
     setFrom((value) => ({ ...value, choice }));
     setHasPickedWhen(true);
@@ -667,6 +681,7 @@ export function useChangeFlow({
     getBlocker,
     from,
     setFrom,
+    startOn,
     initialFrom: startFrom,
     isPlanning: planAhead !== null,
     step,

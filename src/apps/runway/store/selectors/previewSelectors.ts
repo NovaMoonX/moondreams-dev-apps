@@ -39,7 +39,12 @@ import {
   getVersionStretches,
   resolveCurrentOrNext,
 } from '@apps/runway/engine/resolve';
-import { selectLookahead } from '@apps/runway/store/selectors/lookaheadSelectors';
+import { runNow } from '@apps/runway/engine/lookahead';
+import {
+  computeLookaheadSteps,
+  selectLookahead,
+  selectLookaheadArgs,
+} from '@apps/runway/store/selectors/lookaheadSelectors';
 import {
   computeDraftView,
   selectBillProgress,
@@ -482,10 +487,71 @@ const emptyEffect = (
  * Each upcoming income day the change moves, from the engine run on the real plan and again with the
  * change layered over it. The saved result is the same computation over the saved version.
  */
-export function previewChange(
+const MAX_KEPT_PREVIEWS = 8;
+
+interface SharedJob<T> {
+  steps: Generator<void, T>;
+  done?: { value: T };
+}
+
+// Two readers of one change step the same walk, so it is worked out once however they overlap.
+function* shareSteps<T>(
+  kept: Map<string, SharedJob<T>>,
+  key: string,
+  start: () => Generator<void, T>,
+): Generator<void, T> {
+  const job: SharedJob<T> = kept.get(key) ?? { steps: start() };
+  if (!kept.has(key)) {
+    if (kept.size >= MAX_KEPT_PREVIEWS) kept.clear();
+    kept.set(key, job);
+  }
+  while (job.done === undefined) {
+    try {
+      const step = job.steps.next();
+      if (step.done) job.done = { value: step.value };
+    } catch (error) {
+      kept.delete(key);
+      throw error;
+    }
+    if (job.done === undefined) yield;
+  }
+  return job.done.value;
+}
+
+const keptDays = new WeakMap<
+  Slice['versions'],
+  Map<string, SharedJob<PreviewDay[]> & { inputs?: PreviewInputs }>
+>();
+
+/** `previewChange` a day at a time; the same change over the same plan is worked out once. */
+export function* previewChangeSteps(
   inputs: PreviewInputs,
   change: PreviewChange,
-): PreviewDay[] {
+): Generator<void, PreviewDay[]> {
+  const key = JSON.stringify(change);
+  const kept = keptDays.get(inputs.versions) ?? new Map();
+  keptDays.set(inputs.versions, kept);
+  const found = kept.get(key)?.inputs;
+  const isStale =
+    found !== undefined &&
+    (Object.keys(inputs) as (keyof PreviewInputs)[]).some(
+      (name) => found[name] !== inputs[name],
+    );
+  if (isStale) kept.delete(key);
+  if (!kept.has(key))
+    kept.set(key, { steps: walkChange(inputs, change), inputs });
+  return yield* shareSteps(kept, key, () => walkChange(inputs, change));
+}
+
+export const previewChange = (
+  inputs: PreviewInputs,
+  change: PreviewChange,
+): PreviewDay[] => runNow(previewChangeSteps(inputs, change));
+
+function* walkChange(
+  inputs: PreviewInputs,
+  change: PreviewChange,
+): Generator<void, PreviewDay[]> {
   const { items, versions, openDays, stance, today } = inputs;
   const layered = layerPlan(inputs, change);
   const settled = new Set(
@@ -529,8 +595,11 @@ export function previewChange(
     layered.items.filter((item) => item.kind === 'goal').map(({ id }) => id),
   );
 
-  const effectOf = (day: (typeof ordered)[number]): PreviewDay[] => {
+  function* effectOf(
+    day: (typeof ordered)[number],
+  ): Generator<void, PreviewDay[]> {
     const before = draftOf(real, day.dayKey);
+    yield;
     const after = draftOf(layered, day.dayKey);
     const title = day.sourceName ?? day.payLineName;
     const names = { ...before?.items, ...after?.items };
@@ -609,19 +678,15 @@ export function previewChange(
       ];
     }
     return [];
-  };
+  }
   // A change far ahead moves no early day, so the walk goes on until enough moved days are found.
-  const collect = (start: number, found: PreviewDay[]): PreviewDay[] => {
-    if (found.length >= MAX_PREVIEW_DAYS || start >= ordered.length)
-      return found.slice(0, MAX_PREVIEW_DAYS);
-    const chunk = ordered.slice(start, start + MAX_PREVIEW_DAYS);
-    return collect(start + chunk.length, [
-      ...found,
-      ...chunk.flatMap(effectOf),
-    ]);
-  };
-  const result = collect(0, []);
-  return result;
+  const found: PreviewDay[] = [];
+  for (const day of ordered) {
+    if (found.length >= MAX_PREVIEW_DAYS) break;
+    found.push(...(yield* effectOf(day)));
+    yield;
+  }
+  return found.slice(0, MAX_PREVIEW_DAYS);
 }
 
 /** What a pay puts toward a Horizon item on top of its costs once the change is layered over the plan: the part it carries and the part it has no room for. */
@@ -871,31 +936,47 @@ const withRuledShorts = (
   };
 };
 
+type LayeredWalk = { layered: RootState; after: Lookahead };
+
 const layeredWalks = new WeakMap<
-  PreviewChange,
-  { state: RootState; today: number; layered: RootState; after: Lookahead }
+  RootState['runway'],
+  Map<string, SharedJob<LayeredWalk>>
 >();
 
-// A layered state is new on every call, so two readings of one change would walk the plan twice.
-const walkLayered = (
+function* walkLayer(
   state: RootState,
   today: number,
   change: PreviewChange,
-) => {
-  const kept = layeredWalks.get(change);
-  if (kept && kept.state === state && kept.today === today) return kept;
+): Generator<void, LayeredWalk> {
   const layered = layerState(state, today, change);
-  const after = selectLookahead(
+  yield;
+  const args = selectLookaheadArgs(
     layered,
     today,
     change.kind === 'addItem'
       ? { [change.item.id]: change.heldCents }
       : undefined,
   );
-  const walk = { state, today, layered, after };
-  layeredWalks.set(change, walk);
-  return walk;
-};
+  yield;
+  const after = yield* computeLookaheadSteps(...args);
+  return { layered, after };
+}
+
+// A layered state is new on every call, so two readings of one change would walk the plan twice.
+export function walkLayeredSteps(
+  state: RootState,
+  today: number,
+  change: PreviewChange,
+): Generator<void, LayeredWalk> {
+  const kept = layeredWalks.get(state.runway) ?? new Map();
+  layeredWalks.set(state.runway, kept);
+  return shareSteps(kept, JSON.stringify([today, change]), () =>
+    walkLayer(state, today, change),
+  );
+}
+
+const walkLayered = (state: RootState, today: number, change: PreviewChange) =>
+  runNow(walkLayeredSteps(state, today, change));
 
 /** How far the plan holds as it stands and with the change layered over it, from the same lookahead Home reads. */
 export function previewLookahead(
