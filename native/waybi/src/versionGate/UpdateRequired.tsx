@@ -21,7 +21,7 @@ export function UpdateRequired({ installed, minimum, store }: { installed: strin
       scroll={false}
       className='items-center justify-center gap-4'
       footer={
-        <Button size='full' loading={opening} onPress={update}>
+        <Button testID='update-action' size='full' loading={opening} onPress={update}>
           Update Waybi
         </Button>
       }

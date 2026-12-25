@@ -140,8 +140,17 @@ function main() {
     console.error(`A blocking screen has no way forward:\n  ${problems.join('\n  ')}`);
     process.exit(1);
   }
+  // Every update prompt the release publishes writes both store links, so installs prompted before the app had its
+  // own links (0.1.4 and older) still get a working Update Waybi (owner, Dec 25: "Keep these screens actionable").
+  const release = join(ROOT, '..', '..', 'scripts', 'native', 'release');
+  const publish = readFileSync(join(release, 'publishGate.ts'), 'utf8');
+  const links = readFileSync(join(release, 'app.ts'), 'utf8');
+  if (!publish.includes('...storeLinks(app)') || !/androidStoreUrl: `https:\/\/play\.google\.com\//.test(links) || !/iosStoreUrl: '/.test(links)) {
+    console.error('The update prompt no longer publishes both store links (scripts/native/release/publishGate.ts, app.ts storeLinks).');
+    process.exit(1);
+  }
   console.log(
-    `Blocking screens OK: ${files.join(', ')} each show a way forward (${Object.keys(MUST_FAIL).length} dead ends caught).`,
+    `Blocking screens OK: ${files.join(', ')} each show a way forward (${Object.keys(MUST_FAIL).length} dead ends caught), and every update prompt publishes both store links.`,
   );
 }
 
