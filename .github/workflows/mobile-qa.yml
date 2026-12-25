@@ -247,8 +247,8 @@ jobs:
           MAESTRO_CLI_NO_ANALYTICS: '1'
           MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED: 'true'
         with:
-          api-level: 35
-          target: google_apis
+          api-level: 36
+          target: google_apis_playstore
           arch: x86_64
           profile: pixel_7
           ram-size: 4096M
@@ -256,7 +256,7 @@ jobs:
           disable-animations: false
           # swangle_indirect (ANGLE over SwiftShader): with swiftshader_indirect the map drew tiles and place rings but no
           # symbol layer at all, so no street names and no people pins (#1779, Dec 23).
-          emulator-options: -no-window -gpu swangle_indirect -noaudio -no-boot-anim -camera-back none
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           working-directory: native/waybi
           script: bash scripts/ciFlows.sh
       - name: Time taken
