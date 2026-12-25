@@ -180,12 +180,54 @@ else
     esac
   done
 fi
-runs screens || screens=()
+# The screens part runs on two runners (mobile-qa.yml): screens takes the light pictures and the Galaxy Fold 8 folded
+# and unfolded; screens-2 takes three-button navigation and the owner's OnePlus 12. One runner for all five passes
+# went past its 70-minute limit on 0.1.4's release PR (#1882: eight changed screens).
+runs screens || runs screens-2 || screens=()
+# Each screens runner writes its own failures file, since the two runners' files land in one folder on the PR.
+FAILS_NAME=failures.txt; [ "$PART" = screens-2 ] && FAILS_NAME=failures-2.txt
 # The same flow named twice (its file and its after-theme file both changed) runs once.
 if [ ${#screens[@]} -gt 0 ]; then
   mapfile -t screens < <(printf '%s\n' "${screens[@]}" | sort -u)
 fi
+# Free memory and disk, printed before each screens flow, so a runner that drops late in the job shows the trend up to
+# the moment it stopped (#1882, Dec 25: two screens runs lost their runner with no log).
+resources() { echo "Runner: $(free -m | awk '/^Mem:/{print $7" MB of "$2" MB free"}'), disk $(df -h / | awk 'NR==2{print $4" free"}')."; }
 # What's on screen, as text, for the job output: a failed step names only the line it stopped at.
+# Fails when a tab label's bottom edge is below the top of Android's own navigation bar (three buttons or the gesture
+# bar), read from the window manager rather than from the app, so a wrong inset in the app can't pass it (owner, Dec 24:
+# Map and Sharing cut off on her OnePlus 12 though CI's pictures looked right).
+tab_labels_clear() {
+  local dev=$1 navtop xml label bottom ok=0
+  navtop=$(adb shell dumpsys window | grep -m1 -oE 'type=navigationBars frame=\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]' |
+    sed -E 's/.*frame=\[[0-9]+,([0-9]+)\].*/\1/')
+  if [ -z "$navtop" ]; then
+    echo "::error::Couldn't read where Android's navigation bar starts on $dev, so the tab labels weren't checked."
+    echo "The tab labels couldn't be checked against Android's buttons on $dev." >> "$OUT/screens/$FAILS_NAME"
+    return 1
+  fi
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+  xml=$(adb exec-out cat /sdcard/ui.xml)
+  for label in Map Places History Sharing; do
+    bottom=$(grep -oE "text=\"$label\"[^>]*package=\"dev\.moondreams\.waybi\"[^>]*bounds=\"\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]\"" <<< "$xml" |
+      sed -E 's/.*\]\[[0-9]+,([0-9]+)\]"$/\1/' | sort -n | tail -1)
+    if [ -z "$bottom" ] && { [ "$label" = Places ] || [ "$label" = History ]; }; then
+      continue # A tab that isn't shown yet (History, Dec 24) has no label to check.
+    elif [ -z "$bottom" ]; then
+      echo "::error::The $label tab label wasn't on screen on $dev."
+      echo "The **$label** tab label wasn't on screen on $dev." >> "$OUT/screens/$FAILS_NAME"
+      ok=1
+    elif [ "$bottom" -gt "$navtop" ]; then
+      echo "::error::The $label tab label ends at y=$bottom, under Android's navigation bar (from y=$navtop) on $dev."
+      echo "The **$label** tab label is under Android's buttons on $dev ($((bottom - navtop)) px)." >> "$OUT/screens/$FAILS_NAME"
+      ok=1
+    else
+      echo "$label tab label clear of Android's bar on $dev: ends at y=$bottom, bar from y=$navtop."
+    fi
+  done
+  return "$ok"
+}
+
 on_screen() {
   adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 && adb exec-out cat /sdcard/ui.xml \
     | grep -o 'text="[^"]*"\|content-desc="[^"]*"\|resource-id="[^"]*"' | grep -v '=""' | head -80
@@ -241,12 +283,14 @@ if [ ${#screens[@]} -gt 0 ]; then
   # dark-screens label only when it adds a new kind of element or changes dark mode itself. The theme-switch check
   # below still runs on every map screen; its pictures stay in the run's files, not on the PR.
   modes=(light); [ "${DARK_SCREENS:-false}" = true ] && modes=(light dark)
+  runs screens || modes=()
   for mode in "${modes[@]}"; do
     adb shell cmd uimode night "$([ "$mode" = dark ] && echo yes || echo no)"
     for name in "${screens[@]}"; do
       if out_of_time; then not_run+=("$name ($mode)"); continue; fi
       runout="$OUT/screens/run-$mode-$name"; mkdir -p "$runout"
       screens_db_reset
+      resources
       echo "::group::Screens: $name ($mode)"
       (cd .maestro/screens && mtest "Screens: $name" "$name.yaml" --test-output-dir "../../$runout" > "../../$runout/maestro.log" 2>&1)
       rc=$?
@@ -255,7 +299,7 @@ if [ ${#screens[@]} -gt 0 ]; then
       if [ "$rc" -ne 0 ]; then
         status=1
         echo "::error::The screens flow $name failed with the phone $mode."
-        echo "\`$name\` failed with the phone $mode." >> "$OUT/screens/failures.txt"
+        echo "\`$name\` failed with the phone $mode." >> "$OUT/screens/$FAILS_NAME"
         adb exec-out screencap -p > "$OUT/screens/${name}--stopped--$mode.png"
         echo "::group::On screen when $name stopped ($mode)"; on_screen; echo "::endgroup::"
       fi
@@ -278,7 +322,7 @@ if [ ${#screens[@]} -gt 0 ]; then
         if [ "$arc" -ne 0 ]; then
           status=1
           echo "::error::$name lost what it checks when the phone switched from $mode to $other with the screen open (a bug people would see)."
-          echo "\`$name\` lost what it checks when the phone switched from $mode to $other with the screen open: a bug people would see." >> "$OUT/screens/failures.txt"
+          echo "\`$name\` lost what it checks when the phone switched from $mode to $other with the screen open: a bug people would see." >> "$OUT/screens/$FAILS_NAME"
           adb exec-out screencap -p > "$OUT/screens/${name}--after-switch-stopped--$mode.png"
           echo "::group::On screen when $name stopped after the switch ($mode)"; on_screen; echo "::endgroup::"
         fi
@@ -299,7 +343,14 @@ if [ ${#screens[@]} -gt 0 ]; then
   # size and density (Samsung: cover 5.5 in at 10:16, inner 7.6 in at 4:3; 1248 x 1972 and 1828 x 2448 pixels, about
   # 475 and 730 dp wide). Three-button navigation is the taller bar, on the Pixel 7's own size. The theme switch and
   # the pin check run once, above, on the Pixel 7 only.
-  devices=("fold-folded:1248x1972:420:gesture" "fold-unfolded:1828x2448:400:gesture" "three-button:::threebutton")
+  # The last line is the owner's OnePlus 12 as her Dec 24 screenshot shows it (1080 x 2376 at 480 dpi, three buttons) with
+  # the largest text the tab labels follow (1.3): on 0.1.3 its Map and Sharing labels were still cut off by the buttons.
+  devices=("fold-folded:1248x1972:420:gesture" "fold-unfolded:1828x2448:400:gesture" "three-button:::threebutton"
+    "oneplus-12:1080x2376:480:threebutton:1.3")
+  case "$PART" in
+    screens) devices=("${devices[@]:0:2}") ;;
+    screens-2) devices=("${devices[@]:2}") ;;
+  esac
   # Which screens: the ones this PR changed, plus Home and the tab bar. With the all-screens label, every screen once
   # in light already takes about 11 minutes, and three more passes of all of them would pass the job's 40-minute limit
   # (#1780's first run), so all-screens adds no extra device pictures beyond those.
@@ -311,8 +362,9 @@ if [ ${#screens[@]} -gt 0 ]; then
     esac
   done
   for spec in "${devices[@]}"; do
-    IFS=: read -r dev size density nav <<< "$spec"
+    IFS=: read -r dev size density nav font <<< "$spec"
     if [ -n "$size" ]; then adb shell wm size "$size"; adb shell wm density "$density"; fi
+    if [ -n "$font" ]; then adb shell settings put system font_scale "$font"; fi
     if [ "$nav" = threebutton ]; then
       adb shell cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.threebutton || true
       sleep 3
@@ -321,11 +373,11 @@ if [ ${#screens[@]} -gt 0 ]; then
     # run showed gesture navigation under "Three-button navigation").
     if [ -n "$size" ] && ! adb shell wm size | grep -q "Override size: $size"; then
       status=1; echo "::error::The emulator did not switch to $size for $dev."
-      echo "The emulator did not switch to the $dev screen size." >> "$OUT/screens/failures.txt"
+      echo "The emulator did not switch to the $dev screen size." >> "$OUT/screens/$FAILS_NAME"
     fi
     if [ "$nav" = threebutton ] && ! adb shell cmd overlay list | grep -qF '[x] com.android.internal.systemui.navbar.threebutton'; then
       status=1; echo "::error::The emulator did not switch to three-button navigation."
-      echo "The emulator did not switch to three-button navigation." >> "$OUT/screens/failures.txt"
+      echo "The emulator did not switch to three-button navigation." >> "$OUT/screens/$FAILS_NAME"
     fi
     # On the folded Fold 8, the shortest screen, the keyboard check runs whenever screens run: what the person types
     # into stays readable and tappable with the keyboard up (#1843, foldables.md "Nothing behind the keyboard").
@@ -337,6 +389,7 @@ if [ ${#screens[@]} -gt 0 ]; then
       if out_of_time; then not_run+=("$name ($dev)"); continue; fi
       runout="$OUT/screens/run-$dev-$name"; mkdir -p "$runout"
       screens_db_reset
+      resources
       echo "::group::Screens: $name ($dev)"
       (cd .maestro/screens && mtest "Screens: $name" "$name.yaml" --test-output-dir "../../$runout" > "../../$runout/maestro.log" 2>&1)
       rc=$?
@@ -345,15 +398,21 @@ if [ ${#screens[@]} -gt 0 ]; then
       if [ "$rc" -ne 0 ]; then
         status=1
         echo "::error::The screens flow $name failed on $dev."
-        echo "\`$name\` failed on $dev." >> "$OUT/screens/failures.txt"
+        echo "\`$name\` failed on $dev." >> "$OUT/screens/$FAILS_NAME"
         adb exec-out screencap -p > "$OUT/screens/${name}--stopped--$dev.png"
         echo "::group::On screen when $name stopped ($dev)"; on_screen; echo "::endgroup::"
+      fi
+      # The tab bar flow ends on Sharing with the bar showing: check its labels against where Android draws its own bar.
+      if [ "$name" = tab-bar ] && [ "$rc" -eq 0 ] && ! tab_labels_clear "$dev"; then
+        status=1
+        adb exec-out screencap -p > "$OUT/screens/tab-bar--labels-covered--$dev.png"
       fi
       while IFS= read -r shot; do
         mv "$shot" "$OUT/screens/${name}--$(basename "$shot" .png)--$dev.png"
       done < <(flow_shots .maestro/screens "$runout" -not -path '*/after-theme/*')
     done
     if [ -n "$size" ]; then adb shell wm size reset; adb shell wm density reset; fi
+    if [ -n "$font" ]; then adb shell settings put system font_scale 1.0; fi
     if [ "$nav" = threebutton ]; then adb shell cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.gestural || true; sleep 3; fi
   done
 fi
