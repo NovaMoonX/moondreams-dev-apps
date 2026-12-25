@@ -210,10 +210,10 @@ export function PersonRow({ uid, name, photo = null, onPress, onOpenInMaps, onEx
           <Text numberOfLines={1} className='font-sans-extrabold text-foreground text-base'>
             {shownName}
           </Text>
-          {/* Up to two lines, so where they are or why Live slowed isn't cut short (owner, Dec 24). */}
+          {/* No line limit, so where they are or why Live slowed is never cut short (owner, Dec 24): at larger text two
+              lines still cut "Last seen near …" (OnePlus 12, Dec 25). The text is Waybi's own short line, so it stays small. */}
           <Text
             testID='person-where'
-            numberOfLines={2}
             className='font-sans text-muted-foreground text-sm'
           >
             {detail}

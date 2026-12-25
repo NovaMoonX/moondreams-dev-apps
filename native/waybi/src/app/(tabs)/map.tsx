@@ -892,7 +892,7 @@ export default function MapHome() {
           <Pressable
             accessibilityRole='link'
             onPress={() => Linking.openURL(COPYRIGHT_URL)}
-            className='bg-popover rounded-full px-2 py-1'
+            className='bg-popover shrink rounded-full px-2 py-1'
           >
             <Text className='font-sans text-muted-foreground text-[11px]'>© OpenStreetMap · OpenMapTiles · OpenFreeMap</Text>
           </Pressable>
@@ -900,7 +900,7 @@ export default function MapHome() {
             accessibilityRole='button'
             accessibilityLabel='Center on me'
             onPress={centerOnMe}
-            className='bg-popover border-border h-11 w-11 items-center justify-center rounded-full border'
+            className='bg-popover border-border h-11 w-11 shrink-0 items-center justify-center rounded-full border'
           >
             <CenterIcon color={ink} />
           </Pressable>
@@ -1062,5 +1062,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'flex-end',
     justifyContent: 'space-between',
+    // With larger text the credit wraps and shrinks, and Center on me keeps its size beside it (OnePlus 12, Dec 25).
+    columnGap: 8,
   },
 });
