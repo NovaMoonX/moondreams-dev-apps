@@ -7,11 +7,12 @@ appId: dev.moondreams.waybi
 - openLink: waybi://dev/components
 - scrollUntilVisible:
     element:
-      id: my-pin
+      id: my-pin-samples
     direction: DOWN
     centerElement: true
 - assertVisible:
     text: You
 - assertVisible:
     text: N
+# Your pin with your initial, then with a photo beside someone else's with one: all one size, one light border.
 - takeScreenshot: 01-my-pin

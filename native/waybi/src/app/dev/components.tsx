@@ -6,6 +6,7 @@ import { Text, View } from 'react-native';
 import { DebugIcon } from '@/debug/DebugIcon';
 
 import { PersonAvatar, PersonRow } from '@/components/PersonRow';
+import { SAMPLE_PHOTO } from '@/dev/samplePhoto';
 import { MyPin } from '@/map/MyPin';
 import { type MapsPerson, OpenInMapsSheet } from '@/map/OpenInMapsSheet';
 
@@ -124,7 +125,12 @@ export default function Components() {
       <View className='gap-1'>
         <Label description='Your own spot on the map, as the map draws it.'>Your pin</Label>
         <View className='bg-muted items-center rounded-2xl py-6'>
-          <MyPin uid='sample-you' name='Nova' />
+          <View testID='my-pin-samples' className='flex-row items-center gap-6'>
+            <MyPin uid='sample-you' name='Nova' />
+            {/* With a photo, beside someone else's with one: all pins one size, the photo shown once loaded. */}
+            <MyPin uid='sample-you' name='Nova' photo={SAMPLE_PHOTO} />
+            <PersonAvatar uid='sample-kai' name='Kai' freshness='recent' photo={SAMPLE_PHOTO} onMap />
+          </View>
         </View>
       </View>
 

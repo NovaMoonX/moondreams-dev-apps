@@ -58,7 +58,9 @@ check('Your account has the photo row, the map draws photos, and the root keeps 
   assert.match(map, /useCirclePhotos\(circle\?\.cid/);
   // Your own pin shows your photo: drawn by MyPin, which the map gives it to.
   assert.match(map, /<MyPin uid=\{[^}]*\} name=\{[^}]*\} photo=\{myPhoto\} \/>/);
-  assert.match(read('src/map/MyPin.tsx'), /photo \?/);
+  assert.match(read('src/map/MyPin.tsx'), /photo=\{photo\}/);
+  // On a map pin the photo is drawn over the initial and the pin grows a pixel once it loads (src/map/PinPhoto.tsx).
+  assert.match(read('src/map/PinPhoto.tsx'), /onLoad=/);
   assert.match(read('src/app/_layout.tsx'), /useKeepPhotoInCircles\(user\?\.uid/);
 });
 check('the database rules keep photos to their owner and their circles', () => {
