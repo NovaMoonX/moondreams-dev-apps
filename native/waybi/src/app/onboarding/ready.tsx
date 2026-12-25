@@ -5,6 +5,8 @@ import { Share, Text, useWindowDimensions, View } from 'react-native';
 
 import { useAuth } from '@/auth/AuthProvider';
 import { useMyPhoto } from '@/data/photos';
+import { CirclePicture } from '@/circles/CirclePicture';
+import { ChangePicture } from '@/circles/CirclePictureSheet';
 import {
   AvatarStack,
   CodeBoxes,
@@ -23,7 +25,7 @@ import {
   useCircle,
   useMyCircleIds,
 } from '@/data/circles';
-import type { SharingLevel } from '@/data/sharing';
+import type { CircleMember, SharingLevel } from '@/data/sharing';
 import { useShowError } from '@/debug/DebugDetails';
 import { WaybiArt } from '@/art/WaybiArt';
 import { useWaitingLevel } from '@/data/pendingChoices';
@@ -87,17 +89,27 @@ export default function Ready() {
       onDone={goOn}
     />
   ) : (
-    <Started cid={cid} name={name} onDone={goOn} />
+    <Started
+      cid={cid}
+      name={name}
+      uid={user?.uid ?? ''}
+      members={circle.members}
+      onDone={goOn}
+    />
   );
 }
 
 function Started({
   cid,
   name,
+  uid,
+  members,
   onDone,
 }: {
   cid: string;
   name: string;
+  uid: string;
+  members: CircleMember[] | null;
   onDone: () => void;
 }) {
   const showError = useShowError();
@@ -128,14 +140,14 @@ function Started({
     run().catch((error: unknown) =>
       showError("Couldn't open sharing. Try again.", error),
     );
-  // On a narrow phone or with large text, Pip and the top space pushed the code card off the first view (320 dp at
-  // 1.3 font size, Mac emulator check on #1656): the code comes first there.
+  // On a narrow phone or with large text, the picture and the top space pushed the code card off the first view (320 dp
+  // at 1.3 font size, Mac emulator check on #1656), so both are smaller there.
   const { width, height, fontScale } = useWindowDimensions();
   const compact = width < 360 || height / fontScale < 640;
 
   return (
     <Screen
-      className={compact ? 'gap-5 px-6 pt-10' : 'gap-5 px-6 pt-[92px]'}
+      className={compact ? 'gap-5 px-6 pt-10' : 'gap-5 px-6 pt-[72px]'}
       footer={
         <View className='gap-2'>
           <Button
@@ -154,7 +166,11 @@ function Started({
         </View>
       }
     >
-      {compact ? null : <WaybiArt id='readyPip' className='h-[180px] w-[220px] self-center' />}
+      {/* Already the circle's own, from its name, so nobody has to pick one here. */}
+      <View className='items-center gap-3'>
+        <CirclePicture cid={cid} name={name || null} size={compact ? 64 : 120} />
+        <ChangePicture cid={cid} name={name} uid={uid} members={members} />
+      </View>
       <View className='gap-2.5'>
         <Text
           accessibilityRole='header'

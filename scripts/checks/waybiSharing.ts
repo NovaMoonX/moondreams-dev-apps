@@ -407,6 +407,34 @@ await check('A removed circle takes its photos with it', async () => {
   assert.equal(db.get('waybi/circlePhotos/c1'), null);
 });
 
+await check('A photo someone gave the circle leaves with them; any other picture stays', async () => {
+  const db = memoryStore(
+    seed({
+      c1: { o: member('live'), v: member('live') },
+      c2: { o: member('live'), v: member('live') },
+      c3: { o: member('live'), v: member('live') },
+    }),
+  );
+  db.set('waybi/circlePicture/c1', { jpeg: '/9j/v', by: 'v', updatedAt: 1 });
+  db.set('waybi/circlePicture/c2', { jpeg: '/9j/o', by: 'o', updatedAt: 1 });
+  db.set('waybi/circlePicture/c3', { pic: 'nest', updatedAt: 1 });
+  for (const cid of ['c1', 'c2', 'c3']) {
+    db.set(`waybi/circles/${cid}/members/v`, null);
+    await syncMember(db.store, cid, 'v');
+  }
+  assert.equal(db.get('waybi/circlePicture/c1'), null);
+  assert.notEqual(db.get('waybi/circlePicture/c2'), null);
+  assert.notEqual(db.get('waybi/circlePicture/c3'), null);
+});
+
+await check('A removed circle takes its picture with it', async () => {
+  const db = memoryStore(seed({ c1: { o: member('live') } }));
+  db.set('waybi/circlePicture/c1', { pic: 'nest', updatedAt: 1 });
+  db.set('waybi/circles/c1/members/o', null);
+  await syncMember(db.store, 'c1', 'o');
+  assert.equal(db.get('waybi/circlePicture/c1'), null);
+});
+
 await check('A circle nobody is left in is removed', async () => {
   const db = memoryStore(seed({ c1: { o: member('live') } }));
   db.set('waybi/circles/c1/members/o', null);

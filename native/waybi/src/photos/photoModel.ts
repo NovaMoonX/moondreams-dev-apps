@@ -6,8 +6,8 @@
 
 /** The side of the square photo, in pixels. */
 export const PHOTO_SIZE = 256;
-/** JPEG quality for the saved photo. */
-export const PHOTO_QUALITY = 0.7;
+/** JPEG quality for the saved photo; each softer one is tried only when the photo is still over the limit below. */
+export const PHOTO_QUALITIES = [0.7, 0.5, 0.35] as const;
 /** The rules' limit on the base64 text, so a photo that came out large is refused here first with a plain line. */
 export const PHOTO_MAX_CHARS = 60000;
 

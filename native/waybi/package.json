@@ -47,6 +47,7 @@
     "where-line:check": "node --experimental-strip-types --no-warnings scripts/checkWhereLine.mjs",
     "units:check": "node --experimental-strip-types --no-warnings scripts/checkUnits.mjs && node scripts/checkBareM.mjs",
     "photo:check": "node --experimental-strip-types --no-warnings scripts/checkPhoto.mjs",
+    "circle-picture:check": "node --experimental-strip-types --no-warnings scripts/checkCirclePicture.mjs",
     "bars:check": "node --experimental-strip-types --no-warnings scripts/checkSystemBars.mjs",
     "invite:check": "node --experimental-strip-types --no-warnings scripts/checkInviteReady.mjs"
   },

@@ -2,7 +2,7 @@ import { cn, Sheet } from '@moondreams/native-ui';
 import { Pressable, Text, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 
-import { Pip } from '@/art/WaybiArt';
+import { CirclePicture } from '@/circles/CirclePicture';
 import { MyLevelBadge, useMyBadge } from '@/circles/MyLevelBadge';
 import type { CircleMember } from '@/data/sharing';
 import type { LivePause } from '@/live/liveDot';
@@ -10,10 +10,15 @@ import type { LivePause } from '@/live/liveDot';
 // The map's circle button and the list it opens. Both carry a badge saying what that circle sees of you now
 // (src/circles/myBadge.ts), since the level differs by circle and the map is where people look first.
 
-export type SwitcherCircle = { cid: string; name: string; members: CircleMember[] };
+/** `named` is false until the circle's own name is read, while `name` holds a stand-in. */
+export type SwitcherCircle = { cid: string; name: string; named: boolean; members: CircleMember[] };
 type Shared = { uid: string; nowMs: number; pause: LivePause | null | undefined; noSignal: boolean };
 
 const meIn = (circle: SwitcherCircle, uid: string) => circle.members.find((member) => member.uid === uid) ?? null;
+
+const Picture = ({ circle, size }: { circle: SwitcherCircle; size: number }) => (
+  <CirclePicture cid={circle.cid} name={circle.named ? circle.name : null} size={size} />
+);
 
 const ChevronDown = ({ color }: { color: string }) => (
   <Svg
@@ -49,9 +54,7 @@ export function CircleButton({
       onPress={onPress}
       className='bg-popover border-border min-h-[52px] shrink flex-row items-center gap-2 rounded-[26px] border py-1.5 pl-2.5 pr-4'
     >
-      <View className='bg-dusk h-[30px] w-[30px] items-center justify-center rounded-full'>
-        <Pip size={24} />
-      </View>
+      <Picture circle={circle} size={34} />
       <View className='shrink items-start gap-0.5'>
         <Text numberOfLines={1} className='font-sans-extrabold text-foreground max-w-[260px] text-base leading-5'>
           {circle.name}
@@ -79,14 +82,17 @@ function CircleRow({
       accessibilityState={{ selected }}
       accessibilityLabel={[`${circle.name}.`, `${people}.`, mine?.spoken].filter(Boolean).join(' ')}
       onPress={onPress}
-      className={cn('min-h-[64px] justify-center gap-1 rounded-2xl px-4 py-2.5', selected && 'bg-secondary')}
+      className={cn('min-h-[64px] flex-row items-center gap-3 rounded-2xl px-3 py-2.5', selected && 'bg-secondary')}
     >
-      <Text numberOfLines={2} className='font-sans-extrabold text-foreground text-base'>
-        {circle.name}
-      </Text>
-      <View className='flex-row items-center gap-2'>
-        {mine ? <MyLevelBadge badge={mine.badge} onTint={selected} /> : null}
-        <Text className='font-sans text-muted-foreground text-sm'>{people}</Text>
+      <Picture circle={circle} size={44} />
+      <View className='min-w-0 flex-1 gap-1'>
+        <Text numberOfLines={2} className='font-sans-extrabold text-foreground text-base'>
+          {circle.name}
+        </Text>
+        <View className='flex-row items-center gap-2'>
+          {mine ? <MyLevelBadge badge={mine.badge} onTint={selected} /> : null}
+          <Text className='font-sans text-muted-foreground text-sm'>{people}</Text>
+        </View>
       </View>
     </Pressable>
   );

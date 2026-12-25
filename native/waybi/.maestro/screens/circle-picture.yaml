@@ -1,0 +1,111 @@
+# A circle's picture: on the circle's page (Family has the one from its name), the sheet that changes it, a pick with no
+# signal (refused, nothing sent, the pick kept), the same pick saved, a photo someone else added and taking it off, then
+# the map's circle button and its list. The phone's own photo picker isn't photographed.
+appId: dev.moondreams.waybi
+# Signal back on however the flow ends (one step turns it off), so later flows keep a network.
+onFlowComplete:
+  - setAirplaneMode: disabled
+---
+- runFlow: lib/start.yaml
+- runScript:
+    file: lib/circle-picture.js
+    env:
+      STEP: none
+- openLink: waybi://circles/seed-circle-family
+- extendedWaitUntil:
+    visible:
+      id: change-circle-picture
+    timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 01-circle-page
+- tapOn:
+    id: change-circle-picture
+- extendedWaitUntil:
+    visible: Picture for Family
+    timeout: 10000
+- assertVisible: Choose your own photo
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 02-sheet
+- tapOn:
+    id: circle-picture-mountains
+
+# No signal: Save says so, the sheet stays open and the pick is still there to try again.
+- setAirplaneMode: enabled
+- tapOn:
+    id: save-circle-picture
+- extendedWaitUntil:
+    visible: "Couldn't reach Waybi. Check your connection and try again."
+    timeout: 20000
+- assertVisible: Picture for Family
+- setAirplaneMode: disabled
+- extendedWaitUntil:
+    notVisible: "Couldn't reach Waybi. Check your connection and try again."
+    timeout: 20000
+- takeScreenshot: 03-picked
+- retry:
+    maxRetries: 3
+    commands:
+      - tapOn:
+          id: save-circle-picture
+      - extendedWaitUntil:
+          visible: Family has a new picture
+          timeout: 15000
+- runScript:
+    file: lib/circle-picture.js
+    env:
+      STEP: check
+      WANT: mountains
+- extendedWaitUntil:
+    notVisible: Picture for Family
+    timeout: 10000
+
+# Kai gives it a photo: it shows here at once, and the sheet says who added it.
+- runScript:
+    file: lib/circle-picture.js
+    env:
+      STEP: photo
+- tapOn:
+    id: change-circle-picture
+- extendedWaitUntil:
+    visible: Added by Kai
+    timeout: 10000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 04-someones-photo
+- tapOn:
+    id: remove-circle-photo
+- extendedWaitUntil:
+    notVisible: Added by Kai
+    timeout: 5000
+# Closing without Save keeps the photo.
+- back
+- extendedWaitUntil:
+    notVisible: Picture for Family
+    timeout: 10000
+
+# The map's button and list.
+- back
+- extendedWaitUntil:
+    visible:
+      id: tab-map
+    timeout: 10000
+- tapOn:
+    id: tab-map
+- extendedWaitUntil:
+    visible:
+      id: circle-switcher
+    timeout: 20000
+- tapOn:
+    id: circle-switcher
+- extendedWaitUntil:
+    visible: Your circles
+    timeout: 10000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 05-map-circles
+- runScript:
+    file: lib/circle-picture.js
+    env:
+      STEP: none

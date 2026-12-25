@@ -217,6 +217,10 @@ async function seedWorld() {
           a: { jpeg: '/9j/a', updatedAt: 1 },
         },
       },
+      // The photo family shows is one they gave it, so it goes with them.
+      circlePicture: {
+        family: { jpeg: '/9j/gonesPhoto', by: 'gone', updatedAt: 1 },
+      },
       // Family's current code is one they made, so it holds their id and name; a's code for another circle stays.
       circleInvites: {
         family: { code: 'GONE2345', expiresAt: 50 * DAY },
@@ -444,6 +448,7 @@ await check(
     // Their photo copy in the shared circle goes with them; a's stays.
     assert.equal(db.get('waybi/circlePhotos/family/gone'), null);
     assert.notEqual(db.get('waybi/circlePhotos/family/a'), null);
+    assert.equal(db.get('waybi/circlePicture/family'), null);
     // Their id under the others' alerts, check-in asks and day history switches is gone; the rest stays.
     PERSON_KEYS_UNDER_OTHERS.forEach((path) => {
       assert.equal(db.get(path('a', 'gone')), null, path('a', 'gone'));

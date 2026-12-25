@@ -181,6 +181,7 @@ async function removeEmptyCircle(
   // Places left with the circle go with it: nobody can read them any more, and they hold where people live.
   if (removed) await store.transaction(`waybi/circlePlaces/${cid}`, () => null);
   if (removed) await store.write(`waybi/circlePhotos/${cid}`, null);
+  if (removed) await store.write(`waybi/circlePicture/${cid}`, null);
   if (removed) await removeCircleInvites(store, cid);
 }
 
@@ -278,6 +279,14 @@ export async function syncMember(
       (await store.read(`waybi/circlePhotos/${cid}/${uid}`)) !== null
     )
       await store.write(`waybi/circlePhotos/${cid}/${uid}`, null);
+    // So does a photo they gave the circle itself; it goes back to its ready-made picture. A ready-made pick stays.
+    if (
+      !view.isMember &&
+      (await store.read(`waybi/circlePicture/${cid}/by`)) === uid
+    )
+      await store.transaction(`waybi/circlePicture/${cid}`, (current) =>
+        current === null || childOf(current, 'by') === uid ? null : undefined,
+      );
     if (view.cidMembers.length === 0 && (view.circleExists || !view.tombstoned))
       await removeEmptyCircle(store, cid, view.tombstoned);
     const wanted = grantsFor(view, uid, nowMs);
