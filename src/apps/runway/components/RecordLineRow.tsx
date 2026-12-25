@@ -45,14 +45,18 @@ function RecordLineRow({
   const name = getLineTitle(line) || DRAFT_WORDS.billFallback;
   const costItem = line.costName === null ? '' : line.name;
   const isChanged = plannedCents !== undefined && plannedCents !== line.cents;
+  const isShortfall = isBill || line.tier === 'must';
+  // Beside its planned amount, a line got less than that plan, not than its usual share.
+  const lessCents =
+    isChanged && !isShortfall ? plannedCents - line.cents : line.shortBy;
   const shortText =
-    line.shortBy <= 0 || (isHidden && isShortSaidAbove)
+    lessCents <= 0 || (isHidden && isShortSaidAbove)
       ? null
       : isHidden
         ? RECORD_WORDS.shortHidden
-        : (isBill || line.tier === 'must'
-            ? RECORD_WORDS.short
-            : RECORD_WORDS.less)(formatCentsShort(line.shortBy));
+        : (isShortfall ? RECORD_WORDS.short : RECORD_WORDS.less)(
+            formatCentsShort(lessCents),
+          );
 
   if (isChanged) {
     return (
