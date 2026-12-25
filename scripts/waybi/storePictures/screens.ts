@@ -1,3 +1,5 @@
+import { formatAge, formatClock } from '../../../native/waybi/src/data/freshness.ts';
+import { whereLine, type WhereInput } from '../../../native/waybi/src/map/whereLine.ts';
 import { WAYBI_ART } from '../../../packages/shared/src/waybi/art/index.ts';
 import { WAYBI_LEVELS } from '../../../packages/shared/src/waybi/copy/index.ts';
 import type { Piece, Type } from './kit.ts';
@@ -18,11 +20,12 @@ import {
 } from './kit.ts';
 import { PHONE_MAP } from './maps.ts';
 import type { Colours, Mode } from './sources.ts';
-import { coloursFor, fromApp } from './sources.ts';
+import { coloursFor, fromApp, labelFrom, visibleTabs } from './sources.ts';
 import systemWords from './systemWords.json' with { type: 'json' };
 
 // The app's screens as the store pictures show them, laid out as the app lays them out, in its points. Every word is
-// either in the shared copy or read from the app's own file with `fromApp`; people, places and times are made up.
+// in the shared copy, worded by the app's own functions, or read from the app's own file (`fromApp`, `labelFrom`);
+// people, places and times are made up.
 
 export type Phone = { width: number; height: number; top: number; bottom: number; kind: 'android' | 'iphone' };
 /** Where a part sits on the screen, for a picture that lifts it off. */
@@ -144,12 +147,33 @@ type Person = {
   pin?: [number, number];
 };
 
+// 2 PM, so a break until 6 PM reads as the app words a time today.
+const NOW = new Date(2026, 0, 6, 14).getTime();
+const seen = (minutesAgo: number) => formatAge(NOW - minutesAgo * 60 * 1000, NOW);
+const SPOT = { lat: 0, lon: 0 };
+/** The line under a name, as the app words it (src/map/whereLine.ts). */
+const where = (input: Partial<WhereInput>) =>
+  whereLine({
+    access: 'street',
+    spot: SPOT,
+    freshness: 'recent',
+    moving: false,
+    speedMps: null,
+    names: null,
+    viewer: { spot: null, town: null },
+    units: 'imperial',
+    distance: () => null,
+    ...input,
+  }) ?? '';
+const placed = (name: string) => [{ name, lat: SPOT.lat, lng: SPOT.lon, radiusM: 50 }];
+const onRoad = (road: string) => ({ road, spot: null, town: null });
+
 const PEOPLE: Person[] = [
   {
     initial: 'K',
     name: 'Kai',
     tone: 1,
-    where: 'On Oak Street · 3 mph',
+    where: where({ freshness: 'live', moving: true, speedMps: 1.4, names: onRoad('Oak Street') }),
     badge: 'Live',
     freshness: 'live',
     pin: [168, 156],
@@ -158,8 +182,8 @@ const PEOPLE: Person[] = [
     initial: 'M',
     name: 'Mom',
     tone: 2,
-    where: 'Near Maple Avenue',
-    badge: '4 min ago',
+    where: where({ names: onRoad('Maple Avenue') }),
+    badge: seen(4),
     freshness: 'recent',
     pin: [284, 114],
   },
@@ -167,24 +191,29 @@ const PEOPLE: Person[] = [
     initial: 'T',
     name: 'Theo',
     tone: 3,
-    where: 'Last seen at Gym',
-    badge: '1 hr ago',
+    where: where({ freshness: 'gettingOld', places: placed('Gym') }),
+    badge: seen(60),
     freshness: 'gettingOld',
     pin: [46, 219],
   },
-  { initial: 'J', name: 'Jo', tone: 4, where: 'Taking a break until 6 PM', badge: 'Break', freshness: 'break' },
+  {
+    initial: 'J',
+    name: 'Jo',
+    tone: 4,
+    // Node's clock words put a narrow space before PM, which the app's font has no letter for.
+    where: `Taking a break until ${formatClock(new Date(2026, 0, 6, 18).getTime(), NOW).replace(/\u202f/g, ' ')}`,
+    badge: 'Break',
+    freshness: 'break',
+  },
 ];
-// The app's own words for the lines above (src/map/whereLine.ts, src/components).
-fromApp('map/whereLine.ts', "input.freshness === 'lastKnown' || input.freshness === 'gettingOld'");
-fromApp('map/whereLine.ts', '`Last seen ${around(words)');
-fromApp('map/whereLine.ts', ' mph`');
+// The app's own words for the rest (src/components).
 fromApp('components/PersonRow.tsx', 'Taking a break until ');
 fromApp('components/FreshnessBadge.tsx', '>Live</Text>');
 fromApp('components/FreshnessBadge.tsx', '>Break</Text>');
 
 /** The same people once Mom is home. */
 export const MOM_HOME: Person[] = PEOPLE.map((person) =>
-  person.name === 'Mom' ? { ...person, where: 'At Home', badge: fromApp('data/freshness.ts', 'Just now') } : person,
+  person.name === 'Mom' ? { ...person, where: where({ places: placed('Home') }), badge: seen(0) } : person,
 );
 
 /** A person's round initial (src/components/PersonRow.tsx `PersonAvatar`), centred on a point. */
@@ -265,7 +294,9 @@ const TABS = [
 function tabBar(phone: Phone, colours: Colours, selected: (typeof TABS)[number][0]): { svg: string; y: number } {
   const y = phone.height - phone.bottom - 66;
   const cell = phone.width / TABS.length;
-  TABS.forEach(([name]) => fromApp('app/(tabs)/_layout.tsx', `title: '${name}', tabBarIcon`));
+  const drawnTabs = TABS.map(([name]) => name).join(', ');
+  if (visibleTabs().join(', ') !== drawnTabs)
+    throw new Error(`The app's tabs are ${visibleTabs().join(', ')}, and the store pictures draw ${drawnTabs}.`);
   const items = TABS.map(([name, drawn], index) => {
     const x = cell * (index + 0.5);
     const isOn = name === selected;
@@ -295,6 +326,7 @@ export function mapScreen(phone: Phone, mode: Mode, people: Person[] = PEOPLE): 
   const bar = tabBar(phone, colours, 'Map');
   const area = bar.y - top;
   const sheetY = top + area * 0.48;
+  // In the drawings' map colours, a step brighter than the app's own map, so its streets read at a store picture's size.
   const map = drawing(PHONE_MAP, width, mode);
   const circleName = 'Family';
   const nameWidth = textWidth(circleName, NAME);
@@ -304,6 +336,7 @@ export function mapScreen(phone: Phone, mode: Mode, people: Person[] = PEOPLE): 
   const rowsY = sheetY + 24 + 50;
   const rows = people.map((person, index) => ({ y: rowsY + index * 65, piece: personRow(person, inner, colours) }));
   const title: Type = { face: 'title', size: 24, line: 32 };
+  fromApp('app/(tabs)/map.tsx', "others.length === 1 ? 'person' : 'people'");
   return {
     phone,
     mode,
@@ -481,7 +514,7 @@ export function levelsScreen(phone: Phone, mode: Mode): Screen {
     content: stack([top, choices], 16),
     footer: stack(
       [
-        button(fromApp('app/circles/[cid].tsx', 'Invite people'), { width, colours }),
+        button(labelFrom('app/circles/[cid].tsx', 'Invite people'), { width, colours }),
         button(fromApp('app/circles/[cid].tsx', '`Leave ${name}`').replace(/`/g, '').replace('${name}', 'Family'), {
           variant: 'tertiary',
           width,
@@ -506,9 +539,11 @@ export function breakScreen(phone: Phone, mode: Mode): Screen {
   fromApp(file, '`On a break from ${name}`');
   fromApp(file, "`You're on a break ${breakUntilLine(breakUntil, nowMs)}`");
   fromApp(file, '`People only in **${name}** see **Taking a break** instead of where you are.`');
-  fromApp('circles/breakCopy.ts', "'still sees you on the map'");
+  fromApp('circles/breakCopy.ts', "live: ['still sees you move live'");
+  fromApp('circles/breakCopy.ts', ".replace(':00', '')");
+  fromApp(file, '`${places.heard.length} of your ${places.total} ${');
   fromApp(file, '`Places ${name} hears about`');
-  const done = button(fromApp(file, "I'm back"), { width: width - 32, colours });
+  const done = button(labelFrom(file, "I'm back"), { width: width - 32, colours });
   const card: Piece = {
     svg:
       box({ width, height: 116, radius: 18, fill: colours('secondary') }) +
@@ -517,7 +552,7 @@ export function breakScreen(phone: Phone, mode: Mode): Screen {
     height: 116,
   };
   const why = paragraph(
-    'People only in **Family** see **Taking a break** instead of where you are. **Us two** still sees you on the map.',
+    'People only in **Family** see **Taking a break** instead of where you are. **Us two** still sees you move live.',
     SMALL,
     { fill: muted, boldFill: ink, width: width - 28 },
   );
@@ -610,7 +645,7 @@ export function circlesScreen(phone: Phone, mode: Mode): Screen {
     content: stack(
       [
         backButton(colours),
-        line(fromApp(file, 'Your circles </Text>').replace(' </Text>', ''), TITLE, colours('foreground')),
+        line(labelFrom(file, 'Your circles'), TITLE, colours('foreground')),
         list,
         stack(
           [
@@ -674,8 +709,13 @@ export function inviteScreen(phone: Phone, mode: Mode): Screen {
       at(
         (width - shareWidth) / 2,
         buttonY,
-        button(fromApp(file, 'Share code'), { variant: 'secondary', width: shareWidth, height: 44, size: 14, colours })
-          .svg,
+        button(labelFrom(file, 'Share code'), {
+          variant: 'secondary',
+          width: shareWidth,
+          height: 44,
+          size: 14,
+          colours,
+        }).svg,
       ),
     ].join(''),
     height: buttonY + heightOf.button + 20,
@@ -707,8 +747,14 @@ export function inviteScreen(phone: Phone, mode: Mode): Screen {
     ),
     footer: stack(
       [
-        button(fromApp(file, 'Share invite link'), { width: wide, colours }),
-        button(fromApp(file, 'Go to the map'), { variant: 'tertiary', width: wide, height: 48, size: 15, colours }),
+        button(labelFrom(file, 'Share invite link'), { width: wide, colours }),
+        button(labelFrom(file, 'Go to the map', 2), {
+          variant: 'tertiary',
+          width: wide,
+          height: 48,
+          size: 15,
+          colours,
+        }),
       ],
       8,
     ),

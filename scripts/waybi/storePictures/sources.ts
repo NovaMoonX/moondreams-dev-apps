@@ -31,7 +31,9 @@ const plain = (source: string) =>
   source
     .replace(/&apos;/g, "'")
     .replace(/\\'/g, "'")
-    .replace(/\s+/g, ' ');
+    .replace(/\s+/g, ' ')
+    // How a tag's words are laid out over lines doesn't change what the app says.
+    .replace(/\s*([<>])\s*/g, '$1');
 const readPlain = (path: string) => {
   const known = files.get(path);
   if (known !== undefined) return known;
@@ -43,9 +45,31 @@ const readPlain = (path: string) => {
 /** Words as they stand in one of the app's files; throws once that file no longer has them. */
 export function fromApp(file: string, words: string): string {
   const path = file.startsWith('functions/') ? file : `native/waybi/src/${file}`;
-  if (!readPlain(path).includes(words))
+  if (!readPlain(path).includes(plain(words)))
     throw new Error(
       `${path} no longer says "${words}". Give the store picture today's words (scripts/waybi/storePictures/screens.ts).`,
     );
   return words;
 }
+
+/**
+ * A button's or label's whole words, between its tags. The count matters where a file says the same words twice: one of
+ * two **Go to the map** buttons renamed is a changed screen, though the words are still in the file.
+ */
+export function labelFrom(file: string, words: string, times = 1): string {
+  fromApp(file, `>${words}<`);
+  const found = readPlain(`native/waybi/src/${file}`).split(`>${words}<`).length - 1;
+  if (found !== times)
+    throw new Error(
+      `native/waybi/src/${file} says "${words}" ${found} times, not ${times}. Check the screen the store picture draws.`,
+    );
+  return words;
+}
+
+/** The tabs people see, in order: the ones the app doesn't hide (`href: null`). */
+export const visibleTabs = (): string[] =>
+  readPlain('native/waybi/src/app/(tabs)/_layout.tsx')
+    .split('<Tabs.Screen')
+    .slice(1)
+    .filter((tab) => !tab.includes('href: null'))
+    .flatMap((tab) => /title: '([^']+)'/.exec(tab)?.[1] ?? []);

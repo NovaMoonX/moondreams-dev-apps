@@ -155,7 +155,7 @@ function frameSvg(frame: Frame, width: number, height: number): string {
       box({ x: left, y: top, width: shownWidth, height: shownHeight, radius: 42, fill: 'rgba(24,18,36,.30)' }),
       `<g filter="url(#lifted)">${box({ x, y, width: w, height: h, radius: 24, fill: coloursFor(screen.mode)('background') })}</g>`,
       `<clipPath id="lift">${box({ x, y, width: w, height: h, radius: 24, fill: '#000' })}</clipPath>`,
-      `<g clip-path="url(#lift)"><g transform="translate(${x - area.x * scale * grown} ${y - area.y * scale * grown}) scale(${scale * grown})">${screen.svg.replace(/map-area|clip-/g, 'lift-$&')}</g></g>`,
+      `<g clip-path="url(#lift)"><g transform="translate(${x - area.x * scale * grown} ${y - area.y * scale * grown}) scale(${scale * grown})">${screen.svg.replace(/map-area|clip-(?=\d)/g, 'lift-$&')}</g></g>`,
       isDark ? box({ x, y, width: w, height: h, radius: 24, border: 'rgba(255,255,255,.3)', borderWidth: 1.5 }) : '',
     ].join('');
   };

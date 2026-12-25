@@ -8,25 +8,25 @@ with the release that carries the change.
 
 | Picture | Size | Draws |
 | --- | --- | --- |
-| `google-play/waybi-play-1-hero.png` | 1440 × 2560 | `f070dc1684` |
+| `google-play/waybi-play-1-hero.png` | 1440 × 2560 | `9c7b700898` |
 | `google-play/waybi-play-2-share-levels.png` | 1440 × 2560 | `723a024e90` |
-| `google-play/waybi-play-3-hidden.png` | 1440 × 2560 | `b4e1146a44` |
-| `google-play/waybi-play-4-fresh-spots.png` | 1440 × 2560 | `0b686c0b09` |
-| `google-play/waybi-play-5-break.png` | 1440 × 2560 | `6b0a1f96e6` |
+| `google-play/waybi-play-3-hidden.png` | 1440 × 2560 | `6d88b286f9` |
+| `google-play/waybi-play-4-fresh-spots.png` | 1440 × 2560 | `b2936410df` |
+| `google-play/waybi-play-5-break.png` | 1440 × 2560 | `8369b31ead` |
 | `google-play/waybi-play-7-invite.png` | 1440 × 2560 | `e40def6b60` |
 | `google-play/waybi-play-8-privacy.png` | 1440 × 2560 | `6f1f2e0727` |
-| `app-store/waybi-appstore-1-hero.png` | 1320 × 2868 | `702860d6ce` |
+| `app-store/waybi-appstore-1-hero.png` | 1320 × 2868 | `75e3bdf6f4` |
 | `app-store/waybi-appstore-2-share-levels.png` | 1320 × 2868 | `026b37f8d7` |
-| `app-store/waybi-appstore-3-hidden.png` | 1320 × 2868 | `8448d6bf16` |
-| `app-store/waybi-appstore-4-fresh-spots.png` | 1320 × 2868 | `8554fabf70` |
-| `app-store/waybi-appstore-5-break.png` | 1320 × 2868 | `e370586093` |
+| `app-store/waybi-appstore-3-hidden.png` | 1320 × 2868 | `d363881249` |
+| `app-store/waybi-appstore-4-fresh-spots.png` | 1320 × 2868 | `8ce5b1b92b` |
+| `app-store/waybi-appstore-5-break.png` | 1320 × 2868 | `c8608ecc87` |
 | `app-store/waybi-appstore-7-invite.png` | 1320 × 2868 | `e7b4078e1f` |
 | `app-store/waybi-appstore-8-privacy.png` | 1320 × 2868 | `d68f49b5ac` |
-| `app-store/waybi-appstore-1-hero-6.3in.png` | 1206 × 2622 | `dca860be40` |
+| `app-store/waybi-appstore-1-hero-6.3in.png` | 1206 × 2622 | `b1e85de4a4` |
 | `app-store/waybi-appstore-2-share-levels-6.3in.png` | 1206 × 2622 | `030f7405e4` |
-| `app-store/waybi-appstore-3-hidden-6.3in.png` | 1206 × 2622 | `03332fcccc` |
-| `app-store/waybi-appstore-4-fresh-spots-6.3in.png` | 1206 × 2622 | `f5b3004e40` |
-| `app-store/waybi-appstore-5-break-6.3in.png` | 1206 × 2622 | `bc918e6f74` |
+| `app-store/waybi-appstore-3-hidden-6.3in.png` | 1206 × 2622 | `93e7a65021` |
+| `app-store/waybi-appstore-4-fresh-spots-6.3in.png` | 1206 × 2622 | `5923901d36` |
+| `app-store/waybi-appstore-5-break-6.3in.png` | 1206 × 2622 | `033b1724f7` |
 | `app-store/waybi-appstore-7-invite-6.3in.png` | 1206 × 2622 | `6f37c21614` |
 | `app-store/waybi-appstore-8-privacy-6.3in.png` | 1206 × 2622 | `3bdd7eb59e` |
 | `app-store/waybi-appstore-search-results-3840x2560.png` | 3840 × 2560 | `3e7b331803` |

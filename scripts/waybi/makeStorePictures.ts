@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path';
 import { Resvg } from '@resvg/resvg-js';
 
 import { STORE_PICTURES } from './storePictures/pictures.ts';
+import { rgbPng } from './storePictures/rgbPng.ts';
 
 // Makes the store pictures as PNGs: npm run make:waybi-store-pictures -- <folder> [part of a name]
 // It needs the app's own fonts, so run `npm ci` in native/waybi once first, or name a folder of .ttf files in FONTS.
@@ -31,14 +32,16 @@ if (missing.length > 0) {
   );
   process.exit(1);
 }
-for (const { file, width, svg } of STORE_PICTURES.filter((picture) => picture.file.includes(only))) {
+for (const { file, width, height, svg } of STORE_PICTURES.filter((picture) => picture.file.includes(only))) {
   const path = join(folder, file);
   mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(
-    path,
-    new Resvg(svg, { fitTo: { mode: 'width', value: width }, font: { fontFiles, loadSystemFonts: false } })
-      .render()
-      .asPng(),
-  );
+  const picture = new Resvg(svg, {
+    fitTo: { mode: 'width', value: width },
+    font: { fontFiles, loadSystemFonts: false },
+  });
+  const drawn = picture.render();
+  if (drawn.width !== width || drawn.height !== height)
+    throw new Error(`${file} came out ${drawn.width} × ${drawn.height}, not ${width} × ${height}`);
+  writeFileSync(path, rgbPng(drawn));
   console.log(`Wrote ${path}`);
 }
