@@ -85,6 +85,7 @@ export const PERSON_NODES = [
   'historyOff', // whom they turned day history off for (#1698)
   'breaks', // their breaks kept for day history, server-only (#1698)
   'liveWanted', // their own level, break and Go Live per circle, for their phone's Live (server-only writes)
+  'watchMode', // "I only want to see my people", kept on the account (#1759)
 ] as const;
 
 /**

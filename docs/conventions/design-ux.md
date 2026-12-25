@@ -181,3 +181,8 @@ How Waypoint's phone-first redesign works; new features follow it. Design the ph
 - **A choice that's already saved folds to one row.** The row shows the answer and a way to change it (Change, or a chevron), and a tap opens the full options. A pick folds it again. The full list stays open only where the person picks for the first time. Why: a long-set choice drawn in full takes the screen from what the person came for (Waybi's circle page).
 - **Content never runs into the bottom buttons.** The end of a screen's content keeps a clear gap above a pinned footer or bottom buttons; native `Screen` adds 24px above its `footer` for this. Check it at the end of a scrolled screen, on a phone and on a foldable folded and unfolded.
 
+## What the app needs, asked up front and skipped (owner, Dec 23, every app)
+
+- **Every path into the app asks.** A permission or setup step the app needs is asked on every way in: a fresh sign-in, an invite link opened before sign-in, and a later open while it's still unanswered. A CI flow walks each path and expects the ask.
+- **Skipped or denied, it's flagged where it matters.** A required need shows on the main surface of the screens it affects (Waybi: the map and the Sharing tab), says what doesn't work without it, and fixes it in one tap; it can't be closed. An encouraged need is a quieter line that can be put away. Design review checks both by putting each ask off.
+

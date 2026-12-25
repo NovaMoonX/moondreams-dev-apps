@@ -7,7 +7,7 @@ import { useCSSVariable } from 'uniwind';
 
 import { useAuth } from '@/auth/AuthProvider';
 import { useShowError } from '@/debug/DebugDetails';
-import { turnOnEncouraged, usePermissions } from '@/lib/permissions';
+import { type PermissionState, turnOnEncouraged, usePermissions } from '@/lib/permissions';
 
 // The encouraged permissions: Waybi works without them, so each gets one warm line on what it adds and a way to turn
 // it on, never a block or a repeated question. Shown only once someone has said no (or turned it off later), and
@@ -15,7 +15,8 @@ import { turnOnEncouraged, usePermissions } from '@/lib/permissions';
 
 const LINES = {
   notifications: 'Turn on notifications to hear when your people get home or leave.',
-  motion: 'Let Waybi tell when you are sitting still, so it checks in less and your battery lasts.',
+  motion:
+    'Turn on Physical activity so Waybi can tell when you start a trip or sit still. Your circles see trips sooner, and your battery lasts longer.',
 } as const;
 type Name = keyof typeof LINES;
 
@@ -47,8 +48,10 @@ function useDismissed(uid: string | undefined, onError: (error: unknown) => void
   return [dismissed, setDismissed] as const;
 }
 
-export function PermissionNudges() {
-  const state = usePermissions();
+/** `preview` draws the lines for a made-up state (the dev components screen's pictures), with none put away. */
+export function PermissionNudges({ className, preview }: { className?: string; preview?: PermissionState } = {}) {
+  const read = usePermissions();
+  const state = preview ?? read;
   const { user } = useAuth();
   const uid = user?.uid;
   const showError = useShowError();
@@ -57,7 +60,8 @@ export function PermissionNudges() {
     (error: unknown) => showError("Couldn't check which tips you closed, so they show again.", error),
     [showError],
   );
-  const [dismissed, setDismissed] = useDismissed(uid, onReadError);
+  const [stored, setDismissed] = useDismissed(uid, onReadError);
+  const dismissed = preview ? {} : stored;
   const close = useCallback(
     (name: Name) => {
       setDismissed((before) => ({ ...before, [name]: true }));
@@ -84,7 +88,7 @@ export function PermissionNudges() {
   };
 
   return (
-    <View className='gap-2'>
+    <View className={className ? `gap-2 ${className}` : 'gap-2'}>
       {off.map((name) => (
         <View key={name} className='bg-muted flex-row items-center gap-1 rounded-[18px] py-1 pr-1 pl-4'>
           <Text className='text-foreground flex-1 font-sans text-sm leading-5'>{LINES[name]}</Text>

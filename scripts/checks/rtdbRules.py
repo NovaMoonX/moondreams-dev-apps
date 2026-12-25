@@ -525,6 +525,12 @@ def main():
         ('live wanted: a person reads their own', 'GET', f'waybi/liveWanted/{me}', None, me_tok, 'allow'),
         ('live wanted: someone else reads it', 'GET', f'waybi/liveWanted/{other}', None, me_tok, 'deny'),
         ('live wanted: a person writes their own', 'PUT', f'waybi/liveWanted/{me}/c1', {'level': 'stream'}, me_tok, 'deny'),
+        # "I only want to see my people", kept on the account (#1759).
+        ('watch mode: a person sets their own', 'PUT', f'waybi/watchMode/{me}', 'watching', me_tok, 'allow'),
+        ('watch mode: a person reads their own', 'GET', f'waybi/watchMode/{me}', None, me_tok, 'allow'),
+        ('watch mode: a value that isn\'t one', 'PUT', f'waybi/watchMode/{me}', 'sharing', me_tok, 'deny'),
+        ('watch mode: someone else reads it', 'GET', f'waybi/watchMode/{other}', None, me_tok, 'deny'),
+        ('watch mode: someone else sets it', 'PUT', f'waybi/watchMode/{other}', 'watching', me_tok, 'deny'),
         ('waybi history: sets own time zone', 'PUT', f'waybi/history/{me}/zone', 'America/New_York', me_tok, 'allow'),
         ('waybi history: sets a zone with a plus sign', 'PUT', f'waybi/history/{me}/zone', 'Etc/GMT+5', me_tok, 'allow'),
         ('waybi history: a zone that is not a name', 'PUT', f'waybi/history/{me}/zone', 'New York; rm', me_tok, 'deny'),

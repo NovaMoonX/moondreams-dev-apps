@@ -46,6 +46,7 @@ import {
   type OwnPlace,
   ownPlacesIn,
 } from '@/places/placeModel';
+import { afterLevelPicked } from '@/permissions/watchOnly';
 
 // One circle: who is in it, what it sees of you, an invite to share, and leaving. Leaving stops every read through
 // the circle at once, both ways.
@@ -92,9 +93,11 @@ export default function CircleScreen() {
   }, [error, showError]);
 
   const pick = (level: SharingLevel) =>
-    setMyLevel(uid, cid, level, mine?.level ?? level).catch((failure: unknown) =>
-      showError(`Couldn't change what ${name} sees. Try again.`, failure),
-    );
+    setMyLevel(uid, cid, level, mine?.level ?? level)
+      .then(() => afterLevelPicked(level, `/circles/${cid}`))
+      .catch((failure: unknown) =>
+        showError(`Couldn't change what ${name} sees. Try again.`, failure),
+      );
 
   const leave = async () => {
     // Others still there would keep these places, so the person picks first. Alone in the circle, it goes anyway.

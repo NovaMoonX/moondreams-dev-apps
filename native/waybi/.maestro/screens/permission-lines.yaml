@@ -1,0 +1,36 @@
+# What Waybi shows when something it needs is off (owner, Dec 23: flagged where it matters, more strongly for what
+# matters more), on the real map and Sharing tab: Android's Restricted battery setting (a banner that can't be closed)
+# and Physical activity turned off (a line that can be closed for a week). The CI phone starts with every permission
+# granted, so ciFlows.sh sets Restricted before this flow and puts it back after (the ci-phone lines), and the flow
+# opens Waybi again with Physical activity denied. A permission taken away from a running app ends it, so the denial
+# comes with that second launch, after sign-in, the location ask and the seed have run.
+# ci-phone-before: cmd appops set dev.moondreams.waybi RUN_ANY_IN_BACKGROUND ignore
+# ci-phone-after: cmd appops set dev.moondreams.waybi RUN_ANY_IN_BACKGROUND allow
+# ci-phone-after: pm grant dev.moondreams.waybi android.permission.ACTIVITY_RECOGNITION
+appId: dev.moondreams.waybi
+---
+- runFlow: lib/start.yaml
+- launchApp:
+    stopApp: true
+    permissions:
+      android.permission.ACTIVITY_RECOGNITION: deny
+- openLink: exp+waybi://expo-development-client/?url=http%3A%2F%2F10.0.2.2%3A8081&disableOnboarding=1
+- extendedWaitUntil:
+    visible:
+      id: restricted-banner
+    timeout: 120000
+- assertVisible: Android can pause Waybi
+- extendedWaitUntil:
+    visible: .*Turn on Physical activity.*
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: 01-map-restricted-and-activity
+- tapOn:
+    id: tab-sharing
+- extendedWaitUntil:
+    visible:
+      id: restricted-banner
+    timeout: 15000
+- assertVisible: .*Turn on Physical activity.*
+- waitForAnimationToEnd
+- takeScreenshot: 02-sharing-restricted-and-activity

@@ -53,6 +53,8 @@ import { useCirclePlaces, useFirstMapHint, useWhereNames, WHERE_LAYERS, type Whe
 import { isMoving, type WhereAccess, whereLine } from '@/map/whereLine';
 import { useReceivedLog } from '@/tracking/useReceivedLog';
 import { Pip } from '@/art/WaybiArt';
+import { PermissionNudges } from '@/permissions/PermissionNudges';
+import { RequiredBanner } from '@/permissions/RequiredBanner';
 import { photoUri } from '@/photos/photoModel';
 import { PlacesOnMap } from '@/places/PlacesOnMap';
 import { usePlaces } from '@/places/usePlaces';
@@ -907,6 +909,9 @@ export default function MapHome() {
                   </Text>
                 ) : null}
                 {circles.failed && circles.list.length > 0 ? couldntLoad : null}
+                <RequiredBanner className='mb-2' />
+                {/* Physical activity and notifications, each one closable line (owner, Dec 23: flagged where it matters). */}
+                <PermissionNudges className='mb-2' />
               </View>
             }
             ListEmptyComponent={

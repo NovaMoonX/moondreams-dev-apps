@@ -25,6 +25,7 @@ import {
 } from '@/data/circles';
 import type { SharingLevel } from '@/data/sharing';
 import { useShowError } from '@/debug/DebugDetails';
+import { afterLevelPicked } from '@/permissions/watchOnly';
 import { WaybiArt } from '@/art/WaybiArt';
 import { useWaitingLevel } from '@/data/pendingChoices';
 
@@ -154,7 +155,9 @@ function Started({
         </View>
       }
     >
-      {compact ? null : <WaybiArt id='readyPip' className='h-[180px] w-[220px] self-center' />}
+      {compact ? null : (
+        <WaybiArt id='readyPip' className='h-[180px] w-[220px] self-center' />
+      )}
       <View className='gap-2.5'>
         <Text
           accessibilityRole='header'
@@ -223,9 +226,11 @@ function Joined({
   const level = useWaitingLevel(uid, cid) ?? mine?.level ?? 'places';
 
   const pick = (next: SharingLevel) =>
-    setMyLevel(uid, cid, next, mine?.level ?? 'places').catch((error: unknown) =>
-      showError(`Couldn't change what ${name} sees. Try again.`, error),
-    );
+    setMyLevel(uid, cid, next, mine?.level ?? 'places')
+      .then(() => afterLevelPicked(next, '/map'))
+      .catch((error: unknown) =>
+        showError(`Couldn't change what ${name} sees. Try again.`, error),
+      );
 
   return (
     <Screen

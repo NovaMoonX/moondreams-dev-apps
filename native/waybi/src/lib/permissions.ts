@@ -7,6 +7,7 @@ import { AppState, Linking, PermissionsAndroid, Platform } from 'react-native';
 
 import {
   getTrackingStatus,
+  isBackgroundRestricted,
   isPhoneLocationOn,
   isTrackingAvailable,
   readIosNotificationPermission,
@@ -34,6 +35,8 @@ export type PermissionState = {
   precise: boolean;
   notifications: Encouraged;
   motion: Encouraged;
+  /** Android's battery setting for Waybi is Restricted, so tracking and Live can stop in the background. */
+  backgroundRestricted: boolean;
 };
 /**
  * The first required permission still missing: any location, the phone's own Location switch, precise location, or
@@ -42,7 +45,8 @@ export type PermissionState = {
 export type Missing = 'location' | 'phone-location' | 'precise' | 'always';
 
 export function requiredMissing(state: PermissionState): Missing | null {
-  if (state.location === 'not-asked' || state.location === 'off') return 'location';
+  if (state.location === 'not-asked' || state.location === 'off')
+    return 'location';
   if (!state.phoneLocationOn) return 'phone-location';
   if (!state.precise) return 'precise';
   if (state.location === 'while-using') return 'always';
@@ -62,7 +66,11 @@ export const STOPPED_REASON_LINES: Record<StoppedReason, string> = {
 };
 
 const stoppedReasonFor = (missing: Missing): StoppedReason =>
-  missing === 'precise' ? 'precise-off' : missing === 'always' ? 'background-off' : 'location-off';
+  missing === 'precise'
+    ? 'precise-off'
+    : missing === 'always'
+      ? 'background-off'
+      : 'location-off';
 
 const ASKED_KEY = 'waybi:permissions-asked';
 // Per account, since a second account on this phone has its own sharing to keep in step. HAD: both required
@@ -70,14 +78,23 @@ const ASKED_KEY = 'waybi:permissions-asked';
 // required permission was lost, so it starts again once it's back, and only then.
 const accountKeys = () => {
   const uid = getAuth().currentUser?.uid;
-  return uid ? { had: `waybi:had-location:${uid}`, stopped: `waybi:tracking-stopped-for-permission:${uid}` } : null;
+  return uid
+    ? {
+        had: `waybi:had-location:${uid}`,
+        stopped: `waybi:tracking-stopped-for-permission:${uid}`,
+      }
+    : null;
 };
 
 type Asked = Partial<Record<'location' | 'notifications' | 'motion', true>>;
 
-const readAsked = async (): Promise<Asked> => JSON.parse((await AsyncStorage.getItem(ASKED_KEY)) ?? '{}');
+const readAsked = async (): Promise<Asked> =>
+  JSON.parse((await AsyncStorage.getItem(ASKED_KEY)) ?? '{}');
 async function markAsked(name: keyof Asked) {
-  await AsyncStorage.setItem(ASKED_KEY, JSON.stringify({ ...(await readAsked()), [name]: true }));
+  await AsyncStorage.setItem(
+    ASKED_KEY,
+    JSON.stringify({ ...(await readAsked()), [name]: true }),
+  );
 }
 
 /** "Not now" on an ask: it isn't shown again, and what it asks for counts as turned off. */
@@ -90,7 +107,8 @@ const P = PermissionsAndroid.PERMISSIONS;
 const androidVersion = () => Number(Platform.Version);
 
 async function readAndroid(asked: Asked): Promise<PermissionState> {
-  const has = (permission: (typeof P)[keyof typeof P]) => PermissionsAndroid.check(permission);
+  const has = (permission: (typeof P)[keyof typeof P]) =>
+    PermissionsAndroid.check(permission);
   const [fine, coarse, background, notify, motion] = await Promise.all([
     has(P.ACCESS_FINE_LOCATION),
     has(P.ACCESS_COARSE_LOCATION),
@@ -102,19 +120,32 @@ async function readAndroid(asked: Asked): Promise<PermissionState> {
     granted ? 'on' : asked[name] ? 'off' : 'not-asked';
   const anyLocation = fine || coarse;
   return {
-    location: !anyLocation ? (asked.location ? 'off' : 'not-asked') : background ? 'always' : 'while-using',
+    location: !anyLocation
+      ? asked.location
+        ? 'off'
+        : 'not-asked'
+      : background
+        ? 'always'
+        : 'while-using',
     phoneLocationOn: isPhoneLocationOn(),
     canAskLocation: true,
     precise: fine,
     notifications: encouraged(notify, 'notifications'),
     motion: encouraged(motion, 'motion'),
+    backgroundRestricted: isBackgroundRestricted(),
   };
 }
 
 // "Not now" leaves iOS's own answer undecided, so the phone's note that it was asked turns that into "off".
 async function readIos(asked: Asked): Promise<PermissionState> {
-  const [read, notify] = await Promise.all([readIosPermissions(), readIosNotificationPermission()]);
-  const answer = (value: string | null | undefined, name: keyof Asked): Encouraged =>
+  const [read, notify] = await Promise.all([
+    readIosPermissions(),
+    readIosNotificationPermission(),
+  ]);
+  const answer = (
+    value: string | null | undefined,
+    name: keyof Asked,
+  ): Encouraged =>
     value === 'authorized' || value === 'unavailable'
       ? 'on'
       : value === 'notDetermined' && !asked[name]
@@ -133,6 +164,8 @@ async function readIos(asked: Asked): Promise<PermissionState> {
     precise: read?.precise ?? false,
     notifications: answer(notify, 'notifications'),
     motion: answer(read?.motion, 'motion'),
+    // iOS has no Restricted setting like Android's; Background App Refresh doesn't stop location updates.
+    backgroundRestricted: false,
   };
 }
 
@@ -171,7 +204,8 @@ export async function refreshPermissions(): Promise<PermissionState> {
 }
 
 // Every caller of this one has a failure in the store already, so it adds no handler of its own.
-const refreshInStore = () => refreshPermissions().then(undefined, () => undefined);
+const refreshInStore = () =>
+  refreshPermissions().then(undefined, () => undefined);
 
 function subscribe(listener: () => void) {
   listeners.add(listener);
@@ -224,7 +258,8 @@ export function onLocationReady({ setup }: { setup: boolean }): Promise<void> {
     await AsyncStorage.setItem(keys.had, 'true');
     if (setup || stopped) await ensureTracking();
     // Left stopped (the person stopped it): the tracker forgets the reason, so its uploads stop carrying it.
-    else if (isTrackingAvailable && getTrackingStatus().mode === 'STOPPED') await stopTracking(null);
+    else if (isTrackingAvailable && getTrackingStatus().mode === 'STOPPED')
+      await stopTracking(null);
     stoppedFor = null;
     await tellViewers(null);
   })().finally(() => {
@@ -239,14 +274,18 @@ export function onLocationReady({ setup }: { setup: boolean }): Promise<void> {
  * for precise location.
  */
 async function askAndroidLocation() {
-  const answers = await PermissionsAndroid.requestMultiple([P.ACCESS_FINE_LOCATION, P.ACCESS_COARSE_LOCATION]);
+  const answers = await PermissionsAndroid.requestMultiple([
+    P.ACCESS_FINE_LOCATION,
+    P.ACCESS_COARSE_LOCATION,
+  ]);
   const located = Object.values(answers).includes('granted');
   if (located && androidVersion() >= 29 && !(await readAsked()).motion) {
     await markAsked('motion');
     await PermissionsAndroid.request(P.ACTIVITY_RECOGNITION);
   }
   // Android 10 still asks for "Allow all the time" in a dialog; later versions only on their settings page.
-  if (located && androidVersion() === 29) await PermissionsAndroid.request(P.ACCESS_BACKGROUND_LOCATION);
+  if (located && androidVersion() === 29)
+    await PermissionsAndroid.request(P.ACCESS_BACKGROUND_LOCATION);
   return answers[P.ACCESS_FINE_LOCATION];
 }
 
@@ -269,7 +308,9 @@ export async function askForLocation(): Promise<PermissionState> {
 export async function fixRequired(missing: Missing): Promise<PermissionState> {
   if (missing === 'phone-location') {
     // The phone's own Location switch: its location page, or Waybi's settings where that page can't be opened.
-    await Linking.sendIntent('android.settings.LOCATION_SOURCE_SETTINGS').catch(() => Linking.openSettings());
+    await Linking.sendIntent('android.settings.LOCATION_SOURCE_SETTINGS').catch(
+      () => Linking.openSettings(),
+    );
     return refreshPermissions();
   }
   if (Platform.OS === 'ios') {
@@ -293,15 +334,18 @@ export async function fixRequired(missing: Missing): Promise<PermissionState> {
 export async function askForNotifications(): Promise<PermissionState> {
   await markAsked('notifications');
   if (Platform.OS === 'ios') await requestIosNotificationPermission();
-  else if (androidVersion() >= 33) await PermissionsAndroid.request(P.POST_NOTIFICATIONS);
+  else if (androidVersion() >= 33)
+    await PermissionsAndroid.request(P.POST_NOTIFICATIONS);
   return refreshPermissions();
 }
 
 /** An encouraged permission's "Turn on": the dialog where Android can still show it, else Waybi's settings. */
 export async function turnOnEncouraged(name: 'notifications' | 'motion') {
   if (Platform.OS === 'android') {
-    const permission = name === 'notifications' ? P.POST_NOTIFICATIONS : P.ACTIVITY_RECOGNITION;
-    if ((await PermissionsAndroid.request(permission)) !== 'never_ask_again') return refreshPermissions();
+    const permission =
+      name === 'notifications' ? P.POST_NOTIFICATIONS : P.ACTIVITY_RECOGNITION;
+    if ((await PermissionsAndroid.request(permission)) !== 'never_ask_again')
+      return refreshPermissions();
   }
   await Linking.openSettings();
   return refreshPermissions();
@@ -320,7 +364,11 @@ async function tellViewers(reason: StoppedReason | null) {
     await update(ref(getDatabase(), `waybi/live/${uid}`), { stopped: reason });
     lastTold = { reason, at: Date.now(), error: null };
   } catch (error) {
-    lastTold = { reason, at: Date.now(), error: error instanceof Error ? error.message : String(error) };
+    lastTold = {
+      reason,
+      at: Date.now(),
+      error: error instanceof Error ? error.message : String(error),
+    };
   }
 }
 
@@ -329,7 +377,10 @@ async function tellViewers(reason: StoppedReason | null) {
  * phone once had is gone, tracking stops and the people watching are told why; when it comes back, tracking starts
  * again. Answers whether the location screen should come back. Mount once, while someone is signed in.
  */
-export function usePermissionWatch(onError: (error: unknown) => void, onReadError: (error: unknown) => void): boolean {
+export function usePermissionWatch(
+  onError: (error: unknown) => void,
+  onReadError: (error: unknown) => void,
+): boolean {
   const { state, error } = usePermissionRead();
   const lost = useSyncExternalStore(subscribeLost, () => lostNow);
   useEffect(() => {
@@ -351,7 +402,10 @@ function subscribeLost(listener: () => void) {
 async function keepInStep(missing: Missing | null) {
   const keys = accountKeys();
   if (!keys) return;
-  const [had, stopped] = await Promise.all([AsyncStorage.getItem(keys.had), AsyncStorage.getItem(keys.stopped)]);
+  const [had, stopped] = await Promise.all([
+    AsyncStorage.getItem(keys.had),
+    AsyncStorage.getItem(keys.stopped),
+  ]);
   const wasLost = lostNow;
   lostNow = missing !== null && had === 'true';
   if (wasLost !== lostNow) lostListeners.forEach((listener) => listener());
@@ -362,7 +416,8 @@ async function keepInStep(missing: Missing | null) {
     // so tracking starts as it does from the ask.
     else if (had !== 'true') await onLocationReady({ setup: true });
     // A reason that couldn't be taken off the spot is tried again.
-    else if (lastTold?.reason === null && lastTold.error) await tellViewers(null);
+    else if (lastTold?.reason === null && lastTold.error)
+      await tellViewers(null);
     return;
   }
   if (!lostNow) return;
@@ -381,17 +436,26 @@ async function keepInStep(missing: Missing | null) {
 }
 
 /**
- * Where a signed-in person goes before the rest of the app, or null once nothing is left to ask: the location ask
- * the first time, the missing-permission screen while a required permission is off, and the notifications ask once.
- * Each screen goes on to `next` when it is done.
+ * Where a signed-in person goes before the rest of the app, or null once nothing is left: the location ask, the
+ * missing-location screen while location is short of what Waybi needs, then the notifications ask once. Each screen
+ * goes on to `next` when it is done. Only someone who chose to only watch, or a watcher who later started sharing
+ * (`watchMode`, src/permissions/watchOnly.ts), goes past the missing-location screen; for them the map and Sharing
+ * say what is missing instead (owner, Dec 23).
  */
-export function usePermissionsFirst(next: string): { checking: boolean; route: Href | null } {
+export function usePermissionsFirst(
+  next: string,
+  watchMode: 'watching' | 'started' | null | undefined,
+): { checking: boolean; route: Href | null } {
   const { state, error } = usePermissionRead();
   // A read that failed lets people in rather than hold them on a spinner; the watch shows the failure.
   if (!state) return { checking: !error, route: null };
+  if (watchMode === undefined) return { checking: true, route: null };
   const params = { next };
-  if (state.location === 'not-asked') return { checking: false, route: { pathname: '/location-ask', params } };
-  if (requiredMissing(state)) return { checking: false, route: { pathname: '/location-needed', params } };
-  if (state.notifications === 'not-asked') return { checking: false, route: { pathname: '/notify-ask', params } };
+  if (state.location === 'not-asked' && watchMode === null)
+    return { checking: false, route: { pathname: '/location-ask', params } };
+  if (requiredMissing(state) && watchMode === null)
+    return { checking: false, route: { pathname: '/location-needed', params } };
+  if (state.notifications === 'not-asked')
+    return { checking: false, route: { pathname: '/notify-ask', params } };
   return { checking: false, route: null };
 }

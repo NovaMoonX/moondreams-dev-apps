@@ -229,6 +229,18 @@ screens_db_reset() {
   fi
   screens_runs=$((screens_runs + 1))
 }
+# A screens flow can set the phone up first and put it back after, with lines like
+#   # ci-phone-before: cmd appops set dev.moondreams.waybi RUN_ANY_IN_BACKGROUND ignore
+#   # ci-phone-after: cmd appops set dev.moondreams.waybi RUN_ANY_IN_BACKGROUND allow
+# each run as `adb shell` around every run of that flow (light, dark, each Fold size). For states the CI phone doesn't
+# start in, like a permission turned off (#1759), so the real screen is pictured rather than a drawing of it.
+phone_setup() {
+  local file=".maestro/screens/$1.yaml" when=$2 line
+  [ -f "$file" ] || return 0
+  while IFS= read -r line; do
+    timeout 20 adb shell $line < /dev/null > /dev/null 2>&1 || echo "::warning::$1: ci-phone-$when step failed: $line"
+  done < <(sed -n "s/^# ci-phone-$when: //p" "$file")
+}
 # home runs first in both modes whenever any screens flow runs: light then dark back to back from the same start, so a
 # flow that leaks state into the next shows up there first, named, with what was on screen.
 if [ ${#screens[@]} -gt 0 ] && [ -e .maestro/screens/home.yaml ]; then
@@ -248,8 +260,10 @@ if [ ${#screens[@]} -gt 0 ]; then
       runout="$OUT/screens/run-$mode-$name"; mkdir -p "$runout"
       screens_db_reset
       echo "::group::Screens: $name ($mode)"
+      phone_setup "$name" before
       (cd .maestro/screens && mtest "Screens: $name" "$name.yaml" --test-output-dir "../../$runout" > "../../$runout/maestro.log" 2>&1)
       rc=$?
+      phone_setup "$name" after
       cat "$runout/maestro.log"
       echo "::endgroup::"
       if [ "$rc" -ne 0 ]; then
@@ -338,8 +352,10 @@ if [ ${#screens[@]} -gt 0 ]; then
       runout="$OUT/screens/run-$dev-$name"; mkdir -p "$runout"
       screens_db_reset
       echo "::group::Screens: $name ($dev)"
+      phone_setup "$name" before
       (cd .maestro/screens && mtest "Screens: $name" "$name.yaml" --test-output-dir "../../$runout" > "../../$runout/maestro.log" 2>&1)
       rc=$?
+      phone_setup "$name" after
       cat "$runout/maestro.log"
       echo "::endgroup::"
       if [ "$rc" -ne 0 ]; then
