@@ -1,6 +1,28 @@
+import type { RootState } from '@/store';
+import { extendComingDays } from '@apps/runway/engine/comingDays';
+import { getGoalPaceStretches } from '@apps/runway/engine/goalTimeline';
 import type { Lookahead } from '@apps/runway/engine/lookahead';
-import type { Pace, PaceDay } from '@apps/runway/engine/pace';
-import type { Cents } from '@apps/runway/types';
+import {
+  getTimelinePace,
+  isSavingFor,
+  planGoalTimeline,
+  type Pace,
+  type PaceDay,
+} from '@apps/runway/engine/pace';
+import { effectiveStance, pick } from '@apps/runway/engine/stance';
+import {
+  getGoalPaceDial,
+  getGoalPaceFunding,
+} from '@apps/runway/hooks/usePriorityDial';
+import {
+  getPriorDays,
+  selectComingDays,
+  selectDayPairings,
+  selectGoals,
+  selectHeldByItem,
+  selectStance,
+} from '@apps/runway/store/selectors/runwaySelectors';
+import type { Cents, GoalSealed, Priority } from '@apps/runway/types';
 
 interface Part {
   day: PaceDay;
@@ -62,4 +84,137 @@ export function getWalkedPace(pace: Pace, parts: readonly Part[]): Pace {
     plannedByDateCents,
     state: pace.state === null ? null : isShort ? 'behind' : met,
   };
+}
+
+export interface GoalPaceInput {
+  item: RootState['runway']['items'][number];
+  payload: GoalSealed;
+  items: RootState['runway']['items'];
+  versions: RootState['runway']['versions'];
+  today: number;
+  comingDays: ReturnType<typeof selectComingDays>;
+  dayPairings: ReturnType<typeof selectDayPairings>;
+  stance: ReturnType<typeof selectStance>;
+  heldCents: Cents;
+  dial: Priority;
+  steps: Lookahead['steps'] | null;
+}
+
+/** A goal's pace as its row shows it: the asks, then what the walked pays give. */
+export function readGoalPace({
+  item,
+  payload,
+  items,
+  versions,
+  today,
+  comingDays,
+  dayPairings,
+  stance,
+  heldCents,
+  dial,
+  steps,
+}: GoalPaceInput) {
+  const stretches = getGoalPaceStretches(versions, item, today, (goal) =>
+    getGoalPaceFunding(goal, dial),
+  );
+  const priorDays = getPriorDays(
+    items,
+    versions,
+    today,
+    comingDays,
+    stretches.map(({ goal }) => goal.funding),
+    dayPairings,
+  );
+  const paceDays = extendComingDays(
+    comingDays,
+    items,
+    versions,
+    today,
+    [payload.targetDate, ...stretches.map(({ goal }) => goal.targetDate)],
+    dayPairings,
+  ).map((day) => ({
+    ...day,
+    moneyCents: pick(
+      effectiveStance(stance, day.stanceOverride),
+      day.amount,
+      'income',
+    ),
+  }));
+  const asked = getTimelinePace(
+    stretches,
+    heldCents,
+    paceDays,
+    priorDays,
+    payload,
+  );
+  const paceDial = getGoalPaceDial(payload, dial);
+  const { contributions } = planGoalTimeline(
+    stretches,
+    heldCents,
+    paceDays,
+    priorDays,
+  );
+  // A goal taking what is left, or nothing, has no ask to fall short of.
+  const pace =
+    contributions.length === 0
+      ? asked
+      : getWalkedPace(
+          asked,
+          toWalkedParts(contributions, steps, item.id, paceDial !== null),
+        );
+  return {
+    pace,
+    paceDial,
+    isSavingAhead: stretches.some((stretch) => stretch.isSaving),
+  };
+}
+
+/** The same reading of one goal in a whole state, such as one with an unsaved change layered over it. */
+export function readGoalPaceIn(
+  state: RootState,
+  today: number,
+  goalId: string,
+  options: Pick<GoalPaceInput, 'dial' | 'steps'> & { heldCents?: Cents },
+): Pace | null {
+  const goal = selectGoals(state, today).find(({ item }) => item.id === goalId);
+  if (!goal) return null;
+  return readGoalPace({
+    item: goal.item,
+    payload: goal.version.payload,
+    items: state.runway.items,
+    versions: state.runway.versions,
+    today,
+    comingDays: selectComingDays(state, today),
+    dayPairings: selectDayPairings(state),
+    stance: selectStance(state),
+    heldCents: options.heldCents ?? selectHeldByItem(state)[goalId] ?? 0,
+    dial: options.dial,
+    steps: options.steps,
+  }).pace;
+}
+
+export type ReachLine =
+  { kind: 'on'; on: number } | { kind: 'rest' | 'never' | 'reading' } | null;
+
+/**
+ * What a goal's form says under its amount. `walked` is the row's pace for what the form holds:
+ * undefined while that is still being read, null when nothing is walked (a draft, a blank field).
+ */
+export function readReachLine({
+  goal,
+  walked,
+  asked,
+}: {
+  goal: Pick<GoalSealed, 'state' | 'funding'>;
+  walked: Pace | null | undefined;
+  asked: () => Pace;
+}): ReachLine {
+  if (!isSavingFor(goal)) return null;
+  if (goal.funding.amount.kind === 'rest') return { kind: 'rest' };
+  if (walked === undefined) return { kind: 'reading' };
+  const pace = walked ?? asked();
+  if (pace.isComplete) return null;
+  if (pace.reachedOn) return { kind: 'on', on: pace.reachedOn.on };
+  // The asks alone can't say the pays fall short.
+  return walked ? { kind: 'never' } : null;
 }
