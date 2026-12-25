@@ -51,3 +51,10 @@ appId: dev.moondreams.waybi
     id: place-address
     text: 36\.5000, -40\.2500
 - takeScreenshot: 04-no-names
+# At the end of the page both buttons rest above the home bar, with room to spare (folded, Dec 25).
+- scrollUntilVisible:
+    direction: DOWN
+    element:
+      text: Remove Buoy
+- scroll
+- takeScreenshot: 05-page-end
