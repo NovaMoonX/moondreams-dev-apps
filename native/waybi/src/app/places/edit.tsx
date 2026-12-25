@@ -206,8 +206,12 @@ export default function EditPlace() {
   const label = sizeLabel(radiusM);
   // At the OnePlus 12's largest text (1.3) the size labels sat under Next with no way to scroll to them (Dec 25).
   const { height, fontScale } = useWindowDimensions();
-  const mapHeight =
-    fontScale >= 1.15 || height < 720 ? MAP_HEIGHT_SMALL : MAP_HEIGHT;
+  const largeText = fontScale >= 1.15;
+  const mapHeight = largeText || height < 720 ? MAP_HEIGHT_SMALL : MAP_HEIGHT;
+  const hint =
+    params.noSpot === '1'
+      ? 'Zoom in and move the map to put the pin on the spot.'
+      : 'Move the map to put the pin on the spot.';
   // While the keyboard is open the map folds away, so the name field and its chips have room above Next (on a
   // 792 dp tall phone the part under the map was left 0 to 40 dp). It folds, not unmounts, so it keeps its pin and zoom.
   const keyboardOpen = useKeyboardState((state) => state.isVisible);
@@ -253,17 +257,23 @@ export default function EditPlace() {
             onCenterChange={setCenter}
             startZoomedOut={params.noSpot === '1'}
           />
-          <View
-            pointerEvents='none'
-            className='bg-popover absolute top-2.5 right-2.5 left-2.5 rounded-xl px-3 py-1.5'
-          >
-            <Text className='text-muted-foreground font-sans text-xs'>
-              {params.noSpot === '1'
-                ? 'Zoom in and move the map to put the pin on the spot.'
-                : 'Move the map to put the pin on the spot.'}
-            </Text>
-          </View>
+          {largeText ? null : (
+            <View
+              pointerEvents='none'
+              className='bg-popover absolute top-2.5 right-2.5 left-2.5 rounded-xl px-3 py-1.5'
+            >
+              <Text className='text-muted-foreground font-sans text-xs'>
+                {hint}
+              </Text>
+            </View>
+          )}
         </View>
+        {/* At large text the hint wraps and covered the pin on the shorter map, so it sits under the map instead. */}
+        {largeText ? (
+          <Text className='text-muted-foreground pt-1.5 font-sans text-xs'>
+            {hint}
+          </Text>
+        ) : null}
       </View>
 
       {/* Only the part under the map scrolls, so a drag on the map still moves the pin. */}
