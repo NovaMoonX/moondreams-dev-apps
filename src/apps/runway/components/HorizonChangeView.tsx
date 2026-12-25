@@ -14,7 +14,7 @@ import ChangeSteps from '@apps/runway/components/ChangeSteps';
 import CoversLine from '@apps/runway/components/CoversLine';
 import EffectPreview from '@apps/runway/components/EffectPreview';
 import { MaskedText } from '@apps/runway/components/MaskedText';
-import { CHANGE_WORDS, HORIZON_WORDS } from '@apps/runway/constants';
+import { HORIZON_WORDS } from '@apps/runway/constants';
 import { useChangeFlow } from '@apps/runway/forms/useChangeFlow';
 import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
 import { selectGoalCovers } from '@apps/runway/store/selectors/overviewSelectors';
@@ -238,7 +238,7 @@ function HorizonChangeView({
                 else flow.setStep('reason');
               }}
             >
-              {flow.isMoneyless ? 'Save' : CHANGE_WORDS.review}
+              {flow.isMoneyless ? 'Save' : 'Next'}
             </Button>
           }
         />
