@@ -28,6 +28,7 @@ import { useAccountCheckSettled } from '@/account/useAccountGone';
 import { useAuth } from '@/auth/AuthProvider';
 import { PersonAvatar, PersonRow, UNNAMED } from '@/components/PersonRow';
 import { memberShows } from '@/data/breakTimes';
+import { memberName } from '@/data/circles';
 import { type Freshness, nextChangeAtMs, type Pace, personFreshness, readPace, spotTimeMs } from '@/data/freshness';
 import { watchPatiently } from '@/data/patientWatch';
 import { useCirclePhotos, useMyPhoto } from '@/data/photos';
@@ -995,6 +996,8 @@ export default function MapHome() {
                 <View>
                   <View className='bg-border ml-[58px] h-px' />
                   <YouRow
+                    uid={uid}
+                    name={user ? memberName(user) : null}
                     photo={myPhoto}
                     freshness={myFreshness}
                     spotMs={mySpotMs}

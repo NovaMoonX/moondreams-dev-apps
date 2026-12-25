@@ -1,10 +1,14 @@
 import { Image, Pressable, Text, View } from 'react-native';
 
-import { Pip } from '@/art/WaybiArt';
+import { cn } from '@moondreams/native-ui';
+
+import { toneFor } from '@/components/PersonRow';
 import { type Freshness, formatAge } from '@/data/freshness';
 import { photoUri, type StoredPhoto } from '@/photos/photoModel';
 
 type Props = {
+  uid: string;
+  name: string | null;
   photo: StoredPhoto | null;
   /** Your own spot's freshness and time, as your circles see it; null when your phone hasn't sent one. */
   freshness: Freshness;
@@ -17,9 +21,10 @@ type Props = {
 
 /**
  * You, at the bottom of the map's list (Nova, Dec 24: a way to find yourself, quieter than everyone else): your photo
- * or Pip, smaller, in plain gray words, and a tap zooms the map to your spot, as the round button by the map does.
+ * or your initial on your own color (Pip never stands for a person, Nova, Dec 25), smaller, in plain gray words,
+ * and a tap zooms the map in to your spot, as the round button by the map does.
  */
-export function YouRow({ photo, freshness, spotMs, nowMs, where, onPress }: Props) {
+export function YouRow({ uid, name, photo, freshness, spotMs, nowMs, where, onPress }: Props) {
   const old = freshness === 'gettingOld' || freshness === 'lastKnown';
   const line =
     spotMs === null
@@ -36,11 +41,13 @@ export function YouRow({ photo, freshness, spotMs, nowMs, where, onPress }: Prop
       className='min-h-14 flex-row items-center gap-3.5 py-2 active:opacity-70'
     >
       <View className='w-11 items-center'>
-        <View className='bg-dusk h-8 w-8 items-center justify-center overflow-hidden rounded-full'>
+        <View className={cn('h-8 w-8 items-center justify-center overflow-hidden rounded-full', toneFor(uid))}>
           {photo ? (
             <Image source={{ uri: photoUri(photo) }} accessibilityIgnoresInvertColors className='h-full w-full' />
           ) : (
-            <Pip size={22} />
+            <Text className='font-sans-extrabold text-avatar-foreground text-sm'>
+              {(name?.trim()[0] ?? '?').toUpperCase()}
+            </Text>
           )}
         </View>
       </View>
