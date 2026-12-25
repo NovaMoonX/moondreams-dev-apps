@@ -602,6 +602,7 @@ export function useRunwayUrlSource() {
           open: async () => {
             await setRequestedTab('plan', replace);
             await showPlanSection(target.section);
+            if (target.itemId) await openItemAt(target.itemId);
           },
         };
       }
@@ -610,6 +611,16 @@ export function useRunwayUrlSource() {
           address: { more: target.more },
           layer: 'more',
           open: () => setRequestedMore(target.more, replace),
+        };
+      }
+      if (target.view === 'fixes') {
+        return {
+          address: { tab: null, fixes: 'true' },
+          layer: 'fixes',
+          open: async () => {
+            await setRequestedTab(null, replace);
+            await setRequestedFixes(true, replace);
+          },
         };
       }
       const view =

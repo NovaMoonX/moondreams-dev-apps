@@ -49,6 +49,11 @@ function AskDebug({ trace: typed, facts, sources }: AskDebugProps) {
             ...account,
             freshness: account.freshness && HIDDEN,
           })),
+          since: facts.since && {
+            ...facts.since,
+            lines: facts.since.lines.map(() => HIDDEN),
+            hiddenLines: facts.since.hiddenLines.map(() => HIDDEN),
+          },
           day: facts.day && {
             ...facts.day,
             wants: facts.day.wants.map(() => HIDDEN),

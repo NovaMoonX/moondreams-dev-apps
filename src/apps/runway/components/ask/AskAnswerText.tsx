@@ -12,10 +12,10 @@ interface AskAnswerTextProps {
 
 function AskAnswerText({ pair, isLatest }: AskAnswerTextProps) {
   const { isHidden, toggle } = useValuesHidden();
-  if (isHidden && pair.isTelling) {
+  if (isHidden && pair.hiddenText !== null) {
     return (
       <span data-sensitive className='flex flex-col items-start gap-2'>
-        {ASK_WORDS.hidden}
+        <MaskedText>{pair.hiddenText}</MaskedText>
         <Button
           type='button'
           variant='tertiary'

@@ -13,7 +13,7 @@ import { suggestQuestions } from '@apps/runway/ask/route';
 import type { AskScreen } from '@apps/runway/ask/types';
 import { useAskDay, useIsConfirmedPay } from '@apps/runway/ask/useAskDay';
 import { useAskFacts } from '@apps/runway/ask/useAskFacts';
-import type { AskPair } from '@apps/runway/ask/visit';
+import { getShownDoor, type AskPair } from '@apps/runway/ask/visit';
 import AskAnswerText from '@apps/runway/components/ask/AskAnswerText';
 import AskDebug from '@apps/runway/components/ask/AskDebug';
 import AskFace from '@apps/runway/components/ask/AskFace';
@@ -112,7 +112,7 @@ function AskConversation({
 
   const renderPair = (pair: AskPair) => {
     const isLatest = pair === latest;
-    const door = pair.door;
+    const door = getShownDoor(pair, isHidden);
     return (
       <li
         key={pair.id}

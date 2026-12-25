@@ -5,11 +5,12 @@ export type AskScreen = 'home' | 'days' | 'spend' | 'plan';
 
 export type AskDoorTarget =
   | { tab: AskScreen }
-  | { view: 'start' | 'freeToSpend' | 'needsHome' }
+  | { view: 'start' | 'freeToSpend' | 'needsHome' | 'fixes' }
   | {
       section: 'income' | 'bills' | 'envelopes' | 'goals' | 'horizon' | 'cards';
+      itemId?: string;
     }
-  | { more: 'accounts' };
+  | { more: 'accounts' | 'changeLog' };
 
 export interface AskDoor {
   label: string;
@@ -88,6 +89,29 @@ export interface AskCard {
   isPastDue: boolean;
 }
 
+export interface AskCost {
+  id: string;
+  itemId: string;
+  name: string;
+  dueOn: DateOnly;
+  cents: Cents | null;
+  isOverdue: boolean;
+}
+
+export interface AskMissedPay {
+  dayKey: string;
+  name: string;
+  on: DateOnly;
+  state: 'notArrived' | 'unconfirmed' | 'atBank';
+}
+
+export interface AskSince {
+  label: string;
+  lines: string[];
+  hiddenLines: string[];
+  freeCents: Cents | null;
+}
+
 /** What one coming income day holds, for questions asked from it. */
 export interface AskDay {
   on: DateOnly;
@@ -132,6 +156,12 @@ export interface AskFacts {
   cardsOwedLine: string | null;
   problems: AskProblem[] | null;
   isLate: boolean;
+  costs: AskCost[];
+  missedPays: AskMissedPay[];
+  /** Things to fix rows that are no shortfall: a bank not shared, a failed payment, a bill with no date. */
+  otherFixes: number;
+  ends: { id: string; name: string; endsOn: DateOnly }[];
+  since: AskSince | null;
   /** Bills counting on Free to Spend, so none of it is called wholly spare. */
   drawnNames: string[];
   needsHomeCount: number;
@@ -152,6 +182,9 @@ export interface AskParams {
   isAmountUnclear: boolean;
   /** Something was named that is not exactly one of the person's items. */
   isNameUnclear: boolean;
+  untilOn: DateOnly | null;
+  spendOn: string | null;
+  words: readonly string[];
 }
 
 export interface AskAnswer {
@@ -161,6 +194,8 @@ export interface AskAnswer {
   missing: string | null;
   /** The items to pick from when the question could mean several. */
   choices: { itemId: string; label: string }[];
+  /** What is said instead while amounts are hidden; null when the text is safe once masked. */
+  hidden: string | null;
 }
 
 export interface AskTopic {

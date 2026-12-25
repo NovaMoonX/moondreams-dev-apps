@@ -1,4 +1,12 @@
-import { createOptionMatcher, toComparable } from '@/utils/optionMatchUtils';
+import { parseNaturalDate } from '@/utils/naturalDateUtils';
+import {
+  COMMON_WORDS,
+  createOptionMatcher,
+  toComparable,
+  toSoundKey,
+} from '@/utils/optionMatchUtils';
+
+import { DAY_MS } from '@apps/runway/engine/dates';
 
 import { readAskedAmount } from './amount';
 import { ASK_TOPICS, listItemNames, NO_PARAMS } from './topics';
@@ -125,10 +133,25 @@ const SLANG: Readonly<Record<string, string>> = {
   r: 'are',
 };
 
-const fixWord = (word: string) =>
-  word.length < 4 || COMMON.has(word) || VOCABULARY.includes(word)
-    ? word
-    : (wordMatcher.match(word, VOCABULARY) ?? word);
+// A short slip the matcher leaves alone ("fre", "spned") is taken when it sounds like just one word here.
+const fixBySound = (word: string) => {
+  if (word.length < 3 || COMMON_WORDS.has(word) || PLAIN_WORDS.has(word))
+    return word;
+  const key = toSoundKey(word);
+  const alike = VOCABULARY.filter(
+    (known) =>
+      known[0] === word[0] &&
+      Math.abs(known.length - word.length) <= 1 &&
+      toSoundKey(known) === key,
+  );
+  return alike.length === 1 ? alike[0] : word;
+};
+
+const fixWord = (word: string, isBySound: boolean) => {
+  if (COMMON.has(word) || VOCABULARY.includes(word)) return word;
+  const typo = word.length < 4 ? null : wordMatcher.match(word, VOCABULARY);
+  return typo ?? (isBySound ? fixBySound(word) : word);
+};
 
 const rule = (
   topicId: string,
@@ -178,6 +201,23 @@ const RULES: readonly Rule[] = [
     'meaning',
     /\b(what (does|is|are)|whats|what s)\b.*\b(mean|means)\b|^(what is|whats|what s) (a |an )?(free to spend|set aside|safe to spend|on its way|must|should|want)$|\bmeaning of\b|\bdefine\b/,
     85,
+  ),
+  rule('help', /^(help|help me)$|\bwhat can (you|i) (do|ask)\b/, 99),
+  rule('payoff', /\bpaid off\b|\bpay(ing)?\b.*\boff\b|\bpayoff\b/, 65),
+  rule(
+    'afterPay',
+    /\b(left|leftover|have)\b.*\bafter\b.*\bpay\w*|\bafter\b.*\bpay\w*.*\b(left|have)\b/,
+    67,
+  ),
+  rule(
+    'amOk',
+    /\b(am i|are we) (ok|okay|good|alright|all right|fine)\b|\bam i in trouble\b/,
+    57,
+  ),
+  rule(
+    'spendOn',
+    /\b(spend|budget) (on|for|at) (?!(today|tonight|tomorrow|monday|tuesday|wednesday|thursday|friday|saturday|sunday|this|the week)\b)[a-z]/,
+    39,
   ),
   rule(
     'whatChanged',
@@ -235,7 +275,7 @@ const RULES: readonly Rule[] = [
   ),
   rule(
     'nextPay',
-    /\b(next pay\w*|pay ?day|paid next|get paid|next check|paycheck)\b|when .*\bpaid?\b|\bwhens?\b.*\bdirect deposit\b/,
+    /\b(next pay\w*|pay ?day|paid next|get paid|next check|paycheck)\b|when .*\bpaid?\b|\bwhens?\b.*\bdirect deposit\b|\bdid (my )?(pay|check|direct deposit) (come|arrive|land|show)|\bdid i get paid\b/,
     46,
   ),
   rule('billsNext', /\bbills?\b|\bdue\b/, 30),
@@ -248,7 +288,7 @@ const RULES: readonly Rule[] = [
   ),
   rule(
     'accounts',
-    /\b(altogether|in total|total money|all my money|accounts?|balances?|bank|how much money (do )?i have)\b|\b(in|my) (checking|savings)\b/,
+    /\b(altogether|in total|total money|all my money|accounts?|balances?|bank|how much money (do )?i have)\b|\b(in|my) (checking|savings)\b|^how much (money )?(do )?i (have|got)( now| right now| altogether)?$/,
     32,
   ),
   rule(
@@ -285,7 +325,7 @@ const itemMatcher = createOptionMatcher<
 
 // Words that ask without naming anything; whatever else is left in a question may be a name.
 const PLAIN_WORDS = new Set(
-  `a about after again ahead all already also altogether am amount an and any anything are around as at away back balance bank be been before being bill budget but by can card cash check checking come coming could cover covered covers currently date day days did do does doing done due each end enough envelope even ever every far for free from fully funded get gets getting give go goal goes going gonna good got had happen has have having hello help hey hi how hows i if im in into is it its ive just kind know last late later least left lemme like list lmk long look lot make many me mine miss money month monthly more most much mum my need needs new next no not now of off ok okay on one only or other our out over overdue owe owed owing paid pay payday paycheck paying payment pays please pls pretty problem r rn really right safe save saved saving savings see set short should show so some soon sorted spend spending still stuff tell than thank thanks that thats the their them then there these they thing things think this those through till time to today tomorrow tonight total totally u under until up upcoming us use used wait waiting wanna want was way we week weekend weekly well were what whats when whens where wheres which who why will with without wont would y yall yet you your yr`.split(
+  `a fine alright off payoff friday monday tuesday wednesday thursday saturday sunday about after again ahead all already also altogether am amount an and any anything are around as at away back balance bank be been before being bill budget but by can card cash check checking come coming could cover covered covers currently date day days did do does doing done due each end enough envelope even ever every far for free from fully funded get gets getting give go goal goes going gonna good got had happen has have having hello help hey hi how hows i if im in into is it its ive just kind know last late later least left lemme like list lmk long look lot make many me mine miss money month monthly more most much mum my need needs new next no not now of off ok okay on one only or other our out over overdue owe owed owing paid pay payday paycheck paying payment pays please pls pretty problem r rn really right safe save saved saving savings see set short should show so some soon sorted spend spending still stuff tell than thank thanks that thats the their them then there these they thing things think this those through till time to today tomorrow tonight total totally u under until up upcoming us use used wait waiting wanna want was way we week weekend weekly well were what whats when whens where wheres which who why will with without wont would y yall yet you your yr`.split(
     ' ',
   ),
 );
@@ -344,6 +384,11 @@ const ITEM_BLIND = new Set([
   'payLight',
   'payLine',
   'dayCovers',
+  'help',
+  'payoff',
+  'afterPay',
+  'amOk',
+  'spendOn',
 ]);
 
 // Asked only from a payday.
@@ -375,6 +420,7 @@ const NAMING_TOPICS = new Set([
 export const readParams = (
   text: string,
   facts: AskFacts,
+  isBySound = false,
 ): { params: AskParams; rest: string } => {
   const amount = readAskedAmount(text);
   const words = toComparable(text.replace(/[’']/g, ''))
@@ -382,18 +428,33 @@ export const readParams = (
     .filter(Boolean);
   const found = findItem(words, facts);
   const fixed = (found?.rest ?? words).map((word) =>
-    fixWord(SLANG[word] ?? word),
+    fixWord(SLANG[word] ?? word, isBySound),
   );
+  const rest = fixed.join(' ');
   return {
     params: {
       ...NO_PARAMS,
+      untilOn: readUntil(text, facts.today),
+      spendOn:
+        /\b(?:spend|budget) (?:on|for|at) (?:my |the |a )?([a-z]+)/.exec(
+          rest,
+        )?.[1] ?? null,
+      words: fixed,
       amountCents: amount.cents,
       isAmountUnclear: amount.isUnclear,
       itemId: found?.item.id ?? null,
       isNameUnclear: found === null && fixed.some(isNaming),
     },
-    rest: fixed.join(' '),
+    rest,
   };
+};
+
+const readUntil = (text: string, today: number) => {
+  const [found] = parseNaturalDate(text, {
+    now: today + DAY_MS / 2,
+    timeZone: 'UTC',
+  });
+  return found?.due.kind === 'day' ? found.due.date : null;
 };
 
 /** Which prepared topic a typed question means, by rules alone; null when none is clear. */
@@ -402,7 +463,20 @@ export function routeQuestion(
   facts: AskFacts,
   screen: AskScreen,
 ): AskRoute | null {
-  const { params, rest } = readParams(text, facts);
+  // Short slips are only guessed at when the words as typed say nothing.
+  return (
+    routeWords(text, facts, screen, false) ??
+    routeWords(text, facts, screen, true)
+  );
+}
+
+function routeWords(
+  text: string,
+  facts: AskFacts,
+  screen: AskScreen,
+  isBySound: boolean,
+): AskRoute | null {
+  const { params, rest } = readParams(text, facts, isBySound);
   // Nothing here says what was already spent.
   if (PAST_SPENDING.test(rest)) return null;
   const found =
@@ -449,6 +523,66 @@ export function routeQuestion(
   );
   const chosen = onScreen ?? best;
   return chosen ? toRoute(chosen.topicId, chosen.score, null) : null;
+}
+
+const SPLIT =
+  /\s+(?:and|also|plus)\s+|\s*[;&+]\s*|\?\s+|,\s+(?=(?:and |also )?(?:what|when|how|is|am|can|do|did|why)\b)/i;
+const ANSWERED = 2;
+
+export function routeQuestions(
+  text: string,
+  facts: AskFacts,
+  screen: AskScreen,
+): { routes: AskRoute[]; leftOut: string | null } {
+  const whole = routeQuestion(text, facts, screen);
+  const single = { routes: whole ? [whole] : [], leftOut: null };
+  const parts = text
+    .split(SPLIT)
+    .map((part) => part.replace(/[?.!,\s]+$/, '').trim())
+    .filter(Boolean);
+  // "Phone and internet" is one name, not two questions.
+  const isOneName = listItemNames(facts).some(
+    ({ name }) =>
+      /\band\b|&|\+/i.test(name) &&
+      toComparable(text).includes(toComparable(name)),
+  );
+  if (parts.length < 2 || isOneName) return single;
+  // Beside another question, a priced thing ("$300 jacket") asks whether it fits.
+  const readPrice = (part: string): AskRoute | null => {
+    const { params } = readParams(part, facts);
+    return params.amountCents !== null && /\s/.test(part)
+      ? { topicId: 'afford', params, score: 40 }
+      : null;
+  };
+  const read = parts.map((part) => ({
+    part,
+    route: routeQuestion(part, facts, screen) ?? readPrice(part),
+  }));
+  const routed = read
+    .flatMap(({ part, route }) => (route ? [{ part, route }] : []))
+    .filter(
+      ({ route }, index, all) =>
+        all.findIndex(
+          ({ route: other }) =>
+            other.topicId === route.topicId &&
+            other.params.itemId === route.params.itemId &&
+            other.params.amountCents === route.params.amountCents,
+        ) === index,
+    );
+  const missed = read
+    .filter(({ route }) => route === null)
+    .map(({ part }) => part)
+    .filter((part) => /\d|\s/.test(part));
+  if (routed.length === 0 || (routed.length === 1 && missed.length === 0))
+    return single;
+  const leftOut = [
+    ...missed,
+    ...routed.slice(ANSWERED).map(({ part }) => part),
+  ].join('” and “');
+  return {
+    routes: routed.slice(0, ANSWERED).map(({ route }) => route),
+    leftOut: leftOut === '' ? null : leftOut,
+  };
 }
 
 /** Asks the model to pick one topic id from the closed list, for a question the rules could not place. */
