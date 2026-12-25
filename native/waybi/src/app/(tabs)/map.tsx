@@ -44,6 +44,7 @@ import { useShowError } from '@/debug/DebugDetails';
 import { formatDistance } from '@/lib/units';
 import { useUnits } from '@/lib/useUnits';
 import { liveDetail, pinLook, readLiveDot, readsFor } from '@/live/liveDot';
+import { ownPinKey } from '@/map/ownPin';
 import { slowedExplainer, viewerPausedLine } from '@/live/liveCopy';
 import { cameraFrame, FRAME_START, framePadding, type FrameSpot, nextFrameStep } from '@/map/frame';
 import { LiveDotPin } from '@/map/LiveDotPin';
@@ -869,7 +870,11 @@ export default function MapHome() {
                     if (id === ME) {
                       const spot = mySpot as LiveSpot;
                       return (
-                        <ViewAnnotation key={`me${pinsKey}`} id='me' lngLat={at ?? [spot.lon, spot.lat]}>
+                        <ViewAnnotation
+                          key={ownPinKey(pinsKey, pinned.map((person) => `${person.member.uid}:${pinLook(person)}`))}
+                          id='me'
+                          lngLat={at ?? [spot.lon, spot.lat]}
+                        >
                           <MyPin uid={user?.uid ?? ''} name={user ? memberName(user) : null} photo={myPhoto} />
                         </ViewAnnotation>
                       );
