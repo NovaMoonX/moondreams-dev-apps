@@ -302,6 +302,7 @@ if [ ${#screens[@]} -gt 0 ]; then
         echo "\`$name\` failed with the phone $mode." >> "$OUT/screens/$FAILS_NAME"
         adb exec-out screencap -p > "$OUT/screens/${name}--stopped--$mode.png"
         echo "::group::On screen when $name stopped ($mode)"; on_screen; echo "::endgroup::"
+        echo "::group::PROBE log"; adb logcat -d -s ReactNativeJS:V | grep PROBE | tail -n 80 || true; echo "::endgroup::"
       fi
       # Its screenshots, named for the flow and the mode; Maestro's own failure shots stay in the run's files.
       while IFS= read -r shot; do
@@ -401,6 +402,7 @@ if [ ${#screens[@]} -gt 0 ]; then
         echo "\`$name\` failed on $dev." >> "$OUT/screens/$FAILS_NAME"
         adb exec-out screencap -p > "$OUT/screens/${name}--stopped--$dev.png"
         echo "::group::On screen when $name stopped ($dev)"; on_screen; echo "::endgroup::"
+        echo "::group::PROBE log"; adb logcat -d -s ReactNativeJS:V | grep PROBE | tail -n 80 || true; echo "::endgroup::"
       fi
       # The tab bar flow ends on Sharing with the bar showing: check its labels against where Android draws its own bar.
       if [ "$name" = tab-bar ] && [ "$rc" -eq 0 ] && ! tab_labels_clear "$dev"; then

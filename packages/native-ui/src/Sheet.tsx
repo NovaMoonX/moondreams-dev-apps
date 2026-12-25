@@ -85,7 +85,12 @@ export function Sheet({ isOpen, onClose, title, description, children, footer, s
     }
   }, []);
 
+  const log = (what: string) => {
+    if (title === 'Your circles') console.log(`PROBE sheet ${what} open=${isOpen} phase=${phase.current}`);
+  };
+
   useEffect(() => {
+    log('effect');
     wantOpen.current = isOpen;
     if (!isOpen) {
       reopenWhenClosed.current = false;
@@ -125,10 +130,17 @@ export function Sheet({ isOpen, onClose, title, description, children, footer, s
     },
     [close],
   );
-  const onAnimate = useCallback((_from: number, toIndex: number) => onStarted(toIndex), [onStarted]);
-  const onChange = useCallback((index: number) => onStarted(index), [onStarted]);
+  const onAnimate = (_from: number, toIndex: number) => {
+    log(`animate ${_from}>${toIndex}`);
+    onStarted(toIndex);
+  };
+  const onChange = (index: number) => {
+    log(`change ${index}`);
+    onStarted(index);
+  };
 
   const onDismissed = useCallback(() => {
+    log('dismissed');
     phase.current = 'closed';
     if (reopenWhenClosed.current) {
       // Asked for again while it slid away: that ask still stands, so it isn't a close for the parent.
@@ -175,7 +187,7 @@ export function Sheet({ isOpen, onClose, title, description, children, footer, s
   );
 
   const body = (
-    <View className={cn('px-5', className)}>
+    <View className={cn('px-5', className)} onLayout={(event) => log(`body ${Math.round(event.nativeEvent.layout.height)}`)}>
       {title ? <Text className='font-title text-popover-foreground pt-2 text-2xl'>{title}</Text> : null}
       {description ? <Text className='font-sans text-muted-foreground mt-1 text-base'>{description}</Text> : null}
       <View className={title || description ? 'mt-4' : undefined}>{children}</View>

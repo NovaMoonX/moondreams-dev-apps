@@ -77,6 +77,28 @@ onFlowComplete:
     timeout: 15000
 - tapOn:
     id: circle-switcher
+# PROBE: say whether a second tap opens it, then fail below either way if the first didn't.
+- extendedWaitUntil:
+    visible:
+      id: circle-row-seed-circle-family
+    timeout: 8000
+    optional: true
+- takeScreenshot: probe-after-first-tap
+- runFlow:
+    when:
+      notVisible:
+        id: circle-row-seed-circle-family
+    commands:
+      - evalScript: ${console.log('PROBE second tap needed')}
+      - tapOn:
+          id: circle-switcher
+      - extendedWaitUntil:
+          visible:
+            id: circle-row-seed-circle-family
+          timeout: 8000
+          optional: true
+      - takeScreenshot: probe-after-second-tap
+      - assertTrue: ${false}
 - extendedWaitUntil:
     visible:
       id: circle-row-seed-circle-family

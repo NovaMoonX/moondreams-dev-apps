@@ -46,7 +46,12 @@ export function CircleButton({
       testID='circle-switcher'
       accessibilityRole='button'
       accessibilityLabel={[`${circle.name}.`, mine?.spoken, 'Switch circle'].filter(Boolean).join(' ')}
-      onPress={onPress}
+      onPressIn={() => console.log('PROBE button in')}
+      onPressOut={() => console.log('PROBE button out')}
+      onPress={() => {
+        console.log('PROBE button press');
+        onPress();
+      }}
       className='bg-popover border-border min-h-[52px] shrink flex-row items-center gap-2 rounded-[26px] border py-1.5 pl-2.5 pr-4'
     >
       <View className='bg-dusk h-[30px] w-[30px] items-center justify-center rounded-full'>
