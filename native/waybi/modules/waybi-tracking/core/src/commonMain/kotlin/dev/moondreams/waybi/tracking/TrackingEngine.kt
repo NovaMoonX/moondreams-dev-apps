@@ -312,8 +312,10 @@ class TrackingEngine(val config: TrackingConfig = TrackingConfig()) {
         if (p.accuracyM > limit) return DiscardReason.INACCURATE
         val last = state.lastAccepted ?: return null
         if (p.atMs <= last.atMs) return DiscardReason.OUT_OF_ORDER
-        // After a long gap (a flight, a phone left off) any distance is possible.
-        if (p.atMs - last.atMs > config.jumpCheckWindowMs) return null
+        // After a long gap (a flight, a phone left off) any distance is possible. So it is with no anchor: tracking just
+        // started, or a gap let the old place go, and the phone may have moved while nothing was heard (the emulator
+        // check: power saving, a 22 km move, then opening Waybi had every fix at the new place turned away as a jump).
+        if (state.anchor == null || p.atMs - last.atMs > config.jumpCheckWindowMs) return null
         val slack = p.accuracyM + last.accuracyM
         val dist = distanceM(last, p) - slack
         val seconds = (p.atMs - last.atMs) / 1000.0

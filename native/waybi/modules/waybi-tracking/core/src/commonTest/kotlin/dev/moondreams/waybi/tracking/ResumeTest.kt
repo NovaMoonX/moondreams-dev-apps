@@ -121,4 +121,18 @@ class ResumeTest {
         val fix = engine.process(opened.state, Event.Sample(t + 33_000, Point(t + 33_000, homeLat, -74.0, 10.0)))
         assertEquals(listOf(PersistReason.START), kept(fix).map { it.reason })
     }
+
+    @Test
+    fun openingAfterAGapKeepsAFarSpotThatWouldLookLikeAJumpFromTheLastFix() {
+        var s = stillAway()
+        val t = s.lastAccepted!!.atMs + 2 * 60_000L
+        // 22 km two minutes after the last fix: too fast to be real while the old place is the anchor...
+        val far = engine.process(s, Event.Sample(t, Point(t, homeLat, -74.0, 5.0)))
+        assertEquals(listOf(DiscardReason.IMPLAUSIBLE_JUMP), far.commands.filterIsInstance<Command.DiscardSample>().map { it.reason })
+        // ...but once opening Waybi has let the old place go, the next fix there is kept at once.
+        s = engine.restore(s, s.lastPersisted!!.atMs + 5 * 60_000L, opened = true).state
+        val at = s.lastAccepted!!.atMs + 5 * 60_000L + 3_000 // 22 km in about 5 min: faster than the 70 m/s jump test allows
+        val fix = engine.process(s, Event.Sample(at, Point(at, homeLat, -74.0, 5.0)))
+        assertEquals(listOf(PersistReason.START), kept(fix).map { it.reason })
+    }
 }
