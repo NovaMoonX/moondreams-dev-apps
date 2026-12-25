@@ -705,17 +705,24 @@ export function previewHorizonPut(
   change: Extract<PreviewChange, { kind: 'dayHorizon' }>,
 ): { putCents: number; shortCents: number } {
   const layered = layerPlan(inputs, change);
-  const view = computeDraftView(
-    layered.items,
-    layered.versions,
-    inputs.stance,
-    layered.openDays,
-    change.day.dayKey,
+  const view = getComingView(
+    inputs.walkedBefore,
+    change.day,
     inputs.today,
-    inputs.heldByItem,
-    inputs.waitingIds,
-    inputs.settledKey,
-    inputs.billProgress,
+    () =>
+      computeDraftView(
+        layered.items,
+        layered.versions,
+        inputs.stance,
+        layered.openDays,
+        change.day.dayKey,
+        inputs.today,
+        inputs.heldByItem,
+        inputs.waitingIds,
+        inputs.settledKey,
+        inputs.billProgress,
+      ),
+    layered.openDays,
   );
   const lineId = getHorizonExtraLineId(change.day.dayKey, change.itemId);
   const line = view?.draft.lines.find((entry) => entry.lineId === lineId);
@@ -1225,6 +1232,7 @@ const getBeforeDrafts = (
     inputs.waitingIds,
     inputs.settledKey,
     inputs.billProgress,
+    inputs.walkedBefore,
   ];
   const known = beforeCache.get(inputs.openDays);
   const entry =
@@ -1295,20 +1303,26 @@ export function previewBillShareView(
   );
   if (!share) return null;
   const layered = layerDay(openDays, { ...change, cents: share.cents });
-  const draftOf = (source: Slice['days'], dayKey: string) =>
-    computeDraftView(
-      items,
-      versions,
-      stance,
-      source,
-      dayKey,
-      today,
-      inputs.heldByItem,
-      inputs.waitingIds,
-      inputs.settledKey,
-      inputs.billProgress,
-      { isCached: false, coming },
-    );
+  const draftOf = (source: Slice['days'], dayKey: string) => {
+    const alone = () =>
+      computeDraftView(
+        items,
+        versions,
+        stance,
+        source,
+        dayKey,
+        today,
+        inputs.heldByItem,
+        inputs.waitingIds,
+        inputs.settledKey,
+        inputs.billProgress,
+        { isCached: false, coming },
+      );
+    const entry = coming.find((other) => other.dayKey === dayKey);
+    return entry
+      ? getComingView(inputs.walkedBefore, entry, today, alone, source)
+      : alone();
+  };
   const beforeOf = getBeforeDrafts(inputs, draftOf);
   const pairs = share.window.map((entry) => ({
     entry,

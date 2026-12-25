@@ -5,8 +5,10 @@ import { mock } from 'node:test';
 import { toFiguresInput } from '../../src/apps/runway/engine/figures.ts';
 import { DAY_MS } from '../../src/apps/runway/engine/dates.ts';
 import { runNow } from '../../src/apps/runway/engine/lookahead.ts';
+import { toRecordLines } from '../../src/apps/runway/engine/confirm.ts';
 import {
   getComingView,
+  selectComingDraft,
   selectLookahead,
 } from '../../src/apps/runway/store/selectors/lookaheadSelectors.ts';
 import {
@@ -412,7 +414,101 @@ assert.deepEqual(
   [[22_200, 0, 22_200]],
 );
 
+const figures = (
+  lines: readonly { itemId: string; cents: number; shortBy: number }[],
+) => lines.map(({ itemId, cents, shortBy }) => [itemId, cents, shortBy]);
+
+const openDayOf = (
+  dayKey: string,
+  payloads: Record<string, unknown>,
+  doneLineIds: string[] = [],
+) => ({
+  id: dayKey,
+  payLineId: 'line1',
+  sourceId: 'job1',
+  expectedOn: d(11, 30),
+  arrivedOn: null,
+  confirmedAt: null,
+  status: 'draft',
+  doneLineIds,
+  handDoneLineIds: doneLineIds,
+  handUndoneLineIds: [],
+  moveNotes: {},
+  override: {
+    pairings: null,
+    holdResolutions: {},
+    payloads,
+    billCents: {},
+    horizonCents: {},
+  },
+});
+
+const withDays = (state: RootState, days: unknown[]) =>
+  ({ runway: { ...state.runway, days } }) as unknown as RootState;
+
+// An earlier pay still open, light and paired, leaving the later one short.
+const open: Plan = {
+  jobs: [
+    { cents: 12_000, on: d(11, 27), paired: 30_000 },
+    { cents: 40_000, on: d(11, 30), paired: null },
+  ],
+  maxCents: 90_000,
+  heldCents: 37_800,
+  wantCents: 0,
+  rentCents: 10_000,
+  beforeCents: 60_000,
+  afterCents: 60_000,
+};
+const openState = stateOf(open, open.afterCents);
+const later = selectComingDays(openState, today)[1];
+const page = selectComingDraft(openState, later.dayKey, today, {
+  lookahead: selectLookahead(openState, today),
+})!;
+const reader = selectComingDraft(openState, later.dayKey, today)!;
+assert.equal(page, reader, 'page, walk, editor and light pay read one draft');
+assert.notDeepEqual(
+  figures(page.draft.lines),
+  figures(aloneOf(openState, later.dayKey).draft.lines),
+);
+assert.ok(shortOf(page) > 0);
+assert.ok(page.fingerprint);
+assert.deepEqual(
+  figures(toRecordLines(reader.draft, reader.items)),
+  figures(page.draft.lines),
+  'saved lines',
+);
+
+const edited = [openDayOf(later.dayKey, { [ITEM]: envelopeOf(open, 4_000) })];
+const preview = selectComingDraft(openState, later.dayKey, today, {
+  openDays: edited as unknown as RootState['runway']['days'],
+})!;
+const stored = selectComingDraft(
+  withDays(openState, edited),
+  later.dayKey,
+  today,
+)!;
+assert.deepEqual(figures(preview.draft.lines), figures(stored.draft.lines));
+assert.notDeepEqual(figures(preview.draft.lines), figures(page.draft.lines));
+
+const ticked = withDays(openState, [
+  openDayOf(later.dayKey, {}, [page.draft.lines[0].lineId]),
+]);
+assert.deepEqual(
+  selectComingDraft(ticked, later.dayKey, today)!.draft.lines,
+  aloneOf(ticked, later.dayKey).draft.lines,
+  'a half-ticked pay is unchanged',
+);
+
 const PLANS = 400;
+Array.from({ length: PLANS }, (_, seed) => {
+  const state = stateOf(madeUp(seed), madeUp(seed).afterCents);
+  const [first] = selectComingDays(state, today);
+  assert.deepEqual(
+    selectComingDraft(state, first.dayKey, today)!.draft.lines,
+    aloneOf(state, first.dayKey).draft.lines,
+    `plan ${seed}: the nearest pay is unchanged`,
+  );
+});
 Array.from({ length: PLANS }, (_, seed) =>
   checkPlan(`plan ${seed}`, madeUp(seed)),
 );

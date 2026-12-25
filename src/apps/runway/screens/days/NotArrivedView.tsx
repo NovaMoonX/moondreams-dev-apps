@@ -52,11 +52,12 @@ import {
 } from '@apps/runway/store/selectors/billCoverSelectors';
 import {
   selectBills,
-  selectDraft,
   selectIsMovesLoaded,
   selectIsRecordsReady,
   selectResolvedPlan,
 } from '@apps/runway/store/selectors/runwaySelectors';
+import { selectComingDraft } from '@apps/runway/store/selectors/lookaheadSelectors';
+
 import {
   getCoverState,
   getTakes,
@@ -132,7 +133,9 @@ function NotArrivedView({
   const today = todayAsUtcDate();
   const isSkipped = day.status === 'notArrived';
   const plannedKey = `${user?.uid}:${day.dayKey}`;
-  const view = useAppSelector((state) => selectDraft(state, day.dayKey, today));
+  const view = useAppSelector((state) =>
+    selectComingDraft(state, day.dayKey, today),
+  );
   const { comingDays, payments, cover, freeCents } = useAppSelector((state) =>
     selectPlanWithoutPay(state, day.dayKey),
   );

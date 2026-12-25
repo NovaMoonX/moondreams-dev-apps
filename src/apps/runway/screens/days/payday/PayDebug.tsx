@@ -7,9 +7,10 @@ import { useAppSelector } from '@/store';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import {
   selectBillPayments,
-  selectDraft,
   selectEffectiveSplit,
 } from '@apps/runway/store/selectors/runwaySelectors';
+import { selectComingDraft } from '@apps/runway/store/selectors/lookaheadSelectors';
+
 import { getLineNote } from '@apps/runway/utils/paydaySteps';
 
 function PayDebug({ dayKey }: { dayKey: string }) {
@@ -19,7 +20,9 @@ function PayDebug({ dayKey }: { dayKey: string }) {
     (state) => state.runway.plan?.paydaySteps ?? null,
   );
   const record = useAppSelector((state) => selectEffectiveSplit(state, dayKey));
-  const view = useAppSelector((state) => selectDraft(state, dayKey, today));
+  const view = useAppSelector((state) =>
+    selectComingDraft(state, dayKey, today),
+  );
   const payments = useAppSelector((state) => selectBillPayments(state, today));
   const lines = record?.lines ?? view?.draft.lines ?? [];
 
