@@ -281,7 +281,7 @@ const RULES: readonly Rule[] = [
   ),
   rule(
     'nextPay',
-    /\b(next pay\w*|pay ?day|paid next|get paid|next check|paycheck)\b|when .*\bpaid?\b|\bwhens?\b.*\bdirect deposit\b|\bdid (my )?(pay|check|direct deposit) (come|arrive|land|show)|\bdid i get paid\b/,
+    /\b(next pay\w*|pay ?day|paid next|get paid|next check|paycheck)\b|when .*\bpaid?\b|\bwhens?\b.*\bdirect deposit\b|\bdid (my )?(pays?|paychecks?|checks?|direct deposits?) (come|arrive|land|show)|\bdid i get paid\b/,
     46,
   ),
   rule('billsNext', /\bbills?\b|\bdue\b/, 30),
@@ -503,10 +503,14 @@ const NOT_GENERAL = new Set([
 
 const WHOLE_SCOPE = /\b(bills|cards|everything|envelopes|goals|my money)\b/;
 const ONLY_NEXT =
-  /\b(soonest|first(?! of)|next(?! (week|month|year|pay\w*|few|\d)))\b/;
+  /\b(soonest|earliest|first(?! of)|next(?! (week|month|year|pay\w*|few|\d)))\b/;
 const WANTS_LIST = /\b(what|whats|which|list|show|how much|how many)\b/;
 const BANK_WORDS = /\b(bank|account|balance|sync|connect)\w*/;
-const DOING = /\b(am i|are we) (behind|on track)\b|\bhow (am i|are we) doing\b/;
+const DOING =
+  /\b(am i|are we) (behind|on track)\b|\bhow (am i|are we) doing\b|\bhow are things\b|\b(is )?anything missing\b/;
+const ANY_OF =
+  /^(?=.*\bany\b)(?=.*\b(bills?|cards?|envelopes?|goals?)\b)(?=.*\b(due|over|late|overdue|short)\b)/;
+const PAID_OFF = /^(?!.*\b(when|how long)\b)(?=.*\bcards?\b).*\bpaid off\b/;
 // Lists that already cover their whole scope.
 const SCOPE_LISTS = new Set([
   'billsOverdue',
@@ -529,11 +533,6 @@ const readWhole = (said: string, bestId: string | null) => {
   if (scope === 'my money' && bestId === 'freeUntil')
     return { topicId: bestId, isAboutBills: false };
   const isBills = scope === 'bills';
-  if (ONLY_NEXT.test(said) && (isBills || scope === 'cards'))
-    return {
-      topicId: isBills ? 'billsNext' : 'cardsNext',
-      isAboutBills: false,
-    };
   if (WANTS_LIST.test(said)) {
     if (bestId !== null && SCOPE_LISTS.has(bestId))
       return { topicId: bestId, isAboutBills: false };
@@ -672,8 +671,19 @@ function routeWords(
     .split(' ')
     .map(toGeneralWord)
     .join(' ');
+  if (PAID_OFF.test(said) && isOffered('cardsPaid', facts))
+    return toRoute('cardsPaid', 75, null);
   const isUnnamed =
     found === null && !hasAmount && !NOT_GENERAL.has(best?.topicId ?? '');
+  if (isUnnamed && ANY_OF.test(said)) return toRoute('matching', 60, null);
+  if (isUnnamed && ONLY_NEXT.test(said)) {
+    const [, kind] = /\b(bill|card)s?\b/.exec(said) ?? [];
+    const topicId = kind === 'card' ? 'cardsNext' : 'billsNext';
+    if (kind && isOffered(topicId, facts)) {
+      const route = toRoute(topicId, 60, null);
+      return { ...route, params: { ...route.params, isNameUnclear: false } };
+    }
+  }
   const whole = isUnnamed ? readWhole(said, best?.topicId ?? null) : null;
   if (whole && isOffered(whole.topicId, facts)) {
     const route = toRoute(whole.topicId, 57, null);

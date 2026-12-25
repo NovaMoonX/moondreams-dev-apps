@@ -592,7 +592,10 @@ const describeBillList = (facts: AskFacts): AskAnswer => {
   const due = unpaid(facts);
   const { unknown } = readStanding(facts, { areas: ['bills', 'banks'] });
   if (due.length === 0)
-    return say(unknown ?? 'No bill is waiting to be paid.', DOORS.bills);
+    return say(
+      unknown ?? 'Nothing is waiting to be paid on your bills.',
+      DOORS.bills,
+    );
   const describeAll = (describe: (bill: AskBill) => string) => {
     const list = `Your bills: ${formatList(due.map(describe))}.`;
     return unknown === null ? list : `${list} ${unknown}`;
@@ -609,6 +612,145 @@ const describeBillList = (facts: AskFacts): AskAnswer => {
       : dated(bill).replace(/\)$/, `, ${marks.join(', ')})`);
   };
   return safely(say(describeAll(marked), DOORS.bills), describeAll(dated));
+};
+
+const readLimit = (facts: AskFacts, params: AskParams) => {
+  if (params.untilOn !== null)
+    return { before: params.untilOn + DAY_MS, on: params.untilOn };
+  const pay = /\b(before|by)\b.*\b(pay\w*|paid)\b/.test(params.words.join(' '))
+    ? nextPayOn(facts)
+    : null;
+  return pay === null ? null : { before: pay, on: pay };
+};
+
+// "Any cards due": the ones that match, or that none of that kind do.
+const describeMatching = (facts: AskFacts, params: AskParams): AskAnswer => {
+  const said = params.words.join(' ');
+  const [, kind] = /\b(bill|card|envelope|goal)s?\b/.exec(said) ?? [];
+  if (!kind) return describeOk(facts, params);
+  const isDue =
+    /\bdue\b/.test(said) && !/\b(over ?due|past due|late)\b/.test(said);
+  const isShort = /\bshort\b/.test(said);
+  const limit = readLimit(facts, params);
+  const inTime = (on: number | null) =>
+    limit === null || (on !== null && on < limit.before);
+  const when = limit === null ? '' : ` before ${day(limit.on)}`;
+  const shortOf = (name: string) =>
+    facts.problems?.find((problem) => problem.name === name)?.shortCents ?? 0;
+  const found = () => {
+    if (kind === 'card') {
+      const cards = byDue(facts).filter((card) => {
+        if (isShort) return shortOf(card.name) > 0;
+        if (!isDue) return card.isPastDue;
+        return (card.isPastDue || card.owedCents > 0) && inTime(card.dueOn);
+      });
+      return {
+        none: isShort
+          ? 'are short'
+          : isDue
+            ? `have a payment due${when}`
+            : 'are past due',
+        areas: ['cards', 'banks'] as const,
+        door: DOORS.cards,
+        rows: cards.map((card) => ({
+          name: card.name,
+          on: card.dueOn,
+          figure: money(isShort ? shortOf(card.name) : card.owedCents),
+        })),
+      };
+    }
+    if (kind === 'envelope')
+      return {
+        none: 'are over',
+        areas: ['banks'] as const,
+        door: DOORS.envelopes,
+        rows: overEnvelopes(facts).map((entry) => ({
+          name: entry.name,
+          on: null,
+          figure: `over by ${money(-entry.cents)}`,
+        })),
+      };
+    if (kind === 'goal')
+      return {
+        none: 'are behind',
+        areas: ['banks'] as const,
+        door: DOORS.goals,
+        rows: facts.goals
+          .filter((goal) => goal.state === 'behind')
+          .map((goal) => ({
+            name: goal.name,
+            on: goal.targetOn,
+            figure: 'behind',
+          })),
+      };
+    const bills = unpaid(facts).filter((bill) => {
+      if (isShort) return bill.shortCents > 0;
+      if (!isDue) return bill.isOverdue;
+      return inTime(bill.dueOn);
+    });
+    return {
+      none: isShort
+        ? 'are short'
+        : isDue
+          ? `are due${when || ` in the next ${BILL_DAYS} days`}`
+          : 'are overdue',
+      areas: ['bills', 'banks'] as const,
+      door: DOORS.bills,
+      rows: bills.map((bill) => ({
+        name: bill.name,
+        on: bill.dueOn,
+        figure: isShort ? `${money(bill.shortCents)} short` : amountOf(bill),
+      })),
+    };
+  };
+  const { none, areas, door, rows } = found();
+  const { unknown } = readStanding(facts, { areas: [...areas] });
+  const join = (text: string) => [text, unknown].filter(Boolean).join(' ');
+  if (rows.length === 0)
+    return say(unknown ?? `None of your ${kind}s ${none}.`, door);
+  const describeAll = (hasFigures: boolean) =>
+    join(
+      `${formatList(
+        rows.map(({ name, on, figure }) => {
+          const facts = [
+            hasFigures ? figure : '',
+            on === null ? '' : `due ${day(on)}`,
+          ].filter(Boolean);
+          return facts.length === 0 ? name : `${name} (${facts.join(', ')})`;
+        }),
+      )}.`,
+    );
+  const answer = say(describeAll(true), door);
+  return isDue ? safely(answer, describeAll(false)) : answer;
+};
+
+// Paid off, for a card, means what it holds now and whether that money is set aside.
+const describeCardsPaid = (facts: AskFacts, params: AskParams): AskAnswer => {
+  if (facts.cards.length === 0) return noCards();
+  const own = facts.cards.filter((card) => card.id === params.itemId);
+  const about = own.length > 0 ? own : facts.cards;
+  const { freeCents } = facts;
+  const describeCard = (card: AskFacts['cards'][number]) => {
+    const { unknown } = readStanding(facts, {
+      areas: ['cards'],
+      cardId: card.id,
+    });
+    if (unknown !== null) return unknown;
+    if (card.owedCents === 0)
+      return `${card.name} has nothing waiting to be paid.`;
+    const held =
+      freeCents !== null && freeCents >= 0
+        ? 'set aside out of Free to Spend'
+        : 'not all set aside';
+    const move =
+      card.moveCents > 0 ? `, ${money(card.moveCents)} still to move` : '';
+    const late = card.isPastDue ? ', and it is past due' : '';
+    return `${card.name} has ${money(card.owedCents)} to pay, ${held}${move}${late}.`;
+  };
+  return safely(
+    say(inOne(about.map(describeCard)), DOORS.cards),
+    `Your cards: ${formatList(about.map((card) => card.name))}. Show amounts to see what each has waiting.`,
+  );
 };
 
 const describeBeforePay = (facts: AskFacts): AskAnswer => {
@@ -653,10 +795,10 @@ const describeAllCovered = (facts: AskFacts): AskAnswer => {
   const getText = () => {
     if (waiting.length > 0)
       return `Not all yet. Not yet set aside in full: ${listed(waiting, (bill) => bill.name)}.`;
-    if (due.length === 0) return 'No bill is waiting to be paid.';
+    if (due.length === 0) return 'Nothing is waiting to be paid on your bills.';
     return due.every((bill) => bill.isSetAsideInFull)
-      ? `Yes: every bill in the next ${BILL_DAYS} days is set aside in full.`
-      : `Yes: every bill in the next ${BILL_DAYS} days is set aside or covered by Free to Spend.`;
+      ? `Every bill in the next ${BILL_DAYS} days is set aside in full.`
+      : `Every bill in the next ${BILL_DAYS} days is set aside or covered by Free to Spend.`;
   };
   return safely(
     say(getText(), DOORS.bills),
@@ -1034,14 +1176,13 @@ const describeOk = (facts: AskFacts, params: AskParams): AskAnswer => {
       ? ` No bill or card payment is due by ${day(until)}.`
       : ` I see none due by ${day(until)}.`;
   };
-  if (doubts.length > 0)
-    return say(`Not quite: ${inOne(doubts)}${getDue()}`, door);
+  if (doubts.length > 0) return say(`${inOne(doubts)}${getDue()}`, door);
   if (params.isAboutBills && facts.bills.length > 0)
     return describeAllCovered(facts);
   const next = nextPayOn(facts);
   const then = next === null ? '' : ` Your next pay is ${day(next)}.`;
   return say(
-    `Yes: nothing is late or short. You have ${money(freeCents)} of Free to Spend.${then}${getDue()}`,
+    `Nothing is late or short. You have ${money(freeCents)} of Free to Spend.${then}${getDue()}`,
     door,
   );
 };
@@ -1256,6 +1397,8 @@ const TELLING = new Set([
   'afford',
   'billsNext',
   'billsAll',
+  'matching',
+  'cardsPaid',
   'billCovered',
   'envelope',
   'envelopesOver',
@@ -1514,6 +1657,15 @@ export const ASK_TOPICS: readonly AskTopic[] = [
       facts.accounts.some((account) => account.freshness !== null) ? 4 : 0,
   ),
   topic('billsAll', 'What bills do I have?', [], describeBillList),
+  topic('matching', 'Is anything due?', [], describeMatching),
+  topic(
+    'cardsPaid',
+    'Are my cards paid off?',
+    [],
+    describeCardsPaid,
+    never,
+    SPENDING_LEVELS,
+  ),
   topic(
     'short',
     'Is anything short?',
