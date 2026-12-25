@@ -16,7 +16,7 @@ Waybi
 Share where you are with the people you pick, and see them on one map.
 ```
 
-## Full description (Google Play and App Store) (1177 of 4000 characters)
+## Full description (Google Play and App Store) (1362 of 4000 characters)
 
 ```text
 Waybi keeps an eye out for your people, quietly and privately.
@@ -32,6 +32,8 @@ You choose what each circle gets:
 Need a breather? Take a break from a circle for a while, and they'll see you're on a break, not that something's wrong.
 
 Waybi checks where you are often when you're on the move and rarely when you're still, so it's light on your battery.
+
+Waybi uses your location in the background, even when the app is closed, so your circles stay up to date. You can hide from any circle, take a break or stop sharing whenever you like.
 
 Only the people you add to a circle can see where you are.
 ```
