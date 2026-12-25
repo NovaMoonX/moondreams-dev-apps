@@ -142,10 +142,14 @@ const addressProblems = listCodeWithFullAddresses().flatMap((file) => {
       ? `${file}: ${match} names no picture in public/`
       : `${file}: ${match} isn't the picture's current address (npm run stamp:pictures)`,
   );
-  if (!file.startsWith('src/')) return stale;
+  const isSiteCode = file.startsWith('src/');
+  if (!isSiteCode && !/^(functions\/src|workers|packages)\//.test(file)) return stale;
+  const advice = isSiteCode
+    ? 'hand each address straight to pictureAddress (@/lib/app/pictureAddress; a picture in a stylesheet is set from code)'
+    : "write the picture's full https:// address, then npm run stamp:pictures";
   return [
     ...stale,
-    ...bareSitePictures(text).map((path) => `${file}: wrap '${path}' in pictureAddress (@/lib/app/pictureAddress), or a browser keeps its old picture`),
+    ...bareSitePictures(text).map((path) => `${file}: ${path} would keep its old picture; ${advice}`),
     ...missingSitePictures(text, pictureVersions).map((path) => `${file}: ${path} names no picture in public/`),
   ];
 });

@@ -7,7 +7,7 @@ import { join, relative, sep } from 'node:path';
 // the old one. Every address of a picture in public/ therefore ends in the picture's own hash (docs/conventions/brand.md
 // "A new picture gets a new address"): the build adds it inside the site, and it is written out where another service reads it.
 
-const PICTURE = String.raw`\.(?:svg|png|webp|jpe?g|ico)`;
+const PICTURE = String.raw`\.(?:svg|png|webp|avif|gif|jpe?g|ico)`;
 const SITES = String.raw`https://(?:moondreams-dev-apps\.web\.app|apps\.moondreams\.dev)`;
 /** The places that can name a picture for another service, which the site's build doesn't rewrite. */
 const WRITTEN_OUT = ['index.html', 'cloudflare-worker.js', 'src', 'functions/src', 'workers', 'packages', 'native', 'public'];
@@ -54,11 +54,19 @@ export const staleFullAddresses = (text: string, versions: Record<string, string
     ({ match, path }) => versions[path] === undefined || !match.endsWith(`?v=${versions[path]}`),
   );
 
-/** Each quoted picture address in the site's code that isn't handed to `pictureAddress`, so it would keep its old picture. */
-export const bareSitePictures = (code: string) =>
-  Array.from(code.matchAll(new RegExp(`(pictureAddress\\(\\s*)?(['"\`])(/[\\w./\${}-]+${PICTURE})\\2`, 'g')))
-    .filter(([, wrapped]) => wrapped === undefined)
-    .map(([, , , path]) => path);
+const withoutComments = (code: string) => code.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
+
+/** Each picture address in code that nothing versions, so it would keep its old picture: a quoted picture file, or anything in the picture folders however it is put together, that is neither handed straight to `pictureAddress` nor a full address. */
+export const bareSitePictures = (text: string) => {
+  const code = withoutComments(text);
+  const isVersioned = (before: string) => /pictureAddress\(\s*['"`]$/.test(before) || new RegExp(`${SITES}$`).test(before);
+  const inFolders = Array.from(code.matchAll(/(?<![\w.])\/(?:logos|banners|by-app)\/|(?<=\.(?:app|dev))\/(?:logos|banners|by-app)\//g), ({ index }) => index);
+  const quoted = Array.from(code.matchAll(new RegExp(`(?<=['"\`])/[\\w./-]+${PICTURE}(?=['"\`])`, 'g')), ({ index }) => index);
+  return [...new Set([...inFolders, ...quoted])]
+    .sort((one, other) => one - other)
+    .filter((index) => !isVersioned(code.slice(Math.max(0, index - 80), index)))
+    .map((index) => code.slice(index).match(/^[^'"`)\s]*/)?.[0] ?? '');
+};
 
 /** Each fixed picture address in the site's code that names no file in `public/`. */
 export const missingSitePictures = (code: string, versions: Record<string, string>) =>

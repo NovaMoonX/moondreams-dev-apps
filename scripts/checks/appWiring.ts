@@ -64,7 +64,17 @@ const pictureCases: { name: string; got: unknown; want: unknown }[] = [
   { name: 'a page icon that is missing', got: readThrown(() => withPictureVersions('"/logos/gone.png"', versions)), want: '/logos/gone.png is not a picture in public/' },
   { name: 'a written-out address', got: withFullAddresses(`'${SITE}/banners/b.png' '${SITE}/banners/b.png?v=old1' 'https://other.example/banners/b.png'`, versions), want: `'${SITE}/banners/b.png?v=22222222' '${SITE}/banners/b.png?v=22222222' 'https://other.example/banners/b.png'` },
   { name: 'an old, a bare, a missing and a current address', got: staleFullAddresses(`${SITE}/logos/a.svg?v=old1 https://apps.moondreams.dev/logos/a.svg ${SITE}/logos/gone.png?v=1 ${SITE}/logos/a.svg?v=11111111`, versions).length, want: 3 },
-  { name: 'code that skips the helper', got: bareSitePictures("src='/logos/a.svg' src={`/logos/${id}.svg`} pictureAddress('/logos/a.svg') pictureAddress(`/logos/${id}.svg`) fetch(`/logos/a.svg?probe=${n}`)"), want: ['/logos/a.svg', '/logos/${id}.svg'] },
+  { name: 'code that skips the helper', got: bareSitePictures("src='/logos/a.svg' src={`/logos/${id}.svg`} pictureAddress('/logos/a.svg') pictureAddress(`/logos/${id}.svg`) fetch(`/favicon.svg?probe=${n}`)"), want: ['/logos/a.svg', '/logos/${id}.svg'] },
+  {
+    name: 'code that builds an address some other way',
+    got: bareSitePictures("`/logos/${app.id}/${isDark ? 'dark' : 'light'}.svg` '/logos/' + id + '.svg' `url(/by-app/x.webp)` `${ORIGIN}/banners/b.png`").length,
+    want: 4,
+  },
+  {
+    name: 'a wrapped choice, a comment, a file path and a full address',
+    got: bareSitePictures(`isDark ? pictureAddress('/logos/a.svg') : pictureAddress(\n'/logos/' + id) // '/logos/a.svg'\n/* /logos/ */ 'public/logos/a.svg' '${SITE}/logos/a.svg?v=11111111'`),
+    want: [],
+  },
   { name: 'code that names a missing picture', got: missingSitePictures("pictureAddress('/logos/a.svg') pictureAddress('/logos/gone.svg')", versions), want: ['/logos/gone.svg'] },
 ];
 failures.push(

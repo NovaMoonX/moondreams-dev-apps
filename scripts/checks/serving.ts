@@ -149,6 +149,8 @@ const readLivePicture = async (address: string) => {
   return isCurrent ? [] : [`${address} isn't the current picture`];
 };
 
+// Read from Hosting, past any change Cloudflare makes to a picture on its way.
+const HOSTING = 'https://moondreams-dev-apps.web.app';
 // The tab and home-screen icons: the build versions them, so the live page and manifest hold the source's own, versioned.
 const readLiveIcons = async (origin: string, page: string, source: string) => {
   const wanted = Array.from(
@@ -159,7 +161,7 @@ const readLiveIcons = async (origin: string, page: string, source: string) => {
   if (typeof served === 'string') return [served];
   const text = await served.text();
   const missing = wanted.filter((path) => !text.includes(path)).map((path) => `${page} doesn't name ${path}`);
-  const pictures = await Promise.all(wanted.map((path) => readLivePicture(`${origin}${path}`)));
+  const pictures = await Promise.all(wanted.map((path) => readLivePicture(`${HOSTING}${path}`)));
   return [...missing, ...pictures.flat()];
 };
 
