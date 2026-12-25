@@ -683,7 +683,8 @@ const describeMatching = (facts: AskFacts, params: AskParams): AskAnswer => {
     limit === null || (on !== null && on < limit.before);
   const getWhen = () => {
     if (limit === null) return '';
-    if (limit.before === limit.on) return ` before ${day(limit.on)}`;
+    if (limit.before === limit.on || /\bbefore\b/.test(said))
+      return ` before ${day(limit.on)}`;
     return limit.on === facts.today ? ' today' : ` by ${day(limit.on)}`;
   };
   const when = getWhen();
