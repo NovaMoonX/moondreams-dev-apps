@@ -95,11 +95,17 @@ export function spotAgeMs(atMs: number, nowMs: number): number {
 }
 
 /** How fresh a spot taken at `atMs` is at `nowMs`, or `none` when there is no spot. Only the Live level reads `live`. */
-export function readFreshness(atMs: number | null, nowMs: number, { isLiveLevel, pace }: LiveLevel): Freshness {
+export function readFreshness(
+  atMs: number | null,
+  nowMs: number,
+  { isLiveLevel, pace, stillQuiet = false }: LiveLevel & { stillQuiet?: boolean },
+): Freshness {
   if (atMs === null) return 'none';
   const age = spotAgeMs(atMs, nowMs);
   if (isLiveLevel && age <= LIVE_MS) return 'live';
   if (age <= RECENT_MS[pace ?? UNKNOWN_PACE]) return 'recent';
+  // A still iPhone rightly sends nothing until it moves: its spot shows its age with no Last seen, up to 3 hours.
+  if (stillQuiet && age <= GETTING_OLD_MS) return 'recent';
   if (age <= GETTING_OLD_MS) return 'gettingOld';
   return 'lastKnown';
 }

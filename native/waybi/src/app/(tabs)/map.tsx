@@ -520,7 +520,10 @@ export default function MapHome() {
       liveStopped: dot !== null && dot.pause !== null && !dot.slowed,
       spotMode: read?.spot?.mode ?? null,
     });
-    const byAge = personFreshness({ atMs: spotMs, breakUntil: member.breakUntil, isLiveLevel: false, pace }, serverNow);
+    const byAge = personFreshness(
+      { atMs: spotMs, breakUntil: member.breakUntil, isLiveLevel: false, pace, stillQuiet: read?.spot?.stillQuiet ?? false },
+      serverNow,
+    );
     const freshness = byAge !== 'break' && dot?.isLive ? 'live' : byAge;
     const onBreak = freshness === 'break';
     const sees = seesSpot(member) || seesLive(member);

@@ -11,6 +11,8 @@ export type LiveSpot = {
   accuracyM: number;
   atMs: number;
   updatedAt: number | null;
+  /** The phone is still and sends again only once it moves (an iPhone at rest), so a quiet spell is expected. */
+  stillQuiet?: boolean;
   /**
    * The sender's tracking mode when the spot went up ("MOVING" while a trip runs, "STATIONARY" sitting still), or null
    * from an older phone. Read only to time **Last seen** (src/data/freshness.ts `readPace`), never shown: it is part of
@@ -22,7 +24,7 @@ export type LiveSpot = {
 /** A `waybi/live/{uid}` value, or null when it is missing or not a spot. */
 export function readLiveSpot(value: unknown): LiveSpot | null {
   if (typeof value !== 'object' || value === null) return null;
-  const { lat, lon, accuracyM, atMs, updatedAt, mode } = value as Record<string, unknown>;
+  const { lat, lon, accuracyM, atMs, updatedAt, stillQuiet, mode } = value as Record<string, unknown>;
   if (typeof lat !== 'number' || typeof lon !== 'number' || typeof atMs !== 'number') return null;
   return {
     lat,
@@ -30,6 +32,7 @@ export function readLiveSpot(value: unknown): LiveSpot | null {
     accuracyM: typeof accuracyM === 'number' ? accuracyM : 0,
     atMs,
     updatedAt: typeof updatedAt === 'number' ? updatedAt : null,
+    stillQuiet: stillQuiet === true,
     mode: typeof mode === 'string' ? mode : null,
   };
 }
