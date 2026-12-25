@@ -142,9 +142,19 @@
           "screen": "PlanScreen"
         },
         {
-          "say": "Quick changes for Rent. The amount is the first one. Edit, the pencil by the name, has everything else.",
-          "tap": "Amount",
+          "say": "Quick changes for Rent are up front. Starting one from a date is under More.",
+          "tap": "More",
           "screen": "ItemSheet"
+        },
+        {
+          "say": "More holds Plan a change.",
+          "tap": "Plan a change",
+          "screen": "ItemSheet"
+        },
+        {
+          "say": "What will change?",
+          "tap": "A new amount from a date",
+          "screen": "PlanChangePickerView"
         },
         {
           "say": "Type the new amount.",
@@ -152,24 +162,24 @@
           "screen": "QuickChange"
         },
         {
-          "say": "Pick when it starts.",
-          "tap": "From January",
+          "say": "Pick the day it starts.",
+          "tap": "The date",
           "screen": "QuickChange"
         },
         {
-          "say": "Then see what it changes.",
-          "tap": "See what it changes",
+          "say": "Then see what changes.",
+          "tap": "See what changes",
           "screen": "QuickChange"
         },
         {
-          "say": "Exactly what gives: Fun money, from $42 to $17 each pay, on every coming pay. You can pick something else.",
-          "tap": "Apply",
-          "screen": "ChangeSheetView"
+          "say": "The review names what gives, with before and after, pay by pay. You can take it from something else.",
+          "tap": "Save",
+          "screen": "ChangeSection"
         },
         {
-          "say": "Rent reads $1,300 and History says when it changed.",
+          "say": "Saved. Plan shows the new amount, and History says when it starts.",
           "tap": null,
-          "screen": "ItemSheet"
+          "screen": "PlanScreen"
         }
       ]
     },
@@ -181,46 +191,54 @@
       "issue": 1581,
       "steps": [
         {
-          "say": "Your Jan 16 pay is going to be smaller.",
-          "tap": "The Jan 16 pay",
+          "say": "Your next pay is going to be smaller, and so are the ones after it.",
+          "tap": "The next pay",
           "screen": "DaysScreen"
         },
         {
-          "say": "Any coming pay can change from its own page.",
-          "tap": "Change this pay",
+          "say": "Its page has a menu.",
+          "tap": "More for this pay",
           "screen": "IncomeDayScreen"
+        },
+        {
+          "say": "The paycheck itself is changed on Plan.",
+          "tap": "Open this pay on Plan",
+          "screen": "IncomeDayScreen"
+        },
+        {
+          "say": "The paycheck opens. The amount is the first quick change.",
+          "tap": "The amount",
+          "screen": "ItemSheet"
         },
         {
           "say": "Type the new amount.",
           "tap": "The new amount",
-          "screen": "ChangeSheetView"
+          "screen": "QuickChange"
         },
         {
           "say": "Just this paycheck, or from this paycheck on.",
           "tap": "From this paycheck on",
-          "screen": "ChangeSheetView"
+          "screen": "QuickChange"
         },
         {
           "say": "Then see what changes.",
           "tap": "See what changes",
-          "screen": "ChangeSheetView"
+          "screen": "QuickChange"
         },
         {
-          "say": "Each tier says what happens, by name. Vacation falls behind, so it asks you, with nothing picked.",
-          "tap": "Let Vacation wait",
-          "planned": "A smaller pay",
-          "issue": 1581
+          "say": "The review says what happens, by name. Each goal that falls behind asks what you would like, with nothing picked.",
+          "tap": "Let it wait",
+          "screen": "ChangeChoicesView"
         },
         {
-          "say": "Vacation will wait until September.",
-          "tap": "Apply",
-          "planned": "A smaller pay",
-          "issue": 1581
+          "say": "With every question answered, Save is ready.",
+          "tap": "Save",
+          "screen": "ChangeSection"
         },
         {
-          "say": "The pay page says what the new amount means.",
+          "say": "Saved. Plan and every coming pay show the new amount.",
           "tap": null,
-          "screen": "IncomeDayScreen"
+          "screen": "PlanScreen"
         }
       ]
     },
@@ -377,19 +395,19 @@
           "screen": "QuickChange"
         },
         {
-          "say": "See what it changes.",
-          "tap": "See what it changes",
+          "say": "Then see what changes.",
+          "tap": "See what changes",
           "screen": "QuickChange"
         },
         {
-          "say": "The extra $20 comes from Fun money, named with before and after.",
+          "say": "The review shows what it gets, before and after, and anything that gives.",
           "tap": "Save",
-          "screen": "ChangeSheetView"
+          "screen": "ChangeSection"
         },
         {
-          "say": "Saved. Back returns to Home.",
+          "say": "Saved. The sheet closes and you’re back on Home.",
           "tap": null,
-          "screen": "ItemSheet"
+          "screen": "HomeScreen"
         }
       ]
     },
@@ -542,43 +560,42 @@
         {
           "say": "A full page, because there is more than one thing to change. The emoji is on top.",
           "tap": "Change the emoji",
-          "planned": "Edit an envelope",
-          "issue": 1580
+          "screen": "EnvelopeEditScreen"
         },
         {
-          "say": "Pick one.",
+          "say": "Pick one, and you’re back on the edit page.",
           "tap": "Pizza",
-          "planned": "Pick an emoji",
-          "issue": 1580
-        },
-        {
-          "say": "Done goes back to the edit page.",
-          "tap": "Back",
-          "planned": "Pick an emoji",
-          "issue": 1580
+          "screen": "EnvelopeEditScreen"
         },
         {
           "say": "Turn on Stop at a limit, so Dining stops filling once it holds enough.",
-          "tap": "Stop limit",
-          "planned": "Edit an envelope",
-          "issue": 1580
+          "tap": "Stop at a limit",
+          "screen": "EnvelopeEditScreen"
         },
         {
           "say": "Type the limit.",
           "tap": "The limit",
-          "planned": "Edit an envelope",
-          "issue": 1580
+          "screen": "EnvelopeEditScreen"
         },
         {
-          "say": "The note says what happens at the limit. Save.",
+          "say": "Close its sheet. A note says what happens at the limit.",
+          "tap": "Done",
+          "screen": "EnvelopeEditScreen"
+        },
+        {
+          "say": "Then see what changes.",
+          "tap": "See what changes",
+          "screen": "EnvelopeEditScreen"
+        },
+        {
+          "say": "The review lists what changes.",
           "tap": "Save",
-          "planned": "Edit an envelope",
-          "issue": 1580
+          "screen": "ChangeSection"
         },
         {
-          "say": "The sheet shows the new emoji and its limit under the amount.",
+          "say": "Saved. Home shows the new emoji.",
           "tap": null,
-          "screen": "ItemSheet"
+          "screen": "HomeScreen"
         }
       ]
     },
@@ -601,18 +618,16 @@
         },
         {
           "say": "It is last, in red.",
-          "tap": "Delete",
-          "planned": "Edit an envelope",
-          "issue": 1580
+          "tap": "Delete Dining",
+          "screen": "EnvelopeEditScreen"
         },
         {
-          "say": "Its own page says where its money goes each pay.",
-          "tap": "Delete envelope",
-          "planned": "Delete an envelope",
-          "issue": 1580
+          "say": "Its own page says what it holds, where that goes, and where its money goes each pay.",
+          "tap": "Delete Dining",
+          "screen": "DeleteItemScreen"
         },
         {
-          "say": "Gone from Home, and Free to Spend is higher.",
+          "say": "Gone from Home, with Undo for a moment. Its money is in Free to Spend.",
           "tap": null,
           "screen": "HomeScreen"
         }
@@ -627,6 +642,11 @@
       "steps": [
         {
           "say": "Goals sit in Plan.",
+          "tap": "Goals",
+          "screen": "PlanScreen"
+        },
+        {
+          "say": "Open the goal.",
           "tap": "Vacation",
           "screen": "PlanScreen"
         },
@@ -637,20 +657,33 @@
         },
         {
           "say": "Tap the date row for its sheet, with No date under it.",
+          "tap": "Reach it by",
+          "screen": "GoalEditScreen"
+        },
+        {
+          "say": "Take the date off.",
           "tap": "No date",
-          "planned": "Edit a goal",
-          "issue": 1580
+          "screen": "GoalEditScreen"
         },
         {
-          "say": "The note says what No date means. Save.",
+          "say": "The note says what No date means.",
+          "tap": "Done",
+          "screen": "GoalEditScreen"
+        },
+        {
+          "say": "Then see what changes.",
+          "tap": "See what changes",
+          "screen": "GoalEditScreen"
+        },
+        {
+          "say": "The review shows the date becoming no date.",
           "tap": "Save",
-          "planned": "Edit a goal",
-          "issue": 1580
+          "screen": "ChangeSection"
         },
         {
-          "say": "It reads no date.",
+          "say": "Saved. You’re back on Goals, and Edit reads No date.",
           "tap": null,
-          "screen": "ItemSheet"
+          "screen": "PlanScreen"
         }
       ]
     },
