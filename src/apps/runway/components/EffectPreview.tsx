@@ -1,10 +1,4 @@
-import type {
-  BillSealed,
-  Cents,
-  EnvelopeSealed,
-  GoalSealed,
-  PayLineSealed,
-} from '@apps/runway/types';
+import type { Cents } from '@apps/runway/types';
 import { useMemo, type ReactNode } from 'react';
 import { useStore } from 'react-redux';
 
@@ -18,8 +12,6 @@ import ChangeReadingView from '@apps/runway/components/ChangeReadingView';
 import { useChangedItems } from '@apps/runway/hooks/useChangedItems';
 import {
   describeGives,
-  getFundedEvery,
-  type ChangeScope,
   type ChangeStanding,
 } from '@apps/runway/utils/describeChange';
 import NeedsALookRow from '@apps/runway/components/NeedsALookRow';
@@ -29,10 +21,6 @@ import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { ActionSection } from '@apps/runway/components/ActionSection';
 import { MaskedText } from '@apps/runway/components/MaskedText';
 import { formatCents, formatCentsShort } from '@/utils/moneyUtils';
-import {
-  resolveVersion,
-  resolveCurrentOrNext,
-} from '@apps/runway/engine/resolve';
 import {
   CHANGE_GIVES_WORDS,
   CHANGE_WORDS,
@@ -74,6 +62,12 @@ import {
 } from '@apps/runway/hooks/useSettledReading';
 import { useOpenIncomeFix } from '@apps/runway/hooks/useOpenIncomeFix';
 import { getOneTimeNotes } from '@apps/runway/utils/payFrom';
+import {
+  getAskedCents,
+  getScope,
+  getSubjectId,
+  readChangeWords,
+} from '@apps/runway/utils/changeReading';
 
 const NO_PINNED: ReadonlySet<string> = new Set();
 
@@ -120,47 +114,6 @@ interface EffectPreviewProps {
   onStartFrom?: (on: number) => void;
 }
 
-/** The item a change is about, when it is about one item. */
-const getSubjectId = (change: PreviewChange) => {
-  if (change.kind === 'version') return change.version.itemId;
-  if (change.kind === 'versions') return change.versions[0]?.itemId ?? null;
-  if (change.kind === 'addItem') return change.item.id;
-  if (change.kind === 'dayBill') return change.billId;
-  if (change.kind === 'dayPairings') return null;
-  return change.itemId;
-};
-
-const getScope = (change: PreviewChange): ChangeScope => {
-  if (
-    change.kind === 'day' ||
-    change.kind === 'dayBill' ||
-    change.kind === 'dayHorizon' ||
-    change.kind === 'dayPairings'
-  )
-    return { kind: 'onePay' };
-  const versions =
-    change.kind === 'versions'
-      ? change.versions
-      : change.kind === 'version'
-        ? [change.version]
-        : [];
-  const ends = versions.map((version) => version.effectiveUntil);
-  return ends.length > 0 && ends.every((end) => end !== null)
-    ? { kind: 'until', lastOn: Math.max(...(ends as number[])) - DAY_MS }
-    : { kind: 'onward' };
-};
-
-/** The amount an item is set to take, when it is one plain figure. */
-const getSetCents = (payload: BillSealed | EnvelopeSealed | GoalSealed) => {
-  if ('funding' in payload)
-    return payload.funding.amount.kind === 'exact'
-      ? payload.funding.amount.cents
-      : null;
-  return payload.amount.lowCents === payload.amount.highCents
-    ? payload.amount.highCents
-    : null;
-};
-
 const withSetCents = (
   change: PreviewChange,
   itemId: string,
@@ -168,19 +121,18 @@ const withSetCents = (
 ): PreviewChange => {
   const set = (version: PreviewVersion) => {
     if (version.itemId !== itemId) return version;
-    const payload = version.payload as BillSealed | EnvelopeSealed | GoalSealed;
+    const { payload } = version;
+    if ('funding' in payload) {
+      const amount = { kind: 'exact' as const, cents };
+      return {
+        ...version,
+        payload: { ...payload, funding: { ...payload.funding, amount } },
+      } as PreviewVersion;
+    }
+    if (!('amount' in payload)) return version;
     return {
       ...version,
-      payload:
-        'funding' in payload
-          ? {
-              ...payload,
-              funding: {
-                ...payload.funding,
-                amount: { kind: 'exact' as const, cents },
-              },
-            }
-          : { ...payload, amount: { lowCents: cents, highCents: cents } },
+      payload: { ...payload, amount: { lowCents: cents, highCents: cents } },
     } as PreviewVersion;
   };
   if (change.kind === 'versions')
@@ -275,26 +227,6 @@ function EffectPreview({
     () => (settledJson === null ? null : JSON.parse(settledJson)),
     [settledJson],
   );
-  const getAsked = (change: PreviewChange, itemId: string | null) => {
-    const next =
-      change.kind === 'versions'
-        ? change.versions.find((version) => version.itemId === itemId)
-        : change.kind === 'version'
-          ? change.version
-          : undefined;
-    if (!next || itemId === null) return null;
-    const current = resolveVersion(versions, itemId, next.effectiveFrom);
-    if (!current) return null;
-    const beforeCents = getSetCents(
-      current.payload as BillSealed | EnvelopeSealed | GoalSealed,
-    );
-    const afterCents = getSetCents(
-      next.payload as BillSealed | EnvelopeSealed | GoalSealed,
-    );
-    return beforeCents === null || afterCents === null
-      ? null
-      : { beforeCents, afterCents };
-  };
   const virtual = changeJson;
   const ledger = useAppSelector((state) => state.runway);
   const comingDays = useAppSelector((state) => selectComingDays(state, today));
@@ -417,47 +349,12 @@ function EffectPreview({
   ) => {
     if (virtual === null || readDays === null || readDays.length === 0)
       return null;
-    const change = shownChange as PreviewChange;
-    const subjectId = getSubjectId(change);
-    const subjectName =
-      readDays
-        .flatMap((day) => Object.entries(day.names))
-        .find(([id]) => id === subjectId)?.[1].name ?? null;
-    // An item being added isn't among the saved ones yet, so it is described from its own draft.
-    const added =
-      change.kind === 'addItem' && change.item.kind !== 'horizon'
-        ? (change.version.payload as BillSealed | EnvelopeSealed | GoalSealed)
-        : null;
-    const items =
-      added === null || subjectId === null
-        ? changedItems
-        : {
-            ...changedItems,
-            [subjectId]: {
-              priority: added.priority,
-              every: getFundedEvery(added),
-              isBill: 'timing' in added,
-              isGoal: change.kind === 'addItem' && change.item.kind === 'goal',
-              isLast: false,
-            },
-          };
-    const line =
-      subjectId === null
-        ? null
-        : resolveCurrentOrNext(versions, subjectId, today)?.payload;
-    return describeGives({
-      isOncePay:
-        !!line &&
-        'schedule' in line &&
-        (line as PayLineSealed).schedule.kind === 'once',
-      asked: getAsked(change, subjectId),
+    return readChangeWords({
+      change: shownChange as PreviewChange,
       pays: readDays,
-      items,
-      subject:
-        subjectId !== null && subjectName !== null && subjectId in items
-          ? { itemId: subjectId, name: subjectName }
-          : null,
-      scope: getScope(change),
+      versions,
+      changedItems,
+      today,
       isHidden,
       standing: readStanding,
       freeNowCents,
@@ -473,7 +370,7 @@ function EffectPreview({
   };
   const reading = getReading(days, standing);
   const subjectId = shownChange && getSubjectId(shownChange);
-  const asked = shownChange && getAsked(shownChange, subjectId);
+  const asked = shownChange && getAskedCents(shownChange, subjectId, versions);
   const beforeCents = asked?.beforeCents ?? 0;
   const afterCents = asked?.afterCents ?? 0;
   const shortCents = reading?.shortCents ?? 0;
