@@ -1,6 +1,7 @@
 // The version gate for update-required.yaml: GATE=no-link asks for a newer version with no store link, GATE=link
 // with Waybi's Play link, GATE=off removes the gate so the app opens again. Written to the Firestore emulator as the
 // release workflows write appConfig/waybi (src/versionGate/versionGate.ts reads it live).
+/* global GATE */
 const URL = 'http://127.0.0.1:8080/v1/projects/moondreams-dev-apps/databases/(default)/documents/appConfig/waybi';
 const owner = { Authorization: 'Bearer owner', 'Content-Type': 'application/json' };
 if (GATE === 'off') {
