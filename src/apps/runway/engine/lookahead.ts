@@ -206,7 +206,7 @@ export interface Lookahead {
     on: DateOnly;
     moneyCents: Cents;
     freeCents: Cents;
-    lines: { itemId: string; cents: Cents }[];
+    lines: { itemId: string; cents: Cents; shortBy: Cents }[];
   }[];
 }
 
@@ -712,9 +712,10 @@ export function lookahead(input: LookaheadInput): Lookahead {
             on: day.on,
             moneyCents: result.draft.moneyCents,
             freeCents: result.draft.freeToSpend.cents,
-            lines: result.draft.lines.map(({ itemId, cents }) => ({
+            lines: result.draft.lines.map(({ itemId, cents, shortBy }) => ({
               itemId,
               cents,
+              shortBy,
             })),
           },
         ],
@@ -774,14 +775,21 @@ export function lookahead(input: LookaheadInput): Lookahead {
   return result;
 }
 
-/** The first walked income day that gives an item money, with what all its parts get that day; null when none in the walked stretch does. */
-export function getNextFill(steps: Lookahead['steps'], itemId: string) {
+/** The first walked income day that gives an item money, with what all its parts get that day (`isAsked` counts what it asks for, given or not); null when none in the walked stretch does. */
+export function getNextFill(
+  steps: Lookahead['steps'],
+  itemId: string,
+  isAsked = false,
+) {
   const fills = steps.map((step) => ({
     dayKey: step.dayKey,
     on: step.on,
     cents: step.lines
       .filter((line) => line.itemId === itemId)
-      .reduce((sum, line) => sum + line.cents, 0),
+      .reduce(
+        (sum, line) => sum + line.cents + (isAsked ? line.shortBy : 0),
+        0,
+      ),
   }));
   return fills.find((fill) => fill.cents > 0) ?? null;
 }

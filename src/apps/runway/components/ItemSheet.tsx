@@ -192,7 +192,6 @@ import {
   MAX_NOTE_LENGTH,
   MEMORY_WORDS,
   MOVE_WORDS,
-  NEEDS_LOOK_WORDS,
   PAIRING_STOP_WORDS,
   PART_OF_WORDS,
   PRIORITY_LABELS,
@@ -826,9 +825,11 @@ function ItemSheet({
   const isSelfPaying = useIsSelfPaying(itemId, payment?.dueOn ?? null, today);
   const isAutopayBill = useIsSelfPaying(itemId, null, today);
   const hasSpare = useCoverPlaces(today, [itemId]).length > 0;
-  const shortEntry = useShortItems(today).find(
+  const foundShort = useShortItems(today).find(
     (entry) => entry.itemId === itemId,
   );
+  // While amounts are hidden a short item's sheet is drawn exactly as a healthy one's.
+  const shortEntry = isHidden ? undefined : foundShort;
   const billLookahead = useDeferredLookahead(today, kind === 'bill');
   const billFacts = useBillFillFacts(today, billLookahead);
   const lateDueOns = getLateDueOns(billLookahead, itemId, today);
@@ -880,9 +881,9 @@ function ItemSheet({
     (payload as BillSealed).timing.schedule.anchor !== null
       ? getPaymentFill(itemId, payment, billFacts)
       : null;
-  const billShortCents = getFillShortCents(billFill);
+  const billShortCents = isHidden ? 0 : getFillShortCents(billFill);
   const billShort =
-    itemKind === 'bill' && billLookahead !== null
+    !isHidden && itemKind === 'bill' && billLookahead !== null
       ? getBillShort(itemId, billFacts)
       : null;
   const laterShort =
@@ -1965,7 +1966,7 @@ function ItemSheet({
     coverCents > 0 &&
     !isOutOfReach &&
     (canChange || hasBillRow);
-  const coverButton = canCoverBill && !isHidden && (
+  const coverButton = canCoverBill && (
     <Button
       type='button'
       variant='secondary'
@@ -2793,7 +2794,11 @@ function ItemSheet({
             />
           )}
           {isHidden ? (
-            NEEDS_LOOK_WORDS.short
+            LATE_BILL_WORDS.rowShort(
+              lateSplit.count,
+              formatDateOrdinalUTC(lateSplit.firstDueOn),
+              null,
+            )
           ) : (
             <MaskedText>{describeLateBill(lateSplit)}</MaskedText>
           )}
@@ -2863,12 +2868,7 @@ function ItemSheet({
           onOpen={() => goTo('fill')}
         />
       )}
-      {isHidden && (laterShort || shortLater) && (
-        <p className='text-muted-foreground text-sm'>
-          {NEEDS_LOOK_WORDS.short}
-        </p>
-      )}
-      {!isHidden && laterShort && (
+      {laterShort && (
         <InlineNotice tone='warning'>
           <MaskedText>
             {BILL_WORDS.shortForLead(
@@ -2879,7 +2879,7 @@ function ItemSheet({
         </InlineNotice>
       )}
       {coverButton}
-      {!isHidden && shortLater && (
+      {shortLater && (
         <InlineNotice tone='warning'>
           <MaskedText>
             {SHORT_WORDS.rowShort(

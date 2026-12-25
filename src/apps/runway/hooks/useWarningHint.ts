@@ -97,7 +97,9 @@ export function useWarningHint(
     oneTimeNotes,
   ]);
 
-  const warning = holds?.blocks.find((block) => block.tone === 'warning');
+  const warning = holds?.blocks.find(
+    (block) => block.tone === 'warning' && !(isHidden && block.isStanding),
+  );
   const text = warning
     ? isHidden
       ? NEEDS_LOOK_WORDS.title

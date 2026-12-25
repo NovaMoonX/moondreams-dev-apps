@@ -60,7 +60,6 @@ import PlanChangePickerView, {
   type NewKind,
 } from '@apps/runway/components/PlanChangePickerView';
 import ItemMark from '@apps/runway/components/ItemMark';
-import NeedsALookRow from '@apps/runway/components/NeedsALookRow';
 import ItemHistoryView from '@apps/runway/components/ItemHistoryView';
 import { MaskedText } from '@apps/runway/components/MaskedText';
 import PutTowardView from '@apps/runway/components/PutTowardView';
@@ -289,10 +288,12 @@ function HorizonSheet({
     balances.costFromFreeByItem[itemId] ?? 0,
     goalCover,
   );
-  const { shortfall } = plan;
-  const short = useShortItems(today).find(
+  // While amounts are hidden a short event's sheet is drawn exactly as a healthy one's.
+  const shortfall = isHidden ? null : plan.shortfall;
+  const foundShort = useShortItems(today).find(
     (entry) => entry.itemId === itemId && entry.source === 'horizon',
   );
+  const short = isHidden ? undefined : foundShort;
   const convertBlock = getEventConvertBlock(horizon, {
     entryCount: (paid ?? []).length,
     costPaidCents: balances.costPaidByItem[itemId] ?? 0,
@@ -314,7 +315,7 @@ function HorizonSheet({
   const goals = useAppSelector((state) => selectGoals(state, today));
   // While hidden every item keeps the same lines, so a missing line never tells an empty balance.
   // The pays' shortfall is only known from the look-ahead; a fronted one has its own notice.
-  const frontedShort = fronted ?? short?.fronted ?? null;
+  const frontedShort = isHidden ? null : (fronted ?? short?.fronted ?? null);
   const paysShort = short && !shortfall && !frontedShort ? short : null;
   const notice = shortfall ?? paysShort;
   const noticeDueOn = shortfall ? shortfall.dueOn : paysShort?.on;
@@ -1178,8 +1179,7 @@ function HorizonSheet({
               fact={getHeadFact()}
             />
           )}
-          {notice && isHidden && <NeedsALookRow />}
-          {notice && noticeDueOn !== undefined && !isHidden && (
+          {notice && noticeDueOn !== undefined && (
             <InlineNotice
               tone='warning'
               title={

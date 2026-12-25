@@ -49,6 +49,7 @@ import { selectBalances } from '@apps/runway/store/selectors/billCoverSelectors'
 import { isEnvelopeFull } from '@apps/runway/engine/convertItem';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
+import NeedsALookRow from '@apps/runway/components/NeedsALookRow';
 import { useShortItems } from '@apps/runway/hooks/useShortItems';
 
 function EnvelopesScreen() {
@@ -197,6 +198,9 @@ function EnvelopesScreen() {
     }
     return (
       <div className='space-y-3'>
+        {isHidden && envelopes.some(({ item }) => shortById.has(item.id)) && (
+          <NeedsALookRow />
+        )}
         {hasSearch && (
           <SearchInput
             value={query}

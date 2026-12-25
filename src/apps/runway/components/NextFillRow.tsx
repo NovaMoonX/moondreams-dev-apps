@@ -11,7 +11,6 @@ import {
 } from '@/utils/formatUtils';
 import { formatCents } from '@/utils/moneyUtils';
 import FullStrip from '@apps/runway/components/FullStrip';
-import NeedsALookRow from '@apps/runway/components/NeedsALookRow';
 import OverCoverStrip from '@apps/runway/components/OverCoverStrip';
 import { NEXT_FILL_WORDS } from '@apps/runway/constants';
 import { getNextFill } from '@apps/runway/engine/lookahead';
@@ -75,12 +74,13 @@ function NextFillRow({
             (step) => step.dayKey !== exceptDayKey || step.on === today,
           ),
           itemId,
+          // While amounts are hidden a day that comes up short is listed like any other.
+          isHidden,
         );
   const isOver = heldCents < 0 && !isHidden;
   const hasStrip = isOver && canCover;
   const hasFull = stopAtCents !== null && !isHidden && heldCents >= stopAtCents;
-  if (fill === null && !hasStrip && !hasFull)
-    return heldCents < 0 && isHidden && canCover ? <NeedsALookRow /> : null;
+  if (fill === null && !hasStrip && !hasFull) return null;
 
   const isThisDay = fill !== null && fill.dayKey === exceptDayKey;
   const getWords = (on: number, cents: Cents) => {
@@ -120,7 +120,6 @@ function NextFillRow({
 
   return (
     <div className='space-y-2'>
-      {heldCents < 0 && isHidden && canCover && <NeedsALookRow />}
       <div className='border-border overflow-hidden rounded-2xl border'>
         {fill !== null &&
           words !== null &&

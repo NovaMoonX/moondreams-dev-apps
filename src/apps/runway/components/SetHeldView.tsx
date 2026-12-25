@@ -26,6 +26,7 @@ import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { useAppSelector, type RootState } from '@/store';
 import { getErrorMessage } from '@/utils/errorUtils';
+import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import {
   centsToInputValue,
   formatCents,
@@ -41,7 +42,6 @@ import {
   LATE_BILL_WORDS,
   MAX_PURCHASE_CENTS,
   MOVE_WORDS,
-  NEEDS_LOOK_WORDS,
   RUNWAY_SEARCH_THRESHOLD,
   SET_HELD_WORDS,
 } from '@apps/runway/constants';
@@ -891,7 +891,11 @@ function SetHeldView({
             />
           )}
           {isHidden ? (
-            NEEDS_LOOK_WORDS.short
+            LATE_BILL_WORDS.rowShort(
+              lateBefore.count,
+              formatDateOrdinalUTC(lateBefore.firstDueOn),
+              null,
+            )
           ) : (
             <MaskedText>{describeLateBill(lateBefore)}</MaskedText>
           )}

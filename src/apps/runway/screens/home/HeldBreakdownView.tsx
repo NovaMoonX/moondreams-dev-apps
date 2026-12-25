@@ -10,7 +10,7 @@ import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { formatCents } from '@/utils/moneyUtils';
 import { BillSheet } from '@apps/runway/components/BillRow';
 import ItemRow from '@apps/runway/components/ItemRow';
-import { HELD_BREAKDOWN_WORDS, NEEDS_LOOK_WORDS } from '@apps/runway/constants';
+import { HELD_BREAKDOWN_WORDS } from '@apps/runway/constants';
 import { useBillFillFacts } from '@apps/runway/hooks/useBillFillFacts';
 import { usePaidFirstWords } from '@apps/runway/hooks/usePaidFirstWords';
 import {
@@ -174,9 +174,10 @@ function HeldBreakdownView({ kind, name, totalCents }: HeldBreakdownViewProps) {
     const words = HELD_BREAKDOWN_WORDS;
     if (covered === 0) return null;
     const getSource = () => {
-      const isShort = isBillShort(billId);
-      if (isShort && isHidden) return NEEDS_LOOK_WORDS.short;
-      const own = shortPayments.filter((payment) => payment.billId === billId);
+      const isShort = !isHidden && isBillShort(billId);
+      const own = isHidden
+        ? []
+        : shortPayments.filter((payment) => payment.billId === billId);
       const once =
         own.length === 0 ? null : paidFirstWords(billId, own[0].dueOn);
       if (once !== null) {

@@ -565,8 +565,11 @@ function EffectPreview({
     }
     if (days.length === 0) {
       if (shortText !== null) return null;
-      if (holdsText?.blocks.some((block) => block.tone === 'warning'))
-        return null;
+      const isWarned = holdsText?.blocks.some(
+        (block) =>
+          block.tone === 'warning' && !(isHidden && block.isStanding === true),
+      );
+      if (isWarned) return null;
       if (describeLead !== undefined && holdsText?.isSame !== true) return null;
       if (emptyText === '') return null;
       return emptyText ? (
@@ -619,6 +622,7 @@ function EffectPreview({
           (block) =>
             (describeLead === undefined || block.tone === 'warning') &&
             !(isStandingQuiet && block.isStanding === true) &&
+            !(isHidden && block.isStanding === true) &&
             // A page is about this change alone, and says its shortfall once.
             !(isPage && block.isStanding === true) &&
             !(
@@ -683,7 +687,7 @@ function EffectPreview({
           {note.text}
         </InlineNotice>
       ))}
-      {noteText !== null && (
+      {noteText !== null && !isHidden && (
         <div data-change-warning=''>
           <InlineNotice tone='warning'>
             <MaskedText>{noteText}</MaskedText>
