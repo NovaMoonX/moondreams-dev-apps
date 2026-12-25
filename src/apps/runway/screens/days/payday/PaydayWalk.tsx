@@ -56,6 +56,7 @@ import {
   selectComingDays,
   selectEffectiveSplit,
   selectIsDayCorrectable,
+  selectDraft,
   selectStance,
   type DraftView,
 } from '@apps/runway/store/selectors/runwaySelectors';
@@ -326,6 +327,13 @@ function PaydayWalk({ dayKey, onClose }: PaydayWalkProps) {
     reached > 1 && confirmed.length > 0 ? null : (open[0] ?? null);
   const days = current ? payDays : confirmed;
   const view = useComingDraft(current?.dayKey ?? null, today);
+  // The pay itself needs no walk, so it shows from the draft of the pay alone.
+  const aloneView = useAppSelector((state) =>
+    view === undefined && current
+      ? selectDraft(state, current.dayKey, today)
+      : null,
+  );
+  const payView = view === undefined ? aloneView : view;
   const lookahead = useDeferredLookahead(today, true);
   // One string, so the store's answer compares equal until a line really changes.
   const planStance = useAppSelector(selectStance);
@@ -397,7 +405,7 @@ function PaydayWalk({ dayKey, onClose }: PaydayWalkProps) {
 
   const renderStep = () => {
     if (current) {
-      if (!view) {
+      if (!payView) {
         return (
           <p className='text-muted-foreground text-sm'>
             {PAYDAY_WORDS.gettingIt}
@@ -407,7 +415,8 @@ function PaydayWalk({ dayKey, onClose }: PaydayWalkProps) {
       return (
         <PayAnswer
           key={current.dayKey}
-          view={view}
+          view={payView}
+          isWorkingOut={view === undefined}
           today={today}
           kept={kept?.dayKey === current.dayKey ? kept : null}
           onKeep={setKept}
@@ -423,7 +432,7 @@ function PaydayWalk({ dayKey, onClose }: PaydayWalkProps) {
                   enterToday();
                   void keep(2);
                 }
-              : view.day.amount.lowCents !== view.day.amount.highCents
+              : payView.day.amount.lowCents !== payView.day.amount.highCents
                 ? onClose
                 : undefined
           }
