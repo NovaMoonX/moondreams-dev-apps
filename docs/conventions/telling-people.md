@@ -32,13 +32,13 @@ Two more, for completeness:
 - **New people see none of it.** Whatever was there when they joined isn't new to them. A phone starts at the version it first opened the app on.
 - **Only people it applies to.** A question about sharing more is never put to someone who shares nothing (Waybi's Linda), and a tip about a changed step only shows to someone who has the thing it changed.
 - **What someone has seen is kept on their phone only.** Nothing about it is saved to their account, so a second phone may show the same news once more. The answer to a question is the setting itself, which already lives with the account, so a yes or no is never asked twice.
-- **Skipped versions are combined:** the newest 3 releases, from the last 90 days, at most 5 entries (Angelia's `getUnseenWhatsNew`).
+- **Skipped versions share one card.** It names the newest version's first entry, and the page lists them all. A version older than 90 days gets no card.
 - **Everything has an end date.** A tag, tip or question is added with the version it came in and the day it stops. The PR that bumps the version takes out the ones that are over.
 - **It can always be found again.** What's new has its own row in the app's account or settings, listing every version.
 
 ## Who sees you comes first
 
-For an app where people see each other (Waybi), every version's What's new page opens with one plain line on what changed in what others see: "Nothing new is shared about you in this update.", or what changed and a button to check it ("Family now sees when you arrived, not only that you're there." with **See who sees you**). The PR that bumps the version writes it from every merged PR's principles section, and it has to be true. When it can't say "nothing new", the change that lets others see more was already a question the person answered yes to, or it doesn't ship.
+For an app where people see each other (Waybi), every version's What's new page opens with one plain line on what changed in what others see: "Nothing new is shared about you in this update.", or what changed and a button to check it ("Family now sees when you arrived, not only that you're there." with **See who sees you**). The PR that bumps the version writes it (`whoSeesYou` in the app's `whatsNew.ts`) from every merged PR's principles section, and it has to be true. The release run stops without it. When it can't say "nothing new", the change that lets others see more was already a question the person answered yes to, or it doesn't ship.
 
 This is also why the question isn't a notice. Closing a message isn't agreeing: Google Play asks for a clear yes before new use of personal data and doesn't count tapping away ([User Data policy][play]), and Apple says data collected for one purpose isn't used for another without asking ([5.1.2][review]).
 
@@ -46,7 +46,7 @@ This is also why the question isn't a notice. Closing a message isn't agreeing: 
 
 - **Say what they can do now, not what we built.** "Share with one person", not "Introducing one-to-one sharing". No "exciting", no version number on the card.
 - **An entry with a place to go has a button that goes there** ("Try it", "Show me"). A card or tip always has a button that does what it says.
-- **The card is two lines at most, with its button and a 44pt ×.** It takes the home screen's one spot for cards, and home makes room for it: on a map, people are framed clear of it, and it never covers a person, a control or the system's bars. A permission banner in the same spot wins.
+- **The card is two lines at most, with its button and a 44pt ×.** It takes the home screen's one spot for cards, and home makes room for it: on a map, people are framed clear of it, and it never covers a person, a control or the system's bars. On a screen too short for it, the card goes at the top of the home screen's list instead. A permission banner in the same spot wins.
 - **The tag is the word New, never color alone.** A tab's dot says "new" to a screen reader in the tab's label.
 - **A tip sits in the page, above the thing it's about**, so it covers nothing.
 - **Checked like any screen** (`mobile-design.md`): larger text, foldables folded and unfolded, light and dark.
@@ -63,7 +63,7 @@ This is also why the question isn't a notice. Closing a message isn't agreeing: 
 
 | App | Card spot | What's new page | Quiet row for a "Not now" | Built? |
 |---|---|---|---|---|
-| **Waybi** | On the map, just above the people list | **Your account**, **What's new** | **Sharing** | Not yet. Its What's new list is written and checked for each release and fills TestFlight's What to Test, but no screen shows it (checked in the code, Dec 25) |
+| **Waybi** | On the map, just above the people list | **Your account**, **What's new** | **Sharing** | The card and the page are being built ([#1918](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1918)). The tag, the tip and the question card aren't yet |
 | **Angelia** (its own repo) | Uses a What's new pop-up on the feed | **Account**, **What's new** | None | Mostly: once per version per account, unseen versions combined, new accounts skipped. Its tips stay gone once closed but have no end date, and it has no **New** tag or question card |
 
 The parts are built once and shared: the choosing logic in `packages/shared`, the card, tag and tip in `packages/native-ui`, and each app's words in its own `src/constants/`.
