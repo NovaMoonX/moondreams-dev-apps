@@ -109,9 +109,9 @@ function ChangeChoicesView({ choices }: { choices: ChangeChoices }) {
                 meaning: WORDS.letWaitDetail(
                   formatCentsShort(asking.lessCents),
                   asking.every,
-                  asking.reachesOn === null
-                    ? null
-                    : formatDateOrdinalUTC(asking.reachesOn),
+                  typeof asking.reachesOn === 'number'
+                    ? formatDateOrdinalUTC(asking.reachesOn)
+                    : asking.reachesOn,
                 ),
               },
               {

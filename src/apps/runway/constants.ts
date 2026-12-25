@@ -1484,6 +1484,7 @@ export const CHANGE_WORDS = {
   reasonPicks: 'Quick picks',
   whyPlaceholder: 'Reason',
   saveWithNote: 'Save',
+  saveShort: (on: string) => `Save, and come up short ${on}`,
   unchanged: 'Make a change to continue.',
   change: 'Change',
   fromDay: 'From this paycheck on',
@@ -8418,10 +8419,17 @@ export const CHANGE_GIVES_WORDS = {
       : `${names.length} items already get less than planned, so they aren’t listed.`,
   goalBehind: (name: string) => `${name} falls behind. What would you like?`,
   letWait: 'Let it wait',
-  letWaitDetail: (amount: string, every: string, reachesOn: string | null) =>
-    reachesOn === null
-      ? `It gets ${amount} less ${every}. The pays ahead don’t reach it.`
-      : `It gets ${amount} less ${every}. You’d reach it on ${reachesOn}.`,
+  letWaitDetail: (
+    amount: string,
+    every: string,
+    reachesOn: string | null | undefined,
+  ) => {
+    const less = `It gets ${amount} less ${every}.`;
+    if (reachesOn === undefined) return `${less} Working out when it’s full.`;
+    return reachesOn === null
+      ? `${less} The pays ahead don’t reach it.`
+      : `${less} You’d reach it on ${reachesOn}.`;
+  },
   lapsed: (names: readonly string[]) =>
     names.length === 1
       ? `With these dates, your choice for ${names[0]} no longer applies.`
