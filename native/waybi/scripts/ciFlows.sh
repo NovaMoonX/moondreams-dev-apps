@@ -180,7 +180,12 @@ else
     esac
   done
 fi
-runs screens || screens=()
+# The screens part runs on two runners (mobile-qa.yml): screens takes the light pictures and the Galaxy Fold 8 folded
+# and unfolded; screens-2 takes three-button navigation and the owner's OnePlus 12. One runner for all five passes
+# went past its 70-minute limit on 0.1.4's release PR (#1882: eight changed screens).
+runs screens || runs screens-2 || screens=()
+# Each screens runner writes its own failures file, since the two runners' files land in one folder on the PR.
+FAILS_NAME=failures.txt; [ "$PART" = screens-2 ] && FAILS_NAME=failures-2.txt
 # The same flow named twice (its file and its after-theme file both changed) runs once.
 if [ ${#screens[@]} -gt 0 ]; then
   mapfile -t screens < <(printf '%s\n' "${screens[@]}" | sort -u)
@@ -195,7 +200,7 @@ tab_labels_clear() {
     sed -E 's/.*frame=\[[0-9]+,([0-9]+)\].*/\1/')
   if [ -z "$navtop" ]; then
     echo "::error::Couldn't read where Android's navigation bar starts on $dev, so the tab labels weren't checked."
-    echo "The tab labels couldn't be checked against Android's buttons on $dev." >> "$OUT/screens/failures.txt"
+    echo "The tab labels couldn't be checked against Android's buttons on $dev." >> "$OUT/screens/$FAILS_NAME"
     return 1
   fi
   adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
@@ -207,11 +212,11 @@ tab_labels_clear() {
       continue # A tab that isn't shown yet (History, Dec 24) has no label to check.
     elif [ -z "$bottom" ]; then
       echo "::error::The $label tab label wasn't on screen on $dev."
-      echo "The **$label** tab label wasn't on screen on $dev." >> "$OUT/screens/failures.txt"
+      echo "The **$label** tab label wasn't on screen on $dev." >> "$OUT/screens/$FAILS_NAME"
       ok=1
     elif [ "$bottom" -gt "$navtop" ]; then
       echo "::error::The $label tab label ends at y=$bottom, under Android's navigation bar (from y=$navtop) on $dev."
-      echo "The **$label** tab label is under Android's buttons on $dev ($((bottom - navtop)) px)." >> "$OUT/screens/failures.txt"
+      echo "The **$label** tab label is under Android's buttons on $dev ($((bottom - navtop)) px)." >> "$OUT/screens/$FAILS_NAME"
       ok=1
     else
       echo "$label tab label clear of Android's bar on $dev: ends at y=$bottom, bar from y=$navtop."
@@ -275,6 +280,7 @@ if [ ${#screens[@]} -gt 0 ]; then
   # dark-screens label only when it adds a new kind of element or changes dark mode itself. The theme-switch check
   # below still runs on every map screen; its pictures stay in the run's files, not on the PR.
   modes=(light); [ "${DARK_SCREENS:-false}" = true ] && modes=(light dark)
+  runs screens || modes=()
   for mode in "${modes[@]}"; do
     adb shell cmd uimode night "$([ "$mode" = dark ] && echo yes || echo no)"
     for name in "${screens[@]}"; do
@@ -289,7 +295,7 @@ if [ ${#screens[@]} -gt 0 ]; then
       if [ "$rc" -ne 0 ]; then
         status=1
         echo "::error::The screens flow $name failed with the phone $mode."
-        echo "\`$name\` failed with the phone $mode." >> "$OUT/screens/failures.txt"
+        echo "\`$name\` failed with the phone $mode." >> "$OUT/screens/$FAILS_NAME"
         adb exec-out screencap -p > "$OUT/screens/${name}--stopped--$mode.png"
         echo "::group::On screen when $name stopped ($mode)"; on_screen; echo "::endgroup::"
       fi
@@ -312,7 +318,7 @@ if [ ${#screens[@]} -gt 0 ]; then
         if [ "$arc" -ne 0 ]; then
           status=1
           echo "::error::$name lost what it checks when the phone switched from $mode to $other with the screen open (a bug people would see)."
-          echo "\`$name\` lost what it checks when the phone switched from $mode to $other with the screen open: a bug people would see." >> "$OUT/screens/failures.txt"
+          echo "\`$name\` lost what it checks when the phone switched from $mode to $other with the screen open: a bug people would see." >> "$OUT/screens/$FAILS_NAME"
           adb exec-out screencap -p > "$OUT/screens/${name}--after-switch-stopped--$mode.png"
           echo "::group::On screen when $name stopped after the switch ($mode)"; on_screen; echo "::endgroup::"
         fi
@@ -337,6 +343,10 @@ if [ ${#screens[@]} -gt 0 ]; then
   # the largest text the tab labels follow (1.3): on 0.1.3 its Map and Sharing labels were still cut off by the buttons.
   devices=("fold-folded:1248x1972:420:gesture" "fold-unfolded:1828x2448:400:gesture" "three-button:::threebutton"
     "oneplus-12:1080x2376:480:threebutton:1.3")
+  case "$PART" in
+    screens) devices=("${devices[@]:0:2}") ;;
+    screens-2) devices=("${devices[@]:2}") ;;
+  esac
   # Which screens: the ones this PR changed, plus Home and the tab bar. With the all-screens label, every screen once
   # in light already takes about 11 minutes, and three more passes of all of them would pass the job's 40-minute limit
   # (#1780's first run), so all-screens adds no extra device pictures beyond those.
@@ -359,11 +369,11 @@ if [ ${#screens[@]} -gt 0 ]; then
     # run showed gesture navigation under "Three-button navigation").
     if [ -n "$size" ] && ! adb shell wm size | grep -q "Override size: $size"; then
       status=1; echo "::error::The emulator did not switch to $size for $dev."
-      echo "The emulator did not switch to the $dev screen size." >> "$OUT/screens/failures.txt"
+      echo "The emulator did not switch to the $dev screen size." >> "$OUT/screens/$FAILS_NAME"
     fi
     if [ "$nav" = threebutton ] && ! adb shell cmd overlay list | grep -qF '[x] com.android.internal.systemui.navbar.threebutton'; then
       status=1; echo "::error::The emulator did not switch to three-button navigation."
-      echo "The emulator did not switch to three-button navigation." >> "$OUT/screens/failures.txt"
+      echo "The emulator did not switch to three-button navigation." >> "$OUT/screens/$FAILS_NAME"
     fi
     # On the folded Fold 8, the shortest screen, the keyboard check runs whenever screens run: what the person types
     # into stays readable and tappable with the keyboard up (#1843, foldables.md "Nothing behind the keyboard").
@@ -383,7 +393,7 @@ if [ ${#screens[@]} -gt 0 ]; then
       if [ "$rc" -ne 0 ]; then
         status=1
         echo "::error::The screens flow $name failed on $dev."
-        echo "\`$name\` failed on $dev." >> "$OUT/screens/failures.txt"
+        echo "\`$name\` failed on $dev." >> "$OUT/screens/$FAILS_NAME"
         adb exec-out screencap -p > "$OUT/screens/${name}--stopped--$dev.png"
         echo "::group::On screen when $name stopped ($dev)"; on_screen; echo "::endgroup::"
       fi

@@ -96,19 +96,19 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [core, screens, live]
+        part: [core, screens, screens-2, live]
     name: waybi-android-flows (${{ matrix.part }})
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ (matrix.part == 'screens' && (contains(github.event.pull_request.labels.*.name, 'all-screens') || needs.changes.outputs.screens != '') && 70) || (matrix.part == 'live' && needs.changes.outputs.tracking == 'true' && 60) || (matrix.part == 'live' && 50) || 40 }}
+    timeout-minutes: ${{ (startsWith(matrix.part, 'screens') && (contains(github.event.pull_request.labels.*.name, 'all-screens') || needs.changes.outputs.screens != '') && 70) || (matrix.part == 'live' && needs.changes.outputs.tracking == 'true' && 60) || (matrix.part == 'live' && 50) || 40 }}
     env:
       PART: ${{ matrix.part }}
       # The limit each part stays under: 40 minutes, 70 for the screens part with all-screens or a changed screens flow (Nova, Dec 23; since #1780
       # each changed screen runs four times), 50 for
       # Live with Waybi closed, which has 13 real minutes with Waybi closed in it; 60 when tracking changes, since
       # tracking after power saving (scripts/ciPowerSave.sh, Dec 24) runs in this part too and adds about 10 minutes.
-      LIMIT_MINUTES: ${{ (matrix.part == 'screens' && (contains(github.event.pull_request.labels.*.name, 'all-screens') || needs.changes.outputs.screens != '') && 70) || (matrix.part == 'live' && needs.changes.outputs.tracking == 'true' && 60) || (matrix.part == 'live' && 50) || 40 }}
+      LIMIT_MINUTES: ${{ (startsWith(matrix.part, 'screens') && (contains(github.event.pull_request.labels.*.name, 'all-screens') || needs.changes.outputs.screens != '') && 70) || (matrix.part == 'live' && needs.changes.outputs.tracking == 'true' && 60) || (matrix.part == 'live' && 50) || 40 }}
       # Whether this part has anything to run. Pushes to main only build, in the core part.
-      RUN: ${{ (matrix.part == 'core') || (github.event_name == 'pull_request' && ((matrix.part == 'screens' && (contains(github.event.pull_request.labels.*.name, 'all-screens') || needs.changes.outputs.screens != '')) || (matrix.part == 'live' && (needs.changes.outputs.live == 'true' || needs.changes.outputs.tracking == 'true' || contains(github.event.pull_request.labels.*.name, 'live-closed'))))) }}
+      RUN: ${{ (matrix.part == 'core') || (github.event_name == 'pull_request' && ((startsWith(matrix.part, 'screens') && (contains(github.event.pull_request.labels.*.name, 'all-screens') || needs.changes.outputs.screens != '')) || (matrix.part == 'live' && (needs.changes.outputs.live == 'true' || needs.changes.outputs.tracking == 'true' || contains(github.event.pull_request.labels.*.name, 'live-closed'))))) }}
     defaults:
       run:
         working-directory: native/waybi
