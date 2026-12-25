@@ -1,6 +1,7 @@
 import { readHeldReleasedOn } from './endings';
 import { DEFAULT_CURRENCY_CODE } from './engineConstants';
 import { readHorizon } from './horizon';
+import { settleHourly } from './hourlyPay';
 import { readStance } from './stance';
 import type {
   AccountBalanceDoc,
@@ -255,12 +256,18 @@ export async function openVersion(
   }
   if (version.kind === 'payLine') {
     const payload = await read<
-      Omit<PayLineSealed, 'pairings'> & { pairings?: Pairing[] }
+      Omit<PayLineSealed, 'pairings' | 'hourly'> & {
+        pairings?: Pairing[];
+        hourly?: PayLineSealed['hourly'];
+      }
     >(version.sealed);
     return {
       ...base,
       kind: 'payLine',
-      payload: { ...payload, pairings: normalizePairings(payload.pairings) },
+      payload: settleHourly({
+        ...payload,
+        pairings: normalizePairings(payload.pairings),
+      }),
     };
   }
   if (version.kind === 'envelope') {

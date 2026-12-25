@@ -39,6 +39,7 @@ import {
 } from '@apps/runway/components/ShortfallJourney';
 import { LineAmountEditList } from '@apps/runway/components/LineAmounts';
 import { MaskedText } from '@apps/runway/components/MaskedText';
+import PayHoursField from '@apps/runway/components/PayHoursField';
 import {
   CONFIRM_COVER_WORDS,
   CONFIRM_FLOW_WORDS,
@@ -79,6 +80,7 @@ import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import type { Cents, DateOnly, Stance } from '@apps/runway/types';
 import { isOfflineFailure } from '@apps/runway/utils/offlineText';
 import { getOneTimePayIds } from '@apps/runway/utils/payFrom';
+import { selectPayLineOn, toPayHours } from '@apps/runway/utils/payHours';
 import {
   createLedgerMemo,
   describeHeld,
@@ -109,6 +111,7 @@ interface ConfirmSheetProps {
   receivedCents?: Cents | null;
   /** The person typed that amount themselves, so it shows while amounts are hidden. */
   isReceivedTyped?: boolean;
+  receivedHours?: string;
   arrivedOn?: DateOnly;
   onClose: () => void;
 }
@@ -136,6 +139,7 @@ function ConfirmSheet({
   stance,
   receivedCents = null,
   isReceivedTyped = false,
+  receivedHours = '',
   arrivedOn: openingArrivedOn,
   onClose,
   onConfirmed,
@@ -169,6 +173,10 @@ function ConfirmSheet({
     note: '',
   };
   const [formData, setFormData] = useState<ConfirmFormData>(initialData);
+  const [hours, setHours] = useState(receivedHours);
+  const payLine = useAppSelector((state) =>
+    selectPayLineOn(state, day.payLineId, day.on),
+  );
   const [isNoting, setIsNoting] = useState(false);
   const [isChoosing, setIsChoosing] = useState(false);
   const [lineSearch, setLineSearch] = useState('');
@@ -480,8 +488,8 @@ function ConfirmSheet({
   const setField = (patch: Partial<ConfirmFormData>) =>
     setFormData((current) => ({ ...current, ...patch }));
 
-  const setAmount = (amount: string) => {
-    setIsAmountTyped(true);
+  const setAmount = (amount: string, isTyped = true) => {
+    setIsAmountTyped(isTyped);
     setField({ amount });
     setCoverChoice(0);
     setUndoInputs(null);
@@ -569,31 +577,48 @@ function ConfirmSheet({
         </p>
       )}
       <div className='space-y-3'>
-        <AmountHero
-          key={retypeCount}
-          focusOnOpen={retypeCount > 0}
-          ways={
-            (isAllHere || isMasked) && retypeCount === 0
-              ? [
-                  {
-                    label: CONFIRM_WORDS.different,
-                    onClick: () => setRetypeCount((count) => count + 1),
-                  },
-                ]
-              : []
-          }
-          label={CONFIRM_WORDS.amount}
-          value={isMasked ? '' : formData.amount}
-          emptyText={isMasked ? MASK : undefined}
-          onChange={setAmount}
-          autoFocus={isVarying}
-          disabled={isSaving}
-          hint={
-            isVarying && (
-              <MaskedText>{VARIES_HINT(formatRange(day.amount))}</MaskedText>
-            )
-          }
-        />
+        <PayHoursField
+          pay={deposit === null ? toPayHours(payLine) : null}
+          hours={hours}
+          onHours={(worked, amount) => {
+            setHours(worked);
+            setAmount(amount, false);
+          }}
+          isDisabled={isSaving}
+        >
+          {(isByHours) => (
+            <AmountHero
+              key={retypeCount}
+              focusOnOpen={retypeCount > 0}
+              ways={
+                (isAllHere || isMasked) && retypeCount === 0
+                  ? [
+                      {
+                        label: CONFIRM_WORDS.different,
+                        onClick: () => setRetypeCount((count) => count + 1),
+                      },
+                    ]
+                  : []
+              }
+              label={CONFIRM_WORDS.amount}
+              value={isMasked ? '' : formData.amount}
+              emptyText={isMasked ? MASK : undefined}
+              onChange={(amount) => {
+                setHours('');
+                setAmount(amount);
+              }}
+              autoFocus={isVarying && !isByHours}
+              disabled={isSaving}
+              hint={
+                isVarying && (
+                  <MaskedText>
+                    {VARIES_HINT(formatRange(day.amount))}
+                  </MaskedText>
+                )
+              }
+            />
+          )}
+        </PayHoursField>
         {getNotice()}
       </div>
       {hasAmount && gap > 0 && !isAwaitingReveal && (

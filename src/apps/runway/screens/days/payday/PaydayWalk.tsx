@@ -31,6 +31,7 @@ import {
   NEEDS_LOOK_WORDS,
   PAYDAY_WORDS,
 } from '@apps/runway/constants';
+import NotArrivedView from '@apps/runway/screens/days/NotArrivedView';
 import { getLineTitle } from '@apps/runway/engine/differences';
 import { PayCoverContext, useRowCover } from '@apps/runway/components/PayCover';
 import { useBillFillFacts } from '@apps/runway/hooks/useBillFillFacts';
@@ -331,6 +332,7 @@ function PaydayWalk({ dayKey, onClose }: PaydayWalkProps) {
   const planStance = useAppSelector(selectStance);
   const [light, setLight] = useState<LightPay | null>(null);
   const [kept, setKept] = useState<KeptAnswer | null>(null);
+  const [missed, setMissed] = useState<ListedDay | null>(null);
   const [placing, setPlacing] = useState<{
     pay: LightPay;
     view: DraftView;
@@ -415,6 +417,7 @@ function PaydayWalk({ dayKey, onClose }: PaydayWalkProps) {
             setPlacing({ pay, view: placed, isTyped })
           }
           onConfirmed={confirmStep}
+          onNotArrived={() => setMissed(current)}
           onExit={
             confirmed.length > 0
               ? () => {
@@ -635,12 +638,24 @@ function PaydayWalk({ dayKey, onClose }: PaydayWalkProps) {
           onClose={() => setLight(null)}
         />
       )}
+      {missed && (
+        <NotArrivedView
+          day={missed}
+          isOverlay
+          onBack={() => setMissed(null)}
+          onClose={() => {
+            setMissed(null);
+            onClose();
+          }}
+        />
+      )}
       {placing && (
         <ConfirmSheet
           view={view?.day.dayKey === placing.pay.dayKey ? view : placing.view}
           stance={effectiveStance(planStance, placing.view.day.stanceOverride)}
           receivedCents={placing.pay.cents}
           isReceivedTyped={placing.isTyped}
+          receivedHours={kept?.dayKey === placing.pay.dayKey ? kept.hours : ''}
           arrivedOn={placing.pay.arrivedOn}
           onConfirmed={confirmStep}
           onClose={() => setPlacing(null)}

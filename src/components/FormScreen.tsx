@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 
 import { Modal } from '@moondreamsdev/dreamer-ui/components';
+import { join } from '@moondreamsdev/dreamer-ui/utils';
 
 import Subview, { SubviewBackButton } from '@/components/Subview';
 import { useSheetHistory } from '@/hooks/useBackHistory';
@@ -15,6 +16,8 @@ interface FormScreenProps {
   children: ReactNode;
   /** For a form opened from another sheet that closing returns to: the modal's title gets the subview's back button too. */
   backLabel?: string;
+  actions?: ReactNode;
+  isTitleWrapped?: boolean;
 }
 
 /**
@@ -28,6 +31,8 @@ function FormScreen({
   title,
   children,
   backLabel,
+  actions,
+  isTitleWrapped = false,
 }: FormScreenProps) {
   const isViewShown = useIsViewShown();
   const isOpen = isAsked && isViewShown;
@@ -44,7 +49,13 @@ function FormScreen({
 
   if (isPhone) {
     return (
-      <Subview overlay title={title} onClose={onClose}>
+      <Subview
+        overlay
+        title={title}
+        headerAction={actions}
+        isTitleWrapped={isTitleWrapped || actions !== undefined}
+        onClose={onClose}
+      >
         {children}
       </Subview>
     );
@@ -56,12 +67,22 @@ function FormScreen({
       isOpen
       onClose={onDialogClose}
       title={
-        backLabel === undefined ? (
+        backLabel === undefined && actions === undefined ? (
           title
         ) : (
           <span className='flex min-w-0 items-center gap-2'>
-            <SubviewBackButton label={backLabel} onClick={onClose} />
-            <span className='min-w-0 truncate'>{title}</span>
+            {backLabel !== undefined && (
+              <SubviewBackButton label={backLabel} onClick={onClose} />
+            )}
+            <span
+              className={join(
+                'min-w-0 flex-1',
+                isTitleWrapped ? 'wrap-break-word' : 'truncate',
+              )}
+            >
+              {title}
+            </span>
+            {actions}
           </span>
         )
       }

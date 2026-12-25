@@ -1,9 +1,14 @@
 import { useBillFillFacts } from '@apps/runway/hooks/useBillFillFacts';
-import { getPaymentStanding } from '@apps/runway/utils/billFill';
+import {
+  getBillShort,
+  getPaymentShortCents,
+  getPaymentStanding,
+} from '@apps/runway/utils/billFill';
 import { useDeferredLookahead } from '@apps/runway/useDeferredLookahead';
 import { useState } from 'react';
 import { CreditCard } from 'lucide-react';
 
+import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { useAppSelector } from '@/store';
 import CardForm from '@apps/runway/forms/CardForm';
 import { isCardFeeBill } from '@apps/runway/engine/cardFees';
@@ -12,7 +17,7 @@ import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import { selectAllCards } from '@apps/runway/store/selectors/runwaySelectors';
 import { getCardName } from '@apps/runway/utils/cardText';
 import { formatDateOrdinalUTC, formatNearDayUTC } from '@/utils/formatUtils';
-import { formatCents } from '@/utils/moneyUtils';
+import { formatCentsShort } from '@/utils/moneyUtils';
 import ItemRow, { type ItemRowReorder } from '@apps/runway/components/ItemRow';
 import { useItemEmoji } from '@apps/runway/hooks/useItemEmoji';
 import ItemSheet, {
@@ -23,11 +28,12 @@ import {
   AUTO_PAY_WORDS,
   BILL_WORDS,
   CARD_FEE_WORDS,
-  MAKE_BILL_WORDS,
+  HOLDS_PROMPT_WORDS,
   ITEM_SHEET_R2_WORDS,
+  MAKE_BILL_WORDS,
   PLAN_SELECT_WORDS,
   PRIORITY_LABELS,
-  HOLDS_PROMPT_WORDS,
+  SHORT_WORDS,
 } from '@apps/runway/constants';
 import type { BillPayment } from '@apps/runway/engine/demands';
 import { effectiveStance, pick } from '@apps/runway/engine/stance';
@@ -78,6 +84,8 @@ interface BillRowProps {
   select?: { checked: boolean; onChange: (checked: boolean) => void };
   /** Press and hold (right-click on a computer): starts picking several with this bill ticked. */
   onHold?: () => void;
+  /** By priority's row: one line, short or else the due day. */
+  isGlance?: boolean;
 }
 
 interface BillSheetProps {
@@ -123,9 +131,41 @@ const useReadiness = (
 ) => {
   const lookahead = useDeferredLookahead(today, true);
   const facts = useBillFillFacts(today, lookahead);
-  if (payment === null || !facts.isReady) return { lead: null };
+  if (payment === null || !facts.isReady) return { lead: null, short: null };
   const standing = getPaymentStanding(billId, payment, facts);
-  return describeBillReadiness(standing.payment, standing.cover);
+  const next = (facts.payments[billId] ?? []).find(
+    (entry) => entry.dueOn >= today,
+  );
+  // A row for one later day speaks for that day's payment alone.
+  if (next?.dueOn !== payment.dueOn) {
+    return {
+      ...describeBillReadiness(standing.payment, {
+        coveredCents: standing.cover?.coveredCents ?? 0,
+        shortCents: getPaymentShortCents(billId, payment, facts),
+      }),
+      short: null,
+    };
+  }
+  const short = getBillShort(billId, facts);
+  if (short && short.dueOn !== payment.dueOn) {
+    return {
+      short,
+      lead: {
+        text: BILL_WORDS.shortForLead(
+          formatCentsShort(short.cents),
+          formatDateOrdinalUTC(short.dueOn),
+        ),
+        isOver: true,
+      },
+    };
+  }
+  return {
+    ...describeBillReadiness(standing.payment, {
+      coveredCents: standing.cover?.coveredCents ?? 0,
+      shortCents: short?.cents ?? 0,
+    }),
+    short,
+  };
 };
 
 /** A bill in the plan: its name, when it is next due and its amount; it opens the bill's sheet. */
@@ -148,6 +188,7 @@ function BillRow({
   select,
   onHold,
   hasKeptInMark = false,
+  isGlance = false,
 }: BillRowProps) {
   const isChoiceAsked = useNeedsAccountChoice(itemId ?? '');
   const isMarked = hasKeptInMark && isChoiceAsked;
@@ -161,7 +202,7 @@ function BillRow({
           bill.timing.schedule,
         )
       : null;
-  const amount = monthly?.figure ?? formatCents(paymentCents);
+  const amount = monthly?.figure ?? formatCentsShort(paymentCents);
   const isUndated = isUndatedBill(bill);
   const emoji = useItemEmoji(bill.emoji, bill.groupId);
   const stateLine = getDueLine(
@@ -176,17 +217,24 @@ function BillRow({
     payment?.dueOn ?? null,
     today,
   );
+  const { isHidden } = useValuesHidden();
   const readiness = useReadiness(billId ?? itemId ?? '', payment, today);
+  const isNotStarted = startsOn !== null && startsOn > today;
+  // While amounts are hidden a short bill is drawn exactly as a healthy one.
+  const shownLate = isHidden ? null : lateLine;
   const detailLead =
+    isHidden ||
     isUndated ||
     detailOverride !== null ||
-    (startsOn !== null && startsOn > today)
+    (isNotStarted && !readiness.lead?.isOver)
       ? null
       : readiness.lead;
   const payer =
     !isSelfPaying || isCardFeeBill(bill) ? null : AUTO_PAY_WORDS.payerBank;
   const figureWord = monthly
-    ? BILL_WORDS.aMonth
+    ? isGlance
+      ? null
+      : BILL_WORDS.aMonth
     : figureKind === 'monthly' && bill.timing.schedule.kind === 'once'
       ? BILL_WORDS.once
       : null;
@@ -194,10 +242,20 @@ function BillRow({
     ? joinPaymentAndState(monthly.payment, stateLine)
     : stateLine;
   const dueLine = comingLine ? `${baseLine}\u00a0· ${comingLine}` : baseLine;
-  const shownLine =
+  const fullLine =
     detailOverride ??
-    lateLine ??
+    shownLate ??
     (payer === null ? dueLine : AUTO_PAY_WORDS.dueLinePayer(dueLine, payer));
+  const shortLine =
+    shownLate ??
+    (readiness.short && !isHidden
+      ? SHORT_WORDS.rowShort(
+          formatCentsShort(readiness.short.cents),
+          formatDateOrdinalUTC(readiness.short.dueOn),
+        )
+      : null);
+  const shownLine = isGlance ? (shortLine ?? stateLine) : fullLine;
+  const shownLead = isGlance || shownLate !== null ? null : detailLead;
 
   return (
     <ItemRow
@@ -207,12 +265,16 @@ function BillRow({
       emoji={emoji}
       detail={shownLine}
       isDetailWarning={
-        detailOverride === null && (isUndated || lateLine !== null)
+        isGlance
+          ? isUndated || shortLine !== null
+          : (detailOverride === null && (isUndated || shownLate !== null)) ||
+            shownLead?.isOver === true
       }
-      detailLead={lateLine === null ? detailLead : null}
+      isDetailInked={isGlance}
+      detailLead={shownLead}
       figure={amount}
       figureWord={figureWord}
-      ariaLabel={`${bill.name}, ${amount}${figureWord ? ` ${figureWord}` : ''}. ${detailLead && lateLine === null ? `${detailLead.text}. ` : ''}${shownLine}. ${isMarked ? `${HOLDS_PROMPT_WORDS.unchosenMark}. ` : ''}Open`}
+      ariaLabel={`${bill.name}, ${amount}${figureWord ? ` ${figureWord}` : ''}. ${shownLead ? `${shownLead.text}. ` : ''}${shownLine}. ${isMarked ? `${HOLDS_PROMPT_WORDS.unchosenMark}. ` : ''}Open`}
       onOpen={reorder ? undefined : onOpen}
       reorder={reorder}
       isHighlighted={isHighlighted}
@@ -264,7 +326,7 @@ export function BillSheet({
   )[0];
   const isSelfPaying = useIsSelfPaying(billId, payment?.dueOn ?? null, today);
   const stance = effectiveStance(planStance, bill.stanceOverride);
-  const amount = formatCents(
+  const amount = formatCentsShort(
     payment && !payment.paid
       ? payment.totalCents
       : pick(stance, bill.amount, 'expense'),

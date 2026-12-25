@@ -196,7 +196,7 @@ function BillFillView({
                     'text-(--runway-warning-ink)',
                 )}
               >
-                {payment.heldCents < payment.totalCents && (
+                {!isHidden && payment.heldCents < payment.totalCents && (
                   <AlertTriangle
                     className='mr-1.5 inline-block h-4 w-4 align-[-3px]'
                     aria-hidden='true'
@@ -392,7 +392,7 @@ function BillFillView({
               {COVER_FROM_WORDS.cover}
             </Button>
           )}
-          {notice?.tone === 'warning' && markPaid && (
+          {!isHidden && notice?.tone === 'warning' && markPaid && (
             <Button type='button' className='w-full' onClick={markPaid.onMark}>
               {markPaid.label}
             </Button>

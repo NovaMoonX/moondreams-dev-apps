@@ -1,11 +1,16 @@
 import { use } from 'react';
 
+import { PillGroup } from '@/components/PillGroup';
+import { ActionSection } from '@apps/runway/components/ActionSection';
+
 import { useAppSelector } from '@/store';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
+import ChangeChoicesView from '@apps/runway/components/ChangeChoicesView';
 import EffectPreview from '@apps/runway/components/EffectPreview';
 import FromWhenPicker from '@apps/runway/components/FromWhenPicker';
 import PartOfPicker from '@apps/runway/components/PartOfPicker';
 import { ChangeFlowContext } from '@apps/runway/forms/changeFlowContext';
+import { CHANGE_WORDS } from '@apps/runway/constants';
 import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
 import {
   selectAllCards,
@@ -16,13 +21,15 @@ import { describeReplaced } from '@apps/runway/utils/changeText';
 import { describePairedBy } from '@apps/runway/utils/fundingText';
 import { getCardNamer } from '@apps/runway/engine/pairing';
 
-/** What an edit adds under its form: when it starts and what it does to each upcoming income day, listed day by day when `isOpen` (a change of which pay covers a bill is about the days). */
+/** What an edit adds under its form: when it starts. The days it moves are listed here only when `isOpen`, since a change of which pay covers a bill is about the days. */
 function ChangeSection({
   isIdleShown = false,
   isOpen = false,
+  isQuickPay = false,
 }: {
   isIdleShown?: boolean;
   isOpen?: boolean;
+  isQuickPay?: boolean;
 }) {
   const value = use(ChangeFlowContext);
   const today = todayAsUtcDate();
@@ -57,6 +64,33 @@ function ChangeSection({
     />
   );
 
+  if (isQuickPay)
+    return (
+      <div ref={setWarningBox}>
+        {flow.presetDayKey === null && (
+          <ActionSection caption={CHANGE_WORDS.forHowLong}>
+            <PillGroup
+              label={CHANGE_WORDS.forHowLong}
+              options={[
+                { value: 'stretch', label: CHANGE_WORDS.dayOnly },
+                { value: 'now', label: CHANGE_WORDS.fromDay },
+              ]}
+              value={flow.from.choice}
+              onChange={(choice) =>
+                flow.setFrom({
+                  ...flow.from,
+                  choice,
+                  date: '',
+                  stretch: 'count',
+                  count: '1',
+                })
+              }
+            />
+          </ActionSection>
+        )}
+      </div>
+    );
+
   return (
     <div ref={setWarningBox} className='space-y-3'>
       {isAskedFirst && fromWhen}
@@ -68,12 +102,12 @@ function ChangeSection({
           {mask(replacedText)}
         </p>
       )}
-      {!flow.isUnchanged && (
+      {isOpen && !flow.isUnchanged && (
         <EffectPreview
-          isCompact={!isOpen}
           changeJson={flow.changeJson}
           emptyText={pairedText ?? undefined}
           holds={flow.holds}
+          choices={<ChangeChoicesView choices={flow.choices} />}
           warningActions={value.warningActions}
         />
       )}

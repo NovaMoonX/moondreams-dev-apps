@@ -387,6 +387,7 @@ function DaysScreen() {
             lookahead &&
             (days.length > 0 || dueText) && (
               <HoldsThroughLine
+                billShorts={billShorts}
                 due={
                   dueText && {
                     ...dueText,

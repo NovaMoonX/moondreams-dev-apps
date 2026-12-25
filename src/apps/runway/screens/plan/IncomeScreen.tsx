@@ -10,14 +10,18 @@ import { useNow } from '@/hooks/useNow';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { useAppSelector } from '@/store';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
-import { formatCents } from '@/utils/moneyUtils';
+import { formatCentsShort } from '@/utils/moneyUtils';
 import GroupTotalHelp from '@apps/runway/components/GroupTotalHelp';
 import PlanTotal from '@apps/runway/components/PlanTotal';
 import { usePlanTotals } from '@apps/runway/hooks/useGroupFigures';
 import { describePlanTotal } from '@apps/runway/utils/billText';
 import ItemRow from '@apps/runway/components/ItemRow';
 import ItemSheet from '@apps/runway/components/ItemSheet';
-import { ITEM_SHEET_R2_WORDS, SCHEDULE_LABELS } from '@apps/runway/constants';
+import {
+  HOURLY_WORDS,
+  ITEM_SHEET_R2_WORDS,
+  SCHEDULE_LABELS,
+} from '@apps/runway/constants';
 import { describeRange } from '@apps/runway/utils/rangeText';
 import { payLineIdOfDayKey, todayAsUtcDate } from '@apps/runway/engine/dates';
 import { toMerchantKey } from '@apps/runway/engine/rules';
@@ -189,14 +193,19 @@ function PayLineRow({
   const request = openItem?.itemId === itemId ? openItem : null;
   const stance = effectiveStance(planStance, payLine.stanceOverride);
   const cents = pick(stance, payLine.amount, 'income');
-  const amount = formatCents(cents);
-  const timing = describeTiming(payLine);
+  const amount = formatCentsShort(cents);
+  const timing = [
+    describeTiming(payLine),
+    payLine.hourly ? HOURLY_WORDS.rowWord : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
   const depositBrand = useDepositBrand(itemId);
   const { isHidden } = useValuesHidden();
   const nextWord =
     isHidden || nextCents === null || nextCents === cents
       ? null
-      : `Next ${formatCents(nextCents)}`;
+      : `Next ${formatCentsShort(nextCents)}`;
 
   return (
     <>
@@ -232,7 +241,9 @@ function PayLineRow({
               : 'Each pay'
           }
           figure={amount}
-          fact={[timing, describeEnding(payLine)].filter(Boolean).join(' · ')}
+          fact={[describeTiming(payLine), describeEnding(payLine)]
+            .filter(Boolean)
+            .join(' · ')}
           help={describeRange(
             payLine.amount,
             stance,

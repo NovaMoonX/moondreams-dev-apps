@@ -5,6 +5,7 @@ import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 import { ChevronRight, Wallet } from 'lucide-react';
 
 import AppCheckbox from '@/components/AppCheckbox';
+import FoldedSection from '@/components/FoldedSection';
 import FormSheet from '@/components/FormSheet';
 import ModalFooterActions from '@/components/ModalFooterActions';
 import SensitiveValue, { MASK } from '@/components/SensitiveValue';
@@ -278,7 +279,9 @@ function LightPaySheet({
   ];
   const chosen = places.filter((place) => chosenIds.includes(place.id));
   const others = places.filter((place) => !chosenIds.includes(place.id));
-  const shownOthers = isAllShown ? others : others.slice(0, OTHERS_SHOWN);
+  const musts = others.filter((place) => place.line?.tier === 'must');
+  const optional = others.filter((place) => !musts.includes(place));
+  const shownOthers = isAllShown ? optional : optional.slice(0, OTHERS_SHOWN);
   const isEssentialTaken = places.some(
     (place) => place.line?.tier === 'must' && (amounts[place.id] ?? 0) > 0,
   );
@@ -587,7 +590,7 @@ function LightPaySheet({
             {getRows(chosen, true)}
           </ActionSection>
         )}
-        {others.length > 0 && (
+        {optional.length > 0 && (
           <ActionSection
             caption={
               chosen.length > 0
@@ -596,17 +599,22 @@ function LightPaySheet({
             }
           >
             {getRows(shownOthers, false)}
-            {others.length > shownOthers.length && (
+            {optional.length > shownOthers.length && (
               <Button
                 variant='tertiary'
                 size='sm'
                 className='min-h-10 w-full'
                 onClick={() => setIsAllShown(true)}
               >
-                {LIGHT_PAY_WORDS.showAll(others.length)}
+                {LIGHT_PAY_WORDS.showAll(optional.length)}
               </Button>
             )}
           </ActionSection>
+        )}
+        {musts.length > 0 && (
+          <FoldedSection label={LIGHT_PAY_WORDS.musts} count={musts.length}>
+            {getRows(musts, false)}
+          </FoldedSection>
         )}
       </>
     );

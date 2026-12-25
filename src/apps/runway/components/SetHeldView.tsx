@@ -26,6 +26,7 @@ import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { useAppSelector, type RootState } from '@/store';
 import { getErrorMessage } from '@/utils/errorUtils';
+import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import {
   centsToInputValue,
   formatCents,
@@ -883,13 +884,21 @@ function SetHeldView({
               : 'text-foreground',
           )}
         >
-          {isLateShort(lateBefore) && (
+          {isLateShort(lateBefore) && !isHidden && (
             <TriangleAlert
               className='mr-1.5 inline-block h-4 w-4 align-[-3px]'
               aria-hidden='true'
             />
           )}
-          <MaskedText>{describeLateBill(lateBefore)}</MaskedText>
+          {isHidden ? (
+            LATE_BILL_WORDS.rowShort(
+              lateBefore.count,
+              formatDateOrdinalUTC(lateBefore.firstDueOn),
+              null,
+            )
+          ) : (
+            <MaskedText>{describeLateBill(lateBefore)}</MaskedText>
+          )}
         </p>
       )}
       {coverNote !== null && lateBefore === null && (

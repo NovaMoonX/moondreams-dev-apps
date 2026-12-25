@@ -42,12 +42,20 @@ html.runway-theme {
   --runway-ask-lift: #1c6b4c;
 
   --runway-selected: var(--color-blue-700);
-  --runway-selected-soft: color-mix(in oklab, var(--runway-selected) 10%, var(--color-background));
+  --runway-selected-soft: color-mix(
+    in oklab,
+    var(--runway-selected) 10%,
+    var(--color-background)
+  );
 
   /* Every chart's line and fill: brighter than the primary, so a line reads as data, not as a button. */
   --chart-line: oklch(0.56 0.17 262);
 
-  --subview-backdrop: color-mix(in oklab, var(--color-primary) 14%, var(--color-background));
+  --subview-backdrop: color-mix(
+    in oklab,
+    var(--color-primary) 14%,
+    var(--color-background)
+  );
 }
 
 /* A tick is a near-square box with a fine border, matter-of-fact like the rest of the app. */
@@ -76,12 +84,20 @@ html.runway-theme.dark {
   --color-tooltip-foreground: oklch(0.2 0.02 255);
 
   --runway-selected: var(--color-blue-300);
-  --runway-selected-soft: color-mix(in oklab, var(--runway-selected) 16%, var(--color-background));
+  --runway-selected-soft: color-mix(
+    in oklab,
+    var(--runway-selected) 16%,
+    var(--color-background)
+  );
 
   --chart-line: oklch(0.74 0.14 268);
 
   --subview-backdrop-dark: oklch(0.11 0.012 255);
-  --subview-border: color-mix(in oklab, var(--runway-selected) 22%, var(--color-border));
+  --subview-border: color-mix(
+    in oklab,
+    var(--runway-selected) 22%,
+    var(--color-border)
+  );
 }
 
 /* A rounded field needs its text inset from the curve, or the first letter looks pressed against the edge. */
@@ -134,13 +150,18 @@ html.runway-theme.dark [class*='bg-muted/50']:not([class*='border-border']) {
 }
 
 /* A modal's card is capped to the screen and scrolls inside itself, so a long form never runs past the viewport with its title cut off above it. */
-html.runway-theme .min-h-screen.items-center.justify-center.p-4 > .rounded-lg.shadow-xl {
+html.runway-theme
+  .min-h-screen.items-center.justify-center.p-4
+  > .rounded-lg.shadow-xl {
   max-height: calc(100dvh - 2rem);
   overflow-y: auto;
 }
 
 /* A scroller's padding insets what sticks to its bottom, so the pinned footer is pulled down over it. */
-html.runway-theme .min-h-screen.items-center.justify-center.p-4 > .rounded-lg.shadow-xl .form-footer {
+html.runway-theme
+  .min-h-screen.items-center.justify-center.p-4
+  > .rounded-lg.shadow-xl
+  .form-footer {
   bottom: -1.5rem;
   margin-bottom: -1.5rem;
   padding-bottom: 1.5rem;
@@ -160,13 +181,25 @@ html.runway-theme [role='group'][aria-label='Plan sections'] [data-pill] {
 
 /* A warning: the warning hue for the tint and edge, a deeper amber for ink so an icon reads on the tint in light and dark. */
 html.runway-theme {
-  --runway-warning-soft: color-mix(in oklab, var(--color-warning) 16%, var(--color-background));
-  --runway-warning-edge: color-mix(in oklab, var(--color-warning) 50%, var(--color-border));
+  --runway-warning-soft: color-mix(
+    in oklab,
+    var(--color-warning) 16%,
+    var(--color-background)
+  );
+  --runway-warning-edge: color-mix(
+    in oklab,
+    var(--color-warning) 50%,
+    var(--color-border)
+  );
   --runway-warning-ink: oklch(0.46 0.1 65);
 }
 
 html.runway-theme.dark {
-  --runway-warning-soft: color-mix(in oklab, var(--color-warning) 14%, var(--color-background));
+  --runway-warning-soft: color-mix(
+    in oklab,
+    var(--color-warning) 14%,
+    var(--color-background)
+  );
   --runway-warning-ink: var(--color-amber-300);
 }
 
@@ -241,10 +274,12 @@ html.runway-theme .runway-pop {
 @keyframes runway-busy-edge {
   0%,
   100% {
-    box-shadow: 0 0 0 0 color-mix(in oklab, var(--color-warning) 0%, transparent);
+    box-shadow: 0 0 0 0
+      color-mix(in oklab, var(--color-warning) 0%, transparent);
   }
   50% {
-    box-shadow: 0 0 0 4px color-mix(in oklab, var(--color-warning) 28%, transparent);
+    box-shadow: 0 0 0 4px
+      color-mix(in oklab, var(--color-warning) 28%, transparent);
   }
 }
 
@@ -273,7 +308,11 @@ html.runway-theme .runway-fill-planned {
 }
 
 html.runway-theme .runway-fill-empty {
-  background: color-mix(in oklab, var(--color-muted-foreground) 22%, transparent);
+  background: color-mix(
+    in oklab,
+    var(--color-muted-foreground) 22%,
+    transparent
+  );
 }
 
 /* The brand's display font (docs/conventions/brand.md): screen, section and sheet titles; small labels and body text keep the site's font. */
@@ -319,4 +358,18 @@ html.runway-theme .subview-backdrop:has([data-set-amounts]) {
   white-space: nowrap;
   color: transparent;
   user-select: none;
+}
+
+/* Its title names an item, so it wraps rather than cutting the name, on a short screen too. */
+html.runway-theme .subview-card:has([data-set-amounts], [data-delete-item]) h1 {
+  -webkit-line-clamp: none;
+}
+
+@media (max-width: 359px) {
+  html.runway-theme
+    .subview-card:has([data-set-amounts], [data-delete-item])
+    h1 {
+    font-size: 1.25rem;
+    line-height: 1.5rem;
+  }
 }

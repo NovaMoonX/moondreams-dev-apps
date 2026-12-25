@@ -129,7 +129,7 @@ export function describeBillMonthly(amount: MoneyRange, schedule: Schedule) {
     return null;
   }
   return {
-    figure: describeGroupTotal(monthly),
+    figure: describeGroupTotal(monthly, formatCentsShort),
     payment: `${
       amount.lowCents === amount.highCents
         ? formatCentsShort(amount.lowCents)
@@ -156,7 +156,7 @@ export function describeEnvelopeMonthly(
     return null;
   }
   return {
-    figure: formatCents(cents),
+    figure: formatCentsShort(cents),
     payment: `${formatCentsShort(funding.amount.cents)} ${describeCadenceLine(funding.cadence).toLowerCase()}`,
   };
 }
@@ -267,7 +267,7 @@ export function describeBillReadiness(
   const getLead = () => {
     if (shortCents > 0)
       return {
-        text: BILL_WORDS.shortLead(formatCents(shortCents)),
+        text: BILL_WORDS.shortLead(formatCentsShort(shortCents)),
         isOver: true,
       };
     if (totalCents > 0 && fundedCents >= totalCents)
@@ -284,16 +284,20 @@ export function describeBillReadiness(
   return { lead: getLead() };
 }
 
-/** A bill's "How it fills up" door: whether it reaches its due date and the one short line under that. While `isHidden` the words never depend on an amount: one title, and a line that depends only on the pay count. */
+/** A bill's "How it fills up" door: whether it reaches its due date and the one short line under that. While `isHidden` it is one title and nothing else, short or not. */
 export function describeBillFillDoor(
   summary: BillFillSummary,
   isHidden: boolean,
   once: string | null = null,
 ) {
   const date = formatDateOrdinalUTC(summary.dueOn);
-  const isShort = summary.shortCents > 0 || summary.behindCents > 0;
+  const isShort =
+    !isHidden && (summary.shortCents > 0 || summary.behindCents > 0);
   const isCovered =
-    !isShort && summary.fullOn === null && summary.coveredCents > 0;
+    !isHidden &&
+    !isShort &&
+    summary.fullOn === null &&
+    summary.coveredCents > 0;
   const getTitle = () => {
     if (isHidden) return BILL_FILL_WORDS.rowLabel;
     if (summary.behindCents > 0)
@@ -309,6 +313,8 @@ export function describeBillFillDoor(
       : BILL_FILL_WORDS.onTrack(date);
   };
   const getSub = () => {
+    // Which pays fill it differs once it runs short, so none are counted while amounts are hidden.
+    if (isHidden) return null;
     if (summary.waitingPays > 0)
       return BILL_FILL_WORDS.waiting(summary.waitingPays);
     if (summary.gapPays > 0) return BILL_FILL_WORDS.gapPays(summary.gapPays);
@@ -317,13 +323,10 @@ export function describeBillFillDoor(
     if (summary.remainingPays > 1)
       return BILL_FILL_WORDS.morePays(
         summary.remainingPays,
-        summary.eachCents === null || isHidden
-          ? null
-          : formatCents(summary.eachCents),
+        summary.eachCents === null ? null : formatCents(summary.eachCents),
       );
     if (summary.remainingPays === 1 && summary.lastPayOn !== null)
       return BILL_FILL_WORDS.onePay(formatDateOrdinalUTC(summary.lastPayOn));
-    if (isHidden) return null;
     if (isCovered) return BILL_FILL_WORDS.freeFills;
     if (isShort) return BILL_FILL_WORDS.noPay;
     return summary.fullOn !== null && summary.fullOn > summary.dueOn

@@ -41,7 +41,9 @@ export function CoverSetAmounts({
   onChange,
   onClose,
   onUsed = onClose,
+  forName,
 }: Pick<CoverFromPlacesProps, 'need' | 'places' | 'choice' | 'onChange'> & {
+  forName?: string;
   onClose: () => void;
   onUsed?: () => void;
 }) {
@@ -49,6 +51,7 @@ export function CoverSetAmounts({
   return (
     <SetAmountsView
       need={need}
+      forName={forName}
       places={places}
       initial={found === 0 ? null : amounts}
       onClose={onClose}

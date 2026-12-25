@@ -211,7 +211,7 @@ function RunwayTabs({
 
   return (
     <div className='page pb-28'>
-      <div className='mx-auto max-w-4xl space-y-4 py-6'>
+      <div className='mx-auto max-w-4xl space-y-4 py-6 [@media(max-height:599px)]:py-1'>
         <div className='flex h-10 items-center justify-between gap-3'>
           <h1 className='text-2xl font-semibold'>
             {RUNWAY_TAB_LABELS[activeTab]}

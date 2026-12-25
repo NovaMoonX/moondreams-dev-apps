@@ -1,4 +1,5 @@
 import { useAppSelector } from '@/store';
+import { extendComingDays } from '@apps/runway/engine/comingDays';
 import { getEffectiveSplits } from '@apps/runway/engine/correct';
 import { collectTransferEntries } from '@apps/runway/engine/progress';
 import { getGoalPaceStretches } from '@apps/runway/engine/goalTimeline';
@@ -67,7 +68,14 @@ export function useGoalSeries({ goalId, goal, today }: GoalSeriesTarget) {
   const contributions = planGoalTimeline(
     paceStretches,
     heldCents,
-    comingDays.map((day) => ({
+    extendComingDays(
+      comingDays,
+      items,
+      versions,
+      today,
+      paceStretches.map(({ goal: stretchGoal }) => stretchGoal.targetDate),
+      dayPairings,
+    ).map((day) => ({
       ...day,
       moneyCents: pick(
         effectiveStance(stance, day.stanceOverride),

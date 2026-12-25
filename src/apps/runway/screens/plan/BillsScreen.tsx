@@ -64,6 +64,7 @@ import { useBillShorts } from '@apps/runway/hooks/useBillShorts';
 import { describeLateShort } from '@apps/runway/utils/homeCards';
 import { useDueBillEntries } from '@apps/runway/hooks/useDueBillEntries';
 import { useDueCostRows } from '@apps/runway/hooks/useDueCostRows';
+import NeedsALookRow from '@apps/runway/components/NeedsALookRow';
 import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
 import GroupSheet from '@apps/runway/forms/GroupSheet';
 import {
@@ -114,6 +115,7 @@ function BillsScreen() {
   const dueBills = useDueBillEntries(lookahead, today);
   const billShorts = useBillShorts(today, lookahead, dueBills);
   const { isHidden } = useValuesHidden();
+  const shownShorts = isHidden ? [] : billShorts;
   const { checks } = useAutoChecks();
   const hasDue = dueBills.length + dueCosts.length + checks.length > 0;
   const groups = useAppSelector((state) => selectGroups(state, today));
@@ -249,7 +251,7 @@ function BillsScreen() {
   );
   const shownDueOn =
     openBillId === null
-      ? (billShorts.find(({ itemId }) => itemId === openBill?.item.id)
+      ? (shownShorts.find(({ itemId }) => itemId === openBill?.item.id)
           ?.openDueOn ??
         dueBills.find(({ billId }) => billId === openBill?.item.id)?.dueOn ??
         null)
@@ -262,9 +264,9 @@ function BillsScreen() {
     openBill?.payment ??
     null;
   const getLateLine = (billId: string) => {
-    const short = billShorts.find(({ itemId }) => itemId === billId);
+    const short = shownShorts.find(({ itemId }) => itemId === billId);
     return short?.late
-      ? describeLateShort(short.late, short.shortCents, isHidden)
+      ? describeLateShort(short.late, short.shortCents, false)
       : null;
   };
   const openRow = (billId: string, dueOn: number | null) => {
@@ -361,6 +363,7 @@ function BillsScreen() {
     }
     return (
       <div className='space-y-3'>
+        {isHidden && billShorts.length > 0 && <NeedsALookRow />}
         {!isNarrowed && !isSelecting && (
           <DueBillsCard
             lookahead={lookahead}

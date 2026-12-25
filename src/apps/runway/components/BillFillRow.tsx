@@ -4,7 +4,6 @@ import { Button } from '@moondreamsdev/dreamer-ui/components';
 
 import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { formatCents } from '@/utils/moneyUtils';
-import NeedsALookRow from '@apps/runway/components/NeedsALookRow';
 import { BILL_FILL_WORDS } from '@apps/runway/constants';
 import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
 import type { BillFill } from '@apps/runway/utils/billFill';
@@ -16,13 +15,12 @@ interface BillFillRowProps {
   onOpen: () => void;
 }
 
-/** A bill's next payment as a door to how it fills up: whether it is met by its due date, one line on the pays that fill it, a thin bar of what is in against what is planned, and what is set aside of the whole under it. While amounts are hidden it draws no bar, and a shortfall is the neutral "needs a look" row. */
+/** A bill's next payment as a door to how it fills up: whether it is met by its due date, one line on the pays that fill it, a thin bar of what is in against what is planned, and what is set aside of the whole under it. While amounts are hidden it draws no bar and says nothing of a shortfall. */
 function BillFillRow({ fill, once, onOpen }: BillFillRowProps) {
   const mask = useMaskedText();
   const { isHidden } = useValuesHidden();
   const { summary, steps } = fill;
   const words = describeBillFillDoor(summary, isHidden, once);
-  if (isHidden && words.isShort) return <NeedsALookRow />;
 
   const plannedCents = steps
     .filter((step) => !step.isIn)

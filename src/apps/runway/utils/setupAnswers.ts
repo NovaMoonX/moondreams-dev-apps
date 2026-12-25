@@ -1,6 +1,13 @@
 import { generateUuid } from '@/utils/idUtils';
 import { SCHEDULE_KINDS } from '@apps/runway/engine/engineConstants';
 import {
+  getHourlyRange,
+  toPayOften,
+  type PayOften,
+} from '@apps/runway/engine/hourlyPay';
+import type { CreateIncomeInput } from '@apps/runway/store/actions/itemActions';
+import { toHours } from '@apps/runway/utils/hoursDraft';
+import {
   START_DRAFT_DAYS,
   countDraft,
   parseStartDraft,
@@ -40,14 +47,14 @@ export type SetupStep = (typeof SETUP_STEPS)[number];
 export type SetupWay = 'questions' | 'budget';
 export type PayKind = 'steady' | 'varies' | 'monthly';
 
-export type PayOften = 'weekly' | 'everyOtherWeek' | 'twiceMonthly' | 'monthly';
+export type { PayOften };
 
-const PAYS_A_YEAR: Record<PayOften, number> = {
-  weekly: 52,
-  everyOtherWeek: 26,
-  twiceMonthly: 24,
-  monthly: 12,
-};
+const PAY_OFTEN = [
+  'weekly',
+  'everyOtherWeek',
+  'twiceMonthly',
+  'monthly',
+] as const satisfies readonly PayOften[];
 
 /** What the hours calculator was given, kept so it reopens as it was left. */
 export interface SetupHours {
@@ -236,9 +243,7 @@ const isHours = (value: unknown) =>
   ['rateCents', 'lowHours', 'highHours', 'keepPercent'].every((key) =>
     isNumber(value[key]),
   ) &&
-  isNullable(value.often ?? null, (often) =>
-    isOneOf(often, Object.keys(PAYS_A_YEAR)),
-  );
+  isNullable(value.often ?? null, (often) => isOneOf(often, PAY_OFTEN));
 
 const isSchedule = (value: unknown) =>
   isRecord(value) &&
@@ -481,8 +486,6 @@ export const SETUP_SECTION_COUNT = 6;
 
 export const getSection = (step: SetupStep) => SECTIONS[step];
 
-const toWholeDollars = (cents: number) => Math.round(cents / 100) * 100;
-
 /** What the hours calculator gives, in whole dollars. */
 export const toRange = ({
   often,
@@ -490,12 +493,16 @@ export const toRange = ({
   lowHours,
   highHours,
   keepPercent,
-}: SetupHours): MoneyRange => {
-  const weeks = often === null ? 1 : 52 / PAYS_A_YEAR[often];
-  const toPay = (hours: number) =>
-    toWholeDollars((rateCents * hours * weeks * keepPercent) / 100);
-  return { lowCents: toPay(lowHours), highCents: toPay(highHours) };
-};
+}: SetupHours): MoneyRange =>
+  getHourlyRange(
+    {
+      rateCents,
+      minutesLow: Math.round(lowHours * 60),
+      minutesHigh: Math.round(highHours * 60),
+      keepPercent,
+    },
+    often,
+  );
 
 export const toNameKey = (name: string) => name.trim().toLowerCase();
 
@@ -592,6 +599,24 @@ export const toCarriedPicks = (
   ),
 ];
 
+/** A carried pay's hours as the calculator takes them, so a ranged pay reopens with them. */
+const toSetupHours = ({
+  amount,
+  schedule,
+  hourly,
+}: CreateIncomeInput): SetupHours | null => {
+  const often = toPayOften(schedule.kind);
+  return !hourly || often === null || amount.lowCents === amount.highCents
+    ? null
+    : {
+        often,
+        rateCents: hourly.rateCents,
+        lowHours: toHours(hourly.minutesLow),
+        highHours: toHours(hourly.minutesHigh),
+        keepPercent: hourly.keepPercent,
+      };
+};
+
 /** Lays what a budget, the bank or an older draft gave over the answers: one pick per item, and the pay from the first income. */
 export const withCarried = (
   answers: SetupAnswers,
@@ -611,7 +636,7 @@ export const withCarried = (
           schedule: first.schedule,
           payName: first.sourceName,
           payKind: derivePayKind(first.amount, first.schedule),
-          hours: null,
+          hours: toSetupHours(first),
         };
   return { ...answers, ...pay, carried, picks: [...kept, ...added] };
 };

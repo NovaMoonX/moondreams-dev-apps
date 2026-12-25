@@ -21,6 +21,7 @@ import {
   parseMoneyToCents,
 } from '@/utils/moneyUtils';
 import { MaskedText } from '@apps/runway/components/MaskedText';
+import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
 import { SET_AMOUNTS_WORDS } from '@apps/runway/constants';
 import type { Cents } from '@apps/runway/types';
 import {
@@ -47,6 +48,14 @@ interface SetAmountsViewProps {
   places: readonly SetAmountsPlace[];
   /** The split the person already set, when changing it. */
   initial?: Amounts | null;
+  isPerPay?: boolean;
+  forName?: string;
+  /** The figure the title says, when what each pay has to find is a share of it. */
+  titleCents?: Cents;
+  lead?: string | null;
+  note?: string | null;
+  /** Lets a split that covers only part of the need be used. */
+  isPartialAllowed?: boolean;
   onUse: (amounts: Record<string, Cents>) => void;
   onClose: () => void;
 }
@@ -59,10 +68,17 @@ function SetAmountsView({
   need,
   places,
   initial = null,
+  isPerPay = false,
+  forName,
+  titleCents,
+  lead = null,
+  note = null,
+  isPartialAllowed = false,
   onUse,
   onClose,
 }: SetAmountsViewProps) {
   const { isHidden, isScrambled, toggle } = useValuesHidden();
+  const mask = useMaskedText();
   const suggested = getSuggested(places, need);
   const [start] = useState<Amounts>(() => initial ?? suggested);
   const [amounts, setAmounts] = useState<Amounts>(start);
@@ -71,6 +87,17 @@ function SetAmountsView({
   );
   const [isUnfolded, setIsUnfolded] = useState(false);
   const status = getStatus(places, amounts, need);
+  const isPartial = isPartialAllowed && status.found > 0 && status.found < need;
+  const isShare = titleCents !== undefined && titleCents !== need;
+  const getPerPayLine = () =>
+    isShare
+      ? SET_AMOUNTS_WORDS.eachPayTakes(formatCentsShort(need))
+      : SET_AMOUNTS_WORDS.fromEachPay;
+  // The title says the whole figure, so a per-pay share below it is named as one.
+  const asNeed = (cents: Cents) =>
+    isShare
+      ? SET_AMOUNTS_WORDS.aPay(formatCentsShort(cents))
+      : formatCentsShort(cents);
   const requestClose = useDiscardGuard({
     isDirty: !isSame(places, amounts, start),
     onClose,
@@ -84,17 +111,21 @@ function SetAmountsView({
     change(id, parseMoneyToCents(text) ?? 0);
   };
 
-  const getStatusLine = () =>
-    status.canUse
-      ? SET_AMOUNTS_WORDS.covered(
+  const getStatusLine = () => {
+    if (!status.canUse)
+      return SET_AMOUNTS_WORDS.found(
+        formatCentsShort(status.found),
+        asNeed(status.target),
+        formatCentsShort(status.toGo),
+      );
+    return status.found < need
+      ? SET_AMOUNTS_WORDS.partly(
           formatCentsShort(status.found),
-          formatCentsShort(status.target),
+          asNeed(need),
+          formatCentsShort(need - status.found),
         )
-      : SET_AMOUNTS_WORDS.found(
-          formatCentsShort(status.found),
-          formatCentsShort(status.target),
-          formatCentsShort(status.toGo),
-        );
+      : SET_AMOUNTS_WORDS.covered(formatCentsShort(status.found), asNeed(need));
+  };
 
   const getNote = () => {
     if (status.target === 0) return SET_AMOUNTS_WORDS.nothingToUse;
@@ -135,10 +166,16 @@ function SetAmountsView({
             </span>
             <span className='text-muted-foreground block text-xs tabular-nums'>
               <SensitiveValue>
-                {SET_AMOUNTS_WORDS.wasNow(
-                  formatCentsShort(place.hasCents),
-                  formatCentsShort(place.hasCents - cents),
-                )}
+                {cents === 0
+                  ? (isPerPay
+                      ? SET_AMOUNTS_WORDS.hasPerPay
+                      : SET_AMOUNTS_WORDS.has)(formatCentsShort(place.hasCents))
+                  : (isPerPay
+                      ? SET_AMOUNTS_WORDS.wasNowPerPay
+                      : SET_AMOUNTS_WORDS.wasNow)(
+                      formatCentsShort(place.hasCents),
+                      formatCentsShort(place.hasCents - cents),
+                    )}
               </SensitiveValue>
             </span>
           </span>
@@ -211,11 +248,15 @@ function SetAmountsView({
 
   const getBody = () => (
     <div className='space-y-4'>
-      <p className='text-muted-foreground text-sm'>
-        <MaskedText>
-          {SET_AMOUNTS_WORDS.lead(formatCentsShort(need))}
-        </MaskedText>
-      </p>
+      {(isPerPay || lead !== null) && (
+        <p className='text-muted-foreground text-sm text-pretty'>
+          <MaskedText>
+            {[isPerPay ? getPerPayLine() : null, lead]
+              .filter(Boolean)
+              .join(' ')}
+          </MaskedText>
+        </p>
+      )}
       {status.isShort && status.target > 0 && (
         <InlineNotice tone='info'>
           <MaskedText>
@@ -242,6 +283,11 @@ function SetAmountsView({
           </li>
         )}
       </ul>
+      {note !== null && (
+        <p className='text-muted-foreground text-sm text-pretty'>
+          <MaskedText>{note}</MaskedText>
+        </p>
+      )}
       {!isSame(places, amounts, suggested) && (
         <Button
           variant='tertiary'
@@ -269,8 +315,11 @@ function SetAmountsView({
     <FormScreen
       isOpen
       onClose={requestClose}
-      title={SET_AMOUNTS_WORDS.title}
+      title={mask(
+        SET_AMOUNTS_WORDS.title(formatCentsShort(titleCents ?? need), forName),
+      )}
       backLabel='Back'
+      isTitleWrapped
     >
       <div
         data-set-amounts=''
@@ -282,10 +331,19 @@ function SetAmountsView({
             note={getNote()}
             rightActions={
               <Button
-                disabled={!status.canUse}
+                disabled={!status.canUse && !isPartial}
                 onClick={() => onUse({ ...amounts })}
               >
-                {SET_AMOUNTS_WORDS.use}
+                <span>
+                  <MaskedText>
+                    {isPartial
+                      ? SET_AMOUNTS_WORDS.coverShort(
+                          formatCentsShort(status.found),
+                          formatCentsShort(need - status.found),
+                        )
+                      : SET_AMOUNTS_WORDS.use}
+                  </MaskedText>
+                </span>
               </Button>
             }
           />

@@ -1,11 +1,12 @@
 /** The pure constants the figures engine and the plan types read. The engine, and the server copy of it, import from here and never from `constants.ts`. */
 
 export const PLAN_SECTIONS = [
+  'priority',
+  'horizon',
   'income',
   'bills',
   'envelopes',
   'goals',
-  'horizon',
   'cards',
   'more',
 ] as const;
@@ -68,6 +69,8 @@ export const SCHEDULE_LABELS: Record<(typeof SCHEDULE_KINDS)[number], string> =
   };
 
 export const LOOKAHEAD_MONTHS = 12;
+/** The furthest a goal's date may be, so a mistyped year is refused. */
+export const GOAL_DATE_LIMIT_YEARS = 30;
 
 /** Days of income and bills the stance cushion adds up. */
 export const CUSHION_DAYS = 30;

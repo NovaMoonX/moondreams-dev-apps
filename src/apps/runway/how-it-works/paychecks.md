@@ -6,6 +6,8 @@ The plain version. The exact order of operations is "Draft algorithm" in [TECHNI
 
 A paycheck with one amount brings that amount. A paycheck with a range brings the end your planning stance picks: the low end under Conservative, the high end under Optimistic, the middle under Middle. Confirming the day with what really arrived replaces the guess.
 
+A pay by the hour is a range Runway works out: your rate times the fewest and the most hours a week, over the weeks one pay covers, times the share that reaches your bank, rounded to whole dollars. At $22.50, 32 hours a week paid weekly is $720. Every other week that is $1,440, twice a month $1,560 (52 weeks over 24 pays) and once a month $3,120. It is the same at Plan, Track and Link. If the amount is later changed on its own, the hours are dropped, since they no longer explain it.
+
 ## Pay these first
 
 A pay can pay chosen items before anything else. Each row takes one of these:

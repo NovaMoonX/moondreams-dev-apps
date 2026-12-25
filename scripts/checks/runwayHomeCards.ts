@@ -20,6 +20,7 @@ import {
   isEveryEnvelopeFunded,
   pickThisPay,
 } from '@apps/runway/utils/homeCards';
+import { selectShortItems } from '@apps/runway/utils/shortItems';
 import {
   describeDueBills,
   isAnythingLate,
@@ -137,9 +138,18 @@ const short = (itemId: string, name: string, offset: number) => ({
   costId: null,
   name,
   shortBy: 50000,
-  isBill: true,
+  isBill: false,
   tier: 'must' as const,
 });
+
+assert.equal(
+  splitFixes({
+    problems: [{ ...short('water', 'Water', 14), isBill: true }],
+    billShorts: [],
+  }).shorts.length,
+  0,
+  'a pay giving a bill less is not the bill short',
+);
 
 const build = (extra: Partial<HomeCardsInput>) =>
   buildHomeCards({ ...NOTHING, ...extra });
@@ -862,6 +872,103 @@ assert.deepEqual(kinds({ comingUp: phone, openPays: [pay(0)] }), [
   'paydayToday',
   'comingUp',
 ]);
+
+const shortRows = (
+  extra: Partial<Lookahead>,
+  payments: {
+    billId: string;
+    name: string;
+    dueOn: number;
+    payOn: number;
+    shortCents: number;
+  }[] = [],
+) =>
+  selectShortItems({
+    lookahead: {
+      problems: [],
+      horizonShort: [],
+      ...extra,
+    } as unknown as Lookahead,
+    billShorts: getBillShorts(
+      {
+        isReady: true,
+        today: TODAY,
+        lookahead: null,
+        payments: {},
+        freeToSpendCents: 0,
+        sinceByBill: {},
+        billCover: {
+          payments: payments.map((payment) => ({
+            ...payment,
+            gapCents: payment.shortCents,
+            coveredCents: 0,
+          })),
+        } as unknown as BillCover,
+      },
+      [{ on: day(7) }],
+    ),
+  }).map(({ itemId, isHorizon, source }) => [itemId, isHorizon, source]);
+const gas = {
+  billId: 'gas',
+  name: 'Gas',
+  dueOn: TODAY,
+  payOn: TODAY,
+  shortCents: 500,
+};
+assert.deepEqual(shortRows({ problems: [short('gym', 'Gym', 14)] }), [
+  ['gym', false, 'pay'],
+]);
+assert.deepEqual(shortRows({}, [gas]), [['gas', false, 'bill']]);
+assert.deepEqual(shortRows({}, [{ ...gas, payOn: day(7) }]), []);
+assert.deepEqual(
+  shortRows({
+    horizonShort: [
+      {
+        kind: 'later',
+        itemId: 'trip',
+        name: 'Trip',
+        dueOn: day(20),
+        shortCents: 900,
+      },
+      {
+        kind: 'later',
+        itemId: 'far',
+        name: 'Far',
+        dueOn: day(200),
+        shortCents: 900,
+      },
+    ],
+  }),
+  [
+    ['trip', true, 'horizon'],
+    ['far', true, 'horizon'],
+  ],
+);
+// An event is short only by what its pays won't have given by the due day, however far off.
+const paysShort = (dueOn: number) => ({
+  kind: 'pays' as const,
+  itemId: 'trip',
+  name: 'Trip',
+  dueOn,
+  shortCents: 900,
+});
+assert.deepEqual(shortRows({ horizonShort: [paysShort(day(200))] }), [
+  ['trip', true, 'horizon'],
+]);
+const costLine = {
+  ...short('trip', 'Venue', 14),
+  costId: 'venue',
+};
+assert.deepEqual(shortRows({ problems: [costLine] }), []);
+assert.deepEqual(shortRows({}), []);
+assert.deepEqual(shortRows({}, [{ ...gas, shortCents: 0 }]), []);
+assert.deepEqual(
+  selectShortItems({
+    lookahead: null,
+    billShorts: [],
+  }),
+  [],
+);
 
 // A short bill due today turns its card to a warning; hidden amounts give nothing away.
 const dueToday = [
