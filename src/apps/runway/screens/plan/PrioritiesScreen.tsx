@@ -483,15 +483,17 @@ function PrioritiesScreen({ onClose }: PrioritiesScreenProps) {
         </p>
       );
     }
+    const isWarned =
+      shortDay !== null || isAnythingShort || isAnythingLate(lookahead);
+    if (isHidden && isWarned) return isDirty ? null : <NeedsALookRow />;
     if (shortDay === null) {
-      if (isAnythingShort || isAnythingLate(lookahead)) return null;
+      if (isWarned) return null;
       return (
         <p className='text-muted-foreground text-sm'>
           {PRIORITIES_WORDS.allCovered}
         </p>
       );
     }
-    if (isHidden) return isDirty ? null : <NeedsALookRow />;
     return (
       <p className='text-muted-foreground text-sm'>
         {PRIORITIES_WORDS.shortOn(formatDateOrdinalUTC(shortDay.on))}{' '}

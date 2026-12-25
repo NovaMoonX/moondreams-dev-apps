@@ -31,7 +31,6 @@ import {
   HOLDS_PROMPT_WORDS,
   ITEM_SHEET_R2_WORDS,
   MAKE_BILL_WORDS,
-  NEEDS_LOOK_WORDS,
   PLAN_SELECT_WORDS,
   PRIORITY_LABELS,
   SHORT_WORDS,
@@ -221,7 +220,10 @@ function BillRow({
   const { isHidden } = useValuesHidden();
   const readiness = useReadiness(billId ?? itemId ?? '', payment, today);
   const isNotStarted = startsOn !== null && startsOn > today;
+  // While amounts are hidden a short bill is drawn exactly as a healthy one.
+  const shownLate = isHidden ? null : lateLine;
   const detailLead =
+    isHidden ||
     isUndated ||
     detailOverride !== null ||
     (isNotStarted && !readiness.lead?.isOver)
@@ -242,26 +244,18 @@ function BillRow({
   const dueLine = comingLine ? `${baseLine}\u00a0· ${comingLine}` : baseLine;
   const fullLine =
     detailOverride ??
-    lateLine ??
+    shownLate ??
     (payer === null ? dueLine : AUTO_PAY_WORDS.dueLinePayer(dueLine, payer));
   const shortLine =
-    lateLine ??
-    (readiness.short
-      ? isHidden
-        ? NEEDS_LOOK_WORDS.short
-        : SHORT_WORDS.rowShort(
-            formatCentsShort(readiness.short.cents),
-            formatDateOrdinalUTC(readiness.short.dueOn),
-          )
+    shownLate ??
+    (readiness.short && !isHidden
+      ? SHORT_WORDS.rowShort(
+          formatCentsShort(readiness.short.cents),
+          formatDateOrdinalUTC(readiness.short.dueOn),
+        )
       : null);
   const shownLine = isGlance ? (shortLine ?? stateLine) : fullLine;
-  const getShownLead = () => {
-    if (isGlance || lateLine !== null) return null;
-    return isHidden && detailLead?.isOver
-      ? { text: NEEDS_LOOK_WORDS.short, isOver: false }
-      : detailLead;
-  };
-  const shownLead = getShownLead();
+  const shownLead = isGlance || shownLate !== null ? null : detailLead;
 
   return (
     <ItemRow
@@ -272,10 +266,9 @@ function BillRow({
       detail={shownLine}
       isDetailWarning={
         isGlance
-          ? isUndated || (shortLine !== null && !isHidden)
-          : (detailOverride === null &&
-              (isUndated || (lateLine !== null && !isHidden))) ||
-            (lateLine === null && detailLead?.isOver === true && !isHidden)
+          ? isUndated || shortLine !== null
+          : (detailOverride === null && (isUndated || shownLate !== null)) ||
+            shownLead?.isOver === true
       }
       isDetailInked={isGlance}
       detailLead={shownLead}

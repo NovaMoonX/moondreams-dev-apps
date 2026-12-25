@@ -392,7 +392,7 @@ function BillFillView({
               {COVER_FROM_WORDS.cover}
             </Button>
           )}
-          {notice?.tone === 'warning' && markPaid && (
+          {!isHidden && notice?.tone === 'warning' && markPaid && (
             <Button type='button' className='w-full' onClick={markPaid.onMark}>
               {markPaid.label}
             </Button>

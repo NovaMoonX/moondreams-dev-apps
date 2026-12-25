@@ -14,7 +14,6 @@ import {
   BILL_WORDS,
   HORIZON_END_WORDS,
   HORIZON_WORDS,
-  NEEDS_LOOK_WORDS,
   SHORT_WORDS,
 } from '@apps/runway/constants';
 import { useShortItems } from '@apps/runway/hooks/useShortItems';
@@ -75,9 +74,11 @@ function HorizonRow({
     balances.costFromFreeByItem[itemId] ?? 0,
     goalCover,
   );
-  const { shortfall } = plan;
+  // While amounts are hidden a short event is drawn exactly as a healthy one.
+  const shortfall = isHidden ? null : plan.shortfall;
   const isDone = horizon.state !== 'open';
-  const short = useShortItems(today).find((entry) => entry.itemId === itemId);
+  const found = useShortItems(today).find((entry) => entry.itemId === itemId);
+  const short = isHidden ? undefined : found;
   const versions = useAppSelector((state) => state.runway.versions);
   const stops = useAppSelector(selectItemStops);
   const ends = useAppSelector(selectItemEnds);
@@ -100,7 +101,6 @@ function HorizonRow({
         ? HORIZON_END_WORDS.calledOffOn(on)
         : HORIZON_END_WORDS.doneOn(on);
     }
-    if (isHidden && (short || shortfall)) return NEEDS_LOOK_WORDS.short;
     if (short) {
       return SHORT_WORDS.rowShort(
         formatCentsShort(short.shortCents),
@@ -141,10 +141,7 @@ function HorizonRow({
         emoji={horizon.emoji}
         detail={detail}
         isDetailWarning={
-          !isDone &&
-          !isHidden &&
-          (short !== undefined || shortfall !== null) &&
-          !isFaded
+          !isDone && (short !== undefined || shortfall !== null) && !isFaded
         }
         isDetailInked
         figure={isChangesOnly ? null : left}

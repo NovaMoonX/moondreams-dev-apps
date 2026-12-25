@@ -16803,8 +16803,8 @@ const version = (
       moneyCents: 100_000,
       freeCents: 0,
       lines: [
-        { itemId: 'food', cents: 0 },
-        { itemId: 'rent', cents: 50_000 },
+        { itemId: 'food', cents: 0, shortBy: 0 },
+        { itemId: 'rent', cents: 50_000, shortBy: 0 },
       ],
     },
     {
@@ -16813,8 +16813,8 @@ const version = (
       moneyCents: 100_000,
       freeCents: 0,
       lines: [
-        { itemId: 'food', cents: 15_000 },
-        { itemId: 'food', cents: 5_000 },
+        { itemId: 'food', cents: 15_000, shortBy: 0 },
+        { itemId: 'food', cents: 5_000, shortBy: 0 },
       ],
     },
   ];

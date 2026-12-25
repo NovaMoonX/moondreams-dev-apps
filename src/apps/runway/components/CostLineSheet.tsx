@@ -16,7 +16,6 @@ import {
   CHECKLIST_R3_WORDS,
   HORIZON_WORDS,
   ITEM_SHEET_WORDS,
-  NEEDS_LOOK_WORDS,
   PAY_SHARE_WORDS,
   PRIORITY_LABELS,
 } from '@apps/runway/constants';
@@ -91,10 +90,8 @@ function CostLineSheet({
     rest?.kind === 'onePay' &&
     comingDays.some((entry) => entry.dayKey === rest.dayKey);
   const isPickedPay = isPickComing && rest.dayKey === dayKey;
-  const isShort = line.shortBy > 0;
-  const shortWord = isHidden
-    ? NEEDS_LOOK_WORDS.short
-    : CHECKLIST_R3_WORDS.short(formatCentsShort(line.shortBy));
+  const isShort = !isHidden && line.shortBy > 0;
+  const shortWord = CHECKLIST_R3_WORDS.short(formatCentsShort(line.shortBy));
   const getWhy = () => {
     if (line.repaysFree) return HORIZON_WORDS.lineBackSheet(cleanName, date);
     const total = formatCents(cost.totalCents);

@@ -120,8 +120,8 @@ const balances = {
         moneyCents: 100_000,
         freeCents: 10_000,
         lines: [
-          { itemId: 'groceries', cents: 20_000 },
-          { itemId: 'rent', cents: 70_000 },
+          { itemId: 'groceries', cents: 20_000, shortBy: 0 },
+          { itemId: 'rent', cents: 70_000, shortBy: 0 },
         ],
       },
       {
