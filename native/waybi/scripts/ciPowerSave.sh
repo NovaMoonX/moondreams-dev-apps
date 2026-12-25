@@ -9,6 +9,8 @@
 #      itself; if not, runs Waybi's scheduled jobs as Android would once the 15-minute check is due, and says whether a
 #      spot from B follows within 3 minutes. This stage only reports.
 #   4. Waybi opened: a spot from B must reach the database within 60 seconds.
+#   5. Unrestricted, service left running: opening Waybi brings it back into the foreground.
+#   6. The server's silent push wakes Waybi closed for a fresh spot; its notifications pictured (#1856).
 # What it doesn't prove: Samsung's own power saving does more than Android's (sleeping apps), and a real phone is in
 # a pocket, not on a desk with the screen on. Nova's partner's phone is the real test after 0.1.4.
 # Feeds spots the way the Live-with-Waybi-closed check does (#1817). Run by ciFlows.sh for PRs that change tracking.
@@ -199,3 +201,96 @@ counters "unrestricted"
 note "Unrestricted: opening Waybi brought the tracking service back into the foreground."
 restore_phone
 note "Tracking after power saving: passed."
+
+# 6. The server's silent push (#1856): Waybi closed and its process ended, power saving off, standing still at B (where
+# Waybi last was: A would read as a 22 km jump). The
+# push must wake Waybi and bring a fresh spot, as functions/src/apps/waybi/quietPhones.ts counts on. Then the two
+# notifications as the server sends them, pictured in light on a regular phone and the Fold 8 folded and unfolded. The
+# emulator can't reach Firebase's push servers, so the push is handed to Waybi the way Google Play services hands it
+# over, which needs root; without root this stage is skipped and says so.
+if timeout 30 adb root < /dev/null > /dev/null 2>&1 && timeout 30 adb wait-for-device < /dev/null && sleep 3 \
+  && [ "$(timeout 10 adb shell id -u < /dev/null | tr -d '\r')" = 0 ]; then
+  # adb root and unroot restart adbd, which drops the port forwards ciFlows.sh set up. Without 9000 the tracking
+  # service's database connection can't come back after it idles, and the next check's Live spots stop (#1881, Dec 25).
+  reverse() { timeout 15 adb reverse tcp:8081 tcp:8081 < /dev/null > /dev/null; timeout 15 adb reverse tcp:9000 tcp:9000 < /dev/null > /dev/null; }
+  reverse
+  # Sent to the whole app (-p), as Google Play services sends a push: Firebase's own receiver shows a notification,
+  # and React Native Firebase's receiver (ReactNativeFirebaseMessagingReceiver) is the one that runs Waybi's JS
+  # handler; its service's onMessageReceived does nothing. Aimed at Firebase's receiver alone, the JS handler never
+  # ran (#1881, Dec 25). A high-priority push also puts the app on Android's short allow list so it may start the
+  # headless task from the background; the temp allow list below does that here.
+  push() {
+    timeout 15 adb shell cmd deviceidle tempwhitelist -d 30000 "$PKG" < /dev/null > /dev/null 2>&1 || true
+    timeout 20 adb shell am broadcast -a com.google.android.c2dm.intent.RECEIVE -p "$PKG" \
+      --es from ci --es google.delivered_priority high --es google.original_priority high \
+      --es google.message_id "ci-$(date +%s%N)" "$@" < /dev/null 2>&1 | tail -n 1
+  }
+  adb shell input keyevent KEYCODE_HOME; sleep 2
+  TASK=$(adb shell dumpsys activity recents < /dev/null | grep -E "Recent #[0-9]+: Task\{[^}]* A=[0-9]*:$PKG" | head -n 1 | grep -oE 'Task\{[0-9a-f]+ #[0-9]+' | grep -oE '[0-9]+$')
+  [ -n "$TASK" ] && adb shell am stack remove "$TASK" < /dev/null
+  sleep 2
+  PID=$(adb shell pidof $PKG < /dev/null | tr -d '\r')
+  # Not a force stop, which Android never delivers a push to: the process ended, as power saving or memory does.
+  [ -n "$PID" ] && timeout 15 adb shell "kill -9 $PID" < /dev/null
+  sleep 3
+  BEFORE=$(newest_key)
+  PLACE=B
+  feed_for 20
+  ALIVE=$(adb shell pidof $PKG < /dev/null | tr -d '\r')
+  BEFORE=$(newest_key)
+  note "Silent push: Waybi closed, process before the push: ${ALIVE:-none}."
+  MARK="waybi-ci-push-$(date +%s)"
+  timeout 15 adb shell log -t WaybiCI "$MARK" < /dev/null || true
+  after_push() { timeout 15 adb logcat -d < /dev/null 2>/dev/null | sed -n "/$MARK/,\$p"; }
+  note "Silent push: Android's answer to the broadcast: $(push --es kind waybi-quiet-check)"
+  # What this proves: the push reaches Waybi closed and its handler resumes tracking. Whether that resume takes a new
+  # spot depends on how old the saved one is: here it is a few minutes old, under the 5-minute pace for a phone that
+  # is still, so the right answer is no new spot (#1881's run kept none, Dec 25). The server only pushes after 45 min
+  # with no spot; that case, the old spot let go and a fresh one kept at once, is ResumeTest's
+  # openingAfterAGapAsksForAFreshSpotAndLetsTheOldOneGo, the same resume (opened) this handler calls.
+  woke=no; fresh=no
+  for _ in $(seq 1 12); do
+    feed_for 5
+    after_push | grep -q "Waybi quiet check: tracking resumed" && woke=yes
+    [ "$(newest_key)" != "$BEFORE" ] && at_b && fresh=yes
+    [ "$woke" = yes ] && break
+  done
+  counters "silent push"
+  echo "::group::Silent push: the phone's log after the push"
+  after_push | grep -E "RNFirebase|FirebaseMessaging|HeadlessJs|ReactNativeJS|WaybiTracking|ActivityManager.*$PKG" | tail -n 60 || true
+  echo "::endgroup::"
+  [ "$woke" = yes ] || fail "the server's silent push didn't reach Waybi's tracking within 60 seconds with Waybi closed."
+  note "Silent push: the push reached Waybi closed and resumed tracking; a new spot came: $fresh."
+  if [ -z "$ALIVE" ]; then
+    echo "The server's silent push woke Waybi closed and resumed tracking (#1856)." >> "$OUT/proved.txt"
+  else
+    note "Silent push: Android had already started Waybi again by itself, so this run doesn't show the push started it."
+  fi
+  # The notifications, with Waybi in the background so Android shows them itself, as it would from the server.
+  adb shell cmd uimode night no < /dev/null > /dev/null 2>&1 || true
+  shade() {
+    local name=$1 dev size density view
+    for view in "phone::" "fold-folded:1248x1972:420" "fold-unfolded:1828x2448:400"; do
+      IFS=: read -r dev size density <<< "$view"
+      if [ -n "$size" ]; then adb shell wm size "$size" < /dev/null; adb shell wm density "$density" < /dev/null; sleep 3; fi
+      adb shell cmd statusbar expand-notifications < /dev/null; sleep 3
+      adb exec-out screencap -p > "$OUT/notification--$name--$dev.png" 2>/dev/null || true
+      adb shell cmd statusbar collapse < /dev/null; sleep 1
+      if [ -n "$size" ]; then adb shell wm size reset < /dev/null; adb shell wm density reset < /dev/null; sleep 2; fi
+    done
+  }
+  # The words are quietPush's in functions/src/apps/waybi/quietPhones.ts; change both together.
+  push --es gcm.n.e 1 --es gcm.notification.title "Your location isn't updating" \
+    --es gcm.notification.body "Your circles see an old spot. Tap to update it." --es gcm.notification.tag waybi-quiet
+  sleep 3; shade quiet
+  push --es gcm.n.e 1 --es gcm.notification.title "Waybi can't get your location" \
+    --es gcm.notification.body "Your circles see an old spot. Tap to turn location back on." --es gcm.notification.tag waybi-quiet
+  sleep 3; shade stopped
+  timeout 20 adb shell dumpsys notification --noredact < /dev/null 2>/dev/null | grep -A3 "pkg=$PKG" | grep -E "icon=|tag=" | head -n 4 || true
+  timeout 30 adb unroot < /dev/null > /dev/null 2>&1 || true; timeout 30 adb wait-for-device < /dev/null || true
+  sleep 3; reverse || fail "couldn't put back the port forwards after adb unroot."
+  restore_phone
+else
+  note "Silent push: skipped, this emulator gives no root to hand Waybi a push."
+fi
+note "Tracking after power saving and the silent push: passed."

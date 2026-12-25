@@ -16,6 +16,7 @@ import { Pressable, Text, View } from 'react-native';
 import { useCSSVariable } from 'uniwind';
 
 import { isAccountGoneCode } from '@/account/accountGone';
+import { QuietAlertsRow } from '@/account/QuietAlertsRow';
 import {
   PendingDeletionCard,
   usePendingDeletion,
@@ -32,6 +33,8 @@ import {
 import { useAuth } from '@/auth/AuthProvider';
 import { AppleLogo, GoogleLogo } from '@/auth/ProviderButtons';
 import { configureGoogle, signOut } from '@/auth/signIn';
+import { BottomBarsRows } from '@/debug/BottomBarsRows';
+import { DebugBlock } from '@/debug/DebugBlock';
 import { useShowError } from '@/debug/DebugDetails';
 import { formatDistance } from '@/lib/units';
 import { setUnits, useUnits } from '@/lib/useUnits';
@@ -258,6 +261,13 @@ export default function Account() {
         </View>
       ) : null}
 
+      <View className='gap-2'>
+        <Text className='font-sans-extrabold text-muted-foreground text-xs tracking-wide'>
+          NOTIFICATIONS
+        </Text>
+        <QuietAlertsRow uid={user.uid} />
+      </View>
+
       <View accessibilityRole='radiogroup' className='gap-2'>
         <Text className='font-sans-extrabold text-muted-foreground text-xs tracking-wide'>
           DISTANCES
@@ -366,6 +376,10 @@ export default function Account() {
           </Text>
         </Pressable>
       ) : null}
+
+      <DebugBlock title='What the phone reports at the bottom of the screen'>
+        <BottomBarsRows />
+      </DebugBlock>
     </Screen>
   );
 }
