@@ -104,10 +104,6 @@ export const toMoveNotes = (
 export const describeHopTitle = (view: HopView) =>
   ACCOUNT_MOVE_WORDS.title(formatCents(view.cents), view.toName, view.fromName);
 
-/** "Move $1,240.00 to Capital One B": a Things to fix row's name. */
-export const describeHopShort = (view: HopView) =>
-  ACCOUNT_MOVE_WORDS.short(formatCents(view.cents), view.toName);
-
 /** "Move $1,240.00 from Capital One A to Capital One B by Nov 12th", for Home's one-line summary. */
 export const describeHopSummary = (view: HopView) =>
   view.byOn === null
@@ -118,10 +114,3 @@ export const describeHopSummary = (view: HopView) =>
         view.fromName,
         formatDateOrdinalUTC(view.byOn),
       );
-
-/** "By Nov 12th · RW-K7P2"; without a code, "By Nov 12th" or nothing. */
-export const describeHopHomeNote = (view: HopView) =>
-  ACCOUNT_MOVE_WORDS.homeNote(
-    view.byOn === null ? null : formatDateOrdinalUTC(view.byOn),
-    view.code,
-  );

@@ -64,12 +64,23 @@ import type {
 
 export type RunwayKeyStatus = 'idle' | 'loading' | 'ready' | 'failed';
 
+export interface LastPayRead {
+  before: DateOnly;
+  day: OpenDay | null;
+  records: OpenRecord[];
+  isCapped: boolean;
+  error: string | null;
+  isOffline: boolean;
+}
+
 export interface RunwayState {
   keyStatus: RunwayKeyStatus;
   plan: OpenPlan | null;
   /** The pin order this device just saved, shown over the plan until the plan shows it; `seq` names the save that laid it. */
   heldHomePins: { pins: string[]; seq: number } | null;
   heldHomeSections: { sections: HomeSectionSetting[]; seq: number } | null;
+  /** Closed marks not yet shown by the plan listener, by card id; null is one being reopened. */
+  heldClosedCards: Record<string, number | null>;
   /** The card moves this device just wrote, shown over the plan until the plan shows them. */
   heldCardMoves: { moves: CardMovesSealed; seq: number } | null;
   isLoaded: boolean;
@@ -197,6 +208,10 @@ export interface RunwayState {
   /** The confirmed day ids the history records were read for, as the selector joins them. */
   historyRecordsFor: string | null;
   historyFailedFor: string | null;
+  /** The last confirmed day from before the recent window, read once when the window holds none. Never summed: it is already inside a closing. */
+  lastPay: LastPayRead | null;
+  lastPayAttempt: number;
+  isRetryingLastPay: boolean;
   incoming: HeldLists;
   incomingNeedsHome: OpenPurchase[];
   incomingPeriod: OpenPurchase[];
@@ -367,6 +382,7 @@ const initialState: RunwayState = {
   heldHomePins: null,
   heldCardMoves: null,
   heldHomeSections: null,
+  heldClosedCards: {},
   isLoaded: false,
   figuresSnapshot: null,
   serverRanAt: null,
@@ -442,6 +458,9 @@ const initialState: RunwayState = {
   historyRecords: [],
   historyFor: null,
   historyRecordsFor: null,
+  lastPay: null,
+  lastPayAttempt: 0,
+  isRetryingLastPay: false,
   historyFailedFor: null,
   incoming: { days: [], records: [], moves: [], purchases: [] },
   incomingNeedsHome: [],
@@ -485,6 +504,21 @@ export const runwaySlice = createSlice({
       ) {
         state.heldHomePins = null;
       }
+    },
+    holdClosedCards: (
+      state,
+      action: PayloadAction<Record<string, number | null>>,
+    ) => {
+      Object.assign(state.heldClosedCards, action.payload);
+    },
+    releaseClosedCards: (
+      state,
+      action: PayloadAction<Record<string, number | null>>,
+    ) => {
+      // A later tap on the same card has its own hold, which this one must not drop.
+      Object.entries(action.payload)
+        .filter(([id, closedAt]) => state.heldClosedCards[id] === closedAt)
+        .forEach(([id]) => delete state.heldClosedCards[id]);
     },
     holdHomeSections: (
       state,
@@ -543,6 +577,14 @@ export const runwaySlice = createSlice({
       ) {
         state.heldHomeSections = null;
       }
+      const closed = new Set(
+        (action.payload?.closedCards ?? []).map(({ id }) => id),
+      );
+      state.heldClosedCards = Object.fromEntries(
+        Object.entries(state.heldClosedCards).filter(
+          ([id, closedAt]) => closed.has(id) !== (closedAt !== null),
+        ),
+      );
       state.isLoaded = true;
       syncShown(state);
     },
@@ -787,6 +829,14 @@ export const runwaySlice = createSlice({
     setHistoryFailed: (state, action: PayloadAction<string>) => {
       state.historyFailedFor = action.payload;
     },
+    setLastPay: (state, action: PayloadAction<LastPayRead>) => {
+      state.lastPay = action.payload;
+      state.isRetryingLastPay = false;
+    },
+    retryLastPay: (state) => {
+      state.lastPayAttempt += 1;
+      state.isRetryingLastPay = true;
+    },
     clearHistory: (state) => {
       state.historyDays = [];
       state.historyRecords = [];
@@ -868,6 +918,8 @@ export const {
   releaseHomePins,
   holdHomeSections,
   releaseHomeSections,
+  holdClosedCards,
+  releaseClosedCards,
   holdCardMoves,
   releaseCardMoves,
   endHeadStart,
@@ -915,6 +967,8 @@ export const {
   setHistoryRecords,
   setHistoryFailed,
   clearHistory,
+  setLastPay,
+  retryLastPay,
   setClosing,
   setLoadDay,
   setGuessFrom,

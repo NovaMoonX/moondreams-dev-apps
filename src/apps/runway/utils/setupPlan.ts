@@ -2,12 +2,12 @@ import { DEFAULT_PAY_LINE_NAME, PRIORITIES } from '@apps/runway/constants';
 import { DAY_MS, daysInUtcMonth } from '@apps/runway/engine/dates';
 import { buildComingDays } from '@apps/runway/engine/comingDays';
 import { ENVELOPE_ORDER_STEP } from '@apps/runway/engine/engineConstants';
-import { allocate } from '@apps/runway/engine/money';
 import { occurrences } from '@apps/runway/engine/schedule';
 import { rollForward } from '@apps/runway/lib/budgetDraft';
 import type { CreateIncomeInput } from '@apps/runway/store/actions/itemActions';
 import { computeLookahead } from '@apps/runway/store/selectors/lookaheadSelectors';
 import { computeDraftView } from '@apps/runway/store/selectors/runwaySelectors';
+import { getWeekSpend } from '@apps/runway/utils/homeCards';
 import {
   hasBankMoney,
   isPickReady,
@@ -576,11 +576,9 @@ export interface PaycheckPreview {
     cents: Cents;
     dueOn: DateOnly;
   }[];
-  /** What is left to spend each week of a monthly pay: Free to Spend and the Want envelopes over four. */
-  weeks: Cents[] | null;
+  /** About what a monthly pay leaves to spend each week: Free to Spend and the Want envelopes over the days to the next. */
+  weekCents: Cents | null;
 }
-
-const WEEKS = 4;
 
 /** The documents `commitStartDraft` would write for these drafts, opened. */
 const toPlanDocs = (drafts: SetupDrafts, today: DateOnly) => {
@@ -792,7 +790,6 @@ export function previewFirstPaycheck(
         !shortfalls.some((entry) => entry.pickId === row.pickId),
     )
     .map(({ pickId, name }) => ({ pickId, name }));
-  const weekKeys = Array.from({ length: WEEKS }, (_, index) => `${index}`);
   return {
     payOn: first.on,
     payCents: moneyCents,
@@ -821,13 +818,14 @@ export function previewFirstPaycheck(
           ]
         : [];
     }),
-    weeks:
+    weekCents:
       answers.payKind === 'monthly'
-        ? allocate(
-            freeToSpend.cents + wantSpending,
-            weekKeys.map(() => 1),
-            weekKeys,
-          )
+        ? getWeekSpend({
+            payOn: first.on,
+            nextOn: coming.find((day) => day.on > first.on)?.on ?? null,
+            freeCents: freeToSpend.cents,
+            wantCents: wantSpending,
+          })
         : null,
   };
 }

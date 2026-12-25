@@ -76,6 +76,12 @@ export function useRunwayUrlSource() {
     parseAsStringLiteral(MORE_ENTRIES),
   );
 
+  // Set for a screen opened from Settings, so Settings stays under it and Back returns there.
+  const [requestedUnder, setRequestedUnder] = useQueryState(
+    'underSettings',
+    parseAsBoolean,
+  );
+
   const [requestedView, setRequestedView] = useQueryState(
     'view',
     parseAsStringLiteral(RUNWAY_VIEWS),
@@ -438,12 +444,21 @@ export function useRunwayUrlSource() {
 
   const openMoreEntry = (entry: MoreEntry) =>
     setRequestedMore(entry, { history: 'replace' });
+  const openFromSettings = (entry: MoreEntry) => {
+    setRequestedUnder(true, { history: 'replace' });
+    setRequestedMore(entry, { history: 'replace' });
+  };
+  const backToSettings = () => {
+    setRequestedUnder(null, { history: 'replace' });
+    setRequestedMore('settings', { history: 'replace' });
+  };
   const openSettingsView = (settingsView: (typeof SETTINGS_VIEWS)[number]) =>
     setRequestedSettingsView(settingsView, { history: 'replace' });
   const closeSettingsView = () =>
     setRequestedSettingsView(null, { history: 'replace' });
   const closeMoreEntry = () => {
     setRequestedMore(null, { history: 'replace' });
+    setRequestedUnder(null, { history: 'replace' });
     setRequestedSettingsView(null, { history: 'replace' });
     setRequestedSpan(null, { history: 'replace' });
     setRequestedPage(null, { history: 'replace' });
@@ -580,6 +595,9 @@ export function useRunwayUrlSource() {
     openGroups,
     closeGroups,
     isRoutesOpen: requestedRoutes === true,
+    isUnderSettings: requestedUnder === true,
+    openFromSettings,
+    backToSettings,
     openRoutes,
     closeRoutes,
     spendPeriod,
@@ -644,6 +662,7 @@ export function useRunwayUrlState(): RunwayUrlState {
     isAllDueOpen: false,
     isGroupsOpen: false,
     isRoutesOpen: false,
+    isUnderSettings: false,
     logItem: null,
   };
 }

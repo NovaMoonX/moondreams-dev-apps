@@ -111,8 +111,7 @@
         {
           "say": "Three plain answers.",
           "tap": "It's not coming this time",
-          "planned": "Pay not here yet",
-          "issue": 1576
+          "screen": "HomeCardSheets"
         },
         {
           "say": "What is already covered, what needs money before the next pay, and where it could come from. Nothing is picked for you.",
@@ -1072,7 +1071,7 @@
       "id": "start-m",
       "name": "Start: paid monthly",
       "person": "Someone paid once a month",
-      "levels": ["plan", "track"],
+      "levels": ["plan"],
       "issue": 1586,
       "steps": [
         {
@@ -1096,9 +1095,14 @@
           "screen": "FirstPage"
         },
         {
-          "say": "The month, planned, and shown as four weeks so Runway helps between paydays.",
-          "tap": null,
+          "say": "The month, planned, with about what there is to spend each week, so Runway helps between paydays.",
+          "tap": "Looks good",
           "screen": "PaycheckPage"
+        },
+        {
+          "say": "Between paydays, This pay on Home says what there is to spend each week.",
+          "tap": null,
+          "screen": "HomeScreen"
         }
       ]
     },
