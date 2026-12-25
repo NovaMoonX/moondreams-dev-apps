@@ -1,5 +1,5 @@
 import type { ViewAnnotationRef } from '@maplibre/maplibre-react-native';
-import { createContext, type ReactNode, type RefObject, useCallback, useContext, useMemo } from 'react';
+import { createContext, type ReactNode, type RefObject, useCallback, useContext, useEffect, useMemo } from 'react';
 
 // Android draws each map pin into the map as a picture of its view (MLRNPointAnnotation in
 // @maplibre/maplibre-react-native 11), taken again only when the view's size changes. A photo that loads after that
@@ -18,6 +18,12 @@ export function PinRefreshProvider({ annotation, children }: { annotation: RefOb
     // Once now, and again a moment later, since an image can draw a frame after it reports loaded.
     requestAnimationFrame(() => annotation.current?.refresh());
     setTimeout(() => annotation.current?.refresh(), 300);
+  }, [annotation]);
+  // The first picture can also be taken before the pin's own views have drawn (in 0.1.4 your own pin showed as a plain
+  // circle with no initial), so each pin is pictured again once just after it appears.
+  useEffect(() => {
+    const again = setTimeout(() => annotation.current?.refresh(), 500);
+    return () => clearTimeout(again);
   }, [annotation]);
   const value = useMemo(() => refresh, [refresh]);
   return <PinRefreshContext.Provider value={value}>{children}</PinRefreshContext.Provider>;
