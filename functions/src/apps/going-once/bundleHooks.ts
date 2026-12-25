@@ -151,6 +151,7 @@ export const goingOnceBundleHooks: BundleHooks = {
         title: `New interest in ${newest.label}`,
         body: open,
         url: newest.url,
+        usefulForMs: MAX_ITEM_AGE_MS,
       };
     }
 
@@ -162,6 +163,7 @@ export const goingOnceBundleHooks: BundleHooks = {
         title: `${count} · ${more}`,
         body: open,
         url: getNewListUrl(newest.groupId),
+        usefulForMs: MAX_ITEM_AGE_MS,
       };
     }
 
@@ -174,6 +176,7 @@ export const goingOnceBundleHooks: BundleHooks = {
       title: `${count} in ${where}`,
       body: `${more} · Open Going Once to reply.`,
       url: YOUR_SALES_URL,
+      usefulForMs: MAX_ITEM_AGE_MS,
     };
   },
 };

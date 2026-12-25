@@ -16,7 +16,12 @@ import {
   DEAD_TOKEN_CODES,
   getDeadTokens,
   sendPushToUsers,
+  toPushTtlSeconds,
 } from '../../functions/src/notifications/sendPush.ts';
+import {
+  getReminderUsefulForMs,
+  isReminderStale,
+} from '../../functions/src/notifications/sendScheduledReminders.ts';
 
 const NOW = Date.UTC(2026, 9, 19, 12, 0);
 const DAY = 24 * 60 * 60 * 1000;
@@ -220,6 +225,7 @@ const pushed = async (
 ) => {
   const updates: { path: string; data: Record<string, unknown> }[] = [];
   const batches: string[][] = [];
+  const ttls: string[] = [];
   const firestore = {
     doc: (path: string) => ({
       get: async () => ({
@@ -237,8 +243,12 @@ const pushed = async (
     }),
   };
   const messaging = {
-    sendEachForMulticast: async (message: { tokens: string[] }) => {
+    sendEachForMulticast: async (message: {
+      tokens: string[];
+      webpush: { headers: { TTL: string } };
+    }) => {
       batches.push(message.tokens);
+      ttls.push(message.webpush.headers.TTL);
       return {
         responses: codes.map((code) =>
           code === null ? { success: true } : failure(code),
@@ -250,9 +260,14 @@ const pushed = async (
     firestore as never,
     messaging as never,
     [...new Set([...Object.keys(tokensByUid), ...Object.keys(legacyByUid)])],
-    { title: 't', body: 'b', url: 'https://apps.moondreams.dev/pinch' },
+    {
+      title: 't',
+      body: 'b',
+      url: 'https://apps.moondreams.dev/pinch',
+      usefulForMs: 90_500,
+    },
   );
-  return { count, sent: batches.at(-1) ?? [], updates };
+  return { count, sent: batches.at(-1) ?? [], updates, ttl: ttls.at(-1) };
 };
 const gone = 'messaging/registration-token-not-registered';
 const run = await pushed({ alex: ['a1', 'a2'], jamie: ['j1'] }, [
@@ -261,6 +276,46 @@ const run = await pushed({ alex: ['a1', 'a2'], jamie: ['j1'] }, [
   gone,
 ]);
 assert.equal(run.count, 3, 'it still reports the devices it addressed');
+assert.equal(
+  run.ttl,
+  '91',
+  'the push service is told how long to keep trying, in whole seconds rounded up',
+);
+assert.equal(toPushTtlSeconds(-5000), 1, 'never zero or less');
+assert.equal(
+  toPushTtlSeconds(90 * 24 * 60 * 60 * 1000),
+  2_419_200,
+  'at most the four weeks FCM allows',
+);
+
+// A reminder is dropped half an hour past its time, or sooner when it stops mattering sooner.
+const MINUTE = 60_000;
+const due = 1_000 * MINUTE;
+const isStaleAt = (usefulForMs: unknown, minutesLate: number) =>
+  isReminderStale(
+    { scheduledFor: due, usefulForMs },
+    due + minutesLate * MINUTE,
+  );
+assert.equal(isStaleAt(12 * 60 * MINUTE, 30), false);
+assert.equal(isStaleAt(12 * 60 * MINUTE, 31), true, 'an outage is not flushed');
+assert.equal(isStaleAt(10 * MINUTE, 10), false);
+assert.equal(isStaleAt(10 * MINUTE, 11), true, 'a timer is old news sooner');
+assert.equal(isStaleAt(undefined, 30), false, 'saved before the field');
+assert.equal(isStaleAt(undefined, 31), true);
+assert.equal(
+  getReminderUsefulForMs({ usefulForMs: 'soon' }),
+  12 * 60 * MINUTE,
+  'a malformed value reads as unset',
+);
+assert.equal(
+  getReminderUsefulForMs({ appId: 'nine-lives' }),
+  30 * 60 * MINUTE,
+  'a birthday saved before the field lasts through its day',
+);
+assert.equal(
+  getReminderUsefulForMs({ appId: 'constructor' }),
+  12 * 60 * MINUTE,
+);
 assert.deepEqual(
   run.sent,
   ['a1', 'a2', 'j1'],

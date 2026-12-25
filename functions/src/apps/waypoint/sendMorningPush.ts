@@ -24,6 +24,8 @@ if (getApps().length === 0) {
 const DAY_MS = 86_400_000;
 const STATE_PATH = 'apps/waypoint/pushState';
 const ITEM_LIMIT = 300;
+/** Sent at 8 AM about what is due that day, so it ends in the evening. */
+const MORNING_USEFUL_FOR_MS = 12 * 60 * 60 * 1000;
 const FORECAST_URL = 'https://api.open-meteo.com/v1/forecast';
 
 /** Takes the trip's morning inside a transaction, so overlapping runs send one: the stamp is written before the pushes, which makes a failed send a skipped morning rather than a doubled one. */
@@ -133,7 +135,7 @@ async function sendTripMorning(
       sendBudgetedPush(firestore, messaging, {
         appId: 'waypoint',
         uids: [person.uid],
-        content: { ...getMorningPush(person, trip.title, ready), url },
+        content: { ...getMorningPush(person, trip.title, ready), url, usefulForMs: MORNING_USEFUL_FOR_MS },
         zone: trip.timezone,
         now,
       }),
