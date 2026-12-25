@@ -1,0 +1,484 @@
+import assert from 'node:assert/strict';
+
+import { STANCES } from '@apps/runway/constants';
+import { DAY_MS } from '@apps/runway/engine/dates';
+import {
+  getPlanRoom,
+  getRoomAskCents,
+  getRoomFreeMonths,
+  selectRoomSavedAt,
+  type PlanRoomInput,
+} from '@apps/runway/store/selectors/planRoomSelectors';
+import { selectUsualMonthPlan } from '@apps/runway/store/selectors/usualMonthSelectors';
+import {
+  buildHomeCards,
+  type HomeCardsInput,
+} from '@apps/runway/utils/homeCards';
+import { getRoomWrites } from '@apps/runway/utils/roomWrites';
+import type { RootState } from '@/store';
+import type {
+  PlanItemDoc,
+  OpenVersion,
+  Priority,
+  Schedule,
+  Stance,
+} from '@apps/runway/types';
+
+const TODAY = Date.UTC(2026, 11, 25);
+const PLANS = 400;
+
+// Seeded, so a failing plan can be run again.
+let seed = 7;
+const random = () => {
+  seed = (seed * 48271) % 2147483647;
+  return seed / 2147483647;
+};
+const int = (max: number) => Math.floor(random() * max);
+const oneOf = <T>(list: readonly T[]) => list[int(list.length)];
+const many = <T>(count: number, make: (index: number) => T) =>
+  Array.from({ length: count }, (_, index) => make(index));
+
+const toItem = (
+  id: string,
+  kind: string,
+  parentId: string | null = null,
+): PlanItemDoc =>
+  ({
+    id,
+    kind,
+    parentId,
+    createdAt: 0,
+    endedAt: null,
+    archivedAt: null,
+    heldReleasedOn: null,
+    becameItemId: null,
+  }) as unknown as PlanItemDoc;
+
+const toVersion = (
+  itemId: string,
+  kind: string,
+  payload: object,
+  effectiveFrom = TODAY - 60 * DAY_MS,
+  createdAt = 0,
+): OpenVersion =>
+  ({
+    id: `${itemId}-${effectiveFrom}-${createdAt}`,
+    itemId,
+    kind,
+    createdAt,
+    effectiveFrom,
+    effectiveUntil: null,
+    changeId: 'made',
+    payload,
+  }) as unknown as OpenVersion;
+
+const schedule = (kind: Schedule['kind']): Schedule => ({
+  kind,
+  anchor: TODAY + int(40) * DAY_MS,
+  monthDays:
+    kind === 'twiceMonthly' ? [1, 15] : kind === 'monthly' ? [1 + int(28)] : [],
+  intervalMonths: null,
+});
+
+const range = (base: number) => {
+  const low = 100 + int(base);
+  return {
+    lowCents: low,
+    highCents: random() < 0.3 ? low + int(base) : low,
+  };
+};
+
+const anyPriority = () => oneOf<Priority>(['must', 'should', 'want']);
+const never = { onDate: null, afterCount: null };
+
+const makeFunding = () => {
+  const roll = random();
+  if (roll < 0.55) {
+    return {
+      amount: { kind: 'exact', cents: int(30_000) },
+      cadence: { kind: 'everyIncomeDay' },
+    };
+  }
+  if (roll < 0.75) {
+    return {
+      amount: { kind: 'exact', cents: int(40_000) },
+      cadence: {
+        kind: 'calendar',
+        period: oneOf(['weekly', 'monthly', 'every2Weeks', 'yearly']),
+        startsOn: null,
+      },
+    };
+  }
+  if (roll < 0.85) {
+    return {
+      amount: { kind: 'rest' },
+      cadence: { kind: 'everyIncomeDay' },
+    };
+  }
+  return {
+    amount: { kind: 'exact', cents: 0 },
+    cadence: { kind: 'none' },
+  };
+};
+
+const makeExtras = () =>
+  random() < 0.2
+    ? [
+        {
+          tier: oneOf<Priority>(['should', 'want']),
+          cents: 100 + int(5_000),
+          orderIndex: 9,
+        },
+      ]
+    : null;
+
+const makePlan = () => {
+  const items: PlanItemDoc[] = [];
+  const versions: OpenVersion[] = [];
+  const add = (
+    id: string,
+    kind: string,
+    payload: object,
+    parentId: string | null = null,
+  ) => {
+    items.push(toItem(id, kind, parentId));
+    versions.push(toVersion(id, kind, payload));
+  };
+  const hasNoPay = random() < 0.03;
+  if (!hasNoPay) {
+    add('source', 'source', { name: 'Job', pairings: [] });
+    many(1 + int(2), (index) =>
+      add(
+        `pay${index}`,
+        'payLine',
+        {
+          name: 'Pay',
+          schedule: schedule(
+            index === 0
+              ? oneOf(['everyOtherWeek', 'monthly', 'weekly', 'twiceMonthly'])
+              : oneOf(['once', 'monthly']),
+          ),
+          amount: range(250_000),
+          ending: never,
+          stanceOverride: null,
+          accountId: null,
+          pairings: [],
+          isKeptFree: null,
+          hourly:
+            random() < 0.2
+              ? {
+                  rateCents: 2_000,
+                  minutesLow: 1_200,
+                  minutesHigh: 2_400,
+                  keepPercent: 80,
+                }
+              : null,
+        },
+        'source',
+      ),
+    );
+  }
+  many(int(6), (index) =>
+    add(`bill${index}`, 'bill', {
+      name: `Bill ${index}`,
+      emoji: null,
+      priority: anyPriority(),
+      orderIndex: index,
+      amount: range(60_000),
+      timing: {
+        kind: 'date',
+        schedule: schedule(
+          oneOf(['monthly', 'monthly', 'weekly', 'everyOtherWeek', 'once']),
+        ),
+      },
+      ending: never,
+      fundedBy: { kind: 'suggested' },
+      stanceOverride: random() < 0.15 ? oneOf(STANCES) : null,
+      groupId: null,
+    }),
+  );
+  // A price change ahead, so a pause has more than one stretch to write.
+  versions
+    .filter((version) => version.kind === 'bill' && random() < 0.2)
+    .forEach((version) =>
+      versions.push(
+        toVersion(
+          version.itemId,
+          'bill',
+          { ...version.payload, amount: range(60_000) },
+          TODAY + (1 + int(90)) * DAY_MS,
+          1,
+        ),
+      ),
+    );
+  many(int(5), (index) =>
+    add(`envelope${index}`, 'envelope', {
+      name: `Envelope ${index}`,
+      emoji: null,
+      priority: anyPriority(),
+      orderIndex: index,
+      funding: makeFunding(),
+      maxCents: random() < 0.15 ? 5_000 : null,
+      refillBelow: null,
+      groupId: null,
+      spillTo: [],
+      extras: makeExtras(),
+    }),
+  );
+  many(int(4), (index) =>
+    add(`goal${index}`, 'goal', {
+      name: `Goal ${index}`,
+      emoji: null,
+      priority: anyPriority(),
+      orderIndex: index,
+      targetCents: 10_000 + int(500_000),
+      targetDate: random() < 0.5 ? TODAY + (20 + int(300)) * DAY_MS : null,
+      funding: makeFunding(),
+      state: random() < 0.15 ? 'paused' : 'active',
+      groupId: null,
+      extras: makeExtras(),
+    }),
+  );
+  return { items, versions };
+};
+
+const toInput = (
+  items: PlanItemDoc[],
+  versions: OpenVersion[],
+  rest: Pick<
+    PlanRoomInput,
+    'stance' | 'horizonMonthCents' | 'eventGoalIds' | 'assignedByItem'
+  >,
+): PlanRoomInput => ({
+  ...rest,
+  usual: selectUsualMonthPlan.resultFunc(items, versions, TODAY),
+  notBegun: new Set(),
+  waitingIds: new Set(),
+  versions,
+  today: TODAY,
+});
+
+/** The versions after a save, as the listener would hand them back. */
+const save = (
+  versions: OpenVersion[],
+  picks: { id: string; kind: 'bill' | 'envelope' | 'goal' }[],
+) => [
+  ...versions,
+  ...getRoomWrites(versions, picks, TODAY).flatMap(
+    ({ itemId, kind, stretches }) =>
+      stretches.map((stretch) => ({
+        ...toVersion(
+          itemId,
+          kind,
+          stretch.payload,
+          stretch.effectiveFrom,
+          1_000,
+        ),
+        effectiveUntil: stretch.effectiveUntil,
+      })),
+  ),
+];
+
+const totals = { over: 0, options: 0, saves: 0, varied: 0, hourly: 0 };
+
+many(PLANS, (planIndex) => {
+  const { items, versions } = makePlan();
+  const rest = {
+    stance: oneOf<Stance>(STANCES),
+    horizonMonthCents: random() < 0.3 ? int(20_000) : 0,
+    eventGoalIds: new Set(random() < 0.2 ? ['goal0'] : []),
+    assignedByItem: Object.fromEntries(
+      items.map(({ id }) => [id, random() < 0.3 ? int(8_000) : 0]),
+    ),
+  };
+  const input = toInput(items, versions, rest);
+  const room = getPlanRoom(input);
+  const label = `plan ${planIndex}`;
+  totals.over += room.isOver ? 1 : 0;
+  totals.varied += input.usual.bills.some(
+    ({ version }) =>
+      version.payload.amount.lowCents !== version.payload.amount.highCents,
+  )
+    ? 1
+    : 0;
+  totals.hourly += versions.some(
+    (version) => version.kind === 'payLine' && version.payload.hourly !== null,
+  )
+    ? 1
+    : 0;
+  assert.equal(
+    room.isOver,
+    room.payCents !== null && room.askCents - room.payCents >= 100,
+    label,
+  );
+
+  const mustIds = new Set(
+    versions.flatMap((version) =>
+      'priority' in version.payload && version.payload.priority === 'must'
+        ? [version.itemId]
+        : [],
+    ),
+  );
+  room.options.forEach((option) => {
+    assert.ok(!mustIds.has(option.id), `${label}: a Must is offered`);
+    assert.ok(
+      !(option.kind === 'goal' && rest.eventGoalIds.has(option.id)),
+      `${label}: an event goal is offered`,
+    );
+    assert.ok(option.step === 'want' || option.kind === 'goal', label);
+  });
+
+  const check = (picks: typeof room.options) => {
+    if (picks.length === 0) return;
+    const ids = new Set(picks.map(({ id }) => id));
+    const after = getPlanRoom(toInput(items, save(versions, picks), rest));
+    assert.equal(
+      after.askCents,
+      getRoomAskCents(input, ids),
+      `${label}: the page and the saved plan differ for ${[...ids]}`,
+    );
+    assert.equal(after.payCents, room.payCents, `${label}: pay changed`);
+    getRoomWrites(versions, picks, TODAY).forEach(({ itemId }) =>
+      assert.ok(!mustIds.has(itemId), `${label}: a Must is written`),
+    );
+    totals.saves += 1;
+  };
+  room.options.forEach((option) => {
+    totals.options += 1;
+    const after = getPlanRoom(toInput(items, save(versions, [option]), rest));
+    assert.equal(
+      room.askCents - after.askCents,
+      option.freesCents,
+      `${label}: ${option.id} does not free what it says`,
+    );
+  });
+  check(room.options.filter(() => random() < 0.5));
+  check(room.options);
+});
+
+assert.ok(totals.over > 50 && totals.over < PLANS, `over ${totals.over}`);
+assert.ok(totals.options > 300, `options ${totals.options}`);
+assert.ok(totals.varied > 50 && totals.hourly > 30, 'kinds of pay and bill');
+
+// Pay with no monthly figure says nothing.
+const noFigure = getPlanRoom(
+  toInput(
+    [toItem('source', 'source'), toItem('pay', 'payLine', 'source')],
+    [
+      toVersion('source', 'source', { name: 'Job', pairings: [] }),
+      toVersion('pay', 'payLine', {
+        name: 'Tips',
+        schedule: schedule('irregular' as Schedule['kind']),
+        amount: { lowCents: 1, highCents: 1 },
+        ending: never,
+        pairings: [],
+      }),
+    ],
+    {
+      stance: 'conservative',
+      horizonMonthCents: 500_000,
+      eventGoalIds: new Set(),
+      assignedByItem: {},
+    },
+  ),
+);
+assert.equal(noFigure.isOver, false);
+assert.equal(noFigure.payCents, null);
+
+assert.equal(getRoomFreeMonths(10_000, 1_000, 200_000), 10);
+assert.equal(getRoomFreeMonths(2_000, 1_000, 200_000), null);
+assert.equal(getRoomFreeMonths(900_000, 30_000, 200_000), null);
+assert.equal(getRoomFreeMonths(null, 1_000, 200_000), null);
+
+const savedAt = (ids: [string, number][]) =>
+  selectRoomSavedAt({
+    runway: {
+      versions: ids.map(([changeId, createdAt]) => ({ changeId, createdAt })),
+    },
+  } as unknown as RootState);
+assert.equal(savedAt([['made', 1]]), null);
+assert.equal(savedAt([['room_a', 2]]), 2);
+assert.equal(
+  savedAt([
+    ['room_a', 2],
+    ['roomUndo_b', 3],
+  ]),
+  null,
+);
+
+const NOTHING: HomeCardsInput = {
+  today: TODAY,
+  isHidden: false,
+  level: 'plan',
+  freeCents: 0,
+  hasConfirmedPay: true,
+  openPays: [],
+  skippedPays: [],
+  reconnects: [],
+  notShared: [],
+  problems: [],
+  billShorts: [],
+  hasSpare: false,
+  horizonShort: [],
+  undated: [],
+  incomeEndsOn: null,
+  notices: [],
+  dueBills: [],
+  dueCosts: [],
+  autoChecks: [],
+  subscriptionTasks: [],
+  dueCards: [],
+  halfPay: null,
+  comingUp: [],
+  payMoves: null,
+  cardMoves: [],
+  emailConfirm: null,
+  overdueEmails: 0,
+  toPlace: 0,
+  placeable: 0,
+  purchasesSince: [],
+  doneForYou: null,
+  isMainAccountAsked: false,
+  isPaySplit: false,
+  unheldIds: [],
+  ruleIds: [],
+  draftKind: null,
+  isPrioritiesAsked: false,
+  horizonNudge: null,
+  isTrackInvited: false,
+  isBankBackedNew: false,
+  isSettingsMovedNew: false,
+  skippedPicks: [],
+  roomGapCents: 0,
+  roomSavedAt: null,
+  closedIds: [],
+};
+const cardsOf = (extra: Partial<HomeCardsInput>) =>
+  buildHomeCards({ ...NOTHING, ...extra }).cards;
+
+assert.deepEqual(cardsOf({}), []);
+const [over] = cardsOf({ roomGapCents: 46_000, roomSavedAt: 5 });
+assert.equal(over.kind, 'planRoom');
+assert.equal(over.need, 'act');
+assert.match(over.title, /\$460/);
+assert.deepEqual(over.closeIds, []);
+assert.deepEqual(
+  cardsOf({
+    roomGapCents: 46_000,
+    skippedPays: [{ dayKey: 'd', on: TODAY - DAY_MS, shortCents: 100 }],
+  }).map(({ kind }) => kind),
+  ['paySkipped', 'planRoom'],
+);
+const hidden = cardsOf({ isHidden: true, roomGapCents: 46_000 });
+assert.equal(hidden.length, 1);
+assert.doesNotMatch(JSON.stringify(hidden[0]), /460|46000|more a month/);
+assert.deepEqual(hidden[0].action, { door: 'findRoom' });
+const [fits] = cardsOf({ roomSavedAt: 5 });
+assert.equal(fits.kind, 'roomFits');
+assert.deepEqual(fits.closeIds, ['roomFits:5']);
+assert.deepEqual(cardsOf({ roomSavedAt: 5, closedIds: ['roomFits:5'] }), []);
+assert.equal(cardsOf({ roomSavedAt: 9, closedIds: ['roomFits:5'] }).length, 1);
+
+console.log(
+  `runway plan room: ${PLANS} plans, ${totals.over} over, ${totals.options} options and ${totals.saves} saves agree to the cent`,
+);

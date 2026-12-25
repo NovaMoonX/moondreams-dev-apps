@@ -17,6 +17,7 @@ import {
   LINK_WORDS,
   MAIN_NUDGE_WORDS,
   NEEDS_LOOK_WORDS,
+  PLAN_ROOM_WORDS,
   PRIORITIES_NUDGE_WORDS,
   DRAFT_PICK_UP_WORDS,
   BANK_BACKED_WORDS,
@@ -88,6 +89,7 @@ export type HomeCardAction =
   | { door: 'needsHome' }
   | { door: 'place' }
   | { door: 'fixes' }
+  | { door: 'findRoom' }
   | { door: 'freeToSpend' }
   | {
       door: 'cover';
@@ -246,6 +248,10 @@ export interface HomeCardsInput {
   isBankBackedNew: boolean;
   isSettingsMovedNew: boolean;
   skippedPicks: HomeCardPick[];
+  /** What a usual month asks over the pay that repeats; 0 when it fits or no pay figure says. */
+  roomGapCents: number;
+  /** When a room-making save that was not undone happened; null without one. */
+  roomSavedAt: number | null;
   closedIds: string[];
 }
 
@@ -1162,11 +1168,13 @@ const toWarningCards = (input: HomeCardsInput): HomeCard[] => {
   const overCents = Math.max(0, -(input.freeCents ?? 0));
   const isFixable = rows.length + input.horizonShort.length > 0;
   const isDueShort = getDueShorts(input).length > 0;
+  const isOverPay = input.roomGapCents > 0;
   const isGivingAway =
-    input.isHidden && (isFixable || overCents > 0 || isDueShort);
+    input.isHidden && (isFixable || overCents > 0 || isDueShort || isOverPay);
   const getHiddenDoor = () => {
     if (isFixable) return 'fixes' as const;
-    return overCents > 0 ? ('freeToSpend' as const) : ('billsDue' as const);
+    if (overCents > 0) return 'freeToSpend' as const;
+    return isDueShort ? ('billsDue' as const) : ('findRoom' as const);
   };
   const base = {
     need: 'act',
@@ -1231,8 +1239,24 @@ const toWarningCards = (input: HomeCardsInput): HomeCard[] => {
       action: { door: 'horizonShort', itemId: short.itemId },
     }),
   );
+  const room: HomeCard[] = isOverPay
+    ? [
+        toCard({
+          ...base,
+          id: 'planRoom',
+          kind: 'planRoom',
+          rank: 38,
+          eyebrow: PLAN_ROOM_WORDS.cardEyebrow,
+          title: PLAN_ROOM_WORDS.cardTitle(
+            formatCentsShort(input.roomGapCents),
+          ),
+          line: PLAN_ROOM_WORDS.cardLine,
+          action: { door: 'findRoom' },
+        }),
+      ]
+    : [];
   const [first] = rows;
-  if (!first) return [...over, ...horizon];
+  if (!first) return [...over, ...room, ...horizon];
   const nextPay = input.openPays.find((pay) => pay.on >= input.today);
   const nextShorts = shorts.filter(
     (short) => short.firstDayKey === nextPay?.dayKey,
@@ -1289,7 +1313,7 @@ const toWarningCards = (input: HomeCardsInput): HomeCard[] => {
         : { door: 'fixes' },
     otherAction: covered ? { door: 'fixes' } : null,
   });
-  return [...over, fix, ...horizon];
+  return [...over, fix, ...room, ...horizon];
 };
 
 const toKnowCards = (input: HomeCardsInput): HomeCard[] => {
@@ -1448,6 +1472,17 @@ const toKnowCards = (input: HomeCardsInput): HomeCard[] => {
       title: HOME_CARD_WORDS.trackTitle,
       line: HOME_CARD_WORDS.trackLine,
       action: { door: 'trackInvite' },
+    }),
+    ...know({
+      isShown: input.roomSavedAt !== null && input.roomGapCents === 0,
+      id: `roomFits:${input.roomSavedAt}`,
+      kind: 'roomFits',
+      rank: 112,
+      icon: 'done',
+      eyebrow: PLAN_ROOM_WORDS.fitsEyebrow,
+      title: PLAN_ROOM_WORDS.fitsTitle,
+      line: PLAN_ROOM_WORDS.fitsLine,
+      action: { door: 'findRoom' },
     }),
     ...know({
       isShown: input.isBankBackedNew,
