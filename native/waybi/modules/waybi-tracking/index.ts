@@ -97,6 +97,23 @@ interface NativeTracking {
   requestNotificationPermission?(): Promise<IosAnswer>;
   /** Android only: the phone-wide Location switch, which turns location off whatever the app's permission says. */
   isLocationEnabled?(): boolean;
+  /** Android only: what Android reports at the bottom of the screen, in dp (`getBottomBars`). */
+  getBottomBars?(): BottomBars | null;
+}
+
+/** What Android reports at the bottom of the screen, in dp: the readings that tell a short reported bar apart. */
+export interface BottomBars {
+  navigationBars: number;
+  navigationBarsIgnoringVisibility: number;
+  tappableElement: number;
+  mandatorySystemGestures: number;
+  systemBars: number;
+  /** 0 three buttons, 1 two buttons, 2 gestures, -1 not reported. */
+  navigationMode: number;
+  windowHeight: number;
+  displayHeight: number;
+  density: number;
+  fontScale: number;
 }
 
 type IosAnswer = 'notDetermined' | 'denied' | 'authorized';
@@ -112,6 +129,9 @@ const native = requireOptionalNativeModule<NativeTracking>('WaybiTracking');
 
 /** False where the native side isn't built in (a build without the module, or the web). */
 export const isTrackingAvailable = native != null;
+
+/** Android: the bottom bars as Android reports them; null on iOS, before there's a window, or in a build without them. */
+export const readBottomBars = (): BottomBars | null => native?.getBottomBars?.() ?? null;
 
 function need(): NativeTracking {
   if (!native)
