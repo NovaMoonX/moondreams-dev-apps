@@ -8158,6 +8158,10 @@ export const ASK_WORDS = {
   wifi: 'It’s a big download, so use Wi-Fi if you can.',
   savingData:
     'This device is saving data or on a mobile connection. Wait for Wi-Fi if you can.',
+  downloading: 'Downloading…',
+  downloadingOf: (done: number, total: number) =>
+    `Downloading… ${done} of ${total} MB`,
+  cancel: 'Cancel',
   retry: 'Try again',
   downloadProblem: {
     download: 'The download didn’t finish. Check your connection.',

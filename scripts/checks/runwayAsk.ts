@@ -6,6 +6,8 @@ import path from 'node:path';
 
 import { readAskedAmount } from '../../src/apps/runway/ask/amount.ts';
 import {
+  listCostNames,
+  listLineNames,
   listPayCovers,
   listProblems,
   toAskAccount,
@@ -886,6 +888,113 @@ PHRASINGS.forEach(([question, topicId]) => {
   assert.equal(found?.topicId, topicId, question);
 });
 assert.ok(PHRASINGS.length >= 36);
+
+// A picked choice is read by the topic that offered it: an id that is not the one it would pick itself.
+(
+  [
+    ['billsNext', 'b4', /^Car insurance,/],
+    ['billCovered', 'b4', /^Car insurance,/],
+    ['envelope', 'e2', /^Dining out/],
+    ['goal', 'g2', /^Emergency fund/],
+    ['cardsOwe', 'c2', /Savor/],
+    ['cardsNext', 'c1', /^Venture X/],
+    ['cardCovered', 'c2', /Savor/],
+    ['accounts', 'a2', /^Savings jar/],
+  ] as const
+).forEach(([id, itemId, expected]) => {
+  says(id, FACTS, expected, { itemId });
+});
+
+// Two costs of one event on a pay stay two lines, by the day page's names and by the next pay's.
+const costLines = [
+  {
+    itemId: 'h1',
+    costId: 'f',
+    cents: 50000,
+    name: 'Trip',
+    costName: 'Flights',
+  },
+  { itemId: 'h1', costId: 'h', cents: 40000, name: 'Trip', costName: 'Hotel' },
+];
+const costEvent = {
+  item: { id: 'h1' },
+  version: {
+    payload: {
+      costs: [
+        { id: 'f', name: 'Flights' },
+        { id: 'h', name: 'Hotel' },
+      ],
+    },
+  },
+};
+[
+  listLineNames(costLines as unknown as Parameters<typeof listLineNames>[0]),
+  [{ id: 'h1', name: 'Trip' }, ...listCostNames([costEvent])],
+].forEach((coverNames) =>
+  assert.deepEqual(listPayCovers(costLines, coverNames), [
+    { name: 'Flights', cents: 50000 },
+    { name: 'Hotel', cents: 40000 },
+  ]),
+);
+
+// While amounts are hidden, a door or a choice says nothing about how things stand.
+const HEALTHY: AskFacts = {
+  ...ON_PAYDAY,
+  freeCents: 100000,
+  isLate: false,
+  problems: [],
+  needsHomeCount: 0,
+  drawnNames: [],
+  bills: FACTS.bills.map((entry) => ({
+    ...entry,
+    shortCents: 0,
+    isOverdue: false,
+  })),
+  envelopes: FACTS.envelopes.map((entry) => ({ ...entry, cents: 5000 })),
+  cards: FACTS.cards.map((entry) => ({
+    ...entry,
+    owedCents: 0,
+    isDueSoon: false,
+    isPastDue: false,
+  })),
+  day: ON_PAYDAY.day && { ...ON_PAYDAY.day, parts: [] },
+};
+const IN_TROUBLE: AskFacts = {
+  ...ON_PAYDAY,
+  freeCents: -4000,
+  isLate: true,
+  bills: FACTS.bills.map((entry) => ({
+    ...entry,
+    shortCents: 100,
+    isOverdue: true,
+  })),
+  envelopes: FACTS.envelopes.map((entry) => ({ ...entry, cents: -100 })),
+  cards: FACTS.cards.map((entry) => ({ ...entry, owedCents: 100 })),
+};
+const onOneOwing: AskFacts = {
+  ...IN_TROUBLE,
+  cards: IN_TROUBLE.cards.map((entry, index) => ({
+    ...entry,
+    owedCents: index === 0 ? 100 : 0,
+  })),
+};
+ASK_TOPICS.forEach((topic) => {
+  const getOffered = (facts: AskFacts) => {
+    const answer = topic.answer(facts, NO_PARAMS);
+    return {
+      door: answer?.door?.label ?? null,
+      choices: picks(answer),
+    };
+  };
+  [IN_TROUBLE, onOneOwing].forEach((troubled) =>
+    assert.deepEqual(
+      getOffered(troubled),
+      getOffered(HEALTHY),
+      `hidden ${topic.id}`,
+    ),
+  );
+});
+assert.deepEqual(picks(ask('cardCovered', HEALTHY)), ['Venture X', 'Savor']);
 
 if (process.argv.includes('--samples')) {
   [

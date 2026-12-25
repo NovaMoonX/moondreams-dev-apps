@@ -45,6 +45,7 @@ import { countNeedsHome } from '@apps/runway/utils/homeCards';
 import { isAnythingLate } from '@apps/runway/utils/lookaheadText';
 
 import {
+  listCostNames,
   listPayCovers,
   toAskAccount,
   toAskBill,
@@ -156,6 +157,7 @@ export function useAskFacts(): AskFactsResult {
       id: item.id,
       name: payload.name,
     })),
+    ...listCostNames(selectedHorizon),
   ];
   // The next pay is read as its own page lists it.
   const getCovers = (

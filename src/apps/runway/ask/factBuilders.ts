@@ -2,13 +2,20 @@ import { getFreeToSpendFigure } from '@apps/runway/engine/balances';
 import { getMinimumDue } from '@apps/runway/engine/cards';
 import type { Lookahead } from '@apps/runway/engine/lookahead';
 import type { BillPayment } from '@apps/runway/engine/demands';
+import { getLineTitle } from '@apps/runway/engine/differences';
 import { isSavingFor, type Pace } from '@apps/runway/engine/pace';
+import { getCostNameKey } from '@apps/runway/engine/parts';
 import {
   getCardPendingCents,
   getCardToPayCents,
   toPostedByCard,
 } from '@apps/runway/store/selectors/cardPendingSelectors';
-import type { GoalSealed, OpenAccount, OpenCard } from '@apps/runway/types';
+import type {
+  GoalSealed,
+  OpenAccount,
+  OpenCard,
+  RecordLine,
+} from '@apps/runway/types';
 import { getAccountFreshness } from '@apps/runway/utils/bankFreshness';
 import {
   describeCardsOwed,
@@ -149,20 +156,54 @@ export const toAskAccount = (
   freshness: getAccountFreshness(account, bank, isNotShared, now).text,
 });
 
-/** What a pay sets aside, one line a thing in the order first met; money that only pays Free to Spend back is left out. */
+const toCoverKey = (line: { itemId: string; costId?: string | null }) =>
+  line.costId ? getCostNameKey(line.itemId, line.costId) : line.itemId;
+
+/** The names a day's own page gives its lines, one for each cost of an event. */
+export const listLineNames = (lines: readonly RecordLine[]) =>
+  lines.map((line) => ({
+    id: toCoverKey(line),
+    name: getLineTitle(line) || 'Bill',
+  }));
+
+/** The names of each event's costs, for lines that have no record yet. */
+export const listCostNames = (
+  events: readonly {
+    item: { id: string };
+    version: { payload: { costs: readonly { id: string; name: string }[] } };
+  }[],
+) =>
+  events.flatMap(({ item, version }) =>
+    version.payload.costs.map((cost) => ({
+      id: getCostNameKey(item.id, cost.id),
+      name: cost.name,
+    })),
+  );
+
+/** What a pay sets aside, one line a thing or event cost in the order first met; money that only pays Free to Spend back is left out. */
 export const listPayCovers = (
-  lines: readonly { itemId: string; cents: number; repaysFree?: boolean }[],
+  lines: readonly {
+    itemId: string;
+    costId?: string | null;
+    cents: number;
+    repaysFree?: boolean;
+  }[],
   named: readonly { id: string; name: string }[],
 ) => {
   const totals = lines
     .filter((line) => line.cents > 0 && !line.repaysFree)
-    .reduce<Map<string, number>>(
-      (sums, line) =>
-        sums.set(line.itemId, (sums.get(line.itemId) ?? 0) + line.cents),
-      new Map(),
-    );
-  return [...totals].flatMap(([itemId, cents]) => {
-    const item = named.find((entry) => entry.id === itemId);
+    .reduce<Map<string, { itemId: string; cents: number }>>((sums, line) => {
+      const key = toCoverKey(line);
+      return sums.set(key, {
+        itemId: line.itemId,
+        cents: (sums.get(key)?.cents ?? 0) + line.cents,
+      });
+    }, new Map());
+  return [...totals].flatMap(([key, { itemId, cents }]) => {
+    // A cost with no name of its own goes by its event's.
+    const item =
+      named.find((entry) => entry.id === key && entry.name !== '') ??
+      named.find((entry) => entry.id === itemId);
     return item ? [{ name: item.name, cents }] : [];
   });
 };

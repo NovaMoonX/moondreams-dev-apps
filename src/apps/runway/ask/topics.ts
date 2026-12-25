@@ -92,7 +92,7 @@ const pickOne = (
       (entry, index, all) =>
         all.findIndex((other) => other.id === entry.id) === index,
     )
-    .slice(0, PICKED)
+    .slice(0, kind === 'card' ? entries.length : PICKED)
     .map(({ id, name }) => ({ itemId: id, label: name })),
 });
 
@@ -298,7 +298,7 @@ const describePart = (facts: AskFacts, params: AskParams) => {
   if (!facts.day) return null;
   const part = findPart(facts, params.itemId);
   if (!part)
-    return say('No bill is only part funded by this pay.', null, 'part');
+    return say('No bill is only part funded by this pay.', DOORS.bills);
   const left = part.totalCents - part.setAsideCents - part.cents;
   const getThis = () => {
     if (left <= 0)
@@ -363,6 +363,7 @@ const describeDueList = (lead: string, bills: readonly AskBill[]) =>
 const describeNextBill = (facts: AskFacts, params: AskParams): AskAnswer => {
   if (facts.bills.length === 0) return noBills();
   if (isUnpicked(params)) return pickOne('bill', facts.bills);
+  if (params.itemId !== null) return describeCovered(facts, params);
   const next = unpaid(facts).find((bill) => !bill.isOverdue);
   return next
     ? say(describeBill(next), DOORS.bills)
@@ -416,7 +417,7 @@ const describeCovered = (facts: AskFacts, params: AskParams): AskAnswer => {
 const describeOverdue = (facts: AskFacts): AskAnswer => {
   if (facts.bills.length === 0) return noBills();
   const late = unpaid(facts).filter((bill) => bill.isOverdue);
-  if (late.length === 0) return say('Nothing is overdue.', DOORS.bills);
+  if (late.length === 0) return say('Nothing is overdue.', DOORS.home);
   const names = listed(late, (bill) => `${bill.name} (due ${day(bill.dueOn)})`);
   return say(`Overdue and not marked paid: ${names}.`, DOORS.home);
 };
@@ -547,13 +548,10 @@ const describeCardsNext = (facts: AskFacts, params: AskParams): AskAnswer => {
 const describeCardCovered = (facts: AskFacts, params: AskParams): AskAnswer => {
   if (facts.cards.length === 0) return noCards();
   const own = facts.cards.find((entry) => entry.id === params.itemId);
-  const owing = facts.cards.filter((entry) => entry.owedCents > 0);
-  if (isUnpicked(params) || (!own && owing.length > 1))
-    return pickOne(
-      'card',
-      owing.length > 1 && !params.isNameUnclear ? owing : facts.cards,
-    );
-  const card = own ?? owing[0] ?? facts.cards[0];
+  // Never by what is owed: hidden amounts would still show it in who is offered.
+  if (isUnpicked(params) || (!own && facts.cards.length > 1))
+    return pickOne('card', facts.cards);
+  const card = own ?? facts.cards[0];
   if (card.owedCents === 0)
     return say(`Nothing is waiting to be paid on ${card.name}.`, DOORS.cards);
   if (facts.freeCents !== null && facts.freeCents < 0)
@@ -609,18 +607,19 @@ const describeFresh = (facts: AskFacts): AskAnswer => {
 
 const describeShort = (facts: AskFacts): AskAnswer => {
   const { problems, freeCents } = facts;
+  // One door whatever the answer, so it says nothing while amounts are hidden.
   if (freeCents !== null && freeCents < 0)
-    return say(`You're over-assigned by ${money(-freeCents)}.`, DOORS.free);
+    return say(`You're over-assigned by ${money(-freeCents)}.`, DOORS.home);
   if (problems === null)
     return say("I'm still working that out.", DOORS.home, 'forecast');
   const [first, ...rest] = problems;
   if (!first) {
-    if (freeCents === null) return unknownFree();
+    if (freeCents === null) return { ...unknownFree(), door: DOORS.home };
     return say(
       facts.isLate
         ? 'Nothing is short in the plan, but a bill is still late.'
         : 'Nothing is short in the plan right now.',
-      DOORS.days,
+      DOORS.home,
     );
   }
   const getLead = () => {
@@ -638,7 +637,7 @@ const describeShort = (facts: AskFacts): AskAnswer => {
 const describeNeedsHome = (facts: AskFacts): AskAnswer => {
   const count = facts.needsHomeCount;
   return count === 0
-    ? say('Nothing is waiting for a home.', DOORS.home)
+    ? say('Nothing is waiting for a home.', DOORS.needsHome)
     : say(
         `${plural(count, 'thing is', 'things are')} waiting in Needs a home.`,
         DOORS.needsHome,

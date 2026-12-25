@@ -12,7 +12,7 @@ import {
 } from '@apps/runway/store/selectors/runwaySelectors';
 import { isLightWant } from '@apps/runway/utils/setAmounts';
 
-import { listPayCovers } from './factBuilders';
+import { listLineNames, listPayCovers } from './factBuilders';
 import type { AskDay } from './types';
 
 /** The coming income day Ask was opened from; null for a confirmed day or none. */
@@ -29,10 +29,7 @@ export function useAskDay(dayKey: string | null): AskDay | null {
 
   const { day, draft } = view;
   const lines = toRecordLines(draft, view.items);
-  const named = lines.map((line) => ({
-    id: line.itemId,
-    name: getLineTitle(line) || 'Bill',
-  }));
+  const named = listLineNames(lines);
   const nextDayOn = comingDays.find((coming) => coming.on > day.on)?.on ?? null;
   const held = {
     billLineIds: new Set(
@@ -48,7 +45,7 @@ export function useAskDay(dayKey: string | null): AskDay | null {
     on: day.on,
     covers: listPayCovers(draft.lines, named),
     parts: draft.lines
-      .flatMap((line) =>
+      .flatMap((line, at) =>
         line.bill === null ||
         line.repaysFree ||
         line.cents <= 0 ||
@@ -57,9 +54,7 @@ export function useAskDay(dayKey: string | null): AskDay | null {
           : [
               {
                 itemId: line.itemId,
-                name:
-                  named.find((entry) => entry.id === line.itemId)?.name ??
-                  'Bill',
+                name: named[at].name,
                 cents: line.cents,
                 demandCents: line.demandCents,
                 totalCents: line.bill.totalCents,

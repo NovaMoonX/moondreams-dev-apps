@@ -17,8 +17,9 @@ import type { AskPair } from '@apps/runway/ask/visit';
 import AskAnswerText from '@apps/runway/components/ask/AskAnswerText';
 import AskDebug from '@apps/runway/components/ask/AskDebug';
 import AskFace from '@apps/runway/components/ask/AskFace';
-import AskModelProblem from '@apps/runway/components/ask/AskModelProblem';
+import AskModelStatus from '@apps/runway/components/ask/AskModelStatus';
 import type { AskHost } from '@apps/runway/components/ask/askReturn';
+import { MaskedText } from '@apps/runway/components/MaskedText';
 import { useAskDoor } from '@apps/runway/components/ask/useAskDoor';
 import { useAskQuestion } from '@apps/runway/components/ask/useAskQuestion';
 import { ASK_WORDS } from '@apps/runway/constants';
@@ -111,8 +112,8 @@ function AskConversation({
         ref={isLatest ? latestRef : undefined}
         className='scroll-mt-4 space-y-2'
       >
-        <p className='bg-primary text-primary-foreground ml-auto w-fit max-w-[85%] rounded-2xl rounded-br-sm px-3 py-2 text-[15px] break-words'>
-          {pair.question}
+        <p className='bg-primary text-primary-foreground [&_[role=img]]:text-primary-foreground! ml-auto w-fit max-w-[85%] rounded-2xl rounded-br-sm px-3 py-2 text-[15px] break-words'>
+          <MaskedText>{pair.question}</MaskedText>
         </p>
         <div className='flex items-end gap-2'>
           <AskFace size='sm' />
@@ -214,7 +215,7 @@ function AskConversation({
           </div>
         </div>
       )}
-      <AskModelProblem model={model} />
+      <AskModelStatus model={model} />
       <AskDebug trace={trace} facts={facts} sources={sources} />
       <div ref={roomRef} aria-hidden='true' className='mt-0!' />
       <div className='form-footer space-y-2'>
