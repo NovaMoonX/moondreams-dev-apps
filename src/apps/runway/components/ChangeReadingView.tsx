@@ -33,6 +33,8 @@ interface ChangeReadingViewProps {
   isSentenceShown: boolean;
   /** How to keep the change from coming up short, said under the sentence. */
   way?: string | null;
+  /** True while `way` is being worked out, which holds its place. */
+  isWayPending?: boolean;
   children?: ReactNode;
 }
 
@@ -41,6 +43,7 @@ function ChangeReadingView({
   isCompact,
   isSentenceShown,
   way = null,
+  isWayPending = false,
   children = null,
 }: ChangeReadingViewProps) {
   const [isAllRows, setIsAllRows] = useState(false);
@@ -60,9 +63,9 @@ function ChangeReadingView({
           <MaskedText>{reading.sentence}</MaskedText>
         </p>
       )}
-      {isSentenceShown && way !== null && (
-        <p className='text-pretty'>
-          <MaskedText>{way}</MaskedText>
+      {isSentenceShown && (way !== null || isWayPending) && (
+        <p className='min-h-[2lh] text-pretty'>
+          <MaskedText>{way ?? ''}</MaskedText>
         </p>
       )}
       {plays !== null && (

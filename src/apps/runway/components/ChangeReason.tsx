@@ -19,6 +19,7 @@ import ChangeChoicesView from '@apps/runway/components/ChangeChoicesView';
 import ChangeWhen from '@apps/runway/components/ChangeWhen';
 import EffectPreview from '@apps/runway/components/EffectPreview';
 import { ActionTitle } from '@apps/runway/components/ActionSection';
+import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { useAppSelector } from '@/store';
 import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
 import { selectAllCards } from '@apps/runway/store/selectors/runwaySelectors';
@@ -143,7 +144,11 @@ function ChangeReason({
               disabled={isSaving || flow.choices.blocker !== null}
               onClick={() => void flow.save(trimmed === '' ? null : trimmed)}
             >
-              {saveLabel}
+              {hasPreview && flow.choices.cantGetOn !== null
+                ? CHANGE_WORDS.saveShort(
+                    formatDateOrdinalUTC(flow.choices.cantGetOn),
+                  )
+                : saveLabel}
             </Button>
             <Button
               type='button'

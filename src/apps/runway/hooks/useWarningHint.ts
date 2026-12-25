@@ -1,8 +1,9 @@
-import { useDeferredValue, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useStore } from 'react-redux';
 
 import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { useAppSelector, type RootState } from '@/store';
+import { useSettledValue } from '@apps/runway/hooks/useSettledReading';
 import { NEEDS_LOOK_WORDS } from '@apps/runway/constants';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import {
@@ -69,7 +70,7 @@ export function useWarningHint(
     () => getOneTimeNotes(comingDays, plan, stance),
     [comingDays, plan, stance],
   );
-  const settledJson = useDeferredValue(changeJson);
+  const settledJson = useSettledValue(changeJson);
   const [isOutOfView, setIsOutOfView] = useState(false);
 
   const holds = useMemo(() => {

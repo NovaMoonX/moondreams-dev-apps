@@ -4,7 +4,7 @@ import type {
   EnvelopeSealed,
   GoalSealed,
 } from '@apps/runway/types';
-import { useDeferredValue, useMemo, type ReactNode } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import { useStore } from 'react-redux';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
@@ -19,6 +19,7 @@ import {
   describeGives,
   getFundedEvery,
   type ChangeScope,
+  type ChangeStanding,
 } from '@apps/runway/utils/describeChange';
 import NeedsALookRow from '@apps/runway/components/NeedsALookRow';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
@@ -64,6 +65,10 @@ import {
   selectStance,
 } from '@apps/runway/store/selectors/runwaySelectors';
 import { selectSpokenFree } from '@apps/runway/store/selectors/billCoverSelectors';
+import {
+  useSettledReading,
+  useSettledValue,
+} from '@apps/runway/hooks/useSettledReading';
 import { useOpenIncomeFix } from '@apps/runway/hooks/useOpenIncomeFix';
 import { getOneTimeNotes } from '@apps/runway/utils/payFrom';
 
@@ -178,18 +183,36 @@ const withSetCents = (
     : change;
 };
 
-/** The largest whole-dollar amount from `from` up to `to` that passes, `from` when none does. */
-const findFit = (
+/**
+ * The largest whole-dollar amount from `from` up to `to` that leaves nothing short, `from` when none
+ * does. The first two tries take the shortfall off the amount, which often lands on it at once.
+ */
+const findFit = async (
   from: Cents,
   to: Cents,
-  isFitting: (cents: Cents) => boolean,
-): Cents => {
-  if (to - from <= 100) return from;
-  const middle = from + Math.floor((to - from) / 200) * 100;
-  if (middle <= from) return from;
-  return isFitting(middle)
-    ? findFit(middle, to, isFitting)
-    : findFit(from, middle, isFitting);
+  toShort: Cents,
+  getShortCents: (cents: Cents) => Promise<Cents>,
+): Promise<Cents> => {
+  const search = async (
+    fits: Cents,
+    fails: Cents,
+    short: Cents,
+    guesses: number,
+  ): Promise<Cents> => {
+    if (fails - fits <= 100) return fits;
+    const guess = fails - Math.ceil(short / 100) * 100;
+    const next =
+      guesses > 0
+        ? Math.max(fits + 100, Math.min(guess, fails - 100))
+        : fits + Math.floor((fails - fits) / 200) * 100;
+    const nextShort = await getShortCents(next);
+    if (nextShort > 0) return search(fits, next, nextShort, guesses - 1);
+    const above = next + 100;
+    if (guesses <= 0 || above >= fails) return search(next, fails, short, 0);
+    const aboveShort = await getShortCents(above);
+    return aboveShort > 0 ? next : search(above, fails, short, 0);
+  };
+  return search(from, to, toShort, 2);
 };
 
 const describeFacts = (days: readonly PreviewDay[]) =>
@@ -240,7 +263,7 @@ function EffectPreview({
   const changedItems = useChangedItems(today);
   const incomeFix = useOpenIncomeFix();
   const freeNowCents = useAppSelector(selectSpokenFree);
-  const settledJson = useDeferredValue(changeJson);
+  const settledJson = useSettledValue(changeJson);
   const settledVirtual = useMemo<PreviewChange | null>(
     () => (settledJson === null ? null : JSON.parse(settledJson)),
     [settledJson],
@@ -455,31 +478,84 @@ function EffectPreview({
     });
   };
   const reading = getReading(days, standing);
-  const getWay = () => {
-    const change = settledVirtual;
-    if (!reading || reading.shortCents === 0 || change === null) return null;
-    const subjectId = getSubjectId(change);
-    const asked = getAsked(change, subjectId);
-    if (subjectId === null || !asked || asked.afterCents <= asked.beforeCents)
+  const ledger = useAppSelector((state) => state.runway);
+  const subjectId = settledVirtual && getSubjectId(settledVirtual);
+  const asked = settledVirtual && getAsked(settledVirtual, subjectId);
+  const beforeCents = asked?.beforeCents ?? 0;
+  const afterCents = asked?.afterCents ?? 0;
+  const shortCents = reading?.shortCents ?? 0;
+  const shortOn = reading?.shortOn ?? null;
+  const shortPays = reading?.shortPays ?? 0;
+  const readWay = useMemo(() => {
+    if (
+      isHidden ||
+      shortCents === 0 ||
+      settledVirtual === null ||
+      days === null ||
+      subjectId === null ||
+      afterCents <= beforeCents
+    )
       return null;
-    const isFitting = (cents: Cents) => {
-      const tried = withSetCents(change, subjectId, cents);
-      const read = getReading(
-        previewChange(getPreviewInputs(store.getState(), today), tried),
-        previewStanding(store.getState(), today, tried),
+    return async (pause: () => Promise<void>) => {
+      const state = { ...store.getState(), runway: ledger };
+      const describeTried = (
+        pays: PreviewDay[],
+        tried: PreviewChange,
+        standingAt?: ChangeStanding,
+      ) =>
+        describeGives({
+          pays,
+          items: changedItems,
+          subject: { itemId: subjectId, name: '' },
+          scope: getScope(tried),
+          isHidden: false,
+          standing: standingAt,
+        }).shortCents;
+      // A shortfall only grows with the amount, so a kind the asked amount is not short of is never looked at.
+      const payShort = describeTried(days, settledVirtual);
+      const isBillShort = shortCents > payShort;
+      const getShortCents = async (cents: Cents) => {
+        const tried = withSetCents(settledVirtual, subjectId, cents);
+        await pause();
+        const pays =
+          payShort > 0
+            ? previewChange(getPreviewInputs(state, today), tried)
+            : days;
+        const linesShort = payShort > 0 ? describeTried(pays, tried) : 0;
+        if (linesShort > 0 || !isBillShort) return linesShort;
+        await pause();
+        return describeTried(pays, tried, previewStanding(state, today, tried));
+      };
+      const fit = await findFit(
+        beforeCents,
+        afterCents,
+        shortCents,
+        getShortCents,
       );
-      return (read?.shortCents ?? 0) === 0;
+      if (fit > beforeCents)
+        return CHANGE_GIVES_WORDS.amountFits(formatCentsShort(fit));
+      if (shortOn === null) return null;
+      const on = formatDateOrdinalUTC(shortOn);
+      return shortPays === 1
+        ? `${CHANGE_GIVES_WORDS.noRaiseFits(on)} ${CHANGE_GIVES_WORDS.startAfter(on)}`
+        : CHANGE_GIVES_WORDS.noRaiseFits(on);
     };
-    const fit = findFit(asked.beforeCents, asked.afterCents, isFitting);
-    if (fit > asked.beforeCents)
-      return CHANGE_GIVES_WORDS.amountFits(formatCentsShort(fit));
-    if (reading.shortOn === null) return null;
-    const on = formatDateOrdinalUTC(reading.shortOn);
-    return reading.shortPays === 1
-      ? `${CHANGE_GIVES_WORDS.noRaiseFits(on)} ${CHANGE_GIVES_WORDS.startAfter(on)}`
-      : CHANGE_GIVES_WORDS.noRaiseFits(on);
-  };
-  const way = isHidden ? null : getWay();
+  }, [
+    isHidden,
+    shortCents,
+    shortOn,
+    shortPays,
+    settledVirtual,
+    subjectId,
+    beforeCents,
+    afterCents,
+    days,
+    ledger,
+    changedItems,
+    store,
+    today,
+  ]);
+  const way = useSettledReading(readWay);
 
   const getBody = () => {
     if (virtual === null || days === null) {
@@ -511,7 +587,8 @@ function EffectPreview({
       <div className='space-y-3'>
         <ChangeReadingView
           reading={reading}
-          way={way}
+          way={way.value}
+          isWayPending={way.isPending}
           isCompact={isCompact}
           isSentenceShown={describeLead === undefined}
         >

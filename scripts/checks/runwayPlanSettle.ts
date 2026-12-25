@@ -25,8 +25,13 @@ import {
   previewStanding,
   type PreviewChange,
 } from '../../src/apps/runway/store/selectors/previewSelectors.ts';
+import { planStretches } from '../../src/apps/runway/engine/resolve.ts';
+import { compareDrafts } from '../../src/apps/runway/engine/whatIf.ts';
 import { describeGives } from '../../src/apps/runway/utils/describeChange.ts';
-import { getPerPayTake } from '../../src/apps/runway/utils/setAmounts.ts';
+import {
+  getPerPayTake,
+  planSideStretches,
+} from '../../src/apps/runway/utils/setAmounts.ts';
 import type { RootState } from '../../src/store/index.ts';
 import type {
   OpenDay,
@@ -758,6 +763,268 @@ const raises = generated.slice(0, 120).flatMap((plan, index) => {
   return [name];
 });
 assert.ok(raises.length > 20, `short raises are among them: ${raises.length}`);
+
+// What a change's preview says is what the plan reads once those versions are written.
+const draftsOf = (state: RootState) =>
+  Object.fromEntries(
+    selectComingDays(state, today).map((day) => [
+      day.dayKey,
+      computeDraftView(
+        state.runway.items,
+        state.runway.versions,
+        selectStance(state),
+        state.runway.days,
+        day.dayKey,
+        today,
+        selectDraftHeldByItem(state),
+        selectRefillWaitingIds(state),
+        selectSettledKey(state),
+        selectBillProgress(state),
+      )!.draft,
+    ]),
+  );
+
+interface Stretch {
+  itemId: string;
+  kind: string;
+  payload: object;
+  effectiveFrom: number;
+  effectiveUntil: number | null;
+}
+
+const written = (
+  state: RootState,
+  itemId: string,
+  edit: (payload: never) => object,
+  from = today,
+  until: number | null = null,
+): Stretch[] => {
+  const current = state.runway.versions.find(
+    (entry) => entry.itemId === itemId && entry.effectiveFrom <= from,
+  )!;
+  return planStretches(
+    state.runway.versions as never,
+    itemId,
+    { effectiveFrom: from, effectiveUntil: until },
+    current.payload as object,
+    edit(current.payload as never),
+  ).written.map((stretch) => ({ ...stretch, itemId, kind: current.kind }));
+};
+
+const assertSavesAsPreviewed = (
+  state: RootState,
+  stretches: Stretch[],
+  name: string,
+) =>
+  asOf(() => {
+    const change = {
+      kind: 'versions',
+      versions: stretches.map((stretch) => ({
+        ...stretch,
+        changeId: 'what-if',
+      })),
+    } as unknown as PreviewChange;
+    const saved = {
+      runway: {
+        ...state.runway,
+        versions: [
+          ...state.runway.versions,
+          ...stretches.map((stretch, index) => ({
+            ...JSON.parse(JSON.stringify(stretch)),
+            id: `saved_${index}`,
+            createdAt: today + 1,
+            changeId: 'saved',
+          })),
+        ],
+      },
+    } as unknown as RootState;
+    const before = draftsOf(state);
+    const after = draftsOf(saved);
+    const previewed = previewChange(getPreviewInputs(state, today), change);
+    assert.deepEqual(
+      Object.fromEntries(
+        previewed.map(({ dayKey, effect }) => [dayKey, effect]),
+      ),
+      Object.fromEntries(
+        Object.keys(before).flatMap((dayKey) => {
+          const effect = compareDrafts(before[dayKey], after[dayKey]);
+          return effect ? [[dayKey, effect]] : [];
+        }),
+      ),
+      `${name}: every pay’s amounts, shortfalls and Free to Spend`,
+    );
+    const shortsOf = (
+      bills: ReturnType<typeof previewStanding>['bills'],
+      side: 'beforeCents' | 'afterCents',
+    ) =>
+      Object.fromEntries(
+        Object.entries(bills).flatMap(([id, bill]) =>
+          bill[side] > 0 ? [[id, bill[side]]] : [],
+        ),
+      );
+    assert.deepEqual(
+      shortsOf(previewStanding(state, today, change).bills, 'afterCents'),
+      shortsOf(
+        previewStanding(saved, today, {
+          kind: 'versions',
+          versions: [],
+        }).bills,
+        'beforeCents',
+      ),
+      `${name}: what each bill comes up short`,
+    );
+    return previewed.length;
+  });
+
+const withItems = (
+  state: RootState,
+  extra: { id: string; kind: PlanItemDoc['kind']; payload: object }[],
+) =>
+  ({
+    runway: {
+      ...state.runway,
+      items: [
+        ...state.runway.items,
+        ...extra.map(({ id, kind }) => item(id, kind)),
+      ],
+      versions: [
+        ...state.runway.versions,
+        ...extra.map(({ id, kind, payload }) => version(id, kind, payload)),
+      ],
+    },
+  }) as unknown as RootState;
+
+const envelopeOf = (name: string, cents: number, orderIndex: number) => ({
+  id: name,
+  kind: 'envelope' as const,
+  payload: {
+    name,
+    emoji: null,
+    priority: 'want',
+    orderIndex,
+    groupId: null,
+    funding: eachPay(cents),
+    maxCents: null,
+    refillBelow: null,
+    spillTo: [],
+  },
+});
+
+const saveBase = withItems(
+  stateOf({
+    ...none,
+    jobs: [
+      { cents: 110_001, anchor: fridays[0] },
+      { cents: 40_003, anchor: fridays[1] },
+    ],
+    bills: [
+      {
+        id: 'rent',
+        cents: 125_000,
+        schedule: once(fridays[3]),
+        priority: 'must',
+      },
+    ],
+    envelope: { cents: 16_000, priority: 'must', max: null },
+  }),
+  [envelopeOf('fun', 30_001, 2), envelopeOf('trips', 20_002, 3)],
+);
+const billCentsOf = (cents: number) => (payload: object) => ({
+  ...payload,
+  amount: exact(cents),
+});
+const fundingOf = (cents: number) => (payload: object) => ({
+  ...payload,
+  ...eachPay(cents),
+  funding: eachPay(cents),
+});
+const payCentsOf = (cents: number) => (payload: object) => ({
+  ...payload,
+  amount: exact(cents),
+});
+const taken = (state: RootState, itemId: string, takeCents: number) =>
+  planSideStretches(
+    state.runway.versions,
+    itemId,
+    { effectiveFrom: today, effectiveUntil: null },
+    { takeCents, isPaused: false },
+  )!.written.map((stretch) => ({ ...stretch, itemId, kind: 'envelope' }));
+const planned = {
+  runway: {
+    ...saveBase.runway,
+    versions: [
+      ...saveBase.runway.versions,
+      ...written(saveBase, 'savings', fundingOf(1_000), fridays[2]).map(
+        (stretch) => ({ ...stretch, id: 'planned', createdAt: today }),
+      ),
+    ],
+  },
+} as unknown as RootState;
+const changes: [string, RootState, Stretch[]][] = [
+  ['raise', saveBase, written(saveBase, 'savings', fundingOf(90_007))],
+  ['lower', saveBase, written(saveBase, 'savings', fundingOf(3_333))],
+  [
+    'pause a bill for the next one',
+    saveBase,
+    written(saveBase, 'rent', billCentsOf(0), today, fridays[3] + DAY_MS),
+  ],
+  [
+    'pause a bill for a few',
+    saveBase,
+    written(saveBase, 'rent', billCentsOf(0), today, fridays[3] + 62 * DAY_MS),
+  ],
+  [
+    'pause a bill until a day',
+    saveBase,
+    written(saveBase, 'rent', billCentsOf(0), fridays[1], fridays[3] + DAY_MS),
+  ],
+  [
+    'pause a pay',
+    saveBase,
+    written(saveBase, 'line0', payCentsOf(0), today, fridays[2]),
+  ],
+  ['a smaller pay', saveBase, written(saveBase, 'line0', payCentsOf(61_117))],
+  [
+    'cover from others, cents that don’t divide',
+    saveBase,
+    [
+      ...written(saveBase, 'savings', fundingOf(46_000)),
+      ...taken(saveBase, 'fun', 10_001),
+      ...taken(saveBase, 'trips', 6_667),
+    ],
+  ],
+  [
+    'replacing a later planned change',
+    planned,
+    written(planned, 'savings', fundingOf(22_222)),
+  ],
+];
+changes.forEach(([name, state, stretches]) =>
+  assert.ok(
+    assertSavesAsPreviewed(state, stretches, name) > 0,
+    `${name} moves a pay`,
+  ),
+);
+generated.slice(0, 40).forEach((plan, index) => {
+  const state = stateOf(plan);
+  plan.bills.slice(0, 1).forEach(({ id, cents }) => {
+    assertSavesAsPreviewed(
+      state,
+      written(state, id, billCentsOf(cents + 25_001)),
+      `raise ${index}`,
+    );
+    assertSavesAsPreviewed(
+      state,
+      written(state, id, billCentsOf(0), today, fridays[3]),
+      `pause ${index}`,
+    );
+  });
+  assertSavesAsPreviewed(
+    state,
+    written(state, 'line0', payCentsOf(30_007)),
+    `smaller pay ${index}`,
+  );
+});
 
 // A picked pay that came in light leaves the rest of its one-pay cost short at once.
 const onePay: Plan = {

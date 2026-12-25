@@ -128,6 +128,8 @@ export interface ChangeReading {
   safe: string[];
   goalsBehind: GoalBehind[];
   shortCents: Cents;
+  /** The pay the changed item can't get its figure on, though saving would still store it. */
+  cantGetOn: number | null;
   /** The items `shortCents` is short of, by name. */
   shortNames: string[];
   /** How many pays the change newly leaves short. */
@@ -456,6 +458,7 @@ export function describeGives({
     safe: [],
     goalsBehind: [],
     shortCents: 0,
+    cantGetOn: null,
     shortNames: [],
     shortPays: 0,
     shortOn: null,
@@ -862,6 +865,7 @@ export function describeGives({
           ],
     goalsBehind,
     shortCents,
+    cantGetOn: subject !== null && shorter > 0 ? first.on : null,
     shortNames,
     shortPays: shortDays.length,
     shortOn,

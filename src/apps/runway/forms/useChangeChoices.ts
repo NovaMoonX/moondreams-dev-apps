@@ -1,4 +1,4 @@
-import { useDeferredValue, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useStore } from 'react-redux';
 
 import { useValuesHidden } from '@/hooks/useValuesHidden';
@@ -21,6 +21,10 @@ import {
   selectEnvelopes,
   selectBills,
 } from '@apps/runway/store/selectors/runwaySelectors';
+import {
+  useSettledReading,
+  useSettledValue,
+} from '@apps/runway/hooks/useSettledReading';
 import { useChangedItems } from '@apps/runway/hooks/useChangedItems';
 import { describeGives, nameShort } from '@apps/runway/utils/describeChange';
 import type {
@@ -95,7 +99,7 @@ export function useChangeChoices({
   const versions = useAppSelector((state) => state.runway.versions);
 
   const { isHidden } = useValuesHidden();
-  const settledJson = useDeferredValue(baseJson);
+  const settledJson = useSettledValue(baseJson);
   const basePays = useMemo<PreviewDay[]>(
     () =>
       settledJson === null || span?.kind !== 'version'
@@ -369,7 +373,7 @@ export function useChangeChoices({
   // A goal the person's own takes keep whole is no longer asked about; a paused one still is.
   const takeEdits = getSideEdits(takes, []);
   const takenJson = takeEdits.length === 0 ? null : merge(takeEdits);
-  const settledTaken = useDeferredValue(takenJson);
+  const settledTaken = useSettledValue(takenJson);
   const takenPays = useMemo(
     () =>
       settledTaken === null
@@ -380,34 +384,41 @@ export function useChangeChoices({
           ),
     [settledTaken, store, today],
   );
-  const behind =
-    kind !== 'payLine' || span?.kind !== 'version'
-      ? []
+  const applied =
+    span?.kind !== 'version'
+      ? null
       : describeGives({
           pays: takenPays ?? basePays,
           items: changedItems,
-          subject: null,
+          subject: kind === 'payLine' ? null : { itemId, name: '' },
           scope: { kind: 'onward' },
           isHidden: false,
-        }).goalsBehind;
+        });
+  const behind = kind !== 'payLine' ? [] : (applied?.goalsBehind ?? []);
 
   const reachJson = behind.length === 0 ? null : (settledTaken ?? merge([]));
-  const reach = useMemo(
+  const ledger = useAppSelector((state) => state.runway);
+  const readReach = useMemo(
     () =>
       reachJson === null
         ? null
-        : previewGoalReach(
-            store.getState(),
-            today,
-            JSON.parse(reachJson) as PreviewChange,
-          ),
-    [reachJson, store, today],
+        : async (pause: () => Promise<void>) => {
+            await pause();
+            return previewGoalReach(
+              { ...store.getState(), runway: ledger },
+              today,
+              JSON.parse(reachJson) as PreviewChange,
+            );
+          },
+    [reachJson, ledger, store, today],
   );
+  const reach = useSettledReading(readReach);
   const goalsBehind = isHidden
     ? []
     : behind.map((goal) => ({
         ...goal,
-        reachesOn: reach?.[goal.itemId] ?? null,
+        reachesOn:
+          reach.value === null ? undefined : (reach.value[goal.itemId] ?? null),
       }));
   const answered = Object.entries(active.goals);
   const isBehind = (id: string) => behind.some((goal) => goal.itemId === id);
@@ -430,6 +441,7 @@ export function useChangeChoices({
 
   return {
     goalsBehind,
+    cantGetOn: applied?.cantGetOn ?? null,
     goalPicks: active.goals,
     takes,
     lapsedNames: [...new Set(lapsed)].map(nameOf),

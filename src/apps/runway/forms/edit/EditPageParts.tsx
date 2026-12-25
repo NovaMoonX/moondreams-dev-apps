@@ -25,6 +25,9 @@ import {
   PRIORITY_LABELS,
 } from '@apps/runway/constants';
 
+const toTop = (node: HTMLElement | null) =>
+  node?.closest('[data-subview-scroller]')?.scrollTo({ top: 0 });
+
 const MONEY_STEPS = ['amount', 'target', 'max', 'refill', 'extras'];
 const NO_ACCOUNT = 'none';
 /** Questions whose few pills are quicker to tap on the page than behind a row. */
@@ -75,6 +78,8 @@ export function EditShell({
       onClose={onClose}
       headerAction={actions}
     >
+      {/* The views of this page share one scroller, so each new one starts it over. */}
+      <span key={title} ref={toTop} className='hidden' />
       {children}
     </Subview>
   );
