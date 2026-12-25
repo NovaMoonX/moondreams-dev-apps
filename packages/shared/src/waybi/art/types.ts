@@ -21,8 +21,15 @@ export const ART_ROLES = [
   'stale',
   'fig',
   'figSoft',
+  /** The second plum beside `primary` (a pin, a shirt, confetti, a friend's dot): `icon` is only Pip's disc and the night sky. */
+  'second',
+  'onSecond',
   'road',
   'park',
+  /** The thin outline round a label or a card, so it stands apart from a road the same colour as itself. */
+  'edge',
+  /** A row on a sheet. */
+  'row',
 ] as const;
 
 export type ArtRole = (typeof ART_ROLES)[number];

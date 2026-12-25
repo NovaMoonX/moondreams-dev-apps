@@ -9,7 +9,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 
 const NOTE_FOR_NOTIFICATION = [
-  /\b(?:get|gets|got|getting|send|sends|sent|receive|receives)(?: just)? a note\b/i,
+  /\b(?:get|gets|got|getting|send|sends|sent|receive|receives)(?: just)? a (?:(?:quick|short|little|friendly|gentle) )?note\b/i,
   /\ba note when\b/i,
   /\b(?:arrive and leave|arrive & leave|arrive-and-leave|morning) notes?\b/i,
   /\bnote at \$\{/i,
@@ -41,6 +41,7 @@ if (process.argv.includes('--self-test')) {
   assert.equal(findNoteWords('? `${days} · note at ${hour}`').length, 1);
   assert.equal(findNoteWords("'Family just gets a note when you get home.'").length, 1);
   assert.equal(findNoteWords("'One note in the morning that names what is due.'").length, 1);
+  assert.equal(findNoteWords("body: 'the circles you allow get a quick note, so nobody has to text',").length, 1);
   // A note someone writes stays a note, and comments aren't read.
   assert.deepEqual(findNoteWords("title: 'Trip started. Add a note any time.'"), []);
   assert.deepEqual(findNoteWords("'Note added to the trip.'"), []);
@@ -48,7 +49,7 @@ if (process.argv.includes('--self-test')) {
   assert.deepEqual(findNoteWords('/** The morning note naming what is due. */'), []);
   assert.deepEqual(findNoteWords("const url = 'https://x.dev/a'; // gets a note when"), []);
   assert.deepEqual(findNoteWords("'They\\'re notified when you get home.'"), []);
-  console.log('Notification words: 12 cases pass.');
+  console.log('Notification words: 13 cases pass.');
 } else {
   const files = execFileSync('git', ['ls-files'], { encoding: 'utf8' })
     .split('\n')

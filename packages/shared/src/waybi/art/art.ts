@@ -1,4 +1,4 @@
-import { person, pin, pip, placePin, SKIN } from './parts';
+import { person, pin, PIP, pip, placePin, SKIN } from './parts';
 import type { Art } from './types';
 
 // The drawings, ported from the onboarding boards on the Waybi look and feel canvas (the design's source of truth).
@@ -12,13 +12,13 @@ const welcome: Art = {
   height: 300,
   card: 'none',
   nodes: [
-    { kind: 'circle', cx: 150, cy: 150, r: 110, fill: 'icon' },
+    { kind: 'circle', cx: 150, cy: 150, r: 110, fill: PIP.backdrop },
     pip('translate(64 64) scale(0.86)'),
     pin({ x: 46, y: 92, scale: 0.9, fill: 'primary', hole: 'sheet' }),
-    pin({ x: 278, y: 198, scale: 0.8, fill: 'icon', hole: 'sheet' }),
+    pin({ x: 278, y: 198, scale: 0.8, fill: 'second', hole: 'sheet' }),
     pin({ x: 120, y: 296, scale: 0.6, fill: 'live', hole: 'sheet' }),
-    { kind: 'circle', cx: 262, cy: 70, r: 6, fill: 'icon' },
-    { kind: 'circle', cx: 30, cy: 190, r: 5, fill: 'icon' },
+    { kind: 'circle', cx: 262, cy: 70, r: 6, fill: 'second' },
+    { kind: 'circle', cx: 30, cy: 190, r: 5, fill: 'second' },
     { kind: 'circle', cx: 236, cy: 262, r: 4, fill: 'primary' },
   ],
 };
@@ -43,7 +43,7 @@ const circles: Art = {
     { kind: 'circle', cx: 92, cy: 146, r: 72, fill: 'bg' },
     { kind: 'circle', cx: 250, cy: 146, r: 72, fill: 'bg' },
     person({ x: 73, y: 214, body: 'primary', skin: SKIN.light, fig: 'fig' }),
-    person({ x: 111, y: 214, body: 'icon', skin: SKIN.deep, fig: 'fig' }),
+    person({ x: 111, y: 214, body: 'second', skin: SKIN.deep, fig: 'fig' }),
     person({
       x: 219,
       y: 214,
@@ -64,7 +64,7 @@ const circles: Art = {
       x: 281,
       y: 214,
       scale: 0.78,
-      body: 'icon',
+      body: 'second',
       skin: SKIN.deep,
       fig: 'fig',
     }),
@@ -172,9 +172,9 @@ const places: Art = {
       x: 92,
       y: 222,
       label: 'The good taco place',
-      pillX: -35,
+      pillX: -69,
       pillWidth: 138,
-      labelX: 34,
+      labelX: 0,
     }),
     pip('translate(145 104) scale(0.26)'),
   ],
@@ -205,7 +205,7 @@ const whoSeesWhat: Art = {
       height: 190,
       rx: 22,
       fill: 'sheet',
-      stroke: 'line',
+      stroke: 'edge',
       strokeWidth: 2,
     },
     {
@@ -215,7 +215,7 @@ const whoSeesWhat: Art = {
       width: 122,
       height: 36,
       rx: 12,
-      fill: 'surface',
+      fill: 'row',
     },
     {
       kind: 'rect',
@@ -235,7 +235,7 @@ const whoSeesWhat: Art = {
       width: 122,
       height: 36,
       rx: 12,
-      fill: 'surface',
+      fill: 'row',
     },
     { kind: 'circle', cx: 182, cy: 88, r: 6, fill: 'live' },
     {
@@ -304,11 +304,11 @@ const breakScene: Art = {
   height: 250,
   card: 'tint',
   nodes: [
-    { kind: 'circle', cx: 282, cy: 56, r: 26, fill: 'icon' },
+    { kind: 'circle', cx: 282, cy: 56, r: 26, fill: PIP.backdrop },
     { kind: 'circle', cx: 296, cy: 46, r: 22, fill: 'tint' },
-    { kind: 'circle', cx: 28, cy: 34, r: 3, fill: 'icon' },
-    { kind: 'circle', cx: 228, cy: 30, r: 2.5, fill: 'icon' },
-    { kind: 'circle', cx: 204, cy: 74, r: 2, fill: 'icon' },
+    { kind: 'circle', cx: 28, cy: 34, r: 3, fill: PIP.backdrop },
+    { kind: 'circle', cx: 228, cy: 30, r: 2.5, fill: PIP.backdrop },
+    { kind: 'circle', cx: 204, cy: 74, r: 2, fill: PIP.backdrop },
     {
       kind: 'ellipse',
       cx: 171,
@@ -352,7 +352,7 @@ const breakScene: Art = {
       width: 166,
       height: 26,
       rx: 10,
-      fill: 'icon',
+      fill: 'second',
     },
     { kind: 'rect', x: 80, y: 212, width: 8, height: 16, rx: 3, fill: 'fig' },
     { kind: 'rect', x: 254, y: 212, width: 8, height: 16, rx: 3, fill: 'fig' },
@@ -389,7 +389,7 @@ const breakScene: Art = {
       width: 14,
       height: 16,
       rx: 4,
-      fill: 'sheet',
+      fill: '#FFFFFF',
     },
     {
       kind: 'rect',
@@ -399,6 +399,8 @@ const breakScene: Art = {
       height: 30,
       rx: 15,
       fill: 'sheet',
+      stroke: 'edge',
+      strokeWidth: 1.5,
     },
     {
       kind: 'rect',
@@ -460,7 +462,7 @@ const invite: Art = {
       x: 238,
       y: 186,
       scale: 0.95,
-      body: 'icon',
+      body: 'second',
       skin: SKIN.light,
       fig: 'fig',
     }),
@@ -504,7 +506,7 @@ const invite: Art = {
       strokeLinecap: 'round',
     },
     pip('translate(150 6) scale(0.21)'),
-    { kind: 'circle', cx: 46, cy: 46, r: 4, fill: 'icon' },
+    { kind: 'circle', cx: 46, cy: 46, r: 4, fill: 'second' },
     { kind: 'circle', cx: 300, cy: 70, r: 3, fill: 'primary' },
   ],
 };
@@ -530,7 +532,7 @@ const celebrate: Art = {
       x: 74,
       y: 196,
       scale: 0.85,
-      body: 'icon',
+      body: 'second',
       skin: SKIN.light,
       fig: 'fig',
     }),
@@ -579,7 +581,7 @@ const celebrate: Art = {
       fill: 'live',
       transform: 'rotate(30 295 36)',
     },
-    { kind: 'circle', cx: 110, cy: 40, r: 4, fill: 'icon' },
+    { kind: 'circle', cx: 110, cy: 40, r: 4, fill: 'second' },
     { kind: 'circle', cx: 246, cy: 58, r: 5, fill: 'live' },
     {
       kind: 'rect',
@@ -592,7 +594,7 @@ const celebrate: Art = {
       transform: 'rotate(15 204 26)',
     },
     { kind: 'circle', cx: 30, cy: 110, r: 3, fill: 'primary' },
-    { kind: 'circle', cx: 314, cy: 120, r: 3.5, fill: 'icon' },
+    { kind: 'circle', cx: 314, cy: 120, r: 3.5, fill: 'second' },
   ],
 };
 // The sharing levels, one small drawing each, for the circle settings and the web page. Live is still being
@@ -654,6 +656,8 @@ const levelLive: Art = {
       height: 28,
       rx: 14,
       fill: 'sheet',
+      stroke: 'edge',
+      strokeWidth: 1.5,
     },
     { kind: 'circle', cx: 238, cy: 66, r: 5, fill: 'live' },
     {
@@ -695,6 +699,8 @@ const levelOnMap: Art = {
       height: 28,
       rx: 14,
       fill: 'sheet',
+      stroke: 'edge',
+      strokeWidth: 1.5,
     },
     {
       kind: 'text',
@@ -821,6 +827,8 @@ const levelHidden: Art = {
       height: 24,
       rx: 12,
       fill: 'sheet',
+      stroke: 'edge',
+      strokeWidth: 1.5,
     },
     {
       kind: 'text',
@@ -837,7 +845,7 @@ const levelHidden: Art = {
       cx: 246,
       cy: 150,
       r: 14,
-      fill: 'icon',
+      fill: 'second',
       stroke: 'sheet',
       strokeWidth: 3,
     },
@@ -848,7 +856,7 @@ const levelHidden: Art = {
       textAnchor: 'middle',
       font: 'label',
       fontSize: 12,
-      fill: 'onPrimary',
+      fill: 'onSecond',
       text: 'S',
     },
     {
@@ -859,6 +867,8 @@ const levelHidden: Art = {
       height: 24,
       rx: 12,
       fill: 'sheet',
+      stroke: 'edge',
+      strokeWidth: 1.5,
     },
     {
       kind: 'text',
@@ -878,7 +888,7 @@ const levelHidden: Art = {
       height: 30,
       rx: 15,
       fill: 'sheet',
-      stroke: 'line',
+      stroke: 'edge',
       strokeWidth: 2,
     },
     {
@@ -930,8 +940,8 @@ const readyPip: Art = {
     { kind: 'rect', x: 20, y: 30, width: 10, height: 5, rx: 2, fill: 'primary', transform: 'rotate(-25 25 32)' },
     { kind: 'rect', x: 190, y: 30, width: 10, height: 5, rx: 2, fill: 'live', transform: 'rotate(25 195 32)' },
     { kind: 'circle', cx: 16, cy: 128, r: 4.5, fill: 'live' },
-    { kind: 'circle', cx: 204, cy: 128, r: 4.5, fill: 'icon' },
-    { kind: 'rect', x: 36, y: 158, width: 9, height: 5, rx: 2, fill: 'icon', transform: 'rotate(-15 40 160)' },
+    { kind: 'circle', cx: 204, cy: 128, r: 4.5, fill: 'second' },
+    { kind: 'rect', x: 36, y: 158, width: 9, height: 5, rx: 2, fill: 'second', transform: 'rotate(-15 40 160)' },
     { kind: 'rect', x: 175, y: 158, width: 9, height: 5, rx: 2, fill: 'primary', transform: 'rotate(15 180 160)' },
   ],
 };

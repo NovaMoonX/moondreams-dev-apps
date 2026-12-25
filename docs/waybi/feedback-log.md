@@ -8,6 +8,12 @@ Everything the owner reports about Waybi, newest first: what she saw, where, wha
 
 Help answer: **Yes** when a person could meet the same thing (with its draft in `help/` once written), **No** when only the build could.
 
+## Dec 25
+
+| When (ET) | What she saw or said | What changed | Status | Help answer |
+| --------- | -------------------- | ------------ | ------ | ----------- |
+| 12:00 AM  | On Waybi's web page: "the dark assets don't appear as expected." Two of the owl's three pins are the same color in dark, and "the map doesn't look correct". Fix it "for all our iterations in dark mode, and then ensure this doesn't happen again for any app." | All twelve of Waybi's drawings have dark colors of their own (roads, parks, a second plum, rows, outlines round labels), on the web page and in the app's intro; map labels stand clear of roads in light too. `check:drawings` and the design review cover every app's drawings in both modes. | In progress (@@PR@@) | No |
+
 ## Dec 24
 
 | When (ET) | What she saw or said                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | What changed                                                                                                                                           | Status      | Help answer |

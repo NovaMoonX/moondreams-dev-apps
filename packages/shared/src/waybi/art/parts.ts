@@ -191,6 +191,8 @@ export function placePin({
         height: 24,
         rx: 12,
         fill: 'sheet',
+        stroke: 'edge',
+        strokeWidth: 1.5,
       },
       {
         kind: 'text',

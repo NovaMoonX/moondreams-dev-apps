@@ -57,7 +57,7 @@
       --color-live-ring: #D5EDE1;
       --color-stale: #9A6212;
       --color-paused: #E4E1EA;
-      /* The onboarding scenes' figures and maps (the canvas's fig, figSoft, dot, road and park). */
+      /* The onboarding scenes' figures (the canvas's fig and figSoft), dots and the map's roads and parks (dot, road and park). */
       --color-fig: #3F3A4D;
       --color-fig-soft: #D6D1DF;
       --color-dot: #D6D1DF;
@@ -66,6 +66,14 @@
       /* The map's land and water (the canvas's land and water); roads and parks use road and park above. */
       --color-land: #F1EFF4;
       --color-water: #DCD6EA;
+      /* The drawings' own colours (packages/shared/src/waybi/art): the map above keeps road and park. */
+      --color-art-second: #B4A8CC;
+      --color-art-on-second: #1E1A26;
+      --color-art-road: #FFFFFF;
+      --color-art-park: #E1EAE2;
+      --color-art-edge: #C4B9DA;
+      --color-art-row: #F6F5F8;
+      --color-art-live-ring: #D5EDE1;
     }
     @variant dark {
       --color-background: #16131D;
@@ -94,12 +102,20 @@
       --color-stale: #E8B65A;
       --color-paused: #3A3347;
       --color-fig: #5A5070;
-      --color-fig-soft: #4A4258;
+      --color-fig-soft: #756D84;
       --color-dot: #4A4258;
       --color-road: #2E2739;
       --color-park: #1F2B24;
       --color-land: #1F1A28;
       --color-water: #2A2442;
+      /* The drawings' own colours (packages/shared/src/waybi/art): the map above keeps road and park. */
+      --color-art-second: #8F73C2;
+      --color-art-on-second: #16131D;
+      --color-art-road: #50456A;
+      --color-art-park: #2C4F40;
+      --color-art-edge: #8478A0;
+      --color-art-row: #322A42;
+      --color-art-live-ring: #2F6B50;
     }
   }
 }
