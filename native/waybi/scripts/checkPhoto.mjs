@@ -1,5 +1,5 @@
 // Your photo (owner, Dec 22: photo upload in 0.1.4, a skippable step after the first circle and in Your account, the
-// photo replacing Pip on your own pin). Checks the pure rules in src/photos/photoModel.ts and that the screens use them:
+// photo replacing your initial on your own pin). Checks the pure rules in src/photos/photoModel.ts and that the screens use them:
 // the first circle leads to the photo step, Your account has the photo row, the map draws photos, and the root keeps the
 // circles' copies in step. The database rules have their own rows in the root's check:rtdb-rules.
 // Run by `npm run photo:check` and the Mobile checks workflow.
@@ -56,7 +56,11 @@ check('Your account has the photo row, the map draws photos, and the root keeps 
   assert.match(read('src/app/account.tsx'), /<YourPhotoRow \/>/);
   const map = read('src/app/(tabs)/map.tsx');
   assert.match(map, /useCirclePhotos\(circle\?\.cid/);
-  assert.match(map, /myPhoto \?/);
+  // Your own pin shows your photo: drawn by MyPin, which the map gives it to.
+  assert.match(map, /<MyPin uid=\{[^}]*\} name=\{[^}]*\} photo=\{myPhoto\} \/>/);
+  assert.match(read('src/map/MyPin.tsx'), /photo=\{photo\}/);
+  // On a map pin the photo is drawn over the initial and the pin grows a pixel once it loads (src/map/PinPhoto.tsx).
+  assert.match(read('src/map/PinPhoto.tsx'), /onLoad=/);
   assert.match(read('src/app/_layout.tsx'), /useKeepPhotoInCircles\(user\?\.uid/);
 });
 check('the database rules keep photos to their owner and their circles', () => {
