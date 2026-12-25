@@ -493,6 +493,13 @@ check(
     assert.equal(kindForName('Target', 'commercial.department_store'), 'store');
     assert.equal(kindForName('Gym', 'commercial.supermarket'), 'gym');
     assert.equal(kindForName('Grandma', undefined), 'pin');
+    // With no kind from the search, a word in the name decides; a library keeps the pin.
+    assert.equal(kindForName('Lincoln Elementary'), 'school');
+    assert.equal(kindForName("Joe's Pizza"), 'food');
+    assert.equal(kindForName('Home Depot'), 'store');
+    assert.equal(kindForName('High Street Market'), 'store');
+    assert.equal(kindForName('Public Library', 'education.library'), 'pin');
+    assert.equal(kindForName('412 Oak Street'), 'pin');
   },
 );
 

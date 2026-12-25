@@ -199,6 +199,8 @@ export function cleanPlaceName(value: string): string | null {
  */
 const CATEGORY_KINDS: readonly [string, PlaceKind][] = [
   ['sport.fitness', 'gym'],
+  // A library is filed under education, but a school's picture would mislead: it keeps the pin.
+  ['education.library', 'pin'],
   ['catering.cafe', 'cafe'],
   ['catering', 'food'],
   ['commercial', 'store'],
@@ -221,12 +223,36 @@ export function kindForCategory(
   return match ? match[1] : null;
 }
 
-/** The picture a name suggests: a quick name's own, else the kind of place the search found, else a pin. */
+/** Words in a name that say what kind of place it is, checked as whole words, in this order. */
+const NAME_KINDS: readonly [RegExp, PlaceKind][] = [
+  [/\b(gym|fitness|crossfit|yoga)\b/i, 'gym'],
+  [
+    /\b(school|academy|elementary|college|university|daycare|preschool)\b/i,
+    'school',
+  ],
+  [/\b(office|work|hq)\b/i, 'work'],
+  [/\b(cafe|café|coffee|starbucks)\b/i, 'cafe'],
+  [/\b(restaurant|grill|diner|pizza|pizzeria|bistro|kitchen)\b/i, 'food'],
+  [
+    /\b(store|shop|market|mart|supermarket|grocery|mall|target|walmart|costco|depot)\b/i,
+    'store',
+  ],
+  [/\b(park|playground|trail|beach)\b/i, 'park'],
+  [/\b(hospital|clinic|doctor|dentist|pharmacy|urgent care)\b/i, 'health'],
+  [/\b(church|mosque|temple|synagogue|chapel)\b/i, 'worship'],
+  [/\b(home|house)\b/i, 'home'],
+];
+
+/**
+ * The picture a name suggests: a quick name's own, else the kind of place the search found, else a word in the name
+ * ("Lincoln Elementary", "Joe's Pizza"), else a pin. The person can always pick another.
+ */
 export const kindForName = (name: string, category?: string): PlaceKind =>
   QUICK_PLACE_NAMES.find(
     (quick) => quick.name.toLowerCase() === name.trim().toLowerCase(),
   )?.kind ??
   kindForCategory(category) ??
+  NAME_KINDS.find(([words]) => words.test(name))?.[1] ??
   'pin';
 
 function readFields(record: Record<string, unknown>): PlaceFields | null {
