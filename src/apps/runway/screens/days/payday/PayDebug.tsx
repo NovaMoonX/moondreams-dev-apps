@@ -13,9 +13,14 @@ import { selectComingDraft } from '@apps/runway/store/selectors/lookaheadSelecto
 
 import { getLineNote } from '@apps/runway/utils/paydaySteps';
 
-function PayDebug({ dayKey }: { dayKey: string }) {
+function PayDebugSheet({
+  dayKey,
+  onClose,
+}: {
+  dayKey: string;
+  onClose: () => void;
+}) {
   const today = todayAsUtcDate(useNow(60_000));
-  const [isOpen, setIsOpen] = useState(false);
   const progress = useAppSelector(
     (state) => state.runway.plan?.paydaySteps ?? null,
   );
@@ -27,24 +32,32 @@ function PayDebug({ dayKey }: { dayKey: string }) {
   const lines = record?.lines ?? view?.draft.lines ?? [];
 
   return (
+    <RawDataSheet
+      isOpen
+      onClose={onClose}
+      title='Behind the scenes'
+      value={{
+        dayKey,
+        stored: progress?.filter((entry) => entry.dayKey === dayKey),
+        isConfirmed: record !== null,
+        items: lines.map((line) => ({
+          line,
+          note: 'reason' in line ? getLineNote(line, today) : null,
+          payments: payments[line.itemId] ?? null,
+        })),
+      }}
+    />
+  );
+}
+
+function PayDebug({ dayKey }: { dayKey: string }) {
+  const [isOpen, setIsOpen] = useState(false);
+
+  return (
     <>
       <BehindTheScenesRow onClick={() => setIsOpen(true)} />
       {isOpen && (
-        <RawDataSheet
-          isOpen
-          onClose={() => setIsOpen(false)}
-          title='Behind the scenes'
-          value={{
-            dayKey,
-            stored: progress?.filter((entry) => entry.dayKey === dayKey),
-            isConfirmed: record !== null,
-            items: lines.map((line) => ({
-              line,
-              note: 'reason' in line ? getLineNote(line, today) : null,
-              payments: payments[line.itemId] ?? null,
-            })),
-          }}
-        />
+        <PayDebugSheet dayKey={dayKey} onClose={() => setIsOpen(false)} />
       )}
     </>
   );

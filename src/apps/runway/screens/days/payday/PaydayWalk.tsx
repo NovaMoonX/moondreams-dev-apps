@@ -59,7 +59,7 @@ import {
   selectStance,
   type DraftView,
 } from '@apps/runway/store/selectors/runwaySelectors';
-import { selectComingDraft } from '@apps/runway/store/selectors/lookaheadSelectors';
+import { useComingDraft } from '@apps/runway/hooks/useComingDraft';
 
 import { useDeferredLookahead } from '@apps/runway/useDeferredLookahead';
 import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
@@ -325,9 +325,7 @@ function PaydayWalk({ dayKey, onClose }: PaydayWalkProps) {
   const current =
     reached > 1 && confirmed.length > 0 ? null : (open[0] ?? null);
   const days = current ? payDays : confirmed;
-  const view = useAppSelector((state) =>
-    current ? selectComingDraft(state, current.dayKey, today) : null,
-  );
+  const view = useComingDraft(current?.dayKey ?? null, today);
   const lookahead = useDeferredLookahead(today, true);
   // One string, so the store's answer compares equal until a line really changes.
   const planStance = useAppSelector(selectStance);

@@ -14,6 +14,7 @@ import {
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
+import { join } from '@moondreamsdev/dreamer-ui/utils';
 
 import NeedsALookRow from '@apps/runway/components/NeedsALookRow';
 import ActionGroup from '@/components/ActionGroup';
@@ -34,7 +35,10 @@ import { useNow } from '@/hooks/useNow';
 import { useDeferredLookahead } from '@apps/runway/useDeferredLookahead';
 import { useStore } from 'react-redux';
 import { useAppSelector, type RootState } from '@/store';
-import { selectComingDraft } from '@apps/runway/store/selectors/lookaheadSelectors';
+import {
+  selectComingDraft,
+  selectIsDraftWalked,
+} from '@apps/runway/store/selectors/lookaheadSelectors';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { formatCents, formatCentsShort } from '@/utils/moneyUtils';
 import ValuesEyeButton from '@/components/ValuesEyeButton';
@@ -187,6 +191,10 @@ function DraftDay({ dayKey, onClose, onWalk, onNotArrived }: DraftDayProps) {
   const deposit = useAppSelector((state) => selectLinkedDeposit(state, dayKey));
   const view = useAppSelector((state) =>
     selectComingDraft(state, dayKey, today, { lookahead }),
+  );
+  // Until the walk lands the draft is the pay alone, which only sizes the page.
+  const isAwaitingWalk = useAppSelector(
+    (state) => !lookahead && selectIsDraftWalked(state, dayKey, today),
   );
   const planStance = useAppSelector(selectStance);
   const changeableIds = useAppSelector(selectChangeableKey);
@@ -626,134 +634,141 @@ function DraftDay({ dayKey, onClose, onWalk, onNotArrived }: DraftDayProps) {
 
   return (
     <>
-      <div className='space-y-4'>
-        <div className='border-border bg-accent flex items-start gap-2 rounded-2xl border p-4'>
-          <div className='min-w-0 flex-1'>
-            <p className='text-muted-foreground text-sm font-medium break-words'>
-              {day.sourceName ? `${title}, ${day.payLineName}` : title}
-            </p>
-            <p className='text-4xl font-semibold tracking-tight tabular-nums'>
-              <MaskedText>{formatCents(draft.moneyCents)}</MaskedText>
-            </p>
-            <p className='text-muted-foreground text-sm'>
-              <MaskedText>{statusLine}</MaskedText>
-            </p>
+      <div className='relative'>
+        {isAwaitingWalk && (
+          <p className='text-muted-foreground absolute inset-x-0 top-0 text-sm'>
+            Getting this day.
+          </p>
+        )}
+        <div className={join('space-y-4', isAwaitingWalk && 'invisible')}>
+          <div className='border-border bg-accent flex items-start gap-2 rounded-2xl border p-4'>
+            <div className='min-w-0 flex-1'>
+              <p className='text-muted-foreground text-sm font-medium break-words'>
+                {day.sourceName ? `${title}, ${day.payLineName}` : title}
+              </p>
+              <p className='text-4xl font-semibold tracking-tight tabular-nums'>
+                <MaskedText>{formatCents(draft.moneyCents)}</MaskedText>
+              </p>
+              <p className='text-muted-foreground text-sm'>
+                <MaskedText>{statusLine}</MaskedText>
+              </p>
+            </div>
+            <Button
+              type='button'
+              variant='tertiary'
+              size='stripped'
+              className="relative grid size-9 shrink-0 place-items-center before:absolute before:-inset-1 before:content-['']"
+              aria-label={PAYDAY_WORDS.more}
+              aria-haspopup='dialog'
+              disabled={isSaving}
+              onClick={() => setIsShowingMore(true)}
+            >
+              <Ellipsis className='size-5' aria-hidden='true' />
+            </Button>
           </div>
-          <Button
-            type='button'
-            variant='tertiary'
-            size='stripped'
-            className="relative grid size-9 shrink-0 place-items-center before:absolute before:-inset-1 before:content-['']"
-            aria-label={PAYDAY_WORDS.more}
-            aria-haspopup='dialog'
-            disabled={isSaving}
-            onClick={() => setIsShowingMore(true)}
-          >
-            <Ellipsis className='size-5' aria-hidden='true' />
-          </Button>
-        </div>
-        <DepositFound
-          dayKey={dayKey}
-          confirmedCents={null}
-          plannedCents={
-            day.amount.lowCents === day.amount.highCents
-              ? draft.moneyCents
-              : null
-          }
-          onCorrect={null}
-        />
-        {day.on <= today && undated.length > 0 && !day.carriesNoShares && (
-          <UndatedBillsRow
-            names={undated.map(({ name }) => name)}
-            label={BILL_WORDS.offPlanTitle(
-              undated.map(({ name }) => (name === '' ? 'A bill' : name)),
-            )}
-            detail={BILL_WORDS.offPlanDetail(undated.length)}
-            onOpen={openUndated}
+          <DepositFound
+            dayKey={dayKey}
+            confirmedCents={null}
+            plannedCents={
+              day.amount.lowCents === day.amount.highCents
+                ? draft.moneyCents
+                : null
+            }
+            onCorrect={null}
           />
-        )}
-        {draft.lines.length === 0 ? (
-          <EmptyCard icon={<Mail className='h-5 w-5' />}>
-            Nothing planned for this day
-          </EmptyCard>
-        ) : (
-          <>
-            <PayBar
-              split={split}
-              groups={groups.map((group) => ({
-                ...group,
-                rows: group.lines.map(renderLine),
-              }))}
-            />
-          </>
-        )}
-        {(draft.lines.length === 0 ||
-          isHidden ||
-          draft.freeToSpend.cents < 0) && (
-          <CoverageHeadline freeCents={draft.freeToSpend.cents} />
-        )}
-        {isMonthly && (
-          <WeeklyShare
-            payOn={day.on}
-            nextOn={nextPayOn}
-            freeCents={draft.freeToSpend.cents}
-            wantCents={wantCents}
-          />
-        )}
-        {view.leftOut.length > 0 && (
-          <FoldedSection
-            label={PAY_SHARE_WORDS.leftOutHeading}
-            count={view.leftOut.length}
-          >
-            <ul className='border-border divide-border divide-y rounded-2xl border bg-(--color-card)'>
-              {view.leftOut.map((entry) => (
-                <LeftOutBillRow
-                  key={entry.itemId}
-                  billId={entry.itemId}
-                  fundedBy={entry.fundedBy}
-                  today={today}
-                  dayKey={dayKey}
-                  dayOn={day.on}
-                />
-              ))}
-            </ul>
-          </FoldedSection>
-        )}
-        <ActionGroup isRoomy>
-          {level !== 'plan' && day.on <= today && previousOn !== null && (
-            <ActionRow
-              isGrouped
-              isRoomy
-              hasChevron
-              icon={<Receipt />}
-              label={PAYDAY_WORDS.sinceLast}
-              subtitle={PAYDAY_WORDS.sinceLastSub}
-              onClick={() => {
-                onClose();
-                showTab('spend');
-              }}
+          {day.on <= today && undated.length > 0 && !day.carriesNoShares && (
+            <UndatedBillsRow
+              names={undated.map(({ name }) => name)}
+              label={BILL_WORDS.offPlanTitle(
+                undated.map(({ name }) => (name === '' ? 'A bill' : name)),
+              )}
+              detail={BILL_WORDS.offPlanDetail(undated.length)}
+              onOpen={openUndated}
             />
           )}
-          <UnlinkDepositRow dayKey={dayKey} dayOn={day.on} />
-        </ActionGroup>
-        <PayDebug dayKey={dayKey} />
-        {(isNear || error) && (
-          <div className='bg-background border-border sticky bottom-0 z-10 -mx-(--subview-pad) -mb-(--subview-pad) border-t px-(--subview-pad) pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]'>
-            <ModalFooterActions
-              note={error ?? heldNote}
-              rightActions={
-                <Button
-                  type='button'
-                  className='w-full'
-                  disabled={heldLines.length > 0 || isSaving}
-                  onClick={onWalk}
-                >
-                  {PAYDAY_WORDS.go}
-                </Button>
-              }
+          {draft.lines.length === 0 ? (
+            <EmptyCard icon={<Mail className='h-5 w-5' />}>
+              Nothing planned for this day
+            </EmptyCard>
+          ) : (
+            <>
+              <PayBar
+                split={split}
+                groups={groups.map((group) => ({
+                  ...group,
+                  rows: group.lines.map(renderLine),
+                }))}
+              />
+            </>
+          )}
+          {(draft.lines.length === 0 ||
+            isHidden ||
+            draft.freeToSpend.cents < 0) && (
+            <CoverageHeadline freeCents={draft.freeToSpend.cents} />
+          )}
+          {isMonthly && (
+            <WeeklyShare
+              payOn={day.on}
+              nextOn={nextPayOn}
+              freeCents={draft.freeToSpend.cents}
+              wantCents={wantCents}
             />
-          </div>
-        )}
+          )}
+          {view.leftOut.length > 0 && (
+            <FoldedSection
+              label={PAY_SHARE_WORDS.leftOutHeading}
+              count={view.leftOut.length}
+            >
+              <ul className='border-border divide-border divide-y rounded-2xl border bg-(--color-card)'>
+                {view.leftOut.map((entry) => (
+                  <LeftOutBillRow
+                    key={entry.itemId}
+                    billId={entry.itemId}
+                    fundedBy={entry.fundedBy}
+                    today={today}
+                    dayKey={dayKey}
+                    dayOn={day.on}
+                  />
+                ))}
+              </ul>
+            </FoldedSection>
+          )}
+          <ActionGroup isRoomy>
+            {level !== 'plan' && day.on <= today && previousOn !== null && (
+              <ActionRow
+                isGrouped
+                isRoomy
+                hasChevron
+                icon={<Receipt />}
+                label={PAYDAY_WORDS.sinceLast}
+                subtitle={PAYDAY_WORDS.sinceLastSub}
+                onClick={() => {
+                  onClose();
+                  showTab('spend');
+                }}
+              />
+            )}
+            <UnlinkDepositRow dayKey={dayKey} dayOn={day.on} />
+          </ActionGroup>
+          <PayDebug dayKey={dayKey} />
+          {(isNear || error) && (
+            <div className='bg-background border-border sticky bottom-0 z-10 -mx-(--subview-pad) -mb-(--subview-pad) border-t px-(--subview-pad) pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]'>
+              <ModalFooterActions
+                note={error ?? heldNote}
+                rightActions={
+                  <Button
+                    type='button'
+                    className='w-full'
+                    disabled={heldLines.length > 0 || isSaving}
+                    onClick={onWalk}
+                  >
+                    {PAYDAY_WORDS.go}
+                  </Button>
+                }
+              />
+            </div>
+          )}
+        </div>
       </div>
       <FormSheet
         isOpen={isShowingMore}

@@ -126,6 +126,16 @@ const withFingerprint = (view: DraftView): DraftView => {
   return result;
 };
 
+/** Whether a pay is drafted by the walk: a coming one whose money isn't found. */
+export const selectIsDraftWalked = (
+  state: RootState,
+  dayKey: string,
+  today: number,
+) =>
+  selectComingDays(state, today).some(
+    (day) => day.dayKey === dayKey && day.on > today,
+  ) && selectLinkedDeposit(state, dayKey) === null;
+
 /** The draft of a pay not yet confirmed, the one every screen shows and saves. A pay whose money is found is drafted on what is held now. */
 export function selectComingDraft(
   state: RootState,
@@ -139,20 +149,23 @@ export function selectComingDraft(
     openDays?: RootState['runway']['days'];
   } = {},
 ): DraftView | null {
-  const source = openDays
-    ? { ...state, runway: { ...state.runway, days: openDays } }
-    : state;
-  const alone = selectDraft(source, dayKey, today);
-  if (!alone || alone.day.on <= today) return alone;
-  if (selectLinkedDeposit(state, dayKey) !== null) return alone;
-  const view = getComingView(
+  const draftAlone = () =>
+    selectDraft(
+      openDays
+        ? { ...state, runway: { ...state.runway, days: openDays } }
+        : state,
+      dayKey,
+      today,
+    );
+  if (!selectIsDraftWalked(state, dayKey, today)) return draftAlone();
+  const walked = getComingView(
     lookahead === undefined ? selectLookahead(state, today) : lookahead,
-    alone.day,
+    { dayKey, on: Infinity },
     today,
-    () => alone,
+    () => null,
     openDays,
   );
-  return view === alone ? alone : withFingerprint(view);
+  return walked ? withFingerprint(walked) : draftAlone();
 }
 
 const hasTicks = (openDays: RootState['runway']['days'], dayKey: string) => {

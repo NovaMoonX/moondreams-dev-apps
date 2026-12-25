@@ -43,7 +43,7 @@ import {
   selectIsLedgerReady,
   selectListedDays,
 } from '@apps/runway/store/selectors/runwaySelectors';
-import { selectComingDraft } from '@apps/runway/store/selectors/lookaheadSelectors';
+import { useComingDraft } from '@apps/runway/hooks/useComingDraft';
 
 import type { DateOnly } from '@apps/runway/types';
 import {
@@ -323,10 +323,9 @@ function ThisPay({ today }: { today: DateOnly }) {
     pay ? selectEffectiveSplit(state, pay.dayKey) : null,
   );
   const record = isEarlier ? lastSplit : windowRecord;
-  const view = useAppSelector((state) =>
-    pay && pay.status !== 'confirmed'
-      ? selectComingDraft(state, pay.dayKey, today)
-      : null,
+  const view = useComingDraft(
+    pay && pay.status !== 'confirmed' ? pay.dayKey : null,
+    today,
   );
   const lines = record?.lines ?? view?.draft.lines ?? null;
   const freeCents =
