@@ -5,14 +5,14 @@ import { AccessibilityInfo, Linking, Platform, Pressable, Text, View } from 'rea
 import { useCSSVariable } from 'uniwind';
 
 import { BackButton } from '@/circles/parts';
-import { PersonAvatar, personLine, UNNAMED } from '@/components/PersonRow';
+import { PersonAvatar, personLine, spokenLine, UNNAMED } from '@/components/PersonRow';
 import { formatAge, formatSeenAt } from '@/data/freshness';
 import { useShowError } from '@/debug/DebugDetails';
 import { directionsFrom } from '@/lib/directions';
 import { formatDistance, type Units } from '@/lib/units';
 import { openInMapsAction } from '@/map/openInMaps';
 import type { PersonStatus } from '@/person/personLine';
-import { closeFact, directionsButton, exactLine, updatedFact } from '@/person/personSummary';
+import { closeFact, directionsButton, exactLine, type MySpot, updatedFact } from '@/person/personSummary';
 import type { StoredPhoto } from '@/photos/photoModel';
 
 type Props = PersonStatus & {
@@ -20,8 +20,9 @@ type Props = PersonStatus & {
   name: string | null;
   photo: StoredPhoto | null;
   spot: { lat: number; lon: number; accuracyM: number } | null;
-  /** Meters from the viewer's own spot; null until this phone has sent one. */
+  /** Meters from the viewer's own spot; null when this phone has sent none lately. */
   metersAway: number | null;
+  mySpot: MySpot;
   units: Units;
   /** Now in the server's time, so ages match `spotMs`. */
   nowMs: number;
@@ -54,6 +55,7 @@ export function PersonPage({
   photo,
   spot,
   metersAway,
+  mySpot,
   units,
   nowMs,
   onBack,
@@ -65,10 +67,11 @@ export function PersonPage({
   const shownName = name ?? UNNAMED;
   const muted = String(useCSSVariable('--color-muted-foreground') ?? '');
   const onPrimary = String(useCSSVariable('--color-primary-foreground') ?? '');
+  const line = personLine(status, nowMs);
   const age = spotMs === null ? '' : formatAge(spotMs, nowMs);
   const updated = spotMs === null ? null : updatedFact(freshness, age);
   const close = closeFact(
-    { meters: metersAway, accuracyM: spot?.accuracyM ?? null, freshness },
+    { meters: metersAway, accuracyM: spot?.accuracyM ?? null, freshness, mine: mySpot },
     (meters) => formatDistance(meters, units),
   );
   const exact = spot === null || updated === null ? null : exactLine(spot.accuracyM > 0 ? spot.accuracyM : null, units);
@@ -110,7 +113,10 @@ export function PersonPage({
     <View testID='person-page' className='gap-4 pt-2'>
       <View className='flex-row items-center gap-3'>
         <BackButton onPress={onBack} />
-        <PersonAvatar uid={uid} name={name} freshness={freshness} photo={photo} />
+        {/* The name beside it says who this is, so a screen reader skips the initial. */}
+        <View accessibilityElementsHidden importantForAccessibility='no-hide-descendants'>
+          <PersonAvatar uid={uid} name={name} freshness={freshness} photo={photo} />
+        </View>
         <View className='min-w-0 flex-1'>
           <Text
             testID='person-page-name'
@@ -120,12 +126,18 @@ export function PersonPage({
           >
             {shownName}
           </Text>
-          <Text testID='person-page-line' className='font-sans text-muted-foreground text-[15px]'>
-            {personLine(status, nowMs)}
+          <Text
+            testID='person-page-line'
+            accessibilityLabel={spokenLine(line)}
+            className='font-sans text-muted-foreground text-[15px]'
+          >
+            {line}
           </Text>
           {/* Why Live slowed takes the line, so where they are follows it here, where there's room for both. */}
           {liveLine && whereLine ? (
-            <Text className='font-sans text-muted-foreground text-[15px]'>{whereLine}</Text>
+            <Text accessibilityLabel={spokenLine(whereLine)} className='font-sans text-muted-foreground text-[15px]'>
+              {whereLine}
+            </Text>
           ) : null}
         </View>
         {onExplainLive ? (

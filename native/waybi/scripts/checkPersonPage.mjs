@@ -97,20 +97,31 @@ check('an old spot says Last seen, and Live shows only while Live does', () => {
 });
 
 const miles = (m) => formatDistance(m, 'imperial');
-const close = (extra) => closeFact({ meters: 5150, accuracyM: 12, freshness: 'recent', ...extra }, miles);
+const close = (extra) => closeFact({ meters: 5150, accuracyM: 12, freshness: 'recent', mine: 'still', ...extra }, miles);
 
 check('How close is the distance to them, and an old spot never says they are that close', () => {
   assert.deepEqual(close({}), { label: 'How close', value: '3.2 mi away' });
   assert.deepEqual(close({ meters: 100 }), { label: 'How close', value: '350 ft away' });
   assert.deepEqual(close({ meters: 5 }), { label: 'How close', value: 'Right by you' });
-  assert.deepEqual(close({ meters: 90, accuracyM: 120 }), { label: 'How close', value: 'Right by you' });
+  assert.deepEqual(close({ meters: 90, accuracyM: 95 }), { label: 'How close', value: 'Right by you' });
   assert.deepEqual(close({ freshness: 'lastKnown' }), { label: 'That spot is', value: '3.2 mi away' });
   assert.equal(close({ meters: null }), null);
   assert.equal(close({ freshness: 'break' }), null);
   assert.deepEqual(
-    closeFact({ meters: 5150, accuracyM: 12, freshness: 'recent' }, (m) => formatDistance(m, 'metric')),
+    closeFact({ meters: 5150, accuracyM: 12, freshness: 'recent', mine: 'still' }, (m) => formatDistance(m, 'metric')),
     { label: 'How close', value: '5.2 km away' },
   );
+});
+
+check('a rough spot never reads as right by you', () => {
+  assert.deepEqual(close({ meters: 1700, accuracyM: 1800 }), { label: 'How close', value: 'About 1.1 mi away' });
+  assert.deepEqual(close({ meters: 90, accuracyM: 900 }), { label: 'How close', value: 'About 300 ft away' });
+});
+
+check('while you move, the distance says it counts from your last spot', () => {
+  assert.deepEqual(close({ mine: 'moving' }), { label: 'From your last spot', value: 'About 3.2 mi away' });
+  assert.deepEqual(close({ mine: 'moving', meters: 5 }), { label: 'From your last spot', value: 'About 20 ft away' });
+  assert.deepEqual(close({ mine: 'moving', freshness: 'lastKnown' }), { label: 'That spot is', value: 'About 3.2 mi away' });
 });
 
 check('how exact the spot is has a line of its own', () => {

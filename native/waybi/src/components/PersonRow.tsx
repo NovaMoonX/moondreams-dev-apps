@@ -150,13 +150,15 @@ type Status = Omit<RowProps, 'uid' | 'name' | 'onPress' | 'onOpenInMaps' | 'onEx
 export const personLine = (status: PersonStatus, nowMs: number) =>
   detailLine(status, { clock: (ms) => formatClock(ms, nowMs), openEnded: breakIsOpenEnded });
 
+/** "·" reads oddly aloud, so a screen reader hears a comma there. */
+export const spokenLine = (line: string) => line.replace(/ · /g, ', ');
+
 /** What a screen reader says for the row: the spot's age in words where the screen shows it in the badge. */
 function spokenDetail(status: Status, detail: string) {
   const { freshness, spotMs, nowMs } = status;
   const showsAge = freshness === 'recent' || freshness === 'gettingOld' || freshness === 'lastKnown';
   const age = showsAge && spotMs !== null ? `seen ${formatAge(spotMs, nowMs).toLowerCase()}` : null;
-  // "·" reads oddly aloud, so a screen reader hears a comma there.
-  const said = detail.replace(/ · /g, ', ');
+  const said = spokenLine(detail);
   return age ? `${said}, ${age}` : said;
 }
 

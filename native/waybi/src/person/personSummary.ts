@@ -35,6 +35,8 @@ export const directionsButton = (name: string | null) => (name === null ? 'Direc
 
 /** Closer than this, whatever the phones report, "20 ft away" would claim more than two phones can know. */
 const RIGHT_BY_M = 30;
+/** Past this a spot is rough (`ROUGH_M` in src/map/whereLine.ts): the distance reads "About", never "Right by you". */
+const ROUGH_M = 100;
 
 export type Fact = { label: string; value: string };
 
@@ -49,19 +51,33 @@ export function updatedFact(freshness: Freshness, ageText: string): Fact | null 
   return { label: old ? 'Last seen' : 'Updated', value: ageText };
 }
 
+/** The viewer's own spot, as a distance can lean on it: `still` where they are, `moving` a few minutes behind. */
+export type MySpot = 'still' | 'moving';
+
 /**
- * How far the person is from the viewer, or null when either spot is missing. An old spot is only where they were, so
- * its card says that spot is far, never that they are. `distance` words meters (src/lib/units.ts).
+ * How far the person is from the viewer, or null when either spot is missing (the caller gives none for a viewer's
+ * spot that has gone old). An old spot is only where they were, so its card says that spot is far, never that they
+ * are; and while the viewer moves, their own phone's spots come minutes apart, so the card says it counts from the
+ * last one. `distance` words meters (src/lib/units.ts).
  */
 export function closeFact(
-  { meters, accuracyM, freshness }: { meters: number | null; accuracyM: number | null; freshness: Freshness },
+  {
+    meters,
+    accuracyM,
+    freshness,
+    mine,
+  }: { meters: number | null; accuracyM: number | null; freshness: Freshness; mine: MySpot },
   distance: (meters: number) => string | null,
 ): Fact | null {
   if (meters === null || freshness === 'none' || freshness === 'break') return null;
-  const label = freshness === 'gettingOld' || freshness === 'lastKnown' ? 'That spot is' : 'How close';
-  if (meters <= Math.max(RIGHT_BY_M, accuracyM ?? 0)) return { label, value: 'Right by you' };
+  const old = freshness === 'gettingOld' || freshness === 'lastKnown';
+  const label = old ? 'That spot is' : mine === 'moving' ? 'From your last spot' : 'How close';
+  const accuracy = accuracyM ?? 0;
+  const rough = accuracy > ROUGH_M;
+  if (!rough && mine === 'still' && meters <= Math.max(RIGHT_BY_M, accuracy)) return { label, value: 'Right by you' };
   const words = distance(meters);
-  return words === null ? null : { label, value: `${words} away` };
+  if (words === null) return null;
+  return { label, value: rough || mine === 'moving' ? `About ${words} away` : `${words} away` };
 }
 
 /** How exact the spot is, in a line of its own: "Most likely within 50 ft of this spot." Null when unknown. */

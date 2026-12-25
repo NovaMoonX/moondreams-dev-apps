@@ -12,7 +12,7 @@ import {
 import { Button, cn, Screen, Sheet, useToast } from '@moondreams/native-ui';
 import { router, useFocusEffect, useIsFocused, useNavigation } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AppState, BackHandler, Image, Linking, Platform, Pressable, StyleSheet, Text, useColorScheme, View } from 'react-native';
+import { AccessibilityInfo, AppState, BackHandler, Image, Linking, Platform, Pressable, StyleSheet, Text, useColorScheme, View } from 'react-native';
 import Animated, {
   Extrapolation,
   interpolate,
@@ -28,7 +28,7 @@ import { useAccountCheckSettled } from '@/account/useAccountGone';
 import { useAuth } from '@/auth/AuthProvider';
 import { PersonAvatar, PersonRow, UNNAMED } from '@/components/PersonRow';
 import { memberShows } from '@/data/breakTimes';
-import { type Freshness, nextChangeAtMs, type Pace, personFreshness, readPace, spotTimeMs } from '@/data/freshness';
+import { type Freshness, nextChangeAtMs, type Pace, personFreshness, readFreshness, readPace, spotTimeMs } from '@/data/freshness';
 import { watchPatiently } from '@/data/patientWatch';
 import { useCirclePhotos, useMyPhoto } from '@/data/photos';
 import {
@@ -50,7 +50,7 @@ import { OpenInMapsSheet } from '@/map/OpenInMapsSheet';
 import { storeLabelLayer } from '@/map/storeLabels';
 import { useLiveRecords } from '@/map/useLiveRecords';
 import { useCirclePlaces, useFirstMapHint, useWhereNames, WHERE_LAYERS, type WhereAsk } from '@/map/useWhereNames';
-import { isMoving, metersBetween, type WhereAccess, whereLine } from '@/map/whereLine';
+import { isMoving, type LatLon, metersBetween, type WhereAccess, whereLine } from '@/map/whereLine';
 import { PersonPage } from '@/person/PersonPage';
 import { useReceivedLog } from '@/tracking/useReceivedLog';
 import { Pip } from '@/art/WaybiArt';
@@ -590,6 +590,11 @@ export default function MapHome() {
   // Someone who leaves the circle on show closes their own page: the list comes back without them.
   const openPerson = openUid === null ? null : (people.find((person) => person.member.uid === openUid) ?? null);
   if (openUid !== null && openPerson === null && circles.loaded) setOpenUid(null);
+  // Your own spot, for how close they are on their page: left out once it's old, since you may be anywhere by then.
+  const myPace = readPace({ liveCurrent: false, liveMoving: null, slowed: false, spotMode: mySpot?.mode ?? null });
+  const myAge = { isLiveLevel: false, pace: myPace };
+  const mySpotMs = mySpot ? spotTimeMs(mySpot) : null;
+  const recentMySpot = readFreshness(mySpotMs, serverNow, myAge) === 'recent' ? mySpot : null;
   const mapsPerson = mapsFor === null ? null : (people.find((person) => person.member.uid === mapsFor.uid) ?? null);
 
   // The next moment anything on show changes: a spot's age or freshness, a break ending, or a spot read after it.
@@ -598,6 +603,7 @@ export default function MapHome() {
       person.spotMs === null ? [] : [nextChangeAtMs(person.spotMs, serverNow, { isLiveLevel: false, pace: person.pace })],
     ),
     ...people.flatMap((person) => (person.liveUntilMs === null ? [] : [person.liveUntilMs])),
+    ...(openPerson && mySpotMs !== null ? [nextChangeAtMs(mySpotMs, serverNow, myAge)] : []),
     ...others.flatMap(({ breakUntil }) =>
       breakUntil === null ? [] : [breakUntil, breakUntil + BREAK_GRACE_MS].filter((at) => at > serverNow),
     ),
@@ -713,29 +719,48 @@ export default function MapHome() {
     else if (frame) camera.current?.flyTo({ center: frame.center, zoom: frame.zoom, padding: frame.padding, duration: 0 });
   }, [mapSize, mapStarted, frameFor, paddingAt, sheetIndex]);
 
-  const goTo = useCallback(
-    (spot: LiveSpot) => {
+  const flyTo = useCallback(
+    (spot: LatLon) => {
       touched.current = frameFor;
       camera.current?.flyTo({ center: [spot.lon, spot.lat], zoom: PERSON_ZOOM, padding: paddingAt(1), duration: 600 });
-      sheet.current?.snapToIndex(1);
     },
     [frameFor, paddingAt],
   );
 
-  /** Their page, with the map behind it on their spot when there is one to show. */
+  // The map keeps the person whose page is open in view as they move, and goes to them when their spot comes in after
+  // the page opened, until the viewer moves the map or asks for their own spot. A tap on them takes it back.
+  const following = useRef(false);
+  const openLat = openPerson?.spot?.lat ?? null;
+  const openLon = openPerson?.spot?.lon ?? null;
+  useEffect(() => {
+    if (following.current && openLat !== null && openLon !== null) flyTo({ lat: openLat, lon: openLon });
+  }, [openUid, openLat, openLon, flyTo]);
+
+  // Where the list rested when someone's page took its place, so closing the page puts it back there.
+  const listIndex = useRef(1);
   const openPage = (person: Person) => {
+    if (openUid === null) listIndex.current = sheetIndex;
+    following.current = true;
+    // The circle on show stays the one they were opened from, even if another now sorts first.
+    if (circle) setPickedCid(circle.cid);
     setOpenUid(person.member.uid);
-    if (person.spot) goTo(person.spot);
-    else sheet.current?.snapToIndex(1);
+    // Tapped again with their page already open, nothing else changes, so the map goes back to them here.
+    if (person.member.uid === openUid && person.spot) flyTo(person.spot);
+    sheet.current?.snapToIndex(1);
   };
   const closePage = useCallback(() => {
+    following.current = false;
     setOpenUid(null);
-    sheet.current?.snapToIndex(1);
-  }, []);
+    sheet.current?.snapToIndex(listIndex.current);
+    AccessibilityInfo.announceForAccessibility(circleName);
+  }, [circleName]);
 
   const centerOnMe = () => {
-    if (mySpot) goTo(mySpot);
-    else addToast({ title: 'Your spot shows here once your phone has sent one.', type: 'info' });
+    following.current = false;
+    if (mySpot) {
+      flyTo(mySpot);
+      sheet.current?.snapToIndex(1);
+    } else addToast({ title: 'Your spot shows here once your phone has sent one.', type: 'info' });
   };
 
   // Back closes someone's page, then folds an opened-up list down, before it leaves the map; only while the map is the
@@ -811,7 +836,9 @@ export default function MapHome() {
             compass={false}
             touchPitch={false}
             onRegionWillChange={(event) => {
-              if (event.nativeEvent.userInteraction) touched.current = frameFor;
+              if (!event.nativeEvent.userInteraction) return;
+              touched.current = frameFor;
+              following.current = false;
             }}
             onRegionDidChange={() => setMapMoved((count) => count + 1)}
             onDidFinishLoadingStyle={() => setStyleLoads((count) => count + 1)}
@@ -957,7 +984,8 @@ export default function MapHome() {
                 liveLine={openPerson.liveLine}
                 // How far away they are has its own card on the page.
                 whereLine={whereOf(openPerson, () => null)}
-                metersAway={mySpot && openPerson.spot ? metersBetween(mySpot, openPerson.spot) : null}
+                metersAway={recentMySpot && openPerson.spot ? metersBetween(recentMySpot, openPerson.spot) : null}
+                mySpot={myPace === 'moving' ? 'moving' : 'still'}
                 units={units}
                 nowMs={serverNow}
                 onBack={closePage}
