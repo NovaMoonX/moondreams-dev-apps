@@ -55,6 +55,10 @@ export const WAYBI_APP_LABELS = {
  * only still shows what you get"). Named Hidden on Dec 22, then Watch only on Dec 23, in the same plain tone as Live
  * and Arrive & leave (owner: "They should all have the same tone").
  */
+/** How often the Every 5-15 min level updates, said the same way in the app and the store listings (owner, Dec 25). */
+export const WAYBI_EVERY_5_15_PACE =
+  "about every 5 min on the move and every 15 min when you're still. Some phones update less often when they're still.";
+
 export const WAYBI_LEVELS = {
   live: {
     chip: 'Live',
@@ -62,8 +66,10 @@ export const WAYBI_LEVELS = {
       'Live: they see you move in real time, for a hike, a run or the walk home. Live uses more battery, and everyone sees when it slows down to save yours.',
   },
   onMap: {
-    chip: 'On the map',
-    store: 'On the map: they see where you are, updated every few minutes.',
+    // Owner, Dec 25: the name says how often, so nobody reads "every few minutes" as 3 or 4.
+    chip: 'Every 5-15 min',
+    store:
+      `Every 5-15 min: they see where you are, ${WAYBI_EVERY_5_15_PACE}`,
   },
   arriveLeave: {
     chip: 'Arrive & leave',

@@ -16,7 +16,7 @@ Waybi
 Share where you are with the people you pick, and see them on one map.
 ```
 
-## Full description (Google Play and App Store) (1181 of 4000 characters)
+## Full description (Google Play and App Store) (1274 of 4000 characters)
 
 ```text
 Waybi keeps an eye out for your people, quietly and privately.
@@ -25,7 +25,7 @@ Make a circle for the people you're close to, like your partner or your family, 
 
 You choose what each circle gets:
 • Live: they see you move in real time, for a hike, a run or the walk home. Live uses more battery, and everyone sees when it slows down to save yours.
-• On the map: they see where you are, updated every few minutes.
+• Every 5-15 min: they see where you are, about every 5 min on the move and every 15 min when you're still. Some phones update less often when they're still.
 • Arrive & leave: they hear when you get to or leave a place you've saved, like home, school or work, without seeing where you are in between.
 • Watch only: you still see where your family or friends are, and they don't see where you are. You stay close without sharing your own location.
 

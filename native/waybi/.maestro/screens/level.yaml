@@ -14,7 +14,7 @@ onFlowComplete:
       id: circle-sees-link
     timeout: 20000
 # The circle's page: your choice folded to one row, the people in the circle, and room above Invite people and Leave.
-- assertVisible: "On the map"
+- assertVisible: "Every 5-15 min"
 - takeScreenshot: circle-page
 - tapOn:
     id: level-summary

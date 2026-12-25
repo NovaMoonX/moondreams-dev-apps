@@ -10,6 +10,7 @@ import {
 import { useEffect, useState } from 'react';
 import { Share } from 'react-native';
 
+import { WAYBI_EVERY_5_15_PACE } from '@shared/waybi/copy';
 import { INVITE_CODE_CHARS, inviteMessage, inviteUrl } from '@shared/waybi/invite';
 
 import { makeInviteCache } from '@/data/inviteCache';
@@ -67,8 +68,8 @@ export const LEVEL_CHOICES: readonly {
   {
     level: 'live',
     title: 'They see you on the map',
-    body: 'Your dot on the map updates about every 5 minutes while you move, and every 15 when you stay put.',
-    chip: 'On the map',
+    body: `Your dot updates ${WAYBI_EVERY_5_15_PACE}`,
+    chip: 'Every 5-15 min',
     battery: { line: 'Easy on battery', more: false },
   },
   {
