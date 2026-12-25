@@ -16,6 +16,13 @@ import {
   type PointReason,
 } from './dayHistory.js';
 import { BREAKS_KEPT_MS, type BreakInterval } from './breakIntervals.js';
+import {
+  CLOCK_KEPT_MS,
+  type ClockMark,
+  toServerTime,
+  widenBreaks,
+  widestOffsetMs,
+} from './phoneClock.js';
 
 export const HISTORY_DAYS_KEPT = 30;
 export const DEFAULT_ZONE = 'UTC';
@@ -32,6 +39,11 @@ export type StoredDay = {
   computedAt: number;
   /** The newest point key this day was worked out from: an older run never overwrites a newer one. */
   throughKey: number;
+  /**
+   * How unsure the server is of this day's times (phoneClock.ts): every break is widened by this on both sides in
+   * the copy others read. Missing or 0 when the phone's clock was measured and steady.
+   */
+  clockDoubtMs?: number;
 };
 
 export type RawPoint = {
@@ -50,6 +62,10 @@ export const ROUGH_ACCURACY_M = 100;
 export type HistoryStore = {
   /** The owner's IANA time zone, as their phone last wrote it, or null. */
   readZone(uid: string): Promise<string | null>;
+  /** How far off the phone's clock was at each upload (`waybi/clock/{uid}`), oldest first. */
+  readClock(uid: string): Promise<ClockMark[]>;
+  /** Removes clock marks for points keyed before `beforeMs`. */
+  removeClockBefore(uid: string, beforeMs: number): Promise<void>;
   /** The newest point key already worked into a day, or null. */
   readCursor(uid: string): Promise<number | null>;
   /** Moves the cursor forward only (concurrent runs). */
@@ -302,7 +318,11 @@ export async function shareDays(
       if (day === null) continue;
       await store.writeSharedDay(uid, key, {
         ...day,
-        entries: cutBreaks(day.entries, breakSpans(breaks), nowMs),
+        entries: cutBreaks(
+          day.entries,
+          widenBreaks(breakSpans(breaks), day.clockDoubtMs ?? 0),
+          nowMs,
+        ),
       });
     }
     const again = await store.readBreaks(uid);
@@ -392,19 +412,32 @@ export async function updateHistory(
     }
     // The cursor moves only past points this run read, so a point written while it runs is picked up next time.
     let seen = cursor ?? -1;
+    // Points are keyed by the phone's clock and dated here by the server's (phoneClock.ts), so a day's points are read
+    // from keys as far outside its bounds as the phone's clock was ever off.
+    const marks = await store.readClock(uid);
+    const wide = widestOffsetMs(marks);
     for (const key of days) {
       const [start, end] = dayBounds(key, zone);
       // The point before the day tells readDay where they were at midnight.
-      const raw = await store.pointsBetween(uid, start - GAP_MS, end - 1);
+      const raw = await store.pointsBetween(
+        uid,
+        start - GAP_MS - wide,
+        end - 1 + wide,
+      );
       let throughKey = -1;
       for (const [at] of raw) if (at > throughKey) throughKey = at;
       if (throughKey > seen) seen = throughKey;
-      const entries = readDay(toKept(raw), start, end, nowMs);
+      const dated = toServerTime(marks, raw);
+      const inDay = dated.points.filter(
+        ([at]) => at >= start - GAP_MS && at <= end - 1,
+      );
+      const entries = readDay(toKept(inDay), start, end, nowMs);
       await store.writeDay(uid, key, {
         zone,
         entries,
         computedAt: nowMs,
         throughKey,
+        ...(dated.doubtMs > 0 ? { clockDoubtMs: dated.doubtMs } : {}),
       });
     }
     if (seen > (cursor ?? -1)) await store.writeCursor(uid, seen);
@@ -421,6 +454,7 @@ export async function updateHistory(
   for (const key of await store.sharedDayKeysBefore(uid, oldestKept))
     if (!DAY_KEY.test(key) || key < oldestKept)
       await store.removeSharedDay(uid, key);
+  await store.removeClockBefore(uid, nowMs - CLOCK_KEPT_MS);
   // Breaks are kept as long as the days they cut.
   for (const { cid, startMs, endMs } of await store.readBreaks(uid))
     if (endMs < nowMs - BREAKS_KEPT_MS)

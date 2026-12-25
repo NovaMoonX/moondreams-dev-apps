@@ -82,6 +82,7 @@ export const PERSON_NODES = [
   'inviteMisses', // wrong invite codes counted (#1655)
   'myPhoto', // their photo for their own pin (#1765)
   'historyShared', // the shared copy of their day history (#1698)
+  'clock', // how far off their phone's clock was at each upload (#1842)
   'historyOff', // whom they turned day history off for (#1698)
   'historyAsks', // asks to see their day made to them; theirs to others are in PERSON_KEYS_UNDER_OTHERS
   'historyYes', // the people they said yes to, one by one
