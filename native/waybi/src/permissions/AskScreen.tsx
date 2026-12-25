@@ -67,7 +67,7 @@ export function AskScreen({ title, body, lines, primary, onNotNow, extra, top = 
   return (
     <Screen
       className={
-        top === 'location' ? (compact ? 'gap-4 px-6 pt-6' : 'gap-[22px] px-6 pt-12') : 'gap-5 px-6 pt-7'
+        top === 'location' ? (compact ? 'gap-3.5 px-6 pt-2' : 'gap-[22px] px-6 pt-12') : 'gap-5 px-6 pt-7'
       }
       footer={
         <View className='gap-2'>
@@ -83,9 +83,9 @@ export function AskScreen({ title, body, lines, primary, onNotNow, extra, top = 
       }
     >
       <View
-        className={`bg-secondary items-center justify-center self-center rounded-full ${compact ? 'size-[120px]' : 'size-[180px]'}`}
+        className={`bg-secondary items-center justify-center self-center rounded-full ${compact ? 'size-[100px]' : 'size-[180px]'}`}
       >
-        <Pip size={compact ? 94 : 140} />
+        <Pip size={compact ? 78 : 140} />
       </View>
       {extra}
       <View className='gap-2.5'>
