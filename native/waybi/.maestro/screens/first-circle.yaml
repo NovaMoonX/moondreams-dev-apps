@@ -2,6 +2,8 @@
 # new circle's Pip and confetti. The four intro drawings are in intro.yaml; "You're in" needs a second person's invite.
 appId: dev.moondreams.waybi
 ---
+# In no circle yet: the made-up circles are already in the database when this isn't the first screens run.
+- runScript: lib/no-circles.js
 - runFlow: ../ci/signed-in.yaml
 - extendedWaitUntil:
     visible: Start a circle or join one
