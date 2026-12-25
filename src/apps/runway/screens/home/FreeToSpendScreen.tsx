@@ -115,15 +115,11 @@ function FreeToSpendScreen({ onClose }: FreeToSpendScreenProps) {
     view,
     checkEnvelope,
     openCheckAmount,
-    closeCheckAmount,
+    backToFreeToSpend,
     openCheckBalance,
-    closeCheckBalance,
     openCashPosition,
-    closeCashPosition,
     openFreeAlerts,
-    closeFreeAlerts,
     openHeldView,
-    closeHeldView,
     leaveViewForTab,
     addExpectedFromView,
   } = useRunwayUrlState();
@@ -326,20 +322,23 @@ function FreeToSpendScreen({ onClose }: FreeToSpendScreenProps) {
     if (held) return held.name;
     return sheetKey === null ? HOME_WORDS.freeToSpend : 'Where things stand';
   };
-  const getBack = () => {
-    if (isChecking) return closeCheckAmount;
-    if (isCheckingBalance) return closeCheckBalance;
-    if (isViewingCash) return closeCashPosition;
-    if (isViewingAlerts) return closeFreeAlerts;
-    if (held) return closeHeldView;
-    return sheetKey === null ? undefined : () => setSheetKey(null);
+  const isOverFigure =
+    isChecking ||
+    isCheckingBalance ||
+    isViewingCash ||
+    isViewingAlerts ||
+    held !== null ||
+    sheetKey !== null;
+  const goBack = () => {
+    setSheetKey(null);
+    backToFreeToSpend();
   };
 
   return (
     <Subview
       title={getTitle()}
       onClose={onClose}
-      onBack={getBack()}
+      onBack={isOverFigure ? goBack : undefined}
       headerAction={<ValuesEyeButton />}
     >
       {isChecking ? (
