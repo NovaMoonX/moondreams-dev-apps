@@ -71,6 +71,10 @@ diagnose() {
     grep -iE "database|websocket|rules|warn|error" "$RUNNER_TEMP/emulators.log" | tail -n 40 || true
     echo "::endgroup::"
   fi
+  # The wake-up push that asks a closed app for Live: whether it reached the phone and what the app did with it.
+  echo "::group::Live with Waybi closed: the wake-up push (FCM)"
+  adb logcat -d < /dev/null | grep -iE "FirebaseMessaging|FCM|GCM|CloudMessag|RNFBMsg|RNFirebaseMsg|headless|liveWanted" | grep -vE "Reanimated" | tail -n 60 || true
+  echo "::endgroup::"
   echo "::group::Live with Waybi closed: the tracking service and location"
   timeout 20 adb shell dumpsys activity services "$PKG" < /dev/null | grep -E "ServiceRecord|isForeground|startRequested" | head -n 10 || true
   timeout 20 adb shell dumpsys location < /dev/null | grep -iE "last location|gps provider|fused" | head -n 12 || true
