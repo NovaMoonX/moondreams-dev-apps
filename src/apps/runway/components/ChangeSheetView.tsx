@@ -17,6 +17,7 @@ import {
 } from '@apps/runway/components/ActionSection';
 import ItemMark from '@apps/runway/components/ItemMark';
 import {
+  CHANGE_WORDS,
   COMING_WORDS,
   HORIZON_END_WORDS,
   PART_OF_WORDS,
@@ -74,6 +75,7 @@ const KNOWN_FAILURES: readonly string[] = [
   PART_OF_WORDS.eventGone,
   HORIZON_END_WORDS.changedJustNow,
   COMING_WORDS.gone,
+  CHANGE_WORDS.offline,
 ];
 
 function ChangeSheetView({

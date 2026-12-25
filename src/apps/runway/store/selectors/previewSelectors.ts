@@ -128,12 +128,12 @@ export type PreviewChange =
       kind: 'versions';
       versions: PreviewVersion[];
       unpin?: PreviewUnpin;
-      /** What one income day's own payload for an item becomes with the change; null removes it. */
-      dayEdit?: {
+      /** What each income day's own payload for an item becomes with the change; null removes it. */
+      dayEdits?: {
         dayKey: string;
         itemId: string;
         payload: EnvelopeSealed | GoalSealed | null;
-      };
+      }[];
     }
   | {
       /** An item that is not saved yet, with what it will hold the day it is added. */
@@ -271,13 +271,13 @@ const unpin = (openDays: Slice['days'], scope: PreviewUnpin | undefined) =>
           : entry,
       );
 
-const layerDayEdit = (
+const layerDayEdits = (
   openDays: Slice['days'],
-  edit: Extract<PreviewChange, { kind: 'versions' }>['dayEdit'],
+  edits: Extract<PreviewChange, { kind: 'versions' }>['dayEdits'],
 ) =>
-  edit === undefined
-    ? openDays
-    : openDays.map((entry) =>
+  (edits ?? []).reduce(
+    (days, edit) =>
+      days.map((entry) =>
         entry.id === edit.dayKey
           ? {
               ...entry,
@@ -291,7 +291,9 @@ const layerDayEdit = (
               },
             }
           : entry,
-      );
+      ),
+    openDays,
+  );
 
 // A saved item is newer than every item already there, which is what breaks a tie in the order.
 const asNewest = <T extends { createdAt: number }>(
@@ -345,7 +347,7 @@ const layerPlan = (
           id: `${WHAT_IF_VERSION_ID}-${index}`,
         })),
       ],
-      openDays: layerDayEdit(unpin(openDays, change.unpin), change.dayEdit),
+      openDays: layerDayEdits(unpin(openDays, change.unpin), change.dayEdits),
     };
   }
   if (change.kind === 'addItem') {

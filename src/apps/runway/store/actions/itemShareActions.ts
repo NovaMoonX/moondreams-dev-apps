@@ -1,4 +1,5 @@
 import { getVersionStretches, isSameValue } from '@apps/runway/engine/resolve';
+import { clearDayItem } from '@apps/runway/utils/dayEdits';
 import {
   saveDayOverride,
   type DayRef,
@@ -84,17 +85,12 @@ export function saveDayPayload(
       if (expect && !isSameValue(current.payloads[itemId], expect.was)) {
         throw new DayPayloadChanged();
       }
-      return {
-        ...current,
-        payloads:
-          payload === null
-            ? Object.fromEntries(
-                Object.entries(current.payloads).filter(
-                  ([id]) => id !== itemId,
-                ),
-              )
-            : { ...current.payloads, [itemId]: payload },
-      };
+      return payload === null
+        ? clearDayItem(current, itemId)
+        : {
+            ...current,
+            payloads: { ...current.payloads, [itemId]: payload },
+          };
     },
     log ? { itemId, summary: log.summary, note: null } : undefined,
   );

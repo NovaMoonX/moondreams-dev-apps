@@ -370,6 +370,7 @@ export async function openDay(
       pairings: opened?.pairings ?? null,
       holdResolutions: opened?.holdResolutions ?? {},
       payloads: opened?.payloads ?? {},
+      planEdits: opened?.planEdits ?? null,
       billCents: opened?.billCents ?? {},
       horizonCents: opened?.horizonCents ?? null,
     },
