@@ -123,6 +123,8 @@ interface UseChangeFlowArgs {
   presetEventId?: string | null;
   /** The change is planned for a later day: it starts on that question, and the "When it starts" row offers only later starts. */
   planAhead?: 'date' | 'stretch' | null;
+  /** The form itself asks when it starts, so the step after it is not needed. */
+  asksStartInForm?: boolean;
 }
 
 /** The kinds of item whose planned change can belong to an event. */
@@ -242,6 +244,7 @@ export function useChangeFlow({
   initialFrom,
   presetEventId = null,
   planAhead = null,
+  asksStartInForm = false,
 }: UseChangeFlowArgs) {
   const { user } = useAuth();
   const { addToast } = useToast();
@@ -328,6 +331,7 @@ export function useChangeFlow({
   // An edit opened from an income day's screen asks when it starts in its own step, between the form and the reason.
   const presetDay = days.find(({ dayKey }) => dayKey === presetDayKey) ?? null;
   const asksWhen =
+    !asksStartInForm &&
     planAhead === null &&
     startFrom.choice !== 'date' &&
     startFrom.choice !== 'stretch' &&

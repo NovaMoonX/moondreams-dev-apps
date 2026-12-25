@@ -1492,6 +1492,8 @@ export const CHANGE_WORDS = {
   dayOnly: 'Just this paycheck',
   fromOneTime: 'From this pay on',
   oneTimeOnly: 'Just this pay',
+  payFrom: (on: string) => `From ${on} on`,
+  payJust: (on: string) => `Just ${on}`,
   stretch: 'For a while',
   dayPick: 'Which income day',
   stretchStartHeading: 'Starts',
@@ -4731,6 +4733,8 @@ export const ITEM_SHEET_R2_WORDS = {
   paymentPaidWith: (bill: string, date: string, card: string) =>
     `${bill}’s ${date} is paid with ${card}`,
   stopsAt: (amount: string) => `Stops filling at ${amount}`,
+  limitHolds: (held: string) => `Holds ${held} now`,
+  limitFull: 'Full',
   fullStopsAt: (amount: string) => `Full · stops at ${amount}`,
   fullAt: (amount: string) => `Full\u00a0at\u00a0${amount}`,
   waitingBelow: (amount: string) => `Waiting\u00a0· fills below\u00a0${amount}`,

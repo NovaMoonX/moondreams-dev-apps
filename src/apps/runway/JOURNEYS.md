@@ -78,16 +78,16 @@ A change that touches a journey is walked at every level it lists, in every stat
 - **Built by:** [#1581](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1581)
 - **By level:** the same at each.
 
-1. Your next pay is going to be smaller, and so are the ones after it.
+1. A coming pay is going to be smaller, and so are the ones after it.
 2. Its page has a menu.
 3. The paycheck itself is changed on Plan.
 4. The paycheck opens. The amount is the first quick change.
 5. Type the new amount.
-6. Just this paycheck, or from this paycheck on.
+6. Just that date, or from that date on: the pay you tapped.
 7. Then see what changes.
 8. The review says what happens, by name. Each goal that falls behind asks what you would like, with nothing picked.
 9. With every question answered, Save is ready.
-10. Saved. Plan and every coming pay show the new amount.
+10. Saved. That pay and every one after show the new amount; earlier ones are as they were.
 
 ## `billshort` Not enough for a bill
 

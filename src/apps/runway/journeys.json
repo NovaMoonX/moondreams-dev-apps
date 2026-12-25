@@ -191,8 +191,8 @@
       "issue": 1581,
       "steps": [
         {
-          "say": "Your next pay is going to be smaller, and so are the ones after it.",
-          "tap": "The next pay",
+          "say": "A coming pay is going to be smaller, and so are the ones after it.",
+          "tap": "The pay that changes",
           "screen": "DaysScreen"
         },
         {
@@ -216,8 +216,8 @@
           "screen": "QuickChange"
         },
         {
-          "say": "Just this paycheck, or from this paycheck on.",
-          "tap": "From this paycheck on",
+          "say": "Just that date, or from that date on: the pay you tapped.",
+          "tap": "From that date on",
           "screen": "QuickChange"
         },
         {
@@ -236,7 +236,7 @@
           "screen": "ChangeSection"
         },
         {
-          "say": "Saved. Plan and every coming pay show the new amount.",
+          "say": "Saved. That pay and every one after show the new amount; earlier ones are as they were.",
           "tap": null,
           "screen": "PlanScreen"
         }
