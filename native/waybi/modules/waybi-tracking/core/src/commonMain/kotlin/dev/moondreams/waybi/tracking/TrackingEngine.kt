@@ -417,6 +417,9 @@ class TrackingEngine(val config: TrackingConfig = TrackingConfig()) {
             // Still but reporting a speed: look sooner, so walking out of a cafe reaches the Live pace quickly.
             s.liveMode == LiveMode.ON && s.mode == Mode.STATIONARY && s.lastAccepted?.let { reportsSpeed(it) } == true ->
                 Profile.BALANCED to config.confirmingIntervalMs
+            // Live, still, and no new fix for a while: one fix a minute at balanced power until one comes.
+            s.liveMode == LiveMode.ON && s.mode == Mode.STATIONARY && s.lastAccepted?.let { nowMs - it.atMs >= config.liveNoFixAfterMs } == true ->
+                Profile.BALANCED to config.liveStillIntervalMs
             s.liveMode == LiveMode.ON && s.mode == Mode.STATIONARY -> Profile.LOW_POWER to config.liveStillIntervalMs
             s.mode == Mode.STATIONARY -> Profile.LOW_POWER to config.stationaryIntervalMs
             s.mode == Mode.CONFIRMING -> Profile.BALANCED to config.confirmingIntervalMs

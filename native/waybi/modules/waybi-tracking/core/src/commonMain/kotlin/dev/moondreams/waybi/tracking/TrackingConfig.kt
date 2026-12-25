@@ -72,6 +72,11 @@ data class TrackingConfig(
     /** Live while still: no GPS, a low-power fix and a "still here" send every minute. */
     val liveStillIntervalMs: Long = 60_000,
     val liveStillSendMs: Long = 60_000,
+    /**
+     * Live while still with no new fix this long (indoors, or Android holding location back): ask for one fix a minute at
+     * balanced power instead of low power, so circles don't watch a spot that only looks live.
+     */
+    val liveNoFixAfterMs: Long = 120_000,
     /** Live slowed by the battery or Battery Saver: the Live record keeps the On the map pace. */
     val liveSlowedSendMs: Long = 300_000,
 )
