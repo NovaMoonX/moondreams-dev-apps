@@ -14,6 +14,11 @@ appId: dev.moondreams.waybi
     element:
       id: screen-field
     direction: DOWN
+# The scroll is still moving when scrollUntilVisible returns, so a tap aimed straight after it lands where the button
+# was a moment ago (probe #1872, Dec 25: the open-form tap landed at y=457 on the field below while the button sat at
+# y=147, and the 8-second second tap, aimed after the screen had settled, pressed it). Let it settle first.
+- waitForAnimationToEnd:
+    timeout: 3000
 - tapOn:
     id: screen-field
 - runFlow:
@@ -95,6 +100,11 @@ appId: dev.moondreams.waybi
     element:
       id: open-form
     direction: UP
+# The scroll is still moving when scrollUntilVisible returns, so a tap aimed straight after it lands where the button
+# was a moment ago (probe #1872, Dec 25: the open-form tap landed at y=457 on the field below while the button sat at
+# y=147, and the 8-second second tap, aimed after the screen had settled, pressed it). Let it settle first.
+- waitForAnimationToEnd:
+    timeout: 3000
 - tapOn:
     id: open-form
 # The form sheet hadn't opened when the next step looked for its last field on the CI emulator (#1780, Dec 24), like
