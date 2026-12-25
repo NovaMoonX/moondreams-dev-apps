@@ -2,12 +2,7 @@ import {
   runHeldTransaction,
   type TransactionStep,
 } from '@apps/runway/store/actions/heldTransaction';
-import {
-  doc,
-  setDoc,
-  type Transaction,
-  type WriteBatch,
-} from 'firebase/firestore';
+import { doc, setDoc, type Transaction } from 'firebase/firestore';
 
 import { db } from '@lib/firebase/config';
 import { generateUuid } from '@/utils/idUtils';
@@ -157,56 +152,23 @@ export interface DayChange {
   planned: EnvelopeSealed | GoalSealed;
 }
 
-const sealDayEdit = async (
-  choices: DayOverrideSealed,
-  encryption: RunwayEncryption,
-  changeId: string,
-  { itemId, current, candidate, planned }: DayChange,
-) => {
-  const next = editDay(choices, {
-    changeId,
-    itemId,
-    current,
-    candidate,
-    planned,
-  });
-  return next === null ? null : sealJson(next, encryption);
-};
-
 /** The read half of taking a change on a day with its own payload; null when the day has nothing to take or is settled. */
 export async function readDayEdit(
   transaction: Transaction,
   uid: string,
   encryption: RunwayEncryption,
   changeId: string,
-  change: DayChange,
+  { day, ...change }: DayChange,
 ): Promise<(() => void) | null> {
-  const ref = dayRef(
-    uid,
-    toDayKey(change.day.payLineId, change.day.expectedOn),
-  );
+  const ref = dayRef(uid, toDayKey(day.payLineId, day.expectedOn));
   const stored = (await transaction.get(ref)).data() as
     Partial<IncomeDayDoc> | undefined;
   if (!stored || stored.status !== 'draft') return null;
   const choices = await readChoices(stored.sealed, encryption);
-  const sealed = await sealDayEdit(choices, encryption, changeId, change);
-  return sealed === null ? null : () => transaction.update(ref, { sealed });
-}
-
-/** The same write for a batch that queues offline, from the day as the device holds it. */
-export async function prepareDayEdit(
-  uid: string,
-  encryption: RunwayEncryption,
-  changeId: string,
-  change: DayChange & { stored: DayOverrideSealed },
-): Promise<((batch: WriteBatch) => void) | null> {
-  const sealed = await sealDayEdit(change.stored, encryption, changeId, change);
-  if (sealed === null) return null;
-  const ref = dayRef(
-    uid,
-    toDayKey(change.day.payLineId, change.day.expectedOn),
-  );
-  return (batch) => batch.update(ref, { sealed });
+  const next = editDay(choices, { changeId, ...change });
+  if (next === null) return null;
+  const sealed = await sealJson(next, encryption);
+  return () => transaction.update(ref, { sealed });
 }
 
 /** The read half of taking cancelled changes back off the days they edited; each day is written once. */
@@ -574,10 +536,15 @@ export async function confirmDay(
       supersedesId: null,
     } satisfies DayRecordDoc);
     if (existing) {
+      // A settled day is never changed or cancelled into, so its record of changes goes.
+      const trimmed = stored?.planEdits?.length
+        ? await sealJson({ ...stored, planEdits: null }, encryption)
+        : null;
       transaction.update(ref, {
         status: 'confirmed',
         arrivedOn: input.arrivedOn,
         confirmedAt: now,
+        ...(trimmed ? { sealed: trimmed } : {}),
       });
       return;
     }

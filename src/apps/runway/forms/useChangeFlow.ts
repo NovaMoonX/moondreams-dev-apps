@@ -76,6 +76,7 @@ import {
 import { rebaseChange, takeOnDay } from '@apps/runway/utils/startFields';
 import {
   isWithin,
+  keepsForItem,
   listTakenDays,
   needsConnection,
 } from '@apps/runway/utils/dayEdits';
@@ -435,10 +436,8 @@ export function useChangeFlow({
     return listTakenDays(days, span, presetDayKey).flatMap(
       ({ on, payLineId, sourceId, dayKey }) => {
         const stored = openDays.find(({ id }) => id === dayKey)?.override;
-        const own = stored?.payloads?.[itemId];
-        const isKept =
-          !!own || !!stored?.planEdits?.some((edit) => edit.itemId === itemId);
-        if (!stored || !isKept) return [];
+        if (!stored || !keepsForItem(stored, itemId)) return [];
+        const own = stored.payloads[itemId];
         const change = {
           day: { payLineId, sourceId, expectedOn: on },
           itemId,
@@ -447,7 +446,6 @@ export function useChangeFlow({
           planned: (written.find((stretch) => isWithin(stretch, on))?.payload ??
             resolveVersion(allVersions, itemId, on)?.payload ??
             current) as EnvelopeSealed | GoalSealed,
-          stored,
         };
         const payload = own
           ? takeOnDay(own, change.current, change.candidate, change.planned)
@@ -533,6 +531,7 @@ export function useChangeFlow({
       isLinked: isLinkable && eventId !== null,
       hasFollowUp: afterSave !== undefined,
       carried: carry?.carried.length ?? 0,
+      takenDays: taken.length,
     });
     if (!navigator.onLine && needsServer) {
       onlineWaitRef.current = new AbortController();

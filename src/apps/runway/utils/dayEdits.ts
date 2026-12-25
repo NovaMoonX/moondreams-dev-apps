@@ -5,6 +5,24 @@ import { takeOnDay, rebaseChange, withDayPayload } from './startFields.ts';
 type Payload = DayPlanEdit['before'];
 type DayChoices = Pick<DayOverrideSealed, 'payloads' | 'planEdits'>;
 
+/** How many changes a day remembers for one item; cancelling one older than that leaves the day. */
+export const MAX_DAY_EDITS = 10;
+
+/** Whether a day holds anything for an item: a payload of its own, or a change's part in it. */
+export const keepsForItem = (choices: DayChoices, itemId: string) =>
+  !!choices.payloads[itemId] ||
+  !!choices.planEdits?.some((edit) => edit.itemId === itemId);
+
+/** The day back on the plan for one item: its own payload and what changes took on it both go. */
+export const clearDayItem = <D extends DayChoices>(
+  choices: D,
+  itemId: string,
+): D => ({
+  ...choices,
+  payloads: withDayPayload(choices.payloads, itemId, null),
+  planEdits: choices.planEdits?.filter((edit) => edit.itemId !== itemId),
+});
+
 /**
  * The day once a change from that day on is saved, with what it took noted; null when the day has
  * neither its own payload for the item nor an earlier change's part in it.
@@ -36,7 +54,14 @@ export function editDay<D extends DayChoices>(
     ...choices,
     payloads: withDayPayload(choices.payloads, itemId, kept),
     planEdits: [
-      ...edits,
+      ...edits.filter(
+        (edit) =>
+          edit.itemId !== itemId ||
+          edits
+            .filter((other) => other.itemId === itemId)
+            .slice(1 - MAX_DAY_EDITS)
+            .includes(edit),
+      ),
       {
         changeId,
         itemId,
@@ -177,6 +202,7 @@ export const needsConnection = ({
   isLinked,
   hasFollowUp,
   carried,
+  takenDays,
 }: {
   isOneDay: boolean;
   isEvent: boolean;
@@ -185,4 +211,12 @@ export const needsConnection = ({
   hasFollowUp: boolean;
   /** Day choices that move with a payday. */
   carried: number;
-}) => isOneDay || isEvent || isLinked || hasFollowUp || carried > 0;
+  /** Pays that hold something of their own for the item, read before they are written. */
+  takenDays: number;
+}) =>
+  isOneDay ||
+  isEvent ||
+  isLinked ||
+  hasFollowUp ||
+  carried > 0 ||
+  takenDays > 0;

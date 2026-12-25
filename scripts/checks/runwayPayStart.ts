@@ -24,11 +24,15 @@ import {
   type FollowedKind,
 } from '../../src/apps/runway/utils/startFields.ts';
 import {
+  MAX_DAY_EDITS,
   cancelDayEdit,
+  clearDayItem,
   editDay,
+  keepsForItem,
   listTakenDays,
   needsConnection,
 } from '../../src/apps/runway/utils/dayEdits.ts';
+import { hasOwnChoices } from '../../src/apps/runway/engine/moved.ts';
 
 const utc = (month: number, day: number) => Date.UTC(2027, month - 1, day);
 const today = utc(1, 1);
@@ -492,6 +496,14 @@ const money = (cents: number, cadence: object) => ({
 // "From this pay on" means this pay too: the changed fields take the new value on a day with its
 // own payload, and cancelling a change takes out only its own part, whatever order it is done in.
 type Day = Parameters<typeof editDay>[0];
+const EMPTY = {
+  pairings: null,
+  holdResolutions: {},
+  payloads: {},
+  billCents: {},
+  horizonCents: null,
+  planEdits: null,
+};
 (['envelope', 'goal'] as const).forEach((kind) => {
   const ongoing = money(150_000, every) as never;
   const own = { ...money(170_000, chosen), priority: 'must' };
@@ -581,6 +593,49 @@ type Day = Parameters<typeof editDay>[0];
   // A day changed by hand since keeps that newer choice.
   const byHand: Day = { ...one, payloads: { a: money(1, chosen) as never } };
   assert.deepEqual(cancelDayEdit(byHand, 'A').payloads, byHand.payloads);
+
+  // Back to the plan after a change: cancelling it later must not bring the old figure back.
+  const back = clearDayItem(one, 'a');
+  assert.deepEqual(back, { payloads: {}, planEdits: [] });
+  assert.deepEqual(cancelDayEdit(back, 'A').payloads, {});
+
+  // History alone still counts, so it moves with its payday.
+  assert.deepEqual(gone.payloads, {});
+  assert.equal(keepsForItem(gone, 'a'), true);
+  assert.equal(hasOwnChoices({ ...EMPTY, ...gone }), true);
+
+  // A second phone's hold: nothing of its own here means no day write at all, and a day that
+  // does take the change is read live, so the hold and figures on it stay.
+  const theirs = {
+    ...EMPTY,
+    holdResolutions: { h: { choice: 'keep' } as never },
+    billCents: { bill: 4_200 },
+  };
+  assert.equal(keepsForItem(theirs, 'a'), false);
+  const change = {
+    changeId: 'C',
+    itemId: 'a',
+    current: ongoing,
+    candidate: money(180_000, every) as never,
+    planned: money(180_000, every) as never,
+  };
+  assert.equal(editDay(theirs, change), null);
+  const taken = editDay({ ...theirs, payloads: start.payloads }, change)!;
+  assert.deepEqual(taken.holdResolutions, theirs.holdResolutions);
+  assert.deepEqual(taken.billCents, theirs.billCents);
+
+  const many = Array.from({ length: MAX_DAY_EDITS + 3 }).reduce<Day>(
+    (day, _, index) => {
+      plan = ongoing;
+      return save(day, `n${index}`, onlyAmount(200_000 + index));
+    },
+    { ...start, planEdits: [{ ...one.planEdits![0], itemId: 'other' }] },
+  );
+  assert.equal(
+    many.planEdits!.filter((edit) => edit.itemId === 'a').length,
+    MAX_DAY_EDITS,
+  );
+  assert.equal(many.planEdits![0].itemId, 'other');
 });
 
 // The pay a change starts on takes it wherever the start day came from; the door's pay too when
@@ -606,6 +661,7 @@ const plain = {
   isLinked: false,
   hasFollowUp: false,
   carried: 0,
+  takenDays: 0,
 };
 assert.equal(needsConnection(plain), false);
 [
@@ -614,6 +670,7 @@ assert.equal(needsConnection(plain), false);
   { isLinked: true },
   { hasFollowUp: true },
   { carried: 1 },
+  { takenDays: 1 },
 ].forEach((change) =>
   assert.equal(needsConnection({ ...plain, ...change }), true),
 );

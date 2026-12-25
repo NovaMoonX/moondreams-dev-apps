@@ -27,7 +27,6 @@ import { applyMove, type PriorityMove } from '@apps/runway/engine/priorities';
 import { describeFunding } from '@apps/runway/utils/fundingText';
 import { sealJson } from '@apps/runway/security';
 import {
-  prepareDayEdit,
   readDayEdit,
   readDayRestores,
   type DayChange,
@@ -48,7 +47,6 @@ import type {
   BillSealed,
   ChangeDoc,
   ChangeSealed,
-  DayOverrideSealed,
   DateOnly,
   EnvelopeSealed,
   EnvelopeVersion,
@@ -734,7 +732,7 @@ export interface ChangeItemInput {
   baseVersionId?: string;
   /** Links this change to an open event in the same write: the event as it stands, the id of the version it was read from, and the line the event's log gets. The write is refused when that version was replaced elsewhere. */
   /** Days the change starts on that keep their own payload: the changed fields are taken there in the same write. */
-  dayEdits?: (DayChange & { stored: DayOverrideSealed })[];
+  dayEdits?: DayChange[];
   link?: {
     eventId: string;
     horizon: HorizonSealed;
@@ -883,9 +881,7 @@ export async function changeItem(
       })
     : null;
   const { dayEdits = [] } = input;
-  // A day is read live while there is a connection; offline it is queued from the device's copy.
-  const isDayRead = dayEdits.length > 0 && navigator.onLine;
-  if (base !== undefined || linked !== null || isDayRead) {
+  if (base !== undefined || linked !== null || dayEdits.length > 0) {
     await runHeldTransaction(uid, async (transaction) => {
       const [taken, eventTaken, ...dayWrites] = await Promise.all([
         base === undefined
@@ -942,10 +938,6 @@ export async function changeItem(
     batch.set(itemPath(uid, 'versions', version.id), version),
   );
   batch.set(itemPath(uid, 'changes', changeId), change);
-  const dayWrites = await Promise.all(
-    dayEdits.map((day) => prepareDayEdit(uid, encryption, changeId, day)),
-  );
-  dayWrites.forEach((write) => write?.(batch));
   const commit = batch.commit();
   // Offline a commit settles only on reconnect, though the device already holds the writes.
   if (navigator.onLine) return commit;
