@@ -206,7 +206,9 @@ export function bestCircleGrant(
             shared
               .filter(
                 ({ cid, owner }) =>
-                  owner.level !== 'nothing' &&
+                  // Arrive & leave sees only stops at places it shares (owner, Dec 25), which needs a copy
+                  // per circle that isn't built yet; until then it gets no day, never the whole day.
+                  (owner.level === 'stream' || owner.level === 'live') &&
                   (historyOff.yes || !historyOff.circles.has(cid)),
               )
               .map(toGrant),

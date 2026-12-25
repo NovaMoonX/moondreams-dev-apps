@@ -90,8 +90,8 @@ def seed_sharing(me, live, point, stream):
         # the circle they share with `me` but said yes to `me`'s ask on Dec 22; the same, also off for `me` themselves.
         'notStarted': {s['notStarted']: member('live'), me: member('live')},
         'startLate': {s['startLate']: member('live'), me: member('live')},
-        'yesMe': {s['yesMe']: member('places'), me: member('live')},
-        'yesMeOff': {s['yesMeOff']: member('places'), me: member('live')},
+        'yesMe': {s['yesMe']: member('live'), me: member('live')},
+        'yesMeOff': {s['yesMeOff']: member('live'), me: member('live')},
         # Where `me` leaves during the run: a member at Live with `me` until then.
         'leave': {s['leave']: member('live'), me: member('live')},
     }
@@ -214,7 +214,7 @@ def sharing_cases(me, me_tok, sharing):
         # the copy with breaks cut out, re-checked at read time like the spot; never on a break, never once the person
         # turned it off for them or that circle; the full day stays the owner's.
         ('day history: a circle member at On the map reads the shared day', 'GET', f'waybi/historyShared/{s["live"]}/days/2026-12-22', None, me_tok, 'allow'),
-        ('day history: a circle member at Arrive & leave reads the shared day', 'GET', f'waybi/historyShared/{s["places"]}/days/2026-12-22', None, me_tok, 'allow'),
+        ('day history: a circle member at Arrive & leave does not get the whole day', 'GET', f'waybi/historyShared/{s["places"]}/days/2026-12-22', None, me_tok, 'deny'),
         ('day history: a circle member at Live reads the shared day', 'GET', f'waybi/historyShared/{s["stream"]}/days/2026-12-22', None, me_tok, 'allow'),
         ('day history: someone who shares Nothing cannot be read (even with a stale grant)', 'GET', f'waybi/historyShared/{s["nothing"]}/days/2026-12-22', None, me_tok, 'deny'),
         ('day history: someone on a break from the circle cannot be read', 'GET', f'waybi/historyShared/{s["onBreak"]}/days/2026-12-22', None, me_tok, 'deny'),

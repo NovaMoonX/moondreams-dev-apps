@@ -197,7 +197,6 @@ await check('Go Live points apart from Live, on any level but Nothing', () => {
   assert.deepEqual(grant(member('places', null, now + 5_000)), {
     goLive: { via: 'c1', from: 0 },
     places: { via: 'c1', from: 0 },
-    history: { via: 'c1', from: 0 },
   });
   assert.equal(grant(member('nothing', null, now + 5_000)), null);
   assert.equal(grant(member('live', null, now - 1))?.goLive, undefined);
@@ -251,12 +250,17 @@ await check('A Go Live record is read with its end time', () => {
   );
 });
 
-await check('Places only grants places and no spot', () => {
-  assert.deepEqual(bestCircleGrant([{ cid: 'c1', owner: member('places') }]), {
-    places: { via: 'c1', from: 0 },
-    history: { via: 'c1', from: 0 },
-  });
-});
+await check(
+  'Places only grants places, no spot and no day (Arrive & leave sees no whole day)',
+  () => {
+    assert.deepEqual(
+      bestCircleGrant([{ cid: 'c1', owner: member('places') }]),
+      {
+        places: { via: 'c1', from: 0 },
+      },
+    );
+  },
+);
 
 await check('Nothing, or no shared circle, grants nothing', () => {
   assert.equal(
@@ -295,7 +299,7 @@ await check('Spot and places can come from different circles', () => {
     {
       spot: { via: 'a', from: 5_000 },
       places: { via: 'b', from: 0 },
-      history: { via: 'b', from: 0 },
+      history: { via: 'a', from: 5_000 },
     },
   );
 });
@@ -357,7 +361,6 @@ await check("A level change moves only the owner's side", async () => {
   await syncMember(db.store, 'c1', 'o');
   assert.deepEqual(db.get('waybi/access/o/v'), {
     places: { via: 'c1', from: 0 },
-    history: { via: 'c1', from: 0 },
   });
   assert.equal(
     (db.get('waybi/access/v/o') as { spot: unknown }).spot !== undefined,
@@ -412,7 +415,6 @@ await check(
     await syncMember(db.store, 'a', 'o');
     assert.deepEqual(db.get('waybi/access/o/v'), {
       places: { via: 'b', from: 0 },
-      history: { via: 'b', from: 0 },
     });
   },
 );
@@ -745,19 +747,30 @@ await check(
 
 // Day history (owner, Dec 22): every circle but Nothing, never one the owner turned it off for, none for a viewer the
 // owner turned it off for. Breaks are the read rule's and the cut copy's, as for places.
-await check('Day history comes from any level but Nothing', () => {
-  const grant = bestCircleGrant([
-    { cid: 'a', owner: member('nothing') },
-    { cid: 'b', owner: member('places', 5_000) },
-  ]);
-  assert.deepEqual(grant?.history, { via: 'b', from: 5_000 });
-  assert.equal(bestCircleGrant([{ cid: 'a', owner: member('nothing') }]), null);
-});
+await check(
+  'Day history comes from Live or Every 5-15 min, never Nothing or Arrive & leave',
+  () => {
+    const grant = bestCircleGrant([
+      { cid: 'a', owner: member('nothing') },
+      { cid: 'b', owner: member('places', 5_000) },
+      { cid: 'c', owner: member('live', 5_000) },
+    ]);
+    assert.deepEqual(grant?.history, { via: 'c', from: 5_000 });
+    assert.equal(
+      bestCircleGrant([{ cid: 'b', owner: member('places') }])?.history,
+      undefined,
+    );
+    assert.equal(
+      bestCircleGrant([{ cid: 'a', owner: member('nothing') }]),
+      null,
+    );
+  },
+);
 
 await check('Day history skips a circle it is turned off for', () => {
   const shared = [
     { cid: 'a', owner: member('live') },
-    { cid: 'b', owner: member('places') },
+    { cid: 'b', owner: member('stream') },
   ];
   const off = readHistoryOff({ circles: { a: true }, start: STARTED }, 'v');
   const grant = bestCircleGrant(shared, 0, off);
@@ -817,7 +830,7 @@ await check(
   "A yes to one person's ask reaches them through a circle the day is off for",
   () => {
     // Kai shares their day with Family (a) and said yes to Maya, who is only in Book club (b).
-    const shared = [{ cid: 'b', owner: member('places') }];
+    const shared = [{ cid: 'b', owner: member('live') }];
     const choices = {
       circles: { b: true },
       start: STARTED,
@@ -836,6 +849,14 @@ await check(
     const offForMaya = { ...choices, people: { maya: true } };
     assert.equal(
       bestCircleGrant(shared, 0, readHistoryOff(offForMaya, 'maya'))?.history,
+      undefined,
+    );
+    assert.equal(
+      bestCircleGrant(
+        [{ cid: 'b', owner: member('places') }],
+        0,
+        readHistoryOff(choices, 'maya'),
+      )?.history,
       undefined,
     );
     assert.equal(
@@ -871,7 +892,7 @@ await check('A yes written for one person moves only their grant', async () => {
 await check('A join honours the switches the owner already set', async () => {
   const tree = seed({
     a: { o: member('live'), v: member('live') },
-    b: { o: member('places'), v: member('live') },
+    b: { o: member('live'), v: member('live') },
   });
   (tree.waybi as Record<string, unknown>).historyOff = {
     o: { circles: { a: true } },
@@ -895,7 +916,7 @@ await check(
     const db = memoryStore(
       seed({
         a: { o: member('live'), v: member('live'), w: member('live') },
-        b: { o: member('places'), v: member('live') },
+        b: { o: member('live'), v: member('live') },
       }),
     );
     await syncMember(db.store, 'a', 'o');
