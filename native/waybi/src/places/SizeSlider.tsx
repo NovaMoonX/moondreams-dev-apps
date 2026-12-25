@@ -144,6 +144,10 @@ export function SizeSlider({
             >
               <Text
                 numberOfLines={1}
+                // At large text the four labels don't fit across a phone (Building and Neighborhood were cut at 1.3
+                // on a 360 dp OnePlus 12): each shrinks just enough to show whole, never below 70%.
+                adjustsFontSizeToFit
+                minimumFontScale={0.7}
                 className={cn(
                   'font-sans-extrabold text-xs',
                   isOn ? 'text-primary' : 'text-muted-foreground',
