@@ -70,6 +70,8 @@ Leave out the files, selectors, data paths, verification steps, docs to update a
 
 When the owner assigns a list of issues, work them in order, one PR each (stacked when one builds on the last), and for each: plan it from the issue's checklists, build it through the table above, validate, size and run the review, fix, push, and refresh that PR's **status comment** before starting the next. The owner opens any PR and reads where it stands without scrolling the conversation.
 
+**A run built from an approved design ends with a design comparison.** Before the last PR of the run, one read-only agent lists every screen, card, state and journey in the approved design and marks each built, different on purpose (with where that was decided) or missing; missing ones are built or put to the owner by name, never left for them to notice (Runway redesign: 61 screens, and a whole page and two one-tap acts had never been built though their issue was marked resolved).
+
 **A run never goes quiet.** Finishing one issue is not the end of the round: start the next in the same turn, and close with the card only when the run is finished or waits on the owner (owner, Helm MVP: a session finished Issue 9, posted its wrap-up and sat idle until asked "Still working?"). A turn may end mid-run only while something will wake the session: a background agent or task still working (its completion wakes you), or a `send_later` check-in for what lives outside (CI, a deploy, the merge line). `npm run -s run:state` records it, and the `run-keepalive.sh` Stop hook holds a turn that would end with nothing in flight and names the next step:
 
 - `start "<the run>"` when the run begins, `next "<step>"` as each issue closes;
