@@ -1,0 +1,26 @@
+# You, at the bottom of the map's list (Nova, Dec 24): a quieter row than everyone else's, and a tap zooms the map to
+# your own pin ("You" on it, #1757). 01: the list opened up, with You last. 02: after tapping You.
+appId: dev.moondreams.waybi
+---
+- runFlow: lib/start.yaml
+- extendedWaitUntil:
+    visible:
+      id: map-screen
+    timeout: 30000
+- extendedWaitUntil:
+    visible: Kai
+    timeout: 20000
+- tapOn:
+    id: people-sheet-header
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: you-row
+    direction: DOWN
+    timeout: 10000
+    centerElement: true
+- takeScreenshot: 01-you-in-the-list
+- tapOn:
+    id: you-row
+- waitForAnimationToEnd
+- takeScreenshot: 02-zoomed-to-you

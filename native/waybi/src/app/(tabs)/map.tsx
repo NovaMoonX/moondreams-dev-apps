@@ -12,7 +12,7 @@ import {
 import { Button, cn, Screen, Sheet, useToast } from '@moondreams/native-ui';
 import { router, useFocusEffect, useIsFocused, useNavigation } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AppState, BackHandler, Image, Linking, Platform, Pressable, StyleSheet, Text, useColorScheme, View } from 'react-native';
+import { AppState, BackHandler, Linking, Platform, Pressable, StyleSheet, Text, useColorScheme, View } from 'react-native';
 import Animated, {
   Extrapolation,
   interpolate,
@@ -27,6 +27,7 @@ import { useCSSVariable } from 'uniwind';
 import { useAccountCheckSettled } from '@/account/useAccountGone';
 import { useAuth } from '@/auth/AuthProvider';
 import { PersonAvatar, PersonRow, UNNAMED } from '@/components/PersonRow';
+import { memberName } from '@/data/circles';
 import { memberShows } from '@/data/breakTimes';
 import { type Freshness, nextChangeAtMs, type Pace, personFreshness, readPace, spotTimeMs } from '@/data/freshness';
 import { watchPatiently } from '@/data/patientWatch';
@@ -54,8 +55,9 @@ import { useLiveRecords } from '@/map/useLiveRecords';
 import { useCirclePlaces, useFirstMapHint, useWhereNames, WHERE_LAYERS, type WhereAsk } from '@/map/useWhereNames';
 import { isMoving, type WhereAccess, whereLine } from '@/map/whereLine';
 import { useReceivedLog } from '@/tracking/useReceivedLog';
+import { MyPin } from '@/map/MyPin';
+import { YouRow } from '@/map/YouRow';
 import { Pip } from '@/art/WaybiArt';
-import { photoUri } from '@/photos/photoModel';
 import { PlacesOnMap } from '@/places/PlacesOnMap';
 import { usePlaces } from '@/places/usePlaces';
 
@@ -589,6 +591,25 @@ export default function MapHome() {
         distance: (meters) => formatDistance(meters, units),
       }) ?? person.liveActivity,
   }));
+  // You, at the bottom of the list: your own spot as your circles see it (Nova, Dec 24).
+  const mySpotMs = mySpot ? spotTimeMs(mySpot) : null;
+  const myFreshness = personFreshness({ atMs: mySpotMs, breakUntil: null, isLiveLevel: false }, serverNow);
+  const myWhere = mySpot
+    ? whereLine({
+        access: 'street',
+        spot: mySpot,
+        freshness: myFreshness,
+        moving: false,
+        speedMps: null,
+        names: whereNames[VIEWER_KEY] ?? null,
+        places: circlePlaces,
+        atPlaceName: null,
+        // Worded from nowhere in particular, so it never says "Near you" about you.
+        viewer: { spot: null, town: null },
+        units,
+        distance: (meters) => formatDistance(meters, units),
+      })
+    : null;
   const showHint = useFirstMapHint(people.some((person) => person.spot !== null));
   const pinned = people.filter((person) => person.spot !== null);
   const mapsPerson = mapsFor === null ? null : (people.find((person) => person.member.uid === mapsFor.uid) ?? null);
@@ -870,25 +891,11 @@ export default function MapHome() {
                       const spot = mySpot as LiveSpot;
                       return (
                         <ViewAnnotation
-                        key={ownPinKey(pinsKey, pinned.map((person) => `${person.member.uid}:${pinLook(person)}`))}
-                        id='me'
-                        lngLat={at ?? [spot.lon, spot.lat]}
-                      >
-                          <View
-                            accessibilityLabel='You'
-                            className='bg-dusk border-popover h-9 w-9 items-center justify-center overflow-hidden rounded-full border-[3px]'
-                          >
-                            {/* Your photo in place of Pip, once you've added one (Your account). */}
-                            {myPhoto ? (
-                              <Image
-                                source={{ uri: photoUri(myPhoto) }}
-                                accessibilityIgnoresInvertColors
-                                className='h-full w-full'
-                              />
-                            ) : (
-                              <Pip size={26} />
-                            )}
-                          </View>
+                          key={ownPinKey(pinsKey, pinned.map((person) => `${person.member.uid}:${pinLook(person)}`))}
+                          id='me'
+                          lngLat={at ?? [spot.lon, spot.lat]}
+                        >
+                          <MyPin uid={user?.uid ?? ''} name={user ? memberName(user) : null} photo={myPhoto} />
                         </ViewAnnotation>
                       );
                     }
@@ -946,9 +953,7 @@ export default function MapHome() {
                         onMap
                       />
                     ) : (
-                      <View className='bg-dusk border-popover h-9 w-9 items-center justify-center overflow-hidden rounded-full border-[3px]'>
-                        <Pip size={26} />
-                      </View>
+                      <MyPin uid={user?.uid ?? ''} name={user ? memberName(user) : null} photo={myPhoto} />
                     )}
                     <View className='bg-foreground border-popover absolute right-0 top-0 h-6 min-w-6 items-center justify-center rounded-full border-2 px-1'>
                       <Text className='font-sans-extrabold text-popover text-xs'>{pile.ids.length}</Text>
@@ -1091,6 +1096,21 @@ export default function MapHome() {
               )
             }
             ItemSeparatorComponent={() => <View className='bg-border ml-[58px] h-px' />}
+            ListFooterComponent={
+              uid ? (
+                <View>
+                  <View className='bg-border ml-[58px] h-px' />
+                  <YouRow
+                    photo={myPhoto}
+                    freshness={myFreshness}
+                    spotMs={mySpotMs}
+                    nowMs={serverNow}
+                    where={myWhere}
+                    onPress={centerOnMe}
+                  />
+                </View>
+              ) : undefined
+            }
             renderItem={({ item: person }: { item: Person }) => (
               <PersonRow
                 uid={person.member.uid}
