@@ -22,6 +22,20 @@ appId: dev.moondreams.waybi
 - extendedWaitUntil:
     visible: Name this place
     timeout: 5000
+# Typing the name: the map folds away while the keyboard is open, so the field and its chips stay above Next
+# (at the OnePlus 12's size the field sat behind Next with the keyboard up, Dec 25).
+- tapOn:
+    id: place-name
+- waitForAnimationToEnd:
+    timeout: 2000
+- assertVisible:
+    id: place-name
+- assertVisible:
+    id: place-next
+- takeScreenshot: 03a-name-keyboard
+- hideKeyboard
+- waitForAnimationToEnd:
+    timeout: 2000
 - tapOn: School
 - tapOn: Neighborhood
 - takeScreenshot: 03-name-and-size
@@ -30,6 +44,8 @@ appId: dev.moondreams.waybi
 - extendedWaitUntil:
     visible: Add School to your circles\?
     timeout: 5000
+# The address the search found goes with the place, and the step says people will see it (owner, Dec 23).
+- assertVisible: .*see School and its address, Maple Avenue, Sample town, on their map.*
 - tapOn:
     id: circle-switch-Family
 - takeScreenshot: 04-circles

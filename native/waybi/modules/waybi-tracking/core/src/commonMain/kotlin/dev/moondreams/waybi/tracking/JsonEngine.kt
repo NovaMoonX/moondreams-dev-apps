@@ -45,6 +45,10 @@ class JsonEngine {
     @Throws(Throwable::class)
     fun restore(savedState: String?, nowMs: Long): String = reply(engine.restore(StateCodec.decode(savedState), nowMs)).toString()
 
+    /** [restore] when the person opened the app: a fresh spot after a gap is asked for whatever came before. */
+    @Throws(Throwable::class)
+    fun restoreOpened(savedState: String?, nowMs: Long): String = reply(engine.restore(StateCodec.decode(savedState), nowMs, opened = true)).toString()
+
     /** Where tracking stands, without an event: what the app's status call reads. */
     @Throws(Throwable::class)
     fun status(savedState: String?): String = reply(Result(StateCodec.decode(savedState), emptyList())).toString()
@@ -55,6 +59,7 @@ class JsonEngine {
             "start" -> Event.Start(now)
             "stop" -> Event.Stop(now)
             "tick" -> Event.Tick(now)
+            "resume" -> Event.Resume(now, (o["opened"] as? JsonPrimitive)?.content == "true")
             "sample" -> Event.Sample(
                 now,
                 Point(

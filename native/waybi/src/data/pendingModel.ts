@@ -32,6 +32,24 @@ export function removeIfSame(all: PendingSet, sent: Pending): PendingSet {
   return rest;
 }
 
+/**
+ * What the server still holds for the person in `cid` while picks wait (seen Dec 24 on the Mac's iPhone check). The
+ * database's own copy on the phone already shows a pick made with no signal, so it can't say what the circle still
+ * sees: each waiting pick's `was` can. `local` is that copy; fields with nothing waiting come from it.
+ */
+export function stillOnServer(
+  all: PendingSet,
+  cid: string,
+  local: { level: Level; breakUntil?: number | null },
+): { level: Level; breakUntil: number | null } {
+  const lvl = all[pendingKey({ cid, field: 'level' })];
+  const brk = all[pendingKey({ cid, field: 'breakUntil' })];
+  return {
+    level: lvl?.field === 'level' ? lvl.was : local.level,
+    breakUntil: brk?.field === 'breakUntil' ? brk.was : (local.breakUntil ?? null),
+  };
+}
+
 const SHARES: Record<Level, number> = { stream: 3, live: 2, places: 1, nothing: 0 };
 
 const breakRunning = (until: number | null, nowMs: number) => until !== null && until > nowMs;

@@ -83,7 +83,39 @@ onFlowComplete:
     notVisible: "Not sent yet. .*"
     timeout: 30000
 
-# End the break so later flows see the normal seed, then go back to the map.
+# End the break so later flows see the normal seed.
+- runScript:
+    file: lib/level-break.js
+    env:
+      BREAK: end
+- extendedWaitUntil:
+    visible:
+      id: take-break-hour
+    timeout: 10000
+
+# A break taken with no signal: Family has no break yet, so the line says what it still sees, not the break (seen
+# Dec 24 on the iPhone check, where it read "still sees that you're taking a break" while Family saw the dot).
+- setAirplaneMode: enabled
+- scrollUntilVisible:
+    element:
+      id: take-break-hour
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: take-break-hour
+- extendedWaitUntil:
+    visible:
+      id: break-not-sent
+    timeout: 10000
+- assertVisible: "Until you're back online, Family still hears when you come and go."
+- takeScreenshot: level-break-offline
+- setAirplaneMode: disabled
+- extendedWaitUntil:
+    notVisible:
+      id: break-not-sent
+    timeout: 30000
+
+# End the break again, then go back to the map.
 - runScript:
     file: lib/level-break.js
     env:

@@ -112,11 +112,13 @@ $head
 Commit \`${HEAD_SHA:0:7}\` · [run and its files]($RUN_URL)
 
 $imgs"
-if [ -s "$OUT/screens/failures.txt" ]; then
+# The two screens runners each write their own failures file (failures.txt and failures-2.txt).
+fails="$(cat "$OUT"/screens/failures*.txt 2>/dev/null || true)"
+if [ -n "$fails" ]; then
   body+="
 
 **Screens flows that failed:**
-$(sed 's/^/- /' "$OUT/screens/failures.txt")"
+$(printf '%s\n' "$fails" | sed 's/^/- /')"
 fi
 if [ -n "$screens_table" ] && [ "$any_dark" = true ]; then
   body+="

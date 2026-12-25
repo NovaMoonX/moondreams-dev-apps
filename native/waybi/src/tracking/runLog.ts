@@ -275,6 +275,9 @@ export interface RunExportInput {
     counters: Record<string, number>;
     countersSinceMs: number | null;
     battery: BatteryRow | null;
+    serviceRunning?: boolean;
+    powerSave?: boolean;
+    locationAccess?: string;
   };
   batteryLog: BatteryRow[];
   trips: Trip[];
@@ -299,6 +302,10 @@ export function buildRunExport(input: RunExportInput) {
       keptPoints: status.keptPoints,
       waitingPoints: status.waitingPoints,
       battery: status.battery,
+      // Dec 24: a log of a 17-hour gap couldn't say whether the service ran, power saving was on or location allowed.
+      serviceRunning: status.serviceRunning ?? null,
+      powerSave: status.powerSave ?? null,
+      locationAccess: status.locationAccess ?? null,
     },
     rates:
       status.countersSinceMs == null
