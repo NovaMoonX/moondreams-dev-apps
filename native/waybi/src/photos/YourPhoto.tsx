@@ -1,20 +1,25 @@
-import { Button, useActionModal, useToast } from '@moondreams/native-ui';
+import { Button, cn, useActionModal, useToast } from '@moondreams/native-ui';
 import { useState } from 'react';
-import { Image, View } from 'react-native';
+import { Image, Text, View } from 'react-native';
 
 import { useAuth } from '@/auth/AuthProvider';
-import { useMyCircleIds } from '@/data/circles';
+import { memberName, useMyCircleIds } from '@/data/circles';
 import { removeMyPhoto, saveMyPhoto, useMyPhoto } from '@/data/photos';
 import { useShowError } from '@/debug/DebugDetails';
-import { Pip } from '@/art/WaybiArt';
+import { toneFor } from '@/components/PersonRow';
 import { PhotoTooLargeError, pickPhoto } from '@/photos/pickPhoto';
 import { photoUri, type StoredPhoto } from '@/photos/photoModel';
 
-/** Your photo in a circle, or Pip on the dusk purple when you have none. */
+/**
+ * Your photo in a circle, or your initial on your own color when you have none, as your circles see you. Pip is
+ * Waybi's mascot and never stands for a person (owner, Dec 25).
+ */
 export function PhotoCircle({ photo, size }: { photo: StoredPhoto | null; size: number }) {
+  const { user } = useAuth();
+  const initial = ((user ? memberName(user) : null)?.trim()[0] ?? '?').toUpperCase();
   return (
     <View
-      className='bg-dusk items-center justify-center overflow-hidden rounded-full'
+      className={cn('items-center justify-center overflow-hidden rounded-full', toneFor(user?.uid ?? ''))}
       style={{ width: size, height: size }}
     >
       {photo ? (
@@ -24,7 +29,9 @@ export function PhotoCircle({ photo, size }: { photo: StoredPhoto | null; size: 
           style={{ width: size, height: size }}
         />
       ) : (
-        <Pip size={size * 0.72} />
+        <Text className='font-sans-extrabold text-avatar-foreground' style={{ fontSize: size * 0.42 }}>
+          {initial}
+        </Text>
       )}
     </View>
   );
@@ -68,7 +75,7 @@ export function usePhotoActions() {
     if (!uid || busy) return;
     const ok = await confirm({
       title: 'Remove your photo?',
-      message: 'Your pin goes back to Pip, and your circles see your initial.',
+      message: 'Your pin goes back to your initial, on your own and your circles\' maps.',
       confirmText: 'Remove photo',
       cancelText: 'Keep it',
       destructive: true,
@@ -87,7 +94,7 @@ export function usePhotoActions() {
   return { photo, loaded, busy, pick, remove };
 }
 
-/** The photo section of Your account: your photo or Pip, and Add, Change or Remove. */
+/** The photo section of Your account: your photo or your initial, and Add, Change or Remove. */
 export function YourPhotoRow() {
   const { photo, loaded, busy, pick, remove } = usePhotoActions();
   return (

@@ -124,7 +124,7 @@ export default function Components() {
       <View className='gap-1'>
         <Label description='Your own spot on the map, as the map draws it.'>Your pin</Label>
         <View className='bg-muted items-center rounded-2xl py-6'>
-          <MyPin />
+          <MyPin uid='sample-you' name='Nova' />
         </View>
       </View>
 

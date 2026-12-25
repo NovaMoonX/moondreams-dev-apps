@@ -27,6 +27,7 @@ import { useCSSVariable } from 'uniwind';
 import { useAccountCheckSettled } from '@/account/useAccountGone';
 import { useAuth } from '@/auth/AuthProvider';
 import { PersonAvatar, PersonRow, UNNAMED } from '@/components/PersonRow';
+import { memberName } from '@/data/circles';
 import { memberShows } from '@/data/breakTimes';
 import { type Freshness, nextChangeAtMs, type Pace, personFreshness, readPace, spotTimeMs } from '@/data/freshness';
 import { watchPatiently } from '@/data/patientWatch';
@@ -823,7 +824,7 @@ export default function MapHome() {
             })}
             {mySpot ? (
               <ViewAnnotation key={`me${pinsKey}`} id='me' lngLat={[mySpot.lon, mySpot.lat]}>
-                <MyPin photo={myPhoto} />
+                <MyPin uid={user?.uid ?? ''} name={user ? memberName(user) : null} photo={myPhoto} />
               </ViewAnnotation>
             ) : null}
           </Map>
