@@ -50,6 +50,7 @@ export const toAskCard = ({
   nextStep = null,
   moveCents = 0,
   moveTo = null,
+  bankName = null,
 }: {
   card: OpenCard;
   allCards: readonly OpenCard[];
@@ -63,6 +64,7 @@ export const toAskCard = ({
   nextStep?: AskCard['nextStep'];
   moveCents?: number;
   moveTo?: string | null;
+  bankName?: string | null;
 }): AskCard => {
   const due = getCardDueNow(
     card,
@@ -81,6 +83,7 @@ export const toAskCard = ({
     pendingCents: pending,
     paidAheadCents: Math.max(0, -reserveCents),
     nextStep,
+    bankName,
     moveCents,
     moveTo,
     dueOn,

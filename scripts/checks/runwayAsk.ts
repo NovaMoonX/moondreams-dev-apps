@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -200,6 +200,7 @@ const FACTS: AskFacts = {
       pendingCents: 0,
       paidAheadCents: 0,
       nextStep: 'pay',
+      bankName: null,
       moveCents: 0,
       moveTo: null,
       dueOn: on(1, 5, 2027),
@@ -214,6 +215,7 @@ const FACTS: AskFacts = {
       pendingCents: 0,
       paidAheadCents: 0,
       nextStep: 'pay',
+      bankName: null,
       moveCents: 0,
       moveTo: null,
       dueOn: on(12, 24),
@@ -1044,6 +1046,50 @@ says(
   'cardCovered',
   { ...oneCard({}), freeCents: null },
   /^I can't tell yet.*\$112\.50/,
+);
+
+// Every step the card's sheet can lead with has its own answer here.
+const stepCases: Record<string, [Partial<AskFacts['cards'][number]>, RegExp]> =
+  {
+    reconnect: [
+      { bankName: 'Chase' },
+      /^I can't tell yet: Chase needs you to sign in again\..*\$112\.50 was waiting/,
+    ],
+    share: [
+      { bankName: 'Chase', owedCents: 0, pendingCents: 500 },
+      /^I can't tell yet: Chase stopped sharing Savor\.$/,
+    ],
+    move: [
+      { owedCents: 0, pendingCents: 500, moveCents: 500, moveTo: 'Checking A' },
+      /^Not yet: \$5\.00 still has to move to Checking A first\.$/,
+    ],
+    pay: [{}, /^Yes, it's covered: .*already held out of Free to Spend/],
+    null: [{}, /^Yes, it's covered: a payment .*on its way/],
+  };
+const [, stepUnion] =
+  /type CardNextStep =([^;]+);/.exec(
+    readFileSync(
+      'src/apps/runway/store/selectors/cardNextStepSelectors.ts',
+      'utf8',
+    ),
+  ) ?? [];
+assert.deepEqual(
+  stepUnion
+    ?.split('|')
+    .map((step) => step.trim().replace(/'/g, ''))
+    .filter(Boolean)
+    .sort(),
+  Object.keys(stepCases).sort(),
+);
+Object.entries(stepCases).forEach(([step, [card, text]]) =>
+  says(
+    'cardCovered',
+    oneCard({
+      ...card,
+      nextStep: step === 'null' ? null : (step as 'pay'),
+    }),
+    text,
+  ),
 );
 
 const asked: AskPair = {

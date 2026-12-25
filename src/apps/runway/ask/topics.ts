@@ -561,21 +561,44 @@ const describeCardCover = (
 ) => {
   const { name, owedCents, pendingCents, paidAheadCents, nextStep } = card;
   const waiting = `${money(owedCents)} is waiting on ${name}`;
-  if (paidAheadCents > 0)
+  // The bank's figures are stale in both, so nothing below can be trusted.
+  if (nextStep === 'reconnect' || nextStep === 'share') {
+    const bank = card.bankName ?? 'your bank';
+    const why =
+      nextStep === 'reconnect'
+        ? `${bank} needs you to sign in again`
+        : `${bank} stopped sharing ${name}`;
+    const last =
+      owedCents > 0
+        ? ` At the last update, ${waiting.replace(' is ', ' was ')}.`
+        : '';
+    return `I can't tell yet: ${why}.${last}`;
+  }
+  const isMoving = nextStep === 'move';
+  if (paidAheadCents > 0 && !isMoving)
     return `No money is needed: ${name} is paid ahead by ${money(paidAheadCents)}.`;
-  if (owedCents === 0)
+  if (owedCents === 0 && !isMoving)
     return pendingCents > 0
       ? `No money is needed yet: the ${money(pendingCents)} on ${name} is still pending.`
       : `No money is needed: nothing is waiting to be paid on ${name}.`;
   if (nextStep === null)
     return `Yes, it's covered: a payment for ${name} is on its way. ${money(owedCents)} is still waiting until it lands.`;
+  const to = `still has to move to ${card.moveTo ?? 'the paying account'} first`;
+  const rest = [
+    owedCents > 0 ? `${waiting}.` : '',
+    isMoving ? `${money(card.moveCents)} ${to}.` : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
   if (facts.freeCents === null)
-    return `I can't tell yet, because your plan has no starting money. ${waiting}.`;
+    return `I can't tell yet, because your plan has no starting money. ${rest}`;
   if (facts.freeCents < 0)
-    return `Not fully: you're over-assigned by ${money(-facts.freeCents)}. ${waiting}.`;
-  if (nextStep === 'move')
-    return `Yes, it's covered: ${waiting}, but ${card.moveCents === owedCents ? 'it' : money(card.moveCents)} still has to move to ${card.moveTo ?? 'the paying account'} first.`;
-  return `Yes, it's covered: ${waiting}, already held out of Free to Spend.`;
+    return `Not fully: you're over-assigned by ${money(-facts.freeCents)}. ${rest}`;
+  if (!isMoving)
+    return `Yes, it's covered: ${waiting}, already held out of Free to Spend.`;
+  if (owedCents === 0) return `Not yet: ${money(card.moveCents)} ${to}.`;
+  const amount = card.moveCents === owedCents ? 'it' : money(card.moveCents);
+  return `Yes, it's covered: ${waiting}, but ${amount} ${to}.`;
 };
 
 const noAccounts = () =>

@@ -40,6 +40,11 @@ function AskDebug({ trace: typed, facts, sources }: AskDebugProps) {
       ? hideAmountsAndNames({
           ...facts,
           cardsOwedLine: facts.cardsOwedLine && HIDDEN,
+          cards: facts.cards.map((card) => ({
+            ...card,
+            moveTo: card.moveTo && HIDDEN,
+            bankName: card.bankName && HIDDEN,
+          })),
           accounts: facts.accounts.map((account) => ({
             ...account,
             freshness: account.freshness && HIDDEN,

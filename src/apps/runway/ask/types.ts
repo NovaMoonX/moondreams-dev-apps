@@ -78,6 +78,7 @@ export interface AskCard {
   pendingCents: Cents;
   paidAheadCents: Cents;
   nextStep: CardNextStep;
+  bankName: string | null;
   /** Still to move to the account that pays the card, named when it is just one. */
   moveCents: Cents;
   moveTo: string | null;

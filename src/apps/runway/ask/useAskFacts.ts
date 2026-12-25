@@ -269,6 +269,9 @@ export function useAskFacts(): AskFactsResult {
       bankDue,
       today,
       nextStep: nextSteps[index],
+      bankName:
+        runway.links.find((link) => link.id === card.linkId)?.institutionName ||
+        null,
       moveCents: open.reduce((sum, row) => sum + row.cents, 0),
       moveTo:
         targets.length === 1 && target
