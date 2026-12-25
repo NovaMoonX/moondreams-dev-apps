@@ -43,9 +43,11 @@ import { useShowError } from '@/debug/DebugDetails';
 import { formatDistance } from '@/lib/units';
 import { useUnits } from '@/lib/useUnits';
 import { liveDetail, pinLook, readLiveDot, readsFor } from '@/live/liveDot';
+import { ownPinKey } from '@/map/ownPin';
 import { slowedExplainer, viewerPausedLine } from '@/live/liveCopy';
 import { cameraFrame, FRAME_START, framePadding, type FrameSpot, nextFrameStep } from '@/map/frame';
 import { LiveDotPin } from '@/map/LiveDotPin';
+import { type Pile, type PilePin, pilesAt, pileTap, ringSpots, stillOpen } from '@/map/pinPiles';
 import { OpenInMapsSheet } from '@/map/OpenInMapsSheet';
 import { storeLabelLayer } from '@/map/storeLabels';
 import { useLiveRecords } from '@/map/useLiveRecords';
@@ -69,6 +71,14 @@ const TILES_URL = 'https://tiles.openfreemap.org/planet';
 const GLYPHS_URL = 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf';
 const COPYRIGHT_URL = 'https://www.openstreetmap.org/copyright';
 const PERSON_ZOOM = 15;
+const INITIAL_ZOOM = 2.5;
+/** Your own pin's id among the piles; a person's id is their uid, which is never this. */
+const ME = 'me';
+/** A pile pin's fixed box: the avatar and its count, the same size whatever the count, so Android draws it whole. */
+const PILE_BOX = { width: 56, height: 56 };
+/** "Kai, Sam and you". */
+const listNames = (names: string[]) =>
+  names.length < 2 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
 /** The viewer's own spot among the names looked up, for their town; never a person's id, which has no colon. */
 const VIEWER_KEY = 'viewer:me';
 /** How long framing waits for a slow spot once the first has come in, before framing what it has. */
@@ -552,8 +562,9 @@ export default function MapHome() {
   });
   // Where each person is in words, and the viewer's own town to word it from (#1791).
   const [mapMoved, setMapMoved] = useState(0);
-  // Places show only once the map is close enough to read them by street (PLACES_MIN_ZOOM); farther out, only people.
-  const [zoom, setZoom] = useState(0);
+  // The zoom on show: places show only once the map is close enough to read them by street (PLACES_MIN_ZOOM), and
+  // pins that sit on top of each other share one pile pin at it (src/map/pinPiles.ts).
+  const [zoom, setZoom] = useState(INITIAL_ZOOM);
   const placesShown = zoom >= PLACES_MIN_ZOOM;
   // The person whose pin was tapped: their pin is drawn on top with the place they're at (owner's pick D, Dec 25).
   const [tapped, setTapped] = useState<string | null>(null);
@@ -731,6 +742,32 @@ export default function MapHome() {
     [frameFor, paddingAt],
   );
 
+  // Pins that sit on top of each other share one pile pin (src/map/pinPiles.ts), worked out at the zoom on show.
+  const [openKey, setOpenKey] = useState<string | null>(null);
+  const byUid: Record<string, Person> = Object.fromEntries(pinned.map((person) => [person.member.uid, person]));
+  // A tap on a pile can reach the map under it too; that one mustn't close the pile it just opened.
+  const justOpened = useRef(false);
+  const pilePins: PilePin[] = [
+    ...pinned.map((person) => {
+      const spot = person.spot as LiveSpot;
+      return { id: person.member.uid, lon: spot.lon, lat: spot.lat };
+    }),
+    ...(mySpot ? [{ id: ME, lon: mySpot.lon, lat: mySpot.lat }] : []),
+  ];
+  const piles = pilesAt(pilePins, zoom);
+  const openPile = stillOpen(openKey, piles);
+  const tapPile = (pile: Pile) => {
+    const tap = pileTap(pile, pilePins, zoom);
+    touched.current = frameFor;
+    if (tap.kind === 'open') {
+      justOpened.current = true;
+      setTimeout(() => {
+        justOpened.current = false;
+      }, 400);
+      setOpenKey(tap.key);
+    } else camera.current?.flyTo({ center: tap.center, zoom: tap.zoom, duration: 600 });
+  };
+
   const centerOnMe = () => {
     if (mySpot) goTo(mySpot);
     else addToast({ title: 'Your spot shows here once your phone has sent one.', type: 'info' });
@@ -806,86 +843,162 @@ export default function MapHome() {
             compass={false}
             touchPitch={false}
             onRegionWillChange={(event) => {
-              if (event.nativeEvent.userInteraction) touched.current = frameFor;
+              if (event.nativeEvent.userInteraction) {
+                touched.current = frameFor;
+                setOpenKey(null);
+              }
             }}
             onRegionDidChange={(event) => {
-              setMapMoved((count) => count + 1);
               setZoom(event.nativeEvent.zoom);
+              setMapMoved((count) => count + 1);
+            }}
+            onPress={() => {
+              if (!justOpened.current) setOpenKey(null);
+              setTapped(null);
             }}
             onDidFinishLoadingStyle={() => setStyleLoads((count) => count + 1)}
-            onPress={() => setTapped(null)}
           >
-            <Camera ref={camera} initialViewState={{ center: [-98.5, 39.5], zoom: 2.5 }} />
+            <Camera ref={camera} initialViewState={{ center: [-98.5, 39.5], zoom: INITIAL_ZOOM }} />
             {layers.map((layer) => (
               <Layer key={layer.id} {...layer} />
             ))}
             {placesShown ? (
               <PlacesOnMap places={places} cid={circle?.cid ?? null} pinsKey={pinsKey} taken={takenPlaces} />
             ) : null}
-            {mySpot ? (
-              <ViewAnnotation
-                key={`me${pinsKey}:${myPlace?.key ?? ''}`}
-                id='me'
-                lngLat={[mySpot.lon, mySpot.lat]}
-              >
-                <PinWithPlace place={myPlace}>
+            {/* People over places, and the tapped one over everyone (src/map/drawOrder.ts): the pile holding the
+                tapped person is added last, and within it the tapped pin. */}
+            {drawOrder(piles, (pile) => (tapped !== null && pile.ids.includes(tapped) ? DRAW_RANK.tapped : DRAW_RANK.person)).map((pile) => {
+              // One pin alone, or a pile opened out into a ring: each pin at its own spot (or its place on the ring).
+              if (pile.ids.length === 1 || pile.key === openPile?.key) {
+                const ring = pile.ids.length === 1 ? null : ringSpots(pile, zoom);
+                return [
+                  ...(ring
+                    ? [
+                        <ViewAnnotation
+                          key={`pile-spot:${pile.key}${pinsKey}`}
+                          id={`pile-spot:${pile.key}`}
+                          lngLat={pile.center}
+                        >
+                          <View
+                            testID='pile-spot'
+                            collapsable={false}
+                            className='bg-foreground border-popover h-3 w-3 rounded-full border-2'
+                          />
+                        </ViewAnnotation>,
+                      ]
+                    : []),
+                  ...drawOrder(pile.ids, (id) => (id === tapped ? DRAW_RANK.tapped : DRAW_RANK.person)).map((id) => {
+                    const at = ring?.[id];
+                    if (id === ME) {
+                      const spot = mySpot as LiveSpot;
+                      return (
+                        <ViewAnnotation
+                        key={`${ownPinKey(pinsKey, pinned.map((person) => `${person.member.uid}:${pinLook(person)}`))}:${myPlace?.key ?? ''}`}
+                        id='me'
+                        lngLat={at ?? [spot.lon, spot.lat]}
+                      >
+                          <PinWithPlace place={myPlace}>
+                          <View
+                            accessibilityLabel={myPlace ? `You, at ${myPlace.name}` : 'You'}
+                            className='bg-dusk border-popover h-9 w-9 items-center justify-center overflow-hidden rounded-full border-[3px]'
+                          >
+                            {/* Your photo in place of Pip, once you've added one (Your account). */}
+                            {myPhoto ? (
+                              <Image
+                                source={{ uri: photoUri(myPhoto) }}
+                                accessibilityIgnoresInvertColors
+                                className='h-full w-full'
+                              />
+                            ) : (
+                              <Pip size={26} />
+                            )}
+                          </View>
+                          </PinWithPlace>
+                        </ViewAnnotation>
+                      );
+                    }
+                    const person = byUid[id];
+                    const spot = person.spot as LiveSpot;
+                    const place = placeOf(spot);
+                    const isTapped = person.member.uid === tapped && place !== null;
+                    // The tapped pin's label goes below it when another pin would be under the label above.
+                    const below =
+                      isTapped &&
+                      labelBelow(
+                        { lat: spot.lat, lng: spot.lon },
+                        pilePins
+                          .filter((other) => other.id !== person.member.uid)
+                          .map((other) => ({ lat: other.lat, lng: other.lon })),
+                        zoom,
+                      );
+                    return (
+                      <LiveDotPin
+                        key={`${person.member.uid}${isTapped ? ':tapped' : ''}`}
+                        id={person.member.uid}
+                        lngLat={at ?? [spot.lon, spot.lat]}
+                        lookKey={`${pinsKey}:${pinLook(person)}:${place?.key ?? ''}:${isTapped ? (below ? 'b' : 'a') : ''}`}
+                        onPress={() => {
+                          setTapped(person.member.uid);
+                          goTo(spot);
+                        }}
+                      >
+                        <PinWithPlace place={place} label={isTapped ? (below ? 'below' : 'above') : null}>
+                          <View accessibilityLabel={place ? `${pinLabel(person)}, at ${place.name}` : pinLabel(person)}>
+                            <PersonAvatar
+                              uid={person.member.uid}
+                              name={person.name}
+                              photo={photos[person.member.uid] ?? null}
+                              freshness={person.freshness}
+                              slowed={person.slowed}
+                              onMap
+                            />
+                          </View>
+                        </PinWithPlace>
+                      </LiveDotPin>
+                    );
+                  }),
+                ];
+              }
+              // A pile: the first person's pin with how many share it. A tap zooms in until the pins come apart, or opens
+              // the pile out where zooming can't (src/map/pinPiles.ts).
+              const face = pile.ids.map((id) => byUid[id]).find(Boolean) ?? null;
+              const names = pile.ids.map((id) => (id === ME ? 'you' : (byUid[id]?.name ?? UNNAMED)));
+              return (
+                <ViewAnnotation
+                  key={`pile:${pile.key}${pinsKey}:${face ? pinLook(face) : 'me'}`}
+                  id={`pile:${pile.key}`}
+                  lngLat={pile.center}
+                  onPress={() => tapPile(pile)}
+                >
                   <View
-                    accessibilityLabel={myPlace ? `You, at ${myPlace.name}` : 'You'}
-                    className='bg-dusk border-popover h-9 w-9 items-center justify-center overflow-hidden rounded-full border-[3px]'
+                    testID='pin-pile'
+                    collapsable={false}
+                    accessibilityRole='button'
+                    accessibilityLabel={`${pile.ids.length} people here: ${listNames(names)}. Tap to see each one.`}
+                    style={PILE_BOX}
+                    className='items-center justify-center'
                   >
-                    {/* Your photo in place of Pip, once you've added one (Your account). */}
-                    {myPhoto ? (
-                      <Image source={{ uri: photoUri(myPhoto) }} accessibilityIgnoresInvertColors className='h-full w-full' />
+                    {face ? (
+                      <PersonAvatar
+                        uid={face.member.uid}
+                        name={face.name}
+                        photo={photos[face.member.uid] ?? null}
+                        freshness={face.freshness}
+                        slowed={face.slowed}
+                        onMap
+                      />
                     ) : (
-                      <Pip size={26} />
-                    )}
-                  </View>
-                </PinWithPlace>
-              </ViewAnnotation>
-            ) : null}
-            {/* People over places, and the tapped one over everyone (src/map/drawOrder.ts). */}
-            {drawOrder(pinned, (person) => (person.member.uid === tapped ? DRAW_RANK.tapped : DRAW_RANK.person)).map(
-              (person) => {
-                const spot = person.spot as LiveSpot;
-                const place = placeOf(spot);
-                const isTapped = person.member.uid === tapped && place !== null;
-                const below =
-                  isTapped &&
-                  labelBelow(
-                    { lat: spot.lat, lng: spot.lon },
-                    pinned
-                      .filter((other) => other.member.uid !== person.member.uid)
-                      .map((other) => ({ lat: (other.spot as LiveSpot).lat, lng: (other.spot as LiveSpot).lon }))
-                      .concat(mySpot ? [{ lat: mySpot.lat, lng: mySpot.lon }] : []),
-                    zoom,
-                  );
-                return (
-                  <LiveDotPin
-                    key={`${person.member.uid}${isTapped ? ':tapped' : ''}`}
-                    id={person.member.uid}
-                    lngLat={[spot.lon, spot.lat]}
-                    lookKey={`${pinsKey}:${pinLook(person)}:${place?.key ?? ''}:${isTapped ? (below ? 'b' : 'a') : ''}`}
-                    onPress={() => {
-                      setTapped(person.member.uid);
-                      goTo(spot);
-                    }}
-                  >
-                    <PinWithPlace place={place} label={isTapped ? (below ? 'below' : 'above') : null}>
-                      <View accessibilityLabel={place ? `${pinLabel(person)}, at ${place.name}` : pinLabel(person)}>
-                        <PersonAvatar
-                          uid={person.member.uid}
-                          name={person.name}
-                          photo={photos[person.member.uid] ?? null}
-                          freshness={person.freshness}
-                          slowed={person.slowed}
-                          onMap
-                        />
+                      <View className='bg-dusk border-popover h-9 w-9 items-center justify-center overflow-hidden rounded-full border-[3px]'>
+                        <Pip size={26} />
                       </View>
-                    </PinWithPlace>
-                  </LiveDotPin>
-                );
-              },
-            )}
+                    )}
+                    <View className='bg-foreground border-popover absolute right-0 top-0 h-6 min-w-6 items-center justify-center rounded-full border-2 px-1'>
+                      <Text className='font-sans-extrabold text-popover text-xs'>{pile.ids.length}</Text>
+                    </View>
+                  </View>
+                </ViewAnnotation>
+              );
+            })}
           </Map>
         ) : (
           <View testID='map-waiting' style={[StyleSheet.absoluteFill, { backgroundColor: land }]} />
