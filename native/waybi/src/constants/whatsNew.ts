@@ -28,8 +28,7 @@ export const WHATS_NEW: WhatsNewRelease[] = [
       {
         emoji: '📍',
         title: 'Find yourself',
-        description:
-          "Your pin stays on top of everyone else's, and you're at the bottom of the people list. Tap yourself to go to your spot.",
+        description: "You're at the bottom of the people list on the map. Tap yourself to go to your spot.",
       },
       {
         emoji: '⬆️',
