@@ -2,7 +2,9 @@
 # (state lines and names), city (city names and highways) and street (streets and their names). Nova's feedback on
 # 0.1.4, Dec 25: far out the map showed only land, water and two city names, with no country or state lines. Before
 # this flow the all-screens review only ever saw close zooms. The camera moves through waybi://dev/look (development
-# builds only, src/app/dev/look.tsx), which goes straight back to the map.
+# builds only, src/app/dev/look.tsx), which goes straight back to the map. 05 is a border the map's data marks as
+# disputed (Kashmir), drawn solid, lighter and thinner than a country's own (the owner, Dec 25: dashed "would look
+# horrible").
 appId: dev.moondreams.waybi
 ---
 - runFlow: lib/start.yaml
@@ -53,3 +55,12 @@ appId: dev.moondreams.waybi
 - waitForAnimationToEnd:
     timeout: 8000
 - takeScreenshot: 04-streets
+
+- openLink: waybi://dev/look?lat=34.5&lon=76.5&zoom=4.5
+- extendedWaitUntil:
+    visible:
+      id: map-style-loads
+    timeout: 10000
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: 05-disputed-border

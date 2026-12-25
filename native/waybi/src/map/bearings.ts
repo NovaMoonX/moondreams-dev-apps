@@ -59,7 +59,8 @@ export function nameIn(language: string | null): unknown[] {
 
 /**
  * Country and state lines, light but easy to see in light and dark: drawn in the label grey, so they follow the
- * theme. Sea borders are left out. A disputed border is drawn dashed, the way the tiles mark it, and takes no side.
+ * theme. Sea borders are left out. Every line is solid (the owner, Dec 25: "dashed would look horrible"). A border the
+ * tiles mark as disputed is drawn lighter and a touch thinner than a country's own, so it shows without taking a side.
  */
 export function boundaryLayers(c: BearingColors): Layer[] {
   const onLand = ['==', ['get', 'maritime'], 0];
@@ -83,9 +84,8 @@ export function boundaryLayers(c: BearingColors): Layer[] {
       layout: { 'line-join': 'round' },
       paint: {
         'line-color': c.label,
-        'line-opacity': 0.4,
-        'line-width': width(0.5, 1.2),
-        'line-dasharray': [3, 2],
+        'line-opacity': 0.3,
+        'line-width': width(0.4, 1),
       },
     },
     {
@@ -120,9 +120,8 @@ export function boundaryLayers(c: BearingColors): Layer[] {
       layout: { 'line-join': 'round' },
       paint: {
         'line-color': c.label,
-        'line-opacity': 0.5,
-        'line-width': width(0.8, 2),
-        'line-dasharray': [2, 2],
+        'line-opacity': 0.35,
+        'line-width': width(0.6, 1.5),
       },
     },
   ];

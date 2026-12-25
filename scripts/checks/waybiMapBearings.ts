@@ -48,7 +48,7 @@ check(
 );
 
 check(
-  'country and state lines leave out sea borders, disputed ones dashed',
+  'country and state lines leave out sea borders, all solid, disputed ones lighter and thinner',
   () => {
     const layers = boundaryLayers(c);
     assert.deepEqual(
@@ -57,8 +57,16 @@ check(
     );
     for (const layer of layers)
       assert.ok(JSON.stringify(layer.filter).includes('"maritime"]'), layer.id);
-    assert.ok((layers[2].paint as Record<string, unknown>)['line-dasharray']);
-    assert.ok(!(layers[1].paint as Record<string, unknown>)['line-dasharray']);
+    const paint = (i: number) => layers[i].paint as Record<string, unknown>;
+    for (const i of [0, 1, 2])
+      assert.ok(!paint(i)['line-dasharray'], layers[i].id);
+    assert.ok(
+      (paint(2)['line-opacity'] as number) <
+        (paint(1)['line-opacity'] as number),
+    );
+    const near = (i: number) =>
+      (paint(i)['line-width'] as number[]).at(-1) as number;
+    assert.ok(near(2) < near(1));
   },
 );
 
