@@ -904,7 +904,9 @@ function PlanOverview({ sections, current, onSelect }: PlanOverviewProps) {
   const positionRef = useRef(0);
   const restart = useRestartApp(() => setIsRefreshing(true));
   const { figures, priority } = usePlanOverview(today, mode);
-  const hasHorizonShort = useShortItems(today).some((short) => short.isHorizon);
+  const { isHidden } = useValuesHidden();
+  const hasHorizonShort =
+    useShortItems(today).some((short) => short.isHorizon) && !isHidden;
 
   useEffect(() => {
     if (!isRefreshing) return;

@@ -431,7 +431,9 @@ function ByPriorityView() {
                     totals[lane.tier].highCents > 0
                       ? PLAN_OVERVIEW_WORDS.monthly
                       : PLAN_OVERVIEW_WORDS.nothingYet,
-                    lane.short > 0 ? SHORT_WORDS.count(lane.short) : null,
+                    !isHidden && lane.short > 0
+                      ? SHORT_WORDS.count(lane.short)
+                      : null,
                   ]
                     .filter(Boolean)
                     .join(' · ')}

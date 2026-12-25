@@ -1,6 +1,7 @@
 import { useState } from 'react';
 
 import { useAppSelector } from '@/store';
+import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { formatDateOrdinalUTC, formatNearDayUTC } from '@/utils/formatUtils';
 import { formatCentsShort } from '@/utils/moneyUtils';
 import {
@@ -13,6 +14,7 @@ import {
   BILL_WORDS,
   HORIZON_END_WORDS,
   HORIZON_WORDS,
+  NEEDS_LOOK_WORDS,
   SHORT_WORDS,
 } from '@apps/runway/constants';
 import { useShortItems } from '@apps/runway/hooks/useShortItems';
@@ -58,6 +60,7 @@ function HorizonRow({
   isGlance = false,
 }: HorizonRowProps) {
   const [isOpen, setIsOpen] = useState(false);
+  const { isHidden } = useValuesHidden();
   const balances = useAppSelector(selectBalances);
   const paid = useAppSelector(selectCostPaid)[itemId];
   const goalCover =
@@ -97,6 +100,7 @@ function HorizonRow({
         ? HORIZON_END_WORDS.calledOffOn(on)
         : HORIZON_END_WORDS.doneOn(on);
     }
+    if (isHidden && (short || shortfall)) return NEEDS_LOOK_WORDS.short;
     if (short) {
       return SHORT_WORDS.rowShort(
         formatCentsShort(short.shortCents),
@@ -137,7 +141,10 @@ function HorizonRow({
         emoji={horizon.emoji}
         detail={detail}
         isDetailWarning={
-          !isDone && (short !== undefined || shortfall !== null) && !isFaded
+          !isDone &&
+          !isHidden &&
+          (short !== undefined || shortfall !== null) &&
+          !isFaded
         }
         isDetailInked
         figure={isChangesOnly ? null : left}

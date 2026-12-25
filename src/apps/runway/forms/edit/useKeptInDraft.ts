@@ -16,19 +16,22 @@ export interface KeptInDraft {
   accounts: ReturnType<typeof selectAccounts>;
   holderId: string | null;
   isDirty: boolean;
+  picked: { accountId: string | null } | null;
   pick: (accountId: string | null) => void;
   save: () => Promise<void>;
 }
 
 /** Where an item's money is kept, held with the form's other unsaved answers and written when the form saves. */
-export function useKeptInDraft(itemId: string, name: string): KeptInDraft {
+export function useKeptInDraft(
+  itemId: string,
+  name: string,
+  restored: KeptInDraft['picked'] = null,
+): KeptInDraft {
   const { user } = useAuth();
   const accounts = useAppSelector(selectAccounts);
   const { addToast } = useToast();
   const toastHoldsSaved = useHoldsUndo();
-  const [picked, setPicked] = useState<{ accountId: string | null } | null>(
-    null,
-  );
+  const [picked, setPicked] = useState(restored);
   const savedId = getHolderById(accounts)[itemId] ?? null;
   const holderId = picked === null ? savedId : picked.accountId;
   const isDirty = holderId !== savedId;
@@ -63,6 +66,7 @@ export function useKeptInDraft(itemId: string, name: string): KeptInDraft {
     accounts,
     holderId,
     isDirty,
+    picked,
     pick: (accountId) => setPicked({ accountId }),
     save,
   };

@@ -219,9 +219,11 @@ function EffectPreview({
     billProgress,
   ]);
 
-  const shortText = useMemo(() => {
-    if (shortNote === undefined || settledVirtual === null) return null;
-    const reading = previewItemShorts(
+  // The note is rebuilt each render, so the slow reading depends on its item alone.
+  const shortItemId = shortNote?.itemId;
+  const shortsReading = useMemo(() => {
+    if (shortItemId === undefined || settledVirtual === null) return null;
+    return previewItemShorts(
       {
         items,
         versions,
@@ -234,11 +236,10 @@ function EffectPreview({
         billProgress,
       },
       settledVirtual,
-      shortNote.itemId,
+      shortItemId,
     );
-    return shortNote.describe(reading);
   }, [
-    shortNote,
+    shortItemId,
     settledVirtual,
     items,
     versions,
@@ -250,6 +251,11 @@ function EffectPreview({
     settledKey,
     billProgress,
   ]);
+
+  const shortText =
+    shortNote === undefined || shortsReading === null
+      ? null
+      : shortNote.describe(shortsReading);
 
   const movedNotes = useMemo(() => {
     if (settledVirtual === null) return [];

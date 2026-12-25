@@ -68,7 +68,13 @@ export function EditShell({
 }) {
   if (!isOpen) return null;
   return (
-    <Subview overlay title={title} onClose={onClose} headerAction={actions}>
+    <Subview
+      overlay
+      isTitleWrapped
+      title={title}
+      onClose={onClose}
+      headerAction={actions}
+    >
       {children}
     </Subview>
   );

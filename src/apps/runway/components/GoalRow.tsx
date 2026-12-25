@@ -9,14 +9,15 @@ import ItemRow, { type ItemRowReorder } from '@apps/runway/components/ItemRow';
 import GoalAccountNote from '@apps/runway/components/GoalAccountNote';
 import ItemSheet from '@apps/runway/components/ItemSheet';
 import {
+  GOAL_SAVED_WORD,
+  HOLDS_PROMPT_WORDS,
   HOW_OFTEN_WORDS,
   ITEM_SHEET_R2_WORDS,
+  NEEDS_LOOK_WORDS,
   PACE_WORDS,
   PLAN_SELECT_WORDS,
   PRIORITY_DIAL_WORDS,
   PRIORITY_LABELS,
-  HOLDS_PROMPT_WORDS,
-  GOAL_SAVED_WORD,
   SHORT_WORDS,
 } from '@apps/runway/constants';
 import { isSavingFor, type Pace } from '@apps/runway/engine/pace';
@@ -63,7 +64,7 @@ interface GoalRowProps {
 }
 
 /** The pace in a few words: "Reaches Oct 29th", "$40 short by Nov 25th". */
-const describePaceShort = (goal: GoalSealed, pace: Pace) => {
+const describePaceShort = (goal: GoalSealed, pace: Pace, isHidden: boolean) => {
   if (pace.isComplete) return PACE_WORDS.completed;
   if (!isSavingFor(goal)) return HOW_OFTEN_WORDS.notBeingAdded;
   if (goal.funding.amount.kind === 'rest') return 'Takes what is left';
@@ -71,6 +72,7 @@ const describePaceShort = (goal: GoalSealed, pace: Pace) => {
     ? `reaches ${formatDateOrdinalUTC(pace.reachedOn.on)}`
     : PACE_WORDS.notReached;
   if (pace.targetDate !== null && pace.state === 'behind') {
+    if (isHidden) return NEEDS_LOOK_WORDS.short;
     const short = pace.remainingCents - pace.plannedByDateCents;
     return `${formatCentsShort(short)} short by ${formatDateOrdinalUTC(pace.targetDate)}`;
   }
@@ -117,7 +119,7 @@ function GoalRow({
     pace.state === 'behind';
   const paceLine =
     startsLine ??
-    `${detailLead === null ? '' : `${detailLead} · `}${describePaceShort(goal, pace)}${
+    `${detailLead === null ? '' : `${detailLead} · `}${describePaceShort(goal, pace, isHidden)}${
       paceDial === null || paceDial === 'want' || !pace.reachedOn
         ? ''
         : ` ${PRIORITY_DIAL_WORDS.paceSuffix[paceDial]}`
@@ -130,6 +132,7 @@ function GoalRow({
           ?.figure ?? formatCentsShort(counted.amount.cents))
       : null;
   const getGlanceLine = () => {
+    if (short && isHidden) return NEEDS_LOOK_WORDS.short;
     if (short)
       return SHORT_WORDS.rowShort(
         formatCentsShort(short.shortCents),
@@ -148,7 +151,9 @@ function GoalRow({
         emoji={emoji}
         detail={isGlance ? getGlanceLine() : isPart ? funding : paceLine}
         isDetailWarning={
-          isGlance ? isBehindLine || short !== null : isBehindLine && !short
+          isGlance
+            ? isBehindLine || (short !== null && !isHidden)
+            : isBehindLine && !short
         }
         isDetailInked
         figure={

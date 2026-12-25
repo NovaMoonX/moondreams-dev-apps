@@ -1168,10 +1168,10 @@ assert.deepEqual(
   ['700 from Dec 20th, 100 from Free to Spend, 40 from other payments'],
 );
 
-// Hiding amounts leaves the word after one readable.
 assert.equal(
   plain(maskFigures(LATE_BILL_WORDS.late(1, 'Dec 20th', '$500.00'))),
-  'Dec 20th is late: •••• short',
+  'Dec 20th is late: ••••',
+  'a hidden shortfall takes its word with it',
 );
 
 // A save in flight already holds the move, so the preview of it is not counted twice.
