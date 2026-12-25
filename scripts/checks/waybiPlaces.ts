@@ -488,7 +488,7 @@ check(
     assert.equal(kindForCategory('religion.place_of_worship'), 'worship');
     // A start that only shares letters isn't a match, and an unknown or missing kind is no picture.
     assert.equal(kindForCategory('commercialx.shop'), null);
-    assert.equal(kindForCategory('building.residential'), null);
+    assert.equal(kindForCategory('building.commercial'), null);
     assert.equal(kindForCategory(undefined), null);
     assert.equal(kindForName('Target', 'commercial.department_store'), 'store');
     assert.equal(kindForName('Gym', 'commercial.supermarket'), 'gym');
@@ -498,7 +498,12 @@ check(
     assert.equal(kindForName("Joe's Pizza"), 'food');
     assert.equal(kindForName('Home Depot'), 'store');
     assert.equal(kindForName('High Street Market'), 'store');
-    assert.equal(kindForName('Public Library', 'education.library'), 'pin');
+    assert.equal(kindForName('Public Library', 'education.library'), 'library');
+    assert.equal(kindForName('Marriott', 'accommodation.hotel'), 'hotel');
+    assert.equal(kindForName('Shell', 'service.vehicle.fuel'), 'fuel');
+    assert.equal(kindForName('Gate A', 'airport.airfield'), 'airport');
+    assert.equal(kindForName('412 Oak Street', 'building.residential'), 'home');
+    assert.equal(kindForName("Jordan's"), 'pin');
     assert.equal(kindForName('412 Oak Street'), 'pin');
   },
 );

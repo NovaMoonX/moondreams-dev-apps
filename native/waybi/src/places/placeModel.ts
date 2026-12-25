@@ -48,6 +48,10 @@ export const PLACE_KINDS = [
   'park',
   'health',
   'worship',
+  'library',
+  'airport',
+  'hotel',
+  'fuel',
   'pin',
 ] as const;
 export type PlaceKind = (typeof PLACE_KINDS)[number];
@@ -199,8 +203,13 @@ export function cleanPlaceName(value: string): string | null {
  */
 const CATEGORY_KINDS: readonly [string, PlaceKind][] = [
   ['sport.fitness', 'gym'],
-  // A library is filed under education, but a school's picture would mislead: it keeps the pin.
-  ['education.library', 'pin'],
+  // A library is filed under education, so it comes first.
+  ['education.library', 'library'],
+  ['airport', 'airport'],
+  ['accommodation', 'hotel'],
+  ['service.vehicle.fuel', 'fuel'],
+  // A house the search knows as a home. A name alone ("Jordan's") never brings the home picture: it could be a shop.
+  ['building.residential', 'home'],
   ['catering.cafe', 'cafe'],
   ['catering', 'food'],
   ['commercial', 'store'],
@@ -240,6 +249,10 @@ const NAME_KINDS: readonly [RegExp, PlaceKind][] = [
   [/\b(park|playground|trail|beach)\b/i, 'park'],
   [/\b(hospital|clinic|doctor|dentist|pharmacy|urgent care)\b/i, 'health'],
   [/\b(church|mosque|temple|synagogue|chapel)\b/i, 'worship'],
+  [/\b(library)\b/i, 'library'],
+  [/\b(airport)\b/i, 'airport'],
+  [/\b(hotel|motel)\b/i, 'hotel'],
+  [/\b(gas station)\b/i, 'fuel'],
   [/\b(home|house)\b/i, 'home'],
 ];
 

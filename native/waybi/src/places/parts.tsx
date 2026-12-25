@@ -4,7 +4,11 @@ import {
   ChevronRight,
   Church,
   Coffee,
+  BedDouble,
   Dumbbell,
+  Fuel,
+  Library,
+  Plane,
   GraduationCap,
   House,
   MapPin,
@@ -38,6 +42,10 @@ const ICONS = {
   park: Trees,
   health: Stethoscope,
   worship: Church,
+  library: Library,
+  airport: Plane,
+  hotel: BedDouble,
+  fuel: Fuel,
   pin: MapPin,
 } as const;
 
