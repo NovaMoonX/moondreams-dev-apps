@@ -4,7 +4,7 @@ import { describeEnvelopeMonthly } from '@apps/runway/utils/billText';
 import { useState } from 'react';
 
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
-import { formatCents, formatCentsShort } from '@/utils/moneyUtils';
+import { formatCentsShort } from '@/utils/moneyUtils';
 import ItemRow, { type ItemRowReorder } from '@apps/runway/components/ItemRow';
 import GoalAccountNote from '@apps/runway/components/GoalAccountNote';
 import ItemSheet from '@apps/runway/components/ItemSheet';
@@ -127,7 +127,7 @@ function GoalRow({
   const each =
     counted.amount.kind === 'exact' && isSavingFor(goal)
       ? (describeEnvelopeMonthly(counted, getIncomeDays(goal.funding))
-          ?.figure ?? formatCents(counted.amount.cents))
+          ?.figure ?? formatCentsShort(counted.amount.cents))
       : null;
   const getGlanceLine = () => {
     if (short)
@@ -187,7 +187,7 @@ function GoalRow({
           presetEventId={request?.eventId ?? undefined}
           today={today}
           figureLabel='Saved'
-          figure={formatCents(savedCents)}
+          figure={formatCentsShort(savedCents)}
           figureSuffix={`of ${formatCentsShort(goal.targetCents)}`}
           factPriority={goal.priority}
           fact={

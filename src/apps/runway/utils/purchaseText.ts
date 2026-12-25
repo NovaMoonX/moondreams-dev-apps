@@ -38,12 +38,16 @@ export {
 };
 
 /** An envelope's figure with its word: assigned at Plan, and at Track what is left (safe to spend at Link) or how far over. */
-export function describeEnvelopeFigure(level: Level, cents: number) {
+export function describeEnvelopeFigure(
+  level: Level,
+  cents: number,
+  format: (cents: number) => string = formatCents,
+) {
   if (isTrackingLevel(level) && cents < 0) {
-    return { value: `−${formatCents(-cents)}`, word: 'over' };
+    return { value: `−${format(-cents)}`, word: 'over' };
   }
   return {
-    value: formatCents(cents),
+    value: format(cents),
     word: getLevelWords(level).envelopeFigure,
   };
 }

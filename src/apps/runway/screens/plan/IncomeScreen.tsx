@@ -10,7 +10,7 @@ import { useNow } from '@/hooks/useNow';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { useAppSelector } from '@/store';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
-import { formatCents } from '@/utils/moneyUtils';
+import { formatCentsShort } from '@/utils/moneyUtils';
 import GroupTotalHelp from '@apps/runway/components/GroupTotalHelp';
 import PlanTotal from '@apps/runway/components/PlanTotal';
 import { usePlanTotals } from '@apps/runway/hooks/useGroupFigures';
@@ -193,7 +193,7 @@ function PayLineRow({
   const request = openItem?.itemId === itemId ? openItem : null;
   const stance = effectiveStance(planStance, payLine.stanceOverride);
   const cents = pick(stance, payLine.amount, 'income');
-  const amount = formatCents(cents);
+  const amount = formatCentsShort(cents);
   const timing = [
     describeTiming(payLine),
     payLine.hourly ? HOURLY_WORDS.rowWord : null,
@@ -205,7 +205,7 @@ function PayLineRow({
   const nextWord =
     isHidden || nextCents === null || nextCents === cents
       ? null
-      : `Next ${formatCents(nextCents)}`;
+      : `Next ${formatCentsShort(nextCents)}`;
 
   return (
     <>

@@ -142,7 +142,7 @@
           "screen": "PlanScreen"
         },
         {
-          "say": "Quick changes for Rent. The amount is the first one. Edit, top left, has everything else.",
+          "say": "Quick changes for Rent. The amount is the first one. Edit, the pencil by the name, has everything else.",
           "tap": "Amount",
           "screen": "ItemSheet"
         },
@@ -367,7 +367,7 @@
           "screen": "HomeScreen"
         },
         {
-          "say": "The sheet holds quick changes. Close is top right, Edit is top left.",
+          "say": "The sheet holds quick changes. Close is top right, and the pencil beside the eye is Edit.",
           "tap": "How much it gets",
           "screen": "ItemSheet"
         },
@@ -535,7 +535,7 @@
           "screen": "HomeScreen"
         },
         {
-          "say": "Edit sits top left, and again at the bottom as Edit name, emoji, limit and more.",
+          "say": "Edit is the pencil beside the eye, and again at the bottom as Edit name, emoji, limit and more.",
           "tap": "Edit",
           "screen": "ItemSheet"
         },
@@ -595,7 +595,7 @@
           "screen": "HomeScreen"
         },
         {
-          "say": "Delete lives on the edit page, not in the sheet. Edit is top left.",
+          "say": "Delete lives on the edit page, not in the sheet. Edit is the pencil beside the eye.",
           "tap": "Edit",
           "screen": "ItemSheet"
         },

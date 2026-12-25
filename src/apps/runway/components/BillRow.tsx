@@ -17,7 +17,7 @@ import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import { selectAllCards } from '@apps/runway/store/selectors/runwaySelectors';
 import { getCardName } from '@apps/runway/utils/cardText';
 import { formatDateOrdinalUTC, formatNearDayUTC } from '@/utils/formatUtils';
-import { formatCents, formatCentsShort } from '@/utils/moneyUtils';
+import { formatCentsShort } from '@/utils/moneyUtils';
 import ItemRow, { type ItemRowReorder } from '@apps/runway/components/ItemRow';
 import { useItemEmoji } from '@apps/runway/hooks/useItemEmoji';
 import ItemSheet, {
@@ -202,7 +202,7 @@ function BillRow({
           bill.timing.schedule,
         )
       : null;
-  const amount = monthly?.figure ?? formatCents(paymentCents);
+  const amount = monthly?.figure ?? formatCentsShort(paymentCents);
   const isUndated = isUndatedBill(bill);
   const emoji = useItemEmoji(bill.emoji, bill.groupId);
   const stateLine = getDueLine(
@@ -323,7 +323,7 @@ export function BillSheet({
   )[0];
   const isSelfPaying = useIsSelfPaying(billId, payment?.dueOn ?? null, today);
   const stance = effectiveStance(planStance, bill.stanceOverride);
-  const amount = formatCents(
+  const amount = formatCentsShort(
     payment && !payment.paid
       ? payment.totalCents
       : pick(stance, bill.amount, 'expense'),

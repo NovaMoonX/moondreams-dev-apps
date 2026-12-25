@@ -44,6 +44,7 @@ import {
   centsToInputValue,
   formatCents,
   parseMoneyToCents,
+  formatCentsShort,
 } from '@/utils/moneyUtils';
 import PriorityMark from '@apps/runway/components/PriorityMark';
 import {
@@ -210,13 +211,13 @@ const describeRefillAnswer = (
   maxCents: number | null,
 ) => {
   if (refillBelow === null) return FORM_FLOW_WORDS.refillRightAway;
-  if (refillBelow.kind === 'cents') return formatCents(refillBelow.cents);
+  if (refillBelow.kind === 'cents') return formatCentsShort(refillBelow.cents);
   const cents = getRefillBelowCents(maxCents, refillBelow);
   return cents === null
     ? FORM_FLOW_WORDS.refillPercentSummary(refillBelow.percent)
     : FORM_FLOW_WORDS.refillPercentAmount(
         refillBelow.percent,
-        formatCents(cents),
+        formatCentsShort(cents),
       );
 };
 
@@ -670,7 +671,7 @@ function EnvelopeFormBody({
       title: FORM_FLOW_WORDS.maxTitle,
       summaryLabel: FORM_FLOW_WORDS.max,
       summaryValue:
-        maxCents === null ? FORM_FLOW_WORDS.noMax : formatCents(maxCents),
+        maxCents === null ? FORM_FLOW_WORDS.noMax : formatCentsShort(maxCents),
       isAnswered: true,
       isPreAnswered: true,
       render: () => (

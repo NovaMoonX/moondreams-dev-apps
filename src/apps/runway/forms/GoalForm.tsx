@@ -46,8 +46,8 @@ import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { fromDateInputValue, toDateInputValue } from '@/utils/dateInputUtils';
 import {
   centsToInputValue,
-  formatCents,
   parseMoneyToCents,
+  formatCentsShort,
 } from '@/utils/moneyUtils';
 import PriorityMark from '@apps/runway/components/PriorityMark';
 import {
@@ -100,8 +100,7 @@ import {
 } from '@apps/runway/forms/withStartOver';
 import EmojiField from '@/components/EmojiField';
 import { recordHolding } from '@apps/runway/store/actions/moveActions';
-import { getPeriodIndex } from '@apps/runway/engine/calendar';
-import { getPace } from '@apps/runway/engine/pace';
+import { getAmountToReach, getPace } from '@apps/runway/engine/pace';
 import { extendComingDays } from '@apps/runway/engine/comingDays';
 import { getLastGoalDate } from '@apps/runway/engine/goalTimeline';
 import { getNextTierRank } from '@apps/runway/engine/priorities';
@@ -435,7 +434,6 @@ function GoalFormBody({
   const isDateAnswered =
     formData.date === null ||
     (date !== null && date >= today && date <= lastDate);
-  const leftCents = Math.max(0, (targetCents ?? 0) - currentCents);
   // Building decades of income days is slow, so it waits for the date to change.
   const paceDays = useMemo(
     () =>
@@ -444,33 +442,43 @@ function GoalFormBody({
         : extendComingDays(comingDays, planItems, planVersions, today, [date]),
     [comingDays, planItems, planVersions, today, date, isDateAnswered],
   );
+  const paceHeldCents = heldByItem[editing?.itemId ?? ''] ?? currentCents;
+  const getFunding = (data: FundingFormData) =>
+    buildFundingRule(data, {
+      comingDays,
+      saved: editing?.payload.funding,
+      today,
+    });
   const getSuggestion = (data: FundingFormData) => {
-    if (date === null || !isDateAnswered || leftCents === 0) return null;
+    if (date === null || !isDateAnswered || targetCents === null) return null;
     if (data.often === 'none') return null;
-    if (data.often === 'paycheck') {
-      const count = paceDays.filter(
-        (day) => day.on >= today && day.on <= date,
-      ).length;
-      return data.mode === 'exact' && count > 0
-        ? {
-            cents: Math.ceil(leftCents / count),
-            text: FORM_FLOW_WORDS.suggestion,
-          }
-        : null;
-    }
-    const count =
-      getPeriodIndex(data.often, date) - getPeriodIndex(data.often, today) + 1;
-    return {
-      cents: Math.ceil(leftCents / count),
-      text: (amount: string, by: string) =>
-        `${amount} ${CALENDAR_PERIOD_UNITS[data.often as keyof typeof CALENDAR_PERIOD_UNITS]} reaches it by ${by}.`,
-    };
+    if (data.often === 'paycheck' && data.mode !== 'exact') return null;
+    const shape = getFunding({ ...data, mode: 'exact', amount: '0.01' });
+    if (shape === null) return null;
+    const cents = getAmountToReach(
+      {
+        targetCents,
+        targetDate: date,
+        heldCents: paceHeldCents,
+        funding: shape,
+      },
+      getFunding(data),
+      paceDays.filter((day) => day.on >= today),
+    );
+    if (cents === null) return null;
+    const { often } = data;
+    const text =
+      often === 'paycheck'
+        ? FORM_FLOW_WORDS.suggestion
+        : (amount: string, by: string) =>
+            `${amount} ${CALENDAR_PERIOD_UNITS[often]} reaches it by ${by}.`;
+    return { cents, text };
   };
   const getAmountHint = (data: FundingFormData) => {
     const suggestion = getSuggestion(data);
     if (suggestion === null || date === null) return null;
     const text = suggestion.text(
-      formatCents(suggestion.cents),
+      formatCentsShort(suggestion.cents),
       formatDateOrdinalUTC(date),
     );
     const filled = centsToInputValue(suggestion.cents);
@@ -485,18 +493,18 @@ function GoalFormBody({
     );
   };
   const getUnderAmount = () => {
-    const funding = buildFundingRule(formData, {
-      comingDays,
-      saved: editing?.payload.funding,
-      today,
-    });
-    if (funding === null || targetCents === null || leftCents === 0)
+    const funding = getFunding(formData);
+    if (
+      funding === null ||
+      targetCents === null ||
+      targetCents <= paceHeldCents
+    )
       return null;
     const { reachedOn } = getPace(
       {
         targetCents,
         targetDate: date,
-        heldCents: heldByItem[editing?.itemId ?? ''] ?? currentCents,
+        heldCents: paceHeldCents,
         funding,
       },
       paceDays.filter((day) => day.on >= today),
@@ -516,11 +524,7 @@ function GoalFormBody({
     );
   };
   const getNoDateLine = () => {
-    const funding = buildFundingRule(formData, {
-      comingDays,
-      saved: editing?.payload.funding,
-      today,
-    });
+    const funding = getFunding(formData);
     return funding === null || funding.cadence.kind === 'none'
       ? GOAL_DATE_WORDS.noneIdle
       : GOAL_DATE_WORDS.none(describeFundingShort(funding, [], 'goal'));
@@ -579,7 +583,9 @@ function GoalFormBody({
       title: FORM_FLOW_WORDS.targetTitle,
       summaryLabel: FORM_FLOW_WORDS.target,
       summaryValue:
-        targetCents !== null && targetCents > 0 ? formatCents(targetCents) : '',
+        targetCents !== null && targetCents > 0
+          ? formatCentsShort(targetCents)
+          : '',
       isAnswered: targetCents !== null && targetCents > 0,
       blocker:
         formData.target.trim() === ''
@@ -601,7 +607,7 @@ function GoalFormBody({
             id: 'current',
             title: HOW_OFTEN_WORDS.currentTitle,
             summaryLabel: HOW_OFTEN_WORDS.current,
-            summaryValue: formatCents(currentCents),
+            summaryValue: formatCentsShort(currentCents),
             isAnswered:
               formData.current.trim() === '' ||
               parseMoneyToCents(formData.current) !== null,

@@ -200,6 +200,8 @@ import {
   SHORT_WORDS,
 } from '@apps/runway/constants';
 import { effectiveStance, pick } from '@apps/runway/engine/stance';
+import { toMonthlyRange } from '@apps/runway/engine/groups';
+import { describeBillRepeat } from '@apps/runway/engine/billRepeat';
 import { getChangeFigure } from '@apps/runway/utils/planChangeText';
 import {
   getHolderById,
@@ -308,6 +310,7 @@ import type {
   PayLineSealed,
   Priority,
   RunwayEncryption,
+  Stance,
 } from '@apps/runway/types';
 import {
   describeChange,
@@ -505,6 +508,21 @@ const CONVERT_ROWS: Record<
 
 const LAST_DAY_OTHER = 'other';
 const NO_ACCOUNT = 'none';
+
+const describeBillAmountLine = (bill: BillSealed, planStance: Stance) => {
+  const cents = pick(
+    effectiveStance(planStance, bill.stanceOverride),
+    bill.amount,
+    'expense',
+  );
+  const range = { lowCents: cents, highCents: cents };
+  const { schedule } = bill.timing;
+  const amount = formatCentsShort(cents);
+  if (schedule.kind === 'once') return amount;
+  return toMonthlyRange(range, schedule)?.lowCents === cents
+    ? `${amount} ${BILL_WORDS.aMonth}`
+    : `${amount} ${describeBillRepeat(schedule).toLowerCase()}`;
+};
 
 const getActionTitle = (view: View, kind: ItemKind) => {
   const noun = ITEM_KIND_NOUNS[kind];
@@ -1974,7 +1992,7 @@ function ItemSheet({
           pay.schedule.kind === 'once'
             ? ITEM_SHEET_R2_WORDS.oncePay
             : ITEM_SHEET_R2_WORDS.eachTime,
-        figure: formatCents(
+        figure: formatCentsShort(
           pick(
             effectiveStance(planStance, pay.stanceOverride),
             pay.amount,
@@ -1988,7 +2006,7 @@ function ItemSheet({
       const bill = payload as BillSealed;
       return {
         label: ITEM_SHEET_R2_WORDS.eachTime,
-        figure: formatCents(
+        figure: formatCentsShort(
           pick(
             effectiveStance(planStance, bill.stanceOverride),
             bill.amount,
@@ -2199,6 +2217,16 @@ function ItemSheet({
     payment.paid === null;
   const canPause =
     isStoppable && !!(goal ?? envelope) && !isPaused && !isUnfunded;
+  const getDeletePagePause = () => {
+    if (itemKind === 'bill')
+      return isStoppable ? () => planAheadOn('stretch') : null;
+    return canPause
+      ? () => {
+          backToSheet();
+          goTo('pause');
+        }
+      : null;
+  };
   const moreNames: string[] = [
     canPlanOnHorizon &&
       !linkedEvent &&
@@ -2224,6 +2252,10 @@ function ItemSheet({
       ? ITEM_TILE_WORDS.moreArchive
       : null;
   const amountStep = isUnfunded ? 'often' : 'amount';
+  const billAmountLine =
+    itemKind === 'bill'
+      ? mask(describeBillAmountLine(payload as BillSealed, planStance))
+      : '';
   const quickRows: {
     key: string;
     icon: ReactNode;
@@ -2246,7 +2278,8 @@ function ItemSheet({
           quickChange.step === 'amount'
             ? ITEM_QUICK_WORDS.theAmount
             : quickChange.label,
-        subtitle: quickChange.subtitle,
+        subtitle:
+          quickChange.step === 'amount' ? billAmountLine : quickChange.subtitle,
         onClick: () => openChange(quickChange.step),
       },
     itemKind === 'bill' &&
@@ -2255,6 +2288,7 @@ function ItemSheet({
         key: 'amount',
         icon: <Pencil />,
         label: ITEM_QUICK_WORDS.theAmount,
+        subtitle: billAmountLine,
         onClick: () => openChange('amount'),
       },
     itemKind === 'goal' && {
@@ -2330,10 +2364,7 @@ function ItemSheet({
               : describeFundingShort(funding),
           pairedNames: pairedNames === '' ? [] : pairedNames.split('\n'),
           paidFirstNames,
-          onPause:
-            itemKind === 'bill' && isStoppable
-              ? () => planAheadOn('stretch')
-              : null,
+          onPause: getDeletePagePause(),
         }
       : null;
     const shared = { onClose, onCancel: backToSheet, deleting };
@@ -2377,7 +2408,7 @@ function ItemSheet({
           label: paid.isPaid
             ? ITEM_SHEET_R2_WORDS.latePaymentPaid
             : ITEM_SHEET_R2_WORDS.latePayment,
-          figure: formatCents(payment.totalCents),
+          figure: formatCentsShort(payment.totalCents),
           fact: [
             ownHero.fact,
             ITEM_SHEET_R2_WORDS.dueFact(formatDateOrdinalUTC(payment.dueOn)),
@@ -2701,18 +2732,6 @@ function ItemSheet({
   const menu = (
     <div className='space-y-4 [@media(max-height:599px)]:space-y-2.5'>
       {onBackToCaller && <BackLink onBack={onBackToCaller} />}
-      {isEditable && (
-        <Button
-          type='button'
-          variant='secondary'
-          size='sm'
-          className='relative min-h-10 gap-1.5 rounded-full px-4'
-          onClick={() => setPhase('edit')}
-        >
-          <Pencil className='h-4 w-4' aria-hidden='true' />
-          {ITEM_TILE_WORDS.edit}
-        </Button>
-      )}
       {lateSplit !== null && (
         <p
           className={join(
@@ -2750,7 +2769,7 @@ function ItemSheet({
         figure={
           switchedHero?.figure ??
           (paidNext
-            ? formatCents(paidNext.amountCents)
+            ? formatCentsShort(paidNext.amountCents)
             : (figure ?? ownHero.figure))
         }
         suffix={switchedHero ? undefined : figureSuffix}
@@ -3984,6 +4003,19 @@ function ItemSheet({
       title={payload.name}
       actions={
         <>
+          {isEditable && currentView === 'menu' && (
+            <Button
+              type='button'
+              variant='secondary'
+              size='sm'
+              rounded='full'
+              aria-label={`${ITEM_TILE_WORDS.edit} ${payload.name}`}
+              className="relative mr-2 size-7 p-0 after:absolute after:-inset-1.5 after:content-['']"
+              onClick={() => setPhase('edit')}
+            >
+              <Pencil className='h-4 w-4' aria-hidden='true' />
+            </Button>
+          )}
           <ValuesEyeButton />
           <Button
             type='button'

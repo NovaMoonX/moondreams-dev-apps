@@ -62,7 +62,7 @@ A change that touches a journey is walked at every level it lists, in every stat
 - **By level:** the same at each.
 
 1. Plan opens by priority. Rent is a Must.
-2. Quick changes for Rent. The amount is the first one. Edit, top left, has everything else.
+2. Quick changes for Rent. The amount is the first one. Edit, the pencil by the name, has everything else.
 3. Type the new amount.
 4. Pick when it starts.
 5. Then see what it changes.
@@ -138,7 +138,7 @@ A change that touches a journey is walked at every level it lists, in every stat
 - **By level:** the same at each.
 
 1. Tap an envelope on Home.
-2. The sheet holds quick changes. Close is top right, Edit is top left.
+2. The sheet holds quick changes. Close is top right, and the pencil beside the eye is Edit.
 3. Type the new amount.
 4. See what it changes.
 5. The extra $20 comes from Fun money, named with before and after.
@@ -193,7 +193,7 @@ A change that touches a journey is walked at every level it lists, in every stat
 - **By level:** the same at each.
 
 1. Tap an envelope on Home.
-2. Edit sits top left, and again at the bottom as Edit name, emoji, limit and more.
+2. Edit is the pencil beside the eye, and again at the bottom as Edit name, emoji, limit and more.
 3. A full page, because there is more than one thing to change. The emoji is on top. (coming: Edit an envelope, #1580)
 4. Pick one. (coming: Pick an emoji, #1580)
 5. Done goes back to the edit page. (coming: Pick an emoji, #1580)
@@ -213,7 +213,7 @@ A change that touches a journey is walked at every level it lists, in every stat
   - Link: the same as Track.
 
 1. Tap an envelope on Home.
-2. Delete lives on the edit page, not in the sheet. Edit is top left.
+2. Delete lives on the edit page, not in the sheet. Edit is the pencil beside the eye.
 3. It is last, in red. (coming: Edit an envelope, #1580)
 4. Its own page says where its money goes each pay. (coming: Delete an envelope, #1580)
 5. Gone from Home, and Free to Spend is higher.

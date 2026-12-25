@@ -4395,7 +4395,7 @@ export const FORM_FLOW_WORDS = {
   noDate: 'No date',
   goalEachTitle: 'How much goes in each time?',
   suggestion: (amount: string, date: string) =>
-    `${amount} each income day reaches it by ${date}.`,
+    `${amount} a pay reaches it by ${date}.`,
   sourceTitle: 'Where does it come from?',
   source: 'From',
   takeHomeTitle: 'How much do you take home?',

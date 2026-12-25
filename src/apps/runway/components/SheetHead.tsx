@@ -64,12 +64,11 @@ function SheetHead({
 }: SheetHeadProps) {
   return (
     <div
-      className={join(
-        'overflow-hidden rounded-2xl',
+      className={
         isCentered
           ? 'flex flex-col items-center text-center'
-          : 'border-border bg-accent border p-4 [@media(max-height:599px)]:p-3',
-      )}
+          : 'border-border bg-accent overflow-hidden rounded-2xl border p-4 [@media(max-height:599px)]:p-3'
+      }
     >
       {mark && (
         <span className='mb-1 [&>span]:size-16 [&>span]:text-4xl [@media(max-height:599px)]:hidden'>
@@ -180,7 +179,7 @@ function SheetHead({
       {progress !== null && (
         <span
           aria-hidden='true'
-          className='bg-muted order-5 mt-3 mb-1 block h-2 w-4/5 overflow-hidden rounded-full'
+          className='bg-muted order-5 mt-2 block h-2 w-full shrink-0 overflow-hidden rounded-full'
         >
           <span
             className='bg-primary block h-full rounded-full'

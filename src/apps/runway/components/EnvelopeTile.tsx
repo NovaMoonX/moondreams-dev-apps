@@ -162,7 +162,8 @@ function EnvelopeTile({
           .join(' ');
   const emoji = useItemEmoji(envelope.emoji, envelope.groupId);
   const { amount } = counted;
-  const eachTime = amount.kind === 'exact' ? formatCents(amount.cents) : null;
+  const eachTime =
+    amount.kind === 'exact' ? formatCentsShort(amount.cents) : null;
   const ownCents =
     envelope.funding.amount.kind === 'exact'
       ? envelope.funding.amount.cents
@@ -191,7 +192,7 @@ function EnvelopeTile({
   const isFullMonth = isResting && figureKind === 'monthly';
   const rowFigure = isPlanRow
     ? isFullMonth
-      ? formatCents(0)
+      ? formatCentsShort(0)
       : (monthly?.figure ?? eachTime)
     : value;
   const planDetail = isFull
@@ -339,9 +340,9 @@ function EnvelopeTile({
           figure={
             isPlan
               ? isFullMonth
-                ? formatCents(0)
+                ? formatCentsShort(0)
                 : (eachTime ?? undefined)
-              : value
+              : describeEnvelopeFigure(level, cents, formatCentsShort).value
           }
           factPriority={envelope.priority}
           fact={(isFull

@@ -37,7 +37,11 @@ import { generateUuid } from '@/utils/idUtils';
 import { fromDateInputValue, toDateInputValue } from '@/utils/dateInputUtils';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
-import { formatCents, parseMoneyToCents } from '@/utils/moneyUtils';
+import {
+  formatCents,
+  parseMoneyToCents,
+  formatCentsShort,
+} from '@/utils/moneyUtils';
 import PriorityMark from '@apps/runway/components/PriorityMark';
 import {
   BILL_EVERY_UNIT_LABELS,
@@ -1576,7 +1580,7 @@ function BillFormBody({
             summaryLabel: BILL_SET_ASIDE_WORDS.addLabel,
             summaryValue:
               setAsideCents !== null && setAsideCents > 0
-                ? formatCents(setAsideCents)
+                ? formatCentsShort(setAsideCents)
                 : BILL_SET_ASIDE_WORDS.addNone,
             isAnswered:
               formData.setAside.trim() === '' ||
