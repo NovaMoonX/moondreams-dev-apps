@@ -73,6 +73,8 @@ jobs:
       - run: npm run -s bars:check
       # The invite code is on its way before its screen opens, and says so while it travels (src/data/inviteCache.ts).
       - run: npm run -s invite:check
+      # The update screen always has its Update button, and every update prompt publishes both store links.
+      - run: npm run -s update-screen:check
       # Share end times and the "who sees you" list (src/data/shareTimes.ts).
       - run: npm run shares:check
       # Break end times and what a circle sees of each member (src/data/breakTimes.ts).

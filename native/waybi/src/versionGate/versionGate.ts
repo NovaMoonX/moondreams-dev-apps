@@ -4,11 +4,13 @@ import * as Application from 'expo-application';
 import { useEffect, useState } from 'react';
 import { Platform } from 'react-native';
 
+import { storeLinkFor } from './storeLink';
+
 // The version gate: the lowest version each platform may run, written to `appConfig/waybi` by the release
 // workflows once a store build is approved (#1529). The same fields as Angelia's `appConfig/mobile`.
 type GateDoc = { iosVersion?: string; androidVersion?: string; iosStoreUrl?: string; androidStoreUrl?: string };
 
-export type Gate = { updateRequired: false } | { updateRequired: true; minimum: string; storeUrl: string | null };
+export type Gate = { updateRequired: false } | { updateRequired: true; minimum: string; storeUrl: string };
 
 /** Compares dotted versions number by number: 0.10.0 is newer than 0.9.3. */
 export function isOlder(installed: string, minimum: string): boolean {
@@ -35,7 +37,12 @@ export function useVersionGate(): Gate {
       (snapshot) => {
         const data = (snapshot.data() ?? {}) as GateDoc;
         const minimum = Platform.OS === 'ios' ? data.iosVersion : data.androidVersion;
-        const storeUrl = (Platform.OS === 'ios' ? data.iosStoreUrl : data.androidStoreUrl) ?? null;
+        // Never empty: with no published link, the platform's own store page (src/versionGate/storeLink.ts).
+        const storeUrl = storeLinkFor(
+          Platform.OS,
+          Platform.OS === 'ios' ? data.iosStoreUrl : data.androidStoreUrl,
+          Application.applicationId ?? 'dev.moondreams.waybi',
+        );
         setGate(minimum && isOlder(installed, minimum) ? { updateRequired: true, minimum, storeUrl } : { updateRequired: false });
       },
       (error) => {
