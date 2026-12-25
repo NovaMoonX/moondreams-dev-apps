@@ -29,7 +29,7 @@ export const HOW_IT_WORKS: { art: WaybiArtId; title: string; body: Rich }[] = [
   {
     art: 'places',
     title: 'Save the places that matter',
-    body: 'Add spots like **Home**, **Work** or **School**. When you get there or leave, the circles you allow get a quick note, so nobody has to text "made it".',
+    body: 'Add spots like **Home**, **Work** or **School**. When you get there or leave, the circles you allow are notified, so nobody has to text "made it".',
   },
   {
     art: 'break',
