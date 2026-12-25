@@ -301,6 +301,13 @@ const getBlocker = (
   return getFundingBlocker(data, hasDays);
 };
 
+/** The reviewed rows with how much it matters right under the name. */
+const liftPriority = (steps: QuestionStep[]) => {
+  const priority = steps.filter(({ id }) => id === 'priority');
+  const rest = steps.filter(({ id }) => id !== 'priority');
+  return [...rest.slice(0, 1), ...priority, ...rest.slice(1)];
+};
+
 function GoalFormBody({
   onStartOver,
   isOpen,
@@ -1110,7 +1117,16 @@ function GoalFormBody({
                 {openStep !== null && editing && (
                   <BackLink onBack={() => setIsAll(false)} />
                 )}
-                <QuestionFlow flow={questions} />
+                <QuestionFlow
+                  flow={
+                    questions.hasReviewed
+                      ? {
+                          ...questions,
+                          steps: liftPriority(questions.steps),
+                        }
+                      : questions
+                  }
+                />
               </>
             )}
             {addedJson !== null && !isAsking && (

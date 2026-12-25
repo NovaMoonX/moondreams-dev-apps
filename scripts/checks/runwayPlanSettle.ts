@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { mock } from 'node:test';
 
+import { formatCentsShort } from '../../src/utils/moneyUtils.ts';
 import { toFiguresInput } from '../../src/apps/runway/engine/figures.ts';
 import { DAY_MS, toDayKey } from '../../src/apps/runway/engine/dates.ts';
 import { getCostShareKey } from '../../src/apps/runway/engine/parts.ts';
@@ -19,6 +20,8 @@ import {
   selectStance,
 } from '../../src/apps/runway/store/selectors/runwaySelectors.ts';
 import {
+  getPreviewInputs,
+  previewChange,
   previewStanding,
   type PreviewChange,
 } from '../../src/apps/runway/store/selectors/previewSelectors.ts';
@@ -679,6 +682,82 @@ const offered = Array.from({ length: 80 }, (_, index) => {
   return true;
 });
 assert.ok(offered.filter(Boolean).length > 30, 'takes were offered');
+
+// A raise the pays can't carry states one figure and never reassures beside it.
+const raises = generated.slice(0, 120).flatMap((plan, index) => {
+  const bill = plan.bills[0];
+  const raisedBy = (1 + (index % 6)) * 25_000;
+  const subjectId = bill?.id ?? (plan.envelope ? 'savings' : null);
+  if (subjectId === null) return [];
+  const raised: Plan = bill
+    ? {
+        ...plan,
+        bills: [
+          { ...bill, cents: bill.cents + raisedBy },
+          ...plan.bills.slice(1),
+        ],
+      }
+    : {
+        ...plan,
+        envelope: {
+          ...plan.envelope!,
+          cents: plan.envelope!.cents + raisedBy,
+          max: null,
+        },
+      };
+  const before = stateOf(plan);
+  const change = {
+    kind: 'version',
+    version: {
+      ...stateOf(raised).runway.versions.find(
+        (entry) => entry.itemId === subjectId,
+      ),
+      id: 'what-if',
+    },
+  } as unknown as PreviewChange;
+  const reading = asOf(() =>
+    describeGives({
+      pays: previewChange(getPreviewInputs(before, today), change),
+      items: Object.fromEntries(
+        before.runway.versions.flatMap((entry) =>
+          entry.kind === 'bill' ||
+          entry.kind === 'envelope' ||
+          entry.kind === 'goal'
+            ? [
+                [
+                  entry.itemId,
+                  {
+                    priority: entry.payload.priority,
+                    isBill: entry.kind === 'bill',
+                    isGoal: entry.kind === 'goal',
+                    isLast: false,
+                  },
+                ],
+              ]
+            : [],
+        ),
+      ),
+      subject: { itemId: subjectId, name: subjectId },
+      scope: { kind: 'onward' },
+      isHidden: false,
+      standing: previewStanding(before, today, change),
+    }),
+  );
+  if (reading.shortCents === 0) return [];
+  const name = `raise ${index}`;
+  assert.deepEqual(reading.safe, [], `${name} reassures beside a shortfall`);
+  assert.equal(
+    reading.coverCents,
+    reading.shortCents - (reading.dueNow?.cents ?? 0),
+    `${name}: the door and cover page figure`,
+  );
+  assert.ok(
+    reading.sentence?.includes(formatCentsShort(reading.shortCents)),
+    `${name}: ${reading.sentence} states ${reading.shortCents}`,
+  );
+  return [name];
+});
+assert.ok(raises.length > 20, `short raises are among them: ${raises.length}`);
 
 // A picked pay that came in light leaves the rest of its one-pay cost short at once.
 const onePay: Plan = {

@@ -10,6 +10,7 @@ import type { ChangeSpan } from '@apps/runway/utils/fromWhen';
 import {
   getPreviewInputs,
   previewChange,
+  previewGoalReach,
   previewStanding,
   type PreviewChange,
   type PreviewDay,
@@ -21,7 +22,7 @@ import {
   selectBills,
 } from '@apps/runway/store/selectors/runwaySelectors';
 import { useChangedItems } from '@apps/runway/hooks/useChangedItems';
-import { describeGives } from '@apps/runway/utils/describeChange';
+import { describeGives, nameShort } from '@apps/runway/utils/describeChange';
 import type {
   Cents,
   EnvelopeSealed,
@@ -268,9 +269,17 @@ export function useChangeChoices({
     const changedName =
       kind === 'payLine' ? undefined : (findName(itemId) ?? billName(itemId));
     const later = shortReading?.laterTakeCents ?? null;
+    const shortNames = shortReading?.shortNames ?? [];
+    const coverCents = shortReading?.coverCents ?? 0;
     return {
       ...listed,
-      name: isForBill ? takeBill : changedName,
+      titleCents: coverCents > 0 ? coverCents : listed.need,
+      name:
+        shortNames.length > 0
+          ? nameShort(shortNames)
+          : isForBill
+            ? takeBill
+            : changedName,
       lead: isForBill
         ? CHANGE_GIVES_WORDS.coversNext(
             takeBill,
@@ -373,7 +382,24 @@ export function useChangeChoices({
           isHidden: false,
         }).goalsBehind;
 
-  const goalsBehind = isHidden ? [] : behind;
+  const reachJson = behind.length === 0 ? null : (settledTaken ?? merge([]));
+  const reach = useMemo(
+    () =>
+      reachJson === null
+        ? null
+        : previewGoalReach(
+            store.getState(),
+            today,
+            JSON.parse(reachJson) as PreviewChange,
+          ),
+    [reachJson, store, today],
+  );
+  const goalsBehind = isHidden
+    ? []
+    : behind.map((goal) => ({
+        ...goal,
+        reachesOn: reach?.[goal.itemId] ?? null,
+      }));
   const answered = Object.entries(active.goals);
   const isBehind = (id: string) => behind.some((goal) => goal.itemId === id);
   const sideEdits = getSideEdits(
@@ -401,6 +427,7 @@ export function useChangeChoices({
     elsewhere,
     isTakeOffered: isAsking && !isNoTake && elsewhere.places.length > 0,
     dueNow: isHidden ? null : dueNow,
+    coverCents: shortReading?.coverCents ?? 0,
     askElsewhere,
     sideEdits,
     planSide,

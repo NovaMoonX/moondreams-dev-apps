@@ -50,6 +50,8 @@ interface SetAmountsViewProps {
   initial?: Amounts | null;
   isPerPay?: boolean;
   forName?: string;
+  /** The figure the title says, when what each pay has to find is a share of it. */
+  titleCents?: Cents;
   lead?: string | null;
   note?: string | null;
   /** Lets a split that covers only part of the need be used. */
@@ -68,6 +70,7 @@ function SetAmountsView({
   initial = null,
   isPerPay = false,
   forName,
+  titleCents,
   lead = null,
   note = null,
   isPartialAllowed = false,
@@ -85,6 +88,16 @@ function SetAmountsView({
   const [isUnfolded, setIsUnfolded] = useState(false);
   const status = getStatus(places, amounts, need);
   const isPartial = isPartialAllowed && status.found > 0 && status.found < need;
+  const isShare = titleCents !== undefined && titleCents !== need;
+  const getPerPayLine = () =>
+    isShare
+      ? SET_AMOUNTS_WORDS.eachPayTakes(formatCentsShort(need))
+      : SET_AMOUNTS_WORDS.fromEachPay;
+  // The title says the whole figure, so a per-pay share below it is named as one.
+  const asNeed = (cents: Cents) =>
+    isShare
+      ? SET_AMOUNTS_WORDS.aPay(formatCentsShort(cents))
+      : formatCentsShort(cents);
   const requestClose = useDiscardGuard({
     isDirty: !isSame(places, amounts, start),
     onClose,
@@ -102,19 +115,16 @@ function SetAmountsView({
     if (!status.canUse)
       return SET_AMOUNTS_WORDS.found(
         formatCentsShort(status.found),
-        formatCentsShort(status.target),
+        asNeed(status.target),
         formatCentsShort(status.toGo),
       );
     return status.found < need
       ? SET_AMOUNTS_WORDS.partly(
           formatCentsShort(status.found),
-          formatCentsShort(need),
+          asNeed(need),
           formatCentsShort(need - status.found),
         )
-      : SET_AMOUNTS_WORDS.covered(
-          formatCentsShort(status.found),
-          formatCentsShort(need),
-        );
+      : SET_AMOUNTS_WORDS.covered(formatCentsShort(status.found), asNeed(need));
   };
 
   const getNote = () => {
@@ -241,7 +251,7 @@ function SetAmountsView({
       {(isPerPay || lead !== null) && (
         <p className='text-muted-foreground text-sm text-pretty'>
           <MaskedText>
-            {[isPerPay ? SET_AMOUNTS_WORDS.fromEachPay : null, lead]
+            {[isPerPay ? getPerPayLine() : null, lead]
               .filter(Boolean)
               .join(' ')}
           </MaskedText>
@@ -305,7 +315,9 @@ function SetAmountsView({
     <FormScreen
       isOpen
       onClose={requestClose}
-      title={mask(SET_AMOUNTS_WORDS.title(formatCentsShort(need), forName))}
+      title={mask(
+        SET_AMOUNTS_WORDS.title(formatCentsShort(titleCents ?? need), forName),
+      )}
       backLabel='Back'
       isTitleWrapped
     >

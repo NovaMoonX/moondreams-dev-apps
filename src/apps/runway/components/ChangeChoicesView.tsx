@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { ChevronRight } from 'lucide-react';
 
+import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { formatCentsShort } from '@/utils/moneyUtils';
 import ChoiceCard from '@apps/runway/components/ChoiceCard';
 import ItemMark from '@apps/runway/components/ItemMark';
@@ -42,7 +43,9 @@ function ChangeChoicesView({ choices }: { choices: ChangeChoices }) {
             className='min-h-10 px-0'
             onClick={() => setAsked(choices.askElsewhere())}
           >
-            {WORDS.takeElsewhere}
+            {choices.coverCents > 0
+              ? WORDS.coverElsewhere(formatCentsShort(choices.coverCents))
+              : WORDS.takeElsewhere}
             <ChevronRight className='ml-1 size-4' aria-hidden='true' />
           </Button>
           {hasTakes && (
@@ -106,6 +109,9 @@ function ChangeChoicesView({ choices }: { choices: ChangeChoices }) {
                 meaning: WORDS.letWaitDetail(
                   formatCentsShort(asking.lessCents),
                   asking.every,
+                  asking.reachesOn === null
+                    ? null
+                    : formatDateOrdinalUTC(asking.reachesOn),
                 ),
               },
               {
@@ -135,6 +141,7 @@ function ChangeChoicesView({ choices }: { choices: ChangeChoices }) {
           isPerPay
           isPartialAllowed
           forName={asked.name}
+          titleCents={asked.titleCents}
           lead={asked.lead}
           note={
             asked.leftOut.length > 0 ? WORDS.shortLeftOut(asked.leftOut) : null

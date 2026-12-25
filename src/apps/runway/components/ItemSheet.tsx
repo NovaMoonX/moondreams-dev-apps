@@ -144,6 +144,7 @@ import ItemHistoryView from '@apps/runway/components/ItemHistoryView';
 import MemoriesSheet from '@apps/runway/components/MemoriesSheet';
 import { CheckAmountBody } from '@apps/runway/screens/home/CheckAmountScreen';
 import ItemPurchasesView from '@apps/runway/components/ItemPurchasesView';
+import PauseBillSheet from '@apps/runway/components/PauseBillSheet';
 import PurchaseScreen from '@apps/runway/screens/spend/PurchaseScreen';
 import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
 import {
@@ -1673,6 +1674,17 @@ function ItemSheet({
     (itemKind === 'envelope' || itemKind === 'goal' || itemKind === 'bill');
 
   if (phase === 'change') {
+    if (version.kind === 'bill' && isPausing) {
+      return (
+        <PauseBillSheet
+          itemId={itemId}
+          payload={version.payload}
+          paidDueOn={paid.isPaid ? (payment?.dueOn ?? null) : null}
+          onClose={onClose}
+          onCancel={backToSheet}
+        />
+      );
+    }
     if (version.kind === 'bill') {
       return (
         <BillForm
@@ -2048,6 +2060,12 @@ function ItemSheet({
     setOpenStep(null);
     setPhase('change');
   };
+  const openBillPause = () => {
+    setIsPausing(true);
+    setPlanAhead(null);
+    setOpenStep(null);
+    setPhase('change');
+  };
   const planAheadChoices: PlanAheadChoice[] =
     !canChange || !isStoppable
       ? []
@@ -2099,7 +2117,7 @@ function ItemSheet({
         ...alone.map((text) => `${text}.`),
         ...addOver([
           freeChangeCents > 0
-            ? ITEM_SHEET_R2_WORDS.freeUpText(change)
+            ? `${ITEM_SHEET_R2_WORDS.freeUpText(change)}.`
             : ITEM_SHEET_R2_WORDS.paidFromFreeText(change),
         ]),
       ];
@@ -2218,8 +2236,7 @@ function ItemSheet({
   const canPause =
     isStoppable && !!(goal ?? envelope) && !isPaused && !isUnfunded;
   const getDeletePagePause = () => {
-    if (itemKind === 'bill')
-      return isStoppable ? () => planAheadOn('stretch') : null;
+    if (itemKind === 'bill') return isStoppable ? openBillPause : null;
     return canPause
       ? () => {
           backToSheet();
@@ -2246,12 +2263,16 @@ function ItemSheet({
     canForget && ITEM_TILE_WORDS.moreForget,
     itemKind === 'envelope' && isArchivable && ITEM_TILE_WORDS.morePin,
   ].filter((name) => typeof name === 'string');
-  const moreStopName = isStoppable
-    ? ITEM_TILE_WORDS.moreStop
-    : isArchivable && !isEditable
-      ? ITEM_TILE_WORDS.moreArchive
-      : null;
+  const moreStopName =
+    isStoppable && !(canChange && itemKind === 'payLine')
+      ? ITEM_TILE_WORDS.moreStop
+      : isArchivable && !isEditable
+        ? ITEM_TILE_WORDS.moreArchive
+        : null;
   const amountStep = isUnfunded ? 'often' : 'amount';
+  const isPayQuick = canChange && itemKind === 'payLine' && isStoppable;
+  const payFigure =
+    version.kind === 'payLine' ? getChangeFigure(version)?.text : undefined;
   const billAmountLine =
     itemKind === 'bill'
       ? mask(describeBillAmountLine(payload as BillSealed, planStance))
@@ -2338,7 +2359,7 @@ function ItemSheet({
         icon: <Pause />,
         label: ITEM_QUICK_WORDS.pause,
         subtitle: ITEM_QUICK_WORDS.pauseBillSub,
-        onClick: () => planAheadOn('stretch'),
+        onClick: openBillPause,
       },
     isTrackEnvelope && {
       key: 'purchases',
@@ -2346,12 +2367,35 @@ function ItemSheet({
       label: SPEND_WORDS.title,
       onClick: () => goTo('purchases'),
     },
-    itemKind !== 'goal' && {
-      key: 'history',
-      icon: <History />,
-      label: ITEM_SHEET_WORDS.history,
-      onClick: openHistory,
+    isPayQuick && {
+      key: 'amount',
+      icon: <Pencil />,
+      label: ITEM_QUICK_WORDS.theAmount,
+      subtitle: mask(payFigure ?? ''),
+      onClick: () => openChange('amount'),
     },
+    isPayQuick && {
+      key: 'often',
+      icon: <CalendarClock />,
+      label: ITEM_QUICK_WORDS.howPaid,
+      onClick: () => openChange('often'),
+    },
+    isPayQuick && {
+      key: 'end',
+      icon: <CalendarOff />,
+      label: LIFECYCLE_WORDS.end,
+      onClick: () => {
+        setEndPick('');
+        goTo('end');
+      },
+    },
+    isEditable &&
+      itemKind !== 'goal' && {
+        key: 'history',
+        icon: <History />,
+        label: ITEM_SHEET_WORDS.history,
+        onClick: openHistory,
+      },
   ].filter((row) => !!row);
   if (phase === 'edit') {
     const funding = (goal ?? envelope)?.funding ?? null;
@@ -2918,7 +2962,7 @@ function ItemSheet({
         />
       )}
       <ActionTiles tiles={tiles} />
-      {isEditable && (
+      {(isEditable || isPayQuick) && (
         <ActionSection caption={ITEM_QUICK_WORDS.heading}>
           <ActionGroup>
             {quickRows.map((row) => (
@@ -3228,7 +3272,7 @@ function ItemSheet({
               onClick={() => openFromMore('pause')}
             />
           )}
-          {isStoppable && (
+          {isStoppable && !isPayQuick && (
             <ActionRow
               isGrouped
               hasChevron

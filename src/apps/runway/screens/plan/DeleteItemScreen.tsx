@@ -2,7 +2,7 @@ import { useState } from 'react';
 
 import { Button, Textarea } from '@moondreamsdev/dreamer-ui/components';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
-import { ChevronRight, Info } from 'lucide-react';
+import { ChevronRight, Info, NotebookPen } from 'lucide-react';
 
 import InlineNotice from '@/components/InlineNotice';
 import { useAuth } from '@/hooks/useAuth';
@@ -10,6 +10,7 @@ import { UNDO_WINDOW_MS } from '@/lib/undo';
 import { useAppSelector } from '@/store';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { formatCents } from '@/utils/moneyUtils';
+import RevealChip from '@/components/RevealChip';
 import ChoiceCard from '@apps/runway/components/ChoiceCard';
 import { MaskedText } from '@apps/runway/components/MaskedText';
 import {
@@ -345,9 +346,14 @@ function DeleteItemScreen({
         </InlineNotice>
       )}
       {note === null ? (
-        <Button type='button' variant='tertiary' onClick={() => setNote('')}>
-          {DELETE_WORDS.addNote}
-        </Button>
+        <div>
+          <RevealChip
+            icon={<NotebookPen className='size-4' aria-hidden='true' />}
+            onClick={() => setNote('')}
+          >
+            {DELETE_WORDS.addNote}
+          </RevealChip>
+        </div>
       ) : (
         <Textarea
           aria-label={DELETE_WORDS.note}
@@ -382,7 +388,7 @@ function DeleteItemScreen({
         </Button>
         <Button
           type='button'
-          variant='tertiary'
+          variant='outline'
           className='min-h-11 w-full'
           disabled={isSaving}
           onClick={onCancel}

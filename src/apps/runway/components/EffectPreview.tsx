@@ -1,5 +1,6 @@
 import type {
   BillSealed,
+  Cents,
   EnvelopeSealed,
   GoalSealed,
 } from '@apps/runway/types';
@@ -25,7 +26,8 @@ import { useAppSelector, type RootState } from '@/store';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { ActionSection } from '@apps/runway/components/ActionSection';
 import { MaskedText } from '@apps/runway/components/MaskedText';
-import { formatCents } from '@/utils/moneyUtils';
+import { formatCents, formatCentsShort } from '@/utils/moneyUtils';
+import { resolveVersion } from '@apps/runway/engine/resolve';
 import {
   CHANGE_GIVES_WORDS,
   CHANGE_WORDS,
@@ -44,9 +46,11 @@ import {
   previewLookahead,
   previewOverrideCarry,
   previewStanding,
+  getPreviewInputs,
   type ItemShortsReading,
   type PreviewChange,
   type PreviewDay,
+  type PreviewVersion,
 } from '@apps/runway/store/selectors/previewSelectors';
 import {
   selectBillProgress,
@@ -134,6 +138,60 @@ const getScope = (change: PreviewChange): ChangeScope => {
     : { kind: 'onward' };
 };
 
+/** The amount an item is set to take, when it is one plain figure. */
+const getSetCents = (payload: BillSealed | EnvelopeSealed | GoalSealed) => {
+  if ('funding' in payload)
+    return payload.funding.amount.kind === 'exact'
+      ? payload.funding.amount.cents
+      : null;
+  return payload.amount.lowCents === payload.amount.highCents
+    ? payload.amount.highCents
+    : null;
+};
+
+const withSetCents = (
+  change: PreviewChange,
+  itemId: string,
+  cents: Cents,
+): PreviewChange => {
+  const set = (version: PreviewVersion) => {
+    if (version.itemId !== itemId) return version;
+    const payload = version.payload as BillSealed | EnvelopeSealed | GoalSealed;
+    return {
+      ...version,
+      payload:
+        'funding' in payload
+          ? {
+              ...payload,
+              funding: {
+                ...payload.funding,
+                amount: { kind: 'exact' as const, cents },
+              },
+            }
+          : { ...payload, amount: { lowCents: cents, highCents: cents } },
+    } as PreviewVersion;
+  };
+  if (change.kind === 'versions')
+    return { ...change, versions: change.versions.map(set) };
+  return change.kind === 'version'
+    ? { ...change, version: set(change.version) }
+    : change;
+};
+
+/** The largest whole-dollar amount from `from` up to `to` that passes, `from` when none does. */
+const findFit = (
+  from: Cents,
+  to: Cents,
+  isFitting: (cents: Cents) => boolean,
+): Cents => {
+  if (to - from <= 100) return from;
+  const middle = from + Math.floor((to - from) / 200) * 100;
+  if (middle <= from) return from;
+  return isFitting(middle)
+    ? findFit(middle, to, isFitting)
+    : findFit(from, middle, isFitting);
+};
+
 const describeFacts = (days: readonly PreviewDay[]) =>
   days.map((day) => {
     const lines = day.effect.lines.map(
@@ -187,6 +245,26 @@ function EffectPreview({
     () => (settledJson === null ? null : JSON.parse(settledJson)),
     [settledJson],
   );
+  const getAsked = (change: PreviewChange, itemId: string | null) => {
+    const next =
+      change.kind === 'versions'
+        ? change.versions.find((version) => version.itemId === itemId)
+        : change.kind === 'version'
+          ? change.version
+          : undefined;
+    if (!next || itemId === null) return null;
+    const current = resolveVersion(versions, itemId, next.effectiveFrom);
+    if (!current) return null;
+    const beforeCents = getSetCents(
+      current.payload as BillSealed | EnvelopeSealed | GoalSealed,
+    );
+    const afterCents = getSetCents(
+      next.payload as BillSealed | EnvelopeSealed | GoalSealed,
+    );
+    return beforeCents === null || afterCents === null
+      ? null
+      : { beforeCents, afterCents };
+  };
   const virtual = changeJson;
 
   const days = useMemo(() => {
@@ -318,12 +396,16 @@ function EffectPreview({
     [settledVirtual, isLedgerReady, today, items, versions, openDays, isHidden],
   );
 
-  const getReading = () => {
-    if (virtual === null || days === null || days.length === 0) return null;
+  const getReading = (
+    readDays: readonly PreviewDay[] | null,
+    readStanding: typeof standing,
+  ) => {
+    if (virtual === null || readDays === null || readDays.length === 0)
+      return null;
     const change = settledVirtual as PreviewChange;
     const subjectId = getSubjectId(change);
     const subjectName =
-      days
+      readDays
         .flatMap((day) => Object.entries(day.names))
         .find(([id]) => id === subjectId)?.[1].name ?? null;
     // An item being added isn't among the saved ones yet, so it is described from its own draft.
@@ -345,7 +427,8 @@ function EffectPreview({
             },
           };
     return describeGives({
-      pays: days,
+      asked: getAsked(change, subjectId),
+      pays: readDays,
       items,
       subject:
         subjectId !== null && subjectName !== null && subjectId in items
@@ -353,7 +436,7 @@ function EffectPreview({
           : null,
       scope: getScope(change),
       isHidden,
-      standing,
+      standing: readStanding,
       freeNowCents,
       isNewlyShort:
         holdsText?.blocks.some(
@@ -365,7 +448,32 @@ function EffectPreview({
       ]),
     });
   };
-  const reading = getReading();
+  const reading = getReading(days, standing);
+  const getWay = () => {
+    const change = settledVirtual;
+    if (!reading || reading.shortCents === 0 || change === null) return null;
+    const subjectId = getSubjectId(change);
+    const asked = getAsked(change, subjectId);
+    if (subjectId === null || !asked || asked.afterCents <= asked.beforeCents)
+      return null;
+    const isFitting = (cents: Cents) => {
+      const tried = withSetCents(change, subjectId, cents);
+      const read = getReading(
+        previewChange(getPreviewInputs(store.getState(), today), tried),
+        previewStanding(store.getState(), today, tried),
+      );
+      return (read?.shortCents ?? 0) === 0;
+    };
+    const fit = findFit(asked.beforeCents, asked.afterCents, isFitting);
+    if (fit > asked.beforeCents)
+      return CHANGE_GIVES_WORDS.amountFits(formatCentsShort(fit));
+    if (reading.shortOn === null) return null;
+    const on = formatDateOrdinalUTC(reading.shortOn);
+    return reading.shortPays === 1
+      ? `${CHANGE_GIVES_WORDS.noRaiseFits(on)} ${CHANGE_GIVES_WORDS.startAfter(on)}`
+      : CHANGE_GIVES_WORDS.noRaiseFits(on);
+  };
+  const way = isHidden ? null : getWay();
 
   const getBody = () => {
     if (virtual === null || days === null) {
@@ -394,6 +502,7 @@ function EffectPreview({
       <div className='space-y-3'>
         <ChangeReadingView
           reading={reading}
+          way={way}
           isCompact={isCompact}
           isSentenceShown={describeLead === undefined}
         >

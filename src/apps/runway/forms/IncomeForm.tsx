@@ -41,6 +41,7 @@ import {
   INCOME_FREQUENCIES,
   MAX_ENDING_COUNT,
   MAX_NAME_LENGTH,
+  PAUSE_BILL_WORDS,
   PAUSE_PAY_WORDS,
   SCHEDULE_LABELS,
   PART_OF_WORDS,
@@ -525,7 +526,9 @@ function IncomeFormBody({
   const [error, setError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const allowsZero = editing?.kind === 'payLine';
-  const initialFrom = isPause ? PAUSE_FROM : getPlanAheadFrom(planAhead);
+  const initialFrom = isPause
+    ? { ...PAUSE_FROM, date: toDateInputValue(today), count: '1' }
+    : getPlanAheadFrom(planAhead);
   const set = (patch: Partial<IncomeFormData>) =>
     setFormData((current) => ({ ...current, ...patch }));
 
@@ -1208,11 +1211,13 @@ function IncomeFormBody({
       onClose={requestClose}
       title={
         reasonTitle ??
-        (isQuickPay
-          ? CHANGE_WORDS.payTitle
-          : editing
-            ? formData.payName.trim() || title
-            : title)
+        (isPause
+          ? PAUSE_BILL_WORDS.title(formData.payName.trim() || title)
+          : isQuickPay
+            ? CHANGE_WORDS.payTitle
+            : editing
+              ? formData.payName.trim() || title
+              : title)
       }
       actions={<ValuesEyeButton />}
     >
@@ -1255,7 +1260,7 @@ function IncomeFormBody({
                 {openStep !== null && isEditing && (
                   <BackLink onBack={() => setIsAll(false)} />
                 )}
-                <QuestionFlow flow={questions} />
+                {!isPause && <QuestionFlow flow={questions} />}
               </>
             )}
             {!(isQuick && quickStep) && changeSection}

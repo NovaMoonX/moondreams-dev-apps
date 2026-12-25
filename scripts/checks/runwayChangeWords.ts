@@ -195,10 +195,10 @@ assert.equal(
 assert.deepEqual(
   less.plays?.map((row) => [row.name, row.detail, row.figure]),
   [
-    ['Essentials', 'All covered, $0', null],
-    ['Vacation', 'Gets nothing for now, so it falls behind', '$0'],
-    ['The fun stuff', 'Fun money takes a break', '$0'],
-    ['Free to Spend', 'The $312 you have now stays yours', '$312'],
+    ['Essentials', 'All covered', '$0 → $0'],
+    ['Vacation', 'Gets nothing for now, so it falls behind', '$250 → $0'],
+    ['The fun stuff', 'Fun money takes a break', '$42 → $0'],
+    ['Free to Spend', 'The $312 you have now stays yours', '$500 → $312'],
   ],
 );
 assert.deepEqual(less.goalsBehind, [
@@ -239,7 +239,8 @@ const short = read(
   ],
   RENT,
 );
-assert.match(short.sentence, /That leaves \$15 short\.$/);
+assert.ok(short.sentence.endsWith(`That leaves $15 short on ${JAN2}.`));
+assert.equal(short.coverCents, 1_500);
 assert.equal(short.shortCents, 1_500);
 assert.ok(!short.safe.includes('Every essential stays covered'));
 
