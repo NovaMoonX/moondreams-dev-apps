@@ -31,7 +31,7 @@ Which change gets a card, a **New** tag, a tip or a question, and when each goes
 
 - **Every PR adds its bullets to the app's `BETA_UPDATE_NOTES.txt`**: warm, short, what changed for people. An `ota` PR puts its bullets under _Shipped over the air_ with the version and update number, so the next version's What's new leaves them out.
 - **The PR that bumps the version writes its What's new entry** (`src/constants/whatsNew.ts` in the app): at most five entries, new things first, fixes together in one last entry. The release run stops when the new version has no entry; `showModal: false` keeps a quiet version in the history without opening the modal.
-- **What's new shows once per version per account**, combined for someone who skipped versions, and never on a new account's first launch. How it shows is the app's card (`telling-people.md`); Angelia still opens a modal, which is what `showModal` is named for.
+- **What's new shows once per version on each phone**, combined for someone who skipped versions, and never on a phone's first launch. How it shows is the app's card (`telling-people.md`); Angelia still opens a modal, which is what `showModal` is named for.
 - **The version-bump PR also writes the first line on who sees you, and takes out the tags and tips that are over** (`telling-people.md` "Where it happens in our process").
 - **Over-the-air updates are not announced.** The card, the prompt and the notes belong to a version bump.
 

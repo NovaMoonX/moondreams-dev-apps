@@ -17,7 +17,7 @@ How an app under `native/` tells the people who use it about a change they shoul
 | **Something that would let others see more of them, or use what we keep about them in a new way** | A **question**: a card on home whose button opens a screen saying who sees it, what they see and for how long, with a yes and a **Not now** | Once, only to people it applies to. It is off until they say yes | Their answer or ×. It then waits as a quiet row where that setting lives, and never asks again by itself |
 | **Others now see less of them, or see it differently** | The first line of that version's What's new page, with a way to check it | Every version (see "Who sees you comes first") | It stays in the list |
 | **Something the app needs is missing** (a permission) | The banner where it matters (`mobile-design.md` "Every permission has its moment and its refusal") | Until it's fixed | Fixing it |
-| **This version can no longer work** | The full update screen, with its button (`mobile-release.md` "Builds, testers and the update prompt") | Until they update | Updating |
+| **A new version is out** | The full update screen, with its button (`mobile-release.md` "Builds, testers and the update prompt"). Every release blocks older versions (owner, Dec 25: "just block users as we do today") | As soon as their phone can get the update | Updating |
 
 Two more, for completeness:
 
@@ -26,12 +26,12 @@ Two more, for completeness:
 
 ## Rules for all of them
 
-- **Nothing opens by itself over what the person came for.** No pop-up on opening. The two exceptions are in the table: an update they can't go on without, and a missing permission the app can't work without.
+- **Nothing opens by itself over what the person came for.** No pop-up on opening. The two exceptions are in the table: the update screen, and a missing permission the app can't work without. The owner picked the small card over a pop-up for What's new (Dec 25).
 - **One at a time, and at most one new one a day.** When several are ready: the update screen, then a missing permission, then a question, then the What's new card, then tips. The rest wait for another day. A **New** tag is quiet, so it doesn't count toward the day, but a screen carries at most one: two new things together get one tag on their group.
 - **Not on arrival from somewhere else.** Someone who came from a notification, an invite or a shared link came for that. News waits for the next time they open the app. Nothing shows over a sheet, a keyboard or a screen that is asking something else.
-- **New people see none of it.** Whatever was there when they joined isn't new to them. Their account starts at the version they joined on.
+- **New people see none of it.** Whatever was there when they joined isn't new to them. A phone starts at the version it first opened the app on.
 - **Only people it applies to.** A question about sharing more is never put to someone who shares nothing (Waybi's Linda), and a tip about a changed step only shows to someone who has the thing it changed.
-- **Closing counts everywhere.** What's new and answers to questions are kept with the account, so a second phone doesn't ask again. Tips and tags may be kept on the phone.
+- **What someone has seen is kept on their phone only.** Nothing about it is saved to their account, so a second phone may show the same news once more. The answer to a question is the setting itself, which already lives with the account, so a yes or no is never asked twice.
 - **Skipped versions are combined:** the newest 3 releases, from the last 90 days, at most 5 entries (Angelia's `getUnseenWhatsNew`).
 - **Everything has an end date.** A tag, tip or question is added with the version it came in and the day it stops. The PR that bumps the version takes out the ones that are over.
 - **It can always be found again.** What's new has its own row in the app's account or settings, listing every version.
@@ -74,7 +74,6 @@ The parts are built once and shared: the choosing logic in `packages/shared`, th
 - **Help works at the moment it's needed** ([Onboarding tutorials vs. contextual help][contextual]). Apple says the same of tips: short, only for someone who would gain from it, not once they've used the thing, about one a day, and inside the page first ([Offering help][tips], [TipKit][tipkit]).
 - **"New" wears out.** GitLab's design system shows each one once per person, one to a page, for 30 to 90 days from when they first see it, and keeps pop-ups for rare, critical things ([Feature discovery][gitlab]).
 - **Apps that share location tell the person being seen.** Google Maps emails someone, and notifies them, when a person they share with sets an alert about them ([Location Sharing notifications][maps]).
-- **An update can usually wait.** Android keeps the full-screen update for one that is critical to the app working ([In-app updates][updates]).
 
 [review]: https://developer.apple.com/app-store/review/guidelines/
 [play]: https://support.google.com/googleplay/android-developer/answer/10144311
@@ -85,4 +84,3 @@ The parts are built once and shared: the choosing logic in `packages/shared`, th
 [tipkit]: https://developer.apple.com/documentation/tipkit/highlightingappfeatureswithtipkit
 [gitlab]: https://design.gitlab.com/patterns/feature-discovery/
 [maps]: https://support.google.com/maps/answer/11966807
-[updates]: https://developer.android.com/guide/playcore/in-app-updates
