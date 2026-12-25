@@ -80,6 +80,12 @@ export interface KeptAnswer {
   error: string | null;
 }
 
+interface QueuedTap {
+  kind: 'answer' | 'place';
+  step: string;
+  cents: Cents | null;
+}
+
 interface PayAnswerProps {
   view: DraftView;
   /** The view is still the pay alone: nothing here may be saved from it, and only the pay shows. */
@@ -132,8 +138,8 @@ function PayAnswer({
     kept?.arrivedOn ?? toDateInputValue(today),
   );
   const [isSaving, setIsSaving] = useState(false);
-  // A tap that needs the split while it is still being worked out, run once it lands.
-  const [queued, setQueued] = useState<'answer' | 'place' | null>(null);
+  // A tap made while the split is still being worked out, run once it lands if it still means the same.
+  const [queued, setQueued] = useState<QueuedTap | null>(null);
   const isHeldBusy = useSteadyBusy(queued !== null);
   const isAsking = isDifferent || isVarying || deposit !== null;
   const bankText =
@@ -266,6 +272,7 @@ function PayAnswer({
 
   const notThis = async () => {
     if (!user || !deposit) return;
+    setQueued(null);
     try {
       await unlinkDeposit(
         user.uid,
@@ -290,12 +297,14 @@ function PayAnswer({
     const isDisabled = isSaving || hasHolds || date === null || date > today;
     if (!isAsking)
       return {
+        step: 'here',
         label: PAYDAY_WORDS.allHere(money(draft.moneyCents)),
         onClick: () => void confirm(),
         isDisabled,
       };
     if (isAwaitingReveal)
       return {
+        step: 'show',
         label: CONFIRM_COVER_WORDS.show,
         onClick: toggle,
         isShow: true,
@@ -303,11 +312,13 @@ function PayAnswer({
       };
     if (isLess)
       return {
+        step: 'less',
         label: PAYDAY_WORDS.lessNext,
         onClick: () => sendTo(onLight),
         isDisabled,
       };
     return {
+      step: 'confirm',
       label: PAYDAY_WORDS.confirm(
         arrivedCents === null ? null : money(arrivedCents),
       ),
@@ -322,12 +333,14 @@ function PayAnswer({
     sendTo((pay) => onPlace(pay, view, typed !== null && !isFromHours));
   const tap = (kind: 'answer' | 'place', act: () => void) => () => {
     if (queued !== null) return;
-    if (isWorkingOut) setQueued(kind);
+    if (isWorkingOut)
+      setQueued({ kind, step: primary.step, cents: arrivedCents });
     else act();
   };
   const runQueued = useEffectEvent(() => {
     setQueued(null);
-    if (queued === 'place') placeIt();
+    if (queued?.step !== primary.step || queued.cents !== arrivedCents) return;
+    if (queued.kind === 'place') placeIt();
     else if (!primary.isShow && !primary.isDisabled) primary.onClick();
   });
   useEffect(() => {
@@ -336,7 +349,7 @@ function PayAnswer({
     return () => window.clearTimeout(timer);
   }, [isWorkingOut, queued]);
   const isBusyShown = (kind: 'answer' | 'place') =>
-    queued === kind || (isSaving && isHeldBusy && kind === 'answer');
+    queued?.kind === kind || (isSaving && isHeldBusy && kind === 'answer');
   const spinner = (
     <LoaderCircle
       className='size-4 shrink-0 animate-spin motion-reduce:[animation-duration:2.5s]'
