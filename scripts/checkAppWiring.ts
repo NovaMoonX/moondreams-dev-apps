@@ -3,7 +3,15 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { APP_REGISTRY, getAppPlatforms, MOBILE_APP_REGISTRY, WEB_APP_REGISTRY } from '../src/lib/app/app.registry.ts';
-import { appBanner, bannerAddress, SITE_BANNER, withBannerAddress } from './appWiring/bannerAddress.ts';
+import {
+  appBannerPath,
+  bareSitePictures,
+  listCodeWithFullAddresses,
+  missingSitePictures,
+  readPictureVersions,
+  staleFullAddresses,
+  withPictureVersions,
+} from './appWiring/pictureAddress.ts';
 import { mobileWiringProblems } from './appWiring/mobileWiring.ts';
 
 // Fails the build when a registered app is missing the usage tracking that the admin dashboard
@@ -70,9 +78,9 @@ const themeProblems = listFiles('src/apps')
 problems.push(...themeProblems);
 
 // A link preview shows the app's banner, so each app's banner must exist, be its own image (a copied placeholder once
-// put Waypoint's banner on every Going Once link), and be the one the worker names for that app, at the address of
-// the picture as it is now: chat apps keep a picture by its address, so a new one under the old address never shows.
-const bannerPath = (id: string) => `public/banners/${appBanner(id)}`;
+// put Waypoint's banner on every Going Once link), and be the one the worker names for that app.
+const pictureVersions = readPictureVersions();
+const bannerPath = (id: string) => `public${appBannerPath(id)}`;
 const bannerHashes = WEB_APP_REGISTRY.filter((app) => existsSync(bannerPath(app.id))).map((app) => ({
   id: app.id,
   hash: createHash('sha256').update(readFileSync(bannerPath(app.id))).digest('hex'),
@@ -119,22 +127,43 @@ const bannerProblems = WEB_APP_REGISTRY.flatMap((app) => {
 problems.push(...bannerProblems);
 
 // Over the worker's entries, so a phone app's shared links are held to it too.
-const addressProblems = workerApps.flatMap(({ id, image }) => {
-  if (!existsSync(bannerPath(id))) {
-    return bannerProblems.some((problem) => problem.includes(`missing ${bannerPath(id)}`)) ? [] : [`${id}: missing ${bannerPath(id)}`];
-  }
-  const address = bannerAddress(appBanner(id));
-  return image === address
-    ? []
-    : [`${id}: cloudflare-worker.js previews it with ${image}, but its banner's address is now ${address} (run npm run make:banner -- ${id} --address)`];
+const previewProblems = workerApps.flatMap(({ id, image }) => {
+  if (pictureVersions[appBannerPath(id)] === undefined) return WEB_APP_REGISTRY.some((app) => app.id === id) ? [] : [`${id}: missing ${bannerPath(id)}`];
+  return image.split('?')[0].endsWith(appBannerPath(id)) ? [] : [`${id}: cloudflare-worker.js previews it with ${image}, not its own banner`];
+});
+problems.push(...previewProblems);
+
+// A picture is kept by its address, so each one ends in a version of what it shows (docs/conventions/brand.md "A new
+// picture gets a new address"): written out where another service reads it, and through `pictureAddress` in the site's code.
+const addressProblems = listCodeWithFullAddresses().flatMap((file) => {
+  const text = readFileSync(file, 'utf8');
+  const stale = staleFullAddresses(text, pictureVersions).map(({ match, path }) =>
+    pictureVersions[path] === undefined
+      ? `${file}: ${match} names no picture in public/`
+      : `${file}: ${match} isn't the picture's current address (npm run stamp:pictures)`,
+  );
+  const isSiteCode = file.startsWith('src/');
+  if (!isSiteCode && !/^(functions\/src|workers|packages)\//.test(file)) return stale;
+  const advice = isSiteCode
+    ? 'hand each address straight to pictureAddress (@/lib/app/pictureAddress; a picture in a stylesheet is set from code)'
+    : "write the picture's full https:// address, then npm run stamp:pictures";
+  return [
+    ...stale,
+    ...bareSitePictures(text).map((path) => `${file}: ${path} would keep its old picture; ${advice}`),
+    ...missingSitePictures(text, pictureVersions).map((path) => `${file}: ${path} names no picture in public/`),
+  ];
 });
 problems.push(...addressProblems);
 
-const siteHtml = readFileSync('index.html', 'utf8');
-const siteBannerAddress = bannerAddress(SITE_BANNER);
-if (!siteHtml.includes(siteBannerAddress) || withBannerAddress(siteHtml, SITE_BANNER, siteBannerAddress) !== siteHtml) {
-  problems.push(`index.html: every ${SITE_BANNER} address must be the current picture's, ${siteBannerAddress}`);
-}
+const iconProblems = ['index.html', 'public/manifest-main.json'].flatMap((file) => {
+  try {
+    withPictureVersions(readFileSync(file, 'utf8'), pictureVersions);
+    return [];
+  } catch (error) {
+    return [`${file}: ${(error as Error).message}`];
+  }
+});
+problems.push(...iconProblems);
 
 // A branded app shows its see-through marks beside the menu button and sets its name in its own font
 // (docs/conventions/brand.md), so each file the brand names must be committed and its tagline kept short.
