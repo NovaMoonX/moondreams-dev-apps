@@ -35,6 +35,8 @@ jobs:
       version: ${{ steps.version.outputs.version }}
       tag: ${{ steps.version.outputs.tag }}
       new_version: ${{ steps.version.outputs.new_version }}
+      android_done: ${{ steps.version.outputs.android_done }}
+      android_fingerprint: ${{ steps.version.outputs.android_fingerprint }}
       mode: ${{ steps.mode.outputs.mode }}
       reason: ${{ steps.mode.outputs.reason }}
       ota_refs: ${{ steps.mode.outputs.ota_refs }}
@@ -79,7 +81,21 @@ jobs:
           git fetch --tags --force --quiet
           new_version=true
           git rev-parse -q --verify "refs/tags/$tag" >/dev/null && new_version=false
-          printf 'version=%s\ntag=%s\nnew_version=%s\n' "$config_version" "$tag" "$new_version" >> "$GITHUB_OUTPUT"
+          # Play already has this version when its Android tag exists (pushed right after the submit, by prompt-android):
+          # a later merge then builds only iOS, so waiting for a Mac never sends Play the same version again (Dec 25).
+          android_tag="$APP-mobile-android-v$config_version"; android_done=false; android_fingerprint=""
+          # 0.1.4 was released before the Android tag existed: its Android prompt tag (pushed right after its submit) counts
+          # too, without a fingerprint.
+          gate_tag="$APP-mobile-gate-android-v$config_version"
+          if [ "$new_version" = true ] && git rev-parse -q --verify "refs/tags/$android_tag" >/dev/null; then
+            android_done=true
+            android_fingerprint=$(git tag -l --format='%(contents)' "$android_tag" | sed -n 's/^fingerprint-android: //p' | head -1)
+            echo "Play already has $APP $config_version ($android_tag): only iOS builds."
+          elif [ "$new_version" = true ] && [ "$config_version" = 0.1.4 ] && git rev-parse -q --verify "refs/tags/$gate_tag" >/dev/null; then
+            android_done=true
+            echo "Play already has $APP $config_version ($gate_tag): only iOS builds."
+          fi
+          printf 'version=%s\ntag=%s\nnew_version=%s\nandroid_done=%s\nandroid_fingerprint=%s\n' "$config_version" "$tag" "$new_version" "$android_done" "$android_fingerprint" >> "$GITHUB_OUTPUT"
           echo "$APP $config_version (new version: $new_version)"
 
       - name: Decide what these merges ship
@@ -334,7 +350,7 @@ jobs:
 
   build-android:
     needs: prepare
-    if: needs.prepare.outputs.mode == 'build' && !inputs.dry_run
+    if: needs.prepare.outputs.mode == 'build' && !inputs.dry_run && needs.prepare.outputs.android_done != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 150
     outputs:
@@ -479,6 +495,21 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      # Records that Play has this version, so a later merge doesn't build Android again while iOS waits for a Mac.
+      - name: Mark Android as submitted
+        # A missed tag only means a later merge builds Android again; it never holds back the prompt below.
+        continue-on-error: true
+        env:
+          APP_VERSION: ${{ needs.prepare.outputs.version }}
+          ANDROID_FINGERPRINT: ${{ needs.build-android.outputs.fingerprint }}
+        run: |
+          android_tag="$APP-mobile-android-v$APP_VERSION"
+          if git ls-remote --exit-code --tags origin "refs/tags/$android_tag" >/dev/null 2>&1; then echo "$android_tag exists."; exit 0; fi
+          message=(-m "$APP $APP_VERSION on Play (${GITHUB_SHA::7})")
+          [ -z "$ANDROID_FINGERPRINT" ] || message+=(-m "fingerprint-android: $ANDROID_FINGERPRINT")
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            tag -a "$android_tag" "${message[@]}" "$GITHUB_SHA"
+          git push origin "refs/tags/$android_tag"
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Write the Firebase service account
         env:
@@ -499,7 +530,8 @@ jobs:
 
   finish:
     needs: [prepare, build-android, build-ios]
-    if: needs.prepare.outputs.mode == 'build' && !inputs.dry_run
+    # Android built in this run, or in an earlier one that Play already has (its Android tag).
+    if: always() && needs.prepare.outputs.mode == 'build' && !inputs.dry_run && needs.build-ios.result == 'success' && (needs.build-android.result == 'success' || needs.prepare.outputs.android_done == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -519,7 +551,7 @@ jobs:
           VERSION: ${{ needs.prepare.outputs.version }}
           IOS_BUILD_NUMBER: ${{ needs.build-ios.outputs.build_number }}
           IOS_FINGERPRINT: ${{ needs.build-ios.outputs.fingerprint }}
-          ANDROID_FINGERPRINT: ${{ needs.build-android.outputs.fingerprint }}
+          ANDROID_FINGERPRINT: ${{ needs.build-android.outputs.fingerprint || needs.prepare.outputs.android_fingerprint }}
           LINUX_IOS: ${{ needs.prepare.outputs.fingerprint_ios }}
           LINUX_ANDROID: ${{ needs.prepare.outputs.fingerprint_android }}
         run: |
