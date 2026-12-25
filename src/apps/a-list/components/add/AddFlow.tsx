@@ -6,6 +6,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useStore } from 'react-redux';
 import { ChevronLeft, ExternalLink, Play } from 'lucide-react';
 
+import DebugDetails from '@/components/DebugDetails';
 import ModalFooterActions from '@/components/ModalFooterActions';
 import ShowMoreButton from '@/components/ShowMoreButton';
 import Pill from '@/components/Pill';
@@ -57,7 +58,10 @@ import {
   PREVIEWS_WINDOW_BEFORE_MINUTES,
   WATCH_PRIORITY_LABELS,
 } from '@apps/a-list/constants';
-import { movieDetailsQueryOptions } from '@apps/a-list/queries/movieQueries';
+import {
+  movieDetailsQueryOptions,
+  movieTrailerQueryOptions,
+} from '@apps/a-list/queries/movieQueries';
 import { addViewing } from '@apps/a-list/store/actions/viewingActions';
 import {
   addWatchlistItem,
@@ -248,10 +252,6 @@ export function AddFlow({
     selection?.kind === 'search' && 'genres' in selection.result
       ? selection.result
       : null;
-  const trailerUrl =
-    selection?.kind === 'search' && 'trailerUrl' in selection.result
-      ? selection.result.trailerUrl
-      : null;
   const todayDay = fromDateInputValue(toLocalDateInputValue(now)) ?? 0;
   const showtimeAt = fromLocalDateAndTimeInputValues(
     showtimeValues.date,
@@ -259,6 +259,14 @@ export function AddFlow({
   );
   const isCalendar = overlay.destination === 'calendar';
   const isPast = overlay.destination === 'calendar' && overlay.mode === 'past';
+  // Someone adding a movie they've already seen doesn't need to be told what it is.
+  const overview =
+    selection?.kind === 'search' && !isPast ? selection.result.overview : null;
+  const trailer = useQuery({
+    ...movieTrailerQueryOptions(searchedKey ?? ''),
+    enabled: searchedKey !== null && popularPick === null && !isPast,
+  });
+  const trailerUrl = popularPick?.trailerUrl ?? trailer.data ?? null;
   const isQuick =
     overlay.destination === 'watchlist' && overlay.mode === 'quick';
   const savedPicks = isQuick
@@ -980,37 +988,40 @@ export function AddFlow({
             {rewatchNote && (
               <p className='text-primary text-sm'>{rewatchNote}</p>
             )}
-            {trailerUrl && (
-              <Button
-                href={trailerUrl}
-                target='_blank'
-                rel='noopener noreferrer'
-                variant='tertiary'
-                size='sm'
-                rounded='full'
-                aria-label='Watch trailer on YouTube'
-                className='border-border min-h-10 gap-1.5 border py-1'
-              >
-                <Play className='h-4 w-4' aria-hidden='true' />
-                {isPhone ? 'Watch trailer' : 'Watch trailer on YouTube'}
-                <ExternalLink className='h-3.5 w-3.5' aria-hidden='true' />
-              </Button>
+            {(trailerUrl || trailer.isLoading) && (
+              <div className='min-h-10'>
+                {trailerUrl && (
+                  <Button
+                    href={trailerUrl}
+                    target='_blank'
+                    rel='noopener noreferrer'
+                    variant='tertiary'
+                    size='sm'
+                    rounded='full'
+                    aria-label='Watch trailer on YouTube'
+                    className='border-border min-h-10 gap-1.5 border py-1'
+                  >
+                    <Play className='h-4 w-4' aria-hidden='true' />
+                    {isPhone ? 'Watch trailer' : 'Watch trailer on YouTube'}
+                    <ExternalLink className='h-3.5 w-3.5' aria-hidden='true' />
+                  </Button>
+                )}
+              </div>
             )}
           </div>
         </div>
-        {popularPick?.overview && (
+        {overview && (
           <div>
             <p
               className={
-                isSynopsisOpen ||
-                popularPick.overview.length <= SYNOPSIS_FOLD_CHARS
+                isSynopsisOpen || overview.length <= SYNOPSIS_FOLD_CHARS
                   ? 'text-sm'
                   : 'line-clamp-4 text-sm'
               }
             >
-              {popularPick.overview}
+              {overview}
             </p>
-            {popularPick.overview.length > SYNOPSIS_FOLD_CHARS && (
+            {overview.length > SYNOPSIS_FOLD_CHARS && (
               <ShowMoreButton
                 isOpen={isSynopsisOpen}
                 onClick={() => setIsSynopsisOpen((current) => !current)}
@@ -1018,6 +1029,17 @@ export function AddFlow({
                 {isSynopsisOpen ? 'Show less' : 'Read more'}
               </ShowMoreButton>
             )}
+          </div>
+        )}
+        {trailer.isError && (
+          <div className='space-y-2'>
+            <p className='text-muted-foreground text-sm'>
+              Couldn’t look for a trailer just now.
+            </p>
+            <DebugDetails
+              message={getErrorMessage(trailer.error, 'Unknown error')}
+              facts={['getMovieTrailer', `Movie: ${searchedKey}`]}
+            />
           </div>
         )}
         {isCalendar ? (

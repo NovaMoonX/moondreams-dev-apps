@@ -308,7 +308,7 @@ This is the one place that ties the pieces together; the sections below hold the
 4. **Server cache.** `apps/a-list/searchCache/<hash of provider + version + text>`. If it is under 7 days old the answer returns with no upstream call. The provider is in the key, so TMDB and OMDb never serve each other's results.
 5. **On a miss**, OMDb calls are counted against the daily budget (900 for the app, 100 per member, refused with "resting for today" beyond that). TMDB calls are not budgeted.
 6. **Fetch.** Page 1, then page 2 only if the provider says there is more (OMDb: over 10 matches; TMDB: more than one page). If page 2 fails, page 1 is still returned.
-7. **Shape.** Merge, drop duplicates, sort newest first (OMDb by year, TMDB by release date, so upcoming films lead), keep 20, cache, return `{ movieKey, title, year, posterUrl }`.
+7. **Shape.** Merge, drop duplicates, sort newest first (OMDb by year, TMDB by release date, so upcoming films lead), keep 20, cache, return `{ movieKey, title, year, posterUrl, overview }`.
 8. **Browser.** A result is hidden when it is already on the watchlist, by key or, for the same film saved under the other provider's key, by title and year.
 
 **Opening a movie** (`AddFlow` → `getMovie`)
@@ -317,6 +317,8 @@ This is the one place that ties the pieces together; the sections below hold the
 2. **Server cache.** `apps/a-list/movieCache/<movieKey>`: 30 days once released, 1 day while unreleased or undated (those dates move).
 3. **On a miss** (OMDb budgeted, TMDB not), the provider's details become one snapshot: title, release date (date-only, UTC midnight), poster, runtime, content rating. For TMDB the date is the US theatrical release and the rating is the US certification.
 4. **Browser.** The snapshot is copied into the watchlist item or viewing, so the calendar renders with no network. `useRefreshUnreleasedMovies` re-asks for up to 10 unseen, unreleased `imdb-` or `tmdb-` items a day and writes back only what changed.
+
+**The trailer of a searched film** (`AddFlow` → `getMovieTrailer`): a suggestion arrives with its `trailerUrl`, a search result doesn't, so opening one asks for it beside `getMovie`, in a call of its own so nothing extra lands in the saved snapshot. TMDB's `/videos` answers (OMDb knows no trailers, so an `imdb-` key gets `null` with no upstream call); the answer is kept in `searchCache` for 7 days, or 1 day when there is none yet. The synopsis is the `overview` the search already carried. A failed lookup is never cached and shows "Couldn’t look for a trailer just now." with `DebugDetails`; adding the movie never waits on it. Backfilling seen movies asks for neither.
 
 **Where a failure lands:** no key, or TMDB rejecting its key → "isn't set up"; TMDB's 429, OMDb's 401 (its way of saying the daily limit is spent) or our own budget → "resting for today"; anything else → "unavailable". Each of those leaves the manual "Add it by title" path open.
 
@@ -328,7 +330,7 @@ This is the one place that ties the pieces together; the sections below hold the
 | A movie already saved as `imdb-…` | OMDb, whatever the default is |
 | A movie already saved as `tmdb-…` | TMDB, whatever the default is |
 
-Code: `functions/src/apps/a-list/` (`searchMovies.ts`, `getPopularMovies.ts`, `getMovie.ts`, `movieProvider.ts`, `tmdb.ts`, `omdb.ts`, `movieCache.ts`, `lookupBudget.ts`) and, in the app, `components/add/MoviePicker.tsx`, `queries/movieQueries.ts`, `hooks/useRefreshUnreleasedMovies.ts`.
+Code: `functions/src/apps/a-list/` (`searchMovies.ts`, `getPopularMovies.ts`, `getMovie.ts`, `getMovieTrailer.ts`, `movieProvider.ts`, `tmdb.ts`, `omdb.ts`, `movieCache.ts`, `lookupBudget.ts`) and, in the app, `components/add/MoviePicker.tsx`, `queries/movieQueries.ts`, `hooks/useRefreshUnreleasedMovies.ts`.
 
 **The problem:** the app needs search, release dates, runtimes, content ratings and posters from a free source. No free source knows which AMC formats or showtimes exist, and the app never tries to find out (formats and prices stay member-entered).
 
@@ -351,7 +353,7 @@ Code: `functions/src/apps/a-list/` (`searchMovies.ts`, `getPopularMovies.ts`, `g
 
 **Why a proxy and not a direct browser call (as Places does):** an OMDb key is passed as a query parameter, so a key shipped to the browser is a key anyone can take, and the shared cache and budget guard above can only live on the server anyway. A side benefit is privacy: OMDb sees the function's address, never the member's.
 
-**Two callables** (`functions/src/apps/a-list/`, exported from `functions/src/index.ts`):
+**Callables** (`functions/src/apps/a-list/`, exported from `functions/src/index.ts`):
 
 ```typescript
 // searchMovies({ query: string })  → { results: MovieSearchResult[] }   (≤ 20, newest year first)
@@ -361,13 +363,15 @@ interface MovieSearchResult {
   title: string;
   year: number | null;
   posterUrl: string | null;
+  overview: string | null;
 }
 
+// getMovieTrailer({ movieKey: string }) → { trailerUrl: string | null }
 // getMovie({ movieKey: string })   → MovieSnapshot
 //   release date and runtime parsed from text; every "N/A" becomes null
 ```
 
-Both follow the existing callable conventions: reject without `request.auth?.uid`; validate and length-cap input (`query` ≤ 100 characters, `movieKey` matches `^(imdb-tt[0-9]{7,10}|tmdb-[0-9]{1,9})$`); a hard timeout on the upstream call; `maxInstances` capped low. The provider keys are Functions secrets (`TMDB_API_KEY`, `OMDB_API_KEY`) and never appear in a response or a log, **including the upstream URL, since the key is in it**; the query text is not logged. Per `CLAUDE.md`, a newly added `onCall` may need its public-invoker grant (the symptom is a CORS error on the preflight); that step is in the wiring checklist at the end.
+They follow the existing callable conventions: reject without `request.auth?.uid`; validate and length-cap input (`query` ≤ 100 characters, `movieKey` matches `^(imdb-tt[0-9]{7,10}|tmdb-[0-9]{1,9})$`); a hard timeout on the upstream call; `maxInstances` capped low. The provider keys are Functions secrets (`TMDB_API_KEY`, `OMDB_API_KEY`) and never appear in a response or a log, **including the upstream URL, since the key is in it**; the query text is not logged. Per `CLAUDE.md`, a newly added `onCall` may need its public-invoker grant (the symptom is a CORS error on the preflight); that step is in the wiring checklist at the end.
 
 **Client queries** (`src/apps/a-list/queries/movieQueries.ts`, `queryOptions` factories; keys include every parameter that changes the result and nothing else):
 
@@ -862,7 +866,7 @@ src/apps/a-list/
     ├── dashboard/   DashboardScreen.tsx  StatTile.tsx  (Next Steps: FormatSplit.tsx  ActivityChart.tsx  RatingsSpend.tsx  PremiumInsights.tsx)
     └── shared/      PosterCover.tsx  FormatBadge.tsx  PriorityBadge.tsx  ViewingStatusBadge.tsx
 
-functions/src/apps/a-list/       searchMovies.ts  getPopularMovies.ts  getMovie.ts  lookupBudget.ts  movieCache.ts
+functions/src/apps/a-list/       searchMovies.ts  getPopularMovies.ts  getMovie.ts  getMovieTrailer.ts  lookupBudget.ts  movieCache.ts
 scripts/seeds/aList.ts
 ```
 
