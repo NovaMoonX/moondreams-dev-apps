@@ -26,6 +26,7 @@ import {
   isSameValue,
   type VersionStretch,
   planStretches,
+  resolveVersion,
   type StretchPlan,
 } from '@apps/runway/engine/resolve';
 import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
@@ -72,6 +73,7 @@ import {
   type ChangeSpan,
   type FromWhenValue,
 } from '@apps/runway/utils/fromWhen';
+import { rebaseChange } from '@apps/runway/utils/startFields';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { formatCents } from '@/utils/moneyUtils';
 import type {
@@ -269,6 +271,7 @@ export function useChangeFlow({
     selectResolvedPlan(state, today),
   );
   const allVersions = useAppSelector((state) => state.runway.versions);
+  const openDays = useAppSelector((state) => state.runway.days);
   const ownStart = useChangeStart(initialFrom, planAhead);
   const { startFrom, from, setFrom, hasPickedWhen, setHasPickedWhen } =
     start ?? ownStart;
@@ -307,6 +310,30 @@ export function useChangeFlow({
   const spanBlocker = isMoneyless ? null : askedBlocker;
   const isLinkable =
     LINKABLE_KINDS.includes(kind) && span?.kind === 'version' && !isMoneyless;
+  const getDayPayload = (dayKey: string | null) =>
+    openDays.find(({ id }) => id === dayKey)?.override.payloads?.[itemId];
+  // A form opened on a day with its own payload shows that day, so what it changes goes onto the ongoing plan alone.
+  const isDayForm = getDayPayload(presetDayKey) !== undefined;
+  /** What the change is measured from and writes, for one answer to when it starts. */
+  const getPair = (answered: ChangeSpan | null) => {
+    if (candidate === null) return { current, candidate };
+    if (answered?.kind === 'day')
+      return rebaseChange(
+        getDayPayload(answered.day.dayKey) ?? current,
+        current,
+        candidate,
+      );
+    const ongoing =
+      isDayForm && answered
+        ? resolveVersion(allVersions, itemId, answered.effectiveFrom)?.payload
+        : undefined;
+    return rebaseChange<ItemPayload>(
+      (ongoing as ItemPayload | undefined) ?? current,
+      current,
+      candidate,
+    );
+  };
+  const pair = getPair(span);
   const effectiveFrom =
     span?.kind === 'version'
       ? span.effectiveFrom
@@ -314,11 +341,11 @@ export function useChangeFlow({
         ? span.day.on
         : null;
   const summaryText =
-    candidate === null
+    pair.candidate === null
       ? ''
       : describeChange(
-          current,
-          candidate,
+          pair.current,
+          pair.candidate,
           getCardNamer(allCards),
           (groupId) =>
             groups.find(({ item }) => item.id === groupId)?.version.payload
@@ -371,14 +398,14 @@ export function useChangeFlow({
     setHasPickedWhen(true);
   };
   const getPlan = (versions: readonly OpenVersion[]) =>
-    candidate === null || span?.kind !== 'version'
+    pair.candidate === null || span?.kind !== 'version'
       ? null
       : planStretches<OpenVersion, ItemPayload>(
           versions,
           itemId,
           span,
-          current,
-          candidate,
+          pair.current,
+          pair.candidate,
         );
   const plan = isUnchanged ? null : getPlan(allVersions);
   /** The days later changes start on that this answer would replace. */
@@ -390,8 +417,8 @@ export function useChangeFlow({
       allVersions,
       itemId,
       answered,
-      current,
-      candidate,
+      getPair(answered).current,
+      getPair(answered).candidate as ItemPayload,
     ).replaced.map((change) => change.effectiveFrom);
   };
 
@@ -401,7 +428,7 @@ export function useChangeFlow({
       : getChangeJson(
           itemId,
           kind,
-          candidate,
+          pair.candidate,
           span,
           plan,
           clearsPins && span?.kind === 'version'
@@ -416,7 +443,8 @@ export function useChangeFlow({
     itemId,
     kind,
     baseJson,
-    changeKey: candidate === null ? null : JSON.stringify([itemId, candidate]),
+    changeKey:
+      pair.candidate === null ? null : JSON.stringify([itemId, pair.candidate]),
     span,
     today,
   });
@@ -487,7 +515,11 @@ export function useChangeFlow({
             ...existing,
             payloads: {
               ...existing.payloads,
-              [itemId]: candidate as EnvelopeSealed | GoalSealed,
+              [itemId]: rebaseChange<ItemPayload>(
+                existing.payloads[itemId] ?? current,
+                current,
+                candidate,
+              ).candidate as EnvelopeSealed | GoalSealed,
             },
           }),
           { itemId, summary, note: reason },
@@ -547,7 +579,7 @@ export function useChangeFlow({
                 ),
               }
             : null,
-          payload: candidate,
+          payload: pair.candidate ?? candidate,
           newGroup,
           summary,
           note: reason,
@@ -682,21 +714,25 @@ export function useChangeFlow({
     ? CHANGE_WORDS.whenBlocker
     : (spanBlocker ??
       (span?.kind === 'day' && candidate !== null
-        ? getDayOnlyBlocker(kind, current, candidate)
+        ? getDayOnlyBlocker(kind, pair.current, pair.candidate as ItemPayload)
         : null));
   const getBlocker = (formBlocker: string | null) => {
     if (formBlocker !== null) return formBlocker;
     if (spanBlocker !== null) return spanBlocker;
     if (isUnchanged) return CHANGE_WORDS.unchanged;
     if (span?.kind === 'day' && candidate !== null)
-      return getDayOnlyBlocker(kind, current, candidate);
+      return getDayOnlyBlocker(
+        kind,
+        pair.current,
+        pair.candidate as ItemPayload,
+      );
     return null;
   };
 
   return {
     kind,
-    current,
-    candidate,
+    current: pair.current,
+    candidate: pair.candidate,
     warningHint,
     warningText,
     setWarningBox,

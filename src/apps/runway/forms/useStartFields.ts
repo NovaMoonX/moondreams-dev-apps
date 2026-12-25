@@ -1,7 +1,9 @@
 import { useState, type SetStateAction } from 'react';
 
 import { useAppSelector } from '@/store';
+import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import { resolveVersion } from '@apps/runway/engine/resolve';
+import { selectComingDays } from '@apps/runway/store/selectors/runwaySelectors';
 import {
   getPlanAheadFrom,
   type FromWhenValue,
@@ -37,13 +39,36 @@ export function useChangeStart(
 
 export type ChangeStart = ReturnType<typeof useChangeStart>;
 
-/** The payload in force on `on`, else the given one. */
+/** The record being edited as the income day whose screen opened the form has it: that day's own payload where it keeps one. */
+export function useDayEditing<E extends { itemId: string; payload: object }>(
+  editing: E | undefined,
+  dayKey: string | undefined,
+) {
+  const today = todayAsUtcDate();
+  const days = useAppSelector((state) => state.runway.days);
+  const comingDays = useAppSelector((state) => selectComingDays(state, today));
+  const day = days.find(({ id }) => id === dayKey);
+  const payload = editing && day?.override.payloads?.[editing.itemId];
+  if (!editing || !day || !payload) return { editing, own: null };
+  const on = comingDays.find((entry) => entry.dayKey === dayKey)?.on;
+  return {
+    editing: { ...editing, payload: payload as E['payload'] },
+    own: {
+      on: on ?? day.expectedOn,
+      payload: payload as E['payload'],
+    },
+  };
+}
+
+/** The payload in force on `on`, else the given one; on the day with its own payload, that one. */
 export function usePayloadOn<P>(
   itemId: string | undefined,
   payload: P,
   on: number,
+  own: { on: number; payload: unknown } | null = null,
 ): P {
   const versions = useAppSelector((state) => state.runway.versions);
+  if (own?.on === on) return own.payload as P;
   const version =
     itemId === undefined ? null : resolveVersion(versions, itemId, on);
   return (version?.payload as P | undefined) ?? payload;
