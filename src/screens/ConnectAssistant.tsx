@@ -4,6 +4,7 @@ import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 
 import { useAuth } from '@hooks/useAuth';
+import { pictureAddress } from '@lib/app/pictureAddress';
 import { completeMcpSignIn } from '@lib/mcp/mcpCalls';
 import { savePostLoginRedirect } from '@lib/postLoginRedirect';
 import AuthRequiredState from '@ui/AuthRequiredState';
@@ -68,7 +69,7 @@ function Notice({
     <div className='page flex items-center justify-center px-4 py-12'>
       <div className='border-border bg-card w-full max-w-md rounded-2xl border p-6 text-center'>
         <img
-          src='/favicon.svg'
+          src={pictureAddress('/favicon.svg')}
           alt=''
           className='mx-auto mb-4 size-12 rounded-xl'
         />
