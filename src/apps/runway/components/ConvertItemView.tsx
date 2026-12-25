@@ -33,6 +33,7 @@ import {
 import { MaskedText } from '@apps/runway/components/MaskedText';
 import {
   CONVERT_WORDS,
+  GOAL_DATE_WORDS,
   FORM_FLOW_WORDS,
   LOOKAHEAD_MONTHS,
   MAX_PURCHASE_CENTS,
@@ -53,6 +54,7 @@ import {
   type ConvertKind,
 } from '@apps/runway/engine/convertItem';
 import { addUtcMonths } from '@apps/runway/engine/dates';
+import { getLastGoalDate } from '@apps/runway/engine/goalTimeline';
 import { useConvertItemToast } from '@apps/runway/hooks/useConvertItemToast';
 import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
 import { useRuleNames } from '@apps/runway/hooks/useRuleNames';
@@ -188,7 +190,10 @@ function ConvertItemView({
   const stopsAtTarget = goalTargetCents !== null && isLimited;
   const hasDate = to === 'goal' || to === 'bill' || to === 'horizon';
   const isDateRequired = to === 'bill' || to === 'horizon';
-  const lastDate = addUtcMonths(today, LOOKAHEAD_MONTHS);
+  const lastDate =
+    to === 'goal'
+      ? getLastGoalDate(today)
+      : addUtcMonths(today, LOOKAHEAD_MONTHS);
   const defaultCents = getDefaultCents(source, to);
   const amountValue =
     amount ?? (defaultCents ? centsToInputValue(defaultCents) : '');
@@ -248,7 +253,9 @@ function ConvertItemView({
     }
     if (isDateBad) return FORM_FLOW_WORDS.pastDay;
     if (targetDate !== null && targetDate > lastDate) {
-      return CONVERT_WORDS.farDay(LOOKAHEAD_MONTHS);
+      return to === 'goal'
+        ? GOAL_DATE_WORDS.tooFar
+        : CONVERT_WORDS.farDay(LOOKAHEAD_MONTHS);
     }
     if (targetDate !== null && targetDate < today) {
       return FORM_FLOW_WORDS.pastDay;

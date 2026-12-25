@@ -85,10 +85,15 @@ const NO_ENTRIES: CalendarEntry[] = [];
 interface DaysCalendarViewProps {
   today: number;
   getShorts: (dayKey: string) => { name: string; shortBy: number }[];
+  getTotalShort: (dayKey: string) => number | undefined;
 }
 
 /** A month of what is coming: income days, bills, card due dates and goal dates, with the tapped day's rows under the grid. */
-function DaysCalendarView({ today, getShorts }: DaysCalendarViewProps) {
+function DaysCalendarView({
+  today,
+  getShorts,
+  getTotalShort,
+}: DaysCalendarViewProps) {
   const { open, confirmed } = useAppSelector((state) =>
     selectListedDays(state, today),
   );
@@ -276,6 +281,9 @@ function DaysCalendarView({ today, getShorts }: DaysCalendarViewProps) {
           key={entry.dayKey}
           day={day}
           shorts={getShorts(day.dayKey)}
+          totalShort={getTotalShort(day.dayKey)}
+          isConfirmedShown={day.status !== 'confirmed'}
+          listedPays={[...confirmed].sort((a, b) => b.on - a.on)}
           onOpen={() => openDay(day.dayKey)}
         />
       ) : null;

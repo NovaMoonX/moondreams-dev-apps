@@ -1,8 +1,12 @@
 import type { GoalSealed, GoalVersion, PlanItemDoc } from '@apps/runway/types';
 
-import { DAY_MS } from './dates';
+import { addUtcMonths, DAY_MS } from './dates';
+import { GOAL_DATE_LIMIT_YEARS } from './engineConstants';
 import { isSavingFor, type PaceStretch } from './pace';
 import { getVersionStretches } from './resolve';
+
+export const getLastGoalDate = (today: number) =>
+  addUtcMonths(today, GOAL_DATE_LIMIT_YEARS * 12);
 
 /** A goal's version while it holds: `from` inclusive, `until` exclusive, null when it holds on. */
 export interface GoalStretch {

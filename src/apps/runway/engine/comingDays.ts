@@ -148,19 +148,18 @@ function getSegments(
 }
 
 /**
- * The income days from `today` through `LOOKAHEAD_MONTHS` ahead, computed from each pay line's
- * schedule and never stored. Each day takes its amount from the version in force on that date.
+ * The income days from `today` through `LOOKAHEAD_MONTHS` ahead (or `until`), computed from each pay
+ * line's schedule and never stored. Each day takes its amount from the version in force on that date.
  */
 export function buildComingDays(
   items: readonly PlanItemDoc[],
   versions: readonly OpenVersion[],
   today: number,
   from: number = today,
+  until: number = addUtcMonths(today, LOOKAHEAD_MONTHS),
 ): ComingDay[] {
   const payLineVersions = versions.filter(isPayLine);
   const sourceVersions = versions.filter(isSource);
-  const until = addUtcMonths(today, LOOKAHEAD_MONTHS);
-
   const result = items
     .filter((item) => item.kind === 'payLine' && item.archivedAt === null)
     .flatMap((item) => {
@@ -213,6 +212,31 @@ export function buildComingDays(
         a.on - b.on || (a.dayKey < b.dayKey ? -1 : a.dayKey > b.dayKey ? 1 : 0),
     );
   return result;
+}
+
+/**
+ * The coming days carried on to the latest of `dates` when it is past the lookahead, so what is left
+ * toward a far date is split over every pay through it. Otherwise the days given, unchanged.
+ */
+export function extendComingDays<D extends ComingDay>(
+  days: readonly D[],
+  items: readonly PlanItemDoc[],
+  versions: readonly OpenVersion[],
+  today: number,
+  dates: readonly (number | null)[],
+  dayPairings: ReadonlyMap<string, readonly Pairing[] | null> = new Map(),
+): readonly (D | ComingDay)[] {
+  const listedUntil = addUtcMonths(today, LOOKAHEAD_MONTHS);
+  const through = Math.max(listedUntil, ...dates.map((date) => date ?? 0));
+  if (through === listedUntil) return days;
+  const later = buildComingDays(
+    items,
+    versions,
+    today,
+    listedUntil + DAY_MS,
+    through,
+  );
+  return [...days, ...withDayPairings(later, dayPairings)];
 }
 
 const oneTimeCache = new WeakMap<object, ReadonlySet<string>>();

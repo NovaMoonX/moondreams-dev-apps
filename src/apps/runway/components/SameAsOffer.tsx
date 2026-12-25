@@ -137,6 +137,7 @@ interface SameAsOfferProps {
   onDone: () => void;
   onStart?: () => void;
   onDeclined?: () => void;
+  isLikelyOnly?: boolean;
 }
 
 /** The purchases typed by hand that a waiting bank charge (or a history one the person placed) may be. */
@@ -145,8 +146,9 @@ function SameAsOffer({
   onDone,
   onStart,
   onDeclined,
+  isLikelyOnly = false,
 }: SameAsOfferProps) {
-  const offered = useSameAsOffered(purchase);
+  const offered = useSameAsOffered(purchase, isLikelyOnly);
   const looks = useAppSelector(selectItemLooks);
 
   const nameOf = (envelopeId: string) =>

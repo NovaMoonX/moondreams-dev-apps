@@ -87,6 +87,10 @@ import {
   type BillProgressInput,
 } from '@apps/runway/engine/progress';
 import { compareDays, planBillPayments } from '@apps/runway/engine/demands';
+import {
+  isShownPayment,
+  toShownPayments,
+} from '@apps/runway/utils/shownPayments';
 import { getCostNameKey, getCostShareKey } from '@apps/runway/engine/parts';
 import { hashOverride, hashText } from '@apps/runway/engine/fingerprint';
 import {
@@ -138,6 +142,7 @@ import {
 import {
   findAccountPairs,
   findLostPairs,
+  findPurchaseMatches,
   isBankMove,
   isOwnMoveKind,
 } from '@apps/runway/engine/matching';
@@ -332,6 +337,14 @@ export const selectListedDays = createSelector(
     (state: RootState) => state.runway.days,
   ],
   getListedDays,
+);
+
+export const selectPayDays = createSelector(
+  [
+    selectComingDays,
+    (state: RootState, today: DateOnly) => selectListedDays(state, today),
+  ],
+  (coming, { confirmed }) => [...coming, ...confirmed],
 );
 
 const toConfirmedListed = (
@@ -1263,6 +1276,7 @@ export function computeDraftView(
     const name = resolvedBills.find(({ item }) => item.id === bill.itemId)
       ?.version.payload.name;
     return inside &&
+      isShownPayment(inside, bill.itemId, versions, today) &&
       name !== undefined &&
       !inside.parts.some((part) => part.day.dayKey === dayKey)
       ? [{ itemId: bill.itemId, name, fundedBy: bill.fundedBy }]
@@ -1474,8 +1488,7 @@ export const selectDraft = createSelector(
   computeDraftView,
 );
 
-/** Every bill's payments with what has been set aside and what is paid, keyed by bill id; the bills screen and the checklist read the same plan. */
-export const selectBillPayments = createSelector(
+const selectPlannedBillPayments = createSelector(
   [
     selectBills,
     selectComingDays,
@@ -1487,6 +1500,12 @@ export const selectBillPayments = createSelector(
     selectVersions,
   ],
   planAllBillPayments,
+);
+
+/** Every bill's payments with what has been set aside and what is paid, keyed by bill id; every screen's list reads these. */
+export const selectBillPayments = createSelector(
+  [selectPlannedBillPayments, selectVersions, selectOn],
+  toShownPayments,
 );
 
 const CHANGEABLE_KINDS = new Set(['envelope', 'goal', 'bill']);
@@ -1862,6 +1881,27 @@ export const selectHistoryPurchases = createSelector(
 export const selectHistoryDuplicates = createSelector(
   [selectHistoryPurchases, selectIsLinkHistory],
   findHistoryDuplicates,
+);
+
+/** The purchases added by hand each bank charge may be, keyed by the charge's id. */
+export const selectSameAsOffers = createSelector(
+  [
+    selectLinkWaiting,
+    (state: RootState) => state.runway.purchases,
+    selectHistoryPurchases,
+    selectHistoryDuplicates,
+  ],
+  (waiting, windowPurchases, history, { offers }) => {
+    const byId = new Map(history.map((entry) => [entry.id, entry]));
+    return new Map(
+      [...offers, ...findPurchaseMatches(waiting, windowPurchases).offers].map(
+        ([bankId, typedIds]) => [
+          bankId,
+          typedIds.flatMap((id) => byId.get(id) ?? []),
+        ],
+      ),
+    );
+  },
 );
 
 // The list keeps history until it is turned, so a charge that still counts is never on no screen.

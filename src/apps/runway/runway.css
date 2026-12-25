@@ -262,3 +262,15 @@ html.runway-theme {
 html.runway-theme .subview-backdrop:has([data-set-amounts]) {
   z-index: 100;
 }
+
+/* Its title names an item, so it wraps rather than cutting the name, on a short screen too. */
+html.runway-theme .subview-card:has([data-set-amounts], [data-delete-item]) h1 {
+  -webkit-line-clamp: none;
+}
+
+@media (max-width: 359px) {
+  html.runway-theme .subview-card:has([data-set-amounts], [data-delete-item]) h1 {
+    font-size: 1.25rem;
+    line-height: 1.5rem;
+  }
+}

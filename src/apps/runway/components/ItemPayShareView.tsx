@@ -58,16 +58,11 @@ import {
   type PreviewVersion,
 } from '@apps/runway/store/selectors/previewSelectors';
 import {
-  computeDraftView,
-  selectBillProgress,
   selectComingDays,
-  selectDraftHeldByItem,
-  selectRefillWaitingIds,
   selectResolvedPlan,
-  selectSettledKey,
-  selectStance,
   type DraftView,
 } from '@apps/runway/store/selectors/runwaySelectors';
+import { selectComingDraft } from '@apps/runway/store/selectors/lookaheadSelectors';
 import type {
   EnvelopeSealed,
   EnvelopeVersion,
@@ -218,14 +213,9 @@ function ItemPayShareView({
   const mask = useMaskedText();
   const store = useStore<RootState>();
   const today = todayAsUtcDate();
-  const items = useAppSelector((state) => state.runway.items);
   const versions = useAppSelector((state) => state.runway.versions);
   const openDays = useAppSelector((state) => state.runway.days);
-  const stance = useAppSelector(selectStance);
-  const heldByItem = useAppSelector(selectDraftHeldByItem);
-  const waitingIds = useAppSelector(selectRefillWaitingIds);
-  const settledKey = useAppSelector(selectSettledKey);
-  const billProgress = useAppSelector(selectBillProgress);
+  const ledger = useAppSelector((state) => state.runway);
   const comingDays = useAppSelector((state) => selectComingDays(state, today));
   const plan = useAppSelector((state) => selectResolvedPlan(state, today));
   const day = comingDays.find((entry) => entry.dayKey === dayKey) ?? null;
@@ -246,36 +236,14 @@ function ItemPayShareView({
   const base: SharePayload | null = dayPayload ?? planned;
 
   const getView = (days: typeof openDays) =>
-    computeDraftView(
-      items,
-      versions,
-      stance,
-      days,
-      dayKey,
-      today,
-      heldByItem,
-      waitingIds,
-      settledKey,
-      billProgress,
-      { isCached: false, coming: comingDays },
-    );
+    selectComingDraft({ ...store.getState(), runway: ledger }, dayKey, today, {
+      openDays: days,
+    });
   const beforeView = useMemo(
     () => getView(openDays),
     // The view builder closes over exactly these.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [
-      items,
-      versions,
-      openDays,
-      stance,
-      heldByItem,
-      waitingIds,
-      settledKey,
-      billProgress,
-      comingDays,
-      dayKey,
-      today,
-    ],
+    [ledger, openDays, dayKey, today],
   );
   const currentCents = getAskOf(beforeView, itemId);
   const planCents = useMemo(() => {

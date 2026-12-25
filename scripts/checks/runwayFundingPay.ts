@@ -106,7 +106,7 @@ import { describeFunding } from '../../src/apps/runway/utils/fundingText.ts';
       undefined,
       namer,
     ),
-    'Comes out of every pay to the pay on the 30th',
+    'Comes out of every pay → the pay on the 30th',
   );
   assert.equal(
     describeChange(
@@ -116,7 +116,7 @@ import { describeFunding } from '../../src/apps/runway/utils/fundingText.ts';
       undefined,
       namer,
     ),
-    'Comes out of the pay on the 30th to every pay',
+    'Comes out of the pay on the 30th → every pay',
   );
   assert.equal(
     describeChange(envelope(rule), envelope({ ...rule, pay: null }), () => ''),

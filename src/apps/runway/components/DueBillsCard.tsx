@@ -30,7 +30,6 @@ import {
   DUE_WORDS,
   HORIZON_WORDS,
   ITEM_SHEET_R2_WORDS,
-  NEEDS_LOOK_WORDS,
   PAID_HISTORY_WORDS,
   PURCHASE_COST_WORDS,
 } from '@apps/runway/constants';
@@ -174,10 +173,7 @@ function DueBillRow({
     }
   };
 
-  const getShortWord = () =>
-    isHidden
-      ? NEEDS_LOOK_WORDS.short
-      : `${formatCentsShort(shortCents)}\u00a0short`;
+  const getShortWord = () => `${formatCentsShort(shortCents)}\u00a0short`;
 
   /** Resolves true once the mark is written or was already there. */
   const markPaid = async (amountCents?: Cents) => {
@@ -249,7 +245,7 @@ function DueBillRow({
             <span
               className={join(
                 'block text-sm break-words',
-                due.isOverdue || (shortCents > 0 && !isHidden)
+                due.isOverdue || shortCents > 0
                   ? 'text-(--runway-warning-ink)'
                   : 'text-muted-foreground',
               )}
@@ -301,7 +297,7 @@ function DueBillRow({
       {late && (
         // Its own full-width line: beside the amount it would wrap on a phone.
         <p className='w-full px-3 pb-3 text-sm text-(--runway-warning-ink)'>
-          {[describeLateShort(late, shortCents, isHidden), cover]
+          {[describeLateShort(late, shortCents, false), cover]
             .filter(Boolean)
             .join(' · ')}
         </p>
@@ -555,6 +551,9 @@ function DueBillsCard({
   const subscriptionTasks = useSubscriptionTasks();
   const dueBills = useDueBillEntries(lookahead, today);
   const billShorts = useBillShorts(today, lookahead, dueBills);
+  // While amounts are hidden a short bill's row is drawn exactly as a healthy one.
+  const { isHidden } = useValuesHidden();
+  const shownShorts = isHidden ? [] : billShorts;
   const due: DueRow[] = [
     ...dueBills.map((entry) => ({
       kind: 'bill' as const,
@@ -569,7 +568,7 @@ function DueBillsCard({
       (payment) => payment.dueOn === entry.dueOn,
     ) ?? null;
   const shortOf = (entry: DueBill) =>
-    billShorts.find(
+    shownShorts.find(
       ({ itemId, dueOn }) => itemId === entry.billId && dueOn === entry.dueOn,
     );
   const rows: (

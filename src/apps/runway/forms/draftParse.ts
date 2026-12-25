@@ -76,11 +76,18 @@ export const isFromWhen: Check = (value) =>
 export interface KeptChange {
   note: string;
   from: FromWhenValue;
+  /** Null until a "Kept in" account is picked on the edit page. */
+  keptInPick: { accountId: string | null } | null;
 }
 
 export const keptChangeChecks: { [K in keyof KeptChange]-?: Check } = {
   note: isText,
   from: isFromWhen,
+  keptInPick: (value) =>
+    value === null ||
+    readDraftFields<{ accountId: string | null }>(value, {
+      accountId: isNullableText,
+    }) !== null,
 };
 
 /** Reads `{ formData, note, from }` back, with the form's own fields read by `parseForm`. */
@@ -88,10 +95,10 @@ export function readKeptWithChange<T>(
   stored: unknown,
   parseForm: (formData: unknown) => T | null,
 ): ({ formData: T } & KeptChange) | null {
-  const draft = readDraftFields<{ formData: unknown } & KeptChange>(stored, {
-    formData: () => true,
-    ...keptChangeChecks,
-  });
+  const draft = readDraftFields<{ formData: unknown } & KeptChange>(
+    withDraftDefaults(stored, { keptInPick: null }),
+    { formData: () => true, ...keptChangeChecks },
+  );
   const formData = draft ? parseForm(draft.formData) : null;
   return draft && formData !== null ? { ...draft, formData } : null;
 }

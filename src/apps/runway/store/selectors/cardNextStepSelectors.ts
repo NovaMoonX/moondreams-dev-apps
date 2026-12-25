@@ -2,6 +2,10 @@ import type { RootState } from '@/store';
 import { selectBalances } from '@apps/runway/store/selectors/billCoverSelectors';
 import { selectBankOwedByCard } from '@apps/runway/store/selectors/cardBankSelectors';
 import { selectCardMovesSaved } from '@apps/runway/store/selectors/cardMoveSelectors';
+import {
+  getCardPendingCents,
+  selectPendingByCard,
+} from '@apps/runway/store/selectors/cardPendingSelectors';
 import { selectCardMoveRows } from '@apps/runway/store/selectors/waitingMoveSelectors';
 import type { DateOnly } from '@apps/runway/types';
 import { isNotShared } from '@apps/runway/utils/bankSharing';
@@ -9,6 +13,7 @@ import {
   getOpenCardMoves,
   isMoveDone,
 } from '@apps/runway/utils/cardMoveRecords';
+import { getAllOnItsWayCents } from '@apps/runway/utils/cardOnWay';
 
 export type CardNextStep = 'reconnect' | 'share' | 'move' | 'pay' | null;
 
@@ -35,9 +40,10 @@ export function selectCardNextStep(
   if (isMovingFirst) return 'move';
   const owedCents = selectBalances(state).reserveByCard[cardId] ?? 0;
   const bankOwed = selectBankOwedByCard(state)[cardId] ?? null;
-  const sentCents = (bankOwed?.waiting ?? [])
-    .filter((entry) => !entry.hasLeft)
-    .reduce((sum, entry) => sum + entry.payment.amountCents, 0);
-  const isCovered = bankOwed !== null && sentCents >= owedCents;
-  return owedCents > 0 && !isCovered ? 'pay' : null;
+  const onWayCents = getAllOnItsWayCents(
+    owedCents,
+    getCardPendingCents(selectPendingByCard(state), cardId, owedCents),
+    bankOwed?.waiting ?? [],
+  );
+  return owedCents > 0 && onWayCents === null ? 'pay' : null;
 }

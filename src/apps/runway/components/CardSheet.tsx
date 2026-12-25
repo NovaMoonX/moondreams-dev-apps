@@ -112,6 +112,7 @@ import { useReconnectLink } from '@apps/runway/hooks/useReconnectLink';
 import { useRefreshLink } from '@apps/runway/hooks/useRefreshLink';
 import { getAccountMoveName } from '@apps/runway/utils/accountText';
 import { selectAccounts } from '@apps/runway/store/selectors/runwaySelectors';
+import { getAllOnItsWayCents } from '@apps/runway/utils/cardOnWay';
 
 interface CardSheetProps {
   card: OpenCard;
@@ -368,11 +369,12 @@ function CardSheet({
   };
 
   const openCents = openMoves.open.reduce((sum, row) => sum + row.cents, 0);
-  const sentCents = (bankOwed?.waiting ?? [])
-    .filter((entry) => !entry.hasLeft)
-    .reduce((sum, entry) => sum + entry.payment.amountCents, 0);
-  const isCovered = bankOwed !== null && sentCents >= reserveCents;
-  const isOwed = reserveCents > 0 && !isCovered;
+  const onWayCents = getAllOnItsWayCents(
+    reserveCents,
+    pendingCents,
+    bankOwed?.waiting ?? [],
+  );
+  const isOwed = reserveCents > 0 && onWayCents === null;
   const primary = useAppSelector((state) =>
     selectCardNextStep(state, card.id, due?.dueOn ?? null, canLink),
   );
@@ -643,7 +645,7 @@ function CardSheet({
               isNotShared={sharing.isNotShared}
               onOpen={() => setIsLinking(true)}
             />
-            {primary !== 'pay' && !isPayTile && (
+            {(primary !== 'pay' || onWayCents !== null) && !isPayTile && (
               <ActionRow
                 isGrouped
                 hasChevron
@@ -724,7 +726,15 @@ function CardSheet({
               {mask(moveLabel)}
             </Button>
           )}
-          {primary === 'pay' && (
+          {onWayCents !== null && (
+            <p className='bg-accent flex min-h-11 items-center justify-center gap-2 rounded-2xl text-sm font-semibold'>
+              <Send className='size-4' aria-hidden='true' />
+              <MaskedText>
+                {STARTED_PAYMENT_WORDS.onItsWay(formatCents(onWayCents))}
+              </MaskedText>
+            </p>
+          )}
+          {primary === 'pay' && onWayCents === null && (
             <Button type='button' className='w-full' onClick={onPay}>
               {bankOwed === null
                 ? CARD_WORDS.payIt

@@ -1,12 +1,18 @@
-import { useDeferredValue, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useStore } from 'react-redux';
 
 import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { useAppSelector, type RootState } from '@/store';
+import {
+  runSliced,
+  useSettledReading,
+  useSettledValue,
+} from '@apps/runway/hooks/useSettledReading';
 import { NEEDS_LOOK_WORDS } from '@apps/runway/constants';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import {
   previewLookahead,
+  walkLayeredSteps,
   type PreviewChange,
 } from '@apps/runway/store/selectors/previewSelectors';
 import {
@@ -35,6 +41,19 @@ const getScroller = (element: HTMLElement | null): HTMLElement | null => {
     : getScroller(element.parentElement);
 };
 
+// A footer in a box no taller than itself scrolls with the page, so it only shows where the warning above it does.
+const isFooterLoose = (scope: ParentNode): boolean => {
+  const footer = scope.querySelector<HTMLElement>('.form-footer');
+  const box = footer?.parentElement;
+  if (!footer || !box) return false;
+  const { display, position } = getComputedStyle(box);
+  return (
+    display !== 'contents' &&
+    position !== 'sticky' &&
+    box.offsetHeight <= footer.offsetHeight
+  );
+};
+
 /** What a change does to how far the plan holds (shared with the effects preview so it is worked out once), the one line its warning comes to, and that line again whenever the warning drawn in the form is not fully in view, for the footer note beside Next. */
 export function useWarningHint(
   changeJson: string | null,
@@ -43,9 +62,6 @@ export function useWarningHint(
   const { isHidden } = useValuesHidden();
   const store = useStore<RootState>();
   const today = todayAsUtcDate();
-  const items = useAppSelector((state) => state.runway.items);
-  const versions = useAppSelector((state) => state.runway.versions);
-  const openDays = useAppSelector((state) => state.runway.days);
   const isLedgerReady = useAppSelector(
     (state) => selectIsMovesLoaded(state) && selectIsRecordsReady(state),
   );
@@ -56,34 +72,38 @@ export function useWarningHint(
     () => getOneTimeNotes(comingDays, plan, stance),
     [comingDays, plan, stance],
   );
-  const settledJson = useDeferredValue(changeJson);
+  const settledJson = useSettledValue(changeJson);
   const [isOutOfView, setIsOutOfView] = useState(false);
 
-  const holds = useMemo(() => {
+  const ledger = useAppSelector((state) => state.runway);
+  const readHolds = useMemo(() => {
     if (settledJson === null || !isLedgerReady) return null;
-    const { before, after } = previewLookahead(
-      store.getState(),
-      today,
-      JSON.parse(settledJson) as PreviewChange,
-    );
-    return {
-      blocks: describeHoldsBlocks(before, after, isHidden, oneTimeNotes),
-      isSame: isSameLookahead(before, after),
+    return async (pause: () => Promise<void>) => {
+      const state = { ...store.getState(), runway: ledger };
+      const change = JSON.parse(settledJson) as PreviewChange;
+      await runSliced(walkLayeredSteps(state, today, change), pause);
+      await pause();
+      const { before, after } = previewLookahead(state, today, change);
+      return {
+        blocks: describeHoldsBlocks(before, after, isHidden, oneTimeNotes),
+        isSame: isSameLookahead(before, after),
+      };
     };
-    // The plan slices are what the lookahead reads; the store snapshot is read at that moment.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     settledJson,
     isLedgerReady,
+    store,
+    ledger,
     today,
-    items,
-    versions,
-    openDays,
     isHidden,
     oneTimeNotes,
   ]);
+  const holdsReading = useSettledReading(readHolds);
+  const holds = holdsReading.last;
 
-  const warning = holds?.blocks.find((block) => block.tone === 'warning');
+  const warning = holds?.blocks.find(
+    (block) => block.tone === 'warning' && !(isHidden && block.isStanding),
+  );
   const text = warning
     ? isHidden
       ? NEEDS_LOOK_WORDS.title
@@ -106,11 +126,16 @@ export function useWarningHint(
         setIsOutOfView(true);
         return;
       }
+      const scroller = getScroller(element.parentElement);
+      if (
+        isFooterLoose(scroller ?? element.closest('[role=dialog]') ?? document)
+      )
+        return;
       state.observer = new IntersectionObserver(
         // Any part showing above the footer counts as seen: a long warning is rarely whole on a phone, and repeating it read as twice.
         ([entry]) => setIsOutOfView(!entry.isIntersecting),
         {
-          root: getScroller(element.parentElement),
+          root: scroller,
           rootMargin: `0px 0px -${FOOTER_ALLOWANCE_PX}px 0px`,
           threshold: [0],
         },
@@ -129,5 +154,14 @@ export function useWarningHint(
     };
   }, [text, container]);
 
-  return { text, holds, hint: text !== null && isOutOfView ? text : null };
+  return {
+    isStale:
+      changeJson !== null &&
+      (settledJson !== changeJson || holdsReading.isPending),
+    error: holdsReading.error,
+    retry: holdsReading.retry,
+    text,
+    holds,
+    hint: text !== null && isOutOfView ? text : null,
+  };
 }

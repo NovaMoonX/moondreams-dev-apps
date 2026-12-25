@@ -27,6 +27,7 @@ import { generateUuid } from '@/utils/idUtils';
 import { formatCents, parseMoneyToCents } from '@/utils/moneyUtils';
 import PriorityMark from '@apps/runway/components/PriorityMark';
 import {
+  CHANGE_WORDS,
   FORM_FLOW_WORDS,
   HORIZON_PLAN_WORDS,
   HORIZON_REST_OPTIONS,
@@ -778,8 +779,8 @@ function HorizonForm({
                 putFromName,
               ),
             };
-    if (toward !== null && !navigator.onLine) {
-      setError(MOVE_WORDS.offline);
+    if (!navigator.onLine) {
+      setError(CHANGE_WORDS.addOffline);
       return;
     }
     setError(null);
