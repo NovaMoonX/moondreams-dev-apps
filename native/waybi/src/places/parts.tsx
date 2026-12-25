@@ -9,6 +9,7 @@ import {
 } from 'lucide-react-native';
 import { type ReactNode, useState } from 'react';
 import { Pressable, Switch, Text, View } from 'react-native';
+import { KeyboardController } from 'react-native-keyboard-controller';
 import { useCSSVariable } from 'uniwind';
 
 import { Copy } from '@/circles/parts';
@@ -178,4 +179,40 @@ export function circlesLine(names: string[]): string {
   const bold = names.map((name) => `**${name}**`);
   if (bold.length <= 2) return bold.join(' and ');
   return `${bold.slice(0, 2).join(', ')} +${bold.length - 2}`;
+}
+
+/**
+ * A search field with **Cancel** beside it while it has focus (owner, Dec 24: results under the search are fine "as
+ * long as users can easily leave the view and go back"). Searching brings the field to the top, so the title and Back
+ * can scroll off; Cancel stays with the field, empties it and closes the keyboard, and the screen comes back.
+ */
+export function SearchRow({
+  field,
+  isTyping,
+  onCancel,
+}: {
+  field: ReactNode;
+  isTyping: boolean;
+  onCancel: () => void;
+}) {
+  return (
+    <View className='flex-row items-center gap-3'>
+      <View className='min-w-0 flex-1'>{field}</View>
+      {isTyping ? (
+        <Pressable
+          testID='search-cancel'
+          accessibilityRole='button'
+          accessibilityLabel='Cancel search'
+          hitSlop={8}
+          onPress={() => {
+            onCancel();
+            void KeyboardController.dismiss();
+          }}
+          className='min-h-11 justify-center'
+        >
+          <Text className='font-sans-semibold text-primary text-base'>Cancel</Text>
+        </Pressable>
+      ) : null}
+    </View>
+  );
 }
