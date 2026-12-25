@@ -588,6 +588,8 @@ export default function MapHome() {
   const sheet = useRef<BottomSheet>(null);
   const [sheetIndex, setSheetIndex] = useState(1);
   const [areaHeight, setAreaHeight] = useState(0);
+  // The map's size, so folding or unfolding the phone frames the circle again (below).
+  const [mapSize, setMapSize] = useState({ width: 0, height: 0 });
   const position = useSharedValue(0);
   const sheetAt = useSharedValue(1);
   const ridesOnSheet = useAnimatedStyle(() => ({
@@ -743,7 +745,9 @@ export default function MapHome() {
         testID='map-screen'
         className='flex-1'
         onLayout={(event) => {
-          setAreaHeight(event.nativeEvent.layout.height);
+          const { width, height } = event.nativeEvent.layout;
+          setAreaHeight(height);
+          setMapSize({ width, height });
         }}
       >
         {/* Until the map may start, its land colour stands in, so the screen looks the same a beat earlier. */}
