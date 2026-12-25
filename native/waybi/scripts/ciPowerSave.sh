@@ -202,7 +202,8 @@ note "Unrestricted: opening Waybi brought the tracking service back into the for
 restore_phone
 note "Tracking after power saving: passed."
 
-# 6. The server's silent push (#1856): Waybi closed and its process ended, power saving off, standing still at A. The
+# 6. The server's silent push (#1856): Waybi closed and its process ended, power saving off, standing still at B (where
+# Waybi last was: A would read as a 22 km jump). The
 # push must wake Waybi and bring a fresh spot, as functions/src/apps/waybi/quietPhones.ts counts on. Then the two
 # notifications as the server sends them, pictured in light on a regular phone and the Fold 8 folded and unfolded. The
 # emulator can't reach Firebase's push servers, so the push is handed to Waybi the way Google Play services hands it
@@ -212,7 +213,6 @@ if timeout 30 adb root < /dev/null > /dev/null 2>&1 && timeout 30 adb wait-for-d
   push() { timeout 20 adb shell am broadcast -a com.google.android.c2dm.intent.RECEIVE \
     -n "$PKG/com.google.firebase.iid.FirebaseInstanceIdReceiver" --es from ci --es google.delivered_priority high \
     --es google.original_priority high --es google.message_id "ci-$(date +%s%N)" "$@" < /dev/null > /dev/null 2>&1; }
-  at_a() { awk -v l="$(newest_lat)" 'BEGIN { exit !(l < 40.7) }'; }
   adb shell input keyevent KEYCODE_HOME; sleep 2
   TASK=$(adb shell dumpsys activity recents < /dev/null | grep -E "Recent #[0-9]+: Task\{[^}]* A=[0-9]*:$PKG" | head -n 1 | grep -oE 'Task\{[0-9a-f]+ #[0-9]+' | grep -oE '[0-9]+$')
   [ -n "$TASK" ] && adb shell am stack remove "$TASK" < /dev/null
@@ -222,14 +222,14 @@ if timeout 30 adb root < /dev/null > /dev/null 2>&1 && timeout 30 adb wait-for-d
   [ -n "$PID" ] && timeout 15 adb shell "kill -9 $PID" < /dev/null
   sleep 3
   BEFORE=$(newest_key)
-  PLACE=A
+  PLACE=B
   feed_for 20
   ALIVE=$(adb shell pidof $PKG < /dev/null | tr -d '\r')
   BEFORE=$(newest_key)
   note "Silent push: Waybi closed, process before the push: ${ALIVE:-none}."
   push --es kind waybi-quiet-check
   woke=no
-  for _ in $(seq 1 12); do feed_for 5; if [ "$(newest_key)" != "$BEFORE" ] && at_a; then woke=yes; break; fi; done
+  for _ in $(seq 1 12); do feed_for 5; if [ "$(newest_key)" != "$BEFORE" ] && at_b; then woke=yes; break; fi; done
   counters "silent push"
   [ "$woke" = yes ] || fail "the server's silent push didn't bring a fresh spot within 60 seconds with Waybi closed."
   if [ -z "$ALIVE" ]; then
@@ -260,6 +260,7 @@ if timeout 30 adb root < /dev/null > /dev/null 2>&1 && timeout 30 adb wait-for-d
   sleep 3; shade stopped
   timeout 20 adb shell dumpsys notification --noredact < /dev/null 2>/dev/null | grep -A3 "pkg=$PKG" | grep -E "icon=|tag=" | head -n 4 || true
   timeout 30 adb unroot < /dev/null > /dev/null 2>&1 || true; timeout 30 adb wait-for-device < /dev/null || true
+  restore_phone
 else
   note "Silent push: skipped, this emulator gives no root to hand Waybi a push."
 fi
