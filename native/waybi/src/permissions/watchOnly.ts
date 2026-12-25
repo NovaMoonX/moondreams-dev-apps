@@ -102,7 +102,8 @@ export async function chooseWatchOnly(
   await setWatchMode('watching');
   if (uid)
     await Promise.all(
-      (cids ?? []).map((cid) => setMyLevel(uid, cid, 'nothing')),
+      // Hidden shows each circle the least, so it wins over whatever the level was (src/data/pendingModel.ts `decide`).
+      (cids ?? []).map((cid) => setMyLevel(uid, cid, 'nothing', 'places')),
     );
 }
 

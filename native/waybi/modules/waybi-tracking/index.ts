@@ -81,6 +81,7 @@ interface NativeTracking {
     emulatorPort: number | null,
     debugAppCheck: boolean,
   ): void;
+  holdUploads?(held: boolean, uid: string | null, picksJson: string | null): void;
   /** iOS only: asks for When In Use, then Always, as iOS requires. */
   requestPermission?(): Promise<'granted' | 'foreground-only' | 'denied'>;
   /** iOS only: what is granted now, read without asking. */
@@ -169,6 +170,18 @@ export function configureTrackingUploads(options: {
     options.emulatorPort ?? null,
     options.debugAppCheck,
   );
+}
+
+/**
+ * Holds the phone's own uploads (points, the latest spot and Live) while a level change or break that shows a circle
+ * less is still waiting to reach the server (src/data/pendingChoices.ts, #1832), so no spot taken after the choice
+ * gets there first. Saved on the phone, so it holds across a restart until the app lifts it. Lifting it asks for an
+ * upload straight away. `picks` are the waiting changes themselves ({cid, field, value, was, atMs}): on Android the
+ * tracking sends them as soon as there's a signal, by the same rules as the app (src/data/pendingCases.json), so the
+ * hold ends within moments even if Waybi stays closed. iOS uploads nothing until Waybi opens, so it keeps only the hold.
+ */
+export function holdTrackingUploads(held: boolean, uid: string | null = null, picks: readonly object[] = []) {
+  native?.holdUploads?.(held, uid, picks.length > 0 ? JSON.stringify(picks) : null);
 }
 
 /**

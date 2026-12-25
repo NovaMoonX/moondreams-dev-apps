@@ -8,9 +8,11 @@ import { WAYBI_POLICY_DATE, WAYBI_SUPPORT_EMAIL } from './waybiContent';
 // Waybi's privacy policy, the page Google Play and the App Store link to. Every line says what the app's code does
 // on main, never what is planned: a PR that changes what Waybi collects, keeps, shows or sends changes this page and
 // WAYBI_POLICY_DATE too (.claude/rules/waybi.md). Places' data and address search (Geoapify, through our server,
-// with the typed text and an area rounded to about 11 km or a spot to about 110 m) are on main (#1685), and the Live
-// level's data (#1682). The street lookup has its line since the map's list uses it (#1791); address search's line
-// comes with the places screens. Lines waiting on their
+// with the typed text and an area rounded to about 11 km or a spot to about 110 m) are on main (#1685) and now have
+// their screens (#1692), so their lines are below; the Live level's data (#1682) gets its lines with its screen PR.
+// The street lookup also names where someone is on the map's list (#1791). Leaving a circle and deleting your account
+// each ask what happens to your places there (#1695, #1774), and those PRs change the Keeping and deleting lines here
+// and on the deletion page. Lines waiting on their
 // PR: arrive and leave notes (#1604), the map from OpenFreeMap (#1653: it gets the IP address and the map area on screen, never the location),
 // notifications through Firebase and Apple, and Delete account (#1660, which this page and the deletion page already
 // describe). The 30-day path cleanup is on main (#1689, pruneWaybiPoints runs daily), so the path lines say 30 days.
@@ -63,6 +65,10 @@ export default function WaybiPrivacy() {
             circle you&apos;re in. Waybi never uses your camera.
           </li>
           <li>
+            <strong>Your places:</strong> the name, spot and size of each place
+            you add, like Home or Work, and which circles you add it to.
+          </li>
+          <li>
             <strong>Your circles:</strong> who is in them, what each circle can
             see, any break you take, and anyone you share with one to one until
             a time you set.
@@ -83,7 +89,8 @@ export default function WaybiPrivacy() {
         <p>
           People in your circles see only what you picked for that circle: where
           you are now, with how accurate it is, how fast you&apos;re going and
-          whether you&apos;re still, or nothing. Your photo, if you added one,
+          whether you&apos;re still, or nothing. People in a circle see the
+          places you add to it, with your name. Your photo, if you added one,
           shows on your pin for everyone in your circles, whatever they see of
           you. Nobody but you sees the path you took. A share with one person
           ends at the time you set, at most 7 days later. A break, a change to
@@ -127,11 +134,12 @@ export default function WaybiPrivacy() {
             <a href='https://expo.dev/privacy'>Expo&apos;s privacy policy</a>.
           </li>
           <li>
-            <strong>Geoapify</strong> names the street near a spot, so the
-            people who can see where you are read &quot;Near 2nd Street&quot;
-            when the map on their phone has no name there. It gets the spot
-            rounded to about 360 feet, through Waybi&apos;s server, never who
-            you are.{' '}
+            <strong>Geoapify</strong> finds the address you type when you add a
+            place, and names the street near a spot, so the people who can see
+            where you are read &quot;Near 2nd Street&quot; when the map on their
+            phone has no name there. Waybi&apos;s server sends it the words you
+            typed and a rough area, or the spot rounded to about 360 feet, never
+            who you are.{' '}
             <a href='https://www.geoapify.com/privacy-policy/'>
               Geoapify&apos;s privacy policy
             </a>
@@ -144,13 +152,16 @@ export default function WaybiPrivacy() {
         <p>
           Your current spot is replaced each time it updates. Removing your
           photo deletes it and every copy, and leaving a circle deletes your
-          copy there. Each spot on your path is removed about 30 days after your
-          phone sent it. Everything else is kept while your account is open.
-          When you delete your account in the app, your circles stop seeing you
-          right away, and within 14 days your Waybi data and phone number are
-          removed for good. Until then you can cancel. Daily backups of some
-          account details are kept for 14 days, so those copies go within 14
-          days after that. See{' '}
+          copy there. When you leave a circle, you pick whether the places you
+          added stay there or go with you. Places that stay show as added by
+          someone who left, without your name. Each spot on your path is removed
+          about 30 days after your phone sent it. Everything else is kept while
+          your account is open. When you delete your account in the app, your
+          circles stop seeing you right away, and within 14 days your Waybi data
+          and phone number are removed for good. Your places go too, unless you
+          chose to keep them in your circles. Until then you can cancel. Daily
+          backups of some account details are kept for 14 days, so those copies
+          go within 14 days after that. See{' '}
           <Link to={WAYBI_PATHS.deleteAccount}>Delete your account</Link>.
         </p>
       </DocSection>

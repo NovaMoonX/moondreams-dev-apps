@@ -521,6 +521,10 @@ def main():
         ('waybi alerts: turns alerts off', 'DELETE', f'waybi/alertsFor/{me}/{other}/place-home-1', None, me_tok, 'allow'),
         ('waybi devices: reads who owns an install', 'GET', 'waybi/meta/deviceOwners/install-abc123', None, me_tok, 'deny'),
         # Day history (#1607): worked out by a function; the owner sets their time zone and reads their own days.
+        # Live kept going with Waybi closed: the person's own level per circle, mirrored by the server for their phone.
+        ('live wanted: a person reads their own', 'GET', f'waybi/liveWanted/{me}', None, me_tok, 'allow'),
+        ('live wanted: someone else reads it', 'GET', f'waybi/liveWanted/{other}', None, me_tok, 'deny'),
+        ('live wanted: a person writes their own', 'PUT', f'waybi/liveWanted/{me}/c1', {'level': 'stream'}, me_tok, 'deny'),
         # "I only want to see my people", kept on the account (#1759).
         ('watch mode: a person sets their own', 'PUT', f'waybi/watchMode/{me}', 'watching', me_tok, 'allow'),
         ('watch mode: a person reads their own', 'GET', f'waybi/watchMode/{me}', None, me_tok, 'allow'),

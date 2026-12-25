@@ -95,7 +95,8 @@ export default function JoinWithCode() {
     try {
       const joined = await joinWithInvite(code);
       // Someone who only watches joins as Hidden; the next screen still lets them pick.
-      if (user && (await readWatchOnly())) await setMyLevel(user.uid, joined.cid, 'nothing');
+      // Joining starts at Arrive & leave, so that is what Hidden replaces.
+      if (user && (await readWatchOnly())) await setMyLevel(user.uid, joined.cid, 'nothing', 'places');
       router.replace({
         pathname: '/onboarding/ready',
         params: { cid: joined.cid, joined: '1' },

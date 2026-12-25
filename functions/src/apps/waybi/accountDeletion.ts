@@ -14,11 +14,24 @@ export const DELETION_DELAY_MS = 14 * 24 * 60 * 60 * 1000 - 2 * 60 * 60 * 1000;
 /** The most accounts one sweep deletes; the rest wait for the next hour. */
 export const DELETIONS_PER_SWEEP = 100;
 
+/**
+ * What happens to the person's own places in their circles when the account goes: `leave` leaves them for the others
+ * (without the person's id or name), `take` removes them. A request with no answer (the person had no places in a circle) sends nothing,
+ * which counts as `take`.
+ */
+export type PlacesChoice = 'leave' | 'take';
+
+/** Who a kept place was added by once its maker's account is gone: not a uid, so nobody in a circle matches it. */
+export const FORMER_MEMBER = 'left';
+/** The name a kept place shows once its maker's account is gone, read as "Added by someone who left". */
+export const FORMER_MEMBER_NAME = 'someone who left';
+
 /** `waybi/deletions/{uid}`: written only by the server, read by its owner. `startedAt` is set once deleting begins. */
 export type DeletionRecord = {
   requestedAt: number;
   deleteAt: number;
   startedAt: number | null;
+  places: PlacesChoice;
 };
 
 /** The database calls the deletion needs: the sharing store's, plus the query for records that are due. */
@@ -71,6 +84,7 @@ export const PERSON_NODES = [
   'historyShared', // the shared copy of their day history (#1698)
   'historyOff', // whom they turned day history off for (#1698)
   'breaks', // their breaks kept for day history, server-only (#1698)
+  'liveWanted', // their own level, break and Go Live per circle, for their phone's Live (server-only writes)
   'watchMode', // "I only want to see my people", kept on the account (#1759)
 ] as const;
 
@@ -131,13 +145,17 @@ const keysOf = (value: unknown) =>
 /** A stored deletion record, or null when it is missing or not one. */
 export function readDeletion(value: unknown): DeletionRecord | null {
   if (typeof value !== 'object' || value === null) return null;
-  const { requestedAt, deleteAt, startedAt } = value as Record<string, unknown>;
+  const { requestedAt, deleteAt, startedAt, places } = value as Record<
+    string,
+    unknown
+  >;
   if (typeof requestedAt !== 'number' || typeof deleteAt !== 'number')
     return null;
   return {
     requestedAt,
     deleteAt,
     startedAt: typeof startedAt === 'number' ? startedAt : null,
+    places: places === 'leave' ? 'leave' : 'take',
   };
 }
 
@@ -147,22 +165,29 @@ const toStored = ({ startedAt, ...rest }: DeletionRecord) =>
 
 /**
  * Asks for the person's account to be deleted, on the server's clock. Asking again while a request stands keeps the
- * first one, so the date never moves. Their latest spot goes at once: while the request stands the rules refuse new
+ * first date, so it never moves, and takes the newer answer about places. Their latest spot goes at once: while the request stands the rules refuse new
  * spots and day history and every read of them by anyone else.
  */
 export async function requestDeletion(
   store: SharingStore,
   uid: string,
   now: number,
+  places: PlacesChoice = 'take',
 ): Promise<DeletionRecord> {
   await store.transaction(deletionPath(uid), (current) => {
     const existing = readDeletion(current);
     return toStored(
-      existing ?? {
-        requestedAt: now,
-        deleteAt: now + DELETION_DELAY_MS,
-        startedAt: null,
-      },
+      existing
+        ? {
+            ...existing,
+            places: existing.startedAt === null ? places : existing.places,
+          }
+        : {
+            requestedAt: now,
+            deleteAt: now + DELETION_DELAY_MS,
+            startedAt: null,
+            places,
+          },
     );
   });
   const record = readDeletion(await store.read(deletionPath(uid)));
@@ -226,6 +251,43 @@ async function inviteMadeBy(store: SharingStore, cid: string, uid: string) {
     invite !== null &&
     (invite as Record<string, unknown>).createdBy === uid
   );
+}
+
+/**
+ * The person's own places in each circle they are in, before they leave: removed for `take`; for `leave`, left for the
+ * others with the maker shown as someone who left, so the copy keeps neither their id nor their name and anyone still
+ * there can change it. A place someone else made that they changed last is marked as changed by its maker.
+ */
+async function settlePlaces(
+  store: SharingStore,
+  uid: string,
+  choice: PlacesChoice,
+) {
+  const cids = keysOf(await store.read(`waybi/userCircles/${uid}`)).sort();
+  await cids.reduce(async (previous, cid) => {
+    await previous;
+    const places = await store.read(`waybi/circlePlaces/${cid}`);
+    if (typeof places !== 'object' || places === null) return;
+    await Promise.all(
+      Object.entries(places as Record<string, unknown>).map(([pid, value]) => {
+        if (typeof value !== 'object' || value === null) return undefined;
+        const { createdBy, updatedBy } = value as Record<string, unknown>;
+        const path = `waybi/circlePlaces/${cid}/${pid}`;
+        if (createdBy === uid)
+          return choice === 'take'
+            ? store.write(path, null)
+            : store.write(path, {
+                ...value,
+                createdBy: FORMER_MEMBER,
+                addedByName: FORMER_MEMBER_NAME,
+                updatedBy: updatedBy === uid ? FORMER_MEMBER : updatedBy,
+              });
+        if (updatedBy === uid)
+          return store.write(`${path}/updatedBy`, createdBy);
+        return undefined;
+      }),
+    );
+  }, Promise.resolve());
 }
 
 /**
@@ -303,7 +365,7 @@ async function clearGrants(store: SharingStore, uid: string) {
 }
 
 /**
- * Deletes one due account: out of every circle (an emptied circle is removed the way leaving removes it), every
+ * Deletes one due account: their places in their circles settled by their answer (`settlePlaces`), out of every circle (an emptied circle is removed the way leaving removes it), every
  * direct share both ways, every grant, their id under their contacts' alerts, asks and switches
  * (`PERSON_KEYS_UNDER_OTHERS`), everything under their own id (`PERSON_NODES`) and their Waybi documents in
  * Firestore, then the sign-in account with its phone
@@ -318,7 +380,10 @@ export async function deleteAccount(
   log: SharingLog,
 ): Promise<DeletedAccount | null> {
   if (!(await claim(store, uid, now))) return null;
+  const choice =
+    readDeletion(await store.read(deletionPath(uid)))?.places ?? 'take';
   const contacts = await contactsOf(store, uid);
+  await settlePlaces(store, uid, choice);
   const circles = await leaveCircles(store, uid, log);
   const shares = await endDirectShares(store, uid);
   await clearGrants(store, uid);

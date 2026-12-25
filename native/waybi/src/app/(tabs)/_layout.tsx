@@ -70,6 +70,9 @@ export default function TabsLayout() {
   // send them there again.
   const { user } = useAuth();
   const deletion = usePendingDeletion(user?.uid ?? null);
+  // Only the background until that first read is back, so someone sent to Your account goes there before the map
+  // exists. A map mounted and pulled down while still starting crashed MapLibre (CI on #1764).
+  if (!deletion.loaded) return <View className='bg-background flex-1' />;
   if (deletion.loaded && showOnce('deletion-check') && deletion.pending)
     return <Redirect href='/account' />;
   return <Home />;
@@ -113,8 +116,7 @@ function Home() {
       <Tabs.Screen name='map' options={{ title: 'Map', tabBarIcon: icon(MapIcon), tabBarButtonTestID: 'tab-map' }} />
       <Tabs.Screen
         name='places'
-        // Hidden until its screens are built (0.1.3 is the app as people use it, owner Dec 22).
-        options={{ href: null, title: 'Places', tabBarIcon: icon(PlacesIcon), tabBarButtonTestID: 'tab-places' }}
+        options={{ title: 'Places', tabBarIcon: icon(PlacesIcon), tabBarButtonTestID: 'tab-places' }}
       />
       <Tabs.Screen
         name='history'

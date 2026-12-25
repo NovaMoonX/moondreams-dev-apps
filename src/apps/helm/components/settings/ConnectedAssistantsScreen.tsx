@@ -11,6 +11,7 @@ import CopyTextButton, {
 import SectionHeader from '@/components/SectionHeader';
 import { useAppSelector } from '@/store';
 import { useNow } from '@/hooks/useNow';
+import { pictureAddress } from '@/lib/app/pictureAddress';
 import { shareOrDownloadFiles } from '@/utils/fileUtils';
 import { formatNearDay } from '@/utils/formatUtils';
 import AssistantSheet from '@apps/helm/components/settings/AssistantSheet';
@@ -23,11 +24,11 @@ interface ConnectedAssistantsScreenProps {
   onOpenConnectedApps: () => void;
 }
 
-const ICON_PATH = '/logos/helm-assistant-icon.png';
+const ICON_ADDRESS = pictureAddress('/logos/helm-assistant-icon.png');
 
 // Fetched before the tap: a phone refuses a share sheet opened after a slow await.
 const fetchIconFile = async () => {
-  const response = await fetch(ICON_PATH);
+  const response = await fetch(ICON_ADDRESS);
   if (!response.ok) throw new Error('icon');
   return new File([await response.blob()], `${helmAppName}.png`, {
     type: 'image/png',

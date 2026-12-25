@@ -1,6 +1,7 @@
 import { type Href, router, usePathname } from 'expo-router';
 import { useEffect, useRef } from 'react';
 
+import { usePendingDeletion } from '@/account/PendingDeletion';
 import { useAuth } from '@/auth/AuthProvider';
 import { useMyCircleIds } from '@/data/circles';
 import { usePermissionsFirst } from '@/lib/permissions';
@@ -49,6 +50,9 @@ export function useAfterSignIn(showing: boolean) {
   // The permission screens still waiting, in order: the location ask, the missing-location screen, the notifications ask.
   const watchMode = useWatchMode(user?.uid ?? null);
   const permissions = usePermissionsFirst('/map', watchMode);
+  // Someone whose account is set to be deleted goes to Your account first (tabs layout); the permission asks and the
+  // circle step wait for that read and never open over it (CI on #1770).
+  const deletion = usePendingDeletion(user?.uid ?? null);
   const sentFor = useRef<string | null>(null);
   const signedInAs = useRef<string | null>(null);
 
@@ -64,6 +68,7 @@ export function useAfterSignIn(showing: boolean) {
   }, [user]);
 
   useEffect(() => {
+    if (!deletion.loaded || deletion.pending) return;
     if (
       !showing ||
       permissions.checking ||
@@ -87,5 +92,5 @@ export function useAfterSignIn(showing: boolean) {
     sentFor.current = user.uid;
     const step = nextStep(cids.length > 0);
     if (step) router.push(step);
-  }, [showing, permissions, user, cids, pathname]);
+  }, [showing, permissions, user, cids, pathname, deletion.loaded, deletion.pending]);
 }

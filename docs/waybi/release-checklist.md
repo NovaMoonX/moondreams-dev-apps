@@ -33,6 +33,23 @@ Each line names what to do and what should happen. A line that the Maestro flows
 - [ ] **Clear the test data:** asks first; **Clear** empties the counters and says "Cleared the test data".
 - [ ] **Swipe Waybi away, then restart the phone:** tracking comes back on its own.
 
+## Places
+
+- [ ] **Places, then +, then Use where I am now:** your street shows under it; inside a place already saved, Waybi offers it first (**Open** it, or save another here). (Maestro covers the search path, `places.yaml`.)
+- [ ] **Search an address:** suggestions come after three letters, with "Search by Geoapify · © OpenStreetMap" under them; tapping one opens the pin with its name filled in. On the first Play release with places, this is the live search's proof (owner, Dec 23: "Wait for Play release").
+- [ ] **Search with larger text:** in the phone's settings, set the font size to the largest, then on a short screen (a folded Fold 8 if you have one) search an address on Add a place and search Places: the search box moves to the top and the results sit above the keyboard; a swipe reaches any beyond the third. The phone checks cover normal text only ([#1844](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1844)).
+- [ ] **Drop a pin with no spot yet:** the map starts on the whole country and says to zoom in.
+- [ ] **Move the map under the pin, tap each size label, drag the slider:** the circle follows, the map zooms to keep it in view, and Back with changes asks **Keep editing** or **Discard** (the iPhone's edge swipe is off there).
+- [ ] **Which circles:** every circle starts off; turning one on says who will see the place; **Save place** shows it under **Yours**.
+- [ ] **A place from someone in your circle:** "Added by …", your **People can hear when I'm here** switch flips at once and stays, and only its maker can change it.
+- [ ] **Take your place out of a circle:** a toast with **Undo** puts it back.
+- [ ] **Your places** (from **Who hears** on the Yours group): each of your places shows the circles that hear about it, or **Only you**; tapping one opens a sheet with a switch per circle, and **Done** closes it.
+- [ ] **Take a place out of a circle, then Undo** (on its page or in **Your places**): a second phone in that circle sees the place come back.
+- [ ] **Remove a place:** asks first, then it's gone from Places and the screen goes back.
+- [ ] **Map with places:** the picked circle's places show as rings with their pictures, people's pins sit on top of them (also after switching light and dark), and tapping a place's picture opens it.
+- [ ] **Map tab:** the picked circle's places (yours among them) show as rings with their picture in the middle; switching circles changes which circle's places show; tapping a picture opens the place.
+- [ ] **Leave a circle where you added a place (with someone else still in it):** the sheet names your places and asks **Keep them in …** or **Take them with me**; **Leave …** stays off until you pick. Taken places drop off the circle and stay under **Yours**; left ones stay for the others, and anyone there can change them.
+
 ## Location and notifications
 
 - [ ] **Location ask, then each refusal** (Maestro `location-ask.yaml`): **Don't allow**, **While using the app** and **Allow all the time** each land where the flow expects, and the last goes on to the notifications ask.
@@ -40,9 +57,24 @@ Each line names what to do and what should happen. A line that the Maestro flows
 - [ ] **On the blocking screen, Your account:** opens your account, **Sign out** works, and Back returns to the blocking screen.
 - [ ] **A friend watching you** while you turn location off: they read why your spot stopped, and it still says so after the tracker's next upload.
 - [ ] **Notifications ask after the location ask:** it shows once, and **Not now** keeps it away after reopening Waybi.
+
 ## Units and words on every screen
 
 - [ ] **Distances:** miles by default, kilometres when chosen in settings; close by, the smaller unit (feet, or metres in km mode). Minutes read "min", never a bare number or "m" (owner, Dec 22: "Is this 20 minutes or 20 miles? ... Design should've caught this").
+
+## Before 0.1.4 can go out
+
+0.1.4 goes to Play only on the owner's word. These come first:
+
+- [ ] **Required before release: Live keeps going with Waybi closed, on CI's Android emulator.** Go Live in a circle, close Waybi, and check that Live's day keeps renewing and its spot keeps reaching the server with Waybi closed. The fix is [#1805](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1805) (merged Dec 24, 12:18 AM ET); its checks cover the server and the renewal rules, and an emulator flow for the closed app is still to be added. No real phone has run this yet. The owner said 0.1.4 waits for this fix (Dec 23, 10:17 PM ET).
+- [ ] **After release: the same on a real phone.** Once 0.1.4 is on Play internal testing, go Live, swipe Waybi away, leave the phone for 30 minutes, and the person watching still sees **Live**. The owner only installs from Play, so this comes after the release. Tick it only on that test.
+- [ ] **After release: Live lasts past a full day with Waybi closed.** Go Live, swipe Waybi away and leave it closed for a bit over a day (about 26 hours): the person watching still sees **Live**. No check covers the real 1-day limit, since test builds use a 5-minute one ([#1817](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1817)); the owner OK'd that on Dec 24, 12:43 PM ET.
+- [ ] **Required: the map opens without crashing on a cold start** ([#1770](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1770)). Close Waybi fully and open it three times: the map shows each time. CI's three-reopen check covers it too. Before this fix, CI's phone crashed now and then as the map loaded after a restart, and a real phone could too.
+- [x] **Required: the owner has reviewed the help answers on Live's limits** (approved Dec 23, 11:27 PM ET) in [#1763](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1763) (why Live stops, leaving a circle, Live's battery), since she OK'd [#1805](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1805)'s limits as long as the help center makes them clear.
+- [ ] **Required: Live doesn't stop early after two quick level changes** ([#1845](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1845)). The server's copy that the phone reads to keep Live going with Waybi closed now always ends on the newest level and break. Its server check covers runs finishing out of order. After it merges, the function deploy has to finish before 0.1.4 goes out.
+- [ ] **Required: a change made with no signal isn't lost** ([#1833](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1833)). In airplane mode, pick **Hidden** in a circle, close Waybi, then turn the signal back on and open it: the circle still shows Hidden, and while offline its page said **Not sent yet**. The owner said 0.1.4 waits for this fix (Dec 24, 7:29 AM ET).
+- [ ] **Required: breaks per circle** ([#1721](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1721)). On a circle's page, **Take a break** for **1 hour**: that circle stops seeing you, the page says until when, and your other circles still see you; **I'm back** ends it early. The owner said 0.1.4 waits for it (Dec 24, 7:29 AM ET).
+- [ ] **Target: the missing-permission banner, Physical activity included** ([#1759](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1759)). Deny location, then Physical activity: the map and **Sharing** each say what's missing and how to turn it on. If it isn't ready, the owner decides whether 0.1.4 waits for it.
 
 ## Added in 0.1.4
 
@@ -50,6 +82,7 @@ Each line names what to do and what should happen. A line that the Maestro flows
 - [ ] **Start a circle:** the invite code shows on the ready screen at once, or "Making your code…" for a moment, never an empty box (#1762).
 - [ ] **Your account:** Google's and Apple's logos and the phone icon show beside each way to sign in (#1657).
 - [ ] **Delete account on a test account:** **Your account**, **Delete account**, **Delete my account** shows the day it runs and **Cancel deletion**; cancelling brings everything back; on the day, the phone signs out with "Your Waybi account was deleted." (#1660; CI runs the closed-app case on every Waybi PR).
+- [ ] **Delete account with a place in a circle:** **Your places in your circles** asks, and **Delete my account** stays off until you pick; with **Keep them**, the circle still shows the place as added by someone who left once the account is gone.
 - [ ] **Fresh install:** the welcome and the four intro pages draw from the shared pictures, nothing overlapping or cut off (#1663).
 
 ## After it's out
@@ -57,3 +90,4 @@ Each line names what to do and what should happen. A line that the Maestro flows
 - [ ] **Play's internal testing** shows the new version and it updates over the old one, keeping you signed in and the tracking counters.
 - [ ] **What's new** in Play matches `BETA_UPDATE_NOTES.txt`.
 - [ ] **The Waybi status page** shows the version as out.
+- [ ] **Invite link on a phone** (#1754, owner: "Can do", Dec 24): send your partner an invite from **Share**; the message shows a tappable `https://apps.moondreams.dev/waybi/join/…` link with Waybi's banner, and tapping it on their phone, with 0.1.4 installed, opens Waybi on **Join with an invite** with the code filled in. If it opens the web page instead, Android hasn't verified the link yet: note it, and use the page's **Open in Waybi**.

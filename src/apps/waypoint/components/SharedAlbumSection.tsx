@@ -6,6 +6,7 @@ import { join } from '@moondreamsdev/dreamer-ui/utils';
 import { ExternalLink, Images, Settings2 } from 'lucide-react';
 
 import { useNow } from '@/hooks/useNow';
+import { pictureAddress } from '@/lib/app/pictureAddress';
 import { useAppDispatch, useAppSelector } from '@/store';
 import { getErrorMessage } from '@/utils/errorUtils';
 
@@ -14,7 +15,7 @@ import { setSharedAlbumLink } from '@apps/waypoint/store/actions/tripActions';
 import { selectShouldShowAlbumReminder } from '@apps/waypoint/store/selectors';
 import type { TripSpace } from '@apps/waypoint/types';
 
-const ALBUM_BANNER_IMAGE = '/by-app/waypoint/photos-on-table.webp';
+const ALBUM_BANNER_IMAGE = pictureAddress('/by-app/waypoint/photos-on-table.webp');
 
 interface SharedAlbumSectionProps {
   trip: TripSpace;
