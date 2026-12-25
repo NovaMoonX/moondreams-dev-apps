@@ -1,6 +1,7 @@
 import type { ShareDecision } from '@/lib/connections/fieldDecisions';
 import type {
   PlanSealedFields,
+  Hourly,
   MoneyRoute,
   RefillMark,
   HoldsPromptChoice,
