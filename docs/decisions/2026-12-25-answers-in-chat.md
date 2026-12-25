@@ -16,7 +16,7 @@ Where does the owner answer what a PR needs from her, and what counts as her ans
 - Items for her still go on the PR and still hold its merge. She answers in the chat, the session writes her words under the item with the date, and that settles it. The rule is `orchestrate` "Her answer in chat settles the item".
 - **Off:** the `Owner inbox` workflow's automatic runs (the pinned issue [#536](https://github.com/NovaMoonX/moondreams-dev-apps/issues/536) and the PR list sent to the dashboard), the `pipeline-pulse.sh` hook (session states, 🚩 lines and token use), and the Pipeline on the admin dashboard, its phone tiles and its listeners included.
 - **Still on:** the rest of the admin dashboard (apps with their Usage, Settings and Features, Members, Firebase usage), each PR's status comment, the merge queue and lock, and every other check.
-- **Kept from the two closed PRs**, as rules in place of a check: the quote carries her exact words and when she said them; an answer never moves to a question she wasn't asked; an item whose meaning changes is asked again; an unanswered item is never deleted.
+- **Kept from the two closed PRs**, as rules in place of a check: the quote carries her exact words and when she said them; an answer never moves to a question she wasn't asked; an item whose meaning changes is asked again; an unanswered item stays while what it asks about is in the PR.
 
 ## How it is held
 
