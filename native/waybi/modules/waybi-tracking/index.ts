@@ -49,6 +49,12 @@ export interface TrackingStatus {
   countersSinceMs?: number | null;
   /** The battery as read just now. Missing on iOS. */
   battery?: BatteryReading | null;
+  /** For the tracking log (Dec 24): whether the tracking service runs now. Missing on iOS, which has none. */
+  serviceRunning?: boolean;
+  /** Power saving (Battery Saver, Low Power Mode) is on now. */
+  powerSave?: boolean;
+  /** Location as the phone allows it now: all the time, only while Waybi is open, or not at all. */
+  locationAccess?: 'always' | 'while-using' | 'off';
 }
 
 /**
@@ -66,6 +72,7 @@ interface NativeTracking {
   getStatus(): TrackingStatus;
   getRecentPoints(limit: number): TrackedPoint[];
   setDemand(untilMs: number): Promise<void>;
+  resume(): Promise<void>;
   setLive(
     mode: LiveMode,
     untilMs: number,
@@ -159,6 +166,11 @@ export const stopTracking = (reason: StoppedReason | null = null) =>
   need().stop(reason);
 export const getTrackingStatus = () => need().getStatus();
 export const getRecentPoints = (limit = 50) => need().getRecentPoints(limit);
+/**
+ * Waybi came to the front: if tracking is on, make sure it runs (Android may have ended it, with power saving for one)
+ * and, after a long gap with no spot, get a fresh one at once rather than at the slow still-phone pace.
+ */
+export const resumeTracking = () => need().resume();
 /** Asks for fresher spots until `untilMs`, as a viewer would; a time in the past ends it. */
 export const setTrackingDemand = (untilMs: number) => need().setDemand(untilMs);
 /**

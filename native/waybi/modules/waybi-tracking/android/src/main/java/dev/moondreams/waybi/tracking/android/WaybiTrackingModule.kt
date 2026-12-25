@@ -24,7 +24,7 @@ class WaybiTrackingModule : Module() {
         OnCreate {
             appContext.reactContext?.let {
                 TrackingController.init(it)
-                TrackingController.resumeIfTracking(it)
+                TrackingController.resumeIfTracking(it, opened = true)
             }
         }
 
@@ -88,6 +88,13 @@ class WaybiTrackingModule : Module() {
                 "counters" to TrackingController.liveCounters().mapValues { it.value.toDouble() },
                 "countersSinceMs" to TrackingController.counters.sinceMs?.toDouble(),
                 "battery" to TrackingController.battery()?.toMap(),
+                "serviceRunning" to TrackingController.isServiceRunning(),
+                "powerSave" to TrackingController.powerSave(),
+                "locationAccess" to when {
+                    TrackingController.hasLocationPermission(context, needBackground = true) -> "always"
+                    TrackingController.hasLocationPermission(context, needBackground = false) -> "while-using"
+                    else -> "off"
+                },
             )
         }
 
@@ -124,6 +131,12 @@ class WaybiTrackingModule : Module() {
         }
 
         // For the test screen's demand runs until viewers send real demand windows (#1603).
+        // Waybi came to the front (src/tracking/useResumeOnOpen.ts): the service may be gone with the process kept.
+        AsyncFunction("resume") {
+            TrackingController.counters.add("resumes.open")
+            TrackingController.resumeIfTracking(context, opened = true)
+        }
+
         AsyncFunction("setDemand") { untilMs: Double ->
             TrackingController.init(context)
             TrackingController.send(Event.Demand(TrackingController.now(), untilMs.toLong()))
