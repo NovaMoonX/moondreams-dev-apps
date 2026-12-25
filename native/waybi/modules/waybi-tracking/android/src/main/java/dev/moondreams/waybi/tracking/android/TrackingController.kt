@@ -160,7 +160,9 @@ internal object TrackingController {
         if (state.mode == Mode.STOPPED) return
         // A refused start still restores: with no service the profile it sets goes to the fallback request, so the
         // fresh spot after a gap is still asked for.
-        if (service == null) startService(needBackground = true)
+        // A service Android left running but out of the foreground is asked back in; with no service, one is started.
+        val running = service
+        if (running == null) startService(needBackground = true) else running.ensureForeground()
         restoreState(opened)
     }
 

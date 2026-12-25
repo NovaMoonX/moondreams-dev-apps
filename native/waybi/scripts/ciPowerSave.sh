@@ -170,5 +170,25 @@ if [ "$self" = no ]; then
 fi
 adb exec-out screencap -p > "$OUT/power-save-02-after.png" 2>/dev/null || true
 counters "end"
+in_foreground() { timeout 20 adb shell dumpsys activity services "$PKG/.tracking.android.TrackingService" < /dev/null 2>/dev/null | grep -q "isForeground=true"; }
+in_foreground || fail "Waybi opened after power saving: the tracking service isn't in the foreground (no tracking notification)."
+
+# 5. Unrestricted battery, with the service left running (Nova's Mac, Dec 24): Android limits Waybi in the background
+# and takes the service out of the foreground without ending it; opening Waybi must bring it back.
+timeout 15 adb shell dumpsys deviceidle whitelist +$PKG < /dev/null > /dev/null 2>&1 || true
+adb shell input keyevent KEYCODE_HOME < /dev/null
+adb shell dumpsys battery unplug < /dev/null
+adb shell settings put global low_power 1 < /dev/null
+adb shell cmd appops set $PKG RUN_ANY_IN_BACKGROUND ignore < /dev/null
+feed_for 60
+note "Unrestricted, service left running, background limited: in the foreground now: $(in_foreground && echo yes || echo no)."
+restore_phone
+adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 < /dev/null > /dev/null 2>&1
+back=no
+for _ in $(seq 1 10); do sleep 2; if in_foreground; then back=yes; break; fi; done
+timeout 15 adb shell dumpsys deviceidle whitelist -$PKG < /dev/null > /dev/null 2>&1 || true
+counters "unrestricted"
+[ "$back" = yes ] || fail "Unrestricted: opening Waybi didn't bring the tracking service back into the foreground within 20 seconds."
+note "Unrestricted: opening Waybi brought the tracking service back into the foreground."
 restore_phone
 note "Tracking after power saving: passed."
