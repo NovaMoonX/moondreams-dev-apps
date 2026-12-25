@@ -35,9 +35,23 @@ enum class Presence { INSIDE, OUTSIDE }
 @Serializable
 enum class VisitKind { ARRIVE, LEAVE }
 
-/** A crossing being confirmed: since when, and what backs it so far. */
+/**
+ * A crossing being confirmed: since when, and what backs it so far. For arriving, [slowSinceMs] is when the phone
+ * started moving at walking pace or less inside (null while it moves faster); for leaving, [lastOutM] is how far out
+ * the newest fix was and [away] counts fixes that were farther out than the one before.
+ */
 @Serializable
-data class Crossing(val kind: VisitKind, val sinceMs: Long, val fixes: Int = 0, val fence: Boolean = false)
+data class Crossing(
+    val kind: VisitKind,
+    val sinceMs: Long,
+    val fixes: Int = 0,
+    val fence: Boolean = false,
+    val slowSinceMs: Long? = null,
+    /** The phone had already been moving at walking pace for a minute when it slowed inside: it came on foot. */
+    val onFoot: Boolean = false,
+    val lastOutM: Double? = null,
+    val away: Int = 0,
+)
 
 @Serializable
 data class PlaceStatus(
@@ -62,6 +76,12 @@ data class PlacesState(
     val ring: Ring? = null,
     val lastFix: Point? = null,
     val wakeAtMs: Long? = null,
+    /** The newest fix as it came, for a speed when a fix carries none. */
+    val prevFix: Point? = null,
+    /** When a fix last showed driving speed: an arrival straight from driving waits for the car to stay stopped. */
+    val lastDriveMs: Long? = null,
+    /** Since when every fix with a speed has been at walking pace or less; null after a faster one. */
+    val slowRunSinceMs: Long? = null,
 )
 
 /** One visit, recorded once. */
@@ -107,11 +127,42 @@ object PlaceWatch {
     const val ANDROID_LIMIT = 100
     const val IOS_LIMIT = 20
 
-    /** How long a phone stays in before it counts as arrived; a drive past is shorter. */
-    const val ARRIVE_AFTER_MS = 2 * 60_000L
+    /*
+     * No fixed wait (owner, Dec 25: "These should be immediate"). Arriving counts at once on foot: the first fix inside
+     * at walking pace or less, with no driving in the minute before. Straight from driving, the car has to stay
+     * stopped (no fix faster than walking pace) for [STOP_MS], or [STOP_BIG_MS] in a big place, so a red light or a
+     * traffic jam inside the circle isn't an arrival. Leaving counts once two fixes outside show the phone moving
+     * away, or the phone's own exit and a fix outside agree. With no speed to go on, the stop waits apply.
+     */
 
-    /** How long a phone stays out before it counts as left; a walk to the mailbox at the edge is shorter. */
-    const val LEAVE_AFTER_MS = 3 * 60_000L
+    /** Faster than this (about 5.6 mph) is driving or cycling, not walking. */
+    const val WALK_MAX_MPS = 2.5
+
+    /** No driving fix in this long before the phone slowed: it came on foot. */
+    const val ON_FOOT_MS = 60_000L
+
+    /** How long a car stays stopped inside a place before it counts as arrived. */
+    const val STOP_MS = 60_000L
+
+    /** The same in a big place, where a traffic jam inside the circle is likelier. */
+    const val STOP_BIG_MS = 3 * 60_000L
+
+    /** From this size up a place is big. */
+    const val BIG_PLACE_M = 250.0
+
+    /** Two fixes outside with no clear movement away still count as left after this long. */
+    const val LEAVE_HOLD_MS = 2 * 60_000L
+
+    /** A fix farther out than the one before by more than this (and its accuracy) shows the phone moving away. */
+    const val AWAY_STEP_M = 10.0
+
+    /** A speed is worked out from two fixes only when they are this close in time. */
+    const val SPEED_FROM_FIXES_MIN_MS = 5_000L
+    const val SPEED_FROM_FIXES_MAX_MS = 2 * 60_000L
+
+    /** The newest fix is kept again for speeds only after it moved this far or this long. */
+    const val PREV_FIX_M = 10.0
+    const val PREV_FIX_MS = 30_000L
 
     /** A crossing nothing has backed up after this long is dropped. */
     const val CROSSING_GIVES_UP_MS = 30 * 60_000L
@@ -192,13 +243,34 @@ object PlaceWatch {
         }
     }
 
+    /** The fix's own speed, or one worked out from the fix before it when they are close in time; null when unknown. */
+    private fun speedOf(prev: Point?, p: Point): Double? {
+        p.speedMps?.let { return it }
+        if (prev == null) return null
+        val dt = p.atMs - prev.atMs
+        if (dt < SPEED_FROM_FIXES_MIN_MS || dt > SPEED_FROM_FIXES_MAX_MS) return null
+        return distanceM(prev, p) / (dt / 1000.0)
+    }
+
     private fun fix(state: PlacesState, p: Point): PlacesState {
         if (p.accuracyM > MAX_ACCURACY_M) return state
+        val prev = state.prevFix
+        val speed = if (prev != null && p.atMs <= prev.atMs) null else speedOf(prev, p)
+        val fast = speed != null && speed > WALK_MAX_MPS
+        val lastDrive = if (fast) maxOf(p.atMs, state.lastDriveMs ?: 0) else state.lastDriveMs
+        val slowRun = when {
+            fast -> null
+            speed != null -> state.slowRunSinceMs ?: p.atMs
+            else -> state.slowRunSinceMs
+        }
+        // On foot: never seen driving, or seen at walking pace for a minute since.
+        val onFoot = lastDrive == null || (slowRun != null && slowRun <= p.atMs - ON_FOOT_MS)
         val status = state.places.associate { place ->
             val st = state.status[place.id] ?: PlaceStatus()
             val side = side(place, p)
-            place.id to if (side == null) st else evidence(st, side, p.atMs, fromFence = false)
+            place.id to if (side == null) st else evidence(st, side, p.atMs, fromFence = false, move = Move(speed, distanceM(p, Point(0, place.lat, place.lon, 0.0)), p.accuracyM, onFoot))
         }
+        val keepPrev = prev == null || p.atMs - prev.atMs >= PREV_FIX_MS || (p.atMs > prev.atMs && distanceM(prev, p) >= PREV_FIX_M)
         val last = state.lastFix
         val newest = when {
             last == null -> p
@@ -206,8 +278,17 @@ object PlaceWatch {
             distanceM(last, p) < REFIX_M && p.atMs - last.atMs < REFIX_MS -> last
             else -> p
         }
-        return state.copy(status = status, lastFix = newest)
+        return state.copy(
+            status = status,
+            lastFix = newest,
+            prevFix = if (keepPrev) p else prev,
+            lastDriveMs = lastDrive,
+            slowRunSinceMs = slowRun,
+        )
     }
+
+    /** What a fix says about moving: its speed (null when unknown), how far it is from the place's centre, and how sure. */
+    private data class Move(val speedMps: Double?, val fromCentreM: Double, val accuracyM: Double, val onFoot: Boolean)
 
     private fun fence(state: PlacesState, e: PlaceEvent.Fence): PlacesState {
         if (state.places.none { it.id == e.placeId }) return state
@@ -217,7 +298,7 @@ object PlaceWatch {
     }
 
     /** One piece of evidence about one place. Evidence older than what is already known changes nothing. */
-    private fun evidence(st: PlaceStatus, side: Side, atMs: Long, fromFence: Boolean): PlaceStatus {
+    private fun evidence(st: PlaceStatus, side: Side, atMs: Long, fromFence: Boolean, move: Move? = null): PlaceStatus {
         if (st.lastEvidenceMs != null && atMs < st.lastEvidenceMs) return st
         val seen = st.copy(lastEvidenceMs = atMs)
         val matches = (side == Side.IN && st.presence == Presence.INSIDE) || (side == Side.OUT && st.presence == Presence.OUTSIDE)
@@ -234,10 +315,43 @@ object PlaceWatch {
             return seen.copy(presence = if (side == Side.IN) Presence.INSIDE else Presence.OUTSIDE, crossing = null)
         }
         val c = st.crossing?.takeIf { it.kind == kind } ?: Crossing(kind, atMs)
-        return seen.copy(crossing = if (fromFence) c.copy(fence = true) else c.copy(fixes = c.fixes + 1))
+        if (fromFence || move == null) return seen.copy(crossing = c.copy(fence = c.fence || fromFence))
+        val moved = when (kind) {
+            VisitKind.ARRIVE -> when {
+                move.speedMps == null -> c
+                move.speedMps > WALK_MAX_MPS -> c.copy(slowSinceMs = null)
+                c.slowSinceMs != null -> c
+                else -> c.copy(slowSinceMs = atMs, onFoot = move.onFoot)
+            }
+            VisitKind.LEAVE -> {
+                val step = c.lastOutM?.let { move.fromCentreM - it }
+                val away = if (step != null && step > maxOf(AWAY_STEP_M, move.accuracyM)) c.away + 1 else c.away
+                c.copy(lastOutM = move.fromCentreM, away = away)
+            }
+        }
+        return seen.copy(crossing = moved.copy(fixes = moved.fixes + 1))
     }
 
-    private fun waitFor(kind: VisitKind) = if (kind == VisitKind.ARRIVE) ARRIVE_AFTER_MS else LEAVE_AFTER_MS
+    private fun stopFor(place: WatchedPlace) = if (place.radiusM >= BIG_PLACE_M) STOP_BIG_MS else STOP_MS
+
+    /** When a crossing counts as a visit, or null while nothing backs it enough yet. */
+    private fun dueAt(c: Crossing, place: WatchedPlace, lastDriveMs: Long?): Long? = when (c.kind) {
+        VisitKind.ARRIVE -> {
+            val slow = c.slowSinceMs
+            when {
+                slow != null && c.onFoot -> slow
+                slow != null -> slow + stopFor(place)
+                // No speed to go on (a geofence and one fix, or fixes far apart): the stop wait from the first sign.
+                backed(c) && (lastDriveMs == null || lastDriveMs < c.sinceMs) -> c.sinceMs + stopFor(place)
+                else -> null
+            }
+        }
+        VisitKind.LEAVE -> when {
+            (c.fence && c.fixes >= 1) || (c.fixes >= 2 && c.away >= 1) -> c.sinceMs
+            c.fixes >= 2 -> c.sinceMs + LEAVE_HOLD_MS
+            else -> null
+        }
+    }
 
     /** A fix and something else (another fix or the geofence) both back it. */
     private fun backed(c: Crossing) = c.fixes >= 2 || (c.fixes >= 1 && c.fence)
@@ -245,9 +359,10 @@ object PlaceWatch {
     private fun confirm(state: PlacesState, now: Long, commands: MutableList<PlaceCommand>): PlacesState {
         val status = state.status.mapValues { (id, st) ->
             val c = st.crossing ?: return@mapValues st
+            val place = state.places.first { it.id == id }
+            val due = dueAt(c, place, state.lastDriveMs)
             when {
-                now >= c.sinceMs + waitFor(c.kind) && backed(c) -> {
-                    val place = state.places.first { it.id == id }
+                due != null && now >= due -> {
                     commands += PlaceCommand.RecordVisit(Visit(id, c.kind, c.sinceMs, place.reportTo))
                     st.copy(presence = if (c.kind == VisitKind.ARRIVE) Presence.INSIDE else Presence.OUTSIDE, crossing = null)
                 }
@@ -258,8 +373,10 @@ object PlaceWatch {
         return state.copy(status = status)
     }
 
-    private fun nextWake(s: PlacesState): Long? = s.status.values.mapNotNull { st ->
-        st.crossing?.let { c -> if (backed(c)) c.sinceMs + waitFor(c.kind) else c.sinceMs + CROSSING_GIVES_UP_MS }
+    private fun nextWake(s: PlacesState): Long? = s.status.mapNotNull { (id, st) ->
+        val c = st.crossing ?: return@mapNotNull null
+        val place = s.places.firstOrNull { it.id == id } ?: return@mapNotNull null
+        dueAt(c, place, s.lastDriveMs) ?: (c.sinceMs + CROSSING_GIVES_UP_MS)
     }.minOrNull()
 
     private fun edge(place: WatchedPlace, from: Point) =
