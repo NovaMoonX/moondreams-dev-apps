@@ -1,7 +1,7 @@
 import { Button, Screen } from '@moondreams/native-ui';
 import { BatteryMedium, Bell, CirclePause, Eye, MapPin, ToggleRight, UserCheck, type LucideIcon } from 'lucide-react-native';
 import type { ReactNode } from 'react';
-import { Text, View } from 'react-native';
+import { Text, useWindowDimensions, View } from 'react-native';
 import { useCSSVariable } from 'uniwind';
 
 import { getTrackingStatus, isTrackingAvailable } from '../../modules/waybi-tracking';
@@ -58,10 +58,17 @@ type Props = {
   below?: ReactNode;
 };
 
+// Below this window height (most phones; a OnePlus 12 is about 905 tall), Pip's disc and the top space shrink so the
+// whole card of lines shows above the buttons without scrolling (#1902: the longer location reason pushed it under).
+const COMPACT_HEIGHT = 960;
+
 export function AskScreen({ title, body, lines, primary, onNotNow, extra, top = 'location', below }: Props) {
+  const compact = useWindowDimensions().height < COMPACT_HEIGHT;
   return (
     <Screen
-      className={top === 'location' ? 'gap-[22px] px-6 pt-12' : 'gap-5 px-6 pt-7'}
+      className={
+        top === 'location' ? (compact ? 'gap-4 px-6 pt-6' : 'gap-[22px] px-6 pt-12') : 'gap-5 px-6 pt-7'
+      }
       footer={
         <View className='gap-2'>
           <Button size='full' loading={primary.loading} onPress={primary.onPress}>
@@ -75,8 +82,10 @@ export function AskScreen({ title, body, lines, primary, onNotNow, extra, top = 
         </View>
       }
     >
-      <View className='bg-secondary size-[180px] items-center justify-center self-center rounded-full'>
-        <Pip size={140} />
+      <View
+        className={`bg-secondary items-center justify-center self-center rounded-full ${compact ? 'size-[120px]' : 'size-[180px]'}`}
+      >
+        <Pip size={compact ? 94 : 140} />
       </View>
       {extra}
       <View className='gap-2.5'>
