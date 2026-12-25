@@ -3,17 +3,16 @@ import { useEffect, useState } from 'react';
 import { useAuth } from '@/hooks/useAuth';
 import { openRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
 import { startChangesListener } from '@apps/runway/store/listeners/changeListeners';
+import type { OpenChange } from '@apps/runway/types';
 
-type RecapPlanChange = { createdAt: number; summary: string | null };
-
-const NONE: RecapPlanChange[] = [];
+const NONE: OpenChange[] = [];
 
 /** The plan changes made after `since`, for saying why a figure moved; null while they are read, empty when there is nothing to compare with or the read fails. */
 export function useRecapChanges(since: number | null) {
   const uid = useAuth().user?.uid ?? null;
   const [read, setRead] = useState<{
     since: number;
-    changes: RecapPlanChange[];
+    changes: OpenChange[];
   } | null>(null);
 
   useEffect(() => {
@@ -31,17 +30,7 @@ export function useRecapChanges(since: number | null) {
           uid,
           encryption,
           { from: since, to: Number.MAX_SAFE_INTEGER, itemId: null },
-          (changes) =>
-            setRead({
-              since,
-              // A payment's mark is already told by the bill it paid.
-              changes: changes
-                .filter((change) => !change.move?.bill)
-                .map(({ createdAt, summary, isUnreadable }) => ({
-                  createdAt,
-                  summary: isUnreadable ? null : summary,
-                })),
-            }),
+          (changes) => setRead({ since, changes }),
           fail,
         );
       })

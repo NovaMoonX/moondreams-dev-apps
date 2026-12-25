@@ -11,7 +11,8 @@ import {
   pickSnapshot,
   toRecapCards,
 } from '@apps/runway/recap/buildRecap';
-import { dayInZone, toDayKey } from '@apps/runway/engine/dates';
+import { toRecapPlanChanges } from '@apps/runway/recap/planChanges';
+import { dayInZone, todayAsUtcDate, toDayKey } from '@apps/runway/engine/dates';
 import { getLateBills } from '@apps/runway/utils/lookaheadText';
 import type { RecapCard, RecapPurchase } from '@apps/runway/recap/types';
 
@@ -34,6 +35,8 @@ export function useRecapInput() {
     (state) => state.runway.isBillRemindersLoaded && state.runway.isLinksLoaded,
   );
   const days = useAppSelector((state) => state.runway.days);
+  const versions = useAppSelector((state) => state.runway.versions);
+  const items = useAppSelector((state) => state.runway.items);
   const before = pickSnapshot(plan?.recapSnapshots ?? [], dayInZone(now, null));
   const planChanges = useRecapChanges(
     plan?.recapOffAt === null ? (before?.takenAt ?? null) : null,
@@ -126,7 +129,12 @@ export function useRecapInput() {
     figures: recapFigures,
     snapshots: plan?.recapSnapshots ?? [],
     purchases,
-    planChanges: planChanges ?? [],
+    planChanges: toRecapPlanChanges(
+      planChanges ?? [],
+      versions,
+      items,
+      todayAsUtcDate(now),
+    ),
     pays: days
       .filter((day) => day.status === 'confirmed')
       .map((day) => ({

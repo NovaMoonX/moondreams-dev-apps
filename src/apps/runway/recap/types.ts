@@ -56,6 +56,22 @@ export interface RecapPurchase {
   isPay: boolean;
 }
 
+/** A plan change that moved money; `cents` is signed for a resize, and 0 where no amount says it. */
+export interface RecapPlanChange {
+  createdAt: number;
+  effect:
+    | 'added'
+    | 'removed'
+    | 'paused'
+    | 'resumed'
+    | 'resized'
+    | 'setAside'
+    | 'takenBack';
+  name: string;
+  isUp: boolean;
+  cents: Cents;
+}
+
 export interface RecapInput {
   now: number;
   /** The person's time zone; null reads the device's. */
@@ -64,7 +80,7 @@ export interface RecapInput {
   figures: RecapFigures;
   snapshots: readonly RecapSnapshot[];
   purchases: readonly RecapPurchase[];
-  planChanges: readonly { createdAt: number; summary: string | null }[];
+  planChanges: readonly RecapPlanChange[];
   pays: readonly { dayKey: string; on: DateOnly; confirmedAt: number }[];
   /** Purchases and paid bills are read from this day on, so an older comparison would undercount them. */
   loadedFrom: DateOnly | null;

@@ -8,6 +8,8 @@ import {
   toRecapCards,
   toRecapDay,
 } from '../../src/apps/runway/recap/buildRecap.ts';
+import { toRecapPlanChanges } from '../../src/apps/runway/recap/planChanges.ts';
+import type { OpenChange, OpenVersion } from '../../src/apps/runway/types.ts';
 import type { HomeCard } from '../../src/apps/runway/utils/homeCards.ts';
 import type {
   Recap,
@@ -176,7 +178,7 @@ const spent = {
 };
 const afterSpend = recap(spent);
 assert.deepEqual(says(afterSpend.changed), [
-  'Free to Spend went down | 2 purchases, the largest at Safeway',
+  'Free to Spend went down | 1 purchase at Safeway and 1 more',
   'Dining out went $12.00 over.',
 ]);
 assert.deepEqual(afterSpend.changed[0].action, { door: 'spend' });
@@ -249,7 +251,8 @@ assert.equal(since.changed.length, 2);
 const weeks: RecapSnapshot = { ...YESTERDAY, on: utc(12, 1) };
 const back = recap({ ...spent, snapshots: [weeks] });
 assert.equal(flat(back.since ?? ''), 'Since Dec 1st');
-assert.equal(back.changed.length, 2);
+// After a long gap no reason is given, so the purchases keep their own line.
+assert.equal(back.changed.length, 1);
 // With nothing changed there is nothing for the day to head.
 assert.equal(recap({ snapshots: [weeks] }).since, null);
 assert.equal(recap().since, null);
@@ -470,17 +473,90 @@ assert.equal(healthy.quiet, quiet.quiet);
 // Why Free to Spend moved: said when the app knows, silent when it doesn't, never the tile's figure.
 const up = { ...BEFORE, freeCents: BEFORE.freeCents! + 5471 };
 assert.deepEqual(recap({ figures: up }).changed, []);
-const changedPlan = recap({
-  figures: up,
-  planChanges: [
-    { createdAt: NOW - 1000, summary: 'Groceries changed.' },
-    { createdAt: NOW - 3 * DAY, summary: 'Before the comparison.' },
-  ],
+const version = (
+  id: string,
+  changeId: string,
+  createdAt: number,
+  payload: Record<string, unknown>,
+) =>
+  ({
+    id,
+    itemId: 'rent',
+    kind: 'bill',
+    createdAt,
+    effectiveFrom: utc(11, 1),
+    effectiveUntil: null,
+    changeId,
+    payload,
+  }) as unknown as OpenVersion;
+const entry = (id: string, createdAt: number) =>
+  ({
+    id,
+    kind: 'planChange',
+    createdAt,
+    effectiveFrom: utc(11, 1),
+    itemIds: ['rent'],
+    summary: id,
+    note: null,
+    move: null,
+    isUnreadable: false,
+  }) as OpenChange;
+const rent = (name: string, highCents: number) => ({
+  name,
+  emoji: null,
+  priority: 'must',
+  amount: { lowCents: highCents, highCents },
 });
+// A rename beside a real change: only the change that moved money is a cause.
+const read = toRecapPlanChanges(
+  [entry('resize', NOW - 2000), entry('rename', NOW - 1000)],
+  [
+    version('v1', 'first', NOW - 5 * DAY, rent('Rent', 100000)),
+    version('v2', 'resize', NOW - 2000, rent('Rent', 96000)),
+    version('v3', 'rename', NOW - 1000, rent('Home rent', 96000)),
+  ],
+  [{ id: 'rent' }],
+  utc(12, 22),
+);
+assert.equal(read.length, 1);
+const changedPlan = recap({ figures: up, planChanges: read });
 assert.deepEqual(says(changedPlan.changed), [
-  'Free to Spend went up | Groceries changed',
+  'Free to Spend went up | Rent went down $40.00',
 ]);
 assert.deepEqual(changedPlan.changed[0].action, { door: 'history' });
+const moved = (name: string, cents: number) => ({
+  createdAt: NOW - 1000,
+  effect: 'resized' as const,
+  name,
+  isUp: true,
+  cents: -cents,
+});
+assert.deepEqual(
+  says(
+    recap({
+      figures: up,
+      planChanges: [moved('Gym', 500), moved('Rent', 4000), moved('Web', 900)],
+    }).changed,
+  ),
+  ['Free to Spend went up | Rent went down $40.00 and 2 more'],
+);
+assert.deepEqual(
+  recap({
+    figures: up,
+    planChanges: Array.from({ length: 56 }, (_, n) =>
+      moved(`Item ${n}`, n + 1),
+    ),
+  }).changed,
+  [],
+);
+assert.deepEqual(
+  recap({
+    figures: up,
+    snapshots: [{ ...YESTERDAY, on: utc(12, 18) }],
+    planChanges: [moved('Rent', 4000)],
+  }).changed,
+  [],
+);
 const paydayIn = recap({
   figures: up,
   pays: [{ dayKey: 'p_1', on: utc(12, 21), confirmedAt: NOW - 1000 }],
@@ -492,7 +568,7 @@ assert.deepEqual(paydayIn.changed[0].action, { door: 'day', dayKey: 'p_1' });
 const bothWays = recap({
   figures: up,
   pays: [{ dayKey: 'p_1', on: utc(12, 21), confirmedAt: NOW - 1000 }],
-  planChanges: [{ createdAt: NOW - 1000, summary: 'Groceries changed.' }],
+  planChanges: [moved('Rent', 4000)],
 });
 assert.deepEqual(bothWays.changed[0].action, { door: 'history' });
 // The one account holds everything, so its own line would only repeat the tile.

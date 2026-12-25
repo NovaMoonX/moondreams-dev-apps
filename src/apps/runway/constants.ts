@@ -8204,15 +8204,22 @@ export const RECAP_WORDS = {
   freeWent: (isUp: boolean) => `Free to Spend went ${isUp ? 'up' : 'down'}`,
   moneyCame: 'Money came in',
   payCame: (date: string) => `Your ${date} pay came in`,
-  paysCame: (count: number) => `${count} pays came in`,
-  charged: (count: number, largest: string) =>
-    count === 1
-      ? `1 purchase at ${largest}`
-      : `${count} purchases, the largest at ${largest}`,
+  charged: (name: string) => `1 purchase at ${name}`,
   billsPaid: (names: string, count: number) =>
     `${names} ${count === 1 ? 'was' : 'were'} paid`,
-  planChanged: 'Your plan changed',
-  planChanges: (count: number) => `${count} changes to your plan`,
+  andOthers: (biggest: string, count: number) => `${biggest} and ${count} more`,
+  planChange: {
+    added: (name: string) => `Added ${name}`,
+    removed: (name: string) => `${name} was removed`,
+    paused: (name: string) => `${name} was paused`,
+    resumed: (name: string) => `${name} started again`,
+    resized: (name: string, amount: string | null, isMore: boolean) =>
+      `${name} went ${isMore ? 'up' : 'down'}${amount ? ` ${amount}` : ''}`,
+    setAside: (name: string, amount: string | null) =>
+      `${amount ?? 'Money'} set aside for ${name}`,
+    takenBack: (name: string, amount: string | null) =>
+      `${amount ?? 'Money'} back from ${name}`,
+  },
   sinceYesterday: 'Since yesterday',
   start: 'Start the day',
   turnOff: 'Turn off morning recaps',
