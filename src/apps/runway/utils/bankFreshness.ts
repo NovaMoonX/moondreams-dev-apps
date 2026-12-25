@@ -1,8 +1,8 @@
-import { formatTimeAgo } from '@/utils/formatUtils';
+import { formatDateOrdinalUTC, formatTimeAgo } from '@/utils/formatUtils';
 import { formatCentsShort } from '@/utils/moneyUtils';
 import { ACCOUNT_WORDS, FRESH_DOT_MS } from '@apps/runway/constants';
 import { getPendingCents } from '@apps/runway/engine/accounts';
-import type { OpenAccountBalance } from '@apps/runway/types';
+import type { OpenAccount, OpenAccountBalance } from '@apps/runway/types';
 
 const HOUR_MS = 3_600_000;
 
@@ -38,4 +38,25 @@ export function describeBankFacts(
       : null,
   ].filter((part): part is string => part !== null);
   return { text: parts.join(' · '), isFresh: updated?.isFresh ?? false };
+}
+
+/** What an account's row says of how old its balance is, with the bank's dot; text is null when there is nothing to say. */
+export function getAccountFreshness(
+  account: Pick<OpenAccount, 'balanceOn'>,
+  bank: Parameters<typeof describeBankFacts>[0] | null,
+  isNotShared: boolean,
+  now: number,
+) {
+  const facts =
+    bank === null ? null : describeBankFacts(bank, now, isNotShared);
+  const describeDate = () => {
+    if (account.balanceOn === null || isNotShared) return null;
+    const words =
+      bank === null ? ACCOUNT_WORDS.balanceOn : ACCOUNT_WORDS.bankBalanceOn;
+    return words(formatDateOrdinalUTC(account.balanceOn));
+  };
+  return {
+    text: facts?.text || describeDate(),
+    isFresh: facts?.isFresh ?? false,
+  };
 }

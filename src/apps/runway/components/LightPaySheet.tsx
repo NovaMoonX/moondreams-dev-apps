@@ -68,6 +68,7 @@ import {
 import {
   getRoom,
   getTotal,
+  isLightWant,
   takeForPicks,
   takeWantsThen,
   type Amounts,
@@ -205,11 +206,7 @@ function LightPaySheet({
         hasCents: line.cents,
         floor: 0,
         suggestedCents: 0,
-        isWant:
-          line.tier === 'want' &&
-          !billLineIds.has(line.lineId) &&
-          !goalIds.has(line.itemId) &&
-          !protectedIds.has(line.lineId),
+        isWant: isLightWant(line, { billLineIds, goalIds, protectedIds }),
         rank: getRank(line, protectedIds.has(line.lineId)),
         isEssential:
           billLineIds.has(line.lineId) ||

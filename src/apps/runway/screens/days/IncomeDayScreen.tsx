@@ -871,7 +871,7 @@ function IncomeDayScreen({ dayKey, onClose }: IncomeDayScreenProps) {
         onClose={onClose}
         headerAction={
           <div className='flex shrink-0 items-center gap-3'>
-            <AskButton screen='days' isPayday isFaceOnly />
+            <AskButton screen='days' dayKey={dayKey} isFaceOnly />
             <ValuesEyeButton />
           </div>
         }

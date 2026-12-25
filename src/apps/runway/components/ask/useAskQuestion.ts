@@ -5,6 +5,7 @@ import type { OnDeviceText } from '@/hooks/useOnDeviceText';
 import { generateUuid } from '@/utils/idUtils';
 import {
   buildRoutePrompt,
+  readParams,
   readRoute,
   routeQuestion,
 } from '@apps/runway/ask/route';
@@ -71,13 +72,17 @@ export function useAskQuestion(
     };
   }, []);
 
-  const findRoute = async (question: string, topicId: string | null) => {
+  const findRoute = async (
+    question: string,
+    topicId: string | null,
+    itemId: string | null,
+  ) => {
     const none = { routePrompt: null, routeReply: null };
     if (topicId !== null) {
       return {
         ...none,
         topicId,
-        params: NO_PARAMS,
+        params: { ...NO_PARAMS, itemId },
         score: null,
         routedBy: 'suggestion' as const,
       };
@@ -97,6 +102,7 @@ export function useAskQuestion(
     const routed = readRoute(reply, facts);
     return {
       ...nothing,
+      params: readParams(question, facts).params,
       topicId: routed,
       routedBy: routed === null ? nothing.routedBy : ('model' as const),
       routePrompt: `${request.system}\n\n${request.prompt}`,
@@ -104,8 +110,12 @@ export function useAskQuestion(
     };
   };
 
-  const answerQuestion = async (question: string, topicId: string | null) => {
-    const route = await findRoute(question, topicId);
+  const answerQuestion = async (
+    question: string,
+    topicId: string | null,
+    itemId: string | null,
+  ) => {
+    const route = await findRoute(question, topicId, itemId);
     const topic = ASK_TOPICS.find((entry) => entry.id === route.topicId);
     const answer = topic?.answer(facts, route.params) ?? null;
     const base = {
@@ -123,8 +133,11 @@ export function useAskQuestion(
       isModel: false,
       reason: model.isReady ? 'nothing to word' : 'no model on this device',
     };
-    if (!topic || !answer) return { trace: prepared, answer: null };
-    if (!model.isReady) return { trace: prepared, answer };
+    if (!topic || !answer)
+      return { trace: prepared, answer: null, isTelling: false };
+    const isTelling = topic.isTelling && answer.missing === null;
+    if (!model.isReady || answer.choices.length > 0)
+      return { trace: prepared, answer, isTelling };
     const request = buildAnswerPrompt(
       topic,
       answer,
@@ -145,15 +158,20 @@ export function useAskQuestion(
         reason: accepted.reason,
       },
       answer: { ...answer, text: accepted.text },
+      isTelling,
     };
   };
 
-  const ask = async (question: string, topicId: string | null = null) => {
+  const ask = async (
+    question: string,
+    topicId: string | null = null,
+    itemId: string | null = null,
+  ) => {
     if (isBusy) return;
     setIsBusy(true);
     const slow = window.setTimeout(() => setIsSlow(true), SLOW_MS);
     try {
-      const result = await answerQuestion(question, topicId);
+      const result = await answerQuestion(question, topicId, itemId);
       if (isGone.current) return;
       setPairs(
         keepAskPair(uid, {
@@ -162,6 +180,8 @@ export function useAskQuestion(
           question,
           answer: result.answer?.text ?? null,
           door: result.answer?.door ?? null,
+          isTelling: result.isTelling,
+          choices: result.answer?.choices ?? [],
         }),
       );
       setTrace(result.trace);

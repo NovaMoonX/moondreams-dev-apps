@@ -99,6 +99,7 @@ import {
 } from '@apps/runway/store/selectors/runwaySelectors';
 import type { GoalSealed } from '@apps/runway/types';
 import {
+  countNeedsHome,
   buildHomeCards,
   withClosedCards,
   withoutClosedCards,
@@ -449,11 +450,7 @@ export function useHomeCards() {
     ),
     emailConfirm: getEmailConfirm(),
     overdueEmails: overdueEmails.length,
-    toPlace:
-      needsHome.moves.length +
-      needsHome.moneyIn.length +
-      needsHome.maybeTwice.length +
-      needsHome.charges.length,
+    toPlace: countNeedsHome(needsHome),
     placeable: needsHome.maybeTwice.length + needsHome.charges.length,
     purchasesSince: purchases.filter(
       (purchase) =>

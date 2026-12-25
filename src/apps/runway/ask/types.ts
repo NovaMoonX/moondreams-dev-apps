@@ -43,6 +43,7 @@ export interface AskBill {
   lowCents: Cents;
   highCents: Cents;
   setAsideCents: Cents;
+  isSetAsideInFull: boolean;
   shortCents: Cents;
   isCoveredByFree: boolean;
   isAutopay: boolean;
@@ -79,6 +80,25 @@ export interface AskCard {
   isPastDue: boolean;
 }
 
+/** What one coming income day holds, for questions asked from it. */
+export interface AskDay {
+  on: DateOnly;
+  covers: { name: string; cents: Cents }[];
+  /** The bills this pay funds only part of, soonest due first. */
+  parts: {
+    itemId: string;
+    name: string;
+    cents: Cents;
+    demandCents: Cents;
+    totalCents: Cents;
+    setAsideCents: Cents;
+    shortCents: Cents;
+    dueOn: DateOnly;
+  }[];
+  /** The Wants a light pay would take from, the first to give first. */
+  wants: string[];
+}
+
 export interface AskProblem {
   name: string;
   shortCents: Cents;
@@ -107,6 +127,8 @@ export interface AskFacts {
   /** Bills counting on Free to Spend, so none of it is called wholly spare. */
   drawnNames: string[];
   needsHomeCount: number;
+  /** Set only when Ask was opened from a payday. */
+  day: AskDay | null;
 }
 
 export type AskItemKind = 'bill' | 'envelope' | 'goal' | 'card' | 'account';
@@ -118,6 +140,10 @@ export interface AskParams {
   amountCents: Cents | null;
   itemId: string | null;
   word: AskWord | null;
+  /** An amount was written that can't be read for certain. */
+  isAmountUnclear: boolean;
+  /** Something was named that is not exactly one of the person's items. */
+  isNameUnclear: boolean;
 }
 
 export interface AskAnswer {
@@ -125,6 +151,8 @@ export interface AskAnswer {
   figures: string[];
   door: AskDoor | null;
   missing: string | null;
+  /** The items to pick from when the question could mean several. */
+  choices: { itemId: string; label: string }[];
 }
 
 export interface AskTopic {
@@ -132,6 +160,10 @@ export interface AskTopic {
   screens: readonly AskScreen[];
   levels: readonly Level[];
   question: string;
+  /** The suggestion's words when they name something of the person's. */
+  phrase?: (facts: AskFacts) => string;
+  /** Its words say how things stand whatever figure they show, so hidden amounts hide the whole answer. */
+  isTelling: boolean;
   /** How pressing it is to suggest now; 0 leaves it out. */
   urgency: (facts: AskFacts) => number;
   answer: (facts: AskFacts, params: AskParams) => AskAnswer | null;

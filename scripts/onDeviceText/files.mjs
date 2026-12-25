@@ -43,17 +43,22 @@ const commands = {
   field: ([manifest, id, key]) =>
     console.log(findVersion(readManifest(manifest), id)[key]),
 
-  // Prints "path<TAB>size" for what the browser loads: the settings and tokenizer files and the one ONNX build.
+  // Prints "path<TAB>size" for what is hosted: the settings and tokenizer files, the licence and the one ONNX build.
   list: ([tree, dtype]) => {
     const model = new RegExp(`^onnx/model_${dtype}\\.onnx(_data(_\\d+)?)?$`);
     const wanted = readManifest(tree).filter(
       (entry) =>
         entry.type === 'file' &&
         (model.test(entry.path) ||
-          /^[^/]+\.(json|jinja|txt)$/.test(entry.path)),
+          /^[^/]+\.(json|jinja|txt)$/.test(entry.path) ||
+          entry.path === 'LICENSE'),
     );
     if (!wanted.some((entry) => entry.path === `onnx/model_${dtype}.onnx`)) {
       throw new Error(`The repository has no onnx/model_${dtype}.onnx`);
+    }
+    // The licence has to travel with the files it covers.
+    if (!wanted.some((entry) => entry.path === 'LICENSE')) {
+      throw new Error('The repository has no LICENSE');
     }
     wanted.forEach((entry) => console.log(`${entry.path}\t${entry.size}`));
   },

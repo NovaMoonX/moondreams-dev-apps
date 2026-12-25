@@ -1,7 +1,5 @@
 import { useNow } from '@/hooks/useNow';
 import { useAppSelector } from '@/store';
-import { formatDateOrdinalUTC } from '@/utils/formatUtils';
-import { ACCOUNT_WORDS } from '@apps/runway/constants';
 import { getFreeToSpendFigure } from '@apps/runway/engine/balances';
 import { DAY_MS, todayAsUtcDate } from '@apps/runway/engine/dates';
 import { getNextFill } from '@apps/runway/engine/lookahead';
@@ -9,7 +7,6 @@ import {
   getListedCards,
   getLinkedStatement,
 } from '@apps/runway/engine/moveTick';
-import { getMinimumDue } from '@apps/runway/engine/cards';
 import { effectiveStance, pick } from '@apps/runway/engine/stance';
 import { useBillFillFacts } from '@apps/runway/hooks/useBillFillFacts';
 import { useBillShorts } from '@apps/runway/hooks/useBillShorts';
@@ -18,14 +15,9 @@ import { useFreeDraw } from '@apps/runway/hooks/useFreeDraw';
 import { useGoalPaces } from '@apps/runway/hooks/useGoalPaces';
 import {
   selectBalances,
-  selectBillCover,
   selectDrawnBankBacking,
 } from '@apps/runway/store/selectors/billCoverSelectors';
-import {
-  getCardPendingCents,
-  selectPendingByCard,
-  toPostedByCard,
-} from '@apps/runway/store/selectors/cardPendingSelectors';
+import { selectPendingByCard } from '@apps/runway/store/selectors/cardPendingSelectors';
 import {
   selectBankDueByCard,
   selectCardsWithBankDue,
@@ -34,10 +26,12 @@ import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import {
   selectAccounts,
   selectAllCards,
+  selectAllHorizonItems,
   selectBillPayments,
   selectBills,
   selectDraft,
   selectEnvelopes,
+  selectHeldByItem,
   selectIsLedgerReady,
   selectIsPlanItemsLoaded,
   selectListedDays,
@@ -45,23 +39,24 @@ import {
   selectStance,
 } from '@apps/runway/store/selectors/runwaySelectors';
 import { useDeferredLookahead } from '@apps/runway/useDeferredLookahead';
-import { describeBankFacts } from '@apps/runway/utils/bankFreshness';
-import {
-  describeCardsOwed,
-  getCardDueNow,
-  getCardNameWithLastFour,
-  getMinimumDueOn,
-  isCardDueSoon,
-} from '@apps/runway/utils/cardText';
-import { getPaymentShortCents } from '@apps/runway/utils/billFill';
-import { splitFixes, type BillShort } from '@apps/runway/utils/homeCards';
-import {
-  getHomeHorizonShort,
-  isAnythingLate,
-} from '@apps/runway/utils/lookaheadText';
-import type { Lookahead } from '@apps/runway/engine/lookahead';
+import { isNotShared } from '@apps/runway/utils/bankSharing';
+import { getPaymentStanding } from '@apps/runway/utils/billFill';
+import { countNeedsHome } from '@apps/runway/utils/homeCards';
+import { isAnythingLate } from '@apps/runway/utils/lookaheadText';
 
-import type { AskFacts, AskProblem } from './types';
+import {
+  listCostNames,
+  listPayCovers,
+  toAskAccount,
+  toAskBill,
+  toAskCard,
+  toAskEnvelope,
+  toAskGoal,
+  toAskMoney,
+  toCardsOwedLine,
+  listProblems,
+} from './factBuilders';
+import type { AskFacts } from './types';
 import type { RecapFigures } from '@apps/runway/recap/types';
 
 const BILL_DAYS = 45;
@@ -83,83 +78,18 @@ const SOURCES: Record<keyof AskFacts, string> = {
   isFromBank: 'selectDrawnBankBacking',
   allCents: 'selectBalances.moneyOnHandCents',
   madeOf: 'selectBalances.assignedTo*',
-  accounts: 'selectAccounts, accountBalances, describeBankFacts',
-  pays: 'selectListedDays, selectStance, useDeferredLookahead steps',
-  bills: 'selectBills, selectBillPayments, getPaymentShortCents',
+  accounts: 'selectAccounts, accountBalances, getAccountFreshness',
+  pays: 'selectListedDays, selectStance, selectDraft lines, lookahead steps',
+  bills: 'selectBills, selectBillPayments, getPaymentStanding',
   envelopes: 'selectEnvelopes, selectBalances.assignedByItem, getNextFill',
-  goals: 'useGoalPaces, selectBalances.assignedByItem',
-  cards: 'getListedCards, getCardDueNow, getCardPendingCents',
+  goals: 'useGoalPaces, selectHeldByItem',
+  cards: 'getListedCards, getCardDueNow, getMinimumDueOn',
   cardsOwedLine: 'describeCardsOwed',
   problems: 'splitFixes over useBillShorts and useDeferredLookahead',
   isLate: 'isAnythingLate',
   drawnNames: 'useFreeDraw',
   needsHomeCount: 'selectNeedsHomeSections',
-};
-
-/** What Home names as short, one line a thing, soonest first. */
-const listProblems = (
-  lookahead: Lookahead,
-  billShorts: readonly BillShort[],
-  dueBills: Lookahead['due'],
-  today: number,
-): AskProblem[] => {
-  const fixes = splitFixes({
-    problems: lookahead.problems,
-    billShorts,
-    dueBills,
-  });
-  const dueShorts = billShorts.filter((short) =>
-    dueBills.some(
-      (bill) => bill.billId === short.itemId && bill.dueOn === short.dueOn,
-    ),
-  );
-  const toBill = (short: BillShort) => ({
-    name: short.name,
-    shortCents: short.shortCents,
-    on: short.dueOn,
-    hasNoIncome: false,
-    isLate: short.late !== null,
-  });
-  return [
-    ...dueShorts.map(toBill),
-    ...fixes.shorts
-      .filter((short) => !dueShorts.some((due) => due.itemId === short.itemId))
-      .map((short) => ({
-        name: short.name,
-        shortCents: short.firstShortBy,
-        on: short.firstOn,
-        hasNoIncome: false,
-        isLate: false,
-      })),
-    ...fixes.billShorts.map(toBill),
-    ...lookahead.problems.flatMap((problem) =>
-      problem.kind === 'short' ||
-      billShorts.some(({ itemId }) => itemId === problem.billId)
-        ? []
-        : [
-            {
-              name: problem.name,
-              shortCents: problem.shortBy,
-              on: problem.on,
-              hasNoIncome:
-                problem.kind === 'noIncome' && problem.reason === 'noIncome',
-              isLate: false,
-            },
-          ],
-    ),
-    ...getHomeHorizonShort(lookahead, today).map((short) => ({
-      name: short.name,
-      shortCents: short.shortCents,
-      on: short.dueOn,
-      hasNoIncome: false,
-      isLate: false,
-    })),
-  ]
-    .sort((a, b) => a.on - b.on)
-    .filter(
-      (problem, index, all) =>
-        all.findIndex((other) => other.name === problem.name) === index,
-    );
+  day: 'useAskDay, from selectDraft',
 };
 
 export function useAskFacts(): AskFactsResult {
@@ -177,7 +107,6 @@ export function useAskFacts(): AskFactsResult {
   const stance = useAppSelector(selectStance);
   const bills = useAppSelector((state) => selectBills(state, today));
   const payments = useAppSelector((state) => selectBillPayments(state, today));
-  const cover = useAppSelector(selectBillCover);
   const dueEntries = useDueBillEntries(lookahead, today);
   const billShorts = useBillShorts(today, lookahead, dueEntries);
   const fillFacts = useBillFillFacts(today, lookahead);
@@ -191,6 +120,15 @@ export function useAskFacts(): AskFactsResult {
       ? null
       : (selectDraft(state, nextDayKey, today)?.draft.moneyCents ?? null),
   );
+  const nextLines = useAppSelector((state) =>
+    nextDayKey === undefined
+      ? null
+      : (selectDraft(state, nextDayKey, today)?.draft.lines ?? null),
+  );
+  const selectedHorizon = useAppSelector((state) =>
+    selectAllHorizonItems(state, today),
+  );
+  const heldByItem = useAppSelector(selectHeldByItem);
   const envelopes = useAppSelector((state) => selectEnvelopes(state, today));
   const goalPaces = useGoalPaces(today);
   const allCards = useAppSelector(selectAllCards);
@@ -202,11 +140,34 @@ export function useAskFacts(): AskFactsResult {
   );
 
   const figure = getFreeToSpendFigure(balances);
-  const isKnown = figure.kind !== 'unknown';
+  const money = toAskMoney(balances);
   const isTracking = level !== 'plan';
   const listedCards = isTracking
     ? getListedCards(allCards, balances.reserveByCard)
     : [];
+
+  const named = [
+    ...[...bills, ...envelopes, ...selectedHorizon].map(
+      ({ item, version }) => ({
+        id: item.id,
+        name: version.payload.name,
+      }),
+    ),
+    ...goalPaces.map(({ item, payload }) => ({
+      id: item.id,
+      name: payload.name,
+    })),
+    ...listCostNames(selectedHorizon),
+  ];
+  // The next pay is read as its own page lists it.
+  const getCovers = (
+    dayKey: string,
+    stepLines: Parameters<typeof listPayCovers>[0] | null,
+  ) => {
+    const lines =
+      dayKey === nextDayKey && nextLines !== null ? nextLines : stepLines;
+    return lines === null ? null : listPayCovers(lines, named);
+  };
 
   const pays = listedDays.open
     .filter(
@@ -230,22 +191,7 @@ export function useAskFacts(): AskFactsResult {
         lowCents: isRanged ? day.amount.lowCents : planned,
         highCents: isRanged ? day.amount.highCents : planned,
         isConfirmed: false,
-        covers:
-          step === undefined
-            ? null
-            : step.lines.flatMap((line) => {
-                const item = [
-                  ...bills,
-                  ...envelopes,
-                  ...goalPaces.map((goal) => ({
-                    item: goal.item,
-                    version: { payload: goal.payload },
-                  })),
-                ].find((entry) => entry.item.id === line.itemId);
-                return item && line.cents > 0
-                  ? [{ name: item.version.payload.name, cents: line.cents }]
-                  : [];
-              }),
+        covers: getCovers(day.dayKey, step?.lines ?? null),
       };
     });
 
@@ -261,131 +207,84 @@ export function useAskFacts(): AskFactsResult {
       const isAhead =
         payment.dueOn >= today && payment.dueOn <= today + BILL_DAYS * DAY_MS;
       if (!isAhead && !isOverdue) return [];
-      const covered = cover.payments.find(
-        (entry) => entry.billId === item.id && entry.dueOn === payment.dueOn,
-      );
-      const { lowCents, highCents } = version.payload.amount;
-      const isRanged = lowCents !== highCents;
+      const standing = fillFacts.isReady
+        ? getPaymentStanding(item.id, payment, fillFacts)
+        : { payment, cover: null };
       return [
-        {
+        toAskBill({
           id: item.id,
           name: version.payload.name,
-          dueOn: payment.dueOn,
-          lowCents: isRanged ? lowCents : payment.totalCents,
-          highCents: isRanged ? highCents : payment.totalCents,
-          setAsideCents: payment.fundedCents,
-          shortCents:
-            payment.paid === null
-              ? getPaymentShortCents(item.id, payment, fillFacts)
-              : 0,
-          isCoveredByFree: (covered?.coveredCents ?? 0) > 0,
+          amount: version.payload.amount,
+          payment: standing.payment,
+          cover: standing.cover,
           isAutopay: isTracking && version.payload.paysItself === true,
-          isPaid: payment.paid !== null,
           isOverdue,
-        },
+        }),
       ];
     }),
   );
 
   const cards = listedCards.map((typed) => {
     const card = bankCards.find((entry) => entry.id === typed.id) ?? typed;
-    const reserve = balances.reserveByCard[card.id] ?? 0;
-    const due = getCardDueNow(
+    return toAskCard({
       card,
-      { [card.id]: reserve },
-      runway.moves,
-      today,
-      runway.plan?.startDate ?? 0,
+      allCards,
+      reserveCents: balances.reserveByCard[card.id] ?? 0,
+      pendingByCard,
+      statement: getLinkedStatement(runway, card),
+      moves: runway.moves,
+      startDate: runway.plan?.startDate ?? 0,
       bankDue,
-    );
-    const pending = getCardPendingCents(pendingByCard, card.id, reserve);
-    return {
-      id: card.id,
-      name: getCardNameWithLastFour(card, allCards),
-      owedCents: Math.max(0, reserve - pending),
-      dueOn: due?.dueOn ?? null,
-      minimumCents: getMinimumDue(
-        getLinkedStatement(runway, card),
-        getMinimumDueOn(card, due, today),
-      ),
-      isDueSoon: isCardDueSoon(card, reserve, today, due),
-      isPastDue: due?.isPastDue ?? false,
-    };
+      today,
+    });
   });
 
   const facts: AskFacts = {
     level,
     today,
-    freeCents: isKnown ? balances.freeToSpendCents : null,
+    freeCents: money.freeCents,
     isFromBank: isBacked,
-    allCents: isKnown ? balances.moneyOnHandCents : null,
-    madeOf: isKnown
-      ? [
-          { id: 'envelopes', cents: balances.assignedToEnvelopesCents },
-          { id: 'goals', cents: balances.assignedToGoalsCents },
-          { id: 'horizon', cents: balances.assignedToHorizonCents },
-          { id: 'bills', cents: balances.assignedToBillsCents },
-          { id: 'cards', cents: balances.assignedToCardsCents },
-        ]
-      : null,
+    allCents: money.allCents,
+    madeOf: money.madeOf,
     accounts: accounts.map((account) => {
       const bank =
         account.linkId === null
-          ? undefined
-          : runway.accountBalances.find((entry) => entry.id === account.id);
-      const getFreshness = () => {
-        if (bank) return describeBankFacts(bank, now).text || null;
-        return account.balanceOn === null
           ? null
-          : ACCOUNT_WORDS.balanceOn(formatDateOrdinalUTC(account.balanceOn));
-      };
-      return {
-        id: account.id,
-        name: account.name,
-        balanceCents: account.balanceCents,
-        freshness: getFreshness(),
-      };
+          : (runway.accountBalances.find((entry) => entry.id === account.id) ??
+            null);
+      return toAskAccount(
+        account,
+        bank,
+        isNotShared(
+          runway.bankSharing[account.id],
+          account.linkId,
+          runway.links.find((link) => link.id === account.linkId),
+        ),
+        now,
+      );
     }),
     pays,
     bills: billFacts,
     envelopes: envelopes.map(({ item, version }) => {
-      const fill = lookahead ? getNextFill(lookahead.steps, item.id) : null;
-      return {
+      return toAskEnvelope({
         id: item.id,
         name: version.payload.name,
-        cents: balances.assignedByItem[item.id] ?? 0,
         priority: version.payload.priority,
-        nextFillOn: fill?.on ?? null,
-        nextFillCents: fill?.cents ?? null,
-      };
+        heldCents: balances.assignedByItem[item.id] ?? 0,
+        fill: lookahead ? getNextFill(lookahead.steps, item.id) : null,
+      });
     }),
-    goals: goalPaces.map(({ item, payload, pace, isSavingAhead }) => {
-      const savedCents = Math.min(
-        Math.max(0, balances.assignedByItem[item.id] ?? 0),
-        payload.targetCents,
-      );
-      const getState = () => {
-        if (pace.isComplete) return 'done';
-        if (!isSavingAhead) return 'idle';
-        return pace.state === 'behind' ? 'behind' : null;
-      };
-      return {
+    goals: goalPaces.map(({ item, payload, pace }) =>
+      toAskGoal({
         id: item.id,
-        name: payload.name,
-        savedCents,
-        targetCents: payload.targetCents,
-        targetOn: pace.targetDate,
-        state: getState(),
-        reachedOn: pace.reachedOn?.on ?? null,
-      };
-    }),
+        goal: payload,
+        pace,
+        heldCents: heldByItem[item.id] ?? 0,
+      }),
+    ),
     cards,
     cardsOwedLine: isTracking
-      ? describeCardsOwed(
-          listedCards,
-          toPostedByCard(balances.reserveByCard, pendingByCard),
-          false,
-        )
+      ? toCardsOwedLine(listedCards, balances.reserveByCard, pendingByCard)
       : null,
     problems:
       lookahead === null
@@ -396,12 +295,8 @@ export function useAskFacts(): AskFactsResult {
       figure.kind === 'amount' && figure.cents > 0
         ? freeDraw.total.flatMap(({ names }) => names)
         : [],
-    needsHomeCount: isTracking
-      ? needsHome.moves.length +
-        needsHome.moneyIn.length +
-        needsHome.maybeTwice.length +
-        needsHome.charges.length
-      : 0,
+    needsHomeCount: isTracking ? countNeedsHome(needsHome) : 0,
+    day: null,
   };
 
   const getNextPay = () => {
