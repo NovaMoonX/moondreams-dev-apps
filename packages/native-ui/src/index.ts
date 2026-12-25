@@ -19,7 +19,7 @@ export { FormSheet, type FormSheetProps } from './FormSheet';
 export { Input, type InputProps, type InputType } from './Input';
 export { Label, type LabelProps } from './Label';
 export { NativeUIProvider } from './NativeUIProvider';
-export { Screen, type ScreenProps } from './Screen';
+export { Screen, type ScreenLink, type ScreenProps, useBringToTop } from './Screen';
 export { Sheet, type SheetProps, useIsInSheet } from './Sheet';
 export { FOOTER_GAP, StickyFooter, type StickyFooterProps } from './StickyFooter';
 export { Textarea, type TextareaProps } from './Textarea';
