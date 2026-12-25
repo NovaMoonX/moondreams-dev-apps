@@ -75,6 +75,7 @@ import {
   type PreviewChange,
   type PreviewVersion,
 } from '@apps/runway/store/selectors/previewSelectors';
+import { selectLookahead } from '@apps/runway/store/selectors/lookaheadSelectors';
 import {
   selectAllCards,
   selectBillPayments,
@@ -283,6 +284,7 @@ function BillShareView({
   const openDays = useAppSelector((state) => state.runway.days);
   const stance = useAppSelector(selectStance);
   const heldByItem = useAppSelector(selectDraftHeldByItem);
+  const walkedBefore = useAppSelector((state) => selectLookahead(state, today));
   const waitingIds = useAppSelector(selectRefillWaitingIds);
   const settledKey = useAppSelector(selectSettledKey);
   const billProgress = useAppSelector(selectBillProgress);
@@ -378,6 +380,7 @@ function BillShareView({
         waitingIds,
         settledKey,
         billProgress,
+        walkedBefore,
       },
       change,
     );
@@ -394,6 +397,7 @@ function BillShareView({
     waitingIds,
     settledKey,
     billProgress,
+    walkedBefore,
   ]);
 
   const share = shown?.share ?? null;
