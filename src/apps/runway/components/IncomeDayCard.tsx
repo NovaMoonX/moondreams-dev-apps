@@ -261,7 +261,7 @@ function DayRow({
       warningLine={warningLine}
       figure={amount}
       hiddenAriaLabel={`${formatDateOrdinalUTC(day.on)}, ${title}. Amount hidden.${onOpen ? ' Open this day' : ''}`}
-      ariaLabel={`${formatDateOrdinalUTC(day.on)}, ${[title, detail].join(', ')}, ${formatCents(cents)}${isRanged ? ' planned' : ''}.${onOpen ? ' Open this day' : ''}`}
+      ariaLabel={`${formatDateOrdinalUTC(day.on)}, ${[title, detail].filter(Boolean).join(', ')}, ${formatCents(cents)}${isRanged ? ' planned' : ''}.${onOpen ? ' Open this day' : ''}`}
       isPrivate={isPrivate}
       onOpen={onOpen}
     />

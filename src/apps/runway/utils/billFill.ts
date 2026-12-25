@@ -556,6 +556,30 @@ export const isFundable = (
     (!isPassedOver(payment, list) &&
       payment.dueOn >= addUtcDays(today, -CLOSING_SETTLE_DAYS)));
 
+const plannedBySteps = new WeakMap<
+  Lookahead['steps'],
+  Map<string, Record<string, Cents>>
+>();
+
+/** What each coming pay plans for one bill, worked out once for every row and card that asks. */
+const getPlannedByDay = (steps: Lookahead['steps'], billId: string) => {
+  const byBill =
+    plannedBySteps.get(steps) ?? new Map<string, Record<string, Cents>>();
+  plannedBySteps.set(steps, byBill);
+  const planned =
+    byBill.get(billId) ??
+    Object.fromEntries(
+      steps.map((step) => [
+        step.dayKey,
+        step.lines
+          .filter((line) => line.itemId === billId)
+          .reduce((sum, line) => sum + line.cents, 0),
+      ]),
+    );
+  byBill.set(billId, planned);
+  return planned;
+};
+
 /** One bill's payment filled from what the plan knows now, the figures every row and sheet about it reads. */
 export const getPaymentFill = (
   billId: string,
@@ -570,14 +594,7 @@ export const getPaymentFill = (
     facts.today,
     facts.lookahead === null
       ? null
-      : Object.fromEntries(
-          facts.lookahead.steps.map((step) => [
-            step.dayKey,
-            step.lines
-              .filter((line) => line.itemId === billId)
-              .reduce((sum, line) => sum + line.cents, 0),
-          ]),
-        ),
+      : getPlannedByDay(facts.lookahead.steps, billId),
   );
 };
 

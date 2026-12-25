@@ -67,7 +67,6 @@ import ConfirmedDayView from '@apps/runway/screens/days/ConfirmedDayView';
 import PayBar from '@apps/runway/screens/days/payday/PayBar';
 import PayDebug from '@apps/runway/screens/days/payday/PayDebug';
 import PaydayWalk from '@apps/runway/screens/days/payday/PaydayWalk';
-import PriorityGroup from '@apps/runway/screens/days/payday/PriorityGroup';
 import WeeklyShare from '@apps/runway/screens/days/payday/WeeklyShare';
 import { usePayDays } from '@apps/runway/screens/days/payday/usePayDays';
 import { PRIORITIES } from '@apps/runway/engine/engineConstants';
@@ -682,20 +681,18 @@ function DraftDay({ dayKey, onClose, onWalk, onNotArrived }: DraftDayProps) {
           </EmptyCard>
         ) : (
           <>
-            <PayBar split={split} />
-            {groups.map((group) => (
-              <PriorityGroup
-                key={group.priority}
-                priority={group.priority}
-                totalCents={group.totalCents}
-                noteCount={group.noteCount}
-              >
-                {group.lines.map(renderLine)}
-              </PriorityGroup>
-            ))}
+            <PayBar
+              split={split}
+              groups={groups.map((group) => ({
+                ...group,
+                rows: group.lines.map(renderLine),
+              }))}
+            />
           </>
         )}
-        <CoverageHeadline freeCents={draft.freeToSpend.cents} />
+        {(draft.lines.length === 0 || draft.freeToSpend.cents < 0) && (
+          <CoverageHeadline freeCents={draft.freeToSpend.cents} />
+        )}
         {isMonthly && (
           <WeeklyShare
             payOn={day.on}

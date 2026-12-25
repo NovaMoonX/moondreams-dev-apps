@@ -32,7 +32,9 @@ import {
   PAYDAY_WORDS,
 } from '@apps/runway/constants';
 import { getLineTitle } from '@apps/runway/engine/differences';
+import { PayCoverContext, useRowCover } from '@apps/runway/components/PayCover';
 import { useBillFillFacts } from '@apps/runway/hooks/useBillFillFacts';
+import type { BillPayment } from '@apps/runway/engine/demands';
 import type { Cents } from '@apps/runway/types';
 import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
 import ChecklistScreen from '@apps/runway/screens/days/ChecklistScreen';
@@ -174,14 +176,22 @@ function usePayGaps(
   ).map((gap) =>
     isHidden ? gap.name : `${gap.name} ${formatCents(gap.short)}`,
   );
+  const hasRow = (billId: string) =>
+    listed.has(billId) || rows.some((row) => row.billId === billId);
+  const unsaid = gaps.filter(
+    (gap) =>
+      gap.covered > 0 &&
+      !billRows.some((row) => row.billId === gap.billId && row.saysCover),
+  );
   return {
-    notes: gaps
-      .filter(
-        (gap) =>
-          gap.covered > 0 &&
-          !billRows.some((row) => row.billId === gap.billId && row.saysCover),
-      )
+    notes: unsaid
+      .filter((gap) => !hasRow(gap.billId))
       .map((gap) => PAYDAY_WORDS.freeCovers(gap.name, money(gap.covered))),
+    covers: Object.fromEntries(
+      unsaid
+        .filter((gap) => hasRow(gap.billId))
+        .map((gap) => [gap.billId, gap.covered]),
+    ),
     shorts,
     hasShort: shorts.length > 0,
     rows,
@@ -190,6 +200,36 @@ function usePayGaps(
 
 type ShortBill = ReturnType<typeof usePayGaps>['rows'][number];
 
+function ShortBillRow({
+  row,
+  payment,
+  onOpen,
+}: {
+  row: ShortBill;
+  payment: BillPayment | null;
+  onOpen: () => void;
+}) {
+  const { isHidden } = useValuesHidden();
+  const cover = useRowCover(row.billId, payment?.totalCents ?? null);
+  const short = isHidden
+    ? NEEDS_LOOK_WORDS.short
+    : CHECKLIST_WORDS.shortFor(
+        formatCentsShort(row.short),
+        formatDateOrdinalUTC(row.dueOn),
+      );
+  return (
+    <ItemRow
+      itemId={row.billId}
+      name={row.name}
+      detail={[short, cover].filter(Boolean).join(' · ')}
+      isDetailWarning={!isHidden}
+      isDetailInked
+      figure={payment ? formatCents(payment.totalCents) : null}
+      onOpen={onOpen}
+    />
+  );
+}
+
 function ShortBillRows({
   rows,
   today,
@@ -197,7 +237,6 @@ function ShortBillRows({
   rows: readonly ShortBill[];
   today: number;
 }) {
-  const { isHidden } = useValuesHidden();
   const bills = useAppSelector((state) => selectBills(state, today));
   const payments = useAppSelector((state) => selectBillPayments(state, today));
   const stance = useAppSelector(selectStance);
@@ -209,28 +248,14 @@ function ShortBillRows({
   return (
     <>
       <ul className='border-border divide-border divide-y rounded-2xl border bg-(--color-card)'>
-        {rows.map((row) => {
-          const payment = getPayment(row);
-          return (
-            <ItemRow
-              key={row.billId}
-              itemId={row.billId}
-              name={row.name}
-              detail={
-                isHidden
-                  ? NEEDS_LOOK_WORDS.short
-                  : CHECKLIST_WORDS.shortFor(
-                      formatCentsShort(row.short),
-                      formatDateOrdinalUTC(row.dueOn),
-                    )
-              }
-              isDetailWarning={!isHidden}
-              isDetailInked
-              figure={payment ? formatCents(payment.totalCents) : null}
-              onOpen={() => setOpened(row)}
-            />
-          );
-        })}
+        {rows.map((row) => (
+          <ShortBillRow
+            key={row.billId}
+            row={row}
+            payment={getPayment(row)}
+            onOpen={() => setOpened(row)}
+          />
+        ))}
       </ul>
       {opened && openBill && (
         <BillSheet
@@ -434,65 +459,67 @@ function PaydayWalk({ dayKey, onClose }: PaydayWalkProps) {
           onExit={onClose}
           exitLabel={PAYDAY_WORDS.finishLater}
         >
-          <div className='space-y-4'>
-            {gaps.rows.length > 0 && (
-              <ShortBillRows rows={gaps.rows} today={today} />
-            )}
-            {gaps.hasShort && (
-              <p
-                className={join(
-                  'flex items-start gap-1.5 text-sm',
-                  isHidden
-                    ? 'text-muted-foreground'
-                    : 'text-(--runway-warning-ink)',
-                )}
-              >
-                <TriangleAlert
-                  className='mt-0.5 size-3.5 shrink-0'
-                  aria-hidden='true'
-                />
-                <span className='min-w-0'>
-                  <MaskedText>
-                    {isShortHeading
-                      ? gaps.shorts.join(', ')
-                      : PAYDAY_WORDS.stillShort(gaps.shorts)}
-                  </MaskedText>
-                </span>
-              </p>
-            )}
-            {gaps.notes.length > 0 && (
-              <div className='text-muted-foreground space-y-1 text-sm'>
-                {gaps.notes.map((note) => (
-                  <p key={note}>
-                    <MaskedText>{note}</MaskedText>
-                  </p>
-                ))}
-              </div>
-            )}
-            <div className='peer space-y-4'>
-              {days.map((day) => (
-                <ChecklistScreen
-                  key={day.dayKey}
-                  day={day}
-                  part='todo'
-                  nextPayOn={nextPayOn}
-                  carded={carded}
-                  dueCount={askCount}
-                />
-              ))}
-              <DueNow due={dueNow} today={today} />
-              {dueNow.paidToday.bills.length + dueNow.paidToday.costs.length >
-                0 && (
-                <div className='space-y-2'>
-                  <SectionDivider label={PAYDAY_WORDS.doneHeading} />
-                  <DuePaid paid={dueNow.paidToday} today={today} />
+          <PayCoverContext.Provider value={gaps.covers}>
+            <div className='space-y-4'>
+              {gaps.rows.length > 0 && (
+                <ShortBillRows rows={gaps.rows} today={today} />
+              )}
+              {gaps.hasShort && (
+                <p
+                  className={join(
+                    'flex items-start gap-1.5 text-sm',
+                    isHidden
+                      ? 'text-muted-foreground'
+                      : 'text-(--runway-warning-ink)',
+                  )}
+                >
+                  <TriangleAlert
+                    className='mt-0.5 size-3.5 shrink-0'
+                    aria-hidden='true'
+                  />
+                  <span className='min-w-0'>
+                    <MaskedText>
+                      {isShortHeading
+                        ? gaps.shorts.join(', ')
+                        : PAYDAY_WORDS.stillShort(gaps.shorts)}
+                    </MaskedText>
+                  </span>
+                </p>
+              )}
+              {gaps.notes.length > 0 && (
+                <div className='text-muted-foreground space-y-1 text-sm'>
+                  {gaps.notes.map((note) => (
+                    <p key={note}>
+                      <MaskedText>{note}</MaskedText>
+                    </p>
+                  ))}
                 </div>
               )}
+              <div className='peer space-y-4'>
+                {days.map((day) => (
+                  <ChecklistScreen
+                    key={day.dayKey}
+                    day={day}
+                    part='todo'
+                    nextPayOn={nextPayOn}
+                    carded={carded}
+                    dueCount={askCount}
+                  />
+                ))}
+                <DueNow due={dueNow} today={today} />
+                {dueNow.paidToday.bills.length + dueNow.paidToday.costs.length >
+                  0 && (
+                  <div className='space-y-2'>
+                    <SectionDivider label={PAYDAY_WORDS.doneHeading} />
+                    <DuePaid paid={dueNow.paidToday} today={today} />
+                  </div>
+                )}
+              </div>
+              <p className='text-muted-foreground hidden text-sm peer-has-[[role=checkbox]]:block'>
+                {PAYDAY_WORDS.todayNote}
+              </p>
             </div>
-            <p className='text-muted-foreground hidden text-sm peer-has-[[role=checkbox]]:block'>
-              {PAYDAY_WORDS.todayNote}
-            </p>
-          </div>
+          </PayCoverContext.Provider>
         </StepGuide>
       );
     }

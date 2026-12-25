@@ -1735,6 +1735,10 @@ export const PAYDAY_WORDS = {
       ? `Free to Spend covers ${name}`
       : `Free to Spend covers ${name}, ${amount}`,
   stillShort: (names: readonly string[]) => `Still short: ${names.join(', ')}`,
+  rowCovers: (amount: string | null) =>
+    amount === null
+      ? 'Free\u00a0to\u00a0Spend covers it'
+      : `Free\u00a0to\u00a0Spend covers ${amount}`,
   notHereYet: 'Not here yet',
   payday: 'Payday',
   paidToday: (due: string) => `Paid today · due ${due}`,
@@ -1791,7 +1795,6 @@ export const PAYDAY_WORDS = {
   afterNextPay: 'After your next pay',
   cards: 'Card payments',
   outside: 'Not covered yet',
-  notes: (count: number) => (count === 1 ? '1 note' : `${count} notes`),
   sinceLast: 'Since your last pay',
   sinceLastSub: 'What you’ve spent, on Spend',
   more: 'More for this pay',
@@ -4922,7 +4925,6 @@ export const DAYS_WORDS = {
   readOnlyHelp: (boundary: string) =>
     `To fix a balance, correct a pay from ${boundary} on.`,
   nextAllSet: 'All set',
-  usual: 'Same as usual',
   changed: 'Changed for this pay',
   oneTime: 'One-time money',
   skippedWas: (amount: string) => `Skipped · was ${amount}`,

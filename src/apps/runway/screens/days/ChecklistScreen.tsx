@@ -9,7 +9,9 @@ import AppCheckbox from '@/components/AppCheckbox';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 import { getErrorMessage } from '@/utils/errorUtils';
 
+import HelpTip from '@/components/HelpTip';
 import SectionDivider from '@/components/SectionDivider';
+import { useRowCover } from '@apps/runway/components/PayCover';
 import TickMark from '@/components/TickMark';
 import { useAuth } from '@/hooks/useAuth';
 import { useNow } from '@/hooks/useNow';
@@ -255,10 +257,16 @@ function ChecklistBillRow({
         : formatCentsShort(split.shortCents),
     );
   };
+  const cover = useRowCover(line.itemId, payment?.totalCents ?? null);
   const getDetail = () =>
-    hasEarlierLate && oldestLate !== null
-      ? getLateWords(oldestLate)
-      : getOwnDetail();
+    [
+      hasEarlierLate && oldestLate !== null
+        ? getLateWords(oldestLate)
+        : getOwnDetail(),
+      cover,
+    ]
+      .filter(Boolean)
+      .join(' · ') || null;
   const isUnticked = isAuto || isAhead || isWaiting || shortCents > 0;
   const dayAmount = formatCents(line.cents);
   const amount = formatCents(
@@ -670,6 +678,12 @@ function ChecklistScreen({
   const billFacts = useBillFillFacts(today, null);
   const openDay = useAppSelector((state) => selectOpenDay(state, day.dayKey));
   const moves = useAppSelector((state) => state.runway.moves);
+  // The memo code is explained until one transfer with a code has been ticked.
+  const hasUsedCode = useAppSelector((state) =>
+    state.runway.days.some((open) =>
+      Object.values(open.moveNotes).some((note) => note.code !== null),
+    ),
+  );
   const [isMarkingAll, setIsMarkingAll] = useState(false);
   const isMarkingRef = useRef(false);
   const {
@@ -729,6 +743,7 @@ function ChecklistScreen({
         covered: [],
       })),
   ];
+  const hasCode = hopRows.some((row) => row.view.code !== null);
   const moveDoneCount = hopRows.filter((row) =>
     done.has(row.view.lineId),
   ).length;
@@ -1181,7 +1196,16 @@ function ChecklistScreen({
       )}
       {hopRows.length > 0 && (
         <>
-          <SectionDivider label={ACCOUNT_MOVE_WORDS.group} />
+          <SectionDivider
+            label={ACCOUNT_MOVE_WORDS.group}
+            trailing={
+              hasCode && hasUsedCode ? (
+                <HelpTip title={ACCOUNT_MOVE_WORDS.group}>
+                  {ACCOUNT_MOVE_WORDS.hint}
+                </HelpTip>
+              ) : undefined
+            }
+          />
           {hopRows.length > 1 && (
             <div className='border-border flex min-h-12 items-center gap-3 rounded-2xl border bg-(--color-card) px-3'>
               <AppCheckbox
@@ -1226,7 +1250,7 @@ function ChecklistScreen({
               />
             ))}
           </ChecklistGroup>
-          {hopRows.some((row) => row.view.code !== null) && (
+          {hasCode && !hasUsedCode && (
             <p className='text-muted-foreground px-1 text-sm'>
               {ACCOUNT_MOVE_WORDS.hint}
             </p>

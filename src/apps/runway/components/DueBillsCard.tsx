@@ -1,3 +1,4 @@
+import { useRowCover } from '@apps/runway/components/PayCover';
 import { describePaidEffect } from '@apps/runway/utils/billFill';
 import { Fragment, useRef, useState } from 'react';
 
@@ -137,6 +138,7 @@ function DueBillRow({
     isQuick: true,
   });
   const name = due.name === '' ? AUTO_PAY_WORDS.fallbackBillName : due.name;
+  const cover = useRowCover(due.billId, payment?.totalCents ?? null);
   const isUndoing = useRef(false);
   const maskText = useMaskedText();
   const { isHidden } = useValuesHidden();
@@ -252,7 +254,7 @@ function DueBillRow({
                   : 'text-muted-foreground',
               )}
             >
-              {[getDueLine(due, today), shortCents > 0 && getShortWord()]
+              {[getDueLine(due, today), shortCents > 0 && getShortWord(), cover]
                 .filter(Boolean)
                 .join(' · ')}
             </span>
@@ -299,7 +301,9 @@ function DueBillRow({
       {late && (
         // Its own full-width line: beside the amount it would wrap on a phone.
         <p className='w-full px-3 pb-3 text-sm text-(--runway-warning-ink)'>
-          {describeLateShort(late, shortCents, isHidden)}
+          {[describeLateShort(late, shortCents, isHidden), cover]
+            .filter(Boolean)
+            .join(' · ')}
         </p>
       )}
       {isAsking && payment && (

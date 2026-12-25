@@ -24,6 +24,7 @@ interface CoverageHeadlineProps {
 /** What the day's money leaves once every item has had its turn (less than nothing when the person covered the difference from Free to Spend): its own framed block under the day's lines, in the card's neutral colour so the figure above it stays the one emphasized surface. */
 function CoverageHeadline({ freeCents }: CoverageHeadlineProps) {
   const { isHidden } = useValuesHidden();
+  if (freeCents === 0) return null;
   return (
     <div className='border-border bg-card flex min-h-12 items-center justify-between gap-3 rounded-2xl border px-3 py-2'>
       <span className='min-w-0'>
