@@ -97,6 +97,7 @@
     "check:a-list": "TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/aListProjection.ts && TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/aListOpeningNotice.ts",
     "check:owner-inbox": "node scripts/checks/ownerInbox.ts",
     "check:expo-build-budget": "node scripts/checks/expoBuildBudget.ts",
+    "check:mobile-lock-older": "node scripts/checks/mobileLockOlder.ts",
     "check:pipeline-answers": "TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/pipelineAnswers.ts",
     "check:pipeline-map": "node scripts/checks/pipelineMap.ts",
     "check:ai-prices": "node scripts/checks/aiPrices.ts",

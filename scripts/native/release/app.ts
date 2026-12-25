@@ -19,6 +19,8 @@ export type MobileApp = {
   bundleId: string;
   version: string;
   expoFullName: string;
+  /** Whether this release locks older versions out (`LOCK_OLDER_VERSIONS` in src/constants/version.ts; locks when unset). */
+  lockOlderVersions: boolean;
 };
 
 /** One mobile app's release facts, read from `native/<app>/app.config.js` without running it (APP picks the app). */
@@ -46,6 +48,7 @@ export function readApp(id = process.env.APP ?? ''): MobileApp {
     bundleId: read(/\b(?:APP_ID =|bundleIdentifier:) '([^']+)'/, 'bundle id'),
     version: read(/\bversion: '(\d+\.\d+\.\d+)'/, 'version'),
     expoFullName: `@${EXPO_ACCOUNT}/${slug}`,
+    lockOlderVersions: readLockOlder(dir),
   };
 }
 
@@ -70,4 +73,12 @@ export function fail(message: string): never {
     process.env.GITHUB_ACTIONS ? `::error::${message}` : `✗ ${message}`,
   );
   process.exit(1);
+}
+
+/** `LOCK_OLDER_VERSIONS` from the app's src/constants/version.ts: an app that doesn't say keeps locking, as before. */
+export function readLockOlder(dir: string): boolean {
+  const versionPath = join(dir, 'src', 'constants', 'version.ts');
+  if (!existsSync(versionPath)) return true;
+  const said = readFileSync(versionPath, 'utf8').match(/\bLOCK_OLDER_VERSIONS\s*(?::\s*boolean\s*)?=\s*(true|false)\b/)?.[1];
+  return said !== 'false';
 }

@@ -23,6 +23,15 @@ if (
   );
 }
 
+// A release that doesn't lock older versions out writes nothing: the workflow still tags this platform as handled, so
+// the scheduled check in mobile-version-gate.yml never raises the lock later.
+if (!app.lockOlderVersions) {
+  console.log(
+    `${app.id} ${version} doesn't lock older versions out (LOCK_OLDER_VERSIONS = false in native/${app.id}/src/constants/version.ts): appConfig/${app.id} left as it is.`,
+  );
+  process.exit(0);
+}
+
 const firebase = initializeApp(
   process.env.FIRESTORE_EMULATOR_HOST
     ? { projectId: FIREBASE_PROJECT }
