@@ -330,6 +330,9 @@
             "radiusM": {
               ".validate": "newData.isNumber() && newData.val() >= 100 && newData.val() <= 500"
             },
+            "address": {
+              ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 200"
+            },
             "createdAt": {
               ".validate": "(data.exists() && newData.val() === data.val()) || (!data.exists() && newData.val() === now)"
             },
@@ -367,6 +370,9 @@
             },
             "radiusM": {
               ".validate": "newData.isNumber() && newData.val() >= 100 && newData.val() <= 500"
+            },
+            "address": {
+              ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 200"
             },
             "createdAt": {
               ".validate": "(data.exists() && newData.val() === data.val()) || (!data.exists() && newData.val() === now)"
