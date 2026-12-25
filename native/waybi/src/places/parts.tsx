@@ -145,9 +145,11 @@ export function SwitchRow({
   return (
     <View
       className={cn(
-        'border-border flex-row items-center gap-3 py-3',
+        'flex-row items-center gap-3 py-3',
         !isLast && 'border-b',
       )}
+      // The colour is set here, not as a class: the class gave a black line on Android (place page, Dec 25).
+      style={isLast ? undefined : { borderBottomColor: off }}
     >
       <View className='min-w-0 flex-1'>
         <Text className='font-sans-extrabold text-foreground text-base'>
