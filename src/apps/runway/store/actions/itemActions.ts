@@ -1,5 +1,5 @@
 import { runHeldTransaction } from '@apps/runway/store/actions/heldTransaction';
-import { doc, getDoc, writeBatch, type Transaction } from 'firebase/firestore';
+import { doc, writeBatch, type Transaction } from 'firebase/firestore';
 
 import { db } from '@lib/firebase/config';
 import {
@@ -25,11 +25,12 @@ import {
 } from '@apps/runway/engine/horizonLinks';
 import { applyMove, type PriorityMove } from '@apps/runway/engine/priorities';
 import { describeFunding } from '@apps/runway/utils/fundingText';
-import { openJson, sealJson } from '@apps/runway/security';
+import { sealJson } from '@apps/runway/security';
 import {
+  prepareDayEdit,
   readDayEdit,
   readDayRestores,
-  type DayRef,
+  type DayChange,
 } from '@apps/runway/store/actions/dayActions';
 import { DAY_MS } from '@apps/runway/engine/dates';
 import {
@@ -47,7 +48,7 @@ import type {
   BillSealed,
   ChangeDoc,
   ChangeSealed,
-  DayEdit,
+  DayOverrideSealed,
   DateOnly,
   EnvelopeSealed,
   EnvelopeVersion,
@@ -732,13 +733,8 @@ export interface ChangeItemInput {
   /** For an event (`horizon`) only: the id of the version the edit was made from. Each version is written under an id named after it and the write is refused when that id is taken, so two devices editing the same version cannot both land. */
   baseVersionId?: string;
   /** Links this change to an open event in the same write: the event as it stands, the id of the version it was read from, and the line the event's log gets. The write is refused when that version was replaced elsewhere. */
-  /** An income day with its own payload that the change starts on or covers: the changed fields are taken on that day in the same write. */
-  dayEdit?: {
-    day: DayRef;
-    current: EnvelopeSealed | GoalSealed;
-    candidate: EnvelopeSealed | GoalSealed;
-    planned: EnvelopeSealed | GoalSealed;
-  } | null;
+  /** Days the change starts on that keep their own payload: the changed fields are taken there in the same write. */
+  dayEdits?: (DayChange & { stored: DayOverrideSealed })[];
   link?: {
     eventId: string;
     horizon: HorizonSealed;
@@ -886,36 +882,25 @@ export async function changeItem(
         now,
       })
     : null;
-  const { dayEdit = null } = input;
-  if (base !== undefined || linked !== null || dayEdit !== null) {
+  const { dayEdits = [] } = input;
+  // A day is read live while there is a connection; offline it is queued from the device's copy.
+  const isDayRead = dayEdits.length > 0 && navigator.onLine;
+  if (base !== undefined || linked !== null || isDayRead) {
     await runHeldTransaction(uid, async (transaction) => {
-      const [taken, eventTaken, day] = await Promise.all([
+      const [taken, eventTaken, ...dayWrites] = await Promise.all([
         base === undefined
           ? Promise.resolve(null)
           : transaction.get(itemPath(uid, 'versions', versions[0].id)),
         linked === null
           ? Promise.resolve(null)
           : transaction.get(itemPath(uid, 'versions', linked.version.id)),
-        dayEdit === null
-          ? Promise.resolve(null)
-          : readDayEdit(transaction, uid, encryption, {
-              ...dayEdit,
-              itemId: input.itemId,
-            }),
+        ...dayEdits.map((day) =>
+          readDayEdit(transaction, uid, encryption, changeId, day),
+        ),
       ]);
       if (taken?.exists()) throw new Error(HORIZON_END_WORDS.changedJustNow);
       if (eventTaken?.exists()) throw new Error(PART_OF_WORDS.eventChanged);
-      // What the day held is read live, so the entry that keeps it is sealed here.
-      const entry = day
-        ? {
-            ...change,
-            sealed: await sealJson<ChangeSealed>(
-              { ...changePayload, dayEdit: day.edit },
-              encryption,
-            ),
-          }
-        : change;
-      day?.write();
+      dayWrites.forEach((write) => write?.());
       if (groupDocs) {
         transaction.set(
           itemPath(uid, 'items', groupDocs.groupId),
@@ -933,7 +918,7 @@ export async function changeItem(
       versions.forEach((version) =>
         transaction.set(itemPath(uid, 'versions', version.id), version),
       );
-      transaction.set(itemPath(uid, 'changes', changeId), entry);
+      transaction.set(itemPath(uid, 'changes', changeId), change);
       if (linked !== null) {
         transaction.set(
           itemPath(uid, 'versions', linked.version.id),
@@ -957,7 +942,16 @@ export async function changeItem(
     batch.set(itemPath(uid, 'versions', version.id), version),
   );
   batch.set(itemPath(uid, 'changes', changeId), change);
-  await batch.commit();
+  const dayWrites = await Promise.all(
+    dayEdits.map((day) => prepareDayEdit(uid, encryption, changeId, day)),
+  );
+  dayWrites.forEach((write) => write?.(batch));
+  const commit = batch.commit();
+  // Offline a commit settles only on reconnect, though the device already holds the writes.
+  if (navigator.onLine) return commit;
+  commit.catch((error: unknown) =>
+    console.error('A queued save failed', error),
+  );
 }
 
 /** A batch holds 500 writes; the change entry takes one and the rest is left for growth. */
@@ -1230,6 +1224,8 @@ export interface CancelChangeInput {
   today: DateOnly;
   /** The event that holds the link (`findLinkHolder`), as the device reads it, with the line its log gets; the link is removed in the same transaction. Null when no event holds it. */
   link: EventLink | null;
+  /** The income days this change edited, read from the device just before the call. */
+  dayKeys: string[];
 }
 
 /** A cancellation sealed and ready to join a transaction that reads before it writes. */
@@ -1240,24 +1236,9 @@ export interface PreparedCancel {
   linked: Awaited<ReturnType<typeof sealEventVersion>> | null;
   entrySealed: Sealed;
   segmentsSealed: Sealed[];
-  /** What the cancelled change took on one income day, to be put back. */
-  dayEdit: DayEdit | null;
 }
 
-/** Change entries are never rewritten, so this is read ahead of the transaction. */
-const readDayEditOf = async (
-  uid: string,
-  encryption: RunwayEncryption,
-  changeId: string,
-) => {
-  const snapshot = await getDoc(itemPath(uid, 'changes', changeId));
-  const sealed = (snapshot.data() as Partial<ChangeDoc> | undefined)?.sealed;
-  if (!sealed) return null;
-  return (await openJson<ChangeSealed>(sealed, encryption)).dayEdit ?? null;
-};
-
 export async function prepareCancel(
-  uid: string,
   encryption: RunwayEncryption,
   input: CancelChangeInput,
 ): Promise<PreparedCancel> {
@@ -1283,19 +1264,7 @@ export async function prepareCancel(
         )
       : []),
   ]);
-  const dayEdit =
-    target.kind === 'versions'
-      ? await readDayEditOf(uid, encryption, changeId)
-      : null;
-  return {
-    input,
-    cancelId,
-    now,
-    linked,
-    entrySealed,
-    segmentsSealed,
-    dayEdit,
-  };
+  return { input, cancelId, now, linked, entrySealed, segmentsSealed };
 }
 
 /**
@@ -1402,16 +1371,11 @@ export async function cancelChange(
   encryption: RunwayEncryption,
   input: CancelChangeInput,
 ): Promise<boolean> {
-  const prepared = await prepareCancel(uid, encryption, input);
+  const prepared = await prepareCancel(encryption, input);
   return runHeldTransaction(uid, async (transaction) => {
     const [write, restore] = await Promise.all([
       readCancel(transaction, uid, prepared),
-      readDayRestores(
-        transaction,
-        uid,
-        encryption,
-        prepared.dayEdit ? [prepared.dayEdit] : [],
-      ),
+      readDayRestores(transaction, uid, encryption, [input]),
     ]);
     if (write === null) return false;
     write();

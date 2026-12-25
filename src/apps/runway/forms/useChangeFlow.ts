@@ -74,6 +74,11 @@ import {
   type FromWhenValue,
 } from '@apps/runway/utils/fromWhen';
 import { rebaseChange, takeOnDay } from '@apps/runway/utils/startFields';
+import {
+  isWithin,
+  listTakenDays,
+  needsConnection,
+} from '@apps/runway/utils/dayEdits';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { formatCents } from '@/utils/moneyUtils';
 import type {
@@ -169,7 +174,7 @@ const getChangeJson = (
   span: ChangeSpan | null,
   plan: StretchPlan<ItemPayload> | null,
   unpin: PreviewUnpin | undefined,
-  dayEdit: Extract<PreviewChange, { kind: 'versions' }>['dayEdit'],
+  dayEdits: Extract<PreviewChange, { kind: 'versions' }>['dayEdits'],
 ) => {
   if (candidate === null || span === null) return null;
   if (span.kind === 'day') {
@@ -191,7 +196,7 @@ const getChangeJson = (
   const change: PreviewChange = {
     kind: 'versions',
     unpin,
-    dayEdit,
+    dayEdits,
     versions: written.map(
       (stretch) =>
         ({
@@ -426,37 +431,32 @@ export function useChangeFlow({
 
   // A change from a day on means that day too, though it keeps its own payload.
   const getTaken = (written: readonly VersionStretch<ItemPayload>[]) => {
-    const own = getDayPayload(presetDayKey);
-    if (!presetDay || !own || !candidate || span?.kind !== 'version')
-      return null;
-    const { on, payLineId, sourceId, dayKey } = presetDay;
-    const covers = ({
-      effectiveFrom,
-      effectiveUntil,
-    }: {
-      effectiveFrom: number;
-      effectiveUntil: number | null;
-    }) =>
-      effectiveFrom <= on && (effectiveUntil === null || on < effectiveUntil);
-    if (!covers(span)) return null;
-    const planned = (written.find(covers)?.payload ??
-      resolveVersion(allVersions, itemId, on)?.payload ??
-      current) as EnvelopeSealed | GoalSealed;
-    return {
-      dayKey,
-      day: { payLineId, sourceId, expectedOn: on },
-      current: current as EnvelopeSealed | GoalSealed,
-      candidate: candidate as EnvelopeSealed | GoalSealed,
-      planned,
-      payload: takeOnDay(
-        own,
-        current as EnvelopeSealed | GoalSealed,
-        candidate as EnvelopeSealed | GoalSealed,
-        planned,
-      ),
-    };
+    if (!candidate || span?.kind !== 'version') return [];
+    return listTakenDays(days, span, presetDayKey).flatMap(
+      ({ on, payLineId, sourceId, dayKey }) => {
+        const stored = openDays.find(({ id }) => id === dayKey)?.override;
+        const own = stored?.payloads?.[itemId];
+        const isKept =
+          !!own || !!stored?.planEdits?.some((edit) => edit.itemId === itemId);
+        if (!stored || !isKept) return [];
+        const change = {
+          day: { payLineId, sourceId, expectedOn: on },
+          itemId,
+          current: current as EnvelopeSealed | GoalSealed,
+          candidate: candidate as EnvelopeSealed | GoalSealed,
+          planned: (written.find((stretch) => isWithin(stretch, on))?.payload ??
+            resolveVersion(allVersions, itemId, on)?.payload ??
+            current) as EnvelopeSealed | GoalSealed,
+          stored,
+        };
+        const payload = own
+          ? takeOnDay(own, change.current, change.candidate, change.planned)
+          : null;
+        return [{ change, preview: { dayKey, itemId, payload } }];
+      },
+    );
   };
-  const taken = isUnchanged ? null : getTaken(plan?.written ?? []);
+  const taken = isUnchanged ? [] : getTaken(plan?.written ?? []);
 
   const baseJson =
     isUnchanged || isMoneyless
@@ -474,9 +474,7 @@ export function useChangeFlow({
                 until: span.effectiveUntil,
               }
             : undefined,
-          taken
-            ? { dayKey: taken.dayKey, itemId, payload: taken.payload }
-            : undefined,
+          taken.map(({ preview }) => preview),
         );
   const choices = useChangeChoices({
     itemId,
@@ -514,8 +512,29 @@ export function useChangeFlow({
     if (isSavingRef.current || !user || candidate === null || span === null)
       return;
     onlineWaitRef.current?.abort();
-    // A transaction fails offline rather than queueing, and saving unasked on reconnect would miss later edits.
-    if (!navigator.onLine) {
+    const carry =
+      span.kind !== 'version' || changeJson === null
+        ? null
+        : previewOverrideCarry(
+            {
+              items: store.getState().runway.items,
+              versions: store.getState().runway.versions,
+              openDays: store.getState().runway.days,
+              today,
+              settledKey: selectSettledKey(store.getState()),
+            },
+            JSON.parse(changeJson) as PreviewChange,
+          );
+    // A transaction fails offline rather than queueing, and saving unasked on reconnect would miss
+    // later edits.
+    const needsServer = needsConnection({
+      isOneDay: span.kind === 'day',
+      isEvent: kind === 'horizon',
+      isLinked: isLinkable && eventId !== null,
+      hasFollowUp: afterSave !== undefined,
+      carried: carry?.carried.length ?? 0,
+    });
+    if (!navigator.onLine && needsServer) {
       onlineWaitRef.current = new AbortController();
       window.addEventListener(
         'online',
@@ -565,19 +584,6 @@ export function useChangeFlow({
         );
       } else {
         const state = store.getState();
-        const carry =
-          changeJson === null
-            ? null
-            : previewOverrideCarry(
-                {
-                  items: state.runway.items,
-                  versions: state.runway.versions,
-                  openDays: state.runway.days,
-                  today,
-                  settledKey: selectSettledKey(state),
-                },
-                JSON.parse(changeJson) as PreviewChange,
-              );
         const written = getPlan(state.runway.versions)?.written;
         const reviewed = reviewedRef.current ?? plan?.written;
         if (!isSameValue(written, reviewed)) {
@@ -626,12 +632,7 @@ export function useChangeFlow({
           effectiveUntil: span.effectiveUntil,
           changeEffectiveFrom: isMoneyless ? null : span.effectiveFrom,
           stretches: written,
-          dayEdit: taken && {
-            day: taken.day,
-            current: taken.current,
-            candidate: taken.candidate,
-            planned: taken.planned,
-          },
+          dayEdits: taken.map(({ change }) => change),
           baseVersionId:
             kind === 'horizon'
               ? selectHorizonVersionId(state, itemId, today)

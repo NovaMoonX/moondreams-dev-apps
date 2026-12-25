@@ -895,7 +895,7 @@ export async function setHorizonStateWith(
         : Promise.resolve(null),
       Promise.all(
         (input.cancels ?? []).map((cancel) =>
-          prepareCancel(uid, encryption, cancel),
+          prepareCancel(encryption, cancel),
         ),
       ),
       Promise.all(
@@ -937,7 +937,7 @@ export async function setHorizonStateWith(
           transaction,
           uid,
           encryption,
-          cancels.flatMap(({ dayEdit }) => (dayEdit ? [dayEdit] : [])),
+          cancels.map(({ input: cancel }) => cancel),
         ),
       ]);
     if (version.exists() || existing?.exists()) return false;

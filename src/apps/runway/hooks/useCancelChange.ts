@@ -65,6 +65,11 @@ export function getCancelInput(
     : null;
   const eventName = holder?.version.payload.name ?? '';
   return {
+    dayKeys: state.runway.days
+      .filter(({ override }) =>
+        override.planEdits?.some(({ changeId }) => changeId === ref.changeId),
+      )
+      .map(({ id }) => id),
     itemId: change.itemId,
     changeId: ref.changeId,
     target,

@@ -173,12 +173,3 @@ export const withDayPayload = <P>(
         Object.entries<P>(payloads).filter(([id]) => id !== itemId),
       )
     : { ...payloads, [itemId]: payload };
-
-/** The day's payloads with a cancelled change's edit taken back, unless the day has been changed since. */
-export const restoreDay = <P>(
-  payloads: Record<string, P>,
-  { itemId, before, after }: { itemId: string; before: P; after: P | null },
-): Record<string, P> =>
-  isSameValue(payloads[itemId] ?? null, after)
-    ? { ...payloads, [itemId]: before }
-    : payloads;

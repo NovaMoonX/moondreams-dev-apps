@@ -2,7 +2,12 @@ import {
   runHeldTransaction,
   type TransactionStep,
 } from '@apps/runway/store/actions/heldTransaction';
-import { doc, setDoc, type Transaction } from 'firebase/firestore';
+import {
+  doc,
+  setDoc,
+  type Transaction,
+  type WriteBatch,
+} from 'firebase/firestore';
 
 import { db } from '@lib/firebase/config';
 import { generateUuid } from '@/utils/idUtils';
@@ -32,12 +37,7 @@ import type { Draft } from '@apps/runway/engine/draft';
 import type { DayTickLists } from '@apps/runway/engine/moveDone';
 import { hashOverride } from '@apps/runway/engine/fingerprint';
 import { hasOwnChoices } from '@apps/runway/engine/moved';
-import { isSameValue } from '@apps/runway/engine/resolve';
-import {
-  restoreDay,
-  takeOnDay,
-  withDayPayload,
-} from '@apps/runway/utils/startFields';
+import { cancelDayEdit, editDay } from '@apps/runway/utils/dayEdits';
 import { openJson, sealJson } from '@apps/runway/security';
 import { markLedgerWrite } from '@apps/runway/store/actions/closingActions';
 import type {
@@ -45,7 +45,6 @@ import type {
   ChangeSealed,
   Cents,
   DateOnly,
-  DayEdit,
   EnvelopeSealed,
   GoalSealed,
   DayOverrideSealed,
@@ -107,6 +106,7 @@ export async function saveDayOverride(
       pairings: opened?.pairings ?? null,
       holdResolutions: opened?.holdResolutions ?? {},
       payloads: opened?.payloads ?? {},
+      planEdits: opened?.planEdits ?? null,
       billCents: opened?.billCents ?? {},
       horizonCents: opened?.horizonCents ?? null,
     };
@@ -149,71 +149,90 @@ export async function saveDayOverride(
   });
 }
 
-/**
- * The read half of saving a change from an income day on, for a day that keeps its own payload:
- * returns the edit and the write, or null when the day has nothing to take or is settled.
- */
-export async function readDayEdit(
-  transaction: Transaction,
-  uid: string,
+export interface DayChange {
+  day: DayRef;
+  itemId: string;
+  current: EnvelopeSealed | GoalSealed;
+  candidate: EnvelopeSealed | GoalSealed;
+  planned: EnvelopeSealed | GoalSealed;
+}
+
+const sealDayEdit = async (
+  choices: DayOverrideSealed,
   encryption: RunwayEncryption,
-  {
-    day,
+  changeId: string,
+  { itemId, current, candidate, planned }: DayChange,
+) => {
+  const next = editDay(choices, {
+    changeId,
     itemId,
     current,
     candidate,
     planned,
-  }: {
-    day: DayRef;
-    itemId: string;
-    current: EnvelopeSealed | GoalSealed;
-    candidate: EnvelopeSealed | GoalSealed;
-    planned: EnvelopeSealed | GoalSealed;
-  },
-): Promise<{ edit: DayEdit; write: () => void } | null> {
-  const ref = dayRef(uid, toDayKey(day.payLineId, day.expectedOn));
+  });
+  return next === null ? null : sealJson(next, encryption);
+};
+
+/** The read half of taking a change on a day with its own payload; null when the day has nothing to take or is settled. */
+export async function readDayEdit(
+  transaction: Transaction,
+  uid: string,
+  encryption: RunwayEncryption,
+  changeId: string,
+  change: DayChange,
+): Promise<(() => void) | null> {
+  const ref = dayRef(
+    uid,
+    toDayKey(change.day.payLineId, change.day.expectedOn),
+  );
   const stored = (await transaction.get(ref)).data() as
     Partial<IncomeDayDoc> | undefined;
   if (!stored || stored.status !== 'draft') return null;
   const choices = await readChoices(stored.sealed, encryption);
-  const before = choices.payloads[itemId];
-  if (!before) return null;
-  const after = takeOnDay(before, current, candidate, planned);
-  if (isSameValue(after, before)) return null;
-  const sealed = await sealJson(
-    { ...choices, payloads: withDayPayload(choices.payloads, itemId, after) },
-    encryption,
-  );
-  return {
-    edit: { ...day, itemId, before, after },
-    write: () => transaction.update(ref, { sealed }),
-  };
+  const sealed = await sealDayEdit(choices, encryption, changeId, change);
+  return sealed === null ? null : () => transaction.update(ref, { sealed });
 }
 
-/** The read half of putting back the days that cancelled changes had edited; each day is written once. */
+/** The same write for a batch that queues offline, from the day as the device holds it. */
+export async function prepareDayEdit(
+  uid: string,
+  encryption: RunwayEncryption,
+  changeId: string,
+  change: DayChange & { stored: DayOverrideSealed },
+): Promise<((batch: WriteBatch) => void) | null> {
+  const sealed = await sealDayEdit(change.stored, encryption, changeId, change);
+  if (sealed === null) return null;
+  const ref = dayRef(
+    uid,
+    toDayKey(change.day.payLineId, change.day.expectedOn),
+  );
+  return (batch) => batch.update(ref, { sealed });
+}
+
+/** The read half of taking cancelled changes back off the days they edited; each day is written once. */
 export async function readDayRestores(
   transaction: Transaction,
   uid: string,
   encryption: RunwayEncryption,
-  edits: readonly DayEdit[],
+  cancels: readonly { changeId: string; dayKeys: readonly string[] }[],
 ): Promise<() => void> {
-  const dayKeys = [
-    ...new Set(edits.map((edit) => toDayKey(edit.payLineId, edit.expectedOn))),
-  ];
   const writes = await Promise.all(
-    dayKeys.map(async (dayKey) => {
-      const ref = dayRef(uid, dayKey);
-      const stored = (await transaction.get(ref)).data() as
-        Partial<IncomeDayDoc> | undefined;
-      if (!stored || stored.status !== 'draft') return null;
-      const choices = await readChoices(stored.sealed, encryption);
-      const payloads = edits
-        .filter((edit) => toDayKey(edit.payLineId, edit.expectedOn) === dayKey)
-        .reduce(restoreDay, choices.payloads);
-      if (payloads === choices.payloads) return null;
-      const sealed = await sealJson({ ...choices, payloads }, encryption);
-      return () => transaction.update(ref, { sealed });
-    }),
+    [...new Set(cancels.flatMap(({ dayKeys }) => dayKeys))].map(
+      async (dayKey) => {
+        const ref = dayRef(uid, dayKey);
+        const stored = (await transaction.get(ref)).data() as
+          Partial<IncomeDayDoc> | undefined;
+        if (!stored || stored.status !== 'draft') return null;
+        const choices = await readChoices(stored.sealed, encryption);
+        const restored = cancels.reduce(
+          (day, { changeId }) => cancelDayEdit(day, changeId),
+          choices,
+        );
+        if (restored === choices) return null;
+        const sealed = await sealJson(restored, encryption);
+        return () => transaction.update(ref, { sealed });
+      },
+    ),
   );
   return () => writes.forEach((write) => write?.());
 }
@@ -767,6 +786,7 @@ const readChoices = async (
     pairings: opened?.pairings ?? null,
     holdResolutions: opened?.holdResolutions ?? {},
     payloads: opened?.payloads ?? {},
+    planEdits: opened?.planEdits ?? null,
     billCents: opened?.billCents ?? {},
     horizonCents: opened?.horizonCents ?? null,
   };
