@@ -1,5 +1,5 @@
 import { cn } from '@moondreams/native-ui';
-import { BatteryLow, InfoIcon, MapIcon } from 'lucide-react-native';
+import { BatteryLow, Clock, InfoIcon, MapIcon } from 'lucide-react-native';
 import type { ReactNode } from 'react';
 import { Image, Pressable, Text, View } from 'react-native';
 import { useCSSVariable } from 'uniwind';
@@ -46,17 +46,30 @@ function SlowedBadge() {
   );
 }
 
+/** On a pin last seen hours ago: a small clock, so the spot reads as old, not as where they are now. */
+function LastSeenBadge() {
+  const ink = String(useCSSVariable('--color-muted-foreground') ?? '');
+  return (
+    <View
+      testID='pin-last-seen-badge'
+      className='bg-popover border-border absolute right-0 bottom-0 h-5 w-5 items-center justify-center rounded-full border-2'
+    >
+      <Clock size={12} color={ink} strokeWidth={2.5} />
+    </View>
+  );
+}
+
 /**
  * A person's round 44pt avatar with their initial. On the map its ring says how fresh the spot is: plum for recent,
- * outside the avatar, and a dashed amber ring for getting old and a gray one for last known, both faded, so an old
- * spot never looks live. A green ring with a halo is for Live, only while a Live sharer's updates keep coming
+ * outside the avatar, and a dashed amber ring for getting old and a gray one with a clock for last known, both faded,
+ * so an old spot never looks like where they are now. A green ring with a halo is for Live, only while a Live sharer's updates keep coming
  * (`src/live/liveDot.ts`). A slowed Live sharer's pin adds a low-battery badge and keeps the ring for its spot's age.
- * In the list only an old spot and a break are marked, unfaded; the badge says the rest.
+ * In the list an old spot looks as it does on the map (faded, the clock once hours old) and a break is marked; a recent
+ * spot has no ring there, since the time beside it says it's fresh.
  */
 export function PersonAvatar({ uid, name, freshness, slowed = false, onMap = false, photo = null }: AvatarProps) {
   const initial = (name?.trim()[0] ?? '?').toUpperCase();
   const onBreak = freshness === 'break';
-  const isOld = freshness === 'gettingOld' || freshness === 'lastKnown';
   const avatar = (
     <View
       className={cn(
@@ -64,7 +77,8 @@ export function PersonAvatar({ uid, name, freshness, slowed = false, onMap = fal
         onBreak ? 'bg-paused' : toneFor(uid),
         freshness === 'gettingOld' && 'border-stale border-[3px] border-dashed',
         freshness === 'lastKnown' && 'border-muted-foreground border-[3px]',
-        onMap && isOld && 'opacity-80',
+        freshness === 'gettingOld' && 'opacity-80',
+        freshness === 'lastKnown' && 'opacity-60',
         photo && 'overflow-hidden',
       )}
     >
@@ -82,13 +96,22 @@ export function PersonAvatar({ uid, name, freshness, slowed = false, onMap = fal
       )}
     </View>
   );
-  if (!onMap) return avatar;
+  // The list marks an old spot the same way the map does: faded, and the clock once it's hours old.
+  if (!onMap) {
+    if (freshness !== 'lastKnown') return avatar;
+    return (
+      <View>
+        {avatar}
+        <LastSeenBadge />
+      </View>
+    );
+  }
   const pin = mapRing(freshness, avatar);
-  if (!slowed) return pin;
+  if (!slowed && freshness !== 'lastKnown') return pin;
   return (
     <View>
       {pin}
-      <SlowedBadge />
+      {slowed ? <SlowedBadge /> : <LastSeenBadge />}
     </View>
   );
 }
