@@ -4664,6 +4664,7 @@ export const GOAL_DATE_WORDS = {
   none: (funding: string) =>
     `No date. ${funding.charAt(0).toUpperCase()}${funding.slice(1)} goes in.`,
   noneIdle: 'No date, and nothing goes in yet.',
+  notReached: 'The coming pays don’t fill it yet.',
   tooFar: `Pick a date within ${GOAL_DATE_LIMIT_YEARS} years, or remove it.`,
 };
 
@@ -4679,6 +4680,7 @@ export const EDIT_PAGE_WORDS = {
     `Once ${name} holds this much, its share stays in Free to Spend until you spend some.`,
   limitOff: 'It keeps filling every pay.',
   hidden: 'Hidden',
+  notSet: 'Not set',
   save: 'Save changes',
   eachPay: 'Each pay',
   priority: 'Priority',
@@ -4691,9 +4693,9 @@ export const DELETE_WORDS = {
   title: (name: string) => `Delete ${name}`,
   holds: (name: string, amount: string) => `${name} holds ${amount}.`,
   where: 'Where should it go?',
-  toFree: (funding: string | null) =>
-    `Deleting it moves that money to Free\u00a0to\u00a0Spend${funding === null ? '' : `, and its ${funding} goes there too`}.`,
-  goes: (funding: string) => `Its ${funding} goes to Free\u00a0to\u00a0Spend.`,
+  toFree: 'Deleting it moves that money to Free\u00a0to\u00a0Spend.',
+  goes: (funding: string, to: readonly string[]) =>
+    `Its ${funding} goes to ${joinNames(to)}.`,
   moves: 'Moves',
   from: 'From',
   to: 'To',

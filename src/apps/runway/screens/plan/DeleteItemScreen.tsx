@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 
 import { Button, Textarea } from '@moondreamsdev/dreamer-ui/components';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
@@ -8,7 +8,7 @@ import InlineNotice from '@/components/InlineNotice';
 import { useAuth } from '@/hooks/useAuth';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { UNDO_WINDOW_MS } from '@/lib/undo';
-import { useAppSelector } from '@/store';
+import { store, useAppSelector } from '@/store';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { formatCents } from '@/utils/moneyUtils';
 import RevealChip from '@/components/RevealChip';
@@ -37,6 +37,16 @@ import {
   selectGoals,
   selectMainAccountId,
 } from '@apps/runway/store/selectors/runwaySelectors';
+import {
+  previewChangeSteps,
+  walkedInputSteps,
+  type PreviewChange,
+} from '@apps/runway/store/selectors/previewSelectors';
+import {
+  runSliced,
+  useSettledReading,
+} from '@apps/runway/hooks/useSettledReading';
+import { getShareGoesTo } from '@apps/runway/utils/freedShare';
 import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import { getHolderMoveRoute } from '@apps/runway/engine/holderMoves';
@@ -100,6 +110,34 @@ function DeleteItemScreen({
   const heldByItem = useAppSelector(selectDraftHeldByItem);
   const [error, setError] = useState<string | null>(null);
   const amount = formatCents(heldCents);
+  const ledger = useAppSelector((state) => state.runway);
+  const readShare = useMemo(
+    () =>
+      eachPay === null
+        ? null
+        : async (pause: () => Promise<void>) => {
+            const state = { ...store.getState(), runway: ledger };
+            const change: PreviewChange = {
+              kind: 'archive',
+              itemId,
+              archivedAt: today,
+            };
+            const inputs = await runSliced(
+              walkedInputSteps(state, today, change),
+              pause,
+            );
+            const days = await runSliced(
+              previewChangeSteps(inputs, change),
+              pause,
+            );
+            return getShareGoesTo(days, itemId);
+          },
+    [eachPay, ledger, itemId, today],
+  );
+  const goesTo = useSettledReading(readShare).last ?? [];
+  // Said only once the preview has read where the share lands.
+  const shareLine =
+    eachPay && goesTo.length > 0 ? DELETE_WORDS.goes(eachPay, goesTo) : null;
 
   const others =
     kind === 'bill'
@@ -261,12 +299,10 @@ function DeleteItemScreen({
 
   const getSentence = () => {
     if (!hasMoney)
-      return [DELETE_WORDS.nothing(name), eachPay && DELETE_WORDS.goes(eachPay)]
-        .filter(Boolean)
-        .join(' ');
+      return [DELETE_WORDS.nothing(name), shareLine].filter(Boolean).join(' ');
     const holds = DELETE_WORDS.holds(name, amount);
     if (isWaiting) return `${holds} ${DELETE_WORDS.where}`;
-    return `${holds} ${DELETE_WORDS.toFree(eachPay)}`;
+    return [holds, DELETE_WORDS.toFree, shareLine].filter(Boolean).join(' ');
   };
   const isChoosing = hasMoney && (isWaiting || isElsewhere);
   const moveRows = [

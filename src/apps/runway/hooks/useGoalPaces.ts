@@ -3,7 +3,11 @@ import { useMemo } from 'react';
 import { useAppSelector } from '@/store';
 import { extendComingDays } from '@apps/runway/engine/comingDays';
 import { getGoalPaceStretches } from '@apps/runway/engine/goalTimeline';
-import { getTimelinePace, getTimelineTrack } from '@apps/runway/engine/pace';
+import {
+  getTimelinePace,
+  getTimelineTrack,
+  planGoalTimeline,
+} from '@apps/runway/engine/pace';
 import { effectiveStance, pick } from '@apps/runway/engine/stance';
 import {
   getGoalPaceDial,
@@ -18,6 +22,8 @@ import {
   selectHeldByItem,
   selectStance,
 } from '@apps/runway/store/selectors/runwaySelectors';
+import { useDeferredLookahead } from '@apps/runway/useDeferredLookahead';
+import { getWalkedPace, toWalkedParts } from '@apps/runway/utils/walkedPace';
 
 /** Every goal with the pace the plan's coming income days give it, at the priority dial the person has set. */
 export function useGoalPaces(today: number) {
@@ -29,6 +35,7 @@ export function useGoalPaces(today: number) {
   const items = useAppSelector((state) => state.runway.items);
   const versions = useAppSelector((state) => state.runway.versions);
   const { dial } = usePriorityDial();
+  const steps = useDeferredLookahead(today, true)?.steps ?? null;
 
   return useMemo(() => {
     const paceStretchesByGoal = goals.map(({ item }) =>
@@ -56,27 +63,44 @@ export function useGoalPaces(today: number) {
     });
     return goals.map(({ item, version }, index) => {
       const paceStretches = paceStretchesByGoal[index];
-      const pace = getTimelinePace(
+      const paceDays = extendComingDays(
+        comingDays,
+        items,
+        versions,
+        today,
+        [
+          version.payload.targetDate,
+          ...paceStretches.map(({ goal }) => goal.targetDate),
+        ],
+        dayPairings,
+      ).map(toPaceDay);
+      const heldCents = heldByItem[item.id] ?? 0;
+      const asked = getTimelinePace(
         paceStretches,
-        heldByItem[item.id] ?? 0,
-        extendComingDays(
-          comingDays,
-          items,
-          versions,
-          today,
-          [
-            version.payload.targetDate,
-            ...paceStretches.map(({ goal }) => goal.targetDate),
-          ],
-          dayPairings,
-        ).map(toPaceDay),
+        heldCents,
+        paceDays,
         priorDays,
         version.payload,
       );
+      const paceDial = getGoalPaceDial(version.payload, dial);
+      const { contributions } = planGoalTimeline(
+        paceStretches,
+        heldCents,
+        paceDays,
+        priorDays,
+      );
+      // A goal taking what is left, or nothing, has no ask to fall short of.
+      const pace =
+        contributions.length === 0
+          ? asked
+          : getWalkedPace(
+              asked,
+              toWalkedParts(contributions, steps, item.id, paceDial !== null),
+            );
       return {
         item,
         payload: version.payload,
-        paceDial: getGoalPaceDial(version.payload, dial),
+        paceDial,
         pace,
         isSavingAhead: paceStretches.some((stretch) => stretch.isSaving),
         track: getTimelineTrack(pace),
@@ -92,5 +116,6 @@ export function useGoalPaces(today: number) {
     versions,
     today,
     dial,
+    steps,
   ]);
 }
