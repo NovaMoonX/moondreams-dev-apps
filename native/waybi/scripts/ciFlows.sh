@@ -78,6 +78,11 @@ echo "::endgroup::"
 echo "::group::Probe: screen right after smoke"
 adb shell uiautomator dump /sdcard/probe.xml >/dev/null 2>&1; adb shell cat /sdcard/probe.xml | grep -oE '(text|content-desc)="[^"]+"' | head -n 40
 echo "::endgroup::"
+echo "::group::Probe: every node's bounds, and the windows on screen"
+adb shell cat /sdcard/probe.xml | grep -oE '<node [^>]*>' | grep -oE '(resource-id|class|text|clickable|bounds)="[^"]*"' | paste -sd' ' | sed 's/class=/\n&/g' | grep -v 'text="Filler' | head -n 80
+adb shell dumpsys window windows | grep -E 'Window #|mFrame=|isVisible|mHasSurface' | head -n 60
+adb shell dumpsys input | grep -iE 'touch|focus' | head -n 20
+echo "::endgroup::"
 exit 1
 # Delete account end to end, cold start included (#1660), on its own phone account and in its own run, after the smoke
 # flow so the shared test person is untouched.

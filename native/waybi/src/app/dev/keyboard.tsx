@@ -30,7 +30,7 @@ export default function KeyboardCheck() {
   return (
     <Screen footer={<Button testID='screen-save' size='full' onPress={() => { console.log(`SheetProbe ${Date.now() % 100000} save pressed`); setSheetOpen(true); }}>Save</Button>} className='gap-4 pt-6'>
       <Text className='font-title text-foreground text-3xl'>Keyboard check</Text>
-      <Button testID='open-form' variant='secondary' onPress={() => { console.log(`SheetProbe ${Date.now() % 100000} open-form pressed, formOpen=${formOpen}`); setFormOpen(true); }}>Open the form sheet</Button>
+      <Button testID='open-form' variant='secondary' onLayout={(e) => console.log(`SheetProbe ${Date.now() % 100000} open-form layout y=${Math.round(e.nativeEvent.layout.y)}`)} onPressIn={(e) => console.log(`SheetProbe ${Date.now() % 100000} open-form pressIn y=${Math.round(e.nativeEvent.pageY)}`)} onPressOut={() => console.log(`SheetProbe ${Date.now() % 100000} open-form pressOut`)} onPress={() => { console.log(`SheetProbe ${Date.now() % 100000} open-form pressed, formOpen=${formOpen}`); setFormOpen(true); }}>Open the form sheet</Button>
       {Array.from({ length: 20 }, (_, row) => (
         <Text key={row} className='font-sans text-muted-foreground text-base'>
           Filler so the last field starts below the fold and the screen has to scroll it into view.
