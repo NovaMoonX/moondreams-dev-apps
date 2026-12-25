@@ -84,10 +84,16 @@ jobs:
           # Play already has this version when its Android tag exists (pushed right after the submit, by prompt-android):
           # a later merge then builds only iOS, so waiting for a Mac never sends Play the same version again (Dec 25).
           android_tag="$APP-mobile-android-v$config_version"; android_done=false; android_fingerprint=""
+          # 0.1.4 was released before the Android tag existed: its Android prompt tag (pushed right after its submit) counts
+          # too, without a fingerprint.
+          gate_tag="$APP-mobile-gate-android-v$config_version"
           if [ "$new_version" = true ] && git rev-parse -q --verify "refs/tags/$android_tag" >/dev/null; then
             android_done=true
             android_fingerprint=$(git tag -l --format='%(contents)' "$android_tag" | sed -n 's/^fingerprint-android: //p' | head -1)
             echo "Play already has $APP $config_version ($android_tag): only iOS builds."
+          elif [ "$new_version" = true ] && [ "$config_version" = 0.1.4 ] && git rev-parse -q --verify "refs/tags/$gate_tag" >/dev/null; then
+            android_done=true
+            echo "Play already has $APP $config_version ($gate_tag): only iOS builds."
           fi
           printf 'version=%s\ntag=%s\nnew_version=%s\nandroid_done=%s\nandroid_fingerprint=%s\n' "$config_version" "$tag" "$new_version" "$android_done" "$android_fingerprint" >> "$GITHUB_OUTPUT"
           echo "$APP $config_version (new version: $new_version)"
