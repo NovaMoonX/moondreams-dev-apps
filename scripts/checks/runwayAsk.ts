@@ -37,6 +37,7 @@ import {
   getShownDoor,
   type AskPair,
 } from '../../src/apps/runway/ask/visit.ts';
+import { ASK_WORDS } from '../../src/apps/runway/constants.ts';
 import type {
   AskBill,
   AskFacts,
@@ -245,7 +246,8 @@ const FACTS: AskFacts = {
   missedPays: [],
   otherFixes: 0,
   ends: [],
-  since: null,
+  since: () => null,
+  unread: [],
 };
 
 const EMPTY: AskFacts = {
@@ -1388,12 +1390,30 @@ const payoff = (question: string, facts = FACTS) => {
   return flat(ask('payoff', facts, found?.params)?.text ?? '');
 };
 assert.match(payoff('when will my car be paid off'), /^I can't tell/);
+// Insurance, rent and subscriptions are never paid off; only a loan's end date counts.
 assert.match(
   payoff('when will my car be paid off', {
     ...FACTS,
     ends: [{ id: 'b4', name: 'Car insurance', endsOn: on(6, 1, 2027) }],
   }),
-  /Car insurance's last day in your plan is Jun 1st, 2027/,
+  /^I can't tell/,
+);
+assert.match(
+  payoff('when will my car be paid off', {
+    ...FACTS,
+    ends: [{ id: 'b5', name: 'Car loan', endsOn: on(6, 1, 2027) }],
+  }),
+  /Car loan's last day in your plan is Jun 1st, 2027/,
+);
+['rent', 'netflix subscription', 'car insurance'].forEach((name) =>
+  assert.match(
+    payoff(`when will my ${name} be paid off`, {
+      ...FACTS,
+      ends: [{ id: 'x', name, endsOn: on(6, 1, 2027) }],
+    }),
+    /^I can't tell/,
+    name,
+  ),
 );
 assert.match(payoff('when is my vacation paid off'), /Mar 5th, 2027/);
 
@@ -1436,12 +1456,12 @@ says(
   'whatChanged',
   {
     ...FACTS,
-    since: {
+    since: () => ({
       label: 'Since yesterday',
       lines: ['Free to Spend went from $300.00 to $232.00.', 'Rent was paid.'],
       hiddenLines: ['Free to Spend changed.', 'Rent was paid.'],
       freeCents: 30000,
-    },
+    }),
   },
   /^Since yesterday: Free to Spend went from \$300\.00 to \$232\.00\. Rent was paid\.$/,
 );
@@ -1489,5 +1509,255 @@ const planWords = flat(
   ask('meaning', { ...FACTS, level: 'plan' }, { word: 'onItsWay' })?.text ?? '',
 );
 assert.doesNotMatch(planWords, /bank|email|purchase/i);
+
+// One plan with nothing wrong, then each trouble alone, then all of them.
+const SOUND: AskFacts = {
+  ...FACTS,
+  problems: [],
+  bills: [
+    bill('b1', 'Phone', on(12, 28), 6500, { setAsideCents: 6500 }),
+    bill('b2', 'Rent', on(1, 1, 2027), 125000, { setAsideCents: 125000 }),
+    bill('b3', 'Goal gym', on(12, 30), 4000, { setAsideCents: 4000 }),
+    bill('b4', 'Car insurance', on(1, 20, 2027), 14000, {
+      isCoveredByFree: true,
+      isAutopay: true,
+    }),
+  ],
+  envelopes: FACTS.envelopes.map((entry) => ({
+    ...entry,
+    cents: Math.abs(entry.cents),
+  })),
+  needsHomeCount: 0,
+};
+const changeBill = (facts: AskFacts, id: string, extra: Partial<AskBill>) => ({
+  ...facts,
+  bills: facts.bills.map((entry) =>
+    entry.id === id ? { ...entry, ...extra } : entry,
+  ),
+});
+const changeSavor = (
+  facts: AskFacts,
+  extra: Partial<AskFacts['cards'][number]>,
+) => ({
+  ...facts,
+  cards: facts.cards.map((entry) =>
+    entry.id === 'c2' ? { ...entry, ...extra } : entry,
+  ),
+});
+const TROUBLES = {
+  short: {
+    named: /Rent .*short|short.*Rent|\$40\.00 short/,
+    make: (facts: AskFacts): AskFacts => ({
+      ...changeBill(facts, 'b2', { shortCents: 4000, isSetAsideInFull: false }),
+      problems: FACTS.problems,
+    }),
+  },
+  over: {
+    named: /Dining out/,
+    make: (facts: AskFacts): AskFacts => ({
+      ...facts,
+      envelopes: facts.envelopes.map((entry) =>
+        entry.id === 'e2' ? { ...entry, cents: -1800 } : entry,
+      ),
+    }),
+  },
+  lateBill: {
+    named: /Goal gym|overdue|still late/i,
+    make: (facts: AskFacts): AskFacts => ({
+      ...changeBill(facts, 'b3', {
+        dueOn: on(12, 18),
+        isOverdue: true,
+        setAsideCents: 0,
+        isSetAsideInFull: false,
+      }),
+      isLate: true,
+    }),
+  },
+  lateCard: {
+    named: /past due|overdue/i,
+    make: (facts: AskFacts): AskFacts =>
+      changeSavor(facts, { isPastDue: true, dueOn: on(12, 19) }),
+  },
+  missedPay: {
+    named: /Never arrived|No sign|pay hasn't been confirmed/,
+    make: (facts: AskFacts): AskFacts => ({
+      ...facts,
+      missedPays: [
+        { dayKey: 'm', name: 'Bonus', on: on(12, 4), state: 'notArrived' },
+      ],
+    }),
+  },
+  overAssigned: {
+    named: /over-assigned|below zero/,
+    make: (facts: AskFacts): AskFacts => ({ ...facts, freeCents: -4000 }),
+  },
+  reconnect: {
+    named: /can't (tell|yet)[^.]*(Savor|sign in)|can't tell yet/,
+    make: (facts: AskFacts): AskFacts =>
+      changeSavor(facts, { nextStep: 'reconnect' }),
+  },
+  notShared: {
+    named: /can't tell about [^.]*Checking A/,
+    make: (facts: AskFacts): AskFacts => ({
+      ...facts,
+      unread: [{ id: 'a1', name: 'Checking A' }],
+    }),
+  },
+};
+type Trouble = keyof typeof TROUBLES;
+const EVERY = Object.keys(TROUBLES) as Trouble[];
+const BANKS: Trouble[] = ['reconnect', 'notShared'];
+const SCOPES: Record<string, Trouble[]> = {
+  plan: EVERY,
+  bills: ['short', 'lateBill', 'lateCard', ...BANKS],
+  overdue: ['lateBill', 'lateCard', 'missedPay', ...BANKS],
+  envelopes: ['over', ...BANKS],
+  needsHome: BANKS,
+  rent: ['short', ...BANKS],
+  savor: ['lateCard', 'overAssigned', ...BANKS],
+};
+const STANDING_PHRASINGS: [string, keyof typeof SCOPES][] = [
+  ['am i ok', 'plan'],
+  ['am I okay?', 'plan'],
+  ['are we good', 'plan'],
+  ['am i alright', 'plan'],
+  ['am i in trouble', 'plan'],
+  ['is everything ok', 'plan'],
+  ['everything okay?', 'plan'],
+  ['is it all fine', 'plan'],
+  ['is anything wrong', 'plan'],
+  ['is anything short', 'plan'],
+  ['any problems', 'plan'],
+  ['is there a problem', 'plan'],
+  ['am i ok until friday', 'plan'],
+  ['am i ok until march 1', 'plan'],
+  ['am i ok until jan 2', 'plan'],
+  ['is anything short and am i ok', 'plan'],
+  ['is anyhting short', 'plan'],
+  ['is anything overdue or short', 'plan'],
+  ['is anything short or overdue', 'plan'],
+  ['is anything late and is anything short', 'plan'],
+  ['can i afford $80', 'plan'],
+  ['can i afford a $20 shirt and a $10 hat', 'plan'],
+  ['can i buy 45', 'plan'],
+  ['is anything overdue', 'overdue'],
+  ['anything late?', 'overdue'],
+  ['did i miss a payment', 'overdue'],
+  ['have i missed any payments', 'overdue'],
+  ['is anything past due', 'overdue'],
+  ['is anything overdeu', 'overdue'],
+  ['are all my bills covered', 'bills'],
+  ['are my bills covered', 'bills'],
+  ['is everything covered', 'bills'],
+  ['are all my bills coverd', 'bills'],
+  ['what bills are left this month', 'bills'],
+  ['what is due before i get paid', 'bills'],
+  ['which bills are due before payday', 'bills'],
+  ['is rent covered', 'rent'],
+  ['is my rent bill ok', 'rent'],
+  ['rent', 'rent'],
+  ['which envelopes are over', 'envelopes'],
+  ['did i overspend', 'envelopes'],
+  ['how many purchases need a home', 'needsHome'],
+  ['is savor covered', 'savor'],
+  ['savor', 'savor'],
+  ['is my savor card payment covered', 'savor'],
+];
+assert.ok(STANDING_PHRASINGS.length >= 40);
+
+const answerAll = (question: string, facts: AskFacts) => {
+  const { routes, leftOut } = routeQuestions(question, facts, 'home');
+  const answers = routes.flatMap(
+    ({ topicId, params }) => ask(topicId, facts, params) ?? [],
+  );
+  const joined =
+    answers.length > 1 || leftOut !== null
+      ? joinAnswers(answers, leftOut)
+      : answers[0];
+  return flat(joined?.text ?? '');
+};
+const REASSURES =
+  /^Yes\b|\bNothing (is|else)\b|\bNo (bill|envelope|money is needed)\b|\bfits\b|set aside in full|covers it|it's covered/i;
+const isReassuring = (text: string) =>
+  REASSURES.test(text.replace(/not yet set aside in full/gi, '')) &&
+  !/\bfits: .*, but /.test(text);
+
+STANDING_PHRASINGS.forEach(([question, scope]) => {
+  const sound = answerAll(question, SOUND);
+  assert.ok(sound !== '', `unanswered: ${question}`);
+  assert.doesNotMatch(
+    sound,
+    /past due|can't tell|\$40\.00 short|over-assigned|Never arrived/,
+    question,
+  );
+  SCOPES[scope].forEach((trouble) => {
+    const { make, named } = TROUBLES[trouble];
+    const text = answerAll(question, make(SOUND));
+    const label = `${question} [${trouble}] -> ${text}`;
+    // The overdue half of a joined question is true beside a shortfall.
+    const rest = ['short', 'over', 'overAssigned'].includes(trouble)
+      ? text.replace('Nothing is overdue.', '')
+      : text;
+    assert.ok(!isReassuring(rest), label);
+    // A list of what is due reassures of nothing, so it may stop at the list.
+    if (!/^(Still to pay|Due before)/.test(text))
+      assert.match(text, named, label);
+  });
+  const all = SCOPES[scope].reduce(
+    (facts, trouble) => TROUBLES[trouble].make(facts),
+    SOUND,
+  );
+  const text = answerAll(question, all);
+  assert.ok(!isReassuring(text), `${question} [all] -> ${text}`);
+});
+
+// The five ways it was broken.
+const withStale = TROUBLES.reconnect.make(SOUND);
+const withOver = TROUBLES.over.make(SOUND);
+[withStale, withOver].forEach((facts) =>
+  ['is anything wrong', 'is anything short'].forEach((question) => {
+    assert.doesNotMatch(answerAll(question, facts), /Nothing is short/);
+    assert.match(answerAll('am i ok', facts), /^Not quite/);
+  }),
+);
+assert.match(
+  answerAll('are all my bills covered', TROUBLES.short.make(SOUND)),
+  /^No: Rent is \$40\.00 short/,
+);
+assert.match(
+  answerAll('can i afford $200 shoes and a $100 bag', SOUND),
+  /^Together that's \$300\.00, \$68\.00 more than what's free\. On its own, each one fits\.$/,
+);
+assert.match(
+  answerAll('can i afford $100 shoes and $50 bag', SOUND),
+  /^Together that's \$150\.00, which fits: you'd have \$82\.00/,
+);
+assert.match(
+  answerAll('can i afford $200 shoes or a $100 bag', SOUND),
+  /\$200\.00 fits.*\$100\.00 fits/,
+);
+assert.match(answerAll('when will my car be paid off', SOUND), /^I can't tell/);
+assert.match(
+  answerAll('is anything overdue or short', TROUBLES.short.make(SOUND)),
+  /Nothing is overdue\..*short/,
+);
+assert.match(
+  answerAll('is anything overdue or flargle', SOUND),
+  /left out “flargle”/,
+);
+assert.equal(route('can i afford to pay off my card')?.topicId, 'afford');
+assert.match(
+  answerAll('am i ok until march 1', SOUND),
+  /I can only see bills up to Feb 5th, 2027\./,
+);
+assert.match(answerAll('am i ok until jan 2', SOUND), /Due by Jan 2nd/);
+const twice = joinAnswers(
+  [
+    ask('amOk', FACTS) as NonNullable<ReturnType<typeof ask>>,
+    ask('short', FACTS) as NonNullable<ReturnType<typeof ask>>,
+  ],
+  null,
+);
+assert.equal(twice?.hidden?.split(ASK_WORDS.hidden).length, 2);
 
 console.log('runway ask checks passed');

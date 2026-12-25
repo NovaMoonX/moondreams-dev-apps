@@ -69,11 +69,11 @@ import {
   toCardsOwedLine,
   listProblems,
 } from './factBuilders';
+import { BILL_DAYS } from './standing';
 import { toAskSince } from './since';
-import type { AskFacts } from './types';
+import type { AskFacts, AskSince } from './types';
 import type { RecapFigures } from '@apps/runway/recap/types';
 
-const BILL_DAYS = 45;
 const PAYS = 3;
 
 export interface AskFactsResult {
@@ -107,6 +107,7 @@ const SOURCES: Record<keyof AskFacts, string> = {
   otherFixes: 'useNotSharedFixes, useNoticeWarnings, lookahead.undated',
   ends: 'selectBills endedAt',
   since: 'buildRecap over the last recap snapshot',
+  unread: 'useNotSharedFixes, links that need signing in',
   drawnNames: 'useFreeDraw',
   needsHomeCount: 'selectNeedsHomeSections',
   day: 'useAskDay, from selectDraft',
@@ -418,7 +419,21 @@ export function useAskFacts(): AskFactsResult {
         ? []
         : [{ id: item.id, name: version.payload.name, endsOn: item.endedAt }],
     ),
-    since: null,
+    since: () => null,
+    unread: [
+      ...notShared.map(({ id, name }) => ({ id, name })),
+      ...[...accounts, ...listedCards]
+        .filter((holder) =>
+          runway.links.some(
+            (link) =>
+              link.id === holder.linkId && link.status === 'needsAttention',
+          ),
+        )
+        .map(({ id, name }) => ({
+          id,
+          name: askCards.find((card) => card.id === id)?.name ?? name ?? '',
+        })),
+    ],
     drawnNames:
       figure.kind === 'amount' && figure.cents > 0
         ? freeDraw.total.flatMap(({ names }) => names)
@@ -467,14 +482,20 @@ export function useAskFacts(): AskFactsResult {
     ),
   };
 
-  const since = toAskSince({
-    now,
-    figures: recapFigures,
-    snapshots: runway.plan?.recapSnapshots ?? [],
-    purchases: runway.purchases,
-    loadedFrom: runway.purchasesFrom,
-    level,
-  });
+  const readSince = () =>
+    toAskSince({
+      now,
+      figures: recapFigures,
+      snapshots: runway.plan?.recapSnapshots ?? [],
+      purchases: runway.purchases,
+      loadedFrom: runway.purchasesFrom,
+      level,
+    });
+  const kept: { since?: AskSince | null } = {};
+  const since = () => {
+    if (kept.since === undefined) kept.since = readSince();
+    return kept.since;
+  };
 
   return {
     facts: { ...facts, since },

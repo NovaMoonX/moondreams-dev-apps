@@ -1,11 +1,21 @@
-import { formatDateOrdinalUTC, formatList } from '@/utils/formatUtils';
-import { formatCents } from '@/utils/moneyUtils';
+import { formatList } from '@/utils/formatUtils';
 import { toComparable } from '@/utils/optionMatchUtils';
 import { ASK_WORDS, PRIORITY_LABELS } from '@apps/runway/constants';
 import { DAY_MS } from '@apps/runway/engine/dates';
 import { describeEnvelopeFigure } from '@apps/runway/utils/purchaseText';
 import type { Level } from '@apps/runway/types';
 
+import {
+  BILL_DAYS,
+  day,
+  describeMissed,
+  inOne,
+  listDoubts,
+  listed,
+  money,
+  readStanding,
+  WHOLE_PLAN,
+} from './standing';
 import type {
   AskAnswer,
   AskBill,
@@ -13,7 +23,6 @@ import type {
   AskFacts,
   AskItemKind,
   AskMadeOfId,
-  AskMissedPay,
   AskParams,
   AskTopic,
   AskWord,
@@ -21,7 +30,6 @@ import type {
 
 const ALL_LEVELS: readonly Level[] = ['plan', 'track', 'link'];
 const SPENDING_LEVELS: readonly Level[] = ['track', 'link'];
-const LISTED = 3;
 
 export const NO_PARAMS: AskParams = {
   amountCents: null,
@@ -29,6 +37,7 @@ export const NO_PARAMS: AskParams = {
   word: null,
   isAmountUnclear: false,
   isNameUnclear: false,
+  partsCents: null,
   untilOn: null,
   spendOn: null,
   words: [],
@@ -52,8 +61,6 @@ const DOORS = {
   needsHome: { label: 'Open Needs a home', target: { view: 'needsHome' } },
 } satisfies Record<string, AskDoor>;
 
-const money = (cents: number) => formatCents(cents);
-const day = (on: number) => formatDateOrdinalUTC(on);
 const amountOf = ({
   lowCents,
   highCents,
@@ -66,12 +73,6 @@ const amountOf = ({
     : `${money(lowCents)} to ${money(highCents)}`;
 const plural = (count: number, one: string, many = `${one}s`) =>
   `${count} ${count === 1 ? one : many}`;
-
-const listed = <T>(entries: readonly T[], describe: (entry: T) => string) => {
-  const shown = entries.slice(0, LISTED).map(describe);
-  const rest = entries.length - shown.length;
-  return formatList(rest > 0 ? [...shown, `${rest} more`] : shown);
-};
 
 const FIGURE_PATTERN =
   /\$[\d,]+(?:\.\d+)?|\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s\d{1,2}(?:st|nd|rd|th)(?:,\s\d{4})?|\b\d+\b/g;
@@ -135,96 +136,32 @@ const nextPayOn = (facts: AskFacts) =>
 const onDay = (facts: AskFacts, on: number) =>
   on === facts.today ? 'today' : `on ${day(on)}`;
 
-const listDated = (entries: readonly { name: string; on: number }[]) =>
-  listed(entries, (entry) => `${entry.name} (due ${day(entry.on)})`);
-
-const lateDues = (facts: AskFacts) => [
-  ...facts.bills
-    .filter((bill) => bill.isOverdue && !bill.isPaid)
-    .map(({ name, dueOn }) => ({ name, on: dueOn })),
-  ...facts.costs
-    .filter((cost) => cost.isOverdue)
-    .map(({ name, dueOn }) => ({ name, on: dueOn })),
-];
-
-const lateCards = (facts: AskFacts) =>
-  facts.cards.flatMap((card) =>
-    card.isPastDue && card.dueOn !== null
-      ? [{ name: card.name, on: card.dueOn }]
-      : [],
-  );
-
-const PAY_LEADS: Record<AskMissedPay['state'], string> = {
-  notArrived: 'Never arrived',
-  unconfirmed: 'No sign yet of',
-  atBank: 'Your bank shows it, but you have not confirmed',
-};
-
-const missedSentences = (facts: AskFacts) =>
-  (['notArrived', 'unconfirmed', 'atBank'] as const).flatMap((state) => {
-    const pays = facts.missedPays.filter((pay) => pay.state === state);
-    if (pays.length === 0) return [];
-    const names = listed(pays, (pay) => `${pay.name} (${day(pay.on)})`);
-    const lead = PAY_LEADS[state];
-    return [
-      state === 'notArrived' ? `${lead}: ${names}.` : `${lead} ${names}.`,
-    ];
-  });
-
-const lateSentences = (facts: AskFacts) => {
-  const dues = lateDues(facts);
-  const cards = lateCards(facts);
-  return [
-    ...(dues.length === 0
-      ? facts.isLate
-        ? ['A bill is still late.']
-        : []
-      : [`Overdue and not marked paid: ${listDated(dues)}.`]),
-    ...(cards.length === 0
-      ? []
-      : [`Card payment past due: ${listDated(cards)}.`]),
-    ...missedSentences(facts),
-  ];
-};
-
-const LEADS = /^(Overdue|Card|Never|No sign|Your bank|Over|I can|A bill)/;
-
-/** Several facts as one sentence, so a long list of trouble still reads in one breath. */
-const inOne = (sentences: readonly string[]) =>
-  sentences.length === 0
-    ? ''
-    : `${sentences
-        .map((sentence, index) => {
-          const bare = sentence.replace(/\.$/, '');
-          return index > 0 && LEADS.test(bare)
-            ? `${bare[0].toLowerCase()}${bare.slice(1)}`
-            : bare;
-        })
-        .join('; ')}.`;
-
-// Their bank figures are stale, so nothing can be said of them.
-const staleCards = (facts: AskFacts) =>
-  facts.cards
-    .filter(
-      (card) => card.nextStep === 'reconnect' || card.nextStep === 'share',
-    )
-    .map((card) => card.name);
-
-const describeStale = (names: readonly string[]) =>
-  `I can't tell about ${formatList([...names])} until the bank is reconnected or shared again.`;
-
-// Free to Spend is never offered as spare while something is late, short or counting on it.
+// Free to Spend is never offered as spare while something is late, short or unknown.
 const findCaveat = (facts: AskFacts) => {
+  const { unknown } = readStanding(facts, { areas: ['cards', 'banks'] });
+  if (unknown !== null) return unknown.replace(/\.$/, '');
   const [first] = facts.problems ?? [];
   if (first) return `${first.name} is still ${money(first.shortCents)} short`;
   if (facts.isLate) return 'a bill is still late';
-  const [card] = lateCards(facts);
-  if (card) return `${card.name} is past due`;
+  const card = facts.cards.find((entry) => entry.isPastDue);
+  if (card && facts.level !== 'plan') return `${card.name} is past due`;
   const [pay] = facts.missedPays;
   if (pay) return `your ${day(pay.on)} pay hasn't been confirmed`;
   const names = facts.drawnNames;
   if (names.length === 0) return null;
   return `${listed(names, (name) => name)} ${names.length === 1 ? 'counts' : 'count'} on some of it`;
+};
+
+// A "fits" also owns up to what else is wrong, such as an envelope already over.
+const findFitCaveat = (facts: AskFacts) => {
+  const caveat = findCaveat(facts);
+  if (caveat !== null) return caveat;
+  const over = overEnvelopes(facts);
+  if (over.length > 0)
+    return `${listed(over, (entry) => entry.name)} ${over.length === 1 ? 'is' : 'are'} over`;
+  return facts.otherFixes > 0
+    ? 'Things to fix lists something to look at'
+    : null;
 };
 
 const describeFree = (facts: AskFacts): AskAnswer => {
@@ -351,22 +288,41 @@ const describeAfford = (facts: AskFacts, params: AskParams): AskAnswer => {
       null,
       'amount',
     );
+  const parts = params.partsCents ?? [amount];
+  const isJoined = parts.length > 1;
+  const together = isJoined
+    ? `Together that's ${money(amount)}`
+    : money(amount);
   if (free < 0)
     return say(
       `Free to Spend is already below zero, so ${money(amount)} is more than what's free.`,
       DOORS.free,
     );
-  if (amount > free)
+  const { unknown } = readStanding(facts, { areas: ['cards', 'banks'] });
+  if (amount > free) {
+    const over = isJoined
+      ? `${together}, ${money(amount - free)} more than what's free.`
+      : `${together} is ${money(amount - free)} more than what's free.`;
+    const isEachWithin =
+      isJoined &&
+      parts.every((part) => part <= free) &&
+      listDoubts(readStanding(facts, { areas: WHOLE_PLAN })).length === 0;
     return say(
-      `${money(amount)} is ${money(amount - free)} more than what's free.`,
+      isEachWithin ? `${over} On its own, each one fits.` : over,
+      DOORS.free,
+    );
+  }
+  if (unknown !== null)
+    return say(
+      `${unknown} Free to Spend shows ${money(free)}${isJoined ? `, and these add up to ${money(amount)}` : ''}.`,
       DOORS.free,
     );
   const next = nextPayOn(facts);
   const until = next === null ? '' : ` until ${day(next)}`;
-  const caveat = findCaveat(facts);
+  const caveat = findFitCaveat(facts);
   const but = caveat === null ? '' : `, but ${caveat}`;
   return say(
-    `${money(amount)} fits: you'd have ${money(free - amount)} of Free to Spend left${until}${but}.`,
+    `${together}${isJoined ? ', which fits' : ' fits'}: you'd have ${money(free - amount)} of Free to Spend left${until}${but}.`,
     DOORS.free,
   );
 };
@@ -376,7 +332,7 @@ const noPay = () =>
 
 const describeNextPay = (facts: AskFacts): AskAnswer => {
   const [first, second] = facts.pays;
-  const missed = missedSentences(facts);
+  const missed = describeMissed(facts.missedPays);
   if (!first)
     return missed.length === 0
       ? noPay()
@@ -429,8 +385,17 @@ const findPart = (facts: AskFacts, itemId: string | null) =>
 const describePart = (facts: AskFacts, params: AskParams) => {
   if (!facts.day) return null;
   const part = findPart(facts, params.itemId);
-  if (!part)
-    return say('No bill is only part funded by this pay.', DOORS.bills);
+  if (!part) {
+    const doubts = listDoubts(
+      readStanding(facts, { areas: ['bills', 'banks'] }),
+    );
+    return say(
+      doubts.length === 0
+        ? 'No bill is only part funded by this pay.'
+        : inOne(doubts),
+      DOORS.bills,
+    );
+  }
   const left = part.totalCents - part.setAsideCents - part.cents;
   const getThis = () => {
     if (left <= 0)
@@ -475,6 +440,7 @@ const describeBillState = (bill: AskBill) => {
   const auto = bill.isAutopay ? " It's on autopay." : '';
   if (bill.shortCents > 0)
     return `It's ${money(bill.shortCents)} short.${auto}`;
+  if (bill.isOverdue) return `It's overdue and not marked paid.${auto}`;
   if (bill.isSetAsideInFull)
     return `It's set aside in full${bill.isAutopay ? ' and on autopay' : ''}.`;
   if (bill.setAsideCents > 0)
@@ -489,8 +455,30 @@ const describeBill = (bill: AskBill) =>
 const describeBillSafely = (bill: AskBill) =>
   `${bill.name}, ${amountOf(bill)}, ${bill.isOverdue ? 'was' : 'is'} due ${day(bill.dueOn)}.`;
 
+const billStanding = (facts: AskFacts, bill: AskBill) =>
+  readStanding(facts, {
+    areas: bill.isCoveredByFree
+      ? ['bills', 'banks', 'free']
+      : ['bills', 'banks'],
+    billName: bill.name,
+  });
+
+// A bill's own state is only called fine when nothing about it is wrong or unknown.
+const describeBillStanding = (facts: AskFacts, bill: AskBill) => {
+  const { wrong, unknown } = billStanding(facts, bill);
+  if (unknown !== null) return `${describeBillSafely(bill)} ${unknown}`;
+  const isCalledFine =
+    bill.shortCents === 0 &&
+    !bill.isOverdue &&
+    (bill.isSetAsideInFull ||
+      (bill.setAsideCents === 0 && bill.isCoveredByFree));
+  if (!isCalledFine || wrong.length === 0) return describeBill(bill);
+  const but = inOne(wrong).replace(/^You/, 'you');
+  return `${describeBill(bill).replace(/\.$/, '')}, but ${but}`;
+};
+
 const describeNextBill = (facts: AskFacts, params: AskParams): AskAnswer => {
-  const late = lateSentences({ ...facts, missedPays: [] });
+  const { late } = readStanding(facts, { areas: ['bills', 'cards'] });
   const upcoming = facts.costs
     .filter((cost) => !cost.isOverdue)
     .sort((a, b) => a.dueOn - b.dueOn);
@@ -513,16 +501,19 @@ const describeNextBill = (facts: AskFacts, params: AskParams): AskAnswer => {
   if (bill)
     return safely(
       say(
-        `${lead}${late.length === 0 ? describeBill(bill) : describeBillSafely(bill)}`,
+        `${lead}${late.length === 0 ? describeBillStanding(facts, bill) : describeBillSafely(bill)}`,
         toItem('bills', bill.id, bill.name),
       ),
       `${lead}${describeBillSafely(bill)}`,
     );
+  const doubts = listDoubts(
+    readStanding(facts, { areas: ['bills', 'cards', 'banks', 'fixes'] }),
+  );
   return say(
-    late.length === 0
-      ? 'No bill is coming due in the next 45 days.'
-      : inOne(late),
-    late.length === 0 ? DOORS.bills : DOORS.home,
+    doubts.length === 0
+      ? `No bill is coming due in the next ${BILL_DAYS} days.`
+      : inOne(doubts),
+    doubts.length === 0 ? DOORS.bills : DOORS.home,
   );
 };
 
@@ -549,23 +540,45 @@ const dueBefore = (facts: AskFacts, before: number) => [
 ];
 
 const describeDue = (lead: string, due: ReturnType<typeof dueBefore>) =>
-  say(
-    `${lead}: ${listed(
-      [...due].sort((a, b) => a.dueOn - b.dueOn),
-      ({ name, amount, dueOn }) =>
-        `${name} (${amount === null ? '' : `${amount}, `}${day(dueOn)})`,
-    )}.`,
-    DOORS.bills,
+  `${lead}: ${listed(
+    [...due].sort((a, b) => a.dueOn - b.dueOn),
+    ({ name, amount, dueOn }) =>
+      `${name} (${amount === null ? '' : `${amount}, `}${day(dueOn)})`,
+  )}.`;
+
+// "None due" is an all-clear, so it is only said alone when nothing is wrong or unknown.
+const answerDue = (
+  facts: AskFacts,
+  due: ReturnType<typeof dueBefore>,
+  lead: string,
+  none: { clear: string; but: string },
+) => {
+  const standing = readStanding(facts, {
+    areas: ['bills', 'cards', 'banks', 'fixes'],
+  });
+  const { wrong, unknown } = standing;
+  if (due.length > 0) {
+    const list = describeDue(lead, due);
+    return say(unknown === null ? list : `${list} ${unknown}`, DOORS.bills);
+  }
+  if (unknown !== null)
+    return safely(say(inOne([...wrong, unknown]), DOORS.bills), unknown);
+  if (wrong.length === 0) return say(none.clear, DOORS.bills);
+  return safely(
+    say(`${none.but}, but: ${inOne(wrong)}`, DOORS.bills),
+    'Show amounts to see where your bills stand.',
   );
+};
 
 const describeBeforePay = (facts: AskFacts): AskAnswer => {
   const next = nextPayOn(facts);
   const due = dueBefore(facts, next ?? 0);
   if (facts.bills.length === 0 && due.length === 0) return noBills();
   if (next === null) return noPay();
-  return due.length === 0
-    ? say(`No bill is due before your ${day(next)} pay.`, DOORS.bills)
-    : describeDue(`Due before your ${day(next)} pay`, due);
+  return answerDue(facts, due, `Due before your ${day(next)} pay`, {
+    clear: `No bill is due before your ${day(next)} pay.`,
+    but: `I see none due before your ${day(next)} pay`,
+  });
 };
 
 const isSameMonth = (a: number, b: number) =>
@@ -579,13 +592,57 @@ const describeThisMonth = (facts: AskFacts): AskAnswer => {
   );
   const due = dueBefore(facts, nextMonth);
   if (facts.bills.length === 0 && due.length === 0) return noBills();
-  return due.length === 0
-    ? say('No bill is left to pay this month.', DOORS.bills)
-    : describeDue('Still to pay this month', due);
+  return answerDue(facts, due, 'Still to pay this month', {
+    clear: 'No bill is left to pay this month.',
+    but: 'I see none left to pay this month',
+  });
+};
+
+const isAboutAll = (params: AskParams) =>
+  params.itemId === null &&
+  !params.words.includes('next') &&
+  params.words.some((word) => /^(all|bills|everything|every)$/.test(word));
+
+const describeAllCovered = (facts: AskFacts): AskAnswer => {
+  const due = unpaid(facts);
+  const { wrong, unknown } = readStanding(facts, {
+    areas: ['bills', 'cards', 'banks', 'free', 'fixes'],
+  });
+  const waiting = due.filter(
+    (bill) =>
+      !bill.isOverdue &&
+      bill.shortCents === 0 &&
+      !bill.isSetAsideInFull &&
+      !bill.isCoveredByFree,
+  );
+  const rest =
+    waiting.length === 0
+      ? ''
+      : ` Not yet set aside in full: ${listed(waiting, (bill) => bill.name)}.`;
+  const getText = () => {
+    if (wrong.length > 0) {
+      const doubts = unknown === null ? wrong : [...wrong, unknown];
+      return `No: ${inOne(doubts)}${rest}`;
+    }
+    if (unknown !== null) return `${unknown}${rest}`;
+    if (waiting.length > 0) return `Not all yet.${rest}`;
+    if (due.length === 0) return `No bill is waiting to be paid.`;
+    return due.every((bill) => bill.isSetAsideInFull)
+      ? `Yes: every bill in the next ${BILL_DAYS} days is set aside in full.`
+      : `Yes: every bill in the next ${BILL_DAYS} days is set aside or covered by Free to Spend.`;
+  };
+  return safely(
+    say(getText(), DOORS.bills),
+    due.length === 0
+      ? 'Show amounts to see where your bills stand.'
+      : `Your bills: ${listed(due, (bill) => bill.name)}. Show amounts to see whether they're covered.`,
+  );
 };
 
 const describeCovered = (facts: AskFacts, params: AskParams): AskAnswer => {
   if (facts.bills.length === 0) return noBills();
+  if (isAboutAll(params) && !isUnpicked(params))
+    return describeAllCovered(facts);
   if (isUnpicked(params)) return pickOne('bill', facts.bills);
   const own = facts.bills
     .filter((bill) => bill.id === params.itemId)
@@ -603,7 +660,7 @@ const describeCovered = (facts: AskFacts, params: AskParams): AskAnswer => {
   return bill.isPaid
     ? say(`${bill.name} is paid for ${day(bill.dueOn)}.`, door)
     : safely(
-        say(describeBill(bill), door),
+        say(describeBillStanding(facts, bill), door),
         `${describeBillSafely(bill)} Show amounts to see whether it's covered.`,
       );
 };
@@ -611,22 +668,16 @@ const describeCovered = (facts: AskFacts, params: AskParams): AskAnswer => {
 const describeOverdue = (facts: AskFacts): AskAnswer => {
   if (facts.problems === null)
     return say("I'm still working that out.", DOORS.home, 'forecast');
-  const late = lateSentences(facts);
-  const stale = staleCards(facts);
+  const { late } = readStanding(facts, { areas: ['bills', 'cards', 'pay'] });
+  const { unknown } = readStanding(facts, { areas: ['cards', 'banks'] });
   if (late.length > 0) {
-    const isPayOnly =
-      lateDues(facts).length === 0 && lateCards(facts).length === 0;
-    const unsure = stale.length === 0 ? [] : [describeStale(stale)];
+    const isPayOnly = late.length === describeMissed(facts.missedPays).length;
     return say(
-      [inOne(late), ...unsure].join(' '),
+      unknown === null ? inOne(late) : `${inOne(late)} ${unknown}`,
       isPayOnly ? DOORS.days : DOORS.home,
     );
   }
-  if (stale.length > 0)
-    return say(
-      `${describeStale(stale)} Nothing else shows as overdue.`,
-      DOORS.home,
-    );
+  if (unknown !== null) return say(unknown, DOORS.home);
   if (facts.bills.length === 0 && facts.cards.length === 0) return noBills();
   return say('Nothing is overdue.', DOORS.home);
 };
@@ -674,12 +725,11 @@ const overEnvelopes = (facts: AskFacts) =>
 const describeOver = (facts: AskFacts): AskAnswer => {
   if (facts.envelopes.length === 0) return noEnvelopes();
   const over = overEnvelopes(facts);
-  return over.length === 0
-    ? say('No envelope is over.', DOORS.envelopes)
-    : say(
-        `Over right now: ${listed(over, (entry) => `${entry.name} by ${money(-entry.cents)}`)}.`,
-        DOORS.envelopes,
-      );
+  const { unknown } = readStanding(facts, { areas: ['banks'] });
+  if (over.length === 0)
+    return say(unknown ?? 'No envelope is over.', DOORS.envelopes);
+  const list = `Over right now: ${listed(over, (entry) => `${entry.name} by ${money(-entry.cents)}`)}.`;
+  return say(unknown === null ? list : `${list} ${unknown}`, DOORS.envelopes);
 };
 
 const describeGoal = (facts: AskFacts, params: AskParams): AskAnswer => {
@@ -719,16 +769,9 @@ const describeOwed = (facts: AskFacts, params: AskParams): AskAnswer => {
   if (isUnpicked(params)) return pickOne('card', facts.cards);
   const own = facts.cards.find((entry) => entry.id === params.itemId);
   const about = own ? [own] : facts.cards;
-  const scope = { ...facts, cards: about };
-  const late = lateCards(scope);
-  const stale = staleCards(scope);
-  const warnings = [
-    ...(late.length === 0
-      ? []
-      : [`Card payment past due: ${listDated(late)}.`]),
-    ...(stale.length === 0 ? [] : [describeStale(stale)]),
-  ];
-  const warned = inOne(warnings);
+  const warned = inOne(
+    listDoubts(readStanding(facts, { areas: ['cards'], cardId: own?.id })),
+  );
   const owing = about.filter((card) => card.owedCents > 0);
   const getOwed = () => {
     if (own && own.owedCents > 0)
@@ -783,9 +826,19 @@ const describeCardsNext = (facts: AskFacts, params: AskParams): AskAnswer => {
   // Hidden, the card is chosen by its date alone, never by what it owes.
   const soonest = own ?? dated[0];
   const door = own ? toItem('cards', own.id, own.name) : DOORS.cards;
+  const { unknown } = readStanding(facts, {
+    areas: ['cards'],
+    cardId: card.id,
+  });
+  const tail = unknown === null ? '' : ` ${unknown}`;
   return safely(
-    say(`${getLead(card)}${waiting}.`, door),
-    `${getLead(soonest)}.`,
+    say(
+      unknown === null
+        ? `${getLead(card)}${waiting}.`
+        : `${getLead(card)}.${tail}`,
+      door,
+    ),
+    `${getLead(soonest)}.${tail}`,
   );
 };
 
@@ -806,6 +859,12 @@ const describeCardCover = (
   facts: AskFacts,
   card: AskFacts['cards'][number],
 ) => {
+  const { unknown } = readStanding(facts, {
+    areas: ['cards', 'banks'],
+    cardId: card.id,
+  });
+  const isOwnStale = card.nextStep === 'reconnect' || card.nextStep === 'share';
+  if (unknown !== null && !isOwnStale && !card.isPastDue) return unknown;
   const { name, owedCents, pendingCents, paidAheadCents, nextStep } = card;
   const waiting = `${money(owedCents)} is waiting on ${name}`;
   // The bank's figures are stale in both, so nothing below can be trusted.
@@ -901,15 +960,14 @@ const describeShort = (facts: AskFacts): AskAnswer => {
     return say("I'm still working that out.", DOORS.home, 'forecast');
   const [first, ...rest] = problems;
   const door = hasFixes(facts) ? DOORS.fixes : DOORS.home;
+  const standing = readStanding(facts, { areas: WHOLE_PLAN });
   if (!first) {
     if (freeCents === null) return { ...unknownFree(), door };
-    const late = lateSentences(facts);
-    if (late.length > 0)
-      return say(`The plan isn't short, but: ${inOne(late)}`, door);
+    const doubts = listDoubts(standing);
     return say(
-      facts.otherFixes > 0
-        ? "The plan isn't short. Things to fix lists something else to look at."
-        : 'Nothing is short in the plan right now.',
+      doubts.length === 0
+        ? 'Nothing is short in the plan right now.'
+        : `The plan isn't short, but: ${inOne(doubts)}`,
       door,
     );
   }
@@ -921,9 +979,11 @@ const describeShort = (facts: AskFacts): AskAnswer => {
       : `The plan leaves ${first.name} ${money(first.shortCents)} short on ${day(first.on)}.`;
   };
   // Home counts these its own way, so no number is given here.
-  const more =
-    rest.length === 0 ? '' : ' Things to fix lists what else is short.';
-  return say(`${getLead()}${more}`, door);
+  const getMore = () => {
+    if (standing.unknown !== null) return ` ${standing.unknown}`;
+    return rest.length === 0 ? '' : ' Things to fix lists what else is short.';
+  };
+  return say(`${getLead()}${getMore()}`, door);
 };
 
 const hasFixes = (facts: AskFacts) =>
@@ -934,34 +994,23 @@ const describeOk = (facts: AskFacts, params: AskParams): AskAnswer => {
   if (problems === null)
     return say("I'm still working that out.", DOORS.home, 'forecast');
   if (freeCents === null) return unknownFree();
-  const over = overEnvelopes(facts);
-  const stale = staleCards(facts);
-  const wrong = [
-    ...(freeCents < 0 ? [`You're over-assigned by ${money(-freeCents)}.`] : []),
-    ...problems
-      .slice(0, LISTED)
-      .map(({ name, shortCents }) => `${name} is ${money(shortCents)} short.`),
-    ...lateSentences(facts),
-    ...(over.length === 0
-      ? []
-      : [`Over: ${listed(over, (entry) => entry.name)}.`]),
-    ...(stale.length === 0 ? [] : [describeStale(stale)]),
-    ...(facts.otherFixes > 0
-      ? ['Things to fix lists something to look at.']
-      : []),
-  ];
+  const doubts = listDoubts(readStanding(facts, { areas: WHOLE_PLAN }));
   const door = hasFixes(facts) ? DOORS.fixes : DOORS.home;
-  if (wrong.length > 0) return say(`Not quite: ${inOne(wrong)}`, door);
-  const next = nextPayOn(facts);
-  const then = next === null ? '' : ` Your next pay is ${day(next)}.`;
   const until = params.untilOn;
+  const horizon = today + BILL_DAYS * DAY_MS;
   const getDue = () => {
     if (until === null || until < today) return '';
+    if (until > horizon) return ` I can only see bills up to ${day(horizon)}.`;
     const due = dueBefore(facts, until + DAY_MS);
-    return due.length === 0
+    if (due.length > 0) return ` ${describeDue(`Due by ${day(until)}`, due)}`;
+    return doubts.length === 0
       ? ` No bill or card payment is due by ${day(until)}.`
-      : ` ${describeDue(`Due by ${day(until)}`, due).text}`;
+      : ` I see none due by ${day(until)}.`;
   };
+  if (doubts.length > 0)
+    return say(`Not quite: ${inOne(doubts)}${getDue()}`, door);
+  const next = nextPayOn(facts);
+  const then = next === null ? '' : ` Your next pay is ${day(next)}.`;
   return say(
     `Yes: nothing is late or short. You have ${money(freeCents)} of Free to Spend.${then}${getDue()}`,
     door,
@@ -1057,6 +1106,13 @@ const PAYOFF_PLAIN = new Set(
   ),
 );
 
+const LOAN_LIKE =
+  /\b(loans?|mortgage|financing|finance|(car|auto|house) (payment|note))\b/i;
+const NOT_A_LOAN = /\b(insurance|rent|subscription)\b/i;
+
+const isLoan = ({ name }: { name: string }) =>
+  LOAN_LIKE.test(name) && !NOT_A_LOAN.test(name);
+
 const describePayoff = (facts: AskFacts, params: AskParams): AskAnswer => {
   const words = params.words.filter(
     (word) => word.length > 2 && !PAYOFF_PLAIN.has(word),
@@ -1068,15 +1124,20 @@ const describePayoff = (facts: AskFacts, params: AskParams): AskAnswer => {
           .some((part) => words.includes(part))
       : id === params.itemId;
   const goals = facts.goals.filter(isMeant);
-  const ends = facts.ends.filter(isMeant);
-  const cards = facts.cards.filter(isMeant);
+  const loans = [...facts.ends, ...facts.bills]
+    .filter(isMeant)
+    .filter(isLoan)
+    .filter(
+      (entry, index, all) =>
+        all.findIndex((other) => other.id === entry.id) === index,
+    );
   const unknown = say(
     "I can't tell when that will be paid off. Your plan doesn't hold an end date for it.",
     null,
     'end date',
   );
-  if (goals.length + ends.length + cards.length !== 1) return unknown;
-  const [end] = ends;
+  if (goals.length + loans.length !== 1) return unknown;
+  const end = facts.ends.find((entry) => entry.id === loans[0]?.id);
   if (end)
     return say(
       `${end.name}'s last day in your plan is ${day(end.endsOn)}.`,
@@ -1093,7 +1154,8 @@ const describePayoff = (facts: AskFacts, params: AskParams): AskAnswer => {
 };
 
 const describeChanged = (facts: AskFacts): AskAnswer => {
-  const { since, freeCents } = facts;
+  const { freeCents } = facts;
+  const since = facts.since();
   const unknown =
     "I can't tell why from here. History shows the changes to your plan.";
   if (since === null || since.lines.length === 0)
@@ -1123,8 +1185,9 @@ const describeChanged = (facts: AskFacts): AskAnswer => {
 
 const describeNeedsHome = (facts: AskFacts): AskAnswer => {
   const count = facts.needsHomeCount;
+  const { unknown } = readStanding(facts, { areas: ['banks'] });
   return count === 0
-    ? say('Nothing is waiting for a home.', DOORS.needsHome)
+    ? say(unknown ?? 'Nothing is waiting for a home.', DOORS.needsHome)
     : say(
         `${plural(count, 'thing is', 'things are')} waiting in Needs a home.`,
         DOORS.needsHome,
@@ -1305,7 +1368,10 @@ export const ASK_TOPICS: readonly AskTopic[] = [
     'Is anything overdue?',
     ['home', 'days'],
     describeOverdue,
-    (facts) => (lateSentences(facts).length > 0 ? 100 : 0),
+    (facts) =>
+      readStanding(facts, { areas: ['bills', 'cards', 'pay'] }).late.length > 0
+        ? 100
+        : 0,
   ),
   topic(
     'envelope',
@@ -1451,14 +1517,15 @@ export const joinAnswers = (
       ? []
       : [`I only answered part of that. I left out “${leftOut}”.`];
   const isAnyHidden = answers.some((answer) => answer.hidden !== null);
+  const once = (texts: readonly string[]) => [...new Set(texts)].join(' ');
   return {
     ...first,
-    text: [...answers.map((answer) => answer.text), ...tail].join(' '),
+    text: once([...answers.map((answer) => answer.text), ...tail]),
     hidden: isAnyHidden
-      ? [
+      ? once([
           ...answers.map((answer) => answer.hidden ?? answer.text),
           ...tail,
-        ].join(' ')
+        ])
       : null,
     figures: answers.flatMap((answer) => answer.figures),
     choices: answers.find((answer) => answer.choices.length > 0)?.choices ?? [],

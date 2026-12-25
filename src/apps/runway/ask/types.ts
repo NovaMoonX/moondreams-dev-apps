@@ -161,7 +161,10 @@ export interface AskFacts {
   /** Things to fix rows that are no shortfall: a bank not shared, a failed payment, a bill with no date. */
   otherFixes: number;
   ends: { id: string; name: string; endsOn: DateOnly }[];
-  since: AskSince | null;
+  /** Worked out only when asked for. */
+  since: () => AskSince | null;
+  /** Cards and accounts whose bank figures are stale. */
+  unread: { id: string; name: string }[];
   /** Bills counting on Free to Spend, so none of it is called wholly spare. */
   drawnNames: string[];
   needsHomeCount: number;
@@ -176,6 +179,8 @@ export type AskWord =
 
 export interface AskParams {
   amountCents: Cents | null;
+  /** The amounts one question added up into amountCents. */
+  partsCents: Cents[] | null;
   itemId: string | null;
   word: AskWord | null;
   /** An amount was written that can't be read for certain. */

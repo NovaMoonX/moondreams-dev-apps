@@ -211,7 +211,7 @@ const RULES: readonly Rule[] = [
   ),
   rule(
     'amOk',
-    /\b(am i|are we) (ok|okay|good|alright|all right|fine)\b|\bam i in trouble\b/,
+    /\b(am i|are we) (ok|okay|good|alright|all right|fine)\b|\bam i in trouble\b|\b(is )?(everything|it all) (ok|okay|good|alright|all right|fine)\b/,
     57,
   ),
   rule(
@@ -239,7 +239,11 @@ const RULES: readonly Rule[] = [
     /\b(before|by)\b.*\b(pay ?day|pay ?check|pay|paid)\b/,
     64,
   ),
-  rule('billsOverdue', /\b(overdue|late|missed|past due)\b/, 62),
+  rule(
+    'billsOverdue',
+    /\b(overdue|late|missed|past due)\b|\bmiss(ed|ing)?\b.*\bpayments?\b/,
+    62,
+  ),
   rule(
     'needsHome',
     /\bneeds? (a )?home\b|\bunsorted\b|to sort\b|without (an )?envelope/,
@@ -265,7 +269,7 @@ const RULES: readonly Rule[] = [
   rule('payCovers', /\b(pay|paycheck|payday)\b.*\b(cover|covers|for|go)\b/, 52),
   rule(
     'billCovered',
-    /\b(covered|cover)\b.*\bbills?\b|\bbills?\b.*\bcovered\b/,
+    /\b(covered|cover)\b.*\bbills?\b|\bbills?\b.*\bcovered\b|\b(everything|all)\b.*\bcovered\b/,
     51,
   ),
   rule(
@@ -325,7 +329,7 @@ const itemMatcher = createOptionMatcher<
 
 // Words that ask without naming anything; whatever else is left in a question may be a name.
 const PLAIN_WORDS = new Set(
-  `a fine alright off payoff friday monday tuesday wednesday thursday saturday sunday about after again ahead all already also altogether am amount an and any anything are around as at away back balance bank be been before being bill budget but by can card cash check checking come coming could cover covered covers currently date day days did do does doing done due each end enough envelope even ever every far for free from fully funded get gets getting give go goal goes going gonna good got had happen has have having hello help hey hi how hows i if im in into is it its ive just kind know last late later least left lemme like list lmk long look lot make many me mine miss money month monthly more most much mum my need needs new next no not now of off ok okay on one only or other our out over overdue owe owed owing paid pay payday paycheck paying payment pays please pls pretty problem r rn really right safe save saved saving savings see set short should show so some soon sorted spend spending still stuff tell than thank thanks that thats the their them then there these they thing things think this those through till time to today tomorrow tonight total totally u under until up upcoming us use used wait waiting wanna want was way we week weekend weekly well were what whats when whens where wheres which who why will with without wont would y yall yet you your yr`.split(
+  `a fine alright off payoff friday monday tuesday wednesday thursday saturday sunday about after again ahead all already also altogether am amount an and any anything are around as at away back balance bank be been before being bill budget but by can card cash check checking come coming could cover covered covers currently date day days did do does doing done due each end enough envelope even ever every everything far for free from fully funded get gets getting give go goal goes going gonna good got had happen has have having hello help hey hi how hows i if im in into is it its ive just kind know last late later least left lemme like list lmk long look lot make many me mine miss money month monthly more most much mum my need needs new next no not now of off ok okay on one only or other our out over overdue owe owed owing paid pay payday paycheck paying payment pays please pls pretty problem r rn really right safe save saved saving savings see set short should show so some soon sorted spend spending still stuff tell than thank thanks that thats the their them then there these they thing things think this those through till time to today tomorrow tonight total totally u under until up upcoming us use used wait waiting wanna want was way we week weekend weekly well were what whats when whens where wheres which who why will with without wont would y yall yet you your yr`.split(
     ' ',
   ),
 );
@@ -449,8 +453,11 @@ export const readParams = (
   };
 };
 
+// "march" and "may" are dates only when capitalised, which "until march 1" plainly means.
+const BOUND_MONTH = /\b(until|till|by|through|before) (ma)(r|rch|y)\b/i;
+
 const readUntil = (text: string, today: number) => {
-  const [found] = parseNaturalDate(text, {
+  const [found] = parseNaturalDate(text.replace(BOUND_MONTH, '$1 Ma$3'), {
     now: today + DAY_MS / 2,
     timeZone: 'UTC',
   });
@@ -499,6 +506,9 @@ function routeWords(
     },
   });
 
+  // Affording something stays that question, whatever it is for.
+  if (/\bafford\b/.test(rest) && best?.topicId !== 'cantAdvice' && !found)
+    return toRoute('afford', hasAmount ? 80 : 45, null);
   if (best && ITEM_BLIND.has(best.topicId))
     return toRoute(
       best.topicId,
@@ -512,7 +522,6 @@ function routeWords(
       return toRoute(/\bowe\b/.test(rest) ? 'cardsOwe' : 'cardsNext', 75, null);
     return toRoute(ITEM_TOPICS[kind], 75, null);
   }
-  if (/\bafford\b/.test(rest)) return toRoute('afford', 45, null);
   // Two topics that fit equally are settled by the screen the question was asked from.
   const onScreen = matches.find(
     (entry) =>
@@ -526,7 +535,9 @@ function routeWords(
 }
 
 const SPLIT =
-  /\s+(?:and|also|plus)\s+|\s*[;&+]\s*|\?\s+|,\s+(?=(?:and |also )?(?:what|when|how|is|am|can|do|did|why)\b)/i;
+  /\s+(?:and|also|plus|or)\s+|\s*[;&+]\s*|\?\s+|,\s+(?=(?:and |also )?(?:what|when|how|is|am|can|do|did|why)\b)|,\s+(?=(?:a |an )?\$)/i;
+// A part that is only a priced thing: "a $100 bag".
+const PRICE_ONLY = /^(?:(?:a|an|the|some) )?\$?\d/i;
 const ANSWERED = 2;
 
 export function routeQuestions(
@@ -550,30 +561,68 @@ export function routeQuestions(
   // Beside another question, a priced thing ("$300 jacket") asks whether it fits.
   const readPrice = (part: string): AskRoute | null => {
     const { params } = readParams(part, facts);
-    return params.amountCents !== null && /\s/.test(part)
+    return params.amountCents !== null &&
+      (/\s/.test(part) || PRICE_ONLY.test(part))
       ? { topicId: 'afford', params, score: 40 }
       : null;
   };
-  const read = parts.map((part) => ({
-    part,
-    route: routeQuestion(part, facts, screen) ?? readPrice(part),
-  }));
-  const routed = read
-    .flatMap(({ part, route }) => (route ? [{ part, route }] : []))
-    .filter(
-      ({ route }, index, all) =>
-        all.findIndex(
-          ({ route: other }) =>
-            other.topicId === route.topicId &&
-            other.params.itemId === route.params.itemId &&
-            other.params.amountCents === route.params.amountCents,
-        ) === index,
-    );
+  const read = parts.map((part) => {
+    const asked = () => routeQuestion(part, facts, screen);
+    const route = PRICE_ONLY.test(part)
+      ? (readPrice(part) ?? asked())
+      : (asked() ?? readPrice(part));
+    return { part, route };
+  });
+  const found = read.flatMap(({ part, route }) =>
+    route ? [{ part, route }] : [],
+  );
+  const priced = found.filter(
+    ({ route }) =>
+      route.topicId === 'afford' && route.params.amountCents !== null,
+  );
+  // Things bought together are judged by what they cost together.
+  const isAddedUp = priced.length > 1 && !/\sor\s/i.test(text);
+  const sum = (): { part: string; route: AskRoute } => {
+    const partsCents = priced.map(({ route }) => route.params.amountCents ?? 0);
+    const [first] = priced;
+    return {
+      part: first.part,
+      route: {
+        ...first.route,
+        params: {
+          ...first.route.params,
+          itemId: null,
+          partsCents,
+          amountCents: partsCents.reduce((total, cents) => total + cents, 0),
+        },
+      },
+    };
+  };
+  const merged = isAddedUp
+    ? found.flatMap((entry) => {
+        if (entry === priced[0]) return [sum()];
+        return priced.includes(entry) ? [] : [entry];
+      })
+    : found;
+  const routed = merged.filter(
+    ({ route }, index, all) =>
+      all.findIndex(
+        ({ route: other }) =>
+          other.topicId === route.topicId &&
+          other.params.itemId === route.params.itemId &&
+          other.params.amountCents === route.params.amountCents,
+      ) === index,
+  );
   const missed = read
     .filter(({ route }) => route === null)
     .map(({ part }) => part)
-    .filter((part) => /\d|\s/.test(part));
-  if (routed.length === 0 || (routed.length === 1 && missed.length === 0))
+    .filter(
+      (part) => /\d|\s/.test(part) || !PLAIN_WORDS.has(part.toLowerCase()),
+    );
+  if (
+    routed.length === 0 ||
+    (!isAddedUp && routed.length === 1 && missed.length === 0)
+  )
     return single;
   const leftOut = [
     ...missed,
