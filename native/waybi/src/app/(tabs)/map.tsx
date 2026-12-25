@@ -28,7 +28,7 @@ import { useAccountCheckSettled } from '@/account/useAccountGone';
 import { useAuth } from '@/auth/AuthProvider';
 import { PersonAvatar, PersonRow, UNNAMED } from '@/components/PersonRow';
 import { memberShows } from '@/data/breakTimes';
-import { type Freshness, nextChangeAtMs, personFreshness, spotTimeMs } from '@/data/freshness';
+import { type Freshness, nextChangeAtMs, type Pace, personFreshness, readPace, spotTimeMs } from '@/data/freshness';
 import { watchPatiently } from '@/data/patientWatch';
 import { useCirclePhotos, useMyPhoto } from '@/data/photos';
 import {
@@ -393,6 +393,8 @@ type Person = {
   slowed: boolean;
   /** When **Live** gives way to the spot's age. */
   liveUntilMs: number | null;
+  /** How often their phone sends right now, which sets when **Last seen** shows (src/data/freshness.ts `readPace`). */
+  pace: Pace;
 };
 
 /** What a screen reader says for a person's pin: their name, and Live or why it is slowed. */
@@ -510,7 +512,15 @@ export default function MapHome() {
       : null;
     const spot = dot ? dot.spot : (read?.spot ?? null);
     const spotMs = spot ? spotTimeMs(spot) : null;
-    const byAge = personFreshness({ atMs: spotMs, breakUntil: member.breakUntil, isLiveLevel: false }, serverNow);
+    // How long their phone may stay quiet before **Last seen** (owner, Dec 25): by what the viewer may already read.
+    const pace = readPace({
+      liveCurrent: dot?.current ?? false,
+      liveMoving: dot?.moving ?? null,
+      slowed: dot?.slowed ?? false,
+      liveStopped: dot !== null && dot.pause !== null && !dot.slowed,
+      spotMode: read?.spot?.mode ?? null,
+    });
+    const byAge = personFreshness({ atMs: spotMs, breakUntil: member.breakUntil, isLiveLevel: false, pace }, serverNow);
     const freshness = byAge !== 'break' && dot?.isLive ? 'live' : byAge;
     const onBreak = freshness === 'break';
     const sees = seesSpot(member) || seesLive(member);
@@ -534,6 +544,7 @@ export default function MapHome() {
       where: null,
       slowed: !onBreak && (dot?.slowed ?? false),
       liveUntilMs: onBreak ? null : (dot?.liveUntilMs ?? null),
+      pace,
     };
   });
   // Where each person is in words, and the viewer's own town to word it from (#1791).
@@ -555,6 +566,7 @@ export default function MapHome() {
       whereLine({
         access: person.access,
         spot: person.spot,
+        accuracyM: person.spot?.accuracyM ?? null,
         freshness: person.freshness,
         moving: person.moving,
         speedMps: person.speedMps,
@@ -574,7 +586,7 @@ export default function MapHome() {
   // The next moment anything on show changes: a spot's age or freshness, a break ending, or a spot read after it.
   const nextChange = Math.min(
     ...people.flatMap((person) =>
-      person.spotMs === null ? [] : [nextChangeAtMs(person.spotMs, serverNow, { isLiveLevel: false })],
+      person.spotMs === null ? [] : [nextChangeAtMs(person.spotMs, serverNow, { isLiveLevel: false, pace: person.pace })],
     ),
     ...people.flatMap((person) => (person.liveUntilMs === null ? [] : [person.liveUntilMs])),
     ...others.flatMap(({ breakUntil }) =>
@@ -675,6 +687,22 @@ export default function MapHome() {
     if (frame?.kind === 'fit') camera.current?.fitBounds(frame.bounds, { padding: frame.padding, duration: 600 });
     else if (frame) camera.current?.flyTo({ center: frame.center, zoom: frame.zoom, padding: frame.padding, duration: 600 });
   }, [frameFor, holders, allRead, waitedFor, areaHeight, paddingAt, sheetIndex, mapStarted]);
+
+  // Folding or unfolding a phone changes the map's size under a frame made for the old size, which can leave a pin
+  // under the sheet or the map credit (Galaxy Fold folded, Dec 24). Unless the person has moved the map, the circle is
+  // framed again for the new size.
+  const framedSize = useRef<{ width: number; height: number } | null>(null);
+  useEffect(() => {
+    if (!mapStarted || mapSize.width === 0 || mapSize.height === 0) return;
+    const before = framedSize.current;
+    framedSize.current = mapSize;
+    if (before === null) return;
+    const changed = Math.abs(before.width - mapSize.width) > 40 || Math.abs(before.height - mapSize.height) > 40;
+    if (!changed || !frameState.current.done || touched.current === frameFor) return;
+    const frame = cameraFrame(latestSpots.current.map((entry) => entry.spot), paddingAt(sheetIndex));
+    if (frame?.kind === 'fit') camera.current?.fitBounds(frame.bounds, { padding: frame.padding, duration: 0 });
+    else if (frame) camera.current?.flyTo({ center: frame.center, zoom: frame.zoom, padding: frame.padding, duration: 0 });
+  }, [mapSize, mapStarted, frameFor, paddingAt, sheetIndex]);
 
   const goTo = useCallback(
     (spot: LiveSpot) => {
@@ -815,6 +843,13 @@ export default function MapHome() {
         {__DEV__ ? (
           <Text testID='map-style-loads' style={styles.probe}>
             {`style loads ${styleLoads}, ${scheme}`}
+          </Text>
+        ) : null}
+        {__DEV__ ? (
+          // Each pin on the map with the look it was last made with, so a screens flow waits for an old spot's pin to be
+          // made again before its picture (a half-redrawn pin once showed as a plain green dot, Dec 24).
+          <Text testID='map-pin-looks' style={styles.probe}>
+            {pinned.map((person) => `${person.name ?? person.member.uid}:${person.freshness}`).join(' ') || 'no pins'}
           </Text>
         ) : null}
 

@@ -15,8 +15,12 @@ const TOGETHER_DEG = 0.001;
 /** Room around the box for a pin's own size, past the top controls and the sheet. */
 const EDGE = 32;
 const SIDE = 48;
-/** The framed area never gets shorter than this; the sheet is allowed to cover the rest when it's opened up. */
-const MIN_VISIBLE = 160;
+/**
+ * The framed area never gets shorter than this (a pin and a little room); the sheet is allowed to cover the rest when
+ * it's opened up. It was 160, which on a folded Galaxy Fold's short cover screen won over the room kept for the map
+ * credit, so a pin at the bottom of the frame sat half under the credit (Dec 24).
+ */
+const MIN_VISIBLE = 96;
 
 /**
  * The padding that keeps a framed spot in the part of the map the person can see: below the top controls, above
