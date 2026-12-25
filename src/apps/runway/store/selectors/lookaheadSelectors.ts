@@ -35,6 +35,7 @@ import {
   selectAllHorizonItems,
   selectSettledKey,
   selectStance,
+  type DraftView,
 } from '@apps/runway/store/selectors/runwaySelectors';
 
 type Slice = RootState['runway'];
@@ -82,6 +83,22 @@ interface LookaheadPlanInputs {
   openDays: Slice['days'];
 }
 
+const walkedViews = new WeakMap<Lookahead, Record<string, DraftView>>();
+
+/** A coming pay's draft as the walk behind the warnings drafted it, after the pays before it; `draftAlone` for today's and late pays, or before the walk is ready. */
+export function getComingView<Alone extends DraftView | null>(
+  lookahead: Lookahead | null | undefined,
+  day: { dayKey: string; on: number },
+  today: number,
+  draftAlone: () => Alone,
+): DraftView | Alone {
+  const walked =
+    lookahead && day.on > today
+      ? walkedViews.get(lookahead)?.[day.dayKey]
+      : undefined;
+  return walked ?? draftAlone();
+}
+
 /** How far the plan holds on the plan as given: each coming income day drafted after the ones before it. */
 export function* computeLookaheadSteps(
   plan: LookaheadPlanInputs,
@@ -111,6 +128,7 @@ export function* computeLookaheadSteps(
 ): Generator<void, Lookahead> {
   const { items, versions, openDays } = plan;
   const { stance, today, heldByItem, settledKey, billProgress } = inputs;
+  const views: Record<string, DraftView> = {};
   const result = yield* lookaheadSteps({
     today,
     horizon: addUtcMonths(today, LOOKAHEAD_MONTHS),
@@ -164,9 +182,12 @@ export function* computeLookaheadSteps(
           carriesEarlier: true,
         },
       );
-      return view ? { draft: view.draft, names: view.items } : null;
+      if (!view) return null;
+      views[day.dayKey] = view;
+      return { draft: view.draft, names: view.items };
     },
   });
+  walkedViews.set(result, views);
   return result;
 }
 

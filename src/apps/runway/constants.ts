@@ -8384,7 +8384,8 @@ export const CHANGE_GIVES_WORDS = {
     `That leaves ${names === null ? '' : `${names} `}${amount}${isMore ? ' more' : ''} short${on === null ? '' : ` on ${on}`}.`,
   shortGrows: (name: string, from: string, to: string, on: string | null) =>
     `${name} goes from ${from} to ${to} short${on === null ? '' : ` on ${on}`}.`,
-  shortBy: (amount: string) => `${amount} short`,
+  shortBy: (amount: string, isMore = false) =>
+    `${amount}${isMore ? ' more' : ''} short`,
   itemCount: (count: number) => `${count} items`,
   setToGet: 'What it is set to get',
   otherPaysSame: (name: string) =>

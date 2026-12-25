@@ -42,6 +42,7 @@ import {
 import { runNow } from '@apps/runway/engine/lookahead';
 import {
   computeLookaheadSteps,
+  getComingView,
   selectLookahead,
   selectLookaheadArgs,
 } from '@apps/runway/store/selectors/lookaheadSelectors';
@@ -89,6 +90,9 @@ export interface PreviewInputs {
   waitingIds: ReadonlySet<string>;
   settledKey: string;
   billProgress: Record<string, BillProgressInput>;
+  /** The walks of the plan as it stands and with the change; without them each pay is drafted alone. */
+  walkedBefore?: Lookahead;
+  walkedAfter?: Lookahead;
 }
 
 export const getPreviewInputs = (
@@ -534,7 +538,7 @@ export function* previewChangeSteps(
   const found = kept.get(key)?.inputs;
   const isStale =
     found !== undefined &&
-    (Object.keys(inputs) as (keyof PreviewInputs)[]).some(
+    (Object.keys({ ...found, ...inputs }) as (keyof PreviewInputs)[]).some(
       (name) => found[name] !== inputs[name],
     );
   if (isStale) kept.delete(key);
@@ -569,18 +573,24 @@ function* walkChange(
     change.kind === 'addItem'
       ? { ...inputs.heldByItem, [change.item.id]: change.heldCents }
       : brought.heldByItem;
-  const draftOf = (source: typeof layered, dayKey: string) =>
-    computeDraftView(
-      source.items,
-      source.versions,
-      stance,
-      source.openDays,
-      dayKey,
+  const draftOf = (source: typeof layered, day: ComingDay) =>
+    getComingView(
+      source === layered ? inputs.walkedAfter : inputs.walkedBefore,
+      day,
       today,
-      source === layered ? heldWith : inputs.heldByItem,
-      inputs.waitingIds,
-      inputs.settledKey,
-      source === layered ? brought.billProgress : inputs.billProgress,
+      () =>
+        computeDraftView(
+          source.items,
+          source.versions,
+          stance,
+          source.openDays,
+          day.dayKey,
+          today,
+          source === layered ? heldWith : inputs.heldByItem,
+          inputs.waitingIds,
+          inputs.settledKey,
+          source === layered ? brought.billProgress : inputs.billProgress,
+        ),
     );
   const real = { items, versions, openDays };
   const union = new Map(
@@ -598,9 +608,9 @@ function* walkChange(
   function* effectOf(
     day: (typeof ordered)[number],
   ): Generator<void, PreviewDay[]> {
-    const before = draftOf(real, day.dayKey);
+    const before = draftOf(real, day);
     yield;
-    const after = draftOf(layered, day.dayKey);
+    const after = draftOf(layered, day);
     const title = day.sourceName ?? day.payLineName;
     const names = { ...before?.items, ...after?.items };
     const givenBefore = (before?.draft.lines ?? []).reduce<
@@ -744,17 +754,19 @@ export function previewItemShorts(
   );
   const coming = allComing.filter((day) => !settled.has(day.dayKey));
   const rows = coming.slice(0, MAX_PREVIEW_DAYS).map((day) => {
-    const view = computeDraftView(
-      layered.items,
-      layered.versions,
-      stance,
-      layered.openDays,
-      day.dayKey,
-      today,
-      heldWith,
-      inputs.waitingIds,
-      inputs.settledKey,
-      brought.billProgress,
+    const view = getComingView(inputs.walkedAfter, day, today, () =>
+      computeDraftView(
+        layered.items,
+        layered.versions,
+        stance,
+        layered.openDays,
+        day.dayKey,
+        today,
+        heldWith,
+        inputs.waitingIds,
+        inputs.settledKey,
+        brought.billProgress,
+      ),
     );
     const nextOn =
       allComing.find((next) => next.on > day.on)?.on ??
@@ -977,6 +989,21 @@ export function walkLayeredSteps(
 
 const walkLayered = (state: RootState, today: number, change: PreviewChange) =>
   runNow(walkLayeredSteps(state, today, change));
+
+/** The plan's inputs with both walks, so a coming pay is drafted after the ones before it. */
+export function* walkedInputSteps(
+  state: RootState,
+  today: number,
+  change: PreviewChange,
+): Generator<void, PreviewInputs> {
+  const { after } = yield* walkLayeredSteps(state, today, change);
+  yield;
+  return {
+    ...getPreviewInputs(state, today),
+    walkedBefore: selectLookahead(state, today),
+    walkedAfter: after,
+  };
+}
 
 /** How far the plan holds as it stands and with the change layered over it, from the same lookahead Home reads. */
 export function previewLookahead(

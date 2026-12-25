@@ -33,6 +33,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { useNow } from '@/hooks/useNow';
 import { useDeferredLookahead } from '@apps/runway/useDeferredLookahead';
 import { useAppSelector } from '@/store';
+import { getComingView } from '@apps/runway/store/selectors/lookaheadSelectors';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { formatCents, formatCentsShort } from '@/utils/moneyUtils';
 import ValuesEyeButton from '@/components/ValuesEyeButton';
@@ -190,15 +191,24 @@ function DraftDay({ dayKey, onClose, onWalk, onNotArrived }: DraftDayProps) {
   );
   const isLoaded = isPlanLoaded && isDaysLoaded && isRecordsReady;
   const lookahead = useDeferredLookahead(today, isLoaded);
-  const view = useAppSelector((state) => selectDraft(state, dayKey, today));
+  const planned = useAppSelector((state) => selectDraft(state, dayKey, today));
   const deposit = useAppSelector((state) => selectLinkedDeposit(state, dayKey));
+  // A pay whose money is in is being worked through, so it is drafted on what is held now.
+  const view =
+    planned &&
+    getComingView(
+      deposit === null ? lookahead : null,
+      planned.day,
+      today,
+      () => planned,
+    );
   const planStance = useAppSelector(selectStance);
   const changeableIds = useAppSelector(selectChangeableKey);
   const { showOnPlan, showTab } = useRunwayUrlState();
   const level = useAppSelector(selectLevel);
   const plan = useAppSelector((state) => selectResolvedPlan(state, today));
 
-  if (!view || !isDaysLoaded || !isRecordsReady) {
+  if (!planned || !view || !isDaysLoaded || !isRecordsReady) {
     return (
       <p className='text-muted-foreground text-sm'>
         {isLoaded ? 'This income day is not coming up.' : 'Getting this day.'}
@@ -533,7 +543,7 @@ function DraftDay({ dayKey, onClose, onWalk, onNotArrived }: DraftDayProps) {
       <DayChangesView
         changes={listDayChanges(
           override,
-          view,
+          planned,
           getPlanView(),
           inheritedPairings,
         )}

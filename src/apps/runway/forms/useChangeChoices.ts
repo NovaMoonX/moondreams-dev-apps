@@ -8,8 +8,8 @@ import { getVersionStretches, isSameValue } from '@apps/runway/engine/resolve';
 import { CHANGE_GIVES_WORDS } from '@apps/runway/constants';
 import type { ChangeSpan } from '@apps/runway/utils/fromWhen';
 import {
-  getPreviewInputs,
   previewChangeSteps,
+  walkedInputSteps,
   walkLayeredSteps,
   previewGoalReach,
   previewStanding,
@@ -112,12 +112,15 @@ export function useChangeChoices({
         : async (pause: () => Promise<void>) => {
             const state = { ...store.getState(), runway: ledger };
             const change = JSON.parse(settledJson) as PreviewChange;
+            const inputs = await runSliced(
+              walkedInputSteps(state, today, change),
+              pause,
+            );
             const pays = await runSliced(
-              previewChangeSteps(getPreviewInputs(state, today), change),
+              previewChangeSteps(inputs, change),
               pause,
             );
             if (isHidden) return { pays, standing: undefined };
-            await runSliced(walkLayeredSteps(state, today, change), pause);
             await pause();
             return { pays, standing: previewStanding(state, today, change) };
           },
@@ -389,17 +392,15 @@ export function useChangeChoices({
     () =>
       settledTaken === null
         ? null
-        : (pause: () => Promise<void>) =>
-            runSliced(
-              previewChangeSteps(
-                getPreviewInputs(
-                  { ...store.getState(), runway: ledger },
-                  today,
-                ),
-                JSON.parse(settledTaken) as PreviewChange,
-              ),
+        : async (pause: () => Promise<void>) => {
+            const state = { ...store.getState(), runway: ledger };
+            const change = JSON.parse(settledTaken) as PreviewChange;
+            const inputs = await runSliced(
+              walkedInputSteps(state, today, change),
               pause,
-            ),
+            );
+            return runSliced(previewChangeSteps(inputs, change), pause);
+          },
     [settledTaken, ledger, store, today],
   );
   const taken = useSettledReading(readTaken);

@@ -220,7 +220,7 @@
     "check:runway-change-words": "TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/runwayChangeWords.ts",
     "check:runway-set-amounts": "TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/runwaySetAmounts.ts",
     "check:runway-home-cards": "TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/runwayHomeCards.ts",
-    "check:runway-payday-steps": "TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/runwayPaydaySteps.ts && TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/runwayLightPay.ts && TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/runwayGiveBack.ts",
+    "check:runway-payday-steps": "TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/runwayPaydaySteps.ts && TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/runwayLightPay.ts && TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/runwayGiveBack.ts && TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/runwayComingDraft.ts",
     "check:runway-far-dates": "TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/runwayFarDates.ts",
     "check:runway-server-parity": "TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/runwayServerParity.ts",
     "check:runway-alert-engine": "TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/runwayAlertEngine.ts",

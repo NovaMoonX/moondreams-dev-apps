@@ -205,7 +205,14 @@ const getShortEntries = (
     return cents > 0 &&
       !items[itemId]?.isBill &&
       (itemId === subjectId || items[itemId]?.priority === 'must')
-      ? [{ itemId, name: names[key]?.name ?? WORDS.removedItem, cents }]
+      ? [
+          {
+            itemId,
+            name: names[key]?.name ?? WORDS.removedItem,
+            cents,
+            isMore: (entry.beforeShortCents ?? 0) > 0,
+          },
+        ]
       : [];
   });
 
@@ -801,15 +808,15 @@ export function describeGives({
         return short
           ? {
               ...line,
-              figure: `${line.figure}, ${WORDS.shortBy(money(short.cents))}`,
+              figure: `${line.figure}, ${WORDS.shortBy(money(short.cents), short.isMore)}`,
             }
           : line;
       }),
       ...shorts
         .filter(({ name }) => !ordered.some((line) => line.name === name))
-        .map(({ name, cents }) => ({
+        .map(({ name, cents, isMore }) => ({
           name,
-          figure: WORDS.shortBy(money(cents)),
+          figure: WORDS.shortBy(money(cents), isMore),
         })),
     ];
     const told =

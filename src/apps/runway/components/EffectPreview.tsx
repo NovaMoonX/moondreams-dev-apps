@@ -45,23 +45,20 @@ import {
   previewItemShorts,
   previewLookahead,
   previewChangeSteps,
+  walkedInputSteps,
   walkLayeredSteps,
   previewOverrideCarry,
   previewStanding,
-  getPreviewInputs,
   type ItemShortsReading,
   type PreviewChange,
   type PreviewDay,
   type PreviewVersion,
 } from '@apps/runway/store/selectors/previewSelectors';
 import {
-  selectBillProgress,
   selectComingDays,
   selectResolvedPlan,
   selectIsMovesLoaded,
   selectIsRecordsReady,
-  selectDraftHeldByItem,
-  selectRefillWaitingIds,
   selectSettledKey,
   selectStance,
 } from '@apps/runway/store/selectors/runwaySelectors';
@@ -260,10 +257,7 @@ function EffectPreview({
   const versions = useAppSelector((state) => state.runway.versions);
   const openDays = useAppSelector((state) => state.runway.days);
   const stance = useAppSelector(selectStance);
-  const heldByItem = useAppSelector(selectDraftHeldByItem);
-  const waitingIds = useAppSelector(selectRefillWaitingIds);
   const settledKey = useAppSelector(selectSettledKey);
-  const billProgress = useAppSelector(selectBillProgress);
   const store = useStore<RootState>();
   const isLedgerReady = useAppSelector(
     (state) => selectIsMovesLoaded(state) && selectIsRecordsReady(state),
@@ -312,17 +306,10 @@ function EffectPreview({
     if (settledVirtual === null) return null;
     const work = async (pause: () => Promise<void>) => {
       const state = { ...store.getState(), runway: ledger };
-      const inputs = {
-        items,
-        versions,
-        openDays,
-        stance,
-        today,
-        heldByItem,
-        waitingIds,
-        settledKey,
-        billProgress,
-      };
+      const inputs = await runSliced(
+        walkedInputSteps(state, today, settledVirtual),
+        pause,
+      );
       const days = await runSliced(
         previewChangeSteps(inputs, settledVirtual),
         pause,
@@ -349,10 +336,6 @@ function EffectPreview({
           ? null
           : previewItemShorts(inputs, settledVirtual, shortItemId);
       const isHoldsAsked = holds === undefined && isLedgerReady;
-      if (isHoldsAsked || !isHidden) {
-        await runSliced(walkLayeredSteps(state, today, settledVirtual), pause);
-        await pause();
-      }
       const getOwnHolds = () => {
         const { before, after } = previewLookahead(
           state,
@@ -400,12 +383,8 @@ function EffectPreview({
     items,
     versions,
     openDays,
-    stance,
     today,
-    heldByItem,
-    waitingIds,
     settledKey,
-    billProgress,
     shortItemId,
     holds,
     isLedgerReady,
@@ -523,7 +502,10 @@ function EffectPreview({
         const pays =
           payShort > 0
             ? await runSliced(
-                previewChangeSteps(getPreviewInputs(state, today), tried),
+                previewChangeSteps(
+                  await runSliced(walkedInputSteps(state, today, tried), pause),
+                  tried,
+                ),
                 pause,
               )
             : days;
