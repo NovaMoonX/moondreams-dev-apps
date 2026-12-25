@@ -114,6 +114,8 @@ const NOTHING: HomeCardsInput = {
   isBankBackedNew: false,
   isSettingsMovedNew: false,
   skippedPicks: [],
+  roomGapCents: 0,
+  roomSavedAt: null,
   closedIds: [],
 };
 

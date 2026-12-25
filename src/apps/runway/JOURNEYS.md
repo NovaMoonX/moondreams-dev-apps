@@ -128,11 +128,11 @@ A change that touches a journey is walked at every level it lists, in every stat
 - **Built by:** [#1574](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1574)
 - **By level:** the same at each.
 
-1. This one uses a bigger sample plan, where Wants are $320 a pay. A card on Home names the gap gently and offers to help.
-2. One bar for the gap and three places to look, in priority order. (coming: Find some room, #1574)
-3. Wants take a break. Most of the gap is gone. (coming: Find some room, #1574)
-4. Vacation starts later. Only $10 left, and Free to Spend covers it. (coming: Find some room, #1574)
-5. The plan fits. The card says paused Wants can come back any time, and it can be closed.
+1. What repeats asks for more than the pay. A card on Home names the gap gently.
+2. One bar for the gap. Wants that could take a break come first, then Should goals.
+3. Each pick frees what it says, and the bar fills. Tap again to take it back.
+4. What is left shows plainly. Free to Spend covers a small last bit when it can.
+5. The plan fits. The card says what you paused can come back any time, and it can be closed.
 
 ## `env` Change what an envelope gets
 

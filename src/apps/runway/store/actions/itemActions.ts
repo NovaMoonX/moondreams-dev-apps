@@ -1600,3 +1600,56 @@ export async function revertEnvelopeStretches(
     effectiveFrom: stretches[0].effectiveFrom,
   });
 }
+
+export interface PlanRoomChangeInput {
+  changeId: string;
+  writes: {
+    itemId: string;
+    kind: 'bill' | 'envelope' | 'goal';
+    stretches: VersionStretch<ItemPayload>[];
+  }[];
+  summary: string;
+  effectiveFrom: number;
+}
+
+/** Saves several items' stretches under one history entry in one batch, so it lands whole and queues offline. */
+export async function writePlanRoomChange(
+  uid: string,
+  encryption: RunwayEncryption,
+  input: PlanRoomChangeInput,
+): Promise<void> {
+  const now = Date.now();
+  const writes = input.writes.flatMap(({ itemId, kind, stretches }) =>
+    stretches.map((stretch) => ({ itemId, kind, stretch })),
+  );
+  if (writes.length > MAX_REORDER_WRITES)
+    throw new Error(GROUP_WORDS.priorityTooMany);
+  const [changeSealed, ...versionsSealed] = await Promise.all([
+    sealJson<ChangeSealed>({ summary: input.summary, note: null }, encryption),
+    ...writes.map(({ stretch }) => sealJson(stretch.payload, encryption)),
+  ]);
+  const batch = writeBatch(db);
+  writes.forEach(({ itemId, kind, stretch }, index) => {
+    const version: PlanVersionDoc = {
+      id: generateUuid(),
+      itemId,
+      kind,
+      createdAt: now,
+      effectiveFrom: stretch.effectiveFrom,
+      effectiveUntil: stretch.effectiveUntil,
+      changeId: input.changeId,
+      sealed: versionsSealed[index],
+    };
+    batch.set(itemPath(uid, 'versions', version.id), version);
+  });
+  const change: ChangeDoc = {
+    id: input.changeId,
+    kind: 'planChange',
+    createdAt: now,
+    effectiveFrom: input.effectiveFrom,
+    itemIds: input.writes.map(({ itemId }) => itemId),
+    sealed: changeSealed,
+  };
+  batch.set(itemPath(uid, 'changes', change.id), change);
+  await batch.commit();
+}

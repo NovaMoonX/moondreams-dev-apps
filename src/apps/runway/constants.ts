@@ -190,6 +190,7 @@ export const RUNWAY_VIEWS = [
   'needsHome',
   'accountMoves',
   'rules',
+  'findRoom',
 ] as const;
 
 /** The screens Settings opens, kept in the URL as `settingsView`. */
@@ -2640,6 +2641,8 @@ export const HOME_CARD_RULES = {
   emailConfirm: 'A forwarding confirmation the server could not accept',
   emailOverdue: 'Emailed purchases the bank has not shown in time',
   over: 'More is set aside or spent than there is',
+  planRoom: 'What repeats in a usual month asks more than the pay that repeats',
+  roomFits: 'Find some room was used and the plan now fits its pay',
   fix: 'The plan runs short, or something else in Things to fix',
   horizonShort: 'A Horizon cost due soon is not covered',
   purchasesToPlace: 'Purchases in Needs a home (Track and Link)',
@@ -8485,3 +8488,80 @@ export const CHANGE_GIVES_WORDS = {
 } as const;
 
 export const GOAL_SAVED_WORD = 'saved';
+
+export const ROOM_CHANGE_PREFIX = 'room_';
+export const ROOM_UNDO_PREFIX = 'roomUndo_';
+
+export const PLAN_ROOM_WORDS = {
+  title: 'Find some room',
+  cardEyebrow: 'Needs a look',
+  fitsEyebrow: 'Done',
+  cardTitle: (gap: string) => `Your plan asks for ${gap} more a month`,
+  cardLine: 'Let\u2019s find some room.',
+  fitsTitle: 'Your plan fits your pay now',
+  fitsLine: 'What you paused can come back any time.',
+  lead: (asks: string, pay: string) =>
+    `Your plan asks for ${asks} a month, and your pay is ${pay}. A gap like this is common, and small changes add up.`,
+  toFind: (gap: string) => `${gap} a month still to find`,
+  onlyLeft: (gap: string) => `Only ${gap} a month to go`,
+  found: 'That does it. Your plan fits your pay.',
+  barLabel: 'Found so far',
+  wantTitle: 'The fun stuff could take a break',
+  wantLine: 'Pick any. They come back when you say.',
+  shouldTitle: 'A goal could stop saving for now',
+  shouldLine: LIFECYCLE_WORDS.pauseSub,
+  billNote: 'Pause it with the company too',
+  frees: (amount: string) => `${amount} a month`,
+  pause: 'Pause',
+  paused: 'Paused',
+  stopSaving: LIFECYCLE_WORDS.pauseConfirm,
+  stopped: 'Stopped',
+  pauseLabel: (name: string) => `Pause ${name}`,
+  stopLabel: (name: string) => `Stop saving for ${name}`,
+  freeCovers: (months: number) =>
+    months >= 12
+      ? 'Free to Spend can cover that last bit for a year or more.'
+      : `Free to Spend can cover that last bit for about ${months} months.`,
+  shortAnyway: (gap: string) =>
+    `Even with all of these, ${gap} a month is still to find. A change to what you\u2019re paid or to a Must would close it.`,
+  shortStill:
+    'Your plan would still ask more than your pay. A change to what you\u2019re paid or to a Must would close it.',
+  noOptions:
+    'Nothing here can wait. A change to what you\u2019re paid or to a Must would close it.',
+  mustsTitle: 'Your biggest Musts',
+  payDoor: 'Change what you\u2019re paid',
+  use: 'Use this',
+  useSoFar: 'Save these for now',
+  footerFits: 'Your plan fits your pay',
+  nothingToFind: 'Your plan fits your pay.',
+  noFigure: 'Add pay that repeats to compare it with your plan.',
+  leaveTitle: 'Leave without saving?',
+  leaveMessage: 'Your picks here are not saved yet.',
+  saved: 'Your plan fits your pay',
+  savedShort: (gap: string) => `Saved. ${gap} a month still to find.`,
+  undo: 'Undo',
+  undone: 'Put back as it was',
+  undoRefused: 'This changed since, so nothing was undone.',
+  failed: 'That didn\u2019t save. Try again.',
+  summary: (names: string) => `Made room: paused ${names}.`,
+  undoSummary: (names: string) => `Put back: ${names}.`,
+  debugRow: 'What was counted',
+  debugSub: 'Both sides of the comparison',
+  debugTitle: 'What was counted',
+  debugPay: 'Pay that repeats',
+  debugAsks: 'What repeats',
+  debugLeftOut: 'Not suggested',
+  debugHorizon: 'Horizon costs that repeat',
+} as const;
+
+export const PLAN_ROOM_REASONS = {
+  later: 'Starts later',
+  once: 'One-time, covered on its own',
+  noAmount: 'Adds no monthly amount',
+  must: 'A Must is never suggested',
+  paidFirst: 'A pay pays it first',
+  event: 'Saves for a Horizon event',
+  mustPart: 'Has a Must part',
+  shouldPart: 'Has a Should part',
+  shouldOther: 'Of the Shoulds, only a goal is suggested',
+} as const;
