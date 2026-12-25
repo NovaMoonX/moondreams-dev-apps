@@ -50,6 +50,8 @@ export interface PlaceVisit {
   atMs: number;
   reportTo: string[];
   uid: string;
+  /** False until the server has it (`waybi/visits`). */
+  sent: boolean;
 }
 
 interface NativeTracking {
@@ -66,6 +68,7 @@ interface NativeTracking {
   ): void;
   setWatchedPlaces?(placesJson: string): void;
   getVisits?(limit: number): string[];
+  recordTestVisit?(placeId: string, kind: string): void;
   /** iOS only: asks for When In Use, then Always, as iOS requires. */
   requestPermission?(): Promise<'granted' | 'foreground-only' | 'denied'>;
 }
@@ -121,6 +124,14 @@ export const clearTrackingData = () => need().clearData();
  */
 export function setWatchedPlaces(places: WatchedPlaceInput[]) {
   native?.setWatchedPlaces?.(JSON.stringify(places));
+}
+
+/**
+ * Development builds only: records a visit as if the phone had confirmed it, so the emulator check can prove that a
+ * visit recorded offline reaches the server once the phone is back online. Release builds ignore it.
+ */
+export function recordTestVisit(placeId: string, kind: 'ARRIVE' | 'LEAVE') {
+  native?.recordTestVisit?.(placeId, kind);
 }
 
 /** The newest visits the phone confirmed, newest first. */
