@@ -71,3 +71,14 @@ export function fail(message: string): never {
   );
   process.exit(1);
 }
+
+/**
+ * The links the update screen's "Update" button opens, written with every update prompt (`publishGate.ts`): the app's
+ * Play page (internal testers get the update there too) and, until the app is in the App Store, the TestFlight app.
+ */
+export function storeLinks(app: MobileApp): { androidStoreUrl: string; iosStoreUrl: string } {
+  return {
+    androidStoreUrl: `https://play.google.com/store/apps/details?id=${app.bundleId}`,
+    iosStoreUrl: 'itms-beta://',
+  };
+}

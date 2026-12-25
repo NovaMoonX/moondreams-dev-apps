@@ -28,6 +28,7 @@ import { useAccountCheckSettled } from '@/account/useAccountGone';
 import { useAuth } from '@/auth/AuthProvider';
 import { PersonAvatar, PersonRow, UNNAMED } from '@/components/PersonRow';
 import { memberShows } from '@/data/breakTimes';
+import { memberName } from '@/data/circles';
 import { type Freshness, nextChangeAtMs, type Pace, personFreshness, readFreshness, readPace, spotTimeMs } from '@/data/freshness';
 import { watchPatiently } from '@/data/patientWatch';
 import { useCirclePhotos, useMyPhoto } from '@/data/photos';
@@ -53,6 +54,7 @@ import { useCirclePlaces, useFirstMapHint, useWhereNames, WHERE_LAYERS, type Whe
 import { isMoving, type LatLon, metersBetween, type WhereAccess, whereLine } from '@/map/whereLine';
 import { PersonPage } from '@/person/PersonPage';
 import { useReceivedLog } from '@/tracking/useReceivedLog';
+import { YouRow } from '@/map/YouRow';
 import { Pip } from '@/art/WaybiArt';
 import { photoUri } from '@/photos/photoModel';
 import { PlacesOnMap } from '@/places/PlacesOnMap';
@@ -585,6 +587,25 @@ export default function MapHome() {
     ...person,
     where: whereOf(person, (meters) => formatDistance(meters, units)),
   }));
+  // You, at the bottom of the list: your own spot as your circles see it (Nova, Dec 24).
+  const mySpotMs = mySpot ? spotTimeMs(mySpot) : null;
+  const myFreshness = personFreshness({ atMs: mySpotMs, breakUntil: null, isLiveLevel: false }, serverNow);
+  const myWhere = mySpot
+    ? whereLine({
+        access: 'street',
+        spot: mySpot,
+        freshness: myFreshness,
+        moving: false,
+        speedMps: null,
+        names: whereNames[VIEWER_KEY] ?? null,
+        places: circlePlaces,
+        atPlaceName: null,
+        // Worded from nowhere in particular, so it never says "Near you" about you.
+        viewer: { spot: null, town: null },
+        units,
+        distance: (meters) => formatDistance(meters, units),
+      })
+    : null;
   const showHint = useFirstMapHint(people.some((person) => person.spot !== null));
   const pinned = people.filter((person) => person.spot !== null);
   // Someone who leaves the circle on show closes their own page: the list comes back without them.
@@ -593,7 +614,6 @@ export default function MapHome() {
   // Your own spot, for how close they are on their page: left out once it's old, since you may be anywhere by then.
   const myPace = readPace({ liveCurrent: false, liveMoving: null, slowed: false, spotMode: mySpot?.mode ?? null });
   const myAge = { isLiveLevel: false, pace: myPace };
-  const mySpotMs = mySpot ? spotTimeMs(mySpot) : null;
   const recentMySpot = readFreshness(mySpotMs, serverNow, myAge) === 'recent' ? mySpot : null;
   const mapsPerson = mapsFor === null ? null : (people.find((person) => person.member.uid === mapsFor.uid) ?? null);
 
@@ -1045,6 +1065,23 @@ export default function MapHome() {
                 )
               }
               ItemSeparatorComponent={() => <View className='bg-border ml-[58px] h-px' />}
+              ListFooterComponent={
+                uid ? (
+                  <View>
+                    <View className='bg-border ml-[58px] h-px' />
+                    <YouRow
+                      uid={uid}
+                      name={user ? memberName(user) : null}
+                      photo={myPhoto}
+                      freshness={myFreshness}
+                      spotMs={mySpotMs}
+                      nowMs={serverNow}
+                      where={myWhere}
+                      onPress={centerOnMe}
+                    />
+                  </View>
+                ) : undefined
+              }
               renderItem={({ item: person }: { item: Person }) => (
                 <PersonRow
                   uid={person.member.uid}
