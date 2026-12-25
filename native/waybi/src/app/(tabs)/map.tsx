@@ -53,6 +53,7 @@ import { useCirclePlaces, useFirstMapHint, useWhereNames, WHERE_LAYERS, type Whe
 import { isMoving, type WhereAccess, whereLine } from '@/map/whereLine';
 import { useReceivedLog } from '@/tracking/useReceivedLog';
 import { Pip } from '@/art/WaybiArt';
+import { DayNudge } from '@/history/DayNudge';
 import { photoUri } from '@/photos/photoModel';
 import { PlacesOnMap } from '@/places/PlacesOnMap';
 import { usePlaces } from '@/places/usePlaces';
@@ -881,6 +882,12 @@ export default function MapHome() {
             >
               <AddPersonIcon color={ink} />
             </Pressable>
+          </View>
+        ) : null}
+
+        {hasCircle && sheetIndex !== TOP_SNAP ? (
+          <View pointerEvents='box-none' className='absolute left-4 right-4 top-[68px]'>
+            <DayNudge circleName={circleName} />
           </View>
         ) : null}
 
