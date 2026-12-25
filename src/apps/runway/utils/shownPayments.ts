@@ -50,10 +50,37 @@ export const toShownPayments = (
     ]),
   );
 
-/** The payment a paused bill still has to show: late, or with money set aside for it. */
-export const getOwedPayment = (billId: string, facts: BillFillFacts) =>
+/** The payment a paused bill still has to show: late, or with money set aside inside the pause. */
+export const getOwedPayment = (
+  billId: string,
+  facts: BillFillFacts,
+  versions: readonly OpenVersion[],
+) =>
   getOldestLate(billId, facts) ??
   (facts.payments[billId] ?? []).find(
-    (payment) => payment.paid === null && payment.fundedCents > 0,
+    (payment) =>
+      payment.paid === null &&
+      payment.fundedCents > 0 &&
+      isPausedOn(versions, billId, payment.dueOn),
   ) ??
   null;
+
+/** A bill row's payment: what a paused bill still owes comes before the one the list passed. */
+export const getRowPayments = (
+  billId: string,
+  passed: BillPayment | null,
+  isPaused: boolean,
+  facts: BillFillFacts,
+  versions: readonly OpenVersion[],
+) => {
+  const owed = isPaused ? getOwedPayment(billId, facts, versions) : null;
+  return { owed, shown: owed ?? passed };
+};
+
+/** While a bill is paused, only a payment from inside the pause is offered to be marked ahead. */
+export const isOfferedToMark = (
+  billId: string,
+  dueOn: number,
+  isPaused: boolean,
+  versions: readonly OpenVersion[],
+) => !isPaused || isPausedOn(versions, billId, dueOn);

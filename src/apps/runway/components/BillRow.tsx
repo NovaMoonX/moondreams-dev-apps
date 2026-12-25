@@ -57,7 +57,7 @@ import { usePaidWithAction } from '@apps/runway/hooks/usePaidWithAction';
 import { describeRange } from '@apps/runway/utils/rangeText';
 import KeptInMark from '@apps/runway/components/KeptInMark';
 import { useNeedsAccountChoice } from '@apps/runway/hooks/useHoldsPrompt';
-import { getOwedPayment } from '@apps/runway/utils/shownPayments';
+import { getRowPayments } from '@apps/runway/utils/shownPayments';
 
 interface BillRowProps {
   /** On Plan's own list: a dot after the name while no account is chosen for its money. */
@@ -202,8 +202,14 @@ function BillRow({
     selectIsPaused(state, itemId ?? '', today),
   );
   const facts = useBillFillFacts(today, null);
-  const owed = isPaused ? getOwedPayment(billId ?? itemId ?? '', facts) : null;
-  const shownPayment = payment ?? owed;
+  const versions = useAppSelector((state) => state.runway.versions);
+  const { owed, shown: shownPayment } = getRowPayments(
+    billId ?? itemId ?? '',
+    payment,
+    isPaused,
+    facts,
+    versions,
+  );
   const paymentCents =
     shownPayment && !shownPayment.paid ? shownPayment.totalCents : cents;
   const monthly =

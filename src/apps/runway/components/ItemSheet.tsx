@@ -341,7 +341,10 @@ import { getEachTimeCents } from '@apps/runway/engine/alerts';
 import { useAlerts } from '@apps/runway/hooks/useAlerts';
 import { getAlertsSummary } from '@apps/runway/utils/alertText';
 import { getCardNamer } from '@apps/runway/engine/pairing';
-import { getOwedPayment } from '@apps/runway/utils/shownPayments';
+import {
+  getOwedPayment,
+  isOfferedToMark,
+} from '@apps/runway/utils/shownPayments';
 
 type View =
   | 'menu'
@@ -741,7 +744,8 @@ function ItemSheet({
   const isShownPaused =
     pause !== null &&
     (pause.kind !== 'bill' ||
-      (markedOn === null && getOwedPayment(itemId, openedFacts) === null));
+      (markedOn === null &&
+        getOwedPayment(itemId, openedFacts, versions) === null));
   const paid = useBillPaid({
     billId: itemId,
     billName: version?.payload.name ?? '',
@@ -760,6 +764,16 @@ function ItemSheet({
       (entry) => entry.dueOn === choice.passedDueOn,
     ) ?? null;
   const isInstead = choice.insteadDueOn !== null;
+  const offeredDueOn =
+    choice.insteadDueOn !== null &&
+    isOfferedToMark(
+      itemId,
+      choice.insteadDueOn,
+      pause?.kind === 'bill',
+      versions,
+    )
+      ? choice.insteadDueOn
+      : null;
   const otherPayment = isInstead ? openedPayment : passedPayment;
   // A passed-over payment isn't the one the opener asked about, so its callbacks stay out of it.
   const paidOther = useBillPaid({
@@ -2518,7 +2532,7 @@ function ItemSheet({
     (itemKind === 'bill' &&
       (check?.kind === 'amount' || check?.kind === 'charge')) ||
     (canChange && !!dayAction) ||
-    (hasBillRow && choice.insteadDueOn !== null && !paid.isPaid) ||
+    (hasBillRow && offeredDueOn !== null && !paid.isPaid) ||
     (hasBillRow && paid.isPaid) ||
     (itemKind === 'bill' && !!lateMarked);
   const sheetRows = (
@@ -3117,12 +3131,12 @@ function ItemSheet({
               onClick={() => goTo('planChoice')}
             />
           )}
-          {hasBillRow && choice.insteadDueOn !== null && !paid.isPaid && (
+          {hasBillRow && offeredDueOn !== null && !paid.isPaid && (
             <ActionRow
               isGrouped
               icon={<Check />}
               label={LATE_BILL_WORDS.markPaid(
-                formatDateOrdinalUTC(choice.insteadDueOn),
+                formatDateOrdinalUTC(offeredDueOn),
               )}
               isDisabled={paidOther.isBusy}
               onClick={markOther}

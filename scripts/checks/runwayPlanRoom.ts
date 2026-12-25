@@ -24,6 +24,8 @@ import { planBillPayments } from '@apps/runway/engine/demands';
 import type { BillFillFacts } from '@apps/runway/utils/billFill';
 import {
   getOwedPayment,
+  getRowPayments,
+  isOfferedToMark,
   toShownPayments,
 } from '@apps/runway/utils/shownPayments';
 import type { RootState } from '@/store';
@@ -769,12 +771,17 @@ assert.deepEqual(perPay(shownOf(planned)), perPay(planned));
 const saved = planRent(pausedStretches, 4_000);
 assert.equal(shownOf(saved)[0].dueOn, DUE(0));
 assert.equal(shownOf(saved)[0].fundedCents, 4_000);
-const owedOf = (payments: ReturnType<typeof planRent>, today: number) =>
-  getOwedPayment('rent', {
+const factsOf = (payments: ReturnType<typeof planRent>, today: number) =>
+  ({
     today,
     payments: { rent: payments },
     sinceByBill: {},
-  } as unknown as BillFillFacts);
+  }) as unknown as BillFillFacts;
+const owedOf = (
+  payments: ReturnType<typeof planRent>,
+  today: number,
+  versions = rentVersions,
+) => getOwedPayment('rent', factsOf(payments, today), versions);
 assert.equal(owedOf(shownOf(saved), TODAY)?.dueOn, DUE(0));
 const lateVersions = [rentVersions[0], pausedFrom(0, DUE(0) + DAY_MS)];
 const late = toShownPayments(
@@ -793,11 +800,32 @@ const late = toShownPayments(
   lateVersions,
   DUE(0) + 2 * DAY_MS,
 ).rent;
-assert.equal(owedOf(late, DUE(0) + 2 * DAY_MS)?.dueOn, DUE(0));
+assert.equal(owedOf(late, DUE(0) + 2 * DAY_MS, lateVersions)?.dueOn, DUE(0));
 assert.deepEqual(
   late.map(({ dueOn }) => dueOn),
   [DUE(0)],
 );
+
+// Money held for the first payment after the pause owes nothing during it, and isn't offered.
+const resumedSaved = shownOf(planned).map((payment) =>
+  payment.dueOn === DUE(2) ? { ...payment, fundedCents: 4_000 } : payment,
+);
+assert.equal(owedOf(resumedSaved, TODAY), null);
+assert.equal(isOfferedToMark('rent', DUE(2), true, rentVersions), false);
+assert.equal(isOfferedToMark('rent', DUE(0), true, rentVersions), true);
+assert.equal(isOfferedToMark('rent', DUE(2), false, rentVersions), true);
+
+// A late payment's row keeps its own figure, not the passed future one.
+const lateToday = DUE(0) + 2 * DAY_MS;
+const lateRow = getRowPayments(
+  'rent',
+  { ...resumed, totalCents: 20_000 },
+  true,
+  factsOf(late, lateToday),
+  lateVersions,
+);
+assert.equal(lateRow.shown?.dueOn, DUE(0));
+assert.equal(lateRow.shown?.totalCents, 10_000);
 
 // A bill that never asked for anything is not paused.
 const never0 = planRent([stretchOf(0, TODAY - 60 * DAY_MS)]);
