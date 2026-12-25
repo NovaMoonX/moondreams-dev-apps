@@ -262,11 +262,16 @@ export function AddFlow({
   // Someone adding a movie they've already seen doesn't need to be told what it is.
   const overview =
     selection?.kind === 'search' && !isPast ? selection.result.overview : null;
+  const canLookUpTrailer =
+    searchedKey !== null && popularPick === null && !isPast;
   const trailer = useQuery({
     ...movieTrailerQueryOptions(searchedKey ?? ''),
-    enabled: searchedKey !== null && popularPick === null && !isPast,
+    enabled: canLookUpTrailer,
   });
-  const trailerUrl = popularPick?.trailerUrl ?? trailer.data ?? null;
+  // A query that is off still hands back what it kept from an earlier look.
+  const lookedUpTrailerUrl = canLookUpTrailer ? trailer.data : null;
+  const hasTrailerFailed = canLookUpTrailer && trailer.isError;
+  const trailerUrl = popularPick?.trailerUrl ?? lookedUpTrailerUrl ?? null;
   const isQuick =
     overlay.destination === 'watchlist' && overlay.mode === 'quick';
   const savedPicks = isQuick
@@ -988,7 +993,7 @@ export function AddFlow({
             {rewatchNote && (
               <p className='text-primary text-sm'>{rewatchNote}</p>
             )}
-            {(trailerUrl || trailer.isLoading) && (
+            {(trailerUrl || canLookUpTrailer) && (
               <div className='min-h-10'>
                 {trailerUrl && (
                   <Button
@@ -1005,6 +1010,11 @@ export function AddFlow({
                     {isPhone ? 'Watch trailer' : 'Watch trailer on YouTube'}
                     <ExternalLink className='h-3.5 w-3.5' aria-hidden='true' />
                   </Button>
+                )}
+                {hasTrailerFailed && (
+                  <p className='text-muted-foreground text-sm'>
+                    Couldn’t look for a trailer just now.
+                  </p>
                 )}
               </div>
             )}
@@ -1029,17 +1039,6 @@ export function AddFlow({
                 {isSynopsisOpen ? 'Show less' : 'Read more'}
               </ShowMoreButton>
             )}
-          </div>
-        )}
-        {trailer.isError && (
-          <div className='space-y-2'>
-            <p className='text-muted-foreground text-sm'>
-              Couldn’t look for a trailer just now.
-            </p>
-            <DebugDetails
-              message={getErrorMessage(trailer.error, 'Unknown error')}
-              facts={['getMovieTrailer', `Movie: ${searchedKey}`]}
-            />
           </div>
         )}
         {isCalendar ? (
@@ -1148,6 +1147,12 @@ export function AddFlow({
           </p>
         )}
         {error && <p className='text-destructive text-sm'>{error}</p>}
+        {hasTrailerFailed && (
+          <DebugDetails
+            message={getErrorMessage(trailer.error, 'Unknown error')}
+            facts={['getMovieTrailer', `Movie: ${searchedKey}`]}
+          />
+        )}
         <ModalFooterActions
           rightActions={
             isPast ? (
