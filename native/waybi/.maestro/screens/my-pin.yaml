@@ -13,6 +13,6 @@ appId: dev.moondreams.waybi
 - assertVisible:
     text: You
 - assertVisible:
-    text: N
+    text: 'N'
 # Your pin with your initial, then with a photo beside someone else's with one: all one size, one light border.
 - takeScreenshot: 01-my-pin
