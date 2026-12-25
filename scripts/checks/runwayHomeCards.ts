@@ -65,6 +65,13 @@ import {
 } from '@apps/runway/store/selectors/runwaySelectors';
 import { getUndoWrite } from '@apps/runway/utils/purchaseUndo';
 import type { RootState } from '@/store';
+import { selectBalances } from '@apps/runway/store/selectors/billCoverSelectors';
+import { selectBankOwedByCard } from '@apps/runway/store/selectors/cardBankSelectors';
+import {
+  getCardPendingCents,
+  selectPendingByCard,
+} from '@apps/runway/store/selectors/cardPendingSelectors';
+import { getAllOnItsWayCents } from '@apps/runway/utils/cardOnWay';
 import type { OpenPlan, OpenPurchase } from '@apps/runway/types';
 
 const TODAY = Date.UTC(2026, 11, 31);
@@ -1511,6 +1518,63 @@ const stepOf = (state: RootState) => selectCardNextStep(state, 'v', soon, true);
 assert.equal(stepOf(linkState('a')), 'move');
 assert.equal(stepOf(linkState('b')), 'pay');
 assert.equal(stepOf(linkState('a', 'needsAttention')), 'reconnect');
+// A pending charge is not waiting to be paid: sending the rest leaves nothing to ask for, as the card's sheet says.
+const withPending = (sentCents: number) => {
+  const state = linkState('b');
+  return {
+    runway: {
+      ...state.runway,
+      purchases: [
+        {
+          id: 'p',
+          source: 'link',
+          status: 'pending',
+          paidByCardId: 'v',
+          accountId: null,
+          billRef: null,
+          refundOfId: null,
+          pairedWithId: null,
+          createdAt: 1,
+          date: todayAsUtcDate(),
+          amountCents: 5000,
+          lines: [{ envelopeId: null, cents: 5000, via: 'free' }],
+        },
+      ],
+      startedPayments: [
+        {
+          id: 's',
+          cardId: 'v',
+          amountCents: sentCents,
+          startedOn: todayAsUtcDate(),
+          createdAt: Date.now(),
+        },
+      ],
+    },
+  } as unknown as RootState;
+};
+const reserveV = selectBalances(withPending(1)).reserveByCard.v ?? 0;
+const pendingV = getCardPendingCents(
+  selectPendingByCard(withPending(1)),
+  'v',
+  reserveV,
+);
+assert.ok(pendingV > 0 && reserveV > pendingV);
+const toPayV = reserveV - pendingV;
+for (const [sentCents, step] of [
+  [toPayV, null],
+  [toPayV - 1, 'pay'],
+] as const) {
+  const state = withPending(sentCents);
+  assert.equal(stepOf(state), step);
+  assert.equal(
+    getAllOnItsWayCents(
+      reserveV,
+      pendingV,
+      selectBankOwedByCard(state).v?.waiting ?? [],
+    ) === null,
+    step === 'pay',
+  );
+}
 const doorOf = (nextStep: CardNextStep) =>
   build({ level: 'link', dueCards: [{ ...cardDue, nextStep }] })
     .cards.map(({ action }) => action.door)

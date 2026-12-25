@@ -102,6 +102,7 @@ import {
 } from '@apps/runway/utils/payFrom';
 import { UNDO_WINDOW_MS } from '@/lib/undo';
 import { getCardNamer } from '@apps/runway/engine/pairing';
+import { toArrow } from '@apps/runway/utils/describeChange';
 
 interface BillShareViewProps {
   billId: string;
@@ -459,7 +460,10 @@ function BillShareView({
             row.isPinned && row.beforeCents !== row.afterCents
               ? PAY_SHARE_WORDS.pinnedRow(bill.name, date)
               : PAY_SHARE_WORDS.payRow(bill.name, date),
-          text: `${formatCents(row.beforeCents)} → ${formatCents(row.afterCents)}`,
+          text: toArrow(
+            formatCents(row.beforeCents),
+            formatCents(row.afterCents),
+          ),
         };
       })
     : [];
@@ -467,7 +471,10 @@ function BillShareView({
     ? changedView.others.map((entry) => ({
         key: `${entry.itemId}:${entry.dayKey}`,
         name: `${entry.name}, ${formatDateOrdinalUTC(entry.on)}`,
-        text: `${formatCents(entry.beforeCents)} → ${formatCents(entry.afterCents)}`,
+        text: toArrow(
+          formatCents(entry.beforeCents),
+          formatCents(entry.afterCents),
+        ),
       }))
     : [];
   const dayLeftRow =
@@ -475,7 +482,10 @@ function BillShareView({
       ? {
           key: 'left',
           name: DRAFT_WORDS.dayLeft,
-          text: `${formatCents(changedView.leftBeforeCents)} → ${formatCents(changedView.leftAfterCents)}`,
+          text: toArrow(
+            formatCents(changedView.leftBeforeCents),
+            formatCents(changedView.leftAfterCents),
+          ),
         }
       : null;
   const otherCarriers = changedView

@@ -5,6 +5,7 @@ import type {
   SortingState,
 } from '@apps/runway/types';
 import {
+  pickLikelyTwins,
   findAccountPairs,
   findDepositDays,
   findPendingMoveHolds,
@@ -193,6 +194,16 @@ export function listNeedsHome(input: NeedsHomeInput): NeedsHomeList {
     !alwaysShown.has(purchase.id) &&
     !(pairs?.offers.has(purchase.id) || pairs?.clear.has(purchase.id));
   const listed = new Set(sorted.map((purchase) => purchase.id));
+  const historyById = new Map(
+    input.historyPurchases.map((purchase) => [purchase.id, purchase]),
+  );
+  const isMaybeTwice = (purchase: OpenPurchase) =>
+    pickLikelyTwins(
+      purchase,
+      (input.duplicates.offers.get(purchase.id) ?? []).flatMap(
+        (id) => historyById.get(id) ?? [],
+      ),
+    ).length > 0;
   return {
     spending: sortable.filter(
       (purchase) => purchase.amountCents >= 0 && !isQuiet(purchase),
@@ -201,10 +212,7 @@ export function listNeedsHome(input: NeedsHomeInput): NeedsHomeList {
       (purchase) => purchase.amountCents < 0 && moneyInAsks.has(purchase.id),
     ),
     maybeTwice: input.historyPurchases
-      .filter(
-        (purchase) =>
-          input.duplicates.offers.has(purchase.id) && !listed.has(purchase.id),
-      )
+      .filter((purchase) => isMaybeTwice(purchase) && !listed.has(purchase.id))
       .sort(byNewest),
   };
 }

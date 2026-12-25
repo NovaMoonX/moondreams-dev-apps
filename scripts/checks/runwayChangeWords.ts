@@ -198,7 +198,7 @@ assert.equal(
 assert.deepEqual(
   less.plays?.map((row) => [row.name, row.detail, row.figure]),
   [
-    ['Essentials', 'All covered', '$0 → $0'],
+    ['Essentials', 'All covered', '$0'],
     ['Vacation', 'Gets nothing for now, so it falls behind', '$250 → $0'],
     ['The fun stuff', 'Fun money takes a break', '$42 → $0'],
     ['Free to Spend', 'The $312 you have now stays yours', '$500 → $312'],

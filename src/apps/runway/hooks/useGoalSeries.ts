@@ -5,6 +5,7 @@ import { collectTransferEntries } from '@apps/runway/engine/progress';
 import { getGoalPaceStretches } from '@apps/runway/engine/goalTimeline';
 import { planGoalTimeline } from '@apps/runway/engine/pace';
 import {
+  getGoalPaceDial,
   getGoalPaceFunding,
   usePriorityDial,
 } from '@apps/runway/hooks/usePriorityDial';
@@ -16,6 +17,8 @@ import {
   selectHeldByItem,
   selectStance,
 } from '@apps/runway/store/selectors/runwaySelectors';
+import { useDeferredLookahead } from '@apps/runway/useDeferredLookahead';
+import { toWalkedParts } from '@apps/runway/utils/walkedPace';
 import type { GoalSealed } from '@apps/runway/types';
 import { getGoalSeries } from '@apps/runway/utils/goalSeries';
 
@@ -40,6 +43,7 @@ export function useGoalSeries({ goalId, goal, today }: GoalSeriesTarget) {
   const items = useAppSelector((state) => state.runway.items);
   const versions = useAppSelector((state) => state.runway.versions);
   const { dial } = usePriorityDial();
+  const steps = useDeferredLookahead(today, true)?.steps ?? null;
 
   const arrivedOn = new Map(
     days.map((day) => [day.id, day.arrivedOn ?? day.expectedOn]),
@@ -65,7 +69,7 @@ export function useGoalSeries({ goalId, goal, today }: GoalSeriesTarget) {
         getGoalPaceFunding(payload, dial),
       )
     : [];
-  const contributions = planGoalTimeline(
+  const asked = planGoalTimeline(
     paceStretches,
     heldCents,
     extendComingDays(
@@ -91,7 +95,17 @@ export function useGoalSeries({ goalId, goal, today }: GoalSeriesTarget) {
       paceStretches.map(({ goal: stretchGoal }) => stretchGoal.funding),
       dayPairings,
     ),
-  ).contributions.map((part) => ({ on: part.day.on, cents: part.cents }));
+  ).contributions;
+  const contributions = (
+    asked.length === 0
+      ? asked
+      : toWalkedParts(
+          asked,
+          steps,
+          goalId,
+          getGoalPaceDial(goal, dial) !== null,
+        )
+  ).map((part) => ({ on: part.day.on, cents: part.cents }));
   const end = paceStretches.at(-1)?.goal ?? goal;
   const result = getGoalSeries({
     heldCents,

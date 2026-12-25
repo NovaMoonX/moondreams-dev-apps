@@ -26,6 +26,7 @@ const renderPlayMark = (row: PlayRow) => {
     />
   );
 };
+import { toArrow } from '@apps/runway/utils/describeChange';
 
 interface ChangeReadingViewProps {
   reading: ChangeReading;
@@ -152,7 +153,12 @@ function ChangeReadingView({
                   )}
                 </span>
                 <span className='ml-auto font-medium whitespace-nowrap tabular-nums'>
-                  <MaskedText>{`${formatCentsShort(row.beforeCents)} → ${formatCentsShort(row.afterCents)}`}</MaskedText>
+                  <MaskedText>
+                    {toArrow(
+                      formatCentsShort(row.beforeCents),
+                      formatCentsShort(row.afterCents),
+                    )}
+                  </MaskedText>
                 </span>
               </span>
             </li>

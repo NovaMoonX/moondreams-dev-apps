@@ -1,4 +1,5 @@
 import { useValuesHidden } from '@/hooks/useValuesHidden';
+import { isSavingFor } from '@apps/runway/engine/pace';
 import { useState, type ReactNode } from 'react';
 import { ArrowUpDown, Info, ListOrdered, Loader, Search } from 'lucide-react';
 
@@ -225,8 +226,24 @@ function ByPriorityView() {
   const shortOf = (row: PriorityRow) =>
     row.rowId === row.itemId ? (shortById.get(row.itemId) ?? null) : null;
 
+  // The same test the goal's row draws its "short by" line on.
+  const isBehindGoal = (goalId: string) => {
+    const entry = goalById.get(goalId);
+    const pace = paceById.get(goalId);
+    return (
+      !isHidden &&
+      !!entry &&
+      entry.version.effectiveFrom <= today &&
+      isSavingFor(entry.version.payload) &&
+      entry.version.payload.funding.amount.kind !== 'rest' &&
+      !pace?.isComplete &&
+      pace?.state === 'behind'
+    );
+  };
+
   const isShortRow = (row: PriorityRow) => {
     if (row.rowId !== row.itemId) return false;
+    if (row.kind === 'goal' && isBehindGoal(row.itemId)) return true;
     if (row.kind !== 'bill') return shortById.has(row.itemId);
     return (
       !isHidden &&

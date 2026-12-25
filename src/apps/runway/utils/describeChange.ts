@@ -301,8 +301,12 @@ const listTaking = (names: readonly string[], one: string, many: string) => {
   return `${listed} ${names.length === 1 ? one : many}`;
 };
 
+/** "$80 → $40", or the one figure when both read the same. */
+export const toArrow = (before: string, after: string) =>
+  before === after ? after : `${before} → ${after}`;
+
 const toFigure = (beforeCents: Cents, afterCents: Cents) =>
-  `${money(beforeCents)} → ${money(afterCents)}`;
+  toArrow(money(beforeCents), money(afterCents));
 
 const toPlayFigure = (beforeCents: Cents, afterCents: Cents) => ({
   figure: toFigure(beforeCents, afterCents),

@@ -184,7 +184,10 @@ export function EditPage({
   const row = (step: QuestionStep) => (
     <EditRow
       label={labelOf(step)}
-      value={step.summaryValue || EDIT_PAGE_WORDS.hidden}
+      value={
+        step.summaryValue ||
+        (isHidden ? EDIT_PAGE_WORDS.hidden : EDIT_PAGE_WORDS.notSet)
+      }
       detail={step.summaryDetail}
       onClick={() => setOpenId(step.id)}
     />
