@@ -4,7 +4,7 @@ import { KeyboardStickyView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { cn } from './cn';
-import { READABLE_WIDTH } from './Screen';
+import { READABLE_WIDTH } from './readable';
 
 /** The space kept between the footer's last row and whatever is under it: the keyboard, or the screen's edge. */
 export const FOOTER_GAP = 12;

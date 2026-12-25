@@ -8,7 +8,10 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { cn } from './cn';
+import { READABLE_WIDTH } from './readable';
 import { FOOTER_GAP, StickyFooter } from './StickyFooter';
+
+export { READABLE_WIDTH };
 
 /** Room between the end of the content and a footer's top, on top of the footer's own top padding. */
 const CONTENT_GAP = 24;
@@ -174,8 +177,6 @@ export function useBringToTop() {
   return { onLayout, bringToTop, backToTop, link };
 }
 
-/** The widest a screen's text and forms run (`foldables.md` "Content keeps a readable width"). */
-export const READABLE_WIDTH = 600;
 
 const styles = StyleSheet.create({
   grow: { flexGrow: 1 },
