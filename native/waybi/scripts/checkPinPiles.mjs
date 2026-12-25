@@ -1,0 +1,193 @@
+// Pins that sit on top of each other (src/map/pinPiles.ts). Nova, Dec 23: overlapping pins were hard to see one by one,
+// and two people at the same spot left one of them out of reach on the map. Also checks that the map draws its pins
+// through the piles, so a new pin kind can't skip them. Run: npm run -s pin-piles:check
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+import {
+  PILE_MAX_ZOOM,
+  PIN_TOUCH_PT,
+  pilesAt,
+  pileTap,
+  ringSpots,
+  stillOpen,
+  worldPoint,
+  worldSpot,
+  zoomToSeparate,
+} from '../src/map/pinPiles.ts';
+
+const home = { lon: -73.9442, lat: 40.6782 };
+const kai = { id: 'kai', ...home };
+const sam = { id: 'sam', ...home };
+// About 30 m east of home: on top of home in a city view, apart at street level.
+const ash = { id: 'ash', lon: home.lon + 0.00036, lat: home.lat };
+// Across town.
+const lin = { id: 'lin', lon: -74.006, lat: 40.7128 };
+const me = { id: 'me', lon: home.lon, lat: home.lat + 0.000001 };
+
+const apartPt = (a, b, zoom) => {
+  const [ax, ay] = worldPoint(a.lon, a.lat, zoom);
+  const [bx, by] = worldPoint(b.lon, b.lat, zoom);
+  return Math.hypot(ax - bx, ay - by);
+};
+
+const cases = [
+  [
+    'a spot and its point on the map go back and forth',
+    () => {
+      const [x, y] = worldPoint(home.lon, home.lat, 14);
+      const [lon, lat] = worldSpot(x, y, 14);
+      assert.ok(Math.abs(lon - home.lon) < 1e-9 && Math.abs(lat - home.lat) < 1e-9);
+    },
+  ],
+  [
+    'two people at the very same spot share a pile at every zoom',
+    () => {
+      for (const zoom of [3, 10, 15, PILE_MAX_ZOOM]) {
+        const piles = pilesAt([kai, sam], zoom);
+        assert.equal(piles.length, 1, `zoom ${zoom}`);
+        assert.deepEqual(piles[0].ids, ['kai', 'sam']);
+      }
+    },
+  ],
+  [
+    'you and someone at the same spot make one pile with a 2, and a tap opens it since zooming cannot part you',
+    () => {
+      for (const zoom of [3, 12, PILE_MAX_ZOOM]) {
+        const piles = pilesAt([kai, me], zoom);
+        assert.equal(piles.length, 1, `zoom ${zoom}`);
+        assert.equal(piles[0].ids.length, 2);
+        assert.ok(piles[0].ids.includes('me'));
+      }
+      const pile = pilesAt([kai, me], 12)[0];
+      assert.equal(pileTap(pile, [kai, me], 12).kind, 'open');
+      const ring = ringSpots(pile, 12);
+      assert.ok(ring.me && ring.kai);
+      assert.ok(apartPt({ lon: ring.me[0], lat: ring.me[1] }, { lon: ring.kai[0], lat: ring.kai[1] }, 12) >= PIN_TOUCH_PT);
+    },
+  ],
+  [
+    'people close together pile in a city view and come apart at street level',
+    () => {
+      assert.equal(pilesAt([kai, ash], 12).length, 1);
+      assert.equal(pilesAt([kai, ash], PILE_MAX_ZOOM).length, 2);
+    },
+  ],
+  [
+    'people across town never share a pile at street level',
+    () => {
+      assert.equal(pilesAt([kai, lin], 14).length, 2);
+    },
+  ],
+  [
+    'a pin touching a pin that touches another joins the same pile',
+    () => {
+      const step = (PIN_TOUCH_PT * 0.8 * 360) / (512 * 2 ** 14);
+      const chain = [0, 1, 2].map((i) => ({ id: `p${i}`, lon: home.lon + i * step, lat: home.lat }));
+      assert.equal(pilesAt(chain, 14).length, 1);
+    },
+  ],
+  [
+    'a pile key is the same whoever comes first',
+    () => {
+      assert.equal(pilesAt([kai, sam], 14)[0].key, pilesAt([sam, kai], 14)[0].key);
+    },
+  ],
+  [
+    'tapping a pile that zooming pulls apart zooms to where the pins stop touching',
+    () => {
+      const pins = [kai, ash];
+      const tap = pileTap(pilesAt(pins, 12)[0], pins, 12);
+      assert.equal(tap.kind, 'zoom');
+      assert.ok(tap.zoom > 12 && tap.zoom <= PILE_MAX_ZOOM);
+      assert.equal(pilesAt(pins, tap.zoom).length, 2);
+      assert.ok(apartPt(kai, ash, tap.zoom) >= PIN_TOUCH_PT);
+    },
+  ],
+  [
+    'tapping a pile at one spot opens it out, since zooming never pulls it apart',
+    () => {
+      const pins = [kai, sam];
+      const tap = pileTap(pilesAt(pins, 15)[0], pins, 15);
+      assert.deepEqual(tap, { kind: 'open', key: 'kai,sam' });
+      assert.equal(zoomToSeparate(pins, 15), null);
+    },
+  ],
+  [
+    'your own pin piles with the people at your spot',
+    () => {
+      const piles = pilesAt([kai, sam, me], 15);
+      assert.equal(piles.length, 1);
+      assert.ok(piles[0].ids.includes('me'));
+    },
+  ],
+  [
+    'an opened pile sets each pin on a ring, none touching another or the spot',
+    () => {
+      const pile = pilesAt([kai, sam, me], 15)[0];
+      const ring = ringSpots(pile, 15);
+      const placed = Object.entries(ring).map(([id, [lon, lat]]) => ({ id, lon, lat }));
+      assert.equal(placed.length, 3);
+      assert.equal(pilesAt(placed, 15).length, 3);
+      for (const pin of placed) assert.ok(apartPt(pin, { lon: pile.center[0], lat: pile.center[1] }, 15) > 40);
+    },
+  ],
+  [
+    'a big pile opens out into wider rings with no pin on another',
+    () => {
+      const many = Array.from({ length: 13 }, (_, i) => ({ id: `p${String(i).padStart(2, '0')}`, ...home }));
+      const pile = pilesAt(many, 15)[0];
+      const placed = Object.entries(ringSpots(pile, 15)).map(([id, [lon, lat]]) => ({ id, lon, lat }));
+      assert.equal(pilesAt(placed, 15).length, 13);
+    },
+  ],
+  [
+    'an open pile stays open while a Live pin in it moves a little',
+    () => {
+      const moved = { ...sam, lon: sam.lon + 0.00001 };
+      const open = stillOpen('kai,sam', pilesAt([kai, moved, lin], 15));
+      assert.deepEqual(open?.ids, ['kai', 'sam']);
+    },
+  ],
+  [
+    'an open pile closes once its people move apart',
+    () => {
+      const away = { ...sam, lon: -74.1 };
+      assert.equal(stillOpen('kai,sam', pilesAt([kai, away], 15)), null);
+    },
+  ],
+  [
+    'an open pile takes in someone who walks up',
+    () => {
+      assert.deepEqual(stillOpen('kai,sam', pilesAt([kai, sam, ash], 13))?.ids, ['kai', 'sam', 'ash']);
+    },
+  ],
+  [
+    'the map draws its pins through the piles',
+    () => {
+      const map = readFileSync(new URL('../src/app/(tabs)/map.tsx', import.meta.url), 'utf8');
+      assert.match(map, /pilesAt\(/, 'map.tsx no longer gathers its pins into piles');
+      assert.match(map, /ringSpots\(/, 'map.tsx no longer opens out a pile at one spot');
+      assert.doesNotMatch(map, /\{mySpot \? \(\s*<ViewAnnotation/, 'your own pin is drawn outside the piles');
+      assert.doesNotMatch(
+        map,
+        /\{pinned\.map\(\(person\) => \{\s*const spot/,
+        "people's pins are drawn outside the piles",
+      );
+    },
+  ],
+];
+
+const failures = cases.flatMap(([name, run]) => {
+  try {
+    run();
+    return [];
+  } catch (error) {
+    return [`${name}: ${error.message}`];
+  }
+});
+if (failures.length > 0) {
+  console.error(`pin-piles:check failed:\n${failures.map((line) => `  - ${line}`).join('\n')}`);
+  process.exit(1);
+}
+console.log(`pin-piles:check: ${cases.length} cases pass`);
