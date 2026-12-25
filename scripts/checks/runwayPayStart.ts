@@ -8,6 +8,7 @@ import {
 import {
   getChangeSpan,
   getPayStartOptions,
+  getStartOn,
   INITIAL_FROM_WHEN,
   type FromWhenValue,
 } from '../../src/apps/runway/utils/fromWhen.ts';
@@ -95,5 +96,115 @@ assert.deepEqual(
 const once = getOptions(INITIAL_FROM_WHEN, 'day-36', true).options;
 assert.equal(once.length, 1, 'a one-time pay has one answer');
 assert.match(once[0].label, /^Just\sFeb\s5th/);
+
+// A saved change on Feb 13th, then another made from around it, for each kind's money field.
+const later = utc(2, 13);
+interface Money {
+  amount?: number;
+  funding?: { amount: number };
+  targetCents?: number;
+}
+const pickMoney = ({ funding, targetCents }: Money): Money =>
+  targetCents === undefined ? { funding } : { funding, targetCents };
+const KINDS: Record<string, (cents: number) => Money> = {
+  pay: (cents: number) => ({ amount: cents }),
+  bill: (cents: number) => ({ amount: cents }),
+  envelope: (cents: number) => ({ funding: { amount: cents } }),
+  goal: (cents: number) => ({ funding: { amount: cents }, targetCents: cents }),
+};
+Object.entries(KINDS).forEach(([kind, money]) => {
+  const first = {
+    ...base,
+    payload: { ...money(214_000), name: 'Old' } as Money & { name: string },
+  };
+  const saved = [
+    first,
+    {
+      ...base,
+      id: 'v2',
+      createdAt: 2,
+      effectiveFrom: later,
+      payload: { ...money(230_000), name: 'New' } as Money & { name: string },
+    },
+  ];
+  const save = (effectiveFrom: number, effectiveUntil: number | null) => {
+    const inForce = resolveVersion(saved, 'pay', effectiveFrom)!.payload;
+    // The form's baseline: the opening payload with the money in force on the start.
+    const held: Money & { name: string } = {
+      ...first.payload,
+      ...('funding' in inForce
+        ? pickMoney(inForce)
+        : { amount: inForce.amount }),
+    };
+    const plan = planStretches(
+      saved,
+      'pay',
+      { effectiveFrom, effectiveUntil },
+      held,
+      { ...held, ...money(250_000) },
+    );
+    const versions = [
+      ...saved,
+      ...plan.written.map((stretch, index) => ({
+        ...base,
+        ...stretch,
+        id: `new-${index}`,
+        createdAt: 3,
+      })),
+    ];
+    const on = (date: number) => {
+      const { payload } = resolveVersion(versions, 'pay', date)!;
+      return [
+        'funding' in payload ? payload.funding!.amount : payload.amount,
+        payload.name,
+      ];
+    };
+    return { on, replaced: plan.replaced.map((entry) => entry.effectiveFrom) };
+  };
+
+  const after = save(utc(2, 27), null);
+  assert.deepEqual(after.on(utc(2, 20)), [230_000, 'New'], `${kind}: earlier`);
+  assert.deepEqual(after.on(utc(3, 1)), [250_000, 'New'], `${kind}: from on`);
+  assert.deepEqual(after.replaced, [], `${kind}: nothing later to replace`);
+
+  const before = save(utc(1, 22), null);
+  assert.deepEqual(before.on(utc(1, 8)), [214_000, 'Old'], `${kind}: earlier`);
+  assert.deepEqual(
+    before.on(utc(3, 1)),
+    [250_000, 'New'],
+    `${kind}: replaces the later amount and keeps its other field`,
+  );
+  assert.deepEqual(before.replaced, [later], `${kind}: and says which`);
+
+  const bounded = save(utc(1, 22), utc(2, 5));
+  assert.deepEqual(bounded.on(utc(2, 6)), [214_000, 'Old'], `${kind}: back`);
+  assert.deepEqual(bounded.on(utc(3, 1)), [230_000, 'New'], `${kind}: kept`);
+  assert.deepEqual(bounded.replaced, []);
+});
+
+const startOn = (
+  from: FromWhenValue,
+  presetDayKey: string | null,
+  hasPickedWhen: boolean,
+) => getStartOn(from, { today, days, presetDayKey, hasPickedWhen });
+assert.equal(startOn(INITIAL_FROM_WHEN, 'day-22', false), utc(1, 22));
+assert.equal(startOn(INITIAL_FROM_WHEN, 'day-22', true), today);
+assert.equal(startOn(INITIAL_FROM_WHEN, null, false), today);
+assert.equal(
+  startOn(
+    { ...INITIAL_FROM_WHEN, choice: 'date', date: '2027-02-27' },
+    null,
+    true,
+  ),
+  utc(2, 27),
+);
+assert.equal(
+  startOn(
+    { ...INITIAL_FROM_WHEN, choice: 'fromDay', dayKey: 'day-36' },
+    null,
+    true,
+  ),
+  utc(1, 36),
+);
 
 console.log('runwayPayStart: ok');

@@ -21,6 +21,7 @@ import type { FundingRule } from '@apps/runway/types';
 import { describeReplaced } from '@apps/runway/utils/changeText';
 import { describePairedBy } from '@apps/runway/utils/fundingText';
 import { getCardNamer } from '@apps/runway/engine/pairing';
+import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 
 /** What an edit adds under its form: when it starts. The days it moves are listed here only when `isOpen`, since a change of which pay covers a bill is about the days. */
 function ChangeSection({
@@ -93,7 +94,19 @@ function ChangeSection({
     </ActionSection>
   );
 
-  if (isQuickPay) return <div ref={setWarningBox}>{payPills}</div>;
+  const replacedOn = payStart?.chosen ? flow.getReplacedOn(flow.from) : [];
+
+  if (isQuickPay)
+    return (
+      <div ref={setWarningBox} className='space-y-2'>
+        {payPills}
+        {replacedOn.length > 0 && (
+          <p className='text-muted-foreground text-sm text-pretty'>
+            {CHANGE_WORDS.replacesOn(replacedOn.map(formatDateOrdinalUTC))}
+          </p>
+        )}
+      </div>
+    );
 
   return (
     <div ref={setWarningBox} className='space-y-3'>
