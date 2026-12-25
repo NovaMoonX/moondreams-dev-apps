@@ -129,7 +129,7 @@
         "$uid": {
           ".read": "auth != null && auth.uid === $uid",
           "$install": {
-            ".write": "auth != null && auth.uid === $uid && $install.matches(/^[A-Za-z0-9-]{8,64}$/)",
+            ".write": "auth != null && auth.uid === $uid && $install.matches(/^[A-Za-z0-9_-]{8,64}$/)",
             ".validate": "newData.hasChildren(['token', 'platform', 'updatedAt'])",
             "token": {
               ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 4096"
@@ -359,6 +359,9 @@
             "radiusM": {
               ".validate": "newData.isNumber() && newData.val() >= 100 && newData.val() <= 500"
             },
+            "address": {
+              ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 200"
+            },
             "createdAt": {
               ".validate": "(data.exists() && newData.val() === data.val()) || (!data.exists() && newData.val() === now)"
             },
@@ -396,6 +399,9 @@
             },
             "radiusM": {
               ".validate": "newData.isNumber() && newData.val() >= 100 && newData.val() <= 500"
+            },
+            "address": {
+              ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 200"
             },
             "createdAt": {
               ".validate": "(data.exists() && newData.val() === data.val()) || (!data.exists() && newData.val() === now)"
