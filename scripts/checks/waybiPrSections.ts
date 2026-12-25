@@ -1,8 +1,9 @@
 // Two checks on a Waybi PR's body and labels (.github/workflows/waybi-pr-sections.yml):
 // 1. A PR that changes Waybi for the people who use it (the app, its server functions, its web pages or their shared
-//    copy) has a "## How this meets Waybi's principles" section with a line each for Simple, Transparent and
+//    copy) has a "## How this meets Waybi's principles" section with a line each for Intuitive, Transparent and
 //    Trustworthy (docs/waybi/principles.md; the owner, Dec 23: every Waybi PR shows it was evaluated against them,
-//    and later the same day: only PRs that affect the product for customers), and a "**Checked against personas:**"
+//    and later the same day: only PRs that affect the product for customers; Dec 25: Intuitive in place of Simple,
+//    and a PR written before then may still say **Simple**), and a "**Checked against personas:**"
 //    line walking it as each of Waybi's people (native/waybi/PRODUCT.md; the owner, Dec 23, every app). Tests,
 //    fixtures, CI flows, scripts and docs don't count, so a PR that changes only those needs neither.
 // 2. A PR labelled `feedback` (it answers something the owner reported) adds or changes its entry in
@@ -25,7 +26,9 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 
 export const PRINCIPLES_HEADING = "## How this meets Waybi's principles";
-export const PRINCIPLES = ['Simple', 'Transparent', 'Trustworthy'] as const;
+export const PRINCIPLES = ['Intuitive', 'Transparent', 'Trustworthy'] as const;
+/** Older names still accepted for a principle's line, so PRs opened before the rename don't start failing. */
+const FORMER: Partial<Record<(typeof PRINCIPLES)[number], string>> = { Intuitive: 'Simple' };
 export const FEEDBACK_LOG = 'docs/waybi/feedback-log.md';
 export const PERSONAS_LINE = /\*\*Checked against personas:?\*\*:?\s*\S/;
 
@@ -179,9 +182,10 @@ export function problems(
       );
     else
       PRINCIPLES.forEach((name) => {
-        // A line that names the principle in bold and says something after it: "- **Simple:** one tap fewer".
+        // A line that names the principle in bold and says something after it: "- **Intuitive:** one tap fewer".
+        const names = [name, FORMER[name]].filter(Boolean).join('|');
         const line = new RegExp(
-          `\\*\\*${name}\\*\\*:?\\s*:?\\s*\\S|\\*\\*${name}:\\*\\*\\s*\\S`,
+          `\\*\\*(${names})\\*\\*:?\\s*:?\\s*\\S|\\*\\*(${names}):\\*\\*\\s*\\S`,
         );
         if (!line.test(text))
           found.push(
@@ -209,7 +213,7 @@ if (process.argv.includes('--self-test')) {
   // A product change with no screen in it, for the principle and feedback cases.
   const app = ['native/waybi/src/data/places.ts'];
   const scr = ['native/waybi/src/app/(tabs)/map.tsx'];
-  const good = `## Before\nx\n${PRINCIPLES_HEADING}\n- **Simple:** one tap fewer.\n- **Transparent:** No change, nothing new is shown.\n- **Trustworthy:** the rule still refuses others.\n**Checked against personas:** the watcher sees no change.\n## Checks\n`;
+  const good = `## Before\nx\n${PRINCIPLES_HEADING}\n- **Intuitive:** one tap fewer.\n- **Transparent:** No change, nothing new is shown.\n- **Trustworthy:** the rule still refuses others.\n**Checked against personas:** the watcher sees no change.\n## Checks\n`;
   assert.deepEqual(problems(good, [], app), []);
   assert.equal(problems('## Before\n', [], app).length, 2);
   assert.equal(
@@ -232,9 +236,12 @@ if (process.argv.includes('--self-test')) {
     1,
   );
   assert.equal(
-    problems(`${PRINCIPLES_HEADING}\n- **Simple:**\n`, [], app).length,
+    problems(`${PRINCIPLES_HEADING}\n- **Intuitive:**\n`, [], app).length,
     4,
   );
+  // A PR written before Dec 25 with **Simple** still passes; an empty **Simple** line still doesn't.
+  assert.deepEqual(problems(good.replace('**Intuitive:**', '**Simple:**'), [], app), []);
+  assert.equal(problems(`${PRINCIPLES_HEADING}\n- **Simple:**\n`, [], app).length, 4);
   assert.deepEqual(problems('', [], ['src/screens/runway/x.tsx']), []);
   assert.equal(
     problems('', [], ['functions/src/apps/waybi/invites.ts']).length,

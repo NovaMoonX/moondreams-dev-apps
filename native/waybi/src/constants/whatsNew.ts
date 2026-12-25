@@ -15,6 +15,28 @@ export type WhatsNewRelease = {
 
 export const WHATS_NEW: WhatsNewRelease[] = [
   {
+    version: '0.1.5',
+    date: '2026-12-25',
+    showModal: true,
+    entries: [
+      {
+        emoji: '📍',
+        title: 'Find yourself',
+        description: "You're at the bottom of the people list on the map. Tap yourself to go to your spot.",
+      },
+      {
+        emoji: '⬆️',
+        title: 'Update in one tap',
+        description: 'When Waybi needs an update, Update Waybi opens Google Play or TestFlight so you can get it.',
+      },
+      {
+        emoji: '🌙',
+        title: 'Better in dark mode',
+        description: "Waybi's drawings look right in dark mode now, so each owl and each road is easy to see.",
+      },
+    ],
+  },
+  {
     version: '0.1.4',
     date: '2026-12-25',
     showModal: true,

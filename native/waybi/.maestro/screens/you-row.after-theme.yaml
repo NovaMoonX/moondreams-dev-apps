@@ -1,0 +1,9 @@
+# After the phone switches theme on the map zoomed to you (you-row.yaml): the list's You row is still there.
+appId: dev.moondreams.waybi
+---
+- extendedWaitUntil:
+    visible:
+      id: map-screen
+    timeout: 10000
+- assertVisible: Kai
+- takeScreenshot: 01-zoomed-to-you
