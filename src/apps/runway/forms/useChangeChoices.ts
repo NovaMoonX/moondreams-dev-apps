@@ -211,9 +211,13 @@ export function useChangeChoices({
 
   const elsewhere = listElsewhere();
   const isAsking = !isHidden && elsewhere.need > 0;
+  // The span is rebuilt each render, so the slow reading depends on its parts.
+  const isVersion = span?.kind === 'version';
+  const takeFrom = span?.kind === 'version' ? span.effectiveFrom : null;
+  const takeUntil = span?.kind === 'version' ? span.effectiveUntil : null;
   const shortReading = useMemo(
     () =>
-      !isAsking || settledJson === null || span?.kind !== 'version'
+      !isAsking || settledJson === null || !isVersion || takeFrom === null
         ? null
         : describeGives({
             pays: basePays,
@@ -221,7 +225,10 @@ export function useChangeChoices({
             subject: kind === 'payLine' ? null : { itemId, name: '' },
             scope: { kind: 'onward' },
             isHidden: false,
-            takeSpan: span,
+            takeSpan: {
+              effectiveFrom: takeFrom,
+              effectiveUntil: takeUntil,
+            },
             standing: previewStanding(
               store.getState(),
               today,
@@ -231,7 +238,9 @@ export function useChangeChoices({
     [
       isAsking,
       settledJson,
-      span,
+      isVersion,
+      takeFrom,
+      takeUntil,
       basePays,
       changedItems,
       kind,

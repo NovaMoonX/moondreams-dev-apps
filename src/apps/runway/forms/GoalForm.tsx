@@ -900,7 +900,11 @@ function GoalFormBody({
           currentCents,
         )
       : null;
-  const keptIn = useKeptInDraft(editing?.itemId ?? '', formData.name.trim());
+  const keptIn = useKeptInDraft(
+    editing?.itemId ?? '',
+    formData.name.trim(),
+    kept.restored?.keptInPick,
+  );
   const flow = useChangeFlow({
     itemId: editing?.itemId ?? '',
     kind: 'goal',
@@ -927,8 +931,13 @@ function GoalFormBody({
     JSON.stringify(formData) !== JSON.stringify(startData) || isChangeDirty;
   const isDirty = isFormDirty || (!!page && keptIn.isDirty);
   const keptValue = useMemo(
-    () => ({ formData, note: flow.note, from: flow.from }),
-    [formData, flow.note, flow.from],
+    () => ({
+      formData,
+      note: flow.note,
+      from: flow.from,
+      keptInPick: keptIn.picked,
+    }),
+    [formData, flow.note, flow.from, keptIn.picked],
   );
   useKeepFormDraft({
     isRestored: kept.restored !== null,
@@ -936,7 +945,9 @@ function GoalFormBody({
     base: draftBase,
     value: keptValue,
     isDirty:
-      JSON.stringify(formData) !== JSON.stringify(startData) || isChangeDirty,
+      JSON.stringify(formData) !== JSON.stringify(startData) ||
+      isChangeDirty ||
+      keptIn.isDirty,
   });
   const startOver = () => {
     if (user && draftKey) clearFormDraft(user.uid, draftKey);

@@ -41,6 +41,7 @@ import {
   LATE_BILL_WORDS,
   MAX_PURCHASE_CENTS,
   MOVE_WORDS,
+  NEEDS_LOOK_WORDS,
   RUNWAY_SEARCH_THRESHOLD,
   SET_HELD_WORDS,
 } from '@apps/runway/constants';
@@ -883,13 +884,17 @@ function SetHeldView({
               : 'text-foreground',
           )}
         >
-          {isLateShort(lateBefore) && (
+          {isLateShort(lateBefore) && !isHidden && (
             <TriangleAlert
               className='mr-1.5 inline-block h-4 w-4 align-[-3px]'
               aria-hidden='true'
             />
           )}
-          <MaskedText>{describeLateBill(lateBefore)}</MaskedText>
+          {isHidden ? (
+            NEEDS_LOOK_WORDS.short
+          ) : (
+            <MaskedText>{describeLateBill(lateBefore)}</MaskedText>
+          )}
         </p>
       )}
       {coverNote !== null && lateBefore === null && (

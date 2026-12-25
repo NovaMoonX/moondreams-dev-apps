@@ -4219,8 +4219,7 @@ export const BILL_SET_ASIDE_WORDS = {
     `${name} was added, but what is set aside for it did not record. Open the bill and choose Set aside amount.`,
 } as const;
 
-// Word joiners, so hiding the amount leaves the word after it readable.
-const SHORT = '\u2060\u2060 short';
+const SHORT = ' short';
 
 export const LATE_BILL_WORDS = {
   late: (count: number, date: string, short: string | null) => {
@@ -5094,8 +5093,7 @@ export const BY_PRIORITY_WORDS = {
 
 export const SHORT_WORDS = {
   tabAria: (label: string) => `${label}, something is short`,
-  // The joiner keeps "short" outside what hiding amounts masks.
-  rowShort: (amount: string, date: string) => `${amount} \u2060short · ${date}`,
+  rowShort: (amount: string, date: string) => `${amount} short · ${date}`,
   count: (count: number) => `${count} short`,
   why: 'Why these count as short',
   whyRule:

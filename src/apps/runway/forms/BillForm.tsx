@@ -277,11 +277,10 @@ const isNullableDay = (value: unknown) =>
   (isWholeNumber(value) && Number(value) >= 1 && Number(value) <= LAST_DAY);
 
 const parseBillDraft = (stored: unknown): BillDraft | null => {
-  const draft = readDraftFields<BillDraft>(stored, {
-    formData: () => true,
-    isPriorityChosen: isFlag,
-    ...keptChangeChecks,
-  });
+  const draft = readDraftFields<BillDraft>(
+    withDraftDefaults(stored, { keptInPick: null }),
+    { formData: () => true, isPriorityChosen: isFlag, ...keptChangeChecks },
+  );
   const formData = draft
     ? readDraftFields<BillFormData>(
         withDraftDefaults(draft.formData, {
@@ -2072,7 +2071,11 @@ function BillFormBody({
       });
     }
   };
-  const keptIn = useKeptInDraft(editing?.itemId ?? '', formData.name.trim());
+  const keptIn = useKeptInDraft(
+    editing?.itemId ?? '',
+    formData.name.trim(),
+    kept.restored?.keptInPick,
+  );
   const flow = useChangeFlow({
     itemId: editing?.itemId ?? '',
     kind: 'bill',
@@ -2114,8 +2117,14 @@ function BillFormBody({
     bring !== null;
   const isDirty = isFormDirty || (!!page && keptIn.isDirty);
   const keptValue = useMemo(
-    () => ({ formData, isPriorityChosen, note: flow.note, from: flow.from }),
-    [formData, isPriorityChosen, flow.note, flow.from],
+    () => ({
+      formData,
+      isPriorityChosen,
+      note: flow.note,
+      from: flow.from,
+      keptInPick: keptIn.picked,
+    }),
+    [formData, isPriorityChosen, flow.note, flow.from, keptIn.picked],
   );
   useKeepFormDraft({
     isRestored: kept.restored !== null,
@@ -2125,7 +2134,8 @@ function BillFormBody({
     isDirty:
       JSON.stringify(formData) !== JSON.stringify(startData) ||
       isPriorityChosen !== startsChosen ||
-      isChangeDirty,
+      isChangeDirty ||
+      keptIn.isDirty,
   });
   const startOver = () => {
     if (user && draftKey) clearFormDraft(user.uid, draftKey);

@@ -28,12 +28,13 @@ import {
   AUTO_PAY_WORDS,
   BILL_WORDS,
   CARD_FEE_WORDS,
-  MAKE_BILL_WORDS,
-  ITEM_SHEET_R2_WORDS,
-  PLAN_SELECT_WORDS,
-  SHORT_WORDS,
-  PRIORITY_LABELS,
   HOLDS_PROMPT_WORDS,
+  ITEM_SHEET_R2_WORDS,
+  MAKE_BILL_WORDS,
+  NEEDS_LOOK_WORDS,
+  PLAN_SELECT_WORDS,
+  PRIORITY_LABELS,
+  SHORT_WORDS,
 } from '@apps/runway/constants';
 import type { BillPayment } from '@apps/runway/engine/demands';
 import { effectiveStance, pick } from '@apps/runway/engine/stance';
@@ -246,13 +247,21 @@ function BillRow({
   const shortLine =
     lateLine ??
     (readiness.short
-      ? SHORT_WORDS.rowShort(
-          formatCentsShort(readiness.short.cents),
-          formatDateOrdinalUTC(readiness.short.dueOn),
-        )
+      ? isHidden
+        ? NEEDS_LOOK_WORDS.short
+        : SHORT_WORDS.rowShort(
+            formatCentsShort(readiness.short.cents),
+            formatDateOrdinalUTC(readiness.short.dueOn),
+          )
       : null);
   const shownLine = isGlance ? (shortLine ?? stateLine) : fullLine;
-  const shownLead = isGlance || lateLine !== null ? null : detailLead;
+  const getShownLead = () => {
+    if (isGlance || lateLine !== null) return null;
+    return isHidden && detailLead?.isOver
+      ? { text: NEEDS_LOOK_WORDS.short, isOver: false }
+      : detailLead;
+  };
+  const shownLead = getShownLead();
 
   return (
     <ItemRow
@@ -263,8 +272,9 @@ function BillRow({
       detail={shownLine}
       isDetailWarning={
         isGlance
-          ? isUndated || shortLine !== null
-          : (detailOverride === null && (isUndated || lateLine !== null)) ||
+          ? isUndated || (shortLine !== null && !isHidden)
+          : (detailOverride === null &&
+              (isUndated || (lateLine !== null && !isHidden))) ||
             (lateLine === null && detailLead?.isOver === true && !isHidden)
       }
       isDetailInked={isGlance}

@@ -6,6 +6,7 @@ import { ChevronRight, Info, NotebookPen } from 'lucide-react';
 
 import InlineNotice from '@/components/InlineNotice';
 import { useAuth } from '@/hooks/useAuth';
+import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { UNDO_WINDOW_MS } from '@/lib/undo';
 import { useAppSelector } from '@/store';
 import { getErrorMessage } from '@/utils/errorUtils';
@@ -86,8 +87,12 @@ function DeleteItemScreen({
   const header = useAppSelector(
     (state) => state.runway.items.find((item) => item.id === itemId) ?? null,
   );
-  const isWaiting = kind === 'goal' && heldCents > 0;
-  const [pick, setPick] = useState<string | null>(isWaiting ? null : FREE);
+  const { isHidden } = useValuesHidden();
+  // While amounts are hidden, holding money and holding none read the same.
+  const hasMoney = heldCents > 0 || isHidden;
+  const isWaiting = kind === 'goal' && hasMoney;
+  const [picked, setPick] = useState<string | null>(null);
+  const pick = picked ?? (isWaiting ? null : FREE);
   const [isElsewhere, setIsElsewhere] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
@@ -255,7 +260,7 @@ function DeleteItemScreen({
   };
 
   const getSentence = () => {
-    if (heldCents <= 0)
+    if (!hasMoney)
       return [DELETE_WORDS.nothing(name), eachPay && DELETE_WORDS.goes(eachPay)]
         .filter(Boolean)
         .join(' ');
@@ -263,7 +268,7 @@ function DeleteItemScreen({
     if (isWaiting) return `${holds} ${DELETE_WORDS.where}`;
     return `${holds} ${DELETE_WORDS.toFree(eachPay)}`;
   };
-  const isChoosing = heldCents > 0 && (isWaiting || isElsewhere);
+  const isChoosing = hasMoney && (isWaiting || isElsewhere);
   const moveRows = [
     [DELETE_WORDS.moves, amount],
     [DELETE_WORDS.from, name],
@@ -275,7 +280,7 @@ function DeleteItemScreen({
       <p className='text-pretty'>
         <MaskedText>{getSentence()}</MaskedText>
       </p>
-      {heldCents > 0 && !isChoosing && (
+      {hasMoney && !isChoosing && (
         <dl className='border-border space-y-1 rounded-2xl border bg-(--color-card) p-3 text-sm'>
           {moveRows.map(([label, value]) => (
             <div key={label} className='flex justify-between gap-3'>
@@ -324,7 +329,7 @@ function DeleteItemScreen({
           ? DELETE_WORDS.purchases(name)
           : DELETE_WORDS.history}
       </p>
-      {heldCents > 0 && !isChoosing && (
+      {hasMoney && !isChoosing && (
         <Button
           type='button'
           variant='link'

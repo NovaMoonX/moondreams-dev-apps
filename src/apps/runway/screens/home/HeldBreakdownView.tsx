@@ -5,11 +5,12 @@ import SectionDivider from '@/components/SectionDivider';
 import SensitiveValue from '@/components/SensitiveValue';
 import { useNow } from '@/hooks/useNow';
 import { useAppSelector } from '@/store';
+import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { formatCents } from '@/utils/moneyUtils';
 import { BillSheet } from '@apps/runway/components/BillRow';
 import ItemRow from '@apps/runway/components/ItemRow';
-import { HELD_BREAKDOWN_WORDS } from '@apps/runway/constants';
+import { HELD_BREAKDOWN_WORDS, NEEDS_LOOK_WORDS } from '@apps/runway/constants';
 import { useBillFillFacts } from '@apps/runway/hooks/useBillFillFacts';
 import { usePaidFirstWords } from '@apps/runway/hooks/usePaidFirstWords';
 import {
@@ -19,6 +20,7 @@ import {
 import { useDeferredLookahead } from '@apps/runway/useDeferredLookahead';
 import { BILL_COVER_DAYS } from '@apps/runway/engine/billCover';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
+import NeedsALookRow from '@apps/runway/components/NeedsALookRow';
 import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
 import { selectBalances } from '@apps/runway/store/selectors/billCoverSelectors';
 import {
@@ -101,6 +103,7 @@ function HeldBreakdownView({ kind, name, totalCents }: HeldBreakdownViewProps) {
   };
   const { leaveViewForTab, openItemAt } = useRunwayUrlState();
   const mask = useMaskedText();
+  const { isHidden } = useValuesHidden();
   const { billCover } = balances;
   const lookahead = useDeferredLookahead(today, true);
   const billFacts = useBillFillFacts(today, lookahead);
@@ -172,6 +175,7 @@ function HeldBreakdownView({ kind, name, totalCents }: HeldBreakdownViewProps) {
     if (covered === 0) return null;
     const getSource = () => {
       const isShort = isBillShort(billId);
+      if (isShort && isHidden) return NEEDS_LOOK_WORDS.short;
       const own = shortPayments.filter((payment) => payment.billId === billId);
       const once =
         own.length === 0 ? null : paidFirstWords(billId, own[0].dueOn);
@@ -273,7 +277,8 @@ function HeldBreakdownView({ kind, name, totalCents }: HeldBreakdownViewProps) {
               ))}
             </ul>
           )}
-          {shortPayments.length > 0 && (
+          {isHidden && shortPayments.length > 0 && <NeedsALookRow />}
+          {!isHidden && shortPayments.length > 0 && (
             <div className='space-y-2'>
               <SectionDivider label={HELD_BREAKDOWN_WORDS.notCovered} />
               <ul className='border-border bg-card divide-border divide-y rounded-2xl border'>
