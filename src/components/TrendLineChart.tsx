@@ -70,6 +70,8 @@ interface TrendLineChartProps {
   onRead?: (point: TrendPoint | null) => void;
   /** The `y2` line carries the main one on into what is expected, so it takes the series colour, dotted. */
   isSecondaryAhead?: boolean;
+  /** Pixels kept above the plot for the dividers' words and the markers' callouts, so neither can cover the line or a dot. */
+  labelStripPx?: number;
 }
 
 export interface ChartMarker {
@@ -91,6 +93,7 @@ const ARROW_HALF = 5;
 const CALLOUT_LIFT = 24;
 const CALLOUT_LINE = 14;
 const END_DOT_RADIUS = 6;
+const STRIP_WORD_ROW = 20;
 
 interface Box {
   x: number;
@@ -120,6 +123,7 @@ function placeCallout({
   side,
   plot,
   endDot,
+  isAbove = false,
 }: {
   cx: number;
   cy: number;
@@ -127,9 +131,11 @@ function placeCallout({
   side: 'left' | 'right';
   plot: Box;
   endDot: { x: number; y: number } | null;
+  isAbove?: boolean;
 }) {
   const getWidth = (text: string) => text.length * 6 + 20;
-  const left = plot.x + 2;
+  // Above the plot the strip over the y-axis is free too.
+  const left = isAbove ? 2 : plot.x + 2;
   const right = plot.x + plot.width - 2;
   const lines = getWidth(label) > right - left ? label.split(' · ') : [label];
   const width = Math.max(...lines.map(getWidth));
@@ -169,7 +175,16 @@ function placeCallout({
         endDot.y + END_DOT_RADIUS + 3,
         cy + CALLOUT_ARROW + 4,
       ].find(isClear) ?? above);
-  return { x, y, width, height, lines, isBelow: y > cy };
+  return isAbove
+    ? {
+        x,
+        y: plot.y - STRIP_WORD_ROW - height,
+        width,
+        height,
+        lines,
+        isBelow: false,
+      }
+    : { x, y, width, height, lines, isBelow: y > cy };
 }
 
 /** A small dot with a label above it and an arrow pointing at the dot, kept inside the plot. It leans left or right so two callouts can sit side by side; a rising line leaves the up-left of a point clear, so left is the safer side. */
@@ -180,6 +195,7 @@ function MarkerCallout({
   side = 'left',
   isHollow = false,
   endPoint,
+  isAbove,
 }: {
   cx?: number;
   cy?: number;
@@ -187,18 +203,20 @@ function MarkerCallout({
   side?: 'left' | 'right';
   isHollow?: boolean;
   endPoint: TrendPoint | null;
+  isAbove: boolean;
 }) {
   const plot = usePlotArea();
   const isTooltipActive = useIsTooltipActive();
   const endDot = useDotPosition(endPoint);
   if (cx === undefined || cy === undefined || !plot) return null;
 
-  const box = placeCallout({ cx, cy, label, side, plot, endDot });
+  const box = placeCallout({ cx, cy, label, side, plot, endDot, isAbove });
   const base = box.isBelow ? box.y + 0.5 : box.y + box.height - 0.5;
   const tip = box.isBelow ? cy + 4 : cy - 4;
   const arrowX = Math.max(box.x + 8, Math.min(cx, box.x + box.width - 8));
   // A box lifted far off its dot gets a hairline: a filled pointer that long reads as data.
-  const isFar = Math.abs(tip - base) > CALLOUT_ARROW + CALLOUT_LIFT + 1;
+  const isFar =
+    isAbove || Math.abs(tip - base) > CALLOUT_ARROW + CALLOUT_LIFT + 1;
   const dot = (
     <circle
       cx={cx}
@@ -283,10 +301,12 @@ function DividerLine({
   divider,
   markers,
   endPoint,
+  isAbove,
 }: {
   divider: { x: number; label: string; labelAt?: 'top' | 'bottom' };
   markers: readonly ChartMarker[];
   endPoint: TrendPoint | null;
+  isAbove: boolean;
 }) {
   const plot = usePlotArea();
   const xScale = useXAxisScale();
@@ -316,25 +336,42 @@ function DividerLine({
     });
   };
 
+  const getLabel = () => {
+    // Left of the guide: a callout's pointer only ever comes down to the right of it.
+    if (isAbove) {
+      return ({ viewBox }: { viewBox?: { x?: number; y?: number } }) => (
+        <text
+          x={(viewBox?.x ?? 0) - 4}
+          y={(viewBox?.y ?? 0) - 9}
+          textAnchor='end'
+          fontSize={10}
+          fill='var(--color-muted-foreground)'
+        >
+          {divider.label}
+        </text>
+      );
+    }
+    if (isWordCovered()) return undefined;
+    return {
+      value: divider.label,
+      position: isAtBottom
+        ? ('insideBottomRight' as const)
+        : ('insideTopLeft' as const),
+      fill: 'var(--color-muted-foreground)',
+      fontSize: 10,
+      stroke: 'var(--color-popover)',
+      strokeWidth: 4,
+      paintOrder: 'stroke',
+    };
+  };
+
   return (
     <ReferenceLine
       x={divider.x}
       stroke='var(--color-muted-foreground)'
       strokeOpacity={0.35}
       strokeWidth={1}
-      label={
-        isWordCovered()
-          ? undefined
-          : {
-              value: divider.label,
-              position: isAtBottom ? 'insideBottomRight' : 'insideTopLeft',
-              fill: 'var(--color-muted-foreground)',
-              fontSize: 10,
-              stroke: 'var(--color-popover)',
-              strokeWidth: 4,
-              paintOrder: 'stroke',
-            }
-      }
+      label={getLabel()}
     />
   );
 }
@@ -368,6 +405,7 @@ function TrendLineChart({
   referenceLabelSoft = false,
   onRead,
   isSecondaryAhead = false,
+  labelStripPx,
 }: TrendLineChartProps) {
   const fillId = `trend-soft-fill-${useId().replace(/:/g, '')}`;
   const touchedAt = useRef(0);
@@ -503,7 +541,7 @@ function TrendLineChart({
         <ComposedChart
           data={sorted}
           margin={{
-            top: isReadoutAbove ? 34 : 8,
+            top: labelStripPx ?? (isReadoutAbove ? 34 : 8),
             right: isSoft ? 12 : 16,
             bottom: 0,
             left: 0,
@@ -669,6 +707,7 @@ function TrendLineChart({
               divider={divider}
               markers={markers ?? []}
               endPoint={isSoft ? last : null}
+              isAbove={labelStripPx !== undefined}
             />
           ))}
           {markers?.map((marker) => (
@@ -682,6 +721,7 @@ function TrendLineChart({
                   side={marker.side}
                   isHollow={marker.isHollow}
                   endPoint={isSoft ? last : null}
+                  isAbove={labelStripPx !== undefined}
                 />
               }
             />

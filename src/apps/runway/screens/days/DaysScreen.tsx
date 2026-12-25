@@ -160,10 +160,10 @@ function DaysScreen() {
   const getPhrase = (day: ListedDay) => {
     if (oneTimeIds.has(day.payLineId)) return DAYS_WORDS.oneTime;
     if (changedKeys.has(day.dayKey)) return DAYS_WORDS.changed;
-    if (!lookahead) return undefined;
-    return day.dayKey === nextKey && !isAnyLate
+    // A usual pay says nothing; empty also keeps the weekday from standing in before the lookahead is read.
+    return lookahead && day.dayKey === nextKey && !isAnyLate
       ? DAYS_WORDS.nextAllSet
-      : DAYS_WORDS.usual;
+      : '';
   };
   const cushionParts = cushion
     ? [
