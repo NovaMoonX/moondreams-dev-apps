@@ -284,7 +284,10 @@ export default function AddPlace() {
           <View onLayout={searchSpot.onLayout}>
             <SearchRow
               isTyping={typing}
-              onCancel={() => setQuery('')}
+              onCancel={() => {
+                setQuery('');
+                searchSpot.backToTop();
+              }}
               field={
                 <Input
                   testID='place-search'

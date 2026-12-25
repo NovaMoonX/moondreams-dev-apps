@@ -62,9 +62,12 @@ export function Screen({ children, scroll = true, footer, className, inTabs = fa
     },
     [windowHeight, insets.top, baseOffset, keyboardMove],
   );
+  // Back to the top of the screen, as when a search is cancelled: the title and Back come back into view.
+  const scrollRef = useRef<{ scrollTo: (to: { y: number; animated?: boolean }) => void } | null>(null);
+  const toTop = useCallback(() => scrollRef.current?.scrollTo({ y: 0, animated: true }), []);
   const scrollValue = useMemo(
-    () => ({ raise: scroll ? raise : null, keyboardHeight }),
-    [scroll, raise, keyboardHeight],
+    () => ({ raise: scroll ? raise : null, keyboardHeight, toTop }),
+    [scroll, raise, keyboardHeight, toTop],
   );
   useEffect(() => {
     if (!link) return;
@@ -89,6 +92,7 @@ export function Screen({ children, scroll = true, footer, className, inTabs = fa
       <View className='flex-1 bg-background' style={sides}>
         {scroll ? (
           <KeyboardAwareScrollView
+            ref={scrollRef as never}
             bottomOffset={raisedOffset ?? baseOffset}
             keyboardShouldPersistTaps='handled'
             contentContainerStyle={styles.grow}
@@ -110,10 +114,11 @@ export function Screen({ children, scroll = true, footer, className, inTabs = fa
 export type ScreenLink = {
   raise: ((fieldHeight: number) => void) | null;
   keyboardHeight: () => number;
+  toTop: () => void;
 };
 
 /** The context's value outside any Screen: nothing to raise, which `useBringToTop` warns about in dev builds. */
-const NO_SCREEN: ScreenLink = { raise: null, keyboardHeight: () => 0 };
+const NO_SCREEN: ScreenLink = { raise: null, keyboardHeight: () => 0, toTop: () => {} };
 const ScreenScroll = createContext<ScreenLink>(NO_SCREEN);
 
 /** Room left above a field brought to the top, so the row above it still peeks out. */
@@ -158,7 +163,9 @@ export function useBringToTop() {
     };
     attempt();
   }, [fromContext]);
-  return { onLayout, bringToTop, link };
+  /** Scrolls the screen back to its top, for when the person cancels the search. */
+  const backToTop = useCallback(() => (link.current ?? fromContext).toTop(), [fromContext]);
+  return { onLayout, bringToTop, backToTop, link };
 }
 
 const styles = StyleSheet.create({ grow: { flexGrow: 1 } });

@@ -229,7 +229,10 @@ export default function Places() {
         <View className='gap-2.5' onLayout={searchSpot.onLayout}>
           <SearchRow
             isTyping={typing}
-            onCancel={() => setQuery('')}
+            onCancel={() => {
+              setQuery('');
+              searchSpot.backToTop();
+            }}
             field={
               <Input
                 testID='places-search'
