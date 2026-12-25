@@ -135,4 +135,23 @@ class ResumeTest {
         val fix = engine.process(s, Event.Sample(at, Point(at, homeLat, -74.0, 5.0)))
         assertEquals(listOf(PersistReason.START), kept(fix).map { it.reason })
     }
+
+    @Test
+    fun aNetworkGuessFromTheOldPlaceAfterOpeningGivesWayToTheRealSpot() {
+        var s = stillAway()
+        val opened = s.lastPersisted!!.atMs + 10 * 60_000L
+        s = engine.restore(s, opened, opened = true).state
+        // The first answer is a 100 m guess at the old place (the emulator, Dec 24): kept for now...
+        val guessAt = opened + 1_000
+        s = engine.process(s, Event.Sample(guessAt, Point(guessAt, awayLat, -74.0, 100.0))).state
+        // ...and the real fix 22 km away a few seconds later takes its place, not turned away as a jump.
+        val realAt = opened + 5_000
+        val real = engine.process(s, Event.Sample(realAt, Point(realAt, homeLat, -74.0, 5.0)))
+        assertEquals(listOf(PersistReason.START), kept(real).map { it.reason })
+        assertEquals(homeLat, real.state.anchor!!.lat)
+        // Once the fresh-spot minute is over, the jump test is back.
+        val lateAt = opened + 2 * 60_000L
+        val late = engine.process(real.state, Event.Sample(lateAt, Point(lateAt, awayLat, -74.0, 3.0)))
+        assertEquals(listOf(DiscardReason.IMPLAUSIBLE_JUMP), late.commands.filterIsInstance<Command.DiscardSample>().map { it.reason })
+    }
 }

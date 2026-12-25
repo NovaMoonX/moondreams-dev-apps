@@ -65,7 +65,7 @@ class TrackingEngine(val config: TrackingConfig = TrackingConfig()) {
         val last = if (opened) state.lastPersisted else state.lastAccepted
         val gap = if (opened) config.stationaryIntervalMs else config.staleAfterMs
         if (last != null && nowMs - last.atMs < gap) return state
-        val reset = state.copy(mode = Mode.STATIONARY, anchor = null, pending = emptyList(), confirmingSinceMs = null, stillCenter = null, stillSinceMs = null)
+        val reset = state.copy(mode = Mode.STATIONARY, anchor = null, pending = emptyList(), confirmingSinceMs = null, stillCenter = null, stillSinceMs = null, provisionalUntilMs = nowMs + config.freshAfterGapMs)
         // Each window with no good fix since waits twice as long as the last; the person opening the app never waits.
         val tried = if (opened) 0 else state.gapWindows
         val wait = min(config.maxGapWindowWaitMs, config.staleAfterMs shl min(tried, 10))
@@ -178,9 +178,17 @@ class TrackingEngine(val config: TrackingConfig = TrackingConfig()) {
         return maybeSendLive(s, p, event.nowMs, out)
     }
 
+    /** A fix elsewhere, more accurate than the first spot after a gap, while that spot is still provisional. */
+    private fun replacesProvisional(s: State, p: Point): Boolean {
+        val until = s.provisionalUntilMs ?: return false
+        val anchor = s.anchor ?: return false
+        // Only a fix somewhere else: one close by is already taken as the better anchor without a new start.
+        return s.mode == Mode.STATIONARY && p.atMs <= until && p.accuracyM < anchor.accuracyM && distanceM(anchor, p) > leaveRadius(anchor, p)
+    }
+
     private fun stationarySample(s: State, p: Point, out: MutableList<Command>): State {
         val anchor = s.anchor!!
-        if (anchor.accuracyM > config.maxAccuracyM) {
+        if (anchor.accuracyM > config.maxAccuracyM || replacesProvisional(s, p)) {
             // The anchor was a rough first fix: a good one says where the phone really is. Not a departure, so it
             // takes the anchor's place and goes up at once, as a start would.
             return persist(s.copy(anchor = p), p, PersistReason.START, out)
@@ -315,7 +323,7 @@ class TrackingEngine(val config: TrackingConfig = TrackingConfig()) {
         // After a long gap (a flight, a phone left off) any distance is possible. So it is with no anchor: tracking just
         // started, or a gap let the old place go, and the phone may have moved while nothing was heard (the emulator
         // check: power saving, a 22 km move, then opening Waybi had every fix at the new place turned away as a jump).
-        if (state.anchor == null || p.atMs - last.atMs > config.jumpCheckWindowMs) return null
+        if (state.anchor == null || p.atMs - last.atMs > config.jumpCheckWindowMs || replacesProvisional(state, p)) return null
         val slack = p.accuracyM + last.accuracyM
         val dist = distanceM(last, p) - slack
         val seconds = (p.atMs - last.atMs) / 1000.0
