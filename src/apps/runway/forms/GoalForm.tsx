@@ -118,6 +118,7 @@ import ChangeSection from '@apps/runway/components/ChangeSection';
 import { ChangeFlowContext } from '@apps/runway/forms/changeFlowContext';
 import {
   useChangeStart,
+  useDayEditing,
   useFollowingData,
   usePayloadOn,
 } from '@apps/runway/forms/useStartFields';
@@ -326,7 +327,7 @@ function GoalFormBody({
   onClose,
   onCancel,
   title,
-  editing,
+  editing: saved,
   presetDayKey,
   presetEventId,
   planAhead,
@@ -339,6 +340,7 @@ function GoalFormBody({
   presetGroupId,
   preset,
 }: GoalFormProps & StartOverProps) {
+  const { editing, own: dayOwn } = useDayEditing(saved, presetDayKey);
   const { user } = useAuth();
   const today = todayAsUtcDate();
   const comingDays = useAppSelector((state) => selectComingDays(state, today));
@@ -419,6 +421,7 @@ function GoalFormBody({
       presetDayKey: presetDayKey ?? null,
       hasPickedWhen: start.hasPickedWhen,
     }),
+    dayOwn,
   );
   const [formData, setFormData, typedData, typed] =
     useFollowingData<GoalFormData>({

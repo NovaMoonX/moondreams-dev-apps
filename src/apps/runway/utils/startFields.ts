@@ -1,3 +1,5 @@
+import { getChangedKeys } from '@apps/runway/engine/resolve';
+
 /** A form's money fields that follow the start day, each group touched or not on its own. */
 export const DATA_GROUPS = {
   pay: [['amount', 'isByHour', 'hours']],
@@ -122,3 +124,26 @@ export const editFields = <T extends object>(
     typed,
   };
 };
+
+/**
+ * What the person changed between `current` and `candidate`, put onto `base`, so every field
+ * they left alone stays as `base` has it. Funding is taken part by part: how often is not how much.
+ */
+export function rebaseChange<P extends object>(
+  base: P,
+  current: P,
+  candidate: P,
+): { current: P; candidate: P } {
+  const apply = <T extends object>(onto: T, from: T, to: T): T => ({
+    ...onto,
+    ...Object.fromEntries(
+      getChangedKeys(from, to).map((key) => [
+        key,
+        key === 'funding' && onto[key] && from[key] && to[key]
+          ? apply(onto[key] as object, from[key] as object, to[key] as object)
+          : to[key],
+      ]),
+    ),
+  });
+  return { current: base, candidate: apply(base, current, candidate) };
+}

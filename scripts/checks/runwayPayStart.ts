@@ -18,6 +18,7 @@ import {
   getPayloadKeys,
   holdUntouched,
   openFields,
+  rebaseChange,
   showFields,
   withFields,
   type FollowedKind,
@@ -362,5 +363,124 @@ assert.deepEqual(
   ).written.map(({ payload }) => payload),
   [{ funding: 8_000, maxCents: 90_000 }],
 );
+
+// A day with its own amount keeps it: change another field for just this pay, then from this pay
+// on. The form opened on that day shows its own figures, so only the change is carried.
+const dayOn = utc(1, 22);
+const chosen = { kind: 'chosen', dayKeys: ['jan22'] };
+const every = { kind: 'everyIncomeDay' };
+const money = (cents: number, cadence: object) => ({
+  funding: { amount: { kind: 'exact', cents }, cadence },
+  priority: 'should',
+});
+(['envelope', 'goal'] as const).forEach((kind) => {
+  const stored = [
+    { ...base, payload: money(150_000, every) },
+    {
+      ...base,
+      id: 'v2',
+      createdAt: 2,
+      effectiveFrom: later,
+      payload: money(160_000, every),
+    },
+  ];
+  const own = money(170_000, chosen);
+  const ongoing = resolveVersion(stored, 'pay', dayOn)!.payload;
+
+  const justThis = rebaseChange(own, own, { ...own, priority: 'must' });
+  assert.deepEqual(
+    justThis.candidate,
+    { ...own, priority: 'must' },
+    `${kind}: just this pay keeps the day's amount`,
+  );
+  // From the Plan door the form shows the ongoing figures, and still only the change is stored.
+  assert.deepEqual(
+    rebaseChange(own, ongoing, { ...ongoing, priority: 'must' }).candidate,
+    { ...own, priority: 'must' },
+    `${kind}: the plan's door keeps the day's amount`,
+  );
+
+  [{ ...own, priority: 'want' }, money(180_000, chosen)].forEach((typed) => {
+    const onward = rebaseChange(ongoing, own, typed);
+    const { written } = planStretches(
+      stored,
+      'pay',
+      { effectiveFrom: dayOn, effectiveUntil: null },
+      onward.current,
+      onward.candidate,
+    );
+    const after = [
+      ...stored,
+      ...written.map((stretch, index) => ({
+        ...base,
+        ...stretch,
+        id: `new-${index}`,
+        createdAt: 3,
+      })),
+    ];
+    const isAmount = typed.priority === own.priority;
+    [dayOn, later, utc(4, 1)].forEach((date) =>
+      assert.deepEqual(
+        resolveVersion(after, 'pay', date)!.payload.funding,
+        isAmount
+          ? money(180_000, every).funding
+          : resolveVersion(stored, 'pay', date)!.payload.funding,
+        `${kind}: from this pay on, ${date}`,
+      ),
+    );
+  });
+});
+
+// A bill's or pay's own amount for one day is a stretch of its own; changing another field there
+// and then from that day on leaves both that day's amount and the later ones.
+(['bill', 'pay'] as const).forEach((kind) => {
+  const oneDay = { effectiveFrom: dayOn, effectiveUntil: utc(1, 23) };
+  const stored = [
+    { ...base, payload: { amount: 100, stanceOverride: 'a' } },
+    {
+      ...base,
+      id: 'v2',
+      createdAt: 2,
+      ...oneDay,
+      payload: { amount: 170, stanceOverride: 'a' },
+    },
+    {
+      ...base,
+      id: 'v3',
+      createdAt: 3,
+      effectiveFrom: later,
+      payload: { amount: 160, stanceOverride: 'a' },
+    },
+  ];
+  const own = resolveVersion(stored, 'pay', dayOn)!.payload;
+  const save = (
+    versions: typeof stored,
+    span: { effectiveFrom: number; effectiveUntil: number | null },
+    stanceOverride: string,
+  ) => [
+    ...versions,
+    ...planStretches(versions, 'pay', span, own, {
+      ...own,
+      stanceOverride,
+    }).written.map((stretch, index) => ({
+      ...base,
+      ...stretch,
+      id: `${stanceOverride}-${index}`,
+      createdAt: stanceOverride === 'b' ? 4 : 5,
+    })),
+  ];
+  const after = save(
+    save(stored, oneDay, 'b'),
+    { effectiveFrom: dayOn, effectiveUntil: null },
+    'c',
+  );
+  [today, dayOn, utc(1, 23), later].forEach((date) =>
+    assert.equal(
+      resolveVersion(after, 'pay', date)!.payload.amount,
+      resolveVersion(stored, 'pay', date)!.payload.amount,
+      `${kind}: ${date}`,
+    ),
+  );
+});
 
 console.log('runwayPayStart: ok');

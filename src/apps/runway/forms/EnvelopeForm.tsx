@@ -108,6 +108,7 @@ import ChangeSection from '@apps/runway/components/ChangeSection';
 import { ChangeFlowContext } from '@apps/runway/forms/changeFlowContext';
 import {
   useChangeStart,
+  useDayEditing,
   useFollowingData,
   usePayloadOn,
 } from '@apps/runway/forms/useStartFields';
@@ -371,7 +372,7 @@ function EnvelopeFormBody({
   onClose,
   onCancel,
   title,
-  editing,
+  editing: saved,
   startFunding,
   presetDayKey,
   presetEventId,
@@ -385,6 +386,7 @@ function EnvelopeFormBody({
   presetGroupId,
   preset,
 }: EnvelopeFormProps & StartOverProps) {
+  const { editing, own: dayOwn } = useDayEditing(saved, presetDayKey);
   const { user } = useAuth();
   const today = todayAsUtcDate();
   const comingDays = useAppSelector((state) => selectComingDays(state, today));
@@ -464,6 +466,7 @@ function EnvelopeFormBody({
       presetDayKey: presetDayKey ?? null,
       hasPickedWhen: start.hasPickedWhen,
     }),
+    dayOwn,
   );
   const inForceData = editing ? getEditingData(inForce) : startData;
   const [formData, setFormData, typedData, typed] =
