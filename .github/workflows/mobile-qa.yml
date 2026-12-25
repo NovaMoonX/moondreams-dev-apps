@@ -244,6 +244,8 @@ jobs:
           POWER_SAVE: ${{ needs.changes.outputs.tracking }}
           LIVE_CLOSED: ${{ (needs.changes.outputs.live == 'true' || contains(github.event.pull_request.labels.*.name, 'live-closed')) }}
           DARK_SCREENS: ${{ contains(github.event.pull_request.labels.*.name, 'dark-screens') }}
+          # live-no-doze: Live with Waybi closed without its Doze stage, for a shorter run (Dec 25).
+          LIVE_DOZE: ${{ contains(github.event.pull_request.labels.*.name, 'live-no-doze') && 'off' || 'on' }}
           MAESTRO_CLI_NO_ANALYTICS: '1'
           MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED: 'true'
         with:

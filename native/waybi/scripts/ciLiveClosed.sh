@@ -46,7 +46,9 @@ prefs() {
 counters() {
   echo "::group::Tracking counters on the phone${1:+ ($1)}"
   echo "The emulator's newest location fix: $(timeout 20 adb shell dumpsys location < /dev/null 2>/dev/null | grep -m1 -oE 'last location=Location\[gps [^]]*\]' || echo none)"
-  prefs | grep -oE '[a-zA-Z]+\.[a-zA-Z]+&quot;:[0-9]+' | sed 's/&quot;//' | sort -u || true
+  # Any name, with or without a dot: the alarm's counter is plain `wakes`, which the dotted pattern hid in every
+  # earlier run (Dec 25), so "no wakes" in those logs meant nothing.
+  prefs | grep -oE '[a-zA-Z.]+&quot;:[0-9]+' | sed 's/&quot;//' | sort -u || true
   echo "::endgroup::"
 }
 renewed() {
@@ -215,6 +217,13 @@ note "Waybi's task $TASK removed from recents. Process $PID_BEFORE before, $(adb
 [ "$ACTIVITIES" -eq 0 ] || note "Waybi's screen was still there 5 seconds after its task was removed."
 adb exec-out screencap -p > "$OUT/live-closed-03-closed.png" 2>/dev/null || true
 counters "with Waybi open"
+# Whether the core's wake alarm is set at all (coordinator, Dec 25): Waybi's alarms as Android holds them.
+alarms() {
+  echo "::group::Waybi's alarms on the phone${1:+ ($1)}"
+  timeout 20 adb shell dumpsys alarm < /dev/null 2>/dev/null | tr -d '\r' | grep -iE -A3 "$PKG" | grep -vE '^\s*$' | head -40 || true
+  echo "::endgroup::"
+}
+alarms "right after closing"
 watch_live 780 "Closed"
 
 n=$(renewed)
@@ -238,21 +247,25 @@ stop_fixes() {
   fi
   note "Spots stopped: the phone's newest fix is now '$(phone_fix)'."
 }
-samples_now() { prefs | grep -oE '(samples\.[a-zA-Z]+|wakes\.[a-zA-Z]+)&quot;:[0-9]+' | sed 's/&quot;//' | sort -u | tr '\n' ' '; }
+samples_now() { prefs | grep -oE '(samples\.[a-zA-Z]+|wakes[a-zA-Z.]*)&quot;:[0-9]+' | sed 's/&quot;//' | sort -u | tr '\n' ' '; }
 stop_fixes
 note "Samples before: $(samples_now)"
 watch_live 900 "No new fix" 150 off
 note "Samples after: $(samples_now)"
+alarms "after no new fix"
 
 # 3. Doze, forced (Dec 25: Live went quiet with no new fix once nothing woke the core). A phone lying still with the
 # screen off goes into Doze: Android ignores wake locks, holds network back between short windows, and lets an app's
 # while-idle alarms fire at most about once every 9 minutes. So a still-here may come up to about 10 minutes apart
 # there, and the check allows 11 (660 s). What it can't show: how a real phone's Doze windows fall over hours, or the
 # battery cost; the screen also stays on here, so only a phone in a pocket shows the rest.
-adb shell dumpsys battery unplug >/dev/null 2>&1 || true
-adb shell dumpsys deviceidle force-idle >/dev/null 2>&1 || true
-note "Doze forced: $(adb shell dumpsys deviceidle get deep < /dev/null 2>/dev/null | tr -d '\r')."
-watch_live 1200 "Doze" 660 off
-adb shell dumpsys deviceidle unforce >/dev/null 2>&1 || true
-adb shell dumpsys battery reset >/dev/null 2>&1 || true
-counters "after Doze"
+# LIVE_DOZE=off skips this stage, to reproduce the no-fix stop in a shorter run (Dec 25).
+if [ "${LIVE_DOZE:-on}" != off ]; then
+  adb shell dumpsys battery unplug >/dev/null 2>&1 || true
+  adb shell dumpsys deviceidle force-idle >/dev/null 2>&1 || true
+  note "Doze forced: $(adb shell dumpsys deviceidle get deep < /dev/null 2>/dev/null | tr -d '\r')."
+  watch_live 1200 "Doze" 660 off
+  adb shell dumpsys deviceidle unforce >/dev/null 2>&1 || true
+  adb shell dumpsys battery reset >/dev/null 2>&1 || true
+  counters "after Doze"
+fi
