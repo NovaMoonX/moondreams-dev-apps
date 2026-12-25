@@ -68,6 +68,8 @@ type Params = {
 const MAP_HEIGHT = 240;
 /** With large text or a short screen the map gives up some height, so the name and size still fit above Next. */
 const MAP_HEIGHT_SMALL = 140;
+/** At large text the hint sits under the map instead of on it, so the map can be shorter still and keep the labels in view. */
+const MAP_HEIGHT_LARGE_TEXT = 112;
 
 /** An address stays with a pin moved this little; a pin moved further gets the street it's near instead. */
 const ADDRESS_HOLDS_M = 75;
@@ -207,7 +209,11 @@ export default function EditPlace() {
   // At the OnePlus 12's largest text (1.3) the size labels sat under Next with no way to scroll to them (Dec 25).
   const { height, fontScale } = useWindowDimensions();
   const largeText = fontScale >= 1.15;
-  const mapHeight = largeText || height < 720 ? MAP_HEIGHT_SMALL : MAP_HEIGHT;
+  const mapHeight = largeText
+    ? MAP_HEIGHT_LARGE_TEXT
+    : height < 720
+      ? MAP_HEIGHT_SMALL
+      : MAP_HEIGHT;
   const hint =
     params.noSpot === '1'
       ? 'Zoom in and move the map to put the pin on the spot.'
