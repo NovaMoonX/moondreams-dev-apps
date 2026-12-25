@@ -2,7 +2,7 @@ import { defineSecret } from 'firebase-functions/params';
 
 import { isForcedFixture } from '../../emulator.js';
 import { getOmdbTitle, popularOmdb, searchOmdb } from './omdb.js';
-import { getTmdbTitle, popularTmdb, searchTmdb } from './tmdb.js';
+import { getTmdbTitle, getTmdbTrailerUrl, popularTmdb, searchTmdb } from './tmdb.js';
 import type { MovieSearchResult, MovieSnapshot, PopularMovie } from './types.js';
 
 export const OMDB_API_KEY = defineSecret('OMDB_API_KEY');
@@ -16,11 +16,13 @@ export interface MovieProvider {
   /** What is in theaters or opening soon, most popular first; empty when the provider can't say. */
   popular: (apiKey: string) => Promise<PopularMovie[]>;
   getTitle: (apiKey: string, providerId: string) => Promise<MovieSnapshot>;
+  /** The film's YouTube trailer link; null when it has none or the provider doesn't know trailers. */
+  getTrailerUrl: (apiKey: string, providerId: string) => Promise<string | null>;
 }
 
 const PROVIDERS: Record<MovieProvider['id'], MovieProvider> = {
-  tmdb: { id: 'tmdb', isBudgeted: false, getKey: () => (isForcedFixture('tmdb') ? '' : TMDB_API_KEY.value()), search: searchTmdb, popular: popularTmdb, getTitle: getTmdbTitle },
-  omdb: { id: 'omdb', isBudgeted: true, getKey: () => (isForcedFixture('omdb') ? '' : OMDB_API_KEY.value()), search: searchOmdb, popular: popularOmdb, getTitle: getOmdbTitle },
+  tmdb: { id: 'tmdb', isBudgeted: false, getKey: () => (isForcedFixture('tmdb') ? '' : TMDB_API_KEY.value()), search: searchTmdb, popular: popularTmdb, getTitle: getTmdbTitle, getTrailerUrl: getTmdbTrailerUrl },
+  omdb: { id: 'omdb', isBudgeted: true, getKey: () => (isForcedFixture('omdb') ? '' : OMDB_API_KEY.value()), search: searchOmdb, popular: popularOmdb, getTitle: getOmdbTitle, getTrailerUrl: async () => null },
 };
 
 /** TMDB whenever its key is set, otherwise OMDb; `MOVIE_PROVIDER=omdb|tmdb` forces one. */
