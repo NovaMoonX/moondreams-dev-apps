@@ -9,7 +9,7 @@ appId: dev.moondreams.waybi
 - runFlow: sign-in.yaml
 - runFlow: sheets.yaml
 - repeat:
-    times: 4
+    times: 10
     commands:
       - runFlow: ../keyboard.yaml
 # PROBE: always stop here, so the job prints the app's log.
