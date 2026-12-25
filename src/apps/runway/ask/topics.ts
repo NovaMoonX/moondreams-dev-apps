@@ -9,6 +9,7 @@ import {
   BILL_DAYS,
   day,
   describeMissed,
+  describeStale,
   inOne,
   listDoubts,
   listed,
@@ -39,6 +40,9 @@ export const NO_PARAMS: AskParams = {
   isNameUnclear: false,
   partsCents: null,
   untilOn: null,
+  isPastSight: false,
+  isAboutBills: false,
+  kindLabel: null,
   spendOn: null,
   words: [],
 };
@@ -559,7 +563,21 @@ const answerDue = (
   const { wrong, unknown } = standing;
   if (due.length > 0) {
     const list = describeDue(lead, due);
-    return say(unknown === null ? list : `${list} ${unknown}`, DOORS.bills);
+    const short = due.flatMap(({ name }) => {
+      const cents =
+        facts.problems?.find((problem) => problem.name === name)?.shortCents ??
+        facts.bills.find((bill) => bill.name === name)?.shortCents ??
+        0;
+      return cents > 0 ? [`${name} is ${money(cents)} short.`] : [];
+    });
+    const tail = [
+      ...(short.length === 0 ? [] : [inOne([...new Set(short)])]),
+      ...(unknown === null ? [] : [unknown]),
+    ];
+    return safely(
+      say([list, ...tail].join(' '), DOORS.bills),
+      unknown === null ? list : `${list} ${unknown}`,
+    );
   }
   if (unknown !== null)
     return safely(say(inOne([...wrong, unknown]), DOORS.bills), unknown);
@@ -600,33 +618,19 @@ const describeThisMonth = (facts: AskFacts): AskAnswer => {
 
 const isAboutAll = (params: AskParams) =>
   params.itemId === null &&
-  !params.words.includes('next') &&
-  params.words.some((word) => /^(all|bills|everything|every)$/.test(word));
+  params.words.length > 0 &&
+  !/\bnext (bill|payment)\b/.test(params.words.join(' '));
 
+// Said only once nothing anywhere is wrong or unknown.
 const describeAllCovered = (facts: AskFacts): AskAnswer => {
   const due = unpaid(facts);
-  const { wrong, unknown } = readStanding(facts, {
-    areas: ['bills', 'cards', 'banks', 'free', 'fixes'],
-  });
   const waiting = due.filter(
-    (bill) =>
-      !bill.isOverdue &&
-      bill.shortCents === 0 &&
-      !bill.isSetAsideInFull &&
-      !bill.isCoveredByFree,
+    (bill) => !bill.isSetAsideInFull && !bill.isCoveredByFree,
   );
-  const rest =
-    waiting.length === 0
-      ? ''
-      : ` Not yet set aside in full: ${listed(waiting, (bill) => bill.name)}.`;
   const getText = () => {
-    if (wrong.length > 0) {
-      const doubts = unknown === null ? wrong : [...wrong, unknown];
-      return `No: ${inOne(doubts)}${rest}`;
-    }
-    if (unknown !== null) return `${unknown}${rest}`;
-    if (waiting.length > 0) return `Not all yet.${rest}`;
-    if (due.length === 0) return `No bill is waiting to be paid.`;
+    if (waiting.length > 0)
+      return `Not all yet. Not yet set aside in full: ${listed(waiting, (bill) => bill.name)}.`;
+    if (due.length === 0) return 'No bill is waiting to be paid.';
     return due.every((bill) => bill.isSetAsideInFull)
       ? `Yes: every bill in the next ${BILL_DAYS} days is set aside in full.`
       : `Yes: every bill in the next ${BILL_DAYS} days is set aside or covered by Free to Spend.`;
@@ -1009,6 +1013,8 @@ const describeOk = (facts: AskFacts, params: AskParams): AskAnswer => {
   };
   if (doubts.length > 0)
     return say(`Not quite: ${inOne(doubts)}${getDue()}`, door);
+  if (params.isAboutBills && facts.bills.length > 0)
+    return describeAllCovered(facts);
   const next = nextPayOn(facts);
   const then = next === null ? '' : ` Your next pay is ${day(next)}.`;
   return say(
@@ -1240,6 +1246,53 @@ const TELLING = new Set([
   'afterPay',
 ]);
 
+const FROM_BALANCES = new Set([
+  'free',
+  'freeWhy',
+  'freeUntil',
+  'afford',
+  'accounts',
+  'afterPay',
+  'spendOn',
+  'whatChanged',
+]);
+
+const findStaleNote = (id: string, facts: AskFacts, params: AskParams) => {
+  if (!FROM_BALANCES.has(id)) return null;
+  if (id !== 'accounts' || params.itemId === null)
+    return readStanding(facts, { areas: ['cards', 'banks'] }).unknown;
+  const own = facts.unread.find((entry) => entry.id === params.itemId);
+  return own ? describeStale([own.name]) : null;
+};
+
+const SIGHT_LEAD = 'I can only see bills up to';
+
+// What every answer owes beside its own words: stale figures, and how far the plan reaches.
+const addNotes = (
+  id: string,
+  facts: AskFacts,
+  params: AskParams,
+  answer: AskAnswer,
+): AskAnswer => {
+  if (answer.missing !== null) return answer;
+  const stale = findStaleNote(id, facts, params);
+  const notes = [
+    ...(stale === null || answer.text.includes("I can't tell") ? [] : [stale]),
+    ...(params.isPastSight
+      ? [`${SIGHT_LEAD} ${day(facts.today + BILL_DAYS * DAY_MS)}.`]
+      : []),
+  ];
+  const lead = params.kindLabel === null ? '' : `${params.kindLabel}: `;
+  const wrap = (text: string) => `${lead}${[text, ...notes].join(' ')}`;
+  const text = wrap(answer.text);
+  return {
+    ...answer,
+    text,
+    figures: text.match(FIGURE_PATTERN) ?? [],
+    hidden: answer.hidden === null ? null : wrap(answer.hidden),
+  };
+};
+
 const DUE_SOON_DAYS = 7;
 
 const hasDueSoon = (facts: AskFacts) =>
@@ -1277,7 +1330,13 @@ const topic = (
       TELLING.has(id) &&
       result.hidden === null &&
       result.missing === null;
-    return isWithheld ? { ...result, hidden: ASK_WORDS.hidden } : result;
+    if (result === null) return null;
+    return addNotes(
+      id,
+      facts,
+      params,
+      isWithheld ? { ...result, hidden: ASK_WORDS.hidden } : result,
+    );
   },
 });
 
@@ -1517,7 +1576,18 @@ export const joinAnswers = (
       ? []
       : [`I only answered part of that. I left out “${leftOut}”.`];
   const isAnyHidden = answers.some((answer) => answer.hidden !== null);
-  const once = (texts: readonly string[]) => [...new Set(texts)].join(' ');
+  // A whole answer or a closing note that two parts share is said once.
+  const once = (texts: readonly string[]) =>
+    [...new Set(texts)]
+      .map((text, index, all) => {
+        const note = new RegExp(
+          ` (${SIGHT_LEAD}[^.]*\\.|I can't tell about .*again\\.)$`,
+        ).exec(text)?.[0];
+        return note && all.slice(index + 1).some((next) => next.endsWith(note))
+          ? text.slice(0, -note.length)
+          : text;
+      })
+      .join(' ');
   return {
     ...first,
     text: once([...answers.map((answer) => answer.text), ...tail]),

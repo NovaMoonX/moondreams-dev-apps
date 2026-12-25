@@ -188,6 +188,11 @@ export interface AskParams {
   /** Something was named that is not exactly one of the person's items. */
   isNameUnclear: boolean;
   untilOn: DateOnly | null;
+  /** The question reaches past what the plan can see, or to a time that can't be read. */
+  isPastSight: boolean;
+  isAboutBills: boolean;
+  /** Said before an answer when one name belongs to two things. */
+  kindLabel: string | null;
   spendOn: string | null;
   words: readonly string[];
 }

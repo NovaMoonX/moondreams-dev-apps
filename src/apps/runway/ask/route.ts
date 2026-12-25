@@ -9,6 +9,7 @@ import {
 import { DAY_MS } from '@apps/runway/engine/dates';
 
 import { readAskedAmount } from './amount';
+import { BILL_DAYS } from './standing';
 import { ASK_TOPICS, listItemNames, NO_PARAMS } from './topics';
 import type {
   AskFacts,
@@ -23,6 +24,7 @@ export interface AskRoute {
   topicId: string;
   params: AskParams;
   score: number;
+  twins?: AskRoute[];
 }
 
 interface Rule {
@@ -343,6 +345,19 @@ const isNaming = (word: string) =>
 
 const SPAN_WORDS = 4;
 
+// Every item that goes by exactly these words, so two that share a name are both answered.
+const findNamesakes = (
+  span: string,
+  items: ReturnType<typeof listItemNames>,
+) => {
+  const wanted = toComparable(span, true);
+  return items.filter((item) =>
+    [item.name, item.name.replace(LAST_FOUR, '')].some(
+      (name) => toComparable(name, true) === wanted,
+    ),
+  );
+};
+
 const findItem = (words: readonly string[], facts: AskFacts) => {
   const items = listItemNames(facts);
   const spans = Array.from(
@@ -355,16 +370,20 @@ const findItem = (words: readonly string[], facts: AskFacts) => {
   );
   return spans.reduce<{
     item: (typeof items)[number];
+    namesakes: typeof items;
     rest: string[];
   } | null>((found, { start, size }) => {
     if (found !== null) return found;
     const span = words.slice(start, start + size).join(' ');
     if (size === 1 && (COMMON.has(span) || span.length < 3)) return null;
-    const item = itemMatcher.match(span, items);
+    const namesakes = findNamesakes(span, items);
+    const item =
+      namesakes.length > 1 ? namesakes[0] : itemMatcher.match(span, items);
     return item === null
       ? null
       : {
           item,
+          namesakes: namesakes.length > 1 ? namesakes : [],
           rest: [...words.slice(0, start), ...words.slice(start + size)],
         };
   }, null);
@@ -420,12 +439,103 @@ const NAMING_TOPICS = new Set([
   'accounts',
 ]);
 
+const ASKING_WORDS = ['ok', 'okay', 'good', 'fine', 'set', 'alright'];
+const GENERAL_WORDS = [...ASKING_WORDS, 'covered', 'paid'];
+const SCOPE_WORDS = [
+  'everything',
+  'anything',
+  'bills',
+  'bill',
+  'cards',
+  'card',
+  'envelopes',
+  'envelope',
+  'goals',
+  'accounts',
+];
+const ASKING_SLIPS: Readonly<Record<string, string>> = {
+  gud: 'good',
+  okey: 'okay',
+  oky: 'okay',
+  oke: 'ok',
+  alrite: 'alright',
+  allright: 'alright',
+  bils: 'bills',
+  payed: 'paid',
+};
+
+const toGeneralWord = (word: string) => {
+  const known = [...GENERAL_WORDS, ...SCOPE_WORDS];
+  const plain = ASKING_SLIPS[word] ?? word;
+  if (known.includes(plain) || PLAIN_WORDS.has(plain) || plain.length < 4)
+    return plain;
+  return wordMatcher.match(plain, known) ?? plain;
+};
+
+// Where a question stops talking about things and starts talking about when.
+const LIMIT = /\b(?:until|till|til|through|thru|by|before|up to)\s+(.+)$/i;
+const PAY_LIMIT =
+  /^(?:(?:my|the|our)\s+)?(?:next\s+)?(?:pay\s?(?:day|check)?\b|(?:(?:i|we)\s+)?(?:am |are |get |got )?paid\b|im paid\b|free to spend)/i;
+const FAR_WORDS =
+  /\b(january|february|april|june|july|august|september|october|november|december|christmas|summer|20\d\d|next (year|month|spring|summer|fall|winter)|(end|rest) of (the )?(year|month)|(\d+|a|few|two|three|six) (months?|years?))\b/i;
+const OTHER_PAID =
+  /\b(get|got|getting|be|am i) paid\b|\bpaid (off|ahead|next)\b|\bdid (i|my|we)\b.*\bpaid\b/;
+const ASKS_FOR_FACT =
+  /^(?:(?:hey|so|ok|and) )?(what|whats|which|why|how|where|when)\b/;
+const NOT_GENERAL = new Set([
+  'cantAdvice',
+  'cantMove',
+  'cantChange',
+  'meaning',
+  'whatChanged',
+  'help',
+  'payoff',
+  'spendOn',
+  'afterPay',
+  'payLight',
+  'payLine',
+  'dayCovers',
+  'needsHome',
+  'freeWhy',
+]);
+
+// "Are we all set", "is everything paid": no one thing is meant, so the whole plan answers.
+const readGeneral = (words: readonly string[]) => {
+  const text = words.join(' ').replace(LIMIT, '').trim();
+  const fixed = text.split(' ').map(toGeneralWord);
+  const said = fixed.join(' ');
+  const isGeneral =
+    fixed.some((word) => GENERAL_WORDS.includes(word)) &&
+    !ASKS_FOR_FACT.test(said) &&
+    !OTHER_PAID.test(said) &&
+    !/\bnext (bill|card|payment)\b/.test(said) &&
+    !fixed.some(
+      (word) =>
+        !SCOPE_WORDS.includes(word) &&
+        !GENERAL_WORDS.includes(word) &&
+        isNaming(word) &&
+        !FAR_WORDS.test(word),
+    );
+  return isGeneral ? { isAboutBills: /\bbills?\b/.test(said) } : null;
+};
+
+const readSight = (text: string, today: number, untilOn: number | null) => {
+  const [, limit = null] = LIMIT.exec(text) ?? [];
+  const isLimited = limit !== null && !PAY_LIMIT.test(limit);
+  if (untilOn !== null) return untilOn > today + BILL_DAYS * DAY_MS;
+  return isLimited || FAR_WORDS.test(text);
+};
+
 /** What a question names: its amount, the item and whether something else was named. */
 export const readParams = (
   text: string,
   facts: AskFacts,
   isBySound = false,
-): { params: AskParams; rest: string } => {
+): {
+  params: AskParams;
+  rest: string;
+  namesakes: ReturnType<typeof listItemNames>;
+} => {
   const amount = readAskedAmount(text);
   const words = toComparable(text.replace(/[’']/g, ''))
     .split(' ')
@@ -435,10 +545,13 @@ export const readParams = (
     fixWord(SLANG[word] ?? word, isBySound),
   );
   const rest = fixed.join(' ');
+  const untilOn = readUntil(text, facts.today);
   return {
+    namesakes: found?.namesakes ?? [],
     params: {
       ...NO_PARAMS,
-      untilOn: readUntil(text, facts.today),
+      untilOn,
+      isPastSight: readSight(text.replace(/[’']/g, ''), facts.today, untilOn),
       spendOn:
         /\b(?:spend|budget) (?:on|for|at) (?:my |the |a )?([a-z]+)/.exec(
           rest,
@@ -483,7 +596,7 @@ function routeWords(
   screen: AskScreen,
   isBySound: boolean,
 ): AskRoute | null {
-  const { params, rest } = readParams(text, facts, isBySound);
+  const { params, rest, namesakes } = readParams(text, facts, isBySound);
   // Nothing here says what was already spent.
   if (PAST_SPENDING.test(rest)) return null;
   const found =
@@ -506,6 +619,14 @@ function routeWords(
     },
   });
 
+  const general =
+    found === null && !hasAmount && !NOT_GENERAL.has(best?.topicId ?? '')
+      ? readGeneral(toComparable(text.replace(/[’']/g, '')).split(' '))
+      : null;
+  if (general) {
+    const route = toRoute('amOk', 57, null);
+    return { ...route, params: { ...route.params, ...general } };
+  }
   // Affording something stays that question, whatever it is for.
   if (/\bafford\b/.test(rest) && best?.topicId !== 'cantAdvice' && !found)
     return toRoute('afford', hasAmount ? 80 : 45, null);
@@ -517,10 +638,26 @@ function routeWords(
     );
   if (hasAmount && AFFORD.test(rest)) return toRoute('afford', 80, null);
   if (found) {
-    const { kind } = found;
-    if (kind === 'card' && /\b(due|owe|when)\b/.test(rest))
-      return toRoute(/\bowe\b/.test(rest) ? 'cardsOwe' : 'cardsNext', 75, null);
-    return toRoute(ITEM_TOPICS[kind], 75, null);
+    const toItemRoute = ({ id, kind }: typeof found) => {
+      const getTopicId = () => {
+        if (kind === 'card' && /\b(due|owe|when)\b/.test(rest))
+          return /\bowe\b/.test(rest) ? 'cardsOwe' : 'cardsNext';
+        return ITEM_TOPICS[kind];
+      };
+      const route = toRoute(getTopicId(), 75, null);
+      return { ...route, params: { ...route.params, itemId: id } };
+    };
+    if (namesakes.length < 2) return toItemRoute(found);
+    const twins = namesakes.map((item) => {
+      const route = toItemRoute(item);
+      const kindLabel = `${item.kind[0].toUpperCase()}${item.kind.slice(1)}`;
+      const digits = LAST_FOUR.exec(item.name)?.[0] ?? '';
+      return {
+        ...route,
+        params: { ...route.params, kindLabel: `${kindLabel}${digits}` },
+      };
+    });
+    return { ...twins[0], twins };
   }
   // Two topics that fit equally are settled by the screen the question was asked from.
   const onScreen = matches.find(
@@ -546,7 +683,10 @@ export function routeQuestions(
   screen: AskScreen,
 ): { routes: AskRoute[]; leftOut: string | null } {
   const whole = routeQuestion(text, facts, screen);
-  const single = { routes: whole ? [whole] : [], leftOut: null };
+  const single = {
+    routes: whole ? (whole.twins ?? [whole]) : [],
+    leftOut: null,
+  };
   const parts = text
     .split(SPLIT)
     .map((part) => part.replace(/[?.!,\s]+$/, '').trim())

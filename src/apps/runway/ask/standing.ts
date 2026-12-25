@@ -57,7 +57,7 @@ export const describeMissed = (pays: readonly AskMissedPay[]) =>
     ];
   });
 
-const describeStale = (names: readonly string[]) =>
+export const describeStale = (names: readonly string[]) =>
   `I can't tell about ${formatList([...names])} until the bank is reconnected or shared again.`;
 
 // Bank figures that are stale: nothing that leans on them can be called fine.

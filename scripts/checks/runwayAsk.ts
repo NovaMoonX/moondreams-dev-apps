@@ -437,7 +437,7 @@ const ROUTES: Route[] = [
   ['what do i owe on my cards', 'cardsOwe'],
   ['how much do i owe', 'cardsOwe'],
   ['which card is due next', 'cardsNext'],
-  ['is my card payment covered', 'cardCovered'],
+  ['is my card payment covered', 'amOk'],
   ['when is venture x due', 'cardsNext', 'c1'],
   ['savor', 'cardCovered', 'c2'],
   ['how much do i have altogether', 'accounts'],
@@ -671,7 +671,6 @@ assert.equal(route('when is savor due', TWINS)?.params.itemId, 'v2');
 (
   [
     ['is my amex gold card covered', ['Visa ••1234', 'Savor ••9999']],
-    ['is my card payment covered', ['Visa ••1234', 'Savor ••9999']],
     ['when is netflix due', ['Phone', 'Rent', 'Goal gym', 'Car insurance']],
     ['how much is in my travel envelope', ['Groceries', 'Dining out', 'Shoes']],
     ['how is my boat goal', ['Vacation', 'Emergency fund']],
@@ -868,7 +867,7 @@ const PHRASINGS: Phrasing[] = [
   ['grocerys left', 'envelope'],
   ['how much left for dining out', 'envelope'],
   ['am i short', 'short'],
-  ['r my cards covered', 'cardCovered'],
+  ['r my cards covered', 'amOk'],
   ['do i owe anything', 'cardsOwe'],
   ['how old are my balances', 'accountsFresh'],
   ['whats changed since yesterday', 'whatChanged'],
@@ -1722,7 +1721,7 @@ const withOver = TROUBLES.over.make(SOUND);
 );
 assert.match(
   answerAll('are all my bills covered', TROUBLES.short.make(SOUND)),
-  /^No: Rent is \$40\.00 short/,
+  /^Not quite: Rent is \$40\.00 short/,
 );
 assert.match(
   answerAll('can i afford $200 shoes and a $100 bag', SOUND),
@@ -1759,5 +1758,128 @@ const twice = joinAnswers(
   null,
 );
 assert.equal(twice?.hidden?.split(ASK_WORDS.hidden).length, 2);
+
+// Any general asking word about any scope, against any one problem, reassures of nothing.
+const ASKS = [
+  'ok',
+  'okay',
+  'good',
+  'fine',
+  'set',
+  'all good',
+  'all set',
+  'alright',
+  'covered',
+  'paid',
+  'okey',
+  'gud',
+  'alrite',
+  'coverd',
+];
+const ABOUT = [
+  'all',
+  'it all',
+  'everything',
+  'my bills',
+  'the bills',
+  'all the bils',
+  'my cards',
+  'my card',
+  'my envelopes',
+  'my goals',
+  'my accounts',
+  'we',
+];
+EVERY.forEach((trouble) => {
+  const { make, named } = TROUBLES[trouble];
+  const facts = make(SOUND);
+  ASKS.forEach((word) =>
+    ABOUT.forEach((about) => {
+      const verb = about === 'we' ? 'are' : 'is';
+      const question = `${verb} ${about} ${word}`;
+      const text = answerAll(question, facts);
+      const label = `${question} [${trouble}] -> ${text}`;
+      assert.ok(!isReassuring(text), label);
+      assert.match(text, named, label);
+    }),
+  );
+});
+
+[
+  'are my bills ok',
+  'are my bills good',
+  'are my bills fine',
+  'are my bills paid',
+  'is all good',
+  'are we all set',
+  'is everything paid',
+  'will i be ok',
+  'are all the bils covered',
+].forEach((question) =>
+  assert.match(
+    answerAll(question, TROUBLES.short.make(SOUND)),
+    /^Not quite: Rent is \$40\.00 short/,
+    question,
+  ),
+);
+[
+  'june 2027',
+  'march 2028',
+  '2030',
+  '12/1/2027',
+  'next year',
+  'march 15',
+].forEach((time) =>
+  ['until', 'through'].forEach((word) =>
+    assert.match(
+      answerAll(`am i ok ${word} ${time}`, SOUND),
+      /I can only see bills up to Feb 5th, 2027\./,
+      `${word} ${time}`,
+    ),
+  ),
+);
+assert.doesNotMatch(
+  answerAll('are we ok before payday', SOUND),
+  /I can only see/,
+);
+const unreadChecking = TROUBLES.notShared.make(SOUND);
+[
+  'how much is in my checking',
+  'how much do i have altogether',
+  'what can i spend',
+].forEach((question) =>
+  assert.match(
+    answerAll(question, unreadChecking),
+    /can't tell about Checking A/,
+    question,
+  ),
+);
+const NAMESAKES: AskFacts = {
+  ...SOUND,
+  bills: [
+    ...SOUND.bills,
+    bill('b9', 'Groceries', on(12, 29), 5000, { setAsideCents: 5000 }),
+  ],
+  cards: [
+    { ...SOUND.cards[0], id: 'x1', name: 'Chase ••1111' },
+    { ...SOUND.cards[1], id: 'x2', name: 'Chase ••2222' },
+  ],
+};
+assert.match(
+  answerAll('how much is in groceries', NAMESAKES),
+  /^Bill: Groceries.*Envelope: Groceries/,
+);
+['is chase covered', 'when is chase due', 'how much do i owe on chase'].forEach(
+  (question) =>
+    assert.match(
+      answerAll(question, NAMESAKES),
+      /Card ••1111:.*Card ••2222:/,
+      question,
+    ),
+);
+assert.match(
+  answerAll('what do i have to pay before payday', TROUBLES.short.make(SOUND)),
+  /Rent is \$40\.00 short\./,
+);
 
 console.log('runway ask checks passed');
