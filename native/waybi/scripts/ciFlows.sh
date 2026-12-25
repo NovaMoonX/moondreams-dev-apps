@@ -314,7 +314,13 @@ if [ ${#screens[@]} -gt 0 ]; then
       status=1; echo "::error::The emulator did not switch to three-button navigation."
       echo "The emulator did not switch to three-button navigation." >> "$OUT/screens/failures.txt"
     fi
-    for name in "${device_screens[@]}"; do
+    # On the folded Fold 8, the shortest screen, the keyboard check runs whenever screens run: what the person types
+    # into stays readable and tappable with the keyboard up (#1843, foldables.md "Nothing behind the keyboard").
+    this_screens=("${device_screens[@]}")
+    if [ "$dev" = fold-folded ] && [ -f .maestro/screens/keyboard-fields.yaml ] && [[ " ${device_screens[*]} " != *" keyboard-fields "* ]]; then
+      this_screens+=(keyboard-fields)
+    fi
+    for name in "${this_screens[@]}"; do
       runout="$OUT/screens/run-$dev-$name"; mkdir -p "$runout"
       screens_db_reset
       echo "::group::Screens: $name ($dev)"
