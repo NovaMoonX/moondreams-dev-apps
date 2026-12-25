@@ -30,3 +30,9 @@ Deep inside a building, your phone may only find rough spots. To save your batte
 ## Why did my spot stop updating until I opened Waybi?
 
 Your phone can stop Waybi in two ways: if you **Force stop** it in settings, or if a Samsung phone puts it in **Deep sleeping apps**. Open Waybi to start again. To stop Samsung from doing this, go to **Settings**, **Battery**, **Background usage limits**, **Never auto sleeping apps**, and add **Waybi**. Power saving is different: your spot comes back by itself in about 20 min, or right away when you open Waybi.
+
+<!-- Describes "Last seen" from 0.1.4 (#1854): publish it only with a release that has it. -->
+
+## Why does it say "Last seen" when they're probably still there?
+
+"Last seen" means their phone hasn't sent Waybi their spot in longer than it normally would, so the spot you see may be old. Phones send more often when someone is on Live or on the move, so "Last seen" shows up sooner for them. A phone sitting still sends less often to save battery, so Waybi waits longer. If it stays that way, ask them to open Waybi.
