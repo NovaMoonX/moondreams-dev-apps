@@ -73,7 +73,7 @@ import {
   type ChangeSpan,
   type FromWhenValue,
 } from '@apps/runway/utils/fromWhen';
-import { rebaseChange } from '@apps/runway/utils/startFields';
+import { rebaseChange, takeOnDay } from '@apps/runway/utils/startFields';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { formatCents } from '@/utils/moneyUtils';
 import type {
@@ -169,6 +169,7 @@ const getChangeJson = (
   span: ChangeSpan | null,
   plan: StretchPlan<ItemPayload> | null,
   unpin: PreviewUnpin | undefined,
+  dayEdit: Extract<PreviewChange, { kind: 'versions' }>['dayEdit'],
 ) => {
   if (candidate === null || span === null) return null;
   if (span.kind === 'day') {
@@ -190,6 +191,7 @@ const getChangeJson = (
   const change: PreviewChange = {
     kind: 'versions',
     unpin,
+    dayEdit,
     versions: written.map(
       (stretch) =>
         ({
@@ -422,6 +424,40 @@ export function useChangeFlow({
     ).replaced.map((change) => change.effectiveFrom);
   };
 
+  // A change from a day on means that day too, though it keeps its own payload.
+  const getTaken = (written: readonly VersionStretch<ItemPayload>[]) => {
+    const own = getDayPayload(presetDayKey);
+    if (!presetDay || !own || !candidate || span?.kind !== 'version')
+      return null;
+    const { on, payLineId, sourceId, dayKey } = presetDay;
+    const covers = ({
+      effectiveFrom,
+      effectiveUntil,
+    }: {
+      effectiveFrom: number;
+      effectiveUntil: number | null;
+    }) =>
+      effectiveFrom <= on && (effectiveUntil === null || on < effectiveUntil);
+    if (!covers(span)) return null;
+    const planned = (written.find(covers)?.payload ??
+      resolveVersion(allVersions, itemId, on)?.payload ??
+      current) as EnvelopeSealed | GoalSealed;
+    return {
+      dayKey,
+      day: { payLineId, sourceId, expectedOn: on },
+      current: current as EnvelopeSealed | GoalSealed,
+      candidate: candidate as EnvelopeSealed | GoalSealed,
+      planned,
+      payload: takeOnDay(
+        own,
+        current as EnvelopeSealed | GoalSealed,
+        candidate as EnvelopeSealed | GoalSealed,
+        planned,
+      ),
+    };
+  };
+  const taken = isUnchanged ? null : getTaken(plan?.written ?? []);
+
   const baseJson =
     isUnchanged || isMoneyless
       ? null
@@ -437,6 +473,9 @@ export function useChangeFlow({
                 from: span.effectiveFrom,
                 until: span.effectiveUntil,
               }
+            : undefined,
+          taken
+            ? { dayKey: taken.dayKey, itemId, payload: taken.payload }
             : undefined,
         );
   const choices = useChangeChoices({
@@ -587,6 +626,12 @@ export function useChangeFlow({
           effectiveUntil: span.effectiveUntil,
           changeEffectiveFrom: isMoneyless ? null : span.effectiveFrom,
           stretches: written,
+          dayEdit: taken && {
+            day: taken.day,
+            current: taken.current,
+            candidate: taken.candidate,
+            planned: taken.planned,
+          },
           baseVersionId:
             kind === 'horizon'
               ? selectHorizonVersionId(state, itemId, today)

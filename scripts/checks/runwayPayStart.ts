@@ -18,6 +18,9 @@ import {
   getPayloadKeys,
   holdUntouched,
   openFields,
+  restoreDay,
+  takeOnDay,
+  withDayPayload,
   rebaseChange,
   showFields,
   withFields,
@@ -481,6 +484,105 @@ const money = (cents: number, cadence: object) => ({
       `${kind}: ${date}`,
     ),
   );
+});
+
+// "From this pay on" means this pay too: the changed fields take the new value on a day with its
+// own payload, its other own values stay, and cancelling puts the day back exactly.
+(['envelope', 'goal'] as const).forEach((kind) => {
+  const ongoing = money(150_000, every);
+  const own = { ...money(170_000, chosen), priority: 'must' };
+  // [what was changed, what the day then holds, what the plan then holds]
+  const cases: [object, object | null, object][] = [
+    [
+      money(180_000, every),
+      { ...money(180_000, chosen), priority: 'must' },
+      { ...ongoing, ...money(180_000, every) },
+    ],
+    [
+      { priority: 'want' },
+      { ...own, priority: 'want' },
+      { ...ongoing, priority: 'want' },
+    ],
+  ];
+  cases.forEach(([change, held, planned]) => {
+    const after = takeOnDay<object>(
+      own,
+      ongoing,
+      { ...ongoing, ...change },
+      planned,
+    );
+    assert.deepEqual(after, held, `${kind}: the day takes the change`);
+    const payloads = withDayPayload<object>({ a: own, b: own }, 'a', after);
+    assert.deepEqual(
+      restoreDay(payloads, { itemId: 'a', before: own, after }),
+      { a: own, b: own },
+      `${kind}: cancelling puts the day back`,
+    );
+  });
+  // Nothing of its own left: the entry goes, and cancelling brings it back.
+  const dayAmount = money(170_000, every);
+  const taken = takeOnDay(
+    dayAmount,
+    dayAmount,
+    money(180_000, every),
+    money(180_000, every),
+  );
+  assert.equal(taken, null, `${kind}: nothing of the day's own is left`);
+  const removed = withDayPayload<object>({ a: dayAmount }, 'a', taken);
+  assert.deepEqual(removed, {});
+  assert.deepEqual(
+    restoreDay(removed, { itemId: 'a', before: dayAmount, after: null }),
+    { a: dayAmount },
+  );
+  // A day changed again since keeps that newer choice.
+  assert.deepEqual(
+    restoreDay<object>(
+      { a: own },
+      { itemId: 'a', before: dayAmount, after: null },
+    ),
+    { a: own },
+  );
+});
+
+// A bill's or pay's own amount for one day is a version, so a change from that day on takes it.
+(['bill', 'pay'] as const).forEach((kind) => {
+  const stored = [
+    { ...base, payload: { amount: 100, stanceOverride: 'a' } },
+    {
+      ...base,
+      id: 'v2',
+      createdAt: 2,
+      effectiveFrom: dayOn,
+      effectiveUntil: utc(1, 23),
+      payload: { amount: 170, stanceOverride: 'own' },
+    },
+  ];
+  const own = stored[1].payload;
+  [{ amount: 180 }, { stanceOverride: 'b' }].forEach((change) => {
+    const { written } = planStretches(
+      stored,
+      'pay',
+      { effectiveFrom: dayOn, effectiveUntil: null },
+      own,
+      { ...own, ...change },
+    );
+    const after = [
+      ...stored,
+      ...written.map((stretch, index) => ({
+        ...base,
+        ...stretch,
+        id: `taken-${index}`,
+        createdAt: 3,
+      })),
+    ];
+    assert.deepEqual(
+      resolveVersion(after, 'pay', dayOn)!.payload,
+      { ...own, ...change },
+      `${kind}: that day takes the change and keeps the rest`,
+    );
+    // Cancelling writes nothing over the versions that were there, so the day reads as before.
+    assert.deepEqual(resolveVersion(stored, 'pay', dayOn)!.payload, own);
+  });
 });
 
 console.log('runwayPayStart: ok');

@@ -1,4 +1,4 @@
-import { getChangedKeys } from '@apps/runway/engine/resolve';
+import { getChangedKeys, isSameValue } from '@apps/runway/engine/resolve';
 
 /** A form's money fields that follow the start day, each group touched or not on its own. */
 export const DATA_GROUPS = {
@@ -147,3 +147,38 @@ export function rebaseChange<P extends object>(
   });
   return { current: base, candidate: apply(base, current, candidate) };
 }
+
+/**
+ * A day's own payload once a change from that day on is saved: the changed fields take the new
+ * value and the day's other own values stay. Null when that leaves it as `planned`, the plan.
+ */
+export function takeOnDay<P extends object>(
+  own: P,
+  current: P,
+  candidate: P,
+  planned: P,
+): P | null {
+  const next = rebaseChange(own, current, candidate).candidate;
+  return isSameValue(next, planned) ? null : next;
+}
+
+/** The day's own payloads with one item's set, or removed when it has none left. */
+export const withDayPayload = <P>(
+  payloads: Record<string, P>,
+  itemId: string,
+  payload: P | null,
+): Record<string, P> =>
+  payload === null
+    ? Object.fromEntries(
+        Object.entries<P>(payloads).filter(([id]) => id !== itemId),
+      )
+    : { ...payloads, [itemId]: payload };
+
+/** The day's payloads with a cancelled change's edit taken back, unless the day has been changed since. */
+export const restoreDay = <P>(
+  payloads: Record<string, P>,
+  { itemId, before, after }: { itemId: string; before: P; after: P | null },
+): Record<string, P> =>
+  isSameValue(payloads[itemId] ?? null, after)
+    ? { ...payloads, [itemId]: before }
+    : payloads;
