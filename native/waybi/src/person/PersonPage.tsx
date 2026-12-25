@@ -154,17 +154,17 @@ export function PersonPage({
       </View>
 
       {updated ? (
-        <View className='gap-2'>
-          {/* The cards wrap onto two rows when larger text needs the width. */}
-          <View className='flex-row flex-wrap gap-2.5'>
-            <FactCard
-              {...updated}
-              dot={freshness === 'live' ? 'live' : freshness === 'gettingOld' ? 'stale' : undefined}
-            />
-            {close ? <FactCard {...close} /> : null}
-          </View>
-          {exact ? <Text className='font-sans text-muted-foreground px-1 text-sm'>{exact}</Text> : null}
+        // The cards wrap onto two rows when larger text needs the width.
+        <View className='flex-row flex-wrap gap-2.5'>
+          <FactCard {...updated} dot={freshness === 'live' ? 'live' : freshness === 'gettingOld' ? 'stale' : undefined} />
+          {close ? <FactCard {...close} /> : null}
         </View>
+      ) : null}
+
+      {freshness === 'break' ? (
+        <Text className='font-sans text-muted-foreground px-1 text-[15px]'>
+          While they take a break, you don&apos;t see where they are.
+        </Text>
       ) : null}
 
       {directions ? (
@@ -178,6 +178,8 @@ export function PersonPage({
             {directionsButton(name)}
           </Button>
           <Text className='font-sans text-muted-foreground text-center text-sm'>{directions.subtitle}</Text>
+          {/* Under the button, so the button is in view at large text on a short sheet (OnePlus 12 at 1.3, Dec 25). */}
+          {exact ? <Text className='font-sans text-muted-foreground text-center text-sm'>{exact}</Text> : null}
         </View>
       ) : null}
 
