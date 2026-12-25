@@ -140,7 +140,12 @@ export function SizeSlider({
               accessibilityState={{ selected: isOn }}
               onPress={() => onChange(stop.meters)}
               className='absolute h-11 justify-center'
-              style={position}
+              // The middle labels keep a little space on each side, so a long one never runs into its neighbour. The
+              // space is on the button, not the text, so the text shrinks to the narrower width instead of being cut.
+              style={[
+                position,
+                index > 0 && index < LAST ? { paddingHorizontal: 4 } : null,
+              ]}
             >
               <Text
                 numberOfLines={1}
@@ -150,8 +155,6 @@ export function SizeSlider({
                 minimumFontScale={0.7}
                 className={cn(
                   'font-sans-extrabold text-xs',
-                  // The middle labels keep a little space on each side, so a long one never runs into its neighbour.
-                  index > 0 && index < LAST && 'px-1',
                   isOn ? 'text-primary' : 'text-muted-foreground',
                 )}
               >
