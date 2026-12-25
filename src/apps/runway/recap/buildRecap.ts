@@ -202,11 +202,35 @@ const listPurchaseMovements = (
   return [...free, ...overspent];
 };
 
+// A move and its undoing, both since the comparison, did nothing.
+const foldUndone = (movements: readonly RecapMovement[]) => {
+  const ids = new Set(movements.map((movement) => movement.moveId));
+  const undone = new Set(
+    movements.flatMap((movement) =>
+      movement.reversesId && ids.has(movement.reversesId)
+        ? [movement.reversesId]
+        : [],
+    ),
+  );
+  return movements.filter(
+    (movement) =>
+      !undone.has(movement.moveId ?? '') &&
+      !undone.has(movement.reversesId ?? ''),
+  );
+};
+
 const describeCause = (
-  { kind, name }: RecapMovement,
+  { kind, name, reversesId }: RecapMovement,
   cents: number,
   tileCents: readonly number[],
 ) => {
+  // An undoing moves money the opposite way to the words of what it undid.
+  if (reversesId) {
+    if (kind !== 'transfer') return RECAP_WORDS.paymentUndone(name);
+    return cents > 0
+      ? RECAP_WORDS.setAsideUndone(name)
+      : RECAP_WORDS.takeBackUndone(name);
+  }
   if (kind === 'transfer') {
     const size = Math.abs(cents);
     const amount = tileCents.includes(size) ? null : money(size);
@@ -233,12 +257,19 @@ const sayCauses = (
     return groups;
   }, new Map<string, RecapMovement[]>());
   const nets = [...byKey.values()]
-    .map((group) => ({
-      cents: group.reduce((sum, entry) => sum + entry.cents, 0),
-      lead: [...group].sort((a, b) => Math.abs(b.cents) - Math.abs(a.cents))[0],
-      action:
-        group.length === 1 ? group[0].action : { door: 'history' as const },
-    }))
+    .map((group) => {
+      const cents = group.reduce((sum, entry) => sum + entry.cents, 0);
+      // The words come from an entry that went the way the item did as a whole.
+      const [lead] = [...group].sort(
+        (a, b) =>
+          Number(Math.sign(b.cents) === Math.sign(cents)) -
+            Number(Math.sign(a.cents) === Math.sign(cents)) ||
+          Math.abs(b.cents) - Math.abs(a.cents),
+      );
+      const action =
+        group.length === 1 ? group[0].action : { door: 'history' as const };
+      return { cents, lead, action };
+    })
     .filter((net) => net.cents !== 0)
     .sort((a, b) => (b.cents - a.cents) * Math.sign(delta));
   const total = nets.reduce((sum, net) => sum + net.cents, 0);
@@ -323,8 +354,10 @@ const listChanges = (
       ? null
       : sayCauses(
           [
-            ...input.movements.filter(
-              (movement) => movement.createdAt > before.takenAt,
+            ...foldUndone(
+              input.movements.filter(
+                (movement) => movement.createdAt > before.takenAt,
+              ),
             ),
             ...listPurchaseMovements(input, before),
           ],

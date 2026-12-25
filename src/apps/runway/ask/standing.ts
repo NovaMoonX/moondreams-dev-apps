@@ -37,6 +37,10 @@ export interface AskScope {
   cardId?: string;
 }
 
+/** A question asking how things stand, whose every answer is a verdict on the figures. */
+export const VERDICT =
+  /\b(ok|okay|okey|oke|fine|good|gud|alright|alrite|safe(?! to\b)|worry|worried|covered|coverd|all clear|clear|all set|we set|am i set|on track|in trouble)\b/;
+
 /** Which bank figures could change an answer. */
 export interface StaleScope {
   cards?: boolean;

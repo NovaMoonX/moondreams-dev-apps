@@ -58,7 +58,16 @@ export function toRecapMovements(
     const name = names.get(effect.key);
     if (name === undefined) return [];
     const cents = move.reversesMoveId ? -effect.cents : effect.cents;
-    return [{ ...effect, cents, name, createdAt: move.createdAt }];
+    return [
+      {
+        ...effect,
+        cents,
+        name,
+        createdAt: move.createdAt,
+        moveId: move.id,
+        reversesId: move.reversesMoveId,
+      },
+    ];
   });
 
   const getStayedFree = (dayRecords: readonly OpenRecord[]) => {

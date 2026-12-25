@@ -71,6 +71,9 @@ export interface RecapMovement {
     | 'correction';
   name: string;
   action: RecapDoor;
+  /** The recorded move, and the one it undoes; absent for a pay or a purchase. */
+  moveId?: string;
+  reversesId?: string | null;
 }
 
 export interface RecapInput {

@@ -10,6 +10,7 @@ import { DAY_MS } from '@apps/runway/engine/dates';
 
 import { readAskedAmount } from './amount';
 import { BILL_DAYS } from './standing';
+import { VERDICT } from './standing';
 import { ASK_TOPICS, listItemNames, NO_PARAMS } from './topics';
 import type {
   AskFacts,
@@ -525,7 +526,7 @@ const ONLY_NEXT =
 const WANTS_LIST = /\b(what|whats|which|list|show|how much|how many)\b/;
 const BANK_WORDS = /\b(bank|account|balance|sync|connect)\w*/;
 const DOING =
-  /\b(am i|are we) (behind|on track)\b|\bhow (am i|are we) doing\b|\bhow are things\b|\b(is )?anything missing\b/;
+  /\b(am i|are we) (behind|on track)\b|\bhow (am i|are we) doing\b|\bhow are things\b|\b(is )?anything missing\b|\b(am i|are we|is (it|everything)) safe\b(?! to\b)|\b(anything|something) to worry\b|\bshould i( be)? worr(y|ied)\b|\ball clear\b/;
 const ANY_OF =
   /^(?=.*\bany\b)(?=.*\b(bills?|cards?|envelopes?|goals?)\b)(?=.*\b(due|over|late|overdue|short)\b)/;
 const PAID_OFF = /^(?!.*\b(when|how long)\b)(?=.*\bcards?\b).*\bpaid off\b/;
@@ -567,8 +568,7 @@ const readWhole = (said: string, bestId: string | null) => {
 };
 
 // A question about a stretch of time, and the ones that only mention a day.
-const TIMED_ASK =
-  /\b(due|owe|pay|paying|ok|okay|good|fine|alright|bills?|payments?|need)\b/;
+const TIMED_ASK = /\b(due|owe|pay|paying|bills?|payments?|need)\b/;
 const TIMED_OTHER =
   /\b(cards?|envelopes?|goals?|spend|afford|buy|free|last|changed?|paid|pay ?day|paycheck|move|send|transfer|delete|add|change|next pay)\b/;
 
@@ -723,7 +723,7 @@ function routeWords(
     found === null &&
     !hasAmount &&
     isAboutTime &&
-    TIMED_ASK.test(said) &&
+    (TIMED_ASK.test(said) || VERDICT.test(said)) &&
     !TIMED_OTHER.test(said)
   )
     return toRoute('dueBy', 60, null);

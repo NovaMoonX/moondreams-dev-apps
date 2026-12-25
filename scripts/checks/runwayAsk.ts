@@ -1774,7 +1774,7 @@ assert.equal(twice?.hidden?.split(ASK_WORDS.hidden).length, 2);
 // Any general asking word about any scope, against any one problem, reassures of nothing.
 // An old bank figure is only said where it could change the answer.
 const isBesideThePoint = (about: string, trouble: Trouble) =>
-  (/goals/.test(about) && BANKS.includes(trouble)) ||
+  (/goals/.test(about) && trouble === 'reconnect') ||
   (/card/.test(about) && trouble === 'notShared');
 const ASKS = [
   'ok',
@@ -2165,6 +2165,73 @@ SHAPES.forEach((facts) =>
     if (joined.hidden !== null)
       assertShape(flat(joined.hidden), flat(joined.caveat), facts);
   }),
+);
+
+// A verdict asked with amounts hidden is never given, whatever the time named.
+const VERDICTS = [
+  'am i ok',
+  'am i safe',
+  'is everything ok',
+  'is everything fine',
+  'is it all good',
+  'are we all set',
+  'am i covered',
+  'are my bills covered',
+  'anything to worry about',
+  'all clear',
+  'am i in trouble',
+];
+const TIMES = [
+  '',
+  'today',
+  'tonight',
+  'tomorrow',
+  'this week',
+  'this week?',
+  'until friday',
+  'until jan 2',
+  'before payday',
+  'this month',
+];
+[SOUND, TROUBLES.short.make(SOUND), TROUBLES.over.make(SOUND)].forEach(
+  (facts) =>
+    VERDICTS.forEach((verdict) =>
+      TIMES.forEach((time) => {
+        const question = `${verdict} ${time}`.trim();
+        const { routes } = routeQuestions(question, facts, 'home');
+        assert.ok(routes.length > 0, `unanswered: ${question}`);
+        routes.forEach(({ topicId, params }) => {
+          const answer = ask(topicId, facts, params);
+          assert.ok(
+            flat(answer?.hidden ?? '').startsWith(ASK_WORDS.hidden),
+            `${question} -> ${answer?.hidden ?? answer?.text}`,
+          );
+        });
+      }),
+    ),
+);
+[
+  'am i safe this week',
+  'anything to worry about today',
+  'all clear this week?',
+].forEach((question) =>
+  assert.match(
+    answerAll(question, TROUBLES.short.make(SOUND)),
+    /Rent is \$40\.00 short\./,
+    question,
+  ),
+);
+assert.match(
+  ask('dueBy', SOUND, { words: ['whats', 'due', 'today'] })?.hidden ?? '',
+  /due/,
+);
+assert.match(
+  answerAll('are my goals on track', TROUBLES.notShared.make(SOUND)),
+  /Checking A hasn't updated/,
+);
+assert.match(
+  answerAll('whats in checking', SOUND),
+  /^Checking A has \$1,640\.00\./,
 );
 
 console.log('runway ask checks passed');

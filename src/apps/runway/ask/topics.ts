@@ -18,6 +18,7 @@ import {
   money,
   readStanding,
   topTrouble,
+  VERDICT,
   WHOLE_PLAN,
 } from './standing';
 import type { AskArea, StaleScope } from './standing';
@@ -629,9 +630,7 @@ const describeDueBy = (facts: AskFacts, params: AskParams): AskAnswer => {
       : until === facts.today + DAY_MS
         ? 'by tomorrow'
         : `by ${day(until)}`;
-  const isAskingOk = /\b(ok|okay|good|fine|alright)\b/.test(
-    params.words.join(' '),
-  );
+  const isAskingOk = VERDICT.test(params.words.join(' '));
   return describeWindow(
     facts,
     until + DAY_MS,
@@ -1201,6 +1200,22 @@ const describeAccounts = (facts: AskFacts, params: AskParams): AskAnswer => {
     return own.balanceCents === null
       ? say(`${own.name} has no balance yet.`, DOORS.accounts, 'balance')
       : say(`${own.name} has ${money(own.balanceCents)}.`, DOORS.accounts);
+  // "Checking" alone means every account called that, and their own balances come first.
+  const meant = facts.accounts.filter((account) =>
+    params.words.some(
+      (word) =>
+        ['checking', 'savings'].includes(word) &&
+        account.name.toLowerCase().includes(word),
+    ),
+  );
+  if (meant.length > 0) {
+    const each = listed(meant, (account) =>
+      account.balanceCents === null
+        ? `${account.name} has no balance yet`
+        : `${account.name} has ${money(account.balanceCents)}`,
+    );
+    return say(`${each}.`, DOORS.accounts);
+  }
   const list = listed(facts.accounts, describeBalance);
   return say(
     facts.allCents === null
@@ -1587,6 +1602,7 @@ const findStaleScope = (id: string, params: AskParams): StaleScope => {
     return id === 'billsOverdue' ? ALL_BANKS : { accounts: true };
   if (CARD_TOPICS.has(id)) return { cards: true, cardId: own };
   if (id === 'accounts') return { accounts: true, accountId: own };
+  if (id === 'goal') return { accounts: true };
   if (id === 'matching' || id === 'kind') {
     const [, kind] = /\b(bill|card|envelope|goal)s?\b/.exec(
       params.words.join(' '),
@@ -1594,7 +1610,7 @@ const findStaleScope = (id: string, params: AskParams): StaleScope => {
     const scopes: Record<string, StaleScope> = {
       bill: { accounts: true },
       card: { cards: true },
-      goal: {},
+      goal: { accounts: true },
     };
     return scopes[kind] ?? ALL_BANKS;
   }
@@ -1615,6 +1631,9 @@ const addNotes = (
 ): AskAnswer => {
   if (answer.missing !== null && answer.missing !== 'starting money')
     return answer;
+  // With amounts hidden, no verdict is given: names and dates alone can read as an all-clear.
+  const isVerdict = VERDICT.test(params.words.join(' '));
+  const withheld = isVerdict ? ASK_WORDS.hidden : answer.hidden;
   const caveat = describeStale(facts, findStaleScope(id, params)) ?? '';
   const lead = params.kindLabel === null ? '' : `As ${params.kindLabel}, `;
   const wrap = (text: string) => {
@@ -1633,7 +1652,7 @@ const addNotes = (
     text,
     caveat,
     figures: text.match(FIGURE_PATTERN) ?? [],
-    hidden: answer.hidden === null ? null : wrap(answer.hidden),
+    hidden: withheld === null ? null : wrap(withheld),
   };
 };
 

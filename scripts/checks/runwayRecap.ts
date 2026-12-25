@@ -657,6 +657,77 @@ assert.equal(
   )[0],
   `${UP} | Your Dec 21st pay was corrected`,
 );
+// An undoing says it was undone, never the words of what it undid.
+const old = <Move extends OpenMove>(move: Move) => ({
+  ...move,
+  createdAt: NOW - 5 * DAY,
+});
+const undoOf = (move: OpenMove) =>
+  ({ ...move, id: `undo-${move.id}`, reversesMoveId: move.id }) as OpenMove;
+const rentPaid = billPaid('rent', 125000, 4000);
+const costPaid = {
+  ...billPaid('trip', 9000, 9000),
+  kind: 'costPaid',
+  payload: { amountCents: 9000, fromFreeCents: 9000, mark: 'item' },
+} as unknown as OpenMove;
+const setAside = transfer('s', null, 'trip', 2000);
+const takenBack = transfer('t', 'gym', null, 700);
+(
+  [
+    [rentPaid, 4000, `${UP} | Home's payment was undone`],
+    [costPaid, 9000, `${UP} | Trip's payment was undone`],
+    [setAside, 2000, `${UP} | Setting money aside for Trip was undone`],
+    [takenBack, -700, `${DOWN} | Taking money back from Gym was undone`],
+  ] as const
+).forEach(([move, delta, expected]) => {
+  // Undone today, having been made before the last look.
+  assert.equal(why(delta, [old(move), undoOf(move)]), expected);
+  // Made and undone since the last look: nothing happened.
+  assert.equal(why(5000, [move, undoOf(move)]), UP);
+  assert.equal(
+    why(-500, [move, undoOf(move), transfer('z', null, 'web', 500)]),
+    `${DOWN} | Money set aside for Web`,
+  );
+});
+// Paid again after an undoing, for more: the words go the way the money did.
+assert.equal(
+  why(-1000, [
+    old(rentPaid),
+    undoOf(rentPaid),
+    { ...billPaid('rent', 125000, 5000), id: 'again' },
+  ]),
+  `${DOWN} | Home was paid`,
+);
+// A removed purchase and a removed pay leave no record, so no cause is made up.
+assert.equal(why(1200, []), UP);
+assert.equal(
+  says(
+    recap({
+      figures: moveBy(-30000),
+      movements: toRecapMovements([], [], [day], versions),
+    }).changed,
+  )[0],
+  DOWN,
+);
+// A pay taken down by a correction is worded as one, not as a pay coming in.
+assert.equal(
+  says(
+    recap({
+      figures: moveBy(-30000),
+      movements: toRecapMovements(
+        [],
+        [
+          record('r1', 'confirmed', NOW - 5 * DAY, 180000),
+          record('r2', 'correction', NOW - 1000, 150000),
+        ],
+        [day],
+        versions,
+      ),
+    }).changed,
+  )[0],
+  `${DOWN} | Your Dec 21st pay was corrected`,
+);
+
 // The one account holds everything, so its own line would only repeat the tile.
 assert.deepEqual(
   recap({

@@ -8342,6 +8342,10 @@ export const RECAP_WORDS = {
   takenBack: (name: string, amount: string | null) =>
     `${amount ?? 'Money'} back from ${name}`,
   wentOver: (name: string) => `${name} went over`,
+  paymentUndone: (name: string) => `${name}'s payment was undone`,
+  setAsideUndone: (name: string) =>
+    `Setting money aside for ${name} was undone`,
+  takeBackUndone: (name: string) => `Taking money back from ${name} was undone`,
   payCorrected: (day: string) => `Your ${day} pay was corrected`,
   sinceYesterday: 'Since yesterday',
   start: 'Start the day',
