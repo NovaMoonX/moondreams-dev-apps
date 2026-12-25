@@ -5,51 +5,31 @@ import { WAYBI_LEVELS, WAYBI_TAGLINE } from '../../../packages/shared/src/waybi/
 import type { Type } from './kit.ts';
 import { at, box, circle, drawing, line, paragraph, pipDisc, textWidth } from './kit.ts';
 import { CARD_MAP } from './maps.ts';
-import type { Screen } from './screens.ts';
+import type { Phone, Screen } from './screens.ts';
 import {
-  accountScreen,
   ANDROID,
   avatar,
-  BIG_ANDROID,
   breakScreen,
   circlesScreen,
-  eachCircleScreen,
   inviteScreen,
   IPHONE,
   levelsScreen,
   mapScreen,
   MOM_HOME,
   personNamed,
-  signInScreen,
-  welcomeScreen,
   youPin,
 } from './screens.ts';
 import { coloursFor, fromApp } from './sources.ts';
 
-// Every picture in Waybi's store listings that shows the app: Google Play's four phone screenshots, the App Store's
-// frames in its two phone sizes, and the App Store's search picture. `npm run make:waybi-store-pictures`.
+// Every picture in Waybi's store listings that shows the app: the frames, for Google Play and in the App Store's two
+// phone sizes, and the App Store's search picture. `npm run make:waybi-store-pictures`.
 
 export type StorePicture = { file: string; width: number; height: number; svg: string };
 
 const wrap = (width: number, height: number, scale: number, body: string) =>
   `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width / scale} ${height / scale}">${body}</svg>\n`;
 
-// ---- Google Play: the screens as they are ----------------------------------------------------------------------------
-
-const PLAY: [string, Screen][] = [
-  ['waybi-play-1-welcome', welcomeScreen(ANDROID, 'light')],
-  ['waybi-play-2-each-circle', eachCircleScreen(ANDROID, 'light')],
-  ['waybi-play-3-sign-in', signInScreen(ANDROID, 'light')],
-  ['waybi-play-4-your-account', accountScreen(BIG_ANDROID, 'light')],
-];
-const playPictures: StorePicture[] = PLAY.map(([name, { svg, phone }]) => ({
-  file: `google-play/${name}.png`,
-  width: 1080,
-  height: 2160,
-  svg: wrap(1080, 2160, 1080 / phone.width, svg),
-}));
-
-// ---- The App Store's frames: one benefit each, on Waybi's plum ---------------------------------------------------------
+// ---- The frames: one benefit each, on Waybi's plum --------------------------------------------------------------------
 
 type Frame = {
   name: string;
@@ -69,33 +49,38 @@ const arrived = fromApp('functions/src/apps/waybi/visitAlerts.ts', '`${who} arri
   .replace(/`/g, '')
   .replace('${who}', 'Mom')
   .replace('${placeName}', 'Home');
-const onIphone = { map: mapScreen(IPHONE, 'light'), mapDark: mapScreen(IPHONE, 'dark') };
-const FRAMES: Frame[] = [
-  { name: '1-hero', screen: onIphone.map, title: WAYBI_TAGLINE, under: 'See your people on one map.', hasPip: true },
+const framesOn = (phone: Phone): Frame[] => [
+  {
+    name: '1-hero',
+    screen: mapScreen(phone, 'light'),
+    title: WAYBI_TAGLINE,
+    under: 'See your people on one map.',
+    hasPip: true,
+  },
   {
     name: '2-share-levels',
-    screen: levelsScreen(IPHONE, 'light'),
+    screen: levelsScreen(phone, 'light'),
     title: 'Share more with some, less with others',
     under: `**${WAYBI_LEVELS.onMap.chip}** for family, **${WAYBI_LEVELS.arriveLeave.chip}** for friends.`,
     lifts: 'levels',
   },
   {
     name: '3-hidden',
-    screen: onIphone.mapDark,
+    screen: mapScreen(phone, 'dark'),
     title: 'Still see where your family is',
     under: 'While your own location stays with you.',
     chip: `You picked **${WAYBI_LEVELS.nothing.chip}** for Family`,
   },
   {
     name: '4-fresh-spots',
-    screen: onIphone.map,
+    screen: mapScreen(phone, 'light'),
     title: 'Always know how fresh a spot is',
     under: 'An hour-old spot never looks like right now.',
     lifts: 'ages',
   },
   {
     name: '5-break',
-    screen: breakScreen(IPHONE, 'dark'),
+    screen: breakScreen(phone, 'dark'),
     title: 'Take a break whenever you need one',
     under: "Your circle sees you're on a break.",
     lifts: 'pause',
@@ -103,7 +88,7 @@ const FRAMES: Frame[] = [
   {
     name: '6-arrive-alerts',
     waitsFor: 'arrival notifications (#1707, #1708 and #1723)',
-    screen: mapScreen(IPHONE, 'light', MOM_HOME),
+    screen: mapScreen(phone, 'light', MOM_HOME),
     title: 'Know when they get home',
     under: "You're notified when they come and go.",
     notified: {
@@ -114,20 +99,21 @@ const FRAMES: Frame[] = [
   },
   {
     name: '7-invite',
-    screen: inviteScreen(IPHONE, 'light'),
+    screen: inviteScreen(phone, 'light'),
     title: 'Make a circle for your people',
     under: 'Invite them with a link or a short code.',
   },
   {
     name: '8-privacy',
-    screen: circlesScreen(IPHONE, 'light'),
+    screen: circlesScreen(phone, 'light'),
     title: 'Only the people you add see you',
     under: 'Your circles, your call.',
   },
 ];
 const SIZES = [
-  { suffix: '', width: 1320, height: 2868 },
-  { suffix: '-6.3in', width: 1206, height: 2622 },
+  { phone: ANDROID, name: (frame: string) => `google-play/waybi-play-${frame}`, width: 1440, height: 2560 },
+  { phone: IPHONE, name: (frame: string) => `app-store/waybi-appstore-${frame}`, width: 1320, height: 2868 },
+  { phone: IPHONE, name: (frame: string) => `app-store/waybi-appstore-${frame}-6.3in`, width: 1206, height: 2622 },
 ];
 
 const shadow = (id: string, down: number, soft: number, strength: number) =>
@@ -180,7 +166,8 @@ function frameSvg(frame: Frame, width: number, height: number): string {
     return at(
       left + 16 * scale,
       top + 114 * scale,
-      `<g filter="url(#lifted)">${box({ width: wide, height: 52, radius: 26, fill: '#FFFFFF' })}</g>${at(0, 12, words.svg)}`,
+      // It shrinks with the phone, so it never runs over the people under it.
+      `<g transform="scale(${shownWidth / 560})"><g filter="url(#lifted)">${box({ width: wide, height: 52, radius: 26, fill: '#FFFFFF' })}</g>${at(0, 12, words.svg)}</g>`,
     );
   };
   const notified = ({ title: said, body, time }: NonNullable<Frame['notified']>) => {
@@ -222,13 +209,15 @@ function frameSvg(frame: Frame, width: number, height: number): string {
   );
 }
 
-const framePictures: StorePicture[] = SIZES.flatMap(({ suffix, width, height }) =>
-  FRAMES.filter((frame) => frame.waitsFor === undefined).map((frame) => ({
-    file: `app-store/waybi-appstore-${frame.name}${suffix}.png`,
-    width,
-    height,
-    svg: frameSvg(frame, width, height),
-  })),
+const framePictures: StorePicture[] = SIZES.flatMap(({ phone, name, width, height }) =>
+  framesOn(phone)
+    .filter((frame) => frame.waitsFor === undefined)
+    .map((frame) => ({
+      file: `${name(frame.name)}.png`,
+      width,
+      height,
+      svg: frameSvg(frame, width, height),
+    })),
 );
 
 // ---- The App Store's search picture ------------------------------------------------------------------------------------
@@ -331,7 +320,6 @@ function searchSvg(): string {
 }
 
 export const STORE_PICTURES: StorePicture[] = [
-  ...playPictures,
   ...framePictures,
   { file: 'app-store/waybi-appstore-search-results-3840x2560.png', width: 3840, height: 2560, svg: searchSvg() },
 ];
