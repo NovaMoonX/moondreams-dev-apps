@@ -128,8 +128,13 @@ export function describeDueBills(
   const short = [dueShort, unlisted].find((list) => list.length > 0) ?? shorts;
   if (short.length === 0) return null;
   const claimedId = dueShort.length > 0 || first ? null : short[0].itemId;
+  // Short bills that aren't all to pay today are listed only in Things to fix.
+  const door: { isFixes?: true } =
+    dueShort.length === 0 && (short.length > 1 || first)
+      ? { isFixes: true }
+      : {};
   if (isHidden)
-    return { isShort: false, text: NEEDS_LOOK_WORDS.title, claimedId };
+    return { isShort: false, text: NEEDS_LOOK_WORDS.title, claimedId, ...door };
   const amount = formatCentsShort(
     short.reduce((sum, entry) => sum + entry.shortCents, 0),
   );
@@ -140,6 +145,7 @@ export function describeDueBills(
         ? COVERAGE_WORDS.billShort(short[0].name, amount)
         : COVERAGE_WORDS.billsShort(short.length, amount),
     claimedId,
+    ...door,
   };
 }
 

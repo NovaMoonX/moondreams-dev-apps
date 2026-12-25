@@ -154,12 +154,7 @@ function ConfirmedDayView({ day, onWalk }: ConfirmedDayViewProps) {
             />
             <ul className='border-border divide-border divide-y rounded-2xl border bg-(--color-card)'>
               {unfunded.map((line) => (
-                <RecordLineRow
-                  key={line.lineId}
-                  line={line}
-                  isBill={billIds.has(line.itemId)}
-                  isShortSaidAbove
-                />
+                <RecordLineRow key={line.lineId} line={line} isShortSaidAbove />
               ))}
             </ul>
           </div>

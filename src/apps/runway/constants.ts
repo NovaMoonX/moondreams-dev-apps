@@ -1187,6 +1187,7 @@ export const RECORD_WORDS = {
 } as const;
 
 export const SET_AMOUNTS_WORDS = {
+  lowerFirst: 'Lower another first to give this more.',
   title: (need: string, name: string | undefined) =>
     `Cover ${need}${name === undefined ? '' : ` for ${name}`}`,
   fromEachPay: 'Taken from each pay.',
@@ -5085,7 +5086,7 @@ export const DAYS_WORDS = {
   allSet: 'All set',
   allBills: 'All set · every bill covered',
   short: (amount: string | null) =>
-    amount === null ? 'Something came up short' : RECORD_WORDS.short(amount),
+    amount === null ? 'Something came up short' : `${amount} short`,
   light: (amount: string | null, fact: string) =>
     `${amount === null ? 'Came in light' : `${amount} light`} · ${fact}`,
   nothingElse: 'nothing else changed',

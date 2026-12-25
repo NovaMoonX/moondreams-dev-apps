@@ -17,25 +17,28 @@ function ChangeSteps({ isReason, children, reason }: ChangeStepsProps) {
     if (isReason) reasonRef.current?.scrollIntoView({ block: 'start' });
   }, [isReason]);
 
+  // A full page lays its last child out as a column, which would stack the two instead of overlapping them.
   return (
-    <div className='grid'>
-      <div
-        className={join(
-          'col-start-1 row-start-1 min-w-0',
-          isReason && 'invisible',
-        )}
-        aria-hidden={isReason}
-      >
-        {children}
-      </div>
-      {isReason && (
+    <div>
+      <div className='grid flex-1'>
         <div
-          ref={reasonRef}
-          className='col-start-1 row-start-1 flex min-w-0 scroll-mt-3 flex-col'
+          className={join(
+            'col-start-1 row-start-1 min-w-0',
+            isReason && 'invisible',
+          )}
+          aria-hidden={isReason}
         >
-          {reason}
+          {children}
         </div>
-      )}
+        {isReason && (
+          <div
+            ref={reasonRef}
+            className='col-start-1 row-start-1 flex min-w-0 scroll-mt-20 flex-col'
+          >
+            {reason}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

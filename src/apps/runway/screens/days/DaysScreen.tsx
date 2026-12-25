@@ -27,14 +27,17 @@ import {
 import BillsDueSheet from '@apps/runway/components/BillsDueSheet';
 import { useBillShorts } from '@apps/runway/hooks/useBillShorts';
 import { useDueBillEntries } from '@apps/runway/hooks/useDueBillEntries';
+import { useComingDraft } from '@apps/runway/hooks/useComingDraft';
 import { useDueCostRows } from '@apps/runway/hooks/useDueCostRows';
 import {
   describeDaysLine,
   isAnythingLate,
 } from '@apps/runway/utils/lookaheadText';
+import FixesSheet from '@apps/runway/components/FixesSheet';
 import { HoldsThroughLine } from '@apps/runway/components/CoverageHeadline';
 import IncomeDayCard from '@apps/runway/components/IncomeDayCard';
 import { getMonthStart } from '@apps/runway/engine/closings';
+import { getShortCents } from '@apps/runway/utils/dayOutcome';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import { selectRecentFrom } from '@apps/runway/store/selectors/historySelectors';
 import {
@@ -157,6 +160,12 @@ function DaysScreen() {
   const nextKey = days.find(
     (day) => day.status === 'coming' && !day.isOverdue,
   )?.dayKey;
+  const nextDraft = useComingDraft(nextKey ?? null, today);
+  const items = useAppSelector((state) => state.runway.items);
+  const nextShortCents = getShortCents(
+    nextDraft?.draft.lines ?? [],
+    new Set(items.flatMap((item) => (item.kind === 'bill' ? [item.id] : []))),
+  );
   const getPhrase = (day: ListedDay) => {
     if (oneTimeIds.has(day.payLineId)) return DAYS_WORDS.oneTime;
     if (changedKeys.has(day.dayKey)) return DAYS_WORDS.changed;
@@ -180,6 +189,7 @@ function DaysScreen() {
     addRequest,
     clearAdd,
     showOnPlan,
+    openFixes,
   } = useRunwayUrlState();
   const isCalendar = daysView === 'calendar';
   const { isHidden } = useValuesHidden();
@@ -305,6 +315,9 @@ function DaysScreen() {
                       key={day.dayKey}
                       day={day}
                       shorts={getShorts(day.dayKey)}
+                      totalShort={
+                        day.dayKey === nextKey ? nextShortCents : undefined
+                      }
                       phrase={getPhrase(day)}
                       onOpen={() => openDay(day.dayKey)}
                     />
@@ -392,6 +405,7 @@ function DaysScreen() {
                   dueText && {
                     ...dueText,
                     onOpen: () => {
+                      if ('isFixes' in dueText) return void openFixes();
                       if (dueText.claimedId === null) return setIsDueOpen(true);
                       void showOnPlan('bills', {
                         itemId: dueText.claimedId,
@@ -461,6 +475,7 @@ function DaysScreen() {
         {renderView(daysView)}
       </SwipeViews>
       {isDueOpen && <BillsDueSheet onClose={() => setIsDueOpen(false)} />}
+      <FixesSheet lookahead={lookahead} />
       {hasIncome && earlierMonth === null && (
         <FloatingAction
           label={DAYS_WORDS.addExpected}

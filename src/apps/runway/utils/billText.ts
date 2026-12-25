@@ -212,6 +212,39 @@ export function describeDueAnswer(schedule: Schedule, on: number) {
     : `${day.charAt(0).toUpperCase()}${day.slice(1)} of each month`;
 }
 
+function describeDueRule(schedule: Schedule) {
+  const { anchor, kind, monthDays } = schedule;
+  if (anchor === null) {
+    return kind === 'once'
+      ? 'not set yet'
+      : `${describeBillRepeat(schedule).toLowerCase()}, date not set`;
+  }
+  const date = new Date(anchor);
+  const on = formatDateOrdinalUTC(anchor);
+  if (kind === 'once') return on;
+  if (kind === 'weekly') return `every ${WEEKDAYS[date.getUTCDay()]}`;
+  if (kind === 'everyOtherWeek')
+    return `every other ${WEEKDAYS[date.getUTCDay()]}`;
+  if (kind === 'monthly' || kind === 'twiceMonthly') {
+    const days = (monthDays.length > 0 ? monthDays : [date.getUTCDate()]).map(
+      (day) => (day === LAST_DAY ? 'last day' : toDayOrdinal(day)),
+    );
+    return `${days.join(' and ')} of the month`;
+  }
+  return `${describeBillRepeat(schedule).toLowerCase()} from ${on}`;
+}
+
+/** Both sides of a moved due date; the first dates are named only when the repeat words alone would read the same. */
+export function describeDueMove(before: Schedule, after: Schedule) {
+  const [from, to] = [before, after].map(describeDueRule);
+  if (from !== to) return [from, to] as const;
+  const dated = (schedule: Schedule) =>
+    schedule.anchor === null
+      ? from
+      : `${from} from ${formatDateOrdinalUTC(schedule.anchor)}`;
+  return [dated(before), dated(after)] as const;
+}
+
 /** When a bill falls due, in the words a row and a change entry share: "Due Dec 1", "Monthly from Dec 1" or, with no date yet, "Monthly · due date later". */
 export function describeBillTiming(schedule: Schedule) {
   if (schedule.anchor === null) {

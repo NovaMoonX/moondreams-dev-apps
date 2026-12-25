@@ -345,6 +345,32 @@ const tally = Array.from({ length: 8_000 }, (_, index) => {
     `plan ${index}: Free to Spend`,
   );
   assert.equal(saved.paidBack, 0, `plan ${index}: a bill paid back`);
+  // The sliders page opens on the suggested split and can hold any other; each reads what saving it gives.
+  [
+    preview.amounts,
+    takeForPicks(places, need, []),
+    takeForPicks(places, need, ['free']),
+    takeForPicks(places, need, places.map(({ id }) => id).reverse()),
+  ].forEach((split, shape) => {
+    const again = previewLightPay(state, {
+      ...shared,
+      dayId: first.dayKey,
+      arrivedOn: today,
+      freeId: 'free',
+      amounts: split,
+    });
+    assert.equal(
+      save(again.amounts).free,
+      again.freeAfterCents,
+      `plan ${index}: split ${shape}`,
+    );
+    if (shape === 0)
+      assert.equal(
+        again.freeAfterCents,
+        preview.freeAfterCents,
+        `plan ${index}: the sliders page`,
+      );
+  });
   const unsettled = save(asked);
   return {
     isMoved: preview.moved.length > 0,

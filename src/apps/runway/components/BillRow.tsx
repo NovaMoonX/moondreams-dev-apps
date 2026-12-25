@@ -359,6 +359,12 @@ export function BillSheet({
       return null;
     return BILL_WORDS.payOnFact(describeDueDay(null, payment.payOn, today));
   };
+  const getFigureLabel = () => {
+    if (!payment) return 'Each payment';
+    if (payment.paid) return 'Next payment';
+    if (payment.dueOn < today) return ITEM_SHEET_R2_WORDS.latePayment;
+    return isSavingUp ? BILL_WORDS.savingUpFor : 'Next payment';
+  };
   const fact = [
     PRIORITY_LABELS[bill.priority],
     [repeat, getDueFact()].filter(Boolean).join(', '),
@@ -398,13 +404,7 @@ export function BillSheet({
       itemId={billId}
       kind='bill'
       today={today}
-      figureLabel={
-        payment && !payment.paid && isSavingUp
-          ? BILL_WORDS.savingUpFor
-          : payment
-            ? 'Next payment'
-            : 'Each payment'
-      }
+      figureLabel={getFigureLabel()}
       isNextPayment={payment !== null && payment !== undefined}
       figure={amount}
       fact={fact}
