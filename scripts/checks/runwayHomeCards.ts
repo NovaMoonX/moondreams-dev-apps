@@ -177,6 +177,7 @@ const EVERY_ACT: Partial<HomeCardsInput> = {
       inDays: 2,
       isPastDue: false,
       nextStep: 'pay' as const,
+      isBankHeld: false,
       waitingCents: 4000,
       minimumCents: null,
     },
@@ -189,6 +190,7 @@ const EVERY_ACT: Partial<HomeCardsInput> = {
     names: ['Rent', 'Gym'],
     toName: null,
     isSavings: false,
+    lineId: null,
   },
   emailConfirm: { provider: 'Gmail', at: 1 },
   toPlace: 3,
@@ -710,6 +712,7 @@ const cardDue = {
   inDays: 2,
   isPastDue: false,
   nextStep: 'pay' as const,
+  isBankHeld: false,
   waitingCents: 19700,
   minimumCents: 2500,
 };
@@ -1689,6 +1692,32 @@ assert.equal(
 assert.equal(
   taking(true),
   'Vet bill needs money from it. Netflix may still take money from it.',
+);
+
+// A card carries its act only where one tap asks nothing and the amount is in view.
+const actsOf = (extra: Partial<HomeCardsInput>) =>
+  build(extra).cards.flatMap((card) => (card.act ? [card.act] : []));
+const oneMove = {
+  payMoves: { ...EVERY_ACT.payMoves!, count: 1, lineId: 'line1' },
+};
+assert.deepEqual(actsOf(oneMove), [
+  { kind: 'moveDone', dayKey: 'pay_old', lineId: 'line1' },
+]);
+assert.deepEqual(actsOf({ ...oneMove, isHidden: true }), []);
+assert.deepEqual(actsOf({ payMoves: EVERY_ACT.payMoves }), []);
+const toPayCard = { ...EVERY_ACT.dueCards![0], nextStep: 'pay' as const };
+assert.deepEqual(actsOf({ dueCards: [toPayCard] }), [
+  { kind: 'cardPaid', cardId: toPayCard.cardId, cents: 4000 },
+]);
+assert.deepEqual(actsOf({ dueCards: [toPayCard], isHidden: true }), []);
+assert.deepEqual(
+  actsOf({ dueCards: [{ ...toPayCard, nextStep: 'move' as const }] }),
+  [],
+);
+assert.deepEqual(actsOf({ dueCards: [{ ...toPayCard, waitingCents: 0 }] }), []);
+assert.deepEqual(
+  actsOf({ dueCards: [{ ...toPayCard, isBankHeld: true }] }),
+  [],
 );
 
 console.log('Runway Home cards checks passed');

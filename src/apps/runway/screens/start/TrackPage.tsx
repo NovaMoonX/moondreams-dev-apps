@@ -135,6 +135,7 @@ function TrackPage({ onPreview, onHome }: TrackPageProps) {
         <PurchaseForm
           isOpen
           startsFromFree={isEveryEnvelopeEmpty}
+          hasSavedView={false}
           onClose={(savedId) => {
             setIsAdding(false);
             if (!savedId) return;

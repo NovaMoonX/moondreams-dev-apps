@@ -1172,8 +1172,8 @@
           "screen": "PurchaseForm"
         },
         {
-          "say": "Saved, with Add another right there.",
-          "tap": "Back",
+          "say": "Saved. It says what is left, with Add another and Done.",
+          "tap": "Done",
           "screen": "PurchaseForm"
         },
         {

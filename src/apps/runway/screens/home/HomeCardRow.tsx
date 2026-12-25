@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
@@ -10,14 +10,22 @@ import { useKeptHeight } from '@/hooks/useKeptHeight';
 import { useNetworkStatus } from '@/hooks/useNetworkStatus';
 import { useCanSeeDebugDetails } from '@lib/debugProfiles/useCanSeeDebugDetails';
 import { UNDO_WINDOW_MS } from '@/lib/undo';
-import { HOME_CARD_WORDS } from '@apps/runway/constants';
+import { CARD_WORDS, HOME_CARD_WORDS } from '@apps/runway/constants';
 import { useAskOpener } from '@apps/runway/components/ask/useAskOpener';
 import { useHomeCards } from '@apps/runway/hooks/useHomeCards';
 import HomeCard from '@apps/runway/screens/home/HomeCard';
 import HomeCardSheets from '@apps/runway/screens/home/HomeCardSheets';
+import { useHomeCardAct } from '@apps/runway/screens/home/useHomeCardAct';
 import { useRunHomeCard } from '@apps/runway/screens/home/useRunHomeCard';
 import WhyTheseCards from '@apps/runway/screens/home/WhyTheseCards';
-import type { HomeCardAction } from '@apps/runway/utils/homeCards';
+import type {
+  HomeCard as HomeCardData,
+  HomeCardAction,
+} from '@apps/runway/utils/homeCards';
+
+// The next card lands under the finger, so a second quick tap must not act on it.
+const ACT_PAUSE_MS = 700;
+const SLIDE_MS = 220;
 
 const focusAfterClose = (nextId: string | null) =>
   requestAnimationFrame(() => {
@@ -92,7 +100,23 @@ function CardDots({ ids, index, onShow }: CardDotsProps) {
 function HomeCardRow({ onOpenDoneForYou }: HomeCardRowProps) {
   const uid = useAuth().user?.uid ?? null;
   const { addToast } = useToast();
-  const { cards, why, isLoaded, close, undoClose } = useHomeCards();
+  const home = useHomeCards();
+  const { why, isLoaded, close, undoClose } = home;
+  const [actedIds, setActedIds] = useState<ReadonlySet<string>>(new Set());
+  const [leaving, setLeaving] = useState<HomeCardData | null>(null);
+  const isActLocked = useRef(false);
+  const act = useHomeCardAct();
+  const cards = home.cards.filter((card) => !actedIds.has(card.id));
+  const slideAway = useCallback((node: HTMLDivElement | null) => {
+    const slide = node?.animate(
+      [
+        { transform: 'translateX(0)', opacity: 1 },
+        { transform: 'translateX(-100%)', opacity: 0 },
+      ],
+      { duration: SLIDE_MS, easing: 'ease-in', fill: 'forwards' },
+    );
+    if (slide) slide.onfinish = () => setLeaving(null);
+  }, []);
   const canSeeDebug = useCanSeeDebugDetails();
   const networkStatus = useNetworkStatus();
   const [currentId, setCurrentId] = useState<string | null>(null);
@@ -135,6 +159,36 @@ function HomeCardRow({ onOpenDoneForYou }: HomeCardRowProps) {
     void close(id);
   };
 
+  const actOn = (card: HomeCardData) => {
+    if (!card.act || isActLocked.current) return;
+    if (card.act.kind === 'cardPaid' && networkStatus === 'offline') {
+      return void addToast({ title: CARD_WORDS.offline, type: 'error' });
+    }
+    isActLocked.current = true;
+    setTimeout(() => {
+      isActLocked.current = false;
+    }, ACT_PAUSE_MS);
+    const at = cards.findIndex((entry) => entry.id === card.id);
+    const next = cards[at + 1]?.id ?? cards[at - 1]?.id ?? null;
+    setCurrentId(next);
+    setActedIds((ids) => new Set(ids).add(card.id));
+    if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      setLeaving(card);
+    }
+    focusAfterClose(next);
+    const release = () =>
+      setActedIds(
+        (ids) => new Set(Array.from(ids).filter((id) => id !== card.id)),
+      );
+    void act(card.act, {
+      release,
+      comeBack: () => {
+        setCurrentId(card.id);
+        release();
+      },
+    });
+  };
+
   const closeCard = (id: string, title: string = HOME_CARD_WORDS.closed) => {
     dismiss(id);
     // Closing is a write the server must take, so offline nothing closed and there is nothing to undo.
@@ -163,6 +217,7 @@ function HomeCardRow({ onOpenDoneForYou }: HomeCardRowProps) {
           card.action.door === 'reconnect' && card.action.linkId === busyId
         }
         onOpen={() => run(card.action)}
+        onAct={() => actOn(card)}
         onClose={
           card.closeIds.length > 0 && card.need === 'know'
             ? () => closeCard(card.id)
@@ -177,10 +232,12 @@ function HomeCardRow({ onOpenDoneForYou }: HomeCardRowProps) {
       <div
         ref={ref}
         style={{ minHeight: isLoaded ? undefined : minHeight }}
-        className={join(isLoaded && !current && !canSeeDebug && 'hidden')}
+        className={join(
+          isLoaded && !current && !leaving && !canSeeDebug && 'hidden',
+        )}
       >
         {isLoaded && (
-          <section aria-label={HOME_CARD_WORDS.rowLabel}>
+          <section aria-label={HOME_CARD_WORDS.rowLabel} className='relative'>
             {current && (
               <SwipeViews
                 views={cards.map((card) => card.id)}
@@ -190,6 +247,16 @@ function HomeCardRow({ onOpenDoneForYou }: HomeCardRowProps) {
               >
                 {renderCard(current.id)}
               </SwipeViews>
+            )}
+            {leaving && (
+              <div
+                ref={slideAway}
+                className='pointer-events-none absolute inset-x-0 top-0 z-10'
+                aria-hidden='true'
+                inert
+              >
+                <HomeCard card={leaving} onOpen={() => {}} onClose={null} />
+              </div>
             )}
             {(cards.length > 1 || canSeeDebug) && (
               <div className='flex min-h-10 items-center justify-center'>

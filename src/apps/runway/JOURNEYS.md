@@ -422,7 +422,7 @@ A change that touches a journey is walked at every level it lists, in every stat
 2. Type the amount.
 3. Pick the envelope. What is left shows before you save.
 4. Save.
-5. Saved, with Add another right there.
+5. Saved. It says what is left, with Add another and Done.
 6. Back on Spend, with the purchase listed.
 
 ## `start-l` Start with your bank

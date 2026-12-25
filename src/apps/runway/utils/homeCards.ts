@@ -126,6 +126,11 @@ export type HomeCardAction = HomeCardDoor & { reveals?: true };
 
 export type HomeCardDraftKind = keyof typeof DRAFT_PICK_UP_WORDS.nouns;
 
+/** A card's one act that asks nothing, done from its button. */
+export type HomeCardAct =
+  | { kind: 'moveDone'; dayKey: string; lineId: string }
+  | { kind: 'cardPaid'; cardId: string; cents: Cents };
+
 export interface HomeCard {
   id: string;
   kind: HomeCardKind;
@@ -137,6 +142,7 @@ export interface HomeCard {
   title: string;
   line: string;
   action: HomeCardAction;
+  act: HomeCardAct | null;
   /** A second way out, offered beside `action` when the first is a shortcut. */
   otherAction: HomeCardAction | null;
   /** The marks closing it writes; empty on an act card, which only clears by acting. */
@@ -218,6 +224,8 @@ export interface HomeCardsInput {
     dueOn: number;
     inDays: number;
     nextStep: CardNextStep;
+    /** Its bank says what it holds, so a payment is noted on its own sheet, never made. */
+    isBankHeld: boolean;
     isPastDue: boolean;
     waitingCents: Cents;
     minimumCents: Cents | null;
@@ -232,6 +240,8 @@ export interface HomeCardsInput {
     names: string[];
     toName: string | null;
     isSavings: boolean;
+    /** The one transfer's line when it asks nothing before it is ticked; null otherwise. */
+    lineId: string | null;
   } | null;
   cardMoves: { cardId: string; name: string; cents: Cents }[];
   emailConfirm: { provider: string | null; at: number } | null;
@@ -478,7 +488,10 @@ type CardFields = Pick<
   | 'action'
 > &
   Partial<
-    Pick<HomeCard, 'tone' | 'otherAction' | 'closeIds' | 'more' | 'brief'>
+    Pick<
+      HomeCard,
+      'tone' | 'act' | 'otherAction' | 'closeIds' | 'more' | 'brief'
+    >
   >;
 
 /** How many things wait in Needs a home. */
@@ -494,6 +507,7 @@ export const countNeedsHome = (sections: {
   sections.charges.length;
 
 const toCard = (fields: CardFields): HomeCard => ({
+  act: null,
   tone: 'plain',
   otherAction: null,
   closeIds: fields.need === 'know' ? [fields.id] : [],
@@ -771,6 +785,18 @@ const toCardDueCards = (input: HomeCardsInput): HomeCard[] =>
         door: view === 'pay' ? 'cardPay' : 'card',
         cardId: due.cardId,
       },
+      act:
+        isSoon &&
+        !input.isHidden &&
+        due.nextStep === 'pay' &&
+        !due.isBankHeld &&
+        due.waitingCents > 0
+          ? {
+              kind: 'cardPaid',
+              cardId: due.cardId,
+              cents: due.waitingCents,
+            }
+          : null,
     });
   });
 
@@ -799,6 +825,14 @@ const toTodoCards = (input: HomeCardsInput): HomeCard[] => {
                 ? HOME_CARD_WORDS.todoOneLine(payMoves.names, payMoves.toName)
                 : HOME_CARD_WORDS.todoLine,
             action: { door: 'day', dayKey: payMoves.dayKey },
+            act:
+              !isHidden && payMoves.lineId
+                ? {
+                    kind: 'moveDone',
+                    dayKey: payMoves.dayKey,
+                    lineId: payMoves.lineId,
+                  }
+                : null,
           }),
         ]
       : [];
