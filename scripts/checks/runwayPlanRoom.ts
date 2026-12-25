@@ -14,7 +14,8 @@ import {
   buildHomeCards,
   type HomeCardsInput,
 } from '@apps/runway/utils/homeCards';
-import { getRoomWrites } from '@apps/runway/utils/roomWrites';
+import { getRoomPauses, getRoomWrites } from '@apps/runway/utils/roomWrites';
+import { resolveVersion } from '@apps/runway/engine/resolve';
 import type { RootState } from '@/store';
 import type {
   PlanItemDoc,
@@ -302,6 +303,7 @@ const save = (
           stretch.effectiveFrom,
           1_000,
         ),
+        changeId: 'room_check',
         effectiveUntil: stretch.effectiveUntil,
       })),
   ),
@@ -377,6 +379,53 @@ many(PLANS, (planIndex) => {
       assert.ok(!mustIds.has(itemId), `${label}: a Must is written`),
     );
     totals.saves += 1;
+
+    const saved = save(versions, picks);
+    const pauses = getRoomPauses(saved, TODAY);
+    assert.deepEqual(
+      new Set(pauses.map(({ itemId }) => itemId)),
+      ids,
+      `${label}: a pause is not listed as paused`,
+    );
+    const started = [
+      ...saved,
+      ...pauses.flatMap(({ itemId, kind, stretches }) =>
+        stretches.map((stretch) => ({
+          ...toVersion(
+            itemId,
+            kind,
+            stretch.payload,
+            stretch.effectiveFrom,
+            2_000,
+          ),
+          changeId: 'roomBack_check',
+          effectiveUntil: stretch.effectiveUntil,
+        })),
+      ),
+    ];
+    assert.deepEqual(
+      getRoomPauses(started, TODAY),
+      [],
+      `${label}: still paused`,
+    );
+    picks.forEach(({ id }) =>
+      // Today and every later day an amount was set to change.
+      [TODAY, ...versions.map((version) => version.effectiveFrom)]
+        .filter((day) => day >= TODAY)
+        .forEach((day) => {
+          const read = (list: OpenVersion[]) =>
+            resolveVersion(
+              list.filter((version) => version.itemId === id),
+              id,
+              day,
+            )?.payload;
+          assert.deepEqual(
+            read(started),
+            read(versions),
+            `${label}: ${id} does not come back on ${day}`,
+          );
+        }),
+    );
   };
   room.options.forEach((option) => {
     totals.options += 1;
@@ -512,7 +561,7 @@ assert.deepEqual(
 );
 const hidden = cardsOf({ isHidden: true, roomGapCents: 46_000 });
 assert.equal(hidden.length, 1);
-assert.doesNotMatch(JSON.stringify(hidden[0]), /460|46000|more a month/);
+assert.doesNotMatch(JSON.stringify(hidden[0]), /460|46000|over your pay/);
 assert.deepEqual(hidden[0].action, { door: 'findRoom' });
 const [fits] = cardsOf({ roomSavedAt: 5 });
 assert.equal(fits.kind, 'roomFits');

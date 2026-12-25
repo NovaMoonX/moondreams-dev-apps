@@ -144,6 +144,8 @@ import ItemHistoryView from '@apps/runway/components/ItemHistoryView';
 import MemoriesSheet from '@apps/runway/components/MemoriesSheet';
 import { CheckAmountBody } from '@apps/runway/screens/home/CheckAmountScreen';
 import ItemPurchasesView from '@apps/runway/components/ItemPurchasesView';
+import { useStartAgain } from '@apps/runway/hooks/useSaveRoom';
+import { selectRoomPauses } from '@apps/runway/store/selectors/planRoomSelectors';
 import PauseBillSheet from '@apps/runway/components/PauseBillSheet';
 import PurchaseScreen from '@apps/runway/screens/spend/PurchaseScreen';
 import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
@@ -179,7 +181,9 @@ import {
   HORIZON_PLAN_WORDS,
   HORIZON_WORDS,
   ITEM_KIND_NOUNS,
+  HOW_OFTEN_WORDS,
   ITEM_QUICK_WORDS,
+  PLAN_ROOM_WORDS,
   ITEM_SHEET_R2_WORDS,
   ITEM_SHEET_WORDS,
   ITEM_TILE_WORDS,
@@ -722,6 +726,12 @@ function ItemSheet({
     dueOn === undefined
       ? undefined
       : LATE_BILL_WORDS.markPaidTitle(formatDateOrdinalUTC(dueOn));
+  const roomPause = useAppSelector(
+    (state) =>
+      selectRoomPauses(state, today).find((pause) => pause.itemId === itemId) ??
+      null,
+  );
+  const startAgain = useStartAgain();
   const paid = useBillPaid({
     billId: itemId,
     billName: version?.payload.name ?? '',
@@ -1949,6 +1959,7 @@ function ItemSheet({
     itemKind === 'bill' &&
     version !== null &&
     version.effectiveFrom <= today &&
+    roomPause === null &&
     paid.isReady &&
     payment !== null &&
     !(isSelfPaying && !paid.isPaid);
@@ -2286,6 +2297,12 @@ function ItemSheet({
     subtitle?: string;
     onClick: () => void;
   }[] = [
+    roomPause !== null && {
+      key: 'startAgain',
+      icon: <Play />,
+      label: PLAN_ROOM_WORDS.startAgain,
+      onClick: () => void startAgain(roomPause),
+    },
     itemKind === 'envelope' && {
       key: 'amount',
       icon: <Pencil />,
@@ -2318,9 +2335,11 @@ function ItemSheet({
       key: 'amount',
       icon: <Pencil />,
       label: ITEM_QUICK_WORDS.eachPay,
-      subtitle: goal
-        ? mask(describeFundingShort(goal.funding, [], 'goal'))
-        : '',
+      subtitle: isPaused
+        ? HOW_OFTEN_WORDS.notBeingAdded
+        : goal
+          ? mask(describeFundingShort(goal.funding, [], 'goal'))
+          : '',
       onClick: () => openChange(amountStep),
     },
     itemKind === 'envelope' &&
@@ -2349,6 +2368,7 @@ function ItemSheet({
         onClick: () => goTo('horizonPlan'),
       },
     itemKind === 'goal' &&
+      roomPause === null &&
       canPause && {
         key: 'pause',
         icon: <Pause />,
@@ -2356,6 +2376,7 @@ function ItemSheet({
         onClick: () => goTo('pause'),
       },
     itemKind === 'bill' &&
+      roomPause === null &&
       planAheadChoices.includes('stretch') && {
         key: 'pause',
         icon: <Pause />,
@@ -2634,7 +2655,7 @@ function ItemSheet({
           onClick={() => void removeLimit()}
         />
       )}
-      {isStoppable && isUnfunded && (
+      {isStoppable && isUnfunded && roomPause === null && (
         <ActionRow
           isGrouped
           hasChevron
@@ -2647,7 +2668,7 @@ function ItemSheet({
           onClick={() => openChange('often')}
         />
       )}
-      {isStoppable && goal && isPaused && !isUnfunded && (
+      {isStoppable && goal && isPaused && !isUnfunded && roomPause === null && (
         <ActionRow
           isGrouped
           hasChevron
@@ -2818,7 +2839,9 @@ function ItemSheet({
           switchedHero?.label ??
           (paidNext
             ? formatDateOrdinalUTC(paidNext.dueOn)
-            : (figureLabel ?? ownHero.label))
+            : roomPause !== null
+              ? PLAN_ROOM_WORDS.pausedRow
+              : (figureLabel ?? ownHero.label))
         }
         figure={
           switchedHero?.figure ??

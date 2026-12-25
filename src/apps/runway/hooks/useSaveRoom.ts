@@ -7,6 +7,7 @@ import { generateUuid } from '@/utils/idUtils';
 import { formatCentsShort } from '@/utils/moneyUtils';
 import {
   PLAN_ROOM_WORDS as WORDS,
+  ROOM_BACK_PREFIX,
   ROOM_CHANGE_PREFIX,
   ROOM_UNDO_PREFIX,
 } from '@apps/runway/constants';
@@ -21,6 +22,7 @@ import {
 import {
   getRoomWrites,
   readRoomStretches,
+  type RoomPause,
   type RoomWrite,
 } from '@apps/runway/utils/roomWrites';
 
@@ -107,6 +109,31 @@ export function useSaveRoom() {
     } catch (error) {
       fail(error);
       return false;
+    }
+  };
+}
+
+export function useStartAgain() {
+  const uid = useAuth().user?.uid ?? null;
+  const { addToast } = useToast();
+
+  return async ({ itemId, kind, name, stretches }: RoomPause) => {
+    if (uid === null) return;
+    const fail = (error: unknown) => {
+      console.error('Starting again failed', error);
+      addToast({ title: WORDS.failed, type: 'error' });
+    };
+    try {
+      const encryption = await getRunwayEncryption(uid);
+      writePlanRoomChange(uid, encryption, {
+        changeId: `${ROOM_BACK_PREFIX}${generateUuid()}`,
+        writes: [{ itemId, kind, stretches }],
+        summary: WORDS.startSummary(name),
+        effectiveFrom: todayAsUtcDate(),
+      }).catch(fail);
+      addToast({ title: WORDS.startedAgain(name), type: 'success' });
+    } catch (error) {
+      fail(error);
     }
   };
 }
