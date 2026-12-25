@@ -141,7 +141,7 @@ function Started({
       showError("Couldn't open sharing. Try again.", error),
     );
   // On a narrow phone or with large text, the picture and the top space pushed the code card off the first view (320 dp
-  // at 1.3 font size, Mac emulator check on #1656), so both are smaller there.
+  // at 1.3 font size, Mac emulator check on #1656): the code comes first there, and the circle's page has the picture.
   const { width, height, fontScale } = useWindowDimensions();
   const compact = width < 360 || height / fontScale < 640;
 
@@ -167,10 +167,12 @@ function Started({
       }
     >
       {/* Already the circle's own, from its name, so nobody has to pick one here. */}
-      <View className='items-center gap-3'>
-        <CirclePicture cid={cid} name={name || null} size={compact ? 64 : 120} />
-        <ChangePicture cid={cid} name={name} uid={uid} members={members} />
-      </View>
+      {compact ? null : (
+        <View className='items-center gap-3'>
+          <CirclePicture cid={cid} name={name || null} size={120} />
+          <ChangePicture cid={cid} name={name} uid={uid} members={members} />
+        </View>
+      )}
       <View className='gap-2.5'>
         <Text
           accessibilityRole='header'

@@ -33,7 +33,7 @@ const PLUM_OWL = {
   face: '#E7E0F2',
   belly: '#F3EFF9',
   chest: '#9C8DBD',
-};
+} as const;
 
 /** Every ready-made circle picture, in the order the picker shows them. The keys are what the database stores. */
 export const CIRCLE_PICTURES = {

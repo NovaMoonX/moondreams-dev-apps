@@ -1,6 +1,6 @@
 import { Button, cn, Sheet, useToast } from '@moondreams/native-ui';
 import { ImagePlus } from 'lucide-react-native';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { useCSSVariable } from 'uniwind';
 
@@ -38,9 +38,11 @@ export function ChangePicture(circle: CircleProps) {
  * the others until **Save**; closing the sheet drops the pick. A save that fails keeps the sheet and the pick.
  */
 function CirclePictureSheet({ cid, name, uid, members, isOpen, onClose }: CircleProps & { isOpen: boolean; onClose: () => void }) {
-  const { stored, loaded } = useStoredPicture(isOpen ? cid : null);
+  const { stored, loaded } = useStoredPicture(cid);
   const [draft, setDraft] = useState<StoredPicture | null>(null);
   const [busy, setBusy] = useState<'picking' | 'saving' | null>(null);
+  // Moves on each time the sheet closes, so a pick or save that finishes later never touches a sheet opened since.
+  const visit = useRef(0);
   const { addToast } = useToast();
   const showError = useShowError();
   const ink = String(useCSSVariable('--color-foreground') ?? '');
@@ -51,15 +53,18 @@ function CirclePictureSheet({ cid, name, uid, members, isOpen, onClose }: Circle
   const addedBy = changed ? null : addedByLine(shown, members, uid);
 
   const close = () => {
+    visit.current += 1;
     setDraft(null);
+    setBusy(null);
     onClose();
   };
 
   const fromPhone = async () => {
+    const started = visit.current;
     setBusy('picking');
     try {
       const jpeg = await pickPhoto();
-      if (jpeg) setDraft({ kind: 'photo', jpeg, by: uid });
+      if (jpeg && visit.current === started) setDraft({ kind: 'photo', jpeg, by: uid });
     } catch (error) {
       showError(
         error instanceof PhotoTooLargeError
@@ -68,12 +73,13 @@ function CirclePictureSheet({ cid, name, uid, members, isOpen, onClose }: Circle
         error,
       );
     } finally {
-      setBusy(null);
+      if (visit.current === started) setBusy(null);
     }
   };
 
   const save = async () => {
     if (!draft) return;
+    const started = visit.current;
     setBusy('saving');
     try {
       const result = await saveCirclePicture(cid, draft);
@@ -82,11 +88,11 @@ function CirclePictureSheet({ cid, name, uid, members, isOpen, onClose }: Circle
           ? { title: `${name} has a new picture`, type: 'success' }
           : { title: 'Your signal is weak. The new picture shows once it gets through.' },
       );
-      close();
+      if (visit.current === started) close();
     } catch (error) {
       showError(error instanceof OfflineError ? OFFLINE_LINE : "Couldn't change the picture. Try again.", error);
     } finally {
-      setBusy(null);
+      if (visit.current === started) setBusy(null);
     }
   };
 
