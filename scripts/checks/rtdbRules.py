@@ -352,6 +352,9 @@ def places_cases(me, me_tok, places):
         ('places: someone saves a place smaller than 100 m', 'PUT', f'waybi/userPlaces/{me}/{mine}x2', {**own, 'radiusM': 50}, me_tok, 'deny'),
         ('places: someone saves a place larger than 500 m', 'PUT', f'waybi/userPlaces/{me}/{mine}x3', {**own, 'radiusM': 600}, me_tok, 'deny'),
         ('places: someone saves a place with a 41-letter name', 'PUT', f'waybi/userPlaces/{me}/{mine}x4', {**own, 'name': 'x' * 41}, me_tok, 'deny'),
+        ('places: someone saves a place with its address', 'PUT', f'waybi/userPlaces/{me}/{mine}x7', {**own, 'address': '12 Oak St, Springfield'}, me_tok, 'allow'),
+        ('places: someone saves a place with a 201-letter address', 'PUT', f'waybi/userPlaces/{me}/{mine}x8', {**own, 'address': 'x' * 201}, me_tok, 'deny'),
+        ('places: someone saves a place with an empty address', 'PUT', f'waybi/userPlaces/{me}/{mine}x9', {**own, 'address': ''}, me_tok, 'deny'),
         ('places: someone saves a place with an extra field', 'PUT', f'waybi/userPlaces/{me}/{mine}x5', {**own, 'note': 'x'}, me_tok, 'deny'),
         ('places: someone saves a place under an id that isn\'t one', 'PUT', f'waybi/userPlaces/{me}/x', own, me_tok, 'deny'),
         ('places: someone writes into another person\'s own places', 'PUT', f'waybi/userPlaces/{u["mom"]}/{mine}', own, me_tok, 'deny'),
@@ -493,6 +496,10 @@ def main():
         ('waybi writes a point with no reason', 'PUT', f'waybi/points/{me}/{at}', {k: v for k, v in point.items() if k != 'reason'}, me_tok, 'deny'),
         # Push devices (#1606): each phone keeps its own token under its account; only the owner reads or writes them.
         ('waybi devices: saves this phone\'s token', 'PUT', f'waybi/devices/{me}/install-abc123', {'token': 'fcm-token', 'platform': 'android', 'updatedAt': {'.sv': 'timestamp'}}, me_tok, 'allow'),
+        # A Firebase installation ID is URL-safe base64, so about a third of phones have one with an underscore: their
+        # token was refused, and no push reached them (seen on the emulator, Dec 24).
+        ('waybi devices: saves a token under an installation ID with an underscore', 'PUT', f'waybi/devices/{me}/cA1b_C2d-E3f_G4h5I6j7K', {'token': 'fcm-token', 'platform': 'android', 'updatedAt': {'.sv': 'timestamp'}}, me_tok, 'allow'),
+        ('waybi devices: an installation ID too short to be one', 'PUT', f'waybi/devices/{me}/c_1', {'token': 'fcm-token', 'platform': 'android', 'updatedAt': {'.sv': 'timestamp'}}, me_tok, 'deny'),
         ('waybi devices: reads own devices', 'GET', f'waybi/devices/{me}', None, me_tok, 'allow'),
         ('waybi devices: removes own device', 'DELETE', f'waybi/devices/{me}/install-abc123', None, me_tok, 'allow'),
         ('waybi devices: reads another person\'s devices', 'GET', f'waybi/devices/{other}', None, me_tok, 'deny'),
@@ -521,6 +528,10 @@ def main():
         ('waybi alerts: turns alerts off', 'DELETE', f'waybi/alertsFor/{me}/{other}/place-home-1', None, me_tok, 'allow'),
         ('waybi devices: reads who owns an install', 'GET', 'waybi/meta/deviceOwners/install-abc123', None, me_tok, 'deny'),
         # Day history (#1607): worked out by a function; the owner sets their time zone and reads their own days.
+        # Live kept going with Waybi closed: the person's own level per circle, mirrored by the server for their phone.
+        ('live wanted: a person reads their own', 'GET', f'waybi/liveWanted/{me}', None, me_tok, 'allow'),
+        ('live wanted: someone else reads it', 'GET', f'waybi/liveWanted/{other}', None, me_tok, 'deny'),
+        ('live wanted: a person writes their own', 'PUT', f'waybi/liveWanted/{me}/c1', {'level': 'stream'}, me_tok, 'deny'),
         ('waybi history: sets own time zone', 'PUT', f'waybi/history/{me}/zone', 'America/New_York', me_tok, 'allow'),
         ('waybi history: sets a zone with a plus sign', 'PUT', f'waybi/history/{me}/zone', 'Etc/GMT+5', me_tok, 'allow'),
         ('waybi history: a zone that is not a name', 'PUT', f'waybi/history/{me}/zone', 'New York; rm', me_tok, 'deny'),

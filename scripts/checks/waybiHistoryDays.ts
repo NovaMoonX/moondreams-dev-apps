@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   dayBounds,
   dayKey,
+  toKept,
   updateHistory,
   zoneOrDefault,
   type HistoryStore,
@@ -291,5 +292,18 @@ await check(
     assert.equal(db.cursor, Math.max(...db.points.keys()));
   },
 );
+
+await check('a rough first spot after a gap is no stop of its own', () => {
+  const kept = toKept([
+    [1, { ...HOME, reason: 'HEARTBEAT', accuracyM: 20 }],
+    [2, { ...WORK, reason: 'START', accuracyM: 900 }],
+    [3, { ...WORK, reason: 'START', accuracyM: 15 }],
+    [4, { ...WORK, reason: 'HEARTBEAT' }],
+  ]);
+  assert.deepEqual(
+    kept.map((p) => p.atMs),
+    [1, 3, 4],
+  );
+});
 
 console.log(`waybi history checks passed (${passed})`);

@@ -19,6 +19,10 @@ const getMovieCallable = httpsCallable<{ movieKey: string }, MovieSnapshot>(
   functions,
   'getMovie',
 );
+const getMovieTrailerCallable = httpsCallable<
+  { movieKey: string },
+  { trailerUrl: string | null }
+>(functions, 'getMovieTrailer');
 
 export const movieQueryKeys = {
   all: ['a-list', 'movies'] as const,
@@ -27,6 +31,8 @@ export const movieQueryKeys = {
   popular: () => [...movieQueryKeys.all, 'popular', 'v4'] as const,
   details: (movieKey: string) =>
     [...movieQueryKeys.all, 'details', movieKey] as const,
+  trailer: (movieKey: string) =>
+    [...movieQueryKeys.all, 'trailer', movieKey] as const,
 };
 
 // Both reach a third party through the shared, budgeted lookup functions and hold only
@@ -70,6 +76,20 @@ export function movieDetailsQueryOptions(movieKey: string) {
       return result.data;
     },
     staleTime: MOVIE_DETAILS_STALE_MS,
+    gcTime: DAY_MS,
+    retry: false,
+    meta: { persist: true },
+  });
+}
+
+export function movieTrailerQueryOptions(movieKey: string) {
+  return queryOptions({
+    queryKey: movieQueryKeys.trailer(movieKey),
+    queryFn: async () => {
+      const result = await getMovieTrailerCallable({ movieKey });
+      return result.data.trailerUrl;
+    },
+    staleTime: DAY_MS,
     gcTime: DAY_MS,
     retry: false,
     meta: { persist: true },

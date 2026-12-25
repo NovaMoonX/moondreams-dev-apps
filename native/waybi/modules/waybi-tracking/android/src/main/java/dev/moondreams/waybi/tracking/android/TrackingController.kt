@@ -155,22 +155,38 @@ internal object TrackingController {
      * carry on if tracking was on. Android may refuse the start (no background location, or the
      * app not allowed to start a service just then); that is counted, and the next chance retries.
      */
-    fun resumeIfTracking(appContext: Context) {
+    fun resumeIfTracking(appContext: Context, opened: Boolean = false) {
         init(appContext)
         if (state.mode == Mode.STOPPED) return
-        if (service == null && !startService(needBackground = true)) return
-        restoreState()
+        // A refused start still restores: with no service the profile it sets goes to the fallback request, so the
+        // fresh spot after a gap is still asked for.
+        // A service Android left running but out of the foreground is asked back in; with no service, one is started.
+        val running = service
+        if (running == null) startService(needBackground = true) else running.ensureForeground()
+        restoreState(opened)
     }
 
     /** The system restarted the service itself: the state picks up, without starting it again. */
-    fun restoreState() {
+    fun restoreState(opened: Boolean = false) {
         thread.execute {
-            val r = engine.restore(state, now())
+            val r = engine.restore(state, now(), opened)
             commit(r.state, r.commands)
         }
     }
 
     fun isServiceRunning() = service != null
+
+    fun powerSave(): Boolean = context.getSystemService(android.os.PowerManager::class.java)?.isPowerSaveMode == true
+
+    /**
+     * Power saving turned on or off while the service runs (TrackingService listens). Counted for the tracking log;
+     * when it ends, tracking is checked and resumed, since power saving may have held the location request back.
+     */
+    fun powerSaveChanged(on: Boolean) {
+        counters.add(if (on) "powerSave.on" else "powerSave.off")
+        thread.execute { logBattery(if (on) "saverOn" else "saverOff") }
+        if (!on) resumeIfTracking(context)
+    }
 
     fun send(event: Event) {
         thread.execute {
@@ -181,6 +197,7 @@ internal object TrackingController {
 
     fun attach(s: TrackingService) {
         service = s
+        counters.add("service.started")
         serviceStarting = false
         thread.execute {
             endFallback()
@@ -198,6 +215,7 @@ internal object TrackingController {
     fun detach(s: TrackingService) {
         if (service !== s) return
         service = null
+        counters.add("service.stopped")
         // Gone while tracking (not stopped by the core): carry on without it rather than go quiet.
         thread.execute { if (state.mode != Mode.STOPPED && service == null && !serviceStarting) keepGoingWithoutService() }
     }
@@ -276,6 +294,45 @@ internal object TrackingController {
             .putInt(FirebaseSetup.EMULATOR_PORT, emulatorPort ?: 0)
             .putBoolean(FirebaseSetup.DEBUG_APP_CHECK, debugAppCheck)
             .apply()
+    }
+
+    private const val UPLOADS_HELD = "uploadsHeld"
+    private const val WAITING_UID = "waitingChoicesUid"
+    private const val WAITING_PICKS = "waitingChoices"
+
+    /**
+     * True while a level change or break that shows a circle less hasn't reached the server (the app's
+     * src/data/pendingChoices.ts, #1832): uploads and Live writes wait, so no spot taken after it gets there first.
+     */
+    fun uploadsHeld() = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(UPLOADS_HELD, false)
+
+    /**
+     * [picksJson] is the app's copy of the waiting changes for [uid]: SyncWorker sends them itself as soon as there's
+     * a signal (sendWaitingChoices), even after a restart with Waybi closed, and lifts the hold once none holds.
+     */
+    fun holdUploads(held: Boolean, uid: String? = null, picksJson: String? = null, ask: Boolean = true) {
+        val was = uploadsHeld()
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putBoolean(UPLOADS_HELD, held)
+            .putString(WAITING_UID, uid.takeIf { picksJson != null })
+            .putString(WAITING_PICKS, picksJson)
+            .apply()
+        // Lifted: what waited goes now. Held with picks: try sending them now; WorkManager waits for a signal.
+        // SyncWorker passes ask = false: it goes on with its own run.
+        if (ask && ((was && !held) || (held && picksJson != null))) {
+            SyncWorker.Scheduler.request(context, dev.moondreams.waybi.tracking.SyncUrgency.NOW)
+        }
+    }
+
+    /** The waiting changes the app handed over, if they're for [uid]. */
+    fun waitingChoices(uid: String): List<dev.moondreams.waybi.tracking.WaitingChoice> {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (prefs.getString(WAITING_UID, null) != uid) return emptyList()
+        return try {
+            dev.moondreams.waybi.tracking.WaitingChoice.listFromJson(prefs.getString(WAITING_PICKS, null))
+        } catch (e: Exception) {
+            emptyList()
+        }
     }
 
     fun storedCounts() = store.counts()
@@ -360,12 +417,14 @@ internal object TrackingController {
             is Command.SetTrackingProfile -> {
                 counters.add("profileChanges")
                 if (c.profile == Profile.OFF) {
+                    runCatching { TrackingWatchdog.cancel(context) }
                     service?.applyProfile(Profile.OFF, 0)
                     // Activity updates go through Play services and outlive the service: always remove them.
                     runCatching { ActivityRecognition.getClient(context).removeActivityUpdates(ActivityReceiver.pendingIntent(context)) }
                     endFallback()
                     context.stopService(Intent(context, TrackingService::class.java))
                 } else {
+                    runCatching { TrackingWatchdog.keep(context) }
                     val s = service
                     // Just after Start the service is still coming up, and attach() hands it the current profile: not an
                     // error. With no start under way it means the service is gone (killed, and Android refused a restart).
@@ -394,6 +453,7 @@ internal object TrackingController {
             is Command.SendLive -> {
                 counters.add("live.${if (c.moving) "moving" else "still"}")
                 LiveUploader.send(context, c.point, c.moving, uid)
+                LiveCheck.maybeRenew(context, uid, state.liveMode, state.liveUntilMs, now())
             }
         }
     }
