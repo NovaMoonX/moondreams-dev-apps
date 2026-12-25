@@ -20,7 +20,13 @@ export function useLoadFeatureGates(appId: string, uid: string | null) {
     if (store.getState().featureGates.byApp[appId] !== undefined) return;
     void readFeatureGates(appId).then((gatesDoc) => {
       if (store.getState().user.currentUser?.uid !== uid) return;
-      dispatch(setFeatureGatesDoc({ appId, gatesDoc }));
+      dispatch(
+        setFeatureGatesDoc({
+          appId,
+          gatesDoc: gatesDoc ?? null,
+          hasFailed: gatesDoc === undefined,
+        }),
+      );
     });
   }, [appId, uid, dispatch]);
 }

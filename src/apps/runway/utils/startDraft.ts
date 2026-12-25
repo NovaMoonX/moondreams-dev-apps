@@ -1,6 +1,3 @@
-import { useEffect, useMemo, useSyncExternalStore } from 'react';
-
-import { generateUuid } from '@/utils/idUtils';
 import type { CreateIncomeInput } from '@apps/runway/store/actions/itemActions';
 import type {
   BillSealed,
@@ -35,7 +32,7 @@ export interface DraftEntry<T> {
 
 export type DraftKind = 'incomes' | 'bills' | 'envelopes' | 'goals';
 
-/** What a person entered in Starting out before signing in. Kept unencrypted in this browser only. */
+/** What a person entered in the old Starting out before signing in; still read into the setup's answers. */
 export interface StartDraft {
   version: number;
   savedAt: number;
@@ -45,30 +42,6 @@ export interface StartDraft {
   envelopes: DraftEntry<EnvelopeSealed>[];
   goals: DraftEntry<GoalSealed>[];
 }
-
-export const EMPTY_START_DRAFT: StartDraft = {
-  version: START_DRAFT_VERSION,
-  savedAt: 0,
-  step: 'income',
-  incomes: [],
-  bills: [],
-  envelopes: [],
-  goals: [],
-};
-
-const readClock = () => Date.now();
-
-const listeners = new Set<() => void>();
-
-const readRaw = (): string | null => {
-  try {
-    return window.localStorage.getItem(START_DRAFT_KEY);
-  } catch {
-    return null;
-  }
-};
-
-const notify = () => listeners.forEach((listener) => listener());
 
 const isEntry = (value: unknown) =>
   typeof value === 'object' &&
@@ -121,93 +94,10 @@ export const countDraft = (draft: StartDraft | null) =>
       draft.envelopes.length +
       draft.goals.length;
 
-/** Removes an expired draft and returns the live one, if any. */
-export const readStartDraft = (): StartDraft | null => {
-  const raw = readRaw();
-  const draft = parseStartDraft(raw, Date.now());
-  if (raw !== null && draft === null) clearStartDraft();
-  return draft;
-};
-
-const writeStartDraft = (draft: StartDraft) => {
-  if (countDraft(draft) === 0) {
-    clearStartDraft();
-    return;
-  }
-  try {
-    window.localStorage.setItem(
-      START_DRAFT_KEY,
-      JSON.stringify({
-        ...draft,
-        version: START_DRAFT_VERSION,
-        savedAt: Date.now(),
-      }),
-    );
-  } catch {
-    // Storage can be blocked; the answers then last until the page closes.
-  }
-  notify();
-};
-
 export const clearStartDraft = () => {
   try {
     window.localStorage.removeItem(START_DRAFT_KEY);
   } catch {
     // Nothing stored to clear.
   }
-  notify();
 };
-
-const update = (change: (draft: StartDraft) => StartDraft) =>
-  writeStartDraft(change(readStartDraft() ?? EMPTY_START_DRAFT));
-
-/** Adds an answer, or replaces the one with this id. */
-export const saveDraftEntry = <K extends DraftKind>(
-  kind: K,
-  value: StartDraft[K][number]['value'],
-  id: string | null = null,
-) =>
-  update((draft) => {
-    const entryId = id ?? generateUuid();
-    const list = draft[kind] as DraftEntry<unknown>[];
-    const exists = list.some((entry) => entry.id === entryId);
-    const next = exists
-      ? list.map((entry) =>
-          entry.id === entryId ? { id: entryId, value } : entry,
-        )
-      : [...list, { id: entryId, value }];
-    return { ...draft, [kind]: next };
-  });
-
-export const removeDraftEntry = (kind: DraftKind, id: string) =>
-  update((draft) => ({
-    ...draft,
-    [kind]: (draft[kind] as DraftEntry<unknown>[]).filter(
-      (entry) => entry.id !== id,
-    ),
-  }));
-
-export const saveDraftStep = (step: StartStep) =>
-  update((draft) => ({ ...draft, step }));
-
-const subscribe = (onChange: () => void) => {
-  listeners.add(onChange);
-  const onStorage = (event: StorageEvent) => {
-    if (event.key === START_DRAFT_KEY || event.key === null) onChange();
-  };
-  window.addEventListener('storage', onStorage);
-  return () => {
-    listeners.delete(onChange);
-    window.removeEventListener('storage', onStorage);
-  };
-};
-
-/** The saved draft, live across tabs; null when there is none or it has expired. */
-export function useStartDraft(): StartDraft | null {
-  const raw = useSyncExternalStore(subscribe, readRaw, () => null);
-  const draft = useMemo(() => parseStartDraft(raw, readClock()), [raw]);
-  useEffect(() => {
-    if (raw !== null && draft === null) clearStartDraft();
-  }, [raw, draft]);
-  return draft;
-}

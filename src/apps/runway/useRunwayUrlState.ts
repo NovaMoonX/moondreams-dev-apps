@@ -35,7 +35,6 @@ import {
   PLAN_SECTIONS,
   RUNWAY_TABS,
   RUNWAY_VIEWS,
-  START_METHODS,
   SETTINGS_VIEWS,
 } from '@apps/runway/constants';
 import { isMonthKey } from '@apps/runway/engine/closings';
@@ -80,11 +79,6 @@ export function useRunwayUrlSource() {
   const [requestedView, setRequestedView] = useQueryState(
     'view',
     parseAsStringLiteral(RUNWAY_VIEWS),
-  );
-
-  const [requestedMethod, setRequestedMethod] = useQueryState(
-    'method',
-    parseAsStringLiteral(START_METHODS),
   );
 
   const [requestedSettingsView, setRequestedSettingsView] = useQueryState(
@@ -460,7 +454,6 @@ export function useRunwayUrlSource() {
     setRequestedView(view, { history: 'replace' });
   const closeView = () => {
     setRequestedView(null, { history: 'replace' });
-    setRequestedMethod(null, { history: 'replace' });
     setRequestedCheckEnvelope(null, { history: 'replace' });
     setRequestedCheckFrom(null, { history: 'replace' });
   };
@@ -482,7 +475,6 @@ export function useRunwayUrlSource() {
     if (requestedOpenItem !== null) closeOpenItem();
     [
       setRequestedView,
-      setRequestedMethod,
       setRequestedCheckEnvelope,
       setRequestedCheckFrom,
       setRequestedFixes,
@@ -517,9 +509,6 @@ export function useRunwayUrlSource() {
     view: requestedView,
     openView,
     closeView,
-    startMethod: requestedMethod,
-    setStartMethod: (method: (typeof START_METHODS)[number] | null) =>
-      setRequestedMethod(method, { history: 'replace' }),
     leaveViewForTab,
     /** Opens a purchase on Spend from anywhere, in the same update that shows the tab. */
     showPurchaseOnSpend: (purchaseId: string) =>
@@ -635,7 +624,6 @@ export function useRunwayUrlState(): RunwayUrlState {
     ...state,
     addRequest: null,
     view: null,
-    startMethod: null,
     spendEnvelope: null,
     spendKind: null,
     spendFrom: [],

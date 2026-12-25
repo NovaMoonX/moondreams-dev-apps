@@ -820,7 +820,7 @@
         {
           "say": "Bringing your budget is offered right on the welcome screen.",
           "tap": "Start from your budget",
-          "screen": "StartFlow"
+          "screen": "WelcomePage"
         },
         {
           "say": "The same files as today: up to 5, CSV, TSV, text, Markdown or PDF. Or paste text.",
@@ -844,15 +844,13 @@
         },
         {
           "say": "Then how you will use Runway.",
-          "tap": "Continue",
-          "planned": "How you'll use it",
-          "issue": 1586
+          "tap": "Plan",
+          "screen": "UsePage"
         },
         {
           "say": "Pay is known, so it skips to what comes first.",
           "tap": null,
-          "planned": "What comes first",
-          "issue": 1586
+          "screen": "FirstPage"
         }
       ]
     },
@@ -991,73 +989,77 @@
         {
           "say": "A warm welcome, and two ways in, side by side.",
           "tap": "Answer a few questions",
-          "screen": "StartFlow"
+          "screen": "WelcomePage"
         },
         {
           "say": "Pick how to use it.",
-          "tap": "Continue",
-          "planned": "How you'll use it",
-          "issue": 1586
+          "tap": "Plan",
+          "screen": "UsePage"
         },
         {
           "say": "Plain choices instead of a pay form.",
           "tap": "It changes",
-          "planned": "How you get paid",
-          "issue": 1586
+          "screen": "PayKindPage"
         },
         {
           "say": "A low and a high paycheck. Just below, a clock row helps if you are not sure.",
-          "tap": "Work it out from your rate and hours",
-          "planned": "Pay that changes",
-          "issue": 1586
+          "tap": "Not sure of your range?",
+          "screen": "PayPage"
         },
         {
           "say": "Your hourly rate.",
           "tap": "Hourly rate",
-          "planned": "Work it out from your hours",
-          "issue": 1587
+          "screen": "HoursSheet"
         },
         {
           "say": "The fewest hours you might work in one paycheck.",
           "tap": "Fewest hours",
-          "planned": "Work it out from your hours",
-          "issue": 1587
+          "screen": "HoursSheet"
         },
         {
           "say": "And the most.",
           "tap": "Most hours",
-          "planned": "Work it out from your hours",
-          "issue": 1587
+          "screen": "HoursSheet"
         },
         {
           "say": "How much reaches your bank after taxes and benefits.",
           "tap": "About 85%",
-          "planned": "Work it out from your hours",
-          "issue": 1587
+          "screen": "HoursSheet"
         },
         {
           "say": "About $1,360 to $1,955 a paycheck.",
           "tap": "Use this range",
-          "planned": "Work it out from your hours",
-          "issue": 1587
+          "screen": "HoursSheet"
         },
         {
           "say": "Both filled in. Runway plans on the low one.",
-          "tap": "Continue",
-          "planned": "Pay that changes",
-          "issue": 1586
+          "tap": "Next",
+          "screen": "PayPage"
+        },
+        {
+          "say": "When the next one lands and how often.",
+          "tap": "Next",
+          "screen": "PaydayPage"
         },
         {
           "say": "What comes first, before any numbers.",
-          "tap": "Continue",
-          "planned": "What comes first",
-          "issue": 1586
+          "tap": "Next",
+          "screen": "FirstPage"
+        },
+        {
+          "say": "One amount at a time, with a way to skip.",
+          "tap": "Next",
+          "screen": "AmountPage"
+        },
+        {
+          "say": "What is in the account today, or skip it.",
+          "tap": "Skip for now",
+          "screen": "HavePage"
         },
         {
           "say": "The first paycheck in four parts.",
-          "tap": "Finish",
-          "planned": "Your first paycheck",
-          "issue": 1586
+          "tap": "Looks good",
+          "screen": "PaycheckPage"
         },
         {
           "say": "Home, with a real plan from the first session.",
@@ -1076,38 +1078,27 @@
         {
           "say": "Once a month is its own choice.",
           "tap": "Once a month",
-          "planned": "How you get paid",
-          "issue": 1586
+          "screen": "PayKindPage"
         },
         {
           "say": "Type the monthly pay.",
           "tap": "Monthly pay",
-          "planned": "Paid once a month",
-          "issue": 1586
+          "screen": "PayPage"
         },
         {
           "say": "Pick the day it lands.",
           "tap": "The last day",
-          "planned": "Paid once a month",
-          "issue": 1586
-        },
-        {
-          "say": "The month shows as four weeks, so Runway helps between paydays.",
-          "tap": "Continue",
-          "planned": "Paid once a month",
-          "issue": 1586
+          "screen": "PayPage"
         },
         {
           "say": "Priorities next.",
-          "tap": "Continue",
-          "planned": "What comes first",
-          "issue": 1586
+          "tap": "Next",
+          "screen": "FirstPage"
         },
         {
-          "say": "The month, planned.",
+          "say": "The month, planned, and shown as four weeks so Runway helps between paydays.",
           "tap": null,
-          "planned": "Your first paycheck",
-          "issue": 1586
+          "screen": "PaycheckPage"
         }
       ]
     },
@@ -1120,39 +1111,33 @@
       "steps": [
         {
           "say": "The first plan is done.",
-          "tap": "Finish",
-          "planned": "Your first paycheck",
-          "issue": 1586
+          "tap": "Looks good",
+          "screen": "PaycheckPage"
         },
         {
           "say": "Tracking is introduced before it is asked for.",
-          "tap": "Add your first purchase",
-          "planned": "Tracking, introduced",
-          "issue": 1586
+          "tap": "Add something from today",
+          "screen": "TrackPage"
         },
         {
           "say": "Type the amount.",
           "tap": "The amount",
-          "planned": "Your first purchase",
-          "issue": 1586
+          "screen": "PurchaseForm"
         },
         {
           "say": "Pick the envelope.",
           "tap": "Dining",
-          "planned": "Your first purchase",
-          "issue": 1586
+          "screen": "PurchaseForm"
         },
         {
           "say": "Save it.",
           "tap": "Save",
-          "planned": "Your first purchase",
-          "issue": 1586
+          "screen": "PurchaseForm"
         },
         {
           "say": "What is left, and a way to add another.",
           "tap": "Go to Home",
-          "planned": "Your first purchase",
-          "issue": 1586
+          "screen": "TrackPage"
         },
         {
           "say": "Home, with the purchase counted.",
@@ -1210,30 +1195,37 @@
         {
           "say": "A warm welcome with the four marks.",
           "tap": "Answer a few questions",
-          "screen": "StartFlow"
+          "screen": "WelcomePage"
         },
         {
           "say": "Link is picked, so the bank comes next.",
-          "tap": "Link your bank",
-          "planned": "How you'll use it",
-          "issue": 1586
+          "tap": "Link",
+          "screen": "UsePage"
         },
         {
-          "say": "Pay and bills are found for you.",
-          "tap": "Continue",
+          "say": "The account your pay goes into.",
+          "tap": "Link your bank",
+          "screen": "BankPage"
+        },
+        {
+          "say": "The bank's own sign-in, then matching the account.",
+          "tap": "Link these",
           "screen": "LinkBankScreen"
         },
         {
+          "say": "Pay and bills are found for you.",
+          "tap": "That's right",
+          "screen": "BankPage"
+        },
+        {
           "say": "What comes first.",
-          "tap": "Continue",
-          "planned": "What comes first",
-          "issue": 1586
+          "tap": "Next",
+          "screen": "FirstPage"
         },
         {
           "say": "The first paycheck in four parts.",
-          "tap": "Finish",
-          "planned": "Your first paycheck",
-          "issue": 1586
+          "tap": "Looks good",
+          "screen": "PaycheckPage"
         },
         {
           "say": "Home, with a real plan.",
