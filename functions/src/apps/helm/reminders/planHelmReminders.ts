@@ -323,6 +323,9 @@ const readLookAt = (
 const habitCount = (refs: string[]) =>
   new Set(refs.map((ref) => ref.split('/')[0])).size;
 
+/** A habit reminder names a part of the day, so it stops mattering well before the next one. */
+const REMINDER_USEFUL_FOR_MS = 2 * 60 * 60 * 1000;
+
 /** A planned reminder: fixed words, habit and window ids only, never a name. */
 export const buildReminderDoc = (input: {
   id: string;
@@ -348,6 +351,7 @@ export const buildReminderDoc = (input: {
   relatedEntityPath: null,
   link: REMINDER_LINK,
   recurrence: 'none',
+  usefulForMs: REMINDER_USEFUL_FOR_MS,
   inAppToast: null,
   lastSentAt: null,
   createdBy: input.uid,

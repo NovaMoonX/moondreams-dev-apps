@@ -370,6 +370,9 @@ export async function runOpeningNotice(
   };
 }
 
+/** Sent on Thursday about the week that starts on Friday. */
+const NOTICE_USEFUL_FOR_MS = 24 * 60 * 60 * 1000;
+
 export const sendOpeningNotice = onSchedule(
   {
     // Thursday 10 AM falls between Wednesday 20:00 and Thursday 23:00 UTC, whatever the zone.
@@ -390,7 +393,13 @@ export const sendOpeningNotice = onSchedule(
           sendBudgetedPush(firestore, messaging, {
             appId: APP_ID,
             uids: [uid],
-            content: { title, body, url: link, isShownInPage: true },
+            content: {
+              title,
+              body,
+              url: link,
+              usefulForMs: NOTICE_USEFUL_FOR_MS,
+              isShownInPage: true,
+            },
             zone,
             now,
           }),

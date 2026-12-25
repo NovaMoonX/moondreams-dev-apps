@@ -5,7 +5,10 @@ import { isDevicePushOn } from '@/lib/notifications/devicePush';
 import { scheduleReminder } from '@/lib/notifications/scheduleReminder';
 import { useAppSelector } from '@/store';
 import { generateUuid } from '@/utils';
-import { TIMER_PUSH_GRACE_MS } from '@apps/pinch/constants';
+import {
+  TIMER_PUSH_GRACE_MS,
+  TIMER_PUSH_USEFUL_FOR_MS,
+} from '@apps/pinch/constants';
 import type { CookTimer } from '@apps/pinch/hooks/useCookTimers';
 import { cancelTimerPush } from '@apps/pinch/lib/timerPush';
 import {
@@ -82,6 +85,7 @@ export function useTimerPush(
         scheduledFor: timer.endsAt + TIMER_PUSH_GRACE_MS,
         createdBy: uid,
         link: '/pinch',
+        usefulForMs: TIMER_PUSH_USEFUL_FOR_MS,
         inAppToast: false,
       })
         .then(() => setRevision((current) => current + 1))

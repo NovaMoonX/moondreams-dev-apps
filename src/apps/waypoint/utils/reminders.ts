@@ -3,6 +3,9 @@ import type { TimelineEvent, TripSpace } from '@apps/waypoint/types';
 import { formatClockTime } from '@/utils/formatUtils';
 import { type EventTimeSource, formatEventArriveBy, getEventArriveByMs, getEventTime } from '@apps/waypoint/utils/tripTime';
 
+/** The sender runs once a minute, so a reminder set for the event's own time still needs a few. */
+const MIN_REMINDER_USEFUL_FOR_MS = 5 * 60_000;
+
 function formatLead(minutes: number) {
   const hours = Math.floor(minutes / 60);
   const rest = minutes % 60;
@@ -72,6 +75,8 @@ export async function scheduleEventReminder({
       createdBy: uid,
       relatedEntityPath: `apps/waypoint/trips/${trip.id}/events/${event.id}`,
       link: `/waypoint?trip=${encodeURIComponent(trip.id)}`,
+      // "Starting in 20 minutes" stops being true once it starts.
+      usefulForMs: Math.max(event.reminderMinutesBefore * 60_000, MIN_REMINDER_USEFUL_FOR_MS),
     });
     return reminder.id;
   } catch {

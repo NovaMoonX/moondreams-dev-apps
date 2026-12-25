@@ -31,8 +31,21 @@ export interface PushContent {
   body: string;
   /** Absolute, on the app's own origin: what a tap opens. */
   url: string;
+  /** How long from now it still matters: a phone that is off or offline for longer never gets it. */
+  usefulForMs: number;
   /** Shows it in the page when the site is in front, where the browser shows no notification; for a push with no other sign on screen. */
   isShownInPage?: boolean;
+}
+
+// FCM keeps a message for four weeks unless told otherwise, and refuses a longer time.
+const MAX_PUSH_TTL_SECONDS = 28 * 24 * 60 * 60;
+
+/** The whole seconds FCM keeps trying a push for, rounded up. Never zero, which would mean "now or never". */
+export function toPushTtlSeconds(usefulForMs: number): number {
+  return Math.min(
+    MAX_PUSH_TTL_SECONDS,
+    Math.max(1, Math.ceil(usefulForMs / 1000)),
+  );
 }
 
 /** The error codes with which FCM says a device token will never work again: the app was removed, the browser's permission was withdrawn or the token was replaced. */
@@ -124,7 +137,10 @@ export async function sendPushReport(
     tokens: devices.map((device) => device.token),
     notification: { title: content.title, body: content.body },
     ...(content.isShownInPage ? { data: { showInPage: 'true' } } : {}),
-    webpush: { fcmOptions: { link: content.url } },
+    webpush: {
+      headers: { TTL: String(toPushTtlSeconds(content.usefulForMs)) },
+      fcmOptions: { link: content.url },
+    },
   });
   const dead = getDeadTokens(devices, responses);
 

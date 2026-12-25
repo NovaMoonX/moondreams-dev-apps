@@ -946,6 +946,9 @@ export const REMINDER_KINDS: {
 /** A timer's push goes out this long after its end, so a page that is awake can cancel it first and ring on its own. */
 export const TIMER_PUSH_GRACE_MS = 3000;
 
+/** A finished timer is old news this long after it ended. */
+export const TIMER_PUSH_USEFUL_FOR_MS = 10 * 60 * 1000;
+
 /** Pepper's looks in the order the picker shows them, each with its name. A stored value that is not one of them (a look removed since) reads as the default. */
 export const PEPPER_LOOKS: { value: PepperLook; label: string }[] = [
   { value: 'CALM', label: 'Calm eyes' },

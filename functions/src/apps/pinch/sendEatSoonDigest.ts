@@ -205,6 +205,9 @@ export async function runEatSoonDigest(
   return run;
 }
 
+/** It says "due tomorrow", so it must not arrive tomorrow. */
+const DIGEST_USEFUL_FOR_MS = 4 * 60 * 60 * 1000;
+
 export const sendEatSoonDigest = onSchedule(
   { schedule: 'every 30 minutes', timeoutSeconds: 300 },
   async () => {
@@ -217,6 +220,7 @@ export const sendEatSoonDigest = onSchedule(
           title: message.title,
           body: message.body,
           url: link,
+          usefulForMs: DIGEST_USEFUL_FOR_MS,
         });
       },
     );

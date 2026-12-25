@@ -62,6 +62,7 @@ assert.deepEqual(summarize([first], { isOvernight: false }), {
   title: 'New interest in Gray sofa',
   body: 'Fall clear-out · Open your inbox to reply.',
   url: first.url,
+  usefulForMs: 86_400_000,
 });
 
 // Three more in the next ten minutes wait, and none moves the time the bundle goes.
@@ -92,6 +93,7 @@ assert.deepEqual(bundle, {
   title: '3 new inquiries · Gray sofa and 2 more',
   body: 'Fall clear-out · Open your inbox to reply.',
   url: 'https://apps.moondreams.dev/going-once?sale=sale-1&tab=inbox&view=new',
+  usefulForMs: 86_400_000,
 });
 assert.equal(
   planDueSend(queued, [], summarize),

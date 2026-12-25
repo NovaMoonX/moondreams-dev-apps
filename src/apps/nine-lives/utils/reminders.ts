@@ -3,6 +3,8 @@ import type { ReminderRecurrence } from '@/lib/notifications/types';
 import type { RootState } from '@/store';
 
 export const ONE_DAY_MS = 24 * 60 * 60 * 1000;
+/** A vaccine due or a birthday still matters for the rest of the day. */
+const REMINDER_USEFUL_FOR_MS = 12 * 60 * 60 * 1000;
 
 export interface ReminderSpec {
   title: string;
@@ -48,6 +50,7 @@ export async function scheduleEntityReminders(
           createdBy: uid,
           relatedEntityPath: spec.relatedEntityPath,
           link: '/nine-lives',
+          usefulForMs: REMINDER_USEFUL_FOR_MS,
           recurrence: spec.recurrence,
         });
 
