@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
@@ -11,13 +11,16 @@ import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { restartFirestoreConnection } from '@/lib/firebase/syncWatchdog';
 import { UNDO_WINDOW_MS } from '@/lib/undo';
 import { store } from '@/store';
-import { getErrorMessage } from '@/utils/errorUtils';
 import { dayInZone } from '@apps/runway/engine/dates';
 import RecapSheet from '@apps/runway/components/recap/RecapSheet';
 import { useRecapInput } from '@apps/runway/components/recap/useRecapInput';
 import { HOME_CARD_WORDS, RECAP_WORDS } from '@apps/runway/constants';
 import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
-import { buildRecap, toRecapDay } from '@apps/runway/recap/buildRecap';
+import {
+  buildRecap,
+  createRecapHold,
+  toRecapDay,
+} from '@apps/runway/recap/buildRecap';
 import {
   keepRecapDecision,
   keepRecapPass,
@@ -150,6 +153,9 @@ function RecapPass({
   const [sheetAction, setSheetAction] = useState<HomeCardAction | null>(null);
   const isKept = useRef(false);
   const isDecided = useRef(false);
+  const isTouched = useRef(false);
+  const [holdRecap] = useState(() => createRecapHold<typeof cards>());
+  const [isTurningOff, setIsTurningOff] = useState(false);
   const [isFresh, setIsFresh] = useState(!isReturn);
   const [scrollTop, setScrollTop] = useState(0);
   // A tap still has its door to run, a sheet it opened to hold, or a way back to wait for.
@@ -212,6 +218,31 @@ function RecapPass({
     setRecapStatus('pending');
   }, []);
 
+  // A return decides seconds later, never over someone already doing something.
+  useEffect(() => {
+    if (!isReturn) return;
+    const touch = () => {
+      isTouched.current = true;
+    };
+    const events = ['pointerdown', 'keydown', 'input'] as const;
+    events.forEach((name) => window.addEventListener(name, touch, true));
+    return () =>
+      events.forEach((name) => window.removeEventListener(name, touch, true));
+  }, [isReturn]);
+
+  const keepFigures = useEffectEvent(() => {
+    if (isKept.current || isScrambled || isOffline) return;
+    isKept.current = true;
+    const { snapshot: figures, input: now } = latest.current;
+    const stored = now.snapshots.find((entry) => entry.on === figures.on);
+    if (stored && isSameFigures(stored, figures)) return;
+    getRunwayEncryption(uid)
+      .then((encryption) => keepRecap(uid, encryption, figures, null))
+      .catch((error: unknown) =>
+        console.error('Today’s figures were not kept', error),
+      );
+  });
+
   useEffect(() => {
     if (!isReturn) return;
     const run = { isCurrent: true };
@@ -232,6 +263,13 @@ function RecapPass({
     const decide = () => {
       isDecided.current = true;
       const current = latest.current;
+      if (isTouched.current) {
+        // Nothing is marked or kept, so the next return looks again.
+        setRecapStatus('done');
+        current.onGiveUp();
+        return;
+      }
+      if (isReturn) keepFigures();
       const now = Date.now();
       const today = dayInZone(now, null);
       const day = toRecapDay(now, null);
@@ -271,21 +309,13 @@ function RecapPass({
     };
     const timer = window.setTimeout(decide, LET_OTHERS_OPEN_MS);
     return () => window.clearTimeout(timer);
-  }, [isFresh, input.isLoaded, openedOn, uid, toastedKey]);
+  }, [isFresh, isReturn, input.isLoaded, openedOn, uid, toastedKey]);
 
-  const canKeep = isFresh && input.isLoaded && !isScrambled && !isOffline;
+  // A return keeps them once it has decided, when it knows nobody was busy.
+  const canKeep = !isReturn && input.isLoaded && !isScrambled && !isOffline;
   useEffect(() => {
-    if (!canKeep || isKept.current) return;
-    isKept.current = true;
-    const { snapshot: figures, input: now } = latest.current;
-    const stored = now.snapshots.find((entry) => entry.on === figures.on);
-    if (stored && isSameFigures(stored, figures)) return;
-    getRunwayEncryption(uid)
-      .then((encryption) => keepRecap(uid, encryption, figures, null))
-      .catch((error: unknown) =>
-        console.error('Today’s figures were not kept', error),
-      );
-  }, [canKeep, uid]);
+    if (canKeep) keepFigures();
+  }, [canKeep]);
 
   const finish = () => {
     setIsClosed(true);
@@ -342,21 +372,30 @@ function RecapPass({
       door();
     });
 
+  const save = async (isOn: boolean) => {
+    const failed = isOn ? RECAP_WORDS.turnOnFailed : RECAP_WORDS.turnOffFailed;
+    try {
+      // A transaction only gives up after a long wait with no connection.
+      if (!navigator.onLine || isOffline) throw new Error(failed);
+      await setRecapOn(uid, await getRunwayEncryption(uid), isOn);
+      return true;
+    } catch (error) {
+      console.error('The recap setting did not save', error);
+      addToast({ title: failed, type: 'error' });
+      return false;
+    }
+  };
+
   const turnOff = async () => {
+    if (isTurningOff) return;
+    setIsTurningOff(true);
+    const isSaved = await save(false);
+    setIsTurningOff(false);
+    if (!isSaved) return;
+    // A row opened while this saved must not bring the recap back.
+    window.clearInterval(held.current.watch);
+    held.current.watch = 0;
     finish();
-    const save = async (isOn: boolean) => {
-      try {
-        await setRecapOn(uid, await getRunwayEncryption(uid), isOn);
-        return true;
-      } catch (error) {
-        addToast({
-          title: getErrorMessage(error, 'The setting did not save.'),
-          type: 'error',
-        });
-        return false;
-      }
-    };
-    if (!(await save(false))) return;
     addToast({
       title: RECAP_WORDS.turnedOff,
       type: 'success',
@@ -389,11 +428,12 @@ function RecapPass({
     });
 
   const isOpen = openedAt !== null && !isClosed;
+  const drawn = holdRecap(input, cards);
   const recap =
     openedAt === null
       ? null
       : buildRecap({
-          ...input,
+          ...drawn.input,
           isOn: true,
           seenOn: null,
           openedOn: null,
@@ -401,7 +441,7 @@ function RecapPass({
         });
   const lastKept = Math.max(
     0,
-    ...input.snapshots.map((entry) => entry.takenAt),
+    ...drawn.input.snapshots.map((entry) => entry.takenAt),
   );
 
   return (
@@ -409,7 +449,7 @@ function RecapPass({
       {isOpen && recap && (
         <RecapSheet
           recap={recap}
-          cards={cards}
+          cards={drawn.cards}
           greeting={RECAP_WORDS.greeting(toFirstName(user?.displayName))}
           date={formatDayTitle(dayInZone(openedAt, null))}
           asOf={
@@ -417,11 +457,14 @@ function RecapPass({
               ? RECAP_WORDS.asOf(toClock(lastKept, openedAt))
               : null
           }
-          sorted={cards.find((card) => card.kind === 'doneForYou') ?? null}
+          sorted={
+            drawn.cards.find((card) => card.kind === 'doneForYou') ?? null
+          }
           scrollTop={scrollTop}
           onScrolled={setScrollTop}
           onClose={finish}
           onTurnOff={() => void turnOff()}
+          isTurningOff={isTurningOff}
           onOpenCard={(card) => open(card.action)}
           onOpenNeed={open}
           onOpenHome={() => act(() => void showTab('home'))}

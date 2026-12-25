@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 
 import {
   buildRecap,
+  createRecapHold,
   buildSnapshot,
   keepSnapshots,
   toRecapDay,
@@ -107,6 +108,17 @@ assert.deepEqual(
   recap({ level: 'plan' }).numbers.map((entry) => entry.id),
   ['free', 'nextPay'],
 );
+
+// A pay that is today or tomorrow is said so.
+for (const [on, said] of [
+  [utc(12, 22), '$1,800.00 today'],
+  [utc(12, 23), '$1,800.00 tomorrow'],
+] as const) {
+  const pay = INPUT.figures.nextPay;
+  assert.ok(pay);
+  const figures = { ...INPUT.figures, nextPay: { ...pay, on } };
+  assert.equal(flat(recap({ figures }).numbers.at(-1)?.value ?? ''), said);
+}
 
 // One cause is one line.
 const spent = {
@@ -372,5 +384,17 @@ const linked = recap({
   ],
 });
 assert.deepEqual(linked.changed, []);
+
+// Records read again leave the last whole input on screen, and hiding reaches it at once.
+const hold = createRecapHold<string>();
+const partial: RecapInput = { ...INPUT, isLoaded: false, snapshots: [] };
+assert.equal(hold(partial, 'none').input, partial);
+assert.equal(hold(INPUT, 'whole').input, INPUT);
+const held = hold({ ...partial, areAmountsHidden: true }, 'none');
+assert.equal(held.cards, 'whole');
+assert.equal(held.input.snapshots, INPUT.snapshots);
+assert.equal(held.input.areAmountsHidden, true);
+const next: RecapInput = { ...INPUT, cards: [] };
+assert.equal(hold(next, 'new').input, next);
 
 console.log('runway recap checks passed');

@@ -103,6 +103,7 @@ interface RecapSheetProps {
   onScrolled: (scrollTop: number) => void;
   onClose: () => void;
   onTurnOff: () => void;
+  isTurningOff: boolean;
   onOpenCard: (card: HomeCard) => void;
   onOpenHome: () => void;
   onOpenNeed: (action: HomeCardAction) => void;
@@ -120,6 +121,7 @@ function RecapSheet({
   onScrolled,
   onClose,
   onTurnOff,
+  isTurningOff,
   onOpenCard,
   onOpenHome,
   onOpenNeed,
@@ -281,7 +283,7 @@ function RecapSheet({
             className='text-muted-foreground! h-10 w-full text-xs font-normal'
             onClick={onTurnOff}
           >
-            {RECAP_WORDS.turnOff}
+            {isTurningOff ? RECAP_WORDS.turningOff : RECAP_WORDS.turnOff}
           </Button>
         </div>
       </div>

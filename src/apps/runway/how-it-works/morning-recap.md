@@ -4,7 +4,7 @@ A sheet that opens by itself in the morning with what needs you, your numbers an
 
 ## When it looks
 
-When Runway loads, and when you come back to it on a new day, once it has heard from the server (offline, it waits for the next time). A morning runs from 4 am to noon. It never opens while you are sitting on a screen.
+When Runway loads, and when you come back to it on a new day, once it has heard from the server (offline, it waits for the next time). If you've already tapped or typed by then, it waits too. A morning runs from 4 am to noon. It never opens while you are sitting on a screen.
 
 ## What keeps it away
 

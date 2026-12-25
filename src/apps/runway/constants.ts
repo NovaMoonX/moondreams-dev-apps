@@ -8186,6 +8186,11 @@ export const RECAP_WORDS = {
   sinceYesterday: 'Since yesterday',
   start: 'Start the day',
   turnOff: 'Turn off morning recaps',
+  turningOff: 'Turning off…',
+  turnOffFailed:
+    'Morning recaps couldn’t be turned off, so they’re still on. Check your connection and try again.',
+  turnOnFailed:
+    'Morning recaps couldn’t be turned back on, so they’re still off. Check your connection and try again.',
   turnedOff: 'Morning recaps are off. Turn them on again in Settings.',
   settingsLine: 'One screen on your first open before noon',
   asOf: (time: string) => `As of ${time}`,

@@ -1,4 +1,8 @@
-import { formatDateOrdinalUTC, formatList } from '@/utils/formatUtils';
+import {
+  formatDateOrdinalUTC,
+  formatList,
+  formatRelativeDayUTC,
+} from '@/utils/formatUtils';
 import { formatCents } from '@/utils/moneyUtils';
 import { NEEDS_LOOK_WORDS, RECAP_WORDS } from '@apps/runway/constants';
 import { DAY_MS, dayInZone } from '@apps/runway/engine/dates';
@@ -224,7 +228,12 @@ const listNumbers = (
       pay.lowCents === pay.highCents
         ? money(pay.highCents)
         : `${money(pay.lowCents)} to ${money(pay.highCents)}`;
-    return `${isHidden ? MASK : amount} on ${formatDateOrdinalUTC(pay.on)}`;
+    const day = formatRelativeDayUTC(
+      pay.on,
+      dayInZone(input.now, input.timeZone),
+      (on) => `on ${formatDateOrdinalUTC(on)}`,
+    );
+    return `${isHidden ? MASK : amount} ${day}`;
   };
   return [
     figure('free', 'Free to Spend', figures.freeCents, before?.freeCents),
@@ -284,6 +293,23 @@ const toNeeds = (input: RecapInput): RecapCard[] => {
     },
   ];
 };
+
+// While records are read again the input is partial, so the last whole one is drawn; hiding still applies to it.
+export function createRecapHold<C>() {
+  type Live = Omit<RecapInput, 'openedOn'>;
+  const kept: { last: { input: Live; cards: C } | null } = { last: null };
+  return (input: Live, cards: C) => {
+    if (input.isLoaded || kept.last === null) {
+      if (input.isLoaded) kept.last = { input, cards };
+      return { input, cards };
+    }
+    const { areAmountsHidden, maxNeeds } = input;
+    return {
+      input: { ...kept.last.input, areAmountsHidden, maxNeeds },
+      cards: kept.last.cards,
+    };
+  };
+}
 
 export function buildRecap(input: RecapInput): Recap {
   const today = dayInZone(input.now, input.timeZone);
