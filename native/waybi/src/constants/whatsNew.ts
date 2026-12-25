@@ -16,7 +16,8 @@ export type NewsIcon =
   | 'people'
   | 'pin'
   | 'place'
-  | 'sparkles';
+  | 'sparkles'
+  | 'update';
 export type WhatsNewEntry = Entry<NewsIcon>;
 export type WhatsNewRelease = Release<NewsIcon>;
 
@@ -28,19 +29,16 @@ export const WHATS_NEW: WhatsNewRelease[] = [
     whoSeesYou: 'Nothing new is shared about you in this update.',
     entries: [
       {
-        emoji: '🏷️',
-        icon: 'eye',
-        title: 'What each circle sees',
-        description:
-          'The circle button on the map shows what that circle sees of you, like Live or On a break. So does each circle in its list.',
-        open: { label: 'See your circles', href: '/circles' },
-      },
-      {
         emoji: '📍',
         icon: 'pin',
         title: 'Find yourself',
-        description:
-          "Your pin stays on top of everyone else's, and you're at the bottom of the people list. Tap yourself to go to your spot.",
+        description: "You're at the bottom of the people list on the map. Tap yourself to go to your spot.",
+      },
+      {
+        emoji: '⬆️',
+        icon: 'update',
+        title: 'Update in one tap',
+        description: 'When Waybi needs an update, Update Waybi opens Google Play or TestFlight so you can get it.',
       },
       {
         emoji: '🌙',
@@ -68,6 +66,7 @@ export const WHATS_NEW: WhatsNewRelease[] = [
         title: 'A break from one circle',
         description:
           "Take a break from one circle for 1 hour, till morning or till you're back. Your other circles still see you as usual.",
+        open: { label: 'See your circles', href: '/circles' },
       },
       {
         emoji: '🏡',

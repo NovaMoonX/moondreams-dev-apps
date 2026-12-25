@@ -29,7 +29,7 @@ function framedAt(moments) {
 const cases = [
   ["with What's new up, pins are framed clear of the card and the row above it", () => {
     // OnePlus 12 at larger text, and the folded Fold 8: the map's height, the top controls and the card there.
-    for (const [area, top, card] of [[637, 87, 72], [621, 72, 66]]) {
+    for (const [area, top, card] of [[637, 64, 72], [621, 64, 66]]) {
       const bottomCovered = area * 0.52 + RIDE + card + 6;
       assert.ok(cardFitsOnMap({ areaHeight: area, topCovered: top, bottomCovered }), `no room for the card on ${area}`);
       const frame = framePadding({ areaHeight: area, topCovered: top, bottomCovered, withCard: true });

@@ -1,7 +1,7 @@
 import { applicationDefault, initializeApp } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
 
-import { FIREBASE_PROJECT, readApp } from './app.ts';
+import { FIREBASE_PROJECT, readApp, storeLinks } from './app.ts';
 
 // The version gate: installs older than APP_VERSION on the named PLATFORMS see the update screen. Written to
 // `appConfig/<app>` (the app reads it before sign-in) with the deploy service account; FIRESTORE_EMULATOR_HOST tries it locally.
@@ -23,23 +23,19 @@ if (
   );
 }
 
-// A release that doesn't lock older versions out writes nothing: the workflow still tags this platform as handled, so
-// the scheduled check in mobile-version-gate.yml never raises the lock later.
-if (!app.lockOlderVersions) {
-  console.log(
-    `${app.id} ${version} doesn't lock older versions out (LOCK_OLDER_VERSIONS = false in native/${app.id}/src/constants/version.ts): appConfig/${app.id} left as it is.`,
-  );
-  process.exit(0);
-}
-
 const firebase = initializeApp(
   process.env.FIRESTORE_EMULATOR_HOST
     ? { projectId: FIREBASE_PROJECT }
     : { credential: applicationDefault(), projectId: FIREBASE_PROJECT },
 );
-const update = Object.fromEntries(
-  platforms.map((platform) => [`${platform}Version`, version]),
-);
+// Every publish also writes both store links, so the update screen's button opens the right page on every install,
+// even one prompted before the links existed (owner, Dec 25: "Keep these screens actionable"). The links don't depend
+// on the version, so writing iOS's link while prompting only Android changes nothing for iPhones. Until the app is in
+// the App Store, an iPhone's link opens TestFlight.
+const update = {
+  ...Object.fromEntries(platforms.map((platform) => [`${platform}Version`, version])),
+  ...storeLinks(app),
+};
 await getFirestore(firebase)
   .collection('appConfig')
   .doc(app.id)

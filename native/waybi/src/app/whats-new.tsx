@@ -1,6 +1,7 @@
 import { Button, Screen } from '@moondreams/native-ui';
 import { type Href, router } from 'expo-router';
 import {
+  CircleArrowUp,
   Coffee,
   Eye,
   House,
@@ -35,6 +36,7 @@ const ICONS: Record<NewsIcon, LucideIcon> = {
   pin: MapPin,
   place: House,
   sparkles: Sparkles,
+  update: CircleArrowUp,
 };
 
 /** "Dec 25", read as the day itself, so no time zone moves it. */

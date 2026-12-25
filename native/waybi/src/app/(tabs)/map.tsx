@@ -9,7 +9,7 @@ import {
   type StyleSpecification,
   ViewAnnotation,
 } from '@maplibre/maplibre-react-native';
-import { Button, Screen, Sheet, useToast } from '@moondreams/native-ui';
+import { Button, cn, Screen, Sheet, useToast } from '@moondreams/native-ui';
 import { router, useFocusEffect, useIsFocused, useNavigation } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, BackHandler, Image, Linking, Platform, Pressable, StyleSheet, Text, useColorScheme, View } from 'react-native';
@@ -27,11 +27,9 @@ import { useCSSVariable } from 'uniwind';
 import { useAccountCheckSettled } from '@/account/useAccountGone';
 import { useAuth } from '@/auth/AuthProvider';
 import { PersonAvatar, PersonRow, UNNAMED } from '@/components/PersonRow';
-import { memberChangesAt, memberShows } from '@/data/breakTimes';
+import { memberShows } from '@/data/breakTimes';
 import { memberName } from '@/data/circles';
 import { type Freshness, nextChangeAtMs, type Pace, personFreshness, readPace, spotTimeMs } from '@/data/freshness';
-import { useNoSignal } from '@/data/connection';
-import { watchMyLivePause } from '@/data/liveRecord';
 import { watchPatiently } from '@/data/patientWatch';
 import { useCirclePhotos, useMyPhoto } from '@/data/photos';
 import {
@@ -45,10 +43,8 @@ import { type LiveSpot, watchLiveSpot, watchServerTimeOffset } from '@/data/spot
 import { useShowError } from '@/debug/DebugDetails';
 import { formatDistance } from '@/lib/units';
 import { useUnits } from '@/lib/useUnits';
-import { liveDetail, type LivePause, pinLook, readLiveDot, readsFor } from '@/live/liveDot';
-import { ownPinKey } from '@/map/ownPin';
+import { liveDetail, pinLook, readLiveDot, readsFor } from '@/live/liveDot';
 import { slowedExplainer, viewerPausedLine } from '@/live/liveCopy';
-import { CircleButton, CirclePicker } from '@/map/CircleSwitcher';
 import { cameraFrame, cardFitsOnMap, FRAME_START, framePadding, type FrameSpot, nextFrameStep } from '@/map/frame';
 import { LiveDotPin } from '@/map/LiveDotPin';
 import { OpenInMapsSheet } from '@/map/OpenInMapsSheet';
@@ -90,8 +86,7 @@ const BREAK_GRACE_MS = 5000;
 const RIDE_HEIGHT = 56;
 /** The part of RIDE_HEIGHT that is the gap under them (Center on me is 44). */
 const RIDE_GAP = 12;
-/** Where the top controls end, with a little room, until they are laid out (they grow with larger text). */
-const TOP_CONTROLS_BOTTOM = 12 + 52 + 8;
+const TOP_CONTROLS_BOTTOM = 12 + 44 + 8;
 const TOP_SNAP = SNAPS.length - 1;
 /** The What's new card's height until it is laid out, its gap above the sheet, and the row's gap above it. */
 const NEWS_HEIGHT = 66;
@@ -346,28 +341,6 @@ function useCircles(uid: string | null, inFront: boolean): Circles {
   return { loaded: ids !== null && list.length === ids.length, failed, list, retry };
 }
 
-/**
- * Why this phone's own Live isn't at full pace, read only while one of the circles gets Live: the same value those
- * circles read, so the badge can't say more than they see. Undefined until it is read.
- */
-function useMyLivePause(uid: string | null, wanted: boolean): LivePause | null | undefined {
-  const showError = useShowError();
-  const [read, setRead] = useState<{ uid: string; pause: LivePause | null } | null>(null);
-  useEffect(() => {
-    if (uid === null || !wanted) return;
-    const stop = watchPatiently<LivePause | null>(
-      (onValue, onError) => watchMyLivePause(uid, onValue, onError),
-      (pause) => setRead({ uid, pause }),
-      (error) => showError("Couldn't check whether your Live is slowed.", error),
-    );
-    return () => {
-      stop();
-      setRead(null);
-    };
-  }, [uid, wanted, showError]);
-  return read !== null && read.uid === uid ? read.pause : undefined;
-}
-
 type SpotRead = { spot: LiveSpot | null; failed: boolean };
 
 /**
@@ -437,6 +410,11 @@ type Person = {
 const pinLabel = ({ name, freshness, slowed, liveLine }: Person) =>
   [name ?? UNNAMED, freshness === 'live' ? 'Live' : null, slowed ? liveLine : null].filter(Boolean).join(', ');
 
+const ChevronDown = ({ color }: { color: string }) => (
+  <Svg width={16} height={16} viewBox='0 0 24 24' fill='none' stroke={color} strokeWidth={2.5} strokeLinecap='round' strokeLinejoin='round'>
+    <Path d='M6 9l6 6 6-6' />
+  </Svg>
+);
 const AddPersonIcon = ({ color }: { color: string }) => (
   <Svg width={22} height={22} viewBox='0 0 24 24' fill='none' stroke={color} strokeWidth={2} strokeLinecap='round'>
     <Circle cx={10} cy={8} r={4} />
@@ -507,12 +485,6 @@ export default function MapHome() {
   // Photos of the people in the circle on show; anyone without one keeps their initial.
   const photos = useCirclePhotos(circle?.cid ?? null);
   const circleName = circle?.meta?.name ?? 'Your circle';
-  // The signed-in person's own record in each circle, for the badge that says what each one sees of them.
-  const switcherCircles = circles.list.map(({ cid, meta, members }) => ({ cid, name: meta?.name ?? 'Your circle', members }));
-  const myRecords = circles.list.flatMap(({ members }) => members.filter((member) => member.uid === uid));
-  const myPause = useMyLivePause(uid, inFront && myRecords.some((me) => readsFor(memberShows(me, serverNow)).live));
-  const noSignal = useNoSignal(inFront);
-  const shownCircle = switcherCircles.find(({ cid }) => cid === circle?.cid) ?? null;
 
   const others = useMemo(
     () => (circle?.members ?? []).filter((member) => member.uid !== uid).sort((a, b) => a.joinedAt - b.joinedAt),
@@ -648,8 +620,6 @@ export default function MapHome() {
     ...others.flatMap(({ breakUntil }) =>
       breakUntil === null ? [] : [breakUntil, breakUntil + BREAK_GRACE_MS].filter((at) => at > serverNow),
     ),
-    // Your own break or Go Live ending, in any circle, changes its badge.
-    ...myRecords.flatMap((me) => memberChangesAt(me, serverNow) ?? []),
   );
   useRedrawAfter(Number.isFinite(nextChange) ? nextChange - serverNow : null, inFront, nowMs, refreshNow);
 
@@ -675,7 +645,6 @@ export default function MapHome() {
   const sheet = useRef<BottomSheet>(null);
   const [sheetIndex, setSheetIndex] = useState(1);
   const [areaHeight, setAreaHeight] = useState(0);
-  const [controlsBottom, setControlsBottom] = useState(TOP_CONTROLS_BOTTOM);
   // What's new, one small card just above the list, only in a circle: with no circle the list asks them to start one.
   const newsShown = useNewsCard(inFront && circle !== null && sheetIndex < TOP_SNAP);
   const newsWaiting = circle === null ? null : newsShown;
@@ -686,12 +655,12 @@ export default function MapHome() {
     newsWaiting !== null &&
     cardFitsOnMap({
       areaHeight,
-      topCovered: controlsBottom,
+      topCovered: TOP_CONTROLS_BOTTOM,
       bottomCovered: areaHeight * SNAPS[1] + RIDE_HEIGHT + newsRoom,
     });
   /** The credit and Center on me move up by this much while the card is under them. */
   const rideLift = newsOnMap ? newsRoom : 0;
-  const creditFadeStart = controlsBottom + RIDE_HEIGHT + rideLift;
+  const creditFadeStart = TOP_CONTROLS_BOTTOM + RIDE_HEIGHT + rideLift;
   const position = useSharedValue(0);
   const sheetAt = useSharedValue(1);
   const ridesOnSheet = useAnimatedStyle(() => ({
@@ -718,11 +687,11 @@ export default function MapHome() {
     (index: number) =>
       framePadding({
         areaHeight,
-        topCovered: controlsBottom,
+        topCovered: TOP_CONTROLS_BOTTOM,
         bottomCovered: areaHeight * SNAPS[Math.min(Math.max(index, 0), TOP_SNAP)] + RIDE_HEIGHT + rideLift,
         withCard: rideLift > 0,
       }),
-    [areaHeight, controlsBottom, rideLift],
+    [areaHeight, rideLift],
   );
 
   // Each circle is framed around everyone on show once its first spots are in, and again only if a slow spot adds
@@ -899,11 +868,7 @@ export default function MapHome() {
               );
             })}
             {mySpot ? (
-              <ViewAnnotation
-                key={ownPinKey(pinsKey, pinned.map((person) => `${person.member.uid}:${pinLook(person)}`))}
-                id='me'
-                lngLat={[mySpot.lon, mySpot.lat]}
-              >
+              <ViewAnnotation key={`me${pinsKey}`} id='me' lngLat={[mySpot.lon, mySpot.lat]}>
                 <View
                   accessibilityLabel='You'
                   className='bg-dusk border-popover h-9 w-9 items-center justify-center overflow-hidden rounded-full border-[3px]'
@@ -934,24 +899,23 @@ export default function MapHome() {
           </Text>
         ) : null}
 
-        {shownCircle ? (
-          <View
-            className='absolute left-4 right-4 top-3 flex-row items-start justify-between gap-2'
-            pointerEvents='box-none'
-            onLayout={(event) => {
-              const { y, height } = event.nativeEvent.layout;
-              setControlsBottom(Math.round(y + height + 8));
-            }}
-          >
-            <CircleButton
-              uid={uid ?? ''}
-              circle={shownCircle}
-              nowMs={serverNow}
-              pause={myPause}
-              noSignal={noSignal}
-              chevron={muted}
+        {hasCircle ? (
+          <View className='absolute left-4 right-4 top-3 flex-row items-center justify-between'>
+            <Pressable
+              testID='circle-switcher'
+              accessibilityRole='button'
+              accessibilityLabel={`${circleName}, switch circle`}
               onPress={() => setPicking(true)}
-            />
+              className='bg-popover border-border h-11 flex-row items-center gap-2 rounded-full border pl-2 pr-4'
+            >
+              <View className='bg-dusk h-[30px] w-[30px] items-center justify-center rounded-full'>
+                <Pip size={24} />
+              </View>
+              <Text numberOfLines={1} className='font-sans-extrabold text-foreground max-w-[220px] text-base'>
+                {circleName}
+              </Text>
+              <ChevronDown color={muted} />
+            </Pressable>
             <Pressable
               accessibilityRole='button'
               accessibilityLabel='Add someone'
@@ -959,7 +923,7 @@ export default function MapHome() {
                 // The circle's own page has its invite link and code.
                 if (circle) router.push({ pathname: '/circles/[cid]', params: { cid: circle.cid } });
               }}
-              className='bg-popover border-border h-11 w-11 shrink-0 items-center justify-center rounded-full border'
+              className='bg-popover border-border h-11 w-11 items-center justify-center rounded-full border'
             >
               <AddPersonIcon color={ink} />
             </Pressable>
@@ -1105,20 +1069,33 @@ export default function MapHome() {
         </BottomSheet>
       </View>
 
-      <CirclePicker
-        uid={uid ?? ''}
-        circles={switcherCircles}
-        selectedCid={circle?.cid ?? null}
-        nowMs={serverNow}
-        pause={myPause}
-        noSignal={noSignal}
-        isOpen={picking}
-        onClose={() => setPicking(false)}
-        onPick={(cid) => {
-          setPickedCid(cid);
-          setPicking(false);
-        }}
-      />
+      <Sheet isOpen={picking} onClose={() => setPicking(false)} title='Your circles'>
+        <View className='pb-2'>
+          {circles.list.map((item) => {
+            const count = item.members.filter((member) => member.uid !== uid).length;
+            const selected = item.cid === circle?.cid;
+            return (
+              <Pressable
+                key={item.cid}
+                accessibilityRole='button'
+                accessibilityState={{ selected }}
+                onPress={() => {
+                  setPickedCid(item.cid);
+                  setPicking(false);
+                }}
+                className={cn('h-14 flex-row items-center justify-between rounded-2xl px-4', selected && 'bg-secondary')}
+              >
+                <Text numberOfLines={1} className='font-sans-extrabold text-foreground flex-1 text-base'>
+                  {item.meta?.name ?? 'Your circle'}
+                </Text>
+                <Text className='font-sans text-muted-foreground text-sm'>
+                  {`${count} ${count === 1 ? 'person' : 'people'}`}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      </Sheet>
 
       <OpenInMapsSheet
         person={mapsPerson}

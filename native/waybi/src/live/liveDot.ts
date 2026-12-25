@@ -46,15 +46,12 @@ export type LiveRecord = {
 
 const PAUSES: readonly LivePause[] = ['battery', 'saver', 'closed', 'locationOff'];
 
-/** A Live record's `paused` value, or null when it has none (or one this version doesn't know). */
-export const readPause = (value: unknown): LivePause | null => PAUSES.find((reason) => reason === value) ?? null;
-
 /** A `waybi/stream/{uid}` value, or null when it is missing or holds neither a spot nor a pause. */
 export function readLiveRecord(value: unknown): LiveRecord | null {
   if (typeof value !== 'object' || value === null) return null;
   const { lat, lon, accuracyM, atMs, updatedAt, moving, speedMps, paused } = value as Record<string, unknown>;
   const hasSpot = typeof lat === 'number' && typeof lon === 'number' && typeof atMs === 'number';
-  const pause = readPause(paused);
+  const pause = PAUSES.find((reason) => reason === paused) ?? null;
   if (!hasSpot && pause === null) return null;
   return {
     spot: hasSpot
