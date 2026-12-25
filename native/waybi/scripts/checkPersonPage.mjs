@@ -4,7 +4,10 @@ import assert from 'node:assert/strict';
 
 import { directionsFrom } from '../src/lib/directions.ts';
 import { openInMapsAction } from '../src/map/openInMaps.ts';
-import { directionsButton, howClose } from '../src/person/personSummary.ts';
+import { detailLine } from '../src/person/personLine.ts';
+import { closeFact, directionsButton, exactLine, howClose, updatedFact } from '../src/person/personSummary.ts';
+import { BREAK_TILL_BACK, breakIsOpenEnded } from '../src/data/breakTimes.ts';
+import { formatDistance } from '../src/lib/units.ts';
 
 let passed = 0;
 let failed = 0;
@@ -55,6 +58,7 @@ check("the person's name never reaches the map app", () => {
 
 check("the line under Directions is Open in maps' own and always says how old the spot is", () => {
   assert.equal(directionsButton('Kai'), 'Directions to Kai');
+  assert.equal(directionsButton(null), 'Directions');
   assert.equal(directionsTo(input()).subtitle, openInMapsAction(input()).subtitle);
   assert.match(directionsTo(input({ freshness: 'gettingOld', ageText: '2 hours ago' })).subtitle, /2 hours ago/);
   assert.match(
@@ -81,6 +85,75 @@ check('How close rounds up to a step and never claims more than the phone knows'
   assert.equal(howClose(null), null);
   assert.equal(howClose(Number.NaN), null);
   assert.equal(howClose(-1), null);
+});
+
+check('an old spot says Last seen, and Live shows only while Live does', () => {
+  assert.deepEqual(updatedFact('recent', '2 min ago'), { label: 'Updated', value: '2 min ago' });
+  assert.deepEqual(updatedFact('live', 'Just now'), { label: 'Updated', value: 'Live' });
+  assert.deepEqual(updatedFact('gettingOld', '1 hr ago'), { label: 'Last seen', value: '1 hr ago' });
+  assert.deepEqual(updatedFact('lastKnown', '2 days ago'), { label: 'Last seen', value: '2 days ago' });
+  assert.equal(updatedFact('break', '2 min ago'), null);
+  assert.equal(updatedFact('none', ''), null);
+});
+
+const miles = (m) => formatDistance(m, 'imperial');
+const close = (extra) => closeFact({ meters: 5150, accuracyM: 12, freshness: 'recent', mine: 'still', ...extra }, miles);
+
+check('How close is the distance to them, and an old spot never says they are that close', () => {
+  assert.deepEqual(close({}), { label: 'How close', value: '3.2 mi away' });
+  assert.deepEqual(close({ meters: 100 }), { label: 'How close', value: '350 ft away' });
+  assert.deepEqual(close({ meters: 5 }), { label: 'How close', value: 'Right by you' });
+  assert.deepEqual(close({ meters: 90, accuracyM: 95 }), { label: 'How close', value: 'Right by you' });
+  assert.deepEqual(close({ freshness: 'lastKnown' }), { label: 'That spot is', value: '3.2 mi away' });
+  assert.equal(close({ meters: null }), null);
+  assert.equal(close({ freshness: 'break' }), null);
+  assert.deepEqual(
+    closeFact({ meters: 5150, accuracyM: 12, freshness: 'recent', mine: 'still' }, (m) => formatDistance(m, 'metric')),
+    { label: 'How close', value: '5.2 km away' },
+  );
+});
+
+check('a rough spot never reads as right by you', () => {
+  assert.deepEqual(close({ meters: 1700, accuracyM: 1800 }), { label: 'How close', value: 'About 1.1 mi away' });
+  assert.deepEqual(close({ meters: 90, accuracyM: 900 }), { label: 'How close', value: 'About 300 ft away' });
+});
+
+check('while you move, the distance says it counts from your last spot', () => {
+  assert.deepEqual(close({ mine: 'moving' }), { label: 'From your last spot', value: 'About 3.2 mi away' });
+  assert.deepEqual(close({ mine: 'moving', meters: 5 }), { label: 'From your last spot', value: 'About 20 ft away' });
+  assert.deepEqual(close({ mine: 'moving', freshness: 'lastKnown' }), { label: 'That spot is', value: 'About 3.2 mi away' });
+});
+
+check('how exact the spot is has a line of its own', () => {
+  assert.equal(exactLine(12), 'Most likely within 50 ft of this spot.');
+  assert.equal(exactLine(12, 'metric'), 'Most likely within 20 meters of this spot.');
+  assert.equal(exactLine(null), null);
+});
+
+const status = (extra) => ({
+  level: 'live',
+  freshness: 'recent',
+  spotMs: 1,
+  breakUntil: null,
+  loading: false,
+  failed: false,
+  ...extra,
+});
+const line = (extra) => detailLine(status(extra), { clock: () => '3:45 PM', openEnded: breakIsOpenEnded });
+
+check("a break with no end gives no date (it read 'until Sep 12'), and one with an end says when", () => {
+  assert.equal(line({ freshness: 'break', breakUntil: BREAK_TILL_BACK }), 'Taking a break');
+  assert.equal(line({ freshness: 'break', breakUntil: 5 }), 'Taking a break until 3:45 PM');
+});
+
+check('the line under a name says where they are, or why it can\'t', () => {
+  assert.equal(line({ whereLine: 'At Home' }), 'At Home');
+  assert.equal(line({ whereLine: 'At Home', liveLine: 'Live slowed: their battery is low' }), 'Live slowed: their battery is low');
+  assert.equal(line({ level: 'places' }), 'You hear when they come and go');
+  assert.equal(line({ level: 'nothing' }), "You don't see where they are");
+  assert.equal(line({ spotMs: null }), 'Nothing from their phone yet');
+  assert.equal(line({ spotMs: null, loading: true }), 'Finding their spot…');
+  assert.equal(line({ spotMs: null, failed: true }), "Couldn't load their spot");
 });
 
 console.log(`Person page checks: ${passed}/${passed + failed} passed`);

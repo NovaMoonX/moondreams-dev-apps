@@ -1,0 +1,93 @@
+# A person's page (#1602), in the map's own sheet: a tap on someone in the list opens it in the list's place, with the
+# map above on their spot. Kai on Live (fresh, how close, Directions), Kai last seen 50 minutes ago (That spot is, never
+# How close), Mom on a break (no spot, no Directions), and Back to the list. Directions leaves Waybi, so it isn't tapped.
+# The page ends open on Kai for the theme switch.
+appId: dev.moondreams.waybi
+---
+- runFlow: lib/start.yaml
+- extendedWaitUntil:
+    visible:
+      id: map-screen
+    timeout: 30000
+- extendedWaitUntil:
+    visible:
+      id: person-row-seed-kai
+    timeout: 20000
+- extendedWaitUntil:
+    notVisible: Finding where they are.*
+    timeout: 15000
+
+# Kai, on Live.
+- tapOn:
+    id: person-row-seed-kai
+- extendedWaitUntil:
+    visible:
+      id: person-page
+    timeout: 10000
+- runScript:
+    file: lib/30-live.js
+    env:
+      STEP: '1'
+- extendedWaitUntil:
+    visible: Directions to Kai
+    timeout: 15000
+- assertVisible: How close.*
+- assertVisible: Updated.*
+- assertVisible: Most likely within .* of this spot\.
+- assertNotVisible:
+    id: people-sheet-header
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 01-kai-live
+
+# Back closes the page and stays on the map, with the list back in its place.
+- back
+- extendedWaitUntil:
+    visible:
+      id: people-sheet-header
+    timeout: 5000
+- assertVisible:
+    id: tab-map
+
+# Mom, on a break: when it ends, and nothing about where they are.
+- tapOn:
+    id: person-row-seed-mom
+- extendedWaitUntil:
+    visible:
+      id: person-page-line
+      text: Taking a break until .*
+    timeout: 10000
+- assertNotVisible:
+    id: person-directions
+- assertNotVisible: How close.*
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 02-mom-on-a-break
+- tapOn:
+    id: back
+- extendedWaitUntil:
+    visible:
+      id: people-sheet-header
+    timeout: 5000
+
+# Kai again, now On the map with a phone that went quiet 50 minutes ago, seen while the page is open.
+- tapOn:
+    id: person-row-seed-kai
+- extendedWaitUntil:
+    visible:
+      id: person-page
+    timeout: 10000
+- runScript:
+    file: lib/last-seen.js
+    env:
+      AGE_MIN: '50'
+      ACCURACY: '20'
+- extendedWaitUntil:
+    visible: Last seen, 50 min ago
+    timeout: 20000
+- assertVisible: That spot is.*
+- assertNotVisible: How close.*
+- assertVisible: Directions to Kai
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 03-kai-last-seen
