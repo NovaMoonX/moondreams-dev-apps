@@ -8198,7 +8198,6 @@ export const RECAP_WORDS = {
   greeting: (name: string | null) =>
     name === null ? 'Good morning' : `Good morning, ${name}`,
   needsYou: 'Needs you',
-  changed: 'What changed',
   numbers: 'Your numbers',
   sinceYesterday: 'Since yesterday',
   start: 'Start the day',

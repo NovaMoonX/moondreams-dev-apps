@@ -1,4 +1,7 @@
-import { ChevronRight, TriangleAlert } from 'lucide-react';
+import { useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
+
+import { ChevronDown, ChevronRight, TriangleAlert } from 'lucide-react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
@@ -99,6 +102,8 @@ interface RecapSheetProps {
   date: string;
   asOf: string | null;
   sorted: HomeCard | null;
+  isExpanded: boolean;
+  onExpand: () => void;
   scrollTop: number;
   onScrolled: (scrollTop: number) => void;
   onClose: () => void;
@@ -117,6 +122,8 @@ function RecapSheet({
   date,
   asOf,
   sorted,
+  isExpanded,
+  onExpand,
   scrollTop,
   onScrolled,
   onClose,
@@ -139,9 +146,23 @@ function RecapSheet({
       onOpen={() => onOpenNumber(hero.id)}
     />
   );
-  const restore = (element: HTMLDivElement | null) => {
+  // One identity for the sheet's life, so a later render never pulls the scroll back.
+  const [restore] = useState(() => (element: HTMLDivElement | null) => {
     const scroller = findScroller(element);
     if (scroller) scroller.scrollTop = scrollTop;
+  });
+  const listRef = useRef<HTMLUListElement>(null);
+  const more = isExpanded ? null : recap.more;
+  const rows = [
+    ...recap.needsYou,
+    ...(isExpanded ? (recap.more?.rows ?? []) : []),
+  ];
+  const expand = () => {
+    flushSync(onExpand);
+    listRef.current
+      ?.querySelectorAll<HTMLButtonElement>('li > button')
+      .item(recap.needsYou.length)
+      ?.focus();
   };
 
   return (
@@ -161,14 +182,16 @@ function RecapSheet({
         <p className='text-muted-foreground -mt-3 text-sm'>
           {asOf === null ? date : `${date} · ${asOf}`}
         </p>
-        {recap.since && <p className='text-sm font-medium'>{recap.since}</p>}
         {recap.quiet && <p className='text-pretty'>{recap.quiet}</p>}
         {isShort && heroTile}
         {recap.needsYou.length > 0 && (
           <section className='space-y-1'>
             <SectionDivider label={recap.headline} />
-            <ul className='border-border divide-border divide-y overflow-hidden rounded-2xl border'>
-              {recap.needsYou.map((need) => {
+            <ul
+              ref={listRef}
+              className='border-border divide-border divide-y overflow-hidden rounded-2xl border'
+            >
+              {rows.map((need) => {
                 const card = cards.find((entry) => entry.id === need.id);
                 const Icon = card ? HOME_CARD_ICONS[card.icon] : TriangleAlert;
                 return (
@@ -208,16 +231,16 @@ function RecapSheet({
                   </li>
                 );
               })}
-              {recap.more && (
+              {more && (
                 <li>
                   <Button
                     type='button'
                     variant='tertiary'
                     className='text-foreground! h-auto min-h-11 w-full justify-between rounded-none px-3 py-1 text-sm font-normal'
-                    onClick={onOpenHome}
+                    onClick={expand}
                   >
-                    {recap.more.label}
-                    <ChevronRight
+                    {more.label}
+                    <ChevronDown
                       className='text-muted-foreground size-4 shrink-0'
                       aria-hidden='true'
                     />
@@ -251,9 +274,7 @@ function RecapSheet({
           <section className='space-y-1'>
             {recap.changed.length > 0 && (
               <SectionDivider
-                label={
-                  recap.since ? RECAP_WORDS.changed : RECAP_WORDS.sinceYesterday
-                }
+                label={recap.since ?? RECAP_WORDS.sinceYesterday}
               />
             )}
             <ul className='space-y-1 text-xs leading-4'>

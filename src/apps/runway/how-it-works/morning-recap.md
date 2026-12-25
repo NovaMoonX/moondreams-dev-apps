@@ -20,9 +20,9 @@ In this order:
 
 ## What it lists
 
-- **Needs you:** up to four of Home's cards (two or three on a short screen) and a "more" row that opens Home. If no card asks for anything but a bill or cost is still late, or something is short, each is named instead.
+- **Needs you:** up to four of Home's cards (two or three on a short screen) and a "more" row that shows the rest there. If no card asks for anything but a bill or cost is still late, or something is short, each is named instead.
 - **Your numbers:** Free to Spend, All your money (Track and Link) and the next pay.
-- **Since yesterday:** what changed, one thing a line. Away more than a day, it says "Since" the day it compares with; when that is further back than what is loaded, purchases and paid bills are left out rather than counted short. Only purchases dated around then or later count, so linking a bank does not list its history.
+- **Since yesterday:** what changed, one thing a line. Away more than a day, its heading says "Since" the day it compares with; when that is further back than what is loaded, purchases and paid bills are left out rather than counted short. Only purchases dated around then or later count, so linking a bank does not list its history.
 
 With amounts hidden it shows no figures. What is due or late keeps its name and date; a shortfall says only that something needs a look.
 
