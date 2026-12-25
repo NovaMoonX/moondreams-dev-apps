@@ -62,6 +62,14 @@ class WaybiTrackingModule : Module() {
             TrackingController.saveFirebaseSettings(emulatorHost, emulatorPort, debugAppCheck)
         }
 
+        // #1605: the places to watch for arriving and leaving, as JSON from src/places/watchList.ts, and the visits kept.
+        Function("setWatchedPlaces") { placesJson: String -> GeofenceController.setPlaces(context, placesJson) }
+
+        Function("getVisits") { limit: Int ->
+            GeofenceController.init(context)
+            GeofenceController.visits(limit.coerceIn(1, 200))
+        }
+
         AsyncFunction("clearData") {
             TrackingController.init(context)
             TrackingController.clearData()
