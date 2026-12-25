@@ -24,6 +24,33 @@ sleep 15
 # PART=all, or none set, runs everything here, as before.
 PART=${PART:-all}
 runs() { [ "$PART" = all ] || [ "$PART" = "$1" ]; }
+OUT_ABS="$(pwd)/$OUT"
+# Every flow stops by itself before the job's time limit, so a flow that hangs names itself, and the log and pictures
+# are still saved by the steps after this one (#1854 and #1856 hit the job limit three times on Dec 24 with nothing
+# kept). One flow gets at most FLOW_MAX_MINUTES, and never past 6 minutes before the job's limit (LIMIT_MINUTES counted
+# from STARTED, both set in mobile-qa.yml), which leaves time to save the log and pictures.
+FLOW_MAX_MINUTES=${FLOW_MAX_MINUTES:-20}
+DEADLINE=$(( ${STARTED:-$(date +%s)} + (${LIMIT_MINUTES:-40} - 6) * 60 ))
+# mtest <name> <maestro test arguments...>: maestro test with that limit. Exit 124 means the flow was stopped.
+mtest() {
+  local name=$1 left limit rc
+  shift
+  left=$(( DEADLINE - $(date +%s) ))
+  limit=$(( FLOW_MAX_MINUTES * 60 ))
+  [ "$left" -lt "$limit" ] && limit=$left
+  if [ "$limit" -lt 60 ]; then
+    echo "::error::$name didn't run: less than a minute was left before the job's time limit."
+    return 124
+  fi
+  rc=0
+  timeout -k 20 "$limit" maestro test "$@" || rc=$?
+  if [ "$rc" -eq 124 ] || [ "$rc" -eq 137 ]; then
+    echo "::error::$name was still running after $(( limit / 60 )) minutes and was stopped. Its log and a picture of the screen are in the run's files."
+    adb exec-out screencap -p > "$OUT_ABS/stopped-$(echo "$name" | tr -c 'A-Za-z0-9-' '-').png" 2>/dev/null || true
+    rc=124
+  fi
+  return "$rc"
+}
 cd .maestro/ci
 status=0
 # A crash on the phone, whatever its flow: Java exceptions with their first lines (a MapLibre
@@ -36,11 +63,22 @@ crash_log() {
   echo "::endgroup::"
 }
 if runs core; then
-maestro test smoke.yaml --format junit --output "../../$OUT/report.xml" --test-output-dir "../../$OUT" > "../../$OUT/maestro.log" 2>&1 || status=$?
+mtest "The smoke flow" smoke.yaml --format junit --output "../../$OUT/report.xml" --test-output-dir "../../$OUT" > "../../$OUT/maestro.log" 2>&1 || status=$?
+# The screen and the app's log at the moment the smoke flow stopped, before the flows below change both (on Dec 24 the
+# only screen printed was the map flow's, which read as Waybi leaving the keyboard check for the map).
+if [ "$status" -ne 0 ]; then
+  adb exec-out screencap -p > "../../$OUT/smoke-stopped.png" || true
+  echo "::group::Smoke: on screen when it stopped"
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 && adb exec-out cat /sdcard/ui.xml | grep -o 'text="[^"]*"\|content-desc="[^"]*"' | grep -v '=""' | head -60
+  echo "::endgroup::"
+  echo "::group::Smoke: the app's log when it stopped"
+  adb logcat -d | grep -E "ReactNativeJS|AndroidRuntime|ReactNative|DevLauncher|expo" | tail -n 120
+  echo "::endgroup::"
+fi
 # Delete account end to end, cold start included (#1660), on its own phone account and in its own run, after the smoke
 # flow so the shared test person is untouched.
 mkdir -p "../../$OUT/delete-account"
-if ! maestro test delete-account.yaml --test-output-dir "../../$OUT/delete-account" > "../../$OUT/delete-account.log" 2>&1; then
+if ! mtest "Delete account" delete-account.yaml --test-output-dir "../../$OUT/delete-account" > "../../$OUT/delete-account.log" 2>&1; then
   status=1
   echo "::error::Delete account's flow failed (log: delete-account.log)."
   # What was on screen and what the app said, since the step names only the line it stopped at.
@@ -61,7 +99,7 @@ fi
 # #1653's map drew no pins at all). The map area is the screen above the people sheet, rows 140 to 1120 on the
 # 1080 x 2400 emulator; the threshold of 400 pixels is well under one pin and well over the map's own noise.
 mkdir -p "../../$OUT/map"
-if ! maestro test map-pins.yaml --test-output-dir "../../$OUT/map" > "../../$OUT/map.log" 2>&1; then
+if ! mtest "The map flow" map-pins.yaml --test-output-dir "../../$OUT/map" > "../../$OUT/map.log" 2>&1; then
   status=1
   echo "::error::The map flow failed (log: map.log)."
   crash_log "Map"
@@ -109,7 +147,8 @@ adb exec-out screencap -p > "$OUT/last-screen.png" || true
 if [ "$status" -ne 0 ]; then
   set +e
   # What was on screen and what the app said, in the job output, since a failed step names only the line it stopped at.
-  echo "::group::On screen when it stopped"
+  # After every flow below the smoke flow: not the screen any one of them stopped on.
+  echo "::group::On screen after the last flow"
   adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 && adb exec-out cat /sdcard/ui.xml | grep -o 'text="[^"]*"\|content-desc="[^"]*"' | grep -v '=""' | head -60
   echo "::endgroup::"
   echo "::group::The app's log"
@@ -209,7 +248,7 @@ if [ ${#screens[@]} -gt 0 ]; then
       runout="$OUT/screens/run-$mode-$name"; mkdir -p "$runout"
       screens_db_reset
       echo "::group::Screens: $name ($mode)"
-      (cd .maestro/screens && maestro test "$name.yaml" --test-output-dir "../../$runout" > "../../$runout/maestro.log" 2>&1)
+      (cd .maestro/screens && mtest "Screens: $name" "$name.yaml" --test-output-dir "../../$runout" > "../../$runout/maestro.log" 2>&1)
       rc=$?
       cat "$runout/maestro.log"
       echo "::endgroup::"
@@ -232,7 +271,7 @@ if [ ${#screens[@]} -gt 0 ]; then
         adb shell cmd uimode night "$([ "$other" = dark ] && echo yes || echo no)"
         sleep 3
         echo "::group::Screens: $name, switched from $mode to $other with the screen open"
-        (cd .maestro/screens && maestro test "$name.after-theme.yaml" --test-output-dir "../../$runout/after-theme" > "../../$runout/after-theme.log" 2>&1)
+        (cd .maestro/screens && mtest "Screens: $name after the theme switch" "$name.after-theme.yaml" --test-output-dir "../../$runout/after-theme" > "../../$runout/after-theme.log" 2>&1)
         arc=$?
         cat "$runout/after-theme.log"
         echo "::endgroup::"
@@ -288,12 +327,18 @@ if [ ${#screens[@]} -gt 0 ]; then
       status=1; echo "::error::The emulator did not switch to three-button navigation."
       echo "The emulator did not switch to three-button navigation." >> "$OUT/screens/failures.txt"
     fi
-    for name in "${device_screens[@]}"; do
+    # On the folded Fold 8, the shortest screen, the keyboard check runs whenever screens run: what the person types
+    # into stays readable and tappable with the keyboard up (#1843, foldables.md "Nothing behind the keyboard").
+    this_screens=("${device_screens[@]}")
+    if [ "$dev" = fold-folded ] && [ -f .maestro/screens/keyboard-fields.yaml ] && [[ " ${device_screens[*]} " != *" keyboard-fields "* ]]; then
+      this_screens+=(keyboard-fields)
+    fi
+    for name in "${this_screens[@]}"; do
       if out_of_time; then not_run+=("$name ($dev)"); continue; fi
       runout="$OUT/screens/run-$dev-$name"; mkdir -p "$runout"
       screens_db_reset
       echo "::group::Screens: $name ($dev)"
-      (cd .maestro/screens && maestro test "$name.yaml" --test-output-dir "../../$runout" > "../../$runout/maestro.log" 2>&1)
+      (cd .maestro/screens && mtest "Screens: $name" "$name.yaml" --test-output-dir "../../$runout" > "../../$runout/maestro.log" 2>&1)
       rc=$?
       cat "$runout/maestro.log"
       echo "::endgroup::"
@@ -317,7 +362,7 @@ fi
 if runs live && [ "${LIVE_CLOSED:-false}" = true ]; then
   mkdir -p "$OUT/live-closed"
   echo "::group::Live with Waybi closed: with Waybi open"
-  (cd .maestro/ci && maestro test live-closed.yaml --test-output-dir "../../$OUT/live-closed" > "../../$OUT/live-closed/maestro.log" 2>&1)
+  (cd .maestro/ci && mtest "Live with Waybi closed" live-closed.yaml --test-output-dir "../../$OUT/live-closed" > "../../$OUT/live-closed/maestro.log" 2>&1)
   rc=$?
   cat "$OUT/live-closed/maestro.log"
   echo "::endgroup::"

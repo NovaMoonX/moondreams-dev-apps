@@ -36,6 +36,13 @@ jobs:
       reused: ${{ steps.reuse.outputs.reused }}
       reused_from: ${{ steps.reuse.outputs.reused_from }}
     steps:
+      # On a pull request the filter asks GitHub which files changed; on a push to main it reads them from git, so the
+      # code has to be checked out first. Without this every push to main failed here and never saved the Gradle cache.
+      - uses: actions/checkout@v4
+        if: github.event_name == 'push'
+        with:
+          persist-credentials: false
+          fetch-depth: 0
       - uses: dorny/paths-filter@v3
         id: filter
         with:
@@ -58,12 +65,21 @@ jobs:
               - 'native/waybi/**'
               - 'packages/native-ui/**'
               - '.github/workflows/mobile-qa.yml'
-              # The Functions emulator loads every function, so shared server code can break Waybi's callables too.
-              - 'functions/src/apps/waybi/**'
-              - 'functions/src/appKeys/**'
+              # Waybi imports types and copy from here (@shared in tsconfig.json and metro.config.js).
+              - 'packages/shared/**'
+              # The emulators read these rules and settings, and every read the app makes goes through the rules.
+              - 'firebase.json'
+              - 'database.rules.json'
+              - 'firestore.rules'
+              # The Functions emulator loads every function and the run stops if one fails to load, so any server code
+              # can fail the phone checks, not only Waybi's callables.
+              - 'functions/src/**'
+              - 'functions/tsconfig.json'
               - 'functions/package.json'
               - 'functions/package-lock.json'
               - 'scripts/appKeys/**'
+              # Not the root package.json or package-lock.json: the app installs from native/waybi/package-lock.json,
+              # Metro resolves only native/waybi/node_modules, and the Firebase CLI is a pinned npx version.
       # A PR brought up to date with main keeps its last green phone checks when nothing that came in touches what they
       # build or test: every file between the last checked commit and this one is outside the app list above (the script
       # reads that list from this file, so there is one list). Nothing is reused for a push of the PR's own app
