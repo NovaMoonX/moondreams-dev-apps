@@ -23,6 +23,10 @@ interface PurchaseSavedViewProps {
   purchaseId: string;
   date: DateOnly;
   lines: readonly PurchaseLine[];
+  /** The save is not confirmed yet, so starting another would lose what was typed if it fails. */
+  isPending: boolean;
+  /** Done was tapped while pending; the sheet closes once the save is confirmed. */
+  isLeaving: boolean;
   onAnother: () => void;
   onDone: () => void;
 }
@@ -32,6 +36,8 @@ function PurchaseSavedView({
   purchaseId,
   date,
   lines,
+  isPending,
+  isLeaving,
   onAnother,
   onDone,
 }: PurchaseSavedViewProps) {
@@ -87,6 +93,7 @@ function PurchaseSavedView({
             type='button'
             variant='secondary'
             className='gap-2'
+            disabled={isPending}
             onClick={onAnother}
           >
             <Plus className='h-4 w-4 shrink-0' aria-hidden='true' />
@@ -94,7 +101,12 @@ function PurchaseSavedView({
           </Button>
         }
         rightActions={
-          <Button type='button' onClick={onDone}>
+          <Button
+            type='button'
+            loading={isLeaving}
+            disabled={isLeaving}
+            onClick={onDone}
+          >
             {SPEND_WORDS.savedDone}
           </Button>
         }

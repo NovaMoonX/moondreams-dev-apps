@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import {
   Fragment,
+  Suspense,
   useEffect,
   useEffectEvent,
   useLayoutEffect,
@@ -8,6 +9,7 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react';
+import type { ReactNode } from 'react';
 import { History, Loader, LockKeyhole, Settings, WifiOff } from 'lucide-react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
@@ -50,27 +52,31 @@ import {
 } from '@apps/runway/recap/status';
 import PriorityDial from '@apps/runway/components/PriorityDial';
 import RunwayBottomNav from '@apps/runway/components/RunwayBottomNav';
-import IncomeDayScreen from '@apps/runway/screens/days/IncomeDayScreen';
 import DaysScreen from '@apps/runway/screens/days/DaysScreen';
 import AccountMovesScreen from '@apps/runway/screens/spend/AccountMovesScreen';
-import RulesScreen from '@apps/runway/screens/spend/RulesScreen';
-import NeedsHomeScreen from '@apps/runway/screens/spend/NeedsHomeScreen';
-import FindRoomScreen from '@apps/runway/screens/home/FindRoomScreen';
-import FreeToSpendScreen from '@apps/runway/screens/home/FreeToSpendScreen';
-import SetupFlow from '@apps/runway/screens/start/SetupFlow';
-import SharedReceiptScreen from '@apps/runway/screens/spend/SharedReceiptScreen';
 import HomeScreen from '@apps/runway/screens/home/HomeScreen';
+import {
+  FindRoomScreen,
+  FreeToSpendScreen,
+  IncomeDayScreen,
+  LATER_PARTS,
+  MoneyRoutesScreen,
+  NeedsHomeScreen,
+  PrioritiesScreen,
+  RulesScreen,
+  SettingsScreen,
+  SetupFlow,
+  SharedReceiptScreen,
+} from '@apps/runway/lazyParts';
 import RuleOverCover from '@apps/runway/components/RuleOverCover';
 import AccountsScreen from '@apps/runway/screens/plan/AccountsScreen';
-import MoneyRoutesScreen from '@apps/runway/screens/plan/MoneyRoutesScreen';
 import ChangeLogScreen from '@apps/runway/screens/plan/ChangeLogScreen';
 import DeletePlanScreen from '@apps/runway/screens/plan/DeletePlanScreen';
 import NotificationsScreen from '@apps/runway/screens/plan/NotificationsScreen';
 import WalletCardScreen from '@apps/runway/screens/plan/WalletCardScreen';
 import TrackingScreen from '@apps/runway/screens/plan/TrackingScreen';
-import SettingsScreen from '@apps/runway/screens/plan/SettingsScreen';
-import PrioritiesScreen from '@apps/runway/screens/plan/PrioritiesScreen';
 import PlanScreen from '@apps/runway/screens/plan/PlanScreen';
+import { preloadWhenIdle } from '@/lib/app/lazyPart';
 import { useRunwayTheme } from '@apps/runway/useRunwayTheme';
 import RunwayUrlStateProvider from '@apps/runway/RunwayUrlStateProvider';
 import {
@@ -122,6 +128,11 @@ import type { RunwayTab } from '@apps/runway/types';
 import { setOpenItemRequest } from '@apps/runway/utils/openItemRequest';
 import { isRevealPending } from '@apps/runway/utils/revealItem';
 import { isTrackingLevel } from '@apps/runway/engine/level';
+
+// Round the split part alone, so waiting for one never takes the rest of Runway down.
+const later = (part: ReactNode) => (
+  <Suspense fallback={<Loading />}>{part}</Suspense>
+);
 
 const tabScrolls = new Map<RunwayTab, number>();
 
@@ -508,10 +519,12 @@ function RunwayContent() {
   // Hidden rather than unmounted under a page it opened: its own Back entry stays, and it shows again where it was.
   const settings = (
     <div className={isUnderSettings ? 'hidden' : undefined}>
-      <SettingsScreen
-        onClose={closeMoreEntry}
-        onOpenDoneForYou={openDoneForYou}
-      />
+      {later(
+        <SettingsScreen
+          onClose={closeMoreEntry}
+          onOpenDoneForYou={openDoneForYou}
+        />,
+      )}
     </div>
   );
   const closeEntry = isUnderSettings ? backToSettings : closeMoreEntry;
@@ -523,7 +536,7 @@ function RunwayContent() {
     }
 
     if (!user) {
-      return <SetupFlow onHold={() => {}} onDone={() => {}} />;
+      return later(<SetupFlow onHold={() => {}} onDone={() => {}} />);
     }
 
     if (isDeletingPlan && keyStatus === 'ready') {
@@ -626,19 +639,11 @@ function RunwayContent() {
     }
 
     if (view === 'rules' && isTrackingLevel(level)) {
-      return (
-        <div>
-          <RulesScreen onClose={closeView} />
-        </div>
-      );
+      return <div>{later(<RulesScreen onClose={closeView} />)}</div>;
     }
 
     if (view === 'needsHome' && isTrackingLevel(level)) {
-      return (
-        <div>
-          <NeedsHomeScreen onClose={closeView} />
-        </div>
-      );
+      return <div>{later(<NeedsHomeScreen onClose={closeView} />)}</div>;
     }
 
     if (
@@ -650,34 +655,22 @@ function RunwayContent() {
         isTrackingLevel(level)) ||
       (view === 'cashPosition' && level === 'link')
     ) {
-      return (
-        <div>
-          <FreeToSpendScreen onClose={closeView} />
-        </div>
-      );
+      return <div>{later(<FreeToSpendScreen onClose={closeView} />)}</div>;
     }
 
     if (view === 'findRoom') {
-      return (
-        <div>
-          <FindRoomScreen onClose={closeView} />
-        </div>
-      );
+      return <div>{later(<FindRoomScreen onClose={closeView} />)}</div>;
     }
 
     if (isRoutesOpen) {
-      return (
-        <div>
-          <MoneyRoutesScreen onClose={closeRoutes} />
-        </div>
-      );
+      return <div>{later(<MoneyRoutesScreen onClose={closeRoutes} />)}</div>;
     }
 
     if (moreEntry === 'priorities') {
       return (
         <div>
           {isUnderSettings && settings}
-          <PrioritiesScreen onClose={closeEntry} />
+          {later(<PrioritiesScreen onClose={closeEntry} />)}
         </div>
       );
     }
@@ -724,7 +717,9 @@ function RunwayContent() {
     ) {
       return (
         <div>
-          <IncomeDayScreen dayKey={openDayKey} onClose={closeOpenDay} />
+          {later(
+            <IncomeDayScreen dayKey={openDayKey} onClose={closeOpenDay} />,
+          )}
         </div>
       );
     }
@@ -745,16 +740,16 @@ function RunwayContent() {
     }
 
     if (isInSetup || setupState !== 'ready') {
-      return (
+      return later(
         <SetupFlow
           onHold={() => setIsInSetup(true)}
           onDone={() => setIsInSetup(false)}
-        />
+        />,
       );
     }
 
     if (sharedId !== null) {
-      return (
+      return later(
         <SharedReceiptScreen
           sharedId={sharedId}
           onClose={closeShared}
@@ -762,7 +757,7 @@ function RunwayContent() {
             await closeShared();
             await showPurchaseOnSpend(purchaseId);
           }}
-        />
+        />,
       );
     }
 
@@ -789,6 +784,10 @@ function RunwayContent() {
   useEffect(() => {
     if (canKeepTabs) tellLeftover();
   }, [canKeepTabs]);
+  useEffect(
+    () => (canKeepTabs ? preloadWhenIdle(LATER_PARTS) : undefined),
+    [canKeepTabs],
+  );
   const setupUid = user?.uid ?? null;
   const isSetupSaved =
     canKeepTabs && parseSetupAnswers(planSetup, null)?.committedAt != null;

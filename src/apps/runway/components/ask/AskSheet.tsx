@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { Suspense, useState } from 'react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { X } from 'lucide-react';
@@ -7,10 +7,10 @@ import FormSheet from '@/components/FormSheet';
 import ValuesEyeButton from '@/components/ValuesEyeButton';
 import { useOnDeviceText } from '@/hooks/useOnDeviceText';
 import type { AskScreen } from '@apps/runway/ask/types';
-import AskConversation from '@apps/runway/components/ask/AskConversation';
-import AskIntro from '@apps/runway/components/ask/AskIntro';
 import type { AskHost } from '@apps/runway/components/ask/askReturn';
 import { ASK_WORDS } from '@apps/runway/constants';
+import { AskConversation, AskIntro } from '@apps/runway/lazyParts';
+import Loading from '@/ui/Loading';
 
 interface AskSheetProps {
   screen: AskScreen;
@@ -51,20 +51,28 @@ function AskSheet({ screen, host, dayKey, isFirst, onClose }: AskSheetProps) {
       }
     >
       <div data-ask={isIntro ? 'intro' : 'chat'}>
-        {isIntro ? (
-          <AskIntro
-            model={model}
-            onDone={() => setIsIntro(false)}
-            onClose={onClose}
-          />
-        ) : (
-          <AskConversation
-            screen={screen}
-            host={host}
-            dayKey={dayKey}
-            model={model}
-          />
-        )}
+        <Suspense
+          fallback={
+            <div className='[&>.page]:min-h-64 [&>.page]:py-8'>
+              <Loading />
+            </div>
+          }
+        >
+          {isIntro ? (
+            <AskIntro
+              model={model}
+              onDone={() => setIsIntro(false)}
+              onClose={onClose}
+            />
+          ) : (
+            <AskConversation
+              screen={screen}
+              host={host}
+              dayKey={dayKey}
+              model={model}
+            />
+          )}
+        </Suspense>
       </div>
     </FormSheet>
   );

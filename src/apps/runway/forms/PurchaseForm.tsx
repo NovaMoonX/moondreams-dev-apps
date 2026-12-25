@@ -703,7 +703,12 @@ function PurchaseFormBody({
     date: DateOnly;
     lines: PurchaseLine[];
     isCounted: boolean;
+    /** Shown before the server took the write. */
+    isPending: boolean;
   } | null>(null);
+  // Done before the save is confirmed: the sheet stays until it is, so a second form never opens over this one.
+  const isLeavingRef = useRef(false);
+  const [isLeaving, setIsLeaving] = useState(false);
 
   useEffect(() => {
     isMounted.current = true;
@@ -1386,7 +1391,24 @@ function PurchaseFormBody({
         onClose();
         return;
       }
-      const added = await addPurchase(user.uid, encryption, input);
+      const isSavedViewDue =
+        hasSavedView && !isRefund && preset === null && input.cost === null;
+      const showSaved = (id: string, isPending: boolean) => {
+        if (!isMounted.current) return;
+        setSaved({
+          id,
+          date: input.date,
+          lines: savedLines,
+          isCounted,
+          isPending,
+        });
+      };
+      const added = await addPurchase(
+        user.uid,
+        encryption,
+        input,
+        isSavedViewDue ? (id) => showSaved(id, true) : undefined,
+      );
       if (isUsualCard) countUsualNote(usualNotesSeen);
       if (added.paid !== null && input.cost !== null) {
         const { paid } = added;
@@ -1430,39 +1452,37 @@ function PurchaseFormBody({
           },
         });
       }
-      const isShownSaved =
-        hasSavedView && !isRefund && preset === null && added.paid === null;
       finishReceipts(
         added.purchase.id,
-        added.paid !== null || isShownSaved
+        added.paid !== null || isSavedViewDue
           ? null
           : isRefund
             ? 'Refund added'
             : 'Purchase added',
       );
       announceMove();
-      if (!isShownSaved) return onClose(added.purchase.id);
-      if (isMounted.current) {
-        setSaved({
-          id: added.purchase.id,
-          date: input.date,
-          lines: savedLines,
-          isCounted,
-        });
-      }
+      if (!isSavedViewDue) return onClose(added.purchase.id);
+      if (!isMounted.current) return;
+      if (isLeavingRef.current) return onClose(added.purchase.id);
+      showSaved(added.purchase.id, false);
     } catch (saveError) {
       if (moved) void moved.takeBack();
-      if (isMounted.current) {
-        setError(
-          isOfflineFailure(saveError)
-            ? SPEND_WORDS.offline
-            : getErrorMessage(
-                saveError,
-                'This did not save. Nothing was changed.',
-              ),
-        );
-        setIsSaving(false);
+      const message = isOfflineFailure(saveError)
+        ? SPEND_WORDS.offline
+        : getErrorMessage(saveError, 'This did not save. Nothing was changed.');
+      if (!isMounted.current) {
+        addToast({
+          title: mask(SPEND_WORDS.notSaved(formatCents(Math.abs(amount)))),
+          description: message,
+          type: 'error',
+        });
+        return;
       }
+      isLeavingRef.current = false;
+      setIsLeaving(false);
+      setSaved(null);
+      setError(message);
+      setIsSaving(false);
     }
   };
 
@@ -2213,7 +2233,7 @@ function PurchaseFormBody({
     key: draftKey,
     base: draftBase,
     value: keptValue,
-    isDirty: saved === null && snapshot !== startSnapshot,
+    isDirty: (saved === null || saved.isPending) && snapshot !== startSnapshot,
   });
   const startOver = () => {
     if (user) clearFormDraft(user.uid, draftKey);
@@ -2221,7 +2241,7 @@ function PurchaseFormBody({
   };
   const requestClose = useDiscardGuard({
     isDirty:
-      saved === null &&
+      (saved === null || saved.isPending) &&
       (snapshot !== startSnapshot || (pickedReceipts?.length ?? 0) > 0),
     onClose: onCancel ?? onClose,
     isBusy: isSaving,
@@ -2550,19 +2570,26 @@ function PurchaseFormBody({
   const splitBlocker = getSplitBlocker();
 
   if (saved !== null) {
+    const leave = () => {
+      if (!saved.isPending) return onClose(saved.id);
+      isLeavingRef.current = true;
+      setIsLeaving(true);
+    };
     return (
       <FormSheet
         isOpen={isOpen}
-        onClose={() => onClose(saved.id)}
-        title={SPEND_WORDS.savedTitle}
+        onClose={leave}
+        title={saved.isPending ? SPEND_WORDS.saving : SPEND_WORDS.savedTitle}
         actions={<ValuesEyeButton />}
       >
         <PurchaseSavedView
           purchaseId={saved.id}
           date={saved.date}
           lines={saved.isCounted ? saved.lines : []}
+          isPending={saved.isPending}
+          isLeaving={isLeaving}
           onAnother={onStartOver}
-          onDone={() => onClose(saved.id)}
+          onDone={leave}
         />
       </FormSheet>
     );

@@ -1684,6 +1684,8 @@ No "Maximum update depth" and no render storm appeared on any tab, section or fu
 
 ---
 
+- **Split screens.** The service worker precaches no file over 2 MiB, so what is not on a first view (setup, the Ask panel's body, the recap sheet, Settings, Priorities, Money routes, an income day and the other page-sized screens) is listed in `lazyParts.ts` over `@/lib/app/lazyPart`, fetched when Runway is first idle and drawn under its own `Suspense`. The recap waits for its file before it opens. A static import of one of them from the main file pulls it back in; `check:bundle-size` (also run by `check:stale-chunk`) fails at 90% of the limit.
+
 ## Component & File Architecture
 
 ```text

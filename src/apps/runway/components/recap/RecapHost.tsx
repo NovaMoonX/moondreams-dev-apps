@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { Suspense, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
@@ -13,9 +13,9 @@ import { UNDO_WINDOW_MS } from '@/lib/undo';
 import { store, useAppSelector } from '@/store';
 import MoneyInSheet from '@apps/runway/components/MoneyInSheet';
 import { dayInZone } from '@apps/runway/engine/dates';
-import RecapSheet from '@apps/runway/components/recap/RecapSheet';
 import { useRecapInput } from '@apps/runway/components/recap/useRecapInput';
 import { HOME_CARD_WORDS, RECAP_WORDS } from '@apps/runway/constants';
+import { RecapSheet } from '@apps/runway/lazyParts';
 import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
 import {
   buildRecap,
@@ -167,6 +167,7 @@ function RecapPass({
     useRecapInput();
   const [openedOn] = useState(() => readRecapDecision(uid)?.on ?? null);
   const [openedAt, setOpenedAt] = useState<number | null>(null);
+  const [isSheetHere, setIsSheetHere] = useState(false);
   const [isClosed, setIsClosed] = useState(false);
   const [sheetAction, setSheetAction] = useState<HomeCardAction | null>(null);
   const isKept = useRef(false);
@@ -309,9 +310,18 @@ function RecapPass({
     };
   }, [isReturn, uid]);
 
+  // It opens by itself, so it waits for its file and never opens empty.
+  useEffect(() => {
+    void RecapSheet.preload().then((isHere) => {
+      if (isHere) return setIsSheetHere(true);
+      setRecapStatus('done');
+    });
+  }, []);
+
   useEffect(() => {
     // Records read for a newly confirmed day flip the input back and forth; one look per pass.
-    if (!isFresh || !input.isLoaded || isDecided.current) return;
+    if (!isFresh || !input.isLoaded || !isSheetHere || isDecided.current)
+      return;
     const decide = () => {
       isDecided.current = true;
       const current = latest.current;
@@ -361,7 +371,15 @@ function RecapPass({
     };
     const timer = window.setTimeout(decide, LET_OTHERS_OPEN_MS);
     return () => window.clearTimeout(timer);
-  }, [isFresh, isReturn, input.isLoaded, openedOn, uid, toastedKey]);
+  }, [
+    isFresh,
+    isReturn,
+    input.isLoaded,
+    isSheetHere,
+    openedOn,
+    uid,
+    toastedKey,
+  ]);
 
   // A return keeps them once it has decided, when it knows nobody was busy.
   const canKeep = !isReturn && input.isLoaded && !isScrambled && !isOffline;
@@ -516,31 +534,33 @@ function RecapPass({
   return (
     <>
       {isOpen && recap && (
-        <RecapSheet
-          recap={recap}
-          cards={drawn.cards}
-          greeting={RECAP_WORDS.greeting(toFirstName(user?.displayName))}
-          date={formatDayTitle(dayInZone(openedAt, null))}
-          asOf={
-            isOffline && lastKept > 0
-              ? RECAP_WORDS.asOf(toClock(lastKept, openedAt))
-              : null
-          }
-          sorted={
-            drawn.cards.find((card) => card.kind === 'doneForYou') ?? null
-          }
-          isExpanded={isExpanded}
-          onExpand={() => setIsExpanded(true)}
-          scrollTop={scrollTop}
-          onScrolled={setScrollTop}
-          onClose={finish}
-          onTurnOff={() => void turnOff()}
-          isTurningOff={isTurningOff}
-          onOpenCard={(card) => open(card.action)}
-          onOpenNeed={openNeed}
-          onOpenChange={open}
-          onOpenNumber={openNumber}
-        />
+        <Suspense fallback={null}>
+          <RecapSheet
+            recap={recap}
+            cards={drawn.cards}
+            greeting={RECAP_WORDS.greeting(toFirstName(user?.displayName))}
+            date={formatDayTitle(dayInZone(openedAt, null))}
+            asOf={
+              isOffline && lastKept > 0
+                ? RECAP_WORDS.asOf(toClock(lastKept, openedAt))
+                : null
+            }
+            sorted={
+              drawn.cards.find((card) => card.kind === 'doneForYou') ?? null
+            }
+            isExpanded={isExpanded}
+            onExpand={() => setIsExpanded(true)}
+            scrollTop={scrollTop}
+            onScrolled={setScrollTop}
+            onClose={finish}
+            onTurnOff={() => void turnOff()}
+            isTurningOff={isTurningOff}
+            onOpenCard={(card) => open(card.action)}
+            onOpenNeed={openNeed}
+            onOpenChange={open}
+            onOpenNumber={openNumber}
+          />
+        </Suspense>
       )}
       {openedDeposit !== null && (
         <MoneyInSheet
