@@ -112,7 +112,18 @@ export const sendWaybiVisitAlerts = onValueCreated(
     const name = await personName(uid);
     const results = await Promise.all(
       byWording(plan.to).map(({ placeName, at, uids }) =>
-        pushToWaybi(root, uids, visitPush(name, uid, visit, placeName, at, visitAgeMs(visit, nowMs))),
+        pushToWaybi(
+          root,
+          uids,
+          visitPush(
+            name,
+            uid,
+            visit,
+            placeName,
+            at,
+            visitAgeMs(visit, nowMs),
+          ),
+        ),
       ),
     );
     const total = results.reduce(
