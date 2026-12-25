@@ -28,10 +28,13 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
+      actions: read
     outputs:
       app: ${{ steps.filter.outputs.app }}
       screens: ${{ steps.filter.outputs.screens_files }}
       live: ${{ steps.filter.outputs.live }}
+      reused: ${{ steps.reuse.outputs.reused }}
+      reused_from: ${{ steps.reuse.outputs.reused_from }}
     steps:
       - uses: dorny/paths-filter@v3
         id: filter
@@ -61,6 +64,21 @@ jobs:
               - 'functions/package.json'
               - 'functions/package-lock.json'
               - 'scripts/appKeys/**'
+      # A PR brought up to date with main keeps its last green phone checks when nothing that came in touches what they
+      # build or test: every file between the last checked commit and this one is outside the app list above (the script
+      # reads that list from this file, so there is one list). Nothing is reused for a push of the PR's own app
+      # changes, a force-push, a label that asks for more (all-screens, live-closed), or a last run that wasn't green.
+      # Other app sessions merge to main often, and each merge restarted 40 to 70 minutes of checks on every Waybi PR
+      # (Dec 24). Proposed in this PR with an item for the owner, since it lets a result stand without a new run.
+      - name: Reuse the last green phone checks when main's new commits don't touch the app
+        id: reuse
+        if: github.event_name == 'pull_request' && github.event.action == 'synchronize' && steps.filter.outputs.app == 'true' && !contains(github.event.pull_request.labels.*.name, 'all-screens') && !contains(github.event.pull_request.labels.*.name, 'live-closed')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.event.pull_request.head.sha }}
+        run: bash native/waybi/scripts/ciReuseGreen.sh
   # The phone checks in three parts, each on its own runner at the same time, so none runs long: GitHub stopped a single
   # 55-minute run partway, twice (#1780), likely for using one runner's CPU and disk for that long. core: the smoke
   # flow, Delete account and the map. screens: the screens flows this PR changes (every one with all-screens) and their
@@ -84,11 +102,18 @@ jobs:
       # Live with Waybi closed, which has 13 real minutes with Waybi closed in it.
       LIMIT_MINUTES: ${{ (matrix.part == 'screens' && (contains(github.event.pull_request.labels.*.name, 'all-screens') || needs.changes.outputs.screens != '') && 70) || (matrix.part == 'live' && 50) || 40 }}
       # Whether this part has anything to run. Pushes to main only build, in the core part.
-      RUN: ${{ (matrix.part == 'core') || (github.event_name == 'pull_request' && ((matrix.part == 'screens' && (contains(github.event.pull_request.labels.*.name, 'all-screens') || needs.changes.outputs.screens != '')) || (matrix.part == 'live' && (needs.changes.outputs.live == 'true' || contains(github.event.pull_request.labels.*.name, 'live-closed'))))) }}
+      RUN: ${{ needs.changes.outputs.reused != 'true' && ((matrix.part == 'core') || (github.event_name == 'pull_request' && ((matrix.part == 'screens' && (contains(github.event.pull_request.labels.*.name, 'all-screens') || needs.changes.outputs.screens != '')) || (matrix.part == 'live' && (needs.changes.outputs.live == 'true' || contains(github.event.pull_request.labels.*.name, 'live-closed')))))) }}
     defaults:
       run:
         working-directory: native/waybi
     steps:
+      - name: Reused the last green phone checks
+        if: needs.changes.outputs.reused == 'true'
+        working-directory: .
+        env:
+          FROM: ${{ needs.changes.outputs.reused_from }}
+        run: |
+          echo "Nothing that came into this PR since its last green phone checks touches the app, so they stand: $FROM" | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/checkout@v4
         if: env.RUN == 'true'
         with:
@@ -274,8 +299,9 @@ jobs:
   # The only job that writes: it puts the screenshots on the pr-screenshots branch and keeps one comment on the PR.
   # It runs nothing from the app's dependencies.
   publish:
-    needs: waybi-android-flows
-    if: always() && !cancelled() && github.event_name == 'pull_request' && needs.waybi-android-flows.outputs.outcome != 'skipped'
+    needs: [changes, waybi-android-flows]
+    # A reused result keeps the PR's earlier comment and pictures, which were taken of the same app.
+    if: always() && !cancelled() && github.event_name == 'pull_request' && needs.waybi-android-flows.outputs.outcome != 'skipped' && needs.changes.outputs.reused != 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: write
