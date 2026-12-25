@@ -1,0 +1,64 @@
+# Day history sharing (Nova, Dec 25, drawings 1 to 5): Your day with "Not shared yet" and Kai's ask on top, "Share your
+# day too?" (who sees it, what they see, how long, no lines between groups), answering Kai's ask, and Kai's day with
+# Ask Kai. Light only. Ends on the map tab, where the next screen flow starts.
+appId: dev.moondreams.waybi
+---
+- runFlow: lib/start.yaml
+- runScript: lib/day-sharing.js
+- openLink: waybi://history
+- extendedWaitUntil:
+    visible:
+      id: history-screen
+    timeout: 10000
+- extendedWaitUntil:
+    visible: 'Your day · Not shared yet'
+    timeout: 10000
+- assertVisible: 'Kai asked to see your day'
+- takeScreenshot: day-your-day-not-shared
+- tapOn:
+    id: who-sees-your-day
+- extendedWaitUntil:
+    visible:
+      id: share-day-screen
+    timeout: 10000
+- assertVisible: 'Share your day too?'
+- takeScreenshot: day-share-your-day-too
+- scrollUntilVisible:
+    element:
+      id: share-my-day
+    direction: DOWN
+- takeScreenshot: day-share-your-day-too-bottom
+- tapOn:
+    id: share-day-not-now
+- extendedWaitUntil:
+    visible:
+      id: history-screen
+    timeout: 10000
+- tapOn:
+    id: day-ask-seed-kai
+- extendedWaitUntil:
+    visible:
+      id: day-ask-screen
+    timeout: 10000
+- assertVisible: 'Share with Kai'
+- takeScreenshot: day-answer-kai
+- back
+- scrollUntilVisible:
+    element:
+      id: their-day-seed-kai
+    direction: DOWN
+- tapOn:
+    id: their-day-seed-kai
+- extendedWaitUntil:
+    visible:
+      id: their-day-screen
+    timeout: 10000
+- assertVisible: "Kai isn't sharing their day"
+- takeScreenshot: day-kai-ask
+- back
+- tapOn:
+    id: tab-map
+- extendedWaitUntil:
+    visible:
+      id: map-screen
+    timeout: 10000
