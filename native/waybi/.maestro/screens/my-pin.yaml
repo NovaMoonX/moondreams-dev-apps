@@ -1,4 +1,4 @@
-# Your own pin on the map (owner, Dec 22): Pip with a "You" tag, so it's clear the owl is you. CI's emulator draws no
+# Your own pin on the map (owner, Dec 22 and 25): your initial with a "You" tag, never Pip. CI's emulator draws no
 # map pins (Android draws them into the map's style as pictures), so the picture comes from the components screen,
 # which shows the same MyPin the map uses (src/map/MyPin.tsx).
 appId: dev.moondreams.waybi
@@ -12,4 +12,6 @@ appId: dev.moondreams.waybi
     centerElement: true
 - assertVisible:
     text: You
+- assertVisible:
+    text: N
 - takeScreenshot: 01-my-pin
