@@ -4462,6 +4462,7 @@ export const FORM_FLOW_WORDS = {
   goalEachTitle: 'How much goes in each time?',
   suggestion: (amount: string, date: string) =>
     `${amount} a pay reaches it by ${date}.`,
+  lastPay: (date: string) => `The last pay in your plan is ${date}.`,
   sourceTitle: 'Where does it come from?',
   source: 'From',
   takeHomeTitle: 'How much do you take home?',

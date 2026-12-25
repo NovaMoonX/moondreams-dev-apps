@@ -28,6 +28,8 @@ interface SheetHeadProps {
   isFactFresh?: boolean;
   /** A second muted line under the fact, for a detail that only some records carry. */
   secondFact?: string | null;
+  /** The second line names something wrong ("$608 short by Feb 13th"). */
+  isSecondFactWarning?: boolean;
   /** A caveat about the figure (which end of a range it is planned at), behind a help icon. */
   help?: ReactNode;
   helpTitle?: string;
@@ -54,6 +56,7 @@ function SheetHead({
   warning,
   warningHelp,
   secondFact,
+  isSecondFactWarning = false,
   help,
   helpTitle,
   isLabelDroppedWhenShort = false,
@@ -167,7 +170,10 @@ function SheetHead({
       {secondFact && (
         <p
           className={join(
-            'text-muted-foreground mt-0.5 text-sm break-words',
+            'mt-0.5 text-sm break-words',
+            isSecondFactWarning
+              ? 'text-(--runway-warning-ink)'
+              : 'text-muted-foreground',
             isCentered && 'order-4',
           )}
         >

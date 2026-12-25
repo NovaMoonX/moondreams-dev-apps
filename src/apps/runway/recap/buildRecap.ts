@@ -471,7 +471,7 @@ const listNumbers = (
     const day = formatRelativeDayUTC(
       pay.on,
       dayInZone(input.now, input.timeZone),
-      (on) => `on\u00a0${formatDateOrdinalUTC(on)}`,
+      (on) => `on ${formatDateOrdinalUTC(on)}`,
     );
     return `${isHidden ? MASK : amount} ${day}`;
   };

@@ -235,7 +235,7 @@ function getAppMeta(url) {
 
 // Model files under a versioned path, from R2. Null (binding or object missing) leaves the request to Hosting.
 async function fetchModelFile(request, url, env) {
-  if (!env.MODELS || !url.pathname.startsWith('/models/v1/')) return null;
+  if (!env?.MODELS || !url.pathname.startsWith('/models/v1/')) return null;
   if (request.method !== 'GET' && request.method !== 'HEAD') return null;
   const key = url.pathname.slice(1);
   const object =

@@ -100,9 +100,12 @@ function GoalRow({
     goal.funding.amount.kind !== 'rest' &&
     pace.targetDate !== null &&
     pace.state === 'behind';
+  const paceWords =
+    startsLine ?? describeGoalPaceLine(goal, pace, paceDial, isHidden);
   const paceLine =
-    startsLine ??
-    `${detailLead === null ? '' : `${detailLead} · `}${describeGoalPaceLine(goal, pace, paceDial, isHidden)}`;
+    startsLine === null && detailLead !== null
+      ? `${detailLead} · ${paceWords}`
+      : paceWords;
   const funding = describeFundingShort(goal.funding, getExtras(goal), 'goal');
   const counted = withExtras(goal);
   const each =
@@ -110,12 +113,14 @@ function GoalRow({
       ? (describeEnvelopeMonthly(counted, getIncomeDays(goal.funding))
           ?.figure ?? formatCentsShort(counted.amount.cents))
       : null;
+  const shortLine =
+    short &&
+    SHORT_WORDS.rowShort(
+      formatCentsShort(short.shortCents),
+      formatDateOrdinalUTC(short.on),
+    );
   const getGlanceLine = () => {
-    if (short)
-      return SHORT_WORDS.rowShort(
-        formatCentsShort(short.shortCents),
-        formatDateOrdinalUTC(short.on),
-      );
+    if (shortLine) return shortLine;
     if (startsLine !== null || pace.isComplete || isBehindLine) return paceLine;
     return isPart ? funding : progress;
   };
@@ -176,7 +181,15 @@ function GoalRow({
               ? `${PRIORITY_LABELS[goal.priority]} · ${HOW_OFTEN_WORDS.notBeingAdded.toLowerCase()}`
               : `${PRIORITY_LABELS[goal.priority]} · ${funding}`
           }
-          balanceTitle={isSavingFor(goal) ? paceLine : undefined}
+          secondFact={
+            isSavingFor(goal) && goal.funding.amount.kind !== 'rest'
+              ? isBehindLine
+                ? paceWords
+                : (shortLine ?? paceWords)
+              : null
+          }
+          isSecondFactWarning={isBehindLine || short !== null}
+          balanceTitle={isSavingFor(goal) ? paceWords : undefined}
           extra={<GoalAccountNote goalId={goalId} />}
           quickChange={{
             label: ITEM_SHEET_R2_WORDS.change,
