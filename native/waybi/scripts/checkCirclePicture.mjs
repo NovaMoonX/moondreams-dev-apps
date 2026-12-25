@@ -1,0 +1,110 @@
+// A circle's picture (owner, Dec 25: "We should allow Circles to get a photo. Some default options to select from would
+// be nice too"). Checks the pure rules in src/circles/pictureModel.ts, that every ready-made picture is drawn and
+// offered, that every place that shows a circle shows its picture, and that an invite never carries it.
+// Run by `npm run circle-picture:check` and the Mobile checks workflow; the database rules have rows in check:rtdb-rules.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import {
+  canChangePicture,
+  PICTURE_CHOICES,
+  pictureFromName,
+  readCirclePicture,
+  samePicture,
+  shownPicture,
+  toWrite,
+} from '../src/circles/pictureModel.ts';
+
+const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+let checks = 0;
+const check = (name, run) => {
+  try {
+    run();
+    checks += 1;
+  } catch (error) {
+    console.error(`FAILED: ${name}`);
+    throw error;
+  }
+};
+
+const jpeg = '/9j/' + 'A'.repeat(100);
+const photo = { kind: 'photo', jpeg, by: 'kai' };
+
+check('every suggested circle name starts with a picture of its own', () => {
+  const picked = ['Us two', 'Family', 'Friends', 'Roommates'].map(pictureFromName);
+  assert.deepEqual(picked, ['pair', 'family', 'friends', 'home']);
+});
+check('a name gives the same picture however it is typed, and any name gives one that exists', () => {
+  assert.equal(pictureFromName('  the  FAMILY '), pictureFromName('The Family'));
+  assert.equal(pictureFromName('Lake trip'), 'trip');
+  const ids = PICTURE_CHOICES.map(({ id }) => id);
+  ['', 'Book club', 'Équipe', '家族', '🦉', 'x'.repeat(60)].forEach((name) => assert.ok(ids.includes(pictureFromName(name))));
+});
+check('each kind of circle gets its own picture from its name, and a name that says nothing gets Pip', () => {
+  const kinds = {
+    pair: 'You & me',
+    party: "Maya's birthday",
+    trip: 'Family trip',
+    school: 'College friends',
+    work: 'Work crew',
+    team: 'Soccer team',
+    home: 'Home',
+    family: 'The Family',
+    friends: 'Friends',
+    pip: 'Book club',
+  };
+  Object.entries(kinds).forEach(([id, name]) => assert.equal(pictureFromName(name), id, name));
+  assert.equal(Object.keys(kinds).length, PICTURE_CHOICES.length);
+});
+check('what is stored is read back, and anything else counts as nothing', () => {
+  assert.deepEqual(readCirclePicture({ pic: 'trip', updatedAt: 1 }), { kind: 'ready', id: 'trip' });
+  assert.deepEqual(readCirclePicture({ jpeg, by: 'kai', updatedAt: 1 }), photo);
+  [null, 'x', {}, { pic: 'dragon' }, { jpeg: 'iVBOR', by: 'kai' }, { jpeg }].forEach((value) =>
+    assert.equal(readCirclePicture(value), null),
+  );
+});
+check('a picture from a newer Waybi shows the one from the name until the app is updated', () => {
+  assert.deepEqual(shownPicture(readCirclePicture({ pic: 'dragon', updatedAt: 1 }), 'Family'), { kind: 'ready', id: 'family' });
+});
+check('what is written is a ready-made name or a photo with who added it, never both', () => {
+  assert.deepEqual(toWrite({ kind: 'ready', id: 'trip' }), { pic: 'trip' });
+  assert.deepEqual(toWrite(photo), { jpeg, by: 'kai' });
+  assert.equal(samePicture(photo, { ...photo }), true);
+  assert.equal(samePicture(photo, { kind: 'ready', id: 'trip' }), false);
+});
+check('only the person who made the circle may change it, on the phone and in the database rules', () => {
+  assert.equal(canChangePicture({ createdBy: 'maya' }, 'maya'), true);
+  assert.equal(canChangePicture({ createdBy: 'maya' }, 'sam'), false);
+  assert.equal(canChangePicture(null, 'maya'), false);
+  assert.equal(canChangePicture({ createdBy: '' }, ''), false);
+  assert.match(read('src/app/circles/[cid].tsx'), /canChangePicture\(meta, uid\) \? <ChangePicture /);
+  const rules = JSON.parse(fs.readFileSync(path.join(ROOT, '../../database.rules.json'), 'utf8')).rules.waybi;
+  assert.match(rules.circlePicture.$cid['.write'], /meta\/createdBy'\)\.val\(\) === auth\.uid/);
+});
+
+check('the picker offers every drawn picture, and nothing that is not drawn', () => {
+  const art = fs.readFileSync(path.join(ROOT, '../../packages/shared/src/waybi/art/circlePictures.ts'), 'utf8');
+  const drawn = Array.from(art.matchAll(/^ {2}(\w+): picture\(/gm), (match) => match[1]);
+  assert.deepEqual(PICTURE_CHOICES.map(({ id }) => id), drawn);
+});
+check("every place that shows a circle shows its picture", () => {
+  assert.equal((read('src/map/CircleSwitcher.tsx').match(/<Picture circle=/g) ?? []).length, 2);
+  ['src/app/circles/index.tsx', 'src/app/circles/[cid].tsx', 'src/app/onboarding/ready.tsx'].forEach((file) =>
+    assert.match(read(file), /<CirclePicture /, file),
+  );
+  ['src/app/circles/[cid].tsx', 'src/app/onboarding/ready.tsx'].forEach((file) => assert.match(read(file), /<ChangePicture /, file));
+});
+check('only members read it, and an invite never carries it', () => {
+  const rules = JSON.parse(fs.readFileSync(path.join(ROOT, '../../database.rules.json'), 'utf8')).rules.waybi;
+  assert.match(rules.circlePicture.$cid['.read'], /members\/' \+ auth\.uid\)\.exists\(\)/);
+  const functions = path.join(ROOT, '../../functions/src/apps/waybi');
+  const inviteFiles = fs.readdirSync(functions).filter((name) => /invite/i.test(name));
+  assert.ok(inviteFiles.length > 0);
+  inviteFiles.forEach((name) => assert.doesNotMatch(fs.readFileSync(path.join(functions, name), 'utf8'), /circlePicture/, name));
+  assert.doesNotMatch(read('src/app/onboarding/join.tsx'), /CirclePicture/);
+});
+
+console.log(`Circle pictures: ${checks} checks pass.`);

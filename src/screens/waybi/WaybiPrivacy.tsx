@@ -70,8 +70,10 @@ export default function WaybiPrivacy() {
             to.
           </li>
           <li>
-            <strong>Your circles:</strong> who is in them, what each circle can
-            see, any break you take, and anyone you share with one to one until
+            <strong>Your circles:</strong> who is in them, each circle&apos;s
+            picture (a ready-made one, or a small copy of a photo the person
+            who made it picks), what each circle can see, any break you
+            take, and anyone you share with one to one until
             a time you set.
           </li>
         </DocList>
@@ -93,7 +95,9 @@ export default function WaybiPrivacy() {
           whether you&apos;re still, or nothing. People in a circle see the
           places you add to it, with their addresses and your name. Your photo,
           if you added one, shows on your pin for everyone in your circles,
-          whatever they see of you. Nobody but you sees the path you took. A
+          whatever they see of you. Everyone in a circle sees its picture, and
+          only the person who made the circle can change it. Someone who only
+          has an invite doesn&apos;t see it until they join. Nobody but you sees the path you took. A
           share with one person ends at the time you set, at most 7 days later.
           A break, a change to what a circle sees, or leaving a circle takes
           effect right away.
@@ -154,7 +158,8 @@ export default function WaybiPrivacy() {
         <p>
           Your current spot is replaced each time it updates. Removing your
           photo deletes it and every copy, and leaving a circle deletes your
-          copy there. When you leave a circle, you pick whether the places you
+          copy there. A photo you gave a circle is deleted when you change
+          the picture, when you leave, or when the circle is gone. When you leave a circle, you pick whether the places you
           added stay there or go with you. Places that stay show as added by
           someone who left, without your name. Each spot on your path is removed
           about 30 days after your phone sent it. Everything else is kept while

@@ -1,0 +1,123 @@
+# A circle's picture: on the circle's page (Family has the one from its name), the sheet that changes it, a pick with no
+# signal (refused, nothing sent, the pick kept), the same pick saved, a photo and taking it off, a circle someone else
+# made (its picture shows, with nothing to change it), then the map's circle button and its list. The phone's own photo
+# picker isn't photographed.
+appId: dev.moondreams.waybi
+# Signal back on however the flow ends (one step turns it off), so later flows keep a network.
+onFlowComplete:
+  - setAirplaneMode: disabled
+---
+- runFlow: lib/start.yaml
+- runScript:
+    file: lib/circle-picture.js
+    env:
+      STEP: none
+- openLink: waybi://circles/seed-circle-family
+- extendedWaitUntil:
+    visible:
+      id: change-circle-picture
+    timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 01-circle-page
+- tapOn:
+    id: change-circle-picture
+- extendedWaitUntil:
+    visible: Picture for Family
+    timeout: 10000
+- assertVisible: Choose your own photo
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 02-sheet
+- tapOn:
+    id: circle-picture-trip
+
+# No signal: Save says so, the sheet stays open and the pick is still there to try again.
+- setAirplaneMode: enabled
+- tapOn:
+    id: save-circle-picture
+- extendedWaitUntil:
+    visible: "Couldn't reach Waybi. Check your connection and try again."
+    timeout: 20000
+- assertVisible: Picture for Family
+- setAirplaneMode: disabled
+- extendedWaitUntil:
+    notVisible: "Couldn't reach Waybi. Check your connection and try again."
+    timeout: 20000
+- takeScreenshot: 03-picked
+- retry:
+    maxRetries: 3
+    commands:
+      - tapOn:
+          id: save-circle-picture
+      - extendedWaitUntil:
+          visible: Family has a new picture
+          timeout: 15000
+- runScript:
+    file: lib/circle-picture.js
+    env:
+      STEP: check
+      WANT: trip
+- extendedWaitUntil:
+    notVisible: Picture for Family
+    timeout: 10000
+
+# A photo of theirs shows here at once, and Remove photo is offered.
+- runScript:
+    file: lib/circle-picture.js
+    env:
+      STEP: photo
+- tapOn:
+    id: change-circle-picture
+- extendedWaitUntil:
+    visible:
+      id: remove-circle-photo
+    timeout: 10000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 04-photo
+- tapOn:
+    id: remove-circle-photo
+- extendedWaitUntil:
+    notVisible:
+      id: remove-circle-photo
+    timeout: 5000
+# Closing without Save keeps the photo.
+- back
+- extendedWaitUntil:
+    notVisible: Picture for Family
+    timeout: 10000
+
+# Sam made Friends, so its picture shows with no way to change it.
+- openLink: waybi://circles/seed-circle-friends
+- extendedWaitUntil:
+    visible: Leave Friends
+    timeout: 20000
+- assertNotVisible:
+    id: change-circle-picture
+- takeScreenshot: 05-someone-elses-circle
+
+# The map's button and list.
+- back
+- extendedWaitUntil:
+    visible:
+      id: tab-map
+    timeout: 10000
+- tapOn:
+    id: tab-map
+- extendedWaitUntil:
+    visible:
+      id: circle-switcher
+    timeout: 20000
+- tapOn:
+    id: circle-switcher
+- extendedWaitUntil:
+    visible: Your circles
+    timeout: 10000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 06-map-circles
+- runScript:
+    file: lib/circle-picture.js
+    env:
+      STEP: none

@@ -111,12 +111,12 @@ module.exports = {
       '@react-native-firebase/app',
       // The map (docs/decisions/2026-12-21-waybi-map.md): MapLibre's native SDKs, pulled in by its own plugin.
       '@maplibre/maplibre-react-native',
-      // Your photo (Your account and the step after your first circle): picked from the photo library only, never the
+      // Your photo and a circle's picture: picked from the photo library only, never the
       // camera, so Android uses its own photo picker and asks for no permission.
       [
         'expo-image-picker',
         {
-          photosPermission: 'Waybi uses the photo you pick so the people in your circles know your pin is you.',
+          photosPermission: "Waybi uses the photo you pick for your pin or a circle's picture. Only the people in your circles see it.",
           cameraPermission: false,
           microphonePermission: false,
         },

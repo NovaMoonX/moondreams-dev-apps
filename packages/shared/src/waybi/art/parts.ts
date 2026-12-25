@@ -25,57 +25,65 @@ export const SKIN = {
 } as const;
 
 /** Pip in its 200 × 200 box, placed with a transform such as "translate(146 18) scale(0.25)". */
-export function pip(transform?: string): ArtNode {
+export const pip = (transform?: string) => owl(PIP, transform);
+
+export type OwlColours = Record<keyof typeof PIP, `#${string}`>;
+
+/** Pip's ears, as the canvas draws them. */
+const EARS = ['M58 54 Q50 24 78 38 Z', 'M142 54 Q150 24 122 38 Z'] as const;
+
+/** An owl of Pip's shape in its 200 × 200 box, in the colours given: Pip's own, or a friend's. */
+export function owl(colours: OwlColours, transform?: string, ears: readonly [string, string] = EARS): ArtNode {
   return {
     kind: 'group',
     transform,
     children: [
       {
         kind: 'path',
-        d: 'M58 54 Q50 24 78 38 Z',
-        fill: PIP.tuft,
-        stroke: PIP.tuft,
+        d: ears[0],
+        fill: colours.tuft,
+        stroke: colours.tuft,
         strokeWidth: 6,
         strokeLinejoin: 'round',
       },
       {
         kind: 'path',
-        d: 'M142 54 Q150 24 122 38 Z',
-        fill: PIP.tuft,
-        stroke: PIP.tuft,
+        d: ears[1],
+        fill: colours.tuft,
+        stroke: colours.tuft,
         strokeWidth: 6,
         strokeLinejoin: 'round',
       },
-      { kind: 'ellipse', cx: 100, cy: 112, rx: 62, ry: 70, fill: PIP.feather },
-      { kind: 'ellipse', cx: 48, cy: 128, rx: 14, ry: 32, fill: PIP.wing },
-      { kind: 'ellipse', cx: 152, cy: 128, rx: 14, ry: 32, fill: PIP.wing },
-      { kind: 'ellipse', cx: 100, cy: 142, rx: 38, ry: 34, fill: PIP.belly },
+      { kind: 'ellipse', cx: 100, cy: 112, rx: 62, ry: 70, fill: colours.feather },
+      { kind: 'ellipse', cx: 48, cy: 128, rx: 14, ry: 32, fill: colours.wing },
+      { kind: 'ellipse', cx: 152, cy: 128, rx: 14, ry: 32, fill: colours.wing },
+      { kind: 'ellipse', cx: 100, cy: 142, rx: 38, ry: 34, fill: colours.belly },
       {
         kind: 'path',
         d: 'M86 134 q5 5 10 0 M104 134 q5 5 10 0 M95 148 q5 5 10 0',
         fill: 'none',
-        stroke: PIP.chest,
+        stroke: colours.chest,
         strokeWidth: 3,
         strokeLinecap: 'round',
       },
-      { kind: 'circle', cx: 78, cy: 90, r: 27, fill: PIP.face },
-      { kind: 'circle', cx: 122, cy: 90, r: 27, fill: PIP.face },
-      { kind: 'circle', cx: 78, cy: 90, r: 17, fill: PIP.eye },
-      { kind: 'circle', cx: 122, cy: 90, r: 17, fill: PIP.eye },
-      { kind: 'circle', cx: 79, cy: 91, r: 10, fill: PIP.pupil },
-      { kind: 'circle', cx: 121, cy: 91, r: 10, fill: PIP.pupil },
-      { kind: 'circle', cx: 83, cy: 86, r: 3.5, fill: PIP.glint },
-      { kind: 'circle', cx: 125, cy: 86, r: 3.5, fill: PIP.glint },
+      { kind: 'circle', cx: 78, cy: 90, r: 27, fill: colours.face },
+      { kind: 'circle', cx: 122, cy: 90, r: 27, fill: colours.face },
+      { kind: 'circle', cx: 78, cy: 90, r: 17, fill: colours.eye },
+      { kind: 'circle', cx: 122, cy: 90, r: 17, fill: colours.eye },
+      { kind: 'circle', cx: 79, cy: 91, r: 10, fill: colours.pupil },
+      { kind: 'circle', cx: 121, cy: 91, r: 10, fill: colours.pupil },
+      { kind: 'circle', cx: 83, cy: 86, r: 3.5, fill: colours.glint },
+      { kind: 'circle', cx: 125, cy: 86, r: 3.5, fill: colours.glint },
       {
         kind: 'path',
         d: 'M94 106 L106 106 L100 116 Z',
-        fill: PIP.beak,
-        stroke: PIP.beak,
+        fill: colours.beak,
+        stroke: colours.beak,
         strokeWidth: 4,
         strokeLinejoin: 'round',
       },
-      { kind: 'ellipse', cx: 86, cy: 181, rx: 8, ry: 5, fill: PIP.beak },
-      { kind: 'ellipse', cx: 114, cy: 181, rx: 8, ry: 5, fill: PIP.beak },
+      { kind: 'ellipse', cx: 86, cy: 181, rx: 8, ry: 5, fill: colours.beak },
+      { kind: 'ellipse', cx: 114, cy: 181, rx: 8, ry: 5, fill: colours.beak },
     ],
   };
 }

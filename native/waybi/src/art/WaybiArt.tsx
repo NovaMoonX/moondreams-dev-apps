@@ -5,6 +5,8 @@ import {
   type ArtNode,
   type ArtPalette,
   type ArtRole,
+  CIRCLE_PICTURES,
+  type CirclePictureId,
   PIP_ART,
   type Paint,
   WAYBI_ART,
@@ -141,6 +143,16 @@ export function Pip({ size, label }: { size: number; label?: string }) {
       importantForAccessibility={label === undefined ? 'no-hide-descendants' : 'yes'}
     >
       <ArtSvg art={PIP_ART} palette={palette} label={label} />
+    </View>
+  );
+}
+
+/** One of the ready-made circle pictures, filling its square (the disc around it cuts it round). Decoration. */
+export function CirclePictureArt({ id }: { id: CirclePictureId }) {
+  const palette = useArtPalette();
+  return (
+    <View className='h-full w-full' accessibilityElementsHidden importantForAccessibility='no-hide-descendants'>
+      <ArtSvg art={CIRCLE_PICTURES[id]} palette={palette} />
     </View>
   );
 }

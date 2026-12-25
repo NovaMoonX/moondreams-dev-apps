@@ -497,7 +497,12 @@ export default function MapHome() {
   const photos = useCirclePhotos(circle?.cid ?? null);
   const circleName = circle?.meta?.name ?? 'Your circle';
   // The signed-in person's own record in each circle, for the badge that says what each one sees of them.
-  const switcherCircles = circles.list.map(({ cid, meta, members }) => ({ cid, name: meta?.name ?? 'Your circle', members }));
+  const switcherCircles = circles.list.map(({ cid, meta, members }) => ({
+    cid,
+    name: meta?.name ?? 'Your circle',
+    named: meta !== null,
+    members,
+  }));
   const myRecords = circles.list.flatMap(({ members }) => members.filter((member) => member.uid === uid));
   const myPause = useMyLivePause(uid, inFront && myRecords.some((me) => readsFor(memberShows(me, serverNow)).live));
   const noSignal = useNoSignal(inFront);

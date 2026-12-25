@@ -18,6 +18,9 @@ import {
   GroupHeading,
   useAndroidBack,
 } from '@/circles/parts';
+import { CirclePicture } from '@/circles/CirclePicture';
+import { ChangePicture } from '@/circles/CirclePictureSheet';
+import { canChangePicture } from '@/circles/pictureModel';
 import { LevelPicker } from '@/circles/LevelPicker';
 import { SeesLink } from '@/circles/SeesLink';
 import {
@@ -177,18 +180,22 @@ export default function CircleScreen() {
       }
     >
       <BackButton />
-      <View className='gap-1'>
-        <Text
-          accessibilityRole='header'
-          className='font-title text-foreground text-[30px] leading-[35px]'
-        >
-          {name || ' '}
-        </Text>
-        <Text className='text-muted-foreground font-sans text-sm'>
-          {members
-            ? `${peopleLine(members, uid)} · each person chooses what this circle sees of them`
-            : ' '}
-        </Text>
+      <Text
+        accessibilityRole='header'
+        className='font-title text-foreground text-[30px] leading-[35px]'
+      >
+        {name || ' '}
+      </Text>
+      <View className='flex-row items-center gap-4'>
+        <CirclePicture cid={cid} name={name || null} size={80} />
+        <View className='min-w-0 flex-1 items-start gap-2'>
+          <Text className='text-muted-foreground font-sans text-sm'>
+            {members
+              ? `${peopleLine(members, uid)} · each person chooses what this circle sees of them`
+              : ' '}
+          </Text>
+          {canChangePicture(meta, uid) ? <ChangePicture cid={cid} name={name} uid={uid} /> : null}
+        </View>
       </View>
       {mine ? (
         <>

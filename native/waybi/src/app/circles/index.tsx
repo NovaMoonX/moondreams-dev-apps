@@ -4,6 +4,7 @@ import { useEffect } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
 import { useAuth } from '@/auth/AuthProvider';
+import { CirclePicture } from '@/circles/CirclePicture';
 import { BackButton, ChoiceRow } from '@/circles/parts';
 import {
   LEVEL_CHOICES,
@@ -99,6 +100,7 @@ function CircleRow({ cid, uid }: { cid: string; uid: string }) {
       }
       className='min-h-[64px] flex-row items-center gap-3 px-4 py-3'
     >
+      <CirclePicture cid={cid} name={meta?.name ?? null} size={44} />
       <View className='min-w-0 flex-1'>
         <Text
           className='font-sans-extrabold text-foreground text-base'
