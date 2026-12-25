@@ -8,7 +8,7 @@ import { Nunito_700Bold } from '@expo-google-fonts/nunito/700Bold';
 import { Nunito_800ExtraBold } from '@expo-google-fonts/nunito/800ExtraBold';
 import { NativeUIProvider } from '@moondreams/native-ui';
 import { useFonts } from 'expo-font';
-import { Stack } from 'expo-router';
+import { Stack, usePathname } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
@@ -53,6 +53,7 @@ export default function RootLayout() {
       <AuthProvider>
         <DebugDetailsProvider>
           <StatusBar style='auto' />
+          <RouteProbe />
           <Routes />
           <PermissionWatch />
         </DebugDetailsProvider>
@@ -64,6 +65,15 @@ export default function RootLayout() {
 // Signed out, only the sign-in screens are reachable, with the welcome intro in front of them until this phone has
 // been through it once; signed in, everything but them. An install older than the version gate sees only the update
 // screen.
+function RouteProbe() {
+  // PROBE (throwaway): every route change, to see what leaves the keyboard screen.
+  const path = usePathname();
+  useEffect(() => {
+    console.log(`SheetProbe ${Date.now() % 100000} route ${path}`);
+  }, [path]);
+  return null;
+}
+
 function Routes() {
   const { user, checking } = useAuth();
   // Live sending follows the person's own sharing wherever they are in the app, not only on the map.

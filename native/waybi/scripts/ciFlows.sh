@@ -103,6 +103,9 @@ if [ "$status" -ne 0 ]; then
   echo "::group::On screen when it stopped"
   adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 && adb exec-out cat /sdcard/ui.xml | grep -o 'text="[^"]*"\|content-desc="[^"]*"' | grep -v '=""' | head -60
   echo "::endgroup::"
+  echo "::group::Sheet probe"
+  adb logcat -d | grep -E "SheetProbe|ActivityTaskManager: START|topTransitionProgress|topAttached|Packager" || true
+  echo "::endgroup::"
   echo "::group::The app's log"
   adb logcat -d | grep -E "ReactNativeJS|AndroidRuntime|ReactNative|DevLauncher|expo" | tail -n 120
   echo "::endgroup::"

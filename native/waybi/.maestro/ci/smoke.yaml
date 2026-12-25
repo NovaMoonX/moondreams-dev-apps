@@ -8,4 +8,9 @@ appId: dev.moondreams.waybi
 - runFlow: welcome.yaml
 - runFlow: sign-in.yaml
 - runFlow: sheets.yaml
-- runFlow: ../keyboard.yaml
+- repeat:
+    times: 12
+    commands:
+      - runFlow: ../keyboard.yaml
+# PROBE: always stop here, so the job prints the app's log.
+- assertVisible: PROBE END NEVER SHOWN

@@ -1,6 +1,6 @@
 import { Button, FormSheet, Input, Screen, Sheet } from '@moondreams/native-ui';
 import { Redirect } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 
 // A development screen (waybi://dev/keyboard) for the shared components' keyboard handling: a field at the bottom
@@ -10,12 +10,17 @@ import { Text, View } from 'react-native';
 export default function KeyboardCheck() {
   const [sheetOpen, setSheetOpen] = useState(false);
   const [formOpen, setFormOpen] = useState(false);
+  // PROBE (throwaway): when this screen mounts and unmounts.
+  useEffect(() => {
+    console.log(`SheetProbe ${Date.now() % 100000} keyboard screen mounted`);
+    return () => console.log(`SheetProbe ${Date.now() % 100000} keyboard screen unmounted`);
+  }, []);
   if (!__DEV__) return <Redirect href='/' />;
 
   return (
-    <Screen footer={<Button testID='screen-save' size='full' onPress={() => setSheetOpen(true)}>Save</Button>} className='gap-4 pt-6'>
+    <Screen footer={<Button testID='screen-save' size='full' onPress={() => { console.log(`SheetProbe ${Date.now() % 100000} save pressed`); setSheetOpen(true); }}>Save</Button>} className='gap-4 pt-6'>
       <Text className='font-title text-foreground text-3xl'>Keyboard check</Text>
-      <Button testID='open-form' variant='secondary' onPress={() => setFormOpen(true)}>Open the form sheet</Button>
+      <Button testID='open-form' variant='secondary' onPress={() => { console.log(`SheetProbe ${Date.now() % 100000} open-form pressed, formOpen=${formOpen}`); setFormOpen(true); }}>Open the form sheet</Button>
       {Array.from({ length: 20 }, (_, row) => (
         <Text key={row} className='font-sans text-muted-foreground text-base'>
           Filler so the last field starts below the fold and the screen has to scroll it into view.
