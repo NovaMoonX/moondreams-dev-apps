@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 
 import { useAuth } from '@/auth/AuthProvider';
+import { WhoSeesYourDay } from '@/history/WhoSeesYourDay';
 import { DebugBlock } from '@/debug/DebugBlock';
 import { USE_FIREBASE_EMULATORS } from '@/lib/firebase/emulators';
 import { watchSiteVersion } from '@/lib/firebase/siteVersion';
@@ -19,7 +20,9 @@ type SiteVersion =
 // development builds the component screens, with who is signed in, the Firebase project and the site's version.
 export default function Sharing() {
   const { user } = useAuth();
-  const [siteVersion, setSiteVersion] = useState<SiteVersion>({ kind: 'reading' });
+  const [siteVersion, setSiteVersion] = useState<SiteVersion>({
+    kind: 'reading',
+  });
 
   useEffect(
     () =>
@@ -40,12 +43,19 @@ export default function Sharing() {
   return (
     <Screen inTabs className='gap-2 pt-6'>
       <Text className='font-title text-foreground text-3xl'>Sharing</Text>
-      <Text className='font-sans text-muted-foreground text-base'>The map shows who you see. This is who sees you.</Text>
+      <Text className='text-muted-foreground font-sans text-base'>
+        The map shows who you see. This is who sees you.
+      </Text>
       <View className='mt-8 gap-2'>
+        <WhoSeesYourDay />
         <Button size='full' onPress={() => router.push('/circles')}>
           Your circles
         </Button>
-        <Button size='full' variant='outline' onPress={() => router.push('/account')}>
+        <Button
+          size='full'
+          variant='outline'
+          onPress={() => router.push('/account')}
+        >
           Your account
         </Button>
         {__DEV__ ? (
@@ -53,7 +63,11 @@ export default function Sharing() {
             <Button size='full' onPress={() => router.push('/dev/components')}>
               See the components
             </Button>
-            <Button size='full' variant='tertiary' onPress={() => router.push('/dev/keyboard')}>
+            <Button
+              size='full'
+              variant='tertiary'
+              onPress={() => router.push('/dev/keyboard')}
+            >
               Keyboard check
             </Button>
           </>
@@ -62,14 +76,21 @@ export default function Sharing() {
 
       <View className='mt-6 pb-6'>
         <DebugBlock title='This build'>
-          <Button size='sm' variant='secondary' className='self-start' onPress={() => router.push('/tracking')}>
+          <Button
+            size='sm'
+            variant='secondary'
+            className='self-start'
+            onPress={() => router.push('/tracking')}
+          >
             Tracking test
           </Button>
-          <Text className='font-sans text-muted-foreground text-sm'>
-          {`Firebase: ${getApp().options.projectId ?? 'unknown project'}${USE_FIREBASE_EMULATORS ? ' (local emulators)' : ''}`}
-        </Text>
-        <Text className='font-sans text-muted-foreground text-sm'>{versionLine}</Text>
-        <Text className='font-sans text-muted-foreground text-sm'>{`Signed in as ${user?.displayName ?? user?.email ?? 'you'}`}</Text>
+          <Text className='text-muted-foreground font-sans text-sm'>
+            {`Firebase: ${getApp().options.projectId ?? 'unknown project'}${USE_FIREBASE_EMULATORS ? ' (local emulators)' : ''}`}
+          </Text>
+          <Text className='text-muted-foreground font-sans text-sm'>
+            {versionLine}
+          </Text>
+          <Text className='text-muted-foreground font-sans text-sm'>{`Signed in as ${user?.displayName ?? user?.email ?? 'you'}`}</Text>
         </DebugBlock>
       </View>
     </Screen>

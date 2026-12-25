@@ -64,10 +64,16 @@ export default function Ready() {
   const goOn = () => {
     const first = (cids?.length ?? 0) <= 1;
     router.dismissTo('/');
-    // After the first circle: your photo (skippable), then your phone number if there isn't one (onboarding/photo.tsx).
-    if (first && !photo) router.push('/onboarding/photo');
-    else if (first && !user?.phoneNumber)
-      router.push({ pathname: '/add-phone', params: { from: 'onboarding' } });
+    // After the first circle: whether to share your day too (owner, Dec 25: told when location sharing starts), then
+    // your photo (skippable), then your phone number if there isn't one (onboarding/photo.tsx).
+    const next =
+      first && !photo
+        ? '/onboarding/photo'
+        : first && !user?.phoneNumber
+          ? '/add-phone?from=onboarding'
+          : null;
+    if (first)
+      router.push({ pathname: '/share-day', params: next ? { next } : {} });
   };
 
   // The step under this one made or joined the circle already; Back goes on to the circle rather than to it.
@@ -154,7 +160,9 @@ function Started({
         </View>
       }
     >
-      {compact ? null : <WaybiArt id='readyPip' className='h-[180px] w-[220px] self-center' />}
+      {compact ? null : (
+        <WaybiArt id='readyPip' className='h-[180px] w-[220px] self-center' />
+      )}
       <View className='gap-2.5'>
         <Text
           accessibilityRole='header'
@@ -223,8 +231,9 @@ function Joined({
   const level = useWaitingLevel(uid, cid) ?? mine?.level ?? 'places';
 
   const pick = (next: SharingLevel) =>
-    setMyLevel(uid, cid, next, mine?.level ?? 'places').catch((error: unknown) =>
-      showError(`Couldn't change what ${name} sees. Try again.`, error),
+    setMyLevel(uid, cid, next, mine?.level ?? 'places').catch(
+      (error: unknown) =>
+        showError(`Couldn't change what ${name} sees. Try again.`, error),
     );
 
   return (

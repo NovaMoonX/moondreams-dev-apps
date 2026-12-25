@@ -1,0 +1,120 @@
+import { getDatabase, onValue, ref } from '@react-native-firebase/database';
+import { useEffect, useMemo, useState } from 'react';
+
+import { useMyCircleIds } from '@/data/circles';
+import { type CircleMember, watchCircleMembers } from '@/data/sharing';
+
+import { readSharedDay, type SharedDay } from './historySharing';
+
+// The people whose days the signed-in person might see: everyone in their circles, once each, with whether that
+// person's day reaches them now (`waybi/access/{owner}/{me}/history`, written by the server, read by the viewer
+// alone). The read rule re-checks everything at read time, so this only decides what the screen offers.
+
+export type DayPerson = { uid: string; name: string | null };
+
+/** Everyone in the person's circles but themselves, once each, sorted by name; undefined until every circle is read. */
+export function usePeopleInMyCircles(
+  uid: string | null,
+): DayPerson[] | undefined {
+  const { cids } = useMyCircleIds(uid);
+  const key = (cids ?? []).join(',');
+  const [byCircle, setByCircle] = useState<{
+    key: string;
+    members: Record<string, CircleMember[]>;
+  }>({
+    key: '',
+    members: {},
+  });
+  useEffect(() => {
+    const list = key ? key.split(',') : [];
+    const stops = list.map((cid) =>
+      watchCircleMembers(
+        cid,
+        (members) =>
+          setByCircle((now) => ({
+            key,
+            members: {
+              ...(now.key === key ? now.members : {}),
+              [cid]: members,
+            },
+          })),
+        // A circle just left refuses its members; the rest still list people.
+        () =>
+          setByCircle((now) => ({
+            key,
+            members: { ...(now.key === key ? now.members : {}), [cid]: [] },
+          })),
+      ),
+    );
+    return () => stops.forEach((stop) => stop());
+  }, [key]);
+  return useMemo(() => {
+    if (cids === null) return undefined;
+    const members = byCircle.key === key ? byCircle.members : {};
+    if (Object.keys(members).length < cids.length) return undefined;
+    const seen = new Map<string, DayPerson>();
+    Object.values(members)
+      .flat()
+      .forEach((member) => {
+        if (member.uid === uid) return;
+        const was = seen.get(member.uid);
+        if (!was || (!was.name && member.name))
+          seen.set(member.uid, { uid: member.uid, name: member.name });
+      });
+    return [...seen.values()].sort((a, b) =>
+      (a.name ?? '').localeCompare(b.name ?? ''),
+    );
+  }, [cids, byCircle, key, uid]);
+}
+
+/** Whether `owner`'s day reaches the person now; undefined until read. */
+export function useDayReachesMe(
+  uid: string | null,
+  owner: string | null,
+): boolean | undefined {
+  const path = uid && owner ? `waybi/access/${owner}/${uid}/history/via` : null;
+  const [state, setState] = useState<{
+    path: string | null;
+    value: boolean | undefined;
+  }>({
+    path: null,
+    value: undefined,
+  });
+  useEffect(() => {
+    if (path === null) return;
+    return onValue(
+      ref(getDatabase(), path),
+      (snapshot) =>
+        setState({ path, value: typeof snapshot.val() === 'string' }),
+      () => setState({ path, value: false }),
+    );
+  }, [path]);
+  return state.path === path ? state.value : undefined;
+}
+
+/**
+ * One of `owner`'s days as they let the person see it, kept current; null when there's no day, `refused` when the
+ * rules say no (a day before their yes, a break that started since, a switch turned off).
+ */
+export function useTheirDay(
+  owner: string | null,
+  key: string | null,
+): { value: SharedDay | null | 'refused' | undefined } {
+  const path = owner && key ? `waybi/historyShared/${owner}/days/${key}` : null;
+  const [state, setState] = useState<{
+    path: string | null;
+    value: SharedDay | null | 'refused' | undefined;
+  }>({
+    path: null,
+    value: undefined,
+  });
+  useEffect(() => {
+    if (path === null) return;
+    return onValue(
+      ref(getDatabase(), path),
+      (snapshot) => setState({ path, value: readSharedDay(snapshot.val()) }),
+      () => setState({ path, value: 'refused' }),
+    );
+  }, [path]);
+  return { value: state.path === path ? state.value : undefined };
+}
