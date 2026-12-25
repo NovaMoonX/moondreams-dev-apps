@@ -14,6 +14,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useCSSVariable } from 'uniwind';
 
 import { cn } from './cn';
+import { READABLE_WIDTH } from './Screen';
 import { FOOTER_GAP } from './StickyFooter';
 
 export type SheetProps = {
@@ -167,7 +168,7 @@ export function Sheet({ isOpen, onClose, title, description, children, footer, s
           style={{ paddingBottom: padBottom }}
           onLayout={(event) => setFooterHeight(event.nativeEvent.layout.height)}
         >
-          {footer}
+          <View style={styles.readable}>{footer}</View>
         </View>
       </BottomSheetFooter>
     ),
@@ -175,7 +176,8 @@ export function Sheet({ isOpen, onClose, title, description, children, footer, s
   );
 
   const body = (
-    <View className={cn('px-5', className)}>
+    // A readable width on a wide screen (`foldables.md`): the sheet spans the screen, its words and rows don't.
+    <View className={cn('px-5', className)} style={styles.readable}>
       {title ? <Text className='font-title text-popover-foreground pt-2 text-2xl'>{title}</Text> : null}
       {description ? <Text className='font-sans text-muted-foreground mt-1 text-base'>{description}</Text> : null}
       <View className={title || description ? 'mt-4' : undefined}>{children}</View>
@@ -214,6 +216,7 @@ export function Sheet({ isOpen, onClose, title, description, children, footer, s
 
 // Rounded 28pt at the top and no shadow: the edge is the sheet's only lift (Waybi's look and feel canvas).
 const styles = StyleSheet.create({
+  readable: { width: '100%', maxWidth: READABLE_WIDTH, alignSelf: 'center' },
   background: { borderTopLeftRadius: 28, borderTopRightRadius: 28 },
   handle: { width: 40, height: 5, borderRadius: 3 },
 });

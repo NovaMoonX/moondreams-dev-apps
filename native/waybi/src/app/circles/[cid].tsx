@@ -12,10 +12,10 @@ import { Share, Text, View } from 'react-native';
 import { useAuth } from '@/auth/AuthProvider';
 import {
   Avatar,
-  BackButton,
   CodeBoxes,
   goBack,
   GroupHeading,
+  PageHeader,
   useAndroidBack,
 } from '@/circles/parts';
 import { LevelPicker } from '@/circles/LevelPicker';
@@ -149,7 +149,7 @@ export default function CircleScreen() {
 
   return (
     <Screen
-      className='gap-4 pt-14'
+      className='gap-4 pt-3'
       footer={
         <View className='gap-2'>
           <Button
@@ -176,14 +176,8 @@ export default function CircleScreen() {
         </View>
       }
     >
-      <BackButton />
       <View className='gap-1'>
-        <Text
-          accessibilityRole='header'
-          className='font-title text-foreground text-[30px] leading-[35px]'
-        >
-          {name || ' '}
-        </Text>
+        <PageHeader title={name || ' '} />
         <Text className='text-muted-foreground font-sans text-sm'>
           {members
             ? `${peopleLine(members, uid)} · each person chooses what this circle sees of them`

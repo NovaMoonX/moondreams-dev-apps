@@ -66,6 +66,7 @@ What a web screen never has, every mobile plan and review covers.
 
 ## Weight and calm
 
+- **Spacing before dividers:** see "Space separates" in `docs/conventions/design-ux.md`.
 - **One primary per screen or sheet**; destructive actions are red and confirmed with the shared confirm sheet.
 - **Tap targets are at least 44pt (iOS) and 48dp (Android)**, even when the drawn mark is smaller (`hitSlop` or padding), and neighbouring targets don't overlap.
 - **Every state is designed:** loading (the shape of the content), empty (with the next step), error (what happened and what to do), pressed and disabled.
