@@ -432,7 +432,7 @@ const ROUTES: Route[] = [
   ['which envelopes are over', 'envelopesOver'],
   ['did i overspend', 'envelopesOver'],
   ['how is vacation going', 'goal', 'g1'],
-  ['how are my goals going', 'amOk'],
+  ['how are my goals going', 'kind'],
   ['emergency fund', 'goal', 'g2'],
   ['what do i owe on my cards', 'cardsOwe'],
   ['how much do i owe', 'cardsOwe'],
@@ -867,7 +867,7 @@ const PHRASINGS: Phrasing[] = [
   ['grocerys left', 'envelope'],
   ['how much left for dining out', 'envelope'],
   ['am i short', 'short'],
-  ['r my cards covered', 'amOk'],
+  ['r my cards covered', 'kind'],
   ['do i owe anything', 'cardsOwe'],
   ['how old are my balances', 'accountsFresh'],
   ['whats changed since yesterday', 'whatChanged'],
@@ -1438,7 +1438,7 @@ assert.deepEqual(
 );
 assert.equal(route('blue elephants'), null);
 assert.equal(route('am i ok until friday')?.params.untilOn, on(12, 25));
-says('amOk', onlyLate('cards'), /^Not quite: .*Savor/);
+says('amOk', onlyLate('cards'), /^Card payment past due: Savor/);
 says('afterPay', FACTS, /\$1,800\.00 has \$885\.00 going to your plan/);
 says(
   'spendOn',
@@ -1578,7 +1578,7 @@ const TROUBLES = {
       changeSavor(facts, { isPastDue: true, dueOn: on(12, 19) }),
   },
   missedPay: {
-    named: /Never arrived|No sign|pay hasn't been confirmed/,
+    named: /never arrived|no sign|pay hasn't been confirmed/i,
     make: (facts: AskFacts): AskFacts => ({
       ...facts,
       missedPays: [
@@ -1716,12 +1716,15 @@ const withOver = TROUBLES.over.make(SOUND);
 [withStale, withOver].forEach((facts) =>
   ['is anything wrong', 'is anything short'].forEach((question) => {
     assert.doesNotMatch(answerAll(question, facts), /Nothing is short/);
-    assert.match(answerAll('am i ok', facts), /^Not quite/);
+    assert.match(
+      answerAll('am i ok', facts),
+      /^Rent is|^Dining out|^Over:|^I can't tell/,
+    );
   }),
 );
 assert.match(
   answerAll('are all my bills covered', TROUBLES.short.make(SOUND)),
-  /^Not quite: Rent is \$40\.00 short/,
+  /^Rent is \$40\.00 short/,
 );
 assert.match(
   answerAll('can i afford $200 shoes and a $100 bag', SOUND),
@@ -1818,7 +1821,7 @@ EVERY.forEach((trouble) => {
 ].forEach((question) =>
   assert.match(
     answerAll(question, TROUBLES.short.make(SOUND)),
-    /^Not quite: Rent is \$40\.00 short/,
+    /^Rent is \$40\.00 short/,
     question,
   ),
 );
@@ -1955,5 +1958,96 @@ const ONE_CARD = { ...SOUND, cards: [SOUND.cards[1]] };
     assert.match(text, named, label);
   });
 });
+
+// A standing answer opens with the fact, so no question's wording can flip it.
+const STANDING = [
+  'am i ok',
+  'are my bills paid',
+  'how are things',
+  'is anything missing',
+];
+[SOUND, FACTS, TROUBLES.over.make(SOUND)].forEach((facts) =>
+  STANDING.forEach((question) => {
+    assert.equal(route(question, facts)?.topicId, 'amOk', question);
+    assert.doesNotMatch(answerAll(question, facts), /^(Yes|No)\b/, question);
+  }),
+);
+assert.match(answerAll('how are things', SOUND), /^Nothing is late or short\./);
+assert.match(answerAll('am i ok', TROUBLES.short.make(SOUND)), /^Rent is \$40/);
+(
+  [
+    ['any cards due', /Venture X \(\$300\.00, due Jan 5th/],
+    ['are any bills short', /^None of your bills are short\./],
+    ['any envelopes over', /^None of your envelopes are over\./],
+    ['any bills late', /^None of your bills are overdue\./],
+    ['any cards due before dec 23', /^None of your cards .*before Dec 23rd/],
+  ] as const
+).forEach(([question, expected]) =>
+  assert.match(answerAll(question, SOUND), expected, question),
+);
+assert.match(
+  answerAll('any envelopes over', TROUBLES.over.make(SOUND)),
+  /Dining out \(over by \$18\.00\)/,
+);
+assert.match(
+  answerAll('any bills short', TROUBLES.short.make(SOUND)),
+  /Rent \(\$40\.00 short/,
+);
+[
+  'soonest bill',
+  'bill due first',
+  'which bill is earliest',
+  'what is the next of my bills',
+].forEach((question) =>
+  assert.equal(route(question)?.topicId, 'billsNext', question),
+);
+['earliest card', 'card due soonest', 'which of my cards is first'].forEach(
+  (question) => assert.equal(route(question)?.topicId, 'cardsNext', question),
+);
+const paidOff = answerAll('are my cards paid off', SOUND);
+assert.match(paidOff, /Venture X has \$300\.00 to pay, set aside/);
+assert.match(paidOff, /Savor has \$112\.50 to pay/);
+assert.equal(route('when will my cards be paid off')?.topicId, 'payoff');
+['did my pays arrive', 'did my paychecks come in'].forEach((question) =>
+  assert.match(
+    answerAll(question, TROUBLES.missedPay.make(SOUND)),
+    /Bonus/,
+    question,
+  ),
+);
+
+assert.match(
+  answerAll('how are my goals going', SOUND),
+  /^Your goals: Vacation \(\$400\.00 of \$1,000\.00.*Emergency fund/,
+);
+assert.match(
+  answerAll('how about my cards', SOUND),
+  /^Your cards: Venture X \(\$300\.00 waiting, due Jan 5th/,
+);
+assert.equal(
+  answerAll('are my envelopes ok', SOUND),
+  'None of your envelopes are over.',
+);
+assert.match(
+  answerAll('are my envelopes ok', TROUBLES.over.make(SOUND)),
+  /^Over: Dining out by \$18\.00\./,
+);
+['how are my goals going', 'how about my cards', 'are my envelopes ok'].forEach(
+  (question) =>
+    assert.match(
+      answerAll(question, TROUBLES.short.make(SOUND)),
+      /^(Your|None).* Also, Rent is \$40\.00 short\.$/,
+      question,
+    ),
+);
+const hiddenKind = ask('kind', TROUBLES.short.make(SOUND), {
+  words: ['how', 'about', 'my', 'cards'],
+})?.hidden;
+assert.match(flat(hiddenKind ?? ''), /^Your cards: Venture X \(due Jan 5th/);
+assert.doesNotMatch(hiddenKind ?? '', /\$|short/);
+assert.match(
+  answerAll('any bills due', TROUBLES.short.make(SOUND)),
+  /Rent \(\$1,250\.00, \$40\.00 short/,
+);
 
 console.log('runway ask checks passed');
