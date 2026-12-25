@@ -20,12 +20,6 @@ export const WHATS_NEW: WhatsNewRelease[] = [
     showModal: true,
     entries: [
       {
-        emoji: '🏷️',
-        title: 'What each circle sees',
-        description:
-          'The circle button on the map shows what that circle sees of you, like Live or On a break. So does each circle in its list.',
-      },
-      {
         emoji: '📍',
         title: 'Find yourself',
         description: "You're at the bottom of the people list on the map. Tap yourself to go to your spot.",
