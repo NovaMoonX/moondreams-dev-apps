@@ -25,7 +25,7 @@ import { useShowError } from '@/debug/DebugDetails';
 import { formatAccuracy } from '@/lib/units';
 import { useUnits } from '@/lib/useUnits';
 import { Pip } from '@/art/WaybiArt';
-import { Group, PlaceRow } from '@/places/parts';
+import { Group, PlaceRow, SearchRow } from '@/places/parts';
 import {
   MAX_OWN_PLACES,
   placesAt,
@@ -282,16 +282,22 @@ export default function AddPlace() {
           )}
 
           <View onLayout={searchSpot.onLayout}>
-            <Input
-              testID='place-search'
-              value={query}
-              onChangeText={setQuery}
-              placeholder='Search an address or place'
-              returnKeyType='search'
-              autoCorrect={false}
-              accessibilityLabel='Search an address or place'
-              onFocus={() => setTyping(true)}
-              onBlur={() => setTyping(false)}
+            <SearchRow
+              isTyping={typing}
+              onCancel={() => setQuery('')}
+              field={
+                <Input
+                  testID='place-search'
+                  value={query}
+                  onChangeText={setQuery}
+                  placeholder='Search an address or place'
+                  returnKeyType='search'
+                  autoCorrect={false}
+                  accessibilityLabel='Search an address or place'
+                  onFocus={() => setTyping(true)}
+                  onBlur={() => setTyping(false)}
+                />
+              }
             />
           </View>
 

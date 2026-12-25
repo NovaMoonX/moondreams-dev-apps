@@ -14,7 +14,7 @@ import { useCSSVariable } from 'uniwind';
 import { useAuth } from '@/auth/AuthProvider';
 import { Copy, GroupHeading } from '@/circles/parts';
 import { Pip } from '@/art/WaybiArt';
-import { circlesLine, Group, PlaceRow } from '@/places/parts';
+import { circlesLine, Group, PlaceRow, SearchRow } from '@/places/parts';
 import type { VisiblePlace } from '@/places/placeModel';
 import { type PlaceCircle, usePlaces } from '@/places/usePlaces';
 
@@ -161,6 +161,7 @@ export default function Places() {
   const [query, setQuery] = useState('');
   // Searching your places takes the field to the top, so the places it finds show above the keyboard (#1843).
   const searchSpot = useBringToTop();
+  const [typing, setTyping] = useState(false);
   const [picked, setPicked] = useState<Filter>('all');
   const hasFilters = places.length >= SEARCH_FROM;
   // A chip that's gone (the list got short, or the person left that circle) stops filtering.
@@ -226,14 +227,24 @@ export default function Places() {
 
       {hasFilters ? (
         <View className='gap-2.5' onLayout={searchSpot.onLayout}>
-          <Input
-            testID='places-search'
-            onFocus={searchSpot.bringToTop}
-            value={query}
-            onChangeText={setQuery}
-            placeholder='Search your places'
-            returnKeyType='search'
-            accessibilityLabel='Search your places'
+          <SearchRow
+            isTyping={typing}
+            onCancel={() => setQuery('')}
+            field={
+              <Input
+                testID='places-search'
+                onFocus={() => {
+                  setTyping(true);
+                  searchSpot.bringToTop();
+                }}
+                onBlur={() => setTyping(false)}
+                value={query}
+                onChangeText={setQuery}
+                placeholder='Search your places'
+                returnKeyType='search'
+                accessibilityLabel='Search your places'
+              />
+            }
           />
           <ScrollView
             horizontal
