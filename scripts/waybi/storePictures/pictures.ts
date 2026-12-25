@@ -10,6 +10,7 @@ import {
   accountScreen,
   ANDROID,
   avatar,
+  BIG_ANDROID,
   breakScreen,
   circlesScreen,
   eachCircleScreen,
@@ -26,7 +27,7 @@ import {
 import { coloursFor, fromApp } from './sources.ts';
 
 // Every picture in Waybi's store listings that shows the app: Google Play's four phone screenshots, the App Store's
-// eight frames in its two phone sizes, and the App Store's search picture. `npm run make:waybi-store-pictures`.
+// frames in its two phone sizes, and the App Store's search picture. `npm run make:waybi-store-pictures`.
 
 export type StorePicture = { file: string; width: number; height: number; svg: string };
 
@@ -39,13 +40,13 @@ const PLAY: [string, Screen][] = [
   ['waybi-play-1-welcome', welcomeScreen(ANDROID, 'light')],
   ['waybi-play-2-each-circle', eachCircleScreen(ANDROID, 'light')],
   ['waybi-play-3-sign-in', signInScreen(ANDROID, 'light')],
-  ['waybi-play-4-your-account', accountScreen(ANDROID, 'light')],
+  ['waybi-play-4-your-account', accountScreen(BIG_ANDROID, 'light')],
 ];
-const playPictures: StorePicture[] = PLAY.map(([name, { svg }]) => ({
+const playPictures: StorePicture[] = PLAY.map(([name, { svg, phone }]) => ({
   file: `google-play/${name}.png`,
   width: 1080,
   height: 2160,
-  svg: wrap(1080, 2160, 1080 / ANDROID.width, svg),
+  svg: wrap(1080, 2160, 1080 / phone.width, svg),
 }));
 
 // ---- The App Store's frames: one benefit each, on Waybi's plum ---------------------------------------------------------
@@ -60,6 +61,8 @@ type Frame = {
   hasPip?: boolean;
   chip?: string;
   notified?: { title: string; body: string; time: string };
+  /** Shows something the app doesn't do yet: kept here and not made, until this is live. */
+  waitsFor?: string;
 };
 
 const arrived = fromApp('functions/src/apps/waybi/visitAlerts.ts', '`${who} arrived at ${placeName}`')
@@ -99,6 +102,7 @@ const FRAMES: Frame[] = [
   },
   {
     name: '6-arrive-alerts',
+    waitsFor: 'arrival notifications (#1707, #1708 and #1723)',
     screen: mapScreen(IPHONE, 'light', MOM_HOME),
     title: 'Know when they get home',
     under: "You're notified when they come and go.",
@@ -219,7 +223,7 @@ function frameSvg(frame: Frame, width: number, height: number): string {
 }
 
 const framePictures: StorePicture[] = SIZES.flatMap(({ suffix, width, height }) =>
-  FRAMES.map((frame) => ({
+  FRAMES.filter((frame) => frame.waitsFor === undefined).map((frame) => ({
     file: `app-store/waybi-appstore-${frame.name}${suffix}.png`,
     width,
     height,

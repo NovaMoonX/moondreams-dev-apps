@@ -30,7 +30,9 @@ export type Phone = { width: number; height: number; top: number; bottom: number
 export type Area = { x: number; y: number; width: number; height: number };
 export type Screen = { svg: string; phone: Phone; mode: Mode; areas: Record<string, Area> };
 
-export const ANDROID: Phone = { width: 1080 / 2.625, height: 2160 / 2.625, top: 40, bottom: 24, kind: 'android' };
+export const ANDROID: Phone = { width: 1080 / 2.625, height: 2160 / 2.625, top: 51, bottom: 24, kind: 'android' };
+/** The same picture size on a phone with a bigger screen, for a page with more on it. */
+export const BIG_ANDROID: Phone = { width: 1080 / 2.35, height: 2160 / 2.35, top: 52, bottom: 24, kind: 'android' };
 export const IPHONE: Phone = { width: 390, height: 844, top: 50, bottom: 34, kind: 'iphone' };
 
 const TITLE: Type = { face: 'title', size: 30, line: 35 };
@@ -164,10 +166,20 @@ const PEOPLE: Person[] = [
     freshness: 'recent',
     pin: [284, 114],
   },
-  { initial: 'T', name: 'Theo', tone: 3, where: 'At Gym', badge: '1 hr ago', freshness: 'gettingOld', pin: [46, 219] },
+  {
+    initial: 'T',
+    name: 'Theo',
+    tone: 3,
+    where: 'Last seen at Gym',
+    badge: '1 hr ago',
+    freshness: 'gettingOld',
+    pin: [46, 219],
+  },
   { initial: 'J', name: 'Jo', tone: 4, where: 'Taking a break until 6 PM', badge: 'Break', freshness: 'break' },
 ];
 // The app's own words for the lines above (src/map/whereLine.ts, src/components).
+fromApp('map/whereLine.ts', "input.freshness === 'lastKnown' || input.freshness === 'gettingOld'");
+fromApp('map/whereLine.ts', '`Last seen ${around(words)');
 fromApp('map/whereLine.ts', ' mph`');
 fromApp('components/PersonRow.tsx', 'Taking a break until ');
 fromApp('components/FreshnessBadge.tsx', '>Live</Text>');
@@ -208,7 +220,7 @@ export function avatar(
   );
   const face =
     circle(0, 0, 22, isBreak ? colours('paused') : colours(`avatar-${person.tone}`)) + stale + at(0, -12, letter.svg);
-  return `<g transform="translate(${x} ${y}) scale(${scale})"${onMap && freshness === 'gettingOld' ? ' opacity="0.9"' : ''}>${ring}${face}</g>`;
+  return `<g transform="translate(${x} ${y}) scale(${scale})"${freshness === 'gettingOld' ? ' opacity="0.8"' : ''}>${ring}${face}</g>`;
 }
 export const personNamed = (name: string): Person => {
   const person = PEOPLE.find((each) => each.name === name);
