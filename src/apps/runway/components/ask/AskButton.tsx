@@ -8,16 +8,21 @@ import { ASK_WORDS } from '@apps/runway/constants';
 
 interface AskButtonProps {
   screen: AskScreen;
-  isPayday?: boolean;
+  /** The payday it is asked from. */
+  dayKey?: string | null;
   isFaceOnly?: boolean;
 }
 
 function AskButton({
   screen,
-  isPayday = false,
+  dayKey = null,
   isFaceOnly = false,
 }: AskButtonProps) {
-  const { open, sheet, isNew } = useAskOpener(screen, isPayday);
+  const { open, sheet, isNew } = useAskOpener(
+    screen,
+    dayKey === null ? 'header' : 'day',
+    dayKey,
+  );
 
   return (
     <>

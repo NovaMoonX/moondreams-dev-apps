@@ -1,4 +1,4 @@
-import type { AskDoor } from './types';
+import type { AskAnswer, AskDoor } from './types';
 
 export interface AskPair {
   id: string;
@@ -7,6 +7,9 @@ export interface AskPair {
   /** Null when nothing matched. */
   answer: string | null;
   door: AskDoor | null;
+  /** The answer says how things stand, so it is withheld while amounts are hidden. */
+  isTelling: boolean;
+  choices: AskAnswer['choices'];
 }
 
 const EARLIER_PAIRS = 3;

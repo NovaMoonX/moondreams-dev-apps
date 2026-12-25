@@ -125,6 +125,28 @@ export interface PickPlace extends AmountPlace {
   isWant: boolean;
 }
 
+/** A line a light pay may take from on its own: a Want that isn't a bill, a goal or due before the next pay. */
+export const isLightWant = (
+  line: {
+    lineId: string;
+    itemId: string;
+    tier: string;
+    cents: Cents;
+    repaysFree?: boolean;
+  },
+  held: {
+    billLineIds: ReadonlySet<string>;
+    goalIds: ReadonlySet<string>;
+    protectedIds: ReadonlySet<string>;
+  },
+) =>
+  line.cents > 0 &&
+  !line.repaysFree &&
+  line.tier === 'want' &&
+  !held.billLineIds.has(line.lineId) &&
+  !held.goalIds.has(line.itemId) &&
+  !held.protectedIds.has(line.lineId);
+
 export const takeFromWants = (
   places: readonly PickPlace[],
   need: Cents,

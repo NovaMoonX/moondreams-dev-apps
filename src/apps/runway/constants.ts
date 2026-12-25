@@ -8154,13 +8154,23 @@ export const ASK_WORDS = {
   download: (size: string) => `Download, about ${size}`,
   notNow: 'Not now',
   start: 'Start asking',
+  hidden: 'Amounts are hidden, so this answer is too.',
+  wifi: 'It’s a big download, so use Wi-Fi if you can.',
+  savingData:
+    'This device is saving data or on a mobile connection. Wait for Wi-Fi if you can.',
+  retry: 'Try again',
+  downloadProblem: {
+    download: 'The download didn’t finish. Check your connection.',
+    space: 'There isn’t room on this device to keep it.',
+    check: 'What arrived wasn’t the expected file. Please try again later.',
+  },
   lookingAt: (screen: string) => `Looking at: ${screen}`,
   screens: { home: 'Home', days: 'Days', spend: 'Spend', plan: 'Plan' },
   payday: 'A payday',
-  lookingHelpTitle: 'Looking at',
-  lookingHelp:
-    'Suggested questions start from the screen you opened Ask on. Answers use your whole plan.',
-  onPhone: 'On this phone',
+  onPhone: (isOffline: boolean) =>
+    isOffline ? 'On this phone · offline' : 'On this phone',
+  close: 'Close',
+  showAmounts: 'Show amounts',
   tryAsking: 'Try asking',
   askElse: 'Ask something else',
   field: 'Ask about your money',
@@ -8169,7 +8179,7 @@ export const ASK_WORDS = {
   working: 'Working on it',
   loading: 'Reading your plan…',
   footnote:
-    'Answers come from your plan on this phone. It can explain, but it can’t change anything.',
+    'Answers come from your plan. It can explain, but it can’t change anything.',
   rowDescription:
     'A small download lets Ask Runway word its answers and understand more questions.',
   settingsCaption: 'Ask Runway',

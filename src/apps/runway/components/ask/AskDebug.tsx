@@ -3,10 +3,25 @@ import { useState } from 'react';
 import DetailSheet from '@/components/DetailSheet';
 import BehindTheScenesRow from '@/components/debug/BehindTheScenesRow';
 import CopyReportButton from '@/components/debug/CopyReportButton';
+import HideDetailsToggle from '@/components/debug/HideDetailsToggle';
 import WhyList from '@/components/debug/WhyList';
+import { useValuesHidden } from '@/hooks/useValuesHidden';
+import { hideAmountsAndNames } from '@/utils/hideDetailsUtils';
 import type { AskFactsResult } from '@apps/runway/ask/useAskFacts';
 import type { AskTrace } from '@apps/runway/components/ask/useAskQuestion';
 import { ASK_WORDS } from '@apps/runway/constants';
+
+const HIDDEN = '•••';
+
+/** The question, prompts and replies are free text, which the shared switch can't pick amounts out of. */
+const hideTrace = (trace: AskTrace): AskTrace => ({
+  ...trace,
+  question: HIDDEN,
+  routePrompt: trace.routePrompt && HIDDEN,
+  routeReply: trace.routeReply && HIDDEN,
+  answerPrompt: trace.answerPrompt && HIDDEN,
+  modelText: trace.modelText && HIDDEN,
+});
 
 interface AskDebugProps {
   trace: AskTrace | null;
@@ -14,13 +29,34 @@ interface AskDebugProps {
   sources: AskFactsResult['sources'];
 }
 
-function AskDebug({ trace, facts, sources }: AskDebugProps) {
+function AskDebug({ trace: typed, facts, sources }: AskDebugProps) {
   const [isOpen, setIsOpen] = useState(false);
+  const { isHidden } = useValuesHidden();
+  const [choice, setChoice] = useState<boolean | null>(null);
+  const isHiding = choice ?? isHidden;
+  const shownTrace = isHiding && typed !== null ? hideTrace(typed) : typed;
+  const shownFacts = (
+    isHiding
+      ? hideAmountsAndNames({
+          ...facts,
+          cardsOwedLine: facts.cardsOwedLine && HIDDEN,
+          accounts: facts.accounts.map((account) => ({
+            ...account,
+            freshness: account.freshness && HIDDEN,
+          })),
+          day: facts.day && {
+            ...facts.day,
+            wants: facts.day.wants.map(() => HIDDEN),
+          },
+        })
+      : facts
+  ) as typeof facts;
   const given = Object.entries(sources).map(([key, source]) => ({
     fact: key,
     source,
-    value: facts[key as keyof typeof facts],
+    value: shownFacts[key as keyof typeof facts],
   }));
+  const trace = shownTrace;
   const steps =
     trace === null
       ? []
@@ -74,6 +110,7 @@ function AskDebug({ trace, facts, sources }: AskDebugProps) {
           }
         >
           <div className='space-y-4'>
+            <HideDetailsToggle isHiding={isHiding} onHidingChange={setChoice} />
             <WhyList items={steps} emptyText='Nothing asked yet.' />
             <ul className='border-border divide-border divide-y rounded-2xl border'>
               {given.map(({ fact, source, value }) => (

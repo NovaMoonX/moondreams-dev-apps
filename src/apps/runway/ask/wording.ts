@@ -35,6 +35,37 @@ const plain = (text: string) => text.replace(/\u00a0/g, ' ');
 const names = (text: string, name: string) =>
   text.toLowerCase().includes(name.toLowerCase());
 
+const escapePattern = (text: string) =>
+  text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** The names and figures of a line in the order they are read. */
+const readOrder = (text: string, words: readonly string[]) => {
+  if (words.length === 0) return [];
+  const pattern = new RegExp(
+    [...words]
+      .sort((a, b) => b.length - a.length)
+      .map((word) => escapePattern(plain(word).toLowerCase()))
+      .join('|'),
+    'g',
+  );
+  return plain(text).toLowerCase().match(pattern) ?? [];
+};
+
+/** Whether a rewording moved a figure to another name, or one figure to another's place. */
+const isSwapped = (
+  text: string,
+  answer: AskAnswer,
+  itemNames: readonly string[],
+) => {
+  const named = itemNames.filter((name) => names(answer.text, name));
+  const words =
+    named.length > 1 ? [...named, ...answer.figures] : [...answer.figures];
+  return (
+    readOrder(text, words).join('\n') !==
+    readOrder(answer.text, words).join('\n')
+  );
+};
+
 /** The model's wording when it says nothing the prepared answer does not, else the prepared sentence. */
 export function acceptAnswer(
   modelText: string | null,
@@ -54,6 +85,8 @@ export function acceptAnswer(
       itemNames.some((name) => names(text, name) !== names(answer.text, name))
     )
       return 'names do not match';
+    if (isSwapped(text, answer, itemNames))
+      return 'amounts or names changed places';
     if (STATES.some((state) => state.test(text) !== state.test(answer.text)))
       return 'changes how things stand';
     return null;

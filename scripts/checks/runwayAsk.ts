@@ -1,4 +1,21 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+
+import { readAskedAmount } from '../../src/apps/runway/ask/amount.ts';
+import {
+  listPayCovers,
+  listProblems,
+  toAskAccount,
+  toAskBill,
+  toAskCard,
+  toAskEnvelope,
+  toAskGoal,
+  toAskMoney,
+  toCardsOwedLine,
+} from '../../src/apps/runway/ask/factBuilders.ts';
 
 import {
   buildRoutePrompt,
@@ -20,6 +37,23 @@ import {
   acceptAnswer,
   buildAnswerPrompt,
 } from '../../src/apps/runway/ask/wording.ts';
+import { getFreeToSpendFigure } from '../../src/apps/runway/engine/balances.ts';
+import { getNextFill } from '../../src/apps/runway/engine/lookahead.ts';
+import { getAccountFreshness } from '../../src/apps/runway/utils/bankFreshness.ts';
+import { describeBillReadiness } from '../../src/apps/runway/utils/billText.ts';
+import {
+  describeCardDue,
+  describeCardsOwed,
+  getCardsOwedCents,
+  getMinimumDueOn,
+} from '../../src/apps/runway/utils/cardText.ts';
+import { toPostedByCard } from '../../src/apps/runway/store/selectors/cardPendingSelectors.ts';
+import { describeGoalPaceLine } from '../../src/apps/runway/utils/goalPaceText.ts';
+import {
+  countNeedsHome,
+  splitFixes,
+} from '../../src/apps/runway/utils/homeCards.ts';
+import { describeEnvelopeFigure } from '../../src/apps/runway/utils/purchaseText.ts';
 
 const on = (month: number, day: number, year = 2026) =>
   Date.UTC(year, month - 1, day);
@@ -38,6 +72,7 @@ const bill = (
   lowCents: cents,
   highCents: cents,
   setAsideCents: 0,
+  isSetAsideInFull: (extra.setAsideCents ?? 0) >= cents,
   shortCents: 0,
   isCoveredByFree: false,
   isAutopay: false,
@@ -183,6 +218,7 @@ const FACTS: AskFacts = {
   ],
   isLate: false,
   drawnNames: [],
+  day: null,
   needsHomeCount: 3,
 };
 
@@ -218,6 +254,27 @@ const ask = (id: string, facts: AskFacts, params = {}) => {
   return topic.answer(facts, { ...NO_PARAMS, ...params });
 };
 
+const ON_PAYDAY: AskFacts = {
+  ...FACTS,
+  day: {
+    on: on(1, 2, 2027),
+    covers: [{ name: 'Car insurance', cents: 7100 }],
+    parts: [
+      {
+        itemId: 'b4',
+        name: 'Car insurance',
+        cents: 7100,
+        demandCents: 7100,
+        totalCents: 14200,
+        setAsideCents: 7100,
+        shortCents: 0,
+        dueOn: on(1, 5, 2027),
+      },
+    ],
+    wants: ['Fun money', 'Dining out'],
+  },
+};
+
 const flat = (text: string) => text.replace(/\u00a0/g, ' ');
 const sentences = (text: string) =>
   text.split(/[.!?]+(?:\s+|$)/).filter((part) => part.trim() !== '').length;
@@ -225,9 +282,10 @@ const sentences = (text: string) =>
 // Every topic at every level it names, in every state, and at none it does not.
 ASK_TOPICS.forEach((topic) => {
   (['plan', 'track', 'link'] as const).forEach((level) => {
-    [FACTS, EMPTY, UNKNOWN, OVER].forEach((base) => {
+    [FACTS, EMPTY, UNKNOWN, OVER, ON_PAYDAY].forEach((base) => {
       const answer = topic.answer({ ...base, level }, NO_PARAMS);
-      if (!topic.levels.includes(level)) {
+      const isDayOnly = ['payLine', 'payLight', 'dayCovers'].includes(topic.id);
+      if (!topic.levels.includes(level) || (isDayOnly && base.day === null)) {
         assert.equal(answer, null, `${topic.id} at ${level}`);
         return;
       }
@@ -460,6 +518,375 @@ assert.doesNotMatch(prompt.prompt, /Groceries|Venture/);
   );
 });
 
+const route = (question: string, facts: AskFacts = FACTS) =>
+  routeQuestion(question, facts, 'home');
+const answerTo = (question: string, facts: AskFacts = FACTS) => {
+  const found = route(question, facts);
+  return found ? ask(found.topicId, facts, found.params) : null;
+};
+const picks = (answer: ReturnType<typeof ask>) =>
+  (answer?.choices ?? []).map((choice) => choice.label);
+
+// A card's due day is the one its row and sheet work out, with nothing waiting too.
+const day = on(12, 22);
+const openCard = {
+  id: 'c9',
+  name: 'Visa',
+  issuer: 'Chase',
+  lastFour: '1234',
+  dueDay: 28,
+  linkId: null,
+  createdAt: 0,
+  archivedAt: null,
+  minimumCents: null,
+} as unknown as Parameters<typeof toAskCard>[0]['card'];
+[0, 5000].forEach((reserveCents) => {
+  const built = toAskCard({
+    card: openCard,
+    allCards: [openCard],
+    reserveCents,
+    pendingByCard: { c9: 1000 },
+    statement: null,
+    moves: [],
+    startDate: on(1, 1),
+    bankDue: {},
+    today: day,
+  });
+  assert.equal(built.dueOn, getMinimumDueOn(openCard, null, day));
+  assert.equal(built.dueOn, on(12, 28));
+  assert.equal(built.owedCents, Math.max(0, reserveCents - 1000));
+  if (reserveCents > 0)
+    assert.match(describeCardDue(openCard, day, null, true) ?? '', /28/);
+  says('cardsNext', { ...FACTS, cards: [built] }, /Visa.*is due Dec 28th/);
+});
+
+// Amounts written several ways; two readings, or an odd one, is asked about.
+(
+  [
+    ['can i afford $1.2k', 120000],
+    ['can i afford $1,200', 120000],
+    ['can i afford 1200', 120000],
+    ['can i afford 1.5k', 150000],
+    ['can i afford five grand', 500000],
+    ['can i afford twelve hundred', 120000],
+    ['can i spend fifty bucks', 5000],
+    ['can i afford a hundred and two dollars', 10200],
+    ['can i buy 45', 4500],
+    ['can i spend 80 on shoes', 8000],
+    ['can i spend $19.99', 1999],
+    ['can i get a couch for 800', 80000],
+    ['can i afford an iphone 15', null],
+    ['can i afford a new couch', null],
+    ['can i afford a grand piano', null],
+    ['is it due on the 15th', null],
+  ] as const
+).forEach(([question, cents]) => {
+  assert.deepEqual(
+    readAskedAmount(question),
+    { cents, isUnclear: false },
+    question,
+  );
+});
+[
+  'can i afford 1,20',
+  'can i spend $20 or $30',
+  'can i afford 50-60',
+  'can i buy 2 tickets',
+  'can i afford a couple hundred',
+  'can i afford hundreds',
+  'can i spend $20 a month',
+  'can i afford $1.2 million',
+  'can i afford 1 200',
+  'can i spend 1.200',
+].forEach((question) => {
+  assert.equal(readAskedAmount(question).isUnclear, true, question);
+  assert.match(answerTo(question)?.text ?? '', /not sure of the amount/);
+});
+
+// What a pay covers: every line, one per thing, without money that only pays Free to Spend back.
+const lines = [
+  { itemId: 'e1', cents: 5000 },
+  { itemId: 'e1', cents: 700 },
+  { itemId: 'h1', cents: 9000 },
+  { itemId: 'e2', cents: 300, repaysFree: true },
+];
+const named = [
+  { id: 'e1', name: 'Groceries' },
+  { id: 'e2', name: 'Dining out' },
+  { id: 'h1', name: 'Wedding' },
+];
+assert.deepEqual(listPayCovers(lines, named), [
+  { name: 'Groceries', cents: 5700 },
+  { name: 'Wedding', cents: 9000 },
+]);
+assert.equal(
+  getNextFill(
+    [{ on: day, lines }] as unknown as Parameters<typeof getNextFill>[0],
+    'e1',
+  )?.cents,
+  5700,
+);
+
+// A name that isn't one of the person's is asked about, never swapped for another.
+const TWINS: AskFacts = {
+  ...FACTS,
+  cards: [
+    { ...FACTS.cards[0], id: 'v1', name: 'Visa ••1234' },
+    { ...FACTS.cards[1], id: 'v2', name: 'Savor ••9999' },
+  ],
+};
+assert.equal(route('is my visa covered', TWINS)?.params.itemId, 'v1');
+assert.equal(route('when is savor due', TWINS)?.params.itemId, 'v2');
+(
+  [
+    ['is my amex gold card covered', ['Visa ••1234', 'Savor ••9999']],
+    ['is my card payment covered', ['Visa ••1234', 'Savor ••9999']],
+    ['when is netflix due', ['Phone', 'Rent', 'Goal gym', 'Car insurance']],
+    ['how much is in my travel envelope', ['Groceries', 'Dining out', 'Shoes']],
+    ['how is my boat goal', ['Vacation', 'Emergency fund']],
+    ['whats my fidelity account balance', ['Checking A', 'Savings jar']],
+  ] as const
+).forEach(([question, labels]) => {
+  assert.deepEqual(picks(answerTo(question, TWINS)), labels, question);
+});
+
+// Hidden amounts: by topic, so the line never depends on how things stand; suggestions too.
+[
+  'free',
+  'short',
+  'envelopesOver',
+  'billCovered',
+  'cardsOwe',
+  'billsOverdue',
+].forEach((id) =>
+  assert.equal(
+    ASK_TOPICS.find((entry) => entry.id === id)?.isTelling,
+    true,
+    id,
+  ),
+);
+(['home', 'days', 'spend', 'plan'] as AskScreen[]).forEach((screen) => {
+  const calm: AskFacts = {
+    ...FACTS,
+    problems: [],
+    needsHomeCount: 0,
+    bills: FACTS.bills.map((entry) => ({ ...entry, isOverdue: false })),
+    envelopes: FACTS.envelopes.map((entry) => ({ ...entry, cents: 100 })),
+  };
+  assert.deepEqual(
+    suggestQuestions(screen, FACTS, [], true).map((topic) => topic.id),
+    suggestQuestions(screen, calm, [], true).map((topic) => topic.id),
+  );
+});
+
+// Short things are counted only by Home.
+says(
+  'short',
+  {
+    ...FACTS,
+    problems: [...(FACTS.problems ?? []), ...(FACTS.problems ?? [])],
+  },
+  /Rent \$40\.00 short on Jan 1st, 2027\. Home lists what else is short\./,
+);
+
+// Question words are not requests.
+(
+  [
+    ['when is my direct deposit', 'nextPay'],
+    ['whens my direct deposit', 'nextPay'],
+    ['did my deposit arrive', null],
+    ['when does my transfer arrive', null],
+    ['did my rent increase', 'whatChanged'],
+    ['is my tax bill covered', 'billCovered'],
+    ['when is my mortgage due', 'billsNext'],
+    ['can you move 20 to savings', 'cantMove'],
+    ['pls transfer money to checking', 'cantMove'],
+    ['i want to cancel netflix', 'cantChange'],
+  ] as const
+).forEach(([question, topicId]) => {
+  assert.equal(route(question)?.topicId ?? null, topicId, question);
+});
+
+// The licence is listed with the files that are hosted, and its absence stops the publish.
+const work = mkdtempSync(path.join(tmpdir(), 'ask-licence-'));
+try {
+  const tree = path.join(work, 'tree.json');
+  const list = (paths: readonly string[]) => {
+    writeFileSync(
+      tree,
+      JSON.stringify(
+        paths.map((entry) => ({ type: 'file', path: entry, size: 1 })),
+      ),
+    );
+    return execFileSync(
+      'node',
+      ['scripts/onDeviceText/files.mjs', 'list', tree, 'q4'],
+      { encoding: 'utf8', stdio: 'pipe' },
+    );
+  };
+  assert.match(list(['onnx/model_q4.onnx', 'LICENSE']), /^LICENSE\t/m);
+  assert.throws(() => list(['onnx/model_q4.onnx']));
+} finally {
+  rmSync(work, { recursive: true, force: true });
+}
+
+// A rewording may not move an amount to another name.
+const pair = ask('cardsOwe', FACTS);
+assert.ok(pair);
+assert.equal(
+  acceptAnswer(
+    pair.text
+      .replace('$300.00', '#')
+      .replace('$112.50', '$300.00')
+      .replace('#', '$112.50'),
+    pair,
+    names,
+  ).reason,
+  'amounts or names changed places',
+);
+
+// Every fact built here against the function its row uses.
+const payment = {
+  dueOn: on(1, 1, 2027),
+  totalCents: 125000,
+  fundedCents: 0,
+  paid: null,
+  parts: [],
+} as unknown as Parameters<typeof toAskBill>[0]['payment'];
+(
+  [
+    [0, null],
+    [125000, null],
+    [5000, null],
+    [5000, { coveredCents: 0, shortCents: 4000 }],
+    [0, { coveredCents: 125000, shortCents: 0 }],
+  ] as const
+).forEach(([fundedCents, cover]) => {
+  const paid = { ...payment, fundedCents };
+  const lead = describeBillReadiness(paid, cover).lead?.text ?? null;
+  const built = toAskBill({
+    id: 'b9',
+    name: 'Rent',
+    amount: { lowCents: 125000, highCents: 125000 },
+    payment: paid,
+    cover,
+    isAutopay: false,
+    isOverdue: false,
+  });
+  const text = flat(
+    ask('billCovered', { ...FACTS, bills: [built] }, { itemId: 'b9' })?.text ??
+      '',
+  );
+  const said = [
+    [/short/i, /short/],
+    [/in full/i, /in full/],
+    [/covered/i, /covers it/],
+    [/set aside/i, /set aside so far/],
+  ].find(([row]) => row.test(lead ?? ''));
+  assert.match(text, said?.[1] ?? /Nothing is set aside/, lead ?? 'no lead');
+});
+
+[null, on(3, 3)].forEach((balanceOn) => {
+  const account = { id: 'a9', name: 'Checking', balanceCents: 5, balanceOn };
+  const bank = { asOf: 0, cents: 5, availableCents: 5 };
+  [null, bank].forEach((source) => {
+    [false, true].forEach((isNotShared) => {
+      assert.equal(
+        toAskAccount(account, source, isNotShared, day).freshness,
+        getAccountFreshness(account, source, isNotShared, day).text,
+      );
+    });
+  });
+});
+
+(
+  [
+    ['weekly', false, 'on', 'Takes what is left', null],
+    ['none', false, 'on', 'Not saving for it yet', 'idle'],
+    ['weekly', true, 'on', 'Completed', 'done'],
+  ] as const
+).forEach(([cadence, isComplete, state, line, expected]) => {
+  const goal = {
+    name: 'Trip',
+    targetCents: 1000,
+    state: 'active',
+    funding: { cadence: { kind: cadence }, amount: { kind: 'rest' } },
+  } as unknown as Parameters<typeof toAskGoal>[0]['goal'];
+  const pace = {
+    isComplete,
+    state,
+    targetDate: null,
+    reachedOn: null,
+  } as unknown as Parameters<typeof toAskGoal>[0]['pace'];
+  const built = toAskGoal({ id: 'g9', goal, pace, heldCents: 5000 });
+  assert.match(describeGoalPaceLine(goal, pace, null), new RegExp(line, 'i'));
+  assert.equal(built.state, expected);
+  assert.equal(built.savedCents, 1000);
+});
+
+// Real phrasings: the right topic, a question back, or nothing.
+type Phrasing = [string, string | null];
+const PHRASINGS: Phrasing[] = [
+  ['wats free to spend rn', 'free'],
+  ['how much can i spend rn', 'free'],
+  ['can i spend today', 'free'],
+  ['when do i get payed', 'nextPay'],
+  ['wen is payday', 'nextPay'],
+  ['yo when am i gettin paid', 'nextPay'],
+  ['can i afford 1.2k', 'afford'],
+  ['can i afford $40', 'afford'],
+  ['could i get a tv for 300 bucks', 'afford'],
+  ['whats due next', 'billsNext'],
+  ['anything overdue??', 'billsOverdue'],
+  ['am i late on anything', 'billsOverdue'],
+  ['is rent covered yet', 'billCovered'],
+  ['is the rnet covered', null],
+  ['grocerys left', 'envelope'],
+  ['how much left for dining out', 'envelope'],
+  ['am i short', 'short'],
+  ['r my cards covered', 'cardCovered'],
+  ['do i owe anything', 'cardsOwe'],
+  ['how old are my balances', 'accountsFresh'],
+  ['whats changed since yesterday', 'whatChanged'],
+  ['should i buy a car', 'cantAdvice'],
+  ['whats the weather', 'cantAdvice'],
+  ['is bitcoin a good idea', 'cantAdvice'],
+  ['send 40 bucks to mom', 'cantMove'],
+  ['pay off my card', 'cantMove'],
+  ['can u delete rent', 'cantChange'],
+  ['rename savings jar', 'cantChange'],
+  ['did my paycheck come in', 'nextPay'],
+  ['how much did i spend last month', null],
+  ['where did my money go', null],
+  ['thanks', null],
+  ['lol', null],
+  ['???', null],
+  ['my dog ate my homework', null],
+  ['whats the meaning of life', null],
+  ['what did i spend today', null],
+  ['how much did i spend on groceries', null],
+  ['how much is in savings', 'accounts'],
+  ['in savings', 'accounts'],
+  ['did my rent increase', 'whatChanged'],
+  ['meaning of life', null],
+  ['how much do i have in checking', 'accounts'],
+  ['can i move my due date', 'cantChange'],
+  ['when do i need to pay venture x', 'cardsNext'],
+];
+PHRASINGS.forEach(([question, topicId]) => {
+  const found = route(question);
+  if (topicId === null) {
+    const answer = found ? ask(found.topicId, FACTS, found.params) : null;
+    assert.ok(
+      answer === null || answer.choices.length > 0 || answer.missing !== null,
+      `${question}: ${found?.topicId} ${answer?.text}`,
+    );
+    return;
+  }
+  assert.equal(found?.topicId, topicId, question);
+});
+assert.ok(PHRASINGS.length >= 36);
+
 if (process.argv.includes('--samples')) {
   [
     'What can I spend today?',
@@ -481,5 +908,171 @@ if (process.argv.includes('--samples')) {
     console.log(`Q: ${question}\nA: ${flat(answer?.text ?? '')}`);
   });
 }
+
+// Asked from a payday: questions about that day, each one answered.
+const dayQuestions = (isHidden: boolean, facts = ON_PAYDAY) =>
+  suggestQuestions('days', facts, [], isHidden);
+assert.deepEqual(
+  dayQuestions(false).map((topic) => flat(topic.question)),
+  [
+    'Why is Car insurance only $71.00 this pay?',
+    'What if this pay comes in light?',
+    'What does this pay cover?',
+  ],
+);
+dayQuestions(false).forEach((topic) =>
+  assert.equal(topic.answer(ON_PAYDAY, NO_PARAMS)?.missing, null, topic.id),
+);
+dayQuestions(true).forEach((topic) =>
+  assert.doesNotMatch(topic.question, /\$|short/i),
+);
+assert.deepEqual(
+  dayQuestions(true).map((topic) => topic.id),
+  ['payLight', 'dayCovers'],
+);
+says(
+  'payLine',
+  ON_PAYDAY,
+  /Car insurance is \$142\.00, due Jan 5th, 2027, and \$71\.00 is already set aside\..*which finishes it/,
+);
+says('payLight', ON_PAYDAY, /starting with Fun money/);
+[
+  ['what if this pay comes in light', 'payLight'],
+  ['why is car insurance only 71 this pay', 'payLine'],
+  ['what does this pay cover', 'dayCovers'],
+].forEach(([question, topicId]) => {
+  assert.equal(route(question, ON_PAYDAY)?.topicId, topicId, question);
+  assert.notEqual(route(question)?.topicId, topicId, question);
+});
+
+// A pay due today is called today, and dates run to the one after it.
+const DUE_TODAY: AskFacts = { ...FACTS, today: FACTS.pays[0].on, problems: [] };
+says('free', DUE_TODAY, /Your pay is due today/);
+says('freeUntil', DUE_TODAY, /due today\. .* until the one after, on Jan 16th/);
+says('afford', DUE_TODAY, /until Jan 16th/, { amountCents: 8000 });
+says('payCovers', DUE_TODAY, /^Today's pay covers/);
+says('nextPay', DUE_TODAY, /expected today\. Then/);
+says('envelope', DUE_TODAY, /It gets \$120\.00 today\./, { itemId: 'e1' });
+['freeUntil', 'afford', 'payCovers'].forEach((id) =>
+  assert.doesNotMatch(
+    ask(id, DUE_TODAY, { amountCents: 8000 })?.text ?? '',
+    /Jan 2nd/,
+  ),
+);
+
+// Answers that can't help open nothing.
+['whatChanged', 'cantMove', 'cantChange', 'cantAdvice'].forEach((id) =>
+  assert.equal(ask(id, FACTS)?.door, null, id),
+);
+assert.equal(ask('afford', FACTS)?.door, null);
+
+// Free to Spend, as the hero reads it.
+[
+  [true, true, 23200],
+  [true, true, -500],
+  [true, false, 0],
+  [false, true, 100],
+].forEach(([isStarted, hasMoney, freeToSpendCents]) => {
+  const balances = {
+    isStarted,
+    hasMoney,
+    freeToSpendCents,
+    moneyOnHandCents: 214000,
+    assignedToEnvelopesCents: 1,
+    assignedToGoalsCents: 2,
+    assignedToHorizonCents: 3,
+    assignedToBillsCents: 4,
+    assignedToCardsCents: 5,
+  } as unknown as Parameters<typeof toAskMoney>[0];
+  const figure = getFreeToSpendFigure(
+    balances as unknown as Parameters<typeof getFreeToSpendFigure>[0],
+  );
+  const built = toAskMoney(balances);
+  if (figure.kind === 'unknown') {
+    assert.equal(built.freeCents, null);
+    return;
+  }
+  assert.equal(
+    built.freeCents,
+    figure.kind === 'over' ? -figure.cents : figure.cents,
+  );
+});
+
+// An envelope's figure, as its tile reads it.
+(['plan', 'track', 'link'] as const).forEach((level) => {
+  [8400, -1800].forEach((heldCents) => {
+    const built = toAskEnvelope({
+      id: 'e9',
+      name: 'Groceries',
+      priority: 'must',
+      heldCents,
+      fill: null,
+    });
+    const tile = describeEnvelopeFigure(level, heldCents);
+    const text = flat(
+      ask('envelope', { ...FACTS, level, envelopes: [built] }, { itemId: 'e9' })
+        ?.text ?? '',
+    );
+    assert.ok(text.includes(tile.value.replace('−', '')), text);
+    assert.equal(text.includes('over'), tile.word === 'over', text);
+  });
+});
+
+// Needs a home, as Home counts it.
+const waiting = {
+  moves: [1],
+  moneyIn: [2, 3],
+  maybeTwice: [],
+  charges: [4],
+};
+assert.equal(countNeedsHome(waiting), 4);
+says(
+  'needsHome',
+  { ...FACTS, needsHomeCount: countNeedsHome(waiting) },
+  /^4 things are waiting/,
+);
+
+// What is short, as Home's Things to fix lists it.
+const lateRent = {
+  kind: 'short',
+  on: on(1, 16, 2027),
+  dayKey: 'p2',
+  itemId: 'b2',
+  costId: null,
+  name: 'Rent',
+  shortBy: 4000,
+  isBill: true,
+  tier: 'must',
+} as const;
+const trip = {
+  ...lateRent,
+  itemId: 'g1',
+  name: 'Vacation',
+  on: on(1, 2, 2027),
+};
+const lookahead = {
+  problems: [trip, lateRent, { ...lateRent, on: on(1, 30, 2027) }],
+  horizonShort: [],
+} as unknown as Parameters<typeof listProblems>[0];
+assert.deepEqual(
+  listProblems(lookahead, [], [], TODAY).map(({ name, shortCents }) => [
+    name,
+    shortCents,
+  ]),
+  splitFixes({ problems: lookahead.problems, billShorts: [] }).shorts.map(
+    ({ name, firstShortBy }) => [name, firstShortBy],
+  ),
+);
+
+// The cards line, as Home's cards section says it.
+const owing = [{ ...openCard, id: 'c9' }] as unknown as Parameters<
+  typeof toCardsOwedLine
+>[0];
+[0, 5000, -200].forEach((reserve) => {
+  const line = toCardsOwedLine(owing, { c9: reserve }, {});
+  const posted = toPostedByCard({ c9: reserve }, {});
+  assert.equal(line, describeCardsOwed(owing, posted, false));
+  assert.equal(Math.max(0, posted.c9 ?? 0), getCardsOwedCents(owing, posted));
+});
 
 console.log('runway ask checks passed');

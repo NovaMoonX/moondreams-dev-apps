@@ -99,7 +99,7 @@ function HomeCardRow({ onOpenDoneForYou }: HomeCardRowProps) {
   const [lastIndex, setLastIndex] = useState(0);
   const [open, setOpen] = useState<HomeCardAction | null>(null);
   const [isWhyOpen, setIsWhyOpen] = useState(false);
-  const ask = useAskOpener('home');
+  const ask = useAskOpener('home', 'card');
   const { run, busyId } = useRunHomeCard({
     close,
     onOpenAsk: ask.open,

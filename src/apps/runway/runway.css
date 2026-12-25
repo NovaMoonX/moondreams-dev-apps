@@ -291,3 +291,32 @@ html.runway-theme {
 html.runway-theme .subview-backdrop:has([data-set-amounts]) {
   z-index: 100;
 }
+
+/* The sheet takes a title as words only, so Ask's face is drawn beside it here. */
+[role='dialog']:has([data-ask='chat']) h2[id$='-title'] {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  font-size: 1.25rem;
+}
+
+[role='dialog']:has([data-ask='chat']) h2[id$='-title']::before {
+  content: '';
+  width: 2rem;
+  height: 2rem;
+  flex: none;
+  border-radius: 9999px;
+  background:
+    radial-gradient(3px 4px at 31% 50%, #fff 90%, #0000),
+    radial-gradient(3px 4px at 69% 50%, #fff 90%, #0000),
+    linear-gradient(135deg, var(--runway-ask-ink), var(--runway-ask-lift));
+}
+
+/* The first-time screen centres its title under the face, so the sheet's only names the dialog. */
+[role='dialog']:has([data-ask='intro']) h2[id$='-title'] {
+  height: 2rem;
+  overflow: hidden;
+  white-space: nowrap;
+  color: transparent;
+  user-select: none;
+}

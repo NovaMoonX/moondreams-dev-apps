@@ -1,6 +1,5 @@
 import { useState } from 'react';
 
-import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { formatCents, formatCentsShort } from '@/utils/moneyUtils';
 import ItemRow, { type ItemRowReorder } from '@apps/runway/components/ItemRow';
 import GoalAccountNote from '@apps/runway/components/GoalAccountNote';
@@ -8,9 +7,7 @@ import ItemSheet from '@apps/runway/components/ItemSheet';
 import {
   HOW_OFTEN_WORDS,
   ITEM_SHEET_R2_WORDS,
-  PACE_WORDS,
   PLAN_SELECT_WORDS,
-  PRIORITY_DIAL_WORDS,
   PRIORITY_LABELS,
   HOLDS_PROMPT_WORDS,
 } from '@apps/runway/constants';
@@ -19,6 +16,7 @@ import type { GoalSealed, Priority } from '@apps/runway/types';
 import { getExtras } from '@apps/runway/engine/parts';
 import { useItemEmoji } from '@apps/runway/hooks/useItemEmoji';
 import { describeFundingShort } from '@apps/runway/utils/fundingText';
+import { describeGoalPaceLine } from '@apps/runway/utils/goalPaceText';
 import KeptInMark from '@apps/runway/components/KeptInMark';
 import { useIsKeptInAsked } from '@apps/runway/hooks/useHoldsPrompt';
 
@@ -51,21 +49,6 @@ interface GoalRowProps {
   onHold?: () => void;
 }
 
-/** The pace in a few words: "Reaches Oct 29th", "$40 short by Nov 25th". */
-const describePaceShort = (goal: GoalSealed, pace: Pace) => {
-  if (pace.isComplete) return PACE_WORDS.completed;
-  if (!isSavingFor(goal)) return HOW_OFTEN_WORDS.notBeingAdded;
-  if (goal.funding.amount.kind === 'rest') return 'Takes what is left';
-  const reaches = pace.reachedOn
-    ? `reaches ${formatDateOrdinalUTC(pace.reachedOn.on)}`
-    : PACE_WORDS.notReached;
-  if (pace.targetDate !== null && pace.state === 'behind') {
-    const short = pace.remainingCents - pace.plannedByDateCents;
-    return `${formatCentsShort(short)} short by ${formatDateOrdinalUTC(pace.targetDate)}`;
-  }
-  return reaches.charAt(0).toUpperCase() + reaches.slice(1);
-};
-
 /** A goal in the plan: its name, what it has saved and its target; it opens the goal's sheet. */
 function GoalRow({
   goalId,
@@ -93,11 +76,7 @@ function GoalRow({
   const progress = `${formatCentsShort(savedCents)} of ${formatCentsShort(goal.targetCents)}`;
   const paceLine =
     startsLine ??
-    `${detailLead === null ? '' : `${detailLead} · `}${describePaceShort(goal, pace)}${
-      paceDial === null || paceDial === 'want' || !pace.reachedOn
-        ? ''
-        : ` ${PRIORITY_DIAL_WORDS.paceSuffix[paceDial]}`
-    }`;
+    `${detailLead === null ? '' : `${detailLead} · `}${describeGoalPaceLine(goal, pace, paceDial)}`;
   const funding = describeFundingShort(goal.funding, getExtras(goal), 'goal');
 
   return (

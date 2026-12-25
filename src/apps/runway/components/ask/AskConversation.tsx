@@ -1,41 +1,98 @@
-import { useState, type FormEvent } from 'react';
+import { useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 
 import { Button, Input } from '@moondreamsdev/dreamer-ui/components';
+import { join } from '@moondreamsdev/dreamer-ui/utils';
 import { ChevronRight, Info, SendHorizontal } from 'lucide-react';
 
-import HelpTip from '@/components/HelpTip';
 import WorkingRing from '@/components/WorkingRing';
+import { useIsShortScreen } from '@/hooks/useIsShortScreen';
+import { useNetworkStatus } from '@/hooks/useNetworkStatus';
 import type { OnDeviceText } from '@/hooks/useOnDeviceText';
+import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { suggestQuestions } from '@apps/runway/ask/route';
 import type { AskScreen } from '@apps/runway/ask/types';
+import { useAskDay } from '@apps/runway/ask/useAskDay';
 import { useAskFacts } from '@apps/runway/ask/useAskFacts';
 import type { AskPair } from '@apps/runway/ask/visit';
 import AskAnswerText from '@apps/runway/components/ask/AskAnswerText';
 import AskDebug from '@apps/runway/components/ask/AskDebug';
 import AskFace from '@apps/runway/components/ask/AskFace';
+import AskModelProblem from '@apps/runway/components/ask/AskModelProblem';
+import type { AskHost } from '@apps/runway/components/ask/askReturn';
 import { useAskDoor } from '@apps/runway/components/ask/useAskDoor';
 import { useAskQuestion } from '@apps/runway/components/ask/useAskQuestion';
 import { ASK_WORDS } from '@apps/runway/constants';
 
+const SHORT_SCREEN_MAX_HEIGHT = 599;
+const CHIP =
+  'border-border bg-card text-foreground! h-auto min-h-10 max-w-full rounded-2xl border px-3.5 py-2 text-left text-sm whitespace-normal';
+
+const findScroller = (element: Element): Element | null => {
+  const parent = element.parentElement;
+  if (parent === null) return null;
+  return /auto|scroll/.test(getComputedStyle(parent).overflowY)
+    ? parent
+    : findScroller(parent);
+};
+
+// A chat shorter than the sheet below its newest question can't bring it to the top without room under it.
+const scrollToTop = (pair: HTMLElement, room: HTMLElement) => {
+  room.style.height = '0px';
+  const scroller = findScroller(pair);
+  const isScrolling =
+    scroller !== null && scroller.scrollHeight > scroller.clientHeight;
+  pair.scrollIntoView({ block: 'start' });
+  if (!isScrolling) return;
+  const margin = parseFloat(getComputedStyle(pair).scrollMarginTop);
+  const gap =
+    pair.getBoundingClientRect().top -
+    scroller.getBoundingClientRect().top -
+    margin;
+  if (gap <= 0) return;
+  room.style.height = `${gap}px`;
+  pair.scrollIntoView({ block: 'start' });
+};
+
 interface AskConversationProps {
   screen: AskScreen;
-  isPayday: boolean;
+  host: AskHost;
+  dayKey: string | null;
   model: OnDeviceText;
 }
 
-function AskConversation({ screen, isPayday, model }: AskConversationProps) {
-  const { facts, isLoaded, sources } = useAskFacts();
+function AskConversation({
+  screen,
+  host,
+  dayKey,
+  model,
+}: AskConversationProps) {
+  const { facts: planFacts, isLoaded, sources } = useAskFacts();
+  const day = useAskDay(dayKey);
+  const facts = { ...planFacts, day };
+  const isShort = useIsShortScreen(SHORT_SCREEN_MAX_HEIGHT);
+  const isOffline = useNetworkStatus() === 'offline';
   const { pairs, ask, isBusy, isSlow, trace } = useAskQuestion(
     facts,
     screen,
     model,
   );
-  const openDoor = useAskDoor();
+  const openDoor = useAskDoor(host);
   const [text, setText] = useState('');
   const asked = pairs.flatMap(({ topicId }) => topicId ?? []);
-  const suggestions = isLoaded ? suggestQuestions(screen, facts, asked) : [];
-  const where = isPayday ? ASK_WORDS.payday : ASK_WORDS.screens[screen];
+  const { isHidden } = useValuesHidden();
+  const suggestions = isLoaded
+    ? suggestQuestions(screen, facts, asked, isHidden)
+    : [];
+  const where = host === 'day' ? ASK_WORDS.payday : ASK_WORDS.screens[screen];
   const latest = pairs.at(-1) ?? null;
+  const latestRef = useRef<HTMLLIElement>(null);
+  const latestId = latest?.id ?? null;
+  const roomRef = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
+    if (latestRef.current && roomRef.current)
+      scrollToTop(latestRef.current, roomRef.current);
+  }, [latestId, isHidden, isShort]);
 
   const send = (event: FormEvent) => {
     event.preventDefault();
@@ -49,56 +106,72 @@ function AskConversation({ screen, isPayday, model }: AskConversationProps) {
     const isLatest = pair === latest;
     const door = pair.door;
     return (
-      <li key={pair.id} className='space-y-3'>
-        <p className='bg-primary text-primary-foreground ml-auto w-fit max-w-[85%] rounded-2xl px-4 py-2 text-sm break-words'>
+      <li
+        key={pair.id}
+        ref={isLatest ? latestRef : undefined}
+        className='scroll-mt-4 space-y-2'
+      >
+        <p className='bg-primary text-primary-foreground ml-auto w-fit max-w-[85%] rounded-2xl rounded-br-sm px-3 py-2 text-[15px] break-words'>
           {pair.question}
         </p>
-        <div className='flex items-start gap-2'>
+        <div className='flex items-end gap-2'>
           <AskFace size='sm' />
-          <div className='min-w-0 flex-1'>
-            <p
-              className={
-                isLatest
-                  ? 'text-lg leading-7 text-pretty break-words'
-                  : 'text-sm text-pretty break-words'
-              }
-            >
-              {pair.answer === null ? (
-                ASK_WORDS.noMatch
-              ) : (
-                <AskAnswerText pair={pair} />
-              )}
-            </p>
-            {door && (
-              <Button
-                type='button'
-                variant='link'
-                className='text-primary h-10 gap-1 p-0 no-underline'
-                onClick={() => openDoor(door.target)}
-              >
-                {door.label}
-                <ChevronRight className='size-4' aria-hidden='true' />
-              </Button>
+          <div className='bg-muted min-w-0 rounded-2xl rounded-bl-sm px-3 py-2.5 text-[15px] text-pretty break-words'>
+            {pair.answer === null ? (
+              ASK_WORDS.noMatch
+            ) : (
+              <AskAnswerText pair={pair} />
             )}
           </div>
         </div>
+        {isLatest && pair.choices.length > 0 && (
+          <div className='flex flex-wrap gap-2 pl-8'>
+            {pair.choices.map((choice) => (
+              <Button
+                key={choice.itemId}
+                type='button'
+                variant='tertiary'
+                className={join(CHIP, 'font-normal')}
+                disabled={isBusy}
+                onClick={() =>
+                  void ask(choice.label, pair.topicId, choice.itemId)
+                }
+              >
+                {choice.label}
+              </Button>
+            ))}
+          </div>
+        )}
+        {door && (
+          <div className='pl-8'>
+            <Button
+              type='button'
+              variant='tertiary'
+              className={join(CHIP, 'gap-1 font-semibold')}
+              onClick={() => openDoor(door.target)}
+            >
+              {door.label}
+              <ChevronRight className='size-4' aria-hidden='true' />
+            </Button>
+          </div>
+        )}
       </li>
     );
   };
 
   return (
     <div className='space-y-4'>
-      <div className='flex flex-wrap items-center justify-between gap-2'>
-        <p className='text-muted-foreground flex items-center gap-1.5 text-sm'>
-          {ASK_WORDS.lookingAt(where)}
-          <HelpTip title={ASK_WORDS.lookingHelpTitle}>
-            {ASK_WORDS.lookingHelp}
-          </HelpTip>
-        </p>
-        <span className='border-border text-muted-foreground rounded-full border px-3 py-1 text-xs'>
-          {ASK_WORDS.onPhone}
-        </span>
-      </div>
+      {!isShort && (
+        <div className='text-muted-foreground flex flex-wrap items-center justify-between gap-2 text-sm'>
+          <p className='flex items-center gap-1.5'>
+            <Info className='size-3.5 shrink-0' aria-hidden='true' />
+            {ASK_WORDS.lookingAt(where)}
+          </p>
+          <span className='bg-muted rounded-full px-2.5 py-0.5 text-xs'>
+            {ASK_WORDS.onPhone(isOffline)}
+          </span>
+        </div>
+      )}
       {pairs.length > 0 && (
         <ul className='space-y-4' aria-live='polite'>
           {pairs.map(renderPair)}
@@ -125,21 +198,25 @@ function AskConversation({ screen, isPayday, model }: AskConversationProps) {
           <p className='text-muted-foreground text-sm font-medium'>
             {pairs.length === 0 ? ASK_WORDS.tryAsking : ASK_WORDS.askElse}
           </p>
-          {suggestions.map((topic) => (
-            <Button
-              key={topic.id}
-              type='button'
-              variant='outline'
-              className='h-auto min-h-11 w-full justify-start rounded-xl text-left font-normal whitespace-normal'
-              disabled={isBusy}
-              onClick={() => void ask(topic.question, topic.id)}
-            >
-              {topic.question}
-            </Button>
-          ))}
+          <div className='flex flex-wrap gap-2'>
+            {suggestions.map((topic) => (
+              <Button
+                key={topic.id}
+                type='button'
+                variant='tertiary'
+                className={join(CHIP, 'font-normal')}
+                disabled={isBusy}
+                onClick={() => void ask(topic.question, topic.id)}
+              >
+                {topic.question}
+              </Button>
+            ))}
+          </div>
         </div>
       )}
+      <AskModelProblem model={model} />
       <AskDebug trace={trace} facts={facts} sources={sources} />
+      <div ref={roomRef} aria-hidden='true' className='mt-0!' />
       <div className='form-footer space-y-2'>
         <form className='flex items-center gap-2' onSubmit={send}>
           <Input
@@ -162,10 +239,12 @@ function AskConversation({ screen, isPayday, model }: AskConversationProps) {
             <SendHorizontal className='size-4' aria-hidden='true' />
           </Button>
         </form>
-        <p className='text-muted-foreground flex gap-1.5 pb-1 text-xs'>
-          <Info className='mt-px size-3.5 shrink-0' aria-hidden='true' />
-          {ASK_WORDS.footnote}
-        </p>
+        {pairs.length === 0 && !isShort && (
+          <p className='text-muted-foreground flex gap-1.5 pb-1 text-xs'>
+            <Info className='mt-px size-3.5 shrink-0' aria-hidden='true' />
+            {ASK_WORDS.footnote}
+          </p>
+        )}
       </div>
     </div>
   );

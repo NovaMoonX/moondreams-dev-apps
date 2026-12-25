@@ -5,6 +5,7 @@ import { join } from '@moondreamsdev/dreamer-ui/utils';
 
 import SensitiveValue from '@/components/SensitiveValue';
 import WorkingRing from '@/components/WorkingRing';
+import AskFace from '@apps/runway/components/ask/AskFace';
 import { HOME_CARD_WORDS } from '@apps/runway/constants';
 import { HOME_CARD_ICONS } from '@apps/runway/screens/home/homeCardIcons';
 import type { HomeCard as HomeCardData } from '@apps/runway/utils/homeCards';
@@ -53,11 +54,15 @@ function HomeCard({ card, isBusy = false, onOpen, onClose }: HomeCardProps) {
           <span
             className={join(
               'grid size-11 shrink-0 place-items-center rounded-xl',
-              look.icon,
+              card.kind !== 'askRunway' && look.icon,
             )}
             aria-hidden='true'
           >
-            <Icon className='size-5' />
+            {card.kind === 'askRunway' ? (
+              <AskFace size='md' />
+            ) : (
+              <Icon className='size-5' />
+            )}
           </span>
         </WorkingRing>
         <span className='min-w-0 flex-1'>

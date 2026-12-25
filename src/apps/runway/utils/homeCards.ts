@@ -473,6 +473,18 @@ type CardFields = Pick<
 > &
   Partial<Pick<HomeCard, 'tone' | 'otherAction' | 'closeIds' | 'more'>>;
 
+/** How many things wait in Needs a home. */
+export const countNeedsHome = (sections: {
+  moves: readonly unknown[];
+  moneyIn: readonly unknown[];
+  maybeTwice: readonly unknown[];
+  charges: readonly unknown[];
+}) =>
+  sections.moves.length +
+  sections.moneyIn.length +
+  sections.maybeTwice.length +
+  sections.charges.length;
+
 const toCard = (fields: CardFields): HomeCard => ({
   tone: 'plain',
   otherAction: null,
