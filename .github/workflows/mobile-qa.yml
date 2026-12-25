@@ -32,6 +32,13 @@ jobs:
       app: ${{ steps.filter.outputs.app }}
       screens: ${{ steps.filter.outputs.screens_files }}
     steps:
+      # On a pull request the filter asks GitHub which files changed; on a push to main it reads them from git, so the
+      # code has to be checked out first. Without this every push to main failed here and never saved the Gradle cache.
+      - uses: actions/checkout@v4
+        if: github.event_name == 'push'
+        with:
+          persist-credentials: false
+          fetch-depth: 0
       - uses: dorny/paths-filter@v3
         id: filter
         with:
