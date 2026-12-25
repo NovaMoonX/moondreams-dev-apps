@@ -51,6 +51,22 @@ const cases = [
     },
   ],
   [
+    'you and someone at the same spot make one pile with a 2, and a tap opens it since zooming cannot part you',
+    () => {
+      for (const zoom of [3, 12, PILE_MAX_ZOOM]) {
+        const piles = pilesAt([kai, me], zoom);
+        assert.equal(piles.length, 1, `zoom ${zoom}`);
+        assert.equal(piles[0].ids.length, 2);
+        assert.ok(piles[0].ids.includes('me'));
+      }
+      const pile = pilesAt([kai, me], 12)[0];
+      assert.equal(pileTap(pile, [kai, me], 12).kind, 'open');
+      const ring = ringSpots(pile, 12);
+      assert.ok(ring.me && ring.kai);
+      assert.ok(apartPt({ lon: ring.me[0], lat: ring.me[1] }, { lon: ring.kai[0], lat: ring.kai[1] }, 12) >= PIN_TOUCH_PT);
+    },
+  ],
+  [
     'people close together pile in a city view and come apart at street level',
     () => {
       assert.equal(pilesAt([kai, ash], 12).length, 1);

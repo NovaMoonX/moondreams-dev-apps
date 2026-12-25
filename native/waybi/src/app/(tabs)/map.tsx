@@ -24,10 +24,11 @@ import Svg, { Circle, Path } from 'react-native-svg';
 import { scheduleOnRN } from 'react-native-worklets';
 import { useCSSVariable } from 'uniwind';
 
+import { useAccountCheckSettled } from '@/account/useAccountGone';
 import { useAuth } from '@/auth/AuthProvider';
 import { PersonAvatar, PersonRow, UNNAMED } from '@/components/PersonRow';
 import { memberShows } from '@/data/breakTimes';
-import { type Freshness, nextChangeAtMs, personFreshness, spotTimeMs } from '@/data/freshness';
+import { type Freshness, nextChangeAtMs, type Pace, personFreshness, readPace, spotTimeMs } from '@/data/freshness';
 import { watchPatiently } from '@/data/patientWatch';
 import { useCirclePhotos, useMyPhoto } from '@/data/photos';
 import {
@@ -54,6 +55,8 @@ import { isMoving, type WhereAccess, whereLine } from '@/map/whereLine';
 import { useReceivedLog } from '@/tracking/useReceivedLog';
 import { Pip } from '@/art/WaybiArt';
 import { photoUri } from '@/photos/photoModel';
+import { PlacesOnMap } from '@/places/PlacesOnMap';
+import { usePlaces } from '@/places/usePlaces';
 
 // The map home (canvas boards ScreenMap and DarkMap): the circle on show, everyone in it you can see as an avatar
 // at their spot, and a sheet listing them with how fresh each spot is (src/data/freshness.ts), redrawn whenever what
@@ -294,8 +297,10 @@ function useCircles(uid: string | null, inFront: boolean): Circles {
   useEffect(() => {
     if (idsKey === '' || !inFront) return;
     const stops = idsKey.split(',').flatMap((cid) => [
-      watchCircleMeta(
-        cid,
+      // Patient, as the spots are: being taken out of a circle refuses its reads a moment before the list of
+      // circles drops it, and that list's change stops this watch before anyone is told.
+      watchPatiently<CircleMeta | null>(
+        (onValue, onError) => watchCircleMeta(cid, onValue, onError),
         (meta) => {
           setMetas((all) => ({ ...all, [cid]: meta }));
           setFailures(settledOn(`meta:${cid}`));
@@ -305,8 +310,8 @@ function useCircles(uid: string | null, inFront: boolean): Circles {
           showError("Couldn't load one of your circles.", error);
         },
       ),
-      watchCircleMembers(
-        cid,
+      watchPatiently<CircleMember[]>(
+        (onValue, onError) => watchCircleMembers(cid, onValue, onError),
         (list) => {
           setMembers((all) => ({ ...all, [cid]: list }));
           setFailures(settledOn(`members:${cid}`));
@@ -397,6 +402,8 @@ type Person = {
   slowed: boolean;
   /** When **Live** gives way to the spot's age. */
   liveUntilMs: number | null;
+  /** How often their phone sends right now, which sets when **Last seen** shows (src/data/freshness.ts `readPace`). */
+  pace: Pace;
 };
 
 /** What a screen reader says for a person's pin: their name, and Live or why it is slowed. */
@@ -422,6 +429,39 @@ const CenterIcon = ({ color }: { color: string }) => (
   </Svg>
 );
 
+/** The longest the map waits for the start-up account check before it starts anyway (a check that never comes back). */
+const MAP_START_WAIT_MS = 5000;
+/** A beat after the tab is ready, so a redirect or sign-out already under way lands before the map starts. */
+const MAP_START_BEAT_MS = 250;
+
+/**
+ * Whether the MapLibre map may start: its tab focused, this run's first account check back (or `MAP_START_WAIT_MS`
+ * gone by), and a beat after that. On a cold start into a deleted or leaving account the app signs out or
+ * moves to Your account in its first second; a map that started then and was pulled down mid-start crashed MapLibre
+ * (ConcurrentModificationException in MapView's onMapReady, CI on #1764). Once started it stays, so switching tabs
+ * doesn't start it again.
+ */
+function useMapCanStart(uid: string | null): boolean {
+  const isFocused = useIsFocused();
+  const settled = useAccountCheckSettled(uid);
+  const [waitedOut, setWaitedOut] = useState(false);
+  const [started, setStarted] = useState(false);
+  useEffect(() => {
+    if (started || settled) return undefined;
+    const timer = setTimeout(() => setWaitedOut(true), MAP_START_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, [started, settled]);
+  const ready = isFocused && (settled || waitedOut);
+  useEffect(() => {
+    if (started || !ready) return undefined;
+    // InteractionManager is gone from React Native 0.88, so a short timer gives navigation that beat. A screen pulled
+    // down first clears it, and the map never starts.
+    const timer = setTimeout(() => setStarted(true), MAP_START_BEAT_MS);
+    return () => clearTimeout(timer);
+  }, [started, ready]);
+  return started;
+}
+
 export default function MapHome() {
   const { user } = useAuth();
   const uid = user?.uid ?? null;
@@ -437,6 +477,11 @@ export default function MapHome() {
   const [explainingSlowed, setExplainingSlowed] = useState(false);
   const [mapsFor, setMapsFor] = useState<{ uid: string; isOpen: boolean } | null>(null);
   const circle = circles.list.find(({ cid }) => cid === pickedCid) ?? circles.list[0] ?? null;
+  const placesView = usePlaces(uid ?? '', { enabled: inFront });
+  // Away from the map nothing is read, so the list empties; the pictures keep the last full list until the map has
+  // read its places again, or MapLibre makes their annotations again and leaves a stray tap target (Android check).
+  const [places, setPlaces] = useState(placesView.places);
+  if (inFront && placesView.loaded && places !== placesView.places) setPlaces(placesView.places);
   // Photos of the people in the circle on show; anyone without one keeps their initial.
   const photos = useCirclePhotos(circle?.cid ?? null);
   const circleName = circle?.meta?.name ?? 'Your circle';
@@ -476,7 +521,15 @@ export default function MapHome() {
       : null;
     const spot = dot ? dot.spot : (read?.spot ?? null);
     const spotMs = spot ? spotTimeMs(spot) : null;
-    const byAge = personFreshness({ atMs: spotMs, breakUntil: member.breakUntil, isLiveLevel: false }, serverNow);
+    // How long their phone may stay quiet before **Last seen** (owner, Dec 25): by what the viewer may already read.
+    const pace = readPace({
+      liveCurrent: dot?.current ?? false,
+      liveMoving: dot?.moving ?? null,
+      slowed: dot?.slowed ?? false,
+      liveStopped: dot !== null && dot.pause !== null && !dot.slowed,
+      spotMode: read?.spot?.mode ?? null,
+    });
+    const byAge = personFreshness({ atMs: spotMs, breakUntil: member.breakUntil, isLiveLevel: false, pace }, serverNow);
     const freshness = byAge !== 'break' && dot?.isLive ? 'live' : byAge;
     const onBreak = freshness === 'break';
     const sees = seesSpot(member) || seesLive(member);
@@ -500,6 +553,7 @@ export default function MapHome() {
       where: null,
       slowed: !onBreak && (dot?.slowed ?? false),
       liveUntilMs: onBreak ? null : (dot?.liveUntilMs ?? null),
+      pace,
     };
   });
   // Where each person is in words, and the viewer's own town to word it from (#1791).
@@ -521,6 +575,7 @@ export default function MapHome() {
       whereLine({
         access: person.access,
         spot: person.spot,
+        accuracyM: person.spot?.accuracyM ?? null,
         freshness: person.freshness,
         moving: person.moving,
         speedMps: person.speedMps,
@@ -540,7 +595,7 @@ export default function MapHome() {
   // The next moment anything on show changes: a spot's age or freshness, a break ending, or a spot read after it.
   const nextChange = Math.min(
     ...people.flatMap((person) =>
-      person.spotMs === null ? [] : [nextChangeAtMs(person.spotMs, serverNow, { isLiveLevel: false })],
+      person.spotMs === null ? [] : [nextChangeAtMs(person.spotMs, serverNow, { isLiveLevel: false, pace: person.pace })],
     ),
     ...people.flatMap((person) => (person.liveUntilMs === null ? [] : [person.liveUntilMs])),
     ...others.flatMap(({ breakUntil }) =>
@@ -567,6 +622,7 @@ export default function MapHome() {
   const ink = String(useCSSVariable('--color-foreground') ?? '');
 
   const camera = useRef<CameraRef>(null);
+  const mapStarted = useMapCanStart(uid);
   const sheet = useRef<BottomSheet>(null);
   const [sheetIndex, setSheetIndex] = useState(1);
   const [areaHeight, setAreaHeight] = useState(0);
@@ -625,7 +681,8 @@ export default function MapHome() {
     latestSpots.current = spotsToFrame;
   });
   useEffect(() => {
-    if (areaHeight === 0) return;
+    // The camera exists only once the map has started; framing waits for it instead of being spent on nothing.
+    if (areaHeight === 0 || !mapStarted) return;
     const step = nextFrameStep(frameState.current, {
       cid: frameFor,
       holders,
@@ -638,7 +695,23 @@ export default function MapHome() {
     const frame = cameraFrame(latestSpots.current.map((entry) => entry.spot), paddingAt(sheetIndex));
     if (frame?.kind === 'fit') camera.current?.fitBounds(frame.bounds, { padding: frame.padding, duration: 600 });
     else if (frame) camera.current?.flyTo({ center: frame.center, zoom: frame.zoom, padding: frame.padding, duration: 600 });
-  }, [frameFor, holders, allRead, waitedFor, areaHeight, paddingAt, sheetIndex]);
+  }, [frameFor, holders, allRead, waitedFor, areaHeight, paddingAt, sheetIndex, mapStarted]);
+
+  // Folding or unfolding a phone changes the map's size under a frame made for the old size, which can leave a pin
+  // under the sheet or the map credit (Galaxy Fold folded, Dec 24). Unless the person has moved the map, the circle is
+  // framed again for the new size.
+  const framedSize = useRef<{ width: number; height: number } | null>(null);
+  useEffect(() => {
+    if (!mapStarted || mapSize.width === 0 || mapSize.height === 0) return;
+    const before = framedSize.current;
+    framedSize.current = mapSize;
+    if (before === null) return;
+    const changed = Math.abs(before.width - mapSize.width) > 40 || Math.abs(before.height - mapSize.height) > 40;
+    if (!changed || !frameState.current.done || touched.current === frameFor) return;
+    const frame = cameraFrame(latestSpots.current.map((entry) => entry.spot), paddingAt(sheetIndex));
+    if (frame?.kind === 'fit') camera.current?.fitBounds(frame.bounds, { padding: frame.padding, duration: 0 });
+    else if (frame) camera.current?.flyTo({ center: frame.center, zoom: frame.zoom, padding: frame.padding, duration: 0 });
+  }, [mapSize, mapStarted, frameFor, paddingAt, sheetIndex]);
 
   const goTo = useCallback(
     (spot: LiveSpot) => {
@@ -740,146 +813,159 @@ export default function MapHome() {
           setMapSize({ width, height });
         }}
       >
-        <Map
-          ref={mapRef}
-          style={StyleSheet.absoluteFill}
-          mapStyle={style}
-          logo={false}
-          attribution={false}
-          compass={false}
-          touchPitch={false}
-          onRegionWillChange={(event) => {
-            if (event.nativeEvent.userInteraction) {
-              touched.current = frameFor;
-              setOpenKey(null);
-            }
-          }}
-          onRegionDidChange={(event) => {
-            setZoom(event.nativeEvent.zoom);
-            setMapMoved((count) => count + 1);
-          }}
-          onPress={() => {
-            if (!justOpened.current) setOpenKey(null);
-          }}
-          onDidFinishLoadingStyle={() => setStyleLoads((count) => count + 1)}
-        >
-          <Camera ref={camera} initialViewState={{ center: [-98.5, 39.5], zoom: INITIAL_ZOOM }} />
-          {layers.map((layer) => (
-            <Layer key={layer.id} {...layer} />
-          ))}
-          {piles.map((pile) => {
-            // One pin alone, or a pile opened out into a ring: each pin at its own spot (or its place on the ring).
-            if (pile.ids.length === 1 || pile.key === openPile?.key) {
-              const ring = pile.ids.length === 1 ? null : ringSpots(pile, zoom);
-              return [
-                ...(ring
-                  ? [
-                      <ViewAnnotation
-                        key={`pile-spot:${pile.key}${pinsKey}`}
-                        id={`pile-spot:${pile.key}`}
-                        lngLat={pile.center}
-                      >
-                        <View
-                          testID='pile-spot'
-                          collapsable={false}
-                          className='bg-foreground border-popover h-3 w-3 rounded-full border-2'
-                        />
-                      </ViewAnnotation>,
-                    ]
-                  : []),
-                ...pile.ids.map((id) => {
-                  const at = ring?.[id];
-                  if (id === ME) {
-                    const spot = mySpot as LiveSpot;
-                    return (
-                      <ViewAnnotation key={`me${pinsKey}`} id='me' lngLat={at ?? [spot.lon, spot.lat]}>
-                        <View
-                          accessibilityLabel='You'
-                          className='bg-dusk border-popover h-9 w-9 items-center justify-center overflow-hidden rounded-full border-[3px]'
+        {/* Until the map may start, its land colour stands in, so the screen looks the same a beat earlier. */}
+        {mapStarted ? (
+          <Map
+            ref={mapRef}
+            style={StyleSheet.absoluteFill}
+            mapStyle={style}
+            logo={false}
+            attribution={false}
+            compass={false}
+            touchPitch={false}
+            onRegionWillChange={(event) => {
+              if (event.nativeEvent.userInteraction) {
+                touched.current = frameFor;
+                setOpenKey(null);
+              }
+            }}
+            onRegionDidChange={(event) => {
+              setZoom(event.nativeEvent.zoom);
+              setMapMoved((count) => count + 1);
+            }}
+            onPress={() => {
+              if (!justOpened.current) setOpenKey(null);
+            }}
+            onDidFinishLoadingStyle={() => setStyleLoads((count) => count + 1)}
+          >
+            <Camera ref={camera} initialViewState={{ center: [-98.5, 39.5], zoom: INITIAL_ZOOM }} />
+            {layers.map((layer) => (
+              <Layer key={layer.id} {...layer} />
+            ))}
+            <PlacesOnMap places={places} cid={circle?.cid ?? null} pinsKey={pinsKey} />
+            {piles.map((pile) => {
+              // One pin alone, or a pile opened out into a ring: each pin at its own spot (or its place on the ring).
+              if (pile.ids.length === 1 || pile.key === openPile?.key) {
+                const ring = pile.ids.length === 1 ? null : ringSpots(pile, zoom);
+                return [
+                  ...(ring
+                    ? [
+                        <ViewAnnotation
+                          key={`pile-spot:${pile.key}${pinsKey}`}
+                          id={`pile-spot:${pile.key}`}
+                          lngLat={pile.center}
                         >
-                          {/* Your photo in place of Pip, once you've added one (Your account). */}
-                          {myPhoto ? (
-                            <Image
-                              source={{ uri: photoUri(myPhoto) }}
-                              accessibilityIgnoresInvertColors
-                              className='h-full w-full'
-                            />
-                          ) : (
-                            <Pip size={26} />
-                          )}
+                          <View
+                            testID='pile-spot'
+                            collapsable={false}
+                            className='bg-foreground border-popover h-3 w-3 rounded-full border-2'
+                          />
+                        </ViewAnnotation>,
+                      ]
+                    : []),
+                  ...pile.ids.map((id) => {
+                    const at = ring?.[id];
+                    if (id === ME) {
+                      const spot = mySpot as LiveSpot;
+                      return (
+                        <ViewAnnotation key={`me${pinsKey}`} id='me' lngLat={at ?? [spot.lon, spot.lat]}>
+                          <View
+                            accessibilityLabel='You'
+                            className='bg-dusk border-popover h-9 w-9 items-center justify-center overflow-hidden rounded-full border-[3px]'
+                          >
+                            {/* Your photo in place of Pip, once you've added one (Your account). */}
+                            {myPhoto ? (
+                              <Image
+                                source={{ uri: photoUri(myPhoto) }}
+                                accessibilityIgnoresInvertColors
+                                className='h-full w-full'
+                              />
+                            ) : (
+                              <Pip size={26} />
+                            )}
+                          </View>
+                        </ViewAnnotation>
+                      );
+                    }
+                    const person = byUid[id];
+                    const spot = person.spot as LiveSpot;
+                    return (
+                      <LiveDotPin
+                        key={person.member.uid}
+                        id={person.member.uid}
+                        lngLat={at ?? [spot.lon, spot.lat]}
+                        lookKey={`${pinsKey}:${pinLook(person)}`}
+                        onPress={() => goTo(spot)}
+                      >
+                        <View accessibilityLabel={pinLabel(person)}>
+                          <PersonAvatar
+                            uid={person.member.uid}
+                            name={person.name}
+                            photo={photos[person.member.uid] ?? null}
+                            freshness={person.freshness}
+                            slowed={person.slowed}
+                            onMap
+                          />
                         </View>
-                      </ViewAnnotation>
+                      </LiveDotPin>
                     );
-                  }
-                  const person = byUid[id];
-                  const spot = person.spot as LiveSpot;
-                  return (
-                    <LiveDotPin
-                      key={person.member.uid}
-                      id={person.member.uid}
-                      lngLat={at ?? [spot.lon, spot.lat]}
-                      lookKey={`${pinsKey}:${pinLook(person)}`}
-                      onPress={() => goTo(spot)}
-                    >
-                      <View accessibilityLabel={pinLabel(person)}>
-                        <PersonAvatar
-                          uid={person.member.uid}
-                          name={person.name}
-                          photo={photos[person.member.uid] ?? null}
-                          freshness={person.freshness}
-                          slowed={person.slowed}
-                          onMap
-                        />
-                      </View>
-                    </LiveDotPin>
-                  );
-                }),
-              ];
-            }
-            // A pile: the first person's pin with how many share it. A tap zooms in until the pins come apart, or opens
-            // the pile out where zooming can't (src/map/pinPiles.ts).
-            const face = pile.ids.map((id) => byUid[id]).find(Boolean) ?? null;
-            const names = pile.ids.map((id) => (id === ME ? 'you' : (byUid[id]?.name ?? UNNAMED)));
-            return (
-              <ViewAnnotation
-                key={`pile:${pile.key}${pinsKey}:${face ? pinLook(face) : 'me'}`}
-                id={`pile:${pile.key}`}
-                lngLat={pile.center}
-                onPress={() => tapPile(pile)}
-              >
-                <View
-                  testID='pin-pile'
-                  collapsable={false}
-                  accessibilityRole='button'
-                  accessibilityLabel={`${pile.ids.length} people here: ${listNames(names)}. Tap to see each one.`}
-                  style={PILE_BOX}
-                  className='items-center justify-center'
+                  }),
+                ];
+              }
+              // A pile: the first person's pin with how many share it. A tap zooms in until the pins come apart, or opens
+              // the pile out where zooming can't (src/map/pinPiles.ts).
+              const face = pile.ids.map((id) => byUid[id]).find(Boolean) ?? null;
+              const names = pile.ids.map((id) => (id === ME ? 'you' : (byUid[id]?.name ?? UNNAMED)));
+              return (
+                <ViewAnnotation
+                  key={`pile:${pile.key}${pinsKey}:${face ? pinLook(face) : 'me'}`}
+                  id={`pile:${pile.key}`}
+                  lngLat={pile.center}
+                  onPress={() => tapPile(pile)}
                 >
-                  {face ? (
-                    <PersonAvatar
-                      uid={face.member.uid}
-                      name={face.name}
-                      photo={photos[face.member.uid] ?? null}
-                      freshness={face.freshness}
-                      slowed={face.slowed}
-                      onMap
-                    />
-                  ) : (
-                    <View className='bg-dusk border-popover h-9 w-9 items-center justify-center overflow-hidden rounded-full border-[3px]'>
-                      <Pip size={26} />
+                  <View
+                    testID='pin-pile'
+                    collapsable={false}
+                    accessibilityRole='button'
+                    accessibilityLabel={`${pile.ids.length} people here: ${listNames(names)}. Tap to see each one.`}
+                    style={PILE_BOX}
+                    className='items-center justify-center'
+                  >
+                    {face ? (
+                      <PersonAvatar
+                        uid={face.member.uid}
+                        name={face.name}
+                        photo={photos[face.member.uid] ?? null}
+                        freshness={face.freshness}
+                        slowed={face.slowed}
+                        onMap
+                      />
+                    ) : (
+                      <View className='bg-dusk border-popover h-9 w-9 items-center justify-center overflow-hidden rounded-full border-[3px]'>
+                        <Pip size={26} />
+                      </View>
+                    )}
+                    <View className='bg-foreground border-popover absolute right-0 top-0 h-6 min-w-6 items-center justify-center rounded-full border-2 px-1'>
+                      <Text className='font-sans-extrabold text-popover text-xs'>{pile.ids.length}</Text>
                     </View>
-                  )}
-                  <View className='bg-foreground border-popover absolute right-0 top-0 h-6 min-w-6 items-center justify-center rounded-full border-2 px-1'>
-                    <Text className='font-sans-extrabold text-popover text-xs'>{pile.ids.length}</Text>
                   </View>
-                </View>
-              </ViewAnnotation>
-            );
-          })}
-        </Map>
+                </ViewAnnotation>
+              );
+            })}
+          </Map>
+        ) : (
+          <View testID='map-waiting' style={[StyleSheet.absoluteFill, { backgroundColor: land }]} />
+        )}
         {__DEV__ ? (
           <Text testID='map-style-loads' style={styles.probe}>
             {`style loads ${styleLoads}, ${scheme}`}
+          </Text>
+        ) : null}
+        {__DEV__ ? (
+          // Each pin on the map with the look it was last made with, so a screens flow waits for an old spot's pin to be
+          // made again before its picture (a half-redrawn pin once showed as a plain green dot, Dec 24).
+          <Text testID='map-pin-looks' style={styles.probe}>
+            {pinned.map((person) => `${person.name ?? person.member.uid}:${person.freshness}`).join(' ') || 'no pins'}
           </Text>
         ) : null}
 
@@ -922,7 +1008,7 @@ export default function MapHome() {
           <Pressable
             accessibilityRole='link'
             onPress={() => Linking.openURL(COPYRIGHT_URL)}
-            className='bg-popover rounded-full px-2 py-1'
+            className='bg-popover shrink rounded-full px-2 py-1'
           >
             <Text className='font-sans text-muted-foreground text-[11px]'>© OpenStreetMap · OpenMapTiles · OpenFreeMap</Text>
           </Pressable>
@@ -930,7 +1016,7 @@ export default function MapHome() {
             accessibilityRole='button'
             accessibilityLabel='Center on me'
             onPress={centerOnMe}
-            className='bg-popover border-border h-11 w-11 items-center justify-center rounded-full border'
+            className='bg-popover border-border h-11 w-11 shrink-0 items-center justify-center rounded-full border'
           >
             <CenterIcon color={ink} />
           </Pressable>
@@ -1092,5 +1178,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'flex-end',
     justifyContent: 'space-between',
+    // With larger text the credit wraps and shrinks, and Center on me keeps its size beside it (OnePlus 12, Dec 25).
+    columnGap: 8,
   },
 });

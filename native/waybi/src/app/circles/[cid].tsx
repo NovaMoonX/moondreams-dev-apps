@@ -16,9 +16,10 @@ import {
   CodeBoxes,
   goBack,
   GroupHeading,
-  LevelOptions,
   useAndroidBack,
 } from '@/circles/parts';
+import { LevelPicker } from '@/circles/LevelPicker';
+import { SeesLink } from '@/circles/SeesLink';
 import {
   formatCode,
   getInvite,
@@ -34,7 +35,17 @@ import {
   useCircle,
 } from '@/data/circles';
 import type { SharingLevel } from '@/data/sharing';
+import { readMyPlaces, watchMyPlaces } from '@/data/places';
 import { useShowError } from '@/debug/DebugDetails';
+import { NotSentYet, stillSees } from '@/circles/NotSentYet';
+import { useNowUntil } from '@/circles/useCircleSees';
+import { useStillOnServer, useWaitingLevel } from '@/data/pendingChoices';
+import { LeaveWithPlacesSheet, type PlacesChoice } from '@/places/LeaveChoice';
+import {
+  leavePlacesWrites,
+  type OwnPlace,
+  ownPlacesIn,
+} from '@/places/placeModel';
 
 // One circle: who is in it, what it sees of you, an invite to share, and leaving. Leaving stops every read through
 // the circle at once, both ways.
@@ -49,9 +60,24 @@ export default function CircleScreen() {
   const leaving = useRef(false);
   const [isLeaving, setIsLeaving] = useState(false);
   const [inviteOpen, setInviteOpen] = useState(false);
+  const [placesAsk, setPlacesAsk] = useState(false);
+  // The person's own places, so leaving can ask what happens to the ones in this circle. null while loading; a
+  // failed read leaves them with the circle, and the plain question says so.
+  const [own, setOwn] = useState<OwnPlace[] | null>(null);
+  const [ownFailed, setOwnFailed] = useState(false);
+  useEffect(() => {
+    if (!uid) return;
+    return watchMyPlaces(uid, setOwn, () => setOwnFailed(true));
+  }, [uid]);
+  const mineHere = own ? ownPlacesIn(own, cid) : [];
   const closeInvite = useCallback(() => setInviteOpen(false), []);
   const name = meta?.name ?? '';
   const mine = members?.find((member) => member.uid === uid);
+  const waitingLevel = useWaitingLevel(uid, cid);
+  // What the circle still sees comes from the waiting pick's record of the server, not the database's copy (sees.tsx).
+  const server = useStillOnServer(uid, cid, mine ?? null);
+  // A break ending by itself changes what the circle still sees, so the line under a waiting change redraws then.
+  const [nowMs] = useNowUntil([mine ?? null]);
   const lastOne = members !== null && members.length <= 1;
   useAndroidBack(goBack);
 
@@ -68,24 +94,45 @@ export default function CircleScreen() {
   }, [error, showError]);
 
   const pick = (level: SharingLevel) =>
-    setMyLevel(uid, cid, level).catch((failure: unknown) =>
+    setMyLevel(uid, cid, level, mine?.level ?? level).catch((failure: unknown) =>
       showError(`Couldn't change what ${name} sees. Try again.`, failure),
     );
 
   const leave = async () => {
+    // Others still there would keep these places, so the person picks first. Alone in the circle, it goes anyway.
+    if (!lastOne && mineHere.length > 0) {
+      setPlacesAsk(true);
+      return;
+    }
     const sure = await confirm({
       title: `Leave ${name}?`,
       message: lastOne
-        ? `You're the only one in ${name}, so leaving removes it, along with its invite code.`
-        : `Nobody in ${name} will see where you are, and you won't see them. You'll need a new invite to come back.`,
+        ? `You're the only one in ${name}, so leaving removes it, along with its invite code and its places.`
+        : ownFailed
+          ? `Nobody in ${name} will see where you are, and you won't see them. You'll need a new invite to come back. Any places you added stay with ${name}.`
+          : `Nobody in ${name} will see where you are, and you won't see them. You'll need a new invite to come back.`,
       confirmText: 'Leave',
       destructive: true,
     });
     if (!sure) return;
+    await leaveNow('take');
+  };
+
+  const leaveNow = async (choice: PlacesChoice) => {
+    setPlacesAsk(false);
     leaving.current = true;
     setIsLeaving(true);
     try {
-      await leaveCircle(uid, cid);
+      // Read once more right before leaving, so a place added to this circle from another phone since the sheet
+      // opened goes the way the person picked too. If that read fails, the places already shown are used.
+      const latest = own ? await readMyPlaces(uid).catch(() => own) : null;
+      await leaveCircle(
+        uid,
+        cid,
+        latest
+          ? leavePlacesWrites(uid, cid, latest, choice)
+          : { [`placeQuiet/${uid}/${cid}`]: null },
+      );
       addToast({ title: `You left ${name}`, type: 'success' });
       goBack();
     } catch (failure) {
@@ -115,7 +162,12 @@ export default function CircleScreen() {
           <Button
             variant='tertiary'
             className='w-full'
-            disabled={!meta || isLeaving}
+            disabled={
+              !meta ||
+              members === null ||
+              isLeaving ||
+              (own === null && !ownFailed)
+            }
             loading={isLeaving}
             onPress={leave}
           >
@@ -141,7 +193,9 @@ export default function CircleScreen() {
       {mine ? (
         <>
           <GroupHeading>{`What ${name} can see`}</GroupHeading>
-          <LevelOptions value={mine.level} onChange={pick} circleName={name} />
+          <LevelPicker value={waitingLevel ?? mine.level} onChange={pick} circleName={name} />
+          <NotSentYet uid={uid} cid={cid} name={name} still={stillSees(server ?? mine, nowMs)} />
+          <SeesLink cid={cid} name={name} me={mine ?? null} />
         </>
       ) : null}
       <GroupHeading>In this circle</GroupHeading>
@@ -162,6 +216,13 @@ export default function CircleScreen() {
         onClose={closeInvite}
         cid={cid}
         name={name}
+      />
+      <LeaveWithPlacesSheet
+        isOpen={placesAsk}
+        circle={name}
+        placeNames={mineHere.map((place) => place.name)}
+        onLeave={(choice) => void leaveNow(choice)}
+        onClose={() => setPlacesAsk(false)}
       />
     </Screen>
   );

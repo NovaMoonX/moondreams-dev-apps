@@ -6,7 +6,11 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.Manifest
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
+import android.os.PowerManager
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.location.Location
@@ -80,6 +84,14 @@ class TrackingService : Service() {
         super.onCreate()
         TrackingController.init(this)
         fused = LocationServices.getFusedLocationProviderClient(this)
+        // Sent only to receivers registered while the app runs, so the service listens while it is up.
+        ContextCompat.registerReceiver(this, powerSave, IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED), ContextCompat.RECEIVER_NOT_EXPORTED)
+    }
+
+    private val powerSave = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            TrackingController.powerSaveChanged(TrackingController.powerSave())
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -108,6 +120,7 @@ class TrackingService : Service() {
 
     override fun onDestroy() {
         TrackingController.counters.flush()
+        runCatching { unregisterReceiver(powerSave) }
         main.removeCallbacksAndMessages(null)
         stopUpdates()
         TrackingController.detach(this)
@@ -197,6 +210,25 @@ class TrackingService : Service() {
         passiveOn = false
         activityOn = false
         synchronized(recentFixes) { recentFixes.clear() }
+    }
+
+    /**
+     * Back in the foreground if Android took that away while the service kept running (Dec 24, Nova's Mac: with power
+     * saving and background limits, the service stayed alive without its notification, and nothing ever asked again,
+     * so it only got background spots, even with Waybi open). Called when Waybi opens or a check runs; Android allows
+     * it while Waybi is on screen. Runs on the main thread.
+     */
+    fun ensureForeground() {
+        main.post {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && foregroundServiceType != 0) return@post
+            try {
+                ServiceCompat.startForeground(this, NOTIFICATION_ID, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
+                TrackingController.counters.add("service.foregroundAgain")
+            } catch (e: Exception) {
+                Log.w(TAG, "could not go back to the foreground", e)
+                TrackingController.counters.add("foregroundAgain.refused.${e.javaClass.simpleName}")
+            }
+        }
     }
 
     private fun notification(): Notification {

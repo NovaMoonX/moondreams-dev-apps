@@ -103,12 +103,17 @@ final class TrackingController: NSObject, CLLocationManagerDelegate {
   }
 
   /// At launch (also when iOS relaunched the app for a significant change or a visit): carry on if tracking was on.
-  func resumeIfTracking() {
+  /// `opened`: the person opened Waybi, so a fresh spot after a gap is asked for whatever came before.
+  func resumeIfTracking(opened: Bool = false) {
     queue.async {
       self.watchAccountIfReady()
       guard (self.reply["mode"] as? String) != "STOPPED" else { return }
-      self.store.count("resumes.launch")
-      self.commit(self.call { try self.engine.restore(savedState: self.store.state, nowMs: Self.now()) })
+      self.store.count(opened ? "resumes.open" : "resumes.launch")
+      self.commit(self.call {
+        opened
+          ? try self.engine.restoreOpened(savedState: self.store.state, nowMs: Self.now())
+          : try self.engine.restore(savedState: self.store.state, nowMs: Self.now())
+      })
     }
   }
 
@@ -127,6 +132,7 @@ final class TrackingController: NSObject, CLLocationManagerDelegate {
       let (kept, waiting) = store.counts()
       return [
         "mode": reply["mode"] ?? "STOPPED",
+        "powerSave": ProcessInfo.processInfo.isLowPowerModeEnabled,
         "profile": reply["profile"] ?? "OFF",
         "intervalMs": reply["intervalMs"] ?? 0,
         "freshness": reply["freshness"] ?? "NO_FIX",
@@ -142,6 +148,15 @@ final class TrackingController: NSObject, CLLocationManagerDelegate {
 
   func recentPoints(limit: Int) -> [[String: Any]] {
     queue.sync { store.recent(limit: limit) }
+  }
+
+  /// Holds or lifts uploads while a change that shows a circle less waits (index.ts `holdTrackingUploads`).
+  func holdUploads(_ held: Bool) {
+    queue.async {
+      let was = Uploader.held
+      Uploader.held = held
+      if was && !held { self.uploader.request(.now) }
+    }
   }
 
   /// Waits until the points and counters are gone, so the test screen's next read shows the fresh start.
