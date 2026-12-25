@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
 
 import {
+  DRAW_RANK,
+  drawOrder,
+  labelBelow,
+} from '../../native/waybi/src/map/drawOrder';
+import {
   addressOf,
   canChangePlace,
   circlesWithOwnCopy,
@@ -9,6 +14,8 @@ import {
   PLACE_SIZE_STOPS,
   distanceM,
   kindForCategory,
+  mapPlacesFor,
+  placeHolding,
   kindForName,
   leavePlacesWrites,
   listNames,
@@ -505,6 +512,101 @@ check(
     assert.equal(kindForName('412 Oak Street', 'building.residential'), 'home');
     assert.equal(kindForName("Jordan's"), 'pin');
     assert.equal(kindForName('412 Oak Street'), 'pin');
+  },
+);
+
+check('someone inside two places shows with the smaller one', () => {
+  const big = {
+    name: 'Park',
+    kind: 'park' as const,
+    lat: 40,
+    lng: -74,
+    radiusM: 400,
+    address: '',
+  };
+  const small = {
+    name: 'Cafe',
+    kind: 'cafe' as const,
+    lat: 40.0005,
+    lng: -74,
+    radiusM: 100,
+    address: '',
+  };
+  assert.equal(
+    placeHolding({ lat: 40.0005, lng: -74 }, [big, small])?.name,
+    'Cafe',
+  );
+  assert.equal(
+    placeHolding({ lat: 40.003, lng: -74 }, [big, small])?.name,
+    'Park',
+  );
+  assert.equal(placeHolding({ lat: 40.02, lng: -74 }, [big, small]), null);
+});
+
+check(
+  'the map draws what is tapped over people, people over places, places over their circles',
+  () => {
+    const items = [
+      { id: 'kai', at: DRAW_RANK.person },
+      { id: 'tap', at: DRAW_RANK.tapped },
+      { id: 'gym', at: DRAW_RANK.emptyPlace },
+      { id: 'ring', at: DRAW_RANK.placeCircle },
+      { id: 'sam', at: DRAW_RANK.person },
+    ];
+    assert.deepEqual(
+      drawOrder(items, (item) => item.at).map((item) => item.id),
+      ['ring', 'gym', 'kai', 'sam', 'tap'],
+    );
+  },
+);
+
+check(
+  "the tapped pin's label goes under it only when it would cover someone above",
+  () => {
+    const me = { lat: 40, lng: -74 };
+    // At zoom 16 a point is about 0.9 m here: someone 50 m north sits under the label; 50 m south doesn't.
+    assert.equal(labelBelow(me, [{ lat: 40.00045, lng: -74 }], 16), true);
+    assert.equal(labelBelow(me, [{ lat: 39.99955, lng: -74 }], 16), false);
+    assert.equal(
+      labelBelow(
+        me,
+        [
+          { lat: 40.00045, lng: -74 },
+          { lat: 39.99955, lng: -74 },
+        ],
+        16,
+      ),
+      false,
+    );
+    assert.equal(labelBelow(me, [{ lat: 40.00045, lng: -73.996 }], 16), false);
+  },
+);
+
+check(
+  "the main map draws the picked circle's places, or with none, your own",
+  () => {
+    const base = {
+      name: 'A',
+      kind: 'pin' as const,
+      lat: 40,
+      lng: -74,
+      radiusM: 100,
+      address: '',
+      pid: 'a',
+      createdBy: 'me',
+      addedByName: null,
+      isLeft: false,
+    };
+    const mine = { ...base, key: 'mine', isMine: true, circleIds: [] };
+    const fam = { ...base, key: 'fam', isMine: false, circleIds: ['fam'] };
+    assert.deepEqual(
+      mapPlacesFor([mine, fam], null).map((p) => p.key),
+      ['mine'],
+    );
+    assert.deepEqual(
+      mapPlacesFor([mine, fam], 'fam').map((p) => p.key),
+      ['fam'],
+    );
   },
 );
 

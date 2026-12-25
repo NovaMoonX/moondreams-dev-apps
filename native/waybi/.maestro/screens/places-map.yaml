@@ -1,4 +1,4 @@
-# The map with the picked circle's places as rings and pictures. On CI's emulator a map's pins and pictures are drawn
+# The map with the picked circle's places as rings and pictures; someone inside a place carries its icon under their pin (D). On CI's emulator a map's pins and pictures are drawn
 # into the map and never reach the screen's element list (Kai's pin isn't there either), so this flow waits for the map
 # and takes the picture; opening a place from its picture is on the release check list.
 appId: dev.moondreams.waybi

@@ -426,6 +426,24 @@ export function distanceM(a: Spot, b: Spot): number {
   return 2 * EARTH_RADIUS_M * Math.asin(Math.min(1, Math.sqrt(h)));
 }
 
+/**
+ * The place someone standing at a spot is shown with on the map: the smallest that holds them, so overlapping places
+ * never both claim one person. Null when they're in none.
+ */
+export const placeHolding = <T extends PlaceFields>(
+  spot: Spot,
+  places: T[],
+): T | null =>
+  places
+    .filter((place) => distanceM(spot, place) <= place.radiusM)
+    .sort((a, b) => a.radiusM - b.radiusM)[0] ?? null;
+
+/** The places the main map draws: the picked circle's (the person's own among them), or with no circle, their own. */
+export const mapPlacesFor = (places: VisiblePlace[], cid: string | null) =>
+  cid === null
+    ? places.filter((place) => place.isMine)
+    : places.filter((place) => place.circleIds.includes(cid));
+
 /** The places a spot is inside, the nearest centre first: what "already a place here" offers. */
 export const placesAt = <T extends PlaceFields>(spot: Spot, places: T[]): T[] =>
   places

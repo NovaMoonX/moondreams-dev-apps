@@ -61,10 +61,19 @@ export function PlaceIcon({
   const Icon = ICONS[kind];
   return (
     <View
-      className='bg-secondary items-center justify-center rounded-[11px]'
-      style={{ width: size, height: size }}
+      className='bg-secondary items-center justify-center'
+      style={{ width: size, height: size, borderRadius: Math.round(size * 0.3) }}
     >
       <Icon size={size * 0.52} color={onTint} strokeWidth={2} />
+    </View>
+  );
+}
+
+/** The small place icon tucked under a person's pin on the map while they're there (owner's pick D, Dec 25). */
+export function PlaceTab({ kind }: { kind: PlaceKind }) {
+  return (
+    <View className='border-popover -mt-2 rounded-[8px] border-2'>
+      <PlaceIcon kind={kind} size={20} />
     </View>
   );
 }
