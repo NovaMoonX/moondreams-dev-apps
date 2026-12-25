@@ -327,7 +327,8 @@ ASK_TOPICS.forEach((topic) => {
       const { text } = answer;
       assert.ok(sentences(text) <= 2, `${topic.id}: ${text}`);
       assert.ok(!/\b(lines?|drafts?)\b|undefined|NaN|null/.test(text), text);
-      if (level === 'plan')
+      // Asked about cards, saying there are none is the one time the word is used.
+      if (level === 'plan' && topic.id !== 'noCards')
         assert.ok(
           !/purchase|\bcards?\b|\bbank\b|email/i.test(text),
           `plan: ${text}`,
@@ -441,7 +442,7 @@ const ROUTES: Route[] = [
   ['what do i owe on my cards', 'cardsOwe'],
   ['how much do i owe', 'cardsOwe'],
   ['which card is due next', 'cardsNext'],
-  ['is my card payment covered', 'amOk'],
+  ['is my card payment covered', 'cardCovered'],
   ['when is venture x due', 'cardsNext', 'c1'],
   ['savor', 'cardCovered', 'c2'],
   ['how much do i have altogether', 'accounts'],
@@ -485,8 +486,8 @@ assert.equal(
     'what do i owe on my cards',
     { ...FACTS, level: 'plan' },
     'home',
-  ),
-  null,
+  )?.topicId,
+  'noCards',
 );
 
 assert.equal(readRoute(' free.\n', FACTS), 'free');
@@ -873,7 +874,7 @@ const PHRASINGS: Phrasing[] = [
   ['grocerys left', 'envelope'],
   ['how much left for dining out', 'envelope'],
   ['am i short', 'short'],
-  ['r my cards covered', 'kind'],
+  ['r my cards covered', 'cardCovered'],
   ['do i owe anything', 'cardsOwe'],
   ['how old are my balances', 'accountsFresh'],
   ['whats changed since yesterday', 'whatChanged'],
@@ -1027,7 +1028,10 @@ ASK_TOPICS.forEach((topic) => {
     ),
   );
 });
-assert.deepEqual(picks(ask('cardCovered', HEALTHY)), ['Venture X', 'Savor']);
+assert.deepEqual(picks(ask('cardCovered', HEALTHY, { isNameUnclear: true })), [
+  'Venture X',
+  'Savor',
+]);
 
 const oneCard = (card: Partial<AskFacts['cards'][number]>, free = 15200) => ({
   ...FACTS,
@@ -1109,14 +1113,15 @@ Object.entries(stepCases).forEach(([step, [card, text]]) =>
   ),
 );
 
+const unpicked = ask('cardCovered', FACTS, { isNameUnclear: true });
 const asked: AskPair = {
   id: 'q',
   topicId: 'cardCovered',
   question: 'is my card payment covered',
-  answer: ask('cardCovered', FACTS)?.text ?? null,
+  answer: unpicked?.text ?? null,
   door: null,
   hiddenText: null,
-  choices: ask('cardCovered', FACTS)?.choices ?? [],
+  choices: unpicked?.choices ?? [],
 };
 assert.equal(
   getAnswerText(asked, true),
@@ -1751,7 +1756,7 @@ assert.match(
 );
 assert.match(
   answerAll('can i afford $200 shoes or a $100 bag', SOUND),
-  /\$200\.00 leaves \$32\.00\. \$100\.00 would leave \$132\.00\./,
+  /^Shoes has \$0\.00 left, so \$200\.00 is \$200\.00 short\. \$100\.00 would leave \$132\.00\./,
 );
 assert.match(answerAll('when will my car be paid off', SOUND), /^I can't tell/);
 assert.match(
@@ -2327,6 +2332,114 @@ WRONG.forEach((facts) => {
 assert.match(
   answerAll('are my bills set today', TROUBLES.short.make(SOUND)),
   /^Nothing is due today\. Rent is \$40\.00 short\./,
+);
+
+// A card payment asked after is answered card by card, never with what else is short.
+const covered = (facts: AskFacts, question = 'is my card payment covered') =>
+  answerAll(question, facts);
+const withCards = (
+  first: Partial<AskFacts['cards'][number]>,
+  second: Partial<AskFacts['cards'][number]> = {},
+): AskFacts => ({
+  ...SOUND,
+  cards: [
+    { ...SOUND.cards[0], ...first },
+    { ...SOUND.cards[1], ...second },
+  ],
+});
+[
+  'is my card payment covered',
+  'is my card covered',
+  'are my cards covered',
+  'are my card payments covered today',
+].forEach((question) =>
+  assert.equal(
+    covered(SOUND, question),
+    'All your card payments are covered.',
+    question,
+  ),
+);
+assert.match(covered(SOUND, 'is savor covered'), /^Yes, .*Savor/);
+assert.match(
+  covered(withCards({}, { isPastDue: true, dueOn: on(12, 19) })),
+  /^The payment for Savor isn't covered\. It's past due since Dec 19th\./,
+);
+assert.match(
+  covered({ ...SOUND, freeCents: -4000 }),
+  /^Payments for Venture X and Savor aren't covered\. You're over-assigned by \$40\.00\./,
+);
+assert.match(
+  covered({ ...SOUND, freeCents: null }),
+  /^Free to Spend isn't set yet, so I can't say/,
+);
+assert.match(
+  covered(withCards({}, { nextStep: 'reconnect' })),
+  /^I can't say yet whether Savor is covered\. Savor hasn't updated/,
+);
+assert.match(
+  covered({ ...SOUND, cards: [SOUND.cards[0]] }),
+  /^Yes, .*Venture X/,
+);
+(['track', 'link'] as const).forEach((level) =>
+  assert.equal(
+    covered({ ...SOUND, level, cards: [] }),
+    "You haven't added a card yet.",
+  ),
+);
+
+// An envelope named beside an amount answers first, with or without Free to Spend.
+const eating: AskFacts = {
+  ...SOUND,
+  envelopes: SOUND.envelopes.map((entry) =>
+    entry.id === 'e2' ? { ...entry, cents: 2000 } : entry,
+  ),
+};
+[
+  eating,
+  { ...eating, freeCents: null },
+  { ...eating, level: 'link' as const, freeCents: null },
+].forEach((facts) => {
+  assert.match(
+    answerAll('can i afford $40 for dining out', facts),
+    /^Dining out has \$20\.00 (left|safe to spend), so \$40\.00 is \$20\.00 short\./,
+  );
+  assert.match(
+    answerAll('can i spend $20 on dining out', facts),
+    /^Dining out has .* and \$20\.00 leaves \$0\.00\./,
+  );
+  assert.match(
+    answerAll('can i afford $5 for shoes', facts),
+    /^Shoes has \$0\.00 .*\$5\.00 short\./,
+  );
+  assert.doesNotMatch(
+    answerAll('can i afford $10 for dining out', facts),
+    /^Yes|it fits/,
+  );
+});
+assert.match(
+  answerAll('can i afford $40 for dining out', FACTS),
+  /^Dining out is \$18\.00 over already, so \$40\.00 doesn't fit in it\./,
+);
+assert.match(
+  answerAll('can i afford $40 for dining out', {
+    ...eating,
+    level: 'link',
+  }),
+  /^Free to Spend has/,
+);
+
+// Plan holds no cards, and says so in one clause.
+[
+  'which card is due next',
+  'is my card payment covered',
+  'how much do i owe on my cards',
+  'do i have any cards',
+].forEach((question) =>
+  assert.equal(
+    answerAll(question, { ...SOUND, level: 'plan' }),
+    'Your plan has no cards.',
+    question,
+  ),
 );
 
 console.log('runway ask checks passed');

@@ -461,6 +461,11 @@ const NAMING_TOPICS = new Set([
 
 const ASKING_WORDS = ['ok', 'okay', 'good', 'fine', 'set', 'alright'];
 const GENERAL_WORDS = [...ASKING_WORDS, 'covered', 'paid'];
+const REFUSALS = new Set(['cantAdvice', 'cantMove', 'cantChange', 'help']);
+const CARD_COVER = /\b(covered|cover|coverd)\b/;
+const BESIDE_CARDS =
+  /\b(bills?|everything|envelopes?|goals?|pay|paycheck|payday)\b/;
+const CARD_PAYMENT = /\b(my|the) (credit )?cards? payments?\b/;
 const SCOPE_WORDS = [
   'everything',
   'anything',
@@ -712,6 +717,13 @@ function routeWords(
     .split(' ')
     .map(toGeneralWord)
     .join(' ');
+  const isAboutCards = found === null && !hasAmount && /\bcards?\b/.test(said);
+  if (
+    isAboutCards &&
+    isOffered('noCards', facts) &&
+    !REFUSALS.has(best?.topicId ?? '')
+  )
+    return toRoute('noCards', 75, null);
   if (isSeveral && !NOT_GENERAL.has(best?.topicId ?? '')) {
     const route = toRoute('which', 75, null);
     return { ...route, params: { ...route.params, isNameUnclear: false } };
@@ -729,6 +741,16 @@ function routeWords(
     return toRoute('dueBy', 60, null);
   if (PAID_OFF.test(said) && isOffered('cardsPaid', facts))
     return toRoute('cardsPaid', 75, null);
+  if (
+    isAboutCards &&
+    CARD_COVER.test(said) &&
+    !BESIDE_CARDS.test(said) &&
+    isOffered('cardCovered', facts)
+  ) {
+    const route = toRoute('cardCovered', 60, null);
+    const isNameUnclear = params.isNameUnclear && !CARD_PAYMENT.test(said);
+    return { ...route, params: { ...route.params, isNameUnclear } };
+  }
   const isUnnamed =
     found === null && !hasAmount && !NOT_GENERAL.has(best?.topicId ?? '');
   if (isUnnamed && ANY_OF.test(said)) return toRoute('matching', 60, null);

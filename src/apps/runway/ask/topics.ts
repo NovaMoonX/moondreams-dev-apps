@@ -287,6 +287,13 @@ const sayUntil = (facts: AskFacts): AskAnswer => {
 const describeAfford = (facts: AskFacts, params: AskParams): AskAnswer => {
   const free = facts.freeCents;
   const amount = params.amountCents;
+  // Without a bank behind Free to Spend, the envelope named is what the person asked against.
+  const named =
+    facts.level === 'track' || free === null
+      ? findSpendEnvelopes(facts, params)
+      : [];
+  if (amount !== null && !params.isAmountUnclear && named.length === 1)
+    return describeFromEnvelope(facts, params, named[0], amount);
   if (free === null) {
     const unknown = unknownFree(facts);
     const trouble = topTrouble(facts, WHOLE_PLAN);
@@ -338,6 +345,36 @@ const describeAfford = (facts: AskFacts, params: AskParams): AskAnswer => {
       trouble,
     ),
     DOORS.free,
+  );
+};
+
+const describeFromEnvelope = (
+  facts: AskFacts,
+  params: AskParams,
+  envelope: AskFacts['envelopes'][number],
+  amount: number,
+) => {
+  const { name, cents } = envelope;
+  const together = (params.partsCents?.length ?? 0) > 1 ? ' together' : '';
+  const held = describeHeld(facts.level, name, cents);
+  const asked = `${money(amount)}${together}`;
+  const getLead = () => {
+    if (amount <= cents)
+      return `${held}, and ${asked} leaves ${money(cents - amount)}.`;
+    return cents < 0
+      ? `${held} already, so ${asked} doesn't fit in it.`
+      : `${held}, so ${asked} is ${money(amount - cents)} short.`;
+  };
+  const lead = getLead();
+  const getSpare = () => {
+    if (amount <= cents) return '';
+    return facts.freeCents === null
+      ? NOT_SET
+      : `Free to Spend has ${money(facts.freeCents)}.`;
+  };
+  return say(
+    two(lead, topTrouble(facts, WHOLE_PLAN, lead) || getSpare()),
+    toItem('envelopes', envelope.id, name),
   );
 };
 
@@ -1136,12 +1173,73 @@ const describeCardCovered = (facts: AskFacts, params: AskParams): AskAnswer => {
   if (facts.cards.length === 0) return noCards();
   const own = facts.cards.find((entry) => entry.id === params.itemId);
   // Never by what is owed: hidden amounts would still show it in who is offered.
-  if (isUnpicked(params) || (!own && facts.cards.length > 1))
-    return pickOne('card', facts.cards);
+  if (isUnpicked(params)) return pickOne('card', facts.cards);
+  if (!own && facts.cards.length > 1) return describeEveryCard(facts);
   const card = own ?? facts.cards[0];
   return safely(
     say(describeCardCover(facts, card), toItem('cards', card.id, card.name)),
     `Show amounts to see whether the payment for ${card.name} is covered.`,
+  );
+};
+
+type CardCover = 'covered' | 'not' | 'unknown';
+
+// The same reading of one card as its own sentence gives.
+const readCardCover = (
+  facts: AskFacts,
+  card: AskFacts['cards'][number],
+): CardCover => {
+  const { nextStep, owedCents, paidAheadCents } = card;
+  const isMoving = nextStep === 'move';
+  if (nextStep === 'reconnect' || nextStep === 'share') return 'unknown';
+  if (card.isPastDue && card.dueOn !== null) return 'not';
+  if (!isMoving && (paidAheadCents > 0 || owedCents === 0)) return 'covered';
+  if (nextStep === null) return 'covered';
+  if (facts.freeCents === null) return 'unknown';
+  if (facts.freeCents < 0 || owedCents === 0) return 'not';
+  return 'covered';
+};
+
+const describeEveryCard = (facts: AskFacts) => {
+  const read = facts.cards.map((card) => ({
+    ...card,
+    cover: readCardCover(facts, card),
+  }));
+  const not = read.filter((card) => card.cover === 'not');
+  const unsure = read.filter((card) => card.cover === 'unknown');
+  const names = (cards: typeof read) => listed(cards, byName);
+  const getText = () => {
+    if (not.length > 0) {
+      const lead =
+        not.length === 1
+          ? `The payment for ${names(not)} isn't covered.`
+          : `Payments for ${names(not)} aren't covered.`;
+      const [first] = not;
+      const getWhy = () => {
+        if (facts.freeCents !== null && facts.freeCents < 0)
+          return `You're over-assigned by ${money(-facts.freeCents)}.`;
+        if (not.length > 1) return '';
+        return first.isPastDue && first.dueOn !== null
+          ? `It's past due since ${day(first.dueOn)}.`
+          : `${money(first.moveCents)} still has to move first.`;
+      };
+      return two(lead, getWhy());
+    }
+    if (unsure.length > 0)
+      return facts.freeCents === null
+        ? "Free to Spend isn't set yet, so I can't say whether your card payments are covered."
+        : `I can't say yet whether ${names(unsure)} ${unsure.length === 1 ? 'is' : 'are'} covered.`;
+    const move = read.find((card) => card.moveCents > 0);
+    return two(
+      'All your card payments are covered.',
+      move
+        ? `${money(move.moveCents)} still has to move first.`
+        : topTrouble(facts, WHOLE_PLAN),
+    );
+  };
+  return safely(
+    say(getText(), DOORS.cards),
+    'Show amounts to see whether your card payments are covered.',
   );
 };
 
@@ -1761,6 +1859,14 @@ export const ASK_TOPICS: readonly AskTopic[] = [
     ['home', 'days'],
     describeUntil,
     always(6),
+  ),
+  topic(
+    'noCards',
+    'Which card is due next?',
+    [],
+    () => say('Your plan has no cards.', null, 'cards'),
+    never,
+    ['plan'],
   ),
   topic('afford', 'Can I afford something?', ['home', 'spend'], describeAfford),
   topic('whatChanged', 'What changed?', ['home'], describeChanged),
