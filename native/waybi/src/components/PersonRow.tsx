@@ -7,6 +7,7 @@ import { useCSSVariable } from 'uniwind';
 import { FreshnessBadge } from '@/components/FreshnessBadge';
 import { type Freshness, formatAge, formatClock } from '@/data/freshness';
 import type { SharingLevel } from '@/data/sharing';
+import { usePinRefresh } from '@/map/pinRefresh';
 import { photoUri, type StoredPhoto } from '@/photos/photoModel';
 
 const TONES = ['bg-avatar-1', 'bg-avatar-2', 'bg-avatar-3', 'bg-avatar-4'] as const;
@@ -69,6 +70,8 @@ function LastSeenBadge() {
  */
 export function PersonAvatar({ uid, name, freshness, slowed = false, onMap = false, photo = null }: AvatarProps) {
   const initial = (name?.trim()[0] ?? '?').toUpperCase();
+  // On the map, a photo has the pin pictured again once it has loaded (src/map/pinRefresh.tsx); a no-op in the list.
+  const refresh = usePinRefresh();
   const onBreak = freshness === 'break';
   const avatar = (
     <View
@@ -87,6 +90,8 @@ export function PersonAvatar({ uid, name, freshness, slowed = false, onMap = fal
         <Image
           source={{ uri: photoUri(photo) }}
           accessibilityIgnoresInvertColors
+          onLoad={refresh}
+          onError={refresh}
           className={cn('h-full w-full rounded-full', onBreak && 'opacity-50')}
         />
       ) : (
