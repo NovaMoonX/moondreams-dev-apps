@@ -56,7 +56,7 @@ import {
   selectIsRecordsReady,
   selectResolvedPlan,
 } from '@apps/runway/store/selectors/runwaySelectors';
-import { selectComingDraft } from '@apps/runway/store/selectors/lookaheadSelectors';
+import { useComingDraft } from '@apps/runway/hooks/useComingDraft';
 
 import {
   getCoverState,
@@ -133,9 +133,7 @@ function NotArrivedView({
   const today = todayAsUtcDate();
   const isSkipped = day.status === 'notArrived';
   const plannedKey = `${user?.uid}:${day.dayKey}`;
-  const view = useAppSelector((state) =>
-    selectComingDraft(state, day.dayKey, today),
-  );
+  const view = useComingDraft(day.dayKey, today);
   const { comingDays, payments, cover, freeCents } = useAppSelector((state) =>
     selectPlanWithoutPay(state, day.dayKey),
   );
@@ -557,7 +555,7 @@ function NotArrivedView({
       headerAction={<ValuesEyeButton />}
       className='[&_h1]:text-xl max-[359px]:[&_h1]:text-base'
     >
-      {!isReady ? (
+      {!isReady || view === undefined ? (
         <p className='text-muted-foreground text-sm'>Getting this day.</p>
       ) : (
         <div className='space-y-5 pb-5'>
@@ -618,7 +616,7 @@ function NotArrivedView({
           />
         </div>
       )}
-      {isReady && (
+      {isReady && view !== undefined && (
         <ModalFooterActions
           note={error ?? getFooterNote()}
           rightActions={

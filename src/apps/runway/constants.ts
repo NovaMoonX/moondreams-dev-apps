@@ -1845,6 +1845,7 @@ export const PAYDAY_WORDS = {
   already: 'It already came in',
   weekly: (amount: string) => `About ${amount} a week to spend`,
   gettingIt: 'Getting this pay.',
+  workingOut: 'Working out this payday…',
 } as const;
 
 export const CHECKLIST_WORDS = {
