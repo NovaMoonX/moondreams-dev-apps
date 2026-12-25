@@ -31,3 +31,4 @@ jobs:
       - run: npm run check:on-device-text
       - run: npm run check:app-people
       - run: npm run check:runway-recap
+      - run: npm run check:runway-ask
