@@ -7,16 +7,18 @@
 // no break running, and they must not have turned off "People can hear when I'm here" for that place in that circle.
 // Then only circle members who turned on alerts for this person and place hear, for the kind they chose.
 // Who hears: only people who opted in per person and place (`wantsAlert`).
-// How late is too late (owner, Dec 22), by `visitAgeMs`, banded by `lateness`:
-// - under 30 minutes (`LATE_AFTER_MS`): the alert as it is, "Kai arrived at Home";
-// - 30 minutes to 3 hours (`TOO_LATE_AFTER_MS`, both ends included): still sent, with the time, "Kai arrived at Home
+// How late is too late (owner, Dec 22; Dec 25: saying someone arrived when it was 10 minutes ago is misleading), by
+// `visitAgeMs`, banded by `lateness`:
+// - under 5 minutes (`LATE_AFTER_MS`): the alert as it is, "Kai arrived at Home", and it expires once it would reach
+//   the phone 5 minutes after the visit, so it never arrives later without its time;
+// - 5 minutes to 3 hours (`TOO_LATE_AFTER_MS`, both ends included): always with the real time, "Kai arrived at Home
 //   at 2:10 PM", in the viewer's own zone (`waybi/history/{viewer}/zone`), else the person's, else "earlier";
 // - over 3 hours, or a later visit to the same place already recorded (they left, or came back): no alert.
 // The visit itself is always kept, so it still shows in their day.
 
 import type { WaybiPush } from './waybiPush.js';
 
-export const LATE_AFTER_MS = 30 * 60 * 1000;
+export const LATE_AFTER_MS = 5 * 60 * 1000;
 export const TOO_LATE_AFTER_MS = 3 * 60 * 60 * 1000;
 /** Levels that let a circle hear when someone comes and goes (Live, On the map, Arrive & leave). */
 const HEARS_VISITS: ReadonlySet<string> = new Set(['stream', 'live', 'places']);
@@ -252,6 +254,7 @@ export function visitPush(
   visit: Visit,
   placeName: string,
   at = '',
+  ageMs = 0,
 ): WaybiPush {
   const who = personName.trim() || 'Someone';
   return {
@@ -266,7 +269,11 @@ export function visitPush(
     path: `/person/${ownerUid}`,
     // A newer visit to the same place replaces an older one still showing.
     collapseKey: `visit-${ownerUid.slice(0, 24)}-${visit.pid.slice(0, 24)}`,
-    // An alert that couldn't reach the phone within 30 minutes is no longer news (a late one says its time).
-    ttlSeconds: 30 * 60,
+    // One without its time lives only until it would be 5 minutes old, so it never reads as just now when it isn't.
+    // One with its time can still arrive within 30 minutes, since it says when.
+    ttlSeconds:
+      at === ''
+        ? Math.max(60, Math.round((LATE_AFTER_MS - ageMs) / 1000))
+        : 30 * 60,
   };
 }

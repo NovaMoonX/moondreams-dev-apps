@@ -8,6 +8,7 @@ import {
   byWording,
   planVisitAlert,
   readVisit,
+  visitAgeMs,
   visitPush,
   type VisitAlertStore,
 } from './visitAlerts.js';
@@ -78,12 +79,13 @@ export const sendWaybiVisitAlerts = onValueCreated(
     const { uid, visitId } = event.params;
     const root = event.data.ref.root;
     const raw = event.data.val();
+    const nowMs = Date.now();
     const plan = await planVisitAlert(
       visitStore(root),
       uid,
       visitId,
       raw,
-      Date.now(),
+      nowMs,
     );
     if (!plan.send) {
       logger.info('waybi.visitAlert.skipped', { reason: plan.reason, visitId });
@@ -110,7 +112,7 @@ export const sendWaybiVisitAlerts = onValueCreated(
     const name = await personName(uid);
     const results = await Promise.all(
       byWording(plan.to).map(({ placeName, at, uids }) =>
-        pushToWaybi(root, uids, visitPush(name, uid, visit, placeName, at)),
+        pushToWaybi(root, uids, visitPush(name, uid, visit, placeName, at, visitAgeMs(visit, nowMs))),
       ),
     );
     const total = results.reduce(
