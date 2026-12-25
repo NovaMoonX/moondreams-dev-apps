@@ -397,4 +397,37 @@ assert.equal(held.input.areAmountsHidden, true);
 const next: RecapInput = { ...INPUT, cards: [] };
 assert.equal(hold(next, 'new').input, next);
 
+// Rows built while amounts showed don't outlive hiding them during a reload.
+const hideWhileHeld = (extra: Partial<RecapInput>) => {
+  const keep = createRecapHold<null>();
+  keep({ ...INPUT, ...extra }, null);
+  const shown = keep({ ...partial, areAmountsHidden: true }, null);
+  return buildRecap({ ...shown.input, openedOn: INPUT.openedOn });
+};
+const shortRecap = hideWhileHeld({
+  cards: [
+    {
+      id: 'shortfall',
+      kind: 'shortfall',
+      need: 'act',
+      rank: 1,
+      title: 'Venue is $40.00 short',
+      line: 'Dining out went over',
+      door: null,
+    },
+  ],
+});
+assert.deepEqual(
+  shortRecap.needsYou.map((need) => need.id),
+  ['needsLook'],
+);
+assert.equal(shortRecap.quiet, null);
+assert.doesNotMatch(
+  JSON.stringify([shortRecap.needsYou, shortRecap.changed, shortRecap.quiet]),
+  /Venue|Dining out|short|over\b/,
+);
+const healthy = hideWhileHeld({});
+assert.deepEqual(healthy.needsYou, []);
+assert.equal(healthy.quiet, quiet.quiet);
+
 console.log('runway recap checks passed');
