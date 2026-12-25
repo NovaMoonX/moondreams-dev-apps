@@ -6,7 +6,7 @@ import {
   useBringToTop,
 } from '@moondreams/native-ui';
 import { router } from 'expo-router';
-import { LocateFixed, Map as MapIcon } from 'lucide-react-native';
+import { LocateFixed, Map as MapIcon, MapPin } from 'lucide-react-native';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { useCSSVariable } from 'uniwind';
@@ -24,7 +24,6 @@ import { type LiveSpot, watchLiveSpot } from '@/data/spots';
 import { useShowError } from '@/debug/DebugDetails';
 import { formatAccuracy } from '@/lib/units';
 import { useUnits } from '@/lib/useUnits';
-import { Pip } from '@/art/WaybiArt';
 import { Group, PlaceRow, SearchRow } from '@/places/parts';
 import {
   MAX_OWN_PLACES,
@@ -442,8 +441,9 @@ export default function AddPlace() {
             className='flex-row items-center gap-3 pb-1'
             testID='already-here'
           >
-            <View className='bg-dusk size-14 items-center justify-center rounded-full'>
-              <Pip size={42} />
+            {/* A place's pin, not Pip: Pip is Waybi's mascot and never stands for a person (owner, Dec 25). */}
+            <View className='bg-secondary size-14 items-center justify-center rounded-full'>
+              <MapPin color={ink} size={28} />
             </View>
             <View className='min-w-0 flex-1 gap-0.5'>
               <Text className='font-title text-foreground text-xl'>

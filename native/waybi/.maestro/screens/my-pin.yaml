@@ -1,0 +1,18 @@
+# Your own pin on the map (owner, Dec 22 and 25): your initial with a "You" tag, never Pip. CI's emulator draws no
+# map pins (Android draws them into the map's style as pictures), so the picture comes from the components screen,
+# which shows the same MyPin the map uses (src/map/MyPin.tsx).
+appId: dev.moondreams.waybi
+---
+- runFlow: lib/start.yaml
+- openLink: waybi://dev/components
+- scrollUntilVisible:
+    element:
+      id: my-pin-samples
+    direction: DOWN
+    centerElement: true
+- assertVisible:
+    text: You
+- assertVisible:
+    text: 'N'
+# Your pin with your initial, then with a photo beside someone else's with one: all one size, one light border.
+- takeScreenshot: 01-my-pin
