@@ -12,7 +12,13 @@ import { FIRST_LABEL_LAYER } from '@/map/style';
 
 import { PlaceIcon } from './parts';
 import { circlePolygon } from './PlaceMap';
-import type { VisiblePlace } from './placeModel';
+import { mapPlacesFor, type VisiblePlace } from './placeModel';
+
+/**
+ * The map shows places from this zoom in, about where street names start to show; farther out a place's picture
+ * would sit over a block or more and crowd out the people, so only people show.
+ */
+export const PLACES_MIN_ZOOM = 14;
 
 /**
  * Places drawn on the main map: the picked circle's places (the person's own among them), each as its ring with its
@@ -23,21 +29,18 @@ export function PlacesOnMap({
   places,
   cid,
   pinsKey,
+  taken,
 }: {
   places: VisiblePlace[];
+  /** Places someone on the map stands in: their icon goes under that person's pin instead (owner's pick D, Dec 25). */
+  taken: ReadonlySet<string>;
   /** The circle the map shows; null shows only the person's own places. */
   cid: string | null;
   /** The map's key suffix that redraws pins after a style reload on Android, where they are pictures in the style. */
   pinsKey: string;
 }) {
   const primary = String(useCSSVariable('--color-primary') ?? '');
-  const shown = useMemo(
-    () =>
-      cid === null
-        ? places.filter((place) => place.isMine)
-        : places.filter((place) => place.circleIds.includes(cid)),
-    [places, cid],
-  );
+  const shown = useMemo(() => mapPlacesFor(places, cid), [places, cid]);
   const rings = useMemo<GeoJSON.FeatureCollection>(
     () => ({
       type: 'FeatureCollection',
@@ -67,30 +70,32 @@ export function PlacesOnMap({
           }}
         />
       </GeoJSONSource>
-      {shown.map((place) => (
-        <ViewAnnotation
-          key={`place:${place.key}${pinsKey}`}
-          id={`place:${place.key}`}
-          lngLat={[place.lng, place.lat]}
-          onPress={() =>
-            router.push({
-              pathname: '/places/[key]',
-              params: { key: place.key },
-            })
-          }
-        >
-          <View
-            // The map draws rings as a layer, which flows can't see: the picture carries the place's name for them.
-            testID={`place-pin-${place.name}`}
-            accessible
-            accessibilityRole='button'
-            accessibilityLabel={`${place.name}, open the place`}
-            className='size-12 items-center justify-center'
+      {shown
+        .filter((place) => !taken.has(place.key))
+        .map((place) => (
+          <ViewAnnotation
+            key={`place:${place.key}${pinsKey}`}
+            id={`place:${place.key}`}
+            lngLat={[place.lng, place.lat]}
+            onPress={() =>
+              router.push({
+                pathname: '/places/[key]',
+                params: { key: place.key },
+              })
+            }
           >
-            <PlaceIcon kind={place.kind} size={26} />
-          </View>
-        </ViewAnnotation>
-      ))}
+            <View
+              // The map draws rings as a layer, which flows can't see: the picture carries the place's name for them.
+              testID={`place-pin-${place.name}`}
+              accessible
+              accessibilityRole='button'
+              accessibilityLabel={`${place.name}, open the place`}
+              className='size-12 items-center justify-center'
+            >
+              <PlaceIcon kind={place.kind} size={26} />
+            </View>
+          </ViewAnnotation>
+        ))}
     </>
   );
 }

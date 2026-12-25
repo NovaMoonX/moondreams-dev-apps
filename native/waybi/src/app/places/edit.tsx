@@ -59,6 +59,8 @@ type Params = {
   radiusM?: string;
   pid?: string;
   cid?: string;
+  /** What kind of place the address search found (`commercial.supermarket`), for its picture. */
+  category?: string;
   /** The place's address so far: what the search found, or the street a pin is near. */
   address?: string;
   /** Waybi had no spot for the person, so the pin starts on a map of the whole country. */
@@ -137,7 +139,7 @@ export default function EditPlace() {
     kind:
       params.kind && name === params.name
         ? asKind(params.kind)
-        : kindForName(name),
+        : kindForName(name, params.category),
     lat: center.lat,
     lng: center.lng,
     radiusM,
@@ -153,7 +155,7 @@ export default function EditPlace() {
       params: {
         pid: newPid,
         name: cleanName ?? '',
-        kind: kindForName(name),
+        kind: kindForName(name, params.category),
         lat: String(center.lat),
         lng: String(center.lng),
         radiusM: String(radiusM),

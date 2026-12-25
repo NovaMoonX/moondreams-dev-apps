@@ -144,6 +144,8 @@ export type FoundAddress = {
   town?: string;
   neighborhood?: string;
   area?: string;
+  /** What kind of place a named result is, as the search words it (`commercial.supermarket`); its picture comes from it. */
+  category?: string;
 };
 
 /** What the search answered; `skipped` says why it came back empty (no key, today's budget used up, or a failure). */

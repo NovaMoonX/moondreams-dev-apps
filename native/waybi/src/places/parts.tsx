@@ -2,10 +2,20 @@ import { cn } from '@moondreams/native-ui';
 import {
   Briefcase,
   ChevronRight,
+  Church,
+  Coffee,
+  BedDouble,
   Dumbbell,
+  Fuel,
+  Library,
+  Plane,
   GraduationCap,
   House,
   MapPin,
+  Stethoscope,
+  Store,
+  Trees,
+  Utensils,
 } from 'lucide-react-native';
 import { type ReactNode, useState } from 'react';
 import { Pressable, Switch, Text, View } from 'react-native';
@@ -26,6 +36,16 @@ const ICONS = {
   work: Briefcase,
   school: GraduationCap,
   gym: Dumbbell,
+  store: Store,
+  food: Utensils,
+  cafe: Coffee,
+  park: Trees,
+  health: Stethoscope,
+  worship: Church,
+  library: Library,
+  airport: Plane,
+  hotel: BedDouble,
+  fuel: Fuel,
   pin: MapPin,
 } as const;
 
@@ -41,10 +61,19 @@ export function PlaceIcon({
   const Icon = ICONS[kind];
   return (
     <View
-      className='bg-secondary items-center justify-center rounded-[11px]'
-      style={{ width: size, height: size }}
+      className='bg-secondary items-center justify-center'
+      style={{ width: size, height: size, borderRadius: Math.round(size * 0.3) }}
     >
       <Icon size={size * 0.52} color={onTint} strokeWidth={2} />
+    </View>
+  );
+}
+
+/** The small place icon tucked under a person's pin on the map while they're there (owner's pick D, Dec 25). */
+export function PlaceTab({ kind }: { kind: PlaceKind }) {
+  return (
+    <View className='border-popover -mt-2 rounded-[8px] border-2'>
+      <PlaceIcon kind={kind} size={20} />
     </View>
   );
 }
@@ -145,10 +174,7 @@ export function SwitchRow({
   ];
   return (
     <View
-      className={cn(
-        'flex-row items-center gap-3 py-3',
-        !isLast && 'border-b',
-      )}
+      className={cn('flex-row items-center gap-3 py-3', !isLast && 'border-b')}
       // The colour is set here, not as a class: the class gave a black line on Android (place page, Dec 25).
       style={isLast ? undefined : { borderBottomColor: off }}
     >
@@ -210,7 +236,9 @@ export function SearchRow({
           }}
           className='min-h-11 justify-center'
         >
-          <Text className='font-sans-semibold text-primary text-base'>Cancel</Text>
+          <Text className='font-sans-semibold text-primary text-base'>
+            Cancel
+          </Text>
         </Pressable>
       ) : null}
     </View>
