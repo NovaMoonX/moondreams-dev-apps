@@ -4122,6 +4122,16 @@ export const AVAILABLE_WORDS = {
   allOf: (amount: string) => `Use all ${amount}`,
 } as const;
 
+type MoveBank = { name: string; isFromBank: boolean };
+
+const getBalanceWait = (from: MoveBank, to: MoveBank) => {
+  if (from.isFromBank === to.isFromBank) {
+    return `Both balances change once ${from.isFromBank ? 'your bank shows the move' : 'you update them'}.`;
+  }
+  const [linked, typed] = from.isFromBank ? [from, to] : [to, from];
+  return `${linked.name}’s balance changes once your bank shows the move, ${typed.name}’s once you update it.`;
+};
+
 export const SET_HELD_WORDS = {
   toZero: 'Set it to $0',
   belowZero: (from: string) => `${from} goes below $0.`,
@@ -4192,8 +4202,13 @@ export const SET_HELD_WORDS = {
     none: 'It holds nothing now.',
   },
   savedTitle: 'Now move it at your bank',
-  savedBody: (amount: string, from: string, to: string) =>
-    `Runway has counted it. Move ${amount} from ${from} to ${to}.`,
+  savedBody: (
+    amount: string,
+    from: MoveBank,
+    to: MoveBank,
+    items: readonly string[],
+  ) =>
+    `${items.length === 0 ? 'Runway saved the move.' : `${items.join(' and ')} ${items.length === 1 ? 'has' : 'have'} changed in Runway.`} Move ${amount} from ${from.name} to ${to.name}. ${getBalanceWait(from, to)}`,
   savedMemo: (code: string) => `Put ${code} in your bank transfer's memo`,
   copyCode: 'Copy code',
   seeToMove: 'See what’s left to move in your bank',
@@ -8245,6 +8260,10 @@ export const MOVE_MONEY_WORDS = {
   back: 'Back',
   codeHeading: 'Memo code',
   change: (before: string, after: string) => `${before} → ${after}`,
+  changeAfterMove: (before: string, after: string) =>
+    `${before} now, ${after} after the move`,
+  whenSaved: (from: MoveBank, to: MoveBank, items: readonly string[]) =>
+    `${items.length === 0 ? '' : `${items.join(' and ')} ${items.length === 1 ? 'changes' : 'change'} in Runway when you save. `}${getBalanceWait(from, to)}`,
   codeHelp: 'Add this code to the transfer’s memo.',
   sameAccount: 'Both are in the same account, so no bank transfer is needed.',
   action: (amount: string) => `Move ${amount}`,

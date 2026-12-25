@@ -370,7 +370,8 @@ function CardSheet({
 
   const openCents = openMoves.open.reduce((sum, row) => sum + row.cents, 0);
   const onWayCents = getAllOnItsWayCents(
-    getCardToPayCents(reserveCents, pendingCents),
+    reserveCents,
+    pendingCents,
     bankOwed?.waiting ?? [],
   );
   const isOwed = reserveCents > 0 && onWayCents === null;

@@ -556,10 +556,11 @@ const sent = (amountCents: number, hasLeft = false) => ({
   hasLeft,
   payment: { amountCents },
 });
-assert.equal(getAllOnItsWayCents(9_684, [sent(9_684)]), 9_684);
-assert.equal(getAllOnItsWayCents(9_684, [sent(5_000), sent(5_000)]), 10_000);
-assert.equal(getAllOnItsWayCents(9_684, [sent(5_000)]), null);
-assert.equal(getAllOnItsWayCents(9_684, [sent(9_684, true)]), null);
-assert.equal(getAllOnItsWayCents(0, []), null);
+assert.equal(getAllOnItsWayCents(9_684, 0, [sent(9_684)]), 9_684);
+assert.equal(getAllOnItsWayCents(9_684, 0, [sent(5_000), sent(5_000)]), 10_000);
+assert.equal(getAllOnItsWayCents(9_684, 0, [sent(5_000)]), null);
+assert.equal(getAllOnItsWayCents(9_684, 0, [sent(9_684, true)]), null);
+assert.equal(getAllOnItsWayCents(9_684, 4_000, [sent(5_684)]), 5_684);
+assert.equal(getAllOnItsWayCents(0, 0, []), null);
 
 console.log('runway card bank: ok');

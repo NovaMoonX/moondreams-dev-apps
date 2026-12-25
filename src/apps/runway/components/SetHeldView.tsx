@@ -858,6 +858,7 @@ function SetHeldView({
         route={saved.route}
         code={saved.code}
         money={saved.money}
+        items={place?.itemId == null ? [name] : [place.name, name]}
         onSeeToMove={onSeeToMove}
         onDone={onBack}
       />
