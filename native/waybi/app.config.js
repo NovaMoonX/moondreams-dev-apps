@@ -103,8 +103,8 @@ module.exports = {
       'expo-font',
       '@react-native-firebase/auth',
       '@react-native-firebase/app-check',
-      // No notification icon yet: the plugin's icon option points at a drawable only expo-notifications makes, so the
-      // white status-bar icon comes with the first alert, with a build to check it (#1606).
+      // The plugin's icon option points at a drawable only expo-notifications makes, so pushes use Pip's outline from the
+      // tracking module instead (its AndroidManifest.xml sets default_notification_icon, #1856).
       '@react-native-firebase/messaging',
       'expo-apple-authentication',
       ...(iosUrlScheme ? [['@react-native-google-signin/google-signin', { iosUrlScheme }]] : []),
