@@ -9,7 +9,7 @@ import {
   type StyleSpecification,
   ViewAnnotation,
 } from '@maplibre/maplibre-react-native';
-import { Button, cn, Screen, Sheet, useToast } from '@moondreams/native-ui';
+import { Button, cn, READABLE_WIDTH, Screen, Sheet, useToast } from '@moondreams/native-ui';
 import { router, useFocusEffect, useIsFocused, useNavigation } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, BackHandler, Image, Linking, Platform, Pressable, StyleSheet, Text, useColorScheme, View } from 'react-native';
@@ -886,7 +886,7 @@ export default function MapHome() {
           <BottomSheetFlatList
             data={people}
             keyExtractor={(person: Person) => person.member.uid}
-            contentContainerStyle={styles.list}
+            contentContainerStyle={[styles.list, styles.readable]}
             ListHeaderComponent={
               <View>
                 <Pressable
@@ -1014,6 +1014,8 @@ export default function MapHome() {
 
 // Rounded 28pt at the top with the 40×5 handle and no shadow, as the shared Sheet draws it.
 const styles = StyleSheet.create({
+  // The people list keeps a readable width when the sheet spans an unfolded Fold (`foldables.md`); the map fills it.
+  readable: { width: '100%', maxWidth: READABLE_WIDTH, alignSelf: 'center' },
   // Read by Maestro, never seen: a line too small and faint to show, in development builds only.
   probe: { position: 'absolute', left: 0, top: 0, fontSize: 2, lineHeight: 3, opacity: 0.02 },
   sheet: { borderTopLeftRadius: 28, borderTopRightRadius: 28 },
