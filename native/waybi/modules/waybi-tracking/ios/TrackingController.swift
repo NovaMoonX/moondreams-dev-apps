@@ -144,6 +144,15 @@ final class TrackingController: NSObject, CLLocationManagerDelegate {
     queue.sync { store.recent(limit: limit) }
   }
 
+  /// Holds or lifts uploads while a change that shows a circle less waits (index.ts `holdTrackingUploads`).
+  func holdUploads(_ held: Bool) {
+    queue.async {
+      let was = Uploader.held
+      Uploader.held = held
+      if was && !held { self.uploader.request(.now) }
+    }
+  }
+
   /// Waits until the points and counters are gone, so the test screen's next read shows the fresh start.
   func clearData() {
     queue.sync {
