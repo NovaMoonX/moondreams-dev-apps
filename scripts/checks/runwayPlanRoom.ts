@@ -579,7 +579,7 @@ assert.deepEqual(
 const hidden = cardsOf({ isHidden: true, roomGapCents: 46_000 });
 assert.equal(hidden.length, 1);
 assert.doesNotMatch(JSON.stringify(hidden[0]), /460|46000|over your pay/);
-assert.deepEqual(hidden[0].action, { door: 'findRoom' });
+assert.deepEqual(hidden[0].action, { door: 'findRoom', reveals: true });
 const [fits] = cardsOf({ roomSavedAt: 5 });
 assert.equal(fits.kind, 'roomFits');
 assert.deepEqual(fits.closeIds, ['roomFits:5']);
