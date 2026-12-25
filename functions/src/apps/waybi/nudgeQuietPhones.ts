@@ -21,12 +21,13 @@ async function checkOne(root: Reference, uid: string, live: unknown, nowMs: numb
     record && typeof record.atMs === 'number'
       ? { atMs: record.atMs, stopped: typeof record.stopped === 'string' ? record.stopped : null }
       : null;
-  const [circles, direct, devicesRaw, setting, stateRaw] = await Promise.all([
+  const [circles, direct, devicesRaw, setting, stateRaw, deletion] = await Promise.all([
     root.child(`waybi/userCircles/${uid}`).get(),
     root.child(`waybi/direct/${uid}`).get(),
     root.child(`waybi/devices/${uid}`).get(),
     root.child(`waybi/settings/${uid}/quietAlerts`).get(),
     root.child(`waybi/quietPhones/${uid}`).get(),
+    root.child(`waybi/deletions/${uid}`).get(),
   ]);
   const members = await Promise.all(
     keysOf(circles.val()).map(async (cid) => (await root.child(`waybi/circles/${cid}/members/${uid}`).get()).val()),
@@ -37,7 +38,7 @@ async function checkOne(root: Reference, uid: string, live: unknown, nowMs: numb
   const plan = planQuiet({
     nowMs,
     spot,
-    sharing: isSharing(members, directUntils, nowMs),
+    sharing: isSharing(members, directUntils, nowMs, deletion.exists()),
     platforms: devices.map((d) => d.platform),
     alertsOn: setting.val() !== false,
     state: state && typeof state.spotAt === 'number' ? state : null,

@@ -98,7 +98,7 @@ check('an iPhone or Android phone that says tracking stopped (location off) is n
   }
 });
 
-check('nobody Hidden, on a break everywhere, or with the setting off is notified', () => {
+check('nobody Hidden, on a break everywhere, in no circle, deleting their account, or with the setting off is notified', () => {
   assert.deepEqual(run({ sharing: false }, SPOT + 30 * HOUR).notified, []);
   assert.deepEqual(run({ alertsOn: false }, SPOT + 30 * HOUR).notified, []);
   assert.equal(isSharing([{ level: 'nothing' }], [], SPOT), false);
@@ -106,6 +106,8 @@ check('nobody Hidden, on a break everywhere, or with the setting off is notified
   assert.equal(isSharing([{ level: 'live', breakUntil: SPOT + HOUR }, { level: 'places' }], [], SPOT), true);
   assert.equal(isSharing([null], [SPOT + HOUR], SPOT), true, 'a one-to-one share counts');
   assert.equal(isSharing([], [SPOT - 1], SPOT), false);
+  assert.equal(isSharing([], [], SPOT), false, 'in no circle and no one-to-one share');
+  assert.equal(isSharing([{ level: 'live' }], [SPOT + HOUR], SPOT, true), false, 'an account set to be deleted shares with nobody');
 });
 
 check('no phone that can get a push: nothing is sent', () => {

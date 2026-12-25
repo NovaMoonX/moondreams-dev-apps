@@ -83,12 +83,17 @@ export function planQuiet(f: QuietFacts): QuietPlan {
   return { silent: false, notify: stopped ? 'stopped' : 'quiet', next: { ...s, notified: notified + 1 } };
 }
 
-/** Whether a person shares with anyone now, from their circle records and one-to-one shares. */
+/**
+ * Whether a person shares with anyone now, from their circle records and one-to-one shares. Someone whose account is
+ * set to be deleted shares with nobody: the rules already hide their spot from everyone (`waybi/deletions/{uid}`).
+ */
 export function isSharing(
   members: ReadonlyArray<{ level?: unknown; breakUntil?: unknown } | null>,
   directUntils: ReadonlyArray<unknown>,
   nowMs: number,
+  deleting = false,
 ): boolean {
+  if (deleting) return false;
   const inCircle = members.some(
     (m) =>
       m !== null &&
