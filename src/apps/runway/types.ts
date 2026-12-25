@@ -362,10 +362,23 @@ export type DayStatus = (typeof DAY_STATUSES)[number];
 export type GoalState = (typeof GOAL_STATES)[number];
 
 /** What the person changed for one income day. `pairings` null means the pay line's set applies. */
+/** One change's part in a day's own payload; `before` and `after` are what the day worked out to. */
+export interface DayPlanEdit {
+  changeId: string;
+  itemId: string;
+  before: EnvelopeSealed | GoalSealed;
+  after: EnvelopeSealed | GoalSealed;
+  /** Whether the day held a payload of its own on each side; without one it follows the plan. */
+  isBeforeOwn: boolean;
+  isAfterOwn: boolean;
+}
+
 export interface DayOverrideSealed {
   pairings: Pairing[] | null;
   /** The choice for a short pairing, by the target's item id. */
   holdResolutions: Record<string, HoldChoice>;
+  /** What changes from a day on took on this day, oldest first, so cancelling one removes only its own part. */
+  planEdits?: DayPlanEdit[] | null;
   /** An envelope's or goal's whole payload for this income day only, by item id; a day written before it existed has none. */
   payloads: Record<string, EnvelopeSealed | GoalSealed>;
   /** What this income day puts toward a bill's payment, by bill id; a day written before it existed has none. */

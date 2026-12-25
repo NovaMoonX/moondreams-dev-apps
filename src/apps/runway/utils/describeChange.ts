@@ -75,6 +75,8 @@ export interface DescribeChangeInput {
   standing?: ChangeStanding;
   /** The dates a take from each pay would cover; without them no take is sized. */
   takeSpan?: { effectiveFrom: number; effectiveUntil: number | null };
+  /** The changed pay line arrives once. */
+  isOncePay?: boolean;
   freeNowCents?: Cents | null;
   /** The subject's own set amount, before the change and after it. */
   asked?: { beforeCents: Cents; afterCents: Cents } | null;
@@ -205,7 +207,14 @@ const getShortEntries = (
     return cents > 0 &&
       !items[itemId]?.isBill &&
       (itemId === subjectId || items[itemId]?.priority === 'must')
-      ? [{ itemId, name: names[key]?.name ?? WORDS.removedItem, cents }]
+      ? [
+          {
+            itemId,
+            name: names[key]?.name ?? WORDS.removedItem,
+            cents,
+            isMore: (entry.beforeShortCents ?? 0) > 0,
+          },
+        ]
       : [];
   });
 
@@ -457,6 +466,7 @@ export function describeGives({
   isNewlyShort = false,
   standing,
   takeSpan,
+  isOncePay = false,
   freeNowCents = null,
   asked = null,
 }: DescribeChangeInput): ChangeReading {
@@ -670,6 +680,7 @@ export function describeGives({
       const delta = money(Math.abs(payDelta));
       // A change that ends after a single pay is about that pay alone.
       return isOnePay ||
+        isOncePay ||
         !isSteadyPay ||
         (scope.kind === 'until' && changed.length === 1)
         ? WORDS.onePayIs(date, figure, delta, payDelta > 0)
@@ -801,15 +812,15 @@ export function describeGives({
         return short
           ? {
               ...line,
-              figure: `${line.figure}, ${WORDS.shortBy(money(short.cents))}`,
+              figure: `${line.figure}, ${WORDS.shortBy(money(short.cents), short.isMore)}`,
             }
           : line;
       }),
       ...shorts
         .filter(({ name }) => !ordered.some((line) => line.name === name))
-        .map(({ name, cents }) => ({
+        .map(({ name, cents, isMore }) => ({
           name,
-          figure: WORDS.shortBy(money(cents)),
+          figure: WORDS.shortBy(money(cents), isMore),
         })),
     ];
     const told =
@@ -875,7 +886,7 @@ export function describeGives({
     (standing?.payOns ?? []).filter((on) => on > lastMovedOn).length >=
       QUIET_PAYS_ENDED;
   const getAfter = () => {
-    if (isOnePay) return null;
+    if (isOnePay || isOncePay) return null;
     if (scope.kind === 'until')
       return WORDS.through(formatDateOrdinalUTC(scope.lastOn));
     if (!isOver) return WORDS.everyAfter;
@@ -924,7 +935,7 @@ export function describeGives({
       askedRow && moving.length > 0
         ? WORDS.otherPaysSame(askedRow.name)
         : getAfter(),
-    paysCaption: askedRow ? WORDS.paysThatChange : null,
+    paysCaption: askedRow || isOncePay ? WORDS.paysThatChange : null,
     safe:
       isPayChange || !isAllSafe
         ? []

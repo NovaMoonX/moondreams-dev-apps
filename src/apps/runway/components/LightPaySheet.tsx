@@ -51,10 +51,11 @@ import { selectBalances } from '@apps/runway/store/selectors/billCoverSelectors'
 import {
   selectComingDays,
   selectConfirmedRecord,
-  selectDraft,
   selectResolvedPlan,
   selectStance,
 } from '@apps/runway/store/selectors/runwaySelectors';
+import { selectComingDraft } from '@apps/runway/store/selectors/lookaheadSelectors';
+
 import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import type { Cents, RecordLine } from '@apps/runway/types';
 import { isOfflineFailure } from '@apps/runway/utils/offlineText';
@@ -118,7 +119,7 @@ function LightPaySheet({
   const today = todayAsUtcDate();
   const freeDraw = useFreeDraw(today);
   const view = useAppSelector((state) =>
-    selectDraft(state, incomeDayKey, today),
+    selectComingDraft(state, incomeDayKey, today),
   );
   const isConfirmed = useAppSelector(
     (state) => selectConfirmedRecord(state, incomeDayKey) !== null,

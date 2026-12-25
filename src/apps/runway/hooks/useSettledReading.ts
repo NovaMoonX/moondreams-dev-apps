@@ -39,6 +39,12 @@ export function useSettledReading<T>(
   read: ((pause: () => Promise<void>) => Promise<T>) | null,
 ) {
   const [done, setDone] = useState<{ read: unknown; value: T } | null>(null);
+  const [failed, setFailed] = useState<{
+    read: unknown;
+    attempt: number;
+    error: unknown;
+  } | null>(null);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     if (read === null) return;
@@ -53,7 +59,9 @@ export function useSettledReading<T>(
           if (!isCancelled) setDone({ read, value });
         },
         (error: unknown) => {
-          if (!isCancelled) console.error(error);
+          if (isCancelled) return;
+          console.error(error);
+          setFailed({ read, attempt, error });
         },
       );
     }, PAINT_MS);
@@ -61,12 +69,19 @@ export function useSettledReading<T>(
       isCancelled = true;
       window.clearTimeout(timer);
     };
-  }, [read]);
+  }, [read, attempt]);
 
   const isDone = read !== null && done?.read === read;
+  const hasFailed =
+    !isDone &&
+    read !== null &&
+    failed?.read === read &&
+    failed.attempt === attempt;
   return {
     value: isDone ? done.value : null,
     last: read === null || done === null ? null : done.value,
-    isPending: read !== null && !isDone,
+    isPending: read !== null && !isDone && !hasFailed,
+    error: hasFailed ? failed.error : null,
+    retry: () => setAttempt((value) => value + 1),
   };
 }

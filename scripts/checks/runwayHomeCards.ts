@@ -115,6 +115,8 @@ const NOTHING: HomeCardsInput = {
   isSettingsMovedNew: false,
   isAskNew: false,
   skippedPicks: [],
+  roomGapCents: 0,
+  roomSavedAt: null,
   closedIds: [],
 };
 

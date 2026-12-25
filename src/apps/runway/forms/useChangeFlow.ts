@@ -26,6 +26,7 @@ import {
   isSameValue,
   type VersionStretch,
   planStretches,
+  resolveVersion,
   type StretchPlan,
 } from '@apps/runway/engine/resolve';
 import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
@@ -38,6 +39,10 @@ import {
   useChangeChoices,
   type SideEdit,
 } from '@apps/runway/forms/useChangeChoices';
+import {
+  useChangeStart,
+  type ChangeStart,
+} from '@apps/runway/forms/useStartFields';
 import {
   previewOverrideCarry,
   type PreviewChange,
@@ -65,10 +70,16 @@ import { describePayChoice } from '@apps/runway/utils/payFrom';
 import {
   getChangeSpan,
   getFromWhenOptions,
-  getPlanAheadFrom,
   type ChangeSpan,
   type FromWhenValue,
 } from '@apps/runway/utils/fromWhen';
+import { rebaseChange, takeOnDay } from '@apps/runway/utils/startFields';
+import {
+  isWithin,
+  keepsForItem,
+  listTakenDays,
+  needsConnection,
+} from '@apps/runway/utils/dayEdits';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { formatCents } from '@/utils/moneyUtils';
 import type {
@@ -123,6 +134,10 @@ interface UseChangeFlowArgs {
   presetEventId?: string | null;
   /** The change is planned for a later day: it starts on that question, and the "When it starts" row offers only later starts. */
   planAhead?: 'date' | 'stretch' | null;
+  /** The form itself asks when it starts, so the step after it is not needed. */
+  asksStartInForm?: boolean;
+  /** Passed by a form that reads the start itself, to fill its fields for that day. */
+  start?: ChangeStart;
 }
 
 /** The kinds of item whose planned change can belong to an event. */
@@ -160,6 +175,7 @@ const getChangeJson = (
   span: ChangeSpan | null,
   plan: StretchPlan<ItemPayload> | null,
   unpin: PreviewUnpin | undefined,
+  dayEdits: Extract<PreviewChange, { kind: 'versions' }>['dayEdits'],
 ) => {
   if (candidate === null || span === null) return null;
   if (span.kind === 'day') {
@@ -181,6 +197,7 @@ const getChangeJson = (
   const change: PreviewChange = {
     kind: 'versions',
     unpin,
+    dayEdits,
     versions: written.map(
       (stretch) =>
         ({
@@ -242,6 +259,8 @@ export function useChangeFlow({
   initialFrom,
   presetEventId = null,
   planAhead = null,
+  asksStartInForm = false,
+  start,
 }: UseChangeFlowArgs) {
   const { user } = useAuth();
   const { addToast } = useToast();
@@ -260,14 +279,12 @@ export function useChangeFlow({
     selectResolvedPlan(state, today),
   );
   const allVersions = useAppSelector((state) => state.runway.versions);
-  const startFrom = initialFrom ?? getPlanAheadFrom(planAhead);
-  const [from, setFrom] = useState(startFrom);
+  const openDays = useAppSelector((state) => state.runway.days);
+  const ownStart = useChangeStart(initialFrom, planAhead);
+  const { startFrom, from, setFrom, hasPickedWhen, setHasPickedWhen } =
+    start ?? ownStart;
   const [eventId, setEventId] = useState<string | null>(presetEventId);
   const [step, setStepState] = useState<ChangeStep>('form');
-  // A kept draft that already chose a start keeps it chosen.
-  const [hasPickedWhen, setHasPickedWhen] = useState(
-    initialFrom !== undefined && initialFrom.choice !== 'now',
-  );
   const reviewedRef = useRef<StretchPlan<ItemPayload>['written'] | null>(null);
   const [note, setNote] = useState(initialNote);
   const [error, setError] = useState<string | null>(null);
@@ -301,6 +318,30 @@ export function useChangeFlow({
   const spanBlocker = isMoneyless ? null : askedBlocker;
   const isLinkable =
     LINKABLE_KINDS.includes(kind) && span?.kind === 'version' && !isMoneyless;
+  const getDayPayload = (dayKey: string | null) =>
+    openDays.find(({ id }) => id === dayKey)?.override.payloads?.[itemId];
+  // A form opened on a day with its own payload shows that day, so what it changes goes onto the ongoing plan alone.
+  const isDayForm = getDayPayload(presetDayKey) !== undefined;
+  /** What the change is measured from and writes, for one answer to when it starts. */
+  const getPair = (answered: ChangeSpan | null) => {
+    if (candidate === null) return { current, candidate };
+    if (answered?.kind === 'day')
+      return rebaseChange(
+        getDayPayload(answered.day.dayKey) ?? current,
+        current,
+        candidate,
+      );
+    const ongoing =
+      isDayForm && answered
+        ? resolveVersion(allVersions, itemId, answered.effectiveFrom)?.payload
+        : undefined;
+    return rebaseChange<ItemPayload>(
+      (ongoing as ItemPayload | undefined) ?? current,
+      current,
+      candidate,
+    );
+  };
+  const pair = getPair(span);
   const effectiveFrom =
     span?.kind === 'version'
       ? span.effectiveFrom
@@ -308,11 +349,11 @@ export function useChangeFlow({
         ? span.day.on
         : null;
   const summaryText =
-    candidate === null
+    pair.candidate === null
       ? ''
       : describeChange(
-          current,
-          candidate,
+          pair.current,
+          pair.candidate,
           getCardNamer(allCards),
           (groupId) =>
             groups.find(({ item }) => item.id === groupId)?.version.payload
@@ -328,6 +369,7 @@ export function useChangeFlow({
   // An edit opened from an income day's screen asks when it starts in its own step, between the form and the reason.
   const presetDay = days.find(({ dayKey }) => dayKey === presetDayKey) ?? null;
   const asksWhen =
+    !asksStartInForm &&
     planAhead === null &&
     startFrom.choice !== 'date' &&
     startFrom.choice !== 'stretch' &&
@@ -364,16 +406,55 @@ export function useChangeFlow({
     setHasPickedWhen(true);
   };
   const getPlan = (versions: readonly OpenVersion[]) =>
-    candidate === null || span?.kind !== 'version'
+    pair.candidate === null || span?.kind !== 'version'
       ? null
       : planStretches<OpenVersion, ItemPayload>(
           versions,
           itemId,
           span,
-          current,
-          candidate,
+          pair.current,
+          pair.candidate,
         );
   const plan = isUnchanged ? null : getPlan(allVersions);
+  /** The days later changes start on that this answer would replace. */
+  const getReplacedOn = (value: FromWhenValue) => {
+    const answered = getChangeSpan(value, { today, days, presetDayKey }).span;
+    if (isUnchanged || candidate === null || answered?.kind !== 'version')
+      return [];
+    return planStretches<OpenVersion, ItemPayload>(
+      allVersions,
+      itemId,
+      answered,
+      getPair(answered).current,
+      getPair(answered).candidate as ItemPayload,
+    ).replaced.map((change) => change.effectiveFrom);
+  };
+
+  // A change from a day on means that day too, though it keeps its own payload.
+  const getTaken = (written: readonly VersionStretch<ItemPayload>[]) => {
+    if (!candidate || span?.kind !== 'version') return [];
+    return listTakenDays(days, span, presetDayKey).flatMap(
+      ({ on, payLineId, sourceId, dayKey }) => {
+        const stored = openDays.find(({ id }) => id === dayKey)?.override;
+        if (!stored || !keepsForItem(stored, itemId)) return [];
+        const own = stored.payloads[itemId];
+        const change = {
+          day: { payLineId, sourceId, expectedOn: on },
+          itemId,
+          current: current as EnvelopeSealed | GoalSealed,
+          candidate: candidate as EnvelopeSealed | GoalSealed,
+          planned: (written.find((stretch) => isWithin(stretch, on))?.payload ??
+            resolveVersion(allVersions, itemId, on)?.payload ??
+            current) as EnvelopeSealed | GoalSealed,
+        };
+        const payload = own
+          ? takeOnDay(own, change.current, change.candidate, change.planned)
+          : null;
+        return [{ change, preview: { dayKey, itemId, payload } }];
+      },
+    );
+  };
+  const taken = isUnchanged ? [] : getTaken(plan?.written ?? []);
 
   const baseJson =
     isUnchanged || isMoneyless
@@ -381,7 +462,7 @@ export function useChangeFlow({
       : getChangeJson(
           itemId,
           kind,
-          candidate,
+          pair.candidate,
           span,
           plan,
           clearsPins && span?.kind === 'version'
@@ -391,12 +472,14 @@ export function useChangeFlow({
                 until: span.effectiveUntil,
               }
             : undefined,
+          taken.map(({ preview }) => preview),
         );
   const choices = useChangeChoices({
     itemId,
     kind,
     baseJson,
-    changeKey: candidate === null ? null : JSON.stringify([itemId, candidate]),
+    changeKey:
+      pair.candidate === null ? null : JSON.stringify([itemId, pair.candidate]),
     span,
     today,
   });
@@ -407,6 +490,9 @@ export function useChangeFlow({
     text: warningText,
     hint: warningHint,
     holds,
+    isStale: isHoldsStale,
+    error: holdsError,
+    retry: retryHolds,
   } = useWarningHint(changeJson, warningBox);
   const getSummary = (name: string) => {
     const words = summaryText || 'Updated';
@@ -424,8 +510,30 @@ export function useChangeFlow({
     if (isSavingRef.current || !user || candidate === null || span === null)
       return;
     onlineWaitRef.current?.abort();
-    // A transaction fails offline rather than queueing, and saving unasked on reconnect would miss later edits.
-    if (!navigator.onLine) {
+    const carry =
+      span.kind !== 'version' || changeJson === null
+        ? null
+        : previewOverrideCarry(
+            {
+              items: store.getState().runway.items,
+              versions: store.getState().runway.versions,
+              openDays: store.getState().runway.days,
+              today,
+              settledKey: selectSettledKey(store.getState()),
+            },
+            JSON.parse(changeJson) as PreviewChange,
+          );
+    // A transaction fails offline rather than queueing, and saving unasked on reconnect would miss
+    // later edits.
+    const needsServer = needsConnection({
+      isOneDay: span.kind === 'day',
+      isEvent: kind === 'horizon',
+      isLinked: isLinkable && eventId !== null,
+      hasFollowUp: afterSave !== undefined,
+      carried: carry?.carried.length ?? 0,
+      takenDays: taken.length,
+    });
+    if (!navigator.onLine && needsServer) {
       onlineWaitRef.current = new AbortController();
       window.addEventListener(
         'online',
@@ -464,26 +572,17 @@ export function useChangeFlow({
             ...existing,
             payloads: {
               ...existing.payloads,
-              [itemId]: candidate as EnvelopeSealed | GoalSealed,
+              [itemId]: rebaseChange<ItemPayload>(
+                existing.payloads[itemId] ?? current,
+                current,
+                candidate,
+              ).candidate as EnvelopeSealed | GoalSealed,
             },
           }),
           { itemId, summary, note: reason },
         );
       } else {
         const state = store.getState();
-        const carry =
-          changeJson === null
-            ? null
-            : previewOverrideCarry(
-                {
-                  items: state.runway.items,
-                  versions: state.runway.versions,
-                  openDays: state.runway.days,
-                  today,
-                  settledKey: selectSettledKey(state),
-                },
-                JSON.parse(changeJson) as PreviewChange,
-              );
         const written = getPlan(state.runway.versions)?.written;
         const reviewed = reviewedRef.current ?? plan?.written;
         if (!isSameValue(written, reviewed)) {
@@ -524,7 +623,7 @@ export function useChangeFlow({
                 ),
               }
             : null,
-          payload: candidate,
+          payload: pair.candidate ?? candidate,
           newGroup,
           summary,
           note: reason,
@@ -532,6 +631,7 @@ export function useChangeFlow({
           effectiveUntil: span.effectiveUntil,
           changeEffectiveFrom: isMoneyless ? null : span.effectiveFrom,
           stretches: written,
+          dayEdits: taken.map(({ change }) => change),
           baseVersionId:
             kind === 'horizon'
               ? selectHorizonVersionId(state, itemId, today)
@@ -659,25 +759,32 @@ export function useChangeFlow({
     ? CHANGE_WORDS.whenBlocker
     : (spanBlocker ??
       (span?.kind === 'day' && candidate !== null
-        ? getDayOnlyBlocker(kind, current, candidate)
+        ? getDayOnlyBlocker(kind, pair.current, pair.candidate as ItemPayload)
         : null));
   const getBlocker = (formBlocker: string | null) => {
     if (formBlocker !== null) return formBlocker;
     if (spanBlocker !== null) return spanBlocker;
     if (isUnchanged) return CHANGE_WORDS.unchanged;
     if (span?.kind === 'day' && candidate !== null)
-      return getDayOnlyBlocker(kind, current, candidate);
+      return getDayOnlyBlocker(
+        kind,
+        pair.current,
+        pair.candidate as ItemPayload,
+      );
     return null;
   };
 
   return {
     kind,
-    current,
-    candidate,
+    current: pair.current,
+    candidate: pair.candidate,
     warningHint,
     warningText,
     setWarningBox,
     holds,
+    isHoldsStale,
+    holdsError,
+    retryHolds,
     getBlocker,
     from,
     setFrom,
@@ -709,6 +816,7 @@ export function useChangeFlow({
     eventId,
     setEventId,
     replaced,
+    getReplacedOn,
     summaryText,
     today,
     save,

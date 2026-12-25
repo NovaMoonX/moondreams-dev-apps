@@ -279,6 +279,7 @@ const DAY_OVERRIDE_SEALED_FIELDS = {
   pairings: 'notUseful',
   holdResolutions: 'notUseful',
   payloads: 'notUseful',
+  planEdits: 'never',
   billCents: 'never',
   horizonCents: 'never',
 } satisfies Record<keyof DayOverrideSealed, ShareDecision>;

@@ -42,6 +42,7 @@ import {
 import { runNow } from '@apps/runway/engine/lookahead';
 import {
   computeLookaheadSteps,
+  getComingView,
   selectLookahead,
   selectLookaheadArgs,
 } from '@apps/runway/store/selectors/lookaheadSelectors';
@@ -60,6 +61,7 @@ import {
 } from '@apps/runway/store/selectors/runwaySelectors';
 import { selectBillFillFacts } from '@apps/runway/store/selectors/billFillSelectors';
 import type { ChangeStanding } from '@apps/runway/utils/describeChange';
+import { withDayPayload } from '@apps/runway/utils/startFields';
 import { getBillShorts } from '@apps/runway/utils/homeCards';
 import { dropBillPayShorts } from '@apps/runway/utils/lookaheadText';
 import type { ComingDay } from '@apps/runway/engine/comingDays';
@@ -89,6 +91,9 @@ export interface PreviewInputs {
   waitingIds: ReadonlySet<string>;
   settledKey: string;
   billProgress: Record<string, BillProgressInput>;
+  /** The walks of the plan as it stands and with the change; without them each pay is drafted alone. */
+  walkedBefore?: Lookahead;
+  walkedAfter?: Lookahead;
 }
 
 export const getPreviewInputs = (
@@ -119,7 +124,17 @@ export type PreviewChange =
       /** Items that end on `endedAt` with the change, such as the bills an event made when it is called off. */
       ends?: { itemIds: string[]; endedAt: number };
     }
-  | { kind: 'versions'; versions: PreviewVersion[]; unpin?: PreviewUnpin }
+  | {
+      kind: 'versions';
+      versions: PreviewVersion[];
+      unpin?: PreviewUnpin;
+      /** What each income day's own payload for an item becomes with the change; null removes it. */
+      dayEdits?: {
+        dayKey: string;
+        itemId: string;
+        payload: EnvelopeSealed | GoalSealed | null;
+      }[];
+    }
   | {
       /** An item that is not saved yet, with what it will hold the day it is added. */
       kind: 'addItem';
@@ -256,6 +271,30 @@ const unpin = (openDays: Slice['days'], scope: PreviewUnpin | undefined) =>
           : entry,
       );
 
+const layerDayEdits = (
+  openDays: Slice['days'],
+  edits: Extract<PreviewChange, { kind: 'versions' }>['dayEdits'],
+) =>
+  (edits ?? []).reduce(
+    (days, edit) =>
+      days.map((entry) =>
+        entry.id === edit.dayKey
+          ? {
+              ...entry,
+              override: {
+                ...entry.override,
+                payloads: withDayPayload(
+                  entry.override.payloads,
+                  edit.itemId,
+                  edit.payload,
+                ),
+              },
+            }
+          : entry,
+      ),
+    openDays,
+  );
+
 // A saved item is newer than every item already there, which is what breaks a tie in the order.
 const asNewest = <T extends { createdAt: number }>(
   item: T,
@@ -308,7 +347,7 @@ const layerPlan = (
           id: `${WHAT_IF_VERSION_ID}-${index}`,
         })),
       ],
-      openDays: unpin(openDays, change.unpin),
+      openDays: layerDayEdits(unpin(openDays, change.unpin), change.dayEdits),
     };
   }
   if (change.kind === 'addItem') {
@@ -534,7 +573,7 @@ export function* previewChangeSteps(
   const found = kept.get(key)?.inputs;
   const isStale =
     found !== undefined &&
-    (Object.keys(inputs) as (keyof PreviewInputs)[]).some(
+    (Object.keys({ ...found, ...inputs }) as (keyof PreviewInputs)[]).some(
       (name) => found[name] !== inputs[name],
     );
   if (isStale) kept.delete(key);
@@ -569,18 +608,24 @@ function* walkChange(
     change.kind === 'addItem'
       ? { ...inputs.heldByItem, [change.item.id]: change.heldCents }
       : brought.heldByItem;
-  const draftOf = (source: typeof layered, dayKey: string) =>
-    computeDraftView(
-      source.items,
-      source.versions,
-      stance,
-      source.openDays,
-      dayKey,
+  const draftOf = (source: typeof layered, day: ComingDay) =>
+    getComingView(
+      source === layered ? inputs.walkedAfter : inputs.walkedBefore,
+      day,
       today,
-      source === layered ? heldWith : inputs.heldByItem,
-      inputs.waitingIds,
-      inputs.settledKey,
-      source === layered ? brought.billProgress : inputs.billProgress,
+      () =>
+        computeDraftView(
+          source.items,
+          source.versions,
+          stance,
+          source.openDays,
+          day.dayKey,
+          today,
+          source === layered ? heldWith : inputs.heldByItem,
+          inputs.waitingIds,
+          inputs.settledKey,
+          source === layered ? brought.billProgress : inputs.billProgress,
+        ),
     );
   const real = { items, versions, openDays };
   const union = new Map(
@@ -598,9 +643,9 @@ function* walkChange(
   function* effectOf(
     day: (typeof ordered)[number],
   ): Generator<void, PreviewDay[]> {
-    const before = draftOf(real, day.dayKey);
+    const before = draftOf(real, day);
     yield;
-    const after = draftOf(layered, day.dayKey);
+    const after = draftOf(layered, day);
     const title = day.sourceName ?? day.payLineName;
     const names = { ...before?.items, ...after?.items };
     const givenBefore = (before?.draft.lines ?? []).reduce<
@@ -695,17 +740,24 @@ export function previewHorizonPut(
   change: Extract<PreviewChange, { kind: 'dayHorizon' }>,
 ): { putCents: number; shortCents: number } {
   const layered = layerPlan(inputs, change);
-  const view = computeDraftView(
-    layered.items,
-    layered.versions,
-    inputs.stance,
-    layered.openDays,
-    change.day.dayKey,
+  const view = getComingView(
+    inputs.walkedBefore,
+    change.day,
     inputs.today,
-    inputs.heldByItem,
-    inputs.waitingIds,
-    inputs.settledKey,
-    inputs.billProgress,
+    () =>
+      computeDraftView(
+        layered.items,
+        layered.versions,
+        inputs.stance,
+        layered.openDays,
+        change.day.dayKey,
+        inputs.today,
+        inputs.heldByItem,
+        inputs.waitingIds,
+        inputs.settledKey,
+        inputs.billProgress,
+      ),
+    layered.openDays,
   );
   const lineId = getHorizonExtraLineId(change.day.dayKey, change.itemId);
   const line = view?.draft.lines.find((entry) => entry.lineId === lineId);
@@ -744,17 +796,19 @@ export function previewItemShorts(
   );
   const coming = allComing.filter((day) => !settled.has(day.dayKey));
   const rows = coming.slice(0, MAX_PREVIEW_DAYS).map((day) => {
-    const view = computeDraftView(
-      layered.items,
-      layered.versions,
-      stance,
-      layered.openDays,
-      day.dayKey,
-      today,
-      heldWith,
-      inputs.waitingIds,
-      inputs.settledKey,
-      brought.billProgress,
+    const view = getComingView(inputs.walkedAfter, day, today, () =>
+      computeDraftView(
+        layered.items,
+        layered.versions,
+        stance,
+        layered.openDays,
+        day.dayKey,
+        today,
+        heldWith,
+        inputs.waitingIds,
+        inputs.settledKey,
+        brought.billProgress,
+      ),
     );
     const nextOn =
       allComing.find((next) => next.on > day.on)?.on ??
@@ -978,6 +1032,21 @@ export function walkLayeredSteps(
 const walkLayered = (state: RootState, today: number, change: PreviewChange) =>
   runNow(walkLayeredSteps(state, today, change));
 
+/** The plan's inputs with both walks, so a coming pay is drafted after the ones before it. */
+export function* walkedInputSteps(
+  state: RootState,
+  today: number,
+  change: PreviewChange,
+): Generator<void, PreviewInputs> {
+  const { after } = yield* walkLayeredSteps(state, today, change);
+  yield;
+  return {
+    ...getPreviewInputs(state, today),
+    walkedBefore: selectLookahead(state, today),
+    walkedAfter: after,
+  };
+}
+
 /** How far the plan holds as it stands and with the change layered over it, from the same lookahead Home reads. */
 export function previewLookahead(
   state: RootState,
@@ -1198,6 +1267,7 @@ const getBeforeDrafts = (
     inputs.waitingIds,
     inputs.settledKey,
     inputs.billProgress,
+    inputs.walkedBefore,
   ];
   const known = beforeCache.get(inputs.openDays);
   const entry =
@@ -1268,20 +1338,26 @@ export function previewBillShareView(
   );
   if (!share) return null;
   const layered = layerDay(openDays, { ...change, cents: share.cents });
-  const draftOf = (source: Slice['days'], dayKey: string) =>
-    computeDraftView(
-      items,
-      versions,
-      stance,
-      source,
-      dayKey,
-      today,
-      inputs.heldByItem,
-      inputs.waitingIds,
-      inputs.settledKey,
-      inputs.billProgress,
-      { isCached: false, coming },
-    );
+  const draftOf = (source: Slice['days'], dayKey: string) => {
+    const alone = () =>
+      computeDraftView(
+        items,
+        versions,
+        stance,
+        source,
+        dayKey,
+        today,
+        inputs.heldByItem,
+        inputs.waitingIds,
+        inputs.settledKey,
+        inputs.billProgress,
+        { isCached: false, coming },
+      );
+    const entry = coming.find((other) => other.dayKey === dayKey);
+    return entry
+      ? getComingView(inputs.walkedBefore, entry, today, alone, source)
+      : alone();
+  };
   const beforeOf = getBeforeDrafts(inputs, draftOf);
   const pairs = share.window.map((entry) => ({
     entry,

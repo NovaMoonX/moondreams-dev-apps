@@ -68,6 +68,10 @@ import {
   selectBillCover,
   selectDrawnBankBacking,
 } from '@apps/runway/store/selectors/billCoverSelectors';
+import {
+  selectPlanRoom,
+  selectRoomSavedAt,
+} from '@apps/runway/store/selectors/planRoomSelectors';
 import { selectCardMovesSaved } from '@apps/runway/store/selectors/cardMoveSelectors';
 import { selectCardMoveRows } from '@apps/runway/store/selectors/waitingMoveSelectors';
 import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
@@ -223,6 +227,10 @@ export function useHomeCards() {
   );
   const confirmedEver = useAppSelector(selectConfirmedEver);
   const backing = useAppSelector(selectDrawnBankBacking);
+  const roomGapCents = useAppSelector((state) =>
+    selectIsLedgerReady(state) ? selectPlanRoom(state, today).gapCents : 0,
+  );
+  const roomSavedAt = useAppSelector(selectRoomSavedAt);
   const isBankReady = useAppSelector(
     (state) =>
       selectIsAccountsLoaded(state) &&
@@ -485,6 +493,8 @@ export function useHomeCards() {
     isSettingsMovedNew: hasIncome && (answers?.committedAt ?? null) === null,
     isAskNew: hasIncome && plan !== null && plan.askSeenAt === null,
     skippedPicks,
+    roomGapCents,
+    roomSavedAt,
     closedIds,
   });
 

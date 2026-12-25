@@ -54,12 +54,16 @@ export function matchMovedDates(
   return result;
 }
 
-export const hasOwnChoices = (override: DayOverrideSealed) =>
+export const hasPickedChoices = (override: DayOverrideSealed) =>
   override.pairings !== null ||
   Object.keys(override.holdResolutions).length > 0 ||
   Object.keys(override.payloads).length > 0 ||
   Object.keys(override.billCents ?? {}).length > 0 ||
   Object.keys(override.horizonCents ?? {}).length > 0;
+
+/** A day that moves with its payday: picked choices, or only the record of what changes took on it. */
+export const hasOwnChoices = (override: DayOverrideSealed) =>
+  hasPickedChoices(override) || (override.planEdits?.length ?? 0) > 0;
 
 export interface OverrideCarry {
   /** Days whose own choices move to the date their pay line now falls on. */
@@ -81,7 +85,9 @@ export function planOverrideCarry(
   const afterKeys = new Set(after.map((day) => day.dayKey));
   const beforeKeys = new Set(before.map((day) => day.dayKey));
   const owned = new Set(
-    openDays.filter((day) => hasOwnChoices(day.override)).map((day) => day.id),
+    openDays
+      .filter((day) => hasPickedChoices(day.override))
+      .map((day) => day.id),
   );
   const lost = openDays.filter(
     (day) =>
@@ -113,9 +119,11 @@ export function planOverrideCarry(
   const result = lost.reduce<OverrideCarry>(
     (acc, day) => {
       const to = targetOf(day);
-      return to
-        ? { ...acc, carried: [...acc.carried, { from: day, to }] }
-        : { ...acc, stranded: [...acc.stranded, day] };
+      if (to) return { ...acc, carried: [...acc.carried, { from: day, to }] };
+      // Only history left behind: nothing the person would miss, so it isn't listed.
+      return hasPickedChoices(day.override)
+        ? { ...acc, stranded: [...acc.stranded, day] }
+        : acc;
     },
     { carried: [], stranded: [] },
   );

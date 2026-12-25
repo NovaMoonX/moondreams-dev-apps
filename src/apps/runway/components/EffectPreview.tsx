@@ -3,6 +3,7 @@ import type {
   Cents,
   EnvelopeSealed,
   GoalSealed,
+  PayLineSealed,
 } from '@apps/runway/types';
 import { useMemo, type ReactNode } from 'react';
 import { useStore } from 'react-redux';
@@ -28,7 +29,10 @@ import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { ActionSection } from '@apps/runway/components/ActionSection';
 import { MaskedText } from '@apps/runway/components/MaskedText';
 import { formatCents, formatCentsShort } from '@/utils/moneyUtils';
-import { resolveVersion } from '@apps/runway/engine/resolve';
+import {
+  resolveVersion,
+  resolveCurrentOrNext,
+} from '@apps/runway/engine/resolve';
 import {
   CHANGE_GIVES_WORDS,
   CHANGE_WORDS,
@@ -45,23 +49,20 @@ import {
   previewItemShorts,
   previewLookahead,
   previewChangeSteps,
+  walkedInputSteps,
   walkLayeredSteps,
   previewOverrideCarry,
   previewStanding,
-  getPreviewInputs,
   type ItemShortsReading,
   type PreviewChange,
   type PreviewDay,
   type PreviewVersion,
 } from '@apps/runway/store/selectors/previewSelectors';
 import {
-  selectBillProgress,
   selectComingDays,
   selectResolvedPlan,
   selectIsMovesLoaded,
   selectIsRecordsReady,
-  selectDraftHeldByItem,
-  selectRefillWaitingIds,
   selectSettledKey,
   selectStance,
 } from '@apps/runway/store/selectors/runwaySelectors';
@@ -113,6 +114,8 @@ interface EffectPreviewProps {
   isStandingQuiet?: boolean;
   /** The preview is a whole page: its title already says what it is, and a shortfall is said once. */
   isPage?: boolean;
+  onRead?: (read: { key: string; isFailed: boolean }) => void;
+  onRetry?: () => void;
   /** Sets the day the change starts, offered where a later start would fit. */
   onStartFrom?: (on: number) => void;
 }
@@ -250,16 +253,15 @@ function EffectPreview({
   isPage = false,
   choices,
   onStartFrom,
+  onRead,
+  onRetry,
 }: EffectPreviewProps) {
   const today = todayAsUtcDate();
   const items = useAppSelector((state) => state.runway.items);
   const versions = useAppSelector((state) => state.runway.versions);
   const openDays = useAppSelector((state) => state.runway.days);
   const stance = useAppSelector(selectStance);
-  const heldByItem = useAppSelector(selectDraftHeldByItem);
-  const waitingIds = useAppSelector(selectRefillWaitingIds);
   const settledKey = useAppSelector(selectSettledKey);
-  const billProgress = useAppSelector(selectBillProgress);
   const store = useStore<RootState>();
   const isLedgerReady = useAppSelector(
     (state) => selectIsMovesLoaded(state) && selectIsRecordsReady(state),
@@ -306,19 +308,12 @@ function EffectPreview({
 
   const readPreview = useMemo(() => {
     if (settledVirtual === null) return null;
-    return async (pause: () => Promise<void>) => {
+    const work = async (pause: () => Promise<void>) => {
       const state = { ...store.getState(), runway: ledger };
-      const inputs = {
-        items,
-        versions,
-        openDays,
-        stance,
-        today,
-        heldByItem,
-        waitingIds,
-        settledKey,
-        billProgress,
-      };
+      const inputs = await runSliced(
+        walkedInputSteps(state, today, settledVirtual),
+        pause,
+      );
       const days = await runSliced(
         previewChangeSteps(inputs, settledVirtual),
         pause,
@@ -345,10 +340,6 @@ function EffectPreview({
           ? null
           : previewItemShorts(inputs, settledVirtual, shortItemId);
       const isHoldsAsked = holds === undefined && isLedgerReady;
-      if (isHoldsAsked || !isHidden) {
-        await runSliced(walkLayeredSteps(state, today, settledVirtual), pause);
-        await pause();
-      }
       const getOwnHolds = () => {
         const { before, after } = previewLookahead(
           state,
@@ -375,19 +366,29 @@ function EffectPreview({
         standing,
       };
     };
+    return async (pause: () => Promise<void>) => {
+      const key = settledJson as string;
+      try {
+        const value = await work(pause);
+        onRead?.({ key, isFailed: false });
+        return { ...value, key };
+      } catch (error) {
+        // A reading that was dropped for a newer one rejects with nothing.
+        if (error !== undefined) onRead?.({ key, isFailed: true });
+        throw error;
+      }
+    };
   }, [
     settledVirtual,
+    settledJson,
+    onRead,
     store,
     ledger,
     items,
     versions,
     openDays,
-    stance,
     today,
-    heldByItem,
-    waitingIds,
     settledKey,
-    billProgress,
     shortItemId,
     holds,
     isLedgerReady,
@@ -396,6 +397,7 @@ function EffectPreview({
   ]);
   const preview = useSettledReading(readPreview);
   const shown = virtual === null ? null : preview.last;
+  const isStale = virtual !== null && shown?.key !== virtual;
   const shownChange = shown?.change ?? null;
   const days = shown?.days ?? null;
   const shortsReading = shown?.shortsReading ?? null;
@@ -439,7 +441,15 @@ function EffectPreview({
               isLast: false,
             },
           };
+    const line =
+      subjectId === null
+        ? null
+        : resolveCurrentOrNext(versions, subjectId, today)?.payload;
     return describeGives({
+      isOncePay:
+        !!line &&
+        'schedule' in line &&
+        (line as PayLineSealed).schedule.kind === 'once',
       asked: getAsked(change, subjectId),
       pays: readDays,
       items,
@@ -504,7 +514,10 @@ function EffectPreview({
         const pays =
           payShort > 0
             ? await runSliced(
-                previewChangeSteps(getPreviewInputs(state, today), tried),
+                previewChangeSteps(
+                  await runSliced(walkedInputSteps(state, today, tried), pause),
+                  tried,
+                ),
                 pause,
               )
             : days;
@@ -520,9 +533,22 @@ function EffectPreview({
         shortCents,
         getShortCents,
       );
+      // Something already short before the change stays short at any amount.
+      const isAlreadyShort =
+        days.some((day) =>
+          [...day.effect.lines, ...day.effect.shortened].some(
+            (entry) => (entry.beforeShortCents ?? 0) > 0,
+          ),
+        ) ||
+        Object.values(standing?.bills ?? {}).some(
+          (bill) => bill.beforeCents > 0,
+        );
+      const fits = isAlreadyShort
+        ? CHANGE_GIVES_WORDS.amountAdds
+        : CHANGE_GIVES_WORDS.amountFits;
       if (fit > beforeCents)
         return {
-          text: CHANGE_GIVES_WORDS.amountFits(formatCentsShort(fit)),
+          text: fits(formatCentsShort(fit)),
           start: null,
         };
       if (shortOn === null) return null;
@@ -540,6 +566,7 @@ function EffectPreview({
   }, [
     isHidden,
     preview.isPending,
+    standing,
     shortCents,
     shortOn,
     isShortOnce,
@@ -667,7 +694,23 @@ function EffectPreview({
       ))
     : [];
 
-  const body = getBody();
+  const getFailure = () => (
+    <div className='space-y-2'>
+      <InlineNotice tone='warning'>{CHANGE_WORDS.previewFailed}</InlineNotice>
+      <DebugDetails message={String(preview.error)} />
+      <Button
+        type='button'
+        variant='secondary'
+        onClick={() => {
+          preview.retry();
+          onRetry?.();
+        }}
+      >
+        {CHANGE_WORDS.previewRetry}
+      </Button>
+    </div>
+  );
+  const body = preview.error ? getFailure() : getBody();
   if (
     body === null &&
     movedNotes.length === 0 &&
@@ -684,59 +727,72 @@ function EffectPreview({
     <ActionSection
       caption={isPage ? '' : (caption ?? CHANGE_WORDS.previewHeading)}
     >
-      {lead}
-      {isLeadShown &&
-        isHidden &&
-        shownBlocks.map((block) => <NeedsALookRow key={block.text} />)}
-      {isLeadShown && describeLead(days, isHidden, leadShortfalls)}
-      {body}
-      {movedNotes.map((note) => (
-        <InlineNotice key={note.text} tone={note.tone}>
-          {note.text}
-        </InlineNotice>
-      ))}
-      {noteText !== null && !isHidden && (
-        <div data-change-warning=''>
-          <InlineNotice tone='warning'>
-            <MaskedText>{noteText}</MaskedText>
-          </InlineNotice>
-        </div>
+      {isPage && isStale && days !== null && !preview.error && (
+        <p role='status' className='text-muted-foreground text-sm'>
+          {CHANGE_WORDS.previewWorking}
+        </p>
       )}
-      {!isLeadShown &&
-        shownBlocks.map((block) =>
-          isHidden && block.tone === 'warning' ? (
-            <div key={block.text} data-change-warning=''>
-              <NeedsALookRow />
-            </div>
-          ) : (
-            <div
-              key={block.text}
-              data-change-warning={block.tone === 'warning' ? '' : undefined}
-            >
-              <InlineNotice tone={block.isStanding ? 'warning' : block.tone}>
-                {renderFigure(block)}
-                {block.isIncomeFix && (
-                  <Button
-                    type='button'
-                    size='sm'
-                    className={join(
-                      'mt-2',
-                      NOTICE_ACTION_CLASSES[
-                        block.isStanding ? 'warning' : block.tone
-                      ],
-                    )}
-                    onClick={incomeFix.open}
-                  >
-                    {incomeFix.hasEndingPay
-                      ? FIX_WORDS.openIncomeEnd
-                      : FIX_WORDS.addIncome}
-                  </Button>
-                )}
-              </InlineNotice>
-            </div>
-          ),
+      <div
+        className={join(
+          'contents',
+          isPage && isStale && !preview.error && '*:opacity-50',
         )}
-      {hasNote && !isHidden && warningActions}
+        inert={isPage && isStale && !preview.error}
+      >
+        {lead}
+        {isLeadShown &&
+          isHidden &&
+          shownBlocks.map((block) => <NeedsALookRow key={block.text} />)}
+        {isLeadShown && describeLead(days, isHidden, leadShortfalls)}
+        {body}
+        {movedNotes.map((note) => (
+          <InlineNotice key={note.text} tone={note.tone}>
+            {note.text}
+          </InlineNotice>
+        ))}
+        {noteText !== null && !isHidden && (
+          <div data-change-warning=''>
+            <InlineNotice tone='warning'>
+              <MaskedText>{noteText}</MaskedText>
+            </InlineNotice>
+          </div>
+        )}
+        {!isLeadShown &&
+          shownBlocks.map((block) =>
+            isHidden && block.tone === 'warning' ? (
+              <div key={block.text} data-change-warning=''>
+                <NeedsALookRow />
+              </div>
+            ) : (
+              <div
+                key={block.text}
+                data-change-warning={block.tone === 'warning' ? '' : undefined}
+              >
+                <InlineNotice tone={block.isStanding ? 'warning' : block.tone}>
+                  {renderFigure(block)}
+                  {block.isIncomeFix && (
+                    <Button
+                      type='button'
+                      size='sm'
+                      className={join(
+                        'mt-2',
+                        NOTICE_ACTION_CLASSES[
+                          block.isStanding ? 'warning' : block.tone
+                        ],
+                      )}
+                      onClick={incomeFix.open}
+                    >
+                      {incomeFix.hasEndingPay
+                        ? FIX_WORDS.openIncomeEnd
+                        : FIX_WORDS.addIncome}
+                    </Button>
+                  )}
+                </InlineNotice>
+              </div>
+            ),
+          )}
+        {hasNote && !isHidden && warningActions}
+      </div>
     </ActionSection>
   );
 }

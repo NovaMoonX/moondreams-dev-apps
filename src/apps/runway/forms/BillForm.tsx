@@ -145,6 +145,18 @@ import { useKeptInDraft } from '@apps/runway/forms/edit/useKeptInDraft';
 import ChangeSection from '@apps/runway/components/ChangeSection';
 import { ChangeFlowContext } from '@apps/runway/forms/changeFlowContext';
 import { selectResolvedPlan } from '@apps/runway/store/selectors/runwaySelectors';
+import {
+  useChangeStart,
+  useFollowingData,
+  usePayloadOn,
+} from '@apps/runway/forms/useStartFields';
+import {
+  DATA_GROUPS,
+  getPayloadKeys,
+  holdUntouched,
+  withFields,
+} from '@apps/runway/utils/startFields';
+import { getStartOn } from '@apps/runway/utils/fromWhen';
 import { useChangeFlow } from '@apps/runway/forms/useChangeFlow';
 import {
   describePayChoice,
@@ -858,9 +870,25 @@ function BillFormBody({
     base: draftBase,
     parse: parseBillDraft,
   });
-  const [formData, setFormData] = useState<BillFormData>(
-    kept.restored?.formData ?? startData,
+  const start = useChangeStart(kept.restored?.from, planAhead);
+  const startDays = useAppSelector((state) => selectComingDays(state, today));
+  const inForce = usePayloadOn(
+    editing?.itemId,
+    editing?.payload ?? null,
+    getStartOn(start.from, {
+      today,
+      days: startDays,
+      presetDayKey: presetDayKey ?? null,
+      hasPickedWhen: start.hasPickedWhen,
+    }),
   );
+  const [formData, setFormData, typedData, typed] =
+    useFollowingData<BillFormData>({
+      restored: kept.restored?.formData,
+      startData,
+      inForce: inForce ? getEditingData(inForce, false) : startData,
+      groups: DATA_GROUPS.bill,
+    });
   const [isPriorityChosen, setIsPriorityChosen] = useState(
     kept.restored?.isPriorityChosen ?? startsChosen,
   );
@@ -1929,7 +1957,11 @@ function BillFormBody({
     return result;
   };
 
-  const candidate = blocker === null ? buildBill(formData) : null;
+  const built = blocker === null ? buildBill(formData) : null;
+  const candidate =
+    built && editing
+      ? holdUntouched('bill', built, inForce ?? editing.payload, typed)
+      : built;
   const [addedId] = useState(() => generateUuid());
   const addedJson =
     !editing && !draft && !fromCost && candidate
@@ -2081,7 +2113,11 @@ function BillFormBody({
     kind: 'bill',
     current: editing
       ? {
-          ...editing.payload,
+          ...withFields(
+            editing.payload,
+            inForce ?? editing.payload,
+            getPayloadKeys('bill'),
+          ),
           paidByCardId: editing.payload.paidByCardId ?? null,
           accountId: keepPullAccountId(
             editing.payload.accountId,
@@ -2106,25 +2142,26 @@ function BillFormBody({
     clearsPins: isFundingChanged,
     initialNote: kept.restored?.note,
     initialFrom: kept.restored?.from,
+    start,
   });
   const editBlocker = flow.getBlocker(blocker);
   const isChangeDirty =
     flow.note.trim() !== '' ||
     JSON.stringify(flow.from) !== JSON.stringify(flow.initialFrom);
   const isFormDirty =
-    JSON.stringify(formData) !== JSON.stringify(startData) ||
+    JSON.stringify(typedData) !== JSON.stringify(startData) ||
     isChangeDirty ||
     bring !== null;
   const isDirty = isFormDirty || (!!page && keptIn.isDirty);
   const keptValue = useMemo(
     () => ({
-      formData,
+      formData: typedData,
       isPriorityChosen,
       note: flow.note,
       from: flow.from,
       keptInPick: keptIn.picked,
     }),
-    [formData, isPriorityChosen, flow.note, flow.from, keptIn.picked],
+    [typedData, isPriorityChosen, flow.note, flow.from, keptIn.picked],
   );
   useKeepFormDraft({
     isRestored: kept.restored !== null,
@@ -2132,7 +2169,7 @@ function BillFormBody({
     base: draftBase,
     value: keptValue,
     isDirty:
-      JSON.stringify(formData) !== JSON.stringify(startData) ||
+      JSON.stringify(typedData) !== JSON.stringify(startData) ||
       isPriorityChosen !== startsChosen ||
       isChangeDirty ||
       keptIn.isDirty,

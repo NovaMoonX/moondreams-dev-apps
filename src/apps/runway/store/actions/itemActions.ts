@@ -26,6 +26,11 @@ import {
 import { applyMove, type PriorityMove } from '@apps/runway/engine/priorities';
 import { describeFunding } from '@apps/runway/utils/fundingText';
 import { sealJson } from '@apps/runway/security';
+import {
+  readDayEdit,
+  readDayRestores,
+  type DayChange,
+} from '@apps/runway/store/actions/dayActions';
 import { DAY_MS } from '@apps/runway/engine/dates';
 import {
   getVersionStretches,
@@ -726,6 +731,8 @@ export interface ChangeItemInput {
   /** For an event (`horizon`) only: the id of the version the edit was made from. Each version is written under an id named after it and the write is refused when that id is taken, so two devices editing the same version cannot both land. */
   baseVersionId?: string;
   /** Links this change to an open event in the same write: the event as it stands, the id of the version it was read from, and the line the event's log gets. The write is refused when that version was replaced elsewhere. */
+  /** Days the change starts on that keep their own payload: the changed fields are taken there in the same write. */
+  dayEdits?: DayChange[];
   link?: {
     eventId: string;
     horizon: HorizonSealed;
@@ -873,18 +880,23 @@ export async function changeItem(
         now,
       })
     : null;
-  if (base !== undefined || linked !== null) {
+  const { dayEdits = [] } = input;
+  if (base !== undefined || linked !== null || dayEdits.length > 0) {
     await runHeldTransaction(uid, async (transaction) => {
-      const [taken, eventTaken] = await Promise.all([
+      const [taken, eventTaken, ...dayWrites] = await Promise.all([
         base === undefined
           ? Promise.resolve(null)
           : transaction.get(itemPath(uid, 'versions', versions[0].id)),
         linked === null
           ? Promise.resolve(null)
           : transaction.get(itemPath(uid, 'versions', linked.version.id)),
+        ...dayEdits.map((day) =>
+          readDayEdit(transaction, uid, encryption, changeId, day),
+        ),
       ]);
       if (taken?.exists()) throw new Error(HORIZON_END_WORDS.changedJustNow);
       if (eventTaken?.exists()) throw new Error(PART_OF_WORDS.eventChanged);
+      dayWrites.forEach((write) => write?.());
       if (groupDocs) {
         transaction.set(
           itemPath(uid, 'items', groupDocs.groupId),
@@ -926,7 +938,12 @@ export async function changeItem(
     batch.set(itemPath(uid, 'versions', version.id), version),
   );
   batch.set(itemPath(uid, 'changes', changeId), change);
-  await batch.commit();
+  const commit = batch.commit();
+  // Offline a commit settles only on reconnect, though the device already holds the writes.
+  if (navigator.onLine) return commit;
+  commit.catch((error: unknown) =>
+    console.error('A queued save failed', error),
+  );
 }
 
 /** A batch holds 500 writes; the change entry takes one and the rest is left for growth. */
@@ -1199,6 +1216,8 @@ export interface CancelChangeInput {
   today: DateOnly;
   /** The event that holds the link (`findLinkHolder`), as the device reads it, with the line its log gets; the link is removed in the same transaction. Null when no event holds it. */
   link: EventLink | null;
+  /** The income days this change edited, read from the device just before the call. */
+  dayKeys: string[];
 }
 
 /** A cancellation sealed and ready to join a transaction that reads before it writes. */
@@ -1346,9 +1365,13 @@ export async function cancelChange(
 ): Promise<boolean> {
   const prepared = await prepareCancel(encryption, input);
   return runHeldTransaction(uid, async (transaction) => {
-    const write = await readCancel(transaction, uid, prepared);
+    const [write, restore] = await Promise.all([
+      readCancel(transaction, uid, prepared),
+      readDayRestores(transaction, uid, encryption, [input]),
+    ]);
     if (write === null) return false;
     write();
+    restore();
     return true;
   });
 }
@@ -1599,4 +1622,57 @@ export async function revertEnvelopeStretches(
     note: null,
     effectiveFrom: stretches[0].effectiveFrom,
   });
+}
+
+export interface PlanRoomChangeInput {
+  changeId: string;
+  writes: {
+    itemId: string;
+    kind: 'bill' | 'envelope' | 'goal';
+    stretches: VersionStretch<ItemPayload>[];
+  }[];
+  summary: string;
+  effectiveFrom: number;
+}
+
+/** Saves several items' stretches under one history entry in one batch, so it lands whole and queues offline. */
+export async function writePlanRoomChange(
+  uid: string,
+  encryption: RunwayEncryption,
+  input: PlanRoomChangeInput,
+): Promise<void> {
+  const now = Date.now();
+  const writes = input.writes.flatMap(({ itemId, kind, stretches }) =>
+    stretches.map((stretch) => ({ itemId, kind, stretch })),
+  );
+  if (writes.length > MAX_REORDER_WRITES)
+    throw new Error(GROUP_WORDS.priorityTooMany);
+  const [changeSealed, ...versionsSealed] = await Promise.all([
+    sealJson<ChangeSealed>({ summary: input.summary, note: null }, encryption),
+    ...writes.map(({ stretch }) => sealJson(stretch.payload, encryption)),
+  ]);
+  const batch = writeBatch(db);
+  writes.forEach(({ itemId, kind, stretch }, index) => {
+    const version: PlanVersionDoc = {
+      id: generateUuid(),
+      itemId,
+      kind,
+      createdAt: now,
+      effectiveFrom: stretch.effectiveFrom,
+      effectiveUntil: stretch.effectiveUntil,
+      changeId: input.changeId,
+      sealed: versionsSealed[index],
+    };
+    batch.set(itemPath(uid, 'versions', version.id), version);
+  });
+  const change: ChangeDoc = {
+    id: input.changeId,
+    kind: 'planChange',
+    createdAt: now,
+    effectiveFrom: input.effectiveFrom,
+    itemIds: input.writes.map(({ itemId }) => itemId),
+    sealed: changeSealed,
+  };
+  batch.set(itemPath(uid, 'changes', change.id), change);
+  await batch.commit();
 }

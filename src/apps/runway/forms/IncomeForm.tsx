@@ -25,7 +25,10 @@ import { useAuth } from '@/hooks/useAuth';
 import { clearFormDraft } from '@lib/app/formDrafts';
 import { store, useAppSelector } from '@/store';
 import { getEventLink } from '@apps/runway/utils/eventLink';
-import { selectAllHorizonItems } from '@apps/runway/store/selectors/runwaySelectors';
+import {
+  selectAllHorizonItems,
+  selectComingDays,
+} from '@apps/runway/store/selectors/runwaySelectors';
 import { fromDateInputValue, toDateInputValue } from '@/utils/dateInputUtils';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
@@ -77,8 +80,21 @@ import BackLink from '@/components/BackLink';
 import QuickChange from '@apps/runway/components/QuickChange';
 import ChangeSection from '@apps/runway/components/ChangeSection';
 import { ChangeFlowContext } from '@apps/runway/forms/changeFlowContext';
+import {
+  useChangeStart,
+  useFollowingData,
+  usePayloadOn,
+} from '@apps/runway/forms/useStartFields';
+import {
+  DATA_GROUPS,
+  getPayloadKeys,
+  holdUntouched,
+  withFields,
+} from '@apps/runway/utils/startFields';
+import { getStartOn } from '@apps/runway/utils/fromWhen';
 import { useChangeFlow } from '@apps/runway/forms/useChangeFlow';
 import {
+  getPayStartOptions,
   getPlanAheadFrom,
   INITIAL_FROM_WHEN,
   type FromWhenValue,
@@ -187,6 +203,8 @@ interface IncomeFormProps {
   editing?: EditingIncome;
   /** A question to open first when changing a pay line ("amount"); every answer starts folded otherwise. */
   openStep?: IncomeStepId | null;
+  /** The income day whose pay a change from here starts at. */
+  presetDayKey?: string;
   /** The open event a change from here is part of when the form opens. */
   presetEventId?: string;
   /** The change is for a later day: its "When it starts" opens on that question. */
@@ -461,6 +479,7 @@ function IncomeFormBody({
   defaultFrequency,
   editing,
   openStep = null,
+  presetDayKey,
   presetEventId,
   planAhead,
   eventId,
@@ -520,15 +539,59 @@ function IncomeFormBody({
     base: draftBase,
     parse: parseIncomeDraft,
   });
-  const [formData, setFormData] = useState<IncomeFormData>(
-    kept.restored?.formData ?? startData,
-  );
   const [error, setError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const allowsZero = editing?.kind === 'payLine';
-  const initialFrom = isPause
-    ? { ...PAUSE_FROM, date: toDateInputValue(today), count: '1' }
-    : getPlanAheadFrom(planAhead);
+  const comingDays = useAppSelector((state) => selectComingDays(state, today));
+  const isOncePay =
+    editing?.kind === 'payLine' && editing.payload.schedule.kind === 'once';
+  const asksStartInForm =
+    editing?.kind === 'payLine' &&
+    openStep === 'amount' &&
+    !planAhead &&
+    !isPause;
+  const getInitialFrom = () => {
+    if (isPause)
+      return { ...PAUSE_FROM, date: toDateInputValue(today), count: '1' };
+    if (!asksStartInForm) return getPlanAheadFrom(planAhead);
+    const { options } = getPayStartOptions({
+      days: comingDays.filter(({ payLineId }) => payLineId === editing.itemId),
+      from: INITIAL_FROM_WHEN,
+      presetDayKey: presetDayKey ?? null,
+      today,
+      isOnce: isOncePay,
+    });
+    return options.at(-1)?.from ?? INITIAL_FROM_WHEN;
+  };
+  const initialFrom = getInitialFrom();
+  // A kept start chosen for another pay is not the one this door opened.
+  const keptDayKey = kept.restored?.from?.dayKey;
+  const keptFrom =
+    presetDayKey && keptDayKey && keptDayKey !== presetDayKey
+      ? undefined
+      : kept.restored?.from;
+  const start = useChangeStart(keptFrom ?? initialFrom, planAhead);
+  const payLine = editing?.kind === 'payLine' ? editing : null;
+  const inForce = usePayloadOn(
+    payLine?.itemId,
+    payLine?.payload ?? null,
+    getStartOn(start.from, {
+      today,
+      days: comingDays.filter(({ payLineId }) => payLineId === payLine?.itemId),
+      presetDayKey: presetDayKey ?? null,
+      hasPickedWhen: start.hasPickedWhen,
+    }),
+  );
+  const [formData, setFormData, typedData, typed] =
+    useFollowingData<IncomeFormData>({
+      restored: kept.restored?.formData,
+      startData,
+      inForce:
+        payLine && inForce
+          ? getEditingData({ ...payLine, payload: inForce })
+          : startData,
+      groups: isPause ? [] : DATA_GROUPS.pay,
+    });
   const set = (patch: Partial<IncomeFormData>) =>
     setFormData((current) => ({ ...current, ...patch }));
 
@@ -1040,16 +1103,14 @@ function IncomeFormBody({
     return result;
   };
 
-  const candidate =
-    blocker !== null || !editing
-      ? null
-      : editing.kind === 'source'
-        ? { ...editing.payload, name: formData.payName.trim() }
-        : buildPayLine(formData);
   const current =
     editing?.kind === 'payLine'
       ? {
-          ...editing.payload,
+          ...withFields(
+            editing.payload,
+            inForce ?? editing.payload,
+            getPayloadKeys('pay'),
+          ),
           accountId: keepOpenAccountId(
             editing.payload.accountId ?? null,
             openAccounts,
@@ -1057,16 +1118,30 @@ function IncomeFormBody({
           ),
         }
       : (editing?.payload ?? EMPTY_PAY_LINE);
+  const getCandidate = () => {
+    if (blocker !== null || !editing) return null;
+    if (editing.kind === 'source')
+      return { ...editing.payload, name: formData.payName.trim() };
+    const built = buildPayLine(formData);
+    // A pause types the amount itself.
+    return built && !isPause
+      ? holdUntouched('pay', built, current as PayLineSealed, typed)
+      : built;
+  };
+  const candidate = getCandidate();
   const flow = useChangeFlow({
     itemId: editing?.itemId ?? '',
     kind: editing?.kind ?? 'payLine',
     current,
     candidate,
     onDone: onClose,
+    presetDayKey,
     presetEventId,
     planAhead,
+    asksStartInForm,
     initialNote: kept.restored?.note,
-    initialFrom: kept.restored?.from ?? initialFrom,
+    initialFrom: keptFrom ?? initialFrom,
+    start,
   });
   const zeroBlocker =
     candidate !== null &&
@@ -1085,10 +1160,10 @@ function IncomeFormBody({
     flow.note.trim() !== '' ||
     JSON.stringify(flow.from) !== JSON.stringify(initialFrom);
   const isDirty =
-    JSON.stringify(formData) !== JSON.stringify(startData) || isChangeDirty;
+    JSON.stringify(typedData) !== JSON.stringify(startData) || isChangeDirty;
   const keptValue = useMemo(
-    () => ({ formData, note: flow.note, from: flow.from }),
-    [formData, flow.note, flow.from],
+    () => ({ formData: typedData, note: flow.note, from: flow.from }),
+    [typedData, flow.note, flow.from],
   );
   useKeepFormDraft({
     isRestored: kept.restored !== null,
@@ -1096,7 +1171,7 @@ function IncomeFormBody({
     base: draftBase,
     value: keptValue,
     isDirty:
-      JSON.stringify(formData) !== JSON.stringify(startData) || isChangeDirty,
+      JSON.stringify(typedData) !== JSON.stringify(startData) || isChangeDirty,
   });
   const startOver = () => {
     if (user && draftKey) clearFormDraft(user.uid, draftKey);
@@ -1118,7 +1193,11 @@ function IncomeFormBody({
     isQuick && !isAll && openStep === 'amount' && !flow.isPlanning && !isPause;
   const changeSection =
     editing && !isEditingSource && questions.hasReviewed ? (
-      <ChangeSection isIdleShown isQuickPay={isQuickPay} />
+      <ChangeSection
+        isIdleShown
+        isQuickPay={isQuickPay}
+        isPayAmount={asksStartInForm}
+      />
     ) : null;
   const shownBlocker = editing ? editBlocker : blocker;
 
@@ -1203,6 +1282,7 @@ function IncomeFormBody({
     kind: editing?.kind ?? 'payLine',
     candidate,
     isPause,
+    isOncePay,
   };
 
   return (

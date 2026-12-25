@@ -55,6 +55,7 @@ import DaysScreen from '@apps/runway/screens/days/DaysScreen';
 import AccountMovesScreen from '@apps/runway/screens/spend/AccountMovesScreen';
 import RulesScreen from '@apps/runway/screens/spend/RulesScreen';
 import NeedsHomeScreen from '@apps/runway/screens/spend/NeedsHomeScreen';
+import FindRoomScreen from '@apps/runway/screens/home/FindRoomScreen';
 import FreeToSpendScreen from '@apps/runway/screens/home/FreeToSpendScreen';
 import SetupFlow from '@apps/runway/screens/start/SetupFlow';
 import SharedReceiptScreen from '@apps/runway/screens/spend/SharedReceiptScreen';
@@ -634,6 +635,14 @@ function RunwayContent() {
       return (
         <div>
           <FreeToSpendScreen onClose={closeView} />
+        </div>
+      );
+    }
+
+    if (view === 'findRoom') {
+      return (
+        <div>
+          <FindRoomScreen onClose={closeView} />
         </div>
       );
     }

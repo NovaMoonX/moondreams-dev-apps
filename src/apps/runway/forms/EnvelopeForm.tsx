@@ -106,6 +106,19 @@ import { EditShell } from '@apps/runway/forms/edit/EditPageParts';
 import { useKeptInDraft } from '@apps/runway/forms/edit/useKeptInDraft';
 import ChangeSection from '@apps/runway/components/ChangeSection';
 import { ChangeFlowContext } from '@apps/runway/forms/changeFlowContext';
+import {
+  useChangeStart,
+  useDayEditing,
+  useFollowingData,
+  usePayloadOn,
+} from '@apps/runway/forms/useStartFields';
+import {
+  DATA_GROUPS,
+  getPayloadKeys,
+  holdUntouched,
+  withFields,
+} from '@apps/runway/utils/startFields';
+import { getStartOn } from '@apps/runway/utils/fromWhen';
 import { useChangeFlow } from '@apps/runway/forms/useChangeFlow';
 import {
   NEW_GROUP_ID,
@@ -359,7 +372,7 @@ function EnvelopeFormBody({
   onClose,
   onCancel,
   title,
-  editing,
+  editing: saved,
   startFunding,
   presetDayKey,
   presetEventId,
@@ -373,6 +386,7 @@ function EnvelopeFormBody({
   presetGroupId,
   preset,
 }: EnvelopeFormProps & StartOverProps) {
+  const { editing, own: dayOwn } = useDayEditing(saved, presetDayKey);
   const { user } = useAuth();
   const today = todayAsUtcDate();
   const comingDays = useAppSelector((state) => selectComingDays(state, today));
@@ -442,9 +456,27 @@ function EnvelopeFormBody({
     base: draftBase,
     parse: parseEnvelopeDraft,
   });
-  const [formData, setFormData] = useState<EnvelopeFormData>(
-    kept.restored?.formData ?? startData,
+  const start = useChangeStart(kept.restored?.from, planAhead);
+  const inForce = usePayloadOn(
+    editing?.itemId,
+    editing?.payload ?? EMPTY_ENVELOPE,
+    getStartOn(start.from, {
+      today,
+      days: comingDays,
+      presetDayKey: presetDayKey ?? null,
+      hasPickedWhen: start.hasPickedWhen,
+    }),
+    dayOwn,
   );
+  const inForceData = editing ? getEditingData(inForce) : startData;
+  const [formData, setFormData, typedData, typed] =
+    useFollowingData<EnvelopeFormData>({
+      restored: kept.restored?.formData,
+      startData,
+      inForce: inForceData,
+      groups: DATA_GROUPS.envelope,
+      typedFromStart: [!!startFunding],
+    });
   const [error, setError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const { addToast } = useToast();
@@ -756,7 +788,7 @@ function EnvelopeFormBody({
   const buildEnvelope = (data: EnvelopeFormData): EnvelopeSealed | null => {
     const funding = buildFundingRule(data, {
       comingDays,
-      saved: editing?.payload.funding,
+      saved: editing ? inForce.funding : undefined,
       today,
     });
     const priority = getPriority(data);
@@ -792,7 +824,12 @@ function EnvelopeFormBody({
     return result;
   };
 
-  const candidate = blocker === null ? buildEnvelope(formData) : null;
+  const current = editing
+    ? withFields(editing.payload, inForce, getPayloadKeys('envelope'))
+    : EMPTY_ENVELOPE;
+  const built = blocker === null ? buildEnvelope(formData) : null;
+  const candidate =
+    built && editing ? holdUntouched('envelope', built, current, typed) : built;
   const [addedId] = useState(() => generateUuid());
   const addedJson =
     !editing && !draft && candidate
@@ -813,7 +850,7 @@ function EnvelopeFormBody({
   const flow = useChangeFlow({
     itemId: editing?.itemId ?? '',
     kind: 'envelope',
-    current: editing?.payload ?? EMPTY_ENVELOPE,
+    current,
     candidate,
     presetDayKey,
     presetEventId,
@@ -825,22 +862,23 @@ function EnvelopeFormBody({
     },
     initialNote: kept.restored?.note,
     initialFrom: kept.restored?.from,
+    start,
   });
   const editBlocker = flow.getBlocker(blocker);
   const isChangeDirty =
     flow.note.trim() !== '' ||
     JSON.stringify(flow.from) !== JSON.stringify(flow.initialFrom);
   const isFormDirty =
-    JSON.stringify(formData) !== JSON.stringify(startData) || isChangeDirty;
+    JSON.stringify(typedData) !== JSON.stringify(startData) || isChangeDirty;
   const isDirty = isFormDirty || (!!page && keptIn.isDirty);
   const keptValue = useMemo(
     () => ({
-      formData,
+      formData: typedData,
       note: flow.note,
       from: flow.from,
       keptInPick: keptIn.picked,
     }),
-    [formData, flow.note, flow.from, keptIn.picked],
+    [typedData, flow.note, flow.from, keptIn.picked],
   );
   useKeepFormDraft({
     isRestored: kept.restored !== null,
@@ -848,7 +886,7 @@ function EnvelopeFormBody({
     base: draftBase,
     value: keptValue,
     isDirty:
-      JSON.stringify(formData) !== JSON.stringify(startData) ||
+      JSON.stringify(typedData) !== JSON.stringify(startData) ||
       isChangeDirty ||
       keptIn.isDirty,
   });

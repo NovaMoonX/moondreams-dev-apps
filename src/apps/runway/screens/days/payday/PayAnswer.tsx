@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useEffectEvent, useState } from 'react';
+import { LoaderCircle } from 'lucide-react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
@@ -10,6 +11,7 @@ import { MASK } from '@/components/SensitiveValue';
 import RevealChip from '@/components/RevealChip';
 import StepGuide from '@/components/StepGuide';
 import { useAuth } from '@/hooks/useAuth';
+import { useSteadyBusy } from '@/hooks/useSteadyBusy';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { store, useAppSelector } from '@/store';
 import { fromDateInputValue, toDateInputValue } from '@/utils/dateInputUtils';
@@ -23,6 +25,7 @@ import {
 import PlanShareNote from '@apps/runway/components/PlanShareNote';
 import { MaskedText } from '@apps/runway/components/MaskedText';
 import PayHoursField from '@apps/runway/components/PayHoursField';
+import PayWorkingLine from '@apps/runway/components/PayWorkingLine';
 import {
   CONFIRM_COVER_WORDS,
   CONFIRM_WORDS,
@@ -77,8 +80,16 @@ export interface KeptAnswer {
   error: string | null;
 }
 
+interface QueuedTap {
+  kind: 'answer' | 'place';
+  step: string;
+  cents: Cents | null;
+}
+
 interface PayAnswerProps {
   view: DraftView;
+  /** The view is still the pay alone: nothing here may be saved from it, and only the pay shows. */
+  isWorkingOut: boolean;
   today: number;
   kept: KeptAnswer | null;
   onKeep: (answer: KeptAnswer) => void;
@@ -95,6 +106,7 @@ interface PayAnswerProps {
 
 function PayAnswer({
   view,
+  isWorkingOut,
   today,
   kept,
   onKeep,
@@ -126,6 +138,9 @@ function PayAnswer({
     kept?.arrivedOn ?? toDateInputValue(today),
   );
   const [isSaving, setIsSaving] = useState(false);
+  // A tap made while the split is still being worked out, run once it lands if it still means the same.
+  const [queued, setQueued] = useState<QueuedTap | null>(null);
+  const isHeldBusy = useSteadyBusy(queued !== null);
   const isAsking = isDifferent || isVarying || deposit !== null;
   const bankText =
     deposit === null ? '' : centsToInputValue(-deposit.amountCents);
@@ -144,7 +159,7 @@ function PayAnswer({
       : deposit !== null && (typed === null || isFromHours));
   const isAwaitingReveal = isMasked && arrivedCents !== draft.moneyCents;
   const date = fromDateInputValue(arrivedOn) ?? null;
-  const hasHolds = countUnresolvedHolds(draft) > 0;
+  const hasHolds = !isWorkingOut && countUnresolvedHolds(draft) > 0;
   const money = (cents: Cents) => (isHidden ? null : formatCentsShort(cents));
 
   const ledger = useAppSelector((state) => state.runway);
@@ -157,7 +172,8 @@ function PayAnswer({
   const stance = effectiveStance(planStance, day.stanceOverride);
   const getDrop = () => {
     const nothing = { planCents: 0, isAwayNoted: false };
-    if (!isLink || !hasAmount || isLess || isAwaitingReveal) return nothing;
+    if (isWorkingOut || !isLink || !hasAmount) return nothing;
+    if (isLess || isAwaitingReveal) return nothing;
     if (date === null || date > today || hasHolds) return nothing;
     const saved = readSaved(
       ledger,
@@ -205,13 +221,14 @@ function PayAnswer({
       error,
     });
   const sendTo = (open: (pay: LightPay) => void) => {
-    if (arrivedCents === null || date === null) return;
+    if (isWorkingOut || arrivedCents === null || date === null) return;
     keep();
     open({ dayKey: day.dayKey, cents: arrivedCents, arrivedOn: date });
   };
 
   const confirm = async () => {
-    if (!user || arrivedCents === null || date === null) return;
+    if (isWorkingOut || !user) return;
+    if (arrivedCents === null || date === null) return;
     keep();
     setIsSaving(true);
     try {
@@ -255,6 +272,7 @@ function PayAnswer({
 
   const notThis = async () => {
     if (!user || !deposit) return;
+    setQueued(null);
     try {
       await unlinkDeposit(
         user.uid,
@@ -279,23 +297,28 @@ function PayAnswer({
     const isDisabled = isSaving || hasHolds || date === null || date > today;
     if (!isAsking)
       return {
+        step: 'here',
         label: PAYDAY_WORDS.allHere(money(draft.moneyCents)),
         onClick: () => void confirm(),
         isDisabled,
       };
     if (isAwaitingReveal)
       return {
+        step: 'show',
         label: CONFIRM_COVER_WORDS.show,
         onClick: toggle,
+        isShow: true,
         isDisabled: false,
       };
     if (isLess)
       return {
+        step: 'less',
         label: PAYDAY_WORDS.lessNext,
         onClick: () => sendTo(onLight),
         isDisabled,
       };
     return {
+      step: 'confirm',
       label: PAYDAY_WORDS.confirm(
         arrivedCents === null ? null : money(arrivedCents),
       ),
@@ -306,14 +329,44 @@ function PayAnswer({
 
   const note = kept?.error ?? (hasHolds ? CONFIRM_WORDS.holds : null);
   const primary = getPrimary();
+  const placeIt = () =>
+    sendTo((pay) => onPlace(pay, view, typed !== null && !isFromHours));
+  const tap = (kind: 'answer' | 'place', act: () => void) => () => {
+    if (queued !== null) return;
+    if (isWorkingOut)
+      setQueued({ kind, step: primary.step, cents: arrivedCents });
+    else act();
+  };
+  const runQueued = useEffectEvent(() => {
+    setQueued(null);
+    if (queued?.step !== primary.step || queued.cents !== arrivedCents) return;
+    if (queued.kind === 'place') placeIt();
+    else if (!primary.isShow && !primary.isDisabled) primary.onClick();
+  });
+  useEffect(() => {
+    if (isWorkingOut || queued === null) return;
+    const timer = window.setTimeout(runQueued, 0);
+    return () => window.clearTimeout(timer);
+  }, [isWorkingOut, queued]);
+  const isBusyShown = (kind: 'answer' | 'place') =>
+    queued?.kind === kind || (isSaving && isHeldBusy && kind === 'answer');
+  const spinner = (
+    <LoaderCircle
+      className='size-4 shrink-0 animate-spin motion-reduce:[animation-duration:2.5s]'
+      aria-hidden='true'
+    />
+  );
   const primaryButton = (
     <>
       <Button
         type='button'
-        className='h-auto min-h-11 w-full whitespace-normal'
+        className='h-auto min-h-11 w-full gap-2 whitespace-normal'
         disabled={primary.isDisabled}
-        onClick={primary.onClick}
+        onClick={
+          primary.isShow ? primary.onClick : tap('answer', primary.onClick)
+        }
       >
+        {isBusyShown('answer') && spinner}
         {primary.label}
       </Button>
       {isAsking && !hasAmount && !isAwaitingReveal && (
@@ -326,7 +379,10 @@ function PayAnswer({
             variant='link'
             className='min-h-10'
             disabled={isSaving}
-            onClick={onNotArrived}
+            onClick={() => {
+              setQueued(null);
+              onNotArrived();
+            }}
           >
             {PAY_MORE_WORDS.withoutSub}
           </Button>
@@ -339,7 +395,10 @@ function PayAnswer({
     <FoldedDateField
       label={PAYDAY_WORDS.arrivedOn}
       value={arrivedOn}
-      onChange={setArrivedOn}
+      onChange={(value) => {
+        setQueued(null);
+        setArrivedOn(value);
+      }}
       todayValue={toDateInputValue(today)}
       max={toDateInputValue(today)}
       disabled={isSaving}
@@ -368,6 +427,7 @@ function PayAnswer({
               pay={deposit === null ? toPayHours(payLine) : null}
               hours={hours}
               onHours={(worked, amount) => {
+                setQueued(null);
                 setHours(worked);
                 setTyped(amount);
                 setIsFromHours(true);
@@ -380,6 +440,7 @@ function PayAnswer({
                   value={isMasked ? '' : text}
                   emptyText={isMasked ? MASK : undefined}
                   onChange={(amount) => {
+                    setQueued(null);
                     setTyped(amount);
                     setIsFromHours(false);
                     setHours('');
@@ -423,13 +484,10 @@ function PayAnswer({
                   type='button'
                   variant='secondary'
                   size='sm'
-                  className='mt-2 min-h-10'
-                  onClick={() =>
-                    sendTo((pay) =>
-                      onPlace(pay, view, typed !== null && !isFromHours),
-                    )
-                  }
+                  className='mt-2 min-h-10 gap-2'
+                  onClick={tap('place', placeIt)}
                 >
+                  {isBusyShown('place') && spinner}
                   {PAYDAY_WORDS.placeIt}
                 </Button>
               </InlineNotice>
@@ -443,32 +501,41 @@ function PayAnswer({
             variant='secondary'
             className='min-h-11 w-full'
             disabled={isSaving}
-            onClick={() => setIsDifferent(true)}
+            onClick={() => {
+              setQueued(null);
+              setIsDifferent(true);
+            }}
           >
             {PAYDAY_WORDS.different}
           </Button>
         )}
-        <PlanShareNote
-          planCents={planCents}
-          isOneTime={getOneTimePayIds(plan).has(day.payLineId)}
-          isUnmatched={isAwayNoted}
-          className='flex justify-center text-center'
-        />
-        {!isAsking && dateField}
-        {note && (
-          <p role='alert' className='text-sm'>
-            {note}
-          </p>
-        )}
-        {onExit && (
-          <Button
-            type='button'
-            variant='tertiary'
-            className='min-h-10 w-full'
-            onClick={onExit}
-          >
-            {exitLabel}
-          </Button>
+        {isWorkingOut ? (
+          <PayWorkingLine />
+        ) : (
+          <>
+            <PlanShareNote
+              planCents={planCents}
+              isOneTime={getOneTimePayIds(plan).has(day.payLineId)}
+              isUnmatched={isAwayNoted}
+              className='flex justify-center text-center'
+            />
+            {!isAsking && dateField}
+            {note && (
+              <p role='alert' className='text-sm'>
+                {note}
+              </p>
+            )}
+            {onExit && (
+              <Button
+                type='button'
+                variant='tertiary'
+                className='min-h-10 w-full'
+                onClick={onExit}
+              >
+                {exitLabel}
+              </Button>
+            )}
+          </>
         )}
       </div>
     </StepGuide>

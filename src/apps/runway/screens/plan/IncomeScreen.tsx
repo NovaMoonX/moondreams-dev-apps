@@ -239,6 +239,7 @@ function PayLineRow({
           kind='payLine'
           startsAtStep={request?.step ?? undefined}
           presetEventId={request?.eventId ?? undefined}
+          presetDayKey={request?.dayKey ?? undefined}
           today={today}
           figureLabel={
             payLine.schedule.kind === 'once'
