@@ -1,0 +1,20 @@
+# Time for an update (#1671): what someone on a build older than the version gate sees, with Update Waybi to get the
+# new one from Google Play. The gate goes back off when the flow ends, pass or fail, so later flows open as usual.
+appId: dev.moondreams.waybi
+onFlowComplete:
+  - runScript:
+      file: lib/gate.js
+      env:
+        GATE: 'off'
+---
+- runFlow: lib/start.yaml
+- runScript:
+    file: lib/gate.js
+    env:
+      GATE: 'on'
+- extendedWaitUntil:
+    visible: Time for an update
+    timeout: 20000
+- assertVisible: Update Waybi
+- assertVisible: '.*get it from Google Play.*'
+- takeScreenshot: 01-time-for-an-update

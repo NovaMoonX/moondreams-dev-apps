@@ -32,6 +32,11 @@ export const WHATS_NEW: WhatsNewRelease[] = [
           "Your pin stays on top of everyone else's, and you're at the bottom of the people list. Tap yourself to go to your spot.",
       },
       {
+        emoji: '⬆️',
+        title: 'Update in one tap',
+        description: 'When Waybi needs an update, Update Waybi opens Google Play or TestFlight so you can get it.',
+      },
+      {
         emoji: '🌙',
         title: 'Better in dark mode',
         description: "Waybi's drawings look right in dark mode now, so each owl and each road is easy to see.",
