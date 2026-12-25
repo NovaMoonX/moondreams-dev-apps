@@ -30,6 +30,17 @@ crash_log() {
   echo "::endgroup::"
 }
 maestro test smoke.yaml --format junit --output "../../$OUT/report.xml" --test-output-dir "../../$OUT" > "../../$OUT/maestro.log" 2>&1 || status=$?
+# PROBE: right after the smoke flow, before any other flow, the probe's lines, every keyboard-check step, and the screen.
+echo "::group::Probe: the app's probe lines right after smoke"
+adb logcat -d | grep -E "SheetProbe|ActivityTaskManager: START.*waybi|topTransitionProgress|topAttached|Packager" || true
+echo "::endgroup::"
+echo "::group::Probe: smoke steps"
+grep -nE "keyboard|open-form|form-last|A sheet|A form sheet|screen-save|Keyboard check|FAILED|WARNED|second-tap" "../../$OUT/maestro.log" | head -n 400 || true
+echo "::endgroup::"
+echo "::group::Probe: screen right after smoke"
+adb shell uiautomator dump /sdcard/probe.xml >/dev/null 2>&1; adb shell cat /sdcard/probe.xml | grep -oE '(text|content-desc)="[^"]+"' | head -n 40
+echo "::endgroup::"
+exit 1
 # Delete account end to end, cold start included (#1660), on its own phone account and in its own run, after the smoke
 # flow so the shared test person is untouched.
 mkdir -p "../../$OUT/delete-account"
