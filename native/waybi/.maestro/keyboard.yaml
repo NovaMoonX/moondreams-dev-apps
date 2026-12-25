@@ -82,6 +82,28 @@ appId: dev.moondreams.waybi
 - extendedWaitUntil:
     notVisible: A sheet
     timeout: 10000
+# PROBE: does the keyboard come back after the sheet closes? Pictures over the next few seconds, nothing touched.
+- takeScreenshot: probe-after-close-0s
+- extendedWaitUntil:
+    visible: PROBE NEVER SHOWN
+    timeout: 1000
+    optional: true
+- takeScreenshot: probe-after-close-1s
+- extendedWaitUntil:
+    visible: PROBE NEVER SHOWN
+    timeout: 1000
+    optional: true
+- takeScreenshot: probe-after-close-2s
+- extendedWaitUntil:
+    visible: PROBE NEVER SHOWN
+    timeout: 1000
+    optional: true
+- takeScreenshot: probe-after-close-3s
+- extendedWaitUntil:
+    visible: PROBE NEVER SHOWN
+    timeout: 2000
+    optional: true
+- takeScreenshot: probe-after-close-5s
 
 # A FormSheet: the last field and the Send button both stay above the keyboard.
 - scrollUntilVisible:

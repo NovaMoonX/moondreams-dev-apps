@@ -1,7 +1,7 @@
 import { Button, FormSheet, Input, Screen, Sheet } from '@moondreams/native-ui';
 import { Redirect } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Text, View } from 'react-native';
+import { Keyboard, Text, View } from 'react-native';
 
 // A development screen (waybi://dev/keyboard) for the shared components' keyboard handling: a field at the bottom
 // of a Screen, one in a Sheet and two in a FormSheet. The Maestro flow .maestro/keyboard.yaml types into each, and
@@ -13,8 +13,18 @@ export default function KeyboardCheck() {
   // PROBE (throwaway): when this screen mounts and unmounts.
   useEffect(() => {
     console.log(`SheetProbe ${Date.now() % 100000} keyboard screen mounted`);
-    return () => console.log(`SheetProbe ${Date.now() % 100000} keyboard screen unmounted`);
+    const shown = Keyboard.addListener('keyboardDidShow', () => console.log(`SheetProbe ${Date.now() % 100000} KEYBOARD SHOWN`));
+    const hidden = Keyboard.addListener('keyboardDidHide', () => console.log(`SheetProbe ${Date.now() % 100000} KEYBOARD HIDDEN`));
+    return () => {
+      shown.remove();
+      hidden.remove();
+      console.log(`SheetProbe ${Date.now() % 100000} keyboard screen unmounted`);
+    };
   }, []);
+  const focusLog = (id: string) => ({
+    onFocus: () => console.log(`SheetProbe ${Date.now() % 100000} FOCUS ${id}`),
+    onBlur: () => console.log(`SheetProbe ${Date.now() % 100000} BLUR ${id}`),
+  });
   if (!__DEV__) return <Redirect href='/' />;
 
   return (
@@ -26,10 +36,10 @@ export default function KeyboardCheck() {
           Filler so the last field starts below the fold and the screen has to scroll it into view.
         </Text>
       ))}
-      <Input testID='screen-field' label='A field at the bottom' placeholder='A field at the bottom' />
+      <Input testID='screen-field' {...focusLog('screen-field')} label='A field at the bottom' placeholder='A field at the bottom' />
 
       <Sheet isOpen={sheetOpen} onClose={() => setSheetOpen(false)} title='A sheet' description='Its field stays above the keyboard.'>
-        <Input testID='sheet-field' label='Name for this place' placeholder='Name for this place' />
+        <Input testID='sheet-field' {...focusLog('sheet-field')} label='Name for this place' placeholder='Name for this place' />
       </Sheet>
       <FormSheet
         isOpen={formOpen}
@@ -38,8 +48,8 @@ export default function KeyboardCheck() {
         submit={<Button testID='form-submit' size='full' onPress={() => setFormOpen(false)}>Send</Button>}
       >
         <View className='gap-4'>
-          <Input testID='form-first' label='First field' placeholder='First field' />
-          <Input testID='form-last' label='Last field' placeholder='Last field' />
+          <Input testID='form-first' {...focusLog('form-first')} label='First field' placeholder='First field' />
+          <Input testID='form-last' {...focusLog('form-last')} label='Last field' placeholder='Last field' />
         </View>
       </FormSheet>
     </Screen>
