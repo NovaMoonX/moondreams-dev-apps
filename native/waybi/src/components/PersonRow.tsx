@@ -1,6 +1,6 @@
 import { cn } from '@moondreams/native-ui';
 import { BatteryLow, Clock, InfoIcon, MapIcon } from 'lucide-react-native';
-import { type ReactNode, useState } from 'react';
+import type { ReactNode } from 'react';
 import { Image, Pressable, Text, View } from 'react-native';
 import { useCSSVariable } from 'uniwind';
 
@@ -71,9 +71,6 @@ function LastSeenBadge() {
 export function PersonAvatar({ uid, name, freshness, slowed = false, onMap = false, photo = null }: AvatarProps) {
   const initial = (name?.trim()[0] ?? '?').toUpperCase();
   const onBreak = freshness === 'break';
-  // On the map: the photo that has loaded, so the pin grows a pixel and Android pictures it again (src/map/PinPhoto.tsx).
-  const [loadedUri, setLoadedUri] = useState<string | null>(null);
-  const photoLoaded = photo !== null && loadedUri === photoUri(photo);
   const avatar = (
     <View
       className={cn(
@@ -93,7 +90,6 @@ export function PersonAvatar({ uid, name, freshness, slowed = false, onMap = fal
           initial={initial}
           initialClass={cn('font-sans-extrabold text-base', onBreak ? 'text-muted-foreground' : 'text-avatar-foreground')}
           imageClass={onBreak ? 'opacity-50' : undefined}
-          onLoaded={setLoadedUri}
         />
       ) : photo ? (
         // A break keeps the photo but fades it, so "Taking a break" still reads at a glance.
@@ -119,9 +115,7 @@ export function PersonAvatar({ uid, name, freshness, slowed = false, onMap = fal
       </View>
     );
   }
-  const ringed = mapRing(freshness, avatar);
-  // The one pixel is the size change that makes Android picture the pin again with the photo in it.
-  const pin = photoLoaded ? <View className='pr-px'>{ringed}</View> : ringed;
+  const pin = mapRing(freshness, avatar);
   if (!slowed && freshness !== 'lastKnown') return pin;
   return (
     <View>

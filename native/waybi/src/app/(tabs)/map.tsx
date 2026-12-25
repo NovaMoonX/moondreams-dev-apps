@@ -8,6 +8,7 @@ import {
   type MapRef,
   type StyleSpecification,
   ViewAnnotation,
+  type ViewAnnotationRef,
 } from '@maplibre/maplibre-react-native';
 import { Button, cn, Screen, Sheet, useToast } from '@moondreams/native-ui';
 import { router, useFocusEffect, useIsFocused, useNavigation } from 'expo-router';
@@ -55,6 +56,7 @@ import { isMoving, type WhereAccess, whereLine } from '@/map/whereLine';
 import { useReceivedLog } from '@/tracking/useReceivedLog';
 import { Pip } from '@/art/WaybiArt';
 import { MyPin } from '@/map/MyPin';
+import { PinRefreshProvider } from '@/map/pinRefresh';
 import { PlacesOnMap } from '@/places/PlacesOnMap';
 import { usePlaces } from '@/places/usePlaces';
 
@@ -614,6 +616,7 @@ export default function MapHome() {
   const ink = String(useCSSVariable('--color-foreground') ?? '');
 
   const camera = useRef<CameraRef>(null);
+  const myAnnotation = useRef<ViewAnnotationRef | null>(null);
   const mapStarted = useMapCanStart(uid);
   const sheet = useRef<BottomSheet>(null);
   const [sheetIndex, setSheetIndex] = useState(1);
@@ -823,8 +826,10 @@ export default function MapHome() {
               );
             })}
             {mySpot ? (
-              <ViewAnnotation key={`me${pinsKey}`} id='me' lngLat={[mySpot.lon, mySpot.lat]}>
-                <MyPin uid={user?.uid ?? ''} name={user ? memberName(user) : null} photo={myPhoto} />
+              <ViewAnnotation ref={myAnnotation} key={`me${pinsKey}`} id='me' lngLat={[mySpot.lon, mySpot.lat]}>
+                <PinRefreshProvider annotation={myAnnotation}>
+                  <MyPin uid={user?.uid ?? ''} name={user ? memberName(user) : null} photo={myPhoto} />
+                </PinRefreshProvider>
               </ViewAnnotation>
             ) : null}
           </Map>
