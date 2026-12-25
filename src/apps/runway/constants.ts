@@ -8208,18 +8208,12 @@ export const RECAP_WORDS = {
   billsPaid: (names: string, count: number) =>
     `${names} ${count === 1 ? 'was' : 'were'} paid`,
   andOthers: (biggest: string, count: number) => `${biggest} and ${count} more`,
-  planChange: {
-    added: (name: string) => `Added ${name}`,
-    removed: (name: string) => `${name} was removed`,
-    paused: (name: string) => `${name} was paused`,
-    resumed: (name: string) => `${name} started again`,
-    resized: (name: string, amount: string | null, isMore: boolean) =>
-      `${name} went ${isMore ? 'up' : 'down'}${amount ? ` ${amount}` : ''}`,
-    setAside: (name: string, amount: string | null) =>
-      `${amount ?? 'Money'} set aside for ${name}`,
-    takenBack: (name: string, amount: string | null) =>
-      `${amount ?? 'Money'} back from ${name}`,
-  },
+  setAside: (name: string, amount: string | null) =>
+    `${amount ?? 'Money'} set aside for ${name}`,
+  takenBack: (name: string, amount: string | null) =>
+    `${amount ?? 'Money'} back from ${name}`,
+  wentOver: (name: string) => `${name} went over`,
+  payCorrected: (day: string) => `Your ${day} pay was corrected`,
   sinceYesterday: 'Since yesterday',
   start: 'Start the day',
   turnOff: 'Turn off morning recaps',

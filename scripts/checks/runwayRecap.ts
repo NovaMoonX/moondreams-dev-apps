@@ -8,8 +8,13 @@ import {
   toRecapCards,
   toRecapDay,
 } from '../../src/apps/runway/recap/buildRecap.ts';
-import { toRecapPlanChanges } from '../../src/apps/runway/recap/planChanges.ts';
-import type { OpenChange, OpenVersion } from '../../src/apps/runway/types.ts';
+import { toRecapMovements } from '../../src/apps/runway/recap/movements.ts';
+import type {
+  OpenDay,
+  OpenMove,
+  OpenRecord,
+  OpenVersion,
+} from '../../src/apps/runway/types.ts';
 import type { HomeCard } from '../../src/apps/runway/utils/homeCards.ts';
 import type {
   Recap,
@@ -61,8 +66,7 @@ const INPUT: RecapInput = {
   figures: { ...BEFORE, nextPay: PAY },
   snapshots: [YESTERDAY],
   purchases: [],
-  planChanges: [],
-  pays: [],
+  movements: [],
   level: 'track',
   behind: [],
   maxNeeds: 4,
@@ -146,8 +150,7 @@ const spent = {
   purchases: [
     {
       id: 'Safeway',
-      envelopeIds: [],
-      isPay: false,
+      lines: [{ envelopeId: null, cents: 6000 }],
       name: 'Safeway',
       cents: 6000,
       createdAt: NOW - 1000,
@@ -156,8 +159,7 @@ const spent = {
     },
     {
       id: 'Cafe',
-      envelopeIds: [],
-      isPay: false,
+      lines: [{ envelopeId: null, cents: 2400 }],
       name: 'Cafe',
       cents: 2400,
       createdAt: NOW - 500,
@@ -166,8 +168,7 @@ const spent = {
     },
     {
       id: 'Old',
-      envelopeIds: [],
-      isPay: false,
+      lines: [{ envelopeId: null, cents: 9900 }],
       name: 'Old',
       cents: 9900,
       createdAt: NOW - 3 * DAY,
@@ -221,8 +222,7 @@ const income = recap({
   purchases: [
     {
       id: 'Payer',
-      envelopeIds: [],
-      isPay: false,
+      lines: [{ envelopeId: null, cents: -20000 }],
       name: 'Payer',
       cents: -20000,
       createdAt: NOW - 1000,
@@ -252,7 +252,8 @@ const weeks: RecapSnapshot = { ...YESTERDAY, on: utc(12, 1) };
 const back = recap({ ...spent, snapshots: [weeks] });
 assert.equal(flat(back.since ?? ''), 'Since Dec 1st');
 // After a long gap no reason is given, so the purchases keep their own line.
-assert.equal(back.changed.length, 1);
+assert.equal(says(back.changed)[0], 'Free to Spend went down');
+assert.equal(back.changed.length, 2);
 // With nothing changed there is nothing for the day to head.
 assert.equal(recap({ snapshots: [weeks] }).since, null);
 assert.equal(recap().since, null);
@@ -409,8 +410,7 @@ const linked = recap({
   purchases: [
     {
       id: 'Old store',
-      envelopeIds: [],
-      isPay: false,
+      lines: [{ envelopeId: null, cents: 5000 }],
       name: 'Old store',
       cents: 5000,
       createdAt: NOW - 1000,
@@ -471,106 +471,192 @@ assert.deepEqual(healthy.needsYou, []);
 assert.equal(healthy.quiet, quiet.quiet);
 
 // Why Free to Spend moved: said when the app knows, silent when it doesn't, never the tile's figure.
-const up = { ...BEFORE, freeCents: BEFORE.freeCents! + 5471 };
-assert.deepEqual(recap({ figures: up }).changed, []);
-const version = (
+const moveBy = (cents: number) => ({
+  ...BEFORE,
+  freeCents: BEFORE.freeCents! + cents,
+});
+const versionOf = (itemId: string, name: string, createdAt: number) =>
+  ({
+    id: `${itemId}${createdAt}`,
+    itemId,
+    createdAt,
+    payload: { name },
+  }) as unknown as OpenVersion;
+// Renamed since: the latest name is the one said.
+const versions = [
+  versionOf('rent', 'Rent', 1),
+  versionOf('rent', 'Home', 2),
+  versionOf('trip', 'Trip', 1),
+  versionOf('gym', 'Gym', 1),
+  versionOf('web', 'Web', 1),
+];
+const transfer = (
   id: string,
-  changeId: string,
-  createdAt: number,
-  payload: Record<string, unknown>,
+  fromId: string | null,
+  toId: string | null,
+  cents: number,
+  reversesMoveId: string | null = null,
 ) =>
   ({
     id,
-    itemId: 'rent',
-    kind: 'bill',
-    createdAt,
-    effectiveFrom: utc(11, 1),
-    effectiveUntil: null,
-    changeId,
-    payload,
-  }) as unknown as OpenVersion;
-const entry = (id: string, createdAt: number) =>
+    kind: 'transfer',
+    refId: null,
+    reversesMoveId,
+    createdAt: NOW - 1000,
+    payload: { fromId, toId, cents, isOutside: false },
+  }) as unknown as OpenMove;
+const billPaid = (refId: string, amountCents: number, fromFreeCents: number) =>
   ({
-    id,
-    kind: 'planChange',
-    createdAt,
-    effectiveFrom: utc(11, 1),
-    itemIds: ['rent'],
-    summary: id,
-    note: null,
-    move: null,
-    isUnreadable: false,
-  }) as OpenChange;
-const rent = (name: string, highCents: number) => ({
-  name,
-  emoji: null,
-  priority: 'must',
-  amount: { lowCents: highCents, highCents },
-});
-// A rename beside a real change: only the change that moved money is a cause.
-const read = toRecapPlanChanges(
-  [entry('resize', NOW - 2000), entry('rename', NOW - 1000)],
-  [
-    version('v1', 'first', NOW - 5 * DAY, rent('Rent', 100000)),
-    version('v2', 'resize', NOW - 2000, rent('Rent', 96000)),
-    version('v3', 'rename', NOW - 1000, rent('Home rent', 96000)),
-  ],
-  [{ id: 'rent' }],
-  utc(12, 22),
-);
-assert.equal(read.length, 1);
-const changedPlan = recap({ figures: up, planChanges: read });
-assert.deepEqual(says(changedPlan.changed), [
-  'Free to Spend went up | Rent went down $40.00',
-]);
-assert.deepEqual(changedPlan.changed[0].action, { door: 'history' });
-const moved = (name: string, cents: number) => ({
-  createdAt: NOW - 1000,
-  effect: 'resized' as const,
-  name,
-  isUp: true,
-  cents: -cents,
-});
-assert.deepEqual(
+    id: `paid-${refId}`,
+    kind: 'billPaid',
+    refId,
+    reversesMoveId: null,
+    createdAt: NOW - 1000,
+    payload: { amountCents, fromFreeCents },
+  }) as unknown as OpenMove;
+const why = (
+  delta: number,
+  moves: OpenMove[],
+  extra: Partial<RecapInput> = {},
+) =>
   says(
     recap({
-      figures: up,
-      planChanges: [moved('Gym', 500), moved('Rent', 4000), moved('Web', 900)],
+      figures: moveBy(delta),
+      movements: toRecapMovements(moves, [], [], versions),
+      ...extra,
     }).changed,
-  ),
-  ['Free to Spend went up | Rent went down $40.00 and 2 more'],
+  )[0];
+const DOWN = 'Free to Spend went down';
+const UP = 'Free to Spend went up';
+// A payment that was fully set aside took nothing from Free to Spend.
+assert.equal(why(-5000, [billPaid('rent', 125000, 0)]), DOWN);
+// A plan edit moves no money, however it reads.
+assert.deepEqual(toRecapMovements([], [], [], versions), []);
+assert.equal(why(5000, []), UP);
+// $500 set aside and taken back nets to nothing, so it can't stand for another $12.
+const roundTrip = [
+  transfer('a', null, 'trip', 50000),
+  transfer('b', 'trip', null, 50000),
+];
+assert.equal(why(-1200, roundTrip), DOWN);
+assert.equal(
+  why(-1200, [
+    transfer('a', null, 'trip', 50000),
+    transfer('c', null, 'trip', 50000, 'a'),
+  ]),
+  DOWN,
 );
-assert.deepEqual(
-  recap({
-    figures: up,
-    planChanges: Array.from({ length: 56 }, (_, n) =>
-      moved(`Item ${n}`, n + 1),
-    ),
-  }).changed,
-  [],
+// A $5 refund doesn't explain $900.
+assert.equal(
+  why(90000, [], {
+    purchases: [
+      {
+        id: 'Shop',
+        lines: [{ envelopeId: null, cents: -500 }],
+        name: 'Shop',
+        cents: -500,
+        createdAt: NOW - 1000,
+        on: utc(12, 22),
+        holderId: null,
+      },
+    ],
+  }),
+  UP,
 );
-assert.deepEqual(
-  recap({
-    figures: up,
-    snapshots: [{ ...YESTERDAY, on: utc(12, 18) }],
-    planChanges: [moved('Rent', 4000)],
-  }).changed,
-  [],
+// Exact: one, then two that add up, then a cent off.
+assert.equal(
+  why(-4000, [billPaid('rent', 125000, 4000)]),
+  `${DOWN} | Home was paid`,
 );
+const two = [billPaid('rent', 125000, 4000), transfer('d', null, 'gym', 500)];
+assert.equal(why(-4500, two), `${DOWN} | Home was paid and 1 more`);
+assert.equal(why(-4501, two), DOWN);
+assert.equal(
+  why(3000, [transfer('e', 'trip', null, 3000)]),
+  `${UP} | Money back from Trip`,
+);
+assert.equal(
+  why(-3000, [
+    transfer('f', null, 'trip', 1000),
+    transfer('g', null, 'trip', 2000),
+  ]),
+  `${DOWN} | Money set aside for Trip`,
+);
+// More than three reasons are not said.
+assert.equal(
+  why(-4000, [
+    transfer('1', null, 'rent', 1000),
+    transfer('2', null, 'trip', 1000),
+    transfer('3', null, 'gym', 1000),
+    transfer('4', null, 'web', 1000),
+  ]),
+  DOWN,
+);
+// An envelope pushed over takes only what it didn't hold.
+assert.equal(
+  why(-1200, [], {
+    figures: {
+      ...moveBy(-1200),
+      envelopes: [{ id: 'e2', name: 'Dining out', cents: -1200 }],
+    },
+    purchases: [
+      {
+        id: 'Cafe',
+        lines: [{ envelopeId: 'e2', cents: 1700 }],
+        name: 'Cafe',
+        cents: 1700,
+        createdAt: NOW - 1000,
+        on: utc(12, 22),
+        holderId: null,
+      },
+    ],
+  }),
+  `${DOWN} | Dining out went over`,
+);
+// A pay counts for the part that stayed free, and a correction for what it changed.
+const day = {
+  id: 'd1',
+  payLineId: 'p',
+  expectedOn: utc(12, 21),
+} as unknown as OpenDay;
+const record = (
+  id: string,
+  kind: 'confirmed' | 'correction',
+  createdAt: number,
+  arrivedCents: number,
+) =>
+  ({
+    id,
+    dayId: 'd1',
+    kind,
+    createdAt,
+    ...(kind === 'correction' ? { supersedesId: 'r1' } : {}),
+    payload: { arrivedCents, lines: [{ cents: 150000, repaysFree: false }] },
+  }) as unknown as OpenRecord;
+const confirmed = record('r1', 'confirmed', NOW - 1000, 180000);
 const paydayIn = recap({
-  figures: up,
-  pays: [{ dayKey: 'p_1', on: utc(12, 21), confirmedAt: NOW - 1000 }],
+  figures: moveBy(30000),
+  movements: toRecapMovements([], [confirmed], [day], versions),
 });
-assert.deepEqual(says(paydayIn.changed), [
-  'Free to Spend went up | Your Dec 21st pay came in',
-]);
-assert.deepEqual(paydayIn.changed[0].action, { door: 'day', dayKey: 'p_1' });
-const bothWays = recap({
-  figures: up,
-  pays: [{ dayKey: 'p_1', on: utc(12, 21), confirmedAt: NOW - 1000 }],
-  planChanges: [moved('Rent', 4000)],
-});
-assert.deepEqual(bothWays.changed[0].action, { door: 'history' });
+assert.deepEqual(says(paydayIn.changed), [`${UP} | Your Dec 21st pay came in`]);
+assert.equal(paydayIn.changed[0].action?.door, 'day');
+assert.equal(
+  says(
+    recap({
+      figures: moveBy(1000),
+      movements: toRecapMovements(
+        [],
+        [
+          record('r1', 'confirmed', NOW - 5 * DAY, 180000),
+          record('r2', 'correction', NOW - 1000, 181000),
+        ],
+        [day],
+        versions,
+      ),
+    }).changed,
+  )[0],
+  `${UP} | Your Dec 21st pay was corrected`,
+);
 // The one account holds everything, so its own line would only repeat the tile.
 assert.deepEqual(
   recap({
