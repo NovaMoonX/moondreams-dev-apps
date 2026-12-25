@@ -33,7 +33,7 @@ import {
 import { getPayShortCents } from '@apps/runway/utils/paydaySteps';
 import { getOldestLate } from '@apps/runway/utils/billFill';
 import {
-  selectComingDays,
+  selectPayDays,
   selectEffectiveSplit,
   selectHistorySplitsByDay,
   selectSplitsByDay,
@@ -112,8 +112,8 @@ function DayRow({
   );
   const items = useAppSelector((state) => state.runway.items);
   const billFacts = useBillFillFacts(todayAsUtcDate(), null);
-  const comingDays = useAppSelector((state) =>
-    selectComingDays(state, todayAsUtcDate()),
+  const payDays = useAppSelector((state) =>
+    selectPayDays(state, todayAsUtcDate()),
   );
   const splits = useAppSelector(selectSplitsByDay);
   const olderSplits = useAppSelector(selectHistorySplitsByDay);
@@ -152,7 +152,7 @@ function DayRow({
       shortCents: getPayShortCents(
         { payOn: day.on, lines: record.lines },
         billIds,
-        comingDays,
+        payDays,
         billFacts,
       ),
     });

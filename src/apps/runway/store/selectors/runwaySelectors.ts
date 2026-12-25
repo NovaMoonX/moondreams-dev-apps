@@ -338,6 +338,14 @@ export const selectListedDays = createSelector(
   getListedDays,
 );
 
+export const selectPayDays = createSelector(
+  [
+    selectComingDays,
+    (state: RootState, today: DateOnly) => selectListedDays(state, today),
+  ],
+  (coming, { confirmed }) => [...coming, ...confirmed],
+);
+
 const toConfirmedListed = (
   versions: readonly OpenVersion[],
   today: DateOnly,

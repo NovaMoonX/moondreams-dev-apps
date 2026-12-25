@@ -371,6 +371,44 @@ assert.deepEqual(
   both.map(({ shortCents, dueOn }) => [shortCents, dueOn]),
   [[20_000, day(5)]],
 );
+// A pay whose following payday has come says its own record, never what Rent is short today.
+const paydays = [-42, -28, -14, 0, 14].map((offset) => ({ on: day(offset) }));
+assert.deepEqual(
+  [-42, -28, -14].map((offset) =>
+    getPayShortCents(
+      {
+        payOn: day(offset),
+        lines: [
+          {
+            itemId: 'rent',
+            tier: 'must',
+            shortBy: offset === -28 ? 10_000 : 0,
+          },
+        ],
+      },
+      new Set(['rent']),
+      paydays,
+      {
+        isReady: true,
+        today: day(0),
+        billCover: { payments: [] },
+        lookahead: null,
+        payments: {
+          rent: [
+            missedBill(day(5), {
+              payOn: day(5),
+              totalCents: 25_000,
+              fundedCents: 0,
+            }),
+          ],
+        },
+        freeToSpendCents: 0,
+        sinceByBill: {},
+      },
+    ),
+  ),
+  [0, 10_000, 0],
+);
 // A row says its own payment's cover, never the bill's total.
 const coveredGaps = (late: BillPayment['paid'], offsets: number[]) =>
   getPayGaps(

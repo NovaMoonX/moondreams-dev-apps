@@ -343,9 +343,18 @@ type ShortLine = Pick<RecordLine, 'tier' | 'itemId' | 'shortBy'>;
 export function getPayGaps<Line extends ShortLine>(
   pays: readonly { payOn: DateOnly; lines: readonly Line[] }[],
   billIds: ReadonlySet<string>,
-  comingDays: readonly { on: DateOnly }[],
+  payDays: readonly { on: DateOnly }[],
   facts: BillFillFacts,
 ) {
+  const getNextOn = (payOn: DateOnly) =>
+    payDays.reduce<DateOnly | undefined>(
+      (next, { on }) =>
+        on > payOn && (next === undefined || on < next) ? on : next,
+      undefined,
+    );
+  // Once its following payday has come, today's payments are another pay's to answer for.
+  const isClosed = (payOn: DateOnly) =>
+    (getNextOn(payOn) ?? Infinity) <= facts.today;
   // Its late payments, then the ones this pay is the last before, or the next it only saves toward.
   const getPayments = (billId: string, payOn: DateOnly) => {
     const unpaid = (facts.payments[billId] ?? []).filter(
@@ -353,7 +362,7 @@ export function getPayGaps<Line extends ShortLine>(
         payment.paid === null &&
         payment.dueOn >= (facts.sinceByBill[billId] ?? 0),
     );
-    const nextOn = comingDays.find((coming) => coming.on > payOn)?.on;
+    const nextOn = getNextOn(payOn);
     const ahead = unpaid.filter(
       (payment) => payment.dueOn >= facts.today && payment.payOn >= payOn,
     );
@@ -380,20 +389,24 @@ export function getPayGaps<Line extends ShortLine>(
         lines.findIndex((other) => other.line.itemId === line.itemId) === index,
     )
     .map(({ line }) => {
-      if (!billIds.has(line.itemId))
-        return {
-          line,
-          coveredCents: 0,
-          shortCents: line.shortBy,
-          dueOn: null,
-          covers: [],
-        };
+      const ofItem = lines.filter((other) => other.line.itemId === line.itemId);
+      const open = ofItem.filter((other) => !isClosed(other.payOn));
+      const asRecorded = (shortCents: Cents) => ({
+        line,
+        coveredCents: 0,
+        shortCents,
+        dueOn: null,
+        covers: [],
+      });
+      if (!billIds.has(line.itemId)) return asRecorded(line.shortBy);
+      if (open.length === 0)
+        return asRecorded(
+          ofItem.reduce((sum, other) => sum + other.line.shortBy, 0),
+        );
       // Each walked pay short on this bill may be the last before a different payment.
       const payments = [
         ...new Set(
-          lines
-            .filter((other) => other.line.itemId === line.itemId)
-            .flatMap((other) => getPayments(line.itemId, other.payOn)),
+          open.flatMap((other) => getPayments(line.itemId, other.payOn)),
         ),
       ];
       const covers = payments.flatMap((payment) => {
@@ -423,10 +436,10 @@ export function getPayGaps<Line extends ShortLine>(
 export const getPayShortCents = (
   pay: { payOn: DateOnly; lines: readonly ShortLine[] },
   billIds: ReadonlySet<string>,
-  comingDays: readonly { on: DateOnly }[],
+  payDays: readonly { on: DateOnly }[],
   facts: BillFillFacts,
 ) =>
-  getPayGaps([pay], billIds, comingDays, facts).reduce(
+  getPayGaps([pay], billIds, payDays, facts).reduce(
     (sum, gap) => sum + gap.shortCents,
     0,
   );
