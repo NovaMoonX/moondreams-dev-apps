@@ -15,7 +15,8 @@ no() { echo "Phone checks run: $*"; echo "reused=false" >> "$out"; exit 0; }
 here="$(cd "$(dirname "$0")/../../.." && pwd)"
 wf="$here/.github/workflows/mobile-qa.yml"
 
-compare=$(gh api "repos/$REPO/compare/$BEFORE...$AFTER" 2>/dev/null) || no "couldn't compare $BEFORE with $AFTER."
+if [ -n "${COMPARE_JSON:-}" ]; then compare=$(cat "$COMPARE_JSON") # the test (ciReuseGreenTest.sh)
+else compare=$(gh api "repos/$REPO/compare/$BEFORE...$AFTER" 2>/dev/null) || no "couldn't compare $BEFORE with $AFTER."; fi
 status=$(jq -r .status <<< "$compare")
 [ "$status" = ahead ] || no "the new commit doesn't only add to the last checked one ($status)."
 count=$(jq '.files | length' <<< "$compare")
@@ -39,10 +40,13 @@ touches_app() {
   done
   return 1
 }
+# Both names of a renamed file count: a file moved out of an app folder changes the app as much as one moved in.
 while IFS= read -r file; do
+  [ -n "$file" ] || continue
   touches_app "$file" && no "$file changed, and the phone checks depend on it."
-done < <(jq -r '.files[].filename' <<< "$compare")
+done < <(jq -r '.files[] | .filename, (.previous_filename // empty)' <<< "$compare")
 
+[ -z "${COMPARE_JSON:-}" ] || { echo "would-check-last-run"; echo "reused=maybe" >> "$out"; exit 0; }
 runs=$(gh api "repos/$REPO/actions/runs?head_sha=$BEFORE&event=pull_request&per_page=30" 2>/dev/null) || no "couldn't read the last commit's runs."
 run=$(jq -r '[.workflow_runs[] | select(.name == "Mobile phone checks" and .status == "completed")] | sort_by(.run_started_at) | last | .id // empty' <<< "$runs")
 [ -n "$run" ] || no "the last commit has no finished phone checks."

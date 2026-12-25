@@ -70,6 +70,17 @@ jobs:
       # changes, a force-push, a label that asks for more (all-screens, live-closed), or a last run that wasn't green.
       # Other app sessions merge to main often, and each merge restarted 40 to 70 minutes of checks on every Waybi PR
       # (Dec 24). Proposed in this PR with an item for the owner, since it lets a result stand without a new run.
+      - uses: actions/checkout@v4
+        if: github.event_name == 'pull_request' && steps.filter.outputs.app == 'true'
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            .github/workflows
+            native/waybi/scripts
+      # Seconds: the rule on made-up comparisons (a renamed file counts by both names).
+      - name: Check the reuse rule
+        if: github.event_name == 'pull_request' && steps.filter.outputs.app == 'true'
+        run: bash native/waybi/scripts/ciReuseGreenTest.sh
       - name: Reuse the last green phone checks when main's new commits don't touch the app
         id: reuse
         if: github.event_name == 'pull_request' && github.event.action == 'synchronize' && steps.filter.outputs.app == 'true' && !contains(github.event.pull_request.labels.*.name, 'all-screens') && !contains(github.event.pull_request.labels.*.name, 'live-closed')
