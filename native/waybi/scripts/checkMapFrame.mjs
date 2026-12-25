@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 
 import { pinKey } from '../src/map/pinKey.ts';
-import { cameraFrame, FRAME_START, framePadding, nextFrameStep, SINGLE_SPOT_ZOOM } from '../src/map/frame.ts';
+import { cameraFrame, cardFitsOnMap, FRAME_START, framePadding, nextFrameStep, SINGLE_SPOT_ZOOM } from '../src/map/frame.ts';
 
 const AREA = 800;
 const SHEET_MIDDLE = AREA * 0.52;
@@ -27,6 +27,18 @@ function framedAt(moments) {
 }
 
 const cases = [
+  ["with What's new up, pins are framed clear of the card and the row above it", () => {
+    // OnePlus 12 at larger text, and the folded Fold 8: the map's height, the top controls and the card there.
+    for (const [area, top, card] of [[637, 87, 72], [621, 72, 66]]) {
+      const bottomCovered = area * 0.52 + RIDE + card + 6;
+      assert.ok(cardFitsOnMap({ areaHeight: area, topCovered: top, bottomCovered }), `no room for the card on ${area}`);
+      const frame = framePadding({ areaHeight: area, topCovered: top, bottomCovered, withCard: true });
+      const lowestPin = area - frame.bottom + 18;
+      assert.ok(lowestPin <= area - bottomCovered , `a pin reaches ${lowestPin}, the row starts at ${area - bottomCovered}`);
+    }
+  }],
+  ['a screen too short for the card on the map keeps it in the list', () =>
+    assert.equal(cardFitsOnMap({ areaHeight: 480, topCovered: 84, bottomCovered: 480 * 0.52 + RIDE + 72 }), false)],
   ['the box holds every spot, own spot included, not only the first', () => {
     const frame = cameraFrame([sam, chris, morgan], padding);
     assert.equal(frame.kind, 'fit');

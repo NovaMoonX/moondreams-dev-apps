@@ -9,6 +9,7 @@ export type WhatsNewRelease = {
   version: string;
   date: string;
   showModal: boolean;
+  whoSeesYou?: string;
   entries: { emoji: string; title: string; description: string }[];
 };
 
