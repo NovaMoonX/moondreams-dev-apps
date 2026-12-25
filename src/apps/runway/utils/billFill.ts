@@ -556,30 +556,28 @@ export const isFundable = (
     (!isPassedOver(payment, list) &&
       payment.dueOn >= addUtcDays(today, -CLOSING_SETTLE_DAYS)));
 
-const draftedByLookahead = new WeakMap<
-  NonNullable<BillFillFacts['lookahead']>['steps'],
+const plannedBySteps = new WeakMap<
+  Lookahead['steps'],
   Map<string, Record<string, Cents>>
 >();
 
-// Each step's lines are totalled once per look-ahead: every payment of every bill asks.
-const getDrafted = (
-  steps: NonNullable<BillFillFacts['lookahead']>['steps'],
-  billId: string,
-) => {
-  const byBill = draftedByLookahead.get(steps) ?? new Map();
-  draftedByLookahead.set(steps, byBill);
-  const found = byBill.get(billId);
-  if (found) return found;
-  const totals = Object.fromEntries(
-    steps.map((step) => [
-      step.dayKey,
-      step.lines
-        .filter((line) => line.itemId === billId)
-        .reduce((sum, line) => sum + line.cents, 0),
-    ]),
-  );
-  byBill.set(billId, totals);
-  return totals;
+/** What each coming pay plans for one bill, worked out once for every row and card that asks. */
+const getPlannedByDay = (steps: Lookahead['steps'], billId: string) => {
+  const byBill =
+    plannedBySteps.get(steps) ?? new Map<string, Record<string, Cents>>();
+  plannedBySteps.set(steps, byBill);
+  const planned =
+    byBill.get(billId) ??
+    Object.fromEntries(
+      steps.map((step) => [
+        step.dayKey,
+        step.lines
+          .filter((line) => line.itemId === billId)
+          .reduce((sum, line) => sum + line.cents, 0),
+      ]),
+    );
+  byBill.set(billId, planned);
+  return planned;
 };
 
 /** One bill's payment filled from what the plan knows now, the figures every row and sheet about it reads. */
@@ -594,7 +592,9 @@ export const getPaymentFill = (
     standing.payment,
     standing.cover,
     facts.today,
-    facts.lookahead === null ? null : getDrafted(facts.lookahead.steps, billId),
+    facts.lookahead === null
+      ? null
+      : getPlannedByDay(facts.lookahead.steps, billId),
   );
 };
 

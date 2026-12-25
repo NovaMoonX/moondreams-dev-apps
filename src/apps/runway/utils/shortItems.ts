@@ -4,10 +4,7 @@ import {
   groupShortsByItem,
   type BillShort,
 } from '@apps/runway/utils/homeCards';
-import {
-  dropBillPayShorts,
-  getHomeHorizonShort,
-} from '@apps/runway/utils/lookaheadText';
+import { dropBillPayShorts } from '@apps/runway/utils/lookaheadText';
 
 export interface ShortRow {
   itemId: string;
@@ -21,15 +18,13 @@ export interface ShortRow {
 }
 
 interface ShortItemsInput {
-  today: DateOnly;
   lookahead: Lookahead | null;
   /** From `useBillShorts`, so a bill's figure here is the one Home and Bills say. */
   billShorts: readonly BillShort[];
 }
 
-/** Everything Home's cards call short, one row per item, soonest source first; empty until the plan has been walked. */
+/** Everything short, one row per item (a Horizon cost however far off, unlike Home's cards), soonest source first; empty until the plan has been walked. */
 export function selectShortItems({
-  today,
   lookahead,
   billShorts,
 }: ShortItemsInput): ShortRow[] {
@@ -52,17 +47,15 @@ export function selectShortItems({
     isHorizon: false,
     source: 'bill',
   }));
-  const fromHorizon = getHomeHorizonShort(lookahead, today).map(
-    (short): ShortRow => ({
-      itemId: short.itemId,
-      name: short.name,
-      shortCents: short.shortCents,
-      on: short.dueOn,
-      isHorizon: true,
-      source: 'horizon',
-      ...(short.kind === 'fronted' && { fronted: short }),
-    }),
-  );
+  const fromHorizon = lookahead.horizonShort.map((short): ShortRow => ({
+    itemId: short.itemId,
+    name: short.name,
+    shortCents: short.shortCents,
+    on: short.dueOn,
+    isHorizon: true,
+    source: 'horizon',
+    ...(short.kind === 'fronted' && { fronted: short }),
+  }));
   const rows = [...fromPays, ...fromBills, ...fromHorizon];
   return rows
     .filter(

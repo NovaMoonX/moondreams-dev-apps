@@ -9,6 +9,7 @@ import { addUtcMonths } from '../../src/apps/runway/engine/dates.ts';
 import { getLastGoalDate } from '../../src/apps/runway/engine/goalTimeline.ts';
 import { shouldNudgeHorizon } from '../../src/apps/runway/engine/horizonGoal.ts';
 import {
+  getAmountToReach,
   getMonthlyPaceCents,
   getPace,
 } from '../../src/apps/runway/engine/pace.ts';
@@ -160,5 +161,45 @@ assert.deepEqual(
   );
   console.log(label, 'pays', pays, 'needed per pay', needed);
 });
+
+// $350 of $600 saved, every other pay: two of the four pays through the date are funded.
+const fortnights = [3, 17, 31, 45].map((offset) => ({
+  dayKey: `pay_${offset}`,
+  on: today + offset * 86_400_000,
+}));
+const everyOther: FundingRule = {
+  amount: { kind: 'exact', cents: 15_000 },
+  cadence: { kind: 'everyNth', n: 2, anchorDayKey: 'pay_3' },
+};
+const cushion = {
+  targetCents: 60_000,
+  targetDate: today + 40 * 86_400_000,
+  heldCents: 35_000,
+  funding: everyOther,
+};
+assert.equal(
+  getAmountToReach(cushion, everyOther, fortnights),
+  null,
+  'the set amount already gets there by the date, counting what is saved',
+);
+assert.equal(
+  getAmountToReach(
+    cushion,
+    { ...everyOther, amount: { kind: 'exact', cents: 10_000 } },
+    fortnights,
+  ),
+  12_500,
+  'half of what is left on each of the two funded days, not on every pay',
+);
+assert.equal(getAmountToReach(cushion, null, fortnights), 12_500);
+assert.equal(
+  getAmountToReach(
+    { ...cushion, targetDate: today + 86_400_000 },
+    null,
+    fortnights,
+  ),
+  null,
+  'no amount gets there before the first funded day',
+);
 
 console.log('runway far dates: ok');

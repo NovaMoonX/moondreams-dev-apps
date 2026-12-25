@@ -160,10 +160,13 @@ function MoneyChart({ today, lookahead }: MoneyChartProps) {
           <TrendLineChart
             isSoft
             isSecondaryAhead
-            // The short-screen height leaves the lowest point's callout nowhere clear of today's dot.
             className={
-              hasLowest ? 'h-32' : 'h-32 [@media(max-height:600px)]:h-24'
+              hasLowest
+                ? 'h-44 [@media(max-height:600px)]:h-40'
+                : 'h-36 [@media(max-height:600px)]:h-28'
             }
+            // The words sit above the plot: a callout row for the lowest point over a row for Today.
+            labelStripPx={ahead.length === 0 ? undefined : hasLowest ? 58 : 20}
             data={data}
             seriesLabel={MONEY_CHART_WORDS.all}
             secondaryLabel={

@@ -18542,7 +18542,7 @@ console.log('runway engine: ok');
   );
   assert.deepEqual(
     describeEnvelopeMonthly(calendarFunding(60_000, 'yearly'), 0),
-    { figure: '$50.00', payment: '$600 yearly' },
+    { figure: '$50', payment: '$600 yearly' },
     'G11: a yearly envelope leads with its month and names the amount',
   );
   assert.equal(

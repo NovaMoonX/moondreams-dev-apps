@@ -9,21 +9,20 @@ import DeleteItemScreen from '@apps/runway/screens/plan/DeleteItemScreen';
 const ORDER = [
   'name',
   'amount',
+  'max',
+  'priority',
+  'keptIn',
+  'group',
   'often',
   'cadence',
   'pay',
-  'priority',
   'extras',
-  'max',
-  'refill',
-  'group',
 ];
 const LABELS = {
   amount: EDIT_PAGE_WORDS.eachPay,
   priority: EDIT_PAGE_WORDS.priority,
   group: EDIT_PAGE_WORDS.whatFor,
 };
-const KEPT_IN_AFTER = 'max';
 
 interface EnvelopeEditScreenProps {
   editing: NonNullable<ComponentProps<typeof EnvelopeForm>['editing']>;
@@ -69,10 +68,8 @@ function EnvelopeEditScreen({
         ) : (
           <EditPage
             {...parts}
-            itemId={editing.itemId}
             order={ORDER}
             labels={LABELS}
-            keptInAfter={KEPT_IN_AFTER}
             isPicking={view === 'emoji'}
             onPicking={(isPicking) => setView(isPicking ? 'emoji' : 'fields')}
             onDelete={deleting && (() => setView('delete'))}

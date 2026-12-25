@@ -34,15 +34,13 @@ import { store, useAppSelector } from '@/store';
 import { UNDO_WINDOW_MS } from '@/lib/undo';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
-import { formatCents, formatCentsShort } from '@/utils/moneyUtils';
+import { formatCents } from '@/utils/moneyUtils';
 import { ActionTitle } from '@apps/runway/components/ActionSection';
 import EffectPreview from '@apps/runway/components/EffectPreview';
 import ItemMark from '@apps/runway/components/ItemMark';
-import { MaskedText } from '@apps/runway/components/MaskedText';
 import NeedsALookRow from '@apps/runway/components/NeedsALookRow';
 import PriorityMark from '@apps/runway/components/PriorityMark';
 import {
-  BILL_WORDS,
   PRIORITIES,
   PRIORITIES_WORDS,
   PRIORITY_LABELS,
@@ -77,8 +75,6 @@ import {
   selectHorizonVersionId,
 } from '@apps/runway/store/selectors/runwaySelectors';
 import type { OpenVersion, Priority } from '@apps/runway/types';
-import { describeBillRepeat } from '@apps/runway/utils/billText';
-import { describeFundingShort } from '@apps/runway/utils/fundingText';
 import { isAnythingLate } from '@apps/runway/utils/lookaheadText';
 import {
   describeReorder,
@@ -160,9 +156,6 @@ function PrioritiesScreen({ onClose }: PrioritiesScreenProps) {
   const today = todayAsUtcDate(useNow(60_000));
   const {
     isLoaded,
-    bills,
-    envelopes,
-    goals,
     comingDays,
     lookahead,
     shortDay,
@@ -181,7 +174,7 @@ function PrioritiesScreen({ onClose }: PrioritiesScreenProps) {
   const { addToast } = useToast();
   const isSavingRef = useRef(false);
   const confirmShownAtRef = useRef(0);
-  const cutRef = useRef<HTMLParagraphElement | null>(null);
+  const cutRef = useRef<HTMLSpanElement | null>(null);
   const hasScrolledRef = useRef(false);
 
   const shortOn = shortDay?.on ?? null;
@@ -566,35 +559,6 @@ function PrioritiesScreen({ onClose }: PrioritiesScreenProps) {
     },
   );
 
-  /** What a row is set to get, or a bill's amount; an event has no one figure. */
-  const getGets = (rowId: string) => {
-    const itemId = rows.get(rowId)?.itemId ?? rowId;
-    const bill = bills.find(({ item }) => item.id === itemId)?.version.payload;
-    if (bill) {
-      const { amount, timing } = bill;
-      const figure =
-        amount.lowCents === amount.highCents
-          ? formatCentsShort(amount.highCents)
-          : `${formatCentsShort(amount.lowCents)}–${formatCentsShort(amount.highCents)}`;
-      return timing.schedule.kind === 'once'
-        ? `${figure} ${BILL_WORDS.once}`
-        : `${figure} · ${describeBillRepeat(timing.schedule)}`;
-    }
-    const funded = [...envelopes, ...goals].find(
-      ({ item }) => item.id === itemId,
-    )?.version.payload;
-    if (!funded) return null;
-    const parts = getPartRows(itemId, funded);
-    const part = parts.find((entry) => entry.rowId === rowId);
-    if (parts.length === 0) return describeFundingShort(funded.funding);
-    return describeFundingShort({
-      ...funded.funding,
-      amount: part
-        ? { kind: 'exact', cents: part.cents }
-        : funded.funding.amount,
-    });
-  };
-
   const renderRow = ({ id }: { id: string }) => {
     const item = itemById.get(id);
     const isCut =
@@ -602,6 +566,9 @@ function PrioritiesScreen({ onClose }: PrioritiesScreenProps) {
     const fixedLabel = item?.isRest
       ? PRIORITIES_WORDS.restLastLabel
       : PRIORITIES_WORDS.dueFirstLabel;
+    const tier =
+      PRIORITIES.find((key) => live[key].includes(id)) ?? item?.tier ?? '';
+    const name = nameOf(id).replace(new RegExp(` · ${tier}$`), '');
     return (
       <div
         className={join(
@@ -609,38 +576,33 @@ function PrioritiesScreen({ onClose }: PrioritiesScreenProps) {
           item && !isMovable(item) && !isSearching && 'pl-9',
         )}
       >
-        {isCut ? (
-          <p
-            ref={cutRef}
-            data-cut
-            className='flex scroll-mt-24 flex-wrap items-center gap-x-1.5 py-1 text-[13px] text-(--runway-warning-ink)'
-          >
-            <TriangleAlert
-              className='h-3.5 w-3.5 shrink-0'
-              aria-hidden='true'
-            />
-            {PRIORITIES_WORDS.cutLine(formatDateOrdinalUTC(shortOn))}
-            <SensitiveValue>
-              {PRIORITIES_WORDS.shortWord(formatCents(shortCents))}
-            </SensitiveValue>
-          </p>
-        ) : null}
         <div
           className={join(
             'border-border flex min-h-11 items-center gap-2 rounded-xl border px-3 py-2',
             flashedIds.includes(id) ? 'bg-accent' : 'bg-(--color-card)',
           )}
         >
-          <ItemMark itemId={rows.get(id)?.itemId ?? id} name={nameOf(id)} />
+          <ItemMark itemId={rows.get(id)?.itemId ?? id} name={name} />
           <span className='min-w-0 flex-1'>
             <span className='block text-sm font-medium break-words'>
-              {nameOf(id)}
+              {name}
             </span>
-            {getGets(id) !== null && (
-              <span className='text-muted-foreground block text-xs'>
-                <MaskedText>{getGets(id) as string}</MaskedText>
+            {isCut ? (
+              <span
+                ref={cutRef}
+                data-cut
+                className='flex scroll-mt-24 flex-wrap items-center gap-x-1.5 pt-1 text-[13px] text-(--runway-warning-ink)'
+              >
+                <TriangleAlert
+                  className='h-3.5 w-3.5 shrink-0'
+                  aria-hidden='true'
+                />
+                {PRIORITIES_WORDS.cutLine(formatDateOrdinalUTC(shortOn))}
+                <SensitiveValue>
+                  {PRIORITIES_WORDS.shortWord(formatCents(shortCents))}
+                </SensitiveValue>
               </span>
-            )}
+            ) : null}
           </span>
           {item && !isMovable(item) && (
             <span className='text-muted-foreground flex shrink-0 items-center gap-1 text-xs'>
@@ -693,8 +655,6 @@ function PrioritiesScreen({ onClose }: PrioritiesScreenProps) {
           handleLabel={PRIORITIES_WORDS.handle}
           handleSide='start'
           isPlain
-          // The grip stays beside its card, never beside the warning line drawn above it.
-          className='[&_[data-reorder-row]:has([data-cut])>[data-reorder-handle]]:mb-1.5 [&_[data-reorder-row]:has([data-cut])>[data-reorder-handle]]:self-end'
         />
         {isSearching && groups.length === 0 && (
           <p className='text-muted-foreground text-sm'>

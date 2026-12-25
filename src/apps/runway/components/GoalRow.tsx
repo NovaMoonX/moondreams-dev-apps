@@ -1,8 +1,10 @@
 import { useValuesHidden } from '@/hooks/useValuesHidden';
+import { useIncomeDaysPerMonth } from '@apps/runway/hooks/useGroupFigures';
+import { describeEnvelopeMonthly } from '@apps/runway/utils/billText';
 import { useState } from 'react';
 
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
-import { formatCents, formatCentsShort } from '@/utils/moneyUtils';
+import { formatCentsShort } from '@/utils/moneyUtils';
 import ItemRow, { type ItemRowReorder } from '@apps/runway/components/ItemRow';
 import GoalAccountNote from '@apps/runway/components/GoalAccountNote';
 import ItemSheet from '@apps/runway/components/ItemSheet';
@@ -14,10 +16,12 @@ import {
   PRIORITY_DIAL_WORDS,
   PRIORITY_LABELS,
   HOLDS_PROMPT_WORDS,
+  GOAL_SAVED_WORD,
+  SHORT_WORDS,
 } from '@apps/runway/constants';
 import { isSavingFor, type Pace } from '@apps/runway/engine/pace';
 import type { GoalSealed, Priority } from '@apps/runway/types';
-import { getExtras } from '@apps/runway/engine/parts';
+import { getExtras, withExtras } from '@apps/runway/engine/parts';
 import { useItemEmoji } from '@apps/runway/hooks/useItemEmoji';
 import { describeFundingShort } from '@apps/runway/utils/fundingText';
 import KeptInMark from '@apps/runway/components/KeptInMark';
@@ -54,6 +58,8 @@ interface GoalRowProps {
   select?: { checked: boolean; onChange: (checked: boolean) => void };
   /** Press and hold (right-click on a computer): starts picking several with this one ticked. */
   onHold?: () => void;
+  /** By priority's row: one line (short, or what is saved) and what it gets a month. */
+  isGlance?: boolean;
 }
 
 /** The pace in a few words: "Reaches Oct 29th", "$40 short by Nov 25th". */
@@ -91,7 +97,9 @@ function GoalRow({
   onHold,
   hasKeptInMark = false,
   short = null,
+  isGlance = false,
 }: GoalRowProps) {
+  const getIncomeDays = useIncomeDaysPerMonth(today);
   const isMarked = useIsKeptInAsked(goalId) && hasKeptInMark;
   const [isOpen, setIsOpen] = useState(false);
   const emoji = useItemEmoji(goal.emoji, goal.groupId);
@@ -115,6 +123,22 @@ function GoalRow({
         : ` ${PRIORITY_DIAL_WORDS.paceSuffix[paceDial]}`
     }`;
   const funding = describeFundingShort(goal.funding, getExtras(goal), 'goal');
+  const counted = withExtras(goal);
+  const each =
+    counted.amount.kind === 'exact' && isSavingFor(goal)
+      ? (describeEnvelopeMonthly(counted, getIncomeDays(goal.funding))
+          ?.figure ?? formatCentsShort(counted.amount.cents))
+      : null;
+  const getGlanceLine = () => {
+    if (short)
+      return SHORT_WORDS.rowShort(
+        formatCentsShort(short.shortCents),
+        formatDateOrdinalUTC(short.on),
+      );
+    if (startsLine !== null || pace.isComplete || isBehindLine) return paceLine;
+    return isPart ? funding : progress;
+  };
+  const isGlanceFigure = isGlance && !isPart && each !== null;
 
   return (
     <>
@@ -122,15 +146,25 @@ function GoalRow({
         name={goal.name}
         nameMark={isMarked && <KeptInMark />}
         emoji={emoji}
-        detail={isPart ? funding : paceLine}
-        isDetailWarning={isBehindLine && !short}
+        detail={isGlance ? getGlanceLine() : isPart ? funding : paceLine}
+        isDetailWarning={
+          isGlance ? isBehindLine || short !== null : isBehindLine && !short
+        }
         isDetailInked
         figure={
-          isPart && goal.funding.amount.kind === 'exact'
-            ? formatCentsShort(goal.funding.amount.cents)
-            : formatCentsShort(savedCents)
+          isGlanceFigure
+            ? each
+            : isPart && goal.funding.amount.kind === 'exact'
+              ? formatCentsShort(goal.funding.amount.cents)
+              : formatCentsShort(savedCents)
         }
-        figureWord={isPart ? null : `of ${formatCentsShort(goal.targetCents)}`}
+        figureWord={
+          isPart || isGlanceFigure
+            ? null
+            : isGlance
+              ? GOAL_SAVED_WORD
+              : `of ${formatCentsShort(goal.targetCents)}`
+        }
         ariaLabel={`${goal.name}, ${progress} saved. ${paceLine}. ${isMarked ? `${HOLDS_PROMPT_WORDS.unchosenMark}. ` : ''}Open`}
         onOpen={reorder ? undefined : () => setIsOpen(true)}
         reorder={reorder}
@@ -143,7 +177,7 @@ function GoalRow({
             : undefined
         }
         onLongPress={reorder ? undefined : onHold}
-        footnote={short ? <ShortNote short={short} /> : undefined}
+        footnote={short && !isGlance ? <ShortNote short={short} /> : undefined}
       />
       {(isOpen || request !== null) && (
         <ItemSheet
@@ -153,7 +187,7 @@ function GoalRow({
           presetEventId={request?.eventId ?? undefined}
           today={today}
           figureLabel='Saved'
-          figure={formatCents(savedCents)}
+          figure={formatCentsShort(savedCents)}
           figureSuffix={`of ${formatCentsShort(goal.targetCents)}`}
           factPriority={goal.priority}
           fact={

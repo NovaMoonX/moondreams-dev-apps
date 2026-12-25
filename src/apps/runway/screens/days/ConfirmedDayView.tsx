@@ -69,8 +69,9 @@ interface ConfirmedDayViewProps {
 function ConfirmedDayView({ day, onWalk }: ConfirmedDayViewProps) {
   const { today, days, allDays, nextPayOn } = usePayDays(day.dayKey);
   const lookahead = useDeferredLookahead(today, true);
-  const dueNow = useDueNow(days, lookahead, today);
   const { isLivedOn, isHolder } = getDueNowPlace(day.dayKey, allDays);
+  // Only the pay being lived on asks for what is due now.
+  const dueNow = useDueNow(days, isLivedOn ? lookahead : null, today);
   const carded = isLivedOn ? dueNow.carded : [];
   const hasPaidToday =
     dueNow.paidToday.bills.length + dueNow.paidToday.costs.length > 0;

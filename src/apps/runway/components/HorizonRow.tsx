@@ -1,6 +1,5 @@
 import { useState } from 'react';
 
-import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { useAppSelector } from '@/store';
 import { formatDateOrdinalUTC, formatNearDayUTC } from '@/utils/formatUtils';
 import { formatCentsShort } from '@/utils/moneyUtils';
@@ -14,7 +13,6 @@ import {
   BILL_WORDS,
   HORIZON_END_WORDS,
   HORIZON_WORDS,
-  NEEDS_LOOK_WORDS,
   SHORT_WORDS,
 } from '@apps/runway/constants';
 import { useShortItems } from '@apps/runway/hooks/useShortItems';
@@ -43,6 +41,7 @@ interface HorizonRowProps {
   onOpenItem?: (itemId: string) => void;
   /** Beside rows that lead with a month's amount, a word under the figure says it is what's set aside. */
   hasFigureWord?: boolean;
+  isGlance?: boolean;
 }
 
 /** An event in the plan: its badge, name, a shortfall or the next cost due, and what is left of the money put toward it; it opens the event's sheet. */
@@ -56,9 +55,9 @@ function HorizonRow({
   isFaded = false,
   onOpenItem,
   hasFigureWord = false,
+  isGlance = false,
 }: HorizonRowProps) {
   const [isOpen, setIsOpen] = useState(false);
-  const { isHidden } = useValuesHidden();
   const balances = useAppSelector(selectBalances);
   const paid = useAppSelector(selectCostPaid)[itemId];
   const goalCover =
@@ -99,32 +98,22 @@ function HorizonRow({
         : HORIZON_END_WORDS.doneOn(on);
     }
     if (short) {
-      return isHidden
-        ? NEEDS_LOOK_WORDS.title
-        : SHORT_WORDS.rowShort(
-            formatCentsShort(short.shortCents),
-            formatDateOrdinalUTC(short.on),
-          );
+      return SHORT_WORDS.rowShort(
+        formatCentsShort(short.shortCents),
+        formatDateOrdinalUTC(short.on),
+      );
     }
     if (shortfall) {
-      return isHidden
-        ? HORIZON_WORDS.needsAShortLook
-        : HORIZON_WORDS.shortTitle(
-            formatCentsShort(shortfall.shortCents),
-            formatDateOrdinalUTC(shortfall.dueOn),
-            shortfall.totalShortCents > shortfall.shortCents
-              ? formatCentsShort(
-                  shortfall.totalShortCents - shortfall.shortCents,
-                )
-              : null,
-          );
+      return SHORT_WORDS.rowShort(
+        formatCentsShort(shortfall.shortCents),
+        formatDateOrdinalUTC(shortfall.dueOn),
+      );
     }
-    return next
-      ? HORIZON_WORDS.due(
-          next.name,
-          formatNearDayUTC(next.dueOn, today, formatDateOrdinalUTC),
-        )
-      : HORIZON_WORDS.nothingDue;
+    if (!next) return HORIZON_WORDS.nothingDue;
+    const on = formatNearDayUTC(next.dueOn, today, formatDateOrdinalUTC);
+    return isGlance
+      ? HORIZON_WORDS.dueOnly(on)
+      : HORIZON_WORDS.due(next.name, on);
   };
   const detail = getDetail();
   // Beside rows that lead with a month's amount, an event of one-time costs reads as a one-time bill does.
@@ -148,9 +137,9 @@ function HorizonRow({
         emoji={horizon.emoji}
         detail={detail}
         isDetailWarning={
-          (short !== undefined || shortfall !== null) && !isHidden && !isFaded
+          !isDone && (short !== undefined || shortfall !== null) && !isFaded
         }
-        isDetailInked={short !== undefined}
+        isDetailInked
         figure={isChangesOnly ? null : left}
         figureWord={
           isDone

@@ -400,6 +400,7 @@ export const HORIZON_WORDS = {
   costLineDetail: (item: string, tail: string) => `${item}\u00A0· ${tail}`,
   costFallback: 'Cost',
   due: (name: string, date: string) => `${name}\u00A0·\u00A0due\u00A0${date}`,
+  dueOnly: (date: string) => `Due ${date}`,
   totalCost: 'Total cost',
   costCount: (count: number) => `${count} costs`,
   costsCaption: 'Costs',
@@ -1658,6 +1659,7 @@ export const DRAFT_WORDS = {
   of: 'of',
   notFunded: 'Not fully funded',
   dayLeft: 'Left from this day',
+  partNeedsFix: 'Something here needs a fix',
   nothingLeft: 'Nothing left after the envelopes',
   tieCreatedAt:
     'Same priority and order as another envelope, so the one added first goes first',
@@ -1760,6 +1762,10 @@ export const PAYDAY_WORDS = {
       ? `Free to Spend covers ${name}`
       : `Free to Spend covers ${name}, ${amount}`,
   stillShort: (names: readonly string[]) => `Still short: ${names.join(', ')}`,
+  rowCovers: (amount: string | null) =>
+    amount === null
+      ? 'Free\u00a0to\u00a0Spend covers it'
+      : `Free\u00a0to\u00a0Spend covers ${amount}`,
   notHereYet: 'Not here yet',
   payday: 'Payday',
   paidToday: (due: string) => `Paid today · due ${due}`,
@@ -1816,7 +1822,6 @@ export const PAYDAY_WORDS = {
   afterNextPay: 'After your next pay',
   cards: 'Card payments',
   outside: 'Not covered yet',
-  notes: (count: number) => (count === 1 ? '1 note' : `${count} notes`),
   sinceLast: 'Since your last pay',
   sinceLastSub: 'What you’ve spent, on Spend',
   more: 'More for this pay',
@@ -4407,7 +4412,7 @@ export const FORM_FLOW_WORDS = {
   noDate: 'No date',
   goalEachTitle: 'How much goes in each time?',
   suggestion: (amount: string, date: string) =>
-    `${amount} each income day reaches it by ${date}.`,
+    `${amount} a pay reaches it by ${date}.`,
   sourceTitle: 'Where does it come from?',
   source: 'From',
   takeHomeTitle: 'How much do you take home?',
@@ -4620,6 +4625,7 @@ export const BILL_FILL_WORDS = {
 } as const;
 
 export const GOAL_DATE_WORDS = {
+  reaches: (date: string) => `Reaches it ${date}`,
   none: (funding: string) =>
     `No date. ${funding.charAt(0).toUpperCase()}${funding.slice(1)} goes in.`,
   noneIdle: 'No date, and nothing goes in yet.',
@@ -4627,6 +4633,8 @@ export const GOAL_DATE_WORDS = {
 };
 
 export const EDIT_PAGE_WORDS = {
+  done: 'Done',
+  howOften: 'How often',
   title: (name: string) => `Edit ${name}`,
   change: 'Change',
   changeEmoji: 'Change the emoji',
@@ -4635,7 +4643,6 @@ export const EDIT_PAGE_WORDS = {
   limitOn: (name: string) =>
     `Once ${name} holds this much, its share stays in Free to Spend until you spend some.`,
   limitOff: 'It keeps filling every pay.',
-  savedAtOnce: 'Saved as soon as you pick.',
   hidden: 'Hidden',
   save: 'Save changes',
   eachPay: 'Each pay',
@@ -4684,6 +4691,11 @@ export const DELETE_WORDS = {
 };
 
 export const ITEM_SHEET_R2_WORDS = {
+  editAll: {
+    bill: 'Edit name, due date and more',
+    envelope: 'Edit name, emoji, limit and more',
+    goal: 'Edit target, date and more',
+  } as Partial<Record<string, string>>,
   moreDetails: 'More details',
   showToChange: 'Show amounts to change it',
   change: 'Change',
@@ -5033,7 +5045,6 @@ export const DAYS_WORDS = {
   readOnlyHelp: (boundary: string) =>
     `To fix a balance, correct a pay from ${boundary} on.`,
   nextAllSet: 'All set',
-  usual: 'Same as usual',
   changed: 'Changed for this pay',
   oneTime: 'One-time money',
   skippedWas: (amount: string) => `Skipped · was ${amount}`,
@@ -5066,10 +5077,12 @@ export const BY_PRIORITY_WORDS = {
 
 export const SHORT_WORDS = {
   tabAria: (label: string) => `${label}, something is short`,
-  rowShort: (amount: string, date: string) => `${amount} short · ${date}`,
+  // The joiner keeps "short" outside what hiding amounts masks.
+  rowShort: (amount: string, date: string) => `${amount} \u2060short · ${date}`,
+  count: (count: number) => `${count} short`,
   why: 'Why these count as short',
-  whyRule: (days: number) =>
-    `Envelopes and goals a coming pay gives less than they need, bills and Horizon costs that won’t be whole by their due day, and Horizon costs decided later that run out within ${days} days.`,
+  whyRule:
+    'Envelopes and goals a coming pay gives less than they need, and bills and Horizon costs that won’t be whole by their due day.',
   whyNone: 'Nothing is short.',
   whySource: {
     pay: 'A coming pay gives less than it needs',
@@ -8398,3 +8411,5 @@ export const CHANGE_GIVES_WORDS = {
   debugTitle: 'Behind the scenes',
   debugMessage: (count: number) => `${count} changed pays.`,
 } as const;
+
+export const GOAL_SAVED_WORD = 'saved';

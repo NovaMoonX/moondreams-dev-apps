@@ -10,7 +10,6 @@ import { Button, Input } from '@moondreamsdev/dreamer-ui/components';
 
 import AmountField from '@/components/AmountField';
 import DraftRestoredNotice from '@/components/DraftRestoredNotice';
-import FormScreen from '@/components/FormScreen';
 import FormSheet from '@/components/FormSheet';
 import SuggestionChips from '@/components/SuggestionChips';
 import ValuesEyeButton from '@/components/ValuesEyeButton';
@@ -40,14 +39,15 @@ import {
   selectAccounts,
   selectAllHorizonItems,
   selectResolvedPlan,
+  selectHeldByItem,
 } from '@apps/runway/store/selectors/runwaySelectors';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { fromDateInputValue, toDateInputValue } from '@/utils/dateInputUtils';
 import {
   centsToInputValue,
-  formatCents,
   parseMoneyToCents,
+  formatCentsShort,
 } from '@/utils/moneyUtils';
 import PriorityMark from '@apps/runway/components/PriorityMark';
 import {
@@ -100,7 +100,7 @@ import {
 } from '@apps/runway/forms/withStartOver';
 import EmojiField from '@/components/EmojiField';
 import { recordHolding } from '@apps/runway/store/actions/moveActions';
-import { getPeriodIndex } from '@apps/runway/engine/calendar';
+import { getAmountToReach, getPace } from '@apps/runway/engine/pace';
 import { extendComingDays } from '@apps/runway/engine/comingDays';
 import { getLastGoalDate } from '@apps/runway/engine/goalTimeline';
 import { getNextTierRank } from '@apps/runway/engine/priorities';
@@ -112,6 +112,8 @@ import type {
   FormSubpage,
   RenderFormPage,
 } from '@apps/runway/forms/edit/EditPageParts';
+import { EditShell } from '@apps/runway/forms/edit/EditPageParts';
+import { useKeptInDraft } from '@apps/runway/forms/edit/useKeptInDraft';
 import ChangeSection from '@apps/runway/components/ChangeSection';
 import { ChangeFlowContext } from '@apps/runway/forms/changeFlowContext';
 import { useChangeFlow } from '@apps/runway/forms/useChangeFlow';
@@ -393,7 +395,7 @@ function GoalFormBody({
   const [error, setError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const getLiveEmoji = useLiveEmojiResolver();
-  const Shell = page ? FormScreen : FormSheet;
+  const Shell = page ? EditShell : FormSheet;
   const set = (patch: Partial<GoalFormData>) =>
     setFormData((current) => ({ ...current, ...patch }));
 
@@ -424,6 +426,7 @@ function GoalFormBody({
       today,
     ) ?? getExtrasBlocker(formData, getPriority(formData));
   const currentCents = parseMoneyToCents(formData.current) ?? 0;
+  const heldByItem = useAppSelector(selectHeldByItem);
 
   const lastDate = getLastGoalDate(today);
   const date =
@@ -431,7 +434,6 @@ function GoalFormBody({
   const isDateAnswered =
     formData.date === null ||
     (date !== null && date >= today && date <= lastDate);
-  const leftCents = Math.max(0, (targetCents ?? 0) - currentCents);
   // Building decades of income days is slow, so it waits for the date to change.
   const paceDays = useMemo(
     () =>
@@ -440,33 +442,43 @@ function GoalFormBody({
         : extendComingDays(comingDays, planItems, planVersions, today, [date]),
     [comingDays, planItems, planVersions, today, date, isDateAnswered],
   );
+  const paceHeldCents = heldByItem[editing?.itemId ?? ''] ?? currentCents;
+  const getFunding = (data: FundingFormData) =>
+    buildFundingRule(data, {
+      comingDays,
+      saved: editing?.payload.funding,
+      today,
+    });
   const getSuggestion = (data: FundingFormData) => {
-    if (date === null || !isDateAnswered || leftCents === 0) return null;
+    if (date === null || !isDateAnswered || targetCents === null) return null;
     if (data.often === 'none') return null;
-    if (data.often === 'paycheck') {
-      const count = paceDays.filter(
-        (day) => day.on >= today && day.on <= date,
-      ).length;
-      return data.mode === 'exact' && count > 0
-        ? {
-            cents: Math.ceil(leftCents / count),
-            text: FORM_FLOW_WORDS.suggestion,
-          }
-        : null;
-    }
-    const count =
-      getPeriodIndex(data.often, date) - getPeriodIndex(data.often, today) + 1;
-    return {
-      cents: Math.ceil(leftCents / count),
-      text: (amount: string, by: string) =>
-        `${amount} ${CALENDAR_PERIOD_UNITS[data.often as keyof typeof CALENDAR_PERIOD_UNITS]} reaches it by ${by}.`,
-    };
+    if (data.often === 'paycheck' && data.mode !== 'exact') return null;
+    const shape = getFunding({ ...data, mode: 'exact', amount: '0.01' });
+    if (shape === null) return null;
+    const cents = getAmountToReach(
+      {
+        targetCents,
+        targetDate: date,
+        heldCents: paceHeldCents,
+        funding: shape,
+      },
+      getFunding(data),
+      paceDays.filter((day) => day.on >= today),
+    );
+    if (cents === null) return null;
+    const { often } = data;
+    const text =
+      often === 'paycheck'
+        ? FORM_FLOW_WORDS.suggestion
+        : (amount: string, by: string) =>
+            `${amount} ${CALENDAR_PERIOD_UNITS[often]} reaches it by ${by}.`;
+    return { cents, text };
   };
   const getAmountHint = (data: FundingFormData) => {
     const suggestion = getSuggestion(data);
     if (suggestion === null || date === null) return null;
     const text = suggestion.text(
-      formatCents(suggestion.cents),
+      formatCentsShort(suggestion.cents),
       formatDateOrdinalUTC(date),
     );
     const filled = centsToInputValue(suggestion.cents);
@@ -480,12 +492,39 @@ function GoalFormBody({
       </AvailableAmountChip>
     );
   };
+  const getUnderAmount = () => {
+    const funding = getFunding(formData);
+    if (
+      funding === null ||
+      targetCents === null ||
+      targetCents <= paceHeldCents
+    )
+      return null;
+    const { reachedOn } = getPace(
+      {
+        targetCents,
+        targetDate: date,
+        heldCents: paceHeldCents,
+        funding,
+      },
+      paceDays.filter((day) => day.on >= today),
+    );
+    const hint = getAmountHint(formData);
+    const chip = typeof hint === 'string' ? null : hint;
+    if (!reachedOn && !chip) return null;
+    return (
+      <>
+        {reachedOn && (
+          <p className='text-muted-foreground text-sm'>
+            {GOAL_DATE_WORDS.reaches(formatDateOrdinalUTC(reachedOn.on))}
+          </p>
+        )}
+        {chip}
+      </>
+    );
+  };
   const getNoDateLine = () => {
-    const funding = buildFundingRule(formData, {
-      comingDays,
-      saved: editing?.payload.funding,
-      today,
-    });
+    const funding = getFunding(formData);
     return funding === null || funding.cadence.kind === 'none'
       ? GOAL_DATE_WORDS.noneIdle
       : GOAL_DATE_WORDS.none(describeFundingShort(funding, [], 'goal'));
@@ -544,7 +583,9 @@ function GoalFormBody({
       title: FORM_FLOW_WORDS.targetTitle,
       summaryLabel: FORM_FLOW_WORDS.target,
       summaryValue:
-        targetCents !== null && targetCents > 0 ? formatCents(targetCents) : '',
+        targetCents !== null && targetCents > 0
+          ? formatCentsShort(targetCents)
+          : '',
       isAnswered: targetCents !== null && targetCents > 0,
       blocker:
         formData.target.trim() === ''
@@ -566,7 +607,7 @@ function GoalFormBody({
             id: 'current',
             title: HOW_OFTEN_WORDS.currentTitle,
             summaryLabel: HOW_OFTEN_WORDS.current,
-            summaryValue: formatCents(currentCents),
+            summaryValue: formatCentsShort(currentCents),
             isAnswered:
               formData.current.trim() === '' ||
               parseMoneyToCents(formData.current) !== null,
@@ -852,6 +893,7 @@ function GoalFormBody({
           currentCents,
         )
       : null;
+  const keptIn = useKeptInDraft(editing?.itemId ?? '', formData.name.trim());
   const flow = useChangeFlow({
     itemId: editing?.itemId ?? '',
     kind: 'goal',
@@ -863,7 +905,10 @@ function GoalFormBody({
     presetEventId,
     planAhead,
     newGroup: resolveGroup(formData).newGroup,
-    onDone: onClose,
+    onDone: () => {
+      void keptIn.save();
+      onClose();
+    },
     initialNote: kept.restored?.note,
     initialFrom: kept.restored?.from,
   });
@@ -871,8 +916,9 @@ function GoalFormBody({
   const isChangeDirty =
     flow.note.trim() !== '' ||
     JSON.stringify(flow.from) !== JSON.stringify(flow.initialFrom);
-  const isDirty =
+  const isFormDirty =
     JSON.stringify(formData) !== JSON.stringify(startData) || isChangeDirty;
+  const isDirty = isFormDirty || (!!page && keptIn.isDirty);
   const keptValue = useMemo(
     () => ({ formData, note: flow.note, from: flow.from }),
     [formData, flow.note, flow.from],
@@ -902,7 +948,8 @@ function GoalFormBody({
   const isAsking = !page && !questions.hasReviewed;
   const changeSection =
     editing && questions.hasReviewed ? <ChangeSection isIdleShown /> : null;
-  const shownBlocker = editing ? editBlocker : blocker;
+  const isKeptInOnly = !!page && !isFormDirty && keptIn.isDirty;
+  const shownBlocker = isKeptInOnly ? null : editing ? editBlocker : blocker;
 
   const handleSubmit = async () => {
     const goal = buildGoal(formData);
@@ -1026,7 +1073,7 @@ function GoalFormBody({
             )}
             {page ? (
               page({
-                changes: isDirty && !subpage ? changeSection : null,
+                changes: isFormDirty && !subpage ? changeSection : null,
                 steps: questions.steps,
                 name: formData.name.trim() || title,
                 emoji: formData.emoji,
@@ -1035,7 +1082,17 @@ function GoalFormBody({
                   formData.group.choice || null,
                 ),
                 onEmoji: (emoji) => set({ emoji }),
-                isDirty,
+                isDirty: isFormDirty,
+                onName: (name) => set({ name }),
+                priority: {
+                  value: getPriority(formData),
+                  onChange: (priority) => {
+                    setIsPriorityChosen(true);
+                    set({ priority });
+                  },
+                },
+                keptIn,
+                underAmount: getUnderAmount(),
               })
             ) : isQuick && quickStep ? (
               <QuickChange
@@ -1061,16 +1118,10 @@ function GoalFormBody({
             )}
             {!(isQuick && quickStep) && !page && changeSection}
             {subpage === undefined && (
-              <div
-                className={
-                  page
-                    ? 'sm:bg-popover sm:sticky sm:-bottom-6 sm:z-10 sm:-mb-6 sm:pt-3 sm:pb-6'
-                    : 'contents'
-                }
-              >
+              <div className='contents'>
                 <ModalFooterActions
                   note={
-                    page && !isDirty
+                    page && !isFormDirty
                       ? undefined
                       : (error ??
                         flow.error ??
@@ -1105,6 +1156,11 @@ function GoalFormBody({
                         disabled={isSaving || shownBlocker !== null}
                         onClick={() => {
                           if (editing) {
+                            if (page && !isFormDirty) {
+                              void keptIn.save();
+                              onClose();
+                              return;
+                            }
                             if (flow.isMoneyless) void flow.save(null);
                             else flow.setStep('reason');
                             return;
@@ -1113,7 +1169,7 @@ function GoalFormBody({
                         }}
                       >
                         {editing
-                          ? flow.isMoneyless || (page && !isDirty)
+                          ? flow.isMoneyless || (page && !isFormDirty)
                             ? page
                               ? EDIT_PAGE_WORDS.save
                               : 'Save'

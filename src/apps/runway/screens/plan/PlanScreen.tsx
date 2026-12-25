@@ -89,8 +89,8 @@ function PlanScreen() {
         current={planSection}
         onShow={showPlanSection}
         isPaused={() => selectLockRef.current !== null}
-        className='space-y-4'
-        bodyClassName='space-y-4'
+        className='space-y-4 [@media(max-height:599px)]:space-y-2'
+        bodyClassName='space-y-4 [@media(max-height:599px)]:space-y-2'
         header={
           hasIncome && (
             <PlanOverview

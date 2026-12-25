@@ -129,7 +129,7 @@ export function describeBillMonthly(amount: MoneyRange, schedule: Schedule) {
     return null;
   }
   return {
-    figure: describeGroupTotal(monthly),
+    figure: describeGroupTotal(monthly, formatCentsShort),
     payment: `${
       amount.lowCents === amount.highCents
         ? formatCentsShort(amount.lowCents)
@@ -156,7 +156,7 @@ export function describeEnvelopeMonthly(
     return null;
   }
   return {
-    figure: formatCents(cents),
+    figure: formatCentsShort(cents),
     payment: `${formatCentsShort(funding.amount.cents)} ${describeCadenceLine(funding.cadence).toLowerCase()}`,
   };
 }

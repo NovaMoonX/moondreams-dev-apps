@@ -19,7 +19,6 @@ import HorizonRow from '@apps/runway/components/HorizonRow';
 import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
 import {
   HORIZON_END_WORDS,
-  HORIZON_WARN_DAYS,
   HORIZON_WORDS,
   SHORT_WORDS,
   RUNWAY_SEARCH_THRESHOLD,
@@ -67,7 +66,7 @@ function ShortReasons({
           onClose={() => setIsOpen(false)}
         >
           <WhyList
-            rule={SHORT_WORDS.whyRule(HORIZON_WARN_DAYS)}
+            rule={SHORT_WORDS.whyRule}
             emptyText={SHORT_WORDS.whyNone}
             items={shorts.map((short) => ({
               id: short.itemId,
