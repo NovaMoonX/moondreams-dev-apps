@@ -23,7 +23,8 @@ import { peopleLine, useCircle, useMyCircleIds } from '@/data/circles';
 import type { SharingLevel } from '@/data/sharing';
 import { useShowError } from '@/debug/DebugDetails';
 import { liveBatteryNote } from '@/live/liveCopy';
-import { useWaitingBreak, useWaitingLevel } from '@/data/pendingChoices';
+import { useStillOnServer, useWaitingBreak, useWaitingLevel, useWaitingSet } from '@/data/pendingChoices';
+import { stillOnServer } from '@/data/pendingModel';
 
 // What a circle sees (canvas ScreenCircleLevel, #1599): what this circle sees of the person, a break from it, and
 // the places it hears about. Every choice is written at once to the person's own member record, so there is nothing
@@ -56,6 +57,12 @@ export default function CircleSeesScreen() {
   // A pick made with no signal shows at once, as picked, with **Not sent yet**: the circle keeps the old one till then.
   const waitingLevel = useWaitingLevel(uid, cid);
   const waitingBreak = useWaitingBreak(uid, cid);
+  // The database's copy on the phone already holds a waiting pick, so what the circle still sees comes from the pick's
+  // own record of the server's value, never from `mine` (Dec 24: offline Hidden read "still doesn't see you").
+  const server = useStillOnServer(uid, cid, mine);
+  // The same for the other circles named in the break line: a pick waiting there hasn't changed what they see yet.
+  const waitingAll = useWaitingSet(uid);
+  const othersNow = others.map((other) => ({ ...other, me: { ...other.me, ...stillOnServer(waitingAll, other.cid, other.me) } }));
   const level = waitingLevel ?? mine?.level;
   const shownBreak = waitingBreak !== undefined ? waitingBreak : (mine?.breakUntil ?? null);
   const breakUntil = mine && onBreak(shownBreak, nowMs) ? shownBreak : null;
@@ -90,23 +97,23 @@ export default function CircleSeesScreen() {
   const pick = (level: SharingLevel) => {
     if (level === (waitingLevel ?? mine?.level)) return;
     if (level === 'stream') addToast({ title: liveBatteryNote(Platform.OS === 'ios' ? 'ios' : 'android'), type: 'info' });
-    write(() => changeLevel(uid, cid, level, mine?.level ?? level), `Couldn't change what ${name} sees. Try again.`);
+    write(() => changeLevel(uid, cid, level, server?.level ?? level), `Couldn't change what ${name} sees. Try again.`);
   };
 
   const takeBreakFor = (choice: BreakChoice) =>
-    write(() => startBreak(cid, uid, choice, mine?.breakUntil ?? null), `Couldn't start your break from ${name}. Try again.`);
+    write(() => startBreak(cid, uid, choice, server?.breakUntil ?? null), `Couldn't start your break from ${name}. Try again.`);
 
   // The server grants a spot from any circle two people share, so only people in no other sharing circle with the
   // person see **Taking a break**; the line names the others.
   const hidden = level === 'nothing' && breakUntil === null;
   const breakLine = hidden
-    ? mine?.level === 'nothing'
+    ? server?.level === 'nothing'
       ? `**${name}** already sees nothing of you, so a break wouldn't change anything for them.`
       : `Once this is sent, **${name}** sees nothing of you, so a break wouldn't change anything for them.`
     : [
         `People only in **${name}** see **Taking a break** instead of where you are.`,
-        alsoElsewhereLine(members ?? [], uid, others, nowMs),
-        stillSeesLine(others, nowMs),
+        alsoElsewhereLine(members ?? [], uid, othersNow, nowMs),
+        stillSeesLine(othersNow, nowMs),
       ]
         .filter(Boolean)
         .join(' ');
@@ -126,7 +133,7 @@ export default function CircleSeesScreen() {
             <GroupHeading>{`What ${name} can see`}</GroupHeading>
             <LevelPicker value={level ?? mine.level} onChange={pick} circleName={name} />
             {breakWaiting && breakUntil !== null && waitingLevel === null ? null : (
-              <NotSentYet uid={uid} cid={cid} name={name} still={stillSees(mine, nowMs)} />
+              <NotSentYet uid={uid} cid={cid} name={name} still={stillSees(server ?? mine, nowMs)} />
             )}
 
             {breakUntil !== null ? (
@@ -140,13 +147,13 @@ export default function CircleSeesScreen() {
                   </Text>
                   {breakWaiting ? (
                     <Text testID='break-not-sent' className='text-foreground font-sans text-sm'>
-                      {`Until you're back online, ${name || 'this circle'} still ${STILL_SEES[stillSees(mine, nowMs)]}.`}
+                      {`Until you're back online, ${name || 'this circle'} still ${STILL_SEES[stillSees(server ?? mine, nowMs)]}.`}
                     </Text>
                   ) : null}
                   <Button
                     testID='break-end'
                     size='full'
-                    onPress={() => write(() => stopBreak(cid, uid, mine?.breakUntil ?? null), `Couldn't end your break. Try again.`)}
+                    onPress={() => write(() => stopBreak(cid, uid, server?.breakUntil ?? null), `Couldn't end your break. Try again.`)}
                   >
                     I&apos;m back
                   </Button>

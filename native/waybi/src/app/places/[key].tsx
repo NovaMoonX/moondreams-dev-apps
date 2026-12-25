@@ -24,7 +24,7 @@ import { useUnits } from '@/lib/useUnits';
 import { CircleSwitches } from '@/places/CircleSwitches';
 import { circlesLine, Group, SwitchRow } from '@/places/parts';
 import { PlaceMap } from '@/places/PlaceMap';
-import { sizeLabel, type VisiblePlace } from '@/places/placeModel';
+import { sizeLabel, spotLine, type VisiblePlace } from '@/places/placeModel';
 import { type PlacesView, usePlaces } from '@/places/usePlaces';
 import { usePutInCircle } from '@/places/usePutInCircle';
 
@@ -92,6 +92,11 @@ function OwnPlace({ place, view, uid, onRemoving }: PartProps) {
   return (
     <>
       <GroupHeading>Who hears when you get here or leave</GroupHeading>
+      <Text className='text-muted-foreground -mt-2 font-sans text-[13px]'>
+        {place.address
+          ? 'People in a circle you add it to see its name and address.'
+          : 'People in a circle you add it to see its name and where it is.'}
+      </Text>
       <CircleSwitches
         circles={circles}
         uid={uid}
@@ -119,6 +124,7 @@ function OwnPlace({ place, view, uid, onRemoving }: PartProps) {
                 lat: String(ownCopy.lat),
                 lng: String(ownCopy.lng),
                 radiusM: String(ownCopy.radiusM),
+                address: ownCopy.address,
               },
             })
           }
@@ -241,6 +247,7 @@ function CirclePlace({ place, view, uid, onRemoving }: PartProps) {
                     lat: String(place.lat),
                     lng: String(place.lng),
                     radiusM: String(place.radiusM),
+                    address: place.address,
                   },
                 })
               }
@@ -323,6 +330,34 @@ export default function PlaceScreen() {
     <Screen className='gap-4 pt-3'>
       <View className='gap-1'>
         <PageHeader title={place.name} />
+        {/* With no address, the spot's map numbers, labelled so nobody wonders what they are. Long-press copies the
+            address or just the numbers, for a map app. */}
+        {place.address ? (
+          <Text
+            testID='place-address'
+            selectable
+            className='text-foreground font-sans text-[15px]'
+          >
+            {place.address}
+          </Text>
+        ) : (
+          <View
+            className='flex-row flex-wrap items-baseline gap-x-1.5'
+            accessible
+            accessibilityLabel={`Map position, latitude and longitude: ${spotLine(place)}`}
+          >
+            <Text className='text-muted-foreground font-sans text-sm'>
+              Map position
+            </Text>
+            <Text
+              testID='place-address'
+              selectable
+              className='text-foreground font-sans text-[15px]'
+            >
+              {spotLine(place)}
+            </Text>
+          </View>
+        )}
         <Text className='text-muted-foreground font-sans text-sm'>
           <Copy text={subline} />
         </Text>

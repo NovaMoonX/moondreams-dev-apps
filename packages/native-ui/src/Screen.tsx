@@ -84,7 +84,8 @@ export function Screen({ children, scroll = true, footer, className, inTabs = fa
   }, [link, scrollValue]);
   // With a footer, the content ends a clear gap above it, so the last row never runs into the buttons (owner, Dec 23);
   // without one, above the home indicator or the tab bar.
-  const endPadding = footer ? footerHeight + CONTENT_GAP : inTabs ? 0 : insets.bottom;
+  // The last button rests a gap above the home bar or Android's buttons, not touching them (#1801, folded Fold 8).
+  const endPadding = footer ? footerHeight + CONTENT_GAP : inTabs ? 0 : insets.bottom + CONTENT_GAP;
   const sides = { paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right };
   // The end padding sits on the content: keyboard-controller's KeyboardAvoidingView sets its own paddingBottom.
   const content = (

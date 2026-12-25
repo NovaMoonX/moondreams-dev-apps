@@ -33,6 +33,8 @@ import { Pip } from '@/art/WaybiArt';
 import { Group, PlaceRow, SearchRow } from '@/places/parts';
 import {
   MAX_OWN_PLACES,
+  addressOf,
+  pinAddress,
   placesAt,
   type Spot,
   type VisiblePlace,
@@ -70,7 +72,7 @@ function useMySpot(uid: string) {
   return spot;
 }
 
-/** The street at the person's spot, asked once per spot; null while asking or when it can't be named. */
+/** "Near" what's at the person's spot (`pinAddress`), asked once per spot; null while asking or when nothing has a name. */
 function useStreet(spot: Spot | null) {
   const [street, setStreet] = useState<{ key: string; name: string } | null>(
     null,
@@ -82,7 +84,8 @@ function useStreet(spot: Spot | null) {
     streetAt(spot)
       .then((answer) => {
         const first = answer.places[0];
-        if (current && first) setStreet({ key, name: first.name });
+        const line = pinAddress(first);
+        if (current && line) setStreet({ key, name: line });
       })
       .catch(() => undefined);
     return () => {
@@ -153,9 +156,9 @@ function useAddressSearch(query: string, near: Spot | null): SearchState {
     : { kind: 'searching', query: typed };
 }
 
-/** "Near Maple Ave and 4th St", or how fresh the spot is when Waybi can't name the street. */
+/** "Near Maple Avenue, Sample town", or how fresh the spot is when Waybi can't name the street. */
 function spotLine(spot: LiveSpot, street: string | null, now: number) {
-  const where = street ? `Near ${street}` : 'Your spot on the map';
+  const where = street ?? 'Your spot on the map';
   return now - spot.atMs > FRESH_MS
     ? `${where} · the last spot Waybi has`
     : where;
@@ -218,7 +221,11 @@ export default function AddPlace() {
       setHere(inside);
       return;
     }
-    openEdit({ lat: String(mySpot.lat), lng: String(mySpot.lng) });
+    openEdit({
+      lat: String(mySpot.lat),
+      lng: String(mySpot.lng),
+      address: street ?? '',
+    });
   };
 
   const first = here?.[0] ?? null;
@@ -313,6 +320,7 @@ export default function AddPlace() {
                           lat: String(found.lat),
                           lng: String(found.lng),
                           name: found.name.slice(0, 40),
+                          address: addressOf(found),
                         })
                       }
                     />
@@ -427,6 +435,7 @@ export default function AddPlace() {
                     openEdit({
                       lat: String(mySpot.lat),
                       lng: String(mySpot.lng),
+                      address: street ?? '',
                     });
                 }}
               >
