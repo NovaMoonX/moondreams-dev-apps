@@ -13,7 +13,7 @@ import { WAYBI_POLICY_DATE, WAYBI_SUPPORT_EMAIL } from './waybiContent';
 // The street lookup also names where someone is on the map's list (#1791). Leaving a circle and deleting your account
 // each ask what happens to your places there (#1695, #1774), and those PRs change the Keeping and deleting lines here
 // and on the deletion page. Lines waiting on their
-// PR: arrive and leave notes (#1604), the map from OpenFreeMap (#1653: it gets the IP address and the map area on screen, never the location),
+// PR: arrive and leave notes (#1604),
 // notifications through Firebase and Apple, and Delete account (#1660, which this page and the deletion page already
 // describe). The 30-day path cleanup is on main (#1689, pruneWaybiPoints runs daily), so the path lines say 30 days.
 // Backups: Firestore daily, kept 14 days (owner, Dec 21); Realtime Database backups aren't on yet, and get a line when they are.
@@ -132,6 +132,11 @@ export default function WaybiPrivacy() {
             <strong>Expo</strong> delivers app updates and receives your IP
             address and basic app details, never your account.{' '}
             <a href='https://expo.dev/privacy'>Expo&apos;s privacy policy</a>.
+          </li>
+          <li>
+            <strong>OpenFreeMap</strong> sends the map you see, with the names
+            on it. It gets your IP address and the part of the map on your
+            screen, which is often the area around you, but never who you are.
           </li>
           <li>
             <strong>Geoapify</strong> finds the address you type when you add a
