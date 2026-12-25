@@ -8,6 +8,12 @@ Everything the owner reports about Waybi, newest first: what she saw, where, wha
 
 Help answer: **Yes** when a person could meet the same thing (with its draft in `help/` once written), **No** when only the build could.
 
+## Dec 25
+
+| When (ET) | What she saw or said | What changed | Status | Help answer |
+| --- | --- | --- | --- | --- |
+| 10:13 AM | On the day history explainer: "remove the horizontal dividers on the screen explaining the day history. Agents tend to over suggest these, so our designs should caution against them." | Shared rule `design-ux.md` "Space separates": spacing and grouping first, a divider only where they can't do it, with the reason stated; the same in the planning boards and a design review check on every screen. The explainer's dividers come out in its own PR. | Rule | No |
+
 ## Dec 24
 
 | When (ET) | What she saw or said                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | What changed                                                                                                                                                                                                                               | Status                                                                                                       | Help answer     |
