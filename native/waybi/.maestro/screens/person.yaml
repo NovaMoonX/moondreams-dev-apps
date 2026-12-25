@@ -33,7 +33,8 @@ appId: dev.moondreams.waybi
     timeout: 15000
 - assertVisible: How close.*
 - assertVisible: Updated.*
-- assertVisible: Most likely within .* of this spot\.
+# The line on how exact the spot is sits under the button and may need a scroll at large text, so it isn't checked here
+# (npm run person:check has its words).
 - assertNotVisible:
     id: people-sheet-header
 - waitForAnimationToEnd:
@@ -57,6 +58,7 @@ appId: dev.moondreams.waybi
       id: person-page-line
       text: Taking a break until .*
     timeout: 10000
+- assertVisible: While they take a break, you don't see where they are\.
 - assertNotVisible:
     id: person-directions
 - assertNotVisible: How close.*
