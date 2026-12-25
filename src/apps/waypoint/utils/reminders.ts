@@ -58,7 +58,9 @@ export async function scheduleEventReminder({
   const body =
     arriveByMs !== null && arriveBy
       ? `Arrive by ${arriveBy}, in ${formatLead(event.reminderMinutesBefore)}.${startLabel ? ` Starts at ${startLabel}.` : ''}`
-      : `Starting in ${formatLead(event.reminderMinutesBefore)}.`;
+      : startLabel
+        ? `Starts at ${startLabel}, in ${formatLead(event.reminderMinutesBefore)}.`
+        : `Starting in ${formatLead(event.reminderMinutesBefore)}.`;
 
   const targetUids = getReminderTargetUids(trip, event.assignedMemberIds);
   if (targetUids.length === 0) {
@@ -75,7 +77,6 @@ export async function scheduleEventReminder({
       createdBy: uid,
       relatedEntityPath: `apps/waypoint/trips/${trip.id}/events/${event.id}`,
       link: `/waypoint?trip=${encodeURIComponent(trip.id)}`,
-      // "Starting in 20 minutes" stops being true once it starts.
       usefulForMs: Math.max(event.reminderMinutesBefore * 60_000, MIN_REMINDER_USEFUL_FOR_MS),
     });
     return reminder.id;

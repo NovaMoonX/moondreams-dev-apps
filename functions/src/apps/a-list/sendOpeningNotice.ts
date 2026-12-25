@@ -370,8 +370,8 @@ export async function runOpeningNotice(
   };
 }
 
-/** Sent on Thursday about the week that starts on Friday. */
-const NOTICE_USEFUL_FOR_MS = 24 * 60 * 60 * 1000;
+/** Sent on Thursday about the week that starts on Friday, so it lasts through the weekend. */
+const NOTICE_USEFUL_FOR_MS = 3 * 24 * 60 * 60 * 1000;
 
 export const sendOpeningNotice = onSchedule(
   {

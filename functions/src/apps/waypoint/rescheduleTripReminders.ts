@@ -29,6 +29,12 @@ function formatLead(minutes: number) {
     .join(' ');
 }
 
+/** "14:05" as "2:05 PM". */
+function formatClockTime(time: string) {
+  const [hours, minutes] = time.split(':');
+  return `${Number(hours) % 12 || 12}:${minutes} ${Number(hours) < 12 ? 'AM' : 'PM'}`;
+}
+
 function getReminderInstant(trip: DocumentData, event: DocumentData): number | null {
   const dayCount = Math.max(1, Math.floor((trip.endDate - trip.startDate) / DAY_MS) + 1);
   const { dayIndex, startTime } = event;
@@ -120,7 +126,7 @@ export const rescheduleTripReminders = onDocumentUpdated(
                 appId: 'waypoint',
                 targetUids,
                 title: event.title,
-                body: `Starting in ${formatLead(event.reminderMinutesBefore)}.`,
+                body: `Starts at ${formatClockTime(event.startTime)}, in ${formatLead(event.reminderMinutesBefore)}.`,
                 scheduledFor,
                 status: 'pending',
                 channels: ['push'],

@@ -323,8 +323,9 @@ const readLookAt = (
 const habitCount = (refs: string[]) =>
   new Set(refs.map((ref) => ref.split('/')[0])).size;
 
-/** A habit reminder names a part of the day, so it stops mattering well before the next one. */
-const REMINDER_USEFUL_FOR_MS = 2 * 60 * 60 * 1000;
+/** Helm's promise is nothing late: the latest pace goes out 30 minutes before a habit's window ends. The last reminder before they pause goes once, so it waits a day. */
+const HABIT_USEFUL_FOR_MS = 30 * MINUTE;
+const IDLE_USEFUL_FOR_MS = 24 * 60 * MINUTE;
 
 /** A planned reminder: fixed words, habit and window ids only, never a name. */
 export const buildReminderDoc = (input: {
@@ -351,7 +352,8 @@ export const buildReminderDoc = (input: {
   relatedEntityPath: null,
   link: REMINDER_LINK,
   recurrence: 'none',
-  usefulForMs: REMINDER_USEFUL_FOR_MS,
+  usefulForMs:
+    input.slot.kind === 'idle' ? IDLE_USEFUL_FOR_MS : HABIT_USEFUL_FOR_MS,
   inAppToast: null,
   lastSentAt: null,
   createdBy: input.uid,

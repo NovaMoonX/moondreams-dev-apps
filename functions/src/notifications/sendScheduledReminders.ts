@@ -37,14 +37,22 @@ const POLL_INTERVAL_MS = POLL_INTERVAL_MINUTES * 60 * 1000;
 // otherwise flush its whole backlog to people's phones at once.
 const STALE_AFTER_MS = 30 * 60 * 1000;
 
-// For a reminder saved without `usefulForMs`: a phone that was off still gets it that day, never days later.
+// For a reminder saved without `usefulForMs`. 9 Lives keeps such ones for years (a birthday), and Waypoint's say how soon an event starts.
 const DEFAULT_USEFUL_FOR_MS = 12 * 60 * 60 * 1000;
+const SAVED_USEFUL_FOR_MS: Record<string, number> = {
+  'nine-lives': 30 * 60 * 60 * 1000,
+  waypoint: 60 * 60 * 1000,
+};
 
 /** How long after its time a reminder still matters. */
 export function getReminderUsefulForMs(reminder: DocumentData): number {
-  const { usefulForMs } = reminder;
-  return typeof usefulForMs === 'number' && usefulForMs > 0
-    ? usefulForMs
+  const { usefulForMs, appId } = reminder;
+  if (typeof usefulForMs === 'number' && usefulForMs > 0) {
+    return usefulForMs;
+  }
+
+  return typeof appId === 'string' && Object.hasOwn(SAVED_USEFUL_FOR_MS, appId)
+    ? SAVED_USEFUL_FOR_MS[appId]
     : DEFAULT_USEFUL_FOR_MS;
 }
 

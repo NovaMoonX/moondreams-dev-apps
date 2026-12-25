@@ -5,10 +5,7 @@ import { isDevicePushOn } from '@/lib/notifications/devicePush';
 import { scheduleReminder } from '@/lib/notifications/scheduleReminder';
 import { useAppSelector } from '@/store';
 import { generateUuid } from '@/utils';
-import {
-  TIMER_PUSH_GRACE_MS,
-  TIMER_PUSH_USEFUL_FOR_MS,
-} from '@apps/pinch/constants';
+import { TIMER_PUSH_GRACE_MS } from '@apps/pinch/constants';
 import type { CookTimer } from '@apps/pinch/hooks/useCookTimers';
 import { cancelTimerPush } from '@apps/pinch/lib/timerPush';
 import {
@@ -20,6 +17,9 @@ import {
   getTimerPushAction,
   needsTimerPush,
 } from '@apps/pinch/utils/cooks';
+
+/** A finished timer is old news this long after it ended. */
+const TIMER_PUSH_USEFUL_FOR_MS = 10 * 60 * 1000;
 
 interface Scheduled {
   reminderId: string;

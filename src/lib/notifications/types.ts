@@ -17,7 +17,7 @@ export interface Reminder {
   /** Where tapping the notification goes: a same-origin path and query (`/waypoint?trip=…`). Missing on reminders saved before links existed. */
   link: string | null;
   recurrence: ReminderRecurrence;
-  /** How long after `scheduledFor` it still matters: a phone that was off for longer never gets it. Missing on reminders saved before the field, which read as 12 hours. */
+  /** How long after `scheduledFor` it still matters: a phone that was off for longer never gets it. Null on reminders saved before the field: the sender then picks a time by app. */
   usefulForMs: number | null;
   /** What the reminder is about, as the app that wrote it names things (Helm: "habitId/windowId"); null on reminders saved before the field. */
   subjectRefs: string[] | null;

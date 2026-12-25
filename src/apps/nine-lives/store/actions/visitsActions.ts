@@ -55,6 +55,7 @@ async function scheduleVisitReminders(
       title: 'Upcoming vet visit',
       body: visit.title ? `${visit.title} is coming up.` : 'A vet visit is coming up.',
       scheduledFor: visit.scheduledAt - ONE_DAY_MS,
+      usefulForMs: ONE_DAY_MS,
       relatedEntityPath: `apps/nine-lives/households/${householdId}/visits/${visit.id}`,
     },
   ]);

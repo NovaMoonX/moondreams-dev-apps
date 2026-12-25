@@ -12,6 +12,7 @@ if (getApps().length === 0) {
   initializeApp();
 }
 
+/** For one with no end of its own. */
 const ANNOUNCEMENT_USEFUL_FOR_MS = 24 * 60 * 60 * 1000;
 
 /** Pushes a new announcement to everyone on the trip except the Admin who posted it. */
@@ -42,7 +43,7 @@ export const notifyTripAnnouncement = onDocumentCreated(
     const now = Date.now();
     const usefulForMs =
       typeof announcement.expiresAt === 'number'
-        ? Math.min(announcement.expiresAt - now, ANNOUNCEMENT_USEFUL_FOR_MS)
+        ? announcement.expiresAt - now
         : ANNOUNCEMENT_USEFUL_FOR_MS;
     try {
       const result = await sendBudgetedPush(firestore, getMessaging(), {

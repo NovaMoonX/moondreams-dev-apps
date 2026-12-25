@@ -307,6 +307,15 @@ assert.equal(
   12 * 60 * MINUTE,
   'a malformed value reads as unset',
 );
+assert.equal(
+  getReminderUsefulForMs({ appId: 'nine-lives' }),
+  30 * 60 * MINUTE,
+  'a birthday saved before the field lasts through its day',
+);
+assert.equal(
+  getReminderUsefulForMs({ appId: 'constructor' }),
+  12 * 60 * MINUTE,
+);
 assert.deepEqual(
   run.sent,
   ['a1', 'a2', 'j1'],

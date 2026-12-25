@@ -46,7 +46,7 @@ if (getApps().length === 0) {
 
 const ALREADY_EXISTS = 6;
 const BATCH_SIZE = 20;
-/** An evening count; the next day has its own. */
+/** A day's count; the next day has its own. */
 const DIGEST_USEFUL_FOR_MS = 12 * 60 * 60 * 1000;
 
 const isSealed = (value: unknown): value is SealedPayload =>

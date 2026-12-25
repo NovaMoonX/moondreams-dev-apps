@@ -5,12 +5,15 @@ import { logger } from 'firebase-functions';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 
 import { sendPushToUsers, toAppUrl } from '../../notifications/sendPush.js';
+import { zonedDateTimeToEpoch } from '../../notifications/zonedTime.js';
 import {
+  DAY_MS,
   getDigestBounds,
   getDigestLink,
   getDigestMessage,
   getDigestRun,
   readReminders,
+  resolveZone,
   mergeDigestItems,
   toDigestItems,
   toPackageDigestItems,
@@ -97,6 +100,8 @@ export interface DigestSent {
   day: string;
   message: DigestMessage;
   link: string;
+  /** Until the person's day ends: it says "due tomorrow", so it must not arrive tomorrow. */
+  usefulForMs: number;
 }
 
 export interface DigestRun {
@@ -189,7 +194,18 @@ export async function runEatSoonDigest(
 
         const linkPath = getDigestLink(items);
         const link = toAppUrl(linkPath) ?? linkPath;
-        const sent = { uid, day: due.day, message, link };
+        const dayEndsAt = zonedDateTimeToEpoch(
+          new Date(due.today + DAY_MS).toISOString().slice(0, 10),
+          '00:00',
+          resolveZone(timeZone),
+        );
+        const sent = {
+          uid,
+          day: due.day,
+          message,
+          link,
+          usefulForMs: dayEndsAt - now,
+        };
         await send(sent);
         run.sent.push(sent);
       } catch (error) {
@@ -205,9 +221,6 @@ export async function runEatSoonDigest(
   return run;
 }
 
-/** It says "due tomorrow", so it must not arrive tomorrow. */
-const DIGEST_USEFUL_FOR_MS = 4 * 60 * 60 * 1000;
-
 export const sendEatSoonDigest = onSchedule(
   { schedule: 'every 30 minutes', timeoutSeconds: 300 },
   async () => {
@@ -215,12 +228,12 @@ export const sendEatSoonDigest = onSchedule(
     const messaging = getMessaging();
     const run = await runEatSoonDigest(
       firestore,
-      async ({ uid, message, link }) => {
+      async ({ uid, message, link, usefulForMs }) => {
         await sendPushToUsers(firestore, messaging, [uid], {
           title: message.title,
           body: message.body,
           url: link,
-          usefulForMs: DIGEST_USEFUL_FOR_MS,
+          usefulForMs,
         });
       },
     );
