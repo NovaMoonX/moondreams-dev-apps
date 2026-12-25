@@ -30,8 +30,10 @@ import {
   describePayEnding,
   getUnpaidFromPay,
 } from '@apps/runway/utils/dayOutcome';
+import { getPayShortCents } from '@apps/runway/utils/paydaySteps';
 import { getOldestLate } from '@apps/runway/utils/billFill';
 import {
+  selectComingDays,
   selectEffectiveSplit,
   selectHistorySplitsByDay,
   selectSplitsByDay,
@@ -67,7 +69,7 @@ interface IncomeDayCardProps {
   day: ListedDay;
   /** What the plan leaves short on this day, in order; they become one warning line in the detail's place. */
   shorts?: { name: string; shortBy: number }[];
-  /** The next pay's whole shortfall, said instead of the lines'. */
+  /** The next pay's uncovered shortfall, said instead of the lines'. */
   totalShort?: number;
   /** False under a heading of past pays: a confirmed one then says how it ended. */
   isConfirmedShown?: boolean;
@@ -86,7 +88,7 @@ interface IncomeDayCardProps {
 function DayRow({
   day,
   shorts = [],
-  totalShort = 0,
+  totalShort,
   isConfirmedShown = true,
   listedPays = [],
   phrase,
@@ -110,6 +112,9 @@ function DayRow({
   );
   const items = useAppSelector((state) => state.runway.items);
   const billFacts = useBillFillFacts(todayAsUtcDate(), null);
+  const comingDays = useAppSelector((state) =>
+    selectComingDays(state, todayAsUtcDate()),
+  );
   const splits = useAppSelector(selectSplitsByDay);
   const olderSplits = useAppSelector(selectHistorySplitsByDay);
   const isSkipped = day.status === 'notArrived';
@@ -144,6 +149,12 @@ function DayRow({
       proposedLines: proposed?.payload.lines ?? [],
       freeName: MOVE_WORDS.freeToSpend,
       billIds,
+      shortCents: getPayShortCents(
+        { payOn: day.on, lines: record.lines },
+        billIds,
+        comingDays,
+        billFacts,
+      ),
     });
     const ending = describePayEnding({
       outcome,
@@ -191,9 +202,10 @@ function DayRow({
     .join(' · ');
   const [firstShort] = shorts;
   const shortFigure = firstShort ? formatCentsShort(firstShort.shortBy) : '';
-  const totalFigure = formatCentsShort(totalShort);
+  const totalFigure = formatCentsShort(totalShort ?? 0);
   const getNote = () => {
-    if (totalShort > 0) return DAYS_WORDS.short(totalFigure);
+    if (totalShort !== undefined)
+      return totalShort > 0 ? DAYS_WORDS.short(totalFigure) : undefined;
     if (!firstShort) return undefined;
     return shorts.length === 1
       ? `${firstShort.name} ${shortFigure} short`
@@ -204,7 +216,7 @@ function DayRow({
   const isQuietShort = note !== undefined && isHidden;
   const getWarningLine = () => {
     if (note === undefined || isHidden) return undefined;
-    if (totalShort > 0)
+    if (totalShort !== undefined)
       return <SensitiveValue>{DAYS_WORDS.short(totalFigure)}</SensitiveValue>;
     return shorts.length === 1 ? (
       <>

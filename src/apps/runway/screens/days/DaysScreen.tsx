@@ -37,7 +37,8 @@ import FixesSheet from '@apps/runway/components/FixesSheet';
 import { HoldsThroughLine } from '@apps/runway/components/CoverageHeadline';
 import IncomeDayCard from '@apps/runway/components/IncomeDayCard';
 import { getMonthStart } from '@apps/runway/engine/closings';
-import { getShortCents } from '@apps/runway/utils/dayOutcome';
+import { useBillFillFacts } from '@apps/runway/hooks/useBillFillFacts';
+import { getPayShortCents } from '@apps/runway/utils/paydaySteps';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import { selectRecentFrom } from '@apps/runway/store/selectors/historySelectors';
 import {
@@ -64,6 +65,7 @@ import {
   selectIsMovesLoaded,
   selectIsPlanItemsLoaded,
   selectIsRecordsReady,
+  selectComingDays,
   selectListedDays,
   selectResolvedPlan,
   selectStance,
@@ -162,10 +164,23 @@ function DaysScreen() {
   )?.dayKey;
   const nextDraft = useComingDraft(nextKey ?? null, today);
   const items = useAppSelector((state) => state.runway.items);
-  const nextShortCents = getShortCents(
-    nextDraft?.draft.lines ?? [],
-    new Set(items.flatMap((item) => (item.kind === 'bill' ? [item.id] : []))),
-  );
+  const billFacts = useBillFillFacts(today, null);
+  const comingPays = useAppSelector((state) => selectComingDays(state, today));
+  const nextPayOn = days.find((day) => day.dayKey === nextKey)?.on;
+  // Undefined until the draft is read, when the lines' own warnings stand in.
+  const nextShortCents =
+    nextDraft && nextPayOn !== undefined
+      ? getPayShortCents(
+          { payOn: nextPayOn, lines: nextDraft.draft.lines },
+          new Set(
+            items.flatMap((item) => (item.kind === 'bill' ? [item.id] : [])),
+          ),
+          comingPays,
+          billFacts,
+        )
+      : undefined;
+  const getTotalShort = (dayKey: string) =>
+    dayKey === nextKey ? nextShortCents : undefined;
   const getPhrase = (day: ListedDay) => {
     if (oneTimeIds.has(day.payLineId)) return DAYS_WORDS.oneTime;
     if (changedKeys.has(day.dayKey)) return DAYS_WORDS.changed;
@@ -290,7 +305,13 @@ function DaysScreen() {
       );
     }
     if (view === 'calendar') {
-      return <DaysCalendarView today={today} getShorts={getShorts} />;
+      return (
+        <DaysCalendarView
+          today={today}
+          getShorts={getShorts}
+          getTotalShort={getTotalShort}
+        />
+      );
     }
     return (
       <div className='space-y-4'>
@@ -315,9 +336,7 @@ function DaysScreen() {
                       key={day.dayKey}
                       day={day}
                       shorts={getShorts(day.dayKey)}
-                      totalShort={
-                        day.dayKey === nextKey ? nextShortCents : undefined
-                      }
+                      totalShort={getTotalShort(day.dayKey)}
                       phrase={getPhrase(day)}
                       onOpen={() => openDay(day.dayKey)}
                     />

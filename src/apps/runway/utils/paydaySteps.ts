@@ -337,9 +337,11 @@ export function omitPastCards<Card extends { cardId: string; dueOn: number }>(
   return coming.filter((card) => !past.has(card.cardId) && card.dueOn >= today);
 }
 
-/** What each confirmed pay left short, and what Free to Spend does for it: a bill's figures are its payments', the same its rows and sheets say. */
-export function getPayGaps(
-  pays: readonly { payOn: DateOnly; lines: readonly RecordLine[] }[],
+type ShortLine = Pick<RecordLine, 'tier' | 'itemId' | 'shortBy'>;
+
+/** What each pay leaves short, and what Free to Spend does for it: a bill's figures are its payments', the same its rows and sheets say. */
+export function getPayGaps<Line extends ShortLine>(
+  pays: readonly { payOn: DateOnly; lines: readonly Line[] }[],
   billIds: ReadonlySet<string>,
   comingDays: readonly { on: DateOnly }[],
   facts: BillFillFacts,
@@ -416,6 +418,18 @@ export function getPayGaps(
       };
     });
 }
+
+/** What a pay still leaves uncovered: the one figure its row, its calendar day and the payday steps say. */
+export const getPayShortCents = (
+  pay: { payOn: DateOnly; lines: readonly ShortLine[] },
+  billIds: ReadonlySet<string>,
+  comingDays: readonly { on: DateOnly }[],
+  facts: BillFillFacts,
+) =>
+  getPayGaps([pay], billIds, comingDays, facts).reduce(
+    (sum, gap) => sum + gap.shortCents,
+    0,
+  );
 
 export const getCoverKey = (billId: string, dueOn: number) =>
   `${billId}:${dueOn}`;
