@@ -96,6 +96,7 @@ jobs:
       - run: npm run check:waybi-deletion
       - run: npm run check:waybi-place-search
       - run: npm run check:waybi-places
+      - run: npm run check:waybi-map-bearings
       - run: npm run check:waybi-retention
       - run: npm run check:waybi-invites
       - run: npm run check:waybi-push

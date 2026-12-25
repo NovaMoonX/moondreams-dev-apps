@@ -1,0 +1,55 @@
+# The map zoomed out and in, so a bare map gets caught: far (most of North America: country lines and names), state
+# (state lines and names), city (city names and highways) and street (streets and their names). Nova's feedback on
+# 0.1.4, Dec 25: far out the map showed only land, water and two city names, with no country or state lines. Before
+# this flow the all-screens review only ever saw close zooms. The camera moves through waybi://dev/look (development
+# builds only, src/app/dev/look.tsx), which goes straight back to the map.
+appId: dev.moondreams.waybi
+---
+- runFlow: lib/start.yaml
+- tapOn:
+    id: tab-map
+- extendedWaitUntil:
+    visible:
+      id: map-style-loads
+    timeout: 30000
+- extendedWaitUntil:
+    visible: Kai
+    timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 5000
+
+- openLink: waybi://dev/look?lat=40&lon=-97&zoom=2.6
+- extendedWaitUntil:
+    visible:
+      id: map-style-loads
+    timeout: 10000
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: 01-far
+
+- openLink: waybi://dev/look?lat=41.2&lon=-75.5&zoom=5.5
+- extendedWaitUntil:
+    visible:
+      id: map-style-loads
+    timeout: 10000
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: 02-states
+
+- openLink: waybi://dev/look?lat=40.72&lon=-73.95&zoom=9
+- extendedWaitUntil:
+    visible:
+      id: map-style-loads
+    timeout: 10000
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: 03-city
+
+- openLink: waybi://dev/look?lat=40.69&lon=-73.96&zoom=15
+- extendedWaitUntil:
+    visible:
+      id: map-style-loads
+    timeout: 10000
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: 04-streets
