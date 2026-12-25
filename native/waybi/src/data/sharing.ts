@@ -72,6 +72,11 @@ export type AccessGrant = {
   stream: Grant | null;
   spot: Grant | null;
   places: Grant | null;
+  /**
+   * Live through a circle's Go Live: written with `from: 0`, it counts only while that circle's Go Live runs and no
+   * break is on there (`whoSeesMe` in src/data/shareTimes.ts checks both, as the rules do).
+   */
+  goLive: Grant | null;
 };
 
 type Unsubscribe = () => void;
@@ -218,7 +223,10 @@ export const watchSharesWithMe = (
     onError,
   );
 
-/** Everyone a circle lets see the signed-in person, and what: "who can see me". Direct shares are listed apart. */
+/**
+ * Everyone a circle lets see the signed-in person, and what: "who can see me", Go Live part included. Direct shares
+ * are listed apart.
+ */
 export const watchWhoSeesMe = (
   uid: string,
   onChange: (grants: AccessGrant[]) => void,
@@ -232,6 +240,7 @@ export const watchWhoSeesMe = (
         stream: readGrant(asRecord(grant).stream),
         spot: readGrant(asRecord(grant).spot),
         places: readGrant(asRecord(grant).places),
+        goLive: readGrant(asRecord(grant).goLive),
       })),
     onChange,
     onError,
