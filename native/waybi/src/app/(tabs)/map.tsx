@@ -43,6 +43,7 @@ import { useShowError } from '@/debug/DebugDetails';
 import { formatDistance } from '@/lib/units';
 import { useUnits } from '@/lib/useUnits';
 import { liveDetail, pinLook, readLiveDot, readsFor } from '@/live/liveDot';
+import { ownPinKey } from '@/map/ownPin';
 import { slowedExplainer, viewerPausedLine } from '@/live/liveCopy';
 import { cameraFrame, FRAME_START, framePadding, type FrameSpot, nextFrameStep } from '@/map/frame';
 import { LiveDotPin } from '@/map/LiveDotPin';
@@ -822,7 +823,11 @@ export default function MapHome() {
               );
             })}
             {mySpot ? (
-              <ViewAnnotation key={`me${pinsKey}`} id='me' lngLat={[mySpot.lon, mySpot.lat]}>
+              <ViewAnnotation
+                key={ownPinKey(pinsKey, pinned.map((person) => `${person.member.uid}:${pinLook(person)}`))}
+                id='me'
+                lngLat={[mySpot.lon, mySpot.lat]}
+              >
                 <View
                   accessibilityLabel='You'
                   className='bg-dusk border-popover h-9 w-9 items-center justify-center overflow-hidden rounded-full border-[3px]'
