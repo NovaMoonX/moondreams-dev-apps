@@ -520,30 +520,33 @@ function GoalFormBody({
             `${amount} ${CALENDAR_PERIOD_UNITS[often]} reaches it by ${by}.`;
     return { cents, text };
   };
+  const getLastPayLine = (data: FundingFormData) => {
+    if (date === null || !isDateAnswered || targetCents === null) return null;
+    if (data.often === 'none' || data.mode !== 'exact') return null;
+    if (paceDays.length === 0) return null;
+    const lastPayOn = Math.max(...paceDays.map((day) => day.on));
+    return date - lastPayOn > 60 * DAY_MS
+      ? FORM_FLOW_WORDS.lastPay(formatDateOrdinalUTC(lastPayOn))
+      : null;
+  };
   const getAmountHint = (data: FundingFormData) => {
     const suggestion = getSuggestion(data);
-    if (suggestion === null || date === null) return null;
+    const lastPay = getLastPayLine(data);
+    if (suggestion === null || date === null) return lastPay;
     const text = suggestion.text(
       formatCentsShort(suggestion.cents),
       formatDateOrdinalUTC(date),
     );
     const filled = centsToInputValue(suggestion.cents);
-    const lastPayOn = Math.max(...paceDays.map((day) => day.on));
-    const isPayEndingEarly = date - lastPayOn > 60 * DAY_MS;
-    return data.mode === 'exact' && data.amount === filled ? (
-      text
-    ) : (
+    if (data.mode === 'exact' && data.amount === filled) return lastPay ?? text;
+    return (
       <span className='flex flex-col items-center gap-1'>
         <AvailableAmountChip
           onClick={() => set({ mode: 'exact', amount: filled })}
         >
           {text}
         </AvailableAmountChip>
-        {isPayEndingEarly && (
-          <span>
-            {FORM_FLOW_WORDS.lastPay(formatDateOrdinalUTC(lastPayOn))}
-          </span>
-        )}
+        {lastPay && <span>{lastPay}</span>}
       </span>
     );
   };
