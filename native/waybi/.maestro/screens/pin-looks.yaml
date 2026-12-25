@@ -46,13 +46,28 @@ appId: dev.moondreams.waybi
     point: 50%, 27%
 - waitForAnimationToEnd
 - takeScreenshot: 05-close-zoomed
+# A development build opens to its server picker after a cold start, so open the app's bundle first, as
+# not-sent.yaml does; then the map.
 - stopApp
-- openLink: waybi://map
+- openLink: exp+waybi://expo-development-client/?url=http%3A%2F%2F10.0.2.2%3A8081
+- runFlow:
+    when:
+      visible: Connect
+    commands:
+      - tapOn: http://
+      - inputText: 10.0.2.2:8081
+      - tapOn: Connect
+- extendedWaitUntil:
+    visible:
+      id: tab-map
+    timeout: 120000
 - runFlow:
     when:
       visible: Start a circle or join one
     commands:
       - tapOn: Maybe later
+- tapOn:
+    id: tab-map
 - extendedWaitUntil:
     visible: Kai
     timeout: 30000
