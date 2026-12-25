@@ -193,6 +193,36 @@ fi
 # Free memory and disk, printed before each screens flow, so a runner that drops late in the job shows the trend up to
 # the moment it stopped (#1882, Dec 25: two screens runs lost their runner with no log).
 resources() { echo "Runner: $(free -m | awk '/^Mem:/{print $7" MB of "$2" MB free"}'), disk $(df -h / | awk 'NR==2{print $4" free"}')."; }
+# Fails when a map control isn't fully on screen: "Center on me" was pushed past the right edge on the owner's OnePlus 12
+# at her larger text (Dec 25, 0.1.4's release PR), and no flow caught it because the button was still in the app's
+# tree. Reads the control's bounds and the screen's size from Android, not from the app.
+map_controls_on_screen() {
+  local dev=$1 size w h xml bounds ok=0 x1 y1 x2 y2 control
+  size=$(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1)
+  w=${size%x*}; h=${size#*x}
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+  xml=$(adb exec-out cat /sdcard/ui.xml)
+  for control in "Center on me"; do
+    bounds=$(grep -oE "content-desc=\"$control\"[^>]*bounds=\"\[[0-9-]+,[0-9-]+\]\[[0-9-]+,[0-9-]+\]\"" <<< "$xml" |
+      grep -oE '\[[0-9-]+,[0-9-]+\]\[[0-9-]+,[0-9-]+\]' | tail -1)
+    if [ -z "$bounds" ]; then
+      echo "::error::\"$control\" wasn't on the map screen on $dev."
+      echo "**$control** wasn't on the map screen on $dev." >> "$OUT/screens/$FAILS_NAME"
+      ok=1; continue
+    fi
+    read -r x1 y1 x2 y2 <<< "$(tr -c '0-9-' ' ' <<< "$bounds")"
+    # The button is round, so Android clipping it at an edge shows as narrower than tall (on the OnePlus 12 only a
+    # sliver was left). Inside the screen and about as wide as tall means fully on screen.
+    if [ "$x1" -lt 0 ] || [ "$y1" -lt 0 ] || [ "$x2" -gt "$w" ] || [ "$y2" -gt "$h" ] || [ $((x2 - x1)) -lt $((y2 - y1 - 4)) ]; then
+      echo "::error::\"$control\" is cut off on $dev: $bounds on a ${w}x${h} screen."
+      echo "**$control** is cut off on $dev ($bounds on a ${w}x${h} screen)." >> "$OUT/screens/$FAILS_NAME"
+      ok=1
+    else
+      echo "\"$control\" fully on screen on $dev: $bounds on a ${w}x${h} screen."
+    fi
+  done
+  return "$ok"
+}
 # What's on screen, as text, for the job output: a failed step names only the line it stopped at.
 # Fails when a tab label's bottom edge is below the top of Android's own navigation bar (three buttons or the gesture
 # bar), read from the window manager rather than from the app, so a wrong inset in the app can't pass it (owner, Dec 24:
@@ -401,6 +431,11 @@ if [ ${#screens[@]} -gt 0 ]; then
         echo "\`$name\` failed on $dev." >> "$OUT/screens/$FAILS_NAME"
         adb exec-out screencap -p > "$OUT/screens/${name}--stopped--$dev.png"
         echo "::group::On screen when $name stopped ($dev)"; on_screen; echo "::endgroup::"
+      fi
+      # The home flow ends on the map: check its controls are fully on screen (OnePlus 12 at larger text, Dec 25).
+      if [ "$name" = home ] && [ "$rc" -eq 0 ] && ! map_controls_on_screen "$dev"; then
+        status=1
+        adb exec-out screencap -p > "$OUT/screens/home--map-control-cut--$dev.png"
       fi
       # The tab bar flow ends on Sharing with the bar showing: check its labels against where Android draws its own bar.
       if [ "$name" = tab-bar ] && [ "$rc" -eq 0 ] && ! tab_labels_clear "$dev"; then
