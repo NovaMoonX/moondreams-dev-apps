@@ -226,7 +226,23 @@ note "Live kept going with Waybi closed: past 10 minutes and past several 5-minu
 # 2b. No new fix at all (Dec 25): the phone sits still and Android hands over no location, as indoors. No spot is fed
 # for 15 minutes. Live's still-here must still come every minute or so: without the in-process timer, nothing woke
 # the core once the fixes stopped, and Live went quiet (CI on #1917 and #1698, no alarm wake in 12 minutes).
+# Stopping the feed isn't enough: #1921 (the check without the fix) passed this stage, because Android's test provider
+# keeps handing the app its last spot at each request, so the core was woken every minute anyway. Removing the test
+# provider puts GPS back on the emulator's console feed, which hands over nothing new, as on #1917 where the fix
+# stayed frozen for the whole run. The counters before and after show whether any samples still arrived.
+stop_fixes() {
+  if [ "$feed_mode" != console ]; then
+    timeout 15 adb shell cmd location providers set-test-provider-enabled gps false < /dev/null || true
+    timeout 15 adb shell cmd location providers remove-test-provider gps < /dev/null || true
+    feed_mode=console
+  fi
+  note "Spots stopped: the phone's newest fix is now '$(phone_fix)'."
+}
+samples_now() { prefs | grep -oE '(samples\.[a-zA-Z]+|wakes\.[a-zA-Z]+)&quot;:[0-9]+' | sed 's/&quot;//' | sort -u | tr '\n' ' '; }
+stop_fixes
+note "Samples before: $(samples_now)"
 watch_live 900 "No new fix" 150 off
+note "Samples after: $(samples_now)"
 
 # 3. Doze, forced (Dec 25: Live went quiet with no new fix once nothing woke the core). A phone lying still with the
 # screen off goes into Doze: Android ignores wake locks, holds network back between short windows, and lets an app's
