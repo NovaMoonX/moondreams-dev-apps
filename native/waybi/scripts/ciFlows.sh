@@ -18,6 +18,33 @@ adb reverse tcp:9000 tcp:9000
 adb shell settings put global hide_error_dialogs 1 || true
 adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS >/dev/null 2>&1 || true
 sleep 15
+OUT_ABS="$(pwd)/$OUT"
+# Every flow stops by itself before the job's time limit, so a flow that hangs names itself, and the log and pictures
+# are still saved by the steps after this one (#1854 and #1856 hit the job limit three times on Dec 24 with nothing
+# kept). One flow gets at most FLOW_MAX_MINUTES, and never past 6 minutes before the job's limit (LIMIT_MINUTES counted
+# from STARTED, both set in mobile-qa.yml), which leaves time to save the log and pictures.
+FLOW_MAX_MINUTES=${FLOW_MAX_MINUTES:-20}
+DEADLINE=$(( ${STARTED:-$(date +%s)} + (${LIMIT_MINUTES:-40} - 6) * 60 ))
+# mtest <name> <maestro test arguments...>: maestro test with that limit. Exit 124 means the flow was stopped.
+mtest() {
+  local name=$1 left limit rc
+  shift
+  left=$(( DEADLINE - $(date +%s) ))
+  limit=$(( FLOW_MAX_MINUTES * 60 ))
+  [ "$left" -lt "$limit" ] && limit=$left
+  if [ "$limit" -lt 60 ]; then
+    echo "::error::$name didn't run: less than a minute was left before the job's time limit."
+    return 124
+  fi
+  rc=0
+  timeout -k 20 "$limit" maestro test "$@" || rc=$?
+  if [ "$rc" -eq 124 ] || [ "$rc" -eq 137 ]; then
+    echo "::error::$name was still running after $(( limit / 60 )) minutes and was stopped. Its log and a picture of the screen are in the run's files."
+    adb exec-out screencap -p > "$OUT_ABS/stopped-$(echo "$name" | tr -c 'A-Za-z0-9-' '-').png" 2>/dev/null || true
+    rc=124
+  fi
+  return "$rc"
+}
 cd .maestro/ci
 status=0
 # A crash on the phone, whatever its flow: Java exceptions with their first lines (a MapLibre
@@ -29,7 +56,7 @@ crash_log() {
   adb logcat -d | grep -E -A12 "FATAL EXCEPTION|Fatal signal|ANR in dev.moondreams.waybi" | tail -n 80 || true
   echo "::endgroup::"
 }
-maestro test smoke.yaml --format junit --output "../../$OUT/report.xml" --test-output-dir "../../$OUT" > "../../$OUT/maestro.log" 2>&1 || status=$?
+mtest "The smoke flow" smoke.yaml --format junit --output "../../$OUT/report.xml" --test-output-dir "../../$OUT" > "../../$OUT/maestro.log" 2>&1 || status=$?
 # The screen and the app's log at the moment the smoke flow stopped, before the flows below change both (on Dec 24 the
 # only screen printed was the map flow's, which read as Waybi leaving the keyboard check for the map).
 if [ "$status" -ne 0 ]; then
@@ -44,7 +71,7 @@ fi
 # Delete account end to end, cold start included (#1660), on its own phone account and in its own run, after the smoke
 # flow so the shared test person is untouched.
 mkdir -p "../../$OUT/delete-account"
-if ! maestro test delete-account.yaml --test-output-dir "../../$OUT/delete-account" > "../../$OUT/delete-account.log" 2>&1; then
+if ! mtest "Delete account" delete-account.yaml --test-output-dir "../../$OUT/delete-account" > "../../$OUT/delete-account.log" 2>&1; then
   status=1
   echo "::error::Delete account's flow failed (log: delete-account.log)."
   # What was on screen and what the app said, since the step names only the line it stopped at.
@@ -65,7 +92,7 @@ fi
 # #1653's map drew no pins at all). The map area is the screen above the people sheet, rows 140 to 1120 on the
 # 1080 x 2400 emulator; the threshold of 400 pixels is well under one pin and well over the map's own noise.
 mkdir -p "../../$OUT/map"
-if ! maestro test map-pins.yaml --test-output-dir "../../$OUT/map" > "../../$OUT/map.log" 2>&1; then
+if ! mtest "The map flow" map-pins.yaml --test-output-dir "../../$OUT/map" > "../../$OUT/map.log" 2>&1; then
   status=1
   echo "::error::The map flow failed (log: map.log)."
   crash_log "Map"
@@ -208,7 +235,7 @@ if [ ${#screens[@]} -gt 0 ]; then
       runout="$OUT/screens/run-$mode-$name"; mkdir -p "$runout"
       screens_db_reset
       echo "::group::Screens: $name ($mode)"
-      (cd .maestro/screens && maestro test "$name.yaml" --test-output-dir "../../$runout" > "../../$runout/maestro.log" 2>&1)
+      (cd .maestro/screens && mtest "Screens: $name" "$name.yaml" --test-output-dir "../../$runout" > "../../$runout/maestro.log" 2>&1)
       rc=$?
       cat "$runout/maestro.log"
       echo "::endgroup::"
@@ -231,7 +258,7 @@ if [ ${#screens[@]} -gt 0 ]; then
         adb shell cmd uimode night "$([ "$other" = dark ] && echo yes || echo no)"
         sleep 3
         echo "::group::Screens: $name, switched from $mode to $other with the screen open"
-        (cd .maestro/screens && maestro test "$name.after-theme.yaml" --test-output-dir "../../$runout/after-theme" > "../../$runout/after-theme.log" 2>&1)
+        (cd .maestro/screens && mtest "Screens: $name after the theme switch" "$name.after-theme.yaml" --test-output-dir "../../$runout/after-theme" > "../../$runout/after-theme.log" 2>&1)
         arc=$?
         cat "$runout/after-theme.log"
         echo "::endgroup::"
@@ -291,7 +318,7 @@ if [ ${#screens[@]} -gt 0 ]; then
       runout="$OUT/screens/run-$dev-$name"; mkdir -p "$runout"
       screens_db_reset
       echo "::group::Screens: $name ($dev)"
-      (cd .maestro/screens && maestro test "$name.yaml" --test-output-dir "../../$runout" > "../../$runout/maestro.log" 2>&1)
+      (cd .maestro/screens && mtest "Screens: $name" "$name.yaml" --test-output-dir "../../$runout" > "../../$runout/maestro.log" 2>&1)
       rc=$?
       cat "$runout/maestro.log"
       echo "::endgroup::"
