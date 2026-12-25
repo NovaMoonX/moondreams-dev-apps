@@ -1,87 +1,131 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import type { MapRef } from '@maplibre/maplibre-react-native';
-import { type RefObject, useEffect, useRef, useState } from 'react';
+import { VectorTile } from '@mapbox/vector-tile';
+import { PbfReader } from 'pbf';
+import { useEffect, useRef, useState } from 'react';
 
 import { watchCirclePlaces } from '@/data/places';
 import { useShowError } from '@/debug/DebugDetails';
-import { callFunction } from '@/lib/firebase/callable';
 import {
-  askServerNow,
-  cellKey,
   type LatLon,
   type MapFeature,
-  mergeNames,
-  namesFromFeatures,
-  needsServer,
+  NAME_ZOOM,
+  namesFromTiles,
+  type TileFeatures,
+  type TileId,
+  tileAt,
+  tileKey,
+  tilesFor,
+  TOWN_ZOOM,
   type WhereNames,
   type WherePlace,
 } from '@/map/whereLine';
 
 // Names for where each person is (#1791), for the line under their name on the map's list (src/map/whereLine.ts).
-// The map on the phone first: the tiles already carry road, shop, park and town names, read with MapLibre's feature
-// query around the person's pin, so nothing leaves the phone. Only where the map names no road or spot is the server
-// asked (`searchWaybiPlaces`, Geoapify, a spot rounded to about 110 m), at most once per square of about 110 m, and
-// every 30 seconds per person while they move, and only while the map is in front. Both kept in memory for the session.
+// They come from the map data around each person's spot at one fixed zoom (src/map/whereLine.ts, `tilesFor`), so the same spot
+// gets the same name on every phone, at every zoom and screen size. The phone fetches those tiles from the map
+// service itself, the same tiles the map draws, and nothing about the spot goes to our server or to Geoapify. Each
+// tile is fetched once per session, only for people the viewer can see where they are, and only while the map is in
+// front; a pin moving inside a tile fetches nothing. With no signal the line says only how far away they are (or "Their spot is on the map") and
+// fills in once the tile comes; it never shows a stand-in name that changes later.
 
-/** The map's own layers the names are read from (src/app/(tabs)/map.tsx `mapLayers`). */
-export const WHERE_LAYERS = { roads: 'where-road', spots: 'where-poi', parks: 'parks', towns: 'where-town' } as const;
-/** How far around a pin, in points, the map is asked for roads and spots. */
-const QUERY_RADIUS_PT = 36;
-/** Lets the camera settle before the map is asked. */
-const SETTLE_MS = 1500;
+/** The map's tiles (the same source as the map's style, src/app/(tabs)/map.tsx). */
+export const MAP_TILES_URL = 'https://tiles.openfreemap.org/planet';
+/** A tile that failed (no signal) is tried again after this long. */
+const RETRY_MS = 30 * 1000;
 
 export type WhereAsk = { key: string; spot: LatLon; moving: boolean };
 
-const EMPTY: WhereNames = { road: null, spot: null, town: null };
-const fromMap = new Map<string, WhereNames>();
-const fromServer = new Map<string, WhereNames | 'asking'>();
-const lastAsk = new Map<string, number>();
-/** A long drive passes thousands of squares; past this many, the oldest are let go. */
-const KEEP_CELLS = 2000;
-function keep<T>(cache: Map<string, T>, cell: string, value: T) {
-  cache.delete(cell);
-  cache.set(cell, value);
-  if (cache.size > KEEP_CELLS) cache.delete(cache.keys().next().value as string);
+const tiles = new Map<string, TileFeatures>();
+const fetching = new Map<string, Promise<void>>();
+const failedAt = new Map<string, number>();
+/** A long drive passes many tiles; past this many, the oldest are let go. */
+const KEEP_TILES = 200;
+let template: Promise<string> | null = null;
+
+/** The tile address pattern, from the map service's own description (its version changes). */
+function tileTemplate(): Promise<string> {
+  template ??= fetch(MAP_TILES_URL)
+    .then((response) => response.json() as Promise<{ tiles?: string[] }>)
+    .then((json) => {
+      const first = json.tiles?.[0];
+      if (!first) throw new Error('The map service listed no tiles');
+      return first;
+    })
+    .catch((error: unknown) => {
+      template = null;
+      throw error;
+    });
+  return template;
 }
 
-type StreetAnswer = { places: { street?: string; town?: string }[]; skipped: string | null };
+const LAYERS = { roads: 'transportation_name', spots: 'poi', parks: 'park', places: 'place' } as const;
 
-async function readMap(map: MapRef, spot: LatLon, size: { width: number; height: number }): Promise<WhereNames | null> {
-  const [x, y] = await map.project([spot.lon, spot.lat]);
-  if (x < 0 || y < 0 || x > size.width || y > size.height) return null;
-  const box: [[number, number], [number, number]] = [
-    [x - QUERY_RADIUS_PT, y - QUERY_RADIUS_PT],
-    [x + QUERY_RADIUS_PT, y + QUERY_RADIUS_PT],
-  ];
-  const [roads, spots, parks, towns] = await Promise.all([
-    map.queryRenderedFeatures(box, { layers: [WHERE_LAYERS.roads] }),
-    map.queryRenderedFeatures(box, { layers: [WHERE_LAYERS.spots] }),
-    map.queryRenderedFeatures([x, y], { layers: [WHERE_LAYERS.parks] }),
-    map.queryRenderedFeatures({ layers: [WHERE_LAYERS.towns] }),
-  ]);
-  const read = (features: unknown[]) => features as MapFeature[];
-  return namesFromFeatures(spot, { roads: read(roads), spots: read(spots), parks: read(parks), towns: read(towns) });
+function readTile(buffer: ArrayBuffer, id: TileId): TileFeatures {
+  const tile = new VectorTile(new PbfReader(new Uint8Array(buffer)));
+  const read = (name: string): MapFeature[] => {
+    const layer = tile.layers[name];
+    if (!layer) return [];
+    const out: MapFeature[] = [];
+    for (let i = 0; i < layer.length; i += 1) out.push(layer.feature(i).toGeoJSON(id.x, id.y, id.z) as MapFeature);
+    return out;
+  };
+  return { roads: read(LAYERS.roads), spots: read(LAYERS.spots), parks: read(LAYERS.parks), places: read(LAYERS.places) };
 }
 
-async function askServer(spot: LatLon): Promise<WhereNames> {
-  const answer = await callFunction<StreetAnswer>('searchWaybiPlaces', { kind: 'street', lat: spot.lat, lng: spot.lon });
-  const first = answer.places[0];
-  return { road: first?.street ?? null, spot: null, town: first?.town ?? null };
+/** Fetches a tile unless it's here, on its way, or failed less than RETRY_MS ago. */
+function fetchTile(id: TileId): Promise<void> {
+  const key = tileKey(id);
+  if (tiles.has(key)) return Promise.resolve();
+  const onTheWay = fetching.get(key);
+  if (onTheWay) return onTheWay;
+  const failed = failedAt.get(key);
+  if (failed !== undefined && Date.now() - failed < RETRY_MS) return Promise.resolve();
+  const job = tileTemplate()
+    .then((pattern) =>
+      fetch(pattern.replace('{z}', String(id.z)).replace('{x}', String(id.x)).replace('{y}', String(id.y))),
+    )
+    .then((response) => {
+      if (!response.ok) throw new Error(`The map service answered ${response.status}`);
+      return response.arrayBuffer();
+    })
+    .then((buffer) => {
+      tiles.set(key, readTile(buffer, id));
+      failedAt.delete(key);
+      if (tiles.size > KEEP_TILES) tiles.delete(tiles.keys().next().value as string);
+    })
+    .catch((error: unknown) => {
+      failedAt.set(key, Date.now());
+      console.warn('Waybi could not read the map around a spot', error);
+    })
+    .finally(() => fetching.delete(key));
+  fetching.set(key, job);
+  return job;
 }
 
-/**
- * Names at each spot asked about, by key: null while nothing is known yet. `mapMoved` counts the camera settling, so
- * spots the map couldn't name at one zoom are read again at the next; nothing is asked before the first (the map opens
- * on the whole country, where it names no roads).
- */
-export function useWhereNames(
-  asks: WhereAsk[],
-  map: RefObject<MapRef | null>,
-  width: number,
-  height: number,
-  inFront: boolean,
-  mapMoved: number,
-): Record<string, WhereNames | null> {
+/** Names at a spot from the tiles here, or null while any of them is missing. */
+function namesNow(spot: LatLon): WhereNames | null {
+  const near = tilesFor(spot).map((id) => tiles.get(tileKey(id)));
+  if (near.some((tile) => tile === undefined)) return null;
+  const nameTiles = near as TileFeatures[];
+  const hasTown = nameTiles.some((tile) =>
+    tile.places.some((f) => ['city', 'town', 'village', 'hamlet'].includes(String(f.properties?.class ?? ''))),
+  );
+  if (hasTown) return namesFromTiles(spot, nameTiles, null);
+  const townTile = tiles.get(tileKey(tileAt(spot, TOWN_ZOOM)));
+  if (townTile === undefined) return null;
+  return namesFromTiles(spot, nameTiles, townTile);
+}
+
+/** The tiles a spot still needs: its own at NAME_ZOOM, then the town tile only if those name no town. */
+function missingFor(spot: LatLon): TileId[] {
+  const nameTiles = tilesFor(spot, NAME_ZOOM);
+  const missing = nameTiles.filter((id) => !tiles.has(tileKey(id)));
+  if (missing.length > 0) return missing;
+  return namesNow(spot) === null ? [tileAt(spot, TOWN_ZOOM)] : [];
+}
+
+/** Names at each spot asked about, by key: null while its map data is on its way. */
+export function useWhereNames(asks: WhereAsk[], inFront: boolean): Record<string, WhereNames | null> {
   const [names, setNames] = useState<Record<string, WhereNames | null>>({});
   const asksRef = useRef(asks);
   const mounted = useRef(true);
@@ -94,74 +138,38 @@ export function useWhereNames(
       mounted.current = false;
     };
   }, []);
-  const asksKey = asks.map((ask) => `${ask.key}@${cellKey(ask.spot)}${ask.moving ? '~' : ''}`).join(',');
+  // A pin moving inside its tiles changes only the names, worked out again from tiles already here.
+  const asksKey = asks
+    .map((ask) => `${ask.key}@${ask.spot.lat.toFixed(5)},${ask.spot.lon.toFixed(5)}`)
+    .join(',');
 
   useEffect(() => {
-    if (!inFront || asksKey === '' || mapMoved === 0) return;
+    if (!inFront || asksKey === '') return;
     let stopped = false;
-    // A server answer lands whenever it comes, even after the spots asked about have moved on: it is read against
-    // the latest spots, so it never shows for someone it wasn't about.
     const publish = () => {
-      if (!mounted.current) return;
+      if (stopped || !mounted.current) return;
       const next: Record<string, WhereNames | null> = {};
-      for (const ask of asksRef.current) {
-        const cell = cellKey(ask.spot);
-        const mapNames = fromMap.get(cell);
-        const server = fromServer.get(cell);
-        const serverNames = server === 'asking' ? null : (server ?? null);
-        if (mapNames && !needsServer(mapNames)) next[ask.key] = mergeNames(mapNames, serverNames);
-        else if (serverNames) next[ask.key] = mergeNames(mapNames ?? EMPTY, serverNames);
-        else if (server === 'asking' || mapNames === undefined) next[ask.key] = null;
-        else next[ask.key] = mapNames;
-      }
+      for (const ask of asksRef.current) next[ask.key] = namesNow(ask.spot);
       setNames(next);
     };
-    const timer = setTimeout(async () => {
-      for (const ask of asksRef.current) {
-        if (stopped) return;
-        const cell = cellKey(ask.spot);
-        const known = fromMap.get(cell);
-        if (map.current && (known === undefined || needsServer(known))) {
-          try {
-            const read = await readMap(map.current, ask.spot, { width, height });
-            // A spot off screen is left for the server; one on screen with no names is kept, so it isn't asked twice.
-            if (read) keep(fromMap, cell, mergeNames(read, known ?? null));
-          } catch (error) {
-            // The map couldn't be asked (still loading its style): the server is asked instead.
-            console.warn('Waybi could not read names from the map', error);
-          }
-        }
-        const mapNames = fromMap.get(cell) ?? EMPTY;
-        const now = Date.now();
-        const shouldAsk = askServerNow({
-          askedCell: fromServer.has(cell),
-          moving: ask.moving,
-          lastAskMs: lastAsk.get(ask.key) ?? null,
-          nowMs: now,
-        });
-        if (needsServer(mapNames) && shouldAsk) {
-          keep(fromServer, cell, 'asking');
-          lastAsk.set(ask.key, now);
-          askServer(ask.spot)
-            .then((found) => keep(fromServer, cell, found))
-            .catch((error: unknown) => {
-              // No name from the server this time: the line says what it can without one.
-              keep(fromServer, cell, EMPTY);
-              console.warn('Waybi could not look up a street name', error);
-            })
-            .finally(publish);
-        } else if (!fromMap.has(cell) && !fromServer.has(cell)) {
-          // Moving between server lookups, off screen: worded with no names until the next one.
-          keep(fromMap, cell, EMPTY);
-        }
+    const load = async () => {
+      for (let round = 0; round < 2 && !stopped; round += 1) {
+        const wanted = new Map<string, TileId>();
+        for (const ask of asksRef.current) for (const id of missingFor(ask.spot)) wanted.set(tileKey(id), id);
+        if (wanted.size === 0) break;
+        await Promise.all([...wanted.values()].map(fetchTile));
       }
       publish();
-    }, SETTLE_MS);
+    };
+    publish();
+    void load();
+    // Without signal a tile fails; it's tried again while the map stays in front.
+    const retry = setInterval(() => void load(), RETRY_MS);
     return () => {
       stopped = true;
-      clearTimeout(timer);
+      clearInterval(retry);
     };
-  }, [asksKey, inFront, mapMoved, map, width, height]);
+  }, [asksKey, inFront]);
 
   return names;
 }

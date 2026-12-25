@@ -5,7 +5,6 @@ import {
   Layer,
   type LayerSpecification,
   Map,
-  type MapRef,
   type StyleSpecification,
   ViewAnnotation,
 } from '@maplibre/maplibre-react-native';
@@ -49,7 +48,7 @@ import { LiveDotPin } from '@/map/LiveDotPin';
 import { OpenInMapsSheet } from '@/map/OpenInMapsSheet';
 import { storeLabelLayer } from '@/map/storeLabels';
 import { useLiveRecords } from '@/map/useLiveRecords';
-import { useCirclePlaces, useFirstMapHint, useWhereNames, WHERE_LAYERS, type WhereAsk } from '@/map/useWhereNames';
+import { MAP_TILES_URL, useCirclePlaces, useFirstMapHint, useWhereNames, type WhereAsk } from '@/map/useWhereNames';
 import { isMoving, type WhereAccess, whereLine } from '@/map/whereLine';
 import { useReceivedLog } from '@/tracking/useReceivedLog';
 import { Pip } from '@/art/WaybiArt';
@@ -62,7 +61,7 @@ import { usePlaces } from '@/places/usePlaces';
 // a spot shows next changes. Nothing here listens or ticks while the map is out of sight, since the tracking service
 // keeps the app running in the background. Tiles and attribution: docs/decisions/2026-12-21-waybi-map.md.
 
-const TILES_URL = 'https://tiles.openfreemap.org/planet';
+const TILES_URL = MAP_TILES_URL;
 const GLYPHS_URL = 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf';
 const COPYRIGHT_URL = 'https://www.openstreetmap.org/copyright';
 const PERSON_ZOOM = 15;
@@ -150,31 +149,6 @@ function mapLayers(c: MapColors): LayerSpecification[] {
           'text-size': 11,
         },
         paint: { 'text-color': c.label, 'text-halo-color': c.halo, 'text-halo-width': 1.5 },
-      },
-      // Read, never seen: the names the line under each person's name comes from (src/map/useWhereNames.ts). The map
-      // only answers a feature query for a layer it draws, so these draw at a sliver of opacity in the land colour.
-      {
-        id: WHERE_LAYERS.roads,
-        type: 'line',
-        source: 'openmaptiles',
-        'source-layer': 'transportation_name',
-        paint: { 'line-color': c.land, 'line-opacity': 0.01, 'line-width': 1 },
-      },
-      {
-        id: WHERE_LAYERS.spots,
-        type: 'circle',
-        source: 'openmaptiles',
-        'source-layer': 'poi',
-        minzoom: 14,
-        paint: { 'circle-color': c.land, 'circle-opacity': 0.01, 'circle-radius': 1 },
-      },
-      {
-        id: WHERE_LAYERS.towns,
-        type: 'circle',
-        source: 'openmaptiles',
-        'source-layer': 'place',
-        filter: ['in', ['get', 'class'], ['literal', ['city', 'town', 'village', 'hamlet']]],
-        paint: { 'circle-color': c.land, 'circle-opacity': 0.01, 'circle-radius': 1 },
       },
       {
         id: 'place-name',
@@ -548,9 +522,6 @@ export default function MapHome() {
     };
   });
   // Where each person is in words, and the viewer's own town to word it from (#1791).
-  const [mapMoved, setMapMoved] = useState(0);
-  const mapRef = useRef<MapRef>(null);
-  const [mapSize, setMapSize] = useState({ width: 0, height: 0 });
   const whereAsks: WhereAsk[] = [
     ...(mySpot ? [{ key: VIEWER_KEY, spot: mySpot, moving: false }] : []),
     ...unworded.flatMap((person) =>
@@ -559,7 +530,7 @@ export default function MapHome() {
         : [],
     ),
   ];
-  const whereNames = useWhereNames(whereAsks, mapRef, mapSize.width, mapSize.height, inFront, mapMoved);
+  const whereNames = useWhereNames(whereAsks, inFront);
   const people: Person[] = unworded.map((person) => ({
     ...person,
     where:
@@ -617,6 +588,8 @@ export default function MapHome() {
   const sheet = useRef<BottomSheet>(null);
   const [sheetIndex, setSheetIndex] = useState(1);
   const [areaHeight, setAreaHeight] = useState(0);
+  // The map's size, so folding or unfolding the phone frames the circle again (below).
+  const [mapSize, setMapSize] = useState({ width: 0, height: 0 });
   const position = useSharedValue(0);
   const sheetAt = useSharedValue(1);
   const ridesOnSheet = useAnimatedStyle(() => ({
@@ -780,7 +753,6 @@ export default function MapHome() {
         {/* Until the map may start, its land colour stands in, so the screen looks the same a beat earlier. */}
         {mapStarted ? (
           <Map
-            ref={mapRef}
             style={StyleSheet.absoluteFill}
             mapStyle={style}
             logo={false}
@@ -790,7 +762,6 @@ export default function MapHome() {
             onRegionWillChange={(event) => {
               if (event.nativeEvent.userInteraction) touched.current = frameFor;
             }}
-            onRegionDidChange={() => setMapMoved((count) => count + 1)}
             onDidFinishLoadingStyle={() => setStyleLoads((count) => count + 1)}
           >
             <Camera ref={camera} initialViewState={{ center: [-98.5, 39.5], zoom: 2.5 }} />
