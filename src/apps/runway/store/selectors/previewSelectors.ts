@@ -50,6 +50,8 @@ import {
   selectStance,
   type DraftView,
   selectComingDays,
+  selectGoals,
+  selectHeldByItem,
 } from '@apps/runway/store/selectors/runwaySelectors';
 import { selectBillFillFacts } from '@apps/runway/store/selectors/billFillSelectors';
 import type { ChangeStanding } from '@apps/runway/utils/describeChange';
@@ -937,6 +939,9 @@ export function previewStanding(
             ]
           : [];
       }),
+      names: Object.fromEntries(
+        bills.map(({ item, version }) => [item.id, version.payload.name]),
+      ),
       musts: new Set(
         bills
           .filter(({ version }) => version.payload.priority === 'must')
@@ -961,12 +966,14 @@ export function previewStanding(
       ids.map((id) => [
         id,
         {
+          name: after.names[id] ?? before.names[id],
           beforeCents: before.cents[id] ?? 0,
           afterCents: after.cents[id] ?? 0,
           open: after.open
             .filter((entry) => entry.itemId === id)
             .map(({ dueOn, payOn, cents }) => ({
               payOn,
+              dueOn,
               cents: Math.max(
                 0,
                 cents -
@@ -989,6 +996,38 @@ export function previewStanding(
         (problem) => problem.kind === 'short' && problem.tier === 'must',
       ),
   };
+}
+
+/** The income day each goal is full on with the change layered over the plan, null when the walked days never fill it. */
+export function previewGoalReach(
+  state: RootState,
+  today: number,
+  change: PreviewChange,
+): Record<string, number | null> {
+  const { layered, after } = walkLayered(state, today, change);
+  const held = selectHeldByItem(layered);
+  return Object.fromEntries(
+    selectGoals(layered, today).map(({ item, version }) => {
+      const remaining = version.payload.targetCents - (held[item.id] ?? 0);
+      const reached = after.steps.reduce<{ sum: number; on: number | null }>(
+        (acc, step) => {
+          const sum =
+            acc.sum +
+            step.lines.reduce(
+              (total, line) =>
+                total + (line.itemId === item.id ? line.cents : 0),
+              0,
+            );
+          return {
+            sum,
+            on: acc.on === null && sum >= remaining ? step.on : acc.on,
+          };
+        },
+        { sum: 0, on: null },
+      );
+      return [item.id, reached.on];
+    }),
+  );
 }
 
 /** Where the days the person changed for themselves go when a change moves their payday; nothing moves for any other change. */

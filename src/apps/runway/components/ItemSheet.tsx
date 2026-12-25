@@ -144,6 +144,7 @@ import ItemHistoryView from '@apps/runway/components/ItemHistoryView';
 import MemoriesSheet from '@apps/runway/components/MemoriesSheet';
 import { CheckAmountBody } from '@apps/runway/screens/home/CheckAmountScreen';
 import ItemPurchasesView from '@apps/runway/components/ItemPurchasesView';
+import PauseBillSheet from '@apps/runway/components/PauseBillSheet';
 import PurchaseScreen from '@apps/runway/screens/spend/PurchaseScreen';
 import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
 import {
@@ -157,47 +158,48 @@ import ItemBadge from '@apps/runway/components/ItemBadge';
 import EffectPreview from '@apps/runway/components/EffectPreview';
 import {
   ACCOUNT_WORDS,
+  ALERT_WORDS,
   AUTO_PAY_WORDS,
+  BILL_SET_ASIDE_WORDS,
+  BILL_WORDS,
   CARD_WORDS,
-  COVER_FROM_WORDS,
   CHANGE_WORDS,
+  CHECKLIST_WORDS,
+  CHECK_WORDS,
   COMING_WORDS,
   CONVERT_WORDS,
-  PART_OF_WORDS,
-  GOAL_CHART_WORDS,
-  CHECK_WORDS,
-  CHECKLIST_WORDS,
+  COVER_FROM_WORDS,
   FORM_FLOW_WORDS,
-  GROUP_WORDS,
-  ITEM_QUICK_WORDS,
-  MOVE_WORDS,
-  ITEM_SHEET_R2_WORDS,
-  ITEM_TILE_WORDS,
   FROM_SPEND_WORDS,
-  ITEM_SHEET_WORDS,
-  ITEM_KIND_NOUNS,
-  ITEM_VIEW_WORDS,
-  LIFECYCLE_WORDS,
-  PAIRING_STOP_WORDS,
+  GOAL_CHART_WORDS,
+  GROUP_WORDS,
   HELD_WORDS,
-  RELEASE_UNDO_WORDS,
+  HOLDS_PROMPT_WORDS,
+  HOME_PIN_WORDS,
+  HORIZON_PLAN_WORDS,
+  HORIZON_WORDS,
+  ITEM_KIND_NOUNS,
+  ITEM_QUICK_WORDS,
+  ITEM_SHEET_R2_WORDS,
+  ITEM_SHEET_WORDS,
+  ITEM_TILE_WORDS,
+  ITEM_VIEW_WORDS,
+  LATE_BILL_WORDS,
+  LIFECYCLE_WORDS,
   LOOKAHEAD_MONTHS,
   MAX_CHANGE_DAYS_AHEAD,
   MAX_NAME_LENGTH,
   MAX_NOTE_LENGTH,
   MEMORY_WORDS,
-  BILL_SET_ASIDE_WORDS,
-  BILL_WORDS,
-  LATE_BILL_WORDS,
+  MOVE_WORDS,
+  NEEDS_LOOK_WORDS,
+  PAIRING_STOP_WORDS,
+  PART_OF_WORDS,
+  PRIORITY_LABELS,
+  RELEASE_UNDO_WORDS,
+  SHORT_WORDS,
   SPEND_WORDS,
   SPILL_WORDS,
-  ALERT_WORDS,
-  HOME_PIN_WORDS,
-  HORIZON_PLAN_WORDS,
-  HORIZON_WORDS,
-  PRIORITY_LABELS,
-  HOLDS_PROMPT_WORDS,
-  SHORT_WORDS,
 } from '@apps/runway/constants';
 import { effectiveStance, pick } from '@apps/runway/engine/stance';
 import { toMonthlyRange } from '@apps/runway/engine/groups';
@@ -1673,6 +1675,17 @@ function ItemSheet({
     (itemKind === 'envelope' || itemKind === 'goal' || itemKind === 'bill');
 
   if (phase === 'change') {
+    if (version.kind === 'bill' && isPausing) {
+      return (
+        <PauseBillSheet
+          itemId={itemId}
+          payload={version.payload}
+          paidDueOn={paid.isPaid ? (payment?.dueOn ?? null) : null}
+          onClose={onClose}
+          onCancel={backToSheet}
+        />
+      );
+    }
     if (version.kind === 'bill') {
       return (
         <BillForm
@@ -1952,7 +1965,7 @@ function ItemSheet({
     coverCents > 0 &&
     !isOutOfReach &&
     (canChange || hasBillRow);
-  const coverButton = canCoverBill && (
+  const coverButton = canCoverBill && !isHidden && (
     <Button
       type='button'
       variant='secondary'
@@ -2048,6 +2061,12 @@ function ItemSheet({
     setOpenStep(null);
     setPhase('change');
   };
+  const openBillPause = () => {
+    setIsPausing(true);
+    setPlanAhead(null);
+    setOpenStep(null);
+    setPhase('change');
+  };
   const planAheadChoices: PlanAheadChoice[] =
     !canChange || !isStoppable
       ? []
@@ -2099,7 +2118,7 @@ function ItemSheet({
         ...alone.map((text) => `${text}.`),
         ...addOver([
           freeChangeCents > 0
-            ? ITEM_SHEET_R2_WORDS.freeUpText(change)
+            ? `${ITEM_SHEET_R2_WORDS.freeUpText(change)}.`
             : ITEM_SHEET_R2_WORDS.paidFromFreeText(change),
         ]),
       ];
@@ -2218,8 +2237,7 @@ function ItemSheet({
   const canPause =
     isStoppable && !!(goal ?? envelope) && !isPaused && !isUnfunded;
   const getDeletePagePause = () => {
-    if (itemKind === 'bill')
-      return isStoppable ? () => planAheadOn('stretch') : null;
+    if (itemKind === 'bill') return isStoppable ? openBillPause : null;
     return canPause
       ? () => {
           backToSheet();
@@ -2246,12 +2264,16 @@ function ItemSheet({
     canForget && ITEM_TILE_WORDS.moreForget,
     itemKind === 'envelope' && isArchivable && ITEM_TILE_WORDS.morePin,
   ].filter((name) => typeof name === 'string');
-  const moreStopName = isStoppable
-    ? ITEM_TILE_WORDS.moreStop
-    : isArchivable && !isEditable
-      ? ITEM_TILE_WORDS.moreArchive
-      : null;
+  const moreStopName =
+    isStoppable && !(canChange && itemKind === 'payLine')
+      ? ITEM_TILE_WORDS.moreStop
+      : isArchivable && !isEditable
+        ? ITEM_TILE_WORDS.moreArchive
+        : null;
   const amountStep = isUnfunded ? 'often' : 'amount';
+  const isPayQuick = canChange && itemKind === 'payLine' && isStoppable;
+  const payFigure =
+    version.kind === 'payLine' ? getChangeFigure(version)?.text : undefined;
   const billAmountLine =
     itemKind === 'bill'
       ? mask(describeBillAmountLine(payload as BillSealed, planStance))
@@ -2338,7 +2360,7 @@ function ItemSheet({
         icon: <Pause />,
         label: ITEM_QUICK_WORDS.pause,
         subtitle: ITEM_QUICK_WORDS.pauseBillSub,
-        onClick: () => planAheadOn('stretch'),
+        onClick: openBillPause,
       },
     isTrackEnvelope && {
       key: 'purchases',
@@ -2346,12 +2368,35 @@ function ItemSheet({
       label: SPEND_WORDS.title,
       onClick: () => goTo('purchases'),
     },
-    itemKind !== 'goal' && {
-      key: 'history',
-      icon: <History />,
-      label: ITEM_SHEET_WORDS.history,
-      onClick: openHistory,
+    isPayQuick && {
+      key: 'amount',
+      icon: <Pencil />,
+      label: ITEM_QUICK_WORDS.theAmount,
+      subtitle: mask(payFigure ?? ''),
+      onClick: () => openChange('amount'),
     },
+    isPayQuick && {
+      key: 'often',
+      icon: <CalendarClock />,
+      label: ITEM_QUICK_WORDS.howPaid,
+      onClick: () => openChange('often'),
+    },
+    isPayQuick && {
+      key: 'end',
+      icon: <CalendarOff />,
+      label: LIFECYCLE_WORDS.end,
+      onClick: () => {
+        setEndPick('');
+        goTo('end');
+      },
+    },
+    isEditable &&
+      itemKind !== 'goal' && {
+        key: 'history',
+        icon: <History />,
+        label: ITEM_SHEET_WORDS.history,
+        onClick: openHistory,
+      },
   ].filter((row) => !!row);
   if (phase === 'edit') {
     const funding = (goal ?? envelope)?.funding ?? null;
@@ -2741,13 +2786,17 @@ function ItemSheet({
               : 'text-foreground',
           )}
         >
-          {isLateShort(lateSplit) && (
+          {isLateShort(lateSplit) && !isHidden && (
             <TriangleAlert
               className='mr-1.5 inline-block h-4 w-4 align-[-3px]'
               aria-hidden='true'
             />
           )}
-          <MaskedText>{describeLateBill(lateSplit)}</MaskedText>
+          {isHidden ? (
+            NEEDS_LOOK_WORDS.short
+          ) : (
+            <MaskedText>{describeLateBill(lateSplit)}</MaskedText>
+          )}
         </p>
       )}
       <SheetHead
@@ -2814,7 +2863,12 @@ function ItemSheet({
           onOpen={() => goTo('fill')}
         />
       )}
-      {laterShort && (
+      {isHidden && (laterShort || shortLater) && (
+        <p className='text-muted-foreground text-sm'>
+          {NEEDS_LOOK_WORDS.short}
+        </p>
+      )}
+      {!isHidden && laterShort && (
         <InlineNotice tone='warning'>
           <MaskedText>
             {BILL_WORDS.shortForLead(
@@ -2825,7 +2879,7 @@ function ItemSheet({
         </InlineNotice>
       )}
       {coverButton}
-      {shortLater && (
+      {!isHidden && shortLater && (
         <InlineNotice tone='warning'>
           <MaskedText>
             {SHORT_WORDS.rowShort(
@@ -2918,7 +2972,7 @@ function ItemSheet({
         />
       )}
       <ActionTiles tiles={tiles} />
-      {isEditable && (
+      {(isEditable || isPayQuick) && (
         <ActionSection caption={ITEM_QUICK_WORDS.heading}>
           <ActionGroup>
             {quickRows.map((row) => (
@@ -3228,7 +3282,7 @@ function ItemSheet({
               onClick={() => openFromMore('pause')}
             />
           )}
-          {isStoppable && (
+          {isStoppable && !isPayQuick && (
             <ActionRow
               isGrouped
               hasChevron

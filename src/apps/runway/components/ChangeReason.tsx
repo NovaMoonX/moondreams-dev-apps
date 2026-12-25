@@ -1,10 +1,12 @@
 import { useState } from 'react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
+import { NotebookPen } from 'lucide-react';
 
 import DebugDetails from '@/components/DebugDetails';
 import InlineNotice from '@/components/InlineNotice';
 import BackLink from '@/components/BackLink';
+import RevealChip from '@/components/RevealChip';
 import ModalFooterActions from '@/components/ModalFooterActions';
 import NoteTextField from '@/components/NoteTextField';
 import SuggestionChips from '@/components/SuggestionChips';
@@ -94,14 +96,14 @@ function ChangeReason({
         <InlineNotice tone='warning'>{warningText}</InlineNotice>
       )}
       {!isNoting && (
-        <Button
-          type='button'
-          variant='link'
-          className='min-h-10 self-start px-0'
-          onClick={() => setIsNoting(true)}
-        >
-          {CHANGE_WORDS.addNote}
-        </Button>
+        <div>
+          <RevealChip
+            icon={<NotebookPen className='size-4' aria-hidden='true' />}
+            onClick={() => setIsNoting(true)}
+          >
+            {CHANGE_WORDS.addNote}
+          </RevealChip>
+        </div>
       )}
       {isNoting && (
         <SuggestionChips

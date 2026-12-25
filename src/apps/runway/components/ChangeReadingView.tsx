@@ -27,30 +27,12 @@ const renderPlayMark = (row: PlayRow) => {
   );
 };
 
-const renderPlayFigure = (row: PlayRow) => {
-  if (row.figure !== null)
-    return (
-      <span className='font-medium whitespace-nowrap tabular-nums'>
-        <MaskedText>{row.figure}</MaskedText>
-      </span>
-    );
-  return row.isShort ? (
-    <TriangleAlert
-      className='size-4 shrink-0 text-(--runway-warning-ink)'
-      aria-label={WORDS.shortLabel}
-    />
-  ) : (
-    <Check
-      className='text-success size-4 shrink-0'
-      aria-label={WORDS.covered}
-    />
-  );
-};
-
 interface ChangeReadingViewProps {
   reading: ChangeReading;
   isCompact: boolean;
   isSentenceShown: boolean;
+  /** How to keep the change from coming up short, said under the sentence. */
+  way?: string | null;
   children?: ReactNode;
 }
 
@@ -58,6 +40,7 @@ function ChangeReadingView({
   reading,
   isCompact,
   isSentenceShown,
+  way = null,
   children = null,
 }: ChangeReadingViewProps) {
   const [isAllRows, setIsAllRows] = useState(false);
@@ -77,6 +60,11 @@ function ChangeReadingView({
           <MaskedText>{reading.sentence}</MaskedText>
         </p>
       )}
+      {isSentenceShown && way !== null && (
+        <p className='text-pretty'>
+          <MaskedText>{way}</MaskedText>
+        </p>
+      )}
       {plays !== null && (
         <ul className={join(CARD, 'divide-border divide-y')}>
           {shownPlays.map((row) => (
@@ -87,12 +75,27 @@ function ChangeReadingView({
                   {row.name}
                 </span>
                 {row.detail && (
-                  <span className='text-muted-foreground block text-xs wrap-break-word'>
+                  <span
+                    className={join(
+                      'block text-xs wrap-break-word',
+                      row.isShort
+                        ? 'text-(--runway-warning-ink)'
+                        : 'text-muted-foreground',
+                    )}
+                  >
+                    {row.isShort && (
+                      <TriangleAlert
+                        className='mr-1 inline size-3.5 align-text-bottom'
+                        aria-label={WORDS.shortLabel}
+                      />
+                    )}
                     <MaskedText>{row.detail}</MaskedText>
                   </span>
                 )}
               </span>
-              {renderPlayFigure(row)}
+              <span className='font-medium whitespace-nowrap tabular-nums'>
+                <MaskedText>{row.figure}</MaskedText>
+              </span>
             </li>
           ))}
         </ul>
@@ -148,7 +151,8 @@ function ChangeReadingView({
       {pays.length > 0 && !isPaysFolded && (
         <div className={join(CARD, 'space-y-1 p-3')}>
           <p className='text-muted-foreground text-xs font-medium'>
-            {WORDS.paysCaption(formatDateOrdinalUTC(pays[0].on))}
+            {reading.paysCaption ??
+              WORDS.paysCaption(formatDateOrdinalUTC(pays[0].on))}
           </p>
           <ul className='space-y-2'>
             {pays.map((pay) => (

@@ -1189,6 +1189,8 @@ export const SET_AMOUNTS_WORDS = {
   title: (need: string, name: string | undefined) =>
     `Cover ${need}${name === undefined ? '' : ` for ${name}`}`,
   fromEachPay: 'Taken from each pay.',
+  eachPayTakes: (amount: string) => `Takes ${amount} from each pay.`,
+  aPay: (amount: string) => `${amount} a pay`,
   has: (amount: string) => amount,
   hasPerPay: (amount: string) => `${amount} each pay`,
   amountFor: (name: string) => `Amount from ${name}`,
@@ -4217,8 +4219,7 @@ export const BILL_SET_ASIDE_WORDS = {
     `${name} was added, but what is set aside for it did not record. Open the bill and choose Set aside amount.`,
 } as const;
 
-// Word joiners, so hiding the amount leaves the word after it readable.
-const SHORT = '\u2060\u2060 short';
+const SHORT = ' short';
 
 export const LATE_BILL_WORDS = {
   late: (count: number, date: string, short: string | null) => {
@@ -4541,6 +4542,7 @@ export const ITEM_QUICK_WORDS = {
   horizonSub: 'When you know what it will cost',
   pause: 'Pause it',
   pauseBillSub: 'For a month or more',
+  howPaid: 'How you’re paid',
 } as const;
 
 export const FROM_SPEND_WORDS = {
@@ -4705,7 +4707,8 @@ export const ITEM_SHEET_R2_WORDS = {
   latePayment: 'Late payment',
   latePaymentPaid: 'Payment',
   dueFact: (date: string) => `due\u00a0${date}`,
-  freeUpText: (amount: string) => `Free to Spend goes up ${amount}`,
+  freeUpText: (amount: string) =>
+    `Free to Spend goes up ${amount}. The payment comes off when your bank shows it`,
   freeDownText: (amount: string) => `Free to Spend goes down ${amount}`,
   unheldText: (dates: string, isOne: boolean) =>
     `${dates} ${isOne ? 'stays' : 'stay'} unpaid`,
@@ -5018,6 +5021,19 @@ export const COMING_WORDS = {
   newNext: 'Next',
 } as const;
 
+export const PAUSE_BILL_WORDS = {
+  title: (name: string) => `Pause ${name}`,
+  heading: 'For how long?',
+  next: 'Next payment',
+  few: 'A few payments',
+  until: 'Until a date',
+  countLabel: 'How many payments',
+  dateLabel: 'Pause until',
+  badCount: 'Enter how many payments, at least 1.',
+  through: (date: string) =>
+    `Nothing is due through ${date}. Then it comes back.`,
+} as const;
+
 export const PAUSE_PAY_WORDS = {
   label: 'Pause it',
   subtitle: 'Stop it for a while, then it comes back',
@@ -5077,8 +5093,7 @@ export const BY_PRIORITY_WORDS = {
 
 export const SHORT_WORDS = {
   tabAria: (label: string) => `${label}, something is short`,
-  // The joiner keeps "short" outside what hiding amounts masks.
-  rowShort: (amount: string, date: string) => `${amount} \u2060short · ${date}`,
+  rowShort: (amount: string, date: string) => `${amount} short · ${date}`,
   count: (count: number) => `${count} short`,
   why: 'Why these count as short',
   whyRule:
@@ -8336,7 +8351,17 @@ export const CHANGE_GIVES_WORDS = {
   },
   from: (names: string) => `It comes from ${names}.`,
   to: (names: string) => `It goes to ${names}.`,
-  short: (amount: string) => `That leaves ${amount} short.`,
+  short: (amount: string, names: string | null, on: string | null) =>
+    `That leaves ${names === null ? '' : `${names} `}${amount} short${on === null ? '' : ` on ${on}`}.`,
+  shortBy: (amount: string) => `${amount} short`,
+  itemCount: (count: number) => `${count} items`,
+  setToGet: 'What it is set to get',
+  otherPaysSame: (name: string) =>
+    `Your other pays give ${name} the same as before.`,
+  paysThatChange: 'The pays that change',
+  amountFits: (amount: string) => `${amount} fits without coming up short.`,
+  noRaiseFits: (on: string) => `Any raise comes up short on ${on}.`,
+  startAfter: (on: string) => `Starting it after ${on} avoids that.`,
   onPay: (date: string) => `On ${date}`,
   andMore: (count: number) => `and ${count} more`,
   nothingGives: 'Nothing else gets less.',
@@ -8356,13 +8381,11 @@ export const CHANGE_GIVES_WORDS = {
   payName: 'Pay',
   playsOut: 'Here’s how it plays out, top priority first.',
   essentials: 'Essentials',
-  covered: 'Covered',
   shortLabel: 'Short',
-  allCovered: (amount: string) => `All covered, ${amount}`,
-  essentialsShort: (amount: string) => `${amount} short`,
+  allCovered: 'All covered',
+  essentialsShort: (names: string, amount: string) =>
+    `${names === '' ? '' : `${names} `}${amount} short`,
   someShort: 'Some are still short',
-  ofBefore: (after: string, before: string) => `${after} of ${before}`,
-  upFrom: (after: string, before: string) => `${after}, up from ${before}`,
   goalGetsNothing: 'Gets nothing for now, so it falls behind',
   takesBreak: 'Takes a break',
   funStuff: 'The fun stuff',
@@ -8381,6 +8404,7 @@ export const CHANGE_GIVES_WORDS = {
   moreRows: (count: number) => `Show ${count} more`,
   fewerRows: 'Show fewer',
   takeElsewhere: 'Take it from something else',
+  coverElsewhere: (amount: string) => `Cover ${amount} from something else`,
   takeReset: 'Go back to what Runway suggests',
   coversNext: (name: string | undefined, later: string | null) =>
     `This covers the next ${name === undefined ? 'payments' : `${name} payment`}.${later === null ? '' : ` After that ${later} each pay is enough.`}`,
@@ -8394,8 +8418,10 @@ export const CHANGE_GIVES_WORDS = {
       : `${names.length} items already get less than planned, so they aren’t listed.`,
   goalBehind: (name: string) => `${name} falls behind. What would you like?`,
   letWait: 'Let it wait',
-  letWaitDetail: (amount: string, every: string) =>
-    `It gets ${amount} less ${every}`,
+  letWaitDetail: (amount: string, every: string, reachesOn: string | null) =>
+    reachesOn === null
+      ? `It gets ${amount} less ${every}. The pays ahead don’t reach it.`
+      : `It gets ${amount} less ${every}. You’d reach it on ${reachesOn}.`,
   lapsed: (names: readonly string[]) =>
     names.length === 1
       ? `With these dates, your choice for ${names[0]} no longer applies.`

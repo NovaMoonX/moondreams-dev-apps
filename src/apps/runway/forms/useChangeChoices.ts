@@ -10,6 +10,7 @@ import type { ChangeSpan } from '@apps/runway/utils/fromWhen';
 import {
   getPreviewInputs,
   previewChange,
+  previewGoalReach,
   previewStanding,
   type PreviewChange,
   type PreviewDay,
@@ -21,7 +22,7 @@ import {
   selectBills,
 } from '@apps/runway/store/selectors/runwaySelectors';
 import { useChangedItems } from '@apps/runway/hooks/useChangedItems';
-import { describeGives } from '@apps/runway/utils/describeChange';
+import { describeGives, nameShort } from '@apps/runway/utils/describeChange';
 import type {
   Cents,
   EnvelopeSealed,
@@ -210,9 +211,13 @@ export function useChangeChoices({
 
   const elsewhere = listElsewhere();
   const isAsking = !isHidden && elsewhere.need > 0;
+  // The span is rebuilt each render, so the slow reading depends on its parts.
+  const isVersion = span?.kind === 'version';
+  const takeFrom = span?.kind === 'version' ? span.effectiveFrom : null;
+  const takeUntil = span?.kind === 'version' ? span.effectiveUntil : null;
   const shortReading = useMemo(
     () =>
-      !isAsking || settledJson === null || span?.kind !== 'version'
+      !isAsking || settledJson === null || !isVersion || takeFrom === null
         ? null
         : describeGives({
             pays: basePays,
@@ -220,7 +225,10 @@ export function useChangeChoices({
             subject: kind === 'payLine' ? null : { itemId, name: '' },
             scope: { kind: 'onward' },
             isHidden: false,
-            takeSpan: span,
+            takeSpan: {
+              effectiveFrom: takeFrom,
+              effectiveUntil: takeUntil,
+            },
             standing: previewStanding(
               store.getState(),
               today,
@@ -230,7 +238,9 @@ export function useChangeChoices({
     [
       isAsking,
       settledJson,
-      span,
+      isVersion,
+      takeFrom,
+      takeUntil,
       basePays,
       changedItems,
       kind,
@@ -268,9 +278,17 @@ export function useChangeChoices({
     const changedName =
       kind === 'payLine' ? undefined : (findName(itemId) ?? billName(itemId));
     const later = shortReading?.laterTakeCents ?? null;
+    const shortNames = shortReading?.shortNames ?? [];
+    const coverCents = shortReading?.coverCents ?? 0;
     return {
       ...listed,
-      name: isForBill ? takeBill : changedName,
+      titleCents: coverCents > 0 ? coverCents : listed.need,
+      name:
+        shortNames.length > 0
+          ? nameShort(shortNames)
+          : isForBill
+            ? takeBill
+            : changedName,
       lead: isForBill
         ? CHANGE_GIVES_WORDS.coversNext(
             takeBill,
@@ -373,7 +391,24 @@ export function useChangeChoices({
           isHidden: false,
         }).goalsBehind;
 
-  const goalsBehind = isHidden ? [] : behind;
+  const reachJson = behind.length === 0 ? null : (settledTaken ?? merge([]));
+  const reach = useMemo(
+    () =>
+      reachJson === null
+        ? null
+        : previewGoalReach(
+            store.getState(),
+            today,
+            JSON.parse(reachJson) as PreviewChange,
+          ),
+    [reachJson, store, today],
+  );
+  const goalsBehind = isHidden
+    ? []
+    : behind.map((goal) => ({
+        ...goal,
+        reachesOn: reach?.[goal.itemId] ?? null,
+      }));
   const answered = Object.entries(active.goals);
   const isBehind = (id: string) => behind.some((goal) => goal.itemId === id);
   const sideEdits = getSideEdits(
@@ -401,6 +436,7 @@ export function useChangeChoices({
     elsewhere,
     isTakeOffered: isAsking && !isNoTake && elsewhere.places.length > 0,
     dueNow: isHidden ? null : dueNow,
+    coverCents: shortReading?.coverCents ?? 0,
     askElsewhere,
     sideEdits,
     planSide,

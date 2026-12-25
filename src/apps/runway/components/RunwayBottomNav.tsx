@@ -4,6 +4,7 @@ import { CalendarDays, Home, ListChecks, Wallet } from 'lucide-react';
 import { Fragment, type ReactNode } from 'react';
 
 import { useNow } from '@/hooks/useNow';
+import { useValuesHidden } from '@/hooks/useValuesHidden';
 import LevelGate from '@apps/runway/components/LevelGate';
 import {
   RUNWAY_TAB_LABELS,
@@ -28,7 +29,8 @@ const TAB_ICONS: Record<RunwayTab, ReactNode> = {
 
 function RunwayBottomNav({ value, onChange }: RunwayBottomNavProps) {
   const today = todayAsUtcDate(useNow(60_000));
-  const hasShort = useShortItems(today).length > 0;
+  const { isHidden } = useValuesHidden();
+  const hasShort = useShortItems(today).length > 0 && !isHidden;
   return (
     <nav
       aria-label='Runway sections'
