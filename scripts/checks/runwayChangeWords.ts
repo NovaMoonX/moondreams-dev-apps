@@ -553,7 +553,14 @@ freed.effect.shortened = [
 ];
 assert.equal(
   read([freed], DINING).sentence,
-  `Dining comes up $300 less short on ${JAN2}. Nothing else gets less.`,
+  `Dining is no longer $300 short on ${JAN2}. Nothing else gets less.`,
+);
+freed.effect.shortened = [
+  { ...freed.effect.shortened[0], afterShortCents: 10_000 },
+];
+assert.equal(
+  read([freed], DINING).sentence,
+  `Dining is $100 short on ${JAN2} instead of $300. Nothing else gets less.`,
 );
 
 const trip = { itemId: 'trip', name: 'Vacation' };

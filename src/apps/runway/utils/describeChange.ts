@@ -256,6 +256,11 @@ const getShorter = ({ effect }: ChangedPay, itemId: string): Cents =>
       0,
     );
 
+const shortAfterOf = ({ effect }: ChangedPay, itemId: string): Cents =>
+  [...effect.lines, ...effect.shortened]
+    .filter((entry) => entry.itemId === itemId)
+    .reduce((sum, entry) => sum + (entry.afterShortCents ?? 0), 0);
+
 const toRows = (
   pay: ChangedPay,
   items: DescribeChangeInput['items'],
@@ -671,7 +676,15 @@ export function describeGives({
       return WORDS.asksNoMore(name, money(-shorter), date);
     if (asked && asked.afterCents !== asked.beforeCents)
       return WORDS.asks(name, asked.afterCents > asked.beforeCents, date);
-    return WORDS.lessShort(name, money(-shorter), date);
+    const leftCents = subject ? shortAfterOf(first, subject.itemId) : 0;
+    return leftCents === 0
+      ? WORDS.noLongerShort(name, money(-shorter), date)
+      : WORDS.shortInstead(
+          name,
+          money(leftCents),
+          money(leftCents - shorter),
+          date,
+        );
   };
 
   const getLead = () => {

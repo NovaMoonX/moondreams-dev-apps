@@ -8368,8 +8368,10 @@ export const CHANGE_GIVES_WORDS = {
     `${name} gets ${delta} ${isMore ? 'more' : 'less'} on ${on}, then ${later} ${isLaterMore ? 'more' : 'less'} ${every}.`,
   asks: (name: string, isMore: boolean, on: string) =>
     `${name} asks for ${isMore ? 'more' : 'less'} from ${on}.`,
-  lessShort: (name: string, amount: string, on: string) =>
-    `${name} comes up ${amount} less short on ${on}.`,
+  noLongerShort: (name: string, amount: string, on: string) =>
+    `${name} is no longer ${amount} short on ${on}.`,
+  shortInstead: (name: string, left: string, was: string, on: string) =>
+    `${name} is ${left} short on ${on} instead of ${was}.`,
   cantGet: (name: string, amount: string, on: string, hasSome: boolean) =>
     `${name} can’t get ${amount}${hasSome ? ' more' : ''} on ${on}.`,
   asksNoMore: (name: string, amount: string, on: string) =>
