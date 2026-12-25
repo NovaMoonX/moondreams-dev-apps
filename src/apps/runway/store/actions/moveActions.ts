@@ -24,6 +24,7 @@ import { getPaidMoveId, getUndoMoveId } from '@apps/runway/engine/progress';
 import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
 import { sealJson } from '@apps/runway/security';
 import { selectOpenDay } from '@apps/runway/store/selectors/runwaySelectors';
+import { getHandTicks, getRestoredTicks } from '@apps/runway/utils/handTicks';
 import {
   getLedgerMark,
   markLedgerWrite,
@@ -260,45 +261,6 @@ export interface DayTickLines {
   lineIds: readonly string[];
   stood: DayTickLists;
 }
-
-/** The three lists after `lineIds` are ticked or unticked by hand. */
-const getHandTicks = (
-  lists: DayTickLists,
-  lineIds: readonly string[],
-  isDone: boolean,
-) => {
-  const chosen = new Set(lineIds);
-  const add = (ids: readonly string[]) =>
-    Array.from(new Set([...ids, ...lineIds]));
-  const drop = (ids: readonly string[]) => ids.filter((id) => !chosen.has(id));
-  return {
-    doneLineIds: isDone ? add(lists.doneLineIds) : drop(lists.doneLineIds),
-    handDoneLineIds: isDone
-      ? add(lists.handDoneLineIds)
-      : drop(lists.handDoneLineIds),
-    handUndoneLineIds: isDone
-      ? drop(lists.handUndoneLineIds)
-      : add(lists.handUndoneLineIds),
-  };
-};
-
-/** The three lists with `lineIds` put back in or out of each as `stood` had them. */
-const getRestoredTicks = (
-  lists: DayTickLists,
-  lineIds: readonly string[],
-  stood: DayTickLists,
-) => {
-  const chosen = new Set(lineIds);
-  const restore = (key: keyof DayTickLists) => [
-    ...lists[key].filter((id) => !chosen.has(id)),
-    ...stood[key].filter((id) => chosen.has(id)),
-  ];
-  return {
-    doneLineIds: restore('doneLineIds'),
-    handDoneLineIds: restore('handDoneLineIds'),
-    handUndoneLineIds: restore('handUndoneLineIds'),
-  };
-};
 
 // The day is read and its lists written whole, rather than with `arrayUnion`, so the change can be shown before the server answers.
 const readTickLists = async (
@@ -595,6 +557,61 @@ export async function setLinesDone(
         }),
       );
     }
+    throw error;
+  }
+}
+
+/** Takes back one line's hand tick, leaving it in each list only where `stood` had it, so it can still tick itself. */
+export async function restoreLineTick(
+  uid: string,
+  dayId: string,
+  lineId: string,
+  stood: DayTickLists,
+): Promise<void> {
+  const sealedNotes = await sealMoveNotes(
+    uid,
+    dayId,
+    [lineId],
+    false,
+    undefined,
+  );
+  const day = selectOpenDay(store.getState(), dayId);
+  const shown = {
+    doneLineIds: day?.doneLineIds ?? [],
+    handDoneLineIds: day?.handDoneLineIds ?? [],
+    handUndoneLineIds: day?.handUndoneLineIds ?? [],
+  };
+  store.dispatch(
+    patchHeld({
+      kind: 'days',
+      id: dayId,
+      fields: {
+        ...getRestoredTicks(shown, [lineId], stood),
+        ...(sealedNotes ? { moveNotes: sealedNotes.notes } : {}),
+      },
+    }),
+  );
+  const restore = (key: keyof DayTickLists) =>
+    stood[key].includes(lineId) ? arrayUnion(lineId) : arrayRemove(lineId);
+  // Not a transaction: it must queue behind a tick still waiting to send.
+  try {
+    await updateDoc(dayRef(uid, dayId), {
+      doneLineIds: restore('doneLineIds'),
+      handDoneLineIds: restore('handDoneLineIds'),
+      handUndoneLineIds: restore('handUndoneLineIds'),
+      ...(sealedNotes ? { moveNotes: sealedNotes.sealed } : {}),
+    });
+  } catch (error) {
+    store.dispatch(
+      patchHeld({
+        kind: 'days',
+        id: dayId,
+        fields: {
+          ...shown,
+          ...(day?.moveNotes ? { moveNotes: day.moveNotes } : {}),
+        },
+      }),
+    );
     throw error;
   }
 }

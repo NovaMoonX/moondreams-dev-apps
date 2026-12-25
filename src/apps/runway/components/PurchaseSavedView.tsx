@@ -16,11 +16,12 @@ import {
   selectItemLooks,
   selectSpendPurchases,
 } from '@apps/runway/store/selectors/runwaySelectors';
-import type { PurchaseLine } from '@apps/runway/types';
+import type { DateOnly, PurchaseLine } from '@apps/runway/types';
 import { describeEnvelopeFigure } from '@apps/runway/utils/purchaseText';
 
 interface PurchaseSavedViewProps {
   purchaseId: string;
+  date: DateOnly;
   lines: readonly PurchaseLine[];
   onAnother: () => void;
   onDone: () => void;
@@ -29,6 +30,7 @@ interface PurchaseSavedViewProps {
 /** What a just-added purchase left behind, and the way to add the next one. */
 function PurchaseSavedView({
   purchaseId,
+  date,
   lines,
   onAnother,
   onDone,
@@ -36,8 +38,11 @@ function PurchaseSavedView({
   const balances = useAppSelector(selectBalances);
   const looks = useAppSelector(selectItemLooks);
   const freeCents = useAppSelector(selectSpokenFree);
+  const purchasesFrom = useAppSelector((state) => state.runway.purchasesFrom);
+  // A day before the loaded window never arrives in it, so no figure here could count it.
+  const isOutsideWindow = purchasesFrom !== null && date < purchasesFrom;
   // Until the purchase is in the store the figures are the ones from before it.
-  const isWorking = !useAppSelector(selectSpendPurchases).some(
+  const isArrived = useAppSelector(selectSpendPurchases).some(
     (purchase) => purchase.id === purchaseId,
   );
   const ids = [...new Set(lines.map((line) => line.envelopeId))];
@@ -56,6 +61,15 @@ function PurchaseSavedView({
         : SPEND_WORDS.savedLeft(name, value),
     ];
   });
+  const renderFigures = () => {
+    if (isOutsideWindow) return <p>{SPEND_WORDS.savedOnly}</p>;
+    if (!isArrived) return <p>{SPEND_WORDS.savedWorking}</p>;
+    return sentences.map((sentence) => (
+      <p key={sentence} className='break-words'>
+        <MaskedText>{sentence}</MaskedText>
+      </p>
+    ));
+  };
   const firstId = ids.find((id) => id !== null) ?? null;
   const first = firstId === null ? undefined : looks.get(firstId);
 
@@ -64,15 +78,7 @@ function PurchaseSavedView({
       <div className='flex flex-col items-center gap-3 text-center'>
         {first && <ItemBadge name={first.name} emoji={first.emoji} />}
         <div role='status' className='text-muted-foreground text-sm'>
-          {isWorking ? (
-            <p>{SPEND_WORDS.savedWorking}</p>
-          ) : (
-            sentences.map((sentence) => (
-              <p key={sentence} className='break-words'>
-                <MaskedText>{sentence}</MaskedText>
-              </p>
-            ))
-          )}
+          {renderFigures()}
         </div>
       </div>
       <ModalFooterActions

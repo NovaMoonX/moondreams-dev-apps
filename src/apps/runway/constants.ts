@@ -2955,6 +2955,7 @@ export const SPEND_WORDS = {
   savedLeft: (name: string, amount: string) => `${name} has ${amount} left.`,
   savedOver: (name: string, amount: string) => `${name} is ${amount} over.`,
   savedFree: (amount: string) => `Free to Spend is ${amount}.`,
+  savedOnly: 'Your purchase is saved.',
   savedDone: 'Done',
   addAnother: 'Add another',
   title: 'Purchases',

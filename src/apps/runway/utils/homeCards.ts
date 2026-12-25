@@ -790,7 +790,8 @@ const toCardDueCards = (input: HomeCardsInput): HomeCard[] =>
         !input.isHidden &&
         due.nextStep === 'pay' &&
         !due.isBankHeld &&
-        due.waitingCents > 0
+        due.waitingCents > 0 &&
+        (due.minimumCents === null || due.minimumCents >= due.waitingCents)
           ? {
               kind: 'cardPaid',
               cardId: due.cardId,
