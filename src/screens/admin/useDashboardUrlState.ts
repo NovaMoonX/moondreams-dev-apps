@@ -85,7 +85,7 @@ export function useDashboardUrlState() {
     setState({ tab }, { history: 'replace' });
 
   const openMember = (uid: string | null) =>
-    setState({ member: uid }, { history: 'replace' });
+    setState({ view: 'members', member: uid }, { history: 'replace' });
 
   const goBack = () => {
     if (isHistoryStep('dashboardStep')) {
