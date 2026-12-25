@@ -34,8 +34,7 @@ import { selectBalances } from '@apps/runway/store/selectors/billCoverSelectors'
 import {
   getRoomFreeMonths,
   getRoomLeftCents,
-  getRoomPauseAdds,
-  selectRoomPauses,
+  selectPauseAdds,
   isRoomFound,
   selectPlanRoom,
   selectPlanRoomInput,
@@ -88,8 +87,7 @@ function FindRoomScreen({ onClose }: FindRoomScreenProps) {
   });
   const save = useSaveRoom();
   const startAgain = useStartAgain();
-  const items = useAppSelector((state) => state.runway.items);
-  const pauses = useAppSelector((state) => selectRoomPauses(state, today));
+  const pauses = useAppSelector((state) => selectPauseAdds(state, today));
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const [isSaving, setIsSaving] = useState(false);
   const [isWhyOpen, setIsWhyOpen] = useState(false);
@@ -174,10 +172,10 @@ function FindRoomScreen({ onClose }: FindRoomScreenProps) {
     }
     const paused = (
       <PausedCard
-        pauses={getRoomPauseAdds(input, items, pauses)}
+        pauses={pauses}
         askCents={room.askCents}
         payCents={payCents}
-        onStart={(pause) => void startAgain(pause)}
+        onStart={(pause) => void startAgain(pause.itemId)}
       />
     );
     if (!room.isOver) {
@@ -228,16 +226,22 @@ function FindRoomScreen({ onClose }: FindRoomScreenProps) {
             <p className='text-sm text-pretty'>
               <SensitiveValue>{doorLine}</SensitiveValue>
             </p>
-            <Button
-              type='button'
-              variant='secondary'
-              className='h-10 w-full'
-              onClick={() =>
-                leave(() => void leaveViewForTab('plan', 'income'))
-              }
-            >
-              {WORDS.payDoor}
-            </Button>
+            {[
+              { words: WORDS.payDoor, section: 'income' as const },
+              { words: WORDS.mustDoor, section: 'priority' as const },
+            ].map(({ words, section }) => (
+              <Button
+                key={section}
+                type='button'
+                variant='secondary'
+                className='h-10 w-full'
+                onClick={() =>
+                  leave(() => void leaveViewForTab('plan', section))
+                }
+              >
+                {words}
+              </Button>
+            ))}
           </section>
         )}
       </div>
@@ -319,12 +323,16 @@ function GroupCard({ step, options, picked, onPick }: GroupCardProps) {
   const named = chosen.length > 0 ? chosen : options;
   const cents = named.reduce((sum, option) => sum + option.freesCents, 0);
   const isGoals = step === 'should';
+  const isAll = chosen.length === options.length;
+  const isSome = chosen.length > 0 && !isAll;
+  const done = isGoals ? WORDS.stopped : WORDS.paused;
+  const bills = chosen.filter(({ kind }) => kind === 'bill');
   const getButtonWords = () => {
-    if (chosen.length === 0) return isGoals ? WORDS.stopSaving : WORDS.pauseAll;
-    const done = isGoals ? WORDS.stopped : WORDS.paused;
-    return chosen.length === options.length
-      ? done
-      : WORDS.someOf(chosen.length, options.length, done);
+    if (isAll) return done;
+    if (isSome) {
+      return (isGoals ? WORDS.stopEvery : WORDS.pauseEvery)(options.length);
+    }
+    return isGoals ? WORDS.stopSaving : WORDS.pauseAll;
   };
 
   return (
@@ -350,28 +358,33 @@ function GroupCard({ step, options, picked, onPick }: GroupCardProps) {
             </SensitiveValue>{' '}
             {line}
           </p>
-          {chosen.some(({ kind }) => kind === 'bill') && (
+          {bills.length > 0 && (
             <p className='text-muted-foreground text-sm text-pretty'>
-              {WORDS.billNote}
+              <SensitiveValue>
+                {WORDS.billNote(joinNames(bills.map(({ name }) => name)))}
+              </SensitiveValue>
+            </p>
+          )}
+          {isSome && (
+            <p className='text-sm font-medium'>
+              {WORDS.someOf(chosen.length, options.length, done)}
             </p>
           )}
           <div className='flex flex-wrap items-center gap-x-1 gap-y-1'>
             <Button
               type='button'
-              variant={chosen.length > 0 ? 'primary' : 'secondary'}
+              variant={isAll ? 'primary' : 'secondary'}
               rounded='full'
-              aria-pressed={chosen.length === options.length}
+              aria-pressed={isAll}
               className='h-10 gap-1 px-4 text-sm transition-none'
               onClick={() =>
                 onPick(
                   options.map(({ id }) => id),
-                  chosen.length === 0,
+                  !isAll,
                 )
               }
             >
-              {chosen.length > 0 && (
-                <Check className='h-4 w-4' aria-hidden='true' />
-              )}
+              {isAll && <Check className='h-4 w-4' aria-hidden='true' />}
               {getButtonWords()}
             </Button>
             {options.length > 1 && (
@@ -464,7 +477,7 @@ function OptionRow({ option, isPicked, onToggle }: OptionRowProps) {
 }
 
 interface PausedCardProps {
-  pauses: ReturnType<typeof getRoomPauseAdds>;
+  pauses: ReturnType<typeof selectPauseAdds>;
   askCents: number;
   payCents: number;
   onStart: (pause: PausedCardProps['pauses'][number]) => void;
@@ -479,7 +492,6 @@ function PausedCard({ pauses, askCents, payCents, onStart }: PausedCardProps) {
       <ul className='divide-border divide-y'>
         {pauses.map((pause) => {
           const over = askCents + pause.addsCents - payCents;
-          const adds = formatCentsShort(pause.addsCents);
           return (
             <li
               key={pause.itemId}
@@ -498,11 +510,16 @@ function PausedCard({ pauses, askCents, payCents, onStart }: PausedCardProps) {
                 </span>
                 <span className='text-muted-foreground block text-[13px] text-pretty'>
                   <SensitiveValue>
-                    {isRoomFound(over)
-                      ? WORDS.addsFits(adds)
-                      : WORDS.addsOver(adds, formatCentsShort(over))}
+                    {WORDS.frees(formatCentsShort(pause.addsCents))}
                   </SensitiveValue>
                 </span>
+                {!isRoomFound(over) && (
+                  <span className='text-muted-foreground block text-[13px] text-pretty'>
+                    <SensitiveValue>
+                      {WORDS.addsOver(formatCentsShort(over))}
+                    </SensitiveValue>
+                  </span>
+                )}
               </span>
               <Button
                 type='button'

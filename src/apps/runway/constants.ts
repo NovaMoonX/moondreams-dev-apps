@@ -8496,7 +8496,8 @@ export const PLAN_ROOM_WORDS = {
   wantLine: 'They come back when you say.',
   shouldTitle: 'A goal could stop saving for now',
   shouldLine: LIFECYCLE_WORDS.pauseSub,
-  billNote: 'Pause it with the company too',
+  billNote: (names: string) =>
+    `Pause ${names} with the company too, or they\u2019ll keep charging you.`,
   frees: (amount: string) => `${amount} a month`,
   pause: 'Pause',
   paused: 'Paused',
@@ -8510,9 +8511,11 @@ export const PLAN_ROOM_WORDS = {
       ? 'Free to Spend can cover that last bit for a year or more.'
       : `Free to Spend can cover that last bit for about ${months} months.`,
   shortAnyway: (gap: string) =>
-    `Even with all of these, ${gap} a month is still to find. A change to what you\u2019re paid or to a Must would close it.`,
-  noOptions:
-    'Nothing else can wait. A change to what you\u2019re paid or to a Must would close it.',
+    `Even with all of these, ${gap} a month is still to find.`,
+  noOptions: 'Nothing else here can wait.',
+  mustDoor: 'See your Musts',
+  pauseEvery: (count: number) => `Pause all ${count}`,
+  stopEvery: (count: number) => `Stop all ${count}`,
   groupLine: (names: string, amount: string) => `${names}: ${amount} a month.`,
   pauseAll: 'Pause for now',
   chooseWhich: 'Choose which',
@@ -8521,9 +8524,7 @@ export const PLAN_ROOM_WORDS = {
   pausedTitle: 'Paused for now',
   startAgain: 'Start again',
   startAgainLabel: (name: string) => `Start ${name} again`,
-  addsFits: (amount: string) => `${amount} a month, still fits`,
-  addsOver: (amount: string, over: string) =>
-    `${amount} a month, ${over} over your pay`,
+  addsOver: (over: string) => `Starting it puts you ${over} over`,
   startedAgain: (name: string) => `${name} started again`,
   startSummary: (name: string) => `${name}: started again.`,
   pausedRow: 'Paused',

@@ -14,7 +14,11 @@ import {
   buildHomeCards,
   type HomeCardsInput,
 } from '@apps/runway/utils/homeCards';
-import { getRoomPauses, getRoomWrites } from '@apps/runway/utils/roomWrites';
+import {
+  getPlanPauses,
+  getRoomWrites,
+  getStartWrite,
+} from '@apps/runway/utils/roomWrites';
 import { resolveVersion } from '@apps/runway/engine/resolve';
 import type { RootState } from '@/store';
 import type {
@@ -381,10 +385,14 @@ many(PLANS, (planIndex) => {
     totals.saves += 1;
 
     const saved = save(versions, picks);
-    const pauses = getRoomPauses(saved, TODAY);
+    const pauses = getPlanPauses(items, saved, TODAY);
     assert.deepEqual(
       new Set(pauses.map(({ itemId }) => itemId)),
-      ids,
+      new Set([
+        ...ids,
+        // A goal already paused on its own page is listed with them.
+        ...getPlanPauses(items, versions, TODAY).map(({ itemId }) => itemId),
+      ]),
       `${label}: a pause is not listed as paused`,
     );
     const started = [
@@ -404,7 +412,7 @@ many(PLANS, (planIndex) => {
       ),
     ];
     assert.deepEqual(
-      getRoomPauses(started, TODAY),
+      getPlanPauses(items, started, TODAY),
       [],
       `${label}: still paused`,
     );
@@ -568,6 +576,105 @@ assert.equal(fits.kind, 'roomFits');
 assert.deepEqual(fits.closeIds, ['roomFits:5']);
 assert.deepEqual(cardsOf({ roomSavedAt: 5, closedIds: ['roomFits:5'] }), []);
 assert.equal(cardsOf({ roomSavedAt: 9, closedIds: ['roomFits:5'] }).length, 1);
+
+// A card for every act plus the fits card: it waits in the last one rather than dropping.
+const busy = cardsOf({
+  roomSavedAt: 5,
+  skippedPays: many(8, (index) => ({
+    dayKey: `d${index}`,
+    on: TODAY - DAY_MS,
+    shortCents: 100,
+  })),
+});
+assert.ok(
+  busy.some((card) => card.more.some(({ kind }) => kind === 'roomFits')),
+  'the fits card drops off a full Home',
+);
+
+// Paused on an item's own page reads the same: a bill at zero for a while, an envelope nothing goes into, a goal.
+const ownPause = (
+  kind: 'bill' | 'envelope' | 'goal',
+  before: object,
+  after: object,
+) =>
+  getPlanPauses(
+    [toItem('own', kind)],
+    [
+      toVersion('own', kind, { name: 'Own', ...before }),
+      toVersion('own', kind, { name: 'Own', ...after }, TODAY, 1),
+    ],
+    TODAY,
+  )[0];
+const amountOf = (cents: number) => ({
+  amount: { lowCents: cents, highCents: cents },
+});
+const funding = (cents: number) => ({
+  funding: {
+    amount: { kind: 'exact', cents },
+    cadence: { kind: cents === 0 ? 'none' : 'everyIncomeDay' },
+  },
+});
+[
+  ownPause('bill', amountOf(900), amountOf(0)),
+  ownPause('envelope', funding(900), funding(0)),
+].forEach((pause) => {
+  assert.equal(pause.isFromRoom, false);
+  assert.match(JSON.stringify(pause.stretches[0].payload), /900/);
+});
+assert.equal(
+  ownPause('goal', { state: 'active' }, { state: 'paused' }).kind,
+  'goal',
+);
+assert.equal(ownPause('envelope', funding(0), funding(0)), undefined);
+
+// A rename set for later while paused stays, and only the amount comes back.
+const renamed = [
+  toVersion('own', 'envelope', { name: 'Own', ...funding(900) }),
+  {
+    ...toVersion('own', 'envelope', { name: 'Own', ...funding(0) }, TODAY, 1),
+    changeId: 'room_x',
+  },
+  toVersion(
+    'own',
+    'envelope',
+    { name: 'Later name', ...funding(0) },
+    TODAY + 30 * DAY_MS,
+    2,
+  ),
+];
+const ownItems = [toItem('own', 'envelope')];
+const write = getStartWrite(ownItems, renamed, 'own', TODAY);
+assert.ok(write);
+const shown = write.stretches.map(({ effectiveFrom, payload }) => [
+  effectiveFrom,
+  (payload as { name: string }).name,
+  (payload as unknown as ReturnType<typeof funding>).funding.amount.cents,
+]);
+assert.deepEqual(shown, [
+  [TODAY, 'Own', 900],
+  [TODAY + 30 * DAY_MS, 'Later name', 900],
+]);
+// Its Undo puts back what the tap found, read at tap time.
+assert.deepEqual(
+  write.back.map(({ payload }) => (payload as { name: string }).name),
+  ['Own', 'Later name'],
+);
+assert.deepEqual(
+  write.back.map(
+    ({ payload }) =>
+      (payload as unknown as ReturnType<typeof funding>).funding.amount.cents,
+  ),
+  [0, 0],
+);
+
+// Ended and deleted items are not paused.
+for (const gone of [{ endedAt: TODAY + DAY_MS }, { archivedAt: TODAY }]) {
+  assert.deepEqual(
+    getPlanPauses([{ ...ownItems[0], ...gone }], renamed, TODAY),
+    [],
+    `still listed: ${JSON.stringify(gone)}`,
+  );
+}
 
 console.log(
   `runway plan room: ${PLANS} plans, ${totals.over} over, ${totals.options} options and ${totals.saves} saves agree to the cent`,

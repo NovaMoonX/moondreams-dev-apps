@@ -1593,9 +1593,12 @@ export function buildHomeCards(input: HomeCardsInput): {
   const isClosed = (card: HomeCard) =>
     card.closeIds.length > 0 && card.closeIds.every((id) => closed.has(id));
   const open = candidates.filter((card) => !isClosed(card));
-  const acts = capActs(open.filter((card) => card.need === 'act'));
+  // The answer to the person's own save folds into the last card rather than dropping off the end.
+  const isKeptPastCap = (card: HomeCard) =>
+    card.need === 'act' || card.kind === 'roomFits';
+  const acts = capActs(open.filter(isKeptPastCap));
   const room = Math.max(0, HOME_CARD_CAP - acts.length);
-  const knows = open.filter((card) => card.need === 'know').slice(0, room);
+  const knows = open.filter((card) => !isKeptPastCap(card)).slice(0, room);
   const cards = [...acts, ...knows].sort((a, b) => a.rank - b.rank);
   const shownIds = new Set(
     cards.flatMap((card) => [card.id, ...card.more.map(({ id }) => id)]),

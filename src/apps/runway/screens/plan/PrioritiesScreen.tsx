@@ -27,6 +27,7 @@ import SensitiveValue from '@/components/SensitiveValue';
 import Subview from '@/components/Subview';
 import ValuesEyeButton from '@/components/ValuesEyeButton';
 import { useAuth } from '@/hooks/useAuth';
+import { useBackStep } from '@/hooks/useBackHistory';
 import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useNow } from '@/hooks/useNow';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
@@ -281,6 +282,13 @@ function PrioritiesScreen({ onClose }: PrioritiesScreenProps) {
     setEdit((current) =>
       change(current ?? { working: base, moved: [], note: null, step: 'edit' }),
     );
+
+  // The screen is named in the address, so Back must not pop the page's own entry while it asks.
+  useBackStep(isDirty, () => {
+    if (edit?.step === 'confirm') {
+      patchEdit((current) => ({ ...current, step: 'edit' }));
+    } else requestExitEdit();
+  });
 
   const canPlace = (rowId: string, tier: Priority) =>
     canPlacePart(

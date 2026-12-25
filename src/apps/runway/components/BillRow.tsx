@@ -14,7 +14,7 @@ import CardForm from '@apps/runway/forms/CardForm';
 import { isCardFeeBill } from '@apps/runway/engine/cardFees';
 import { isTrackingLevel } from '@apps/runway/engine/level';
 import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
-import { selectIsRoomPaused } from '@apps/runway/store/selectors/planRoomSelectors';
+import { selectIsPaused } from '@apps/runway/store/selectors/planRoomSelectors';
 import { selectAllCards } from '@apps/runway/store/selectors/runwaySelectors';
 import { getCardName } from '@apps/runway/utils/cardText';
 import { formatDateOrdinalUTC, formatNearDayUTC } from '@/utils/formatUtils';
@@ -207,10 +207,10 @@ function BillRow({
   const amount = monthly?.figure ?? formatCentsShort(paymentCents);
   const isUndated = isUndatedBill(bill);
   const emoji = useItemEmoji(bill.emoji, bill.groupId);
-  const isRoomPaused = useAppSelector((state) =>
-    selectIsRoomPaused(state, itemId ?? '', today),
+  const isPaused = useAppSelector((state) =>
+    selectIsPaused(state, itemId ?? '', today),
   );
-  const stateLine = isRoomPaused
+  const stateLine = isPaused
     ? PLAN_ROOM_WORDS.pausedRow
     : getDueLine(payment, bill.timing.schedule, isUndated, today, startsOn);
   const isSelfPaying = useIsSelfPaying(
@@ -307,6 +307,9 @@ export function BillSheet({
 }: BillSheetProps) {
   const [pickedStep, setPickedStep] = useState<string | null>(null);
   const [isCardOpen, setIsCardOpen] = useState(false);
+  const isPaused = useAppSelector((state) =>
+    selectIsPaused(state, billId, today),
+  );
   const isFeeBill = isCardFeeBill(bill);
   const level = useAppSelector(selectLevel);
   const cards = useAppSelector(selectAllCards);
@@ -344,7 +347,7 @@ export function BillSheet({
         : `paid\u00a0${formatNearDayUTC(payment.paid.paidOn, today, formatDateOrdinalUTC)}`;
     if (payment)
       return `due\u00a0${describeDueDay(schedule, payment.dueOn, today)}`;
-    return 'No payment left';
+    return isPaused ? null : 'No payment left';
   };
   const getPayOnFact = () => {
     if (
