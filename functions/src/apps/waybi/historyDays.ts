@@ -46,7 +46,18 @@ export type StoredDay = {
   clockDoubtMs?: number;
 };
 
-export type RawPoint = { lat?: unknown; lon?: unknown; reason?: unknown };
+export type RawPoint = {
+  lat?: unknown;
+  lon?: unknown;
+  reason?: unknown;
+  accuracyM?: unknown;
+};
+
+/**
+ * The phone keeps the first spot after a long gap even when rough (up to 2 km, TrackingConfig.roughAccuracyM), so the
+ * map isn't left on a spot hours old. A spot that rough is no stop or trip: the next good one takes its place.
+ */
+export const ROUGH_ACCURACY_M = 100;
 
 export type HistoryStore = {
   /** The owner's IANA time zone, as their phone last wrote it, or null. */
@@ -184,6 +195,8 @@ export function toKept(raw: Array<[number, RawPoint]>): KeptPoint[] {
     )
       continue;
     if (!REASONS.has(p.reason)) continue;
+    if (typeof p.accuracyM === 'number' && p.accuracyM > ROUGH_ACCURACY_M)
+      continue;
     out.push({ atMs, lat: p.lat, lon: p.lon, reason: p.reason as PointReason });
   }
   return out;

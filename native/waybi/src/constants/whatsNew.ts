@@ -15,6 +15,43 @@ export type WhatsNewRelease = {
 
 export const WHATS_NEW: WhatsNewRelease[] = [
   {
+    version: '0.1.4',
+    date: '2026-12-25',
+    showModal: true,
+    entries: [
+      {
+        emoji: '⚡',
+        title: 'Live keeps going',
+        description:
+          'Live keeps going after you close Waybi, so your circle still sees you move. This works on Android for now.',
+      },
+      {
+        emoji: '☕',
+        title: 'A break from one circle',
+        description:
+          "Take a break from one circle for 1 hour, till morning or till you're back. Your other circles still see you as usual.",
+      },
+      {
+        emoji: '🏡',
+        title: 'Places',
+        description:
+          'Save places like Home and School, pick how big each one is, and add them to your circles. Nobody sees a place until you add it.',
+      },
+      {
+        emoji: '📶',
+        title: 'Kept with no signal',
+        description:
+          "A change you make with no signal is kept and sent when you're back online. Until then, the circle's page says what they still see.",
+      },
+      {
+        emoji: '✨',
+        title: 'Smaller touches',
+        description:
+          'Your photo on your pin, where each person is under their name, invite links that open Waybi, and Delete account with 14 days to change your mind.',
+      },
+    ],
+  },
+  {
     version: '0.1.3',
     date: '2026-12-22',
     showModal: true,

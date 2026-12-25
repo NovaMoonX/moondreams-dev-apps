@@ -7,6 +7,8 @@
 
 import type { Freshness } from '../data/freshness';
 
+/** A spot less sure than this (meters) is rough: "Around Elm Street", never "At" a shop it may not be at. */
+export const ROUGH_M = 100;
 /** About 0.2 miles: closer than this reads "Near you". */
 export const NEAR_YOU_M = 322;
 /** "· 3.2 mi away" shows only past 1 mile (owner's pick). */
@@ -44,6 +46,11 @@ export type WhereInput = {
   moving: boolean | null;
   /** Meters a second from the Live record; shown only while **Live** shows. */
   speedMps: number | null;
+  /**
+   * How far off their spot may be, in meters. Past 100 m it is a rough spot (the first after their phone was quiet
+   * for a while, #1853) and the line says **Around** rather than At or Near.
+   */
+  accuracyM?: number | null;
   /** Names at their spot, or null while the lookup is on its way. */
   names: WhereNames | null;
   /** The places of the circle on show. Optional, so a screen without them still words the rest. */
@@ -113,8 +120,12 @@ export function whereLine(input: WhereInput): string | null {
   if (access === 'places') return input.atPlaceName ? `At ${input.atPlaceName}` : null;
   if (spot === null) return null;
 
-  const lastSeen = input.freshness === 'lastKnown';
-  const lead = (words: string) => (lastSeen ? `Last seen ${words[0].toLowerCase()}${words.slice(1)}` : words);
+  // Past RECENT_MS the spot is only where their phone last was (src/data/freshness.ts).
+  const lastSeen = input.freshness === 'lastKnown' || input.freshness === 'gettingOld';
+  const rough = (input.accuracyM ?? 0) > ROUGH_M;
+  const around = (words: string) => (rough ? words.replace(/^(At|Near|In) /, 'Around ') : words);
+  const lead = (words: string) =>
+    lastSeen ? `Last seen ${around(words)[0].toLowerCase()}${around(words).slice(1)}` : around(words);
 
   const place = placeAt(spot, input.places ?? []);
   if (place) return lead(`At ${place.name}`);

@@ -1,0 +1,68 @@
+# A level change made with no signal (#1832): Hidden is picked in Family in airplane mode, the screen says
+# "Not sent yet", Waybi is closed before the signal comes back, and on the next start the change still reaches the
+# server. Fails on main before #1832, where the change lived only in memory and was lost with the app.
+# Airplane mode, so the whole phone has no signal, as for a person in a tunnel.
+appId: dev.moondreams.waybi
+# Signal back on however the flow ends, so a failure here never leaves the next flows without a network.
+onFlowComplete:
+  - setAirplaneMode: disabled
+---
+- runFlow: lib/start.yaml
+- openLink: waybi://circles/seed-circle-family
+- extendedWaitUntil:
+    visible: WHAT FAMILY CAN SEE
+    timeout: 20000
+- setAirplaneMode: enabled
+# The choice is folded to one row once set (#1721): open it first.
+- runFlow:
+    when:
+      notVisible: You see them, they don't see you
+    commands:
+      - tapOn:
+          id: level-summary
+# On the Fold 8's small cover screen the last choice can sit under the buttons at the bottom: bring it to the middle.
+- scrollUntilVisible:
+    element: You see them, they don't see you
+    direction: DOWN
+    centerElement: true
+- tapOn: You see them, they don't see you
+- extendedWaitUntil:
+    visible: "Not sent yet. Until you're back online, Family still sees your dot on the map."
+    timeout: 10000
+# The new pick stays the shown choice while it waits, not the circle's old level (Dec 24: the old one stayed ticked).
+- assertVisible:
+    text: "Family sees: Hidden.*"
+    id: level-summary
+- takeScreenshot: 01-not-sent-yet
+# Close Waybi before it could send and bring the signal back. A cold link starts the app's process but, in a
+# development build, stops at the server picker without Waybi's own code: so the change that reaches the server here
+# was sent by Android's tracking itself (SyncWorker), as it would be with Waybi closed (seen Dec 24, run 51579379020).
+- stopApp
+- setAirplaneMode: disabled
+- openLink: waybi://circles/seed-circle-family
+- runScript:
+    file: lib/member-level.js
+    env:
+      CID: seed-circle-family
+      WANT: nothing
+# Then Waybi itself opens, finds the change already there, and drops its own copy: no "Not sent yet".
+- openLink: exp+waybi://expo-development-client/?url=http%3A%2F%2F10.0.2.2%3A8081
+- runFlow:
+    when:
+      visible: Connect
+    commands:
+      - tapOn: http://
+      - inputText: 10.0.2.2:8081
+      - tapOn: Connect
+- extendedWaitUntil:
+    visible:
+      id: tab-map
+    timeout: 120000
+- openLink: waybi://circles/seed-circle-family
+- extendedWaitUntil:
+    visible: WHAT FAMILY CAN SEE
+    timeout: 20000
+- extendedWaitUntil:
+    notVisible: Not sent yet. .*
+    timeout: 10000
+- takeScreenshot: 02-sent

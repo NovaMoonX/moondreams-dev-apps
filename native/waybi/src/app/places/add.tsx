@@ -1,7 +1,13 @@
-import { Button, Input, Screen, Sheet } from '@moondreams/native-ui';
+import {
+  Button,
+  Input,
+  Screen,
+  Sheet,
+  useBringToTop,
+} from '@moondreams/native-ui';
 import { router } from 'expo-router';
 import { LocateFixed, Map as MapIcon } from 'lucide-react-native';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { useCSSVariable } from 'uniwind';
 
@@ -19,9 +25,11 @@ import { useShowError } from '@/debug/DebugDetails';
 import { formatAccuracy } from '@/lib/units';
 import { useUnits } from '@/lib/useUnits';
 import { Pip } from '@/art/WaybiArt';
-import { Group, PlaceRow } from '@/places/parts';
+import { Group, PlaceRow, SearchRow } from '@/places/parts';
 import {
   MAX_OWN_PLACES,
+  addressOf,
+  pinAddress,
   placesAt,
   type Spot,
   type VisiblePlace,
@@ -59,7 +67,7 @@ function useMySpot(uid: string) {
   return spot;
 }
 
-/** The street at the person's spot, asked once per spot; null while asking or when it can't be named. */
+/** "Near" what's at the person's spot (`pinAddress`), asked once per spot; null while asking or when nothing has a name. */
 function useStreet(spot: Spot | null) {
   const [street, setStreet] = useState<{ key: string; name: string } | null>(
     null,
@@ -71,7 +79,8 @@ function useStreet(spot: Spot | null) {
     streetAt(spot)
       .then((answer) => {
         const first = answer.places[0];
-        if (current && first) setStreet({ key, name: first.name });
+        const line = pinAddress(first);
+        if (current && line) setStreet({ key, name: line });
       })
       .catch(() => undefined);
     return () => {
@@ -142,9 +151,9 @@ function useAddressSearch(query: string, near: Spot | null): SearchState {
     : { kind: 'searching', query: typed };
 }
 
-/** "Near Maple Ave and 4th St", or how fresh the spot is when Waybi can't name the street. */
+/** "Near Maple Avenue, Sample town", or how fresh the spot is when Waybi can't name the street. */
 function spotLine(spot: LiveSpot, street: string | null, now: number) {
-  const where = street ? `Near ${street}` : 'Your spot on the map';
+  const where = street ?? 'Your spot on the map';
   return now - spot.atMs > FRESH_MS
     ? `${where} · the last spot Waybi has`
     : where;
@@ -163,6 +172,10 @@ export default function AddPlace() {
   const street = useStreet(mySpot);
   const [query, setQuery] = useState('');
   const search = useAddressSearch(query, mySpot);
+  // While the person types, the search field goes to the top of the screen so its answers show above the keyboard;
+  // on a short screen (a folded Fold 8, large text) they otherwise sat behind it (#1843).
+  const searchSpot = useBringToTop();
+  const [typing, setTyping] = useState(false);
   const [here, setHere] = useState<VisiblePlace[] | null>(null);
   const [now] = useState(() => Date.now());
   const unit = useUnits();
@@ -181,6 +194,19 @@ export default function AddPlace() {
           ),
     [places, typed],
   );
+  // Once per time the field has focus: when answers first show. After that the page stays where the person puts it,
+  // so scrolling up to read or tap something near the top is never pulled back.
+  const hasAnswers = search.kind !== 'idle' || fromCircles.length > 0;
+  const searching = typing && hasAnswers;
+  const broughtUp = useRef(false);
+  const { bringToTop } = searchSpot;
+  useEffect(() => {
+    if (!typing) broughtUp.current = false;
+    else if (hasAnswers && !broughtUp.current) {
+      broughtUp.current = true;
+      bringToTop();
+    }
+  }, [typing, hasAnswers, bringToTop]);
 
   const useWhereIAm = () => {
     if (!mySpot || !live) return;
@@ -189,7 +215,11 @@ export default function AddPlace() {
       setHere(inside);
       return;
     }
-    openEdit({ lat: String(mySpot.lat), lng: String(mySpot.lng) });
+    openEdit({
+      lat: String(mySpot.lat),
+      lng: String(mySpot.lng),
+      address: street ?? '',
+    });
   };
 
   const first = here?.[0] ?? null;
@@ -198,7 +228,7 @@ export default function AddPlace() {
     : '';
 
   return (
-    <Screen className='gap-4 pt-14'>
+    <Screen className='gap-4 pt-14' link={searchSpot.link}>
       <BackButton />
       <View className='gap-1'>
         <Text
@@ -223,44 +253,63 @@ export default function AddPlace() {
         </View>
       ) : (
         <>
-          <Pressable
-            testID='use-where-i-am'
-            accessibilityRole='button'
-            disabled={!live || !loaded}
-            onPress={useWhereIAm}
-            className='bg-muted flex-row items-center gap-3 rounded-[20px] px-4 py-3.5'
-          >
-            <View className='bg-secondary size-[46px] items-center justify-center rounded-[14px]'>
-              <LocateFixed size={22} color={ink} strokeWidth={2} />
-            </View>
-            <View className='min-w-0 flex-1'>
-              <Text className='font-sans-extrabold text-foreground text-[17px]'>
-                Use where I am now
-              </Text>
-              <Text className='text-muted-foreground font-sans text-sm'>
-                {live
-                  ? spotLine(live, street, now)
-                  : live === null
-                    ? "Waybi doesn't have your spot yet. Search for the place instead."
-                    : 'Finding your spot…'}
-              </Text>
-            </View>
-          </Pressable>
-          {live && now - live.atMs <= FRESH_MS ? (
-            <Text className='text-muted-foreground -mt-2 text-center font-sans text-[13px]'>
-              {`Your phone knows where you are to within ${(formatAccuracy(live.accuracyM, unit) ?? '').replace(/^About /, 'about ')}.`}
-            </Text>
-          ) : null}
+          {/* While a search has answers, Use where I am steps aside so the answers sit right under the field,
+              above the keyboard, on short screens too (#1843). It's back as soon as the field is left. */}
+          {searching ? null : (
+            <>
+              <Pressable
+                testID='use-where-i-am'
+                accessibilityRole='button'
+                disabled={!live || !loaded}
+                onPress={useWhereIAm}
+                className='bg-muted flex-row items-center gap-3 rounded-[20px] px-4 py-3.5'
+              >
+                <View className='bg-secondary size-[46px] items-center justify-center rounded-[14px]'>
+                  <LocateFixed size={22} color={ink} strokeWidth={2} />
+                </View>
+                <View className='min-w-0 flex-1'>
+                  <Text className='font-sans-extrabold text-foreground text-[17px]'>
+                    Use where I am now
+                  </Text>
+                  <Text className='text-muted-foreground font-sans text-sm'>
+                    {live
+                      ? spotLine(live, street, now)
+                      : live === null
+                        ? "Waybi doesn't have your spot yet. Search for the place instead."
+                        : 'Finding your spot…'}
+                  </Text>
+                </View>
+              </Pressable>
+              {live && now - live.atMs <= FRESH_MS ? (
+                <Text className='text-muted-foreground -mt-2 text-center font-sans text-[13px]'>
+                  {`Your phone knows where you are to within ${(formatAccuracy(live.accuracyM, unit) ?? '').replace(/^About /, 'about ')}.`}
+                </Text>
+              ) : null}
+            </>
+          )}
 
-          <Input
-            testID='place-search'
-            value={query}
-            onChangeText={setQuery}
-            placeholder='Search an address or place'
-            returnKeyType='search'
-            autoCorrect={false}
-            accessibilityLabel='Search an address or place'
-          />
+          <View onLayout={searchSpot.onLayout}>
+            <SearchRow
+              isTyping={typing}
+              onCancel={() => {
+                setQuery('');
+                searchSpot.backToTop();
+              }}
+              field={
+                <Input
+                  testID='place-search'
+                  value={query}
+                  onChangeText={setQuery}
+                  placeholder='Search an address or place'
+                  returnKeyType='search'
+                  autoCorrect={false}
+                  accessibilityLabel='Search an address or place'
+                  onFocus={() => setTyping(true)}
+                  onBlur={() => setTyping(false)}
+                />
+              }
+            />
+          </View>
 
           {fromCircles.length > 0 ? (
             <View className='gap-1.5'>
@@ -311,6 +360,7 @@ export default function AddPlace() {
                           lat: String(found.lat),
                           lng: String(found.lng),
                           name: found.name.slice(0, 40),
+                          address: addressOf(found),
                         })
                       }
                     />
@@ -375,6 +425,7 @@ export default function AddPlace() {
                     openEdit({
                       lat: String(mySpot.lat),
                       lng: String(mySpot.lng),
+                      address: street ?? '',
                     });
                 }}
               >

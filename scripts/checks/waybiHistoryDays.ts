@@ -7,6 +7,7 @@ import {
   dayBounds,
   dayKey,
   reshareAfterBreak,
+  toKept,
   updateHistory,
   zoneOrDefault,
   type HistoryStore,
@@ -637,6 +638,19 @@ await check('clock marks older than the days kept are removed', async () => {
   db.mark(now - HOUR, now - HOUR, 0);
   await updateHistory(db.store, 'kai', now);
   assert.deepEqual(db.clock.map((m) => m.throughMs), [now - HOUR]);
+});
+
+await check('a rough first spot after a gap is no stop of its own', () => {
+  const kept = toKept([
+    [1, { ...HOME, reason: 'HEARTBEAT', accuracyM: 20 }],
+    [2, { ...WORK, reason: 'START', accuracyM: 900 }],
+    [3, { ...WORK, reason: 'START', accuracyM: 15 }],
+    [4, { ...WORK, reason: 'HEARTBEAT' }],
+  ]);
+  assert.deepEqual(
+    kept.map((p) => p.atMs),
+    [1, 3, 4],
+  );
 });
 
 console.log(`waybi history checks passed (${passed})`);
