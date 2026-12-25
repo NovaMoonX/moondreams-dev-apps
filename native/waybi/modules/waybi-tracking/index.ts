@@ -26,6 +26,8 @@ export interface BatteryReading {
   chargeUah: number | null;
   charging: boolean;
   plugged?: string | null;
+  /** Battery Saver is on. Read with the live battery only; logged rows leave it out. */
+  powerSaver?: boolean;
   /** Why the row was logged: `interval`, `mode`, `profile`, `clear`, `trip-start`, `trip-end`. */
   reason?: string | null;
   mode?: TrackingMode | null;

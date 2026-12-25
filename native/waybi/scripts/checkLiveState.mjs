@@ -8,7 +8,14 @@ import {
   isLiveWanted,
   nextLiveChangeAtMs,
   readLiveState,
- callChanged, LIVE_LEASE_MS, LIVE_RENEW_MS, nextLookAtMs, planLiveCall, TEST_LIVE_LEASE_MS } from '../src/live/liveState.ts';
+  batteryInputs,
+  callChanged,
+  LIVE_LEASE_MS,
+  LIVE_RENEW_MS,
+  nextLookAtMs,
+  planLiveCall,
+  TEST_LIVE_LEASE_MS,
+} from '../src/live/liveState.ts';
 import { sharerPausedLine, slowedExplainer, viewerPausedLine } from '../src/live/liveCopy.ts';
 
 const NOW = Date.UTC(2026, 11, 22, 15, 0, 0);
@@ -126,6 +133,22 @@ const cases = [
     assert.equal(callChanged(on, on), false);
     assert.equal(callChanged(on, { ...on, untilMs: on.untilMs + LIVE_RENEW_MS }), true);
     assert.equal(callChanged(on, off), true);
+  }],
+  ['the phone own battery reading drives slowing: 20% or Battery Saver slows, unknown never does', () => {
+    assert.deepEqual(batteryInputs(null), { batteryPct: null, powerSaver: false });
+    assert.deepEqual(batteryInputs({ levelPct: 19.6 }), { batteryPct: 20, powerSaver: false });
+    assert.deepEqual(batteryInputs({ levelPct: Number.NaN, powerSaver: true }), { batteryPct: null, powerSaver: false });
+    const live = [circle('stream')];
+    assert.equal(planLiveCall(inputs({ myCircles: live, ...batteryInputs({ levelPct: 18 }) })).call.mode, 'SLOWED');
+    assert.equal(planLiveCall(inputs({ myCircles: live, ...batteryInputs({ levelPct: 18 }) })).call.pausedReason, 'battery');
+    assert.equal(planLiveCall(inputs({ myCircles: live, ...batteryInputs({ levelPct: 80, powerSaver: true }) })).call.pausedReason, 'saver');
+    assert.equal(planLiveCall(inputs({ myCircles: live, ...batteryInputs(null) })).call.mode, 'ON');
+    // Charging at 18% isn't low: Live stays on (owner item on #1756, fixed).
+    assert.equal(planLiveCall(inputs({ myCircles: live, ...batteryInputs({ levelPct: 18, charging: true }) })).call.mode, 'ON');
+    assert.equal(
+      planLiveCall(inputs({ myCircles: live, wasBatteryLow: true, ...batteryInputs({ levelPct: 18, charging: true }) })).call.mode,
+      'ON',
+    );
   }],
 ];
 

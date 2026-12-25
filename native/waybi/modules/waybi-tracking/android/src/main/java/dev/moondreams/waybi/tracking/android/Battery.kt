@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.BatteryManager
+import android.os.PowerManager
 
 internal data class BatteryReading(
     val atMs: Long,
@@ -13,6 +14,8 @@ internal data class BatteryReading(
     val charging: Boolean,
     /** "ac", "usb", "wireless" or "dock" while plugged in. */
     val plugged: String?,
+    /** Battery Saver is on (Live slows for it, src/live/liveState.ts). */
+    val powerSaver: Boolean = false,
 ) {
     fun toMap(reason: String? = null): Map<String, Any?> = mapOf(
         "atMs" to atMs.toDouble(),
@@ -20,6 +23,7 @@ internal data class BatteryReading(
         "chargeUah" to chargeUah?.toDouble(),
         "charging" to charging,
         "plugged" to plugged,
+        "powerSaver" to powerSaver,
         "reason" to reason,
     )
 }
@@ -50,6 +54,7 @@ internal object Battery {
             chargeUah = counter,
             charging = plugged != null || status == BatteryManager.BATTERY_STATUS_CHARGING,
             plugged = plugged,
+            powerSaver = context.getSystemService(PowerManager::class.java)?.isPowerSaveMode == true,
         )
     }.getOrNull()
 }

@@ -8,16 +8,35 @@ import {
   watchMyDirectShares,
 } from '@/data/sharing';
 
-import { isTrackingAvailable, setTrackingLive } from '../../modules/waybi-tracking';
+import {
+  getTrackingStatus,
+  isTrackingAvailable,
+  setTrackingLive,
+} from '../../modules/waybi-tracking';
 import { liveLeaseMs } from './liveLease';
-import { callChanged, type LiveCall, nextLookAtMs, planLiveCall } from './liveState';
+import {
+  batteryInputs,
+  callChanged,
+  type LiveCall,
+  nextLookAtMs,
+  planLiveCall,
+} from './liveState';
+
+/** The phone's battery as tracking last read it; an unreadable status counts as unknown, so Live keeps its pace. */
+function readBattery() {
+  try {
+    return batteryInputs(getTrackingStatus().battery);
+  } catch {
+    return batteryInputs(null);
+  }
+}
 
 type Mine = Pick<CircleMember, 'level' | 'breakUntil' | 'goLive'>;
 
 /**
  * Turns Live sending on and off for the signed-in person, from their own records: a circle on Live, a running Go Live
  * or a one-to-one share turns it on (src/live/liveState.ts). It renews the lease while Live holds and looks again
- * when a break, Go Live or share ends. Battery isn't read yet, so Live is never slowed by this app (an item on the PR).
+ * when a break, Go Live or share ends. Battery comes from tracking's own reading (Android), so Live slows at 20% or with Battery Saver and comes back at 25%.
  */
 export function useLiveDriver(uid: string | null) {
   const [cids, setCids] = useState<string[]>([]);
@@ -29,9 +48,14 @@ export function useLiveDriver(uid: string | null) {
 
   useEffect(() => {
     if (uid === null) return;
-    const report = (what: string) => (error: Error) => console.warn(`Live: couldn't read ${what}`, error);
+    const report = (what: string) => (error: Error) =>
+      console.warn(`Live: couldn't read ${what}`, error);
     const stopIds = watchMyCircleIds(uid, setCids, report('your circles'));
-    const stopShares = watchMyDirectShares(uid, setShares, report('your one-to-one shares'));
+    const stopShares = watchMyDirectShares(
+      uid,
+      setShares,
+      report('your one-to-one shares'),
+    );
     return () => {
       stopIds();
       stopShares();
@@ -51,7 +75,12 @@ export function useLiveDriver(uid: string | null) {
           const me = members.find((member) => member.uid === uid);
           setMine((all) => {
             const next = { ...all };
-            if (me) next[cid] = { level: me.level, breakUntil: me.breakUntil, goLive: me.goLive };
+            if (me)
+              next[cid] = {
+                level: me.level,
+                breakUntil: me.breakUntil,
+                goLive: me.goLive,
+              };
             else delete next[cid];
             return next;
           });
@@ -61,7 +90,11 @@ export function useLiveDriver(uid: string | null) {
     );
     return () => {
       stops.forEach((stop) => stop());
-      setMine((all) => Object.fromEntries(Object.entries(all).filter(([cid]) => key.split(',').includes(cid))));
+      setMine((all) =>
+        Object.fromEntries(
+          Object.entries(all).filter(([cid]) => key.split(',').includes(cid)),
+        ),
+      );
     };
   }, [uid, key]);
 
@@ -70,8 +103,7 @@ export function useLiveDriver(uid: string | null) {
     const inputs = {
       myCircles: Object.values(mine),
       myDirectShares: shares,
-      batteryPct: null,
-      powerSaver: false,
+      ...readBattery(),
       wasBatteryLow: wasBatteryLow.current,
       nowMs: Date.now(),
     };
@@ -79,11 +111,15 @@ export function useLiveDriver(uid: string | null) {
     wasBatteryLow.current = state.batteryLow;
     if (callChanged(last.current, call)) {
       last.current = call;
-      setTrackingLive(call.mode, call.untilMs, call.pausedReason).catch((error: unknown) =>
-        console.warn('Live: tracking refused the change', error),
+      setTrackingLive(call.mode, call.untilMs, call.pausedReason).catch(
+        (error: unknown) =>
+          console.warn('Live: tracking refused the change', error),
       );
     }
-    const timer = setTimeout(() => setTick((n) => n + 1), Math.max(1000, nextLookAtMs(inputs) - inputs.nowMs));
+    const timer = setTimeout(
+      () => setTick((n) => n + 1),
+      Math.max(1000, nextLookAtMs(inputs) - inputs.nowMs),
+    );
     return () => clearTimeout(timer);
   }, [uid, mine, shares, tick]);
 
