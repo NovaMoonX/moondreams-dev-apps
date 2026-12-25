@@ -1,0 +1,60 @@
+# Pins drawn as they should be (Nova, Dec 25: her pin was an empty circle though she had set a photo; the Mac's
+# emulator then showed pins as blank white discs; dots must never cover each other). CI's emulator draws pins, so
+# scripts/checkPinPixels.py reads these pictures after the run and fails the run on a blank pin, a pin with no
+# count where two share a spot, or a photo that never shows. Made-up people and the made-up face only.
+#   01: you at Kai's spot, no photos: one pile with your initials and a 2.
+#   02: both photos arrive with the map open: the pile shows a photo.
+#   03: the pile tapped open: two pins side by side.
+#   04: you 25 m from Kai: one pile; 05: tapped, the map zooms until both show.
+#   06: Waybi closed and opened again (a cold start): the pins still drawn.
+appId: dev.moondreams.waybi
+---
+- runFlow: lib/start.yaml
+- runScript: lib/45-pile.js
+- runScript: lib/pin-no-photos.js
+- extendedWaitUntil:
+    visible:
+      id: map-screen
+    timeout: 30000
+- extendedWaitUntil:
+    visible: Kai
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: 01-same-spot-no-photo
+- runScript: lib/pin-photos.js
+# A few seconds for the photos to reach the phone and load (Maestro has no plain wait).
+- extendedWaitUntil:
+    visible: 'nothing shows this text'
+    optional: true
+    timeout: 5000
+- takeScreenshot: 02-same-spot-photo-late
+- tapOn:
+    point: 50%, 27%
+- waitForAnimationToEnd
+- takeScreenshot: 03-same-spot-opened
+- runScript: lib/pin-close.js
+- tapOn:
+    id: tab-sharing
+- tapOn:
+    id: tab-map
+- extendedWaitUntil:
+    visible: Kai
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: 04-close-together
+- tapOn:
+    point: 50%, 27%
+- waitForAnimationToEnd
+- takeScreenshot: 05-close-zoomed
+- stopApp
+- openLink: waybi://map
+- runFlow:
+    when:
+      visible: Start a circle or join one
+    commands:
+      - tapOn: Maybe later
+- extendedWaitUntil:
+    visible: Kai
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: 06-cold-start

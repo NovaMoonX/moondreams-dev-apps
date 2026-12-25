@@ -12,7 +12,7 @@ import {
 import { Button, cn, Screen, Sheet, useToast } from '@moondreams/native-ui';
 import { router, useFocusEffect, useIsFocused, useNavigation } from 'expo-router';
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AppState, BackHandler, Image, Linking, Platform, Pressable, StyleSheet, Text, useColorScheme, View } from 'react-native';
+import { AppState, BackHandler, Linking, Platform, Pressable, StyleSheet, Text, useColorScheme, View } from 'react-native';
 import Animated, {
   Extrapolation,
   interpolate,
@@ -28,6 +28,7 @@ import { useAccountCheckSettled } from '@/account/useAccountGone';
 import { useAuth } from '@/auth/AuthProvider';
 import { PersonAvatar, PersonRow, UNNAMED } from '@/components/PersonRow';
 import { memberShows } from '@/data/breakTimes';
+import { memberName } from '@/data/circles';
 import { type Freshness, nextChangeAtMs, type Pace, personFreshness, readPace, spotTimeMs } from '@/data/freshness';
 import { watchPatiently } from '@/data/patientWatch';
 import { useCirclePhotos, useMyPhoto } from '@/data/photos';
@@ -43,7 +44,6 @@ import { useShowError } from '@/debug/DebugDetails';
 import { formatDistance } from '@/lib/units';
 import { useUnits } from '@/lib/useUnits';
 import { liveDetail, pinLook, readLiveDot, readsFor } from '@/live/liveDot';
-import { ownPinKey } from '@/map/ownPin';
 import { slowedExplainer, viewerPausedLine } from '@/live/liveCopy';
 import { cameraFrame, FRAME_START, framePadding, type FrameSpot, nextFrameStep } from '@/map/frame';
 import { LiveDotPin } from '@/map/LiveDotPin';
@@ -55,7 +55,8 @@ import { useCirclePlaces, useFirstMapHint, useWhereNames, WHERE_LAYERS, type Whe
 import { isMoving, type WhereAccess, whereLine } from '@/map/whereLine';
 import { useReceivedLog } from '@/tracking/useReceivedLog';
 import { Pip } from '@/art/WaybiArt';
-import { photoUri } from '@/photos/photoModel';
+import { MyPin } from '@/map/MyPin';
+import { RefreshingPin } from '@/map/pinRefresh';
 import { PLACES_MIN_ZOOM, PlacesOnMap } from '@/places/PlacesOnMap';
 import { PlaceTab } from '@/places/parts';
 import { mapPlacesFor, placeHolding, type VisiblePlace } from '@/places/placeModel';
@@ -892,29 +893,13 @@ export default function MapHome() {
                     if (id === ME) {
                       const spot = mySpot as LiveSpot;
                       return (
-                        <ViewAnnotation
-                        key={ownPinKey(pinsKey, pinned.map((person) => `${person.member.uid}:${pinLook(person)}`).concat(`place:${myPlace?.key ?? ''}`))}
-                        id='me'
-                        lngLat={at ?? [spot.lon, spot.lat]}
-                      >
+                        <RefreshingPin key={`me${pinsKey}:${myPlace?.key ?? ''}`} id='me' lngLat={at ?? [spot.lon, spot.lat]}>
                           <PinWithPlace place={myPlace}>
-                          <View
-                            accessibilityLabel={myPlace ? `You, at ${myPlace.name}` : 'You'}
-                            className='bg-dusk border-popover h-9 w-9 items-center justify-center overflow-hidden rounded-full border-[3px]'
-                          >
-                            {/* Your photo in place of Pip, once you've added one (Your account). */}
-                            {myPhoto ? (
-                              <Image
-                                source={{ uri: photoUri(myPhoto) }}
-                                accessibilityIgnoresInvertColors
-                                className='h-full w-full'
-                              />
-                            ) : (
-                              <Pip size={26} />
-                            )}
-                          </View>
+                            <View accessible accessibilityLabel={myPlace ? `You, at ${myPlace.name}` : 'You, your spot on the map'}>
+                              <MyPin uid={user?.uid ?? ''} name={user ? memberName(user) : null} photo={myPhoto} />
+                            </View>
                           </PinWithPlace>
-                        </ViewAnnotation>
+                        </RefreshingPin>
                       );
                     }
                     const person = byUid[id];
@@ -964,7 +949,7 @@ export default function MapHome() {
               const face = pile.ids.map((id) => byUid[id]).find(Boolean) ?? null;
               const names = pile.ids.map((id) => (id === ME ? 'you' : (byUid[id]?.name ?? UNNAMED)));
               return (
-                <ViewAnnotation
+                <RefreshingPin
                   key={`pile:${pile.key}${pinsKey}:${face ? pinLook(face) : 'me'}`}
                   id={`pile:${pile.key}`}
                   lngLat={pile.center}
@@ -988,15 +973,13 @@ export default function MapHome() {
                         onMap
                       />
                     ) : (
-                      <View className='bg-dusk border-popover h-9 w-9 items-center justify-center overflow-hidden rounded-full border-[3px]'>
-                        <Pip size={26} />
-                      </View>
+                      <PersonAvatar uid={user?.uid ?? ''} name={user ? memberName(user) : null} freshness='recent' photo={myPhoto} onMap />
                     )}
                     <View className='bg-foreground border-popover absolute right-0 top-0 h-6 min-w-6 items-center justify-center rounded-full border-2 px-1'>
                       <Text className='font-sans-extrabold text-popover text-xs'>{pile.ids.length}</Text>
                     </View>
                   </View>
-                </ViewAnnotation>
+                </RefreshingPin>
               );
             })}
           </Map>

@@ -1,7 +1,8 @@
-import { ViewAnnotation } from '@maplibre/maplibre-react-native';
+import { ViewAnnotation, type ViewAnnotationRef } from '@maplibre/maplibre-react-native';
 import { type ReactElement, useEffect, useRef, useState } from 'react';
 import { Platform } from 'react-native';
 
+import { PinRefreshProvider } from '@/map/pinRefresh';
 import { GLIDE_FRAME_MS, glideAt, glideFrame, shouldGlide } from '@/live/liveDot';
 
 const FRAME_MS = Platform.OS === 'ios' ? GLIDE_FRAME_MS.ios : GLIDE_FRAME_MS.android;
@@ -27,6 +28,7 @@ export function LiveDotPin({ id, lngLat, lookKey, onPress, children }: Props) {
   const [lon, lat] = lngLat;
   const [shown, setShown] = useState<[number, number]>(lngLat);
   const shownRef = useRef(shown);
+  const annotation = useRef<ViewAnnotationRef | null>(null);
   useEffect(() => {
     shownRef.current = shown;
   });
@@ -54,8 +56,8 @@ export function LiveDotPin({ id, lngLat, lookKey, onPress, children }: Props) {
   }, [lon, lat]);
 
   return (
-    <ViewAnnotation key={lookKey} id={id} lngLat={shown} onPress={onPress}>
-      {children}
+    <ViewAnnotation ref={annotation} key={lookKey} id={id} lngLat={shown} onPress={onPress}>
+      <PinRefreshProvider annotation={annotation}>{children}</PinRefreshProvider>
     </ViewAnnotation>
   );
 }
