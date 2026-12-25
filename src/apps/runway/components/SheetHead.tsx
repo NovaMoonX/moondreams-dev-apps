@@ -35,6 +35,11 @@ interface SheetHeadProps {
   isFigureMuted?: boolean;
   /** Drops the label on a screen 500px tall or less, where a sheet has little room. */
   isLabelDroppedWhenShort?: boolean;
+  /** A row's own sheet: no card, the badge over a centred figure and the label under it. */
+  isCentered?: boolean;
+  mark?: ReactNode;
+  /** 0 to 1, drawn as a bar under the facts (a goal toward its target). */
+  progress?: number | null;
 }
 
 /** The top of a row's sheet: the figure large, what it is, and one short fact. */
@@ -53,12 +58,28 @@ function SheetHead({
   helpTitle,
   isLabelDroppedWhenShort = false,
   isFigureMuted = false,
+  isCentered = false,
+  mark = null,
+  progress = null,
 }: SheetHeadProps) {
   return (
-    <div className='border-border bg-accent overflow-hidden rounded-2xl border p-4 [@media(max-height:599px)]:p-3'>
+    <div
+      className={join(
+        'overflow-hidden rounded-2xl',
+        isCentered
+          ? 'flex flex-col items-center text-center'
+          : 'border-border bg-accent border p-4 [@media(max-height:599px)]:p-3',
+      )}
+    >
+      {mark && (
+        <span className='mb-1 [&>span]:size-16 [&>span]:text-4xl [@media(max-height:599px)]:hidden'>
+          {mark}
+        </span>
+      )}
       <div
         className={join(
           'flex min-h-6 items-center gap-1',
+          isCentered && 'order-2 justify-center',
           isLabelDroppedWhenShort && '[@media(max-height:499px)]:hidden',
         )}
       >
@@ -85,7 +106,7 @@ function SheetHead({
         </p>
       </div>
       {figure && (
-        <p className='mt-1 break-words'>
+        <p className={join('mt-1 break-words', isCentered && 'order-1')}>
           <span
             className={join(
               'text-4xl font-semibold tracking-tight tabular-nums [@media(max-height:599px)]:text-3xl',
@@ -106,7 +127,12 @@ function SheetHead({
         </p>
       )}
       {fact && (
-        <p className='text-muted-foreground mt-1.5 flex items-start gap-1 text-sm break-words'>
+        <p
+          className={join(
+            'text-muted-foreground mt-1.5 flex items-start gap-1 text-sm break-words',
+            isCentered && 'order-3 justify-center',
+          )}
+        >
           <span className={join('min-w-0', !factHelp && 'line-clamp-3')}>
             {priority && (
               <PriorityMark
@@ -140,11 +166,27 @@ function SheetHead({
         </p>
       )}
       {secondFact && (
-        <p className='text-muted-foreground mt-0.5 text-sm break-words'>
+        <p
+          className={join(
+            'text-muted-foreground mt-0.5 text-sm break-words',
+            isCentered && 'order-4',
+          )}
+        >
           <span className='line-clamp-2'>
             <MaskedText>{secondFact}</MaskedText>
           </span>
         </p>
+      )}
+      {progress !== null && (
+        <span
+          aria-hidden='true'
+          className='bg-muted order-5 mt-3 mb-1 block h-2 w-4/5 overflow-hidden rounded-full'
+        >
+          <span
+            className='bg-primary block h-full rounded-full'
+            style={{ width: `${Math.round(progress * 100)}%` }}
+          />
+        </span>
       )}
       {warning && (
         <div className='-mx-4 mt-4 -mb-4 flex items-center gap-2 rounded-b-2xl border-t border-(--runway-warning-edge) bg-(--runway-warning-soft) px-4 py-2.5 text-sm font-medium text-(--runway-warning-ink) [@media(max-height:599px)]:-mx-3 [@media(max-height:599px)]:mt-3 [@media(max-height:599px)]:-mb-3 [@media(max-height:599px)]:px-3'>

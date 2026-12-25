@@ -11,19 +11,20 @@ const ORDER = [
   'amount',
   'due',
   'repeats',
-  'ends',
+  'priority',
   'paidWith',
+  'keptIn',
+  'group',
   'payOn',
+  'ends',
   'funding',
   'setAside',
-  'priority',
-  'group',
 ];
 const LABELS = {
   priority: EDIT_PAGE_WORDS.priority,
   group: EDIT_PAGE_WORDS.whatFor,
+  repeats: EDIT_PAGE_WORDS.howOften,
 };
-const KEPT_IN_AFTER = 'priority';
 
 interface BillEditScreenProps {
   editing: NonNullable<ComponentProps<typeof BillForm>['editing']>;
@@ -70,10 +71,8 @@ function BillEditScreen({
         ) : (
           <EditPage
             {...parts}
-            itemId={editing.itemId}
             order={ORDER}
             labels={LABELS}
-            keptInAfter={KEPT_IN_AFTER}
             isPicking={view === 'emoji'}
             onPicking={(isPicking) => setView(isPicking ? 'emoji' : 'fields')}
             onDelete={deleting && (() => setView('delete'))}

@@ -11,7 +11,6 @@ import { Button, Input } from '@moondreamsdev/dreamer-ui/components';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 
 import DraftRestoredNotice from '@/components/DraftRestoredNotice';
-import FormScreen from '@/components/FormScreen';
 import FormSheet from '@/components/FormSheet';
 import ValuesEyeButton from '@/components/ValuesEyeButton';
 import ModalFooterActions from '@/components/ModalFooterActions';
@@ -102,6 +101,8 @@ import type {
   FormSubpage,
   RenderFormPage,
 } from '@apps/runway/forms/edit/EditPageParts';
+import { EditShell } from '@apps/runway/forms/edit/EditPageParts';
+import { useKeptInDraft } from '@apps/runway/forms/edit/useKeptInDraft';
 import ChangeSection from '@apps/runway/components/ChangeSection';
 import { ChangeFlowContext } from '@apps/runway/forms/changeFlowContext';
 import { useChangeFlow } from '@apps/runway/forms/useChangeFlow';
@@ -447,7 +448,7 @@ function EnvelopeFormBody({
   const [isSaving, setIsSaving] = useState(false);
   const { addToast } = useToast();
   const getLiveEmoji = useLiveEmojiResolver();
-  const Shell = page ? FormScreen : FormSheet;
+  const Shell = page ? EditShell : FormSheet;
   const set = (patch: Partial<EnvelopeFormData>) =>
     setFormData((current) => ({ ...current, ...patch }));
 
@@ -803,6 +804,7 @@ function EnvelopeFormBody({
           0,
         )
       : null;
+  const keptIn = useKeptInDraft(editing?.itemId ?? '', formData.name.trim());
   const flow = useChangeFlow({
     itemId: editing?.itemId ?? '',
     kind: 'envelope',
@@ -812,7 +814,10 @@ function EnvelopeFormBody({
     presetEventId,
     planAhead,
     newGroup: resolveGroup(formData).newGroup,
-    onDone: onClose,
+    onDone: () => {
+      void keptIn.save();
+      onClose();
+    },
     initialNote: kept.restored?.note,
     initialFrom: kept.restored?.from,
   });
@@ -820,8 +825,9 @@ function EnvelopeFormBody({
   const isChangeDirty =
     flow.note.trim() !== '' ||
     JSON.stringify(flow.from) !== JSON.stringify(flow.initialFrom);
-  const isDirty =
+  const isFormDirty =
     JSON.stringify(formData) !== JSON.stringify(startData) || isChangeDirty;
+  const isDirty = isFormDirty || (!!page && keptIn.isDirty);
   const keptValue = useMemo(
     () => ({ formData, note: flow.note, from: flow.from }),
     [formData, flow.note, flow.from],
@@ -851,7 +857,8 @@ function EnvelopeFormBody({
   const isAsking = !page && !questions.hasReviewed;
   const changeSection =
     editing && questions.hasReviewed ? <ChangeSection isIdleShown /> : null;
-  const shownBlocker = editing ? editBlocker : blocker;
+  const isKeptInOnly = !!page && !isFormDirty && keptIn.isDirty;
+  const shownBlocker = isKeptInOnly ? null : editing ? editBlocker : blocker;
 
   const handleSubmit = async () => {
     const envelope = buildEnvelope(formData);
@@ -955,7 +962,7 @@ function EnvelopeFormBody({
             )}
             {page ? (
               page({
-                changes: isDirty && !subpage ? changeSection : null,
+                changes: isFormDirty && !subpage ? changeSection : null,
                 steps: questions.steps,
                 name: formData.name.trim() || title,
                 emoji: formData.emoji,
@@ -964,7 +971,16 @@ function EnvelopeFormBody({
                   formData.group.choice || null,
                 ),
                 onEmoji: (emoji) => set({ emoji }),
-                isDirty,
+                isDirty: isFormDirty,
+                onName: (name) => set({ name }),
+                priority: {
+                  value: getPriority(formData),
+                  onChange: (priority) => {
+                    setIsPriorityChosen(true);
+                    set({ priority });
+                  },
+                },
+                keptIn,
                 limit: {
                   isSet: formData.max.trim() !== '',
                   onClear: () => set({ max: '' }),
@@ -994,16 +1010,10 @@ function EnvelopeFormBody({
             )}
             {!(isQuick && quickStep) && !page && changeSection}
             {subpage === undefined && (
-              <div
-                className={
-                  page
-                    ? 'sm:bg-popover sm:sticky sm:-bottom-6 sm:z-10 sm:-mb-6 sm:pt-3 sm:pb-6'
-                    : 'contents'
-                }
-              >
+              <div className='contents'>
                 <ModalFooterActions
                   note={
-                    page && !isDirty
+                    page && !isFormDirty
                       ? undefined
                       : (error ??
                         flow.error ??
@@ -1038,6 +1048,11 @@ function EnvelopeFormBody({
                         disabled={isSaving || shownBlocker !== null}
                         onClick={() => {
                           if (editing) {
+                            if (page && !isFormDirty) {
+                              void keptIn.save();
+                              onClose();
+                              return;
+                            }
                             if (flow.isMoneyless) void flow.save(null);
                             else flow.setStep('reason');
                             return;
@@ -1046,7 +1061,7 @@ function EnvelopeFormBody({
                         }}
                       >
                         {editing
-                          ? flow.isMoneyless || (page && !isDirty)
+                          ? flow.isMoneyless || (page && !isFormDirty)
                             ? page
                               ? EDIT_PAGE_WORDS.save
                               : 'Save'

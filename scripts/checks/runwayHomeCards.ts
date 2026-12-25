@@ -871,7 +871,6 @@ const shortRows = (
   }[] = [],
 ) =>
   selectShortItems({
-    today: TODAY,
     lookahead: {
       problems: [],
       horizonShort: [],
@@ -927,7 +926,10 @@ assert.deepEqual(
       },
     ],
   }),
-  [['trip', true, 'horizon']],
+  [
+    ['trip', true, 'horizon'],
+    ['far', true, 'horizon'],
+  ],
 );
 // An event is short only by what its pays won't have given by the due day, however far off.
 const paysShort = (dueOn: number) => ({
@@ -949,7 +951,6 @@ assert.deepEqual(shortRows({}), []);
 assert.deepEqual(shortRows({}, [{ ...gas, shortCents: 0 }]), []);
 assert.deepEqual(
   selectShortItems({
-    today: TODAY,
     lookahead: null,
     billShorts: [],
   }),

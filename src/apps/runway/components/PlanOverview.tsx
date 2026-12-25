@@ -721,10 +721,7 @@ function PullFrame({
           ref={(node) => {
             measureRefs.current.controlsClosed = node;
           }}
-          className='pt-3'
-        >
-          {controls(0, false)}
-        </div>
+        />
       </div>
       <div
         ref={(node) => {
@@ -786,7 +783,7 @@ function PullFrame({
   );
 
   const controlsAt = (reveal: number, isGrid: boolean) => {
-    if (reveal === 0) return <div className='pt-3'>{controls(0, isGrid)}</div>;
+    if (reveal === 0) return null;
     if (reveal === 1) return <div className='pt-3'>{controls(1, isGrid)}</div>;
     return (
       <div
@@ -840,7 +837,7 @@ function PullFrame({
   const circleTop = isCircleShown ? circleY : -CIRCLE_PX - 8;
 
   return (
-    <div className='border-border relative border-b pb-4'>
+    <div className='border-border relative border-b pb-4 [@media(max-height:599px)]:pb-2'>
       <div ref={clipRef} className='overflow-hidden'>
         <div
           aria-hidden='true'
@@ -950,36 +947,50 @@ function PlanOverview({ sections, current, onSelect }: PlanOverviewProps) {
   }));
 
   const pills = (
-    <div data-no-swipe>
-      <PillRow label='Plan sections' isThin isScrolling scrollKey={current}>
-        {sections.map((section) => (
-          <Pill
-            key={section}
-            emoji={PLAN_VIEW_EMOJI[section]}
-            isThin
-            isSelected={current === section}
-            className='max-[359px]:px-1! max-sm:px-2'
-            ariaLabel={
-              section === 'horizon' && hasHorizonShort
-                ? SHORT_WORDS.tabAria(PLAN_SECTION_LABELS[section])
-                : undefined
-            }
-            onClick={() => onSelect(section)}
-          >
-            {section === 'horizon' && hasHorizonShort ? (
-              <span className='inline-flex items-center gap-1'>
-                {PLAN_SECTION_LABELS[section]}
-                <span
-                  className='size-1.5 rounded-full bg-(--runway-warning-ink)'
-                  aria-hidden='true'
-                />
-              </span>
-            ) : (
-              PLAN_SECTION_LABELS[section]
-            )}
-          </Pill>
-        ))}
-      </PillRow>
+    <div data-no-swipe className='flex items-center gap-2'>
+      <div className='min-w-0 flex-1'>
+        <PillRow label='Plan sections' isThin isScrolling scrollKey={current}>
+          {sections.map((section) => (
+            <Pill
+              key={section}
+              emoji={PLAN_VIEW_EMOJI[section]}
+              isThin
+              isSelected={current === section}
+              className='max-[359px]:px-1! max-sm:px-2'
+              ariaLabel={
+                section === 'horizon' && hasHorizonShort
+                  ? SHORT_WORDS.tabAria(PLAN_SECTION_LABELS[section])
+                  : undefined
+              }
+              onClick={() => onSelect(section)}
+            >
+              {section === 'horizon' && hasHorizonShort ? (
+                <span className='inline-flex items-center gap-1'>
+                  {PLAN_SECTION_LABELS[section]}
+                  <span
+                    className='size-1.5 rounded-full bg-(--runway-warning-ink)'
+                    aria-hidden='true'
+                  />
+                </span>
+              ) : (
+                PLAN_SECTION_LABELS[section]
+              )}
+            </Pill>
+          ))}
+        </PillRow>
+      </div>
+      <Button
+        type='button'
+        variant='secondary'
+        size='icon'
+        rounded='full'
+        className="relative size-8 min-w-8 shrink-0 p-0 before:absolute before:-inset-1 before:content-['']"
+        aria-label={WORDS.viewAll}
+        title={WORDS.viewAll}
+        onClick={() => goTo(2)}
+      >
+        <ChevronDown className='h-4 w-4' aria-hidden='true' />
+      </Button>
     </div>
   );
 

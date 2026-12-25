@@ -11,18 +11,19 @@ const ORDER = [
   'target',
   'byWhen',
   'amount',
+  'priority',
+  'keptIn',
+  'group',
   'often',
   'cadence',
   'pay',
-  'priority',
   'extras',
-  'group',
+  'current',
 ];
 const LABELS = {
   priority: EDIT_PAGE_WORDS.priority,
   group: EDIT_PAGE_WORDS.whatFor,
 };
-const KEPT_IN_AFTER = 'priority';
 
 interface GoalEditScreenProps {
   editing: NonNullable<ComponentProps<typeof GoalForm>['editing']>;
@@ -68,10 +69,8 @@ function GoalEditScreen({
         ) : (
           <EditPage
             {...parts}
-            itemId={editing.itemId}
             order={ORDER}
             labels={LABELS}
-            keptInAfter={KEPT_IN_AFTER}
             isPicking={view === 'emoji'}
             onPicking={(isPicking) => setView(isPicking ? 'emoji' : 'fields')}
             onDelete={deleting && (() => setView('delete'))}

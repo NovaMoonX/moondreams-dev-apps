@@ -31,6 +31,7 @@ import {
   MAKE_BILL_WORDS,
   ITEM_SHEET_R2_WORDS,
   PLAN_SELECT_WORDS,
+  SHORT_WORDS,
   PRIORITY_LABELS,
   HOLDS_PROMPT_WORDS,
 } from '@apps/runway/constants';
@@ -83,6 +84,8 @@ interface BillRowProps {
   select?: { checked: boolean; onChange: (checked: boolean) => void };
   /** Press and hold (right-click on a computer): starts picking several with this bill ticked. */
   onHold?: () => void;
+  /** By priority's row: one line, short or else the due day. */
+  isGlance?: boolean;
 }
 
 interface BillSheetProps {
@@ -128,21 +131,25 @@ const useReadiness = (
 ) => {
   const lookahead = useDeferredLookahead(today, true);
   const facts = useBillFillFacts(today, lookahead);
-  if (payment === null || !facts.isReady) return { lead: null };
+  if (payment === null || !facts.isReady) return { lead: null, short: null };
   const standing = getPaymentStanding(billId, payment, facts);
   const next = (facts.payments[billId] ?? []).find(
     (entry) => entry.dueOn >= today,
   );
   // A row for one later day speaks for that day's payment alone.
   if (next?.dueOn !== payment.dueOn) {
-    return describeBillReadiness(standing.payment, {
-      coveredCents: standing.cover?.coveredCents ?? 0,
-      shortCents: getPaymentShortCents(billId, payment, facts),
-    });
+    return {
+      ...describeBillReadiness(standing.payment, {
+        coveredCents: standing.cover?.coveredCents ?? 0,
+        shortCents: getPaymentShortCents(billId, payment, facts),
+      }),
+      short: null,
+    };
   }
   const short = getBillShort(billId, facts);
   if (short && short.dueOn !== payment.dueOn) {
     return {
+      short,
       lead: {
         text: BILL_WORDS.shortForLead(
           formatCentsShort(short.cents),
@@ -152,10 +159,13 @@ const useReadiness = (
       },
     };
   }
-  return describeBillReadiness(standing.payment, {
-    coveredCents: standing.cover?.coveredCents ?? 0,
-    shortCents: short?.cents ?? 0,
-  });
+  return {
+    ...describeBillReadiness(standing.payment, {
+      coveredCents: standing.cover?.coveredCents ?? 0,
+      shortCents: short?.cents ?? 0,
+    }),
+    short,
+  };
 };
 
 /** A bill in the plan: its name, when it is next due and its amount; it opens the bill's sheet. */
@@ -178,6 +188,7 @@ function BillRow({
   select,
   onHold,
   hasKeptInMark = false,
+  isGlance = false,
 }: BillRowProps) {
   const isChoiceAsked = useNeedsAccountChoice(itemId ?? '');
   const isMarked = hasKeptInMark && isChoiceAsked;
@@ -218,7 +229,9 @@ function BillRow({
   const payer =
     !isSelfPaying || isCardFeeBill(bill) ? null : AUTO_PAY_WORDS.payerBank;
   const figureWord = monthly
-    ? BILL_WORDS.aMonth
+    ? isGlance
+      ? null
+      : BILL_WORDS.aMonth
     : figureKind === 'monthly' && bill.timing.schedule.kind === 'once'
       ? BILL_WORDS.once
       : null;
@@ -226,10 +239,20 @@ function BillRow({
     ? joinPaymentAndState(monthly.payment, stateLine)
     : stateLine;
   const dueLine = comingLine ? `${baseLine}\u00a0· ${comingLine}` : baseLine;
-  const shownLine =
+  const fullLine =
     detailOverride ??
     lateLine ??
     (payer === null ? dueLine : AUTO_PAY_WORDS.dueLinePayer(dueLine, payer));
+  const shortLine =
+    lateLine ??
+    (readiness.short
+      ? SHORT_WORDS.rowShort(
+          formatCentsShort(readiness.short.cents),
+          formatDateOrdinalUTC(readiness.short.dueOn),
+        )
+      : null);
+  const shownLine = isGlance ? (shortLine ?? stateLine) : fullLine;
+  const shownLead = isGlance || lateLine !== null ? null : detailLead;
 
   return (
     <ItemRow
@@ -239,13 +262,16 @@ function BillRow({
       emoji={emoji}
       detail={shownLine}
       isDetailWarning={
-        (detailOverride === null && (isUndated || lateLine !== null)) ||
-        (lateLine === null && detailLead?.isOver === true && !isHidden)
+        isGlance
+          ? isUndated || shortLine !== null
+          : (detailOverride === null && (isUndated || lateLine !== null)) ||
+            (lateLine === null && detailLead?.isOver === true && !isHidden)
       }
-      detailLead={lateLine === null ? detailLead : null}
+      isDetailInked={isGlance}
+      detailLead={shownLead}
       figure={amount}
       figureWord={figureWord}
-      ariaLabel={`${bill.name}, ${amount}${figureWord ? ` ${figureWord}` : ''}. ${detailLead && lateLine === null ? `${detailLead.text}. ` : ''}${shownLine}. ${isMarked ? `${HOLDS_PROMPT_WORDS.unchosenMark}. ` : ''}Open`}
+      ariaLabel={`${bill.name}, ${amount}${figureWord ? ` ${figureWord}` : ''}. ${shownLead ? `${shownLead.text}. ` : ''}${shownLine}. ${isMarked ? `${HOLDS_PROMPT_WORDS.unchosenMark}. ` : ''}Open`}
       onOpen={reorder ? undefined : onOpen}
       reorder={reorder}
       isHighlighted={isHighlighted}

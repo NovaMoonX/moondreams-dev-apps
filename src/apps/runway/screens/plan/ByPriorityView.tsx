@@ -1,6 +1,6 @@
 import { useValuesHidden } from '@/hooks/useValuesHidden';
-import { useState } from 'react';
-import { ArrowUpDown, Info, ListOrdered, Loader } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
+import { ArrowUpDown, Info, ListOrdered, Loader, Search } from 'lucide-react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 
@@ -18,7 +18,6 @@ import EnvelopeTile from '@apps/runway/components/EnvelopeTile';
 import GoalRow from '@apps/runway/components/GoalRow';
 import HorizonRow from '@apps/runway/components/HorizonRow';
 import PriorityMark from '@apps/runway/components/PriorityMark';
-import ShortNote from '@apps/runway/components/ShortNote';
 import { useBillFillFacts } from '@apps/runway/hooks/useBillFillFacts';
 import { useBillShorts } from '@apps/runway/hooks/useBillShorts';
 import { useDueBillEntries } from '@apps/runway/hooks/useDueBillEntries';
@@ -27,11 +26,11 @@ import { describeLateShort } from '@apps/runway/utils/homeCards';
 import {
   BILL_WORDS,
   BY_PRIORITY_WORDS,
-  PAYDAY_WORDS,
   PLAN_OVERVIEW_WORDS,
   PRIORITIES_WORDS,
   PRIORITY_LABELS,
   PRIORITY_MEANINGS,
+  SHORT_WORDS,
 } from '@apps/runway/constants';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import { isEnvelopeFull } from '@apps/runway/engine/convertItem';
@@ -63,8 +62,8 @@ import { isIdleItem } from '@apps/runway/utils/changeText';
 import { describePairedBy } from '@apps/runway/utils/fundingText';
 
 const ROWS_PER_CHUNK = 12;
-/** Below this a plan's lanes are read in one or two screens, and the search would only push the first row down. */
-const SEARCH_FROM = 12;
+/** Below this a plan's lanes are read in one or two screens. */
+const SEARCH_FROM = 8;
 const ESTIMATED_ROW_HEIGHT = 69;
 
 const toPart = <P extends EnvelopeSealed | GoalSealed>(
@@ -74,10 +73,10 @@ const toPart = <P extends EnvelopeSealed | GoalSealed>(
   const parts = getPartRows(row.itemId, payload);
   if (parts.length === 0) return payload;
   const part = parts.find((entry) => entry.rowId === row.rowId);
-  if (!part) return { ...payload, name: row.name, extras: null };
+  // The lane says the level, so a part needs no "· must" after its name.
+  if (!part) return { ...payload, extras: null };
   return {
     ...payload,
-    name: row.name,
     priority: part.tier,
     funding: {
       ...payload.funding,
@@ -108,6 +107,34 @@ const useLaneTotals = (today: number): Record<Priority, MoneyRange> => {
   };
 };
 
+function HeadingButton({
+  label,
+  isPressed,
+  onClick,
+  children,
+}: {
+  label: string;
+  isPressed?: boolean;
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <Button
+      type='button'
+      variant='secondary'
+      size='icon'
+      rounded='full'
+      className="relative size-8 min-w-8 shrink-0 p-0 before:absolute before:-inset-1 before:content-['']"
+      aria-label={label}
+      aria-pressed={isPressed}
+      title={label}
+      onClick={onClick}
+    >
+      {children}
+    </Button>
+  );
+}
+
 function ByPriorityView() {
   const today = todayAsUtcDate(useNow(60_000));
   const { openMoreEntry, showPlanSection } = useRunwayUrlState();
@@ -137,6 +164,7 @@ function ByPriorityView() {
   const notBegun = useNotBegunIds(today);
   const waitingIds = useAppSelector(selectRefillWaitingIds);
   const [query, setQuery] = useState('');
+  const [isSearching, setIsSearching] = useState(false);
   const [openBillId, setOpenBillId] = useState<string | null>(null);
 
   const billById = new Map(bills.map((bill) => [bill.item.id, bill]));
@@ -190,23 +218,17 @@ function ByPriorityView() {
   const isNoted = (row: PriorityRow) =>
     row.kind === 'bill' ? isSaidByBill(row.itemId) : shortById.has(row.itemId);
 
-  const getNote = (row: PriorityRow) => {
-    // An event's row says it itself; a part's note sits under the item's own row.
-    if (row.kind === 'horizon' || row.rowId !== row.itemId) return null;
-    const short = row.kind === 'bill' ? undefined : shortById.get(row.itemId);
-    if (short)
-      return (
-        <li>
-          <ShortNote short={short} />
-        </li>
-      );
-    if (row.kind !== 'goal') return null;
-    const startsOn = goalById.get(row.itemId)?.version.effectiveFrom ?? 0;
-    return startsOn > today ? (
-      <li className='text-muted-foreground pr-3 pb-2 pl-16 text-sm'>
-        {BILL_WORDS.startsOn(formatDateOrdinalUTC(startsOn))}
-      </li>
-    ) : null;
+  // A part's shortfall is said once, on the item's own row.
+  const shortOf = (row: PriorityRow) =>
+    row.rowId === row.itemId ? (shortById.get(row.itemId) ?? null) : null;
+
+  const isShortRow = (row: PriorityRow) => {
+    if (row.rowId !== row.itemId) return false;
+    if (row.kind !== 'bill') return shortById.has(row.itemId);
+    return (
+      getLateLine(row.itemId) !== null ||
+      getBillShort(row.itemId, facts) !== null
+    );
   };
 
   const renderRow = (row: PriorityRow) => {
@@ -234,6 +256,7 @@ function ByPriorityView() {
             today,
           )}
           onOpen={() => setOpenBillId(item.id)}
+          isGlance
         />
       );
     }
@@ -249,6 +272,8 @@ function ByPriorityView() {
           pairedNote={describePairedBy(pairedBy[row.itemId] ?? [])}
           today={today}
           startsOn={entry.version.effectiveFrom}
+          short={shortOf(row)}
+          isGlance
         />
       );
     }
@@ -264,6 +289,15 @@ function ByPriorityView() {
           pace={pace}
           heldCents={heldByItem[row.itemId] ?? 0}
           today={today}
+          startsLine={
+            entry.version.effectiveFrom > today
+              ? BILL_WORDS.startsOn(
+                  formatDateOrdinalUTC(entry.version.effectiveFrom),
+                )
+              : null
+          }
+          short={shortOf(row)}
+          isGlance
         />
       );
     }
@@ -276,13 +310,14 @@ function ByPriorityView() {
         today={today}
         stance={stance}
         hasFigureWord
+        isGlance
       />
     );
   };
 
   const total = rows.size;
   const hasSearch = total >= SEARCH_FROM;
-  const needle = hasSearch ? query.trim().toLowerCase() : '';
+  const needle = hasSearch && isSearching ? query.trim().toLowerCase() : '';
   const isFound = (row: PriorityRow) =>
     !needle || row.name.toLowerCase().includes(needle);
   const lanes = order.sections.map((section) => {
@@ -291,8 +326,7 @@ function ByPriorityView() {
       .filter((row) => !isIdle(row) || isNoted(row));
     return {
       tier: section.tier,
-      notes: all.filter((row) => row.rowId === row.itemId && isNoted(row))
-        .length,
+      short: all.filter(isShortRow).length,
       shown: all.filter(isFound),
     };
   });
@@ -332,27 +366,39 @@ function ByPriorityView() {
   }
 
   return (
-    <div className='space-y-3'>
-      <p className='text-muted-foreground flex items-start gap-2 text-sm'>
-        <Info className='mt-0.5 h-4 w-4 shrink-0' aria-hidden='true' />
-        <span>{BY_PRIORITY_WORDS.lightPay}</span>
-      </p>
-      {total > 1 && (
-        <Button
-          type='button'
-          variant='secondary'
-          className='w-full gap-2'
-          onClick={() => void openMoreEntry('priorities')}
-        >
-          <ArrowUpDown className='h-4 w-4' aria-hidden='true' />
-          {BY_PRIORITY_WORDS.change}
-        </Button>
-      )}
-      {hasSearch && (
+    <div className='space-y-3 [@media(max-height:599px)]:space-y-1'>
+      <div className='flex items-start gap-2'>
+        <p className='text-muted-foreground flex min-w-0 flex-1 items-start gap-2 text-sm'>
+          <Info className='mt-0.5 h-4 w-4 shrink-0' aria-hidden='true' />
+          <span>{BY_PRIORITY_WORDS.lightPay}</span>
+        </p>
+        {hasSearch && (
+          <HeadingButton
+            label={PRIORITIES_WORDS.searchPlaceholder}
+            isPressed={isSearching}
+            onClick={() => {
+              setIsSearching(!isSearching);
+              setQuery('');
+            }}
+          >
+            <Search className='h-4 w-4' aria-hidden='true' />
+          </HeadingButton>
+        )}
+        {total > 1 && (
+          <HeadingButton
+            label={BY_PRIORITY_WORDS.change}
+            onClick={() => void openMoreEntry('priorities')}
+          >
+            <ArrowUpDown className='h-4 w-4' aria-hidden='true' />
+          </HeadingButton>
+        )}
+      </div>
+      {hasSearch && isSearching && (
         <SearchInput
           value={query}
           onChange={setQuery}
           placeholder={PRIORITIES_WORDS.searchPlaceholder}
+          autoFocus
           isCompact
         />
       )}
@@ -364,13 +410,13 @@ function ByPriorityView() {
             aria-label={PRIORITY_LABELS[lane.tier]}
             className='border-border bg-card rounded-2xl border'
           >
-            <div className='border-border flex items-center gap-2 border-b px-3 py-2'>
+            <div className='border-border flex items-center gap-2 border-b px-3 py-2 [@media(max-height:599px)]:py-0.5'>
               <PriorityMark kind={lane.tier} />
               <h3 className='min-w-0 flex-1'>
                 <span className='block leading-5 font-semibold'>
                   {PRIORITY_LABELS[lane.tier]}
                 </span>
-                <span className='text-muted-foreground block text-xs'>
+                <span className='text-muted-foreground block text-xs [@media(max-height:599px)]:hidden'>
                   {PRIORITY_MEANINGS[lane.tier]}
                 </span>
               </h3>
@@ -385,7 +431,7 @@ function ByPriorityView() {
                     totals[lane.tier].highCents > 0
                       ? PLAN_OVERVIEW_WORDS.monthly
                       : PLAN_OVERVIEW_WORDS.nothingYet,
-                    lane.notes > 0 ? PAYDAY_WORDS.notes(lane.notes) : null,
+                    lane.short > 0 ? SHORT_WORDS.count(lane.short) : null,
                   ]
                     .filter(Boolean)
                     .join(' · ')}
@@ -408,10 +454,7 @@ function ByPriorityView() {
                     >
                       <div className='divide-border divide-y'>
                         {part.map((row) => (
-                          <ul key={row.rowId}>
-                            {renderRow(row)}
-                            {getNote(row)}
-                          </ul>
+                          <ul key={row.rowId}>{renderRow(row)}</ul>
                         ))}
                       </div>
                     </LazyMount>
@@ -437,10 +480,7 @@ function ByPriorityView() {
         >
           <div className='border-border bg-card divide-border divide-y rounded-2xl border'>
             {idleRows.map((row) => (
-              <ul key={row.rowId}>
-                {renderRow(row)}
-                {getNote(row)}
-              </ul>
+              <ul key={row.rowId}>{renderRow(row)}</ul>
             ))}
           </div>
         </FoldedSection>

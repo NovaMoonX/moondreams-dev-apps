@@ -151,7 +151,9 @@ import {
   useIsKeptInAsked,
 } from '@apps/runway/hooks/useHoldsPrompt';
 import KeptInMark from '@apps/runway/components/KeptInMark';
+import { useShortItems } from '@apps/runway/hooks/useShortItems';
 import SheetHead from '@apps/runway/components/SheetHead';
+import ItemBadge from '@apps/runway/components/ItemBadge';
 import EffectPreview from '@apps/runway/components/EffectPreview';
 import {
   ACCOUNT_WORDS,
@@ -195,6 +197,7 @@ import {
   HORIZON_WORDS,
   PRIORITY_LABELS,
   HOLDS_PROMPT_WORDS,
+  SHORT_WORDS,
 } from '@apps/runway/constants';
 import { effectiveStance, pick } from '@apps/runway/engine/stance';
 import { getChangeFigure } from '@apps/runway/utils/planChangeText';
@@ -803,6 +806,9 @@ function ItemSheet({
   const isSelfPaying = useIsSelfPaying(itemId, payment?.dueOn ?? null, today);
   const isAutopayBill = useIsSelfPaying(itemId, null, today);
   const hasSpare = useCoverPlaces(today, [itemId]).length > 0;
+  const shortEntry = useShortItems(today).find(
+    (entry) => entry.itemId === itemId,
+  );
   const billLookahead = useDeferredLookahead(today, kind === 'bill');
   const billFacts = useBillFillFacts(today, billLookahead);
   const lateDueOns = getLateDueOns(billLookahead, itemId, today);
@@ -1918,10 +1924,14 @@ function ItemSheet({
     billShortCents > 0 &&
     payment != null &&
     !isFundable(payment, billFacts.payments[itemId] ?? [], today);
+  const coverCents = billShortCents || (laterShort?.cents ?? 0);
+  // A bill says it in its fill row; an envelope or goal has no such row.
+  const shortLater =
+    itemKind !== 'bill' && heldCents >= 0 ? (shortEntry ?? null) : null;
   const canCoverBill =
     hasStarted &&
     hasSpare &&
-    billShortCents > 0 &&
+    coverCents > 0 &&
     !isOutOfReach &&
     (canChange || hasBillRow);
   const coverButton = canCoverBill && (
@@ -2113,6 +2123,7 @@ function ItemSheet({
   };
 
   const ownHero = getOwnHero();
+  const emoji = 'emoji' in payload ? (payload.emoji ?? null) : null;
   const paidNext = isNextPayment ? (payment?.paid ?? null) : null;
   const quick =
     quickChange ?? (figureLabel === undefined ? ownQuick : undefined);
@@ -2231,7 +2242,10 @@ function ItemSheet({
       quickChange && {
         key: 'quick',
         icon: <Pencil />,
-        label: quickChange.label,
+        label:
+          quickChange.step === 'amount'
+            ? ITEM_QUICK_WORDS.theAmount
+            : quickChange.label,
         subtitle: quickChange.subtitle,
         onClick: () => openChange(quickChange.step),
       },
@@ -2292,6 +2306,18 @@ function ItemSheet({
         subtitle: ITEM_QUICK_WORDS.pauseBillSub,
         onClick: () => planAheadOn('stretch'),
       },
+    isTrackEnvelope && {
+      key: 'purchases',
+      icon: <ReceiptText />,
+      label: SPEND_WORDS.title,
+      onClick: () => goTo('purchases'),
+    },
+    itemKind !== 'goal' && {
+      key: 'history',
+      icon: <History />,
+      label: ITEM_SHEET_WORDS.history,
+      onClick: openHistory,
+    },
   ].filter((row) => !!row);
   if (phase === 'edit') {
     const funding = (goal ?? envelope)?.funding ?? null;
@@ -2360,6 +2386,318 @@ function ItemSheet({
             .join(' · '),
         }
       : null;
+  const hasUrgentRow =
+    isKeptInFirst ||
+    (itemKind === 'bill' &&
+      (check?.kind === 'amount' || check?.kind === 'charge')) ||
+    (canChange && !!dayAction) ||
+    (hasBillRow && choice.insteadDueOn !== null && !paid.isPaid) ||
+    (hasBillRow && paid.isPaid) ||
+    (itemKind === 'bill' && !!lateMarked);
+  const sheetRows = (
+    <>
+      {isChoosingKept && keptInAccount && (
+        <ChoiceTilesSheet
+          title={ACCOUNT_WORDS.keptInChoiceTitle(payload.name)}
+          onClose={() => setIsChoosingKept(false)}
+          choices={[
+            {
+              key: 'see',
+              icon: <Landmark />,
+              label: ACCOUNT_WORDS.keptInSee(keptInAccount.name),
+              subtitle: ACCOUNT_WORDS.keptInSeeSub,
+              onPick: () => {
+                setIsChoosingKept(false);
+                setOpenedAccount({
+                  accountId: keptInAccount.id,
+                  view: 'menu',
+                });
+              },
+            },
+            {
+              key: 'choose',
+              icon: <Wallet />,
+              label: ACCOUNT_WORDS.keptInChoose,
+              subtitle: ACCOUNT_WORDS.keptInChooseSub,
+              onPick: () => {
+                setIsChoosingKept(false);
+                openHeldIn();
+              },
+            },
+          ]}
+        />
+      )}
+      <AccountSheets
+        accounts={openAccounts}
+        open={openedAccount}
+        onChange={setOpenedAccount}
+      />
+      {isChoosingAdd && (
+        <ChoiceTilesSheet
+          title={FROM_SPEND_WORDS.chooserTitle(payload.name)}
+          choices={[
+            {
+              key: 'new',
+              icon: <Plus />,
+              label: FROM_SPEND_WORDS.newPurchase,
+              onPick: () => {
+                setIsChoosingAdd(false);
+                setPhase('purchase');
+              },
+            },
+            {
+              key: 'spend',
+              icon: <ListChecks />,
+              label: FROM_SPEND_WORDS.fromSpend,
+              onPick: () => {
+                setIsChoosingAdd(false);
+                goTo('fromSpend');
+              },
+            },
+          ]}
+          onClose={() => setIsChoosingAdd(false)}
+        />
+      )}
+      {isStartOpen && (
+        <StartingAmountsSheet isOpen onClose={() => setIsStartOpen(false)} />
+      )}
+      {isAskingPaid && payment && (
+        <PaidAmountSheet
+          payment={toBillAmountPayment(
+            payload.name,
+            payment,
+            paidWithCard,
+            paid.getEffect,
+          )}
+          onMark={paid.mark}
+          onClose={() => setIsAskingPaid(false)}
+        />
+      )}
+      {isAskingOther && otherPayment && (
+        <PaidAmountSheet
+          payment={{
+            ...toBillAmountPayment(
+              payload.name,
+              otherPayment,
+              otherCardName,
+              paidOther.getEffect,
+            ),
+            name: `${payload.name} due ${formatDateOrdinalUTC(otherPayment.dueOn)}`,
+          }}
+          onMark={paidOther.mark}
+          onClose={() => setIsAskingOther(false)}
+        />
+      )}
+      {isCorrecting && check?.kind === 'amount' && (
+        <AutoAmountSheet
+          billId={itemId}
+          billName={payload.name}
+          dueOn={check.dueOn}
+          onClose={() => setIsCorrecting(false)}
+        />
+      )}
+    </>
+  );
+  const otherRows = (
+    <>
+      {seeAction && (
+        <ActionRow
+          isGrouped
+          hasChevron
+          icon={<FolderOpen />}
+          label={seeAction.label}
+          subtitle={seeAction.subtitle}
+          onClick={seeAction.onOpen}
+        />
+      )}
+      {canChange && linkAction && (
+        <ActionRow
+          isGrouped
+          hasChevron
+          icon={linkAction.icon}
+          label={linkAction.label}
+          subtitle={linkAction.subtitle}
+          onClick={linkAction.onOpen}
+        />
+      )}
+      {canChange && payAction && (
+        <ActionRow
+          isGrouped
+          hasChevron
+          icon={payAction.icon}
+          label={payAction.label}
+          subtitle={payAction.subtitle}
+          endNote={
+            isChargedToAsked && (
+              <>
+                <KeptInMark />
+                {ACCOUNT_WORDS.keptInChooseNote}
+              </>
+            )
+          }
+          onClick={() => openChange(payAction.step)}
+        />
+      )}
+      {canChange && maxAction && (
+        <ActionRow
+          isGrouped
+          hasChevron
+          icon={maxAction.icon ?? <Ruler />}
+          label={maxAction.label}
+          subtitle={maxAction.subtitle}
+          onClick={() => openChange(maxAction.step)}
+        />
+      )}
+      {canChange && isLimitReached && isArchivable && (
+        <ActionRow
+          isGrouped
+          icon={<Ruler />}
+          label={ITEM_SHEET_R2_WORDS.removeLimit}
+          subtitle={ITEM_SHEET_R2_WORDS.removeLimitSub}
+          onClick={() => void removeLimit()}
+        />
+      )}
+      {isStoppable && isUnfunded && (
+        <ActionRow
+          isGrouped
+          hasChevron
+          icon={<Play />}
+          label={
+            envelope === null
+              ? LIFECYCLE_WORDS.resume
+              : LIFECYCLE_WORDS.envelopeResume
+          }
+          onClick={() => openChange('often')}
+        />
+      )}
+      {isStoppable && goal && isPaused && !isUnfunded && (
+        <ActionRow
+          isGrouped
+          hasChevron
+          icon={<Play />}
+          label={LIFECYCLE_WORDS.resume}
+          subtitle={ITEM_SHEET_R2_WORDS.resumeSub}
+          onClick={() => goTo('resume')}
+        />
+      )}
+      {!isKeptInFirst && keptInRow}
+      {hasBillRow && payment && !paid.isPaid && canPutOff(payment, today) && (
+        <PutOffRow billId={itemId} dueOn={payment.dueOn} today={today} />
+      )}
+      {itemKind === 'bill' && matchedPurchase && (
+        <ActionRow
+          isGrouped
+          hasChevron
+          icon={<ReceiptText />}
+          label={mask(
+            AUTO_PAY_WORDS.paidByCharge(
+              matchedPurchase.label?.trim() ||
+                matchedPurchase.merchant?.trim() ||
+                AUTO_PAY_WORDS.noMerchant,
+              formatCents(matchedPurchase.amountCents),
+              formatDateOrdinalUTC(matchedPurchase.date),
+            ),
+          )}
+          onClick={() => {
+            setPurchaseId(matchedPurchase.id);
+            setPhase('purchaseDetail');
+          }}
+        />
+      )}
+      {goal && (
+        <GoalBalanceDoor
+          goalId={itemId}
+          goal={goal}
+          today={today}
+          title={balanceTitle}
+          onOpen={() => goTo('balance')}
+        />
+      )}
+      {goal && linkedEvent && (
+        <ActionRow
+          isGrouped
+          hasChevron
+          icon={<CalendarClock />}
+          label={HORIZON_PLAN_WORDS.partOf(linkedEvent.version.payload.name)}
+          onClick={() => goTo('horizonLink')}
+        />
+      )}
+      {isTrackEnvelope && (
+        <>
+          {!isEditable && (
+            <ActionRow
+              isGrouped
+              hasChevron
+              icon={<ReceiptText />}
+              label={SPEND_WORDS.title}
+              onClick={() => goTo('purchases')}
+            />
+          )}
+          {canChange && (
+            <ActionRow
+              isGrouped
+              hasChevron
+              icon={<Waves />}
+              label={SPILL_WORDS.row}
+              subtitle={mask(
+                savedSpill.length === 0
+                  ? SPILL_WORDS.rowEmpty
+                  : savedSpill.map(spillNameOf).join(', then '),
+              )}
+              onClick={openSpill}
+            />
+          )}
+        </>
+      )}
+      {canChange && onceUse !== null && (
+        <ActionRow
+          isGrouped
+          hasChevron
+          icon={<Coins />}
+          label={FORM_FLOW_WORDS.useLabel}
+          subtitle={
+            onceUse.isKeptFree
+              ? FORM_FLOW_WORDS.useFree
+              : FORM_FLOW_WORDS.usePlan
+          }
+          onClick={() => openChange('use')}
+        />
+      )}
+      {!(isEditable && itemKind !== 'goal') && (
+        <ActionRow
+          isGrouped
+          hasChevron
+          icon={<History />}
+          label={ITEM_SHEET_WORDS.history}
+          onClick={openHistory}
+        />
+      )}
+      {payerRows.length > 0 && (
+        <ActionRow
+          isGrouped
+          hasChevron
+          icon={<Route />}
+          label={MEMORY_WORDS.payersRow}
+          subtitle={MEMORY_WORDS.payersRowSub}
+          onClick={() => setIsShowingPayers(true)}
+        />
+      )}
+      {canRelease && (
+        <ActionRow
+          isGrouped
+          icon={<HandCoins />}
+          label={HELD_WORDS.release}
+          subtitle={
+            releaseOn > today
+              ? HELD_WORDS.releaseOn(formatDateOrdinalUTC(releaseOn))
+              : HELD_WORDS.releaseNow
+          }
+          isDisabled={isReleasing}
+          onClick={() => void release()}
+        />
+      )}
+    </>
+  );
   const menu = (
     <div className='space-y-4 [@media(max-height:599px)]:space-y-2.5'>
       {onBackToCaller && <BackLink onBack={onBackToCaller} />}
@@ -2394,6 +2732,15 @@ function ItemSheet({
         </p>
       )}
       <SheetHead
+        isCentered={isEditable}
+        mark={
+          isEditable ? <ItemBadge name={payload.name} emoji={emoji} /> : null
+        }
+        progress={
+          isEditable && goal
+            ? Math.min(1, Math.max(0, heldCents / goal.targetCents))
+            : null
+        }
         label={
           switchedHero?.label ??
           (paidNext
@@ -2449,7 +2796,7 @@ function ItemSheet({
         />
       )}
       {laterShort && (
-        <InlineNotice tone='info'>
+        <InlineNotice tone='warning'>
           <MaskedText>
             {BILL_WORDS.shortForLead(
               formatCentsShort(laterShort.cents),
@@ -2459,6 +2806,26 @@ function ItemSheet({
         </InlineNotice>
       )}
       {coverButton}
+      {shortLater && (
+        <InlineNotice tone='warning'>
+          <MaskedText>
+            {SHORT_WORDS.rowShort(
+              formatCentsShort(shortLater.shortCents),
+              formatDateOrdinalUTC(shortLater.on),
+            )}
+          </MaskedText>
+          {canChange && hasStarted && hasSpare && (
+            <Button
+              type='button'
+              variant='secondary'
+              className='mt-2 w-full'
+              onClick={() => goTo('cover')}
+            >
+              {COVER_FROM_WORDS.cover}
+            </Button>
+          )}
+        </InlineNotice>
+      )}
       {isTrackEnvelope && (
         <Button
           type='button'
@@ -2549,397 +2916,109 @@ function ItemSheet({
           </ActionGroup>
         </ActionSection>
       )}
-      <ActionGroup>
-        {isKeptInFirst && keptInRow}
-        {hasBillRow && payment && !paid.isPaid && canPutOff(payment, today) && (
-          <PutOffRow billId={itemId} dueOn={payment.dueOn} today={today} />
-        )}
-        {itemKind === 'bill' && check?.kind === 'amount' && (
-          <ActionRow
-            isGrouped
-            icon={<Calculator />}
-            label={AUTO_PAY_WORDS.enterAmount}
-            subtitle={AUTO_PAY_WORDS.enterAmountSub(
-              formatDateOrdinalUTC(check.dueOn),
-            )}
-            onClick={() => setIsCorrecting(true)}
-          />
-        )}
-        {itemKind === 'bill' && check?.kind === 'charge' && (
-          <ActionRow
-            isGrouped
-            hasChevron
-            icon={<ReceiptText />}
-            label={AUTO_PAY_WORDS.whichCharge}
-            subtitle={AUTO_PAY_WORDS.whichChargeSub(
-              formatDateOrdinalUTC(check.dueOn),
-            )}
-            onClick={() => {
-              setChargeDueOn(check.dueOn);
-              goTo('charge');
-            }}
-          />
-        )}
-        {itemKind === 'bill' && matchedPurchase && (
-          <ActionRow
-            isGrouped
-            hasChevron
-            icon={<ReceiptText />}
-            label={mask(
-              AUTO_PAY_WORDS.paidByCharge(
-                matchedPurchase.label?.trim() ||
-                  matchedPurchase.merchant?.trim() ||
-                  AUTO_PAY_WORDS.noMerchant,
-                formatCents(matchedPurchase.amountCents),
-                formatDateOrdinalUTC(matchedPurchase.date),
-              ),
-            )}
-            onClick={() => {
-              setPurchaseId(matchedPurchase.id);
-              setPhase('purchaseDetail');
-            }}
-          />
-        )}
-        {canChange && dayAction && (
-          <ActionRow
-            isGrouped
-            hasChevron
-            icon={dayAction.icon ?? <Pencil />}
-            label={dayAction.label}
-            subtitle={dayAction.subtitle}
-            onClick={() => {
-              if (!dayAction.onOpen) return goTo('dayAction');
-              dayAction.onOpen();
-            }}
-          />
-        )}
-        {canChange && !dayAction && quick && !isPlainEdit && !isEditable && (
-          <ActionRow
-            isGrouped
-            hasChevron
-            icon={<Pencil />}
-            label={quick.label}
-            subtitle={quick.subtitle}
-            onClick={() => openChange(quick.step)}
-          />
-        )}
-        {planAheadChoices.length > 0 && !isPlanTile && !isEditable && (
-          <ActionRow
-            isGrouped
-            hasChevron
-            icon={<CalendarPlus />}
-            label={COMING_WORDS.planChange}
-            onClick={() => goTo('planChoice')}
-          />
-        )}
-        {seeAction && (
-          <ActionRow
-            isGrouped
-            hasChevron
-            icon={<FolderOpen />}
-            label={seeAction.label}
-            subtitle={seeAction.subtitle}
-            onClick={seeAction.onOpen}
-          />
-        )}
-        {canChange && linkAction && (
-          <ActionRow
-            isGrouped
-            hasChevron
-            icon={linkAction.icon}
-            label={linkAction.label}
-            subtitle={linkAction.subtitle}
-            onClick={linkAction.onOpen}
-          />
-        )}
-        {canChange && payAction && (
-          <ActionRow
-            isGrouped
-            hasChevron
-            icon={payAction.icon}
-            label={payAction.label}
-            subtitle={payAction.subtitle}
-            endNote={
-              isChargedToAsked && (
-                <>
-                  <KeptInMark />
-                  {ACCOUNT_WORDS.keptInChooseNote}
-                </>
-              )
-            }
-            onClick={() => openChange(payAction.step)}
-          />
-        )}
-        {canChange && maxAction && (
-          <ActionRow
-            isGrouped
-            hasChevron
-            icon={maxAction.icon ?? <Ruler />}
-            label={maxAction.label}
-            subtitle={maxAction.subtitle}
-            onClick={() => openChange(maxAction.step)}
-          />
-        )}
-        {canChange && isLimitReached && isArchivable && (
-          <ActionRow
-            isGrouped
-            icon={<Ruler />}
-            label={ITEM_SHEET_R2_WORDS.removeLimit}
-            subtitle={ITEM_SHEET_R2_WORDS.removeLimitSub}
-            onClick={() => void removeLimit()}
-          />
-        )}
-        {isStoppable && isUnfunded && (
-          <ActionRow
-            isGrouped
-            hasChevron
-            icon={<Play />}
-            label={
-              envelope === null
-                ? LIFECYCLE_WORDS.resume
-                : LIFECYCLE_WORDS.envelopeResume
-            }
-            onClick={() => openChange('often')}
-          />
-        )}
-        {isStoppable && goal && isPaused && !isUnfunded && (
-          <ActionRow
-            isGrouped
-            hasChevron
-            icon={<Play />}
-            label={LIFECYCLE_WORDS.resume}
-            subtitle={ITEM_SHEET_R2_WORDS.resumeSub}
-            onClick={() => goTo('resume')}
-          />
-        )}
-        {!isKeptInFirst && keptInRow}
-        {isChoosingKept && keptInAccount && (
-          <ChoiceTilesSheet
-            title={ACCOUNT_WORDS.keptInChoiceTitle(payload.name)}
-            onClose={() => setIsChoosingKept(false)}
-            choices={[
-              {
-                key: 'see',
-                icon: <Landmark />,
-                label: ACCOUNT_WORDS.keptInSee(keptInAccount.name),
-                subtitle: ACCOUNT_WORDS.keptInSeeSub,
-                onPick: () => {
-                  setIsChoosingKept(false);
-                  setOpenedAccount({
-                    accountId: keptInAccount.id,
-                    view: 'menu',
-                  });
-                },
-              },
-              {
-                key: 'choose',
-                icon: <Wallet />,
-                label: ACCOUNT_WORDS.keptInChoose,
-                subtitle: ACCOUNT_WORDS.keptInChooseSub,
-                onPick: () => {
-                  setIsChoosingKept(false);
-                  openHeldIn();
-                },
-              },
-            ]}
-          />
-        )}
-        <AccountSheets
-          accounts={openAccounts}
-          open={openedAccount}
-          onChange={setOpenedAccount}
-        />
-        {hasBillRow && choice.insteadDueOn !== null && !paid.isPaid && (
-          <ActionRow
-            isGrouped
-            icon={<Check />}
-            label={LATE_BILL_WORDS.markPaid(
-              formatDateOrdinalUTC(choice.insteadDueOn),
-            )}
-            isDisabled={paidOther.isBusy}
-            onClick={markOther}
-          />
-        )}
-        {hasBillRow && paid.isPaid && (
-          <ActionRow
-            isGrouped
-            icon={<Undo2 />}
-            label={
-              payment && (oldestLate || lateMarked)
-                ? LATE_BILL_WORDS.notPaid(formatDateOrdinalUTC(payment.dueOn))
-                : ITEM_SHEET_WORDS.notPaid
-            }
-            isDisabled={paid.isBusy}
-            onClick={() => void paid.undo()}
-          />
-        )}
-        {itemKind === 'bill' &&
-          lateMarked &&
-          !(paid.isPaid && lateMarked.dueOn === payment?.dueOn) && (
+      {(!isEditable || hasUrgentRow) && (
+        <ActionGroup>
+          {isKeptInFirst && keptInRow}
+          {itemKind === 'bill' && check?.kind === 'amount' && (
             <ActionRow
               isGrouped
-              icon={<Undo2 />}
-              label={LATE_BILL_WORDS.notPaid(
-                formatDateOrdinalUTC(lateMarked.dueOn),
+              icon={<Calculator />}
+              label={AUTO_PAY_WORDS.enterAmount}
+              subtitle={AUTO_PAY_WORDS.enterAmountSub(
+                formatDateOrdinalUTC(check.dueOn),
               )}
-              isDisabled={latePaid.isBusy}
-              onClick={() => void latePaid.undo()}
+              onClick={() => setIsCorrecting(true)}
             />
           )}
-        {isChoosingAdd && (
-          <ChoiceTilesSheet
-            title={FROM_SPEND_WORDS.chooserTitle(payload.name)}
-            choices={[
-              {
-                key: 'new',
-                icon: <Plus />,
-                label: FROM_SPEND_WORDS.newPurchase,
-                onPick: () => {
-                  setIsChoosingAdd(false);
-                  setPhase('purchase');
-                },
-              },
-              {
-                key: 'spend',
-                icon: <ListChecks />,
-                label: FROM_SPEND_WORDS.fromSpend,
-                onPick: () => {
-                  setIsChoosingAdd(false);
-                  goTo('fromSpend');
-                },
-              },
-            ]}
-            onClose={() => setIsChoosingAdd(false)}
-          />
-        )}
-        {isStartOpen && (
-          <StartingAmountsSheet isOpen onClose={() => setIsStartOpen(false)} />
-        )}
-        {isAskingPaid && payment && (
-          <PaidAmountSheet
-            payment={toBillAmountPayment(
-              payload.name,
-              payment,
-              paidWithCard,
-              paid.getEffect,
-            )}
-            onMark={paid.mark}
-            onClose={() => setIsAskingPaid(false)}
-          />
-        )}
-        {isAskingOther && otherPayment && (
-          <PaidAmountSheet
-            payment={{
-              ...toBillAmountPayment(
-                payload.name,
-                otherPayment,
-                otherCardName,
-                paidOther.getEffect,
-              ),
-              name: `${payload.name} due ${formatDateOrdinalUTC(otherPayment.dueOn)}`,
-            }}
-            onMark={paidOther.mark}
-            onClose={() => setIsAskingOther(false)}
-          />
-        )}
-        {isCorrecting && check?.kind === 'amount' && (
-          <AutoAmountSheet
-            billId={itemId}
-            billName={payload.name}
-            dueOn={check.dueOn}
-            onClose={() => setIsCorrecting(false)}
-          />
-        )}
-        {goal && (
-          <GoalBalanceDoor
-            goalId={itemId}
-            goal={goal}
-            today={today}
-            title={balanceTitle}
-            onOpen={() => goTo('balance')}
-          />
-        )}
-        {goal && linkedEvent && (
-          <ActionRow
-            isGrouped
-            hasChevron
-            icon={<CalendarClock />}
-            label={HORIZON_PLAN_WORDS.partOf(linkedEvent.version.payload.name)}
-            onClick={() => goTo('horizonLink')}
-          />
-        )}
-        {isTrackEnvelope && (
-          <>
+          {itemKind === 'bill' && check?.kind === 'charge' && (
             <ActionRow
               isGrouped
               hasChevron
               icon={<ReceiptText />}
-              label={SPEND_WORDS.title}
-              onClick={() => goTo('purchases')}
+              label={AUTO_PAY_WORDS.whichCharge}
+              subtitle={AUTO_PAY_WORDS.whichChargeSub(
+                formatDateOrdinalUTC(check.dueOn),
+              )}
+              onClick={() => {
+                setChargeDueOn(check.dueOn);
+                goTo('charge');
+              }}
             />
-            {canChange && (
+          )}
+          {canChange && dayAction && (
+            <ActionRow
+              isGrouped
+              hasChevron
+              icon={dayAction.icon ?? <Pencil />}
+              label={dayAction.label}
+              subtitle={dayAction.subtitle}
+              onClick={() => {
+                if (!dayAction.onOpen) return goTo('dayAction');
+                dayAction.onOpen();
+              }}
+            />
+          )}
+          {canChange && !dayAction && quick && !isPlainEdit && !isEditable && (
+            <ActionRow
+              isGrouped
+              hasChevron
+              icon={<Pencil />}
+              label={quick.label}
+              subtitle={quick.subtitle}
+              onClick={() => openChange(quick.step)}
+            />
+          )}
+          {planAheadChoices.length > 0 && !isPlanTile && !isEditable && (
+            <ActionRow
+              isGrouped
+              hasChevron
+              icon={<CalendarPlus />}
+              label={COMING_WORDS.planChange}
+              onClick={() => goTo('planChoice')}
+            />
+          )}
+          {hasBillRow && choice.insteadDueOn !== null && !paid.isPaid && (
+            <ActionRow
+              isGrouped
+              icon={<Check />}
+              label={LATE_BILL_WORDS.markPaid(
+                formatDateOrdinalUTC(choice.insteadDueOn),
+              )}
+              isDisabled={paidOther.isBusy}
+              onClick={markOther}
+            />
+          )}
+          {hasBillRow && paid.isPaid && (
+            <ActionRow
+              isGrouped
+              icon={<Undo2 />}
+              label={
+                payment && (oldestLate || lateMarked)
+                  ? LATE_BILL_WORDS.notPaid(formatDateOrdinalUTC(payment.dueOn))
+                  : ITEM_SHEET_WORDS.notPaid
+              }
+              isDisabled={paid.isBusy}
+              onClick={() => void paid.undo()}
+            />
+          )}
+          {itemKind === 'bill' &&
+            lateMarked &&
+            !(paid.isPaid && lateMarked.dueOn === payment?.dueOn) && (
               <ActionRow
                 isGrouped
-                hasChevron
-                icon={<Waves />}
-                label={SPILL_WORDS.row}
-                subtitle={mask(
-                  savedSpill.length === 0
-                    ? SPILL_WORDS.rowEmpty
-                    : savedSpill.map(spillNameOf).join(', then '),
+                icon={<Undo2 />}
+                label={LATE_BILL_WORDS.notPaid(
+                  formatDateOrdinalUTC(lateMarked.dueOn),
                 )}
-                onClick={openSpill}
+                isDisabled={latePaid.isBusy}
+                onClick={() => void latePaid.undo()}
               />
             )}
-          </>
-        )}
-        {canChange && onceUse !== null && (
-          <ActionRow
-            isGrouped
-            hasChevron
-            icon={<Coins />}
-            label={FORM_FLOW_WORDS.useLabel}
-            subtitle={
-              onceUse.isKeptFree
-                ? FORM_FLOW_WORDS.useFree
-                : FORM_FLOW_WORDS.usePlan
-            }
-            onClick={() => openChange('use')}
-          />
-        )}
-        <ActionRow
-          isGrouped
-          hasChevron
-          icon={<History />}
-          label={ITEM_SHEET_WORDS.history}
-          onClick={openHistory}
-        />
-        {payerRows.length > 0 && (
-          <ActionRow
-            isGrouped
-            hasChevron
-            icon={<Route />}
-            label={MEMORY_WORDS.payersRow}
-            subtitle={MEMORY_WORDS.payersRowSub}
-            onClick={() => setIsShowingPayers(true)}
-          />
-        )}
-        {canRelease && (
-          <ActionRow
-            isGrouped
-            icon={<HandCoins />}
-            label={HELD_WORDS.release}
-            subtitle={
-              releaseOn > today
-                ? HELD_WORDS.releaseOn(formatDateOrdinalUTC(releaseOn))
-                : HELD_WORDS.releaseNow
-            }
-            isDisabled={isReleasing}
-            onClick={() => void release()}
-          />
-        )}
-      </ActionGroup>
-      {(moreNames.length > 0 || moreStopName !== null) && (
+          {!isEditable && otherRows}
+        </ActionGroup>
+      )}
+      {sheetRows}
+      {(isEditable || moreNames.length > 0 || moreStopName !== null) && (
         <ActionGroup>
           <ActionRow
             isGrouped
@@ -2951,12 +3030,25 @@ function ItemSheet({
           />
         </ActionGroup>
       )}
+      {isEditable && (
+        <Button
+          type='button'
+          variant='secondary'
+          className='w-full gap-2'
+          onClick={() => setPhase('edit')}
+        >
+          <Pencil className='h-4 w-4' aria-hidden='true' />
+          {ITEM_SHEET_R2_WORDS.editAll[itemKind]}
+        </Button>
+      )}
     </div>
   );
 
   const moreView = (
     <div className='flex flex-1 flex-col gap-4'>
       <BackLink onBack={() => goTo('menu')} />
+      {isEditable && <ActionGroup>{otherRows}</ActionGroup>}
+      {isEditable && sheetRows}
       {isEditable && (
         <ActionGroup>
           {itemKind === 'envelope' && canSetHeld && (
@@ -3933,7 +4025,10 @@ function ItemSheet({
               target={{
                 id: itemId,
                 name: payload.name,
-                cents: itemKind === 'bill' ? billShortCents : -heldCents,
+                cents:
+                  itemKind === 'bill'
+                    ? coverCents
+                    : (shortLater?.shortCents ?? -heldCents),
               }}
               onClose={goBack}
             />

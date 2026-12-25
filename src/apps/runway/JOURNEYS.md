@@ -193,11 +193,11 @@ A change that touches a journey is walked at every level it lists, in every stat
 - **By level:** the same at each.
 
 1. Tap an envelope on Home.
-2. Edit sits top left, and again at the bottom of the sheet.
+2. Edit sits top left, and again at the bottom as Edit name, emoji, limit and more.
 3. A full page, because there is more than one thing to change. The emoji is on top. (coming: Edit an envelope, #1580)
 4. Pick one. (coming: Pick an emoji, #1580)
 5. Done goes back to the edit page. (coming: Pick an emoji, #1580)
-6. Now a stop limit, so Dining stops filling once it holds enough. (coming: Edit an envelope, #1580)
+6. Turn on Stop at a limit, so Dining stops filling once it holds enough. (coming: Edit an envelope, #1580)
 7. Type the limit. (coming: Edit an envelope, #1580)
 8. The note says what happens at the limit. Save. (coming: Edit an envelope, #1580)
 9. The sheet shows the new emoji and its limit under the amount.
@@ -213,7 +213,7 @@ A change that touches a journey is walked at every level it lists, in every stat
   - Link: the same as Track.
 
 1. Tap an envelope on Home.
-2. Delete lives on the edit page, not in the sheet.
+2. Delete lives on the edit page, not in the sheet. Edit is top left.
 3. It is last, in red. (coming: Edit an envelope, #1580)
 4. Its own page says where its money goes each pay. (coming: Delete an envelope, #1580)
 5. Gone from Home, and Free to Spend is higher.
@@ -227,7 +227,7 @@ A change that touches a journey is walked at every level it lists, in every stat
 
 1. Goals sit in Plan.
 2. Progress first. Edit for the rest.
-3. The date has a No date choice right under it. (coming: Edit a goal, #1580)
+3. Tap the date row for its sheet, with No date under it. (coming: Edit a goal, #1580)
 4. The note says what No date means. Save. (coming: Edit a goal, #1580)
 5. It reads no date.
 

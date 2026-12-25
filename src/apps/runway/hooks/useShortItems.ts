@@ -10,5 +10,5 @@ export function useShortItems(today: number) {
   const lookahead = useDeferredLookahead(today, isReady);
   const dueBills = useDueBillEntries(lookahead, today);
   const billShorts = useBillShorts(today, lookahead, dueBills);
-  return selectShortItems({ today, lookahead, billShorts });
+  return selectShortItems({ lookahead, billShorts });
 }

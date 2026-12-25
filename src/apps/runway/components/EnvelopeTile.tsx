@@ -20,6 +20,7 @@ import {
   PRIORITY_DIAL_WORDS,
   PRIORITY_LABELS,
   HOLDS_PROMPT_WORDS,
+  SHORT_WORDS,
 } from '@apps/runway/constants';
 import { useIncomeDaysPerMonth } from '@apps/runway/hooks/useGroupFigures';
 import { describeEnvelopeMonthly } from '@apps/runway/utils/billText';
@@ -78,6 +79,8 @@ interface EnvelopeTileProps {
   select?: { checked: boolean; onChange: (checked: boolean) => void };
   /** Press and hold (right-click on a computer): starts picking several with this one ticked. */
   onHold?: () => void;
+  /** By priority's row: one line, short or else what it holds. */
+  isGlance?: boolean;
 }
 
 const capitalize = (text: string) =>
@@ -103,6 +106,7 @@ function EnvelopeTile({
   onHold,
   hasKeptInMark = false,
   short = null,
+  isGlance = false,
 }: EnvelopeTileProps) {
   const isMarked = useIsKeptInAsked(itemId) && hasKeptInMark;
   const [isOpen, setIsOpen] = useState(false);
@@ -221,6 +225,21 @@ function EnvelopeTile({
     startsOn !== null && startsOn > today
       ? `${BILL_WORDS.startsOn(formatNearDayUTC(startsOn, today, formatDateOrdinalUTC))} · ${getRowDetail()}`
       : getRowDetail();
+  const getGlanceLine = () => {
+    if (short)
+      return SHORT_WORDS.rowShort(
+        formatCentsShort(short.shortCents),
+        formatDateOrdinalUTC(short.on),
+      );
+    if (startsOn !== null && startsOn > today)
+      return BILL_WORDS.startsOn(
+        formatNearDayUTC(startsOn, today, formatDateOrdinalUTC),
+      );
+    if (isResting || !detailLead) return planDetail;
+    return detailLead.text;
+  };
+  const shownDetail = isGlance ? getGlanceLine() : rowDetail;
+  const shownLead = isGlance ? null : detailLead;
   const isOver = word === 'over';
   const open = () => setIsOpen(true);
 
@@ -273,13 +292,17 @@ function EnvelopeTile({
           name={envelope.name}
           nameMark={isMarked && <KeptInMark />}
           emoji={emoji}
-          detail={rowDetail}
-          detailLead={detailLead}
+          detail={shownDetail}
+          detailLead={shownLead}
+          isDetailWarning={isGlance && short !== null}
+          isDetailInked={isGlance}
           figure={rowFigure}
           figureWord={
-            monthly || (isFullMonth && isPlanRow) ? BILL_WORDS.aMonth : null
+            !isGlance && (monthly || (isFullMonth && isPlanRow))
+              ? BILL_WORDS.aMonth
+              : null
           }
-          ariaLabel={`${envelope.name}, ${isPlanRow ? `${monthly ? `${monthly.figure} ${BILL_WORDS.aMonth}, ` : rowFigure ? `${rowFigure}, ` : ''}${detailLead ? `${detailLead.text}, ` : ''}${rowDetail}` : `${value} ${word}. ${funding}`}. ${isMarked ? `${HOLDS_PROMPT_WORDS.unchosenMark}. ` : ''}Open`}
+          ariaLabel={`${envelope.name}, ${isPlanRow ? `${monthly ? `${monthly.figure} ${BILL_WORDS.aMonth}, ` : rowFigure ? `${rowFigure}, ` : ''}${shownLead ? `${shownLead.text}, ` : ''}${shownDetail}` : `${value} ${word}. ${funding}`}. ${isMarked ? `${HOLDS_PROMPT_WORDS.unchosenMark}. ` : ''}Open`}
           onOpen={reorder ? undefined : open}
           reorder={reorder}
           isHighlighted={isHighlighted}
@@ -291,7 +314,9 @@ function EnvelopeTile({
               : undefined
           }
           onLongPress={reorder ? undefined : onHold}
-          footnote={short ? <ShortNote short={short} /> : undefined}
+          footnote={
+            short && !isGlance ? <ShortNote short={short} /> : undefined
+          }
         />
       )}
       {(isOpen || request !== null) && (
