@@ -84,8 +84,13 @@ import {
   useChangeStart,
   useFollowingData,
   usePayloadOn,
-  withFields,
 } from '@apps/runway/forms/useStartFields';
+import {
+  DATA_GROUPS,
+  getPayloadKeys,
+  holdUntouched,
+  withFields,
+} from '@apps/runway/utils/startFields';
 import { getStartOn } from '@apps/runway/utils/fromWhen';
 import { useChangeFlow } from '@apps/runway/forms/useChangeFlow';
 import {
@@ -577,15 +582,16 @@ function IncomeFormBody({
       hasPickedWhen: start.hasPickedWhen,
     }),
   );
-  const [formData, setFormData, typedData] = useFollowingData<IncomeFormData>({
-    restored: kept.restored?.formData,
-    startData,
-    inForce:
-      payLine && inForce
-        ? getEditingData({ ...payLine, payload: inForce })
-        : startData,
-    keys: isPause ? [] : ['amount', 'isByHour', 'hours'],
-  });
+  const [formData, setFormData, typedData, typed] =
+    useFollowingData<IncomeFormData>({
+      restored: kept.restored?.formData,
+      startData,
+      inForce:
+        payLine && inForce
+          ? getEditingData({ ...payLine, payload: inForce })
+          : startData,
+      groups: isPause ? [] : DATA_GROUPS.pay,
+    });
   const set = (patch: Partial<IncomeFormData>) =>
     setFormData((current) => ({ ...current, ...patch }));
 
@@ -1097,20 +1103,14 @@ function IncomeFormBody({
     return result;
   };
 
-  const candidate =
-    blocker !== null || !editing
-      ? null
-      : editing.kind === 'source'
-        ? { ...editing.payload, name: formData.payName.trim() }
-        : buildPayLine(formData);
   const current =
     editing?.kind === 'payLine'
       ? {
-          ...withFields(editing.payload, inForce ?? editing.payload, [
-            'amount',
-            'stanceOverride',
-            'hourly',
-          ]),
+          ...withFields(
+            editing.payload,
+            inForce ?? editing.payload,
+            getPayloadKeys('pay'),
+          ),
           accountId: keepOpenAccountId(
             editing.payload.accountId ?? null,
             openAccounts,
@@ -1118,6 +1118,17 @@ function IncomeFormBody({
           ),
         }
       : (editing?.payload ?? EMPTY_PAY_LINE);
+  const getCandidate = () => {
+    if (blocker !== null || !editing) return null;
+    if (editing.kind === 'source')
+      return { ...editing.payload, name: formData.payName.trim() };
+    const built = buildPayLine(formData);
+    // A pause types the amount itself.
+    return built && !isPause
+      ? holdUntouched('pay', built, current as PayLineSealed, typed)
+      : built;
+  };
+  const candidate = getCandidate();
   const flow = useChangeFlow({
     itemId: editing?.itemId ?? '',
     kind: editing?.kind ?? 'payLine',

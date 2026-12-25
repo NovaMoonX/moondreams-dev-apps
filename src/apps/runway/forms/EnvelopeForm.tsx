@@ -110,8 +110,13 @@ import {
   useChangeStart,
   useFollowingData,
   usePayloadOn,
-  withFields,
 } from '@apps/runway/forms/useStartFields';
+import {
+  DATA_GROUPS,
+  getPayloadKeys,
+  holdUntouched,
+  withFields,
+} from '@apps/runway/utils/startFields';
 import { getStartOn } from '@apps/runway/utils/fromWhen';
 import { useChangeFlow } from '@apps/runway/forms/useChangeFlow';
 import {
@@ -461,23 +466,14 @@ function EnvelopeFormBody({
     }),
   );
   const inForceData = editing ? getEditingData(inForce) : startData;
-  const [formData, setFormData, typedData] = useFollowingData<EnvelopeFormData>(
-    {
+  const [formData, setFormData, typedData, typed] =
+    useFollowingData<EnvelopeFormData>({
       restored: kept.restored?.formData,
       startData,
       inForce: inForceData,
-      keys: startFunding
-        ? []
-        : [
-            ...(Object.keys(
-              toFundingForm(EMPTY_ENVELOPE.funding),
-            ) as (keyof FundingFormData)[]),
-            'max',
-            'refill',
-            'refillMode',
-          ],
-    },
-  );
+      groups: DATA_GROUPS.envelope,
+      typedFromStart: [!!startFunding],
+    });
   const [error, setError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const { addToast } = useToast();
@@ -789,7 +785,7 @@ function EnvelopeFormBody({
   const buildEnvelope = (data: EnvelopeFormData): EnvelopeSealed | null => {
     const funding = buildFundingRule(data, {
       comingDays,
-      saved: editing?.payload.funding,
+      saved: editing ? inForce.funding : undefined,
       today,
     });
     const priority = getPriority(data);
@@ -825,7 +821,12 @@ function EnvelopeFormBody({
     return result;
   };
 
-  const candidate = blocker === null ? buildEnvelope(formData) : null;
+  const current = editing
+    ? withFields(editing.payload, inForce, getPayloadKeys('envelope'))
+    : EMPTY_ENVELOPE;
+  const built = blocker === null ? buildEnvelope(formData) : null;
+  const candidate =
+    built && editing ? holdUntouched('envelope', built, current, typed) : built;
   const [addedId] = useState(() => generateUuid());
   const addedJson =
     !editing && !draft && candidate
@@ -846,13 +847,7 @@ function EnvelopeFormBody({
   const flow = useChangeFlow({
     itemId: editing?.itemId ?? '',
     kind: 'envelope',
-    current: editing
-      ? withFields(editing.payload, inForce, [
-          'funding',
-          'maxCents',
-          'refillBelow',
-        ])
-      : EMPTY_ENVELOPE,
+    current,
     candidate,
     presetDayKey,
     presetEventId,

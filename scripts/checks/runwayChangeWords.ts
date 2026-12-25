@@ -217,6 +217,15 @@ assert.match(
   new RegExp(`^The pay on ${JAN2} is \\$2,040, \\$100 less\\.`),
 );
 assert.equal(once.pays.length, 0);
+
+const oncePay = read([pay(0, [], [50_000, 40_000], [214_000, 204_000])], null, {
+  isOncePay: true,
+});
+assert.match(
+  oncePay.sentence,
+  new RegExp(`^The pay on ${JAN2} is \\$2,040, \\$100 less\\.`),
+);
+assert.equal(oncePay.after, null, 'no pays after are claimed');
 assert.equal(once.after, null);
 
 assert.equal(

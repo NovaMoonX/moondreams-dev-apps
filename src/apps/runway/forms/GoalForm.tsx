@@ -120,8 +120,13 @@ import {
   useChangeStart,
   useFollowingData,
   usePayloadOn,
-  withFields,
 } from '@apps/runway/forms/useStartFields';
+import {
+  DATA_GROUPS,
+  getPayloadKeys,
+  holdUntouched,
+  withFields,
+} from '@apps/runway/utils/startFields';
 import { getStartOn } from '@apps/runway/utils/fromWhen';
 import { useChangeFlow } from '@apps/runway/forms/useChangeFlow';
 import {
@@ -415,17 +420,13 @@ function GoalFormBody({
       hasPickedWhen: start.hasPickedWhen,
     }),
   );
-  const [formData, setFormData, typedData] = useFollowingData<GoalFormData>({
-    restored: kept.restored?.formData,
-    startData,
-    inForce: inForce ? getEditingData(inForce) : startData,
-    keys: [
-      ...(Object.keys(
-        toFundingForm(EMPTY_GOAL.funding),
-      ) as (keyof FundingFormData)[]),
-      'target',
-    ],
-  });
+  const [formData, setFormData, typedData, typed] =
+    useFollowingData<GoalFormData>({
+      restored: kept.restored?.formData,
+      startData,
+      inForce: inForce ? getEditingData(inForce) : startData,
+      groups: DATA_GROUPS.goal,
+    });
   const [error, setError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const getLiveEmoji = useLiveEmojiResolver();
@@ -480,7 +481,7 @@ function GoalFormBody({
   const getFunding = (data: FundingFormData) =>
     buildFundingRule(data, {
       comingDays,
-      saved: editing?.payload.funding,
+      saved: inForce?.funding,
       today,
     });
   const getSuggestion = (data: FundingFormData) => {
@@ -865,7 +866,7 @@ function GoalFormBody({
   const buildGoal = (data: GoalFormData): GoalSealed | null => {
     const funding = buildFundingRule(data, {
       comingDays,
-      saved: editing?.payload.funding,
+      saved: inForce?.funding,
       today,
     });
     const target = parseMoneyToCents(data.target);
@@ -914,7 +915,19 @@ function GoalFormBody({
     return result;
   };
 
-  const candidate = blocker === null ? buildGoal(formData) : null;
+  const current = editing
+    ? {
+        ...withFields(
+          editing.payload,
+          inForce ?? editing.payload,
+          getPayloadKeys('goal'),
+        ),
+        state: editing.payload.state ?? 'active',
+      }
+    : EMPTY_GOAL;
+  const built = blocker === null ? buildGoal(formData) : null;
+  const candidate =
+    built && editing ? holdUntouched('goal', built, current, typed) : built;
   const [addedId] = useState(() => generateUuid());
   const addedJson =
     !editing && !draft && candidate
@@ -935,15 +948,7 @@ function GoalFormBody({
   const flow = useChangeFlow({
     itemId: editing?.itemId ?? '',
     kind: 'goal',
-    current: editing
-      ? {
-          ...withFields(editing.payload, inForce ?? editing.payload, [
-            'funding',
-            'targetCents',
-          ]),
-          state: editing.payload.state ?? 'active',
-        }
-      : EMPTY_GOAL,
+    current,
     candidate,
     presetDayKey,
     presetEventId,

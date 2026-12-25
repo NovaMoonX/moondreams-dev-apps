@@ -12,6 +12,16 @@ import {
   INITIAL_FROM_WHEN,
   type FromWhenValue,
 } from '../../src/apps/runway/utils/fromWhen.ts';
+import {
+  DATA_GROUPS,
+  editFields,
+  getPayloadKeys,
+  holdUntouched,
+  openFields,
+  showFields,
+  withFields,
+  type FollowedKind,
+} from '../../src/apps/runway/utils/startFields.ts';
 
 const utc = (month: number, day: number) => Date.UTC(2027, month - 1, day);
 const today = utc(1, 1);
@@ -205,6 +215,152 @@ assert.equal(
     true,
   ),
   utc(1, 36),
+);
+
+// Whatever one field the person touches, and whenever the change starts, saving writes only that
+// field's group over the later stored change to every field.
+type Fields = Record<string, unknown>;
+const getStored = (kind: FollowedKind, value: string) =>
+  Object.fromEntries(
+    getPayloadKeys<Fields>(kind).map((key) => [key, `${String(key)} ${value}`]),
+  );
+const DATA_PAYLOAD: Record<string, Record<string, number>> = {
+  pay: { amount: 0, stanceOverride: 0, hourly: 0 },
+  bill: { amount: 0, stanceOverride: 0 },
+  envelope: { funding: 0, maxCents: 1, refillBelow: 2 },
+  goal: { funding: 0, targetCents: 1 },
+};
+const dates = [today, utc(1, 22), utc(2, 12), later, utc(2, 27), utc(4, 1)];
+
+(Object.keys(DATA_GROUPS) as FollowedKind[]).forEach((kind) => {
+  const groups = DATA_GROUPS[kind] as readonly (readonly string[])[];
+  const versions = [
+    { ...base, payload: getStored(kind, 'now') as Fields },
+    {
+      ...base,
+      id: 'v2',
+      createdAt: 2,
+      effectiveFrom: later,
+      payload: getStored(kind, 'later') as Fields,
+    },
+  ];
+  const startData = Object.fromEntries(
+    groups.flat().map((key) => [key, `${key} opened`]),
+  ) as Fields;
+
+  groups.forEach((keys, group) =>
+    keys.forEach((field) => {
+      [today, utc(1, 22), later, utc(2, 27)].forEach((start) => {
+        const inForce = resolveVersion(versions, 'pay', start)!.payload;
+        const inForceData = Object.fromEntries(
+          groups.flat().map((key) => [key, `${key} on ${start}`]),
+        ) as Fields;
+        const state = editFields<Fields>(
+          openFields<Fields>(undefined, startData, groups),
+          (shown) => ({ ...shown, [field]: 'typed' }),
+          { startData, inForce: inForceData, groups },
+        );
+        // A kept draft comes back touched in the same group and nowhere else.
+        const reopened = openFields(state.data, startData, groups);
+        assert.deepEqual(reopened.typed, state.typed, `${kind} ${field}`);
+        const shown = showFields(reopened, inForceData, groups);
+        groups.forEach((own) =>
+          own.forEach((key) =>
+            assert.equal(
+              shown[key],
+              key === field ? 'typed' : inForceData[key],
+              `${kind} ${field}: ${key} follows the start`,
+            ),
+          ),
+        );
+
+        const current = { ...versions[0].payload, ...inForce };
+        // The form's build is made to disagree on every field, so only the hold can keep them.
+        const built = Object.fromEntries(
+          Object.entries(current).map(([key, value]) => [
+            key,
+            DATA_PAYLOAD[kind][key] === group
+              ? 'typed'
+              : key === 'refillBelow' && group === 1
+                ? value
+                : 'rebuilt',
+          ]),
+        );
+        const candidate = holdUntouched<Fields>(
+          kind,
+          built,
+          current,
+          state.typed,
+        );
+        const plan = planStretches(
+          versions,
+          'pay',
+          { effectiveFrom: start, effectiveUntil: null },
+          current,
+          candidate,
+        );
+        const after = [
+          ...versions,
+          ...plan.written.map((stretch, index) => ({
+            ...base,
+            ...stretch,
+            id: `new-${index}`,
+            createdAt: 3,
+          })),
+        ];
+        dates.forEach((date) => {
+          const was = resolveVersion(versions, 'pay', date)!.payload;
+          const is = resolveVersion(after, 'pay', date)!.payload;
+          Object.keys(was)
+            .filter((key) => DATA_PAYLOAD[kind][key] !== group)
+            .forEach((key) =>
+              assert.equal(
+                is[key],
+                was[key],
+                `${kind} ${field} from ${start}: ${key} on ${date}`,
+              ),
+            );
+        });
+      });
+    }),
+  );
+});
+
+// $50 today with $80 stored from March: only the limit is changed, then March is picked.
+const envelope = [
+  { ...base, payload: { funding: 5_000, maxCents: 0 } },
+  {
+    ...base,
+    id: 'v2',
+    createdAt: 2,
+    effectiveFrom: utc(3, 1),
+    payload: { funding: 8_000, maxCents: 0 },
+  },
+];
+const opened = { amount: '50', max: '' };
+const limitGroups = [['amount'], ['max']] as const;
+const limited = editFields<typeof opened>(
+  openFields<typeof opened>(undefined, opened, limitGroups),
+  (shown) => ({ ...shown, max: '900' }),
+  { startData: opened, inForce: opened, groups: limitGroups },
+);
+const onMarch = showFields(limited, { amount: '80', max: '' }, limitGroups);
+assert.deepEqual(onMarch, { amount: '80', max: '900' });
+const marchCurrent = envelope[1].payload;
+assert.deepEqual(
+  planStretches(
+    envelope,
+    'pay',
+    { effectiveFrom: utc(3, 1), effectiveUntil: null },
+    marchCurrent,
+    holdUntouched(
+      'envelope',
+      { funding: 5_000, maxCents: 90_000 },
+      withFields(envelope[0].payload, marchCurrent, ['funding', 'maxCents']),
+      limited.typed,
+    ),
+  ).written.map(({ payload }) => payload),
+  [{ funding: 8_000, maxCents: 90_000 }],
 );
 
 console.log('runwayPayStart: ok');
