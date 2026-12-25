@@ -2,6 +2,7 @@ import {
   bestCircleGrant,
   isSameGrant,
   readAccessGrant,
+  readHistoryOff,
   readMemberRecord,
   type AccessGrant,
   type MemberRecord,
@@ -58,8 +59,20 @@ type View = {
   rosters: Map<string, Map<string, MemberRecord>>;
   /** Everyone the person's grants name, which a person who left must still settle with. */
   granted: string[];
+  /** Each owner's day history switches (`waybi/historyOff/{owner}`), for the person and everyone they settle with. */
+  historyOff: Map<string, unknown>;
   truncated: boolean;
 };
+
+const historyOffPath = (owner: string) => `waybi/historyOff/${owner}`;
+
+/** The day history switches of each of `owners`, read once a pass. */
+async function readHistoryOffs(store: SharingStore, owners: string[]) {
+  const values = await Promise.all(
+    owners.map((owner) => store.read(historyOffPath(owner))),
+  );
+  return new Map(owners.map((owner, i) => [owner, values[i]]));
+}
 
 const readRoster = (members: unknown) =>
   new Map(
@@ -93,16 +106,39 @@ async function readView(
   );
   const rosters = new Map([[cid, roster]]);
   kept.forEach((other, i) => rosters.set(other, readRoster(lists[i])));
+  const cidMembers = keysOf(members);
+  const granted = keysOf(grants);
   return {
     isMember: roster.has(uid),
     indexed: indexed === true,
     circleExists: circle !== null && circle !== undefined,
     tombstoned: tombstone === true,
-    cidMembers: keysOf(members),
+    cidMembers,
     rosters,
-    granted: keysOf(grants),
+    granted,
+    historyOff: await readHistoryOffs(store, [
+      ...new Set([uid, ...cidMembers, ...granted]),
+    ]),
     truncated: others.length > kept.length,
   };
+}
+
+/** The grant `owner`'s shared circles give `viewer`, with the owner's day history switches for that viewer. */
+function grantBetween(
+  rosters: Map<string, Map<string, MemberRecord>>,
+  owner: string,
+  viewer: string,
+  nowMs: number,
+  historyOff: Map<string, unknown>,
+): AccessGrant | null {
+  return bestCircleGrant(
+    [...rosters].flatMap(([cid, roster]) => {
+      const record = roster.get(owner);
+      return record && roster.has(viewer) ? [{ cid, owner: record }] : [];
+    }),
+    nowMs,
+    readHistoryOff(historyOff.get(owner) ?? null, viewer),
+  );
 }
 
 /** Every pair this run settles, as `owner/viewer`, with the grant its circles back now (null for none). */
@@ -117,13 +153,7 @@ function grantsFor(
   ]);
   others.delete(uid);
   const grantFrom = (owner: string, viewer: string) =>
-    bestCircleGrant(
-      [...view.rosters].flatMap(([cid, roster]) => {
-        const record = roster.get(owner);
-        return record && roster.has(viewer) ? [{ cid, owner: record }] : [];
-      }),
-      nowMs,
-    );
+    grantBetween(view.rosters, owner, viewer, nowMs, view.historyOff);
   const wanted = new Map<string, AccessGrant | null>();
   [...others].sort().forEach((other) => {
     wanted.set(`${uid}/${other}`, grantFrom(uid, other));
@@ -303,6 +333,61 @@ export async function syncMember(
     return settle(next, round + 1, total);
   };
   return settle(await readView(store, cid, uid), 1, 0);
+}
+
+/**
+ * After the owner turns day history off or back on for a person or a circle (`waybi/historyOff/{owner}`): rewrites
+ * the owner's grant to everyone they share a circle with, so the `history` part points at a circle that still grants
+ * the day (or is gone). The rules re-check the switches at read time, so until this runs a switch can only refuse a
+ * read, never widen one. Only the owner's side moves; settles like `syncMember`. Returns how many grants it wrote.
+ */
+export async function syncHistoryOff(
+  store: SharingStore,
+  owner: string,
+  log: SharingLog = quietLog,
+): Promise<number> {
+  const nowMs = Date.now();
+  const read = async () => {
+    const [index, grants, historyOff] = await Promise.all([
+      store.read(`waybi/userCircles/${owner}`),
+      store.read(`waybi/access/${owner}`),
+      store.read(historyOffPath(owner)),
+    ]);
+    const cids = keysOf(index).sort().slice(0, MAX_CIRCLES_PER_PERSON);
+    const lists = await Promise.all(
+      cids.map((cid) => store.read(`waybi/circles/${cid}/members`)),
+    );
+    const rosters = new Map(cids.map((cid, i) => [cid, readRoster(lists[i])]));
+    const viewers = new Set([
+      ...[...rosters.values()].flatMap((roster) => [...roster.keys()]),
+      ...keysOf(grants),
+    ]);
+    viewers.delete(owner);
+    const offs = new Map([[owner, historyOff]]);
+    return new Map(
+      [...viewers]
+        .sort()
+        .map((viewer) => [
+          `${owner}/${viewer}`,
+          grantBetween(rosters, owner, viewer, nowMs, offs),
+        ]),
+    );
+  };
+  const settle = async (
+    wanted: Map<string, AccessGrant | null>,
+    round: number,
+    written: number,
+  ): Promise<number> => {
+    const total = written + (await writeChanged(store, wanted));
+    const next = await read();
+    if (sameGrants(wanted, next)) return total;
+    if (round >= SETTLE_ROUNDS) {
+      log.warn('waybi.sharing.notSettled', { owner, rounds: round });
+      throw new SharingNotSettled();
+    }
+    return settle(next, round + 1, total);
+  };
+  return settle(await read(), 1, 0);
 }
 
 const untilOf = (value: unknown) => {
