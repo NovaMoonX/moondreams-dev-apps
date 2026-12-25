@@ -462,6 +462,40 @@ jobs:
           if [ "$SOURCE" = github ]; then from=(--path "$BUILD_PATH"); else from=(--id "$BUILD_ID"); fi
           eas submit --platform ios --profile production "${from[@]}" --non-interactive --wait
 
+  # Android users are prompted as soon as Play has the build, without waiting for iOS: GitHub's Macs were short on Dec 22
+  # and the iPhone build waited with no runner, which held Android's prompt back too (owner, Dec 25: "we can prioritize
+  # the Android build for now"). Play's internal track has no review. finish repeats this step, which skips once the
+  # gate tag exists, and still tags the release only when both stores have it.
+  prompt-android:
+    needs: [prepare, build-android]
+    if: needs.prepare.outputs.mode == 'build' && !inputs.dry_run
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      APP: ${{ inputs.app }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Write the Firebase service account
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_MOONDREAMS_DEV_APPS }}
+        run: |
+          echo "$FIREBASE_SERVICE_ACCOUNT" > "$RUNNER_TEMP/gcp-sa.json"
+          echo "GOOGLE_APPLICATION_CREDENTIALS=$RUNNER_TEMP/gcp-sa.json" >> "$GITHUB_ENV"
+      - name: Prompt Android users to update
+        env:
+          APP_VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          gate_tag="$APP-mobile-gate-android-v$APP_VERSION"
+          if git ls-remote --exit-code --tags origin "refs/tags/$gate_tag" >/dev/null 2>&1; then echo "Android users were already prompted for $APP_VERSION."; exit 0; fi
+          PLATFORMS=android npx tsx scripts/native/release/publishGate.ts
+          git tag -f "$gate_tag" "$GITHUB_SHA"
+          git push origin "refs/tags/$gate_tag"
+
   finish:
     needs: [prepare, build-android, build-ios]
     if: needs.prepare.outputs.mode == 'build' && !inputs.dry_run
