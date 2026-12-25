@@ -212,6 +212,25 @@ class TrackingService : Service() {
         synchronized(recentFixes) { recentFixes.clear() }
     }
 
+    /**
+     * Back in the foreground if Android took that away while the service kept running (Dec 24, Nova's Mac: with power
+     * saving and background limits, the service stayed alive without its notification, and nothing ever asked again,
+     * so it only got background spots, even with Waybi open). Called when Waybi opens or a check runs; Android allows
+     * it while Waybi is on screen. Runs on the main thread.
+     */
+    fun ensureForeground() {
+        main.post {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && foregroundServiceType != 0) return@post
+            try {
+                ServiceCompat.startForeground(this, NOTIFICATION_ID, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
+                TrackingController.counters.add("service.foregroundAgain")
+            } catch (e: Exception) {
+                Log.w(TAG, "could not go back to the foreground", e)
+                TrackingController.counters.add("foregroundAgain.refused.${e.javaClass.simpleName}")
+            }
+        }
+    }
+
     private fun notification(): Notification {
         val manager = getSystemService(NotificationManager::class.java)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && manager.getNotificationChannel(CHANNEL) == null) {
