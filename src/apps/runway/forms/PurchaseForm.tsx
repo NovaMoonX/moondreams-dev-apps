@@ -706,9 +706,9 @@ function PurchaseFormBody({
     /** Shown before the server took the write. */
     isPending: boolean;
   } | null>(null);
-  // Closed while still pending: kept mounted, so a refused save can reopen with what was typed.
-  const isDismissedRef = useRef(false);
-  const [isDismissed, setIsDismissed] = useState(false);
+  // Done before the save is confirmed: the sheet stays until it is, so a second form never opens over this one.
+  const isLeavingRef = useRef(false);
+  const [isLeaving, setIsLeaving] = useState(false);
 
   useEffect(() => {
     isMounted.current = true;
@@ -1461,9 +1461,9 @@ function PurchaseFormBody({
             : 'Purchase added',
       );
       announceMove();
-      if (!isSavedViewDue || isDismissedRef.current) {
-        return onClose(added.purchase.id);
-      }
+      if (!isSavedViewDue) return onClose(added.purchase.id);
+      if (!isMounted.current) return;
+      if (isLeavingRef.current) return onClose(added.purchase.id);
       showSaved(added.purchase.id, false);
     } catch (saveError) {
       if (moved) void moved.takeBack();
@@ -1478,8 +1478,8 @@ function PurchaseFormBody({
         });
         return;
       }
-      isDismissedRef.current = false;
-      setIsDismissed(false);
+      isLeavingRef.current = false;
+      setIsLeaving(false);
       setSaved(null);
       setError(message);
       setIsSaving(false);
@@ -2241,7 +2241,7 @@ function PurchaseFormBody({
   };
   const requestClose = useDiscardGuard({
     isDirty:
-      saved === null &&
+      (saved === null || saved.isPending) &&
       (snapshot !== startSnapshot || (pickedReceipts?.length ?? 0) > 0),
     onClose: onCancel ?? onClose,
     isBusy: isSaving,
@@ -2572,12 +2572,12 @@ function PurchaseFormBody({
   if (saved !== null) {
     const leave = () => {
       if (!saved.isPending) return onClose(saved.id);
-      isDismissedRef.current = true;
-      setIsDismissed(true);
+      isLeavingRef.current = true;
+      setIsLeaving(true);
     };
     return (
       <FormSheet
-        isOpen={isOpen && !isDismissed}
+        isOpen={isOpen}
         onClose={leave}
         title={saved.isPending ? SPEND_WORDS.saving : SPEND_WORDS.savedTitle}
         actions={<ValuesEyeButton />}
@@ -2587,6 +2587,7 @@ function PurchaseFormBody({
           date={saved.date}
           lines={saved.isCounted ? saved.lines : []}
           isPending={saved.isPending}
+          isLeaving={isLeaving}
           onAnother={onStartOver}
           onDone={leave}
         />
