@@ -588,6 +588,29 @@ const answerDue = (
   );
 };
 
+const describeBillList = (facts: AskFacts): AskAnswer => {
+  const due = unpaid(facts);
+  const { unknown } = readStanding(facts, { areas: ['bills', 'banks'] });
+  if (due.length === 0)
+    return say(unknown ?? 'No bill is waiting to be paid.', DOORS.bills);
+  const describeAll = (describe: (bill: AskBill) => string) => {
+    const list = `Your bills: ${formatList(due.map(describe))}.`;
+    return unknown === null ? list : `${list} ${unknown}`;
+  };
+  const dated = (bill: AskBill) =>
+    `${bill.name} (${amountOf(bill)}, ${day(bill.dueOn)})`;
+  const marked = (bill: AskBill) => {
+    const marks = [
+      bill.isOverdue ? 'overdue' : '',
+      bill.shortCents > 0 ? `${money(bill.shortCents)} short` : '',
+    ].filter(Boolean);
+    return marks.length === 0
+      ? dated(bill)
+      : dated(bill).replace(/\)$/, `, ${marks.join(', ')})`);
+  };
+  return safely(say(describeAll(marked), DOORS.bills), describeAll(dated));
+};
+
 const describeBeforePay = (facts: AskFacts): AskAnswer => {
   const next = nextPayOn(facts);
   const due = dueBefore(facts, next ?? 0);
@@ -705,10 +728,10 @@ const describeEnvelope = (facts: AskFacts, params: AskParams): AskAnswer => {
   if (!envelope)
     return safely(
       say(
-        `${listed(facts.envelopes, (entry) => describeHeld(facts.level, entry.name, entry.cents))}.`,
+        `${formatList(facts.envelopes.map((entry) => describeHeld(facts.level, entry.name, entry.cents)))}.`,
         DOORS.envelopes,
       ),
-      `Your envelopes: ${listed(facts.envelopes, (entry) => entry.name)}. Show amounts to see what each has.`,
+      `Your envelopes: ${formatList(facts.envelopes.map((entry) => entry.name))}. Show amounts to see what each has.`,
     );
   const next =
     envelope.nextFillOn === null || envelope.nextFillCents === null
@@ -744,7 +767,7 @@ const describeGoal = (facts: AskFacts, params: AskParams): AskAnswer => {
   const describeSaved = (entry: (typeof facts.goals)[number]) =>
     `${entry.name} has ${money(entry.savedCents)} of ${money(entry.targetCents)} saved`;
   if (!goal) {
-    const all = `${listed(facts.goals, describeSaved)}.`;
+    const all = `${formatList(facts.goals.map(describeSaved))}.`;
     return safely(say(all, DOORS.goals), all);
   }
   const getRest = () => {
@@ -786,14 +809,14 @@ const describeOwed = (facts: AskFacts, params: AskParams): AskAnswer => {
     const each =
       owing.length === 0
         ? ''
-        : ` ${listed(owing, (card) => `${card.name} ${money(card.owedCents)}`)}.`;
+        : ` ${formatList(owing.map((card) => `${card.name} ${money(card.owedCents)}`))}.`;
     return `${(facts.cardsOwedLine ?? 'Nothing is waiting on your cards').replace(/\.$/, '')}.${each}`;
   };
   const join = (text: string) => [warned, text].filter(Boolean).join(' ');
   return safely(
     say(join(getOwed()), own ? toItem('cards', own.id, own.name) : DOORS.cards),
     join(
-      `Waiting on your cards: ${listed(about, (card) => `${card.name} ${money(card.owedCents)}`)}.`,
+      `Waiting on your cards: ${formatList(about.map((card) => `${card.name} ${money(card.owedCents)}`))}.`,
     ),
   );
 };
@@ -1232,6 +1255,7 @@ const TELLING = new Set([
   'freeUntil',
   'afford',
   'billsNext',
+  'billsAll',
   'billCovered',
   'envelope',
   'envelopesOver',
@@ -1489,6 +1513,7 @@ export const ASK_TOPICS: readonly AskTopic[] = [
     (facts) =>
       facts.accounts.some((account) => account.freshness !== null) ? 4 : 0,
   ),
+  topic('billsAll', 'What bills do I have?', [], describeBillList),
   topic(
     'short',
     'Is anything short?',

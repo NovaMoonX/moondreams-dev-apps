@@ -310,7 +310,8 @@ const AFFORD = /\b(afford|spend|buy|buying|purchase)\b|\b(can|could) i get\b/;
 const TERMS =
   /free to spend|set aside|safe to spend|envelope|assigned|left|must|should|want|priority|on its way|pending/;
 
-const PAST_SPENDING = /\bdid i spend\b|\bhave i spent\b|\bi spent\b/;
+const PAST_SPENDING =
+  /\bdid my money go\b|\bdid i spend\b|\bhave i spent\b|\bi spent\b/;
 
 const readWord = (text: string): AskWord => {
   if (/set aside/.test(text)) return 'setAside';
@@ -473,7 +474,8 @@ const toGeneralWord = (word: string) => {
 };
 
 // Where a question stops talking about things and starts talking about when.
-const LIMIT = /\b(?:until|till|til|through|thru|by|before|up to)\s+(.+)$/i;
+const LIMIT =
+  /\b(?:until|till|til|through|thru|by|before|up to(?! date))\s+(.+)$/i;
 const PAY_LIMIT =
   /^(?:(?:my|the|our)\s+)?(?:next\s+)?(?:pay\s?(?:day|check)?\b|(?:(?:i|we)\s+)?(?:am |are |get |got )?paid\b|im paid\b|free to spend)/i;
 const FAR_WORDS =
@@ -499,7 +501,54 @@ const NOT_GENERAL = new Set([
   'freeWhy',
 ]);
 
-// "Are we all set", "is everything paid": no one thing is meant, so the whole plan answers.
+const WHOLE_SCOPE = /\b(bills|cards|everything|envelopes|goals|my money)\b/;
+const ONLY_NEXT =
+  /\b(soonest|first(?! of)|next(?! (week|month|year|pay\w*|few|\d)))\b/;
+const WANTS_LIST = /\b(what|whats|which|list|show|how much|how many)\b/;
+const BANK_WORDS = /\b(bank|account|balance|sync|connect)\w*/;
+const DOING = /\b(am i|are we) (behind|on track)\b|\bhow (am i|are we) doing\b/;
+// Lists that already cover their whole scope.
+const SCOPE_LISTS = new Set([
+  'billsOverdue',
+  'billsBeforePay',
+  'billsMonth',
+  'envelopesOver',
+  'cardsOwe',
+  'payCovers',
+  'accounts',
+  'free',
+  'freeUntil',
+  'short',
+  'amOk',
+]);
+
+// The next one only when asked for, a list only when asked for, else how the scope stands.
+const readWhole = (said: string, bestId: string | null) => {
+  const [, scope] = WHOLE_SCOPE.exec(said) ?? [];
+  if (!scope) return null;
+  if (scope === 'my money' && bestId === 'freeUntil')
+    return { topicId: bestId, isAboutBills: false };
+  const isBills = scope === 'bills';
+  if (ONLY_NEXT.test(said) && (isBills || scope === 'cards'))
+    return {
+      topicId: isBills ? 'billsNext' : 'cardsNext',
+      isAboutBills: false,
+    };
+  if (WANTS_LIST.test(said)) {
+    if (bestId !== null && SCOPE_LISTS.has(bestId))
+      return { topicId: bestId, isAboutBills: false };
+    const lists: Record<string, string> = {
+      bills: 'billsAll',
+      cards: 'cardsOwe',
+      envelopes: 'envelope',
+      goals: 'goal',
+    };
+    return { topicId: lists[scope] ?? 'amOk', isAboutBills: false };
+  }
+  return { topicId: 'amOk', isAboutBills: isBills };
+};
+
+// "Are we all set": no one thing is meant, so the whole plan answers.
 const readGeneral = (words: readonly string[]) => {
   const text = words.join(' ').replace(LIMIT, '').trim();
   const fixed = text.split(' ').map(toGeneralWord);
@@ -619,6 +668,26 @@ function routeWords(
     },
   });
 
+  const said = toComparable(text.replace(/[’']/g, ''))
+    .split(' ')
+    .map(toGeneralWord)
+    .join(' ');
+  const isUnnamed =
+    found === null && !hasAmount && !NOT_GENERAL.has(best?.topicId ?? '');
+  const whole = isUnnamed ? readWhole(said, best?.topicId ?? null) : null;
+  if (whole && isOffered(whole.topicId, facts)) {
+    const route = toRoute(whole.topicId, 57, null);
+    const { isAboutBills } = whole;
+    return {
+      ...route,
+      params: { ...route.params, isAboutBills, isNameUnclear: false },
+    };
+  }
+  const isStanding =
+    found === null &&
+    (DOING.test(said) ||
+      (best?.topicId === 'accountsFresh' && !BANK_WORDS.test(said)));
+  if (isStanding) return toRoute('amOk', 57, null);
   const general =
     found === null && !hasAmount && !NOT_GENERAL.has(best?.topicId ?? '')
       ? readGeneral(toComparable(text.replace(/[’']/g, '')).split(' '))

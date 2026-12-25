@@ -412,7 +412,7 @@ const ROUTES: Route[] = [
   ['whens my next payday', 'nextPay'],
   ['what does my next pay cover', 'payCovers'],
   ["what's due next", 'billsNext'],
-  ['bills', 'billsNext'],
+  ['bills', 'amOk'],
   ['biils due', 'billsNext'],
   ['what is due before i get paid', 'billsBeforePay'],
   ['which bills are due before payday', 'billsBeforePay'],
@@ -432,7 +432,7 @@ const ROUTES: Route[] = [
   ['which envelopes are over', 'envelopesOver'],
   ['did i overspend', 'envelopesOver'],
   ['how is vacation going', 'goal', 'g1'],
-  ['how are my goals going', 'goal'],
+  ['how are my goals going', 'amOk'],
   ['emergency fund', 'goal', 'g2'],
   ['what do i owe on my cards', 'cardsOwe'],
   ['how much do i owe', 'cardsOwe'],
@@ -1881,5 +1881,79 @@ assert.match(
   answerAll('what do i have to pay before payday', TROUBLES.short.make(SOUND)),
   /Rent is \$40\.00 short\./,
 );
+
+// A kind named as a whole is never answered about one of them, whatever surrounds it.
+const WHOLES = [
+  'my bills',
+  'bills',
+  'my cards',
+  'the cards',
+  'everything',
+  'my goals',
+  'my envelopes',
+  'my money',
+];
+const FILLERS = [
+  'can i pay @',
+  'how are @',
+  'how about @',
+  'are @ up to date',
+  'will @ clear',
+  'will @ go through',
+  'do @ look right',
+  'did i handle @',
+  'am i behind on @',
+  'are @ squared away',
+  'flibber @',
+  '@',
+];
+EVERY.forEach((trouble) => {
+  const { make, named } = TROUBLES[trouble];
+  const facts = make(SOUND);
+  FILLERS.forEach((filler) =>
+    WHOLES.forEach((about) => {
+      const question = filler.replace('@', about);
+      const text = answerAll(question, facts);
+      const label = `${question} [${trouble}] -> ${text}`;
+      assert.ok(!isReassuring(text), label);
+      assert.match(text, named, label);
+    }),
+  );
+});
+['am i behind', 'am i on track', 'how am i doing', 'am i up to date'].forEach(
+  (question) => assert.equal(route(question)?.topicId, 'amOk', question),
+);
+assert.equal(route('are my bills up to date')?.topicId, 'amOk');
+assert.equal(route('is my bank balance up to date')?.topicId, 'accountsFresh');
+assert.doesNotMatch(
+  answerAll('are my bills up to date', SOUND),
+  /I can only see/,
+);
+assert.equal(route('how long will my money last')?.topicId, 'freeUntil');
+assert.equal(route('where did my money go'), null);
+assert.equal(route('what is my next bill')?.topicId, 'billsNext');
+assert.equal(route('which of my bills is first')?.topicId, 'billsNext');
+assert.equal(route('what bills do i have')?.topicId, 'billsAll');
+const everyBill = answerAll('list my bills', TROUBLES.short.make(SOUND));
+SOUND.bills.forEach(({ name }) => assert.ok(everyBill.includes(name), name));
+assert.match(everyBill, /Rent \([^)]*\$40\.00 short\)/);
+
+const ONE_CARD = { ...SOUND, cards: [SOUND.cards[1]] };
+(['lateCard', 'reconnect'] as const).forEach((trouble) => {
+  const { make, named } = TROUBLES[trouble];
+  [
+    'is my card covered',
+    'is my card ok',
+    'is my card paid',
+    'how is my card',
+    'can i pay my card',
+    'is my card up to date',
+  ].forEach((question) => {
+    const text = answerAll(question, make(ONE_CARD));
+    const label = `${question} [${trouble}] -> ${text}`;
+    assert.ok(!isReassuring(text), label);
+    assert.match(text, named, label);
+  });
+});
 
 console.log('runway ask checks passed');
