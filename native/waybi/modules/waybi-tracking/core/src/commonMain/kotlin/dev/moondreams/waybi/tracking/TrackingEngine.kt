@@ -120,12 +120,17 @@ class TrackingEngine(val config: TrackingConfig = TrackingConfig()) {
         return if (nowMs - sentAt >= liveGapMs(s, false)) sendLive(s, last, false, nowMs, out) else s
     }
 
-    private fun sample(state: State, event: Event.Sample, out: MutableList<Command>): State {
+    private fun sample(saved: State, event: Event.Sample, out: MutableList<Command>): State {
+        var state = saved
         if (state.mode == Mode.STOPPED) {
             out += Command.DiscardSample(DiscardReason.NOT_TRACKING)
             return state
         }
         val p = event.point
+        // The phone's clock went back (set by hand, or corrected after being ahead): everything the core remembers is
+        // dated in what is now the future, so every new fix would look older than the last and be turned away until
+        // the clock caught up. Move those times back by the same amount and carry on.
+        state = clockWentBack(state, p, event.nowMs)
         rejection(state, p, event.nowMs)?.let {
             out += Command.DiscardSample(it)
             return state
@@ -275,6 +280,34 @@ class TrackingEngine(val config: TrackingConfig = TrackingConfig()) {
     }
 
     // ---- helpers ------------------------------------------------------------------------
+
+    /**
+     * [state] with its remembered times moved back, if its last fix is dated after now by more than the slack. Only the
+     * phone's clock moving back can do that: a fix is dated `now - its age`, so a late or cached fix is old, never
+     * ahead. The shift puts the last fix just before [p]. Deadlines set from outside (Live, a viewer's wish) stay.
+     */
+    private fun clockWentBack(state: State, p: Point, nowMs: Long): State {
+        val last = state.lastAccepted ?: return state
+        if (last.atMs <= nowMs + config.clockBackSlackMs) return state
+        val shift = last.atMs - p.atMs + 1
+        fun Long.back() = this - shift
+        fun Point.back() = copy(atMs = atMs - shift)
+        return state.copy(
+            anchor = state.anchor?.back(),
+            lastAccepted = last.back(),
+            lastPersisted = state.lastPersisted?.back(),
+            pending = state.pending.map { it.back() },
+            confirmingSinceMs = state.confirmingSinceMs?.back(),
+            stillCenter = state.stillCenter?.back(),
+            stillSinceMs = state.stillSinceMs?.back(),
+            demandStartedMs = state.demandStartedMs?.back(),
+            demandLastEndMs = state.demandLastEndMs?.back(),
+            demandCooldownUntilMs = state.demandCooldownUntilMs?.back(),
+            wakeAtMs = state.wakeAtMs?.back(),
+            liveSent = state.liveSent?.back(),
+            liveSentMs = state.liveSentMs?.back(),
+        )
+    }
 
     private fun rejection(state: State, p: Point, nowMs: Long): DiscardReason? {
         if (nowMs - p.atMs > config.maxSampleAgeMs) return DiscardReason.TOO_OLD

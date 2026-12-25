@@ -259,7 +259,8 @@ internal object TrackingController {
 
     fun waitingPoints(uid: String, limit: Int) = store.waiting(uid, limit)
 
-    fun newestUploadedAt(uid: String) = store.newestUploadedAt(uid)
+    /** See PointStore.newestUploadedAt: a minute of slack, the core's clockBackSlackMs. */
+    fun newestUploadedAt(uid: String) = store.newestUploadedAt(uid, now() + 60_000)
 
     /** The database accepted these points: mark them and tell the core how many went up. */
     fun uploaded(sent: List<Pair<Long, String>>) {

@@ -171,9 +171,16 @@ internal class PointStore(context: Context) : SQLiteOpenHelper(context, "waybi_t
             }
         }
 
-    /** The newest point already uploaded for [uid], so the latest spot never moves back in time. */
-    fun newestUploadedAt(uid: String): Long? =
-        readableDatabase.rawQuery("SELECT MAX(at) FROM points WHERE uploaded = 1 AND uid = ?", arrayOf(uid)).use { c ->
+    /**
+     * The newest point already uploaded for [uid], so the latest spot never moves back in time. Points dated after
+     * [notAfterMs] don't count: they were kept before the phone's clock went back (#1841), and counting them would hold
+     * the latest spot still until the clock caught up.
+     */
+    fun newestUploadedAt(uid: String, notAfterMs: Long): Long? =
+        readableDatabase.rawQuery(
+            "SELECT MAX(at) FROM points WHERE uploaded = 1 AND uid = ? AND at <= ?",
+            arrayOf(uid, notAfterMs.toString()),
+        ).use { c ->
             if (c.moveToFirst() && !c.isNull(0)) c.getLong(0) else null
         }
 
