@@ -82,6 +82,7 @@
     "check:waybi-deletion": "tsx scripts/checks/waybiDeletion.ts",
     "check:waybi-place-search": "tsx scripts/checks/waybiPlaceSearch.ts",
     "check:waybi-places": "tsx scripts/checks/waybiPlaces.ts",
+    "check:waybi-map-bearings": "tsx scripts/checks/waybiMapBearings.ts",
     "check:waybi-places-rules": "firebase emulators:exec --only database --project demo-rules-matrix \"tsx scripts/checks/waybiPlacesRules.ts\"",
     "check:waybi-retention": "tsx scripts/checks/waybiRetention.ts",
     "check:waybi-retention-emulator": "firebase emulators:exec --only database --project demo-waybi-retention \"tsx scripts/checks/waybiRetentionEmulator.ts\"",

@@ -1,0 +1,12 @@
+# After the phone switches theme on the street view: the country and state lines and every name are drawn in the
+# label grey, so they must still read in dark. The picture is the check.
+appId: dev.moondreams.waybi
+---
+- extendedWaitUntil:
+    visible:
+      id: map-screen
+    timeout: 15000
+- openLink: waybi://dev/look?lat=41.2&lon=-75.5&zoom=5.5
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: 01-states-after-theme

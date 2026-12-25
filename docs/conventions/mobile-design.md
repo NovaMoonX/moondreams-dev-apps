@@ -64,6 +64,8 @@ What a web screen never has, every mobile plan and review covers.
 - **Light and dark follow the system**, and text keeps 4.5:1 contrast on its own background in both, including a small tag on a filled button.
 - **Tinted surfaces keep text neutral.** A notice or badge on a light tint uses the theme's text colours and carries its accent in one small element (an icon, a left rule).
 
+- **A map is reviewed at every zoom it can show**, far out to street level, not only the close view where people usually are: far out it still needs borders and the names people get their bearings by (Waybi's map, Dec 25).
+
 ## Weight and calm
 
 - **One primary per screen or sheet**; destructive actions are red and confirmed with the shared confirm sheet.
