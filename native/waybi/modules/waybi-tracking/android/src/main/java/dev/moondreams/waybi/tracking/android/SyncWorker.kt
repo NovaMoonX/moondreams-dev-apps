@@ -61,6 +61,13 @@ class SyncWorker(context: Context, params: WorkerParameters) : Worker(context, p
         val updates = HashMap<String, Any>()
         for ((at, row) in batch) updates["waybi/points/$uid/$at"] = row
         val (newestAt, newest) = batch.last()
+        // How far off this phone's clock is, for day history (functions/src/apps/waybi/phoneClock.ts, #1842): the
+        // phone's time now beside the server's, for the points this batch carries. Only this person can read it.
+        updates["waybi/clock/$uid/$newestAt"] = mapOf(
+            "fromMs" to batch.first().first,
+            "sentAtMs" to System.currentTimeMillis(),
+            "updatedAt" to ServerValue.TIMESTAMP,
+        )
         val sentBefore = TrackingController.newestUploadedAt(uid)
         // Catching up oldest first after days offline: the latest spot only ever moves forward.
         if (sentBefore == null || newestAt >= sentBefore) {

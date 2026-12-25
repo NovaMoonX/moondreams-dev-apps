@@ -12,6 +12,7 @@ import {
   type SharingLog,
   type SharingStore,
 } from './sharingSync.js';
+import { CLOCK_SAME_MS, latestOffsetMs, readClockMarks } from './phoneClock.js';
 import { liveWantedEntry } from './liveWanted.js';
 
 if (getApps().length === 0) {
@@ -62,12 +63,28 @@ export const syncWaybiCircleMember = onValueWritten(
       readMemberRecord(value)?.breakUntil ?? null;
     const before = breakUntil(event.data.before.val());
     const after = breakUntil(event.data.after.val());
+    // The break's end comes from the phone's clock: moved to the server's by how far off the phone was at its last
+    // upload (phoneClock.ts), so a wrong clock can't end the cut early or late.
+    const clock = readClockMarks(
+      (
+        await event.data.after.ref.root
+          .child(`waybi/clock/${uid}`)
+          .orderByKey()
+          .limitToLast(20)
+          .get()
+      ).val(),
+    );
+    const offset = latestOffsetMs(clock);
+    const serverAfter =
+      after !== null && offset !== null && Math.abs(offset) > CLOCK_SAME_MS
+        ? after + offset
+        : after;
     if (before !== after || after !== null)
       await recordBreak(
         store,
         uid,
         cid,
-        after,
+        serverAfter,
         Date.parse(event.time) || Date.now(),
       );
     // The person's own phone reads this to keep Live going with Waybi closed (liveWanted.ts).

@@ -125,6 +125,27 @@
           }
         }
       },
+      "clock": {
+        "$uid": {
+          ".read": "auth != null && auth.uid === $uid",
+          "$throughMs": {
+            ".write": "auth != null && auth.uid === $uid && (!newData.exists() || !root.child('waybi/deletions/' + $uid).exists())",
+            ".validate": "$throughMs.matches(/^[0-9]{13}$/) && newData.hasChildren(['fromMs', 'sentAtMs', 'updatedAt'])",
+            "fromMs": {
+              ".validate": "newData.isNumber() && newData.val() > 0"
+            },
+            "sentAtMs": {
+              ".validate": "newData.isNumber() && newData.val() > 0"
+            },
+            "updatedAt": {
+              ".validate": "newData.val() === now"
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        }
+      },
       "devices": {
         "$uid": {
           ".read": "auth != null && auth.uid === $uid",

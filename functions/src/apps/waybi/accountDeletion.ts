@@ -82,6 +82,7 @@ export const PERSON_NODES = [
   'inviteMisses', // wrong invite codes counted (#1655)
   'myPhoto', // their photo for their own pin (#1765)
   'historyShared', // the shared copy of their day history (#1698)
+  'clock', // how far off their phone's clock was at each upload (#1842)
   'historyOff', // whom they turned day history off for (#1698)
   'breaks', // their breaks kept for day history, server-only (#1698)
   'liveWanted', // their own level, break and Go Live per circle, for their phone's Live (server-only writes)

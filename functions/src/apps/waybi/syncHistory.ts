@@ -11,6 +11,7 @@ import {
   type RawPoint,
   type StoredDay,
 } from './historyDays.js';
+import { readClockMarks } from './phoneClock.js';
 
 if (getApps().length === 0) {
   initializeApp();
@@ -99,6 +100,21 @@ const keysBefore = async (at: Reference, beforeKey: string) => {
 const historyStore = (root: Reference): HistoryStore => ({
   readZone: async (uid) =>
     (await root.child(`waybi/history/${uid}/zone`).get()).val(),
+  readClock: async (uid) =>
+    readClockMarks((await root.child(`waybi/clock/${uid}`).get()).val()),
+  removeClockBefore: async (uid, beforeMs) => {
+    const old = await root
+      .child(`waybi/clock/${uid}`)
+      .orderByKey()
+      .endAt(String(beforeMs))
+      .get();
+    const gone: Record<string, null> = {};
+    old.forEach((child) => {
+      if (child.key !== null) gone[child.key] = null;
+    });
+    if (Object.keys(gone).length > 0)
+      await root.child(`waybi/clock/${uid}`).update(gone);
+  },
   readCursor: async (uid) => {
     const v = (await root.child(`waybi/meta/historyCursor/${uid}`).get()).val();
     return typeof v === 'number' ? v : null;

@@ -13,6 +13,13 @@ import {
   type RawPoint,
   type StoredDay,
 } from '../../functions/src/apps/waybi/historyDays.ts';
+import {
+  CLOCK_DOUBT_MIN_MS,
+  latestOffsetMs,
+  pointClock,
+  readClockMarks,
+  type ClockMark,
+} from '../../functions/src/apps/waybi/phoneClock.ts';
 
 // Waybi's day history on the server (#1607): days in the person's own time zone, the cursor, catching up and the
 // 30 days kept, and the copy others read with every break cut out (owner, Dec 22), against an in-memory database on a
@@ -32,15 +39,24 @@ const NY = 'America/New_York';
 const HOME = { lat: 40.7, lon: -74.0 };
 const WORK = { lat: 40.75, lon: -73.98 };
 
-function memory(zone: string | null) {
+/** `unmeasured`: an older app that writes no clock marks. Otherwise, with no marks added, the clock is right. */
+function memory(zone: string | null, unmeasured = false) {
   const points = new Map<number, RawPoint>();
   const days = new Map<string, StoredDay>();
   const shared = new Map<string, StoredDay>();
   let breaks: BreakInterval[] = [];
   let cursor: number | null = null;
+  let clock: ClockMark[] = [];
   const reads: Array<[number, number]> = [];
   const store: HistoryStore = {
     readZone: async () => zone,
+    readClock: async () =>
+      clock.length > 0 || unmeasured
+        ? structuredClone(clock)
+        : [{ fromMs: 0, throughMs: Number.MAX_SAFE_INTEGER, offsetMs: 0 }],
+    removeClockBefore: async (_u, before) => {
+      clock = clock.filter((m) => m.throughMs >= before);
+    },
     readCursor: async () => cursor,
     writeCursor: async (_u, at) => {
       if (cursor === null || at > cursor) cursor = at;
@@ -97,6 +113,14 @@ function memory(zone: string | null) {
       breaks = next;
     },
     reads,
+    get clock() {
+      return clock;
+    },
+    /** An upload batch of the points keyed fromMs..throughMs, sent with the phone `offsetMs` behind the server. */
+    mark: (fromMs: number, throughMs: number, offsetMs: number) => {
+      clock.push({ fromMs, throughMs, offsetMs });
+      clock.sort((a, b) => a.throughMs - b.throughMs);
+    },
     get cursor() {
       return cursor;
     },
@@ -509,5 +533,110 @@ await check(
     );
   },
 );
+
+// ---- a phone whose clock is wrong (#1842, #1841): the server's time decides ----------------------------------
+
+/** Marks every point kept so far as one batch per hour, sent with the phone `offsetMs` behind the server. */
+function markHourly(db: ReturnType<typeof memory>, offsetMs: number) {
+  const keys = [...db.points.keys()].sort((a, b) => a - b);
+  for (let i = 0; i < keys.length; ) {
+    const hourEnd = keys[i] - (keys[i] % HOUR) + HOUR;
+    let j = i;
+    while (j + 1 < keys.length && keys[j + 1] < hourEnd) j += 1;
+    db.mark(keys[i], keys[j], offsetMs);
+    i = j + 1;
+  }
+}
+
+await check('clock marks: a batch dates its own points, and overlapping batches add doubt', () => {
+  const marks = readClockMarks({
+    '1000': { fromMs: 500, sentAtMs: 10_000, updatedAt: 10_000 + HOUR },
+    '3000': { fromMs: 1_001, sentAtMs: 20_000, updatedAt: 20_000 + HOUR },
+    bad: { sentAtMs: 1, updatedAt: 2 },
+    '4000': { sentAtMs: 1 },
+  });
+  assert.deepEqual(marks.map((m) => [m.fromMs, m.throughMs, m.offsetMs]), [
+    [500, 1_000, HOUR],
+    [1_001, 3_000, HOUR],
+  ]);
+  assert.deepEqual(pointClock(marks, 800), { offsetMs: HOUR, doubtMs: 0 });
+  assert.deepEqual(pointClock(marks, 5_000), { offsetMs: null, doubtMs: CLOCK_DOUBT_MIN_MS });
+  // The clock went back 2 h: a later batch covers keys an earlier one did.
+  const back = [...marks, { fromMs: 900, throughMs: 2_000, offsetMs: 3 * HOUR }].sort((a, b) => a.throughMs - b.throughMs);
+  assert.equal(pointClock(back, 950).doubtMs, 2 * HOUR);
+  // The last batch sent is the one whose newest point is latest on the server's clock.
+  assert.equal(latestOffsetMs(back), 3 * HOUR);
+});
+
+await check('a phone an hour fast: its day goes by the server\'s time, and a break still hides where it was', async () => {
+  const db = memory(NY);
+  const midnight = Date.UTC(2026, 11, 22, 5);
+  const fast = HOUR;
+  // Points keyed by a phone 1 h ahead of the server.
+  const right = memory(NY);
+  workday(right, midnight);
+  for (const [at, p] of right.points) db.points.set(at + fast, p);
+  markHourly(db, -fast);
+  const lunch = midnight + 12 * HOUR;
+  db.breaks = [{ cid: 'a', startMs: lunch, endMs: lunch + HOUR }];
+  await updateHistory(db.store, 'kai', midnight + 17 * HOUR);
+  const full = db.days.get('2026-12-22')!;
+  // The drive starts at 8:00 server time, not 9:00 as the phone dated it.
+  const trip = full.entries.find((e) => e.kind === 'trip')!;
+  assert.equal(trip.fromMs, midnight + 8 * HOUR);
+  assert.equal(full.clockDoubtMs, undefined, 'a steady clock is no doubt');
+  const seen = db.shared.get('2026-12-22')!;
+  assert.ok(
+    seen.entries.some((e) => e.kind === 'unknown' && e.fromMs <= lunch && e.toMs >= lunch + HOUR),
+    'the whole break is time not known',
+  );
+});
+
+await check('an older app with no clock marks widens every break by the least doubt', async () => {
+  const db = memory(NY, true);
+  const midnight = Date.UTC(2026, 11, 22, 5);
+  workday(db, midnight);
+  const lunch = midnight + 12 * HOUR;
+  db.breaks = [{ cid: 'a', startMs: lunch, endMs: lunch + HOUR }];
+  await updateHistory(db.store, 'kai', midnight + 17 * HOUR);
+  assert.equal(db.days.get('2026-12-22')!.clockDoubtMs, CLOCK_DOUBT_MIN_MS);
+  const gap = db.shared
+    .get('2026-12-22')!
+    .entries.find((e) => e.kind === 'unknown' && e.fromMs < lunch + HOUR && e.toMs > lunch)!;
+  assert.equal(gap.fromMs, lunch - CLOCK_DOUBT_MIN_MS);
+  assert.equal(gap.toMs, lunch + HOUR + CLOCK_DOUBT_MIN_MS);
+});
+
+await check('a clock set back an hour mid-morning shows no hour twice', async () => {
+  const db = memory(NY);
+  const midnight = Date.UTC(2026, 11, 22, 5);
+  // Home all morning: from 9:00 the phone's clock reads an hour behind, so it keys 9:00 to 12:00 as 8:00 to 11:00.
+  for (let t = midnight; t < midnight + 9 * HOUR; t += 15 * MIN) db.add(t, HOME, 'HEARTBEAT');
+  db.mark(midnight, midnight + 9 * HOUR - 15 * MIN, 0);
+  const behind: number[] = [];
+  for (let t = midnight + 9 * HOUR; t < midnight + 12 * HOUR; t += 15 * MIN) {
+    db.add(t - HOUR + 7 * MIN, WORK, 'HEARTBEAT');
+    behind.push(t - HOUR + 7 * MIN);
+  }
+  db.mark(behind[0], behind[behind.length - 1], HOUR);
+  await updateHistory(db.store, 'kai', midnight + 13 * HOUR);
+  const full = db.days.get('2026-12-22')!;
+  const stops = full.entries.filter((e) => e.kind === 'stop');
+  // Home until about 9:00, then work: never two stretches of the same hour.
+  for (let i = 1; i < full.entries.length; i += 1)
+    assert.ok(full.entries[i].fromMs >= full.entries[i - 1].fromMs, 'in order');
+  assert.ok(stops.length >= 2, JSON.stringify(full.entries));
+  assert.ok(full.clockDoubtMs! >= HOUR, 'the overlap is doubt');
+});
+
+await check('clock marks older than the days kept are removed', async () => {
+  const db = memory(NY);
+  const now = Date.UTC(2026, 11, 22, 17);
+  db.add(now - HOUR, HOME, 'HEARTBEAT');
+  db.mark(now - 40 * DAY, now - 40 * DAY, 0);
+  db.mark(now - HOUR, now - HOUR, 0);
+  await updateHistory(db.store, 'kai', now);
+  assert.deepEqual(db.clock.map((m) => m.throughMs), [now - HOUR]);
+});
 
 console.log(`waybi history checks passed (${passed})`);
