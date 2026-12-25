@@ -1,16 +1,11 @@
-import {
-  previewLookahead,
-  toAddedChange,
-  walkLayeredSteps,
-  type PreviewChange,
-} from '@apps/runway/store/selectors/previewSelectors';
-import {
-  runSliced,
-  useSettledReading,
-  useSettledValue,
-} from '@apps/runway/hooks/useSettledReading';
+import { toAddedChange } from '@apps/runway/store/selectors/previewSelectors';
 import { useGoalPaces } from '@apps/runway/hooks/useGoalPaces';
-import { getWalkedPace, toWalkedParts } from '@apps/runway/utils/walkedPace';
+import { useWalkedGoalPace } from '@apps/runway/hooks/useWalkedGoalPace';
+import {
+  getGoalPaceFunding,
+  usePriorityDial,
+} from '@apps/runway/hooks/usePriorityDial';
+import { readReachLine } from '@apps/runway/utils/walkedPace';
 import { generateUuid } from '@/utils/idUtils';
 import EffectPreview from '@apps/runway/components/EffectPreview';
 import AvailableAmountChip from '@/components/AvailableAmountChip';
@@ -72,6 +67,7 @@ import {
   CALENDAR_PERIOD_UNITS,
   HOW_OFTEN_WORDS,
   GOAL_DATE_WORDS,
+  PACE_WORDS,
   MAX_EMOJI_LENGTH,
   GOAL_QUICK_PICKS,
   QUICK_PICK_COUNT,
@@ -112,11 +108,7 @@ import {
 } from '@apps/runway/forms/withStartOver';
 import EmojiField from '@/components/EmojiField';
 import { recordHolding } from '@apps/runway/store/actions/moveActions';
-import {
-  getAmountToReach,
-  getPace,
-  planGoalContributions,
-} from '@apps/runway/engine/pace';
+import { getAmountToReach, getPace } from '@apps/runway/engine/pace';
 import { extendComingDays } from '@apps/runway/engine/comingDays';
 import { getLastGoalDate } from '@apps/runway/engine/goalTimeline';
 import { getNextTierRank } from '@apps/runway/engine/priorities';
@@ -561,35 +553,35 @@ function GoalFormBody({
       funding,
     };
     const days = paceDays.filter((day) => day.on >= today);
-    const getReach = () => {
-      if (reachJson === null) {
-        const saved = paces.find(({ item }) => item.id === editing?.itemId);
-        return saved?.pace.reachedOn ?? null;
-      }
-      const parts = planGoalContributions(goal, days);
-      return getWalkedPace(
-        getPace(goal, days),
-        toWalkedParts(parts, walked.last ?? null, reachId),
-      ).reachedOn;
+    const getWalked = () => {
+      if (reachJson !== null) return walkedPace;
+      // A draft, or a form with a field still blank, has nothing saved or walked to read.
+      if (!editing || candidate === null) return null;
+      return paces.find(({ item }) => item.id === editing.itemId)?.pace ?? null;
     };
-    const isReading = reachJson !== null && walked.last === null;
-    const reachedOn = isReading ? null : getReach();
-    const isNeverReached =
-      !isReading &&
-      !reachedOn &&
-      funding.cadence.kind !== 'none' &&
-      funding.amount.kind !== 'rest';
+    const line = readReachLine({
+      goal: { state: candidate?.state ?? 'active', funding },
+      walked: getWalked(),
+      asked: () =>
+        getPace(
+          { ...goal, ...(built ? getGoalPaceFunding(built, dial) : {}) },
+          days,
+        ),
+    });
     const hint = getAmountHint(formData);
     const chip = typeof hint === 'string' ? null : hint;
-    if (!reachedOn && !chip && !isNeverReached) return null;
+    if (line === null && !chip) return null;
+    const getLineText = (shown: NonNullable<typeof line>) => {
+      if (shown.kind === 'on')
+        return GOAL_DATE_WORDS.reaches(formatDateOrdinalUTC(shown.on));
+      if (shown.kind === 'never') return GOAL_DATE_WORDS.notReached;
+      // Holds the line's height while the date is worked out.
+      return shown.kind === 'rest' ? PACE_WORDS.rest : '\u00a0';
+    };
     return (
       <>
-        {(reachedOn || isNeverReached) && (
-          <p className='text-muted-foreground text-sm'>
-            {reachedOn
-              ? GOAL_DATE_WORDS.reaches(formatDateOrdinalUTC(reachedOn.on))
-              : GOAL_DATE_WORDS.notReached}
-          </p>
+        {line && (
+          <p className='text-muted-foreground text-sm'>{getLineText(line)}</p>
         )}
         {chip}
       </>
@@ -978,6 +970,7 @@ function GoalFormBody({
         )
       : null;
   const paces = useGoalPaces(today);
+  const { dial } = usePriorityDial();
   const keptIn = useKeptInDraft(
     editing?.itemId ?? '',
     formData.name.trim(),
@@ -1000,24 +993,8 @@ function GoalFormBody({
     initialFrom: kept.restored?.from,
     start,
   });
-  const ledger = useAppSelector((state) => state.runway);
-  const reachId = editing?.itemId ?? addedId;
   const reachJson = editing ? flow.changeJson : addedJson;
-  const settledReachJson = useSettledValue(reachJson);
-  const readWalk = useMemo(
-    () =>
-      settledReachJson === null
-        ? null
-        : async (pause: () => Promise<void>) => {
-            const state = { ...store.getState(), runway: ledger };
-            const change = JSON.parse(settledReachJson) as PreviewChange;
-            await runSliced(walkLayeredSteps(state, today, change), pause);
-            await pause();
-            return previewLookahead(state, today, change).after.steps;
-          },
-    [settledReachJson, ledger, today],
-  );
-  const walked = useSettledReading(readWalk);
+  const walkedPace = useWalkedGoalPace(reachJson, today);
   const editBlocker = flow.getBlocker(blocker);
   const isChangeDirty =
     flow.note.trim() !== '' ||

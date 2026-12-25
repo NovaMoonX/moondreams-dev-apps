@@ -10,6 +10,7 @@ import {
   previewLookahead,
   previewOverrideCarry,
   previewStanding,
+  walkLayeredSteps,
   type PreviewChange,
 } from '../../src/apps/runway/store/selectors/previewSelectors.ts';
 import {
@@ -18,12 +19,22 @@ import {
 } from '../../src/apps/runway/utils/changeReading.ts';
 import {
   getWalkedPace,
+  readGoalPaceIn,
+  readReachLine,
   toWalkedParts,
 } from '../../src/apps/runway/utils/walkedPace.ts';
 import { getShareGoesTo } from '../../src/apps/runway/utils/freedShare.ts';
 import { describeHoldsBlocks } from '../../src/apps/runway/utils/lookaheadText.ts';
+import { selectLookahead } from '../../src/apps/runway/store/selectors/lookaheadSelectors.ts';
+import { runNow } from '../../src/apps/runway/engine/lookahead.ts';
+import type { Pace } from '../../src/apps/runway/engine/pace.ts';
 import type { RootState } from '../../src/store/index.ts';
-import type { OpenVersion, PlanItemDoc } from '../../src/apps/runway/types.ts';
+import type {
+  GoalSealed,
+  OpenVersion,
+  PlanItemDoc,
+  Priority,
+} from '../../src/apps/runway/types.ts';
 
 const d = (month: number, day: number) =>
   Date.UTC(month > 6 ? 2026 : 2027, month - 1, day);
@@ -409,5 +420,104 @@ assert.deepEqual(
 assert.deepEqual(getShareGoesTo([freed([['gone', 500, 0]], 500)], 'gone'), [
   'Free to Spend',
 ]);
+
+// The goal's row, its page and its form read one date, whatever the form holds.
+const goalKind = KINDS.find(({ id }) => id === 'goal')!;
+const goalState = (patch: object) =>
+  stateOf(null, [toVersion('goal', 'goal', { ...goalKind.payload, ...patch })]);
+const stepsOf = (state: RootState) => selectLookahead(state, today).steps;
+const goalOf = (patch: object) =>
+  ({ ...goalKind.payload, ...patch }) as unknown as GoalSealed;
+const rowPace = (state: RootState, dial: Priority) =>
+  readGoalPaceIn(state, today, 'goal', { dial, steps: stepsOf(state) })!;
+const formPace = (change: PreviewChange, dial: Priority) => {
+  const { layered, after } = runNow(
+    walkLayeredSteps(
+      stateOf(change.kind === 'addItem' ? 'goal' : null),
+      today,
+      change,
+    ),
+  );
+  return readGoalPaceIn(layered, today, 'goal', { dial, steps: after.steps })!;
+};
+const lineOn = (pace: Pace) =>
+  pace.reachedOn ? { kind: 'on', on: pace.reachedOn.on } : { kind: 'never' };
+const noAsk = () => assert.fail('a walked form reads no asks');
+const extra = [{ tier: 'want', cents: 20_000, orderIndex: 1 }] as const;
+
+mock.timers.enable({ apis: ['Date'], now: today + DAY_MS / 2 });
+(
+  [
+    ['as saved', {}, 'want'],
+    ['amount changed', { funding: funding(9_000) }, 'want'],
+    ['no date', { targetDate: null }, 'want'],
+    ['dial on', { priority: 'must', extras: extra }, 'must'],
+    ['starved', { funding: funding(5_000), targetCents: 900_000_000 }, 'want'],
+  ] as const
+).forEach(([name, patch, dial]) => {
+  const goal = goalOf(patch);
+  const row = rowPace(goalState(patch), dial);
+  const added = {
+    kind: 'addItem',
+    item: items.find((entry) => entry.id === 'goal'),
+    version: (version(goalKind, patch) as { version: object }).version,
+    heldCents: 0,
+  } as unknown as PreviewChange;
+  [version(goalKind, patch), added].forEach((change) => {
+    const walked = formPace(change, dial);
+    assert.deepEqual(walked.reachedOn?.on, row.reachedOn?.on, name);
+    assert.deepEqual(
+      readReachLine({ goal, walked, asked: noAsk }),
+      lineOn(row),
+      name,
+    );
+  });
+});
+assert.equal(
+  rowPace(goalState({ targetCents: 900_000_000 }), 'want').reachedOn,
+  null,
+);
+const saved = rowPace(goalState({}), 'want');
+const askedOnly = () => saved;
+// A draft or a form with a blank field reads the asks; a change still being walked shows no date.
+assert.deepEqual(
+  readReachLine({ goal: goalOf({}), walked: null, asked: askedOnly }),
+  lineOn(saved),
+);
+assert.equal(
+  readReachLine({
+    goal: goalOf({}),
+    walked: null,
+    asked: () => ({ ...saved, reachedOn: null }),
+  }),
+  null,
+);
+assert.deepEqual(
+  readReachLine({ goal: goalOf({}), walked: undefined, asked: noAsk }),
+  { kind: 'reading' },
+);
+const rest = {
+  funding: { amount: { kind: 'rest' }, cadence: funding(0).cadence },
+};
+assert.deepEqual(
+  readReachLine({ goal: goalOf(rest), walked: undefined, asked: noAsk }),
+  { kind: 'rest' },
+);
+assert.equal(rowPace(goalState(rest), 'want').reachedOn, null);
+[{ funding: IDLE }, { state: 'paused' }].forEach((patch) =>
+  assert.equal(
+    readReachLine({ goal: goalOf(patch), walked: saved, asked: noAsk }),
+    null,
+  ),
+);
+assert.equal(
+  readReachLine({
+    goal: goalOf({}),
+    walked: rowPace(goalState({ targetCents: 0 }), 'want'),
+    asked: noAsk,
+  }),
+  null,
+);
+mock.timers.reset();
 
 console.log('runwayChangeKinds: ok');
