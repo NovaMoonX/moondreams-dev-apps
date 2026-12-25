@@ -21,13 +21,18 @@ const PACKAGE = 'dev.moondreams.waybi';
  * store link in the gate, once there is a public listing, replaces both.
  */
 export function storeFor(os: string, override: string | null): Store {
-  if (override) return { name: os === 'ios' ? 'the App Store' : 'Google Play', urls: [override] };
-  return os === 'ios'
-    ? { name: 'TestFlight', urls: ['itms-beta://', 'https://apps.apple.com/app/testflight/id899247664'] }
-    : {
-        name: 'Google Play',
-        urls: [`https://play.google.com/store/apps/details?id=${PACKAGE}`, `market://details?id=${PACKAGE}`],
-      };
+  const builtIn: Store =
+    os === 'ios'
+      ? { name: 'TestFlight', urls: ['itms-beta://', 'https://apps.apple.com/app/testflight/id899247664'] }
+      : {
+          name: 'Google Play',
+          urls: [`https://play.google.com/store/apps/details?id=${PACKAGE}`, `market://details?id=${PACKAGE}`],
+        };
+  // The release writes the same links it builds in (TestFlight until the App Store), so only a different one is news;
+  // the built-in links stay behind it in case the phone can't open it.
+  if (!override || builtIn.urls.includes(override)) return builtIn;
+  const name = override.startsWith('itms-beta:') ? 'TestFlight' : os === 'ios' ? 'the App Store' : 'Google Play';
+  return { name, urls: [override, ...builtIn.urls] };
 }
 
 /** Opens the first of the links the phone can open; throws the last refusal when none opens. */
