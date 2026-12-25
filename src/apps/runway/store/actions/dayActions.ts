@@ -31,7 +31,7 @@ import { isWithinCover } from '@apps/runway/engine/differences';
 import type { Draft } from '@apps/runway/engine/draft';
 import type { DayTickLists } from '@apps/runway/engine/moveDone';
 import { hashOverride } from '@apps/runway/engine/fingerprint';
-import { hasOwnChoices } from '@apps/runway/engine/moved';
+import { hasPickedChoices } from '@apps/runway/engine/moved';
 import { cancelDayEdit, editDay } from '@apps/runway/utils/dayEdits';
 import { openJson, sealJson } from '@apps/runway/security';
 import { markLedgerWrite } from '@apps/runway/store/actions/closingActions';
@@ -789,7 +789,7 @@ export async function carryDayOverrides(
         const theirs = await readChoices(target?.sealed, encryption);
         const isTargetFree =
           target === null ||
-          (target.status === 'draft' && !hasOwnChoices(theirs));
+          (target.status === 'draft' && !hasPickedChoices(theirs));
         if (!isTargetFree) return false;
         const sealed = await sealJson(
           await readChoices(from.sealed, encryption),

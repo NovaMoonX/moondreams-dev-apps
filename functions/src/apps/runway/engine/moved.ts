@@ -54,7 +54,7 @@ export function matchMovedDates(
   return result;
 }
 
-const hasPickedChoices = (override: DayOverrideSealed) =>
+export const hasPickedChoices = (override: DayOverrideSealed) =>
   override.pairings !== null ||
   Object.keys(override.holdResolutions).length > 0 ||
   Object.keys(override.payloads).length > 0 ||
@@ -85,7 +85,9 @@ export function planOverrideCarry(
   const afterKeys = new Set(after.map((day) => day.dayKey));
   const beforeKeys = new Set(before.map((day) => day.dayKey));
   const owned = new Set(
-    openDays.filter((day) => hasOwnChoices(day.override)).map((day) => day.id),
+    openDays
+      .filter((day) => hasPickedChoices(day.override))
+      .map((day) => day.id),
   );
   const lost = openDays.filter(
     (day) =>
