@@ -64,9 +64,15 @@ module.exports = {
       usesAppleSignIn: true,
       // Invite links open the app once the site serves /.well-known/apple-app-site-association for this app id.
       associatedDomains: ['applinks:apps.moondreams.dev'],
-      // App Check's App Attest needs this entitlement (and App Attest on the app id in Apple's developer portal),
-      // or release iPhones get no token once enforcement is on.
-      entitlements: { 'com.apple.developer.devicecheck.appattest-environment': 'production' },
+      entitlements: {
+        // App Check's App Attest needs this entitlement (and App Attest on the app id in Apple's developer portal),
+        // or release iPhones get no token once enforcement is on.
+        'com.apple.developer.devicecheck.appattest-environment': 'production',
+        // Push messages (#1606): Push Notifications is on for the app id (owner, Dec 22). Every EAS profile signs
+        // with an ad hoc or App Store profile, which both take production. A native change: it reaches iPhones only
+        // with the next iOS build (docs/waybi/push-setup.md).
+        'aps-environment': 'production',
+      },
     },
     android: {
       package: APP_ID,
