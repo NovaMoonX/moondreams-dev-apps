@@ -30,6 +30,17 @@ crash_log() {
   echo "::endgroup::"
 }
 maestro test smoke.yaml --format junit --output "../../$OUT/report.xml" --test-output-dir "../../$OUT" > "../../$OUT/maestro.log" 2>&1 || status=$?
+# The screen and the app's log at the moment the smoke flow stopped, before the flows below change both (on Dec 24 the
+# only screen printed was the map flow's, which read as Waybi leaving the keyboard check for the map).
+if [ "$status" -ne 0 ]; then
+  adb exec-out screencap -p > "../../$OUT/smoke-stopped.png" || true
+  echo "::group::Smoke: on screen when it stopped"
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 && adb exec-out cat /sdcard/ui.xml | grep -o 'text="[^"]*"\|content-desc="[^"]*"' | grep -v '=""' | head -60
+  echo "::endgroup::"
+  echo "::group::Smoke: the app's log when it stopped"
+  adb logcat -d | grep -E "ReactNativeJS|AndroidRuntime|ReactNative|DevLauncher|expo" | tail -n 120
+  echo "::endgroup::"
+fi
 # Delete account end to end, cold start included (#1660), on its own phone account and in its own run, after the smoke
 # flow so the shared test person is untouched.
 mkdir -p "../../$OUT/delete-account"
@@ -100,7 +111,8 @@ adb exec-out screencap -p > "$OUT/last-screen.png" || true
 if [ "$status" -ne 0 ]; then
   set +e
   # What was on screen and what the app said, in the job output, since a failed step names only the line it stopped at.
-  echo "::group::On screen when it stopped"
+  # After every flow below the smoke flow: not the screen any one of them stopped on.
+  echo "::group::On screen after the last flow"
   adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 && adb exec-out cat /sdcard/ui.xml | grep -o 'text="[^"]*"\|content-desc="[^"]*"' | grep -v '=""' | head -60
   echo "::endgroup::"
   echo "::group::The app's log"
