@@ -176,8 +176,13 @@
       },
       "historyShared": {
         "$uid": {
-          ".read": "auth != null && (auth.uid === $uid || (root.child('waybi/access/' + $uid + '/' + auth.uid + '/history/via').isString() && root.child('waybi/circles/' + root.child('waybi/access/' + $uid + '/' + auth.uid + '/history/via').val() + '/members/' + auth.uid).exists() && root.child('waybi/circles/' + root.child('waybi/access/' + $uid + '/' + auth.uid + '/history/via').val() + '/members/' + $uid + '/level').isString() && root.child('waybi/circles/' + root.child('waybi/access/' + $uid + '/' + auth.uid + '/history/via').val() + '/members/' + $uid + '/level').val() !== 'nothing' && (!root.child('waybi/circles/' + root.child('waybi/access/' + $uid + '/' + auth.uid + '/history/via').val() + '/members/' + $uid + '/breakUntil').exists() || root.child('waybi/circles/' + root.child('waybi/access/' + $uid + '/' + auth.uid + '/history/via').val() + '/members/' + $uid + '/breakUntil').val() <= now) && !root.child('waybi/historyOff/' + $uid + '/people/' + auth.uid).exists() && !root.child('waybi/historyOff/' + $uid + '/circles/' + root.child('waybi/access/' + $uid + '/' + auth.uid + '/history/via').val()).exists()))",
-          ".write": false
+          ".read": "auth != null && auth.uid === $uid",
+          ".write": false,
+          "days": {
+            "$day": {
+              ".read": "auth != null && auth.uid !== $uid && root.child('waybi/access/' + $uid + '/' + auth.uid + '/history/via').isString() && root.child('waybi/circles/' + root.child('waybi/access/' + $uid + '/' + auth.uid + '/history/via').val() + '/members/' + auth.uid).exists() && root.child('waybi/circles/' + root.child('waybi/access/' + $uid + '/' + auth.uid + '/history/via').val() + '/members/' + $uid + '/level').isString() && root.child('waybi/circles/' + root.child('waybi/access/' + $uid + '/' + auth.uid + '/history/via').val() + '/members/' + $uid + '/level').val() !== 'nothing' && root.child('waybi/circles/' + root.child('waybi/access/' + $uid + '/' + auth.uid + '/history/via').val() + '/members/' + $uid + '/level').val() !== 'places' && (!root.child('waybi/circles/' + root.child('waybi/access/' + $uid + '/' + auth.uid + '/history/via').val() + '/members/' + $uid + '/breakUntil').exists() || root.child('waybi/circles/' + root.child('waybi/access/' + $uid + '/' + auth.uid + '/history/via').val() + '/members/' + $uid + '/breakUntil').val() <= now) && !root.child('waybi/historyOff/' + $uid + '/people/' + auth.uid).exists() && root.child('waybi/historyStart/' + $uid).child('day').isString() && $day >= root.child('waybi/historyStart/' + $uid).child('day').val() && (!root.child('waybi/historyOff/' + $uid + '/circles/' + root.child('waybi/access/' + $uid + '/' + auth.uid + '/history/via').val()).exists() || (root.child('waybi/historyYes/' + $uid + '/' + auth.uid).child('day').isString() && $day >= root.child('waybi/historyYes/' + $uid + '/' + auth.uid).child('day').val()))"
+            }
+          }
         }
       },
       "historyOff": {
@@ -492,10 +497,43 @@
         }
       },
       "deletions": {
-        ".indexOn": ["deleteAt"],
+        ".indexOn": [
+          "deleteAt"
+        ],
         "$uid": {
           ".read": "auth != null && auth.uid === $uid",
           ".write": false
+        }
+      },
+      "historyAsks": {
+        "$owner": {
+          ".read": "auth != null && auth.uid === $owner",
+          "$asker": {
+            ".read": "auth != null && (auth.uid === $owner || auth.uid === $asker)"
+          }
+        }
+      },
+      "historyYes": {
+        "$owner": {
+          ".read": "auth != null && auth.uid === $owner",
+          "$viewer": {
+            ".read": "auth != null && (auth.uid === $owner || auth.uid === $viewer)",
+            ".write": "auth != null && auth.uid === $owner && $viewer !== $owner && $viewer.matches(/^[A-Za-z0-9_-]{1,128}$/)",
+            ".validate": "newData.hasChildren(['day', 'at']) && newData.child('day').isString() && newData.child('day').val().matches(/^\\d{4}-\\d{2}-\\d{2}$/) && newData.child('at').isNumber() && newData.child('at').val() <= now",
+            "$other": {
+              ".validate": "$other === 'day' || $other === 'at'"
+            }
+          }
+        }
+      },
+      "historyStart": {
+        "$uid": {
+          ".read": "auth != null && auth.uid === $uid",
+          ".write": "auth != null && auth.uid === $uid && (!data.exists() || !newData.exists())",
+          ".validate": "newData.hasChildren(['day', 'at']) && newData.child('day').isString() && newData.child('day').val().matches(/^\\d{4}-\\d{2}-\\d{2}$/) && newData.child('at').isNumber() && newData.child('at').val() <= now",
+          "$other": {
+            ".validate": "$other === 'day' || $other === 'at'"
+          }
         }
       }
     }

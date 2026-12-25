@@ -7,6 +7,7 @@ import {
   dayBounds,
   dayKey,
   reshareAfterBreak,
+  reshareFromStart,
   toKept,
   updateHistory,
   zoneOrDefault,
@@ -47,6 +48,8 @@ function memory(zone: string | null, unmeasured = false) {
   const shared = new Map<string, StoredDay>();
   let breaks: BreakInterval[] = [];
   let cursor: number | null = null;
+  // Said yes to sharing their day long ago, so the checks below share every day; the yes check sets its own.
+  let shareStart: string | null = '2000-01-01';
   let clock: ClockMark[] = [];
   const reads: Array<[number, number]> = [];
   const store: HistoryStore = {
@@ -101,6 +104,7 @@ function memory(zone: string | null, unmeasured = false) {
     removeSharedDay: async (_u, key) => {
       shared.delete(key);
     },
+    readShareStart: async () => shareStart,
   };
   return {
     store,
@@ -112,6 +116,9 @@ function memory(zone: string | null, unmeasured = false) {
     },
     set breaks(next: BreakInterval[]) {
       breaks = next;
+    },
+    set shareStart(next: string | null) {
+      shareStart = next;
     },
     reads,
     get clock() {
@@ -652,5 +659,30 @@ await check('a rough first spot after a gap is no stop of its own', () => {
     [1, 3, 4],
   );
 });
+
+await check(
+  'nothing is shared before the person says yes, and days before the yes stay private',
+  async () => {
+    const db = memory(NY);
+    db.shareStart = null;
+    const start = Date.parse('2026-12-20T14:00:00Z');
+    for (let i = 0; i < 6; i += 1) db.points.set(start + i * DAY, { ...HOME });
+    db.points.set(start + 6 * DAY - HOUR, { ...WORK });
+    const now = start + 6 * DAY;
+    await updateHistory(db.store, 'kai', now);
+    assert.ok(db.days.size >= 6);
+    assert.equal(db.shared.size, 0);
+    // Kai says yes on Dec 24: from that day on is shared, nothing before.
+    db.shareStart = '2026-12-24';
+    const sharedDays = await reshareFromStart(db.store, 'kai', now);
+    assert.ok(sharedDays.length > 0);
+    assert.ok([...db.shared.keys()].every((key) => key >= '2026-12-24'));
+    assert.ok(db.shared.has('2026-12-24'));
+    // Taking the yes back removes the whole shared copy.
+    db.shareStart = null;
+    await reshareFromStart(db.store, 'kai', now);
+    assert.equal(db.shared.size, 0);
+  },
+);
 
 console.log(`waybi history checks passed (${passed})`);

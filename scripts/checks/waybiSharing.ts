@@ -123,6 +123,9 @@ const circle = (members: Record<string, MemberRecord>) => ({
   members,
 });
 
+/** A yes to sharing one's day, as `waybi/historyStart` keeps it. */
+const STARTED = { day: '2026-12-01', at: 0 };
+
 const seed = (circles: Record<string, Record<string, MemberRecord>>) => {
   const userCircles: Record<string, Record<string, true>> = {};
   Object.entries(circles).forEach(([cid, members]) =>
@@ -136,6 +139,11 @@ const seed = (circles: Record<string, Record<string, MemberRecord>>) => {
         Object.entries(circles).map(([cid, members]) => [cid, circle(members)]),
       ),
       userCircles,
+      // Everyone here has said yes to sharing their day (owner, Dec 25: off until they do); the checks below that
+      // need someone who hasn't remove theirs.
+      historyStart: Object.fromEntries(
+        Object.keys(userCircles).map((uid) => [uid, STARTED]),
+      ),
     },
   };
 };
@@ -189,7 +197,6 @@ await check('Go Live points apart from Live, on any level but Nothing', () => {
   assert.deepEqual(grant(member('places', null, now + 5_000)), {
     goLive: { via: 'c1', from: 0 },
     places: { via: 'c1', from: 0 },
-    history: { via: 'c1', from: 0 },
   });
   assert.equal(grant(member('nothing', null, now + 5_000)), null);
   assert.equal(grant(member('live', null, now - 1))?.goLive, undefined);
@@ -243,12 +250,17 @@ await check('A Go Live record is read with its end time', () => {
   );
 });
 
-await check('Places only grants places and no spot', () => {
-  assert.deepEqual(bestCircleGrant([{ cid: 'c1', owner: member('places') }]), {
-    places: { via: 'c1', from: 0 },
-    history: { via: 'c1', from: 0 },
-  });
-});
+await check(
+  'Places only grants places, no spot and no day (Arrive & leave sees no whole day)',
+  () => {
+    assert.deepEqual(
+      bestCircleGrant([{ cid: 'c1', owner: member('places') }]),
+      {
+        places: { via: 'c1', from: 0 },
+      },
+    );
+  },
+);
 
 await check('Nothing, or no shared circle, grants nothing', () => {
   assert.equal(
@@ -287,7 +299,7 @@ await check('Spot and places can come from different circles', () => {
     {
       spot: { via: 'a', from: 5_000 },
       places: { via: 'b', from: 0 },
-      history: { via: 'b', from: 0 },
+      history: { via: 'a', from: 5_000 },
     },
   );
 });
@@ -349,7 +361,6 @@ await check("A level change moves only the owner's side", async () => {
   await syncMember(db.store, 'c1', 'o');
   assert.deepEqual(db.get('waybi/access/o/v'), {
     places: { via: 'c1', from: 0 },
-    history: { via: 'c1', from: 0 },
   });
   assert.equal(
     (db.get('waybi/access/v/o') as { spot: unknown }).spot !== undefined,
@@ -404,24 +415,29 @@ await check(
     await syncMember(db.store, 'a', 'o');
     assert.deepEqual(db.get('waybi/access/o/v'), {
       places: { via: 'b', from: 0 },
-      history: { via: 'b', from: 0 },
     });
   },
 );
 
-await check("Leaving takes the person's photo out of that circle, and keeps the others'", async () => {
-  const db = memoryStore(
-    seed({ c1: { o: member('live'), v: member('live') }, c2: { v: member('live') } }),
-  );
-  db.set('waybi/circlePhotos/c1/v', { jpeg: '/9j/v', updatedAt: 1 });
-  db.set('waybi/circlePhotos/c1/o', { jpeg: '/9j/o', updatedAt: 1 });
-  db.set('waybi/circlePhotos/c2/v', { jpeg: '/9j/v', updatedAt: 1 });
-  db.set('waybi/circles/c1/members/v', null);
-  await syncMember(db.store, 'c1', 'v');
-  assert.equal(db.get('waybi/circlePhotos/c1/v'), null);
-  assert.notEqual(db.get('waybi/circlePhotos/c1/o'), null);
-  assert.notEqual(db.get('waybi/circlePhotos/c2/v'), null);
-});
+await check(
+  "Leaving takes the person's photo out of that circle, and keeps the others'",
+  async () => {
+    const db = memoryStore(
+      seed({
+        c1: { o: member('live'), v: member('live') },
+        c2: { v: member('live') },
+      }),
+    );
+    db.set('waybi/circlePhotos/c1/v', { jpeg: '/9j/v', updatedAt: 1 });
+    db.set('waybi/circlePhotos/c1/o', { jpeg: '/9j/o', updatedAt: 1 });
+    db.set('waybi/circlePhotos/c2/v', { jpeg: '/9j/v', updatedAt: 1 });
+    db.set('waybi/circles/c1/members/v', null);
+    await syncMember(db.store, 'c1', 'v');
+    assert.equal(db.get('waybi/circlePhotos/c1/v'), null);
+    assert.notEqual(db.get('waybi/circlePhotos/c1/o'), null);
+    assert.notEqual(db.get('waybi/circlePhotos/c2/v'), null);
+  },
+);
 
 await check('A removed circle takes its photos with it', async () => {
   const db = memoryStore(seed({ c1: { o: member('live') } }));
@@ -731,30 +747,47 @@ await check(
 
 // Day history (owner, Dec 22): every circle but Nothing, never one the owner turned it off for, none for a viewer the
 // owner turned it off for. Breaks are the read rule's and the cut copy's, as for places.
-await check('Day history comes from any level but Nothing', () => {
-  const grant = bestCircleGrant([
-    { cid: 'a', owner: member('nothing') },
-    { cid: 'b', owner: member('places', 5_000) },
-  ]);
-  assert.deepEqual(grant?.history, { via: 'b', from: 5_000 });
-  assert.equal(bestCircleGrant([{ cid: 'a', owner: member('nothing') }]), null);
-});
+await check(
+  'Day history comes from Live or Every 5-15 min, never Nothing or Arrive & leave',
+  () => {
+    const grant = bestCircleGrant([
+      { cid: 'a', owner: member('nothing') },
+      { cid: 'b', owner: member('places', 5_000) },
+      { cid: 'c', owner: member('live', 5_000) },
+    ]);
+    assert.deepEqual(grant?.history, { via: 'c', from: 5_000 });
+    assert.equal(
+      bestCircleGrant([{ cid: 'b', owner: member('places') }])?.history,
+      undefined,
+    );
+    assert.equal(
+      bestCircleGrant([{ cid: 'a', owner: member('nothing') }]),
+      null,
+    );
+  },
+);
 
 await check('Day history skips a circle it is turned off for', () => {
   const shared = [
     { cid: 'a', owner: member('live') },
-    { cid: 'b', owner: member('places') },
+    { cid: 'b', owner: member('stream') },
   ];
-  const off = readHistoryOff({ circles: { a: true } }, 'v');
+  const off = readHistoryOff({ circles: { a: true }, start: STARTED }, 'v');
   const grant = bestCircleGrant(shared, 0, off);
   assert.deepEqual(grant?.history, { via: 'b', from: 0 });
   assert.deepEqual(grant?.places, { via: 'a', from: 0 });
-  const both = readHistoryOff({ circles: { a: true, b: true } }, 'v');
+  const both = readHistoryOff(
+    { circles: { a: true, b: true }, start: STARTED },
+    'v',
+  );
   assert.equal(bestCircleGrant(shared, 0, both)?.history, undefined);
 });
 
 await check('Day history turned off for the viewer grants none', () => {
-  const off = readHistoryOff({ people: { v: true, w: false } }, 'v');
+  const off = readHistoryOff(
+    { people: { v: true, w: false }, start: STARTED },
+    'v',
+  );
   const grant = bestCircleGrant([{ cid: 'a', owner: member('live') }], 0, off);
   assert.equal(grant?.history, undefined);
   assert.deepEqual(grant?.spot, { via: 'a', from: 0 });
@@ -765,6 +798,8 @@ await check('Stored switches are read defensively', () => {
   assert.deepEqual(readHistoryOff(null, 'v'), {
     viewer: false,
     circles: new Set(),
+    started: false,
+    yes: false,
   });
   const odd = readHistoryOff(
     { people: 'v', circles: { a: 'yes', b: true } },
@@ -774,10 +809,90 @@ await check('Stored switches are read defensively', () => {
   assert.deepEqual([...odd.circles], ['b']);
 });
 
+await check(
+  'Day history is shared with nobody until the owner says yes to it',
+  () => {
+    const shared = [{ cid: 'a', owner: member('live') }];
+    const never = readHistoryOff({}, 'v');
+    assert.equal(never.started, false);
+    const grant = bestCircleGrant(shared, 0, never);
+    assert.equal(grant?.history, undefined);
+    assert.deepEqual(grant?.spot, { via: 'a', from: 0 });
+    // A malformed yes is no yes.
+    assert.equal(
+      readHistoryOff({ start: { day: 'today', at: 0 } }, 'v').started,
+      false,
+    );
+  },
+);
+
+await check(
+  "A yes to one person's ask reaches them through a circle the day is off for",
+  () => {
+    // Kai shares their day with Family (a) and said yes to Maya, who is only in Book club (b).
+    const shared = [{ cid: 'b', owner: member('live') }];
+    const choices = {
+      circles: { b: true },
+      start: STARTED,
+      yes: { maya: { day: '2026-12-25', at: 5 } },
+    };
+    assert.deepEqual(
+      bestCircleGrant(shared, 0, readHistoryOff(choices, 'maya'))?.history,
+      { via: 'b', from: 0 },
+    );
+    // The rest of Book club gets nothing.
+    assert.equal(
+      bestCircleGrant(shared, 0, readHistoryOff(choices, 'sam'))?.history,
+      undefined,
+    );
+    // Turning day history off for Maya herself still ends it, and so does Nothing.
+    const offForMaya = { ...choices, people: { maya: true } };
+    assert.equal(
+      bestCircleGrant(shared, 0, readHistoryOff(offForMaya, 'maya'))?.history,
+      undefined,
+    );
+    assert.equal(
+      bestCircleGrant(
+        [{ cid: 'b', owner: member('places') }],
+        0,
+        readHistoryOff(choices, 'maya'),
+      )?.history,
+      undefined,
+    );
+    assert.equal(
+      bestCircleGrant(
+        [{ cid: 'b', owner: member('nothing') }],
+        0,
+        readHistoryOff(choices, 'maya'),
+      )?.history,
+      undefined,
+    );
+  },
+);
+
+await check('A yes written for one person moves only their grant', async () => {
+  const tree = seed({
+    b: { o: member('live'), maya: member('live'), sam: member('live') },
+  });
+  const waybi = tree.waybi as Record<string, unknown>;
+  waybi.historyOff = { o: { circles: { b: true } } };
+  waybi.historyYes = { o: { maya: { day: '2026-12-25', at: 5 } } };
+  const db = memoryStore(tree);
+  await syncHistoryOff(db.store, 'o');
+  assert.deepEqual(
+    (db.get('waybi/access/o/maya') as { history: unknown }).history,
+    { via: 'b', from: 0 },
+  );
+  assert.equal(
+    (db.get('waybi/access/o/sam') as { history?: unknown }).history,
+    undefined,
+  );
+});
+
 await check('A join honours the switches the owner already set', async () => {
   const tree = seed({
     a: { o: member('live'), v: member('live') },
-    b: { o: member('places'), v: member('live') },
+    b: { o: member('live'), v: member('live') },
   });
   (tree.waybi as Record<string, unknown>).historyOff = {
     o: { circles: { a: true } },
@@ -801,7 +916,7 @@ await check(
     const db = memoryStore(
       seed({
         a: { o: member('live'), v: member('live'), w: member('live') },
-        b: { o: member('places'), v: member('live') },
+        b: { o: member('live'), v: member('live') },
       }),
     );
     await syncMember(db.store, 'a', 'o');

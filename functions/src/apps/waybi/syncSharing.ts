@@ -120,3 +120,29 @@ export const syncWaybiDirectShare = onValueWritten(
     );
   },
 );
+
+/** The same, after the owner first says yes to sharing their day, or takes it back (`waybi/historyStart/{uid}`). */
+export const syncWaybiHistoryStart = onValueWritten(
+  { ...TRIGGER_OPTIONS, ref: '/waybi/historyStart/{uid}' },
+  async (event) => {
+    const written = await syncHistoryOff(
+      rtdbStore(event.data.after.ref.root),
+      event.params.uid,
+      sharingLog,
+    );
+    if (written > 0) logger.info('waybi.sharing.grantsWritten', { written });
+  },
+);
+
+/** The same, after the owner says yes to one person's ask, or ends it (`waybi/historyYes/{uid}/{viewer}`). */
+export const syncWaybiHistoryYes = onValueWritten(
+  { ...TRIGGER_OPTIONS, ref: '/waybi/historyYes/{uid}/{viewer}' },
+  async (event) => {
+    const written = await syncHistoryOff(
+      rtdbStore(event.data.after.ref.root),
+      event.params.uid,
+      sharingLog,
+    );
+    if (written > 0) logger.info('waybi.sharing.grantsWritten', { written });
+  },
+);

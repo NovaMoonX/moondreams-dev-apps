@@ -92,6 +92,11 @@ export type HistoryStore = {
   writeSharedDay(uid: string, key: string, day: StoredDay): Promise<void>;
   sharedDayKeysBefore(uid: string, beforeKey: string): Promise<string[]>;
   removeSharedDay(uid: string, key: string): Promise<void>;
+  /**
+   * The day the person first said yes to sharing their day (`waybi/historyStart/{uid}`), or null while they haven't.
+   * Nothing is shared before it, so days before the yes stay private (owner, Dec 25).
+   */
+  readShareStart(uid: string): Promise<string | null>;
 };
 
 /** A zone the runtime knows, or UTC: a bad or missing zone never stops the day from being worked out. */
@@ -292,7 +297,8 @@ const sameBreaks = (a: BreakInterval[], b: BreakInterval[]) => {
 };
 
 /**
- * Writes the copy others read of each of `keys` from the owner's kept day, cut at every break; reads the breaks again
+ * Writes the copy others read of each of `keys` from the owner's kept day, cut at every break, leaving out every day
+ * before the owner first said yes to sharing (none at all until they do); reads the breaks again
  * after writing and cuts once more when one moved meanwhile, so a break written mid-run is never left out.
  */
 export async function shareDays(
@@ -301,9 +307,13 @@ export async function shareDays(
   keys: string[],
   nowMs: number,
 ): Promise<void> {
+  const start = await store.readShareStart(uid);
+  if (start === null) return;
+  const shared = keys.filter((key) => key >= start);
+  if (shared.length === 0) return;
   let breaks = await store.readBreaks(uid);
   for (let round = 0; round < 3; round += 1) {
-    for (const key of keys) {
+    for (const key of shared) {
       const day = await store.readStoredDay(uid, key);
       if (day === null) continue;
       await store.writeSharedDay(uid, key, {
@@ -345,6 +355,31 @@ export async function reshareAfterBreak(
   }
   await shareDays(store, uid, keys, nowMs);
   return keys;
+}
+
+/**
+ * After the owner first says yes to sharing their day, or takes it back (`waybi/historyStart/{uid}` written): shares
+ * every kept day from that day on, or removes the whole shared copy once there is no yes. Returns the days shared.
+ */
+export async function reshareFromStart(
+  store: HistoryStore,
+  uid: string,
+  nowMs: number,
+): Promise<string[]> {
+  const start = await store.readShareStart(uid);
+  if (start === null) {
+    const shared = await store.sharedDayKeysBefore(uid, '9999-12-31');
+    await Promise.all(shared.map((key) => store.removeSharedDay(uid, key)));
+    return [];
+  }
+  const kept = (await store.dayKeysBefore(uid, '9999-12-31')).filter(
+    (key) => key >= start,
+  );
+  // Days the owner had before saying yes were never shared; one written by a run racing the yes goes too.
+  const early = await store.sharedDayKeysBefore(uid, start);
+  await Promise.all(early.map((key) => store.removeSharedDay(uid, key)));
+  await shareDays(store, uid, kept, nowMs);
+  return kept;
 }
 
 export type HistoryRun = { days: string[]; removed: string[] };
