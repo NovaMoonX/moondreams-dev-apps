@@ -6,6 +6,9 @@
 //    screen places its own content at the edge.
 // 3. No app file pins anything to the bottom edge itself (`position: 'absolute'` with `bottom: 0`) outside
 //    packages/native-ui, whose StickyFooter and Sheet add the inset.
+// 4. Nothing behind the keyboard: a file that calls `useBringToTop` and also draws the `Screen` passes the hook's
+//    `link` to that Screen. A hook above its Screen can't read the Screen's context, and with an empty default the
+//    field never moves, without any error (#1843: Add a place and Places, six phone check runs).
 // Run by `npm run bars:check` and the Mobile checks workflow. docs/conventions/foldables.md has the rules behind it.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -54,8 +57,23 @@ walk(path.join(ROOT, 'src')).forEach((file) => {
     problems.push(`${path.relative(ROOT, file)}: something is pinned to the bottom edge without the system's inset.`);
 });
 
+// 4. A screen that brings a field to the top is really connected to its Screen.
+let lifting = 0;
+walk(path.join(ROOT, 'src')).forEach((file) => {
+  const source = fs.readFileSync(file, 'utf8');
+  const hooks = source.match(/=\s*useBringToTop\(\)/g) ?? [];
+  if (hooks.length === 0) return;
+  lifting += 1;
+  const screens = source.match(/<(Screen|AskScreen)\b[^>]*>/g) ?? [];
+  if (screens.length > 0 && !screens.some((tag) => /\blink=\{/.test(tag)))
+    problems.push(
+      `${path.relative(ROOT, file)}: calls useBringToTop and draws its Screen, so pass the hook's link to the Screen (<Screen link={…}>); otherwise the field never moves.`,
+    );
+});
+assert.ok(lifting >= 3, 'useBringToTop is used on Add a place, Places and the phone steps');
+
 if (problems.length > 0) {
   problems.forEach((line) => console.error(`::error::${line}`));
   process.exit(1);
 }
-console.log(`System bars OK: the tab bar fits at every text size, ${screens} screens draw through Screen, nothing pinned under the bars.`);
+console.log(`System bars OK: the tab bar fits at every text size, ${screens} screens draw through Screen, nothing pinned under the bars, ${lifting} screens that bring a field above the keyboard are connected.`);
