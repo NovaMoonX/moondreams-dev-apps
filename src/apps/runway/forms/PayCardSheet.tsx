@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
-import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 
 import AmountHero from '@/components/AmountHero';
 import FoldedDateField from '@/components/FoldedDateField';
@@ -16,7 +15,7 @@ import ValuesEyeButton from '@/components/ValuesEyeButton';
 import { useAuth } from '@/hooks/useAuth';
 import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useFormDraft, useKeepFormDraft } from '@/hooks/useFormDraft';
-import { store, useAppSelector } from '@/store';
+import { useAppSelector } from '@/store';
 import { fromDateInputValue, toDateInputValue } from '@/utils/dateInputUtils';
 import { getErrorMessage } from '@/utils/errorUtils';
 import {
@@ -24,6 +23,10 @@ import {
   formatCents,
   parseMoneyToCents,
 } from '@/utils/moneyUtils';
+import {
+  isOfflineFailure,
+  useRecordCardPayment,
+} from '@apps/runway/hooks/useRecordCardPayment';
 import NeedsALookRow from '@apps/runway/components/NeedsALookRow';
 import {
   CARD_WORDS,
@@ -36,11 +39,6 @@ import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { MaskedText } from '@apps/runway/components/MaskedText';
 import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
-import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
-import {
-  payCard,
-  undoCardPayment,
-} from '@apps/runway/store/actions/cardActions';
 import { selectBalances } from '@apps/runway/store/selectors/billCoverSelectors';
 import { getMinimumDue } from '@apps/runway/engine/cards';
 import { selectCardsWithBankDue } from '@apps/runway/store/selectors/cardStatementSelectors';
@@ -57,13 +55,10 @@ import {
 } from '@apps/runway/store/selectors/historySelectors';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import {
-  describeCardPaid,
-  describeCardTakenBack,
   getCardDueNow,
   getCardName,
   getMinimumDueOn,
 } from '@apps/runway/utils/cardText';
-import { UNDO_WINDOW_MS } from '@/lib/undo';
 import { getLinkedStatement } from '@apps/runway/engine/moveTick';
 
 interface PayCardSheetProps {
@@ -72,10 +67,6 @@ interface PayCardSheetProps {
   /** Where Cancel goes, when that is not where a save goes. */
   onCancel?: () => void;
 }
-
-const isOfflineFailure = (error: unknown) =>
-  !navigator.onLine ||
-  /offline|unavailable/i.test(error instanceof Error ? error.message : '');
 
 interface PayCardDraft {
   amount: string;
@@ -93,8 +84,8 @@ const parsePayCardDraft = (stored: unknown) =>
 /** Pays a card off: the amount it waits for, the day, and an Undo on the toast that follows. Needs a connection. */
 function PayCardSheet({ card, onClose, onCancel }: PayCardSheetProps) {
   const { user } = useAuth();
-  const { addToast } = useToast();
   const mask = useMaskedText();
+  const recordPayment = useRecordCardPayment();
   const { isHidden } = useValuesHidden();
   const isMounted = useRef(true);
   const today = todayAsUtcDate();
@@ -232,39 +223,6 @@ function PayCardSheet({ card, onClose, onCancel }: PayCardSheetProps) {
     isBusy: isSaving,
   });
 
-  const undo = async (paid: {
-    moveId: string;
-    date: number;
-    amountCents: number;
-    covers: CardPaymentCovers;
-  }) => {
-    if (!user) return;
-    try {
-      const encryption = await getRunwayEncryption(user.uid);
-      await undoCardPayment(user.uid, encryption, {
-        ...paid,
-        cardId: card.id,
-        summary: describeCardTakenBack(name, paid.amountCents, paid.date),
-      });
-      addToast({ title: CARD_WORDS.undone(name), type: 'success' });
-    } catch (undoError) {
-      addToast({
-        title: CARD_WORDS.undoFailed,
-        description: isOfflineFailure(undoError)
-          ? CARD_WORDS.offline
-          : getErrorMessage(undoError, CARD_WORDS.failed),
-        type: 'error',
-      });
-    }
-  };
-
-  const getPaidToast = (kind: CardPaymentCovers, amount: string) => {
-    if (kind === 'minimum') return CARD_WORDS.paidMinimumToast(name);
-    return kind === 'full'
-      ? CARD_WORDS.paidFullToast(name)
-      : CARD_WORDS.paidToast(amount, name);
-  };
-
   const handlePay = async () => {
     if (!user || paidCents === null || paidOn === null) return;
     if (!navigator.onLine) {
@@ -274,38 +232,12 @@ function PayCardSheet({ card, onClose, onCancel }: PayCardSheetProps) {
     setError(null);
     setIsSaving(true);
     try {
-      const encryption = await getRunwayEncryption(user.uid);
-      const count = store
-        .getState()
-        .runway.moves.filter(
-          (move) =>
-            move.kind === 'cardPayment' &&
-            !move.reversesMoveId &&
-            move.refId === card.id &&
-            move.date === paidOn,
-        ).length;
-      const moveId = await payCard(user.uid, encryption, {
+      await recordPayment({
         cardId: card.id,
+        name,
         amountCents: paidCents,
         date: paidOn,
-        count,
         covers,
-        summary: describeCardPaid(covers, name, paidCents, paidOn),
-      });
-      addToast({
-        title: mask(getPaidToast(covers, formatCents(paidCents))),
-        type: 'success',
-        duration: UNDO_WINDOW_MS,
-        action: {
-          label: CARD_WORDS.undo,
-          onClick: () =>
-            void undo({
-              moveId,
-              date: paidOn,
-              amountCents: paidCents,
-              covers,
-            }),
-        },
       });
       onClose();
     } catch (payError) {

@@ -262,6 +262,13 @@ export function useHomeCards() {
       dayKey: homeMoves.dayKey,
       on: paidDay.on,
       count: homeMoves.moves.length,
+      // A move with no account named on either end asks where it goes first.
+      lineId:
+        homeMoves.moves.length === 1 &&
+        first.fromAccountId !== null &&
+        first.toAccountId !== null
+          ? first.lineId
+          : null,
       cents: homeMoves.moves.reduce((sum, move) => sum + move.cents, 0),
       names: first.parts.map((part) => part.name),
       toName:

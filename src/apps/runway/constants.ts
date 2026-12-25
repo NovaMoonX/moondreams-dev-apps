@@ -2398,6 +2398,9 @@ export const MONEY_CARD_WORDS = {
 } as const;
 
 export const HOME_CARD_WORDS = {
+  done: 'Done',
+  paid: 'Paid',
+  moveDone: 'Move marked done',
   payday: 'Payday',
   paydayTodayTitle: (amount: string | null, from: string | null) => {
     const source = from === null ? '' : ` from ${from}`;
@@ -2947,6 +2950,13 @@ export const MAX_RECEIPTS_PER_PURCHASE = 10;
 export const RECEIPT_MAX_DIMENSION = 2400;
 
 export const SPEND_WORDS = {
+  savedTitle: 'Saved',
+  savedWorking: 'Working out what’s left…',
+  savedLeft: (name: string, amount: string) => `${name} has ${amount} left.`,
+  savedOver: (name: string, amount: string) => `${name} is ${amount} over.`,
+  savedFree: (amount: string) => `Free to Spend is ${amount}.`,
+  savedDone: 'Done',
+  addAnother: 'Add another',
   title: 'Purchases',
   since: (day: string) => `Since ${day}`,
   span: (from: string, to: string) => `${from} to ${to}`,

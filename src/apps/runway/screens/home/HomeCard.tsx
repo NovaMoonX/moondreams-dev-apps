@@ -25,17 +25,29 @@ const TONES: Record<HomeCardData['tone'], { card: string; icon: string }> = {
   },
 };
 
+const ACT_WORDS = {
+  moveDone: HOME_CARD_WORDS.done,
+  cardPaid: HOME_CARD_WORDS.paid,
+};
+
 const hasFigure = (text: string) => text.includes('$');
 
 interface HomeCardProps {
   card: HomeCardData;
   isBusy?: boolean;
   onOpen: () => void;
+  onAct?: () => void;
   /** Only a card that asks for nothing can be put away. */
   onClose: (() => void) | null;
 }
 
-function HomeCard({ card, isBusy = false, onOpen, onClose }: HomeCardProps) {
+function HomeCard({
+  card,
+  isBusy = false,
+  onOpen,
+  onAct,
+  onClose,
+}: HomeCardProps) {
   const Icon = HOME_CARD_ICONS[card.icon];
   const look = TONES[card.tone];
   const text = (value: string) =>
@@ -47,10 +59,16 @@ function HomeCard({ card, isBusy = false, onOpen, onClose }: HomeCardProps) {
         type='button'
         variant='tertiary'
         data-home-card={card.id}
-        className='text-foreground! hover:bg-muted/60 h-full w-full min-w-0 items-center justify-start gap-3 rounded-2xl px-3! py-2 text-left font-normal whitespace-normal'
+        className={join(
+          'text-foreground! hover:bg-muted/60 h-full min-w-0 flex-1 items-center justify-start gap-3 rounded-2xl px-3! py-2 text-left font-normal whitespace-normal',
+          card.act && 'pr-2!',
+        )}
         onClick={onOpen}
       >
-        <WorkingRing isWorking={isBusy} className='rounded-xl'>
+        <WorkingRing
+          isWorking={isBusy}
+          className={join('rounded-xl', card.act && 'max-[359px]:hidden')}
+        >
           <span
             className={join(
               'grid size-11 shrink-0 place-items-center rounded-xl',
@@ -88,11 +106,23 @@ function HomeCard({ card, isBusy = false, onOpen, onClose }: HomeCardProps) {
             </span>
           )}
         </span>
-        <ChevronRight
-          className='text-muted-foreground size-4 shrink-0'
-          aria-hidden='true'
-        />
+        {!card.act && (
+          <ChevronRight
+            className='text-muted-foreground size-4 shrink-0'
+            aria-hidden='true'
+          />
+        )}
       </Button>
+      {card.act && (
+        <Button
+          type='button'
+          className='mr-3 h-10 shrink-0 self-center px-3'
+          aria-label={`${ACT_WORDS[card.act.kind]}: ${card.eyebrow}, ${card.title}`}
+          onClick={onAct}
+        >
+          {ACT_WORDS[card.act.kind]}
+        </Button>
+      )}
       {onClose && (
         <Button
           type='button'

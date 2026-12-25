@@ -1,0 +1,100 @@
+import { Plus } from 'lucide-react';
+
+import { Button } from '@moondreamsdev/dreamer-ui/components';
+
+import ModalFooterActions from '@/components/ModalFooterActions';
+import { useAppSelector } from '@/store';
+import { formatCents } from '@/utils/moneyUtils';
+import ItemBadge from '@apps/runway/components/ItemBadge';
+import { MaskedText } from '@apps/runway/components/MaskedText';
+import { SPEND_WORDS } from '@apps/runway/constants';
+import {
+  selectBalances,
+  selectSpokenFree,
+} from '@apps/runway/store/selectors/billCoverSelectors';
+import {
+  selectItemLooks,
+  selectSpendPurchases,
+} from '@apps/runway/store/selectors/runwaySelectors';
+import type { PurchaseLine } from '@apps/runway/types';
+import { describeEnvelopeFigure } from '@apps/runway/utils/purchaseText';
+
+interface PurchaseSavedViewProps {
+  purchaseId: string;
+  lines: readonly PurchaseLine[];
+  onAnother: () => void;
+  onDone: () => void;
+}
+
+/** What a just-added purchase left behind, and the way to add the next one. */
+function PurchaseSavedView({
+  purchaseId,
+  lines,
+  onAnother,
+  onDone,
+}: PurchaseSavedViewProps) {
+  const balances = useAppSelector(selectBalances);
+  const looks = useAppSelector(selectItemLooks);
+  const freeCents = useAppSelector(selectSpokenFree);
+  // Until the purchase is in the store the figures are the ones from before it.
+  const isWorking = !useAppSelector(selectSpendPurchases).some(
+    (purchase) => purchase.id === purchaseId,
+  );
+  const ids = [...new Set(lines.map((line) => line.envelopeId))];
+  const sentences = ids.flatMap((id) => {
+    if (id === null) {
+      return freeCents === null
+        ? []
+        : [SPEND_WORDS.savedFree(formatCents(freeCents))];
+    }
+    const cents = balances.assignedByItem[id] ?? 0;
+    const { value, word } = describeEnvelopeFigure('track', cents);
+    const name = looks.get(id)?.name ?? 'An envelope';
+    return [
+      word === 'over'
+        ? SPEND_WORDS.savedOver(name, formatCents(-cents))
+        : SPEND_WORDS.savedLeft(name, value),
+    ];
+  });
+  const firstId = ids.find((id) => id !== null) ?? null;
+  const first = firstId === null ? undefined : looks.get(firstId);
+
+  return (
+    <div className='space-y-4'>
+      <div className='flex flex-col items-center gap-3 text-center'>
+        {first && <ItemBadge name={first.name} emoji={first.emoji} />}
+        <div role='status' className='text-muted-foreground text-sm'>
+          {isWorking ? (
+            <p>{SPEND_WORDS.savedWorking}</p>
+          ) : (
+            sentences.map((sentence) => (
+              <p key={sentence} className='break-words'>
+                <MaskedText>{sentence}</MaskedText>
+              </p>
+            ))
+          )}
+        </div>
+      </div>
+      <ModalFooterActions
+        cancelAction={
+          <Button
+            type='button'
+            variant='secondary'
+            className='gap-2'
+            onClick={onAnother}
+          >
+            <Plus className='h-4 w-4 shrink-0' aria-hidden='true' />
+            {SPEND_WORDS.addAnother}
+          </Button>
+        }
+        rightActions={
+          <Button type='button' onClick={onDone}>
+            {SPEND_WORDS.savedDone}
+          </Button>
+        }
+      />
+    </div>
+  );
+}
+
+export default PurchaseSavedView;

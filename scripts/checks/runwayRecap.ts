@@ -751,6 +751,7 @@ const homeCard = (id: string, extra: Partial<HomeCard> = {}): HomeCard => ({
   title: id,
   line: '',
   action: { door: 'billsDue' },
+  act: null,
   otherAction: null,
   closeIds: [],
   more: [],
