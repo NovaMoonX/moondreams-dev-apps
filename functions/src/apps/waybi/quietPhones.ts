@@ -106,7 +106,7 @@ export function quietPush(kind: 'quiet' | 'stopped') {
     body:
       kind === 'stopped'
         ? 'Your circles see an old spot. Tap to turn location back on.'
-        : "Your location hasn't updated on the map in a while. Tap to fix it.",
+        : 'Your circles see an old spot. Tap to update it.',
     path: '/',
     collapseKey: 'waybi-quiet',
     ttlSeconds: 4 * 60 * 60,
