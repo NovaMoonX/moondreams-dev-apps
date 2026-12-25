@@ -210,10 +210,10 @@ export function PersonRow({ uid, name, photo = null, onPress, onOpenInMaps, onEx
           <Text numberOfLines={1} className='font-sans-extrabold text-foreground text-base'>
             {shownName}
           </Text>
-          {/* A Live sharer's slowed or paused line says why in full, so it may take a second line. */}
+          {/* Up to two lines, so where they are or why Live slowed isn't cut short (owner, Dec 24). */}
           <Text
             testID='person-where'
-            numberOfLines={status.liveLine ? 2 : 1}
+            numberOfLines={2}
             className='font-sans text-muted-foreground text-sm'
           >
             {detail}
