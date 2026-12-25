@@ -605,7 +605,11 @@ function DraftDay({ dayKey, onClose, onWalk, onNotArrived }: DraftDayProps) {
       onSelect: () => {
         onClose();
         afterBackLayersClose(
-          () => void showOnPlan('income', { itemId: day.payLineId }),
+          () =>
+            void showOnPlan('income', {
+              itemId: day.payLineId,
+              dayKey: day.dayKey,
+            }),
         );
       },
     },

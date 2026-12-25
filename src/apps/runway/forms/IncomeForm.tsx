@@ -25,7 +25,10 @@ import { useAuth } from '@/hooks/useAuth';
 import { clearFormDraft } from '@lib/app/formDrafts';
 import { store, useAppSelector } from '@/store';
 import { getEventLink } from '@apps/runway/utils/eventLink';
-import { selectAllHorizonItems } from '@apps/runway/store/selectors/runwaySelectors';
+import {
+  selectAllHorizonItems,
+  selectComingDays,
+} from '@apps/runway/store/selectors/runwaySelectors';
 import { fromDateInputValue, toDateInputValue } from '@/utils/dateInputUtils';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
@@ -79,6 +82,7 @@ import ChangeSection from '@apps/runway/components/ChangeSection';
 import { ChangeFlowContext } from '@apps/runway/forms/changeFlowContext';
 import { useChangeFlow } from '@apps/runway/forms/useChangeFlow';
 import {
+  getPayStartOptions,
   getPlanAheadFrom,
   INITIAL_FROM_WHEN,
   type FromWhenValue,
@@ -187,6 +191,8 @@ interface IncomeFormProps {
   editing?: EditingIncome;
   /** A question to open first when changing a pay line ("amount"); every answer starts folded otherwise. */
   openStep?: IncomeStepId | null;
+  /** The income day whose pay a change from here starts at. */
+  presetDayKey?: string;
   /** The open event a change from here is part of when the form opens. */
   presetEventId?: string;
   /** The change is for a later day: its "When it starts" opens on that question. */
@@ -461,6 +467,7 @@ function IncomeFormBody({
   defaultFrequency,
   editing,
   openStep = null,
+  presetDayKey,
   presetEventId,
   planAhead,
   eventId,
@@ -526,9 +533,34 @@ function IncomeFormBody({
   const [error, setError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const allowsZero = editing?.kind === 'payLine';
-  const initialFrom = isPause
-    ? { ...PAUSE_FROM, date: toDateInputValue(today), count: '1' }
-    : getPlanAheadFrom(planAhead);
+  const comingDays = useAppSelector((state) => selectComingDays(state, today));
+  const isOncePay =
+    editing?.kind === 'payLine' && editing.payload.schedule.kind === 'once';
+  const asksStartInForm =
+    editing?.kind === 'payLine' &&
+    openStep === 'amount' &&
+    !planAhead &&
+    !isPause;
+  const getInitialFrom = () => {
+    if (isPause)
+      return { ...PAUSE_FROM, date: toDateInputValue(today), count: '1' };
+    if (!asksStartInForm) return getPlanAheadFrom(planAhead);
+    const { options } = getPayStartOptions({
+      days: comingDays.filter(({ payLineId }) => payLineId === editing.itemId),
+      from: INITIAL_FROM_WHEN,
+      presetDayKey: presetDayKey ?? null,
+      today,
+      isOnce: isOncePay,
+    });
+    return options.at(-1)?.from ?? INITIAL_FROM_WHEN;
+  };
+  const initialFrom = getInitialFrom();
+  // A kept start chosen for another pay is not the one this door opened.
+  const keptDayKey = kept.restored?.from?.dayKey;
+  const keptFrom =
+    presetDayKey && keptDayKey && keptDayKey !== presetDayKey
+      ? undefined
+      : kept.restored?.from;
   const set = (patch: Partial<IncomeFormData>) =>
     setFormData((current) => ({ ...current, ...patch }));
 
@@ -1063,10 +1095,12 @@ function IncomeFormBody({
     current,
     candidate,
     onDone: onClose,
+    presetDayKey,
     presetEventId,
     planAhead,
+    asksStartInForm,
     initialNote: kept.restored?.note,
-    initialFrom: kept.restored?.from ?? initialFrom,
+    initialFrom: keptFrom ?? initialFrom,
   });
   const zeroBlocker =
     candidate !== null &&
@@ -1118,7 +1152,11 @@ function IncomeFormBody({
     isQuick && !isAll && openStep === 'amount' && !flow.isPlanning && !isPause;
   const changeSection =
     editing && !isEditingSource && questions.hasReviewed ? (
-      <ChangeSection isIdleShown isQuickPay={isQuickPay} />
+      <ChangeSection
+        isIdleShown
+        isQuickPay={isQuickPay}
+        isPayAmount={asksStartInForm}
+      />
     ) : null;
   const shownBlocker = editing ? editBlocker : blocker;
 
@@ -1203,6 +1241,7 @@ function IncomeFormBody({
     kind: editing?.kind ?? 'payLine',
     candidate,
     isPause,
+    isOncePay,
   };
 
   return (

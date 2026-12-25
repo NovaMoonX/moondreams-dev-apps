@@ -219,8 +219,9 @@ export function useRunwayUrlSource() {
     step: string | null = null,
     returnTo: PlanSection | null = null,
     eventId: string | null = null,
+    dayKey: string | null = null,
   ) => {
-    setOpenItemRequest({ itemId, step, returnTo, eventId });
+    setOpenItemRequest({ itemId, step, returnTo, eventId, dayKey });
     return Promise.resolve();
   };
   const openDueBill = (billId: string) => openItemAt(billId, 'due');
@@ -423,6 +424,7 @@ export function useRunwayUrlSource() {
           step?: string;
           returnTo?: PlanSection;
           eventId?: string;
+          dayKey?: string;
         }
       | 'undatedBills',
   ) => {
@@ -450,6 +452,7 @@ export function useRunwayUrlSource() {
       target.step ?? null,
       target.returnTo ?? null,
       target.eventId ?? null,
+      target.dayKey ?? null,
     );
   };
 

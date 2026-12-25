@@ -112,6 +112,8 @@ import { useDeferredLookahead } from '@apps/runway/useDeferredLookahead';
 import CoverFromSheet from '@apps/runway/components/CoverFromSheet';
 import NextFillRow from '@apps/runway/components/NextFillRow';
 import BillFillRow from '@apps/runway/components/BillFillRow';
+import FillLimitRow from '@apps/runway/components/FillLimitRow';
+import { getRefillBelowCents } from '@apps/runway/engine/refill';
 import { MaskedText } from '@apps/runway/components/MaskedText';
 import BillFillView from '@apps/runway/components/BillFillView';
 import {
@@ -285,6 +287,7 @@ import {
   selectPayerMemories,
   selectItemLooks,
   selectStance,
+  selectRefillWaitingIds,
 } from '@apps/runway/store/selectors/runwaySelectors';
 import { getBillCardName } from '@apps/runway/utils/cardText';
 import { selectBalances } from '@apps/runway/store/selectors/billCoverSelectors';
@@ -614,6 +617,7 @@ function ItemSheet({
     ].join('\n'),
   );
   const allItemNames = useAppSelector(selectItemNames);
+  const isRefillWaiting = useAppSelector(selectRefillWaitingIds).has(itemId);
   const heldCents = useAppSelector(
     (state) => selectBalances(state).assignedByItem[itemId] ?? 0,
   );
@@ -1739,6 +1743,7 @@ function ItemSheet({
         title={payload.name}
         defaultFrequency={null}
         isPause={isPausing}
+        presetDayKey={presetDayKey}
         presetEventId={presetEventId}
         planAhead={planAhead ?? undefined}
         openStep={openStep as IncomeStepId | null}
@@ -2859,6 +2864,18 @@ function ItemSheet({
               : null
           }
           onSetAmounts={() => goTo('cover')}
+        />
+      )}
+      {envelope !== null && envelope.maxCents !== null && (
+        <FillLimitRow
+          limitCents={envelope.maxCents}
+          heldCents={heldCents}
+          waitingBelowCents={
+            isRefillWaiting
+              ? getRefillBelowCents(envelope.maxCents, envelope.refillBelow)
+              : null
+          }
+          onOpen={canChange ? () => openChange('max') : null}
         />
       )}
       {billFill !== null && (
