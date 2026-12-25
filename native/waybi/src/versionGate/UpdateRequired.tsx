@@ -9,7 +9,7 @@ export function UpdateRequired({ minimum, storeUrl }: { minimum: string; storeUr
       className='items-center justify-center gap-4'
       footer={
         storeUrl ? (
-          <Button size='full' onPress={() => Linking.openURL(storeUrl)}>
+          <Button testID='update-action' size='full' onPress={() => Linking.openURL(storeUrl)}>
             Update Waybi
           </Button>
         ) : undefined
