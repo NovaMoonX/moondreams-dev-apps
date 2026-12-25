@@ -78,7 +78,7 @@ import {
   PRIORITY_MEANINGS,
   PART_OF_WORDS,
 } from '@apps/runway/constants';
-import { todayAsUtcDate } from '@apps/runway/engine/dates';
+import { DAY_MS, todayAsUtcDate } from '@apps/runway/engine/dates';
 import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
 import { createGoal } from '@apps/runway/store/actions/itemActions';
 import {
@@ -528,14 +528,23 @@ function GoalFormBody({
       formatDateOrdinalUTC(date),
     );
     const filled = centsToInputValue(suggestion.cents);
+    const lastPayOn = Math.max(...paceDays.map((day) => day.on));
+    const isPayEndingEarly = date - lastPayOn > 60 * DAY_MS;
     return data.mode === 'exact' && data.amount === filled ? (
       text
     ) : (
-      <AvailableAmountChip
-        onClick={() => set({ mode: 'exact', amount: filled })}
-      >
-        {text}
-      </AvailableAmountChip>
+      <span className='flex flex-col items-center gap-1'>
+        <AvailableAmountChip
+          onClick={() => set({ mode: 'exact', amount: filled })}
+        >
+          {text}
+        </AvailableAmountChip>
+        {isPayEndingEarly && (
+          <span>
+            {FORM_FLOW_WORDS.lastPay(formatDateOrdinalUTC(lastPayOn))}
+          </span>
+        )}
+      </span>
     );
   };
   const getUnderAmount = () => {
