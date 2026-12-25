@@ -4,7 +4,7 @@ import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { ChevronRight } from 'lucide-react';
 
 import { formatCentsShort } from '@/utils/moneyUtils';
-import ChoiceCards from '@apps/runway/components/ChoiceCards';
+import ChoiceCard from '@apps/runway/components/ChoiceCard';
 import ItemMark from '@apps/runway/components/ItemMark';
 import { MaskedText } from '@apps/runway/components/MaskedText';
 import SetAmountsView from '@apps/runway/components/SetAmountsView';
@@ -92,27 +92,41 @@ function ChangeChoicesView({ choices }: { choices: ChangeChoices }) {
         </Button>
       )}
       {asking && (
-        <div className='space-y-2'>
+        <div className='border-border bg-card space-y-2 rounded-2xl border p-3'>
           <p className='font-medium'>{WORDS.goalBehind(asking.name)}</p>
-          <ChoiceCards
-            isStacked
-            options={[
+          <div
+            role='radiogroup'
+            aria-label={WORDS.goalBehind(asking.name)}
+            className='space-y-2'
+          >
+            {[
               {
-                value: 'wait',
-                title: WORDS.letWait,
-                body: WORDS.letWaitDetail(
+                value: 'wait' as const,
+                label: WORDS.letWait,
+                meaning: WORDS.letWaitDetail(
                   formatCentsShort(asking.lessCents),
                   asking.every,
                 ),
               },
-              { value: 'pause', title: WORDS.pause, body: WORDS.pauseDetail },
-            ]}
-            value={goalPicks[asking.itemId] ?? null}
-            onChange={(pick) => {
-              setEditingId(null);
-              choices.pickGoal(asking.itemId, pick);
-            }}
-          />
+              {
+                value: 'pause' as const,
+                label: WORDS.pause,
+                meaning: WORDS.pauseDetail,
+              },
+            ].map(({ value, label, meaning }) => (
+              <ChoiceCard
+                key={value}
+                isMarked
+                label={label}
+                meaning={meaning}
+                isChosen={goalPicks[asking.itemId] === value}
+                onPick={() => {
+                  setEditingId(null);
+                  choices.pickGoal(asking.itemId, value);
+                }}
+              />
+            ))}
+          </div>
         </div>
       )}
       {asked !== null && (

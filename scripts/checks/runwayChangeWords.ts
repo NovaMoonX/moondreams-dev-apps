@@ -59,6 +59,7 @@ const pay = (
   on: FIRST + index * 14 * DAY,
   kind: 'changed',
   names: NAMES,
+  givenBefore: Object.fromEntries(moves.map((move) => [move.itemId, move.was])),
   effect: {
     freeBeforeCents: free[0],
     freeAfterCents: free[1],
@@ -113,17 +114,31 @@ assert.deepEqual(
     ['Fun money', 'Last on your Wants list', 4_200, 1_700],
   ],
 );
-assert.equal(up.pays.length, 4);
-assert.deepEqual(
-  [up.pays[0].left, up.pays[0].right],
-  ['Rent $625 → $650', 'Fun money $42 → $17'],
-);
+assert.equal(up.pays.length, 3);
+assert.deepEqual(up.pays[0].lines, [
+  { name: 'Rent', figure: '$625 → $650' },
+  { name: 'Fun money', figure: '$42 → $17' },
+]);
 assert.equal(up.after, 'And every pay after, until something else changes.');
 assert.deepEqual(up.safe, [
   'Every essential stays covered',
   'Your goals get the same as before',
   'Free to Spend stays the same each pay',
 ]);
+
+const quietOns = Array.from(
+  { length: 12 },
+  (_, index) => FIRST + index * 14 * DAY,
+);
+const ended = read(
+  [pay(0, [{ itemId: 'rent', was: 5_500, now: 10_500 }])],
+  RENT,
+  {
+    items: { ...ITEMS, rent: { ...ITEMS.rent, isBill: true } },
+    standing: { bills: {}, payOns: quietOns, isMustShort: false },
+  },
+);
+assert.equal(ended.after, 'This covers the next Rent payment.');
 
 const down = read(
   [pay(0, [{ itemId: 'dining', was: 8_000, now: 6_000 }], [50_000, 52_000])],
@@ -155,7 +170,7 @@ assert.match(
 
 assert.equal(
   read([pay(0, [], [50_000, 60_000], [214_000, 224_000])], null).sentence,
-  `From ${JAN2}, each pay is $2,240, $100 more. It goes to Free to Spend.`,
+  `From ${JAN2}, each pay is $2,240, $100 more. Here’s how it plays out, top priority first.`,
 );
 
 const less = read(
@@ -171,23 +186,25 @@ const less = read(
     ),
   ],
   null,
+  { freeNowCents: 31_200 },
 );
 assert.equal(
   less.sentence,
-  `From ${JAN2}, each pay is $1,300, $840 less. It comes from Vacation, Fun money and Free to Spend.`,
+  `From ${JAN2}, each pay is $1,300, $840 less. Here’s how it plays out, top priority first.`,
 );
 assert.deepEqual(
-  less.gives.map((row) => [row.name, row.beforeCents, row.afterCents]),
+  less.plays?.map((row) => [row.name, row.detail, row.figure]),
   [
-    ['Vacation', 25_000, 0],
-    ['Fun money', 4_200, 0],
-    ['Free to Spend', 50_000, 31_200],
+    ['Essentials', 'All covered, $0', null],
+    ['Vacation', 'Gets nothing for now, so it falls behind', '$0'],
+    ['The fun stuff', 'Fun money takes a break', '$0'],
+    ['Free to Spend', 'The $312 you have now stays yours', '$312'],
   ],
 );
 assert.deepEqual(less.goalsBehind, [
   { itemId: 'trip', name: 'Vacation', lessCents: 25_000, every: 'each pay' },
 ]);
-assert.deepEqual(less.safe, ['Every essential stays covered']);
+assert.deepEqual([less.gives, less.safe], [[], []]);
 
 const once = read([pay(0, [], [50_000, 40_000], [214_000, 204_000])], null, {
   scope: { kind: 'onePay' },

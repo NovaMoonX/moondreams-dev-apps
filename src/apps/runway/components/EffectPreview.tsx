@@ -59,6 +59,7 @@ import {
   selectSettledKey,
   selectStance,
 } from '@apps/runway/store/selectors/runwaySelectors';
+import { selectSpokenFree } from '@apps/runway/store/selectors/billCoverSelectors';
 import { useOpenIncomeFix } from '@apps/runway/hooks/useOpenIncomeFix';
 import { getOneTimeNotes } from '@apps/runway/utils/payFrom';
 
@@ -180,6 +181,7 @@ function EffectPreview({
   const { isHidden } = useValuesHidden();
   const changedItems = useChangedItems(today);
   const incomeFix = useOpenIncomeFix();
+  const freeNowCents = useAppSelector(selectSpokenFree);
   const settledJson = useDeferredValue(changeJson);
   const settledVirtual = useMemo<PreviewChange | null>(
     () => (settledJson === null ? null : JSON.parse(settledJson)),
@@ -352,6 +354,7 @@ function EffectPreview({
       scope: getScope(change),
       isHidden,
       standing,
+      freeNowCents,
       isNewlyShort:
         holdsText?.blocks.some(
           (block) => block.tone === 'warning' && block.isStanding !== true,

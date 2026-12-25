@@ -121,6 +121,7 @@ import { getAccountMoveName } from '@apps/runway/utils/accountText';
 import { keepOpenAccountId } from '@apps/runway/engine/accounts';
 import { maskSummaries } from '@apps/runway/utils/maskSummaries';
 import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
+import { describeChangeTitle } from '@apps/runway/utils/changeText';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
 import DateInput from '@/components/DateInput';
 
@@ -1073,6 +1074,10 @@ function IncomeFormBody({
       ? PAUSE_PAY_WORDS.zeroOnlyPause
       : null;
   const editBlocker = flow.getBlocker(blocker ?? zeroBlocker);
+  const reasonTitle =
+    flow.step === 'reason' && flow.candidate !== null
+      ? describeChangeTitle(flow.kind, flow.current, flow.candidate)
+      : null;
   const isChangeDirty =
     flow.note.trim() !== '' ||
     JSON.stringify(flow.from) !== JSON.stringify(initialFrom);
@@ -1202,17 +1207,24 @@ function IncomeFormBody({
       isOpen={isOpen}
       onClose={requestClose}
       title={
-        isQuickPay
+        reasonTitle ??
+        (isQuickPay
           ? CHANGE_WORDS.payTitle
           : editing
             ? formData.payName.trim() || title
-            : title
+            : title)
       }
       actions={<ValuesEyeButton />}
     >
       <ChangeSteps
         isReason={flow.step !== 'form'}
-        reason={<ChangeReason flow={flow} onClose={requestClose} />}
+        reason={
+          <ChangeReason
+            flow={flow}
+            onClose={requestClose}
+            isTitled={reasonTitle !== null}
+          />
+        }
       >
         <ChangeFlowContext value={flowValue}>
           <div className='space-y-5'>

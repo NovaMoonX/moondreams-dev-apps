@@ -238,9 +238,13 @@ function SetAmountsView({
 
   const getBody = () => (
     <div className='space-y-4'>
-      {lead !== null && (
+      {(isPerPay || lead !== null) && (
         <p className='text-muted-foreground text-sm text-pretty'>
-          <MaskedText>{lead}</MaskedText>
+          <MaskedText>
+            {[isPerPay ? SET_AMOUNTS_WORDS.fromEachPay : null, lead]
+              .filter(Boolean)
+              .join(' ')}
+          </MaskedText>
         </p>
       )}
       {status.isShort && status.target > 0 && (
@@ -301,10 +305,9 @@ function SetAmountsView({
     <FormScreen
       isOpen
       onClose={requestClose}
-      title={mask(
-        SET_AMOUNTS_WORDS.title(formatCentsShort(need), forName, isPerPay),
-      )}
+      title={mask(SET_AMOUNTS_WORDS.title(formatCentsShort(need), forName))}
       backLabel='Back'
+      isTitleWrapped
     >
       <div
         data-set-amounts=''

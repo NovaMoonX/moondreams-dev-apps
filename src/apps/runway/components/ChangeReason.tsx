@@ -35,6 +35,8 @@ interface ChangeReasonProps {
   /** The save button's words once a reason is typed; "Save" when missing. */
   saveLabel?: string;
   hasPreview?: boolean;
+  /** The host's title bar already says what changes. */
+  isTitled?: boolean;
 }
 
 /** The page before an edit saves, in place of the form (after when it starts, for an edit opened from an income day). A note is optional. */
@@ -44,6 +46,7 @@ function ChangeReason({
   chips = CHANGE_REASON_CHIPS[flow.kind],
   saveLabel = CHANGE_WORDS.saveWithNote,
   hasPreview = true,
+  isTitled = false,
 }: ChangeReasonProps) {
   const { note, setNote, isSaving, error, summaryText, replaced, warningText } =
     flow;
@@ -58,13 +61,15 @@ function ChangeReason({
     <div className='flex flex-1 flex-col gap-4 [&_.form-footer]:mt-auto [@media(max-height:419px)]:gap-2.5'>
       <BackLink onBack={() => flow.setStep(flow.asksWhen ? 'when' : 'form')} />
       <div className='space-y-1'>
-        <ActionTitle>
-          {!hasPreview || flow.candidate === null
-            ? CHANGE_WORDS.whyHeading
-            : mask(
-                describeChangeTitle(flow.kind, flow.current, flow.candidate),
-              )}
-        </ActionTitle>
+        {!isTitled && (
+          <ActionTitle>
+            {!hasPreview || flow.candidate === null
+              ? CHANGE_WORDS.whyHeading
+              : mask(
+                  describeChangeTitle(flow.kind, flow.current, flow.candidate),
+                )}
+          </ActionTitle>
+        )}
         {!hasPreview && (
           <p className='text-muted-foreground text-sm break-words'>
             {mask(summaryText)}

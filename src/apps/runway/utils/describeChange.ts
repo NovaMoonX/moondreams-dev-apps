@@ -1,6 +1,9 @@
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { formatCentsShort } from '@/utils/moneyUtils';
-import { CHANGE_GIVES_WORDS as WORDS } from '@apps/runway/constants';
+import {
+  CHANGE_GIVES_WORDS as WORDS,
+  MAX_PREVIEW_DAYS,
+} from '@apps/runway/constants';
 import type { DayEffect } from '@apps/runway/engine/whatIf';
 import type {
   BillSealed,
@@ -19,6 +22,7 @@ export interface ChangedPay {
   kind: 'changed' | 'added' | 'removed';
   effect: DayEffect;
   names: Record<string, { name: string }>;
+  givenBefore?: Readonly<Record<string, Cents>>;
   /** Goals that ask this pay for nothing because they hold their target by then. */
   fullIds?: readonly string[];
 }
@@ -70,6 +74,7 @@ export interface DescribeChangeInput {
   standing?: ChangeStanding;
   /** The dates a take from each pay would cover; without them no take is sized. */
   takeSpan?: { effectiveFrom: number; effectiveUntil: number | null };
+  freeNowCents?: Cents | null;
 }
 
 export interface GiveRow {
@@ -84,10 +89,24 @@ export interface PayRow {
   dayKey: string;
   on: number;
   from: string | null;
-  left: string;
-  right: string | null;
+  lines: PayLine[];
   /** The pay's other moved lines, told when the row is opened. */
-  more: string[];
+  more: PayLine[];
+}
+
+export interface PayLine {
+  name: string;
+  figure: string;
+}
+
+export interface PlayRow {
+  id: string;
+  kind: 'essentials' | 'item' | 'fun' | 'free';
+  name: string;
+  detail: string | null;
+  /** Null draws a check, or a warning mark when short. */
+  figure: string | null;
+  isShort: boolean;
 }
 
 export interface GoalBehind {
@@ -100,6 +119,7 @@ export interface GoalBehind {
 export interface ChangeReading {
   sentence: string;
   gives: GiveRow[];
+  plays: PlayRow[] | null;
   pays: PayRow[];
   after: string | null;
   safe: string[];
@@ -117,7 +137,16 @@ export interface ChangeReading {
 }
 
 const FREE_ID = 'free';
-const PAYS_SHOWN = 4;
+const PAYS_SHOWN = 3;
+const LINES_SHOWN = 2;
+/** A monthly share skips up to five weekly pays, so only a longer quiet tail means a change is over. */
+const QUIET_PAYS_ENDED = 6;
+const PRIORITY_ORDER: Record<Priority, number> = {
+  must: 0,
+  should: 1,
+  want: 2,
+};
+const NAMES_SHOWN = 5;
 
 const listNames = (names: readonly string[]) => {
   if (names.length > 3)
@@ -227,6 +256,144 @@ const toRows = (
       ]),
 ];
 
+const listTaking = (names: readonly string[], one: string, many: string) => {
+  const listed =
+    names.length > NAMES_SHOWN
+      ? `${names.slice(0, NAMES_SHOWN - 1).join(', ')} and ${names.length - NAMES_SHOWN + 1} more`
+      : names.join(', ');
+  return `${listed} ${names.length === 1 ? one : many}`;
+};
+
+const getPlays = (
+  pay: ChangedPay,
+  items: DescribeChangeInput['items'],
+  {
+    shortCents,
+    isCovered,
+    freeNowCents,
+  }: { shortCents: Cents; isCovered: boolean; freeNowCents: Cents | null },
+): PlayRow[] => {
+  const itemIdOf = new Map(
+    pay.effect.lines.map((line) => [line.key, line.itemId]),
+  );
+  const givenAfter = (itemId: string) =>
+    pay.effect.lines
+      .filter((line) => line.itemId === itemId)
+      .reduce(
+        (sum, line) => sum + line.afterCents - line.beforeCents,
+        pay.givenBefore?.[itemId] ?? 0,
+      );
+  const sumAfter = (priority: Priority) =>
+    Object.entries(items)
+      .filter(([, item]) => item.priority === priority && !item.isGoal)
+      .reduce((sum, [id]) => sum + givenAfter(id), 0);
+  const isEssential = (row: GiveRow) => {
+    const item = items[itemIdOf.get(row.id) ?? ''];
+    return item?.priority === 'must' && !item.isGoal;
+  };
+  const isFun = (row: GiveRow) => {
+    const item = items[itemIdOf.get(row.id) ?? ''];
+    return item?.priority === 'want' && !item.isGoal;
+  };
+  const moved = toRows(pay, items).filter(
+    (row) => row.id !== FREE_ID && row.beforeCents !== row.afterCents,
+  );
+  const rankOf = (row: GiveRow) =>
+    PRIORITY_ORDER[items[itemIdOf.get(row.id) ?? '']?.priority ?? 'should'];
+  const essentials = Object.values(items).some(
+    (item) => item.priority === 'must' && !item.isGoal,
+  );
+  const getEssentials = () => {
+    if (shortCents > 0) return WORDS.essentialsShort(money(shortCents));
+    return isCovered
+      ? WORDS.allCovered(money(sumAfter('must')))
+      : WORDS.someShort;
+  };
+  const describeItem = (row: GiveRow): PlayRow => {
+    const { beforeCents, afterCents } = row;
+    const isGoal = items[itemIdOf.get(row.id) ?? '']?.isGoal === true;
+    const getDetail = () => {
+      if (afterCents === 0)
+        return isGoal ? WORDS.goalGetsNothing : WORDS.takesBreak;
+      return afterCents < beforeCents
+        ? WORDS.ofBefore(money(afterCents), money(beforeCents))
+        : WORDS.upFrom(money(afterCents), money(beforeCents));
+    };
+    const delta = money(Math.abs(afterCents - beforeCents));
+    return {
+      id: row.id,
+      kind: 'item',
+      isShort: false,
+      name: row.name,
+      detail: getDetail(),
+      figure:
+        afterCents === 0
+          ? money(0)
+          : `${afterCents > beforeCents ? '+' : '−'}${delta}`,
+    };
+  };
+  const fun = moved.filter(isFun);
+  const namesWhere = (test: (row: GiveRow) => boolean) =>
+    fun.filter(test).map((row) => row.name);
+  const funGroups = [
+    [namesWhere((row) => row.afterCents === 0), WORDS.breaks] as const,
+    [
+      namesWhere(
+        (row) => row.afterCents > 0 && row.afterCents < row.beforeCents,
+      ),
+      WORDS.getsLess,
+    ] as const,
+    [
+      namesWhere((row) => row.afterCents > row.beforeCents),
+      WORDS.getsMore,
+    ] as const,
+  ];
+  return [
+    ...(essentials
+      ? [
+          {
+            id: 'essentials',
+            kind: 'essentials' as const,
+            name: WORDS.essentials,
+            detail: getEssentials(),
+            figure: null,
+            isShort: shortCents > 0 || !isCovered,
+          },
+        ]
+      : []),
+    ...moved
+      .filter((row) => !isEssential(row) && !isFun(row))
+      .sort((a, b) => rankOf(a) - rankOf(b))
+      .map(describeItem),
+    ...(fun.length > 0
+      ? [
+          {
+            id: 'fun',
+            kind: 'fun' as const,
+            name: WORDS.funStuff,
+            isShort: false,
+            detail: funGroups
+              .filter(([names]) => names.length > 0)
+              .map(([names, verb]) => listTaking(names, verb[0], verb[1]))
+              .join(' · '),
+            figure: money(sumAfter('want')),
+          },
+        ]
+      : []),
+    {
+      id: FREE_ID,
+      kind: 'free',
+      name: WORDS.free,
+      isShort: false,
+      detail:
+        freeNowCents !== null && freeNowCents > 0
+          ? WORDS.staysYours(money(freeNowCents))
+          : null,
+      figure: money(pay.effect.freeAfterCents),
+    },
+  ];
+};
+
 const getMoveSentence = (pays: readonly ChangedPay[]) => {
   const removed = pays.filter((pay) => pay.kind === 'removed');
   const added = pays.filter((pay) => pay.kind === 'added');
@@ -252,9 +419,11 @@ export function describeGives({
   isNewlyShort = false,
   standing,
   takeSpan,
+  freeNowCents = null,
 }: DescribeChangeInput): ChangeReading {
   const empty = {
     gives: [],
+    plays: null,
     pays: [],
     after: null,
     safe: [],
@@ -471,8 +640,6 @@ export function describeGives({
 
   const getPayCells = (pay: ChangedPay) => {
     const lines = toRows(pay, items);
-    const describe = (row: GiveRow) =>
-      `${row.name} ${money(row.beforeCents)} → ${money(row.afterCents)}`;
     const mine = subject
       ? lines.find((row) =>
           pay.effect.lines.some(
@@ -481,30 +648,22 @@ export function describeGives({
         )
       : undefined;
     const others = lines.filter((row) => row.id !== mine?.id);
-    const other =
-      others.find((row) => row.afterCents < row.beforeCents) ??
-      (mine && mine.afterCents < mine.beforeCents
-        ? others.find((row) => row.afterCents > row.beforeCents)
-        : undefined);
-    const restOf = (told: (GiveRow | undefined)[]) =>
-      lines.filter((row) => !told.includes(row)).map(describe);
-    if (mine)
-      return {
-        left: describe(mine),
-        right: other ? describe(other) : null,
-        more: restOf([mine, other]),
-      };
-    if (subject === null && isPayMoved(pay))
-      return {
-        left: WORDS.pay(money(pay.effect.moneyAfterCents)),
-        right: other ? describe(other) : null,
-        more: restOf([other]),
-      };
-    const [head, next] = lines;
+    const giver = others.find((row) => row.afterCents < row.beforeCents);
+    const ordered = [
+      ...(mine ? [mine] : []),
+      ...(giver ? [giver] : []),
+      ...others.filter((row) => row !== giver),
+    ].map((row) => ({
+      name: row.name,
+      figure: `${money(row.beforeCents)} → ${money(row.afterCents)}`,
+    }));
+    const told =
+      ordered.length === 0
+        ? [{ name: WORDS.payName, figure: money(pay.effect.moneyAfterCents) }]
+        : ordered;
     return {
-      left: head ? describe(head) : WORDS.sameMoney,
-      right: next ? describe(next) : null,
-      more: restOf([head, next]),
+      lines: told.slice(0, LINES_SHOWN),
+      more: told.slice(LINES_SHOWN),
     };
   };
 
@@ -544,30 +703,48 @@ export function describeGives({
       ),
     );
 
+  const isPayChange = subject === null && payDelta !== 0;
+  const isCovered = !isMustShort && !isNewlyShort && billShortCents === 0;
+  const moving = changed.filter(
+    (pay) => toRows(pay, items).length > 0 || isPayMoved(pay),
+  );
+  const lastMovedOn = Math.max(...moving.map((pay) => pay.on));
+  // The walk stops at its cap, past which nothing is known.
+  const isOver =
+    scope.kind === 'onward' &&
+    !isPayChange &&
+    pays.length < MAX_PREVIEW_DAYS &&
+    (standing?.payOns ?? []).filter((on) => on > lastMovedOn).length >=
+      QUIET_PAYS_ENDED;
+  const getAfter = () => {
+    if (isOnePay) return null;
+    if (scope.kind === 'until')
+      return WORDS.through(formatDateOrdinalUTC(scope.lastOn));
+    if (!isOver) return WORDS.everyAfter;
+    return subject && items[subject.itemId]?.isBill && ownDelta > 0
+      ? WORDS.coversNext(subject.name, null)
+      : null;
+  };
+
   const lead = getLead();
-  const rest = getRest();
+  const rest = isPayChange ? WORDS.playsOut : getRest();
   return {
     sentence: rest ? `${lead} ${rest}` : lead,
-    gives: listed.filter((row) => row.beforeCents !== row.afterCents),
-    pays: isOnePay
+    gives: isPayChange
       ? []
-      : getPayRows(
-          changed
-            .filter((pay) => toRows(pay, items).length > 0 || isPayMoved(pay))
-            .slice(0, PAYS_SHOWN),
-        ),
-    after: isOnePay
-      ? null
-      : scope.kind === 'until'
-        ? WORDS.through(formatDateOrdinalUTC(scope.lastOn))
-        : WORDS.everyAfter,
-    safe: [
-      ...(isMustHit || isMustShort || isNewlyShort || billShortCents > 0
-        ? []
-        : [WORDS.essentialsSafe]),
-      ...(hasGoal && !isGoalHit ? [WORDS.goalsSafe] : []),
-      ...(isFreeSame ? [WORDS.freeSame] : []),
-    ],
+      : listed.filter((row) => row.beforeCents !== row.afterCents),
+    plays: isPayChange
+      ? getPlays(first, items, { shortCents, isCovered, freeNowCents })
+      : null,
+    pays: isOnePay ? [] : getPayRows(moving.slice(0, PAYS_SHOWN)),
+    after: getAfter(),
+    safe: isPayChange
+      ? []
+      : [
+          ...(isMustHit || !isCovered ? [] : [WORDS.essentialsSafe]),
+          ...(hasGoal && !isGoalHit ? [WORDS.goalsSafe] : []),
+          ...(isFreeSame ? [WORDS.freeSame] : []),
+        ],
     goalsBehind,
     shortCents,
     takeCents,

@@ -270,7 +270,7 @@ function DeleteItemScreen({
   ];
 
   return (
-    <div className='space-y-4'>
+    <div data-delete-item='' className='space-y-4'>
       <p className='text-pretty'>
         <MaskedText>{getSentence()}</MaskedText>
       </p>
@@ -296,6 +296,7 @@ function DeleteItemScreen({
             {shownOptions.map(({ value, label }) => (
               <ChoiceCard
                 key={value}
+                isMarked
                 label={label}
                 meaning={getDetail(value)}
                 isChosen={pick === value}

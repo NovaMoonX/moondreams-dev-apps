@@ -1185,8 +1185,9 @@ export const RECORD_WORDS = {
 } as const;
 
 export const SET_AMOUNTS_WORDS = {
-  title: (need: string, name: string | undefined, isPerPay: boolean) =>
-    `Cover ${need}${name === undefined ? (isPerPay ? ' each pay' : '') : ` for ${name}`}`,
+  title: (need: string, name: string | undefined) =>
+    `Cover ${need}${name === undefined ? '' : ` for ${name}`}`,
+  fromEachPay: 'Taken from each pay.',
   has: (amount: string) => amount,
   hasPerPay: (amount: string) => `${amount} each pay`,
   amountFor: (name: string) => `Amount from ${name}`,
@@ -8339,8 +8340,23 @@ export const CHANGE_GIVES_WORDS = {
     should: 'Last on your Shoulds list',
     want: 'Last on your Wants list',
   },
-  pay: (amount: string) => `Pay ${amount}`,
-  sameMoney: 'No change',
+  payName: 'Pay',
+  playsOut: 'Here’s how it plays out, top priority first.',
+  essentials: 'Essentials',
+  covered: 'Covered',
+  shortLabel: 'Short',
+  allCovered: (amount: string) => `All covered, ${amount}`,
+  essentialsShort: (amount: string) => `${amount} short`,
+  someShort: 'Some are still short',
+  ofBefore: (after: string, before: string) => `${after} of ${before}`,
+  upFrom: (after: string, before: string) => `${after}, up from ${before}`,
+  goalGetsNothing: 'Gets nothing for now, so it falls behind',
+  takesBreak: 'Takes a break',
+  funStuff: 'The fun stuff',
+  breaks: ['takes a break', 'take a break'],
+  getsLess: ['gets less', 'get less'],
+  getsMore: ['gets more', 'get more'],
+  staysYours: (amount: string) => `The ${amount} you have now stays yours`,
   givesCaption: 'What gives, on the first pay',
   paysCaption: (on: string) => `Every pay from ${on}`,
   everyAfter: 'And every pay after, until something else changes.',
