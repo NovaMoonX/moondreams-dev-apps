@@ -33,6 +33,11 @@ onFlowComplete:
       id: circle-switcher
       text: "Friends. Your sharing: Arrive & leave. Switch circle"
     timeout: 10000
+# The button changes while the list still slides away, and a tap then lands on the dimmed layer over the map, so wait
+# until both are gone (Dec 25). If the list doesn't open after this, switching circles twice is broken in the app.
+- extendedWaitUntil:
+    notVisible: Your circles|Bottom sheet backdrop
+    timeout: 10000
 - waitForAnimationToEnd
 - tapOn:
     id: circle-switcher
@@ -42,6 +47,9 @@ onFlowComplete:
     timeout: 10000
 - tapOn:
     id: circle-row-seed-circle-family
+- extendedWaitUntil:
+    notVisible: Your circles|Bottom sheet backdrop
+    timeout: 10000
 
 # Live, in a circle with a long name: the name and the badge both fit.
 - runScript:
