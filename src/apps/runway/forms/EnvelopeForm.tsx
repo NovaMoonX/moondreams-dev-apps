@@ -106,6 +106,13 @@ import { EditShell } from '@apps/runway/forms/edit/EditPageParts';
 import { useKeptInDraft } from '@apps/runway/forms/edit/useKeptInDraft';
 import ChangeSection from '@apps/runway/components/ChangeSection';
 import { ChangeFlowContext } from '@apps/runway/forms/changeFlowContext';
+import {
+  useChangeStart,
+  useFollowingData,
+  usePayloadOn,
+  withFields,
+} from '@apps/runway/forms/useStartFields';
+import { getStartOn } from '@apps/runway/utils/fromWhen';
 import { useChangeFlow } from '@apps/runway/forms/useChangeFlow';
 import {
   NEW_GROUP_ID,
@@ -442,8 +449,34 @@ function EnvelopeFormBody({
     base: draftBase,
     parse: parseEnvelopeDraft,
   });
-  const [formData, setFormData] = useState<EnvelopeFormData>(
-    kept.restored?.formData ?? startData,
+  const start = useChangeStart(kept.restored?.from, planAhead);
+  const inForce = usePayloadOn(
+    editing?.itemId,
+    editing?.payload ?? EMPTY_ENVELOPE,
+    getStartOn(start.from, {
+      today,
+      days: comingDays,
+      presetDayKey: presetDayKey ?? null,
+      hasPickedWhen: start.hasPickedWhen,
+    }),
+  );
+  const inForceData = editing ? getEditingData(inForce) : startData;
+  const [formData, setFormData, typedData] = useFollowingData<EnvelopeFormData>(
+    {
+      restored: kept.restored?.formData,
+      startData,
+      inForce: inForceData,
+      keys: startFunding
+        ? []
+        : [
+            ...(Object.keys(
+              toFundingForm(EMPTY_ENVELOPE.funding),
+            ) as (keyof FundingFormData)[]),
+            'max',
+            'refill',
+            'refillMode',
+          ],
+    },
   );
   const [error, setError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
@@ -813,7 +846,13 @@ function EnvelopeFormBody({
   const flow = useChangeFlow({
     itemId: editing?.itemId ?? '',
     kind: 'envelope',
-    current: editing?.payload ?? EMPTY_ENVELOPE,
+    current: editing
+      ? withFields(editing.payload, inForce, [
+          'funding',
+          'maxCents',
+          'refillBelow',
+        ])
+      : EMPTY_ENVELOPE,
     candidate,
     presetDayKey,
     presetEventId,
@@ -825,22 +864,23 @@ function EnvelopeFormBody({
     },
     initialNote: kept.restored?.note,
     initialFrom: kept.restored?.from,
+    start,
   });
   const editBlocker = flow.getBlocker(blocker);
   const isChangeDirty =
     flow.note.trim() !== '' ||
     JSON.stringify(flow.from) !== JSON.stringify(flow.initialFrom);
   const isFormDirty =
-    JSON.stringify(formData) !== JSON.stringify(startData) || isChangeDirty;
+    JSON.stringify(typedData) !== JSON.stringify(startData) || isChangeDirty;
   const isDirty = isFormDirty || (!!page && keptIn.isDirty);
   const keptValue = useMemo(
     () => ({
-      formData,
+      formData: typedData,
       note: flow.note,
       from: flow.from,
       keptInPick: keptIn.picked,
     }),
-    [formData, flow.note, flow.from, keptIn.picked],
+    [typedData, flow.note, flow.from, keptIn.picked],
   );
   useKeepFormDraft({
     isRestored: kept.restored !== null,
@@ -848,7 +888,7 @@ function EnvelopeFormBody({
     base: draftBase,
     value: keptValue,
     isDirty:
-      JSON.stringify(formData) !== JSON.stringify(startData) ||
+      JSON.stringify(typedData) !== JSON.stringify(startData) ||
       isChangeDirty ||
       keptIn.isDirty,
   });

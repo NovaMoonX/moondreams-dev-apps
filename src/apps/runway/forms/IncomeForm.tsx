@@ -80,6 +80,13 @@ import BackLink from '@/components/BackLink';
 import QuickChange from '@apps/runway/components/QuickChange';
 import ChangeSection from '@apps/runway/components/ChangeSection';
 import { ChangeFlowContext } from '@apps/runway/forms/changeFlowContext';
+import {
+  useChangeStart,
+  useFollowingData,
+  usePayloadOn,
+  withFields,
+} from '@apps/runway/forms/useStartFields';
+import { getStartOn } from '@apps/runway/utils/fromWhen';
 import { useChangeFlow } from '@apps/runway/forms/useChangeFlow';
 import {
   getPayStartOptions,
@@ -527,9 +534,6 @@ function IncomeFormBody({
     base: draftBase,
     parse: parseIncomeDraft,
   });
-  const [formData, setFormData] = useState<IncomeFormData>(
-    kept.restored?.formData ?? startData,
-  );
   const [error, setError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const allowsZero = editing?.kind === 'payLine';
@@ -561,6 +565,27 @@ function IncomeFormBody({
     presetDayKey && keptDayKey && keptDayKey !== presetDayKey
       ? undefined
       : kept.restored?.from;
+  const start = useChangeStart(keptFrom ?? initialFrom, planAhead);
+  const payLine = editing?.kind === 'payLine' ? editing : null;
+  const inForce = usePayloadOn(
+    payLine?.itemId,
+    payLine?.payload ?? null,
+    getStartOn(start.from, {
+      today,
+      days: comingDays.filter(({ payLineId }) => payLineId === payLine?.itemId),
+      presetDayKey: presetDayKey ?? null,
+      hasPickedWhen: start.hasPickedWhen,
+    }),
+  );
+  const [formData, setFormData, typedData] = useFollowingData<IncomeFormData>({
+    restored: kept.restored?.formData,
+    startData,
+    inForce:
+      payLine && inForce
+        ? getEditingData({ ...payLine, payload: inForce })
+        : startData,
+    keys: isPause ? [] : ['amount', 'isByHour', 'hours'],
+  });
   const set = (patch: Partial<IncomeFormData>) =>
     setFormData((current) => ({ ...current, ...patch }));
 
@@ -1081,7 +1106,11 @@ function IncomeFormBody({
   const current =
     editing?.kind === 'payLine'
       ? {
-          ...editing.payload,
+          ...withFields(editing.payload, inForce ?? editing.payload, [
+            'amount',
+            'stanceOverride',
+            'hourly',
+          ]),
           accountId: keepOpenAccountId(
             editing.payload.accountId ?? null,
             openAccounts,
@@ -1101,6 +1130,7 @@ function IncomeFormBody({
     asksStartInForm,
     initialNote: kept.restored?.note,
     initialFrom: keptFrom ?? initialFrom,
+    start,
   });
   const zeroBlocker =
     candidate !== null &&
@@ -1119,10 +1149,10 @@ function IncomeFormBody({
     flow.note.trim() !== '' ||
     JSON.stringify(flow.from) !== JSON.stringify(initialFrom);
   const isDirty =
-    JSON.stringify(formData) !== JSON.stringify(startData) || isChangeDirty;
+    JSON.stringify(typedData) !== JSON.stringify(startData) || isChangeDirty;
   const keptValue = useMemo(
-    () => ({ formData, note: flow.note, from: flow.from }),
-    [formData, flow.note, flow.from],
+    () => ({ formData: typedData, note: flow.note, from: flow.from }),
+    [typedData, flow.note, flow.from],
   );
   useKeepFormDraft({
     isRestored: kept.restored !== null,
@@ -1130,7 +1160,7 @@ function IncomeFormBody({
     base: draftBase,
     value: keptValue,
     isDirty:
-      JSON.stringify(formData) !== JSON.stringify(startData) || isChangeDirty,
+      JSON.stringify(typedData) !== JSON.stringify(startData) || isChangeDirty,
   });
   const startOver = () => {
     if (user && draftKey) clearFormDraft(user.uid, draftKey);

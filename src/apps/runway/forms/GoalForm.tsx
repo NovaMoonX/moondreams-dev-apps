@@ -116,6 +116,13 @@ import { EditShell } from '@apps/runway/forms/edit/EditPageParts';
 import { useKeptInDraft } from '@apps/runway/forms/edit/useKeptInDraft';
 import ChangeSection from '@apps/runway/components/ChangeSection';
 import { ChangeFlowContext } from '@apps/runway/forms/changeFlowContext';
+import {
+  useChangeStart,
+  useFollowingData,
+  usePayloadOn,
+  withFields,
+} from '@apps/runway/forms/useStartFields';
+import { getStartOn } from '@apps/runway/utils/fromWhen';
 import { useChangeFlow } from '@apps/runway/forms/useChangeFlow';
 import {
   NEW_GROUP_ID,
@@ -396,9 +403,29 @@ function GoalFormBody({
     base: draftBase,
     parse: parseGoalDraft,
   });
-  const [formData, setFormData] = useState<GoalFormData>(
-    kept.restored?.formData ?? startData,
+  const start = useChangeStart(kept.restored?.from, planAhead);
+  const startDays = useAppSelector((state) => selectComingDays(state, today));
+  const inForce = usePayloadOn(
+    editing?.itemId,
+    editing?.payload ?? null,
+    getStartOn(start.from, {
+      today,
+      days: startDays,
+      presetDayKey: presetDayKey ?? null,
+      hasPickedWhen: start.hasPickedWhen,
+    }),
   );
+  const [formData, setFormData, typedData] = useFollowingData<GoalFormData>({
+    restored: kept.restored?.formData,
+    startData,
+    inForce: inForce ? getEditingData(inForce) : startData,
+    keys: [
+      ...(Object.keys(
+        toFundingForm(EMPTY_GOAL.funding),
+      ) as (keyof FundingFormData)[]),
+      'target',
+    ],
+  });
   const [error, setError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const getLiveEmoji = useLiveEmojiResolver();
@@ -909,7 +936,13 @@ function GoalFormBody({
     itemId: editing?.itemId ?? '',
     kind: 'goal',
     current: editing
-      ? { ...editing.payload, state: editing.payload.state ?? 'active' }
+      ? {
+          ...withFields(editing.payload, inForce ?? editing.payload, [
+            'funding',
+            'targetCents',
+          ]),
+          state: editing.payload.state ?? 'active',
+        }
       : EMPTY_GOAL,
     candidate,
     presetDayKey,
@@ -922,22 +955,23 @@ function GoalFormBody({
     },
     initialNote: kept.restored?.note,
     initialFrom: kept.restored?.from,
+    start,
   });
   const editBlocker = flow.getBlocker(blocker);
   const isChangeDirty =
     flow.note.trim() !== '' ||
     JSON.stringify(flow.from) !== JSON.stringify(flow.initialFrom);
   const isFormDirty =
-    JSON.stringify(formData) !== JSON.stringify(startData) || isChangeDirty;
+    JSON.stringify(typedData) !== JSON.stringify(startData) || isChangeDirty;
   const isDirty = isFormDirty || (!!page && keptIn.isDirty);
   const keptValue = useMemo(
     () => ({
-      formData,
+      formData: typedData,
       note: flow.note,
       from: flow.from,
       keptInPick: keptIn.picked,
     }),
-    [formData, flow.note, flow.from, keptIn.picked],
+    [typedData, flow.note, flow.from, keptIn.picked],
   );
   useKeepFormDraft({
     isRestored: kept.restored !== null,
@@ -945,7 +979,7 @@ function GoalFormBody({
     base: draftBase,
     value: keptValue,
     isDirty:
-      JSON.stringify(formData) !== JSON.stringify(startData) ||
+      JSON.stringify(typedData) !== JSON.stringify(startData) ||
       isChangeDirty ||
       keptIn.isDirty,
   });

@@ -39,6 +39,10 @@ import {
   type SideEdit,
 } from '@apps/runway/forms/useChangeChoices';
 import {
+  useChangeStart,
+  type ChangeStart,
+} from '@apps/runway/forms/useStartFields';
+import {
   previewOverrideCarry,
   type PreviewChange,
   type PreviewUnpin,
@@ -65,7 +69,6 @@ import { describePayChoice } from '@apps/runway/utils/payFrom';
 import {
   getChangeSpan,
   getFromWhenOptions,
-  getPlanAheadFrom,
   type ChangeSpan,
   type FromWhenValue,
 } from '@apps/runway/utils/fromWhen';
@@ -125,6 +128,8 @@ interface UseChangeFlowArgs {
   planAhead?: 'date' | 'stretch' | null;
   /** The form itself asks when it starts, so the step after it is not needed. */
   asksStartInForm?: boolean;
+  /** Passed by a form that reads the start itself, to fill its fields for that day. */
+  start?: ChangeStart;
 }
 
 /** The kinds of item whose planned change can belong to an event. */
@@ -245,6 +250,7 @@ export function useChangeFlow({
   presetEventId = null,
   planAhead = null,
   asksStartInForm = false,
+  start,
 }: UseChangeFlowArgs) {
   const { user } = useAuth();
   const { addToast } = useToast();
@@ -263,14 +269,11 @@ export function useChangeFlow({
     selectResolvedPlan(state, today),
   );
   const allVersions = useAppSelector((state) => state.runway.versions);
-  const startFrom = initialFrom ?? getPlanAheadFrom(planAhead);
-  const [from, setFrom] = useState(startFrom);
+  const ownStart = useChangeStart(initialFrom, planAhead);
+  const { startFrom, from, setFrom, hasPickedWhen, setHasPickedWhen } =
+    start ?? ownStart;
   const [eventId, setEventId] = useState<string | null>(presetEventId);
   const [step, setStepState] = useState<ChangeStep>('form');
-  // A kept draft that already chose a start keeps it chosen.
-  const [hasPickedWhen, setHasPickedWhen] = useState(
-    initialFrom !== undefined && initialFrom.choice !== 'now',
-  );
   const reviewedRef = useRef<StretchPlan<ItemPayload>['written'] | null>(null);
   const [note, setNote] = useState(initialNote);
   const [error, setError] = useState<string | null>(null);
@@ -378,6 +381,19 @@ export function useChangeFlow({
           candidate,
         );
   const plan = isUnchanged ? null : getPlan(allVersions);
+  /** The days later changes start on that this answer would replace. */
+  const getReplacedOn = (value: FromWhenValue) => {
+    const answered = getChangeSpan(value, { today, days, presetDayKey }).span;
+    if (isUnchanged || candidate === null || answered?.kind !== 'version')
+      return [];
+    return planStretches<OpenVersion, ItemPayload>(
+      allVersions,
+      itemId,
+      answered,
+      current,
+      candidate,
+    ).replaced.map((change) => change.effectiveFrom);
+  };
 
   const baseJson =
     isUnchanged || isMoneyless
@@ -713,6 +729,7 @@ export function useChangeFlow({
     eventId,
     setEventId,
     replaced,
+    getReplacedOn,
     summaryText,
     today,
     save,

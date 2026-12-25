@@ -30,11 +30,16 @@ function ChangeWhen({ flow, onClose }: ChangeWhenProps) {
     presetDayKey: flow.presetDayKey,
     today: flow.today,
     isPlanning: false,
-  }).flatMap(({ value, label }) =>
-    value === 'fromDay' || value === 'dayOnly' || value === 'now'
-      ? [{ value, title: label, body: meanings[value] }]
-      : [],
-  );
+  }).flatMap(({ value, label }) => {
+    if (value !== 'fromDay' && value !== 'dayOnly' && value !== 'now')
+      return [];
+    const replacedOn = flow.getReplacedOn({ ...flow.from, choice: value });
+    const body =
+      replacedOn.length === 0
+        ? meanings[value]
+        : `${meanings[value]}. ${CHANGE_WORDS.replacesOn(replacedOn.map(formatDateOrdinalUTC))}`;
+    return [{ value, title: label, body }];
+  });
   const chosen =
     flow.hasPickedWhen &&
     options.some((option) => option.value === flow.from.choice)

@@ -1494,6 +1494,12 @@ export const CHANGE_WORDS = {
   oneTimeOnly: 'Just this pay',
   payFrom: (on: string) => `From ${on} on`,
   payJust: (on: string) => `Just ${on}`,
+  replacesOn: ([first, second, ...rest]: readonly string[]) =>
+    second === undefined
+      ? `Replaces the change on ${first}`
+      : rest.length === 0
+        ? `Replaces the changes on ${first} and ${second}`
+        : `Replaces the change on ${first} and ${rest.length + 1} more`,
   stretch: 'For a while',
   dayPick: 'Which income day',
   stretchStartHeading: 'Starts',

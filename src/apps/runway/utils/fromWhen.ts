@@ -143,6 +143,30 @@ export function getChangeSpan(
   return { span: { kind: 'day', day }, blocker: null };
 }
 
+/**
+ * The day whose figures a change starts from. Before a start is picked, a form opened from a pay
+ * day means that day; an unfinished answer means today.
+ */
+export function getStartOn(
+  value: FromWhenValue,
+  {
+    today,
+    days,
+    presetDayKey,
+    hasPickedWhen,
+  }: SpanContext & { hasPickedWhen: boolean },
+): number {
+  const findDay = (dayKey: string) =>
+    days.find((day) => day.dayKey === dayKey)?.on;
+  if (value.choice === 'date' || value.choice === 'stretch') {
+    const picked = fromDateInputValue(value.date);
+    return picked !== undefined && picked > today ? picked : today;
+  }
+  if (value.choice === 'now')
+    return (hasPickedWhen ? undefined : findDay(presetDayKey ?? '')) ?? today;
+  return findDay(presetDayKey ?? value.dayKey) ?? today;
+}
+
 export interface FromWhenOption {
   value: FromWhenChoice;
   label: string;
