@@ -357,6 +357,25 @@ if [ ${#screens[@]} -gt 0 ]; then
     if [ "$nav" = threebutton ]; then adb shell cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.gestural || true; sleep 3; fi
   done
 fi
+# Tracking after power saving (Dec 24), about 10 minutes, only for PRs that change tracking (mobile-qa.yml sets
+# POWER_SAVE), in the live part, before Live with Waybi closed.
+if runs live && [ "${POWER_SAVE:-false}" = true ]; then
+  mkdir -p "$OUT/power-save"
+  echo "::group::Tracking after power saving: with Waybi open"
+  (cd .maestro/ci && mtest "Tracking after power saving" power-save.yaml --test-output-dir "../../$OUT/power-save" > "../../$OUT/power-save/maestro.log" 2>&1)
+  rc=$?
+  cat "$OUT/power-save/maestro.log"
+  echo "::endgroup::"
+  if [ "$rc" -ne 0 ]; then
+    status=1
+    echo "::error::Tracking after power saving: the part with Waybi open failed (power-save/maestro.log)."
+    adb exec-out screencap -p > "$OUT/power-save/stopped-open.png"
+    echo "::group::Tracking after power saving: on screen when it stopped"; on_screen; echo "::endgroup::"
+    crash_log "Tracking after power saving"
+  elif ! bash scripts/ciPowerSave.sh; then
+    status=1
+  fi
+fi
 # Live with Waybi closed (#1805), about 20 minutes, so only for releases (a version change in app.config.js), the live-closed label
 # and PRs that change tracking or Live (mobile-qa.yml sets LIVE_CLOSED). It runs last.
 if runs live && [ "${LIVE_CLOSED:-false}" = true ]; then
