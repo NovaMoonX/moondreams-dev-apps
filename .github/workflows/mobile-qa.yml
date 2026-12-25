@@ -31,6 +31,7 @@ jobs:
     outputs:
       app: ${{ steps.filter.outputs.app }}
       screens: ${{ steps.filter.outputs.screens_files }}
+      tracking: ${{ steps.filter.outputs.tracking }}
       live: ${{ steps.filter.outputs.live }}
     steps:
       # On a pull request the filter asks GitHub which files changed; on a push to main it reads them from git, so the
@@ -48,6 +49,12 @@ jobs:
           filters: |
             screens:
               - added|modified: 'native/waybi/.maestro/screens/*.yaml'
+            # Tracking code also runs tracking after power saving (scripts/ciPowerSave.sh, Dec 24).
+            tracking:
+              - 'native/waybi/modules/waybi-tracking/**'
+              - 'native/waybi/src/tracking/**'
+              - 'native/waybi/scripts/ciPowerSave.sh'
+              - 'native/waybi/.maestro/ci/power-save.yaml'
             # Tracking and Live code also runs the Live-with-Waybi-closed check (scripts/ciLiveClosed.sh, #1805).
             live:
               - 'native/waybi/modules/waybi-tracking/**'
@@ -89,18 +96,19 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [core, screens, live]
+        part: [core, screens, screens-2, live]
     name: waybi-android-flows (${{ matrix.part }})
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ (matrix.part == 'screens' && (contains(github.event.pull_request.labels.*.name, 'all-screens') || needs.changes.outputs.screens != '') && 70) || (matrix.part == 'live' && 50) || 40 }}
+    timeout-minutes: ${{ (startsWith(matrix.part, 'screens') && (contains(github.event.pull_request.labels.*.name, 'all-screens') || needs.changes.outputs.screens != '') && 70) || (matrix.part == 'live' && needs.changes.outputs.tracking == 'true' && 60) || (matrix.part == 'live' && 50) || 40 }}
     env:
       PART: ${{ matrix.part }}
       # The limit each part stays under: 40 minutes, 70 for the screens part with all-screens or a changed screens flow (Nova, Dec 23; since #1780
       # each changed screen runs four times), 50 for
-      # Live with Waybi closed, which has 13 real minutes with Waybi closed in it.
-      LIMIT_MINUTES: ${{ (matrix.part == 'screens' && (contains(github.event.pull_request.labels.*.name, 'all-screens') || needs.changes.outputs.screens != '') && 70) || (matrix.part == 'live' && 50) || 40 }}
+      # Live with Waybi closed, which has 13 real minutes with Waybi closed in it; 60 when tracking changes, since
+      # tracking after power saving (scripts/ciPowerSave.sh, Dec 24) runs in this part too and adds about 10 minutes.
+      LIMIT_MINUTES: ${{ (startsWith(matrix.part, 'screens') && (contains(github.event.pull_request.labels.*.name, 'all-screens') || needs.changes.outputs.screens != '') && 70) || (matrix.part == 'live' && needs.changes.outputs.tracking == 'true' && 60) || (matrix.part == 'live' && 50) || 40 }}
       # Whether this part has anything to run. Pushes to main only build, in the core part.
-      RUN: ${{ (matrix.part == 'core') || (github.event_name == 'pull_request' && ((matrix.part == 'screens' && (contains(github.event.pull_request.labels.*.name, 'all-screens') || needs.changes.outputs.screens != '')) || (matrix.part == 'live' && (needs.changes.outputs.live == 'true' || contains(github.event.pull_request.labels.*.name, 'live-closed'))))) }}
+      RUN: ${{ (matrix.part == 'core') || (github.event_name == 'pull_request' && ((startsWith(matrix.part, 'screens') && (contains(github.event.pull_request.labels.*.name, 'all-screens') || needs.changes.outputs.screens != '')) || (matrix.part == 'live' && (needs.changes.outputs.live == 'true' || needs.changes.outputs.tracking == 'true' || contains(github.event.pull_request.labels.*.name, 'live-closed'))))) }}
     defaults:
       run:
         working-directory: native/waybi
@@ -181,6 +189,12 @@ jobs:
             sleep "$wait"
           done
           echo "BUILT=$(date +%s)" >> "$GITHUB_ENV"
+          # Free the memory the build held: Gradle's and Kotlin's background processes stay up after it (about 2 to 4 GB)
+          # and nothing later uses them. Two screens runs lost their runner late in the job on 0.1.4's release PR (#1882,
+          # Dec 25), with GitHub naming memory or CPU starvation as a likely cause.
+          (cd android && ./gradlew --stop) || true
+          pkill -f KotlinCompileDaemon || true
+          free -m || true
         env:
           EXPO_NO_TELEMETRY: '1'
       # Circle invites and Delete account go through the server's callables, so the Functions emulator runs too, with
@@ -227,6 +241,7 @@ jobs:
         env:
           SCREENS_CHANGED: ${{ needs.changes.outputs.screens }}
           ALL_SCREENS: ${{ contains(github.event.pull_request.labels.*.name, 'all-screens') }}
+          POWER_SAVE: ${{ needs.changes.outputs.tracking }}
           LIVE_CLOSED: ${{ (needs.changes.outputs.live == 'true' || contains(github.event.pull_request.labels.*.name, 'live-closed')) }}
           DARK_SCREENS: ${{ contains(github.event.pull_request.labels.*.name, 'dark-screens') }}
           MAESTRO_CLI_NO_ANALYTICS: '1'
