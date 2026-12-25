@@ -1226,7 +1226,20 @@ export interface ChangeMove {
   } | null;
 }
 
+/** What a change from an income day on did to that day's own payload, kept so cancelling the change can put it back. */
+export interface DayEdit {
+  payLineId: string;
+  sourceId: string | null;
+  expectedOn: DateOnly;
+  itemId: string;
+  before: EnvelopeSealed | GoalSealed;
+  /** Null when nothing of the day's own was left, so the entry was removed. */
+  after: EnvelopeSealed | GoalSealed | null;
+}
+
 export interface ChangeSealed {
+  /** A change written before it existed, or that touched no day's own payload, has none. */
+  dayEdit?: DayEdit | null;
   summary: string;
   /** The person's reason; a change written before notes existed has none. */
   note?: string | null;

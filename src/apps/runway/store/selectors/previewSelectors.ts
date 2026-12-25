@@ -61,6 +61,7 @@ import {
 } from '@apps/runway/store/selectors/runwaySelectors';
 import { selectBillFillFacts } from '@apps/runway/store/selectors/billFillSelectors';
 import type { ChangeStanding } from '@apps/runway/utils/describeChange';
+import { withDayPayload } from '@apps/runway/utils/startFields';
 import { getBillShorts } from '@apps/runway/utils/homeCards';
 import { dropBillPayShorts } from '@apps/runway/utils/lookaheadText';
 import type { ComingDay } from '@apps/runway/engine/comingDays';
@@ -123,7 +124,17 @@ export type PreviewChange =
       /** Items that end on `endedAt` with the change, such as the bills an event made when it is called off. */
       ends?: { itemIds: string[]; endedAt: number };
     }
-  | { kind: 'versions'; versions: PreviewVersion[]; unpin?: PreviewUnpin }
+  | {
+      kind: 'versions';
+      versions: PreviewVersion[];
+      unpin?: PreviewUnpin;
+      /** What one income day's own payload for an item becomes with the change; null removes it. */
+      dayEdit?: {
+        dayKey: string;
+        itemId: string;
+        payload: EnvelopeSealed | GoalSealed | null;
+      };
+    }
   | {
       /** An item that is not saved yet, with what it will hold the day it is added. */
       kind: 'addItem';
@@ -260,6 +271,28 @@ const unpin = (openDays: Slice['days'], scope: PreviewUnpin | undefined) =>
           : entry,
       );
 
+const layerDayEdit = (
+  openDays: Slice['days'],
+  edit: Extract<PreviewChange, { kind: 'versions' }>['dayEdit'],
+) =>
+  edit === undefined
+    ? openDays
+    : openDays.map((entry) =>
+        entry.id === edit.dayKey
+          ? {
+              ...entry,
+              override: {
+                ...entry.override,
+                payloads: withDayPayload(
+                  entry.override.payloads,
+                  edit.itemId,
+                  edit.payload,
+                ),
+              },
+            }
+          : entry,
+      );
+
 // A saved item is newer than every item already there, which is what breaks a tie in the order.
 const asNewest = <T extends { createdAt: number }>(
   item: T,
@@ -312,7 +345,7 @@ const layerPlan = (
           id: `${WHAT_IF_VERSION_ID}-${index}`,
         })),
       ],
-      openDays: unpin(openDays, change.unpin),
+      openDays: layerDayEdit(unpin(openDays, change.unpin), change.dayEdit),
     };
   }
   if (change.kind === 'addItem') {

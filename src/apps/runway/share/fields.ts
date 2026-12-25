@@ -761,6 +761,7 @@ const CHANGE_SEALED_FIELDS = {
   summary: 'notUseful',
   note: 'never',
   move: 'notUseful',
+  dayEdit: 'never',
 } satisfies Record<keyof ChangeSealed, ShareDecision>;
 
 const CHANGE_DOC_FIELDS = {
