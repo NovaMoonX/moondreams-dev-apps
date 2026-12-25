@@ -149,3 +149,15 @@ export function useWaitingLevel(uid: string, cid: string): Level | null {
     return pick?.field === 'level' ? pick.value : null;
   });
 }
+
+/**
+ * The break picked for this circle that hasn't reached the server yet: its end time, or null for a break ended with
+ * no signal. Undefined when no break change is waiting.
+ */
+export function useWaitingBreak(uid: string, cid: string): number | null | undefined {
+  return useSyncExternalStore(subscribe, () => {
+    if (owner !== uid) return undefined;
+    const pick = current[`${cid}:breakUntil`];
+    return pick?.field === 'breakUntil' ? pick.value : undefined;
+  });
+}
