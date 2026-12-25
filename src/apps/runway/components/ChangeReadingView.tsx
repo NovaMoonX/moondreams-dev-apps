@@ -32,9 +32,10 @@ interface ChangeReadingViewProps {
   isCompact: boolean;
   isSentenceShown: boolean;
   /** How to keep the change from coming up short, said under the sentence. */
-  way?: string | null;
+  way?: { text: string; start: { text: string; on: number } | null } | null;
   /** True while `way` is being worked out, which holds its place. */
   isWayPending?: boolean;
+  onStartFrom?: (on: number) => void;
   children?: ReactNode;
 }
 
@@ -44,6 +45,7 @@ function ChangeReadingView({
   isSentenceShown,
   way = null,
   isWayPending = false,
+  onStartFrom,
   children = null,
 }: ChangeReadingViewProps) {
   const [isAllRows, setIsAllRows] = useState(false);
@@ -55,6 +57,10 @@ function ChangeReadingView({
   const shownPlays = plays?.filter((row) => !hiddenPlays.includes(row)) ?? [];
   const isPaysFolded = (isCompact || plays !== null) && !isPaysOpen;
   const rows = isAllRows ? gives : gives.slice(0, ROWS_SHOWN);
+  // A row is here for what changes: its figure, or newly coming up short.
+  const keptPlays = shownPlays.filter(
+    (row) => !row.isSame || (row.isShort && reading.shortCents > 0),
+  );
 
   return (
     <div className='space-y-3 text-sm'>
@@ -65,39 +71,55 @@ function ChangeReadingView({
       )}
       {isSentenceShown && (way !== null || isWayPending) && (
         <p className='min-h-[2lh] text-pretty'>
-          <MaskedText>{way ?? ''}</MaskedText>
+          <MaskedText>{way?.text ?? ''}</MaskedText>
+          {way?.start && !onStartFrom && ` ${way.start.text}`}
+          {way?.start && onStartFrom && (
+            <>
+              {' '}
+              <Button
+                type='button'
+                variant='link'
+                className="relative h-auto min-h-0 p-0 text-left text-sm leading-5 whitespace-normal before:absolute before:-inset-x-2 before:-inset-y-2.5 before:content-['']"
+                onClick={() => onStartFrom(way.start?.on ?? 0)}
+              >
+                {way.start.text}
+              </Button>
+            </>
+          )}
         </p>
       )}
-      {plays !== null && (
+      {keptPlays.length > 0 && (
         <ul className={join(CARD, 'divide-border divide-y')}>
-          {shownPlays.map((row) => (
-            <li key={row.id} className='flex items-center gap-3 p-3'>
+          {keptPlays.map((row) => (
+            <li key={row.id} className='flex items-start gap-3 p-3'>
               {renderPlayMark(row)}
-              <span className='min-w-0 flex-1'>
-                <span className='block font-medium wrap-break-word'>
-                  {row.name}
-                </span>
-                {row.detail && (
-                  <span
-                    className={join(
-                      'block text-xs wrap-break-word',
-                      row.isShort
-                        ? 'text-(--runway-warning-ink)'
-                        : 'text-muted-foreground',
-                    )}
-                  >
-                    {row.isShort && (
-                      <TriangleAlert
-                        className='mr-1 inline size-3.5 align-text-bottom'
-                        aria-label={WORDS.shortLabel}
-                      />
-                    )}
-                    <MaskedText>{row.detail}</MaskedText>
+              <span className='flex min-w-0 flex-1 flex-wrap items-center gap-x-3'>
+                <span className='min-w-0 flex-1 basis-40'>
+                  <span className='block font-medium wrap-break-word'>
+                    {row.name}
                   </span>
-                )}
-              </span>
-              <span className='font-medium whitespace-nowrap tabular-nums'>
-                <MaskedText>{row.figure}</MaskedText>
+                  {row.detail && (
+                    <span
+                      className={join(
+                        'block text-xs wrap-break-word',
+                        row.isShort
+                          ? 'text-(--runway-warning-ink)'
+                          : 'text-muted-foreground',
+                      )}
+                    >
+                      {row.isShort && (
+                        <TriangleAlert
+                          className='mr-1 inline size-3.5 align-text-bottom'
+                          aria-label={WORDS.shortLabel}
+                        />
+                      )}
+                      <MaskedText>{row.detail}</MaskedText>
+                    </span>
+                  )}
+                </span>
+                <span className='ml-auto font-medium whitespace-nowrap tabular-nums'>
+                  <MaskedText>{row.figure}</MaskedText>
+                </span>
               </span>
             </li>
           ))}
@@ -116,20 +138,22 @@ function ChangeReadingView({
       {gives.length > 0 && (
         <ul className={join(CARD, 'divide-border divide-y')}>
           {rows.map((row) => (
-            <li key={row.id} className='flex items-center gap-3 p-3'>
+            <li key={row.id} className='flex items-start gap-3 p-3'>
               <ItemMark itemId={row.id} name={row.name} />
-              <span className='min-w-0 flex-1'>
-                <span className='block font-medium wrap-break-word'>
-                  {row.name}
-                </span>
-                {row.note && (
-                  <span className='text-muted-foreground block text-xs'>
-                    {row.note}
+              <span className='flex min-w-0 flex-1 flex-wrap items-center gap-x-3'>
+                <span className='min-w-0 flex-1 basis-40'>
+                  <span className='block font-medium wrap-break-word'>
+                    {row.name}
                   </span>
-                )}
-              </span>
-              <span className='font-medium whitespace-nowrap tabular-nums'>
-                <MaskedText>{`${formatCentsShort(row.beforeCents)} → ${formatCentsShort(row.afterCents)}`}</MaskedText>
+                  {row.note && (
+                    <span className='text-muted-foreground block text-xs'>
+                      {row.note}
+                    </span>
+                  )}
+                </span>
+                <span className='ml-auto font-medium whitespace-nowrap tabular-nums'>
+                  <MaskedText>{`${formatCentsShort(row.beforeCents)} → ${formatCentsShort(row.afterCents)}`}</MaskedText>
+                </span>
               </span>
             </li>
           ))}
@@ -176,13 +200,15 @@ function ChangeReadingView({
                   ].map((line) => (
                     <span
                       key={line.name}
-                      className='flex items-baseline justify-between gap-2'
+                      className='flex flex-wrap items-baseline justify-between gap-x-2'
                     >
-                      <span className='min-w-0 wrap-break-word'>
+                      <span className='min-w-0 flex-1 basis-32 wrap-break-word'>
                         {line.name}
                       </span>
-                      <span className='whitespace-nowrap'>
-                        <MaskedText>{line.figure}</MaskedText>
+                      <span className='ml-auto text-right'>
+                        <MaskedText>
+                          {line.figure.replace(' → ', '\u00a0→\u00a0')}
+                        </MaskedText>
                       </span>
                     </span>
                   ))}

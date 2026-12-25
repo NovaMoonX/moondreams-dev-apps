@@ -7,7 +7,10 @@ import {
   type ChangedPay,
   type DescribeChangeInput,
 } from '@apps/runway/utils/describeChange';
-import { describeChange } from '@apps/runway/utils/changeText';
+import {
+  describeChange,
+  describeChangeTitle,
+} from '@apps/runway/utils/changeText';
 import {
   lowerByTake,
   planSideStretches,
@@ -541,7 +544,7 @@ freed.effect.shortened = [
 ];
 assert.equal(
   read([freed], DINING).sentence,
-  `Dining stops asking for $300 from ${JAN2}. Nothing else gets less.`,
+  `Dining comes up $300 less short on ${JAN2}. Nothing else gets less.`,
 );
 
 const trip = { itemId: 'trip', name: 'Vacation' };
@@ -588,5 +591,134 @@ assert.equal(
   ),
   'Amount $1,200.00–$1,800.00 → $900.00–$1,500.00',
 );
+
+// A raise that only eases a later shortfall is never told as the item ceasing to ask.
+const eased = read(
+  [
+    {
+      ...pay(0, []),
+      effect: {
+        ...pay(0, []).effect,
+        shortened: [
+          {
+            itemId: 'dining',
+            key: 'dining',
+            putInCents: 0,
+            beforeShortCents: 20_000,
+            afterShortCents: 0,
+          },
+        ],
+      },
+    },
+  ],
+  DINING,
+  { asked: { beforeCents: 15_000, afterCents: 60_000 } },
+);
+assert.equal(
+  eased.sentence,
+  `Dining asks for more from ${JAN2}. Nothing else gets less.`,
+);
+
+const unevenly = (...deltas: number[]) =>
+  read(
+    deltas.map((delta, index) =>
+      pay(index, [{ itemId: 'rent', was: 65_000, now: 65_000 + delta }]),
+    ),
+    RENT,
+  ).sentence;
+assert.equal(
+  unevenly(15_000, 5_000, 5_000),
+  `Rent gets $150 more on ${JAN2}, then $50 more each pay. Nothing else gets less.`,
+);
+assert.equal(
+  unevenly(15_000, 5_000, 4_000),
+  `Rent gets $150 more on ${JAN2}. Nothing else gets less.`,
+);
+
+// A pay that is lower at the end the plan uses is smaller, whatever its other end does.
+const hourlyPay = (lowCents: number, highCents: number) =>
+  lineOf(lowCents, highCents);
+assert.equal(
+  describeChangeTitle(
+    'payLine',
+    hourlyPay(200_000, 200_000),
+    hourlyPay(160_000, 240_000),
+    'conservative',
+  ),
+  'A smaller pay',
+);
+
+// Title, first line and row go the same way for every kind, direction and shape of amount.
+const PAYLOADS = {
+  bill: (low: number, high: number) => ({
+    name: 'Rent',
+    amount: { lowCents: low, highCents: high },
+  }),
+  envelope: (low: number) => ({
+    name: 'Rent',
+    funding: { amount: { kind: 'exact', cents: low } },
+  }),
+  wantEnvelope: (low: number) => ({
+    name: 'Rent',
+    funding: { amount: { kind: 'exact', cents: low } },
+    extras: [{ tier: 'want', cents: 5_000, orderIndex: 0 }],
+  }),
+  goal: (low: number) => ({
+    name: 'Rent',
+    funding: { amount: { kind: 'exact', cents: low } },
+  }),
+  payLine: (low: number, high: number) => ({
+    name: 'Rent',
+    amount: { lowCents: low, highCents: high },
+  }),
+};
+const SHAPES = {
+  same: (cents: number) => [cents, cents],
+  range: (cents: number) => [cents, Math.round(cents * 1.2)],
+  hourly: (cents: number) => [cents, cents],
+};
+for (const [kind, build] of Object.entries(PAYLOADS))
+  for (const shape of Object.values(SHAPES))
+    for (const next of [30_000, 10_000, 0]) {
+      const isUp = next > 20_000;
+      const isPay = kind === 'payLine';
+      const payloadOf = (cents: number) =>
+        build(...(shape(cents) as [number, number])) as unknown as Parameters<
+          typeof describeChange
+        >[0];
+      const title = describeChangeTitle(
+        (kind === 'wantEnvelope' ? 'envelope' : kind) as Parameters<
+          typeof describeChangeTitle
+        >[0],
+        payloadOf(20_000),
+        payloadOf(next),
+        'conservative',
+      );
+      assert.match(title, isUp ? /up|more|bigger/ : /down|less|smaller/, kind);
+      const reading = isPay
+        ? read(
+            [0, 1].map((index) =>
+              pay(index, [], [50_000, 50_000], [20_000, next]),
+            ),
+            null,
+          )
+        : read(
+            [0, 1].map((index) =>
+              pay(index, [{ itemId: 'rent', was: 20_000, now: next }]),
+            ),
+            RENT,
+            { asked: { beforeCents: 20_000, afterCents: next } },
+          );
+      assert.match(
+        reading.sentence,
+        isUp ? / more\b/ : next === 0 && !isPay ? / stops / : / less\b/,
+        reading.sentence,
+      );
+      if (!isPay)
+        assert.equal(
+          reading.gives[0].afterCents > reading.gives[0].beforeCents,
+          isUp,
+        );
+    }
 
 console.log('runway change words: ok');

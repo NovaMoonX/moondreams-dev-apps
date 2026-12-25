@@ -6,7 +6,8 @@ import { LOOKAHEAD_MONTHS } from '@apps/runway/constants';
 import { addUtcMonths } from '@apps/runway/engine/dates';
 import {
   getStanceCushion,
-  lookahead,
+  lookaheadSteps,
+  runNow,
   type Lookahead,
   type LookaheadCarry,
 } from '@apps/runway/engine/lookahead';
@@ -57,6 +58,7 @@ const withCarry = (
         ...acc,
         [id]: {
           ...own,
+          isOneStep: true,
           funded: [...own.funded, ...(carry.funded[id] ?? [])],
           costPaid: [...(own.costPaid ?? []), ...(carry.paid[id] ?? [])],
         },
@@ -81,7 +83,7 @@ interface LookaheadPlanInputs {
 }
 
 /** How far the plan holds on the plan as given: each coming income day drafted after the ones before it. */
-export function computeLookahead(
+export function* computeLookaheadSteps(
   plan: LookaheadPlanInputs,
   inputs: {
     stance: ReturnType<typeof selectStance>;
@@ -106,10 +108,10 @@ export function computeLookahead(
     /** The bills that pay themselves; none when the caller has none. */
     selfPaying?: ReturnType<typeof selectSelfPayingBills>;
   },
-): Lookahead {
+): Generator<void, Lookahead> {
   const { items, versions, openDays } = plan;
   const { stance, today, heldByItem, settledKey, billProgress } = inputs;
-  const result = lookahead({
+  const result = yield* lookaheadSteps({
     today,
     horizon: addUtcMonths(today, LOOKAHEAD_MONTHS),
     days: inputs.comingDays,
@@ -168,8 +170,12 @@ export function computeLookahead(
   return result;
 }
 
-/** The lookahead of the plan as it stands. */
-export const selectLookahead = createSelector(
+export const computeLookahead = (
+  ...args: Parameters<typeof computeLookaheadSteps>
+): Lookahead => runNow(computeLookaheadSteps(...args));
+
+/** What `selectLookahead` walks, for a caller that walks it in slices. */
+export const selectLookaheadArgs = createSelector(
   [
     selectItems,
     selectVersions,
@@ -212,27 +218,31 @@ export const selectLookahead = createSelector(
     billCover,
     selfPaying,
     extraHeld,
-  ) =>
-    computeLookahead(
-      { items, versions, openDays },
-      {
-        stance,
-        today,
-        heldByItem: extraHeld ? { ...heldByItem, ...extraHeld } : heldByItem,
-        waitingIds,
-        settledKey,
-        billProgress,
-        startDate,
-        recentFrom,
-        comingDays,
-        bills,
-        payments,
-        horizonItems,
-        freeToSpendCents,
-        billCover,
-        selfPaying,
-      },
-    ),
+  ): Parameters<typeof computeLookaheadSteps> => [
+    { items, versions, openDays },
+    {
+      stance,
+      today,
+      heldByItem: extraHeld ? { ...heldByItem, ...extraHeld } : heldByItem,
+      waitingIds,
+      settledKey,
+      billProgress,
+      startDate,
+      recentFrom,
+      comingDays,
+      bills,
+      payments,
+      horizonItems,
+      freeToSpendCents,
+      billCover,
+      selfPaying,
+    },
+  ],
+);
+
+/** The lookahead of the plan as it stands. */
+export const selectLookahead = createSelector([selectLookaheadArgs], (args) =>
+  computeLookahead(...args),
 );
 
 /** What the plan's stance holds back over the next weeks, or null when it holds nothing back. */

@@ -22,7 +22,10 @@ import { ActionTitle } from '@apps/runway/components/ActionSection';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { useAppSelector } from '@/store';
 import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
-import { selectAllCards } from '@apps/runway/store/selectors/runwaySelectors';
+import {
+  selectAllCards,
+  selectStance,
+} from '@apps/runway/store/selectors/runwaySelectors';
 import {
   describeChangeTitle,
   describeReplaced,
@@ -54,6 +57,7 @@ function ChangeReason({
   const { note, setNote, isSaving, error, summaryText, replaced, warningText } =
     flow;
   const allCards = useAppSelector(selectAllCards);
+  const stance = useAppSelector(selectStance);
   const mask = useMaskedText();
   const replacedText = describeReplaced(replaced, getCardNamer(allCards));
   const trimmed = note.trim();
@@ -69,7 +73,12 @@ function ChangeReason({
             {!hasPreview || flow.candidate === null
               ? CHANGE_WORDS.whyHeading
               : mask(
-                  describeChangeTitle(flow.kind, flow.current, flow.candidate),
+                  describeChangeTitle(
+                    flow.kind,
+                    flow.current,
+                    flow.candidate,
+                    stance,
+                  ),
                 )}
           </ActionTitle>
         )}
@@ -90,6 +99,7 @@ function ChangeReason({
           changeJson={flow.changeJson}
           emptyText={summaryText}
           holds={flow.holds}
+          onStartFrom={flow.startOn}
           choices={<ChangeChoicesView choices={flow.choices} />}
         />
       )}
@@ -140,8 +150,12 @@ function ChangeReason({
             <Button
               type='button'
               className='min-h-11 w-full sm:w-auto'
-              loading={isSaving}
-              disabled={isSaving || flow.choices.blocker !== null}
+              loading={isSaving || (hasPreview && flow.choices.isWorking)}
+              disabled={
+                isSaving ||
+                flow.choices.blocker !== null ||
+                (hasPreview && flow.choices.isWorking)
+              }
               onClick={() => void flow.save(trimmed === '' ? null : trimmed)}
             >
               {hasPreview && flow.choices.cantGetOn !== null

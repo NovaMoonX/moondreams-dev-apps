@@ -43,7 +43,9 @@ import type {
   MoneyRange,
   PayLineSealed,
   SourceSealed,
+  Stance,
 } from '@apps/runway/types';
+import { effectiveStance, pick } from '@apps/runway/engine/stance';
 import { CHANGE_WORDS } from '@apps/runway/constants';
 
 /** Names a pay a bill is set to come from, when the plan is at hand. */
@@ -518,21 +520,32 @@ export const isMoneylessChange = (before: ItemPayload, after: ItemPayload) => {
 export const isSamePayload = (a: ItemPayload, b: ItemPayload) => same(a, b);
 
 /** What differs, from and to: "Amount $1,250.00 → $1,300.00; Name Rent → Home rent". */
-const getFigure = (payload: ItemPayload) => {
-  if ('funding' in payload)
-    return 'cents' in payload.funding.amount
-      ? payload.funding.amount.cents
-      : null;
-  return 'amount' in payload ? payload.amount.highCents : null;
+const getFigure = (kind: ItemKind, payload: ItemPayload, stance: Stance) => {
+  if ('funding' in payload) {
+    if (!('cents' in payload.funding.amount)) return null;
+    const extras = 'extras' in payload ? (payload.extras ?? []) : [];
+    return extras.reduce(
+      (sum, extra) => sum + extra.cents,
+      payload.funding.amount.cents,
+    );
+  }
+  if (!('amount' in payload)) return null;
+  const override = 'stanceOverride' in payload ? payload.stanceOverride : null;
+  return pick(
+    effectiveStance(stance, override),
+    payload.amount,
+    kind === 'payLine' ? 'income' : 'expense',
+  );
 };
 
 export const describeChangeTitle = (
   kind: ItemKind,
   current: ItemPayload,
   candidate: ItemPayload,
+  stance: Stance,
 ) => {
-  const before = getFigure(current);
-  const after = getFigure(candidate);
+  const before = getFigure(kind, current, stance);
+  const after = getFigure(kind, candidate, stance);
   const name = 'name' in candidate ? candidate.name : '';
   if (before === null || after === null || before === after)
     return CHANGE_WORDS.changes(name);

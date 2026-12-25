@@ -109,6 +109,8 @@ export interface PlayRow {
   detail: string | null;
   figure: string;
   isShort: boolean;
+  /** Its amount reads the same before the change and after it. */
+  isSame: boolean;
 }
 
 export interface GoalBehind {
@@ -132,8 +134,8 @@ export interface ChangeReading {
   cantGetOn: number | null;
   /** The items `shortCents` is short of, by name. */
   shortNames: string[];
-  /** How many pays the change newly leaves short. */
-  shortPays: number;
+  /** One pay is left short and nothing else falls due short on a later day. */
+  isShortOnce: boolean;
   shortOn: number | null;
   /** The part of `shortCents` a take can cover, the one figure a door and a cover page say. */
   coverCents: Cents;
@@ -218,7 +220,9 @@ const getShort = (
   );
 
 export const nameShort = (names: readonly string[]) =>
-  names.length > 2 ? WORDS.itemCount(names.length) : names.join(' and ');
+  names.length > 2
+    ? `${names[0]}, ${names[1]} and ${names.length - 2} more`
+    : names.join(' and ');
 
 const isPayMoved = ({ effect }: ChangedPay) =>
   effect.moneyBeforeCents !== effect.moneyAfterCents;
@@ -286,6 +290,11 @@ const listTaking = (names: readonly string[], one: string, many: string) => {
 const toFigure = (beforeCents: Cents, afterCents: Cents) =>
   `${money(beforeCents)} → ${money(afterCents)}`;
 
+const toPlayFigure = (beforeCents: Cents, afterCents: Cents) => ({
+  figure: toFigure(beforeCents, afterCents),
+  isSame: beforeCents === afterCents,
+});
+
 const getPlays = (
   pay: ChangedPay,
   items: DescribeChangeInput['items'],
@@ -320,7 +329,7 @@ const getPlays = (
       0,
     );
     const after = ids.reduce((sum, id) => sum + givenAfter(id), 0);
-    return toFigure(before, after);
+    return toPlayFigure(before, after);
   };
   const isEssential = (row: GiveRow) => {
     const item = items[itemIdOf.get(row.id) ?? ''];
@@ -356,7 +365,7 @@ const getPlays = (
       isShort: false,
       name: row.name,
       detail: getDetail(),
-      figure: toFigure(beforeCents, afterCents),
+      ...toPlayFigure(beforeCents, afterCents),
     };
   };
   const fun = moved.filter(isFun);
@@ -383,7 +392,7 @@ const getPlays = (
             kind: 'essentials' as const,
             name: WORDS.essentials,
             detail: getEssentials(),
-            figure: sumOf('must'),
+            ...sumOf('must'),
             isShort: shortCents > 0 || !isCovered,
           },
         ]
@@ -403,7 +412,9 @@ const getPlays = (
               .filter(([names]) => names.length > 0)
               .map(([names, verb]) => listTaking(names, verb[0], verb[1]))
               .join(' · '),
-            figure: sumOf('want'),
+            ...sumOf('want'),
+            // Its items can move while their total stands.
+            isSame: false,
           },
         ]
       : []),
@@ -416,7 +427,7 @@ const getPlays = (
         freeNowCents !== null && freeNowCents > 0
           ? WORDS.staysYours(money(freeNowCents))
           : null,
-      figure: toFigure(pay.effect.freeBeforeCents, pay.effect.freeAfterCents),
+      ...toPlayFigure(pay.effect.freeBeforeCents, pay.effect.freeAfterCents),
     },
   ];
 };
@@ -460,7 +471,7 @@ export function describeGives({
     shortCents: 0,
     cantGetOn: null,
     shortNames: [],
-    shortPays: 0,
+    isShortOnce: false,
     shortOn: null,
     coverCents: 0,
     takeCents: 0,
@@ -615,12 +626,52 @@ export function describeGives({
     ),
   ];
 
+  const covered = changed.filter((pay) => pay.on >= first.on);
+  const isSteadyPay = covered.every(
+    (pay) =>
+      pay.effect.moneyAfterCents === first.effect.moneyAfterCents &&
+      pay.effect.moneyBeforeCents === first.effect.moneyBeforeCents,
+  );
+  // A monthly or chosen-day item is expected to skip pays; one that takes from each pay is not.
+  const deltas = covered.flatMap((pay) => {
+    const line = subject ? findLine(pay, subject.itemId) : null;
+    if (line) return [line.afterCents - line.beforeCents];
+    return every === WORDS.every.pay ? [0] : [];
+  });
+  /** The words for pays that don't all move the item alike, so "each pay" is never claimed of them. */
+  const getUneven = (name: string) => {
+    if (deltas.every((delta) => delta === ownDelta)) return null;
+    const [later, ...rest] = deltas.slice(1);
+    const amount = money(Math.abs(ownDelta));
+    return later && rest.every((delta) => delta === later)
+      ? WORDS.getsThen(
+          name,
+          amount,
+          ownDelta > 0,
+          date,
+          money(Math.abs(later)),
+          later > 0,
+          every,
+        )
+      : WORDS.getsOn(name, amount, ownDelta > 0, date);
+  };
+  /** A shortfall that shrinks while the pay's money stands still says nothing about what is asked. */
+  const getEased = (name: string) => {
+    if (asked?.afterCents === 0)
+      return WORDS.asksNoMore(name, money(-shorter), date);
+    if (asked && asked.afterCents !== asked.beforeCents)
+      return WORDS.asks(name, asked.afterCents > asked.beforeCents, date);
+    return WORDS.lessShort(name, money(-shorter), date);
+  };
+
   const getLead = () => {
     if (subject === null && payDelta !== 0) {
       const figure = money(first.effect.moneyAfterCents);
       const delta = money(Math.abs(payDelta));
       // A change that ends after a single pay is about that pay alone.
-      return isOnePay || (scope.kind === 'until' && changed.length === 1)
+      return isOnePay ||
+        !isSteadyPay ||
+        (scope.kind === 'until' && changed.length === 1)
         ? WORDS.onePayIs(date, figure, delta, payDelta > 0)
         : WORDS.payIs(date, figure, delta, payDelta > 0);
     }
@@ -636,9 +687,13 @@ export function describeGives({
                 (entry.putInCents > 0 || (entry.beforeShortCents ?? 0) > 0),
             ),
           )
-        : WORDS.asksNoMore(subject.name, money(-shorter), date);
+        : getEased(subject.name);
     if (subject === null || own === null || ownDelta === 0)
       return WORDS.split(date);
+    const isFull =
+      own.afterCents === 0 && first.fullIds?.includes(subject.itemId);
+    const uneven = isOnePay || isFull ? null : getUneven(subject.name);
+    if (uneven !== null) return uneven;
     if (own.beforeCents === 0)
       return WORDS.starts(
         subject.name,
@@ -647,7 +702,7 @@ export function describeGives({
         isOnePay,
         every,
       );
-    if (own.afterCents === 0 && first.fullIds?.includes(subject.itemId))
+    if (isFull)
       return WORDS.full(subject.name, date, money(own.beforeCents), every);
     if (own.afterCents === 0)
       return WORDS.stops(
@@ -671,14 +726,29 @@ export function describeGives({
   );
   const shortDaysOn = [...billDays, ...(shortPay ? [shortPay.on] : [])];
   const shortOn = shortDaysOn.length > 0 ? Math.min(...shortDaysOn) : null;
-  const getShortLine = () =>
-    WORDS.short(
+  const getShortLine = () => {
+    const on = shortOn === null ? null : formatDateOrdinalUTC(shortOn);
+    const wasShort =
+      lineShort.length === 0 &&
+      billsShort.every(([, bill]) => bill.beforeCents);
+    if (wasShort && billsShort.length === 1) {
+      const [[, bill]] = billsShort;
+      return WORDS.shortGrows(
+        shortNames[0],
+        money(bill.beforeCents),
+        money(bill.afterCents),
+        on,
+      );
+    }
+    return WORDS.short(
       money(shortCents),
       shortNames.length === 1 && shortNames[0] === subject?.name
         ? null
         : nameShort(shortNames),
-      shortOn === null ? null : formatDateOrdinalUTC(shortOn),
+      on,
+      wasShort,
     );
+  };
   const getRest = () => {
     // The lead already gave this figure.
     if (shortCents > 0 && !(shortCents === shorter && shortPay === first))
@@ -867,7 +937,9 @@ export function describeGives({
     shortCents,
     cantGetOn: subject !== null && shorter > 0 ? first.on : null,
     shortNames,
-    shortPays: shortDays.length,
+    isShortOnce:
+      shortDays.length === 1 &&
+      [...billDays, shortDays[0].on].every((on) => on === shortOn),
     shortOn,
     coverCents: Math.max(0, dueLater),
     takeCents,

@@ -3,11 +3,16 @@ import { useStore } from 'react-redux';
 
 import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { useAppSelector, type RootState } from '@/store';
-import { useSettledValue } from '@apps/runway/hooks/useSettledReading';
+import {
+  runSliced,
+  useSettledReading,
+  useSettledValue,
+} from '@apps/runway/hooks/useSettledReading';
 import { NEEDS_LOOK_WORDS } from '@apps/runway/constants';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import {
   previewLookahead,
+  walkLayeredSteps,
   type PreviewChange,
 } from '@apps/runway/store/selectors/previewSelectors';
 import {
@@ -57,9 +62,6 @@ export function useWarningHint(
   const { isHidden } = useValuesHidden();
   const store = useStore<RootState>();
   const today = todayAsUtcDate();
-  const items = useAppSelector((state) => state.runway.items);
-  const versions = useAppSelector((state) => state.runway.versions);
-  const openDays = useAppSelector((state) => state.runway.days);
   const isLedgerReady = useAppSelector(
     (state) => selectIsMovesLoaded(state) && selectIsRecordsReady(state),
   );
@@ -73,29 +75,30 @@ export function useWarningHint(
   const settledJson = useSettledValue(changeJson);
   const [isOutOfView, setIsOutOfView] = useState(false);
 
-  const holds = useMemo(() => {
+  const ledger = useAppSelector((state) => state.runway);
+  const readHolds = useMemo(() => {
     if (settledJson === null || !isLedgerReady) return null;
-    const { before, after } = previewLookahead(
-      store.getState(),
-      today,
-      JSON.parse(settledJson) as PreviewChange,
-    );
-    return {
-      blocks: describeHoldsBlocks(before, after, isHidden, oneTimeNotes),
-      isSame: isSameLookahead(before, after),
+    return async (pause: () => Promise<void>) => {
+      const state = { ...store.getState(), runway: ledger };
+      const change = JSON.parse(settledJson) as PreviewChange;
+      await runSliced(walkLayeredSteps(state, today, change), pause);
+      await pause();
+      const { before, after } = previewLookahead(state, today, change);
+      return {
+        blocks: describeHoldsBlocks(before, after, isHidden, oneTimeNotes),
+        isSame: isSameLookahead(before, after),
+      };
     };
-    // The plan slices are what the lookahead reads; the store snapshot is read at that moment.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     settledJson,
     isLedgerReady,
+    store,
+    ledger,
     today,
-    items,
-    versions,
-    openDays,
     isHidden,
     oneTimeNotes,
   ]);
+  const holds = useSettledReading(readHolds).last;
 
   const warning = holds?.blocks.find(
     (block) => block.tone === 'warning' && !(isHidden && block.isStanding),

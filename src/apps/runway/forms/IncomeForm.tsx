@@ -1079,7 +1079,7 @@ function IncomeFormBody({
   const editBlocker = flow.getBlocker(blocker ?? zeroBlocker);
   const reasonTitle =
     flow.step === 'reason' && flow.candidate !== null
-      ? describeChangeTitle(flow.kind, flow.current, flow.candidate)
+      ? describeChangeTitle(flow.kind, flow.current, flow.candidate, planStance)
       : null;
   const isChangeDirty =
     flow.note.trim() !== '' ||

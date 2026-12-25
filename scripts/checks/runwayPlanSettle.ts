@@ -22,12 +22,14 @@ import {
 import {
   getPreviewInputs,
   previewChange,
+  previewLookahead,
   previewStanding,
   type PreviewChange,
 } from '../../src/apps/runway/store/selectors/previewSelectors.ts';
 import { planStretches } from '../../src/apps/runway/engine/resolve.ts';
 import { compareDrafts } from '../../src/apps/runway/engine/whatIf.ts';
 import { describeGives } from '../../src/apps/runway/utils/describeChange.ts';
+import { describeHoldsBlocks } from '../../src/apps/runway/utils/lookaheadText.ts';
 import {
   getPerPayTake,
   planSideStretches,
@@ -756,8 +758,10 @@ const raises = generated.slice(0, 120).flatMap((plan, index) => {
     reading.shortCents - (reading.dueNow?.cents ?? 0),
     `${name}: the door and cover page figure`,
   );
+  // A bill already short says where its shortfall goes, both ends of the difference.
   assert.ok(
-    reading.sentence?.includes(formatCentsShort(reading.shortCents)),
+    reading.sentence?.includes(formatCentsShort(reading.shortCents)) ||
+      / goes from .+ to .+ short/.test(reading.sentence ?? ''),
     `${name}: ${reading.sentence} states ${reading.shortCents}`,
   );
   return [name];
@@ -1105,5 +1109,68 @@ const sized = readRent(
 assert.equal(sized.takeCents, 30_000);
 assert.equal(sized.laterTakeCents, 15_000, 'later pays need only the rise');
 assert.equal(sized.dueNow, null);
+
+// A shortfall the plan already had is never said as the change's: it says how it moves, or nothing.
+const shortPlan = (envelopeCents: number): Plan => ({
+  ...none,
+  jobs: [{ cents: 100_000, anchor: fridays[0] }],
+  bills: [
+    {
+      id: 'rent',
+      cents: 250_000,
+      schedule: once(fridays[1]),
+      priority: 'must',
+    },
+  ],
+  envelope: { cents: envelopeCents, priority: 'must', max: null },
+});
+const heldShort = stateOf(shortPlan(20_000));
+const warningFor = (envelopeCents: number) =>
+  asOf(() => {
+    const change = {
+      kind: 'version',
+      version: {
+        ...stateOf(shortPlan(envelopeCents)).runway.versions.find(
+          (entry) => entry.itemId === 'savings',
+        ),
+        id: 'what-if',
+      },
+    } as unknown as PreviewChange;
+    const { before, after } = previewLookahead(heldShort, today, change);
+    const saved = previewLookahead(stateOf(shortPlan(envelopeCents)), today, {
+      kind: 'versions',
+      versions: [],
+    }).before;
+    const totalOf = ({ problems }: typeof before) =>
+      problems.reduce(
+        (sum, problem) =>
+          problem.kind === 'short' && problem.itemId === 'rent'
+            ? sum + problem.shortBy
+            : sum,
+        0,
+      );
+    assert.equal(
+      totalOf(after),
+      totalOf(saved),
+      'previewed shortfall as saved',
+    );
+    return {
+      was: totalOf(before),
+      now: totalOf(after),
+      text: describeHoldsBlocks(before, after)
+        .map((block) => block.text)
+        .join(' '),
+    };
+  });
+[10_000, 30_000, 20_000].forEach((envelopeCents) => {
+  const { was, now, text } = warningFor(envelopeCents);
+  assert.ok(was > 0, 'the bill is short before the change');
+  assert.ok(!/leaves rent/.test(text), `claims an old shortfall: ${text}`);
+  assert.equal(
+    /goes from/.test(text),
+    was !== now,
+    `${was} to ${now} said as: ${text}`,
+  );
+});
 
 console.log('runway plan settle: ok');

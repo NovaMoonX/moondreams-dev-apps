@@ -9,7 +9,8 @@ import { CHANGE_GIVES_WORDS } from '@apps/runway/constants';
 import type { ChangeSpan } from '@apps/runway/utils/fromWhen';
 import {
   getPreviewInputs,
-  previewChange,
+  previewChangeSteps,
+  walkLayeredSteps,
   previewGoalReach,
   previewStanding,
   type PreviewChange,
@@ -22,6 +23,7 @@ import {
   selectBills,
 } from '@apps/runway/store/selectors/runwaySelectors';
 import {
+  runSliced,
   useSettledReading,
   useSettledValue,
 } from '@apps/runway/hooks/useSettledReading';
@@ -82,6 +84,8 @@ interface UseChangeChoicesArgs {
 }
 
 /** What the person says about where a change's money comes from, as further item changes layered into the preview and written with it. */
+const NO_PAYS: PreviewDay[] = [];
+
 export function useChangeChoices({
   itemId,
   kind,
@@ -100,16 +104,28 @@ export function useChangeChoices({
 
   const { isHidden } = useValuesHidden();
   const settledJson = useSettledValue(baseJson);
-  const basePays = useMemo<PreviewDay[]>(
+  const ledger = useAppSelector((state) => state.runway);
+  const readBase = useMemo(
     () =>
       settledJson === null || span?.kind !== 'version'
-        ? []
-        : previewChange(
-            getPreviewInputs(store.getState(), today),
-            JSON.parse(settledJson) as PreviewChange,
-          ),
-    [settledJson, span?.kind, store, today],
+        ? null
+        : async (pause: () => Promise<void>) => {
+            const state = { ...store.getState(), runway: ledger };
+            const change = JSON.parse(settledJson) as PreviewChange;
+            const pays = await runSliced(
+              previewChangeSteps(getPreviewInputs(state, today), change),
+              pause,
+            );
+            if (isHidden) return { pays, standing: undefined };
+            await runSliced(walkLayeredSteps(state, today, change), pause);
+            await pause();
+            return { pays, standing: previewStanding(state, today, change) };
+          },
+    [settledJson, span?.kind, ledger, isHidden, store, today],
   );
+  const base = useSettledReading(readBase);
+  const basePays = base.last?.pays ?? NO_PAYS;
+  const standing = base.last?.standing;
 
   /** The first pay the change moves, the one the places are read on. */
   const findFirstPay = () =>
@@ -233,11 +249,7 @@ export function useChangeChoices({
               effectiveFrom: takeFrom,
               effectiveUntil: takeUntil,
             },
-            standing: previewStanding(
-              store.getState(),
-              today,
-              JSON.parse(settledJson) as PreviewChange,
-            ),
+            standing,
           }),
     [
       isAsking,
@@ -246,11 +258,10 @@ export function useChangeChoices({
       takeFrom,
       takeUntil,
       basePays,
+      standing,
       changedItems,
       kind,
       itemId,
-      store,
-      today,
     ],
   );
   // Money due before any pay can carry it has no take to offer.
@@ -374,16 +385,25 @@ export function useChangeChoices({
   const takeEdits = getSideEdits(takes, []);
   const takenJson = takeEdits.length === 0 ? null : merge(takeEdits);
   const settledTaken = useSettledValue(takenJson);
-  const takenPays = useMemo(
+  const readTaken = useMemo(
     () =>
       settledTaken === null
         ? null
-        : previewChange(
-            getPreviewInputs(store.getState(), today),
-            JSON.parse(settledTaken) as PreviewChange,
-          ),
-    [settledTaken, store, today],
+        : (pause: () => Promise<void>) =>
+            runSliced(
+              previewChangeSteps(
+                getPreviewInputs(
+                  { ...store.getState(), runway: ledger },
+                  today,
+                ),
+                JSON.parse(settledTaken) as PreviewChange,
+              ),
+              pause,
+            ),
+    [settledTaken, ledger, store, today],
   );
+  const taken = useSettledReading(readTaken);
+  const takenPays = taken.last;
   const applied =
     span?.kind !== 'version'
       ? null
@@ -397,18 +417,16 @@ export function useChangeChoices({
   const behind = kind !== 'payLine' ? [] : (applied?.goalsBehind ?? []);
 
   const reachJson = behind.length === 0 ? null : (settledTaken ?? merge([]));
-  const ledger = useAppSelector((state) => state.runway);
   const readReach = useMemo(
     () =>
       reachJson === null
         ? null
         : async (pause: () => Promise<void>) => {
+            const state = { ...store.getState(), runway: ledger };
+            const change = JSON.parse(reachJson) as PreviewChange;
+            await runSliced(walkLayeredSteps(state, today, change), pause);
             await pause();
-            return previewGoalReach(
-              { ...store.getState(), runway: ledger },
-              today,
-              JSON.parse(reachJson) as PreviewChange,
-            );
+            return previewGoalReach(state, today, change);
           },
     [reachJson, ledger, store, today],
   );
@@ -442,6 +460,8 @@ export function useChangeChoices({
   return {
     goalsBehind,
     cantGetOn: applied?.cantGetOn ?? null,
+    /** The pays the answers and the save button are read from are not worked out yet. */
+    isWorking: base.isPending || taken.isPending,
     goalPicks: active.goals,
     takes,
     lapsedNames: [...new Set(lapsed)].map(nameOf),

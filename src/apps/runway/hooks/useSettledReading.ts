@@ -4,6 +4,22 @@ import { useEffect, useState } from 'react';
 const SETTLE_MS = 600;
 // Lets the screen paint before the work starts.
 const PAINT_MS = 50;
+// Short enough that a tap or Back is answered between two slices.
+const SLICE_MS = 30;
+
+/** Runs `steps`, handing the screen back whenever a slice has had its time. */
+export async function runSliced<T>(
+  steps: Generator<void, T>,
+  pause: () => Promise<void>,
+  since = performance.now(),
+): Promise<T> {
+  const step = steps.next();
+  if (step.done) return step.value;
+  if (performance.now() - since < SLICE_MS)
+    return runSliced(steps, pause, since);
+  await pause();
+  return runSliced(steps, pause);
+}
 
 /** `value` once it has stopped changing; null at once, since there is nothing to work out. */
 export function useSettledValue<T>(value: T | null) {
@@ -50,6 +66,7 @@ export function useSettledReading<T>(
   const isDone = read !== null && done?.read === read;
   return {
     value: isDone ? done.value : null,
+    last: read === null || done === null ? null : done.value,
     isPending: read !== null && !isDone,
   };
 }

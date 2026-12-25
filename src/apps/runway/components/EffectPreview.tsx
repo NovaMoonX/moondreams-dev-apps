@@ -42,9 +42,10 @@ import {
   isSameLookahead,
 } from '@apps/runway/utils/lookaheadText';
 import {
-  previewChange,
   previewItemShorts,
   previewLookahead,
+  previewChangeSteps,
+  walkLayeredSteps,
   previewOverrideCarry,
   previewStanding,
   getPreviewInputs,
@@ -66,6 +67,7 @@ import {
 } from '@apps/runway/store/selectors/runwaySelectors';
 import { selectSpokenFree } from '@apps/runway/store/selectors/billCoverSelectors';
 import {
+  runSliced,
   useSettledReading,
   useSettledValue,
 } from '@apps/runway/hooks/useSettledReading';
@@ -111,6 +113,8 @@ interface EffectPreviewProps {
   isStandingQuiet?: boolean;
   /** The preview is a whole page: its title already says what it is, and a shortfall is said once. */
   isPage?: boolean;
+  /** Sets the day the change starts, offered where a later start would fit. */
+  onStartFrom?: (on: number) => void;
 }
 
 /** The item a change is about, when it is about one item. */
@@ -245,6 +249,7 @@ function EffectPreview({
   isStandingQuiet = false,
   isPage = false,
   choices,
+  onStartFrom,
 }: EffectPreviewProps) {
   const today = todayAsUtcDate();
   const items = useAppSelector((state) => state.runway.items);
@@ -289,141 +294,120 @@ function EffectPreview({
       : { beforeCents, afterCents };
   };
   const virtual = changeJson;
-
-  const days = useMemo(() => {
-    if (settledVirtual === null) return null;
-    const result = previewChange(
-      {
-        items,
-        versions,
-        openDays,
-        stance,
-        today,
-        heldByItem,
-        waitingIds,
-        settledKey,
-        billProgress,
-      },
-      settledVirtual,
-    );
-    return result;
-  }, [
-    settledVirtual,
-    items,
-    versions,
-    openDays,
-    stance,
-    today,
-    heldByItem,
-    waitingIds,
-    settledKey,
-    billProgress,
-  ]);
-
-  // The note is rebuilt each render, so the slow reading depends on its item alone.
-  const shortItemId = shortNote?.itemId;
-  const shortsReading = useMemo(() => {
-    if (shortItemId === undefined || settledVirtual === null) return null;
-    return previewItemShorts(
-      {
-        items,
-        versions,
-        openDays,
-        stance,
-        today,
-        heldByItem,
-        waitingIds,
-        settledKey,
-        billProgress,
-      },
-      settledVirtual,
-      shortItemId,
-    );
-  }, [
-    shortItemId,
-    settledVirtual,
-    items,
-    versions,
-    openDays,
-    stance,
-    today,
-    heldByItem,
-    waitingIds,
-    settledKey,
-    billProgress,
-  ]);
-
-  const shortText =
-    shortNote === undefined || shortsReading === null
-      ? null
-      : shortNote.describe(shortsReading);
-
-  const movedNotes = useMemo(() => {
-    if (settledVirtual === null) return [];
-    const { stranded } = previewOverrideCarry(
-      { items, versions, openDays, today, settledKey },
-      settledVirtual,
-    );
-    const result = [
-      ...(stranded.length > 0
-        ? [
-            {
-              tone: 'warning' as const,
-              text: MOVED_DAY_WORDS.stranded(
-                stranded.length,
-                formatDateOrdinalUTC(stranded[0].expectedOn),
-              ),
-            },
-          ]
-        : []),
-    ];
-    return result;
-  }, [settledVirtual, items, versions, openDays, today, settledKey]);
-
+  const ledger = useAppSelector((state) => state.runway);
   const comingDays = useAppSelector((state) => selectComingDays(state, today));
   const plan = useAppSelector((state) => selectResolvedPlan(state, today));
   const oneTimeNotes = useMemo(
     () => getOneTimeNotes(comingDays, plan, stance),
     [comingDays, plan, stance],
   );
-  const ownHolds = useMemo(() => {
-    if (holds !== undefined || settledVirtual === null || !isLedgerReady)
-      return null;
-    const { before, after } = previewLookahead(
-      store.getState(),
-      today,
-      settledVirtual,
-    );
-    const isSame = isSameLookahead(before, after);
-    return {
-      blocks: describeHoldsBlocks(before, after, isHidden, oneTimeNotes),
-      isSame,
-      shortIds: new Set(after.horizonShort.map((short) => short.itemId)),
+  // The note is rebuilt each render, so the slow reading depends on its item alone.
+  const shortItemId = shortNote?.itemId;
+
+  const readPreview = useMemo(() => {
+    if (settledVirtual === null) return null;
+    return async (pause: () => Promise<void>) => {
+      const state = { ...store.getState(), runway: ledger };
+      const inputs = {
+        items,
+        versions,
+        openDays,
+        stance,
+        today,
+        heldByItem,
+        waitingIds,
+        settledKey,
+        billProgress,
+      };
+      const days = await runSliced(
+        previewChangeSteps(inputs, settledVirtual),
+        pause,
+      );
+      const { stranded } = previewOverrideCarry(
+        { items, versions, openDays, today, settledKey },
+        settledVirtual,
+      );
+      const movedNotes =
+        stranded.length > 0
+          ? [
+              {
+                tone: 'warning' as const,
+                text: MOVED_DAY_WORDS.stranded(
+                  stranded.length,
+                  formatDateOrdinalUTC(stranded[0].expectedOn),
+                ),
+              },
+            ]
+          : [];
+      await pause();
+      const shortsReading =
+        shortItemId === undefined
+          ? null
+          : previewItemShorts(inputs, settledVirtual, shortItemId);
+      const isHoldsAsked = holds === undefined && isLedgerReady;
+      if (isHoldsAsked || !isHidden) {
+        await runSliced(walkLayeredSteps(state, today, settledVirtual), pause);
+        await pause();
+      }
+      const getOwnHolds = () => {
+        const { before, after } = previewLookahead(
+          state,
+          today,
+          settledVirtual,
+        );
+        return {
+          blocks: describeHoldsBlocks(before, after, isHidden, oneTimeNotes),
+          isSame: isSameLookahead(before, after),
+          shortIds: new Set(after.horizonShort.map((short) => short.itemId)),
+        };
+      };
+      const ownHolds = isHoldsAsked ? getOwnHolds() : null;
+      await pause();
+      const standing = isHidden
+        ? undefined
+        : previewStanding(state, today, settledVirtual);
+      return {
+        change: settledVirtual,
+        days,
+        movedNotes,
+        shortsReading,
+        ownHolds,
+        standing,
+      };
     };
-    // The plan slices are what the lookahead reads; the store snapshot is read at that moment.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     settledVirtual,
-    isLedgerReady,
-    today,
+    store,
+    ledger,
     items,
     versions,
     openDays,
+    stance,
+    today,
+    heldByItem,
+    waitingIds,
+    settledKey,
+    billProgress,
+    shortItemId,
+    holds,
+    isLedgerReady,
     isHidden,
     oneTimeNotes,
-    holds,
   ]);
+  const preview = useSettledReading(readPreview);
+  const shown = virtual === null ? null : preview.last;
+  const shownChange = shown?.change ?? null;
+  const days = shown?.days ?? null;
+  const shortsReading = shown?.shortsReading ?? null;
+  const movedNotes = shown?.movedNotes ?? [];
+  const ownHolds = shown?.ownHolds ?? null;
+  const standing = shown?.standing;
   const holdsText = holds === undefined ? ownHolds : holds;
 
-  const standing = useMemo(
-    () =>
-      settledVirtual === null || isHidden
-        ? undefined
-        : previewStanding(store.getState(), today, settledVirtual),
-    // Read from the same plan slices as the lookahead above.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [settledVirtual, isLedgerReady, today, items, versions, openDays, isHidden],
-  );
+  const shortText =
+    shortNote === undefined || shortsReading === null
+      ? null
+      : shortNote.describe(shortsReading);
 
   const getReading = (
     readDays: readonly PreviewDay[] | null,
@@ -431,7 +415,7 @@ function EffectPreview({
   ) => {
     if (virtual === null || readDays === null || readDays.length === 0)
       return null;
-    const change = settledVirtual as PreviewChange;
+    const change = shownChange as PreviewChange;
     const subjectId = getSubjectId(change);
     const subjectName =
       readDays
@@ -478,19 +462,19 @@ function EffectPreview({
     });
   };
   const reading = getReading(days, standing);
-  const ledger = useAppSelector((state) => state.runway);
-  const subjectId = settledVirtual && getSubjectId(settledVirtual);
-  const asked = settledVirtual && getAsked(settledVirtual, subjectId);
+  const subjectId = shownChange && getSubjectId(shownChange);
+  const asked = shownChange && getAsked(shownChange, subjectId);
   const beforeCents = asked?.beforeCents ?? 0;
   const afterCents = asked?.afterCents ?? 0;
   const shortCents = reading?.shortCents ?? 0;
   const shortOn = reading?.shortOn ?? null;
-  const shortPays = reading?.shortPays ?? 0;
+  const isShortOnce = reading?.isShortOnce ?? false;
   const readWay = useMemo(() => {
     if (
       isHidden ||
+      preview.isPending ||
       shortCents === 0 ||
-      settledVirtual === null ||
+      shownChange === null ||
       days === null ||
       subjectId === null ||
       afterCents <= beforeCents
@@ -512,17 +496,21 @@ function EffectPreview({
           standing: standingAt,
         }).shortCents;
       // A shortfall only grows with the amount, so a kind the asked amount is not short of is never looked at.
-      const payShort = describeTried(days, settledVirtual);
+      const payShort = describeTried(days, shownChange);
       const isBillShort = shortCents > payShort;
       const getShortCents = async (cents: Cents) => {
-        const tried = withSetCents(settledVirtual, subjectId, cents);
+        const tried = withSetCents(shownChange, subjectId, cents);
         await pause();
         const pays =
           payShort > 0
-            ? previewChange(getPreviewInputs(state, today), tried)
+            ? await runSliced(
+                previewChangeSteps(getPreviewInputs(state, today), tried),
+                pause,
+              )
             : days;
         const linesShort = payShort > 0 ? describeTried(pays, tried) : 0;
         if (linesShort > 0 || !isBillShort) return linesShort;
+        await runSliced(walkLayeredSteps(state, today, tried), pause);
         await pause();
         return describeTried(pays, tried, previewStanding(state, today, tried));
       };
@@ -533,19 +521,29 @@ function EffectPreview({
         getShortCents,
       );
       if (fit > beforeCents)
-        return CHANGE_GIVES_WORDS.amountFits(formatCentsShort(fit));
+        return {
+          text: CHANGE_GIVES_WORDS.amountFits(formatCentsShort(fit)),
+          start: null,
+        };
       if (shortOn === null) return null;
       const on = formatDateOrdinalUTC(shortOn);
-      return shortPays === 1
-        ? `${CHANGE_GIVES_WORDS.noRaiseFits(on)} ${CHANGE_GIVES_WORDS.startAfter(on)}`
-        : CHANGE_GIVES_WORDS.noRaiseFits(on);
+      return {
+        text: CHANGE_GIVES_WORDS.noRaiseFits(on),
+        start: isShortOnce
+          ? {
+              text: CHANGE_GIVES_WORDS.startAfter(on),
+              on: shortOn + DAY_MS,
+            }
+          : null,
+      };
     };
   }, [
     isHidden,
+    preview.isPending,
     shortCents,
     shortOn,
-    shortPays,
-    settledVirtual,
+    isShortOnce,
+    shownChange,
     subjectId,
     beforeCents,
     afterCents,
@@ -557,7 +555,16 @@ function EffectPreview({
   ]);
   const way = useSettledReading(readWay);
 
+  // A page's warnings come from its form, which works them out the same way.
+  const isWorking = virtual !== null && (days === null || holds === null);
   const getBody = () => {
+    if (isPage && isWorking) {
+      return (
+        <p role='status' className='text-muted-foreground min-h-24 text-sm'>
+          {CHANGE_WORDS.previewWorking}
+        </p>
+      );
+    }
     if (virtual === null || days === null) {
       return waitingText === undefined ? null : (
         <p className='text-muted-foreground text-sm'>{waitingText}</p>
@@ -589,6 +596,7 @@ function EffectPreview({
           reading={reading}
           way={way.value}
           isWayPending={way.isPending}
+          onStartFrom={onStartFrom}
           isCompact={isCompact}
           isSentenceShown={describeLead === undefined}
         >
