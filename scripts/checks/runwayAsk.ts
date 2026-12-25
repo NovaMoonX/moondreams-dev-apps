@@ -432,7 +432,7 @@ const ROUTES: Route[] = [
   ['which envelopes are over', 'envelopesOver'],
   ['did i overspend', 'envelopesOver'],
   ['how is vacation going', 'goal', 'g1'],
-  ['how are my goals going', 'amOk'],
+  ['how are my goals going', 'kind'],
   ['emergency fund', 'goal', 'g2'],
   ['what do i owe on my cards', 'cardsOwe'],
   ['how much do i owe', 'cardsOwe'],
@@ -867,7 +867,7 @@ const PHRASINGS: Phrasing[] = [
   ['grocerys left', 'envelope'],
   ['how much left for dining out', 'envelope'],
   ['am i short', 'short'],
-  ['r my cards covered', 'amOk'],
+  ['r my cards covered', 'kind'],
   ['do i owe anything', 'cardsOwe'],
   ['how old are my balances', 'accountsFresh'],
   ['whats changed since yesterday', 'whatChanged'],
@@ -1578,7 +1578,7 @@ const TROUBLES = {
       changeSavor(facts, { isPastDue: true, dueOn: on(12, 19) }),
   },
   missedPay: {
-    named: /Never arrived|No sign|pay hasn't been confirmed/,
+    named: /never arrived|no sign|pay hasn't been confirmed/i,
     make: (facts: AskFacts): AskFacts => ({
       ...facts,
       missedPays: [
@@ -1963,10 +1963,8 @@ const ONE_CARD = { ...SOUND, cards: [SOUND.cards[1]] };
 const STANDING = [
   'am i ok',
   'are my bills paid',
-  'how are my cards',
   'how are things',
   'is anything missing',
-  'are my envelopes ok',
 ];
 [SOUND, FACTS, TROUBLES.over.make(SOUND)].forEach((facts) =>
   STANDING.forEach((question) => {
@@ -2016,6 +2014,40 @@ assert.equal(route('when will my cards be paid off')?.topicId, 'payoff');
     /Bonus/,
     question,
   ),
+);
+
+assert.match(
+  answerAll('how are my goals going', SOUND),
+  /^Your goals: Vacation \(\$400\.00 of \$1,000\.00.*Emergency fund/,
+);
+assert.match(
+  answerAll('how about my cards', SOUND),
+  /^Your cards: Venture X \(\$300\.00 waiting, due Jan 5th/,
+);
+assert.equal(
+  answerAll('are my envelopes ok', SOUND),
+  'None of your envelopes are over.',
+);
+assert.match(
+  answerAll('are my envelopes ok', TROUBLES.over.make(SOUND)),
+  /^Over: Dining out by \$18\.00\./,
+);
+['how are my goals going', 'how about my cards', 'are my envelopes ok'].forEach(
+  (question) =>
+    assert.match(
+      answerAll(question, TROUBLES.short.make(SOUND)),
+      /^(Your|None).* Also, Rent is \$40\.00 short\.$/,
+      question,
+    ),
+);
+const hiddenKind = ask('kind', TROUBLES.short.make(SOUND), {
+  words: ['how', 'about', 'my', 'cards'],
+})?.hidden;
+assert.match(flat(hiddenKind ?? ''), /^Your cards: Venture X \(due Jan 5th/);
+assert.doesNotMatch(hiddenKind ?? '', /\$|short/);
+assert.match(
+  answerAll('any bills due', TROUBLES.short.make(SOUND)),
+  /Rent \(\$1,250\.00, \$40\.00 short/,
 );
 
 console.log('runway ask checks passed');

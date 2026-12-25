@@ -699,7 +699,15 @@ const describeMatching = (facts: AskFacts, params: AskParams): AskAnswer => {
       rows: bills.map((bill) => ({
         name: bill.name,
         on: bill.dueOn,
-        figure: isShort ? `${money(bill.shortCents)} short` : amountOf(bill),
+        figure: isShort
+          ? `${money(bill.shortCents)} short`
+          : [
+              amountOf(bill),
+              bill.isOverdue ? 'overdue' : '',
+              bill.shortCents > 0 ? `${money(bill.shortCents)} short` : '',
+            ]
+              .filter(Boolean)
+              .join(', '),
       })),
     };
   };
@@ -722,6 +730,74 @@ const describeMatching = (facts: AskFacts, params: AskParams): AskAnswer => {
     );
   const answer = say(describeAll(true), door);
   return isDue ? safely(answer, describeAll(false)) : answer;
+};
+
+// A question about one kind of thing speaks of it first, then of anything wrong elsewhere.
+const describeKind = (facts: AskFacts, params: AskParams): AskAnswer => {
+  const said = params.words.join(' ');
+  const [, kind] = /\b(card|envelope|goal)s\b/.exec(said) ?? [];
+  if (!kind) return describeOk(facts, params);
+  if (kind === 'card' && facts.cards.length === 0) return noCards();
+  if (kind === 'envelope' && facts.envelopes.length === 0) return noEnvelopes();
+  if (kind === 'goal' && facts.goals.length === 0)
+    return say("You haven't added a goal yet.", DOORS.goals, 'goals');
+  const getOwn = () => {
+    if (kind === 'card') {
+      const describe = (card: AskFacts['cards'][number], isHidden: boolean) => {
+        const marks = [
+          isHidden ? '' : `${money(card.owedCents)} waiting`,
+          card.dueOn === null ? '' : `due ${day(card.dueOn)}`,
+          card.isPastDue && !isHidden ? 'past due' : '',
+        ].filter(Boolean);
+        return marks.length === 0
+          ? card.name
+          : `${card.name} (${marks.join(', ')})`;
+      };
+      const list = (isHidden: boolean) =>
+        `Your cards: ${formatList(facts.cards.map((card) => describe(card, isHidden)))}.`;
+      return { text: list(false), hidden: list(true), door: DOORS.cards };
+    }
+    if (kind === 'envelope') {
+      const over = overEnvelopes(facts);
+      return {
+        text:
+          over.length === 0
+            ? 'None of your envelopes are over.'
+            : `Over: ${formatList(over.map((entry) => `${entry.name} by ${money(-entry.cents)}`))}.`,
+        hidden: `Your envelopes: ${listed(facts.envelopes, (entry) => entry.name)}. Show amounts to see how they stand.`,
+        door: DOORS.envelopes,
+      };
+    }
+    const describe = (goal: AskFacts['goals'][number], isHidden: boolean) => {
+      const on = goal.targetOn ?? goal.reachedOn;
+      const marks = [
+        isHidden
+          ? ''
+          : `${money(goal.savedCents)} of ${money(goal.targetCents)}`,
+        on === null ? '' : day(on),
+        goal.state === 'behind' && !isHidden ? 'behind' : '',
+      ].filter(Boolean);
+      return marks.length === 0
+        ? goal.name
+        : `${goal.name} (${marks.join(', ')})`;
+    };
+    const list = (isHidden: boolean) =>
+      `Your goals: ${listed(facts.goals, (goal) => describe(goal, isHidden))}.`;
+    return { text: list(false), hidden: list(true), door: DOORS.goals };
+  };
+  const { text, hidden, door } = getOwn();
+  // The kind's own trouble is already marked above.
+  const { wrong, unknown } = readStanding(facts, {
+    areas: WHOLE_PLAN.filter((area) => area !== `${kind}s`),
+  });
+  const also =
+    wrong.length === 0
+      ? ''
+      : `Also, ${inOne(wrong).replace(/^(Overdue|Card|Never|No sign|Your bank|Over|A bill)/, (lead) => lead.toLowerCase())}`;
+  return safely(
+    say([text, also, unknown].filter(Boolean).join(' '), door),
+    [hidden, unknown].filter(Boolean).join(' '),
+  );
 };
 
 // Paid off, for a card, means what it holds now and whether that money is set aside.
@@ -1399,6 +1475,7 @@ const TELLING = new Set([
   'billsAll',
   'matching',
   'cardsPaid',
+  'kind',
   'billCovered',
   'envelope',
   'envelopesOver',
@@ -1658,6 +1735,7 @@ export const ASK_TOPICS: readonly AskTopic[] = [
   ),
   topic('billsAll', 'What bills do I have?', [], describeBillList),
   topic('matching', 'Is anything due?', [], describeMatching),
+  topic('kind', 'How are my goals going?', [], describeKind),
   topic(
     'cardsPaid',
     'Are my cards paid off?',

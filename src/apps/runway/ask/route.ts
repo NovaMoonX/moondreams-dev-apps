@@ -544,7 +544,8 @@ const readWhole = (said: string, bestId: string | null) => {
     };
     return { topicId: lists[scope] ?? 'amOk', isAboutBills: false };
   }
-  return { topicId: 'amOk', isAboutBills: isBills };
+  const isKind = ['cards', 'envelopes', 'goals'].includes(scope);
+  return { topicId: isKind ? 'kind' : 'amOk', isAboutBills: isBills };
 };
 
 // "Are we all set": no one thing is meant, so the whole plan answers.
