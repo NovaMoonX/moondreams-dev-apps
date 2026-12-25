@@ -20,3 +20,13 @@ Live keeps going when Waybi is closed, but a few things can stop it. When it sto
 - **Android's battery limits.** If Waybi's battery use is set to **Restricted**, Android can stop Live. Open **Settings**, then **Apps**, then **Waybi**, then **Battery**, and pick **Unrestricted**. The words can be a little different on each phone.
 
 If someone else's Live stopped, ask them to open Waybi.
+
+<!-- The next two describe how Waybi works from 0.1.4 (#1853): publish them only with a release that has it. Approved by the owner, Dec 25, 12:03 AM ET. -->
+
+## My phone is deep inside a building. Why isn't my spot updating?
+
+Deep inside a building, your phone may only find rough spots. To save your battery, Waybi tries for a good one after 20 min, then less and less often, at most every 4 hours. To try right away, open Waybi. Until then, your circle sees your last good spot and how long ago it was.
+
+## Why did my spot stop updating until I opened Waybi?
+
+Your phone can stop Waybi in two ways: if you **Force stop** it in settings, or if a Samsung phone puts it in **Deep sleeping apps**. Open Waybi to start again. To stop Samsung from doing this, go to **Settings**, **Battery**, **Background usage limits**, **Never auto sleeping apps**, and add **Waybi**. Power saving is different: your spot comes back by itself in about 20 min, or right away when you open Waybi.

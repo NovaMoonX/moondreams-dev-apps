@@ -17,6 +17,10 @@ Short answers to what people ask, grown from the owner's feedback (`../feedback-
 | [When something looks wrong](something-looks-wrong.md) | Someone isn't showing up, a dot is old, a notification didn't come.         |
 | [Battery](battery.md)                                  | How much battery Waybi uses and how to keep it low.                         |
 
+**Skip small points most people won't ask about** (owner, Dec 25, on an answer about the "Around" mark: "I think that's a small point. I don't think users pay much attention to."). An answer earns its place when people would notice the thing and wonder about it.
+
+**An answer about how a release works goes out with that release.** One that describes behavior not yet in the Play build carries a comment naming the PR, and is published only once a release has it.
+
 **Write to the person who can fix it** (owner, Dec 23, on the Live answer: "'you' makes sense for this type of point"). Say "you" when they're the one to act, like "open Waybi", and name the other person only when they have to do something, like "ask them to open Waybi".
 
 Each answer is a `## Question?` heading followed by the answer. The question is in the person's words; the answer starts with the thing to do or the plain fact, then the steps.
