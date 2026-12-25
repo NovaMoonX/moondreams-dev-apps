@@ -65,8 +65,9 @@ export default function WaybiPrivacy() {
             circle you&apos;re in. Waybi never uses your camera.
           </li>
           <li>
-            <strong>Your places:</strong> the name, spot and size of each place
-            you add, like Home or Work, and which circles you add it to.
+            <strong>Your places:</strong> the name, address, spot and size of
+            each place you add, like Home or Work, and which circles you add it
+            to.
           </li>
           <li>
             <strong>Your circles:</strong> who is in them, what each circle can
@@ -90,9 +91,9 @@ export default function WaybiPrivacy() {
           People in your circles see only what you picked for that circle: where
           you are now, with how accurate it is, how fast you&apos;re going and
           whether you&apos;re still, or nothing. People in a circle see the
-          places you add to it, with your name. When you&apos;re at one of a
-          circle&apos;s places, that circle sees which place and since when,
-          unless you turned off{' '}
+          places you add to it, with their addresses and your name. When
+          you&apos;re at one of a circle&apos;s places, that circle sees which
+          place and since when, unless you turned off{' '}
           <strong>People can hear when I&apos;m here</strong> for it; a break,
           sharing nothing or leaving the place removes it. Your photo, if you
           added one, shows on your pin for everyone in your circles, whatever

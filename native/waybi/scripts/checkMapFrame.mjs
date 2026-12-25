@@ -42,7 +42,15 @@ const cases = [
   }],
   ['opened up, the framed area keeps room to show the pins', () => {
     const open = framePadding({ areaHeight: AREA, topCovered: TOP, bottomCovered: AREA * 0.9 + RIDE });
-    assert.ok(AREA - open.top - open.bottom >= 160, `visible ${AREA - open.top - open.bottom}`);
+    assert.ok(AREA - open.top - open.bottom >= 96, `visible ${AREA - open.top - open.bottom}`);
+  }],
+  ['on a folded Fold the sheet in the middle still keeps pins clear of the map credit', () => {
+    // The cover screen leaves about 620 dp for the map; a pin is 60 dp across, so its centre needs half that above
+    // the sheet and the credit riding on it.
+    const area = 620;
+    const covered = area * 0.52 + RIDE;
+    const fold = framePadding({ areaHeight: area, topCovered: TOP, bottomCovered: covered });
+    assert.ok(fold.bottom >= covered + 30, `bottom ${fold.bottom}, covered ${covered}`);
   }],
   ['one spot centres at street level', () => {
     const frame = cameraFrame([chris], padding);

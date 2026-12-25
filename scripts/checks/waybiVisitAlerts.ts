@@ -231,7 +231,17 @@ await check(
     );
     assert.equal(p.title, 'Kai arrived at Home');
     assert.equal(p.path, '/person/kai');
-    assert.equal(p.ttlSeconds, 1800);
+    // Without its time, it expires before it could read as 5 or more minutes old.
+    assert.equal(p.ttlSeconds, 300);
+    assert.equal(
+      visitPush('Kai', 'kai', { kind: 'arrived', atMs: NOW, pid: HOME }, 'Home', '', 4 * 60_000).ttlSeconds,
+      60,
+    );
+    // With its time, it may still arrive within 30 minutes.
+    assert.equal(
+      visitPush('Kai', 'kai', { kind: 'arrived', atMs: NOW, pid: HOME }, 'Home', ' at 2:10 PM', 10 * 60_000).ttlSeconds,
+      1800,
+    );
     assert.equal(
       visitPush('', 'kai', { kind: 'left', atMs: NOW, pid: HOME }, 'Home')
         .title,
@@ -321,12 +331,12 @@ await check(
   },
 );
 
-// Late visits (owner, Dec 22): under 30 minutes as is; 30 minutes to 3 hours with the time; past 3 hours, or once a
+// Late visits (owner, Dec 22 and Dec 25): under 5 minutes as is; 5 minutes to 3 hours always with the time; past 3 hours, or once a
 // later visit to the same place is recorded, no alert.
 const ago = (ms: number) => ({ ...arrived, atMs: NOW - ms });
 const pt = { kai: 'America/Los_Angeles', mom: 'America/New_York' };
 
-await check('just under 30 minutes late: the alert as it is', async () => {
+await check('just under 5 minutes late: the alert as it is', async () => {
   const plan = await planVisitAlert(
     store(family()),
     'kai',
@@ -342,18 +352,18 @@ await check('just under 30 minutes late: the alert as it is', async () => {
 });
 
 await check(
-  "exactly 30 minutes late: sent with the time, in each viewer's own zone",
+  "exactly 5 minutes late: sent with the real time, in each viewer's own zone",
   async () => {
     const w = family();
     w.zones = pt;
     const visit = ago(LATE_AFTER_MS);
     const plan = await planVisitAlert(store(w), 'kai', ID, visit, NOW);
-    // NOW is 23:00 UTC; 30 minutes before is 5:30 PM in New York, 2:30 PM in Los Angeles.
+    // NOW is 23:00 UTC; 5 minutes before is 5:55 PM in New York, 2:55 PM in Los Angeles.
     assert.deepEqual(plan, {
       send: true,
       to: [
-        { uid: 'mom', placeName: 'Home', at: ' at 5:30 PM' },
-        { uid: 'dad', placeName: 'Home', at: ' at 2:30 PM' },
+        { uid: 'mom', placeName: 'Home', at: ' at 5:55 PM' },
+        { uid: 'dad', placeName: 'Home', at: ' at 2:55 PM' },
       ],
     });
     assert.equal(
