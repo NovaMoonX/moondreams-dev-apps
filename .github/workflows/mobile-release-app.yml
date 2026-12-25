@@ -497,6 +497,8 @@ jobs:
           cache: npm
       # Records that Play has this version, so a later merge doesn't build Android again while iOS waits for a Mac.
       - name: Mark Android as submitted
+        # A missed tag only means a later merge builds Android again; it never holds back the prompt below.
+        continue-on-error: true
         env:
           APP_VERSION: ${{ needs.prepare.outputs.version }}
           ANDROID_FINGERPRINT: ${{ needs.build-android.outputs.fingerprint }}
