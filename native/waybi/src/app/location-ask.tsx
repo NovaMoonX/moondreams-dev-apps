@@ -48,7 +48,10 @@ export default function LocationAsk() {
   return (
     <AskScreen
       title='Waybi keeps an eye out'
-      body='To share where you are with the people you pick, Waybi needs your location, also when the app is closed.'
+      // Google asks this screen to name every feature that uses location in the background, before its first review
+      // (owner approved the wording Dec 25). "And, if you choose, look back at your day for up to 30 days" joins it
+      // once day history ships (#1607); until then the History tab is hidden and the line would promise too much.
+      body="Waybi uses your location, also when the app is closed, so the circles you pick can see where you are and hear when you arrive at or leave places you've saved."
       lines={[
         { icon: 'people', text: 'Only people you choose can see you.' },
         { icon: 'pause', text: 'Pause or stop sharing any time.' },
