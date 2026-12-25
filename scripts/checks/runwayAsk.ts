@@ -334,36 +334,34 @@ ASK_TOPICS.forEach((topic) => {
 const says = (id: string, facts: AskFacts, text: RegExp, params = {}) =>
   assert.match(flat(ask(id, facts, params)?.text ?? ''), text);
 
-says('free', UNKNOWN, /don't know what's free/);
+says('free', UNKNOWN, /Free to Spend isn't set yet/);
 says('free', EMPTY, /\$0\.00/);
 says('free', OVER, /over-assigned by \$40\.00/);
 says('afford', FACTS, /tell me an amount/i);
-says('afford', FACTS, /\$80\.00 fits.*\$152\.00 .*until Jan 2nd, 2027/, {
+says('afford', FACTS, /\$80\.00 leaves \$152\.00\./, {
   amountCents: 8000,
 });
-says('afford', FACTS, /\$40\.00 more than what's free/, { amountCents: 27200 });
-says('afford', FACTS, /\$0\.00 of Free to Spend left/, { amountCents: 23200 });
+says('afford', FACTS, /\$272\.00 is \$40\.00 more than that/, {
+  amountCents: 27200,
+});
+says('afford', FACTS, /\$232\.00 leaves \$0\.00/, { amountCents: 23200 });
 says('afford', OVER, /already below zero/, { amountCents: 100 });
-says(
-  'free',
-  FACTS,
-  /\$232\.00 of Free to Spend\. Rent is still \$40\.00 short\./,
-);
-says('afford', FACTS, /, but Rent is still \$40\.00 short\./, {
+says('free', FACTS, /\$232\.00 of Free to Spend\. Goal gym is past due\./);
+says('afford', FACTS, /\$152\.00\. Goal gym is past due\./, {
   amountCents: 8000,
 });
 says(
   'short',
   { ...FACTS, problems: [], isLate: true },
-  /plan isn't short, but: .*Goal gym \(due Dec 18th\)/,
+  /^Goal gym is past due\. Nothing else is short\.$/,
 );
 says('nextPay', EMPTY, /No pay is coming up/);
 says('payCovers', EMPTY, /No pay is coming up/);
 says('billsNext', EMPTY, /haven't added a bill/);
-says('billsOverdue', FACTS, /Goal gym \(due Dec 18th\)/);
+says('billsOverdue', FACTS, /^Goal gym is past due\./);
 says('billCovered', FACTS, /Rent.*\$40\.00 short/, { itemId: 'b2' });
 says('billCovered', FACTS, /set aside in full/, { itemId: 'b1' });
-says('billCovered', FACTS, /Free to Spend covers it.*autopay/, {
+says('billCovered', FACTS, /^Free to Spend covers Car insurance/, {
   itemId: 'b4',
 });
 says('envelope', EMPTY, /haven't added an envelope/);
@@ -502,7 +500,7 @@ const reasonOf = (text: string | null) =>
   acceptAnswer(text, short, names).reason;
 const due = 'Jan 1st, 2027';
 assert.equal(
-  reasonOf(`Rent of $1,250.00 is due ${due}, and it's $40.00 short.`),
+  reasonOf(`$775.50 of Rent's $1,250.00 is due ${due}, and it's $40.00 short.`),
   null,
 );
 assert.equal(reasonOf(''), 'empty');
@@ -510,20 +508,22 @@ assert.equal(reasonOf(null), 'empty');
 assert.equal(reasonOf('a'.repeat(241)), 'too long');
 assert.equal(reasonOf('One. Two. Three.'), 'too many sentences');
 assert.equal(
-  reasonOf(`Rent of $1,250.00 is due ${due} and $50.00 short.`),
+  reasonOf(`$775.50 of Rent's $1,250.00 is due ${due} and $50.00 short.`),
   'a figure that is not in the answer',
 );
 assert.equal(reasonOf('Rent is short.'), 'a figure was left out');
 assert.equal(
-  reasonOf(`Rent and Phone, $1,250.00, due ${due}, $40.00 short.`),
+  reasonOf(`Rent and Phone, $775.50 of $1,250.00, due ${due}, $40.00 short.`),
   'names do not match',
 );
 assert.equal(
-  reasonOf(`Rent of $1,250.00 is due ${due} with $40.00 to go.`),
+  reasonOf(`$775.50 of Rent's $1,250.00 is due ${due} with $40.00 to go.`),
   'changes how things stand',
 );
 assert.equal(
-  reasonOf(`Rent of $1,250.00 is due ${due}, $40.00 short and not paid.`),
+  reasonOf(
+    `$775.50 of Rent's $1,250.00 is due ${due}, $40.00 short and not paid.`,
+  ),
   'changes how things stand',
 );
 assert.equal(acceptAnswer('nonsense 99', short, names).text, short.text);
@@ -803,10 +803,10 @@ const payment = {
   const said = [
     [/short/i, /short/],
     [/in full/i, /in full/],
-    [/covered/i, /covers it/],
-    [/set aside/i, /set aside so far/],
+    [/covered/i, /Free to Spend covers/],
+    [/set aside/i, /is set aside for/],
   ].find(([row]) => row.test(lead ?? ''));
-  assert.match(text, said?.[1] ?? /Nothing is set aside/, lead ?? 'no lead');
+  assert.match(text, said?.[1] ?? /No money is set aside/, lead ?? 'no lead');
 });
 
 [null, on(3, 3)].forEach((balanceOn) => {
@@ -913,8 +913,8 @@ assert.ok(PHRASINGS.length >= 36);
 // A picked choice is read by the topic that offered it: an id that is not the one it would pick itself.
 (
   [
-    ['billsNext', 'b4', /^Car insurance,/],
-    ['billCovered', 'b4', /^Car insurance,/],
+    ['billsNext', 'b4', /Car insurance/],
+    ['billCovered', 'b4', /Car insurance/],
     ['envelope', 'e2', /^Dining out/],
     ['goal', 'g2', /^Emergency fund/],
     ['cardsOwe', 'c2', /Savor/],
@@ -1030,25 +1030,25 @@ const oneCard = (card: Partial<AskFacts['cards'][number]>, free = 15200) => ({
 });
 (
   [
-    [{}, 15200, /^Yes, it's covered: \$112\.50 is waiting on Savor/],
-    [{ nextStep: null }, 15200, /^Yes, it's covered: a payment .*on its way/],
-    [{}, -4000, /^Not fully: you're over-assigned by \$40\.00\. \$112\.50/],
+    [{}, 15200, /^Yes, the \$112\.50 waiting on Savor is already held out/],
+    [{ nextStep: null }, 15200, /^Yes, a payment .*on its way/],
+    [{}, -4000, /^Not fully, you're over-assigned by \$40\.00\. .*\$112\.50/],
     [
       { nextStep: 'move', moveCents: 9000, moveTo: 'Checking A' },
       15200,
-      /^Yes, it's covered: \$112\.50 .*but \$90\.00 still has to move to Checking A first/,
+      /^Yes, the \$112\.50 .*but \$90\.00 still has to move to Checking A first/,
     ],
     [
       { owedCents: 0, pendingCents: 500 },
       15200,
-      /^No money is needed yet: the \$5\.00 on Savor is still pending/,
+      /^No money is needed yet, the \$5\.00 on Savor is still pending/,
     ],
     [
       { owedCents: 0, paidAheadCents: 700 },
       15200,
-      /^No money is needed: Savor is paid ahead by \$7\.00/,
+      /^No money is needed, Savor is paid ahead by \$7\.00/,
     ],
-    [{ owedCents: 0 }, 15200, /^No money is needed: nothing is waiting/],
+    [{ owedCents: 0 }, 15200, /^No money is needed, nothing is waiting/],
   ] as const
 ).forEach(([card, free, text]) =>
   says('cardCovered', oneCard(card, free), text),
@@ -1056,7 +1056,7 @@ const oneCard = (card: Partial<AskFacts['cards'][number]>, free = 15200) => ({
 says(
   'cardCovered',
   { ...oneCard({}), freeCents: null },
-  /^I can't tell yet.*\$112\.50/,
+  /\$112\.50 waiting on Savor, and Free to Spend isn't set yet/,
 );
 
 // Every step the card's sheet can lead with has its own answer here.
@@ -1064,18 +1064,18 @@ const stepCases: Record<string, [Partial<AskFacts['cards'][number]>, RegExp]> =
   {
     reconnect: [
       { bankName: 'Chase' },
-      /^I can't tell yet: Chase needs you to sign in again\..*\$112\.50 was waiting/,
+      /^At the last update there was \$112\.50 waiting on Savor\. Savor hasn't updated lately/,
     ],
     share: [
       { bankName: 'Chase', owedCents: 0, pendingCents: 500 },
-      /^I can't tell yet: Chase stopped sharing Savor\.$/,
+      /^At the last update, nothing was waiting on Savor\. Savor hasn't updated lately/,
     ],
     move: [
       { owedCents: 0, pendingCents: 500, moveCents: 500, moveTo: 'Checking A' },
-      /^Not yet: \$5\.00 still has to move to Checking A first\.$/,
+      /^Not yet, \$5\.00 still has to move to Checking A first\.$/,
     ],
-    pay: [{}, /^Yes, it's covered: .*already held out of Free to Spend/],
-    null: [{}, /^Yes, it's covered: a payment .*on its way/],
+    pay: [{}, /^Yes, .*already held out of Free to Spend/],
+    null: [{}, /^Yes, a payment .*on its way/],
   };
 const [, stepUnion] =
   /type CardNextStep =([^;]+);/.exec(
@@ -1114,9 +1114,9 @@ const asked: AskPair = {
 };
 assert.equal(
   getAnswerText(asked, true),
-  'Which card do you mean? Pick one below.',
+  "I don't see a card by that name. Pick one below.",
 );
-assert.equal(getAnswerText(asked, false), 'Which card do you mean?');
+assert.equal(getAnswerText(asked, false), "I don't see a card by that name.");
 
 if (process.argv.includes('--samples')) {
   [
@@ -1178,9 +1178,12 @@ says('payLight', ON_PAYDAY, /starting with Fun money/);
 
 // A pay due today is called today, and dates run to the one after it.
 const DUE_TODAY: AskFacts = { ...FACTS, today: FACTS.pays[0].on, problems: [] };
-says('free', DUE_TODAY, /Your pay is due today/);
-says('freeUntil', DUE_TODAY, /due today\. .* until the one after, on Jan 16th/);
-says('afford', DUE_TODAY, /until Jan 16th/, { amountCents: 8000 });
+says(
+  'free',
+  { ...DUE_TODAY, bills: [], cards: [], envelopes: [] },
+  /Your pay is due today/,
+);
+says('freeUntil', DUE_TODAY, /until your next pay on Jan 16th/);
 says('payCovers', DUE_TODAY, /^Today's pay covers/);
 says('nextPay', DUE_TODAY, /expected today\. Then/);
 says('envelope', DUE_TODAY, /It gets \$120\.00 today\./, { itemId: 'e1' });
@@ -1343,7 +1346,7 @@ const onlyLate = (keep: 'costs' | 'cards' | 'missedPays'): AskFacts => ({
   missedPays: keep === 'missedPays' ? ALL_LATE.missedPays : [],
 });
 const ALL_CLEAR =
-  /\b(nothing|none|no bill|no card|all covered|all clear)\b.*\b(overdue|late|short|due|waiting|left to pay|wrong)\b|^yes\b/i;
+  /^(nothing(?! else)|none|no bill|no card|all covered|all clear)\b.*\b(overdue|late|short|due|waiting|left to pay|wrong)\b|^yes\b/i;
 [
   ALL_LATE,
   onlyLate('costs'),
@@ -1368,17 +1371,25 @@ const ALL_CLEAR =
 says(
   'billsOverdue',
   ALL_LATE,
-  /Goal gym \(due Dec 18th\) and Storage unit \(due Dec 1st\); card payment past due: Savor \(due Dec 19th\); never arrived: Bonus \(Dec 4th\); no sign yet of Work pay \(Dec 18th\)\./,
+  /^Storage unit, Goal gym, and 1 more are past due\./,
 );
-says('billsOverdue', onlyLate('cards'), /Card payment past due: Savor/);
-says('billsNext', onlyLate('cards'), /Savor.*Next: /);
-says('billsBeforePay', ALL_LATE, /Savor.*Goal gym|Goal gym.*Savor/);
+says('billsOverdue', onlyLate('cards'), /^Savor is past due\./);
+says('billsNext', onlyLate('cards'), /Savor.*Next is /);
+says(
+  'billsBeforePay',
+  ALL_LATE,
+  /^Storage unit, Goal gym, and 1 more are past due\./,
+);
 says('billsMonth', onlyLate('costs'), /Storage unit/);
-says('cardsOwe', onlyLate('cards'), /past due: Savor/);
-says('cardCovered', onlyLate('cards'), /^No: Savor is past due/, {
+says('cardsOwe', onlyLate('cards'), /Savor is past due/);
+says('cardCovered', onlyLate('cards'), /^No, Savor is past due/, {
   itemId: 'c2',
 });
-says('nextPay', ALL_LATE, /Never arrived: Bonus.*Work pay.*Your next one/);
+says(
+  'nextPay',
+  ALL_LATE,
+  /^Pays from Bonus and Work pay haven't been confirmed\. Next, /,
+);
 assert.equal(route('did my paycheck come in')?.topicId, 'nextPay');
 assert.equal(route('did my pay come in')?.topicId, 'nextPay');
 
@@ -1426,7 +1437,7 @@ assert.deepEqual(
 );
 
 [
-  ['am i ok until friday', 'amOk'],
+  ['am i ok until friday', 'dueBy'],
   ['am I ok', 'amOk'],
   ['help', 'help'],
   ['whats my fre to spned', 'free'],
@@ -1438,7 +1449,7 @@ assert.deepEqual(
 );
 assert.equal(route('blue elephants'), null);
 assert.equal(route('am i ok until friday')?.params.untilOn, on(12, 25));
-says('amOk', onlyLate('cards'), /^Card payment past due: Savor/);
+says('amOk', onlyLate('cards'), /^Savor is past due\./);
 says('afterPay', FACTS, /\$1,800\.00 has \$885\.00 going to your plan/);
 says(
   'spendOn',
@@ -1462,7 +1473,7 @@ says(
       freeCents: 30000,
     }),
   },
-  /^Since yesterday: Free to Spend went from \$300\.00 to \$232\.00\. Rent was paid\.$/,
+  /^Since yesterday, Free to Spend went from \$300\.00 to \$232\.00\. Rent was paid\.$/,
 );
 assert.equal(route('why did my free to spend go down')?.topicId, 'whatChanged');
 
@@ -1578,7 +1589,7 @@ const TROUBLES = {
       changeSavor(facts, { isPastDue: true, dueOn: on(12, 19) }),
   },
   missedPay: {
-    named: /never arrived|no sign|pay hasn't been confirmed/i,
+    named: /never arrived|no sign|pay[^.]*(hasn't|haven't) been confirmed/i,
     make: (facts: AskFacts): AskFacts => ({
       ...facts,
       missedPays: [
@@ -1591,15 +1602,15 @@ const TROUBLES = {
     make: (facts: AskFacts): AskFacts => ({ ...facts, freeCents: -4000 }),
   },
   reconnect: {
-    named: /can't (tell|yet)[^.]*(Savor|sign in)|can't tell yet/,
+    named: /Savor hasn't updated[^.]*could be off/,
     make: (facts: AskFacts): AskFacts =>
       changeSavor(facts, { nextStep: 'reconnect' }),
   },
   notShared: {
-    named: /can't tell about [^.]*Checking A/,
+    named: /Checking A hasn't updated[^.]*could be off/,
     make: (facts: AskFacts): AskFacts => ({
       ...facts,
-      unread: [{ id: 'a1', name: 'Checking A' }],
+      unread: [{ id: 'a1', name: 'Checking A', since: null }],
     }),
   },
 };
@@ -1612,8 +1623,8 @@ const SCOPES: Record<string, Trouble[]> = {
   overdue: ['lateBill', 'lateCard', 'missedPay', ...BANKS],
   envelopes: ['over', ...BANKS],
   needsHome: BANKS,
-  rent: ['short', ...BANKS],
-  savor: ['lateCard', 'overAssigned', ...BANKS],
+  rent: ['short', 'notShared'],
+  savor: ['lateCard', 'overAssigned', 'reconnect'],
 };
 const STANDING_PHRASINGS: [string, keyof typeof SCOPES][] = [
   ['am i ok', 'plan'],
@@ -1675,11 +1686,10 @@ const answerAll = (question: string, facts: AskFacts) => {
       : answers[0];
   return flat(joined?.text ?? '');
 };
+// A blanket all-clear, which nothing wrong may follow or precede.
 const REASSURES =
-  /^Yes\b|\bNothing (is|else)\b|\bNo (bill|envelope|money is needed)\b|\bfits\b|set aside in full|covers it|it's covered/i;
-const isReassuring = (text: string) =>
-  REASSURES.test(text.replace(/not yet set aside in full/gi, '')) &&
-  !/\bfits: .*, but /.test(text);
+  /^Yes\b|Nothing is late or short|Every bill .* (set aside|covered)|is set aside in full/i;
+const isReassuring = (text: string) => REASSURES.test(text);
 
 STANDING_PHRASINGS.forEach(([question, scope]) => {
   const sound = answerAll(question, SOUND);
@@ -1697,10 +1707,9 @@ STANDING_PHRASINGS.forEach(([question, scope]) => {
     const rest = ['short', 'over', 'overAssigned'].includes(trouble)
       ? text.replace('Nothing is overdue.', '')
       : text;
-    assert.ok(!isReassuring(rest), label);
-    // A list of what is due reassures of nothing, so it may stop at the list.
-    if (!/^(Still to pay|Due before)/.test(text))
-      assert.match(text, named, label);
+    // Old bank figures qualify an answer; they never replace it.
+    if (!BANKS.includes(trouble)) assert.ok(!isReassuring(rest), label);
+    assert.match(text, named, label);
   });
   const all = SCOPES[scope].reduce(
     (facts, trouble) => TROUBLES[trouble].make(facts),
@@ -1714,13 +1723,13 @@ STANDING_PHRASINGS.forEach(([question, scope]) => {
 const withStale = TROUBLES.reconnect.make(SOUND);
 const withOver = TROUBLES.over.make(SOUND);
 [withStale, withOver].forEach((facts) =>
-  ['is anything wrong', 'is anything short'].forEach((question) => {
-    assert.doesNotMatch(answerAll(question, facts), /Nothing is short/);
+  ['is anything wrong', 'is anything short', 'am i ok'].forEach((question) =>
     assert.match(
-      answerAll('am i ok', facts),
-      /^Rent is|^Dining out|^Over:|^I can't tell/,
-    );
-  }),
+      answerAll(question, facts),
+      /Dining out|Savor hasn't updated/,
+      question,
+    ),
+  ),
 );
 assert.match(
   answerAll('are all my bills covered', TROUBLES.short.make(SOUND)),
@@ -1728,15 +1737,15 @@ assert.match(
 );
 assert.match(
   answerAll('can i afford $200 shoes and a $100 bag', SOUND),
-  /^Together that's \$300\.00, \$68\.00 more than what's free\. On its own, each one fits\.$/,
+  /\$300\.00 together is \$68\.00 more than that\. On its own, each one fits\.$/,
 );
 assert.match(
   answerAll('can i afford $100 shoes and $50 bag', SOUND),
-  /^Together that's \$150\.00, which fits: you'd have \$82\.00/,
+  /\$150\.00 together leaves \$82\.00\./,
 );
 assert.match(
   answerAll('can i afford $200 shoes or a $100 bag', SOUND),
-  /\$200\.00 fits.*\$100\.00 fits/,
+  /\$200\.00 leaves \$32\.00\. \$100\.00 would leave \$132\.00\./,
 );
 assert.match(answerAll('when will my car be paid off', SOUND), /^I can't tell/);
 assert.match(
@@ -1750,9 +1759,9 @@ assert.match(
 assert.equal(route('can i afford to pay off my card')?.topicId, 'afford');
 assert.match(
   answerAll('am i ok until march 1', SOUND),
-  /I can only see bills up to Feb 5th, 2027\./,
+  /I can only see bills up to Feb 5th, 2027/,
 );
-assert.match(answerAll('am i ok until jan 2', SOUND), /Due by Jan 2nd/);
+assert.match(answerAll('am i ok until jan 2', SOUND), /is due by Jan 2nd/);
 const twice = joinAnswers(
   [
     ask('amOk', FACTS) as NonNullable<ReturnType<typeof ask>>,
@@ -1763,6 +1772,10 @@ const twice = joinAnswers(
 assert.equal(twice?.hidden?.split(ASK_WORDS.hidden).length, 2);
 
 // Any general asking word about any scope, against any one problem, reassures of nothing.
+// An old bank figure is only said where it could change the answer.
+const isBesideThePoint = (about: string, trouble: Trouble) =>
+  (/goals/.test(about) && BANKS.includes(trouble)) ||
+  (/card/.test(about) && trouble === 'notShared');
 const ASKS = [
   'ok',
   'okay',
@@ -1802,8 +1815,8 @@ EVERY.forEach((trouble) => {
       const question = `${verb} ${about} ${word}`;
       const text = answerAll(question, facts);
       const label = `${question} [${trouble}] -> ${text}`;
-      assert.ok(!isReassuring(text), label);
-      assert.match(text, named, label);
+      if (!BANKS.includes(trouble)) assert.ok(!isReassuring(text), label);
+      if (!isBesideThePoint(about, trouble)) assert.match(text, named, label);
     }),
   );
 });
@@ -1836,7 +1849,7 @@ EVERY.forEach((trouble) => {
   ['until', 'through'].forEach((word) =>
     assert.match(
       answerAll(`am i ok ${word} ${time}`, SOUND),
-      /I can only see bills up to Feb 5th, 2027\./,
+      /I can only see bills up to Feb 5th, 2027/,
       `${word} ${time}`,
     ),
   ),
@@ -1853,7 +1866,7 @@ const unreadChecking = TROUBLES.notShared.make(SOUND);
 ].forEach((question) =>
   assert.match(
     answerAll(question, unreadChecking),
-    /can't tell about Checking A/,
+    /Checking A hasn't updated/,
     question,
   ),
 );
@@ -1870,13 +1883,13 @@ const NAMESAKES: AskFacts = {
 };
 assert.match(
   answerAll('how much is in groceries', NAMESAKES),
-  /^Bill: Groceries.*Envelope: Groceries/,
+  /^As a bill, Groceries.*As an envelope, Groceries/,
 );
 ['is chase covered', 'when is chase due', 'how much do i owe on chase'].forEach(
   (question) =>
     assert.match(
       answerAll(question, NAMESAKES),
-      /Card ••1111:.*Card ••2222:/,
+      /Chase ••1111.*Chase ••2222/,
       question,
     ),
 );
@@ -1918,8 +1931,8 @@ EVERY.forEach((trouble) => {
       const question = filler.replace('@', about);
       const text = answerAll(question, facts);
       const label = `${question} [${trouble}] -> ${text}`;
-      assert.ok(!isReassuring(text), label);
-      assert.match(text, named, label);
+      if (!BANKS.includes(trouble)) assert.ok(!isReassuring(text), label);
+      if (!isBesideThePoint(about, trouble)) assert.match(text, named, label);
     }),
   );
 });
@@ -1938,8 +1951,7 @@ assert.equal(route('what is my next bill')?.topicId, 'billsNext');
 assert.equal(route('which of my bills is first')?.topicId, 'billsNext');
 assert.equal(route('what bills do i have')?.topicId, 'billsAll');
 const everyBill = answerAll('list my bills', TROUBLES.short.make(SOUND));
-SOUND.bills.forEach(({ name }) => assert.ok(everyBill.includes(name), name));
-assert.match(everyBill, /Rent \([^)]*\$40\.00 short\)/);
+assert.match(everyBill, /and 2 more\. Rent is \$40\.00 short\.$/);
 
 const ONE_CARD = { ...SOUND, cards: [SOUND.cards[1]] };
 (['lateCard', 'reconnect'] as const).forEach((trouble) => {
@@ -1954,7 +1966,7 @@ const ONE_CARD = { ...SOUND, cards: [SOUND.cards[1]] };
   ].forEach((question) => {
     const text = answerAll(question, make(ONE_CARD));
     const label = `${question} [${trouble}] -> ${text}`;
-    assert.ok(!isReassuring(text), label);
+    if (!BANKS.includes(trouble)) assert.ok(!isReassuring(text), label);
     assert.match(text, named, label);
   });
 });
@@ -1976,10 +1988,10 @@ assert.match(answerAll('how are things', SOUND), /^Nothing is late or short\./);
 assert.match(answerAll('am i ok', TROUBLES.short.make(SOUND)), /^Rent is \$40/);
 (
   [
-    ['any cards due', /Venture X \(\$300\.00, due Jan 5th/],
+    ['any cards due', /Venture X has \$300\.00 due Jan 5th/],
     ['are any bills short', /^None of your bills are short\./],
     ['any envelopes over', /^None of your envelopes are over\./],
-    ['any bills late', /^None of your bills are overdue\./],
+    ['any bills late', /^None of your bills are past due\./],
     ['any cards due before dec 23', /^None of your cards .*before Dec 23rd/],
   ] as const
 ).forEach(([question, expected]) =>
@@ -1987,11 +1999,11 @@ assert.match(answerAll('am i ok', TROUBLES.short.make(SOUND)), /^Rent is \$40/);
 );
 assert.match(
   answerAll('any envelopes over', TROUBLES.over.make(SOUND)),
-  /Dining out \(over by \$18\.00\)/,
+  /Dining out is \$18\.00 over/,
 );
 assert.match(
   answerAll('any bills short', TROUBLES.short.make(SOUND)),
-  /Rent \(\$40\.00 short/,
+  /Rent is \$40\.00 short/,
 );
 [
   'soonest bill',
@@ -2005,7 +2017,7 @@ assert.match(
   (question) => assert.equal(route(question)?.topicId, 'cardsNext', question),
 );
 const paidOff = answerAll('are my cards paid off', SOUND);
-assert.match(paidOff, /Venture X has \$300\.00 to pay, set aside/);
+assert.match(paidOff, /Venture X has \$300\.00 to pay and.*set aside out of/);
 assert.match(paidOff, /Savor has \$112\.50 to pay/);
 assert.equal(route('when will my cards be paid off')?.topicId, 'payoff');
 ['did my pays arrive', 'did my paychecks come in'].forEach((question) =>
@@ -2018,11 +2030,11 @@ assert.equal(route('when will my cards be paid off')?.topicId, 'payoff');
 
 assert.match(
   answerAll('how are my goals going', SOUND),
-  /^Your goals: Vacation \(\$400\.00 of \$1,000\.00.*Emergency fund/,
+  /^Vacation has \$400\.00 of \$1,000\.00 and Emergency fund/,
 );
 assert.match(
   answerAll('how about my cards', SOUND),
-  /^Your cards: Venture X \(\$300\.00 waiting, due Jan 5th/,
+  /^Savor has \$112\.50 due Dec 24th and Venture X/,
 );
 assert.equal(
   answerAll('are my envelopes ok', SOUND),
@@ -2030,24 +2042,129 @@ assert.equal(
 );
 assert.match(
   answerAll('are my envelopes ok', TROUBLES.over.make(SOUND)),
-  /^Over: Dining out by \$18\.00\./,
+  /^Dining out is \$18\.00 over\./,
 );
 ['how are my goals going', 'how about my cards', 'are my envelopes ok'].forEach(
   (question) =>
     assert.match(
       answerAll(question, TROUBLES.short.make(SOUND)),
-      /^(Your|None).* Also, Rent is \$40\.00 short\.$/,
+      / Also, Rent is \$40\.00 short\.$/,
       question,
     ),
 );
 const hiddenKind = ask('kind', TROUBLES.short.make(SOUND), {
   words: ['how', 'about', 'my', 'cards'],
 })?.hidden;
-assert.match(flat(hiddenKind ?? ''), /^Your cards: Venture X \(due Jan 5th/);
+assert.match(flat(hiddenKind ?? ''), /^Your cards are Savor and Venture X\./);
 assert.doesNotMatch(hiddenKind ?? '', /\$|short/);
 assert.match(
   answerAll('any bills due', TROUBLES.short.make(SOUND)),
-  /Rent \(\$1,250\.00, \$40\.00 short/,
+  /^Due next are .*Rent is \$40\.00 short\./,
+);
+
+// The shape of every answer: one or two short sentences, then the old figures if they matter.
+const TYPED: [string, string | null][] = [
+  ['am i ok', 'amOk'],
+  ['how much can i spend today', 'free'],
+  ['whats overdue', 'billsOverdue'],
+  ['what do i need to pay today', 'dueBy'],
+  ['whats due today', 'dueBy'],
+  ['do i owe anything today', 'dueBy'],
+  ['anything due this week', 'dueBy'],
+  ['what do i owe tomorrow', 'dueBy'],
+  ['am i ok until friday', 'dueBy'],
+  ['did i get paid', 'nextPay'],
+  ['can i get a $60 dinner', 'afford'],
+  ['can i afford a $20 shirt', 'afford'],
+  ['is rent ok', 'billCovered'],
+  ['whats my fre to spned', 'free'],
+  ['when is savor due', 'cardsNext'],
+  ['when is venture due', 'cardsNext'],
+  ['did my pay come in', 'nextPay'],
+  ['why is money so low', 'freeWhy'],
+  ['what should i do first', 'cantAdvice'],
+  ['how are my goals', 'kind'],
+  ['when will my car be paid off', 'payoff'],
+  ['how are my cards', 'kind'],
+  ['whats in checking', 'accounts'],
+  ['any cards due', 'matching'],
+  ['is anything short', 'short'],
+  ['what bills do i have', 'billsAll'],
+  ['how much is in groceries', 'envelope'],
+  ['whats due next', 'billsNext'],
+  ['am i good', 'amOk'],
+];
+assert.ok(TYPED.length >= 25);
+TYPED.forEach(([question, topicId]) =>
+  assert.equal(
+    routeQuestions(question, FACTS, 'home').routes[0]?.topicId ?? null,
+    topicId,
+    question,
+  ),
+);
+
+const everyTrouble = EVERY.reduce(
+  (facts, trouble) => TROUBLES[trouble].make(facts),
+  SOUND,
+);
+const SHAPES: AskFacts[] = [
+  SOUND,
+  FACTS,
+  EMPTY,
+  UNKNOWN,
+  OVER,
+  ALL_LATE,
+  onlyLate('cards'),
+  onlyLate('costs'),
+  onlyLate('missedPays'),
+  { ...FACTS, level: 'plan' },
+  { ...everyTrouble, freeCents: null },
+  ...EVERY.map((trouble) => TROUBLES[trouble].make(SOUND)),
+  everyTrouble,
+];
+const readSentences = (text: string) =>
+  text.split(/(?<=[.?!])\s+(?=[A-Z$])/).filter(Boolean);
+const countOf = (text: string, name: string) =>
+  text.split(new RegExp(`\\b${name}\\b`)).length - 1;
+const assertShape = (text: string, caveat: string, facts: AskFacts) => {
+  const main = caveat ? text.replace(` ${caveat}`, '') : text;
+  assert.ok(main.length <= 170, `${main.length}: ${text}`);
+  assert.ok(caveat.length <= 100, caveat);
+  assert.ok(readSentences(main).length <= 2, text);
+  assert.doesNotMatch(text, /;|:\s|Capital One (\w+) and \1/, text);
+  const items = [...new Set(listItemNames(facts).map(({ name }) => name))];
+  readSentences(main).forEach((sentence) =>
+    assert.ok(
+      items.filter((name) => countOf(sentence, name) > 0).length <= 2,
+      sentence,
+    ),
+  );
+  // Two records can share a name, and the answer then says which is which.
+  if (!/^As an? /.test(main))
+    items.forEach((name) =>
+      assert.ok(countOf(main, name) <= 1, `${name} twice: ${text}`),
+    );
+};
+const QUESTIONS = [
+  ...TYPED.map(([question]) => question),
+  ...STANDING_PHRASINGS.map(([question]) => question),
+  ...ASK_TOPICS.map((topic) => topic.question),
+];
+SHAPES.forEach((facts) =>
+  QUESTIONS.forEach((question) => {
+    const { routes, leftOut } = routeQuestions(question, facts, 'home');
+    const answers = routes.flatMap(
+      ({ topicId, params }) => ask(topicId, facts, params) ?? [],
+    );
+    const joined =
+      answers.length > 1 || leftOut !== null
+        ? joinAnswers(answers, leftOut)
+        : answers[0];
+    if (!joined) return;
+    assertShape(flat(joined.text), flat(joined.caveat), facts);
+    if (joined.hidden !== null)
+      assertShape(flat(joined.hidden), flat(joined.caveat), facts);
+  }),
 );
 
 console.log('runway ask checks passed');

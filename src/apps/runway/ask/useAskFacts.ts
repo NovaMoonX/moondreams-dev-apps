@@ -77,6 +77,9 @@ import type { RecapFigures } from '@apps/runway/recap/types';
 
 const PAYS = 3;
 
+const toSeenDay = (at: number | null) =>
+  at === null ? null : todayAsUtcDate(at);
+
 export interface AskFactsResult {
   facts: AskFacts;
   isLoaded: boolean;
@@ -108,7 +111,7 @@ const SOURCES: Record<keyof AskFacts, string> = {
   otherFixes: 'useNotSharedFixes, useNoticeWarnings, lookahead.undated',
   ends: 'selectBills endedAt',
   since: 'buildRecap over the last recap snapshot',
-  unread: 'useNotSharedFixes, links that need signing in',
+  unread: 'useNotSharedFixes, links that need signing in, lastSyncAt',
   drawnNames: 'useFreeDraw',
   needsHomeCount: 'selectNeedsHomeSections',
   day: 'useAskDay, from selectDraft',
@@ -422,18 +425,17 @@ export function useAskFacts(): AskFactsResult {
     ),
     since: () => null,
     unread: [
-      ...notShared.map(({ id, name }) => ({ id, name })),
-      ...[...accounts, ...listedCards]
-        .filter((holder) =>
-          runway.links.some(
-            (link) =>
-              link.id === holder.linkId && link.status === 'needsAttention',
-          ),
-        )
-        .map(({ id, name }) => ({
-          id,
-          name: askCards.find((card) => card.id === id)?.name ?? name ?? '',
-        })),
+      ...notShared.map(({ id, name }) => ({
+        id,
+        name,
+        since: toSeenDay(runway.bankSharing[id]?.stoppedAt ?? null),
+      })),
+      ...[...accounts, ...listedCards].flatMap(({ id, linkId, name }) => {
+        const link = runway.links.find((entry) => entry.id === linkId);
+        return link?.status === 'needsAttention'
+          ? [{ id, name: name ?? '', since: toSeenDay(link.lastSyncAt) }]
+          : [];
+      }),
     ],
     drawnNames:
       figure.kind === 'amount' && figure.cents > 0

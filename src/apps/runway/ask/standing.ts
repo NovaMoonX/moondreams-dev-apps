@@ -4,7 +4,7 @@ import { formatCents } from '@/utils/moneyUtils';
 import type { AskFacts, AskMissedPay } from './types';
 
 export const BILL_DAYS = 45;
-export const LISTED = 3;
+export const LISTED = 2;
 
 export const money = (cents: number) => formatCents(cents);
 export const day = (on: number) => formatDateOrdinalUTC(on);
@@ -17,9 +17,6 @@ export const listed = <T>(
   const rest = entries.length - shown.length;
   return formatList(rest > 0 ? [...shown, `${rest} more`] : shown);
 };
-
-export const listDated = (entries: readonly { name: string; on: number }[]) =>
-  listed(entries, (entry) => `${entry.name} (due ${day(entry.on)})`);
 
 export type AskArea =
   'free' | 'bills' | 'cards' | 'pay' | 'envelopes' | 'banks' | 'fixes';
@@ -40,43 +37,92 @@ export interface AskScope {
   cardId?: string;
 }
 
-const PAY_LEADS: Record<AskMissedPay['state'], string> = {
-  notArrived: 'Never arrived',
-  unconfirmed: 'No sign yet of',
-  atBank: 'Your bank shows it, but you have not confirmed',
+/** Which bank figures could change an answer. */
+export interface StaleScope {
+  cards?: boolean;
+  accounts?: boolean;
+  cardId?: string;
+  accountId?: string;
+}
+
+const PAY_STATES: Record<AskMissedPay['state'], string> = {
+  notArrived: 'never arrived',
+  unconfirmed: "hasn't been confirmed",
+  atBank: "is at your bank but hasn't been confirmed",
 };
 
-export const describeMissed = (pays: readonly AskMissedPay[]) =>
-  (['notArrived', 'unconfirmed', 'atBank'] as const).flatMap((state) => {
-    const found = pays.filter((pay) => pay.state === state);
-    if (found.length === 0) return [];
-    const names = listed(found, (pay) => `${pay.name} (${day(pay.on)})`);
-    const lead = PAY_LEADS[state];
+export const describeMissed = (pays: readonly AskMissedPay[]) => {
+  const [first, ...rest] = pays;
+  if (!first) return [];
+  if (rest.length === 0)
     return [
-      state === 'notArrived' ? `${lead}: ${names}.` : `${lead} ${names}.`,
+      `Your ${first.name} pay on ${day(first.on)} ${PAY_STATES[first.state]}.`,
     ];
-  });
+  const names = [...new Set(pays.map((pay) => pay.name))];
+  return names.length === 1
+    ? [`${pays.length} ${first.name} pays haven't been confirmed.`]
+    : [`Pays from ${listed(names, (name) => name)} haven't been confirmed.`];
+};
 
-export const describeStale = (names: readonly string[]) =>
-  `I can't tell about ${formatList([...names])} until the bank is reconnected or shared again.`;
+const isStaleCard = (card: AskFacts['cards'][number]) =>
+  card.nextStep === 'reconnect' || card.nextStep === 'share';
 
-// Bank figures that are stale: nothing that leans on them can be called fine.
-const findStale = (facts: AskFacts, { areas, cardId }: AskScope) => {
+// One card and its bank connection are one thing, so both are folded by id.
+const findStale = (facts: AskFacts, scope: StaleScope) => {
   if (facts.level === 'plan') return [];
-  const isCards = areas.includes('cards') || areas.includes('banks');
-  const cards = isCards
-    ? facts.cards.filter(
-        (card) =>
-          (card.nextStep === 'reconnect' || card.nextStep === 'share') &&
-          (cardId === undefined || card.id === cardId),
-      )
-    : [];
-  const others = facts.unread.filter((entry) => {
-    const isCard = facts.cards.some((card) => card.id === entry.id);
-    if (isCard) return isCards && (cardId ?? entry.id) === entry.id;
-    return areas.includes('banks');
-  });
-  return [...new Set([...cards, ...others].map((entry) => entry.name))];
+  const fromCards = facts.cards
+    .filter(isStaleCard)
+    .map(({ id, name }) => ({ id, name, since: null }));
+  return [...fromCards, ...facts.unread]
+    .reduce<AskFacts['unread']>((all, entry) => {
+      const found = all.find((other) => other.id === entry.id);
+      if (!found) return [...all, entry];
+      return all.map((other) =>
+        other === found
+          ? { ...found, since: found.since ?? entry.since }
+          : other,
+      );
+    }, [])
+    .flatMap((entry) => {
+      const card = facts.cards.find((other) => other.id === entry.id);
+      const isMeant = card
+        ? scope.cards && (scope.cardId ?? card.id) === card.id
+        : scope.accounts && (scope.accountId ?? entry.id) === entry.id;
+      return isMeant ? [{ ...entry, name: card?.name ?? entry.name }] : [];
+    });
+};
+
+/** The short line saying which figures are old, or null when none that matter are. */
+export const describeStale = (facts: AskFacts, scope: StaleScope) => {
+  const stale = findStale(facts, scope);
+  if (stale.length === 0) return null;
+  const names = listed(stale, (entry) => entry.name);
+  const dates = stale.flatMap((entry) =>
+    entry.since === null ? [] : [entry.since],
+  );
+  const verb = stale.length === 1 ? "hasn't" : "haven't";
+  const since =
+    dates.length === 0 ? 'lately' : `since ${day(Math.min(...dates))}`;
+  return `${names} ${verb} updated ${since}, so this could be off.`;
+};
+
+const listPast = (
+  entries: readonly { name: string; on: number }[],
+  shortOf: (name: string) => number,
+) => {
+  const names = [
+    ...new Set([...entries].sort((a, b) => a.on - b.on).map((e) => e.name)),
+  ];
+  if (names.length === 0) return [];
+  if (names.length === 1) {
+    const short = shortOf(names[0]);
+    return [
+      short > 0
+        ? `${names[0]} is past due and ${money(short)} short.`
+        : `${names[0]} is past due.`,
+    ];
+  }
+  return [`${listed(names, (name) => name)} are past due.`];
 };
 
 export interface AskStanding {
@@ -85,28 +131,18 @@ export interface AskStanding {
   late: string[];
 }
 
-/** The one reading of how the plan stands, limited to what a question covers; every all-clear comes through here. */
+/** The one reading of how the plan stands, most pressing first, limited to what a question covers. */
 export function readStanding(facts: AskFacts, scope: AskScope): AskStanding {
   const { areas, billName, cardId } = scope;
   const has = (area: AskArea) => areas.includes(area);
   const isPlan = facts.level === 'plan';
   const isMeant = (name: string) => billName === undefined || name === billName;
   const free = facts.freeCents;
-  const overAssigned =
-    has('free') && free !== null && free < 0
-      ? [`You're over-assigned by ${money(-free)}.`]
-      : [];
   const problems = has('bills')
-    ? (facts.problems ?? []).filter((problem) => isMeant(problem.name))
+    ? (facts.problems ?? [])
+        .filter((problem) => isMeant(problem.name))
+        .sort((a, b) => Number(b.isLate) - Number(a.isLate) || a.on - b.on)
     : [];
-  const short = [
-    ...problems
-      .slice(0, LISTED)
-      .map(({ name, shortCents }) => `${name} is ${money(shortCents)} short.`),
-    ...(problems.length > LISTED
-      ? [`${problems.length - LISTED} more are short.`]
-      : []),
-  ];
   const dues = has('bills')
     ? [
         ...facts.bills
@@ -127,43 +163,53 @@ export function readStanding(facts: AskFacts, scope: AskScope): AskStanding {
             : [],
         )
       : [];
-  const getLateBills = () => {
-    if (dues.length > 0)
-      return [`Overdue and not marked paid: ${listDated(dues)}.`];
-    return has('bills') && billName === undefined && facts.isLate
+  const shortOf = (name: string) =>
+    problems.find((problem) => problem.name === name)?.shortCents ?? 0;
+  const past = listPast([...dues, ...cards], shortOf);
+  const stillLate =
+    past.length === 0 && has('bills') && billName === undefined && facts.isLate
       ? ['A bill is still late.']
       : [];
-  };
   const late = [
-    ...getLateBills(),
-    ...(cards.length === 0
-      ? []
-      : [`Card payment past due: ${listDated(cards)}.`]),
+    ...past,
+    ...stillLate,
     ...(has('pay') ? describeMissed(facts.missedPays) : []),
   ];
+  // A short bill already said to be past due is not named a second time.
+  const short = problems.filter(
+    (problem) => !past.some((line) => line.includes(problem.name)),
+  );
+  const [first] = short;
+  const getShort = () => {
+    if (!first) return [];
+    return short.length === 1
+      ? [`${first.name} is ${money(first.shortCents)} short.`]
+      : [`${listed(short, (problem) => problem.name)} are short.`];
+  };
   const over = has('envelopes')
     ? facts.envelopes.filter((envelope) => envelope.cents < 0)
     : [];
-  const fixes =
-    has('fixes') && billName === undefined && facts.otherFixes > 0
-      ? ['Things to fix lists something to look at.']
-      : [];
-  const stale = findStale(facts, scope);
-  const getUnknown = () => {
-    if (stale.length > 0) return describeStale(stale);
-    return has('bills') && facts.problems === null
+  const getOver = () => {
+    if (over.length === 0) return [];
+    return over.length === 1
+      ? [`${over[0].name} is ${money(-over[0].cents)} over.`]
+      : [`${listed(over, (envelope) => envelope.name)} are over.`];
+  };
+  const getUnknown = () =>
+    has('bills') && facts.problems === null
       ? "I can't tell what's short yet, because I'm still working it out."
       : null;
-  };
   return {
     wrong: [
-      ...overAssigned,
-      ...short,
       ...late,
-      ...(over.length === 0
-        ? []
-        : [`Over: ${listed(over, (entry) => entry.name)}.`]),
-      ...fixes,
+      ...(has('free') && free !== null && free < 0
+        ? [`You're over-assigned by ${money(-free)}.`]
+        : []),
+      ...getShort(),
+      ...getOver(),
+      ...(has('fixes') && billName === undefined && facts.otherFixes > 0
+        ? ['Things to fix lists something to look at.']
+        : []),
     ],
     unknown: getUnknown(),
     late,
@@ -174,17 +220,18 @@ export function readStanding(facts: AskFacts, scope: AskScope): AskStanding {
 export const listDoubts = ({ wrong, unknown }: AskStanding) =>
   unknown === null ? wrong : [...wrong, unknown];
 
-const LEADS = /^(Overdue|Card|Never|No sign|Your bank|Over|A bill)/;
-
-/** Several facts as one sentence, so a long list of trouble still reads in one breath. */
-export const inOne = (sentences: readonly string[]) =>
-  sentences.length === 0
-    ? ''
-    : `${sentences
-        .map((sentence, index) => {
-          const bare = sentence.replace(/\.$/, '');
-          return index > 0 && LEADS.test(bare)
-            ? `${bare[0].toLowerCase()}${bare.slice(1)}`
-            : bare;
-        })
-        .join('; ')}.`;
+/** The one thing that matters most beside what an answer already named. */
+export const topTrouble = (
+  facts: AskFacts,
+  areas: readonly AskArea[],
+  said = '',
+) => {
+  const names = [...facts.bills, ...facts.cards, ...facts.envelopes]
+    .map((entry) => entry.name)
+    .filter((name) => said.includes(name));
+  return (
+    listDoubts(readStanding(facts, { areas })).find(
+      (line) => !names.some((name) => line.includes(name)),
+    ) ?? ''
+  );
+};

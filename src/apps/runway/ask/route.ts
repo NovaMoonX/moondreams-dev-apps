@@ -390,6 +390,24 @@ const findItem = (words: readonly string[], facts: AskFacts) => {
   }, null);
 };
 
+// "Discover" for "Discover it": a word of a name, looked for in every kind of thing.
+const findByWord = (words: readonly string[], facts: AskFacts) => {
+  const items = listItemNames(facts);
+  const scored = items.map((item) => ({
+    item,
+    hits: words.filter(
+      (word) =>
+        word.length > 3 &&
+        isNaming(word) &&
+        toComparable(item.name, true)
+          .split(' ')
+          .includes(toComparable(word, true)),
+    ),
+  }));
+  const best = Math.max(0, ...scored.map(({ hits }) => hits.length));
+  return best === 0 ? [] : scored.filter(({ hits }) => hits.length === best);
+};
+
 const ITEM_TOPICS: Record<AskItemKind, string> = {
   bill: 'billCovered',
   envelope: 'envelope',
@@ -548,6 +566,12 @@ const readWhole = (said: string, bestId: string | null) => {
   return { topicId: isKind ? 'kind' : 'amOk', isAboutBills: isBills };
 };
 
+// A question about a stretch of time, and the ones that only mention a day.
+const TIMED_ASK =
+  /\b(due|owe|pay|paying|ok|okay|good|fine|alright|bills?|payments?|need)\b/;
+const TIMED_OTHER =
+  /\b(cards?|envelopes?|goals?|spend|afford|buy|free|last|changed?|paid|pay ?day|paycheck|move|send|transfer|delete|add|change|next pay)\b/;
+
 // "Are we all set": no one thing is meant, so the whole plan answers.
 const readGeneral = (words: readonly string[]) => {
   const text = words.join(' ').replace(LIMIT, '').trim();
@@ -584,12 +608,23 @@ export const readParams = (
   params: AskParams;
   rest: string;
   namesakes: ReturnType<typeof listItemNames>;
+  isSeveral: boolean;
 } => {
   const amount = readAskedAmount(text);
   const words = toComparable(text.replace(/[’']/g, ''))
     .split(' ')
     .filter(Boolean);
-  const found = findItem(words, facts);
+  const exact = findItem(words, facts);
+  const partial = exact ? [] : findByWord(words, facts);
+  const found =
+    exact ??
+    (partial.length === 1
+      ? {
+          item: partial[0].item,
+          namesakes: [],
+          rest: words.filter((word) => !partial[0].hits.includes(word)),
+        }
+      : null);
   const fixed = (found?.rest ?? words).map((word) =>
     fixWord(SLANG[word] ?? word, isBySound),
   );
@@ -597,6 +632,7 @@ export const readParams = (
   const untilOn = readUntil(text, facts.today);
   return {
     namesakes: found?.namesakes ?? [],
+    isSeveral: partial.length > 1,
     params: {
       ...NO_PARAMS,
       untilOn,
@@ -645,7 +681,11 @@ function routeWords(
   screen: AskScreen,
   isBySound: boolean,
 ): AskRoute | null {
-  const { params, rest, namesakes } = readParams(text, facts, isBySound);
+  const { params, rest, namesakes, isSeveral } = readParams(
+    text,
+    facts,
+    isBySound,
+  );
   // Nothing here says what was already spent.
   if (PAST_SPENDING.test(rest)) return null;
   const found =
@@ -672,6 +712,21 @@ function routeWords(
     .split(' ')
     .map(toGeneralWord)
     .join(' ');
+  if (isSeveral && !NOT_GENERAL.has(best?.topicId ?? '')) {
+    const route = toRoute('which', 75, null);
+    return { ...route, params: { ...route.params, isNameUnclear: false } };
+  }
+  const isAboutTime =
+    params.untilOn !== null ||
+    /\b(this week|today|tonight|tomorrow)\b/.test(said);
+  if (
+    found === null &&
+    !hasAmount &&
+    isAboutTime &&
+    TIMED_ASK.test(said) &&
+    !TIMED_OTHER.test(said)
+  )
+    return toRoute('dueBy', 60, null);
   if (PAID_OFF.test(said) && isOffered('cardsPaid', facts))
     return toRoute('cardsPaid', 75, null);
   const isUnnamed =
@@ -730,12 +785,11 @@ function routeWords(
     if (namesakes.length < 2) return toItemRoute(found);
     const twins = namesakes.map((item) => {
       const route = toItemRoute(item);
-      const kindLabel = `${item.kind[0].toUpperCase()}${item.kind.slice(1)}`;
-      const digits = LAST_FOUR.exec(item.name)?.[0] ?? '';
-      return {
-        ...route,
-        params: { ...route.params, kindLabel: `${kindLabel}${digits}` },
-      };
+      // A card's own digits already tell it apart.
+      const kindLabel = LAST_FOUR.test(item.name)
+        ? null
+        : `${/^[aeiou]/.test(item.kind) ? 'an' : 'a'} ${item.kind}`;
+      return { ...route, params: { ...route.params, kindLabel } };
     });
     return { ...twins[0], twins };
   }

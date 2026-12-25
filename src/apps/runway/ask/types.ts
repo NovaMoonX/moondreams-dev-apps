@@ -163,8 +163,8 @@ export interface AskFacts {
   ends: { id: string; name: string; endsOn: DateOnly }[];
   /** Worked out only when asked for. */
   since: () => AskSince | null;
-  /** Cards and accounts whose bank figures are stale. */
-  unread: { id: string; name: string }[];
+  /** Cards and accounts whose bank figures are stale, and since when. */
+  unread: { id: string; name: string; since: DateOnly | null }[];
   /** Bills counting on Free to Spend, so none of it is called wholly spare. */
   drawnNames: string[];
   needsHomeCount: number;
@@ -206,6 +206,8 @@ export interface AskAnswer {
   choices: { itemId: string; label: string }[];
   /** What is said instead while amounts are hidden; null when the text is safe once masked. */
   hidden: string | null;
+  /** The closing line about old bank figures, already part of the text; empty when none. */
+  caveat: string;
 }
 
 export interface AskTopic {

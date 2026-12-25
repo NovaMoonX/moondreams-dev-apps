@@ -75,6 +75,8 @@ export function acceptAnswer(
   const text = (modelText ?? '').trim();
   const getReason = () => {
     if (text === '') return 'empty';
+    if (answer.caveat && !plain(text).includes(plain(answer.caveat)))
+      return 'a caveat was left out';
     if (text.length > MAX_CHARS) return 'too long';
     if (countSentences(text) > MAX_SENTENCES) return 'too many sentences';
     if (!hasOnlyKnownNumbers(text, [answer.text, ...answer.figures]))
