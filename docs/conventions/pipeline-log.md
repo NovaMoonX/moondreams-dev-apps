@@ -4,6 +4,11 @@ One row per change to the pipeline or proposal about it, newest first (`pipeline
 
 | Date | Scope | Signal | Change or proposal | Owner file | Outcome |
 |---|---|---|---|---|---|
+| 2026-12-25 | shared | A question box was patched phrase by phrase over three review rounds | Reassurance goes through one function; single problems and a late day are tried | `product.md`, `technical-reviewer.md`, `product-reviewer.md` | done |
+| 2026-12-25 | shared | A recap named a reason its movements did not add up to | A reason shows only when recorded movements equal the change | `product.md`, `technical-reviewer.md` | done |
+| 2026-12-25 | shared | Forbidden-word checks passed a hidden view that still differed | Problem and healthy views compared word for word, in order | `product.md`, `design-reviewer.md`, `.claude/rules/runway.md` | done |
+| 2026-12-25 | shared | Twice a preview ran the engine in render | Never in render; the builder times keystroke and tap first | `state-data.md`, `implementer.md`, `technical-reviewer.md` | done |
+| 2026-12-25 | shared | A preview's figures differed from what the save wrote | A check applies the save and compares every figure to the cent | `validation.md`, `technical-reviewer.md` | done |
 | 2026-12-25 | shared | A goal's note field took over a second a letter, found at review | A new or rebuilt screen's done-when times taps and typing on the largest seeded data | `orchestrate` | done |
 | 2026-12-25 | shared | A stage was code-reviewed before anyone saw it had drifted from its pictures | Builder compares each screen with its approved picture; design review runs on the first build, pictures first | `orchestrate`, `design-reviewer.md` | done |
 | 2026-12-25 | shared | Twice a dependency rebuilt each render made a memo or effect run every time | The stability check covers memos, effects and callbacks, objects and arrays too | `technical-reviewer.md` | done |
