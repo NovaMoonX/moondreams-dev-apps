@@ -5,10 +5,10 @@ import BehindTheScenesRow from '@/components/debug/BehindTheScenesRow';
 import CopyReportButton from '@/components/debug/CopyReportButton';
 import WhyList from '@/components/debug/WhyList';
 import { useAuth } from '@/hooks/useAuth';
-import { dayInZone, DAY_MS } from '@apps/runway/engine/dates';
+import { dayInZone } from '@apps/runway/engine/dates';
 import { useRecapInput } from '@apps/runway/components/recap/useRecapInput';
 import { RECAP_WORDS } from '@apps/runway/constants';
-import { buildRecap } from '@apps/runway/recap/buildRecap';
+import { buildRecap, pickSnapshot } from '@apps/runway/recap/buildRecap';
 import { readRecapDecision } from '@apps/runway/recap/status';
 
 const toItems = (lines: readonly string[]) =>
@@ -20,9 +20,7 @@ function RecapDebugSheet({ onClose }: { onClose: () => void }) {
   const decision = readRecapDecision(uid);
   const recap = buildRecap({ ...input, openedOn: decision?.on ?? null });
   const today = dayInZone(input.now, input.timeZone);
-  const compared = input.snapshots
-    .filter((entry) => entry.on < today && entry.on >= today - 7 * DAY_MS)
-    .sort((a, b) => b.on - a.on)[0];
+  const compared = pickSnapshot(input.snapshots, today);
   const sections = [
     {
       heading: RECAP_WORDS.debugDecided,

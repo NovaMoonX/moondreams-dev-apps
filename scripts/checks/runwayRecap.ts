@@ -2,8 +2,10 @@ import assert from 'node:assert/strict';
 
 import {
   buildRecap,
+  createRecapHold,
   buildSnapshot,
   keepSnapshots,
+  toRecapDay,
 } from '../../src/apps/runway/recap/buildRecap.ts';
 import type {
   RecapCard,
@@ -51,7 +53,9 @@ const INPUT: RecapInput = {
   snapshots: [YESTERDAY],
   purchases: [],
   level: 'track',
-  behind: null,
+  behind: [],
+  maxNeeds: 4,
+  loadedFrom: null,
   areAmountsHidden: false,
   isOn: true,
   startDate: utc(11, 1),
@@ -105,6 +109,17 @@ assert.deepEqual(
   ['free', 'nextPay'],
 );
 
+// A pay that is today or tomorrow is said so.
+for (const [on, said] of [
+  [utc(12, 22), '$1,800.00 today'],
+  [utc(12, 23), '$1,800.00 tomorrow'],
+] as const) {
+  const pay = INPUT.figures.nextPay;
+  assert.ok(pay);
+  const figures = { ...INPUT.figures, nextPay: { ...pay, on } };
+  assert.equal(flat(recap({ figures }).numbers.at(-1)?.value ?? ''), said);
+}
+
 // One cause is one line.
 const spent = {
   figures: {
@@ -118,14 +133,33 @@ const spent = {
     envelopes: [{ id: 'e2', name: 'Dining out', cents: -1200 }],
   },
   purchases: [
-    { name: 'Safeway', cents: 6000, createdAt: NOW - 1000, holderId: 'c1' },
-    { name: 'Cafe', cents: 2400, createdAt: NOW - 500, holderId: 'c1' },
-    { name: 'Old', cents: 9900, createdAt: NOW - 3 * DAY, holderId: 'c1' },
+    {
+      name: 'Safeway',
+      cents: 6000,
+      createdAt: NOW - 1000,
+      on: utc(12, 22),
+      holderId: 'c1',
+    },
+    {
+      name: 'Cafe',
+      cents: 2400,
+      createdAt: NOW - 500,
+      on: utc(12, 22),
+      holderId: 'c1',
+    },
+    {
+      name: 'Old',
+      cents: 9900,
+      createdAt: NOW - 3 * DAY,
+      on: utc(12, 19),
+      holderId: 'c1',
+    },
   ],
 };
 const afterSpend = recap(spent);
 assert.deepEqual(afterSpend.changed.map(flat), [
-  'Free to Spend went from $316.00 to $232.00 after 2 purchases totalling $84.00, the largest at Safeway, and Dining out went $12.00 over.',
+  'Free to Spend went from $316.00 to $232.00.',
+  '2 purchases totalling $84.00, the largest at Safeway, and Dining out went $12.00 over.',
 ]);
 assert.equal(afterSpend.quiet, null);
 assert.equal(afterSpend.since, null);
@@ -164,11 +198,18 @@ assert.match(many.changed[0], /^Bill 6/);
 const income = recap({
   figures: { ...BEFORE, freeCents: 51600 },
   purchases: [
-    { name: 'Payer', cents: -20000, createdAt: NOW - 1000, holderId: 'a1' },
+    {
+      name: 'Payer',
+      cents: -20000,
+      createdAt: NOW - 1000,
+      on: utc(12, 22),
+      holderId: 'a1',
+    },
   ],
 });
 assert.deepEqual(income.changed, [
-  'Free to Spend went from $316.00 to $516.00 after $200.00 came in.',
+  'Free to Spend went from $316.00 to $516.00.',
+  '$200.00 came in.',
 ]);
 
 // No snapshot, an older one, and one too old.
@@ -178,10 +219,34 @@ assert.equal(none.since, null);
 const older: RecapSnapshot = { ...YESTERDAY, on: utc(12, 19) };
 const since = recap({ ...spent, snapshots: [older] });
 assert.equal(flat(since.since ?? ''), 'Since Dec 19th');
-assert.equal(since.changed.length, 1);
+assert.equal(since.changed.length, 2);
+// Back after three weeks: the last figures kept, under their own day.
+const weeks: RecapSnapshot = { ...YESTERDAY, on: utc(12, 1) };
+const back = recap({ ...spent, snapshots: [weeks] });
+assert.equal(flat(back.since ?? ''), 'Since Dec 1st');
+assert.equal(back.changed.length, 2);
+assert.equal(flat(recap({ snapshots: [weeks] }).since ?? ''), 'Since Dec 1st');
+assert.equal(recap().since, null);
+// Older than what is loaded, a count and a total would be too low, so neither is said.
+const unread = recap({
+  ...spent,
+  snapshots: [weeks],
+  loadedFrom: utc(12, 10),
+  figures: {
+    ...spent.figures,
+    paidBills: [{ key: 'b1:1', name: 'Rent', cents: 125000, holderId: null }],
+  },
+});
+assert.doesNotMatch(
+  flat(unread.changed.join(' ')),
+  /purchase|came in|was paid/,
+);
+assert.equal(flat(unread.since ?? ''), 'Since Dec 1st');
 assert.deepEqual(
-  recap({ ...spent, snapshots: [{ ...YESTERDAY, on: utc(12, 14) }] }).changed,
-  [],
+  keepSnapshots([weeks], { ...YESTERDAY, on: utc(12, 22) }).map(
+    (entry) => entry.on,
+  ),
+  [utc(12, 1), utc(12, 22)],
 );
 // Today's own snapshot is never compared with.
 assert.deepEqual(
@@ -212,7 +277,12 @@ assert.deepEqual(
   six.needsYou.map((entry) => entry.rank),
   [1, 2, 3, 4],
 );
-assert.equal(six.more?.label, 'and 2 more');
+assert.equal(six.more?.label, '2 more');
+assert.equal(six.headline, 'Needs you');
+assert.equal(recap({ cards: [card(1)] }).headline, 'Needs you');
+const short = recap({ cards: [card(1), card(2), card(3)], maxNeeds: 2 });
+assert.equal(short.needsYou.length, 2);
+assert.equal(short.more?.count, 1);
 assert.equal(six.quiet, null);
 assert.equal(recap({ cards: [card(1, 'know')] }).needsYou.length, 0);
 
@@ -224,7 +294,12 @@ const hidden = recap({
     nextPay: PAY,
     paidBills: [{ key: 'b1:1', name: 'Rent', cents: 125000, holderId: null }],
   },
-  cards: [card(1), card(2)],
+  // The words Home's own cards use while hidden.
+  cards: [1, 2].map((rank) => ({
+    ...card(rank),
+    title: 'Rent is due today',
+    line: 'Due today',
+  })),
   areAmountsHidden: true,
 });
 const drawn = flat(
@@ -239,14 +314,87 @@ const drawn = flat(
 );
 assert.doesNotMatch(drawn, /\$|\bshort\b|\bover\b|\bUp\b|\bDown\b|went from/);
 assert.deepEqual(hidden.changed, ['2 new purchases.', 'Rent was paid.']);
-assert.equal(hidden.needsYou.length, 1);
+assert.equal(hidden.needsYou.length, 2);
 
-// Nothing to tap is not an all-clear while a bill is late or short.
-assert.equal(recap({ behind: 'late' }).quiet, 'A bill is still late.');
-assert.equal(recap({ behind: 'short' }).quiet, 'Something is still short.');
-assert.equal(
-  recap({ behind: 'short', areAmountsHidden: true }).quiet,
-  'Something needs a look.',
+// What is late or short with no card of its own is a row each.
+const lateRow = (id: string, title: string): RecapCard => ({
+  id,
+  kind: 'behind',
+  need: 'act',
+  rank: 0,
+  title,
+  line: 'Bill · was due Dec 18th',
+  door: null,
+  action: { door: 'bill', itemId: id },
+});
+const behind = [
+  lateRow('rent', 'Rent is still late'),
+  lateRow('venue', 'Venue is still late'),
+];
+const late = recap({ behind });
+assert.deepEqual(
+  late.needsYou.map((entry) => entry.title),
+  ['Rent is still late', 'Venue is still late'],
 );
+assert.equal(late.quiet, null);
+assert.equal(late.headline, 'Needs you');
+assert.deepEqual(
+  recap({ behind, cards: [card(1)] }).needsYou.map((entry) => entry.id),
+  ['card1'],
+);
+// Hidden, what is due or late keeps its name; only a shortfall folds into the neutral row.
+assert.deepEqual(
+  recap({
+    behind: [...behind, lateRow('short:Trip', 'Trip is still short')],
+    areAmountsHidden: true,
+  }).needsYou.map((entry) => entry.title),
+  ['Rent is still late', 'Venue is still late', 'Something needs a look'],
+);
+assert.equal(
+  recap({ cards: [card(1), card(2)], areAmountsHidden: true }).headline,
+  'Needs you',
+);
+
+// Overnight: the small hours belong to the day before, and the morning after is its own.
+const night = Date.UTC(2026, 11, 23, 10); // 2:00 in Los Angeles
+assert.equal(recap({ now: night }).hiddenReason, 'beforeMorning');
+assert.equal(toRecapDay(night, ZONE), utc(12, 22));
+assert.equal(toRecapDay(night + 2 * 3_600_000, ZONE), utc(12, 23));
+assert.equal(
+  recap({ now: night + 6 * 3_600_000, openedOn: toRecapDay(night, ZONE) })
+    .isShown,
+  true,
+);
+
+// The first day, and a morning with nothing to say yet.
+assert.equal(recap({ startDate: utc(12, 22) }).hiddenReason, 'firstDay');
+assert.equal(recap({ snapshots: [] }).hiddenReason, 'nothingYet');
+assert.equal(recap({ snapshots: [], cards: [card(1)] }).isShown, true);
+
+// A bank linked today brings months of purchases, none of them news.
+const linked = recap({
+  purchases: [
+    {
+      name: 'Old store',
+      cents: 5000,
+      createdAt: NOW - 1000,
+      on: utc(10, 1),
+      holderId: null,
+    },
+  ],
+});
+assert.deepEqual(linked.changed, []);
+
+// Records read again leave the last whole input on screen, and hiding reaches it at once.
+const hold = createRecapHold<string>();
+const partial: RecapInput = { ...INPUT, isLoaded: false, snapshots: [] };
+assert.equal(hold(partial, 'none').input, partial);
+assert.equal(hold(INPUT, 'whole').input, INPUT);
+const held = hold({ ...partial, areAmountsHidden: true }, 'none');
+assert.equal(held.cards, 'whole');
+assert.equal(held.input.snapshots, INPUT.snapshots);
+assert.equal(held.input.areAmountsHidden, true);
+const next: RecapInput = { ...INPUT, cards: [] };
+assert.equal(hold(next, 'new').input, next);
 
 console.log('runway recap checks passed');

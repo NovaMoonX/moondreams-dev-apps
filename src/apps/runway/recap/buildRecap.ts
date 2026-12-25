@@ -1,4 +1,8 @@
-import { formatDateOrdinalUTC, formatList } from '@/utils/formatUtils';
+import {
+  formatDateOrdinalUTC,
+  formatList,
+  formatRelativeDayUTC,
+} from '@/utils/formatUtils';
 import { formatCents } from '@/utils/moneyUtils';
 import { NEEDS_LOOK_WORDS, RECAP_WORDS } from '@apps/runway/constants';
 import { DAY_MS, dayInZone } from '@apps/runway/engine/dates';
@@ -14,12 +18,13 @@ import type {
   RecapSnapshot,
 } from './types';
 
-const MAX_NEEDS = 4;
 const MAX_CHANGES = 4;
 // With the list of things to act on full, one phone screen holds two changes.
 const CHANGES_BESIDE_FULL = 2;
 const SNAPSHOT_DAYS = 8;
-const OLDEST_DAYS = 7;
+const HOUR_MS = 3_600_000;
+// Opened in the small hours, it is still the night before.
+const MORNING_HOUR = 4;
 const MASK = '••••';
 const QUIET = 'A quiet morning. Nothing needs you today.';
 
@@ -34,6 +39,9 @@ const hourIn = (now: number, timeZone: string | null) =>
       hourCycle: 'h23',
     }).format(now),
   );
+
+export const toRecapDay = (now: number, timeZone: string | null) =>
+  dayInZone(now - MORNING_HOUR * HOUR_MS, timeZone);
 
 export const buildSnapshot = (
   figures: RecapFigures,
@@ -55,20 +63,27 @@ export const buildSnapshot = (
   paidKeys: figures.paidBills.map((bill) => bill.key),
 });
 
-/** The list to store once `next` is taken: one per day, the last eight days. */
+/** The list to store once `next` is taken: one per day, the last eight days, and always the newest before it. */
 export const keepSnapshots = (
   snapshots: readonly RecapSnapshot[],
   next: RecapSnapshot,
-) =>
-  [...snapshots.filter((entry) => entry.on !== next.on), next]
-    .filter((entry) => entry.on > next.on - SNAPSHOT_DAYS * DAY_MS)
-    .sort((a, b) => a.on - b.on);
-
-const pickSnapshot = (snapshots: readonly RecapSnapshot[], today: number) =>
-  snapshots
+) => {
+  const others = snapshots.filter((entry) => entry.on !== next.on);
+  const before = pickSnapshot(others, next.on);
+  return [...others, next]
     .filter(
-      (entry) => entry.on < today && entry.on >= today - OLDEST_DAYS * DAY_MS,
+      (entry) =>
+        entry === before || entry.on > next.on - SNAPSHOT_DAYS * DAY_MS,
     )
+    .sort((a, b) => a.on - b.on);
+};
+
+export const pickSnapshot = (
+  snapshots: readonly RecapSnapshot[],
+  today: number,
+) =>
+  snapshots
+    .filter((entry) => entry.on < today)
     .sort((a, b) => b.on - a.on)[0] ?? null;
 
 interface Change {
@@ -92,14 +107,19 @@ const describePurchases = (purchases: RecapInput['purchases']) => {
 const listChanges = (input: RecapInput, before: RecapSnapshot): string[] => {
   const { figures, level, areAmountsHidden: isHidden } = input;
   const isTracking = isTrackingLevel(level);
-  const fresh = isTracking
-    ? input.purchases.filter((entry) => entry.createdAt > before.takenAt)
-    : [];
+  const isAllRead = input.loadedFrom === null || before.on >= input.loadedFrom;
+  const fresh =
+    isTracking && isAllRead
+      ? input.purchases.filter(
+          (entry) =>
+            entry.createdAt > before.takenAt && entry.on >= before.on - DAY_MS,
+        )
+      : [];
   const spent = fresh.filter((entry) => entry.cents > 0);
   const incoming = fresh.filter((entry) => entry.cents < 0);
-  const paid = figures.paidBills.filter(
-    (bill) => !before.paidKeys.includes(bill.key),
-  );
+  const paid = isAllRead
+    ? figures.paidBills.filter((bill) => !before.paidKeys.includes(bill.key))
+    : [];
   const paidNames = formatList(paid.map((bill) => bill.name));
   const paidLine = `${paidNames} ${paid.length === 1 ? 'was' : 'were'} paid`;
 
@@ -129,20 +149,6 @@ const listChanges = (input: RecapInput, before: RecapSnapshot): string[] => {
     figures.freeCents === null || before.freeCents === null
       ? 0
       : figures.freeCents - before.freeCents;
-  // The causes that moved Free to Spend the same way are said on its line, never on their own.
-  const fellFrom = freeDelta < 0 ? purchases : null;
-  const roseFrom = freeDelta > 0 && inCents > 0;
-  const causes = [
-    fellFrom?.text ?? null,
-    roseFrom ? `${money(inCents)} came in` : null,
-  ].filter((cause) => cause !== null);
-  const tail = [
-    causes.length === 0 ? null : `after ${formatList(causes)}`,
-    fellFrom && over.length > 0 ? `and ${formatList(over)}` : null,
-  ]
-    .filter(Boolean)
-    .join(', ');
-
   const explained = new Set(
     [...fresh, ...paid].flatMap((entry) =>
       entry.holderId === null ? [] : [entry.holderId],
@@ -153,15 +159,15 @@ const listChanges = (input: RecapInput, before: RecapSnapshot): string[] => {
       ? null
       : {
           effectCents: Math.abs(freeDelta),
-          text: `Free to Spend went from ${money(before.freeCents)} to ${money(figures.freeCents)}${tail === '' ? '' : ` ${tail}`}.`,
+          text: `Free to Spend went from ${money(before.freeCents)} to ${money(figures.freeCents)}.`,
         },
-    purchases && !fellFrom
+    purchases
       ? {
           effectCents: purchases.total,
           text: `${purchases.text}${over.length > 0 ? `, and ${formatList(over)}` : ''}.`,
         }
       : null,
-    inCents > 0 && !roseFrom
+    inCents > 0
       ? { effectCents: inCents, text: `${money(inCents)} came in.` }
       : null,
     ...paid.map((bill) => ({
@@ -222,7 +228,12 @@ const listNumbers = (
       pay.lowCents === pay.highCents
         ? money(pay.highCents)
         : `${money(pay.lowCents)} to ${money(pay.highCents)}`;
-    return `${isHidden ? MASK : amount} on ${formatDateOrdinalUTC(pay.on)}`;
+    const day = formatRelativeDayUTC(
+      pay.on,
+      dayInZone(input.now, input.timeZone),
+      (on) => `on ${formatDateOrdinalUTC(on)}`,
+    );
+    return `${isHidden ? MASK : amount} ${day}`;
   };
   return [
     figure('free', 'Free to Spend', figures.freeCents, before?.freeCents),
@@ -243,23 +254,34 @@ const listNumbers = (
 const getHiddenReason = (
   input: RecapInput,
   today: number,
+  isEmpty: boolean,
 ): RecapHiddenReason | null => {
+  const hour = hourIn(input.now, input.timeZone);
   if (!input.isOn) return 'turnedOff';
   if (!input.isLoaded) return 'loading';
   if (input.startDate === null) return 'noStartingDay';
   if (input.seenOn !== null && input.seenOn >= today) return 'alreadySeen';
-  if (input.openedOn !== null && input.openedOn >= today) return 'notFirstOpen';
-  if (hourIn(input.now, input.timeZone) >= 12) return 'afterNoon';
+  const recapDay = toRecapDay(input.now, input.timeZone);
+  if (input.openedOn !== null && input.openedOn >= recapDay)
+    return 'notFirstOpen';
+  if (hour < MORNING_HOUR) return 'beforeMorning';
+  if (hour >= 12) return 'afterNoon';
+  if (input.startDate >= today) return 'firstDay';
+  if (isEmpty) return 'nothingYet';
   return null;
 };
 
 const toNeeds = (input: RecapInput): RecapCard[] => {
-  const acting = input.cards
+  const cards = input.cards
     .filter((card) => card.need === 'act')
     .sort((a, b) => a.rank - b.rank);
-  if (!input.areAmountsHidden || acting.length === 0) return acting;
-  // A card's own words may name an amount or an item, so while hidden they are one neutral line.
+  const acting = cards.length > 0 ? cards : [...input.behind];
+  if (!input.areAmountsHidden) return acting;
+  // Home's own cards are already safe to read while hidden; only a shortfall must not say what is short.
+  const named = acting.filter((entry) => !entry.id.startsWith('short:'));
+  if (named.length === acting.length) return acting;
   return [
+    ...named,
     {
       id: 'needsLook',
       kind: 'needsLook',
@@ -272,59 +294,64 @@ const toNeeds = (input: RecapInput): RecapCard[] => {
   ];
 };
 
+// While records are read again the input is partial, so the last whole one is drawn; hiding still applies to it.
+export function createRecapHold<C>() {
+  type Live = Omit<RecapInput, 'openedOn'>;
+  const kept: { last: { input: Live; cards: C } | null } = { last: null };
+  return (input: Live, cards: C) => {
+    if (input.isLoaded || kept.last === null) {
+      if (input.isLoaded) kept.last = { input, cards };
+      return { input, cards };
+    }
+    const { areAmountsHidden, maxNeeds } = input;
+    return {
+      input: { ...kept.last.input, areAmountsHidden, maxNeeds },
+      cards: kept.last.cards,
+    };
+  };
+}
+
 export function buildRecap(input: RecapInput): Recap {
   const today = dayInZone(input.now, input.timeZone);
-  const hiddenReason = getHiddenReason(input, today);
   const before = pickSnapshot(input.snapshots, today);
   const needs = toNeeds(input);
-  const shown = needs.slice(0, MAX_NEEDS);
+  const hiddenReason = getHiddenReason(
+    input,
+    today,
+    before === null && needs.length === 0,
+  );
+  const shown = needs.slice(0, input.maxNeeds);
   const rest = needs.length - shown.length;
   const changed = (before ? listChanges(input, before) : []).slice(
     0,
-    shown.length === MAX_NEEDS ? CHANGES_BESIDE_FULL : MAX_CHANGES,
+    shown.length === input.maxNeeds ? CHANGES_BESIDE_FULL : MAX_CHANGES,
   );
-  const getBehindLine = () => {
-    if (input.behind === null) return null;
-    if (input.areAmountsHidden) return `${NEEDS_LOOK_WORDS.title}.`;
-    return input.behind === 'late'
-      ? 'A bill is still late.'
-      : 'Something is still short.';
-  };
-  const getQuiet = () => {
-    if (needs.length > 0) return null;
-    return getBehindLine() ?? (changed.length === 0 ? QUIET : null);
-  };
   const since =
-    before !== null && before.on < today - DAY_MS && changed.length > 0
+    before !== null && before.on < today - DAY_MS
       ? `Since ${formatDateOrdinalUTC(before.on)}`
       : null;
-  const getHeadline = () => {
-    if (needs.length === 0) return getBehindLine() ?? 'Nothing needs you today';
-    if (input.areAmountsHidden) return RECAP_WORDS.needsYou;
-    return `${needs.length} ${needs.length === 1 ? 'thing needs' : 'things need'} you`;
-  };
   const result: Recap = {
     isShown: hiddenReason === null,
     hiddenReason,
-    headline: getHeadline(),
+    headline: needs.length === 0 ? '' : RECAP_WORDS.needsYou,
     needsYou: shown,
     more:
       rest === 0
         ? null
         : {
             count: rest,
-            label: `and ${rest} more`,
+            label: `${rest} more`,
             door: { label: 'Open Home', target: { tab: 'home' } },
           },
     numbers: listNumbers(input, before),
     changed,
     since,
-    quiet: getQuiet(),
+    quiet: needs.length === 0 && changed.length === 0 ? QUIET : null,
     why: [
       hiddenReason === null ? 'Shown' : `Not shown: ${hiddenReason}`,
       `Today is ${formatDateOrdinalUTC(today)}, hour ${hourIn(input.now, input.timeZone)}`,
       before === null
-        ? 'No snapshot from the last 7 days to compare with'
+        ? 'No earlier snapshot to compare with'
         : `Compared with ${formatDateOrdinalUTC(before.on)}`,
       `${input.cards.length} cards, ${needs.length} need you`,
     ],

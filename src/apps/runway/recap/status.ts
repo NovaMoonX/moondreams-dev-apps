@@ -9,7 +9,10 @@ export interface RecapDecision {
   why: string[];
 }
 
-const store: { status: RecapStatus } = { status: 'pending' };
+const store: { status: RecapStatus; pass: string | null } = {
+  status: 'pending',
+  pass: null,
+};
 const listeners = new Set<() => void>();
 
 export const readRecapStatus = () => store.status;
@@ -25,6 +28,13 @@ export const subscribeRecapStatus = (listener: () => void) => {
   return () => {
     listeners.delete(listener);
   };
+};
+
+/** Whose morning this page load has already decided on. */
+export const readRecapPass = () => store.pass;
+
+export const keepRecapPass = (pass: string) => {
+  store.pass = pass;
 };
 
 const toKey = (uid: string) => `runway.recapDecided.${uid}`;

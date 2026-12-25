@@ -21,7 +21,7 @@ Then cards you only need to know about, each with a close button:
 - A card payment due later.
 - Purchases since yesterday (Track and Link).
 - What Runway did for you.
-- One-time notices and setup steps, such as your main account, money not kept anywhere, a new rule or your priorities.
+- One-time notices and setup steps, such as Ask Runway being new, your main account, money not kept anywhere, a new rule or your priorities.
 
 The row holds 7 cards. Past that, the last one is "more" and lists the rest.
 
