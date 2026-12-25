@@ -1,6 +1,9 @@
-# Time for an update (#1671): what someone on a build older than the version gate sees, with Update Waybi to get the
-# new one from Google Play. The gate goes back off when the flow ends, pass or fail, so later flows open as usual.
+# "Time for an update": the screen an install sees once it is older than the version gate allows. Every screen that
+# stops someone has a button that does what it asks (owner, Dec 25: "Keep these screens actionable"). It showed no
+# button at all when the gate had no store link, and no flow pictured it, so the review never saw it. Pictured both
+# ways: with no store link (the case that had no button) and with one. Fails until the screen has its button in both.
 appId: dev.moondreams.waybi
+# The gate comes off however the flow ends, or every flow after this one would open on the update screen.
 onFlowComplete:
   - runScript:
       file: lib/gate.js
@@ -11,10 +14,26 @@ onFlowComplete:
 - runScript:
     file: lib/gate.js
     env:
-      GATE: 'on'
+      GATE: no-link
 - extendedWaitUntil:
     visible: Time for an update
     timeout: 20000
-- assertVisible: Update Waybi
-- assertVisible: '.*get it from Google Play.*'
-- takeScreenshot: 01-time-for-an-update
+- takeScreenshot: 01-no-store-link
+- assertVisible:
+    id: update-action
+- runScript:
+    file: lib/gate.js
+    env:
+      GATE: link
+- extendedWaitUntil:
+    visible:
+      id: update-action
+    timeout: 10000
+- takeScreenshot: 02-store-link
+- runScript:
+    file: lib/gate.js
+    env:
+      GATE: 'off'
+- extendedWaitUntil:
+    notVisible: Time for an update
+    timeout: 20000
