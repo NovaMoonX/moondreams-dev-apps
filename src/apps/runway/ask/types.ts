@@ -1,4 +1,5 @@
 import type { Cents, DateOnly, Level, Priority } from '@apps/runway/types';
+import type { CardNextStep } from '@apps/runway/store/selectors/cardNextStepSelectors';
 
 export type AskScreen = 'home' | 'days' | 'spend' | 'plan';
 
@@ -74,6 +75,12 @@ export interface AskCard {
   id: string;
   name: string;
   owedCents: Cents;
+  pendingCents: Cents;
+  paidAheadCents: Cents;
+  nextStep: CardNextStep;
+  /** Still to move to the account that pays the card, named when it is just one. */
+  moveCents: Cents;
+  moveTo: string | null;
   dueOn: DateOnly | null;
   minimumCents: Cents | null;
   isDueSoon: boolean;

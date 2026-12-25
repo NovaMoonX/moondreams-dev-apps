@@ -47,6 +47,9 @@ export const toAskCard = ({
   startDate,
   bankDue,
   today,
+  nextStep = null,
+  moveCents = 0,
+  moveTo = null,
 }: {
   card: OpenCard;
   allCards: readonly OpenCard[];
@@ -57,6 +60,9 @@ export const toAskCard = ({
   startDate: number;
   bankDue: Parameters<typeof getCardDueNow>[5];
   today: number;
+  nextStep?: AskCard['nextStep'];
+  moveCents?: number;
+  moveTo?: string | null;
 }): AskCard => {
   const due = getCardDueNow(
     card,
@@ -72,6 +78,11 @@ export const toAskCard = ({
     id: card.id,
     name: getCardNameWithLastFour(card, allCards),
     owedCents: getCardToPayCents(reserveCents, pending),
+    pendingCents: pending,
+    paidAheadCents: Math.max(0, -reserveCents),
+    nextStep,
+    moveCents,
+    moveTo,
     dueOn,
     minimumCents: getMinimumDue(statement, dueOn),
     isDueSoon: isCardDueSoon(card, reserveCents, today, due),

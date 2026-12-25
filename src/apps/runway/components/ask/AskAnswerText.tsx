@@ -1,15 +1,16 @@
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 
 import { useValuesHidden } from '@/hooks/useValuesHidden';
-import type { AskPair } from '@apps/runway/ask/visit';
+import { getAnswerText, type AskPair } from '@apps/runway/ask/visit';
 import { MaskedText } from '@apps/runway/components/MaskedText';
 import { ASK_WORDS } from '@apps/runway/constants';
 
 interface AskAnswerTextProps {
   pair: AskPair;
+  isLatest: boolean;
 }
 
-function AskAnswerText({ pair }: AskAnswerTextProps) {
+function AskAnswerText({ pair, isLatest }: AskAnswerTextProps) {
   const { isHidden, toggle } = useValuesHidden();
   if (isHidden && pair.isTelling) {
     return (
@@ -26,7 +27,7 @@ function AskAnswerText({ pair }: AskAnswerTextProps) {
       </span>
     );
   }
-  return <MaskedText>{pair.answer ?? ''}</MaskedText>;
+  return <MaskedText>{getAnswerText(pair, isLatest)}</MaskedText>;
 }
 
 export default AskAnswerText;

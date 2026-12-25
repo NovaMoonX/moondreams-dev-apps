@@ -15,6 +15,11 @@ import { isLightWant } from '@apps/runway/utils/setAmounts';
 import { listLineNames, listPayCovers } from './factBuilders';
 import type { AskDay } from './types';
 
+export const useIsConfirmedPay = (dayKey: string | null) =>
+  useAppSelector(
+    (state) => dayKey !== null && !!selectConfirmedRecord(state, dayKey),
+  );
+
 /** The coming income day Ask was opened from; null for a confirmed day or none. */
 export function useAskDay(dayKey: string | null): AskDay | null {
   const today = todayAsUtcDate();

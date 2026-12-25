@@ -86,7 +86,7 @@ const pickOne = (
   kind: string,
   entries: readonly { id: string; name: string }[],
 ): AskAnswer => ({
-  ...say(`Which ${kind} do you mean? Pick one below.`, null, 'which'),
+  ...say(`Which ${kind} do you mean?`, null, 'which'),
   choices: entries
     .filter(
       (entry, index, all) =>
@@ -552,17 +552,30 @@ const describeCardCovered = (facts: AskFacts, params: AskParams): AskAnswer => {
   if (isUnpicked(params) || (!own && facts.cards.length > 1))
     return pickOne('card', facts.cards);
   const card = own ?? facts.cards[0];
-  if (card.owedCents === 0)
-    return say(`Nothing is waiting to be paid on ${card.name}.`, DOORS.cards);
-  if (facts.freeCents !== null && facts.freeCents < 0)
-    return say(
-      `${money(card.owedCents)} is waiting on ${card.name}, but you're over-assigned by ${money(-facts.freeCents)}.`,
-      DOORS.cards,
-    );
-  return say(
-    `${money(card.owedCents)} is waiting on ${card.name}, and it isn't counted in Free to Spend.`,
-    DOORS.cards,
-  );
+  return say(describeCardCover(facts, card), DOORS.cards);
+};
+
+const describeCardCover = (
+  facts: AskFacts,
+  card: AskFacts['cards'][number],
+) => {
+  const { name, owedCents, pendingCents, paidAheadCents, nextStep } = card;
+  const waiting = `${money(owedCents)} is waiting on ${name}`;
+  if (paidAheadCents > 0)
+    return `No money is needed: ${name} is paid ahead by ${money(paidAheadCents)}.`;
+  if (owedCents === 0)
+    return pendingCents > 0
+      ? `No money is needed yet: the ${money(pendingCents)} on ${name} is still pending.`
+      : `No money is needed: nothing is waiting to be paid on ${name}.`;
+  if (nextStep === null)
+    return `Yes, it's covered: a payment for ${name} is on its way. ${money(owedCents)} is still waiting until it lands.`;
+  if (facts.freeCents === null)
+    return `I can't tell yet, because your plan has no starting money. ${waiting}.`;
+  if (facts.freeCents < 0)
+    return `Not fully: you're over-assigned by ${money(-facts.freeCents)}. ${waiting}.`;
+  if (nextStep === 'move')
+    return `Yes, it's covered: ${waiting}, but ${card.moveCents === owedCents ? 'it' : money(card.moveCents)} still has to move to ${card.moveTo ?? 'the paying account'} first.`;
+  return `Yes, it's covered: ${waiting}, already held out of Free to Spend.`;
 };
 
 const noAccounts = () =>

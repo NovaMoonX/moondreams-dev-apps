@@ -1,8 +1,10 @@
+import { shallowEqual } from 'react-redux';
+
 import { useNow } from '@/hooks/useNow';
 import { useAppSelector } from '@/store';
 import { getFreeToSpendFigure } from '@apps/runway/engine/balances';
 import { DAY_MS, todayAsUtcDate } from '@apps/runway/engine/dates';
-import { getNextFill } from '@apps/runway/engine/lookahead';
+import { getNextFill, type Lookahead } from '@apps/runway/engine/lookahead';
 import {
   getListedCards,
   getLinkedStatement,
@@ -10,6 +12,7 @@ import {
 import { effectiveStance, pick } from '@apps/runway/engine/stance';
 import { useBillFillFacts } from '@apps/runway/hooks/useBillFillFacts';
 import { useBillShorts } from '@apps/runway/hooks/useBillShorts';
+import { useCanLinkBank } from '@apps/runway/hooks/useCanLinkBank';
 import { useDueBillEntries } from '@apps/runway/hooks/useDueBillEntries';
 import { useFreeDraw } from '@apps/runway/hooks/useFreeDraw';
 import { useGoalPaces } from '@apps/runway/hooks/useGoalPaces';
@@ -17,6 +20,8 @@ import {
   selectBalances,
   selectDrawnBankBacking,
 } from '@apps/runway/store/selectors/billCoverSelectors';
+import { selectCardMoveRows } from '@apps/runway/store/selectors/waitingMoveSelectors';
+import { selectCardNextStep } from '@apps/runway/store/selectors/cardNextStepSelectors';
 import { selectPendingByCard } from '@apps/runway/store/selectors/cardPendingSelectors';
 import {
   selectBankDueByCard,
@@ -41,6 +46,9 @@ import {
 import { useDeferredLookahead } from '@apps/runway/useDeferredLookahead';
 import { isNotShared } from '@apps/runway/utils/bankSharing';
 import { getPaymentStanding } from '@apps/runway/utils/billFill';
+import { getAccountMoveName } from '@apps/runway/utils/accountText';
+import { getCardDueNow } from '@apps/runway/utils/cardText';
+import { getOpenCardMoves } from '@apps/runway/utils/cardMoveRecords';
 import { countNeedsHome } from '@apps/runway/utils/homeCards';
 import { isAnythingLate } from '@apps/runway/utils/lookaheadText';
 
@@ -84,7 +92,7 @@ const SOURCES: Record<keyof AskFacts, string> = {
   bills: 'selectBills, selectBillPayments, getPaymentStanding',
   envelopes: 'selectEnvelopes, selectBalances.assignedByItem, getNextFill',
   goals: 'useGoalPaces, selectHeldByItem',
-  cards: 'getListedCards, getCardDueNow, getMinimumDueOn',
+  cards: 'getListedCards, getCardDueNow, getMinimumDueOn, selectCardNextStep',
   cardsOwedLine: 'describeCardsOwed',
   problems: 'splitFixes over useBillShorts and useDeferredLookahead',
   isLate: 'isAnythingLate',
@@ -139,6 +147,8 @@ export function useAskFacts(): AskFactsResult {
   const needsHome = useAppSelector((state) =>
     selectNeedsHomeSections(state, today),
   );
+  const canLink = useCanLinkBank();
+  const cardMoveRows = useAppSelector(selectCardMoveRows);
 
   const figure = getFreeToSpendFigure(balances);
   const money = toAskMoney(balances);
@@ -225,8 +235,29 @@ export function useAskFacts(): AskFactsResult {
     }),
   );
 
-  const cards = listedCards.map((typed) => {
+  const dueCards = listedCards.map((typed) => {
     const card = bankCards.find((entry) => entry.id === typed.id) ?? typed;
+    const due = getCardDueNow(
+      card,
+      balances.reserveByCard,
+      runway.moves,
+      today,
+      runway.plan?.startDate ?? 0,
+      bankDue,
+    );
+    return { card, dueOn: due?.dueOn ?? null };
+  });
+  const nextSteps = useAppSelector(
+    (state) =>
+      dueCards.map(({ card, dueOn }) =>
+        selectCardNextStep(state, card.id, dueOn, canLink),
+      ),
+    shallowEqual,
+  );
+  const cards = dueCards.map(({ card, dueOn }, index) => {
+    const open = getOpenCardMoves(cardMoveRows, card.id, dueOn);
+    const targets = [...new Set(open.map((row) => row.toAccountId))];
+    const target = accounts.find((entry) => entry.id === targets[0]);
     return toAskCard({
       card,
       allCards,
@@ -237,6 +268,12 @@ export function useAskFacts(): AskFactsResult {
       startDate: runway.plan?.startDate ?? 0,
       bankDue,
       today,
+      nextStep: nextSteps[index],
+      moveCents: open.reduce((sum, row) => sum + row.cents, 0),
+      moveTo:
+        targets.length === 1 && target
+          ? getAccountMoveName(target, accounts)
+          : null,
     });
   });
 

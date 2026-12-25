@@ -11,7 +11,7 @@ import type { OnDeviceText } from '@/hooks/useOnDeviceText';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { suggestQuestions } from '@apps/runway/ask/route';
 import type { AskScreen } from '@apps/runway/ask/types';
-import { useAskDay } from '@apps/runway/ask/useAskDay';
+import { useAskDay, useIsConfirmedPay } from '@apps/runway/ask/useAskDay';
 import { useAskFacts } from '@apps/runway/ask/useAskFacts';
 import type { AskPair } from '@apps/runway/ask/visit';
 import AskAnswerText from '@apps/runway/components/ask/AskAnswerText';
@@ -69,6 +69,7 @@ function AskConversation({
 }: AskConversationProps) {
   const { facts: planFacts, isLoaded, sources } = useAskFacts();
   const day = useAskDay(dayKey);
+  const isPastPay = useIsConfirmedPay(dayKey);
   const facts = { ...planFacts, day };
   const isShort = useIsShortScreen(SHORT_SCREEN_MAX_HEIGHT);
   const isOffline = useNetworkStatus() === 'offline';
@@ -82,7 +83,13 @@ function AskConversation({
   const asked = pairs.flatMap(({ topicId }) => topicId ?? []);
   const { isHidden } = useValuesHidden();
   const suggestions = isLoaded
-    ? suggestQuestions(screen, facts, asked, isHidden)
+    ? suggestQuestions(
+        screen,
+        facts,
+        // A pay that already arrived is not asked what the next one covers.
+        isPastPay ? [...asked, 'payCovers'] : asked,
+        isHidden,
+      )
     : [];
   const where = host === 'day' ? ASK_WORDS.payday : ASK_WORDS.screens[screen];
   const latest = pairs.at(-1) ?? null;
@@ -121,7 +128,7 @@ function AskConversation({
             {pair.answer === null ? (
               ASK_WORDS.noMatch
             ) : (
-              <AskAnswerText pair={pair} />
+              <AskAnswerText pair={pair} isLatest={isLatest} />
             )}
           </div>
         </div>

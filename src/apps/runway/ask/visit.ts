@@ -12,6 +12,12 @@ export interface AskPair {
   choices: AskAnswer['choices'];
 }
 
+/** What a turn's bubble says; only the newest turn still has choices under it to point at. */
+export const getAnswerText = (pair: AskPair, isLatest: boolean) =>
+  isLatest && pair.choices.length > 0
+    ? `${pair.answer} Pick one below.`
+    : (pair.answer ?? '');
+
 const EARLIER_PAIRS = 3;
 
 const visit: { uid: string | null; pairs: AskPair[] } = {

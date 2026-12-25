@@ -30,6 +30,10 @@ import {
   listItemNames,
   NO_PARAMS,
 } from '../../src/apps/runway/ask/topics.ts';
+import {
+  getAnswerText,
+  type AskPair,
+} from '../../src/apps/runway/ask/visit.ts';
 import type {
   AskBill,
   AskFacts,
@@ -193,6 +197,11 @@ const FACTS: AskFacts = {
       id: 'c1',
       name: 'Venture X',
       owedCents: 30000,
+      pendingCents: 0,
+      paidAheadCents: 0,
+      nextStep: 'pay',
+      moveCents: 0,
+      moveTo: null,
       dueOn: on(1, 5, 2027),
       minimumCents: 3500,
       isDueSoon: false,
@@ -202,6 +211,11 @@ const FACTS: AskFacts = {
       id: 'c2',
       name: 'Savor',
       owedCents: 11250,
+      pendingCents: 0,
+      paidAheadCents: 0,
+      nextStep: 'pay',
+      moveCents: 0,
+      moveTo: null,
       dueOn: on(12, 24),
       minimumCents: null,
       isDueSoon: true,
@@ -995,6 +1009,57 @@ ASK_TOPICS.forEach((topic) => {
   );
 });
 assert.deepEqual(picks(ask('cardCovered', HEALTHY)), ['Venture X', 'Savor']);
+
+const oneCard = (card: Partial<AskFacts['cards'][number]>, free = 15200) => ({
+  ...FACTS,
+  freeCents: free,
+  cards: [{ ...FACTS.cards[1], ...card }],
+});
+(
+  [
+    [{}, 15200, /^Yes, it's covered: \$112\.50 is waiting on Savor/],
+    [{ nextStep: null }, 15200, /^Yes, it's covered: a payment .*on its way/],
+    [{}, -4000, /^Not fully: you're over-assigned by \$40\.00\. \$112\.50/],
+    [
+      { nextStep: 'move', moveCents: 9000, moveTo: 'Checking A' },
+      15200,
+      /^Yes, it's covered: \$112\.50 .*but \$90\.00 still has to move to Checking A first/,
+    ],
+    [
+      { owedCents: 0, pendingCents: 500 },
+      15200,
+      /^No money is needed yet: the \$5\.00 on Savor is still pending/,
+    ],
+    [
+      { owedCents: 0, paidAheadCents: 700 },
+      15200,
+      /^No money is needed: Savor is paid ahead by \$7\.00/,
+    ],
+    [{ owedCents: 0 }, 15200, /^No money is needed: nothing is waiting/],
+  ] as const
+).forEach(([card, free, text]) =>
+  says('cardCovered', oneCard(card, free), text),
+);
+says(
+  'cardCovered',
+  { ...oneCard({}), freeCents: null },
+  /^I can't tell yet.*\$112\.50/,
+);
+
+const asked: AskPair = {
+  id: 'q',
+  topicId: 'cardCovered',
+  question: 'is my card payment covered',
+  answer: ask('cardCovered', FACTS)?.text ?? null,
+  door: null,
+  isTelling: true,
+  choices: ask('cardCovered', FACTS)?.choices ?? [],
+};
+assert.equal(
+  getAnswerText(asked, true),
+  'Which card do you mean? Pick one below.',
+);
+assert.equal(getAnswerText(asked, false), 'Which card do you mean?');
 
 if (process.argv.includes('--samples')) {
   [

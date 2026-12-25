@@ -28,12 +28,14 @@ function AskSheet({ screen, host, dayKey, isFirst, onClose }: AskSheetProps) {
     <FormSheet
       isOpen
       onClose={onClose}
+      // The short screen's modal scrolls its own title away; the drawer keeps it.
+      isDrawerWhenShort
       title={isIntro ? ASK_WORDS.introTitle : ASK_WORDS.name}
       actions={
         <>
           {!isIntro && <ValuesEyeButton />}
           {/* The sheet hides its own close control on a touch phone. */}
-          <span className='hidden max-sm:[@media(pointer:coarse)]:contents'>
+          <span className='hidden max-sm:[@media(pointer:coarse)]:contents [@media(pointer:coarse)_and_(max-height:599px)_and_(max-width:1023px)]:contents'>
             <Button
               type='button'
               variant='tertiary'
