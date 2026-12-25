@@ -1,8 +1,10 @@
-# After the phone switches theme with Kai's rough spot on the map (last-seen.yaml): Kai's pin and the words are still there.
+# After the phone switches theme with the pin samples open (last-seen.yaml ends on the components screen): the pins,
+# the clock on the hours-old one included, are still there.
 appId: dev.moondreams.waybi
 ---
 - extendedWaitUntil:
-    visible: Around.*
+    visible:
+      id: pin-samples
     timeout: 10000
-- assertVisible: Kai
-- takeScreenshot: 01-rough-spot
+- assertVisible:
+    id: pin-last-seen-badge

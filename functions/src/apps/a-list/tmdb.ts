@@ -156,13 +156,13 @@ async function getGenreNames(apiKey: string): Promise<Map<number, string>> {
 
 const YOUTUBE_KEY = /^[A-Za-z0-9_-]{11}$/;
 
-/** An official YouTube trailer first, then the newest one; null when there is none. */
-async function getTrailerUrl(apiKey: string, tmdbId: number): Promise<string | null> {
+/** An official YouTube trailer first, then the newest one; null when there is none. A failed lookup throws. */
+export async function getTmdbTrailerUrl(apiKey: string, tmdbId: string | number): Promise<string | null> {
   const data = await callTmdb<{ results?: TmdbVideo[] }>(apiKey, `/movie/${tmdbId}/videos`, {
     language: 'en-US',
     include_video_language: 'en,null',
-  }).catch(() => null);
-  const trailer = (data?.results ?? [])
+  });
+  const trailer = (data.results ?? [])
     .filter((video) => video.site === 'YouTube' && video.type === 'Trailer' && YOUTUBE_KEY.test(video.key ?? ''))
     .sort(
       (a, b) =>
@@ -240,7 +240,7 @@ export async function popularTmdb(apiKey: string): Promise<PopularMovie[]> {
       return {
         ...toSearchResult(item),
         opensOn: releaseDate !== null && releaseDate > today ? releaseDate : null,
-        trailerUrl: await getTrailerUrl(apiKey, item.id),
+        trailerUrl: await getTmdbTrailerUrl(apiKey, item.id).catch(() => null),
         overview: toOverview(item.overview),
         genres: (item.genre_ids ?? [])
           .map((id) => genreNames.get(id))

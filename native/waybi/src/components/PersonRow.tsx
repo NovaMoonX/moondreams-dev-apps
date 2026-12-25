@@ -64,7 +64,8 @@ function LastSeenBadge() {
  * outside the avatar, and a dashed amber ring for getting old and a gray one with a clock for last known, both faded,
  * so an old spot never looks like where they are now. A green ring with a halo is for Live, only while a Live sharer's updates keep coming
  * (`src/live/liveDot.ts`). A slowed Live sharer's pin adds a low-battery badge and keeps the ring for its spot's age.
- * In the list only an old spot and a break are marked, unfaded; the badge says the rest.
+ * In the list an old spot looks as it does on the map (faded, the clock once hours old) and a break is marked; a recent
+ * spot has no ring there, since the time beside it says it's fresh.
  */
 export function PersonAvatar({ uid, name, freshness, slowed = false, onMap = false, photo = null }: AvatarProps) {
   const initial = (name?.trim()[0] ?? '?').toUpperCase();
@@ -76,8 +77,8 @@ export function PersonAvatar({ uid, name, freshness, slowed = false, onMap = fal
         onBreak ? 'bg-paused' : toneFor(uid),
         freshness === 'gettingOld' && 'border-stale border-[3px] border-dashed',
         freshness === 'lastKnown' && 'border-muted-foreground border-[3px]',
-        onMap && freshness === 'gettingOld' && 'opacity-80',
-        onMap && freshness === 'lastKnown' && 'opacity-60',
+        freshness === 'gettingOld' && 'opacity-80',
+        freshness === 'lastKnown' && 'opacity-60',
         photo && 'overflow-hidden',
       )}
     >
@@ -95,7 +96,16 @@ export function PersonAvatar({ uid, name, freshness, slowed = false, onMap = fal
       )}
     </View>
   );
-  if (!onMap) return avatar;
+  // The list marks an old spot the same way the map does: faded, and the clock once it's hours old.
+  if (!onMap) {
+    if (freshness !== 'lastKnown') return avatar;
+    return (
+      <View>
+        {avatar}
+        <LastSeenBadge />
+      </View>
+    );
+  }
   const pin = mapRing(freshness, avatar);
   if (!slowed && freshness !== 'lastKnown') return pin;
   return (

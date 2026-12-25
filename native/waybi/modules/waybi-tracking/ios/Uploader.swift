@@ -50,6 +50,12 @@ final class Uploader {
   /// Above zero while a failed upload waits for its retry; asks wait with it, so backoff isn't reset by every point.
   private var retryDelay: TimeInterval = 0
   private var attempt = 0
+  /// The run waiting on a write right now, by its attempt number.
+  private var waitingOn: Int?
+  /// A batch sent and not yet answered. It stays queued in the SDK after a timeout, never cancelled: the SDK's queue
+  /// holds the app's own writes too, such as a level change or a break (#1831). The next run waits on it rather than
+  /// sending a copy, so at most one batch is queued and batches land oldest first.
+  private var inFlight: (attempt: Int, uid: String, batch: [(at: Int64, row: [String: Any])])?
   private var timeoutTimer: DispatchSourceTimer?
   private var backgroundTask: UIBackgroundTaskIdentifier = .invalid
   /// Android's uploads wait for a network (WorkManager); here a path monitor does that.
@@ -161,6 +167,16 @@ final class Uploader {
       finish(failed: false)
       return
     }
+    if let held = inFlight {
+      if held.uid == uid {
+        // Still queued from an earlier run: wait on that write again, and send nothing new.
+        running = true
+        wait(on: held.attempt)
+        return
+      }
+      // Another account since: that write lands, or is refused, under the old account's own path.
+      inFlight = nil
+    }
     let fetched = store.waiting(uid: uid, limit: Self.batchSize)
     // A point the database rules would refuse would block every batch after it: those are set aside.
     let batch = fetched.filter { Self.valid($0.row) }
@@ -194,20 +210,22 @@ final class Uploader {
     }
     attempt += 1
     let mine = attempt
-    beginBackgroundTime(for: mine)
     let sent = FirebaseBridge.update(updates) { [weak self] error in
-      self?.queue.async {
-        guard let self, self.attempt == mine, self.running else { return }
-        self.attempt += 1
-        self.done(batch: batch, error: error)
-      }
+      self?.queue.async { self?.answered(mine, error: error) }
     }
     guard sent else {
-      attempt += 1
       store.count("sync.notReady")
       finish(failed: true)
       return
     }
+    inFlight = (mine, uid, batch)
+    wait(on: mine)
+  }
+
+  /// Waits for attempt [mine]'s answer, up to the timeout, in background time iOS gives.
+  private func wait(on mine: Int) {
+    waitingOn = mine
+    beginBackgroundTime(for: mine)
     // Wall-clock, so time asleep counts.
     let t = DispatchSource.makeTimerSource(queue: queue)
     t.schedule(wallDeadline: .now() + Self.timeout)
@@ -216,14 +234,32 @@ final class Uploader {
     timeoutTimer = t
   }
 
-  /// Gives up on attempt [mine] if it is still the one running. The SDK keeps an unsent write queued and would send
-  /// it later beside the retry's copy, so it is dropped.
+  /// Stops waiting on attempt [mine] if this run still is. The write stays queued in the SDK and the next run waits on
+  /// it; cancelling it would also cancel the app's own writes queued beside it.
   private func abandon(_ mine: Int, counter: String) {
-    guard attempt == mine, running else { return }
-    attempt += 1
-    FirebaseBridge.purgeOutstandingWrites()
+    guard waitingOn == mine, running else { return }
+    waitingOn = nil
     store.count(counter)
     finish(failed: true)
+  }
+
+  /// The database answered attempt [mine], during its run or after the run stopped waiting.
+  private func answered(_ mine: Int, error: NSError?) {
+    guard let held = inFlight, held.attempt == mine else { return }
+    inFlight = nil
+    if running, waitingOn == mine {
+      waitingOn = nil
+      done(batch: held.batch, error: error)
+      return
+    }
+    // It landed after its run gave up (the connection came back): mark it now, and send what's next.
+    guard error == nil else {
+      store.count("sync.lateFailed")
+      return
+    }
+    marked(held.batch)
+    reset()
+    request(.now)
   }
 
   /// The checks the database rules make on a point (`waybi.points` in database.rules.json).
@@ -244,12 +280,17 @@ final class Uploader {
       finish(failed: !refused)
       return
     }
+    marked(batch)
+    // More may be waiting: a full batch, or points kept while an earlier batch was still queued.
+    afterRun = .now
+    finish(failed: false)
+  }
+
+  private func marked(_ batch: [(at: Int64, row: [String: Any])]) {
     store.markUploaded(batch.map { ($0.at, ($0.row["reason"] as? String) ?? "") })
     store.count("sync.batches")
     store.count("sync.points", by: Double(batch.count))
     uploaded(batch.count)
-    if batch.count == Self.batchSize { afterRun = .now }
-    finish(failed: false)
   }
 
   private func finish(failed: Bool) {
