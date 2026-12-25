@@ -146,6 +146,8 @@ import ItemHistoryView from '@apps/runway/components/ItemHistoryView';
 import MemoriesSheet from '@apps/runway/components/MemoriesSheet';
 import { CheckAmountBody } from '@apps/runway/screens/home/CheckAmountScreen';
 import ItemPurchasesView from '@apps/runway/components/ItemPurchasesView';
+import { useStartAgain } from '@apps/runway/hooks/useSaveRoom';
+import { selectPlanPauses } from '@apps/runway/store/selectors/planRoomSelectors';
 import PauseBillSheet from '@apps/runway/components/PauseBillSheet';
 import PurchaseScreen from '@apps/runway/screens/spend/PurchaseScreen';
 import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
@@ -181,7 +183,9 @@ import {
   HORIZON_PLAN_WORDS,
   HORIZON_WORDS,
   ITEM_KIND_NOUNS,
+  HOW_OFTEN_WORDS,
   ITEM_QUICK_WORDS,
+  PLAN_ROOM_WORDS,
   ITEM_SHEET_R2_WORDS,
   ITEM_SHEET_WORDS,
   ITEM_TILE_WORDS,
@@ -726,6 +730,12 @@ function ItemSheet({
     dueOn === undefined
       ? undefined
       : LATE_BILL_WORDS.markPaidTitle(formatDateOrdinalUTC(dueOn));
+  const pause = useAppSelector(
+    (state) =>
+      selectPlanPauses(state, today).find((found) => found.itemId === itemId) ??
+      null,
+  );
+  const startAgain = useStartAgain();
   const paid = useBillPaid({
     billId: itemId,
     billName: version?.payload.name ?? '',
@@ -1954,6 +1964,7 @@ function ItemSheet({
     itemKind === 'bill' &&
     version !== null &&
     version.effectiveFrom <= today &&
+    pause === null &&
     paid.isReady &&
     payment !== null &&
     !(isSelfPaying && !paid.isPaid);
@@ -2174,6 +2185,12 @@ function ItemSheet({
     canChange &&
     (!dayAction || kind !== 'bill') &&
     (quick === undefined || quick.label === ITEM_SHEET_R2_WORDS.change);
+  // An envelope or goal paused on its own page starts again the way that page does it.
+  const restart = () => {
+    if (pause?.kind === 'bill' || pause?.isFromRoom) void startAgain(itemId);
+    else if (goal && !isUnfunded) goTo('resume');
+    else openChange('often');
+  };
   const baseTiles: (ActionTile | false)[] = [
     canSetHeld && {
       key: 'setHeld',
@@ -2323,9 +2340,11 @@ function ItemSheet({
       key: 'amount',
       icon: <Pencil />,
       label: ITEM_QUICK_WORDS.eachPay,
-      subtitle: goal
-        ? mask(describeFundingShort(goal.funding, [], 'goal'))
-        : '',
+      subtitle: isPaused
+        ? HOW_OFTEN_WORDS.notBeingAdded
+        : goal
+          ? mask(describeFundingShort(goal.funding, [], 'goal'))
+          : '',
       onClick: () => openChange(amountStep),
     },
     itemKind === 'envelope' &&
@@ -2361,6 +2380,7 @@ function ItemSheet({
         onClick: () => goTo('pause'),
       },
     itemKind === 'bill' &&
+      pause === null &&
       planAheadChoices.includes('stretch') && {
         key: 'pause',
         icon: <Pause />,
@@ -2639,7 +2659,7 @@ function ItemSheet({
           onClick={() => void removeLimit()}
         />
       )}
-      {isStoppable && isUnfunded && (
+      {isStoppable && isUnfunded && pause === null && (
         <ActionRow
           isGrouped
           hasChevron
@@ -2652,7 +2672,7 @@ function ItemSheet({
           onClick={() => openChange('often')}
         />
       )}
-      {isStoppable && goal && isPaused && !isUnfunded && (
+      {isStoppable && goal && isPaused && !isUnfunded && pause === null && (
         <ActionRow
           isGrouped
           hasChevron
@@ -2823,7 +2843,9 @@ function ItemSheet({
           switchedHero?.label ??
           (paidNext
             ? formatDateOrdinalUTC(paidNext.dueOn)
-            : (figureLabel ?? ownHero.label))
+            : pause !== null
+              ? PLAN_ROOM_WORDS.pausedRow
+              : (figureLabel ?? ownHero.label))
         }
         figure={
           switchedHero?.figure ??
@@ -2916,9 +2938,16 @@ function ItemSheet({
           )}
         </InlineNotice>
       )}
+      {pause !== null && canChange && (
+        <Button type='button' className='w-full gap-2' onClick={restart}>
+          <Play className='h-4 w-4' aria-hidden='true' />
+          {PLAN_ROOM_WORDS.startAgain}
+        </Button>
+      )}
       {isTrackEnvelope && (
         <Button
           type='button'
+          variant={pause === null ? 'primary' : 'secondary'}
           className='w-full gap-2'
           onClick={() =>
             fromSpend.length > 0 ? setIsChoosingAdd(true) : setPhase('purchase')

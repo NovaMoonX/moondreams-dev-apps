@@ -7,6 +7,7 @@ import { generateUuid } from '@/utils/idUtils';
 import { formatCentsShort } from '@/utils/moneyUtils';
 import {
   PLAN_ROOM_WORDS as WORDS,
+  ROOM_BACK_PREFIX,
   ROOM_CHANGE_PREFIX,
   ROOM_UNDO_PREFIX,
 } from '@apps/runway/constants';
@@ -20,21 +21,20 @@ import {
 } from '@apps/runway/store/selectors/planRoomSelectors';
 import {
   getRoomWrites,
+  getStartWrite,
   readRoomStretches,
   type RoomWrite,
 } from '@apps/runway/utils/roomWrites';
 
-/** Saves every pick in one write with one Undo; the toast does not wait for the server, so it works offline. */
-export function useSaveRoom() {
+/** Puts a room write back, unless one of its items changed since. */
+function useUndoRoomWrites() {
   const uid = useAuth().user?.uid ?? null;
   const { addToast } = useToast();
 
-  const fail = (error: unknown) => {
-    console.error('Saving the room picks failed', error);
-    addToast({ title: WORDS.failed, type: 'error' });
-  };
-
-  const undo = async (writes: RoomWrite[], names: string) => {
+  return async (
+    writes: RoomWrite[],
+    { prefix, summary }: { prefix: string; summary: string },
+  ) => {
     if (uid === null) return;
     const today = todayAsUtcDate();
     const { versions } = store.getState().runway;
@@ -53,7 +53,7 @@ export function useSaveRoom() {
     }
     const encryption = await getRunwayEncryption(uid);
     writePlanRoomChange(uid, encryption, {
-      changeId: `${ROOM_UNDO_PREFIX}${generateUuid()}`,
+      changeId: `${prefix}${generateUuid()}`,
       writes: writes.map(({ itemId, kind, back }) => ({
         itemId,
         kind,
@@ -68,11 +68,26 @@ export function useSaveRoom() {
             : [],
         ),
       })),
-      summary: WORDS.undoSummary(names),
+      summary,
       effectiveFrom: today,
-    }).catch(fail);
+    }).catch((error: unknown) => {
+      console.error('Undoing the room write failed', error);
+      addToast({ title: WORDS.failed, type: 'error' });
+    });
     addToast({ title: WORDS.undone, type: 'success' });
   };
+}
+
+/** Saves every pick in one write with one Undo; the toast does not wait for the server, so it works offline. */
+export function useSaveRoom() {
+  const uid = useAuth().user?.uid ?? null;
+  const { addToast } = useToast();
+
+  const fail = (error: unknown) => {
+    console.error('Saving the room picks failed', error);
+    addToast({ title: WORDS.failed, type: 'error' });
+  };
+  const undo = useUndoRoomWrites();
 
   /** True once the write is on its way; `leftCents` is what stays to be found afterwards. */
   return async (picks: RoomOption[], leftCents: number) => {
@@ -100,13 +115,60 @@ export function useSaveRoom() {
         duration: UNDO_WINDOW_MS,
         action: {
           label: WORDS.undo,
-          onClick: () => void undo(writes, names).catch(fail),
+          onClick: () =>
+            void undo(writes, {
+              prefix: ROOM_UNDO_PREFIX,
+              summary: WORDS.undoSummary(names),
+            }).catch(fail),
         },
       });
       return true;
     } catch (error) {
       fail(error);
       return false;
+    }
+  };
+}
+
+export function useStartAgain() {
+  const uid = useAuth().user?.uid ?? null;
+  const { addToast } = useToast();
+  const undo = useUndoRoomWrites();
+
+  return async (itemId: string) => {
+    if (uid === null) return;
+    const fail = (error: unknown) => {
+      console.error('Starting again failed', error);
+      addToast({ title: WORDS.failed, type: 'error' });
+    };
+    try {
+      const encryption = await getRunwayEncryption(uid);
+      const today = todayAsUtcDate();
+      const { items, versions } = store.getState().runway;
+      const write = getStartWrite(items, versions, itemId, today);
+      if (write === null) return;
+      writePlanRoomChange(uid, encryption, {
+        changeId: `${ROOM_BACK_PREFIX}${generateUuid()}`,
+        writes: [write],
+        summary: WORDS.startSummary(write.name),
+        effectiveFrom: today,
+      }).catch(fail);
+      addToast({
+        title: WORDS.startedAgain(write.name),
+        type: 'success',
+        duration: UNDO_WINDOW_MS,
+        action: {
+          label: WORDS.undo,
+          onClick: () =>
+            void undo([write], {
+              // Taken back, a pick from the room page is that page's pause again.
+              prefix: write.isFromRoom ? ROOM_CHANGE_PREFIX : ROOM_BACK_PREFIX,
+              summary: WORDS.undoSummary(write.name),
+            }).catch(fail),
+        },
+      });
+    } catch (error) {
+      fail(error);
     }
   };
 }

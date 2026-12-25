@@ -129,10 +129,10 @@ A change that touches a journey is walked at every level it lists, in every stat
 - **By level:** the same at each.
 
 1. What repeats asks for more than the pay. A card on Home names the gap gently.
-2. One bar for the gap. Wants that could take a break come first, then Should goals.
-3. Each pick frees what it says, and the bar fills. Tap again to take it back.
+2. One card for each group. Wants that could take a break come first, then Should goals.
+3. One button takes a group, or Choose which takes some. The bar at the foot fills.
 4. What is left shows plainly. Free to Spend covers a small last bit when it can.
-5. The plan fits. The card says what you paused can come back any time, and it can be closed.
+5. The plan fits. The page lists what is paused, and Start again puts it back.
 
 ## `env` Change what an envelope gets
 

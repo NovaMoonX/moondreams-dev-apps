@@ -8494,30 +8494,32 @@ export const GOAL_SAVED_WORD = 'saved';
 
 export const ROOM_CHANGE_PREFIX = 'room_';
 export const ROOM_UNDO_PREFIX = 'roomUndo_';
+export const ROOM_BACK_PREFIX = 'roomBack_';
 
 export const PLAN_ROOM_WORDS = {
   title: 'Find some room',
   cardEyebrow: 'Needs a look',
   fitsEyebrow: 'Done',
-  cardTitle: (gap: string) => `Your plan asks for ${gap} more a month`,
+  cardTitle: (gap: string) => `${gap} over your pay each month`,
   cardLine: 'Let\u2019s find some room.',
   fitsTitle: 'Your plan fits your pay now',
   fitsLine: 'What you paused can come back any time.',
   lead: (asks: string, pay: string) =>
-    `Your plan asks for ${asks} a month, and your pay is ${pay}. A gap like this is common, and small changes add up.`,
+    `Your plan asks for ${asks} a month, over your pay of ${pay}. A gap like this is common, and small changes add up.`,
   toFind: (gap: string) => `${gap} a month still to find`,
   onlyLeft: (gap: string) => `Only ${gap} a month to go`,
-  found: 'That does it. Your plan fits your pay.',
   barLabel: 'Found so far',
   wantTitle: 'The fun stuff could take a break',
-  wantLine: 'Pick any. They come back when you say.',
+  wantLine: 'They come back when you say.',
   shouldTitle: 'A goal could stop saving for now',
   shouldLine: LIFECYCLE_WORDS.pauseSub,
-  billNote: 'Pause it with the company too',
+  billNote: (names: string) =>
+    `Pause ${names} with the company too, or they\u2019ll keep charging you.`,
   frees: (amount: string) => `${amount} a month`,
   pause: 'Pause',
   paused: 'Paused',
   stopSaving: LIFECYCLE_WORDS.pauseConfirm,
+  stop: 'Stop',
   stopped: 'Stopped',
   pauseLabel: (name: string) => `Pause ${name}`,
   stopLabel: (name: string) => `Stop saving for ${name}`,
@@ -8526,12 +8528,26 @@ export const PLAN_ROOM_WORDS = {
       ? 'Free to Spend can cover that last bit for a year or more.'
       : `Free to Spend can cover that last bit for about ${months} months.`,
   shortAnyway: (gap: string) =>
-    `Even with all of these, ${gap} a month is still to find. A change to what you\u2019re paid or to a Must would close it.`,
-  shortStill:
-    'Your plan would still ask more than your pay. A change to what you\u2019re paid or to a Must would close it.',
-  noOptions:
-    'Nothing here can wait. A change to what you\u2019re paid or to a Must would close it.',
-  mustsTitle: 'Your biggest Musts',
+    `Even with all of these, ${gap} a month is still to find.`,
+  noOptions: 'Nothing else here can wait.',
+  mustDoor: 'See your Musts',
+  pauseEvery: (count: number) => `Pause all ${count}`,
+  stopEvery: (count: number) => `Stop all ${count}`,
+  groupLine: (names: string, amount: string) => `${names}: ${amount} a month.`,
+  pauseAll: 'Pause for now',
+  chooseWhich: 'Choose which',
+  someOf: (count: number, of: number, done: string) =>
+    `${count} of ${of} ${done.toLowerCase()}`,
+  pausedTitle: 'Paused for now',
+  startAgain: 'Start again',
+  startAgainLabel: (name: string) => `Start ${name} again`,
+  addsOver: (over: string) => `Starting it puts you ${over} over`,
+  startedAgain: (name: string) => `${name} started again`,
+  startSummary: (name: string) => `${name}: started again.`,
+  pausedRow: 'Paused',
+  billsTitle: 'Your biggest bills',
+  billsLine: (bills: readonly string[]) =>
+    `${bills.join(' and ')} a month. Worth a look when ${bills.length === 1 ? 'it renews' : 'they renew'}.`,
   payDoor: 'Change what you\u2019re paid',
   use: 'Use this',
   useSoFar: 'Save these for now',

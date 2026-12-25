@@ -26,6 +26,7 @@ import {
   toPayLines,
 } from '@apps/runway/store/selectors/usualMonthSelectors';
 import { monthlyTotal } from '@apps/runway/engine/groups';
+import { getPlanPauses, type PlanPause } from '@apps/runway/utils/roomWrites';
 import type { OpenVersion, Priority } from '@apps/runway/types';
 
 export interface PlanRoomInput extends PlanMonthInput {
@@ -271,6 +272,56 @@ export const selectPlanRoomInput = createSelector(
 export const selectPlanRoom = createSelector(
   [selectPlanRoomInput],
   getPlanRoom,
+);
+
+export const selectPlanPauses = createSelector(
+  [
+    (state: RootState) => state.runway.items,
+    (state: RootState) => state.runway.versions,
+    (_state: RootState, today: number) => today,
+  ],
+  getPlanPauses,
+);
+
+export const selectIsPaused = (
+  state: RootState,
+  itemId: string,
+  today: number,
+) => selectPlanPauses(state, today).some((pause) => pause.itemId === itemId);
+
+export function getPauseAdds(
+  input: PlanRoomInput,
+  items: RootState['runway']['items'],
+  pauses: readonly PlanPause[],
+) {
+  const askCents = getRoomAskCents(input, new Set());
+  return pauses.map((pause) => {
+    const restored = pause.stretches.map((stretch) => ({
+      id: `${pause.itemId}:${stretch.effectiveFrom}`,
+      itemId: pause.itemId,
+      kind: pause.kind,
+      createdAt: Number.MAX_SAFE_INTEGER,
+      changeId: '',
+      ...stretch,
+    })) as OpenVersion[];
+    const usual = selectUsualMonthPlan.resultFunc(
+      items,
+      [...input.versions, ...restored],
+      input.today,
+    );
+    const addsCents =
+      getRoomAskCents({ ...input, usual }, new Set()) - askCents;
+    return { ...pause, addsCents };
+  });
+}
+
+export const selectPauseAdds = createSelector(
+  [
+    (state: RootState, today: number) => selectPlanRoomInput(state, today),
+    (state: RootState) => state.runway.items,
+    (state: RootState, today: number) => selectPlanPauses(state, today),
+  ],
+  getPauseAdds,
 );
 
 /** When the latest room-making save that was not undone happened; null without one. */

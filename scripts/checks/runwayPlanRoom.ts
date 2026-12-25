@@ -14,7 +14,12 @@ import {
   buildHomeCards,
   type HomeCardsInput,
 } from '@apps/runway/utils/homeCards';
-import { getRoomWrites } from '@apps/runway/utils/roomWrites';
+import {
+  getPlanPauses,
+  getRoomWrites,
+  getStartWrite,
+} from '@apps/runway/utils/roomWrites';
+import { resolveVersion } from '@apps/runway/engine/resolve';
 import type { RootState } from '@/store';
 import type {
   PlanItemDoc,
@@ -302,6 +307,7 @@ const save = (
           stretch.effectiveFrom,
           1_000,
         ),
+        changeId: 'room_check',
         effectiveUntil: stretch.effectiveUntil,
       })),
   ),
@@ -377,6 +383,57 @@ many(PLANS, (planIndex) => {
       assert.ok(!mustIds.has(itemId), `${label}: a Must is written`),
     );
     totals.saves += 1;
+
+    const saved = save(versions, picks);
+    const pauses = getPlanPauses(items, saved, TODAY);
+    assert.deepEqual(
+      new Set(pauses.map(({ itemId }) => itemId)),
+      new Set([
+        ...ids,
+        // A goal already paused on its own page is listed with them.
+        ...getPlanPauses(items, versions, TODAY).map(({ itemId }) => itemId),
+      ]),
+      `${label}: a pause is not listed as paused`,
+    );
+    const started = [
+      ...saved,
+      ...pauses.flatMap(({ itemId, kind, stretches }) =>
+        stretches.map((stretch) => ({
+          ...toVersion(
+            itemId,
+            kind,
+            stretch.payload,
+            stretch.effectiveFrom,
+            2_000,
+          ),
+          changeId: 'roomBack_check',
+          effectiveUntil: stretch.effectiveUntil,
+        })),
+      ),
+    ];
+    assert.deepEqual(
+      getPlanPauses(items, started, TODAY),
+      [],
+      `${label}: still paused`,
+    );
+    picks.forEach(({ id }) =>
+      // Today and every later day an amount was set to change.
+      [TODAY, ...versions.map((version) => version.effectiveFrom)]
+        .filter((day) => day >= TODAY)
+        .forEach((day) => {
+          const read = (list: OpenVersion[]) =>
+            resolveVersion(
+              list.filter((version) => version.itemId === id),
+              id,
+              day,
+            )?.payload;
+          assert.deepEqual(
+            read(started),
+            read(versions),
+            `${label}: ${id} does not come back on ${day}`,
+          );
+        }),
+    );
   };
   room.options.forEach((option) => {
     totals.options += 1;
@@ -512,13 +569,112 @@ assert.deepEqual(
 );
 const hidden = cardsOf({ isHidden: true, roomGapCents: 46_000 });
 assert.equal(hidden.length, 1);
-assert.doesNotMatch(JSON.stringify(hidden[0]), /460|46000|more a month/);
+assert.doesNotMatch(JSON.stringify(hidden[0]), /460|46000|over your pay/);
 assert.deepEqual(hidden[0].action, { door: 'findRoom' });
 const [fits] = cardsOf({ roomSavedAt: 5 });
 assert.equal(fits.kind, 'roomFits');
 assert.deepEqual(fits.closeIds, ['roomFits:5']);
 assert.deepEqual(cardsOf({ roomSavedAt: 5, closedIds: ['roomFits:5'] }), []);
 assert.equal(cardsOf({ roomSavedAt: 9, closedIds: ['roomFits:5'] }).length, 1);
+
+// A card for every act plus the fits card: it waits in the last one rather than dropping.
+const busy = cardsOf({
+  roomSavedAt: 5,
+  skippedPays: many(8, (index) => ({
+    dayKey: `d${index}`,
+    on: TODAY - DAY_MS,
+    shortCents: 100,
+  })),
+});
+assert.ok(
+  busy.some((card) => card.more.some(({ kind }) => kind === 'roomFits')),
+  'the fits card drops off a full Home',
+);
+
+// Paused on an item's own page reads the same: a bill at zero for a while, an envelope nothing goes into, a goal.
+const ownPause = (
+  kind: 'bill' | 'envelope' | 'goal',
+  before: object,
+  after: object,
+) =>
+  getPlanPauses(
+    [toItem('own', kind)],
+    [
+      toVersion('own', kind, { name: 'Own', ...before }),
+      toVersion('own', kind, { name: 'Own', ...after }, TODAY, 1),
+    ],
+    TODAY,
+  )[0];
+const amountOf = (cents: number) => ({
+  amount: { lowCents: cents, highCents: cents },
+});
+const funding = (cents: number) => ({
+  funding: {
+    amount: { kind: 'exact', cents },
+    cadence: { kind: cents === 0 ? 'none' : 'everyIncomeDay' },
+  },
+});
+[
+  ownPause('bill', amountOf(900), amountOf(0)),
+  ownPause('envelope', funding(900), funding(0)),
+].forEach((pause) => {
+  assert.equal(pause.isFromRoom, false);
+  assert.match(JSON.stringify(pause.stretches[0].payload), /900/);
+});
+assert.equal(
+  ownPause('goal', { state: 'active' }, { state: 'paused' }).kind,
+  'goal',
+);
+assert.equal(ownPause('envelope', funding(0), funding(0)), undefined);
+
+// A rename set for later while paused stays, and only the amount comes back.
+const renamed = [
+  toVersion('own', 'envelope', { name: 'Own', ...funding(900) }),
+  {
+    ...toVersion('own', 'envelope', { name: 'Own', ...funding(0) }, TODAY, 1),
+    changeId: 'room_x',
+  },
+  toVersion(
+    'own',
+    'envelope',
+    { name: 'Later name', ...funding(0) },
+    TODAY + 30 * DAY_MS,
+    2,
+  ),
+];
+const ownItems = [toItem('own', 'envelope')];
+const write = getStartWrite(ownItems, renamed, 'own', TODAY);
+assert.ok(write);
+const shown = write.stretches.map(({ effectiveFrom, payload }) => [
+  effectiveFrom,
+  (payload as { name: string }).name,
+  (payload as unknown as ReturnType<typeof funding>).funding.amount.cents,
+]);
+assert.deepEqual(shown, [
+  [TODAY, 'Own', 900],
+  [TODAY + 30 * DAY_MS, 'Later name', 900],
+]);
+// Its Undo puts back what the tap found, read at tap time.
+assert.deepEqual(
+  write.back.map(({ payload }) => (payload as { name: string }).name),
+  ['Own', 'Later name'],
+);
+assert.deepEqual(
+  write.back.map(
+    ({ payload }) =>
+      (payload as unknown as ReturnType<typeof funding>).funding.amount.cents,
+  ),
+  [0, 0],
+);
+
+// Ended and deleted items are not paused.
+for (const gone of [{ endedAt: TODAY + DAY_MS }, { archivedAt: TODAY }]) {
+  assert.deepEqual(
+    getPlanPauses([{ ...ownItems[0], ...gone }], renamed, TODAY),
+    [],
+    `still listed: ${JSON.stringify(gone)}`,
+  );
+}
 
 console.log(
   `runway plan room: ${PLANS} plans, ${totals.over} over, ${totals.options} options and ${totals.saves} saves agree to the cent`,
