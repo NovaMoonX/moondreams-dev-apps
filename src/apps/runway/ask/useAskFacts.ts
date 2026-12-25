@@ -71,6 +71,7 @@ import {
 } from './factBuilders';
 import { BILL_DAYS } from './standing';
 import { toAskSince } from './since';
+import { toRecapMovements } from '@apps/runway/recap/movements';
 import type { AskFacts, AskSince } from './types';
 import type { RecapFigures } from '@apps/runway/recap/types';
 
@@ -488,6 +489,12 @@ export function useAskFacts(): AskFactsResult {
       figures: recapFigures,
       snapshots: runway.plan?.recapSnapshots ?? [],
       purchases: runway.purchases,
+      movements: toRecapMovements(
+        runway.moves,
+        runway.records,
+        runway.days,
+        runway.versions,
+      ),
       loadedFrom: runway.purchasesFrom,
       level,
     });

@@ -51,25 +51,26 @@ export interface RecapPurchase {
   /** The day the money moved, which a bank link backfills long after. */
   on: DateOnly;
   holderId: string | null;
-  /** Empty when any of it came straight out of Free to Spend. */
-  envelopeIds: string[];
-  isPay: boolean;
+  /** Its parts by the envelope that holds them; null comes straight out of Free to Spend. */
+  lines: readonly { envelopeId: string | null; cents: Cents }[];
 }
 
-/** A plan change that moved money; `cents` is signed for a resize, and 0 where no amount says it. */
-export interface RecapPlanChange {
+/** One recorded movement of money held; `cents` is what it did to Free to Spend. */
+export interface RecapMovement {
   createdAt: number;
-  effect:
-    | 'added'
-    | 'removed'
-    | 'paused'
-    | 'resumed'
-    | 'resized'
-    | 'setAside'
-    | 'takenBack';
-  name: string;
-  isUp: boolean;
+  /** The item, day or purchase it nets against. */
+  key: string;
   cents: Cents;
+  kind:
+    | 'purchase'
+    | 'overspent'
+    | 'billPaid'
+    | 'costPaid'
+    | 'transfer'
+    | 'pay'
+    | 'correction';
+  name: string;
+  action: RecapDoor;
 }
 
 export interface RecapInput {
@@ -80,8 +81,7 @@ export interface RecapInput {
   figures: RecapFigures;
   snapshots: readonly RecapSnapshot[];
   purchases: readonly RecapPurchase[];
-  planChanges: readonly RecapPlanChange[];
-  pays: readonly { dayKey: string; on: DateOnly; confirmedAt: number }[];
+  movements: readonly RecapMovement[];
   /** Purchases and paid bills are read from this day on, so an older comparison would undercount them. */
   loadedFrom: DateOnly | null;
   level: Level;

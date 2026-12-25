@@ -1,6 +1,7 @@
 import { dayInZone, DAY_MS } from '@apps/runway/engine/dates';
 import { buildRecap, pickSnapshot } from '@apps/runway/recap/buildRecap';
-import type { RecapInput } from '@apps/runway/recap/types';
+import type { RecapChange, RecapInput } from '@apps/runway/recap/types';
+import { RECAP_WORDS } from '@apps/runway/constants';
 import type { OpenPurchase } from '@apps/runway/types';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { formatCents } from '@/utils/moneyUtils';
@@ -9,7 +10,7 @@ import type { AskSince } from './types';
 
 type SinceInput = Pick<
   RecapInput,
-  'now' | 'figures' | 'snapshots' | 'loadedFrom' | 'level'
+  'now' | 'figures' | 'snapshots' | 'loadedFrom' | 'level' | 'movements'
 > & { purchases: readonly OpenPurchase[] };
 
 const money = (cents: number) =>
@@ -37,17 +38,12 @@ export function toAskSince({
       on: purchase.date,
       holderId: purchase.paidByCardId ?? purchase.accountId,
       id: purchase.id,
-      envelopeIds: [],
-      isPay: purchase.incomeDayId !== null,
+      lines: purchase.lines,
     }));
-  // Ask reads no plan history, so it gives the recap no Free to Spend to name a cause for.
-  const readLines = (areAmountsHidden: boolean) =>
+  const readChanges = (areAmountsHidden: boolean) =>
     buildRecap({
       ...input,
-      figures: { ...input.figures, freeCents: null },
       purchases: listed,
-      planChanges: [],
-      pays: [],
       areAmountsHidden,
       timeZone: null,
       cards: [],
@@ -58,23 +54,25 @@ export function toAskSince({
       openedOn: null,
       isLoaded: true,
       maxNeeds: 1,
-    }).changed.map((change) => change.title);
-  const { freeCents } = input.figures;
-  const freeLine =
-    freeCents === null ||
-    before.freeCents === null ||
-    freeCents === before.freeCents
-      ? []
-      : [
-          `Free to Spend went from ${money(before.freeCents)} to ${money(freeCents)}.`,
-        ];
+    }).changed;
+  // The recap's Free to Spend line names no figures, so Ask says them and keeps its reason.
+  const readLine = ({ title, detail }: RecapChange) => {
+    const { freeCents } = input.figures;
+    const isFree =
+      title === RECAP_WORDS.freeWent(true) ||
+      title === RECAP_WORDS.freeWent(false);
+    if (!isFree || freeCents === null || before.freeCents === null)
+      return [title];
+    const figures = `Free to Spend went from ${money(before.freeCents)} to ${money(freeCents)}.`;
+    return detail === null ? [figures] : [figures, `${detail}.`];
+  };
   return {
     label:
       before.on >= today - DAY_MS
         ? 'Since yesterday'
         : `Since ${formatDateOrdinalUTC(before.on)}`,
-    lines: [...freeLine, ...readLines(false)],
-    hiddenLines: readLines(true),
+    lines: readChanges(false).flatMap(readLine),
+    hiddenLines: readChanges(true).flatMap(readLine),
     freeCents: before.freeCents,
   };
 }

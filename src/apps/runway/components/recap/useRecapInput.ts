@@ -1,3 +1,5 @@
+import { useMemo } from 'react';
+
 import { useIsShortScreen } from '@/hooks/useIsShortScreen';
 import { useNow } from '@/hooks/useNow';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
@@ -5,14 +7,8 @@ import { useAppSelector } from '@/store';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { useAskFacts } from '@apps/runway/ask/useAskFacts';
 import { useHomeCards } from '@apps/runway/hooks/useHomeCards';
-import { useRecapChanges } from '@apps/runway/components/recap/useRecapChanges';
-import {
-  buildSnapshot,
-  pickSnapshot,
-  toRecapCards,
-} from '@apps/runway/recap/buildRecap';
-import { toRecapPlanChanges } from '@apps/runway/recap/planChanges';
-import { dayInZone, todayAsUtcDate, toDayKey } from '@apps/runway/engine/dates';
+import { buildSnapshot, toRecapCards } from '@apps/runway/recap/buildRecap';
+import { toRecapMovements } from '@apps/runway/recap/movements';
 import { getLateBills } from '@apps/runway/utils/lookaheadText';
 import type { RecapCard, RecapPurchase } from '@apps/runway/recap/types';
 
@@ -36,10 +32,11 @@ export function useRecapInput() {
   );
   const days = useAppSelector((state) => state.runway.days);
   const versions = useAppSelector((state) => state.runway.versions);
-  const items = useAppSelector((state) => state.runway.items);
-  const before = pickSnapshot(plan?.recapSnapshots ?? [], dayInZone(now, null));
-  const planChanges = useRecapChanges(
-    plan?.recapOffAt === null ? (before?.takenAt ?? null) : null,
+  const moves = useAppSelector((state) => state.runway.moves);
+  const records = useAppSelector((state) => state.runway.records);
+  const movements = useMemo(
+    () => toRecapMovements(moves, records, days, versions),
+    [moves, records, days, versions],
   );
   const allCards = homeCards.cards.flatMap((card) =>
     card.id === 'more' ? card.more : [card],
@@ -55,10 +52,7 @@ export function useRecapInput() {
     )
     .map((purchase) => ({
       id: purchase.id,
-      envelopeIds: purchase.lines.every((line) => line.envelopeId !== null)
-        ? purchase.lines.flatMap((line) => line.envelopeId ?? [])
-        : [],
-      isPay: purchase.incomeDayId !== null,
+      lines: purchase.lines,
       name: purchase.merchant ?? purchase.label ?? 'another place',
       cents: purchase.amountCents,
       createdAt: purchase.createdAt,
@@ -117,11 +111,7 @@ export function useRecapInput() {
     return isShort ? 3 : 4;
   };
   const isLoaded =
-    plan !== null &&
-    areRecordsLoaded &&
-    areFactsLoaded &&
-    homeCards.isLoaded &&
-    planChanges !== null;
+    plan !== null && areRecordsLoaded && areFactsLoaded && homeCards.isLoaded;
   const input = {
     now,
     timeZone: null,
@@ -129,19 +119,7 @@ export function useRecapInput() {
     figures: recapFigures,
     snapshots: plan?.recapSnapshots ?? [],
     purchases,
-    planChanges: toRecapPlanChanges(
-      planChanges ?? [],
-      versions,
-      items,
-      todayAsUtcDate(now),
-    ),
-    pays: days
-      .filter((day) => day.status === 'confirmed')
-      .map((day) => ({
-        dayKey: toDayKey(day.payLineId, day.expectedOn),
-        on: day.expectedOn,
-        confirmedAt: day.confirmedAt ?? 0,
-      })),
+    movements,
     loadedFrom,
     level: facts.level,
     behind: listBehind(),

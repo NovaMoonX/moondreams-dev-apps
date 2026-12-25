@@ -499,36 +499,6 @@ const MONEYLESS_KEYS = [
   'spillTo',
 ];
 
-const sumCents = (values: readonly number[]) =>
-  values.reduce((sum, cents) => sum + cents, 0);
-
-/** The only fields whose change moves money, each read as a size; a field not listed here (a name, emoji, note, priority or order) never does. Null is a size that can't be compared. */
-export const MONEY_SIZES: Record<
-  string,
-  (payload: Record<string, unknown>) => number | null
-> = {
-  amount: (payload) => (payload as unknown as BillSealed).amount.highCents,
-  funding: (payload) => {
-    const { cadence, amount } = (payload as unknown as EnvelopeSealed).funding;
-    if (cadence.kind === 'none') return 0;
-    return amount.kind === 'exact' ? amount.cents : null;
-  },
-  extras: (payload) =>
-    sumCents(
-      ((payload as unknown as EnvelopeSealed).extras ?? []).map(
-        ({ cents }) => cents,
-      ),
-    ),
-  targetCents: (payload) => (payload as unknown as GoalSealed).targetCents,
-  costs: (payload) =>
-    sumCents(
-      (payload as unknown as HorizonSealed).costs.map(
-        ({ amount }) => amount.highCents,
-      ),
-    ),
-  state: (payload) => (payload.state === 'paused' ? 0 : 1),
-};
-
 /** A goal or envelope nothing goes into: paused, not being saved for yet, or with nothing set to go in. */
 export const isIdleItem = (payload: ItemPayload | null | undefined) => {
   if (!payload || !('funding' in payload)) return false;

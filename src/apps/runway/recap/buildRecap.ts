@@ -16,6 +16,7 @@ import type {
   RecapFigures,
   RecapHiddenReason,
   RecapInput,
+  RecapMovement,
   RecapNumber,
   RecapSnapshot,
 } from './types';
@@ -117,12 +118,6 @@ interface Change {
   change: RecapChange;
 }
 
-interface Cause {
-  text: string;
-  cents: number;
-  action: RecapDoor;
-}
-
 const describePurchases = (purchases: RecapInput['purchases']) => {
   const [largest] = [...purchases].sort((a, b) => b.cents - a.cents);
   const total = purchases.reduce((sum, entry) => sum + entry.cents, 0);
@@ -156,96 +151,106 @@ const toBillDoor = (paid: RecapFigures['paidBills']): RecapDoor | null => {
 const MAX_CAUSES = 3;
 const MAX_CAUSE_GAP_DAYS = 3;
 
-const describePlanChange = (
-  change: RecapInput['planChanges'][number],
+/** What each purchase recorded since took from Free to Spend: its own part, and what it pushed an envelope over by. */
+const listPurchaseMovements = (
+  input: RecapInput,
+  before: RecapSnapshot,
+): RecapMovement[] => {
+  if (!isTrackingLevel(input.level)) return [];
+  const fresh = input.purchases.filter(
+    (entry) => entry.createdAt > before.takenAt,
+  );
+  const free = fresh.map((entry): RecapMovement => ({
+    createdAt: entry.createdAt,
+    key: entry.id,
+    cents: -entry.lines
+      .filter((line) => line.envelopeId === null)
+      .reduce((sum, line) => sum + line.cents, 0),
+    kind: 'purchase',
+    name: entry.name,
+    action: { door: 'purchase', purchaseId: entry.id },
+  }));
+  const overspent = input.figures.envelopes
+    .filter((envelope) => envelope.cents < 0)
+    .flatMap((envelope): RecapMovement[] => {
+      const taking = fresh.filter((entry) =>
+        entry.lines.some((line) => line.envelopeId === envelope.id),
+      );
+      const spent = taking
+        .flatMap((entry) => entry.lines)
+        .filter((line) => line.envelopeId === envelope.id)
+        .reduce((sum, line) => sum + line.cents, 0);
+      if (taking.length === 0) return [];
+      // One already over takes every cent from Free to Spend.
+      const cents = before.overIds.includes(envelope.id)
+        ? -spent
+        : -Math.min(spent, -envelope.cents);
+      return [
+        {
+          createdAt: taking[0].createdAt,
+          key: envelope.id,
+          cents,
+          kind: 'overspent',
+          name: envelope.name,
+          action:
+            taking.length === 1
+              ? { door: 'purchase', purchaseId: taking[0].id }
+              : { door: 'history' },
+        },
+      ];
+    });
+  return [...free, ...overspent];
+};
+
+const describeCause = (
+  { kind, name }: RecapMovement,
+  cents: number,
   tileCents: readonly number[],
 ) => {
-  const { effect, name, cents } = change;
-  const size = Math.abs(cents);
-  const amount = size === 0 || tileCents.includes(size) ? null : money(size);
-  return RECAP_WORDS.planChange[effect](name, amount, cents > 0);
+  if (kind === 'transfer') {
+    const size = Math.abs(cents);
+    const amount = tileCents.includes(size) ? null : money(size);
+    return cents < 0
+      ? RECAP_WORDS.setAside(name, amount)
+      : RECAP_WORDS.takenBack(name, amount);
+  }
+  if (kind === 'purchase')
+    return cents < 0 ? RECAP_WORDS.charged(name) : RECAP_WORDS.moneyCame;
+  if (kind === 'overspent') return RECAP_WORDS.wentOver(name);
+  if (kind === 'pay') return RECAP_WORDS.payCame(name);
+  if (kind === 'correction') return RECAP_WORDS.payCorrected(name);
+  return RECAP_WORDS.billsPaid(name, 1);
 };
 
-/** Why Free to Spend moved in one direction, one cause per record; only a plan change says an amount, and never a tile's figure. */
-const listCauses = (
-  input: RecapInput,
-  since: number,
-  isUp: boolean,
+/** Why Free to Spend moved: said only when what was recorded, netted per item, comes to the change to the cent. One reason opens its record; a few are led by the biggest that went the same way. */
+const sayCauses = (
+  movements: readonly RecapMovement[],
+  delta: number,
   tileCents: readonly number[],
-  moved: {
-    spent: RecapInput['purchases'];
-    incoming: RecapInput['purchases'];
-    paid: RecapFigures['paidBills'];
-  },
-): Cause[] => {
-  const changes = input.planChanges
-    .filter((change) => change.createdAt > since && change.isUp === isUp)
-    .map((change): Cause => ({
-      text: describePlanChange(change, tileCents),
-      cents: Math.abs(change.cents),
-      action: { door: 'history' },
-    }));
-  const toPurchaseCause = (
-    entry: RecapInput['purchases'][number],
-    text: string,
-  ): Cause => ({
-    text,
-    cents: Math.abs(entry.cents),
-    action: { door: 'purchase', purchaseId: entry.id },
-  });
-  if (isUp) {
-    const pays = input.pays.filter((pay) => pay.confirmedAt > since);
-    return [
-      ...pays.map((pay): Cause => ({
-        text: RECAP_WORDS.payCame(formatDateOrdinalUTC(pay.on)),
-        cents: Number.MAX_SAFE_INTEGER,
-        action: { door: 'day', dayKey: pay.dayKey },
-      })),
-      ...moved.incoming
-        .filter((entry) => !entry.isPay || pays.length === 0)
-        .map((entry) => toPurchaseCause(entry, RECAP_WORDS.moneyCame)),
-      ...changes,
-    ];
-  }
-  const overIds = input.figures.envelopes
-    .filter((envelope) => envelope.cents < 0)
-    .map((envelope) => envelope.id);
-  // What an envelope held for it leaves Free to Spend where it was.
-  const drawn = moved.spent.filter(
-    (entry) =>
-      entry.envelopeIds.length === 0 ||
-      entry.envelopeIds.some((id) => overIds.includes(id)),
-  );
-  return [
-    ...drawn.map((entry) =>
-      toPurchaseCause(entry, RECAP_WORDS.charged(entry.name)),
-    ),
-    ...moved.paid.map((bill): Cause => ({
-      text: RECAP_WORDS.billsPaid(bill.name, 1),
-      cents: bill.cents,
-      action: { door: 'bill', itemId: bill.key.split(':')[0] },
-    })),
-    ...changes,
-  ];
-};
-
-/** One cause is named and opens its record; a few are led by the biggest; more are not said at all. */
-const sayCauses = (causes: readonly Cause[]) => {
-  const [biggest, ...others] = [...causes].sort((a, b) => b.cents - a.cents);
-  if (!biggest || causes.length > MAX_CAUSES) return null;
-  if (others.length === 0) {
-    return { detail: biggest.text, action: biggest.action };
-  }
-  const isAllPurchases = causes.every(
-    ({ action }) => action.door === 'purchase',
-  );
+) => {
+  const byKey = movements.reduce((groups, movement) => {
+    groups.set(movement.key, [...(groups.get(movement.key) ?? []), movement]);
+    return groups;
+  }, new Map<string, RecapMovement[]>());
+  const nets = [...byKey.values()]
+    .map((group) => ({
+      cents: group.reduce((sum, entry) => sum + entry.cents, 0),
+      lead: [...group].sort((a, b) => Math.abs(b.cents) - Math.abs(a.cents))[0],
+      action:
+        group.length === 1 ? group[0].action : { door: 'history' as const },
+    }))
+    .filter((net) => net.cents !== 0)
+    .sort((a, b) => (b.cents - a.cents) * Math.sign(delta));
+  const total = nets.reduce((sum, net) => sum + net.cents, 0);
+  const [biggest, ...others] = nets;
+  if (!biggest || total !== delta || nets.length > MAX_CAUSES) return null;
+  const text = describeCause(biggest.lead, biggest.cents, tileCents);
+  if (others.length === 0) return { detail: text, action: biggest.action };
+  const isAllPurchases = nets.every(({ lead }) => lead.kind === 'purchase');
   const action: RecapDoor = isAllPurchases
     ? { door: 'spend' }
     : { door: 'history' };
-  return {
-    detail: RECAP_WORDS.andOthers(biggest.text, others.length),
-    action,
-  };
+  return { detail: RECAP_WORDS.andOthers(text, others.length), action };
 };
 
 const listChanges = (
@@ -317,20 +322,24 @@ const listChanges = (
     freeDelta === 0 || isLongGap
       ? null
       : sayCauses(
-          listCauses(
-            input,
-            before.takenAt,
-            freeDelta > 0,
-            [Math.abs(freeDelta), Math.abs(allDelta)],
-            { spent, incoming, paid },
-          ),
+          [
+            ...input.movements.filter(
+              (movement) => movement.createdAt > before.takenAt,
+            ),
+            ...listPurchaseMovements(input, before),
+          ],
+          freeDelta,
+          [Math.abs(freeDelta), Math.abs(allDelta)],
         );
-  // With no reason to give, the line would only repeat the tile.
-  const why: RecapChange | null = said
-    ? { title: RECAP_WORDS.freeWent(freeDelta > 0), ...said }
-    : null;
+  const why: RecapChange | null =
+    freeDelta === 0
+      ? null
+      : {
+          title: RECAP_WORDS.freeWent(freeDelta > 0),
+          ...(said ?? { detail: null, action: { door: 'history' } }),
+        };
   // What the Free to Spend line already gives as its cause is not said again.
-  const isSaid = why !== null;
+  const isSaid = said !== null;
   const isUp = freeDelta > 0;
   const explained = new Set(
     [...fresh, ...paid].flatMap((entry) =>
