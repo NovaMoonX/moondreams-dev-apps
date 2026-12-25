@@ -21,7 +21,7 @@ export const LIVE_MS = 2 * 60 * 1000;
  * - `liveMoving`: Live, moving: sends every 2 seconds.
  * - `liveStill`: Live, sitting still: sends every minute.
  * - `slowed`: Live slowed to save battery: sends about every 5 minutes.
- * - `moving`: On the map (or Live whose record stopped coming) while moving: uploads about every 5 minutes.
+ * - `moving`: On the map (or Live whose record stopped coming) while moving: uploads about every 5 minutes, sometimes late.
  * - `still`: anyone sitting still, or unknown: an Android phone keeps a heartbeat every 15 to 20 minutes.
  */
 export type Pace = 'liveMoving' | 'liveStill' | 'slowed' | 'moving' | 'still';
@@ -29,7 +29,8 @@ export type Pace = 'liveMoving' | 'liveStill' | 'slowed' | 'moving' | 'still';
 /**
  * Up to this old, a spot is recent, where they most likely are; past it, the screens say **Last seen**, never as if it
  * were where they are now (Dec 24: Nova's partner showed at a truck stop for 17 hours while home). Owner's marks, Dec 25.
- * `still` stays 45 minutes so one late heartbeat never raises a false alarm; once the Doze fix (#1750) keeps heartbeats
+ * `moving` is 20 minutes, not 15: On the map uploads can land 5 to 19 minutes late, and the trip logs gave about 10 false
+ * alarms in 9 hours at 15 and 1 at 20 (Nova OK'd 20, Dec 25). `still` stays 45 minutes so one late heartbeat never raises a false alarm; once the Doze fix (#1750) keeps heartbeats
  * on time overnight it could come down to about 30. A still iPhone sends only when it moves, so it can rightly stay quiet
  * longer: until its phone says when to expect the next spot, an iPhone's old spot reads Last seen too.
  */
@@ -37,7 +38,7 @@ export const RECENT_MS: Record<Pace, number> = {
   liveMoving: 2 * 60 * 1000,
   liveStill: 5 * 60 * 1000,
   slowed: 15 * 60 * 1000,
-  moving: 15 * 60 * 1000,
+  moving: 20 * 60 * 1000,
   still: 45 * 60 * 1000,
 };
 

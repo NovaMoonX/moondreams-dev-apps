@@ -88,8 +88,8 @@ const cases = [
       ages.forEach((age) => assert.ok(nextChangeAtMs(ago(age), NOW, level) > NOW, `age ${age}`)),
     );
   }],
-  ['the owner\'s marks (Dec 25): Live moving 2 min, Live still 5, slowed 15, On the map moving 15, still 45', () =>
-    assert.deepEqual(RECENT_MS, { liveMoving: 2 * MIN, liveStill: 5 * MIN, slowed: 15 * MIN, moving: 15 * MIN, still: 45 * MIN })],
+  ['the owner\'s marks (Dec 25): Live moving 2 min, Live still 5, slowed 15, On the map moving 20, still 45', () =>
+    assert.deepEqual(RECENT_MS, { liveMoving: 2 * MIN, liveStill: 5 * MIN, slowed: 15 * MIN, moving: 20 * MIN, still: 45 * MIN })],
   ['at every pace, up to its mark is recent and a second past it is Last seen', () =>
     PACES.forEach((pace) => {
       assert.equal(readFreshness(ago(RECENT_MS[pace]), NOW, at(pace)), 'recent', pace);
@@ -101,9 +101,9 @@ const cases = [
     assert.equal(readFreshness(ago(3 * MIN), NOW, at('liveMoving')), 'gettingOld');
     assert.equal(readFreshness(ago(3 * MIN), NOW, at('liveStill')), 'recent');
   }],
-  ['On the map, 20 min of nothing is Last seen while moving and recent while still', () => {
-    assert.equal(readFreshness(ago(20 * MIN), NOW, at('moving')), 'gettingOld');
-    assert.equal(readFreshness(ago(20 * MIN), NOW, at('still')), 'recent');
+  ['On the map, 21 min of nothing is Last seen while moving and recent while still', () => {
+    assert.equal(readFreshness(ago(21 * MIN), NOW, at('moving')), 'gettingOld');
+    assert.equal(readFreshness(ago(21 * MIN), NOW, at('still')), 'recent');
   }],
   ['the faded look still starts at 3 hr, whatever the pace', () =>
     PACES.forEach((pace) => {
