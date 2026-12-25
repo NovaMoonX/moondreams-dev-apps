@@ -529,6 +529,7 @@ def main():
         ('watch mode: a person sets their own', 'PUT', f'waybi/watchMode/{me}', 'watching', me_tok, 'allow'),
         ('watch mode: a person reads their own', 'GET', f'waybi/watchMode/{me}', None, me_tok, 'allow'),
         ('watch mode: a value that isn\'t one', 'PUT', f'waybi/watchMode/{me}', 'sharing', me_tok, 'deny'),
+        ('watch mode: "started" stays on the phone, never the account', 'PUT', f'waybi/watchMode/{me}', 'started', me_tok, 'deny'),
         ('watch mode: someone else reads it', 'GET', f'waybi/watchMode/{other}', None, me_tok, 'deny'),
         ('watch mode: someone else sets it', 'PUT', f'waybi/watchMode/{other}', 'watching', me_tok, 'deny'),
         ('waybi history: sets own time zone', 'PUT', f'waybi/history/{me}/zone', 'America/New_York', me_tok, 'allow'),

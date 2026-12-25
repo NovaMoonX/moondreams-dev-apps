@@ -13,8 +13,9 @@ import { readPermissions, requiredMissing } from '@/lib/permissions';
 // to Hidden (and new ones as they join or start them), and the map and Sharing show a calm note with a way to start
 // sharing instead of the warning.
 //
-// Kept on the account (`waybi/watchMode/{uid}`, only that person reads and writes it) and copied on this phone, so a
-// new phone doesn't ask a watcher for location again (owner, Dec 23: why on the device?). As a mode:
+// Kept on this phone, and "watching" also on the account (`waybi/watchMode/{uid}`: only that person reads and writes
+// it, and only the word "watching" is ever stored there, owner, Dec 25), so a new phone doesn't ask a watcher for
+// location again (owner, Dec 23: why on the device?). As a mode:
 // - 'watching': chose to only watch; the calm note shows.
 // - 'started': was watching, then picked a level that needs location (owner, Dec 23: "the banner is useful for when a
 //   user changes from this setting to one which requires their location"). Waybi asks for location then; if they
@@ -44,8 +45,12 @@ export async function setWatchMode(mode: WatchMode | null): Promise<void> {
   if (!uid) return;
   publish(uid, mode);
   const onAccount = ref(getDatabase(), `waybi/watchMode/${uid}`);
-  if (mode) await Promise.all([AsyncStorage.setItem(keyFor(uid), mode), set(onAccount, mode)]);
-  else await Promise.all([AsyncStorage.removeItem(keyFor(uid)), remove(onAccount)]);
+  // Only "watching" is kept on the account (owner, Dec 25: save as little as possible); "started" stays on this phone,
+  // so a new phone asks a former watcher for location again, as it would anyone who shares.
+  await Promise.all([
+    mode ? AsyncStorage.setItem(keyFor(uid), mode) : AsyncStorage.removeItem(keyFor(uid)),
+    mode === 'watching' ? set(onAccount, 'watching') : remove(onAccount),
+  ]);
 }
 
 /** This account's mode, for code outside a screen (null when nobody is signed in or they never chose to watch). */
