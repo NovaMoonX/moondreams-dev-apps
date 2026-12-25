@@ -104,14 +104,37 @@ export function isSharing(
   return inCircle || directUntils.some((u) => typeof u === 'number' && u > nowMs);
 }
 
-/** The words, at about a 5th grade reading level. Nothing about why goes to anyone else. */
-export function quietPush(kind: 'quiet' | 'stopped') {
+/** Levels at which a circle sees a person's spot on the map (Arrive & leave shows only arrivals and departures). */
+const SHOWS_SPOT: ReadonlySet<string> = new Set(['stream', 'live']);
+
+/**
+ * Whether anyone sees the person's spot on the map now: a circle at Live or On the map with no break running, or a
+ * one-to-one share. False for someone who shares only at Arrive & leave, whose circles hear arrivals, not a spot.
+ */
+export function showsSpot(
+  members: ReadonlyArray<{ level?: unknown; breakUntil?: unknown } | null>,
+  directUntils: ReadonlyArray<unknown>,
+  nowMs: number,
+): boolean {
+  const inCircle = members.some(
+    (m) =>
+      m !== null &&
+      typeof m.level === 'string' &&
+      SHOWS_SPOT.has(m.level) &&
+      !(typeof m.breakUntil === 'number' && m.breakUntil > nowMs),
+  );
+  return inCircle || directUntils.some((u) => typeof u === 'number' && u > nowMs);
+}
+
+/**
+ * The words, at about a 5th grade reading level. Nothing about why goes to anyone else. Someone who shares only at
+ * Arrive & leave hears what their circles miss, arrivals and departures, since nobody sees their spot.
+ */
+export function quietPush(kind: 'quiet' | 'stopped', spotShown = true) {
+  const what = spotShown ? 'Your circles see an old spot.' : 'Your circles may not hear when you arrive or leave.';
   return {
     title: kind === 'stopped' ? "Waybi can't get your location" : "Your location isn't updating",
-    body:
-      kind === 'stopped'
-        ? 'Your circles see an old spot. Tap to turn location back on.'
-        : 'Your circles see an old spot. Tap to update it.',
+    body: kind === 'stopped' ? `${what} Tap to turn location back on.` : `${what} Tap to update it.`,
     path: '/',
     collapseKey: 'waybi-quiet',
     ttlSeconds: 4 * 60 * 60,

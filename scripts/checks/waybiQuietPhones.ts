@@ -4,6 +4,8 @@ import {
   isSharing,
   planQuiet,
   QUIET_AFTER_MS,
+  quietPush,
+  showsSpot,
   SILENT_WAIT_MS,
   type QuietFacts,
   type QuietState,
@@ -114,6 +116,20 @@ check('no phone that can get a push: nothing is sent', () => {
   const r = run({ platforms: [] }, SPOT + 30 * HOUR);
   assert.deepEqual(r.silent, []);
   assert.deepEqual(r.notified, []);
+});
+
+check('someone at Arrive & leave only hears what their circles miss, not that they see an old spot', () => {
+  assert.equal(showsSpot([{ level: 'places' }], [], SPOT), false);
+  assert.equal(showsSpot([{ level: 'places' }, { level: 'live', breakUntil: SPOT + HOUR }], [], SPOT), false);
+  assert.equal(showsSpot([{ level: 'places' }, { level: 'live' }], [], SPOT), true);
+  assert.equal(showsSpot([{ level: 'stream' }], [], SPOT), true);
+  assert.equal(showsSpot([{ level: 'places' }], [SPOT + HOUR], SPOT), true, 'a one-to-one share shows a spot');
+  assert.equal(quietPush('quiet').body, 'Your circles see an old spot. Tap to update it.');
+  assert.equal(quietPush('stopped').body, 'Your circles see an old spot. Tap to turn location back on.');
+  assert.equal(quietPush('quiet', false).body, 'Your circles may not hear when you arrive or leave. Tap to update it.');
+  assert.equal(quietPush('stopped', false).body, 'Your circles may not hear when you arrive or leave. Tap to turn location back on.');
+  assert.equal(quietPush('quiet', false).title, "Your location isn't updating");
+  assert.equal(quietPush('stopped', false).title, "Waybi can't get your location");
 });
 
 console.log(`waybi quiet phone checks passed (${passed})`);

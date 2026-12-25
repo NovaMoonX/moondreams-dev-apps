@@ -4,7 +4,7 @@ import { getMessaging } from 'firebase-admin/messaging';
 import { logger } from 'firebase-functions';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 
-import { isSharing, planQuiet, quietPush, type QuietState } from './quietPhones.js';
+import { isSharing, planQuiet, quietPush, type QuietState, showsSpot } from './quietPhones.js';
 import { pushToWaybi } from './waybiDevices.js';
 import { readDevices } from './waybiPush.js';
 
@@ -54,7 +54,7 @@ async function checkOne(root: Reference, uid: string, live: unknown, nowMs: numb
     logger.info('waybi.quiet.silent', { sent: answer.successCount, failed: answer.failureCount });
   }
   if (plan.notify) {
-    await pushToWaybi(root, [uid], quietPush(plan.notify));
+    await pushToWaybi(root, [uid], quietPush(plan.notify, showsSpot(members, directUntils, nowMs)));
     logger.info('waybi.quiet.notified', { kind: plan.notify, count: plan.next?.notified ?? 0 });
   }
   const ref = root.child(`waybi/quietPhones/${uid}`);
