@@ -14,7 +14,10 @@ import {
   isOfflineFailure,
   useRecordCardPayment,
 } from '@apps/runway/hooks/useRecordCardPayment';
-import { setLinesDone } from '@apps/runway/store/actions/moveActions';
+import {
+  restoreLineTick,
+  setLinesDone,
+} from '@apps/runway/store/actions/moveActions';
 import { selectPayTransfers } from '@apps/runway/store/selectors/moveSelectors';
 import {
   selectAccounts,
@@ -38,44 +41,48 @@ export function useHomeCardAct() {
   const { addToast } = useToast();
   const recordPayment = useRecordCardPayment();
 
-  const tickMove = (
-    { dayKey, lineId }: Extract<HomeCardAct, { kind: 'moveDone' }>,
-    isDone: boolean,
-  ) => {
-    if (!uid) return Promise.resolve();
+  const reportTick = (error: unknown) => {
+    console.error('Checklist tick failed', error);
+    addToast({
+      title: CHECKLIST_WORDS.tickFailed,
+      description: getErrorMessage(error, ''),
+      type: 'error',
+    });
+  };
+
+  const tickMove = ({
+    dayKey,
+    lineId,
+  }: Extract<HomeCardAct, { kind: 'moveDone' }>) => {
+    if (!uid) return { written: Promise.resolve(), undo: () => {} };
     const state = store.getState();
     const day = selectOpenDay(state, dayKey);
     const { transfers } = selectPayTransfers(state, todayAsUtcDate(), dayKey);
-    return setLinesDone(
+    const stood = {
+      doneLineIds: day?.doneLineIds ?? [],
+      handDoneLineIds: day?.handDoneLineIds ?? [],
+      handUndoneLineIds: day?.handUndoneLineIds ?? [],
+    };
+    const written = setLinesDone(
       uid,
       dayKey,
       [lineId],
-      isDone,
-      {
-        doneLineIds: day?.doneLineIds ?? [],
-        handDoneLineIds: day?.handDoneLineIds ?? [],
-        handUndoneLineIds: day?.handUndoneLineIds ?? [],
-      },
-      isDone
-        ? toMoveNotes(
-            transfers.filter((transfer) => transfer.lineId === lineId),
-            selectAccounts(state),
-          )
-        : undefined,
-    ).catch((error: unknown) => {
-      console.error('Checklist tick failed', error);
-      addToast({
-        title: CHECKLIST_WORDS.tickFailed,
-        description: getErrorMessage(error, ''),
-        type: 'error',
-      });
-    });
+      true,
+      stood,
+      toMoveNotes(
+        transfers.filter((transfer) => transfer.lineId === lineId),
+        selectAccounts(state),
+      ),
+    ).catch(reportTick);
+    const undo = () =>
+      void restoreLineTick(uid, dayKey, lineId, stood).catch(reportTick);
+    return { written, undo };
   };
 
   return async (act: HomeCardAct, { release, comeBack }: CardReturn) => {
     if (act.kind === 'moveDone') {
       // Offline the write never settles though the tick already shows, so the toast doesn't wait for it.
-      const written = tickMove(act, true);
+      const { written, undo } = tickMove(act);
       addToast({
         title: HOME_CARD_WORDS.moveDone,
         type: 'success',
@@ -84,7 +91,7 @@ export function useHomeCardAct() {
           label: HOME_CARD_WORDS.undo,
           onClick: () => {
             comeBack();
-            void tickMove(act, false);
+            undo();
           },
         },
       });

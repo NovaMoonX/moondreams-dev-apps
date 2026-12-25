@@ -694,6 +694,7 @@ function PurchaseFormBody({
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<{
     id: string;
+    date: DateOnly;
     lines: PurchaseLine[];
     isCounted: boolean;
   } | null>(null);
@@ -1434,7 +1435,12 @@ function PurchaseFormBody({
       announceMove();
       if (!isShownSaved) return onClose(added.purchase.id);
       if (isMounted.current) {
-        setSaved({ id: added.purchase.id, lines: savedLines, isCounted });
+        setSaved({
+          id: added.purchase.id,
+          date: input.date,
+          lines: savedLines,
+          isCounted,
+        });
       }
     } catch (saveError) {
       if (moved) void moved.takeBack();
@@ -2545,6 +2551,7 @@ function PurchaseFormBody({
       >
         <PurchaseSavedView
           purchaseId={saved.id}
+          date={saved.date}
           lines={saved.isCounted ? saved.lines : []}
           onAnother={onStartOver}
           onDone={() => onClose(saved.id)}

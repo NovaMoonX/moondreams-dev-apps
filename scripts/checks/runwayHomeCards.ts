@@ -1709,6 +1709,10 @@ const toPayCard = { ...EVERY_ACT.dueCards![0], nextStep: 'pay' as const };
 assert.deepEqual(actsOf({ dueCards: [toPayCard] }), [
   { kind: 'cardPaid', cardId: toPayCard.cardId, cents: 4000 },
 ]);
+assert.deepEqual(
+  actsOf({ dueCards: [{ ...toPayCard, minimumCents: 2500 }] }),
+  [],
+);
 assert.deepEqual(actsOf({ dueCards: [toPayCard], isHidden: true }), []);
 assert.deepEqual(
   actsOf({ dueCards: [{ ...toPayCard, nextStep: 'move' as const }] }),
