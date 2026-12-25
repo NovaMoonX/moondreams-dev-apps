@@ -62,6 +62,9 @@ export interface RoomMust {
 /** A gap under a dollar is rounding between weekly and monthly beats, not a plan that asks too much. */
 export const MIN_ROOM_GAP_CENTS = 100;
 
+export const isRoomFound = (leftCents: number) =>
+  leftCents < MIN_ROOM_GAP_CENTS;
+
 const without = <T extends { item: { id: string } }>(
   list: readonly T[],
   ids: ReadonlySet<string>,
@@ -183,7 +186,7 @@ export function getPlanRoom(input: PlanRoomInput) {
     ),
   }));
   const gapCents = payCents === null ? 0 : Math.max(0, askCents - payCents);
-  const isOver = gapCents >= MIN_ROOM_GAP_CENTS;
+  const isOver = !isRoomFound(gapCents);
   return {
     payCents,
     askCents,
@@ -221,7 +224,7 @@ export function getRoomFreeMonths(
   leftCents: number,
   payCents: number,
 ) {
-  if (freeCents === null || leftCents <= 0 || leftCents * 10 > payCents)
+  if (freeCents === null || isRoomFound(leftCents) || leftCents * 10 > payCents)
     return null;
   const months = Math.floor(freeCents / leftCents);
   return months >= 3 ? months : null;

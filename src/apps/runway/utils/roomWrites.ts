@@ -1,5 +1,4 @@
 import {
-  applyFieldChanges,
   getVersionStretches,
   type VersionStretch,
 } from '@apps/runway/engine/resolve';
@@ -55,28 +54,22 @@ const toPaused = (
   kind: RoomOption['kind'],
   back: VersionStretch<ItemPayload>[],
 ): VersionStretch<ItemPayload>[] => {
-  if (kind === 'goal') {
-    return back.map((stretch) => ({
-      ...stretch,
-      payload: { ...(stretch.payload as GoalSealed), state: 'paused' },
-    }));
-  }
-  const current = back[0].payload;
-  const paused =
-    kind === 'bill'
-      ? {
-          ...(current as BillSealed),
-          amount: { lowCents: 0, highCents: 0 },
-        }
-      : {
-          ...(current as EnvelopeSealed),
-          funding: {
-            amount: { kind: 'exact' as const, cents: 0 },
-            cadence: { kind: 'none' as const },
-          },
-          extras: null,
-        };
-  return applyFieldChanges(back, current, paused);
+  // Every stretch is written, changed or not today, so an amount scheduled for later is paused too.
+  const fields = {
+    goal: { state: 'paused' as const },
+    bill: { amount: { lowCents: 0, highCents: 0 } },
+    envelope: {
+      funding: {
+        amount: { kind: 'exact' as const, cents: 0 },
+        cadence: { kind: 'none' as const },
+      },
+      extras: null,
+    },
+  }[kind];
+  return back.map((stretch) => ({
+    ...stretch,
+    payload: { ...stretch.payload, ...fields } as ItemPayload,
+  }));
 };
 
 export const getRoomWrites = (

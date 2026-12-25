@@ -239,6 +239,34 @@ const makePlan = () => {
       extras: makeExtras(),
     }),
   );
+  // Nothing today and an amount from a few days on, which a usual month already reads.
+  versions
+    .filter((version) => version.kind !== 'payLine' && random() < 0.15)
+    .forEach((version) => {
+      const nothing =
+        version.kind === 'bill'
+          ? { amount: { lowCents: 0, highCents: 0 } }
+          : version.kind === 'envelope' || version.kind === 'goal'
+            ? {
+                funding: {
+                  amount: { kind: 'exact', cents: 0 },
+                  cadence: { kind: 'none' },
+                },
+                extras: null,
+              }
+            : null;
+      if (nothing === null) return;
+      versions.push(
+        toVersion(
+          version.itemId,
+          version.kind,
+          version.payload,
+          TODAY + 3 * DAY_MS,
+          2,
+        ),
+      );
+      Object.assign(version, { payload: { ...version.payload, ...nothing } });
+    });
   return { items, versions };
 };
 
@@ -279,7 +307,14 @@ const save = (
   ),
 ];
 
-const totals = { over: 0, options: 0, saves: 0, varied: 0, hourly: 0 };
+const totals = {
+  over: 0,
+  options: 0,
+  saves: 0,
+  varied: 0,
+  hourly: 0,
+  later: 0,
+};
 
 many(PLANS, (planIndex) => {
   const { items, versions } = makePlan();
@@ -345,6 +380,11 @@ many(PLANS, (planIndex) => {
   };
   room.options.forEach((option) => {
     totals.options += 1;
+    totals.later += versions.some(
+      (version) => version.itemId === option.id && version.createdAt === 2,
+    )
+      ? 1
+      : 0;
     const after = getPlanRoom(toInput(items, save(versions, [option]), rest));
     assert.equal(
       room.askCents - after.askCents,
@@ -358,6 +398,7 @@ many(PLANS, (planIndex) => {
 
 assert.ok(totals.over > 50 && totals.over < PLANS, `over ${totals.over}`);
 assert.ok(totals.options > 300, `options ${totals.options}`);
+assert.ok(totals.later > 20, `offered with a later amount ${totals.later}`);
 assert.ok(totals.varied > 50 && totals.hourly > 30, 'kinds of pay and bill');
 
 // Pay with no monthly figure says nothing.

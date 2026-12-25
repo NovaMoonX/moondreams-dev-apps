@@ -354,7 +354,7 @@
         },
         {
           "say": "Each pick frees what it says, and the bar fills. Tap again to take it back.",
-          "tap": "Start a goal later",
+          "tap": "Stop saving for a goal",
           "screen": "FindRoomScreen"
         },
         {

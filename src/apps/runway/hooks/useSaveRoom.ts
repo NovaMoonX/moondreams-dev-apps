@@ -14,7 +14,10 @@ import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import { isSameValue } from '@apps/runway/engine/resolve';
 import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
 import { writePlanRoomChange } from '@apps/runway/store/actions/itemActions';
-import type { RoomOption } from '@apps/runway/store/selectors/planRoomSelectors';
+import {
+  isRoomFound,
+  type RoomOption,
+} from '@apps/runway/store/selectors/planRoomSelectors';
 import {
   getRoomWrites,
   readRoomStretches,
@@ -90,10 +93,9 @@ export function useSaveRoom() {
         effectiveFrom: today,
       }).catch(fail);
       addToast({
-        title:
-          leftCents > 0
-            ? WORDS.savedShort(formatCentsShort(leftCents))
-            : WORDS.saved,
+        title: isRoomFound(leftCents)
+          ? WORDS.saved
+          : WORDS.savedShort(formatCentsShort(leftCents)),
         type: 'success',
         duration: UNDO_WINDOW_MS,
         action: {

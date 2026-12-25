@@ -8494,27 +8494,31 @@ export const PLAN_ROOM_WORDS = {
   barLabel: 'Found so far',
   wantTitle: 'The fun stuff could take a break',
   wantLine: 'Pick any. They come back when you say.',
-  shouldTitle: 'A goal could start a little later',
-  shouldLine: 'Its date moves. What you saved stays.',
+  shouldTitle: 'A goal could stop saving for now',
+  shouldLine: LIFECYCLE_WORDS.pauseSub,
   billNote: 'Pause it with the company too',
   frees: (amount: string) => `${amount} a month`,
   pause: 'Pause',
   paused: 'Paused',
-  startLater: 'Start later',
-  startsLater: 'Starts later',
+  stopSaving: LIFECYCLE_WORDS.pauseConfirm,
+  stopped: 'Stopped',
   pauseLabel: (name: string) => `Pause ${name}`,
-  laterLabel: (name: string) => `Start ${name} later`,
-  freeCovers: (gap: string, months: number) =>
+  stopLabel: (name: string) => `Stop saving for ${name}`,
+  freeCovers: (months: number) =>
     months >= 12
-      ? `Free to Spend can cover the last ${gap} a month for a year or more.`
-      : `Free to Spend can cover the last ${gap} a month for about ${months} months.`,
+      ? 'Free to Spend can cover that last bit for a year or more.'
+      : `Free to Spend can cover that last bit for about ${months} months.`,
   shortAnyway: (gap: string) =>
     `Even with all of these, ${gap} a month is still to find. A change to what you\u2019re paid or to a Must would close it.`,
-  noOptions: (gap: string) =>
-    `Nothing here can wait, so ${gap} a month is still to find. A change to what you\u2019re paid or to a Must would close it.`,
+  shortStill:
+    'Your plan would still ask more than your pay. A change to what you\u2019re paid or to a Must would close it.',
+  noOptions:
+    'Nothing here can wait. A change to what you\u2019re paid or to a Must would close it.',
   mustsTitle: 'Your biggest Musts',
   payDoor: 'Change what you\u2019re paid',
   use: 'Use this',
+  useSoFar: 'Save these for now',
+  footerFits: 'Your plan fits your pay',
   nothingToFind: 'Your plan fits your pay.',
   noFigure: 'Add pay that repeats to compare it with your plan.',
   leaveTitle: 'Leave without saving?',
@@ -8545,5 +8549,5 @@ export const PLAN_ROOM_REASONS = {
   event: 'Saves for a Horizon event',
   mustPart: 'Has a Must part',
   shouldPart: 'Has a Should part',
-  shouldOther: 'Only a Should goal can start later',
+  shouldOther: 'Of the Shoulds, only a goal is suggested',
 } as const;

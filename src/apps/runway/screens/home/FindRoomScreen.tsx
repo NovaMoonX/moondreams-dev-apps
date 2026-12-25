@@ -10,11 +10,13 @@ import DetailSheet from '@/components/DetailSheet';
 import EmptyCard from '@/components/EmptyCard';
 import Subview from '@/components/Subview';
 import ValuesEyeButton from '@/components/ValuesEyeButton';
+import { afterBackLayersClose } from '@/hooks/useBackHistory';
 import { useLeaveFlowGuard } from '@/hooks/useLeaveFlowGuard';
 import { useNow } from '@/hooks/useNow';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { useAppSelector } from '@/store';
 import { formatCentsShort } from '@/utils/moneyUtils';
+import ItemBadge from '@apps/runway/components/ItemBadge';
 import NeedsALookRow from '@apps/runway/components/NeedsALookRow';
 import { PLAN_ROOM_WORDS as WORDS } from '@apps/runway/constants';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
@@ -23,6 +25,7 @@ import { selectBalances } from '@apps/runway/store/selectors/billCoverSelectors'
 import {
   getRoomFreeMonths,
   getRoomLeftCents,
+  isRoomFound,
   selectPlanRoom,
   selectPlanRoomInput,
   type PlanRoom,
@@ -33,6 +36,7 @@ import {
 import {
   selectIsLedgerReady,
   selectIsPlanItemsLoaded,
+  selectItemLooks,
 } from '@apps/runway/store/selectors/runwaySelectors';
 import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
 
@@ -75,7 +79,12 @@ function FindRoomScreen({ onClose }: FindRoomScreenProps) {
   const picks = room.options.filter(({ id }) => picked.has(id));
   const requestLeave = useLeaveFlowGuard({
     hasActed: picks.length > 0,
-    onLeave: () => (doorRef.current ?? onClose)(),
+    // The question's history entry is still being stepped over, and a pop drops an address written during it.
+    onLeave: () =>
+      afterBackLayersClose(
+        () => window.setTimeout(doorRef.current ?? onClose),
+        { keepsPage: true },
+      ),
     title: WORDS.leaveTitle,
     message: WORDS.leaveMessage,
   });
@@ -127,8 +136,12 @@ function FindRoomScreen({ onClose }: FindRoomScreenProps) {
     }
     const found = gapCents - leftCents;
     const months = getRoomFreeMonths(freeCents, leftCents, payCents);
-    const shortWords =
-      room.options.length === 0 ? WORDS.noOptions : WORDS.shortAnyway;
+    // The bar and the footer already say what is left, so the door names a figure only when it differs.
+    const doorLine = () => {
+      if (room.options.length === 0) return WORDS.noOptions;
+      if (bestLeftCents === leftCents) return WORDS.shortStill;
+      return WORDS.shortAnyway(formatCentsShort(bestLeftCents));
+    };
     return (
       <div className='space-y-4'>
         <p className='text-muted-foreground text-sm text-pretty'>
@@ -138,8 +151,8 @@ function FindRoomScreen({ onClose }: FindRoomScreenProps) {
           )}
         </p>
         <div className='bg-card border-border space-y-2 rounded-2xl border p-4'>
-          <p className='text-lg font-semibold tabular-nums' aria-live='polite'>
-            {leftCents === 0
+          <p className='text-lg font-semibold tabular-nums'>
+            {isRoomFound(leftCents)
               ? WORDS.found
               : leftCents <= 1_000
                 ? WORDS.onlyLeft(formatCentsShort(leftCents))
@@ -170,12 +183,12 @@ function FindRoomScreen({ onClose }: FindRoomScreenProps) {
         ))}
         {months !== null && (
           <p className='text-muted-foreground text-sm text-pretty'>
-            {WORDS.freeCovers(formatCentsShort(leftCents), months)}
+            {WORDS.freeCovers(months)}
           </p>
         )}
-        {bestLeftCents > 0 && (
+        {!isRoomFound(bestLeftCents) && (
           <DoorCard
-            line={shortWords(formatCentsShort(bestLeftCents))}
+            line={doorLine()}
             musts={room.musts.slice(0, MUSTS_SHOWN)}
             onOpenMust={(kind) =>
               leave(() => void leaveViewForTab('plan', MUST_SECTIONS[kind]))
@@ -194,6 +207,7 @@ function FindRoomScreen({ onClose }: FindRoomScreenProps) {
       title={WORDS.title}
       onClose={() => leave()}
       headerAction={<ValuesEyeButton />}
+      overlay
     >
       <div className='flex flex-1 flex-col gap-4'>
         {renderBody()}
@@ -205,14 +219,24 @@ function FindRoomScreen({ onClose }: FindRoomScreenProps) {
           />
         )}
         {isLoaded && !isHidden && room.isOver && room.options.length > 0 && (
-          <div className='form-footer'>
+          <div className='form-footer space-y-2'>
+            <p
+              className='text-center text-sm font-medium tabular-nums'
+              aria-live='polite'
+            >
+              {isRoomFound(leftCents)
+                ? WORDS.footerFits
+                : WORDS.toFind(formatCentsShort(leftCents))}
+            </p>
             <Button
               type='button'
               className='h-11 w-full'
               disabled={picks.length === 0 || isSaving}
               onClick={() => void use()}
             >
-              {WORDS.use}
+              {picks.length > 0 && !isRoomFound(leftCents)
+                ? WORDS.useSoFar
+                : WORDS.use}
             </Button>
           </div>
         )}
@@ -235,8 +259,8 @@ interface StepCardProps {
 }
 
 function StepCard({ step, options, picked, onToggle }: StepCardProps) {
+  const looks = useAppSelector(selectItemLooks);
   if (options.length === 0) return null;
-  const isLater = step === 'should';
   return (
     <section className='bg-card border-border rounded-2xl border'>
       <div className='space-y-0.5 px-4 pt-3 pb-1'>
@@ -248,11 +272,18 @@ function StepCard({ step, options, picked, onToggle }: StepCardProps) {
       <ul className='divide-border divide-y'>
         {options.map((option) => {
           const isPicked = picked.has(option.id);
-          const offWord = isLater ? WORDS.startLater : WORDS.pause;
-          const onWord = isLater ? WORDS.startsLater : WORDS.paused;
-          const label = isLater ? WORDS.laterLabel : WORDS.pauseLabel;
+          // A goal wears the words of the act its own page offers.
+          const isGoal = option.kind === 'goal';
+          const offWord = isGoal ? WORDS.stopSaving : WORDS.pause;
+          const onWord = isGoal ? WORDS.stopped : WORDS.paused;
+          const label = isGoal ? WORDS.stopLabel : WORDS.pauseLabel;
           return (
             <li key={option.id} className='flex items-center gap-3 px-4 py-2'>
+              <ItemBadge
+                name={option.name}
+                emoji={looks.get(option.id)?.emoji ?? null}
+                itemId={option.id}
+              />
               <span className='min-w-0 flex-1'>
                 <span className='block text-sm font-medium break-words'>
                   {option.name}
@@ -292,6 +323,7 @@ interface DoorCardProps {
 }
 
 function DoorCard({ line, musts, onOpenMust, onOpenPay }: DoorCardProps) {
+  const looks = useAppSelector(selectItemLooks);
   return (
     <section className='bg-card border-border space-y-3 rounded-2xl border p-4'>
       <p className='text-sm text-pretty'>{line}</p>
@@ -309,6 +341,11 @@ function DoorCard({ line, musts, onOpenMust, onOpenPay }: DoorCardProps) {
                   className='text-foreground! h-auto min-h-11 w-full justify-start gap-3 px-0! font-normal whitespace-normal'
                   onClick={() => onOpenMust(must.kind)}
                 >
+                  <ItemBadge
+                    name={must.name}
+                    emoji={looks.get(must.id)?.emoji ?? null}
+                    itemId={must.id}
+                  />
                   <span className='min-w-0 flex-1 text-left'>
                     <span className='block break-words'>{must.name}</span>
                     <span className='text-muted-foreground block text-[13px] tabular-nums'>
