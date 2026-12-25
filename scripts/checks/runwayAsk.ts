@@ -2376,6 +2376,27 @@ assert.match(
   covered(withCards({}, { nextStep: 'reconnect' })),
   /^I can't say yet whether Savor is covered\. Savor hasn't updated/,
 );
+// Two cards that each wait on a move are added up, never answered with the first alone.
+['are my card payments covered', 'are my cards paid off'].forEach(
+  (question) => {
+    const waiting = { nextStep: 'move', owedCents: 20_000 } as const;
+    const both = withCards(
+      { ...waiting, moveCents: 5_000 },
+      { ...waiting, moveCents: 8_000 },
+    );
+    const one = withCards({}, { ...waiting, moveCents: 8_000 });
+    assert.match(
+      covered(both, question),
+      /\$130\.00 still has to move first, for Venture X and Savor\./,
+      question,
+    );
+    assert.match(
+      covered(one, question),
+      /\$80\.00 still has to move first\./,
+      question,
+    );
+  },
+);
 assert.match(
   covered({ ...SOUND, cards: [SOUND.cards[0]] }),
   /^Yes, .*Venture X/,

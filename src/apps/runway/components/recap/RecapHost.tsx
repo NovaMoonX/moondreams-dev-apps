@@ -47,6 +47,8 @@ import type { OpenPlan } from '@apps/runway/types';
 
 // A one-time note waiting to open gets there first.
 const LET_OTHERS_OPEN_MS = 900;
+// Someone still on the tab a row opened after this long has moved on from the recap.
+const STAYED_MS = 5 * 60_000;
 const WATCH_MS = 250;
 // Long enough for what a row opens to be on screen.
 const LEAVE_TICKS = 16;
@@ -393,7 +395,7 @@ function RecapPass({
         ticks: 0,
         isGone: false,
         clear: 0,
-        landed: null as string | null,
+        landed: null as { href: string; at: number } | null,
       };
       const stop = () => {
         window.clearInterval(held.current.watch);
@@ -419,8 +421,9 @@ function RecapPass({
         if (seen.clear < 2) return;
         // A row that opens a tab leaves nothing on top, so Back from there is still waited for.
         if (!isBack) {
-          seen.landed ??= window.location.href;
-          if (window.location.href === seen.landed) return;
+          seen.landed ??= { href: window.location.href, at: Date.now() };
+          const isStaying = Date.now() - seen.landed.at > STAYED_MS;
+          if (window.location.href === seen.landed.href && !isStaying) return;
         }
         stop();
         if (!isBack) return release();

@@ -876,6 +876,15 @@ const describeKind = (facts: AskFacts, params: AskParams): AskAnswer => {
 };
 
 // Paid off, for a card, means what it holds now and whether that money is set aside.
+const describeMovesFirst = (cards: AskFacts['cards']) => {
+  const moving = cards.filter((card) => card.moveCents > 0);
+  if (moving.length === 0) return '';
+  const total = moving.reduce((sum, card) => sum + card.moveCents, 0);
+  return moving.length === 1
+    ? `${money(total)} still has to move first.`
+    : `${money(total)} still has to move first, for ${listed(moving, byName)}.`;
+};
+
 const describeCardsPaid = (facts: AskFacts, params: AskParams): AskAnswer => {
   if (facts.cards.length === 0) return noCards();
   const own = facts.cards.filter((card) => card.id === params.itemId);
@@ -905,13 +914,12 @@ const describeCardsPaid = (facts: AskFacts, params: AskParams): AskAnswer => {
     (card) =>
       `${card.name} has ${money(card.owedCents)} ${card.isPastDue ? 'past due' : 'to pay'}`,
   );
-  const move = owing.find((card) => card.moveCents > 0);
   const getSecond = () => {
     const trouble = topTrouble(facts, ['cards', 'free']);
     // A late card already says so beside its amount.
     if (trouble && !owing.some((card) => trouble.includes(card.name)))
       return trouble;
-    return move ? `${money(move.moveCents)} still has to move first.` : '';
+    return describeMovesFirst(owing);
   };
   return safely(
     say(two(`${list}, ${held}.`, getSecond()), DOORS.cards),
@@ -1229,12 +1237,9 @@ const describeEveryCard = (facts: AskFacts) => {
       return facts.freeCents === null
         ? "Free to Spend isn't set yet, so I can't say whether your card payments are covered."
         : `I can't say yet whether ${names(unsure)} ${unsure.length === 1 ? 'is' : 'are'} covered.`;
-    const move = read.find((card) => card.moveCents > 0);
     return two(
       'All your card payments are covered.',
-      move
-        ? `${money(move.moveCents)} still has to move first.`
-        : topTrouble(facts, WHOLE_PLAN),
+      describeMovesFirst(read) || topTrouble(facts, WHOLE_PLAN),
     );
   };
   return safely(
