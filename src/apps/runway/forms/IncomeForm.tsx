@@ -635,7 +635,7 @@ function IncomeFormBody({
         ? ''
         : isOnce
           ? formatDateOrdinalUTC(startDate)
-          : `${SCHEDULE_LABELS[formData.frequency]} · next ${formatDateOrdinalUTC(startDate)}`;
+          : `Next ${formatDateOrdinalUTC(startDate)}`;
   const endingText =
     formData.endKind === 'never'
       ? INCOME_ENDING_LABELS.never

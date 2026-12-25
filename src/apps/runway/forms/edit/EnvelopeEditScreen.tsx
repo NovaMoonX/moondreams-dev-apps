@@ -9,8 +9,8 @@ import DeleteItemScreen from '@apps/runway/screens/plan/DeleteItemScreen';
 const ORDER = [
   'name',
   'amount',
-  'max',
   'priority',
+  'max',
   'keptIn',
   'group',
   'often',
