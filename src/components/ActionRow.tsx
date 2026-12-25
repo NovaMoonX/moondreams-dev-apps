@@ -11,6 +11,8 @@ interface ActionRowProps {
   endNote?: ReactNode;
   /** A consequence the label can't carry; leave it out when there is none. */
   subtitle?: string;
+  /** The row's accessible name, when the drawn words leave something out. */
+  ariaLabel?: string;
   onClick: () => void;
   isDisabled?: boolean;
   /** Sits at the row's right edge beside its button, not inside it (a help icon). */
@@ -31,6 +33,7 @@ function ActionRow({
   label,
   endNote,
   subtitle,
+  ariaLabel,
   onClick,
   isDisabled = false,
   trailing,
@@ -68,6 +71,7 @@ function ActionRow({
       size={isRoomy ? 'stripped' : undefined}
       rounded={isRoomy ? 'none' : undefined}
       disabled={isDisabled}
+      aria-label={ariaLabel}
       className={join(
         'w-full justify-start gap-3 text-left focus-visible:rounded-xl focus-visible:outline-2 focus-visible:-outline-offset-2',
         isRoomy

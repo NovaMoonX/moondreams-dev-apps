@@ -1,16 +1,25 @@
 import { useState } from 'react';
-import { ArrowDown, ChevronRight, Landmark, Plus, Trash2 } from 'lucide-react';
+import {
+  ArrowDown,
+  ChevronRight,
+  Landmark,
+  Plus,
+  Repeat,
+  Trash2,
+} from 'lucide-react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 
 import ActionGroup from '@/components/ActionGroup';
 import ActionRow from '@/components/ActionRow';
+import BackLink from '@/components/BackLink';
 import EmptyCard from '@/components/EmptyCard';
 import FormSheet from '@/components/FormSheet';
 import ModalFooterActions from '@/components/ModalFooterActions';
 import QuestionFlow from '@/components/QuestionFlow';
 import Subview from '@/components/Subview';
+import ValuesEyeButton from '@/components/ValuesEyeButton';
 import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useQuestionFlow, type QuestionStep } from '@/hooks/useQuestionFlow';
 import { useAppSelector } from '@/store';
@@ -18,8 +27,9 @@ import { BankChoiceList } from '@apps/runway/components/AccountPicker';
 import AccountPill from '@apps/runway/components/AccountPill';
 import AddMethodSheet from '@apps/runway/components/AddMethodSheet';
 import MoneyRoutesMap from '@apps/runway/components/MoneyRoutesMap';
+import PaydayRoutePicture from '@apps/runway/components/PaydayRoutePicture';
 import { FORM_FLOW_WORDS, ROUTE_WORDS } from '@apps/runway/constants';
-import { getRouteRefusal } from '@apps/runway/engine/routes';
+import { getMainChain, getRouteRefusal } from '@apps/runway/engine/routes';
 import AccountForm from '@apps/runway/forms/AccountForm';
 import { useCanLinkBank } from '@apps/runway/hooks/useCanLinkBank';
 import { useMoneyRoutes } from '@apps/runway/hooks/useMoneyRoutes';
@@ -38,6 +48,7 @@ function MoneyRoutesScreen({ onClose }: MoneyRoutesScreenProps) {
   const { addToast } = useToast();
   const isLoaded = useAppSelector(selectIsAccountsLoaded);
   const canLink = useCanLinkBank();
+  const [isEditing, setIsEditing] = useState(false);
   const [pickedId, setPickedId] = useState<string | null>(null);
   const [removing, setRemoving] = useState<MoneyRoute | null>(null);
   const [isAdding, setIsAdding] = useState(false);
@@ -100,8 +111,58 @@ function MoneyRoutesScreen({ onClose }: MoneyRoutesScreenProps) {
         </EmptyCard>
       );
     }
+    if (!isEditing) {
+      if (routes.length === 0) {
+        return (
+          <EmptyCard
+            icon={<Repeat className='h-5 w-5' />}
+            action={
+              <Button type='button' onClick={() => setIsEditing(true)}>
+                {ROUTE_WORDS.setRoute}
+              </Button>
+            }
+          >
+            <span className='block font-medium'>{ROUTE_WORDS.noneTitle}</span>
+            <span className='block'>{ROUTE_WORDS.noneSub}</span>
+          </EmptyCard>
+        );
+      }
+      const chain = getMainChain(routes);
+      return (
+        <>
+          <p className='text-muted-foreground text-sm'>
+            {ROUTE_WORDS.subtitle}
+          </p>
+          <PaydayRoutePicture
+            stops={chain.ids.flatMap(
+              (id) => accounts.find((account) => account.id === id) ?? [],
+            )}
+          />
+          {chain.leftOut > 0 && (
+            <p className='text-muted-foreground text-sm'>
+              {ROUTE_WORDS.otherRoutes(chain.leftOut)}
+            </p>
+          )}
+          <Button
+            type='button'
+            variant='secondary'
+            className='w-full'
+            onClick={() => setIsEditing(true)}
+          >
+            {ROUTE_WORDS.changeRoute}
+          </Button>
+        </>
+      );
+    }
     return (
       <>
+        <BackLink
+          onBack={() => {
+            setPickedId(null);
+            setIsEditing(false);
+          }}
+        />
+        <p className='text-lg font-medium'>{ROUTE_WORDS.lead}</p>
         <p className='min-h-10 text-sm' role='status' aria-live='polite'>
           {picked === null
             ? ROUTE_WORDS.tapFirst
@@ -187,16 +248,12 @@ function MoneyRoutesScreen({ onClose }: MoneyRoutesScreenProps) {
   };
 
   return (
-    <Subview title={ROUTE_WORDS.title} onClose={onClose}>
+    <Subview
+      title={ROUTE_WORDS.title}
+      onClose={onClose}
+      headerAction={<ValuesEyeButton />}
+    >
       <div className='space-y-4'>
-        {isLoaded && accounts.length >= 2 && (
-          <div className='space-y-1'>
-            <p className='text-lg font-medium'>{ROUTE_WORDS.lead}</p>
-            <p className='text-muted-foreground text-sm'>
-              {ROUTE_WORDS.subtitle}
-            </p>
-          </div>
-        )}
         {getBody()}
         {removingRoute !== null && (
           <FormSheet

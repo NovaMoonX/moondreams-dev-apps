@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Pencil, Trash2 } from 'lucide-react';
+import { FolderMinus, Pencil, Trash2 } from 'lucide-react';
 
 import { Button, Input } from '@moondreamsdev/dreamer-ui/components';
 import { useActionModal, useToast } from '@moondreamsdev/dreamer-ui/hooks';
@@ -39,6 +39,8 @@ interface ExpenseViewProps {
   isFailed: boolean;
   onBack: () => void;
   onOpenPurchase: (purchaseId: string) => void;
+  /** Given where one purchase opened its group: takes that purchase out. */
+  onTakeOut?: () => void;
 }
 
 /** One expense group: the total across its purchases, the purchases themselves, and the ways to rename or remove it. It changes no balance. */
@@ -49,6 +51,7 @@ function ExpenseView({
   isFailed,
   onBack,
   onOpenPurchase,
+  onTakeOut,
 }: ExpenseViewProps) {
   const { user } = useAuth();
   const { confirm } = useActionModal();
@@ -160,6 +163,7 @@ function ExpenseView({
               key={entry.id}
               purchase={entry}
               looks={looks}
+              isUnsorted={entry.needsHome && entry.amountCents > 0}
               onOpen={() => onOpenPurchase(entry.id)}
             />
           ))}
@@ -178,6 +182,16 @@ function ExpenseView({
             setIsRenaming(true);
           }}
         />
+        {onTakeOut && (
+          <ActionRow
+            isGrouped
+            isRoomy
+            icon={<FolderMinus />}
+            label={SPEND_WORDS.takeOutOfGroup}
+            isDisabled={isBusy}
+            onClick={onTakeOut}
+          />
+        )}
       </ActionGroup>
       {error && !isRenaming && (
         <p className='text-destructive text-sm' role='alert'>

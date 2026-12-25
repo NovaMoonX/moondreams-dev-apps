@@ -18,6 +18,11 @@ import { isConfirmNoticeDue } from '@/lib/emailForwarding/confirmNotice';
 import { auth } from '@/lib/firebase/config';
 import { store, useAppDispatch, useAppSelector } from '@/store';
 import { waitUntil } from '@/utils/waitUntil';
+import { useCanLinkBank } from '@apps/runway/hooks/useCanLinkBank';
+import {
+  selectCardNextStep,
+  type CardNextStep,
+} from '@apps/runway/store/selectors/cardNextStepSelectors';
 import {
   CARD_DUE_WARN_DAYS,
   DONE_FOR_YOU_DAYS,
@@ -28,6 +33,7 @@ import {
   HOME_CARD_WORDS,
   LINK_WORDS,
 } from '@apps/runway/constants';
+import { getWaitingCardMoves } from '@apps/runway/utils/cardMoveRecords';
 import { getMinimumDue, getDueCards } from '@apps/runway/engine/cards';
 import { DAY_MS, todayAsUtcDate } from '@apps/runway/engine/dates';
 import {
@@ -52,7 +58,6 @@ import {
 import { useHoldsPrompt } from '@apps/runway/hooks/useHoldsPrompt';
 import { useMainAccountAsk } from '@apps/runway/hooks/useMainAccountAsk';
 import { useNotSharedFixes } from '@apps/runway/hooks/useNotSharedFixes';
-import { getWaitingCardMoves } from '@apps/runway/hooks/useOpenCardMoves';
 import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
 import { setClosedCards } from '@apps/runway/store/actions/planActions';
 import {
@@ -63,11 +68,8 @@ import {
   selectBalances,
   selectDrawnBankBacking,
 } from '@apps/runway/store/selectors/billCoverSelectors';
-import {
-  selectCardMoveRows,
-  selectCardMovesSaved,
-  selectLandedMoveIds,
-} from '@apps/runway/store/selectors/cardMoveSelectors';
+import { selectCardMovesSaved } from '@apps/runway/store/selectors/cardMoveSelectors';
+import { selectCardMoveRows } from '@apps/runway/store/selectors/waitingMoveSelectors';
 import {
   selectBankDueByCard,
   selectCardsWithBankDue,
@@ -177,7 +179,6 @@ export function useHomeCards() {
   );
   const moveRows = useAppSelector(selectCardMoveRows);
   const savedMoves = useAppSelector(selectCardMovesSaved);
-  const landedMoves = useAppSelector(selectLandedMoveIds);
 
   const intake = useEmailIntake();
   const emailEvents = useEmailEvents();
@@ -261,6 +262,15 @@ export function useHomeCards() {
             getLinkedStatement(state.runway, due.card),
             getMinimumDueOn(due.card, due, today),
           ) ?? '',
+      )
+      .join(),
+  ).split(',');
+  const canLink = useCanLinkBank();
+  const nextSteps = useAppSelector((state) =>
+    dueCards
+      .map(
+        (due) =>
+          selectCardNextStep(state, due.card.id, due.dueOn, canLink) ?? '',
       )
       .join(),
   ).split(',');
@@ -430,6 +440,7 @@ export function useHomeCards() {
       name: getCardName(due.card, allCards),
       dueOn: due.dueOn,
       inDays: due.inDays,
+      nextStep: (nextSteps[index] || null) as CardNextStep,
       isPastDue: due.isPastDue,
       minimumCents: minimums[index] === '' ? null : Number(minimums[index]),
       waitingCents: getCardToPayCents(
@@ -438,16 +449,13 @@ export function useHomeCards() {
       ),
     })),
     payMoves: getPayMoves(),
-    cardMoves: getWaitingCardMoves(
-      moveRows,
-      savedMoves,
-      landedMoves,
-      dueCards,
-    ).map(({ due, cents }) => ({
-      cardId: due.card.id,
-      name: getCardName(due.card, allCards),
-      cents,
-    })),
+    cardMoves: getWaitingCardMoves(moveRows, savedMoves, dueCards).map(
+      ({ due, cents }) => ({
+        cardId: due.card.id,
+        name: getCardName(due.card, allCards),
+        cents,
+      }),
+    ),
     emailConfirm: getEmailConfirm(),
     overdueEmails: overdueEmails.length,
     toPlace:
@@ -455,6 +463,7 @@ export function useHomeCards() {
       needsHome.moneyIn.length +
       needsHome.maybeTwice.length +
       needsHome.charges.length,
+    placeable: needsHome.maybeTwice.length + needsHome.charges.length,
     purchasesSince: purchases.filter(
       (purchase) =>
         purchase.date >= today - DAY_MS &&

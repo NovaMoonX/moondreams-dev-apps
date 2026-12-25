@@ -3,10 +3,13 @@ import {
   Archive,
   ArrowLeftRight,
   ChevronRight,
+  Ellipsis,
+  History,
   Landmark,
-  Layers,
   ListChecks,
+  CircleHelp,
   Pencil,
+  RefreshCw,
   Route,
   Signpost,
   TriangleAlert,
@@ -14,29 +17,26 @@ import {
 } from 'lucide-react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
-import AppCheckbox from '@/components/AppCheckbox';
-import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useActionModal, useToast } from '@moondreamsdev/dreamer-ui/hooks';
 
 import ActionGroup from '@/components/ActionGroup';
-import ActionTiles from '@/components/ActionTiles';
-import MoveMoneySheet from '@apps/runway/components/MoveMoneySheet';
 import ActionRow from '@/components/ActionRow';
+import ActionTiles from '@/components/ActionTiles';
 import AmountHero from '@/components/AmountHero';
 import BackHeading from '@/components/BackHeading';
 import FormSheet from '@/components/FormSheet';
 import HelpTip from '@/components/HelpTip';
 import InlineNotice from '@/components/InlineNotice';
 import ModalFooterActions from '@/components/ModalFooterActions';
-import SearchInput from '@/components/SearchInput';
 import SegmentedBar from '@/components/SegmentedBar';
-import SectionDivider from '@/components/SectionDivider';
 import SensitiveValue from '@/components/SensitiveValue';
 import ValuesEyeButton from '@/components/ValuesEyeButton';
 import { useAuth } from '@/hooks/useAuth';
-import { UNDO_WINDOW_MS } from '@/lib/undo';
+import { afterBackLayersClose } from '@/hooks/useBackHistory';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useNow } from '@/hooks/useNow';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
+import { UNDO_WINDOW_MS } from '@/lib/undo';
 import { useAppSelector } from '@/store';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { formatDateOrdinal, formatDateOrdinalUTC } from '@/utils/formatUtils';
@@ -45,35 +45,21 @@ import {
   formatCents,
   parseMoneyToCents,
 } from '@/utils/moneyUtils';
-import AccountContentsView, {
-  WorkedSum,
-} from '@apps/runway/components/AccountContentsView';
-import {
-  getArrivedCents,
-  getBarCents,
-  getContentsParts,
-  hasBreakdown,
-  isOffBar,
-  mergeItems,
-  splitPassing,
-} from '@apps/runway/utils/accountContents';
-import type { ContentsRow } from '@apps/runway/utils/accountContents';
-import ItemBadge from '@apps/runway/components/ItemBadge';
-import MemoriesSheet from '@apps/runway/components/MemoriesSheet';
-import NeedsALookRow from '@apps/runway/components/NeedsALookRow';
-import { useHoldsUndo } from '@apps/runway/hooks/useHoldsUndo';
-import LinkToBankRow from '@apps/runway/components/LinkToBankRow';
-import { useLinkedFact } from '@apps/runway/hooks/useLinkedFact';
-import { useBankSharing } from '@apps/runway/hooks/useBankSharing';
+import AccountActCard from '@apps/runway/components/AccountActCard';
+import AccountContentsView from '@apps/runway/components/AccountContentsView';
+import AccountGapView from '@apps/runway/components/AccountGapView';
+import AccountHoldsView from '@apps/runway/components/AccountHoldsView';
+import { AccountMoveList } from '@apps/runway/components/AccountMoveList';
 import { BankDataDebug } from '@apps/runway/components/BankDebugSheets';
+import CardSheets from '@apps/runway/components/CardSheets';
+import type { OpenedCard } from '@apps/runway/components/CardSheets';
+import LinkToBankRow from '@apps/runway/components/LinkToBankRow';
+import { MaskedText } from '@apps/runway/components/MaskedText';
+import MemoriesSheet from '@apps/runway/components/MemoriesSheet';
+import MoveMoneySheet from '@apps/runway/components/MoveMoneySheet';
+import NeedsALookRow from '@apps/runway/components/NeedsALookRow';
 import NotSharedNotice from '@apps/runway/components/NotSharedNotice';
 import SheetHead from '@apps/runway/components/SheetHead';
-import LinkBankScreen from '@apps/runway/screens/link/LinkBankScreen';
-import type {
-  AccountShare,
-  WaitingDoor,
-  WaitingMove,
-} from '@apps/runway/engine/accountShares';
 import {
   ACCOUNT_WORDS,
   joinNames,
@@ -83,20 +69,23 @@ import {
   MOVE_MONEY_WORDS,
   MOVE_TODO_WORDS,
   ROUTE_WORDS,
-  RUNWAY_SEARCH_THRESHOLD,
 } from '@apps/runway/constants';
-import {
-  getAccountBreakdown,
-  getHolderById,
-  getPendingCents,
-  hasBankBalance,
-} from '@apps/runway/engine/accounts';
-import { describeBankUpdated } from '@apps/runway/utils/bankFreshness';
+import { getPendingCents, hasBankBalance } from '@apps/runway/engine/accounts';
+import type { WaitingDoor } from '@apps/runway/engine/accountShares';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
-import { MaskedText } from '@apps/runway/components/MaskedText';
+import { getCardNamer } from '@apps/runway/engine/pairing';
+import { useWaitingCardIds } from '@apps/runway/hooks/useOpenCardMoves';
+import { useAccountContents } from '@apps/runway/hooks/useAccountContents';
+import { useAccountMoveEntries } from '@apps/runway/hooks/useAccountMoveEntries';
 import { useAccountInterest } from '@apps/runway/hooks/useAccountInterest';
+import { useBankSharing } from '@apps/runway/hooks/useBankSharing';
+import { useCanLinkBank } from '@apps/runway/hooks/useCanLinkBank';
+import { useHoldsUndo } from '@apps/runway/hooks/useHoldsUndo';
+import { useLinkedFact } from '@apps/runway/hooks/useLinkedFact';
 import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
+import { useRefreshLink } from '@apps/runway/hooks/useRefreshLink';
 import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
+import LinkBankScreen from '@apps/runway/screens/link/LinkBankScreen';
 import {
   archiveAccount,
   setAccountBalance,
@@ -106,41 +95,39 @@ import {
 import AccountRowBreakdown from '@apps/runway/components/AccountRowBreakdown';
 import PairSheet from '@apps/runway/components/PairSheet';
 import PurchaseScreen from '@apps/runway/screens/spend/PurchaseScreen';
-import CardSheets from '@apps/runway/components/CardSheets';
-import type { OpenedCard } from '@apps/runway/components/CardSheets';
-import { selectAllPurchases } from '@apps/runway/store/selectors/emailSelectors';
-import { afterBackLayersClose } from '@/hooks/useBackHistory';
-import { selectCardMoveRows } from '@apps/runway/store/selectors/cardMoveSelectors';
 import { selectBankOwedByCard } from '@apps/runway/store/selectors/cardBankSelectors';
-import { selectAccountSharesWaiting } from '@apps/runway/store/selectors/waitingMoveSelectors';
-import { selectStoppedHolding } from '@apps/runway/store/selectors/stoppedSelectors';
 import { selectBankBacking } from '@apps/runway/store/selectors/balanceSelectors';
+import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import { selectAccountGaps } from '@apps/runway/store/selectors/accountGapSelectors';
-import { selectBalances } from '@apps/runway/store/selectors/billCoverSelectors';
+import { selectAllPurchases } from '@apps/runway/store/selectors/emailSelectors';
+import { selectHomeMoves } from '@apps/runway/store/selectors/moveSelectors';
 import {
   selectAccountPairs,
-  selectAccountHoldings,
   selectAccounts,
   selectAllCards,
-  selectBills,
-  selectEnvelopes,
-  selectGoals,
   selectIsLedgerReady,
-  selectItemLooks,
   selectItemNames,
-  selectOpenHorizonItems,
-  selectOpenRoutes,
   selectMainAccountId,
+  selectOpenRoutes,
   selectRouteMemories,
 } from '@apps/runway/store/selectors/runwaySelectors';
+import { selectCardMoveRows } from '@apps/runway/store/selectors/waitingMoveSelectors';
 import type { OpenAccount } from '@apps/runway/types';
+import {
+  formatSigned,
+  getContentsParts,
+  getCardHops,
+  getMoveInNeed,
+  hasBreakdown,
+  getToMoveCents,
+} from '@apps/runway/utils/accountContents';
+import type { ContentsRow } from '@apps/runway/utils/accountContents';
+import { formatApy } from '@apps/runway/utils/accountText';
+import { describeBankUpdated } from '@apps/runway/utils/bankFreshness';
 import {
   setBalanceAccepted,
   useIsBalanceAccepted,
 } from '@apps/runway/utils/balanceAccepted';
-import { selectHomeMoves } from '@apps/runway/store/selectors/moveSelectors';
-import { formatApy } from '@apps/runway/utils/accountText';
-import { getCardNamer } from '@apps/runway/engine/pairing';
 import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
 
 interface AccountSheetProps {
@@ -176,41 +163,17 @@ function AccountSheet({
   const toastHoldsSaved = useHoldsUndo();
   const today = todayAsUtcDate(useNow(60_000));
   const openAccounts = useAppSelector(selectAccounts);
-  const holdings = useAppSelector((state) =>
-    selectAccountHoldings(state, today),
-  )[account.id];
   const itemNames = useAppSelector(selectItemNames);
-  const goals = useAppSelector((state) => selectGoals(state, today));
-  const envelopes = useAppSelector((state) => selectEnvelopes(state, today));
-  const bills = useAppSelector((state) => selectBills(state, today));
-  const events = useAppSelector((state) =>
-    selectOpenHorizonItems(state, today),
-  );
-  const stoppedEnvelopes = useAppSelector((state) =>
-    selectStoppedHolding(state, today, 'envelope'),
-  );
-  const stoppedBills = useAppSelector((state) =>
-    selectStoppedHolding(state, today, 'bill'),
-  );
-  const stoppedGoals = useAppSelector((state) =>
-    selectStoppedHolding(state, today, 'goal'),
-  );
-  const isBacked = useAppSelector(selectBankBacking).isBacked;
-  const shares = useAppSelector((state) =>
-    selectAccountSharesWaiting(state, today),
-  );
-  const balances = useAppSelector(selectBalances);
   const gaps = useAppSelector((state) => selectAccountGaps(state, today));
-  const assignedByItem = balances.assignedByItem;
+  const level = useAppSelector(selectLevel);
+  const isBacked = useAppSelector((state) => selectBankBacking(state).isBacked);
   const mainAccountId = useAppSelector(selectMainAccountId);
   const isMain = mainAccountId === account.id;
-  const looks = useAppSelector(selectItemLooks);
-  const [search, setSearch] = useState('');
   const isBankBalance = useAppSelector((state) =>
     hasBankBalance(account, state.runway.accountBalances),
   );
   const [view, setView] = useState<
-    'menu' | 'balance' | 'holds' | 'contents' | 'gap'
+    'menu' | 'balance' | 'holds' | 'contents' | 'gap' | 'more' | 'history'
   >(startView);
   // An old figure saved untouched would read as checked today and shrink a move to nothing.
   const [startBalanceText] = useState(() =>
@@ -219,17 +182,14 @@ function AccountSheet({
       : centsToInputValue(account.balanceCents),
   );
   const [balanceText, setBalanceText] = useState(startBalanceText);
-  const [picked, setPicked] = useState<ReadonlySet<string>>(
-    () => new Set(account.holds),
-  );
-  const [holdsFrom, setHoldsFrom] = useState<'menu' | 'contents' | 'gap'>(
-    'menu',
-  );
+  const [holdsFrom, setHoldsFrom] = useState<
+    'menu' | 'contents' | 'gap' | 'more'
+  >('menu');
   const [balanceFrom, setBalanceFrom] = useState<'menu' | 'gap' | null>(null);
   const [isBusy, setIsBusy] = useState(false);
   const [isLinking, setIsLinking] = useState(false);
   const [isShowingMoves, setIsShowingMoves] = useState(false);
-  const [isMovingMoney, setIsMovingMoney] = useState(false);
+  const [moveWay, setMoveWay] = useState<'out' | 'in' | null>(null);
   const routes = useAppSelector(selectRouteMemories);
   const moneyRoutes = useAppSelector(selectOpenRoutes);
   const { openRoutes, openDay, openView, showOnPlan } = useRunwayUrlState();
@@ -237,9 +197,10 @@ function AccountSheet({
     selectIsLedgerReady(state) ? selectHomeMoves(state, today) : null,
   );
   const allCards = useAppSelector(selectAllCards);
-  const cardMoveRows = useAppSelector(selectCardMoveRows);
   const bankOwedByCard = useAppSelector(selectBankOwedByCard);
   const cardNameOf = getCardNamer(allCards);
+  const cardMoveRows = useAppSelector(selectCardMoveRows);
+  const waitingCardIds = useWaitingCardIds(cardMoveRows, today);
   const allPurchases = useAppSelector(selectAllPurchases);
   const accountPairs = useAppSelector(selectAccountPairs);
   const [openPurchaseId, setOpenPurchaseId] = useState<string | null>(null);
@@ -253,6 +214,7 @@ function AccountSheet({
   const [contentsRowIds, setContentsRowIds] = useState<readonly string[]>(
     startView === 'contents' ? startRowIds : [],
   );
+  const [isRowFromMenu, setIsRowFromMenu] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const nameOf = (id: string) =>
@@ -310,7 +272,7 @@ function AccountSheet({
   const bankName = useAppSelector((state) =>
     account.linkId === null
       ? null
-      : (state.runway.links.find((link) => link.id === account.linkId)
+      : (state.runway.links.find((entry) => entry.id === account.linkId)
           ?.institutionName ?? null),
   );
   const sharing = useBankSharing(account.id, account.linkId);
@@ -325,24 +287,31 @@ function AccountSheet({
       : null;
   const pendingCents = getPendingCents(bank ?? undefined) ?? 0;
   const facts = [
-    account.balanceOn === null
+    account.balanceOn === null || isBankBalance
       ? null
-      : isBankBalance
-        ? (notSharedFact ??
-          bankUpdated?.text ??
-          ACCOUNT_WORDS.bankBalanceOn(formatDateOrdinalUTC(account.balanceOn)))
-        : ACCOUNT_WORDS.balanceOn(formatDateOrdinalUTC(account.balanceOn)),
+      : ACCOUNT_WORDS.balanceOn(formatDateOrdinalUTC(account.balanceOn)),
     isBankBalance && pendingCents > 0
-      ? ACCOUNT_WORDS.pendingAmount(formatCents(pendingCents))
+      ? ACCOUNT_WORDS.stillPending(formatCents(pendingCents))
       : null,
-    account.apyBps === null
-      ? null
-      : ACCOUNT_WORDS.apyFact(formatApy(account.apyBps)),
-    account.isPullAccount ? ACCOUNT_WORDS.pullsFrom : null,
-    isBankBalance && (bankUpdated !== null || notSharedFact !== null)
-      ? null
-      : linkedFact,
+    interest === null && account.apyBps !== null
+      ? ACCOUNT_WORDS.apyFact(formatApy(account.apyBps))
+      : null,
+    account.isPullAccount && !(isBankBalance && pendingCents > 0)
+      ? level === 'plan'
+        ? ACCOUNT_WORDS.pullsFromAtPlan
+        : ACCOUNT_WORDS.pullsFrom
+      : null,
   ].filter((fact): fact is string => fact !== null);
+  const bankLine =
+    account.linkId === null
+      ? null
+      : !isBankBalance || account.balanceOn === null
+        ? linkedFact
+        : ACCOUNT_WORDS.fromBank(
+            notSharedFact ??
+              bankUpdated?.text ??
+              formatDateOrdinalUTC(account.balanceOn),
+          );
 
   const moveRows = routes
     .filter((route) => route.fromAccountId === account.id)
@@ -360,6 +329,11 @@ function AccountSheet({
   const goTo = (next: typeof view) => {
     setError(null);
     setView(next);
+  };
+  const openContents = (rowIds: readonly string[] = []) => {
+    setIsRowFromMenu(false);
+    setContentsRowIds(rowIds);
+    goTo('contents');
   };
   const openBalance = (from: 'menu' | 'gap') => {
     setBalanceFrom(from);
@@ -389,7 +363,7 @@ function AccountSheet({
     work: (uid: string) => Promise<void>,
     failure: string,
     success: string | null,
-    next: 'menu' | 'contents' | 'gap' = 'menu',
+    next: typeof holdsFrom = 'menu',
   ) => {
     if (!user || isBusy) return;
     setError(null);
@@ -453,60 +427,14 @@ function AccountSheet({
     );
   };
 
-  const toHoldRow = ({
-    item,
-    version,
-  }: {
-    item: { id: string };
-    version: { payload: { name: string } };
-  }) => ({
-    id: item.id,
-    name: version.payload.name,
-    emoji: looks.get(item.id)?.emoji ?? null,
-    cents: assignedByItem[item.id] ?? 0,
-  });
-  const allHoldGroups = [
-    { heading: ACCOUNT_WORDS.goalsHeading, rows: goals.map(toHoldRow) },
-    { heading: ACCOUNT_WORDS.eventsHeading, rows: events.map(toHoldRow) },
-    { heading: ACCOUNT_WORDS.envelopesHeading, rows: envelopes.map(toHoldRow) },
-    { heading: ACCOUNT_WORDS.billsHeading, rows: bills.map(toHoldRow) },
-  ];
-  const holdRowCount = allHoldGroups.reduce(
-    (count, group) => count + group.rows.length,
-    0,
-  );
-  const searchKey = search.trim().toLocaleLowerCase();
-  const holdItems = allHoldGroups
-    .map((group) => ({
-      ...group,
-      rows: group.rows.filter((row) =>
-        row.name.toLocaleLowerCase().includes(searchKey),
-      ),
-    }))
-    .filter((group) => group.rows.length > 0);
-  const listedIds = new Set(
-    allHoldGroups.flatMap((group) => group.rows.map((row) => row.id)),
-  );
-  const pickedCents = allHoldGroups
-    .flatMap((group) => group.rows)
-    .filter((row) => picked.has(row.id))
-    .reduce((sum, row) => sum + row.cents, 0);
-  const pickedShortCents =
-    account.balanceCents === null ? 0 : pickedCents - account.balanceCents;
-  const heldElsewhere = Object.fromEntries(
-    openAccounts
-      .filter((other) => other.id !== account.id)
-      .flatMap((other) => other.holds.map((id) => [id, other.name] as const)),
-  );
-
-  const saveHolds = () =>
+  const saveHolds = (ids: string[]) =>
     void run(
       async (uid) => {
         const written = await setAccountHolds(
           uid,
           await getRunwayEncryption(uid),
           account.id,
-          [...picked].filter((id) => listedIds.has(id)),
+          ids,
           openAccounts,
           nameOf,
         );
@@ -530,17 +458,7 @@ function AccountSheet({
       ACCOUNT_WORDS.mainSaved(account.name),
     );
 
-  const toggle = (id: string, isOn: boolean) =>
-    setPicked((current) => {
-      const next = new Set(current);
-      if (isOn) next.add(id);
-      else next.delete(id);
-      return next;
-    });
-
-  const openHolds = (from: 'menu' | 'contents' | 'gap') => {
-    setPicked(new Set(account.holds));
-    setSearch('');
+  const openHolds = (from: typeof holdsFrom) => {
     setHoldsFrom(from);
     goTo('holds');
   };
@@ -560,54 +478,10 @@ function AccountSheet({
     />
   );
 
-  const viewTitle = (title: string, back: typeof view = 'menu') => (
-    <BackHeading onBack={() => goTo(back)} title={title} />
-  );
-
   const errorNotice = error && (
     <InlineNotice tone='warning'>{error}</InlineNotice>
   );
 
-  const share = isBacked
-    ? (shares.accounts.find((entry) => entry.accountId === account.id) ?? null)
-    : null;
-  const holdLines = (holdings?.items ?? []).filter(
-    (line) => nameOf(line.id) !== '',
-  );
-  const breakdown = getAccountBreakdown({
-    account,
-    held: holdLines,
-    isMain,
-    openItems: allHoldGroups.flatMap((group) => group.rows),
-    holderById: getHolderById(openAccounts),
-    freeToSpendCents: balances.freeToSpendCents,
-  });
-  const toNamedRow = (
-    line: { id: string; cents: number },
-    kind: 'held' | 'counted',
-  ): ContentsRow[] =>
-    nameOf(line.id) === ''
-      ? []
-      : [
-          {
-            id: line.id,
-            name: nameOf(line.id),
-            emoji: looks.get(line.id)?.emoji ?? null,
-            cents: line.cents,
-            kind,
-            detail: [
-              ...stoppedEnvelopes,
-              ...stoppedBills,
-              ...stoppedGoals,
-            ].find((row) => row.itemId === line.id)?.fact,
-          },
-        ];
-  const cardOf = (cardId: string) => {
-    const card = allCards.find((entry) => entry.id === cardId);
-    return card === undefined
-      ? undefined
-      : { id: card.id, issuer: card.issuer, linkId: card.linkId };
-  };
   const openWaiting = (door: WaitingDoor) => {
     if (door.kind === 'card')
       setOpenCard({ cardId: door.cardId, view: 'moves' });
@@ -627,305 +501,20 @@ function AccountSheet({
       afterBackLayersClose(() => void openView('accountMoves'));
     }
   };
-  const toWaitingRows = (
-    list: readonly WaitingMove[],
-    own: AccountShare,
-    kind: 'waiting' | 'arriving',
-  ): ContentsRow[] => {
-    const keyOf = (move: WaitingMove) =>
-      move.door.kind === 'card'
-        ? `${move.otherAccountId}-card-${move.door.cardId}`
-        : move.otherAccountId;
-    const keys = [...new Set(list.map(keyOf))];
-    const cardChipOf = (cardId: string, otherName: string) =>
-      keys.filter((key) => key.endsWith(`-card-${cardId}`)).length > 1
-        ? ACCOUNT_WORDS.chipCardFrom(cardNameOf(cardId), otherName)
-        : cardNameOf(cardId);
-    return keys.map((key) => {
-      const moves = list.filter((move) => keyOf(move) === key);
-      const otherId = moves[0].otherAccountId;
-      const names = [
-        ...new Set(
-          moves.flatMap((move) =>
-            move.items.map((item) => item.name).filter((name) => name !== ''),
-          ),
-        ),
-      ];
-      const otherName = accountNameOf(otherId);
-      const cents = moves.reduce((sum, move) => sum + move.cents, 0);
-      const { door } = moves[0];
-      const cardMoney =
-        door.kind === 'card'
-          ? shares.accounts
-              .find((entry) => entry.accountId === otherId)
-              ?.cardMoney.find((entry) => entry.cardId === door.cardId)
-          : undefined;
-      return {
-        id: `${kind}-${key}`,
-        name:
-          kind === 'waiting'
-            ? ACCOUNT_WORDS.waitingTo(otherName)
-            : ACCOUNT_WORDS.comingFrom(otherName),
-        chip:
-          door.kind === 'card'
-            ? cardChipOf(door.cardId, otherName)
-            : kind === 'waiting'
-              ? ACCOUNT_WORDS.chipToMove(otherName)
-              : ACCOUNT_WORDS.chipComing(otherName),
-        emoji: null,
-        cents,
-        kind,
-        card: door.kind === 'card' ? cardOf(door.cardId) : undefined,
-        detail: names.length > 0 ? joinNames(names) : null,
-        route: {
-          fromAccountId: kind === 'waiting' ? own.accountId : otherId,
-          toAccountId: kind === 'waiting' ? otherId : own.accountId,
-          codes: [...new Set(moves.flatMap((move) => move.code ?? []))],
-        },
-        ...(cardMoney?.cents === cents
-          ? { parts: cardMoney.parts }
-          : { items: mergeItems(moves.flatMap((move) => move.items)) }),
-        doors: moves.map((move) => move.door),
-      };
-    });
-  };
-  const getShareRows = (own: AccountShare): ContentsRow[] => {
-    const cardArrivals = own.waitingIn.filter(
-      (move) => move.door.kind === 'card',
-    );
-    const split = splitPassing(
-      own.waitingIn.filter((move) => move.door.kind !== 'card'),
-      own.waitingOut,
-      own.accountId,
-    );
-    const keptCents = new Map(
-      [...own.held, ...own.counted].map((line) => [line.id, line.cents]),
-    );
-    const arrivingByItem = split.arriving
-      .flatMap((move) => move.items)
-      .reduce(
-        (byId, item) =>
-          keptCents.has(item.id)
-            ? byId.set(item.id, (byId.get(item.id) ?? 0) + item.cents)
-            : byId,
-        new Map<string, number>(),
-      );
-    const absorbedCents = [...arrivingByItem.entries()].reduce(
-      (sum, [id, cents]) => sum + Math.min(cents, keptCents.get(id) ?? 0),
-      0,
-    );
-    const passingCents = Math.max(
-      0,
-      split.arriving.reduce((sum, move) => sum + move.cents, 0) - absorbedCents,
-    );
-    const withArriving = (row: ContentsRow): ContentsRow => {
-      const barCents = getArrivedCents(
-        row.cents,
-        arrivingByItem.get(row.id) ?? 0,
-      );
-      const sources = split.arriving.flatMap((move) =>
-        move.items
-          .filter((item) => item.id === row.id)
-          .map((item) => ({
-            fromAccountId: move.otherAccountId,
-            cents: item.cents,
-          })),
-      );
-      const comingIn = sources.reduce<
-        { fromAccountId: string; cents: number }[]
-      >((list, source) => {
-        const room =
-          row.cents - barCents - list.reduce((sum, c) => sum + c.cents, 0);
-        const cents = Math.min(source.cents, room);
-        if (cents <= 0) return list;
-        const same = list.find(
-          (entry) => entry.fromAccountId === source.fromAccountId,
-        );
-        return same === undefined
-          ? [...list, { fromAccountId: source.fromAccountId, cents }]
-          : list.map((entry) =>
-              entry === same ? { ...entry, cents: entry.cents + cents } : entry,
-            );
-      }, []);
-      return { ...row, barCents, comingIn };
-    };
-    const waitingRows = toWaitingRows(split.leaving, own, 'waiting');
-    const waitingBarLeft = Math.max(
-      0,
-      waitingRows.reduce((sum, row) => sum + row.cents, 0) - passingCents,
-    );
-    const waitingWithBar = waitingRows.reduce<ContentsRow[]>((rows, row) => {
-      const left =
-        waitingBarLeft -
-        rows.reduce((sum, done) => sum + (done.barCents ?? 0), 0);
-      return [...rows, { ...row, barCents: Math.min(row.cents, left) }];
-    }, []);
-    const passingRows = split.passing.map((entry): ContentsRow => ({
-      id: `passing-${entry.fromAccountId}-${entry.toAccountId}`,
-      name: ACCOUNT_WORDS.passingThrough,
-      chip: ACCOUNT_WORDS.chipPassing(accountNameOf(entry.toAccountId)),
-      emoji: null,
-      cents: entry.cents,
-      kind: 'passing',
-      detail: ACCOUNT_WORDS.passingOnTo(accountNameOf(entry.toAccountId)),
-      route: {
-        fromAccountId: entry.fromAccountId,
-        toAccountId: entry.toAccountId,
-        codes: entry.codes,
-      },
-      barCents: 0,
-      items: entry.items,
-      doors: entry.doors,
-    }));
-    const cardCodeOf = (cardId: string) =>
-      cardMoveRows.find(
-        (row) => row.cardId === cardId && row.fromAccountId === own.accountId,
-      )?.code ?? null;
-    const rows: ContentsRow[] = [
-      ...own.held.flatMap((line) => toNamedRow(line, 'held').map(withArriving)),
-      ...own.counted.flatMap((line) =>
-        toNamedRow(line, 'counted').map(withArriving),
-      ),
-      ...own.cardMoney.map((entry): ContentsRow => {
-        const names = entry.itemIds.map(nameOf).filter((name) => name !== '');
-        const movesTo = shares.cardNeeds
-          .find((need) => need.cardId === entry.cardId)
-          ?.transfers.find(
-            (transfer) => transfer.fromAccountId === own.accountId,
-          )?.toAccountId;
-        const what =
-          names.length > 0 ? joinNames(names) : ACCOUNT_WORDS.cardMoneyOther;
-        return {
-          id: `card-${entry.cardId}`,
-          name: ACCOUNT_WORDS.cardMoney(cardNameOf(entry.cardId)),
-          emoji: null,
-          cents: entry.cents,
-          kind: 'card',
-          card: cardOf(entry.cardId),
-          parts: entry.parts,
-          code: movesTo === undefined ? null : cardCodeOf(entry.cardId),
-          detail:
-            movesTo === undefined
-              ? what
-              : `${ACCOUNT_WORDS.waitingMovesTo(accountNameOf(movesTo))} · ${what}`,
-        };
-      }),
-      ...waitingWithBar,
-      ...(own.pendingCents > 0
-        ? [
-            {
-              id: 'pending-charges',
-              name: ACCOUNT_WORDS.pendingCharges,
-              emoji: null,
-              cents: own.pendingCents,
-              kind: 'pending' as const,
-            },
-          ]
-        : []),
-      ...own.startedOut.map((entry) => ({
-        id: `started-${entry.cardId}`,
-        name: ACCOUNT_WORDS.startedOut(cardNameOf(entry.cardId)),
-        emoji: null,
-        cents: entry.cents,
-        kind: 'started' as const,
-        card: cardOf(entry.cardId),
-        detail: ACCOUNT_WORDS.startedOutSub,
-      })),
-      ...(own.freeCents !== null && (own.freeCents >= 0 || isUnscaled)
-        ? [
-            {
-              id: 'free-to-spend',
-              name: ACCOUNT_WORDS.freeToSpendLine,
-              emoji: null,
-              cents: Math.max(0, own.freeCents),
-              kind: 'free' as const,
-            },
-          ]
-        : []),
-      ...passingRows,
-      ...[
-        ...toWaitingRows(split.arriving, own, 'arriving'),
-        ...toWaitingRows(cardArrivals, own, 'arriving'),
-      ].map((row) => ({ ...row, barCents: 0 })),
-    ];
-    // Transfers through several accounts can leave a little no row covers; it is said, so the list always adds up.
-    const restCents =
-      own.freeCents === null || own.balanceCents === null
-        ? 0
-        : rows
-            .filter((row) => row.kind !== 'free' && !isOffBar(row))
-            .reduce(
-              (left, row) => left - getBarCents(row),
-              own.balanceCents - own.freeCents,
-            );
-    return restCents === 0
-      ? rows
-      : [
-          ...rows,
-          {
-            id: 'rest',
-            name: ACCOUNT_WORDS.sumOther,
-            chip: ACCOUNT_WORDS.sumOther,
-            detail: ACCOUNT_WORDS.whyRest,
-            emoji: null,
-            cents: restCents,
-            kind: 'unexplained',
-          },
-        ];
-  };
-  const notExplained = breakdown.notExplainedCents;
-  const contentsRows: ContentsRow[] = [
-    ...holdLines.map((line) => ({ ...line, kind: 'held' as const })),
-    ...breakdown.counted.map((line) => ({ ...line, kind: 'counted' as const })),
-  ]
-    .filter((line) => nameOf(line.id) !== '')
-    .map((line) => ({
-      id: line.id,
-      name: nameOf(line.id),
-      emoji: looks.get(line.id)?.emoji ?? null,
-      cents: line.cents,
-      kind: line.kind,
-    }));
-  const freeRow: ContentsRow[] =
-    breakdown.freeToSpendCents === null
-      ? []
-      : [
-          {
-            id: 'free-to-spend',
-            name: ACCOUNT_WORDS.freeToSpendLine,
-            emoji: null,
-            cents: breakdown.freeToSpendCents,
-            kind: 'free',
-          },
-        ];
-  const notExplainedRow: ContentsRow[] =
-    notExplained !== null && (isUnscaled || notExplained > 0)
-      ? [
-          {
-            id: 'not-explained',
-            name: ACCOUNT_WORDS.notExplained,
-            emoji: null,
-            cents: notExplained,
-            kind: 'unexplained',
-          },
-        ]
-      : [];
-  const allContentsRows =
-    share !== null
-      ? getShareRows(share)
-      : [...contentsRows, ...freeRow, ...notExplainedRow];
-  const sumOf = (kind: ContentsRow['kind']) =>
-    allContentsRows
-      .filter((row) => row.kind === kind)
-      .reduce((total, row) => total + row.cents, 0);
-  const frontLine =
-    sumOf('passing') > 0
-      ? ACCOUNT_WORDS.frontPassing(formatCents(sumOf('passing')))
-      : sumOf('waiting') > 0
-        ? ACCOUNT_WORDS.frontToMove(formatCents(sumOf('waiting')))
-        : sumOf('arriving') > 0
-          ? ACCOUNT_WORDS.frontComing(formatCents(sumOf('arriving')))
-          : null;
+  const {
+    rows: allContentsRows,
+    share,
+    unplaced,
+    holdGroups,
+    goals,
+    events,
+    envelopes,
+    bills,
+    looks,
+    stoppedEnvelopes,
+    stoppedBills,
+    stoppedGoals,
+  } = useAccountContents(account, today);
   const gapCents = gaps[account.id] ?? 0;
   const isGapAccepted = useIsBalanceAccepted(
     user?.uid ?? null,
@@ -968,17 +557,17 @@ function AccountSheet({
       </Button>
     ));
 
-  const unplacedNames = shares.unplaced.itemIds
+  const unplacedNames = unplaced.itemIds
     .map(nameOf)
     .filter((name) => name !== '');
   const unplacedNotice = share !== null &&
     mainAccountId === null &&
-    shares.unplaced.cents > 0 && (
+    unplaced.cents > 0 && (
       <div className='space-y-2'>
         <InlineNotice tone='info'>
           <MaskedText>
             {ACCOUNT_WORDS.unplaced(
-              formatCents(shares.unplaced.cents),
+              formatCents(unplaced.cents),
               unplacedNames.length > 0
                 ? joinNames(unplacedNames)
                 : ACCOUNT_WORDS.cardMoneyOther.toLowerCase(),
@@ -1014,6 +603,171 @@ function AccountSheet({
     });
   };
 
+  const history = useAccountMoveEntries(account.id);
+  const onWayCents = history.todos
+    .filter(
+      (todo) => todo.route.toAccountId === account.id && todo.reached === null,
+    )
+    .reduce((sum, todo) => sum + todo.cents, 0);
+  const hasGapWarning = gapCents > 0 && !isGapAccepted;
+  const isBelowZero = (account.balanceCents ?? 0) < 0;
+  const need = getMoveInNeed({
+    level,
+    balanceCents: account.balanceCents ?? 0,
+    gapCents: hasGapWarning ? gapCents : 0,
+    nettedCents: isBacked
+      ? (share?.waitingIn ?? [])
+          .filter((move) => move.door.kind === 'todo')
+          .reduce((sum, move) => sum + move.cents, 0)
+      : 0,
+    onWayCents,
+  });
+  const shortCents = isHidden ? null : need.shortCents;
+  // Why the card asks for less than the band above it names.
+  const countedOnWayCents = isBelowZero
+    ? onWayCents
+    : Math.max(0, gapCents - (shortCents ?? gapCents));
+  // A short account with nothing free has nothing to give, so its move starts as money coming in.
+  const openMoveMoney = () => {
+    const isShort = hasGapWarning || need.shortCents !== null;
+    setMoveWay(isShort && (share?.freeCents ?? 0) <= 0 ? 'in' : 'out');
+  };
+  const getHeadWarning = () => {
+    if (isHidden) return null;
+    if (need.isCovered && onWayCents > 0) {
+      return (isBelowZero ? ACCOUNT_WORDS.belowZeroOnWay : ACCOUNT_WORDS.onWay)(
+        formatCents(onWayCents),
+      );
+    }
+    if (isBelowZero) return ACCOUNT_WORDS.belowZeroBand;
+    return hasGapWarning
+      ? ACCOUNT_WORDS.morePlannedThanBalance(formatCents(gapCents))
+      : null;
+  };
+  const headWarning = getHeadWarning();
+  const getBalanceFigure = () => {
+    if (account.balanceCents === null) return ACCOUNT_WORDS.noBalance;
+    return isBelowZero && !isHidden ? (
+      <span className='text-destructive'>
+        <SensitiveValue>{formatSigned(account.balanceCents)}</SensitiveValue>
+      </span>
+    ) : (
+      formatCents(account.balanceCents)
+    );
+  };
+  const waitingRows = allContentsRows.filter((row) => row.kind === 'waiting');
+  const passingRows = allContentsRows.filter((row) => row.kind === 'passing');
+  const payHops =
+    level === 'link'
+      ? (movesIn?.moves ?? []).filter((hop) => hop.fromAccountId === account.id)
+      : [];
+  const otherMoves = isBacked
+    ? (share?.waitingOut ?? []).filter((move) => move.door.kind !== 'payday')
+    : [];
+  const otherCents = otherMoves.reduce((sum, move) => sum + move.cents, 0);
+  const moving = [...waitingRows, ...passingRows];
+  const sumOf = (list: readonly { cents: number }[]) =>
+    list.reduce((sum, entry) => sum + entry.cents, 0);
+  // A card's money moves from here too, for the cards Home asks about.
+  const cardHops = getCardHops(
+    payHops,
+    isBacked ? cardMoveRows : [],
+    account.id,
+    waitingCardIds,
+  );
+  const cardHopCents = sumOf(cardHops);
+  const movingCents =
+    getToMoveCents(payHops, otherMoves, moving) + cardHopCents;
+  const [biggest] = [...moving].sort((a, b) => b.cents - a.cents);
+  const getMovingDetail = () => {
+    if (payHops.length > 0) {
+      const toNames = ACCOUNT_WORDS.actNames([
+        ...new Set(
+          [
+            ...payHops.map((hop) => hop.toAccountId),
+            ...otherMoves.map((move) => move.otherAccountId),
+            ...cardHops.map((hop) => hop.toAccountId),
+          ].map(accountNameOf),
+        ),
+      ]);
+      const names =
+        payHops.length === 1 && otherCents === 0
+          ? ACCOUNT_WORDS.actNames([
+              ...new Set([
+                ...payHops[0].parts.map((part) => part.name),
+                ...cardHops.map((hop) => cardNameOf(hop.cardId)),
+              ]),
+            ])
+          : '';
+      return [names, ACCOUNT_WORDS.actTo(toNames)].filter(Boolean).join(', ');
+    }
+    if (cardHops.length > 0) {
+      const names = ACCOUNT_WORDS.actNames([
+        ...moving.map((row) => row.chip ?? row.name),
+        ...new Set(cardHops.map((hop) => cardNameOf(hop.cardId))),
+      ]);
+      const toIds = [...new Set(cardHops.map((hop) => hop.toAccountId))];
+      return moving.length === 0 && toIds.length === 1
+        ? `${names}, ${ACCOUNT_WORDS.actTo(accountNameOf(toIds[0]))}`
+        : names;
+    }
+    return moving.length === 1 && biggest.route && waitingRows.length > 0
+      ? [
+          biggest.items
+            ? ACCOUNT_WORDS.actNames([
+                ...new Set(
+                  biggest.items.map((item) => item.name).filter(Boolean),
+                ),
+              ])
+            : biggest.detail,
+          ACCOUNT_WORDS.actTo(accountNameOf(biggest.route.toAccountId)),
+        ]
+          .filter(Boolean)
+          .join(', ')
+      : ACCOUNT_WORDS.actNames(moving.map((row) => row.chip ?? row.name));
+  };
+  const getOpenMoving = () => {
+    if (movingCents === 0) return null;
+    if (payHops.length > 0 && otherCents + cardHopCents === 0) {
+      const door = { kind: 'payday' as const, dayKey: movesIn?.dayKey ?? '' };
+      return () => openWaiting(door);
+    }
+    if (payHops.length > 0 || moving.length + cardHops.length > 1)
+      return () => openContents();
+    if (cardHops.length === 1)
+      return () => openWaiting({ kind: 'card', cardId: cardHops[0].cardId });
+    const doors = biggest.doors ?? [];
+    return doors.length === 1
+      ? () => openWaiting(doors[0])
+      : () => {
+          openContents([biggest.id]);
+          setIsRowFromMenu(true);
+        };
+  };
+  const openMoving = getOpenMoving();
+  const isPassingOnly =
+    waitingRows.length === 0 && sumOf(passingRows) === movingCents;
+  const toMove = openMoving
+    ? {
+        title: (isPassingOnly
+          ? ACCOUNT_WORDS.frontPassing
+          : ACCOUNT_WORDS.frontToMove)(formatCents(movingCents)),
+        detail: getMovingDetail(),
+        open: openMoving,
+      }
+    : null;
+  const hasHistory =
+    history.pairs.length + history.waiting.length + history.todos.length > 0;
+  const link = useAppSelector(
+    (state) =>
+      state.runway.links.find((entry) => entry.id === account.linkId) ?? null,
+  );
+  const isRevoked = link?.status === 'revoked';
+  const canLink = useCanLinkBank();
+  const { isRefreshing, refresh } = useRefreshLink(account.linkId);
+  const canRefresh =
+    canLink && link?.status === 'active' && !sharing.isNotShared;
+
   const getItemOpener = (itemId: string) => {
     const idsOf = (list: readonly { item: { id: string } }[]) =>
       list.map(({ item }) => item.id);
@@ -1030,7 +784,10 @@ function AccountSheet({
     if (section === undefined) return null;
     return () => {
       onClose();
-      afterBackLayersClose(() => void showOnPlan(section[0], { itemId }));
+      const show = () => void showOnPlan(section[0], { itemId });
+      afterBackLayersClose(show, {
+        keepsPage: new URLSearchParams(window.location.search).has('more'),
+      });
     };
   };
   const getRowOpener = (row: ContentsRow): (() => void) | null => {
@@ -1140,83 +897,29 @@ function AccountSheet({
     }
     if (view === 'gap' && gapCents > 0) {
       return (
-        <div className='space-y-4'>
-          {viewTitle(ACCOUNT_WORDS.gapTitle)}
-          <WorkedSum
-            rows={allContentsRows}
-            balanceCents={account.balanceCents}
-            resultLabel={ACCOUNT_WORDS.gapResult}
-            resultCents={-gapCents}
-            getOpener={getRowOpener}
-            isShort
-          />
-          <div className='space-y-1.5'>
-            <h3 className='text-muted-foreground text-xs font-medium'>
-              {ACCOUNT_WORDS.gapFixes}
-            </h3>
-            <ActionGroup>
-              {gapMoveDay !== null && (
-                <ActionRow
-                  isGrouped
-                  hasChevron
-                  icon={<ArrowLeftRight />}
-                  label={ACCOUNT_WORDS.gapMoves}
-                  subtitle={ACCOUNT_WORDS.gapMovesSub}
-                  onClick={() => {
-                    if (onLeaveForDay) {
-                      onLeaveForDay(gapMoveDay, 'gap');
-                      return;
-                    }
-                    onClose();
-                    openDay(gapMoveDay);
-                  }}
-                />
-              )}
-              {!isBankBalance && (
-                <ActionRow
-                  isGrouped
-                  hasChevron
-                  icon={<Wallet />}
-                  label={ACCOUNT_WORDS.updateBalance}
-                  subtitle={
-                    account.balanceOn === null
-                      ? ACCOUNT_WORDS.gapBalanceNone
-                      : ACCOUNT_WORDS.gapBalanceFrom(
-                          formatDateOrdinalUTC(account.balanceOn),
-                        )
+        <AccountGapView
+          account={account}
+          rows={allContentsRows}
+          gapCents={gapCents}
+          getOpener={getRowOpener}
+          onBack={() => goTo('menu')}
+          onFinishMoves={
+            gapMoveDay === null
+              ? null
+              : () => {
+                  if (onLeaveForDay) {
+                    onLeaveForDay(gapMoveDay, 'gap');
+                    return;
                   }
-                  onClick={() => openBalance('gap')}
-                />
-              )}
-              <ActionRow
-                isGrouped
-                hasChevron
-                icon={<ListChecks />}
-                label={ACCOUNT_WORDS.chooseHolds}
-                subtitle={ACCOUNT_WORDS.gapHoldsSub}
-                onClick={() => openHolds('gap')}
-              />
-              {openAccounts.length >= 2 && (
-                <ActionRow
-                  isGrouped
-                  hasChevron
-                  icon={<ArrowLeftRight />}
-                  label={MOVE_MONEY_WORDS.title}
-                  subtitle={ACCOUNT_WORDS.gapMoveSub}
-                  onClick={() => setIsMovingMoney(true)}
-                />
-              )}
-            </ActionGroup>
-          </div>
-          <ModalFooterActions
-            note={ACCOUNT_WORDS.gapUseNote}
-            rightActions={
-              <Button type='button' onClick={acceptBalance}>
-                {ACCOUNT_WORDS.gapUse}
-              </Button>
-            }
-          />
-        </div>
+                  onClose();
+                  openDay(gapMoveDay);
+                }
+          }
+          onUpdateBalance={isBankBalance ? null : () => openBalance('gap')}
+          onChooseHolds={() => openHolds('gap')}
+          onMoveMoney={openAccounts.length >= 2 ? () => openMoveMoney() : null}
+          onAccept={acceptBalance}
+        />
       );
     }
     if (view === 'contents') {
@@ -1233,11 +936,16 @@ function AccountSheet({
           renderBreakdown={renderBreakdown}
           openedIds={openedRowIds}
           onOpenRow={(rowId) => setContentsRowIds([...openedRowIds, rowId])}
-          onCloseRow={() =>
+          onCloseRow={() => {
+            if (isRowFromMenu && openedRowIds.length === 1) {
+              openContents();
+              goTo('menu');
+              return;
+            }
             closeRow(openedRowIds.at(-1), () =>
               setContentsRowIds(openedRowIds.slice(0, -1)),
-            )
-          }
+            );
+          }}
           getItemOpener={getItemOpener}
           onBack={() => goTo('menu')}
           onChooseHolds={() => openHolds('contents')}
@@ -1246,135 +954,145 @@ function AccountSheet({
     }
     if (view === 'holds') {
       return (
+        <AccountHoldsView
+          account={account}
+          groups={holdGroups}
+          openAccounts={openAccounts}
+          isBusy={isBusy}
+          error={errorNotice}
+          onBack={() => goTo(holdsFrom)}
+          onSave={saveHolds}
+        />
+      );
+    }
+    if (view === 'history') {
+      return (
         <div className='space-y-4'>
-          {viewTitle(ACCOUNT_WORDS.chooseHoldsTitle, holdsFrom)}
-          {holdRowCount > 0 && (
-            <p className='flex items-center gap-1.5 text-sm' aria-live='polite'>
-              {!isHidden && pickedShortCents > 0 ? (
-                <span className='flex items-center gap-1.5 text-(--runway-warning-ink)'>
-                  <TriangleAlert
-                    className='h-3.5 w-3.5 shrink-0'
-                    aria-hidden='true'
-                  />
-                  {ACCOUNT_WORDS.shortOfWhatItHolds(
-                    formatCents(pickedShortCents),
-                  )}
-                </span>
-              ) : (
-                <span className='text-muted-foreground'>
-                  {ACCOUNT_WORDS.chooseHoldsTotal}{' '}
-                  <SensitiveValue>{formatCents(pickedCents)}</SensitiveValue>
-                  {account.balanceCents !== null && (
-                    <>
-                      {' '}
-                      {ACCOUNT_WORDS.chooseHoldsOfBalance}{' '}
-                      <SensitiveValue>
-                        {formatCents(account.balanceCents)}
-                      </SensitiveValue>
-                    </>
-                  )}
-                </span>
-              )}
-            </p>
-          )}
-          {holdRowCount >= RUNWAY_SEARCH_THRESHOLD && (
-            <SearchInput
-              value={search}
-              onChange={setSearch}
-              placeholder={ACCOUNT_WORDS.chooseHoldsSearch}
+          <BackHeading
+            onBack={() => goTo('menu')}
+            title={ACCOUNT_WORDS.history}
+          />
+          <AccountMoveList accountId={account.id} />
+        </div>
+      );
+    }
+    const isMainOffered =
+      mainAccountId === null && !hasGapWarning && toMove === null;
+    if (view === 'more') {
+      return (
+        <div className='space-y-4'>
+          <BackHeading onBack={() => goTo('menu')} title={ACCOUNT_WORDS.more} />
+          <ActionGroup>
+            {(account.linkId === null || isRevoked) && (
+              <LinkToBankRow
+                linkId={account.linkId}
+                isNotShared={sharing.isNotShared}
+                onOpen={() => setIsLinking(true)}
+              />
+            )}
+            <ActionRow
+              isGrouped
+              hasChevron
+              icon={<Pencil />}
+              label={ACCOUNT_WORDS.change}
+              subtitle={ACCOUNT_WORDS.changeSub}
+              onClick={onChange}
             />
-          )}
-          {holdRowCount === 0 ? (
-            <p className='text-muted-foreground text-sm'>
-              {ACCOUNT_WORDS.holdsNothingToPick}
-            </p>
-          ) : holdItems.length === 0 ? (
-            <p className='text-muted-foreground text-sm'>
-              {ACCOUNT_WORDS.chooseHoldsNoMatch}
-            </p>
-          ) : (
-            <div className='max-h-[max(14rem,calc(92dvh-20rem))] space-y-3 overflow-y-auto [@media(max-height:499px)]:max-h-none'>
-              {holdItems.map((group) => (
-                <div key={group.heading} className='space-y-2'>
-                  <SectionDivider label={group.heading} />
-                  <ul className='border-border divide-border bg-card divide-y rounded-2xl border'>
-                    {group.rows.map((row) => (
-                      <li key={row.id}>
-                        <label className='flex min-h-14 items-center gap-3 px-3 py-2'>
-                          <AppCheckbox
-                            checked={picked.has(row.id)}
-                            onCheckedChange={(next) =>
-                              toggle(row.id, Boolean(next))
-                            }
-                          />
-                          <ItemBadge
-                            name={row.name}
-                            emoji={row.emoji}
-                            itemId={row.id}
-                          />
-                          <span className='block min-w-0 flex-1 text-sm'>
-                            <span className='line-clamp-2 font-medium break-words'>
-                              {row.name}
-                            </span>
-                            {heldElsewhere[row.id] && !picked.has(row.id) && (
-                              <span className='text-muted-foreground line-clamp-2 break-words'>
-                                {ACCOUNT_WORDS.chooseHoldsHeldElsewhere(
-                                  heldElsewhere[row.id],
-                                )}
-                              </span>
-                            )}
-                          </span>
-                          <span className='shrink-0 text-sm whitespace-nowrap tabular-nums'>
-                            <SensitiveValue>
-                              {formatCents(row.cents)}
-                            </SensitiveValue>
-                          </span>
-                        </label>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              ))}
-            </div>
-          )}
+            <ActionRow
+              isGrouped
+              hasChevron
+              icon={<ListChecks />}
+              label={ACCOUNT_WORDS.chooseHolds}
+              subtitle={ACCOUNT_WORDS.chooseHoldsSub}
+              onClick={() => openHolds('more')}
+            />
+            {openAccounts.length >= 2 && (
+              <ActionRow
+                isGrouped
+                hasChevron
+                icon={<Signpost />}
+                label={MOVE_TODO_WORDS.paydayRoute}
+                subtitle={routeSummary}
+                onClick={openRoutes}
+              />
+            )}
+            {moveRows.length > 0 && (
+              <ActionRow
+                isGrouped
+                hasChevron
+                icon={<Route />}
+                label={MEMORY_WORDS.movesRow}
+                subtitle={MEMORY_WORDS.movesRowSub}
+                onClick={() => setIsShowingMoves(true)}
+              />
+            )}
+            {!isMainOffered && mainRow}
+            <ActionRow
+              isGrouped
+              icon={<Archive />}
+              label={ACCOUNT_WORDS.archive}
+              isDisabled={isBusy}
+              onClick={() => void handleArchive()}
+            />
+          </ActionGroup>
           {errorNotice}
-          <ModalFooterActions
-            cancelAction={
-              <Button
-                type='button'
-                variant='secondary'
-                onClick={() => goTo('menu')}
-                disabled={isBusy}
-              >
-                Cancel
-              </Button>
-            }
-            rightActions={
-              <Button
-                type='button'
-                loading={isBusy}
-                disabled={isBusy}
-                onClick={saveHolds}
-              >
-                {ACCOUNT_WORDS.holdsSave}
-              </Button>
-            }
+          <BankDataDebug
+            targetId={account.id}
+            name={account.name}
+            linkId={account.linkId}
           />
         </div>
       );
     }
+    const tiles = [
+      openAccounts.length >= 2 && {
+        key: 'move',
+        icon: <ArrowLeftRight />,
+        label: MOVE_MONEY_WORDS.tile,
+        onClick: () => openMoveMoney(),
+      },
+      hasHistory && {
+        key: 'history',
+        icon: <History />,
+        label: ACCOUNT_WORDS.history,
+        onClick: () => goTo('history'),
+      },
+      // The bank line under the tiles refreshes too, so it gives way to Update on a typed balance.
+      canRefresh &&
+        (isBankBalance || bankLine === null) && {
+          key: 'refresh',
+          icon: <RefreshCw />,
+          label: isRefreshing ? LINK_WORDS.refreshing : ACCOUNT_WORDS.refresh,
+          onClick: () => void refresh(),
+        },
+      !isBankBalance && {
+        key: 'balance',
+        icon: <Wallet />,
+        label: ACCOUNT_WORDS.update,
+        onClick: () => openBalance('menu'),
+      },
+    ].filter((tile) => tile !== false);
+    const hasContents =
+      account.holds.length > 0 ||
+      allContentsRows.some((row) =>
+        ['waiting', 'passing', 'arriving'].includes(row.kind),
+      );
     return (
       <div className='space-y-4 [@media(max-height:599px)]:space-y-2.5'>
         <SheetHead
           label={ACCOUNT_WORDS.balanceLabel}
-          figure={
-            account.balanceCents === null
-              ? ACCOUNT_WORDS.noBalance
-              : formatCents(account.balanceCents)
-          }
+          figure={getBalanceFigure()}
           fact={facts.length === 0 ? null : facts.join(' · ')}
-          isFactFresh={isBankBalance && (bankUpdated?.isFresh ?? false)}
+          warning={headWarning}
         />
+        {link?.status === 'needsAttention' && (
+          <ActionGroup>
+            <LinkToBankRow
+              linkId={account.linkId}
+              onOpen={() => setIsLinking(true)}
+            />
+          </ActionGroup>
+        )}
         {account.linkId !== null && sharing.isNotShared && (
           <NotSharedNotice
             kind='account'
@@ -1386,18 +1104,6 @@ function AccountSheet({
             onClosed={() => void handleArchive()}
           />
         )}
-        {isBankBalance &&
-          !sharing.isNotShared &&
-          bank?.hasInstantBalance === true && (
-            <HelpTip
-              title={ACCOUNT_WORDS.autoCheckTitle}
-              badgeLabel={ACCOUNT_WORDS.autoCheckChip}
-            >
-              <p>
-                {ACCOUNT_WORDS.autoCheck(bankName ?? LINK_WORDS.fallbackBank)}
-              </p>
-            </HelpTip>
-          )}
         {interest !== null && interestLine !== null && (
           <HelpTip
             title={ACCOUNT_WORDS.interestTitle(account.name)}
@@ -1420,143 +1126,122 @@ function AccountSheet({
             </p>
           </HelpTip>
         )}
-        {account.holds.length === 0 &&
-        (share?.waitingOut.length ?? 0) + (share?.waitingIn.length ?? 0) ===
-          0 ? (
-          <div className='border-border bg-muted/50 overflow-hidden rounded-2xl border'>
-            <Button
-              type='button'
-              variant='tertiary'
-              className='text-foreground! h-auto min-h-11 w-full justify-start gap-3 rounded-none py-2 text-left'
-              onClick={() => openHolds('menu')}
-            >
-              <span className='grid w-5 shrink-0 place-items-center [&_svg]:size-4'>
-                <ListChecks aria-hidden='true' />
-              </span>
-              <span className='min-w-0 flex-1 text-left'>
-                <span className='block text-[15px] leading-5'>
-                  {ACCOUNT_WORDS.chooseHolds}
-                </span>
-                <span className='text-muted-foreground block text-[13px] leading-4'>
-                  {ACCOUNT_WORDS.chooseHoldsSub}
-                </span>
-              </span>
-              <ChevronRight
-                className='text-muted-foreground size-4 shrink-0'
-                aria-hidden='true'
-              />
-            </Button>
-          </div>
-        ) : (
-          <div className='border-border bg-muted/50 overflow-hidden rounded-2xl border'>
-            <Button
-              type='button'
-              variant='tertiary'
-              className='text-foreground! h-auto min-h-11 w-full justify-start gap-3 rounded-none py-2 text-left'
-              onClick={() => goTo('contents')}
-            >
-              <span className='grid w-5 shrink-0 place-items-center [&_svg]:size-4'>
-                <Layers aria-hidden='true' />
-              </span>
-              <span className='min-w-0 flex-1 space-y-1.5 text-left'>
-                <span className='block text-[15px] leading-5'>
-                  {ACCOUNT_WORDS.holdsTitle}
-                </span>
-                {frontLine !== null && (
-                  <span className='text-muted-foreground block text-[13px] leading-4'>
-                    {mask(frontLine)}
-                  </span>
-                )}
-                {!isUnscaled && (
-                  <SegmentedBar
-                    isCompact
-                    parts={getContentsParts(allContentsRows, false).map(
-                      (entry) => entry.part,
-                    )}
-                    ariaLabel={ACCOUNT_WORDS.contentsBar}
-                  />
-                )}
-              </span>
-              <ChevronRight
-                className='text-muted-foreground size-4 shrink-0'
-                aria-hidden='true'
-              />
-            </Button>
-          </div>
-        )}
-        {plannedWarning}
-        {errorNotice}
-        {openAccounts.length >= 2 && (
-          <ActionTiles
-            tiles={[
-              {
-                key: 'move',
-                icon: <ArrowLeftRight />,
-                label: MOVE_MONEY_WORDS.tile,
-                onClick: () => setIsMovingMoney(true),
-              },
-            ]}
+        {hasGapWarning && isHidden && plannedWarning}
+        {shortCents !== null && openAccounts.length >= 2 && (
+          <AccountActCard
+            title={ACCOUNT_WORDS.moveIn(formatCents(shortCents))}
+            detail={
+              countedOnWayCents > 0
+                ? ACCOUNT_WORDS.moveInSubOnWay(formatCents(countedOnWayCents))
+                : ACCOUNT_WORDS.moveInSub
+            }
+            action={ACCOUNT_WORDS.move}
+            onAct={() => setMoveWay('in')}
           />
         )}
-        <ActionGroup>
-          {mainAccountId === null && mainRow}
-          {!isBankBalance && (
+        {hasGapWarning && !isHidden && (
+          <ActionGroup>
             <ActionRow
               isGrouped
               hasChevron
-              icon={<Wallet />}
-              label={ACCOUNT_WORDS.updateBalance}
-              subtitle={ACCOUNT_WORDS.updateBalanceSub}
-              onClick={() => openBalance('menu')}
+              icon={<CircleHelp />}
+              label={ACCOUNT_WORDS.seeWhyShort}
+              onClick={() => goTo('gap')}
+            />
+          </ActionGroup>
+        )}
+        {(!hasGapWarning || (!isHidden && need.isCovered)) &&
+          shortCents === null &&
+          toMove !== null && (
+            <AccountActCard
+              title={toMove.title}
+              detail={toMove.detail}
+              action={ACCOUNT_WORDS.moveIt}
+              onAct={toMove.open}
             />
           )}
-          <LinkToBankRow
-            linkId={account.linkId}
-            isNotShared={sharing.isNotShared}
-            onOpen={() => setIsLinking(true)}
-          />
+        {isMainOffered && <ActionGroup>{mainRow}</ActionGroup>}
+        {hasContents ? (
+          <div className='border-border bg-card space-y-2 rounded-2xl border p-3'>
+            <Button
+              type='button'
+              variant='tertiary'
+              className='text-foreground! flex h-auto min-h-10 w-full items-center justify-between gap-2 px-0! py-1 text-left'
+              onClick={() => openContents()}
+            >
+              <span className='min-w-0 flex-1 text-left text-sm font-semibold'>
+                {ACCOUNT_WORDS.holdsTitle}
+              </span>
+              <ChevronRight
+                className='text-muted-foreground size-4 shrink-0'
+                aria-hidden='true'
+              />
+            </Button>
+            <SegmentedBar
+              isHidden={isUnscaled}
+              parts={getContentsParts(allContentsRows, isUnscaled).map(
+                (entry) => entry.part,
+              )}
+              ariaLabel={ACCOUNT_WORDS.contentsBar}
+              onSelect={() => openContents()}
+            />
+          </div>
+        ) : (
+          <ActionGroup>
+            <ActionRow
+              isGrouped
+              hasChevron
+              icon={<ListChecks />}
+              label={ACCOUNT_WORDS.chooseHolds}
+              subtitle={ACCOUNT_WORDS.chooseHoldsSub}
+              onClick={() => openHolds('menu')}
+            />
+          </ActionGroup>
+        )}
+        {errorNotice}
+        <ActionTiles tiles={tiles} />
+        <ActionGroup>
           <ActionRow
             isGrouped
             hasChevron
-            icon={<Pencil />}
-            label={ACCOUNT_WORDS.change}
-            subtitle={ACCOUNT_WORDS.changeSub}
-            onClick={onChange}
-          />
-          {openAccounts.length >= 2 && (
-            <ActionRow
-              isGrouped
-              hasChevron
-              icon={<Signpost />}
-              label={MOVE_TODO_WORDS.paydayRoute}
-              subtitle={routeSummary}
-              onClick={openRoutes}
-            />
-          )}
-          {moveRows.length > 0 && (
-            <ActionRow
-              isGrouped
-              hasChevron
-              icon={<Route />}
-              label={MEMORY_WORDS.movesRow}
-              subtitle={MEMORY_WORDS.movesRowSub}
-              onClick={() => setIsShowingMoves(true)}
-            />
-          )}
-          {mainAccountId !== null && mainRow}
-          <ActionRow
-            isGrouped
-            icon={<Archive />}
-            label={ACCOUNT_WORDS.archive}
-            isDisabled={isBusy}
-            onClick={() => void handleArchive()}
+            icon={<Ellipsis />}
+            label={ACCOUNT_WORDS.more}
+            subtitle={ACCOUNT_WORDS.moreSub}
+            onClick={() => goTo('more')}
           />
         </ActionGroup>
-        <BankDataDebug
-          targetId={account.id}
-          name={account.name}
-          linkId={account.linkId}
-        />
+        {bankLine !== null && (
+          <div className='text-muted-foreground flex min-h-10 flex-wrap items-center justify-center gap-x-2 text-[13px]'>
+            {canRefresh ? (
+              <Button
+                type='button'
+                variant='tertiary'
+                className='text-muted-foreground! h-auto min-h-10 gap-1 px-1! py-1 text-[13px] font-normal'
+                disabled={isRefreshing}
+                onClick={() => void refresh()}
+              >
+                {mask(bankLine)}
+                <ChevronRight className='size-4 shrink-0' aria-hidden='true' />
+              </Button>
+            ) : (
+              <span>{mask(bankLine)}</span>
+            )}
+            {isBankBalance &&
+              !sharing.isNotShared &&
+              bank?.hasInstantBalance === true && (
+                <HelpTip
+                  title={ACCOUNT_WORDS.autoCheckTitle}
+                  badgeLabel={ACCOUNT_WORDS.autoCheckChip}
+                >
+                  <p>
+                    {ACCOUNT_WORDS.autoCheck(
+                      bankName ?? LINK_WORDS.fallbackBank,
+                    )}
+                  </p>
+                </HelpTip>
+              )}
+          </div>
+        )}
       </div>
     );
   };
@@ -1584,10 +1269,12 @@ function AccountSheet({
       ].join('/')}
     >
       {getBody()}
-      {isMovingMoney && (
+      {moveWay !== null && (
         <MoveMoneySheet
-          fromAccountId={account.id}
-          onClose={() => setIsMovingMoney(false)}
+          fromAccountId={moveWay === 'out' ? account.id : null}
+          toAccountId={moveWay === 'in' ? account.id : null}
+          startCents={moveWay === 'in' && !isUnscaled ? shortCents : null}
+          onClose={() => setMoveWay(null)}
         />
       )}
       {isShowingMoves && moveRows.length > 0 && (

@@ -295,7 +295,7 @@ export const canOfferRule = (purchase: OpenPurchase) =>
   !OWN_MOVE_CATEGORIES.has(purchase.category ?? '');
 
 /** A purchase the bank files as a card payment or a move between the person's own accounts, waiting or placed. */
-export const isOwnMoveKind = (purchase: OpenPurchase) =>
+export const isOwnMoveKind = (purchase: Pick<OpenPurchase, 'category'>) =>
   OWN_MOVE_CATEGORIES.has(purchase.category ?? '');
 
 /** A synced purchase the bank calls a card payment or a move between the person's own accounts, still waiting and unpaired: not spending until the person says it is. */

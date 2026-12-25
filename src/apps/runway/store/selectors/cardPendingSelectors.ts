@@ -2,6 +2,10 @@ import { createSelector } from '@reduxjs/toolkit';
 
 import type { RootState } from '@/store';
 import { isTrackingLevel } from '@apps/runway/engine/level';
+import { getListedCards } from '@apps/runway/engine/moveTick';
+import { selectBalances } from '@apps/runway/store/selectors/billCoverSelectors';
+import { selectAllCards } from '@apps/runway/store/selectors/runwaySelectors';
+import { getCardsOwedCents } from '@apps/runway/utils/cardText';
 import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import { selectBankOwedByCard } from '@apps/runway/store/selectors/cardBankSelectors';
 import type { Cents } from '@apps/runway/types';
@@ -61,3 +65,13 @@ export const toPostedByCard = (
       reserveCents - getCardPendingCents(pendingByCard, cardId, reserveCents),
     ]),
   );
+
+/** What waits to be paid across the listed cards, pending charges left out: the one figure every "waiting to be paid" total reads. */
+export const selectCardsToPayCents = createSelector(
+  [selectAllCards, selectBalances, selectPendingByCard],
+  (cards, balances, pendingByCard) =>
+    getCardsOwedCents(
+      getListedCards(cards, balances.reserveByCard),
+      toPostedByCard(balances.reserveByCard, pendingByCard),
+    ),
+);

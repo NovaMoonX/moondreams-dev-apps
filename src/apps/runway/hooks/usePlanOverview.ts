@@ -18,6 +18,7 @@ import {
   isHorizonCountedAt,
   usePriorityDial,
 } from '@apps/runway/hooks/usePriorityDial';
+import { selectCardsToPayCents } from '@apps/runway/store/selectors/cardPendingSelectors';
 import { selectBalances } from '@apps/runway/store/selectors/billCoverSelectors';
 import {
   selectBillsDueBeforePay,
@@ -55,6 +56,7 @@ export function usePlanOverview(today: number, mode: OverviewMode) {
   const { isHidden } = useValuesHidden();
   const totals = usePlanTotals(today, dial);
   const balances = useAppSelector(selectBalances);
+  const cardsToPayCents = useAppSelector(selectCardsToPayCents);
   const bills = useAppSelector((state) => selectBills(state, today));
   const notBegun = useNotBegunIds(today);
   const envelopes = useAppSelector((state) => selectEnvelopes(state, today));
@@ -133,11 +135,8 @@ export function usePlanOverview(today: number, mode: OverviewMode) {
       : [WORDS.nothingShort];
   };
   const getCards = (): FigureSegment[] =>
-    balances.assignedToCardsCents > 0
-      ? [
-          money(balances.assignedToCardsCents),
-          ` ${CARD_WORDS.waiting.toLowerCase()}`,
-        ]
+    cardsToPayCents > 0
+      ? [money(cardsToPayCents), ` ${CARD_WORDS.waiting.toLowerCase()}`]
       : [CARD_WORDS.nothingToPay];
 
   const priorityTotal: MoneyRange = {

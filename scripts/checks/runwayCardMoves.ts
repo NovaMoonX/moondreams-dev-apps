@@ -10,7 +10,6 @@ import { getPayTransfers } from '../../src/apps/runway/engine/payTransfers.ts';
 import { getCardMoveCode } from '../../src/apps/runway/engine/cardMoveCodes.ts';
 import {
   getLandedRecordIds,
-  getOpenMoveCents,
   pruneCardMoves,
 } from '../../src/apps/runway/utils/cardMoveRecords.ts';
 import {
@@ -214,32 +213,6 @@ const record = (cents: number, dueOn = utc(20), id = String(cents)) => ({
   movedOn: utc(14),
   createdAt: 1,
 });
-assert.equal(getOpenMoveCents(42_000, [], key), 42_000, 'nothing recorded');
-assert.equal(
-  getOpenMoveCents(42_000, [record(10_000)], key),
-  32_000,
-  'a partial record leaves the rest open',
-);
-assert.equal(
-  getOpenMoveCents(42_000, [record(10_000), record(20_000)], key),
-  12_000,
-  'two records, a move 6 days out and another 2 days out, add up',
-);
-assert.equal(
-  getOpenMoveCents(42_000, [record(50_000)], key),
-  0,
-  'a record bigger than the need leaves nothing, never below 0',
-);
-assert.equal(
-  getOpenMoveCents(42_000, [record(10_000, utc(21))], key),
-  42_000,
-  "a record for another due day isn't counted",
-);
-assert.equal(
-  getOpenMoveCents(42_000, [{ ...record(10_000), fromAccountId: 'a' }], key),
-  42_000,
-  "a record from another account isn't counted",
-);
 const pruned = pruneCardMoves(
   {
     records: [record(1, utc(1)), record(2, utc(20))],
@@ -301,11 +274,6 @@ assert.deepEqual(
   landedOf([record(10_000, utc(20), 'x'), record(10_000, utc(20), 'y')]),
   ['x'],
   'one bank move lands one record, the oldest first',
-);
-assert.equal(
-  getOpenMoveCents(42_000, [record(10_000)], key, new Set(['10000'])),
-  42_000,
-  'a landed record no longer subtracts',
 );
 console.log('runway card moves: landed records ok');
 

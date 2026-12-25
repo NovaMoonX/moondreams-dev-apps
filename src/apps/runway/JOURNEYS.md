@@ -317,7 +317,7 @@ A change that touches a journey is walked at every level it lists, in every stat
 
 1. The gear sits in every tab's header, below the Moondreams bar with its avatar.
 2. Accounts, what comes first and History lead.
-3. Accounts. Home's All your money also opens this.
+3. Accounts. Home's All your money also opens this; its heading is In your accounts, with a line for what is still pending.
 
 ## `buy` Check before buying
 
@@ -448,9 +448,64 @@ A change that touches a journey is walked at every level it lists, in every stat
 - **Levels:** Link
 - **Built by:** [#1588](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1588)
 
-1. A to-do card on Home says two purchases need a place.
-2. Amazon, with Fun money suggested. Pick once, and always if you like.
-3. The sheet stays open and moves on to Venmo. Pick its envelope.
-4. Place it.
+1. A card on Spend, or Needs a home on Home, says how many purchases wait to be placed. Transfers and deposits to check have their own door.
+2. One purchase at a time. An envelope is picked already only when a rule or your history says so, with the reason under it.
+3. The sheet stays open and moves on to the next one. Skip leaves it waiting.
+4. Turn on Always put Venmo here if it should happen on its own from now on, then place it.
 5. All placed. Done closes the sheet.
-6. The card is gone from Home.
+6. The card is gone.
+
+## `twice` A purchase in twice
+
+- **For:** The owner, who tracks. Typed it, then the bank sent it.
+- **Levels:** Link
+- **Built by:** [#1588](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1588)
+
+1. Spend says one purchase may be in twice.
+2. The sheet asks first: did you already add this? Tap the one you typed to keep it once.
+3. Kept once, with an Undo, and on to the next.
+
+## `rule` Write a rule
+
+- **For:** The owner, who tracks. So the same store places itself.
+- **Levels:** Track, Link
+- **Built by:** [#1588](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1588)
+
+1. Groups, rules and moves opens from Spend.
+2. Rules, listed under the envelope each one sends to.
+3. New rule. Pick a store you buy from.
+4. Pick its envelope and save.
+
+## `move` Move money between accounts
+
+- **For:** The owner, who tracks. From any tab, through Accounts.
+- **Levels:** Plan, Track, Link
+- **Built by:** [#1588](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1588)
+- **By level:** Below Link the move is planned only, with no memo code and nothing to watch at the bank.
+
+1. Accounts, with the total first. Open the one the money leaves.
+2. The balance, what is waiting and what is in it. Move money is the first tile.
+3. How much, then where to, then a last look at what changes.
+
+## `aside` A payment between your accounts
+
+- **For:** The owner, who tracks. Money that moved, not money spent.
+- **Levels:** Link
+- **Built by:** [#1588](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1588)
+
+1. A waiting bank charge opens from Spend.
+2. Under the envelopes, It’s between my accounts.
+3. It went to an account Runway doesn’t see, so it stops counting, with an Undo.
+4. Later, Account moves lists it under Marked as moves. Open it and count it again.
+5. It waits to be placed again, with an Undo.
+
+## `match` Match a transfer's two sides
+
+- **For:** The owner, who tracks. Both sides came from the bank.
+- **Levels:** Link
+- **Built by:** [#1588](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1588)
+
+1. Transfers and deposits to check have their own door on Spend.
+2. A side whose other half may have arrived says so. Open it.
+3. Tap the other side to pair them. Neither counts as spending or income, with an Undo.
+4. Account moves lists the pair, from one account to the other.

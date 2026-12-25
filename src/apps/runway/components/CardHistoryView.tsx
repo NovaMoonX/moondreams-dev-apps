@@ -34,7 +34,10 @@ import {
   selectItemLooks,
   type AccountPairEntry,
 } from '@apps/runway/store/selectors/runwaySelectors';
-import { describeCardTakenBack } from '@apps/runway/utils/cardText';
+import {
+  describeCardEntry,
+  describeCardTakenBack,
+} from '@apps/runway/utils/cardText';
 import { getPurchaseTitle } from '@apps/runway/utils/purchaseText';
 
 const monthFormat = new Intl.DateTimeFormat('en-US', {
@@ -183,24 +186,28 @@ function CardHistoryView({
     const day = formatDateOrdinalUTC(entry.on);
     if (entry.kind === 'purchase') {
       const first = entry.purchase.lines[0]?.envelopeId ?? null;
-      const title = getPurchaseTitle(entry.purchase, nameOf, isHidden);
+      const entryWords = describeCardEntry(entry.purchase, entry.cents, day);
+      const title =
+        entryWords.name ?? getPurchaseTitle(entry.purchase, nameOf, isHidden);
       return (
         <ItemRow
           key={entry.id}
           name={title}
           leading={
-            <PurchaseMark
-              logo={entry.purchase.merchantLogo ?? null}
-              domain={entry.purchase.merchantDomain ?? null}
-              name={title}
-              emoji={first === null ? null : (looks.get(first)?.emoji ?? null)}
-            />
+            entryWords.name !== null && card !== null ? (
+              <BankBadge name={card.issuer} linkId={card.linkId} />
+            ) : (
+              <PurchaseMark
+                logo={entry.purchase.merchantLogo ?? null}
+                domain={entry.purchase.merchantDomain ?? null}
+                name={title}
+                emoji={
+                  first === null ? null : (looks.get(first)?.emoji ?? null)
+                }
+              />
+            )
           }
-          detail={
-            entry.cents < 0
-              ? CARD_WORDS.historyRefunded(day)
-              : CARD_WORDS.historyCharged(day)
-          }
+          detail={entryWords.detail}
           figure={formatCents(Math.abs(entry.cents))}
           figureWord={owes}
           ariaLabel={`${title}. Open`}

@@ -26,7 +26,10 @@ import {
 } from '@apps/runway/constants';
 import { getFreeToSpendFigure } from '@apps/runway/engine/balances';
 import StartingAmountsSheet from '@apps/runway/forms/StartingAmountsSheet';
-import { selectBalances } from '@apps/runway/store/selectors/billCoverSelectors';
+import {
+  selectAllMoneyCents,
+  selectBalances,
+} from '@apps/runway/store/selectors/billCoverSelectors';
 import { retryLastPay } from '@apps/runway/store/runwaySlice';
 import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import {
@@ -64,9 +67,11 @@ interface MoneyCardProps {
   rangeNote: string | null;
   /** The walk ahead, once ready: what decides whether the line may say all is covered. */
   lookahead: Lookahead | null;
+  /** Drawn beside the figure switch, clear of the figure's own tap area. */
+  action?: ReactNode;
 }
 
-function MoneyCard({ today, rangeNote, lookahead }: MoneyCardProps) {
+function MoneyCard({ today, rangeNote, lookahead, action }: MoneyCardProps) {
   const { isAllCovered, isBeforeFirstPay } = useIsAllCovered(today, lookahead);
   const isBankBacked = useAppSelector(selectDrawnBankBacking).isBacked;
   const balances = useAppSelector(selectBalances);
@@ -132,18 +137,24 @@ function MoneyCard({ today, rangeNote, lookahead }: MoneyCardProps) {
       tabIndex={-1}
       className='bg-card border-border space-y-3 rounded-2xl border p-3'
     >
-      <SegmentedControl
-        label={MONEY_CARD_WORDS.figure}
-        options={[
-          { value: 'free', label: MONEY_CARD_WORDS.free },
-          {
-            value: 'other',
-            label: isPlan ? MONEY_CARD_WORDS.thisPay : MONEY_CARD_WORDS.all,
-          },
-        ]}
-        value={isOther ? 'other' : 'free'}
-        onChange={(next) => setIsOther(next === 'other')}
-      />
+      <div className='flex items-center gap-2'>
+        {/* Narrow phones give up the segments' side padding so the action fits without cutting a word. */}
+        <div className='min-w-0 flex-1 max-[389px]:[&_button]:px-0'>
+          <SegmentedControl
+            label={MONEY_CARD_WORDS.figure}
+            options={[
+              { value: 'free', label: MONEY_CARD_WORDS.free },
+              {
+                value: 'other',
+                label: isPlan ? MONEY_CARD_WORDS.thisPay : MONEY_CARD_WORDS.all,
+              },
+            ]}
+            value={isOther ? 'other' : 'free'}
+            onChange={(next) => setIsOther(next === 'other')}
+          />
+        </div>
+        {action}
+      </div>
       <div className='px-1'>
         {!isOther ? (
           getFree()
@@ -229,6 +240,7 @@ function AllMoney({
   onOpen: () => void;
 }) {
   const balances = useAppSelector(selectBalances);
+  const allCents = useAppSelector(selectAllMoneyCents);
   const missing = useAppSelector((state) =>
     selectAccounts(state)
       .filter((account) => account.balanceCents === null)
@@ -241,9 +253,7 @@ function AllMoney({
     <>
       <Figure
         label={MONEY_CARD_WORDS.all}
-        value={
-          isKnown ? formatCents(balances.moneyOnHandCents) : HOME_WORDS.notSet
-        }
+        value={isKnown ? formatCents(allCents) : HOME_WORDS.notSet}
         isSet={isKnown}
         onOpen={onOpen}
       />

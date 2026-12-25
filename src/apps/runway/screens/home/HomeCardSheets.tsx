@@ -14,6 +14,7 @@ import ActionGroup from '@/components/ActionGroup';
 import ActionRow from '@/components/ActionRow';
 import FormSheet from '@/components/FormSheet';
 import ValuesEyeButton from '@/components/ValuesEyeButton';
+import { afterBackLayersClose } from '@/hooks/useBackHistory';
 import { useAuth } from '@/hooks/useAuth';
 import { useNow } from '@/hooks/useNow';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
@@ -62,6 +63,7 @@ import {
 } from '@apps/runway/store/selectors/runwaySelectors';
 import { HOME_CARD_ICONS } from '@apps/runway/screens/home/homeCardIcons';
 import type { HomeCard, HomeCardAction } from '@apps/runway/utils/homeCards';
+import PlaceSheet from '@apps/runway/components/PlaceSheet';
 import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
 
 interface SheetProps {
@@ -374,12 +376,18 @@ function HomeCardSheets({
   const card: OpenedCard | null =
     open?.door === 'cardPay'
       ? { cardId: open.cardId, view: 'pay' }
-      : open?.door === 'cardMoves'
-        ? { cardId: open.cardId, view: 'moves' }
-        : moved;
+      : open?.door === 'card'
+        ? { cardId: open.cardId, view: 'menu' }
+        : open?.door === 'cardMoves'
+          ? { cardId: open.cardId, view: 'moves' }
+          : moved;
   const changeCard = (next: OpenedCard | null) => {
     setMoved(next);
-    if (open?.door === 'cardPay' || open?.door === 'cardMoves') {
+    if (
+      open?.door === 'cardPay' ||
+      open?.door === 'card' ||
+      open?.door === 'cardMoves'
+    ) {
       onChange(null);
     }
   };
@@ -431,6 +439,17 @@ function HomeCardSheets({
         <TrackInviteSheet
           onClose={close}
           onDismiss={() => onDismiss('trackInvite')}
+        />
+      );
+    }
+    if (open.door === 'place') {
+      return (
+        <PlaceSheet
+          onClose={close}
+          onSeeAll={() => {
+            close();
+            afterBackLayersClose(() => onRun({ door: 'needsHome' }));
+          }}
         />
       );
     }

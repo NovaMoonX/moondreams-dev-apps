@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import {
   ListChecks,
-  Plus,
   MessageCircleQuestion,
   Repeat,
   Send,
@@ -224,13 +223,8 @@ function RulesScreen({ onClose }: RulesScreenProps) {
   const cards = useAppSelector(selectAllCards);
   const purchases = useAppSelector((state) => state.runway.purchases);
   const isLoaded = useAppSelector(selectIsRulesLoaded);
-  const {
-    describe,
-    describeParts,
-    describeHome,
-    describeRemoval,
-    getCardLabel,
-  } = useRuleNames();
+  const { describe, describeParts, describeHome, describeRemoval } =
+    useRuleNames();
   const { openView } = useRunwayUrlState();
   const [landing] = useState(readRulesLanding);
   const selection = useSelection(landing?.ruleIds ?? null);
@@ -278,14 +272,7 @@ function RulesScreen({ onClose }: RulesScreenProps) {
   );
   const shownHomeless = shown.filter((rule) => homelessIds.has(rule.id));
   const shownRest = shown.filter((rule) => !homelessIds.has(rule.id));
-  const cardIds = [
-    ...cards.map((card) => card.id),
-    ...shownRest.flatMap((rule) =>
-      rule.cardId !== null && !cards.some((card) => card.id === rule.cardId)
-        ? [rule.cardId]
-        : [],
-    ),
-  ];
+  const targets = [...new Set(shownRest.map((rule) => rule.target))];
   const groups = [
     ...(shownHomeless.length === 0
       ? []
@@ -296,21 +283,16 @@ function RulesScreen({ onClose }: RulesScreenProps) {
             rows: shownHomeless,
           },
         ]),
-    ...[...cardIds, null].flatMap((cardId) => {
-      const rows = shownRest.filter((rule) => rule.cardId === cardId);
-      return rows.length === 0
-        ? []
-        : [
-            {
-              key: cardId ?? 'any',
-              label:
-                cardId === null
-                  ? RULE_WORDS.anyCard
-                  : (getCardLabel(cardId) ?? RULE_WORDS.removedCard),
-              rows,
-            },
-          ];
-    }),
+    ...targets
+      .map((target) => ({
+        key: target,
+        label:
+          target === RULE_VARIES
+            ? RULE_WORDS.asksHeading
+            : (looks.get(target)?.name ?? 'An envelope'),
+        rows: shownRest.filter((rule) => rule.target === target),
+      }))
+      .sort((a, b) => a.label.localeCompare(b.label)),
   ];
   const selected = shown.filter((rule) => selection.ids.has(rule.id));
   const landingCount =
@@ -386,9 +368,9 @@ function RulesScreen({ onClose }: RulesScreenProps) {
     );
   };
 
-  const renderRow = (rule: OpenRule, isCardLeftOut: boolean) => {
-    const sentence = describe(rule, isCardLeftOut);
-    const { subject, outcome } = describeParts(rule, isCardLeftOut);
+  const renderRow = (rule: OpenRule) => {
+    const sentence = describe(rule);
+    const { subject, outcome } = describeParts(rule);
     const isHomeless = homelessIds.has(rule.id);
     const detail = isHomeless ? describeHome(rule) : outcome;
     return (
@@ -735,12 +717,7 @@ function RulesScreen({ onClose }: RulesScreenProps) {
                     onHold={() => begin(group.rows.map((rule) => rule.id))}
                   />
                   <ul className='border-border divide-border bg-card divide-y rounded-2xl border'>
-                    {group.rows.map((rule) =>
-                      renderRow(
-                        rule,
-                        group.key !== 'any' && group.key !== HOME_KEY,
-                      ),
-                    )}
+                    {group.rows.map((rule) => renderRow(rule))}
                   </ul>
                 </div>
               ))
@@ -797,7 +774,7 @@ function RulesScreen({ onClose }: RulesScreenProps) {
         <FloatingAction
           isInSubview
           label={RULE_WORDS.add}
-          icon={<Plus className='h-5 w-5' aria-hidden='true' />}
+          icon={<Repeat className='h-5 w-5' aria-hidden='true' />}
           onClick={startAdding}
         />
       )}

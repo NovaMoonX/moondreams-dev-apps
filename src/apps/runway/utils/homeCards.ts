@@ -1,5 +1,6 @@
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { formatCentsShort } from '@/utils/moneyUtils';
+import type { CardNextStep } from '@apps/runway/store/selectors/cardNextStepSelectors';
 import { describeNoticeWarning } from '@apps/runway/components/emailWords';
 import {
   FIX_WORDS,
@@ -67,11 +68,13 @@ export type HomeCardAction =
   | { door: 'reconnect'; linkId: string; bank: string }
   | { door: 'billsDue' }
   | { door: 'cardPay'; cardId: string }
+  | { door: 'card'; cardId: string }
   | { door: 'cardMoves'; cardId: string }
   | { door: 'cardMoveList' }
   | { door: 'emailSetup' }
   | { door: 'emailOverdue' }
   | { door: 'needsHome' }
+  | { door: 'place' }
   | { door: 'fixes' }
   | { door: 'freeToSpend' }
   | {
@@ -188,6 +191,7 @@ export interface HomeCardsInput {
     name: string;
     dueOn: number;
     inDays: number;
+    nextStep: CardNextStep;
     isPastDue: boolean;
     waitingCents: Cents;
     minimumCents: Cents | null;
@@ -205,6 +209,8 @@ export interface HomeCardsInput {
   emailConfirm: { provider: string | null; at: number } | null;
   overdueEmails: number;
   toPlace: number;
+  /** Of those, the purchases that can be placed one at a time. */
+  placeable: number;
   purchasesSince: { merchant: string | null }[];
   doneForYou: { latestId: string; count: number } | null;
   isMainAccountAsked: boolean;
@@ -649,7 +655,10 @@ const toCardDueCards = (input: HomeCardsInput): HomeCard[] =>
           ? null
           : describeMinimumShort(due.minimumCents),
       ),
-      action: { door: 'cardPay', cardId: due.cardId },
+      action: {
+        door: due.nextStep === 'pay' ? 'cardPay' : 'card',
+        cardId: due.cardId,
+      },
     });
   });
 
@@ -708,7 +717,7 @@ const toTodoCards = (input: HomeCardsInput): HomeCard[] => {
 };
 
 const toEmailCards = (input: HomeCardsInput): HomeCard[] => {
-  const { emailConfirm, overdueEmails, toPlace, level } = input;
+  const { emailConfirm, overdueEmails, toPlace, placeable, level } = input;
   const confirm: HomeCard[] = emailConfirm
     ? [
         toCard({
@@ -750,9 +759,15 @@ const toEmailCards = (input: HomeCardsInput): HomeCard[] => {
             rank: 95,
             icon: 'purchase',
             eyebrow: HOME_CARD_WORDS.placeEyebrow,
-            title: HOME_CARD_WORDS.placeTitle(toPlace),
-            line: HOME_CARD_WORDS.placeLine,
-            action: { door: 'needsHome' },
+            title:
+              placeable > 0
+                ? HOME_CARD_WORDS.placeTitle(placeable)
+                : HOME_CARD_WORDS.sortTitle(toPlace),
+            line:
+              placeable > 0 && toPlace > placeable
+                ? HOME_CARD_WORDS.placeAlsoLine(toPlace - placeable)
+                : HOME_CARD_WORDS.placeLine,
+            action: { door: placeable > 0 ? 'place' : 'needsHome' },
           }),
         ]
       : [];

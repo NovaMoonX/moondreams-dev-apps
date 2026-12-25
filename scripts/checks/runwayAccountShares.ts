@@ -10,6 +10,7 @@ import {
 } from '../../src/apps/runway/engine/accountShares.ts';
 import {
   getArrivedCents,
+  getMoveInNeed,
   mergeItems,
   splitPassing,
 } from '../../src/apps/runway/utils/accountContents.ts';
@@ -1239,6 +1240,54 @@ const sinceCharges = [
     getStartedOut(owedFor(0, []), cards, accounts, bankOf('a')),
     [],
     'no balance from the bank yet',
+  );
+}
+
+{
+  const need = (input: Partial<Parameters<typeof getMoveInNeed>[0]>) =>
+    getMoveInNeed({
+      level: 'link',
+      balanceCents: 10_000,
+      gapCents: 0,
+      nettedCents: 0,
+      onWayCents: 0,
+      ...input,
+    });
+  assert.equal(
+    need({ gapCents: 5_000, nettedCents: 2_000, onWayCents: 2_000 }).shortCents,
+    5_000,
+    'a gap that already nets waiting moves is not netted twice',
+  );
+  assert.deepEqual(
+    need({ gapCents: 5_000, onWayCents: 5_000 }),
+    { shortCents: null, isCovered: true },
+    'a move of free money the gap does not count takes the card away at Link',
+  );
+  assert.deepEqual(
+    need({ level: 'track', gapCents: 5_000, onWayCents: 5_000 }),
+    { shortCents: null, isCovered: true },
+    'below Link a saved move takes the card away',
+  );
+  assert.equal(
+    need({ level: 'track', balanceCents: -3_000, gapCents: 8_000 }).shortCents,
+    8_000,
+    'below zero with a larger gap asks for the gap',
+  );
+  assert.equal(
+    need({ balanceCents: -3_000, nettedCents: 1_000, onWayCents: 1_000 })
+      .shortCents,
+    2_000,
+    'below zero takes off what is already on its way',
+  );
+  assert.deepEqual(
+    need({ balanceCents: -3_000, onWayCents: 3_000 }),
+    { shortCents: null, isCovered: true },
+    'a move that covers the hole leaves nothing to move',
+  );
+  assert.deepEqual(
+    need({ level: 'plan', balanceCents: -3_000, gapCents: 5_000 }),
+    { shortCents: null, isCovered: false },
+    'Plan is offered no move',
   );
 }
 

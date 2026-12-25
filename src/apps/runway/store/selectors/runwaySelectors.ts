@@ -139,6 +139,7 @@ import {
   findAccountPairs,
   findLostPairs,
   isBankMove,
+  isOwnMoveKind,
 } from '@apps/runway/engine/matching';
 import { needsNewHome } from '@apps/runway/engine/rules';
 import { getOpenRoutes } from '@apps/runway/engine/routes';
@@ -1634,7 +1635,7 @@ export const selectSpendPurchases = createSelector(
 );
 
 /** Posted money in held by a pending money out that may be its other side, by the money in's id → the pending purchase. */
-const selectPendingHolds = createSelector(
+export const selectPendingHolds = createSelector(
   [selectKnownPurchases, (state: RootState) => state.runway.needsHome],
   findPendingHolds,
 );
@@ -1695,6 +1696,10 @@ export const selectOnItsWay = createSelector(
   },
 );
 
+/** Whether a waiting bank move is old enough to be counted as not matched: more than 3 days. */
+export const isLongUnmatched = (purchase: OpenPurchase, today: number) =>
+  purchase.date < today - 3 * 86_400_000;
+
 /** Card payments and moves the bank flagged that are not paired yet, newest first: they wait under Account moves rather than in spending. Money in on its way waits there instead. */
 export const selectWaitingBankMoves = createSelector(
   [
@@ -1717,6 +1722,20 @@ export const selectWaitingBankMoves = createSelector(
       .sort(byNewest);
     return result;
   },
+);
+
+export const isMarkedMove = (purchase: OpenPurchase) =>
+  purchase.source === 'link' &&
+  purchase.amountCents > 0 &&
+  !purchase.needsHome &&
+  purchase.lines.length === 0 &&
+  purchase.pairedWithId === null &&
+  purchase.incomeDayId === null &&
+  (purchase.billRef ?? null) === null;
+
+export const selectMarkedMoves = createSelector(
+  [selectKnownPurchases],
+  (purchases) => purchases.filter(isMarkedMove).sort(byNewest),
 );
 
 /** The deposit linked to each income day, by the day's key; when two devices linked two, the lower id holds the day. */
@@ -1899,7 +1918,7 @@ export const selectLostPairs = createSelector(
         ),
 );
 
-/** True while "Sort new charges later" is on. */
+/** True while "Place new charges later" is on. */
 export const selectIsSortingPaused = (state: RootState) =>
   state.runway.plan?.sorting?.isPaused ?? false;
 
@@ -2023,10 +2042,43 @@ export const selectAwaitingSortCount = createSelector(
 
 export type { NeedsHomeMove };
 
-/** `selectNeedsHome` split for the screen (`toNeedsHomeSections`). */
+/** `selectNeedsHome` split for the screen (`toNeedsHomeSections`), with a charge the bank files as a move, or whose arrived other side it does, among the moves. */
 export const selectNeedsHomeSections = createSelector(
-  [selectNeedsHome],
-  toNeedsHomeSections,
+  [
+    selectNeedsHome,
+    selectPendingHolds,
+    (state: RootState) => state.runway.needsHome,
+  ],
+  (list, holds, waiting) => {
+    const sections = toNeedsHomeSections(list);
+    const intoByOut = waiting.reduce((byOut, entry) => {
+      const out = holds.get(entry.id);
+      return out === undefined || byOut.has(out.id)
+        ? byOut
+        : byOut.set(out.id, entry);
+    }, new Map<string, OpenPurchase>());
+    const held = sections.charges.flatMap((out): NeedsHomeMove[] => {
+      const into = intoByOut.get(out.id);
+      // Amount and days alone would call a same-priced store refund a move.
+      if (into === undefined || (!isOwnMoveKind(out) && !isOwnMoveKind(into)))
+        return [];
+      const kind =
+        (into.paidByCardId ?? null) === null ? 'transfer' : 'cardPayment';
+      return [
+        {
+          purchase: out,
+          others: [{ purchase: into, kind }],
+          isAmbiguous: false,
+        },
+      ];
+    });
+    const heldIds = new Set(held.map(({ purchase }) => purchase.id));
+    return {
+      ...sections,
+      moves: [...sections.moves, ...held],
+      charges: sections.charges.filter(({ id }) => !heldIds.has(id)),
+    };
+  },
 );
 
 export const selectIsNeedsHomeLoaded = (state: RootState) =>

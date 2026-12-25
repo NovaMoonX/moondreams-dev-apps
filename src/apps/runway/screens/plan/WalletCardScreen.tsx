@@ -1,6 +1,15 @@
 import { useEffect, useState } from 'react';
 
-import { LoaderCircle, Wallet } from 'lucide-react';
+import {
+  Bell,
+  CalendarDays,
+  CreditCard,
+  LayoutGrid,
+  Link,
+  LoaderCircle,
+  Wallet,
+  type LucideIcon,
+} from 'lucide-react';
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { useActionModal } from '@moondreamsdev/dreamer-ui/hooks';
 
@@ -24,11 +33,22 @@ import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 
 const CARD_WAIT_MS = 10_000;
 
-const ListCard = ({ lines }: { lines: readonly string[] }) => (
-  <ul className='border-border divide-border divide-y rounded-2xl border text-sm'>
-    {lines.map((line) => (
-      <li key={line} className='px-3 py-3'>
-        {line}
+interface CardLine {
+  text: string;
+  icon: LucideIcon;
+}
+
+const ListCard = ({ lines }: { lines: readonly CardLine[] }) => (
+  <ul className='border-border divide-border bg-card divide-y rounded-2xl border text-sm'>
+    {lines.map(({ text, icon: Icon }) => (
+      <li key={text} className='flex items-center gap-3 p-3'>
+        <span
+          className='bg-accent text-accent-foreground grid size-10 shrink-0 place-items-center rounded-xl'
+          aria-hidden='true'
+        >
+          <Icon className='size-5' />
+        </span>
+        <span className='min-w-0 font-medium break-words'>{text}</span>
       </li>
     ))}
   </ul>
@@ -64,18 +84,23 @@ function WalletCardScreen({ onClose }: WalletCardScreenProps) {
   const isOn = walletCardAt !== null;
 
   const frontLines = [
-    WALLET_CARD_WORDS.frontFreeToSpend,
-    WALLET_CARD_WORDS.frontPins,
-    isTracking
-      ? WALLET_CARD_WORDS.frontNeeds
-      : WALLET_CARD_WORDS.frontNeedsPlan,
+    { text: WALLET_CARD_WORDS.frontFreeToSpend, icon: Wallet },
+    { text: WALLET_CARD_WORDS.frontPins, icon: LayoutGrid },
+    {
+      text: isTracking
+        ? WALLET_CARD_WORDS.frontNeeds
+        : WALLET_CARD_WORDS.frontNeedsPlan,
+      icon: Bell,
+    },
   ];
   const backLines = [
-    ...(isTracking ? [WALLET_CARD_WORDS.backCards] : []),
-    WALLET_CARD_WORDS.backAllMoney,
-    WALLET_CARD_WORDS.backOtherEnvelopes,
-    WALLET_CARD_WORDS.backNextMoney,
-    WALLET_CARD_WORDS.backLink,
+    ...(isTracking
+      ? [{ text: WALLET_CARD_WORDS.backCards, icon: CreditCard }]
+      : []),
+    { text: WALLET_CARD_WORDS.backAllMoney, icon: Wallet },
+    { text: WALLET_CARD_WORDS.backOtherEnvelopes, icon: LayoutGrid },
+    { text: WALLET_CARD_WORDS.backNextMoney, icon: CalendarDays },
+    { text: WALLET_CARD_WORDS.backLink, icon: Link },
   ];
 
   const fail = (error: unknown, fallback: string) =>
@@ -122,7 +147,7 @@ function WalletCardScreen({ onClose }: WalletCardScreenProps) {
   return (
     <Subview overlay title={WALLET_CARD_WORDS.rowLabel} onClose={onClose}>
       <div className='space-y-4'>
-        <p className='text-muted-foreground text-sm'>
+        <p className='text-lg font-medium text-pretty'>
           {isTracking ? WALLET_CARD_WORDS.intro : WALLET_CARD_WORDS.introPlan}
         </p>
         <ActionSection caption={WALLET_CARD_WORDS.frontCaption}>

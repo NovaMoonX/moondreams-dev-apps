@@ -1,23 +1,8 @@
 import type { DocumentSnapshot } from 'firebase-admin/firestore';
-import { FieldValue } from 'firebase-admin/firestore';
 
-import { getBankDueDay } from '../../engine/cards.js';
 import { DAY_MS } from '../../engine/dates.js';
-import { getListedDays } from '../../engine/depositDays.js';
-import { findEmailTwins } from '../../engine/emailTwins.js';
-import { MAX_DONE_LINE_IDS } from '../../engine/engineConstants.js';
-import {
-  getBankOwed,
-  mergePurchases,
-  toTwinnedEmailIds,
-} from '../../engine/figures.js';
 import { findAccountPairs } from '../../engine/matching.js';
 import { AUTO_MATCH_DAYS } from '../../engine/mergeMatch.js';
-import {
-  getTransferTick,
-  type DayMovesInput,
-  type MoveTick,
-} from '../../engine/moveTick.js';
 import {
   describeAccountPair,
   getCardNamer,
@@ -30,26 +15,18 @@ import {
 import { toSealedPayload } from '../../engine/purchases.js';
 import type {
   CardPaymentSealed,
-  CardStatementSealed,
-  LinkDoc,
   MoveDoc,
-  OpenCard,
-  OpenCardStatement,
   OpenPurchase,
   PurchaseDoc,
   PurchasePairKind,
   PurchaseSealed,
 } from '../../runwayTypes.js';
-import { readTickRef, toTickRef } from '../../engine/payTransfers.js';
-import { getOpenRoutes } from '../../engine/routes.js';
-import { findCodesIn } from '../../engine/transferCodes.js';
-import { readPairExit, readTickExit } from './pairExit.js';
+import { readPairExit } from './pairExit.js';
 import {
   createDone,
   isPastDeadline,
   markLedgerWrite,
   logPassFailure,
-  openFor,
   planDoc,
   sealFor,
   writeChange,
@@ -64,127 +41,12 @@ interface AccountPair {
   kind: PurchasePairKind;
 }
 
-/** What the tick needs from the bank, read only when a transfer is about to be paired. */
-async function readMoveInput(ctx: PassContext): Promise<DayMovesInput> {
-  const { input, figures, today } = ctx;
-  const [statementDocs, linkDocs] = await Promise.all([
-    ctx.firestore
-      .collection(`apps/runway/plans/${ctx.uid}/cardStatements`)
-      .get(),
-    ctx.firestore.collection(`apps/runway/plans/${ctx.uid}/links`).get(),
-  ]);
-  const cardStatements = statementDocs.docs.map((entry): OpenCardStatement => ({
-    ...openFor<CardStatementSealed>(ctx, entry.get('sealed')),
-    id: entry.id,
-    asOf: entry.get('asOf') as number,
-  }));
-  const links = linkDocs.docs.map((entry) => ({
-    id: entry.id,
-    status: (entry.data() as LinkDoc).status,
-  }));
-  const runway = { cardStatements, links };
-  const twinned = toTwinnedEmailIds(
-    findEmailTwins(mergePurchases(input.needsHome, input.purchases)),
-  );
-  const allCards = [...input.cards]
-    .sort((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id))
-    .map((card): OpenCard => {
-      const statement =
-        card.linkId !== null &&
-        links.some(
-          (link) => link.id === card.linkId && link.status === 'active',
-        )
-          ? (cardStatements.find((entry) => entry.id === card.id) ?? null)
-          : null;
-      const day = getBankDueDay(statement);
-      return day === null ? card : { ...card, dueDay: day };
-    });
-  return {
-    listed: getListedDays(input.items, input.versions, today, input.days),
-    billPayments: figures.detail.payments,
-    accounts: [...input.accounts]
-      .filter((account) => account.archivedAt === null)
-      .sort((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id)),
-    allCards,
-    reserveByCard: figures.balances.reserveByCard,
-    level: figures.level,
-    versions: input.versions,
-    moves: input.moves,
-    startDate: input.plan.startDate ?? 0,
-    bankDue: {
-      owed: getBankOwed(
-        figures.level,
-        input.cards,
-        input.accountBalances,
-        input.purchases,
-        input.needsHome,
-        input.startedPayments,
-        twinned,
-        today,
-      ),
-      runway,
-      started: input.startedPayments,
-      purchases: input.purchases,
-    },
-    today,
-    zone: input.zone,
-  };
-}
-
-/** The tick a transfer into a pull account makes on its income day's checklist, or null when it makes none. */
-function readTick(
-  ctx: PassContext,
-  moves: DayMovesInput,
-  out: OpenPurchase,
-  into: OpenPurchase,
-): MoveTick | null {
-  const account = ctx.input.accounts.find(
-    (entry) => entry.id === into.accountId,
-  );
-  if (!account?.isPullAccount) return null;
-  const tick = getTransferTick(
-    moves,
-    {
-      routes: getOpenRoutes(
-        ctx.transferPlan.routes,
-        new Set(moves.accounts.map((entry) => entry.id)),
-      ),
-      mainAccountId: ctx.transferPlan.mainAccountId,
-      records: ctx.input.records,
-    },
-    ctx.input.days,
-    {
-      codes: [out, into].flatMap((side) =>
-        findCodesIn(`${side.merchant ?? ''} ${side.bankName ?? ''}`),
-      ),
-      toAccountId: account.id,
-      fromAccountId: out.accountId,
-      on: into.date,
-    },
-  );
-  const ticked =
-    into.tickedDayKey === null
-      ? null
-      : readTickRef(into.tickedDayKey, into.accountId);
-  if (
-    tick === null ||
-    (tick.isDone &&
-      !(ticked?.dayKey === tick.dayKey && ticked.lineId === tick.lineId))
-  ) {
-    return null;
-  }
-  return new Set([...tick.doneIds, tick.lineId]).size > MAX_DONE_LINE_IDS
-    ? null
-    : tick;
-}
-
 /**
- * Pairs money out with the money in it is the other side of, as the phone's pairing does: both leave Needs a home with no envelopes, a card payment writes the card's `cardPayment` move, and a transfer into a pull account ticks its "Move to" item and records the tick on the money in. The tick is written in the same transaction, so the pair is never left half done. Writes the Done for you entry in the same transaction. Resolves with null, writing nothing, when either purchase changed after it was read or a guard fails.
+ * Pairs money out with the money in it is the other side of, as the phone's pairing does: both leave Needs a home with no envelopes, and a card payment writes the card's `cardPayment` move. Writes the Done for you entry in the same transaction. Resolves with null, writing nothing, when either purchase changed after it was read or a guard fails.
  */
 async function pairOne(
   ctx: PassContext,
   { out, into, kind }: AccountPair,
-  getMoves: () => Promise<DayMovesInput>,
 ): Promise<OpenPurchase[] | null> {
   if (
     !out.needsHome ||
@@ -201,8 +63,6 @@ async function pairOne(
     into.paidByCardId ?? null,
     ctx.figures.balances.reserveByCard,
   );
-  const tick =
-    kind === 'transfer' ? readTick(ctx, await getMoves(), out, into) : null;
   const names = {
     from: getPairSideName(
       out,
@@ -219,16 +79,14 @@ async function pairOne(
   const intoRef = planDoc(ctx, `purchases/${into.id}`);
 
   return ctx.firestore.runTransaction(async (transaction) => {
-    const [outSnap, intoSnap, planSnap, daySnap]: (DocumentSnapshot | null)[] =
-      await Promise.all([
+    const [outSnap, intoSnap, planSnap]: DocumentSnapshot[] = await Promise.all(
+      [
         transaction.get(outRef),
         transaction.get(intoRef),
         transaction.get(planDoc(ctx, '')),
-        tick === null
-          ? null
-          : transaction.get(planDoc(ctx, `days/${tick.dayKey}`)),
-      ]);
-    if (!outSnap?.exists || !intoSnap?.exists || !planSnap?.exists) return null;
+      ],
+    );
+    if (!outSnap.exists || !intoSnap.exists || !planSnap.exists) return null;
     if (
       (outSnap.data() as PurchaseDoc).updatedAt !== out.updatedAt ||
       (intoSnap.data() as PurchaseDoc).updatedAt !== into.updatedAt
@@ -251,19 +109,6 @@ async function pairOne(
       readPairExit(transaction, ctx, into, now),
     ]);
     if (leaveOut === null || leaveInto === null) return null;
-    const oldTick = await readTickExit(transaction, ctx, into);
-    const freshDone = (daySnap?.get('doneLineIds') ?? []) as string[];
-    const tickDayKey =
-      tick !== null &&
-      daySnap?.exists === true &&
-      (tick.isDone || !freshDone.includes(tick.lineId)) &&
-      new Set([...freshDone, tick.lineId]).size <= MAX_DONE_LINE_IDS
-        ? tick.dayKey
-        : null;
-    const tickRef =
-      tickDayKey === null || tick === null
-        ? null
-        : toTickRef(tickDayKey, tick.lineId);
 
     const outSealed = sealFor(ctx, {
       ...toSealedPayload(out),
@@ -272,7 +117,6 @@ async function pairOne(
       pairedWithId: into.id,
       pairKind: kind,
       cardPaymentMoveId: null,
-      tickedDayKey: null,
     } satisfies PurchaseSealed);
     const inSealed = sealFor(ctx, {
       ...toSealedPayload(into),
@@ -281,23 +125,11 @@ async function pairOne(
       pairedWithId: out.id,
       pairKind: kind,
       cardPaymentMoveId: paymentId,
-      tickedDayKey: tickRef,
     } satisfies PurchaseSealed);
 
     markLedgerWrite(transaction, ctx, planSnap, [out.date, into.date]);
     leaveOut();
     leaveInto();
-    if (
-      oldTick !== null &&
-      !(oldTick.dayKey === tickDayKey && oldTick.lineId === tick?.lineId)
-    ) {
-      oldTick.write();
-    }
-    if (tick !== null && tickDayKey !== null) {
-      transaction.update(planDoc(ctx, `days/${tickDayKey}`), {
-        doneLineIds: FieldValue.arrayUnion(tick.lineId),
-      });
-    }
     transaction.update(outRef, {
       needsHome: false,
       updatedAt: now,
@@ -335,7 +167,6 @@ async function pairOne(
       pairedWithId: into.id,
       pairKind: kind,
       cardPaymentMoveId: null,
-      tickedDayKey: null,
       updatedAt: now,
     };
     const pairedInto: OpenPurchase = {
@@ -346,7 +177,6 @@ async function pairOne(
       pairedWithId: out.id,
       pairKind: kind,
       cardPaymentMoveId: paymentId,
-      tickedDayKey: tickRef,
       updatedAt: now,
     };
     createDone(
@@ -391,22 +221,17 @@ export async function runAccountPairs(
       ? []
       : [{ out, into, kind }];
   });
-  const cache: { current: Promise<DayMovesInput> | null } = { current: null };
-  const getMoves = () => {
-    cache.current ??= readMoveInput(ctx);
-    return cache.current;
-  };
   return pairs.reduce<Promise<number>>(async (previous, pair) => {
     const count = await previous;
     if (count >= limit || isPastDeadline(ctx)) return count;
-    const paired = await pairOne(ctx, pair, getMoves).catch(
-      (error: unknown) => {
-        logPassFailure('accountPair', ctx, error);
-        return null;
-      },
-    );
+    const paired = await pairOne(ctx, pair).catch((error: unknown) => {
+      logPassFailure('accountPair', ctx, error);
+      return null;
+    });
     if (paired === null) return count;
-    paired.forEach((purchase) => ctx.touched.add(purchase.id));
+    paired.forEach((purchase) => {
+      ctx.touched.add(purchase.id);
+    });
     return count + 1;
   }, Promise.resolve(0));
 }

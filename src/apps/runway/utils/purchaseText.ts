@@ -78,11 +78,22 @@ export function describeHeldAfter(
 const formatSigned = (cents: number) =>
   cents < 0 ? `−${formatCents(-cents)}` : formatCents(cents);
 
-/** What a pick does to an envelope, "$20.00 → −$23.93", read as over when it ends below zero. */
-export function describePickEffect(effect: {
+const isAllFromElsewhere = (effect: {
   leftCents: number;
   afterCents: number;
-}) {
+  spillTo: readonly (string | null)[];
+}) => effect.leftCents === effect.afterCents && effect.spillTo.length > 0;
+
+/** What a pick does to an envelope, "$20.00 → −$23.93", read as over when it ends below zero; null when it leaves the envelope as it is. Hidden amounts keep it, so no row stands out. */
+export function describePickEffect(
+  effect: {
+    leftCents: number;
+    afterCents: number;
+    spillTo: readonly (string | null)[];
+  },
+  isHidden: boolean,
+) {
+  if (!isHidden && isAllFromElsewhere(effect)) return null;
   return {
     text: COVER_WORDS.leftToAfter(
       formatSigned(effect.leftCents),
@@ -96,9 +107,10 @@ export function describePickEffect(effect: {
 export function describeRunsOut(
   spillTo: readonly (string | null)[],
   nameOf: (envelopeId: string) => string,
+  isAll = false,
 ): string | null {
   if (spillTo.length === 0) return null;
-  return COVER_WORDS.runsOutTo(
+  return (isAll ? COVER_WORDS.allFrom : COVER_WORDS.runsOutTo)(
     formatList([
       ...new Set(spillTo.map((id) => (id === null ? FREE_NAME : nameOf(id)))),
     ]),
@@ -107,13 +119,17 @@ export function describeRunsOut(
 
 /** A pick row's line under its figure: where the rest goes, or that it will ask; nothing while amounts are hidden, so no row stands out. */
 export function describePickDetail(
-  effect: { afterCents: number; spillTo: readonly (string | null)[] },
+  effect: {
+    leftCents: number;
+    afterCents: number;
+    spillTo: readonly (string | null)[];
+  },
   nameOf: (envelopeId: string) => string,
   isHidden: boolean,
 ): string | null {
   if (isHidden) return null;
   return (
-    describeRunsOut(effect.spillTo, nameOf) ??
+    describeRunsOut(effect.spillTo, nameOf, isAllFromElsewhere(effect)) ??
     (effect.afterCents < 0 ? COVER_WORDS.asksHow : null)
   );
 }

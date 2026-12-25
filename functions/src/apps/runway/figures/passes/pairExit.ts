@@ -1,6 +1,5 @@
-import { FieldValue, type Transaction } from 'firebase-admin/firestore';
+import type { Transaction } from 'firebase-admin/firestore';
 
-import { readTickRef } from '../../engine/payTransfers.js';
 import { openMove, type ReadSealed } from '../../engine/openDocs.js';
 import { getUndoCardPaymentMoveId } from '../../engine/pairing.js';
 import type {
@@ -49,27 +48,4 @@ export async function readPairExit(
       createdAt: now,
       sealed,
     } satisfies MoveDoc);
-}
-
-/** Reads, before the first write, the income day and transfer line the purchase's old pairing ticked (a bare day names its old "Move to" line), and returns the write that unticks it; nothing when it ticked none or that day is gone. */
-export async function readTickExit(
-  transaction: Transaction,
-  ctx: PassContext,
-  purchase: Pick<OpenPurchase, 'tickedDayKey' | 'accountId'>,
-): Promise<{ dayKey: string; lineId: string; write: () => void } | null> {
-  if (purchase.tickedDayKey === null || purchase.accountId === null) {
-    return null;
-  }
-  const tick = readTickRef(purchase.tickedDayKey, purchase.accountId);
-  if (tick === null) return null;
-  const ref = planDoc(ctx, `days/${tick.dayKey}`);
-  const day = await transaction.get(ref);
-  if (!day.exists) return null;
-  const { lineId } = tick;
-  return {
-    dayKey: tick.dayKey,
-    lineId,
-    write: () =>
-      transaction.update(ref, { doneLineIds: FieldValue.arrayRemove(lineId) }),
-  };
 }

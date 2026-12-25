@@ -168,8 +168,7 @@ export function applyPlaced(
 const isUnpaired = (purchase: OpenPurchase) =>
   purchase.pairedWithId === null &&
   purchase.incomeDayId === null &&
-  purchase.cardPaymentMoveId === null &&
-  purchase.tickedDayKey === null;
+  purchase.cardPaymentMoveId === null;
 
 /** Whether a purchase's day counts, as the phone's check reads it; a bank's own day is never refused, since it can be before tracking began. */
 const isDayCounted = (
