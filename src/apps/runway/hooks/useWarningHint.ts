@@ -98,7 +98,8 @@ export function useWarningHint(
     isHidden,
     oneTimeNotes,
   ]);
-  const holds = useSettledReading(readHolds).last;
+  const holdsReading = useSettledReading(readHolds);
+  const holds = holdsReading.last;
 
   const warning = holds?.blocks.find(
     (block) => block.tone === 'warning' && !(isHidden && block.isStanding),
@@ -153,5 +154,14 @@ export function useWarningHint(
     };
   }, [text, container]);
 
-  return { text, holds, hint: text !== null && isOutOfView ? text : null };
+  return {
+    isStale:
+      changeJson !== null &&
+      (settledJson !== changeJson || holdsReading.isPending),
+    error: holdsReading.error,
+    retry: holdsReading.retry,
+    text,
+    holds,
+    hint: text !== null && isOutOfView ? text : null,
+  };
 }

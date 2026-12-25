@@ -407,6 +407,9 @@ export function useChangeFlow({
     text: warningText,
     hint: warningHint,
     holds,
+    isStale: isHoldsStale,
+    error: holdsError,
+    retry: retryHolds,
   } = useWarningHint(changeJson, warningBox);
   const getSummary = (name: string) => {
     const words = summaryText || 'Updated';
@@ -678,6 +681,9 @@ export function useChangeFlow({
     warningText,
     setWarningBox,
     holds,
+    isHoldsStale,
+    holdsError,
+    retryHolds,
     getBlocker,
     from,
     setFrom,

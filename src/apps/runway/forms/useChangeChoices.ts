@@ -461,7 +461,16 @@ export function useChangeChoices({
     goalsBehind,
     cantGetOn: applied?.cantGetOn ?? null,
     /** The pays the answers and the save button are read from are not worked out yet. */
-    isWorking: base.isPending || taken.isPending,
+    isWorking:
+      (baseJson !== null && settledJson !== baseJson) ||
+      (takenJson !== null && settledTaken !== takenJson) ||
+      base.isPending ||
+      taken.isPending,
+    error: base.error ?? taken.error,
+    retry: () => {
+      base.retry();
+      taken.retry();
+    },
     goalPicks: active.goals,
     takes,
     lapsedNames: [...new Set(lapsed)].map(nameOf),

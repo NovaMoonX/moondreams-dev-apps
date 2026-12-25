@@ -62,11 +62,40 @@ function ChangeReason({
   const replacedText = describeReplaced(replaced, getCardNamer(allCards));
   const trimmed = note.trim();
   const [isNoting, setIsNoting] = useState(note !== '');
+  const [read, setRead] = useState<{ key: string; isFailed: boolean } | null>(
+    null,
+  );
+  const retryOthers = () => {
+    flow.choices.retry();
+    flow.retryHolds();
+  };
+  // The preview says its own failure; this is for the readings beside it.
+  const otherError =
+    hasPreview && !(read?.isFailed && read.key === flow.changeJson)
+      ? (flow.choices.error ?? flow.holdsError)
+      : null;
+  // The figures on screen must be the ones for what Save would write.
+  const hasFailed =
+    hasPreview &&
+    (Boolean(flow.choices.error) ||
+      Boolean(flow.holdsError) ||
+      (read?.isFailed === true && read.key === flow.changeJson));
+  const isFiguring =
+    hasPreview &&
+    !hasFailed &&
+    (flow.choices.isWorking ||
+      flow.isHoldsStale ||
+      (flow.changeJson !== null && read?.key !== flow.changeJson));
   if (flow.step === 'when') return <ChangeWhen flow={flow} onClose={onClose} />;
 
   return (
     <div className='flex flex-1 flex-col gap-4 [&_.form-footer]:mt-auto [@media(max-height:419px)]:gap-2.5'>
-      <BackLink onBack={() => flow.setStep(flow.asksWhen ? 'when' : 'form')} />
+      <BackLink
+        onBack={() => {
+          setRead(null);
+          flow.setStep(flow.asksWhen ? 'when' : 'form');
+        }}
+      />
       <div className='space-y-1'>
         {!isTitled && (
           <ActionTitle>
@@ -100,9 +129,22 @@ function ChangeReason({
           emptyText={summaryText}
           holds={flow.holds}
           onStartFrom={flow.startOn}
+          onRead={setRead}
+          onRetry={retryOthers}
           choices={<ChangeChoicesView choices={flow.choices} />}
         />
       )}
+      {otherError ? (
+        <div className='space-y-2'>
+          <InlineNotice tone='warning'>
+            {CHANGE_WORDS.previewFailed}
+          </InlineNotice>
+          <DebugDetails message={String(otherError)} />
+          <Button type='button' variant='secondary' onClick={retryOthers}>
+            {CHANGE_WORDS.previewRetry}
+          </Button>
+        </div>
+      ) : null}
       {!hasPreview && warningText && (
         <InlineNotice tone='warning'>{warningText}</InlineNotice>
       )}
@@ -150,15 +192,16 @@ function ChangeReason({
             <Button
               type='button'
               className='min-h-11 w-full sm:w-auto'
-              loading={isSaving || (hasPreview && flow.choices.isWorking)}
+              loading={isSaving || isFiguring}
               disabled={
                 isSaving ||
                 flow.choices.blocker !== null ||
-                (hasPreview && flow.choices.isWorking)
+                isFiguring ||
+                hasFailed
               }
               onClick={() => void flow.save(trimmed === '' ? null : trimmed)}
             >
-              {hasPreview && flow.choices.cantGetOn !== null
+              {hasPreview && !isFiguring && flow.choices.cantGetOn !== null
                 ? CHANGE_WORDS.saveShort(
                     formatDateOrdinalUTC(flow.choices.cantGetOn),
                   )
