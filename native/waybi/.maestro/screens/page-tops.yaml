@@ -1,0 +1,81 @@
+# Every screen opened on top of another, as a whole: Back and the title on one row near the top, matching rows, and
+# a readable width unfolded (owner, Dec 24: Add a place's old layout, and the ten screens that shared its top). Each
+# picture is the screen as it opens, so a review can judge the gap at the top, the empty space and the width.
+appId: dev.moondreams.waybi
+---
+- runFlow: lib/start.yaml
+- tapOn:
+    id: tab-places
+- extendedWaitUntil:
+    visible:
+      id: place-Work
+    timeout: 10000
+- waitForAnimationToEnd:
+    timeout: 3000
+- tapOn:
+    id: place-Work
+- extendedWaitUntil:
+    visible: WHO HEARS WHEN YOU GET HERE OR LEAVE
+    timeout: 10000
+- takeScreenshot: 01-place
+- tapOn:
+    id: back
+- tapOn:
+    id: open-your-places
+- extendedWaitUntil:
+    visible: Your places
+    timeout: 10000
+- takeScreenshot: 02-your-places
+- tapOn:
+    id: back
+- tapOn:
+    id: add-place
+- extendedWaitUntil:
+    visible: Or add it another way
+    timeout: 10000
+- assertVisible:
+    id: use-where-i-am
+- assertVisible:
+    id: drop-a-pin
+- takeScreenshot: 03-add-a-place
+- tapOn:
+    id: drop-a-pin
+- extendedWaitUntil:
+    visible: Name this place
+    timeout: 10000
+- takeScreenshot: 04-name-this-place
+- tapOn: School
+- tapOn:
+    id: place-next
+- extendedWaitUntil:
+    visible: Add School to your circles\?
+    timeout: 10000
+- takeScreenshot: 05-add-to-circles
+- openLink: waybi://circles
+- extendedWaitUntil:
+    visible: Your circles
+    timeout: 20000
+- takeScreenshot: 06-your-circles
+- openLink: waybi://circles/seed-circle-family
+- extendedWaitUntil:
+    visible:
+      id: circle-sees-link
+    timeout: 20000
+- takeScreenshot: 07-circle
+- tapOn:
+    id: circle-sees-link
+- extendedWaitUntil:
+    visible:
+      id: circle-sees-screen
+    timeout: 10000
+- takeScreenshot: 08-circle-sees
+- openLink: waybi://onboarding/start
+- extendedWaitUntil:
+    visible: Name your circle
+    timeout: 20000
+- takeScreenshot: 09-name-your-circle
+- openLink: waybi://onboarding/join
+- extendedWaitUntil:
+    visible: Join with an invite
+    timeout: 20000
+- takeScreenshot: 10-join

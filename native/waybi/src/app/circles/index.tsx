@@ -4,7 +4,7 @@ import { useEffect } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
 import { useAuth } from '@/auth/AuthProvider';
-import { BackButton, ChoiceRow } from '@/circles/parts';
+import { PageHeader, ChoiceRow } from '@/circles/parts';
 import {
   LEVEL_CHOICES,
   peopleLine,
@@ -29,14 +29,8 @@ export default function YourCircles() {
   const full = (cids?.length ?? 0) >= MAX_CIRCLES_PER_PERSON;
 
   return (
-    <Screen className='gap-4 pt-14'>
-      <BackButton />
-      <Text
-        accessibilityRole='header'
-        className='font-title text-foreground text-[30px] leading-[35px]'
-      >
-        Your circles
-      </Text>
+    <Screen className='gap-4 pt-3'>
+      <PageHeader title='Your circles' />
       {cids === null ? null : cids.length === 0 ? (
         <Text className='text-muted-foreground font-sans text-base leading-6'>
           You&apos;re not in a circle yet. Start one for the people you want to

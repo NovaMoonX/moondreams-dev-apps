@@ -5,7 +5,7 @@ import { Pressable, Text, View } from 'react-native';
 import { useCSSVariable } from 'uniwind';
 
 import { useAuth } from '@/auth/AuthProvider';
-import { BackButton, Copy, goBack, useAndroidBack } from '@/circles/parts';
+import { PageHeader, Copy, goBack, useAndroidBack } from '@/circles/parts';
 import { CircleSwitches } from '@/places/CircleSwitches';
 import { Group, PlaceIcon } from '@/places/parts';
 import type { VisiblePlace } from '@/places/placeModel';
@@ -121,15 +121,9 @@ export default function YourPlaces() {
     : null;
 
   return (
-    <Screen className='gap-4 pt-14'>
-      <BackButton />
+    <Screen className='gap-4 pt-3'>
       <View className='gap-1'>
-        <Text
-          accessibilityRole='header'
-          className='font-title text-foreground text-[30px] leading-[35px]'
-        >
-          Your places
-        </Text>
+        <PageHeader title='Your places' />
         <Text className='text-muted-foreground font-sans text-[15px]'>
           You decide which circles hear about each one.
         </Text>

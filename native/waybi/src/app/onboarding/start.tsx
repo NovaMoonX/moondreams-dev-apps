@@ -10,7 +10,7 @@ import { useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
 import { useAuth } from '@/auth/AuthProvider';
-import { BackButton, GroupHeading, LevelOptions } from '@/circles/parts';
+import { PageHeader, GroupHeading, LevelOptions } from '@/circles/parts';
 import {
   CIRCLE_NAME_LIMIT,
   CIRCLE_NAME_SUGGESTIONS,
@@ -104,7 +104,7 @@ export default function StartCircle() {
 
   return (
     <Screen
-      className='gap-4 pt-14'
+      className='gap-4 pt-3'
       footer={
         <Button
           size='full'
@@ -116,14 +116,8 @@ export default function StartCircle() {
         </Button>
       }
     >
-      <BackButton />
       <View className='gap-1.5'>
-        <Text
-          accessibilityRole='header'
-          className='font-title text-foreground text-[30px] leading-[35px]'
-        >
-          Name your circle
-        </Text>
+        <PageHeader title='Name your circle' />
         <Text className='text-muted-foreground font-sans text-base leading-6'>
           Pick a name everyone in it will know.
         </Text>

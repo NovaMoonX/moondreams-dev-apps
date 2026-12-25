@@ -739,7 +739,7 @@ export default function MapHome() {
   );
 
   return (
-    <Screen inTabs scroll={false} className='px-0'>
+    <Screen inTabs scroll={false} wide className='px-0'>
       <View
         testID='map-screen'
         className='flex-1'

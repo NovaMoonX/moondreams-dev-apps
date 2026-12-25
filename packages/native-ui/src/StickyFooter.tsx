@@ -28,10 +28,14 @@ export function StickyFooter({ children, className, onLayout }: StickyFooterProp
     // that only cleared it.
     <KeyboardStickyView offset={{ closed: 0, opened: padBottom - FOOTER_GAP }} style={styles.pinned} onLayout={onLayout}>
       <View className={cn('bg-background px-5 pt-3', className)} style={{ paddingBottom: padBottom }}>
-        {children}
+        {/* The button keeps its phone width, centred, on a wide screen (`foldables.md`). */}
+        <View style={styles.readable}>{children}</View>
       </View>
     </KeyboardStickyView>
   );
 }
 
-const styles = StyleSheet.create({ pinned: { position: 'absolute', left: 0, right: 0, bottom: 0 } });
+const styles = StyleSheet.create({
+  pinned: { position: 'absolute', left: 0, right: 0, bottom: 0 },
+  readable: { width: '100%', maxWidth: 600, alignSelf: 'center' },
+});

@@ -17,7 +17,7 @@ appId: dev.moondreams.waybi
 - extendedWaitUntil:
     visible: Add a place
     timeout: 5000
-- assertVisible: Only you see it until you add it to a circle.
+- assertVisible: Only you see a new place until you add it to a circle.
 - takeScreenshot: places-02-add
 - tapOn:
     id: place-search

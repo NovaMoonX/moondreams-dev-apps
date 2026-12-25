@@ -23,6 +23,9 @@ export type ScreenProps = {
   className?: string;
   /** A tab's screen: the tab bar below already keeps clear of the home indicator, so the content ends at the bar. */
   inTabs?: boolean;
+  /** Let the content use the whole width, for a map. Otherwise it stops at a readable width and centres on a wide
+   *  screen (an unfolded foldable, a tablet), as `foldables.md` asks. */
+  wide?: boolean;
   /**
    * `useBringToTop().link`, when the hook is called in the component that renders this `Screen` (rather than inside
    * it): a hook above the Screen can't read the Screen's context, so the Screen hands itself over this way.
@@ -35,7 +38,7 @@ export type ScreenProps = {
  * visible while typing, the footer sits on the keys, and nothing is left behind when the keyboard closes. A screen
  * never adds its own (`.claude/rules/native.md`).
  */
-export function Screen({ children, scroll = true, footer, className, inTabs = false, link }: ScreenProps) {
+export function Screen({ children, scroll = true, footer, className, inTabs = false, link, wide = false }: ScreenProps) {
   const insets = useSafeAreaInsets();
   const [footerHeight, setFooterHeight] = useState(0);
   const { height: windowHeight } = useWindowDimensions();
@@ -82,7 +85,10 @@ export function Screen({ children, scroll = true, footer, className, inTabs = fa
   const sides = { paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right };
   // The end padding sits on the content: keyboard-controller's KeyboardAvoidingView sets its own paddingBottom.
   const content = (
-    <View className={cn('flex-1 px-5', className)} style={{ paddingBottom: endPadding }}>
+    <View
+      className={cn('flex-1 px-5', className)}
+      style={[{ paddingBottom: endPadding }, !wide && styles.readable]}
+    >
       {children}
     </View>
   );
@@ -168,4 +174,10 @@ export function useBringToTop() {
   return { onLayout, bringToTop, backToTop, link };
 }
 
-const styles = StyleSheet.create({ grow: { flexGrow: 1 } });
+/** The widest a screen's text and forms run (`foldables.md` "Content keeps a readable width"). */
+export const READABLE_WIDTH = 600;
+
+const styles = StyleSheet.create({
+  grow: { flexGrow: 1 },
+  readable: { width: '100%', maxWidth: READABLE_WIDTH, alignSelf: 'center' },
+});

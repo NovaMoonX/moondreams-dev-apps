@@ -7,7 +7,7 @@ import { useCSSVariable } from 'uniwind';
 
 import { useAuth } from '@/auth/AuthProvider';
 import { alsoElsewhereLine, breakUntilLine, stillSeesLine } from '@/circles/breakCopy';
-import { BackButton, Copy, goBack, GroupHeading, useAndroidBack } from '@/circles/parts';
+import { Copy, goBack, PageHeader, GroupHeading, useAndroidBack } from '@/circles/parts';
 import { LevelPicker } from '@/circles/LevelPicker';
 import { NotSentYet, STILL_SEES, stillSees, useNotSentShown } from '@/circles/NotSentYet';
 import {
@@ -112,13 +112,10 @@ export default function CircleSeesScreen() {
         .join(' ');
 
   return (
-    <Screen className='gap-[14px] pt-14'>
+    <Screen className='gap-[14px] pt-3'>
       <View testID='circle-sees-screen' className='gap-[14px]'>
-        <BackButton />
         <View className='gap-1'>
-          <Text accessibilityRole='header' className='font-title text-foreground text-[30px] leading-[35px]'>
-            {name || ' '}
-          </Text>
+          <PageHeader title={name || ' '} />
           <Text className='text-muted-foreground font-sans text-[15px]'>
             {members ? `${peopleLine(members, uid)} · each person chooses what this circle sees of them` : ' '}
           </Text>
