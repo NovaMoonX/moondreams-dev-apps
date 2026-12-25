@@ -33,7 +33,13 @@ counters() {
   echo "::group::Tracking counters on the phone${1:+ ($1)}"
   for f in $(timeout 20 adb shell "run-as $PKG ls shared_prefs" < /dev/null 2>/dev/null | tr -d '\r'); do
     timeout 20 adb shell "run-as $PKG cat shared_prefs/$f" < /dev/null 2>/dev/null || true
-  done | grep -oE '[a-zA-Z]+\.[a-zA-Z.]+&quot;:[0-9]+' | sed 's/&quot;//' | sort -u || true
+  done | grep -oE '[a-zA-Z]+\.[a-zA-Z_.]+&quot;:[0-9]+' | sed 's/&quot;//' | sort -u || true
+  # What the tracking core holds now: its mode and when it last kept, accepted and asked for a spot (times only; the
+  # test's places are made up).
+  timeout 20 adb shell "run-as $PKG cat shared_prefs/waybi_tracking.xml" < /dev/null 2>/dev/null | sed 's/&quot;/"/g' \
+    | grep -oE '"(mode|demandUntilMs|gapWindows|gapWindowAtMs|confirmingSinceMs)":[^,}]+|"(anchor|lastPersisted|lastAccepted)":\{[^}]*"atMs":[0-9]+|"accuracyM":[0-9.]+' \
+    | sed -E 's/"lat(itude)?":[^,]+,?//; s/"lon(gitude)?":[^,]+,?//' || true
+  echo "phone clock now: $(timeout 10 adb shell date +%s%3N < /dev/null 2>/dev/null | tr -d '\r')"
   echo "::endgroup::"
 }
 fail() {
@@ -133,7 +139,8 @@ note "Power saving off, Waybi still closed: a spot from B arrived by itself with
 # run -f). Then 3 minutes for a spot from B, Waybi still closed. This shows what the check does when it runs; that
 # Android lets it run every 15 minutes after power saving is the Mac's longer test.
 if [ "$self" = no ]; then
-  jobs=$(timeout 20 adb shell dumpsys jobscheduler < /dev/null 2>/dev/null | grep -oE "JOB #u[0-9]+a[0-9]+/[0-9]+: [0-9a-f]+ $PKG/androidx.work.impl.background.systemjob.SystemJobService" | grep -oE "/[0-9]+:" | tr -d '/:' | sort -u)
+  timeout 20 adb shell dumpsys jobscheduler < /dev/null 2>/dev/null | grep -E "JOB #.*$PKG" | head -5 || true
+  jobs=$(timeout 20 adb shell dumpsys jobscheduler < /dev/null 2>/dev/null | grep -E "JOB #.*$PKG" | grep -oE "JOB #u[0-9]+a[0-9]+/[0-9]+" | grep -oE "[0-9]+$" | sort -u)
   note "Waybi's scheduled jobs on the phone: ${jobs:-none}."
   for id in $jobs; do timeout 15 adb shell cmd jobscheduler run -f "$PKG" "$id" < /dev/null > /dev/null 2>&1 || true; done
   for _ in $(seq 1 18); do feed_for 10; if at_b; then self=watchdog; break; fi; done
