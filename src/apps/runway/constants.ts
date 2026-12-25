@@ -8385,7 +8385,7 @@ export const RECAP_WORDS = {
   freeWent: (isUp: boolean) => `Free to Spend went ${isUp ? 'up' : 'down'}`,
   moneyCame: 'Money came in',
   payCame: (date: string) => `Your ${date} pay came in`,
-  charged: (name: string) => `1 purchase at ${name}`,
+  charged: (name: string) => (name ? `1 purchase at ${name}` : '1 purchase'),
   billsPaid: (names: string, count: number) =>
     `${names} ${count === 1 ? 'was' : 'were'} paid`,
   andOthers: (biggest: string, count: number) => `${biggest} and ${count} more`,
