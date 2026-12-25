@@ -90,13 +90,6 @@ export interface PayRow {
   more: string[];
 }
 
-export interface PriorityRow {
-  id: Priority | 'free';
-  name: string;
-  detail: string;
-  deltaCents: Cents;
-}
-
 export interface GoalBehind {
   itemId: string;
   name: string;
@@ -110,17 +103,21 @@ export interface ChangeReading {
   pays: PayRow[];
   after: string | null;
   safe: string[];
-  priorities: PriorityRow[] | null;
   goalsBehind: GoalBehind[];
   shortCents: Cents;
   /** What each pay has to find for `shortCents`; a bill's share is split over the pays before it is due. */
   takeCents: Cents;
+  billTakeCents: Cents;
+  billTakeItemId: string | null;
+  /** What every pay needs once the next payment is met, where that is less than `takeCents`. */
+  laterTakeCents: Cents | null;
+  /** The part of `shortCents` due before any pay can carry it, so no take covers it. */
+  dueNow: { cents: Cents; itemId: string } | null;
   isHidden: boolean;
 }
 
 const FREE_ID = 'free';
 const PAYS_SHOWN = 4;
-const TIERS: readonly Priority[] = ['must', 'should', 'want'];
 
 const listNames = (names: readonly string[]) => {
   if (names.length > 3)
@@ -261,10 +258,13 @@ export function describeGives({
     pays: [],
     after: null,
     safe: [],
-    priorities: null,
     goalsBehind: [],
     shortCents: 0,
     takeCents: 0,
+    billTakeCents: 0,
+    billTakeItemId: null,
+    laterTakeCents: null,
+    dueNow: null,
     isHidden,
   };
   if (isHidden)
@@ -299,19 +299,44 @@ export function describeGives({
   );
   const lineShortCents = getShort(first, items, subject?.itemId ?? null);
   const shortCents = lineShortCents + billShortCents;
-  const takeCents =
+  const takePayOns =
     takeSpan === undefined
-      ? 0
-      : lineShortCents +
-        getPerPayTake(
-          ownBills.flatMap(([, bill]) => bill.open),
-          (standing?.payOns ?? []).filter(
-            (on) =>
-              on >= takeSpan.effectiveFrom &&
-              (takeSpan.effectiveUntil === null ||
-                on < takeSpan.effectiveUntil),
-          ),
+      ? []
+      : (standing?.payOns ?? []).filter(
+          (on) =>
+            on >= takeSpan.effectiveFrom &&
+            (takeSpan.effectiveUntil === null || on < takeSpan.effectiveUntil),
         );
+  const openBills = ownBills.filter(([, bill]) => bill.open.length > 0);
+  const open = openBills.flatMap(([, bill]) => bill.open);
+  const billTake = getPerPayTake(open, takePayOns);
+  const takeCents = takeSpan === undefined ? 0 : lineShortCents + billTake;
+  // What the bill itself asks more of a later pay, once the payment that sized the take is met.
+  const sizedOn = Math.max(...open.map(({ payOn }) => payOn));
+  const laterRise = Math.max(
+    0,
+    ...pays
+      .filter((pay) => pay.on > sizedOn)
+      .map((pay) =>
+        pay.effect.lines
+          .filter((line) => ownBills.some(([id]) => id === line.itemId))
+          .reduce((sum, line) => sum + line.afterCents - line.beforeCents, 0),
+      ),
+  );
+  const unreached = ownBills.flatMap(([itemId, bill]) => {
+    const reached = bill.open
+      .filter(({ payOn }) => takePayOns.some((on) => on <= payOn))
+      .reduce((sum, { cents }) => sum + cents, 0);
+    const cents = bill.afterCents - bill.beforeCents - reached;
+    return takeSpan !== undefined && cents > 0 ? [{ itemId, cents }] : [];
+  });
+  const dueNow =
+    unreached.length === 0
+      ? null
+      : {
+          itemId: unreached[0].itemId,
+          cents: unreached.reduce((sum, { cents }) => sum + cents, 0),
+        };
   const every = (subject && items[subject.itemId]?.every) || WORDS.every.pay;
   const rows = toRows(first, items);
   const own = subject ? findLine(first, subject.itemId) : null;
@@ -334,19 +359,6 @@ export function describeGives({
     subject && ownDelta === 0 && !items[subject.itemId]?.isBill
       ? getShorter(first, subject.itemId)
       : 0;
-  const shortRows = first.effect.shortened.flatMap((entry): GiveRow[] =>
-    shorter > 0 && entry.itemId === subject?.itemId
-      ? [
-          {
-            id: entry.key,
-            name: first.names[entry.key]?.name ?? subject.name,
-            note: WORDS.stillShort(money(entry.afterShortCents)),
-            beforeCents: entry.putInCents,
-            afterCents: entry.putInCents,
-          },
-        ]
-      : [],
-  );
   const lossOf = (row: GiveRow) => row.beforeCents - row.afterCents;
   const firstLoss = Math.max(
     0,
@@ -373,7 +385,6 @@ export function describeGives({
     )
     .sort((a, b) => lossOf(b) - lossOf(a));
   const listed = [
-    ...shortRows,
     ...rows.filter(isSubjectRow).map((row) => ({ ...row, note: null })),
     ...(laterGiver ? [laterGiver] : []),
     ...[...givers, ...(ownDelta > 0 ? [] : gainers)].sort(
@@ -385,7 +396,8 @@ export function describeGives({
     if (subject === null && payDelta !== 0) {
       const figure = money(first.effect.moneyAfterCents);
       const delta = money(Math.abs(payDelta));
-      return isOnePay
+      // A change that ends after a single pay is about that pay alone.
+      return isOnePay || (scope.kind === 'until' && changed.length === 1)
         ? WORDS.onePayIs(date, figure, delta, payDelta > 0)
         : WORDS.payIs(date, figure, delta, payDelta > 0);
     }
@@ -532,44 +544,11 @@ export function describeGives({
       ),
     );
 
-  const getPriorities = (): PriorityRow[] => [
-    ...TIERS.map((tier) => {
-      const inTier = first.effect.lines.filter(
-        (line) => items[line.itemId]?.priority === tier,
-      );
-      const less = inTier.filter((line) => line.afterCents < line.beforeCents);
-      const names = listNames(
-        less.map((line) => first.names[line.key]?.name ?? WORDS.removedItem),
-      );
-      const deltaCents = inTier.reduce(
-        (sum, line) => sum + line.afterCents - line.beforeCents,
-        0,
-      );
-      return {
-        id: tier,
-        name: WORDS.tiers[tier],
-        detail:
-          less.length > 0
-            ? WORDS.getsLess(names, less.length)
-            : deltaCents > 0
-              ? WORDS.getsMore
-              : WORDS.allCovered,
-        deltaCents,
-      };
-    }),
-    {
-      id: FREE_ID,
-      name: WORDS.free,
-      detail: WORDS.leftEachPay(money(first.effect.freeAfterCents)),
-      deltaCents: first.effect.freeAfterCents - first.effect.freeBeforeCents,
-    },
-  ];
-
   const lead = getLead();
   const rest = getRest();
   return {
     sentence: rest ? `${lead} ${rest}` : lead,
-    gives: listed,
+    gives: listed.filter((row) => row.beforeCents !== row.afterCents),
     pays: isOnePay
       ? []
       : getPayRows(
@@ -589,10 +568,14 @@ export function describeGives({
       ...(hasGoal && !isGoalHit ? [WORDS.goalsSafe] : []),
       ...(isFreeSame ? [WORDS.freeSame] : []),
     ],
-    priorities: subject === null && payDelta < 0 ? getPriorities() : null,
     goalsBehind,
     shortCents,
     takeCents,
+    laterTakeCents:
+      laterRise > 0 && laterRise < billTake ? lineShortCents + laterRise : null,
+    billTakeCents: billTake,
+    billTakeItemId: openBills.length === 1 ? openBills[0][0] : null,
+    dueNow,
     isHidden,
   };
 }

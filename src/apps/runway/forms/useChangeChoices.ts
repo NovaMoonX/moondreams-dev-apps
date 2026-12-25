@@ -2,6 +2,7 @@ import { useDeferredValue, useMemo, useState } from 'react';
 import { useStore } from 'react-redux';
 
 import { useValuesHidden } from '@/hooks/useValuesHidden';
+import { formatCentsShort } from '@/utils/moneyUtils';
 import { useAppSelector, type RootState } from '@/store';
 import { getVersionStretches, isSameValue } from '@apps/runway/engine/resolve';
 import { CHANGE_GIVES_WORDS } from '@apps/runway/constants';
@@ -17,6 +18,7 @@ import {
 import {
   selectGoals,
   selectEnvelopes,
+  selectBills,
 } from '@apps/runway/store/selectors/runwaySelectors';
 import { useChangedItems } from '@apps/runway/hooks/useChangedItems';
 import { describeGives } from '@apps/runway/utils/describeChange';
@@ -110,6 +112,9 @@ export function useChangeChoices({
       ({ effect }) =>
         effect.moneyBeforeCents !== effect.moneyAfterCents ||
         effect.lines.some((line) => line.itemId === itemId),
+    ) ??
+    basePays.find(({ effect }) =>
+      effect.shortened.some((line) => line.itemId === itemId),
     );
 
   /** The places that get a set amount on every pay, with what the change takes from each. */
@@ -128,7 +133,7 @@ export function useChangeChoices({
       first.effect.lines
         .filter((line) => line.itemId === id)
         .reduce((total, line) => total + line[field], 0);
-    const short = first.effect.lines
+    const short = [...first.effect.lines, ...first.effect.shortened]
       .filter((line) => line.itemId === itemId)
       .reduce(
         (total, line) =>
@@ -204,24 +209,75 @@ export function useChangeChoices({
   };
 
   const elsewhere = listElsewhere();
+  const isAsking = !isHidden && elsewhere.need > 0;
+  const shortReading = useMemo(
+    () =>
+      !isAsking || settledJson === null || span?.kind !== 'version'
+        ? null
+        : describeGives({
+            pays: basePays,
+            items: changedItems,
+            subject: kind === 'payLine' ? null : { itemId, name: '' },
+            scope: { kind: 'onward' },
+            isHidden: false,
+            takeSpan: span,
+            standing: previewStanding(
+              store.getState(),
+              today,
+              JSON.parse(settledJson) as PreviewChange,
+            ),
+          }),
+    [
+      isAsking,
+      settledJson,
+      span,
+      basePays,
+      changedItems,
+      kind,
+      itemId,
+      store,
+      today,
+    ],
+  );
+  // Money due before any pay can carry it has no take to offer.
+  const isNoTake =
+    shortReading !== null &&
+    shortReading.shortCents > 0 &&
+    shortReading.takeCents === 0;
+  const findName = (id: string) =>
+    [...envelopes, ...goals].find(({ item }) => item.id === id)?.version.payload
+      .name;
+  const billName = (id: string) =>
+    selectBills(store.getState(), today).find(({ item }) => item.id === id)
+      ?.version.payload.name;
+  const dueNow = shortReading?.dueNow
+    ? {
+        cents: shortReading.dueNow.cents,
+        name:
+          billName(shortReading.dueNow.itemId) ??
+          CHANGE_GIVES_WORDS.removedItem,
+        isAll: isNoTake,
+      }
+    : null;
 
-  /** The places, asked to cover the short figure the preview leads with when the change leaves one. */
   const askElsewhere = () => {
-    if (settledJson === null || span?.kind !== 'version') return elsewhere;
-    const { takeCents } = describeGives({
-      pays: basePays,
-      items: changedItems,
-      subject: kind === 'payLine' ? null : { itemId, name: '' },
-      scope: { kind: 'onward' },
-      isHidden: false,
-      takeSpan: span,
-      standing: previewStanding(
-        store.getState(),
-        today,
-        JSON.parse(settledJson) as PreviewChange,
-      ),
-    });
-    return listElsewhere(takeCents);
+    const listed = listElsewhere(shortReading?.takeCents);
+    const isForBill = (shortReading?.billTakeCents ?? 0) > 0;
+    const takeBillId = shortReading?.billTakeItemId ?? null;
+    const takeBill = takeBillId === null ? undefined : billName(takeBillId);
+    const changedName =
+      kind === 'payLine' ? undefined : (findName(itemId) ?? billName(itemId));
+    const later = shortReading?.laterTakeCents ?? null;
+    return {
+      ...listed,
+      name: isForBill ? takeBill : changedName,
+      lead: isForBill
+        ? CHANGE_GIVES_WORDS.coversNext(
+            takeBill,
+            later === null ? null : formatCentsShort(later),
+          )
+        : null,
+    };
   };
 
   // A take the new dates leave no room for is kept, but not written.
@@ -328,17 +384,14 @@ export function useChangeChoices({
   );
   const getMergedJson = () => merge(sideEdits);
 
-  const nameOf = (id: string) =>
-    [...envelopes, ...goals].find(({ item }) => item.id === id)?.version.payload
-      .name ?? CHANGE_GIVES_WORDS.removedItem;
+  const nameOf = (id: string) => findName(id) ?? CHANGE_GIVES_WORDS.removedItem;
   const lapsed = [
     ...lapsedIds,
     ...answered.map(([id]) => id).filter((id) => !isBehind(id)),
   ];
 
-  const blocker = goalsBehind.some(({ itemId: id }) => !active.goals[id])
-    ? CHANGE_GIVES_WORDS.pickGoal
-    : null;
+  const waiting = goalsBehind.find(({ itemId: id }) => !active.goals[id]);
+  const blocker = waiting ? CHANGE_GIVES_WORDS.pickGoal(waiting.name) : null;
 
   return {
     goalsBehind,
@@ -346,11 +399,26 @@ export function useChangeChoices({
     takes,
     lapsedNames: [...new Set(lapsed)].map(nameOf),
     elsewhere,
+    isTakeOffered: isAsking && !isNoTake && elsewhere.places.length > 0,
+    dueNow: isHidden ? null : dueNow,
     askElsewhere,
     sideEdits,
     planSide,
     getMergedJson,
     blocker,
+    letAllWait: () =>
+      setPicks({
+        ...active,
+        key: changeKey,
+        goals: {
+          ...active.goals,
+          ...Object.fromEntries(
+            goalsBehind
+              .filter((goal) => !active.goals[goal.itemId])
+              .map((goal) => [goal.itemId, 'wait' as const]),
+          ),
+        },
+      }),
     pickGoal: (id: string, pick: GoalPick) =>
       setPicks({
         ...active,

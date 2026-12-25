@@ -21,6 +21,7 @@ import {
   parseMoneyToCents,
 } from '@/utils/moneyUtils';
 import { MaskedText } from '@apps/runway/components/MaskedText';
+import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
 import { SET_AMOUNTS_WORDS } from '@apps/runway/constants';
 import type { Cents } from '@apps/runway/types';
 import {
@@ -48,6 +49,8 @@ interface SetAmountsViewProps {
   /** The split the person already set, when changing it. */
   initial?: Amounts | null;
   isPerPay?: boolean;
+  forName?: string;
+  lead?: string | null;
   note?: string | null;
   /** Lets a split that covers only part of the need be used. */
   isPartialAllowed?: boolean;
@@ -64,12 +67,15 @@ function SetAmountsView({
   places,
   initial = null,
   isPerPay = false,
+  forName,
+  lead = null,
   note = null,
   isPartialAllowed = false,
   onUse,
   onClose,
 }: SetAmountsViewProps) {
   const { isHidden, isScrambled, toggle } = useValuesHidden();
+  const mask = useMaskedText();
   const suggested = getSuggested(places, need);
   const [start] = useState<Amounts>(() => initial ?? suggested);
   const [amounts, setAmounts] = useState<Amounts>(start);
@@ -150,12 +156,16 @@ function SetAmountsView({
             </span>
             <span className='text-muted-foreground block text-xs tabular-nums'>
               <SensitiveValue>
-                {(isPerPay
-                  ? SET_AMOUNTS_WORDS.wasNowPerPay
-                  : SET_AMOUNTS_WORDS.wasNow)(
-                  formatCentsShort(place.hasCents),
-                  formatCentsShort(place.hasCents - cents),
-                )}
+                {cents === 0
+                  ? (isPerPay
+                      ? SET_AMOUNTS_WORDS.hasPerPay
+                      : SET_AMOUNTS_WORDS.has)(formatCentsShort(place.hasCents))
+                  : (isPerPay
+                      ? SET_AMOUNTS_WORDS.wasNowPerPay
+                      : SET_AMOUNTS_WORDS.wasNow)(
+                      formatCentsShort(place.hasCents),
+                      formatCentsShort(place.hasCents - cents),
+                    )}
               </SensitiveValue>
             </span>
           </span>
@@ -228,13 +238,11 @@ function SetAmountsView({
 
   const getBody = () => (
     <div className='space-y-4'>
-      <p className='text-muted-foreground text-sm'>
-        <MaskedText>
-          {(isPerPay ? SET_AMOUNTS_WORDS.leadPerPay : SET_AMOUNTS_WORDS.lead)(
-            formatCentsShort(need),
-          )}
-        </MaskedText>
-      </p>
+      {lead !== null && (
+        <p className='text-muted-foreground text-sm text-pretty'>
+          <MaskedText>{lead}</MaskedText>
+        </p>
+      )}
       {status.isShort && status.target > 0 && (
         <InlineNotice tone='info'>
           <MaskedText>
@@ -293,7 +301,9 @@ function SetAmountsView({
     <FormScreen
       isOpen
       onClose={requestClose}
-      title={SET_AMOUNTS_WORDS.title}
+      title={mask(
+        SET_AMOUNTS_WORDS.title(formatCentsShort(need), forName, isPerPay),
+      )}
       backLabel='Back'
     >
       <div

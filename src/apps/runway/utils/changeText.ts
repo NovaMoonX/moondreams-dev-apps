@@ -32,6 +32,7 @@ import {
 } from '@apps/runway/utils/horizonText';
 import { describeHourly, formatRange } from '@apps/runway/utils/rangeText';
 import type {
+  ItemKind,
   BillSealed,
   CostPaidMark,
   EnvelopeSealed,
@@ -43,6 +44,7 @@ import type {
   PayLineSealed,
   SourceSealed,
 } from '@apps/runway/types';
+import { CHANGE_WORDS } from '@apps/runway/constants';
 
 /** Names a pay a bill is set to come from, when the plan is at hand. */
 export type PayNamer = (
@@ -516,6 +518,29 @@ export const isMoneylessChange = (before: ItemPayload, after: ItemPayload) => {
 export const isSamePayload = (a: ItemPayload, b: ItemPayload) => same(a, b);
 
 /** What differs, from and to: "Amount $1,250.00 → $1,300.00; Name Rent → Home rent". */
+const getFigure = (payload: ItemPayload) => {
+  if ('funding' in payload)
+    return 'cents' in payload.funding.amount
+      ? payload.funding.amount.cents
+      : null;
+  return 'amount' in payload ? payload.amount.highCents : null;
+};
+
+export const describeChangeTitle = (
+  kind: ItemKind,
+  current: ItemPayload,
+  candidate: ItemPayload,
+) => {
+  const before = getFigure(current);
+  const after = getFigure(candidate);
+  const name = 'name' in candidate ? candidate.name : '';
+  if (before === null || after === null || before === after)
+    return CHANGE_WORDS.changes(name);
+  if (kind === 'payLine') return CHANGE_WORDS.payMoves(after > before);
+  if (kind === 'bill') return CHANGE_WORDS.goes(name, after > before);
+  return CHANGE_WORDS.gets(name, after > before);
+};
+
 export function describeChange(
   before: ItemPayload,
   after: ItemPayload,

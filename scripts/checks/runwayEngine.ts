@@ -6102,14 +6102,14 @@ const version = (
       0,
       'a payment its own money covers is not fronted',
     );
-    assert.equal(
+    assert.deepEqual(
       fronted(0, {
         horizonItems: [
           { ...movers, rest: { kind: 'onePay' as const, dayKey: 'gone' } },
         ],
-      }).horizonShort.length,
-      0,
-      'a pick that is not coming fronts nothing',
+      }).horizonShort.map((short) => short.kind),
+      ['pays'],
+      'a pick that is not coming fronts nothing, and its payment is still short',
     );
     assert.equal(
       fronted(0, {

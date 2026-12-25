@@ -80,6 +80,7 @@ interface Event {
   /** What the goal it draws from puts in each pay; null when it has no goal. */
   goalCents: number | null;
   goalHeld?: number;
+  rest?: { kind: 'onePay'; dayKey: string };
 }
 
 interface Plan {
@@ -207,7 +208,7 @@ const stateOf = (
           happensUntil: null,
           priority: 'must',
           orderIndex: index + 10,
-          rest: { kind: 'pays' },
+          rest: event.rest ?? { kind: 'pays' },
           note: null,
           costs: event.costs.map((cost) => ({
             id: cost.id,
@@ -678,5 +679,85 @@ const offered = Array.from({ length: 80 }, (_, index) => {
   return true;
 });
 assert.ok(offered.filter(Boolean).length > 30, 'takes were offered');
+
+// A picked pay that came in light leaves the rest of its one-pay cost short at once.
+const onePay: Plan = {
+  ...none,
+  jobs: [{ cents: 80_000, anchor: fridays[0] }],
+  events: [
+    {
+      ...event('ev', [cost('movers', 60_000, fridays[0])]),
+      rest: { kind: 'onePay', dayKey: toDayKey('line0', fridays[0]) },
+    },
+  ],
+};
+assert.deepEqual(costShorts(onePay), [], 'the picked pay carries it');
+const picked = settleFirst(onePay);
+const light = {
+  ...picked.record,
+  payload: {
+    ...picked.record.payload,
+    arrivedCents: 20_000,
+    lines: (picked.record.payload as { lines: { cents: number }[] }).lines.map(
+      (line) => ({ ...line, cents: 20_000 }),
+    ),
+  },
+} as unknown as OpenRecord;
+assert.deepEqual(
+  walk(stateOf(onePay, [{ day: picked.day, record: light }])).horizonShort.map(
+    (short) => short.shortCents,
+  ),
+  [40_000],
+  'the picked pay came in light',
+);
+
+const readRent = (
+  open: { cents: number; payOn: number }[],
+  rise: number[] = [],
+) =>
+  describeGives({
+    pays: fridays.map((on, index) => ({
+      dayKey: toDayKey('line0', on),
+      title: 'Job',
+      on,
+      kind: 'changed' as const,
+      effect: {
+        lines: [
+          {
+            key: 'rent',
+            itemId: 'rent',
+            beforeCents: 0,
+            afterCents: rise[index] ?? 0,
+          },
+        ],
+        shortened: [],
+        freeBeforeCents: 0,
+        freeAfterCents: 0,
+        moneyBeforeCents: 50_000,
+        moneyAfterCents: 50_000,
+      } as never,
+      names: {},
+    })),
+    items: {},
+    subject: { itemId: 'rent', name: 'Rent' },
+    scope: { kind: 'onward' },
+    isHidden: false,
+    takeSpan: { effectiveFrom: today, effectiveUntil: null },
+    standing: {
+      bills: { rent: { beforeCents: 0, afterCents: 30_000, open } },
+      payOns: fridays,
+      isMustShort: false,
+    },
+  });
+const unreachable = readRent([]);
+assert.equal(unreachable.takeCents, 0, 'no pay, no take');
+assert.equal(unreachable.dueNow?.cents, 30_000, 'it is needed now');
+const sized = readRent(
+  [{ cents: 30_000, payOn: fridays[0] }],
+  [0, 15_000, 15_000, 15_000],
+);
+assert.equal(sized.takeCents, 30_000);
+assert.equal(sized.laterTakeCents, 15_000, 'later pays need only the rise');
+assert.equal(sized.dueNow, null);
 
 console.log('runway plan settle: ok');

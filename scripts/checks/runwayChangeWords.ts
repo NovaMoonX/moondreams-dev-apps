@@ -177,12 +177,11 @@ assert.equal(
   `From ${JAN2}, each pay is $1,300, $840 less. It comes from Vacation, Fun money and Free to Spend.`,
 );
 assert.deepEqual(
-  less.priorities?.map((row) => [row.name, row.detail, row.deltaCents]),
+  less.gives.map((row) => [row.name, row.beforeCents, row.afterCents]),
   [
-    ['Musts', 'No change', 0],
-    ['Shoulds', 'Vacation gets less', -25_000],
-    ['Wants', 'Fun money gets less', -4_200],
-    ['Free to Spend', '$312 a pay', -18_800],
+    ['Vacation', 25_000, 0],
+    ['Fun money', 4_200, 0],
+    ['Free to Spend', 50_000, 31_200],
   ],
 );
 assert.deepEqual(less.goalsBehind, [
@@ -251,7 +250,6 @@ assert.deepEqual(
   [hidden.gives, hidden.pays, hidden.safe, hidden.goalsBehind],
   [[], [], [], []],
 );
-assert.equal(hidden.priorities, null);
 
 // Planned $1,500 and given $495.47: $150 taken would save $345.47 on every later pay.
 const takePlaces = splitShortPlaces([
@@ -514,10 +512,7 @@ assert.equal(
   cannot.sentence,
   `Dining can’t get $40 more on ${JAN2}. Nothing else gets less.`,
 );
-assert.deepEqual(
-  cannot.gives.map((row) => [row.name, row.note]),
-  [['Dining', '$100 short']],
-);
+assert.deepEqual(cannot.gives, []);
 const freed = pay(0, [], [50_000, 50_000]);
 freed.effect.shortened = [
   {

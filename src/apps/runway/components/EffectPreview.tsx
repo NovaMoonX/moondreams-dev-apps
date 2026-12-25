@@ -99,6 +99,8 @@ interface EffectPreviewProps {
   holds?: { blocks: HoldsBlock[]; isSame: boolean } | null;
   /** Leaves out the standing "still comes up short" warning, for a change that does not touch the shortfall. */
   isStandingQuiet?: boolean;
+  /** The preview is a whole page: its title already says what it is, and a shortfall is said once. */
+  isPage?: boolean;
 }
 
 /** The item a change is about, when it is about one item. */
@@ -159,6 +161,7 @@ function EffectPreview({
   holds,
   shortNote,
   isStandingQuiet = false,
+  isPage = false,
   choices,
 }: EffectPreviewProps) {
   const today = todayAsUtcDate();
@@ -313,28 +316,8 @@ function EffectPreview({
     [settledVirtual, isLedgerReady, today, items, versions, openDays, isHidden],
   );
 
-  const getBody = () => {
-    if (virtual === null || days === null) {
-      return waitingText === undefined ? null : (
-        <p className='text-muted-foreground text-sm'>{waitingText}</p>
-      );
-    }
-    if (days.length === 0) {
-      if (shortText !== null) return null;
-      if (holdsText?.blocks.some((block) => block.tone === 'warning'))
-        return null;
-      if (describeLead !== undefined && holdsText?.isSame !== true) return null;
-      if (emptyText === '') return null;
-      return emptyText ? (
-        <InlineNotice tone='info'>
-          <MaskedText>{emptyText}</MaskedText>
-        </InlineNotice>
-      ) : (
-        <p className='text-muted-foreground text-sm'>
-          {CHANGE_WORDS.previewNone}
-        </p>
-      );
-    }
+  const getReading = () => {
+    if (virtual === null || days === null || days.length === 0) return null;
     const change = settledVirtual as PreviewChange;
     const subjectId = getSubjectId(change);
     const subjectName =
@@ -359,7 +342,7 @@ function EffectPreview({
               isLast: false,
             },
           };
-    const reading = describeGives({
+    return describeGives({
       pays: days,
       items,
       subject:
@@ -378,6 +361,32 @@ function EffectPreview({
         ...(focusItemIds ?? NO_PINNED),
       ]),
     });
+  };
+  const reading = getReading();
+
+  const getBody = () => {
+    if (virtual === null || days === null) {
+      return waitingText === undefined ? null : (
+        <p className='text-muted-foreground text-sm'>{waitingText}</p>
+      );
+    }
+    if (days.length === 0) {
+      if (shortText !== null) return null;
+      if (holdsText?.blocks.some((block) => block.tone === 'warning'))
+        return null;
+      if (describeLead !== undefined && holdsText?.isSame !== true) return null;
+      if (emptyText === '') return null;
+      return emptyText ? (
+        <InlineNotice tone='info'>
+          <MaskedText>{emptyText}</MaskedText>
+        </InlineNotice>
+      ) : (
+        <p className='text-muted-foreground text-sm'>
+          {CHANGE_WORDS.previewNone}
+        </p>
+      );
+    }
+    if (reading === null) return null;
     return (
       <div className='space-y-3'>
         <ChangeReadingView
@@ -415,6 +424,14 @@ function EffectPreview({
           (block) =>
             (describeLead === undefined || block.tone === 'warning') &&
             !(isStandingQuiet && block.isStanding === true) &&
+            // A page is about this change alone, and says its shortfall once.
+            !(isPage && block.isStanding === true) &&
+            !(
+              isPage &&
+              (reading?.shortCents ?? 0) > 0 &&
+              block.tone === 'warning' &&
+              !block.isIncomeFix
+            ) &&
             !(
               block.isStanding === true &&
               noteText !== null &&
@@ -457,7 +474,9 @@ function EffectPreview({
   const hasNote = shownBlocks.some((block) => block.hasNote === true);
 
   return (
-    <ActionSection caption={caption ?? CHANGE_WORDS.previewHeading}>
+    <ActionSection
+      caption={isPage ? '' : (caption ?? CHANGE_WORDS.previewHeading)}
+    >
       {lead}
       {isLeadShown &&
         isHidden &&

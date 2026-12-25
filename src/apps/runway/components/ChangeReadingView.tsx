@@ -31,7 +31,7 @@ function ChangeReadingView({
   const [isAllRows, setIsAllRows] = useState(false);
   const [isPaysOpen, setIsPaysOpen] = useState(false);
   const [openPays, setOpenPays] = useState<readonly string[]>([]);
-  const { gives, priorities, pays, safe, after } = reading;
+  const { gives, pays, safe, after } = reading;
   const rows = isAllRows ? gives : gives.slice(0, ROWS_SHOWN);
 
   return (
@@ -41,7 +41,7 @@ function ChangeReadingView({
           <MaskedText>{reading.sentence}</MaskedText>
         </p>
       )}
-      {priorities === null && gives.length > 0 && (
+      {gives.length > 0 && (
         <ul className={join(CARD, 'divide-border divide-y')}>
           {rows.map((row) => (
             <li key={row.id} className='flex items-center gap-3 p-3'>
@@ -63,7 +63,7 @@ function ChangeReadingView({
           ))}
         </ul>
       )}
-      {priorities === null && gives.length > ROWS_SHOWN && (
+      {gives.length > ROWS_SHOWN && (
         <ShowMoreButton
           isOpen={isAllRows}
           onClick={() => setIsAllRows(!isAllRows)}
@@ -72,25 +72,6 @@ function ChangeReadingView({
             ? WORDS.fewerRows
             : WORDS.moreRows(gives.length - ROWS_SHOWN)}
         </ShowMoreButton>
-      )}
-      {priorities !== null && (
-        <ul className={join(CARD, 'divide-border divide-y')}>
-          {priorities.map((row) => (
-            <li key={row.id} className='flex items-center gap-3 p-3'>
-              <span className='min-w-0 flex-1'>
-                <span className='block font-medium'>{row.name}</span>
-                <span className='text-muted-foreground block text-xs'>
-                  <MaskedText>{row.detail}</MaskedText>
-                </span>
-              </span>
-              {row.deltaCents !== 0 && (
-                <span className='font-medium whitespace-nowrap tabular-nums'>
-                  <MaskedText>{`${row.deltaCents > 0 ? '+' : '-'}${formatCentsShort(Math.abs(row.deltaCents))}`}</MaskedText>
-                </span>
-              )}
-            </li>
-          ))}
-        </ul>
       )}
       {children}
       {pays.length > 0 && isCompact && !isPaysOpen && (

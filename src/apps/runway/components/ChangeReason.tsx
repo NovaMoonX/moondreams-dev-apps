@@ -1,3 +1,5 @@
+import { useState } from 'react';
+
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 
 import DebugDetails from '@/components/DebugDetails';
@@ -11,12 +13,17 @@ import {
   CHANGE_WORDS,
   MAX_NOTE_LENGTH,
 } from '@apps/runway/constants';
+import ChangeChoicesView from '@apps/runway/components/ChangeChoicesView';
 import ChangeWhen from '@apps/runway/components/ChangeWhen';
+import EffectPreview from '@apps/runway/components/EffectPreview';
 import { ActionTitle } from '@apps/runway/components/ActionSection';
 import { useAppSelector } from '@/store';
 import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
 import { selectAllCards } from '@apps/runway/store/selectors/runwaySelectors';
-import { describeReplaced } from '@apps/runway/utils/changeText';
+import {
+  describeChangeTitle,
+  describeReplaced,
+} from '@apps/runway/utils/changeText';
 import type { ChangeFlow } from '@apps/runway/forms/useChangeFlow';
 import { getCardNamer } from '@apps/runway/engine/pairing';
 
@@ -27,14 +34,16 @@ interface ChangeReasonProps {
   chips?: readonly string[];
   /** The save button's words once a reason is typed; "Save" when missing. */
   saveLabel?: string;
+  hasPreview?: boolean;
 }
 
-/** Asked where the edit is saved, in place of the form (after when it starts, for an edit opened from an income day): starter chips, one box, and a save that works with no answer. */
+/** The page before an edit saves, in place of the form (after when it starts, for an edit opened from an income day). A note is optional. */
 function ChangeReason({
   flow,
   onClose,
   chips = CHANGE_REASON_CHIPS[flow.kind],
   saveLabel = CHANGE_WORDS.saveWithNote,
+  hasPreview = true,
 }: ChangeReasonProps) {
   const { note, setNote, isSaving, error, summaryText, replaced, warningText } =
     flow;
@@ -42,65 +51,103 @@ function ChangeReason({
   const mask = useMaskedText();
   const replacedText = describeReplaced(replaced, getCardNamer(allCards));
   const trimmed = note.trim();
+  const [isNoting, setIsNoting] = useState(note !== '');
   if (flow.step === 'when') return <ChangeWhen flow={flow} onClose={onClose} />;
 
   return (
     <div className='flex flex-1 flex-col gap-4 [&_.form-footer]:mt-auto [@media(max-height:419px)]:gap-2.5'>
       <BackLink onBack={() => flow.setStep(flow.asksWhen ? 'when' : 'form')} />
       <div className='space-y-1'>
-        <ActionTitle>{CHANGE_WORDS.whyHeading}</ActionTitle>
-        <p className='text-muted-foreground text-sm break-words'>
-          {mask(summaryText)}
-        </p>
+        <ActionTitle>
+          {!hasPreview || flow.candidate === null
+            ? CHANGE_WORDS.whyHeading
+            : mask(
+                describeChangeTitle(flow.kind, flow.current, flow.candidate),
+              )}
+        </ActionTitle>
+        {!hasPreview && (
+          <p className='text-muted-foreground text-sm break-words'>
+            {mask(summaryText)}
+          </p>
+        )}
         {replacedText && (
           <p className='text-muted-foreground text-sm break-words'>
             {mask(replacedText)}
           </p>
         )}
       </div>
-      {warningText && <InlineNotice tone='warning'>{warningText}</InlineNotice>}
-      <SuggestionChips
-        label={CHANGE_WORDS.reasonPicks}
-        suggestions={chips}
-        isDisabled={isSaving}
-        onPick={setNote}
-      />
+      {hasPreview && (
+        <EffectPreview
+          isPage
+          changeJson={flow.changeJson}
+          emptyText={summaryText}
+          holds={flow.holds}
+          choices={<ChangeChoicesView choices={flow.choices} />}
+        />
+      )}
+      {!hasPreview && warningText && (
+        <InlineNotice tone='warning'>{warningText}</InlineNotice>
+      )}
+      {!isNoting && (
+        <Button
+          type='button'
+          variant='link'
+          className='min-h-10 self-start px-0'
+          onClick={() => setIsNoting(true)}
+        >
+          {CHANGE_WORDS.addNote}
+        </Button>
+      )}
+      {isNoting && (
+        <SuggestionChips
+          label={CHANGE_WORDS.reasonPicks}
+          suggestions={chips}
+          isDisabled={isSaving}
+          onPick={setNote}
+        />
+      )}
       {flow.staleFacts && (
         <DebugDetails
           message='The plan to save changed between review and save'
           facts={flow.staleFacts}
         />
       )}
-      <NoteTextField
-        label='Note'
-        value={note}
-        onChange={setNote}
-        placeholder={CHANGE_WORDS.whyPlaceholder}
-        maxLength={MAX_NOTE_LENGTH}
-        rows={2}
-      />
+      {isNoting && (
+        <NoteTextField
+          label='Note'
+          value={note}
+          onChange={setNote}
+          placeholder={CHANGE_WORDS.whyPlaceholder}
+          maxLength={MAX_NOTE_LENGTH}
+          rows={2}
+        />
+      )}
       <ModalFooterActions
-        note={error}
-        cancelAction={
-          <Button
-            type='button'
-            variant='secondary'
-            onClick={onClose}
-            disabled={isSaving}
-          >
-            Cancel
-          </Button>
+        note={
+          error ??
+          (hasPreview ? mask(flow.choices.blocker ?? '') || null : null)
         }
         rightActions={
-          <Button
-            type='button'
-            className='min-w-0 whitespace-nowrap max-sm:h-auto max-sm:min-h-10 max-sm:px-3 max-sm:py-1.5 max-sm:leading-tight max-sm:whitespace-normal'
-            loading={isSaving}
-            disabled={isSaving}
-            onClick={() => void flow.save(trimmed === '' ? null : trimmed)}
-          >
-            {saveLabel}
-          </Button>
+          <div className='flex w-full flex-col gap-2 sm:flex-row-reverse'>
+            <Button
+              type='button'
+              className='min-h-11 w-full sm:w-auto'
+              loading={isSaving}
+              disabled={isSaving || flow.choices.blocker !== null}
+              onClick={() => void flow.save(trimmed === '' ? null : trimmed)}
+            >
+              {saveLabel}
+            </Button>
+            <Button
+              type='button'
+              variant='tertiary'
+              className='min-h-11 w-full sm:w-auto'
+              onClick={onClose}
+              disabled={isSaving}
+            >
+              Cancel
+            </Button>
+          </div>
         }
       />
     </div>

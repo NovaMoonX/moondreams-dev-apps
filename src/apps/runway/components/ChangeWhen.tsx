@@ -4,9 +4,7 @@ import BackLink from '@/components/BackLink';
 import ModalFooterActions from '@/components/ModalFooterActions';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { ActionTitle } from '@apps/runway/components/ActionSection';
-import ChangeChoicesView from '@apps/runway/components/ChangeChoicesView';
 import ChoiceCard from '@apps/runway/components/ChoiceCard';
-import EffectPreview from '@apps/runway/components/EffectPreview';
 import { CHANGE_WORDS, FORM_FLOW_WORDS } from '@apps/runway/constants';
 import type { ChangeFlow } from '@apps/runway/forms/useChangeFlow';
 import { getFromWhenOptions } from '@apps/runway/utils/fromWhen';
@@ -62,16 +60,8 @@ function ChangeWhen({ flow, onClose }: ChangeWhenProps) {
           />
         ))}
       </div>
-      {chosen !== null && flow.dateBlocker === null && (
-        <EffectPreview
-          isCompact
-          changeJson={flow.changeJson}
-          holds={flow.holds}
-          choices={<ChangeChoicesView choices={flow.choices} />}
-        />
-      )}
       <ModalFooterActions
-        note={flow.whenBlocker}
+        note={flow.dateBlocker}
         cancelAction={
           <Button type='button' variant='secondary' onClick={onClose}>
             Cancel
@@ -80,7 +70,7 @@ function ChangeWhen({ flow, onClose }: ChangeWhenProps) {
         rightActions={
           <Button
             type='button'
-            disabled={flow.whenBlocker !== null}
+            disabled={flow.dateBlocker !== null}
             onClick={() => flow.setStep('reason')}
           >
             {FORM_FLOW_WORDS.next}

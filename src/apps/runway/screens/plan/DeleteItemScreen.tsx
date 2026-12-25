@@ -2,21 +2,21 @@ import { useState } from 'react';
 
 import { Button, Textarea } from '@moondreamsdev/dreamer-ui/components';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
+import { ChevronRight, Info } from 'lucide-react';
 
 import InlineNotice from '@/components/InlineNotice';
-import { PillGroup } from '@/components/PillGroup';
 import { useAuth } from '@/hooks/useAuth';
 import { UNDO_WINDOW_MS } from '@/lib/undo';
 import { useAppSelector } from '@/store';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { formatCents } from '@/utils/moneyUtils';
-import EffectPreview from '@apps/runway/components/EffectPreview';
+import ChoiceCard from '@apps/runway/components/ChoiceCard';
+import { MaskedText } from '@apps/runway/components/MaskedText';
 import {
   DELETE_WORDS,
   MOVE_WORDS,
   PAIRING_STOP_WORDS,
 } from '@apps/runway/constants';
-import { useLiveEmojiResolver } from '@apps/runway/hooks/useItemEmoji';
 import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
 import { useUndoTransfer } from '@apps/runway/hooks/useUndoTransfer';
 import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
@@ -30,6 +30,7 @@ import {
 } from '@apps/runway/store/actions/transferActions';
 import {
   selectAccounts,
+  selectDraftHeldByItem,
   selectEnvelopes,
   selectGoals,
   selectMainAccountId,
@@ -43,6 +44,8 @@ import type { ItemKind } from '@apps/runway/types';
 
 const FREE = 'free';
 const KEEP = 'keep';
+
+const OTHERS_SHOWN = 3;
 
 interface DeleteItemScreenProps {
   itemId: string;
@@ -82,12 +85,13 @@ function DeleteItemScreen({
   const header = useAppSelector(
     (state) => state.runway.items.find((item) => item.id === itemId) ?? null,
   );
-  const emojiOf = useLiveEmojiResolver();
   const isWaiting = kind === 'goal' && heldCents > 0;
   const [pick, setPick] = useState<string | null>(isWaiting ? null : FREE);
   const [isElsewhere, setIsElsewhere] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+  const [isAllShown, setIsAllShown] = useState(false);
+  const heldByItem = useAppSelector(selectDraftHeldByItem);
   const [error, setError] = useState<string | null>(null);
   const amount = formatCents(heldCents);
 
@@ -103,11 +107,24 @@ function DeleteItemScreen({
     ...others.map(({ item, version }) => ({
       value: item.id,
       label: version.payload.name,
-      emoji:
-        emojiOf(version.payload.emoji, version.payload.groupId) ?? undefined,
     })),
     { value: KEEP, label: DELETE_WORDS.keep },
   ];
+
+  const shownOptions = isAllShown
+    ? options
+    : options.filter(
+        (option, index) =>
+          index <= OTHERS_SHOWN ||
+          option.value === KEEP ||
+          option.value === pick,
+      );
+  const getDetail = (value: string) => {
+    if (value === FREE) return DELETE_WORDS.freeDetail;
+    if (value === KEEP) return DELETE_WORDS.keepDetail;
+    const held = heldByItem[value] ?? 0;
+    return mask(DELETE_WORDS.otherHolds(formatCents(held)));
+  };
 
   const remove = async () => {
     if (!user || isSaving || pick === null) return;
@@ -237,54 +254,85 @@ function DeleteItemScreen({
   };
 
   const getSentence = () => {
-    if (heldCents <= 0) return DELETE_WORDS.nothing(name);
-    if (kind === 'bill') return DELETE_WORDS.billHolds(name, amount);
+    if (heldCents <= 0)
+      return [DELETE_WORDS.nothing(name), eachPay && DELETE_WORDS.goes(eachPay)]
+        .filter(Boolean)
+        .join(' ');
     const holds = DELETE_WORDS.holds(name, amount);
-    return `${holds} ${isWaiting ? DELETE_WORDS.where : DELETE_WORDS.toFree}`;
+    if (isWaiting) return `${holds} ${DELETE_WORDS.where}`;
+    return `${holds} ${DELETE_WORDS.toFree(eachPay)}`;
   };
+  const isChoosing = heldCents > 0 && (isWaiting || isElsewhere);
+  const moveRows = [
+    [DELETE_WORDS.moves, amount],
+    [DELETE_WORDS.from, name],
+    [DELETE_WORDS.to, DELETE_WORDS.free],
+  ];
 
   return (
     <div className='space-y-4'>
-      <div className='space-y-2'>
-        <p className='text-lg font-medium'>{mask(getSentence())}</p>
-        {eachPay !== null && (
-          <p className='text-muted-foreground text-sm'>
-            {mask(DELETE_WORDS.eachPay(eachPay))}
-          </p>
-        )}
-        <p className='text-muted-foreground text-sm'>
-          {kind === 'envelope' && isTrackingLevel(level)
-            ? DELETE_WORDS.purchases(name)
-            : DELETE_WORDS.history}
-        </p>
-      </div>
-      {heldCents > 0 && (isWaiting || isElsewhere) && (
-        <PillGroup
-          label={DELETE_WORDS.where}
-          options={options}
-          value={pick}
-          onChange={setPick}
-        />
+      <p className='text-pretty'>
+        <MaskedText>{getSentence()}</MaskedText>
+      </p>
+      {heldCents > 0 && !isChoosing && (
+        <dl className='border-border space-y-1 rounded-2xl border bg-(--color-card) p-3 text-sm'>
+          {moveRows.map(([label, value]) => (
+            <div key={label} className='flex justify-between gap-3'>
+              <dt className='text-muted-foreground'>{label}</dt>
+              <dd className='min-w-0 text-right font-medium wrap-break-word tabular-nums'>
+                <MaskedText>{value}</MaskedText>
+              </dd>
+            </div>
+          ))}
+        </dl>
       )}
-      {heldCents > 0 && !isWaiting && !isElsewhere && (
+      {isChoosing && (
+        <div className='border-border space-y-2 rounded-2xl border bg-(--color-card) p-3'>
+          <div
+            role='radiogroup'
+            aria-label={DELETE_WORDS.where}
+            className='space-y-2'
+          >
+            {shownOptions.map(({ value, label }) => (
+              <ChoiceCard
+                key={value}
+                label={label}
+                meaning={getDetail(value)}
+                isChosen={pick === value}
+                onPick={() => setPick(value)}
+              />
+            ))}
+          </div>
+          {options.length > shownOptions.length && (
+            <Button
+              type='button'
+              variant='tertiary'
+              size='sm'
+              className='min-h-10 w-full'
+              onClick={() => setIsAllShown(true)}
+            >
+              {DELETE_WORDS.showAll(options.length)}
+            </Button>
+          )}
+        </div>
+      )}
+      <p className='text-muted-foreground flex items-start gap-2 text-sm'>
+        <Info className='mt-0.5 size-4 shrink-0' aria-hidden='true' />
+        {kind === 'envelope' && isTrackingLevel(level)
+          ? DELETE_WORDS.purchases(name)
+          : DELETE_WORDS.history}
+      </p>
+      {heldCents > 0 && !isChoosing && (
         <Button
           type='button'
-          variant='secondary'
-          className='min-h-11 w-full'
+          variant='link'
+          className='min-h-10 px-0 font-semibold no-underline!'
           onClick={() => setIsElsewhere(true)}
         >
           {DELETE_WORDS.elsewhere}
+          <ChevronRight className='ml-1 size-4' aria-hidden='true' />
         </Button>
       )}
-      <EffectPreview
-        changeJson={JSON.stringify({
-          kind: 'archive',
-          itemId,
-          archivedAt: today,
-        })}
-        emptyText=''
-        isCompact
-      />
       {pairedNames.length > 0 && (
         <InlineNotice tone='info'>
           {PAIRING_STOP_WORDS.stops(pairedNames)}

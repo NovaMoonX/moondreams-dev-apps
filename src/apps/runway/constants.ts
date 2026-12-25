@@ -1185,9 +1185,10 @@ export const RECORD_WORDS = {
 } as const;
 
 export const SET_AMOUNTS_WORDS = {
-  title: 'Set the amounts',
-  lead: (need: string) => `Cover ${need}`,
-  leadPerPay: (need: string) => `Cover ${need} each pay`,
+  title: (need: string, name: string | undefined, isPerPay: boolean) =>
+    `Cover ${need}${name === undefined ? (isPerPay ? ' each pay' : '') : ` for ${name}`}`,
+  has: (amount: string) => amount,
+  hasPerPay: (amount: string) => `${amount} each pay`,
   amountFor: (name: string) => `Amount from ${name}`,
   typeFor: (name: string) => `Type the amount from ${name}`,
   wasNow: (was: string, now: string) => `${was} → ${now}`,
@@ -1250,6 +1251,7 @@ export const LIGHT_PAY_WORDS = {
   picked: 'Taking it from',
   others: 'Or pick others',
   pickFrom: 'Pick what covers it',
+  musts: 'Musts',
   dueNow: 'Due now, so taking from it leaves it short',
   wasNow: (was: string, now: string) => `${was} → ${now}`,
   then: 'Then',
@@ -1464,7 +1466,16 @@ export const CHANGE_WORDS = {
   freeAfter: 'After',
   added: 'Added',
   removed: 'Removed',
-  review: 'Next',
+  review: 'See what changes',
+  addNote: 'Add a note',
+  changes: (name: string) => (name ? `${name} changes` : 'This changes'),
+  goes: (name: string, isUp: boolean) => `${name} goes ${isUp ? 'up' : 'down'}`,
+  gets: (name: string, isMore: boolean) =>
+    `${name} gets ${isMore ? 'more' : 'less'}`,
+  payMoves: (isUp: boolean) => (isUp ? 'A bigger pay' : 'A smaller pay'),
+  payTitle: 'Pay is changing',
+  payQuestion: 'What will it be?',
+  forHowLong: 'For how long?',
   whyHeading: 'Why the change?',
   reasonPicks: 'Quick picks',
   whyPlaceholder: 'Reason',
@@ -1786,9 +1797,9 @@ export const PAYDAY_WORDS = {
     return `${count === 2 ? 'Two' : count} things to do today`;
   },
   todayNote: 'Anything you don’t tick stays on Home until it’s done.',
-  comingTitle: 'Coming up from this pay',
+  comingTitle: 'Before your next pay',
   comingLead: (date: string | null) =>
-    date === null ? 'What this money is for.' : `Before ${date}`,
+    date === null ? 'What this money is for.' : `Your next pay is ${date}.`,
   nothingComing: 'Nothing else is due before your next pay.',
   stillToPay: 'Still to pay today',
   payNames: (names: readonly string[]) =>
@@ -4637,10 +4648,16 @@ export const DELETE_WORDS = {
   title: (name: string) => `Delete ${name}`,
   holds: (name: string, amount: string) => `${name} holds ${amount}.`,
   where: 'Where should it go?',
-  toFree: 'Deleting it moves that money to Free\u00a0to\u00a0Spend.',
-  billHolds: (name: string, amount: string) =>
-    `${name} has ${amount} set aside. Deleting it moves that money to Free\u00a0to\u00a0Spend.`,
-  eachPay: (funding: string) => `It was set to get ${funding}.`,
+  toFree: (funding: string | null) =>
+    `Deleting it moves that money to Free\u00a0to\u00a0Spend${funding === null ? '' : `, and its ${funding} goes there too`}.`,
+  goes: (funding: string) => `Its ${funding} goes to Free\u00a0to\u00a0Spend.`,
+  moves: 'Moves',
+  from: 'From',
+  to: 'To',
+  freeDetail: 'Yours to use right away',
+  keepDetail: 'It stays set aside, not free to spend',
+  showAll: (count: number) => `Show all ${count}`,
+  otherHolds: (amount: string) => `Holds ${amount}`,
   nothing: (name: string) => `${name} holds no money.`,
   purchases: (name: string) =>
     `Its purchases stay in Spend, still marked ${name}.`,
@@ -8294,7 +8311,6 @@ export const CHANGE_GIVES_WORDS = {
     `${name} can’t get ${amount}${hasSome ? ' more' : ''} on ${on}.`,
   asksNoMore: (name: string, amount: string, on: string) =>
     `${name} stops asking for ${amount} from ${on}.`,
-  stillShort: (amount: string) => `${amount} short`,
   full: (name: string, on: string, amount: string, every: string) =>
     `${name} is fully saved by ${on}, ${amount} back ${every}.`,
   every: {
@@ -8323,12 +8339,6 @@ export const CHANGE_GIVES_WORDS = {
     should: 'Last on your Shoulds list',
     want: 'Last on your Wants list',
   },
-  tiers: { must: 'Musts', should: 'Shoulds', want: 'Wants' },
-  getsLess: (names: string, count: number) =>
-    `${names} ${count === 1 ? 'gets' : 'get'} less`,
-  getsMore: 'Gets more',
-  allCovered: 'No change',
-  leftEachPay: (amount: string) => `${amount} a pay`,
   pay: (amount: string) => `Pay ${amount}`,
   sameMoney: 'No change',
   givesCaption: 'What gives, on the first pay',
@@ -8343,6 +8353,12 @@ export const CHANGE_GIVES_WORDS = {
   fewerRows: 'Show fewer',
   takeElsewhere: 'Take it from something else',
   takeReset: 'Go back to what Runway suggests',
+  coversNext: (name: string | undefined, later: string | null) =>
+    `This covers the next ${name === undefined ? 'payments' : `${name} payment`}.${later === null ? '' : ` After that ${later} each pay is enough.`}`,
+  putInNow: (amount: string, name: string) =>
+    `No pay comes in time. Put ${amount} into ${name} now.`,
+  putRestInNow: (amount: string, name: string) =>
+    `No pay comes in time for ${amount} of it. Put that into ${name} now.`,
   shortLeftOut: (names: readonly string[]) =>
     names.length === 1
       ? `${names[0]} already gets less than planned, so it isn’t listed.`
@@ -8357,7 +8373,10 @@ export const CHANGE_GIVES_WORDS = {
       : `With these dates, your choices for ${names.length} items no longer apply.`,
   pause: 'Pause it',
   pauseDetail: 'Nothing goes in until you start it again',
-  pickGoal: 'Pick what happens to the goal that falls behind.',
+  pickGoal: (name: string) => `Pick what happens to ${name}.`,
+  letAllWait: 'Let them all wait',
+  answered: (name: string, pick: string) => `${name}: ${pick}`,
+  changeAnswer: 'Change',
   sideFailed: (name: string) => `Saved, but ${name} did not change`,
   sideFailedDetail: 'Open it to change its amount.',
   debugTitle: 'Behind the scenes',

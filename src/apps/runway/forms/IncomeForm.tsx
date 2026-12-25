@@ -1106,9 +1106,11 @@ function IncomeFormBody({
     questions.steps.find((step) => step.id === openStep) ?? null;
   const isQuick = !!isEditing && openStep !== null;
   const isAsking = !questions.hasReviewed;
+  const isQuickPay =
+    isQuick && !isAll && openStep === 'amount' && !flow.isPlanning && !isPause;
   const changeSection =
     editing && !isEditingSource && questions.hasReviewed ? (
-      <ChangeSection isIdleShown />
+      <ChangeSection isIdleShown isQuickPay={isQuickPay} />
     ) : null;
   const shownBlocker = editing ? editBlocker : blocker;
 
@@ -1199,7 +1201,13 @@ function IncomeFormBody({
     <FormSheet
       isOpen={isOpen}
       onClose={requestClose}
-      title={editing ? formData.payName.trim() || title : title}
+      title={
+        isQuickPay
+          ? CHANGE_WORDS.payTitle
+          : editing
+            ? formData.payName.trim() || title
+            : title
+      }
       actions={<ValuesEyeButton />}
     >
       <ChangeSteps
@@ -1216,10 +1224,14 @@ function IncomeFormBody({
             )}
             {isQuick && quickStep ? (
               <QuickChange
-                step={quickStep}
+                step={
+                  isQuickPay && !isByHour
+                    ? { ...quickStep, title: CHANGE_WORDS.payQuestion }
+                    : quickStep
+                }
                 isPlainQuestion={isByHour && quickStep.id === 'amount'}
                 flow={questions}
-                rowIds={['payName', 'schedule']}
+                rowIds={isQuickPay ? [] : ['payName', 'schedule']}
                 after={changeSection}
                 isAfterFirst={flow.isPlanning}
                 isAll={isAll}

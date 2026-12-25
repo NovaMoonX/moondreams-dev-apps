@@ -647,11 +647,8 @@ export function useChangeFlow({
       (span?.kind === 'day' && candidate !== null
         ? getDayOnlyBlocker(kind, current, candidate)
         : null));
-  const whenBlocker = dateBlocker ?? choices.blocker;
-
   const getBlocker = (formBlocker: string | null) => {
     if (formBlocker !== null) return formBlocker;
-    if (choices.blocker !== null) return choices.blocker;
     if (spanBlocker !== null) return spanBlocker;
     if (isUnchanged) return CHANGE_WORDS.unchanged;
     if (span?.kind === 'day' && candidate !== null)
@@ -661,6 +658,7 @@ export function useChangeFlow({
 
   return {
     kind,
+    current,
     candidate,
     warningHint,
     warningText,
@@ -678,7 +676,6 @@ export function useChangeFlow({
     hasPickedWhen,
     pickWhen,
     dateBlocker,
-    whenBlocker,
     note,
     setNote,
     error,

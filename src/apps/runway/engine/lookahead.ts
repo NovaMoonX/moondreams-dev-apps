@@ -532,9 +532,10 @@ const findPayShort = (
 ): HorizonShort[] =>
   (input.horizonItems ?? []).flatMap((item): HorizonShort[] => {
     const { rest } = item;
-    // A one-pay item's payment waits on its picked pay: with none coming that asks for it, its pays owe nothing.
+    // While the picked pay is still coming, a payment it asks nothing for is not short of it.
     const isIdlePick =
       rest.kind === 'onePay' &&
+      steps.some((step) => step.dayKey === rest.dayKey) &&
       !steps.some(
         (step) =>
           step.dayKey === rest.dayKey &&
