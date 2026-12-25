@@ -9,7 +9,7 @@ paths:
 
 Applies on top of `CLAUDE.md` and `docs/conventions/` to everything under `native/`, `packages/shared/` and `packages/native-ui/`. App-specific rules for one mobile app go in its own `.claude/rules/<app>.md` with `paths: native/<app>/**`.
 
-Read first: `native/README.md` (layout), `docs/conventions/mobile-design.md` (screens), `docs/conventions/mobile-release.md` (versions, updates, the backend and installed versions).
+Read first: `native/README.md` (layout), `docs/conventions/mobile-design.md` (screens), `docs/conventions/mobile-release.md` (versions, updates, the backend and installed versions), `docs/conventions/telling-people.md` (how people hear about a change).
 
 - **Each app is its own Expo app with dev builds.** Its own `package.json` and lockfile under `native/<app>/`, installed there (`npm ci` in that folder), never from the root. Expo Go is not used: React Native Firebase and the app's own native modules need a development build (`npx expo run:android`, `npx expo run:ios`, or an EAS `development` build).
 - **One copy of React.** `metro.config.js` resolves `react` and `react-native` from the app's own `node_modules` only, and `npm ls react` inside the app lists one version. A shared package (`packages/shared`, `packages/native-ui`) declares React as a peer, never a dependency.
