@@ -487,6 +487,7 @@ jobs:
           echo "$FIREBASE_SERVICE_ACCOUNT" > "$RUNNER_TEMP/gcp-sa.json"
           echo "GOOGLE_APPLICATION_CREDENTIALS=$RUNNER_TEMP/gcp-sa.json" >> "$GITHUB_ENV"
       - name: Prompt Android users to update
+        continue-on-error: true
         env:
           APP_VERSION: ${{ needs.prepare.outputs.version }}
         run: |
