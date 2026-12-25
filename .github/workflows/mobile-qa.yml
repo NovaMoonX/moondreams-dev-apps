@@ -189,6 +189,12 @@ jobs:
             sleep "$wait"
           done
           echo "BUILT=$(date +%s)" >> "$GITHUB_ENV"
+          # Free the memory the build held: Gradle's and Kotlin's background processes stay up after it (about 2 to 4 GB)
+          # and nothing later uses them. Two screens runs lost their runner late in the job on 0.1.4's release PR (#1882,
+          # Dec 25), with GitHub naming memory or CPU starvation as a likely cause.
+          (cd android && ./gradlew --stop) || true
+          pkill -f KotlinCompileDaemon || true
+          free -m || true
         env:
           EXPO_NO_TELEMETRY: '1'
       # Circle invites and Delete account go through the server's callables, so the Functions emulator runs too, with

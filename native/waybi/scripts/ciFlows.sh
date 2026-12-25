@@ -190,6 +190,9 @@ FAILS_NAME=failures.txt; [ "$PART" = screens-2 ] && FAILS_NAME=failures-2.txt
 if [ ${#screens[@]} -gt 0 ]; then
   mapfile -t screens < <(printf '%s\n' "${screens[@]}" | sort -u)
 fi
+# Free memory and disk, printed before each screens flow, so a runner that drops late in the job shows the trend up to
+# the moment it stopped (#1882, Dec 25: two screens runs lost their runner with no log).
+resources() { echo "Runner: $(free -m | awk '/^Mem:/{print $7" MB of "$2" MB free"}'), disk $(df -h / | awk 'NR==2{print $4" free"}')."; }
 # What's on screen, as text, for the job output: a failed step names only the line it stopped at.
 # Fails when a tab label's bottom edge is below the top of Android's own navigation bar (three buttons or the gesture
 # bar), read from the window manager rather than from the app, so a wrong inset in the app can't pass it (owner, Dec 24:
@@ -287,6 +290,7 @@ if [ ${#screens[@]} -gt 0 ]; then
       if out_of_time; then not_run+=("$name ($mode)"); continue; fi
       runout="$OUT/screens/run-$mode-$name"; mkdir -p "$runout"
       screens_db_reset
+      resources
       echo "::group::Screens: $name ($mode)"
       (cd .maestro/screens && mtest "Screens: $name" "$name.yaml" --test-output-dir "../../$runout" > "../../$runout/maestro.log" 2>&1)
       rc=$?
@@ -385,6 +389,7 @@ if [ ${#screens[@]} -gt 0 ]; then
       if out_of_time; then not_run+=("$name ($dev)"); continue; fi
       runout="$OUT/screens/run-$dev-$name"; mkdir -p "$runout"
       screens_db_reset
+      resources
       echo "::group::Screens: $name ($dev)"
       (cd .maestro/screens && mtest "Screens: $name" "$name.yaml" --test-output-dir "../../$runout" > "../../$runout/maestro.log" 2>&1)
       rc=$?
