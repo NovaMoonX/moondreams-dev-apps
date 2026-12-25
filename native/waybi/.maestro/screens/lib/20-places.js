@@ -16,18 +16,21 @@ const now = output.now;
 const { fam, friends, kai } = output.ids;
 const day = 24 * 60 * 60 * 1000;
 
-// name, kind, lat, lng, radiusM, circles, made days ago
+// name, kind, lat, lng, radiusM, circles, made days ago, address ('' for a dropped pin Waybi couldn't name)
 const mine = {
-  'seed-place-home': ['Home', 'home', 40.6829, -73.9406, 150, [fam], 20],
-  'seed-place-work': ['Work', 'work', 40.6928, -73.9903, 150, [fam, friends], 18],
-  'seed-place-gym': ['Gym', 'gym', 40.6775, -73.9496, 100, [], 10],
-  'seed-place-park': ['The good taco place', 'pin', 40.6719, -73.9632, 100, [friends], 4],
+  'seed-place-home': ['Home', 'home', 40.6829, -73.9406, 150, [fam], 20, '412 Halsey St, Brooklyn, NY'],
+  'seed-place-work': ['Work', 'work', 40.6928, -73.9903, 150, [fam, friends], 18, '80 Pine St, New York, NY'],
+  'seed-place-gym': ['Gym', 'gym', 40.6775, -73.9496, 100, [], 10, 'Near Malcolm X Blvd'],
+  'seed-place-park': ['The good taco place', 'pin', 40.6719, -73.9632, 100, [friends], 4, ''],
+  // Out at sea, where nothing has a name: no address, so its page shows the spot's map numbers (owner, Dec 24).
+  'seed-place-sea': ['Buoy', 'pin', 36.5, -40.25, 100, [], 2, ''],
 };
 const own = {};
-for (const [pid, [name, kind, lat, lng, radiusM, circles, ago]] of Object.entries(mine)) {
+for (const [pid, [name, kind, lat, lng, radiusM, circles, ago, address]] of Object.entries(mine)) {
   const at = now - ago * day;
   own[pid] = Object.assign(
     { name, kind, lat, lng, radiusM, createdAt: at, updatedAt: at },
+    address ? { address } : {},
     circles.length ? { circles: Object.fromEntries(circles.map((cid) => [cid, true])) } : {},
   );
 }
@@ -47,22 +50,22 @@ const inCircle = (cid) => {
   return out;
 };
 
-const kaiPlace = (name, kind, lat, lng, radiusM, ago) => {
+const kaiPlace = (name, kind, lat, lng, radiusM, ago, address) => {
   const at = now - ago * day;
-  return { name, kind, lat, lng, radiusM, createdAt: at, updatedAt: at, createdBy: kai, addedByName: 'Kai', updatedBy: kai };
+  return { name, kind, lat, lng, radiusM, address, createdAt: at, updatedAt: at, createdBy: kai, addedByName: 'Kai', updatedBy: kai };
 };
 put(`waybi/circlePlaces/${fam}`, Object.assign(inCircle(fam), {
-  'seed-kai-school': kaiPlace('School', 'school', 40.6745, -73.9567, 300, 15),
+  'seed-kai-school': kaiPlace('School', 'school', 40.6745, -73.9567, 300, 15, '1 Fulton Park Pl, Brooklyn, NY'),
   // Beside the test person's spot (about 25 m north-east of it), so the map's picture shows a place's picture next to
   // a person's pin and which one is drawn on top (#1696).
   'seed-kai-corner': kaiPlace('Corner store', 'pin', 40.68305, -73.94042, 100, 1, 'Near Halsey Street'),
-  'seed-kai-pool': kaiPlace('Swim club', 'pin', 40.6865, -73.9776, 150, 6),
+  'seed-kai-pool': kaiPlace('Swim club', 'pin', 40.6865, -73.9776, 150, 6, 'Near Bedford Ave'),
 }));
 // Left with Friends by someone no longer in it, so anyone there can change it.
 const leftAt = now - 9 * day;
 put(`waybi/circlePlaces/${friends}`, Object.assign(inCircle(friends), {
   'seed-left-cafe': {
-    name: 'Corner cafe', kind: 'pin', lat: 40.6884, lng: -73.9561, radiusM: 100,
+    name: 'Corner cafe', kind: 'pin', lat: 40.6884, lng: -73.9561, radiusM: 100, address: '230 Lewis Ave, Brooklyn, NY',
     createdAt: leftAt, updatedAt: leftAt, createdBy: 'seed-gone', addedByName: 'Ash', updatedBy: 'seed-gone',
   },
 }));

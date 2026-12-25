@@ -26,3 +26,19 @@ export function tabBarContentHeight(fontScale: number): number {
   const item = TAB_BAR.itemPad * 2 + TAB_BAR.icon + Math.ceil(TAB_BAR.labelLine * scale);
   return TAB_BAR.padTop + item + TAB_BAR.padBottom;
 }
+
+/** What Android reports drawn at the bottom of the screen, in dp (the tracking module's `getBottomBars`). */
+export type ReportedBars = { navigationBars: number; tappableElement: number } | null;
+
+/**
+ * The room the bar leaves at the bottom: the largest of the app's safe-area inset and what Android reports as drawn
+ * there (its navigation bar, and the buttons a person can tap). On a phone that reports correctly they're all the same
+ * number, so nothing changes; on one whose safe-area inset comes back short (owner, Dec 24: the labels under the three
+ * buttons on her OnePlus 12, which CI's emulator at her size didn't show), the larger reading wins. The gesture area
+ * Android keeps for swipes (mandatory system gestures) is left out, since nothing is drawn there and it's taller than the
+ * gesture bar, so it would leave a gap on every gesture phone.
+ */
+export function bottomInset(safeArea: number, bars: ReportedBars): number {
+  if (!bars) return safeArea;
+  return Math.max(safeArea, bars.navigationBars, bars.tappableElement);
+}

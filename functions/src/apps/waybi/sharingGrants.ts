@@ -44,14 +44,44 @@ export type AccessGrant = {
  * circles the owner turned it off for. The rules re-check both at read time; the sync reads them to point the
  * `history` part at a circle that still grants the day.
  */
-export type HistoryOff = { viewer: boolean; circles: ReadonlySet<string> };
+export type HistoryOff = {
+  viewer: boolean;
+  circles: ReadonlySet<string>;
+  /**
+   * Whether the owner has said yes to sharing their day at all (`waybi/historyStart/{owner}`). Day sharing stays off
+   * until they do, and days before it stay private (owner, Dec 25).
+   */
+  started: boolean;
+  /**
+   * Whether the owner said yes to this one viewer's ask (`waybi/historyYes/{owner}/{viewer}`): the day reaches them
+   * through any circle they share, even one the owner turned day history off for (owner, Dec 25).
+   */
+  yes: boolean;
+};
 
 export const NO_HISTORY_OFF: HistoryOff = {
   viewer: false,
   circles: new Set(),
+  started: true,
+  yes: false,
 };
 
-/** The owner's stored switches, read for one viewer; anything that isn't `true` is no switch. */
+/** A stored `{ day: 'YYYY-MM-DD', at }`, as `waybi/historyStart` and `waybi/historyYes` keep a yes. */
+export const isDayChoice = (value: unknown): boolean => {
+  if (typeof value !== 'object' || value === null) return false;
+  const { day, at } = value as Record<string, unknown>;
+  return (
+    typeof day === 'string' &&
+    /^\d{4}-\d{2}-\d{2}$/.test(day) &&
+    typeof at === 'number'
+  );
+};
+
+/**
+ * The owner's stored day history choices, read for one viewer: `people` and `circles` from `waybi/historyOff`, `start`
+ * from `waybi/historyStart` and `yes` from `waybi/historyYes` (see `readHistoryChoices` in sharingSync.ts); anything
+ * that isn't `true` is no switch.
+ */
 export function readHistoryOff(value: unknown, viewer: string): HistoryOff {
   const part = (key: string): Record<string, unknown> => {
     const node =
@@ -63,11 +93,18 @@ export function readHistoryOff(value: unknown, viewer: string): HistoryOff {
       : {};
   };
   const circles = part('circles');
+  const yes = part('yes')[viewer];
   return {
     viewer: part('people')[viewer] === true,
     circles: new Set(
       Object.keys(circles).filter((cid) => circles[cid] === true),
     ),
+    started: isDayChoice(
+      typeof value === 'object' && value !== null
+        ? (value as Record<string, unknown>).start
+        : null,
+    ),
+    yes: isDayChoice(yes),
   };
 }
 
@@ -162,16 +199,18 @@ export function bestCircleGrant(
     goLive: goLiveGrant(shared, nowMs),
     spot: from(['stream', 'live']),
     places: from(['stream', 'live', 'places']),
-    history: historyOff.viewer
-      ? undefined
-      : pickBest(
-          shared
-            .filter(
-              ({ cid, owner }) =>
-                owner.level !== 'nothing' && !historyOff.circles.has(cid),
-            )
-            .map(toGrant),
-        ),
+    history:
+      historyOff.viewer || !historyOff.started
+        ? undefined
+        : pickBest(
+            shared
+              .filter(
+                ({ cid, owner }) =>
+                  owner.level !== 'nothing' &&
+                  (historyOff.yes || !historyOff.circles.has(cid)),
+              )
+              .map(toGrant),
+          ),
   });
 }
 
