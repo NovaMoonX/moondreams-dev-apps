@@ -3,6 +3,7 @@ import type {
   Cents,
   EnvelopeSealed,
   GoalSealed,
+  PayLineSealed,
 } from '@apps/runway/types';
 import { useMemo, type ReactNode } from 'react';
 import { useStore } from 'react-redux';
@@ -28,7 +29,10 @@ import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { ActionSection } from '@apps/runway/components/ActionSection';
 import { MaskedText } from '@apps/runway/components/MaskedText';
 import { formatCents, formatCentsShort } from '@/utils/moneyUtils';
-import { resolveVersion } from '@apps/runway/engine/resolve';
+import {
+  resolveVersion,
+  resolveCurrentOrNext,
+} from '@apps/runway/engine/resolve';
 import {
   CHANGE_GIVES_WORDS,
   CHANGE_WORDS,
@@ -437,7 +441,15 @@ function EffectPreview({
               isLast: false,
             },
           };
+    const line =
+      subjectId === null
+        ? null
+        : resolveCurrentOrNext(versions, subjectId, today)?.payload;
     return describeGives({
+      isOncePay:
+        !!line &&
+        'schedule' in line &&
+        (line as PayLineSealed).schedule.kind === 'once',
       asked: getAsked(change, subjectId),
       pays: readDays,
       items,

@@ -6,6 +6,12 @@ import {
   getPlanAheadFrom,
   type FromWhenValue,
 } from '@apps/runway/utils/fromWhen';
+import {
+  editFields,
+  openFields,
+  showFields,
+  type FollowedState,
+} from '@apps/runway/utils/startFields';
 
 /** When a change starts, held by a form whose fields depend on it. */
 export function useChangeStart(
@@ -43,56 +49,41 @@ export function usePayloadOn<P>(
   return (version?.payload as P | undefined) ?? payload;
 }
 
-/** A copy of `target` with the listed fields taken from `source`. */
-export const withFields = <T extends object>(
-  target: T,
-  source: T,
-  keys: readonly (keyof T)[],
-): T => ({
-  ...target,
-  ...Object.fromEntries(keys.map((key) => [key, source[key]])),
-});
-
 /**
- * Form state whose listed fields show `inForce` until the person changes one of them. `stored`
- * keeps the opening values until then, so an untouched form is neither dirty nor a typed draft.
+ * Form state whose groups of fields show `inForce` until the person changes that group. `stored`
+ * keeps the opening values until then.
  */
 export function useFollowingData<T extends object>({
   restored,
   startData,
   inForce,
-  keys,
+  groups,
+  typedFromStart = [],
 }: {
   restored: T | undefined;
   startData: T;
   inForce: T;
-  keys: readonly (keyof T)[];
+  groups: readonly (readonly (keyof T)[])[];
+  /** Groups the form opened already filled with a figure of its own. */
+  typedFromStart?: readonly boolean[];
 }) {
-  const [state, setState] = useState(() => ({
-    data: restored ?? startData,
-    isTyped:
-      restored !== undefined &&
-      keys.some(
-        (key) =>
-          JSON.stringify(restored[key]) !== JSON.stringify(startData[key]),
+  const [state, setState] = useState<FollowedState<T>>(() => {
+    const opened = openFields(restored, startData, groups);
+    return {
+      ...opened,
+      typed: opened.typed.map(
+        (isTyped, index) => isTyped || !!typedFromStart[index],
       ),
-  }));
-  const data = state.isTyped
-    ? state.data
-    : withFields(state.data, inForce, keys);
+    };
+  });
   const setData = (update: SetStateAction<T>) =>
-    setState((current) => {
-      const before = current.isTyped
-        ? current.data
-        : withFields(current.data, inForce, keys);
-      const next = typeof update === 'function' ? update(before) : update;
-      const isTyped =
-        current.isTyped ||
-        keys.some((key) => !Object.is(next[key], before[key]));
-      return {
-        data: isTyped ? next : withFields(next, startData, keys),
-        isTyped,
-      };
-    });
-  return [data, setData, state.data] as const;
+    setState((current) =>
+      editFields(current, update, { startData, inForce, groups }),
+    );
+  return [
+    showFields(state, inForce, groups),
+    setData,
+    state.data,
+    state.typed,
+  ] as const;
 }

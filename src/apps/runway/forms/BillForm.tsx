@@ -149,8 +149,13 @@ import {
   useChangeStart,
   useFollowingData,
   usePayloadOn,
-  withFields,
 } from '@apps/runway/forms/useStartFields';
+import {
+  DATA_GROUPS,
+  getPayloadKeys,
+  holdUntouched,
+  withFields,
+} from '@apps/runway/utils/startFields';
 import { getStartOn } from '@apps/runway/utils/fromWhen';
 import { useChangeFlow } from '@apps/runway/forms/useChangeFlow';
 import {
@@ -877,12 +882,13 @@ function BillFormBody({
       hasPickedWhen: start.hasPickedWhen,
     }),
   );
-  const [formData, setFormData, typedData] = useFollowingData<BillFormData>({
-    restored: kept.restored?.formData,
-    startData,
-    inForce: inForce ? getEditingData(inForce, false) : startData,
-    keys: ['amount'],
-  });
+  const [formData, setFormData, typedData, typed] =
+    useFollowingData<BillFormData>({
+      restored: kept.restored?.formData,
+      startData,
+      inForce: inForce ? getEditingData(inForce, false) : startData,
+      groups: DATA_GROUPS.bill,
+    });
   const [isPriorityChosen, setIsPriorityChosen] = useState(
     kept.restored?.isPriorityChosen ?? startsChosen,
   );
@@ -1951,7 +1957,11 @@ function BillFormBody({
     return result;
   };
 
-  const candidate = blocker === null ? buildBill(formData) : null;
+  const built = blocker === null ? buildBill(formData) : null;
+  const candidate =
+    built && editing
+      ? holdUntouched('bill', built, inForce ?? editing.payload, typed)
+      : built;
   const [addedId] = useState(() => generateUuid());
   const addedJson =
     !editing && !draft && !fromCost && candidate
@@ -2103,10 +2113,11 @@ function BillFormBody({
     kind: 'bill',
     current: editing
       ? {
-          ...withFields(editing.payload, inForce ?? editing.payload, [
-            'amount',
-            'stanceOverride',
-          ]),
+          ...withFields(
+            editing.payload,
+            inForce ?? editing.payload,
+            getPayloadKeys('bill'),
+          ),
           paidByCardId: editing.payload.paidByCardId ?? null,
           accountId: keepPullAccountId(
             editing.payload.accountId,
