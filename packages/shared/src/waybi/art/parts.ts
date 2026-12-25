@@ -180,7 +180,7 @@ export function placePin({
       {
         kind: 'path',
         d: 'M0 0 C-8 -10 -12 -17 -12 -23 A12 12 0 0 1 12 -23 C12 -17 8 -10 0 0 Z',
-        fill: 'primary',
+        fill: 'first',
       },
       { kind: 'circle', cx: 0, cy: -23, r: 4.5, fill: 'sheet' },
       {

@@ -67,6 +67,7 @@
       --color-land: #F1EFF4;
       --color-water: #DCD6EA;
       /* The drawings' own colours (packages/shared/src/waybi/art): the map above keeps road and park. */
+      --color-art-first: #463A5E;
       --color-art-second: #B4A8CC;
       --color-art-on-second: #1E1A26;
       --color-art-road: #FFFFFF;
@@ -109,6 +110,7 @@
       --color-land: #1F1A28;
       --color-water: #2A2442;
       /* The drawings' own colours (packages/shared/src/waybi/art): the map above keeps road and park. */
+      --color-art-first: #DDD3EF;
       --color-art-second: #8F73C2;
       --color-art-on-second: #16131D;
       --color-art-road: #50456A;

@@ -21,7 +21,8 @@ export const ART_ROLES = [
   'stale',
   'fig',
   'figSoft',
-  /** The second plum beside `primary` (a pin, a shirt, confetti, a friend's dot): `icon` is only Pip's disc and the night sky. */
+  /** The drawings' two plums (pins, shirts, confetti, dots): apart from each other and from Pip's disc in both modes. */
+  'first',
   'second',
   'onSecond',
   'road',

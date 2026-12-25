@@ -1,6 +1,8 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { Resvg } from '@resvg/resvg-js';
+
 import {
   ART_PALETTE,
   type Art,
@@ -14,14 +16,14 @@ import { APP_REGISTRY } from '../../src/lib/app/app.registry.ts';
 import { illustrationBoxes } from './drawings/boxes.ts';
 import { drawingProblems, filePair, pairProblem, sharedDrawing } from './drawings/drawing.ts';
 
-// Every drawing with a light and a dark version, in every app, keeps its meaning in both (owner, Dec 24, Waybi's page
+// Every drawing with a light and a dark version, in every app, keeps its meaning in both (owner, Dec 25, Waybi's page
 // in dark: two of the owl's three pins were the same colour and the map's roads were gone; "ensure this doesn't happen
 // again for any app"). For each drawing it reads which parts meet, off the drawing itself, and fails when:
 // - two parts that meet look the same, in light or in dark (a white label on a white road, a road as dark as the land),
 // - two colours that are clearly different in light look alike in dark,
 // - words are too faint on what is behind them, in either.
-// It covers Waybi's shared art, every mark and logo in public/ with a dark file, and drawings made in code, which are
-// listed below. It proves itself first on the drawings that got through.
+// It covers Waybi's shared art, every mark in public/ whose light and dark files are the same shapes (it names the ones
+// it can't compare), and drawings made in code, which are listed below; words are read in the shared art only. It proves itself first on the drawings that got through.
 //
 // Run: npm run check:drawings. For pictures of every one of Waybi's drawings in light and dark to look at:
 // npm run check:drawings -- --sheet <folder>
@@ -84,11 +86,9 @@ const lightFileOf = (dark: string) =>
   [dark.replace('-dark', ''), dark.replace('dark', 'light')].find((path) => path !== dark && existsSync(path));
 const markPairs = filesUnder('public')
   .filter((path) => /(^|[-/])dark([-.]|$)[^/]*svg$/.test(path))
-  .flatMap((dark) => {
-    const light = lightFileOf(dark);
-    return light ? [{ light, dark }] : [];
-  });
+  .map((dark) => ({ light: lightFileOf(dark), dark }));
 const markResults = markPairs.map(({ light, dark }) => {
+  if (!light) return { name: dark, isBranded: false, drawing: null };
   const brand = APP_REGISTRY.find((app) => light.includes(`/by-app/${app.id}/`))?.brand;
   const drawing = filePair(
     `${light} and its dark file`,
@@ -118,16 +118,19 @@ const codeProblems = CODE_DRAWINGS.flatMap((entry) => {
   const [light, dark] = [readBlock(css, entry.dark.replace('.dark', '')), readBlock(css, entry.dark)];
   return entry.meets.flatMap(([a, b]) => {
     const paint = (token: string) => {
-      const inLight = light.get(token);
-      if (inLight === undefined) throw new Error(`${entry.css} has no ${token} in its light colours`);
-      return { name: token, light: inLight, dark: dark.get(token) ?? inLight };
+      const [inLight, inDark] = [light.get(token), dark.get(token)];
+      if (!inLight || !inDark)
+        throw new Error(
+          `${entry.css} has no ${token} in its ${inLight ? `dark colours (${entry.dark})` : 'light colours'}`,
+        );
+      return { name: token, light: inLight, dark: inDark };
     };
     const problem = pairProblem(paint(a), paint(b), true);
     return problem ? [`${entry.file}, ${problem}`] : [];
   });
 });
 const listed = new Set(CODE_DRAWINGS.map((entry) => entry.file));
-const codeFiles = CODE_FOLDERS.flatMap(filesUnder).filter((path) => path.endsWith('.tsx'));
+const codeFiles = CODE_FOLDERS.flatMap(filesUnder).filter((path) => /\.tsx?$/.test(path));
 const unlistedProblems = codeFiles
   .filter((path) => !listed.has(path) && illustrationBoxes(readFileSync(path, 'utf8')).length > 0)
   .map(
@@ -135,10 +138,10 @@ const unlistedProblems = codeFiles
       `${path} draws a picture; add it to CODE_DRAWINGS in scripts/checks/drawings.ts with the colours that meet in it, or why there is nothing to compare in light and dark`,
   );
 
-// The check on itself: what got through on Dec 24, cut down, must fail, and the same drawings put right must pass.
+// The check on itself: what got through on Dec 25, cut down, must fail, and the same drawings put right must pass.
 const before: { light: ArtPalette; dark: ArtPalette } = {
   light: ART_PALETTE.light,
-  dark: { ...ART_PALETTE.dark, second: '#B4A8CC', road: '#2E2739', row: '#211C2B' },
+  dark: { ...ART_PALETTE.dark, first: '#C8BCE0', second: '#B4A8CC', road: '#2E2739', row: '#211C2B' },
 };
 const box = { about: 'A sample.', width: 200, height: 100 };
 const road = {
@@ -149,12 +152,15 @@ const road = {
   fill: 'none',
 } as const satisfies Art['nodes'][number];
 const label = { kind: 'rect', x: 60, y: 36, width: 80, height: 28, rx: 14, fill: 'sheet' } as const;
-const samples: Record<'pins' | 'road' | 'row' | 'bareLabel' | 'outlinedLabel' | 'faintWords', Art> = {
+const samples: Record<
+  'pins' | 'road' | 'row' | 'bareLabel' | 'outlinedLabel' | 'faintWords' | 'groupedRoad' | 'lostOutline',
+  Art
+> = {
   pins: {
     ...box,
     card: 'none',
     nodes: [
-      { kind: 'circle', cx: 50, cy: 50, r: 20, fill: 'primary' },
+      { kind: 'circle', cx: 50, cy: 50, r: 20, fill: 'first' },
       { kind: 'circle', cx: 150, cy: 50, r: 20, fill: 'second' },
     ],
   },
@@ -162,6 +168,8 @@ const samples: Record<'pins' | 'road' | 'row' | 'bareLabel' | 'outlinedLabel' | 
   row: { ...box, card: 'sheet', nodes: [{ ...label, fill: 'row' }] },
   bareLabel: { ...box, card: 'tint', nodes: [road, label] },
   outlinedLabel: { ...box, card: 'tint', nodes: [road, { ...label, stroke: 'edge', strokeWidth: 1.5 }] },
+  groupedRoad: { ...box, card: 'tint', nodes: [{ kind: 'group', opacity: 0.9, children: [road] }] },
+  lostOutline: { ...box, card: 'sheet', nodes: [{ ...label, stroke: 'row', strokeWidth: 1.5 }] },
   faintWords: {
     ...box,
     card: 'none',
@@ -182,10 +190,16 @@ const finds = (problems: string[], ...words: string[]) =>
 const lostMark = markSample(mark('#E9ECEE', '#E4E7E9'));
 const keptMark = markSample(mark('#E9ECEE', '#F2B92E'));
 const selfTest = [
-  finds(sampleProblems('pins', before), 'dark: ', 'primary', 'second') ? null : 'passes two pins that match in dark',
+  finds(sampleProblems('pins', before), 'dark: ', 'first', 'second') ? null : 'passes two pins that match in dark',
   finds(sampleProblems('road', before), 'dark: ', 'road', 'tint') ? null : "passes a road that can't be seen in dark",
   finds(sampleProblems('row', before), 'dark: ', 'row', 'sheet') ? null : 'passes rows lost in their sheet in dark',
   finds(sampleProblems('bareLabel'), 'light: ', 'road', 'sheet') ? null : 'passes a white label on a white road',
+  finds(sampleProblems('groupedRoad', before), 'dark: ', 'road', 'tint')
+    ? null
+    : 'passes a lost road in a see-through group',
+  finds(sampleProblems('lostOutline', before), 'dark: ', 'row', 'sheet')
+    ? null
+    : "passes an outline that can't be seen",
   finds(sampleProblems('faintWords'), 'the words "S"') ? null : 'passes words too faint to read',
   (['pins', 'road', 'row', 'outlinedLabel'] as const).every((id) => sampleProblems(id).length === 0)
     ? null
@@ -214,11 +228,9 @@ if (sheetFolder) {
       return `<g transform="translate(${x} ${y})">${drawn}<text x="12" y="${cell.height - 8}" font-family="sans-serif" font-size="12" fill="${palette.muted}">${id}</text></g>`;
     });
     const [width, height] = [cell.width * columns, cell.height * Math.ceil(sharedArt.length / columns)];
-    const path = join(sheetFolder, `waybi-${mode}.svg`);
-    writeFileSync(
-      path,
-      `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><rect width="${width}" height="${height}" fill="${palette.bg}"/>${cells.join('')}</svg>\n`,
-    );
+    const path = join(sheetFolder, `waybi-${mode}.png`);
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><rect width="${width}" height="${height}" fill="${palette.bg}"/>${cells.join('')}</svg>`;
+    writeFileSync(path, new Resvg(svg, { fitTo: { mode: 'width', value: width * 1.5 } }).render().asPng());
     console.log(`Wrote ${path}`);
   });
 }
@@ -237,6 +249,7 @@ if (problems.length > 0) {
   process.exit(1);
 }
 const compared = markResults.filter(({ drawing }) => drawing !== null).length;
+const notCompared = markResults.filter(({ drawing }) => drawing === null).map(({ name }) => name);
 console.log(
-  `Drawings OK in light and dark: ${sharedArt.length} of Waybi's, ${compared} marks with a dark file, ${CODE_DRAWINGS.length} drawn in code.`,
+  `Drawings OK in light and dark: ${sharedArt.length} of Waybi's, ${compared} marks with a dark file, ${CODE_DRAWINGS.length} drawn in code.${notCompared.length > 0 ? ` Not compared, look at both by eye: ${notCompared.join(', ')}.` : ''}`,
 );

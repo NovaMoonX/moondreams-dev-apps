@@ -6,6 +6,8 @@ import {
   type Art,
   type ArtNode,
   type ArtPalette,
+  PIP,
+  SKIN,
 } from '../../../packages/shared/src/waybi/art/index.ts';
 import { blend, contrast, difference } from './colour.ts';
 
@@ -18,7 +20,7 @@ export type Paint = {
   light: string;
   dark: string;
   isText?: boolean;
-  /** A character's own colour (Pip, a skin tone), the same in both modes: compared only with what it meets. */
+  /** Pip's body or a skin tone, the same in both modes: compared only with what it meets. */
   isFixed?: boolean;
   /** For an outline, the fill it goes round. */
   outlines?: Paint;
@@ -55,7 +57,15 @@ function labeller() {
   };
 }
 
-/** One of Waybi's shared drawings. Each role is a paint; a word is a dot of its colour, so what it sits on is read too. */
+/** About how wide a letter is, for the size it is set in. */
+const LETTER = 0.5;
+
+/** Pip's disc isn't his body: a pin beside it has to stand apart from it, so it is compared like any other colour. */
+const BODY = new Set<string>(
+  [...Object.values(PIP), ...Object.values(SKIN)].filter((hex) => hex !== PIP.backdrop).map((hex) => hex.toUpperCase()),
+);
+
+/** One of Waybi's shared drawings. Each role is a paint; words are a thin line of their colour, so what it sits on is read too. */
 export function sharedDrawing(name: string, art: Art, palettes: Palettes = ART_PALETTE): Drawing {
   const { labels, label } = labeller();
   const inMode = (paint: string, mode: Mode) =>
@@ -68,33 +78,36 @@ export function sharedDrawing(name: string, art: Art, palettes: Palettes = ART_P
       name: opacity < 1 ? `${paint} at ${opacity}` : paint,
       light: shown('light'),
       dark: shown('dark'),
-      isFixed: paint.startsWith('#'),
+      isFixed: BODY.has(paint.toUpperCase()),
     };
   };
   const hasPaint = (paint: string | undefined): paint is string => paint !== undefined && paint !== 'none';
   const asPaint = (hex: string) => hex as `#${string}`;
-  const labelled = (node: ArtNode): ArtNode => {
-    if (node.kind === 'group') return { ...node, children: node.children.map(labelled) };
+  const labelled = (node: ArtNode, inGroup = 1): ArtNode => {
+    const opacity = (node.opacity ?? 1) * inGroup;
+    if (node.kind === 'group')
+      return { ...node, opacity: undefined, children: node.children.map((child) => labelled(child, opacity)) };
     if (node.kind === 'text') {
       const fill = node.fill ?? 'ink';
+      const length = node.text.length * node.fontSize * LETTER;
       return {
         kind: 'rect',
-        x: node.x + (node.textAnchor === 'middle' ? -1 : node.fontSize / 2),
+        x: node.x - (node.textAnchor === 'middle' ? length / 2 : node.textAnchor === 'end' ? length : 0),
         y: node.y - node.fontSize / 2,
-        width: 2,
+        width: length,
         height: 2,
-        fill: asPaint(label({ ...toPaint(fill), name: `the words "${node.text}"`, isText: true })),
+        fill: asPaint(label({ ...toPaint(fill, opacity), name: `the words "${node.text}"`, isText: true })),
         transform: node.transform,
       };
     }
     return {
       ...node,
-      fill: hasPaint(node.fill) ? asPaint(label(toPaint(node.fill, node.opacity))) : node.fill,
+      fill: hasPaint(node.fill) ? asPaint(label(toPaint(node.fill, opacity))) : node.fill,
       stroke: hasPaint(node.stroke)
         ? asPaint(
             label({
-              ...toPaint(node.stroke, node.opacity),
-              outlines: hasPaint(node.fill) && node.fill !== node.stroke ? toPaint(node.fill, node.opacity) : undefined,
+              ...toPaint(node.stroke, opacity),
+              outlines: hasPaint(node.fill) && node.fill !== node.stroke ? toPaint(node.fill, opacity) : undefined,
             }),
           )
         : node.stroke,
@@ -103,7 +116,10 @@ export function sharedDrawing(name: string, art: Art, palettes: Palettes = ART_P
   };
   return {
     name,
-    svg: artToSvg({ ...art, nodes: art.nodes.map(labelled) }, { size: art.width, background: label(toPaint(ground)) }),
+    svg: artToSvg(
+      { ...art, nodes: art.nodes.map((node) => labelled(node)) },
+      { size: art.width, background: label(toPaint(ground)) },
+    ),
     width: art.width,
     labels,
   };
@@ -150,8 +166,8 @@ const PIXELS = 1000;
 /** Parts that meet along less than this share of the drawing's width only touch at a corner. */
 const MEETS = 0.02;
 
-/** Every two paints that meet, and how much of the drawing's width they meet along. */
-export function meetings(drawing: Drawing): Map<string, number> {
+/** Every two paints that meet, how much of the drawing's width they meet along, and the paints seen at all. */
+export function meetings(drawing: Drawing): { met: Map<string, number>; seen: Set<string> } {
   const image = new Resvg(drawing.svg.replace('<svg ', '<svg shape-rendering="crispEdges" '), {
     fitTo: { mode: 'width', value: PIXELS },
     shapeRendering: 1,
@@ -164,10 +180,11 @@ export function meetings(drawing: Drawing): Map<string, number> {
     return (pixels[offset] << 16) | (pixels[offset + 1] << 8) | pixels[offset + 2];
   };
   const counts = new Map<string, number>();
+  const seen = new Set<string>();
   const count = (a: number, b: number) => {
-    if (a === b) return;
     const [first, second] = [known.get(a), known.get(b)];
-    if (!first || !second) return;
+    if (first) seen.add(first);
+    if (a === b || !first || !second) return;
     const key = [first, second].sort().join(' ');
     counts.set(key, (counts.get(key) ?? 0) + 1);
   };
@@ -178,7 +195,7 @@ export function meetings(drawing: Drawing): Map<string, number> {
       count(here, at(x, y + 1));
     }),
   );
-  return new Map(Array.from(counts, ([key, length]) => [key, length / PIXELS]));
+  return { met: new Map(Array.from(counts, ([key, length]) => [key, length / PIXELS])), seen };
 }
 
 /** Two parts that meet look different from this up (the park on the land in light is 0.030). */
@@ -223,7 +240,9 @@ function meetingProblem(a: Paint, b: Paint): string | null {
   if (a.isText || b.isText) return a.isText && b.isText ? null : a.isText ? wordsProblem(a, b) : wordsProblem(b, a);
   const [outline, behind] = a.outlines ? [a, b] : [b, a];
   const fill = outline.outlines;
-  if (!fill || (fill.name === behind.name && !behind.outlines)) return fill ? null : pairProblem(a, b, true);
+  if (!fill) return pairProblem(a, b, true);
+  // Against its own fill an outline always has to show: it may be all that marks the shape off.
+  if (fill.name === behind.name) return pairProblem(outline, behind, true);
   if (pairProblem(fill, behind, true) === null) return null;
   return pairProblem(outline, behind, true) ?? pairProblem(outline, fill, true);
 }
@@ -233,13 +252,17 @@ const isSameRole = (a: Paint, b: Paint) => a.name.split(' at ')[0] === b.name.sp
 
 /** Everything wrong in a drawing: parts that meet, and colours that differ in light but not in dark. */
 export function drawingProblems(drawing: Drawing): string[] {
-  const met = meetings(drawing);
+  const { met, seen } = meetings(drawing);
   const paints = Array.from(drawing.labels);
-  const drawn = new Set(Array.from(met.keys(), (key) => key.split(' ')).flat());
-  if (drawn.size < 2) return [`${drawing.name}: the check saw no two colours meet, so it read nothing`];
+  if (met.size === 0) return [`${drawing.name}: the check saw no two colours meet, so it read nothing`];
+  const unseen = paints.filter(([hex]) => !seen.has(hex)).map(([, paint]) => paint.name);
+  if (unseen.length > 0)
+    return [
+      `${drawing.name}: ${unseen.join(', ')} never shows, so the check can't compare it; take it out if something covers it, and give a mark's see-through part its own solid colour`,
+    ];
   return paints.flatMap(([first, a], index) =>
     paints.slice(index + 1).flatMap(([second, b]) => {
-      if (!drawn.has(first) || !drawn.has(second) || isSameRole(a, b)) return [];
+      if (isSameRole(a, b)) return [];
       const length = met.get([first, second].sort().join(' ')) ?? 0;
       const isWord = a.isText === true || b.isText === true;
       const isAccent = a.outlines !== undefined || b.outlines !== undefined || a.isFixed === true || b.isFixed === true;
