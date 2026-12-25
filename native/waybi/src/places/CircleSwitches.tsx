@@ -78,7 +78,7 @@ export function CircleSwitches({
     );
   return (
     <Group>
-      {circles.map((circle, index) => {
+      {circles.map((circle) => {
         const isOn = chosen.includes(circle.cid);
         const isFull = countIn(circle.cid) >= MAX_PLACES_PER_CIRCLE;
         return (
@@ -89,7 +89,6 @@ export function CircleSwitches({
               line={circleSwitchLine({ circle, uid, placeName, isOn, isFull })}
               value={isOn}
               disabled={disabled || (isFull && !isOn)}
-              isLast={index === circles.length - 1}
               onChange={(value) => onChange(circle.cid, value)}
             />
           </View>

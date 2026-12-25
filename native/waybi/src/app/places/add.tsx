@@ -275,13 +275,12 @@ export default function AddPlace() {
             <View className='gap-1.5'>
               <GroupHeading>Already in your circles</GroupHeading>
               <Group>
-                {fromCircles.map((place, index) => (
+                {fromCircles.map((place) => (
                   <PlaceRow
                     key={place.key}
                     kind={place.kind}
                     name={place.name}
                     line={`In **${circleName(circles, place.circleIds[0])}**${place.addedByName ? `, added by ${place.addedByName}` : ''}`}
-                    isLast={index === fromCircles.length - 1}
                     onPress={() => openPlace(place)}
                   />
                 ))}
@@ -308,13 +307,12 @@ export default function AddPlace() {
                 </Text>
               ) : (
                 <Group>
-                  {search.places.map((found, index) => (
+                  {search.places.map((found) => (
                     <PlaceRow
                       key={found.id}
                       kind='pin'
                       name={found.name}
                       line={found.detail || ' '}
-                      isLast={index === search.places.length - 1}
                       onPress={() =>
                         openEdit({
                           lat: String(found.lat),
@@ -372,7 +370,7 @@ export default function AddPlace() {
                   </View>
                   <ChevronRight size={18} color={mutedInk} strokeWidth={2} />
                 </Pressable>
-                <View className='bg-border ml-[70px] h-px' />
+                {/* Spacing, not a line, between the two ways in (owner, Dec 25: agents over-suggest dividers). */}
                 <Pressable
                   testID='drop-a-pin'
                   accessibilityRole='button'

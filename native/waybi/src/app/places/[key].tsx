@@ -216,7 +216,6 @@ function CirclePlace({ place, view, uid, onRemoving }: PartProps) {
           line={unseenLine}
           value={isHeard}
           onChange={setHeard}
-          isLast
         />
       </Group>
       {place.isLeft && first ? (

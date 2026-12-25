@@ -38,11 +38,9 @@ export default function YourCircles() {
         </Text>
       ) : (
         <View className='bg-muted rounded-[20px]'>
-          {cids.map((cid, index) => (
-            <View key={cid}>
-              {index > 0 ? <View className='bg-border mx-4 h-px' /> : null}
-              <CircleRow cid={cid} uid={uid ?? ''} />
-            </View>
+          {/* Rows are set apart by their spacing, not lines (owner, Dec 25: agents over-suggest dividers). */}
+          {cids.map((cid) => (
+            <CircleRow key={cid} cid={cid} uid={uid ?? ''} />
           ))}
         </View>
       )}

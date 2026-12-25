@@ -969,7 +969,8 @@ export default function MapHome() {
                 </View>
               )
             }
-            ItemSeparatorComponent={() => <View className='bg-border ml-[58px] h-px' />}
+            // Spacing, not lines, between people (owner, Dec 25: agents over-suggest dividers).
+            ItemSeparatorComponent={() => <View className='h-1' />}
             renderItem={({ item: person }: { item: Person }) => (
               <PersonRow
                 uid={person.member.uid}

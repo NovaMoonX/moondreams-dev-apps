@@ -46,12 +46,10 @@ function Pill({ label, isOn }: { label: string; isOn: boolean }) {
 function PlaceWithCircles({
   place,
   circles,
-  isLast,
   onPress,
 }: {
   place: VisiblePlace;
   circles: PlaceCircle[];
-  isLast: boolean;
   onPress: () => void;
 }) {
   const inCircles = circles.filter((circle) =>
@@ -67,10 +65,8 @@ function PlaceWithCircles({
       accessibilityLabel={`${place.name}. ${names.length === 0 ? 'Only you' : `Heard by ${names.join(', ')}`}`}
       accessibilityHint='Opens who hears when you get here or leave'
       onPress={onPress}
-      className={cn(
-        'border-border min-h-[64px] flex-row items-center gap-3 py-3',
-        !isLast && 'border-b',
-      )}
+      // Rows are set apart by their spacing, not lines (owner, Dec 25: agents over-suggest dividers).
+      className='min-h-[64px] flex-row items-center gap-3 py-3'
     >
       <PlaceIcon kind={place.kind} size={40} />
       <View className='min-w-0 flex-1 gap-1.5'>
@@ -139,12 +135,11 @@ export default function YourPlaces() {
         </Text>
       ) : (
         <Group>
-          {shown.map((place, index) => (
+          {shown.map((place) => (
             <PlaceWithCircles
               key={place.key}
               place={place}
               circles={circles}
-              isLast={index === shown.length - 1 && !canFold}
               onPress={() =>
                 setSheet({ key: place.key, name: place.name, isOpen: true })
               }
