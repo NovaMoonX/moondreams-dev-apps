@@ -109,6 +109,7 @@ export function useReminderToasts() {
         relatedEntityPath: null,
         link: '/waypoint',
         recurrence: 'none',
+        usefulForMs: null,
         inAppToast: null,
         subjectRefs: null,
         lastSentAt: null,
