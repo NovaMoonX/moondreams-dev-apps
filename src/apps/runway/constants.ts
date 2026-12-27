@@ -3050,6 +3050,8 @@ export const SPEND_WORDS = {
   groupTakenOut: (name: string) => `Taken out of ${name}.`,
   takeOutOfGroup: 'Take this purchase out',
   groupRenamed: 'Group renamed.',
+  groupRemoveOffline:
+    'You’re offline, so the group is still here. Remove it once you’re back online.',
   groupFailed: 'The group could not be saved. Nothing was changed.',
   groupOffline: 'You are offline, so nothing was changed.',
   groupGone: 'That group is no longer here.',

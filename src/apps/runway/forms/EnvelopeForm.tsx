@@ -1,3 +1,4 @@
+import { settleQueuedWrite } from '@/lib/firebase/queuedWrite';
 import { toAddedChange } from '@apps/runway/store/selectors/previewSelectors';
 import { generateUuid } from '@/utils/idUtils';
 import EffectPreview from '@apps/runway/components/EffectPreview';
@@ -855,6 +856,7 @@ function EnvelopeFormBody({
     presetDayKey,
     presetEventId,
     planAhead,
+    hasKeptInChange: keptIn.isDirty,
     newGroup: resolveGroup(formData).newGroup,
     onDone: () => {
       void keptIn.save();
@@ -919,7 +921,9 @@ function EnvelopeFormBody({
       return;
     }
     if (!user) return;
-    if (!navigator.onLine) {
+    // A link and Kept in are transactions, which can't queue.
+    const needsServer = !!eventId || (isKeptInAsked && keptInAccount !== null);
+    if (!navigator.onLine && needsServer) {
       setError(CHANGE_WORDS.addOffline);
       return;
     }
@@ -945,24 +949,23 @@ function EnvelopeFormBody({
         ),
       });
       if (isKeptInAsked && keptInAccount !== null) {
-        const isKeptSaved = await setAccountHolds(
-          user.uid,
-          encryption,
-          keptInAccount.id,
-          (current) => [...current, envelopeId],
-          openAccounts,
-          (id) => (id === envelopeId ? envelope.name : ''),
-        )
-          .then(() => true)
-          .catch((keptError) => {
+        await settleQueuedWrite(
+          setAccountHolds(
+            user.uid,
+            encryption,
+            keptInAccount.id,
+            (current) => [...current, envelopeId],
+            openAccounts,
+            (id) => (id === envelopeId ? envelope.name : ''),
+          ).catch((keptError) => {
             console.error(keptError);
-            return false;
-          });
-        if (!isKeptSaved)
-          addToast({
-            title: HOLDS_PROMPT_WORDS.formNotSaved(envelope.name),
-            type: 'warning',
-          });
+            addToast({
+              title: HOLDS_PROMPT_WORDS.formNotSaved(envelope.name),
+              type: 'warning',
+            });
+          }),
+          { isQueued: false },
+        );
       }
       onClose();
     } catch (saveError) {
@@ -1099,6 +1102,7 @@ function EnvelopeFormBody({
                         onClick={() => {
                           if (editing) {
                             if (page && !isFormDirty) {
+                              if (flow.refuseOffline()) return;
                               void keptIn.save();
                               onClose();
                               return;

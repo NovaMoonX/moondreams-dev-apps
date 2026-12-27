@@ -1,3 +1,4 @@
+import { settleQueuedWrite } from '@/lib/firebase/queuedWrite';
 import { deleteDoc, doc, setDoc, updateDoc } from 'firebase/firestore';
 
 import { db } from '@lib/firebase/config';
@@ -29,12 +30,14 @@ export async function createAlert(
 ): Promise<OpenAlert> {
   const id = generateUuid();
   const now = Date.now();
-  await setDoc(alertRef(uid, id), {
-    id,
-    createdAt: now,
-    updatedAt: now,
-    sealed: await sealJson(toPayload(input), encryption),
-  } satisfies AlertDoc);
+  await settleQueuedWrite(
+    setDoc(alertRef(uid, id), {
+      id,
+      createdAt: now,
+      updatedAt: now,
+      sealed: await sealJson(toPayload(input), encryption),
+    } satisfies AlertDoc),
+  );
   return { ...toPayload(input), id, createdAt: now, updatedAt: now };
 }
 
@@ -52,14 +55,16 @@ export async function updateAlert(
 ): Promise<void> {
   const isLineChanged = !isSameLine(previous.line, input.line);
   if (!isLineChanged && previous.isNamed === input.isNamed) return;
-  await updateDoc(alertRef(uid, previous.id), {
-    updatedAt: isLineChanged
-      ? Math.max(Date.now(), previous.updatedAt + 1)
-      : previous.updatedAt,
-    sealed: await sealJson(toPayload(input), encryption),
-  });
+  await settleQueuedWrite(
+    updateDoc(alertRef(uid, previous.id), {
+      updatedAt: isLineChanged
+        ? Math.max(Date.now(), previous.updatedAt + 1)
+        : previous.updatedAt,
+      sealed: await sealJson(toPayload(input), encryption),
+    }),
+  );
 }
 
 export async function deleteAlert(uid: string, id: string): Promise<void> {
-  await deleteDoc(alertRef(uid, id));
+  await settleQueuedWrite(deleteDoc(alertRef(uid, id)));
 }

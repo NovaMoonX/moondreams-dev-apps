@@ -779,7 +779,8 @@ function HorizonForm({
                 putFromName,
               ),
             };
-    if (!navigator.onLine) {
+    // Putting money toward it is a transaction, which can't queue.
+    if (!navigator.onLine && toward !== null) {
       setError(CHANGE_WORDS.addOffline);
       return;
     }

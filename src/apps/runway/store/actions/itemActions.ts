@@ -1,3 +1,4 @@
+import { settleQueuedWrite } from '@/lib/firebase/queuedWrite';
 import { runHeldTransaction } from '@apps/runway/store/actions/heldTransaction';
 import { doc, writeBatch, type Transaction } from 'firebase/firestore';
 
@@ -90,7 +91,7 @@ async function commitPlanWrites(
     writes.forEach(({ collection, id, data }) =>
       batch.set(itemPath(uid, collection, id), data),
     );
-    await batch.commit();
+    await settleQueuedWrite(batch.commit());
     return;
   }
   await runHeldTransaction(uid, async (transaction) => {
@@ -938,12 +939,7 @@ export async function changeItem(
     batch.set(itemPath(uid, 'versions', version.id), version),
   );
   batch.set(itemPath(uid, 'changes', changeId), change);
-  const commit = batch.commit();
-  // Offline a commit settles only on reconnect, though the device already holds the writes.
-  if (navigator.onLine) return commit;
-  commit.catch((error: unknown) =>
-    console.error('A queued save failed', error),
-  );
+  await settleQueuedWrite(batch.commit());
 }
 
 /** A batch holds 500 writes; the change entry takes one and the rest is left for growth. */
@@ -1022,7 +1018,7 @@ export async function reorderItems(
       batch.set(itemPath(uid, 'versions', version.id), version),
     );
     batch.set(itemPath(uid, 'changes', changeId), change);
-    await batch.commit();
+    await settleQueuedWrite(batch.commit());
     return;
   }
   await runHeldTransaction(uid, async (transaction) => {
@@ -1121,7 +1117,7 @@ export async function setGroupPriority(
     batch.set(itemPath(uid, 'versions', version.id), version);
   });
   batch.set(itemPath(uid, 'changes', changeId), change);
-  await batch.commit();
+  await settleQueuedWrite(batch.commit());
 }
 
 export interface EndItemInput {
@@ -1674,5 +1670,5 @@ export async function writePlanRoomChange(
     sealed: changeSealed,
   };
   batch.set(itemPath(uid, 'changes', change.id), change);
-  await batch.commit();
+  await settleQueuedWrite(batch.commit());
 }

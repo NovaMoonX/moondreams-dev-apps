@@ -1242,7 +1242,8 @@ function IncomeFormBody({
       return;
     }
     if (!user) return;
-    if (!navigator.onLine) {
+    // Linking to an event is a transaction, which can't queue.
+    if (!navigator.onLine && eventId) {
       setError(CHANGE_WORDS.addOffline);
       return;
     }
