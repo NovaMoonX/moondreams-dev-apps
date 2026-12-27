@@ -251,7 +251,7 @@ function Joined({
           <Pressable
             accessibilityRole='button'
             accessibilityLabel={`${chipName}. Change what ${name || 'this circle'} sees`}
-            testID='joined-level'
+            testID='joined-sees'
             onPress={() => setChanging(true)}
             className='bg-muted min-h-11 flex-row items-center justify-between rounded-full px-4'
           >

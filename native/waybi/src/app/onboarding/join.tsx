@@ -207,7 +207,7 @@ export default function JoinWithCode() {
         </View>
       ) : null}
       {look && !look.alreadyIn ? (
-        <View className='gap-2' testID='join-level'>
+        <View className='gap-2' testID='join-sees'>
           <GroupHeading>{`What ${look.name} will see`}</GroupHeading>
           <LevelChips value={level} onChange={setLevel} />
           <Text className='text-muted-foreground font-sans text-sm leading-5'>
