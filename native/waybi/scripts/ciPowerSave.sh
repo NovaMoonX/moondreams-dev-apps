@@ -214,6 +214,8 @@ if timeout 30 adb root < /dev/null > /dev/null 2>&1 && timeout 30 adb wait-for-d
   # service's database connection can't come back after it idles, and the next check's Live spots stop (#1881, Dec 25).
   reverse() { timeout 15 adb reverse tcp:8081 tcp:8081 < /dev/null > /dev/null; timeout 15 adb reverse tcp:9000 tcp:9000 < /dev/null > /dev/null; }
   reverse
+  # adb shell joins its words into one line for the phone's shell, so each value is quoted for that shell: an
+  # apostrophe ("isn't") otherwise ended the command and no notification was posted (#1856, Dec 27).
   # Sent to the whole app (-p), as Google Play services sends a push: Firebase's own receiver shows a notification,
   # and React Native Firebase's receiver (ReactNativeFirebaseMessagingReceiver) is the one that runs Waybi's JS
   # handler; its service's onMessageReceived does nothing. Aimed at Firebase's receiver alone, the JS handler never
@@ -223,7 +225,7 @@ if timeout 30 adb root < /dev/null > /dev/null 2>&1 && timeout 30 adb wait-for-d
     timeout 15 adb shell cmd deviceidle tempwhitelist -d 30000 "$PKG" < /dev/null > /dev/null 2>&1 || true
     timeout 20 adb shell am broadcast -a com.google.android.c2dm.intent.RECEIVE -p "$PKG" \
       --es from ci --es google.delivered_priority high --es google.original_priority high \
-      --es google.message_id "ci-$(date +%s%N)" "$@" < /dev/null 2>&1 | tail -n 1
+      --es google.message_id "ci-$(date +%s%N)" $(printf '%q ' "$@") < /dev/null 2>&1 | tail -n 1
   }
   adb shell input keyevent KEYCODE_HOME; sleep 2
   TASK=$(adb shell dumpsys activity recents < /dev/null | grep -E "Recent #[0-9]+: Task\{[^}]* A=[0-9]*:$PKG" | head -n 1 | grep -oE 'Task\{[0-9a-f]+ #[0-9]+' | grep -oE '[0-9]+$')
@@ -286,6 +288,10 @@ if timeout 30 adb root < /dev/null > /dev/null 2>&1 && timeout 30 adb wait-for-d
   push --es gcm.n.e 1 --es gcm.notification.title "Waybi can't get your location" \
     --es gcm.notification.body "Your circles see an old spot. Tap to turn location back on." --es gcm.notification.tag waybi-quiet
   sleep 3; shade stopped
+  # Each notification must really be posted, not only pictured: the pictures alone showed an empty shade (Dec 27).
+  shown=$(timeout 20 adb shell dumpsys notification --noredact < /dev/null 2>/dev/null | grep -c "pkg=$PKG.*tag=waybi-quiet" || true)
+  [ "${shown:-0}" -ge 1 ] || fail "the quiet-phone notification wasn't posted (dumpsys notification shows none tagged waybi-quiet)."
+  note "Notifications: the quiet-phone notification was posted ($shown)."
   timeout 20 adb shell dumpsys notification --noredact < /dev/null 2>/dev/null | grep -A3 "pkg=$PKG" | grep -E "icon=|tag=" | head -n 4 || true
   timeout 30 adb unroot < /dev/null > /dev/null 2>&1 || true; timeout 30 adb wait-for-device < /dev/null || true
   sleep 3; reverse || fail "couldn't put back the port forwards after adb unroot."
