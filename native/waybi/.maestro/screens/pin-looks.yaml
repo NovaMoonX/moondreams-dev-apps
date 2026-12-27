@@ -39,7 +39,7 @@ appId: dev.moondreams.waybi
     timeout: 5000
 - takeScreenshot: 02-same-spot-photo-late
 - tapOn:
-    point: 50%, 27%
+    id: dev-tap-pile
 - waitForAnimationToEnd
 # Time for the camera to land and the pins to be pictured again.
 - extendedWaitUntil:
@@ -50,10 +50,10 @@ appId: dev.moondreams.waybi
 - assertVisible:
     id: map-pile-spread
     text: 'opened side-by-side:yes'
-# Close the opened pile with a tap on the map away from it: an open pile stays open while the same people are in it,
+# Close the opened pile (as a tap on the map away from it does): an open pile stays open while the same people are in it,
 # so step 04 would show the ring and not a pile to tap (CI, Dec 25).
 - tapOn:
-    point: 85%, 40%
+    id: dev-close-pile
 - waitForAnimationToEnd
 - setLocation:
     latitude: 40.67842
@@ -74,7 +74,7 @@ appId: dev.moondreams.waybi
     timeout: 3000
 - takeScreenshot: 04-close-together
 - tapOn:
-    point: 50%, 27%
+    id: dev-tap-pile
 - waitForAnimationToEnd
 # Time for the camera to land and the pins to be pictured again.
 - extendedWaitUntil:

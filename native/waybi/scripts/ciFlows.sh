@@ -309,7 +309,10 @@ if [ ${#screens[@]} -gt 0 ]; then
       done < <(flow_shots .maestro/screens "$runout" -not -path '*/after-theme/*')
       # Pins drawn right, read from the pixels (scripts/checkPinPixels.py): CI's emulator draws pins but Maestro can't read
       # them, so a blank pin or a missing count only shows in the pictures.
-      if [ "$name" = pin-looks ] && [ "$rc" -eq 0 ]; then
+      # Only where the map centers a spot at 50% across and 27% down: the unfolded Fold puts the sheet beside the map and
+      # larger text makes the sheet taller, so the pile sits elsewhere there. Their pictures are still saved, and the
+      # flow's own checks (side by side, apart and above the sheet) run on every phone.
+      if [ "$name" = pin-looks ] && [ "$rc" -eq 0 ] && [ "$mode" != fold-unfolded ] && [ "$mode" != oneplus-12 ]; then
         python3 -c 'import PIL' 2>/dev/null || python3 -m pip install --quiet --user pillow >/dev/null 2>&1 || true
         if ! python3 scripts/checkPinPixels.py "$OUT/screens" "$mode"; then
           status=1
