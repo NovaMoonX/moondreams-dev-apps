@@ -166,6 +166,9 @@ check('road names: a highway by its number, a street by its name', () => {
   assert.equal(roadName({ class: 'motorway', name: 'North Interregional Highway', ref: 'I 35' }), 'I-35');
   assert.equal(roadName({ class: 'minor', name: '2nd Street', ref: null }), '2nd Street');
   assert.equal(roadName({ class: 'primary', name: null, ref: 'TX 71' }), 'TX 71');
+  // A road known only by its number, as the map data has California's 20: never "Near 20".
+  assert.equal(roadName({ class: 'primary', name: null, ref: '20' }), 'Route 20');
+  assert.equal(roadName({ class: 'trunk', name: 'Ukiah Road', ref: '20;101' }), 'Route 20');
   assert.equal(roadName({ class: 'minor', name: '  ' }), null);
 });
 

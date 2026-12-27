@@ -87,6 +87,8 @@ export function metersBetween(a: LatLon, b: LatLon): number {
 /** "I 35" as people say it, "I-35"; a list of refs ("US 290;TX 71") gives its first. */
 export function roadRef(ref: string): string {
   const first = ref.split(';')[0].trim();
+  // A bare number ("20", "101A") reads as "Near 20", so it says what it is: "Route 20" (seen on CI's Fold, Dec 27).
+  if (/^\d+[A-Z]?$/.test(first)) return `Route ${first}`;
   return first.replace(/^I\s+(\d)/, 'I-$1');
 }
 
