@@ -20,7 +20,11 @@ import type { AppMetadata, UserProfile } from '@lib/types/appCatalog';
 import AdminRefreshButton from './admin/AdminRefreshButton';
 import AppDetail from './admin/AppDetail';
 import { isSameDraft, toDraft, type AppDraft } from './admin/appDraft';
-import { CANVAS_CLASS, SURFACE_CLASS } from './admin/constants';
+import {
+  CANVAS_CLASS,
+  IS_PIPELINE_ON,
+  SURFACE_CLASS,
+} from './admin/constants';
 import DashboardNav from './admin/DashboardNav';
 import FirebaseUsageView from './admin/FirebaseUsageView';
 import MembersView from './admin/MembersView';
@@ -54,7 +58,7 @@ function AdminDashboard() {
   const [drafts, setDrafts] = useState<Record<string, AppDraft>>({});
   const users = usersQuery.data ?? NO_USERS;
   // Live, unlike the rest of the dashboard: the sessions change while the owner watches.
-  const pipeline = usePipelineSync(isAdmin);
+  const pipeline = usePipelineSync(isAdmin && IS_PIPELINE_ON);
   const now = useNow(60_000);
   const pipelineSettle = usePipelineSettle(pipeline.settled);
   const pipelineMerge = usePipelineMerge();
@@ -77,13 +81,15 @@ function AdminDashboard() {
     ].find((entry) => entry.key === openEntryKey) ??
     null;
 
-  const isMembersOpen = url.view === 'members';
   const isFirebaseOpen = url.view === 'firebase';
   const chosenApp = allApps.find((app) => app.id === url.app);
-  // A phone with nothing chosen shows the list, but the wide layout's main view is never empty: it opens on what waits on the owner.
+  // A phone with nothing chosen shows the list, but the wide layout's main view is never empty.
+  const isNothingChosen =
+    isWide && url.view !== 'members' && !isFirebaseOpen && !chosenApp;
   const isPipelineOpen =
-    url.view === 'pipeline' ||
-    (isWide && !isMembersOpen && !isFirebaseOpen && !chosenApp);
+    IS_PIPELINE_ON && (url.view === 'pipeline' || isNothingChosen);
+  const isMembersOpen =
+    url.view === 'members' || (!IS_PIPELINE_ON && isNothingChosen);
   const selectedApp =
     isPipelineOpen || isMembersOpen || isFirebaseOpen ? undefined : chosenApp;
   const getSelected = () => {
