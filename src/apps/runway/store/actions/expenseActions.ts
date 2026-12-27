@@ -2,7 +2,7 @@ import { settleQueuedWrite } from '@/lib/firebase/queuedWrite';
 import {
   collection,
   doc,
-  getDocs,
+  getDocsFromServer,
   query,
   updateDoc,
   where,
@@ -43,7 +43,7 @@ export async function deleteExpense(
   uid: string,
   expense: OpenExpense,
 ): Promise<void> {
-  const members = await getDocs(
+  const members = await getDocsFromServer(
     query(
       collection(db, 'apps', 'runway', 'plans', uid, 'purchases'),
       where('expenseId', '==', expense.id),

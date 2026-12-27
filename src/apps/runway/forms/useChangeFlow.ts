@@ -135,6 +135,8 @@ interface UseChangeFlowArgs {
   presetEventId?: string | null;
   /** The change is planned for a later day: it starts on that question, and the "When it starts" row offers only later starts. */
   planAhead?: 'date' | 'stretch' | null;
+  /** A Kept in pick is saved after the change, by a transaction. */
+  hasKeptInChange?: boolean;
   /** The form itself asks when it starts, so the step after it is not needed. */
   asksStartInForm?: boolean;
   /** Passed by a form that reads the start itself, to fill its fields for that day. */
@@ -260,6 +262,7 @@ export function useChangeFlow({
   initialFrom,
   presetEventId = null,
   planAhead = null,
+  hasKeptInChange = false,
   asksStartInForm = false,
   start,
 }: UseChangeFlowArgs) {
@@ -507,6 +510,27 @@ export function useChangeFlow({
     return `${name}: ${words}, starting ${formatDateOrdinalUTC(span?.kind === 'version' ? span.effectiveFrom : today)}.`;
   };
 
+  const refuseOffline = () => {
+    if (navigator.onLine) return false;
+    onlineWaitRef.current = new AbortController();
+    window.addEventListener(
+      'online',
+      () =>
+        addToast({
+          title: CHANGE_WORDS.backOnline,
+          description: CHANGE_WORDS.saveNow,
+          type: 'info',
+        }),
+      { once: true, signal: onlineWaitRef.current.signal },
+    );
+    addToast({
+      title: CHANGE_WORDS.offline,
+      description: CHANGE_WORDS.keepOpen,
+      type: 'info',
+    });
+    return true;
+  };
+
   const save = async (reason: string | null) => {
     if (isSavingRef.current || !user || candidate === null || span === null)
       return;
@@ -530,29 +554,11 @@ export function useChangeFlow({
       isOneDay: span.kind === 'day',
       isEvent: kind === 'horizon',
       isLinked: isLinkable && eventId !== null,
-      hasFollowUp: afterSave !== undefined,
+      hasFollowUp: afterSave !== undefined || hasKeptInChange,
       carried: carry?.carried.length ?? 0,
       takenDays: taken.length,
     });
-    if (!navigator.onLine && needsServer) {
-      onlineWaitRef.current = new AbortController();
-      window.addEventListener(
-        'online',
-        () =>
-          addToast({
-            title: CHANGE_WORDS.backOnline,
-            description: CHANGE_WORDS.saveNow,
-            type: 'info',
-          }),
-        { once: true, signal: onlineWaitRef.current.signal },
-      );
-      addToast({
-        title: CHANGE_WORDS.offline,
-        description: CHANGE_WORDS.keepOpen,
-        type: 'info',
-      });
-      return;
-    }
+    if (needsServer && refuseOffline()) return;
     isSavingRef.current = true;
     setError(null);
     setStaleFacts(null);
@@ -746,7 +752,7 @@ export function useChangeFlow({
             });
           }
         };
-        await settleQueuedWrite(follow());
+        await settleQueuedWrite(follow(), { isQueued: false });
       }
       onDone();
     } catch (saveError) {
@@ -782,6 +788,7 @@ export function useChangeFlow({
   };
 
   return {
+    refuseOffline,
     kind,
     current: pair.current,
     candidate: pair.candidate,

@@ -21,7 +21,6 @@ import { useNow } from '@/hooks/useNow';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { useAppDispatch, useAppSelector } from '@/store';
 import TrustBrowserHint from '@/components/TrustBrowserHint';
-import { subscribeLateWriteFailures } from '@/lib/firebase/queuedWrite';
 import { useAuth } from '@/hooks/useAuth';
 import { useTrustBrowserHint } from '@/hooks/useTrustBrowserHint';
 import { useLoadFeatureGates } from '@/hooks/useFeatureGates';
@@ -72,7 +71,6 @@ import {
 import { leaveAfterSubviewCloses } from '@apps/runway/utils/leaveAfterClose';
 import {
   ALERT_WORDS,
-  CHANGE_WORDS,
   DONE_FOR_YOU_WORDS,
   HISTORY_WORDS,
   RUNWAY_TAB_LABELS,
@@ -282,17 +280,6 @@ function RunwayContent() {
     selectEnvelopes(state, today).some(({ item }) => item.id === openEnvelope),
   );
   const { addToast } = useToast();
-  useEffect(
-    () =>
-      subscribeLateWriteFailures(() =>
-        addToast({
-          title: CHANGE_WORDS.lateFailedTitle,
-          description: CHANGE_WORDS.lateFailedBody,
-          type: 'error',
-        }),
-      ),
-    [addToast],
-  );
   const handledEnvelope = useRef<string | null>(null);
   useEffect(() => {
     if (openEnvelope === null) {

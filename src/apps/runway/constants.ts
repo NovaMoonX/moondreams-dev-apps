@@ -1448,9 +1448,6 @@ export const MAX_CHANGE_DAYS_AHEAD = 3600;
 
 export const CHANGE_WORDS = {
   offline: 'You’re offline.',
-  lateFailedTitle: 'A change didn’t save',
-  lateFailedBody:
-    'The server turned it down, so it’s been taken back. Check it and try again.',
   addOffline:
     'You’re offline, so nothing was added. Add it once you’re back online.',
   keepOpen: 'Keep this open and save once you’re back online.',
@@ -3036,6 +3033,8 @@ export const SPEND_WORDS = {
   groupTakenOut: (name: string) => `Taken out of ${name}.`,
   takeOutOfGroup: 'Take this purchase out',
   groupRenamed: 'Group renamed.',
+  groupRemoveOffline:
+    'You’re offline, so the group is still here. Remove it once you’re back online.',
   groupFailed: 'The group could not be saved. Nothing was changed.',
   groupOffline: 'You are offline, so nothing was changed.',
   groupGone: 'That group is no longer here.',

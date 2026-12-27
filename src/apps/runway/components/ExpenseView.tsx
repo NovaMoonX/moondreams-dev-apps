@@ -19,6 +19,7 @@ import PurchaseRow from '@apps/runway/components/PurchaseRow';
 import SheetHead from '@apps/runway/components/SheetHead';
 import { MAX_NAME_LENGTH, SPEND_WORDS } from '@apps/runway/constants';
 import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
+import { isOfflineFailure } from '@apps/runway/utils/offlineText';
 import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
 import {
   deleteExpense,
@@ -124,6 +125,11 @@ function ExpenseView({
       destructive: true,
     });
     if (!isConfirmed) return;
+    // Offline only the cached purchases would be found, leaving the rest in a group that is gone.
+    if (!navigator.onLine) {
+      setError(SPEND_WORDS.groupRemoveOffline);
+      return;
+    }
     setIsBusy(true);
     setError(null);
     try {
@@ -131,7 +137,11 @@ function ExpenseView({
       addToast({ title: SPEND_WORDS.groupRemoved, type: 'success' });
       onBack();
     } catch (removeError) {
-      setError(getErrorMessage(removeError, SPEND_WORDS.groupFailed));
+      setError(
+        isOfflineFailure(removeError)
+          ? SPEND_WORDS.groupRemoveOffline
+          : getErrorMessage(removeError, SPEND_WORDS.groupFailed),
+      );
       setIsBusy(false);
     }
   };

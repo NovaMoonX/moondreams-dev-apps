@@ -5,6 +5,7 @@ type LateFailureListener = (error: unknown) => void;
 const state = {
   listener: null as LateFailureListener | null,
   held: [] as unknown[],
+  silentListener: null as (() => void) | null,
   unanswered: 0,
 };
 
@@ -24,11 +25,22 @@ export const subscribeLateWriteFailures = (listener: LateFailureListener) => {
   };
 };
 
+/** Hears once when a queued write first goes without an answer; again only after every unanswered one is answered. */
+export const subscribeSilentWrites = (listener: () => void) => {
+  state.silentListener = listener;
+  return () => {
+    if (state.silentListener === listener) state.silentListener = null;
+  };
+};
+
 /**
  * Waits for a write only while the server is likely to answer: offline it resolves at once, and after a few silent seconds it lets go.
- * A refusal in that time rejects; a later one goes to `subscribeLateWriteFailures`. A transaction or call is not queued by going through this.
+ * A refusal in that time rejects; a later one goes to `subscribeLateWriteFailures`. A transaction or call is not queued by going through this, so it passes `isQueued: false`.
  */
-export const settleQueuedWrite = (write: Promise<unknown>): Promise<void> =>
+export const settleQueuedWrite = (
+  write: Promise<unknown>,
+  { isQueued = true }: { isQueued?: boolean } = {},
+): Promise<void> =>
   new Promise((resolve, reject) => {
     const wait = {
       isOver: false,
@@ -39,11 +51,19 @@ export const settleQueuedWrite = (write: Promise<unknown>): Promise<void> =>
       wait.isOver = true;
       clearTimeout(wait.timer);
       if (typeof window !== 'undefined')
-        window.removeEventListener('offline', letGo);
+        window.removeEventListener('offline', letGoUnanswered);
     };
     function letGo() {
       stop();
       resolve();
+    }
+    function letGoUnanswered() {
+      if (isQueued) {
+        wait.isUnanswered = true;
+        state.unanswered += 1;
+        if (state.unanswered === 1) state.silentListener?.();
+      }
+      letGo();
     }
     const answered = () => {
       if (wait.isUnanswered) state.unanswered -= 1;
@@ -65,14 +85,10 @@ export const settleQueuedWrite = (write: Promise<unknown>): Promise<void> =>
       (typeof navigator !== 'undefined' && navigator.onLine === false) ||
       state.unanswered > 0
     ) {
-      letGo();
+      letGoUnanswered();
       return;
     }
     if (typeof window !== 'undefined')
-      window.addEventListener('offline', letGo);
-    wait.timer = setTimeout(() => {
-      wait.isUnanswered = true;
-      state.unanswered += 1;
-      letGo();
-    }, SERVER_WAIT_MS);
+      window.addEventListener('offline', letGoUnanswered);
+    wait.timer = setTimeout(letGoUnanswered, SERVER_WAIT_MS);
   });

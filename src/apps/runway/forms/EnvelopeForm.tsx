@@ -856,6 +856,7 @@ function EnvelopeFormBody({
     presetDayKey,
     presetEventId,
     planAhead,
+    hasKeptInChange: keptIn.isDirty,
     newGroup: resolveGroup(formData).newGroup,
     onDone: () => {
       void keptIn.save();
@@ -920,8 +921,9 @@ function EnvelopeFormBody({
       return;
     }
     if (!user) return;
-    // Linking to an event is a transaction, which can't queue.
-    if (!navigator.onLine && eventId) {
+    // A link and Kept in are transactions, which can't queue.
+    const needsServer = !!eventId || (isKeptInAsked && keptInAccount !== null);
+    if (!navigator.onLine && needsServer) {
       setError(CHANGE_WORDS.addOffline);
       return;
     }
@@ -962,6 +964,7 @@ function EnvelopeFormBody({
               type: 'warning',
             });
           }),
+          { isQueued: false },
         );
       }
       onClose();
@@ -1099,6 +1102,7 @@ function EnvelopeFormBody({
                         onClick={() => {
                           if (editing) {
                             if (page && !isFormDirty) {
+                              if (flow.refuseOffline()) return;
                               void keptIn.save();
                               onClose();
                               return;

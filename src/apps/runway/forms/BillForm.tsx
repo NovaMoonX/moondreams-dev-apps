@@ -2133,6 +2133,7 @@ function BillFormBody({
     presetDayKey,
     presetEventId,
     planAhead,
+    hasKeptInChange: keptIn.isDirty,
     newGroup: resolveGroup(formData).newGroup,
     onDone: () => {
       if (keptIn.isDirty) void keptIn.save();
@@ -2210,8 +2211,13 @@ function BillFormBody({
       return;
     }
     if (!user) return;
-    // Making a cost a bill or linking an event is a transaction, which can't queue.
-    if (!navigator.onLine && (fromCost || eventId)) {
+    // A cost made a bill, a link, money set aside and Kept in are transactions, which can't queue.
+    const needsServer =
+      !!fromCost ||
+      !!eventId ||
+      (planStart !== null && startingCents > 0) ||
+      (isKeptInAsked && keptInAccount !== null);
+    if (!navigator.onLine && needsServer) {
       setError(CHANGE_WORDS.addOffline);
       return;
     }
@@ -2333,6 +2339,7 @@ function BillFormBody({
               console.error(holdingError);
               warnNotRecorded();
             }),
+          { isQueued: false },
         );
       }
       if (isKeptInAsked && keptInAccount !== null) {
@@ -2351,6 +2358,7 @@ function BillFormBody({
               type: 'warning',
             });
           }),
+          { isQueued: false },
         );
       }
       onClose();
@@ -2550,6 +2558,7 @@ function BillFormBody({
                           }
                           if (editing) {
                             if (page && !isFormDirty) {
+                              if (flow.refuseOffline()) return;
                               void keptIn.save();
                               onClose();
                               return;

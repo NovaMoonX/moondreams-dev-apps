@@ -23,6 +23,18 @@ const isSameRoute = (memory: OpenMemory, route: RouteMemorySealed) =>
   memory.toAccountId === route.toAccountId &&
   memory.toCardId === route.toCardId;
 
+// The person never asked for this write, so its refusal is logged and never told to them.
+async function saveUnasked(commit: Promise<void>) {
+  const result = { isKept: true };
+  await settleQueuedWrite(
+    commit.catch((error: unknown) => {
+      console.error('A memory was not saved', error);
+      result.isKept = false;
+    }),
+  );
+  return result.isKept;
+}
+
 /** Remembers a move the person paired by hand, unless it is already remembered; resolves with the new memory's id, or null when none was written. */
 export async function rememberRoute(
   uid: string,
@@ -40,7 +52,7 @@ export async function rememberRoute(
   // One id per route: a second quick pairing before the listener catches up is refused as an update.
   const id = `route_${payload.fromAccountId}_${payload.toCardId === null ? payload.toAccountId : `card_${payload.toCardId}`}`;
   const now = Date.now();
-  await settleQueuedWrite(
+  const isKept = await saveUnasked(
     writeBatch(db)
       .set(memoryRef(uid, id), {
         id,
@@ -50,7 +62,7 @@ export async function rememberRoute(
       } satisfies MemoryDoc)
       .commit(),
   );
-  return id;
+  return isKept ? id : null;
 }
 
 /** Remembers a payer the person linked to a pay line by hand. The same payer on another pay line replaces the older memory in one batch. Resolves with the new memory's id, or null when none was written. */
@@ -88,8 +100,7 @@ export async function rememberPayer(
     updatedAt: now,
     sealed: await sealJson(payload satisfies MemorySealed, encryption),
   } satisfies MemoryDoc);
-  await settleQueuedWrite(batch.commit());
-  return id;
+  return (await saveUnasked(batch.commit())) ? id : null;
 }
 
 /** Forgets one memory; matches that ask today ask again. */
