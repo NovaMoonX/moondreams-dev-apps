@@ -7,10 +7,11 @@ import { GoogleAuth } from 'google-auth-library';
 import { isReportNumber } from './problemReports.js';
 import {
   copyToSheet,
-  LAST_COLUMN,
+  lastColumn,
   matchSheet,
   sendAnswers,
   type SheetPort,
+  type Tab,
 } from './reportSheet.js';
 import { reportStore } from './reportStore.js';
 
@@ -24,7 +25,11 @@ const REQUEST_TIMEOUT_MS = 20_000;
 
 const columnName = (column: number) => String.fromCharCode(64 + column);
 
-type SheetPlace = { id: string; tab: string; tabId: number; zone: string };
+/** `reportsTabId` is the id Google gave the Reports tab, which removing a row asks for instead of its name. */
+type SheetPlace = { id: string; reportsTabId: number; zone: string };
+
+/** Google takes 60 reads and 60 writes a minute; a change is at most two of either. */
+const PAUSE_MS = 2_000;
 
 /**
  * Which sheet to use, set once at `waybi/meta/reportSheet` when the owner shares one, never in this public repo. Null
@@ -34,17 +39,20 @@ async function sheetPlace(): Promise<SheetPlace | null> {
   const value = (
     await getDatabase().ref('waybi/meta/reportSheet').get()
   ).val() as Partial<Record<keyof SheetPlace, unknown>> | null;
-  if (typeof value?.id !== 'string' || !/^[A-Za-z0-9_-]{20,80}$/.test(value.id))
+  if (
+    typeof value?.id !== 'string' ||
+    !/^[A-Za-z0-9_-]{20,80}$/.test(value.id) ||
+    typeof value.reportsTabId !== 'number'
+  )
     return null;
   return {
     id: value.id,
-    tab: typeof value.tab === 'string' ? value.tab : 'Reports',
-    tabId: typeof value.tabId === 'number' ? value.tabId : 0,
+    reportsTabId: value.reportsTabId,
     zone: typeof value.zone === 'string' ? value.zone : 'UTC',
   };
 }
 
-function sheetPort({ id, tab, tabId }: SheetPlace): SheetPort {
+function sheetPort({ id, reportsTabId }: SheetPlace): SheetPort {
   const ask = async <T>(
     path: string,
     method: 'GET' | 'PUT' | 'POST' = 'GET',
@@ -59,39 +67,38 @@ function sheetPort({ id, tab, tabId }: SheetPlace): SheetPort {
     });
     return response.data;
   };
-  const range = (cells: string) =>
-    encodeURIComponent(`'${tab.replaceAll("'", "''")}'!${cells}`);
-  const read = async (cells: string) =>
-    (
-      await ask<{ values?: unknown[][] }>(
-        `/values/${range(cells)}?valueRenderOption=UNFORMATTED_VALUE`,
-      )
-    ).values ?? [];
+  const range = (tab: Tab, cells: string) =>
+    encodeURIComponent(`'${tab}'!${cells}`);
   return {
-    rows: () => read(`A2:${LAST_COLUMN}`),
-    heading: async () => (await read(`A1:${LAST_COLUMN}1`))[0] ?? [],
-    write: async (row, column, cells) => {
+    rows: async (tab) =>
+      (
+        await ask<{ values?: unknown[][] }>(
+          `/values/${range(tab, `A1:${lastColumn(tab)}`)}?valueRenderOption=UNFORMATTED_VALUE`,
+        )
+      ).values ?? [],
+    write: async (tab, row, column, cells) => {
       const last = columnName(column + cells.length - 1);
       await ask(
-        `/values/${range(`${columnName(column)}${row}:${last}${row}`)}?valueInputOption=RAW`,
+        `/values/${range(tab, `${columnName(column)}${row}:${last}${row}`)}?valueInputOption=RAW`,
         'PUT',
         { values: [cells] },
       );
     },
     append: async (cells) => {
       await ask(
-        `/values/${range(`A1:${LAST_COLUMN}1`)}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`,
+        `/values/${range('Reports', `A1:${lastColumn('Reports')}1`)}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`,
         'POST',
         { values: [cells] },
       );
     },
+    pause: () => new Promise((resolve) => setTimeout(resolve, PAUSE_MS)),
     remove: async (row) => {
       await ask(':batchUpdate', 'POST', {
         requests: [
           {
             deleteDimension: {
               range: {
-                sheetId: tabId,
+                sheetId: reportsTabId,
                 dimension: 'ROWS',
                 startIndex: row - 1,
                 endIndex: row,
@@ -149,7 +156,7 @@ export const sendWaybiReportAnswers = onSchedule(
     timeZone: 'UTC',
     region: 'us-central1',
     maxInstances: 1,
-    timeoutSeconds: 120,
+    timeoutSeconds: 540,
   },
   async () => {
     const place = await sheetPlace();
@@ -159,6 +166,7 @@ export const sendWaybiReportAnswers = onSchedule(
         reportStore(),
         sheetPort(place),
         Date.now(),
+        place.zone,
       );
       if (counts.sent + counts.heldBack > 0)
         logger.info('waybi.reports.answersSent', counts);
@@ -190,7 +198,9 @@ export const matchWaybiReportSheet = onSchedule(
         reports ?? {},
         place.zone,
       );
-      logger.info('waybi.reports.sheetMatched', counts);
+      if (counts.failed > 0)
+        logger.error('waybi.reports.sheetMatchPartly', counts);
+      else logger.info('waybi.reports.sheetMatched', counts);
     } catch (error) {
       logger.error('waybi.reports.sheetMatchFailed', {
         status: statusOf(error),

@@ -23,9 +23,6 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: waybi-report-status
-
 jobs:
   status:
     # The service account can change live data, so only what is on main ever runs with it.
