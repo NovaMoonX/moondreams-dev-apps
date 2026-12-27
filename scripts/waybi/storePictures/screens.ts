@@ -207,7 +207,7 @@ const PEOPLE: Person[] = [
   },
 ];
 // The app's own words for the rest (src/components).
-fromApp('components/PersonRow.tsx', 'Taking a break until ');
+fromApp('person/personLine.ts', 'Taking a break until ');
 fromApp('components/FreshnessBadge.tsx', '>Live</Text>');
 fromApp('components/FreshnessBadge.tsx', '>Break</Text>');
 
