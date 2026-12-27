@@ -83,7 +83,9 @@ export function PlacesOnMap({
       </GeoJSONSource>
       {shown
         .filter((place) => !taken.has(place.key))
-        .filter((place) => zoom === undefined || !touchesPerson(place, people, zoom))
+        .filter(
+          (place) => zoom === undefined || !touchesPerson(place, people, zoom),
+        )
         .map((place) => (
           <ViewAnnotation
             key={`place:${place.key}${pinsKey}`}
@@ -115,7 +117,11 @@ export function PlacesOnMap({
 /** A place icon (48 points) touches a person's pin (up to 44) when their middles are closer than half of both. */
 const ICON_CLEAR_PT = (48 + PIN_TOUCH_PT) / 2;
 
-function touchesPerson(place: VisiblePlace, people: { lon: number; lat: number }[], zoom: number): boolean {
+function touchesPerson(
+  place: VisiblePlace,
+  people: { lon: number; lat: number }[],
+  zoom: number,
+): boolean {
   const [px, py] = worldPoint(place.lng, place.lat, zoom);
   return people.some((person) => {
     const [x, y] = worldPoint(person.lon, person.lat, zoom);
