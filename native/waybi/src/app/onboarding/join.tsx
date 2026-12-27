@@ -5,7 +5,16 @@ import { Check, Link } from 'lucide-react-native';
 import { Text, TextInput, View } from 'react-native';
 import { useCSSVariable } from 'uniwind';
 
-import { BackButton, CodeBoxes, goBack, useAndroidBack } from '@/circles/parts';
+import {
+  BackButton,
+  CodeBoxes,
+  Copy,
+  goBack,
+  GroupHeading,
+  LEVEL_SEES,
+  LevelChips,
+  useAndroidBack,
+} from '@/circles/parts';
 import {
   cleanCode,
   codeFromText,
@@ -16,6 +25,7 @@ import {
   joinWithInvite,
   lookUpInvite,
 } from '@/data/circles';
+import type { SharingLevel } from '@/data/sharing';
 import { useShowError } from '@/debug/DebugDetails';
 import { forgetInviteCode } from '@/onboarding/afterSignIn';
 
@@ -38,6 +48,9 @@ export default function JoinWithCode() {
     code.length === 6 ? { kind: 'looking', code } : { kind: 'none' },
   );
   const [joining, setJoining] = useState(false);
+  // What the circle sees from the moment they're in (owner, Dec 27): picked here, before joining, so a new person is
+  // never shared at a level they didn't see. Arrive & leave is picked to start, the level everyone joined at before.
+  const [level, setLevel] = useState<SharingLevel>('places');
   const [attempt, setAttempt] = useState(0);
   const live = String(useCSSVariable('--color-live') ?? '');
   const muted = String(useCSSVariable('--color-muted-foreground') ?? '');
@@ -89,7 +102,7 @@ export default function JoinWithCode() {
     }
     setJoining(true);
     try {
-      const joined = await joinWithInvite(code);
+      const joined = await joinWithInvite(code, level);
       router.replace({
         pathname: '/onboarding/ready',
         params: { cid: joined.cid, joined: '1' },
@@ -191,6 +204,15 @@ export default function JoinWithCode() {
             </Text>
           </View>
           <Check size={22} color={live} strokeWidth={2.5} />
+        </View>
+      ) : null}
+      {look && !look.alreadyIn ? (
+        <View className='gap-2' testID='join-level'>
+          <GroupHeading>{`What ${look.name} will see`}</GroupHeading>
+          <LevelChips value={level} onChange={setLevel} />
+          <Text className='text-muted-foreground font-sans text-sm leading-5'>
+            <Copy text={LEVEL_SEES[level](look.name)} />
+          </Text>
         </View>
       ) : null}
       <View className='flex-row items-start gap-2.5'>

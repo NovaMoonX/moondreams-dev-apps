@@ -1,4 +1,4 @@
-import { readMemberRecord } from './sharingGrants.js';
+import { readMemberRecord, SHARING_LEVELS, type SharingLevel } from './sharingGrants.js';
 import {
   MAX_CIRCLES_PER_PERSON,
   MAX_MEMBERS_PER_CIRCLE,
@@ -278,13 +278,19 @@ export async function lookUpInvite(
 }
 
 /**
- * Joins the caller to the code's circle: one use of the code, then their record at "Arrive & leave" and their own
- * circle list in one update. The sharing trigger works out the grants, and undoes a join that slipped past a cap meanwhile.
+ * Joins the caller to the code's circle: one use of the code, then their record at the level they picked on the join
+ * screen (owner, Dec 27: new people pick what the circle sees before they're in) and their own circle list in one
+ * update. A phone from before that sends no level and joins at "Arrive & leave", as it always did. The sharing trigger works out the grants, and undoes a join that slipped past a cap meanwhile.
  */
 export async function redeemInvite(
   context: InviteContext,
   rawCode: unknown,
+  rawLevel?: unknown,
 ): Promise<InviteLook> {
+  // Anything that isn't one of the four levels (or no level, from an older phone) joins at today's Arrive & leave.
+  const level: SharingLevel = (SHARING_LEVELS as readonly unknown[]).includes(rawLevel)
+    ? (rawLevel as SharingLevel)
+    : 'places';
   const { store, uid, now, name } = context;
   const { code, look } = await lookUpInvite(context, rawCode);
   if (look.alreadyIn) return look;
@@ -315,7 +321,7 @@ export async function redeemInvite(
   await store.update({
     [`waybi/circles/${look.cid}/members/${uid}`]: {
       joinedAt: now,
-      level: 'places',
+      level,
       ...(name ? { name } : {}),
     },
     [`waybi/userCircles/${uid}/${look.cid}`]: true,

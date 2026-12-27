@@ -8,4 +8,6 @@ boils "Next version" down into that version's entry in src/constants/whatsNew.ts
 
 Next version (0.1.6):
 
+- When you join a circle with an invite, you pick what that circle sees of you before you're in. Arrive & leave is picked to start, and you can change it any time.
+
 Shipped over the air:
