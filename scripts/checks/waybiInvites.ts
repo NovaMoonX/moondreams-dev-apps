@@ -258,6 +258,36 @@ await check(
 );
 
 await check(
+  'joining at the level picked on the join screen, and Arrive & leave for an unknown one',
+  async () => {
+    const db = seeded();
+    await issueInvite(
+      { store: db.store, uid: 'mom', now: NOW, name: null },
+      CID,
+      codes('K7Q4MD'),
+    );
+    await redeemInvite(
+      { store: db.store, uid: 'kid', now: NOW, name: 'Kit' },
+      'K7Q4MD',
+      'nothing',
+    );
+    assert.equal(
+      (db.get(`waybi/circles/${CID}/members/kid`) as { level: string }).level,
+      'nothing',
+    );
+    await redeemInvite(
+      { store: db.store, uid: 'pal', now: NOW, name: 'Pal' },
+      'K7Q4MD',
+      'everything',
+    );
+    assert.equal(
+      (db.get(`waybi/circles/${CID}/members/pal`) as { level: string }).level,
+      'places',
+    );
+  },
+);
+
+await check(
   'joining again changes nothing and uses no more of the code',
   async () => {
     const db = seeded();

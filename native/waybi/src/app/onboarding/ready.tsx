@@ -1,7 +1,7 @@
 import { Button, Screen } from '@moondreams/native-ui';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { Share, Text, useWindowDimensions, View } from 'react-native';
+import { Pressable, Share, Text, useWindowDimensions, View } from 'react-native';
 
 import { useAuth } from '@/auth/AuthProvider';
 import { useMyPhoto } from '@/data/photos';
@@ -11,6 +11,7 @@ import {
   Copy,
   GroupHeading,
   LevelChips,
+  LEVEL_SEES,
   useAndroidBack,
 } from '@/circles/parts';
 import {
@@ -18,6 +19,7 @@ import {
   getInvite,
   type Invite,
   inviteFailure,
+  LEVEL_CHOICES,
   setMyLevel,
   shareInvite,
   useCircle,
@@ -29,19 +31,9 @@ import { WaybiArt } from '@/art/WaybiArt';
 import { useWaitingLevel } from '@/data/pendingChoices';
 
 // The canvas's OnbReadyStarted and OnbReadyJoined: the step after making a circle (share the link or read out the
-// code) or joining one (pick what it sees). After the person's first circle, the next step is their phone number,
+// code) or joining one (what it sees, picked on the join screen, as a row to change). After the person's first circle, the next step is their phone number,
 // which they can skip.
 
-const SEES: Record<SharingLevel, (name: string) => string> = {
-  stream: (name) =>
-    `**${name}** sees your dot move as you go, every few seconds. You can change it any time.`,
-  live: (name) =>
-    `**${name}** sees your dot move on the map, whenever they look. You can change it any time.`,
-  places: (name) =>
-    `**${name}** won't see your dot. They'll just be notified when you get to or leave places you share, like home. You can change it any time.`,
-  nothing: (name) =>
-    `You'll still see what people in **${name}** share with you, and they won't see where you are. You can change it any time.`,
-};
 
 export default function Ready() {
   const { cid, joined } = useLocalSearchParams<{
@@ -221,6 +213,8 @@ function Joined({
   const showError = useShowError();
   const mine = circle.members?.find((member) => member.uid === uid);
   const level = useWaitingLevel(uid, cid) ?? mine?.level ?? 'places';
+  const [changing, setChanging] = useState(false);
+  const chipName = LEVEL_CHOICES.find((choice) => choice.level === level)?.chip ?? '';
 
   const pick = (next: SharingLevel) =>
     setMyLevel(uid, cid, next, mine?.level ?? 'places').catch((error: unknown) =>
@@ -250,9 +244,23 @@ function Joined({
         <View className='items-center'>
           <GroupHeading>{`What ${name || 'this circle'} can see`}</GroupHeading>
         </View>
-        <LevelChips value={level} onChange={pick} />
+        {changing ? (
+          <LevelChips value={level} onChange={pick} />
+        ) : (
+          // Picked on the join screen a moment ago, so it shows as a row to tap rather than the choice again.
+          <Pressable
+            accessibilityRole='button'
+            accessibilityLabel={`${chipName}. Change what ${name || 'this circle'} sees`}
+            testID='joined-sees'
+            onPress={() => setChanging(true)}
+            className='bg-muted min-h-11 flex-row items-center justify-between rounded-full px-4'
+          >
+            <Text className='font-sans-extrabold text-foreground text-[15px]'>{chipName}</Text>
+            <Text className='font-sans-bold text-primary text-[15px]'>Change</Text>
+          </Pressable>
+        )}
         <Text className='text-muted-foreground text-center font-sans text-sm leading-5'>
-          <Copy text={SEES[level](name || 'This circle')} />
+          <Copy text={LEVEL_SEES[level](name || 'This circle')} />
         </Text>
       </View>
     </Screen>

@@ -10,4 +10,6 @@ Next version (0.1.6):
 - Tap someone to open their page: how fresh their spot is, how close they are, and directions to them.
 - When someone's break has no end time, their circle sees "Taking a break", without a wrong date.
 
+- When you join a circle with an invite, you pick what that circle sees of you before you're in. Arrive & leave is picked to start, and you can change it any time.
+
 Shipped over the air:

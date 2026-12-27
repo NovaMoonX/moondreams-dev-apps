@@ -1,0 +1,42 @@
+# Joining with a code: the person picks what the circle will see before they're in (owner, Dec 27), so the circle
+# never sees more than they chose. Then "You're in" shows that pick as a row to change, not the choice again.
+appId: dev.moondreams.waybi
+---
+- runFlow: lib/start.yaml
+- runScript: lib/join-invite.js
+# Your circles is on the Sharing tab (tab-bar.yaml).
+- extendedWaitUntil:
+    visible:
+      id: tab-map
+    timeout: 20000
+- tapOn:
+    id: tab-sharing
+- extendedWaitUntil:
+    visible: Your circles
+    timeout: 10000
+- tapOn: Your circles
+- tapOn: "Join with an invite.*"
+- extendedWaitUntil:
+    visible: Join with an invite
+    timeout: 10000
+# Tap the field first: typed before the keyboard is up, the first letters were lost (CI, Dec 27: "FR22").
+- tapOn:
+    id: invite-code-input
+- inputText: JNFR22
+- extendedWaitUntil:
+    visible: WHAT FRIENDS WILL SEE
+    timeout: 20000
+- hideKeyboard
+- takeScreenshot: 01-join-picks-level
+- tapOn: You see them, they don't see you
+- takeScreenshot: 02-join-hidden-picked
+- tapOn: Join Friends
+- extendedWaitUntil:
+    visible: You're in Friends
+    timeout: 20000
+- takeScreenshot: 03-joined-row
+- runScript:
+    file: lib/member-level.js
+    env:
+      CID: seed-circle-friends
+      WANT: nothing

@@ -190,6 +190,18 @@ export function LevelOptions({
 }
 
 /** The short form of the same choice: three chips in a pill, for the Joined step. */
+/** Under the level chips: what the circle gets at each level, in a sentence, with the circle's name in bold. */
+export const LEVEL_SEES: Record<SharingLevel, (name: string) => string> = {
+  stream: (name) =>
+    `**${name}** sees your dot move as you go, every few seconds. You can change it any time.`,
+  live: (name) =>
+    `**${name}** sees your dot move on the map, whenever they look. You can change it any time.`,
+  places: (name) =>
+    `**${name}** won't see your dot. They'll just be notified when you get to or leave places you share, like home. You can change it any time.`,
+  nothing: (name) =>
+    `You'll still see what people in **${name}** share with you, and they won't see where you are. You can change it any time.`,
+};
+
 export function LevelChips({
   value,
   onChange,

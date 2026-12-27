@@ -295,9 +295,9 @@ export type InviteLook = {
 export const lookUpInvite = (code: string) =>
   callFunction<InviteLook>('redeemWaybiInvite', { code, preview: true });
 
-/** Joins the code's circle; it lets the person in at "Arrive & leave", which the next screen offers to change. */
-export const joinWithInvite = (code: string) =>
-  callFunction<InviteLook>('redeemWaybiInvite', { code });
+/** Joins the code's circle at the level the person picked on the join screen, so the circle never sees more first. */
+export const joinWithInvite = (code: string, level: SharingLevel) =>
+  callFunction<InviteLook>('redeemWaybiInvite', { code, level });
 
 /**
  * Opens the phone's share sheet with the link and the code, for someone without the app to read too. It promises

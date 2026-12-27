@@ -104,10 +104,10 @@ export const createWaybiInvite = onCall(CALLABLE_OPTIONS, (request) =>
 /** Reads what an invite code leads to (`preview: true`) or joins its circle with it. */
 export const redeemWaybiInvite = onCall(CALLABLE_OPTIONS, (request) =>
   answer('waybi.invites.redeem', async () => {
-    const data = (request.data ?? {}) as { code?: unknown; preview?: unknown };
+    const data = (request.data ?? {}) as { code?: unknown; preview?: unknown; level?: unknown };
     const preview = data.preview === true;
     const context = await contextFor(request.auth, { withName: !preview });
     if (preview) return (await lookUpInvite(context, data.code)).look;
-    return redeemInvite(context, data.code);
+    return redeemInvite(context, data.code, data.level);
   }),
 );
