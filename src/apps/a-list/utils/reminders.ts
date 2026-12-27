@@ -6,6 +6,7 @@ import {
   LINK_ADD_PARAM,
   LINK_ADD_TRAILERS,
   TRAILER_REMINDER_DELAY_MINUTES,
+  TRAILER_REMINDER_USEFUL_FOR_MINUTES,
 } from '@apps/a-list/constants';
 
 /** Whether a showing's trailer push is still ahead of us. */
@@ -48,6 +49,7 @@ export async function scheduleTrailerReminder({
       createdBy: uid,
       relatedEntityPath: `apps/a-list/memberships/${uid}/viewings/${viewingId}`,
       link: `/a-list?tab=watchlist&${LINK_ADD_PARAM}=${LINK_ADD_TRAILERS}`,
+      usefulForMs: TRAILER_REMINDER_USEFUL_FOR_MINUTES * 60_000,
     });
   } catch {
     // Stored id then points at nothing, and cancelling it later is just as quiet.
