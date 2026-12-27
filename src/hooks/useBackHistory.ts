@@ -505,9 +505,22 @@ export function usePageHistory(onBack: () => void) {
   useHistoryLayer(true, onBack, 'page', null);
 }
 
-/** A swapped-in view of a drawer or sheet (a "‹ Back" view) takes the back gesture and Escape while `isActive`, stepping back to the view before it. */
-export function useBackStep(isActive: boolean, onBack: () => void) {
-  useHistoryLayer(isActive, onBack, 'step', null);
+/** A swapped-in view of a drawer or sheet (a "‹ Back" view) takes the back gesture and Escape while `isActive`, stepping back to the view before it. With `keepsPlace` a tap that leaves the screen (`afterBackLayersClose`) doesn't step back, for a flow that saves the step it is on. */
+export function useBackStep(
+  isActive: boolean,
+  onBack: () => void,
+  { keepsPlace = false }: { keepsPlace?: boolean } = {},
+) {
+  const [isLeaving, setIsLeaving] = useState(false);
+  const stepBack = () => {
+    if (!keepsPlace || !isSteppingBack) {
+      onBack();
+      return;
+    }
+    setIsLeaving(true);
+    window.setTimeout(() => setIsLeaving(false), BACK_STEP_TIMEOUT_MS);
+  };
+  useHistoryLayer(isActive && !isLeaving, stepBack, 'step', null);
 }
 
 /**
