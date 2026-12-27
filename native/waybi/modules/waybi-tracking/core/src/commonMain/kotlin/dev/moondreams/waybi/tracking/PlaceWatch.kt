@@ -27,7 +27,14 @@ data class WatchedPlace(
     val radiusM: Double,
     /** The circles that hear about it; empty for a place kept for the person's own day. */
     val reportTo: List<String> = emptyList(),
-)
+) {
+    /**
+     * The size of the phone's own geofence for this place: never under [PlaceWatch.MIN_FENCE_M], which Android and iOS
+     * need to wake the phone reliably. A smaller place (down to 60 m, owner, Dec 27) is woken by this bigger circle,
+     * and only fixes inside the place itself ([radiusM]) count as arriving.
+     */
+    val fenceM: Double get() = maxOf(radiusM, PlaceWatch.MIN_FENCE_M)
+}
 
 @Serializable
 enum class Presence { INSIDE, OUTSIDE }
@@ -181,6 +188,9 @@ object PlaceWatch {
 
     /** The smallest re-pick ring; phones don't notice a smaller geofence reliably. */
     const val MIN_RING_M = 100.0
+
+    /** The smallest geofence the phone registers; Android advises 100 to 150 m (docs/waybi/algorithm.md). */
+    const val MIN_FENCE_M = 100.0
 
     private enum class Side { IN, OUT }
 
@@ -456,7 +466,7 @@ object PlacesCodec {
  * "accuracyM": 10.0}`, `{"type": "fence", "nowMs": 1, "placeId": "own/p1", "entered": true, "atMs": 1}`,
  * `{"type": "leftRing", "nowMs": 1}`, `{"type": "tick", "nowMs": 1}`, `{"type": "pause", "nowMs": 1}`.
  *
- * Reply: `{"state": "<saved state>", "commands": [{"type": "fences", "places": [...], "ring": {"lat": 0.0, "lon": 0.0,
+ * Reply: `{"state": "<saved state>", "commands": [{"type": "fences", "places": [... each with "fenceM"], "ring": {"lat": 0.0, "lon": 0.0,
  * "radiusM": 900.0} | null}, {"type": "visit", "visit": {"placeId": "own/p1", "kind": "ARRIVE", "atMs": 1,
  * "reportTo": ["c1"]}}, {"type": "wake", "atMs": 1 | null}]}`.
  */
@@ -500,7 +510,11 @@ class PlacesJson {
             when (c) {
                 is PlaceCommand.RegisterFences -> buildJsonObject {
                     put("type", JsonPrimitive("fences"))
-                    put("places", json.encodeToJsonElement(ListSerializer(WatchedPlace.serializer()), c.places))
+                    // Each place with the geofence size to register ("fenceM"), which iOS reads.
+                    put("places", JsonArray(c.places.map { place ->
+                        val o = json.encodeToJsonElement(WatchedPlace.serializer(), place) as JsonObject
+                        JsonObject(o + ("fenceM" to JsonPrimitive(place.fenceM)))
+                    }))
                     put("ring", c.ring?.let { json.encodeToJsonElement(Ring.serializer(), it) } ?: JsonNull)
                 }
                 is PlaceCommand.RecordVisit -> buildJsonObject {
