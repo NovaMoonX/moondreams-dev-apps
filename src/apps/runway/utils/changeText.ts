@@ -17,9 +17,11 @@ import {
   PAID_FROM_WORDS,
   PRIORITY_LABELS,
   SCHEDULE_LABELS,
+  HOURLY_WORDS,
 } from '@apps/runway/constants';
 import {
   describeBillTiming,
+  describeDueMove,
   describePayOnDay,
 } from '@apps/runway/utils/billText';
 import { getExtras } from '@apps/runway/engine/parts';
@@ -29,8 +31,9 @@ import {
   describeCostWhen,
   formatDateRangeOrdinalUTC,
 } from '@apps/runway/utils/horizonText';
-import { formatRange } from '@apps/runway/utils/rangeText';
+import { describeHourly, formatRange } from '@apps/runway/utils/rangeText';
 import type {
+  ItemKind,
   BillSealed,
   CostPaidMark,
   EnvelopeSealed,
@@ -41,7 +44,10 @@ import type {
   MoneyRange,
   PayLineSealed,
   SourceSealed,
+  Stance,
 } from '@apps/runway/types';
+import { effectiveStance, pick } from '@apps/runway/engine/stance';
+import { CHANGE_WORDS } from '@apps/runway/constants';
 
 /** Names a pay a bill is set to come from, when the plan is at hand. */
 export type PayNamer = (
@@ -288,7 +294,14 @@ const getParts = (
     const lineAfter = after as PayLineSealed;
     return [
       ...base,
-      diff('Amount', lineBefore.amount, lineAfter.amount, formatRange),
+      diff('Amount', lineBefore.amount, lineAfter.amount, formatRangeDash),
+      diff(
+        HOURLY_WORDS.changeLabel,
+        lineBefore.hourly ?? null,
+        lineAfter.hourly ?? null,
+        (value) =>
+          value === null ? HOURLY_WORDS.typed : describeHourly(value),
+      ),
       diff('Repeats', lineBefore.schedule, lineAfter.schedule, (value) =>
         value.anchor === null
           ? SCHEDULE_LABELS[value.kind]
@@ -332,19 +345,22 @@ const getParts = (
     const billAfter = after as BillSealed;
     return [
       ...base,
-      diff('Amount', billBefore.amount, billAfter.amount, formatRange),
+      diff('Amount', billBefore.amount, billAfter.amount, formatRangeDash),
       diff(
         'Matters',
         billBefore.priority,
         billAfter.priority,
         (value) => PRIORITY_LABELS[value],
       ),
-      diff(
-        'Due',
-        billBefore.timing.schedule,
-        billAfter.timing.schedule,
-        describeBillTiming,
-      ),
+      same(billBefore.timing.schedule, billAfter.timing.schedule)
+        ? null
+        : [
+            'Due date',
+            ...describeDueMove(
+              billBefore.timing.schedule,
+              billAfter.timing.schedule,
+            ),
+          ],
       diff(
         FORM_FLOW_WORDS.payOn,
         billBefore.payOnDay ?? null,
@@ -507,7 +523,41 @@ export const isMoneylessChange = (before: ItemPayload, after: ItemPayload) => {
 /** True when two payloads say the same thing. */
 export const isSamePayload = (a: ItemPayload, b: ItemPayload) => same(a, b);
 
-/** What differs, from and to: "Amount $1,250.00 to $1,300.00; Name Rent to Home rent". */
+/** What differs, from and to: "Amount $1,250.00 → $1,300.00; Name Rent → Home rent". */
+const getFigure = (kind: ItemKind, payload: ItemPayload, stance: Stance) => {
+  if ('funding' in payload) {
+    if (!('cents' in payload.funding.amount)) return null;
+    const extras = 'extras' in payload ? (payload.extras ?? []) : [];
+    return extras.reduce(
+      (sum, extra) => sum + extra.cents,
+      payload.funding.amount.cents,
+    );
+  }
+  if (!('amount' in payload)) return null;
+  const override = 'stanceOverride' in payload ? payload.stanceOverride : null;
+  return pick(
+    effectiveStance(stance, override),
+    payload.amount,
+    kind === 'payLine' ? 'income' : 'expense',
+  );
+};
+
+export const describeChangeTitle = (
+  kind: ItemKind,
+  current: ItemPayload,
+  candidate: ItemPayload,
+  stance: Stance,
+) => {
+  const before = getFigure(kind, current, stance);
+  const after = getFigure(kind, candidate, stance);
+  const name = 'name' in candidate ? candidate.name : '';
+  if (before === null || after === null || before === after)
+    return CHANGE_WORDS.changes(name);
+  if (kind === 'payLine') return CHANGE_WORDS.payMoves(after > before);
+  if (kind === 'bill') return CHANGE_WORDS.goes(name, after > before);
+  return CHANGE_WORDS.gets(name, after > before);
+};
+
 export function describeChange(
   before: ItemPayload,
   after: ItemPayload,
@@ -526,13 +576,13 @@ export function describeChange(
   )
     .flatMap((part) => (part === null ? [] : [part]))
     .map((part) =>
-      typeof part === 'string' ? part : `${part[0]} ${part[1]} to ${part[2]}`,
+      typeof part === 'string' ? part : `${part[0]} ${part[1]} → ${part[2]}`,
     )
     .join('; ');
   return result;
 }
 
-/** What an edit from a day on replaces: "This replaces your change from Jan 1, 2027 (Amount $1,250.00 to $1,300.00)."; null when it replaces nothing. */
+/** What an edit from a day on replaces: "This replaces your change from Jan 1, 2027 (Amount $1,250.00 → $1,300.00)."; null when it replaces nothing. */
 export function describeReplaced(
   replaced: readonly {
     effectiveFrom: number;

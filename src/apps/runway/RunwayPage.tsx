@@ -46,6 +46,7 @@ import DaysScreen from '@apps/runway/screens/days/DaysScreen';
 import AccountMovesScreen from '@apps/runway/screens/spend/AccountMovesScreen';
 import RulesScreen from '@apps/runway/screens/spend/RulesScreen';
 import NeedsHomeScreen from '@apps/runway/screens/spend/NeedsHomeScreen';
+import FindRoomScreen from '@apps/runway/screens/home/FindRoomScreen';
 import FreeToSpendScreen from '@apps/runway/screens/home/FreeToSpendScreen';
 import SetupFlow from '@apps/runway/screens/start/SetupFlow';
 import SharedReceiptScreen from '@apps/runway/screens/spend/SharedReceiptScreen';
@@ -202,7 +203,7 @@ function RunwayTabs({
 
   return (
     <div className='page pb-28'>
-      <div className='mx-auto max-w-4xl space-y-4 py-6'>
+      <div className='mx-auto max-w-4xl space-y-4 py-6 [@media(max-height:599px)]:py-1'>
         <div className='flex h-10 items-center justify-between gap-3'>
           <h1 className='text-2xl font-semibold'>
             {RUNWAY_TAB_LABELS[activeTab]}
@@ -633,6 +634,14 @@ function RunwayContent() {
       return (
         <div>
           <FreeToSpendScreen onClose={closeView} />
+        </div>
+      );
+    }
+
+    if (view === 'findRoom') {
+      return (
+        <div>
+          <FindRoomScreen onClose={closeView} />
         </div>
       );
     }

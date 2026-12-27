@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Check, Ellipsis, List, ReceiptText, Split } from 'lucide-react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
@@ -63,6 +63,21 @@ function PlaceSheet({ onClose, onSeeAll }: PlaceSheetProps) {
   );
   const [queue] = useState(() => getPlaceable(sections));
   const [at, setAt] = useState(0);
+  // Undo of any kind brings a purchase back to the list: the walk returns to its step.
+  useEffect(() => {
+    const gone = new Set<string>();
+    return store.subscribe(() => {
+      const waiting = new Set(
+        getPlaceable(selectNeedsHomeSections(store.getState(), today)).map(
+          (entry) => entry.id,
+        ),
+      );
+      queue.forEach(({ id }, index) => {
+        if (!waiting.has(id)) gone.add(id);
+        else if (gone.delete(id)) setAt((shown) => Math.min(shown, index));
+      });
+    });
+  }, [queue, today]);
   const live = getPlaceable(sections);
   const current = queue[at];
   const purchase = current
@@ -138,7 +153,6 @@ function PlaceSheet({ onClose, onSeeAll }: PlaceSheetProps) {
       isWaiting={live.some((entry) => entry.id === purchase.id)}
       hasNext={findNext(live) < queue.length}
       onDone={advance}
-      onUndone={() => setAt(at)}
       onClose={onClose}
       onSeeAll={onSeeAll}
     />
@@ -151,7 +165,6 @@ interface PlaceStepProps {
   isWaiting: boolean;
   hasNext: boolean;
   onDone: () => void;
-  onUndone: () => void;
   onClose: () => void;
   onSeeAll: () => void;
 }
@@ -162,14 +175,13 @@ function PlaceStep({
   isWaiting,
   hasNext,
   onDone,
-  onUndone,
   onClose,
   onSeeAll,
 }: PlaceStepProps) {
   const looks = useAppSelector(selectItemLooks);
   const accounts = useAppSelector((state) => state.runway.accounts);
   const cards = useAppSelector((state) => state.runway.cards);
-  const offered = useSameAsOffered(purchase);
+  const offered = useSameAsOffered(purchase, true);
   const billChoices = useBillChoices(purchase);
   const { isHidden } = useValuesHidden();
   const [view, setView] = useState<'place' | 'more' | 'bill' | 'why'>('place');
@@ -228,6 +240,7 @@ function PlaceStep({
       return (
         <>
           <SameAsOffer
+            isLikelyOnly
             purchase={purchase}
             onStart={start}
             onDone={onDone}
@@ -240,7 +253,12 @@ function PlaceStep({
     if (offered.length > 0) {
       return (
         <>
-          <SameAsOffer purchase={purchase} onStart={start} onDone={onDone} />
+          <SameAsOffer
+            isLikelyOnly
+            purchase={purchase}
+            onStart={start}
+            onDone={onDone}
+          />
           {skipAndMore}
         </>
       );
@@ -249,7 +267,6 @@ function PlaceStep({
       <PairOffer
         purchase={purchase}
         onStart={start}
-        onUndone={onUndone}
         onDone={onDone}
         after={skipAndMore}
       >

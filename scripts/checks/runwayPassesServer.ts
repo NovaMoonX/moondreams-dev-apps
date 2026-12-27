@@ -924,6 +924,7 @@ const addPayLine = async (
       isKeptFree: null,
       accountId: null,
       pairings: [],
+      hourly: null,
     } satisfies PayLineSealed),
   });
 };

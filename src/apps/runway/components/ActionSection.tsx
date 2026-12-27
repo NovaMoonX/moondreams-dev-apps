@@ -23,14 +23,16 @@ export function ActionSection({
   children,
 }: ActionSectionProps) {
   return (
-    <section aria-label={caption} className='space-y-1.5'>
+    <section aria-label={caption || undefined} className='space-y-1.5'>
       {action ? (
         <div className='flex items-center justify-between gap-3'>
           <p className='text-muted-foreground text-xs font-medium'>{caption}</p>
           {action}
         </div>
       ) : (
-        <p className='text-muted-foreground text-xs font-medium'>{caption}</p>
+        caption !== '' && (
+          <p className='text-muted-foreground text-xs font-medium'>{caption}</p>
+        )
       )}
       {children}
     </section>

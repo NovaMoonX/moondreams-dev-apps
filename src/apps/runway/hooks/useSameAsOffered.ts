@@ -1,24 +1,14 @@
 import { useAppSelector } from '@/store';
-import { findPurchaseMatches } from '@apps/runway/engine/matching';
-import {
-  selectHistoryDuplicates,
-  selectHistoryPurchases,
-  selectLinkWaiting,
-} from '@apps/runway/store/selectors/runwaySelectors';
+import { pickLikelyTwins } from '@apps/runway/engine/matching';
+import { selectSameAsOffers } from '@apps/runway/store/selectors/runwaySelectors';
 import type { OpenPurchase } from '@apps/runway/types';
 
-export function useSameAsOffered(purchase: OpenPurchase): OpenPurchase[] {
-  const waiting = useAppSelector(selectLinkWaiting);
-  const windowPurchases = useAppSelector((state) => state.runway.purchases);
-  const purchases = useAppSelector(selectHistoryPurchases);
-  const historyOffers = useAppSelector(
-    (state) => selectHistoryDuplicates(state).offers,
-  );
-  const offeredIds =
-    findPurchaseMatches(waiting, windowPurchases).offers.get(purchase.id) ??
-    historyOffers.get(purchase.id) ??
-    [];
-  return offeredIds.flatMap((id) =>
-    purchases.filter((entry) => entry.id === id),
-  );
+/** `isLikelyOnly` for a question nobody asked for; an opened purchase offers them all. */
+export function useSameAsOffered(
+  purchase: OpenPurchase,
+  isLikelyOnly = false,
+): OpenPurchase[] {
+  const offers = useAppSelector(selectSameAsOffers);
+  const offered = offers.get(purchase.id) ?? [];
+  return isLikelyOnly ? pickLikelyTwins(purchase, offered) : offered;
 }

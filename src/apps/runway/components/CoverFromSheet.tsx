@@ -251,6 +251,7 @@ function CoverFromSheet({
       )}
       {isSetting && (
         <CoverSetAmounts
+          forName={target.name}
           need={need}
           places={places}
           choice={choice}

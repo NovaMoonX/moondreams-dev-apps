@@ -17,6 +17,7 @@ import type {
   OpenStartedPayment,
 } from '../../src/apps/runway/types.ts';
 import { describeCardEntry } from '../../src/apps/runway/utils/cardText.ts';
+import { getAllOnItsWayCents } from '../../src/apps/runway/utils/cardOnWay.ts';
 import { getBankDueByCard } from '../../src/apps/runway/engine/moveTick.ts';
 
 const DAY = 86_400_000;
@@ -549,5 +550,17 @@ const started = (
     detail: 'Dec 22nd · Charged',
   });
 }
+
+// A card whose whole waiting amount is on its way no longer asks for a payment.
+const sent = (amountCents: number, hasLeft = false) => ({
+  hasLeft,
+  payment: { amountCents },
+});
+assert.equal(getAllOnItsWayCents(9_684, 0, [sent(9_684)]), 9_684);
+assert.equal(getAllOnItsWayCents(9_684, 0, [sent(5_000), sent(5_000)]), 10_000);
+assert.equal(getAllOnItsWayCents(9_684, 0, [sent(5_000)]), null);
+assert.equal(getAllOnItsWayCents(9_684, 0, [sent(9_684, true)]), null);
+assert.equal(getAllOnItsWayCents(9_684, 4_000, [sent(5_684)]), 5_684);
+assert.equal(getAllOnItsWayCents(0, 0, []), null);
 
 console.log('runway card bank: ok');

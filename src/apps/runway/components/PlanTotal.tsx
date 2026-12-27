@@ -31,7 +31,7 @@ function PlanTotal({ figure, help, helpTitle, dial = 'want' }: PlanTotalProps) {
   return (
     <div className='text-muted-foreground flex max-w-[min(15rem,calc(100vw-10rem))] items-center gap-1 text-sm leading-5'>
       <span className='text-right text-balance'>
-        <SensitiveValue className='text-foreground font-medium whitespace-nowrap'>
+        <SensitiveValue className='text-foreground font-medium'>
           {figure.amount}
         </SensitiveValue>{' '}
         {figure.rest}
@@ -44,8 +44,12 @@ function PlanTotal({ figure, help, helpTitle, dial = 'want' }: PlanTotalProps) {
           </>
         )}
       </span>
+      {/* The view clips at its edge, so the icon's 40px tap area reaches inward only. */}
       {shownHelp && (
-        <HelpTip title={helpTitle ?? GROUP_WORDS.basisTitle}>
+        <HelpTip
+          title={helpTitle ?? GROUP_WORDS.basisTitle}
+          className='after:right-0 after:-left-5'
+        >
           {shownHelp}
         </HelpTip>
       )}

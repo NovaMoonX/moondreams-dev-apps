@@ -30,7 +30,7 @@ import {
   selectEnvelopes,
   selectAllHorizonItems,
 } from '@apps/runway/store/selectors/runwaySelectors';
-import type { MoneyRange } from '@apps/runway/types';
+import type { MoneyRange, Priority } from '@apps/runway/types';
 
 export type OverviewMode = 'monthly' | 'total';
 
@@ -49,6 +49,21 @@ const range = ({ lowCents, highCents }: MoneyRange): FigureSegment => ({
 
 const monthlyFigure = (total: MoneyRange, rest: string): FigureSegment[] =>
   total.highCents === 0 ? [WORDS.nothingYet] : [range(total), ` ${rest}`];
+
+/** What everything counted at `dial` comes to in a usual month: the one figure behind the overview's priority tile and each lane of By priority. */
+export function usePriorityMonthly(today: number, dial: Priority): MoneyRange {
+  const totals = usePlanTotals(today, dial);
+  const goalsMonthly = useGoalsMonthly(today, dial);
+  const horizonMonthCents = useAppSelector((state) =>
+    selectHorizonMonthCents(state, today, dial),
+  );
+  const sum = (end: keyof MoneyRange) =>
+    totals.plannedBills.total[end] +
+    totals.envelopes.total[end] +
+    goalsMonthly[end] +
+    horizonMonthCents;
+  return { lowCents: sum('lowCents'), highCents: sum('highCents') };
+}
 
 /** The headline each Plan view's tile shows in either mode, every figure from the selectors that view's own screen reads. */
 export function usePlanOverview(today: number, mode: OverviewMode) {
@@ -70,9 +85,7 @@ export function usePlanOverview(today: number, mode: OverviewMode) {
     selectHorizonShortCents(state, today, dial),
   );
   const goalsMonthly = useGoalsMonthly(today, dial);
-  const horizonMonthCents = useAppSelector((state) =>
-    selectHorizonMonthCents(state, today, dial),
-  );
+  const priorityTotal = usePriorityMonthly(today, dial);
   const saved = useGoalsSaved(today);
   // The line above the tiles already names the priority, so a tile only says "a month".
   const monthRest = WORDS.monthly;
@@ -139,21 +152,9 @@ export function usePlanOverview(today: number, mode: OverviewMode) {
       ? [money(cardsToPayCents), ` ${CARD_WORDS.waiting.toLowerCase()}`]
       : [CARD_WORDS.nothingToPay];
 
-  const priorityTotal: MoneyRange = {
-    lowCents:
-      totals.plannedBills.total.lowCents +
-      totals.envelopes.total.lowCents +
-      goalsMonthly.lowCents +
-      horizonMonthCents,
-    highCents:
-      totals.plannedBills.total.highCents +
-      totals.envelopes.total.highCents +
-      goalsMonthly.highCents +
-      horizonMonthCents,
-  };
-
   return {
     figures: {
+      priority: monthlyFigure(priorityTotal, WORDS.monthly),
       income: monthlyFigure(totals.income.total, WORDS.monthly),
       bills: getBills(),
       envelopes: getEnvelopes(),

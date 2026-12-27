@@ -39,8 +39,12 @@ import {
   isLeftForOlder,
   type BillFillFacts,
   getPaidFirstIds,
+  getBillShort,
 } from '../../src/apps/runway/utils/billFill.ts';
-import { getBillShorts } from '../../src/apps/runway/utils/homeCards.ts';
+import {
+  getBillShorts,
+  splitFixes,
+} from '../../src/apps/runway/utils/homeCards.ts';
 import { describeDueBills } from '../../src/apps/runway/utils/lookaheadText.ts';
 import {
   describeBillFillDoor,
@@ -469,6 +473,136 @@ const horizon = utc(2027, 10, 1);
   assert.equal(
     getPaymentFill('phone', covered, factsOf(covered))?.summary.coveredCents,
     0,
+  );
+}
+
+// A bill is short only when a payment won't be whole by its due day, counting every pay before it.
+{
+  const pays = {
+    a: { dayKey: 'a', on: utc(2026, 12, 27) },
+    b: { dayKey: 'b', on: utc(2026, 12, 30) },
+    c: { dayKey: 'c', on: utc(2027, 1, 10) },
+    d: { dayKey: 'd', on: utc(2027, 1, 14) },
+    e: { dayKey: 'e', on: utc(2027, 2, 27) },
+  };
+  const water = (on: number, keys: (keyof typeof pays)[]) => ({
+    dueOn: on,
+    payOn: on,
+    totalCents: 6_500,
+    parts: keys.map((key, at) => ({
+      day: pays[key],
+      cents: at === 2 ? 2_166 : 2_167,
+    })),
+    ranged: null,
+    isSavingUp: false,
+    fundedCents: 0,
+    fundedDays: 0,
+    funded: [],
+    heldNowCents: 0,
+    heldMostCents: 0,
+    paid: null,
+  });
+  const factsOf = (
+    drafted: Partial<Record<keyof typeof pays, number>>,
+    list: ReturnType<typeof water>[],
+  ): BillFillFacts => ({
+    isReady: true,
+    sinceByBill: {},
+    today: utc(2026, 12, 24),
+    billCover: null,
+    lookahead: {
+      steps: Object.entries(drafted).map(([dayKey, cents]) => ({
+        dayKey,
+        lines: [{ itemId: 'water', cents }],
+      })),
+    } as unknown as BillFillFacts['lookahead'],
+    payments: { water: list },
+    freeToSpendCents: 0,
+  });
+  const january = water(utc(2027, 1, 12), ['a', 'b', 'c']);
+  assert.equal(
+    getBillShort('water', factsOf({ a: 2_167, b: 0, c: 4_333 }, [january])),
+    null,
+    'made whole by a later pay before the due day',
+  );
+  assert.deepEqual(
+    getBillShort(
+      'water',
+      factsOf({ a: 2_167, b: 0, c: 2_166, d: 2_167 }, [january]),
+    ),
+    { dueOn: january.dueOn, cents: 2_167 },
+    'made whole only after it',
+  );
+  const march = water(utc(2027, 3, 15), ['e']);
+  const later = factsOf({ a: 2_167, b: 2_167, c: 2_166, e: 1_000 }, [
+    january,
+    march,
+  ]);
+  assert.deepEqual(
+    getBillShort('water', later),
+    { dueOn: march.dueOn, cents: 5_500 },
+    'a later payment short while the next one is fine',
+  );
+  const names = { water: 'Water' };
+  assert.deepEqual(
+    getBillShorts(later, [], [], names).map((entry) => [
+      entry.openDueOn,
+      entry.shortCents,
+    ]),
+    [[march.dueOn, 5_500]],
+    'Home says the same figure and day',
+  );
+  const late = water(utc(2026, 12, 10), []);
+  const [listed] = getBillShorts(
+    { ...factsOf({}, [late]), lookahead: null },
+    [],
+    [{ billId: 'water', dueOn: late.dueOn }],
+    names,
+  );
+  assert.deepEqual(
+    [
+      listed.late,
+      listed.shortCents,
+      getBillShort('water', factsOf({}, [late])),
+    ],
+    [{ count: 1, dueOn: late.dueOn, shortCents: 6_500 }, 6_500, null],
+    'a late bill',
+  );
+  // Worked by hand: $50 of Free to Spend goes to the late bill, $15 short; water's pays give $21.66 and
+  // nothing by Jan 12 beyond what made $43.33, so $21.67 is short; gas is made whole in time.
+  const both = factsOf({ a: 2_167, b: 0, c: 2_166, d: 2_167 }, [january]);
+  const three = getBillShorts(
+    {
+      ...both,
+      lookahead: {
+        steps: [
+          ...both.lookahead!.steps,
+          { dayKey: 'b', lines: [{ itemId: 'gas', cents: 6_500 }] },
+        ],
+      } as unknown as BillFillFacts['lookahead'],
+      payments: {
+        water: [january],
+        gas: [water(utc(2027, 1, 12), ['b'])].map((payment) => ({
+          ...payment,
+          parts: [{ day: pays.b, cents: 6_500 }],
+        })),
+        power: [late],
+      },
+      freeToSpendCents: 5_000,
+    },
+    [],
+    [{ billId: 'power', dueOn: late.dueOn }],
+    { water: 'Water', gas: 'Gas', power: 'Power' },
+  );
+  assert.deepEqual(
+    Object.fromEntries(
+      three.map((entry) => [entry.itemId, [entry.openDueOn, entry.shortCents]]),
+    ),
+    {
+      power: [late.dueOn, 1_500],
+      water: [january.dueOn, 2_167],
+    },
+    'each short payment once, with its own figure',
   );
 }
 
@@ -1117,12 +1251,13 @@ const horizon = utc(2027, 10, 1);
     moved: 0,
     looked: 0,
     outOfReach: 0,
+    named: 0,
     onlyLate: 0,
   };
 
   times(3000, (index) => index + 1).forEach((seed) => {
     const plan = makePlan(seed);
-    const { facts, nextPayOn, pools } = readPlan(plan);
+    const { facts, pools } = readPlan(plan);
     const rows = plan.bills.flatMap(({ id }) =>
       open(facts, id).map((payment) => ({
         id,
@@ -1307,21 +1442,25 @@ const horizon = utc(2027, 10, 1);
       const named = getPaidFirstIds(row.id, row.payment.dueOn, facts).sort();
       if (named.join() !== paidFirst(row).join()) fail('e: paid first', seed);
     });
-    const expectListed = sum(
+    // The due ones, and each bill's soonest payment to come that won't be whole.
+    const soonest = plan.bills.flatMap(({ id }) =>
       rows
         .filter(
           (row) =>
-            row.payment.payOn <= today ||
-            paidFirst(row).length > 0 ||
-            facts.billCover?.payments.some(
-              (entry) =>
-                entry.billId === row.id &&
-                entry.dueOn === row.payment.dueOn &&
-                entry.payOn < (nextPayOn ?? Infinity),
-            ),
+            row.id === id &&
+            row.payment.dueOn >= today &&
+            row.payment.payOn > today &&
+            row.short > 0,
         )
-        .map((row) => row.short),
+        .sort((a, b) => a.payment.dueOn - b.payment.dueOn)
+        .slice(0, 1),
     );
+    const expectListed =
+      sum(
+        rows
+          .filter((row) => row.payment.payOn <= today)
+          .map((row) => row.short),
+      ) + sum(soonest.map((row) => row.short));
     // Payday's second step says a late bill's shortfall as its rows, its sheet and Home do.
     plan.bills.forEach(({ id }) => {
       const ofBill = rows.filter((row) => row.id === id);
@@ -1366,6 +1505,40 @@ const horizon = utc(2027, 10, 1);
     if (sum(listed.map((entry) => entry.shortCents)) !== expectListed) {
       fail('e: covered said while short, or the reverse', seed);
     }
+
+    // Home's list, against what a bill's row, By priority and its sheet read.
+    const home = splitFixes({
+      problems: plan.bills.map(({ id }) => ({
+        kind: 'short' as const,
+        on: today,
+        dayKey: 'pay',
+        itemId: id,
+        costId: null,
+        name: id,
+        shortBy: 1,
+        isBill: true,
+        tier: 'must' as const,
+      })),
+      billShorts: listed,
+    });
+    if (home.shorts.length > 0) fail('f: a pay’s share listed as a bill', seed);
+    plan.bills.forEach(({ id }) => {
+      const onHome = home.billShorts.find((entry) => entry.itemId === id);
+      const onRow = getBillShort(id, facts);
+      const isDue = dueBills.some((entry) => entry.billId === id);
+      if (onRow && !onHome) fail('f: a row short that Home leaves out', seed);
+      if (
+        !isDue &&
+        (onHome?.openDueOn !== onRow?.dueOn ||
+          onHome?.shortCents !== onRow?.cents)
+      ) {
+        fail('f: Home and the row differ', seed);
+      }
+      if (onHome && !onRow && !onHome.late && !isDue) {
+        fail('f: Home short on a quiet row', seed);
+      }
+      seen.named += onRow ? 1 : 0;
+    });
     if (
       due.some((row) => row.short > 0) &&
       describeDueBills(dueBills, listed, false) === null

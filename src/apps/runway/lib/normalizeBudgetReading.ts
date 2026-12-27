@@ -5,10 +5,9 @@ import {
   BUDGET_WORDS,
   CALENDAR_PERIODS,
   INCOME_FREQUENCIES,
-  LOOKAHEAD_MONTHS,
   MAX_NAME_LENGTH,
 } from '@apps/runway/constants';
-import { addUtcMonths } from '@apps/runway/engine/dates';
+import { getLastGoalDate } from '@apps/runway/engine/goalTimeline';
 
 export type BudgetIncomeKind = (typeof INCOME_FREQUENCIES)[number];
 export type BudgetBillRepeat = (typeof BILL_REPEAT_KINDS)[number];
@@ -727,8 +726,7 @@ export function normalizeBudgetReading(
           },
         ],
   );
-  const lastDay =
-    today === undefined ? null : addUtcMonths(today, LOOKAHEAD_MONTHS);
+  const lastDay = today === undefined ? null : getLastGoalDate(today);
   const farGoals = incomingGoals.flatMap((goal) =>
     lastDay !== null && goal.targetDate !== null && goal.targetDate > lastDay
       ? [

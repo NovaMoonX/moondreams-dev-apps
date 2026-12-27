@@ -16,6 +16,8 @@ import { PAID_FROM_WORDS } from '@apps/runway/constants';
 import type { BillPayment } from '@apps/runway/engine/demands';
 import NeedsALookRow from '@apps/runway/components/NeedsALookRow';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
+import { useBillFillFacts } from '@apps/runway/hooks/useBillFillFacts';
+import { getPaymentShortCents } from '@apps/runway/utils/billFill';
 import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
 import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
 import { getBillPins } from '@apps/runway/engine/billShare';
@@ -71,6 +73,7 @@ function BillPaidFromNotice({
     (state) => selectIsPlanItemsLoaded(state) && selectIsDaysLoaded(state),
   );
   const lookahead = useDeferredLookahead(today, isLoaded);
+  const facts = useBillFillFacts(today, lookahead);
   const [isBusy, setIsBusy] = useState(false);
   const isBusyRef = useRef(false);
   const { fundedBy } = bill;
@@ -85,15 +88,7 @@ function BillPaidFromNotice({
   const dueOn = formatDateOrdinalUTC(payment.dueOn);
   const isUnfunded =
     payment.parts.length === 0 && payment.fundedCents < payment.totalCents;
-  const payDays = new Set(payment.parts.map((part) => part.day.dayKey));
-  const shortProblem =
-    lookahead?.problems.find(
-      (problem) =>
-        problem.kind === 'short' &&
-        problem.itemId === billId &&
-        problem.isBill &&
-        payDays.has(problem.dayKey),
-    ) ?? null;
+  const shortCents = getPaymentShortCents(billId, payment, facts);
   const getMessage = () => {
     if (isUnfunded) {
       return fundedBy.kind === 'pay'
@@ -104,12 +99,12 @@ function BillPaidFromNotice({
           )
         : PAID_FROM_WORDS.noticeNoPayAtAll(bill.name, dueOn);
     }
-    if (shortProblem?.kind === 'short') {
+    if (shortCents > 0) {
       return mask(
         PAID_FROM_WORDS.noticeShort(
           bill.name,
-          formatCentsShort(shortProblem.shortBy),
-          formatDateOrdinalUTC(shortProblem.on),
+          formatCentsShort(shortCents),
+          dueOn,
         ),
       );
     }

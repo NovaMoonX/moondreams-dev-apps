@@ -1,7 +1,11 @@
 import { store } from '@/store';
 import { useAuth } from '@/hooks/useAuth';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
-import { COMING_WORDS, PART_OF_WORDS } from '@apps/runway/constants';
+import {
+  CHANGE_WORDS,
+  COMING_WORDS,
+  PART_OF_WORDS,
+} from '@apps/runway/constants';
 import { DAY_MS, todayAsUtcDate } from '@apps/runway/engine/dates';
 import {
   canCancelChange,
@@ -65,6 +69,11 @@ export function getCancelInput(
     : null;
   const eventName = holder?.version.payload.name ?? '';
   return {
+    dayKeys: state.runway.days
+      .filter(({ override }) =>
+        override.planEdits?.some(({ changeId }) => changeId === ref.changeId),
+      )
+      .map(({ id }) => id),
     itemId: change.itemId,
     changeId: ref.changeId,
     target,
@@ -97,6 +106,7 @@ export function useCancelChange() {
 
   return async (change: PlanChange): Promise<boolean> => {
     if (!user) return false;
+    if (!navigator.onLine) throw new Error(CHANGE_WORDS.offline);
     const today = todayAsUtcDate();
     const target = readTarget(change, today);
     if (target === null) return false;

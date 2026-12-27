@@ -53,6 +53,7 @@ import {
 import {
   EMPTY_SETUP_ANSWERS,
   SETUP_SECTION_COUNT,
+  dropUnusedWay,
   getNextStep,
   getPreviousStep,
   getResumeStep,
@@ -190,7 +191,7 @@ function SetupView({
       if (!last) return back('amounts');
       return moveTo(to, { ...answers, openPickId: last.id });
     }
-    moveTo(to);
+    moveTo(to, to === 'welcome' ? dropUnusedWay(answers) : answers);
   };
   const openPick = (target: SetupPick) => {
     if (isLocked) return;
@@ -326,8 +327,8 @@ function SetupView({
             isSignedIn={uid !== null}
             guardsRef={guardsRef}
             onAdd={(carried) => forward(withCarried(answers, carried))}
-            onBack={() => back()}
-            onExit={() => moveTo('welcome')}
+            onBack={(hasInput) => (hasInput ? moveTo('welcome') : back())}
+            onExit={() => moveTo('welcome', dropUnusedWay(answers))}
             onQuestions={() => forward(setWay(answers, 'questions'))}
           />
         );

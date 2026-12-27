@@ -2,6 +2,7 @@
 import { readHeldReleasedOn } from './endings.js';
 import { DEFAULT_CURRENCY_CODE } from './engineConstants.js';
 import { readHorizon } from './horizon.js';
+import { settleHourly } from './hourlyPay.js';
 import { readStance } from './stance.js';
 import type {
   AccountBalanceDoc,
@@ -256,12 +257,18 @@ export async function openVersion(
   }
   if (version.kind === 'payLine') {
     const payload = await read<
-      Omit<PayLineSealed, 'pairings'> & { pairings?: Pairing[] }
+      Omit<PayLineSealed, 'pairings' | 'hourly'> & {
+        pairings?: Pairing[];
+        hourly?: PayLineSealed['hourly'];
+      }
     >(version.sealed);
     return {
       ...base,
       kind: 'payLine',
-      payload: { ...payload, pairings: normalizePairings(payload.pairings) },
+      payload: settleHourly({
+        ...payload,
+        pairings: normalizePairings(payload.pairings),
+      }),
     };
   }
   if (version.kind === 'envelope') {
@@ -363,6 +370,7 @@ export async function openDay(
       pairings: opened?.pairings ?? null,
       holdResolutions: opened?.holdResolutions ?? {},
       payloads: opened?.payloads ?? {},
+      planEdits: opened?.planEdits ?? null,
       billCents: opened?.billCents ?? {},
       horizonCents: opened?.horizonCents ?? null,
     },

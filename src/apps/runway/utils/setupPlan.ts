@@ -2,6 +2,7 @@ import { DEFAULT_PAY_LINE_NAME, PRIORITIES } from '@apps/runway/constants';
 import { DAY_MS, daysInUtcMonth } from '@apps/runway/engine/dates';
 import { buildComingDays } from '@apps/runway/engine/comingDays';
 import { ENVELOPE_ORDER_STEP } from '@apps/runway/engine/engineConstants';
+import { settleHourly } from '@apps/runway/engine/hourlyPay';
 import { occurrences } from '@apps/runway/engine/schedule';
 import { rollForward } from '@apps/runway/lib/budgetDraft';
 import type { CreateIncomeInput } from '@apps/runway/store/actions/itemActions';
@@ -24,6 +25,7 @@ import type {
   EnvelopeSealed,
   FundingRule,
   GoalSealed,
+  Hourly,
   MoneyRange,
   OpenVersion,
   PlanItemDoc,
@@ -94,6 +96,17 @@ const toUpcoming = (schedule: Schedule, today: DateOnly): Schedule => {
   return { ...schedule, anchor: next ?? anchor };
 };
 
+/** The setup calculator's hours as a pay keeps them; only a pay that varies was worked out from them. */
+const toPayHourly = ({ payKind, hours }: SetupAnswers): Hourly | null =>
+  payKind !== 'varies' || !hours?.often
+    ? null
+    : {
+        rateCents: hours.rateCents,
+        minutesLow: Math.round(hours.lowHours * 60),
+        minutesHigh: Math.round(hours.highHours * 60),
+        keepPercent: hours.keepPercent,
+      };
+
 const toIncomes = (
   answers: SetupAnswers,
   today: DateOnly,
@@ -102,12 +115,13 @@ const toIncomes = (
   const payName = answers.payName.trim();
   const finish = (value: CreateIncomeInput) => {
     const upcoming = toUpcoming(value.schedule, today);
-    return {
+    return settleHourly({
       ...value,
       schedule: upcoming,
       startDate: upcoming.anchor ?? today,
-    };
+    });
   };
+  const hourly = toPayHourly(answers);
   const fromCarried = carried.incomes
     .map(({ id, value }, index) => ({
       id,
@@ -119,6 +133,7 @@ const toIncomes = (
               amount: pay ?? value.amount,
               schedule: schedule ?? value.schedule,
               accountId: payAccountId ?? value.accountId,
+              hourly: hourly ?? value.hourly ?? null,
             }
           : value,
       ),
@@ -143,6 +158,7 @@ const toIncomes = (
         stanceOverride: null,
         accountId: payAccountId,
         isKeptFree: null,
+        hourly,
         schedule,
         ending: { onDate: null, afterCount: null },
         startDate: schedule.anchor,
@@ -630,16 +646,23 @@ const toPlanDocs = (drafts: SetupDrafts, today: DateOnly) => {
     };
     const line = {
       item: toItem(id, 'payLine', sourceId, index),
-      version: toVersion(id, 'payLine', value.startDate, index, {
-        name: value.payLineName,
-        schedule: value.schedule,
-        amount: value.amount,
-        ending: value.ending,
-        stanceOverride: value.stanceOverride,
-        accountId: value.accountId,
-        pairings: [],
-        isKeptFree: null,
-      }),
+      version: toVersion(
+        id,
+        'payLine',
+        value.startDate,
+        index,
+        settleHourly({
+          name: value.payLineName,
+          schedule: value.schedule,
+          amount: value.amount,
+          ending: value.ending,
+          stanceOverride: value.stanceOverride,
+          accountId: value.accountId,
+          pairings: [],
+          isKeptFree: null,
+          hourly: value.hourly ?? null,
+        }),
+      ),
     };
     return isNew ? [source, line] : [line];
   });

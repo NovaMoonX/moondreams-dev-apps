@@ -40,6 +40,7 @@ import {
   CutsSection,
 } from '@apps/runway/components/ShortfallJourney';
 import { MaskedText } from '@apps/runway/components/MaskedText';
+import PayHoursField from '@apps/runway/components/PayHoursField';
 import { getFreeToSpendFigure } from '@apps/runway/engine/balances';
 import { selectBalances } from '@apps/runway/store/selectors/billCoverSelectors';
 import {
@@ -72,6 +73,7 @@ import {
 } from '@apps/runway/store/actions/dayActions';
 import {
   selectHeldByItem,
+  selectLinkedDeposit,
   selectOpenDay,
   selectProposedRecord,
 } from '@apps/runway/store/selectors/runwaySelectors';
@@ -84,6 +86,7 @@ import {
   isPayAwayDrop,
   selectIsPayAway,
 } from '@apps/runway/utils/savedPreview';
+import { selectPayLineOn, toPayHours } from '@apps/runway/utils/payHours';
 import type { Cents, CorrectionChange, DateOnly } from '@apps/runway/types';
 import type { DayTickLists } from '@apps/runway/engine/moveDone';
 
@@ -136,6 +139,15 @@ function CorrectSheet({ dayKey, base, onClose }: CorrectSheetProps) {
   const dayOn = useAppSelector(
     (state) => selectOpenDay(state, dayKey)?.expectedOn ?? null,
   );
+  const payLine = useAppSelector((state) => {
+    const day = selectOpenDay(state, dayKey);
+    return day === null
+      ? null
+      : selectPayLineOn(state, day.payLineId, day.expectedOn);
+  });
+  const isFromBank = useAppSelector(
+    (state) => selectLinkedDeposit(state, dayKey) !== null,
+  );
   const emojiOf = useRecordedEmojiResolver();
   const items = useAppSelector((state) => state.runway.items);
   const held = useAppSelector(selectHeldByItem);
@@ -147,6 +159,7 @@ function CorrectSheet({ dayKey, base, onClose }: CorrectSheetProps) {
   const [isKeptFree, setIsKeptFree] = useState(false);
   const [amount, setAmount] = useState(centsToInputValue(base.arrivedCents));
   const [isAmountOpen, setIsAmountOpen] = useState(false);
+  const [hours, setHours] = useState('');
   const [lineInputs, setLineInputs] = useState<Record<string, string>>({});
   const [search, setSearch] = useState('');
   const [editingLineId, setEditingLineId] = useState<string | null>(null);
@@ -274,7 +287,14 @@ function CorrectSheet({ dayKey, base, onClose }: CorrectSheetProps) {
   }).length;
 
   const getBlocker = (): Blocker | null => {
-    if (!hasAmount) return { text: CONFIRM_WORDS.needsAmount, door: null };
+    if (!hasAmount)
+      return {
+        text:
+          arrivedCents === 0
+            ? CORRECT_WORDS.neverCame
+            : CONFIRM_WORDS.needsAmount,
+        door: null,
+      };
     if (hasBadLine) return { text: CONFIRM_WORDS.needsLineAmount, door: null };
     if (isCoverAsked)
       return { text: CONFIRM_COVER_WORDS.needsCover, door: 'cover' };
@@ -574,30 +594,48 @@ function CorrectSheet({ dayKey, base, onClose }: CorrectSheetProps) {
         />
       ) : step === 'edit' ? (
         <div className='space-y-4'>
-          <AmountHero
-            label={CONFIRM_WORDS.amount}
-            value={isHidden && !isAmountOpen ? '' : amount}
-            emptyText={isHidden && !isAmountOpen ? MASK : undefined}
-            onChange={(text) => {
-              setIsAmountOpen(true);
+          <PayHoursField
+            pay={isFromBank ? null : toPayHours(payLine)}
+            hours={hours}
+            isAmountSaved={!isAmountOpen && amount !== ''}
+            onHours={(worked, text) => {
+              setHours(worked);
+              setIsAmountOpen(false);
               changeAmount(text);
             }}
-            suffix={
-              <p className='font-medium'>
-                {DRAFT_WORDS.dayLeft}{' '}
-                <SensitiveValue>
-                  {formatCents(rest > 0 ? remainder : Math.max(0, remainder))}
-                </SensitiveValue>
-                {arrivedCents !== null && (
-                  <span className='text-muted-foreground font-normal'>
-                    {' '}
-                    of{' '}
-                    <SensitiveValue>{formatCents(arrivedCents)}</SensitiveValue>
-                  </span>
-                )}
-              </p>
-            }
-          />
+          >
+            {() => (
+              <AmountHero
+                label={CONFIRM_WORDS.amount}
+                value={isHidden && !isAmountOpen ? '' : amount}
+                emptyText={isHidden && !isAmountOpen ? MASK : undefined}
+                onChange={(text) => {
+                  setIsAmountOpen(true);
+                  setHours('');
+                  changeAmount(text);
+                }}
+                suffix={
+                  <p className='font-medium'>
+                    {DRAFT_WORDS.dayLeft}{' '}
+                    <SensitiveValue>
+                      {formatCents(
+                        rest > 0 ? remainder : Math.max(0, remainder),
+                      )}
+                    </SensitiveValue>
+                    {arrivedCents !== null && (
+                      <span className='text-muted-foreground font-normal'>
+                        {' '}
+                        of{' '}
+                        <SensitiveValue>
+                          {formatCents(arrivedCents)}
+                        </SensitiveValue>
+                      </span>
+                    )}
+                  </p>
+                }
+              />
+            )}
+          </PayHoursField>
           {rest > 0 && (
             <InlineNotice
               tone='warning'

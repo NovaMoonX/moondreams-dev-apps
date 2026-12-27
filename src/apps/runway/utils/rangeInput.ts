@@ -1,7 +1,7 @@
 import {
   centsToInputValue,
-  formatCents,
   parseMoneyToCents,
+  formatCentsShort,
 } from '@/utils/moneyUtils';
 import { FORM_FLOW_WORDS, STANCE_FOLLOW_PLAN } from '@apps/runway/constants';
 import type { MoneyRange, Stance } from '@apps/runway/types';
@@ -64,8 +64,8 @@ export function describeAmountDraft(
   if (range === null) return '';
   const result =
     range.lowCents === range.highCents
-      ? formatCents(range.lowCents)
-      : `${formatCents(range.lowCents)} to ${formatCents(range.highCents)}`;
+      ? formatCentsShort(range.lowCents)
+      : `${formatCentsShort(range.lowCents)} to ${formatCentsShort(range.highCents)}`;
   return result;
 }
 

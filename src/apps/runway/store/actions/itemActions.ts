@@ -1,3 +1,4 @@
+import { settleQueuedWrite } from '@/lib/firebase/queuedWrite';
 import { runHeldTransaction } from '@apps/runway/store/actions/heldTransaction';
 import { doc, writeBatch, type Transaction } from 'firebase/firestore';
 
@@ -14,6 +15,7 @@ import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { formatRange } from '@apps/runway/utils/rangeText';
 import { describeBillTiming } from '@apps/runway/utils/billText';
 import { getExtras } from '@apps/runway/engine/parts';
+import { settleHourly } from '@apps/runway/engine/hourlyPay';
 import { getNextVersionId } from '@apps/runway/engine/horizon';
 import {
   addLink,
@@ -25,6 +27,11 @@ import {
 import { applyMove, type PriorityMove } from '@apps/runway/engine/priorities';
 import { describeFunding } from '@apps/runway/utils/fundingText';
 import { sealJson } from '@apps/runway/security';
+import {
+  readDayEdit,
+  readDayRestores,
+  type DayChange,
+} from '@apps/runway/store/actions/dayActions';
 import { DAY_MS } from '@apps/runway/engine/dates';
 import {
   getVersionStretches,
@@ -60,6 +67,7 @@ import type {
   Sealed,
   SourceSealed,
   Stance,
+  Hourly,
 } from '@apps/runway/types';
 
 type PlanWrite =
@@ -83,7 +91,7 @@ async function commitPlanWrites(
     writes.forEach(({ collection, id, data }) =>
       batch.set(itemPath(uid, collection, id), data),
     );
-    await batch.commit();
+    await settleQueuedWrite(batch.commit());
     return;
   }
   await runHeldTransaction(uid, async (transaction) => {
@@ -213,6 +221,8 @@ export interface CreateIncomeInput {
   accountId: string | null;
   /** True when a one-time pay is kept free: only what it pays first comes out of it. */
   isKeptFree: boolean | null;
+  /** The hours the amount was worked out from; missing or null for a typed amount. */
+  hourly?: Hourly | null;
   schedule: Schedule;
   ending: Ending;
   /** The first day this income is in the plan: its first payday, so a pay that starts later is part of an event from that day. */
@@ -251,7 +261,7 @@ export async function createIncome(
     name: input.sourceName,
     pairings: [],
   };
-  const payLinePayload: PayLineSealed = {
+  const payLinePayload: PayLineSealed = settleHourly({
     name: input.payLineName,
     schedule: input.schedule,
     amount: input.amount,
@@ -260,7 +270,8 @@ export async function createIncome(
     accountId: input.accountId,
     pairings: [],
     isKeptFree: input.isKeptFree === true ? true : null,
-  };
+    hourly: input.hourly ?? null,
+  });
   const changePayload: ChangeSealed = { summary: getSummary(input) };
 
   const [sourceSealed, payLineSealed, changeSealed] = await Promise.all([
@@ -721,6 +732,8 @@ export interface ChangeItemInput {
   /** For an event (`horizon`) only: the id of the version the edit was made from. Each version is written under an id named after it and the write is refused when that id is taken, so two devices editing the same version cannot both land. */
   baseVersionId?: string;
   /** Links this change to an open event in the same write: the event as it stands, the id of the version it was read from, and the line the event's log gets. The write is refused when that version was replaced elsewhere. */
+  /** Days the change starts on that keep their own payload: the changed fields are taken there in the same write. */
+  dayEdits?: DayChange[];
   link?: {
     eventId: string;
     horizon: HorizonSealed;
@@ -829,7 +842,12 @@ export async function changeItem(
   const [changeSealed, ...versionsSealed] = await Promise.all([
     sealJson(changePayload, encryption),
     ...stretches.map((stretch) =>
-      sealJson(withGroup(stretch.payload), encryption),
+      sealJson(
+        input.kind === 'payLine'
+          ? settleHourly(stretch.payload as PayLineSealed)
+          : withGroup(stretch.payload),
+        encryption,
+      ),
     ),
   ]);
   const base = input.kind === 'horizon' ? input.baseVersionId : undefined;
@@ -863,18 +881,23 @@ export async function changeItem(
         now,
       })
     : null;
-  if (base !== undefined || linked !== null) {
+  const { dayEdits = [] } = input;
+  if (base !== undefined || linked !== null || dayEdits.length > 0) {
     await runHeldTransaction(uid, async (transaction) => {
-      const [taken, eventTaken] = await Promise.all([
+      const [taken, eventTaken, ...dayWrites] = await Promise.all([
         base === undefined
           ? Promise.resolve(null)
           : transaction.get(itemPath(uid, 'versions', versions[0].id)),
         linked === null
           ? Promise.resolve(null)
           : transaction.get(itemPath(uid, 'versions', linked.version.id)),
+        ...dayEdits.map((day) =>
+          readDayEdit(transaction, uid, encryption, changeId, day),
+        ),
       ]);
       if (taken?.exists()) throw new Error(HORIZON_END_WORDS.changedJustNow);
       if (eventTaken?.exists()) throw new Error(PART_OF_WORDS.eventChanged);
+      dayWrites.forEach((write) => write?.());
       if (groupDocs) {
         transaction.set(
           itemPath(uid, 'items', groupDocs.groupId),
@@ -916,7 +939,7 @@ export async function changeItem(
     batch.set(itemPath(uid, 'versions', version.id), version),
   );
   batch.set(itemPath(uid, 'changes', changeId), change);
-  await batch.commit();
+  await settleQueuedWrite(batch.commit());
 }
 
 /** A batch holds 500 writes; the change entry takes one and the rest is left for growth. */
@@ -995,7 +1018,7 @@ export async function reorderItems(
       batch.set(itemPath(uid, 'versions', version.id), version),
     );
     batch.set(itemPath(uid, 'changes', changeId), change);
-    await batch.commit();
+    await settleQueuedWrite(batch.commit());
     return;
   }
   await runHeldTransaction(uid, async (transaction) => {
@@ -1094,7 +1117,7 @@ export async function setGroupPriority(
     batch.set(itemPath(uid, 'versions', version.id), version);
   });
   batch.set(itemPath(uid, 'changes', changeId), change);
-  await batch.commit();
+  await settleQueuedWrite(batch.commit());
 }
 
 export interface EndItemInput {
@@ -1189,6 +1212,8 @@ export interface CancelChangeInput {
   today: DateOnly;
   /** The event that holds the link (`findLinkHolder`), as the device reads it, with the line its log gets; the link is removed in the same transaction. Null when no event holds it. */
   link: EventLink | null;
+  /** The income days this change edited, read from the device just before the call. */
+  dayKeys: string[];
 }
 
 /** A cancellation sealed and ready to join a transaction that reads before it writes. */
@@ -1336,9 +1361,13 @@ export async function cancelChange(
 ): Promise<boolean> {
   const prepared = await prepareCancel(encryption, input);
   return runHeldTransaction(uid, async (transaction) => {
-    const write = await readCancel(transaction, uid, prepared);
+    const [write, restore] = await Promise.all([
+      readCancel(transaction, uid, prepared),
+      readDayRestores(transaction, uid, encryption, [input]),
+    ]);
     if (write === null) return false;
     write();
+    restore();
     return true;
   });
 }
@@ -1388,6 +1417,49 @@ export async function archiveItem(
         input.heldChoice === null
           ? releasedOn
           : getHeldReleaseDay(input.heldChoice, archivedAt),
+    });
+    transaction.set(itemPath(uid, 'changes', changeId), entry);
+    return true;
+  });
+  return written;
+}
+
+/**
+ * Undoes `archiveItem`, only while the archive is still the one this device wrote. History is
+ * append-only, so it adds a line instead of removing the archive's.
+ */
+export async function restoreArchivedItem(
+  uid: string,
+  encryption: RunwayEncryption,
+  input: {
+    itemId: string;
+    archivedAt: number;
+    heldReleasedOn: DateOnly | null;
+    summary: string;
+  },
+): Promise<boolean> {
+  const changeId = generateUuid();
+  const sealed = await sealJson<ChangeSealed>(
+    { summary: input.summary, note: null },
+    encryption,
+  );
+  const headerRef = itemPath(uid, 'items', input.itemId);
+  const written = await runHeldTransaction(uid, async (transaction) => {
+    const snapshot = await transaction.get(headerRef);
+    if (!snapshot.exists()) return false;
+    const header = snapshot.data() as Partial<PlanItemDoc>;
+    if ((header.archivedAt ?? null) !== input.archivedAt) return false;
+    const entry: ChangeDoc = {
+      id: changeId,
+      kind: 'planChange',
+      createdAt: Date.now(),
+      effectiveFrom: input.archivedAt,
+      itemIds: [input.itemId],
+      sealed,
+    };
+    transaction.update(headerRef, {
+      archivedAt: null,
+      heldReleasedOn: input.heldReleasedOn,
     });
     transaction.set(itemPath(uid, 'changes', changeId), entry);
     return true;
@@ -1546,4 +1618,57 @@ export async function revertEnvelopeStretches(
     note: null,
     effectiveFrom: stretches[0].effectiveFrom,
   });
+}
+
+export interface PlanRoomChangeInput {
+  changeId: string;
+  writes: {
+    itemId: string;
+    kind: 'bill' | 'envelope' | 'goal';
+    stretches: VersionStretch<ItemPayload>[];
+  }[];
+  summary: string;
+  effectiveFrom: number;
+}
+
+/** Saves several items' stretches under one history entry in one batch, so it lands whole and queues offline. */
+export async function writePlanRoomChange(
+  uid: string,
+  encryption: RunwayEncryption,
+  input: PlanRoomChangeInput,
+): Promise<void> {
+  const now = Date.now();
+  const writes = input.writes.flatMap(({ itemId, kind, stretches }) =>
+    stretches.map((stretch) => ({ itemId, kind, stretch })),
+  );
+  if (writes.length > MAX_REORDER_WRITES)
+    throw new Error(GROUP_WORDS.priorityTooMany);
+  const [changeSealed, ...versionsSealed] = await Promise.all([
+    sealJson<ChangeSealed>({ summary: input.summary, note: null }, encryption),
+    ...writes.map(({ stretch }) => sealJson(stretch.payload, encryption)),
+  ]);
+  const batch = writeBatch(db);
+  writes.forEach(({ itemId, kind, stretch }, index) => {
+    const version: PlanVersionDoc = {
+      id: generateUuid(),
+      itemId,
+      kind,
+      createdAt: now,
+      effectiveFrom: stretch.effectiveFrom,
+      effectiveUntil: stretch.effectiveUntil,
+      changeId: input.changeId,
+      sealed: versionsSealed[index],
+    };
+    batch.set(itemPath(uid, 'versions', version.id), version);
+  });
+  const change: ChangeDoc = {
+    id: input.changeId,
+    kind: 'planChange',
+    createdAt: now,
+    effectiveFrom: input.effectiveFrom,
+    itemIds: input.writes.map(({ itemId }) => itemId),
+    sealed: changeSealed,
+  };
+  batch.set(itemPath(uid, 'changes', change.id), change);
+  await settleQueuedWrite(batch.commit());
 }

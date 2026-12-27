@@ -37,6 +37,7 @@ import {
   getRestSplit,
   getCoverKey,
   getPayGaps,
+  getPayShortCents,
   placeCovers,
   getUnsaidGaps,
   getStillToPayNames,
@@ -303,6 +304,34 @@ const gapOf = (dueOffset: number, totalCents: number, freeCents: number) => {
 assert.deepEqual(gapOf(-3, 32_500, 30_000), [30_000, 2_500]);
 assert.deepEqual(gapOf(0, 10_000, 4_000), [4_000, 6_000]);
 assert.deepEqual(gapOf(5, 10_000, 4_000), [4_000, 6_000]);
+// A pay's one short figure is what stays uncovered, read from its draft or from its record alike.
+const partCovered = missedBill(day(0), {
+  payOn: day(0),
+  totalCents: 20_000,
+  fundedCents: 0,
+});
+[
+  { itemId: 'vet', tier: 'must' as const, shortBy: 20_000 },
+  { itemId: 'vet', tier: 'must', shortBy: 20_000, name: 'Vet' } as RecordLine,
+].forEach((line) =>
+  assert.equal(
+    getPayShortCents(
+      { payOn: day(0), lines: [line] },
+      new Set(['vet']),
+      [{ on: day(14) }],
+      {
+        isReady: true,
+        today: day(0),
+        billCover: { payments: [] },
+        lookahead: null,
+        payments: { vet: [partCovered] },
+        freeToSpendCents: 12_000,
+        sinceByBill: {},
+      },
+    ),
+    8_000,
+  ),
+);
 // Two walked pays short on two payments of one bill: both count, on one row.
 const twoPays = [day(0), day(14)].map((payOn) => ({
   payOn,
@@ -341,6 +370,44 @@ const both = getPayGaps(
 assert.deepEqual(
   both.map(({ shortCents, dueOn }) => [shortCents, dueOn]),
   [[20_000, day(5)]],
+);
+// A pay whose following payday has come says its own record, never what Rent is short today.
+const paydays = [-42, -28, -14, 0, 14].map((offset) => ({ on: day(offset) }));
+assert.deepEqual(
+  [-42, -28, -14].map((offset) =>
+    getPayShortCents(
+      {
+        payOn: day(offset),
+        lines: [
+          {
+            itemId: 'rent',
+            tier: 'must',
+            shortBy: offset === -28 ? 10_000 : 0,
+          },
+        ],
+      },
+      new Set(['rent']),
+      paydays,
+      {
+        isReady: true,
+        today: day(0),
+        billCover: { payments: [] },
+        lookahead: null,
+        payments: {
+          rent: [
+            missedBill(day(5), {
+              payOn: day(5),
+              totalCents: 25_000,
+              fundedCents: 0,
+            }),
+          ],
+        },
+        freeToSpendCents: 0,
+        sinceByBill: {},
+      },
+    ),
+  ),
+  [0, 10_000, 0],
 );
 // A row says its own payment's cover, never the bill's total.
 const coveredGaps = (late: BillPayment['paid'], offsets: number[]) =>
@@ -1089,7 +1156,7 @@ const ending = {
 assert.equal(
   describePayEnding({ ...ending, outcome: { kind: 'short', cents: 2669 } })
     .text,
-  'Was $26.69 short · 2 bills late',
+  '$26.69 short · 2 bills late',
 );
 assert.equal(
   describePayEnding({

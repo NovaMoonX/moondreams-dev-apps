@@ -1,11 +1,17 @@
 import { use } from 'react';
 
+import { PillGroup } from '@/components/PillGroup';
+import { ActionSection } from '@apps/runway/components/ActionSection';
+
 import { useAppSelector } from '@/store';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
+import ChangeChoicesView from '@apps/runway/components/ChangeChoicesView';
 import EffectPreview from '@apps/runway/components/EffectPreview';
 import FromWhenPicker from '@apps/runway/components/FromWhenPicker';
 import PartOfPicker from '@apps/runway/components/PartOfPicker';
+import { getPayStartOptions } from '@apps/runway/utils/fromWhen';
 import { ChangeFlowContext } from '@apps/runway/forms/changeFlowContext';
+import { CHANGE_WORDS } from '@apps/runway/constants';
 import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
 import {
   selectAllCards,
@@ -15,14 +21,20 @@ import type { FundingRule } from '@apps/runway/types';
 import { describeReplaced } from '@apps/runway/utils/changeText';
 import { describePairedBy } from '@apps/runway/utils/fundingText';
 import { getCardNamer } from '@apps/runway/engine/pairing';
+import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 
-/** What an edit adds under its form: when it starts and what it does to each upcoming income day, listed day by day when `isOpen` (a change of which pay covers a bill is about the days). */
+/** What an edit adds under its form: when it starts. The days it moves are listed here only when `isOpen`, since a change of which pay covers a bill is about the days. */
 function ChangeSection({
   isIdleShown = false,
   isOpen = false,
+  isQuickPay = false,
+  isPayAmount = false,
 }: {
   isIdleShown?: boolean;
   isOpen?: boolean;
+  isQuickPay?: boolean;
+  /** The form is changing what one pay brings, so it asks which pays by date. */
+  isPayAmount?: boolean;
 }) {
   const value = use(ChangeFlowContext);
   const today = todayAsUtcDate();
@@ -57,8 +69,48 @@ function ChangeSection({
     />
   );
 
+  const payStart = isPayAmount
+    ? getPayStartOptions({
+        days: flow.days,
+        from: flow.from,
+        presetDayKey: flow.presetDayKey,
+        today: flow.today,
+        isOnce: value.isOncePay === true,
+      })
+    : null;
+  const payPills = payStart && payStart.options.length > 0 && (
+    <ActionSection caption={CHANGE_WORDS.forHowLong}>
+      <PillGroup
+        label={CHANGE_WORDS.forHowLong}
+        options={payStart.options}
+        value={payStart.chosen}
+        onChange={(choice) => {
+          const picked = payStart.options.find(
+            (option) => option.value === choice,
+          );
+          if (picked) flow.setFrom(picked.from);
+        }}
+      />
+    </ActionSection>
+  );
+
+  const replacedOn = payStart?.chosen ? flow.getReplacedOn(flow.from) : [];
+
+  if (isQuickPay)
+    return (
+      <div ref={setWarningBox} className='space-y-2'>
+        {payPills}
+        {replacedOn.length > 0 && (
+          <p className='text-muted-foreground text-sm text-pretty'>
+            {CHANGE_WORDS.replacesOn(replacedOn.map(formatDateOrdinalUTC))}
+          </p>
+        )}
+      </div>
+    );
+
   return (
     <div ref={setWarningBox} className='space-y-3'>
+      {payPills}
       {isAskedFirst && fromWhen}
       {flow.isLinkable && (
         <PartOfPicker value={flow.eventId} onChange={flow.setEventId} />
@@ -68,16 +120,16 @@ function ChangeSection({
           {mask(replacedText)}
         </p>
       )}
-      {!flow.isUnchanged && (
+      {isOpen && !flow.isUnchanged && (
         <EffectPreview
-          isCompact={!isOpen}
           changeJson={flow.changeJson}
           emptyText={pairedText ?? undefined}
           holds={flow.holds}
+          choices={<ChangeChoicesView choices={flow.choices} />}
           warningActions={value.warningActions}
         />
       )}
-      {!isAskedFirst && fromWhen}
+      {!isAskedFirst && !payPills && fromWhen}
     </div>
   );
 }

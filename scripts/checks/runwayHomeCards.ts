@@ -20,6 +20,7 @@ import {
   isEveryEnvelopeFunded,
   pickThisPay,
 } from '@apps/runway/utils/homeCards';
+import { selectShortItems } from '@apps/runway/utils/shortItems';
 import {
   describeDueBills,
   isAnythingLate,
@@ -64,6 +65,13 @@ import {
 } from '@apps/runway/store/selectors/runwaySelectors';
 import { getUndoWrite } from '@apps/runway/utils/purchaseUndo';
 import type { RootState } from '@/store';
+import { selectBalances } from '@apps/runway/store/selectors/billCoverSelectors';
+import { selectBankOwedByCard } from '@apps/runway/store/selectors/cardBankSelectors';
+import {
+  getCardPendingCents,
+  selectPendingByCard,
+} from '@apps/runway/store/selectors/cardPendingSelectors';
+import { getAllOnItsWayCents } from '@apps/runway/utils/cardOnWay';
 import type { OpenPlan, OpenPurchase } from '@apps/runway/types';
 
 const TODAY = Date.UTC(2026, 11, 31);
@@ -113,6 +121,8 @@ const NOTHING: HomeCardsInput = {
   isBankBackedNew: false,
   isSettingsMovedNew: false,
   skippedPicks: [],
+  roomGapCents: 0,
+  roomSavedAt: null,
   closedIds: [],
 };
 
@@ -136,9 +146,18 @@ const short = (itemId: string, name: string, offset: number) => ({
   costId: null,
   name,
   shortBy: 50000,
-  isBill: true,
+  isBill: false,
   tier: 'must' as const,
 });
+
+assert.equal(
+  splitFixes({
+    problems: [{ ...short('water', 'Water', 14), isBill: true }],
+    billShorts: [],
+  }).shorts.length,
+  0,
+  'a pay giving a bill less is not the bill short',
+);
 
 const build = (extra: Partial<HomeCardsInput>) =>
   buildHomeCards({ ...NOTHING, ...extra });
@@ -850,6 +869,103 @@ assert.deepEqual(kinds({ comingUp: phone, openPays: [pay(0)] }), [
   'comingUp',
 ]);
 
+const shortRows = (
+  extra: Partial<Lookahead>,
+  payments: {
+    billId: string;
+    name: string;
+    dueOn: number;
+    payOn: number;
+    shortCents: number;
+  }[] = [],
+) =>
+  selectShortItems({
+    lookahead: {
+      problems: [],
+      horizonShort: [],
+      ...extra,
+    } as unknown as Lookahead,
+    billShorts: getBillShorts(
+      {
+        isReady: true,
+        today: TODAY,
+        lookahead: null,
+        payments: {},
+        freeToSpendCents: 0,
+        sinceByBill: {},
+        billCover: {
+          payments: payments.map((payment) => ({
+            ...payment,
+            gapCents: payment.shortCents,
+            coveredCents: 0,
+          })),
+        } as unknown as BillCover,
+      },
+      [{ on: day(7) }],
+    ),
+  }).map(({ itemId, isHorizon, source }) => [itemId, isHorizon, source]);
+const gas = {
+  billId: 'gas',
+  name: 'Gas',
+  dueOn: TODAY,
+  payOn: TODAY,
+  shortCents: 500,
+};
+assert.deepEqual(shortRows({ problems: [short('gym', 'Gym', 14)] }), [
+  ['gym', false, 'pay'],
+]);
+assert.deepEqual(shortRows({}, [gas]), [['gas', false, 'bill']]);
+assert.deepEqual(shortRows({}, [{ ...gas, payOn: day(7) }]), []);
+assert.deepEqual(
+  shortRows({
+    horizonShort: [
+      {
+        kind: 'later',
+        itemId: 'trip',
+        name: 'Trip',
+        dueOn: day(20),
+        shortCents: 900,
+      },
+      {
+        kind: 'later',
+        itemId: 'far',
+        name: 'Far',
+        dueOn: day(200),
+        shortCents: 900,
+      },
+    ],
+  }),
+  [
+    ['trip', true, 'horizon'],
+    ['far', true, 'horizon'],
+  ],
+);
+// An event is short only by what its pays won't have given by the due day, however far off.
+const paysShort = (dueOn: number) => ({
+  kind: 'pays' as const,
+  itemId: 'trip',
+  name: 'Trip',
+  dueOn,
+  shortCents: 900,
+});
+assert.deepEqual(shortRows({ horizonShort: [paysShort(day(200))] }), [
+  ['trip', true, 'horizon'],
+]);
+const costLine = {
+  ...short('trip', 'Venue', 14),
+  costId: 'venue',
+};
+assert.deepEqual(shortRows({ problems: [costLine] }), []);
+assert.deepEqual(shortRows({}), []);
+assert.deepEqual(shortRows({}, [{ ...gas, shortCents: 0 }]), []);
+assert.deepEqual(
+  selectShortItems({
+    lookahead: null,
+    billShorts: [],
+  }),
+  [],
+);
+
 // A short bill due today turns its card to a warning; hidden amounts give nothing away.
 const dueToday = [
   { billId: 'e', name: 'Electric', dueOn: day(0), isOverdue: false },
@@ -1386,6 +1502,63 @@ const stepOf = (state: RootState) => selectCardNextStep(state, 'v', soon, true);
 assert.equal(stepOf(linkState('a')), 'move');
 assert.equal(stepOf(linkState('b')), 'pay');
 assert.equal(stepOf(linkState('a', 'needsAttention')), 'reconnect');
+// A pending charge is not waiting to be paid: sending the rest leaves nothing to ask for, as the card's sheet says.
+const withPending = (sentCents: number) => {
+  const state = linkState('b');
+  return {
+    runway: {
+      ...state.runway,
+      purchases: [
+        {
+          id: 'p',
+          source: 'link',
+          status: 'pending',
+          paidByCardId: 'v',
+          accountId: null,
+          billRef: null,
+          refundOfId: null,
+          pairedWithId: null,
+          createdAt: 1,
+          date: todayAsUtcDate(),
+          amountCents: 5000,
+          lines: [{ envelopeId: null, cents: 5000, via: 'free' }],
+        },
+      ],
+      startedPayments: [
+        {
+          id: 's',
+          cardId: 'v',
+          amountCents: sentCents,
+          startedOn: todayAsUtcDate(),
+          createdAt: Date.now(),
+        },
+      ],
+    },
+  } as unknown as RootState;
+};
+const reserveV = selectBalances(withPending(1)).reserveByCard.v ?? 0;
+const pendingV = getCardPendingCents(
+  selectPendingByCard(withPending(1)),
+  'v',
+  reserveV,
+);
+assert.ok(pendingV > 0 && reserveV > pendingV);
+const toPayV = reserveV - pendingV;
+for (const [sentCents, step] of [
+  [toPayV, null],
+  [toPayV - 1, 'pay'],
+] as const) {
+  const state = withPending(sentCents);
+  assert.equal(stepOf(state), step);
+  assert.equal(
+    getAllOnItsWayCents(
+      reserveV,
+      pendingV,
+      selectBankOwedByCard(state).v?.waiting ?? [],
+    ) === null,
+    step === 'pay',
+  );
+}
 const doorOf = (nextStep: CardNextStep) =>
   build({ level: 'link', dueCards: [{ ...cardDue, nextStep }] })
     .cards.map(({ action }) => action.door)

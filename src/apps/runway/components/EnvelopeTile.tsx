@@ -14,12 +14,13 @@ import ItemSheet from '@apps/runway/components/ItemSheet';
 import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
 import {
   BILL_WORDS,
+  HOLDS_PROMPT_WORDS,
   HOME_PIN_WORDS,
   ITEM_SHEET_R2_WORDS,
   PLAN_SELECT_WORDS,
   PRIORITY_DIAL_WORDS,
   PRIORITY_LABELS,
-  HOLDS_PROMPT_WORDS,
+  SHORT_WORDS,
 } from '@apps/runway/constants';
 import { useIncomeDaysPerMonth } from '@apps/runway/hooks/useGroupFigures';
 import { describeEnvelopeMonthly } from '@apps/runway/utils/billText';
@@ -43,6 +44,8 @@ import {
 import { isCountedAt } from '@apps/runway/hooks/usePriorityDial';
 import { describeEnvelopeFigure } from '@apps/runway/utils/purchaseText';
 import KeptInMark from '@apps/runway/components/KeptInMark';
+import ShortNote from '@apps/runway/components/ShortNote';
+import type { ShortRow } from '@apps/runway/utils/shortItems';
 import { useIsKeptInAsked } from '@apps/runway/hooks/useHoldsPrompt';
 
 interface EnvelopeTileProps {
@@ -70,10 +73,14 @@ interface EnvelopeTileProps {
   startsOn?: number | null;
   /** Pinned to Home's first tiles: the tile wears a small pin. */
   isPinned?: boolean;
+  /** Set while the item is short, to say so under its row. */
+  short?: ShortRow | null;
   /** While picking several: the row's tap ticks it and the chevron still opens it. */
   select?: { checked: boolean; onChange: (checked: boolean) => void };
   /** Press and hold (right-click on a computer): starts picking several with this one ticked. */
   onHold?: () => void;
+  /** By priority's row: one line, short or else what it holds. */
+  isGlance?: boolean;
 }
 
 const capitalize = (text: string) =>
@@ -98,6 +105,8 @@ function EnvelopeTile({
   select,
   onHold,
   hasKeptInMark = false,
+  short: found = null,
+  isGlance = false,
 }: EnvelopeTileProps) {
   const isMarked = useIsKeptInAsked(itemId) && hasKeptInMark;
   const [isOpen, setIsOpen] = useState(false);
@@ -110,6 +119,7 @@ function EnvelopeTile({
       ? openItem
       : null;
   const { isHidden } = useValuesHidden();
+  const short = isHidden ? null : found;
   const level = useAppSelector(selectLevel);
   const waitingIds = useAppSelector(selectRefillWaitingIds);
   const { value, word } = describeEnvelopeFigure(level, cents);
@@ -153,7 +163,8 @@ function EnvelopeTile({
           .join(' ');
   const emoji = useItemEmoji(envelope.emoji, envelope.groupId);
   const { amount } = counted;
-  const eachTime = amount.kind === 'exact' ? formatCents(amount.cents) : null;
+  const eachTime =
+    amount.kind === 'exact' ? formatCentsShort(amount.cents) : null;
   const ownCents =
     envelope.funding.amount.kind === 'exact'
       ? envelope.funding.amount.cents
@@ -182,7 +193,7 @@ function EnvelopeTile({
   const isFullMonth = isResting && figureKind === 'monthly';
   const rowFigure = isPlanRow
     ? isFullMonth
-      ? formatCents(0)
+      ? formatCentsShort(0)
       : (monthly?.figure ?? eachTime)
     : value;
   const planDetail = isFull
@@ -216,6 +227,21 @@ function EnvelopeTile({
     startsOn !== null && startsOn > today
       ? `${BILL_WORDS.startsOn(formatNearDayUTC(startsOn, today, formatDateOrdinalUTC))} · ${getRowDetail()}`
       : getRowDetail();
+  const getGlanceLine = () => {
+    if (short)
+      return SHORT_WORDS.rowShort(
+        formatCentsShort(short.shortCents),
+        formatDateOrdinalUTC(short.on),
+      );
+    if (startsOn !== null && startsOn > today)
+      return BILL_WORDS.startsOn(
+        formatNearDayUTC(startsOn, today, formatDateOrdinalUTC),
+      );
+    if (isResting || !detailLead) return planDetail;
+    return detailLead.text;
+  };
+  const shownDetail = isGlance ? getGlanceLine() : rowDetail;
+  const shownLead = isGlance ? null : detailLead;
   const isOver = word === 'over';
   const open = () => setIsOpen(true);
 
@@ -268,13 +294,17 @@ function EnvelopeTile({
           name={envelope.name}
           nameMark={isMarked && <KeptInMark />}
           emoji={emoji}
-          detail={rowDetail}
-          detailLead={detailLead}
+          detail={shownDetail}
+          detailLead={shownLead}
+          isDetailWarning={isGlance && short !== null}
+          isDetailInked={isGlance}
           figure={rowFigure}
           figureWord={
-            monthly || (isFullMonth && isPlanRow) ? BILL_WORDS.aMonth : null
+            !isGlance && (monthly || (isFullMonth && isPlanRow))
+              ? BILL_WORDS.aMonth
+              : null
           }
-          ariaLabel={`${envelope.name}, ${isPlanRow ? `${monthly ? `${monthly.figure} ${BILL_WORDS.aMonth}, ` : rowFigure ? `${rowFigure}, ` : ''}${detailLead ? `${detailLead.text}, ` : ''}${rowDetail}` : `${value} ${word}. ${funding}`}. ${isMarked ? `${HOLDS_PROMPT_WORDS.unchosenMark}. ` : ''}Open`}
+          ariaLabel={`${envelope.name}, ${isPlanRow ? `${monthly ? `${monthly.figure} ${BILL_WORDS.aMonth}, ` : rowFigure ? `${rowFigure}, ` : ''}${shownLead ? `${shownLead.text}, ` : ''}${shownDetail}` : `${value} ${word}. ${funding}`}. ${isMarked ? `${HOLDS_PROMPT_WORDS.unchosenMark}. ` : ''}Open`}
           onOpen={reorder ? undefined : open}
           reorder={reorder}
           isHighlighted={isHighlighted}
@@ -286,6 +316,9 @@ function EnvelopeTile({
               : undefined
           }
           onLongPress={reorder ? undefined : onHold}
+          footnote={
+            short && !isGlance ? <ShortNote short={short} /> : undefined
+          }
         />
       )}
       {(isOpen || request !== null) && (
@@ -308,9 +341,9 @@ function EnvelopeTile({
           figure={
             isPlan
               ? isFullMonth
-                ? formatCents(0)
+                ? formatCentsShort(0)
                 : (eachTime ?? undefined)
-              : value
+              : describeEnvelopeFigure(level, cents, formatCentsShort).value
           }
           factPriority={envelope.priority}
           fact={(isFull

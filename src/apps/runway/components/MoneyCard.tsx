@@ -35,7 +35,6 @@ import { retryLastPay } from '@apps/runway/store/runwaySlice';
 import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import {
   selectAccounts,
-  selectDraft,
   selectEffectiveSplit,
   selectEnvelopes,
   selectLastPay,
@@ -44,6 +43,8 @@ import {
   selectIsLedgerReady,
   selectListedDays,
 } from '@apps/runway/store/selectors/runwaySelectors';
+import { useComingDraft } from '@apps/runway/hooks/useComingDraft';
+
 import type { DateOnly } from '@apps/runway/types';
 import {
   getNextPayOn,
@@ -322,10 +323,9 @@ function ThisPay({ today }: { today: DateOnly }) {
     pay ? selectEffectiveSplit(state, pay.dayKey) : null,
   );
   const record = isEarlier ? lastSplit : windowRecord;
-  const view = useAppSelector((state) =>
-    pay && pay.status !== 'confirmed'
-      ? selectDraft(state, pay.dayKey, today)
-      : null,
+  const view = useComingDraft(
+    pay && pay.status !== 'confirmed' ? pay.dayKey : null,
+    today,
   );
   const lines = record?.lines ?? view?.draft.lines ?? null;
   const freeCents =

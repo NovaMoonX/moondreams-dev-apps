@@ -1,20 +1,14 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import {
-  ArrowUpToLine,
-  CalendarDays,
-  Hourglass,
-  Info,
-  Undo2,
-} from 'lucide-react';
+import { ArrowUpToLine, CalendarDays, Hourglass, Undo2 } from 'lucide-react';
 
 import ActionGroup from '@/components/ActionGroup';
 import ActionRow from '@/components/ActionRow';
-import { join } from '@moondreamsdev/dreamer-ui/utils';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { useAppSelector } from '@/store';
 import { formatDateOrdinalUTC, formatNearDayUTC } from '@/utils/formatUtils';
 import { formatCents, formatCentsShort } from '@/utils/moneyUtils';
 import { describeRange } from '@apps/runway/utils/rangeText';
+import RowNote from '@apps/runway/components/RowNote';
 import ItemRow from '@apps/runway/components/ItemRow';
 import BillShareView from '@apps/runway/components/BillShareView';
 import ItemPayShareView from '@apps/runway/components/ItemPayShareView';
@@ -151,21 +145,23 @@ function DraftLine({
     return null;
   };
   const pairingNote = getPairingNote();
-  const shortText = isShort
-    ? CHECKLIST_R3_WORDS.short(formatCentsShort(line.shortBy))
-    : null;
+  const sayShort = line.bill
+    ? CHECKLIST_R3_WORDS.shortOfShare
+    : CHECKLIST_R3_WORDS.short;
+  const shortWords = sayShort(formatCentsShort(line.shortBy));
+  const shortText = isShort ? shortWords : null;
   const heldCents = line.pairing?.heldCents ?? 0;
   const getPairingShort = () => {
     if (state === 'held')
       return heldCents > 0
-        ? `${formatCentsShort(heldCents)} held · ${formatCentsShort(line.shortBy)} short`
-        : `${formatCentsShort(line.shortBy)} short`;
-    if (state === 'offered') return `${formatCentsShort(line.shortBy)} short`;
+        ? `${formatCentsShort(heldCents)} held · ${shortWords}`
+        : shortWords;
+    if (state === 'offered') return shortWords;
     if (state === 'leftShort')
-      return `${DRAFT_WORDS.leftShort} · ${formatCentsShort(line.shortBy)} short`;
+      return `${DRAFT_WORDS.leftShort} · ${shortWords}`;
     if (state === 'toppedUp')
       return isShort
-        ? `${ITEM_SHEET_R2_WORDS.toppedUp} · still ${formatCentsShort(line.shortBy)} short`
+        ? `${ITEM_SHEET_R2_WORDS.toppedUp} · still ${shortWords}`
         : ITEM_SHEET_R2_WORDS.toppedUp;
     return null;
   };
@@ -190,7 +186,7 @@ function DraftLine({
   const getHeldText = () =>
     heldCents > 0
       ? ITEM_SHEET_R2_WORDS.heldDetail(formatCentsShort(heldCents))
-      : CHECKLIST_R3_WORDS.shortChoose(formatCentsShort(line.shortBy));
+      : CHECKLIST_R3_WORDS.shortChoose(shortWords);
   const getPlainDetail = () => {
     if (line.cost)
       return getCostDetail(
@@ -414,19 +410,9 @@ function DraftLine({
         ariaLabel={`${name}: ${PRIORITY_LABELS[line.tier]}, ${amount}. ${[rowDetail.text, noteText].filter(Boolean).join('. ')}`}
         footnote={
           noteText === null ? undefined : (
-            <p
-              className={join(
-                'mx-3 mb-3 flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm max-[359px]:mx-2 max-[359px]:px-2',
-                note === 'short'
-                  ? 'bg-(--runway-warning-soft) text-(--runway-warning-ink)'
-                  : 'bg-accent text-accent-foreground',
-              )}
-            >
-              <Info className='size-4 shrink-0' aria-hidden='true' />
-              <span className='min-w-0'>
-                <MaskedText>{noteText}</MaskedText>
-              </span>
-            </p>
+            <RowNote isWarning={note === 'short'}>
+              <MaskedText>{noteText}</MaskedText>
+            </RowNote>
           )
         }
         onOpen={kind === null && !line.cost ? undefined : () => setIsOpen(true)}

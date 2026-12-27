@@ -282,6 +282,7 @@ export function useSetupAnswers(): {
           stanceOverride: pay.payload.stanceOverride,
           accountId: pay.payload.accountId,
           isKeptFree: pay.payload.isKeptFree,
+          hourly: pay.payload.hourly ?? null,
           schedule: pay.payload.schedule,
           ending: pay.payload.ending,
           startDate: pay.effectiveFrom,

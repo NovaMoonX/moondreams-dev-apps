@@ -161,6 +161,7 @@ function HomeCardRow({ onOpenDoneForYou }: HomeCardRowProps) {
     if (door === 'needsHome') return void openView('needsHome');
     if (door === 'rules') return void openView('rules');
     if (door === 'fixes') return void openFixes();
+    if (door === 'findRoom') return void openView('findRoom');
     if (door === 'freeToSpend') return void openView('freeToSpend');
     if (action.door === 'horizonShort') {
       return void showOnPlan('horizon', { itemId: action.itemId });

@@ -1,4 +1,5 @@
-import { useDeferredValue, useMemo, useState, type ReactNode } from 'react';
+import type { Cents } from '@apps/runway/types';
+import { useMemo, type ReactNode } from 'react';
 import { useStore } from 'react-redux';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
@@ -6,54 +7,68 @@ import { join } from '@moondreamsdev/dreamer-ui/utils';
 
 import InlineNotice from '@/components/InlineNotice';
 import { NOTICE_ACTION_CLASSES } from '@/components/noticeActionClasses';
+import DebugDetails from '@/components/DebugDetails';
+import ChangeReadingView from '@apps/runway/components/ChangeReadingView';
+import { useChangedItems } from '@apps/runway/hooks/useChangedItems';
+import {
+  describeGives,
+  type ChangeStanding,
+} from '@apps/runway/utils/describeChange';
 import NeedsALookRow from '@apps/runway/components/NeedsALookRow';
-import ShowMoreButton from '@/components/ShowMoreButton';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { useAppSelector, type RootState } from '@/store';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { ActionSection } from '@apps/runway/components/ActionSection';
 import { MaskedText } from '@apps/runway/components/MaskedText';
-import { formatCents } from '@/utils/moneyUtils';
+import { formatCents, formatCentsShort } from '@/utils/moneyUtils';
 import {
+  CHANGE_GIVES_WORDS,
   CHANGE_WORDS,
-  COMPACT_MOVE_WORDS,
-  EFFECT_FOCUS_WORDS,
-  EFFECT_FOLD_WORDS,
   FIX_WORDS,
-  FORM_FLOW_WORDS,
   MOVED_DAY_WORDS,
-  PREVIEW_SHOWN,
 } from '@apps/runway/constants';
-import { todayAsUtcDate } from '@apps/runway/engine/dates';
+import { DAY_MS, todayAsUtcDate } from '@apps/runway/engine/dates';
 import {
   describeHoldsBlocks,
   type HoldsBlock,
   isSameLookahead,
 } from '@apps/runway/utils/lookaheadText';
 import {
-  previewChange,
   previewItemShorts,
   previewLookahead,
+  previewChangeSteps,
+  walkedInputSteps,
+  walkLayeredSteps,
   previewOverrideCarry,
+  previewStanding,
   type ItemShortsReading,
   type PreviewChange,
   type PreviewDay,
+  type PreviewVersion,
 } from '@apps/runway/store/selectors/previewSelectors';
 import {
-  selectBillProgress,
   selectComingDays,
   selectResolvedPlan,
   selectIsMovesLoaded,
   selectIsRecordsReady,
-  selectDraftHeldByItem,
-  selectRefillWaitingIds,
   selectSettledKey,
   selectStance,
 } from '@apps/runway/store/selectors/runwaySelectors';
+import { selectSpokenFree } from '@apps/runway/store/selectors/billCoverSelectors';
+import {
+  runSliced,
+  useSettledReading,
+  useSettledValue,
+} from '@apps/runway/hooks/useSettledReading';
 import { useOpenIncomeFix } from '@apps/runway/hooks/useOpenIncomeFix';
 import { getOneTimeNotes } from '@apps/runway/utils/payFrom';
+import {
+  getAskedCents,
+  getScope,
+  getSubjectId,
+  readChangeWords,
+} from '@apps/runway/utils/changeReading';
 
-const MAX_LINES_SHOWN = 3;
 const NO_PINNED: ReadonlySet<string> = new Set();
 
 interface EffectPreviewProps {
@@ -63,7 +78,7 @@ interface EffectPreviewProps {
   emptyText?: string;
   /** Words for a form that is finished but has no change in it yet. */
   waitingText?: string;
-  /** One summary line with a door to each day, for a form whose subject is the change itself. */
+  /** Folds the pays table behind a door. */
   isCompact?: boolean;
   /** What the change does, said first and in place of the plan-level notices: the form's own reading of the days it moves. */
   describeLead?: (
@@ -81,6 +96,7 @@ interface EffectPreviewProps {
   caption?: string;
   /** The caller's own reading, drawn first under the caption; the section stays when it is the only thing to say. */
   lead?: ReactNode;
+  choices?: ReactNode;
   /** Says when the item's cost lines come up short on the pays once the change is made; null says nothing. */
   shortNote?: {
     itemId: string;
@@ -90,212 +106,86 @@ interface EffectPreviewProps {
   holds?: { blocks: HoldsBlock[]; isSame: boolean } | null;
   /** Leaves out the standing "still comes up short" warning, for a change that does not touch the shortfall. */
   isStandingQuiet?: boolean;
+  /** The preview is a whole page: its title already says what it is, and a shortfall is said once. */
+  isPage?: boolean;
+  onRead?: (read: { key: string; isFailed: boolean }) => void;
+  onRetry?: () => void;
+  /** Sets the day the change starts, offered where a later start would fit. */
+  onStartFrom?: (on: number) => void;
 }
 
-interface EffectEntry {
-  key: string;
-  title: string;
-  note: string | null;
-  lines: { name: string; text: string; isWords?: boolean }[];
-  free: string | null;
-  detail: string | null;
-}
-
-const listNames = (names: readonly string[]) =>
-  names.length <= 2
-    ? names.join(' and ')
-    : `${names.slice(0, 2).join(', ')}, plus ${names.length - 2} more`;
-
-const toDayEntry = (
-  day: PreviewDay,
-  pinned: ReadonlySet<string>,
-  focus: ReadonlySet<string> | null,
-): EffectEntry => {
-  const allLines =
-    day.kind === 'changed'
-      ? [...day.effect.lines].sort(
-          (a, b) => Number(pinned.has(b.itemId)) - Number(pinned.has(a.itemId)),
-        )
-      : [];
-  const allShortened = day.kind === 'changed' ? day.effect.shortened : [];
-  const isFocused = (itemId: string) => focus === null || focus.has(itemId);
-  const lines = allLines.filter((line) => isFocused(line.itemId));
-  const others = allLines.filter((line) => !isFocused(line.itemId));
-  const shortOthers = allShortened.filter(
-    (entry) =>
-      !isFocused(entry.itemId) &&
-      entry.afterShortCents > entry.beforeShortCents,
-  );
-  const easedCount = allShortened.filter(
-    (entry) =>
-      !isFocused(entry.itemId) &&
-      entry.afterShortCents <= entry.beforeShortCents,
-  ).length;
-  const getOthersText = () => {
-    if (others.length === 0) return EFFECT_FOCUS_WORDS.lessShort;
-    if (others.every((line) => line.afterCents === 0))
-      return EFFECT_FOCUS_WORDS.toOtherPays;
-    if (others.every((line) => line.afterCents > line.beforeCents))
-      return EFFECT_FOCUS_WORDS.getMore;
-    return EFFECT_FOCUS_WORDS.change;
+const withSetCents = (
+  change: PreviewChange,
+  itemId: string,
+  cents: Cents,
+): PreviewChange => {
+  const set = (version: PreviewVersion) => {
+    if (version.itemId !== itemId) return version;
+    const { payload } = version;
+    if ('funding' in payload) {
+      const amount = { kind: 'exact' as const, cents };
+      return {
+        ...version,
+        payload: { ...payload, funding: { ...payload.funding, amount } },
+      } as PreviewVersion;
+    }
+    if (!('amount' in payload)) return version;
+    return {
+      ...version,
+      payload: { ...payload, amount: { lowCents: cents, highCents: cents } },
+    } as PreviewVersion;
   };
-  const folded = [
-    ...(others.length + easedCount === 0
-      ? []
-      : [
-          {
-            name: EFFECT_FOCUS_WORDS.others(others.length + easedCount),
-            text: getOthersText(),
-            isWords: true,
-          },
-        ]),
-    ...(shortOthers.length === 0
-      ? []
-      : [
-          {
-            name: listNames(
-              shortOthers.map(
-                (entry) => day.names[entry.key]?.name ?? 'Something removed',
-              ),
-            ),
-            text: EFFECT_FOCUS_WORDS.short(shortOthers.length),
-            isWords: true,
-          },
-        ]),
-  ];
-  const shown = [
-    ...lines.map((line) => ({
-      name: day.names[line.key]?.name ?? 'Something removed',
-      text: `${formatCents(line.beforeCents)} → ${formatCents(line.afterCents)}`,
-    })),
-    ...allShortened
-      .filter((entry) => isFocused(entry.itemId))
-      .map((entry) => ({
-        name: day.names[entry.key]?.name ?? 'Something removed',
-        text:
-          entry.putInCents === 0 && entry.afterShortCents === 0
-            ? CHANGE_WORDS.noLongerAsked(
-                entry.beforeShortCents > 0
-                  ? formatCents(entry.beforeShortCents)
-                  : null,
-              )
-            : CHANGE_WORDS.putsInOf(
-                formatCents(entry.putInCents),
-                formatCents(entry.putInCents + entry.afterShortCents),
-                entry.putInCents > 0,
-              ),
-        isWords: true,
-      })),
-    ...folded,
-  ];
-  const isFreeMoved =
-    day.kind === 'changed' &&
-    day.effect.freeBeforeCents !== day.effect.freeAfterCents;
-  return {
-    key: day.dayKey,
-    title: `${formatDateOrdinalUTC(day.on)} · ${day.title}`,
-    note:
-      day.kind === 'added'
-        ? CHANGE_WORDS.added
-        : day.kind === 'removed'
-          ? CHANGE_WORDS.removed
-          : null,
-    lines: shown,
-    free: isFreeMoved
-      ? `${formatCents(day.effect.freeBeforeCents)} → ${formatCents(day.effect.freeAfterCents)}`
-      : null,
-    detail: null,
-  };
+  if (change.kind === 'versions')
+    return { ...change, versions: change.versions.map(set) };
+  return change.kind === 'version'
+    ? { ...change, version: set(change.version) }
+    : change;
 };
 
-/** Days that move the same way, with nothing of their own to say, become one row; the days where money moves, or that a warning names, come first (then the no-room days), each on its own. */
-const toEntries = (
-  days: readonly PreviewDay[],
-  pinned: ReadonlySet<string>,
-  namedOn: readonly number[],
-  focus: ReadonlySet<string> | null,
-): EffectEntry[] => {
-  const kindOf = (day: PreviewDay) =>
-    day.kind !== 'changed'
-      ? day.kind
-      : day.effect.lines.length === 0 &&
-          day.effect.shortened.length === 0 &&
-          day.effect.freeBeforeCents === day.effect.freeAfterCents
-        ? 'same'
-        : 'own';
-  const isMoved = (day: PreviewDay) =>
-    day.kind === 'changed' &&
-    (day.effect.lines.length > 0 ||
-      day.effect.freeBeforeCents !== day.effect.freeAfterCents ||
-      day.effect.shortened.some((entry) => entry.putInCents > 0) ||
-      namedOn.includes(day.on));
-  const ownDays = days.filter((day) => kindOf(day) === 'own');
-  const byDate = (a: PreviewDay, b: PreviewDay) => a.on - b.on;
-  const ranked = [
-    ...ownDays.filter(isMoved),
-    ...ownDays.filter((day) => !isMoved(day)),
-  ];
-  // The days a folded card shows first are the ones where money moved, each part kept in date order.
-  const own = [
-    ...ranked.slice(0, PREVIEW_SHOWN).sort(byDate),
-    ...ranked.slice(PREVIEW_SHOWN).sort(byDate),
-  ].map((day) => toDayEntry(day, pinned, focus));
-  const folded = (['removed', 'added', 'same'] as const).flatMap((kind) => {
-    const group = days.filter((day) => kindOf(day) === kind);
-    if (group.length === 0) return [];
-    if (group.length === 1 && kind !== 'same')
-      return [toDayEntry(group[0], pinned, focus)];
-    const first = formatDateOrdinalUTC(group[0].on);
-    const last = formatDateOrdinalUTC(group[group.length - 1].on);
-    return [
-      {
-        key: kind,
-        title: EFFECT_FOLD_WORDS[kind](group.length),
-        note: null,
-        lines: [],
-        free: null,
-        detail: group.length > 1 ? `${first} to ${last}` : first,
-      },
-    ];
+/**
+ * The largest whole-dollar amount from `from` up to `to` that leaves nothing short, `from` when none
+ * does. The first two tries take the shortfall off the amount, which often lands on it at once.
+ */
+const findFit = async (
+  from: Cents,
+  to: Cents,
+  toShort: Cents,
+  getShortCents: (cents: Cents) => Promise<Cents>,
+): Promise<Cents> => {
+  const search = async (
+    fits: Cents,
+    fails: Cents,
+    short: Cents,
+    guesses: number,
+  ): Promise<Cents> => {
+    if (fails - fits <= 100) return fits;
+    const guess = fails - Math.ceil(short / 100) * 100;
+    const next =
+      guesses > 0
+        ? Math.max(fits + 100, Math.min(guess, fails - 100))
+        : fits + Math.floor((fails - fits) / 200) * 100;
+    const nextShort = await getShortCents(next);
+    if (nextShort > 0) return search(fits, next, nextShort, guesses - 1);
+    const above = next + 100;
+    if (guesses <= 0 || above >= fails) return search(next, fails, short, 0);
+    const aboveShort = await getShortCents(above);
+    return aboveShort > 0 ? next : search(above, fails, short, 0);
+  };
+  return search(from, to, toShort, 2);
+};
+
+const describeFacts = (days: readonly PreviewDay[]) =>
+  days.map((day) => {
+    const lines = day.effect.lines.map(
+      (line) =>
+        `${day.names[line.key]?.name ?? line.key} ${formatCents(line.beforeCents)} → ${formatCents(line.afterCents)}`,
+    );
+    const shorts = day.effect.shortened.map(
+      (entry) =>
+        `${day.names[entry.key]?.name ?? entry.key} short ${formatCents(entry.beforeShortCents)} → ${formatCents(entry.afterShortCents)}`,
+    );
+    return `${formatDateOrdinalUTC(day.on)} ${day.kind}: ${[...lines, ...shorts, `free ${formatCents(day.effect.freeBeforeCents)} → ${formatCents(day.effect.freeAfterCents)}`].join(', ')}`;
   });
-  return [...own, ...folded];
-};
-
-/** Days a change only moves to other dates, each keeping what it leaves: pairs of a day taken away and a day added, in date order. */
-const getMoves = (days: readonly PreviewDay[]) => {
-  const removed = days.filter((day) => day.kind === 'removed');
-  const added = days.filter((day) => day.kind === 'added');
-  const isMove =
-    removed.length > 0 &&
-    removed.length === added.length &&
-    removed.length + added.length === days.length &&
-    removed.every(
-      (day, index) =>
-        day.effect.freeBeforeCents === added[index].effect.freeAfterCents,
-    );
-  return { removed, added, isMove };
-};
-
-/** What a change does when no day's "Left from this day" moves, or it only follows a day to its new date: the dates that move, or how many days change. */
-const describeUnmoved = (days: readonly PreviewDay[]) => {
-  const { removed, added, isMove } = getMoves(days);
-  if (isMove && removed.length === 1)
-    return COMPACT_MOVE_WORDS.movesTo(
-      formatDateOrdinalUTC(removed[0].on),
-      formatDateOrdinalUTC(added[0].on),
-    );
-  if (isMove)
-    return COMPACT_MOVE_WORDS.manyMove(
-      removed.length,
-      formatDateOrdinalUTC(removed[0].on),
-    );
-  if (days.length === 1)
-    return COMPACT_MOVE_WORDS.oneChanges(formatDateOrdinalUTC(days[0].on));
-  return COMPACT_MOVE_WORDS.manyChange(
-    days.length,
-    formatDateOrdinalUTC(days[0].on),
-  );
-};
 
 /** Each upcoming income day a change would move, before and after, worked out by the same engine that drafts the days. */
 function EffectPreview({
@@ -312,151 +202,293 @@ function EffectPreview({
   holds,
   shortNote,
   isStandingQuiet = false,
+  isPage = false,
+  choices,
+  onStartFrom,
+  onRead,
+  onRetry,
 }: EffectPreviewProps) {
   const today = todayAsUtcDate();
   const items = useAppSelector((state) => state.runway.items);
   const versions = useAppSelector((state) => state.runway.versions);
   const openDays = useAppSelector((state) => state.runway.days);
   const stance = useAppSelector(selectStance);
-  const heldByItem = useAppSelector(selectDraftHeldByItem);
-  const waitingIds = useAppSelector(selectRefillWaitingIds);
   const settledKey = useAppSelector(selectSettledKey);
-  const billProgress = useAppSelector(selectBillProgress);
   const store = useStore<RootState>();
   const isLedgerReady = useAppSelector(
     (state) => selectIsMovesLoaded(state) && selectIsRecordsReady(state),
   );
-  const [isOpen, setIsOpen] = useState(false);
-  const [isEvery, setIsEvery] = useState(false);
-  const [expandedKeys, setExpandedKeys] = useState<readonly string[]>([]);
   const { isHidden } = useValuesHidden();
+  const changedItems = useChangedItems(today);
   const incomeFix = useOpenIncomeFix();
-  const settledJson = useDeferredValue(changeJson);
+  const freeNowCents = useAppSelector(selectSpokenFree);
+  const settledJson = useSettledValue(changeJson);
   const settledVirtual = useMemo<PreviewChange | null>(
     () => (settledJson === null ? null : JSON.parse(settledJson)),
     [settledJson],
   );
   const virtual = changeJson;
-
-  const days = useMemo(() => {
-    if (settledVirtual === null) return null;
-    const result = previewChange(
-      {
-        items,
-        versions,
-        openDays,
-        stance,
-        today,
-        heldByItem,
-        waitingIds,
-        settledKey,
-        billProgress,
-      },
-      settledVirtual,
-    );
-    return result;
-  }, [
-    settledVirtual,
-    items,
-    versions,
-    openDays,
-    stance,
-    today,
-    heldByItem,
-    waitingIds,
-    settledKey,
-    billProgress,
-  ]);
-
-  const shortText = useMemo(() => {
-    if (shortNote === undefined || settledVirtual === null) return null;
-    const reading = previewItemShorts(
-      {
-        items,
-        versions,
-        openDays,
-        stance,
-        today,
-        heldByItem,
-        waitingIds,
-        settledKey,
-        billProgress,
-      },
-      settledVirtual,
-      shortNote.itemId,
-    );
-    return shortNote.describe(reading);
-  }, [
-    shortNote,
-    settledVirtual,
-    items,
-    versions,
-    openDays,
-    stance,
-    today,
-    heldByItem,
-    waitingIds,
-    settledKey,
-    billProgress,
-  ]);
-
-  const movedNotes = useMemo(() => {
-    if (settledVirtual === null) return [];
-    const { stranded } = previewOverrideCarry(
-      { items, versions, openDays, today, settledKey },
-      settledVirtual,
-    );
-    const result = [
-      ...(stranded.length > 0
-        ? [
-            {
-              tone: 'warning' as const,
-              text: MOVED_DAY_WORDS.stranded(
-                stranded.length,
-                formatDateOrdinalUTC(stranded[0].expectedOn),
-              ),
-            },
-          ]
-        : []),
-    ];
-    return result;
-  }, [settledVirtual, items, versions, openDays, today, settledKey]);
-
+  const ledger = useAppSelector((state) => state.runway);
   const comingDays = useAppSelector((state) => selectComingDays(state, today));
   const plan = useAppSelector((state) => selectResolvedPlan(state, today));
   const oneTimeNotes = useMemo(
     () => getOneTimeNotes(comingDays, plan, stance),
     [comingDays, plan, stance],
   );
-  const ownHolds = useMemo(() => {
-    if (holds !== undefined || settledVirtual === null || !isLedgerReady)
-      return null;
-    const { before, after } = previewLookahead(
-      store.getState(),
-      today,
-      settledVirtual,
-    );
-    const isSame = isSameLookahead(before, after);
-    return {
-      blocks: describeHoldsBlocks(before, after, isHidden, oneTimeNotes),
-      isSame,
+  // The note is rebuilt each render, so the slow reading depends on its item alone.
+  const shortItemId = shortNote?.itemId;
+
+  const readPreview = useMemo(() => {
+    if (settledVirtual === null) return null;
+    const work = async (pause: () => Promise<void>) => {
+      const state = { ...store.getState(), runway: ledger };
+      const inputs = await runSliced(
+        walkedInputSteps(state, today, settledVirtual),
+        pause,
+      );
+      const days = await runSliced(
+        previewChangeSteps(inputs, settledVirtual),
+        pause,
+      );
+      const { stranded } = previewOverrideCarry(
+        { items, versions, openDays, today, settledKey },
+        settledVirtual,
+      );
+      const movedNotes =
+        stranded.length > 0
+          ? [
+              {
+                tone: 'warning' as const,
+                text: MOVED_DAY_WORDS.stranded(
+                  stranded.length,
+                  formatDateOrdinalUTC(stranded[0].expectedOn),
+                ),
+              },
+            ]
+          : [];
+      await pause();
+      const shortsReading =
+        shortItemId === undefined
+          ? null
+          : previewItemShorts(inputs, settledVirtual, shortItemId);
+      const isHoldsAsked = holds === undefined && isLedgerReady;
+      const getOwnHolds = () => {
+        const { before, after } = previewLookahead(
+          state,
+          today,
+          settledVirtual,
+        );
+        return {
+          blocks: describeHoldsBlocks(before, after, isHidden, oneTimeNotes),
+          isSame: isSameLookahead(before, after),
+          shortIds: new Set(after.horizonShort.map((short) => short.itemId)),
+        };
+      };
+      const ownHolds = isHoldsAsked ? getOwnHolds() : null;
+      await pause();
+      const standing = isHidden
+        ? undefined
+        : previewStanding(state, today, settledVirtual);
+      return {
+        change: settledVirtual,
+        days,
+        movedNotes,
+        shortsReading,
+        ownHolds,
+        standing,
+      };
     };
-    // The plan slices are what the lookahead reads; the store snapshot is read at that moment.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    return async (pause: () => Promise<void>) => {
+      const key = settledJson as string;
+      try {
+        const value = await work(pause);
+        onRead?.({ key, isFailed: false });
+        return { ...value, key };
+      } catch (error) {
+        // A reading that was dropped for a newer one rejects with nothing.
+        if (error !== undefined) onRead?.({ key, isFailed: true });
+        throw error;
+      }
+    };
   }, [
     settledVirtual,
-    isLedgerReady,
-    today,
+    settledJson,
+    onRead,
+    store,
+    ledger,
     items,
     versions,
     openDays,
+    today,
+    settledKey,
+    shortItemId,
+    holds,
+    isLedgerReady,
     isHidden,
     oneTimeNotes,
-    holds,
   ]);
+  const preview = useSettledReading(readPreview);
+  const shown = virtual === null ? null : preview.last;
+  const isStale = virtual !== null && shown?.key !== virtual;
+  const shownChange = shown?.change ?? null;
+  const days = shown?.days ?? null;
+  const shortsReading = shown?.shortsReading ?? null;
+  const movedNotes = shown?.movedNotes ?? [];
+  const ownHolds = shown?.ownHolds ?? null;
+  const standing = shown?.standing;
   const holdsText = holds === undefined ? ownHolds : holds;
 
+  const shortText =
+    shortNote === undefined || shortsReading === null
+      ? null
+      : shortNote.describe(shortsReading);
+
+  const getReading = (
+    readDays: readonly PreviewDay[] | null,
+    readStanding: typeof standing,
+  ) => {
+    if (virtual === null || readDays === null || readDays.length === 0)
+      return null;
+    return readChangeWords({
+      change: shownChange as PreviewChange,
+      pays: readDays,
+      versions,
+      changedItems,
+      today,
+      isHidden,
+      standing: readStanding,
+      freeNowCents,
+      isNewlyShort:
+        holdsText?.blocks.some(
+          (block) => block.tone === 'warning' && block.isStanding !== true,
+        ) ?? false,
+      leadIds: new Set([
+        ...(pinnedItemIds ?? NO_PINNED),
+        ...(focusItemIds ?? NO_PINNED),
+      ]),
+    });
+  };
+  const reading = getReading(days, standing);
+  const subjectId = shownChange && getSubjectId(shownChange);
+  const asked = shownChange && getAskedCents(shownChange, subjectId, versions);
+  const beforeCents = asked?.beforeCents ?? 0;
+  const afterCents = asked?.afterCents ?? 0;
+  const shortCents = reading?.shortCents ?? 0;
+  const shortOn = reading?.shortOn ?? null;
+  const isShortOnce = reading?.isShortOnce ?? false;
+  const readWay = useMemo(() => {
+    if (
+      isHidden ||
+      preview.isPending ||
+      shortCents === 0 ||
+      shownChange === null ||
+      days === null ||
+      subjectId === null ||
+      afterCents <= beforeCents
+    )
+      return null;
+    return async (pause: () => Promise<void>) => {
+      const state = { ...store.getState(), runway: ledger };
+      const describeTried = (
+        pays: PreviewDay[],
+        tried: PreviewChange,
+        standingAt?: ChangeStanding,
+      ) =>
+        describeGives({
+          pays,
+          items: changedItems,
+          subject: { itemId: subjectId, name: '' },
+          scope: getScope(tried),
+          isHidden: false,
+          standing: standingAt,
+        }).shortCents;
+      // A shortfall only grows with the amount, so a kind the asked amount is not short of is never looked at.
+      const payShort = describeTried(days, shownChange);
+      const isBillShort = shortCents > payShort;
+      const getShortCents = async (cents: Cents) => {
+        const tried = withSetCents(shownChange, subjectId, cents);
+        await pause();
+        const pays =
+          payShort > 0
+            ? await runSliced(
+                previewChangeSteps(
+                  await runSliced(walkedInputSteps(state, today, tried), pause),
+                  tried,
+                ),
+                pause,
+              )
+            : days;
+        const linesShort = payShort > 0 ? describeTried(pays, tried) : 0;
+        if (linesShort > 0 || !isBillShort) return linesShort;
+        await runSliced(walkLayeredSteps(state, today, tried), pause);
+        await pause();
+        return describeTried(pays, tried, previewStanding(state, today, tried));
+      };
+      const fit = await findFit(
+        beforeCents,
+        afterCents,
+        shortCents,
+        getShortCents,
+      );
+      // Something already short before the change stays short at any amount.
+      const isAlreadyShort =
+        days.some((day) =>
+          [...day.effect.lines, ...day.effect.shortened].some(
+            (entry) => (entry.beforeShortCents ?? 0) > 0,
+          ),
+        ) ||
+        Object.values(standing?.bills ?? {}).some(
+          (bill) => bill.beforeCents > 0,
+        );
+      const fits = isAlreadyShort
+        ? CHANGE_GIVES_WORDS.amountAdds
+        : CHANGE_GIVES_WORDS.amountFits;
+      if (fit > beforeCents)
+        return {
+          text: fits(formatCentsShort(fit)),
+          start: null,
+        };
+      if (shortOn === null) return null;
+      const on = formatDateOrdinalUTC(shortOn);
+      return {
+        text: CHANGE_GIVES_WORDS.noRaiseFits(on),
+        start: isShortOnce
+          ? {
+              text: CHANGE_GIVES_WORDS.startAfter(on),
+              on: shortOn + DAY_MS,
+            }
+          : null,
+      };
+    };
+  }, [
+    isHidden,
+    preview.isPending,
+    standing,
+    shortCents,
+    shortOn,
+    isShortOnce,
+    shownChange,
+    subjectId,
+    beforeCents,
+    afterCents,
+    days,
+    ledger,
+    changedItems,
+    store,
+    today,
+  ]);
+  const way = useSettledReading(readWay);
+
+  // A page's warnings come from its form, which works them out the same way.
+  const isWorking = virtual !== null && (days === null || holds === null);
   const getBody = () => {
+    if (isPage && isWorking) {
+      return (
+        <p role='status' className='text-muted-foreground min-h-24 text-sm'>
+          {CHANGE_WORDS.previewWorking}
+        </p>
+      );
+    }
     if (virtual === null || days === null) {
       return waitingText === undefined ? null : (
         <p className='text-muted-foreground text-sm'>{waitingText}</p>
@@ -464,8 +496,11 @@ function EffectPreview({
     }
     if (days.length === 0) {
       if (shortText !== null) return null;
-      if (holdsText?.blocks.some((block) => block.tone === 'warning'))
-        return null;
+      const isWarned = holdsText?.blocks.some(
+        (block) =>
+          block.tone === 'warning' && !(isHidden && block.isStanding === true),
+      );
+      if (isWarned) return null;
       if (describeLead !== undefined && holdsText?.isSame !== true) return null;
       if (emptyText === '') return null;
       return emptyText ? (
@@ -478,141 +513,25 @@ function EffectPreview({
         </p>
       );
     }
-    const entries = toEntries(
-      days,
-      pinnedItemIds ?? NO_PINNED,
-      (holdsText?.blocks ?? []).flatMap((block) =>
-        block.tone !== 'success' && block.namedOn != null
-          ? [block.namedOn]
-          : [],
-      ),
-      focusItemIds ?? null,
-    );
-    const isCapped =
-      isCompact && isOpen && !isEvery && entries.length > PREVIEW_SHOWN;
-    const shown =
-      isOpen && !isCapped ? entries : entries.slice(0, PREVIEW_SHOWN);
-    if (isCompact && !isOpen) {
-      const first = getMoves(days).isMove
-        ? undefined
-        : days.find(
-            (day) => day.effect.freeBeforeCents !== day.effect.freeAfterCents,
-          );
-      const count =
-        days.length === 1
-          ? FORM_FLOW_WORDS.compactOne
-          : FORM_FLOW_WORDS.compactMany(days.length);
-      return (
-        <div className='space-y-1'>
-          {first === undefined ? (
-            <p className='text-sm'>{describeUnmoved(days)}</p>
-          ) : (
-            <p className='text-sm'>
-              {count} {formatDateOrdinalUTC(first.on)}:{' '}
-              <span className='whitespace-nowrap tabular-nums'>
-                <MaskedText>
-                  {`${formatCents(first.effect.freeBeforeCents)} to ${formatCents(first.effect.freeAfterCents)}`}
-                </MaskedText>
-              </span>
-              {!isHidden && ` ${FORM_FLOW_WORDS.compactLeft}`}
-            </p>
-          )}
-          <ShowMoreButton isOpen={false} onClick={() => setIsOpen(true)}>
-            {FORM_FLOW_WORDS.compactDoor}
-          </ShowMoreButton>
-        </div>
-      );
-    }
+    if (reading === null) return null;
     return (
-      <div className='space-y-1'>
-        <ul className='border-border divide-border bg-card divide-y rounded-2xl border'>
-          {shown.map((entry) => (
-            <li key={entry.key} className='space-y-1 p-3 text-sm'>
-              <p className='line-clamp-2 font-medium break-words'>
-                {entry.title}
-              </p>
-              {(expandedKeys.includes(entry.key)
-                ? entry.lines
-                : entry.lines.slice(0, MAX_LINES_SHOWN)
-              ).map((line) => (
-                <p
-                  key={`${line.name}:${line.text}`}
-                  className={
-                    line.isWords
-                      ? 'space-y-0.5'
-                      : 'flex items-baseline justify-between gap-x-3'
-                  }
-                >
-                  <span
-                    className={join(
-                      'min-w-0 break-words',
-                      line.isWords && 'block',
-                    )}
-                  >
-                    {line.name}
-                  </span>
-                  <span
-                    className={join(
-                      'tabular-nums',
-                      line.isWords
-                        ? 'text-muted-foreground block'
-                        : 'font-medium whitespace-nowrap',
-                    )}
-                  >
-                    <MaskedText>{line.text}</MaskedText>
-                  </span>
-                </p>
-              ))}
-              {entry.lines.length > MAX_LINES_SHOWN && (
-                <ShowMoreButton
-                  isOpen={expandedKeys.includes(entry.key)}
-                  onClick={() =>
-                    setExpandedKeys((keys) =>
-                      keys.includes(entry.key)
-                        ? keys.filter((key) => key !== entry.key)
-                        : [...keys, entry.key],
-                    )
-                  }
-                >
-                  {expandedKeys.includes(entry.key)
-                    ? 'Show fewer'
-                    : `Show ${entry.lines.length - MAX_LINES_SHOWN} more`}
-                </ShowMoreButton>
-              )}
-              {entry.free && (
-                <p className='text-muted-foreground flex items-baseline justify-between gap-3'>
-                  <span>{CHANGE_WORDS.freeNow}</span>
-                  <span className='whitespace-nowrap tabular-nums'>
-                    <MaskedText>{entry.free}</MaskedText>
-                  </span>
-                </p>
-              )}
-              {entry.note && (
-                <p className='text-muted-foreground'>{entry.note}</p>
-              )}
-              {entry.detail && (
-                <p className='text-muted-foreground'>{entry.detail}</p>
-              )}
-            </li>
-          ))}
-        </ul>
-        {isCapped && (
-          <ShowMoreButton isOpen={false} onClick={() => setIsEvery(true)}>
-            {`Show ${entries.length - PREVIEW_SHOWN} more`}
-          </ShowMoreButton>
-        )}
-        {(entries.length > PREVIEW_SHOWN || isCompact) && !isCapped && (
-          <ShowMoreButton
-            isOpen={isOpen}
-            onClick={() => {
-              setIsOpen(!isOpen);
-              setIsEvery(false);
-            }}
-          >
-            {isOpen
-              ? 'Show fewer'
-              : `Show ${entries.length - PREVIEW_SHOWN} more`}
-          </ShowMoreButton>
+      <div className='space-y-3'>
+        <ChangeReadingView
+          reading={reading}
+          way={way.value}
+          isWayPending={way.isPending}
+          onStartFrom={onStartFrom}
+          isCompact={isCompact}
+          isSentenceShown={describeLead === undefined}
+        >
+          {choices}
+        </ChangeReadingView>
+        {!isHidden && (
+          <DebugDetails
+            title={CHANGE_GIVES_WORDS.debugTitle}
+            message={CHANGE_GIVES_WORDS.debugMessage(days.length)}
+            facts={describeFacts(days)}
+          />
         )}
       </div>
     );
@@ -620,15 +539,33 @@ function EffectPreview({
 
   const isLeadShown =
     describeLead !== undefined && days !== null && days.length > 0;
+  // The warning already says what the event is short by its date, so the pays' own split is not a second figure.
+  const isShortSaid =
+    ownHolds !== null &&
+    shortNote !== undefined &&
+    ownHolds.shortIds.has(shortNote.itemId) &&
+    ownHolds.blocks.some(
+      (block) => block.tone === 'warning' && block.itemId === shortNote.itemId,
+    );
+  const noteText = isShortSaid ? null : shortText;
   const shownBlocks =
     holdsText && !(isCompact && holdsText.isSame)
       ? holdsText.blocks.filter(
           (block) =>
             (describeLead === undefined || block.tone === 'warning') &&
             !(isStandingQuiet && block.isStanding === true) &&
+            !(isHidden && block.isStanding === true) &&
+            // A page is about this change alone, and says its shortfall once.
+            !(isPage && block.isStanding === true) &&
+            !(
+              isPage &&
+              (reading?.shortCents ?? 0) > 0 &&
+              block.tone === 'warning' &&
+              !block.isIncomeFix
+            ) &&
             !(
               block.isStanding === true &&
-              shortText !== null &&
+              noteText !== null &&
               block.standingItemId === shortNote?.itemId
             ),
         )
@@ -654,12 +591,28 @@ function EffectPreview({
       ))
     : [];
 
-  const body = getBody();
+  const getFailure = () => (
+    <div className='space-y-2'>
+      <InlineNotice tone='warning'>{CHANGE_WORDS.previewFailed}</InlineNotice>
+      <DebugDetails message={String(preview.error)} />
+      <Button
+        type='button'
+        variant='secondary'
+        onClick={() => {
+          preview.retry();
+          onRetry?.();
+        }}
+      >
+        {CHANGE_WORDS.previewRetry}
+      </Button>
+    </div>
+  );
+  const body = preview.error ? getFailure() : getBody();
   if (
     body === null &&
     movedNotes.length === 0 &&
     shownBlocks.length === 0 &&
-    shortText === null &&
+    noteText === null &&
     !isLeadShown &&
     lead === null
   ) {
@@ -668,60 +621,75 @@ function EffectPreview({
   const hasNote = shownBlocks.some((block) => block.hasNote === true);
 
   return (
-    <ActionSection caption={caption ?? CHANGE_WORDS.previewHeading}>
-      {lead}
-      {isLeadShown &&
-        isHidden &&
-        shownBlocks.map((block) => <NeedsALookRow key={block.text} />)}
-      {isLeadShown && describeLead(days, isHidden, leadShortfalls)}
-      {body}
-      {movedNotes.map((note) => (
-        <InlineNotice key={note.text} tone={note.tone}>
-          {note.text}
-        </InlineNotice>
-      ))}
-      {shortText !== null && (
-        <div data-change-warning=''>
-          <InlineNotice tone='warning'>
-            <MaskedText>{shortText}</MaskedText>
-          </InlineNotice>
-        </div>
+    <ActionSection
+      caption={isPage ? '' : (caption ?? CHANGE_WORDS.previewHeading)}
+    >
+      {isPage && isStale && days !== null && !preview.error && (
+        <p role='status' className='text-muted-foreground text-sm'>
+          {CHANGE_WORDS.previewWorking}
+        </p>
       )}
-      {!isLeadShown &&
-        shownBlocks.map((block) =>
-          isHidden && block.tone === 'warning' ? (
-            <div key={block.text} data-change-warning=''>
-              <NeedsALookRow />
-            </div>
-          ) : (
-            <div
-              key={block.text}
-              data-change-warning={block.tone === 'warning' ? '' : undefined}
-            >
-              <InlineNotice tone={block.isStanding ? 'warning' : block.tone}>
-                {renderFigure(block)}
-                {block.isIncomeFix && (
-                  <Button
-                    type='button'
-                    size='sm'
-                    className={join(
-                      'mt-2',
-                      NOTICE_ACTION_CLASSES[
-                        block.isStanding ? 'warning' : block.tone
-                      ],
-                    )}
-                    onClick={incomeFix.open}
-                  >
-                    {incomeFix.hasEndingPay
-                      ? FIX_WORDS.openIncomeEnd
-                      : FIX_WORDS.addIncome}
-                  </Button>
-                )}
-              </InlineNotice>
-            </div>
-          ),
+      <div
+        className={join(
+          'contents',
+          isPage && isStale && !preview.error && '*:opacity-50',
         )}
-      {hasNote && !isHidden && warningActions}
+        inert={isPage && isStale && !preview.error}
+      >
+        {lead}
+        {isLeadShown &&
+          isHidden &&
+          shownBlocks.map((block) => <NeedsALookRow key={block.text} />)}
+        {isLeadShown && describeLead(days, isHidden, leadShortfalls)}
+        {body}
+        {movedNotes.map((note) => (
+          <InlineNotice key={note.text} tone={note.tone}>
+            {note.text}
+          </InlineNotice>
+        ))}
+        {noteText !== null && !isHidden && (
+          <div data-change-warning=''>
+            <InlineNotice tone='warning'>
+              <MaskedText>{noteText}</MaskedText>
+            </InlineNotice>
+          </div>
+        )}
+        {!isLeadShown &&
+          shownBlocks.map((block) =>
+            isHidden && block.tone === 'warning' ? (
+              <div key={block.text} data-change-warning=''>
+                <NeedsALookRow />
+              </div>
+            ) : (
+              <div
+                key={block.text}
+                data-change-warning={block.tone === 'warning' ? '' : undefined}
+              >
+                <InlineNotice tone={block.isStanding ? 'warning' : block.tone}>
+                  {renderFigure(block)}
+                  {block.isIncomeFix && (
+                    <Button
+                      type='button'
+                      size='sm'
+                      className={join(
+                        'mt-2',
+                        NOTICE_ACTION_CLASSES[
+                          block.isStanding ? 'warning' : block.tone
+                        ],
+                      )}
+                      onClick={incomeFix.open}
+                    >
+                      {incomeFix.hasEndingPay
+                        ? FIX_WORDS.openIncomeEnd
+                        : FIX_WORDS.addIncome}
+                    </Button>
+                  )}
+                </InlineNotice>
+              </div>
+            ),
+          )}
+        {hasNote && !isHidden && warningActions}
+      </div>
     </ActionSection>
   );
 }

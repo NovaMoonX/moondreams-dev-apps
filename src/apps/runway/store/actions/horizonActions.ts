@@ -1,3 +1,4 @@
+import { settleQueuedWrite } from '@/lib/firebase/queuedWrite';
 import { runHeldTransaction } from '@apps/runway/store/actions/heldTransaction';
 import { doc, writeBatch, type Transaction } from 'firebase/firestore';
 
@@ -36,6 +37,7 @@ import {
   readCancel,
   type CancelChangeInput,
 } from '@apps/runway/store/actions/itemActions';
+import { readDayRestores } from '@apps/runway/store/actions/dayActions';
 import {
   assertPlanStarted,
   assertSourceLive,
@@ -161,7 +163,7 @@ export async function addHorizon(
     batch.set(planDoc(uid, 'items', horizonId), header);
     batch.set(planDoc(uid, 'versions', version.id), version);
     batch.set(planDoc(uid, 'changes', changeId), change);
-    await batch.commit();
+    await settleQueuedWrite(batch.commit());
     return { horizonId };
   }
 
@@ -908,7 +910,7 @@ export async function setHorizonStateWith(
     ]);
 
   return runHeldTransaction(uid, async (transaction) => {
-    const [[plan, item, version, existing, ...places], writes, bills] =
+    const [[plan, item, version, existing, ...places], writes, bills, restore] =
       await Promise.all([
         Promise.all([
           transaction.get(doc(db, 'apps', 'runway', 'plans', uid)),
@@ -931,6 +933,12 @@ export async function setHorizonStateWith(
               transaction.get(planDoc(uid, 'changes', getEndChangeId(itemId))),
             ]),
           ),
+        ),
+        readDayRestores(
+          transaction,
+          uid,
+          encryption,
+          cancels.map(({ input: cancel }) => cancel),
         ),
       ]);
     if (version.exists() || existing?.exists()) return false;
@@ -970,6 +978,7 @@ export async function setHorizonStateWith(
       sealed: changeSealed,
     } satisfies ChangeDoc);
     writes.forEach((write) => write?.());
+    restore();
     endBills.forEach(({ itemId, heldChoice }, index) => {
       const entryId = getEndEntryId(itemId, bills[index][1].exists(), now);
       transaction.update(planDoc(uid, 'items', itemId), {

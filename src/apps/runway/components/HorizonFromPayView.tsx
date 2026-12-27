@@ -47,6 +47,7 @@ import {
   type PreviewChange,
   type PreviewInputs,
 } from '@apps/runway/store/selectors/previewSelectors';
+import { selectLookahead } from '@apps/runway/store/selectors/lookaheadSelectors';
 import {
   selectBillProgress,
   selectDraftHeldByItem,
@@ -131,6 +132,9 @@ function HorizonFromPayView({
   const openDays = useAppSelector((state) => state.runway.days);
   const stance = useAppSelector(selectStance);
   const heldByItem = useAppSelector(selectDraftHeldByItem);
+  const walkedBefore = useAppSelector((state) =>
+    selectLookahead(state, todayAsUtcDate()),
+  );
   const waitingIds = useAppSelector(selectRefillWaitingIds);
   const settledKey = useAppSelector(selectSettledKey);
   const billProgress = useAppSelector(selectBillProgress);
@@ -155,6 +159,7 @@ function HorizonFromPayView({
       waitingIds,
       settledKey,
       billProgress,
+      walkedBefore,
     };
     return Object.fromEntries(
       shown.map((entry) => [
@@ -181,6 +186,7 @@ function HorizonFromPayView({
     waitingIds,
     settledKey,
     billProgress,
+    walkedBefore,
     shown,
     itemId,
     probeCents,

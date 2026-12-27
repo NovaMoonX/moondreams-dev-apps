@@ -7,7 +7,8 @@ import type {
   HorizonSealed,
 } from '@apps/runway/types';
 
-import { DAY_MS } from './dates';
+import { addUtcMonths, DAY_MS } from './dates';
+import { LOOKAHEAD_MONTHS } from './engineConstants';
 import type { GoalStretch } from './goalTimeline';
 import { planGoalTimeline, type PaceDay } from './pace';
 import { toPaceStretches } from './goalTimeline';
@@ -101,6 +102,7 @@ export function shouldNudgeHorizon(input: {
   if (targetDate === null || setOn === null || input.isLinked) return false;
   if (input.dismissedDate === targetDate) return false;
   if (input.today > targetDate) return false;
+  if (targetDate > addUtcMonths(input.today, LOOKAHEAD_MONTHS)) return false;
   return input.today >= getHorizonNudgeFrom(targetDate, setOn);
 }
 

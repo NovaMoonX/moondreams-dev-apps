@@ -963,6 +963,12 @@ function PurchaseScreen({
         : []),
   ];
 
+  const hasMakeRuleRow =
+    canMakeRule &&
+    (merchantRule === null
+      ? heldRule === null && suggestion === null
+      : merchantRule.id !== heldRule?.id);
+
   if (isMore) {
     return (
       <>
@@ -998,40 +1004,37 @@ function PurchaseScreen({
               caption={isEmail ? SPEND_WORDS.purchaseActionsCaption : undefined}
             >
               {!isPlaceable && editRows}
-              {canMakeRule &&
-                (merchantRule === null
-                  ? heldRule === null && suggestion === null
-                  : merchantRule.id !== heldRule?.id) && (
-                  <ActionRow
-                    isGrouped
-                    hasChevron
-                    icon={<Repeat />}
-                    label={
-                      merchantRule !== null
-                        ? RULE_WORDS.yourRule
-                        : isPlacedByHand &&
-                            chosenEnvelopeId !== null &&
-                            purchase.merchant?.trim()
-                          ? RULE_WORDS.alwaysSendTo(
-                              purchase.merchant.trim(),
-                              nameOf(chosenEnvelopeId),
-                            )
-                          : RULE_WORDS.alwaysDo
-                    }
-                    subtitle={
-                      merchantRule !== null
-                        ? describeRuleSentence(merchantRule)
-                        : isPlacedByHand
-                          ? RULE_WORDS.alwaysSendSub
-                          : RULE_WORDS.alwaysDoSub
-                    }
-                    onClick={() =>
-                      merchantRule === null
-                        ? openRuleStep('make', null)
-                        : openRuleStep('edit', merchantRule.id)
-                    }
-                  />
-                )}
+              {hasMakeRuleRow && (
+                <ActionRow
+                  isGrouped
+                  hasChevron
+                  icon={<Repeat />}
+                  label={
+                    merchantRule !== null
+                      ? RULE_WORDS.yourRule
+                      : isPlacedByHand &&
+                          chosenEnvelopeId !== null &&
+                          purchase.merchant?.trim()
+                        ? RULE_WORDS.alwaysSendTo(
+                            purchase.merchant.trim(),
+                            nameOf(chosenEnvelopeId),
+                          )
+                        : RULE_WORDS.alwaysDo
+                  }
+                  subtitle={
+                    merchantRule !== null
+                      ? describeRuleSentence(merchantRule)
+                      : isPlacedByHand
+                        ? RULE_WORDS.alwaysSendSub
+                        : RULE_WORDS.alwaysDoSub
+                  }
+                  onClick={() =>
+                    merchantRule === null
+                      ? openRuleStep('make', null)
+                      : openRuleStep('edit', merchantRule.id)
+                  }
+                />
+              )}
               {placedRule !== null && (
                 <ActionRow
                   isGrouped
@@ -1448,7 +1451,9 @@ function PurchaseScreen({
             hasChevron
             icon={<Ellipsis />}
             label={SPEND_WORDS.moreLabel}
-            subtitle={SPEND_WORDS.moreSub}
+            subtitle={SPEND_WORDS.moreSub(
+              hasMakeRuleRow || placedRule !== null || suggestion !== null,
+            )}
             onClick={() => setIsMore(true)}
           />
         </div>

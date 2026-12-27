@@ -2,6 +2,7 @@ import BeforeAfterRow from '@/components/BeforeAfterRow';
 import { formatCents, formatCentsShort } from '@/utils/moneyUtils';
 import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
+import { useAppSelector } from '@/store';
 import { getLineTitle } from '@apps/runway/engine/differences';
 import ItemBadge from '@apps/runway/components/ItemBadge';
 import { useRecordedEmoji } from '@apps/runway/hooks/useItemEmoji';
@@ -23,8 +24,6 @@ interface RecordLineRowProps {
   note?: string | null;
   /** A heading above already says the line got less, so a hidden row doesn't repeat it. */
   isShortSaidAbove?: boolean;
-  /** A bill's gap is a shortfall at any priority; a Want or Should only got less. */
-  isBill?: boolean;
 }
 
 /** One line of a confirmed day, as it was kept with the name it had then. */
@@ -33,22 +32,31 @@ function RecordLineRow({
   plannedCents,
   note,
   isShortSaidAbove = false,
-  isBill = false,
 }: RecordLineRowProps) {
+  // A bill's gap is a shortfall at any priority; a Want or Should only got less.
+  const isBill = useAppSelector((state) =>
+    state.runway.items.some(
+      (item) => item.id === line.itemId && item.kind === 'bill',
+    ),
+  );
   const mask = useMaskedText();
   const emoji = useRecordedEmoji(line.emoji, line.itemId);
   const { isHidden } = useValuesHidden();
   const name = getLineTitle(line) || DRAFT_WORDS.billFallback;
   const costItem = line.costName === null ? '' : line.name;
   const isChanged = plannedCents !== undefined && plannedCents !== line.cents;
+  const isShortfall = isBill || line.tier === 'must';
+  // Beside its planned amount, a line got less than that plan, not than its usual share.
+  const lessCents =
+    isChanged && !isShortfall ? plannedCents - line.cents : line.shortBy;
   const shortText =
-    line.shortBy <= 0 || (isHidden && isShortSaidAbove)
+    lessCents <= 0 || (isHidden && isShortSaidAbove)
       ? null
       : isHidden
         ? RECORD_WORDS.shortHidden
-        : (isBill || line.tier === 'must'
-            ? RECORD_WORDS.short
-            : RECORD_WORDS.less)(formatCentsShort(line.shortBy));
+        : (isShortfall ? RECORD_WORDS.short : RECORD_WORDS.less)(
+            formatCentsShort(lessCents),
+          );
 
   if (isChanged) {
     return (

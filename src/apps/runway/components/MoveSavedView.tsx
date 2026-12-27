@@ -9,14 +9,17 @@ import { ActionTitle } from '@apps/runway/components/ActionSection';
 import BankBadge from '@apps/runway/components/BankBadge';
 import { MaskedText } from '@apps/runway/components/MaskedText';
 import { SET_HELD_WORDS } from '@apps/runway/constants';
+import { hasBankBalance } from '@apps/runway/engine/accounts';
 import { selectAccounts } from '@apps/runway/store/selectors/runwaySelectors';
-import type { MoveRoute } from '@apps/runway/types';
+import type { MoveRoute, OpenAccount } from '@apps/runway/types';
 
 interface MoveSavedViewProps {
   route: MoveRoute;
   /** Null for a move between two banks, which takes no memo. */
   code: string | null;
   money: string;
+  /** The envelopes, bills and goals the move has already changed. */
+  items: readonly string[];
   onSeeToMove?: () => void;
   onDone: () => void;
 }
@@ -25,12 +28,18 @@ function MoveSavedView({
   route,
   code,
   money,
+  items,
   onSeeToMove,
   onDone,
 }: MoveSavedViewProps) {
   const accounts = useAppSelector(selectAccounts);
   const from = accounts.find((account) => account.id === route.fromAccountId);
   const to = accounts.find((account) => account.id === route.toAccountId);
+  const balances = useAppSelector((state) => state.runway.accountBalances);
+  const toBank = (account: OpenAccount) => ({
+    name: account.name,
+    isFromBank: hasBankBalance(account, balances),
+  });
 
   return (
     <div className='flex flex-1 flex-col gap-3 [&_.form-footer]:mt-auto'>
@@ -44,7 +53,7 @@ function MoveSavedView({
           </div>
           <p className='text-muted-foreground text-sm'>
             <MaskedText>
-              {SET_HELD_WORDS.savedBody(money, from.name, to.name)}
+              {SET_HELD_WORDS.savedBody(money, toBank(from), toBank(to), items)}
             </MaskedText>
           </p>
         </>

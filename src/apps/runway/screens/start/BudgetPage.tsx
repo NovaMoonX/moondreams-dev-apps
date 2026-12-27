@@ -16,7 +16,7 @@ interface BudgetPageProps {
   isSignedIn: boolean;
   guardsRef: RefObject<BudgetGuards | null>;
   onAdd: (carried: SetupAnswers['carried']) => void;
-  onBack: () => void;
+  onBack: (hasInput: boolean) => void;
   onExit: () => void;
   onQuestions: () => void;
 }

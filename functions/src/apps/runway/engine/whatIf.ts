@@ -30,6 +30,8 @@ export interface LineEffect {
   key: string;
   beforeCents: Cents;
   afterCents: Cents;
+  beforeShortCents?: Cents;
+  afterShortCents?: Cents;
 }
 
 export interface DayEffect {
@@ -75,16 +77,18 @@ export function compareDrafts(before: Draft, after: Draft): DayEffect | null {
       : itemOfKey(before, key);
   const was = sumByKey(before, (line) => line.cents);
   const now = sumByKey(after, (line) => line.cents);
+  const wasShort = sumByKey(before, (line) => line.shortBy);
+  const nowShort = sumByKey(after, (line) => line.shortBy);
   const lines = [...new Set([...was.keys(), ...now.keys()])]
     .map((key) => ({
       itemId: itemOf(key),
       key,
       beforeCents: was.get(key) ?? 0,
       afterCents: now.get(key) ?? 0,
+      beforeShortCents: wasShort.get(key) ?? 0,
+      afterShortCents: nowShort.get(key) ?? 0,
     }))
     .filter((line) => line.beforeCents !== line.afterCents);
-  const wasShort = sumByKey(before, (line) => line.shortBy);
-  const nowShort = sumByKey(after, (line) => line.shortBy);
   const shortened = [...new Set([...wasShort.keys(), ...nowShort.keys()])]
     .map((key) => ({
       itemId: itemOf(key),

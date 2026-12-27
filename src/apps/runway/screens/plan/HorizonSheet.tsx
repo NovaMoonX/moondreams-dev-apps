@@ -42,6 +42,7 @@ import {
 import { formatCents, formatCentsShort } from '@/utils/moneyUtils';
 import ConvertItemView from '@apps/runway/components/ConvertItemView';
 import ConvertLockRow from '@apps/runway/components/ConvertLockRow';
+import CoverFromSheet from '@apps/runway/components/CoverFromSheet';
 import CostRow from '@apps/runway/components/CostRow';
 import MarkOutsideCostRow from '@apps/runway/components/MarkOutsideCostRow';
 import HorizonBringBackView from '@apps/runway/components/HorizonBringBackView';
@@ -59,7 +60,6 @@ import PlanChangePickerView, {
   type NewKind,
 } from '@apps/runway/components/PlanChangePickerView';
 import ItemMark from '@apps/runway/components/ItemMark';
-import NeedsALookRow from '@apps/runway/components/NeedsALookRow';
 import ItemHistoryView from '@apps/runway/components/ItemHistoryView';
 import { MaskedText } from '@apps/runway/components/MaskedText';
 import PutTowardView from '@apps/runway/components/PutTowardView';
@@ -68,6 +68,7 @@ import SheetHead from '@apps/runway/components/SheetHead';
 import {
   CHANGE_REASON_CHIPS,
   CONVERT_WORDS,
+  COVER_FROM_WORDS,
   COST_PAID_WORDS,
   FIX_WORDS,
   HORIZON_END_WORDS,
@@ -114,6 +115,7 @@ import {
 import { getEffectiveRest } from '@apps/runway/engine/horizonGoal';
 import { getRangeEnd } from '@apps/runway/engine/stance';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
+import { useShortItems } from '@apps/runway/hooks/useShortItems';
 import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
 import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
 import {
@@ -141,6 +143,7 @@ import {
   selectStoppedBills,
   selectSpendPurchases,
 } from '@apps/runway/store/selectors/runwaySelectors';
+import { useCoverPlaces } from '@apps/runway/hooks/useCoverMoves';
 import {
   isCountedAt,
   usePriorityDial,
@@ -187,6 +190,8 @@ function HorizonSheet({
   onClose,
 }: HorizonSheetProps) {
   const { dial } = usePriorityDial();
+  const hasSpare = useCoverPlaces(today, [itemId]).length > 0;
+  const [covering, setCovering] = useState<number | null>(null);
   const balances = useAppSelector(selectBalances);
   const paid = useAppSelector(selectCostPaid)[itemId];
   const goalCover =
@@ -283,7 +288,12 @@ function HorizonSheet({
     balances.costFromFreeByItem[itemId] ?? 0,
     goalCover,
   );
-  const { shortfall } = plan;
+  // While amounts are hidden a short event's sheet is drawn exactly as a healthy one's.
+  const shortfall = isHidden ? null : plan.shortfall;
+  const foundShort = useShortItems(today).find(
+    (entry) => entry.itemId === itemId && entry.source === 'horizon',
+  );
+  const short = isHidden ? undefined : foundShort;
   const convertBlock = getEventConvertBlock(horizon, {
     entryCount: (paid ?? []).length,
     costPaidCents: balances.costPaidByItem[itemId] ?? 0,
@@ -304,6 +314,11 @@ function HorizonSheet({
   const envelopes = useAppSelector((state) => selectEnvelopes(state, today));
   const goals = useAppSelector((state) => selectGoals(state, today));
   // While hidden every item keeps the same lines, so a missing line never tells an empty balance.
+  // The pays' shortfall is only known from the look-ahead; a fronted one has its own notice.
+  const frontedShort = isHidden ? null : (fronted ?? short?.fronted ?? null);
+  const paysShort = short && !shortfall && !frontedShort ? short : null;
+  const notice = shortfall ?? paysShort;
+  const noticeDueOn = shortfall ? shortfall.dueOn : paysShort?.on;
   const getShortBody = () => {
     if (!shortfall) return '';
     if (figures.leftCents <= 0 && !isHidden) {
@@ -397,6 +412,7 @@ function HorizonSheet({
     addState === null,
     isTakingFromPays,
     putting === null,
+    covering === null,
   ].join();
   // A view swapped in starts at the top, so its back chip is never left under the sticky title.
   useEffect(() => {
@@ -1013,10 +1029,16 @@ function HorizonSheet({
           itemId={itemId}
           horizon={horizon}
           today={today}
-          shortCents={shortfall?.shortCents ?? null}
+          shortCents={notice?.shortCents ?? null}
           onBack={() => setIsTakingFromPays(false)}
           onClose={onClose}
           closeRef={viewCloseRef}
+        />
+      ) : covering !== null ? (
+        <CoverFromSheet
+          host={{ onClose, closeRef: viewCloseRef }}
+          target={{ id: itemId, name: horizon.name, cents: covering }}
+          onClose={() => setCovering(null)}
         />
       ) : putting ? (
         <PutTowardView
@@ -1157,16 +1179,16 @@ function HorizonSheet({
               fact={getHeadFact()}
             />
           )}
-          {shortfall && isHidden && <NeedsALookRow />}
-          {shortfall && !isHidden && (
+          {notice && noticeDueOn !== undefined && (
             <InlineNotice
               tone='warning'
               title={
                 <MaskedText>
                   {HORIZON_WORDS.shortTitle(
-                    formatCents(shortfall.shortCents),
-                    formatDateOrdinalUTC(shortfall.dueOn),
-                    shortfall.totalShortCents > shortfall.shortCents
+                    formatCents(notice.shortCents),
+                    formatDateOrdinalUTC(noticeDueOn),
+                    shortfall &&
+                      shortfall.totalShortCents > shortfall.shortCents
                       ? formatCents(
                           shortfall.totalShortCents - shortfall.shortCents,
                         )
@@ -1176,15 +1198,34 @@ function HorizonSheet({
               }
             >
               <p>
-                <MaskedText>{getShortBody()}</MaskedText>
+                <MaskedText>
+                  {shortfall
+                    ? getShortBody()
+                    : HORIZON_WORDS.shortPays(horizon.name)}
+                </MaskedText>
               </p>
               <div className='mt-2 flex flex-wrap gap-2'>
+                {hasSpare && (
+                  <Button
+                    type='button'
+                    size='sm'
+                    className={NOTICE_ACTION_CLASSES.warning}
+                    onClick={() => setCovering(notice.shortCents)}
+                  >
+                    {COVER_FROM_WORDS.cover}
+                  </Button>
+                )}
                 <Button
                   type='button'
                   size='sm'
-                  className={NOTICE_ACTION_CLASSES.warning}
+                  variant={hasSpare ? 'tertiary' : undefined}
+                  className={
+                    hasSpare
+                      ? NOTICE_QUIET_CLASSES.warning
+                      : NOTICE_ACTION_CLASSES.warning
+                  }
                   onClick={() =>
-                    setPutting({ initialCents: shortfall.shortCents })
+                    setPutting({ initialCents: notice.shortCents })
                   }
                 >
                   {HORIZON_WORDS.putMore}
@@ -1203,13 +1244,13 @@ function HorizonSheet({
               </div>
             </InlineNotice>
           )}
-          {fronted && !shortfall && (
+          {frontedShort && !shortfall && (
             <InlineNotice tone='warning'>
               <p>
                 {FIX_WORDS.frontedSummary(
-                  fronted.name,
-                  formatDateOrdinalUTC(fronted.dueOn),
-                  formatDateOrdinalUTC(fronted.payOn),
+                  frontedShort.name,
+                  formatDateOrdinalUTC(frontedShort.dueOn),
+                  formatDateOrdinalUTC(frontedShort.payOn),
                 )}
               </p>
             </InlineNotice>
@@ -1308,7 +1349,7 @@ function HorizonSheet({
           {goalBlock}
           {changesBlock}
           <ActionGroup isRoomy>
-            {!shortfall && !isChangesOnly && (
+            {!notice && !isChangesOnly && (
               <ActionRow
                 isGrouped
                 isRoomy

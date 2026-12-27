@@ -20,6 +20,13 @@ import {
 
 export { isSameLookahead, sortProblems };
 
+/** A bill's or a cost's share a pay can't give is that pay's to say: whether it is whole by its due day is `getBillShort`'s and `horizonShort`'s. */
+export const dropBillPayShorts = (problems: readonly LookaheadProblem[]) =>
+  problems.filter(
+    (problem) =>
+      problem.kind !== 'short' || (!problem.isBill && !problem.costId),
+  );
+
 /** "today", "tomorrow", "in 3 days" or "on Nov 18": the day a problem falls on, counted from `today`. */
 const onDay = (on: number, today: number) => {
   if (on <= today) return 'today';
@@ -28,12 +35,23 @@ const onDay = (on: number, today: number) => {
 };
 
 /** How far the plan covers every bill, counted from today in words that need no year to read: "Your plan covers every bill for the next 12 months", "Your plan comes up short tomorrow". */
-export function describeCoverage(lookahead: Lookahead, today: number) {
-  const [first] = sortProblems(lookahead.problems);
-  if (first) {
+export function describeCoverage(
+  lookahead: Lookahead,
+  today: number,
+  billShorts: readonly Pick<BillShort, 'openDueOn'>[] = [],
+) {
+  // A pay's short share of a bill or a cost counts only when its payment won't be whole.
+  const shortDays = [
+    ...dropBillPayShorts(lookahead.problems).map((problem) => problem.on),
+    ...billShorts.map((short) => short.openDueOn),
+    ...lookahead.horizonShort.flatMap((short) =>
+      short.kind === 'pays' ? [short.dueOn] : [],
+    ),
+  ];
+  if (shortDays.length > 0) {
     return {
       isClear: false,
-      text: `${COVERAGE_WORDS.shortLead} ${onDay(first.on, today)}`,
+      text: `${COVERAGE_WORDS.shortLead} ${onDay(Math.min(...shortDays), today)}`,
     };
   }
   if (lookahead.incomeEndsOn !== null) {
@@ -110,8 +128,13 @@ export function describeDueBills(
   const short = [dueShort, unlisted].find((list) => list.length > 0) ?? shorts;
   if (short.length === 0) return null;
   const claimedId = dueShort.length > 0 || first ? null : short[0].itemId;
+  // Short bills that aren't all to pay today are listed only in Things to fix.
+  const door: { isFixes?: true } =
+    dueShort.length === 0 && (short.length > 1 || first)
+      ? { isFixes: true }
+      : {};
   if (isHidden)
-    return { isShort: false, text: NEEDS_LOOK_WORDS.title, claimedId };
+    return { isShort: false, text: NEEDS_LOOK_WORDS.title, claimedId, ...door };
   const amount = formatCentsShort(
     short.reduce((sum, entry) => sum + entry.shortCents, 0),
   );
@@ -122,6 +145,7 @@ export function describeDueBills(
         ? COVERAGE_WORDS.billShort(short[0].name, amount)
         : COVERAGE_WORDS.billsShort(short.length, amount),
     claimedId,
+    ...door,
   };
 }
 
@@ -133,13 +157,14 @@ export function describeHoldsChange(before: Lookahead, after: Lookahead) {
   return result;
 }
 
-/** The Horizon warnings Home counts: those due within `HORIZON_WARN_DAYS` of today. */
+/** The Horizon warnings Home counts: every payment the pays leave short, and the others due within `HORIZON_WARN_DAYS`. */
 export const getHomeHorizonShort = (
   lookahead: Lookahead | null,
   today: number,
 ) =>
   (lookahead?.horizonShort ?? []).filter(
-    ({ dueOn }) => dueOn <= today + HORIZON_WARN_DAYS * DAY_MS,
+    ({ kind, dueOn }) =>
+      kind === 'pays' || dueOn <= today + HORIZON_WARN_DAYS * DAY_MS,
   );
 
 type ShortProblem = Extract<LookaheadProblem, { kind: 'short' }>;
@@ -373,6 +398,8 @@ export interface HoldsBlock {
   isStanding?: boolean;
   /** The item a standing shortfall is of, so a note about that same item can stand in for it. */
   standingItemId?: string | null;
+  /** The item a shortfall this change causes is of. */
+  itemId?: string;
   /** The day a warning names, so the card that lists the days can keep it in view. */
   namedOn?: number | null;
   /** The warning is that no pay comes before a bill is due, so a door to the pay that ends sits under it. */
@@ -385,7 +412,8 @@ function describeChangeProblem(
   more: number,
   isHidden: boolean,
   note: string | null,
-  grewBy: number | null = null,
+  wasCents = 0,
+  nowCents = 0,
   incomeEndsOn: number | null = null,
 ) {
   const name = problem.name === '' ? 'A bill' : problem.name;
@@ -417,10 +445,19 @@ function describeChangeProblem(
       figure: null,
     };
   }
-  const figure = formatCents(grewBy ?? problem.shortBy);
   const why = note === null || problem.kind !== 'short' ? '' : `: ${note}`;
+  // Already short without the change: only the difference is the change's doing.
+  if (wasCents > 0) {
+    const figure = formatCents(nowCents);
+    return {
+      text: `With this change, ${name} goes from ${formatCents(wasCents)} to ${figure} short on ${on}${why}.${tail}`,
+      figure,
+      hasNote: why !== '',
+    };
+  }
+  const figure = formatCents(problem.shortBy);
   return {
-    text: `With this change, the plan leaves ${name} ${figure}${grewBy === null ? '' : ' more'} short on ${on}${why}.${tail}`,
+    text: `With this change, the plan leaves ${name} ${figure} short on ${on}${why}.${tail}`,
     figure,
     hasNote: why !== '',
   };
@@ -428,6 +465,19 @@ function describeChangeProblem(
 
 const getProblemKey = (problem: LookaheadProblem) =>
   `${problem.kind}:${problem.kind === 'short' ? `${problem.itemId}:${problem.costId ?? ''}` : problem.billId}`;
+
+/** Everything one item is short of under one kind of problem. */
+const getShortTotal = (
+  problems: readonly LookaheadProblem[],
+  of: LookaheadProblem,
+) =>
+  problems.reduce(
+    (sum, problem) =>
+      getProblemKey(problem) === getProblemKey(of) && 'shortBy' in problem
+        ? sum + problem.shortBy
+        : sum,
+    0,
+  );
 
 export interface CreatedProblem {
   problem: LookaheadProblem;
@@ -548,26 +598,48 @@ export function describeHoldsBlocks(
       ? []
       : settled();
   }
+  const measure = (entry: LookaheadProblem) => ({
+    problem: entry,
+    wasCents: getShortTotal(before.problems, entry),
+    nowCents: getShortTotal(after.problems, entry),
+  });
   const found = getCreatedProblems(before.problems, after.problems);
-  const created = sortProblems(found.map((entry) => entry.problem)).flatMap(
-    (problem) => found.filter((entry) => entry.problem === problem),
-  );
-  const [first] = created;
+  // A shortfall the change only moves to another day is not news.
+  const created = sortProblems(found.map((entry) => entry.problem))
+    .map(measure)
+    .filter(
+      ({ wasCents, nowCents }) => wasCents === 0 || wasCents !== nowCents,
+    );
+  // One the change shrinks is said too, after anything it makes worse.
+  const shrunk = isHidden
+    ? []
+    : sortProblems([...after.problems])
+        .map(measure)
+        .filter(({ wasCents, nowCents }) => nowCents < wasCents);
+  const isWorse = (entry: (typeof created)[number]) =>
+    entry.wasCents === 0 || entry.nowCents > entry.wasCents;
+  const worse = created.filter(isWorse);
+  const [first] = worse.length > 0 ? worse : shrunk;
   const problem: HoldsBlock[] = first
     ? [
         {
-          tone: 'warning',
+          tone: isWorse(first) ? 'warning' : 'info',
           ...describeChangeProblem(
             first.problem,
-            created.length - 1,
+            Math.max(0, worse.length - 1),
             isHidden,
             first.problem.kind === 'short'
               ? (notes[first.problem.dayKey] ?? null)
               : null,
-            first.grewBy,
+            first.wasCents,
+            first.nowCents,
             after.incomeEndsOn,
           ),
           namedOn: first.problem.on,
+          itemId:
+            first.problem.kind === 'short'
+              ? first.problem.itemId
+              : first.problem.billId,
           isIncomeFix:
             first.problem.kind === 'noIncome' &&
             first.problem.reason === 'noIncome',

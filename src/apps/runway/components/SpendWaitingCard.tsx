@@ -8,6 +8,7 @@ import { PLACE_WORDS, RULE_WORDS } from '@apps/runway/constants';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import { selectNeedsHomeSections } from '@apps/runway/store/selectors/runwaySelectors';
 import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
+import { getSpendCardCounts } from '@apps/runway/utils/spendCardCounts';
 
 function SpendWaitingCard({ homelessCount }: { homelessCount: number }) {
   const today = todayAsUtcDate();
@@ -17,9 +18,8 @@ function SpendWaitingCard({ homelessCount }: { homelessCount: number }) {
   const { openView } = useRunwayUrlState();
   const [isPlacing, setIsPlacing] = useState(false);
   const placeCount = sections.charges.length;
-  const twiceCount = sections.maybeTwice.length;
   const otherCount = sections.moves.length + sections.moneyIn.length;
-  const toPlaceCount = placeCount + twiceCount;
+  const { toPlaceCount, twiceCount } = getSpendCardCounts(sections);
   const placeTitle =
     placeCount > 0
       ? PLACE_WORDS.cardPlace(toPlaceCount)

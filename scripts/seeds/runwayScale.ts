@@ -310,6 +310,7 @@ export async function buildRunwayScaleDocs(
       isKeptFree: null,
       accountId: null,
       pairings: [],
+      hourly: null,
     } satisfies PayLineSealed,
   });
   const payLines = [

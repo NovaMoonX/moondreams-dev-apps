@@ -1,15 +1,22 @@
 import { useState } from 'react';
 
-import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { useAppSelector } from '@/store';
+import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { formatDateOrdinalUTC, formatNearDayUTC } from '@/utils/formatUtils';
 import { formatCentsShort } from '@/utils/moneyUtils';
 import {
   getChangesOnlyDoneOn,
   getLinkSpan,
 } from '@apps/runway/engine/horizonLinks';
+import { getLiveCosts } from '@apps/runway/engine/horizon';
 import ItemRow, { type ItemRowReorder } from '@apps/runway/components/ItemRow';
-import { HORIZON_END_WORDS, HORIZON_WORDS } from '@apps/runway/constants';
+import {
+  BILL_WORDS,
+  HORIZON_END_WORDS,
+  HORIZON_WORDS,
+  SHORT_WORDS,
+} from '@apps/runway/constants';
+import { useShortItems } from '@apps/runway/hooks/useShortItems';
 import HorizonSheet from '@apps/runway/screens/plan/HorizonSheet';
 import { selectBalances } from '@apps/runway/store/selectors/billCoverSelectors';
 import { selectGoalCovers } from '@apps/runway/store/selectors/overviewSelectors';
@@ -33,6 +40,9 @@ interface HorizonRowProps {
   isFaded?: boolean;
   /** Opens the sheet from outside the row, so it stays up when the event moves to another list. */
   onOpenItem?: (itemId: string) => void;
+  /** Beside rows that lead with a month's amount, a word under the figure says it is what's set aside. */
+  hasFigureWord?: boolean;
+  isGlance?: boolean;
 }
 
 /** An event in the plan: its badge, name, a shortfall or the next cost due, and what is left of the money put toward it; it opens the event's sheet. */
@@ -45,6 +55,8 @@ function HorizonRow({
   isHighlighted = false,
   isFaded = false,
   onOpenItem,
+  hasFigureWord = false,
+  isGlance = false,
 }: HorizonRowProps) {
   const [isOpen, setIsOpen] = useState(false);
   const { isHidden } = useValuesHidden();
@@ -62,8 +74,11 @@ function HorizonRow({
     balances.costFromFreeByItem[itemId] ?? 0,
     goalCover,
   );
-  const { shortfall } = plan;
+  // While amounts are hidden a short event is drawn exactly as a healthy one.
+  const shortfall = isHidden ? null : plan.shortfall;
   const isDone = horizon.state !== 'open';
+  const found = useShortItems(today).find((entry) => entry.itemId === itemId);
+  const short = isHidden ? undefined : found;
   const versions = useAppSelector((state) => state.runway.versions);
   const stops = useAppSelector(selectItemStops);
   const ends = useAppSelector(selectItemEnds);
@@ -86,29 +101,37 @@ function HorizonRow({
         ? HORIZON_END_WORDS.calledOffOn(on)
         : HORIZON_END_WORDS.doneOn(on);
     }
-    if (shortfall) {
-      return isHidden
-        ? HORIZON_WORDS.needsAShortLook
-        : HORIZON_WORDS.shortTitle(
-            formatCentsShort(shortfall.shortCents),
-            formatDateOrdinalUTC(shortfall.dueOn),
-            shortfall.totalShortCents > shortfall.shortCents
-              ? formatCentsShort(
-                  shortfall.totalShortCents - shortfall.shortCents,
-                )
-              : null,
-          );
+    if (short) {
+      return SHORT_WORDS.rowShort(
+        formatCentsShort(short.shortCents),
+        formatDateOrdinalUTC(short.on),
+      );
     }
-    return next
-      ? HORIZON_WORDS.due(
-          next.name,
-          formatNearDayUTC(next.dueOn, today, formatDateOrdinalUTC),
-        )
-      : HORIZON_WORDS.nothingDue;
+    if (shortfall) {
+      return SHORT_WORDS.rowShort(
+        formatCentsShort(shortfall.shortCents),
+        formatDateOrdinalUTC(shortfall.dueOn),
+      );
+    }
+    if (!next) return HORIZON_WORDS.nothingDue;
+    const on = formatNearDayUTC(next.dueOn, today, formatDateOrdinalUTC);
+    return isGlance
+      ? HORIZON_WORDS.dueOnly(on)
+      : HORIZON_WORDS.due(next.name, on);
   };
   const detail = getDetail();
+  // Beside rows that lead with a month's amount, an event of one-time costs reads as a one-time bill does.
+  const isOnce =
+    hasFigureWord &&
+    !isDone &&
+    plan.covers.length > 0 &&
+    getLiveCosts(horizon).every((cost) => cost.schedule.kind === 'once');
   const left = formatCentsShort(
-    isDone ? figures.spentCents : figures.leftCents,
+    isDone
+      ? figures.spentCents
+      : isOnce
+        ? plan.covers.reduce((sum, cover) => sum + cover.totalCents, 0)
+        : figures.leftCents,
   );
 
   return (
@@ -117,19 +140,26 @@ function HorizonRow({
         name={horizon.name}
         emoji={horizon.emoji}
         detail={detail}
-        isDetailWarning={shortfall !== null && !isHidden && !isFaded}
+        isDetailWarning={
+          !isDone && (short !== undefined || shortfall !== null) && !isFaded
+        }
+        isDetailInked
         figure={isChangesOnly ? null : left}
         figureWord={
           isDone
             ? horizon.state === 'calledOff'
               ? HORIZON_END_WORDS.paid
               : HORIZON_END_WORDS.spent
-            : null
+            : isOnce
+              ? BILL_WORDS.once
+              : hasFigureWord
+                ? HORIZON_WORDS.setAsideWord
+                : null
         }
         ariaLabel={
           isChangesOnly
             ? `${horizon.name}. ${detail}. Open`
-            : `${horizon.name}, ${left} ${isDone ? 'spent' : 'left'}. ${detail}. Open`
+            : `${horizon.name}, ${left} ${isDone ? 'spent' : isOnce ? BILL_WORDS.once : 'left'}. ${detail}. Open`
         }
         onOpen={
           reorder

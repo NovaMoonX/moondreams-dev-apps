@@ -609,6 +609,33 @@ export const getPaymentShortCents = (
   facts: BillFillFacts,
 ): Cents => getFillShortCents(getPaymentFill(billId, payment, facts));
 
+/**
+ * The soonest payment still to come that won't be whole by its due day, counting every pay before
+ * it; null when each one will. One past the days the plan has worked out is short only by what
+ * the pays already worked out gave less than planned.
+ */
+export const getBillShort = (
+  billId: string,
+  facts: BillFillFacts,
+  isSkipped: (dueOn: DateOnly) => boolean = () => false,
+) => {
+  if (!facts.isReady) return null;
+  const upcoming = (facts.payments[billId] ?? [])
+    .filter((payment) => payment.dueOn >= facts.today)
+    .sort((a, b) => a.dueOn - b.dueOn);
+  const getCents = (payment: BillPayment) =>
+    getPaymentShortCents(billId, payment, facts);
+  const short = upcoming.find(
+    (payment) => !isSkipped(payment.dueOn) && getCents(payment) > 0,
+  );
+  return short
+    ? {
+        dueOn: short.dueOn,
+        cents: getCents(short),
+      }
+    : null;
+};
+
 interface PaidSide {
   payments: Readonly<Record<string, readonly BillPayment[]>>;
   /** Null where there is no Free to Spend to speak of, so nothing is said of it. */

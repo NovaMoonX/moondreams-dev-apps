@@ -134,6 +134,8 @@ export const selectHorizonMonthCents = createSelector(
             getLiveCosts(version.payload)
               .filter(
                 (cost) =>
+                  // A one-time cost is no monthly amount, as a one-time bill is none.
+                  cost.schedule.kind !== 'once' &&
                   isCountedAt(
                     getCostPriority(cost, version.payload.priority),
                     dial,

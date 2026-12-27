@@ -1,8 +1,5 @@
-import {
-  DEFAULT_PAY_LINE_NAME,
-  LOOKAHEAD_MONTHS,
-  PRIORITIES,
-} from '@apps/runway/constants';
+import { DEFAULT_PAY_LINE_NAME, PRIORITIES } from '@apps/runway/constants';
+import { getLastGoalDate } from '@apps/runway/engine/goalTimeline';
 import {
   addUtcMonths,
   daysInUtcMonth,
@@ -129,6 +126,7 @@ export function toIncomeValue(
     stanceOverride: null,
     accountId: null,
     isKeptFree: null,
+    hourly: null,
     schedule,
     ending: { onDate: null, afterCount: null },
     startDate: anchor ?? today,
@@ -212,7 +210,7 @@ export const toEnvelopeProposal = (item: BudgetEnvelope, today: number) => ({
 });
 
 export function toGoalValue(item: BudgetGoal, today: number): GoalSealed {
-  const lastDay = addUtcMonths(today, LOOKAHEAD_MONTHS);
+  const lastDay = getLastGoalDate(today);
   const isUsable =
     item.targetDate !== null &&
     item.targetDate >= today &&

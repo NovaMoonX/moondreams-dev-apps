@@ -33,7 +33,10 @@ import {
   MOVE_MONEY_WORDS,
   MOVE_WORDS,
 } from '@apps/runway/constants';
-import { getKeptInAccountId } from '@apps/runway/engine/accounts';
+import {
+  getKeptInAccountId,
+  hasBankBalance,
+} from '@apps/runway/engine/accounts';
 import { deriveBalances } from '@apps/runway/engine/balances';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import {
@@ -73,7 +76,7 @@ import {
   selectGoals,
   selectMainAccountId,
 } from '@apps/runway/store/selectors/runwaySelectors';
-import type { Cents, OpenMove } from '@apps/runway/types';
+import type { Cents, OpenMove, OpenAccount } from '@apps/runway/types';
 import { isOfflineFailure } from '@apps/runway/utils/offlineText';
 import {
   describeShort,
@@ -112,6 +115,9 @@ function MoveMoneySheet({
   const emojiOf = useLiveEmojiResolver();
   const today = todayAsUtcDate(useNow(60_000));
   const accounts = useAppSelector(selectAccounts);
+  const accountBalances = useAppSelector(
+    (state) => state.runway.accountBalances,
+  );
   const mainAccountId = useAppSelector(selectMainAccountId);
   const liveShares = useAppSelector((state) =>
     selectAccountSharesWaiting(state, today),
@@ -309,12 +315,15 @@ function MoveMoneySheet({
       : deriveBalances({ ...inputs, moves: withMove(inputs.moves, move) });
   const figures = (place: Place, change: Cents) => {
     if (place.itemId === null) {
-      return place.spareCents === null
-        ? null
-        : MOVE_MONEY_WORDS.change(
-            formatCents(place.spareCents),
-            formatCents(place.spareCents + change),
-          );
+      if (place.spareCents === null) return null;
+      const words =
+        route === null
+          ? MOVE_MONEY_WORDS.change
+          : MOVE_MONEY_WORDS.changeAfterMove;
+      return words(
+        formatCents(place.spareCents),
+        formatCents(place.spareCents + change),
+      );
     }
     return MOVE_MONEY_WORDS.change(
       formatCents(before.assignedByItem[place.itemId] ?? 0),
@@ -374,6 +383,10 @@ function MoveMoneySheet({
       : null;
 
   const shown = held ?? { review, code };
+
+  const itemNames = [fromPlace, toPlace].flatMap((place) =>
+    place === null || place.itemId === null ? [] : [place.name],
+  );
 
   const save = async () => {
     if (
@@ -462,6 +475,11 @@ function MoveMoneySheet({
   const bankOf = (accountId: string) =>
     accounts.find((account) => account.id === accountId) ?? null;
   const fromBank = fromPlace === null ? null : bankOf(fromPlace.accountId);
+  const toBank = toPlace === null ? null : bankOf(toPlace.accountId);
+  const describeBank = (account: OpenAccount) => ({
+    name: account.name,
+    isFromBank: hasBankBalance(account, accountBalances),
+  });
 
   const intoName =
     toPlace === null
@@ -482,6 +500,7 @@ function MoveMoneySheet({
           route={route}
           code={saved.code}
           money={saved.money}
+          items={itemNames}
           onSeeToMove={onSeeToMove}
           onDone={onClose}
         />
@@ -613,6 +632,15 @@ function MoveMoneySheet({
               </span>
               <CodeChip code={shown.code} />
             </div>
+          )}
+          {route !== null && fromBank !== null && toBank !== null && (
+            <p className='text-sm'>
+              {MOVE_MONEY_WORDS.whenSaved(
+                describeBank(fromBank),
+                describeBank(toBank),
+                itemNames,
+              )}
+            </p>
           )}
           {route !== null && (
             <p className='text-muted-foreground text-sm'>

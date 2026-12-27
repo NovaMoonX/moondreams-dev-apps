@@ -45,6 +45,8 @@ interface RangeAmountFieldProps {
   /** The amount as the form's large centred figure, "It varies" under it and the end it plans at one tap away. */
   isHero?: boolean;
   autoFocus?: boolean;
+  /** False where the form offers the choice of one amount or a range itself. */
+  hasModeSwitch?: boolean;
 }
 
 /** An exact amount or a range, and for a range which end this item plans at: the plan's stance unless it sets its own. */
@@ -57,6 +59,7 @@ function RangeAmountField({
   onChange,
   isHero = false,
   autoFocus,
+  hasModeSwitch = true,
 }: RangeAmountFieldProps) {
   const [isChoosingEnd, setIsChoosingEnd] = useState(false);
   const range = parseAmountDraft(value);
@@ -144,8 +147,14 @@ function RangeAmountField({
           label={label}
           modes={modeOptions}
           mode={value.mode}
-          onModeChange={(mode) =>
-            onChange({ ...value, mode: mode === 'range' ? 'range' : 'exact' })
+          onModeChange={
+            hasModeSwitch
+              ? (mode) =>
+                  onChange({
+                    ...value,
+                    mode: mode === 'range' ? 'range' : 'exact',
+                  })
+              : undefined
           }
           value={value.low}
           onChange={(low) => onChange({ ...value, low })}

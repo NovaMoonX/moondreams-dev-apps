@@ -1,4 +1,5 @@
-import { fromDateInputValue } from '@/utils/dateInputUtils';
+import { fromDateInputValue, toDateInputValue } from '@/utils/dateInputUtils';
+import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { CHANGE_WORDS, MAX_CHANGE_DAYS_AHEAD } from '@apps/runway/constants';
 import type { ComingDay } from '@apps/runway/engine/comingDays';
 import { addUtcDays, DAY_MS } from '@apps/runway/engine/dates';
@@ -142,6 +143,30 @@ export function getChangeSpan(
   return { span: { kind: 'day', day }, blocker: null };
 }
 
+/**
+ * The day whose figures a change starts from. Before a start is picked, a form opened from a pay
+ * day means that day; an unfinished answer means today.
+ */
+export function getStartOn(
+  value: FromWhenValue,
+  {
+    today,
+    days,
+    presetDayKey,
+    hasPickedWhen,
+  }: SpanContext & { hasPickedWhen: boolean },
+): number {
+  const findDay = (dayKey: string) =>
+    days.find((day) => day.dayKey === dayKey)?.on;
+  if (value.choice === 'date' || value.choice === 'stretch') {
+    const picked = fromDateInputValue(value.date);
+    return picked !== undefined && picked > today ? picked : today;
+  }
+  if (value.choice === 'now')
+    return (hasPickedWhen ? undefined : findDay(presetDayKey ?? '')) ?? today;
+  return findDay(presetDayKey ?? value.dayKey) ?? today;
+}
+
 export interface FromWhenOption {
   value: FromWhenChoice;
   label: string;
@@ -171,6 +196,19 @@ export function getFromWhenOptions({
   const now = { value: 'now' as const, label: CHANGE_WORDS.fromNow };
   const preset = days.find((day) => day.dayKey === presetDayKey) ?? null;
   if (preset === null) return [now];
+  if (kind === 'payLine') {
+    const [next] = days;
+    const on = (day: ComingDay) =>
+      CHANGE_WORDS.payFrom(formatDateOrdinalUTC(day.on));
+    return [
+      ...(preset.on > today
+        ? [{ value: 'fromDay' as const, label: on(preset) }]
+        : []),
+      ...(next.dayKey === preset.dayKey && preset.on > today
+        ? []
+        : [{ value: 'now' as const, label: on(next) }]),
+    ];
+  }
   const isRepeating = days.some(
     (day) => day.payLineId === preset.payLineId && day.dayKey !== preset.dayKey,
   );
@@ -197,4 +235,70 @@ export function getFromWhenOptions({
       : []),
     now,
   ];
+}
+
+export interface PayStartOption {
+  value: 'stretch' | 'fromDay';
+  label: string;
+  from: FromWhenValue;
+}
+
+/** A pay's starts when its amount changes: the tapped pay, else the next one, alone or with every pay after. Each label says the date `from` really means. */
+export function getPayStartOptions({
+  days,
+  from,
+  presetDayKey,
+  today,
+  isOnce,
+}: {
+  /** The coming days of this one pay. */
+  days: readonly ComingDay[];
+  from: FromWhenValue;
+  presetDayKey: string | null;
+  today: number;
+  isOnce: boolean;
+}): { options: PayStartOption[]; chosen: PayStartOption['value'] | null } {
+  const anchorKey = presetDayKey ?? from.dayKey;
+  const anchor = days.find((day) => day.dayKey === anchorKey) ?? days[0];
+  if (!anchor) return { options: [], chosen: null };
+  const base = { ...INITIAL_FROM_WHEN, dayKey: anchor.dayKey };
+  const onDate = formatDateOrdinalUTC(anchor.on);
+  const onward: FromWhenValue = { ...base, choice: 'fromDay' };
+  const just: FromWhenValue = {
+    ...base,
+    choice: 'stretch',
+    date: anchor.on > today ? toDateInputValue(anchor.on) : '',
+    count: '1',
+  };
+  // The review can move the start to a later date, which the words then follow.
+  const moved =
+    from.choice === 'date' ? fromDateInputValue(from.date) : undefined;
+  const onwardOption: PayStartOption = {
+    value: 'fromDay',
+    label: CHANGE_WORDS.payFrom(
+      moved === undefined ? onDate : formatDateOrdinalUTC(moved),
+    ),
+    from: moved === undefined ? onward : from,
+  };
+  const options: PayStartOption[] = isOnce
+    ? [
+        {
+          value: 'fromDay',
+          label: CHANGE_WORDS.payJust(onDate),
+          from: onward,
+        },
+      ]
+    : [
+        { value: 'stretch', label: CHANGE_WORDS.payJust(onDate), from: just },
+        onwardOption,
+      ];
+  const isAnchored = from.dayKey === anchor.dayKey;
+  if (moved !== undefined) return { options, chosen: 'fromDay' };
+  return {
+    options,
+    chosen:
+      isAnchored && (from.choice === 'fromDay' || from.choice === 'stretch')
+        ? from.choice
+        : null,
+  };
 }

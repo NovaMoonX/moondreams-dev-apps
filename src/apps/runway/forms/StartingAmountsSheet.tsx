@@ -345,7 +345,7 @@ function StartingAmountsSheet({
     startDate === null || startDate > today
       ? 'Pick today or an earlier day.'
       : holdings.length === 0
-        ? 'Add at least one amount, or choose Later.'
+        ? 'Add at least one amount.'
         : null;
 
   const save = async () => {

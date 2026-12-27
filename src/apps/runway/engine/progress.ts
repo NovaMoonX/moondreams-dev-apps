@@ -51,6 +51,8 @@ export interface BillProgressInput {
   costPaid?: CostPaidEntry[];
   /** The confirmed days that gave back a Horizon item's fronted payment; missing when none did. */
   repaid?: { costId: string; on: DateOnly }[];
+  /** Built for one step of a lookahead, so a plan worked out from it is not worth keeping. */
+  isOneStep?: boolean;
 }
 
 export const NO_PROGRESS: BillProgressInput = { funded: [], paid: [] };
@@ -443,21 +445,62 @@ export function settlePaid(
   return result;
 }
 
+const countedMarks = new WeakMap<
+  BillProgressInput,
+  Map<
+    DateOnly | null,
+    { counted: PaidPayment[]; used: Cents; lastPaidOn: number }
+  >
+>();
+
+// Asked once for every payment a bill lists, over the same marks each time.
+const getCountedMarks = (
+  progress: BillProgressInput,
+  startDate: DateOnly | null,
+) => {
+  const kept = countedMarks.get(progress) ?? new Map();
+  countedMarks.set(progress, kept);
+  const found = kept.get(startDate);
+  if (found) return found;
+  const counted = progress.paid.filter(
+    (entry) => startDate === null || entry.paidOn >= startDate,
+  );
+  const used = settlePaid(progress.funded, counted).reduce(
+    (sum, entry) => sum + entry.amountCents - entry.fromFreeCents,
+    0,
+  );
+  const lastPaidOn = counted.reduce(
+    (last, entry) => Math.max(last, entry.paidOn),
+    -Infinity,
+  );
+  const marks = { counted, used, lastPaidOn };
+  kept.set(startDate, marks);
+  return marks;
+};
+
 /** What a payment marked paid on `paidOn` would use from what the bill holds, as `settlePaid` reads it; the rest of `amountCents` comes from Free to Spend. */
 export function getHeldForPayment(
   progress: BillProgressInput,
   payment: { dueOn: DateOnly; amountCents: Cents; paidOn: DateOnly },
   startDate: DateOnly | null,
 ): Cents {
+  const { used, lastPaidOn, counted } = getCountedMarks(progress, startDate);
+  // A probe paid after every mark settles last, so the marks before it need settling only once.
+  if (payment.paidOn >= lastPaidOn) {
+    const held =
+      sumFunded(
+        progress.funded.filter(
+          (entry) => entry.on <= Math.max(payment.dueOn, payment.paidOn),
+        ),
+      ) - used;
+    return Math.min(payment.amountCents, Math.max(0, held));
+  }
   const probe: PaidPayment = {
     ...payment,
     moveId: '',
     fromFreeCents: 0,
     cardId: null,
   };
-  const counted = progress.paid.filter(
-    (entry) => startDate === null || entry.paidOn >= startDate,
-  );
   const settled = settlePaid(progress.funded, [...counted, probe]);
   const fromFree =
     settled.find((entry) => entry.moveId === '')?.fromFreeCents ??

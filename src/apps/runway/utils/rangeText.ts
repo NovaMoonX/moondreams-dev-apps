@@ -1,7 +1,8 @@
 import { formatCents } from '@/utils/moneyUtils';
-import { RANGE_END_WORDS } from '@apps/runway/constants';
+import { HOURLY_WORDS, RANGE_END_WORDS } from '@apps/runway/constants';
+import { toHours } from '@apps/runway/utils/hoursDraft';
 import { getRangeEnd, pick, type RangeSide } from '@apps/runway/engine/stance';
-import type { MoneyRange, Stance } from '@apps/runway/types';
+import type { Hourly, MoneyRange, Stance } from '@apps/runway/types';
 
 /** "Planned at the low end, $140 of $140 to $180"; null for an exact amount, which needs no note. `isShort` leaves the range out for a place that already shows it: "Planned at the low end, $140". */
 export function describeRange(
@@ -39,3 +40,11 @@ export function describeRangeBasis(
     ? `Any range of pay is planned at ${income}.`
     : `Any range of bills is planned at ${expense}.`;
 }
+
+/** "28 to 40 hours a week at $22.50". */
+export const describeHourly = (hourly: Hourly) =>
+  HOURLY_WORDS.basis(
+    toHours(hourly.minutesLow),
+    toHours(hourly.minutesHigh),
+    formatCents(hourly.rateCents),
+  );
