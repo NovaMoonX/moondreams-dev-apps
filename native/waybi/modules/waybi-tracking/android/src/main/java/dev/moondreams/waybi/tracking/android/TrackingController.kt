@@ -155,22 +155,38 @@ internal object TrackingController {
      * carry on if tracking was on. Android may refuse the start (no background location, or the
      * app not allowed to start a service just then); that is counted, and the next chance retries.
      */
-    fun resumeIfTracking(appContext: Context) {
+    fun resumeIfTracking(appContext: Context, opened: Boolean = false) {
         init(appContext)
         if (state.mode == Mode.STOPPED) return
-        if (service == null && !startService(needBackground = true)) return
-        restoreState()
+        // A refused start still restores: with no service the profile it sets goes to the fallback request, so the
+        // fresh spot after a gap is still asked for.
+        // A service Android left running but out of the foreground is asked back in; with no service, one is started.
+        val running = service
+        if (running == null) startService(needBackground = true) else running.ensureForeground()
+        restoreState(opened)
     }
 
     /** The system restarted the service itself: the state picks up, without starting it again. */
-    fun restoreState() {
+    fun restoreState(opened: Boolean = false) {
         thread.execute {
-            val r = engine.restore(state, now())
+            val r = engine.restore(state, now(), opened)
             commit(r.state, r.commands)
         }
     }
 
     fun isServiceRunning() = service != null
+
+    fun powerSave(): Boolean = context.getSystemService(android.os.PowerManager::class.java)?.isPowerSaveMode == true
+
+    /**
+     * Power saving turned on or off while the service runs (TrackingService listens). Counted for the tracking log;
+     * when it ends, tracking is checked and resumed, since power saving may have held the location request back.
+     */
+    fun powerSaveChanged(on: Boolean) {
+        counters.add(if (on) "powerSave.on" else "powerSave.off")
+        thread.execute { logBattery(if (on) "saverOn" else "saverOff") }
+        if (!on) resumeIfTracking(context)
+    }
 
     fun send(event: Event) {
         thread.execute {
@@ -181,6 +197,7 @@ internal object TrackingController {
 
     fun attach(s: TrackingService) {
         service = s
+        counters.add("service.started")
         serviceStarting = false
         thread.execute {
             endFallback()
@@ -198,6 +215,7 @@ internal object TrackingController {
     fun detach(s: TrackingService) {
         if (service !== s) return
         service = null
+        counters.add("service.stopped")
         // Gone while tracking (not stopped by the core): carry on without it rather than go quiet.
         thread.execute { if (state.mode != Mode.STOPPED && service == null && !serviceStarting) keepGoingWithoutService() }
     }
@@ -399,12 +417,14 @@ internal object TrackingController {
             is Command.SetTrackingProfile -> {
                 counters.add("profileChanges")
                 if (c.profile == Profile.OFF) {
+                    runCatching { TrackingWatchdog.cancel(context) }
                     service?.applyProfile(Profile.OFF, 0)
                     // Activity updates go through Play services and outlive the service: always remove them.
                     runCatching { ActivityRecognition.getClient(context).removeActivityUpdates(ActivityReceiver.pendingIntent(context)) }
                     endFallback()
                     context.stopService(Intent(context, TrackingService::class.java))
                 } else {
+                    runCatching { TrackingWatchdog.keep(context) }
                     val s = service
                     // Just after Start the service is still coming up, and attach() hands it the current profile: not an
                     // error. With no start under way it means the service is gone (killed, and Android refused a restart).

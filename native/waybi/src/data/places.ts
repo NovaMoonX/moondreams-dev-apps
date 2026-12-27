@@ -139,6 +139,11 @@ export type FoundAddress = {
   detail: string;
   lat: number;
   lng: number;
+  /** From a street lookup only: the names `pinAddress` words a dropped pin with. */
+  street?: string;
+  town?: string;
+  neighborhood?: string;
+  area?: string;
 };
 
 /** What the search answered; `skipped` says why it came back empty (no key, today's budget used up, or a failure). */

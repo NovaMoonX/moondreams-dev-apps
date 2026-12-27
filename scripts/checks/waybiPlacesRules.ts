@@ -84,6 +84,7 @@ const gym: PlaceFields = {
   lat: 40.7,
   lng: -74,
   radiusM: 150,
+  address: '5 Elm St, Springfield',
 };
 const member = { joinedAt: NOW, level: 'live' };
 for (const cid of [c1, c2, c3]) {

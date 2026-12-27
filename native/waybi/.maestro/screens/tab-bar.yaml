@@ -1,5 +1,6 @@
 # The map tabs' bar with its labels above Android's buttons (owner, Dec 23: on her OnePlus 12 the labels sat under them,
-# and on a folded Galaxy Fold 8 they were cut off). The Map tab, then Sharing.
+# and on a folded Galaxy Fold 8 they were cut off). The Map tab, then Sharing. It ends on Sharing with the bar showing,
+# where scripts/ciFlows.sh checks each label against where Android draws its own bar, on every device line.
 appId: dev.moondreams.waybi
 ---
 - runFlow: lib/start.yaml

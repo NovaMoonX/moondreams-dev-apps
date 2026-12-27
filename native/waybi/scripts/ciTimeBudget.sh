@@ -12,5 +12,5 @@ report_not_run() {
   status=1
   echo "::error::Out of time: ${#not_run[@]} screens runs didn't start before the ${LIMIT_MINUTES}-minute limit: ${not_run[*]}."
   mkdir -p "$OUT/screens"
-  echo "Out of time before the ${LIMIT_MINUTES}-minute limit, so these didn't run: ${not_run[*]}." >> "$OUT/screens/failures.txt"
+  echo "Out of time before the ${LIMIT_MINUTES}-minute limit, so these didn't run: ${not_run[*]}." >> "$OUT/screens/${FAILS_NAME:-failures.txt}"
 }

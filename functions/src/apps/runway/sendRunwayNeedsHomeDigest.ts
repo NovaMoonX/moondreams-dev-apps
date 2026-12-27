@@ -46,6 +46,8 @@ if (getApps().length === 0) {
 
 const ALREADY_EXISTS = 6;
 const BATCH_SIZE = 20;
+/** A day's count; the next day has its own. */
+const DIGEST_USEFUL_FOR_MS = 12 * 60 * 60 * 1000;
 
 const isSealed = (value: unknown): value is SealedPayload =>
   typeof value === 'object' && value !== null && 'value' in value;
@@ -167,6 +169,7 @@ async function digestForPlan(
     title: RUNWAY_PUSH_TITLE,
     body: needsHomeBody(waiting),
     url,
+    usefulForMs: DIGEST_USEFUL_FOR_MS,
   }).catch(async (error: unknown) => {
     await claim.delete().catch(() => undefined);
     throw error;

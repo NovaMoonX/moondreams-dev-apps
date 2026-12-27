@@ -11,6 +11,7 @@ import {
   type PendingSet,
   removeIfSame,
   type ServerMember,
+  stillOnServer,
 } from './pendingModel';
 
 // Level changes and breaks made with no signal, kept on the phone until the server has them (#1832; rules in
@@ -160,4 +161,28 @@ export function useWaitingBreak(uid: string, cid: string): number | null | undef
     const pick = current[`${cid}:breakUntil`];
     return pick?.field === 'breakUntil' ? pick.value : undefined;
   });
+}
+
+/**
+ * What the circle still has by the server's record while picks for it wait: the database's copy on the phone already
+ * shows the waiting pick, so the "Not sent yet" line reads this instead. `local` is that copy.
+ */
+export function useStillOnServer(
+  uid: string,
+  cid: string,
+  local: { level: Level; breakUntil?: number | null } | null,
+): { level: Level; breakUntil: number | null } | null {
+  const level = useSyncExternalStore(subscribe, () => (owner === uid ? current[`${cid}:level`] : undefined));
+  const brk = useSyncExternalStore(subscribe, () => (owner === uid ? current[`${cid}:breakUntil`] : undefined));
+  if (!local) return null;
+  const waiting: PendingSet = {};
+  if (level) waiting[`${cid}:level`] = level;
+  if (brk) waiting[`${cid}:breakUntil`] = brk;
+  return stillOnServer(waiting, cid, local);
+}
+
+/** Every pick still waiting for the signed-in person, by circle and field (empty for anyone else). */
+const NONE: PendingSet = {};
+export function useWaitingSet(uid: string): PendingSet {
+  return useSyncExternalStore(subscribe, () => (owner === uid ? current : NONE));
 }

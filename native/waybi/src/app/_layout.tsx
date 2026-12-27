@@ -29,6 +29,7 @@ import { UpdateRequired } from '@/versionGate/UpdateRequired';
 import { useVersionGate } from '@/versionGate/versionGate';
 import { useKeepPhotoInCircles } from '@/data/photos';
 import { useWaitingChoices } from '@/data/useWaitingChoices';
+import { useResumeOnOpen } from '@/tracking/useResumeOnOpen';
 
 // Pip's splash stays up until the fonts are in and any earlier sign-in is restored, so no screen draws in the
 // system font or flashes the sign-in screen first.
@@ -80,6 +81,7 @@ function Routes() {
   useAfterSignIn(ready && !gate.updateRequired);
   useDeviceToken(user?.uid ?? null);
   useRememberTimeZone(user?.uid ?? null);
+  useResumeOnOpen(user != null);
   // Your photo, copied into each circle you join or make (src/data/photos.ts).
   useKeepPhotoInCircles(user?.uid ?? null);
 
@@ -93,7 +95,9 @@ function Routes() {
   }, [user, introSeen]);
 
   if (!ready) return null;
-  if (gate.updateRequired) return <UpdateRequired minimum={gate.minimum} storeUrl={gate.storeUrl} />;
+  if (gate.updateRequired) {
+    return <UpdateRequired installed={gate.installed} minimum={gate.minimum} store={gate.store} />;
+  }
   // Every guard names where a blocked screen goes. Without one, Expo Router falls back to the shortest route name
   // (sign-in beat welcome), not the first screen written here, so a fresh install skipped the intro. Both groups go
   // to `start`, so signing in and out always lands where startRoute says: a screen that draws something, never one
