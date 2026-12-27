@@ -12,7 +12,7 @@ import { photoUri, type StoredPhoto } from '@/photos/photoModel';
 const TONES = ['bg-avatar-1', 'bg-avatar-2', 'bg-avatar-3', 'bg-avatar-4'] as const;
 
 /** The same soft tone for a person everywhere, picked from their account id. */
-function toneFor(uid: string): (typeof TONES)[number] {
+export function toneFor(uid: string): (typeof TONES)[number] {
   const sum = [...uid].reduce((total, char) => total + char.charCodeAt(0), 0);
   return TONES[sum % TONES.length];
 }
