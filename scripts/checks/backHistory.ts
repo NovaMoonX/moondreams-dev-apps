@@ -761,6 +761,46 @@ const overlayJourneys: {
     isRight: ({ path, text }) =>
       path === '/o/kept' && !text.includes('Kept sheet'),
   },
+  {
+    name: 'saved steps left by a menu, coming back opens the step left',
+    steps: [
+      back,
+      tap('Start the steps'),
+      tap('Next step'),
+      tap('Next step'),
+      tap('Open the menu'),
+      tap('Leave the steps'),
+      tap('Return to the steps'),
+    ],
+    isRight: ({ path, text }) =>
+      path === '/o/steps' && text.includes('Saved step 3'),
+  },
+  {
+    name: 'saved steps left by a menu, Back returns to the step left',
+    steps: [
+      back,
+      tap('Start the steps'),
+      tap('Next step'),
+      tap('Next step'),
+      tap('Open the menu'),
+      tap('Leave the steps'),
+      back,
+    ],
+    isRight: ({ path, text }) =>
+      path === '/o/steps' && text.includes('Saved step 3'),
+  },
+  {
+    name: 'saved steps, Back still steps one back',
+    steps: [
+      back,
+      tap('Start the steps'),
+      tap('Next step'),
+      tap('Next step'),
+      back,
+    ],
+    isRight: ({ path, text }) =>
+      path === '/o/steps' && text.includes('Saved step 2'),
+  },
 ];
 const runOverlay = async (
   { name, steps, isRight }: (typeof overlayJourneys)[number],

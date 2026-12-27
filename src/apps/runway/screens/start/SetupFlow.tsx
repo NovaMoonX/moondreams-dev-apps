@@ -293,6 +293,7 @@ function SetupView({
   useBackStep(
     !isLocked && step !== 'welcome' && (step !== 'budget' || uid === null),
     back,
+    { keepsPlace: true },
   );
 
   if (isLoading) return <Loading />;

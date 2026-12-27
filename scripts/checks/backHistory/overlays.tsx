@@ -17,6 +17,7 @@ import {
   markReturn,
   pushAddressStep,
   stepBackFromLayer,
+  useBackStep,
   usePageHistory,
   useReturnedSheet,
   useSheetHistory,
@@ -356,6 +357,43 @@ function KeptPage() {
   );
 }
 
+let savedStep = 1;
+
+// A flow that saves the step it is on, like an app's setup, with a menu sheet that leaves it.
+function SavedSteps() {
+  const [step, setStep] = useState(savedStep);
+  const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const moveTo = (next: number) => {
+    savedStep = next;
+    setStep(next);
+  };
+  useBackStep(step > 1, () => moveTo(step - 1), { keepsPlace: true });
+  const { dialogId, onDialogClose } = useSheetHistory(isMenuOpen, () =>
+    setIsMenuOpen(false),
+  );
+  return (
+    <>
+      <p>Saved step {step}</p>
+      <button type='button' onClick={() => moveTo(step + 1)}>
+        Next step
+      </button>
+      <button type='button' onClick={() => setIsMenuOpen(true)}>
+        Open the menu
+      </button>
+      {isMenuOpen && (
+        <Modal id={dialogId} isOpen onClose={onDialogClose} title='Menu'>
+          <button
+            type='button'
+            onClick={() => afterBackLayersClose(() => go('/o/away'))}
+          >
+            Leave the steps
+          </button>
+        </Modal>
+      )}
+    </>
+  );
+}
+
 function Overlays() {
   const path = usePath();
   const isDayOpen = useIsDayOpen();
@@ -373,8 +411,21 @@ function Overlays() {
 function Screen({ path }: { path: string }) {
   if (path === '/o/home') {
     return (
-      <button type='button' onClick={() => go('/o/overlays')}>
-        Enter overlays
+      <>
+        <button type='button' onClick={() => go('/o/overlays')}>
+          Enter overlays
+        </button>
+        <button type='button' onClick={() => go('/o/steps')}>
+          Start the steps
+        </button>
+      </>
+    );
+  }
+  if (path === '/o/steps') return <SavedSteps />;
+  if (path === '/o/away') {
+    return (
+      <button type='button' onClick={() => go('/o/steps')}>
+        Return to the steps
       </button>
     );
   }
