@@ -19,7 +19,12 @@ type ProtectedRouteProps = {
   children: ReactNode;
 };
 
-function ProtectedRoute({ appId, requireAdmin = false, allowSignedOut = false, children }: ProtectedRouteProps) {
+function ProtectedRoute({
+  appId,
+  requireAdmin = false,
+  allowSignedOut = false,
+  children,
+}: ProtectedRouteProps) {
   const { user, isAdmin, loading: authLoading } = useAuth();
   const {
     apps,
@@ -69,7 +74,9 @@ function ProtectedRoute({ appId, requireAdmin = false, allowSignedOut = false, c
                 Couldn’t load this app. It opens here on its own once the
                 connection is back.
               </p>
-              <Button onClick={() => window.location.reload()}>Try again</Button>
+              <Button onClick={() => window.location.reload()}>
+                Try again
+              </Button>
               <DebugDetails message={unreadReason} />
             </div>
           </div>
@@ -79,7 +86,9 @@ function ProtectedRoute({ appId, requireAdmin = false, allowSignedOut = false, c
       if (user) {
         return <Navigate to='/unauthorized' replace />;
       }
-      savePostLoginRedirect(location.pathname + location.search + location.hash);
+      savePostLoginRedirect(
+        location.pathname + location.search + location.hash,
+      );
       return <Navigate to='/' replace />;
     }
   }
