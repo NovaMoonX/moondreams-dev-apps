@@ -3,6 +3,7 @@ import { useLocalStoragePreference } from '@/hooks/useLocalStoragePreference';
 import { useAppSelector } from '@/store';
 import {
   selectAccounts,
+  selectClosedCardIds,
   selectMainAccountId,
 } from '@apps/runway/store/selectors/runwaySelectors';
 
@@ -15,12 +16,15 @@ export function useMainAccountAsk() {
     `${DISMISSED_KEY_PREFIX}${uid}`,
     false,
   );
+  const isClosed = useAppSelector((state) =>
+    (selectClosedCardIds(state) ?? []).includes('mainAccount'),
+  );
   const openCount = useAppSelector((state) => selectAccounts(state).length);
   const hasMain = useAppSelector(
     (state) => selectMainAccountId(state) !== null,
   );
   return {
-    isAsked: !isDismissed && !hasMain && openCount >= 2,
+    isAsked: !isDismissed && !isClosed && !hasMain && openCount >= 2,
     dismiss: () => setIsDismissed(true),
   };
 }

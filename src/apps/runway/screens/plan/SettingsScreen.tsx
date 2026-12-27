@@ -4,13 +4,18 @@ import InlineNotice from '@/components/InlineNotice';
 import {
   Activity,
   Bell,
+  CheckCheck,
   ChevronRight,
+  EyeOff,
   Gauge,
+  History,
   Landmark,
   Link2,
+  ListOrdered,
   Mail,
   Shuffle,
   Trash2,
+  Vault,
   Wallet,
 } from 'lucide-react';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
@@ -23,7 +28,7 @@ import LogoCredit from '@/components/LogoCredit';
 import { PillGroup } from '@/components/PillGroup';
 import Subview from '@/components/Subview';
 import SettingsRowWithSwitch from '@/components/SettingsRow';
-import SummaryEditor from '@/components/SummaryEditor';
+import FormSheet from '@/components/FormSheet';
 import TrustBrowserRow from '@/components/TrustBrowserRow';
 import { useIsGateOpen } from '@/hooks/useFeatureGates';
 import { useAuth } from '@/hooks/useAuth';
@@ -44,6 +49,7 @@ import {
   NOTIFY_WORDS,
   DEFAULT_NOTIFY_HOUR,
   SETTINGS_GROUP_WORDS,
+  SETTINGS_WORDS,
   SORTING_WORDS,
   STANCE_HELP,
   STANCE_LABELS,
@@ -69,13 +75,20 @@ import { findTwinOf } from '@apps/runway/engine/twinLinks';
 import { formatNotifyHour } from '@apps/runway/utils/notifyTime';
 import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
 import { setStance } from '@apps/runway/store/actions/planActions';
-import { selectStance } from '@apps/runway/store/selectors/runwaySelectors';
+import {
+  selectAccounts,
+  selectStance,
+} from '@apps/runway/store/selectors/runwaySelectors';
 import type { OpenLink, Stance } from '@apps/runway/types';
 import {
   countBroughtIn,
   describeUnfinishedLink,
   isUnfinishedLink,
 } from '@apps/runway/utils/linkText';
+import {
+  readHidesOnOpen,
+  saveHidesOnOpen,
+} from '@apps/runway/utils/hideOnOpen';
 
 const stanceOptions = STANCES.map((value) => ({
   value,
@@ -150,16 +163,20 @@ function SettingsRow({
 
 interface SettingsScreenProps {
   onClose: () => void;
+  onOpenDoneForYou?: () => void;
 }
 
 /** How the whole plan reads a range of pay or a bill; one pay line or bill can plan at its own end instead. */
-function SettingsScreen({ onClose }: SettingsScreenProps) {
+function SettingsScreen({ onClose, onOpenDoneForYou }: SettingsScreenProps) {
   const { user } = useAuth();
   const stance = useAppSelector(selectStance);
   const periods = useAppSelector(
     (state) => state.runway.plan?.trackingPeriods ?? [],
   );
-  const { openSettingsView } = useRunwayUrlState();
+  const { openSettingsView, openFromSettings } = useRunwayUrlState();
+  const accountCount = useAppSelector((state) => selectAccounts(state).length);
+  const uid = user?.uid ?? '';
+  const [hidesOnOpen, setHidesOnOpen] = useState(() => readHidesOnOpen(uid));
   const open = getOpenPeriod(periods);
   const [error, setError] = useState<string | null>(null);
   const canLink = useCanLinkBank();
@@ -218,6 +235,7 @@ function SettingsScreen({ onClose }: SettingsScreenProps) {
     addTo: OpenLink | null;
   } | null>(null);
 
+  const [isStanceOpen, setIsStanceOpen] = useState(false);
   const choose = async (next: Stance) => {
     if (!user) return;
     setError(null);
@@ -231,33 +249,67 @@ function SettingsScreen({ onClose }: SettingsScreenProps) {
   return (
     <Subview title='Settings' onClose={onClose}>
       <div className='space-y-6'>
+        <p className='text-muted-foreground text-sm'>
+          {SETTINGS_WORDS.subtitle}
+        </p>
+        <div className='border-border divide-border divide-y rounded-2xl border'>
+          <SettingsRow
+            isMiddle
+            icon={<Vault />}
+            label={SETTINGS_WORDS.accounts}
+            value={SETTINGS_WORDS.accountCount(accountCount)}
+            onOpen={() => openFromSettings('accounts')}
+          />
+          <SettingsRow
+            isMiddle
+            icon={<ListOrdered />}
+            label={SETTINGS_WORDS.priorities}
+            value={SETTINGS_WORDS.prioritiesSub}
+            onOpen={() => openFromSettings('priorities')}
+          />
+          <SettingsRow
+            isMiddle
+            icon={<History />}
+            label={SETTINGS_WORDS.history}
+            value={SETTINGS_WORDS.historySub}
+            onOpen={() => openFromSettings('changeLog')}
+          />
+          {onOpenDoneForYou && (
+            <SettingsRow
+              isMiddle
+              icon={<CheckCheck />}
+              label={SETTINGS_WORDS.doneForYou}
+              value={SETTINGS_WORDS.doneForYouSub}
+              onOpen={onOpenDoneForYou}
+            />
+          )}
+        </div>
+        <ul className='border-border rounded-2xl border px-3'>
+          <SettingsRowWithSwitch
+            icon={<EyeOff className='size-5' />}
+            title={SETTINGS_WORDS.hideOnOpen}
+            description={SETTINGS_WORDS.hideOnOpenSub}
+            control={
+              <AppToggle
+                aria-label={SETTINGS_WORDS.hideOnOpen}
+                checked={hidesOnOpen}
+                onCheckedChange={(isOn) => {
+                  setHidesOnOpen(isOn);
+                  saveHidesOnOpen(uid, isOn);
+                }}
+              />
+            }
+          />
+        </ul>
         <ActionSection caption={SETTINGS_GROUP_WORDS.planning}>
           <div className='border-border divide-border divide-y rounded-2xl border'>
-            <SummaryEditor
-              label='Planning stance'
-              summary={STANCE_LABELS[stance]}
-              placeholder=''
-              title='Planning stance'
+            <SettingsRow
+              isMiddle
               icon={<Gauge />}
-              groupPosition='first'
-              shouldFocus={false}
-            >
-              <PillGroup
-                label='Planning stance'
-                options={stanceOptions}
-                value={stance}
-                onChange={(next) => void choose(next)}
-              />
-              <InlineNotice tone='info'>{STANCE_HELP[stance]}</InlineNotice>
-              <p className='text-muted-foreground text-sm'>
-                {SETTINGS_GROUP_WORDS.rangeNote}
-              </p>
-              {error && (
-                <p className='text-destructive text-sm' role='alert'>
-                  {error}
-                </p>
-              )}
-            </SummaryEditor>
+              label='Planning stance'
+              value={STANCE_LABELS[stance]}
+              onOpen={() => setIsStanceOpen(true)}
+            />
             <SettingsRow
               isGrouped
               icon={<Activity />}
@@ -432,6 +484,31 @@ function SettingsScreen({ onClose }: SettingsScreenProps) {
           addTo={linking.addTo}
           onClose={() => setLinking(null)}
         />
+      )}
+      {isStanceOpen && (
+        <FormSheet
+          isOpen
+          title='Planning stance'
+          onClose={() => setIsStanceOpen(false)}
+        >
+          <div className='space-y-4 pb-2'>
+            <PillGroup
+              label='Planning stance'
+              options={stanceOptions}
+              value={stance}
+              onChange={(next) => void choose(next)}
+            />
+            <InlineNotice tone='info'>{STANCE_HELP[stance]}</InlineNotice>
+            <p className='text-muted-foreground text-sm'>
+              {SETTINGS_GROUP_WORDS.rangeNote}
+            </p>
+            {error && (
+              <p className='text-destructive text-sm' role='alert'>
+                {error}
+              </p>
+            )}
+          </div>
+        </FormSheet>
       )}
     </Subview>
   );

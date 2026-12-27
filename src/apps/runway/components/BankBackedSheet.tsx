@@ -1,4 +1,7 @@
-import LandingNotice from '@/components/LandingNotice';
+import { Button } from '@moondreamsdev/dreamer-ui/components';
+import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
+
+import DetailSheet from '@/components/DetailSheet';
 import ValuesEyeButton from '@/components/ValuesEyeButton';
 import SensitiveValue from '@/components/SensitiveValue';
 import { useAuth } from '@/hooks/useAuth';
@@ -12,30 +15,25 @@ import {
   selectBalances,
   selectDrawnBankBacking,
 } from '@apps/runway/store/selectors/billCoverSelectors';
-import {
-  selectIsAccountsLoaded,
-  selectIsMovesLoaded,
-  selectIsRecordsReady,
-} from '@apps/runway/store/selectors/runwaySelectors';
 
-/** Home's one-time note once Free to Spend comes from the account balances: opens by itself on landing, says what it was, what it is, and why they differ. Gone for good once seen. */
-function BankBackedRow() {
+function BankBackedSheet({ onClose }: { onClose: () => void }) {
   const { user } = useAuth();
+  const { addToast } = useToast();
   const { isHidden } = useValuesHidden();
   const backing = useAppSelector(selectDrawnBankBacking);
   const balances = useAppSelector(selectBalances);
-  const isReady = useAppSelector(
-    (state) =>
-      selectIsAccountsLoaded(state) &&
-      selectIsMovesLoaded(state) &&
-      selectIsRecordsReady(state),
-  );
-  const isUnseen = useAppSelector(
-    (state) =>
-      state.runway.plan !== null && state.runway.plan.bankBackedSeenAt === null,
-  );
 
-  const isOnHome = isReady && isUnseen && backing.isBacked;
+  const close = async () => {
+    onClose();
+    if (!user) return;
+    try {
+      await setBankBackedSeen(user.uid, await getRunwayEncryption(user.uid));
+    } catch (error) {
+      console.error('Marking the bank change read failed', error);
+      addToast({ title: BANK_BACKED_WORDS.failed, type: 'error' });
+    }
+  };
+
   const afterCents = balances.freeToSpendCents;
   const beforeCents = afterCents - backing.cents;
   const gap = formatCents(Math.abs(backing.cents));
@@ -56,16 +54,18 @@ function BankBackedRow() {
   );
 
   return (
-    <LandingNotice
-      isDue={isOnHome}
-      onSeen={async () => {
-        if (!user) throw new Error(BANK_BACKED_WORDS.failed);
-        await setBankBackedSeen(user.uid, await getRunwayEncryption(user.uid));
-      }}
+    <DetailSheet
+      isOpen
+      onClose={() => void close()}
       title={BANK_BACKED_WORDS.title}
-      confirmLabel={BANK_BACKED_WORDS.gotIt}
-      failedMessage={BANK_BACKED_WORDS.failed}
       actions={<ValuesEyeButton />}
+      footer={
+        <div className='flex justify-end p-4'>
+          <Button type='button' onClick={() => void close()}>
+            {BANK_BACKED_WORDS.gotIt}
+          </Button>
+        </div>
+      }
     >
       <div className='space-y-4 text-sm'>
         <p>{BANK_BACKED_WORDS.intro}</p>
@@ -78,8 +78,8 @@ function BankBackedRow() {
           <p className='text-muted-foreground'>{BANK_BACKED_WORDS.typedNote}</p>
         )}
       </div>
-    </LandingNotice>
+    </DetailSheet>
   );
 }
 
-export default BankBackedRow;
+export default BankBackedSheet;

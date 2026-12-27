@@ -46,6 +46,10 @@ export const getCardPendingCents = (
 ) =>
   Math.min(Math.max(0, pendingByCard[cardId] ?? 0), Math.max(0, reserveCents));
 
+/** What a card's row, sheet and Home card lead with: what waits to be paid, less what is still pending. */
+export const getCardToPayCents = (reserveCents: Cents, pendingCents: Cents) =>
+  Math.max(0, reserveCents - pendingCents);
+
 /** Each card's posted part of what waits to be paid, for totals beside the card rows: the reserve less what is still pending. */
 export const toPostedByCard = (
   reserveByCard: Readonly<Record<string, Cents>>,

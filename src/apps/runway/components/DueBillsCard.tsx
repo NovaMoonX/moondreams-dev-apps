@@ -5,7 +5,6 @@ import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
 
 import SectionDivider from '@/components/SectionDivider';
-import SectionHeader from '@/components/SectionHeader';
 import SensitiveValue from '@/components/SensitiveValue';
 import ShowMoreButton from '@/components/ShowMoreButton';
 import { useAuth } from '@/hooks/useAuth';
@@ -470,8 +469,8 @@ interface DueBillsCardProps {
   today: number;
   /** Opens the bill where the screen can; the default goes to the Bills section. */
   onOpenBill?: (billId: string) => void;
-  /** Past the first few rows: `door` ends the card with "See all" on a section header that opens Bills; `unfold` is the card inside Bills, under a caption-sized heading, and shows the rest in place. */
-  overflow: 'door' | 'unfold';
+  /** `unfold` is the card inside Bills, under a caption-sized heading, which shows the first few rows and the rest in place; `sheet` lists every row under the sheet's own title. */
+  overflow: 'sheet' | 'unfold';
 }
 
 /** The bills due today or already past due and not marked paid: a to-do with Mark paid on each, never a gap in the plan. */
@@ -481,14 +480,8 @@ function DueBillsCard({
   onOpenBill,
   overflow,
 }: DueBillsCardProps) {
-  const {
-    showPlanSection,
-    showTab,
-    showOnPlan,
-    openAllDue,
-    closeAllDue,
-    isAllDueOpen,
-  } = useRunwayUrlState();
+  const { showOnPlan, openAllDue, closeAllDue, isAllDueOpen } =
+    useRunwayUrlState();
   const payments = useAppSelector((state) => selectBillPayments(state, today));
   const bills = useAppSelector((state) => selectBills(state, today));
   const emojiOf = useLiveEmojiResolver();
@@ -505,14 +498,6 @@ function DueBillsCard({
   ].sort((a, b) => (costRows.length === 0 ? 0 : a.entry.dueOn - b.entry.dueOn));
   if (due.length + checks.length + subscriptionTasks.length === 0) return null;
 
-  const openBills = () => {
-    showPlanSection('bills');
-    showTab('plan');
-  };
-  const seeAll = () => {
-    openBills();
-    openAllDue();
-  };
   const paymentOf = (entry: DueBill) =>
     (payments[entry.billId] ?? []).find(
       (payment) => payment.dueOn === entry.dueOn,
@@ -532,9 +517,7 @@ function DueBillsCard({
   const hidden = rows.slice(SHOWN_DUE);
   const isUnfolded = overflow === 'unfold' && isAllDueOpen;
   const isFolded =
-    overflow === 'door'
-      ? hidden.length > 0
-      : hidden.length > SHOWN_DUE && !isUnfolded;
+    overflow === 'unfold' && hidden.length > SHOWN_DUE && !isUnfolded;
   const hasFold = overflow === 'unfold' && hidden.length > SHOWN_DUE;
   const shown = isFolded ? rows.slice(0, SHOWN_DUE) : rows;
   const isAnyLate = due.some(({ entry }) => entry.isOverdue);
@@ -613,18 +596,7 @@ function DueBillsCard({
 
   return (
     <section className='space-y-2'>
-      {overflow === 'door' ? (
-        <SectionHeader
-          title={title}
-          action={
-            isFolded && (
-              <ShowMoreButton isHeaderAction onClick={seeAll}>
-                {DUE_WORDS.seeAll}
-              </ShowMoreButton>
-            )
-          }
-        />
-      ) : (
+      {overflow === 'unfold' && (
         <div className='flex min-h-7 items-center justify-between gap-3'>
           <h3 className='min-w-0 text-sm font-semibold'>{title}</h3>
         </div>

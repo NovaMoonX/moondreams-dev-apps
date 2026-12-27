@@ -76,6 +76,7 @@ import {
   selectRecentFrom,
 } from '@apps/runway/store/selectors/historySelectors';
 import {
+  getEffectiveSplit,
   getRecordChain,
   type EffectiveSplit,
 } from '@apps/runway/engine/correct';
@@ -332,31 +333,88 @@ export const selectListedDays = createSelector(
   getListedDays,
 );
 
+const toConfirmedListed = (
+  versions: readonly OpenVersion[],
+  today: DateOnly,
+  docs: readonly OpenDay[],
+): ListedDay[] =>
+  docs
+    .filter((doc) => doc.status === 'confirmed')
+    .flatMap((doc) => {
+      const described = describeDay(versions, {
+        payLineId: doc.payLineId,
+        sourceId: doc.sourceId,
+        expectedOn: doc.expectedOn,
+      });
+      return described
+        ? [
+            {
+              ...described,
+              status: doc.status,
+              isOverdue: described.on < today,
+              arrivedOn: doc.arrivedOn ?? null,
+            },
+          ]
+        : [];
+    })
+    .sort((a, b) => b.on - a.on || (a.dayKey < b.dayKey ? -1 : 1));
+
 /** The confirmed days of the older month Days has open, newest first. Read-only and never summed into a balance. */
 export const selectHistoryListedDays = createSelector(
   [selectVersions, selectOn, (state: RootState) => state.runway.historyDays],
-  (versions, today, historyDays): ListedDay[] =>
-    historyDays
-      .filter((doc) => doc.status === 'confirmed')
-      .flatMap((doc) => {
-        const described = describeDay(versions, {
-          payLineId: doc.payLineId,
-          sourceId: doc.sourceId,
-          expectedOn: doc.expectedOn,
-        });
-        return described
-          ? [
-              {
-                ...described,
-                status: doc.status,
-                isOverdue: described.on < today,
-                arrivedOn: doc.arrivedOn ?? null,
-              },
-            ]
-          : [];
-      })
-      .sort((a, b) => b.on - a.on || (a.dayKey < b.dayKey ? -1 : 1)),
+  toConfirmedListed,
 );
+
+/** True when the recent window holds no confirmed pay but an older month, already closed, might. */
+export const selectNeedsLastPay = (state: RootState) => {
+  const from = selectRecentFrom(state);
+  const startDate = selectStartDate(state);
+  return (
+    from !== null &&
+    startDate !== null &&
+    startDate < from &&
+    state.runway.daysFrom !== null &&
+    !state.runway.days.some((day) => day.status === 'confirmed')
+  );
+};
+
+export const selectLastPayRead = (state: RootState) =>
+  state.runway.lastPay?.before === selectRecentFrom(state)
+    ? state.runway.lastPay
+    : null;
+
+const selectLastPayDays = createSelector(
+  [(state: RootState) => state.runway.lastPay],
+  (read) => (read?.day ? [read.day] : []),
+);
+
+const selectLastPayListed = createSelector(
+  [selectVersions, selectOn, selectLastPayDays],
+  toConfirmedListed,
+);
+
+const selectLastPaySplit = createSelector(
+  [(state: RootState) => state.runway.lastPay],
+  (read) => getEffectiveSplit(read?.records ?? []),
+);
+
+export const selectLastPay = (state: RootState, today: DateOnly) => ({
+  pay: selectLastPayListed(state, today)[0] ?? null,
+  split: selectLastPaySplit(state),
+});
+
+/** Whether the plan has ever had a confirmed pay, as far as the window and the older read say. */
+export const selectConfirmedEver = (
+  state: RootState,
+): 'yes' | 'no' | 'unknown' => {
+  if (state.runway.days.some((day) => day.status === 'confirmed')) return 'yes';
+  if (state.runway.daysFrom === null) return 'unknown';
+  if (!selectNeedsLastPay(state)) return 'no';
+  const read = selectLastPayRead(state);
+  if (read === null || read.error !== null) return 'unknown';
+  if (read.day) return 'yes';
+  return read.isCapped ? 'unknown' : 'no';
+};
 
 /** The confirmed days' ids among every day read, as one string, or null until the days are read; the records listener restarts when it changes, and reads ahead of a wider window before it is shown. */
 export const selectConfirmedDayIds = (state: RootState): string | null =>
@@ -537,6 +595,22 @@ export const selectHomePins = createSelector(
       envelopes.map(({ item }) => item.id),
     ),
 );
+
+/** The closed Home card ids, with the taps the plan doesn't show yet laid over them. */
+export const selectClosedCardIds = createSelector(
+  [
+    (state: RootState) => state.runway.plan?.closedCards ?? null,
+    (state: RootState) => state.runway.heldClosedCards,
+  ],
+  (saved, held): string[] =>
+    Object.entries({
+      ...Object.fromEntries((saved ?? []).map((m) => [m.id, m.closedAt])),
+      ...held,
+    }).flatMap(([id, closedAt]) => (closedAt === null ? [] : [id])),
+);
+
+export const selectSeenHomeSections = (state: RootState) =>
+  state.runway.plan?.seenHomeSections ?? null;
 
 /** Home's sections in the person's order, with each one's switch, as the person last set them. */
 export const selectHomeSections = createSelector(

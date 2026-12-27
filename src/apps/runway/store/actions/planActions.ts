@@ -18,9 +18,13 @@ import {
   readHomePins,
   withHiddenPins,
 } from '@apps/runway/utils/homePins';
-import { readHomeSections } from '@apps/runway/utils/homeSections';
+import {
+  NEW_PLAN_HOME_SECTIONS,
+  readHomeSections,
+} from '@apps/runway/utils/homeSections';
 import type {
   CardMoveRecord,
+  ClosedCard,
   HomeSectionSetting,
   RefillMark,
   RefillMarkPatch,
@@ -50,6 +54,7 @@ import type {
   ChangeSealed,
   DateOnly,
   HoldsPromptChoice,
+  HomeSectionId,
   MoveDoc,
   PlanDoc,
   PlanSealedFields,
@@ -88,12 +93,15 @@ export async function ensurePlan(uid: string, encryption: RunwayEncryption) {
       bankBackedSeenAt: null,
       horizonNudgeDismissed: null,
       homePins: null,
-      homeSections: null,
+      homeSections: NEW_PLAN_HOME_SECTIONS,
       timeZone: null,
       moneyRoutes: null,
       cardMoves: null,
       refillMarks: null,
       setup: null,
+      // A plan made now never had the old places, so it isn't told they moved.
+      closedCards: [{ id: 'settingsMoved', closedAt: Date.now() }],
+      seenHomeSections: [],
     } satisfies PlanSealedFields,
     encryption,
   );
@@ -181,6 +189,8 @@ export async function setNotify(
         cardMoves: current.cardMoves ?? null,
         refillMarks: current.refillMarks ?? null,
         setup: current.setup ?? null,
+        closedCards: current.closedCards ?? null,
+        seenHomeSections: current.seenHomeSections ?? null,
       } satisfies PlanSealedFields,
       encryption,
     );
@@ -207,6 +217,8 @@ export type SealedPatch = Partial<
     | 'cardMoves'
     | 'refillMarks'
     | 'setup'
+    | 'closedCards'
+    | 'seenHomeSections'
   >
 >;
 
@@ -243,6 +255,8 @@ export async function sealPlanFields(
       cardMoves: current.cardMoves ?? null,
       refillMarks: current.refillMarks ?? null,
       setup: current.setup ?? null,
+      closedCards: current.closedCards ?? null,
+      seenHomeSections: current.seenHomeSections ?? null,
       ...patch,
     } satisfies PlanSealedFields,
     encryption,
@@ -328,6 +342,40 @@ export async function setPlanTimeZone(
   await patchSealedFields(uid, encryption, { timeZone }, false);
 }
 
+/** Closes Home cards, or reopens them, over what the plan holds now. */
+export async function setClosedCards(
+  uid: string,
+  encryption: RunwayEncryption,
+  change: (current: ClosedCard[]) => ClosedCard[],
+) {
+  // Unstamped: no figure is worked out from them.
+  await patchSealedFields(
+    uid,
+    encryption,
+    (current) => ({ closedCards: change(current.closedCards ?? []) }),
+    false,
+  );
+}
+
+/** Adds to the Home sections whose content the person has been shown. */
+export async function markHomeSectionsSeen(
+  uid: string,
+  encryption: RunwayEncryption,
+  ids: readonly HomeSectionId[],
+) {
+  // Unstamped: no figure is worked out from them.
+  await patchSealedFields(
+    uid,
+    encryption,
+    (current) => ({
+      seenHomeSections: Array.from(
+        new Set([...(current.seenHomeSections ?? []), ...ids]),
+      ),
+    }),
+    false,
+  );
+}
+
 /** Saves the first-run setup's answers, built over what the plan holds at the moment of writing. */
 export async function setSetupAnswers(
   uid: string,
@@ -378,6 +426,8 @@ export async function dismissHorizonNudge(
         cardMoves: current.cardMoves ?? null,
         refillMarks: current.refillMarks ?? null,
         setup: current.setup ?? null,
+        closedCards: current.closedCards ?? null,
+        seenHomeSections: current.seenHomeSections ?? null,
       } satisfies PlanSealedFields,
       encryption,
     );

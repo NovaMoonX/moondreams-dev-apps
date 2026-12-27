@@ -1,3 +1,5 @@
+import { useEffect, useRef, useState } from 'react';
+
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 
 import { useAuth } from '@/hooks/useAuth';
@@ -6,13 +8,23 @@ import { store, useAppDispatch, useAppSelector } from '@/store';
 import { waitUntil } from '@/utils/waitUntil';
 import { HOME_SECTIONS_WORDS } from '@apps/runway/constants';
 import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
-import { setHomeSections } from '@apps/runway/store/actions/planActions';
+import {
+  markHomeSectionsSeen,
+  setHomeSections,
+} from '@apps/runway/store/actions/planActions';
 import {
   holdHomeSections,
   releaseHomeSections,
 } from '@apps/runway/store/runwaySlice';
-import { selectHomeSections } from '@apps/runway/store/selectors/runwaySelectors';
-import type { HomeSectionId, HomeSectionSetting } from '@apps/runway/types';
+import {
+  selectHomeSections,
+  selectSeenHomeSections,
+} from '@apps/runway/store/selectors/runwaySelectors';
+import {
+  HOME_SECTION_IDS,
+  type HomeSectionId,
+  type HomeSectionSetting,
+} from '@apps/runway/types';
 import {
   isSameHomeSections,
   moveHomeSection,
@@ -68,11 +80,89 @@ export function useHomeSections() {
     }
   };
 
-  const setShown = (id: HomeSectionId, isShown: boolean) =>
-    change((current) => toggleHomeSection(current, id, isShown));
+  const setShown = async (id: HomeSectionId, isShown: boolean) => {
+    const saved = change((current) => toggleHomeSection(current, id, isShown));
+    if (!isShown && user) {
+      // Turned off by the person, so it is never announced as new.
+      await getRunwayEncryption(user.uid)
+        .then((encryption) => markHomeSectionsSeen(user.uid, encryption, [id]))
+        .catch((error: unknown) =>
+          console.error('Saving the seen Home sections failed', error),
+        );
+    }
+    await saved;
+  };
 
   const move = (rows: HomeSectionId[], id: HomeSectionId, toIndex: number) =>
     change((current) => moveHomeSection(current, rows, id, toIndex));
 
   return { sections, setShown, move };
+}
+
+/** Which hidden sections have content the person hasn't been shown, and how to mark it shown. */
+export function useNewHomeSections(
+  hasContent: Partial<Record<HomeSectionId, boolean>>,
+  isReady: boolean,
+) {
+  const { user } = useAuth();
+  const sections = useAppSelector(selectHomeSections);
+  const seen = useAppSelector(selectSeenHomeSections);
+  const [marked, setMarked] = useState<readonly HomeSectionId[]>([]);
+  const hasBaseline = useRef(false);
+  const withContent = HOME_SECTION_IDS.filter((id) => hasContent[id]);
+  // What is already off on an older plan was turned off by the person, so it starts seen too.
+  const contentKey = HOME_SECTION_IDS.filter(
+    (id) =>
+      hasContent[id] ||
+      sections.some((entry) => entry.id === id && !entry.isShown),
+  ).join(',');
+  const uid = user?.uid ?? null;
+
+  const save = async (ids: readonly HomeSectionId[]) => {
+    if (uid === null) return;
+    try {
+      await markHomeSectionsSeen(uid, await getRunwayEncryption(uid), ids);
+    } catch (error) {
+      // The dot comes back on the next visit, which is all a lost write costs.
+      console.error('Saving the seen Home sections failed', error);
+    }
+  };
+
+  // A plan from before this was kept starts with what it already has, so nothing is new on the first open.
+  const needsBaseline = isReady && seen === null;
+  useEffect(() => {
+    if (!needsBaseline || hasBaseline.current || uid === null) return;
+    hasBaseline.current = true;
+    void getRunwayEncryption(uid)
+      .then((encryption) =>
+        markHomeSectionsSeen(
+          uid,
+          encryption,
+          contentKey === '' ? [] : (contentKey.split(',') as HomeSectionId[]),
+        ),
+      )
+      .catch((error: unknown) =>
+        console.error('Saving the seen Home sections failed', error),
+      );
+  }, [needsBaseline, uid, contentKey]);
+
+  const newIds =
+    seen === null
+      ? []
+      : sections
+          .filter(
+            ({ id, isShown }) =>
+              !isShown &&
+              hasContent[id] &&
+              !seen.includes(id) &&
+              !marked.includes(id),
+          )
+          .map(({ id }) => id);
+
+  const markSeen = () => {
+    setMarked(withContent);
+    void save(withContent);
+  };
+
+  return { newIds, markSeen };
 }

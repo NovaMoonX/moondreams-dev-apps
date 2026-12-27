@@ -193,6 +193,7 @@ interface GoalFormProps {
   draft?: DraftSink<GoalSealed>;
   /** A group the new goal starts in, already answered (the add action on a group's sheet). */
   presetGroupId?: string;
+  preset?: { name: string; priority: Priority; emoji: string | null };
 }
 
 export type GoalStepId =
@@ -298,6 +299,7 @@ function GoalFormBody({
   openStep = null,
   draft,
   presetGroupId,
+  preset,
 }: GoalFormProps & StartOverProps) {
   const { user } = useAuth();
   const today = todayAsUtcDate();
@@ -348,15 +350,17 @@ function GoalFormBody({
           }
         : {
             ...INITIAL_DATA,
+            ...preset,
             group: { choice: presetGroupId ?? '', newText: '' },
           },
   );
   const [isPriorityChosen, setIsPriorityChosen] = useState(
-    editing !== undefined || draft !== undefined,
+    editing !== undefined || draft !== undefined || preset !== undefined,
   );
-  const draftKey = draft
-    ? null
-    : `${FORM_DRAFT_PREFIX}goal:${editing?.itemId ?? 'new'}`;
+  const draftKey =
+    draft || preset
+      ? null
+      : `${FORM_DRAFT_PREFIX}goal:${editing?.itemId ?? 'new'}`;
   // A new form's draft doesn't depend on the day or the door it was opened from; an edit's is tied to the record.
   const draftBase = editing ? startData : null;
   const kept = useFormDraft({
@@ -708,7 +712,7 @@ function GoalFormBody({
   const questions = useQuestionFlow({
     steps: maskSummaries(steps, isHidden),
     startFolded: editing !== undefined || !!draft?.initial,
-    foldAnswered: kept.restored !== null,
+    foldAnswered: kept.restored !== null || preset !== undefined,
     initialOpenId: draft?.openStep ?? null,
     onAdvance: (fromId) => {
       const suggestion = getSuggestion(formData);

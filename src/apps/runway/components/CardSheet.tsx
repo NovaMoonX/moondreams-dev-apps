@@ -54,6 +54,7 @@ import {
 } from '@apps/runway/constants';
 import {
   getCardPendingCents,
+  getCardToPayCents,
   selectPendingByCard,
 } from '@apps/runway/store/selectors/cardPendingSelectors';
 import { useLiveEmojiResolver } from '@apps/runway/hooks/useItemEmoji';
@@ -428,7 +429,7 @@ function CardSheet({
             label={
               reserveCents > 0 ? CARD_WORDS.reserveLabel : CARD_WORDS.allPaid
             }
-            figure={formatCents(Math.max(0, reserveCents - pendingCents))}
+            figure={formatCents(getCardToPayCents(reserveCents, pendingCents))}
             fact={[
               reserveCents < 0
                 ? mask(CARD_WORDS.paidAhead(formatCents(-reserveCents)))

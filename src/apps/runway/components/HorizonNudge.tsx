@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import { CalendarClock, ChevronRight } from 'lucide-react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
@@ -23,17 +23,13 @@ import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
 import { dismissHorizonNudge } from '@apps/runway/store/actions/planActions';
 import {
   selectAllHorizonItems,
+  selectClosedCardIds,
   selectGoals,
 } from '@apps/runway/store/selectors/runwaySelectors';
 import type { GoalSealed } from '@apps/runway/types';
 
-interface HorizonNudgeProps {
-  /** Drawn in its place when no goal is asking, so Home asks one thing at a time. */
-  otherwise?: ReactNode;
-}
-
 /** Asks about the soonest dated goal whose date is near and that no event draws from: "Know what it'll cost?" opens the same which-event step as the goal's sheet; "Don't ask again" keeps it quiet for that goal and date. */
-function HorizonNudge({ otherwise = null }: HorizonNudgeProps) {
+function HorizonNudge() {
   const today = todayAsUtcDate(useNow(60_000));
   const { user } = useAuth();
   const { addToast } = useToast();
@@ -43,42 +39,49 @@ function HorizonNudge({ otherwise = null }: HorizonNudgeProps) {
   const dismissed = useAppSelector(
     (state) => state.runway.plan?.horizonNudgeDismissed ?? null,
   );
+  const closedIds = useAppSelector(selectClosedCardIds);
   const isPlanLoaded = useAppSelector((state) => state.runway.plan !== null);
   const [isPlanning, setIsPlanning] = useState(false);
   const [isDismissing, setIsDismissing] = useState(false);
   const [seed, setSeed] = useState<HorizonSeed | null>(null);
 
+  // Closing Home's card for this goal and date is "Don't ask again" too, and its Undo asks again.
+  const isClosedOnHome = (goalId: string, targetDate: number | null) =>
+    closedIds.includes(`horizonNudge:${goalId}:${targetDate}`);
   const asking = goals
-    .filter(({ item, version }) =>
-      shouldNudgeHorizon({
-        targetDate: version.payload.targetDate,
-        setOn:
-          version.payload.targetDate === null
-            ? null
-            : getTargetDateSetOn(
-                versions.flatMap((entry) =>
-                  entry.itemId === item.id && entry.kind === 'goal'
-                    ? [
-                        {
-                          effectiveFrom: entry.effectiveFrom,
-                          targetDate: (entry.payload as GoalSealed).targetDate,
-                        },
-                      ]
-                    : [],
+    .filter(
+      ({ item, version }) =>
+        !isClosedOnHome(item.id, version.payload.targetDate) &&
+        shouldNudgeHorizon({
+          targetDate: version.payload.targetDate,
+          setOn:
+            version.payload.targetDate === null
+              ? null
+              : getTargetDateSetOn(
+                  versions.flatMap((entry) =>
+                    entry.itemId === item.id && entry.kind === 'goal'
+                      ? [
+                          {
+                            effectiveFrom: entry.effectiveFrom,
+                            targetDate: (entry.payload as GoalSealed)
+                              .targetDate,
+                          },
+                        ]
+                      : [],
+                  ),
+                  version.payload.targetDate,
                 ),
-                version.payload.targetDate,
-              ),
-        today,
-        isLinked:
-          getLinkedEventId(
-            item.id,
-            events.map((event) => ({
-              id: event.item.id,
-              horizon: event.version.payload,
-            })),
-          ) !== null,
-        dismissedDate: dismissed?.[item.id],
-      }),
+          today,
+          isLinked:
+            getLinkedEventId(
+              item.id,
+              events.map((event) => ({
+                id: event.item.id,
+                horizon: event.version.payload,
+              })),
+            ) !== null,
+          dismissedDate: dismissed?.[item.id],
+        }),
     )
     .sort(
       (a, b) =>
@@ -86,7 +89,7 @@ function HorizonNudge({ otherwise = null }: HorizonNudgeProps) {
         (b.version.payload.targetDate ?? 0),
     )[0];
 
-  if (!asking || !isPlanLoaded) return otherwise;
+  if (!asking || !isPlanLoaded) return null;
   const { item, version } = asking;
   const goal = version.payload;
   const targetDate = goal.targetDate ?? today;

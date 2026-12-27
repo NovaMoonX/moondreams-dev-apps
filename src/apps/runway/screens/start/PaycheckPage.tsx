@@ -12,6 +12,7 @@ import { MaskedText } from '@apps/runway/components/MaskedText';
 import NeedsALookRow from '@apps/runway/components/NeedsALookRow';
 import PriorityMark from '@apps/runway/components/PriorityMark';
 import {
+  MONEY_CARD_WORDS,
   PRIORITY_LABELS,
   PRIORITY_MEANINGS,
   SETUP_FLOW_WORDS,
@@ -342,24 +343,12 @@ function PaycheckPage({
         </p>
       ))}
 
-      {preview.weeks && (
-        <ul className='grid grid-cols-2 gap-2'>
-          {preview.weeks.map((cents, index) => (
-            <li
-              key={index}
-              className='border-border bg-card rounded-xl border p-3'
-            >
-              <p className='text-muted-foreground text-sm'>
-                {SETUP_FLOW_WORDS.week(index + 1)}
-              </p>
-              <p className='font-semibold'>
-                <MaskedText>
-                  {SETUP_FLOW_WORDS.toSpend(formatCentsShort(cents))}
-                </MaskedText>
-              </p>
-            </li>
-          ))}
-        </ul>
+      {preview.weekCents !== null && (
+        <p className='font-medium'>
+          <MaskedText>
+            {MONEY_CARD_WORDS.weekSpend(formatCentsShort(preview.weekCents))}
+          </MaskedText>
+        </p>
       )}
 
       {leftOut.length > 0 && (

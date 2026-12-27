@@ -8,9 +8,10 @@ One short page for each Runway process that has several paths or conditions, wri
 - [moves-between-accounts.md](moves-between-accounts.md): moving money between your own accounts, when a move needs a bank transfer, when it gets a memo code and how Runway sees it done. Answers "why is this still on Account moves?" and "why no code?".
 - [email.md](email.md): what happens to an email forwarded to Runway, from arrival to outcome. Answers "what did Runway do with my email, and why?".
 
-These three describe the redesign, which is coming and not built yet. Each names its issue and uses sample figures.
-
 - [home-cards.md](home-cards.md): the row of cards at the top of Home, their order and what clears each. Answers "why is this card here?".
+
+These two describe the redesign, which is coming and not built yet. Each names its issue and uses sample figures.
+
 - [payday-steps.md](payday-steps.md): payday in three short steps, and what stays on Home afterwards. Answers "what happens if I stop partway?".
 - [setting-the-amounts.md](setting-the-amounts.md): how money pulled from other places is suggested, and what changes when you set your own. Answers "why is it taking from there?".
 

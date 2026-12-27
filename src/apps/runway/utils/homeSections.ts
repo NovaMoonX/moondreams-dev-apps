@@ -5,6 +5,13 @@ import {
 } from '@apps/runway/types';
 import { moveToIndex } from '@apps/runway/utils/homePins';
 
+export const NEW_PLAN_HOME_SECTIONS: HomeSectionSetting[] = [
+  { id: 'envelopes', isShown: true },
+  { id: 'nextIncome', isShown: false },
+  { id: 'accounts', isShown: false },
+  { id: 'cards', isShown: false },
+];
+
 /** Home's sections as saved: the saved order without unknown or repeated ids, then any section the save lacks, shown, in its default place at the end. */
 export function readHomeSections(saved: HomeSectionSetting[] | null) {
   const known = new Set<string>(HOME_SECTION_IDS);

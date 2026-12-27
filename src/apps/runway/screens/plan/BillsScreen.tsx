@@ -314,9 +314,17 @@ function BillsScreen() {
     }
     if (bills.length === 0) {
       return (
-        <EmptyCard icon={<Receipt className='h-5 w-5' />}>
-          Bills set money aside before they are due.
-        </EmptyCard>
+        <div className='space-y-3'>
+          <DueBillsCard
+            lookahead={lookahead}
+            today={today}
+            onOpenBill={setOpenBillId}
+            overflow='unfold'
+          />
+          <EmptyCard icon={<Receipt className='h-5 w-5' />}>
+            Bills set money aside before they are due.
+          </EmptyCard>
+        </div>
       );
     }
     return (

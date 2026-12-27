@@ -352,7 +352,13 @@ interface BillFormProps {
   /** Makes the bill from a repeating cost, writing it with the cost's item in one save. */
   fromCost?: BillFromCost;
   /** What a new bill starts with, read from an email about a payment; the person still answers every question. */
-  preset?: { name: string; amountCents: Cents | null; dueOn: DateOnly | null };
+  preset?: {
+    name: string;
+    amountCents: Cents | null;
+    dueOn: DateOnly | null;
+    priority?: Priority;
+    emoji?: string | null;
+  };
 }
 
 export type BillStepId =
@@ -792,7 +798,7 @@ function BillFormBody({
                   null,
                 )
               : EMPTY_AMOUNT_DRAFT,
-          priority: 'should',
+          priority: preset?.priority ?? 'should',
           startDate:
             preset?.dueOn != null
               ? toDateInputValue(preset.dueOn)
@@ -810,7 +816,7 @@ function BillFormBody({
           dayKeys: [],
           paidFrom: 'spread',
           payValue: '',
-          emoji: null,
+          emoji: preset?.emoji ?? null,
           group: { choice: presetGroupId ?? '', newText: '' },
           paidByCardId: null,
           accountId: null,
@@ -821,7 +827,10 @@ function BillFormBody({
         },
   );
   const startsChosen =
-    editing !== undefined || draft !== undefined || fromCost !== undefined;
+    editing !== undefined ||
+    draft !== undefined ||
+    fromCost !== undefined ||
+    preset?.priority !== undefined;
   const draftKey =
     draft || fromCost || preset
       ? null
@@ -1794,7 +1803,8 @@ function BillFormBody({
       isHidden,
     ),
     startFolded: editing !== undefined || !!draft?.initial,
-    foldAnswered: kept.restored !== null || fromCost !== undefined,
+    foldAnswered:
+      kept.restored !== null || fromCost !== undefined || preset !== undefined,
     initialOpenId: draft?.openStep ?? null,
   });
 

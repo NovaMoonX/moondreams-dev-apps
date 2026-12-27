@@ -748,7 +748,7 @@ assert.deepEqual(
   shortPreview.dueBeforePayday.map((entry) => entry.name),
   ['Phone'],
 );
-assert.equal(shortPreview.weeks, null);
+assert.equal(shortPreview.weekCents, null);
 assert.equal(toDrafts(short, today).envelopes.length, 2);
 assert.equal(toDrafts(short, today).goals.length, 0);
 
@@ -781,10 +781,8 @@ monthly = add(monthly, 'Eating out', 'want', 'envelope', {
   per: 'month',
 });
 const monthlyPreview = assertMatchesDays(monthly);
-assert.equal(
-  monthlyPreview.weeks?.reduce((sum, cents) => sum + cents, 0),
-  180000,
-);
+// 1,800 to spend over the 31 days to the next pay.
+assert.equal(monthlyPreview.weekCents, 40600);
 
 // A budget with money already set aside.
 assertMatchesDays(setHeld(fromBudget, 200000));

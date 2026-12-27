@@ -1,0 +1,40 @@
+import {
+  Banknote,
+  CalendarDays,
+  Clock,
+  Landmark,
+  Receipt,
+  CreditCard,
+  ArrowLeftRight,
+  Mail,
+  ShoppingBag,
+  TriangleAlert,
+  CalendarClock,
+  CircleCheck,
+  Tag,
+  FilePen,
+  Lightbulb,
+  Sparkles,
+} from 'lucide-react';
+
+import type { HomeCardIcon } from '@apps/runway/utils/homeCards';
+
+export const HOME_CARD_ICONS: Record<HomeCardIcon, typeof Banknote> = {
+  pay: Banknote,
+  coming: CalendarDays,
+  late: Clock,
+  bank: Landmark,
+  bill: Receipt,
+  card: CreditCard,
+  move: ArrowLeftRight,
+  email: Mail,
+  purchase: ShoppingBag,
+  warning: TriangleAlert,
+  horizon: CalendarClock,
+  account: Landmark,
+  done: CircleCheck,
+  rule: Tag,
+  draft: FilePen,
+  nudge: Lightbulb,
+  new: Sparkles,
+};
