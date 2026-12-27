@@ -304,6 +304,7 @@ final class TrackingController: NSObject, CLLocationManagerDelegate {
       let confidence = a.confidence == .high ? 90 : a.confidence == .medium ? 60 : 30
       self.queue.async { self.store.count("activity.updates") }
       self.send(["type": "activity", "activity": activity, "confidence": confidence])
+      if confidence >= 90 { GeofenceController.shared.moving(activity) }
     }
   }
 
