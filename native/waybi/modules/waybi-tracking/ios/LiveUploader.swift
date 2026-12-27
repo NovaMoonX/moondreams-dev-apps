@@ -29,6 +29,11 @@ final class LiveUploader {
       store.count("live.signedOut")
       return
     }
+    if Uploader.held {
+      // A change that shows a circle less waits to reach the server first; the next point goes once it has.
+      store.count("live.held")
+      return
+    }
     if inFlight {
       waiting = (point, moving, uid)
       store.count("live.coalesced")

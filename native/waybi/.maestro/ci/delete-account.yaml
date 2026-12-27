@@ -32,8 +32,26 @@ env:
     env:
       PHONE: ${PHONE}
 - runFlow: subflows/past-asks.yaml
+# The tab tap can land while the map's sheet is still settling and do nothing (seen Dec 24 on #1845 and #1833: the
+# screen stayed on the map). Wait for the tab, and tap it once more if it didn't open.
+- waitForAnimationToEnd:
+    timeout: 5000
 - tapOn:
     id: tab-sharing
+- extendedWaitUntil:
+    visible: Your account
+    timeout: 8000
+    optional: true
+- runFlow:
+    when:
+      notVisible: Your account
+    commands:
+      - takeScreenshot: second-tap-tab-sharing
+      - tapOn:
+          id: tab-sharing
+- extendedWaitUntil:
+    visible: Your account
+    timeout: 20000
 - tapOn: Your account
 # Centred, so the row is clear of the Sign out footer even if a section above it settles after the scroll.
 - scrollUntilVisible:

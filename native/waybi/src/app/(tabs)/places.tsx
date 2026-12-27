@@ -1,4 +1,10 @@
-import { Button, cn, Input, Screen } from '@moondreams/native-ui';
+import {
+  Button,
+  cn,
+  Input,
+  Screen,
+  useBringToTop,
+} from '@moondreams/native-ui';
 import { router } from 'expo-router';
 import { Plus } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
@@ -8,7 +14,7 @@ import { useCSSVariable } from 'uniwind';
 import { useAuth } from '@/auth/AuthProvider';
 import { Copy, GroupHeading } from '@/circles/parts';
 import { Pip } from '@/art/WaybiArt';
-import { circlesLine, Group, PlaceRow } from '@/places/parts';
+import { circlesLine, Group, PlaceRow, SearchRow } from '@/places/parts';
 import type { VisiblePlace } from '@/places/placeModel';
 import { type PlaceCircle, usePlaces } from '@/places/usePlaces';
 
@@ -153,6 +159,9 @@ export default function Places() {
   const uid = user?.uid ?? '';
   const { loaded, places, circles, failedCircleIds } = usePlaces(uid);
   const [query, setQuery] = useState('');
+  // Searching your places takes the field to the top, so the places it finds show above the keyboard (#1843).
+  const searchSpot = useBringToTop();
+  const [typing, setTyping] = useState(false);
   const [picked, setPicked] = useState<Filter>('all');
   const hasFilters = places.length >= SEARCH_FROM;
   // A chip that's gone (the list got short, or the person left that circle) stops filtering.
@@ -192,7 +201,7 @@ export default function Places() {
   const isSearching = query.trim() !== '';
 
   return (
-    <Screen inTabs className='gap-4 pt-6'>
+    <Screen inTabs className='gap-4 pt-6' link={searchSpot.link}>
       <View className='flex-row items-start'>
         <View className='flex-1 gap-0.5'>
           <Text
@@ -217,13 +226,28 @@ export default function Places() {
       </View>
 
       {hasFilters ? (
-        <View className='gap-2.5'>
-          <Input
-            value={query}
-            onChangeText={setQuery}
-            placeholder='Search your places'
-            returnKeyType='search'
-            accessibilityLabel='Search your places'
+        <View className='gap-2.5' onLayout={searchSpot.onLayout}>
+          <SearchRow
+            isTyping={typing}
+            onCancel={() => {
+              setQuery('');
+              searchSpot.backToTop();
+            }}
+            field={
+              <Input
+                testID='places-search'
+                onFocus={() => {
+                  setTyping(true);
+                  searchSpot.bringToTop();
+                }}
+                onBlur={() => setTyping(false)}
+                value={query}
+                onChangeText={setQuery}
+                placeholder='Search your places'
+                returnKeyType='search'
+                accessibilityLabel='Search your places'
+              />
+            }
           />
           <ScrollView
             horizontal

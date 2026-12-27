@@ -10,7 +10,7 @@ type Props = {
   id: string;
   lngLat: [number, number];
   /**
-   * Changes whenever the pin's picture changes at the same size (theme, ring, badge, initial: `pinLook`). Android draws
+   * Changes whenever the pin's picture changes at the same size (theme, freshness, badge, initial: `pinLook`). Android draws
    * each pin into the map as a picture taken again only when its size changes, so the pin is made again for each new
    * look; the glide carries on.
    */

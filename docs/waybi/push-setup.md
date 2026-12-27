@@ -14,7 +14,7 @@ steps below once, before a build that asks Apple for push permission.
 5. Under **Apple app configuration**, find the Waybi iOS app (`dev.moondreams.waybi`). Check that an **APNs authentication key** is listed (the one uploaded for phone sign-in on Dec 21). If none is, click **Upload** and use the same key file and Key ID as for phone sign-in, with the team ID.
 6. Tell Claude it's done.
 
-Done Dec 22, 1:09 PM ET (the APNs key was already listed). The app's config sets the `aps-environment` entitlement, so the next iOS build (EAS refreshes the provisioning profile) asks Apple for push. iPhones on an older build save no token and get no push messages until they install it; nothing else changes for them.
+Done Dec 22, 1:09 PM ET (the APNs key was already listed). The `aps-environment` entitlement comes with [#1650](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1650) (phone sign-in on iPhones, which needs the same line); once it's on main, the next iOS build (EAS refreshes the provisioning profile) asks Apple for push. iPhones on an older build save no token and get no push messages until they install it; nothing else changes for them.
 
 ## How it works
 

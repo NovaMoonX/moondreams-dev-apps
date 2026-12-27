@@ -6,13 +6,16 @@
 //    screen places its own content at the edge.
 // 3. No app file pins anything to the bottom edge itself (`position: 'absolute'` with `bottom: 0`) outside
 //    packages/native-ui, whose StickyFooter and Sheet add the inset.
+// 4. Nothing behind the keyboard: a file that calls `useBringToTop` and also draws the `Screen` passes the hook's
+//    `link` to that Screen. A hook above its Screen can't read the Screen's context, and with an empty default the
+//    field never moves, without any error (#1843: Add a place and Places, six phone check runs).
 // Run by `npm run bars:check` and the Mobile checks workflow. docs/conventions/foldables.md has the rules behind it.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { LABEL_MAX_SCALE, TAB_BAR, tabBarContentHeight } from '../src/ui/tabBar.ts';
+import { bottomInset, LABEL_MAX_SCALE, TAB_BAR, tabBarContentHeight } from '../src/ui/tabBar.ts';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const APP = path.join(ROOT, 'src/app');
@@ -26,10 +29,18 @@ const contents = (scale) => TAB_BAR.itemPad * 2 + TAB_BAR.icon + TAB_BAR.labelLi
 });
 assert.equal(tabBarContentHeight(0.85), tabBarContentHeight(1), 'a smaller text size keeps the bar at its normal height');
 const layout = fs.readFileSync(path.join(APP, '(tabs)/_layout.tsx'), 'utf8');
-if (!/height:\s*barHeight/.test(layout) || !/tabBarContentHeight\(.*\)\s*\+\s*insets\.bottom/.test(layout))
-  problems.push('(tabs)/_layout.tsx: the tab bar height must be tabBarContentHeight(...) + insets.bottom.');
-if (!/paddingBottom:\s*insets\.bottom\s*\+/.test(layout))
-  problems.push("(tabs)/_layout.tsx: the tab bar's bottom padding must start from insets.bottom.");
+// The bottom room: the largest of the safe-area inset and what Android reports drawn there, never less than the inset,
+// and never the gesture area (owner, Dec 24: labels under the buttons on her OnePlus 12).
+assert.equal(bottomInset(48, null), 48, 'with no readings the bar keeps the safe-area inset');
+assert.equal(bottomInset(48, { navigationBars: 48, tappableElement: 48 }), 48, 'a phone that reports right gets no gap');
+assert.equal(bottomInset(24, { navigationBars: 24, tappableElement: 0 }), 24, 'gesture navigation gets no gap');
+assert.equal(bottomInset(31, { navigationBars: 48, tappableElement: 48 }), 48, 'a short safe-area inset gives way to the bar');
+if (!/bottom\s*=\s*bottomInset\(insets\.bottom,/.test(layout))
+  problems.push('(tabs)/_layout.tsx: the bottom room must be bottomInset(insets.bottom, ...).');
+if (!/height:\s*barHeight/.test(layout) || !/tabBarContentHeight\(.*\)\s*\+\s*bottom;/.test(layout))
+  problems.push('(tabs)/_layout.tsx: the tab bar height must be tabBarContentHeight(...) + bottom.');
+if (!/paddingBottom:\s*bottom\s*\+/.test(layout))
+  problems.push("(tabs)/_layout.tsx: the tab bar's bottom padding must start from the bottom room.");
 if (!/maxFontSizeMultiplier=\{LABEL_MAX_SCALE\}/.test(layout))
   problems.push('(tabs)/_layout.tsx: the tab label must cap its text size at LABEL_MAX_SCALE.');
 
@@ -54,8 +65,23 @@ walk(path.join(ROOT, 'src')).forEach((file) => {
     problems.push(`${path.relative(ROOT, file)}: something is pinned to the bottom edge without the system's inset.`);
 });
 
+// 4. A screen that brings a field to the top is really connected to its Screen.
+let lifting = 0;
+walk(path.join(ROOT, 'src')).forEach((file) => {
+  const source = fs.readFileSync(file, 'utf8');
+  const hooks = source.match(/=\s*useBringToTop\(\)/g) ?? [];
+  if (hooks.length === 0) return;
+  lifting += 1;
+  const screens = source.match(/<(Screen|AskScreen)\b[^>]*>/g) ?? [];
+  if (screens.length > 0 && !screens.some((tag) => /\blink=\{/.test(tag)))
+    problems.push(
+      `${path.relative(ROOT, file)}: calls useBringToTop and draws its Screen, so pass the hook's link to the Screen (<Screen link={…}>); otherwise the field never moves.`,
+    );
+});
+assert.ok(lifting >= 3, 'useBringToTop is used on Add a place, Places and the phone steps');
+
 if (problems.length > 0) {
   problems.forEach((line) => console.error(`::error::${line}`));
   process.exit(1);
 }
-console.log(`System bars OK: the tab bar fits at every text size, ${screens} screens draw through Screen, nothing pinned under the bars.`);
+console.log(`System bars OK: the tab bar fits at every text size, ${screens} screens draw through Screen, nothing pinned under the bars, ${lifting} screens that bring a field above the keyboard are connected.`);

@@ -84,6 +84,7 @@ const openSite = async () => {
     live: VERSIONS[0] as Version,
     held: null as string | null,
     isCutOff: false,
+    arePicturesOut: false,
     release: () => undefined as void,
   };
   const gate = new Promise<void>((resolve) => {
@@ -92,6 +93,7 @@ const openSite = async () => {
   const server = createServer(async (request, response) => {
     const pathname = new URL(request.url ?? '/', 'http://local').pathname;
     if (site.isCutOff && ['/sw.js', '/index.html'].includes(pathname)) return response.destroy();
+    if (site.arePicturesOut && /\.(svg|png)$/.test(pathname)) return response.destroy();
     if (site.held && pathname.endsWith(site.held)) await gate;
     const dir = path.join(root, site.live);
     const send = (body: Buffer, type: string, status = 200) => {
@@ -254,6 +256,16 @@ const checkPlainReload = async () => {
   report('something typed while a refresh waits: nothing reloads over it', seen.reloads === 1, `reloads ${seen.reloads}`);
 };
 
+// Chrome downloads an installed site's icons again only when their addresses change, so the build has to version them all.
+const checkIconAddresses = async () => {
+  const texts = await Promise.all(
+    ['index.html', 'manifest-main.json'].map((file) => readFile(path.join(root, VERSIONS[0], file), 'utf8')),
+  );
+  const icons = Array.from(texts.join('\n').matchAll(/"(\/[\w./-]+\.(?:svg|png))(\?v=\w{8})?"/g));
+  const plain = icons.filter(([, , version]) => version === undefined).map(([, icon]) => icon);
+  report('the tab and home-screen icons carry versions', icons.length >= 7 && plain.length === 0, JSON.stringify({ found: icons.length, plain }));
+};
+
 const tapAfterTwoReleases = (place: 'strip' | 'account view') => {
   const label = `two releases, then one tap in the ${place}: lands on the newest and is not offered again`;
   return walk(label, async (page, site) => {
@@ -280,7 +292,23 @@ const held = await findHeldFile();
 
 try {
   await checkPlainReload();
+  await checkIconAddresses();
   await Promise.all([
+    walk('an app logo at its versioned address opens with no connection, from the installed files', async (page, site) => {
+      const label = 'an app logo at its versioned address opens with no connection, from the installed files';
+      const address = await page.evaluate(
+        () =>
+          Array.from(document.querySelectorAll('link[rel="icon"]'), (icon) => icon.getAttribute('href') ?? '').find(
+            (href) => href.startsWith('/logos/by-app/'),
+          ) ?? null,
+      );
+      site.arePicturesOut = true;
+      const type = await page.evaluate(
+        (path) => fetch(path ?? '').then((answer) => answer.headers.get('content-type'), () => 'failed'),
+        address,
+      );
+      report(label, /\?v=\w{8}$/.test(address ?? '') && type === 'image/svg+xml', JSON.stringify({ address, type }));
+    }),
     walk('a release: both offers show together, before it has downloaded', async (page, site) => {
       site.held = held;
       site.live = '1.1.0';

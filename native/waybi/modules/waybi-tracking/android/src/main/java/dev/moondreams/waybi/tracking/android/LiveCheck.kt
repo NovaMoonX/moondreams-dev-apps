@@ -1,7 +1,7 @@
 package dev.moondreams.waybi.tracking.android
 
+import android.content.Context
 import com.google.firebase.database.DataSnapshot
-import com.google.firebase.database.FirebaseDatabase
 import dev.moondreams.waybi.tracking.Event
 import dev.moondreams.waybi.tracking.LiveMode
 
@@ -17,17 +17,26 @@ object LiveCheck {
     const val CHECK_EVERY_MS = 60 * 60 * 1000L
     const val LEASE_MS = 24 * 60 * 60 * 1000L
 
+    // Test builds on the test database only (FirebaseSetup.usesEmulator, the app's src/live/liveLease.ts): a lease of a
+    // few minutes, checked every minute, so the phone checks see several renewals with Waybi closed and no clock jump.
+    // `npm run live-lease:check` fails if these are used anywhere a release build could reach them.
+    private const val TEST_CHECK_EVERY_MS = 60 * 1000L
+    private const val TEST_LEASE_MS = 5 * 60 * 1000L
+
     @Volatile private var lastAskMs = 0L
 
     /** Called on each Live send (at least once a minute while Live runs). */
-    fun maybeRenew(uid: String?, mode: LiveMode, untilMs: Long?, nowMs: Long) {
+    fun maybeRenew(context: Context, uid: String?, mode: LiveMode, untilMs: Long?, nowMs: Long) {
         if (uid == null || mode == LiveMode.OFF || untilMs == null) return
-        if (nowMs - lastAskMs < CHECK_EVERY_MS) return
+        val test = FirebaseSetup.usesEmulator(context)
+        val checkEvery = if (test) TEST_CHECK_EVERY_MS else CHECK_EVERY_MS
+        val lease = if (test) TEST_LEASE_MS else LEASE_MS
+        if (nowMs - lastAskMs < checkEvery) return
         // Renewing early is cheap, but there's nothing to gain while the lease has most of a day left.
-        if (untilMs - nowMs > LEASE_MS - CHECK_EVERY_MS) return
+        if (untilMs - nowMs > lease - checkEvery) return
         lastAskMs = nowMs
         TrackingController.counters.add("liveCheck.asked")
-        FirebaseDatabase.getInstance().reference.child("waybi/liveWanted/$uid").get()
+        FirebaseSetup.database(context).reference.child("waybi/liveWanted/$uid").get()
             .addOnSuccessListener { snapshot ->
                 val now = TrackingController.now()
                 val (wanted, changesAtMs) = wantedNow(snapshot, now)
@@ -36,7 +45,7 @@ object LiveCheck {
                     return@addOnSuccessListener
                 }
                 TrackingController.counters.add("liveCheck.renewed")
-                val until = minOf(now + LEASE_MS, changesAtMs ?: Long.MAX_VALUE)
+                val until = minOf(now + lease, changesAtMs ?: Long.MAX_VALUE)
                 // Only if Live is still on, under the same account: the app may have changed it meanwhile.
                 val state = TrackingController.state
                 if (state.liveMode != LiveMode.OFF && TrackingController.uid == uid && until > (state.liveUntilMs ?: 0)) {

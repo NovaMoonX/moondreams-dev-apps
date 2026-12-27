@@ -16,6 +16,11 @@ public final class WaybiTrackingModule: Module {
       TrackingController.shared.recentPoints(limit: max(1, min(limit, 500)))
     }
 
+    // Waybi came to the front (src/tracking/useResumeOnOpen.ts): a launch alone doesn't cover coming back from the background.
+    AsyncFunction("resume") {
+      TrackingController.shared.resumeIfTracking(opened: true)
+    }
+
     AsyncFunction("setDemand") { (untilMs: Double) in
       guard untilMs.isFinite else { return }
       TrackingController.shared.send(["type": "demand", "untilMs": Int64(untilMs)])
@@ -32,6 +37,9 @@ public final class WaybiTrackingModule: Module {
     // Firebase sets App Check and the emulator on the shared instances. The app calls this once that setup is done
     // (src/lib/firebase/appCheck.ts), and uploads wait for it, so nothing touches the database before.
     Function("configureUploads") { (_: String?, _: Int?, _: Bool) in Uploader.firebaseConfigured = true }
+
+    // iOS uploads nothing until Waybi opens, so the app sends the waiting picks itself; only the hold is kept here.
+    Function("holdUploads") { (held: Bool, _: String?, _: String?) in TrackingController.shared.holdUploads(held) }
 
     AsyncFunction("requestPermission") { (promise: Promise) in
       TrackingController.shared.requestPermission { promise.resolve($0) }

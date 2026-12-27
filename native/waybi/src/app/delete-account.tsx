@@ -17,6 +17,7 @@ import {
   usePendingDeletion,
 } from '@/account/PendingDeletion';
 import { useAuth } from '@/auth/AuthProvider';
+import { clearWaitingChoices } from '@/data/pendingChoices';
 import { deletionDay, requestAccountDeletion } from '@/data/accountDeletion';
 import { useShowError } from '@/debug/DebugDetails';
 import { PlacesChoiceOptions, type PlacesChoice } from '@/places/LeaveChoice';
@@ -71,6 +72,8 @@ export default function DeleteAccount() {
     setAsking(true);
     try {
       const { deleteAt } = await requestAccountDeletion(placesChoice ?? 'take');
+      // Nothing still waiting from this account goes up after it asked to be deleted.
+      if (user) await clearWaitingChoices(user.uid).catch(() => undefined);
       if (isTrackingAvailable)
         await stopTracking().catch((error: unknown) =>
           showError(

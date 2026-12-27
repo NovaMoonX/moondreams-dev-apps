@@ -27,6 +27,7 @@ type Params = {
   lat: string;
   lng: string;
   radiusM: string;
+  address?: string;
 };
 
 const listNames = (names: string[]) =>
@@ -72,6 +73,7 @@ export default function PlaceCircles() {
           lat: Number(params.lat),
           lng: Number(params.lng),
           radiusM: Number(params.radiusM),
+          address: params.address ?? '',
         },
         circlesBefore: [],
         circlesAfter: chosen,
@@ -146,7 +148,7 @@ export default function PlaceCircles() {
         </Text>
         <Text className='text-muted-foreground font-sans text-sm'>
           <Copy
-            text={`People in a circle you pick see **${name}** on their map and can choose to hear when someone in that circle gets there or leaves. Nobody sees it until you pick.`}
+            text={`People in a circle you pick see **${name}**${params.address ? ` and its address, ${params.address},` : ''} on their map and can choose to hear when someone in that circle gets there or leaves. Nobody sees it until you pick.`}
           />
         </Text>
       </View>

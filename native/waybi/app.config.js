@@ -38,7 +38,7 @@ module.exports = {
     slug: 'waybi',
     owner: 'novamoon',
     // Moves with APP_VERSION in src/constants/version.ts; a new version here is a store release (mobile-release.md).
-    version: '0.1.3',
+    version: '0.1.5',
     orientation: 'portrait',
     scheme: 'waybi',
     userInterfaceStyle: 'automatic',
@@ -62,15 +62,11 @@ module.exports = {
         NSMotionUsageDescription: 'Waybi uses motion to tell when you are still, so it checks your location less and saves battery.',
       },
       usesAppleSignIn: true,
-      entitlements: {
-        // App Check's App Attest needs this entitlement (and App Attest on the app id in Apple's developer portal),
-        // or release iPhones get no token once enforcement is on.
-        'com.apple.developer.devicecheck.appattest-environment': 'production',
-        // Push messages (#1606): Push Notifications is on for the app id (owner, Dec 22). Every EAS profile signs
-        // with an ad hoc or App Store profile, which both take production. A native change: it reaches iPhones only
-        // with the next iOS build (docs/waybi/push-setup.md).
-        'aps-environment': 'production',
-      },
+      // Invite links open the app once the site serves /.well-known/apple-app-site-association for this app id.
+      associatedDomains: ['applinks:apps.moondreams.dev'],
+      // App Check's App Attest needs this entitlement (and App Attest on the app id in Apple's developer portal),
+      // or release iPhones get no token once enforcement is on.
+      entitlements: { 'com.apple.developer.devicecheck.appattest-environment': 'production' },
     },
     android: {
       package: APP_ID,
@@ -80,6 +76,16 @@ module.exports = {
         backgroundColor: '#B4A8CC',
       },
       googleServicesFile,
+      // An invite link (the site's /waybi/join/K7Q4MD, packages/shared/src/waybi/invite.ts) opens the
+      // app straight away once Android verifies the site's /.well-known/assetlinks.json; until then it opens the page.
+      intentFilters: [
+        {
+          action: 'VIEW',
+          autoVerify: true,
+          data: [{ scheme: 'https', host: 'apps.moondreams.dev', pathPrefix: '/waybi/join/' }],
+          category: ['BROWSABLE', 'DEFAULT'],
+        },
+      ],
     },
     plugins: [
       'expo-router',

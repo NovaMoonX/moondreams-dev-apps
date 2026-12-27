@@ -26,6 +26,7 @@ import {
 import type { SharingLevel } from '@/data/sharing';
 import { useShowError } from '@/debug/DebugDetails';
 import { WaybiArt } from '@/art/WaybiArt';
+import { useWaitingLevel } from '@/data/pendingChoices';
 
 // The canvas's OnbReadyStarted and OnbReadyJoined: the step after making a circle (share the link or read out the
 // code) or joining one (pick what it sees). After the person's first circle, the next step is their phone number,
@@ -219,10 +220,10 @@ function Joined({
 }) {
   const showError = useShowError();
   const mine = circle.members?.find((member) => member.uid === uid);
-  const level = mine?.level ?? 'places';
+  const level = useWaitingLevel(uid, cid) ?? mine?.level ?? 'places';
 
   const pick = (next: SharingLevel) =>
-    setMyLevel(uid, cid, next).catch((error: unknown) =>
+    setMyLevel(uid, cid, next, mine?.level ?? 'places').catch((error: unknown) =>
       showError(`Couldn't change what ${name} sees. Try again.`, error),
     );
 

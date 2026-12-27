@@ -64,6 +64,13 @@ sealed interface Event {
     /** The wake the core asked for with [Command.ScheduleWake] (or any later time). */
     data class Tick(override val nowMs: Long) : Event
 
+    /**
+     * The app opened, or tracking picked up after the process died (a restart, power saving, Android ending it).
+     * After [TrackingConfig.staleAfterMs] with no fix the phone may be somewhere else entirely: the old spot is let go
+     * and a short high-accuracy window gets a fresh one (Dec 24, a phone left 17 hours on its last spot).
+     */
+    data class Resume(override val nowMs: Long, val opened: Boolean = false) : Event
+
     /** A viewer wants a fresher spot until [untilMs]; a time in the past ends the wish. */
     data class Demand(override val nowMs: Long, val untilMs: Long) : Event
     data class Connectivity(override val nowMs: Long, val online: Boolean) : Event
@@ -136,6 +143,19 @@ data class State(
     /** The last point sent to the Live record, and when (the event's clock), while Live is on or slowed. */
     val liveSent: Point? = null,
     val liveSentMs: Long? = null,
+    /**
+     * Fresh-spot windows asked for after a gap (Event.Resume) with no good fix since, and when the last one was. Each
+     * one waits twice as long as the one before, so a phone deep inside a building doesn't use high accuracy every
+     * 20 minutes all day; a good fix, or the person opening the app, starts over.
+     */
+    val gapWindows: Int = 0,
+    val gapWindowAtMs: Long? = null,
+    /**
+     * Until when the first spot after a gap is only provisional: a more accurate fix before then takes its place, with
+     * no jump test against it, since that first fix can be a network guess from where the phone used to be (the
+     * emulator check, Dec 24: a 100 m fix at the old place after opening Waybi, then every real fix turned away).
+     */
+    val provisionalUntilMs: Long? = null,
 )
 
 data class Result(val state: State, val commands: List<Command>)

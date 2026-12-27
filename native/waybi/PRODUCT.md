@@ -1,6 +1,6 @@
 # Waybi: product
 
-Location sharing that feels right: private circles where each circle sees as much as you choose. How it does that is in [`docs/waybi/principles.md`](../../docs/waybi/principles.md) (simple, transparent, trustworthy). This file names the people it's for, so every change can be walked as each of them.
+Location sharing that feels right: private circles where each circle sees as much as you choose. How it does that is in [`docs/waybi/principles.md`](../../docs/waybi/principles.md) (intuitive, transparent, trustworthy). This file names the people it's for, so every change can be walked as each of them.
 
 ## Who It Is For
 

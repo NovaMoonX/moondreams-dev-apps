@@ -65,6 +65,7 @@ export function BackButton({ onPress }: { onPress?: () => void }) {
     <Pressable
       accessibilityRole='button'
       accessibilityLabel='Back'
+      testID='back'
       onPress={onPress ?? goBack}
       className='bg-muted size-11 items-center justify-center rounded-full'
     >

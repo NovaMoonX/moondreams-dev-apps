@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 
 import { useNoIndex } from '@/hooks/useNoIndex';
+import { pictureAddress } from '@/lib/app/pictureAddress';
 import {
   androidIntentLink,
   appJoinLink,
@@ -72,7 +73,7 @@ export default function WaybiJoin() {
     <WaybiLayout>
       <div className='mx-auto flex w-full max-w-xl flex-col gap-10 px-6 pt-4 pb-8 sm:pt-8'>
         <img
-          src='/banners/by-app/banner-waybi.png'
+          src={pictureAddress('/banners/by-app/banner-waybi.png')}
           alt={`Waybi. ${WAYBI_TAGLINE}`}
           width={1024}
           height={500}

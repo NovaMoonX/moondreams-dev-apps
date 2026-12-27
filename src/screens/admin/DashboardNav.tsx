@@ -27,6 +27,7 @@ import type { AppMetadata, UserProfile } from '@lib/types/appCatalog';
 import {
   APP_SEARCH_THRESHOLD,
   CARD_CLASS,
+  IS_PIPELINE_ON,
   SURFACE_CLASS,
   WAITING_TEXT_CLASS,
 } from './constants';
@@ -293,19 +294,21 @@ function DashboardNav({
 
   const workspace = (
     <div className='divide-border divide-y'>
-      <NavRow
-        leading={
-          <IconTile>
-            <Workflow className='size-5' />
-          </IconTile>
-        }
-        title='Pipeline'
-        subtitle='Sessions and PRs'
-        badge={isWide ? pipelineSummary.waiting : 0}
-        isSelected={selected === 'pipeline'}
-        isWide={isWide}
-        onClick={onSelectPipeline}
-      />
+      {IS_PIPELINE_ON ? (
+        <NavRow
+          leading={
+            <IconTile>
+              <Workflow className='size-5' />
+            </IconTile>
+          }
+          title='Pipeline'
+          subtitle='Sessions and PRs'
+          badge={isWide ? pipelineSummary.waiting : 0}
+          isSelected={selected === 'pipeline'}
+          isWide={isWide}
+          onClick={onSelectPipeline}
+        />
+      ) : null}
       <NavRow
         leading={
           <IconTile>
@@ -387,37 +390,41 @@ function DashboardNav({
 
   return (
     <nav aria-label='Dashboard' className='space-y-6'>
-      {renderNeedsYou()}
-      <div className='grid grid-cols-2 gap-3'>
-        <StatTile
-          className={SURFACE_CLASS}
-          label='Waiting'
-          value={
-            <span
-              className={join(
-                !isPipelineUnknown &&
-                  pipelineSummary.waiting > 0 &&
-                  WAITING_TEXT_CLASS,
-              )}
-            >
-              {getPipelineFigure(pipelineSummary.waiting)}
-            </span>
-          }
-          onOpen={{
-            label: 'Open the Pipeline: waiting',
-            onClick: onSelectPipeline,
-          }}
-        />
-        <StatTile
-          className={SURFACE_CLASS}
-          label='Working'
-          value={getPipelineFigure(pipelineSummary.working)}
-          onOpen={{
-            label: 'Open the Pipeline: working',
-            onClick: onSelectPipeline,
-          }}
-        />
-      </div>
+      {IS_PIPELINE_ON ? (
+        <>
+          {renderNeedsYou()}
+          <div className='grid grid-cols-2 gap-3'>
+            <StatTile
+              className={SURFACE_CLASS}
+              label='Waiting'
+              value={
+                <span
+                  className={join(
+                    !isPipelineUnknown &&
+                      pipelineSummary.waiting > 0 &&
+                      WAITING_TEXT_CLASS,
+                  )}
+                >
+                  {getPipelineFigure(pipelineSummary.waiting)}
+                </span>
+              }
+              onOpen={{
+                label: 'Open the Pipeline: waiting',
+                onClick: onSelectPipeline,
+              }}
+            />
+            <StatTile
+              className={SURFACE_CLASS}
+              label='Working'
+              value={getPipelineFigure(pipelineSummary.working)}
+              onOpen={{
+                label: 'Open the Pipeline: working',
+                onClick: onSelectPipeline,
+              }}
+            />
+          </div>
+        </>
+      ) : null}
       <section className={CARD_CLASS}>
         {renderTitle('Workspace')}
         {workspace}

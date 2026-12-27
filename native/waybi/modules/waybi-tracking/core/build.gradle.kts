@@ -40,7 +40,10 @@ kotlin {
 val embedFixtures by tasks.registering {
     val src = layout.projectDirectory.dir("fixtures")
     val out = layout.buildDirectory.file("generated/fixtures/dev/moondreams/waybi/tracking/EmbeddedFixtures.kt")
+    // The app's table of cases for waiting level changes and breaks (#1832), run by WaitingChoiceTest too.
+    val pending = layout.projectDirectory.file("../../../src/data/pendingCases.json")
     inputs.dir(src)
+    inputs.file(pending)
     outputs.file(out)
     doLast {
         val files = src.asFile.listFiles { f -> f.extension == "json" }!!.sortedBy { it.name }
@@ -61,7 +64,7 @@ val embedFixtures by tasks.registering {
         val body = files.joinToString(",\n") { f -> "    ${literal(f.nameWithoutExtension)} to ${literal(f.readText())}" }
         out.get().asFile.apply {
             parentFile.mkdirs()
-            writeText("package dev.moondreams.waybi.tracking\n\n// Generated from fixtures/*.json by the embedFixtures task. Do not edit.\ninternal val embeddedFixtures: List<Pair<String, String>> = listOf(\n$body\n)\n")
+            writeText("package dev.moondreams.waybi.tracking\n\n// Generated from fixtures/*.json by the embedFixtures task. Do not edit.\ninternal val embeddedFixtures: List<Pair<String, String>> = listOf(\n$body\n)\n\ninternal val embeddedPendingCases: String = ${literal(pending.asFile.readText())}\n")
         }
     }
 }
