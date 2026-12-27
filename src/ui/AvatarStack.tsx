@@ -1,7 +1,6 @@
-import { Avatar } from '@moondreamsdev/dreamer-ui/components';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
 
-import { getInitials } from '@/utils/accountUtils';
+import UserAvatar from '@/ui/UserAvatar';
 
 export interface AvatarStackPerson {
   id: string;
@@ -9,7 +8,7 @@ export interface AvatarStackPerson {
   photoURL?: string | null;
 }
 
-type AvatarStackSize = 'xs' | 'sm' | 'md' | 'lg' | 'xl' | '2xl';
+type AvatarStackSize = 'xs' | 'sm' | 'md' | 'lg';
 
 const OVERFLOW_BADGE_SIZE_CLASSES: Record<'xs' | 'sm', string> = {
   xs: 'h-8 w-8 text-xs',
@@ -28,7 +27,8 @@ interface AvatarStackProps {
 
 /**
  * A single avatar for one person, or a small overlapping stack (capped at `max`, with a "+N"
- * overflow badge beyond that) for several. Not tied to any one app's data model — pass whatever
+ * overflow badge beyond that) for several. Each one is the shared `UserAvatar`, so a person
+ * looks the same here as everywhere else. Not tied to any one app's data model — pass whatever
  * people/avatars are relevant (cat photos, user profiles, etc).
  */
 function AvatarStack({
@@ -46,19 +46,16 @@ function AvatarStack({
     const person = people[0];
 
     return (
-      <Avatar
-        src={person.photoURL ?? undefined}
-        alt={person.name}
-        initials={person.photoURL ? undefined : getInitials(person.name)}
+      <UserAvatar
+        user={{ displayName: person.name, photoURL: person.photoURL }}
         size={size}
-        shape='circle'
         className={join('shrink-0', className)}
       />
     );
   }
 
   const stackedSize: 'xs' | 'sm' =
-    size === 'lg' || size === 'xl' || size === '2xl' ? 'sm' : 'xs';
+    size === 'lg' ? 'sm' : 'xs';
   const visiblePeople = people.slice(0, max);
   const overflowCount = people.length - visiblePeople.length;
   const overlapClassName = direction === 'vertical' ? '-mt-2' : '-ml-2';
@@ -72,13 +69,10 @@ function AvatarStack({
       )}
     >
       {visiblePeople.map((person, index) => (
-        <Avatar
+        <UserAvatar
           key={person.id}
-          src={person.photoURL ?? undefined}
-          alt={person.name}
-          initials={person.photoURL ? undefined : getInitials(person.name)}
+          user={{ displayName: person.name, photoURL: person.photoURL }}
           size={stackedSize}
-          shape='circle'
           className={join('ring-card ring-1', index > 0 && overlapClassName)}
         />
       ))}
