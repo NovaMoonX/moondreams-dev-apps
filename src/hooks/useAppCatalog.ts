@@ -12,8 +12,10 @@ export type AppCatalogContextValue = {
   allApps: AppMetadata[];
   appPathMap: Record<string, AppMetadata>;
   loading: boolean;
-  /** Why the list couldn't be read, or null once it was. While set, an empty `apps` says nothing about what this person has. */
+  /** Why the server's list couldn't be read, or null once it was. While set, an app missing from `apps` says nothing about what this person has. */
   unreadReason: string | null;
+  /** The list is unread and the server still has time to answer. */
+  isAwaitingServer: boolean;
   updateAppMetadata: (appId: string, payload: Partial<AppMetadata>) => Promise<void>;
 };
 

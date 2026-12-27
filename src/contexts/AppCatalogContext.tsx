@@ -116,7 +116,7 @@ function getQueryKey(user: User | null, isAdmin: boolean) {
   return `${user?.uid ?? 'anon'}:${isAdmin}`;
 }
 
-// The device's saved copy answers first and may be empty, so the server gets this long before the list counts as unread.
+// The device's saved copy answers first and may be empty or behind, so the server gets this long before the list counts as unread.
 const UNREAD_WAIT_MS = 5_000;
 
 export function AppCatalogProvider({ children }: PropsWithChildren) {
@@ -141,8 +141,8 @@ export function AppCatalogProvider({ children }: PropsWithChildren) {
     user === null && window.location.pathname.startsWith('/runway');
   // Stars set the order, so the list waits for them rather than reshuffling once they arrive.
   const isStarredPending = user !== null && starredUid !== user.uid;
-  const isServerPending =
-    unreadReason !== null && allApps.length === 0 && waitedQueryKey !== queryKey;
+  const isAwaitingServer = unreadReason !== null && waitedQueryKey !== queryKey;
+  const isServerPending = isAwaitingServer && allApps.length === 0;
   // Before the sign-in is known, a signed-out visitor's list would show and then be swapped for the person's own.
   const loading =
     isAuthLoading ||
@@ -193,8 +193,8 @@ export function AppCatalogProvider({ children }: PropsWithChildren) {
           setAllApps(nextApps);
           markQueryResolved(
             index,
-            snapshot.empty && snapshot.metadata.fromCache
-              ? 'No answer from the server, and nothing saved on this device'
+            snapshot.metadata.fromCache
+              ? 'No answer from the server, only what this device saved'
               : null,
           );
         },
@@ -352,9 +352,10 @@ export function AppCatalogProvider({ children }: PropsWithChildren) {
       appPathMap,
       loading,
       unreadReason,
+      isAwaitingServer,
       updateAppMetadata,
     }),
-    [apps, requestableApps, starredAppIds, setAppStarred, allApps, appPathMap, loading, unreadReason, updateAppMetadata],
+    [apps, requestableApps, starredAppIds, setAppStarred, allApps, appPathMap, loading, unreadReason, isAwaitingServer, updateAppMetadata],
   );
 
   return (

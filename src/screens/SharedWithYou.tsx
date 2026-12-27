@@ -9,6 +9,7 @@ import SettingsGroup from '@/components/SettingsGroup';
 import SettingsRow from '@/components/SettingsRow';
 import { SubviewHeader } from '@/components/Subview';
 import { useAppCatalog } from '@/hooks/useAppCatalog';
+import { APPS_UNREAD_NOTE } from '@/lib/app';
 import { APP_REGISTRY } from '@/lib/app/app.registry';
 import {
   pruneSharedFiles,
@@ -57,7 +58,12 @@ const readPreview = (file: File) =>
 function SharedWithYou() {
   const [params] = useSearchParams();
   const navigate = useNavigate();
-  const { apps, loading: isCatalogLoading } = useAppCatalog();
+  const {
+    apps,
+    loading: isCatalogLoading,
+    unreadReason,
+    isAwaitingServer,
+  } = useAppCatalog();
   const id = params.get('id');
   const didFail = params.get('failed') !== null;
   const [load, setLoad] = useState<Load>(
@@ -129,6 +135,8 @@ function SharedWithYou() {
         visibleIds.has(entry.id) &&
         acceptsAll(entry.shareTarget.accepts, files),
     );
+    const isUnread = targets.length === 0 && unreadReason !== null;
+    if (isUnread && isAwaitingServer) return <Loading />;
     return (
       <>
         <div className={join(CARD_CLASS, 'flex flex-col items-center gap-2')}>
@@ -145,7 +153,15 @@ function SharedWithYou() {
             </p>
           )}
         </div>
-        {targets.length === 0 ? (
+        {isUnread ? (
+          <div className='space-y-3 text-center'>
+            <p className='text-muted-foreground text-sm text-pretty'>
+              {APPS_UNREAD_NOTE}
+            </p>
+            <Button onClick={() => window.location.reload()}>Try again</Button>
+            <DebugDetails message={unreadReason} />
+          </div>
+        ) : targets.length === 0 ? (
           <p className='text-muted-foreground text-sm text-pretty'>
             {WORDS.noApp}
           </p>
