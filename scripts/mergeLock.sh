@@ -11,6 +11,13 @@
 #   npm run merge:lock -- release <pr>
 #   npm run merge:lock -- break <pr> <reason>  # only a lock older than STALE_MINUTES
 #
+# A held lock also lapses on its own, so a session that merged and stopped (or
+# forgot to release) never holds up the next merge: once its PR is merged or
+# closed and no deploy of main is running, or once it is FREE_AFTER_MINUTES old
+# whatever its PR says. `status` reports a lapsed lock as free and `take` takes
+# it, writing which lock lapsed and why (Dec 24: a session merged its PR and
+# left the lock held, and the next merge waited on it).
+#
 # The PR number is the lock's identity: whoever drives that PR may release it.
 # Exit code: 0 done (or free, for status), 2 held by someone else (status,
 # take), 1 refused or failed, including an origin that could not be read.
@@ -20,6 +27,7 @@ set -uo pipefail
 
 LOCK=merge-lock
 STALE_MINUTES=${STALE_MINUTES:-90}
+FREE_AFTER_MINUTES=${FREE_AFTER_MINUTES:-60}
 EMPTY_TREE=$(git hash-object -t tree /dev/null)
 
 die() { echo "$1" >&2; exit "${2:-1}"; }
@@ -46,6 +54,20 @@ read_lock() {
   [[ "$lock_state" == free ]] || lock_state=held
 }
 
+# Sets lapsed to why a held lock no longer counts, or to nothing. Reads the PR
+# and main's deploys with gh; where gh can't read them, only the age counts.
+lapse_check() {
+  lapsed=''
+  (( lock_minutes >= FREE_AFTER_MINUTES )) && { lapsed="held ${lock_minutes} min, past ${FREE_AFTER_MINUTES}"; return; }
+  [[ -n "$lock_pr" ]] || return
+  local state deploying
+  state=$(gh api "repos/{owner}/{repo}/pulls/$lock_pr" --jq '.state' 2>/dev/null) || return
+  [[ "$state" == closed ]] || return
+  deploying=$(gh api "repos/{owner}/{repo}/actions/workflows/firebase-hosting-merge.yml/runs?branch=main&per_page=5" \
+    --jq '[.workflow_runs[] | select(.status != "completed")] | length' 2>/dev/null) || return
+  [[ "$deploying" == 0 ]] && lapsed="#$lock_pr is merged or closed and main isn't deploying"
+}
+
 describe() {
   [[ -n "$lock_pr" ]] || { echo "Held, but unreadable (no PR on it), set ${lock_minutes} min ago."; return; }
   echo "Held for #$lock_pr by $lock_holder, taken ${lock_minutes} min ago."
@@ -69,6 +91,8 @@ case "$command" in
   status)
     read_lock
     [[ "$lock_state" == held ]] || { echo "Free."; exit 0; }
+    lapse_check
+    [[ -z "$lapsed" ]] || { echo "Free: the lock for #$lock_pr lapsed ($lapsed)."; exit 0; }
     describe
     exit 2
     ;;
@@ -77,13 +101,16 @@ case "$command" in
     [[ "$pr" =~ ^[0-9]+$ && -n "$holder" && "$holder" != *$'\n'* ]] \
       || die "Usage: take <pr> <holder> (holder on one line)" 64
     read_lock
+    note=''
     if [[ "$lock_state" == held ]]; then
       [[ "$lock_pr" == "$pr" ]] && { echo "Already held for #$pr."; exit 0; }
-      describe
-      exit 2
+      lapse_check
+      [[ -n "$lapsed" ]] || { describe; exit 2; }
+      note="after: #$lock_pr lapsed ($lapsed)"
+      echo "The lock for #$lock_pr lapsed ($lapsed); taking it."
     fi
-    message=$(printf 'merge-lock: held\n\npr: #%s\nholder: %s\ntaken: %s\n' \
-      "$pr" "$holder" "$(date -u +%Y-%m-%dT%H:%M:%SZ)")
+    message=$(printf 'merge-lock: held\n\npr: #%s\nholder: %s\ntaken: %s\n%s\n' \
+      "$pr" "$holder" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$note")
     if push_state "$message"; then
       echo "Taken for #$pr."
       exit 0

@@ -603,7 +603,6 @@ export function useSendChargeToCost() {
       if (purchase.amountCents > total)
         return askIsPart(
           PURCHASE_COST_WORDS.partOverText(
-            formatCents(purchase.amountCents),
             formatCents(purchase.amountCents - total),
             formatCents(total),
             costName,

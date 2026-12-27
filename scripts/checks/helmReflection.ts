@@ -155,6 +155,7 @@ const answer = (json: Record<string, unknown>): Fixture => ({
     outputTokens: 300,
     cacheReadTokens: 0,
     cacheWriteTokens: 0,
+    cacheWrite1hTokens: 0,
   },
 });
 
@@ -566,6 +567,7 @@ const NO_USAGE = {
   outputTokens: 0,
   cacheReadTokens: 0,
   cacheWriteTokens: 0,
+  cacheWrite1hTokens: 0,
 };
 
 test('a run marked lost returns what its requests reserved, once', async () => {

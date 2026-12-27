@@ -97,6 +97,8 @@ const PINCH_VOICE_SETTINGS_FIELDS = {
   isReadingAloud: 'notUseful',
   isReadingNotes: 'notUseful',
   isWaiting: 'notUseful',
+  isDeviceListening: 'notUseful',
+  cloudListenSeenAt: 'notUseful',
   look: 'notUseful',
 } satisfies Record<keyof PinchVoiceSettings, ShareDecision>;
 
@@ -337,6 +339,7 @@ const RECIPE_INGREDIENT_FIELDS = {
 const RECIPE_CARE_FIELDS = {
   fridgeDays: 'never',
   freezerDays: 'never',
+  doesNotFreeze: 'never',
   reheat: 'never',
   tip: 'never',
 } satisfies Record<keyof RecipeCare, ShareDecision>;

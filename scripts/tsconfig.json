@@ -19,6 +19,8 @@
     "./board/board.ts",
     "./board/run.ts",
     "./checks/board.ts",
-    "./checks/pipelineMap.ts"
+    "./checks/pipelineMap.ts",
+    "./native/expoBuildBudget.ts",
+    "./checks/expoBuildBudget.ts"
   ]
 }

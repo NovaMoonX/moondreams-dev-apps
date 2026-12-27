@@ -48,8 +48,6 @@ function SubscriptionTaskRow({ task, emoji }: SubscriptionTaskRowProps) {
         logoItemId={task.billId}
         name={title}
         emoji={emoji}
-        detail={NOTICE_WORDS.subscriptionSub}
-        ariaLabel={`${title}. ${NOTICE_WORDS.subscriptionSub}`}
         onOpen={() => setIsOpen(true)}
       />
       {isOpen && (
@@ -68,7 +66,6 @@ function SubscriptionTaskRow({ task, emoji }: SubscriptionTaskRowProps) {
                 hasChevron
                 icon={<Flag />}
                 label={NOTICE_WORDS.subscriptionEnd}
-                subtitle={NOTICE_WORDS.subscriptionEndSub}
                 onClick={() => {
                   setIsOpen(false);
                   afterBackLayersClose(

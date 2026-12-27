@@ -3,6 +3,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import {
   EMPTY_USAGE,
   getModelSpec,
+  readApiUsage,
   type ModelRole,
   type ModelUsage,
 } from './models.js';
@@ -68,17 +69,11 @@ const toResult = (
       usage: EMPTY_USAGE,
     };
   }
-  const { usage } = result.message;
   return {
     customId: item.custom_id,
     outcome: 'succeeded',
     output: toOutput(result.message),
-    usage: {
-      inputTokens: usage.input_tokens,
-      outputTokens: usage.output_tokens,
-      cacheReadTokens: usage.cache_read_input_tokens ?? 0,
-      cacheWriteTokens: usage.cache_creation_input_tokens ?? 0,
-    },
+    usage: readApiUsage(result.message.usage),
   };
 };
 

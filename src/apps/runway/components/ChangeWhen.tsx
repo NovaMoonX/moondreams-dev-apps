@@ -45,12 +45,7 @@ function ChangeWhen({ flow, onClose }: ChangeWhenProps) {
   return (
     <div className='flex flex-1 flex-col gap-4 [&_.form-footer]:mt-auto [@media(max-height:419px)]:gap-2.5'>
       <BackLink onBack={() => flow.setStep('form')} />
-      <div className='space-y-1'>
-        <ActionTitle>{CHANGE_WORDS.whenHeading}</ActionTitle>
-        <p className='text-muted-foreground text-sm'>
-          {CHANGE_WORDS.whenOpenedFrom(dayText)}
-        </p>
-      </div>
+      <ActionTitle>{CHANGE_WORDS.whenHeading}</ActionTitle>
       <div
         role='radiogroup'
         aria-label={CHANGE_WORDS.whenHeading}

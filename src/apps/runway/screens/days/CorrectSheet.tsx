@@ -357,9 +357,6 @@ function CorrectSheet({ dayKey, base, onClose }: CorrectSheetProps) {
         />
       ) : step === 'edit' ? (
         <div className='space-y-4'>
-          {gap === 0 && (
-            <InlineNotice tone='info'>{CORRECT_WORDS.intro}</InlineNotice>
-          )}
           <AmountHero
             label={CONFIRM_WORDS.amount}
             value={amount}
@@ -425,8 +422,6 @@ function CorrectSheet({ dayKey, base, onClose }: CorrectSheetProps) {
                 id={cutsId}
                 suggested={suggested}
                 usedCount={undoInputs === null ? null : loweredCount}
-                isCovered={cover > 0}
-                isOfferingCover={isOfferingCover}
                 isDisabled={isSaving}
                 onApply={applyCuts}
                 onUndo={undoCuts}

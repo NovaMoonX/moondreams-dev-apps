@@ -155,7 +155,6 @@ function NextFillRow({
             itemId={itemId}
             name={name}
             amountCents={stopAtCents}
-            heldCents={heldCents}
             isAlone={fill === null}
           />
         )}

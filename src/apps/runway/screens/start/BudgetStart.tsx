@@ -36,7 +36,6 @@ import { useAuth } from '@/hooks/useAuth';
 import { useBackStep } from '@/hooks/useBackHistory';
 import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useIsShortScreen } from '@/hooks/useIsShortScreen';
-import { useLocalStoragePreference } from '@/hooks/useLocalStoragePreference';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { getAiReadFailureMessage } from '@/lib/firebase/aiFailure';
 import { formatFileSize } from '@/utils/fileUtils';
@@ -177,8 +176,6 @@ interface KindReading<K extends BudgetKind, V, T extends ReadItem<V>> {
 }
 
 const KEY_SEPARATOR = ':';
-
-const MOVE_TIP_SEEN_KEY = 'runway.moveTipSeen';
 
 const MOVE_ICONS: Record<MovableKind, ReactNode> = {
   bill: <Receipt />,
@@ -612,10 +609,6 @@ function BudgetStart({
   const [isRemovedOpen, setIsRemovedOpen] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
   const [movingKey, setMovingKey] = useState<string | null>(null);
-  const [isMoveTipSeen, setIsMoveTipSeen] = useLocalStoragePreference(
-    MOVE_TIP_SEEN_KEY,
-    false,
-  );
   const [forNames, setForNames] = useState<Record<string, string | null>>({});
   const [forEmojis, setForEmojis] = useState<Record<string, string | null>>({});
   const [renaming, setRenaming] = useState<{
@@ -872,7 +865,6 @@ function BudgetStart({
       kind: to,
     };
     setEdited((current) => ({ ...current, [key]: written }));
-    setIsMoveTipSeen(true);
     setMovingKey(null);
     setSelected(null);
     const goal = from === 'goal' ? (proposal.value as GoalSealed) : null;
@@ -1289,26 +1281,16 @@ function BudgetStart({
         <h2 className='text-2xl font-semibold text-balance'>
           {BUDGET_WORDS.reviewAsk}
         </h2>
-        <p className='text-muted-foreground text-sm text-pretty'>
-          {BUDGET_WORDS.reviewHelp}
-          {proposals.length > 0 && !hasIncome && ` ${BUDGET_WORDS.noIncome}`}
-        </p>
+        {proposals.length > 0 && !hasIncome && (
+          <p className='text-muted-foreground text-sm text-pretty'>
+            {BUDGET_WORDS.noIncome}
+          </p>
+        )}
       </div>
       {notice}
       {proposals.length === 0 && (
         <p className='text-muted-foreground text-sm'>{BUDGET_WORDS.empty}</p>
       )}
-      {!isMoveTipSeen &&
-        proposals.some((proposal) => isMovable(proposal.kind)) && (
-          <InlineNotice
-            tone='info'
-            title={BUDGET_WORDS.moveTipTitle}
-            onDismiss={() => setIsMoveTipSeen(true)}
-            dismissLabel={BUDGET_WORDS.moveTipDismiss}
-          >
-            {BUDGET_WORDS.moveTipBody}
-          </InlineNotice>
-        )}
       {droppedProposals.length > 0 && (
         <div>
           <Button
@@ -1422,7 +1404,7 @@ function BudgetStart({
               if (first) setSelected(first.key);
             }}
           >
-            {BUDGET_WORDS.needDetails(needing)}
+            {BUDGET_WORDS.needDetailsShort(needing)}
             <ChevronRight className='h-4 w-4 shrink-0' aria-hidden='true' />
           </Button>
         </InlineNotice>
@@ -1697,7 +1679,6 @@ function BudgetStart({
                       formatCents(selectedCadence.perMonthCents),
                     ),
                   )}
-                  subtitle={BUDGET_WORDS.monthlyOfferSub}
                   onClick={() =>
                     setValue(selectedProposal, selectedCadence.monthly)
                   }

@@ -192,8 +192,7 @@ function DaysScreen() {
     if (days.length === 0 && confirmed.length === 0) {
       return (
         <EmptyCard icon={<CalendarDays className='h-5 w-5' />}>
-          Your coming income days will be listed here once you add an income
-          source.
+          No income days yet
         </EmptyCard>
       );
     }

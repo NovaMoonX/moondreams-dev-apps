@@ -45,8 +45,7 @@ export const EMAIL_WORDS = {
   removeFilter: 'Remove this filter',
   removeFilterSub: 'Emails like this will be read again.',
   eventsCaption: 'What we’ve received',
-  noEvents:
-    'Nothing yet. Forward a recent bank alert or store receipt to see it land here.',
+  noEvents: 'Nothing yet. Forward a receipt.',
   sendersCaption: 'Who sends',
   senderDetail: (
     kind: EmailSenderKind,
@@ -71,7 +70,6 @@ export const EMAIL_WORDS = {
   lastEmail: (when: string) => `Last email ${when}`,
   addAnother: (hasEmails: boolean) =>
     hasEmails ? 'Add another bank or store' : 'Forward a bank or store',
-  addAnotherSub: 'Send its emails to Runway',
   setupLine:
     'Forward your bank alerts and store receipts here, by hand or with your email’s own rules.',
   copyAddress: 'Copy address',
@@ -79,15 +77,15 @@ export const EMAIL_WORDS = {
   filterOut: 'Filter out emails like this',
   filterOutSub: 'Future ones are skipped before anything is read.',
   filterOutRowSub: 'Emails like this won’t become purchases',
-  unreadLine: 'Runway couldn’t find an amount and a place in this email.',
+  unreadLine: 'No amount or place found.',
   addAsPurchase: 'Add it as a purchase',
   addAsPurchaseSub: 'Runway finds the amount and the shop in the email',
   addedAsPurchase: 'Added to your purchases',
   addingAsPurchase: 'Reading it again…',
   addAsPurchaseFailed: 'That didn’t go through. Try again in a moment.',
-  notPurchaseLine: 'Runway didn’t find a purchase in it.',
+  notPurchaseLine: 'No purchase found.',
   purchaseRemoved: 'Its purchase was removed',
-  purchaseRemovedLine: 'You can add it again whenever you like.',
+  purchaseRemovedLine: 'Add it again anytime.',
   noSubject: 'No subject',
   from: 'From',
   subject: 'Subject',
@@ -132,15 +130,13 @@ export const EMAIL_WORDS = {
   drawerStoreWaiting:
     'Read from the store’s email. It merges on its own when your bank sends the same charge.',
   stopWaiting: 'Stop waiting for your bank',
-  overdueNotice: (days: number) =>
-    `Your bank hasn’t sent this charge in ${days} days. Give your bank more time, stop waiting and keep it as it is, or remove it.`,
+  overdueNotice: (days: number) => `No bank charge after ${days} days.`,
   overdueOrderNotice: (days: number) =>
-    `Your bank hasn’t sent this charge in ${days} days. Stores often charge when an order ships. Give your bank more time, stop waiting and keep it as it is, or remove it.`,
+    `No bank charge after ${days} days. Stores often charge when an order ships.`,
   stoppedWaiting: 'No longer waiting for your bank',
   undo: 'Undo',
-  stopWaitingSub: 'Keep it as typed; your bank’s charge won’t merge with it.',
+  stopWaitingSub: 'Keeps it as it is',
   keepWaiting: 'Keep waiting',
-  keepWaitingSub: 'Give your bank more time to send the charge.',
   keepWaitingTitle: 'Keep waiting for your bank',
   keepWaitingFor: (days: number) =>
     days === 7 ? '1 more week' : days === 14 ? '2 more weeks' : '1 more month',
@@ -201,25 +197,14 @@ export const describeEmailRowOutcome = (
     ? NOTICE_ROW_WORDS[notice.kind]
     : OUTCOME_ROW_WORDS[outcome];
 
-/** Why an email that changed no money counted nothing, for the kinds that are never a payment. */
-const NOTICE_WHY_NOTHING: Partial<Record<BankNoticeKind, string>> = {
-  declined: 'Your bank turned this charge down, so no money moved.',
-  deposit: 'Money you received is counted when your bank reports it.',
-  transfer: 'A move between your own accounts is never spending or income.',
-  balance: 'A balance alert changes nothing in your plan.',
-  statement: 'A statement is a summary, so nothing was counted from it.',
-  security: 'A security code is not about money, so nothing was counted.',
-};
-
 export const NOTICE_WORDS = {
-  whyNothing: (kind: BankNoticeKind) => NOTICE_WHY_NOTHING[kind] ?? null,
   aboutPayment: (billName: string, dueOn: string) =>
     `About ${billName}’s ${dueOn} payment`,
   toPayee: (payee: string) => `To ${payee}`,
   failedUnpaid:
     'This payment is not marked paid, so it is still on your to-pay list.',
   gotIt: 'Got it',
-  gotItSub: 'Nothing was counted. Clear it from Things to fix.',
+  gotItSub: 'Clears it from Things to fix.',
   openBill: (billName: string) => `Open ${billName}`,
   gotItFailed: 'That didn’t go through. Try again in a moment.',
   addAsBill: 'Add it as a bill',
@@ -241,16 +226,10 @@ export const NOTICE_WORDS = {
     `Your bank says the ${dueOn} payment was cancelled`,
   markNotPaid: 'Mark not paid',
   wentThrough: 'It went through',
-  billNoteFailed: (dueOn: string) =>
-    `Your bank says the ${dueOn} payment didn’t go through.`,
-  billNoteCancelled: (dueOn: string) =>
-    `Your bank says the ${dueOn} payment was cancelled.`,
   bankLine: (kind: BankNoticeKind, amount: string | null, on: string | null) =>
     `${kind === 'paymentDue' ? 'Your bank says it’s due' : 'Your bank has it scheduled'}${amount ? `: ${amount}` : ''}${on ? ` on ${on}` : ''}`,
   subscriptionTitle: (name: string) => `${name} looks cancelled`,
-  subscriptionSub: 'End the bill, or keep it going',
   subscriptionEnd: 'End the bill',
-  subscriptionEndSub: 'Choose its last day',
   subscriptionKeep: 'Keep it',
   subscriptionKeepSub: 'Leave the bill as it is and clear this',
 } as const;

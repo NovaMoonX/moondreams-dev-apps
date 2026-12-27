@@ -149,6 +149,10 @@ export interface PinchVoiceSettings {
   isReadingNotes: boolean | null;
   /** Wait for the wake phrase instead of listening for one window per tap. */
   isWaiting: boolean | null;
+  /** With Pepper, keep every listen with the browser instead of hearing questions through the cloud speech service. A document written before this key lacks it, which reads as null (not chosen: the cloud listens). */
+  isDeviceListening: boolean | null;
+  /** When the person saw that Pepper now hears questions through the cloud speech service, or agreed to voice after it did; null until then, and for a document written before this key. */
+  cloudListenSeenAt: number | null;
   /** How Pepper looks in the orb: a plain orb or one of its faces. A document written before this key lacks it, and an unknown value reads the same: as Calm eyes. */
   look: PepperLook;
 }
@@ -577,7 +581,7 @@ export type RecipeSnapshot = Pick<
 /** Who made a recorded change: the person on this device, an outside assistant reached through Helm (its own name), or Nomos (named by the app that shows it). */
 export interface RecipeNoteBy {
   kind: 'you' | 'assistant' | 'nomos';
-  /** The assistant's name for 'assistant' and 'nomos'; null for 'you'. */
+  /** The assistant's name for 'assistant' and 'nomos'; null for 'you', unless the person had Claude make the edit here in Pinch, which it then names. */
   name: string | null;
 }
 
@@ -692,6 +696,8 @@ export interface RecipeIngredient {
 export interface RecipeCare {
   fridgeDays: number | null;
   freezerDays: number | null;
+  /** True when the dish doesn't freeze well, which leaves `freezerDays` null; false with a null `freezerDays` means nobody has said. Care saved before it lacks the key, which reads as false. */
+  doesNotFreeze: boolean;
   reheat: string | null;
   tip: string | null;
 }

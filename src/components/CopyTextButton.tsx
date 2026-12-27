@@ -58,6 +58,13 @@ function CopyTextButton({
     timer.current = window.setTimeout(() => setIsCopied(false), COPIED_MS);
   };
 
+  const iconClass = join('h-4 w-4', (isIconOnly || isCompact) && 'h-3.5 w-3.5');
+  const shownIcon = isCopied ? (
+    <Check className={iconClass} aria-hidden='true' />
+  ) : (
+    <Copy className={iconClass} aria-hidden='true' />
+  );
+
   return (
     <Button
       type='button'
@@ -75,26 +82,34 @@ function CopyTextButton({
         void handleClick();
       }}
     >
-      {isCopied ? (
-        <Check
-          className={join(
-            'h-4 w-4',
-            (isIconOnly || isCompact) && 'h-3.5 w-3.5',
-          )}
-          aria-hidden='true'
-        />
-      ) : (
-        <Copy
-          className={join(
-            'h-4 w-4',
-            (isIconOnly || isCompact) && 'h-3.5 w-3.5',
-          )}
-          aria-hidden='true'
-        />
+      {isIconOnly && shownIcon}
+      {isIconOnly && (
+        <span aria-live='polite' className='sr-only'>
+          {isCopied ? copiedLabel : label}
+        </span>
       )}
-      <span aria-live='polite' className={isIconOnly ? 'sr-only' : undefined}>
-        {isCopied ? copiedLabel : label}
-      </span>
+      {/* Each state's icon and words share one cell, so the button keeps its width and the icon stays beside its word. */}
+      {!isIconOnly && (
+        <span className='grid justify-items-center gap-[inherit]'>
+          <span className='col-start-1 row-start-1 inline-flex items-center gap-[inherit]'>
+            {shownIcon}
+            <span aria-live='polite' data-copy-label>
+              {isCopied ? copiedLabel : label}
+            </span>
+          </span>
+          <span
+            aria-hidden='true'
+            className='invisible col-start-1 row-start-1 inline-flex items-center gap-[inherit]'
+          >
+            {isCopied ? (
+              <Copy className={iconClass} />
+            ) : (
+              <Check className={iconClass} />
+            )}
+            <span data-copy-label>{isCopied ? label : copiedLabel}</span>
+          </span>
+        </span>
+      )}
     </Button>
   );
 }

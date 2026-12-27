@@ -4,7 +4,7 @@
     "ignore": ["firebase.json", "**/.*", "**/node_modules/**"],
     "headers": [
       {
-        "source": "/{sw.js,firebase-messaging-sw-*.js}",
+        "source": "/{sw.js,version.json,firebase-messaging-sw-*.js}",
         "headers": [{ "key": "Cache-Control", "value": "no-cache" }]
       }
     ],
@@ -28,6 +28,18 @@
       {
         "source": "/.well-known/oauth-authorization-server",
         "function": { "functionId": "helmMcp", "region": "us-central1" }
+      },
+      {
+        "source": "/waybi",
+        "destination": "/prerendered/waybi.html"
+      },
+      {
+        "source": "/waybi/privacy",
+        "destination": "/prerendered/waybi-privacy.html"
+      },
+      {
+        "source": "/waybi/delete-account",
+        "destination": "/prerendered/waybi-delete-account.html"
       },
       {
         "source": "!/assets/**",

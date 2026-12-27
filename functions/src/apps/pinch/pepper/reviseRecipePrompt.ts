@@ -92,6 +92,11 @@ export const REVISE_TOOL: TerminalTool = {
             'number',
             `Whole days in the freezer, 1 to ${MAX_CARE_DAYS}, or null.`,
           ),
+          doesNotFreeze: {
+            type: 'boolean',
+            description:
+              'True when the dish does not freeze well, and freezerDays is then null. Repeated as given unless the ask changes it.',
+          },
           reheat: orNull(
             'string',
             `How to reheat, at most ${MAX_CARE_REHEAT_LENGTH} characters, or null.`,
@@ -101,7 +106,13 @@ export const REVISE_TOOL: TerminalTool = {
             `A keeping tip, at most ${MAX_CARE_TIP_LENGTH} characters, or null.`,
           ),
         },
-        required: ['fridgeDays', 'freezerDays', 'reheat', 'tip'],
+        required: [
+          'fridgeDays',
+          'freezerDays',
+          'doesNotFreeze',
+          'reheat',
+          'tip',
+        ],
       },
       source: orNull(
         'string',

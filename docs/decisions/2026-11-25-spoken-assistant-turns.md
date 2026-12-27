@@ -37,3 +37,5 @@ Pepper, Pinch's cooking helper, has to feel like a smart speaker (owner: "like u
 - The 50 a day cap before the gate goes to Everyone (owner: sized for testing, lowered before Everyone).
 
 ## Changes
+
+- 2026-12-21: Pinch's command turns now listen with Flux in cooking mode (the shared listener's cloud turn), the browser keeping the wake phrase and every fallback; a person can keep all listening on the device, and someone who agreed before reads a one-time notice first.

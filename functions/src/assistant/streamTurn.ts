@@ -5,6 +5,7 @@ import {
   EMPTY_USAGE,
   getModelSpec,
   getUsageCost,
+  readApiUsage,
   type ModelRole,
   type ModelUsage,
 } from '../ai/models.js';
@@ -90,13 +91,6 @@ const MAX_OUTPUT_TOKENS = 4_000;
 /** Anthropic's price for web search: $10 per 1,000 searches, in hundredths of a cent each. */
 export const SEARCH_COST_HUNDREDTHS = 100;
 const DONE_RESULT = 'Done on the screen.';
-
-const toUsage = (usage: Anthropic.Beta.Messages.BetaUsage): ModelUsage => ({
-  inputTokens: usage.input_tokens,
-  outputTokens: usage.output_tokens,
-  cacheReadTokens: usage.cache_read_input_tokens ?? 0,
-  cacheWriteTokens: usage.cache_creation_input_tokens ?? 0,
-});
 
 export const getTurnErrorCode = (error: unknown) => {
   if (error instanceof Anthropic.APIUserAbortError) return 'aborted';
@@ -202,7 +196,7 @@ export async function streamTurn({
     usage: Anthropic.Beta.Messages.BetaUsage,
     searchesStarted = 0,
   ) => {
-    tally.usage = addUsage(tally.usage, toUsage(usage));
+    tally.usage = addUsage(tally.usage, readApiUsage(usage));
     tally.searches += Math.max(
       usage.server_tool_use?.web_search_requests ?? 0,
       searchesStarted,

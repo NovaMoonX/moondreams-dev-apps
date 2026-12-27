@@ -35,7 +35,6 @@ import {
 } from '@apps/runway/store/selectors/runwaySelectors';
 import type { BillPayment } from '@apps/runway/engine/demands';
 import type { BillVersion } from '@apps/runway/types';
-import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
 import { usePaidFromAction } from '@apps/runway/hooks/usePaidFromAction';
 import { useRecordedEmoji } from '@apps/runway/hooks/useItemEmoji';
 import type { HoldChoice, ItemKind } from '@apps/runway/types';
@@ -270,7 +269,6 @@ function DraftLine({
             isGrouped
             icon={<Undo2 />}
             label={PAY_SHARE_WORDS.backToPlan}
-            subtitle={PAY_SHARE_WORDS.backToPlanSub}
             isDisabled={isChoosing}
             onClick={() => onResetShare?.(line)}
           />
@@ -297,6 +295,7 @@ function DraftLine({
           today,
           figureLabel: ITEM_SHEET_WORDS.fromThisDay,
           figure: amount,
+          factPriority: line.tier,
           fact: `${PRIORITY_LABELS[line.tier]} · ${isHidden && (pairingShort || shortText) ? NEEDS_LOOK_WORDS.short : (pairingShort ?? billShareShort ?? (isDayOnly ? PAY_SHARE_WORDS.changedFor : reason))}`,
           help:
             helpLines.length > 0 ? (
@@ -313,10 +312,6 @@ function DraftLine({
             kind === 'bill' || kind === 'envelope' || kind === 'goal'
               ? {
                   label: ITEM_SHEET_R2_WORDS.change,
-                  subtitle:
-                    kind === 'bill'
-                      ? ITEM_SHEET_R2_WORDS.changeBillSub
-                      : ITEM_SHEET_R2_WORDS.changeAmountSub,
                   step: 'amount',
                 }
               : undefined,
@@ -492,7 +487,6 @@ function BillLineSheet({
   onOpenFunds,
 }: BillLineSheetProps) {
   const paidFromAction = usePaidFromAction(line.itemId, sheetProps.today);
-  const mask = useMaskedText();
   const pairedAction = onOpenFunds && {
     label: ITEM_SHEET_WORDS.funds,
     subtitle: PAY_SHARE_WORDS.pairedSub(name),
@@ -508,12 +502,6 @@ function BillLineSheet({
           : line.bill
             ? {
                 label: PAY_SHARE_WORDS.action,
-                subtitle: mask(
-                  PAY_SHARE_WORDS.actionSub(
-                    name,
-                    formatCents(line.bill.totalCents),
-                  ),
-                ),
                 renderView: ({ onBack, onClose, openChange, closeRef }) => (
                   <BillShareView
                     closeRef={closeRef}
@@ -571,7 +559,6 @@ function ItemLineSheet({
       dayAction={{
         label: PAY_SHARE_WORDS.action,
         icon: <CalendarDays />,
-        subtitle: PAY_SHARE_WORDS.itemActionSub,
         renderView: ({ onBack, onClose, closeRef }) => (
           <ItemPayShareView
             closeRef={closeRef}

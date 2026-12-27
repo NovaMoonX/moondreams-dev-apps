@@ -249,6 +249,7 @@ const recipeIn = (id: string, ids: string[] | undefined) =>
         prepMinutes: null,
         cookMinutes: null,
         freezerDays: null,
+        servings: 6,
         ...over,
       },
       collections,
@@ -309,6 +310,11 @@ const recipeIn = (id: string, ids: string[] | undefined) =>
 
   assert.deepEqual(suggest({ freezerDays: 90 }), ['Freezer-friendly']);
   assert.deepEqual(suggest({ freezerDays: null }), []);
+  assert.deepEqual(
+    suggest({ freezerDays: 90, servings: 4 }),
+    [],
+    'nearly every dish freezes for a while, so only a batch is worth filing',
+  );
 
   assert.deepEqual(
     suggest({ protein: 40, prepMinutes: 5, cookMinutes: 10, freezerDays: 30 }),
@@ -329,7 +335,13 @@ const recipeIn = (id: string, ids: string[] | undefined) =>
   );
 
   const joins = getSuggestedCollections(
-    { protein: 40, prepMinutes: null, cookMinutes: null, freezerDays: null },
+    {
+      protein: 40,
+      prepMinutes: null,
+      cookMinutes: null,
+      freezerDays: null,
+      servings: 4,
+    },
     [collection('c-hp2', 'High protein')],
     [],
   );
@@ -340,7 +352,13 @@ const recipeIn = (id: string, ids: string[] | undefined) =>
   );
   assert.deepEqual(
     getSuggestedCollections(
-      { protein: 40, prepMinutes: null, cookMinutes: null, freezerDays: null },
+      {
+        protein: 40,
+        prepMinutes: null,
+        cookMinutes: null,
+        freezerDays: null,
+        servings: 4,
+      },
       [],
       [],
     ),

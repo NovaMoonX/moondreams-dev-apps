@@ -192,6 +192,7 @@ function AccountPanel({
             </IconTile>
           }
           title='Sign out'
+          subtitle='Takes it off this device’s account list'
           onClick={onSignOut}
         />
       </ul>

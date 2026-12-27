@@ -1,0 +1,134 @@
+# A circle's page and what a circle sees (#1599, canvas ScreenCircleLevel): the Family circle's page for the test person, who is On the map
+# there and Arrive & leave in Friends (lib/10-people-circles-spots.js), then the same page on a "Till morning" break
+# (lib/level-break.js), which is ended again before the flow leaves. Nothing in the tabs leads to a circle's page in
+# this stack yet, so it opens the circle by its link and taps through to the screen from there.
+appId: dev.moondreams.waybi
+# Signal back on however the flow ends (its break step turns it off), so later flows keep a network.
+onFlowComplete:
+  - setAirplaneMode: disabled
+---
+- runFlow: lib/start.yaml
+- openLink: waybi://circles/seed-circle-family
+- extendedWaitUntil:
+    visible:
+      id: circle-sees-link
+    timeout: 20000
+# The circle's page: your choice folded to one row, the people in the circle, and room above Invite people and Leave.
+- assertVisible: "On the map"
+- takeScreenshot: circle-page
+- tapOn:
+    id: level-summary
+- extendedWaitUntil:
+    visible: They hear when you come and go
+    timeout: 5000
+- takeScreenshot: circle-page-choices-open
+- tapOn:
+    id: level-summary
+- extendedWaitUntil:
+    notVisible: They hear when you come and go
+    timeout: 5000
+- scrollUntilVisible:
+    element: IN THIS CIRCLE
+    direction: DOWN
+- takeScreenshot: circle-page-bottom
+- tapOn:
+    id: circle-sees-link
+- extendedWaitUntil:
+    visible:
+      id: circle-sees-screen
+    timeout: 10000
+- extendedWaitUntil:
+    visible: WHAT FAMILY CAN SEE
+    timeout: 10000
+- extendedWaitUntil:
+    visible: ".*Friends still hears when you come and go.*"
+    timeout: 10000
+- assertVisible:
+    id: take-break-hour
+- takeScreenshot: level
+
+# On a break: the screen says until when, with I'm back, as soon as the record changes.
+- runScript:
+    file: lib/level-break.js
+    env:
+      BREAK: take
+- extendedWaitUntil:
+    visible:
+      id: break-on
+    timeout: 10000
+- assertVisible: "You're on a break until .*"
+- assertVisible:
+    id: break-end
+- takeScreenshot: level-break
+
+# A level changed with no signal while the break runs: the circle still sees **Taking a break**, so the line says so.
+- setAirplaneMode: enabled
+- runFlow:
+    when:
+      notVisible: They hear when you come and go
+    commands:
+      - tapOn:
+          id: level-summary
+- scrollUntilVisible:
+    element: They hear when you come and go
+    direction: DOWN
+    centerElement: true
+- tapOn: They hear when you come and go
+- extendedWaitUntil:
+    visible: "Not sent yet. Until you're back online, Family still sees that you're taking a break."
+    timeout: 10000
+- takeScreenshot: level-break-not-sent
+- setAirplaneMode: disabled
+- extendedWaitUntil:
+    notVisible: "Not sent yet. .*"
+    timeout: 30000
+
+# End the break so later flows see the normal seed.
+- runScript:
+    file: lib/level-break.js
+    env:
+      BREAK: end
+- extendedWaitUntil:
+    visible:
+      id: take-break-hour
+    timeout: 10000
+
+# A break taken with no signal: Family has no break yet, so the line says what it still sees, not the break (seen
+# Dec 24 on the iPhone check, where it read "still sees that you're taking a break" while Family saw the dot).
+- setAirplaneMode: enabled
+- scrollUntilVisible:
+    element:
+      id: take-break-hour
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: take-break-hour
+- extendedWaitUntil:
+    visible:
+      id: break-not-sent
+    timeout: 10000
+- assertVisible: "Until you're back online, Family still hears when you come and go."
+- takeScreenshot: level-break-offline
+- setAirplaneMode: disabled
+- extendedWaitUntil:
+    notVisible:
+      id: break-not-sent
+    timeout: 30000
+
+# End the break again, then go back to the map.
+- runScript:
+    file: lib/level-break.js
+    env:
+      BREAK: end
+- extendedWaitUntil:
+    visible:
+      id: take-break-hour
+    timeout: 10000
+- back
+- back
+- extendedWaitUntil:
+    visible:
+      id: tab-map
+    timeout: 10000
+- tapOn:
+    id: tab-map

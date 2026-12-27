@@ -49,6 +49,7 @@ import AiChangeFinder from '@/components/AiChangeFinder';
 import { useChangeFinder } from '@/hooks/useChangeFinder';
 import NutritionReview from '@apps/pinch/components/recipes/NutritionReview';
 import CategoryField from '@apps/pinch/components/shared/CategoryField';
+import CareEstimateNote from '@apps/pinch/components/recipes/CareEstimateNote';
 import RecipeCareField from '@apps/pinch/components/recipes/RecipeCareField';
 import RecipeCollectionsField from '@apps/pinch/components/recipes/RecipeCollectionsField';
 import {
@@ -121,6 +122,7 @@ import {
   selectCollectionsById,
   selectIsCollectionsReady,
   selectNotesByRecipe,
+  selectArePinchSettingsRead,
   selectPinchSettings,
   selectRecipesById,
   selectShareBySource,
@@ -174,7 +176,11 @@ import {
   isWhyAsked,
 } from '@apps/pinch/utils/recipeChanges';
 import { readaptLine } from '@apps/pinch/utils/units';
-import { getCareProblem, parseCareText } from '@apps/pinch/utils/recipeCare';
+import {
+  getCareProblem,
+  getCareText,
+  parseCareText,
+} from '@apps/pinch/utils/recipeCare';
 import { getShownCover, hasCover } from '@apps/pinch/utils/recipeCover';
 import {
   hasLinksProblem,
@@ -462,6 +468,8 @@ function RecipeForm({
   const [formKey, setFormKey] = useState(0);
   const isPepperOn =
     useIsGateOpen('pinch', 'pepper-edits') && recipeId !== null;
+  const isCookPepperOn = useIsGateOpen('pinch', 'pepper');
+  const areSettingsRead = useAppSelector(selectArePinchSettingsRead);
   const [pepper, setPepper] = useState<{
     rounds: {
       previousData: RecipeFormData;
@@ -619,10 +627,7 @@ function RecipeForm({
     storageUrl: existingCoverUrl,
   });
   const canSuggestPhotos =
-    recipe === null ||
-    !hasCover(recipe) ||
-    isCoverRemoved ||
-    webCover !== null;
+    recipe === null || !hasCover(recipe) || isCoverRemoved || webCover !== null;
   const prep = parseMinutes(formData.basics.prep);
   const cook = parseMinutes(formData.basics.cook);
   const isFormComplete =
@@ -703,11 +708,20 @@ function RecipeForm({
           prepMinutes: isValidMinutes(prep) ? prep : null,
           cookMinutes: isValidMinutes(cook) ? cook : null,
           freezerDays,
+          servings: formData.basics.servings,
         },
         [...collections, ...formData.collections.added],
         formData.collections.ids,
       ),
-    [protein, prep, cook, freezerDays, collections, formData.collections],
+    [
+      protein,
+      prep,
+      cook,
+      freezerDays,
+      formData.basics.servings,
+      collections,
+      formData.collections,
+    ],
   );
 
   const isBlankByHand =
@@ -793,6 +807,11 @@ function RecipeForm({
     [sources, sourceCounts, initialData.sourceChoice.choice],
   );
 
+  const isCareEstimateShown =
+    initialRead?.recipe.isCareEstimate === true &&
+    JSON.stringify(formData.care) ===
+      JSON.stringify(getCareText(initialRead.recipe.care));
+
   const fields = useMemo(() => {
     const groupRows: {
       name: string;
@@ -845,6 +864,7 @@ function RecipeForm({
             value={props.value as RecipeFormData['care']}
             onChange={props.onValueChange}
             position={position}
+            isEstimate={isCareEstimateShown}
           />
         ),
       },
@@ -896,6 +916,9 @@ function RecipeForm({
             data-change-key={row.name === 'sourceChoice' ? 'source' : row.name}
           >
             {row.render(props, position)}
+            {row.name === 'care' && isCareEstimateShown && (
+              <CareEstimateNote className='pr-4 pb-3 pl-16' />
+            )}
           </div>
         ),
       });
@@ -1185,6 +1208,7 @@ function RecipeForm({
     tracking,
     adaptedIds,
     units,
+    isCareEstimateShown,
     liveMarks,
     aiMarkedIds,
     plannedChanges,
@@ -1589,6 +1613,14 @@ function RecipeForm({
       rounds={pepper.sent}
       isStartFocused={autoFocusPepper && pepper.sent === 0}
       look={voiceSettings.look}
+      isCloudListeningAllowed={
+        isCookPepperOn &&
+        areSettingsRead &&
+        voiceSettings.isDeviceListening !== true
+      }
+      isOnDeviceByChoice={
+        isCookPepperOn && voiceSettings.isDeviceListening === true
+      }
       onSend={sendToPepper}
       above={
         <>

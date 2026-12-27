@@ -49,10 +49,12 @@ import {
 } from '@/lib/auth/signOutChecks';
 import { keepSignOutNote } from '@/lib/auth/signOutNote';
 import { forgetDeviceSecretsFor } from '@/lib/security';
+import { claimTurnLog } from '@/lib/speech/turnLog';
 import { forgetThisBrowserFor } from '@/lib/security/trustedBrowsers';
 import {
   cacheRememberedPhoto,
   forgetAccount as forgetSavedAccount,
+  unlistAccount,
   readRememberedAccounts,
   refreshRememberedProfiles,
   rememberAccount,
@@ -139,6 +141,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
       // can be saved as "deleted" and hide that document from the next, so each account starts clean.
       const mustClearSavedData = Boolean(firebaseUser && claimFirestoreLocalData(firebaseUser.uid));
       if (mustClearSavedData || isSwitchingHome) {
+        if (previousUserId !== undefined) claimTurnLog(nextUserId);
         isReloadingRef.current = true;
         if (mustClearSavedData) await clearFirestoreLocalData();
         if (isSwitchingHome) {
@@ -159,6 +162,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
           clearFormDrafts(previousUserId);
           clearRememberedDebugAnswer(previousUserId);
         }
+        claimTurnLog(nextUserId);
         clearAppResume();
       }
 
@@ -417,8 +421,9 @@ export function AuthProvider({ children }: PropsWithChildren) {
     };
     try {
       const signedInUser = await signingIn;
-      // A different account lands on Home from the auth listener, once any saved data is cleared.
-      if (signedInUser.uid === previousUid) stayAsBefore();
+      // A different account lands on Home from the auth listener, once any saved data is cleared;
+      // from signed out the listener sees no switch, so the flag is cleared here.
+      if (signedInUser.uid === previousUid || !previousUid) stayAsBefore();
     } catch (error) {
       stayAsBefore();
       const code = (error as { code?: string }).code ?? '';
@@ -481,7 +486,10 @@ export function AuthProvider({ children }: PropsWithChildren) {
       releaseFirestoreLocalData();
       await clearFirestoreLocalData();
     }
-    if (uid) await dropAccountSession(uid);
+    if (uid) {
+      unlistAccount(uid);
+      await dropAccountSession(uid);
+    }
     await signOut(auth).catch((error) => console.error('Sign-out error:', error));
     if (options?.landingNote) keepSignOutNote(options.landingNote);
     window.location.href = '/';

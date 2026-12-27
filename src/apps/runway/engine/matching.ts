@@ -1,4 +1,5 @@
 import { toComparable } from '@/utils/optionMatchUtils';
+import { CARD_PAYMENT_CATEGORY } from '@apps/runway/engine/cards';
 import { DAY_MS } from '@apps/runway/engine/dates';
 import {
   getMerchantWords,
@@ -374,8 +375,6 @@ export interface AccountPairMatches {
   /** Purchase id (either side) → the purchases it may be paired with, nearest day first, for each purchase not in a clear pair (every purchase when `isOffer`). */
   offers: Map<string, { otherId: string; kind: PurchasePairKind }[]>;
 }
-
-const CARD_PAYMENT_CATEGORY = 'LOAN_PAYMENTS_CREDIT_CARD_PAYMENT';
 
 const isPairCandidate = (purchase: OpenPurchase, isOffer: boolean) =>
   purchase.source === 'link' &&

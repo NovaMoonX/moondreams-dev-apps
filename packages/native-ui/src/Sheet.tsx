@@ -9,6 +9,7 @@ import {
 } from '@gorhom/bottom-sheet';
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { BackHandler, StyleSheet, Text, View } from 'react-native';
+import { KeyboardController } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useCSSVariable } from 'uniwind';
 
@@ -32,6 +33,13 @@ export type SheetProps = {
 
 const InSheet = createContext(false);
 
+const KEYBOARD_HIDE_WAIT_MS = 500;
+
+// Resolves once the keyboard has gone, or after a short wait if its hide event never comes.
+function closeKeyboard(): Promise<void> {
+  return Promise.race([KeyboardController.dismiss(), new Promise<void>((resolve) => setTimeout(resolve, KEYBOARD_HIDE_WAIT_MS))]);
+}
+
 /**
  * True inside a Sheet. A text field reads it to use the sheet's own input, which is what lets the sheet lift above
  * the keyboard (Input does this in #1532).
@@ -42,7 +50,8 @@ export function useIsInSheet(): boolean {
 
 /**
  * A bottom sheet that sizes to its content, lifts above the keyboard while one of its fields is focused, and
- * settles back with no gap when the keyboard closes. Drag it down, tap outside or press Android's back to close.
+ * settles back with no gap when the keyboard closes. A keyboard the screen underneath left open is closed before it
+ * opens, so it never opens hidden behind one. Drag it down, tap outside or press Android's back to close.
  * The sheet lifts itself on both platforms (the library's default); on Android the window never resizes for the
  * keyboard, since the app draws edge to edge and keyboard-controller tracks the keyboard instead.
  */
@@ -54,33 +63,93 @@ export function Sheet({ isOpen, onClose, title, description, children, footer, s
   const handle = String(useCSSVariable('--color-handle') ?? '');
   const scrim = String(useCSSVariable('--color-backdrop') ?? '');
 
-  // dismiss() on a sheet that isn't showing leaves @gorhom/bottom-sheet stuck: on first mount (its INITIAL state)
-  // and after it already closed itself (Back, a tap outside, a drag), it marks the sheet DISMISSING, and every later
-  // present() then draws nothing, with no error. So dismiss only a sheet this component presented and the library
-  // hasn't closed yet (found on the Android emulator, Dec 21: every confirm in the app silently did nothing).
-  const showing = useRef(false);
-  useEffect(() => {
-    if (isOpen) {
-      showing.current = true;
-      ref.current?.present();
-    } else if (showing.current) {
+  // @gorhom/bottom-sheet goes stuck, drawing nothing on every later present() with no error, when dismiss() reaches
+  // a sheet that isn't showing: one still in its first state (a present() waits a frame before it starts) or one that
+  // already closed itself (a drag, a tap outside, Back). So this follows where the library actually is, and only
+  // dismisses a sheet the library has started opening; a close asked earlier waits until it has. A parent that asks
+  // for the sheet again while it slides away, or in the same render as its onClose (ActionModal's next question),
+  // gets it presented once the first has gone (found on the Android emulator, Dec 21: every confirm in the app
+  // silently did nothing, #1645; the two later cases, review of #1645).
+  const phase = useRef<'closed' | 'opening' | 'open' | 'closing'>('closed');
+  const wantOpen = useRef(isOpen);
+  const closeWhenOpen = useRef(false);
+  const reopenWhenClosed = useRef(false);
+  const [dismissals, setDismissals] = useState(0);
+
+  const close = useCallback(() => {
+    if (phase.current === 'open') {
+      phase.current = 'closing';
       ref.current?.dismiss();
+    } else if (phase.current === 'opening') {
+      closeWhenOpen.current = true;
     }
-  }, [isOpen]);
+  }, []);
+
+  useEffect(() => {
+    wantOpen.current = isOpen;
+    if (!isOpen) {
+      reopenWhenClosed.current = false;
+      close();
+    } else if (phase.current === 'closed') {
+      phase.current = 'opening';
+      closeWhenOpen.current = false;
+      // A keyboard up now is a field's on the screen underneath, and the sheet lifts only for its own fields, so it
+      // would open hidden behind it: close it first. A close asked while it goes drops the sheet before it presents.
+      if (!KeyboardController.isVisible()) {
+        ref.current?.present();
+      } else {
+        const presentIfWanted = () => {
+          if (wantOpen.current) {
+            ref.current?.present();
+            return;
+          }
+          phase.current = 'closed';
+          closeWhenOpen.current = false;
+        };
+        void closeKeyboard().then(presentIfWanted, presentIfWanted);
+      }
+    } else if (phase.current === 'closing') {
+      reopenWhenClosed.current = true;
+    }
+  }, [isOpen, dismissals, close]);
+
+  // The library has started moving the sheet up: from here dismiss() is safe.
+  const onStarted = useCallback(
+    (toIndex: number) => {
+      if (toIndex < 0 || phase.current !== 'opening') return;
+      phase.current = 'open';
+      if (closeWhenOpen.current || !wantOpen.current) {
+        closeWhenOpen.current = false;
+        close();
+      }
+    },
+    [close],
+  );
+  const onAnimate = useCallback((_from: number, toIndex: number) => onStarted(toIndex), [onStarted]);
+  const onChange = useCallback((index: number) => onStarted(index), [onStarted]);
+
   const onDismissed = useCallback(() => {
-    showing.current = false;
+    phase.current = 'closed';
+    if (reopenWhenClosed.current) {
+      // Asked for again while it slid away: that ask still stands, so it isn't a close for the parent.
+      reopenWhenClosed.current = false;
+      setDismissals((count) => count + 1);
+      return;
+    }
     onClose();
+    // If the parent keeps it open (a next question in the same render), the effect presents it again.
+    setDismissals((count) => count + 1);
   }, [onClose]);
 
   // Android's back button closes the sheet, not the screen under it (the sheet library leaves it to the app).
   useEffect(() => {
     if (!isOpen) return;
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (showing.current) ref.current?.dismiss();
+      close();
       return true;
     });
     return () => subscription.remove();
-  }, [isOpen]);
+  }, [isOpen, close]);
 
   const renderBackdrop = useCallback(
     (props: BottomSheetBackdropProps) => (
@@ -118,6 +187,8 @@ export function Sheet({ isOpen, onClose, title, description, children, footer, s
     <BottomSheetModal
       ref={ref}
       onDismiss={onDismissed}
+      onAnimate={onAnimate}
+      onChange={onChange}
       enableDynamicSizing
       enablePanDownToClose
       keyboardBehavior='interactive'

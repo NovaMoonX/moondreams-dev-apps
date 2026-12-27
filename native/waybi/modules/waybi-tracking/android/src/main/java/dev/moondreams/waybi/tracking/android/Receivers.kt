@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import com.google.android.gms.location.ActivityRecognitionResult
 import com.google.android.gms.location.DetectedActivity
+import com.google.android.gms.location.LocationResult
 import dev.moondreams.waybi.tracking.Activity
 import dev.moondreams.waybi.tracking.Event
 
@@ -14,9 +15,26 @@ class WakeReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         TrackingController.init(context)
         TrackingController.counters.add("wakes")
-        // An inexact alarm can't start a foreground service; if the service died, the gap is counted
-        // (errors.serviceMissing) and the next app open, restart or update resumes it.
         TrackingController.send(Event.Tick(TrackingController.now()))
+        // With the service gone, tracking goes on through the fallback until a start is allowed again.
+        TrackingController.checkService()
+    }
+}
+
+/** Locations Android sends while the foreground service is gone (the fallback request). */
+class LocationReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val result = LocationResult.extractResult(intent) ?: return
+        TrackingController.init(context)
+        TrackingController.fallbackFixes(result.locations)
+    }
+
+    companion object {
+        fun pendingIntent(context: Context): PendingIntent = PendingIntent.getBroadcast(
+            context, 2, Intent(context, LocationReceiver::class.java),
+            // Mutable: Play services adds the locations to the intent.
+            PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
     }
 }
 
@@ -36,6 +54,7 @@ class ActivityReceiver : BroadcastReceiver() {
         TrackingController.init(context)
         TrackingController.counters.add("activity.updates")
         TrackingController.send(Event.ActivityChange(TrackingController.now(), activity, best.confidence))
+        TrackingController.checkService()
     }
 
     companion object {

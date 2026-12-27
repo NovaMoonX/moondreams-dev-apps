@@ -372,7 +372,13 @@ check("a category change is one line in the form's words", () => {
 });
 
 check('each part of keeping it is its own line', () => {
-  const kept = { fridgeDays: 3, freezerDays: 90, reheat: 'Oven.', tip: null };
+  const kept = {
+    fridgeDays: 3,
+    freezerDays: 90,
+    doesNotFreeze: false,
+    reheat: 'Oven.',
+    tip: null,
+  };
   const withKept = { ...grouped, care: kept };
   const changes = (care: Recipe['care']) =>
     getRecipeChanges(withKept, { ...withKept, care }, names);
@@ -594,7 +600,13 @@ check(
         ...grouped,
         title: 'New',
         categories: [],
-        care: { fridgeDays: 2, freezerDays: 2, reheat: 'a', tip: 'b' },
+        care: {
+          fridgeDays: 2,
+          freezerDays: 2,
+          doesNotFreeze: false,
+          reheat: 'a',
+          tip: 'b',
+        },
         links: [
           { id: 'h', kind: 'HOW_TO', label: null, url: 'https://youtu.be/x' },
         ],
@@ -620,7 +632,13 @@ check(
       ...full,
       title: 'Changed',
       categories: ['SIDE'],
-      care: { fridgeDays: 2, freezerDays: null, reheat: null, tip: null },
+      care: {
+        fridgeDays: 2,
+        freezerDays: null,
+        doesNotFreeze: false,
+        reheat: null,
+        tip: null,
+      },
       links: [
         { id: 'h', kind: 'HOW_TO', label: null, url: 'https://youtu.be/x' },
       ],
@@ -691,7 +709,13 @@ check(
         ...r,
         care: r.care
           ? null
-          : { fridgeDays: 3, freezerDays: null, reheat: null, tip: null },
+          : {
+              fridgeDays: 3,
+              freezerDays: null,
+              doesNotFreeze: false,
+              reheat: null,
+              tip: null,
+            },
       }),
       (r) => ({
         ...r,
@@ -725,7 +749,13 @@ check(
         ...grouped,
         categories: next(2) ? ['MAIN'] : [],
         care: next(2)
-          ? { fridgeDays: 2, freezerDays: null, reheat: 'a', tip: null }
+          ? {
+              fridgeDays: 2,
+              freezerDays: null,
+              doesNotFreeze: false,
+              reheat: 'a',
+              tip: null,
+            }
           : null,
       };
       const edit = edits[next(edits.length)];

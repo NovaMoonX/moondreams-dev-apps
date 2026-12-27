@@ -25,6 +25,7 @@ export default function LatestWordsLine({
   return (
     <p
       ref={lineRef}
+      data-clips-text
       className={join(
         'min-w-0 flex-1 overflow-hidden whitespace-nowrap',
         'data-[overflowing]:[mask-image:linear-gradient(to_right,transparent,black_2rem)]',

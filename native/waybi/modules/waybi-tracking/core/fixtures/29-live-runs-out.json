@@ -1,0 +1,122 @@
+{
+  "name": "29-live-runs-out",
+  "description": "Live is good only until the time the app gave: past it the core turns Live off by itself, and stopping tracking turns it off too.",
+  "steps": [
+    {
+      "event": {
+        "type": "start",
+        "at": 0
+      }
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 1,
+        "north": 0,
+        "east": 0
+      }
+    },
+    {
+      "event": {
+        "type": "live",
+        "at": 2,
+        "mode": "on",
+        "until": 600
+      },
+      "expect": {
+        "commands": [
+          {
+            "type": "live",
+            "at": 1
+          },
+          {
+            "type": "wake",
+            "at": 62
+          }
+        ]
+      }
+    },
+    {
+      "event": {
+        "type": "tick",
+        "at": 62
+      },
+      "expect": {
+        "commands": [
+          {
+            "type": "live",
+            "at": 1,
+            "moving": false
+          }
+        ]
+      }
+    },
+    {
+      "event": {
+        "type": "tick",
+        "at": 600
+      },
+      "note": "the app didn't renew it: Live off, the usual 5-minute low power",
+      "expect": {
+        "commands": [
+          {
+            "type": "profile",
+            "profile": "LOW_POWER",
+            "interval": 300
+          }
+        ],
+        "absent": [
+          "live"
+        ]
+      }
+    },
+    {
+      "event": {
+        "type": "tick",
+        "at": 700
+      },
+      "expect": {
+        "absent": [
+          "live"
+        ]
+      }
+    },
+    {
+      "event": {
+        "type": "live",
+        "at": 710,
+        "mode": "on",
+        "until": 4000
+      }
+    },
+    {
+      "event": {
+        "type": "stop",
+        "at": 720
+      },
+      "expect": {
+        "mode": "STOPPED"
+      }
+    },
+    {
+      "event": {
+        "type": "start",
+        "at": 730
+      }
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 731,
+        "north": 0,
+        "east": 0
+      },
+      "note": "started again: Live stays off until the app says so",
+      "expect": {
+        "absent": [
+          "live"
+        ]
+      }
+    }
+  ]
+}

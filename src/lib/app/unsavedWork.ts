@@ -65,3 +65,18 @@ export function hasUnsavedWork() {
   const result = Array.from(typedFields).some(stillHoldsText);
   return result;
 }
+
+const leaveQuestions = new Set<() => boolean>();
+
+/** Counts a screen that asks before it closes though nothing typed is at stake (a running timer), until the returned release is called. */
+export function watchLeaveQuestion(read: () => boolean) {
+  leaveQuestions.add(read);
+  return () => {
+    leaveQuestions.delete(read);
+  };
+}
+
+/** Whether taking the person elsewhere now would close something they should be asked about first. */
+export function asksBeforeLeaving() {
+  return hasUnsavedWork() || Array.from(leaveQuestions).some((read) => read());
+}

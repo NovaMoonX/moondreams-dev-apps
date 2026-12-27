@@ -158,6 +158,7 @@ const usage = {
   outputTokens: 300,
   cacheReadTokens: 0,
   cacheWriteTokens: 0,
+  cacheWrite1hTokens: 0,
 };
 
 interface Entry {

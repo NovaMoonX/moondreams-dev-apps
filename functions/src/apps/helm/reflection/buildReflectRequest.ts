@@ -367,17 +367,18 @@ export async function buildReflectRequest(
   };
 }
 
-/** What a request is expected to cost as a batch, in hundredths of a cent: the whole prompt as input and every allowed token as output. */
-export const estimateReflectCost = (request: ReflectRequest) =>
-  getUsageCost(
+/** The most a request can cost as a batch, in hundredths of a cent: the prompt as input, the system as a one-hour cache write and every allowed token as output. */
+export const estimateReflectCost = (request: ReflectRequest) => {
+  const systemTokens = Math.ceil(request.system.length / 3);
+  return getUsageCost(
     'reflect',
     {
-      inputTokens: Math.ceil(
-        (request.system.length + request.prompt.length) / 3,
-      ),
+      inputTokens: Math.ceil(request.prompt.length / 3),
       outputTokens: request.maxTokens,
       cacheReadTokens: 0,
-      cacheWriteTokens: 0,
+      cacheWriteTokens: systemTokens,
+      cacheWrite1hTokens: systemTokens,
     },
     { isBatch: true },
   );
+};

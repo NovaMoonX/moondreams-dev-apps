@@ -18,7 +18,7 @@ function NotSharedFixRow({ fix, onOpen }: NotSharedFixRowProps) {
       type='button'
       variant='tertiary'
       className='text-foreground! h-auto min-h-14 w-full items-start justify-start gap-3 rounded-none p-3! text-left font-normal whitespace-normal'
-      aria-label={`${title}. ${LINK_WORDS.notSharedFixSub}`}
+      aria-label={title}
       onClick={onOpen}
     >
       <span
@@ -27,12 +27,7 @@ function NotSharedFixRow({ fix, onOpen }: NotSharedFixRowProps) {
       >
         <TriangleAlert className='h-4 w-4' />
       </span>
-      <span className='min-w-0 flex-1'>
-        <span className='block font-medium break-words'>{title}</span>
-        <span className='text-muted-foreground block text-sm'>
-          {LINK_WORDS.notSharedFixSub}
-        </span>
-      </span>
+      <span className='min-w-0 flex-1 font-medium break-words'>{title}</span>
       <ChevronRight
         className='text-muted-foreground mt-2.5 h-4 w-4 shrink-0'
         aria-hidden='true'

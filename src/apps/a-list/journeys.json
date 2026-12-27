@@ -1,0 +1,102 @@
+{
+  "app": "a-list",
+  "journeys": [
+    {
+      "id": "offer-yes",
+      "name": "Ask to hear about openings",
+      "person": "The member who waits for a few big ones",
+      "issue": null,
+      "steps": [
+        {
+          "say": "The Watchlist has one small row above the search: Hear when your movies open.",
+          "tap": "Learn more",
+          "screen": "WatchlistScreen"
+        },
+        {
+          "say": "A sheet says when the notification comes and what it leaves out.",
+          "tap": "Turn on",
+          "screen": "OpeningAlertsOptIn"
+        },
+        {
+          "say": "The browser asks, then the sheet says you're set. The row is gone.",
+          "tap": null,
+          "screen": "OpeningAlertsOptIn"
+        }
+      ]
+    },
+    {
+      "id": "offer-no",
+      "name": "Say no, and find it again later",
+      "person": "The member who goes most weeks",
+      "issue": null,
+      "steps": [
+        {
+          "say": "The same row on the Watchlist.",
+          "tap": "Learn more",
+          "screen": "WatchlistScreen"
+        },
+        {
+          "say": "The sheet explains it and holds both answers.",
+          "tap": "No thanks",
+          "screen": "OpeningAlertsOptIn"
+        },
+        {
+          "say": "The row is gone for good, and a message says it can be turned on in Membership, under Notifications.",
+          "tap": "Show me",
+          "screen": "WatchlistScreen"
+        },
+        {
+          "say": "Membership opens with Notifications in view. Back returns to where you were.",
+          "tap": "Opening soon",
+          "screen": "MembershipSettingsSubview"
+        },
+        {
+          "say": "One switch turns it on or off.",
+          "tap": null,
+          "screen": "OpeningAlertsSheet"
+        }
+      ]
+    },
+    {
+      "id": "one-opens",
+      "name": "One movie is about to open",
+      "person": "The member who waits for a few big ones",
+      "issue": null,
+      "steps": [
+        {
+          "say": "The notification says Opening Friday and the movie's name.",
+          "tap": "The notification",
+          "screen": "WatchlistScreen"
+        },
+        {
+          "say": "The movie's sheet opens over the Watchlist, with what is true now: planned, seen or moved to another day.",
+          "tap": "Add to calendar",
+          "screen": "WatchlistItemDrawer"
+        }
+      ]
+    },
+    {
+      "id": "several-open",
+      "name": "Several movies are about to open",
+      "person": "The member who goes most weeks",
+      "issue": null,
+      "steps": [
+        {
+          "say": "The notification says Opening soon and lists the movies.",
+          "tap": "The notification",
+          "screen": "WatchlistScreen"
+        },
+        {
+          "say": "The Watchlist shows only those movies, with a way back to the whole list.",
+          "tap": "A movie",
+          "screen": "LinkedMovies"
+        },
+        {
+          "say": "Its sheet opens. Back returns to those movies.",
+          "tap": "Add to calendar",
+          "screen": "WatchlistItemDrawer"
+        }
+      ]
+    }
+  ]
+}

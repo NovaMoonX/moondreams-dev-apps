@@ -415,7 +415,7 @@ function ProjectionSubview({ membership, onClose }: ProjectionSubviewProps) {
         <div className='border-border bg-card rounded-3xl border p-4 shadow-sm'>
           <p className='text-muted-foreground flex items-center gap-2 text-sm font-medium'>
             <span
-              className='bg-accent grid size-8 place-items-center rounded-full text-base'
+              className='bg-accent grid size-8 shrink-0 place-items-center rounded-full text-base'
               aria-hidden='true'
             >
               🔮

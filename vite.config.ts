@@ -6,6 +6,8 @@ import { defineConfig, type Plugin } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 import { qrcode } from 'vite-plugin-qrcode';
 
+import { readPictureVersions, withPictureVersions } from './scripts/appWiring/pictureAddress.ts';
+
 // The whole site installs as one PWA (public/manifest-main.json) served by one
 // Workbox service worker at scope "/" (see src/main.tsx).
 // Registering a second, separate service worker for Firebase Cloud Messaging
@@ -43,6 +45,38 @@ function firebaseMessagingSwConfig(): Plugin {
   };
 }
 
+// Names the build being served, published in the same deploy as its files. Not precached, so an open page always reads the live one.
+function versionFile(): Plugin {
+  return {
+    name: 'version-file',
+    generateBundle() {
+      this.emitFile({
+        type: 'asset',
+        fileName: 'version.json',
+        source: JSON.stringify({ version: process.env.SITE_VERSION ?? 'dev' }),
+      });
+    },
+  };
+}
+
+// Gives every picture in public/ an address that changes with it (docs/conventions/brand.md "A new picture gets a new
+// address"): the code's through `pictureAddress`, the page's tab and home-screen icons, and the installed site's icons,
+// which Chrome downloads again only when their address changes. The dev server keeps plain addresses.
+function pictureAddresses(): Plugin {
+  const versions = readPictureVersions();
+
+  return {
+    name: 'picture-addresses',
+    apply: 'build',
+    config: () => ({ define: { 'globalThis.__PICTURE_VERSIONS__': JSON.stringify(versions) } }),
+    transformIndexHtml: (html) => withPictureVersions(html, versions),
+    writeBundle(options) {
+      const manifest = path.resolve(options.dir ?? 'dist', 'manifest-main.json');
+      fs.writeFileSync(manifest, withPictureVersions(fs.readFileSync(manifest, 'utf8'), versions));
+    },
+  };
+}
+
 // A phone on the same Wi-Fi can only use a private LAN address; VPN and Tailscale interfaces (100.x) get no QR.
 function isPrivateLanUrl(url: string) {
   const host = new URL(url).hostname;
@@ -59,6 +93,8 @@ export default defineConfig({
     tailwindcss(),
     qrcode({ filter: isPrivateLanUrl }),
     firebaseMessagingSwConfig(),
+    versionFile(),
+    pictureAddresses(),
     VitePWA({
       injectRegister: null, // Handles registration manually
       manifest: false, // Disables auto single-manifest injection
@@ -69,6 +105,8 @@ export default defineConfig({
         // Firebase Hosting serves its auth handler under /__/; the SPA fallback would swallow the sign-in popup.
         navigateFallbackDenylist: [/^\/__\//],
         globPatterns: ['**/*.{js,css,html,ico,png,svg}'],
+        // Workbox's own defaults, plus the picture version (`?v=`), so a picture still opens offline from the kept files.
+        ignoreURLParametersMatching: [/^utm_/, /^fbclid$/, /^v$/],
         // Fetched only when someone turns on the natural voice or offline listening.
         globIgnores: ['**/piperWorker-*.js', '**/speech/asr/**'],
         importScripts: [

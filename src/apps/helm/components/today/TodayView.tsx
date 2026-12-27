@@ -56,6 +56,7 @@ import SuggestionSheet, {
 import ScheduledRunLines from '@apps/helm/components/scheduled/ScheduledRunLines';
 import SyncedToday from '@apps/helm/components/today/SyncedToday';
 import HabitQuestionFlow from '@apps/helm/components/habits/HabitQuestionFlow';
+import { useChangeWhen } from '@apps/helm/components/habits/useChangeWhen';
 import NewTaskSheet from '@apps/helm/components/tasks/NewTaskSheet';
 import TaskRow from '@apps/helm/components/tasks/TaskRow';
 import TaskSheet from '@apps/helm/components/tasks/TaskSheet';
@@ -128,6 +129,7 @@ function TodayView({
   const [openId, setOpenId] = useState<string | null>(null);
   const [isNewOpen, setIsNewOpen] = useState(false);
   const [isNewHabitOpen, setIsNewHabitOpen] = useState(false);
+  const { changeWhen, whenSheet } = useChangeWhen();
   const [isDeletedNoteShown, setIsDeletedNoteShown] = useState(readDeletedNote);
   const hasTasks = tasks.length > 0;
   useEffect(() => {
@@ -370,7 +372,7 @@ function TodayView({
               pattern={offer}
               onChange={
                 offer.subject.collection === 'habits' && offer.subject.id
-                  ? () => onOpenHabit(offer.subject.id ?? '')
+                  ? (onSaved) => changeWhen(offer.subject.id ?? '', onSaved)
                   : undefined
               }
             />
@@ -457,6 +459,7 @@ function TodayView({
         onClose={() => setIsNewHabitOpen(false)}
         onOpenHabit={onOpenHabit}
       />
+      {whenSheet}
       <NewTaskSheet
         isOpen={isNewOpen}
         onClose={() => setIsNewOpen(false)}

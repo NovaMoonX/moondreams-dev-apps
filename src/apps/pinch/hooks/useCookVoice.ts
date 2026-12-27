@@ -1,11 +1,41 @@
+import { httpsCallable } from 'firebase/functions';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { useIsGateOpen } from '@/hooks/useFeatureGates';
 import { useLocalStoragePreference } from '@/hooks/useLocalStoragePreference';
 import { usePinchSettings } from '@apps/pinch/hooks/usePinchSettings';
+import { selectArePinchSettingsRead } from '@apps/pinch/store/selectors';
+import { useAppSelector } from '@/store';
 import { useNaturalVoice } from '@/hooks/useNaturalVoice';
 import { useOnTabReturn } from '@/hooks/useOnTabReturn';
-import { useSpeechCommands } from '@/hooks/useSpeechCommands';
+import {
+  useSpeechCommands,
+  type CloudTurnSource,
+} from '@/hooks/useSpeechCommands';
+import {
+  clearFallback,
+  removeFallback,
+  reportFallback,
+} from '@/lib/fallbacks/fallbacks';
+import { functions } from '@lib/firebase/config';
+import { buildNameHints } from '@/lib/speech/nameHints';
+import {
+  describeThrown,
+  readSpeechEvents,
+} from '@/lib/speech/speechDiagnostics';
+import {
+  CLOUD_LISTEN_FALLBACK_KEY,
+  CLOUD_LISTEN_STAGES,
+  toCloudListenReason,
+} from '@/lib/speech/voice/cloudListenStages';
+import { createDeepgramStt } from '@/lib/speech/voice/deepgramStream';
+import { pickListener } from '@/lib/speech/voice/voiceRouter';
+import {
+  createVoiceTokenSource,
+  type MintVoiceTokenRequest,
+  type MintVoiceTokenResult,
+} from '@/lib/speech/voice/voiceToken';
+import { toLocalDateInputValue } from '@/utils/dateInputUtils';
 import { keepAudioAwake } from '@/lib/speech/audioContext';
 import type { ListeningCue } from '@/lib/speech/listeningSound';
 import { readMicrophonePermission } from '@/lib/speech/microphonePermission';
@@ -20,6 +50,7 @@ import { getCloudPieces } from '@/lib/speech/voice/cloudTts';
 import { hasDialogOnTop } from '@/utils/dialogUtils';
 import type { MeasureUnit } from '@/utils/measureUtils';
 import {
+  COOK_TALKING_HOLD_MAX_MS,
   COOK_TALKING_HOLD_MS,
   COOK_WAKE_PHRASE,
   COOK_WINDOW_MS,
@@ -47,6 +78,7 @@ import {
   getVoiceEffect,
   getHeardPhase,
   getTalkingHoldMs,
+  isCloudTurnHeld,
   isCookBargeConfirmed,
   getWakeWaitEnd,
   planHeard,
@@ -76,12 +108,47 @@ const NO_SEGMENTS: CookReadingSegment[] = [];
 /** How long the "Go ahead" prompt may take to start before the chime stands in for it (a voice that can't speak never starts). */
 const DICTATION_PROMPT_WAIT_MS = 1600;
 const NOTES_LEAD = 'Your tips and notes for this step.';
+// Two cloud listens in a row that gave up keep the rest of the cook on the browser's listening.
+const CLOUD_LISTEN_FAILURES_MAX = 2;
+const LISTENING_NOTES = {
+  FELL_BACK: 'Listening with your browser for now.',
+  HELD: 'Your browser listens for the rest of today.',
+} as const;
+
+const mintVoiceToken = httpsCallable<
+  MintVoiceTokenRequest,
+  MintVoiceTokenResult
+>(functions, 'mintVoiceToken');
+
+/** The names a cloud listen is told to expect: Pepper, the dishes, the shown recipe's ingredients (the step's first) and the timers. */
+const getCookNameHints = (context: CookVoiceContext | null) =>
+  buildNameHints([
+    { text: COOK_WAKE_PHRASE.split(' ').at(-1) ?? '', rank: 0, weight: 1 },
+    ...(context?.recipes ?? []).map(({ title }) => ({
+      text: title,
+      rank: 1,
+      weight: 1,
+    })),
+    ...(context?.lines ?? []).flatMap(({ names, isInStep }) =>
+      names.slice(0, 1).map((text) => ({
+        text,
+        rank: isInStep ? 1 : 2,
+        weight: 1,
+      })),
+    ),
+    ...(context?.timers ?? []).map(({ label }) => ({
+      text: label,
+      rank: 2,
+      weight: 0,
+    })),
+  ]);
 const MAX_QUOTE_CHARS = 22;
 const MAX_PEPPER_ALTERNATIVES = 4;
 const LINE_MS_PER_CHAR = 70;
 const WINDOW_HOLD_MS = 1000;
 const JUST_INTERRUPTED_MS = 5000;
 const NEW_UTTERANCE_MS = COOK_TALKING_HOLD_MS;
+const PARTIAL_EVERY_MS = 1000;
 // A recognizer still starting is given this long before another tap restarts it.
 const TAP_RESTART_MS = 3000;
 const END_POLL_MS = 250;
@@ -399,6 +466,9 @@ export function useCookVoice({
   commitStepOffer,
 }: UseCookVoiceOptions) {
   const { settings, save: saveSettings } = usePinchSettings(uid);
+  const areSettingsRead = useAppSelector(selectArePinchSettingsRead);
+  // A notice already met in this sitting stays met while its save is retried or refused.
+  const [isCloudNoticeSeenHere, setIsCloudNoticeSeenHere] = useState(false);
   const [localAgreed, setLocalAgreed] = useLocalStoragePreference(
     `pinch:${uid}:voice:agreed`,
     false,
@@ -432,6 +502,21 @@ export function useCookVoice({
     setLocalReadingNotes(next);
     void saveSettings({ voice: { isReadingNotes: next } });
   };
+  const isDeviceListening = settings.voice.isDeviceListening ?? false;
+  const setIsDeviceListening = (next: boolean) => {
+    void saveSettings({
+      voice: {
+        isDeviceListening: next,
+        cloudListenSeenAt: settings.voice.cloudListenSeenAt ?? Date.now(),
+      },
+    });
+  };
+  const markCloudListenSeen = async () => {
+    const isSaved = await saveSettings({
+      voice: { cloudListenSeenAt: Date.now() },
+    });
+    if (!isSaved) throw new Error('The cloud listening notice was not saved');
+  };
   const setLook = (next: PepperLook) => {
     void saveSettings({ voice: { look: next } });
   };
@@ -441,6 +526,37 @@ export function useCookVoice({
   };
   const natural = useNaturalVoice(`pinch:${uid}:voice:natural`);
   const isPepperOn = useIsGateOpen('pinch', 'pepper');
+  const isCloudListening = isPepperOn && !isDeviceListening;
+  const isCloudListenNoticeDue =
+    isCloudListening &&
+    hasAgreed &&
+    areSettingsRead &&
+    !isCloudNoticeSeenHere &&
+    settings.voice.cloudListenSeenAt === null &&
+    settings.voice.isDeviceListening === null;
+  // Someone who agreed before the cloud listened hears in the browser until they have read the notice.
+  // An unread settings document may hold "Keep listening on this device", so nothing goes to the cloud until it is read.
+  const isCloudTurnAllowed =
+    isCloudListening && areSettingsRead && !isCloudListenNoticeDue;
+  const cloudListen = useRef({
+    isAllowed: isCloudTurnAllowed,
+    heldDay: null as string | null,
+    failures: 0,
+    isHeardByCloud: false,
+    /** The next command window is a turn for the cloud to hear: after the wake phrase alone, a tap or an answer that waits for a reply. */
+    isTurnWanted: false,
+    isTurnLive: false,
+  });
+  const [listeningNote, setListeningNote] = useState<{
+    text: string;
+    epoch: number;
+  } | null>(null);
+  const [tokenSource] = useState(() =>
+    createVoiceTokenSource({
+      appId: 'pinch',
+      mint: async (request) => (await mintVoiceToken(request)).data,
+    }),
+  );
   const [speechSource] = useState(createPepperSpeechSource);
   const linePriority = useRef<SpeechPriority>('ack');
   const [machine, setMachine] = useState(() =>
@@ -571,6 +687,26 @@ export function useCookVoice({
     setMessage({ id: messageCount.current, text, tone });
   };
 
+  const partial = useRef({ text: '', recorded: '', at: 0 });
+  // Words still in progress, at most one a second, and the last ones whenever the state moves on, so a cut-off phrase shows what was heard.
+  const notePartial = (text: string) => {
+    const words = text.trim();
+    const kept = partial.current;
+    if (words === '' || words === kept.text) return;
+    kept.text = words;
+    if (Date.now() - kept.at < PARTIAL_EVERY_MS) return;
+    kept.at = Date.now();
+    kept.recorded = words;
+    recordTurn('partial', `“${words}”`);
+  };
+  const flushPartial = useCallback(() => {
+    const kept = partial.current;
+    if (kept.text !== '' && kept.text !== kept.recorded) {
+      recordTurn('partial', `“${kept.text}”`, { isLast: true });
+    }
+    partial.current = { text: '', recorded: '', at: 0 };
+  }, []);
+
   const send = useCallback(
     (event: VoiceEvent, options?: { isSilent?: boolean }) => {
       const previous = machineRef.current;
@@ -578,6 +714,14 @@ export function useCookVoice({
       if (next === previous) return;
       machineRef.current = next;
       setMachine(next);
+      if (next.phase !== previous.phase || next.mode !== previous.mode) {
+        flushPartial();
+        recordTurn('state', `${previous.phase} → ${next.phase}`, {
+          event: event.type,
+          mode: next.mode,
+          stopped: next.stopped,
+        });
+      }
       if (next.phase === 'OFF') {
         pepperRoute.current?.cancel();
         clearLines();
@@ -589,7 +733,7 @@ export function useCookVoice({
       const cue = options?.isSilent ? null : getVoiceCue(previous, next);
       if (cue !== null) controls.current.cue(cue);
     },
-    [clearLines],
+    [clearLines, flushPartial],
   );
 
   /** Cuts whatever is being said or queued and opens a window, as if the wake phrase had been heard. */
@@ -608,6 +752,7 @@ export function useCookVoice({
     controls.current.quiet();
     setMessage(null);
     routed(`${why}: cut what was being said, now listening`);
+    cloudListen.current.isTurnWanted = !isSilent;
     send({ type: 'WAKE_HEARD' }, { isSilent });
   };
 
@@ -753,8 +898,11 @@ export function useCookVoice({
     const isJustInterrupted =
       interruptedAt.current > 0 &&
       Date.now() - interruptedAt.current <= JUST_INTERRUPTED_MS;
+    const isHeardByCloud = cloudListen.current.isHeardByCloud;
+    cloudListen.current.isHeardByCloud = false;
+    partial.current = { text: '', recorded: '', at: 0 };
     recordTurn('heard', `“${alternatives[0]}”`, {
-      listener: 'browser speech recognition',
+      listener: isHeardByCloud ? 'Deepgram' : 'browser speech recognition',
       phase: heardPhase,
       hasWakePhrase: readWakeWord(alternatives) !== null,
       isAssistantOn: route !== null,
@@ -831,6 +979,7 @@ export function useCookVoice({
       }
       if (plan.heard === null) {
         routed('nothing: the wake phrase alone, now listening for a command');
+        cloudListen.current.isTurnWanted = true;
       }
       send({ type: 'WAKE_HEARD' }, { isSilent: plan.heard !== null });
       setMessage(null);
@@ -850,11 +999,98 @@ export function useCookVoice({
     return false;
   };
 
+  const [cloudSource] = useState<CloudTurnSource>(() => ({
+    open: (fellBack) => {
+      const memory = cloudListen.current;
+      const today = toLocalDateInputValue(Date.now());
+      const choice = pickListener({
+        isOnline: navigator.onLine,
+        isCloudAllowed: memory.isAllowed,
+        isCloudHeld: memory.heldDay === today,
+        hasCloud: true,
+        isOnDeviceReady: false,
+      });
+      if (choice !== 'cloud' || memory.failures >= CLOUD_LISTEN_FAILURES_MAX) {
+        return null;
+      }
+      return createDeepgramStt({
+        lang: langs.listen,
+        keyterms: getCookNameHints(handlers.current?.context ?? null),
+        getToken: tokenSource.getToken,
+        onClosed: tokenSource.reportClosed,
+        onUnavailable: (heldReason, cause, handover) => {
+          memory.failures += 1;
+          if (heldReason !== null) memory.heldDay = today;
+          const events = readSpeechEvents();
+          reportFallback({
+            key: CLOUD_LISTEN_FALLBACK_KEY,
+            feature: 'Listening',
+            wanted: 'the cloud listener',
+            used: "the browser's listening",
+            reason: toCloudListenReason(heldReason, cause.stage),
+            cause: { stage: cause.stage, detail: cause.detail },
+            facts: [
+              `Held: ${heldReason ?? 'no'}`,
+              `Online: ${navigator.onLine ? 'yes' : 'no'}`,
+              `Gave up this cook: ${memory.failures} of ${CLOUD_LISTEN_FAILURES_MAX}`,
+              ...cause.facts,
+            ],
+            trace: events.length > 0 ? events.join('\n') : null,
+          });
+          routed('cloud listening gave up: the browser listens', {
+            stage: cause.stage,
+          });
+          const { epoch: now } = machineRef.current;
+          setListeningNote((note) =>
+            heldReason !== null
+              ? { text: LISTENING_NOTES.HELD, epoch: now }
+              : (note ?? { text: LISTENING_NOTES.FELL_BACK, epoch: now }),
+          );
+          fellBack(handover);
+        },
+      });
+    },
+    onHeard: () => {
+      cloudListen.current.failures = 0;
+      cloudListen.current.isHeardByCloud = true;
+      clearFallback(CLOUD_LISTEN_FALLBACK_KEY);
+      setListeningNote((note) =>
+        note?.text === LISTENING_NOTES.HELD ? note : null,
+      );
+    },
+    onStartFailed: (error) => {
+      cloudListen.current.failures += 1;
+      routed('the cloud listener could not start: the browser listens', {
+        detail: describeThrown(error),
+      });
+      reportFallback({
+        key: CLOUD_LISTEN_FALLBACK_KEY,
+        feature: 'Listening',
+        wanted: 'the cloud listener',
+        used: "the browser's listening",
+        reason: "the cloud listener couldn't start",
+        cause: {
+          stage: CLOUD_LISTEN_STAGES.listenStart,
+          detail: describeThrown(error),
+        },
+      });
+      const { epoch: now } = machineRef.current;
+      setListeningNote(
+        (note) => note ?? { text: LISTENING_NOTES.FELL_BACK, epoch: now },
+      );
+    },
+  }));
+  useEffect(() => {
+    cloudListen.current.isAllowed = isCloudTurnAllowed;
+    if (!isCloudTurnAllowed) removeFallback(CLOUD_LISTEN_FALLBACK_KEY);
+  }, [isCloudTurnAllowed]);
+
   const speech = useSpeechCommands({
     lang: langs.listen,
     speechLang: langs.speak,
     onFinalTranscript: handleTranscript,
     onInterimTranscript: (text) => {
+      notePartial(text);
       if (text.trim() !== '') {
         const { phase: now } = machineRef.current;
         const state =
@@ -907,8 +1143,22 @@ export function useCookVoice({
       },
     },
     keepTrying: machine.mode === 'WAKE',
+    cloud: isCloudTurnAllowed ? cloudSource : null,
   });
-  const { quiet, stop, start, cue, say: sayNow } = speech;
+  const {
+    quiet,
+    stop,
+    start,
+    cue,
+    say: sayNow,
+    listenForTurn,
+    endTurn,
+    isCarrying,
+    isCloudTurn,
+  } = speech;
+  useEffect(() => {
+    cloudListen.current.isTurnLive = isCloudTurn;
+  }, [isCloudTurn]);
   // The recognizer closes for a line, so words it never finished hearing are dropped with it.
   const say = useCallback(
     (text: string) => {
@@ -962,7 +1212,9 @@ export function useCookVoice({
     const fire = () => {
       window.clearTimeout(state.timeoutId);
       state.isArmed = false;
-      if (!isAlarmRinging) cue('start');
+      if (isAlarmRinging) return;
+      recordTurn('state', 'cue: start');
+      cue('start');
     };
     if (dictationKey === null) {
       window.clearTimeout(state.timeoutId);
@@ -985,6 +1237,7 @@ export function useCookVoice({
     setExpiredStop(null);
     setMessage(null);
     onTurnOn?.();
+    if (isCloudTurnAllowed) void tokenSource.warm();
     start();
   };
 
@@ -995,7 +1248,9 @@ export function useCookVoice({
       say,
       quiet,
       cue: (kind) => {
-        if (!isAlarmRinging) cue(kind);
+        if (isAlarmRinging) return;
+        recordTurn('state', `cue: ${kind}`);
+        cue(kind);
       },
     };
   });
@@ -1008,7 +1263,10 @@ export function useCookVoice({
       state.active = null;
       state.hasStarted = false;
       finished?.resolve();
-      if (finished?.canAnswer) send({ type: 'WAKE_HEARD' }, { isSilent: true });
+      if (finished?.canAnswer) {
+        cloudListen.current.isTurnWanted = true;
+        send({ type: 'WAKE_HEARD' }, { isSilent: true });
+      }
       const next = state.items.shift();
       if (next === undefined) return;
       state.active = next;
@@ -1061,7 +1319,28 @@ export function useCookVoice({
   const isListening = speech.status === 'listening';
 
   useEffect(() => {
+    recordTurn('state', `microphone: ${speech.status}`, {
+      isElsewhere: speech.isElsewhere,
+      isCloudTurn: speech.isCloudTurn,
+      error: speech.error,
+    });
+  }, [speech.status, speech.isElsewhere, speech.isCloudTurn, speech.error]);
+
+  useEffect(() => {
+    // A tap that only started the wait for the wake phrase leaves no turn for a later window to take.
+    if (phase !== 'WINDOW') cloudListen.current.isTurnWanted = false;
+    // A window left any other way than its own settle (a new mode, a tap) still ends the cloud's turn, or the browser stays deaf.
+    if (phase !== 'WINDOW' && cloudListen.current.isTurnLive) endTurn();
+  }, [phase, endTurn]);
+
+  useEffect(() => {
     if (phase !== 'WINDOW' || !isListening) return;
+    const memory = cloudListen.current;
+    const turnStartedAt = Date.now();
+    if (memory.isTurnWanted) {
+      memory.isTurnWanted = false;
+      if (listenForTurn()) routed('the cloud listens for this turn');
+    }
     const timer = { id: 0 };
     const endsAt = Date.now() + COOK_WINDOW_MS;
     const settle = () => {
@@ -1070,6 +1349,22 @@ export function useCookVoice({
         return;
       }
       const state = talking.current;
+      // The cloud says when the person has finished, so a pause mid-question keeps the window up to the ceiling.
+      if (memory.isTurnLive) {
+        const isTalking = isCloudTurnHeld({
+          lastWordsAt: state.lastAt,
+          turnStartedAt,
+          now: Date.now(),
+          windowEndsAt: endsAt,
+        });
+        if (isTalking && !state.isHeld) {
+          state.isHeld = true;
+          routed('held the window open: the cloud is still hearing words');
+        }
+        if (!isTalking) endTurn();
+        timer.id = window.setTimeout(settle, WINDOW_HOLD_MS);
+        return;
+      }
       const holdMs = getTalkingHoldMs(state.lastAt, Date.now(), endsAt);
       if (holdMs > 0) {
         if (!state.isHeld) {
@@ -1079,11 +1374,16 @@ export function useCookVoice({
         timer.id = window.setTimeout(settle, holdMs);
         return;
       }
+      // Words a dropped cloud turn heard reach the browser a moment later, and closing first would lose them.
+      if (isCarrying() && Date.now() - endsAt < COOK_TALKING_HOLD_MAX_MS) {
+        timer.id = window.setTimeout(settle, WINDOW_HOLD_MS);
+        return;
+      }
       send({ type: 'WINDOW_ENDED' });
     };
     timer.id = window.setTimeout(settle, COOK_WINDOW_MS);
     return () => window.clearTimeout(timer.id);
-  }, [phase, epoch, isListening, send]);
+  }, [phase, epoch, isListening, send, listenForTurn, endTurn, isCarrying]);
 
   useEffect(() => {
     if (phase !== 'WAITING') {
@@ -1283,6 +1583,13 @@ export function useCookVoice({
 
   const turnOn = () => {
     setHasAgreed(true);
+    if (isPepperOn && settings.voice.cloudListenSeenAt === null) {
+      setIsCloudNoticeSeenHere(true);
+      markCloudListenSeen().catch((error: unknown) =>
+        console.error('The cloud listening notice was not marked seen', error),
+      );
+    }
+    cloudListen.current.isTurnWanted = true;
     setIsExplainerOpen(false);
     send({ type: 'TAP_MIC' });
   };
@@ -1293,6 +1600,7 @@ export function useCookVoice({
       setMessage(null);
       return;
     }
+    cloudListen.current.isTurnWanted = hasAgreed;
     if (!hasAgreed || isExplainedStop(machine.stopped)) {
       setIsExplainerOpen(true);
       return;
@@ -1312,7 +1620,9 @@ export function useCookVoice({
       speech.status !== 'listening' && speech.status !== 'speaking';
     const isDue = Date.now() - lastRestartAt.current > TAP_RESTART_MS;
     if (isStalled && !isDue && !speech.isElsewhere) {
-      routed('tapped while listening has not started: opened the voice options');
+      routed(
+        'tapped while listening has not started: opened the voice options',
+      );
       setIsSheetOpen(true);
       return;
     }
@@ -1397,7 +1707,10 @@ export function useCookVoice({
     isExplainerOpen,
     closeExplainer: () => setIsExplainerOpen(false),
     isSheetOpen,
-    openSheet: () => setIsSheetOpen(true),
+    openSheet: () => {
+      recordTurn('action', 'tap: opened the voice sheet');
+      setIsSheetOpen(true);
+    },
     closeSheet: () => setIsSheetOpen(false),
     connect,
     connectPepper,
@@ -1432,6 +1745,19 @@ export function useCookVoice({
       say(text);
     },
     natural,
+    /** Pepper hears questions through the cloud speech service (with the browser waiting for the wake phrase). */
+    isCloudListening,
+    /** Keep every listen with the browser, saved with the account. */
+    isDeviceListening,
+    setIsDeviceListening,
+    /** True once someone who agreed to voice before cloud listening should be told about it, once. */
+    isCloudListenNoticeDue,
+    markCloudListenSeen,
+    /** One quiet line while the browser stands in for the cloud this cook, for the sheet. */
+    listeningNote: isCloudListening ? (listeningNote?.text ?? null) : null,
+    /** The same line for the footer, only in the window where the cloud gave up. */
+    isListeningNoteNew:
+      isCloudListening && listeningNote?.epoch === machine.epoch,
   };
 }
 

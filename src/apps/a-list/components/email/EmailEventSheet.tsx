@@ -232,17 +232,29 @@ function EmailEventSheet({ event, onClose }: EmailEventSheetProps) {
               <StatTile
                 isStacked
                 label='Ticket'
-                value={formatCents(ticket.priceCents)}
+                value={
+                  <span className='max-[360px]:text-base'>
+                    {formatCents(ticket.priceCents)}
+                  </span>
+                }
               />
               <StatTile
                 isStacked
                 label='Fee waived'
-                value={formatCents(ticket.feeAvoidedCents)}
+                value={
+                  <span className='max-[360px]:text-base'>
+                    {formatCents(ticket.feeAvoidedCents)}
+                  </span>
+                }
               />
               <StatTile
                 isStacked
                 label='Tax'
-                value={formatCents(ticket.taxCents)}
+                value={
+                  <span className='max-[360px]:text-base'>
+                    {formatCents(ticket.taxCents)}
+                  </span>
+                }
               />
             </div>
           )}

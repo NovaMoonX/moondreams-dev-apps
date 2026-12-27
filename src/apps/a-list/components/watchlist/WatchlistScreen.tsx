@@ -1,12 +1,15 @@
 import { useState } from 'react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
+import { useQuery } from '@tanstack/react-query';
 import { RotateCcw } from 'lucide-react';
 
 import SearchInput from '@/components/SearchInput';
 import SortControl, { type SortOrder } from '@/components/SortControl';
 import SectionHeader from '@/components/SectionHeader';
+import { useKeptHeight } from '@/hooks/useKeptHeight';
 import { useNow } from '@/hooks/useNow';
+import { devicePushQueryOptions } from '@/lib/notifications/notificationsQueries';
 import { useAppSelector } from '@/store';
 import {
   fromDateInputValue,
@@ -14,6 +17,8 @@ import {
 } from '@/utils/dateInputUtils';
 import { normalizeString } from '@/utils/stringUtils';
 import SectionDivider from '@/components/SectionDivider';
+import OpeningAlertsOptIn from '@apps/a-list/components/alerts/OpeningAlertsOptIn';
+import LinkedMovies from '@apps/a-list/components/watchlist/LinkedMovies';
 import WatchlistFilters from '@apps/a-list/components/watchlist/WatchlistFilters';
 import WatchlistRow from '@apps/a-list/components/watchlist/WatchlistRow';
 import {
@@ -26,12 +31,31 @@ import {
   selectOpeningRows,
   selectWatchlistRows,
 } from '@apps/a-list/store/selectors';
-import type { WatchlistFilter, WatchlistSort } from '@apps/a-list/types';
+import type {
+  MembershipProfile,
+  WatchlistFilter,
+  WatchlistSort,
+} from '@apps/a-list/types';
+import { getLinkedNote } from '@apps/a-list/utils/linkedNote';
 import type { WatchlistRowData } from '@apps/a-list/utils/watchlistRows';
 
 const titleCollator = new Intl.Collator();
 
-function WatchlistScreen() {
+interface WatchlistScreenProps {
+  membership: MembershipProfile;
+  /** The movies a tapped notification was about; empty for the whole list. */
+  linkedMovieKeys: string[];
+  /** The Friday that notification's seven days start on, "YYYY-MM-DD". */
+  linkedWeek: string | null;
+  onClearLink: () => void;
+}
+
+function WatchlistScreen({
+  membership,
+  linkedMovieKeys,
+  linkedWeek,
+  onClearLink,
+}: WatchlistScreenProps) {
   const { openOverlay } = useAListOverlay();
   const now = useNow();
   const allRows = useAppSelector((state) => selectWatchlistRows(state, now));
@@ -50,7 +74,10 @@ function WatchlistScreen() {
       if (current.includes(filter))
         return current.filter((candidate) => candidate !== filter);
       if (filter === 'archived') return [filter];
-      return [...current.filter((candidate) => candidate !== 'archived'), filter];
+      return [
+        ...current.filter((candidate) => candidate !== 'archived'),
+        filter,
+      ];
     });
 
   const canReset =
@@ -64,6 +91,22 @@ function WatchlistScreen() {
     setSort('default');
     setOrder('natural');
   };
+
+  const alerts = membership.openingAlerts ?? null;
+  // Turning it on saves at once, and its sheet still has "You're set" to say.
+  const [isOffered] = useState(alerts === null);
+  const canOfferAlerts =
+    isOffered &&
+    alerts?.isOn !== false &&
+    rows.length > 0 &&
+    query.trim() === '' &&
+    filters.length === 0;
+  const isDeviceRead =
+    useQuery(devicePushQueryOptions(membership.uid)).data !== undefined;
+  const { ref: offerRef, minHeight: offerMinHeight } = useKeptHeight(
+    'a-list:openings-offer-height',
+    isDeviceRead,
+  );
 
   const daysByMovie = Object.fromEntries(
     openingRows.map((row) => [row.item.movieKey, row.daysUntil]),
@@ -139,7 +182,7 @@ function WatchlistScreen() {
 
   const visibleRows = getVisibleRows();
 
-  // With no filters on, what opens this week sits above everything else, each under its own divider.
+  // With no filters on, what opens soon sits above everything else, each under its own divider.
   const getSections = () => {
     const opening = visibleRows.filter(
       (row) => row.item.movieKey in daysByMovie,
@@ -148,7 +191,7 @@ function WatchlistScreen() {
       return [{ label: null, rows: visibleRows }];
     return [
       {
-        label: 'Opening this week',
+        label: 'Opening soon',
         rows: [...opening].sort(
           (left, right) =>
             daysByMovie[left.item.movieKey] - daysByMovie[right.item.movieKey],
@@ -163,7 +206,10 @@ function WatchlistScreen() {
 
   const sections = getSections();
 
-  const renderRows = (sectionRows: WatchlistRowData[]) => (
+  const renderRows = (
+    sectionRows: WatchlistRowData[],
+    getNote?: (row: WatchlistRowData) => string | null,
+  ) => (
     <ul className='space-y-3'>
       {sectionRows.map((row) => (
         <li key={row.item.movieKey}>
@@ -177,6 +223,7 @@ function WatchlistScreen() {
               openOverlay({
                 kind: 'watchlistItem',
                 movieKey: row.item.movieKey,
+                linkedWeek: getNote ? linkedWeek : null,
               })
             }
           >
@@ -184,6 +231,7 @@ function WatchlistScreen() {
               row={row}
               todayDay={todayDay}
               daysUntil={daysByMovie[row.item.movieKey]}
+              note={getNote?.(row)}
             />
           </Button>
         </li>
@@ -233,7 +281,7 @@ function WatchlistScreen() {
     if (filters.includes('opening'))
       return {
         emoji: '🎟️',
-        title: 'Nothing opening this week',
+        title: 'Nothing opening soon',
         body: "When a movie on your list is about to hit theaters, it'll land here.",
       };
     if (filters.length > 0)
@@ -256,6 +304,9 @@ function WatchlistScreen() {
   };
 
   const emptyState = getEmptyState();
+  const linkedRows = linkedMovieKeys.flatMap(
+    (key) => allRows.find((row) => row.item.movieKey === key) ?? [],
+  );
 
   return (
     <section className='space-y-4'>
@@ -274,70 +325,101 @@ function WatchlistScreen() {
           </Button>
         }
       />
-      {allRows.length > 0 && (
-        <div className='flex items-center gap-2'>
-          <div className='min-w-0 flex-1'>
-            <SearchInput
-              placeholder='Search watchlist'
-              value={query}
-              onChange={setQuery}
-            />
-          </div>
-          {allRows.length > 1 && (
-            <SortControl
-              label='Sort your watchlist'
-              options={WATCHLIST_SORT_OPTIONS}
-              value={sort}
-              defaultValue='default'
-              onChange={(next) => {
-                setSort(next);
-                setOrder('natural');
-              }}
-              getOrderOptions={(value) => WATCHLIST_SORT_ORDERS[value] ?? null}
-              order={order}
-              onOrderChange={setOrder}
-            />
-          )}
-        </div>
-      )}
-      <WatchlistFilters
-        value={filters}
-        openingCount={openingRows.length}
-        archivedCount={archivedRows.length}
-        canReset={canReset}
-        onToggle={toggleFilter}
-        onReset={resetAll}
-      />
-      {visibleRows.length === 0 ? (
-        <div className='flex flex-col items-center gap-2 px-4 py-10 text-center'>
-          <span className='text-4xl' aria-hidden='true'>
-            {emptyState.emoji}
-          </span>
-          <p className='max-w-full text-lg font-medium break-words'>
-            {emptyState.title}
-          </p>
-          <p className='text-muted-foreground max-w-xs text-sm'>
-            {emptyState.body}
-          </p>
-          {canReset && (
-            <Button
-              type='button'
-              variant='outline'
-              rounded='full'
-              className='mt-2'
-              onClick={resetAll}
-            >
-              <RotateCcw className='h-4 w-4' /> Reset search, filters and sort
-            </Button>
-          )}
-        </div>
+      {linkedMovieKeys.length > 0 ? (
+        <LinkedMovies
+          rows={linkedRows}
+          goneCount={linkedMovieKeys.length - linkedRows.length}
+          renderRows={(linked) =>
+            renderRows(linked, (row) => getLinkedNote(row, linkedWeek, now))
+          }
+          onShowAll={onClearLink}
+        />
       ) : (
-        sections.map(({ label, rows: sectionRows }) => (
-          <div key={label ?? 'all'} className='space-y-3'>
-            {label && <SectionDivider label={label} />}
-            {renderRows(sectionRows)}
-          </div>
-        ))
+        <>
+          {canOfferAlerts && (
+            <div
+              ref={offerRef}
+              className={
+                offerMinHeight === undefined ? 'empty:hidden' : undefined
+              }
+              style={{ minHeight: offerMinHeight }}
+            >
+              <OpeningAlertsOptIn
+                membership={membership}
+                title='Hear when your movies open'
+                canDecline
+              />
+            </div>
+          )}
+          {allRows.length > 0 && (
+            <div className='flex items-center gap-2'>
+              <div className='min-w-0 flex-1'>
+                <SearchInput
+                  placeholder='Search watchlist'
+                  value={query}
+                  onChange={setQuery}
+                />
+              </div>
+              {allRows.length > 1 && (
+                <SortControl
+                  label='Sort your watchlist'
+                  options={WATCHLIST_SORT_OPTIONS}
+                  value={sort}
+                  defaultValue='default'
+                  onChange={(next) => {
+                    setSort(next);
+                    setOrder('natural');
+                  }}
+                  getOrderOptions={(value) =>
+                    WATCHLIST_SORT_ORDERS[value] ?? null
+                  }
+                  order={order}
+                  onOrderChange={setOrder}
+                />
+              )}
+            </div>
+          )}
+          <WatchlistFilters
+            value={filters}
+            openingCount={openingRows.length}
+            archivedCount={archivedRows.length}
+            canReset={canReset}
+            onToggle={toggleFilter}
+            onReset={resetAll}
+          />
+          {visibleRows.length === 0 ? (
+            <div className='flex flex-col items-center gap-2 px-4 py-10 text-center'>
+              <span className='text-4xl' aria-hidden='true'>
+                {emptyState.emoji}
+              </span>
+              <p className='max-w-full text-lg font-medium break-words'>
+                {emptyState.title}
+              </p>
+              <p className='text-muted-foreground max-w-xs text-sm'>
+                {emptyState.body}
+              </p>
+              {canReset && (
+                <Button
+                  type='button'
+                  variant='outline'
+                  rounded='full'
+                  className='mt-2'
+                  onClick={resetAll}
+                >
+                  <RotateCcw className='h-4 w-4' /> Reset search, filters and
+                  sort
+                </Button>
+              )}
+            </div>
+          ) : (
+            sections.map(({ label, rows: sectionRows }) => (
+              <div key={label ?? 'all'} className='space-y-3'>
+                {label && <SectionDivider label={label} />}
+                {renderRows(sectionRows)}
+              </div>
+            ))
+          )}
+        </>
       )}
     </section>
   );

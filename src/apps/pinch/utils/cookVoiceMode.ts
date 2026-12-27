@@ -16,6 +16,7 @@ import { readWakePhrase } from '@/lib/speech/speechText';
 import { isBargeConfirmed } from '@/lib/speech/turnEnd';
 import {
   COOK_LOCK_MS,
+  COOK_CLOUD_PAUSE_MS,
   COOK_TALKING_HOLD_MAX_MS,
   COOK_TALKING_HOLD_MS,
   COOK_WAKE_IDLE_MS,
@@ -92,6 +93,23 @@ export const getTalkingHoldMs = (
     ? Math.min(left, Math.max(0, COOK_TALKING_HOLD_MS - (now - lastWordsAt)))
     : 0;
 };
+
+/** Whether a cloud turn stays open at the window's end: words heard in this turn, recently, and inside the ceiling. */
+export const isCloudTurnHeld = ({
+  lastWordsAt,
+  turnStartedAt,
+  now,
+  windowEndsAt,
+}: {
+  lastWordsAt: number;
+  turnStartedAt: number;
+  now: number;
+  windowEndsAt: number;
+}) =>
+  lastWordsAt >= turnStartedAt &&
+  lastWordsAt > 0 &&
+  now - lastWordsAt < COOK_CLOUD_PAUSE_MS &&
+  now - windowEndsAt < COOK_TALKING_HOLD_MAX_MS;
 
 export type HeardPlan =
   | { kind: 'IGNORE' }

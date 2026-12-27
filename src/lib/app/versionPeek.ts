@@ -1,6 +1,6 @@
 import { hasUnsavedWork } from './unsavedWork';
-import { updateToLatest } from './appUpdate';
-import { fetchLatestVersion, getVersionStatus, type VersionStatus } from './appVersionQueries';
+import { checkForUpdate, getUpdateState, updateToLatest } from './appUpdate';
+import { getVersionStatus, type VersionStatus } from './liveVersion';
 import { SITE_VERSION } from './app.constants';
 
 const TAPS_NEEDED = 8;
@@ -71,7 +71,7 @@ const openPanel = () => {
   const updateButton = el(
     'button',
     `${actionCss};display:none;border-color:transparent;background:var(--color-primary,#6d28d9);color:var(--color-primary-foreground,#fff)`,
-    'Update to the latest',
+    'Update',
   ) as HTMLButtonElement;
   actions.append(updateButton, closeButton);
 
@@ -79,18 +79,18 @@ const openPanel = () => {
   document.body.append(panel);
 
   const state = { isConfirming: false };
-  const showUpdate = (remote: string | null) => {
-    const canUpdate = getVersionStatus(SITE_VERSION, remote) === 'outdated' && navigator.onLine;
+  const showUpdate = () => {
+    const canUpdate = getUpdateState().isAvailable && navigator.onLine;
     updateButton.style.display = canUpdate ? '' : 'none';
   };
 
-  fetchLatestVersion()
-    .catch(() => null)
-    .then((remote) => {
+  void checkForUpdate()
+    .then(() => {
+      const remote = getUpdateState().liveVersion;
       if (!panel.isConnected) return;
       status.textContent = getStatusCopy(getVersionStatus(SITE_VERSION, remote), remote);
-      showUpdate(remote);
-      const onConnectionChange = () => showUpdate(remote);
+      showUpdate();
+      const onConnectionChange = () => showUpdate();
       window.addEventListener('online', onConnectionChange);
       window.addEventListener('offline', onConnectionChange);
       panel.addEventListener('remove-listeners', () => {
@@ -99,7 +99,6 @@ const openPanel = () => {
       });
 
       updateButton.addEventListener('click', () => {
-        if (!remote) return;
         if (hasUnsavedWork() && !state.isConfirming) {
           state.isConfirming = true;
           status.textContent = 'Updating throws away what you typed. Save it first, or tap again to update anyway.';
@@ -108,11 +107,13 @@ const openPanel = () => {
         }
         updateButton.disabled = true;
         updateButton.textContent = 'Updating…';
-        void updateToLatest(remote).then((isReloading) => {
-          if (isReloading) return;
+        void updateToLatest().then((problem) => {
+          if (!problem) return;
           updateButton.disabled = false;
-          updateButton.textContent = 'Update to the latest';
-          status.textContent = "You're offline. Update once you're back online.";
+          updateButton.textContent = 'Update';
+          status.textContent = problem === 'typing'
+            ? 'Paused because you were typing. Save it, then update.'
+            : "Couldn't update yet. Check your connection and try again.";
         });
       });
     });

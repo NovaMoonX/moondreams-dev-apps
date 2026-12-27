@@ -38,7 +38,7 @@ module.exports = {
     slug: 'waybi',
     owner: 'novamoon',
     // Moves with APP_VERSION in src/constants/version.ts; a new version here is a store release (mobile-release.md).
-    version: '0.1.0',
+    version: '0.1.5',
     orientation: 'portrait',
     scheme: 'waybi',
     userInterfaceStyle: 'automatic',
@@ -63,6 +63,8 @@ module.exports = {
         NSMotionUsageDescription: 'Waybi uses motion to tell when you are still, so it checks your location less and saves battery.',
       },
       usesAppleSignIn: true,
+      // Invite links open the app once the site serves /.well-known/apple-app-site-association for this app id.
+      associatedDomains: ['applinks:apps.moondreams.dev'],
       // App Check's App Attest needs this entitlement (and App Attest on the app id in Apple's developer portal),
       // or release iPhones get no token once enforcement is on. Push lets phone sign-in skip its reCAPTCHA page.
       entitlements: {
@@ -78,6 +80,16 @@ module.exports = {
         backgroundColor: '#B4A8CC',
       },
       googleServicesFile,
+      // An invite link (the site's /waybi/join/K7Q4MD, packages/shared/src/waybi/invite.ts) opens the
+      // app straight away once Android verifies the site's /.well-known/assetlinks.json; until then it opens the page.
+      intentFilters: [
+        {
+          action: 'VIEW',
+          autoVerify: true,
+          data: [{ scheme: 'https', host: 'apps.moondreams.dev', pathPrefix: '/waybi/join/' }],
+          category: ['BROWSABLE', 'DEFAULT'],
+        },
+      ],
     },
     plugins: [
       'expo-router',
@@ -95,9 +107,24 @@ module.exports = {
       'expo-font',
       '@react-native-firebase/auth',
       '@react-native-firebase/app-check',
+      // No notification icon yet: the plugin's icon option points at a drawable only expo-notifications makes, so the
+      // white status-bar icon comes with the first alert, with a build to check it (#1606).
+      '@react-native-firebase/messaging',
       'expo-apple-authentication',
       ...(iosUrlScheme ? [['@react-native-google-signin/google-signin', { iosUrlScheme }]] : []),
       '@react-native-firebase/app',
+      // The map (docs/decisions/2026-12-21-waybi-map.md): MapLibre's native SDKs, pulled in by its own plugin.
+      '@maplibre/maplibre-react-native',
+      // Your photo (Your account and the step after your first circle): picked from the photo library only, never the
+      // camera, so Android uses its own photo picker and asks for no permission.
+      [
+        'expo-image-picker',
+        {
+          photosPermission: 'Waybi uses the photo you pick so the people in your circles know your pin is you.',
+          cameraPermission: false,
+          microphonePermission: false,
+        },
+      ],
       [
         'expo-build-properties',
         {

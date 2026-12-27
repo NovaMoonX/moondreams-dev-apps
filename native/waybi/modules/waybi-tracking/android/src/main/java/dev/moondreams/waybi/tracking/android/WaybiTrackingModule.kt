@@ -1,6 +1,13 @@
 package dev.moondreams.waybi.tracking.android
 
+import android.content.Context
+import android.location.LocationManager
+import android.os.Build
+import android.provider.Settings
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.location.LocationManagerCompat
 import dev.moondreams.waybi.tracking.Event
+import dev.moondreams.waybi.tracking.LiveMode
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 
@@ -17,13 +24,50 @@ class WaybiTrackingModule : Module() {
         OnCreate {
             appContext.reactContext?.let {
                 TrackingController.init(it)
-                TrackingController.resumeIfTracking(it)
+                TrackingController.resumeIfTracking(it, opened = true)
             }
         }
 
         AsyncFunction("start") { TrackingController.start(context) }
 
-        AsyncFunction("stop") { TrackingController.stop(context) }
+        AsyncFunction("stop") { reason: String? -> TrackingController.stop(context, reason) }
+
+        // The phone-wide Location switch: off, nothing gets a location whatever the app's permission says.
+        Function("isLocationEnabled") {
+            val manager = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
+            manager != null && LocationManagerCompat.isLocationEnabled(manager)
+        }
+
+        // What Android says sits at the bottom of the screen, in dp, for the tab bar (owner, Dec 24: on her OnePlus 12
+        // the Map and Sharing labels were under the three buttons though CI's emulator, at her size, showed them clear).
+        // The app's safe-area inset is one of these; the tab bar takes the largest of the ones that mean "something is
+        // drawn here", and debug users see them all on Your account. Null before there's a window to read.
+        Function("getBottomBars") {
+            val activity = appContext.currentActivity ?: return@Function null
+            val decor = activity.window?.decorView ?: return@Function null
+            val raw = decor.rootWindowInsets ?: return@Function null
+            val insets = WindowInsetsCompat.toWindowInsetsCompat(raw, decor)
+            val density = activity.resources.displayMetrics.density.toDouble()
+            fun dp(px: Int) = px / density
+            fun bottom(type: Int) = dp(insets.getInsets(type).bottom)
+            val displayPx =
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) activity.windowManager.maximumWindowMetrics.bounds.height()
+                else activity.resources.displayMetrics.heightPixels
+            mapOf(
+                "navigationBars" to bottom(WindowInsetsCompat.Type.navigationBars()),
+                "navigationBarsIgnoringVisibility" to
+                    dp(insets.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.navigationBars()).bottom),
+                "tappableElement" to bottom(WindowInsetsCompat.Type.tappableElement()),
+                "mandatorySystemGestures" to bottom(WindowInsetsCompat.Type.mandatorySystemGestures()),
+                "systemBars" to bottom(WindowInsetsCompat.Type.systemBars()),
+                // 0 three buttons, 1 two buttons, 2 gestures; -1 where the phone doesn't say.
+                "navigationMode" to Settings.Secure.getInt(activity.contentResolver, "navigation_mode", -1).toDouble(),
+                "windowHeight" to dp(decor.height),
+                "displayHeight" to dp(displayPx),
+                "density" to density,
+                "fontScale" to activity.resources.configuration.fontScale.toDouble(),
+            )
+        }
 
         Function("getStatus") {
             TrackingController.init(context)
@@ -41,7 +85,16 @@ class WaybiTrackingModule : Module() {
                 },
                 "keptPoints" to kept.toDouble(),
                 "waitingPoints" to waiting.toDouble(),
-                "counters" to TrackingController.counters.snapshot().mapValues { it.value.toDouble() },
+                "counters" to TrackingController.liveCounters().mapValues { it.value.toDouble() },
+                "countersSinceMs" to TrackingController.counters.sinceMs?.toDouble(),
+                "battery" to TrackingController.battery()?.toMap(),
+                "serviceRunning" to TrackingController.isServiceRunning(),
+                "powerSave" to TrackingController.powerSave(),
+                "locationAccess" to when {
+                    TrackingController.hasLocationPermission(context, needBackground = true) -> "always"
+                    TrackingController.hasLocationPermission(context, needBackground = false) -> "while-using"
+                    else -> "off"
+                },
             )
         }
 
@@ -50,7 +103,40 @@ class WaybiTrackingModule : Module() {
             TrackingController.recentPoints(limit.coerceIn(1, 500))
         }
 
+        // Live from the app's own rule (src/live/liveState.ts): OFF, ON or SLOWED until `untilMs`, renewed while it holds.
+        AsyncFunction("setLive") { mode: String, untilMs: Double, pausedReason: String? ->
+            TrackingController.init(context)
+            val live = LiveMode.entries.firstOrNull { it.name == mode } ?: return@AsyncFunction
+            if (!untilMs.isFinite()) return@AsyncFunction
+            LiveUploader.setPausedReason(context, if (live == LiveMode.SLOWED) pausedReason else null)
+            // Turning Live off removes the record in TrackingController.commit, after any point already queued.
+            TrackingController.send(Event.Live(TrackingController.now(), live, untilMs.toLong()))
+        }
+
+        Function("getPointsBetween") { fromMs: Double, toMs: Double, limit: Int ->
+            TrackingController.init(context)
+            TrackingController.pointsBetween(fromMs.toLong(), toMs.toLong(), limit.coerceIn(1, 20_000))
+        }
+
+        // The test screen's battery log, newest first.
+        Function("getBatteryLog") { sinceMs: Double, limit: Int ->
+            TrackingController.init(context)
+            TrackingController.batteryLog(sinceMs.toLong(), limit.coerceIn(1, 5_000))
+        }
+
+        // A trip's start or end on the test screen: logs the battery and answers the reading.
+        AsyncFunction("markBattery") { reason: String ->
+            TrackingController.init(context)
+            TrackingController.markBattery(reason.take(32))
+        }
+
         // For the test screen's demand runs until viewers send real demand windows (#1603).
+        // Waybi came to the front (src/tracking/useResumeOnOpen.ts): the service may be gone with the process kept.
+        AsyncFunction("resume") {
+            TrackingController.counters.add("resumes.open")
+            TrackingController.resumeIfTracking(context, opened = true)
+        }
+
         AsyncFunction("setDemand") { untilMs: Double ->
             TrackingController.init(context)
             TrackingController.send(Event.Demand(TrackingController.now(), untilMs.toLong()))
@@ -60,6 +146,11 @@ class WaybiTrackingModule : Module() {
         Function("configureUploads") { emulatorHost: String?, emulatorPort: Int?, debugAppCheck: Boolean ->
             TrackingController.init(context)
             TrackingController.saveFirebaseSettings(emulatorHost, emulatorPort, debugAppCheck)
+        }
+
+        Function("holdUploads") { held: Boolean, uid: String?, picksJson: String? ->
+            TrackingController.init(context)
+            TrackingController.holdUploads(held, uid, picksJson)
         }
 
         AsyncFunction("clearData") {

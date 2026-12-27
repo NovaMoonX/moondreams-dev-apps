@@ -6,11 +6,16 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.Manifest
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
+import android.os.PowerManager
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.location.Location
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.util.Log
@@ -24,10 +29,7 @@ import com.google.android.gms.location.LocationRequest
 import com.google.android.gms.location.LocationResult
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
-import dev.moondreams.waybi.tracking.Event
-import dev.moondreams.waybi.tracking.Point
 import dev.moondreams.waybi.tracking.Profile
-import dev.moondreams.waybi.tracking.Source
 
 /**
  * Keeps tracking alive with the app closed. It asks the fused location provider for what the
@@ -39,39 +41,69 @@ class TrackingService : Service() {
     private var active: Pair<Profile, Long>? = null
     private var passiveOn = false
     private var activityOn = false
-    /** The time of the last fix from the app's own request: a passive copy of it is not a free extra. */
-    @Volatile private var lastActiveFixMs = 0L
+    private val main = Handler(Looper.getMainLooper())
+    /** When each recent fix was measured (elapsed realtime, ms). Locked: stopUpdates clears it from the tracking thread. */
+    private val recentFixes = ArrayDeque<Long>()
 
     private val activeCallback = object : LocationCallback() {
         override fun onLocationResult(result: LocationResult) = result.locations.forEach {
-            lastActiveFixMs = it.time
-            deliver(it, passive = false)
+            if (isNewFix(it, withinMs = 0)) TrackingController.sample(it, passive = false) else TrackingController.counters.add("samples.repeated")
         }
     }
     private val passiveCallback = object : LocationCallback() {
-        override fun onLocationResult(result: LocationResult) = result.locations.forEach {
-            // The passive request also hears the app's own fixes; only other apps' fixes count as extra.
-            if (kotlin.math.abs(it.time - lastActiveFixMs) < 1_000) {
-                TrackingController.counters.add("samples.passiveOwn")
-            } else {
-                deliver(it, passive = true)
-            }
+        // The passive request also hears the app's own fixes, sometimes before the app's own request does: waiting a
+        // moment lets the own copy arrive first, so a copy is never taken for a free extra and the own one turned away.
+        override fun onLocationResult(result: LocationResult) = result.locations.forEach { l ->
+            main.postDelayed({
+                when {
+                    !isNewFix(l, withinMs = 1_000) -> TrackingController.counters.add("samples.passiveOwn")
+                    // A newer fix already went in while this one waited: the core would only turn it away as out of order.
+                    isOlderThanNewest(l) -> TrackingController.counters.add("samples.passiveLate")
+                    else -> TrackingController.sample(l, passive = true)
+                }
+            }, PASSIVE_DELAY_MS)
         }
+    }
+
+    private fun isNewFix(l: Location, withinMs: Long): Boolean {
+        val at = l.elapsedRealtimeNanos / 1_000_000
+        synchronized(recentFixes) {
+            if (recentFixes.any { kotlin.math.abs(it - at) <= withinMs }) return false
+            recentFixes.addLast(at)
+            if (recentFixes.size > RECENT_FIXES) recentFixes.removeFirst()
+        }
+        return true
+    }
+
+    private fun isOlderThanNewest(l: Location): Boolean = synchronized(recentFixes) {
+        val at = l.elapsedRealtimeNanos / 1_000_000
+        recentFixes.any { it > at }
     }
 
     override fun onCreate() {
         super.onCreate()
         TrackingController.init(this)
         fused = LocationServices.getFusedLocationProviderClient(this)
+        // Sent only to receivers registered while the app runs, so the service listens while it is up.
+        ContextCompat.registerReceiver(this, powerSave, IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED), ContextCompat.RECEIVER_NOT_EXPORTED)
+    }
+
+    private val powerSave = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            TrackingController.powerSaveChanged(TrackingController.powerSave())
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         try {
             ServiceCompat.startForeground(this, NOTIFICATION_ID, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
         } catch (e: Exception) {
-            // Android refuses a location service without location permission, or one started from the background.
+            // Android refuses a location service without location permission, or one started from the background
+            // (a restart after the system ended the app is one). The why is counted for the test screen.
             Log.w(TAG, "could not start in the foreground", e)
             TrackingController.counters.add("errors.foregroundStart")
+            TrackingController.counters.add("foregroundStart.refused.${e.javaClass.simpleName}")
+            if (intent == null) TrackingController.counters.add("foregroundStart.refused.afterSystemRestart")
             TrackingController.startFailed()
             stopSelf()
             return START_NOT_STICKY
@@ -88,6 +120,8 @@ class TrackingService : Service() {
 
     override fun onDestroy() {
         TrackingController.counters.flush()
+        runCatching { unregisterReceiver(powerSave) }
+        main.removeCallbacksAndMessages(null)
         stopUpdates()
         TrackingController.detach(this)
         super.onDestroy()
@@ -113,6 +147,9 @@ class TrackingService : Service() {
         }
         val request = LocationRequest.Builder(priority, intervalMs)
             .setMinUpdateIntervalMillis(intervalMs / 2)
+            // By default a fix as old as the interval may be handed over (5 minutes at low power), which the core then
+            // turns away as too old; a minute keeps the first fix after a change usable.
+            .setMaxUpdateAgeMillis(minOf(intervalMs, MAX_FIX_AGE_MS))
             .setWaitForAccurateLocation(false)
             .build()
         try {
@@ -172,25 +209,26 @@ class TrackingService : Service() {
         active = null
         passiveOn = false
         activityOn = false
+        synchronized(recentFixes) { recentFixes.clear() }
     }
 
-    private fun deliver(location: Location, passive: Boolean) {
-        TrackingController.counters.add(if (passive) "samples.passive" else "samples.requested")
-        val source = when {
-            passive -> Source.PASSIVE
-            location.provider == "gps" -> Source.GPS
-            location.provider == "network" -> Source.NETWORK
-            else -> Source.FUSED
+    /**
+     * Back in the foreground if Android took that away while the service kept running (Dec 24, Nova's Mac: with power
+     * saving and background limits, the service stayed alive without its notification, and nothing ever asked again,
+     * so it only got background spots, even with Waybi open). Called when Waybi opens or a check runs; Android allows
+     * it while Waybi is on screen. Runs on the main thread.
+     */
+    fun ensureForeground() {
+        main.post {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && foregroundServiceType != 0) return@post
+            try {
+                ServiceCompat.startForeground(this, NOTIFICATION_ID, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
+                TrackingController.counters.add("service.foregroundAgain")
+            } catch (e: Exception) {
+                Log.w(TAG, "could not go back to the foreground", e)
+                TrackingController.counters.add("foregroundAgain.refused.${e.javaClass.simpleName}")
+            }
         }
-        val point = Point(
-            atMs = location.time,
-            lat = location.latitude,
-            lon = location.longitude,
-            accuracyM = if (location.hasAccuracy()) location.accuracy.toDouble() else 9_999.0,
-            speedMps = if (location.hasSpeed()) location.speed.toDouble() else null,
-            source = source,
-        )
-        TrackingController.send(Event.Sample(TrackingController.now(), point))
     }
 
     private fun notification(): Notification {
@@ -217,5 +255,8 @@ class TrackingService : Service() {
         const val NOTIFICATION_ID = 4120
         const val ACTIVITY_INTERVAL_MS = 60_000L
         const val PASSIVE_MIN_MS = 30_000L
+        const val PASSIVE_DELAY_MS = 1_500L
+        const val RECENT_FIXES = 32
+        const val MAX_FIX_AGE_MS = 60_000L
     }
 }

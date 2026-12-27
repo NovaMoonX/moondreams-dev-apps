@@ -180,12 +180,14 @@ import {
 import { normalizeExtractedRecipe } from '../../src/apps/pinch/utils/normalizeRecipe.ts';
 import {
   EMPTY_CARE_TEXT,
+  fillCareGaps,
   formatCareDays,
   getCareProblem,
   getCareSummary,
   getCareText,
   getLeftoversLine,
   getRecipeCare,
+  isCareComplete,
   parseCareText,
   toCare,
 } from '../../src/apps/pinch/utils/recipeCare.ts';
@@ -239,6 +241,7 @@ import type {
   ShoppingItem,
   ShoppingView,
   Unit,
+  RecipeCare,
 } from '../../src/apps/pinch/types.ts';
 import {
   getIngredientUses,
@@ -2546,6 +2549,24 @@ assert.deepEqual(
 
 const withCare = (care: unknown) => ({ ...baseRecipe, care }) as RecipeContent;
 const fullCare = { fridgeDays: 3, freezerDays: 90, reheat: 'Oven.', tip: 'A.' };
+const noFreezeCare = { ...fullCare, freezerDays: null, doesNotFreeze: true };
+assert.deepEqual(
+  [
+    getRecipeChanges(withCare(fullCare), withCare(noFreezeCare), names),
+    getRecipeChanges(withCare(noFreezeCare), withCare(fullCare), names),
+    getRecipeChanges(
+      withCare(noFreezeCare),
+      withCare({ ...fullCare, freezerDays: null }),
+      names,
+    ),
+  ],
+  [
+    ["Keeping it: doesn't freeze well"],
+    ['Keeping it: freezer time set to 3 months'],
+    ["Keeping it: no longer marked as doesn't freeze well"],
+  ],
+  "marking and unmarking doesn't freeze well are each recorded",
+);
 assert.deepEqual(
   getRecipeChanges(
     withCare(fullCare),
@@ -3023,12 +3044,24 @@ assert.equal(
 );
 assert.deepEqual(
   toCare({ fridgeDays: 3, freezerDays: 0, reheat: ' Oven. ', tip: 7 }),
-  { fridgeDays: 3, freezerDays: null, reheat: 'Oven.', tip: null },
+  {
+    fridgeDays: 3,
+    freezerDays: null,
+    doesNotFreeze: false,
+    reheat: 'Oven.',
+    tip: null,
+  },
   'a usable part is kept and trimmed; zero days and a non-string tip are dropped',
 );
 assert.deepEqual(
   toCare({ fridgeDays: 365 }),
-  { fridgeDays: 365, freezerDays: null, reheat: null, tip: null },
+  {
+    fridgeDays: 365,
+    freezerDays: null,
+    doesNotFreeze: false,
+    reheat: null,
+    tip: null,
+  },
   'a year is the longest and a partial record gains its missing keys as null',
 );
 assert.equal(toCare({ fridgeDays: 366 }), null, 'more than a year is not kept');
@@ -3056,14 +3089,102 @@ assert.equal(
 );
 assert.deepEqual(
   getRecipeCare({
-    care: { fridgeDays: 3, freezerDays: null, reheat: null, tip: null },
+    care: {
+      fridgeDays: 3,
+      freezerDays: null,
+      reheat: null,
+      tip: null,
+    } as RecipeCare,
   }),
-  { fridgeDays: 3, freezerDays: null, reheat: null, tip: null },
-  'a recipe with care reads as it was written',
+  {
+    fridgeDays: 3,
+    freezerDays: null,
+    doesNotFreeze: false,
+    reheat: null,
+    tip: null,
+  },
+  'care saved without the doesNotFreeze key reads it as false',
+);
+assert.deepEqual(
+  toCare({ freezerDays: 60, doesNotFreeze: true }),
+  {
+    fridgeDays: null,
+    freezerDays: null,
+    doesNotFreeze: true,
+    reheat: null,
+    tip: null,
+  },
+  "a dish that doesn't freeze well keeps no freezer days",
+);
+assert.equal(
+  toCare({ doesNotFreeze: false }),
+  null,
+  'nothing but a false flag is null',
+);
+assert.deepEqual(
+  [
+    isCareComplete(null),
+    isCareComplete(toCare({ fridgeDays: 3, reheat: 'Oven.' })),
+    isCareComplete(toCare({ freezerDays: 60, reheat: 'Oven.' })),
+    isCareComplete(toCare({ fridgeDays: 3, freezerDays: 60 })),
+    isCareComplete(toCare({ fridgeDays: 3, freezerDays: 60, reheat: 'Oven.' })),
+    isCareComplete(
+      toCare({ fridgeDays: 3, doesNotFreeze: true, reheat: 'Oven.' }),
+    ),
+  ],
+  [false, false, false, false, true, true],
+  'care is complete with a fridge time, a freezer answer and reheating',
+);
+const filler = toCare({
+  fridgeDays: 4,
+  freezerDays: 90,
+  reheat: 'Stove.',
+  tip: 'Apart.',
+});
+assert.deepEqual(
+  [
+    fillCareGaps(toCare({ fridgeDays: 2 }), filler),
+    fillCareGaps(toCare({ doesNotFreeze: true }), filler),
+    fillCareGaps(null, filler),
+    fillCareGaps(filler, null),
+  ],
+  [
+    toCare({
+      fridgeDays: 2,
+      freezerDays: 90,
+      reheat: 'Stove.',
+      tip: 'Apart.',
+    }),
+    toCare({
+      fridgeDays: 4,
+      doesNotFreeze: true,
+      reheat: 'Stove.',
+      tip: 'Apart.',
+    }),
+    filler,
+    filler,
+  ],
+  "filling adds only what is missing, and a doesn't freeze answer stays",
+);
+assert.deepEqual(
+  [
+    getLeftoversLine(toCare({ fridgeDays: 3, doesNotFreeze: true })),
+    getLeftoversLine(toCare({ doesNotFreeze: true })),
+  ],
+  [
+    "Leftovers keep 3 days in the fridge, and don't freeze well",
+    "Leftovers don't freeze well",
+  ],
+  "the Finish line says leftovers don't freeze",
 );
 
 const careSummaryOf = (parts: Parameters<typeof toCare>[0]) =>
   getCareSummary(getCareText(toCare(parts)));
+assert.equal(
+  careSummaryOf({ fridgeDays: 3, doesNotFreeze: true }),
+  "Fridge 3 days, doesn't freeze well",
+  "the summary says a dish doesn't freeze",
+);
 assert.equal(getCareSummary(EMPTY_CARE_TEXT), '', 'no care has no summary');
 assert.equal(
   careSummaryOf({ fridgeDays: 3, freezerDays: 90 }),
@@ -3134,7 +3255,13 @@ assert.deepEqual(
 );
 assert.deepEqual(
   getCareText(toCare({ fridgeDays: 3, reheat: 'Oven.' })),
-  { fridge: '3', freezer: '', reheat: 'Oven.', tip: '' },
+  {
+    fridge: '3',
+    freezer: '',
+    doesNotFreeze: false,
+    reheat: 'Oven.',
+    tip: '',
+  },
   'care opens the editor as text',
 );
 assert.equal(
@@ -3143,8 +3270,19 @@ assert.equal(
   'an empty editor is no care',
 );
 assert.deepEqual(
-  parseCareText({ fridge: ' 3 ', freezer: '90', reheat: ' Oven. ', tip: '' }),
-  { fridgeDays: 3, freezerDays: 90, reheat: 'Oven.', tip: null },
+  parseCareText({
+    ...EMPTY_CARE_TEXT,
+    fridge: ' 3 ',
+    freezer: '90',
+    reheat: ' Oven. ',
+  }),
+  {
+    fridgeDays: 3,
+    freezerDays: 90,
+    doesNotFreeze: false,
+    reheat: 'Oven.',
+    tip: null,
+  },
   'typed care is trimmed and blanks are null',
 );
 assert.equal(
@@ -3197,8 +3335,33 @@ assert.deepEqual(
     reheat: ' Warm it in the oven. ',
     tip: null,
   }).care,
-  { fridgeDays: 4, freezerDays: 90, reheat: 'Warm it in the oven.', tip: null },
+  {
+    fridgeDays: 4,
+    freezerDays: 90,
+    doesNotFreeze: false,
+    reheat: 'Warm it in the oven.',
+    tip: null,
+  },
   'a reading keeps what it found, rounded to whole days',
+);
+assert.deepEqual(
+  [
+    normalizeExtractedRecipe({ fridgeDays: 3, isCareEstimate: true }),
+    normalizeExtractedRecipe({ isCareEstimate: true }),
+    normalizeExtractedRecipe({ fridgeDays: 3 }),
+    normalizeExtractedRecipe({ doesNotFreeze: true, freezerDays: 30 }),
+  ].map((read) => [
+    read.isCareEstimate,
+    read.care?.doesNotFreeze ?? null,
+    read.care?.freezerDays ?? null,
+  ]),
+  [
+    [true, false, null],
+    [false, null, null],
+    [false, false, null],
+    [false, true, null],
+  ],
+  "a reading says when its keeping details are an estimate, and when a dish doesn't freeze",
 );
 assert.deepEqual(
   [
@@ -3283,6 +3446,7 @@ const reading: ExtractedRecipe = {
   title: 'Chicken adobo',
   servings: 4,
   isServingsEstimate: false,
+  isCareEstimate: false,
   categories: [],
   prepMinutes: 10,
   cookMinutes: 40,
@@ -3405,6 +3569,7 @@ assert.deepEqual(
 const careOf = (fridgeDays: number | null, freezerDays: number | null) => ({
   fridgeDays,
   freezerDays,
+  doesNotFreeze: false,
   reheat: null,
   tip: null,
 });
@@ -3454,6 +3619,17 @@ assert.match(
   getEatByHint('FREEZER', getEatByDefault('FREEZER', careOf(3, 90))),
   /^Your call\. Taken from the freezer time in your recipe\.$/,
   'the hint says whose call it is and never claims the food is safe',
+);
+assert.equal(
+  getEatByHint(
+    'FREEZER',
+    getEatByDefault('FREEZER', {
+      ...careOf(3, null),
+      doesNotFreeze: true,
+    }),
+  ),
+  "Your call. Your recipe says it doesn't freeze well, so this starts at just 1 month.",
+  "the freezer hint says the recipe doesn't freeze well",
 );
 assert.match(
   getEatByHint('THAW', getEatByDefault('THAW', null)),
@@ -4428,14 +4604,12 @@ assert.ok(
 
 assert.deepEqual(
   [
-    isBulkMeal({ servings: 4, care: null, hasStock: false }),
-    isBulkMeal({ servings: 5, care: null, hasStock: false }),
-    isBulkMeal({ servings: 2, care: careOf(3, 90), hasStock: false }),
-    isBulkMeal({ servings: 2, care: careOf(3, null), hasStock: false }),
-    isBulkMeal({ servings: 2, care: null, hasStock: true }),
+    isBulkMeal({ servings: 4, hasStock: false }),
+    isBulkMeal({ servings: 5, hasStock: false }),
+    isBulkMeal({ servings: 2, hasStock: true }),
   ],
-  [false, true, true, false, true],
-  'a bulk meal is five or more servings, a recipe that says it freezes, or one already put away; fridge time alone is not a signal',
+  [false, true, true],
+  'a bulk meal is five or more servings or one already put away; keeping times are estimated for every recipe, so they are no signal',
 );
 assert.deepEqual(
   [6, 4, 0, 1, -1.5, 498, 5.5].map(getPutAwayServings),
@@ -9101,6 +9275,7 @@ assert.equal(
       title: 'Shakshuka',
       servings: 3,
       isServingsEstimate: false,
+      isCareEstimate: false,
       categories: [],
       prepMinutes: null,
       cookMinutes: null,
@@ -10675,6 +10850,7 @@ assert.equal(
       title: 'Adobo',
       servings: 4,
       isServingsEstimate: false,
+      isCareEstimate: false,
       categories: [],
       prepMinutes: null,
       cookMinutes: null,
@@ -10917,7 +11093,9 @@ assert.equal(
       calendarStats: false,
       defaultTab: 'recipes',
       voice: {
+        cloudListenSeenAt: null,
         hasAgreed: null,
+        isDeviceListening: null,
         isReadingAloud: null,
         isReadingNotes: null,
         isWaiting: null,
@@ -11098,7 +11276,9 @@ assert.equal(
   assert.deepEqual(
     stgWithDefaults(olderDocument)?.voice,
     {
+      cloudListenSeenAt: null,
       hasAgreed: null,
+      isDeviceListening: null,
       isReadingAloud: null,
       isReadingNotes: null,
       isWaiting: null,
@@ -11113,7 +11293,9 @@ assert.equal(
     ],
     [
       {
+        cloudListenSeenAt: null,
         hasAgreed: null,
+        isDeviceListening: null,
         isReadingAloud: null,
         isReadingNotes: null,
         isWaiting: true,
@@ -11145,7 +11327,7 @@ assert.equal(
       null,
       null,
       null,
-      'We couldn’t turn reminders on. Check your connection and try again.',
+      'We couldn’t turn notifications on. Check your connection and try again.',
     ],
     'a closed question and a refused one say nothing here; a failed setup is worded with a retry hint',
   );

@@ -38,7 +38,10 @@ export default function SignInPhone() {
         busy={busy}
         onSend={async (phone) => {
           setBusy(true);
-          const started = await startPhoneSignIn(phone);
+          const started = await startPhoneSignIn(phone, (late) => {
+            // Android read the text by itself: signed in, or the reason why not.
+            if (!late.ok && !late.cancelled) showError(late.message, late.error);
+          });
           setBusy(false);
           if ('confirm' in started) {
             confirmRef.current = started.confirm;
@@ -46,7 +49,8 @@ export default function SignInPhone() {
           }
           if (!started.ok && !started.cancelled)
             showError(started.message, started.error);
-          return false;
+          // Android checked the number by itself and signed in: the layout swaps this screen for the app.
+          return started.ok;
         }}
         onConfirm={async (code) => {
           if (!confirmRef.current) return;

@@ -70,6 +70,7 @@ function CatAnniversaryBanners({ householdId }: CatAnniversaryBannersProps) {
                     src={cat.photoURL ?? undefined}
                     initials={cat.photoURL ? undefined : getInitials(cat.name)}
                     size='sm'
+                    className='shrink-0'
                   />
                   <span className='text-sm font-medium text-amber-950 dark:text-amber-100'>
                     {cat.name} — {getBirthdayCopy(entry.daysUntil)}
@@ -100,6 +101,7 @@ function CatAnniversaryBanners({ householdId }: CatAnniversaryBannersProps) {
                     src={cat.photoURL ?? undefined}
                     initials={cat.photoURL ? undefined : getInitials(cat.name)}
                     size='sm'
+                    className='shrink-0'
                   />
                   <span className='text-sm font-medium text-sky-950 dark:text-sky-100'>
                     {cat.name} — {getAnniversaryCopy(entry.daysSince, entry.yearsSinceAdoption)}

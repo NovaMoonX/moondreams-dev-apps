@@ -54,7 +54,6 @@ function LinkToBankRow({
         hasChevron
         icon={<Landmark />}
         label={LINK_WORDS.rowLabel}
-        subtitle={LINK_WORDS.rowHelp}
         onClick={onOpen}
       />
     );

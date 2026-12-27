@@ -7,6 +7,7 @@ import SectionHeader from '@/components/SectionHeader';
 import SettingsGroup from '@/components/SettingsGroup';
 import { useAppSelector } from '@/store';
 import { hasBrandLogos } from '@/utils/brandLogoUtils';
+import { CookTurnLogSetting } from '@apps/pinch/components/cooking/CookTurnLog';
 import KeepingSection from '@apps/pinch/components/settings/KeepingSection';
 import NumbersRow from '@apps/pinch/components/settings/NumbersRow';
 import PhotosSection from '@apps/pinch/components/settings/PhotosSection';
@@ -66,6 +67,7 @@ function SettingsScreen({ uid }: SettingsScreenProps) {
           <SharedLinksSection />
         </div>
       </div>
+      <CookTurnLogSetting uid={uid} />
       <GatesClosedNote appId='pinch' />
       <p className='text-muted-foreground px-1 pt-1 text-xs text-pretty'>
         <span className='font-medium'>About the numbers:</span> nutrition values

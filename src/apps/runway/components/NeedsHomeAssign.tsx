@@ -12,7 +12,6 @@ import { useValuesHidden } from '@/hooks/useValuesHidden';
 import ItemRow from '@apps/runway/components/ItemRow';
 import { useAuth } from '@/hooks/useAuth';
 import { store, useAppSelector } from '@/store';
-import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { formatCents } from '@/utils/moneyUtils';
 import {
@@ -214,10 +213,7 @@ function NeedsHomeAssign({
     if (block?.kind === 'full')
       return PURCHASE_COST_WORDS.newCostFull(nameOf(itemId));
     if (block?.kind === 'later')
-      return PURCHASE_COST_WORDS.newCostLater(
-        nameOf(itemId),
-        formatDateOrdinalUTC(block.on),
-      );
+      return PURCHASE_COST_WORDS.newCostLater(nameOf(itemId));
     return null;
   };
 
@@ -390,9 +386,6 @@ function NeedsHomeAssign({
     (purchase.billRef ?? null) === null &&
     (purchase.costRef ?? null) === null;
   if (envelopes.length === 0) return null;
-  const chooseSub = canOfferHorizon
-    ? NEEDS_HOME_WORDS.chooseEnvelopeHorizonSub
-    : NEEDS_HOME_WORDS.chooseEnvelopeSub;
   const otherEnvelopeLabel = canOfferHorizon
     ? NEEDS_HOME_WORDS.otherEnvelopeHorizon
     : NEEDS_HOME_WORDS.otherEnvelope;
@@ -431,9 +424,8 @@ function NeedsHomeAssign({
               </span>
             }
             name={otherLabel}
-            detail={chooseSub}
             isPrivate={false}
-            ariaLabel={`${otherLabel}, ${chooseSub}`}
+            ariaLabel={otherLabel}
             onOpen={() => setIsPicking(true)}
           />
         )}

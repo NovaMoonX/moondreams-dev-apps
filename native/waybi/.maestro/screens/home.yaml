@@ -1,0 +1,9 @@
+# Home with the made-up data loaded: checks lib/start.yaml and the seed work, and shows what a signed-in Home looks like.
+appId: dev.moondreams.waybi
+---
+- runFlow: lib/start.yaml
+# Home before the map and circles are in; the map after (#1653).
+- extendedWaitUntil:
+    visible: Your account|Your circles|Map
+    timeout: 20000
+- takeScreenshot: 01-home

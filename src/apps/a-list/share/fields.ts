@@ -11,6 +11,8 @@ import type {
   CalendarShare,
   AddedCalendar,
   ShareFeed,
+  OpeningAlerts,
+  OpeningNoticeRecord,
   PurchasePlan,
   AListCancelCandidate,
   AListEmailEvent,
@@ -28,6 +30,7 @@ const MEMBERSHIP_PROFILE_FIELDS = {
   favoriteTheatreId: 'never',
   ticketPriceKind: 'never',
   showReleasesOnCalendar: 'never',
+  openingAlerts: 'never',
   setupCompletedAt: 'never',
   createdAt: 'never',
   lastEditedAt: 'shared',
@@ -199,6 +202,24 @@ const EMAIL_PROGRESS_FIELDS = {
   updatedAt: 'never',
 } satisfies Record<keyof AListEmailProgress, ShareDecision>;
 
+const OPENING_ALERTS_FIELDS = {
+  isOn: 'never',
+  timeZone: 'never',
+} satisfies Record<keyof OpeningAlerts, ShareDecision>;
+
+const OPENING_NOTICE_FIELDS = {
+  week: 'never',
+  zone: 'never',
+  decidedAt: 'never',
+  outcome: 'never',
+  title: 'never',
+  body: 'never',
+  link: 'never',
+  movies: 'never',
+  otherCount: 'never',
+  failedLookups: 'never',
+} satisfies Record<keyof OpeningNoticeRecord, ShareDecision>;
+
 /** What a-list lets Helm read, per stored field; an added, removed or renamed field fails the typecheck until it is decided here. */
 export const SHARE_FIELDS = {
   MembershipProfile: MEMBERSHIP_PROFILE_FIELDS,
@@ -216,6 +237,8 @@ export const SHARE_FIELDS = {
   AListEmailEvent: EMAIL_EVENT_FIELDS,
   AListCancelCandidate: CANCEL_CANDIDATE_FIELDS,
   AListEmailProgress: EMAIL_PROGRESS_FIELDS,
+  OpeningAlerts: OPENING_ALERTS_FIELDS,
+  OpeningNoticeRecord: OPENING_NOTICE_FIELDS,
 };
 
 /** Exported types that are not stored, so have no fields to decide. */

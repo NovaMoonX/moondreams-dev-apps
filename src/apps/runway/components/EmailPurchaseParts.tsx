@@ -400,7 +400,7 @@ export function EmailPurchaseRows({
           label={EMAIL_WORDS.keepWaiting}
           subtitle={
             waitUntil === null
-              ? EMAIL_WORDS.keepWaitingSub
+              ? undefined
               : EMAIL_WORDS.keepWaitingSetSub(formatDateOrdinalUTC(waitUntil))
           }
           onClick={() => setIsPickingWait(true)}

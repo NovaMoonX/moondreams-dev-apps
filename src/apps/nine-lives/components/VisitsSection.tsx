@@ -56,15 +56,18 @@ function VisitsSection({ householdId }: VisitsSectionProps) {
   const catOptions = useMemo(() => cats.map((cat) => ({ label: cat.name, value: cat.id })), [cats]);
   const [handledFocusRequestedAt, setHandledFocusRequestedAt] = useState<number | undefined>(undefined);
 
+  const openComplete = (visit: Visit) => {
+    setSelectedVisit(visit);
+    setModalOpenCount((count) => count + 1);
+    setModalMode('complete');
+  };
+
   if (focusRequest?.kind === 'visit-complete' && focusRequest.requestedAt !== handledFocusRequestedAt) {
     setHandledFocusRequestedAt(focusRequest.requestedAt);
 
     const target = visits.find((visit) => visit.id === focusRequest.visitId);
 
-    if (target) {
-      setSelectedVisit(target);
-      setModalMode('complete');
-    }
+    if (target) openComplete(target);
   }
 
   const closeModal = () => {
@@ -258,11 +261,7 @@ function VisitsSection({ householdId }: VisitsSectionProps) {
           setModalOpenCount((count) => count + 1);
           setModalMode('edit');
         }}
-        onComplete={(visit) => {
-          setSelectedVisit(visit);
-          setModalOpenCount((count) => count + 1);
-          setModalMode('complete');
-        }}
+        onComplete={openComplete}
         onReopen={(visit) => {
           void dispatch(reopenVisit({ householdId, visitId: visit.id }));
         }}

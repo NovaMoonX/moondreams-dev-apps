@@ -403,12 +403,7 @@ function LinkBankScreen({
             ) : (
               <>
                 <div className='border-border bg-card space-y-3 rounded-2xl border p-4'>
-                  <p>{LINK_WORDS.intro}</p>
-                  <ul className='text-muted-foreground list-disc space-y-1.5 pl-5 text-sm'>
-                    {LINK_WORDS.points.map((point) => (
-                      <li key={point}>{point}</li>
-                    ))}
-                  </ul>
+                  <p>{LINK_WORDS.trust}</p>
                 </div>
                 {twin ? (
                   <div role='status'>
@@ -489,9 +484,6 @@ function LinkBankScreen({
               <h2 className='text-2xl font-semibold'>
                 {LINK_WORDS.matchTitle}
               </h2>
-              <p className='text-muted-foreground text-sm'>
-                {LINK_WORDS.matchHelp(session.institutionName)}
-              </p>
             </div>
             <LinkMatchView
               rows={session.accounts}

@@ -537,6 +537,7 @@ const run = async () => {
         state: 'candidate',
         offReason: null,
         nextEligibleOn: null,
+        confirmedAt: null,
         evidenceSince: 0,
         evidence: evidence(6),
         ...extra,
@@ -565,6 +566,44 @@ const run = async () => {
       ),
       'skip',
       'no fresh evidence, no comeback',
+    );
+    const confirmed = (nextEligibleOn: number) =>
+      stored({
+        state: 'suggested',
+        confirmedAt: ms(TODAY) - 30 * DAY,
+        nextEligibleOn,
+      });
+    assert.equal(
+      move(confirmed(ms(TODAY) + DAY), finding(9), () => finding(9) as never),
+      'skip',
+      'a confirmed pattern waits out its date',
+    );
+    assert.equal(
+      move(confirmed(ms(TODAY) - DAY), finding(9), () => null as never),
+      'skip',
+      'a confirmed pattern needs fresh evidence',
+    );
+    const asked: number[] = [];
+    assert.equal(
+      readPatternMove({
+        current: confirmed(ms(TODAY) - DAY),
+        finding: finding(9),
+        recheck: (since) => {
+          asked.push(since);
+          return {
+            signature: 'sig',
+            evidence: { ...evidence(9), dayKeys: [back(8), back(1)] },
+          } as never;
+        },
+        today: ms(TODAY),
+      }).kind,
+      'comeBack',
+      'a confirmed pattern is asked again after its date',
+    );
+    assert.deepEqual(
+      asked,
+      [ms(TODAY) - 30 * DAY],
+      'only evidence after the answer counts',
     );
   });
 

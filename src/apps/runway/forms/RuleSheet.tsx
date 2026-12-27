@@ -453,7 +453,7 @@ function RuleSheet({
           {
             name: 'card' as const,
             label: RULE_WORDS.thisCard(getCardLabel(facts.cardId) ?? ''),
-            sub: RULE_WORDS.thisCardSub,
+            sub: null,
             cover: covering.card,
           },
         ]

@@ -119,8 +119,8 @@ function BillNoticeCard({ billId, billName, payment }: BillNoticeCardProps) {
     return (
       <p className='text-muted-foreground text-sm'>
         {problem.noticeKind === 'paymentFailed'
-          ? NOTICE_WORDS.billNoteFailed(dueOn)
-          : NOTICE_WORDS.billNoteCancelled(dueOn)}
+          ? NOTICE_WORDS.billFailedTitle(dueOn)
+          : NOTICE_WORDS.billCancelledTitle(dueOn)}
       </p>
     );
   }

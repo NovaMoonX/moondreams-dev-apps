@@ -37,6 +37,8 @@ export const DEFAULT_PINCH_SETTINGS: PinchSettings = {
     isReadingAloud: null,
     isReadingNotes: null,
     isWaiting: null,
+    isDeviceListening: null,
+    cloudListenSeenAt: null,
     look: DEFAULT_PEPPER_LOOK,
   },
   units: AS_WRITTEN_UNITS,

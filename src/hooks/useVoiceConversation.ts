@@ -50,7 +50,11 @@ import {
   createBrowserStt,
   type BrowserSttAdoption,
 } from '@/lib/speech/voice/browserStt';
-import { CLOUD_LISTEN_STAGES } from '@/lib/speech/voice/cloudListenStages';
+import {
+  CLOUD_LISTEN_FALLBACK_KEY,
+  CLOUD_LISTEN_STAGES,
+  toCloudListenReason,
+} from '@/lib/speech/voice/cloudListenStages';
 import { createDeepgramStt } from '@/lib/speech/voice/deepgramStream';
 import {
   CLOUD_VOICE_FALLBACK_KEY,
@@ -190,7 +194,6 @@ const FIRST_LINE_FIRST_BYTE_MS = 6000;
 // Two cloud lines in a row that fall back latch the device voice; one slow line never does.
 const CLOUD_FAILURES_MAX = 2;
 const LATCH_FALLBACK_KEY = 'speech:device-voice-latch';
-const CLOUD_LISTEN_FALLBACK_KEY = 'speech:cloud-listening';
 /** How long the short window after an answer listens. */
 export const FOLLOW_UP_MS = 8000;
 const LIVE_IDLE_MS = 2 * 60 * 1000;
@@ -216,36 +219,6 @@ const WARM_SLACK_MS = 5000;
 const READY_CEILING_MS = 20_000;
 const TAP_CONFIG = { lockMs: 0 };
 const BLOCKED: SttErrorCode[] = ['denied', 'service', 'no-microphone'];
-
-const toCloudListenReason = (
-  heldReason: CloudHeldReason | null,
-  stage: string,
-) => {
-  if (heldReason !== null)
-    return "today's cloud listening allowance is used up";
-  if (stage === CLOUD_LISTEN_STAGES.tokenRequest) {
-    return "the cloud listener couldn't get its token: the request failed";
-  }
-  if (stage === CLOUD_LISTEN_STAGES.tokenRefused) {
-    return "the cloud listener couldn't get its token: the server said it was unavailable";
-  }
-  if (stage === CLOUD_LISTEN_STAGES.tokenTimeout) {
-    return "the cloud listener couldn't get its token in time";
-  }
-  if (
-    stage === CLOUD_LISTEN_STAGES.microphoneOpen ||
-    stage === CLOUD_LISTEN_STAGES.microphoneCapture
-  ) {
-    return "the cloud listener couldn't use the microphone";
-  }
-  if (
-    stage === CLOUD_LISTEN_STAGES.socketDropped ||
-    stage === CLOUD_LISTEN_STAGES.socketDropError
-  ) {
-    return "the cloud listener's connection dropped mid-listen";
-  }
-  return `the cloud listener couldn't connect (${stage})`;
-};
 
 const escapeRegExp = (text: string) =>
   text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');

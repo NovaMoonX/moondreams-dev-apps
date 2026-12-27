@@ -137,7 +137,6 @@ function SaleTab({
             label='Collected'
             value={formatCentsShort(summary.SOLD.collectedCents)}
             detail={formatOfAsked(summary.SOLD.askedCents)}
-            isLabelWrapped
             hasChevron
             onOpen={{
               label: 'Collected: open the sold things',
@@ -148,7 +147,6 @@ function SaleTab({
             label='Pending'
             value={summary.PENDING.count}
             detail={formatStatusTotal('PENDING', summary)}
-            isLabelWrapped
             hasChevron
             onOpen={{
               label: 'Pending: open the pending things',
@@ -160,7 +158,6 @@ function SaleTab({
             label={isFinished ? "Didn't sell" : 'Left'}
             value={summary.AVAILABLE.count}
             detail={formatStatusTotal('AVAILABLE', summary)}
-            isLabelWrapped
             hasChevron
             onOpen={{
               label: `${isFinished ? "Didn't sell" : 'Left'}: open the available things`,

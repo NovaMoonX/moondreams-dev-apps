@@ -212,9 +212,6 @@ function EmailEventSheet({ event, onClose }: EmailEventSheetProps) {
   const canMakeBill =
     bankNotice != null && match === null && canAddNoticeAsBill(bankNotice);
   const noticeLine = describeNoticeLine(bankNotice ?? null, match);
-  const whyNothing = bankNotice
-    ? NOTICE_WORDS.whyNothing(bankNotice.kind)
-    : null;
 
   const answerNotice = () => {
     if (isAnswering) return;
@@ -286,9 +283,6 @@ function EmailEventSheet({ event, onClose }: EmailEventSheetProps) {
           </p>
           {noticeLine !== null && (
             <p className='text-muted-foreground pl-6 text-sm'>{noticeLine}</p>
-          )}
-          {whyNothing !== null && (
-            <p className='text-muted-foreground pl-6 text-sm'>{whyNothing}</p>
           )}
           {isProblemNotice && billNotice?.isPaid === false && (
             <p className='text-muted-foreground pl-6 text-sm'>

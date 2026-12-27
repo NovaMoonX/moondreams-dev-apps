@@ -162,13 +162,7 @@ function PairingRowSheet({
             : PAIRING_BILL_WORDS.nothingAhead(picked.text)}
         </p>
       );
-    if (bps === null && row.amount.trim() !== '') return null;
-    if (bps === null)
-      return (
-        <p className='text-muted-foreground text-sm'>
-          {PAIRING_BILL_WORDS.typeShare}
-        </p>
-      );
+    if (bps === null) return null;
     const shareWord =
       row.share === 'other'
         ? `${bps / 100}%`

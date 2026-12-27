@@ -5,6 +5,7 @@ import type { SealedPayload } from '../../functions/src/appKeys/seal.ts';
 import { createAnthropicProvider } from '../../functions/src/ai/providers/anthropic.ts';
 import {
   getUsageCost,
+  readApiUsage,
   type ModelUsage,
 } from '../../functions/src/ai/models.ts';
 import {
@@ -2282,8 +2283,51 @@ test('prices count cache reads and writes', () => {
       outputTokens: 1_000_000,
       cacheReadTokens: 1_000_000,
       cacheWriteTokens: 1_000_000,
+      cacheWrite1hTokens: 0,
     }),
-    Math.ceil((2 + 10 + 0.2 + 2.5) * 10_000),
+    Math.ceil((2 + 10 + 0.1 + 2.5) * 10_000),
+  );
+});
+
+test('a one-hour cache write costs more than a five-minute one, batched or not', () => {
+  const usage = {
+    inputTokens: 0,
+    outputTokens: 0,
+    cacheReadTokens: 0,
+    cacheWriteTokens: 3_000_000,
+    cacheWrite1hTokens: 1_000_000,
+  };
+  assert.equal(
+    getUsageCost('research', usage),
+    Math.ceil((2 * 2.5 + 4) * 10_000),
+  );
+  assert.equal(
+    getUsageCost('reflect', usage, { isBatch: true }),
+    Math.ceil((2 * 0.125 + 0.2) * 0.5 * 10_000),
+  );
+});
+
+test('the API usage block splits one-hour cache writes out', () => {
+  assert.deepEqual(
+    readApiUsage({
+      input_tokens: 5,
+      output_tokens: 6,
+      cache_read_input_tokens: 7,
+      cache_creation_input_tokens: 8,
+      cache_creation: { ephemeral_1h_input_tokens: 3 },
+    }),
+    {
+      inputTokens: 5,
+      outputTokens: 6,
+      cacheReadTokens: 7,
+      cacheWriteTokens: 8,
+      cacheWrite1hTokens: 3,
+    },
+  );
+  assert.equal(
+    readApiUsage({ input_tokens: 1, output_tokens: 1, cache_creation: null })
+      .cacheWrite1hTokens,
+    0,
   );
 });
 
