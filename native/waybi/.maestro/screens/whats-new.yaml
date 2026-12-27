@@ -1,6 +1,6 @@
 # What's new (Nova, Dec 25): the small card on the map just above the list, closed with ×, back again, and the page See
 # opens, with its row on Your account. A fresh install has nothing new to see, so the dev screen brings the card back,
-# as on a phone that just updated. 01: the card. 02: the page. 03: its end, the first version. 04: the map without the card.
+# as on a phone that just updated. 01: the card. 01b: someone's page, without it. 02: the page. 03: its end, the first version. 04: the map without the card.
 appId: dev.moondreams.waybi
 ---
 - runFlow: lib/start.yaml
@@ -19,6 +19,22 @@ appId: dev.moondreams.waybi
 - assertVisible: New in Waybi
 - assertVisible: Center on me
 - takeScreenshot: 01-card
+# Someone's page takes the whole sheet, so the card steps aside, and is back with the list.
+- tapOn:
+    id: person-row-seed-mom
+- extendedWaitUntil:
+    visible:
+      id: person-page
+    timeout: 10000
+- assertNotVisible:
+    id: news-card
+- waitForAnimationToEnd
+- takeScreenshot: 01b-person-page
+- back
+- extendedWaitUntil:
+    visible:
+      id: news-card
+    timeout: 5000
 - tapOn:
     id: news-card-close
 - extendedWaitUntil:

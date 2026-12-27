@@ -8,5 +8,7 @@ boils "Next version" down into that version's entry in src/constants/whatsNew.ts
 
 Next version (0.1.6):
 - After an update, a small card on the map names what's new. Tap "See" for the whole list. It's always under "What's new" on "Your account".
+- Tap someone to open their page: how fresh their spot is, how close they are, and directions to them.
+- When someone's break has no end time, their circle sees "Taking a break", without a wrong date.
 
 Shipped over the air:
