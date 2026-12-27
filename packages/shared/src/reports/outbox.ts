@@ -1,0 +1,69 @@
+// Reports waiting on the phone, for a report made with no signal or one the server couldn't take yet. Pure: the app
+// keeps the list and the pictures and does the sending. A report leaves the list only when the server has it, the
+// server says it will never take it, or the person removes it.
+
+export type WaitingReport<T> = {
+  /** Made once on the phone and sent with every try, so a report that arrived but wasn't answered isn't kept twice. */
+  key: string;
+  madeAtMs: number;
+  tries: number;
+  lastTryMs: number | null;
+  report: T;
+};
+
+/** The most that wait at once: each can hold a picture. */
+export const MAX_WAITING = 10;
+
+const FIRST_WAIT_MS = 30_000;
+const LONGEST_WAIT_MS = 60 * 60_000;
+/** Tries with a signal before it stops trying by itself (about two days); the person is told and can try again. */
+export const MAX_TRIES = 50;
+
+/** Adds a report, or answers null when the list is full: the person is told, and nothing older is dropped for it. */
+export function addWaiting<T>(
+  all: readonly WaitingReport<T>[],
+  report: { key: string; madeAtMs: number; report: T },
+): WaitingReport<T>[] | null {
+  if (all.some((waiting) => waiting.key === report.key)) return [...all];
+  if (all.length >= MAX_WAITING) return null;
+  return [...all, { ...report, tries: 0, lastTryMs: null }];
+}
+
+const waitAfter = (tries: number) => Math.min(FIRST_WAIT_MS * 2 ** Math.max(0, tries - 1), LONGEST_WAIT_MS);
+
+/** Whether a report has used up its tries: it stays on the phone, and the person is asked what to do with it. */
+export const isStuck = <T>(waiting: WaitingReport<T>) => waiting.tries >= MAX_TRIES;
+
+/**
+ * The oldest report due a try now, or null. Ask only while there is a signal, so time without one uses up no tries.
+ * `backOnlineAtMs` is when the signal last came back: a report not tried since then goes at once, whatever its wait.
+ */
+export function nextToSend<T>(
+  all: readonly WaitingReport<T>[],
+  nowMs: number,
+  backOnlineAtMs: number | null = null,
+): WaitingReport<T> | null {
+  const isDue = ({ tries, lastTryMs }: WaitingReport<T>) =>
+    lastTryMs === null ||
+    (backOnlineAtMs !== null && lastTryMs < backOnlineAtMs) ||
+    nowMs < lastTryMs ||
+    nowMs - lastTryMs >= waitAfter(tries);
+  return [...all].sort((a, b) => a.madeAtMs - b.madeAtMs).find((waiting) => !isStuck(waiting) && isDue(waiting)) ?? null;
+}
+
+/** The list after a try: gone once `sent` or `refused` for good, kept and counted on `later`. */
+export function afterTry<T>(
+  all: readonly WaitingReport<T>[],
+  key: string,
+  outcome: 'sent' | 'refused' | 'later',
+  nowMs: number,
+): WaitingReport<T>[] {
+  if (outcome !== 'later') return all.filter((waiting) => waiting.key !== key);
+  return all.map((waiting) =>
+    waiting.key === key ? { ...waiting, tries: waiting.tries + 1, lastTryMs: nowMs } : waiting,
+  );
+}
+
+/** Starts a stuck report's tries over, when the person asks for it. */
+export const tryAgain = <T>(all: readonly WaitingReport<T>[], key: string): WaitingReport<T>[] =>
+  all.map((waiting) => (waiting.key === key ? { ...waiting, tries: 0, lastTryMs: null } : waiting));
