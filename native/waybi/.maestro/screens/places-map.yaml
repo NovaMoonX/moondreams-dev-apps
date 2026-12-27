@@ -16,3 +16,9 @@ appId: dev.moondreams.waybi
 - waitForAnimationToEnd:
     timeout: 5000
 - takeScreenshot: 01-map
+# Far out the places are too small to draw, so open Kai: the map comes in close on Brooklyn, where the places are, and
+# the picture shows each place's icon by its kind.
+- tapOn: Kai
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: 02-places-close
