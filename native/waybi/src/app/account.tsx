@@ -208,7 +208,7 @@ export default function Account() {
         </Text>
         <YourPhotoRow />
         <Text className='text-muted-foreground font-sans text-sm'>
-          Your circles see it on your pin. Without one, your pin shows your initial.
+          Your circles see it everywhere you show up. Without one, they see your initial.
         </Text>
       </View>
 

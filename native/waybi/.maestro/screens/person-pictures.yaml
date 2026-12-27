@@ -37,7 +37,12 @@ appId: dev.moondreams.waybi
 - waitForAnimationToEnd:
     timeout: 3000
 - takeScreenshot: 02-circle-people
+# Each screen is waited for by its own words first: `person-photo` is on the screen before it too, and three pictures
+# caught one sliding over the other (Dec 27).
 - openLink: waybi://onboarding/ready?cid=seed-circle-family&name=Family&joined=1
+- extendedWaitUntil:
+    visible: You're in Family
+    timeout: 20000
 - extendedWaitUntil:
     visible:
       id: person-photo
@@ -50,10 +55,17 @@ appId: dev.moondreams.waybi
     visible: YOUR PHOTO
     timeout: 20000
 - assertVisible: Change photo
+- waitForAnimationToEnd:
+    timeout: 3000
 - takeScreenshot: 04-your-account
 - openLink: waybi://onboarding/photo
+- extendedWaitUntil:
+    visible: Add your photo
+    timeout: 20000
 - extendedWaitUntil:
     visible:
       id: person-photo
     timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 3000
 - takeScreenshot: 05-photo-step
