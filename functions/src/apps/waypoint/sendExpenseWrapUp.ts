@@ -15,6 +15,8 @@ if (getApps().length === 0) {
 const DAY_MS = 86_400_000;
 const STATE_PATH = 'apps/waypoint/pushState';
 const EXPENSE_LIMIT = 50;
+/** Sent at 9 PM about that day's expenses, so it ends with the day. */
+const WRAP_UP_USEFUL_FOR_MS = 3 * 60 * 60 * 1000;
 
 /** Takes the trip's day inside a transaction, so overlapping runs send one: the stamp is written before the push, which makes a failed send a skipped day rather than a doubled one. */
 const claimDay = (firestore: Firestore, tripId: string, date: string) =>
@@ -52,7 +54,7 @@ async function wrapUpTrip(firestore: Firestore, tripId: string, trip: DocumentDa
   await sendBudgetedPush(firestore, getMessaging(), {
     appId: 'waypoint',
     uids: adminUids,
-    content: { ...content, url: toAppUrl(getTripLink(tripId, 'expenses')) ?? APP_ORIGIN },
+    content: { ...content, url: toAppUrl(getTripLink(tripId, 'expenses')) ?? APP_ORIGIN, usefulForMs: WRAP_UP_USEFUL_FOR_MS },
     zone: typeof trip.timezone === 'string' ? trip.timezone : null,
     now,
   });
