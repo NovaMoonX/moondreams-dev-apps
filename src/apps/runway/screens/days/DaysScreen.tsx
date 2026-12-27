@@ -38,7 +38,7 @@ import { HoldsThroughLine } from '@apps/runway/components/CoverageHeadline';
 import IncomeDayCard from '@apps/runway/components/IncomeDayCard';
 import { getMonthStart } from '@apps/runway/engine/closings';
 import { useBillFillFacts } from '@apps/runway/hooks/useBillFillFacts';
-import { getPayShortCents } from '@apps/runway/utils/paydaySteps';
+import { getPayShortCents, getShownNote } from '@apps/runway/utils/paydaySteps';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import { selectRecentFrom } from '@apps/runway/store/selectors/historySelectors';
 import {
@@ -185,7 +185,10 @@ function DaysScreen() {
     if (oneTimeIds.has(day.payLineId)) return DAYS_WORDS.oneTime;
     if (changedKeys.has(day.dayKey)) return DAYS_WORDS.changed;
     // A usual pay says nothing; empty also keeps the weekday from standing in before the lookahead is read.
-    return lookahead && day.dayKey === nextKey && !isAnyLate
+    const isNextWhole = nextDraft?.draft.lines.every(
+      (line) => getShownNote(line, today, false) !== 'short',
+    );
+    return lookahead && day.dayKey === nextKey && !isAnyLate && isNextWhole
       ? DAYS_WORDS.nextAllSet
       : '';
   };
