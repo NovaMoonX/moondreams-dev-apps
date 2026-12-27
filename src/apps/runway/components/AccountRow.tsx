@@ -2,7 +2,6 @@ import { useAuth } from '@/hooks/useAuth';
 import { useNow } from '@/hooks/useNow';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { useAppSelector } from '@/store';
-import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { formatCents } from '@/utils/moneyUtils';
 import BankBadge from '@apps/runway/components/BankBadge';
 import ItemRow from '@apps/runway/components/ItemRow';
@@ -10,7 +9,7 @@ import { ACCOUNT_WORDS, LINK_WORDS } from '@apps/runway/constants';
 import type { OpenAccount } from '@apps/runway/types';
 import { describeAccountLine } from '@apps/runway/utils/accountText';
 import { useBankSharing } from '@apps/runway/hooks/useBankSharing';
-import { describeBankFacts } from '@apps/runway/utils/bankFreshness';
+import { getAccountFreshness } from '@apps/runway/utils/bankFreshness';
 import { useIsBalanceAccepted } from '@apps/runway/utils/balanceAccepted';
 
 interface AccountRowProps {
@@ -46,15 +45,12 @@ function AccountRow({
         ) ?? null),
   );
   const { isNotShared } = useBankSharing(account.id, account.linkId);
-  const bankFacts =
-    bank === null ? null : describeBankFacts(bank, now, isNotShared);
-  const freshness =
-    bankFacts?.text ||
-    (account.balanceOn === null || isNotShared
-      ? null
-      : (bank === null ? ACCOUNT_WORDS.balanceOn : ACCOUNT_WORDS.bankBalanceOn)(
-          formatDateOrdinalUTC(account.balanceOn),
-        ));
+  const { text: freshness, isFresh } = getAccountFreshness(
+    account,
+    bank,
+    isNotShared,
+    now,
+  );
   const bankLine = [
     isMain ? ACCOUNT_WORDS.mainChip : null,
     describeAccountLine(account),
@@ -75,7 +71,7 @@ function AccountRow({
       detailNote={isNotShared ? LINK_WORDS.notSharedShort : null}
       isDetailWarning={isShort}
       isDetailInked={isShort}
-      isDetailFresh={!isShort && (bankFacts?.isFresh ?? false)}
+      isDetailFresh={!isShort && isFresh}
       figure={
         account.balanceCents === null
           ? ACCOUNT_WORDS.noBalance

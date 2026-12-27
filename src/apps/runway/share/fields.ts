@@ -3,6 +3,7 @@ import type {
   PlanSealedFields,
   Hourly,
   MoneyRoute,
+  RecapSnapshot,
   RefillMark,
   HoldsPromptChoice,
   PlanNotify,
@@ -134,6 +135,10 @@ const PLAN_SEALED_FIELDS_FIELDS = {
   setup: 'notUseful',
   closedCards: 'notUseful',
   seenHomeSections: 'notUseful',
+  askSeenAt: 'notUseful',
+  recapOffAt: 'notUseful',
+  recapSeenOn: 'notUseful',
+  recapSnapshots: 'notUseful',
   paydaySteps: 'notUseful',
 } satisfies Record<keyof PlanSealedFields, ShareDecision>;
 
@@ -142,6 +147,16 @@ const PAYDAY_PROGRESS_FIELDS = {
   step: 'notUseful',
   updatedAt: 'notUseful',
 } satisfies Record<keyof PaydayProgress, ShareDecision>;
+
+const RECAP_SNAPSHOT_FIELDS = {
+  on: 'notUseful',
+  takenAt: 'notUseful',
+  freeCents: 'notUseful',
+  allCents: 'notUseful',
+  balances: 'notUseful',
+  overIds: 'notUseful',
+  paidKeys: 'notUseful',
+} satisfies Record<keyof RecapSnapshot, ShareDecision>;
 
 const CLOSED_CARD_FIELDS = {
   id: 'notUseful',
@@ -1138,6 +1153,7 @@ export const SHARE_FIELDS = {
   RefillMark: REFILL_MARK_FIELDS,
   ClosedCard: CLOSED_CARD_FIELDS,
   PaydayProgress: PAYDAY_PROGRESS_FIELDS,
+  RecapSnapshot: RECAP_SNAPSHOT_FIELDS,
   HoldsPromptChoice: HOLDS_PROMPT_CHOICE_FIELDS,
   PlanNotify: PLAN_NOTIFY_FIELDS,
   HomeSectionSetting: HOME_SECTION_SETTING_FIELDS,

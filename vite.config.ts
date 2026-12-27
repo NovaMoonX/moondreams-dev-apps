@@ -84,14 +84,30 @@ export default defineConfig({
         // Firebase Hosting serves its auth handler under /__/; the SPA fallback would swallow the sign-in popup.
         navigateFallbackDenylist: [/^\/__\//],
         globPatterns: ['**/*.{js,css,html,ico,png,svg}'],
-        // Fetched only when someone turns on the natural voice or offline listening.
-        globIgnores: ['**/piperWorker-*.js', '**/speech/asr/**'],
+        // Fetched only when someone turns on the natural voice, offline listening or the on-device model.
+        globIgnores: [
+          '**/piperWorker-*.js',
+          '**/textWorker-*.js',
+          '**/speech/asr/**',
+        ],
         importScripts: [
           'share-target-sw.js',
           'firebase-messaging-sw-config.js',
           'firebase-messaging-sw-additions.js',
         ],
         runtimeCaching: [
+          {
+            // The on-device model's engine, kept once it is used so it starts with no connection.
+            urlPattern: ({ url }) =>
+              /^\/assets\/(textWorker|ort-wasm-simd-threaded\.asyncify)-/.test(
+                url.pathname,
+              ),
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'on-device-text-runtime',
+              expiration: { maxEntries: 4, purgeOnQuotaError: true },
+            },
+          },
           {
             // Re-uploads overwrite the same path and keep the same download URL, so
             // cache-first would pin a stale file; revalidate in the background instead.

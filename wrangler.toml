@@ -1,3 +1,7 @@
 name = "mdd-apps-pwa-og-injector"
 main = "cloudflare-worker"
 compatibility_date = "2026-08-22"
+# Model downloads (/models/v1/). Off until the bucket exists (npm run models:publish turns it on): a binding to a missing bucket fails the deploy.
+# [[r2_buckets]]
+# binding = "MODELS"
+# bucket_name = "moondreams-models"

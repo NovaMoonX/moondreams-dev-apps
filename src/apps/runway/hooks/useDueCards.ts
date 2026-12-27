@@ -7,6 +7,7 @@ import {
 } from '@apps/runway/engine/moveTick';
 import { useCanLinkBank } from '@apps/runway/hooks/useCanLinkBank';
 import { selectBalances } from '@apps/runway/store/selectors/billCoverSelectors';
+import { selectBankOwedByCard } from '@apps/runway/store/selectors/cardBankSelectors';
 import {
   selectCardNextStep,
   type CardNextStep,
@@ -73,8 +74,10 @@ export function useDueCards(today: number) {
       )
       .join(),
   ).split(',');
+  const bankOwed = useAppSelector(selectBankOwedByCard);
   const listedDueCards = dueCards.map((due, index) => ({
     cardId: due.card.id,
+    isBankHeld: bankOwed[due.card.id] !== undefined,
     name: getCardName(due.card, allCards),
     dueOn: due.dueOn,
     inDays: due.inDays,

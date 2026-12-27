@@ -10,6 +10,7 @@ One short page for each Runway process that has several paths or conditions, wri
 
 - [change-preview.md](change-preview.md): what you see before saving a change, and what gives. Answers "what will this cost me elsewhere?".
 - [home-cards.md](home-cards.md): the row of cards at the top of Home, their order and what clears each. Answers "why is this card here?".
+- [morning-recap.md](morning-recap.md): when the morning recap opens, what it lists and what keeps it away. Answers "why didn't I get one?".
 
 These two describe the redesign, which is coming and not built yet. Each names its issue and uses sample figures.
 

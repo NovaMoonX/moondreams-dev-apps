@@ -1,0 +1,19 @@
+On-device text: what it is made of, and what could and could not be checked.
+
+The code here is the repo's own. It loads the packages below only in a worker, when a person has downloaded a model and
+something asks it for text; none of them is part of the main bundle.
+
+Packages (npm; exact versions in package-lock.json)
+- @huggingface/transformers 4.3.2: Apache-2.0, Hugging Face. Licence field read from the package.
+- onnxruntime-web 1.31.0-dev.20260914-8d85527a0 (the version Transformers.js pins): MIT, Microsoft. Licence field read
+  from the package. Its wasm file is served from this site.
+- @huggingface/jinja: MIT, and @huggingface/tokenizers: Apache-2.0, both Hugging Face, as each package declares.
+
+Models (not in the repo, not yet published; downloaded to the person's browser on opt-in)
+- LFM2.5-350M and LFM2.5-1.2B-Instruct, Liquid AI, under the LFM Open License v1.0
+  (https://www.liquid.ai/lfm-license). Reported to allow redistribution with the licence and attribution, and free
+  commercial use only below USD 10M annual revenue. Neither the licence nor the model cards could be read from the
+  sandbox: read both before publishing. The settings row names the model and links the licence.
+
+Nothing the person types is sent anywhere. The only requests are the one-time download of the model and the engine,
+from this site.

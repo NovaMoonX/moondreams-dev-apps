@@ -13,9 +13,7 @@ import {
   HOLDS_PROMPT_WORDS,
   HOW_OFTEN_WORDS,
   ITEM_SHEET_R2_WORDS,
-  PACE_WORDS,
   PLAN_SELECT_WORDS,
-  PRIORITY_DIAL_WORDS,
   PRIORITY_LABELS,
   SHORT_WORDS,
 } from '@apps/runway/constants';
@@ -24,6 +22,7 @@ import type { GoalSealed, Priority } from '@apps/runway/types';
 import { getExtras, withExtras } from '@apps/runway/engine/parts';
 import { useItemEmoji } from '@apps/runway/hooks/useItemEmoji';
 import { describeFundingShort } from '@apps/runway/utils/fundingText';
+import { describeGoalPaceLine } from '@apps/runway/utils/goalPaceText';
 import KeptInMark from '@apps/runway/components/KeptInMark';
 import ShortNote from '@apps/runway/components/ShortNote';
 import type { ShortRow } from '@apps/runway/utils/shortItems';
@@ -61,24 +60,6 @@ interface GoalRowProps {
   /** By priority's row: one line (short, or what is saved) and what it gets a month. */
   isGlance?: boolean;
 }
-
-/** The pace in a few words: "Reaches Oct 29th", "$40 short by Nov 25th". */
-const describePaceShort = (goal: GoalSealed, pace: Pace, isHidden: boolean) => {
-  if (pace.isComplete) return PACE_WORDS.completed;
-  if (!isSavingFor(goal)) return HOW_OFTEN_WORDS.notBeingAdded;
-  if (goal.funding.amount.kind === 'rest') return 'Takes what is left';
-  const reaches = pace.reachedOn
-    ? `reaches ${formatDateOrdinalUTC(pace.reachedOn.on)}`
-    : PACE_WORDS.notReached;
-  // Hidden, every dated goal reads by its target day, so a behind one reads as any other.
-  if (isHidden && pace.targetDate !== null)
-    return `By ${formatDateOrdinalUTC(pace.targetDate)}`;
-  if (pace.targetDate !== null && pace.state === 'behind') {
-    const short = pace.remainingCents - pace.plannedByDateCents;
-    return `${formatCentsShort(short)} short by ${formatDateOrdinalUTC(pace.targetDate)}`;
-  }
-  return reaches.charAt(0).toUpperCase() + reaches.slice(1);
-};
 
 /** A goal in the plan: its name, what it has saved and its target; it opens the goal's sheet. */
 function GoalRow({
@@ -120,15 +101,7 @@ function GoalRow({
     pace.targetDate !== null &&
     pace.state === 'behind';
   const paceWords =
-    startsLine ??
-    `${describePaceShort(goal, pace, isHidden)}${
-      paceDial === null ||
-      paceDial === 'want' ||
-      !pace.reachedOn ||
-      (isHidden && pace.targetDate !== null)
-        ? ''
-        : ` ${PRIORITY_DIAL_WORDS.paceSuffix[paceDial]}`
-    }`;
+    startsLine ?? describeGoalPaceLine(goal, pace, paceDial, isHidden);
   const paceLine =
     startsLine === null && detailLead !== null
       ? `${detailLead} · ${paceWords}`

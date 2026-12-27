@@ -257,6 +257,8 @@ export async function addPurchase(
   uid: string,
   encryption: RunwayEncryption,
   input: AddPurchaseInput,
+  /** Runs once the new purchase shows, before the server has taken it. */
+  onHeld?: (purchaseId: string) => void,
 ): Promise<AddedPurchase> {
   if (input.amountCents === 0) throw new Error('Enter an amount.');
   if (input.lines.length === 0 || input.lines.length > MAX_PURCHASE_LINES) {
@@ -308,49 +310,53 @@ export async function addPurchase(
   const markSealed =
     markPayload === null ? null : await sealJson(markPayload, encryption);
 
-  const written = await runHeldTransaction(uid, async (transaction) => {
-    const plan = await checkDayAndEnvelopes(
-      transaction,
-      uid,
-      input.date,
-      input.lines,
-      new Set(),
-      null,
-    );
+  const written = await runHeldTransaction(
+    uid,
+    async (transaction) => {
+      const plan = await checkDayAndEnvelopes(
+        transaction,
+        uid,
+        input.date,
+        input.lines,
+        new Set(),
+        null,
+      );
 
-    const now = Date.now();
-    const paid = await setCostMark(
-      transaction,
-      uid,
-      encryption,
-      cost,
-      markPayload,
-      markSealed,
-    );
-    markLedgerWrite(transaction, uid, plan, [
-      input.date,
-      ...(cost === null ? [] : [cost.ref.dueOn]),
-    ]);
-    setNewExpense(transaction, uid, input, expenseSealed, now);
-    transaction.set(purchaseRef(uid, id), {
-      id,
-      date: input.date,
-      source: 'manual',
-      status: null,
-      needsHome: false,
-      accountId: null,
-      dedupeKey: null,
-      expenseId: input.expenseId,
-      emailEventId: null,
-      emailWaiting: null,
-      emailWaitUntil: null,
-      wasPending: null,
-      createdAt: now,
-      updatedAt: now,
-      sealed,
-    } satisfies PurchaseDoc);
-    return { paid, now };
-  });
+      const now = Date.now();
+      const paid = await setCostMark(
+        transaction,
+        uid,
+        encryption,
+        cost,
+        markPayload,
+        markSealed,
+      );
+      markLedgerWrite(transaction, uid, plan, [
+        input.date,
+        ...(cost === null ? [] : [cost.ref.dueOn]),
+      ]);
+      setNewExpense(transaction, uid, input, expenseSealed, now);
+      transaction.set(purchaseRef(uid, id), {
+        id,
+        date: input.date,
+        source: 'manual',
+        status: null,
+        needsHome: false,
+        accountId: null,
+        dedupeKey: null,
+        expenseId: input.expenseId,
+        emailEventId: null,
+        emailWaiting: null,
+        emailWaitUntil: null,
+        wasPending: null,
+        createdAt: now,
+        updatedAt: now,
+        sealed,
+      } satisfies PurchaseDoc);
+      return { paid, now };
+    },
+    () => onHeld?.(id),
+  );
   return {
     paid: written.paid,
     purchase: {

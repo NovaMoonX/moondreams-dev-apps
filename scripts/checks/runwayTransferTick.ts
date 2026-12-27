@@ -43,6 +43,10 @@ import {
   toTickRef,
   type PayTransfer,
 } from '../../src/apps/runway/engine/payTransfers.ts';
+import {
+  getHandTicks,
+  getRestoredTicks,
+} from '../../src/apps/runway/utils/handTicks.ts';
 import type {
   OpenAccount,
   OpenCard,
@@ -318,6 +322,24 @@ const isDone = (
   }).has('move:c');
 assert.equal(isDone(lists(), 499), false);
 assert.equal(isDone(lists(), 500), true, 'done once covered, nothing stored');
+const takeBack = (before: ReturnType<typeof lists>) =>
+  getRestoredTicks(getHandTicks(before, ['move:c'], true), ['move:c'], before);
+assert.equal(isDone(takeBack(lists()), 0), false, 'Done undone');
+assert.equal(
+  isDone(takeBack(lists()), 500),
+  true,
+  'after Done and Undo the transfer still ticks the line',
+);
+assert.equal(
+  isDone(getHandTicks(lists(), ['move:c'], false), 500),
+  false,
+  'a hand untick would have kept it from ticking itself',
+);
+assert.equal(
+  isDone(takeBack(lists([], [], ['move:c'])), 500),
+  false,
+  'a line unticked by hand before the tap stays so',
+);
 assert.equal(isDone(lists(['move:c']), 0), true, 'an older tick by hand');
 assert.equal(
   isDone(lists(['move:c']), 250, true),

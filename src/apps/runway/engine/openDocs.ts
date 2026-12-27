@@ -438,6 +438,10 @@ export function openPlan(
     setup: null,
     closedCards: null,
     seenHomeSections: null,
+    askSeenAt: null,
+    recapOffAt: null,
+    recapSeenOn: null,
+    recapSnapshots: null,
     paydaySteps: null,
   };
   const result: OpenPlan = {
@@ -474,6 +478,10 @@ export function openPlan(
     setup: fields.setup ?? null,
     closedCards: fields.closedCards ?? null,
     seenHomeSections: fields.seenHomeSections ?? null,
+    askSeenAt: fields.askSeenAt ?? null,
+    recapOffAt: fields.recapOffAt ?? null,
+    recapSeenOn: fields.recapSeenOn ?? null,
+    recapSnapshots: fields.recapSnapshots ?? null,
     paydaySteps: fields.paydaySteps ?? null,
   };
   return result;

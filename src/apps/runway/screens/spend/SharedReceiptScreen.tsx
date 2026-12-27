@@ -856,6 +856,7 @@ function SharedReceiptScreen({
           key={index}
           isOpen
           presetReceipt={getPreset()}
+          hasSavedView={false}
           onCancel={() => setIsAddingNew(false)}
           onClose={(savedId) => nextPicture(savedId ?? null)}
         />

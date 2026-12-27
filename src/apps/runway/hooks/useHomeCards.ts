@@ -103,6 +103,7 @@ import {
 } from '@apps/runway/store/selectors/runwaySelectors';
 import type { GoalSealed } from '@apps/runway/types';
 import {
+  countNeedsHome,
   buildHomeCards,
   withClosedCards,
   withoutClosedCards,
@@ -269,6 +270,13 @@ export function useHomeCards() {
       dayKey: homeMoves.dayKey,
       on: paidDay.on,
       count: homeMoves.moves.length,
+      // A move with no account named on either end asks where it goes first.
+      lineId:
+        homeMoves.moves.length === 1 &&
+        first.fromAccountId !== null &&
+        first.toAccountId !== null
+          ? first.lineId
+          : null,
       cents: homeMoves.moves.reduce((sum, move) => sum + move.cents, 0),
       names: first.parts.map((part) => part.name),
       toName:
@@ -457,11 +465,7 @@ export function useHomeCards() {
     ),
     emailConfirm: getEmailConfirm(),
     overdueEmails: overdueEmails.length,
-    toPlace:
-      needsHome.moves.length +
-      needsHome.moneyIn.length +
-      needsHome.maybeTwice.length +
-      needsHome.charges.length,
+    toPlace: countNeedsHome(needsHome),
     placeable: needsHome.maybeTwice.length + needsHome.charges.length,
     purchasesSince: purchases.filter(
       (purchase) =>
@@ -487,6 +491,7 @@ export function useHomeCards() {
     isBankBackedNew:
       isBankReady && plan?.bankBackedSeenAt === null && backing.isBacked,
     isSettingsMovedNew: hasIncome && (answers?.committedAt ?? null) === null,
+    isAskNew: hasIncome && plan !== null && plan.askSeenAt === null,
     skippedPicks,
     roomGapCents,
     roomSavedAt,
