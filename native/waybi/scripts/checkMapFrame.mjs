@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 
 import { pinKey } from '../src/map/pinKey.ts';
-import { cameraFrame, cardFitsOnMap, FRAME_START, framePadding, nextFrameStep, SINGLE_SPOT_ZOOM } from '../src/map/frame.ts';
+import { cameraFrame, FRAME_START, framePadding, middleSheetHeight, nextFrameStep, SINGLE_SPOT_ZOOM } from '../src/map/frame.ts';
 
 const AREA = 800;
 const SHEET_MIDDLE = AREA * 0.52;
@@ -27,18 +27,22 @@ function framedAt(moments) {
 }
 
 const cases = [
-  ["with What's new up, pins are framed clear of the card and the row above it", () => {
-    // OnePlus 12 at larger text, and the folded Fold 8: the map's height, the top controls and the card there.
-    for (const [area, top, card] of [[637, 64, 72], [621, 64, 66]]) {
-      const bottomCovered = area * 0.52 + RIDE + card + 6;
-      assert.ok(cardFitsOnMap({ areaHeight: area, topCovered: top, bottomCovered }), `no room for the card on ${area}`);
-      const frame = framePadding({ areaHeight: area, topCovered: top, bottomCovered, withCard: true });
-      const lowestPin = area - frame.bottom + 18;
-      assert.ok(lowestPin <= area - bottomCovered , `a pin reaches ${lowestPin}, the row starts at ${area - bottomCovered}`);
+  ["with What's new up the list gives up the room, so the map frames people exactly as without it", () => {
+    // A small iPhone, the folded Fold 8, the OnePlus 12 at larger text, a regular phone and the unfolded Fold 8.
+    const shares = [0.22, 0.52, 0.9];
+    for (const area of [581, 621, 637, 786, 900]) {
+      for (const room of [72, 90]) {
+        const covered = (cardRoom) => middleSheetHeight(area, shares, cardRoom) + RIDE + cardRoom;
+        const frame = (cardRoom) => framePadding({ areaHeight: area, topCovered: TOP, bottomCovered: covered(cardRoom) });
+        assert.ok(Math.abs(frame(room).bottom - frame(0).bottom) < 0.01, `${area}: ${frame(room).bottom} against ${frame(0).bottom}`);
+        assert.ok(area - frame(room).top - frame(room).bottom >= 95.9, `${area}: too little map for two pins`);
+      }
     }
   }],
-  ['a screen too short for the card on the map keeps it in the list', () =>
-    assert.equal(cardFitsOnMap({ areaHeight: 480, topCovered: 84, bottomCovered: 480 * 0.52 + RIDE + 72 }), false)],
+  ['however tall the card, the middle of the list stays above folded', () => {
+    assert.ok(middleSheetHeight(400, [0.22, 0.52, 0.9], 200) > 400 * 0.22);
+    assert.equal(middleSheetHeight(400, [0.22, 0.52, 0.9], 0), 400 * 0.52);
+  }],
   ['the box holds every spot, own spot included, not only the first', () => {
     const frame = cameraFrame([sam, chris, morgan], padding);
     assert.equal(frame.kind, 'fit');

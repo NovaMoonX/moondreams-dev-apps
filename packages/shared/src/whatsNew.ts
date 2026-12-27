@@ -34,8 +34,8 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 export const CARD_LASTS_MS = 14 * DAY_MS;
 /** A version older than this isn't news any more. */
 export const NEWS_LASTS_MS = 90 * DAY_MS;
-/** Coming to the front and the link that brought the app there arrive together, in either order. */
-const SAME_ARRIVAL_MS = 5000;
+/** Away this long, coming back is a new visit. Less is the same one: a photo picker or a permission question. */
+export const NEW_VISIT_MS = 10 * 60 * 1000;
 
 /** Compares dotted versions number by number: 0.10.0 is newer than 0.9.3. */
 export function isNewerVersion(version: string, than: string): boolean {
@@ -103,6 +103,7 @@ export function createNewsStore(options: {
   const { storage, key, usedBeforeKey, releases, current, now = Date.now, onError } = options;
   let record: NewsRecord | null = null;
   let heldAtMs: number | null = null;
+  let leftAtMs: number | null = null;
   let card: NewsCard | null = null;
   const listeners = new Set<() => void>();
 
@@ -147,14 +148,21 @@ export function createNewsStore(options: {
     },
     /** Opened or closed: nothing up to this version shows again. */
     close: () => save({ seen: current, shown: null }),
-    /** The person came for something else (an invite, a link): news waits for the next time they open the app. */
+    /**
+     * The person came for something else (an invite, a link) or was just asked something bigger (a missing
+     * permission): news waits for the next time they open the app.
+     */
     hold() {
       heldAtMs = now();
       refresh();
     },
-    /** The app came back to the front. */
+    /** The app went to the background. */
+    left() {
+      leftAtMs = now();
+    },
+    /** The app came back to the front. A hold ends only after a real absence since it began. */
     opened() {
-      if (heldAtMs !== null && now() - heldAtMs > SAME_ARRIVAL_MS) heldAtMs = null;
+      if (heldAtMs !== null && leftAtMs !== null && leftAtMs > heldAtMs && now() - leftAtMs >= NEW_VISIT_MS) heldAtMs = null;
       refresh();
     },
     /** Development builds only: brings the card back, as on a phone that just updated. */

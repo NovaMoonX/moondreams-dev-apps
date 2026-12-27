@@ -23,7 +23,8 @@ import { type NewsIcon, WHATS_NEW, type WhatsNewEntry } from '@/constants/whatsN
 import { news } from '@/news/news';
 
 // What's new: every version and what it brought, newest first. Opened from the card on the map and from its row on
-// Your account, and opening it puts the card away. Each version starts with what changed in what others see of you.
+// Your account, and opening it puts the card away. From 0.1.4 on, each version starts with what changed in what others
+// see of you.
 
 const ICONS: Record<NewsIcon, LucideIcon> = {
   break: Coffee,
@@ -91,11 +92,18 @@ export default function WhatsNew() {
             What&apos;s new
           </Text>
         </View>
-        {WHATS_NEW.map((release) => (
-          <View key={release.version} className='gap-4 pb-4'>
+        {WHATS_NEW.map((release, at) => (
+          <View
+            key={release.version}
+            testID={at === 0 ? 'whats-new-newest' : at === 1 ? 'whats-new-older' : undefined}
+            className='gap-4 pb-4'
+          >
             <GroupHeading>{`Version ${release.version} · ${dayOf(release.date)}`}</GroupHeading>
             {release.whoSeesYou ? (
-              <View className='bg-secondary flex-row items-center gap-3 rounded-2xl px-4 py-3'>
+              <View
+                testID={at === 0 ? 'who-sees-you-newest' : undefined}
+                className='bg-secondary flex-row items-center gap-3 rounded-2xl px-4 py-3'
+              >
                 <Eye size={18} color={onTint} strokeWidth={2} />
                 <Text className='font-sans-bold text-secondary-foreground min-w-0 flex-1 text-[15px]'>
                   {release.whoSeesYou}

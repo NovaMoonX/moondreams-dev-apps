@@ -38,7 +38,7 @@ export const WHATS_NEW: WhatsNewRelease[] = [
         emoji: '⬆️',
         icon: 'update',
         title: 'Update in one tap',
-        description: 'When Waybi needs an update, Update Waybi opens Google Play or TestFlight so you can get it.',
+        description: 'When Waybi needs an update, tap "Update Waybi" to go to Google Play or TestFlight and get it.',
       },
       {
         emoji: '🌙',
@@ -52,6 +52,7 @@ export const WHATS_NEW: WhatsNewRelease[] = [
     version: '0.1.4',
     date: '2026-12-25',
     showModal: true,
+    whoSeesYou: 'On Android, circles you share Live with keep seeing you move after you close Waybi.',
     entries: [
       {
         emoji: '⚡',

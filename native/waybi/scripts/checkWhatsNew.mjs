@@ -3,7 +3,7 @@
 // invite. Also that Waybi's own list is one the card and the page can use. Run: npm run -s whats-new:check
 import assert from 'node:assert/strict';
 
-import { CARD_LASTS_MS, createNewsStore, isNewerVersion } from '../../../packages/shared/src/whatsNew.ts';
+import { CARD_LASTS_MS, createNewsStore, isNewerVersion, NEW_VISIT_MS } from '../../../packages/shared/src/whatsNew.ts';
 import { APP_VERSION } from '../src/constants/version.ts';
 import { WHATS_NEW } from '../src/constants/whatsNew.ts';
 
@@ -87,9 +87,30 @@ const cases = [
     store.hold();
     store.opened();
     assert.equal(store.get(), null, 'the same arrival');
-    p.clock.now += DAY;
+    // Joining, they pick a photo: the picker sends Waybi to the background and back, still the same visit.
+    p.clock.now += 20_000;
+    store.left();
+    p.clock.now += 60_000;
+    store.opened();
+    assert.equal(store.get(), null, 'back from a photo picker');
+    store.opened();
+    assert.equal(store.get(), null, 'active again without leaving');
+    store.left();
+    p.clock.now += NEW_VISIT_MS;
     store.opened();
     assert.equal(store.get()?.title, 'Second');
+  }],
+  ['an invite tapped while Waybi waited in the background holds it, whichever comes first', async () => {
+    for (const linkFirst of [true, false]) {
+      const p = phone(USED);
+      const store = await p.open('0.2.0');
+      store.left();
+      p.clock.now += DAY;
+      if (linkFirst) store.hold();
+      store.opened();
+      if (!linkFirst) store.hold();
+      assert.equal(store.get(), null, linkFirst ? 'link first' : 'link second');
+    }
   }],
   ['closing before the phone has answered wins', async () => {
     const p = phone(USED);

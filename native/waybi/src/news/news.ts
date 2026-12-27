@@ -25,6 +25,7 @@ export function useNewsCard(isOnScreen: boolean): NewsCard | null {
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (state) => {
       if (state === 'active') news.opened();
+      else if (state === 'background') news.left();
     });
     return () => subscription.remove();
   }, []);

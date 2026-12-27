@@ -7,6 +7,6 @@ its update number instead (people already have those, so the next What's new lea
 boils "Next version" down into that version's entry in src/constants/whatsNew.ts, then clears both lists.
 
 Next version (0.1.6):
-- After an update, a small card on the map names what's new. See opens the whole list, and it's always on Your account under What's new.
+- After an update, a small card on the map names what's new. Tap "See" for the whole list. It's always under "What's new" on "Your account".
 
 Shipped over the air:
