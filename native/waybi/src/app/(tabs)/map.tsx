@@ -72,6 +72,8 @@ const PERSON_ZOOM = 15;
 const VIEWER_KEY = 'viewer:me';
 /** How long framing waits for a slow spot once the first has come in, before framing what it has. */
 const FRAME_WAIT_MS = 1500;
+/** Dev probe: a map at this zoom or closer shows a circle, not the whole country (about 3). Read by map-open.yaml. */
+const FRAMED_MIN_ZOOM = 9;
 /** The list folded down, at the canvas's height, and opened up; the map keeps its people above the first two. */
 const SNAPS = [0.22, 0.52, 0.9];
 const SNAP_POINTS = SNAPS.map((share) => `${share * 100}%`);
@@ -596,6 +598,8 @@ export default function MapHome() {
         atPlaceName: null,
         // Worded from nowhere in particular, so it never says "Near you" about you.
         viewer: { spot: null, town: null },
+        // Your own row speaks to you (Nova, Dec 25: it said "Finding where they are…").
+        waiting: 'Finding where you are…',
         units,
         distance: (meters) => formatDistance(meters, units),
       })
@@ -672,6 +676,9 @@ export default function MapHome() {
 
   // Each circle is framed around everyone on show once its first spots are in, and again only if a slow spot adds
   // someone; once the person moves the map or taps someone, it stays where they put it.
+  const [styleLoads, setStyleLoads] = useState(0);
+  // Dev builds only: the map's zoom, so a screens flow can see that opening Waybi framed the circle.
+  const [shownZoom, setShownZoom] = useState<number | null>(null);
   const frameState = useRef(FRAME_START);
   const touched = useRef<string | null>(null);
   const [waitedFor, setWaitedFor] = useState<string | null>(null);
@@ -693,8 +700,10 @@ export default function MapHome() {
     latestSpots.current = spotsToFrame;
   });
   useEffect(() => {
-    // The camera exists only once the map has started; framing waits for it instead of being spent on nothing.
-    if (areaHeight === 0 || !mapStarted) return;
+    // The camera exists only once the map has started; framing waits for it instead of being spent on nothing. It also
+    // waits for the map's style to load: a camera move asked before then is dropped, and framing was already marked
+    // done, so a quick open (spots read from the phone's cache) left the map on the whole country (Nova, Dec 25).
+    if (areaHeight === 0 || !mapStarted || styleLoads === 0) return;
     const step = nextFrameStep(frameState.current, {
       cid: frameFor,
       holders,
@@ -707,7 +716,7 @@ export default function MapHome() {
     const frame = cameraFrame(latestSpots.current.map((entry) => entry.spot), paddingAt(sheetIndex));
     if (frame?.kind === 'fit') camera.current?.fitBounds(frame.bounds, { padding: frame.padding, duration: 600 });
     else if (frame) camera.current?.flyTo({ center: frame.center, zoom: frame.zoom, padding: frame.padding, duration: 600 });
-  }, [frameFor, holders, allRead, waitedFor, areaHeight, paddingAt, sheetIndex, mapStarted]);
+  }, [frameFor, holders, allRead, waitedFor, areaHeight, paddingAt, sheetIndex, mapStarted, styleLoads]);
 
   // Folding or unfolding a phone changes the map's size under a frame made for the old size, which can leave a pin
   // under the sheet or the map credit (Galaxy Fold folded, Dec 24). Unless the person has moved the map, the circle is
@@ -769,7 +778,6 @@ export default function MapHome() {
   // Development builds count the style loads for the Maestro theme-switch flow (.maestro/ci/map-theme.yaml): one load
   // however often the theme switches, since a second one is what dropped the pins.
   const pinsKey = `:${scheme}`;
-  const [styleLoads, setStyleLoads] = useState(0);
 
   const countLine = `${others.length} ${others.length === 1 ? 'person' : 'people'}`;
   const hasCircle = circle !== null;
@@ -811,7 +819,10 @@ export default function MapHome() {
             onRegionWillChange={(event) => {
               if (event.nativeEvent.userInteraction) touched.current = frameFor;
             }}
-            onRegionDidChange={() => setMapMoved((count) => count + 1)}
+            onRegionDidChange={(event) => {
+              setMapMoved((count) => count + 1);
+              if (__DEV__) setShownZoom(event.nativeEvent.zoom);
+            }}
             onDidFinishLoadingStyle={() => setStyleLoads((count) => count + 1)}
           >
             <Camera ref={camera} initialViewState={{ center: [-98.5, 39.5], zoom: 2.5 }} />
@@ -871,6 +882,11 @@ export default function MapHome() {
           // made again before its picture (a half-redrawn pin once showed as a plain green dot, Dec 24).
           <Text testID='map-pin-looks' style={styles.probe}>
             {pinned.map((person) => `${person.name ?? person.member.uid}:${person.freshness}`).join(' ') || 'no pins'}
+          </Text>
+        ) : null}
+        {__DEV__ ? (
+          <Text testID='map-zoom' style={styles.probe}>
+            {shownZoom === null ? 'zoom not set' : shownZoom >= FRAMED_MIN_ZOOM ? 'framed' : `not framed, zoom ${Math.round(shownZoom)}`}
           </Text>
         ) : null}
 
