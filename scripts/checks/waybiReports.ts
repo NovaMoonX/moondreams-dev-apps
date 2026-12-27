@@ -56,11 +56,19 @@ function asStored(value: unknown): unknown {
   return kept.length === 0 ? null : Object.fromEntries(kept);
 }
 
-/** Every call yields first, so calls made at once interleave; a transaction is tried on a guess of null first. */
+/** The real query gives a limited number of reports at a time. */
+const QUERY_CAP = 3;
+
+/**
+ * Every call yields first, so calls made at once interleave. As in the SDK, a transaction is tried on a guess of null
+ * first, and an update at or under its path ends it with an error.
+ */
 function memoryStore() {
   const tree: Tree = {};
   const pictures = new Map<string, string>();
   const failing = new Set<string>();
+  const running: { path: string; isEnded: boolean }[] = [];
+  const hooks: { afterSave?: () => Promise<void> } = {};
   const parts = (path: string) => path.split('/').filter(Boolean);
   const get = (path: string): unknown =>
     asStored(
@@ -93,12 +101,24 @@ function memoryStore() {
     update: async (values) => {
       await turn();
       if (failing.has('update')) throw new Error('database is down');
-      Object.entries(values).forEach(([path, value]) => set(path, value));
+      Object.entries(values).forEach(([path, value]) => {
+        running
+          .filter((job) => `${path}/`.startsWith(`${job.path}/`))
+          .forEach((job) => {
+            job.isEnded = true;
+          });
+        set(path, value);
+      });
     },
     transaction: async (path, change) => {
       await turn();
       const guess = change(null);
       if (guess === undefined) return false;
+      const job = { path, isEnded: false };
+      running.push(job);
+      await turn();
+      running.splice(running.indexOf(job), 1);
+      if (job.isEnded) throw new Error('set');
       const current = get(path);
       const next = current === null ? guess : change(structuredClone(current));
       if (next === undefined) return false;
@@ -109,6 +129,7 @@ function memoryStore() {
       await turn();
       if (failing.has('save')) throw new Error('storage is down');
       pictures.set(path, base64);
+      await hooks.afterSave?.();
     },
     deletePicture: async (path) => {
       await turn();
@@ -123,6 +144,7 @@ function memoryStore() {
             typeof report[field] === 'number' &&
             (report[field] as number) <= upTo,
         )
+        .slice(0, QUERY_CAP)
         .map(([number]) => number);
     },
     reportsOf: async (uid) => {
@@ -132,7 +154,7 @@ function memoryStore() {
         .map(([number]) => number);
     },
   };
-  return { store, get, set, pictures, failing };
+  return { store, get, set, pictures, failing, hooks };
 }
 
 const NOW = 1_800_000_000_000;
@@ -252,19 +274,86 @@ await check(
   },
 );
 
-await check('five sends at once with one key keep one report', async () => {
-  const db = memoryStore();
-  const results = await Promise.allSettled(
-    Array.from({ length: 5 }, () => sendReport(sam(db.store), words())),
-  );
-  assert.equal(
-    results.filter(({ status }) => status === 'fulfilled').length,
-    1,
-  );
-  assert.deepEqual(Object.keys(db.get('waybi/problemReports') as Tree), [
-    'WB-1',
-  ]);
-});
+await check(
+  "five sends at once with one key keep one report, whatever each server's clock says",
+  async () => {
+    const db = memoryStore();
+    const results = await Promise.allSettled(
+      [0, -2, 3, -40, 5].map((ahead) =>
+        sendReport(sam(db.store, NOW + ahead), words()),
+      ),
+    );
+    assert.equal(
+      results.filter(({ status }) => status === 'fulfilled').length,
+      1,
+    );
+    assert.deepEqual(Object.keys(db.get('waybi/problemReports') as Tree), [
+      'WB-1',
+    ]);
+  },
+);
+
+const stopAfterPicture = async () => {
+  throw new Error('the server stopped');
+};
+
+await check(
+  'a send that stops after its picture still loses that picture on time',
+  async () => {
+    const db = memoryStore();
+    db.hooks.afterSave = stopAfterPicture;
+    await assert.rejects(
+      () => sendReport(sam(db.store), words({ picture: PICTURE })),
+      /stopped/,
+    );
+    assert.equal(db.pictures.size, 1);
+    await clearOldReports(db.store, NOW + PICTURE_KEPT_MS);
+    assert.equal(db.pictures.size, 0);
+    await clearOldReports(db.store, NOW + WORDS_KEPT_MS);
+    assert.equal(db.get('waybi/problemReports'), null);
+  },
+);
+
+await check(
+  'a send that stops after its picture and is sent again without one keeps no picture',
+  async () => {
+    const db = memoryStore();
+    db.hooks.afterSave = stopAfterPicture;
+    await assert.rejects(
+      () => sendReport(sam(db.store), words({ picture: PICTURE })),
+      /stopped/,
+    );
+    await sendReport(sam(db.store, NOW + SEND_LEASE_MS), words());
+    assert.equal(db.pictures.size, 0);
+    assert.equal(
+      (db.get('waybi/problemReports/WB-1') as Tree).words,
+      'The map opened zoomed out.',
+    );
+  },
+);
+
+await check(
+  'an account deleted while a report is on its way keeps nothing of it',
+  async () => {
+    const db = memoryStore();
+    db.hooks.afterSave = async () => {
+      db.set('waybi/deletions/sam', {
+        requestedAt: 1,
+        deleteAt: 2,
+        startedAt: 3,
+      });
+      await deleteReportsOf(db.store, 'sam');
+      ['myReports', 'reportSends', 'deletions'].forEach((node) =>
+        db.set(`waybi/${node}/sam`, null),
+      );
+    };
+    await refused('deleting', () =>
+      sendReport(sam(db.store), words({ picture: PICTURE })),
+    );
+    assert.equal(db.pictures.size, 0);
+    assert.doesNotMatch(JSON.stringify(db.get('waybi')), /sam|Sam|zoomed/);
+  },
+);
 
 await check(
   'a send that stopped part way is finished later under the same number',
@@ -275,7 +364,7 @@ await check(
       () => sendReport(sam(db.store), words({ picture: PICTURE })),
       /storage/,
     );
-    assert.equal(db.get('waybi/problemReports'), null);
+    assert.equal(db.get('waybi/myReports'), null);
     db.failing.clear();
     await refused('still-sending', () =>
       sendReport(sam(db.store, NOW + 1000), words({ picture: PICTURE })),
@@ -421,26 +510,32 @@ await check(
   },
 );
 
-await check(`a report takes at most ${MAX_MESSAGES} messages`, async () => {
-  const db = memoryStore();
-  await sendReport(sam(db.store), words());
-  db.set(
-    'waybi/problemReports/WB-1/messages',
-    Object.fromEntries(
-      Array.from({ length: MAX_MESSAGES }, (_, i) => [
-        `message-key-${i}`,
-        { from: 'you', at: NOW, text: 'x' },
-      ]),
-    ),
-  );
-  await refused('too-many', () =>
-    answerReport(sam(db.store), {
-      number: 'WB-1',
-      key: 'answer-key-1',
-      words: 'hi',
-    }),
-  );
-});
+await check(
+  `a report takes at most ${MAX_MESSAGES} messages, sent at once or not`,
+  async () => {
+    const db = memoryStore();
+    await sendReport(sam(db.store), words());
+    const reply = (i: number) =>
+      answerReport(sam(db.store), {
+        number: 'WB-1',
+        key: `answer-key-${i}`,
+        words: 'hi',
+      });
+    await Promise.allSettled(
+      Array.from({ length: MAX_MESSAGES + 20 }, (_, i) => reply(i)),
+    );
+    const { messages } = db.get('waybi/problemReports/WB-1') as {
+      messages: Tree;
+    };
+    assert.equal(Object.keys(messages).length, MAX_MESSAGES);
+    await refused('too-many', () => reply(900));
+    assert.deepEqual(
+      await reply(0),
+      { status: 'new' },
+      'one already there is not refused',
+    );
+  },
+);
 
 await check(
   'news goes once, for a question, a fix and an answer, and never quotes anything',
@@ -476,6 +571,17 @@ await check(
     db.set('waybi/problemReports/WB-1/status', 'fixed');
     assert.match((await claimNews(db.store, 'WB-1'))!.title, /fixed/);
     assert.equal(await claimNews(db.store, 'WB-1'), null);
+    await answerReport(sam(db.store, NOW + 9000), {
+      number: 'WB-1',
+      key: 'answer-key-1',
+      words: 'Still there.',
+    });
+    assert.equal(await claimNews(db.store, 'WB-1'), null);
+    db.set('waybi/problemReports/WB-1/status', 'fixed');
+    assert.ok(
+      await claimNews(db.store, 'WB-1'),
+      'fixed again after the person wrote back is news again',
+    );
     assert.equal(
       await claimNews(db.store, 'WB-7'),
       null,
@@ -543,9 +649,8 @@ await check(
     const db = memoryStore();
     await sendReport(sam(db.store), words({ picture: PICTURE }));
     db.failing.add('delete');
-    assert.equal(
-      (await clearOldReports(db.store, NOW + WORDS_KEPT_MS)).failed,
-      1,
+    assert.ok(
+      (await clearOldReports(db.store, NOW + WORDS_KEPT_MS)).failed > 0,
     );
     assert.ok(
       db.get('waybi/problemReports/WB-1'),
@@ -557,6 +662,29 @@ await check(
       1,
     );
     assert.equal(db.pictures.size, 0);
+  },
+);
+
+await check(
+  'more old reports than one query gives all go the same day',
+  async () => {
+    const db = memoryStore();
+    await Promise.all(
+      Array.from({ length: QUERY_CAP * 3 }, (_, i) =>
+        sendReport(
+          { store: db.store, uid: `person-${i}`, name: null, now: NOW },
+          words({ picture: PICTURE }),
+        ),
+      ),
+    );
+    assert.equal(
+      (await clearOldReports(db.store, NOW + PICTURE_KEPT_MS)).pictures,
+      QUERY_CAP * 3,
+    );
+    assert.equal(
+      (await clearOldReports(db.store, NOW + WORDS_KEPT_MS)).reports,
+      QUERY_CAP * 3,
+    );
   },
 );
 

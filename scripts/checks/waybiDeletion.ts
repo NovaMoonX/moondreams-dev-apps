@@ -432,7 +432,7 @@ await check(
       (node) => !['points', 'inviteMisses'].includes(node),
     ).forEach((root) => assert.notEqual(db.get(`waybi/${root}/a`), null, root));
     // Their Waybi documents in Firestore go too; the site's users/{uid} is never touched.
-    assert.equal(reportsDeleted.length, 1, 'their problem reports go too');
+    assert.deepEqual(reportsDeleted, ['gone'], 'their problem reports go too');
     assert.deepEqual(documentsDeleted.sort(), [
       'apps/waybi/accessRequests/gone',
       'apps/waybi/usage/gone',

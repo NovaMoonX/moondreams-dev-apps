@@ -58,6 +58,7 @@ export type MyReport = Pick<
 
 export type ReportStore = {
   read(path: string): Promise<unknown>;
+  /** Ends any transaction still running on the same path with an error, so what runs in one is changed only in one. */
   update(values: Record<string, unknown>): Promise<void>;
   /** `change` is first tried on a guess of null, so it only gives up (undefined) on a value that rules it out. */
   transaction(
@@ -66,7 +67,7 @@ export type ReportStore = {
   ): Promise<boolean>;
   savePicture(path: string, base64: string): Promise<void>;
   deletePicture(path: string): Promise<void>;
-  /** Keys of `waybi/problemReports` whose `field` is a number at or before `limit`, or equals a text. */
+  /** Numbers of the reports whose `field` is at or before `upTo`, oldest first; it may leave some for the next call. */
   reportsWhere(
     field: 'pictureDueAt' | 'deleteAt',
     upTo: number,
@@ -248,8 +249,8 @@ function decideClaim(current: unknown, key: string, now: number): Claim {
   const mine = Object.hasOwn(sends.sent, key) ? sends.sent[key] : null;
   if (mine?.isDone && mine.number !== null)
     return { kind: 'done', number: mine.number };
-  if (mine && now - mine.at >= 0 && now - mine.at < SEND_LEASE_MS)
-    return { kind: 'busy' };
+  // A claim a moment in the future (two servers' clocks) is as live as any other.
+  if (mine && now - mine.at < SEND_LEASE_MS) return { kind: 'busy' };
   const today = Math.floor(now / DAY_MS);
   const count = sends.day === today ? sends.count : 0;
   if (!mine && count >= MAX_REPORTS_A_DAY) return { kind: 'full' };
@@ -324,9 +325,24 @@ export async function sendReport(
     throw new ReportRefusal('too-many', 'resource-exhausted');
 
   const number = claim.number ?? (await nextNumber(store));
-  if (claim.number === null)
-    await store.update({ [`${sendsPath(uid)}/sent/${key}/number`]: number });
+  const dates = {
+    pictureDueAt: picture === null ? null : now + PICTURE_KEPT_MS,
+    deleteAt: now + WORDS_KEPT_MS,
+  };
+  // Whose it is and when it goes come first, so a picture is never kept without a record that takes it away again.
+  await store.transaction(reportPath(number), (current) =>
+    readReport(current) === null ? { uid, ...dates } : current,
+  );
+  // Then the account is checked again: a deletion that starts after this finds the record, and one that has finished
+  // took the send with it.
+  if (
+    (await isBeingDeleted(store, uid)) ||
+    !(await markSend(store, uid, key, { number }))
+  )
+    return refuseDeleted(store, number);
   if (picture !== null) await store.savePicture(picturePath(number), picture);
+  else if (claim.number !== null)
+    await store.deletePicture(picturePath(number));
 
   const report: ProblemReport = {
     uid,
@@ -344,16 +360,45 @@ export async function sendReport(
     messages: {},
     notifiedFor: null,
   };
-  await store.update({
-    [reportPath(number)]: {
-      ...report,
-      pictureDueAt: picture === null ? null : now + PICTURE_KEPT_MS,
-      deleteAt: now + WORDS_KEPT_MS,
-    },
-    [minePath(uid, number)]: toMyReport(report),
-    [`${sendsPath(uid)}/sent/${key}/isDone`]: true,
+  await store.transaction(reportPath(number), (current) => {
+    if (fieldsOf(current).uid !== uid) return null;
+    return readReport(current) === null ? { ...report, ...dates } : current;
   });
+  if (readReport(await store.read(reportPath(number))) === null)
+    return refuseDeleted(store, number);
+  await copyToPerson(store, number, uid);
+  await markSend(store, uid, key, { isDone: true });
   return { number, isRepeat: false };
+}
+
+/** Notes how far a send got, or answers false when the account's deletion has already taken it. */
+async function markSend(
+  store: ReportStore,
+  uid: string,
+  key: string,
+  change: Partial<Send>,
+): Promise<boolean> {
+  const found: boolean[] = [];
+  await store.transaction(sendsPath(uid), (current) => {
+    const sends = readSends(current);
+    const isThere = Object.hasOwn(sends.sent, key);
+    found.push(isThere);
+    return isThere
+      ? {
+          ...sends,
+          sent: { ...sends.sent, [key]: { ...sends.sent[key], ...change } },
+        }
+      : current;
+  });
+  return found[found.length - 1];
+}
+
+async function refuseDeleted(
+  store: ReportStore,
+  number: string,
+): Promise<never> {
+  await removeReport(store, number);
+  throw new ReportRefusal('deleting', 'failed-precondition');
 }
 
 export type ReportContext = {
@@ -377,27 +422,33 @@ export async function answerReport(
   // The same answer for a report that isn't there and one that is someone else's.
   if (before === null || before.uid !== uid)
     throw new ReportRefusal('not-yours', 'not-found');
-  if (
-    !Object.hasOwn(before.messages, key) &&
-    Object.keys(before.messages).length >= MAX_MESSAGES
-  )
-    throw new ReportRefusal('too-many', 'resource-exhausted');
 
+  const isFull: boolean[] = [];
   await store.transaction(reportPath(number), (current) => {
     const report = readReport(current);
-    if (report === null) return null;
-    if (report.uid !== uid || Object.hasOwn(report.messages, key))
+    const isRepeat = report !== null && Object.hasOwn(report.messages, key);
+    const isPastLimit =
+      report !== null &&
+      !isRepeat &&
+      Object.keys(report.messages).length >= MAX_MESSAGES;
+    isFull.push(isPastLimit);
+    if (report === null || report.uid !== uid || isRepeat || isPastLimit)
       return current;
+    const isFixing = report.status === 'fixing';
     return {
       ...fieldsOf(current),
       messages: {
         ...report.messages,
         [key]: { from: 'you', at: now, text: words },
       },
-      status: report.status === 'fixing' ? 'fixing' : 'new',
+      status: isFixing ? 'fixing' : 'new',
       changedAt: now,
+      // Looked at again, so the next fix or answer is news even when it reads like the last one.
+      notifiedFor: isFixing ? report.notifiedFor : null,
     };
   });
+  if (isFull[isFull.length - 1])
+    throw new ReportRefusal('too-many', 'resource-exhausted');
   await copyToPerson(store, number, uid);
   const after = readReport(await store.read(reportPath(number)));
   if (after === null) throw new ReportRefusal('not-yours', 'not-found');
@@ -409,12 +460,16 @@ export async function copyToPerson(
   store: ReportStore,
   number: string,
   uid: string,
+  triesLeft = 3,
 ): Promise<void> {
   const report = readReport(await store.read(reportPath(number)));
-  await store.update({
-    [minePath(uid, number)]:
-      report === null || report.uid !== uid ? null : toMyReport(report),
-  });
+  const mine =
+    report === null || report.uid !== uid ? null : toMyReport(report);
+  await store.update({ [minePath(uid, number)]: mine });
+  // A slower run can write after a newer one, or after the report was removed: the last look decides.
+  const now = readReport(await store.read(reportPath(number)));
+  if (triesLeft > 0 && now?.changedAt !== report?.changedAt)
+    await copyToPerson(store, number, uid, triesLeft - 1);
 }
 
 export type ReportNews = {
@@ -457,7 +512,9 @@ export async function claimNews(
   number: string,
 ): Promise<ReportNews | null> {
   const before = readReport(await store.read(reportPath(number)));
-  if (before === null || newsMark(before) === before.notifiedFor) return null;
+  if (before === null) return null;
+  const mark = newsMark(before);
+  if (mark === null || mark === before.notifiedFor) return null;
   const claims: (ProblemReport | null)[] = [];
   await store.transaction(reportPath(number), (current) => {
     const report = readReport(current);
@@ -486,12 +543,12 @@ const settled = async (jobs: Promise<unknown>[]) =>
     .length;
 
 async function removeReport(store: ReportStore, number: string) {
-  const report = readReport(await store.read(reportPath(number)));
+  const { uid } = fieldsOf(await store.read(reportPath(number)));
   // The picture first: a run that stops here still finds the report next time.
   await store.deletePicture(picturePath(number));
   await store.update({
     [reportPath(number)]: null,
-    ...(report ? { [minePath(report.uid, number)]: null } : {}),
+    ...(typeof uid === 'string' ? { [minePath(uid, number)]: null } : {}),
   });
 }
 
@@ -508,29 +565,44 @@ export async function deleteReportsOf(
   return numbers.length;
 }
 
+/** The most rounds of a query one daily run makes, so it always ends. */
+const MAX_ROUNDS = 50;
+
+/** Runs `job` on every number `due` gives, round after round, until none are left or a round gets nowhere. */
+async function clearAll(
+  due: () => Promise<string[]>,
+  job: (number: string) => Promise<unknown>,
+  rounds = MAX_ROUNDS,
+): Promise<{ cleared: number; failed: number }> {
+  const numbers = await due();
+  const failed = await settled(numbers.map(job));
+  const cleared = numbers.length - failed;
+  if (cleared === 0 || rounds <= 1) return { cleared, failed };
+  const rest = await clearAll(due, job, rounds - 1);
+  return { cleared: cleared + rest.cleared, failed: rest.failed };
+}
+
 /** Once a day: pictures 30 days old go, and reports a year old go whole. */
 export async function clearOldReports(store: ReportStore, now: number) {
-  const old = await store.reportsWhere('deleteAt', now);
-  const failedReports = await settled(
-    old.map((number) => removeReport(store, number)),
+  const reports = await clearAll(
+    () => store.reportsWhere('deleteAt', now),
+    (number) => removeReport(store, number),
   );
-  const pictures = (await store.reportsWhere('pictureDueAt', now)).filter(
-    (number) => !old.includes(number),
-  );
-  const failedPictures = await settled(
-    pictures.map(async (number) => {
+  const pictures = await clearAll(
+    () => store.reportsWhere('pictureDueAt', now),
+    async (number) => {
       await store.deletePicture(picturePath(number));
-      // Only while the report is still there: an update would bring back a stub of one deleted meanwhile.
+      // Only while the record is still there: writing would bring back a stub of one deleted meanwhile.
       await store.transaction(reportPath(number), (current) =>
-        readReport(current) === null
+        current === null
           ? null
           : { ...fieldsOf(current), hasPicture: false, pictureDueAt: null },
       );
-    }),
+    },
   );
   return {
-    reports: old.length - failedReports,
-    pictures: pictures.length - failedPictures,
-    failed: failedReports + failedPictures,
+    reports: reports.cleared,
+    pictures: pictures.cleared,
+    failed: reports.failed + pictures.failed,
   };
 }

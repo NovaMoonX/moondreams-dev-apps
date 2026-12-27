@@ -8,7 +8,7 @@ if (getApps().length === 0) {
   initializeApp();
 }
 
-/** The most one daily run clears of each kind; the rest wait a day. */
+/** The most one query gives; the daily run asks again until none are left. */
 const MOST_AT_ONCE = 200;
 
 const keysOf = (value: unknown) =>
