@@ -566,11 +566,7 @@ await check(
       { REPORTS: 'WB-1', STATUS: 'fixed', VERSION: 'next week' },
       { REPORTS: 'WB-1', STATUS: 'new', VERSION: '0.1.9' },
     ].forEach((env) =>
-      assert.throws(
-        () => readStatusRequest(env),
-        undefined,
-        JSON.stringify(env),
-      ),
+      assert.throws(() => readStatusRequest(env), Error, JSON.stringify(env)),
     );
   },
 );
