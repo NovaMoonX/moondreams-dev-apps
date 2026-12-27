@@ -1051,6 +1051,29 @@ export default function MapHome() {
             {lastSpread}
           </Text>
         ) : null}
+        {__DEV__ ? (
+          // Dev builds only: taps the first pile, wherever the layout put it, the same as a finger on it would. A screens
+          // flow can't know where a pile sits on every phone (the unfolded Fold and larger text move it, Dec 27).
+          <Pressable
+            testID='dev-tap-pile'
+            accessibilityLabel='Tap the first pile'
+            style={styles.probeButton}
+            onPress={() => {
+              const pile = piles.find((candidate) => candidate.ids.length > 1);
+              if (pile) tapPile(pile);
+              else setLastSpread('no pile to tap');
+            }}
+          />
+        ) : null}
+        {__DEV__ ? (
+          // Dev builds only: closes an opened pile, as a tap on an empty part of the map does.
+          <Pressable
+            testID='dev-close-pile'
+            accessibilityLabel='Close the opened pile'
+            style={[styles.probeButton, { left: 10 }]}
+            onPress={() => setOpenKey(null)}
+          />
+        ) : null}
 
         {hasCircle ? (
           <View className='absolute left-4 right-4 top-3 flex-row items-center justify-between'>
@@ -1267,6 +1290,7 @@ export default function MapHome() {
 const styles = StyleSheet.create({
   // Read by Maestro, never seen: a line too small and faint to show, in development builds only.
   probe: { position: 'absolute', left: 0, top: 0, fontSize: 2, lineHeight: 3, opacity: 0.02 },
+  probeButton: { position: 'absolute', left: 0, top: 0, width: 8, height: 8, opacity: 0.02 },
   sheet: { borderTopLeftRadius: 28, borderTopRightRadius: 28 },
   handle: { width: 40, height: 5, borderRadius: 3 },
   list: { paddingHorizontal: 20, paddingBottom: 24 },
