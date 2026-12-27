@@ -1,5 +1,6 @@
 // Family's picture for circle-picture.yaml: STEP `photo` gives it a made-up photo from the test person, who made it (a drawn lake and dog, no real
-// place or person), `none` clears it, and `check` waits up to 30 s for WANT, the ready-made picture picked in the app.
+// place or person), `none` clears it, `pause` waits 12 s for the phone to notice its signal is gone, and `check` waits up
+// to 30 s for WANT, the ready-made picture picked in the app.
 /* global STEP, WANT */
 const PROJECT = 'moondreams-dev-apps';
 const url = `http://127.0.0.1:9000/waybi/circlePicture/seed-circle-family.json?ns=${PROJECT}-default-rtdb`;
@@ -9,6 +10,11 @@ if (STEP === 'photo') {
   http.request(url, { method: 'PUT', headers, body: JSON.stringify({ jpeg: JPEG, by: output.me, updatedAt: Date.now() }) });
 } else if (STEP === 'none') {
   http.request(url, { method: 'DELETE', headers });
+} else if (STEP === 'pause') {
+  const until = Date.now() + 12000;
+  while (Date.now() < until) {
+    // waiting
+  }
 } else {
   const until = Date.now() + 30000;
   let stored = null;

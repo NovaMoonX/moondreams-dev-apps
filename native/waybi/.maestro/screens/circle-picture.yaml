@@ -33,7 +33,13 @@ onFlowComplete:
     id: circle-picture-trip
 
 # No signal: Save says so, the sheet stays open and the pick is still there to try again.
+# The wait lets the phone notice: a Save in the first moments can go out as `sending` instead, which closes the sheet with
+# "Your signal is weak" (run 52149707257 found it closed).
 - setAirplaneMode: enabled
+- runScript:
+    file: lib/circle-picture.js
+    env:
+      STEP: pause
 - tapOn:
     id: save-circle-picture
 - extendedWaitUntil:
@@ -97,8 +103,14 @@ onFlowComplete:
     id: change-circle-picture
 - takeScreenshot: 05-someone-elses-circle
 
-# The map's button and list.
+# The map's button and list. Family's page may still be under this one.
 - back
+- runFlow:
+    when:
+      notVisible:
+        id: tab-map
+    commands:
+      - back
 - extendedWaitUntil:
     visible:
       id: tab-map
