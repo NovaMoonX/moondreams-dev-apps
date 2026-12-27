@@ -9,6 +9,7 @@ import AppFeaturesTab from './AppFeaturesTab';
 import type { AppDraft } from './appDraft';
 import AppSettingsTab from './AppSettingsTab';
 import AppUsageTab from './AppUsageTab';
+import ReportDriveCard from './ReportDriveCard';
 import type { DashboardSection } from './useDashboardUrlState';
 
 interface AppDetailProps {
@@ -50,16 +51,19 @@ function AppDetail({
     />
   );
   const settings = (
-    <AppSettingsTab
-      key={app.id}
-      app={app}
-      draft={draft}
-      isDirty={isDirty}
-      users={users}
-      onDraftChange={onDraftChange}
-      onSave={onSave}
-      onSaved={onSaved}
-    />
+    <div className='space-y-6'>
+      <AppSettingsTab
+        key={app.id}
+        app={app}
+        draft={draft}
+        isDirty={isDirty}
+        users={users}
+        onDraftChange={onDraftChange}
+        onSave={onSave}
+        onSaved={onSaved}
+      />
+      {app.id === 'waybi' ? <ReportDriveCard /> : null}
+    </div>
   );
 
   const hasFeatures = getAppFeatureGates(app.id).length > 0;

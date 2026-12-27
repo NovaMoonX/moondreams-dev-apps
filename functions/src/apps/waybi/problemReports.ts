@@ -67,6 +67,8 @@ export type ReportStore = {
   ): Promise<boolean>;
   savePicture(path: string, base64: string): Promise<void>;
   deletePicture(path: string): Promise<void>;
+  /** The picture as base64, or null when it is gone. */
+  readPicture(path: string): Promise<string | null>;
   /** Numbers of the reports whose `field` is at or before `upTo`, oldest first; it may leave some for the next call. */
   reportsWhere(
     field: 'pictureDueAt' | 'deleteAt',
@@ -106,7 +108,7 @@ export const isReportNumber = (value: unknown): value is string =>
 
 export const picturePath = (number: string) =>
   `apps/waybi/problemReports/${number}.jpg`;
-const reportPath = (number: string) => `waybi/problemReports/${number}`;
+export const reportPath = (number: string) => `waybi/problemReports/${number}`;
 const minePath = (uid: string, number: string) =>
   `waybi/myReports/${uid}/${number}`;
 const sendsPath = (uid: string) => `waybi/reportSends/${uid}`;

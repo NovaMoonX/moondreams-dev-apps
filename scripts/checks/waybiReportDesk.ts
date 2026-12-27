@@ -5,14 +5,14 @@ import {
   type ReportStore,
 } from '../../functions/src/apps/waybi/problemReports.ts';
 import {
-  copyToSheet,
+  copyToDesk,
   HEADINGS,
   lastColumn,
-  matchSheet,
+  matchDesk,
   sendAnswers,
-  type SheetPort,
+  type Desk,
   type Tab,
-} from '../../functions/src/apps/waybi/reportSheet.ts';
+} from '../../functions/src/apps/waybi/reportDesk.ts';
 import { readStatusRequest } from '../waybi/reportStatusRequest.ts';
 
 // The owner's sheet of Waybi's problem reports, against an in-memory sheet and database: one row a report, the owner's
@@ -67,13 +67,23 @@ function setUp(reports: Record<string, Tree>, answers: unknown[][] = []) {
     Answers: answers.length > 0 ? [[...HEADINGS.Answers], ...answers] : [],
   };
   const calls: string[] = [];
-  const hooks: { onRead?: () => void; refuse?: string } = {};
+  const hooks: {
+    onRead?: () => void;
+    refuse?: string;
+    isDriveOff?: boolean;
+    onSave?: () => void;
+  } = {};
+  const files = new Map<string, { name: string; type: string; body: string }>();
+  const drive = () => {
+    if (hooks.isDriveOff) throw new Error('Google is down');
+  };
+  const ids = { last: 0 };
   const lengthOf = (row: unknown[]) =>
     row.reduce<number>(
       (last, cell, i) => (cell === '' || cell === undefined ? last : i + 1),
       0,
     );
-  const sheet: SheetPort = {
+  const sheet: Desk = {
     rows: async (tab) => {
       calls.push('read');
       hooks.onRead?.();
@@ -94,24 +104,75 @@ function setUp(reports: Record<string, Tree>, answers: unknown[][] = []) {
       if (values[0] === hooks.refuse) throw new Error('refused');
       tabs.Reports.push([...values]);
     },
-    remove: async (row) => {
+    removeRow: async (row) => {
       calls.push('remove');
       tabs.Reports.splice(row - 1, 1);
+    },
+    newId: async () => {
+      drive();
+      ids.last += 1;
+      return `file-${ids.last}`;
+    },
+    save: async (id, { name, type, base64 }) => {
+      drive();
+      calls.push('save');
+      files.set(id, {
+        name,
+        type,
+        body:
+          type === 'text/plain'
+            ? Buffer.from(base64, 'base64').toString('utf8')
+            : base64,
+      });
+      hooks.onSave?.();
+    },
+    remove: async (id) => {
+      drive();
+      files.delete(id);
     },
     pause: async () => {},
   };
   const never = async () => {
-    throw new Error('the sheet never does this');
+    throw new Error('the desk never does this');
+  };
+  const set = (path: string, value: unknown) => {
+    const above = Object.keys(db).find((known) => path.startsWith(`${known}/`));
+    if (above === undefined) db[path] = value;
+    else {
+      const node = { ...(db[above] as Tree) };
+      if (value === null) delete node[path.slice(above.length + 1)];
+      else node[path.slice(above.length + 1)] = value;
+      db[above] = node;
+    }
+    if (db[path] === null) delete db[path];
   };
   const store: ReportStore = {
-    read: async (path) => structuredClone(db[path] ?? null),
+    read: async (path) => {
+      if (path in db) return structuredClone(db[path]);
+      const under = Object.entries(db).filter(([known]) =>
+        known.startsWith(`${path}/`),
+      );
+      return under.length === 0
+        ? null
+        : structuredClone(
+            Object.fromEntries(
+              under.map(([known, value]) => [
+                known.slice(path.length + 1),
+                value,
+              ]),
+            ),
+          );
+    },
     transaction: async (path, change) => {
       const next = change(structuredClone(db[path] ?? null));
       if (next === undefined) return false;
       db[path] = next;
       return true;
     },
-    update: never,
+    update: async (values) => {
+      Object.entries(values).forEach(([path, value]) => set(path, value));
+    },
+    readPicture: async () => '/9j/AAAA',
     savePicture: never,
     deletePicture: never,
     reportsWhere: never,
@@ -123,13 +184,19 @@ function setUp(reports: Record<string, Tree>, answers: unknown[][] = []) {
     tabs,
     calls,
     hooks,
+    files,
+    fileNames: () => [...files.values()].map(({ name }) => name).sort(),
+    kept: () =>
+      Object.keys(db).filter((path) =>
+        path.startsWith('waybi/meta/reportFiles/'),
+      ),
     stored: (number: string) =>
       readReport(db[`waybi/problemReports/${number}`]),
     set: (number: string, value: Tree | null) => {
       db[`waybi/problemReports/${number}`] = value;
     },
     copy: (number: string, zone = 'UTC') =>
-      copyToSheet(store, sheet, number, zone),
+      copyToDesk(store, sheet, number, zone),
     send: (now = NOW + 5) => sendAnswers(store, sheet, now, 'UTC'),
     numbers: () => tabs.Reports.slice(1).map(([number]) => number),
   };
@@ -143,30 +210,99 @@ const texts = (kept: ReturnType<typeof readReport>) =>
     .map(({ text }) => text);
 
 await check(
-  'a report gets one row, in words, under headings the first one adds',
+  'a report gets a file of its own, its picture beside it, and one row that says neither who nor what',
   async () => {
     const s = setUp({ 'WB-1': report() });
     assert.equal(await s.copy('WB-1', 'America/New_York'), 'added');
+    const saves = s.calls.filter((call) => call === 'save').length;
     assert.equal(await s.copy('WB-1', 'America/New_York'), 'nothing');
-    assert.equal(s.tabs.Reports.length, 2);
+    assert.equal(
+      s.calls.filter((call) => call === 'save').length,
+      saves,
+      'an unchanged report is not sent again',
+    );
+    assert.deepEqual(s.fileNames(), ['WB-1.jpg', 'WB-1.txt']);
+    const words = [...s.files.values()].find(
+      ({ type }) => type === 'text/plain',
+    )!.body;
+    assert.match(words, /From Sam, Dec 27, 2026.*2:14 PM/);
+    assert.match(words, /The map opened zoomed out\./);
+    assert.match(words, /phone: OnePlus 12/);
+    assert.doesNotMatch(
+      words,
+      /\bsam\b/,
+      'an account id has no place in Drive',
+    );
     assert.deepEqual(s.tabs.Reports[0], [...HEADINGS.Reports]);
-    assert.equal(s.tabs.Reports[1].length, HEADINGS.Reports.length);
+    assert.equal(s.tabs.Reports.length, 2);
+    assert.doesNotMatch(JSON.stringify(s.tabs), /Sam|sam|zoomed|OnePlus/);
     const row = Object.fromEntries(
       HEADINGS.Reports.map((heading, i) => [heading, s.tabs.Reports[1][i]]),
     );
     assert.equal(row.Status, 'New');
-    assert.match(String(row.Sent), /Dec 27, 2026.*2:14 PM/);
-    assert.equal(row.Phone, 'OnePlus 12, android, 16');
-    assert.equal(row.Waybi, '0.1.8 (31)');
-    assert.doesNotMatch(
-      JSON.stringify(s.tabs),
-      /"sam"/,
-      'an account id has no place in the sheet',
+    assert.equal(row.Screen, 'Map');
+    assert.match(
+      String(row['What they wrote']),
+      /^https:\/\/drive\.google\.com\/file\/d\/file-\d+\/view$/,
     );
     assert.deepEqual(
       [lastColumn('Reports'), lastColumn('Answers')],
-      ['L', 'E'],
+      ['G', 'E'],
     );
+  },
+);
+
+await check(
+  'what someone writes back joins the same file, and a picture leaves when the server drops it',
+  async () => {
+    const s = setUp({ 'WB-1': report() });
+    await s.copy('WB-1');
+    s.set(
+      'WB-1',
+      report({
+        hasPicture: false,
+        messages: {
+          'their-key-1': { from: 'you', at: NOW, text: 'Still there today' },
+        },
+      }),
+    );
+    assert.equal(await s.copy('WB-1'), 'changed');
+    assert.deepEqual(s.fileNames(), ['WB-1.txt']);
+    assert.match([...s.files.values()][0].body, /Them, .*:\nStill there today/);
+    assert.equal(s.tabs.Reports[1][6], 'None');
+  },
+);
+
+await check(
+  'files and row go with the report, and a day Google was down is made up for',
+  async () => {
+    const s = setUp({ 'WB-1': report() });
+    await s.copy('WB-1');
+    s.set('WB-1', null);
+    s.hooks.isDriveOff = true;
+    await assert.rejects(() => s.copy('WB-1'));
+    assert.equal(s.files.size, 2);
+    s.hooks.isDriveOff = false;
+    await matchDesk(s.store, s.sheet, {}, 'UTC');
+    assert.equal(s.files.size, 0);
+    assert.deepEqual(s.numbers(), []);
+    assert.deepEqual(s.kept(), []);
+  },
+);
+
+await check(
+  'a run that stops right after making a file still knows of it',
+  async () => {
+    const s = setUp({ 'WB-1': report() });
+    s.hooks.onSave = () => {
+      throw new Error('the server stopped');
+    };
+    await assert.rejects(() => s.copy('WB-1'), /stopped/);
+    assert.equal(s.files.size, 1);
+    s.hooks.onSave = undefined;
+    s.set('WB-1', null);
+    await s.copy('WB-1');
+    assert.equal(s.files.size, 0);
   },
 );
 
@@ -191,7 +327,7 @@ await check(
     s.set('WB-1', report({ status: 'fixed', fixedIn: '0.1.9' }));
     assert.equal(await s.copy('WB-1'), 'changed');
     assert.equal(s.tabs.Reports[2][1], 'Fixed in 0.1.9');
-    assert.equal(s.tabs.Reports[1][4], 'Second');
+    assert.equal(s.tabs.Reports[1][0], 'WB-2');
     s.set('WB-1', null);
     assert.equal(await s.copy('WB-1'), 'removed');
     assert.deepEqual(s.numbers(), ['WB-2']);
@@ -215,12 +351,12 @@ await check(
       ['WB-9', 'New'],
       ['Something else'],
     );
-    s.tabs.Reports[2][4] = 'changed by hand';
-    await matchSheet(s.store, s.sheet, reports, 'UTC');
+    s.tabs.Reports[2][3] = 'changed by hand';
+    await matchDesk(s.store, s.sheet, reports, 'UTC');
     assert.deepEqual(s.numbers(), ['WB-1', 'WB-2', 'Something else', 'WB-3']);
-    assert.equal(s.tabs.Reports[2][4], 'Two');
+    assert.equal(s.tabs.Reports[2][3], 'Map');
     s.calls.length = 0;
-    assert.deepEqual(await matchSheet(s.store, s.sheet, reports, 'UTC'), {
+    assert.deepEqual(await matchDesk(s.store, s.sheet, reports, 'UTC'), {
       repeats: 0,
       fixed: 0,
       failed: 0,
@@ -235,10 +371,7 @@ await check(
     const reports = { 'WB-1': report(), 'WB-2': report(), 'WB-3': report() };
     const s = setUp(reports);
     s.hooks.refuse = 'WB-1';
-    assert.equal(
-      (await matchSheet(s.store, s.sheet, reports, 'UTC')).failed,
-      1,
-    );
+    assert.equal((await matchDesk(s.store, s.sheet, reports, 'UTC')).failed, 1);
     assert.deepEqual(s.numbers(), ['WB-2', 'WB-3']);
   },
 );
@@ -377,4 +510,4 @@ await check(
   },
 );
 
-console.log(`Waybi report sheet: ${passed} checks passed.`);
+console.log(`Waybi report desk: ${passed} checks passed.`);

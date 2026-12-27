@@ -32,6 +32,7 @@ const store: ReportStore = {
   update: notHere,
   savePicture: notHere,
   deletePicture: notHere,
+  readPicture: notHere,
   reportsWhere: notHere,
   reportsOf: notHere,
 };

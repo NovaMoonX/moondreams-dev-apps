@@ -273,7 +273,7 @@
     "check:waybi-check-in": "tsx scripts/checks/waybiCheckIn.ts",
     "check:waybi-visit-alerts": "tsx scripts/checks/waybiVisitAlerts.ts",
     "check:waybi-reports": "tsx scripts/checks/waybiReports.ts",
-    "check:waybi-report-sheet": "tsx scripts/checks/waybiReportSheet.ts",
+    "check:waybi-report-desk": "tsx scripts/checks/waybiReportDesk.ts",
     "waybi:report-status": "tsx scripts/waybi/reportStatus.ts"
   },
   "dependencies": {

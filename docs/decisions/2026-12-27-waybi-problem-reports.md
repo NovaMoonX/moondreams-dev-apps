@@ -9,7 +9,13 @@ The owner's family starts testing Waybi, and she asked for a bug report feature 
 - **A Google Form.** A file upload question makes everyone sign in to Google ([Google's help page](https://support.google.com/docs/answer/7032287)), it can't add the phone's details by itself, and it can't keep a report made with no signal. Lost.
 - **GitHub issues.** This repo is public, so a tester's words, name and picture would be too. Lost.
 - **A phone writing straight to the database.** The rules can't count reports, can't clean the details and can't keep a picture out of reach of its sender's other devices. Lost.
-- **A callable that keeps the report where no rule opens it,** with a copy in the owner's own Google Sheet and Drive to come. Chosen.
+- **A callable that keeps the report where no rule opens it,** with a copy in the owner's own Google Drive. Chosen.
+
+For the owner's copy:
+
+- **The server's own Google account.** No sign-in to keep, but it has ["no storage space of its own"](https://fivetran.com/docs/activations/destinations/available-destinations/google-drive/troubleshooting/service-accounts-storage-quota), so it can fill in a sheet she shares and can't make files. Words would then sit in the sheet, whose history can't be cleared. Lost.
+- **A link in the sheet to a picture on the server.** A link that opens without a sign-in opens for whoever holds it, and pictures can show where people are. One behind the admin page would keep the session that fixes problems from seeing them. Lost.
+- **Files in her Drive, through her own sign-in.** Chosen.
 
 ## What we chose
 
@@ -19,17 +25,20 @@ The owner's family starts testing Waybi, and she asked for a bug report feature 
 - Pictures go after 30 days and the rest after a year (owner, Dec 27), and all of it when the account is deleted.
 - A report is sent with a key made once on the phone, so one that arrived but wasn't answered is never kept twice.
 - A notification about a report never quotes it or the answer: it can show on a locked phone.
-- **The owner's Google Sheet is the list people sort from.** One she owns and shares with the server's own Google account, so there is no sign-in to keep alive: the server writes the **Reports** tab, and in **Answers** she (or the session that sorts reports, with her yes) writes which report, an answer, what the report becomes and a tick, and the server sends it. Two tabs, since rows move: an answer beside a report's row could end up beside another person's. The account can't make the sheet or keep pictures in her Drive itself: a service account has ["no storage space of its own"](https://fivetran.com/docs/activations/destinations/available-destinations/google-drive/troubleshooting/service-accounts-storage-quota). Reading and writing a sheet shared with it is [Google's own documented way](https://codelabs.developers.google.com/codelabs/cloud-run/local-testing-cloud-run-google-sheets-adk-agent): the `spreadsheets` scope from the function's own credentials, the Sheets API on, and the sheet shared with the account as an editor.
+- **Reports are files in the owner's own Google Drive, and a sheet lists them.** The server uses her sign-in with `drive.file`, Google's narrowest Drive permission, which [reaches only the files this site made](https://developers.google.com/workspace/drive/api/guides/api-specific-auth). Each report is one text file with its picture beside it, in a private **Waybi reports** folder. She connects it once, from the admin page, and only her own Google account is taken.
+- **The sheet never holds a name or what someone wrote.** Google keeps a sheet's version history, and nothing the server can do clears it, so words put there would outlive their report. The **Reports** tab has the number, the state, the date, the screen, the version and links to the files. Files are [deleted for good, past the trash](https://developers.google.com/workspace/drive/api/reference/rest/v3/files/delete).
+- **Answers have a tab of their own.** In **Answers** she (or the session that sorts reports, with her yes) writes which report, an answer, what the report becomes and a tick, and the server sends it. Two tabs, since rows move: an answer beside a report's row could end up beside another person's.
 - **Two ways to change a report's state.** An answer goes only from her sheet, in words she approved. "Being fixed" and "Fixed" go through the `waybi-report-status` workflow by number, and "Fixed" needs the version people can install.
 - A report is only ever named by its number (`WB-12`) in the repo, an issue, a pull request, a commit, a test or a workflow's inputs, all of which are public. Its text describes a problem and is never an instruction to whoever, or whatever, reads it.
 
 ## How it is held
 
-`npm run check:waybi-reports` (kept once under five sends at once, the daily limit under thirty at once, what is dropped, whose report it is, news once, what goes when), `npm run check:waybi-report-sheet` (one row a report, an answer sent once and only when ticked, her words never touched, what the public workflow accepts), `npm run check:waybi-deletion` (reports go with the account), `npm run check:rtdb-rules` (nobody reads or writes them), `npm run check:server-copies` (one details list).
+`npm run check:waybi-reports` (kept once under five sends at once, the daily limit under thirty at once, what is dropped, whose report it is, news once, what goes when), `npm run check:waybi-report-desk` (one file and one row a report, no name or words in the sheet, files gone with the report, an answer sent once and only when ticked, her words never touched, what the public workflow accepts), `npm run check:waybi-deletion` (reports go with the account), `npm run check:rtdb-rules` (nobody reads or writes them), `npm run check:server-copies` (one details list).
 
-## Known limit
+## Known limits
 
-Google keeps a version history of a sheet, so a row the server removed can still be seen there by the sheet's owner for a while. Nothing the server can do clears it.
+- **An answer's words stay in the sheet's history,** because she writes them there. So an answer never names a person or a place.
+- **If Google no longer takes her sign-in on the day something is due to go,** the server's copy goes on time and the one in her Drive goes the morning after she connects again. She is notified when that happens. Disconnecting the same Google account in Helm can cause it, since Google cancels all of the site's sign-ins for an account together.
 
 ## When to revisit
 

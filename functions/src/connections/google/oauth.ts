@@ -49,8 +49,8 @@ const OPTIONS: CallableOptions = {
   ],
 };
 
-const AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
-const STATE_TTL_MS = 10 * 60_000;
+export const AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
+export const STATE_TTL_MS = 10 * 60_000;
 const MAX_OPEN_STATES = 10;
 const MAX_TEXT_LENGTH = 2000;
 const FIXTURE_CODE = 'fixture';
@@ -83,15 +83,15 @@ const toAccountId = (sub: string) =>
   GOOGLE_ACCOUNT_PREFIX +
   createHash('sha256').update(sub).digest('hex').slice(0, 16);
 
-const toBase64Url = (value: Buffer) => value.toString('base64url');
+export const toBase64Url = (value: Buffer) => value.toString('base64url');
 
-const stateRef = (firestore: Firestore, uid: string, state: string) =>
+export const stateRef = (firestore: Firestore, uid: string, state: string) =>
   firestore.doc(`connectionsServer/${uid}/oauthStates/${state}`);
 
 const accountRef = (firestore: Firestore, uid: string, accountId: string) =>
   firestore.doc(`connections/${uid}/accounts/${accountId}`);
 
-const isAllowedOrigin = (origin: string) =>
+export const isAllowedOrigin = (origin: string) =>
   origin === 'https://apps.moondreams.dev' ||
   /^https:\/\/moondreams-dev-apps[^/]*\.web\.app$/.test(origin) ||
   (isEmulator() && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin));
@@ -292,7 +292,7 @@ export const startGoogleConnection = onCall(OPTIONS, async (request) => {
   return result;
 });
 
-const readFinishRequest = (data: unknown) => {
+export const readFinishRequest = (data: unknown) => {
   if (
     !isRecord(data) ||
     !isText(data.code) ||
@@ -329,7 +329,7 @@ const readState = (data: Record<string, unknown>): StoredState => ({
 });
 
 /** Reads and deletes in one transaction, so a state opens one finish and no more. */
-const consumeState = (firestore: Firestore, uid: string, state: string) =>
+export const consumeState = (firestore: Firestore, uid: string, state: string) =>
   firestore.runTransaction(async (transaction) => {
     const ref = stateRef(firestore, uid, state);
     const snapshot = await transaction.get(ref);
@@ -349,7 +349,7 @@ interface Identity {
   grantedScopes: string[];
 }
 
-async function exchangeCode(
+export async function exchangeCode(
   code: string,
   state: StoredState,
 ): Promise<Identity> {
