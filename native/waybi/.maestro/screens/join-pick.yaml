@@ -4,6 +4,16 @@ appId: dev.moondreams.waybi
 ---
 - runFlow: lib/start.yaml
 - runScript: lib/join-invite.js
+# Your circles is on the Sharing tab (tab-bar.yaml).
+- extendedWaitUntil:
+    visible:
+      id: tab-map
+    timeout: 20000
+- tapOn:
+    id: tab-sharing
+- extendedWaitUntil:
+    visible: Your circles
+    timeout: 10000
 - tapOn: Your circles
 - tapOn: "Join with an invite.*"
 - extendedWaitUntil:
