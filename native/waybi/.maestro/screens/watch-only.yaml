@@ -20,6 +20,19 @@ appId: dev.moondreams.waybi
     timeout: 15000
 # The circle's people loaded under the note.
 - extendedWaitUntil:
+    visible:
+      id: people-sheet-header
+    timeout: 15000
+# At larger text (the OnePlus 12 part) the note or the banner fills the sheet's first height, and the rest is a
+# tap on the sheet's heading away, as for a person.
+- runFlow:
+    when:
+      notVisible: Kai
+    commands:
+      - tapOn:
+          id: people-sheet-header
+      - waitForAnimationToEnd
+- extendedWaitUntil:
     visible: Kai
     timeout: 15000
 - takeScreenshot: 02-map-watching

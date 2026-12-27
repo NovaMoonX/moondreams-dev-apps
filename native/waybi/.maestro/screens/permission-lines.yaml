@@ -20,6 +20,15 @@ appId: dev.moondreams.waybi
       id: restricted-banner
     timeout: 120000
 - assertVisible: Android can pause Waybi
+# At larger text (the OnePlus 12 part) the note or the banner fills the sheet's first height, and the rest is a
+# tap on the sheet's heading away, as for a person.
+- runFlow:
+    when:
+      notVisible: .*Turn on Physical activity.*
+    commands:
+      - tapOn:
+          id: people-sheet-header
+      - waitForAnimationToEnd
 - extendedWaitUntil:
     visible: .*Turn on Physical activity.*
     timeout: 15000
@@ -31,6 +40,10 @@ appId: dev.moondreams.waybi
     visible:
       id: restricted-banner
     timeout: 15000
-- assertVisible: .*Turn on Physical activity.*
+# Sharing scrolls; at larger text the line can sit under the banner, below the screen's edge.
+- scrollUntilVisible:
+    element: .*Turn on Physical activity.*
+    direction: DOWN
+    timeout: 15000
 - waitForAnimationToEnd
 - takeScreenshot: 02-sharing-restricted-and-activity
