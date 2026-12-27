@@ -4,6 +4,7 @@ import { logger } from 'firebase-functions';
 
 import { GoogleHttpError } from '../../connections/google/client.js';
 import {
+  dropGoogleAccessToken,
   getGoogleAccessToken,
   ReconnectNeeded,
 } from '../../connections/tokens.js';
@@ -34,6 +35,8 @@ export type ReportDrive = {
   reportsTabId: number;
   zone: string;
   needsReconnect: boolean;
+  /** A folder made before that Google no longer lets this server reach: only the owner can delete it. */
+  oldFolderId: string | null;
 };
 
 export async function readReportDrive(): Promise<ReportDrive | null> {
@@ -54,11 +57,26 @@ export async function readReportDrive(): Promise<ReportDrive | null> {
     reportsTabId: value.reportsTabId,
     zone: typeof value.zone === 'string' ? value.zone : 'UTC',
     needsReconnect: value.needsReconnect === true,
+    oldFolderId:
+      typeof value.oldFolderId === 'string' ? value.oldFolderId : null,
   };
 }
 
-export const tokenOf = (uid: string) =>
-  getGoogleAccessToken(getFirestore(), uid, REPORTS_ACCOUNT);
+/** Runs `job` with the owner's sign-in, once more with a new token when Google turns the one in hand away. */
+export async function withToken<T>(
+  uid: string,
+  job: (token: string) => Promise<T>,
+): Promise<T> {
+  const tokenOf = () =>
+    getGoogleAccessToken(getFirestore(), uid, REPORTS_ACCOUNT);
+  try {
+    return await job(await tokenOf());
+  } catch (error) {
+    if (!hasStatus(error, 401)) throw error;
+    dropGoogleAccessToken(uid, REPORTS_ACCOUNT);
+    return job(await tokenOf());
+  }
+}
 
 /** One call to Google. A refusal keeps only its status: its body can repeat what was sent. */
 async function ask<T>(
@@ -215,36 +233,56 @@ const makeFile = async (token: string, file: Record<string, unknown>) => {
   return made.id;
 };
 
-const isThere = async (token: string, id: string) => {
+/** `gone` also when Google no longer lets this server see it: the two answer the same. */
+const placeOf = async (
+  token: string,
+  id: string,
+): Promise<'there' | 'trashed' | 'gone'> => {
   try {
     const file = await ask<{ trashed?: boolean }>(
       token,
       'GET',
       `${DRIVE}/${id}?fields=trashed`,
     );
-    return file?.trashed !== true;
+    return file?.trashed === true ? 'trashed' : 'there';
   } catch (error) {
-    if (hasStatus(error, 404)) return false;
+    if (hasStatus(error, 404)) return 'gone';
     throw error;
   }
 };
 
-/** Whether the folder and the sheet made before are still in her Drive, out of the trash. */
-export const isDriveThere = async (token: string, drive: ReportDrive) =>
-  (
-    await Promise.all(
-      [drive.folderId, drive.sheetId].map((id) => isThere(token, id)),
-    )
-  ).every(Boolean);
+/** What became of the folder and the sheet made before: both `there`, or the folder `gone`, or one of them missing. */
+export const lookForDrive = async (
+  token: string,
+  { folderId, sheetId }: ReportDrive,
+): Promise<'there' | 'missing' | 'gone'> => {
+  const [folder, sheet] = await Promise.all([
+    placeOf(token, folderId),
+    placeOf(token, sheetId),
+  ]);
+  if (folder === 'gone') return 'gone';
+  return folder === 'there' && sheet === 'there' ? 'there' : 'missing';
+};
 
 /** Makes the private folder and the sheet in it, with both tabs ready: headings that stay put, a tick and a list. */
-export async function makeReportDrive(
-  token: string,
-): Promise<Pick<ReportDrive, 'folderId' | 'sheetId' | 'reportsTabId'>> {
+export async function makeReportDrive(token: string) {
   const folderId = await makeFile(token, {
     name: 'Waybi reports',
     mimeType: 'application/vnd.google-apps.folder',
   });
+  try {
+    return { folderId, ...(await makeSheet(token, folderId)) };
+  } catch (error) {
+    // Nothing is left behind, so trying again doesn't pile up folders.
+    await removeFile(token, folderId).catch(() => undefined);
+    throw error;
+  }
+}
+
+async function makeSheet(
+  token: string,
+  folderId: string,
+): Promise<Pick<ReportDrive, 'sheetId' | 'reportsTabId'>> {
   const sheetId = await makeFile(token, {
     name: 'Waybi reports',
     mimeType: 'application/vnd.google-apps.spreadsheet',
@@ -334,7 +372,7 @@ export async function makeReportDrive(
       ],
     }),
   );
-  return { folderId, sheetId, reportsTabId };
+  return { sheetId, reportsTabId };
 }
 
 /**
@@ -348,7 +386,9 @@ export async function withDrive(
   const drive = await readReportDrive();
   if (drive === null) return 'not-connected';
   try {
-    await job(driveDesk(drive, await tokenOf(drive.uid)), drive.zone);
+    await withToken(drive.uid, (token) =>
+      job(driveDesk(drive, token), drive.zone),
+    );
     return 'done';
   } catch (error) {
     if (error instanceof ReconnectNeeded) {

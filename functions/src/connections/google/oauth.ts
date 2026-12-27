@@ -28,7 +28,7 @@ import {
   GOOGLE_SECRETS,
   GOOGLE_TOKEN_URL,
   readGoogleClient,
-  revokeRefreshTokenAtGoogle,
+  revokeUnlessUsed,
   storeFixtureToken,
   storeRefreshToken,
 } from '../tokens.js';
@@ -79,7 +79,7 @@ const isText = (value: unknown): value is string =>
 const badRequest = () =>
   new HttpsError('invalid-argument', "That request wasn't understood.");
 
-const toAccountId = (sub: string) =>
+export const toAccountId = (sub: string) =>
   GOOGLE_ACCOUNT_PREFIX +
   createHash('sha256').update(sub).digest('hex').slice(0, 16);
 
@@ -469,11 +469,13 @@ export const finishGoogleConnection = onCall(OPTIONS, async (request) => {
 
   const accountId = toAccountId(identity.sub);
   const refuse = async (error: HttpsError) => {
-    if (identity.refreshToken !== null && !isFixture) {
-      const known = await accountRef(firestore, auth.uid, accountId).get();
-      if (!known.exists)
-        await revokeRefreshTokenAtGoogle(identity.refreshToken);
-    }
+    if (identity.refreshToken !== null && !isFixture)
+      await revokeUnlessUsed(
+        firestore,
+        auth.uid,
+        accountId,
+        identity.refreshToken,
+      );
     throw error;
   };
   if (state.accountId !== null && state.accountId !== accountId) {

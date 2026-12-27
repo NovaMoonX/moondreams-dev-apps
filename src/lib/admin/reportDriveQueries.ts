@@ -9,12 +9,14 @@ import { ADMIN_QUERY_KEY } from './adminQueries';
 export interface ReportDriveStatus {
   state: 'off' | 'on' | 'needsReconnect' | 'missing';
   folderUrl: string | null;
+  /** One made before a sign-in was cancelled at Google, which only the owner can delete. */
+  oldFolderUrl: string | null;
 }
 
-const readDrive = httpsCallable<void, ReportDriveStatus>(
-  functions,
-  'readWaybiReportDrive',
-);
+const readDrive = httpsCallable<
+  { isOldFolderDeleted?: boolean },
+  ReportDriveStatus
+>(functions, 'readWaybiReportDrive');
 const startDrive = httpsCallable<
   { origin: string },
   { authUrl: string; state: string }
@@ -39,9 +41,12 @@ export const reportDriveFailureOptions = () =>
 export const reportDriveQueryOptions = () =>
   queryOptions({
     queryKey: REPORT_DRIVE_KEY,
-    queryFn: async () => (await readDrive()).data,
+    queryFn: async () => (await readDrive({})).data,
     retry: false,
   });
+
+export const forgetOldReportFolder = async () =>
+  (await readDrive({ isOldFolderDeleted: true })).data;
 
 export const finishReportDrive = async (returned: {
   code: string;

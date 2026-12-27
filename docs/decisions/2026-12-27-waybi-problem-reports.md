@@ -38,7 +38,9 @@ For the owner's copy:
 ## Known limits
 
 - **An answer's words stay in the sheet's history,** because she writes them there. So an answer never names a person or a place.
-- **If Google no longer takes her sign-in on the day something is due to go,** the server's copy goes on time and the one in her Drive goes the morning after she connects again. She is notified when that happens. Disconnecting the same Google account in Helm can cause it, since Google cancels all of the site's sign-ins for an account together.
+- **If Google no longer takes her sign-in on the day something is due to go,** the server's copy goes on time and the one in her Drive goes the morning after she connects again. She is notified when that happens.
+- **If she takes away the site's access on Google's own page,** Google may never let the server reach the files it made before. The admin page then links the old folder and asks her to delete it. Removing the same account in Helm doesn't do this: Google would cancel everything at once, so nothing is cancelled there while the reports use the account.
+- **The daily match and a change at the same minute** can put a row in the wrong place in the sheet. No name or words are in one, and the next match puts it right.
 
 ## When to revisit
 

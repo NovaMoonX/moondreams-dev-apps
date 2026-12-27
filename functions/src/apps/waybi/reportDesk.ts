@@ -133,7 +133,8 @@ type Kept = {
   isPictureSaved: boolean;
 };
 
-const keptPath = (number: string) => `waybi/meta/reportFiles/${number}`;
+const KEPT_FILES = 'waybi/meta/reportFiles';
+const keptPath = (number: string) => `${KEPT_FILES}/${number}`;
 
 const fieldsOf = (value: unknown) =>
   (typeof value === 'object' && value !== null ? value : {}) as Record<
@@ -199,6 +200,47 @@ async function readTab(sheet: SheetPort, tab: Tab): Promise<unknown[][]> {
   return rows;
 }
 
+const freshReport = async (store: ReportStore, number: string) =>
+  readReport(await store.read(reportPath(number)));
+
+/** The id a file of this report goes by. Settled in one transaction, so two runs at once never make a file each. */
+async function claimId(
+  store: ReportStore,
+  desk: Desk,
+  path: string,
+): Promise<string | null> {
+  const id = await desk.newId();
+  await store.transaction(path, (current) =>
+    typeof current === 'string' ? undefined : id,
+  );
+  const settled = await store.read(path);
+  return typeof settled === 'string' ? settled : null;
+}
+
+/** Saves a file, then looks again: one whose report or picture went meanwhile goes too. Answers whether it stays. */
+async function saveFile(
+  store: ReportStore,
+  desk: Desk,
+  number: string,
+  part: 'words' | 'picture',
+  id: string,
+  file: Parameters<FilePort['save']>[1],
+): Promise<boolean> {
+  await desk.save(id, file);
+  const [report, kept] = await Promise.all([
+    freshReport(store, number),
+    store.read(keptPath(number)).then(readKept),
+  ]);
+  if (
+    report !== null &&
+    kept[part] === id &&
+    (part === 'words' || report.hasPicture)
+  )
+    return true;
+  await desk.remove(id);
+  return false;
+}
+
 /** Puts a report's words and picture in Drive, or takes them out. Ids are kept before files are made. */
 async function keepFiles(
   store: ReportStore,
@@ -207,58 +249,57 @@ async function keepFiles(
   report: ProblemReport | null,
   zone: string,
 ): Promise<Kept> {
-  const before = readKept(await store.read(keptPath(number)));
-  if (report === null) {
+  const path = keptPath(number);
+  const before = readKept(await store.read(path));
+  const forget = async (ids: (string | null)[]) => {
     await Promise.all(
-      [before.words, before.picture]
-        .filter((id) => id !== null)
-        .map((id) => desk.remove(id)),
+      ids.filter((id) => id !== null).map((id) => desk.remove(id)),
     );
-    await store.update({ [keptPath(number)]: null });
+    await store.update({ [path]: null });
     return readKept(null);
-  }
-  const kept: Kept = {
-    ...before,
-    words: before.words ?? (await desk.newId()),
-    picture: before.picture ?? (report.hasPicture ? await desk.newId() : null),
   };
-  if (kept.words !== before.words || kept.picture !== before.picture)
-    await store.update({ [keptPath(number)]: kept });
+  if (report === null) return forget([before.words, before.picture]);
 
-  const words = toFileText(number, report, zone);
-  if (kept.words !== null && markOf(words) !== kept.savedText) {
-    await desk.save(kept.words, {
+  const words = before.words ?? (await claimId(store, desk, `${path}/words`));
+  const body = toFileText(number, report, zone);
+  if (words !== null && markOf(body) !== before.savedText) {
+    const isKept = await saveFile(store, desk, number, 'words', words, {
       name: `${number}.txt`,
       type: 'text/plain',
-      base64: Buffer.from(words, 'utf8').toString('base64'),
+      base64: Buffer.from(body, 'utf8').toString('base64'),
     });
-    await store.update({ [`${keptPath(number)}/savedText`]: markOf(words) });
+    if (!isKept) return forget([before.picture]);
+    await store.update({ [`${path}/savedText`]: markOf(body) });
   }
-  if (kept.picture !== null && !report.hasPicture) {
-    await desk.remove(kept.picture);
-    await store.update({
-      [`${keptPath(number)}/picture`]: null,
-      [`${keptPath(number)}/isPictureSaved`]: null,
-    });
-    return { ...kept, picture: null };
+  if (!report.hasPicture) {
+    if (before.picture !== null) await desk.remove(before.picture);
+    if (before.picture !== null || before.isPictureSaved)
+      await store.update({
+        [`${path}/picture`]: null,
+        [`${path}/isPictureSaved`]: null,
+      });
+    return { ...before, words, picture: null, isPictureSaved: false };
   }
-  if (kept.picture !== null && !kept.isPictureSaved) {
+  const picture =
+    before.picture ?? (await claimId(store, desk, `${path}/picture`));
+  if (picture !== null && !before.isPictureSaved) {
     const base64 = await store.readPicture(picturePath(number));
-    if (base64 !== null) {
-      await desk.save(kept.picture, {
+    const isKept =
+      base64 !== null &&
+      (await saveFile(store, desk, number, 'picture', picture, {
         name: `${number}.jpg`,
         type: 'image/jpeg',
         base64,
-      });
-      await store.update({ [`${keptPath(number)}/isPictureSaved`]: true });
-    }
+      }));
+    if (isKept) await store.update({ [`${path}/isPictureSaved`]: true });
   }
-  return kept;
+  return { ...before, words, picture };
 }
 
 /**
  * Makes Drive match one report: its files and its row, added, rewritten, or removed with the report. The function that
- * calls it takes one report at once; if two runs still each add a row, `matchDesk` drops one.
+ * calls it takes one report at once. If the daily match runs beside it a row can be doubled or land in another's place;
+ * no words are in one, and the next match puts it right.
  */
 export async function copyToDesk(
   store: ReportStore,
@@ -266,11 +307,12 @@ export async function copyToDesk(
   number: string,
   zone: string,
 ): Promise<'added' | 'changed' | 'removed' | 'nothing'> {
-  const report = readReport(await store.read(reportPath(number)));
+  const before = await freshReport(store, number);
   // The files first: whatever happens to the sheet, what someone wrote goes when its report does.
-  const kept = await keepFiles(store, desk, number, report, zone);
+  const kept = await keepFiles(store, desk, number, before, zone);
   const rows = await readTab(desk, 'Reports');
   const row = rowOf(rows, number);
+  const report = before === null ? null : await freshReport(store, number);
   if (report === null) {
     if (row === null) return 'nothing';
     await desk.removeRow(row);
@@ -288,13 +330,13 @@ export async function copyToDesk(
 
 /** One after another, each on its own: one that Google refuses is counted and doesn't hold up the rest. */
 const inTurn = async <T>(
-  sheet: SheetPort,
   items: T[],
+  pause: () => Promise<void>,
   job: (item: T) => Promise<unknown>,
 ): Promise<number> =>
   items.slice(0, MOST_AT_ONCE).reduce(async (previous, item) => {
     const failed = await previous;
-    await sheet.pause();
+    await pause();
     return job(item).then(
       () => failed,
       () => failed + 1,
@@ -311,43 +353,64 @@ export async function matchDesk(
   reports: Record<string, unknown>,
   zone: string,
 ): Promise<{ repeats: number; fixed: number; failed: number }> {
+  const areFilesRight = (number: string, value: unknown) => {
+    const report = readReport(reports[number]);
+    const kept = readKept(value);
+    if (report === null) return value === undefined;
+    return (
+      kept.words !== null &&
+      kept.savedText === markOf(toFileText(number, report, zone)) &&
+      kept.isPictureSaved === report.hasPicture &&
+      (kept.picture !== null) === report.hasPicture
+    );
+  };
+  // Before the sheet is read, so a sheet that can't be read never keeps a file past its time.
+  const keptBefore = fieldsOf(await store.read(KEPT_FILES));
+  const filesToFix = [
+    ...new Set([...Object.keys(reports), ...Object.keys(keptBefore)]),
+  ].filter(
+    (number) =>
+      isReportNumber(number) && !areFilesRight(number, keptBefore[number]),
+  );
+  const failedFiles = await inTurn(
+    filesToFix,
+    async () => {},
+    async (number) =>
+      keepFiles(store, desk, number, await freshReport(store, number), zone),
+  );
+
   const [rows, allKept] = await Promise.all([
     readTab(desk, 'Reports'),
-    store.read('waybi/meta/reportFiles').then(fieldsOf),
+    store.read(KEPT_FILES).then(fieldsOf),
   ]);
   const numbers = rows.map(([first]) => text(first));
   const repeats = numbers.filter(
     (number, index) =>
       isReportNumber(number) && numbers.indexOf(number) !== index,
   );
-  const failedRepeats = await inTurn(desk, repeats, async (number) => {
+  const failedRepeats = await inTurn(repeats, desk.pause, async (number) => {
     const now = (await desk.rows('Reports')).map(([first]) => text(first));
     const last = now.lastIndexOf(number);
     if (last !== now.indexOf(number)) await desk.removeRow(last + 1);
   });
-  const isSettled = (number: string) => {
+  const isRowRight = (number: string) => {
     const report = readReport(reports[number]);
-    const kept = readKept(allKept[number]);
     const row = rows[numbers.indexOf(number)];
-    if (report === null)
-      return row === undefined && kept.words === null && kept.picture === null;
-    return (
-      row !== undefined &&
-      isSameRow(row, toCells(number, report, kept, zone)) &&
-      kept.savedText === markOf(toFileText(number, report, zone)) &&
-      kept.isPictureSaved === report.hasPicture
-    );
+    if (report === null || row === undefined)
+      return report === null && row === undefined;
+    const kept = readKept(allKept[number]);
+    return isSameRow(row, toCells(number, report, kept, zone));
   };
-  const toFix = [
-    ...new Set([...Object.keys(reports), ...Object.keys(allKept), ...numbers]),
-  ].filter((number) => isReportNumber(number) && !isSettled(number));
-  const failedFixes = await inTurn(desk, toFix, (number) =>
+  const rowsToFix = [...new Set([...Object.keys(reports), ...numbers])].filter(
+    (number) => isReportNumber(number) && !isRowRight(number),
+  );
+  const failedRows = await inTurn(rowsToFix, desk.pause, (number) =>
     copyToDesk(store, desk, number, zone),
   );
   return {
     repeats: repeats.length,
-    fixed: toFix.length,
-    failed: failedRepeats + failedFixes,
+    fixed: new Set([...filesToFix, ...rowsToFix]).size,
+    failed: failedFiles + failedRepeats + failedRows,
   };
 }
 
@@ -372,6 +435,12 @@ const isSameAnswer = (a: Answer, b: Answer) =>
 const answerKey = ({ number, then }: Answer, words: string, latest: string) =>
   `answer-${createHash('sha256').update([number, then, words, latest].join('|')).digest('hex').slice(0, 24)}`;
 
+/** The answer on its way: a run that stops before its tick comes off is followed by one that uses the same key. */
+const ON_ITS_WAY = 'waybi/meta/reportAnswer';
+
+const markOfAnswer = ({ number, then }: Answer, words: string) =>
+  markOf([number, then, words].join('|'));
+
 /** Sends one answer, or says in a few words why it can't go. */
 async function sendAnswer(
   store: ReportStore,
@@ -394,10 +463,17 @@ async function sendAnswer(
       (last, [key, { at }]) => (at > last[1] ? [key, at] : last),
       ['', 0],
     )[0];
+  const mark = markOfAnswer(answer, words);
+  const onItsWay = fieldsOf(await store.read(ON_ITS_WAY));
+  const key =
+    onItsWay.mark === mark && typeof onItsWay.key === 'string'
+      ? onItsWay.key
+      : answerKey(answer, words, latest);
+  await store.update({ [ON_ITS_WAY]: { mark, key } });
   const isSent = await changeReport(
     store,
     answer.number,
-    { status, reply: { key: answerKey(answer, words, latest), text: words } },
+    { status, reply: { key, text: words } },
     now,
   );
   return isSent ? null : 'That report is gone';
@@ -431,6 +507,7 @@ export async function sendAnswers(
       false,
       why ?? `Sent ${shownAt(now, zone)}`,
     ]);
+  await store.update({ [ON_ITS_WAY]: null });
   await sheet.pause();
   return sendAnswers(store, sheet, now, zone, {
     sent: counts.sent + (why === null ? 1 : 0),

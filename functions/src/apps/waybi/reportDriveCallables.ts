@@ -19,24 +19,26 @@ import {
   readFinishRequest,
   STATE_TTL_MS,
   stateRef,
+  toAccountId,
   toBase64Url,
 } from '../../connections/google/oauth.js';
 import {
   GOOGLE_SECRETS,
   readGoogleClient,
   ReconnectNeeded,
+  revokeUnlessUsed,
   storeRefreshToken,
 } from '../../connections/tokens.js';
 import {
   DRIVE_PATH,
-  isDriveThere,
+  lookForDrive,
   makeReportDrive,
   readReportDrive,
   removeFile,
   REPORTS_ACCOUNT,
   REPORTS_SCOPE,
   type ReportDrive,
-  tokenOf,
+  withToken,
 } from './reportDrive.js';
 
 if (getApps().length === 0) {
@@ -69,22 +71,37 @@ function ownerUid(auth: CallableRequest['auth']): string {
   return auth.uid;
 }
 
-/** Whether reports reach the owner's Drive, for the admin page. */
+const folderUrlOf = (id: string) =>
+  `https://drive.google.com/drive/folders/${id}`;
+
+/** Whether reports reach the owner's Drive, for the admin page. `isOldFolderDeleted` takes an old folder off the page. */
 export const readWaybiReportDrive = onCall(OPTIONS, async (request) => {
   ownerUid(request.auth);
+  const { isOldFolderDeleted } = (request.data ?? {}) as {
+    isOldFolderDeleted?: unknown;
+  };
+  if (isOldFolderDeleted === true)
+    await getDatabase().ref(`${DRIVE_PATH}/oldFolderId`).remove();
   const drive = await readReportDrive();
-  if (drive === null) return { state: 'off', folderUrl: null };
-  const folderUrl = `https://drive.google.com/drive/folders/${drive.folderId}`;
-  if (drive.needsReconnect) return { state: 'needsReconnect', folderUrl };
+  if (drive === null)
+    return { state: 'off', folderUrl: null, oldFolderUrl: null };
+  const folderUrl = folderUrlOf(drive.folderId);
+  const oldFolderUrl = drive.oldFolderId && folderUrlOf(drive.oldFolderId);
+  if (drive.needsReconnect)
+    return { state: 'needsReconnect', folderUrl, oldFolderUrl };
   try {
-    return (await isDriveThere(await tokenOf(drive.uid), drive))
-      ? { state: 'on', folderUrl }
-      : { state: 'missing', folderUrl: null };
+    const place = await withToken(drive.uid, (token) =>
+      lookForDrive(token, drive),
+    );
+    return {
+      state: place === 'there' ? 'on' : 'missing',
+      folderUrl: place === 'there' ? folderUrl : null,
+      oldFolderUrl,
+    };
   } catch (error) {
-    if (error instanceof ReconnectNeeded)
-      return { state: 'needsReconnect', folderUrl };
     // Google didn't answer: nothing says the folder is gone.
-    return { state: 'on', folderUrl };
+    const state = error instanceof ReconnectNeeded ? 'needsReconnect' : 'on';
+    return { state, folderUrl, oldFolderUrl };
   }
 });
 
@@ -140,6 +157,7 @@ const isZone = (value: unknown): value is string => {
   }
 };
 
+/** Starts the files over, deleting the ones this server can still reach. The daily match makes them again. */
 async function forgetFiles(token: string) {
   const files = getDatabase().ref('waybi/meta/reportFiles');
   const kept = ((await files.get()).val() ?? {}) as Record<
@@ -172,41 +190,66 @@ export const finishWaybiReportDrive = onCall(OPTIONS, async (request) => {
       'That sign-in expired. Start again.',
     );
   const identity = await exchangeCode(code, state);
-  if (!identity.grantedScopes.includes(REPORTS_SCOPE))
-    throw new HttpsError(
-      'permission-denied',
-      "Nothing was connected: the permission it needs wasn't granted.",
-    );
+  const googleAccountId = toAccountId(identity.sub);
+  const refuse = async (error: HttpsError) => {
+    if (identity.refreshToken !== null)
+      await revokeUnlessUsed(
+        firestore,
+        uid,
+        googleAccountId,
+        identity.refreshToken,
+      );
+    throw error;
+  };
   // Reports stay in the Drive of the account that owns them, never one picked by mistake on Google's page.
   if (identity.email?.trim().toLowerCase() !== ADMIN_EMAIL)
-    throw new HttpsError(
-      'failed-precondition',
-      'That is a different Google account.',
-      { reason: 'other-account' },
+    return refuse(
+      new HttpsError(
+        'failed-precondition',
+        'That is a different Google account.',
+        { reason: 'other-account' },
+      ),
+    );
+  if (!identity.grantedScopes.includes(REPORTS_SCOPE))
+    return refuse(
+      new HttpsError(
+        'permission-denied',
+        "Nothing was connected: the permission it needs wasn't granted.",
+      ),
     );
   await storeRefreshToken(firestore, uid, REPORTS_ACCOUNT, {
     refreshToken: identity.refreshToken,
     grantedScopes: identity.grantedScopes,
     now: Date.now(),
+    googleAccountId,
   });
-  const token = await tokenOf(uid);
   const before = await readReportDrive();
-  const isKept = before !== null && (await isDriveThere(token, before));
-  // A folder she threw away takes its files along for good, and the daily match makes them again in the new one.
-  if (before !== null && !isKept) await forgetFiles(token);
-  const place = isKept ? before : await makeReportDrive(token);
-  const drive: ReportDrive = {
-    uid,
-    folderId: place.folderId,
-    sheetId: place.sheetId,
-    reportsTabId: place.reportsTabId,
-    zone: isZone(zone) ? zone : 'UTC',
-    needsReconnect: false,
-  };
+  const drive = await withToken(uid, async (token): Promise<ReportDrive> => {
+    const place = before && (await lookForDrive(token, before));
+    // Deleting takes along the files of a folder in the trash. One Google hides is left for the owner to delete.
+    if (place === 'missing' || place === 'gone') await forgetFiles(token);
+    const { folderId, sheetId, reportsTabId } =
+      before && place === 'there' ? before : await makeReportDrive(token);
+    return {
+      uid,
+      folderId,
+      sheetId,
+      reportsTabId,
+      zone: isZone(zone) ? zone : 'UTC',
+      needsReconnect: false,
+      oldFolderId:
+        before && place === 'gone'
+          ? before.folderId
+          : (before?.oldFolderId ?? null),
+    };
+  });
   await getDatabase().ref(DRIVE_PATH).set(drive);
-  logger.info('waybi.reports.driveConnected', { isKept });
+  logger.info('waybi.reports.driveConnected', {
+    isKept: before?.folderId === drive.folderId,
+  });
   return {
     state: 'on',
-    folderUrl: `https://drive.google.com/drive/folders/${drive.folderId}`,
+    folderUrl: folderUrlOf(drive.folderId),
+    oldFolderUrl: drive.oldFolderId && folderUrlOf(drive.oldFolderId),
   };
 });

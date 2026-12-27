@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import {
   connectReportDrive,
+  forgetOldReportFolder,
   REPORT_DRIVE_KEY,
   reportDriveFailureOptions,
   reportDriveQueryOptions,
@@ -47,6 +48,10 @@ function ReportDriveCard() {
       if (next !== null) queryClient.setQueryData(REPORT_DRIVE_KEY, next);
     },
   });
+  const forgetOld = useMutation({
+    mutationFn: forgetOldReportFolder,
+    onSuccess: (next) => queryClient.setQueryData(REPORT_DRIVE_KEY, next),
+  });
   if (status.isPending) return null;
   if (status.isError) {
     return (
@@ -55,7 +60,7 @@ function ReportDriveCard() {
       </p>
     );
   }
-  const { state, folderUrl } = status.data;
+  const { state, folderUrl, oldFolderUrl } = status.data;
   const failure = connect.error ?? returnFailure;
   return (
     <section className={join(CARD_CLASS, 'space-y-4 p-5')}>
@@ -85,6 +90,32 @@ function ReportDriveCard() {
           </a>
         )}
       </div>
+      {oldFolderUrl === null ? null : (
+        <div className='space-y-2'>
+          <p className='text-foreground text-sm'>
+            An older{' '}
+            <a
+              href={oldFolderUrl}
+              target='_blank'
+              rel='noreferrer'
+              className='font-medium underline underline-offset-4'
+            >
+              Waybi reports folder
+            </a>{' '}
+            may still be in your Drive. Waybi can&apos;t reach it any more, so
+            delete it there to keep old reports from staying.
+          </p>
+          <Button
+            type='button'
+            variant='secondary'
+            disabled={forgetOld.isPending}
+            className={DISABLED_CLASS}
+            onClick={() => forgetOld.mutate()}
+          >
+            I&apos;ve deleted it
+          </Button>
+        </div>
+      )}
       {failure !== null && state !== 'on' ? (
         <p role='alert' className='text-destructive text-sm'>
           {getFailureText(failure)}
