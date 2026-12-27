@@ -109,6 +109,7 @@ export const NODES_NOT_KEYED_BY_PERSON = [
   'invites', // keyed by code: a code the person made goes with them, the rest stay with their circles (#1655)
   'circlePhotos', // keyed by circle: leaving a circle removes their copy there (#1765)
   'meta',
+  'serverConfig', // server-only switches, such as the store reviewers' made-up person's off switch (#1937)
 ] as const;
 
 /**
