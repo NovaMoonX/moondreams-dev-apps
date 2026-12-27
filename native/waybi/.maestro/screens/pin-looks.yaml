@@ -50,6 +50,11 @@ appId: dev.moondreams.waybi
 - assertVisible:
     id: map-pile-spread
     text: 'opened side-by-side:yes'
+# Close the opened pile with a tap on the map away from it: an open pile stays open while the same people are in it,
+# so step 04 would show the ring and not a pile to tap (CI, Dec 25).
+- tapOn:
+    point: 85%, 40%
+- waitForAnimationToEnd
 - setLocation:
     latitude: 40.67842
     longitude: -73.9441
