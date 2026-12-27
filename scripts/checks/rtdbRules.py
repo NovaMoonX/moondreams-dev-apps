@@ -8,7 +8,8 @@ member the owner shares On the map or Live with and isn't on a break from), `way
 the same, but only through a circle the owner keeps on Live), `waybi/points/$uid` (the owner only), circles and their
 members, each person's circle list, direct shares, and the function-written `waybi/access` and `waybi/directTo`
 (`waybi/circleTombstones` has no client read or write: it retires a removed circle's id; nor have `waybi/invites`,
-`waybi/circleInvites` and `waybi/inviteMisses`, which only the invite callables use), `waybi/deletions/$uid`
+`waybi/circleInvites` and `waybi/inviteMisses`, which only the invite callables use, nor `waybi/problemReports` and
+`waybi/reportSends`, which only the report functions use), `waybi/myReports/$uid` (a person's own reports, read by them), `waybi/deletions/$uid`
 (a pending account deletion: its owner reads it, only the deletion callables write it, and while it stands nobody
 else reads the person's spot and their phone adds no spot or day history), and places: each
 person's own (`waybi/userPlaces/$uid`), a circle's (`waybi/circlePlaces/$cid`, its members; changed by its maker, or by
@@ -255,6 +256,15 @@ def sharing_cases(me, me_tok, sharing):
         ('invites: someone gives an invite more uses', 'PATCH', 'waybi/invites/K7Q4MD', {'usesLeft': 99}, me_tok, 'deny'),
         ('invites: a member reads their circle\'s current code', 'GET', f'waybi/circleInvites/{c["live"]}', None, me_tok, 'deny'),
         ('invites: someone clears their own wrong guesses', 'DELETE', f'waybi/inviteMisses/{me}', None, me_tok, 'deny'),
+        # Problem reports: the server keeps them; a person reads only their own list.
+        ('reports: a person reads their own list', 'GET', f'waybi/myReports/{me}', None, me_tok, 'allow'),
+        ('reports: someone else in the circle reads a person\'s list', 'GET', f'waybi/myReports/{me}', None, tok['live'], 'deny'),
+        ('reports: someone signed out reads a person\'s list', 'GET', f'waybi/myReports/{me}', None, None, 'deny'),
+        ('reports: a person changes their own list', 'PUT', f'waybi/myReports/{me}/WB-1/status', 'fixed', me_tok, 'deny'),
+        ('reports: the person who made a report reads what the server keeps', 'GET', 'waybi/problemReports/WB-1', None, me_tok, 'deny'),
+        ('reports: someone lists every report', 'GET', 'waybi/problemReports', None, me_tok, 'deny'),
+        ('reports: someone writes a report themselves', 'PUT', 'waybi/problemReports/WB-9', {'uid': me, 'words': 'hi'}, me_tok, 'deny'),
+        ('reports: someone clears how many they sent today', 'DELETE', f'waybi/reportSends/{me}', None, me_tok, 'deny'),
         ('circles: someone makes a circle with only themselves in it, named', 'PATCH', 'waybi',
          {f'circles/{new_cid}n/meta': meta, f'circles/{new_cid}n/members/{me}': {**mine, 'name': 'Nova'}, f'userCircles/{me}/{new_cid}n': True}, me_tok, 'allow'),
         ('circles: someone makes a circle with only themselves in it', 'PATCH', 'waybi',
