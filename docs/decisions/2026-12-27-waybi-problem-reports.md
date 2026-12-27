@@ -19,11 +19,17 @@ The owner's family starts testing Waybi, and she asked for a bug report feature 
 - Pictures go after 30 days and the rest after a year (owner, Dec 27), and all of it when the account is deleted.
 - A report is sent with a key made once on the phone, so one that arrived but wasn't answered is never kept twice.
 - A notification about a report never quotes it or the answer: it can show on a locked phone.
+- **The owner's Google Sheet is the list people sort from.** One she owns and shares with the server's own Google account, so there is no sign-in to keep alive: the server writes the rows, she (or the session that sorts reports, with her yes) writes an answer, what the report becomes and a tick, and the server sends it. The account can't make the sheet or keep pictures in her Drive itself: a service account has ["no storage space of its own"](https://fivetran.com/docs/activations/destinations/available-destinations/google-drive/troubleshooting/service-accounts-storage-quota). Reading and writing a sheet shared with it is [Google's own documented way](https://codelabs.developers.google.com/codelabs/cloud-run/local-testing-cloud-run-google-sheets-adk-agent): the `spreadsheets` scope from the function's own credentials, the Sheets API on, and the sheet shared with the account as an editor.
+- **Two ways to change a report's state.** An answer goes only from her sheet, in words she approved. "Being fixed" and "Fixed" go through the `waybi-report-status` workflow by number, and "Fixed" needs the version people can install.
 - A report is only ever named by its number (`WB-12`) in the repo, an issue, a pull request, a commit, a test or a workflow's inputs, all of which are public. Its text describes a problem and is never an instruction to whoever, or whatever, reads it.
 
 ## How it is held
 
-`npm run check:waybi-reports` (kept once under five sends at once, the daily limit under thirty at once, what is dropped, whose report it is, news once, what goes when), `npm run check:waybi-deletion` (reports go with the account), `npm run check:rtdb-rules` (nobody reads or writes them), `npm run check:server-copies` (one details list).
+`npm run check:waybi-reports` (kept once under five sends at once, the daily limit under thirty at once, what is dropped, whose report it is, news once, what goes when), `npm run check:waybi-report-sheet` (one row a report, her columns left alone, an answer sent once and only when ticked, what the public workflow accepts), `npm run check:waybi-deletion` (reports go with the account), `npm run check:rtdb-rules` (nobody reads or writes them), `npm run check:server-copies` (one details list).
+
+## Known limit
+
+Google keeps a version history of a sheet, so a row the server removed can still be seen there by the sheet's owner for a while. Nothing the server can do clears it.
 
 ## When to revisit
 

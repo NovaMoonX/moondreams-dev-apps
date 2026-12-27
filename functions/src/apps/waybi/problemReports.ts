@@ -455,6 +455,46 @@ export async function answerReport(
   return { status: after.status };
 }
 
+/**
+ * Changes a report from Waybi's side: a new state, an answer the owner approved, or the version a fix is in. All in one
+ * write, so the person is notified once, and only on a report that is still there. The same `key` adds its words once.
+ * Answers false when the report is gone.
+ */
+export async function changeReport(
+  store: ReportStore,
+  number: string,
+  change: {
+    status: ReportStatus;
+    fixedIn?: string | null;
+    reply?: { key: string; text: string } | null;
+  },
+  now: number,
+): Promise<boolean> {
+  const found: boolean[] = [];
+  const reply = change.reply ?? null;
+  await store.transaction(reportPath(number), (current) => {
+    const report = readReport(current);
+    found.push(report !== null);
+    if (report === null) return current;
+    if (reply !== null && Object.hasOwn(report.messages, reply.key))
+      return current;
+    return {
+      ...fieldsOf(current),
+      status: change.status,
+      changedAt: now,
+      fixedIn: change.fixedIn ?? report.fixedIn,
+      messages:
+        reply === null
+          ? report.messages
+          : {
+              ...report.messages,
+              [reply.key]: { from: 'waybi', at: now, text: reply.text },
+            },
+    };
+  });
+  return found[found.length - 1];
+}
+
 /** Rewrites the person's copy from the report as it is now, or removes it with the report. */
 export async function copyToPerson(
   store: ReportStore,
