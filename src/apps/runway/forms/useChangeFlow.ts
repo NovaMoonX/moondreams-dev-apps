@@ -511,6 +511,7 @@ export function useChangeFlow({
   };
 
   const refuseOffline = () => {
+    onlineWaitRef.current?.abort();
     if (navigator.onLine) return false;
     onlineWaitRef.current = new AbortController();
     window.addEventListener(
