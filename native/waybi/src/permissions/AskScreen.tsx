@@ -56,9 +56,14 @@ type Props = {
   top?: 'location' | 'notify';
   /** A quiet way elsewhere, under the card of lines (the blocking screen's **Your account**). */
   below?: ReactNode;
+  /**
+   * A quiet second way on, under the buttons, where it shows at every phone and text size without scrolling
+   * ("I only want to see my people": at larger text, under the card of lines it fell below the screen's edge).
+   */
+  footerLink?: ReactNode;
 };
 
-export function AskScreen({ title, body, lines, primary, onNotNow, extra, top = 'location', below }: Props) {
+export function AskScreen({ title, body, lines, primary, onNotNow, extra, top = 'location', below, footerLink }: Props) {
   return (
     <Screen
       className={top === 'location' ? 'gap-[22px] px-6 pt-12' : 'gap-5 px-6 pt-7'}
@@ -72,6 +77,7 @@ export function AskScreen({ title, body, lines, primary, onNotNow, extra, top = 
               Not now
             </Button>
           ) : null}
+          {footerLink}
         </View>
       }
     >

@@ -94,7 +94,7 @@ export default function LocationAsk() {
       ]}
       primary={{ label: 'Continue', onPress: ask, loading: asking }}
       onNotNow={watchMode ? notNow : undefined}
-      below={
+      footerLink={
         watchMode === 'watching' ? undefined : (
           <Button
             testID='watch-only'

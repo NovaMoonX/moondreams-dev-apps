@@ -131,7 +131,10 @@ async function readAndroid(asked: Asked): Promise<PermissionState> {
     canAskLocation: true,
     precise: fine,
     notifications: encouraged(notify, 'notifications'),
-    motion: encouraged(motion, 'motion'),
+    // Physical activity is asked with location, so location already granted some other way (Android's settings, an
+    // update from before Waybi asked, a test phone) leaves it with no ask of its own: it counts as off, so its line
+    // and Turn on show (a never-asked permission still gets Android's dialog from Turn on).
+    motion: motion ? 'on' : anyLocation ? 'off' : encouraged(motion, 'motion'),
     backgroundRestricted: isBackgroundRestricted(),
   };
 }

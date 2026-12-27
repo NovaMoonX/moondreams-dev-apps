@@ -183,21 +183,23 @@ export default function LocationNeeded() {
         ]}
         primary={{ label: copy.button, onPress: fix, loading: fixing }}
         onNotNow={canSkip ? goOn : undefined}
+        footerLink={
+          watchMode === 'watching' ? undefined : (
+            <Button
+              testID='watch-only'
+              variant='link'
+              size='sm'
+              className='self-center'
+              onPress={watchOnly}
+            >
+              I only want to see my people
+            </Button>
+          )
+        }
         below={
           // Nothing else is reachable from here while it blocks, so the account stays one tap away: signing out, and
           // the account's other choices, never wait on a permission.
           <View className='items-center'>
-            {watchMode === 'watching' ? null : (
-              <Button
-                testID='watch-only'
-                variant='link'
-                size='sm'
-                className='self-center'
-                onPress={watchOnly}
-              >
-                I only want to see my people
-              </Button>
-            )}
             <Button
               variant='link'
               size='sm'
