@@ -40,6 +40,7 @@ import {
   tripDiff,
   withTripNote,
 } from '@/tracking/runLog';
+import { forgetLookTracking } from '@/look/lookTracking';
 import { buildReceivedExport } from '@/tracking/receivedLog';
 import { clearReceived, loadReceived } from '@/tracking/receivedStore';
 import { loadTrips, saveTrips } from '@/tracking/trips';
@@ -261,6 +262,8 @@ function TrackingTest() {
         });
       }
       await startTracking();
+      // Started by hand: it stays on after any Look that was running ends.
+      await forgetLookTracking();
       addToast({ title: 'Tracking started', type: 'success' });
     } catch (error) {
       showError("Couldn't start tracking. Try again.", error);

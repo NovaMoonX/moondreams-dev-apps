@@ -1,5 +1,5 @@
-// Whether this phone sends Live, on a fixed clock (src/live/liveState.ts): a circle on Live, a running Go Live or a
-// one-to-one share turns it on; Nothing and a break never do; 20% battery or Battery Saver slows it, and it comes back
+// Whether this phone sends Live, on a fixed clock (src/live/liveState.ts): a circle on Live, a running Go Live, a
+// one-to-one share or a running Look turns it on; Nothing and a break never do; 20% battery or Battery Saver slows it, and it comes back
 // above 25%. The app has no test runner, so this runs the pure functions with Node's type stripping.
 // Run: npm run -s live:check
 import assert from 'node:assert/strict';
@@ -44,6 +44,12 @@ const cases = [
     assert.ok(!isLiveWanted(inputs({ myCircles: [circle('live', { goLive: goLive(NOW) })] })))],
   ['a running one-to-one share: on', () => assert.ok(isLiveWanted(inputs({ myDirectShares: [{ until: NOW + HOUR }] })))],
   ['an ended one-to-one share: off', () => assert.ok(!isLiveWanted(inputs({ myDirectShares: [{ until: NOW }] })))],
+  ['a running Look at this person: on, and the lease ends with it', () => {
+    assert.ok(isLiveWanted(inputs({ myLooks: [{ until: NOW + 5 * 60 * 1000 }] })));
+    assert.equal(nextLiveChangeAtMs(inputs({ myLooks: [{ until: NOW + 5 * 60 * 1000 }] })), NOW + 5 * 60 * 1000);
+    assert.equal(planLiveCall(inputs({ myLooks: [{ until: NOW + 5 * 60 * 1000 }] })).call.untilMs, NOW + 5 * 60 * 1000);
+  }],
+  ['an ended Look: off', () => assert.ok(!isLiveWanted(inputs({ myLooks: [{ until: NOW }] })))],
   ['21% battery: on; 20%: slowed for the battery', () => {
     assert.deepEqual(state({ myCircles: [circle('stream')], batteryPct: 21 }), { kind: 'on', batteryLow: false });
     assert.deepEqual(state({ myCircles: [circle('stream')], batteryPct: 20 }), { kind: 'slowed', reason: 'battery', batteryLow: true });

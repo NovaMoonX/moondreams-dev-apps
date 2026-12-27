@@ -84,6 +84,9 @@ export const PERSON_NODES = [
   'historyShared', // the shared copy of their day history (#1698)
   'historyOff', // whom they turned day history off for (#1698)
   'breaks', // their breaks kept for day history, server-only (#1698)
+  'looks', // Looks others asked of them, server-only (#1795)
+  'lookOut', // Looks they asked of others, server-only (#1795)
+  'lookSettings', // who may Look at them (#1795)
   'liveWanted', // their own level, break and Go Live per circle, for their phone's Live (server-only writes)
 ] as const;
 
@@ -96,6 +99,9 @@ export const PERSON_KEYS_UNDER_OTHERS = [
   (other: string, uid: string) => `waybi/alertsFor/${other}/${uid}`, // #1708
   (other: string, uid: string) => `waybi/checkIns/${other}/${uid}`, // #1711
   (other: string, uid: string) => `waybi/historyOff/${other}/people/${uid}`, // #1698
+  (other: string, uid: string) => `waybi/looks/${other}/${uid}`, // their Looks at others (#1795)
+  (other: string, uid: string) => `waybi/lookOut/${other}/${uid}`, // others' Looks at them (#1795)
+  (other: string, uid: string) => `waybi/lookSettings/${other}/${uid}`, // others' Look choice for them (#1795)
 ] as const;
 
 /**

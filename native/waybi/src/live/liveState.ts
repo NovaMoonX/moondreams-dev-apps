@@ -4,6 +4,8 @@
 //
 // Live runs while any circle is on Live with no break, any Go Live is running with a circle that isn't set to Nothing
 // and isn't on a break, or any one-to-one share is running (one-to-one shares are Live and timed, owner Dec 21). It
+// also runs while a Look at this person is running (#1784): someone they share On the map with asked, and they said yes
+// or let that person look anytime; the rules let only that person read it. It
 // slows to On the map at 20% battery or in Battery Saver (Low Power Mode on iOS) and comes back by itself (owner,
 // Dec 21: https://claude.ai/artifact/JmKRt5ZhEu1kMZgRqb3313).
 import type { CircleMember, DirectShare } from '../data/sharing';
@@ -33,6 +35,8 @@ export type LiveInputs = {
   myCircles: Pick<CircleMember, 'level' | 'breakUntil' | 'goLive'>[];
   /** The one-to-one shares this person has made. */
   myDirectShares: Pick<DirectShare, 'until'>[];
+  /** The Looks at this person that are running (src/look/lookModel.ts `runningLooks`), each with its end. */
+  myLooks?: { until: number }[];
   /** Battery from 0 to 100, or null when the phone doesn't say. */
   batteryPct: number | null;
   powerSaver: boolean;
@@ -44,17 +48,18 @@ export type LiveInputs = {
 const onBreak = (breakUntil: number | null, nowMs: number) =>
   breakUntil !== null && breakUntil > nowMs;
 
-/** Whether anyone should be seeing this person Live right now, before the battery is considered. */
+/** Whether anyone should be seeing this person Live right now (a Look included), before the battery is considered. */
 export function isLiveWanted({
   myCircles,
   myDirectShares,
+  myLooks = [],
   nowMs,
-}: Pick<LiveInputs, 'myCircles' | 'myDirectShares' | 'nowMs'>): boolean {
+}: Pick<LiveInputs, 'myCircles' | 'myDirectShares' | 'myLooks' | 'nowMs'>): boolean {
   const fromCircle = myCircles.some(({ level, breakUntil, goLive }) => {
     if (level === 'nothing' || onBreak(breakUntil, nowMs)) return false;
     return level === 'stream' || (goLive !== null && goLive.until > nowMs);
   });
-  return fromCircle || myDirectShares.some(({ until }) => until > nowMs);
+  return fromCircle || [...myDirectShares, ...myLooks].some(({ until }) => until > nowMs);
 }
 
 function isBatteryLow({ batteryPct, wasBatteryLow }: LiveInputs): boolean {
@@ -78,14 +83,16 @@ export function readLiveState(inputs: LiveInputs): LiveState {
 export function nextLiveChangeAtMs({
   myCircles,
   myDirectShares,
+  myLooks = [],
   nowMs,
-}: Pick<LiveInputs, 'myCircles' | 'myDirectShares' | 'nowMs'>): number | null {
+}: Pick<LiveInputs, 'myCircles' | 'myDirectShares' | 'myLooks' | 'nowMs'>): number | null {
   const times = [
     ...myCircles.flatMap(({ breakUntil, goLive }) => [
       breakUntil,
       goLive?.until ?? null,
     ]),
     ...myDirectShares.map(({ until }) => until),
+    ...myLooks.map(({ until }) => until),
   ].filter((at): at is number => at !== null && at > nowMs);
   return times.length === 0 ? null : Math.min(...times);
 }
