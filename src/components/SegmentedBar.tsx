@@ -61,6 +61,7 @@ const useChipFold = () => {
     // A folded list is the same height whether a third line exists or not, so chip changes are watched too.
     const resizes = new ResizeObserver(measure);
     const edits = new MutationObserver(measure);
+    measure();
     resizes.observe(list);
     edits.observe(list, {
       childList: true,

@@ -7,7 +7,10 @@ import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import type { CardMoveInput } from '@apps/runway/engine/moves';
 import { selectAccountShares } from '@apps/runway/store/selectors/accountShareSelectors';
 import { selectBalances } from '@apps/runway/store/selectors/billCoverSelectors';
-import { selectBankDueByCard } from '@apps/runway/store/selectors/cardStatementSelectors';
+import {
+  selectBankDueByCard,
+  selectCardsWithBankDue,
+} from '@apps/runway/store/selectors/cardStatementSelectors';
 import { selectAllPurchases } from '@apps/runway/store/selectors/emailSelectors';
 import {
   getLandedRecordIds,
@@ -43,7 +46,7 @@ const NO_ROWS: CardMoveRow[] = [];
 /** The due day each card still owes for, as its sheet reads it; a card with none is left out. */
 export const selectCardDueOnByCard = createSelector(
   [
-    selectAllCards,
+    selectCardsWithBankDue,
     selectBalances,
     (state: RootState) => state.runway.moves,
     (state: RootState) => state.runway.plan?.startDate ?? 0,

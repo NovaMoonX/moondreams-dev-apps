@@ -16,11 +16,12 @@ The hard parts come from established libraries, listed as **peer dependencies** 
 | Piece | What it does | Props |
 |---|---|---|
 | `NativeUIProvider` | Gestures, safe areas, keyboard tracking and the host sheets open in. Once, at the root. | `children` |
-| `Screen` | A full screen. Owns the safe-area padding and the keyboard: the focused field scrolls above the keys, the footer rides on them, nothing is left behind when they close. | `children`, `scroll` (default true), `footer`, `className` |
+| `Screen` | A full screen. Owns the safe-area padding and the keyboard: the focused field scrolls above the keys, the footer rides on them, nothing is left behind when they close. | `children`, `scroll` (default true), `footer`, `className`, `inTabs` (a tab's screen: the tab bar keeps clear of the home indicator) |
 | `StickyFooter` | The bottom bar `Screen` places for `footer`: pinned to the bottom, carried above the keyboard. | `children`, `className` |
 | `Sheet` | A bottom sheet sized to its content; lifts above the keyboard while one of its fields is focused, closes on a drag down or a tap outside. | `isOpen`, `onClose`, `title`, `description`, `children`, `footer`, `scroll`, `className` |
 | `FormSheet` | A `Sheet` for a short form: scrolls, and keeps `submit` on the keyboard. | `isOpen`, `onClose`, `title`, `description`, `children`, `submit` |
 | `Button` | Dreamer UI's Button. Every size keeps a 44pt target; `full` and `lg` are 52pt, the canvas's main button. Inside a `Form`, `type='submit'` sends the form. | `variant` (primary, secondary, tertiary, outline, link, destructive), `size` (sm, md, lg, full), `rounded` (pill by default), `loading`, `disabled`, `type`, `onPress` |
+| `Disclosure` | A quiet row with a chevron that opens what it holds in place, for details only some people want (a debug viewer's rows, a trace). Starts closed every time; 48pt target; read as a button that says whether it is expanded. | `label`, `children`, `hint`, `className` |
 | `Input` | One line of text with its label and message; `type` picks the keyboard and autofill, a password gets Show and Hide. | `label`, `required`, `description`, `type`, `variant` (outline, solid, underline, transparent), `rounded`, `errorMessage`, `successMessage`, `displayOnlyMode`, `disabled`, and React Native's TextInput props |
 | `Textarea` | Several lines; grows with its text or scrolls inside, with a character count. | as Input, plus `rows`, `autoExpand`, `characterLimit` |
 | `Label` | A field's name, with a required marker and a description; Input and Textarea draw it from `label`. | `required`, `description`, `suffix`, `nativeID` |

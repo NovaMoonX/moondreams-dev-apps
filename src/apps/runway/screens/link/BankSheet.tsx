@@ -221,7 +221,6 @@ function BankSheet({
             hasChevron
             icon={<Link2 />}
             label={LINK_WORDS.pickNewRow(unplaced.length)}
-            subtitle={LINK_WORDS.pickNewHelp}
             onClick={() => onPickNew(link)}
           />
         )}
@@ -232,7 +231,6 @@ function BankSheet({
               isDestructive
               icon={<Unlink />}
               label={LINK_WORDS.unlink}
-              subtitle={LINK_WORDS.unlinkHelp}
               isDisabled={isBusy}
               onClick={() => void unlink()}
             />

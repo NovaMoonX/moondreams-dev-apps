@@ -1,0 +1,21 @@
+# Leaving a circle where you added places: the question names them and waits for a pick. Nothing is left.
+appId: dev.moondreams.waybi
+---
+- runFlow: lib/start.yaml
+- openLink: waybi://circles
+- extendedWaitUntil:
+    visible: "Friends.*"
+    timeout: 15000
+- tapOn: "Friends.*"
+- extendedWaitUntil:
+    visible: Leave Friends
+    timeout: 10000
+- tapOn: Leave Friends
+- extendedWaitUntil:
+    visible: Leave Friends\?
+    timeout: 5000
+- takeScreenshot: 01-question
+- tapOn:
+    id: places-choice-take
+- takeScreenshot: 02-take
+- tapOn: Cancel

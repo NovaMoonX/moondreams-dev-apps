@@ -158,6 +158,13 @@ function CookPutAway({ putAway, recipeId, care, caption }: CookPutAwayProps) {
             {PLACES.map((place) => {
               const days =
                 place === 'FRIDGE' ? care?.fridgeDays : care?.freezerDays;
+              const getKeeping = () => {
+                if (place === 'FREEZER' && care?.doesNotFreeze) {
+                  return "doesn't freeze well";
+                }
+                return days == null ? null : `keeps ${formatCareDays(days)}`;
+              };
+              const keeping = getKeeping();
               return (
                 <Pill
                   key={place}
@@ -165,9 +172,9 @@ function CookPutAway({ putAway, recipeId, care, caption }: CookPutAwayProps) {
                   emoji={CONTAINER_PLACE_EMOJIS[place]}
                   onClick={() => entry.open(place)}
                 >
-                  {days == null
+                  {keeping === null
                     ? CONTAINER_PLACE_LABELS[place]
-                    : `${CONTAINER_PLACE_LABELS[place]} · keeps ${formatCareDays(days)}`}
+                    : `${CONTAINER_PLACE_LABELS[place]} · ${keeping}`}
                 </Pill>
               );
             })}

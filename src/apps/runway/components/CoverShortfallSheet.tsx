@@ -1,4 +1,4 @@
-import { ArrowDownToLine, PiggyBank, TriangleAlert } from 'lucide-react';
+import { ArrowDownToLine, Sun, TriangleAlert } from 'lucide-react';
 
 import ActionGroup from '@/components/ActionGroup';
 import ActionRow from '@/components/ActionRow';
@@ -78,7 +78,7 @@ function CoverShortfallSheet({
           <ActionRow
             isGrouped
             isRoomy
-            icon={<PiggyBank />}
+            icon={<Sun />}
             label={mask(
               isPlaced
                 ? COVER_WORDS.placedFree(short)

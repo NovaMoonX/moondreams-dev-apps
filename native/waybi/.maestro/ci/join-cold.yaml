@@ -1,0 +1,74 @@
+# An invite link opened with the app closed: Join with an invite is then the only screen, so Back (the button and
+# Android's) goes Home instead of doing nothing or closing the app; the same once the link leads to a circle the person
+# is already in. Run signed in, like circles.yaml; the second part needs the Functions emulator for the code.
+appId: dev.moondreams.waybi
+---
+# A link from the app closed, with a code that matches nothing: the screen still opens, and Back leaves it for Home.
+- stopApp
+- openLink: waybi://join/K7Q4MD
+- extendedWaitUntil:
+    visible: Join with an invite
+    timeout: 20000
+- takeScreenshot: join-cold-01-opened
+- tapOn: Back
+- runFlow:
+    when:
+      visible: Start a circle or join one
+    commands:
+      - tapOn: Maybe later
+- extendedWaitUntil:
+    visible: Your circles
+    timeout: 10000
+
+# The same, left with Android's Back.
+- stopApp
+- openLink: waybi://join/K7Q4MD
+- extendedWaitUntil:
+    visible: Join with an invite
+    timeout: 20000
+- back
+- runFlow:
+    when:
+      visible: Start a circle or join one
+    commands:
+      - tapOn: Maybe later
+- extendedWaitUntil:
+    visible: Your circles
+    timeout: 10000
+- takeScreenshot: join-cold-02-home
+
+# Already in: make a circle, keep its code, open the link cold, open the circle and go Back.
+- tapOn: Your circles
+- tapOn: "Start a circle.*"
+- tapOn: Family
+- tapOn: Make circle
+- extendedWaitUntil:
+    visible: "Invite code [A-Z0-9]{3}-[A-Z0-9]{3}"
+    timeout: 30000
+- copyTextFrom:
+    text: "Invite code [A-Z0-9]{3}-[A-Z0-9]{3}"
+- evalScript: ${output.code = maestro.copiedText.replace('Invite code ', '').replace('-', '')}
+- stopApp
+- openLink: waybi://join/${output.code}
+- extendedWaitUntil:
+    visible: Open Family
+    timeout: 30000
+- tapOn: Open Family
+- extendedWaitUntil:
+    visible: Invite people
+    timeout: 10000
+- takeScreenshot: join-cold-03-already-in
+- tapOn: Back
+- extendedWaitUntil:
+    visible: Your circles
+    timeout: 10000
+
+# Leave it again, so the next flow starts from no circle.
+- tapOn: Your circles
+- tapOn: "Family.*Just you.*"
+- tapOn: Leave Family
+- tapOn: Leave
+- extendedWaitUntil:
+    visible: "You're not in a circle yet.*"
+    timeout: 10000
+- back

@@ -437,7 +437,6 @@ function EmailPurchasesScreen({ onClose }: EmailPurchasesScreenProps) {
               isRoomy
               icon={<Plus />}
               label={EMAIL_WORDS.addAnother(events.length > 0)}
-              subtitle={EMAIL_WORDS.addAnotherSub}
               hasChevron
               onClick={() => setIsReopened(true)}
             />

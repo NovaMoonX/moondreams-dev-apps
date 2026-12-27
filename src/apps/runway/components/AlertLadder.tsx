@@ -127,7 +127,7 @@ function AlertLadder({
             const getDetail = () => {
               if (lineCents === null) return ALERT_WORDS.paused;
               return lastFiredAt === null
-                ? ALERT_WORDS.notYet
+                ? null
                 : ALERT_WORDS.wentOff(formatTimeAgo(lastFiredAt, now, true));
             };
             const detail = getDetail();
@@ -148,7 +148,9 @@ function AlertLadder({
                 <Button
                   type='button'
                   variant='tertiary'
-                  aria-label={`${mask(rawTitle)}. ${detail}`}
+                  aria-label={
+                    detail ? `${mask(rawTitle)}. ${detail}` : mask(rawTitle)
+                  }
                   className='border-border bg-card h-auto min-h-14 w-full justify-start gap-2 rounded-xl border px-3 py-2 text-left font-normal'
                   onClick={() => onOpen(alert.id)}
                 >
@@ -156,9 +158,11 @@ function AlertLadder({
                     <span className='text-foreground block text-[15px] font-medium break-words'>
                       <MaskedText>{rawTitle}</MaskedText>
                     </span>
-                    <span className='text-muted-foreground block text-[13px]'>
-                      {detail}
-                    </span>
+                    {detail && (
+                      <span className='text-muted-foreground block text-[13px]'>
+                        {detail}
+                      </span>
+                    )}
                   </span>
                   <ChevronRight
                     className='text-muted-foreground size-4 shrink-0'

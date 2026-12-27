@@ -28,12 +28,12 @@ import { useCanLinkBank } from '@apps/runway/hooks/useCanLinkBank';
 import LinkBankScreen from '@apps/runway/screens/link/LinkBankScreen';
 import AccountForm from '@apps/runway/forms/AccountForm';
 import {
-  selectAccountHoldings,
   selectAccounts,
   selectIsAccountsLoaded,
   selectOpenRoutes,
   selectMainAccountId,
 } from '@apps/runway/store/selectors/runwaySelectors';
+import { selectAccountGaps } from '@apps/runway/store/selectors/accountGapSelectors';
 
 interface AccountsScreenProps {
   onClose: () => void;
@@ -43,9 +43,7 @@ interface AccountsScreenProps {
 function AccountsScreen({ onClose }: AccountsScreenProps) {
   const accounts = useAppSelector(selectAccounts);
   const today = todayAsUtcDate(useNow(60_000));
-  const holdings = useAppSelector((state) =>
-    selectAccountHoldings(state, today),
-  );
+  const gaps = useAppSelector((state) => selectAccountGaps(state, today));
   const isLoaded = useAppSelector(selectIsAccountsLoaded);
   const routes = useAppSelector(selectOpenRoutes);
   const { openRoutes } = useRunwayUrlState();
@@ -130,7 +128,7 @@ function AccountsScreen({ onClose }: AccountsScreenProps) {
               <AccountRow
                 key={account.id}
                 account={account}
-                unassignedCents={holdings[account.id]?.unassignedCents ?? null}
+                gapCents={gaps[account.id] ?? 0}
                 isMain={account.id === mainAccountId}
                 onOpen={() => setOpen({ accountId: account.id, view: 'menu' })}
               />

@@ -1,0 +1,91 @@
+// A circle's level and breaks on a fixed clock (src/data/breakTimes.ts, #1599). The app has no test runner, so this
+// runs the pure functions with Node's type stripping. Run: npm run -s levels:check
+import assert from 'node:assert/strict';
+
+import {
+  BREAK_TILL_BACK,
+  breakEnd,
+  breakIsOpenEnded,
+  memberChangesAt,
+  memberShows,
+  nextLocalMorning,
+} from '../src/data/breakTimes.ts';
+
+// The clock-change checks need a zone that changes its clocks, whatever zone CI runs in; Node reads TZ when it changes.
+process.env.TZ = 'America/New_York';
+
+const HOUR = 3_600_000;
+const at = (y, m, d, h, min = 0) => new Date(y, m, d, h, min).getTime();
+const NOW = at(2026, 11, 22, 21);
+let passed = 0;
+let failed = 0;
+const check = (name, fn) => {
+  try {
+    fn();
+    passed += 1;
+    console.log(`ok   ${name}`);
+  } catch (error) {
+    failed += 1;
+    console.log(`FAIL ${name}\n${error.message}`);
+  }
+};
+
+check("1 hour, Till morning and Till I'm back end when the person chose", () => {
+  const morning = nextLocalMorning(NOW);
+  assert.equal(breakEnd('hour', NOW, morning), NOW + HOUR);
+  assert.equal(breakEnd('tillMorning', NOW, morning), at(2026, 11, 23, 7));
+  assert.equal(breakEnd('tillBack', NOW, morning), BREAK_TILL_BACK);
+  assert.ok(breakIsOpenEnded(BREAK_TILL_BACK));
+  assert.ok(!breakIsOpenEnded(NOW + HOUR));
+});
+
+check('Till morning picked after midnight ends at 7 the same morning, and at 7 itself the next day', () => {
+  assert.equal(nextLocalMorning(at(2026, 11, 23, 2)), at(2026, 11, 23, 7));
+  assert.equal(nextLocalMorning(at(2026, 11, 23, 7)), at(2026, 11, 24, 7));
+  assert.equal(nextLocalMorning(at(2026, 11, 31, 23)), at(2027, 0, 1, 7));
+});
+
+check('Till morning keeps 7 AM across both clock changes', () => {
+  assert.equal(nextLocalMorning(at(2027, 2, 13, 22)), at(2027, 2, 14, 7));
+  assert.equal(nextLocalMorning(at(2027, 10, 6, 22)), at(2027, 10, 7, 7));
+});
+
+const m = (level, extra = {}) => ({ level, breakUntil: null, goLive: null, ...extra });
+
+check('each level shows what the rules let the circle read', () => {
+  assert.equal(memberShows(m('stream'), NOW), 'live');
+  assert.equal(memberShows(m('live'), NOW), 'spot');
+  assert.equal(memberShows(m('places'), NOW), 'places');
+  assert.equal(memberShows(m('nothing'), NOW), 'nothing');
+});
+
+check('a break shows Taking a break with no spot, whatever the level, and lifts at its end', () => {
+  const b = m('stream', { breakUntil: NOW + HOUR, goLive: { until: NOW + 2 * HOUR } });
+  assert.equal(memberShows(b, NOW), 'onBreak');
+  assert.equal(memberShows(b, NOW + HOUR), 'live');
+  assert.equal(memberShows(m('live', { breakUntil: BREAK_TILL_BACK }), NOW), 'onBreak');
+});
+
+check('a Go Live is Live until it ends, but never on Nothing', () => {
+  assert.equal(memberShows(m('places', { goLive: { until: NOW + HOUR } }), NOW), 'goLive');
+  assert.equal(memberShows(m('live', { goLive: { until: NOW + HOUR } }), NOW), 'live');
+  assert.equal(memberShows(m('places', { goLive: { until: NOW + HOUR } }), NOW + HOUR), 'places');
+  assert.equal(memberShows(m('nothing', { goLive: { until: NOW + HOUR } }), NOW), 'nothing');
+});
+
+check("the screen redraws when a break or a Go Live ends, never for Till I'm back", () => {
+  assert.equal(
+    memberChangesAt(m('live', { breakUntil: NOW + HOUR, goLive: { until: NOW + 2 * HOUR } }), NOW),
+    NOW + HOUR,
+  );
+  assert.equal(memberChangesAt(m('live', { breakUntil: BREAK_TILL_BACK }), NOW), null);
+  assert.equal(memberChangesAt(m('live'), NOW), null);
+});
+
+check("Till I'm back is a time a Date can hold and the rules take", () => {
+  assert.equal(new Date(BREAK_TILL_BACK).getTime(), BREAK_TILL_BACK);
+  assert.ok(Number.isSafeInteger(BREAK_TILL_BACK));
+});
+
+console.log(`Level checks: ${passed}/${passed + failed} passed`);
+process.exit(failed === 0 ? 0 : 1);

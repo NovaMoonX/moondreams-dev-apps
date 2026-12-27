@@ -3,15 +3,22 @@ import * as AppleAuthentication from 'expo-apple-authentication';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { Image, Platform, Text, useColorScheme, View } from 'react-native';
+import { Phone } from 'lucide-react-native';
 import { useCSSVariable } from 'uniwind';
 
+import { WAYBI_PRIVACY_PROMISE } from '@shared/waybi/copy';
+
+import { ACCOUNT_DELETED_LINE } from '@/account/accountGone';
+import { useAccountDeletedNotice } from '@/account/useAccountGone';
 import { AppleLink, GoogleButton } from '@/auth/ProviderButtons';
 import {
+  signInAsTestPerson,
   signInWithApple,
   signInWithGoogle,
   type SignInResult,
 } from '@/auth/signIn';
 import { useShowError } from '@/debug/DebugDetails';
+import { USE_FIREBASE_EMULATORS } from '@/lib/firebase/emulators';
 
 // The way in: Pip, the wordmark, one line on what Waybi is, then each provider's own button with its logo.
 // iOS: Apple's button and Google's side by side (Apple's rule 4.8 asks for Apple beside Google). Android: Google
@@ -26,6 +33,7 @@ export default function SignIn() {
   const scheme = useColorScheme();
   const [busy, setBusy] = useState<Busy>(null);
   const foreground = String(useCSSVariable('--color-foreground') ?? '');
+  const deleted = useAccountDeletedNotice();
 
   const run = async (
     which: Exclude<Busy, null>,
@@ -76,11 +84,23 @@ export default function SignIn() {
               onPress={() => run('apple', signInWithApple)}
             />
           )}
-          <Button size='sm' variant='tertiary' disabled={busy !== null} onPress={() => router.push('/sign-in-phone')}>
+          {USE_FIREBASE_EMULATORS ? (
+            // Development builds on the local emulators only (never a release build): the Maestro flows sign in here.
+            <Button size='sm' variant='outline' testID='emulator-sign-in' disabled={busy !== null} onPress={() => run('google', signInAsTestPerson)}>
+              Sign in as a test person
+            </Button>
+          ) : null}
+          <Button
+            size='sm'
+            variant='tertiary'
+            icon={<Phone size={18} color={foreground} strokeWidth={2} />}
+            disabled={busy !== null}
+            onPress={() => router.push('/sign-in-phone')}
+          >
             Use my phone number
           </Button>
           <Text className='text-muted-foreground px-4 text-center font-sans text-sm'>
-            Only the people you add to a circle can see where you are.
+            {WAYBI_PRIVACY_PROMISE}
           </Text>
         </View>
       }
@@ -99,6 +119,11 @@ export default function SignIn() {
       <Text className='text-muted-foreground text-center font-sans text-base'>
         Keep an eye out for your people, privately.
       </Text>
+      {deleted ? (
+        <Text accessibilityRole='alert' className='text-foreground mt-4 text-center font-sans-semibold text-base'>
+          {ACCOUNT_DELETED_LINE}
+        </Text>
+      ) : null}
     </Screen>
   );
 }

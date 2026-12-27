@@ -845,6 +845,9 @@ export const CONTAINER_THAWED_DAYS = 2;
 export const CONTAINER_EAT_SOON_DAYS = 1;
 /** A freezer row names its eat-by only once it is this close, or past; before that it says when it was frozen. */
 export const CONTAINER_FREEZER_DATE_DAYS = 7;
+/** Where a freezer date starts for a recipe that doesn't freeze well, when the person's own usual time is longer. */
+export const CONTAINER_POOR_FREEZE_DAYS = 30;
+
 export const BULK_MEAL_SERVINGS = 5;
 export const CONTAINER_SITTING_SERVINGS = 2;
 /** Counted by the client only; the rules do not count documents. */
@@ -923,14 +926,14 @@ export const REMINDER_KINDS: {
     emoji: '🍱',
     title: 'Food to eat soon or past its date',
     description:
-      'One note in the morning that names what is due. The dish names show on your lock screen.',
+      'One notification in the morning that names what is due. The dish names show on your lock screen.',
   },
   {
     key: 'expiring',
     emoji: '🥫',
     title: 'Ingredients about to expire',
     description:
-      'The same morning note also names the ingredients in your pantry that are past their date or about to be. Their names show on your lock screen.',
+      'The same morning notification also names the ingredients in your pantry that are past their date or about to be. Their names show on your lock screen.',
   },
   {
     key: 'timers',

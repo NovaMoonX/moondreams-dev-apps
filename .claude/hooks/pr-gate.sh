@@ -66,6 +66,18 @@ fi
 # changes that are not this PR's to review.
 pr_files=$(git diff --name-only "$base" HEAD)
 delta_files=$(comm -12 <(git diff --name-only "$since" HEAD | sort) <(echo "$pr_files" | sort))
+# A file the base merge touched counts only when the PR's own change to it
+# differs from before the merge (a conflict resolved one way or the other).
+if [[ "$since" != "$base" ]]; then
+  last_base=$(git merge-base "$base" "$last_sha" 2>/dev/null || echo "")
+  if [[ -n "$last_base" && "$last_base" != "$base" ]]; then
+    own_change() { git diff -U0 "$1" "$2" -- "$3" | grep -E '^[+-]' | grep -vE '^(\+\+\+|---) '; }
+    delta_files=$(echo "$delta_files" | while read -r f; do
+      [[ -n "$f" ]] || continue
+      [[ "$(own_change "$last_base" "$last_sha" "$f")" == "$(own_change "$base" HEAD "$f")" ]] || echo "$f"
+    done)
+  fi
+fi
 # Markdown and lockfiles never raise the size: docs moved between files count
 # twice (deleted and added) without being any riskier to review.
 pr_lines=$(git diff --shortstat "$base" HEAD -- . ':(exclude)*.md' ':(exclude)package-lock.json' ':(exclude)functions/package-lock.json' | awk '{print $4 + $6}')

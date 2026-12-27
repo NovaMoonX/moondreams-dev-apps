@@ -1,0 +1,16 @@
+{
+  "about": "Cases for what happens to a waiting level change or break once there's a signal (#1832). Read by scripts/checkPending.mjs for the app (src/data/pendingModel.ts) and by the tracking core's WaitingChoiceTest for the phone's own sender (WaitingChoice.kt), so both follow the same rules. Times are minutes from now; null is no break.",
+  "cases": [
+    { "name": "a pick goes up when nothing changed on the server meanwhile", "pick": { "field": "level", "value": "nothing", "was": "live" }, "server": { "level": "live", "breakUntil": null }, "decide": "send", "holds": true },
+    { "name": "Hidden here offline, Live set on another phone meanwhile: Hidden still goes", "pick": { "field": "level", "value": "nothing", "was": "live" }, "server": { "level": "stream", "breakUntil": null }, "decide": "send", "holds": true },
+    { "name": "Live here offline, Hidden set on another phone meanwhile: the Hidden stays", "pick": { "field": "level", "value": "stream", "was": "live" }, "server": { "level": "nothing", "breakUntil": null }, "decide": "drop", "holds": false },
+    { "name": "Arrive & leave from Live holds uploads", "pick": { "field": "level", "value": "places", "was": "stream" }, "server": { "level": "stream", "breakUntil": null }, "decide": "send", "holds": true },
+    { "name": "a pick the server already has is dropped", "pick": { "field": "level", "value": "nothing", "was": "live" }, "server": { "level": "nothing", "breakUntil": null }, "decide": "drop", "holds": true },
+    { "name": "a break that ended before the signal came back never starts again", "pick": { "field": "breakUntil", "value": -1, "was": null }, "server": { "level": "live", "breakUntil": null }, "decide": "drop", "holds": false },
+    { "name": "a break partly over still goes, with the end time picked", "pick": { "field": "breakUntil", "value": 20, "was": null }, "server": { "level": "live", "breakUntil": null }, "decide": "send", "holds": true },
+    { "name": "I'm back after the break already ended on its own has nothing to end", "pick": { "field": "breakUntil", "value": null, "was": -1 }, "server": { "level": "live", "breakUntil": -1 }, "decide": "drop", "holds": false },
+    { "name": "I'm back while the break still runs goes up", "pick": { "field": "breakUntil", "value": null, "was": 30 }, "server": { "level": "live", "breakUntil": 30 }, "decide": "send", "holds": false },
+    { "name": "a level pick for a circle the person has left is dropped", "pick": { "field": "level", "value": "nothing", "was": "live" }, "server": null, "decide": "drop", "holds": true },
+    { "name": "a break for a circle the person has left is dropped", "pick": { "field": "breakUntil", "value": 1, "was": null }, "server": null, "decide": "drop", "holds": true }
+  ]
+}

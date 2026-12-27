@@ -296,10 +296,7 @@ function StartPaymentSheet({
           disabled={isSaving}
         />
         <ModalFooterActions
-          note={
-            error ??
-            (blocker ? mask(blocker) : STARTED_PAYMENT_WORDS.note(bankName))
-          }
+          note={error ?? (blocker ? mask(blocker) : undefined)}
           cancelAction={
             <Button
               type='button'

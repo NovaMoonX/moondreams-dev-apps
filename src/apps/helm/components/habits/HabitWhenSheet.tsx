@@ -29,7 +29,7 @@ import {
 interface HabitWhenSheetProps {
   isOpen: boolean;
   onClose: () => void;
-  /** Called once the new times are saved, before the sheet closes. */
+  /** Called once new times are saved, before the sheet closes; not when Save changed nothing. */
   onSaved?: () => void;
   habit: OpenHabit;
 }
@@ -49,7 +49,8 @@ function HabitWhenForm({
   const { user } = useAuth();
   const { addToast } = useToast();
   const profile = useAppSelector((state) => state.helm.profile);
-  const [draft, setDraft] = useState<WhenDraft>(() => toWhenDraft(habit));
+  const [startDraft] = useState<WhenDraft>(() => toWhenDraft(habit));
+  const [draft, setDraft] = useState(startDraft);
   const [isSaving, setIsSaving] = useState(false);
   const blocker = readWhenBlocker(draft);
 
@@ -85,7 +86,7 @@ function HabitWhenForm({
         fromWhenDraft(draft, habit, Date.now()),
       );
       if (result === 'saved') {
-        onSaved?.();
+        if (JSON.stringify(draft) !== JSON.stringify(startDraft)) onSaved?.();
         onClose();
         return;
       }

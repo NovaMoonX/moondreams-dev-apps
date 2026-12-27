@@ -13,6 +13,7 @@ import { join } from '@moondreamsdev/dreamer-ui/utils';
 
 import EmptyCard from '@/components/EmptyCard';
 import FloatingAction from '@/components/FloatingAction';
+import HelpTip from '@/components/HelpTip';
 import { MultiPillGroup, PillGroup } from '@/components/PillGroup';
 import RangeSlider from '@/components/RangeSlider';
 import SensitiveValue from '@/components/SensitiveValue';
@@ -734,21 +735,6 @@ function SpendScreen() {
                     showKind(value === '' ? null : (value as SpendKind))
                   }
                 />
-                {kindId === 'notCounted' && (
-                  <p className='text-muted-foreground text-xs'>
-                    {SPEND_FILTER_WORDS.notCountedHelp}
-                  </p>
-                )}
-                {kindId === 'moneyIn' && (
-                  <p className='text-muted-foreground text-xs'>
-                    {SPEND_FILTER_WORDS.moneyInHelp}
-                  </p>
-                )}
-                {kindId === 'refunds' && (
-                  <p className='text-muted-foreground text-xs'>
-                    {SPEND_FILTER_WORDS.refundsHelp}
-                  </p>
-                )}
               </FilterSection>
             )}
             {sources.size >= 2 &&
@@ -833,10 +819,14 @@ function SpendScreen() {
         )}
         {showOnItsWay && (
           <div className='space-y-2'>
-            <SectionDivider label={SPEND_FILTER_WORDS.onItsWay} />
-            <p className='text-muted-foreground text-sm'>
-              {SPEND_FILTER_WORDS.onItsWayIntro}
-            </p>
+            <SectionDivider
+              label={SPEND_FILTER_WORDS.onItsWay}
+              trailing={
+                <HelpTip title={SPEND_FILTER_WORDS.onItsWay}>
+                  <p>{SPEND_FILTER_WORDS.onItsWayIntro}</p>
+                </HelpTip>
+              }
+            />
             <ul className='border-border divide-border bg-card divide-y rounded-2xl border'>
               {onItsWay.map(({ purchase, heldBy }) => (
                 <PurchaseRow

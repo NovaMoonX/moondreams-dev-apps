@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import {
   INBOX_MARKER,
   buildInbox,
+  canReuseCi,
+  CI_TRUST_MS,
   findSessionLink,
   parseGallery,
   groupSessions,
@@ -568,5 +570,26 @@ assert.match(
   /Pick a header/,
   'once it is ready, its questions show',
 );
+
+// Reusing checks between runs (#1851): only green on the same commit, for an hour, and never for a commit a check just
+// finished on, so green turning red on a re-run of the same commit shows.
+{
+  const now = Date.parse('2026-12-24T23:00:00Z');
+  const recent = new Date(now - 5 * 60 * 1000).toISOString();
+  const green = { sha: 'abc', ci: 'green' as const, checkedAt: recent };
+  const none = new Set<string>();
+  assert.equal(canReuseCi(green, 'abc', now, none), true, 'green on the same commit, read 5 minutes ago, stands');
+  assert.equal(canReuseCi(green, 'abc', now, new Set(['abc'])), false, 'a check that just finished on the commit is read again');
+  assert.equal(canReuseCi(green, 'def', now, none), false, 'a new head commit is read again');
+  assert.equal(canReuseCi({ ...green, ci: 'red' }, 'abc', now, none), false, 'red checks are always read again');
+  assert.equal(canReuseCi({ ...green, ci: 'running' }, 'abc', now, none), false, 'running checks are always read again');
+  assert.equal(
+    canReuseCi({ ...green, checkedAt: new Date(now - CI_TRUST_MS - 1).toISOString() }, 'abc', now, none),
+    false,
+    'green read over an hour ago is read again, for a re-run that turned red after a missed event',
+  );
+  assert.equal(canReuseCi({ sha: 'abc', ci: 'green' }, 'abc', now, none), false, 'an entry with no read time is read again');
+  assert.equal(canReuseCi(undefined, 'abc', now, none), false, 'a PR the last run never saw is read');
+}
 
 console.log('owner inbox: ok');

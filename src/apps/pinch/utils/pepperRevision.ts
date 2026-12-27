@@ -410,6 +410,7 @@ export function applyRevision(
     JSON.stringify([
       care.fridge.trim(),
       care.freezer.trim(),
+      care.doesNotFreeze,
       care.reheat.trim(),
       care.tip.trim(),
     ]);

@@ -359,7 +359,8 @@ export function getUsualCardId(
 const STARTED_PAYMENT_LEAD_DAYS = 3;
 /** How long after a started payment's day either side of it may still turn up; after that it is no longer waited for. */
 export const STARTED_PAYMENT_WINDOW_DAYS = 14;
-const CARD_PAYMENT_CATEGORY = 'LOAN_PAYMENTS_CREDIT_CARD_PAYMENT';
+/** The bank's category for a payment to a card. */
+export const CARD_PAYMENT_CATEGORY = 'LOAN_PAYMENTS_CREDIT_CARD_PAYMENT';
 
 export const isStillWaitedFor = (
   payment: OpenStartedPayment,
@@ -370,6 +371,8 @@ export interface StartedPaymentState {
   payment: OpenStartedPayment;
   /** The money has left one of the person's accounts, so their cash already counts it gone. */
   hasLeft: boolean;
+  /** The card shows a payment of another amount since, so this note is most likely that one. */
+  hasOtherLanded: boolean;
 }
 
 export interface BankOwed {
@@ -379,6 +382,10 @@ export interface BankOwed {
   pendingCents: Cents;
   /** Payments started that the card doesn't show yet, oldest first. */
   waiting: StartedPaymentState[];
+  /** Payments started that the card already shows but no account shows leaving yet. */
+  landedNotLeft: OpenStartedPayment[];
+  /** The bank transactions started payments left an account by, whatever the bank calls them. */
+  leftPurchaseIds: string[];
   /** What the card holds back from Free to Spend: posted and pending, less a waiting payment once it has left an account. */
   heldCents: Cents;
 }
@@ -389,6 +396,7 @@ type BankPurchase = Pick<
 > & {
   paidByCardId?: string | null;
   category?: string | null;
+  pairKind?: OpenPurchase['pairKind'];
   emailWaiting?: boolean | null;
 };
 
@@ -446,9 +454,14 @@ export function getBankOwedByCard(input: {
           a.date - b.date ||
           a.id.localeCompare(b.id),
       )[0] ?? null;
-  const { waiting } = ordered.reduce<{
+  const isPaymentCredit = (purchase: BankPurchase) =>
+    purchase.category === CARD_PAYMENT_CATEGORY ||
+    purchase.pairKind === 'cardPayment';
+  const { used, waiting, landedNotLeft, leftBy } = ordered.reduce<{
     used: ReadonlySet<string>;
-    waiting: StartedPaymentState[];
+    waiting: Omit<StartedPaymentState, 'hasOtherLanded'>[];
+    landedNotLeft: OpenStartedPayment[];
+    leftBy: { cardId: string; purchaseId: string }[];
   }>(
     (acc, payment) => {
       const landed = takeMatch(
@@ -457,22 +470,48 @@ export function getBankOwedByCard(input: {
         payment,
         -payment.amountCents,
       );
-      if (landed !== null) {
-        return { ...acc, used: new Set([...acc.used, landed.id]) };
-      }
       const left = takeMatch(
         acc.used,
         outOfAccounts,
         payment,
         payment.amountCents,
       );
+      const nowUsed = new Set([
+        ...acc.used,
+        ...[landed, left].flatMap((match) => (match === null ? [] : match.id)),
+      ]);
+      const leftBy =
+        left === null
+          ? acc.leftBy
+          : [...acc.leftBy, { cardId: payment.cardId, purchaseId: left.id }];
+      if (landed !== null) {
+        return {
+          ...acc,
+          used: nowUsed,
+          leftBy,
+          landedNotLeft:
+            left === null && isPaymentCredit(landed)
+              ? [...acc.landedNotLeft, payment]
+              : acc.landedNotLeft,
+        };
+      }
       return {
-        used: left === null ? acc.used : new Set([...acc.used, left.id]),
+        ...acc,
+        used: nowUsed,
+        leftBy,
         waiting: [...acc.waiting, { payment, hasLeft: left !== null }],
       };
     },
-    { used: new Set<string>(), waiting: [] },
+    { used: new Set<string>(), waiting: [], landedNotLeft: [], leftBy: [] },
   );
+  const hasOtherLanded = (payment: OpenStartedPayment) =>
+    onCard(payment.cardId).some(
+      (purchase) =>
+        purchase.amountCents < 0 &&
+        !used.has(purchase.id) &&
+        isPaymentCredit(purchase) &&
+        purchase.date >= payment.startedOn,
+    );
   return Object.fromEntries(
     input.cards.map((card) => {
       const pendingCents =
@@ -489,7 +528,12 @@ export function getBankOwedByCard(input: {
               !twinned.has(purchase.id),
           )
           .reduce((sum, purchase) => sum + purchase.amountCents, 0);
-      const mine = waiting.filter((entry) => entry.payment.cardId === card.id);
+      const mine = waiting
+        .filter((entry) => entry.payment.cardId === card.id)
+        .map((entry) => ({
+          ...entry,
+          hasOtherLanded: hasOtherLanded(entry.payment),
+        }));
       const leftCents = mine
         .filter((entry) => entry.hasLeft)
         .reduce((sum, entry) => sum + entry.payment.amountCents, 0);
@@ -499,6 +543,12 @@ export function getBankOwedByCard(input: {
           postedCents: card.postedCents,
           pendingCents,
           waiting: mine,
+          landedNotLeft: landedNotLeft.filter(
+            (payment) => payment.cardId === card.id,
+          ),
+          leftPurchaseIds: leftBy
+            .filter((entry) => entry.cardId === card.id)
+            .map((entry) => entry.purchaseId),
           heldCents: card.postedCents + pendingCents - leftCents,
         },
       ];

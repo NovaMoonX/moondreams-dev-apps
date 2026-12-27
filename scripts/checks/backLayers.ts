@@ -8,7 +8,7 @@ import { dirname, join } from 'node:path';
 //    useSheetHistory, or a hand-made role="dialog" in a file with no layer hook, so Back leaves the page under it;
 // 2. a close followed by an address push in the same tap, so the new address lands on the closing layer's entry and Back skips
 //    the page (use afterBackLayersClose): a navigate or search-params write, or a parent's onOpen/onView door, which opens a
-//    record's address; swapping one sheet for another by state is fine, as check:back-history shows;
+//    record's address; the push first and the close after is the same mistake, and loses the new page while its code loads; swapping one sheet for another by state is fine, as check:back-history shows;
 // 3. a sheet that swaps its view by state with no back step in it or in the app's own parts it draws, so Back closes the whole sheet.
 const ROOTS = ['src'];
 
@@ -164,6 +164,16 @@ const findOffenders = (path: string): string[] => {
     if (before.includes('afterBackLayersClose(')) return;
     found.push(
       `${path}:${lineOf(source, match.index ?? 0)} [2] closes, then calls ${match[1]}: wrap both in afterBackLayersClose so the new screen lands above the page`,
+    );
+  });
+
+  Array.from(
+    source.matchAll(
+      /\b(navigate|goTo|setSearchParams|pushState)\((?:[^;{}]|\{[^{}]*\}|\{[^{}]*\{[^{}]*\}[^{}]*\})*\);\s*(?:void\s+)?(on[A-Z]\w*Close|onClose|onDone|close[A-Z]?\w*|handleClose|set[A-Z]?\w*Open)\??\.?\((?:false|null)?\)/g,
+    ),
+  ).forEach((match) => {
+    found.push(
+      `${path}:${lineOf(source, match.index ?? 0)} [2] calls ${match[1]}, then closes: pass the navigation to afterBackLayersClose, which closes the sheet first, or the close steps back over a page still loading`,
     );
   });
 

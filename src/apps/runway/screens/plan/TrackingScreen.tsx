@@ -93,9 +93,7 @@ function TrackingScreen({ onClose }: TrackingScreenProps) {
       }
       await moveToPlan(user.uid, encryption, today);
     } catch (stopError) {
-      setError(
-        getErrorMessage(stopError, 'That did not save. Nothing was changed.'),
-      );
+      setError(getErrorMessage(stopError, 'That did not save.'));
     } finally {
       setIsBusy(false);
     }

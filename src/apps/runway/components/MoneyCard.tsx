@@ -156,13 +156,9 @@ function MoneyCard({ today, lookahead, rangeNote, onOpen }: MoneyCardProps) {
   const help = [
     figure === 'all' ? MONEY_CHART_WORDS.allHelp : null,
     hasChart && ahead.length > 0 ? MONEY_CHART_WORDS.aheadHelp : null,
-    figure === 'free' && hasChart && ahead.length > 0
-      ? MONEY_CHART_WORDS.aheadFreeHelp
-      : null,
     hasChart && series.endsOn !== null
       ? MONEY_CHART_WORDS.endsHelp(formatDateOrdinalUTC(series.endsOn))
       : null,
-    hasChart && series.ranges.length > 1 ? MONEY_CHART_WORDS.rangeHelp : null,
     rangeNote,
   ].filter((entry): entry is string => entry !== null);
 
@@ -192,13 +188,6 @@ function MoneyCard({ today, lookahead, rangeNote, onOpen }: MoneyCardProps) {
           <ChartLine className='h-4 w-4' aria-hidden='true' />
           {MONEY_CHART_WORDS.showChart}
         </Button>
-      );
-    }
-    if (isYoung) {
-      return (
-        <p className='text-muted-foreground text-sm'>
-          {MONEY_CHART_WORDS.young}
-        </p>
       );
     }
     if (!hasChart)

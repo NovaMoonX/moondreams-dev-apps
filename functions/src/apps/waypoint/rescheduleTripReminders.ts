@@ -13,6 +13,9 @@ const DAY_MS = 86_400_000;
 const DAYS_OUTSIDE_TRIP = 3;
 const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
 
+// The same floor as the app's MIN_REMINDER_USEFUL_FOR_MS (src/apps/waypoint/utils/reminders.ts).
+const MIN_REMINDER_USEFUL_FOR_MS = 5 * 60_000;
+
 const WATCHED_TRIP_FIELDS = ['startDate', 'endDate', 'timezone'] as const;
 
 function formatLead(minutes: number) {
@@ -24,6 +27,12 @@ function formatLead(minutes: number) {
   ]
     .filter(Boolean)
     .join(' ');
+}
+
+/** "14:05" as "2:05 PM". */
+function formatClockTime(time: string) {
+  const [hours, minutes] = time.split(':');
+  return `${Number(hours) % 12 || 12}:${minutes} ${Number(hours) < 12 ? 'AM' : 'PM'}`;
 }
 
 function getReminderInstant(trip: DocumentData, event: DocumentData): number | null {
@@ -97,10 +106,11 @@ export const rescheduleTripReminders = onDocumentUpdated(
           if (scheduledFor === null || scheduledFor <= now) {
             return cancelPending();
           }
+          const usefulForMs = Math.max(event.reminderMinutesBefore * 60_000, MIN_REMINDER_USEFUL_FOR_MS);
           if (isPending && reminderRef) {
             return [
               (batch: FirebaseFirestore.WriteBatch) =>
-                batch.update(reminderRef, { scheduledFor, link: `/waypoint?trip=${encodeURIComponent(tripRef.id)}` }),
+                batch.update(reminderRef, { scheduledFor, usefulForMs, link: `/waypoint?trip=${encodeURIComponent(tripRef.id)}` }),
             ];
           }
 
@@ -116,13 +126,14 @@ export const rescheduleTripReminders = onDocumentUpdated(
                 appId: 'waypoint',
                 targetUids,
                 title: event.title,
-                body: `Starting in ${formatLead(event.reminderMinutesBefore)}.`,
+                body: `Starts at ${formatClockTime(event.startTime)}, in ${formatLead(event.reminderMinutesBefore)}.`,
                 scheduledFor,
                 status: 'pending',
                 channels: ['push'],
                 relatedEntityPath: `apps/waypoint/trips/${tripRef.id}/events/${eventDoc.id}`,
                 link: `/waypoint?trip=${encodeURIComponent(tripRef.id)}`,
                 recurrence: 'none',
+                usefulForMs,
                 createdBy: event.createdBy,
                 createdAt: now,
               }),

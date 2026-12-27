@@ -18,6 +18,7 @@ import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { fromDateInputValue, toDateInputValue } from '@/utils/dateInputUtils';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { generateUuid } from '@/utils/idUtils';
+import PriorityMark from '@apps/runway/components/PriorityMark';
 import {
   CHANGE_WORDS,
   FORM_FLOW_WORDS,
@@ -27,6 +28,7 @@ import {
   MAX_NAME_LENGTH,
   PRIORITIES,
   PRIORITY_LABELS,
+  PRIORITY_MEANINGS,
 } from '@apps/runway/constants';
 import { addUtcMonths, todayAsUtcDate } from '@apps/runway/engine/dates';
 import RepeatFields from '@apps/runway/forms/RepeatFields';
@@ -64,6 +66,8 @@ interface CostFormData {
 const PRIORITY_OPTIONS = PRIORITIES.map((value) => ({
   value,
   label: PRIORITY_LABELS[value],
+  detail: PRIORITY_MEANINGS[value],
+  icon: <PriorityMark kind={value} size='small' />,
 }));
 
 const MODE_OPTIONS = [
@@ -171,8 +175,7 @@ function CostForm({
   const range =
     isAmountFixed && cost ? cost.amount : parseAmountDraft(formData.amount);
   const name = formData.name.trim();
-  const isNoDate =
-    formData.hasNoDate && formData.repeat.frequency === 'once';
+  const isNoDate = formData.hasNoDate && formData.repeat.frequency === 'once';
   const keptDay = isDayKept ? (cost?.schedule.anchor ?? null) : null;
   const date = isNoDate
     ? (keptDay ?? happensOn)
@@ -289,11 +292,6 @@ function CostForm({
                 value={formData.date}
                 onChange={(event) => set({ date: event.target.value })}
               />
-              <p className='text-muted-foreground text-sm'>
-                {formData.repeat.frequency === 'once'
-                  ? HORIZON_WORDS.costDateHint
-                  : HORIZON_WORDS.costFirstDateHint}
-              </p>
             </>
           )}
           <RepeatFields
@@ -360,14 +358,13 @@ function CostForm({
       id: 'priority',
       title: FORM_FLOW_WORDS.priorityTitle,
       summaryLabel: FORM_FLOW_WORDS.priority,
-      summaryValue:
-        formData.priority === itemPriority
-          ? PRIORITY_LABELS[formData.priority]
-          : HORIZON_WORDS.costPrioritySummary(
-              PRIORITY_LABELS[formData.priority],
-              itemName,
-              PRIORITY_LABELS[itemPriority],
-            ),
+      summaryValue: (
+        <span className='inline-flex items-center gap-1.5'>
+          <PriorityMark kind={formData.priority} size='small' />
+          {PRIORITY_LABELS[formData.priority]}
+        </span>
+      ),
+      summaryText: PRIORITY_LABELS[formData.priority],
       isAnswered: true,
       isPreAnswered: true,
       render: ({ moveOn }) => (
@@ -381,15 +378,6 @@ function CostForm({
               moveOn();
             }}
           />
-          {formData.priority !== itemPriority && (
-            <p className='text-muted-foreground text-sm'>
-              {HORIZON_WORDS.costPriorityDiffers(
-                itemName,
-                PRIORITY_LABELS[itemPriority],
-                PRIORITY_LABELS[formData.priority],
-              )}
-            </p>
-          )}
         </div>
       ),
     },

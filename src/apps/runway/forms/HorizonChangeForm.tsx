@@ -17,6 +17,7 @@ import { useAppSelector } from '@/store';
 import { fromDateInputValue, toDateInputValue } from '@/utils/dateInputUtils';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import HorizonChangeView from '@apps/runway/components/HorizonChangeView';
+import PriorityMark from '@apps/runway/components/PriorityMark';
 import {
   CHANGE_REASON_CHIPS,
   FORM_FLOW_WORDS,
@@ -27,6 +28,7 @@ import {
   MAX_NAME_LENGTH,
   PRIORITIES,
   PRIORITY_LABELS,
+  PRIORITY_MEANINGS,
 } from '@apps/runway/constants';
 import { addUtcMonths } from '@apps/runway/engine/dates';
 import { getNextTierRank } from '@apps/runway/engine/priorities';
@@ -54,6 +56,8 @@ const MAX_PAY_CHOICES = 24;
 const priorityOptions = PRIORITIES.map((value) => ({
   value,
   label: PRIORITY_LABELS[value],
+  detail: PRIORITY_MEANINGS[value],
+  icon: <PriorityMark kind={value} size='small' />,
 }));
 
 interface HorizonChangeFormProps {
@@ -337,7 +341,13 @@ function HorizonChangeForm({
       id: 'priority',
       title: FORM_FLOW_WORDS.priorityTitle,
       summaryLabel: HORIZON_WORDS.priority,
-      summaryValue: PRIORITY_LABELS[priority],
+      summaryValue: (
+        <span className='inline-flex items-center gap-1.5'>
+          <PriorityMark kind={priority} size='small' />
+          {PRIORITY_LABELS[priority]}
+        </span>
+      ),
+      summaryText: PRIORITY_LABELS[priority],
       isAnswered: true,
       render: ({ moveOn }) => (
         <PillGroup

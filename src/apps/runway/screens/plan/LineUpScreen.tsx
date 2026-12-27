@@ -21,7 +21,7 @@ import {
   deriveBalancesBefore,
   type FreeToSpendFigure,
 } from '@apps/runway/engine/balances';
-import { DAY_MS, todayAsUtcDate } from '@apps/runway/engine/dates';
+import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import { getEarliestTrackingStart } from '@apps/runway/engine/level';
 import { collectStarted } from '@apps/runway/engine/progress';
 import { AmountList } from '@apps/runway/forms/StartingAmountsSheet';
@@ -178,11 +178,11 @@ function LineUpScreen({ onClose }: LineUpScreenProps) {
     startDate === null || startDate > today
       ? 'Pick today or an earlier day.'
       : earliest !== null && startDate < earliest
-        ? `Tracking stopped on ${formatDateOrdinalUTC(earliest - DAY_MS)}. You can start again from ${formatDateOrdinalUTC(earliest)}.`
+        ? `Pick ${formatDateOrdinalUTC(earliest)} or later.`
         : planStart !== null && startDate < planStart
-          ? `Your plan's figures begin on ${formatDateOrdinalUTC(planStart)}. Pick that day or a later one.`
+          ? `Pick ${formatDateOrdinalUTC(planStart)} or later.`
           : summarizedBefore !== null && startDate < summarizedBefore
-            ? `Your earlier months are added up, not listed. Pick ${formatDateOrdinalUTC(summarizedBefore)} or a later day.`
+            ? `Pick ${formatDateOrdinalUTC(summarizedBefore)} or later.`
             : moneyCents === null
               ? 'Say how much money you have on hand.'
               : null;
@@ -212,9 +212,7 @@ function LineUpScreen({ onClose }: LineUpScreenProps) {
       await moveToTrack(user.uid, encryption, startDate, holdings);
       onClose();
     } catch (saveError) {
-      setError(
-        getErrorMessage(saveError, 'That did not save. Nothing was changed.'),
-      );
+      setError(getErrorMessage(saveError, 'That did not save.'));
       setIsSaving(false);
     }
   };

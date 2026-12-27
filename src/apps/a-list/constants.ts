@@ -149,6 +149,8 @@ export const PREVIEWS_WINDOW_BEFORE_MINUTES = 10;
 export const PREVIEWS_WINDOW_AFTER_MINUTES = 30;
 /** Push sent this long after a planned showing starts, once the trailers are rolling. */
 export const TRAILER_REMINDER_DELAY_MINUTES = 5;
+/** Phones are often off in the theater, so the push waits until after the movie, while the trailers are still fresh. */
+export const TRAILER_REMINDER_USEFUL_FOR_MINUTES = 180;
 /** AMC's week turns over on Friday (5), when new releases open; the calendar grid itself still starts on Sunday. */
 export const WEEK_STARTS_ON = 5;
 
@@ -231,3 +233,9 @@ export const MIN_CONTRACT_MONTHS = 3;
 /** A-List covers up to this many movies in a week (Friday to Thursday). */
 export const MAX_MOVIES_PER_WEEK = 4;
 export const MAX_MOVIES_PER_MONTH = 18;
+
+/** What a notification's link puts on the address: the movies it was about, the Friday its seven days start on, and a screen to add from. The server writes the first two. */
+export const LINK_MOVIES_PARAM = 'movies';
+export const LINK_WEEK_PARAM = 'week';
+export const LINK_ADD_PARAM = 'add';
+export const LINK_ADD_TRAILERS = 'trailers';

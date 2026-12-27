@@ -33,7 +33,7 @@ function AuthRequiredState({
             Sign in with Google
           </Button>
         )}
-        <p className='text-foreground/50 mt-6 text-xs'><VersionLabel /></p>
+        <p className='text-muted-foreground mt-6 text-center text-xs'><VersionLabel /></p>
       </div>
       <SignedOutAccountList className='mx-auto mt-6 max-w-xl' />
     </div>

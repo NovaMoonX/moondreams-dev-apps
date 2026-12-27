@@ -1,17 +1,9 @@
-import { useState } from 'react';
-
 import { Button } from '@moondreamsdev/dreamer-ui/components';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { join } from '@moondreamsdev/dreamer-ui/utils';
 
+import DebugDetails from '@/components/DebugDetails';
 import { useLocalStorageState } from '@/hooks/useLocalStorageState';
-import { turnOnDevicePush } from '@/lib/notifications/devicePush';
-import { getTurnOnFailureText } from '@/lib/notifications/deviceText';
-import {
-  devicePushQueryOptions,
-  notificationsQueryKeys,
-} from '@/lib/notifications/notificationsQueries';
-import { useAppSelector } from '@/store';
-import { selectIsInquiryPushOff } from '@apps/going-once/store/selectors';
+import { useSalePush } from '@apps/going-once/hooks/useSalePush';
 
 const MAX_ASKS = 3;
 const NO_ASKS = 0;
@@ -28,49 +20,21 @@ interface PushCapsuleProps {
 
 /** A quiet bar that offers to buzz this phone when someone is interested, asked on its own Turn on tap and never on load. It comes back on a later visit after Not now, up to three times in all, and draws nothing once the phone is reachable or the person turned this sale's push off. */
 function PushCapsule({ saleId, uid }: PushCapsuleProps) {
-  const queryClient = useQueryClient();
-  const device = useQuery(devicePushQueryOptions(uid)).data ?? null;
-  const isPushOff = useAppSelector((state) =>
-    selectIsInquiryPushOff(state, saleId),
-  );
+  const { isDeviceMissing, stuckNote, isAsking, failure, problem, turnOn } =
+    useSalePush(uid, saleId);
   const [asks, setAsks] = useLocalStorageState(
     `going-once:${uid}:push-asks`,
     NO_ASKS,
     parseAsks,
   );
-  const [isAsking, setIsAsking] = useState(false);
-  const [failure, setFailure] = useState<string | null>(null);
 
-  if (
-    device === null ||
-    device === 'on' ||
-    isPushOff !== false ||
-    asks >= MAX_ASKS ||
-    dismissedThisVisit.has(uid)
-  )
+  // Not now puts off only this bar: the Sale tab's switch keeps the same Turn on for as long as the device is missing.
+  if (!isDeviceMissing || asks >= MAX_ASKS || dismissedThisVisit.has(uid))
     return null;
-
-  const isStuck = device === 'blocked' || device === 'unsupported';
 
   const dismiss = () => {
     dismissedThisVisit.add(uid);
     setAsks((count) => count + 1);
-  };
-
-  const turnOn = async () => {
-    setFailure(null);
-    setIsAsking(true);
-    try {
-      const result = await turnOnDevicePush(uid);
-      if (result === 'dismissed')
-        setFailure('Nothing changed. Tap Turn on when you are ready.');
-      else if (result !== 'on') setFailure(getTurnOnFailureText(result));
-    } finally {
-      setIsAsking(false);
-      await queryClient.invalidateQueries({
-        queryKey: notificationsQueryKeys.device(uid),
-      });
-    }
   };
 
   return (
@@ -79,12 +43,15 @@ function PushCapsule({ saleId, uid }: PushCapsuleProps) {
         <span aria-hidden='true' className='shrink-0 leading-none'>
           🔔
         </span>
-        <p className='text-foreground min-w-0 flex-1 text-sm font-medium text-pretty'>
-          {isStuck
-            ? 'Pushes are blocked in this browser.'
-            : "Get a push when someone's interested"}
+        <p
+          className={join(
+            'text-foreground min-w-0 flex-1 text-sm text-pretty',
+            !stuckNote && 'font-medium',
+          )}
+        >
+          {stuckNote ?? "Get a push when someone's interested"}
         </p>
-        {!isStuck && (
+        {!stuckNote && (
           <Button
             type='button'
             variant='secondary'
@@ -111,6 +78,7 @@ function PushCapsule({ saleId, uid }: PushCapsuleProps) {
       {failure && (
         <p className='text-muted-foreground text-xs text-pretty'>{failure}</p>
       )}
+      {problem && <DebugDetails message={problem} />}
     </div>
   );
 }

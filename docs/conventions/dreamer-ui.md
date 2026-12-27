@@ -89,3 +89,4 @@ Some components use factory patterns for type-safe creation:
 
 - **join**: Import from `@moondreamsdev/dreamer-ui/utils` - Utility function for conditionally joining class names.
 - **A row that overrides a `Button`'s horizontal padding writes `px-N!`.** `Button` doesn't merge classes, so the library's own `px-4` wins over a plain `px-1` or `px-3` without any warning (and of two gaps on one button the larger wins, so a variant sets only its own), so a row drawn for a 4px inset sat 12px off its card's heading (design review, the pipeline dashboard).
+- **A `Button` working on something shows a spinner beside its words, not `loading`.** `loading` swaps the label for animated dots and leaves the button with no accessible name. Draw a spinning `LoaderCircle` and the words ("Updating…") as separate children, set `aria-disabled` and drop the tap while it works, and hold the width with a `min-w-*` (`VersionLabel`; design review, update buttons).

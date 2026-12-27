@@ -442,7 +442,6 @@ function CardFormBody({
       render: ({ moveOn }) => (
         <LastFourField
           label={CARD_WORDS.lastFourLabel}
-          hint={CARD_WORDS.lastFourHint}
           skipLabel={CARD_WORDS.lastFourSkip}
           value={formData.lastFour}
           onChange={(value) => set({ lastFour: value, hasNoLastFour: false })}
@@ -470,7 +469,6 @@ function CardFormBody({
                 label={CARD_WORDS.owesLabel}
                 value={formData.owed}
                 onChange={(owed) => set({ owed })}
-                hint={CARD_WORDS.owesHint}
                 disabled={isSaving}
               />
             ),
@@ -543,7 +541,6 @@ function CardFormBody({
             label={CARD_FEE_WORDS.feeLabel}
             value={formData.fee}
             onChange={(fee) => set({ fee, hasNoFee: false, feeHeld: null })}
-            hint={CARD_FEE_WORDS.feeHint}
             disabled={isSaving}
           />
           <div className='flex justify-center'>

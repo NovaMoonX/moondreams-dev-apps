@@ -4,7 +4,15 @@ import { createHash } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 
 import {
+  claimTurnLog,
+  clearTurnLog,
   describeRunning,
+  formatTurnLog,
+  readTurnLog,
+  readTurnLogDropped,
+  recordTurn,
+  recordTurnSession,
+  setTurnLogRecording,
   type TurnLogEntry,
 } from '../../src/lib/speech/turnLog.ts';
 
@@ -5060,4 +5068,77 @@ console.log('speechShared: voice provider checks passed');
     'a cloud line after a fallback does not inherit the earlier reason',
   );
   console.log('speechShared: running-block checks passed');
+}
+
+{
+  clearTurnLog();
+  recordTurn('heard', '“ignored”');
+  assert.equal(readTurnLog().length, 0, 'nothing is recorded while recording is off');
+  setTurnLogRecording(true);
+  recordTurnSession('Cooking Adobo chicken: started');
+  recordTurn('state', 'WAITING → WINDOW', { event: 'WAKE_HEARD' });
+  recordTurn('partial', '“how long do I”');
+  recordTurn('heard', '“how long do I simmer it”');
+  const text = formatTurnLog(readTurnLog());
+  assert.match(
+    text,
+    /══ Cooking Adobo chicken: started ══\n00:00\.\d {2}session Cooking Adobo chicken: started {2}\[tab: /,
+    'a sitting opens its own section and names the tab',
+  );
+  assert.match(text, /── Turn 1 ──\n00:00\.\d {2}heard {3}“how long do I simmer it”/, 'turns still count from the first phrase heard');
+  Array.from({ length: 2100 }, (_, index) => recordTurn('state', `tick ${index}`));
+  assert.equal(readTurnLog().length, 2000, 'a long sitting keeps its latest 2000 events');
+  assert.equal(readTurnLogDropped(), 104, 'the events let go are counted');
+  assert.match(formatTurnLog(readTurnLog()), /Earlier events let go: 104/, 'the copy says how many were let go');
+  assert.equal(readTurnLog().at(-1)?.text, 'tick 2099', 'the newest event is kept');
+  clearTurnLog();
+  assert.equal(readTurnLogDropped(), 0, 'Clear starts the count over');
+  const kept = new Map<string, string>();
+  const room = { value: Infinity };
+  Object.assign(globalThis, {
+    window: {
+      sessionStorage: {
+        getItem: (key: string) => kept.get(key) ?? null,
+        removeItem: (key: string) => kept.delete(key),
+        setItem: (key: string, value: string) => {
+          if (key === 'speech:turn-log' && value.length > room.value) {
+            throw new DOMException('full', 'QuotaExceededError');
+          }
+          kept.set(key, value);
+        },
+      },
+    },
+  });
+  const stored = () => JSON.parse(kept.get('speech:turn-log') ?? '[]') as { text: string }[];
+  Array.from({ length: 8 }, (_, index) => recordTurn('state', `before ${index}`));
+  room.value = 400;
+  recordTurn('state', 'after the storage filled');
+  assert.equal(readTurnLog().length, 9, 'a full storage never shortens the log this page holds');
+  assert.equal(stored().at(-1)?.text, 'after the storage filled', 'a full storage still stores the newest event');
+  assert.ok(stored().length < 9 && (kept.get('speech:turn-log') ?? '').length <= 400, 'a full storage stores only what fits');
+  assert.equal(Number(kept.get('speech:turn-log-dropped')), 9 - stored().length, 'the stored count says how many a reload would miss');
+  room.value = 0;
+  recordTurn('state', 'nothing fits');
+  assert.equal(readTurnLog().length, 10, 'storage that takes nothing still leaves the whole log on the page');
+  assert.equal(kept.has('speech:turn-log'), false, 'a stale stored log is removed rather than left behind');
+  room.value = Infinity;
+  claimTurnLog('first');
+  recordTurn('state', 'mine');
+  claimTurnLog('first');
+  assert.equal(readTurnLog().at(-1)?.text, 'mine', 'the same account claiming again keeps its log');
+  claimTurnLog('second');
+  assert.equal(readTurnLog().length, 0, 'another account starts the log empty');
+  recordTurn('state', 'theirs');
+  claimTurnLog(null);
+  assert.equal(readTurnLog().length, 0, 'signing out empties the log');
+  Reflect.deleteProperty(globalThis, 'window');
+  claimTurnLog('third');
+  recordTurn('state', 'no storage');
+  claimTurnLog('third');
+  assert.equal(readTurnLog().at(-1)?.text, 'no storage', 'without storage the same account claiming again keeps its log');
+  claimTurnLog('fourth');
+  assert.equal(readTurnLog().length, 0, 'without storage another account still starts the log empty');
+  clearTurnLog();
+  setTurnLogRecording(false);
+  console.log('speechShared: conversation log sittings and cap checks passed');
 }

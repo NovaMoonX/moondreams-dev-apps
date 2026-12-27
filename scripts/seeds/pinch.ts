@@ -986,6 +986,7 @@ const SEED_RECIPES = [
     care: {
       fridgeDays: 3,
       freezerDays: 90,
+      doesNotFreeze: false,
       reheat:
         'Warm it in a covered pan over low heat with a splash of water, about 10 minutes.',
       tip: 'Keep the sauce with the chicken. It thickens in the fridge, so loosen it with a little water.',
@@ -1036,7 +1037,13 @@ const SEED_RECIPES = [
       'Cook the rice.',
       'Fold in the cilantro, lime juice, salt and olive oil.',
     ],
-    care: { fridgeDays: 3, freezerDays: null, reheat: null, tip: null },
+    care: {
+      fridgeDays: 3,
+      freezerDays: null,
+      doesNotFreeze: false,
+      reheat: null,
+      tip: null,
+    },
     links: [
       {
         id: 'seed-pinch-link-rice-original',
@@ -1119,7 +1126,13 @@ const SEED_RECIPES = [
       'Make the sauce',
       'Make the sauce',
     ],
-    care: { fridgeDays: 3, freezerDays: null, reheat: null, tip: null },
+    care: {
+      fridgeDays: 3,
+      freezerDays: null,
+      doesNotFreeze: true,
+      reheat: 'Warm it gently on the stove with a splash of milk.',
+      tip: 'Cream sauces can split in the freezer, so keep leftovers in the fridge.',
+    },
     links: [],
     nutritionOverride: null,
     source: 'MANUAL',

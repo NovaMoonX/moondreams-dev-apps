@@ -30,7 +30,8 @@ The brief gives you a base (default `origin/main`). Run, from the repo root:
    - `?:` on a Firestore document type;
    - an edit to `SITE_VERSION`;
    - a `catch {`, `catch (` or `.catch(` in `src/` whose block or handler neither rethrows nor passes the error to `reportFallback`, `recordSpeechEvent`, `DebugDetails` (through state the file renders it from) or `console.error`, and any failure line a screen shows (`setFailure`, `setError`, a subtitle or outcome setter given a "Couldn't…" line, an error toast) in a file with no `DebugDetails` or `reportFallback` (owner, Going Once Marketplace: "Couldn't open the share sheet" said nothing of why, and two reviews passed it);
-   - a Markdown file reformatted by Prettier (a hunk that only reflows table padding).
+   - a Markdown file reformatted by Prettier (a hunk that only reflows table padding);
+   - a code file whose diff is mostly reflow beside a few real lines (compare `git diff --stat` with the change's size; Prettier run over a file that was never formatted).
 
 **When the diff touches `native/<app>/` or `packages/shared`,** also run, inside each touched app's folder: `npm run typecheck`, `npm run react:check` and `EXPO_OFFLINE=1 npx expo export --platform android --output-dir <scratch>` (the bundle `Mobile checks` builds), and over its added lines grep for `KeyboardAvoidingView`, `Keyboard.addListener` and `useSafeAreaInsets` outside `packages/native-ui` (`mobile-design.md` "A screen never sets its own keyboard or safe-area padding"), a committed `google-services.json` or `GoogleService-Info.plist`, and a change to `bundleIdentifier` or `android.package` in `app.config.js` (permanent ids: report every one).
 

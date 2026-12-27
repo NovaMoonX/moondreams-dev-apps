@@ -339,7 +339,7 @@ function HeldInPromptScreen({ onClose }: HeldInPromptScreenProps) {
     }
   };
 
-  const skipButton = (label: string, note: string, isForGood: boolean) => (
+  const skipButton = (label: string, isForGood: boolean) => (
     <div className='flex flex-col items-center text-center'>
       <Button
         type='button'
@@ -350,7 +350,6 @@ function HeldInPromptScreen({ onClose }: HeldInPromptScreenProps) {
       >
         {label}
       </Button>
-      <p className='text-muted-foreground text-xs'>{note}</p>
     </div>
   );
 
@@ -569,16 +568,8 @@ function HeldInPromptScreen({ onClose }: HeldInPromptScreenProps) {
         )}
         {!selection.isActive && (
           <div className='grid grid-cols-2 gap-4'>
-            {skipButton(
-              HOLDS_PROMPT_WORDS.askLater,
-              HOLDS_PROMPT_WORDS.askLaterNote,
-              false,
-            )}
-            {skipButton(
-              HOLDS_PROMPT_WORDS.dontAsk,
-              HOLDS_PROMPT_WORDS.dontAskNote,
-              true,
-            )}
+            {skipButton(HOLDS_PROMPT_WORDS.askLater, false)}
+            {skipButton(HOLDS_PROMPT_WORDS.dontAsk, true)}
           </div>
         )}
         {selection.isActive ? (

@@ -194,7 +194,7 @@ const getNoUndoNote = (kind: DoneForYouKind) => {
     case 'autoMark':
       return DONE_FOR_YOU_WORDS.autoMarkedNote;
     case 'ended':
-      return DONE_FOR_YOU_WORDS.endedNote;
+      return null;
     case 'history':
     case 'released':
       return DONE_FOR_YOU_WORDS.nothingToUndo;
@@ -444,7 +444,6 @@ export function useDoneForYou() {
         : [
             {
               label: DONE_FOR_YOU_WORDS.openPurchase,
-              subtitle: DONE_FOR_YOU_WORDS.openPurchaseSub,
               icon: <Receipt />,
               unavailable: hasPurchase
                 ? undefined
@@ -477,7 +476,6 @@ export function useDoneForYou() {
       return [
         {
           label,
-          subtitle: DONE_FOR_YOU_WORDS.openItemSub,
           icon: <ArrowUpRight />,
           unavailable:
             isGone || section === null
@@ -497,7 +495,6 @@ export function useDoneForYou() {
         : [
             {
               label: DONE_FOR_YOU_WORDS.seeRule,
-              subtitle: DONE_FOR_YOU_WORDS.seeRuleSub,
               icon: <Repeat />,
               unavailable:
                 isRulesLoaded &&
@@ -513,7 +510,6 @@ export function useDoneForYou() {
           ];
     const movesDoor: DoneForYouDoor = {
       label: DONE_FOR_YOU_WORDS.openMoves,
-      subtitle: DONE_FOR_YOU_WORDS.openMovesSub,
       icon: <ArrowLeftRight />,
       onSelect: () => {
         void openView('accountMoves');

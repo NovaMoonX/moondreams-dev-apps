@@ -1,3 +1,5 @@
+import { recordTurn } from '@/lib/speech/turnLog';
+
 const KEPT = 12;
 
 const KEY = 'speech:events';
@@ -30,6 +32,7 @@ export const recordSpeechEvent = (text: string) => {
     // Kept for this page only, so a reload loses it.
   }
   log.listeners.forEach((listener) => listener());
+  recordTurn('browser', text);
 };
 
 /** Calls back whenever a speech event is recorded, for `useSyncExternalStore`. */

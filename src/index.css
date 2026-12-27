@@ -552,26 +552,27 @@ button[class*='transition-all'] {
   background-color: color-mix(in oklab, var(--color-foreground) 12%, transparent);
 }
 
-/* A `SideSheet` slides in from the left; the exit is a transition driven by the component. */
-@keyframes side-sheet-in {
-  from {
-    transform: translateX(-100%);
-  }
-}
-@keyframes side-sheet-fade-in {
+/* A list of apps on its way in: its placeholder waits a beat, so a list that is ready at once never flashes it, and the list then fades in over the same space. */
+@keyframes app-list-in {
   from {
     opacity: 0;
   }
 }
-.side-sheet-panel {
-  animation: side-sheet-in 200ms ease-out;
+.app-list-loading {
+  animation: app-list-in 240ms ease-out 140ms backwards;
 }
-.side-sheet-scrim {
-  animation: side-sheet-fade-in 200ms ease-out;
+/* Only what the list holds fades, from half there, so its card never blinks out between the two. */
+@keyframes app-list-settle {
+  from {
+    opacity: 0.35;
+  }
+}
+.app-list-shown > * > * {
+  animation: app-list-settle 260ms ease-out;
 }
 @media (prefers-reduced-motion: reduce) {
-  .side-sheet-panel,
-  .side-sheet-scrim {
+  .app-list-loading,
+  .app-list-shown > * > * {
     animation: none;
   }
 }

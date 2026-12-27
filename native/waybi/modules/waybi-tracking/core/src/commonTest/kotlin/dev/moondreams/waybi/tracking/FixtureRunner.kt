@@ -71,6 +71,7 @@ object FixtureRunner {
         "demand" to setOf("until"),
         "connectivity" to setOf("online"),
         "synced" to setOf("count"),
+        "live" to setOf("mode", "until"),
     )
 
     private fun strict(where: String, o: JsonObject, allowed: Set<String>) {
@@ -109,6 +110,7 @@ object FixtureRunner {
             "demand" -> Event.Demand(now, ms(o.getValue("until")))
             "connectivity" -> Event.Connectivity(now, o.getValue("online").jsonPrimitive.booleanOrNull!!)
             "synced" -> Event.Synced(now, o["count"]?.jsonPrimitive?.int)
+            "live" -> Event.Live(now, LiveMode.valueOf(o.getValue("mode").jsonPrimitive.content.uppercase()), o["until"]?.let { ms(it) } ?: Long.MAX_VALUE)
             else -> error("unknown event type $type")
         }
     }
@@ -130,6 +132,7 @@ object FixtureRunner {
         is Command.ScheduleWake -> obj("type" to "wake", "at" to c.atMs?.let { sec(it) })
         is Command.ApplyDemandWindow -> obj("type" to "demand", "until" to c.expiresAtMs?.let { sec(it) })
         is Command.DiscardSample -> obj("type" to "discard", "reason" to c.reason.name)
+        is Command.SendLive -> obj("type" to "live", "at" to sec(c.point.atMs), "moving" to c.moving)
     }
 
     private fun matches(got: JsonObject, want: JsonObject): Boolean = want.all { (k, v) ->

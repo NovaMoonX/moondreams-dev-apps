@@ -2860,6 +2860,7 @@ Tick-based detection is pure code over records Helm already keeps and never call
                                       suggested ──Not now───────────► declined
 accepted ──"evenings work again"──► retired                (effect stops; evidence starts over)
 declined | undone ──past nextEligibleOn, new evidence as strong──► suggested (or accepted(auto))
+suggested ──It's right, or a new time on care──► suggested + confirmedAt ──past nextEligibleOn, evidence after confirmedAt as strong──► candidate, confirmedAt null
 any ──"stop suggesting that", or the third no──► offReason set (never shown; state kept)
 offReason set ──"you can suggest that again" / Reopen──► declined, declineCount 0, nextEligibleOn null
 ```

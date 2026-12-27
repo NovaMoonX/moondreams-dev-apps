@@ -1,4 +1,5 @@
-import { Button, Sheet, useToast } from '@moondreams/native-ui';
+import { Code } from 'lucide-react-native';
+import { Button, Disclosure, Sheet, useToast } from '@moondreams/native-ui';
 import * as Application from 'expo-application';
 import { createContext, type ReactNode, useCallback, useContext, useMemo, useState } from 'react';
 import { Platform, Share, Text, View } from 'react-native';
@@ -6,13 +7,14 @@ import { Platform, Share, Text, View } from 'react-native';
 import { APP_VERSION } from '@/constants/version';
 
 import { useCanSeeDebugDetails } from './debugAccess';
+import { DebugIcon } from './DebugIcon';
 
 // Every failure Waybi shows goes through showError: everyone gets the plain line, and debug viewers (useCanSeeDebugDetails)
 // also get a Details button that opens the reason, with the error's code, its message, the trace folded, and Share to
 // send it on. Share stands in for Copy: it reaches the clipboard and any app without another native module.
 
 type Failure = { title: string; error: unknown; at: number };
-type ShowError = (title: string, error?: unknown) => void;
+export type ShowError = (title: string, error?: unknown) => void;
 
 const ShowErrorContext = createContext<ShowError | null>(null);
 
@@ -55,7 +57,6 @@ export function DebugDetailsProvider({ children }: { children: ReactNode }) {
   const { addToast } = useToast();
   const canSee = useCanSeeDebugDetails();
   const [open, setOpen] = useState<Failure | null>(null);
-  const [showTrace, setShowTrace] = useState(false);
 
   const showError = useCallback<ShowError>(
     (title, error) => {
@@ -69,10 +70,7 @@ export function DebugDetailsProvider({ children }: { children: ReactNode }) {
               duration: 8000,
               action: {
                 label: 'Details',
-                onClick: () => {
-                  setShowTrace(false);
-                  setOpen(failure);
-                },
+                onClick: () => setOpen(failure),
               },
             }
           : {}),
@@ -119,16 +117,11 @@ export function DebugDetailsProvider({ children }: { children: ReactNode }) {
               Waybi {APP_VERSION} (build {Application.nativeBuildVersion ?? '?'}) on {Platform.OS} {String(Platform.Version)}
             </Text>
             {details.stack ? (
-              <>
-                <Button size='sm' variant='tertiary' onPress={() => setShowTrace((shown) => !shown)}>
-                  {showTrace ? 'Hide the trace' : 'Show the trace'}
-                </Button>
-                {showTrace ? (
-                  <Text selectable className='font-sans text-muted-foreground text-xs'>
-                    {details.stack}
-                  </Text>
-                ) : null}
-              </>
+              <Disclosure label='Trace' icon={<DebugIcon icon={Code} />} hint='Shows where in the code it failed'>
+                <Text selectable className='font-sans text-muted-foreground text-xs'>
+                  {details.stack}
+                </Text>
+              </Disclosure>
             ) : null}
           </View>
         ) : null}

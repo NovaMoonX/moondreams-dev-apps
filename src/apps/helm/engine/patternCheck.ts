@@ -15,7 +15,12 @@ export type PatternMove =
 
 type Stored = Pick<
   Pattern,
-  'state' | 'offReason' | 'nextEligibleOn' | 'evidenceSince' | 'evidence'
+  | 'state'
+  | 'offReason'
+  | 'nextEligibleOn'
+  | 'confirmedAt'
+  | 'evidenceSince'
+  | 'evidence'
 >;
 
 export const isSameEvidence = (a: PatternEvidence, b: PatternEvidence) =>
@@ -35,16 +40,24 @@ export function readPatternMove(input: {
   const { current, finding } = input;
   if (current === null) return { kind: 'create' };
   if (current.state === 'accepted') return { kind: 'skip' };
-  if (current.state === 'suggested' || current.state === 'candidate') {
+  const confirmedAt = current.confirmedAt ?? null;
+  const isConfirmed = current.state === 'suggested' && confirmedAt !== null;
+  if (
+    !isConfirmed &&
+    (current.state === 'suggested' || current.state === 'candidate')
+  ) {
     return current.offReason === null &&
       !isSameEvidence(current.evidence, finding.evidence)
       ? { kind: 'refresh' }
       : { kind: 'skip' };
   }
-  if (!isPatternEligible(current, input.today)) return { kind: 'skip' };
-  const fresh = input.recheck(current.evidenceSince);
-  return fresh &&
-    isEvidenceAsStrong(current.evidence, fresh.evidence, current.evidenceSince)
+  const waiting = isConfirmed
+    ? { ...current, state: 'declined' as const }
+    : current;
+  if (!isPatternEligible(waiting, input.today)) return { kind: 'skip' };
+  const since = Math.max(current.evidenceSince, confirmedAt ?? 0);
+  const fresh = input.recheck(since);
+  return fresh && isEvidenceAsStrong(current.evidence, fresh.evidence, since)
     ? { kind: 'comeBack', fresh }
     : { kind: 'skip' };
 }

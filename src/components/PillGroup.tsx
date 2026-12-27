@@ -395,7 +395,7 @@ export function PillOptions<T extends string>({
                     'gap-2 pl-2!',
                   option.detail &&
                     !isScrolling &&
-                    'max-[359px]:h-auto! max-[359px]:min-h-8! max-[359px]:py-0.5!',
+                    'max-[359px]:h-auto! max-[359px]:min-h-10! max-[359px]:py-1.5!',
                   isScrolling && 'max-[359px]:px-2',
                   isScrolling &&
                     option.detailUnit &&

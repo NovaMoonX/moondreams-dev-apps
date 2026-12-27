@@ -71,7 +71,6 @@ function Figure({ label, planned, confirmed, confirmedWord }: FigureProps) {
 
 const describeDifference = (
   difference: RecordDifference,
-  hasLineChanges: boolean,
   isHidden: boolean,
 ) => {
   if (isHidden) {
@@ -82,15 +81,7 @@ const describeDifference = (
         );
   }
   if (difference.kind === 'amount') {
-    return `${formatCents(difference.actualCents)} arrived against ${formatCents(difference.plannedCents)} expected.${
-      hasLineChanges
-        ? ''
-        : ` ${
-            difference.actualCents > difference.plannedCents
-              ? CONFIRM_WORDS.extraTo
-              : CONFIRM_WORDS.shortFrom
-          }`
-    }`;
+    return `${formatCents(difference.actualCents)} arrived against ${formatCents(difference.plannedCents)} expected.`;
   }
   const change = difference.actualCents - difference.plannedCents;
   const name =
@@ -144,7 +135,6 @@ function RecordScreen({ dayKey, onClose }: RecordScreenProps) {
     const matched = rows.filter((row) => row.plannedCents === row.line.cents);
     const { differences } = confirmed.payload;
     const isUntouched = differences.length === 0 && differing.length === 0;
-    const hasLineChanges = differences.some((d) => d.kind === 'line');
     const notes = new Map(
       differences.flatMap((difference) =>
         difference.kind === 'line'
@@ -171,7 +161,6 @@ function RecordScreen({ dayKey, onClose }: RecordScreenProps) {
         </ul>
         {differences.length > 0 && (
           <div className='space-y-2'>
-            <SectionDivider label='What differed' />
             <ul className='border-border divide-border bg-card divide-y rounded-2xl border'>
               {differences.map((difference) => (
                 <li
@@ -182,9 +171,7 @@ function RecordScreen({ dayKey, onClose }: RecordScreenProps) {
                   }
                   className='space-y-1 p-3 text-sm'
                 >
-                  <p>
-                    {describeDifference(difference, hasLineChanges, isHidden)}
-                  </p>
+                  <p>{describeDifference(difference, isHidden)}</p>
                   {difference.kind === 'amount' && difference.note && (
                     <p className='break-words'>{difference.note}</p>
                   )}

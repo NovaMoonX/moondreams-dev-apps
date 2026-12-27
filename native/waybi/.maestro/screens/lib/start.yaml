@@ -1,0 +1,12 @@
+# The start of a screens flow: a fresh install, signed in as the test person, the made-up data loaded, on Home.
+# Use it as the first step: - runFlow: lib/start.yaml
+appId: dev.moondreams.waybi
+---
+- runFlow: ../../ci/signed-in.yaml
+# Someone in no circle starts on Start a circle or join one (#1656); the made-up circles arrive with the seed.
+- runFlow:
+    when:
+      visible: Start a circle or join one
+    commands:
+      - tapOn: Maybe later
+- runFlow: seed.yaml

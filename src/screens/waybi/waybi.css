@@ -1,0 +1,79 @@
+/*
+ * Waybi's own pages on the site: the product page, the privacy policy and account deletion. Its look is the app's
+ * (the Waybi look and feel canvas): Fredoka for titles, Nunito for text, the plum and lavender from the shared art
+ * palette (packages/shared/src/waybi/art/palette.ts, set as variables by WAYBI_ART_CSS), light and dark with the site.
+ */
+@font-face {
+  font-family: 'Fredoka';
+  font-style: normal;
+  font-weight: 300 700;
+  font-display: swap;
+  src: url('/fonts/fredoka/fredoka-latin-wght-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Nunito';
+  font-style: normal;
+  font-weight: 200 1000;
+  font-display: swap;
+  src: url('/fonts/nunito/nunito-latin-wght-normal.woff2') format('woff2');
+}
+
+.waybi-page {
+  font-family: Nunito, system-ui, sans-serif;
+  background: var(--waybi-art-bg);
+  color: var(--waybi-art-ink);
+  min-height: 100dvh;
+}
+
+.waybi-page :is(h1, h2, h3) {
+  font-family: Fredoka, Nunito, sans-serif;
+  font-weight: 600;
+  color: var(--waybi-art-primary);
+  line-height: 1.12;
+}
+
+.waybi-page a {
+  color: var(--waybi-art-primary);
+  font-weight: 700;
+}
+
+.waybi-muted {
+  color: var(--waybi-art-muted);
+}
+
+.waybi-band {
+  background: var(--waybi-art-surface);
+}
+
+.waybi-card {
+  background: var(--waybi-art-sheet);
+  border: 1px solid var(--waybi-art-line);
+}
+
+.waybi-chip {
+  background: var(--waybi-art-tint);
+  color: var(--waybi-art-onTint);
+}
+
+.waybi-page a.waybi-solid {
+  background: var(--waybi-art-primary);
+  color: var(--waybi-art-onPrimary);
+}
+
+.waybi-outline {
+  border: 2px solid var(--waybi-art-primary);
+  color: var(--waybi-art-primary);
+}
+
+.waybi-dusk {
+  background: var(--waybi-art-icon);
+}
+
+.waybi-code {
+  color: var(--waybi-art-primary);
+}
+
+.waybi-divider {
+  border-color: var(--waybi-art-line);
+}

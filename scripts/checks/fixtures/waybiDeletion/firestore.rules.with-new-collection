@@ -1,0 +1,11 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /apps/{appId}/usage/{uid} {
+      allow read: if request.auth.uid == uid;
+    }
+    match /apps/waybi/savedSearches/{uid} {
+      allow read, write: if request.auth.uid == uid;
+    }
+  }
+}

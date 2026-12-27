@@ -21,6 +21,29 @@ internal object FirebaseSetup {
     @Volatile
     private var done = false
 
+    // The one database instance the service uses. Pointing an instance at the emulator changes the address the
+    // Firebase SDK files it under, so a later FirebaseDatabase.getInstance() hands back a fresh instance on the real
+    // database, which refuses the emulator's test sign-in. A release build never points at the emulator, so there the
+    // kept instance is the same one getInstance() returns. `npm run tracking-database:check` fails any other caller.
+    @Volatile
+    private var instance: FirebaseDatabase? = null
+
+    /** The database for the service's reads and writes, set up as the app asked (the emulator in a development build). */
+    fun database(context: Context): FirebaseDatabase {
+        ensure(context)
+        return instance ?: FirebaseDatabase.getInstance().also { instance = it }
+    }
+
+    /**
+     * A development build pointed at the test database: the only place test-only timings (LiveCheck's short lease)
+     * apply. A release build is never debuggable, so this is false there whatever was saved.
+     */
+    fun usesEmulator(context: Context): Boolean {
+        val debuggable = context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
+        val prefs = TrackingController.firebaseSettings()
+        return debuggable && prefs.getString(EMULATOR_HOST, null) != null && prefs.getInt(EMULATOR_PORT, 0) > 0
+    }
+
     @Synchronized
     fun ensure(context: Context) {
         if (done) return
@@ -33,12 +56,18 @@ internal object FirebaseSetup {
             PlayIntegrityAppCheckProviderFactory.getInstance()
         }
         runCatching { FirebaseAppCheck.getInstance().installAppCheckProviderFactory(factory) }
+        val db = FirebaseDatabase.getInstance()
+        instance = db
         val host = prefs.getString(EMULATOR_HOST, null)
         val port = prefs.getInt(EMULATOR_PORT, 0)
         // Only a development build talks to the emulator; a release build never does, whatever was saved.
         if (debuggable && host != null && port > 0) {
+            // The database's own connection log (logcat tags PersistentConnection, Connection), so the phone checks
+            // show when the service's connection drops and comes back. Only before the instance's first use, so it
+            // may already be too late when the app's JavaScript got here first; that's fine.
+            runCatching { db.setLogLevel(com.google.firebase.database.Logger.Level.DEBUG) }
             // Fails if the JavaScript side already pointed this instance at the emulator, which is the same place.
-            runCatching { FirebaseDatabase.getInstance().useEmulator(host, port) }
+            runCatching { db.useEmulator(host, port) }
         }
     }
 }

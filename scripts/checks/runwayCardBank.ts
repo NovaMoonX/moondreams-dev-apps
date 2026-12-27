@@ -67,6 +67,8 @@ const started = (
       postedCents: 50_000,
       pendingCents: 3_000,
       waiting: [],
+      landedNotLeft: [],
+      leftPurchaseIds: [],
       heldCents: 53_000,
     },
     'pending charges count net of pending credits; posted ones are already in the bank figure',
@@ -87,7 +89,11 @@ const started = (
     'a started payment that has not left an account changes nothing',
   );
   assert.deepEqual(waiting.waiting, [
-    { payment: base.started[0], hasLeft: false },
+    {
+      payment: base.started[0],
+      hasLeft: false,
+      hasOtherLanded: false,
+    },
   ]);
 
   const left = getBankOwedByCard({
@@ -199,7 +205,14 @@ const started = (
   }).chase;
   assert.deepEqual(
     expired,
-    { postedCents: 30_000, pendingCents: 0, waiting: [], heldCents: 30_000 },
+    {
+      postedCents: 30_000,
+      pendingCents: 0,
+      waiting: [],
+      landedNotLeft: [],
+      leftPurchaseIds: [],
+      heldCents: 30_000,
+    },
     'a note the card never shows within two weeks is no longer waited for, so it never holds Free to Spend up for good',
   );
 }
@@ -446,6 +459,8 @@ const started = (
             postedCents: 41_200,
             pendingCents: 0,
             waiting: [],
+            landedNotLeft: [],
+            leftPurchaseIds: [],
             heldCents: 41_200,
           },
         },
@@ -491,6 +506,8 @@ const started = (
           postedCents: 41_200,
           pendingCents: 0,
           waiting: [],
+          landedNotLeft: [],
+          leftPurchaseIds: [],
           heldCents: 41_200,
         },
       },
