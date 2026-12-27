@@ -1,3 +1,4 @@
+import { settleQueuedWrite } from '@/lib/firebase/queuedWrite';
 import { runHeldTransaction } from '@apps/runway/store/actions/heldTransaction';
 import { deleteDoc, doc, setDoc, type Transaction } from 'firebase/firestore';
 
@@ -332,19 +333,21 @@ export async function restoreStartedPayment(
   encryption: RunwayEncryption,
   payment: OpenStartedPayment,
 ) {
-  await setDoc(startedPaymentRef(uid, payment.id), {
-    id: payment.id,
-    cardId: payment.cardId,
-    startedOn: payment.startedOn,
-    createdAt: payment.createdAt,
-    sealed: await sealJson(
-      { amountCents: payment.amountCents } satisfies StartedPaymentSealed,
-      encryption,
-    ),
-  } satisfies StartedPaymentDoc);
+  await settleQueuedWrite(
+    setDoc(startedPaymentRef(uid, payment.id), {
+      id: payment.id,
+      cardId: payment.cardId,
+      startedOn: payment.startedOn,
+      createdAt: payment.createdAt,
+      sealed: await sealJson(
+        { amountCents: payment.amountCents } satisfies StartedPaymentSealed,
+        encryption,
+      ),
+    } satisfies StartedPaymentDoc),
+  );
 }
 
 /** Forgets a started payment: one the person didn't make after all, or an Undo. */
 export async function removeStartedPayment(uid: string, id: string) {
-  await deleteDoc(startedPaymentRef(uid, id));
+  await settleQueuedWrite(deleteDoc(startedPaymentRef(uid, id)));
 }

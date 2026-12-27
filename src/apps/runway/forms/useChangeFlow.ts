@@ -1,3 +1,4 @@
+import { settleQueuedWrite } from '@/lib/firebase/queuedWrite';
 import { useEffect, useRef, useState } from 'react';
 
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
@@ -703,43 +704,49 @@ export function useChangeFlow({
         }
       }
       if (afterSave) {
-        try {
-          const done = await afterSave(
-            span.kind === 'version' ? span.effectiveFrom : today,
-            span.kind === 'version' ? span.effectiveUntil : null,
-          );
-          if (done && done.cleared.length > 0) {
-            const { cleared, billId, billName } = done;
+        const follow = async () => {
+          try {
+            const done = await afterSave(
+              span.kind === 'version' ? span.effectiveFrom : today,
+              span.kind === 'version' ? span.effectiveUntil : null,
+            );
+            if (done && done.cleared.length > 0) {
+              const { cleared, billId, billName } = done;
+              addToast({
+                title: PAY_SHARE_WORDS.pinsClearedToast(
+                  billName,
+                  cleared.length,
+                ),
+                type: 'success',
+                duration: UNDO_WINDOW_MS,
+                action: {
+                  label: PAY_SHARE_WORDS.undoPins,
+                  onClick: () =>
+                    void restoreBillPins(
+                      user.uid,
+                      encryption,
+                      billId,
+                      billName,
+                      cleared,
+                    ).catch((undoError: unknown) =>
+                      addToast({
+                        title: PAY_SHARE_WORDS.undoFailed,
+                        description: getErrorMessage(undoError, ''),
+                        type: 'error',
+                      }),
+                    ),
+                },
+              });
+            }
+          } catch (afterError) {
             addToast({
-              title: PAY_SHARE_WORDS.pinsClearedToast(billName, cleared.length),
-              type: 'success',
-              duration: UNDO_WINDOW_MS,
-              action: {
-                label: PAY_SHARE_WORDS.undoPins,
-                onClick: () =>
-                  void restoreBillPins(
-                    user.uid,
-                    encryption,
-                    billId,
-                    billName,
-                    cleared,
-                  ).catch((undoError: unknown) =>
-                    addToast({
-                      title: PAY_SHARE_WORDS.undoFailed,
-                      description: getErrorMessage(undoError, ''),
-                      type: 'error',
-                    }),
-                  ),
-              },
+              title: CHANGE_WORDS.savedButStale,
+              description: getErrorMessage(afterError, ''),
+              type: 'error',
             });
           }
-        } catch (afterError) {
-          addToast({
-            title: CHANGE_WORDS.savedButStale,
-            description: getErrorMessage(afterError, ''),
-            type: 'error',
-          });
-        }
+        };
+        await settleQueuedWrite(follow());
       }
       onDone();
     } catch (saveError) {

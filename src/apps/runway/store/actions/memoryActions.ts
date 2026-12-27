@@ -1,3 +1,4 @@
+import { settleQueuedWrite } from '@/lib/firebase/queuedWrite';
 import { deleteDoc, doc, writeBatch } from 'firebase/firestore';
 
 import { db } from '@lib/firebase/config';
@@ -39,14 +40,16 @@ export async function rememberRoute(
   // One id per route: a second quick pairing before the listener catches up is refused as an update.
   const id = `route_${payload.fromAccountId}_${payload.toCardId === null ? payload.toAccountId : `card_${payload.toCardId}`}`;
   const now = Date.now();
-  await writeBatch(db)
-    .set(memoryRef(uid, id), {
-      id,
-      createdAt: now,
-      updatedAt: now,
-      sealed: await sealJson(payload satisfies MemorySealed, encryption),
-    } satisfies MemoryDoc)
-    .commit();
+  await settleQueuedWrite(
+    writeBatch(db)
+      .set(memoryRef(uid, id), {
+        id,
+        createdAt: now,
+        updatedAt: now,
+        sealed: await sealJson(payload satisfies MemorySealed, encryption),
+      } satisfies MemoryDoc)
+      .commit(),
+  );
   return id;
 }
 
@@ -85,10 +88,10 @@ export async function rememberPayer(
     updatedAt: now,
     sealed: await sealJson(payload satisfies MemorySealed, encryption),
   } satisfies MemoryDoc);
-  await batch.commit();
+  await settleQueuedWrite(batch.commit());
   return id;
 }
 
 /** Forgets one memory; matches that ask today ask again. */
 export const forgetMemory = (uid: string, id: string) =>
-  deleteDoc(memoryRef(uid, id));
+  settleQueuedWrite(deleteDoc(memoryRef(uid, id)));

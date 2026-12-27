@@ -1,3 +1,4 @@
+import { settleQueuedWrite } from '@/lib/firebase/queuedWrite';
 import {
   collection,
   doc,
@@ -26,13 +27,15 @@ export async function renameExpense(
   expense: OpenExpense,
   name: string,
 ): Promise<void> {
-  await updateDoc(expenseRef(uid, expense.id), {
-    updatedAt: Math.max(Date.now(), expense.updatedAt + 1),
-    sealed: await sealJson(
-      { name: name.trim(), note: expense.note } satisfies ExpenseSealed,
-      encryption,
-    ),
-  });
+  await settleQueuedWrite(
+    updateDoc(expenseRef(uid, expense.id), {
+      updatedAt: Math.max(Date.now(), expense.updatedAt + 1),
+      sealed: await sealJson(
+        { name: name.trim(), note: expense.note } satisfies ExpenseSealed,
+        encryption,
+      ),
+    }),
+  );
 }
 
 /** Removes the group and takes it off each purchase in it; each purchase's `updatedAt` moves on, so an edit already open elsewhere is refused rather than putting the group back. */
@@ -55,5 +58,5 @@ export async function deleteExpense(
     }),
   );
   batch.delete(expenseRef(uid, expense.id));
-  await batch.commit();
+  await settleQueuedWrite(batch.commit());
 }

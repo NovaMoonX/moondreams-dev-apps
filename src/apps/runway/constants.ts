@@ -1448,6 +1448,9 @@ export const MAX_CHANGE_DAYS_AHEAD = 3600;
 
 export const CHANGE_WORDS = {
   offline: 'You’re offline.',
+  lateFailedTitle: 'A change didn’t save',
+  lateFailedBody:
+    'The server turned it down, so it’s been taken back. Check it and try again.',
   addOffline:
     'You’re offline, so nothing was added. Add it once you’re back online.',
   keepOpen: 'Keep this open and save once you’re back online.',

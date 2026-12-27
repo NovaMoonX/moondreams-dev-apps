@@ -1,3 +1,4 @@
+import { settleQueuedWrite } from '@/lib/firebase/queuedWrite';
 import { toAddedChange } from '@apps/runway/store/selectors/previewSelectors';
 import { generateUuid } from '@/utils/idUtils';
 import EffectPreview from '@apps/runway/components/EffectPreview';
@@ -919,7 +920,8 @@ function EnvelopeFormBody({
       return;
     }
     if (!user) return;
-    if (!navigator.onLine) {
+    // Linking to an event is a transaction, which can't queue.
+    if (!navigator.onLine && eventId) {
       setError(CHANGE_WORDS.addOffline);
       return;
     }
@@ -945,24 +947,22 @@ function EnvelopeFormBody({
         ),
       });
       if (isKeptInAsked && keptInAccount !== null) {
-        const isKeptSaved = await setAccountHolds(
-          user.uid,
-          encryption,
-          keptInAccount.id,
-          (current) => [...current, envelopeId],
-          openAccounts,
-          (id) => (id === envelopeId ? envelope.name : ''),
-        )
-          .then(() => true)
-          .catch((keptError) => {
+        await settleQueuedWrite(
+          setAccountHolds(
+            user.uid,
+            encryption,
+            keptInAccount.id,
+            (current) => [...current, envelopeId],
+            openAccounts,
+            (id) => (id === envelopeId ? envelope.name : ''),
+          ).catch((keptError) => {
             console.error(keptError);
-            return false;
-          });
-        if (!isKeptSaved)
-          addToast({
-            title: HOLDS_PROMPT_WORDS.formNotSaved(envelope.name),
-            type: 'warning',
-          });
+            addToast({
+              title: HOLDS_PROMPT_WORDS.formNotSaved(envelope.name),
+              type: 'warning',
+            });
+          }),
+        );
       }
       onClose();
     } catch (saveError) {

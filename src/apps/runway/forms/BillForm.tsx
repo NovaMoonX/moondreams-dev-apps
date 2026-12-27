@@ -1,3 +1,4 @@
+import { settleQueuedWrite } from '@/lib/firebase/queuedWrite';
 import { toAddedChange } from '@apps/runway/store/selectors/previewSelectors';
 import { UNDO_WINDOW_MS } from '@/lib/undo';
 import { useEffect, useMemo, useState } from 'react';
@@ -2209,7 +2210,8 @@ function BillFormBody({
       return;
     }
     if (!user) return;
-    if (!navigator.onLine) {
+    // Making a cost a bill or linking an event is a transaction, which can't queue.
+    if (!navigator.onLine && (fromCost || eventId)) {
       setError(CHANGE_WORDS.addOffline);
       return;
     }
@@ -2313,40 +2315,43 @@ function BillFormBody({
         ),
       });
       if (planStart !== null && startingCents > 0) {
-        const isRecorded = await recordHolding(
-          user.uid,
-          encryption,
-          planStart,
-          { holding: 'bill', refId: billId, amountCents: startingCents },
-        ).catch((holdingError) => {
-          console.error(holdingError);
-          return false;
-        });
-        if (!isRecorded)
+        const warnNotRecorded = () =>
           addToast({
             title: BILL_SET_ASIDE_WORDS.notRecorded(bill.name),
             type: 'warning',
           });
+        await settleQueuedWrite(
+          recordHolding(user.uid, encryption, planStart, {
+            holding: 'bill',
+            refId: billId,
+            amountCents: startingCents,
+          })
+            .then((isRecorded) => {
+              if (!isRecorded) warnNotRecorded();
+            })
+            .catch((holdingError) => {
+              console.error(holdingError);
+              warnNotRecorded();
+            }),
+        );
       }
       if (isKeptInAsked && keptInAccount !== null) {
-        const isKeptSaved = await setAccountHolds(
-          user.uid,
-          encryption,
-          keptInAccount.id,
-          (current) => [...current, billId],
-          openAccounts,
-          (id) => (id === billId ? bill.name : ''),
-        )
-          .then(() => true)
-          .catch((keptError) => {
+        await settleQueuedWrite(
+          setAccountHolds(
+            user.uid,
+            encryption,
+            keptInAccount.id,
+            (current) => [...current, billId],
+            openAccounts,
+            (id) => (id === billId ? bill.name : ''),
+          ).catch((keptError) => {
             console.error(keptError);
-            return false;
-          });
-        if (!isKeptSaved)
-          addToast({
-            title: HOLDS_PROMPT_WORDS.formNotSaved(bill.name),
-            type: 'warning',
-          });
+            addToast({
+              title: HOLDS_PROMPT_WORDS.formNotSaved(bill.name),
+              type: 'warning',
+            });
+          }),
+        );
       }
       onClose();
     } catch (saveError) {
