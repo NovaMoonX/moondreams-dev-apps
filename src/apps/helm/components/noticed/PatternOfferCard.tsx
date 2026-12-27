@@ -30,7 +30,7 @@ function PatternOfferCard({ pattern, onChange }: PatternOfferCardProps) {
   const sayYes = () => {
     if (!yes) return;
     if (yes.isDirect) void answers.accept(pattern);
-    else onChange?.(() => void answers.accept(pattern));
+    else onChange?.(() => void answers.changed(pattern));
   };
 
   return (
@@ -64,7 +64,7 @@ function PatternOfferCard({ pattern, onChange }: PatternOfferCardProps) {
           type='button'
           className='w-full'
           disabled={isBusy}
-          onClick={() => onChange(() => undefined)}
+          onClick={() => onChange(() => void answers.changed(pattern))}
         >
           {HELM_COPY.noticedYes.changeTime}
         </Button>

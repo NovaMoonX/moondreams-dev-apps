@@ -15,8 +15,13 @@ import {
 } from '@apps/a-list/store/actions/viewingActions';
 import { selectPendingSeenPrompts } from '@apps/a-list/store/selectors';
 
+interface SeenPromptHostProps {
+  /** Keeps the question back while the page shows what a notification opened. */
+  isHeld?: boolean;
+}
+
 /** Asks about one ended showing at a time, and only while nothing else is open. */
-function SeenPromptHost() {
+function SeenPromptHost({ isHeld = false }: SeenPromptHostProps) {
   const { user } = useAuth();
   const dispatch = useAppDispatch();
   const { confirm } = useActionModal();
@@ -77,7 +82,9 @@ function SeenPromptHost() {
     }
   };
 
-  const isSeenPromptShowing = Boolean(user && current && overlay === null);
+  const isSeenPromptShowing = Boolean(
+    user && current && overlay === null && !isHeld,
+  );
 
   // The purchase question stays mounted, so its snooze and return tracking survive a seen prompt coming and going.
   return (

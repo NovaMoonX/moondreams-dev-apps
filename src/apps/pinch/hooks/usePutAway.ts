@@ -202,7 +202,6 @@ export function usePutAway({ uid, entries }: UsePutAwayInput) {
     const { saved, left, defaultServings } = measure(entry);
     const isBulk = isBulkMeal({
       servings: entry.servings,
-      care: getRecipeCare(entry.recipe),
       hasStock: stockByRecipe.has(recipeId),
     });
     const isDismissed =

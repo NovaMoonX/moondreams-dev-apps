@@ -87,7 +87,7 @@ assert.equal(
 );
 assert.equal(alertPath([fts]), FREE_TO_SPEND_PATH);
 assert.equal(alertPath([env]), '/runway?openEnvelope=item-1');
-assert.equal(alertPath([fts, env]), '/runway');
+assert.equal(alertPath([fts, env]), '/runway?tab=home');
 [fts, env].forEach((one) =>
   assert.ok(!/\d|\$/.test(alertBody([one])), 'an alert push carries no figure'),
 );

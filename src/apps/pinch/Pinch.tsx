@@ -7,7 +7,7 @@ import {
   useState,
   useTransition,
 } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useLocation, useSearchParams } from 'react-router-dom';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
@@ -73,15 +73,15 @@ const OVERLAY_SUBVIEWS: PinchSubview['kind'][] = [
 ];
 
 /** A notification's link (`?open=fridge` or `?open=pantry`) opens that screen as the page loads. */
-const getLinkedSubview = (): PinchSubview | null => {
-  const open = new URLSearchParams(window.location.search).get('open');
+const getLinkedSubview = (search: string): PinchSubview | null => {
+  const open = new URLSearchParams(search).get('open');
   if (open === 'fridge') return { kind: 'containers' };
   return open === 'pantry' ? { kind: 'pantry' } : null;
 };
 
-const getLinkedRecipe = () => {
-  const id = new URLSearchParams(window.location.search).get('recipe');
-  return id ? { kind: 'recipe' as const, id, nonce: 0 } : null;
+const getLinkedRecipe = (search: string, nonce: number) => {
+  const id = new URLSearchParams(search).get('recipe');
+  return id ? { kind: 'recipe' as const, id, nonce } : null;
 };
 
 const getHistoryIndex = () => {
@@ -92,8 +92,11 @@ const getHistoryIndex = () => {
 function Pinch() {
   const { user, loading } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
+  const { key: visitKey, search } = useLocation();
   const [, startTransition] = useTransition();
-  const [subview, setSubview] = useState<PinchSubview | null>(getLinkedSubview);
+  const [heldSubview, setSubview] = useState<PinchSubview | null>(() =>
+    getLinkedSubview(search),
+  );
   const [isStartOpen, setIsStartOpen] = useState(false);
   const [isIdeaSheetOpen, setIsIdeaSheetOpen] = useState(false);
   const isStartFromCalendarRef = useRef(false);
@@ -111,11 +114,25 @@ function Pinch() {
     Partial<Record<PinchTab, number>>
   >({});
   const homeTab = toStartTab(useAppSelector(selectPinchSettings).defaultTab);
-  const [openTarget, setOpenTarget] = useState<{
+  const [heldTarget, setOpenTarget] = useState<{
     kind: 'idea' | 'ingredient' | 'recipe';
     id: string;
     nonce: number;
-  } | null>(getLinkedRecipe);
+  } | null>(() => getLinkedRecipe(search, 1));
+  // A link can arrive while the app is open, so each visit is read, not only the page load.
+  const [takenVisitKey, setTakenVisitKey] = useState(visitKey);
+  if (visitKey !== takenVisitKey) {
+    setTakenVisitKey(visitKey);
+    const linkedSubview = getLinkedSubview(search);
+    const linkedRecipe = getLinkedRecipe(search, (heldTarget?.nonce ?? 0) + 1);
+    if (linkedSubview !== null) setSubview(linkedSubview);
+    if (linkedRecipe !== null) setOpenTarget(linkedRecipe);
+  }
+  // What a link opens waits until the link is off the address, or Back from it lands on an entry that opens it again.
+  const isLinkOnAddress =
+    searchParams.has('open') || searchParams.has('recipe');
+  const subview = isLinkOnAddress ? null : heldSubview;
+  const openTarget = isLinkOnAddress ? null : heldTarget;
   const showTab = useCallback(
     (tab: PinchTab) => {
       setOpenTarget(null);

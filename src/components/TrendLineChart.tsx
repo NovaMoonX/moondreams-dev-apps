@@ -321,6 +321,7 @@ function TrendLineChart({
 
   return (
     <div
+      data-no-swipe=''
       className={join(
         'w-full',
         isSoft && 'touch-pan-y touch-pinch-zoom',

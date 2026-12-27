@@ -12,8 +12,8 @@ export async function askNotificationPermission(): Promise<NotificationPermissio
 }
 
 /**
- * Returns this device's FCM token, or `null` if it can't be had. Only call it where permission is
- * already granted.
+ * Returns this device's FCM token, or `null` if the browser gives an empty one. Rejects with the
+ * browser's own error when it refuses. Only call it where permission is already granted.
  *
  * Reuses the single origin-wide service worker registered in `main.tsx`
  * (shared by every app's manifest) rather than registering a second
@@ -25,16 +25,12 @@ export async function getDeviceToken(): Promise<string | null> {
   const messaging = getMessaging(app);
   const vapidKey = import.meta.env.VITE_FIREBASE_VAPID_KEY;
 
-  try {
-    const token = await getToken(messaging, {
-      vapidKey,
-      serviceWorkerRegistration: registration,
-    });
+  const token = await getToken(messaging, {
+    vapidKey,
+    serviceWorkerRegistration: registration,
+  });
 
-    return token || null;
-  } catch {
-    return null;
-  }
+  return token || null;
 }
 
 /** Requests notification permission and returns an FCM device token, or `null` if permission was denied or push isn't supported in this browser. */

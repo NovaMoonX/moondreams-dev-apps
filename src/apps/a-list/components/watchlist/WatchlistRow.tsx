@@ -3,7 +3,7 @@ import { Badge } from '@moondreamsdev/dreamer-ui/components';
 import {
   formatDate,
   formatDateShort,
-  formatDateUTC,
+  formatDateShortUTC,
 } from '@/utils/formatUtils';
 import DateChip from '@/components/DateChip';
 import FormatBadge from '@apps/a-list/components/shared/FormatBadge';
@@ -18,12 +18,20 @@ interface WatchlistRowProps {
   todayDay: number;
   /** Set when the Opening filter is on: days until the release. */
   daysUntil?: number;
+  /** Said instead of the release line, for a row shown for another reason. */
+  note?: string | null;
 }
 
-function WatchlistRow({ row, todayDay, daysUntil }: WatchlistRowProps) {
+function WatchlistRow({
+  row,
+  todayDay,
+  daysUntil,
+  note = null,
+}: WatchlistRowProps) {
   const { item, isSeen, seenCount, nextPlannedAt, lastWatchedAt } = row;
   const { movie } = item;
-  const hasTopBadge = !isSeen && !row.isArchived && item.priority !== 'IF_I_HAVE_TIME';
+  const hasTopBadge =
+    !isSeen && !row.isArchived && item.priority !== 'IF_I_HAVE_TIME';
 
   const getReleaseText = () => {
     if (movie.releaseDate === null || daysUntil === undefined)
@@ -34,9 +42,8 @@ function WatchlistRow({ row, todayDay, daysUntil }: WatchlistRowProps) {
         : daysUntil === 1
           ? 'tomorrow'
           : `in ${daysUntil} days`;
-    return `Opens ${formatDateUTC(movie.releaseDate)} · ${when}`;
+    return `Opens ${formatDateShortUTC(movie.releaseDate)} · ${when}`;
   };
-
 
   return (
     <div className='border-border bg-card flex w-full items-stretch gap-3 rounded-2xl border p-2.5 text-left'>
@@ -54,7 +61,7 @@ function WatchlistRow({ row, todayDay, daysUntil }: WatchlistRowProps) {
         <p className='text-muted-foreground line-clamp-2 text-xs break-words'>
           {row.isArchived
             ? ['Archived', item.archiveReason].filter(Boolean).join(' · ')
-            : getReleaseText()}
+            : (note ?? getReleaseText())}
         </p>
         {(item.preferredFormat !== null || lastWatchedAt !== null) && (
           <div className='flex flex-wrap items-center gap-1.5'>
@@ -77,11 +84,7 @@ function WatchlistRow({ row, todayDay, daysUntil }: WatchlistRowProps) {
       </div>
       {(hasTopBadge || nextPlannedAt !== null) && (
         <div className='flex shrink-0 flex-col items-end justify-between gap-2'>
-          {hasTopBadge ? (
-            <PriorityBadge priority={item.priority} />
-          ) : (
-            <span />
-          )}
+          {hasTopBadge ? <PriorityBadge priority={item.priority} /> : <span />}
           {nextPlannedAt !== null && (
             <span aria-label={`Planned ${formatDate(nextPlannedAt)}`}>
               <DateChip timestamp={nextPlannedAt} />

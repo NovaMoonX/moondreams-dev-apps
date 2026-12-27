@@ -1,0 +1,204 @@
+{
+  "name": "30-repeated-driving-reading-while-parked",
+  "description": "Dec 23 road trip: parked with the sensor repeating driving every few seconds, and each check handing back an older fix from inside the circle. The mode stays Confirming until the window runs out, instead of flipping to Stationary and back each time, and the same reading doesn't open a new window.",
+  "steps": [
+    {
+      "event": {
+        "type": "start",
+        "at": 0
+      }
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 1,
+        "north": 0,
+        "east": 0,
+        "accuracy": 10
+      },
+      "note": "home"
+    },
+    {
+      "event": {
+        "type": "activity",
+        "at": 60,
+        "activity": "driving",
+        "confidence": 90
+      },
+      "note": "sensor says driving, phone parked",
+      "expect": {
+        "mode": "CONFIRMING"
+      }
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 61,
+        "measuredAt": 30,
+        "north": 5,
+        "east": 0,
+        "accuracy": 15
+      },
+      "note": "the phone hands back an older fix from inside the circle",
+      "expect": {
+        "mode": "CONFIRMING",
+        "absent": [
+          {
+            "type": "profile",
+            "profile": "LOW_POWER"
+          }
+        ]
+      }
+    },
+    {
+      "event": {
+        "type": "activity",
+        "at": 66,
+        "activity": "driving",
+        "confidence": 90
+      },
+      "note": "the same reading again, a few seconds on",
+      "expect": {
+        "mode": "CONFIRMING"
+      }
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 67,
+        "measuredAt": 36,
+        "north": 5,
+        "east": 0,
+        "accuracy": 15
+      },
+      "note": "the phone hands back an older fix from inside the circle",
+      "expect": {
+        "mode": "CONFIRMING",
+        "absent": [
+          {
+            "type": "profile",
+            "profile": "LOW_POWER"
+          }
+        ]
+      }
+    },
+    {
+      "event": {
+        "type": "activity",
+        "at": 72,
+        "activity": "driving",
+        "confidence": 90
+      },
+      "note": "the same reading again, a few seconds on",
+      "expect": {
+        "mode": "CONFIRMING"
+      }
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 73,
+        "measuredAt": 42,
+        "north": 5,
+        "east": 0,
+        "accuracy": 15
+      },
+      "note": "the phone hands back an older fix from inside the circle",
+      "expect": {
+        "mode": "CONFIRMING",
+        "absent": [
+          {
+            "type": "profile",
+            "profile": "LOW_POWER"
+          }
+        ]
+      }
+    },
+    {
+      "event": {
+        "type": "activity",
+        "at": 78,
+        "activity": "driving",
+        "confidence": 90
+      },
+      "note": "the same reading again, a few seconds on",
+      "expect": {
+        "mode": "CONFIRMING"
+      }
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 79,
+        "measuredAt": 48,
+        "north": 5,
+        "east": 0,
+        "accuracy": 15
+      },
+      "note": "the phone hands back an older fix from inside the circle",
+      "expect": {
+        "mode": "CONFIRMING",
+        "absent": [
+          {
+            "type": "profile",
+            "profile": "LOW_POWER"
+          }
+        ]
+      }
+    },
+    {
+      "event": {
+        "type": "activity",
+        "at": 84,
+        "activity": "driving",
+        "confidence": 90
+      },
+      "note": "the same reading again, a few seconds on",
+      "expect": {
+        "mode": "CONFIRMING"
+      }
+    },
+    {
+      "event": {
+        "type": "tick",
+        "at": 241
+      },
+      "note": "the 3-minute window runs out with the phone still inside",
+      "expect": {
+        "mode": "STATIONARY"
+      }
+    },
+    {
+      "event": {
+        "type": "activity",
+        "at": 250,
+        "activity": "driving",
+        "confidence": 90
+      },
+      "note": "the same reading doesn't open a new window",
+      "expect": {
+        "mode": "STATIONARY",
+        "absent": [
+          {
+            "type": "profile",
+            "profile": "BALANCED"
+          }
+        ]
+      }
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 260,
+        "north": 0,
+        "east": 400,
+        "accuracy": 10,
+        "speed": 12
+      },
+      "note": "pulling away: the first fix outside confirms the trip",
+      "expect": {
+        "mode": "MOVING"
+      }
+    }
+  ]
+}

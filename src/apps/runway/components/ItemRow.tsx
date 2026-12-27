@@ -73,6 +73,8 @@ interface ItemRowProps {
   isFigureNarrow?: boolean;
   /** Opens the row's sheet; a row without it has nothing behind it and no chevron. */
   onOpen?: () => void;
+  /** Keeps the chevron's space on a row that opens nothing, so its figure lines up with rows that do. */
+  hasChevronRoom?: boolean;
   /** A row whose tap does the thing itself (files a purchase) opens nothing, so it draws no chevron. */
   isAction?: boolean;
   ariaLabel?: string;
@@ -126,6 +128,7 @@ function ItemRow({
   isFigureWordOver = false,
   isFigureNarrow = false,
   onOpen,
+  hasChevronRoom = false,
   isAction = false,
   ariaLabel: givenAriaLabel,
   hiddenAriaLabel,
@@ -471,6 +474,9 @@ function ItemRow({
       >
         {badge}
         {text}
+        {hasChevronRoom && (
+          <span className='size-4 shrink-0' aria-hidden='true' />
+        )}
       </li>
     );
   }

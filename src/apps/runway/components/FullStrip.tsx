@@ -27,18 +27,11 @@ interface FullStripProps {
   name: string;
   /** What it gets each time, which it already holds. */
   amountCents: Cents;
-  heldCents: Cents;
   /** No next-fill row above it, so it is the box's only line. */
   isAlone: boolean;
 }
 
-function FullStrip({
-  itemId,
-  name,
-  amountCents,
-  heldCents,
-  isAlone,
-}: FullStripProps) {
+function FullStrip({ itemId, name, amountCents, isAlone }: FullStripProps) {
   const { user } = useAuth();
   const { addToast } = useToast();
   const mask = useMaskedText();
@@ -126,10 +119,7 @@ function FullStrip({
         isAlone ? 'pl-3' : 'border-border border-t pl-10',
       )}
     >
-      <div className='flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:gap-3'>
-        <p className='text-muted-foreground min-w-0 text-[13px] sm:flex-1'>
-          {FULL_STRIP_WORDS.lead(formatCents(heldCents))}
-        </p>
+      <div className='flex items-center'>
         <Button
           type='button'
           variant='secondary'

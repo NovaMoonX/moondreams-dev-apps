@@ -19,6 +19,7 @@ import com.google.android.gms.location.Priority
 import com.google.firebase.auth.FirebaseAuth
 import dev.moondreams.waybi.tracking.Command
 import dev.moondreams.waybi.tracking.Event
+import dev.moondreams.waybi.tracking.LiveMode
 import dev.moondreams.waybi.tracking.Mode
 import dev.moondreams.waybi.tracking.Point
 import dev.moondreams.waybi.tracking.Profile
@@ -40,9 +41,14 @@ internal object TrackingController {
     private const val STATE = "state"
     private const val COUNTERS = "waybi_tracking_counters"
     private const val LAST_UID = "lastUid"
+    private const val STOPPED_REASON = "stoppedReason"
+
+    /** The reasons the database rules accept on `waybi/live/{uid}/stopped`; any other would refuse the whole batch. */
+    val STOPPED_REASONS = setOf("location-off", "precise-off", "background-off")
     private const val DOWN_SINCE = "serviceDownSinceMs"
     private const val ACTIVITY_INTERVAL_MS = 60_000L
     private const val RETRY_EVERY_MS = 15 * 60_000L
+    private const val BATTERY_EVERY_MS = 15 * 60_000L
 
     private val engine = TrackingEngine()
     private val thread = Executors.newSingleThreadExecutor { Thread(it, "waybi-tracking") }
@@ -60,7 +66,10 @@ internal object TrackingController {
     private var service: TrackingService? = null
     // Asked Android to start the service and it hasn't attached yet: a profile chosen meanwhile reaches it in attach().
     @Volatile private var serviceStarting = false
-    private var profileSinceElapsed = SystemClock.elapsedRealtime()
+    // Guards the profile, its start time and the profile counters together, so a live read never counts a stretch twice.
+    private val profileLock = Any()
+    @Volatile private var profileSinceElapsed = SystemClock.elapsedRealtime()
+    @Volatile private var lastBatteryLogMs = 0L
     private var lastRetryElapsed = 0L
     // What the fallback asked for in this process, so the frequent activity updates don't ask again (and reset it).
     private var fallbackRequest: Pair<Profile, Long>? = null
@@ -74,6 +83,7 @@ internal object TrackingController {
         counters = Counters(context.getSharedPreferences(COUNTERS, Context.MODE_PRIVATE))
         store = PointStore(context)
         state = StateCodec.decode(prefs.getString(STATE, null))
+        lastBatteryLogMs = runCatching { store.newestBatteryAt() }.getOrNull() ?: 0L
         watchAccount(prefs)
     }
 
@@ -98,8 +108,10 @@ internal object TrackingController {
                 if (signedIn == before) return@execute
                 prefs.edit().putString(LAST_UID, signedIn).apply()
                 if (signedIn == null && state.mode != Mode.STOPPED) {
+                    saveStoppedReason(null)
                     val r = engine.process(state, Event.Stop(now()))
-                    commit(r.state, r.commands)
+                    // Signed out, the record can't be removed any more (the app clears Live before signing out).
+                    commit(r.state, r.commands, account = null)
                 }
                 store.keepOnly(signedIn)
                 GeofenceController.reset(context)
@@ -114,14 +126,31 @@ internal object TrackingController {
     fun start(appContext: Context) {
         init(appContext)
         if (!startService(needBackground = false)) return
+        saveStoppedReason(null)
         send(Event.Start(now()))
         GeofenceController.resume(context) // #1605: places are watched while tracking runs
     }
 
-    fun stop(appContext: Context) {
+    /**
+     * [reason] is why the app stopped tracking (a permission turned off), kept until the next start and sent with
+     * every upload of the latest spot meanwhile, so the upload that follows the stop doesn't wipe it.
+     */
+    fun stop(appContext: Context, reason: String?) {
         init(appContext)
+        // Saved before the stop is queued: the upload the stop asks for reads it.
+        saveStoppedReason(reason?.takeIf { it in STOPPED_REASONS })
         send(Event.Stop(now()))
         GeofenceController.pause(context)
+    }
+
+    /** Why tracking is stopped, while it is; null once it runs again or when nobody gave a reason. */
+    fun stoppedReason(): String? {
+        if (state.mode != Mode.STOPPED) return null
+        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(STOPPED_REASON, null)?.takeIf { it in STOPPED_REASONS }
+    }
+
+    private fun saveStoppedReason(reason: String?) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(STOPPED_REASON, reason).apply()
     }
 
     /**
@@ -129,26 +158,42 @@ internal object TrackingController {
      * carry on if tracking was on. Android may refuse the start (no background location, or the
      * app not allowed to start a service just then); that is counted, and the next chance retries.
      */
-    fun resumeIfTracking(appContext: Context) {
+    fun resumeIfTracking(appContext: Context, opened: Boolean = false) {
         init(appContext)
         // Visits recorded before a restart, or before the process was swiped away, go as soon as there's a connection.
         GeofenceController.sendLaterIfWaiting(context)
         if (state.mode == Mode.STOPPED) return
         // Geofences need no service: after a restart they go back up even if Android refuses the service just then.
         GeofenceController.resume(context)
-        if (service == null && !startService(needBackground = true)) return
-        restoreState()
+        // A refused start still restores: with no service the profile it sets goes to the fallback request, so the
+        // fresh spot after a gap is still asked for.
+        // A service Android left running but out of the foreground is asked back in; with no service, one is started.
+        val running = service
+        if (running == null) startService(needBackground = true) else running.ensureForeground()
+        restoreState(opened)
     }
 
     /** The system restarted the service itself: the state picks up, without starting it again. */
-    fun restoreState() {
+    fun restoreState(opened: Boolean = false) {
         thread.execute {
-            val r = engine.restore(state, now())
+            val r = engine.restore(state, now(), opened)
             commit(r.state, r.commands)
         }
     }
 
     fun isServiceRunning() = service != null
+
+    fun powerSave(): Boolean = context.getSystemService(android.os.PowerManager::class.java)?.isPowerSaveMode == true
+
+    /**
+     * Power saving turned on or off while the service runs (TrackingService listens). Counted for the tracking log;
+     * when it ends, tracking is checked and resumed, since power saving may have held the location request back.
+     */
+    fun powerSaveChanged(on: Boolean) {
+        counters.add(if (on) "powerSave.on" else "powerSave.off")
+        thread.execute { logBattery(if (on) "saverOn" else "saverOff") }
+        if (!on) resumeIfTracking(context)
+    }
 
     fun send(event: Event) {
         thread.execute {
@@ -159,6 +204,7 @@ internal object TrackingController {
 
     fun attach(s: TrackingService) {
         service = s
+        counters.add("service.started")
         serviceStarting = false
         thread.execute {
             endFallback()
@@ -176,6 +222,7 @@ internal object TrackingController {
     fun detach(s: TrackingService) {
         if (service !== s) return
         service = null
+        counters.add("service.stopped")
         // Gone while tracking (not stopped by the core): carry on without it rather than go quiet.
         thread.execute { if (state.mode != Mode.STOPPED && service == null && !serviceStarting) keepGoingWithoutService() }
     }
@@ -234,6 +281,8 @@ internal object TrackingController {
 
     fun recentPoints(limit: Int) = store.recent(limit)
 
+    fun pointsBetween(fromMs: Long, toMs: Long, limit: Int) = store.between(fromMs, toMs, limit)
+
     fun waitingPoints(uid: String, limit: Int) = store.waiting(uid, limit)
 
     fun newestUploadedAt(uid: String) = store.newestUploadedAt(uid)
@@ -255,28 +304,109 @@ internal object TrackingController {
             .apply()
     }
 
+    private const val UPLOADS_HELD = "uploadsHeld"
+    private const val WAITING_UID = "waitingChoicesUid"
+    private const val WAITING_PICKS = "waitingChoices"
+
+    /**
+     * True while a level change or break that shows a circle less hasn't reached the server (the app's
+     * src/data/pendingChoices.ts, #1832): uploads and Live writes wait, so no spot taken after it gets there first.
+     */
+    fun uploadsHeld() = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(UPLOADS_HELD, false)
+
+    /**
+     * [picksJson] is the app's copy of the waiting changes for [uid]: SyncWorker sends them itself as soon as there's
+     * a signal (sendWaitingChoices), even after a restart with Waybi closed, and lifts the hold once none holds.
+     */
+    fun holdUploads(held: Boolean, uid: String? = null, picksJson: String? = null, ask: Boolean = true) {
+        val was = uploadsHeld()
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putBoolean(UPLOADS_HELD, held)
+            .putString(WAITING_UID, uid.takeIf { picksJson != null })
+            .putString(WAITING_PICKS, picksJson)
+            .apply()
+        // Lifted: what waited goes now. Held with picks: try sending them now; WorkManager waits for a signal.
+        // SyncWorker passes ask = false: it goes on with its own run.
+        if (ask && ((was && !held) || (held && picksJson != null))) {
+            SyncWorker.Scheduler.request(context, dev.moondreams.waybi.tracking.SyncUrgency.NOW)
+        }
+    }
+
+    /** The waiting changes the app handed over, if they're for [uid]. */
+    fun waitingChoices(uid: String): List<dev.moondreams.waybi.tracking.WaitingChoice> {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (prefs.getString(WAITING_UID, null) != uid) return emptyList()
+        return try {
+            dev.moondreams.waybi.tracking.WaitingChoice.listFromJson(prefs.getString(WAITING_PICKS, null))
+        } catch (e: Exception) {
+            emptyList()
+        }
+    }
+
     fun storedCounts() = store.counts()
 
-    /** Waits until the points and counters are gone, so the test screen's next read shows the fresh start. */
+    /** The counters, with the time spent at the current effort level so far, so a reading mid-trip is complete. */
+    fun liveCounters(): Map<String, Long> = synchronized(profileLock) {
+        val values = counters.snapshot().toMutableMap()
+        val current = "profileMs.${state.profile.name.lowercase()}"
+        values[current] = (values[current] ?: 0) + (SystemClock.elapsedRealtime() - profileSinceElapsed).coerceAtLeast(0)
+        values
+    }
+
+    fun battery() = Battery.read(context, now())
+
+    fun batteryLog(sinceMs: Long, limit: Int) = store.batteryLog(sinceMs, limit)
+
+    /** Logs the battery now for [reason] (a trip's start or end) and answers the reading, or null if the phone gave none. */
+    fun markBattery(reason: String): Map<String, Any?>? =
+        thread.submit<Map<String, Any?>?> { logBattery(reason)?.toMap(reason) }.get()
+
+    /**
+     * Waits until the points and counters are gone, so the test screen's next read shows the fresh start. The battery
+     * log and the test screen's trips stay: a "clear" row marks where the new run starts.
+     */
     fun clearData() {
         thread.submit {
             store.clear()
-            counters.clear()
+            synchronized(profileLock) {
+                counters.clear()
+                profileSinceElapsed = SystemClock.elapsedRealtime()
+            }
             // The core's count of points waiting for upload goes back to zero with them.
             val r = engine.process(state, Event.Synced(now()))
             commit(r.state, r.commands)
+            logBattery("clear")
+            Unit
         }.get()
+    }
+
+    /** Called on the controller's thread. Never throws: the log is for the test screen only. */
+    private fun logBattery(reason: String): BatteryReading? = try {
+        Battery.read(context, now())?.also {
+            store.logBattery(it, reason, state.mode.name, state.profile.name)
+            lastBatteryLogMs = it.atMs
+        }
+    } catch (e: Exception) {
+        Log.w(TAG, "battery log failed", e)
+        counters.add("errors.batteryLog")
+        null
     }
 
     // ---- carrying out the core's commands ----------------------------------------------------
 
-    private fun commit(next: State, commands: List<Command>) {
+    private fun commit(next: State, commands: List<Command>, account: String? = uid) {
         val before = state
-        state = next
+        synchronized(profileLock) {
+            state = next
+            if (before.profile != next.profile) countProfileTime(before.profile)
+        }
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(STATE, StateCodec.encode(next)).apply()
-        if (before.profile != next.profile) {
-            countProfileTime(before.profile)
-            counters.flush()
+        if (before.profile != next.profile) counters.flush()
+        // Piggybacks on events the service already gets (samples, wakes, the activity sensor): no wakeup of its own.
+        when {
+            before.mode != next.mode -> logBattery("mode")
+            before.profile != next.profile -> logBattery("profile")
+            next.mode != Mode.STOPPED && now() - lastBatteryLogMs >= BATTERY_EVERY_MS -> logBattery("interval")
         }
         for (c in commands) {
             try {
@@ -286,6 +416,8 @@ internal object TrackingController {
                 counters.add("errors.command")
             }
         }
+        // However Live ended (the app, its end time, Stop), its record goes, after any last point sent above.
+        if (before.liveMode != LiveMode.OFF && next.liveMode == LiveMode.OFF) LiveUploader.clear(context, account)
     }
 
     private fun run(c: Command) {
@@ -293,12 +425,14 @@ internal object TrackingController {
             is Command.SetTrackingProfile -> {
                 counters.add("profileChanges")
                 if (c.profile == Profile.OFF) {
+                    runCatching { TrackingWatchdog.cancel(context) }
                     service?.applyProfile(Profile.OFF, 0)
                     // Activity updates go through Play services and outlive the service: always remove them.
                     runCatching { ActivityRecognition.getClient(context).removeActivityUpdates(ActivityReceiver.pendingIntent(context)) }
                     endFallback()
                     context.stopService(Intent(context, TrackingService::class.java))
                 } else {
+                    runCatching { TrackingWatchdog.keep(context) }
                     val s = service
                     // Just after Start the service is still coming up, and attach() hands it the current profile: not an
                     // error. With no start under way it means the service is gone (killed, and Android refused a restart).
@@ -324,6 +458,11 @@ internal object TrackingController {
             is Command.ScheduleWake -> scheduleWake(c.atMs)
             is Command.ApplyDemandWindow -> counters.add(if (c.expiresAtMs == null) "demand.ended" else "demand.applied")
             is Command.DiscardSample -> counters.add("discarded.${c.reason.name.lowercase()}")
+            is Command.SendLive -> {
+                counters.add("live.${if (c.moving) "moving" else "still"}")
+                LiveUploader.send(context, c.point, c.moving, uid)
+                LiveCheck.maybeRenew(context, uid, state.liveMode, state.liveUntilMs, now())
+            }
         }
     }
 

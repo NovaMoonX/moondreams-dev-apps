@@ -78,6 +78,16 @@ const SERVICES: Record<FixtureService, ServiceInfo> = {
       'add YOUTUBE_API_KEY=... to functions/.env.local (read at run time; without it the emulator shows two sample videos and a sample channel)',
     caution: 'Each search counts against the YouTube Data API daily quota.',
   },
+  geoapify: {
+    apps: 'Waybi (address search when adding a place)',
+    appIds: ['waybi'],
+    keys: ['GEOAPIFY_API_KEY'],
+    isBound: false,
+    setup:
+      'add GEOAPIFY_API_KEY=... to functions/.env.local (read at run time; without it the emulator answers with three sample addresses)',
+    caution:
+      'Each search counts against the Geoapify free plan, 3,000 requests a day.',
+  },
   omdb: {
     apps: 'A-List',
     appIds: ['a-list'],

@@ -15,14 +15,15 @@ import { useIsBalanceAccepted } from '@apps/runway/utils/balanceAccepted';
 
 interface AccountRowProps {
   account: OpenAccount;
-  unassignedCents: number | null;
+  /** How far the balance falls short of what the plan counts here (`selectAccountGaps`). */
+  gapCents: number;
   isMain?: boolean;
   onOpen: () => void;
 }
 
 function AccountRow({
   account,
-  unassignedCents,
+  gapCents,
   isMain = false,
   onOpen,
 }: AccountRowProps) {
@@ -33,10 +34,9 @@ function AccountRow({
     user?.uid ?? null,
     account.id,
     account.balanceCents,
-    unassignedCents === null ? 0 : -unassignedCents,
+    gapCents,
   );
-  const isShort =
-    !isHidden && unassignedCents !== null && unassignedCents < 0 && !isAccepted;
+  const isShort = !isHidden && gapCents > 0 && !isAccepted;
   const now = useNow(60_000);
   const bank = useAppSelector((state) =>
     account.linkId === null
@@ -63,7 +63,7 @@ function AccountRow({
     .filter(Boolean)
     .join(' · ');
   const detail = isShort
-    ? ACCOUNT_WORDS.rowShort(bankLine, formatCents(-(unassignedCents ?? 0)))
+    ? ACCOUNT_WORDS.rowShort(bankLine, formatCents(gapCents))
     : account.isPullAccount
       ? ACCOUNT_WORDS.rowPulledFrom(bankLine)
       : bankLine;

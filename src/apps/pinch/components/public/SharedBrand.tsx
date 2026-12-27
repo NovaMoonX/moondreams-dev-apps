@@ -1,5 +1,7 @@
 import { join } from '@moondreamsdev/dreamer-ui/utils';
 
+import { pictureAddress } from '@/lib/app/pictureAddress';
+
 interface SharedBrandProps {
   /** Names the kind of thing the page holds; a page with nothing to show leaves it out. */
   eyebrow?: string;
@@ -12,7 +14,7 @@ function SharedBrand({ eyebrow, className }: SharedBrandProps) {
     <div className={join('flex items-center justify-between gap-3', className)}>
       <span className='flex items-center gap-2.5'>
         <img
-          src='/logos/by-app/logo-pinch.svg'
+          src={pictureAddress('/logos/by-app/logo-pinch.svg')}
           alt=''
           className='size-9 rounded-xl'
         />

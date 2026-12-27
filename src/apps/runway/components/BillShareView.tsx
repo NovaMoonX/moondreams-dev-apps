@@ -679,10 +679,7 @@ function BillShareView({
         pendingRef.current = null;
         setSaved({ ...saved, pending: reached, isPartial: true });
         addToast({
-          title: PAY_SHARE_WORDS.keepPartial(
-            bill.name,
-            describePaidFrom(rule, plan, true),
-          ),
+          title: PAY_SHARE_WORDS.keepPartial,
           type: 'error',
           duration: UNDO_WINDOW_MS,
           action: {
@@ -691,7 +688,7 @@ function BillShareView({
           },
         });
         setError(
-          `${PAY_SHARE_WORDS.keepPartial(bill.name, describePaidFrom(rule, plan, true))} ${getErrorMessage(partial, '')}`.trim(),
+          `${PAY_SHARE_WORDS.keepPartial} ${getErrorMessage(partial, '')}`.trim(),
         );
       }
     });
@@ -742,9 +739,6 @@ function BillShareView({
     return (
       <div className='flex flex-col gap-3'>
         <BackLink onBack={backToSheet} />
-        <p className='text-muted-foreground text-sm font-medium'>
-          {PAY_SHARE_WORDS.savedStatus}
-        </p>
         {rule ? (
           <>
             <ActionTitle>{PAY_SHARE_WORDS.keepTitle}</ActionTitle>
@@ -803,7 +797,7 @@ function BillShareView({
           </>
         ) : (
           <>
-            <p className='text-sm'>{PAY_SHARE_WORDS.withheld(bill.name)}</p>
+            <p className='text-sm'>{PAY_SHARE_WORDS.withheld}</p>
             <div className='flex flex-wrap gap-2'>
               <Button
                 type='button'
@@ -957,11 +951,6 @@ function BillShareView({
               </li>
             )}
           </ul>
-          {(otherRows.length > 0 || dayLeftRow !== null) && (
-            <p className='text-muted-foreground text-xs'>
-              {PAY_SHARE_WORDS.whyOthers}
-            </p>
-          )}
         </ActionSection>
       )}
       {hasShort &&

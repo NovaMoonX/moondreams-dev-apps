@@ -95,6 +95,7 @@ interface MembershipProfile {
   monthlyGoal: number | null;
   ticketPriceKind: 'ADULT' | 'SENIOR' | 'CHILD' | null; // which AMC list price showtimes show; null reads as ADULT; older documents lack the key
   favoriteTheatreId: string | null; // the theater new showings default to; one pointer, so there can never be two favorites. Documents written before theaters existed lack the key (readers use `?? null`)
+  openingAlerts: { isOn: boolean; timeZone: string | null } | null; // the Thursday openings notification; null = never answered (the Watchlist offers it). Older documents lack the key
   setupCompletedAt: number; // instant; its presence is what "Setup is done" means. Immutable
   createdAt: number;
   lastEditedAt: number;
@@ -307,7 +308,7 @@ This is the one place that ties the pieces together; the sections below hold the
 4. **Server cache.** `apps/a-list/searchCache/<hash of provider + version + text>`. If it is under 7 days old the answer returns with no upstream call. The provider is in the key, so TMDB and OMDb never serve each other's results.
 5. **On a miss**, OMDb calls are counted against the daily budget (900 for the app, 100 per member, refused with "resting for today" beyond that). TMDB calls are not budgeted.
 6. **Fetch.** Page 1, then page 2 only if the provider says there is more (OMDb: over 10 matches; TMDB: more than one page). If page 2 fails, page 1 is still returned.
-7. **Shape.** Merge, drop duplicates, sort newest first (OMDb by year, TMDB by release date, so upcoming films lead), keep 20, cache, return `{ movieKey, title, year, posterUrl }`.
+7. **Shape.** Merge, drop duplicates, sort newest first (OMDb by year, TMDB by release date, so upcoming films lead), keep 20, cache, return `{ movieKey, title, year, posterUrl, overview }`.
 8. **Browser.** A result is hidden when it is already on the watchlist, by key or, for the same film saved under the other provider's key, by title and year.
 
 **Opening a movie** (`AddFlow` → `getMovie`)
@@ -316,6 +317,8 @@ This is the one place that ties the pieces together; the sections below hold the
 2. **Server cache.** `apps/a-list/movieCache/<movieKey>`: 30 days once released, 1 day while unreleased or undated (those dates move).
 3. **On a miss** (OMDb budgeted, TMDB not), the provider's details become one snapshot: title, release date (date-only, UTC midnight), poster, runtime, content rating. For TMDB the date is the US theatrical release and the rating is the US certification.
 4. **Browser.** The snapshot is copied into the watchlist item or viewing, so the calendar renders with no network. `useRefreshUnreleasedMovies` re-asks for up to 10 unseen, unreleased `imdb-` or `tmdb-` items a day and writes back only what changed.
+
+**The trailer of a searched film** (`AddFlow` → `getMovieTrailer`): a suggestion arrives with its `trailerUrl`, a search result doesn't, so opening one asks for it beside `getMovie`, in a call of its own so nothing extra lands in the saved snapshot. TMDB's `/videos` answers (OMDb knows no trailers, so an `imdb-` key gets `null` with no upstream call); the answer is kept in `searchCache` for 7 days, or 1 day when there is none yet. The synopsis is the `overview` the search already carried. A failed lookup is never cached and shows "Couldn’t look for a trailer just now." in the space held for the trailer, so the form never moves, with `DebugDetails` under the buttons; adding the movie never waits on it. Backfilling seen movies asks for neither.
 
 **Where a failure lands:** no key, or TMDB rejecting its key → "isn't set up"; TMDB's 429, OMDb's 401 (its way of saying the daily limit is spent) or our own budget → "resting for today"; anything else → "unavailable". Each of those leaves the manual "Add it by title" path open.
 
@@ -327,7 +330,7 @@ This is the one place that ties the pieces together; the sections below hold the
 | A movie already saved as `imdb-…` | OMDb, whatever the default is |
 | A movie already saved as `tmdb-…` | TMDB, whatever the default is |
 
-Code: `functions/src/apps/a-list/` (`searchMovies.ts`, `getPopularMovies.ts`, `getMovie.ts`, `movieProvider.ts`, `tmdb.ts`, `omdb.ts`, `movieCache.ts`, `lookupBudget.ts`) and, in the app, `components/add/MoviePicker.tsx`, `queries/movieQueries.ts`, `hooks/useRefreshUnreleasedMovies.ts`.
+Code: `functions/src/apps/a-list/` (`searchMovies.ts`, `getPopularMovies.ts`, `getMovie.ts`, `getMovieTrailer.ts`, `movieProvider.ts`, `tmdb.ts`, `omdb.ts`, `movieCache.ts`, `lookupBudget.ts`) and, in the app, `components/add/MoviePicker.tsx`, `queries/movieQueries.ts`, `hooks/useRefreshUnreleasedMovies.ts`.
 
 **The problem:** the app needs search, release dates, runtimes, content ratings and posters from a free source. No free source knows which AMC formats or showtimes exist, and the app never tries to find out (formats and prices stay member-entered).
 
@@ -350,7 +353,7 @@ Code: `functions/src/apps/a-list/` (`searchMovies.ts`, `getPopularMovies.ts`, `g
 
 **Why a proxy and not a direct browser call (as Places does):** an OMDb key is passed as a query parameter, so a key shipped to the browser is a key anyone can take, and the shared cache and budget guard above can only live on the server anyway. A side benefit is privacy: OMDb sees the function's address, never the member's.
 
-**Two callables** (`functions/src/apps/a-list/`, exported from `functions/src/index.ts`):
+**Callables** (`functions/src/apps/a-list/`, exported from `functions/src/index.ts`):
 
 ```typescript
 // searchMovies({ query: string })  → { results: MovieSearchResult[] }   (≤ 20, newest year first)
@@ -360,13 +363,15 @@ interface MovieSearchResult {
   title: string;
   year: number | null;
   posterUrl: string | null;
+  overview: string | null;
 }
 
+// getMovieTrailer({ movieKey: string }) → { trailerUrl: string | null }
 // getMovie({ movieKey: string })   → MovieSnapshot
 //   release date and runtime parsed from text; every "N/A" becomes null
 ```
 
-Both follow the existing callable conventions: reject without `request.auth?.uid`; validate and length-cap input (`query` ≤ 100 characters, `movieKey` matches `^(imdb-tt[0-9]{7,10}|tmdb-[0-9]{1,9})$`); a hard timeout on the upstream call; `maxInstances` capped low. The provider keys are Functions secrets (`TMDB_API_KEY`, `OMDB_API_KEY`) and never appear in a response or a log, **including the upstream URL, since the key is in it**; the query text is not logged. Per `CLAUDE.md`, a newly added `onCall` may need its public-invoker grant (the symptom is a CORS error on the preflight); that step is in the wiring checklist at the end.
+They follow the existing callable conventions: reject without `request.auth?.uid`; validate and length-cap input (`query` ≤ 100 characters, `movieKey` matches `^(imdb-tt[0-9]{7,10}|tmdb-[0-9]{1,9})$`); a hard timeout on the upstream call; `maxInstances` capped low. The provider keys are Functions secrets (`TMDB_API_KEY`, `OMDB_API_KEY`) and never appear in a response or a log, **including the upstream URL, since the key is in it**; the query text is not logged. Per `CLAUDE.md`, a newly added `onCall` may need its public-invoker grant (the symptom is a CORS error on the preflight); that step is in the wiring checklist at the end.
 
 **Client queries** (`src/apps/a-list/queries/movieQueries.ts`, `queryOptions` factories; keys include every parameter that changes the result and nothing else):
 
@@ -386,7 +391,7 @@ export const movieQueryKeys = {
 
 **Posters** load straight from the URL the provider returns (`posterUrl`; `image.tmdb.org` for TMDB) with `referrerPolicy='no-referrer'`. They are small (OMDb's free posters are around 300 px wide), which is fine for a phone cell and soft on a large screen. `FallbackImage` hides itself when an image fails, which is wrong for a calendar cell that has to stay filled, so `PosterCover` is its own small component: `<img loading="lazy">` with an `onError` fallback to a flat tile showing the title. That fallback also makes a hot-linking refusal degrade gracefully instead of breaking the calendar.
 
-**Keeping release dates honest.** The Opening tab is only as right as the stored release date, and studios move dates. A `useRefreshUnreleasedMovies` hook (mounted once in the orchestrator, no listener) takes the _unseen_ watchlist items with an `imdb-` or `tmdb-` key (never `manual-`) whose `releaseDate` is null or not yet past (capped at 10 a session, picked by a daily rotation: the eligible items sorted by `movieKey`, starting at offset `(days since epoch × 10) mod count` and wrapping, so every eligible movie is checked within a few days without any stored bookkeeping), and for each calls `queryClient.fetchQuery(movieDetailsQueryOptions(key))`. The query's 24-hour `staleTime` and the server's 1-day cache for unreleased movies mean a device asks at most once a day and the whole app asks its provider at most once a day per movie. If the fresh snapshot differs from the stored one, it writes `{ movie, lastEditedAt }` to that watchlist item with a field-scoped `updateDoc`. Viewings' snapshots are never refreshed.
+**Keeping release dates honest.** The openings notification asks again for dates near its week (below); everything else is this device-side pass. The Opening tab is only as right as the stored release date, and studios move dates. A `useRefreshUnreleasedMovies` hook (mounted once in the orchestrator, no listener) takes the _unseen_ watchlist items with an `imdb-` or `tmdb-` key (never `manual-`) whose `releaseDate` is null or not yet past (capped at 10 a session, picked by a daily rotation: the eligible items sorted by `movieKey`, starting at offset `(days since epoch × 10) mod count` and wrapping, so every eligible movie is checked within a few days without any stored bookkeeping), and for each calls `queryClient.fetchQuery(movieDetailsQueryOptions(key))`. The query's 24-hour `staleTime` and the server's 1-day cache for unreleased movies mean a device asks at most once a day and the whole app asks its provider at most once a day per movie. If the fresh snapshot differs from the stored one, it writes `{ movie, lastEditedAt }` to that watchlist item with a field-scoped `updateDoc`. Viewings' snapshots are never refreshed.
 
 ---
 
@@ -861,7 +866,7 @@ src/apps/a-list/
     ├── dashboard/   DashboardScreen.tsx  StatTile.tsx  (Next Steps: FormatSplit.tsx  ActivityChart.tsx  RatingsSpend.tsx  PremiumInsights.tsx)
     └── shared/      PosterCover.tsx  FormatBadge.tsx  PriorityBadge.tsx  ViewingStatusBadge.tsx
 
-functions/src/apps/a-list/       searchMovies.ts  getPopularMovies.ts  getMovie.ts  lookupBudget.ts  movieCache.ts
+functions/src/apps/a-list/       searchMovies.ts  getPopularMovies.ts  getMovie.ts  getMovieTrailer.ts  lookupBudget.ts  movieCache.ts
 scripts/seeds/aList.ts
 ```
 
@@ -908,6 +913,18 @@ Pickers treat an archived movie as new (`selectActiveWatchlistItems`), and addin
 Archiving sits behind the `archive` feature switch (`ARCHIVE_GATE_ID`, on for everyone by default). For someone kept out, `selectWatchlistItems` reads every item with `archivedAt` and `archiveReason` as `null`, so an archived movie is back on the list, in the pickers and on the calendar, and the drawer offers no Archive; the stored fields are left as they are, so letting them back in shows it archived again, unless they planned a showing for it or added it again, which clears the archive as it does for anyone. A-List reads its switches once per page load and waits for that read before drawing, so a kept-out person never sees archived movies flash in, and an admin's change reaches them only when they refresh. Release days on the calendar sit behind the `calendar-releases` switch (`CALENDAR_RELEASES_GATE_ID`, on for everyone by default): kept out, `selectOpeningsByDay` is empty and Membership settings hide the "Show release days" question; their stored `showReleasesOnCalendar` is left as it is. Membership settings end with `GatesClosedNote`.
 
 AMC's `ticketPrices[].price` already includes that entry's `tax`, so the server stores the price before tax as `price - tax` (verified once against amctheatres.com's ticket step; an entry with no `tax` keeps its `price` unchanged, since there is no way to tell). AMC's `estimatedFees` (a $1.50 convenience fee on the checked showing) differs from the $2.69 fee amctheatres.com charged, so the fee stays the member's to enter.
+
+## The openings notification
+
+`sendOpeningNotice` (`functions/src/apps/a-list/`, every 30 minutes on Wednesdays and Thursdays UTC, which covers Thursday morning in every zone) reads memberships with `openingAlerts.isOn` and acts for a member in the 10 AM hour of their Thursday (`openingAlerts.timeZone`, kept current by `useOpeningAlertsZone`; UTC when there is none), ten members at a time.
+
+`useOpeningAlertsZone` writes only `openingAlerts.timeZone`, and only when this device's own zone differs from the one it last saved (`a-list:openings-zone:{uid}` in `localStorage`): two open devices in two zones would otherwise rewrite each other without end, and writing `isOn` from an old cached copy could turn the notification back on.
+
+- **Which movies** (`openingNotice.ts`, pure): release day in the seven days from Friday, not archived, no `SEEN` viewing, no `PLANNED` viewing still ahead. Dates near the window are asked for again first (`movieLookup.ts`, shared with `getMovie`; each movie once a run, however many people have it), and a changed one is saved to the watchlist item; a failed lookup keeps the stored date. A provider with a daily limit is asked only about movies already inside the week.
+- **Once a week:** `memberships/{uid}/openingNotices/latest` (`OpeningNoticeRecord`) is written in a transaction before the push, so overlapping runs send one and a failed send skips the week rather than doubling it. It also holds the outcome and each movie's verdict for the debug view. Members can read it, never write or delete it.
+- **Sending** is `sendBudgetedPush` with `isShownInPage`.
+- **The link** is `/a-list?tab=watchlist&movies=<keys>&week=<that Friday>` (`utils/openingLink.ts` reads it). The app takes it off the address as it lands and holds the movies in state (`heldList` in `AList.tsx`), so Back never narrows the list again and a second tap on the same link does; the watchlist sheet gets the week as `linkedWeek`, from which `utils/linkedNote.ts` says what moved. `?add=trailers` opens Trailer picks for the trailers push.
+- **Checks:** `check:a-list` runs the pure rules; `check:a-list-notice-runs` runs the job against the Firestore emulator (overlaps, zones, failures).
 
 ## AMC emails
 

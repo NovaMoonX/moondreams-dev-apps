@@ -62,7 +62,6 @@ function ExpectedScreen({ initialKind = null, onClose }: ExpectedScreenProps) {
             hasChevron
             icon={<ArrowDownToLine className='h-5 w-5' />}
             label={FORM_FLOW_WORDS.expectedIncome}
-            subtitle={FORM_FLOW_WORDS.expectedIncomeSub}
             onClick={() => setKind('income')}
           />
           <ActionRow
@@ -71,7 +70,6 @@ function ExpectedScreen({ initialKind = null, onClose }: ExpectedScreenProps) {
             hasChevron
             icon={<ArrowUpFromLine className='h-5 w-5' />}
             label={FORM_FLOW_WORDS.expectedExpense}
-            subtitle={FORM_FLOW_WORDS.expectedExpenseSub}
             onClick={() => setKind('expense')}
           />
           <ActionRow

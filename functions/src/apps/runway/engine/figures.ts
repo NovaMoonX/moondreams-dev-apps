@@ -26,7 +26,12 @@ import { withBankBalances } from './accounts.js';
 import { computeBillCover, type BillCover } from './billCover.js';
 import { getFixedByBill } from './billShare.js';
 import { getStretchesOf } from './billStretches.js';
-import { getCashPosition, type CashPosition } from './cash.js';
+import {
+  getCashPosition,
+  getStartedOut,
+  type CashPosition,
+  type StartedOut,
+} from './cash.js';
 import { getBankOwedByCard, type BankOwed } from './cards.js';
 import {
   deriveBillProgress,
@@ -496,8 +501,10 @@ export const readCashPosition = (
   purchases: readonly OpenPurchase[],
   twinnedEmailIds: ReadonlySet<string>,
   today: DateOnly,
+  startedOut: readonly StartedOut[],
 ): CashPosition =>
   getCashPosition({
+    startedOut,
     twinnedEmailIds,
     accounts: [...accounts].sort(
       (a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id),
@@ -709,6 +716,7 @@ export function computeFigures(input: FiguresInput): Figures {
     input.purchases,
     twinned,
     today,
+    getStartedOut(bankOwed, input.cards, input.accounts, input.accountBalances),
   );
   const bankBacking = getBankBacking(level, ledger, position);
   const ledgerOnly = deriveBalances(

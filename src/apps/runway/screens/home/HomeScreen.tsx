@@ -1,5 +1,10 @@
 import { Fragment, useState, type ReactNode } from 'react';
-import { ChevronRight, Home, ShoppingBag, SlidersHorizontal } from 'lucide-react';
+import {
+  ChevronRight,
+  Home,
+  ShoppingBag,
+  SlidersHorizontal,
+} from 'lucide-react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 
@@ -377,12 +382,7 @@ function HomeScreen() {
           title={HOME_PIN_WORDS.title}
           onClose={() => setIsArranging(false)}
         >
-          <div className='space-y-3'>
-            <p className='text-muted-foreground text-sm'>
-              {HOME_PIN_WORDS.subtitle}
-            </p>
-            <HomePinsList today={today} />
-          </div>
+          <HomePinsList today={today} />
         </FormSheet>
       )}
       {isSettled && envelopes.length > 0 && (

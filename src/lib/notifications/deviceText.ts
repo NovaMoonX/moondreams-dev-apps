@@ -9,5 +9,5 @@ export const getDeviceNotificationsText = (state: 'blocked' | 'unsupported') =>
 /** The note under a failed attempt to turn notifications on; nothing for a closed question, which changed nothing. */
 export const getTurnOnFailureText = (result: TurnOnResult) =>
   result === 'failed'
-    ? 'We couldn’t turn reminders on. Check your connection and try again.'
+    ? 'We couldn’t turn notifications on. Check your connection and try again.'
     : null;

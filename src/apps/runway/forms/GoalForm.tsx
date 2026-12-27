@@ -43,6 +43,7 @@ import {
   formatCents,
   parseMoneyToCents,
 } from '@/utils/moneyUtils';
+import PriorityMark from '@apps/runway/components/PriorityMark';
 import {
   ACCOUNT_WORDS,
   CHANGE_WORDS,
@@ -59,6 +60,7 @@ import {
   MAX_NAME_LENGTH,
   PRIORITIES,
   PRIORITY_LABELS,
+  PRIORITY_MEANINGS,
   PART_OF_WORDS,
 } from '@apps/runway/constants';
 import { addUtcMonths, todayAsUtcDate } from '@apps/runway/engine/dates';
@@ -210,6 +212,8 @@ export type GoalStepId =
 const priorityOptions = PRIORITIES.map((value) => ({
   value,
   label: PRIORITY_LABELS[value],
+  detail: PRIORITY_MEANINGS[value],
+  icon: <PriorityMark kind={value} size='small' />,
 }));
 
 const EMPTY_GOAL: GoalSealed = {
@@ -513,7 +517,6 @@ function GoalFormBody({
                 label={HOW_OFTEN_WORDS.current}
                 value={formData.current}
                 onChange={(current) => set({ current })}
-                hint={HOW_OFTEN_WORDS.currentHint}
               />
             ),
           } satisfies QuestionStep,
@@ -545,11 +548,7 @@ function GoalFormBody({
             value={formData.date ?? ''}
             onChange={(event) => set({ date: event.target.value })}
           />
-          {formData.date === null ? (
-            <p className='text-muted-foreground text-sm'>
-              {FORM_FLOW_WORDS.noDateHint}
-            </p>
-          ) : (
+          {formData.date !== null && (
             <div>
               <RevealChip onClick={() => set({ date: null })}>
                 {FORM_FLOW_WORDS.noDate}
@@ -603,6 +602,18 @@ function GoalFormBody({
       title: FORM_FLOW_WORDS.priorityTitle,
       summaryLabel: FORM_FLOW_WORDS.priority,
       summaryValue:
+        getPriority(formData) === null ? (
+          ''
+        ) : (
+          <span className='inline-flex items-center gap-1.5'>
+            <PriorityMark
+              kind={getPriority(formData) as Priority}
+              size='small'
+            />
+            {PRIORITY_LABELS[getPriority(formData) as Priority]}
+          </span>
+        ),
+      summaryText:
         getPriority(formData) === null
           ? ''
           : PRIORITY_LABELS[getPriority(formData) as Priority],

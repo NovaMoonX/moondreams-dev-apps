@@ -54,7 +54,7 @@ export function useIsBalanceAccepted(
   });
 }
 
-/** Keeps the choice for each way a screen measures the gap (an account's sheet and its row count it differently), and returns an undo that restores what was kept before, only while this choice is still the one kept. */
+/** Keeps the choice for an account at its gap, and returns an undo that restores what was kept before, only while this choice is still the one kept. */
 export function setBalanceAccepted(
   uid: string,
   accountId: string,

@@ -81,6 +81,12 @@ export function WhereYourCashIsBody() {
       CASH_POSITION_WORDS.pendingHelp,
     ),
     ...take(
+      'started',
+      CASH_POSITION_WORDS.startedOut,
+      position.startedOutCents,
+      CASH_POSITION_WORDS.startedOutHelp,
+    ),
+    ...take(
       'envelopes',
       CASH_POSITION_WORDS.envelopes,
       position.envelopesCents,

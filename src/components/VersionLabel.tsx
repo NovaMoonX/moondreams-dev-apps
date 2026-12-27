@@ -1,50 +1,52 @@
 import { Button } from '@moondreamsdev/dreamer-ui/components';
-import { useQuery } from '@tanstack/react-query';
-import { useState, useSyncExternalStore } from 'react';
+import { LoaderCircle } from 'lucide-react';
+import { useEffect } from 'react';
 
-import { SITE_VERSION } from '@lib/app';
-import { updateToLatest } from '@lib/app/appUpdate';
-import { getVersionStatus, latestVersionQueryOptions } from '@lib/app/appVersionQueries';
+import { useAppUpdate } from '@hooks/useAppUpdate';
 import { useRestartApp } from '@hooks/useRestartApp';
+import { SITE_VERSION } from '@lib/app';
+import { checkForUpdate, updateToLatest } from '@lib/app/appUpdate';
 
-const subscribeToConnection = (listener: () => void) => {
-  window.addEventListener('online', listener);
-  window.addEventListener('offline', listener);
-  return () => {
-    window.removeEventListener('online', listener);
-    window.removeEventListener('offline', listener);
-  };
+const PROBLEM_COPY = {
+  unreachable: 'Couldn’t update yet. Check your connection and try again.',
+  typing: 'Paused because you were typing. Save it, then update.',
 };
 
 export function VersionLabel() {
-  const { data: latest } = useQuery(latestVersionQueryOptions());
-  const isOnline = useSyncExternalStore(subscribeToConnection, () => navigator.onLine);
-  const [isUpdating, setIsUpdating] = useState(false);
-  const status = getVersionStatus(SITE_VERSION, latest ?? null);
-  const update = useRestartApp(
-    () => setIsUpdating(true),
-    async () => {
-      const isReloading = latest ? await updateToLatest(latest) : false;
-      if (!isReloading) setIsUpdating(false);
-    },
-  );
-  const canUpdate = status === 'outdated' && isOnline;
+  const { canUpdate, isUpdating, liveVersion, problem } = useAppUpdate();
+  const update = useRestartApp(undefined, updateToLatest, 'Update');
+  const isNamed = liveVersion !== null && liveVersion !== SITE_VERSION;
+
+  useEffect(() => {
+    void checkForUpdate();
+  }, []);
 
   return (
     <>
       Version {SITE_VERSION}
-      {status === 'latest' && ' (latest)'}
+      {!canUpdate && liveVersion === SITE_VERSION && ' (latest)'}
       {canUpdate && (
         <span className='mt-2 flex flex-col items-center gap-2'>
-          <span>Version {latest} is out</span>
+          <span>
+            {isNamed ? `Version ${liveVersion} is out` : 'A new version is out'}
+          </span>
+          {problem && !isUpdating && (
+            <span role='status'>{PROBLEM_COPY[problem]}</span>
+          )}
           <Button
             size='sm'
             variant='secondary'
-            className='relative after:absolute after:-inset-1.5'
-            loading={isUpdating}
-            onClick={update}
+            className='relative min-w-28 gap-1.5 after:absolute after:-inset-1.5'
+            aria-disabled={isUpdating}
+            onClick={isUpdating ? undefined : update}
           >
-            Update to the latest
+            {isUpdating && (
+              <LoaderCircle
+                className='size-4 animate-spin motion-reduce:[animation-duration:2s]'
+                aria-hidden='true'
+              />
+            )}
+            {isUpdating ? 'Updating…' : problem === 'unreachable' ? 'Try again' : 'Update'}
           </Button>
         </span>
       )}

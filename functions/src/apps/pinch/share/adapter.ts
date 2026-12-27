@@ -15,6 +15,8 @@ import type {
   SyncPageRequest,
   SyncPageResult,
 } from '../../../connections/registry.js';
+import { fillAssistantRecipeCare } from '../care/careDeps.js';
+import type { CareContent } from '../care/writeRecipeCare.js';
 import { searchRecipePhotos } from '../imageSearchDeps.js';
 import { dayRangeMs } from '../../../connections/liveDay.js';
 import {
@@ -55,7 +57,7 @@ import {
 import { groupIngredientLines } from './ingredientGroups.js';
 import { PINCH_SHARES } from './manifest.js';
 import { countRecipeNotes, readRecipeNotes } from './recipeHistory.js';
-import type { RecipeNote } from './pinchTypes.js';
+import type { RecipeCare, RecipeNote } from './pinchTypes.js';
 import { findRecipePhoto } from './recipePhoto.js';
 import { RECIPE_WRITING_GUIDE } from './recipeWriting.js';
 import { toComparable } from '../../../vendor/optionMatchUtils.js';
@@ -1638,6 +1640,8 @@ export interface PinchAdapterDeps {
   now: () => number;
   /** Left out, a new recipe gets no looked-up photo. */
   searchPhotos?: (uid: string, title: string) => Promise<ImageResult[]>;
+  /** Left out, a new recipe keeps only the keeping details the assistant sent. */
+  fillCare?: (uid: string, content: CareContent) => Promise<RecipeCare | null>;
 }
 
 const defaultDeps: PinchAdapterDeps = {
@@ -1655,6 +1659,7 @@ const defaultDeps: PinchAdapterDeps = {
   },
   now: () => Date.now(),
   searchPhotos: searchRecipePhotos,
+  fillCare: fillAssistantRecipeCare,
 };
 
 export function createPinchAdapter(
@@ -1756,15 +1761,21 @@ export function createPinchAdapter(
         (ctx, input) => addTips(deps.firestore(), ctx, input),
       ),
       add_recipe: toAppAction(
-        `Saves a new recipe in the person's Recipes: a title, and optionally servings, prepMinutes, cookMinutes, description, ingredients and steps, plus its categories (always send at least one) and any of the person's collections it fits (8 or more servings suits a Bulk-style collection). It applies at once and returns the new recipeId and its link, the web address that opens it in Pinch: give the link to the person. Send imageUrl when you have the recipe's photo from the page you read; without one Pinch looks for a photo by the title. Pinch and Helm show it with an Undo (which archives it). To give it tips, call pinch_add (action add_tips) with that recipeId. When the person asked you to save it, that is their go-ahead; otherwise confirm first. Writing steps and times: ${WRITING_RULES}`,
+        `Saves a new recipe in the person's Recipes: a title, and optionally servings, prepMinutes, cookMinutes, description, ingredients, steps and care, plus its categories (always send at least one) and any of the person's collections it fits (8 or more servings suits a Bulk-style collection). It applies at once and returns the new recipeId and its link, which opens it in Pinch: give it to the person. Send imageUrl with the recipe's photo from the page you read; without one Pinch looks for one by the title. Always send care, by the rules in its description; Pinch fills gaps. When showing the recipe first, skip how it keeps unless asked about storing, freezing or reheating. It has an Undo in Pinch and Helm (which archives it). For tips, use pinch_add (action add_tips). When the person asked you to save it, that is their go-ahead; otherwise confirm first. Writing steps and times: ${WRITING_RULES}`,
         ADD_RECIPE_SHAPE,
         (ctx, input) =>
-          addRecipe(deps.firestore(), ctx, input, (title) =>
-            findRecipePhoto(
-              (query) =>
-                deps.searchPhotos?.(ctx.uid, query) ?? Promise.resolve([]),
-              title,
-            ),
+          addRecipe(
+            deps.firestore(),
+            ctx,
+            input,
+            (title) =>
+              findRecipePhoto(
+                (query) =>
+                  deps.searchPhotos?.(ctx.uid, query) ?? Promise.resolve([]),
+                title,
+              ),
+            (content) =>
+              deps.fillCare?.(ctx.uid, content) ?? Promise.resolve(null),
           ),
       ),
       plan_meal: toAppAction(

@@ -56,9 +56,6 @@ function RuleRemovalSummary({ removal }: RuleRemovalSummaryProps) {
           </ul>
         </div>
       )}
-      <p className='text-muted-foreground text-xs'>
-        {RULE_WORDS.removePastStay}
-      </p>
     </div>
   );
 }

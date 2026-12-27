@@ -3,6 +3,15 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { APP_REGISTRY, getAppPlatforms, MOBILE_APP_REGISTRY, WEB_APP_REGISTRY } from '../src/lib/app/app.registry.ts';
+import {
+  appBannerPath,
+  bareSitePictures,
+  listCodeWithFullAddresses,
+  missingSitePictures,
+  readPictureVersions,
+  staleFullAddresses,
+  withPictureVersions,
+} from './appWiring/pictureAddress.ts';
 import { mobileWiringProblems } from './appWiring/mobileWiring.ts';
 
 // Fails the build when a registered app is missing the usage tracking that the admin dashboard
@@ -70,7 +79,8 @@ problems.push(...themeProblems);
 
 // A link preview shows the app's banner, so each app's banner must exist, be its own image (a copied placeholder once
 // put Waypoint's banner on every Going Once link), and be the one the worker names for that app.
-const bannerPath = (id: string) => `public/banners/by-app/banner-${id}.png`;
+const pictureVersions = readPictureVersions();
+const bannerPath = (id: string) => `public${appBannerPath(id)}`;
 const bannerHashes = WEB_APP_REGISTRY.filter((app) => existsSync(bannerPath(app.id))).map((app) => ({
   id: app.id,
   hash: createHash('sha256').update(readFileSync(bannerPath(app.id))).digest('hex'),
@@ -106,9 +116,6 @@ const bannerProblems = WEB_APP_REGISTRY.flatMap((app) => {
     own ? null : `${app.id}: missing ${bannerPath(app.id)} (make one with npm run make:banner -- ${app.id})`,
     twin ? `${app.id}: ${bannerPath(app.id)} is the same image as ${bannerPath(twin.id)}` : null,
     worker === undefined ? `${app.id}: no entry in cloudflare-worker.js APP_REGISTRY` : null,
-    worker && !worker.image.endsWith(`/banners/by-app/banner-${app.id}.png`)
-      ? `${app.id}: cloudflare-worker.js previews it with ${worker.image}`
-      : null,
     worker && worker.path !== app.path ? `${app.id}: cloudflare-worker.js path is ${worker.path}, the registry's ${app.path}` : null,
     worker && worker.name !== app.name ? `${app.id}: cloudflare-worker.js name is "${worker.name}", the registry's "${app.name}"` : null,
     worker && worker.description !== app.description
@@ -118,6 +125,45 @@ const bannerProblems = WEB_APP_REGISTRY.flatMap((app) => {
 });
 
 problems.push(...bannerProblems);
+
+// Over the worker's entries, so a phone app's shared links are held to it too.
+const previewProblems = workerApps.flatMap(({ id, image }) => {
+  if (pictureVersions[appBannerPath(id)] === undefined) return WEB_APP_REGISTRY.some((app) => app.id === id) ? [] : [`${id}: missing ${bannerPath(id)}`];
+  return image.split('?')[0].endsWith(appBannerPath(id)) ? [] : [`${id}: cloudflare-worker.js previews it with ${image}, not its own banner`];
+});
+problems.push(...previewProblems);
+
+// A picture is kept by its address, so each one ends in a version of what it shows (docs/conventions/brand.md "A new
+// picture gets a new address"): written out where another service reads it, and through `pictureAddress` in the site's code.
+const addressProblems = listCodeWithFullAddresses().flatMap((file) => {
+  const text = readFileSync(file, 'utf8');
+  const stale = staleFullAddresses(text, pictureVersions).map(({ match, path }) =>
+    pictureVersions[path] === undefined
+      ? `${file}: ${match} names no picture in public/`
+      : `${file}: ${match} isn't the picture's current address (npm run stamp:pictures)`,
+  );
+  const isSiteCode = file.startsWith('src/');
+  if (!isSiteCode && !/^(functions\/src|workers|packages)\//.test(file)) return stale;
+  const advice = isSiteCode
+    ? 'hand each address straight to pictureAddress (@/lib/app/pictureAddress; a picture in a stylesheet is set from code)'
+    : "write the picture's full https:// address, then npm run stamp:pictures";
+  return [
+    ...stale,
+    ...bareSitePictures(text).map((path) => `${file}: ${path} would keep its old picture; ${advice}`),
+    ...missingSitePictures(text, pictureVersions).map((path) => `${file}: ${path} names no picture in public/`),
+  ];
+});
+problems.push(...addressProblems);
+
+const iconProblems = ['index.html', 'public/manifest-main.json'].flatMap((file) => {
+  try {
+    withPictureVersions(readFileSync(file, 'utf8'), pictureVersions);
+    return [];
+  } catch (error) {
+    return [`${file}: ${(error as Error).message}`];
+  }
+});
+problems.push(...iconProblems);
 
 // A branded app shows its see-through marks beside the menu button and sets its name in its own font
 // (docs/conventions/brand.md), so each file the brand names must be committed and its tagline kept short.
@@ -140,9 +186,20 @@ problems.push(...brandProblems);
 // worker, so a preview never falls back to the app's own description for a page that shows something else.
 const routesSource = readFileSync('src/routes/AppRoutes.tsx', 'utf8').replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, '');
 const routePaths = Array.from(routesSource.matchAll(/\bpath:\s*(['"`])([^'"`]+)\1/g), (match) => match[2]);
-const pagePrefixes = WEB_APP_REGISTRY.flatMap((app) =>
+// A phone app (native/<id>/) has site pages only for the links it shares (mobile-design.md "Links people share").
+const phoneAppIds = existsSync('native')
+  ? readdirSync('native', { withFileTypes: true })
+      .filter((entry) => entry.isDirectory() && existsSync(`native/${entry.name}/app.config.js`))
+      .map((entry) => entry.name)
+  : [];
+// A phone app's product pages (`productPage`) are listed pages for the stores to link to, not shared links: they
+// take no worker pages entry.
+const productPageRoutes = new Set(
+  MOBILE_APP_REGISTRY.filter((app) => app.productPage).flatMap((app) => [`${app.id}/privacy`, `${app.id}/delete-account`]),
+);
+const pagePrefixes = [...WEB_APP_REGISTRY, ...phoneAppIds.map((id) => ({ id }))].flatMap((app) =>
   routePaths
-    .filter((path) => path.startsWith(`${app.id}/`))
+    .filter((path) => path.startsWith(`${app.id}/`) && !productPageRoutes.has(path))
     .map((path) => ({ app, prefix: `/${path.split(/(?=:)/)[0]}` })),
 );
 const sharePrefixes = Array.from(
@@ -162,13 +219,40 @@ const readNothing = [
 ].filter((problem): problem is string => problem !== null);
 problems.push(...readNothing.map((problem) => `Route check read nothing: ${problem}`));
 
-// A phone-only app has no pages on the site: a route or a src/apps folder for it would be a page nothing links to.
-const mobileOnlyProblems = MOBILE_APP_REGISTRY.filter((app) => !getAppPlatforms(app).includes('web')).flatMap((app) => [
-  ...routePaths
-    .filter((path) => path === app.id || path.startsWith(`${app.id}/`))
-    .map((path) => `${app.id}: is a phone-only app but src/routes/AppRoutes.tsx has a route ${path}`),
-  existsSync(`src/apps/${app.id}`) ? `${app.id}: is a phone-only app but has site code in src/apps/${app.id}/` : null,
-]).filter((problem): problem is string => problem !== null);
+// A phone app has no pages on the site but its product page and the links it shares (mobile-design.md "Links people
+// share"): a route that is neither, or a src/apps folder for it, would be a page nothing links to. Phone apps are found
+// by their native/<id>/ folder too, so one the site registry doesn't list yet is checked. A product page
+// (`productPage`) is exactly these three routes, drawn from src/screens/<id>/, which the stores link to for the
+// privacy policy and account deletion.
+const PRODUCT_PAGE_ROUTES = (id: string) => [id, `${id}/privacy`, `${id}/delete-account`];
+const phoneOnlyIds = [
+  ...new Set([
+    ...MOBILE_APP_REGISTRY.filter((app) => !getAppPlatforms(app).includes('web')).map((app) => app.id),
+    ...phoneAppIds.filter((id) => !WEB_APP_REGISTRY.some((app) => app.id === id)),
+  ]),
+];
+const isSharedLinkRoute = (id: string, path: string) =>
+  workerById.get(id)?.pages?.some((page) => `/${path}`.startsWith(page.prefix)) ?? false;
+const mobileOnlyProblems = phoneOnlyIds.flatMap((id) => {
+  const app = MOBILE_APP_REGISTRY.find((entry) => entry.id === id);
+  const productPage = app?.productPage ?? false;
+  return [
+    ...routePaths
+      .filter((path) => (path === id || path.startsWith(`${id}/`)) && !isSharedLinkRoute(id, path))
+      .filter((path) => !(productPage && PRODUCT_PAGE_ROUTES(id).includes(path)))
+      .map((path) => `${id}: is a phone-only app but src/routes/AppRoutes.tsx has a route ${path} that isn't its product page or a link it shares`),
+    ...(productPage
+      ? [
+          ...PRODUCT_PAGE_ROUTES(id)
+            .filter((path) => !routePaths.includes(path))
+            .map((path) => `${id}: has a product page but src/routes/AppRoutes.tsx has no route ${path}`),
+          existsSync(`src/screens/${id}`) ? null : `${id}: has a product page but no src/screens/${id}/`,
+          app?.path === `/${id}` ? null : `${id}: its product page lives at /${id}, not ${app?.path}`,
+        ]
+      : []),
+    existsSync(`src/apps/${id}`) ? `${id}: is a phone-only app but has site code in src/apps/${id}/` : null,
+  ];
+}).filter((problem): problem is string => problem !== null);
 problems.push(...mobileOnlyProblems);
 
 const routeProblems = [
@@ -179,7 +263,7 @@ const routeProblems = [
     .filter(({ prefix }) => !pagePrefixes.some((page) => page.prefix === prefix))
     .map(({ id, prefix }) => `${id}: cloudflare-worker.js has a pages entry for ${prefix}, which no route in AppRoutes.tsx serves`),
   ...workerApps
-    .filter((entry) => !WEB_APP_REGISTRY.some((app) => app.id === entry.id))
+    .filter((entry) => !WEB_APP_REGISTRY.some((app) => app.id === entry.id) && !phoneAppIds.includes(entry.id))
     .map((entry) => `cloudflare-worker.js lists ${entry.id}, which is not a site app in APP_REGISTRY`),
   ...sharePrefixes
     .filter((prefix) => !workerPrefixes.some((page) => page.prefix === prefix))
@@ -188,7 +272,7 @@ const routeProblems = [
 
 problems.push(...routeProblems);
 
-// Text on a themed fill must stay readable in light and dark. The top strip (OfflineBanner: offline, slow, "New version ready · Restart")
+// Text on a themed fill must stay readable in light and dark. The top strip (OfflineBanner: offline, slow, "New version ready · Update")
 // is `primary` with `primary-foreground`, and its button is that pair swapped, so one ratio covers both. A pair the theme sets
 // but this script cannot measure is a failure, never a skip, or the check would pass by reading nothing.
 const MIN_CONTRAST = 4.5;

@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 
 import {
   Button,
@@ -28,7 +28,7 @@ import HabitMedicineCard from '@apps/helm/components/habits/HabitMedicineCard';
 import HabitEditSheet from '@apps/helm/components/habits/HabitEditSheet';
 import HabitPauseSheet from '@apps/helm/components/habits/HabitPauseSheet';
 import HabitWeek from '@apps/helm/components/habits/HabitWeek';
-import HabitWhenSheet from '@apps/helm/components/habits/HabitWhenSheet';
+import { useChangeWhen } from '@apps/helm/components/habits/useChangeWhen';
 import GuardrailLine from '@apps/helm/components/noticed/GuardrailLine';
 import PatternOfferCard from '@apps/helm/components/noticed/PatternOfferCard';
 import {
@@ -131,8 +131,7 @@ function HabitScreen({
   );
   const whoName = useHabitWhoName(habit ?? { forWhoId: null });
   const [isEditing, setIsEditing] = useState(false);
-  const [isChangingWhen, setIsChangingWhen] = useState(false);
-  const whenSavedRef = useRef<(() => void) | null>(null);
+  const { changeWhen, whenSheet } = useChangeWhen();
   const [isPausing, setIsPausing] = useState(false);
   const [isAllNotes, setIsAllNotes] = useState(false);
   const [isWritingCare, setIsWritingCare] = useState(false);
@@ -471,10 +470,7 @@ function HabitScreen({
             {offer && (
               <PatternOfferCard
                 pattern={offer}
-                onChange={(onSaved) => {
-                  whenSavedRef.current = onSaved;
-                  setIsChangingWhen(true);
-                }}
+                onChange={(onSaved) => changeWhen(habit.id, onSaved)}
               />
             )}
             {notes.length > 0 && (
@@ -512,7 +508,7 @@ function HabitScreen({
                 type='button'
                 variant='tertiary'
                 className='flex h-auto min-h-12 w-full min-w-0 items-center justify-between gap-3 rounded-none border-0 px-4 py-3 text-left focus-visible:-outline-offset-2'
-                onClick={() => setIsChangingWhen(true)}
+                onClick={() => changeWhen(habit.id)}
               >
                 <span className='min-w-0 flex-1'>
                   <span className='text-foreground block text-[15px] leading-[21px]'>
@@ -600,15 +596,7 @@ function HabitScreen({
             onClose={() => setIsEditing(false)}
             habit={habit}
           />
-          <HabitWhenSheet
-            isOpen={isChangingWhen}
-            onClose={() => {
-              whenSavedRef.current = null;
-              setIsChangingWhen(false);
-            }}
-            onSaved={() => whenSavedRef.current?.()}
-            habit={habit}
-          />
+          {whenSheet}
           <HabitPauseSheet
             isOpen={isPausing}
             name={habit.name}

@@ -48,7 +48,6 @@ function ReconnectRow({
             ? LINK_WORDS.refreshing
             : LINK_WORDS.reconnectTitle(bank)
         }
-        subtitle={LINK_WORDS.reconnectNote}
         isDisabled={isDisabled || busyId !== null}
         onClick={() => onReconnect(linkId, bank)}
       />

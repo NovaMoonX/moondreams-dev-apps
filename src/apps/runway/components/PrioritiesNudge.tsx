@@ -81,13 +81,8 @@ function PrioritiesNudgeRow({
           className='text-muted-foreground h-5 w-5 shrink-0'
           aria-hidden='true'
         />
-        <span className='min-w-0 flex-1'>
-          <span className='text-foreground block text-sm leading-5 font-medium'>
-            {PRIORITIES_NUDGE_WORDS.title}
-          </span>
-          <span className='text-muted-foreground mt-0.5 block text-xs leading-4'>
-            {PRIORITIES_NUDGE_WORDS.subtitle}
-          </span>
+        <span className='text-foreground min-w-0 flex-1 text-sm leading-5 font-medium'>
+          {PRIORITIES_NUDGE_WORDS.title}
         </span>
         <ChevronRight
           className='text-muted-foreground h-5 w-5 shrink-0'

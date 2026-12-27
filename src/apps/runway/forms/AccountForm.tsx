@@ -345,7 +345,6 @@ function AccountFormBody({
       render: ({ moveOn }) => (
         <LastFourField
           label={ACCOUNT_WORDS.lastFourLabel}
-          hint={ACCOUNT_WORDS.lastFourHint}
           skipLabel={ACCOUNT_WORDS.lastFourSkip}
           value={formData.lastFour}
           onChange={(value) => set({ lastFour: value, hasNoLastFour: false })}
@@ -407,9 +406,6 @@ function AccountFormBody({
                   value={formData.apy}
                   onChange={(event) => set({ apy: event.target.value })}
                 />
-                <p className='text-muted-foreground text-sm'>
-                  {ACCOUNT_WORDS.apyHint}
-                </p>
               </div>
             ),
           } satisfies QuestionStep,
@@ -438,9 +434,6 @@ function AccountFormBody({
                   value={formData.interestDay}
                   onChange={(event) => set({ interestDay: event.target.value })}
                 />
-                <p className='text-muted-foreground text-sm'>
-                  {ACCOUNT_WORDS.interestDayHint}
-                </p>
               </div>
             ),
           } satisfies QuestionStep,
@@ -464,7 +457,6 @@ function AccountFormBody({
                   label={ACCOUNT_WORDS.balanceLabel}
                   value={formData.balance}
                   onChange={(balance) => set({ balance })}
-                  hint={ACCOUNT_WORDS.balanceHint}
                   disabled={isSaving}
                 />
                 <div className='text-center'>

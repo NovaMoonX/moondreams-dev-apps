@@ -1,0 +1,100 @@
+{
+  "name": "26-live-still-here-every-minute",
+  "description": "Live on while still: no GPS, a low-power fix every minute, and the last spot sent again every minute so viewers see it was checked.",
+  "steps": [
+    {
+      "event": {
+        "type": "start",
+        "at": 0
+      }
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 1,
+        "north": 0,
+        "east": 0
+      }
+    },
+    {
+      "event": {
+        "type": "live",
+        "at": 5,
+        "mode": "on"
+      },
+      "expect": {
+        "commands": [
+          {
+            "type": "live",
+            "at": 1,
+            "moving": false
+          },
+          {
+            "type": "wake",
+            "at": 65
+          }
+        ]
+      }
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 30,
+        "north": 0,
+        "east": 5
+      },
+      "note": "a still fix half a minute later is not sent",
+      "expect": {
+        "absent": [
+          "live"
+        ]
+      }
+    },
+    {
+      "event": {
+        "type": "tick",
+        "at": 65
+      },
+      "note": "a minute since the last send: still here",
+      "expect": {
+        "commands": [
+          {
+            "type": "live",
+            "at": 30,
+            "moving": false
+          },
+          {
+            "type": "wake",
+            "at": 125
+          }
+        ]
+      }
+    },
+    {
+      "event": {
+        "type": "stop",
+        "at": 70
+      },
+      "expect": {
+        "mode": "STOPPED",
+        "commands": [
+          {
+            "type": "profile",
+            "profile": "OFF"
+          }
+        ]
+      }
+    },
+    {
+      "event": {
+        "type": "tick",
+        "at": 130
+      },
+      "expect": {
+        "absent": [
+          "live"
+        ]
+      }
+    }
+  ]
+}

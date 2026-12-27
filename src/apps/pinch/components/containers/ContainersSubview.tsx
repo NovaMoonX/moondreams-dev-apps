@@ -496,6 +496,19 @@ function ContainersSubview({
           getNamesLine(
             boxes.filter((box) => changedIds.includes(box.id)).map(getTitleOf),
           ),
+        (changedIds) =>
+          kind === 'MOVE' && place === 'FRIDGE'
+            ? getNamesLine(
+                boxes
+                  .filter(
+                    ({ id, recipeId }) =>
+                      changedIds.includes(id) &&
+                      recipeId !== null &&
+                      action.cares?.[recipeId]?.doesNotFreeze === true,
+                  )
+                  .map(getTitleOf),
+              )
+            : null,
       );
       if (result === undefined) return;
       if (result.count > 0) selection.exit();

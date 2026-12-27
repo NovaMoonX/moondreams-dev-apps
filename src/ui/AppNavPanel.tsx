@@ -7,12 +7,22 @@ import { Check, House, Menu } from 'lucide-react';
 
 import AppLogo from '@components/AppLogo';
 import AppMark from '@components/AppMark';
+import DebugDetails from '@components/DebugDetails';
 import SideSheet from '@components/SideSheet';
 import { useAppCatalog } from '@hooks/useAppCatalog';
 import { useAppSort } from '@hooks/useAppSort';
 import { useAuth } from '@hooks/useAuth';
-import { getAppResumePath, readAppOpenTimes, sortApps } from '@lib/app';
+import { afterBackLayersClose } from '@hooks/useBackHistory';
+import {
+  APPS_UNREAD_NOTE,
+  fitAppListShape,
+  getAppResumePath,
+  readAppListShape,
+  readAppOpenTimes,
+  sortApps,
+} from '@lib/app';
 import type { AppMetadata } from '@lib/types/appCatalog';
+import { AppListReveal, AppRowsLoading } from '@ui/AppListLoading';
 import IconTile from '@ui/IconTile';
 import ThemePicker from '@ui/ThemePicker';
 
@@ -31,7 +41,7 @@ interface AppRowsProps {
   apps: AppMetadata[];
   currentAppId: string | null;
   here: string;
-  goTo: (path: string, isResume?: boolean) => void;
+  goTo: (path: string, close: () => void, isResume?: boolean) => void;
   close: () => void;
 }
 
@@ -62,13 +72,13 @@ function AppRows({ apps, currentAppId, here, goTo, close }: AppRowsProps) {
               size='stripped'
               aria-current={isCurrent ? 'page' : undefined}
               className={rowClassName(isCurrent)}
-              onClick={() => {
+              onClick={() =>
                 goTo(
                   isCurrent ? app.path : resumePath,
+                  close,
                   !isCurrent && resumePath !== app.path,
-                );
-                close();
-              }}
+                )
+              }
             >
               <AppLogo appId={app.id} className='size-10 rounded-xl' />
               <span className='flex min-w-0 flex-1 flex-col'>
@@ -92,19 +102,31 @@ function AppRows({ apps, currentAppId, here, goTo, close }: AppRowsProps) {
 function AppNavPanel({ isOpen, onOpenChange }: AppNavPanelProps) {
   const { pathname, search } = useLocation();
   const navigate = useNavigate();
-  const { apps } = useAppCatalog();
+  const { apps, loading, unreadReason } = useAppCatalog();
+  const { user, loading: isAuthLoading } = useAuth();
+  const [lastShape] = useState(readAppListShape);
+  const shape = fitAppListShape(
+    lastShape,
+    isAuthLoading ? null : user !== null,
+  );
 
   const isHome = pathname === '/';
+  const expectedCount = shape.starred + shape.others;
+  const isListShown = loading ? expectedCount > 0 : apps.length > 0;
   const currentApp =
     apps.find(
       (app) => pathname === app.path || pathname.startsWith(`${app.path}/`),
     ) ?? null;
 
   const here = `${pathname}${search}`;
-  const goTo = (path: string, isResume = false) => {
-    if (path !== here) {
-      navigate(path, { state: isResume ? { resumed: true } : null });
+  const goTo = (path: string, close: () => void, isResume = false) => {
+    if (path === here) {
+      close();
+      return;
     }
+    afterBackLayersClose(() =>
+      navigate(path, { state: isResume ? { resumed: true } : null }),
+    );
   };
 
   return (
@@ -125,6 +147,7 @@ function AppNavPanel({ isOpen, onOpenChange }: AppNavPanelProps) {
       <SideSheet
         isOpen={isOpen}
         onClose={() => onOpenChange(false)}
+        onOpen={() => onOpenChange(true)}
         title='Apps'
         footer={<ThemePicker />}
       >
@@ -138,10 +161,7 @@ function AppNavPanel({ isOpen, onOpenChange }: AppNavPanelProps) {
                   size='stripped'
                   aria-current={isHome ? 'page' : undefined}
                   className={rowClassName(isHome)}
-                  onClick={() => {
-                    goTo('/');
-                    close();
-                  }}
+                  onClick={() => goTo('/', close)}
                 >
                   <IconTile>
                     <House className='size-5' />
@@ -153,18 +173,33 @@ function AppNavPanel({ isOpen, onOpenChange }: AppNavPanelProps) {
                 </Button>
               </li>
             </ul>
-            <div className='space-y-1'>
-              <h3 className='text-foreground px-2 text-base font-semibold'>
-                Your apps
-              </h3>
-              <AppRows
-                apps={apps}
-                currentAppId={currentApp?.id ?? null}
-                here={here}
-                goTo={goTo}
-                close={close}
-              />
-            </div>
+            {!loading && apps.length === 0 && unreadReason !== null && (
+              <div className='space-y-3 px-2'>
+                <p className='text-muted-foreground text-sm'>
+                  {APPS_UNREAD_NOTE}
+                </p>
+                <DebugDetails message={unreadReason} />
+              </div>
+            )}
+            {isListShown && (
+              <div className='space-y-1'>
+                <h3 className='text-foreground px-2 text-base font-semibold'>
+                  Your apps
+                </h3>
+                <AppListReveal
+                  isLoading={loading}
+                  loading={<AppRowsLoading count={expectedCount} />}
+                >
+                  <AppRows
+                    apps={apps}
+                    currentAppId={currentApp?.id ?? null}
+                    here={here}
+                    goTo={goTo}
+                    close={close}
+                  />
+                </AppListReveal>
+              </div>
+            )}
           </nav>
         )}
       </SideSheet>

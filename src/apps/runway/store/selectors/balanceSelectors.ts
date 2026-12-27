@@ -5,6 +5,7 @@ import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import { selectClosingBase } from '@apps/runway/store/selectors/historySelectors';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import { deriveBalances } from '@apps/runway/engine/balances';
+import { getStartedOut } from '@apps/runway/engine/cash';
 import {
   getBankBacking,
   readCashPosition,
@@ -13,7 +14,10 @@ import {
   toLedgerBalanceInputs,
 } from '@apps/runway/engine/figures';
 import { selectTwinnedEmailIds } from '@apps/runway/store/selectors/emailSelectors';
-import { selectBankHeldByCard } from '@apps/runway/store/selectors/cardBankSelectors';
+import {
+  selectBankHeldByCard,
+  selectBankOwedByCard,
+} from '@apps/runway/store/selectors/cardBankSelectors';
 
 /** What the ledger sums from, at the level the plan is at, before any match to the account balances; at Link a linked card takes its bank's figure. */
 export const selectLedgerBalanceInputs = createSelector(
@@ -39,6 +43,17 @@ export const selectLedgerBalances = createSelector(
   deriveBalances,
 );
 
+/** What started card payments still have to take out of an account, beyond what their cards hold back. */
+export const selectStartedOut = createSelector(
+  [
+    selectBankOwedByCard,
+    (state: RootState) => state.runway.cards,
+    (state: RootState) => state.runway.accounts,
+    (state: RootState) => state.runway.accountBalances,
+  ],
+  getStartedOut,
+);
+
 /** Where the cash in the accounts that count goes, at Link. Raw lists are read here: the account selectors live in a file that imports this one. */
 export const selectCashPosition = createSelector(
   [
@@ -50,6 +65,7 @@ export const selectCashPosition = createSelector(
     (state: RootState) => state.runway.purchases,
     selectTwinnedEmailIds,
     () => todayAsUtcDate(),
+    selectStartedOut,
   ],
   readCashPosition,
 );

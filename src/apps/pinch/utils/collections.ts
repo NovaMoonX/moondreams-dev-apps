@@ -1,5 +1,6 @@
 import { formatList } from '@/utils/formatUtils';
 import {
+  BULK_MEAL_SERVINGS,
   COLLECTION_BATCH_SIZE,
   COLLECTION_FILTER_ANY,
   COLLECTION_FILTER_NONE,
@@ -147,6 +148,7 @@ export interface SuggestionSource {
   prepMinutes: number | null;
   cookMinutes: number | null;
   freezerDays: number | null;
+  servings: number | null;
 }
 
 export interface CollectionSuggestion {
@@ -186,6 +188,8 @@ export const getSuggestedCollections = (
       knownTotal <= QUICK_MAX_MINUTES &&
       COLLECTION_SUGGESTION_LABELS.QUICK,
     source.freezerDays !== null &&
+      source.servings !== null &&
+      source.servings >= BULK_MEAL_SERVINGS &&
       COLLECTION_SUGGESTION_LABELS.FREEZER_FRIENDLY,
   ].filter((label) => label !== false);
 

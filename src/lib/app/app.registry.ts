@@ -1,3 +1,4 @@
+import { WAYBI_PATHS, WAYBI_SUBHEADLINE } from '../../../packages/shared/src/waybi/copy/copy';
 import type { AppId, AppPlatform } from '../types/appCatalog';
 
 export type AppRegistryEntry = {
@@ -10,6 +11,8 @@ export type AppRegistryEntry = {
   createdAt?: string; // YYYY-MM-DD
   /** Query params that say where you were in the app (a tab, an open trip); leaving and coming back restores them. Omit for none; never list a code or token. */
   resumeParams?: string[];
+  /** A phone app's product page on the site, at `path`, with its privacy policy and account deletion pages (`src/screens/<id>/`), which Home lists under From the app stores. Only an app without `'web'` sets it. */
+  productPage?: boolean;
   /** Set when the app takes files shared to the site from the phone's share sheet: the kinds it takes (MIME prefixes) and what it does with them, shown on the Shared with you screen. The app reads the share from `?shared=<id>`. */
   shareTarget?: { accepts: string[]; does: string };
   /** Set once the app has its own brand (docs/conventions/brand.md): see-through marks at `public/logos/by-app/<id>/mark.svg` and `mark-dark.svg`, shown beside the menu button, and the banner drawn on its paper or night ground (`banner`) with the name and tagline in `font`. */
@@ -169,6 +172,15 @@ export const APP_REGISTRY: AppRegistryEntry[] = [
     createdAt: '2026-11-09',
     resumeParams: ['view'],
   },
+  {
+    id: 'waybi',
+    name: 'Waybi',
+    path: WAYBI_PATHS.home,
+    description: WAYBI_SUBHEADLINE,
+    platforms: ['mobile'],
+    createdAt: '2026-12-18',
+    productPage: true,
+  },
 ];
 
 /** Where a registered app runs; `['web']` for an entry that names none. */
@@ -232,3 +244,6 @@ export function getUnconfiguredRegistryApps(
     return !effectiveName || !effectiveDescription || !effectivePath;
   });
 }
+
+/** The phone apps with a product page on the site, listed on Home under From the app stores. */
+export const STORE_APP_REGISTRY = APP_REGISTRY.filter((app) => app.productPage === true && !getAppPlatforms(app).includes('web'));

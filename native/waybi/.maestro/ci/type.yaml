@@ -1,0 +1,25 @@
+# Types TEXT into the field FIELD that the flow just tapped, and checks it landed. Since the emulator's renderer
+# switch (#1779) the app answers more slowly, and a few times the typing arrived before the field had focus, so
+# nothing was typed (the places PRs' keyboard flow, Dec 23). If the text isn't there after 5 seconds, the flow takes a
+# second-tap-type-NAME picture (listed on the PR under "Taps that needed a second try") and taps and types once more.
+# Use: - runFlow: {file: ci/type.yaml, env: {FIELD: screen-field, TEXT: Grandma's house, NAME: screen}}
+appId: dev.moondreams.waybi
+---
+- waitForAnimationToEnd:
+    timeout: 5000
+- inputText: ${TEXT}
+- extendedWaitUntil:
+    visible: ${TEXT}
+    timeout: 5000
+    optional: true
+- runFlow:
+    when:
+      notVisible: ${TEXT}
+    commands:
+      - takeScreenshot: second-tap-type-${NAME}
+      - tapOn:
+          id: ${FIELD}
+      - waitForAnimationToEnd:
+          timeout: 5000
+      - inputText: ${TEXT}
+- assertVisible: ${TEXT}

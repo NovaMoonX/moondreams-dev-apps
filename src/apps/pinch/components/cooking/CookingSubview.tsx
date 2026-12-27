@@ -20,6 +20,8 @@ import { join } from '@moondreamsdev/dreamer-ui/utils';
 import { ChevronLeft, ListChecks, Pause, Play, Timer } from 'lucide-react';
 
 import { useTurnLogRecording } from '@/hooks/useTurnLog';
+import { recordTurn } from '@/lib/speech/turnLog';
+import { useLeaveQuestion } from '@/hooks/useLeaveQuestion';
 import { useUnsavedWork } from '@/hooks/useUnsavedWork';
 import Subview from '@/components/Subview';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
@@ -1207,6 +1209,16 @@ function CookingSession({
     scrollToTop();
   };
 
+  const noteTap = (what: string) => recordTurn('action', what);
+
+  const goByHand = (how: string, direction: 1 | -1) => {
+    const next = index + direction;
+    if (!isFinished && next >= 0 && next <= lastIndex) {
+      noteTap(`${how}: step ${index + 1} → ${next + 1}`);
+    }
+    goBy(direction);
+  };
+
   useEffect(
     () => goingCount.set(timers.liveCount),
     [goingCount, timers.liveCount],
@@ -1305,6 +1317,8 @@ function CookingSession({
     return isConfirmed;
   };
 
+  useLeaveQuestion(() => timers.liveCount > 0 || !isRecorded);
+
   /** Once a cook is recorded (or this is the finish tap) leaving asks only about live timers; a cook not yet recorded always asks, since leaving drops its place. */
   const confirmLeave = async (isFinishing: boolean) => {
     if (timers.liveCount === 0) {
@@ -1382,6 +1396,7 @@ function CookingSession({
   };
 
   const leaveNow = (then?: PinchSubview) => {
+    recordTurn('action', 'left cooking');
     clearCookingSession(uid);
     if (then === undefined) closeIfStillOpen();
     else replaceSubviewIf(isStillOpen, then);
@@ -1621,6 +1636,13 @@ function CookingSession({
   };
 
   const handleNext = () => {
+    noteTap(
+      {
+        STEP: `tap Next: step ${index + 1} → ${index + 2}`,
+        RECIPE: 'tap Next: next recipe',
+        FINISH: 'tap Finish',
+      }[next.kind],
+    );
     if (next.kind === 'STEP') {
       goBy(1);
       return;
@@ -1666,6 +1688,7 @@ function CookingSession({
     if (Date.now() - finishedAt.current < DONE_GUARD_MS) return;
     if (!(await confirmDiscard())) return;
     if (!(await confirmLeave(true))) return;
+    noteTap('tap Done');
     const target = await askToUpdate(changeTargets);
     leaveNow(
       target === null
@@ -1741,6 +1764,19 @@ function CookingSession({
     [recipe.id],
   );
 
+  const noteTick = (recipeId: string, lineId: string, state: string) => {
+    const line = entries
+      .find((candidate) => candidate.recipe.id === recipeId)
+      ?.recipe.ingredients.find((found) => found.id === lineId);
+    noteTap(
+      `tap: ${line ? getLineName(line, ingredientsById) : lineId} ${state}`,
+    );
+  };
+  const noteServings = (recipeId: string, next: number) =>
+    noteTap(
+      `tap: servings ${plate[recipeId]?.servings ?? 'as planned'} → ${next}`,
+    );
+
   const startTimer = (
     target: Recipe,
     stepNumber: number,
@@ -1776,6 +1812,7 @@ function CookingSession({
   const draftSeconds = getDraftSeconds(timerDraft);
   const handleStartDraft = () => {
     if (draftSeconds === null || timers.isFull) return;
+    noteTap('tap Start timer');
     if (startKitchenTimer(timerDraft.name, draftSeconds) !== null) {
       setTimerDraft(EMPTY_KITCHEN_TIMER_DRAFT);
     }
@@ -1803,6 +1840,7 @@ function CookingSession({
       ),
     });
     setCurrentId(recipeId);
+    if (view !== 'steps') recordTurn('state', `view: ${view} → steps`);
     setView('steps');
     setIsFinished(false);
     scrollToTop();
@@ -1833,6 +1871,30 @@ function CookingSession({
 
   const handleTimerSwipe = (direction: 1 | -1) =>
     direction === 1 ? goNextFromTimer() : backToStep();
+
+  const tapPause = (id: string) => {
+    recordTurn('action', 'tap Pause');
+    timers.pause(id);
+  };
+  const tapResume = (id: string) => {
+    recordTurn('action', 'tap Resume');
+    timers.resume(id);
+  };
+  const tapExtend = (id: string, ms: number) => {
+    recordTurn('action', 'tap add time');
+    timers.extend(id, ms);
+  };
+  const tapEnd = (id: string) => {
+    recordTurn('action', 'tap Reset or Dismiss');
+    endTimer(id);
+  };
+  const swipeTimer = (direction: 1 | -1) => {
+    recordTurn(
+      'action',
+      `swipe ${direction === 1 ? 'on' : 'back'} from a timer`,
+    );
+    handleTimerSwipe(direction);
+  };
 
   const focusKey =
     focused === null ? null : `${focused.id}:${focused.status === 'done'}`;
@@ -1867,6 +1929,7 @@ function CookingSession({
   }, [focusKey]);
 
   const showView = (next: CookView) => {
+    if (next !== view) recordTurn('state', `view: ${view} → ${next}`);
     setView(next);
     scrollToTop();
     focusPrimary();
@@ -1900,9 +1963,10 @@ function CookingSession({
       if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return;
       const direction = event.key === 'ArrowRight' ? 1 : -1;
       if (focused === null) {
-        goBy(direction);
+        goByHand('arrow key', direction);
         return;
       }
+      noteTap(`arrow key ${event.key} on a timer`);
       handleTimerSwipe(direction);
     };
     window.addEventListener('keydown', handleKeyDown);
@@ -3162,10 +3226,14 @@ function CookingSession({
         text={shownAnswer.text}
         isSearching={shownAnswer.isSearching}
         onReadAloud={() => {
+          recordTurn('action', 'tap: Read aloud on the answer');
           pepper.cancel();
           void voice.speakInOrder(shownAnswer.text, { canAnswer: false });
         }}
-        onDismiss={() => setHeldAnswer(null)}
+        onDismiss={() => {
+          recordTurn('action', 'tap: dismissed the answer');
+          setHeldAnswer(null);
+        }}
       />
     );
   const voiceContext = {
@@ -3296,7 +3364,38 @@ function CookingSession({
   const isPepperOn = useIsGateOpen('pinch', 'pepper');
   // A question the app already answered says that answer itself when Pepper can't.
   const pepperFallback = useRef<string | null>(null);
-  useTurnLogRecording();
+  const [logSession] = useState(
+    () =>
+      `Cooking ${entries.map((candidate) => candidate.recipe.title).join(' + ')}`,
+  );
+  useTurnLogRecording(logSession);
+  const shownForLog = isGatherView
+    ? `getting the ingredients out for ${recipe.title}`
+    : isFinishShown
+      ? `finished ${recipe.title}`
+      : `${voiceStep.recipe.title}, step ${voiceStep.stepNumber} of ${voiceStep.recipe.steps.length}`;
+  useEffect(() => {
+    recordTurn('state', `screen: ${shownForLog}`);
+  }, [shownForLog]);
+  useEffect(() => {
+    const noteVisibility = () =>
+      recordTurn('browser', `page ${document.visibilityState}`);
+    const noteOnline = () => recordTurn('browser', 'back online');
+    const noteOffline = () => recordTurn('browser', 'went offline');
+    document.addEventListener('visibilitychange', noteVisibility);
+    window.addEventListener('online', noteOnline);
+    window.addEventListener('offline', noteOffline);
+    return () => {
+      document.removeEventListener('visibilitychange', noteVisibility);
+      window.removeEventListener('online', noteOnline);
+      window.removeEventListener('offline', noteOffline);
+    };
+  }, []);
+  useEffect(() => {
+    if (wakeLock.hasFailed) {
+      recordTurn('browser', 'the screen could not be kept awake');
+    }
+  }, [wakeLock.hasFailed]);
   const pepperAsked = useRef<{
     turnKey: number;
     place: string;
@@ -3746,7 +3845,10 @@ function CookingSession({
       index={index}
       ingredients={isWide ? [] : stepRows}
       added={added}
-      onToggleAdded={toggleAdded}
+      onToggleAdded={(id, isAdded) => {
+        noteTick(recipe.id, id, isAdded ? 'added' : 'not added');
+        toggleAdded(id, isAdded);
+      }}
       isAmountNoteShown={
         isScaled && stepMatch !== null && stepMatch.hasWrittenAmount
       }
@@ -3764,7 +3866,12 @@ function CookingSession({
       onApplyChange={isWide ? null : (id) => void startEdit(recipe.id, [id])}
       onReadEntries={voice.isSupported ? readEntries : null}
       shownView={shownView}
-      onShowView={showDockView}
+      onShowView={(next) => {
+        noteTap(
+          next === null ? 'tap: closed the panel' : `tap: opened ${next} panel`,
+        );
+        showDockView(next);
+      }}
       onDockGone={clearDockView}
       onAddEntry={
         capture.isAvailable(recipe.id) && !isRemoved ? openStepCapture : null
@@ -3772,10 +3879,11 @@ function CookingSession({
       dictation={dictationCard}
       answer={getAnswerCard()}
       dishes={isDishStripInStep ? dishStrip : null}
-      onStartTimer={(stepNumber, seconds, label) =>
-        startTimer(recipe, stepNumber, seconds, label)
-      }
-      onSwipe={goBy}
+      onStartTimer={(stepNumber, seconds, label) => {
+        noteTap('tap start a timer');
+        startTimer(recipe, stepNumber, seconds, label);
+      }}
+      onSwipe={(direction) => goByHand('swipe', direction)}
     />
   ) : (
     <div className='flex flex-1 flex-col items-center gap-3 py-2'>
@@ -3891,19 +3999,20 @@ function CookingSession({
         backLabel={timerSecondary === 'BACK' ? secondaryLabels.text : null}
         onBack={backToStep}
         isFull={timers.isFull}
-        onPause={timers.pause}
-        onResume={timers.resume}
-        onExtend={(id, ms) => void timers.extend(id, ms)}
-        onReset={endTimer}
+        onPause={tapPause}
+        onResume={tapResume}
+        onExtend={tapExtend}
+        onReset={tapEnd}
         onFocus={timers.focus}
         onShowAll={handleShowTimers}
         onMeanwhile={handleMeanwhile}
         onStart={(seconds, label) => {
           if (focusedRecipe !== null) {
+            noteTap('tap start a timer');
             startTimer(focusedRecipe, focused.stepNumber, seconds, label);
           }
         }}
-        onSwipe={handleTimerSwipe}
+        onSwipe={swipeTimer}
       />
     );
   };
@@ -3916,6 +4025,7 @@ function CookingSession({
   const isGuarded = () => Date.now() < guardedUntil.current;
   const handleFocusedAction = () => {
     if (focused === null || isGuarded()) return;
+    noteTap(`tap ${focusedVerb}`);
     if (focused.status === 'running') timers.pause(focused.id);
     else if (focused.status === 'paused') timers.resume(focused.id);
     else endTimer(focused.id);
@@ -3961,9 +4071,18 @@ function CookingSession({
       servings={servings}
       plannedServings={plannedServings}
       gotOut={gotOut}
-      onServingsChange={setServings}
-      onToggle={toggleGotOut}
-      onReset={resetGotOut}
+      onServingsChange={(next) => {
+        noteServings(recipe.id, next);
+        setServings(next);
+      }}
+      onToggle={(id, isOut) => {
+        noteTick(recipe.id, id, isOut ? 'got out' : 'not got out');
+        toggleGotOut(id, isOut);
+      }}
+      onReset={() => {
+        noteTap('tap: unticked the ingredients');
+        resetGotOut();
+      }}
     />
   );
 
@@ -4007,6 +4126,7 @@ function CookingSession({
           } else if (isGatherView) {
             void leave();
           } else if (isStepsView && shownView !== null) {
+            noteTap('tap back: closed the panel');
             showDockView(null);
           } else if (isStepsView) {
             void leave();
@@ -4047,10 +4167,10 @@ function CookingSession({
               onBack={() => showView('steps')}
               onTick={timers.settle}
               onFocus={timers.focus}
-              onPause={timers.pause}
-              onResume={timers.resume}
-              onExtend={(id, ms) => void timers.extend(id, ms)}
-              onEnd={endTimer}
+              onPause={tapPause}
+              onResume={tapResume}
+              onExtend={tapExtend}
+              onEnd={tapEnd}
             />
           ) : isFinishShown ? (
             <div className='mx-auto flex w-full max-w-md flex-1 flex-col justify-center gap-4 py-6 [@media(max-height:600px)]:gap-3 [@media(max-height:600px)]:py-2'>
@@ -4075,7 +4195,10 @@ function CookingSession({
                     isRecorded: record.recordedCookId !== null,
                   }))}
                   caption={isPlate ? 'Servings made' : null}
-                  onServingsChange={changeServings}
+                  onServingsChange={(recipeId, next) => {
+                    noteServings(recipeId, next);
+                    changeServings(recipeId, next);
+                  }}
                   undoState={
                     !hasFollowUps &&
                     (records.some((record) => record.isCooked) ||
@@ -4173,7 +4296,10 @@ function CookingSession({
                   type='button'
                   variant='secondary'
                   className='border-border h-10 gap-1 self-center border'
-                  onClick={() => setIsFinished(false)}
+                  onClick={() => {
+                    noteTap('tap Back to the last step');
+                    setIsFinished(false);
+                  }}
                 >
                   <ChevronLeft className='h-4 w-4' />
                   Back to the last step
@@ -4183,11 +4309,18 @@ function CookingSession({
           ) : isGatherView ? (
             <CookGatherView
               dishes={getGatherDishes()}
-              onServingsChange={(recipeId, next) =>
-                updateRecipe(recipeId, { servings: next })
-              }
-              onToggle={toggleGotOutFor}
-              onReset={resetGotOutFor}
+              onServingsChange={(recipeId, next) => {
+                noteServings(recipeId, next);
+                updateRecipe(recipeId, { servings: next });
+              }}
+              onToggle={(recipeId, id, isOut) => {
+                noteTick(recipeId, id, isOut ? 'got out' : 'not got out');
+                toggleGotOutFor(recipeId, id, isOut);
+              }}
+              onReset={(recipeId) => {
+                noteTap('tap: unticked the ingredients');
+                resetGotOutFor(recipeId);
+              }}
               storedLayout={storedGatherLayout}
               onLayoutChange={setGatherLayout}
             />
@@ -4383,7 +4516,12 @@ function CookingSession({
                       )}
                       loading={capture.isSaving}
                       disabled={capture.isSaving || !capture.canSave}
-                      onClick={() => void capture.save()}
+                      onClick={() => {
+                        noteTap(
+                          `tap Save ${capture.draft?.kind}: ${capture.draft?.text}`,
+                        );
+                        void capture.save();
+                      }}
                     >
                       Save
                     </Button>
@@ -4426,7 +4564,10 @@ function CookingSession({
                       'h-14 min-w-0 flex-1 text-lg',
                       '[@media(max-height:500px)]:h-11',
                     )}
-                    onClick={() => showView('steps')}
+                    onClick={() => {
+                      noteTap('tap Start cooking');
+                      showView('steps');
+                    }}
                   >
                     Start cooking
                   </Button>
@@ -4441,7 +4582,7 @@ function CookingSession({
                       )}
                       aria-label='Back to the previous step'
                       disabled={index <= 0}
-                      onClick={() => goBy(-1)}
+                      onClick={() => goByHand('tap Back', -1)}
                     >
                       Back
                     </Button>

@@ -395,6 +395,7 @@ assert.deepEqual(Object.keys(hostile).sort(), [
   'description',
   'guided',
   'ingredients',
+  'isCareEstimate',
   'isServingsEstimate',
   'photoSearch',
   'prepMinutes',

@@ -8,7 +8,7 @@ public final class WaybiTrackingModule: Module {
 
     AsyncFunction("start") { TrackingController.shared.start() }
 
-    AsyncFunction("stop") { TrackingController.shared.stop() }
+    AsyncFunction("stop") { (reason: String?) in TrackingController.shared.stop(reason: reason) }
 
     Function("getStatus") { () -> [String: Any] in TrackingController.shared.status() }
 
@@ -16,9 +16,19 @@ public final class WaybiTrackingModule: Module {
       TrackingController.shared.recentPoints(limit: max(1, min(limit, 500)))
     }
 
+    // Waybi came to the front (src/tracking/useResumeOnOpen.ts): a launch alone doesn't cover coming back from the background.
+    AsyncFunction("resume") {
+      TrackingController.shared.resumeIfTracking(opened: true)
+    }
+
     AsyncFunction("setDemand") { (untilMs: Double) in
       guard untilMs.isFinite else { return }
       TrackingController.shared.send(["type": "demand", "untilMs": Int64(untilMs)])
+    }
+
+    AsyncFunction("setLive") { (mode: String, untilMs: Double, pausedReason: String?) in
+      guard ["OFF", "ON", "SLOWED"].contains(mode), untilMs.isFinite else { return }
+      TrackingController.shared.setLive(mode: mode, untilMs: Int64(untilMs), pausedReason: pausedReason)
     }
 
     AsyncFunction("clearData") { TrackingController.shared.clearData() }
@@ -45,9 +55,21 @@ public final class WaybiTrackingModule: Module {
     Function("getVisits") { (limit: Int) -> [String] in
       GeofenceController.shared.visits(limit: max(1, min(limit, 200)))
     }
+    // iOS uploads nothing until Waybi opens, so the app sends the waiting picks itself; only the hold is kept here.
+    Function("holdUploads") { (held: Bool, _: String?, _: String?) in TrackingController.shared.holdUploads(held) }
 
     AsyncFunction("requestPermission") { (promise: Promise) in
       TrackingController.shared.requestPermission { promise.resolve($0) }
+    }
+
+    AsyncFunction("getPermissions") { () -> [String: Any] in Permissions.current() }.runOnQueue(.main)
+
+    AsyncFunction("getNotificationPermission") { (promise: Promise) in
+      Permissions.notifications { promise.resolve($0) }
+    }
+
+    AsyncFunction("requestNotificationPermission") { (promise: Promise) in
+      Permissions.requestNotifications { promise.resolve($0) }
     }
   }
 }

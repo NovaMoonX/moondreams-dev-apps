@@ -1,0 +1,8 @@
+# The made-up data every screens flow starts with: each lane's seed file here, in number order. Add yours as
+# NN-what.js (20-places.js); it can read output.me, output.now and output.ids from 10-people-circles-spots.js, and
+# lists itself below.
+appId: dev.moondreams.waybi
+---
+- runScript: 10-people-circles-spots.js
+- runScript: 20-places.js
+- runScript: 30-live.js

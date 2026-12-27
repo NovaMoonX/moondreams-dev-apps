@@ -23,14 +23,14 @@ import kotlinx.serialization.json.put
  *
  * Event: `{"type": "sample", "nowMs": 1, "atMs": 1, "lat": 0.0, "lon": 0.0, "accuracyM": 10.0,
  * "speedMps": 1.2, "source": "GPS"}`; other types `start`, `stop`, `tick`, `activity` (`activity`,
- * `confidence`), `demand` (`untilMs`), `connectivity` (`online`), `synced` (`count`, optional).
+ * `confidence`), `demand` (`untilMs`), `connectivity` (`online`), `synced` (`count`, optional), `live` (`mode`: OFF, ON, SLOWED; `untilMs`, renewed by the app while it holds).
  *
  * Reply: `{"state": "<saved state>", "mode": "MOVING", "profile": "BALANCED", "intervalMs": 10000,
- * "freshness": "FRESH", "demandUntilMs": null, "wakeAtMs": 1, "lastPoint": {...} | null,
+ * "freshness": "FRESH", "demandUntilMs": null, "wakeAtMs": 1, "liveMode": "OFF", "lastPoint": {...} | null,
  * "commands": [{"type": "profile", "profile": "BALANCED", "intervalMs": 10000}, {"type": "persist",
  * "reason": "MOVING", "point": {...}}, {"type": "sync", "urgency": "SOON"}, {"type": "freshness",
  * "status": "FRESH"}, {"type": "wake", "atMs": 1 | null}, {"type": "demand", "untilMs": 1 | null},
- * {"type": "discard", "reason": "TOO_OLD"}]}`.
+ * {"type": "discard", "reason": "TOO_OLD"}, {"type": "live", "moving": true, "point": {...}}]}`.
  */
 class JsonEngine {
     private val engine = TrackingEngine()
@@ -45,6 +45,10 @@ class JsonEngine {
     @Throws(Throwable::class)
     fun restore(savedState: String?, nowMs: Long): String = reply(engine.restore(StateCodec.decode(savedState), nowMs)).toString()
 
+    /** [restore] when the person opened the app: a fresh spot after a gap is asked for whatever came before. */
+    @Throws(Throwable::class)
+    fun restoreOpened(savedState: String?, nowMs: Long): String = reply(engine.restore(StateCodec.decode(savedState), nowMs, opened = true)).toString()
+
     /** Where tracking stands, without an event: what the app's status call reads. */
     @Throws(Throwable::class)
     fun status(savedState: String?): String = reply(Result(StateCodec.decode(savedState), emptyList())).toString()
@@ -55,6 +59,7 @@ class JsonEngine {
             "start" -> Event.Start(now)
             "stop" -> Event.Stop(now)
             "tick" -> Event.Tick(now)
+            "resume" -> Event.Resume(now, (o["opened"] as? JsonPrimitive)?.content == "true")
             "sample" -> Event.Sample(
                 now,
                 Point(
@@ -70,6 +75,7 @@ class JsonEngine {
             "demand" -> Event.Demand(now, o.getValue("untilMs").jsonPrimitive.long)
             "connectivity" -> Event.Connectivity(now, o.getValue("online").jsonPrimitive.content == "true")
             "synced" -> Event.Synced(now, (o["count"] as? JsonPrimitive)?.intOrNull)
+            "live" -> Event.Live(now, LiveMode.valueOf(o.getValue("mode").jsonPrimitive.content), o.getValue("untilMs").jsonPrimitive.long)
             else -> error("unknown event type $type")
         }
     }
@@ -94,6 +100,7 @@ class JsonEngine {
             is Command.ScheduleWake -> { put("type", "wake"); put("atMs", nullable(c.atMs)) }
             is Command.ApplyDemandWindow -> { put("type", "demand"); put("untilMs", nullable(c.expiresAtMs)) }
             is Command.DiscardSample -> { put("type", "discard"); put("reason", c.reason.name) }
+            is Command.SendLive -> { put("type", "live"); put("moving", c.moving); put("point", point(c.point)) }
         }
     }
 
@@ -106,6 +113,7 @@ class JsonEngine {
         put("freshness", s.freshness.name)
         put("demandUntilMs", nullable(s.demandUntilMs))
         put("wakeAtMs", nullable(s.wakeAtMs))
+        put("liveMode", s.liveMode.name)
         put("lastPoint", s.lastAccepted?.let { point(it) } ?: JsonNull)
         put("commands", buildJsonArray { r.commands.forEach { add(command(it)) } })
     }

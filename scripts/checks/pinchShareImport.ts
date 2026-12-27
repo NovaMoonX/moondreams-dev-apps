@@ -251,6 +251,7 @@ const ids = (plan: ShareImportPlan) => ({
       care: {
         fridgeDays: 3,
         freezerDays: 9999,
+        doesNotFreeze: false,
         reheat: ' low and slow ',
         tip: null,
       },
@@ -321,9 +322,32 @@ const ids = (plan: ShareImportPlan) => ({
   );
   assert.deepEqual(
     recipe.care,
-    { fridgeDays: 3, freezerDays: null, reheat: 'low and slow', tip: null },
-    'care is cleaned like a form save',
+    {
+      fridgeDays: 3,
+      freezerDays: null,
+      doesNotFreeze: false,
+      reheat: 'low and slow',
+      tip: null,
+    },
+    'care is cleaned like a form save, and an older snapshot reads as freezing',
   );
+  const [noFreeze] = getPlan(
+    planRecipeImport(
+      recipeOf('Salad', [line('lettuce')], {
+        care: {
+          fridgeDays: 1,
+          freezerDays: null,
+          doesNotFreeze: true,
+          reheat: null,
+          tip: null,
+        },
+      }),
+      [],
+      NOW,
+      makeCounter(),
+    ),
+  ).recipes;
+  assert.equal(noFreeze.recipe.care?.doesNotFreeze, true);
   assert.deepEqual(
     recipe.links.map((link) => [link.kind, link.label, link.url]),
     [

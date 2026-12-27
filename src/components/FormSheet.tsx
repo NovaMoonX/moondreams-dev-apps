@@ -97,7 +97,15 @@ function FormSheet({
     if (viewKey === undefined || shownKey.current === viewKey) return;
     shownKey.current = viewKey;
     const scroller = findScroller(bodyNode.current);
-    if (scroller) scroller.scrollTop = scrollTops.current.get(viewKey) ?? 0;
+    if (!scroller) return;
+    // The browser would shift the place just restored while the view above it settles.
+    scroller.style.overflowAnchor = 'none';
+    scroller.scrollTop = scrollTops.current.get(viewKey) ?? 0;
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        scroller.style.overflowAnchor = '';
+      }),
+    );
   });
 
   const heading = actions ? (

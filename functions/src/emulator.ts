@@ -14,6 +14,7 @@ export const FIXTURE_SERVICES = [
   'amc',
   'plaid',
   'youtube',
+  'geoapify',
 ] as const;
 
 export type FixtureService = (typeof FIXTURE_SERVICES)[number];

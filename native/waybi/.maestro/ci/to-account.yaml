@@ -1,0 +1,39 @@
+# Opens Your account from wherever sign-in ends: Home's Your account button, or, once the map tabs are in (#1653),
+# the Sharing tab's button.
+appId: dev.moondreams.waybi
+---
+# Someone in no circle lands on start-or-join (#1656); Maybe later moves on to the tabs.
+- runFlow:
+    when:
+      visible: Start a circle or join one
+    commands:
+      - tapOn: Maybe later
+# Right after Maybe later's back, a tab tap can be lost and the screen stays on the map (Dec 24, #1845 and #1833; the
+# cause is being looked into on #1849). Wait, check Sharing opened, and tap once more if it didn't.
+- waitForAnimationToEnd:
+    timeout: 5000
+- runFlow:
+    when:
+      visible:
+        id: tab-sharing
+    commands:
+      - tapOn:
+          id: tab-sharing
+      - extendedWaitUntil:
+          visible: Your account
+          timeout: 8000
+          optional: true
+      - runFlow:
+          when:
+            notVisible: Your account
+          commands:
+            - takeScreenshot: second-tap-to-account-sharing
+            - tapOn:
+                id: tab-sharing
+- extendedWaitUntil:
+    visible: Your account
+    timeout: 20000
+- tapOn: Your account
+- extendedWaitUntil:
+    visible: Sign out
+    timeout: 10000

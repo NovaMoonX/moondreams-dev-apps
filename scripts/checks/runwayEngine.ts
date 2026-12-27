@@ -9163,12 +9163,12 @@ const version = (
   );
   assert.equal(
     describeCoverage(look(day, [rentShort]), rentShort.on - 86_400_000).text,
-    'Your plan comes up short tomorrow',
+    'Short tomorrow',
     'the headline counts the first problem from today',
   );
   assert.equal(
     describeCoverage(look(day), day).text,
-    'Your plan covers every bill for the next 12 months',
+    'Every bill is covered for 12 months',
     'a clear plan reads as a span from today',
   );
 }

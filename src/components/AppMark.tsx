@@ -2,6 +2,7 @@ import { join } from '@moondreamsdev/dreamer-ui/utils';
 
 import AppLogo from '@components/AppLogo';
 import { APP_REGISTRY_ID_MAP } from '@lib/app';
+import { pictureAddress } from '@lib/app/pictureAddress';
 
 interface AppMarkProps {
   appId: string;
@@ -20,12 +21,12 @@ function AppMark({ appId, className = 'size-7' }: AppMarkProps) {
   return (
     <span className={join('relative block shrink-0', className)}>
       <img
-        src={`/logos/by-app/${app.id}/mark.svg`}
+        src={pictureAddress(`/logos/by-app/${app.id}/mark.svg`)}
         alt=''
         className='size-full dark:hidden'
       />
       <img
-        src={`/logos/by-app/${app.id}/mark-dark.svg`}
+        src={pictureAddress(`/logos/by-app/${app.id}/mark-dark.svg`)}
         alt=''
         className='hidden size-full dark:block'
       />

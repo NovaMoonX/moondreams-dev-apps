@@ -534,9 +534,6 @@ function ConvertItemView({
       <SettingsRow
         icon={<Ruler className='size-5' />}
         title={mask(CONVERT_WORDS.stopAt(formatCents(goalTargetCents)))}
-        description={mask(
-          CONVERT_WORDS.stopAtSub(formatCents(goalTargetCents)),
-        )}
         control={
           <AppToggle
             aria-label={mask(

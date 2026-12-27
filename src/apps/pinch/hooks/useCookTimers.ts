@@ -3,8 +3,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 
 import { useOnTabReturn } from '@/hooks/useOnTabReturn';
+import { recordTurn, type TurnLogData } from '@/lib/speech/turnLog';
 import { generateUuid } from '@/utils';
 import { hasDialogOnTop } from '@/utils/dialogUtils';
+import { formatClock } from '@/utils/durationUtils';
 import { MAX_COOK_TIMERS } from '@apps/pinch/constants';
 import { useTimerPush } from '@apps/pinch/hooks/useTimerPush';
 import {
@@ -83,6 +85,17 @@ export const getRemainingMs = (timer: CookTimer, now: number) => {
   if (timer.status === 'paused') return timer.remainingMs;
   return 0;
 };
+
+const logTimer = (what: string, timer: CookTimer, data?: TurnLogData) =>
+  recordTurn(
+    'action',
+    `timer ${what}: ${getTimerCaption(timer)} · ${timer.label}`,
+    {
+      left: formatClock(getRemainingMs(timer, Date.now())),
+      length: formatClock(timer.durationMs),
+      ...data,
+    },
+  );
 
 const playBeeps = (context: AudioContext) =>
   BEEP_OFFSETS_SECONDS.forEach((offset) => {
@@ -219,6 +232,9 @@ export function useCookTimers(
       }),
     );
     setFocus(getFocusAfterFinish);
+    finished.forEach((timer) =>
+      logTimer('rang, time’s up', { ...timer, status: 'done', endedAt: now }),
+    );
     alertDone(finished);
   }, [commit, alertDone]);
 
@@ -282,6 +298,12 @@ export function useCookTimers(
           });
         }
       });
+      due.forEach((id) => {
+        const timer = timersRef.current.find((found) => found.id === id);
+        if (timer) {
+          logTimer('rang again', timer, { isSounded: !hasDialogOnTop() });
+        }
+      });
       if (due.length > 0 && !hasDialogOnTop()) {
         playAlert();
       }
@@ -305,20 +327,17 @@ export function useCookTimers(
     prepareSound();
     const now = Date.now();
     const id = generateUuid();
-    commit(
-      dropOldFinished([
-        ...timersRef.current,
-        {
-          ...base,
-          id,
-          label,
-          durationMs: seconds * 1000,
-          status: 'running',
-          startedAt: now,
-          endsAt: now + seconds * 1000,
-        },
-      ]),
-    );
+    const started: CookTimer = {
+      ...base,
+      id,
+      label,
+      durationMs: seconds * 1000,
+      status: 'running',
+      startedAt: now,
+      endsAt: now + seconds * 1000,
+    };
+    commit(dropOldFinished([...timersRef.current, started]));
+    logTimer('started', started);
     setFinishedSlots((current) =>
       current.filter((key) => key !== getTimerSlotKey({ ...base, label })),
     );
@@ -360,8 +379,16 @@ export function useCookTimers(
         current.filter((key) => key !== getTimerSlotKey(target)),
       );
       setFocus({ isShown: true, pickedId: id });
+      logTimer('started again', {
+        ...baseOf(target),
+        durationMs: ms,
+        status: 'running',
+        startedAt: now,
+        endsAt: now + ms,
+      });
       return true;
     }
+    logTimer('extended', target, { by: formatClock(ms) });
     commit(
       timersRef.current.map((timer): CookTimer => {
         if (timer.id !== id) return timer;
@@ -383,15 +410,20 @@ export function useCookTimers(
     return true;
   };
 
-  const rename = (id: string, name: string) =>
+  const rename = (id: string, name: string) => {
+    const target = timersRef.current.find((timer) => timer.id === id);
+    if (target) logTimer('renamed', target, { to: name });
     commit(
       timersRef.current.map((timer) =>
         timer.id === id ? { ...timer, stepName: name } : timer,
       ),
     );
+  };
 
   const pause = (id: string) => {
     const now = Date.now();
+    const target = timersRef.current.find((timer) => timer.id === id);
+    if (target?.status === 'running') logTimer('paused', target);
     commit(
       timersRef.current.map((timer): CookTimer =>
         timer.id === id && timer.status === 'running'
@@ -407,6 +439,8 @@ export function useCookTimers(
 
   const resume = (id: string) => {
     const now = Date.now();
+    const target = timersRef.current.find((timer) => timer.id === id);
+    if (target?.status === 'paused') logTimer('resumed', target);
     commit(
       timersRef.current.map((timer): CookTimer =>
         timer.id === id && timer.status === 'paused'
@@ -427,6 +461,16 @@ export function useCookTimers(
     const ended = before.find((timer) => timer.id === id);
     const next = before.filter((timer) => timer.id !== id);
     ringsRef.current.delete(id);
+    if (ended) {
+      logTimer(
+        {
+          done: 'dismissed',
+          paused: 'reset',
+          running: 'stopped',
+        }[ended.status],
+        ended,
+      );
+    }
     commit(next);
     if (ended?.status === 'done') {
       const key = getTimerSlotKey(ended);
@@ -441,14 +485,16 @@ export function useCookTimers(
   };
 
   const focusTimer = (id: string) => {
-    if (timersRef.current.some((timer) => timer.id === id)) {
-      setFocus({ isShown: true, pickedId: id });
-    }
+    const timer = timersRef.current.find((each) => each.id === id);
+    if (timer === undefined) return;
+    logTimer('shown', timer);
+    setFocus({ isShown: true, pickedId: id });
   };
 
   const unfocus = () => setFocus(UNFOCUSED);
 
   const clear = () => {
+    timersRef.current.forEach((timer) => logTimer('cleared', timer));
     ringsRef.current.clear();
     commit([]);
     setFinishedSlots([]);

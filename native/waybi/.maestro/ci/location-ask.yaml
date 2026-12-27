@@ -1,0 +1,60 @@
+# The location and notifications asks (#1600) on Android, from a signed-in Home with nothing granted yet (open.yaml
+# clears the app's state): Don't allow, then While using the app, then Allow all the time on Android's settings page,
+# then the notifications ask. Each answer lands on the screen that says what is still missing, and the last one goes
+# on by itself. Ends back on Home.
+appId: dev.moondreams.waybi
+---
+- openLink: waybi://location-ask?next=%2Fnotify-ask
+- extendedWaitUntil:
+    visible: Waybi keeps an eye out
+    timeout: 10000
+- takeScreenshot: 10-location-ask
+
+# No: the screen for when location is off.
+- tapOn: Continue
+- extendedWaitUntil:
+    visible: Don.t allow
+    timeout: 10000
+- tapOn: Don.t allow
+- extendedWaitUntil:
+    visible: Waybi can.t see where you are
+    timeout: 10000
+- assertVisible: Until then, Waybi shares nothing with your circles.
+- takeScreenshot: 11-location-off
+
+# Only while using: the second step, location all the time. The activity question comes with the first yes.
+- tapOn: Turn on location
+- extendedWaitUntil:
+    visible: While using the app
+    timeout: 10000
+- tapOn: While using the app
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      visible: .*physical activity.*
+    commands:
+      - tapOn: Allow
+- extendedWaitUntil:
+    visible: One more step
+    timeout: 10000
+- takeScreenshot: 12-only-while-using
+
+# Yes, all the time: Android's settings page, and back. Waybi goes on to the notifications ask by itself.
+- tapOn: Open settings
+- extendedWaitUntil:
+    visible: Allow all the time
+    timeout: 10000
+- tapOn: Allow all the time
+- back
+- extendedWaitUntil:
+    visible: Know when they get home
+    timeout: 15000
+- takeScreenshot: 13-notify-ask
+- tapOn: Continue
+- extendedWaitUntil:
+    visible: Allow
+    timeout: 10000
+- tapOn: Allow
+- extendedWaitUntil:
+    visible: Your account
+    timeout: 10000
