@@ -65,7 +65,7 @@ function ProtectedRoute({ appId, requireAdmin = false, allowSignedOut = false, c
                 'text-foreground/70 w-full max-w-md space-y-4 text-center text-sm',
               )}
             >
-              <p>
+              <p className='text-balance'>
                 Couldn’t load this app. It opens here on its own once the
                 connection is back.
               </p>
