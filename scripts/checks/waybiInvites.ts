@@ -12,6 +12,7 @@ import {
   type InviteStore,
   type RefusalReason,
 } from '../../functions/src/apps/waybi/invites.ts';
+import { removeFromCircle } from '../../functions/src/apps/waybi/removeMember.ts';
 
 // Waybi's circle invites: issuing a code, looking it up and joining with it, against an in-memory database.
 
@@ -481,6 +482,57 @@ await check(
     await refused('gone', () => issuing);
     assert.equal(db.get('waybi/invites/K7Q4MD'), null);
     assert.equal(db.get(`waybi/circleInvites/${CID}`), null);
+  },
+);
+
+await check(
+  'someone taken out of the circle while their code is made gets no code',
+  async () => {
+    const db = seeded();
+    const ctx = { store: db.store, uid: 'mom', now: NOW, name: null };
+    const issuing = issueInvite(ctx, CID, () => {
+      db.set(`waybi/circles/${CID}/members/mom`, null);
+      return 'K7Q4MD';
+    });
+    await refused('not-a-member', () => issuing);
+    assert.equal(db.get('waybi/invites/K7Q4MD'), null);
+    assert.equal(db.get(`waybi/circleInvites/${CID}`), null);
+  },
+);
+
+await check(
+  'whenever a removal lands beside their ask for a code, no code of theirs works after it',
+  async () => {
+    const outcomes = new Set<string>();
+    for (let wait = 0; wait <= 24; wait += 1) {
+      const db = seeded();
+      db.set(`waybi/circles/${CID}/meta/createdBy`, 'maker');
+      db.set(`waybi/circles/${CID}/members/maker`, member());
+      const removing = (async () => {
+        for (let i = 0; i < wait; i += 1)
+          await new Promise<void>((resolve) => setImmediate(resolve));
+        return removeFromCircle(db.store, {
+          caller: 'maker',
+          cid: CID,
+          uid: 'mom',
+        });
+      })();
+      const asked = await issueInvite(
+        { store: db.store, uid: 'mom', now: NOW, name: null },
+        CID,
+        codes('K7Q4MD'),
+      ).then(
+        () => 'given',
+        (error: unknown) => (error as InviteRefusal).reason,
+      );
+      assert.deepEqual(await removing, { ok: true });
+      outcomes.add(asked);
+      const when = `after ${wait} turns (${asked})`;
+      assert.equal(db.get('waybi/invites/K7Q4MD'), null, when);
+      assert.equal(db.get(`waybi/circleInvites/${CID}`), null, when);
+    }
+    // Both orders were met: a code given and then ended by the removal, and an ask turned away.
+    assert.deepEqual([...outcomes].sort(), ['given', 'not-a-member']);
   },
 );
 
