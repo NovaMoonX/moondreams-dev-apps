@@ -401,6 +401,7 @@ if [ ${#screens[@]} -gt 0 ]; then
         echo "\`$name\` failed on $dev." >> "$OUT/screens/$FAILS_NAME"
         adb exec-out screencap -p > "$OUT/screens/${name}--stopped--$dev.png"
         echo "::group::On screen when $name stopped ($dev)"; on_screen; echo "::endgroup::"
+        crash_log "$name on $dev"
       fi
       # The tab bar flow ends on Sharing with the bar showing: check its labels against where Android draws its own bar.
       if [ "$name" = tab-bar ] && [ "$rc" -eq 0 ] && ! tab_labels_clear "$dev"; then
