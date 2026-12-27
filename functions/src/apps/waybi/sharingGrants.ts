@@ -31,7 +31,45 @@ export type AccessGrant = {
   goLive?: Grant;
   spot?: Grant;
   places?: Grant;
+  /**
+   * The owner's day history (`waybi/historyShared/{owner}`): any level but Nothing, from a circle the owner hasn't
+   * turned day history off for, and never when they turned it off for this viewer. Apart from `places` because the
+   * switches can rule out the circle `places` points at while another circle still grants the day.
+   */
+  history?: Grant;
 };
+
+/**
+ * `waybi/historyOff/{owner}` as it bears on one viewer: whether the owner turned day history off for them, and the
+ * circles the owner turned it off for. The rules re-check both at read time; the sync reads them to point the
+ * `history` part at a circle that still grants the day.
+ */
+export type HistoryOff = { viewer: boolean; circles: ReadonlySet<string> };
+
+export const NO_HISTORY_OFF: HistoryOff = {
+  viewer: false,
+  circles: new Set(),
+};
+
+/** The owner's stored switches, read for one viewer; anything that isn't `true` is no switch. */
+export function readHistoryOff(value: unknown, viewer: string): HistoryOff {
+  const part = (key: string): Record<string, unknown> => {
+    const node =
+      typeof value === 'object' && value !== null
+        ? (value as Record<string, unknown>)[key]
+        : null;
+    return typeof node === 'object' && node !== null
+      ? (node as Record<string, unknown>)
+      : {};
+  };
+  const circles = part('circles');
+  return {
+    viewer: part('people')[viewer] === true,
+    circles: new Set(
+      Object.keys(circles).filter((cid) => circles[cid] === true),
+    ),
+  };
+}
 
 /** A circle both people are in, with the owner's own record there. */
 export type SharedCircle = { cid: string; owner: MemberRecord };
@@ -79,6 +117,7 @@ export function readAccessGrant(value: unknown): AccessGrant | null {
     goLive: read(record.goLive),
     spot: read(record.spot),
     places: read(record.places),
+    history: read(record.history),
   });
 }
 
@@ -99,7 +138,8 @@ const pickBest = (candidates: Grant[]): Grant | undefined =>
  * The best grant across every circle two people share: Live from any circle where the owner shares Live, a spot from
  * any where they share Live or On the map, places from any where they share anything, each starting when that
  * circle's break ends; and, apart, the circle with a running Go Live, which the rules honour only until it ends and
- * never during a break or on Nothing. Null when none does.
+ * never during a break or on Nothing; and the day history, as places but only from circles `historyOff` leaves on
+ * (none when it is off for the viewer). Null when none does.
  *
  * The Go Live part is its own pointer so the open-ended ones never change when a Go Live starts or ends: a break or
  * an end time passing writes nothing, and each part stays right between writes.
@@ -107,6 +147,7 @@ const pickBest = (candidates: Grant[]): Grant | undefined =>
 export function bestCircleGrant(
   shared: SharedCircle[],
   nowMs: number = Date.now(),
+  historyOff: HistoryOff = NO_HISTORY_OFF,
 ): AccessGrant | null {
   const toGrant = ({ cid, owner }: SharedCircle): Grant => ({
     via: cid,
@@ -121,6 +162,16 @@ export function bestCircleGrant(
     goLive: goLiveGrant(shared, nowMs),
     spot: from(['stream', 'live']),
     places: from(['stream', 'live', 'places']),
+    history: historyOff.viewer
+      ? undefined
+      : pickBest(
+          shared
+            .filter(
+              ({ cid, owner }) =>
+                owner.level !== 'nothing' && !historyOff.circles.has(cid),
+            )
+            .map(toGrant),
+        ),
   });
 }
 
@@ -152,6 +203,7 @@ export function isSameGrant(a: AccessGrant | null, b: AccessGrant | null) {
     sameGrantPart(a?.stream, b?.stream) &&
     sameGrantPart(a?.goLive, b?.goLive) &&
     sameGrantPart(a?.spot, b?.spot) &&
-    sameGrantPart(a?.places, b?.places)
+    sameGrantPart(a?.places, b?.places) &&
+    sameGrantPart(a?.history, b?.history)
   );
 }

@@ -1,9 +1,15 @@
 import assert from 'node:assert/strict';
 
 import {
+  BREAKS_KEPT_MS,
+  readBreaks,
+  recordBreak,
+} from '../../functions/src/apps/waybi/breakIntervals.ts';
+import {
   bestCircleGrant,
   isSameGrant,
   readAccessGrant,
+  readHistoryOff,
   readMemberRecord,
   type MemberRecord,
 } from '../../functions/src/apps/waybi/sharingGrants.ts';
@@ -12,6 +18,7 @@ import {
   MAX_MEMBERS_PER_CIRCLE,
   SharingNotSettled,
   syncDirectShare,
+  syncHistoryOff,
   syncMember,
   type SharingLog,
   type SharingStore,
@@ -137,6 +144,7 @@ await check('On the map in one circle grants the spot and places', () => {
   assert.deepEqual(bestCircleGrant([{ cid: 'c1', owner: member('live') }]), {
     spot: { via: 'c1', from: 0 },
     places: { via: 'c1', from: 0 },
+    history: { via: 'c1', from: 0 },
   });
 });
 
@@ -145,6 +153,7 @@ await check('Live in one circle grants Live, the spot and places', () => {
     stream: { via: 'c1', from: 0 },
     spot: { via: 'c1', from: 0 },
     places: { via: 'c1', from: 0 },
+    history: { via: 'c1', from: 0 },
   });
 });
 
@@ -160,6 +169,7 @@ await check(
         stream: { via: 'a', from: 5_000 },
         spot: { via: 'b', from: 0 },
         places: { via: 'b', from: 0 },
+        history: { via: 'b', from: 0 },
       },
     );
   },
@@ -179,6 +189,7 @@ await check('Go Live points apart from Live, on any level but Nothing', () => {
   assert.deepEqual(grant(member('places', null, now + 5_000)), {
     goLive: { via: 'c1', from: 0 },
     places: { via: 'c1', from: 0 },
+    history: { via: 'c1', from: 0 },
   });
   assert.equal(grant(member('nothing', null, now + 5_000)), null);
   assert.equal(grant(member('live', null, now - 1))?.goLive, undefined);
@@ -235,6 +246,7 @@ await check('A Go Live record is read with its end time', () => {
 await check('Places only grants places and no spot', () => {
   assert.deepEqual(bestCircleGrant([{ cid: 'c1', owner: member('places') }]), {
     places: { via: 'c1', from: 0 },
+    history: { via: 'c1', from: 0 },
   });
 });
 
@@ -249,7 +261,11 @@ await check('Nothing, or no shared circle, grants nothing', () => {
 await check('A break starts the grant when it ends', () => {
   assert.deepEqual(
     bestCircleGrant([{ cid: 'c1', owner: member('live', 5_000) }]),
-    { spot: { via: 'c1', from: 5_000 }, places: { via: 'c1', from: 5_000 } },
+    {
+      spot: { via: 'c1', from: 5_000 },
+      places: { via: 'c1', from: 5_000 },
+      history: { via: 'c1', from: 5_000 },
+    },
   );
 });
 
@@ -268,7 +284,11 @@ await check('Spot and places can come from different circles', () => {
       { cid: 'b', owner: member('places') },
       { cid: 'c', owner: member('nothing') },
     ]),
-    { spot: { via: 'a', from: 5_000 }, places: { via: 'b', from: 0 } },
+    {
+      spot: { via: 'a', from: 5_000 },
+      places: { via: 'b', from: 0 },
+      history: { via: 'b', from: 0 },
+    },
   );
 });
 
@@ -311,6 +331,7 @@ await check(
     assert.deepEqual(db.get('waybi/access/o/v'), {
       spot: { via: 'c1', from: 0 },
       places: { via: 'c1', from: 0 },
+      history: { via: 'c1', from: 0 },
     });
     assert.deepEqual(db.get('waybi/access/v/o'), db.get('waybi/access/o/v'));
     const before = db.writes.length;
@@ -328,6 +349,7 @@ await check("A level change moves only the owner's side", async () => {
   await syncMember(db.store, 'c1', 'o');
   assert.deepEqual(db.get('waybi/access/o/v'), {
     places: { via: 'c1', from: 0 },
+    history: { via: 'c1', from: 0 },
   });
   assert.equal(
     (db.get('waybi/access/v/o') as { spot: unknown }).spot !== undefined,
@@ -346,6 +368,7 @@ await check("A break is written as the grant's start", async () => {
   assert.deepEqual(db.get('waybi/access/o/v'), {
     spot: { via: 'c1', from: 9_000 },
     places: { via: 'c1', from: 9_000 },
+    history: { via: 'c1', from: 9_000 },
   });
 });
 
@@ -381,6 +404,7 @@ await check(
     await syncMember(db.store, 'a', 'o');
     assert.deepEqual(db.get('waybi/access/o/v'), {
       places: { via: 'b', from: 0 },
+      history: { via: 'b', from: 0 },
     });
   },
 );
@@ -460,6 +484,7 @@ await check(
     assert.deepEqual(db.get('waybi/access/o/v'), {
       spot: { via: 'b', from: 0 },
       places: { via: 'b', from: 0 },
+      history: { via: 'b', from: 0 },
     });
   },
 );
@@ -703,5 +728,162 @@ await check(
     assert.equal(db.get('waybi/directTo/v/p'), null);
   },
 );
+
+// Day history (owner, Dec 22): every circle but Nothing, never one the owner turned it off for, none for a viewer the
+// owner turned it off for. Breaks are the read rule's and the cut copy's, as for places.
+await check('Day history comes from any level but Nothing', () => {
+  const grant = bestCircleGrant([
+    { cid: 'a', owner: member('nothing') },
+    { cid: 'b', owner: member('places', 5_000) },
+  ]);
+  assert.deepEqual(grant?.history, { via: 'b', from: 5_000 });
+  assert.equal(bestCircleGrant([{ cid: 'a', owner: member('nothing') }]), null);
+});
+
+await check('Day history skips a circle it is turned off for', () => {
+  const shared = [
+    { cid: 'a', owner: member('live') },
+    { cid: 'b', owner: member('places') },
+  ];
+  const off = readHistoryOff({ circles: { a: true } }, 'v');
+  const grant = bestCircleGrant(shared, 0, off);
+  assert.deepEqual(grant?.history, { via: 'b', from: 0 });
+  assert.deepEqual(grant?.places, { via: 'a', from: 0 });
+  const both = readHistoryOff({ circles: { a: true, b: true } }, 'v');
+  assert.equal(bestCircleGrant(shared, 0, both)?.history, undefined);
+});
+
+await check('Day history turned off for the viewer grants none', () => {
+  const off = readHistoryOff({ people: { v: true, w: false } }, 'v');
+  const grant = bestCircleGrant([{ cid: 'a', owner: member('live') }], 0, off);
+  assert.equal(grant?.history, undefined);
+  assert.deepEqual(grant?.spot, { via: 'a', from: 0 });
+  assert.equal(readHistoryOff({ people: { v: true } }, 'w').viewer, false);
+});
+
+await check('Stored switches are read defensively', () => {
+  assert.deepEqual(readHistoryOff(null, 'v'), {
+    viewer: false,
+    circles: new Set(),
+  });
+  const odd = readHistoryOff(
+    { people: 'v', circles: { a: 'yes', b: true } },
+    'v',
+  );
+  assert.equal(odd.viewer, false);
+  assert.deepEqual([...odd.circles], ['b']);
+});
+
+await check('A join honours the switches the owner already set', async () => {
+  const tree = seed({
+    a: { o: member('live'), v: member('live') },
+    b: { o: member('places'), v: member('live') },
+  });
+  (tree.waybi as Record<string, unknown>).historyOff = {
+    o: { circles: { a: true } },
+  };
+  const db = memoryStore(tree);
+  await syncMember(db.store, 'a', 'v');
+  await syncMember(db.store, 'b', 'v');
+  assert.deepEqual(
+    (db.get('waybi/access/o/v') as { history: unknown }).history,
+    { via: 'b', from: 0 },
+  );
+  assert.deepEqual(
+    (db.get('waybi/access/v/o') as { history: unknown }).history,
+    { via: 'a', from: 0 },
+  );
+});
+
+await check(
+  "A switch moves only the owner's day history part, and a rerun writes nothing",
+  async () => {
+    const db = memoryStore(
+      seed({
+        a: { o: member('live'), v: member('live'), w: member('live') },
+        b: { o: member('places'), v: member('live') },
+      }),
+    );
+    await syncMember(db.store, 'a', 'o');
+    await syncMember(db.store, 'b', 'o');
+    const theirs = structuredClone(db.get('waybi/access/v/o'));
+    db.set('waybi/historyOff/o/circles/a', true);
+    assert.equal(await syncHistoryOff(db.store, 'o'), 2);
+    assert.deepEqual(db.get('waybi/access/o/v'), {
+      spot: { via: 'a', from: 0 },
+      places: { via: 'a', from: 0 },
+      history: { via: 'b', from: 0 },
+    });
+    assert.deepEqual(db.get('waybi/access/o/w'), {
+      spot: { via: 'a', from: 0 },
+      places: { via: 'a', from: 0 },
+    });
+    assert.deepEqual(db.get('waybi/access/v/o'), theirs);
+    assert.equal(await syncHistoryOff(db.store, 'o'), 0);
+    db.set('waybi/historyOff/o/people/v', true);
+    db.set('waybi/historyOff/o/circles/a', null);
+    await syncHistoryOff(db.store, 'o');
+    assert.equal(
+      (db.get('waybi/access/o/v') as { history?: unknown }).history,
+      undefined,
+    );
+    assert.deepEqual(
+      (db.get('waybi/access/o/w') as { history: unknown }).history,
+      { via: 'a', from: 0 },
+    );
+  },
+);
+
+await check('A break is kept from when it starts to its end', async () => {
+  const db = memoryStore();
+  assert.deepEqual(await recordBreak(db.store, 'o', 'c1', 9_000, 1_000), {
+    fromMs: 1_000,
+    toMs: 9_000,
+  });
+  assert.deepEqual(db.get('waybi/breaks/o/c1'), { 1000: 9_000 });
+  // The same record again writes nothing.
+  const before = db.writes.length;
+  assert.equal(await recordBreak(db.store, 'o', 'c1', 9_000, 2_000), null);
+  assert.equal(db.writes.length, before);
+  // Moved later, then ended early: the start stays.
+  await recordBreak(db.store, 'o', 'c1', 12_000, 3_000);
+  assert.deepEqual(await recordBreak(db.store, 'o', 'c1', null, 4_000), {
+    fromMs: 1_000,
+    toMs: 12_000,
+  });
+  assert.deepEqual(db.get('waybi/breaks/o/c1'), { 1000: 4_000 });
+  // One that ran out by itself stays as it was; a new one starts its own entry.
+  await recordBreak(db.store, 'o', 'c1', 20_000, 5_000);
+  assert.equal(await recordBreak(db.store, 'o', 'c1', 20_000, 25_000), null);
+  await recordBreak(db.store, 'o', 'c1', 40_000, 30_000);
+  assert.deepEqual(
+    readBreaks(db.get('waybi/breaks/o')).map(({ startMs }) => startMs),
+    [1_000, 5_000, 30_000],
+  );
+});
+
+await check('Leaving during a break ends it then', async () => {
+  const db = memoryStore();
+  await recordBreak(db.store, 'o', 'c1', 9_000, 1_000);
+  await recordBreak(db.store, 'o', 'c1', null, 2_500);
+  assert.deepEqual(db.get('waybi/breaks/o/c1'), { 1000: 2_500 });
+});
+
+await check('A break is kept 30 days after it ends', async () => {
+  const db = memoryStore();
+  await recordBreak(db.store, 'o', 'c1', 2_000, 1_000);
+  await recordBreak(db.store, 'o', 'c1', null, 2_000 + BREAKS_KEPT_MS);
+  assert.deepEqual(db.get('waybi/breaks/o/c1'), { 1000: 2_000 });
+  await recordBreak(db.store, 'o', 'c1', null, 2_001 + BREAKS_KEPT_MS);
+  assert.equal(db.get('waybi/breaks/o/c1'), null);
+});
+
+await check('Stored breaks are read defensively', () => {
+  assert.deepEqual(
+    readBreaks({ c1: { 10: 20, x: 30, 40: 'y', 50: 40 }, c2: 'z' }),
+    [{ cid: 'c1', startMs: 10, endMs: 20 }],
+  );
+  assert.deepEqual(readBreaks(null), []);
+});
 
 console.log(`waybi sharing checks passed (${passed})`);
