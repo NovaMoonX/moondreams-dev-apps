@@ -11,13 +11,14 @@ import type { CirclePictureId } from '@shared/waybi/art';
 export const PICTURE_CHOICES = [
   { id: 'pair', label: 'Two owls and a heart' },
   { id: 'family', label: 'Three owls in a nest' },
-  { id: 'friends', label: 'Two mugs' },
-  { id: 'home', label: 'House' },
-  { id: 'work', label: 'Briefcase' },
-  { id: 'school', label: 'Graduation cap' },
-  { id: 'team', label: 'Soccer ball' },
-  { id: 'trip', label: 'Road and mountains' },
-  { id: 'party', label: 'Balloons' },
+  { id: 'parents', label: 'A big owl and two small ones' },
+  { id: 'siblings', label: 'Three matching owls in a stack' },
+  { id: 'branch', label: 'Three matching owls on a branch' },
+  { id: 'friends', label: 'Five owls close together' },
+  { id: 'ring', label: 'Five owls in a ring' },
+  { id: 'home', label: 'An owl at its front door' },
+  { id: 'work', label: 'An owl with a briefcase' },
+  { id: 'trip', label: 'An owl by the mountains' },
   { id: 'pip', label: 'Pip the owl' },
 ] as const satisfies readonly { id: CirclePictureId; label: string }[];
 
@@ -51,13 +52,12 @@ export function readCirclePicture(value: unknown): StoredPicture | null {
 /** Words in a circle's name that point to a picture, first match wins: what the circle is for before who is in it. */
 const NAME_HINTS: readonly [RegExp, CirclePictureId][] = [
   [/\b(us two|two of us|you (and|&) me|couple|hubby|wifey)\b/, 'pair'],
-  [/\b(party|wedding|birthday|festival|concert)\b/, 'party'],
   [/\b(trip|travel|vacation|holiday|road|hike|hiking|camping|ski)\b/, 'trip'],
-  [/\b(school|class|college|university|uni|campus|students?)\b/, 'school'],
   [/\b(work|office|coworkers?|colleagues?|job)\b/, 'work'],
-  [/\b(team|soccer|football|basketball|baseball|softball|volleyball|hockey|league)\b/, 'team'],
   [/\b(room ?mates?|flat ?mates?|house ?mates?|home|house|apartment)\b/, 'home'],
-  [/\b(family|fam|cousins|siblings|parents|grandparents)\b/, 'family'],
+  [/\b(family|fam|cousins)\b/, 'family'],
+  [/\b(siblings?|sisters?|brothers?)\b/, 'siblings'],
+  [/\b((grand)?parents|mom|mum|dad|grandma|grandpa)\b/, 'parents'],
   [/\b(friends?|besties|crew|squad|gang)\b/, 'friends'],
 ];
 

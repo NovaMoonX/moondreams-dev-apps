@@ -12,7 +12,9 @@ import { useShowError } from '@/debug/DebugDetails';
 import { PhotoTooLargeError, pickPhoto } from '@/photos/pickPhoto';
 
 const PER_ROW = 5;
-const ROWS = [PICTURE_CHOICES.slice(0, PER_ROW), PICTURE_CHOICES.slice(PER_ROW)];
+const ROWS = Array.from({ length: Math.ceil(PICTURE_CHOICES.length / PER_ROW) }, (_, row) =>
+  PICTURE_CHOICES.slice(row * PER_ROW, (row + 1) * PER_ROW),
+);
 
 type CircleProps = { cid: string; name: string; uid: string };
 
@@ -143,6 +145,8 @@ function CirclePictureSheet({ cid, name, uid, isOpen, onClose }: CircleProps & {
                   </View>
                 );
               })}
+              {/* Keeps a last row that isn't full lined up with the ones above. */}
+              {row.length < PER_ROW ? <View style={{ flex: PER_ROW - row.length }} /> : null}
             </View>
           ))}
         </View>
