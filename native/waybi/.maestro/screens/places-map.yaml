@@ -16,9 +16,9 @@ appId: dev.moondreams.waybi
 - waitForAnimationToEnd:
     timeout: 5000
 - takeScreenshot: 01-map
-# Far out the places are too small to draw, so open Kai: the map comes in close on Brooklyn, where the places are, and
-# the picture shows each place's icon by its kind.
-- tapOn: Kai
+# Far out the places are too small to draw, so open your own row: the map comes in close on your spot, inside Home
+# (its icon goes under your pin, the owner's pick D) with Kai's Corner store beside it, each with its kind's icon.
+- tapOn: You
 - waitForAnimationToEnd:
     timeout: 5000
 - takeScreenshot: 02-places-close
