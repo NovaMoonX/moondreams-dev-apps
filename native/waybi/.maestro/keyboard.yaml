@@ -84,6 +84,13 @@ appId: dev.moondreams.waybi
     timeout: 10000
 
 # A FormSheet: the last field and the Send button both stay above the keyboard.
+# Let the screen settle after the sheet closes before aiming at the button. A probe (#1862, Dec 24) found the screen's
+# own keyboard still up after the sheet closed and the screen moving as it went down, so a tap aimed at "Open the form
+# sheet" pressed Save instead. The keyboard does not come back by itself after a sheet closes: pictures 0 to 5 seconds
+# after the swipe showed no keyboard and no field in focus.
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: kb-03-before-form
 - scrollUntilVisible:
     element:
       id: open-form

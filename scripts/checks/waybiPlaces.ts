@@ -1,15 +1,19 @@
 import assert from 'node:assert/strict';
 
 import {
+  addressOf,
   canChangePlace,
   circlesWithOwnCopy,
   clampRadius,
+  cleanAddress,
   PLACE_SIZE_STOPS,
   distanceM,
   leavePlacesWrites,
   listNames,
   mergePlaces,
   ownPlacesIn,
+  pinAddress,
+  spotLine,
   placesAt,
   readCirclePlaces,
   readOwnPlaces,
@@ -41,6 +45,7 @@ const school = {
   lat: 40.7,
   lng: -74.0,
   radiusM: 150,
+  address: '12 Oak St, Springfield',
 };
 
 check('a size stays in range and lands on a nearby stop', () => {
@@ -378,6 +383,76 @@ check(
     ]);
   },
 );
+
+check(
+  'the address goes with the place to every copy, and a place without one keeps none',
+  () => {
+    const added = save({ isNew: true, circlesAfter: ['c1'] });
+    assert.equal(
+      (added['userPlaces/me/p1'] as { address: string }).address,
+      '12 Oak St, Springfield',
+    );
+    assert.equal(
+      (added['circlePlaces/c1/p1'] as { address: string }).address,
+      '12 Oak St, Springfield',
+    );
+    const pinned = save({
+      isNew: true,
+      fields: { ...school, address: '  ' },
+      circlesAfter: ['c1'],
+    });
+    assert.equal('address' in (pinned['circlePlaces/c1/p1'] as object), false);
+    const cleared = save({
+      fields: { ...school, address: '' },
+      circlesBefore: ['c1'],
+      circlesAfter: ['c1'],
+    });
+    assert.equal(cleared['circlePlaces/c1/p1/address'], null);
+    assert.equal(cleared['userPlaces/me/p1/address'], null);
+    assert.equal(cleanAddress('x'.repeat(250))?.length, 200);
+    assert.equal(addressOf({ name: '12 Oak St', detail: '' }), '12 Oak St');
+  },
+);
+
+check(
+  'a dropped pin reads as the street it is near, or the next largest thing with a name, out to the town',
+  () => {
+    assert.equal(
+      pinAddress({ street: 'Maple Avenue', town: 'Round Rock' }),
+      'Near Maple Avenue, Round Rock',
+    );
+    // A rural spot with no street: the neighborhood, else the county.
+    assert.equal(
+      pinAddress({ neighborhood: 'Pleasant Valley', town: 'Hutto' }),
+      'Near Pleasant Valley, Hutto',
+    );
+    assert.equal(
+      pinAddress({ area: 'Williamson County' }),
+      'Near Williamson County',
+    );
+    // A lake or a trail: its own name.
+    assert.equal(
+      pinAddress({ area: 'Lady Bird Lake', town: 'Austin' }),
+      'Near Lady Bird Lake, Austin',
+    );
+    assert.equal(pinAddress({ town: 'Austin' }), 'Near Austin');
+    assert.equal(
+      pinAddress({ street: 'Austin', town: 'Austin' }),
+      'Near Austin',
+    );
+    assert.equal(pinAddress({ street: '  ' }), '');
+    assert.equal(pinAddress(undefined), '');
+  },
+);
+
+check('a place with no address shows its map numbers, short enough to paste into a map app', () => {
+  assert.equal(spotLine({ lat: 36.5, lng: -40.25 }), '36.5000, -40.2500');
+  assert.equal(spotLine({ lat: 30.26721, lng: -97.74306 }), '30.2672, -97.7431');
+  assert.equal(spotLine({ lat: -33.86882, lng: 151.20929 }), '-33.8688, 151.2093');
+  // Never saved: a pin where nothing has a name keeps no address, so a later lookup can still name it.
+  assert.equal(pinAddress({}), '');
+  assert.equal(cleanAddress(''), null);
+});
 
 check('the size stops read as round numbers in miles', () => {
   const stops = PLACE_SIZE_STOPS.imperial.map((stop) =>

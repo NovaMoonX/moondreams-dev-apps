@@ -11,12 +11,18 @@ export type LiveSpot = {
   accuracyM: number;
   atMs: number;
   updatedAt: number | null;
+  /**
+   * The sender's tracking mode when the spot went up ("MOVING" while a trip runs, "STATIONARY" sitting still), or null
+   * from an older phone. Read only to time **Last seen** (src/data/freshness.ts `readPace`), never shown: it is part of
+   * the spot, so only viewers the rules let read the spot (On the map and Live) ever have it.
+   */
+  mode?: string | null;
 };
 
 /** A `waybi/live/{uid}` value, or null when it is missing or not a spot. */
 export function readLiveSpot(value: unknown): LiveSpot | null {
   if (typeof value !== 'object' || value === null) return null;
-  const { lat, lon, accuracyM, atMs, updatedAt } = value as Record<string, unknown>;
+  const { lat, lon, accuracyM, atMs, updatedAt, mode } = value as Record<string, unknown>;
   if (typeof lat !== 'number' || typeof lon !== 'number' || typeof atMs !== 'number') return null;
   return {
     lat,
@@ -24,6 +30,7 @@ export function readLiveSpot(value: unknown): LiveSpot | null {
     accuracyM: typeof accuracyM === 'number' ? accuracyM : 0,
     atMs,
     updatedAt: typeof updatedAt === 'number' ? updatedAt : null,
+    mode: typeof mode === 'string' ? mode : null,
   };
 }
 

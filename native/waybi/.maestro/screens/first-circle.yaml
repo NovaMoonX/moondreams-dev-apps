@@ -1,0 +1,24 @@
+# The drawings a person meets after signing in: Start a circle or join one (two people and an invite code), then the
+# new circle's Pip and confetti. The four intro drawings are in intro.yaml; "You're in" needs a second person's invite.
+appId: dev.moondreams.waybi
+---
+# In no circle yet: the made-up circles are already in the database when this isn't the first screens run.
+- runScript: lib/no-circles.js
+- runFlow: ../ci/signed-in.yaml
+- extendedWaitUntil:
+    visible: Start a circle or join one
+    timeout: 20000
+- takeScreenshot: 01-start-or-join
+- tapOn: ".*Name it, then invite people.*"
+- extendedWaitUntil:
+    visible: Name your circle
+    timeout: 10000
+- tapOn: Family
+- tapOn: Make circle
+- extendedWaitUntil:
+    visible: Family is ready
+    timeout: 20000
+- extendedWaitUntil:
+    visible: "Invite code [A-Z0-9]{3}-[A-Z0-9]{3}"
+    timeout: 30000
+- takeScreenshot: 02-ready

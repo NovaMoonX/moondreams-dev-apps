@@ -287,10 +287,11 @@ const cases = [
     },
   ],
   [
-    'a pin is made again on Android when its picture changes at the same size, and not when its size changes',
+    'a pin is made again on Android whenever its look changes, a change of size included',
     () => {
       const look = (freshness, extra = {}) => pinLook({ freshness, slowed: false, name: 'Kai', ...extra });
-      assert.equal(look('live'), look('recent'), 'Live to recent changes size, which redraws in place');
+      assert.notEqual(look('live'), look('recent'), 'Live to recent changes size, and a redraw in place can be left half drawn');
+      assert.notEqual(look('live'), look('lastKnown'), 'Live to an old spot left a plain green dot (Dec 24)');
       assert.notEqual(look('gettingOld'), look('lastKnown'), 'dashed amber to gray is the same size');
       assert.notEqual(look('recent'), look('recent', { slowed: true }), 'the slowed badge adds no size');
       assert.notEqual(look('recent', { name: null }), look('recent'), 'a new initial adds no size');

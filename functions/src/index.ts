@@ -6,6 +6,7 @@ export { syncAListLiveFeeds } from './apps/a-list/shareFeed/syncShareFeeds.js';
 export { findShowtimes } from './apps/a-list/findShowtimes.js';
 export { findTheatres } from './apps/a-list/findTheatres.js';
 export { getMovie } from './apps/a-list/getMovie.js';
+export { getMovieTrailer } from './apps/a-list/getMovieTrailer.js';
 export { getPopularMovies } from './apps/a-list/getPopularMovies.js';
 export { sendOpeningNotice } from './apps/a-list/sendOpeningNotice.js';
 export { searchMovies } from './apps/a-list/searchMovies.js';

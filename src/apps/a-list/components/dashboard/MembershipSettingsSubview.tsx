@@ -11,6 +11,7 @@ import ExternalLinkText from '@/components/ExternalLinkText';
 import GatesClosedNote from '@/components/GatesClosedNote';
 import Subview from '@/components/Subview';
 import { useIsGateOpen } from '@/hooks/useFeatureGates';
+import { pictureAddress } from '@/lib/app/pictureAddress';
 import { devicePushQueryOptions } from '@/lib/notifications/notificationsQueries';
 import { useAppDispatch, useAppSelector } from '@/store';
 import { formatDateUTC } from '@/utils/formatUtils';
@@ -199,7 +200,7 @@ function MembershipSettingsSubview({
         <div className='text-muted-foreground space-y-2 pt-2 text-xs'>
           <div className='flex items-center gap-3'>
             <img
-              src='/logos/tmdb.svg'
+              src={pictureAddress('/logos/tmdb.svg')}
               alt='TMDB'
               className='h-3 w-auto shrink-0'
             />

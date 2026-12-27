@@ -21,8 +21,16 @@ export const ART_ROLES = [
   'stale',
   'fig',
   'figSoft',
+  /** The drawings' two plums (pins, shirts, confetti, dots): apart from each other and from Pip's disc in both modes. */
+  'first',
+  'second',
+  'onSecond',
   'road',
   'park',
+  /** The thin outline round a label or a card, so it stands apart from a road the same colour as itself. */
+  'edge',
+  /** A row on a sheet. */
+  'row',
 ] as const;
 
 export type ArtRole = (typeof ART_ROLES)[number];

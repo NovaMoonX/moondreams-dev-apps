@@ -23,6 +23,13 @@ export interface FoundPlace {
    */
   street?: string;
   town?: string;
+  /**
+   * For a street lookup with no street, the next names out, so a spot on a trail or a lake still reads as somewhere
+   * (owner, Dec 23: "Fallback to the next largest key element... near a neighborhood, an area or the city"): the
+   * neighborhood, then the named park, lake or trail it's on, or else the district or county.
+   */
+  neighborhood?: string;
+  area?: string;
 }
 
 /** Why nothing came back: no key, the day's budget used up, or the service failed. Null when it answered. */
@@ -135,6 +142,17 @@ export function readGeoapifyResults(body: string): FoundPlace[] {
       cleanText(row.city, 120) ||
       cleanText(row.town, 120) ||
       cleanText(row.village, 120);
+    const neighborhood =
+      cleanText(row.neighbourhood, 120) ||
+      cleanText(row.suburb, 120) ||
+      cleanText(row.quarter, 120);
+    // A named feature (a park, a lake, a trail) is Geoapify's `name` on a result that isn't a street address.
+    const feature =
+      row.result_type === 'amenity' || row.result_type === 'unknown'
+        ? cleanText(row.name, 120)
+        : '';
+    const area =
+      feature || cleanText(row.district, 120) || cleanText(row.county, 120);
     return [
       {
         id,
@@ -144,6 +162,8 @@ export function readGeoapifyResults(body: string): FoundPlace[] {
         lng: row.lon,
         ...(street ? { street } : {}),
         ...(town ? { town } : {}),
+        ...(neighborhood ? { neighborhood } : {}),
+        ...(area ? { area } : {}),
       },
     ];
   });

@@ -34,6 +34,11 @@ object LiveUploader {
             TrackingController.counters.add("live.signedOut")
             return
         }
+        if (TrackingController.uploadsHeld()) {
+            // A change that shows a circle less waits to reach the server first; the next point goes once it has.
+            TrackingController.counters.add("live.held")
+            return
+        }
         if (inFlight) {
             waiting = Triple(point, moving, uid)
             TrackingController.counters.add("live.coalesced")
