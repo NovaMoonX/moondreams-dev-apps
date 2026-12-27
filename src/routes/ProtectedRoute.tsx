@@ -7,7 +7,6 @@ import { join } from '@moondreamsdev/dreamer-ui/utils';
 import DebugDetails from '@components/DebugDetails';
 import { useAppCatalog } from '@hooks/useAppCatalog';
 import { useAuth } from '@hooks/useAuth';
-import { APPS_UNREAD_NOTE } from '@lib/app';
 import { savePostLoginRedirect } from '@lib/postLoginRedirect';
 import Loading from '@ui/Loading';
 import { CANVAS_CLASS, CARD_CLASS } from '@ui/siteSurface';
@@ -66,7 +65,10 @@ function ProtectedRoute({ appId, requireAdmin = false, allowSignedOut = false, c
                 'text-foreground/70 w-full max-w-md space-y-4 text-center text-sm',
               )}
             >
-              <p>{APPS_UNREAD_NOTE}</p>
+              <p>
+                Couldn’t load this app. It opens here on its own once the
+                connection is back.
+              </p>
               <Button onClick={() => window.location.reload()}>Try again</Button>
               <DebugDetails message={unreadReason} />
             </div>
