@@ -1,3 +1,4 @@
+import { settleQueuedWrite } from '@/lib/firebase/queuedWrite';
 import {
   deleteDoc,
   doc,
@@ -66,11 +67,13 @@ export async function createEmailFilter(
   sealed: EmailFilterSealed,
 ): Promise<string> {
   const id = generateUuid();
-  await setDoc(planRef(uid, 'emailFilters', id), {
-    id,
-    createdAt: Date.now(),
-    sealed: await sealJson(sealed, encryption),
-  } satisfies EmailFilterDoc);
+  await settleQueuedWrite(
+    setDoc(planRef(uid, 'emailFilters', id), {
+      id,
+      createdAt: Date.now(),
+      sealed: await sealJson(sealed, encryption),
+    } satisfies EmailFilterDoc),
+  );
   return id;
 }
 
@@ -78,14 +81,14 @@ export async function deleteEmailFilter(
   uid: string,
   filterId: string,
 ): Promise<void> {
-  await deleteDoc(planRef(uid, 'emailFilters', filterId));
+  await settleQueuedWrite(deleteDoc(planRef(uid, 'emailFilters', filterId)));
 }
 
 export async function deleteEmailEvent(
   uid: string,
   eventId: string,
 ): Promise<void> {
-  await deleteDoc(planRef(uid, 'emailEvents', eventId));
+  await settleQueuedWrite(deleteDoc(planRef(uid, 'emailEvents', eventId)));
 }
 
 /** Marks a bank notice answered ("Got it", "It went through", "Keep the bill") so what it raised goes away. */
@@ -93,10 +96,12 @@ export async function answerEmailNotice(
   uid: string,
   eventId: string,
 ): Promise<void> {
-  await updateDoc(planRef(uid, 'emailEvents', eventId), {
-    noticeAnswer: 'dismissed',
-    noticeAnsweredAt: Date.now(),
-  });
+  await settleQueuedWrite(
+    updateDoc(planRef(uid, 'emailEvents', eventId), {
+      noticeAnswer: 'dismissed',
+      noticeAnsweredAt: Date.now(),
+    }),
+  );
 }
 
 /** Says whether an emailed purchase is still waiting for its bank; one that isn't stays a purchase and counts as before below Link. */
@@ -105,10 +110,12 @@ export async function setEmailWaiting(
   purchaseId: string,
   isWaiting: boolean,
 ): Promise<void> {
-  await updateDoc(planRef(uid, 'purchases', purchaseId), {
-    emailWaiting: isWaiting,
-    updatedAt: Date.now(),
-  });
+  await settleQueuedWrite(
+    updateDoc(planRef(uid, 'purchases', purchaseId), {
+      emailWaiting: isWaiting,
+      updatedAt: Date.now(),
+    }),
+  );
 }
 
 /** Widens how long a waiting emailed purchase waits for its bank's charge, to the day given; null goes back to its usual wait. */
@@ -121,7 +128,9 @@ export async function setEmailWaitUntil(
 ): Promise<void> {
   const ref = planRef(uid, 'purchases', purchaseId);
   if (expected === undefined) {
-    await updateDoc(ref, { emailWaitUntil: until, updatedAt: Date.now() });
+    await settleQueuedWrite(
+      updateDoc(ref, { emailWaitUntil: until, updatedAt: Date.now() }),
+    );
     return;
   }
   await runTransaction(db, async (transaction) => {

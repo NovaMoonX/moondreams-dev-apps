@@ -1,3 +1,4 @@
+import { settleQueuedWrite } from '@/lib/firebase/queuedWrite';
 import { doc, writeBatch } from 'firebase/firestore';
 
 import { db } from '@lib/firebase/config';
@@ -32,7 +33,7 @@ export async function putOffBillPayment(
   existing
     .filter((entry) => entry.id !== id && entry.dueOn < today)
     .forEach((entry) => batch.delete(reminderRef(uid, entry.id)));
-  await batch.commit();
+  await settleQueuedWrite(batch.commit());
 }
 
 /** Brings a put-off payment back to the to-pay list, or restores how it was put off before (an Undo). */
@@ -44,5 +45,5 @@ export async function restoreBillReminder(
   const batch = writeBatch(db);
   if (previous) batch.set(reminderRef(uid, id), previous);
   else batch.delete(reminderRef(uid, id));
-  await batch.commit();
+  await settleQueuedWrite(batch.commit());
 }

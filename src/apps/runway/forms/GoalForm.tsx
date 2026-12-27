@@ -1,3 +1,4 @@
+import { settleQueuedWrite } from '@/lib/firebase/queuedWrite';
 import { toAddedChange } from '@apps/runway/store/selectors/previewSelectors';
 import { useGoalPaces } from '@apps/runway/hooks/useGoalPaces';
 import { useWalkedGoalPace } from '@apps/runway/hooks/useWalkedGoalPace';
@@ -996,6 +997,7 @@ function GoalFormBody({
     presetDayKey,
     presetEventId,
     planAhead,
+    hasKeptInChange: keptIn.isDirty,
     newGroup: resolveGroup(formData).newGroup,
     onDone: () => {
       void keptIn.save();
@@ -1062,7 +1064,12 @@ function GoalFormBody({
       return;
     }
     if (!user) return;
-    if (!navigator.onLine) {
+    // A link, money already saved and Kept in are transactions, which can't queue.
+    const needsServer =
+      !!eventId ||
+      (plan?.startDate != null && currentCents > 0) ||
+      (isKeptInAsked && keptInAccount !== null);
+    if (!navigator.onLine && needsServer) {
       setError(CHANGE_WORDS.addOffline);
       return;
     }
@@ -1088,44 +1095,45 @@ function GoalFormBody({
         ),
       });
       if (plan?.startDate != null && currentCents > 0) {
-        const isRecorded = await recordHolding(
-          user.uid,
-          encryption,
-          plan.startDate,
-          {
-            holding: 'goal',
-            refId: goalId,
-            amountCents: currentCents,
-          },
-        ).catch((holdingError) => {
-          console.error(holdingError);
-          return false;
-        });
-        if (!isRecorded)
+        const warnNotRecorded = () =>
           addToast({
             title: HOW_OFTEN_WORDS.holdingNotRecorded(goal.name),
             type: 'warning',
           });
+        await settleQueuedWrite(
+          recordHolding(user.uid, encryption, plan.startDate, {
+            holding: 'goal',
+            refId: goalId,
+            amountCents: currentCents,
+          })
+            .then((isRecorded) => {
+              if (!isRecorded) warnNotRecorded();
+            })
+            .catch((holdingError) => {
+              console.error(holdingError);
+              warnNotRecorded();
+            }),
+          { isQueued: false },
+        );
       }
       if (isKeptInAsked && keptInAccount !== null) {
-        const isKeptSaved = await setAccountHolds(
-          user.uid,
-          encryption,
-          keptInAccount.id,
-          (current) => [...current, goalId],
-          openAccounts,
-          (id) => (id === goalId ? goal.name : ''),
-        )
-          .then(() => true)
-          .catch((keptError) => {
+        await settleQueuedWrite(
+          setAccountHolds(
+            user.uid,
+            encryption,
+            keptInAccount.id,
+            (current) => [...current, goalId],
+            openAccounts,
+            (id) => (id === goalId ? goal.name : ''),
+          ).catch((keptError) => {
             console.error(keptError);
-            return false;
-          });
-        if (!isKeptSaved)
-          addToast({
-            title: HOLDS_PROMPT_WORDS.formNotSaved(goal.name),
-            type: 'warning',
-          });
+            addToast({
+              title: HOLDS_PROMPT_WORDS.formNotSaved(goal.name),
+              type: 'warning',
+            });
+          }),
+          { isQueued: false },
+        );
       }
       onClose();
     } catch (saveError) {
@@ -1268,6 +1276,7 @@ function GoalFormBody({
                         onClick={() => {
                           if (editing) {
                             if (page && !isFormDirty) {
+                              if (flow.refuseOffline()) return;
                               void keptIn.save();
                               onClose();
                               return;

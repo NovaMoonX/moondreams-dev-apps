@@ -1,3 +1,4 @@
+import { settleQueuedWrite } from '@/lib/firebase/queuedWrite';
 import { runHeldTransaction } from '@apps/runway/store/actions/heldTransaction';
 import { doc, writeBatch, type Transaction } from 'firebase/firestore';
 
@@ -162,7 +163,7 @@ export async function addHorizon(
     batch.set(planDoc(uid, 'items', horizonId), header);
     batch.set(planDoc(uid, 'versions', version.id), version);
     batch.set(planDoc(uid, 'changes', changeId), change);
-    await batch.commit();
+    await settleQueuedWrite(batch.commit());
     return { horizonId };
   }
 

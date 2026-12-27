@@ -17,6 +17,7 @@ import { useAuth } from '@hooks/useAuth';
 import { useHideOnScroll } from '@hooks/useHideOnScroll';
 import { useNetworkStatus } from '@hooks/useNetworkStatus';
 import { usePushMessages } from '@hooks/usePushMessages';
+import { useQueuedWriteNotices } from '@hooks/useQueuedWriteNotices';
 import { useReminderToasts } from '@hooks/useReminderToasts';
 import PostLoginRedirectHandler from '@routes/PostLoginRedirectHandler';
 import AppNavPanel from '@ui/AppNavPanel';
@@ -154,6 +155,7 @@ function Layout() {
   }, [isHeaderHidden, isBannerVisible]);
   useReminderToasts();
   usePushMessages();
+  useQueuedWriteNotices();
 
   useEffect(() => {
     console.log(`MoonDreams Dev Apps v${SITE_VERSION}`);

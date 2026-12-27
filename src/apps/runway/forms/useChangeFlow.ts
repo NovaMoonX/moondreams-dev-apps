@@ -1,3 +1,4 @@
+import { settleQueuedWrite } from '@/lib/firebase/queuedWrite';
 import { useEffect, useRef, useState } from 'react';
 
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
@@ -134,6 +135,8 @@ interface UseChangeFlowArgs {
   presetEventId?: string | null;
   /** The change is planned for a later day: it starts on that question, and the "When it starts" row offers only later starts. */
   planAhead?: 'date' | 'stretch' | null;
+  /** A Kept in pick is saved after the change, by a transaction. */
+  hasKeptInChange?: boolean;
   /** The form itself asks when it starts, so the step after it is not needed. */
   asksStartInForm?: boolean;
   /** Passed by a form that reads the start itself, to fill its fields for that day. */
@@ -259,6 +262,7 @@ export function useChangeFlow({
   initialFrom,
   presetEventId = null,
   planAhead = null,
+  hasKeptInChange = false,
   asksStartInForm = false,
   start,
 }: UseChangeFlowArgs) {
@@ -506,6 +510,28 @@ export function useChangeFlow({
     return `${name}: ${words}, starting ${formatDateOrdinalUTC(span?.kind === 'version' ? span.effectiveFrom : today)}.`;
   };
 
+  const refuseOffline = () => {
+    onlineWaitRef.current?.abort();
+    if (navigator.onLine) return false;
+    onlineWaitRef.current = new AbortController();
+    window.addEventListener(
+      'online',
+      () =>
+        addToast({
+          title: CHANGE_WORDS.backOnline,
+          description: CHANGE_WORDS.saveNow,
+          type: 'info',
+        }),
+      { once: true, signal: onlineWaitRef.current.signal },
+    );
+    addToast({
+      title: CHANGE_WORDS.offline,
+      description: CHANGE_WORDS.keepOpen,
+      type: 'info',
+    });
+    return true;
+  };
+
   const save = async (reason: string | null) => {
     if (isSavingRef.current || !user || candidate === null || span === null)
       return;
@@ -529,29 +555,11 @@ export function useChangeFlow({
       isOneDay: span.kind === 'day',
       isEvent: kind === 'horizon',
       isLinked: isLinkable && eventId !== null,
-      hasFollowUp: afterSave !== undefined,
+      hasFollowUp: afterSave !== undefined || hasKeptInChange,
       carried: carry?.carried.length ?? 0,
       takenDays: taken.length,
     });
-    if (!navigator.onLine && needsServer) {
-      onlineWaitRef.current = new AbortController();
-      window.addEventListener(
-        'online',
-        () =>
-          addToast({
-            title: CHANGE_WORDS.backOnline,
-            description: CHANGE_WORDS.saveNow,
-            type: 'info',
-          }),
-        { once: true, signal: onlineWaitRef.current.signal },
-      );
-      addToast({
-        title: CHANGE_WORDS.offline,
-        description: CHANGE_WORDS.keepOpen,
-        type: 'info',
-      });
-      return;
-    }
+    if (needsServer && refuseOffline()) return;
     isSavingRef.current = true;
     setError(null);
     setStaleFacts(null);
@@ -703,43 +711,49 @@ export function useChangeFlow({
         }
       }
       if (afterSave) {
-        try {
-          const done = await afterSave(
-            span.kind === 'version' ? span.effectiveFrom : today,
-            span.kind === 'version' ? span.effectiveUntil : null,
-          );
-          if (done && done.cleared.length > 0) {
-            const { cleared, billId, billName } = done;
+        const follow = async () => {
+          try {
+            const done = await afterSave(
+              span.kind === 'version' ? span.effectiveFrom : today,
+              span.kind === 'version' ? span.effectiveUntil : null,
+            );
+            if (done && done.cleared.length > 0) {
+              const { cleared, billId, billName } = done;
+              addToast({
+                title: PAY_SHARE_WORDS.pinsClearedToast(
+                  billName,
+                  cleared.length,
+                ),
+                type: 'success',
+                duration: UNDO_WINDOW_MS,
+                action: {
+                  label: PAY_SHARE_WORDS.undoPins,
+                  onClick: () =>
+                    void restoreBillPins(
+                      user.uid,
+                      encryption,
+                      billId,
+                      billName,
+                      cleared,
+                    ).catch((undoError: unknown) =>
+                      addToast({
+                        title: PAY_SHARE_WORDS.undoFailed,
+                        description: getErrorMessage(undoError, ''),
+                        type: 'error',
+                      }),
+                    ),
+                },
+              });
+            }
+          } catch (afterError) {
             addToast({
-              title: PAY_SHARE_WORDS.pinsClearedToast(billName, cleared.length),
-              type: 'success',
-              duration: UNDO_WINDOW_MS,
-              action: {
-                label: PAY_SHARE_WORDS.undoPins,
-                onClick: () =>
-                  void restoreBillPins(
-                    user.uid,
-                    encryption,
-                    billId,
-                    billName,
-                    cleared,
-                  ).catch((undoError: unknown) =>
-                    addToast({
-                      title: PAY_SHARE_WORDS.undoFailed,
-                      description: getErrorMessage(undoError, ''),
-                      type: 'error',
-                    }),
-                  ),
-              },
+              title: CHANGE_WORDS.savedButStale,
+              description: getErrorMessage(afterError, ''),
+              type: 'error',
             });
           }
-        } catch (afterError) {
-          addToast({
-            title: CHANGE_WORDS.savedButStale,
-            description: getErrorMessage(afterError, ''),
-            type: 'error',
-          });
-        }
+        };
+        await settleQueuedWrite(follow(), { isQueued: false });
       }
       onDone();
     } catch (saveError) {
@@ -775,6 +789,7 @@ export function useChangeFlow({
   };
 
   return {
+    refuseOffline,
     kind,
     current: pair.current,
     candidate: pair.candidate,
