@@ -37,6 +37,8 @@ check('miles and feet: miles from about 0.1 mi, one decimal under 10, whole abov
   assert.equal(formatDistance(3900, 'imperial'), '2.4 mi');
   assert.equal(formatDistance(9.96 * MILE, 'imperial'), '10 mi');
   assert.equal(formatDistance(42.4 * MILE, 'imperial'), '42 mi');
+  assert.equal(formatDistance(2573 * MILE, 'imperial'), '2,573 mi');
+  assert.equal(formatDistance(12451 * MILE, 'imperial'), '12,451 mi');
 });
 
 check('kilometers and meters: meters in tens under 1 km, then km', () => {
