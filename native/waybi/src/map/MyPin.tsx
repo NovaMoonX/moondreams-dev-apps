@@ -10,7 +10,7 @@ import type { StoredPhoto } from '@/photos/photoModel';
  * the tag's height, so the pin itself stays centered on your spot. Also shown on the components screen
  * (waybi://dev/components), since CI's emulator draws no map pins.
  */
-export function MyPin({ uid, name, photo = null }: { uid: string; name: string | null; photo?: StoredPhoto | null }) {
+export function MyPin({ uid, name, photo }: { uid: string; name: string | null; photo: StoredPhoto | null }) {
   return (
     <View accessibilityLabel='You, your spot on the map' testID='my-pin' className='items-center'>
       <View className='bg-primary h-4 justify-center rounded-full px-1.5'>

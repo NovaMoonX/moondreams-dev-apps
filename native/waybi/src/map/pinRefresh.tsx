@@ -15,7 +15,7 @@ import {
 // @maplibre/maplibre-react-native 11), taken again only when the view's size changes. A photo that loads after that
 // picture stays out of it, so Nova's pin was an empty circle though she had set a photo (Dec 25). The map library's own
 // answer is ViewAnnotation's refresh(), "call this for example from Image#onLoad": each pin passes its annotation's
-// refresh down here, and a photo inside the pin calls it once it has loaded (src/map/PinPhoto.tsx).
+// refresh down here, and a photo inside the pin calls it once it has loaded (src/components/PersonPicture.tsx).
 //
 // An earlier try grew the pin by a pixel instead. On an emulator that drew every pin as a blank white disc (Mac check,
 // Dec 25), so the picture is now only ever retaken through refresh().

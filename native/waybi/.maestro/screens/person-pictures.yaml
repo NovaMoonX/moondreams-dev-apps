@@ -1,0 +1,59 @@
+# A person looks the same everywhere (Nova, Dec 25: her own row in a circle showed an initial though she has a photo, and
+# the map's list drew her photo smaller than everyone else's). The test person and Kai have the made-up photo, Mom has
+# none and shows her initial on her own color. The same three looks must repeat in every picture.
+#   01: the map's list, You the same size as the others.   02: the circle's list of people.
+#   03: just joined, the overlapping pictures.   04: Your account.   05: the photo step.
+appId: dev.moondreams.waybi
+---
+- runFlow: lib/start.yaml
+- runScript: lib/pin-photos.js
+- extendedWaitUntil:
+    visible:
+      id: map-screen
+    timeout: 30000
+- extendedWaitUntil:
+    visible: Kai
+    timeout: 20000
+- tapOn:
+    id: people-sheet-header
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: you-row
+    direction: DOWN
+    timeout: 10000
+    centerElement: true
+- takeScreenshot: 01-map-list
+- openLink: waybi://circles/seed-circle-family
+- scrollUntilVisible:
+    element: 'Mom'
+    direction: DOWN
+    timeout: 20000
+    centerElement: true
+- extendedWaitUntil:
+    visible:
+      id: person-photo
+    timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 02-circle-people
+- openLink: waybi://onboarding/ready?cid=seed-circle-family&name=Family&joined=1
+- extendedWaitUntil:
+    visible:
+      id: person-photo
+    timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 03-just-joined
+- openLink: waybi://account
+- extendedWaitUntil:
+    visible: YOUR PHOTO
+    timeout: 20000
+- assertVisible: Change photo
+- takeScreenshot: 04-your-account
+- openLink: waybi://onboarding/photo
+- extendedWaitUntil:
+    visible:
+      id: person-photo
+    timeout: 20000
+- takeScreenshot: 05-photo-step

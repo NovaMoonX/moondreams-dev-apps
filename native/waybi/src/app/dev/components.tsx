@@ -126,7 +126,7 @@ export default function Components() {
         <Label description='Your own spot on the map, as the map draws it.'>Your pin</Label>
         <View className='bg-muted items-center rounded-2xl py-6'>
           <View testID='my-pin-samples' className='flex-row items-center gap-6'>
-            <MyPin uid='sample-you' name='Nova' />
+            <MyPin uid='sample-you' name='Nova' photo={null} />
             {/* With a photo, beside someone else's with one: all pins one size, the photo shown once loaded. */}
             <MyPin uid='sample-you' name='Nova' photo={SAMPLE_PHOTO} />
             <PersonAvatar uid='sample-kai' name='Kai' freshness='recent' photo={SAMPLE_PHOTO} onMap />
@@ -139,9 +139,9 @@ export default function Components() {
           Pins
         </Label>
         <View testID='pin-samples' className='flex-row items-center gap-6 py-2'>
-          <PersonAvatar uid='sample-kai' name='Kai' freshness='recent' onMap />
-          <PersonAvatar uid='sample-sam' name='Sam' freshness='gettingOld' onMap />
-          <PersonAvatar uid='sample-robin' name='Robin' freshness='lastKnown' onMap />
+          <PersonAvatar uid='sample-kai' name='Kai' freshness='recent' photo={null} onMap />
+          <PersonAvatar uid='sample-sam' name='Sam' freshness='gettingOld' photo={null} onMap />
+          <PersonAvatar uid='sample-robin' name='Robin' freshness='lastKnown' photo={null} onMap />
         </View>
       </View>
 

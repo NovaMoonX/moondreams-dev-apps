@@ -7,5 +7,6 @@ its update number instead (people already have those, so the next What's new lea
 boils "Next version" down into that version's entry in src/constants/whatsNew.ts, then clears both lists.
 
 Next version (0.1.6):
+- Photos show everywhere a person does: in a circle's list, when you join, and on the map.
 
 Shipped over the air:

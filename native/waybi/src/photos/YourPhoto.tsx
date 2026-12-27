@@ -1,40 +1,19 @@
-import { Button, cn, useActionModal, useToast } from '@moondreams/native-ui';
+import { Button, useActionModal, useToast } from '@moondreams/native-ui';
 import { useState } from 'react';
-import { Image, Text, View } from 'react-native';
+import { View } from 'react-native';
 
 import { useAuth } from '@/auth/AuthProvider';
 import { memberName, useMyCircleIds } from '@/data/circles';
 import { removeMyPhoto, saveMyPhoto, useMyPhoto } from '@/data/photos';
 import { useShowError } from '@/debug/DebugDetails';
-import { toneFor } from '@/components/PersonRow';
+import { PersonPicture } from '@/components/PersonPicture';
 import { PhotoTooLargeError, pickPhoto } from '@/photos/pickPhoto';
-import { photoUri, type StoredPhoto } from '@/photos/photoModel';
+import type { StoredPhoto } from '@/photos/photoModel';
 
-/**
- * Your photo in a circle, or your initial on your own color when you have none, as your circles see you. Pip is
- * Waybi's mascot and never stands for a person (owner, Dec 25).
- */
-export function PhotoCircle({ photo, size }: { photo: StoredPhoto | null; size: number }) {
+/** Your own picture, as your circles see you, at the size a screen about it needs. */
+export function YourPicture({ photo, size }: { photo: StoredPhoto | null; size: number }) {
   const { user } = useAuth();
-  const initial = ((user ? memberName(user) : null)?.trim()[0] ?? '?').toUpperCase();
-  return (
-    <View
-      className={cn('items-center justify-center overflow-hidden rounded-full', toneFor(user?.uid ?? ''))}
-      style={{ width: size, height: size }}
-    >
-      {photo ? (
-        <Image
-          source={{ uri: photoUri(photo) }}
-          accessibilityIgnoresInvertColors
-          style={{ width: size, height: size }}
-        />
-      ) : (
-        <Text className='font-sans-extrabold text-avatar-foreground' style={{ fontSize: size * 0.42 }}>
-          {initial}
-        </Text>
-      )}
-    </View>
-  );
+  return <PersonPicture uid={user?.uid ?? ''} name={user ? memberName(user) : null} photo={photo} size={size} />;
 }
 
 /** Picking, saving and removing your photo, shared by Your account and the step after your first circle. */
@@ -99,7 +78,7 @@ export function YourPhotoRow() {
   const { photo, loaded, busy, pick, remove } = usePhotoActions();
   return (
     <View className='bg-muted flex-row items-center gap-4 rounded-2xl px-4 py-3'>
-      <PhotoCircle photo={photo} size={56} />
+      <YourPicture photo={photo} size={56} />
       <View className='flex-1 gap-2'>
         <Button size='sm' variant='secondary' loading={busy} disabled={!loaded} onPress={() => void pick()}>
           {photo ? 'Change photo' : 'Add a photo'}
