@@ -301,8 +301,7 @@ internal object GeofenceController {
         val waiting = (0 until all.length()).map { org.json.JSONObject(all.getString(it)) }
             .filter { it.optString("uid") == uid && !it.optBoolean("sent", true) }
         if (waiting.isEmpty()) return emptyList()
-        FirebaseSetup.ensure(context)
-        val root = com.google.firebase.database.FirebaseDatabase.getInstance().reference
+        val root = FirebaseSetup.database(context).reference
         return waiting.mapNotNull { v ->
             val upload = VisitUpload.of(uid, v) ?: run {
                 markSent(v.getLong("atMs"), v.getString("placeId"), v.getString("kind"))
