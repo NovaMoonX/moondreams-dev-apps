@@ -402,13 +402,18 @@ jobs:
           message: Release ${{ needs.prepare.outputs.version }} (${{ github.sha }})
           github-token: ${{ github.token }}
 
-      - name: Submit to Google Play internal testing
+      # The Play track is the app's store-tracks.json "android" (internal testing when there's no file).
+      - name: Submit to Google Play
         env:
           SOURCE: ${{ steps.build.outputs.source }}
           BUILD_PATH: ${{ steps.build.outputs.path }}
           BUILD_ID: ${{ steps.build.outputs.build-id }}
         run: |
           if [ "$SOURCE" = github ]; then from=(--path "$BUILD_PATH"); else from=(--id "$BUILD_ID"); fi
+          track=$(cd "$GITHUB_WORKSPACE" && npx --yes tsx@4 scripts/native/release/storeTracks.ts | sed -n "s/^android_track=//p")
+          [ -n "$track" ] || { echo "::error::Couldn't read the Play track from native/$APP/store-tracks.json."; exit 1; }
+          TRACK="$track" node -e "const fs=require('fs');const j=JSON.parse(fs.readFileSync('eas.json','utf8'));j.submit.production.android={...j.submit.production.android,track:process.env.TRACK};fs.writeFileSync('eas.json',JSON.stringify(j,null,2))"
+          echo "Submitting to Play's $track track."
           eas submit --platform android --profile production "${from[@]}" --non-interactive --wait
 
   build-ios:
@@ -524,6 +529,12 @@ jobs:
         run: |
           gate_tag="$APP-mobile-gate-android-v$APP_VERSION"
           if git ls-remote --exit-code --tags origin "refs/tags/$gate_tag" >/dev/null 2>&1; then echo "Android users were already prompted for $APP_VERSION."; exit 0; fi
+          # Only Play internal testing has no review. On any other track (store-tracks.json), phones aren't asked yet, so
+          # nobody is told to update to a version Google hasn't let them install.
+          if [ "$(npx tsx scripts/native/release/storeTracks.ts | sed -n 's/^android_prompt_now=//p')" != true ]; then
+            echo "::notice::$APP $APP_VERSION went to a Play track with a review, so Android users aren't asked to update yet. Once Play Console shows it available to testers, run the Mobile update prompt workflow with force and platform android."
+            exit 0
+          fi
           PLATFORMS=android npx tsx scripts/native/release/publishGate.ts
           git tag -f "$gate_tag" "$GITHUB_SHA"
           git push origin "refs/tags/$gate_tag"
@@ -592,6 +603,12 @@ jobs:
         run: |
           gate_tag="$APP-mobile-gate-android-v$APP_VERSION"
           if git ls-remote --exit-code --tags origin "refs/tags/$gate_tag" >/dev/null 2>&1; then echo "Android users were already prompted for $APP_VERSION."; exit 0; fi
+          # Only Play internal testing has no review. On any other track (store-tracks.json), phones aren't asked yet, so
+          # nobody is told to update to a version Google hasn't let them install.
+          if [ "$(npx tsx scripts/native/release/storeTracks.ts | sed -n 's/^android_prompt_now=//p')" != true ]; then
+            echo "::notice::$APP $APP_VERSION went to a Play track with a review, so Android users aren't asked to update yet. Once Play Console shows it available to testers, run the Mobile update prompt workflow with force and platform android."
+            exit 0
+          fi
           PLATFORMS=android npx tsx scripts/native/release/publishGate.ts
           git tag -f "$gate_tag" "$GITHUB_SHA"
           git push origin "refs/tags/$gate_tag"

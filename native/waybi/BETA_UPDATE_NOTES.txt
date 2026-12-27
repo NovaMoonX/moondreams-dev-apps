@@ -8,5 +8,7 @@ boils "Next version" down into that version's entry in src/constants/whatsNew.ts
 
 Next version (0.1.6):
 - When Waybi needs an update, you can take a break from all your circles right from that screen, so nobody sees where you are until you've updated.
+- Tap someone to open their page: how fresh their spot is, how close they are, and directions to them.
+- When someone's break has no end time, their circle sees "Taking a break", without a wrong date.
 
 Shipped over the air:
