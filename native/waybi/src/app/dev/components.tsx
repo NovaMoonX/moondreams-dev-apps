@@ -35,6 +35,7 @@ function PeopleSample() {
           key={person.uid}
           uid={person.uid}
           name={person.name}
+          photo={null}
           level='live'
           freshness={person.freshness}
           spotMs={person.spotMs}
