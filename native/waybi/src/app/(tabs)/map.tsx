@@ -47,13 +47,14 @@ import { liveDetail, pinLook, readLiveDot, readsFor } from '@/live/liveDot';
 import { slowedExplainer, viewerPausedLine } from '@/live/liveCopy';
 import { cameraFrame, FRAME_START, framePadding, type FrameSpot, nextFrameStep } from '@/map/frame';
 import { LiveDotPin } from '@/map/LiveDotPin';
-import { type Pile, type PilePin, pilesAt, pileTap, ringSpots, stillOpen } from '@/map/pinPiles';
+import { PIN_TOUCH_PT, type Pile, type PilePin, pilesAt, pileTap, ringSpots, stillOpen, worldPoint } from '@/map/pinPiles';
 import { OpenInMapsSheet } from '@/map/OpenInMapsSheet';
 import { storeLabelLayer } from '@/map/storeLabels';
 import { useLiveRecords } from '@/map/useLiveRecords';
 import { useCirclePlaces, useFirstMapHint, useWhereNames, WHERE_LAYERS, type WhereAsk } from '@/map/useWhereNames';
 import { isMoving, type WhereAccess, whereLine } from '@/map/whereLine';
 import { useReceivedLog } from '@/tracking/useReceivedLog';
+import { YouRow } from '@/map/YouRow';
 import { Pip } from '@/art/WaybiArt';
 import { MyPin } from '@/map/MyPin';
 import { RefreshingPin } from '@/map/pinRefresh';
@@ -599,6 +600,25 @@ export default function MapHome() {
         distance: (meters) => formatDistance(meters, units),
       }) ?? person.liveActivity,
   }));
+  // You, at the bottom of the list: your own spot as your circles see it (Nova, Dec 24).
+  const mySpotMs = mySpot ? spotTimeMs(mySpot) : null;
+  const myFreshness = personFreshness({ atMs: mySpotMs, breakUntil: null, isLiveLevel: false }, serverNow);
+  const myWhere = mySpot
+    ? whereLine({
+        access: 'street',
+        spot: mySpot,
+        freshness: myFreshness,
+        moving: false,
+        speedMps: null,
+        names: whereNames[VIEWER_KEY] ?? null,
+        places: circlePlaces,
+        atPlaceName: null,
+        // Worded from nowhere in particular, so it never says "Near you" about you.
+        viewer: { spot: null, town: null },
+        units,
+        distance: (meters) => formatDistance(meters, units),
+      })
+    : null;
   const showHint = useFirstMapHint(people.some((person) => person.spot !== null));
   const pinned = people.filter((person) => person.spot !== null);
   // Who stands in which of the map's places: each person with the smallest place that holds them, whose own icon then
@@ -757,8 +777,21 @@ export default function MapHome() {
   ];
   const piles = pilesAt(pilePins, zoom);
   const openPile = stillOpen(openKey, piles);
+  // Dev builds only: where a tapped pile's pins should land, so a screens flow can check they are apart and above the
+  // sheet (the Mac, Dec 25: they landed under its top edge, still touching).
+  const [lastSpread, setLastSpread] = useState<string>('no tap');
   const tapPile = (pile: Pile) => {
     const tap = pileTap(pile, pilePins, zoom);
+    if (__DEV__ && tap.kind === 'open') {
+      const ring = Object.values(ringSpots(pile, zoom)).map(([lon, lat]) => worldPoint(lon, lat, zoom));
+      const level = ring.length === 2 && Math.abs(ring[0][1] - ring[1][1]) < 1 ? 'yes' : 'no';
+      setLastSpread(`opened side-by-side:${level}`);
+    }
+    if (__DEV__ && tap.kind === 'zoom') {
+      const pad = paddingAt(sheetIndex);
+      const sheetTop = areaHeight - (areaHeight * SNAPS[Math.min(Math.max(sheetIndex, 0), TOP_SNAP)] + RIDE_HEIGHT);
+      setLastSpread(spreadReport(pilePins.filter((pin) => pile.ids.includes(pin.id)), tap.center, tap.zoom, pad, mapSize, sheetTop));
+    }
     touched.current = frameFor;
     if (tap.kind === 'open') {
       justOpened.current = true;
@@ -766,7 +799,10 @@ export default function MapHome() {
         justOpened.current = false;
       }, 400);
       setOpenKey(tap.key);
-    } else camera.current?.flyTo({ center: tap.center, zoom: tap.zoom, duration: 600 });
+    } else {
+      // Centered in the part of the map above the sheet, so the pins don't land under its top edge (the Mac, Dec 25).
+      camera.current?.flyTo({ center: tap.center, zoom: tap.zoom, padding: paddingAt(sheetIndex), duration: 600 });
+    }
   };
 
   const centerOnMe = () => {
@@ -864,7 +900,19 @@ export default function MapHome() {
               <Layer key={layer.id} {...layer} />
             ))}
             {placesShown ? (
-              <PlacesOnMap places={places} cid={circle?.cid ?? null} pinsKey={pinsKey} taken={takenPlaces} />
+              <PlacesOnMap
+                places={places}
+                cid={circle?.cid ?? null}
+                pinsKey={pinsKey}
+                taken={takenPlaces}
+                // Where pins actually sit: a pile's spot, or each pin of an opened pile on its ring.
+                people={piles.flatMap((pile) =>
+                  pile.ids.length > 1 && pile.key === openPile?.key
+                    ? Object.values(ringSpots(pile, zoom)).map(([lon, lat]) => ({ lon, lat }))
+                    : [{ lon: pile.center[0], lat: pile.center[1] }],
+                )}
+                zoom={zoom}
+              />
             ) : null}
             {/* People over places, and the tapped one over everyone (src/map/drawOrder.ts): the pile holding the
                 tapped person is added last, and within it the tapped pin. */}
@@ -998,6 +1046,11 @@ export default function MapHome() {
             {pinned.map((person) => `${person.name ?? person.member.uid}:${person.freshness}`).join(' ') || 'no pins'}
           </Text>
         ) : null}
+        {__DEV__ ? (
+          <Text testID='map-pile-spread' style={styles.probe}>
+            {lastSpread}
+          </Text>
+        ) : null}
 
         {hasCircle ? (
           <View className='absolute left-4 right-4 top-3 flex-row items-center justify-between'>
@@ -1116,6 +1169,23 @@ export default function MapHome() {
               )
             }
             ItemSeparatorComponent={() => <View className='bg-border ml-[58px] h-px' />}
+            ListFooterComponent={
+              uid ? (
+                <View>
+                  <View className='bg-border ml-[58px] h-px' />
+                  <YouRow
+                    uid={uid}
+                    name={user ? memberName(user) : null}
+                    photo={myPhoto}
+                    freshness={myFreshness}
+                    spotMs={mySpotMs}
+                    nowMs={serverNow}
+                    where={myWhere}
+                    onPress={centerOnMe}
+                  />
+                </View>
+              ) : undefined
+            }
             renderItem={({ item: person }: { item: Person }) => (
               <PersonRow
                 uid={person.member.uid}
@@ -1251,3 +1321,32 @@ const TAB_SPACE = 16;
 /** The height kept for a tapped pin's label, above and below alike. */
 const LABEL_SPACE = 44;
 
+/**
+ * Where a tapped pile's pins land on screen once the camera has flown to `center` at `zoom` with `pad`: whether every
+ * pair is clear of each other and every pin is clear of the sheet's top edge. Read by pin-looks.yaml.
+ */
+function spreadReport(
+  pins: PilePin[],
+  center: [number, number],
+  zoom: number,
+  pad: { top: number; right: number; bottom: number; left: number },
+  size: { width: number; height: number },
+  sheetTop: number,
+): string {
+  const half = PIN_TOUCH_PT / 2;
+  const [cx, cy] = worldPoint(center[0], center[1], zoom);
+  const x0 = pad.left + (size.width - pad.left - pad.right) / 2;
+  const y0 = pad.top + (size.height - pad.top - pad.bottom) / 2;
+  const points = pins.map((pin) => {
+    const [x, y] = worldPoint(pin.lon, pin.lat, zoom);
+    return [x - cx + x0, y - cy + y0];
+  });
+  let closest = Infinity;
+  for (let i = 0; i < points.length; i++)
+    for (let j = i + 1; j < points.length; j++)
+      closest = Math.min(closest, Math.hypot(points[i][0] - points[j][0], points[i][1] - points[j][1]));
+  const lowest = Math.max(...points.map(([, y]) => y + half));
+  const apart = closest >= PIN_TOUCH_PT ? 'yes' : 'no';
+  const clear = lowest <= sheetTop ? 'yes' : 'no';
+  return `apart:${apart} (${Math.round(closest)} pt) above-sheet:${clear} (${Math.round(sheetTop - lowest)} pt)`;
+}

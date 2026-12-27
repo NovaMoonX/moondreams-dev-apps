@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 
 import {
   PILE_MAX_ZOOM,
+  APART_GAP_PT,
   PIN_TOUCH_PT,
   pilesAt,
   pileTap,
@@ -64,6 +65,9 @@ const cases = [
       const ring = ringSpots(pile, 12);
       assert.ok(ring.me && ring.kai);
       assert.ok(apartPt({ lon: ring.me[0], lat: ring.me[1] }, { lon: ring.kai[0], lat: ring.kai[1] }, 12) >= PIN_TOUCH_PT);
+      // Side by side, as Nova was shown (Dec 25): the same height, one left of the other.
+      assert.ok(Math.abs(ring.me[1] - ring.kai[1]) < 1e-9, 'two people open side by side');
+      assert.ok(Math.abs(ring.me[0] - ring.kai[0]) > 0);
     },
   ],
   [
@@ -71,6 +75,10 @@ const cases = [
     () => {
       assert.equal(pilesAt([kai, ash], 12).length, 1);
       assert.equal(pilesAt([kai, ash], PILE_MAX_ZOOM).length, 2);
+      // A tap leaves room between them, not pins touching at the edge (the Mac, Dec 25).
+      const tap = pileTap(pilesAt([kai, ash], 12)[0], [kai, ash], 12);
+      assert.equal(tap.kind, 'zoom');
+      assert.ok(apartPt(kai, ash, tap.zoom) >= PIN_TOUCH_PT + APART_GAP_PT);
     },
   ],
   [

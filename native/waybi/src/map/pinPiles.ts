@@ -19,6 +19,11 @@ export type Pile = {
 const TILE = 512;
 /** Two pins closer than this many points on the screen touch (a pin is 40 to 44 points across). */
 export const PIN_TOUCH_PT = 44;
+/**
+ * Room left between two pins once a tap has pulled them apart: touching at the edge still read as overlapping on the
+ * Mac's emulator (Dec 25), and Nova's rule is that dots never overlap.
+ */
+export const APART_GAP_PT = 12;
 /** The closest the map zooms when it pulls a pile apart; past this, streets lose their names. */
 export const PILE_MAX_ZOOM = 18;
 /** How far from the spot each pin of an opened pile sits, in points. */
@@ -77,7 +82,7 @@ export function pilesAt(pins: PilePin[], zoom: number, touchPt = PIN_TOUCH_PT): 
 export function zoomToSeparate(pins: PilePin[], fromZoom: number, maxZoom = PILE_MAX_ZOOM): number | null {
   if (pins.length < 2) return null;
   for (let zoom = Math.ceil(fromZoom * 4) / 4 + 0.25; zoom <= maxZoom + 1e-9; zoom += 0.25) {
-    if (pilesAt(pins, zoom).every((pile) => pile.ids.length === 1)) return zoom;
+    if (pilesAt(pins, zoom, PIN_TOUCH_PT + APART_GAP_PT).every((pile) => pile.ids.length === 1)) return zoom;
   }
   return null;
 }
@@ -92,8 +97,8 @@ export function pileTap(pile: Pile, pins: PilePin[], zoom: number): PileTap {
 }
 
 /**
- * Where each pin of an opened pile sits: a ring around the pile's spot, starting at the top and going clockwise, in
- * the pile's own order. Eight to a ring; a ninth starts a wider ring, so pins never cover each other.
+ * Where each pin of an opened pile sits: a ring around the pile's spot, in the pile's own order. Two people sit side by
+ * side, left then right (what Nova was shown); three or more start at the top and go clockwise. Eight to a ring; a ninth starts a wider ring, so pins never cover each other.
  */
 export function ringSpots(pile: Pile, zoom: number, ringPt = RING_PT): Record<string, [number, number]> {
   const [cx, cy] = worldPoint(pile.center[0], pile.center[1], zoom);
@@ -101,7 +106,8 @@ export function ringSpots(pile: Pile, zoom: number, ringPt = RING_PT): Record<st
   pile.ids.forEach((id, i) => {
     const ring = Math.floor(i / RING_FIRST);
     const inRing = Math.min(RING_FIRST, pile.ids.length - ring * RING_FIRST);
-    const angle = -Math.PI / 2 + ((i % RING_FIRST) * 2 * Math.PI) / inRing;
+    const start = inRing === 2 ? Math.PI : -Math.PI / 2;
+    const angle = start + ((i % RING_FIRST) * 2 * Math.PI) / inRing;
     // Wide enough that neighbors on a full ring don't touch, and each ring a pin's width past the one inside it.
     const inner = Math.max(ringPt, (PIN_TOUCH_PT + 6) / (2 * Math.sin(Math.PI / Math.max(2, RING_FIRST))));
     const radius =

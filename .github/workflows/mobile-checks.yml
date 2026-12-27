@@ -54,6 +54,8 @@ jobs:
       - run: npm run lint
       # The shared rules still catch hand-made keyboard and safe-area padding (native/eslint.native.cjs).
       - run: npm run lint:check
+      # Every screen shown in place of the app has a button that always shows (scripts/checkWayForward.js).
+      - run: npm run check:way-forward
       - run: npm run react:check
       # Directions and the words at the top of a person's page (src/lib/directions.ts, src/person/).
       - run: npm run person:check

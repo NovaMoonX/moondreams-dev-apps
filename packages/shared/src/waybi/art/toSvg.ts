@@ -1,5 +1,5 @@
 import { ART_PALETTE } from './palette';
-import type { Art, ArtNode, Paint } from './types';
+import type { Art, ArtNode, ArtPalette, Paint } from './types';
 
 // A drawing written out as an SVG file's text, for the files that ship as images (the site's Waybi logo, store
 // art): `npm run make:waybi-art` writes them and `npm run check:waybi-art` fails when one differs from this.
@@ -57,14 +57,18 @@ function node(item: ArtNode, paint: (value: Paint | undefined) => string | undef
 }
 
 /**
- * The drawing as SVG text in the light palette, `size` wide. `background` fills the whole box first (a square app
+ * The drawing as SVG text, `size` wide, in the light palette unless given another. `background` fills the whole box first (a square app
  * icon) and `inset` shrinks the drawing toward the middle, as a fraction of the box (0.62 for an icon's mark).
  */
 export function artToSvg(
   art: Art,
-  { size, background, inset = 1 }: { size: number; background?: string; inset?: number },
+  {
+    size,
+    background,
+    inset = 1,
+    palette = ART_PALETTE.light,
+  }: { size: number; background?: string; inset?: number; palette?: ArtPalette },
 ) {
-  const palette = ART_PALETTE.light;
   const paint = (value: Paint | undefined) =>
     value === undefined || value === 'none' || value.startsWith('#') ? value : palette[value as keyof typeof palette];
   const height = Math.round((size * art.height) / art.width);
