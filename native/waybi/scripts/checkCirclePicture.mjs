@@ -100,6 +100,15 @@ check("every place that shows a circle shows its picture", () => {
   );
   ['src/app/circles/[cid].tsx', 'src/app/onboarding/ready.tsx'].forEach((file) => assert.match(read(file), /<ChangePicture /, file));
 });
+check('with no signal a save sends nothing, says so, and keeps the sheet and the pick', () => {
+  // The phone flow can't cover this: CI's phone keeps the database through adb even in airplane mode.
+  const save = read('src/data/circlePicture.ts').split('export async function saveCirclePicture')[1];
+  assert.ok(save.indexOf('await whenConnected()') > 0 && save.indexOf('await whenConnected()') < save.indexOf('set(pictureRef'));
+  const sheet = read('src/circles/CirclePictureSheet.tsx').split('const save = async')[1].split('return (')[0];
+  const failed = sheet.split('catch (error)')[1];
+  assert.match(failed, /error instanceof OfflineError \? OFFLINE_LINE/);
+  assert.doesNotMatch(failed, /close\(\)|setDraft/);
+});
 check('only members read it, and an invite never carries it', () => {
   const rules = JSON.parse(fs.readFileSync(path.join(ROOT, '../../database.rules.json'), 'utf8')).rules.waybi;
   assert.match(rules.circlePicture.$cid['.read'], /members\/' \+ auth\.uid\)\.exists\(\)/);

@@ -1,11 +1,7 @@
-# A circle's picture: on the circle's page (Family has the one from its name), the sheet that changes it, a pick with no
-# signal (refused, nothing sent, the pick kept), the same pick saved, a photo and taking it off, a circle someone else
-# made (its picture shows, with nothing to change it), then the map's circle button and its list. The phone's own photo
-# picker isn't photographed.
+# A circle's picture: on the circle's page (Family has the one from its name), the sheet that changes it, a pick
+# saved, a photo and taking it off, a circle someone else made (its picture shows, with nothing to change it), then the
+# map's circle button and its list. The phone's own photo picker isn't photographed.
 appId: dev.moondreams.waybi
-# Signal back on however the flow ends (one step turns it off), so later flows keep a network.
-onFlowComplete:
-  - setAirplaneMode: disabled
 ---
 - runFlow: lib/start.yaml
 - runScript:
@@ -32,24 +28,9 @@ onFlowComplete:
 - tapOn:
     id: circle-picture-trip
 
-# No signal: Save says so, the sheet stays open and the pick is still there to try again.
-# The wait lets the phone notice: a Save in the first moments can go out as `sending` instead, which closes the sheet with
-# "Your signal is weak" (run 52149707257 found it closed).
-- setAirplaneMode: enabled
-- runScript:
-    file: lib/circle-picture.js
-    env:
-      STEP: pause
-- tapOn:
-    id: save-circle-picture
-- extendedWaitUntil:
-    visible: "Couldn't reach Waybi. Check your connection and try again."
-    timeout: 20000
-- assertVisible: Picture for Family
-- setAirplaneMode: disabled
-- extendedWaitUntil:
-    notVisible: "Couldn't reach Waybi. Check your connection and try again."
-    timeout: 20000
+# A save with no signal isn't here: airplane mode doesn't cut this phone off from the emulators, since ciFlows.sh forwards
+# the database's port over adb (in runs 52149707257 and 52158036420 the sheet closed, as after a save). circle-picture:check holds
+# it in code, and the release checklist has it on a real phone.
 - takeScreenshot: 03-picked
 - retry:
     maxRetries: 3
@@ -75,10 +56,12 @@ onFlowComplete:
       STEP: photo
 - tapOn:
     id: change-circle-picture
-- extendedWaitUntil:
-    visible:
+# Below the pictures, so out of sight on a short screen or with large text.
+- scrollUntilVisible:
+    element:
       id: remove-circle-photo
-    timeout: 10000
+    direction: DOWN
+    timeout: 20000
 - waitForAnimationToEnd:
     timeout: 3000
 - takeScreenshot: 04-photo
@@ -105,6 +88,11 @@ onFlowComplete:
 
 # The map's button and list. Family's page may still be under this one.
 - back
+- extendedWaitUntil:
+    visible:
+      id: tab-map
+    timeout: 5000
+    optional: true
 - runFlow:
     when:
       notVisible:
