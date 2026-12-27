@@ -16,6 +16,8 @@ export const MAX_WAITING = 10;
 
 const FIRST_WAIT_MS = 30_000;
 const LONGEST_WAIT_MS = 60 * 60_000;
+/** Tries with a signal before it stops trying by itself (about two days); the person is told and can try again. */
+export const MAX_TRIES = 50;
 
 /** Adds a report, or answers null when the list is full: the person is told, and nothing older is dropped for it. */
 export function addWaiting<T>(
@@ -29,15 +31,24 @@ export function addWaiting<T>(
 
 const waitAfter = (tries: number) => Math.min(FIRST_WAIT_MS * 2 ** Math.max(0, tries - 1), LONGEST_WAIT_MS);
 
-/** The oldest report due a try now, or null. `isBackOnline` tries at once, whatever the wait was. */
+/** Whether a report has used up its tries: it stays on the phone, and the person is asked what to do with it. */
+export const isStuck = <T>(waiting: WaitingReport<T>) => waiting.tries >= MAX_TRIES;
+
+/**
+ * The oldest report due a try now, or null. Ask only while there is a signal, so time without one uses up no tries.
+ * `backOnlineAtMs` is when the signal last came back: a report not tried since then goes at once, whatever its wait.
+ */
 export function nextToSend<T>(
   all: readonly WaitingReport<T>[],
   nowMs: number,
-  isBackOnline = false,
+  backOnlineAtMs: number | null = null,
 ): WaitingReport<T> | null {
   const isDue = ({ tries, lastTryMs }: WaitingReport<T>) =>
-    lastTryMs === null || isBackOnline || nowMs < lastTryMs || nowMs - lastTryMs >= waitAfter(tries);
-  return [...all].sort((a, b) => a.madeAtMs - b.madeAtMs).find(isDue) ?? null;
+    lastTryMs === null ||
+    (backOnlineAtMs !== null && lastTryMs < backOnlineAtMs) ||
+    nowMs < lastTryMs ||
+    nowMs - lastTryMs >= waitAfter(tries);
+  return [...all].sort((a, b) => a.madeAtMs - b.madeAtMs).find((waiting) => !isStuck(waiting) && isDue(waiting)) ?? null;
 }
 
 /** The list after a try: gone once `sent` or `refused` for good, kept and counted on `later`. */
@@ -52,3 +63,7 @@ export function afterTry<T>(
     waiting.key === key ? { ...waiting, tries: waiting.tries + 1, lastTryMs: nowMs } : waiting,
   );
 }
+
+/** Starts a stuck report's tries over, when the person asks for it. */
+export const tryAgain = <T>(all: readonly WaitingReport<T>[], key: string): WaitingReport<T>[] =>
+  all.map((waiting) => (waiting.key === key ? { ...waiting, tries: 0, lastTryMs: null } : waiting));

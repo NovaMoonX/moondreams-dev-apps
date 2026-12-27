@@ -7,6 +7,7 @@ export type ReportDetails = {
   build: string | null;
   platform: 'android' | 'ios' | 'web';
   systemVersion: string | null;
+  /** The model, never the name its owner gave it. */
   phone: string | null;
   /** The screen's name as people know it, never its address: an address can hold an id. */
   screen: string;
@@ -31,9 +32,24 @@ const flag = (value: unknown): boolean | null => (typeof value === 'boolean' ? v
 const oneOf = <T extends string>(value: unknown, allowed: readonly T[]): T | null =>
   allowed.find((item) => item === value) ?? null;
 
-/** A failure's code when it reads as one (`functions/not-found`), or null: anything else could be a sentence or an id. */
+/** The shapes failures' codes come in: Firebase's own (`functions/not-found`), Expo's (`ERR_…`) and Google sign-in's. */
+const ERROR_CODE =
+  /^((app|appCheck|app-check|auth|database|firestore|functions|installations|messaging|storage)\/[a-z-]{2,60}|ERR_[A-Z_]{2,60}|DEVELOPER_ERROR)$/;
+
+/** A failure's code when it is one of the known shapes, or null: anything else could be a sentence, a name or an id. */
 export const cleanErrorCode = (value: unknown): string | null =>
-  typeof value === 'string' && /^[a-z]{2,20}(\/[a-z-]{2,40})?$/.test(value) ? value : null;
+  typeof value === 'string' && ERROR_CODE.test(value) ? value : null;
+
+/** A phone's model. A phone's own name ("Kai's iPhone") says whose it is, so that shape is refused. */
+const phoneModel = (value: unknown): string | null => {
+  const model = text(value);
+  return model === null || /['’]/.test(model) ? null : model;
+};
+/** A screen's name; an address (`/circles/…`) can hold an id. */
+const screenName = (value: unknown): string => {
+  const name = text(value);
+  return name === null || name.includes('/') ? 'Unknown' : name;
+};
 
 /** The details as they are sent, from whatever the app read. */
 export function reportDetails(read: Record<keyof ReportDetails, unknown>): ReportDetails {
@@ -42,8 +58,8 @@ export function reportDetails(read: Record<keyof ReportDetails, unknown>): Repor
     build: text(read.build),
     platform: oneOf(read.platform, ['android', 'ios', 'web'] as const) ?? 'web',
     systemVersion: text(read.systemVersion),
-    phone: text(read.phone),
-    screen: text(read.screen) ?? 'Unknown',
+    phone: phoneModel(read.phone),
+    screen: screenName(read.screen),
     textScale: size(read.textScale),
     windowWidth: size(read.windowWidth),
     windowHeight: size(read.windowHeight),
@@ -65,7 +81,7 @@ export type HealthLog = {
 const MAX_COUNTERS = 120;
 const MAX_BATTERY = 200;
 /** Counter names are the app's own dotted words (`kept.moving`); a digit would mean an id or a place got in. */
-const COUNTER_NAME = /^[A-Za-z_]{1,30}(\.[A-Za-z_]{1,30}){0,2}$/;
+const COUNTER_NAME = /^[A-Za-z_]{1,60}(\.[A-Za-z_]{1,60}){0,2}$/;
 
 const isCount = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
 

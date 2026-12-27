@@ -7,11 +7,11 @@ export type Motion = { x: number; y: number; z: number; atMs: number };
 /** How often to read the sensor: slower than this can miss half of a quick shake. */
 export const SHAKE_READ_MS = 50;
 
-/** Motion on top of gravity that counts as a jolt: a hard walk stays under it. */
-const JOLT_G = 1.4;
+/** Motion on top of gravity that counts as a jolt: a hand swinging on a run mostly stays under it. */
+const JOLT_G = 1.8;
 /** Back-and-forth jolts needed, and how long they may take together. */
 const JOLTS = 4;
-const WINDOW_MS = 1200;
+const WINDOW_MS = 900;
 /** Two readings of the same swing count once. */
 const SAME_SWING_MS = 80;
 /** After a shake, nothing counts for this long, so one shake opens one question. */
@@ -23,8 +23,8 @@ type Vector = [number, number, number];
 const dot = (a: Vector, b: Vector) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 
 /**
- * Feed it each reading; it answers true once per shake. Only jolts that turn back on the one before count, so a bump,
- * a drop or a run (which all push one way) don't add up to a shake.
+ * Feed it each reading; it answers true once per shake. Only jolts that turn back on the one before count, so a bump
+ * or a drop doesn't add up to a shake, and they have to come faster than an arm swings on a run.
  */
 export function createShakeDetector(): (motion: Motion) => boolean {
   let gravity: Vector | null = null;
