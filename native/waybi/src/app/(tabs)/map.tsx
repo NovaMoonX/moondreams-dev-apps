@@ -620,6 +620,7 @@ export default function MapHome() {
         names: whereNames[VIEWER_KEY] ?? null,
         places: circlePlaces,
         atPlaceName: null,
+        waiting: 'Finding where you are…',
         // Worded from nowhere in particular, so it never says "Near you" about you.
         viewer: { spot: null, town: null },
         units,
