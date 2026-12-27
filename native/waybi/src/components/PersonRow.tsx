@@ -54,21 +54,17 @@ function LastSeenBadge() {
 
 /**
  * A person's picture (`PersonPicture`) with what its spot says around it. On the map every pin has the same light
- * border, and its ring says how fresh the spot is: a dashed amber ring for getting old and a gray one with a clock for
- * last known, both faded, so an old spot never looks like where they are now. A green ring with a halo is for Live, only
+ * border, and how faded it is says how fresh the spot is: faded for getting old, more faded with a gray ring and a clock
+ * for last known, so an old spot never looks like where they are now. No dashed or amber ring (Nova, Dec 25: "I don't
+ * really like the dash look at all"). A green ring with a halo is for Live, only
  * while a Live sharer's updates keep coming (`src/live/liveDot.ts`). A slowed Live sharer's pin adds a low-battery badge
  * and keeps the ring for its spot's age. In the list an old spot looks as it does on the map (faded, the clock once hours
  * old) and a break is marked; a recent spot has no ring there, since the time beside it says it's fresh.
  */
 export function PersonAvatar({ uid, name, freshness, slowed = false, onMap = false, photo }: AvatarProps) {
-  const ring =
-    freshness === 'gettingOld'
-      ? 'border-stale border-dashed'
-      : freshness === 'lastKnown'
-        ? 'border-muted-foreground'
-        : null;
+  const ring = freshness === 'lastKnown' ? 'border-muted-foreground' : null;
   const avatar = (
-    <View className={cn(freshness === 'gettingOld' && 'opacity-80', freshness === 'lastKnown' && 'opacity-60')}>
+    <View className={cn(freshness === 'gettingOld' && 'opacity-70', freshness === 'lastKnown' && 'opacity-60')}>
       <PersonPicture uid={uid} name={name} photo={photo} onBreak={freshness === 'break'} />
       {ring ? <View className={cn('absolute inset-0 rounded-full border-[3px]', ring)} /> : null}
     </View>
@@ -104,7 +100,7 @@ function mapRing(freshness: Freshness, avatar: ReactNode) {
   }
   // Every other pin, yours included, has the same light 3pt border, so all pins are one size (Nova, Dec 25: "the circles
   // are different sizes", "I don't like the bold, dark border"). A recent spot needs no mark of its own: the old states
-  // carry theirs inside it (a dashed amber ring, a gray ring and a clock, faded).
+  // carry theirs inside it (faded, or faded with a gray ring and a clock).
   return <View className='bg-popover rounded-full p-[3px]'>{avatar}</View>;
 }
 
