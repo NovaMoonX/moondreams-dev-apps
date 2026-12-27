@@ -53,7 +53,8 @@ function ReportDriveCard() {
     onSuccess: (next) => queryClient.setQueryData(REPORT_DRIVE_KEY, next),
   });
   if (status.isPending) return null;
-  if (status.isError) {
+  // Only when nothing is known: a refresh that failed leaves what was read before on the page.
+  if (!status.data) {
     return (
       <p className='text-muted-foreground text-sm'>
         Problem reports couldn&apos;t be checked just now. Refresh in a moment.
@@ -63,64 +64,66 @@ function ReportDriveCard() {
   const { state, folderUrl, oldFolderUrl } = status.data;
   const failure = connect.error ?? returnFailure;
   return (
-    <section className={join(CARD_CLASS, 'space-y-4 p-5')}>
-      <div className='space-y-1'>
-        <h4 className='text-foreground font-semibold'>Problem reports</h4>
-        <p className='text-muted-foreground text-sm'>{WORDS[state]}</p>
-      </div>
-      <div className='flex flex-wrap items-center gap-3'>
-        {state === 'on' ? null : (
-          <Button
-            type='button'
-            disabled={connect.isPending}
-            className={DISABLED_CLASS}
-            onClick={() => connect.mutate()}
-          >
-            {connect.isPending ? 'Connecting…' : 'Connect Google Drive'}
-          </Button>
-        )}
-        {folderUrl === null ? null : (
-          <a
-            href={folderUrl}
-            target='_blank'
-            rel='noreferrer'
-            className='text-foreground text-sm font-medium underline underline-offset-4'
-          >
-            Open the folder
-          </a>
-        )}
-      </div>
-      {oldFolderUrl === null ? null : (
-        <div className='space-y-2'>
-          <p className='text-foreground text-sm'>
-            An older{' '}
+    <section className='space-y-3'>
+      <h3 className='text-foreground text-base font-semibold'>
+        Problem reports
+      </h3>
+      <div className={join(CARD_CLASS, 'space-y-4')}>
+        <p className='text-foreground text-sm'>{WORDS[state]}</p>
+        <div className='flex flex-wrap items-center gap-3'>
+          {state === 'on' ? null : (
+            <Button
+              type='button'
+              disabled={connect.isPending}
+              className={DISABLED_CLASS}
+              onClick={() => connect.mutate()}
+            >
+              {connect.isPending ? 'Connecting…' : 'Connect Google Drive'}
+            </Button>
+          )}
+          {folderUrl === null ? null : (
             <a
-              href={oldFolderUrl}
+              href={folderUrl}
               target='_blank'
               rel='noreferrer'
-              className='font-medium underline underline-offset-4'
+              className='text-foreground text-sm font-medium underline underline-offset-4'
             >
-              Waybi reports folder
-            </a>{' '}
-            may still be in your Drive. Waybi can&apos;t reach it any more, so
-            delete it there to keep old reports from staying.
-          </p>
-          <Button
-            type='button'
-            variant='secondary'
-            disabled={forgetOld.isPending}
-            className={DISABLED_CLASS}
-            onClick={() => forgetOld.mutate()}
-          >
-            I&apos;ve deleted it
-          </Button>
+              Open the folder
+            </a>
+          )}
         </div>
-      )}
-      {failure !== null && state !== 'on' ? (
-        <p role='alert' className='text-destructive text-sm'>
-          {getFailureText(failure)}
-        </p>
-      ) : null}
+        {oldFolderUrl === null ? null : (
+          <div className='space-y-2'>
+            <p className='text-foreground text-sm'>
+              An older{' '}
+              <a
+                href={oldFolderUrl}
+                target='_blank'
+                rel='noreferrer'
+                className='font-medium underline underline-offset-4'
+              >
+                Waybi reports folder
+              </a>{' '}
+              may still be in your Drive. Waybi can&apos;t reach it any more, so
+              delete it there to keep old reports from staying.
+            </p>
+            <Button
+              type='button'
+              variant='secondary'
+              disabled={forgetOld.isPending}
+              className={DISABLED_CLASS}
+              onClick={() => forgetOld.mutate()}
+            >
+              I&apos;ve deleted it
+            </Button>
+          </div>
+        )}
+        {failure !== null && state !== 'on' ? (
+          <p role='alert' className='text-destructive text-sm'>
+            {getFailureText(failure)}
+          </p>
+        ) : null}
+      </div>
     </section>
   );
 }
