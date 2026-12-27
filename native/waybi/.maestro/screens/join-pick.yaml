@@ -19,6 +19,9 @@ appId: dev.moondreams.waybi
 - extendedWaitUntil:
     visible: Join with an invite
     timeout: 10000
+# Tap the field first: typed before the keyboard is up, the first letters were lost (CI, Dec 27: "FR22").
+- tapOn:
+    id: invite-code-input
 - inputText: JNFR22
 - extendedWaitUntil:
     visible: WHAT FRIENDS WILL SEE
