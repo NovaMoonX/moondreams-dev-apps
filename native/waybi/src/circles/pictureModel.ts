@@ -17,8 +17,10 @@ export const PICTURE_CHOICES = [
   { id: 'friends', label: 'Five owls close together' },
   { id: 'ring', label: 'Five owls in a ring' },
   { id: 'home', label: 'An owl at its front door' },
+  { id: 'rooms', label: 'Four owls sharing a house' },
   { id: 'work', label: 'An owl with a briefcase' },
   { id: 'trip', label: 'An owl by the mountains' },
+  { id: 'team', label: 'Three owls in team jerseys' },
   { id: 'pip', label: 'Pip the owl' },
 ] as const satisfies readonly { id: CirclePictureId; label: string }[];
 
@@ -54,6 +56,7 @@ const NAME_HINTS: readonly [RegExp, CirclePictureId][] = [
   [/\b(us two|two of us|you (and|&) me|couple|hubby|wifey)\b/, 'pair'],
   [/\b(trip|travel|vacation|holiday|road|hike|hiking|camping|ski)\b/, 'trip'],
   [/\b(work|office|coworkers?|colleagues?|job)\b/, 'work'],
+  [/\b(team|league|soccer|football|basketball|baseball|softball|volleyball|hockey)\b/, 'team'],
   [/\b(room ?mates?|flat ?mates?|house ?mates?|home|house|apartment)\b/, 'home'],
   [/\b(family|fam|cousins)\b/, 'family'],
   [/\b(siblings?|sisters?|brothers?)\b/, 'siblings'],

@@ -48,6 +48,7 @@ check('each kind of circle gets a picture for it from its name, and a name that 
     pair: 'You & me',
     trip: 'Family trip',
     work: 'Work crew',
+    team: 'Family soccer team',
     home: 'Home',
     family: 'The Family',
     siblings: 'Brothers and sisters',
@@ -56,9 +57,10 @@ check('each kind of circle gets a picture for it from its name, and a name that 
     pip: 'Book club',
   };
   Object.entries(kinds).forEach(([id, name]) => assert.equal(pictureFromName(name), id, name));
-  // Siblings and friends each have a second picture, which only a person picks.
+  assert.equal(pictureFromName('Work team'), 'work');
+  // Siblings, friends and home each have a second picture, which only a person picks.
   const picked = PICTURE_CHOICES.map(({ id }) => id).filter((id) => !(id in kinds));
-  assert.deepEqual(picked, ['branch', 'ring']);
+  assert.deepEqual(picked, ['branch', 'ring', 'rooms']);
 });
 check('what is stored is read back, and anything else counts as nothing', () => {
   assert.deepEqual(readCirclePicture({ pic: 'trip', updatedAt: 1 }), { kind: 'ready', id: 'trip' });
