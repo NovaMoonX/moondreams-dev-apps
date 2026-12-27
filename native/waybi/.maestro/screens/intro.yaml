@@ -1,5 +1,5 @@
 # The intro a fresh install shows before sign-in: Pip's welcome and its four pages, now drawn from the shared art
-# (#1663). Stands in for the Mac's look at the intro on a phone before #1663 merges.
+# (#1663). Add the dark-screens label when a drawing changes: each one is looked at in light and dark.
 appId: dev.moondreams.waybi
 ---
 - runFlow: ../ci/open.yaml
