@@ -21,6 +21,8 @@ on:
 jobs:
   browser_checks:
     runs-on: ubuntu-latest
+    # Usually 3 to 9 minutes; the app-update check once hung past an hour (#1880, Dec 27) and held a runner.
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
