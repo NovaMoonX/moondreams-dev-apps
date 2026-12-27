@@ -44,7 +44,8 @@ function unitWord(unit: Unit, value: number, long: boolean) {
 
 const show = (value: number, unit: Unit, long: boolean) => {
   const shown = tidy(value);
-  return `${shown} ${unitWord(unit, shown, long)}`;
+  // "2,573 mi", so a far spot is read at a glance.
+  return `${String(shown).replace(/\B(?=(\d{3})+$)/, ',')} ${unitWord(unit, shown, long)}`;
 };
 
 // Miles or kilometers: one decimal under 10 (two steps of 0.05 under 1 when fine), whole numbers from 10.
