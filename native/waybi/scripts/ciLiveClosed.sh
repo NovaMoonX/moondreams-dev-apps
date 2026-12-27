@@ -113,12 +113,27 @@ feed() {
 phone_has_location() {
   timeout 20 adb shell dumpsys location < /dev/null 2>/dev/null | grep -q "last location=Location"
 }
+# Where Android's own GPS fix is now ("lat,lon", or nothing). The emulator's console feed can keep answering OK while
+# Android stops taking its spots: in #1917's and #1698's failures (Dec 25) the fix froze about 3.5 minutes after the
+# emulator started, so the app had nothing new to send and the check blamed Live. Each minute the check now makes sure
+# the fix moved with the fed spots, switches to the test provider when it didn't, and fails as "the phone got no spots"
+# if that doesn't move it either, so a stopped feed is never reported as Live stopping.
+phone_fix() {
+  timeout 20 adb shell dumpsys location < /dev/null 2>/dev/null | grep -m1 -oE 'last location=Location\[[a-z]+ -?[0-9.]+,-?[0-9.]+' | grep -oE -- '-?[0-9.]+,-?[0-9.]+$' || true
+}
+last_fix=""
+fix_moved() {
+  local now_fix
+  now_fix=$(phone_fix)
+  if [ -n "$now_fix" ] && [ "$now_fix" != "$last_fix" ]; then last_fix=$now_fix; return 0; fi
+  return 1
+}
 use_test_provider() {
   feed_mode=test
   timeout 15 adb shell appops set com.android.shell android:mock_location allow < /dev/null || true
   timeout 15 adb shell cmd location providers add-test-provider gps < /dev/null || true
   timeout 15 adb shell cmd location providers set-test-provider-enabled gps true < /dev/null || true
-  note "No location from the emulator's console after 30 seconds; feeding spots through Android's test provider for GPS."
+  note "Feeding spots through Android's test provider for GPS from now on."
 }
 # Feeds spots for $1 seconds and checks every minute that a Live spot arrived in the last 150 seconds (Live sends at
 # least once a minute, moving or still). $2 names the stage for the log.
@@ -127,12 +142,22 @@ watch_live() {
   start=$(date +%s)
   while :; do
     for _ in 1 2 3 4; do feed; sleep 15; done
+    if ! fix_moved; then
+      if [ "$feed_mode" = console ]; then
+        note "$stage: the phone's GPS fix stayed at '${last_fix:-none}' though spots were fed; switching to the test provider."
+        use_test_provider
+        for _ in 1 2 3 4; do feed; sleep 15; done
+        fix_moved || fail "$stage: the phone got no spots: its GPS fix stayed at '${last_fix:-none}' with the console and the test provider both feeding, so this says nothing about Live."
+      else
+        fail "$stage: the phone got no spots: its GPS fix stayed at '${last_fix:-none}' with the test provider feeding, so this says nothing about Live."
+      fi
+    fi
     now=$(host_ms); at=$(stream_at)
     # No Live record at all: Live was turned off and its record removed, as the old 10-minute lease did (#1818).
     [ "$at" -gt 0 ] || fail "$stage, $(( ($(date +%s) - start) / 60 )) min: the Live record is gone, so Live was turned off."
     age=$(( (now - at) / 1000 ))
     [ "$age" -gt "$worst" ] && worst=$age
-    note "$stage, $(( ($(date +%s) - start) / 60 )) min: newest Live spot ${age} s old"
+    note "$stage, $(( ($(date +%s) - start) / 60 )) min: newest Live spot ${age} s old, the phone's fix at ${last_fix} ($feed_mode)"
     [ "$age" -le 150 ] || fail "$stage: no Live spot for ${age} seconds (the newest is from $(date -u -d @$((at / 1000)) +%H:%M:%S) UTC)."
     [ $(( $(date +%s) - start )) -ge "$secs" ] && break
   done

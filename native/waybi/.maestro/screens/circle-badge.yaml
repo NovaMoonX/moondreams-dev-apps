@@ -33,6 +33,12 @@ onFlowComplete:
       id: circle-switcher
       text: "Friends. Your sharing: Arrive & leave. Switch circle"
     timeout: 10000
+# The button changes while the list still slides away, so wait until it has gone. This flow opens the list three times
+# on a map that keeps changing (Kai is on Live): a third tap that opens nothing is a closed sheet left behind in the
+# sheet library, never this flow's timing (packages/native-ui/src/Sheet.tsx, Dec 27).
+- extendedWaitUntil:
+    notVisible: Your circles|Bottom sheet backdrop
+    timeout: 10000
 - waitForAnimationToEnd
 - tapOn:
     id: circle-switcher
@@ -42,6 +48,9 @@ onFlowComplete:
     timeout: 10000
 - tapOn:
     id: circle-row-seed-circle-family
+- extendedWaitUntil:
+    notVisible: Your circles|Bottom sheet backdrop
+    timeout: 10000
 
 # Live, in a circle with a long name: the name and the badge both fit.
 - runScript:

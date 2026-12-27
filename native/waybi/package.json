@@ -17,6 +17,7 @@
     "lint": "eslint .",
     "levels:check": "node --experimental-strip-types --no-warnings scripts/checkLevels.mjs",
     "lint:check": "node scripts/checkLintRules.js",
+    "check:way-forward": "node scripts/checkWayForward.js",
     "history:check": "node --experimental-strip-types --no-warnings scripts/checkDayHistory.mjs",
     "packages:check": "expo install --check",
     "person:check": "node --experimental-strip-types --no-warnings scripts/checkPersonPage.mjs",
