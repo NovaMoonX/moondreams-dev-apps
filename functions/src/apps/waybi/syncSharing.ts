@@ -9,6 +9,7 @@ import {
   type SharingLog,
   type SharingStore,
 } from './sharingSync.js';
+import { syncLiveWanted } from './liveWanted.js';
 
 if (getApps().length === 0) {
   initializeApp();
@@ -57,6 +58,9 @@ export const syncWaybiCircleMember = onValueWritten(
       },
     );
     if (written > 0) logger.info('waybi.sharing.grantsWritten', { written });
+    // The person's own phone reads this to keep Live going with Waybi closed (liveWanted.ts). From the record as it
+    // is now, never the event's value: runs can finish out of order, and the newest choice must win.
+    await syncLiveWanted(rtdbStore(event.data.after.ref.root), cid, uid, sharingLog);
   },
 );
 

@@ -1,0 +1,84 @@
+# Places (#1604), run once signed in, from the map: add a place by search (the Functions emulator answers with
+# sample addresses), name it, size it, keep it to yourself, then open it, see the sheet's parts and remove it. Saving
+# needs only the database emulator.
+appId: dev.moondreams.waybi
+---
+- extendedWaitUntil:
+    visible: Places
+    timeout: 15000
+- tapOn: Places
+- extendedWaitUntil:
+    visible: Spots your circles care about
+    timeout: 10000
+- takeScreenshot: places-01-list
+
+- tapOn:
+    id: add-place
+- extendedWaitUntil:
+    visible: Add a place
+    timeout: 5000
+- assertVisible: Only you see it until you add it to a circle.
+- takeScreenshot: places-02-add
+- tapOn:
+    id: place-search
+- inputText: Maple
+- extendedWaitUntil:
+    visible: Maple Avenue
+    timeout: 20000
+- takeScreenshot: places-03-search
+# The credit sits under the results, behind the keyboard until it closes.
+- hideKeyboard
+- assertVisible: Search by Geoapify · © OpenStreetMap
+- tapOn: Maple Avenue
+
+- extendedWaitUntil:
+    visible: Name this place
+    timeout: 5000
+- tapOn: Gym
+- tapOn: Neighborhood
+- assertVisible: 'Neighborhood, 0.2 mi'
+- takeScreenshot: places-04-name-size
+# Back with changes asks first; keep editing.
+- back
+- extendedWaitUntil:
+    visible: Discard this place\?
+    timeout: 5000
+- tapOn: Keep editing
+- tapOn:
+    id: place-next
+
+- extendedWaitUntil:
+    visible: Add Gym to your circles\?
+    timeout: 5000
+- takeScreenshot: places-05-circles
+- tapOn:
+    id: save-place
+- extendedWaitUntil:
+    visible: Gym is saved
+    timeout: 20000
+- extendedWaitUntil:
+    visible: "Only you"
+    timeout: 10000
+- takeScreenshot: places-06-saved
+
+- tapOn:
+    id: place-Gym
+- extendedWaitUntil:
+    visible: WHO HEARS WHEN YOU GET HERE OR LEAVE
+    timeout: 5000
+- assertVisible: 'You count as here within 0.2 mi of the middle \(Neighborhood\)\.'
+- takeScreenshot: places-07-place
+- tapOn: Remove Gym
+- extendedWaitUntil:
+    visible: Remove Gym\?
+    timeout: 5000
+- tapOn: Remove
+- extendedWaitUntil:
+    visible: Gym is removed
+    timeout: 20000
+# Gone from the list (other people's places may still show, so the empty-list line isn't checked).
+- extendedWaitUntil:
+    notVisible:
+      id: place-Gym
+    timeout: 10000
+- takeScreenshot: places-08-removed

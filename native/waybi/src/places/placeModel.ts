@@ -1,16 +1,32 @@
 // What a place is and how saving, removing and leaving change the database. No Firebase here, so the checks can run
 // it with plain Node; `src/data/places.ts` sends what these build in one multi-path update.
 
-/** How big a place is: the stops the size slider labels, and the range it slides over (Android wants 100 m or more). */
-export const PLACE_SIZE_STOPS = [
-  { label: 'Building', meters: 100 },
-  { label: 'Block', meters: 150 },
-  { label: 'Neighborhood', meters: 300 },
-  { label: 'Big area', meters: 500 },
-] as const;
+/**
+ * How big a place is: the stops the size slider labels, in round numbers of each unit (owner, Dec 22: miles by
+ * default, kilometers as a setting, `src/lib/units.ts`), and the range it slides over (Android wants 100 m or more). A place keeps its
+ * size in meters whichever unit made it.
+ */
+export const PLACE_SIZE_STOPS = {
+  // 350 ft, 500 ft, 0.2 mi, 0.3 mi.
+  imperial: [
+    { label: 'Building', meters: 107 },
+    { label: 'Block', meters: 152 },
+    { label: 'Neighborhood', meters: 322 },
+    { label: 'Big area', meters: 483 },
+  ],
+  metric: [
+    { label: 'Building', meters: 100 },
+    { label: 'Block', meters: 150 },
+    { label: 'Neighborhood', meters: 300 },
+    { label: 'Big area', meters: 500 },
+  ],
+} as const;
+export type SizeUnit = keyof typeof PLACE_SIZE_STOPS;
 export const MIN_PLACE_RADIUS_M = 100;
 export const MAX_PLACE_RADIUS_M = 500;
-export const DEFAULT_PLACE_RADIUS_M = 150;
+/** A new place starts at Block. */
+export const defaultRadius = (unit: SizeUnit) =>
+  PLACE_SIZE_STOPS[unit][1].meters;
 
 export const PLACE_NAME_LIMIT = 40;
 /**
@@ -39,7 +55,60 @@ export type PlaceFields = Spot & {
   name: string;
   kind: PlaceKind;
   radiusM: number;
+  /**
+   * The address everyone who sees the place sees with its name (owner, Dec 23: "Place visibility should also include
+   * the address"): the one the search found, or "Near" the street at a dropped pin; '' when Waybi couldn't name one.
+   */
+  address: string;
 };
+
+/** The longest address the rules take; a longer one is cut. */
+export const MAX_ADDRESS_LENGTH = 200;
+
+/** An address as saved: trimmed and cut to fit, or null when there's none, so the database keeps no empty one. */
+export const cleanAddress = (address: string): string | null => {
+  const trimmed = address.trim().slice(0, MAX_ADDRESS_LENGTH).trim();
+  return trimmed.length > 0 ? trimmed : null;
+};
+
+/** What a search result reads as an address: its name, then the town and the rest. */
+export const addressOf = (found: { name: string; detail: string }) =>
+  [found.name, found.detail]
+    .filter((part) => part.trim().length > 0)
+    .join(', ');
+
+/** What the server's street lookup names at a spot; each only when Geoapify had it. */
+export type SpotNames = {
+  street?: string;
+  town?: string;
+  neighborhood?: string;
+  area?: string;
+};
+
+/**
+ * The line for a dropped pin: the street it's near, or else the next largest thing that has a name (owner, Dec 23:
+ * "Fallback to the next largest key element... near a neighborhood, an area or the city"): the neighborhood, then the
+ * park, lake, trail or district, then the town, with the town after the rest when it adds something. '' when Waybi
+ * could name nothing (the place page then shows the spot's numbers, `spotLine`).
+ */
+export function pinAddress(names: SpotNames | null | undefined): string {
+  const clean = (value: string | undefined) => value?.trim() ?? '';
+  const town = clean(names?.town);
+  const near =
+    clean(names?.street) || clean(names?.neighborhood) || clean(names?.area);
+  if (near)
+    return town && town !== near ? `Near ${near}, ${town}` : `Near ${near}`;
+  return town ? `Near ${town}` : '';
+}
+
+/**
+ * A spot as short map numbers, "30.2672, -97.7431": four decimals (about 11 m), plain, so they paste into any map
+ * app. A place's page shows them when it has no address (owner, Dec 24: "why not show an abbreviated longitude and
+ * latitude"). Worked out from the point when shown, never saved as the address, so a later lookup or edit can still
+ * give it a real one.
+ */
+export const spotLine = (spot: { lat: number; lng: number }): string =>
+  `${spot.lat.toFixed(4)}, ${spot.lng.toFixed(4)}`;
 
 /** `waybi/userPlaces/{uid}/{pid}`: the maker's own copy, with the circles it is in. */
 export type OwnPlace = PlaceFields & {
@@ -87,20 +156,24 @@ const isKind = (value: unknown): value is PlaceKind =>
 const clamp = (value: number, low: number, high: number) =>
   Math.min(high, Math.max(low, value));
 
-/** A size in range, whole meters, landing on a labeled stop when it is within 12 m of one. */
-export function settleRadius(meters: number): number {
-  const inRange = Math.round(
-    clamp(meters, MIN_PLACE_RADIUS_M, MAX_PLACE_RADIUS_M),
-  );
-  const near = PLACE_SIZE_STOPS.find(
+/** A size in range, in whole meters, as saved. */
+export const clampRadius = (meters: number) =>
+  Math.round(clamp(meters, MIN_PLACE_RADIUS_M, MAX_PLACE_RADIUS_M));
+
+/** A size from the slider: in range, landing on one of the unit's stops when it is within 12 m of one. */
+export function settleRadius(meters: number, unit: SizeUnit): number {
+  const inRange = clampRadius(meters);
+  const near = PLACE_SIZE_STOPS[unit].find(
     (stop) => Math.abs(stop.meters - inRange) <= 12,
   );
   return near ? near.meters : inRange;
 }
 
-/** The label of the stop a size sits on, or null between stops. */
+/** The label of the stop a size sits on, in either unit, or null between stops. */
 export const sizeLabel = (meters: number) =>
-  PLACE_SIZE_STOPS.find((stop) => stop.meters === meters)?.label ?? null;
+  [...PLACE_SIZE_STOPS.imperial, ...PLACE_SIZE_STOPS.metric].find(
+    (stop) => stop.meters === meters,
+  )?.label ?? null;
 
 /** A typed name, tidied, or null when nothing is left. */
 export function cleanPlaceName(value: string): string | null {
@@ -115,12 +188,19 @@ export const kindForName = (name: string): PlaceKind =>
   )?.kind ?? 'pin';
 
 function readFields(record: Record<string, unknown>): PlaceFields | null {
-  const { name, kind, lat, lng, radiusM } = record;
+  const { name, kind, lat, lng, radiusM, address } = record;
   return typeof name === 'string' &&
     typeof lat === 'number' &&
     typeof lng === 'number' &&
     typeof radiusM === 'number'
-    ? { name, kind: isKind(kind) ? kind : 'pin', lat, lng, radiusM }
+    ? {
+        name,
+        kind: isKind(kind) ? kind : 'pin',
+        lat,
+        lng,
+        radiusM,
+        address: typeof address === 'string' ? address : '',
+      }
     : null;
 }
 
@@ -234,12 +314,20 @@ export function mergePlaces(
   return [...mine, ...shared.values()];
 }
 
-const pickFields = ({ name, kind, lat, lng, radiusM }: PlaceFields) => ({
+const pickFields = ({
   name,
   kind,
   lat,
   lng,
   radiusM,
+  address,
+}: PlaceFields) => ({
+  name,
+  kind,
+  lat,
+  lng,
+  radiusM,
+  address,
 });
 
 const EARTH_RADIUS_M = 6_371_000;
@@ -298,14 +386,17 @@ export function savePlaceWrites(input: SaveInput): Writes {
   const isMember = (cid: string) => myCircleIds.includes(cid);
   const before = input.circlesBefore;
   const after = input.circlesAfter.filter(isMember);
+  const address = cleanAddress(fields.address);
+  // A whole copy leaves out an address it hasn't got; a change writes null, which removes an old one.
   const body = {
     name: fields.name,
     kind: fields.kind,
     lat: fields.lat,
     lng: fields.lng,
-    radiusM: settleRadius(fields.radiusM),
+    radiusM: clampRadius(fields.radiusM),
+    ...(address ? { address } : {}),
   };
-  const change = { ...body, updatedAt: stamp, updatedBy: uid };
+  const change = { ...body, address, updatedAt: stamp, updatedBy: uid };
   const ownPath = `userPlaces/${uid}/${pid}`;
   const own = input.isNew
     ? [
@@ -322,7 +413,7 @@ export function savePlaceWrites(input: SaveInput): Writes {
         ],
       ]
     : [
-        ...fieldWrites(ownPath, { ...body, updatedAt: stamp }),
+        ...fieldWrites(ownPath, { ...body, address, updatedAt: stamp }),
         ...after.map((cid) => [`${ownPath}/circles/${cid}`, true]),
         ...before
           .filter((cid) => !after.includes(cid))
@@ -383,7 +474,8 @@ export const editLeftPlaceWrites = (
   [`circlePlaces/${cid}/${pid}/kind`]: fields.kind,
   [`circlePlaces/${cid}/${pid}/lat`]: fields.lat,
   [`circlePlaces/${cid}/${pid}/lng`]: fields.lng,
-  [`circlePlaces/${cid}/${pid}/radiusM`]: settleRadius(fields.radiusM),
+  [`circlePlaces/${cid}/${pid}/radiusM`]: clampRadius(fields.radiusM),
+  [`circlePlaces/${cid}/${pid}/address`]: cleanAddress(fields.address),
   [`circlePlaces/${cid}/${pid}/updatedAt`]: stamp,
   [`circlePlaces/${cid}/${pid}/updatedBy`]: uid,
 });
@@ -422,3 +514,33 @@ export const canChangePlace = (
   place: VisiblePlace,
   memberIds: string[],
 ) => place.createdBy === uid || !memberIds.includes(place.createdBy);
+
+/** "Home", "Home and Work", "Home, Work and Gym", "Home, Work and 3 more": names for one line of copy. */
+export function listNames(names: string[]): string {
+  if (names.length <= 1) return names[0] ?? '';
+  if (names.length === 2) return `${names[0]} and ${names[1]}`;
+  if (names.length === 3) return `${names[0]}, ${names[1]} and ${names[2]}`;
+  return `${names[0]}, ${names[1]} and ${names.length - 2} more`;
+}
+
+/** The person's own places that are in this circle, which leaving it asks about. */
+export const ownPlacesIn = (own: OwnPlace[], cid: string) =>
+  own.filter((place) => place.circleIds.includes(cid));
+/**
+ * The person's circles that already hold their copy of a place, so saving there changes fields rather than writing a
+ * whole copy. `goneFrom` names a circle whose copy was just removed but may still be in the last read (Undo).
+ */
+export const circlesWithOwnCopy = (
+  byCircle: Record<string, CirclePlace[]>,
+  myCircleIds: string[],
+  pid: string,
+  uid: string,
+  goneFrom?: string,
+) =>
+  myCircleIds.filter(
+    (cid) =>
+      cid !== goneFrom &&
+      (byCircle[cid] ?? []).some(
+        (copy) => copy.pid === pid && copy.createdBy === uid,
+      ),
+  );

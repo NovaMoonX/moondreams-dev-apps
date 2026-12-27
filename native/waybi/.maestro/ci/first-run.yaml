@@ -5,28 +5,5 @@
 # Run: npm run start:emulators, then maestro test .maestro/ci/first-run.yaml
 appId: dev.moondreams.waybi
 ---
-- launchApp:
-    clearState: true
-    stopApp: true
-- openLink: exp+waybi://expo-development-client/?url=http%3A%2F%2F10.0.2.2%3A8081
-- runFlow:
-    when:
-      visible: Connect
-    commands:
-      - tapOn: http://
-      - inputText: 10.0.2.2:8081
-      - tapOn: Connect
-- extendedWaitUntil:
-    visible: Get started
-    timeout: 180000
-- tapOn:
-    text: Continue
-    optional: true
-- assertNotVisible: Keep an eye out for your people, privately.
-- assertVisible: Welcome to Waybi
-- assertVisible:
-    id: welcome-line
-    above:
-      text: Get started
-- assertVisible: I already have an account
-- takeScreenshot: first-run-welcome
+- runFlow: open.yaml
+- runFlow: welcome.yaml

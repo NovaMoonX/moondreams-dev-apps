@@ -5,6 +5,7 @@ import { useCanSeeDebugDetails } from '@lib/debugProfiles/useCanSeeDebugDetails'
 import {
   claimTurnLog,
   readTurnLog,
+  recordTurnSession,
   setTurnLogRecording,
   subscribeTurnLog,
 } from '@/lib/speech/turnLog';
@@ -13,8 +14,8 @@ import {
 export const useTurnLog = () =>
   useSyncExternalStore(subscribeTurnLog, readTurnLog);
 
-/** Records the conversation log while this screen shows, only for viewers who can see debug details; returns whether they can. */
-export function useTurnLogRecording() {
+/** Records the conversation log while this screen shows, only for viewers who can see debug details; returns whether they can. A `session` (what the screen is for) marks where this sitting starts and ends in the log. */
+export function useTurnLogRecording(session?: string) {
   const canSee = useCanSeeDebugDetails();
   const uid = useAuth().user?.uid ?? null;
   useEffect(() => {
@@ -22,7 +23,11 @@ export function useTurnLogRecording() {
   }, [uid]);
   useEffect(() => {
     setTurnLogRecording(canSee);
-    return () => setTurnLogRecording(false);
-  }, [canSee]);
+    if (session !== undefined) recordTurnSession(`${session}: started`);
+    return () => {
+      if (session !== undefined) recordTurnSession(`${session}: ended`);
+      setTurnLogRecording(false);
+    };
+  }, [canSee, session]);
   return canSee;
 }

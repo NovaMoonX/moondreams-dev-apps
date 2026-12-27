@@ -27,4 +27,7 @@ jobs:
       # Scripts import from functions/src, which needs its own packages to typecheck.
       - run: npm ci --prefix functions
       - run: npm run typecheck
+      # Also run before every build, where a miss would stop the deploy after the merge.
+      - run: npm run check:apps
       - run: npm run check:journeys
+      - run: npm run check:app-people

@@ -78,3 +78,9 @@ export function useCanSeeDebugDetails(): boolean {
 
   return canSee;
 }
+
+/**
+ * Whether this phone keeps debug-only records (the run log's received part), outside any screen: the same answer as
+ * the gate, as last stored. Draws nothing, so it needs no DebugBlock.
+ */
+export const keepsDebugRecords = () => __DEV__ || remembered === true;

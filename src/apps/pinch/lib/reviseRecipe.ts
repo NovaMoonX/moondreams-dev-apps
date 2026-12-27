@@ -26,7 +26,7 @@ import type {
 } from '@apps/pinch/types';
 import { getCategories } from '@apps/pinch/utils/categories';
 import { getCollectionKey } from '@apps/pinch/utils/collections';
-import { toCare } from '@apps/pinch/utils/recipeCare';
+import { toRevisedCare } from '@apps/pinch/utils/recipeCare';
 import { cleanGroupName } from '@apps/pinch/utils/ingredientGroups';
 import { readSteps } from '@apps/pinch/utils/normalizeRecipe';
 import { cleanLinks } from '@apps/pinch/utils/recipeLinks';
@@ -129,6 +129,7 @@ const asMinutes = (value: unknown) =>
 export function normalizeRevision(
   raw: unknown,
   knownRefs: ReadonlySet<string>,
+  previousCare: RecipeCare | null = null,
 ): RecipeRevision {
   const parsed = (typeof raw === 'object' && raw !== null ? raw : {}) as Record<
     string,
@@ -202,11 +203,7 @@ export function normalizeRevision(
         (value): value is string => typeof value === 'string',
       ),
     }),
-    care: toCare(
-      typeof parsed.care === 'object' && parsed.care !== null
-        ? (parsed.care as Record<string, unknown>)
-        : null,
-    ),
+    care: toRevisedCare(parsed.care, previousCare),
     source:
       asText(parsed.source)?.slice(0, MAX_SOURCE_LABEL_LENGTH).trim() ?? null,
     collections: [
@@ -274,6 +271,7 @@ export async function reviseRecipe(
     revision: normalizeRevision(
       data.revision,
       new Set(input.ingredients.map((line) => line.ref)),
+      input.care,
     ),
     sources: toSources(data.sources).slice(0, 5),
   };

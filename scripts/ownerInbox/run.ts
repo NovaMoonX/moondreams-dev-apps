@@ -5,12 +5,13 @@
 //   node scripts/ownerInbox/run.ts --from prs.json # builds from saved PRs with their raw status
 //                                                  # comments (implies --dry-run)
 
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 
 import {
   INBOX_MARKER,
   STATUS_MARKER,
   buildInbox,
+  canReuseCi,
   findSessionLink,
   keepOwnerTicks,
   parseGallery,
@@ -35,7 +36,46 @@ const isDryRun = args.includes('--dry-run') || fromFile !== null;
 const repo = process.env.REPO ?? '';
 const token = process.env.GH_TOKEN ?? '';
 
+// What the last run read for each PR, kept by actions/cache between runs (OWNER_INBOX_CACHE). Every run used to read
+// all ~140 open PRs (their comments and their checks), about 300 reads a run, and the inbox alone used up the repo's
+// 1,000 reads an hour (Dec 24, 21:01 UTC: owner-inbox and other checks failing with "API rate limit exceeded for
+// installation"). GitHub doesn't answer "not modified" across Actions tokens, so the saving comes from skipping what
+// can't have changed: a PR's comments are read again only when the PR's updated_at moved (a new or edited comment
+// moves it), and its checks only when its head commit changed, they weren't green yet, a check just finished on that
+// commit, or they were last read over an hour ago (canReuseCi).
+interface CachedPr {
+  updatedAt: string;
+  sha: string;
+  ci: CiState;
+  /** When the checks were last read, so green ones are read again within the hour (canReuseCi). */
+  checkedAt?: string;
+  status: { body: string; updated_at: string } | null;
+}
+const cachePath = process.env.OWNER_INBOX_CACHE ?? '';
+const loadCache = (): Record<string, CachedPr> => {
+  if (!cachePath || !existsSync(cachePath)) return {};
+  try {
+    return JSON.parse(readFileSync(cachePath, 'utf8')) as Record<string, CachedPr>;
+  } catch {
+    return {};
+  }
+};
+const lastRun = loadCache();
+const thisRun: Record<string, CachedPr> = {};
+let reads = 0;
+let reused = 0;
+let finished = false;
+/**
+ * A run that finished keeps only the PRs it saw, so closed PRs drop out; a run that stopped early keeps the earlier
+ * ones too, so the next run still has them.
+ */
+process.on('exit', () => {
+  if (cachePath) writeFileSync(cachePath, JSON.stringify(finished ? thisRun : { ...lastRun, ...thisRun }));
+  console.log(`GitHub reads: ${reads}. Reads skipped because nothing had changed: ${reused}.`);
+});
+
 const api = async <T>(path: string, init: RequestInit = {}): Promise<T> => {
+  if ((init.method ?? 'GET') === 'GET') reads += 1;
   const response = await fetch(`https://api.github.com${path}`, {
     ...init,
     headers: {
@@ -72,6 +112,7 @@ interface ApiPull {
   base: { ref: string };
   labels: { name: string }[];
   merged_at?: string | null;
+  updated_at: string;
 }
 interface ApiComment {
   id: number;
@@ -97,20 +138,14 @@ const getCi = async (sha: string): Promise<CiState> => {
   return summarizeCi(runs);
 };
 
-const readStatusComment = async (number: number) => {
-  const comments = await apiAll<ApiComment>(
-    `/repos/${repo}/issues/${number}/comments`,
-  );
-  return (
-    comments.findLast(
-      (comment) =>
-        comment.body.trimStart().startsWith(STATUS_MARKER) &&
-        TRUSTED.has(comment.author_association),
-    ) ?? null
-  );
-};
 
-const readPr = async (pull: ApiPull): Promise<InboxPr> => {
+/** The PR's newest trusted status comment, read only when the PR changed since the last run. */
+const statusFor = async (pull: ApiPull, key: string) => {
+  const before = lastRun[key];
+  if (before && before.updatedAt === pull.updated_at) {
+    reused += 1;
+    return before.status;
+  }
   const comments = await apiAll<ApiComment>(
     `/repos/${repo}/issues/${pull.number}/comments`,
   );
@@ -119,6 +154,37 @@ const readPr = async (pull: ApiPull): Promise<InboxPr> => {
       comment.body.trimStart().startsWith(STATUS_MARKER) &&
       TRUSTED.has(comment.author_association),
   );
+  return status ? { body: status.body, updated_at: status.updated_at } : null;
+};
+
+/** Commits a check just finished on: a run started by a finished check reads that commit's checks again. */
+const freshShas = (): Set<string> => {
+  const path = process.env.GITHUB_EVENT_PATH;
+  if (process.env.GITHUB_EVENT_NAME !== 'workflow_run' || !path || !existsSync(path)) return new Set();
+  try {
+    const sha = (JSON.parse(readFileSync(path, 'utf8')) as { workflow_run?: { head_sha?: string } }).workflow_run?.head_sha;
+    return new Set(sha ? [sha] : []);
+  } catch {
+    return new Set();
+  }
+};
+const fresh = freshShas();
+
+/** The head commit's checks, unless the last run's green on the same commit can stand (canReuseCi). */
+const ciFor = async (pull: ApiPull, key: string): Promise<{ ci: CiState; checkedAt: string }> => {
+  const before = lastRun[key];
+  if (before && canReuseCi(before, pull.head.sha, Date.now(), fresh)) {
+    reused += 1;
+    return { ci: before.ci, checkedAt: before.checkedAt ?? new Date().toISOString() };
+  }
+  return { ci: await getCi(pull.head.sha), checkedAt: new Date().toISOString() };
+};
+
+const readPr = async (pull: ApiPull): Promise<InboxPr> => {
+  const key = `open:${pull.number}`;
+  const status = await statusFor(pull, key);
+  const { ci, checkedAt } = await ciFor(pull, key);
+  thisRun[key] = { updatedAt: pull.updated_at, sha: pull.head.sha, ci, checkedAt, status };
   return {
     number: pull.number,
     title: pull.title,
@@ -127,7 +193,7 @@ const readPr = async (pull: ApiPull): Promise<InboxPr> => {
     base: pull.base.ref,
     isDraft: pull.draft,
     labels: pull.labels.map((label) => label.name),
-    ci: await getCi(pull.head.sha),
+    ci,
     bodySessionUrl: findSessionLink(pull.body),
     status: status ? parseStatus(status.body, status.updated_at) : null,
     gallery: parseGallery(pull.body),
@@ -225,7 +291,10 @@ const readMergedPrs = async (): Promise<MergedPr[]> => {
   // One PR at a time, like the open ones; a PR with no session has no one to read its lists, and a failed read leaves only that PR's lists empty.
   return recent.reduce<Promise<MergedPr[]>>(async (done, pull) => {
     const status = findSessionLink(pull.body)
-      ? await readStatusComment(pull.number).catch((error: Error) => {
+      ? await statusFor(pull, `merged:${pull.number}`).then((found) => {
+          thisRun[`merged:${pull.number}`] = { updatedAt: pull.updated_at, sha: pull.head.sha, ci: 'none', status: found };
+          return found;
+        }).catch((error: Error) => {
           console.log(
             `::warning::Status of merged #${pull.number} not read: ${error.message}`,
           );
@@ -348,3 +417,4 @@ if (isDryRun) {
     );
   }
 }
+finished = true;

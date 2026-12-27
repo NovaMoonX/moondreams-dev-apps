@@ -1,4 +1,5 @@
 import {
+  get,
   getDatabase,
   onValue,
   push,
@@ -7,6 +8,8 @@ import {
   update,
 } from '@react-native-firebase/database';
 
+import { confirmedWithin, whenConnected } from '@/data/circles';
+import { callFunction } from '@/lib/firebase/callable';
 import {
   type CirclePlace,
   editLeftPlaceWrites,
@@ -45,6 +48,13 @@ export const watchMyPlaces = (
   onError: (error: Error) => void,
 ) => watch(`waybi/userPlaces/${uid}`, readOwnPlaces, onChange, onError);
 
+/** The signed-in person's own places as they are now, read once (for a write that must not miss a new one). */
+export async function readMyPlaces(uid: string): Promise<OwnPlace[]> {
+  await whenConnected();
+  const snapshot = await get(ref(getDatabase(), `waybi/userPlaces/${uid}`));
+  return readOwnPlaces(snapshot.val());
+}
+
 /** A circle's places; readable by its members only. */
 export const watchCirclePlaces = (
   cid: string,
@@ -65,8 +75,14 @@ export const watchMyQuietPlaces = (
   onError: (error: Error) => void,
 ) => watch(`waybi/placeQuiet/${uid}`, readQuiet, onChange, onError);
 
-const send = (writes: Record<string, unknown>) =>
-  update(ref(getDatabase(), 'waybi'), writes);
+/** One update, refused offline (a queued place change would land long after the person gave up on it). */
+async function send(writes: Record<string, unknown>) {
+  await whenConnected();
+  await confirmedWithin(
+    update(ref(getDatabase(), 'waybi'), writes),
+    'Saving the place',
+  );
+}
 
 /** A new id for a place. */
 export function newPlaceId(): string {
@@ -115,3 +131,42 @@ export const setHeardHere = (
   pid: string,
   isHeard: boolean,
 ) => send({ [`placeQuiet/${uid}/${cid}/${pid}`]: isHeard ? null : true });
+
+/** One address a search found. */
+export type FoundAddress = {
+  id: string;
+  name: string;
+  detail: string;
+  lat: number;
+  lng: number;
+  /** From a street lookup only: the names `pinAddress` words a dropped pin with. */
+  street?: string;
+  town?: string;
+  neighborhood?: string;
+  area?: string;
+};
+
+/** What the search answered; `skipped` says why it came back empty (no key, today's budget used up, or a failure). */
+export type AddressAnswer = {
+  places: FoundAddress[];
+  skipped: 'noKey' | 'capped' | 'failed' | null;
+};
+
+/** Addresses for typed text, nearby ones first. Only the text and a rounded area leave our server. */
+export const searchAddresses = (
+  query: string,
+  near: { lat: number; lng: number } | null,
+) =>
+  callFunction<AddressAnswer>('searchWaybiPlaces', {
+    kind: 'search',
+    query,
+    near,
+  });
+
+/** The street at a spot, for "Use where I am now"; the server rounds the spot to about 110 m first. */
+export const streetAt = (spot: { lat: number; lng: number }) =>
+  callFunction<AddressAnswer>('searchWaybiPlaces', {
+    kind: 'street',
+    lat: spot.lat,
+    lng: spot.lng,
+  });

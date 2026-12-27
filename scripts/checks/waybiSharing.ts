@@ -385,12 +385,46 @@ await check(
   },
 );
 
+await check("Leaving takes the person's photo out of that circle, and keeps the others'", async () => {
+  const db = memoryStore(
+    seed({ c1: { o: member('live'), v: member('live') }, c2: { v: member('live') } }),
+  );
+  db.set('waybi/circlePhotos/c1/v', { jpeg: '/9j/v', updatedAt: 1 });
+  db.set('waybi/circlePhotos/c1/o', { jpeg: '/9j/o', updatedAt: 1 });
+  db.set('waybi/circlePhotos/c2/v', { jpeg: '/9j/v', updatedAt: 1 });
+  db.set('waybi/circles/c1/members/v', null);
+  await syncMember(db.store, 'c1', 'v');
+  assert.equal(db.get('waybi/circlePhotos/c1/v'), null);
+  assert.notEqual(db.get('waybi/circlePhotos/c1/o'), null);
+  assert.notEqual(db.get('waybi/circlePhotos/c2/v'), null);
+});
+
+await check('A removed circle takes its photos with it', async () => {
+  const db = memoryStore(seed({ c1: { o: member('live') } }));
+  db.set('waybi/circlePhotos/c1/o', { jpeg: '/9j/o', updatedAt: 1 });
+  db.set('waybi/circles/c1/members/o', null);
+  await syncMember(db.store, 'c1', 'o');
+  assert.equal(db.get('waybi/circlePhotos/c1'), null);
+});
+
 await check('A circle nobody is left in is removed', async () => {
   const db = memoryStore(seed({ c1: { o: member('live') } }));
   db.set('waybi/circles/c1/members/o', null);
   await syncMember(db.store, 'c1', 'o');
   assert.equal(db.get('waybi/circles/c1'), null);
   assert.equal(db.get('waybi/userCircles/o'), null);
+});
+
+await check('A removed circle takes its invite code with it', async () => {
+  const db = memoryStore(seed({ c1: { o: member('live') } }));
+  db.set('waybi/invites/K7Q4MD', { cid: 'c1', usesLeft: 20 });
+  db.set('waybi/invites/OTHER2', { cid: 'c2', usesLeft: 20 });
+  db.set('waybi/circleInvites/c1', { code: 'K7Q4MD', expiresAt: 1 });
+  db.set('waybi/circles/c1/members/o', null);
+  await syncMember(db.store, 'c1', 'o');
+  assert.equal(db.get('waybi/invites/K7Q4MD'), null);
+  assert.equal(db.get('waybi/circleInvites/c1'), null);
+  assert.notEqual(db.get('waybi/invites/OTHER2'), null);
 });
 
 await check(

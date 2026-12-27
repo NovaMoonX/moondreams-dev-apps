@@ -1,0 +1,96 @@
+# Circles (#1597), run inside smoke.yaml once signed in: make a circle, see its invite code, open it again from
+# Your circles, invite from there, and leave it. Getting a code needs the Functions emulator (the invite callables);
+# making and leaving a circle need only the database.
+appId: dev.moondreams.waybi
+---
+# Someone in no circle is moved on from Home to start-or-join; this flow starts from Home itself.
+- runFlow:
+    when:
+      visible: Start a circle or join one
+    commands:
+      - takeScreenshot: circles-01-start-or-join
+      - tapOn: Maybe later
+- extendedWaitUntil:
+    visible: Your circles
+    timeout: 10000
+- tapOn: Your circles
+- extendedWaitUntil:
+    visible: "Start a circle.*"
+    timeout: 10000
+
+# Leaving with a name picked asks first, and Discard leaves (the guard once caught its own leave, #1656).
+- tapOn: "Start a circle.*"
+- extendedWaitUntil:
+    visible: Name your circle
+    timeout: 5000
+- tapOn: Friends
+- back
+- extendedWaitUntil:
+    visible: "Leave without making the circle\\?"
+    timeout: 5000
+- tapOn: Discard
+- extendedWaitUntil:
+    visible: "Start a circle.*"
+    timeout: 5000
+- assertNotVisible: Name your circle
+- takeScreenshot: circles-02a-discarded
+
+# Make one, picking a suggested name; Make circle leaves for the ready step (it once spun forever, #1656).
+- tapOn: "Start a circle.*"
+- extendedWaitUntil:
+    visible: Name your circle
+    timeout: 5000
+- tapOn: Family
+- assertVisible: WHAT FAMILY CAN SEE
+- takeScreenshot: circles-02-name
+- tapOn: Make circle
+- extendedWaitUntil:
+    visible: Family is ready
+    timeout: 20000
+- extendedWaitUntil:
+    visible: "Invite code [A-Z0-9]{3}-[A-Z0-9]{3}"
+    timeout: 30000
+- takeScreenshot: circles-03-ready
+
+# The first circle leads to the phone number, which can wait.
+- tapOn: Go to the map
+- runFlow:
+    when:
+      visible: Add your phone number
+    commands:
+      - tapOn: Not now
+- extendedWaitUntil:
+    visible: Your circles
+    timeout: 10000
+
+# Open it from Your circles and invite from there: the same code.
+- tapOn: Your circles
+- extendedWaitUntil:
+    visible: "Family.*"
+    timeout: 10000
+- tapOn: "Family.*Just you.*"
+- extendedWaitUntil:
+    visible: Invite people
+    timeout: 10000
+- takeScreenshot: circles-04-circle
+- tapOn: Invite people
+- extendedWaitUntil:
+    visible: "Invite code [A-Z0-9]{3}-[A-Z0-9]{3}"
+    timeout: 30000
+- takeScreenshot: circles-05-invite
+- back
+- extendedWaitUntil:
+    notVisible: Invite people to Family
+    timeout: 5000
+
+# Leave it: asked first, then gone from the list.
+- tapOn: Leave Family
+- extendedWaitUntil:
+    visible: "Leave Family\\?"
+    timeout: 5000
+- tapOn: Leave
+- extendedWaitUntil:
+    visible: "You're not in a circle yet.*"
+    timeout: 10000
+- takeScreenshot: circles-06-left
+- back

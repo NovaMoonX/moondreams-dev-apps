@@ -2,8 +2,9 @@ import { execSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 
 import { APP_REGISTRY } from '../src/lib/app/app.registry';
+import { appBannerPath, publicPictureAddress, readPictureVersions, stampPictures } from './appWiring/pictureAddress';
 
-/** Renders `public/banners/by-app/banner-<id>.png` (2560x1440, the link preview's picture): from the app's brand (its mark, tagline, font and the paper or night ground it picked) once it has one, else from its logo, name and primary colour. */
+/** Renders `public/banners/by-app/banner-<id>.png` (2560x1440, the link preview's picture): from the app's brand (its mark, tagline, font and the paper or night ground it picked) once it has one, else from its logo, name and primary colour. Then gives the link preview the new picture's address in `cloudflare-worker.js`; `npm run stamp:pictures` does only that, for a picture made by hand. */
 
 const args = process.argv.slice(2);
 const appId = args[0];
@@ -15,11 +16,22 @@ if (!app) {
   process.exit(1);
 }
 
+const setPreviewAddress = () => {
+  stampPictures();
+  const address = publicPictureAddress(appBannerPath(app.id), readPictureVersions());
+  const isNamed = readFileSync('cloudflare-worker.js', 'utf8').includes(address);
+  console.log(
+    isNamed
+      ? `cloudflare-worker.js previews ${app.name} with ${address}.`
+      : `cloudflare-worker.js has no entry with this banner yet: give ${app.id}'s entry image: '${address}'.`,
+  );
+};
+
 const isNight = app.brand?.banner === 'night';
 const logoPath = app.brand
   ? `public/logos/by-app/${app.id}/${isNight ? 'mark-dark' : 'mark'}.svg`
   : `public/logos/by-app/logo-${app.id}.svg`;
-const bannerPath = `public/banners/by-app/banner-${app.id}.png`;
+const bannerPath = `public${appBannerPath(app.id)}`;
 if (!existsSync(logoPath)) {
   console.error(
     app.brand
@@ -141,3 +153,4 @@ await page.waitForLoadState('networkidle');
 writeFileSync(bannerPath, await page.screenshot());
 await browser.close();
 console.log(`Wrote ${bannerPath} (${app.name}${app.brand ? ', its brand' : ''}).`);
+setPreviewAddress();

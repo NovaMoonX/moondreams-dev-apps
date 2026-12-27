@@ -1,0 +1,158 @@
+{
+  "name": "25-live-pace-while-moving",
+  "description": "Live on while walking at any speed: high accuracy measured every second, an update sent every 2 seconds or sooner after 10 m, and history kept by the usual rule.",
+  "steps": [
+    {
+      "event": {
+        "type": "start",
+        "at": 0
+      }
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 1,
+        "north": 0,
+        "east": 0,
+        "accuracy": 8
+      }
+    },
+    {
+      "event": {
+        "type": "live",
+        "at": 2,
+        "mode": "on"
+      },
+      "note": "Live on while still sends the last spot at once",
+      "expect": {
+        "commands": [
+          {
+            "type": "live",
+            "at": 1,
+            "moving": false
+          },
+          {
+            "type": "profile",
+            "profile": "LOW_POWER",
+            "interval": 60
+          }
+        ]
+      }
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 60,
+        "north": 150,
+        "east": 0,
+        "accuracy": 8,
+        "speed": 3
+      },
+      "note": "150 m out at a jog",
+      "expect": {
+        "mode": "CONFIRMING",
+        "commands": [
+          {
+            "type": "profile",
+            "profile": "HIGH_ACCURACY",
+            "interval": 1
+          },
+          {
+            "type": "live",
+            "at": 60,
+            "moving": true
+          }
+        ]
+      }
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 61,
+        "north": 153,
+        "east": 0,
+        "accuracy": 8,
+        "speed": 3
+      },
+      "note": "1 s and 3 m later: too soon",
+      "expect": {
+        "absent": [
+          "live"
+        ]
+      }
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 62,
+        "north": 156,
+        "east": 0,
+        "accuracy": 8,
+        "speed": 3
+      },
+      "note": "2 s since the last send",
+      "expect": {
+        "commands": [
+          {
+            "type": "live",
+            "at": 62,
+            "moving": true
+          }
+        ]
+      }
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 63,
+        "north": 170,
+        "east": 0,
+        "accuracy": 8,
+        "speed": 14
+      },
+      "note": "14 m in a second: sent at once",
+      "expect": {
+        "commands": [
+          {
+            "type": "live",
+            "at": 63
+          }
+        ]
+      }
+    },
+    {
+      "event": {
+        "type": "live",
+        "at": 64,
+        "mode": "off"
+      },
+      "note": "Live off: back to the usual effort",
+      "expect": {
+        "absent": [
+          "live"
+        ],
+        "commands": [
+          {
+            "type": "profile",
+            "profile": "BALANCED"
+          }
+        ]
+      }
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 66,
+        "north": 200,
+        "east": 0,
+        "accuracy": 8,
+        "speed": 14
+      },
+      "expect": {
+        "absent": [
+          "live"
+        ]
+      }
+    }
+  ]
+}

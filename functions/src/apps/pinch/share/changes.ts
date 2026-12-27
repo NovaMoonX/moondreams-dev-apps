@@ -19,6 +19,7 @@ import {
   getWebLinkHost,
   toWebLink,
 } from '../../../vendor/urlUtils.js';
+import type { CareContent } from '../care/writeRecipeCare.js';
 import { dayToUtcMidnight, getLocalMoment } from '../eatSoonDigest.js';
 import { CATALOG_NAMES } from './catalogNames.js';
 import { CATALOG_NUTRITION_IDS } from './catalogNutrition.js';
@@ -41,6 +42,9 @@ import {
   MAX_MINUTES,
   MAX_NAME_LENGTH,
   MAX_AMOUNT_TEXT_LENGTH,
+  MAX_CARE_DAYS,
+  MAX_CARE_REHEAT_LENGTH,
+  MAX_CARE_TIP_LENGTH,
   MAX_NOTE_LENGTH,
   MAX_RECIPE_DESCRIPTION_LENGTH,
   MAX_RECIPE_INGREDIENTS,
@@ -71,6 +75,7 @@ import type {
   NutritionValues,
   PlannedMeal,
   Recipe,
+  RecipeCare,
   RecipeIngredient,
   RecipeLink,
   RecipeLinkKind,
@@ -91,6 +96,8 @@ import {
   getLinkHost,
   normalizeLinkUrl,
 } from './recipeLinks.js';
+import { fillCareGaps, isCareComplete, toCare } from './recipeCare.js';
+import { RECIPE_CARE_GUIDE } from './recipeWriting.js';
 import { toStoredStepSections } from './stepSections.js';
 
 export type OutsideChangeKind =
@@ -183,7 +190,7 @@ const MAX_ITEMS_PER_CALL = 30;
 const PLAN_DAYS_AHEAD = 366;
 const DEFAULT_NEW_SERVINGS = 4;
 
-const kitchenPath = (uid: string, collection: string) =>
+export const kitchenPath = (uid: string, collection: string) =>
   `apps/pinch/kitchens/${uid}/${collection}`;
 
 const ref = (
@@ -858,6 +865,41 @@ export const UPDATE_RECIPE_SHAPE = {
     ),
 };
 
+// The value is settled before it is checked, since a published schema can't hold a computed `.catch`.
+const careDays = z
+  .preprocess((value) => {
+    const days = typeof value === 'number' ? Math.floor(value) : null;
+    return days !== null && days >= 1 && days <= MAX_CARE_DAYS ? days : null;
+  }, z.number().int().min(1).max(MAX_CARE_DAYS).nullable())
+  .optional();
+
+const careText = (max: number) =>
+  z
+    .preprocess(
+      (value) =>
+        typeof value === 'string' ? value.trim().slice(0, max) : null,
+      z.string().max(max).nullable(),
+    )
+    .optional();
+
+/** The guide on one line, since Helm lists each field on its own line. */
+const CARE_RULES = RECIPE_CARE_GUIDE.replace(/^- /, '').replaceAll('\n- ', ' ');
+
+/** A value of the wrong size is trimmed or rounded, and dropped only when it can't be used, so it never fails the add and an estimate never replaces what was sent. */
+const careShape = z
+  .object({
+    fridgeDays: careDays,
+    freezerDays: careDays,
+    doesNotFreeze: z.boolean().nullish().catch(null),
+    reheat: careText(MAX_CARE_REHEAT_LENGTH),
+    tip: careText(MAX_CARE_TIP_LENGTH),
+  })
+  .nullish()
+  .catch(null)
+  .describe(
+    `How the leftovers keep. Always send it, working it out when the source doesn't say. ${CARE_RULES}`,
+  );
+
 export const ADD_RECIPE_SHAPE = {
   title: recipeFields.title,
   servings: recipeFields.servings.optional(),
@@ -866,6 +908,7 @@ export const ADD_RECIPE_SHAPE = {
   description: recipeFields.description,
   ingredients: recipeFields.ingredients.optional(),
   steps: recipeFields.steps.optional(),
+  care: careShape,
   imageUrl: z
     .string()
     .max(MAX_LINK_URL_LENGTH)
@@ -1026,11 +1069,7 @@ const readRecipe = (data: FirebaseFirestore.DocumentData): Recipe => ({
   steps: Array.isArray(data.steps) ? (data.steps as string[]) : [],
 });
 
-const readLiveRecipe = async (
-  transaction: Transaction,
-  recipeRef: DocumentReference,
-) => {
-  const snapshot = await transaction.get(recipeRef);
+export const toLiveRecipe = (snapshot: DocumentSnapshot) => {
   const data = snapshot.data();
   return snapshot.exists &&
     data !== undefined &&
@@ -1039,6 +1078,11 @@ const readLiveRecipe = async (
     ? { id: snapshot.id, recipe: readRecipe(data) }
     : null;
 };
+
+export const readLiveRecipe = async (
+  transaction: Transaction,
+  recipeRef: DocumentReference,
+) => toLiveRecipe(await transaction.get(recipeRef));
 
 const NOT_FOUND_RECIPE =
   'No recipe has that id. Use an id from pinch_read (action search_recipes).';
@@ -1629,11 +1673,29 @@ const readCoverUrl = (value: unknown) => {
   }
 };
 
+const ADD_CARE_WAIT_MS = 10_000;
+
+/** `work`'s answer, or null when it fails or takes longer than `ms`. */
+const settleWithin = <T>(work: () => Promise<T>, ms: number) =>
+  new Promise<T | null>((resolve) => {
+    const timer = setTimeout(() => resolve(null), ms);
+    void Promise.resolve()
+      .then(work)
+      .catch(() => null)
+      .then((value) => {
+        clearTimeout(timer);
+        resolve(value);
+      });
+  });
+
 export const addRecipe = async (
   firestore: Firestore,
   ctx: ChangeContext,
   input: Record<string, unknown>,
   findPhoto: (title: string) => Promise<string | null> = async () => null,
+  fillCare: (content: CareContent) => Promise<RecipeCare | null> = async () =>
+    null,
+  careWaitMs = ADD_CARE_WAIT_MS,
 ): Promise<AppActionResult> => {
   const title = clipLine(String(input.title ?? ''), MAX_RECIPE_TITLE_LENGTH);
   if (title === '') return refused('The recipe needs a title.');
@@ -1650,7 +1712,36 @@ export const addRecipe = async (
     input.collections,
   );
   const givenPhoto = readCoverUrl(input.imageUrl);
-  const foundPhoto = givenPhoto === null ? await findPhoto(title) : null;
+  const description = readText(
+    clipText(String(input.description ?? ''), MAX_RECIPE_DESCRIPTION_LENGTH),
+  );
+  const servings = readNumber(input.servings) ?? DEFAULT_NEW_SERVINGS;
+  const sentCare = toCare(input.care as Partial<RecipeCare> | null | undefined);
+  const content: CareContent = {
+    title,
+    description,
+    servings,
+    ingredients: ((input.ingredients ?? []) as LineInput[]).map((line) => ({
+      name: line.name,
+      amount: line.amount ?? null,
+      unit: line.unit ?? null,
+      amountText: line.amountText ?? null,
+      note: line.note ?? null,
+    })),
+    steps: steps.value.steps,
+    care: sentCare,
+  };
+  const [foundPhoto, filledCare] = await Promise.all([
+    givenPhoto === null ? findPhoto(title) : null,
+    isCareComplete(sentCare)
+      ? null
+      : settleWithin(() => fillCare(content), careWaitMs),
+  ]);
+  const care = fillCareGaps(sentCare, filledCare);
+  const careLines =
+    JSON.stringify(care) === JSON.stringify(sentCare)
+      ? []
+      : ['Pinch filled in how it keeps'];
   const coverUrl = givenPhoto ?? foundPhoto;
   const assistantName = clipLine(ctx.actor.name, MAX_SOURCE_LABEL_LENGTH);
   // A fallback name stands for no one the person would recognise as a source.
@@ -1664,10 +1755,8 @@ export const addRecipe = async (
     id,
     title,
     categories,
-    description: readText(
-      clipText(String(input.description ?? ''), MAX_RECIPE_DESCRIPTION_LENGTH),
-    ),
-    servings: readNumber(input.servings) ?? DEFAULT_NEW_SERVINGS,
+    description,
+    servings,
     prepMinutes: readNumber(input.prepMinutes),
     cookMinutes: readNumber(input.cookMinutes),
     coverPath: null,
@@ -1675,7 +1764,7 @@ export const addRecipe = async (
     ingredients: lines.value.lines,
     steps: steps.value.steps,
     stepSections: steps.value.stepSections,
-    care: null,
+    care,
     links: [],
     nutritionOverride: null,
     source: 'MANUAL',
@@ -1722,6 +1811,7 @@ export const addRecipe = async (
       `${countOf(lines.value.lines.length, 'ingredient')}, ${countOf(steps.value.steps.length, 'step')}`,
       ...placedLines,
       ...photoLines,
+      ...careLines,
       ...newIngredientsLines(lines.value.created),
     ],
     recipeId: id,
@@ -1774,6 +1864,7 @@ export const addRecipe = async (
         `${countOf(lines.value.lines.length, 'ingredient')}, ${countOf(steps.value.steps.length, 'step')}`,
         ...placedLines,
         ...photoLines,
+        ...careLines,
         ...missedLine,
         ...toIngredientReply(ctx, lines.value),
       ],

@@ -1,0 +1,20 @@
+# After the phone switches theme with Kai's slowed Live dot on the map (#1653, #1677): the pins and the slowed line are
+# still there, and the explainer still opens.
+appId: dev.moondreams.waybi
+---
+- extendedWaitUntil:
+    visible: 'Live slowed: their battery is low'
+    timeout: 10000
+- assertVisible: Kai
+# Your own pin is a picture in the map's style on Android, which CI's software renderer can drop after a theme switch;
+# the Mac's emulator drew it in light, dark and software rendering on Dec 22, so here it is looked for, not required.
+- assertVisible:
+    text: You
+    optional: true
+- takeScreenshot: 01-live-slowed
+- tapOn:
+    id: live-slowed-info
+- extendedWaitUntil:
+    visible: Their phone is low on battery.*
+    timeout: 5000
+- tapOn: Got it

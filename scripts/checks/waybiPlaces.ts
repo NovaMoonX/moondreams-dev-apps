@@ -1,10 +1,19 @@
 import assert from 'node:assert/strict';
 
 import {
+  addressOf,
   canChangePlace,
+  circlesWithOwnCopy,
+  clampRadius,
+  cleanAddress,
+  PLACE_SIZE_STOPS,
   distanceM,
   leavePlacesWrites,
+  listNames,
   mergePlaces,
+  ownPlacesIn,
+  pinAddress,
+  spotLine,
   placesAt,
   readCirclePlaces,
   readOwnPlaces,
@@ -13,6 +22,7 @@ import {
   settleRadius,
   type OwnPlace,
 } from '../../native/waybi/src/places/placeModel.ts';
+import { formatDistance } from '../../native/waybi/src/lib/units.ts';
 
 // Waybi's places: sizes, "already a place here", each place shown once, and the writes saving, removing and leaving
 // send. `npm run check:rtdb-rules` proves the rules take the same shapes.
@@ -35,14 +45,22 @@ const school = {
   lat: 40.7,
   lng: -74.0,
   radiusM: 150,
+  address: '12 Oak St, Springfield',
 };
 
 check('a size stays in range and lands on a nearby stop', () => {
-  assert.equal(settleRadius(40), 100);
-  assert.equal(settleRadius(9000), 500);
-  assert.equal(settleRadius(158), 150);
-  assert.equal(settleRadius(220.4), 220);
-  assert.equal(settleRadius(291), 300);
+  assert.equal(settleRadius(40, 'metric'), 100);
+  assert.equal(settleRadius(9000, 'metric'), 500);
+  assert.equal(settleRadius(158, 'metric'), 150);
+  assert.equal(settleRadius(220.4, 'metric'), 220);
+  assert.equal(settleRadius(291, 'metric'), 300);
+  // In miles the stops are 350 ft, 500 ft, 0.2 mi and 0.3 mi.
+  assert.equal(settleRadius(158, 'imperial'), 152);
+  assert.equal(settleRadius(313, 'imperial'), 322);
+  assert.equal(settleRadius(40, 'imperial'), 107);
+  // Saving keeps a size as it is, only in range, so a mile stop isn't moved onto a meter one.
+  assert.equal(clampRadius(152), 152);
+  assert.equal(clampRadius(640.2), 500);
 });
 
 check('distances along the ground are right to a meter or two', () => {
@@ -191,7 +209,7 @@ check(
       circlesAfter: ['c1', 'c3'],
     });
     assert.equal(edited['circlePlaces/c1/p1/name'], 'Big school');
-    assert.equal(edited['circlePlaces/c1/p1/radiusM'], 300);
+    assert.equal(edited['circlePlaces/c1/p1/radiusM'], 302);
     assert.equal('circlePlaces/c1/p1/createdAt' in edited, false);
     assert.equal('circlePlaces/c1/p1/addedByName' in edited, false);
     assert.equal(
@@ -308,5 +326,143 @@ check(
     );
   },
 );
+
+check(
+  'leaving asks only about the places in that circle, named in one line',
+  () => {
+    const own: OwnPlace[] = [
+      { ...school, pid: 'a', createdAt: 1, updatedAt: 1, circleIds: ['c1'] },
+      { ...school, pid: 'b', createdAt: 1, updatedAt: 1, circleIds: ['c2'] },
+    ];
+    assert.deepEqual(
+      ownPlacesIn(own, 'c1').map((place) => place.pid),
+      ['a'],
+    );
+    assert.deepEqual(ownPlacesIn(own, 'c3'), []);
+    assert.equal(listNames(['Home']), 'Home');
+    assert.equal(listNames(['Home', 'Work']), 'Home and Work');
+    assert.equal(listNames(['Home', 'Work', 'Gym']), 'Home, Work and Gym');
+    assert.equal(
+      listNames(['Home', 'Work', 'Gym', 'School', 'Park']),
+      'Home, Work and 3 more',
+    );
+  },
+);
+
+check(
+  'Undo after taking a place out of a circle writes the circle a whole copy again',
+  () => {
+    // The last read still holds c1's copy, which the take-out just removed.
+    const byCircle = {
+      c1: [{ pid: 'p1', createdBy: 'me' }],
+      c2: [{ pid: 'p1', createdBy: 'me' }],
+    } as unknown as Parameters<typeof circlesWithOwnCopy>[0];
+    const withCopy = circlesWithOwnCopy(
+      byCircle,
+      ['c1', 'c2'],
+      'p1',
+      'me',
+      'c1',
+    );
+    assert.deepEqual(withCopy, ['c2']);
+    const undo = save({
+      circlesBefore: ['c2'],
+      circlesAfter: ['c1', 'c2'],
+      myCircleIds: ['c1', 'c2'],
+      circlesWithCopy: withCopy,
+    });
+    const copy = undo['circlePlaces/c1/p1'] as Record<string, unknown>;
+    assert.equal(copy.createdBy, 'me');
+    assert.equal(copy.addedByName, 'Nova');
+    assert.equal(copy.createdAt, STAMP);
+    assert.equal(undo['userPlaces/me/p1/circles/c1'], true);
+    // Without goneFrom the stale read would only patch fields the rules refuse on a missing copy.
+    assert.deepEqual(circlesWithOwnCopy(byCircle, ['c1', 'c2'], 'p1', 'me'), [
+      'c1',
+      'c2',
+    ]);
+  },
+);
+
+check(
+  'the address goes with the place to every copy, and a place without one keeps none',
+  () => {
+    const added = save({ isNew: true, circlesAfter: ['c1'] });
+    assert.equal(
+      (added['userPlaces/me/p1'] as { address: string }).address,
+      '12 Oak St, Springfield',
+    );
+    assert.equal(
+      (added['circlePlaces/c1/p1'] as { address: string }).address,
+      '12 Oak St, Springfield',
+    );
+    const pinned = save({
+      isNew: true,
+      fields: { ...school, address: '  ' },
+      circlesAfter: ['c1'],
+    });
+    assert.equal('address' in (pinned['circlePlaces/c1/p1'] as object), false);
+    const cleared = save({
+      fields: { ...school, address: '' },
+      circlesBefore: ['c1'],
+      circlesAfter: ['c1'],
+    });
+    assert.equal(cleared['circlePlaces/c1/p1/address'], null);
+    assert.equal(cleared['userPlaces/me/p1/address'], null);
+    assert.equal(cleanAddress('x'.repeat(250))?.length, 200);
+    assert.equal(addressOf({ name: '12 Oak St', detail: '' }), '12 Oak St');
+  },
+);
+
+check(
+  'a dropped pin reads as the street it is near, or the next largest thing with a name, out to the town',
+  () => {
+    assert.equal(
+      pinAddress({ street: 'Maple Avenue', town: 'Round Rock' }),
+      'Near Maple Avenue, Round Rock',
+    );
+    // A rural spot with no street: the neighborhood, else the county.
+    assert.equal(
+      pinAddress({ neighborhood: 'Pleasant Valley', town: 'Hutto' }),
+      'Near Pleasant Valley, Hutto',
+    );
+    assert.equal(
+      pinAddress({ area: 'Williamson County' }),
+      'Near Williamson County',
+    );
+    // A lake or a trail: its own name.
+    assert.equal(
+      pinAddress({ area: 'Lady Bird Lake', town: 'Austin' }),
+      'Near Lady Bird Lake, Austin',
+    );
+    assert.equal(pinAddress({ town: 'Austin' }), 'Near Austin');
+    assert.equal(
+      pinAddress({ street: 'Austin', town: 'Austin' }),
+      'Near Austin',
+    );
+    assert.equal(pinAddress({ street: '  ' }), '');
+    assert.equal(pinAddress(undefined), '');
+  },
+);
+
+check('a place with no address shows its map numbers, short enough to paste into a map app', () => {
+  assert.equal(spotLine({ lat: 36.5, lng: -40.25 }), '36.5000, -40.2500');
+  assert.equal(spotLine({ lat: 30.26721, lng: -97.74306 }), '30.2672, -97.7431');
+  assert.equal(spotLine({ lat: -33.86882, lng: 151.20929 }), '-33.8688, 151.2093');
+  // Never saved: a pin where nothing has a name keeps no address, so a later lookup can still name it.
+  assert.equal(pinAddress({}), '');
+  assert.equal(cleanAddress(''), null);
+});
+
+check('the size stops read as round numbers in miles', () => {
+  const stops = PLACE_SIZE_STOPS.imperial.map((stop) =>
+    formatDistance(stop.meters, 'imperial'),
+  );
+  assert.deepEqual(stops, ['350 ft', '500 ft', '0.2 mi', '0.3 mi']);
+  assert.deepEqual(
+    PLACE_SIZE_STOPS.metric.map((stop) => stop.meters),
+    [100, 150, 300, 500],
+  );
+});
 
 console.log(`waybi places: ${passed} checks passed`);

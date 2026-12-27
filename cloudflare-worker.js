@@ -1,5 +1,3 @@
-const SITE_NAME = 'Moondreams Dev Apps';
-
 const hasInviteCode = (value) => value?.trim().length === 6;
 const isPresent = (value) => Boolean(value?.trim());
 
@@ -14,7 +12,7 @@ const APP_REGISTRY = [
     description:
       'A private space for companions to place thoughts, feelings, hopes, and desires until the right moment to share them arrives.',
     image:
-      'https://moondreams-dev-apps.web.app/banners/by-app/banner-worth-the-wait.png',
+      'https://moondreams-dev-apps.web.app/banners/by-app/banner-worth-the-wait.png?v=5703b0b2',
     params: [
       {
         name: 'inviteCode',
@@ -33,7 +31,7 @@ const APP_REGISTRY = [
     description:
       'A private home base for cat owners to keep track of health records, visits, vaccinations, symptoms, and the everyday care that keeps a household organized.',
     image:
-      'https://moondreams-dev-apps.web.app/banners/by-app/banner-nine-lives.png',
+      'https://moondreams-dev-apps.web.app/banners/by-app/banner-nine-lives.png?v=df87474d',
   },
   {
     id: 'waypoint',
@@ -43,7 +41,7 @@ const APP_REGISTRY = [
     description:
       'A collaborative trip planner for shared itineraries, live travel coordination, and the details that keep a journey running smoothly.',
     image:
-      'https://moondreams-dev-apps.web.app/banners/by-app/banner-waypoint.png',
+      'https://moondreams-dev-apps.web.app/banners/by-app/banner-waypoint.png?v=2770fb5d',
     params: [
       {
         name: 'inviteCode',
@@ -69,7 +67,7 @@ const APP_REGISTRY = [
     description:
       'A personal companion for AMC Stubs A-List members that turns a calendar of movie nights into ticket savings, premium-format savings, and a clear answer on whether the membership is paying for itself.',
     image:
-      'https://moondreams-dev-apps.web.app/banners/by-app/banner-a-list.png',
+      'https://moondreams-dev-apps.web.app/banners/by-app/banner-a-list.png?v=6f8a6585',
     pages: [
       {
         prefix: '/a-list/shared/',
@@ -86,7 +84,7 @@ const APP_REGISTRY = [
     path: '/pinch',
     description:
       'Bring in recipes from a chat, a photo or a link, plan your week and get a shopping list, with what it costs.',
-    image: 'https://moondreams-dev-apps.web.app/banners/by-app/banner-pinch.png',
+    image: 'https://moondreams-dev-apps.web.app/banners/by-app/banner-pinch.png?v=570a5f19',
     pages: [
       {
         prefix: '/pinch/shared/',
@@ -103,7 +101,7 @@ const APP_REGISTRY = [
     path: '/runway',
     description:
       'An income-first budget planner for money that does not arrive or leave on a tidy schedule: draft where each income day should go, look ahead to see how far the plan holds, and change it when life changes.',
-    image: 'https://moondreams-dev-apps.web.app/banners/by-app/banner-runway.png',
+    image: 'https://moondreams-dev-apps.web.app/banners/by-app/banner-runway.png?v=c61efba3',
   },
   {
     id: 'helm',
@@ -112,7 +110,7 @@ const APP_REGISTRY = [
     path: '/helm',
     description:
       'A private companion for your whole life that you mostly talk to: tell its assistant what is on your mind and it keeps your tasks, people, places and notes in order, shows where each thing came from, and never changes anything without an Undo.',
-    image: 'https://moondreams-dev-apps.web.app/banners/by-app/banner-helm.png',
+    image: 'https://moondreams-dev-apps.web.app/banners/by-app/banner-helm.png?v=b5029fb2',
   },
   {
     id: 'going-once',
@@ -121,7 +119,7 @@ const APP_REGISTRY = [
     path: '/going-once',
     description:
       'Sell a lot of your things without answering every buyer yourself: add each thing once with photos and a price, bring in a co-seller you trust, and share one link that shows only what is still for sale.',
-    image: 'https://moondreams-dev-apps.web.app/banners/by-app/banner-going-once.png',
+    image: 'https://moondreams-dev-apps.web.app/banners/by-app/banner-going-once.png?v=ab9f7c3b',
     pages: [
       {
         prefix: '/going-once/s/',
@@ -133,6 +131,25 @@ const APP_REGISTRY = [
         prefix: '/going-once/s/',
         title: 'Things for sale',
         description: 'Open the link to see what is still for sale.',
+      },
+    ],
+  },
+  {
+    id: 'waybi',
+    name: 'Waybi',
+    title: 'Waybi - Moondreams Dev Apps',
+    path: '/waybi',
+    description:
+      'Invite your people into private circles, and choose how much each circle sees: your dot on the map, a notification when you arrive or leave, or a break.',
+    image: 'https://moondreams-dev-apps.web.app/banners/by-app/banner-waybi.png?v=3756b458',
+    pages: [
+      {
+        // An invite link (packages/shared/src/waybi/invite.ts) carries only the code, and its preview never names the
+        // circle or its members: anyone a message is forwarded to sees it.
+        prefix: '/waybi/join/',
+        title: "You're invited to a circle on Waybi",
+        description:
+          'Open the invite in Waybi to see who is in the circle and join.',
       },
     ],
   },
@@ -209,14 +226,33 @@ function getAppMeta(url) {
     ...app,
     title: match.title,
     description: match.description,
-    siteName: SITE_NAME,
   };
   return meta;
 }
 
+// iPhone invite links (https://apps.moondreams.dev/waybi/join/<code>) open Waybi through this file. Firebase Hosting
+// answers the path itself with every path on the site (`/*`) for Waybi, which would send any link to the site into
+// Waybi on an iPhone that has it; the worker answers first with only Waybi's invite pages. Android's
+// /.well-known/assetlinks.json stays Firebase's: an Android app claims its own paths in its intent filter.
+// docs/conventions/mobile-design.md "Links people share".
+const APPLE_APP_SITE_ASSOCIATION = {
+  applinks: {
+    details: [{ appIDs: ['FUN49PYY5V.dev.moondreams.waybi'], components: [{ '/': '/waybi/join/*' }] }],
+  },
+};
+
+const appleAppSiteAssociation = () =>
+  new Response(JSON.stringify(APPLE_APP_SITE_ASSOCIATION), {
+    headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=3600' },
+  });
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
+
+    if (url.pathname === '/.well-known/apple-app-site-association') {
+      return appleAppSiteAssociation();
+    }
     const userAgent = request.headers.get('user-agent') || '';
 
     // List of known social crawler User-Agents
@@ -237,13 +273,6 @@ export default {
     // If it's a social bot and we have custom meta for this route, rewrite the HTML tags
     if (appMeta && isBot) {
       return new HTMLRewriter()
-        .on('meta[property="og:site_name"]', {
-          element(e) {
-            if (appMeta.siteName) {
-              e.setAttribute('content', appMeta.siteName);
-            }
-          },
-        })
         .on('meta[property="og:title"]', {
           element(e) {
             e.setAttribute('content', appMeta.title);
@@ -264,12 +293,17 @@ export default {
             e.setAttribute('content', url.href);
           },
         })
-        .on('meta[name="twitter:title"]', {
+        .on('meta[property="twitter:title"]', {
           element(e) {
-            e.setAttribute('content', appMeta.name);
+            e.setAttribute('content', appMeta.title);
           },
         })
-        .on('meta[name="twitter:image"]', {
+        .on('meta[property="twitter:description"]', {
+          element(e) {
+            e.setAttribute('content', appMeta.description);
+          },
+        })
+        .on('meta[property="twitter:image"]', {
           element(e) {
             e.setAttribute('content', appMeta.image);
           },

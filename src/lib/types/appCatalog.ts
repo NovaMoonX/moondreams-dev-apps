@@ -7,6 +7,7 @@ export type AppId =
   | 'runway'
   | 'going-once'
   | 'helm'
+  | 'waybi'
   | (string & {});
 
 /** Where an app runs: the site (`src/apps/<id>/`) or a phone app (`native/<id>/`). */

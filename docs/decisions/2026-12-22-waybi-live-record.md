@@ -15,6 +15,7 @@ The owner settled on Dec 21 that a circle can be on **Live** (a dot that moves a
 - Stored levels are `stream` (shown as Live), `live` (shown as On the map, unchanged), `places` (Arrive & leave) and `nothing`.
 - A circle on `stream` grants the spot and places too, so a person moved from On the map to Live loses nobody's view. `bestCircleGrant` adds a `stream` part from circles on `stream`; the spot comes from `stream` or `live`.
 - The phone writes `waybi/stream/{uid}` in place (lat, lon, accuracy, time, speed, heading, battery, whether it is moving, and a `paused` reason: `battery`, `saver`, `closed` or `locationOff`), or only a pause when it has no fix yet. It keeps no history; kept points follow today's rule.
+- While Live is slowed (low battery, Battery Saver), the phone keeps writing its spot to `waybi/stream` at the On the map pace with `paused` beside it (`src/live/liveState.ts`), since a Go Live from Arrive & leave lets its viewers read only that record.
 - A reader that asks whether a member's spot is shared calls `sharesSpot(level)` (`src/data/sharing.ts`), never `=== 'live'`, since two stored levels now share it.
 - Its read rule mirrors the spot's: the owner, a running direct share (one-to-one shares are Live and timed, owner Dec 21), or a viewer whose `stream` grant names a circle both are still in, where the owner's level is still `stream` and no break is running. The spot rule now accepts `live` or `stream`.
 
@@ -31,7 +32,7 @@ The same pointer-plus-re-check pattern as the spot (`2026-12-21-waybi-sharing-gr
 A viewer's Live read can be refused for a moment after the owner moves one circle off Live while staying Live in another (until the sync points the grant at the other circle), so the Live reader (#1677) retries refused reads the way the map's spot reader does (`patientWatch`).
 
 
-When Go Live (#1678) lands, its own record lets the people it names read `waybi/stream` until it ends. If many viewers keep the map open on a moving Live sharer, check download costs against the estimate in the write-up (about 0.5 to 1 MB per viewer per hour of moving).
+The `goLive` part is chosen when a member record is written, and a break or an end time passing writes nothing, so a viewer who shares two circles with running Go Lives can be refused for the rest of the later one once the earlier one ends (it was picked because the later one was on a break). If that shows up, rerun the pair's sync at the picked Go Live's end. When Go Live (#1678) lands, its own record lets the people it names read `waybi/stream` until it ends. If many viewers keep the map open on a moving Live sharer, check download costs against the estimate in the write-up (about 0.5 to 1 MB per viewer per hour of moving).
 
 ## Changes
 

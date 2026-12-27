@@ -40,6 +40,7 @@ import AppCard from './home/AppCard';
 import AppInfoDrawer from './home/AppInfoDrawer';
 import AppTile from './home/AppTile';
 import RequestableApps from './home/RequestableApps';
+import StoreApps from './home/StoreApps';
 import SignedOutAccountList from '@/ui/SignedOutAccountList';
 
 function Home() {
@@ -182,6 +183,7 @@ function Home() {
                   <DebugDetails message={unreadReason} className='mt-3' />
                 )}
               </div>
+              <StoreApps />
               {requestablePerson !== null && requestableApps.length > 0 ? (
                 <RequestableApps
                   apps={requestableApps}
@@ -283,6 +285,7 @@ function Home() {
                   </AppListReveal>
                 </div>
               ))}
+              <StoreApps />
               {requestablePerson !== null && requestableApps.length > 0 ? (
                 <RequestableApps
                   apps={requestableApps}

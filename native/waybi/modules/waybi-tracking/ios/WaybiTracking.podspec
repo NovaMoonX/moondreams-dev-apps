@@ -71,7 +71,7 @@ Pod::Spec.new do |s|
 
   s.source_files = '*.swift'
   s.vendored_frameworks = 'WaybiTrackingCore.xcframework'
-  s.frameworks = 'CoreLocation', 'CoreMotion'
+  s.frameworks = 'CoreLocation', 'CoreMotion', 'UserNotifications'
   s.libraries = 'sqlite3', 'c++'
   s.pod_target_xcconfig = {
     'DEFINES_MODULE' => 'YES',

@@ -39,6 +39,8 @@ export type ButtonProps = Omit<PressableProps, 'children' | 'style'> & {
   loading?: boolean;
   /** Inside a Form, `submit` checks and sends it instead of calling onPress. */
   type?: 'button' | 'submit';
+  /** A mark before the label (a provider's logo, a phone icon): what the button is about, seen before it's read. */
+  icon?: ReactNode;
   className?: string;
 };
 
@@ -49,6 +51,7 @@ export function Button({
   rounded = 'full',
   loading = false,
   type = 'button',
+  icon,
   disabled,
   onPress,
   className,
@@ -89,10 +92,15 @@ export function Button({
     >
       {loading ? (
         <ActivityIndicator color={spinner} />
-      ) : typeof children === 'string' ? (
-        <Text className={cn('text-center', look.text, SIZES[size].text)}>{children}</Text>
       ) : (
-        children
+        <>
+          {icon}
+          {typeof children === 'string' ? (
+            <Text className={cn('text-center', look.text, SIZES[size].text)}>{children}</Text>
+          ) : (
+            children
+          )}
+        </>
       )}
     </Pressable>
   );

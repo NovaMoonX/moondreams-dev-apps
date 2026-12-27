@@ -1,4 +1,4 @@
-import { Button, Input } from '@moondreams/native-ui';
+import { Button, Input, useBringToTop } from '@moondreams/native-ui';
 import { useState } from 'react';
 import { Text, View } from 'react-native';
 
@@ -25,12 +25,17 @@ export function PhoneCodeSteps({
   const [sentTo, setSentTo] = useState<string | null>(null);
   const [code, setCode] = useState('');
   const phone = toUsPhone(typed);
+  // Each step's button sits under its field, so a focused field goes to the top of the screen with the button just
+  // below it, above the keyboard (on a folded Fold 8 the keyboard covered it, #1843). This view is a direct child of
+  // the screen in sign-in-phone and add-phone, as the hook needs.
+  const { onLayout, bringToTop } = useBringToTop();
 
   if (sentTo === null) {
     return (
-      <View className='gap-4'>
+      <View className='gap-4' onLayout={onLayout}>
         <Input
           type='tel'
+          onFocus={bringToTop}
           label='Your phone number'
           description='A US number. Waybi texts it a code once to check it.'
           placeholder='(555) 123-4567'
@@ -57,7 +62,7 @@ export function PhoneCodeSteps({
   }
 
   return (
-    <View className='gap-4'>
+    <View className='gap-4' onLayout={onLayout}>
       <Text className='text-muted-foreground font-sans text-base'>
         We texted a 6-digit code to{' '}
         <Text className='font-sans-bold text-foreground'>
@@ -67,6 +72,7 @@ export function PhoneCodeSteps({
       </Text>
       <Input
         label='Code'
+        onFocus={bringToTop}
         keyboardType='number-pad'
         autoComplete='sms-otp'
         textContentType='oneTimeCode'
