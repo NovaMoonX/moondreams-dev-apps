@@ -231,14 +231,24 @@ if timeout 30 adb root < /dev/null > /dev/null 2>&1 && timeout 30 adb wait-for-d
   TASK=$(adb shell dumpsys activity recents < /dev/null | grep -E "Recent #[0-9]+: Task\{[^}]* A=[0-9]*:$PKG" | head -n 1 | grep -oE 'Task\{[0-9a-f]+ #[0-9]+' | grep -oE '[0-9]+$')
   [ -n "$TASK" ] && adb shell am stack remove "$TASK" < /dev/null
   sleep 2
-  PID=$(adb shell pidof $PKG < /dev/null | tr -d '\r')
-  # Not a force stop, which Android never delivers a push to: the process ended, as power saving or memory does.
-  [ -n "$PID" ] && timeout 15 adb shell "kill -9 $PID" < /dev/null
-  sleep 3
+  # Not a force stop, which Android never delivers a push to: the process ended, as power saving or memory does. The
+  # tracking service would start it again at once (Dec 25 and 27: the process was back before the push), so Android's
+  # background limit holds it down while it is ended and the spots are fed, then is lifted just before the push, as when power saving turns off.
+  timeout 15 adb shell cmd appops set $PKG RUN_ANY_IN_BACKGROUND ignore < /dev/null > /dev/null 2>&1 || true
+  for _ in 1 2 3 4 5; do
+    PID=$(adb shell pidof $PKG < /dev/null | tr -d '\r')
+    [ -z "$PID" ] && break
+    timeout 15 adb shell am kill $PKG < /dev/null > /dev/null 2>&1 || true
+    timeout 15 adb shell "kill -9 $PID" < /dev/null > /dev/null 2>&1 || true
+    sleep 2
+  done
   BEFORE=$(newest_key)
   PLACE=B
   feed_for 20
   ALIVE=$(adb shell pidof $PKG < /dev/null | tr -d '\r')
+  # The push has to be what starts Waybi, or this proves nothing about a closed Waybi.
+  [ -z "$ALIVE" ] || fail "Waybi's process ($ALIVE) was running before the silent push, so the push can't be shown to start it."
+  timeout 15 adb shell cmd appops set $PKG RUN_ANY_IN_BACKGROUND allow < /dev/null > /dev/null 2>&1 || true
   BEFORE=$(newest_key)
   note "Silent push: Waybi closed, process before the push: ${ALIVE:-none}."
   MARK="waybi-ci-push-$(date +%s)"
@@ -263,11 +273,7 @@ if timeout 30 adb root < /dev/null > /dev/null 2>&1 && timeout 30 adb wait-for-d
   echo "::endgroup::"
   [ "$woke" = yes ] || fail "the server's silent push didn't reach Waybi's tracking within 60 seconds with Waybi closed."
   note "Silent push: the push reached Waybi closed and resumed tracking; a new spot came: $fresh."
-  if [ -z "$ALIVE" ]; then
-    echo "The server's silent push woke Waybi closed and resumed tracking (#1856)." >> "$OUT/proved.txt"
-  else
-    note "Silent push: Android had already started Waybi again by itself, so this run doesn't show the push started it."
-  fi
+  echo "The server's silent push started Waybi after Android had ended its process, and resumed tracking (#1856)." >> "$OUT/proved.txt"
   # The notifications, with Waybi in the background so Android shows them itself, as it would from the server.
   adb shell cmd uimode night no < /dev/null > /dev/null 2>&1 || true
   shade() {
