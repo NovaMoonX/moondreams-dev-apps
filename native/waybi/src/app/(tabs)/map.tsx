@@ -32,6 +32,7 @@ import { type Freshness, nextChangeAtMs, type Pace, personFreshness, readFreshne
 import { useNoSignal } from '@/data/connection';
 import { watchMyLivePause } from '@/data/liveRecord';
 import { watchPatiently } from '@/data/patientWatch';
+import { peopleCount } from '@/data/peopleLine';
 import { useCirclePhotos, useMyPhoto } from '@/data/photos';
 import {
   type CircleMember,
@@ -888,7 +889,7 @@ export default function MapHome() {
     setTilesDrawn(drawn);
   }, []);
 
-  const countLine = `${others.length} ${others.length === 1 ? 'person' : 'people'}`;
+  const countLine = peopleCount(circle?.members ?? []);
   const hasCircle = circle !== null;
   const loading = uid !== null && !circles.loaded && !circles.failed && circles.list.length === 0;
   const couldntLoad = (

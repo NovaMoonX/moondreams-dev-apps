@@ -32,11 +32,11 @@ import {
   leaveCircle,
   OFFLINE_LINE,
   OfflineError,
-  peopleLine,
   setMyLevel,
   shareInvite,
   useCircle,
 } from '@/data/circles';
+import { peopleLine } from '@/data/peopleLine';
 import type { SharingLevel } from '@/data/sharing';
 import { usePhotosIn } from '@/data/photos';
 import { readMyPlaces, watchMyPlaces } from '@/data/places';
