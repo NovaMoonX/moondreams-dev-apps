@@ -23,6 +23,21 @@ export const STATE_LINE_MIN_ZOOM = 3;
  */
 export const CONTINENT_NAME_MAX_ZOOM = 2;
 export const COUNTRY_NAME_MIN_ZOOM = 2;
+/**
+ * The seven continents as people learn them. OpenStreetMap also marks wider areas as continents ("Afro-Eurasia"
+ * showed beside Europe and Africa in the first pictures), so only these names are drawn; matched on the English name
+ * the tiles carry, whatever language the map then shows.
+ */
+export const CONTINENTS = [
+  'Africa',
+  'Antarctica',
+  'Asia',
+  'Australia',
+  'Europe',
+  'North America',
+  'Oceania',
+  'South America',
+];
 export const COUNTRY_NAME_MAX_ZOOM = 7;
 export const STATE_NAME_MIN_ZOOM = 4;
 export const STATE_NAME_MAX_ZOOM = 9;
@@ -321,7 +336,15 @@ export function placeNameLayers(
       source: SOURCE,
       'source-layer': 'place',
       maxzoom: CONTINENT_NAME_MAX_ZOOM,
-      filter: placeIs(['continent']),
+      filter: [
+        'all',
+        placeIs(['continent']),
+        [
+          'in',
+          ['coalesce', ['get', 'name_en'], ['get', 'name:en'], ['get', 'name']],
+          ['literal', CONTINENTS],
+        ],
+      ],
       layout: {
         'text-field': name,
         'text-font': ['Noto Sans Bold'],

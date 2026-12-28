@@ -145,6 +145,27 @@ check(
   },
 );
 
+check(
+  'only the seven continents are named, never a wider area like Afro-Eurasia',
+  () => {
+    const layer = placeNameLayers(c, 'en').find(
+      (l) => l.id === 'continent-name',
+    );
+    const filter = JSON.stringify(layer?.filter);
+    for (const name of [
+      'Africa',
+      'Europe',
+      'North America',
+      'South America',
+      'Asia',
+      'Antarctica',
+    ])
+      assert.ok(filter.includes(`"${name}"`), name);
+    assert.ok(!filter.includes('Afro-Eurasia'));
+    assert.ok(filter.includes('"in",["coalesce",["get","name_en"]'));
+  },
+);
+
 check('every name layer uses the phone language', () => {
   for (const layer of placeNameLayers(c, 'es')) {
     assert.ok(
