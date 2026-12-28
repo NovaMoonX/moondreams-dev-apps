@@ -50,7 +50,16 @@ import { CircleButton, CirclePicker } from '@/map/CircleSwitcher';
 import { cameraFrame, FRAME_START, framePadding, type FrameSpot, middleSheetHeight, nextFrameStep } from '@/map/frame';
 import { LiveDotPin } from '@/map/LiveDotPin';
 import { OpenInMapsSheet } from '@/map/OpenInMapsSheet';
-import { boundaryLayers, highwayLayer, nameIn, phoneMapLanguage, placeNameLayers, PLACES_MIN_ZOOM } from '@/map/bearings';
+import {
+  boundaryLayers,
+  CONTINENT_SOURCE,
+  continentSource,
+  highwayLayer,
+  nameIn,
+  phoneMapLanguage,
+  placeNameLayers,
+  PLACES_MIN_ZOOM,
+} from '@/map/bearings';
 import { useDevLook } from '@/map/devLook';
 import { storeLabelLayer } from '@/map/storeLabels';
 import { useLiveRecords } from '@/map/useLiveRecords';
@@ -187,7 +196,7 @@ function mapLayers(c: MapColors): LayerSpecification[] {
  * the loaded layers in place (docs/decisions/2026-12-21-waybi-map.md, "Light and dark").
  */
 function mapStyle(c: MapColors): StyleSpecification {
-  return { version: 8, glyphs: GLYPHS_URL, sources: { openmaptiles: { type: 'vector', url: TILES_URL } }, layers: mapLayers(c) };
+  return { version: 8, glyphs: GLYPHS_URL, sources: { openmaptiles: { type: 'vector', url: TILES_URL }, [CONTINENT_SOURCE]: continentSource() as never }, layers: mapLayers(c) };
 }
 
 /** Whether the map is in front of the person: its tab focused and the app not in the background. */
@@ -789,7 +798,8 @@ export default function MapHome() {
   // so the far, state, city and street views get their pictures too.
   useDevLook((look) => {
     touched.current = frameFor;
-    camera.current?.jumpTo({ center: [look.lon, look.lat], zoom: look.zoom });
+    // With the sheet's padding, as every other move here, so the spot lands in the part of the map on show.
+    camera.current?.jumpTo({ center: [look.lon, look.lat], zoom: look.zoom, padding: paddingAt(sheetIndex) });
   });
 
   const flyTo = useCallback(

@@ -20,9 +20,9 @@ appId: dev.moondreams.waybi
 - waitForAnimationToEnd:
     timeout: 5000
 
-# Farthest out: continents only (Nova, Dec 28: the usual map ladder). Each view's middle sits south of what it
-# shows, since the people list covers the bottom half: the camera centers on the whole screen.
-- openLink: waybi://dev/look?lat=5&lon=-60&zoom=1.3
+# Farthest out: continents only (Nova, Dec 28: the usual map ladder). The camera centers each view in the part of
+# the map above the people list (src/app/(tabs)/map.tsx, the look's padding).
+- openLink: waybi://dev/look?lat=30&lon=-55&zoom=1.3
 - extendedWaitUntil:
     visible:
       id: map-style-loads
@@ -37,7 +37,7 @@ appId: dev.moondreams.waybi
 - assertNotVisible:
     id: 'place-pin-.*'
 
-- openLink: waybi://dev/look?lat=28&lon=-97&zoom=2.6
+- openLink: waybi://dev/look?lat=45&lon=-97&zoom=2.6
 - extendedWaitUntil:
     visible:
       id: map-style-loads
@@ -52,7 +52,7 @@ appId: dev.moondreams.waybi
 - assertNotVisible:
     id: 'place-pin-.*'
 
-- openLink: waybi://dev/look?lat=41.2&lon=-75.5&zoom=5.5
+- openLink: waybi://dev/look?lat=42.8&lon=-75.5&zoom=5.5
 - extendedWaitUntil:
     visible:
       id: map-style-loads
@@ -68,7 +68,7 @@ appId: dev.moondreams.waybi
     id: 'place-pin-.*'
 
 # Closer: states fade, the middle-sized cities join the biggest (New York and Philadelphia on show).
-- openLink: waybi://dev/look?lat=39.5&lon=-74.9&zoom=7.5
+- openLink: waybi://dev/look?lat=40.3&lon=-74.7&zoom=7.5
 - extendedWaitUntil:
     visible:
       id: map-style-loads
@@ -107,7 +107,7 @@ appId: dev.moondreams.waybi
     timeout: 20000
 - takeScreenshot: 04-streets
 
-- openLink: waybi://dev/look?lat=29.5&lon=76&zoom=4.5
+- openLink: waybi://dev/look?lat=34.5&lon=76&zoom=4.5
 - extendedWaitUntil:
     visible:
       id: map-style-loads

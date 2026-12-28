@@ -5,6 +5,8 @@ import {
   BIG_CITY_MIN_ZOOM,
   boundaryLayers,
   CONTINENT_NAME_MAX_ZOOM,
+  CONTINENT_SOURCE,
+  continentSource,
   COUNTRY_NAME_MAX_ZOOM,
   PLACES_MIN_ZOOM,
   COUNTRY_NAME_MIN_ZOOM,
@@ -147,23 +149,26 @@ check(
 );
 
 check(
-  'only the seven continents are named, never a wider area like Afro-Eurasia',
+  'the seven continents come from our own list, so every one is named',
   () => {
     const layer = placeNameLayers(c, 'en').find(
       (l) => l.id === 'continent-name',
     );
-    const filter = JSON.stringify(layer?.filter);
-    for (const name of [
+    assert.equal(layer?.source, CONTINENT_SOURCE);
+    const features = continentSource().data.features;
+    assert.deepEqual(features.map((f) => f.properties.name).sort(), [
       'Africa',
+      'Antarctica',
+      'Asia',
+      'Australia',
       'Europe',
       'North America',
       'South America',
-      'Asia',
-      'Antarctica',
-    ])
-      assert.ok(filter.includes(`"${name}"`), name);
-    assert.ok(!filter.includes('Afro-Eurasia'));
-    assert.ok(filter.includes('"in",["coalesce",["get","name_en"]'));
+    ]);
+    for (const f of features) {
+      const [lon, lat] = f.geometry.coordinates;
+      assert.ok(Math.abs(lat) <= 85 && Math.abs(lon) <= 180, f.properties.name);
+    }
   },
 );
 
@@ -193,15 +198,20 @@ check(
   },
 );
 
-check('every name layer uses the phone language', () => {
-  for (const layer of placeNameLayers(c, 'es')) {
-    assert.ok(
-      JSON.stringify(
-        (layer.layout as Record<string, unknown>)['text-field'],
-      ).includes('name:es'),
-      layer.id,
-    );
-  }
-});
+check(
+  'every name from the tiles uses the phone language (continents are our own list, in English)',
+  () => {
+    for (const layer of placeNameLayers(c, 'es').filter(
+      (l) => l.id !== 'continent-name',
+    )) {
+      assert.ok(
+        JSON.stringify(
+          (layer.layout as Record<string, unknown>)['text-field'],
+        ).includes('name:es'),
+        layer.id,
+      );
+    }
+  },
+);
 
 console.log(`${passed} checks passed`);

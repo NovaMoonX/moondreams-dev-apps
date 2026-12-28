@@ -24,20 +24,33 @@ export const STATE_LINE_MIN_ZOOM = 3;
 export const CONTINENT_NAME_MAX_ZOOM = 2;
 export const COUNTRY_NAME_MIN_ZOOM = 2;
 /**
- * The seven continents as people learn them. OpenStreetMap also marks wider areas as continents ("Afro-Eurasia"
- * showed beside Europe and Africa in the first pictures), so only these names are drawn; matched on the English name
- * the tiles carry, whatever language the map then shows.
+ * The seven continents as people learn them, named from our own list: the tiles name only some of them (North
+ * America never showed in #2000's pictures, Afro-Eurasia did), and continents don't change. Each sits where its name
+ * reads best on a world map. Countries always come from the tiles (owner's lane, Dec 28: names and borders there are
+ * touchy and would drift).
  */
 export const CONTINENTS = [
-  'Africa',
-  'Antarctica',
-  'Asia',
-  'Australia',
-  'Europe',
-  'North America',
-  'Oceania',
-  'South America',
-];
+  { name: 'North America', lat: 45, lon: -100 },
+  { name: 'South America', lat: -15, lon: -60 },
+  { name: 'Europe', lat: 52, lon: 15 },
+  { name: 'Africa', lat: 5, lon: 20 },
+  { name: 'Asia', lat: 45, lon: 90 },
+  { name: 'Australia', lat: -25, lon: 134 },
+  { name: 'Antarctica', lat: -80, lon: 0 },
+] as const;
+/** The map source the continent names come from; every style that draws `placeNameLayers` adds it. */
+export const CONTINENT_SOURCE = 'waybi-continents';
+export const continentSource = () => ({
+  type: 'geojson' as const,
+  data: {
+    type: 'FeatureCollection' as const,
+    features: CONTINENTS.map((c) => ({
+      type: 'Feature' as const,
+      properties: { name: c.name },
+      geometry: { type: 'Point' as const, coordinates: [c.lon, c.lat] },
+    })),
+  },
+});
 export const COUNTRY_NAME_MAX_ZOOM = 7;
 export const STATE_NAME_MIN_ZOOM = 4;
 export const STATE_NAME_MAX_ZOOM = 9;
@@ -339,20 +352,10 @@ export function placeNameLayers(
     {
       id: 'continent-name',
       type: 'symbol',
-      source: SOURCE,
-      'source-layer': 'place',
+      source: CONTINENT_SOURCE,
       maxzoom: CONTINENT_NAME_MAX_ZOOM,
-      filter: [
-        'all',
-        placeIs(['continent']),
-        [
-          'in',
-          ['coalesce', ['get', 'name_en'], ['get', 'name:en'], ['get', 'name']],
-          ['literal', CONTINENTS],
-        ],
-      ],
       layout: {
-        'text-field': name,
+        'text-field': ['get', 'name'],
         'text-font': ['Noto Sans Bold'],
         'text-size': 14,
         'text-transform': 'uppercase',
