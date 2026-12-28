@@ -54,7 +54,8 @@
     "map-asks:check": "node scripts/checkMapNeverAsked.mjs",
     "invite:check": "node --experimental-strip-types --no-warnings scripts/checkInviteReady.mjs",
     "reports:check": "node --experimental-strip-types --no-warnings scripts/checkReports.mjs",
-    "version-gate:check": "node --experimental-strip-types --no-warnings scripts/checkVersionGate.mjs"
+    "version-gate:check": "node --experimental-strip-types --no-warnings scripts/checkVersionGate.mjs",
+    "alerts:check": "node --experimental-strip-types --no-warnings scripts/checkAlerts.mjs"
   },
   "dependencies": {
     "@expo-google-fonts/fredoka": "^0.4.1",
