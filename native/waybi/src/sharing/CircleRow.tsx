@@ -3,10 +3,10 @@ import { router } from 'expo-router';
 import { CirclePicture } from '@/circles/CirclePicture';
 import { useMyBadge } from '@/circles/MyLevelBadge';
 import { breakIsOpenEnded, memberShows } from '@/data/breakTimes';
+import { shortClock } from '@/data/clock';
 import { peopleLine } from '@/data/peopleLine';
 import type { LivePause } from '@/live/liveDot';
 
-import { shortClock } from './clock';
 import { Row, RowLine } from './parts';
 import { LIVE_UNREAD, SeesLine } from './SeesLine';
 import { seesNow } from './seesNow';
@@ -38,7 +38,7 @@ export function CircleRow({
   const shows = shown ? memberShows(shown, nowMs) : null;
   const isLive = shows === 'live' || shows === 'goLive';
   const badge = mine?.badge ?? (isLive ? LIVE_UNREAD : null);
-  const sees =
+  const now =
     badge && shown && shows
       ? seesNow({
           badge,
@@ -50,6 +50,7 @@ export function CircleRow({
           liveEnds: shown.goLive && shown.level !== 'stream' ? shortClock(shown.goLive.until, nowMs) : null,
         })
       : null;
+  const sees = now ? [now.sees, now.ends].filter(Boolean).join(' ') : null;
   return (
     <Row
       testID={`sharing-circle-${circle.cid}`}
@@ -62,10 +63,10 @@ export function CircleRow({
         .join(' ')}
       onPress={() => router.push({ pathname: '/circles/[cid]', params: { cid: circle.cid } })}
     >
-      {sees === null || !badge ? (
+      {now === null || !badge ? (
         <RowLine>{people ?? ' '}</RowLine>
       ) : (
-        <SeesLine tone={badge.tone} sees={sees} isQuiet={shows === 'onBreak' || shows === 'nothing'} rest={people} />
+        <SeesLine tone={badge.tone} {...now} isQuiet={shows === 'onBreak' || shows === 'nothing'} rest={people} />
       )}
     </Row>
   );

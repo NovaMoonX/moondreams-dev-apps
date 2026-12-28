@@ -6,11 +6,13 @@ import {
   type LayerSpecification,
   Map,
   type StyleSpecification,
+  ViewAnnotation,
+  type MapRef,
 } from '@maplibre/maplibre-react-native';
 import { Button, READABLE_WIDTH, Screen, Sheet, useToast } from '@moondreams/native-ui';
 import { router, useFocusEffect, useIsFocused, useNavigation } from 'expo-router';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, AppState, BackHandler, Linking, Platform, Pressable, StyleSheet, Text, useColorScheme, View } from 'react-native';
+import { type ComponentRef, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AccessibilityInfo, AppState, BackHandler, Linking, PixelRatio, Platform, Pressable, StyleSheet, Text, useColorScheme, View } from 'react-native';
 import Animated, {
   Extrapolation,
   interpolate,
@@ -18,6 +20,7 @@ import Animated, {
   useAnimatedStyle,
   useSharedValue,
   withTiming,
+  useReducedMotion,
 } from 'react-native-reanimated';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { scheduleOnRN } from 'react-native-worklets';
@@ -56,12 +59,38 @@ import { slowedExplainer, viewerPausedLine } from '@/live/liveCopy';
 import { CircleButton, CirclePicker } from '@/map/CircleSwitcher';
 import { cameraFrame, FRAME_START, framePadding, type FrameSpot, middleSheetHeight, nextFrameStep, whoToFrame } from '@/map/frame';
 import { LiveDotPin } from '@/map/LiveDotPin';
+import {
+  type Box,
+  faceOrder,
+  openByZoom,
+  PILL_HEIGHT_PT,
+  PIN_TOUCH_PT,
+  type Pile,
+  type PilePin,
+  pilesAt,
+  pileTap,
+  pileWords,
+  pinsClear,
+  ringSpots,
+  stillOpen,
+  WORDS_FROM_ZOOM,
+  worldPoint,
+} from '@/map/pinPiles';
 import { OpenInMapsSheet } from '@/map/OpenInMapsSheet';
-import { boundaryLayers, highwayLayer, nameIn, phoneMapLanguage, placeNameLayers } from '@/map/bearings';
+import {
+  boundaryLayers,
+  CONTINENT_SOURCE,
+  continentSource,
+  highwayLayer,
+  nameIn,
+  phoneMapLanguage,
+  placeNameLayers,
+  PLACES_MIN_ZOOM,
+} from '@/map/bearings';
 import { useDevLook } from '@/map/devLook';
 import { storeLabelLayer } from '@/map/storeLabels';
 import { useLiveRecords } from '@/map/useLiveRecords';
-import { MAP_TILES_URL, useCirclePlaces, useFirstMapHint, useWhereNames, type WhereAsk } from '@/map/useWhereNames';
+import { MAP_TILES_URL, mapDataAt, useCirclePlaces, useWhereNames, type WhereAsk } from '@/map/useWhereNames';
 import { isMoving, type LatLon, metersBetween, type WhereAccess, whereLine } from '@/map/whereLine';
 import { PersonPage } from '@/person/PersonPage';
 import { useMyLivePause } from '@/live/useMyLivePause';
@@ -71,9 +100,13 @@ import { PermissionNudges } from '@/permissions/PermissionNudges';
 import { RequiredBanner, useRequiredBanner } from '@/permissions/RequiredBanner';
 import { NewsCard } from '@/news/NewsCard';
 import { useNewsCard } from '@/news/news';
+import { type EdgeMarker, edgeMarkers, pillCenter, visibleArea } from '@/map/edgeMarkers';
+import { FacesPill } from '@/map/FacesPill';
 import { MyPin } from '@/map/MyPin';
 import { pinPhotoState, useMapReadyForPins, usePhotosReady } from '@/map/photoReady';
 import { RefreshingPin } from '@/map/pinRefresh';
+import { NewPlaceCard, StayCard, usePlaceOffers } from '@/places/PlaceSuggestionCards';
+import { useTrialStay } from '@/places/trialStay';
 import { PlacesOnMap } from '@/places/PlacesOnMap';
 import { usePlaces } from '@/places/usePlaces';
 import { ReportButton } from '@/reports/ReportButton';
@@ -91,6 +124,16 @@ const COPYRIGHT_URL = 'https://www.openstreetmap.org/copyright';
 /** The phone's language for the map's names, read once. */
 const MAP_LANGUAGE = phoneMapLanguage();
 const PERSON_ZOOM = 15;
+const INITIAL_ZOOM = 2.5;
+/** Each opened pile person's button: at least 48pt to tap, and the ring keeps their centers 50pt apart. */
+const OPEN_BUTTON_PT = 48;
+/** When a tap came in; only ever called from a tap handler. */
+const tapTime = () => Date.now();
+/** Your own pin's id among the piles; a person's id is their uid, which is never this. */
+const ME = 'me';
+/** "Kai, Sam and you". */
+const listNames = (names: string[]) =>
+  names.length < 2 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
 /** The viewer's own spot among the names looked up, for their town; never a person's id, which has no colon. */
 const VIEWER_KEY = 'viewer:me';
 /** How long framing waits for a slow spot once the first has come in, before framing what it has. */
@@ -115,7 +158,11 @@ const TOP_CONTROLS_BOTTOM = 12 + 44 + 8;
 const TOP_ROW = 10;
 /** Where the round buttons down the right side end, with a little room, until they are laid out. */
 const SIDE_BUTTONS_BOTTOM = 176;
+/** The new-place card keeps clear of the round buttons: their 44, the 16 to the edge and a 12 gap. */
+const CARD_CLEAR_RIGHT = 16 + 44 + 12;
 const TOP_SNAP = SNAPS.length - 1;
+/** How far the edge arrow's middle sits past the pill's side: its base (9pt long) just meets the pill. */
+const ARROW_TOUCH_PT = 3;
 /** The What's new card's height until it is laid out, its gap above the sheet, and the row's gap above it. */
 const NEWS_HEIGHT = 66;
 const NEWS_ABOVE_SHEET = 10;
@@ -203,7 +250,7 @@ function mapLayers(c: MapColors): LayerSpecification[] {
  * the loaded layers in place (docs/decisions/2026-12-21-waybi-map.md, "Light and dark").
  */
 function mapStyle(c: MapColors): StyleSpecification {
-  return { version: 8, glyphs: GLYPHS_URL, sources: { openmaptiles: { type: 'vector', url: TILES_URL } }, layers: mapLayers(c) };
+  return { version: 8, glyphs: GLYPHS_URL, sources: { openmaptiles: { type: 'vector', url: TILES_URL }, [CONTINENT_SOURCE]: continentSource() as never }, layers: mapLayers(c) };
 }
 
 /** This phone's time, moved on whenever the app comes back to the front or the map tab is picked again. */
@@ -518,6 +565,17 @@ export default function MapHome() {
   const reads = useSpots(watched, (id) => names[id] ?? 'someone', inFront);
   const liveReads = useLiveRecords(liveWatched, (id) => names[id] ?? 'someone', inFront, refreshNow);
   const mySpot = uid ? (reads[uid]?.spot ?? null) : null;
+  const trialStay = useTrialStay();
+  // Two quiet place offers, on this phone only (src/places/PlaceSuggestionCards.tsx).
+  const placeOffers = usePlaceOffers({
+    uid,
+    inFront,
+    now: serverNow,
+    mine: myRecords,
+    places,
+    here: mySpot ? { lat: mySpot.lat, lng: mySpot.lon } : null,
+    circleName: (cid) => switcherCircles.find((c) => c.cid === cid)?.name ?? 'your circle',
+  });
   useReceivedLog(
     others.map((member) => ({ uid: member.uid, name: names[member.uid] ?? null, level: member.level })),
     reads,
@@ -577,6 +635,8 @@ export default function MapHome() {
   // Where each person is in words, and the viewer's own town to word it from (#1791).
   const whereAsks: WhereAsk[] = [
     ...(mySpot ? [{ key: VIEWER_KEY, spot: mySpot, moving: false }] : []),
+    // A pretend stay's spot, so its map data comes in for the place offer's rules (src/places/trialStay.ts).
+    ...(trialStay ? [{ key: 'trial:stay', spot: { lat: trialStay.spot.lat, lon: trialStay.spot.lng }, moving: false }] : []),
     ...unworded.flatMap((person) =>
       person.spot && person.access === 'street'
         ? [{ key: person.member.uid, spot: person.spot, moving: isMoving(person) }]
@@ -625,7 +685,6 @@ export default function MapHome() {
         distance: (meters) => formatDistance(meters, units),
       })
     : null;
-  const showHint = useFirstMapHint(people.some((person) => person.spot !== null));
   const pinned = people.filter((person) => person.spot !== null);
   // Someone who leaves the circle on show closes their own page: the list comes back without them.
   const openPerson = openUid === null ? null : (people.find((person) => person.member.uid === openUid) ?? null);
@@ -699,6 +758,9 @@ export default function MapHome() {
   const [sideBottom, setSideBottom] = useState(SIDE_BUTTONS_BOTTOM);
   const centerFadeStart = sideBottom + RIDE_HEIGHT;
   // The credit is on the other side, so it only gives way to the circle button; the card is under both.
+  // The new-place card sits under the top row, so the map keeps people clear of it too.
+  const [newPlaceHeight, setNewPlaceHeight] = useState(0);
+  const topCovered = controlsBottom + (placeOffers.newPlace ? newPlaceHeight + 8 : 0);
   const creditFadeStart = controlsBottom + RIDE_HEIGHT;
   const position = useSharedValue(0);
   const sheetAt = useSharedValue(1);
@@ -735,14 +797,19 @@ export default function MapHome() {
     if (to >= 0) setSheetIndex(to);
   };
 
+  // How tall the people sheet is at a rest: the middle rest gives up the What's new card's room (middleHeight).
+  const sheetHeightAt = useCallback(
+    (index: number) => (index === 1 ? middleHeight : areaHeight * SNAPS[Math.min(Math.max(index, 0), TOP_SNAP)]),
+    [areaHeight, middleHeight],
+  );
   const paddingAt = useCallback(
     (index: number) =>
       framePadding({
         areaHeight,
-        topCovered: controlsBottom,
-        bottomCovered: (index === 1 ? middleHeight : areaHeight * SNAPS[Math.min(Math.max(index, 0), TOP_SNAP)]) + RIDE_HEIGHT + newsRoom,
+        topCovered,
+        bottomCovered: sheetHeightAt(index) + RIDE_HEIGHT + newsRoom,
       }),
-    [areaHeight, controlsBottom, middleHeight, newsRoom],
+    [areaHeight, topCovered, sheetHeightAt, newsRoom],
   );
 
   // Each circle is framed around everyone on show once its first spots are in, and again only if a slow spot adds
@@ -750,6 +817,10 @@ export default function MapHome() {
   const [styleLoads, setStyleLoads] = useState(0);
   // Dev builds only: the map's zoom, so a screens flow can see that opening Waybi framed the circle.
   const [shownZoom, setShownZoom] = useState<number | null>(null);
+  // Places show only from PLACES_MIN_ZOOM in; set as the camera settles, so it changes only when that line is crossed.
+  const [placesInView, setPlacesInView] = useState(false);
+  // The zoom on show, for the places that would touch someone's pin (src/places/placeOverlap.ts).
+  const [placesZoom, setPlacesZoom] = useState(PLACES_MIN_ZOOM);
   const frameState = useRef(FRAME_START);
   const touched = useRef<string | null>(null);
   const [waitedFor, setWaitedFor] = useState<string | null>(null);
@@ -771,6 +842,9 @@ export default function MapHome() {
     return () => clearTimeout(timer);
   }, [frameFor, hasHolders, allRead, waitedFor]);
   const latestSpots = useRef(spotsToFrame);
+  // Dev builds only: who the last frame was made around, so the pins clear check covers the framed pins only (a spot
+  // that came in after the frame, far away, is off screen by design).
+  const framedUids = useRef<Set<string>>(new Set());
   useEffect(() => {
     latestSpots.current = spotsToFrame;
   });
@@ -788,6 +862,7 @@ export default function MapHome() {
     });
     frameState.current = step.state;
     if (!step.frame) return;
+    framedUids.current = new Set(latestSpots.current.map((entry) => entry.uid));
     const frame = cameraFrame(latestSpots.current.map((entry) => entry.spot), paddingAt(sheetIndex));
     if (frame?.kind === 'fit') camera.current?.fitBounds(frame.bounds, { padding: frame.padding, duration: 600 });
     else if (frame) camera.current?.flyTo({ center: frame.center, zoom: frame.zoom, padding: frame.padding, duration: 600 });
@@ -809,10 +884,14 @@ export default function MapHome() {
     else if (frame) camera.current?.flyTo({ center: frame.center, zoom: frame.zoom, padding: frame.padding, duration: 0 });
   }, [mapSize, mapStarted, frameFor, paddingAt, sheetIndex]);
 
+  // The last look a screens flow asked for, and a count that tells an old check of the map's data from the newest.
+  const lastLook = useRef<{ lat: number; lon: number; zoom: number } | null>(null);
+  const tilesCheck = useRef(0);
   // Development builds only: a screens flow moves the camera to a set zoom (waybi://dev/look, src/app/dev/look.tsx),
   // so the far, state, city and street views get their pictures too.
   useDevLook((look) => {
     touched.current = frameFor;
+    lastLook.current = look;
     // With the sheet's padding, as every other move here, so the spot lands in the part of the map on show.
     camera.current?.jumpTo({ center: [look.lon, look.lat], zoom: look.zoom, padding: paddingAt(sheetIndex) });
   });
@@ -824,6 +903,190 @@ export default function MapHome() {
     },
     [frameFor, paddingAt],
   );
+
+  // Pins that sit on top of each other share one pile pin (src/map/pinPiles.ts), worked out at the zoom on show.
+  const [zoom, setZoom] = useState(INITIAL_ZOOM);
+  // Counts the map's moves, so the opened pile's buttons are placed again after each one (mapRef.project).
+  const [mapMoved, setMapMoved] = useState(0);
+  const mapRef = useRef<MapRef>(null);
+  const [openKey, setOpenKey] = useState<string | null>(null);
+  const byUid: Record<string, Person> = Object.fromEntries(pinned.map((person) => [person.member.uid, person]));
+  // A tap on a pile can reach the map under it too; that one mustn't close the pile it just opened.
+  const justOpened = useRef(false);
+  // Dev builds only: which took the last tap, the map or a pin, for the pin-piles flow's on-screen dump.
+  const [lastPress, setLastPress] = useState('no press');
+  const pressPin = (person: Person) => {
+    setOpenKey(null);
+    if (__DEV__) setLastPress(`pin ${person.name ?? person.member.uid} at ${tapTime() % 100000}`);
+    openPage(person);
+  };
+  // Your own button in an opened pile takes its tap and leaves the pile open; you have no page of your own to open.
+  const pressMe = () => {
+    if (__DEV__) setLastPress(`pin me at ${tapTime() % 100000}`);
+  };
+  const pilePins: PilePin[] = [
+    ...pinned.map((person) => {
+      const spot = person.spot as LiveSpot;
+      return { id: person.member.uid, lon: spot.lon, lat: spot.lat };
+    }),
+    ...(mySpot ? [{ id: ME, lon: mySpot.lon, lat: mySpot.lat }] : []),
+  ];
+  // Pins that were in a pile stay together a little longer (HOLD_PT), so a Live pin moving along the line between
+  // together and apart doesn't make the pile split and join over and over.
+  const [heldPiles, setHeldPiles] = useState<string[]>([]);
+  // Each pill's measured width, so the pins clear check covers the whole pill.
+  const [pillWidths, setPillWidths] = useState<Record<string, number>>({});
+  const piles = pilesAt(pilePins, zoom, PIN_TOUCH_PT, heldPiles);
+  const pileKeys = piles.filter((pile) => pile.ids.length > 1).map((pile) => pile.key).join('|');
+  // Kept as the piles of the last render (React's pattern for state that follows what was drawn): it settles at once,
+  // since holding only keeps pins together that already were.
+  if (heldPiles.join('|') !== pileKeys) setHeldPiles(pileKeys ? pileKeys.split('|') : []);
+  // Zoomed in far enough, every pile opens out by itself; zooming back out past the lower line closes them again
+  // (openByZoom). A tap on a pile at the very same spot opens it at once, at any zoom.
+  const [zoomOpen, setZoomOpen] = useState(false);
+  const tapped = stillOpen(openKey, piles);
+  const openPiles = piles.filter((pile) => pile.ids.length > 1 && (zoomOpen || pile.key === tapped?.key));
+  const isOpen = (pile: Pile) => openPiles.some((open) => open.key === pile.key);
+  // Where the opened pile's people sit over the map, in points from the map's top left: their places on the ring,
+  // lifted together when the lowest would sit under the drawer, so nobody is covered (the dot stays on the real spot).
+  const [openPlaces, setOpenPlaces] = useState<{ id: string; key: string; x: number; y: number }[] | null>(null);
+  const openRingKey =
+    openPiles.length > 0
+      ? `${openPiles.map((pile) => pile.key).join('|')}:${zoom}:${mapMoved}:${mapSize.width}x${mapSize.height}:${sheetIndex}:${newsRoom}:${middleHeight}`
+      : null;
+  useEffect(() => {
+    const map = mapRef.current;
+    if (openPiles.length === 0 || !map) {
+      setOpenPlaces(null);
+      return;
+    }
+    let gone = false;
+    // Above the sheet and the What's new card riding on it.
+    const sheetTop = areaHeight - sheetHeightAt(sheetIndex) - newsRoom;
+    Promise.all(
+      openPiles.map((pile) => {
+        const ring = ringSpots(pile, zoom);
+        return Promise.all(pile.ids.map((id) => map.project(ring[id]))).then((points) => {
+          const lowest = Math.max(...points.map(([, y]) => y));
+          const lift = Math.max(0, lowest + OPEN_BUTTON_PT / 2 + 8 - sheetTop);
+          return pile.ids.map((id, i) => ({ id, key: pile.key, x: points[i][0], y: points[i][1] - lift }));
+        });
+      }),
+    )
+      .then((each) => {
+        if (!gone) setOpenPlaces(each.flat());
+      })
+      .catch(() => setOpenPlaces(null));
+    return () => {
+      gone = true;
+    };
+    // openRingKey stands for the pile, zoom, map position, size, drawer height and the What's new card.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openRingKey]);
+
+
+  // Dev builds only: where a tapped pile's pins should land, so a screens flow can check they are apart and above the
+  // sheet (the Mac, Dec 25: they landed under its top edge, still touching).
+  const [lastSpread, setLastSpread] = useState<string>('no tap');
+  // Dev builds only: where each pin sits on the phone's screen, in screen pixels, so a screens flow can put a real tap
+  // on a pile or a pin wherever the layout put it (the coordinator, Dec 28: the dev tap alone never checks a finger).
+  const screenRef = useRef<ComponentRef<typeof View>>(null);
+  const [pinPoints, setPinPoints] = useState('not read');
+  // What lies over the map, measured where it is now: Center on me, the map credit and the What's new card.
+  const centerRef = useRef<ComponentRef<typeof Pressable>>(null);
+  // Dev builds only: when the camera last started and stopped moving, so a flow taps only once the map is still (a tap
+  // during a camera move only stops the move).
+  const cameraMoves = useRef({ will: 0, did: 0 });
+  const creditRef = useRef<ComponentRef<typeof Pressable>>(null);
+  const newsRef = useRef<ComponentRef<typeof Animated.View>>(null);
+  const readPinPoints = () => {
+    const map = mapRef.current;
+    if (!map || !screenRef.current) return setPinPoints("the map isn't connected to the probe (mapRef is empty)");
+    const uidOf = (id: string) => (id === ME ? (uid ?? ME) : id);
+    const spots: { label: string; at: [number, number]; uids: string[]; width?: number }[] = piles.flatMap((pile) => {
+      const label = (id: string) => (id === ME ? 'me' : (byUid[id]?.name ?? id));
+      if (pile.ids.length > 1 && isOpen(pile)) {
+        const ring = ringSpots(pile, zoom);
+        return pile.ids.map((id) => ({ label: label(id), at: ring[id], uids: [uidOf(id)] }));
+      }
+      if (pile.ids.length > 1) return [{ label: 'pile', at: pile.center, uids: pile.ids.map(uidOf), width: pillWidths[pile.key] }];
+      return [{ label: label(pile.ids[0]), at: pile.center, uids: [uidOf(pile.ids[0])] }];
+    });
+    const boxOf = (ref: { current: { measureInWindow: (cb: (x: number, y: number, w: number, h: number) => void) => void } | null }) =>
+      new Promise<Box | null>((done) => {
+        if (!ref.current) return done(null);
+        ref.current.measureInWindow((x, y, w, h) => done(w > 0 && h > 0 ? { left: x, top: y, right: x + w, bottom: y + h } : null));
+      });
+    screenRef.current.measureInWindow((left, top) => {
+      const scale = PixelRatio.get();
+      const inMap = (box: Box | null) =>
+        box && { left: box.left - left, top: box.top - top, right: box.right - left, bottom: box.bottom - top };
+      Promise.all([Promise.all(spots.map((spot) => map.project(spot.at))), boxOf(centerRef), boxOf(creditRef), boxOf(newsRef)])
+        .then(([points, center, credit, news]) => {
+          const px = (x: number, y: number) => `${Math.round((left + x) * scale)},${Math.round((top + y) * scale)}`;
+          const covers = [
+            { name: 'top-controls', box: { left: 0, top: 0, right: mapSize.width, bottom: controlsBottom } as Box | null },
+            // The sheet only covers the map below its top edge while it rests there; at the top rest the map is hidden.
+            { name: 'sheet', box: { left: 0, top: position.value, right: mapSize.width, bottom: mapSize.height } as Box | null },
+            { name: 'center-on-me', box: inMap(center) },
+            { name: 'credit', box: inMap(credit) },
+            { name: 'whats-new', box: inMap(news) },
+          ].filter((cover): cover is { name: string; box: Box } => cover.box !== null);
+          const named = points.map(([x, y], i) => ({ label: spots[i].label, x, y, width: spots[i].width }));
+          // A spot on the map with no pin, for a tap that should close a pile: on the side away from the pile, at the
+          // pile's height, and clear of everything over the map.
+          const pile = piles.find((candidate) => candidate.ids.length > 1);
+          const pileAt =
+            (pile
+              ? named.find((point) => point.label === 'pile' || pile.ids.some((id) => (id === ME ? 'me' : byUid[id]?.name) === point.label))
+              : undefined) ?? named.find((point) => point.label !== 'me');
+          const emptyX = pileAt && pileAt.x > mapSize.width / 2 ? mapSize.width * 0.12 : mapSize.width * 0.88;
+          setPinPoints(
+            [
+              ...named.map((point) => `${point.label}@${px(point.x, point.y)}`),
+              ...(pileAt ? [`empty@${px(emptyX, pileAt.y)}`] : []),
+              // Center on me's own touch box, so a flow can tap just outside it and see the map take that tap.
+              ...(center ? [`center-box@${px(center.left - left, center.top - top)},${px(center.right - left, center.bottom - top)}`] : []),
+              // Only the pins the frame was made around; before any frame, every pin.
+              // Still once the last move has ended and nothing has moved for half a second.
+              `camera:${cameraMoves.current.will > cameraMoves.current.did || Date.now() - cameraMoves.current.did < 500 ? 'moving' : 'still'}`,
+              pinsClear(
+                named.filter(
+                  (_, i) => framedUids.current.size === 0 || spots[i].uids.some((id) => framedUids.current.has(id)),
+                ),
+                mapSize,
+                covers,
+              ),
+            ].join(' ') || 'no pins',
+          );
+        })
+        .catch(() => setPinPoints('could not read'));
+    });
+  };
+  const tapPile = (pile: Pile) => {
+    const tap = pileTap(pile, pilePins, zoom);
+    if (__DEV__ && tap.kind === 'open') {
+      const ring = Object.values(ringSpots(pile, zoom)).map(([lon, lat]) => worldPoint(lon, lat, zoom));
+      const level = ring.length === 2 && Math.abs(ring[0][1] - ring[1][1]) < 1 ? 'yes' : 'no';
+      setLastSpread(`opened side-by-side:${level}`);
+    }
+    if (__DEV__ && tap.kind === 'zoom') {
+      const pad = paddingAt(sheetIndex);
+      const sheetTop = areaHeight - (sheetHeightAt(sheetIndex) + RIDE_HEIGHT + newsRoom);
+      setLastSpread(spreadReport(pilePins.filter((pin) => pile.ids.includes(pin.id)), tap.center, tap.zoom, pad, mapSize, sheetTop));
+    }
+    touched.current = frameFor;
+    if (tap.kind === 'open') {
+      justOpened.current = true;
+      setTimeout(() => {
+        justOpened.current = false;
+      }, 400);
+      setOpenKey(tap.key);
+    } else {
+      // Centered in the part of the map above the sheet, so the pins don't land under its top edge (the Mac, Dec 25).
+      camera.current?.flyTo({ center: tap.center, zoom: tap.zoom, padding: paddingAt(sheetIndex), duration: 600 });
+    }
+  };
 
   // The map keeps the person whose page is open in view as they move, and goes to them when their spot comes in after
   // the page opened, until the viewer moves the map or asks for their own spot. A tap on them takes it back.
@@ -869,6 +1132,52 @@ export default function MapHome() {
     } else addToast({ title: 'Your spot shows here once your phone has sent one.', type: 'info' });
   };
 
+  // People outside the part of the map you can see, shown at its edge in their direction with a small arrow; a tap
+  // takes the map to them (Nova, Dec 28; src/map/edgeMarkers.ts). Never you: Center on me does that.
+  const reduceMotion = useReducedMotion();
+  const [edges, setEdges] = useState<EdgeMarker[]>([]);
+  // The part of the map on show: under the top row and any new-place card, above the sheet, Center on me's row and the
+  // What's new card.
+  // The top is under the new-place card when it's up, so a pill to the north sits below the card, not under it.
+  const edgeArea = visibleArea({
+    width: mapSize.width,
+    height: areaHeight,
+    topCovered,
+    bottomCovered: sheetHeightAt(sheetIndex) + RIDE_HEIGHT + newsRoom,
+  });
+  const [edgeWidths, setEdgeWidths] = useState<Record<string, number>>({});
+  const edgeKey = `${pinned
+    .map((person) => `${person.member.uid}@${(person.spot as LiveSpot).lat},${(person.spot as LiveSpot).lon}`)
+    .join('|')}:${mapMoved}:${mapSize.width}x${mapSize.height}:${sheetIndex}:${newsRoom}:${middleHeight}:${topCovered}`;
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapStarted || pinned.length === 0) {
+      setEdges([]);
+      return;
+    }
+    let gone = false;
+    const area = edgeArea;
+    Promise.all(pinned.map((person) => map.project([(person.spot as LiveSpot).lon, (person.spot as LiveSpot).lat])))
+      .then((points) => {
+        if (!gone) setEdges(edgeMarkers(points.map(([x, y], i) => ({ id: pinned[i].member.uid, x, y })), area));
+      })
+      .catch(() => setEdges([]));
+    return () => {
+      gone = true;
+    };
+    // edgeKey stands for everyone's spot, the map's position and size, the sheet's height and the What's new card.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [edgeKey]);
+  const goToEdge = (marker: EdgeMarker) => {
+    const spots = marker.ids.map((id) => byUid[id]?.spot as LiveSpot | undefined).filter((spot): spot is LiveSpot => !!spot);
+    if (spots.length === 0) return;
+    touched.current = frameFor;
+    following.current = false;
+    const duration = reduceMotion ? 0 : 600;
+    const frame = cameraFrame(spots, paddingAt(sheetIndex));
+    if (frame?.kind === 'fit') camera.current?.fitBounds(frame.bounds, { padding: frame.padding, duration });
+    else if (frame) camera.current?.flyTo({ center: frame.center, zoom: Math.max(zoom, PERSON_ZOOM), padding: frame.padding, duration });
+  };
   // Back closes someone's page, then folds an opened-up list down, before it leaves the map; only while the map is the
   // tab in front.
   const pageOpen = openPerson !== null;
@@ -917,6 +1226,35 @@ export default function MapHome() {
     tilesDrawnRef.current = drawn;
     setTilesDrawn(drawn);
   }, []);
+  // A frame can finish with no map data in it: a picture once showed a blank map with "tiles drawn" (unfolded Fold,
+  // Dec 28). The map engine can't be asked what it drew (scripts/checkMapNeverAsked.mjs), so after a finished frame
+  // "tiles drawn" also waits for the map service to hand over the data under the look's spot. If it doesn't, the
+  // camera jumps to the same look again every 2 seconds, so the map asks again; a flow's 20-second wait fails the step
+  // if the data never comes.
+  const checkTiles = useCallback(() => {
+    if (!__DEV__ || tilesDrawnRef.current) return;
+    const at = lastLook.current;
+    if (!at) return markTiles(true);
+    const check = ++tilesCheck.current;
+    const look = async (tries: number) => {
+      const ok = await mapDataAt({ lat: at.lat, lon: at.lon }, at.zoom);
+      if (check !== tilesCheck.current) return;
+      // Names fade in after the shapes, so the flag waits a moment more (a streets picture showed no names, Dec 28).
+      if (ok) {
+        setTimeout(() => {
+          if (check === tilesCheck.current) markTiles(true);
+        }, 1500);
+        return;
+      }
+      if (tries <= 1) return;
+      setTimeout(() => {
+        if (check !== tilesCheck.current) return;
+        camera.current?.jumpTo({ center: [at.lon, at.lat], zoom: at.zoom, padding: paddingAt(sheetIndex) });
+        void look(tries - 1);
+      }, 2000);
+    };
+    void look(8);
+  }, [markTiles, paddingAt, sheetIndex]);
 
   const countLine = peopleCount(circle?.members ?? []);
   const hasCircle = circle !== null;
@@ -937,6 +1275,7 @@ export default function MapHome() {
   return (
     <Screen inTabs scroll={false} wide className='px-0'>
       <View
+        ref={screenRef}
         testID='map-screen'
         className='flex-1'
         onLayout={(event) => {
@@ -949,6 +1288,7 @@ export default function MapHome() {
         {/* Until the map may start, its land colour stands in, so the screen looks the same a beat earlier. */}
         {mapStarted ? (
           <Map
+            ref={mapRef}
             style={StyleSheet.absoluteFill}
             mapStyle={style}
             logo={false}
@@ -956,31 +1296,163 @@ export default function MapHome() {
             compass={false}
             touchPitch={false}
             onRegionWillChange={(event) => {
+              if (__DEV__) cameraMoves.current.will = Date.now();
+              tilesCheck.current += 1;
               markTiles(false);
               if (!event.nativeEvent.userInteraction) return;
               touched.current = frameFor;
               following.current = false;
+              setOpenKey(null);
             }}
-            onRegionDidChange={__DEV__ ? (event) => setShownZoom(event.nativeEvent.zoom) : undefined}
+            onRegionDidChange={(event) => {
+              if (__DEV__) cameraMoves.current.did = Date.now();
+              setZoom(event.nativeEvent.zoom);
+              setZoomOpen((was) => openByZoom(was, event.nativeEvent.zoom));
+              if (__DEV__) setShownZoom(event.nativeEvent.zoom);
+              setPlacesInView(event.nativeEvent.zoom >= PLACES_MIN_ZOOM);
+              setPlacesZoom(event.nativeEvent.zoom);
+              setMapMoved((count) => count + 1);
+            }}
+            onPress={() => {
+              if (__DEV__) setLastPress(`map at ${tapTime() % 100000}`);
+              if (!justOpened.current) setOpenKey(null);
+            }}
             onDidFinishLoadingStyle={() => setStyleLoads((count) => count + 1)}
-            onDidFinishRenderingFrameFully={__DEV__ ? () => markTiles(true) : undefined}
+            onDidFinishRenderingFrameFully={__DEV__ ? checkTiles : undefined}
           >
-            <Camera ref={camera} initialViewState={{ center: [-98.5, 39.5], zoom: 2.5 }} />
+            <Camera ref={camera} initialViewState={{ center: [-98.5, 39.5], zoom: INITIAL_ZOOM }} />
             {layers.map((layer) => (
               <Layer key={layer.id} {...layer} />
             ))}
-            <PlacesOnMap places={places} cid={circle?.cid ?? null} pinsKey={pinsKey} />
-            {pinned.map((person) => {
-              const spot = person.spot as LiveSpot;
+            {placesInView ? (
+              <PlacesOnMap
+                places={places}
+                cid={circle?.cid ?? null}
+                pinsKey={pinsKey}
+                // Where pins actually sit: a pile's spot, or each pin of an opened pile on its ring.
+                people={piles.flatMap((pile) =>
+                  pile.ids.length > 1 && isOpen(pile)
+                    ? Object.values(ringSpots(pile, zoom)).map(([lon, lat]) => ({ lon, lat }))
+                    : [{ lon: pile.center[0], lat: pile.center[1] }],
+                )}
+                zoom={placesZoom}
+              />
+            ) : null}
+            {piles.map((pile) => {
+              // One pin alone, or a pile opened out into a ring: each pin at its own spot (or its place on the ring).
+              if (pile.ids.length === 1 || isOpen(pile)) {
+                const ring = pile.ids.length === 1 ? null : ringSpots(pile, zoom);
+                return [
+                  ...(ring
+                    ? [
+                        <ViewAnnotation
+                          key={`pile-spot:${pile.key}${pinsKey}`}
+                          id={`pile-spot:${pile.key}`}
+                          lngLat={pile.center}
+                        >
+                          <View
+                            testID='pile-spot'
+                            collapsable={false}
+                            className='bg-foreground border-popover h-3 w-3 rounded-full border-2'
+                          />
+                        </ViewAnnotation>,
+                      ]
+                    : []),
+                  // The opened pile's people are ordinary buttons over the map (below), not map pins: a tap on a pin
+                  // the map draws often reached only the map (pin-piles, Dec 28).
+                  ...(ring ? [] : pile.ids).map((id) => {
+                    const at = ring?.[id];
+                    if (id === ME) {
+                      const spot = mySpot as LiveSpot;
+                      return (
+                        <RefreshingPin key={`me${pinsKey}:${pinPhotoState(myPhoto, readyPhotos, pinsReady)}`} id='me' lngLat={at ?? [spot.lon, spot.lat]}>
+                          <MyPin uid={user?.uid ?? ''} name={user ? memberName(user) : null} photo={myPhoto} />
+                        </RefreshingPin>
+                      );
+                    }
+                    const person = byUid[id];
+                    const spot = person.spot as LiveSpot;
+                    return (
+                      <LiveDotPin
+                        key={person.member.uid}
+                        id={person.member.uid}
+                        lngLat={at ?? [spot.lon, spot.lat]}
+                        lookKey={`${pinsKey}:${pinLook({ ...person, photo: pinPhotoState(photos[person.member.uid] ?? null, readyPhotos, pinsReady) })}`}
+                        onPress={() => pressPin(person)}
+                      >
+                        <View accessibilityLabel={pinLabel(person)}>
+                          <PersonAvatar
+                            uid={person.member.uid}
+                            name={person.name}
+                            photo={photos[person.member.uid] ?? null}
+                            freshness={person.freshness}
+                            slowed={person.slowed}
+                            onMap
+                          />
+                        </View>
+                      </LiveDotPin>
+                    );
+                  }),
+                ];
+              }
+              // A pile: a white pill with everyone's faces, Live first and you last, up to four, then "+N"; closer in it also
+              // says who is there (src/map/pinPiles.ts). A tap zooms in until it opens, or opens it at once where
+              // zooming can't pull them apart.
+              const order = faceOrder(pile.ids, (id) => byUid[id]?.freshness === 'live', ME);
+              const shown = order;
+              const names = order.map((id) => (id === ME ? 'you' : (byUid[id]?.name ?? UNNAMED)));
+              const words = zoom >= WORDS_FROM_ZOOM ? pileWords(names) : null;
               return (
-                <LiveDotPin
-                  key={person.member.uid}
-                  id={person.member.uid}
-                  lngLat={[spot.lon, spot.lat]}
-                  lookKey={`${pinsKey}:${pinLook({ ...person, photo: pinPhotoState(photos[person.member.uid] ?? null, readyPhotos, pinsReady) })}`}
-                  onPress={() => openPage(person)}
+                <RefreshingPin
+                  key={`pile:${pile.key}${pinsKey}:${shown.map((id) => (byUid[id] ? pinLook({ ...byUid[id], photo: pinPhotoState(photos[id] ?? null, readyPhotos, pinsReady) }) : `me:${pinPhotoState(myPhoto, readyPhotos, pinsReady)}`)).join('|')}:${words ?? ''}`}
+                  id={`pile:${pile.key}`}
+                  lngLat={pile.center}
+                  onPress={() => tapPile(pile)}
                 >
-                  <View accessibilityLabel={pinLabel(person)}>
+                  <View
+                    testID='pin-pile'
+                    collapsable={false}
+                    accessibilityRole='button'
+                    accessibilityLabel={`${pile.ids.length} people here: ${listNames(names)}. Tap to see each one.`}
+                    style={styles.pileTouch}
+                    onLayout={(event) => {
+                      const width = Math.round(event.nativeEvent.layout.width);
+                      setPillWidths((all) => (all[pile.key] === width ? all : { ...all, [pile.key]: width }));
+                    }}
+                  >
+                    <FacesPill
+                      faces={shown.map((id) => {
+                        const person = byUid[id];
+                        return person
+                          ? { uid: person.member.uid, name: person.name, photo: photos[person.member.uid] ?? null, live: person.freshness === 'live', faded: false }
+                          : { uid: user?.uid ?? '', name: user ? memberName(user) : null, photo: myPhoto, live: false, faded: false };
+                      })}
+                      words={words}
+                    />
+                  </View>
+                </RefreshingPin>
+              );
+            })}
+          </Map>
+        ) : (
+          <View testID='map-waiting' style={[StyleSheet.absoluteFill, { backgroundColor: land }]} />
+        )}
+        {/* The opened pile's people, as ordinary buttons over the map at their places on the ring (openPlaces). */}
+        {mapStarted && openPiles.length > 0 && openPlaces ? (
+          <View pointerEvents='box-none' style={StyleSheet.absoluteFill}>
+            {openPlaces.map(({ id, key, x, y }) => {
+              const person = id === ME ? null : byUid[id];
+              if (id !== ME && !person) return null;
+              return (
+                <Pressable
+                  key={`${key}:${id}`}
+                  testID={id === ME ? 'pile-person-me' : `pile-person-${person?.member.uid}`}
+                  accessibilityRole='button'
+                  accessibilityLabel={person ? `${pinLabel(person)}. Open their page` : 'You'}
+                  onPress={() => (person ? pressPin(person) : pressMe())}
+                  style={[styles.pileButton, { left: x - OPEN_BUTTON_PT / 2, top: y - OPEN_BUTTON_PT / 2 }]}
+                >
+                  {person ? (
                     <PersonAvatar
                       uid={person.member.uid}
                       name={person.name}
@@ -989,23 +1461,56 @@ export default function MapHome() {
                       slowed={person.slowed}
                       onMap
                     />
-                  </View>
-                </LiveDotPin>
+                  ) : (
+                    <MyPin uid={user?.uid ?? ''} name={user ? memberName(user) : null} photo={myPhoto} />
+                  )}
+                </Pressable>
               );
             })}
-            {mySpot ? (
-              <RefreshingPin
-                key={`me${pinsKey}:${pinPhotoState(myPhoto, readyPhotos, pinsReady)}`}
-                id='me'
-                lngLat={[mySpot.lon, mySpot.lat]}
-              >
-                <MyPin uid={uid ?? ''} name={user ? memberName(user) : null} photo={myPhoto} />
-              </RefreshingPin>
-            ) : null}
-          </Map>
-        ) : (
-          <View testID='map-waiting' style={[StyleSheet.absoluteFill, { backgroundColor: land }]} />
-        )}
+          </View>
+        ) : null}
+        {/* People off the map, at its edge (edges): the same pill as people at one spot, with an arrow toward them. */}
+        {mapStarted && edges.length > 0 ? (
+          <View pointerEvents='box-none' style={StyleSheet.absoluteFill}>
+            {edges.map((marker) => {
+              const people = marker.ids.map((id) => byUid[id]).filter((person): person is Person => !!person);
+              const order = faceOrder(people.map((person) => person.member.uid), (id) => byUid[id]?.freshness === 'live', ME);
+              const width = edgeWidths[marker.key] ?? PILL_HEIGHT_PT;
+              const cos = Math.cos(marker.angle);
+              const sin = Math.sin(marker.angle);
+              // The arrow touches the pill where the line from its middle along the arrow leaves it, pointing out.
+              const at = pillCenter(marker, { width, height: PILL_HEIGHT_PT }, edgeArea);
+              const reach = Math.min(Math.abs(cos) > 1e-6 ? width / 2 / Math.abs(cos) : Infinity, Math.abs(sin) > 1e-6 ? PILL_HEIGHT_PT / 2 / Math.abs(sin) : Infinity) + ARROW_TOUCH_PT;
+              return (
+                <View key={marker.key} pointerEvents='box-none' style={[styles.edgeSlot, { left: at.x - 120, top: at.y - 24 }]}>
+                  <Pressable
+                    testID={`edge-${marker.key}`}
+                    accessibilityRole='button'
+                    accessibilityLabel={`${listNames(people.map((person) => person.name ?? UNNAMED))}, off the map. Go to ${people.length > 1 ? 'them' : 'them on the map'}`}
+                    onPress={() => goToEdge(marker)}
+                    style={styles.edgeTouch}
+                    onLayout={(event) => {
+                      const measured = Math.round(event.nativeEvent.layout.width);
+                      setEdgeWidths((all) => (all[marker.key] === measured ? all : { ...all, [marker.key]: measured }));
+                    }}
+                  >
+                    <FacesPill
+                      faces={order.map((id) => {
+                        const person = byUid[id];
+                        return { uid: id, name: person.name, photo: photos[id] ?? null, live: person.freshness === 'live', faded: false };
+                      })}
+                      words={zoom >= WORDS_FROM_ZOOM || mapSize.width >= 600 ? pileWords(order.map((id) => byUid[id]?.name ?? UNNAMED)) : null}
+                    />
+                  </Pressable>
+                  <View
+                    pointerEvents='none'
+                    style={[styles.edgeArrow, { transform: [{ translateX: cos * reach }, { translateY: sin * reach }, { rotate: `${marker.angle}rad` }] }]}
+                  />
+                </View>
+              );
+            })}
+          </View>
+        ) : null}
         {__DEV__ ? (
           <Text testID='map-style-loads' style={styles.probe}>
             {`style loads ${styleLoads}, ${scheme}`}
@@ -1022,6 +1527,61 @@ export default function MapHome() {
           <Text testID='map-pin-looks' style={styles.probe}>
             {pinned.map((person) => `${person.name ?? person.member.uid}:${person.freshness}`).join(' ') || 'no pins'}
           </Text>
+        ) : null}
+        {__DEV__ ? (
+          <Text testID='map-pile-spread' style={styles.probe}>
+            {lastSpread}
+          </Text>
+        ) : null}
+        {__DEV__ ? (
+          // Dev builds only: taps the first pile, wherever the layout put it, the same as a finger on it would. A screens
+          // flow can't know where a pile sits on every phone (the unfolded Fold and larger text move it, Dec 27).
+          <Pressable
+            testID='dev-tap-pile'
+            accessibilityLabel='Tap the first pile'
+            style={styles.probeButton}
+            onPress={() => {
+              const pile = piles.find((candidate) => candidate.ids.length > 1);
+              if (pile) tapPile(pile);
+              else setLastSpread('no pile to tap');
+            }}
+          />
+        ) : null}
+        {__DEV__ ? (
+          // Dev builds only: closes an opened pile, as a tap on an empty part of the map does.
+          <Pressable
+            testID='dev-close-pile'
+            accessibilityLabel='Close the opened pile'
+            style={[styles.probeButton, { left: 10 }]}
+            onPress={() => {
+              setOpenKey(null);
+              setLastSpread('closed');
+            }}
+          />
+        ) : null}
+        {__DEV__ ? (
+          <Text testID='map-pile-open' style={styles.probe}>
+            {`pile open:${openPiles.length > 0 ? 'yes' : 'no'}`}
+          </Text>
+        ) : null}
+        {__DEV__ ? (
+          <Text testID='map-last-press' style={styles.probe}>
+            {lastPress}
+          </Text>
+        ) : null}
+        {__DEV__ ? (
+          <Text testID='map-pin-points' style={styles.probe}>
+            {pinPoints}
+          </Text>
+        ) : null}
+        {__DEV__ ? (
+          // Dev builds only: reads where each pin sits on screen into map-pin-points (above).
+          <Pressable
+            testID='dev-read-pin-points'
+            accessibilityLabel='Read where the pins are'
+            style={[styles.probeButton, { left: 20 }]}
+            onPress={readPinPoints}
+          />
         ) : null}
         {__DEV__ ? (
           <Text testID='map-zoom' style={styles.probe}>
@@ -1086,6 +1646,17 @@ export default function MapHome() {
             </Animated.View>
           </View>
         </View>
+        {placeOffers.newPlace ? (
+          <View
+            className='absolute items-start'
+            // Left of the round buttons down the right side, under the circle button.
+            style={{ top: controlsBottom, left: 16, right: CARD_CLEAR_RIGHT }}
+            pointerEvents='box-none'
+            onLayout={(event) => setNewPlaceHeight(Math.round(event.nativeEvent.layout.height))}
+          >
+            <NewPlaceCard offers={placeOffers} onShow={(spot) => flyTo({ lat: spot.lat, lon: spot.lng })} />
+          </View>
+        ) : null}
 
         {/* The map's own corner: the credit OpenStreetMap asks for, and Center on me, riding just above the sheet. */}
         <Animated.View
@@ -1093,6 +1664,7 @@ export default function MapHome() {
           style={[styles.ridesOnSheet, ridesOnSheet]}
         >
           <Pressable
+            ref={creditRef}
             accessibilityRole='link'
             onPress={() => Linking.openURL(COPYRIGHT_URL)}
             className='bg-popover shrink rounded-full px-2 py-1'
@@ -1101,10 +1673,11 @@ export default function MapHome() {
           </Pressable>
           <Animated.View pointerEvents={centerIsClear ? 'auto' : 'none'} style={[styles.center, centerFades]}>
             <Pressable
+              ref={centerRef}
               accessibilityRole='button'
               accessibilityLabel='Center on me'
               onPress={centerOnMe}
-              className='bg-popover border-border h-11 w-11 items-center justify-center rounded-full border'
+              className='bg-popover border-border h-11 w-11 shrink-0 items-center justify-center rounded-full border'
             >
               <CenterIcon color={ink} />
             </Pressable>
@@ -1112,6 +1685,7 @@ export default function MapHome() {
         </Animated.View>
         {newsWaiting !== null ? (
           <Animated.View
+            ref={newsRef}
             pointerEvents={sheetIndex === TOP_SNAP ? 'none' : 'box-none'}
             style={[styles.newsOnSheet, { top: -(newsHeight + NEWS_ABOVE_SHEET) }, newsRidesOnSheet]}
           >
@@ -1184,16 +1758,12 @@ export default function MapHome() {
                     </Text>
                     {hasCircle ? <Text className='font-sans text-muted-foreground text-sm'>{countLine}</Text> : null}
                   </Pressable>
-                  {showHint ? (
-                    <Text testID='map-first-hint' className='font-sans text-muted-foreground pb-1 text-sm'>
-                      Tap someone to see them on the map.
-                    </Text>
-                  ) : null}
                   {circles.failed && circles.list.length > 0 ? couldntLoad : null}
                   {/* One at a time on the map, most important first, so the people stay in view at larger text: the banner
                       in short, else one closable line (owner, Dec 23: flagged where it matters). Sharing shows them all. */}
                   <RequiredBanner className='mb-2' short />
                   {banner ? null : <PermissionNudges className='mb-2' max={1} />}
+                  <StayCard offers={placeOffers} />
                 </View>
               }
               ListEmptyComponent={
@@ -1320,6 +1890,25 @@ export default function MapHome() {
 const styles = StyleSheet.create({
   // Read by Maestro, never seen: a line too small and faint to show, in development builds only.
   probe: { position: 'absolute', left: 0, top: 0, fontSize: 2, lineHeight: 3, opacity: 0.02 },
+  // The pill's touch area is at least 48pt tall (Nova's rule for anything tapped).
+  // An edge marker's slot: wide enough for any pill, centered on the marker's spot; the arrow sits on top.
+  edgeSlot: { position: 'absolute', width: 240, height: 48, alignItems: 'center', justifyContent: 'center' },
+  edgeTouch: { minHeight: 48, justifyContent: 'center' },
+  // A small solid arrow pointing east before it's turned toward them (a CSS triangle: no dashes, no picture).
+  edgeArrow: {
+    position: 'absolute',
+    width: 0,
+    height: 0,
+    borderTopWidth: 6,
+    borderBottomWidth: 6,
+    borderLeftWidth: 9,
+    borderTopColor: 'transparent',
+    borderBottomColor: 'transparent',
+    borderLeftColor: '#1E1A26',
+  },
+  pileTouch: { paddingVertical: (48 - PILL_HEIGHT_PT) / 2, alignItems: 'center' },
+  pileButton: { position: 'absolute', width: OPEN_BUTTON_PT, height: OPEN_BUTTON_PT, alignItems: 'center', justifyContent: 'center', overflow: 'visible' },
+  probeButton: { position: 'absolute', left: 0, top: 0, width: 8, height: 8, opacity: 0.02 },
   sheet: { borderTopLeftRadius: 28, borderTopRightRadius: 28 },
   handle: { width: 40, height: 5, borderRadius: 3 },
   list: { paddingHorizontal: 20, paddingBottom: 24 },
@@ -1341,3 +1930,33 @@ const styles = StyleSheet.create({
     columnGap: 8,
   },
 });
+
+/**
+ * Where a tapped pile's pins land on screen once the camera has flown to `center` at `zoom` with `pad`: whether every
+ * pair is clear of each other and every pin is clear of the sheet's top edge. Read by pin-looks.yaml.
+ */
+function spreadReport(
+  pins: PilePin[],
+  center: [number, number],
+  zoom: number,
+  pad: { top: number; right: number; bottom: number; left: number },
+  size: { width: number; height: number },
+  sheetTop: number,
+): string {
+  const half = PIN_TOUCH_PT / 2;
+  const [cx, cy] = worldPoint(center[0], center[1], zoom);
+  const x0 = pad.left + (size.width - pad.left - pad.right) / 2;
+  const y0 = pad.top + (size.height - pad.top - pad.bottom) / 2;
+  const points = pins.map((pin) => {
+    const [x, y] = worldPoint(pin.lon, pin.lat, zoom);
+    return [x - cx + x0, y - cy + y0];
+  });
+  let closest = Infinity;
+  for (let i = 0; i < points.length; i++)
+    for (let j = i + 1; j < points.length; j++)
+      closest = Math.min(closest, Math.hypot(points[i][0] - points[j][0], points[i][1] - points[j][1]));
+  const lowest = Math.max(...points.map(([, y]) => y + half));
+  const apart = closest >= PIN_TOUCH_PT ? 'yes' : 'no';
+  const clear = lowest <= sheetTop ? 'yes' : 'no';
+  return `apart:${apart} (${Math.round(closest)} pt) above-sheet:${clear} (${Math.round(sheetTop - lowest)} pt)`;
+}

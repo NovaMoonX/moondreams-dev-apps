@@ -8,7 +8,8 @@ appId: dev.moondreams.waybi
     timeout: 15000
 - tapOn: Places
 - extendedWaitUntil:
-    visible: Spots your circles care about
+    visible:
+      id: add-place
     timeout: 10000
 - takeScreenshot: places-01-list
 

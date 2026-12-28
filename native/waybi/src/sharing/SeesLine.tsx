@@ -4,7 +4,7 @@ import { Text, useWindowDimensions, View } from 'react-native';
 import type { MyBadge } from '@/circles/myBadge';
 import { LEVEL_CHOICES } from '@/data/circles';
 
-import { asOwnLine, goesUnder } from './seesNow';
+import { seesLines } from './seesNow';
 
 /** Live whose pace hasn't been read yet, or can't be: the level's name, without the green dot that says all is well. */
 export const LIVE_UNREAD: MyBadge = {
@@ -22,12 +22,15 @@ const together = (words: string) => words.replace(/ /g, '\u00a0');
 export function SeesLine({
   tone,
   sees,
+  ends,
   isQuiet = false,
   rest,
   hasOwnLine = false,
 }: {
   tone: MyBadge['tone'];
   sees: string;
+  /** When a timed Live ends: "until 9 PM". */
+  ends?: string | null;
   /** Nothing is seen now (a break, Hidden), so the words aren't in the level's color. */
   isQuiet?: boolean;
   rest: string | null;
@@ -35,7 +38,7 @@ export function SeesLine({
   hasOwnLine?: boolean;
 }) {
   const { fontScale } = useWindowDimensions();
-  const isUnder = rest !== null && (hasOwnLine || goesUnder(rest, fontScale));
+  const { level, beside, under } = seesLines({ sees, ends, rest, hasOwnLine, fontScale });
   return (
     <View>
       <View className='flex-row'>
@@ -57,13 +60,17 @@ export function SeesLine({
                     : 'text-primary',
             )}
           >
-            {sees}
+            {level}
           </Text>
-          {rest === null || isUnder ? '' : ` · ${together(rest)}`}
+          {beside === null ? '' : ` · ${together(beside)}`}
         </Text>
       </View>
       {/* Under the name like every other line, not under the level, which the green dot pushes in. */}
-      {isUnder ? <Text className='text-muted-foreground font-sans text-sm'>{asOwnLine(rest)}</Text> : null}
+      {under.map((line) => (
+        <Text key={line} className='text-muted-foreground font-sans text-sm'>
+          {line}
+        </Text>
+      ))}
     </View>
   );
 }

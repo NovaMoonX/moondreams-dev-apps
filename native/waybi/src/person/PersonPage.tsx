@@ -7,7 +7,8 @@ import { useCSSVariable } from 'uniwind';
 
 import { BackButton } from '@/circles/parts';
 import { PersonAvatar, personLine, spokenLine, UNNAMED } from '@/components/PersonRow';
-import { formatAge, formatSeenAt } from '@/data/freshness';
+import { formatSeenAt } from '@/data/clock';
+import { formatAge } from '@/data/freshness';
 import { useShowError } from '@/debug/DebugDetails';
 import { directionsFrom } from '@/lib/directions';
 import { formatDistance, type Units } from '@/lib/units';
