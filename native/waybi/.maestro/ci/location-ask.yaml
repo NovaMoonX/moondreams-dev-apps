@@ -6,6 +6,14 @@ appId: dev.moondreams.waybi
 ---
 # A fresh install, signed in, with no permission granted yet.
 - runFlow: signed-in.yaml
+# Maestro's launches grant every permission unless told otherwise, and a flow before this one may have granted location
+# (the first run of the more part, on #1974: the location question never came). Open Waybi again with location and
+# notifications unset, so Android asks.
+- launchApp:
+    stopApp: true
+    permissions:
+      location: unset
+      notifications: unset
 - openLink: waybi://location-ask?next=%2Fnotify-ask
 - extendedWaitUntil:
     visible: Waybi keeps an eye out
