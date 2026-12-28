@@ -57,11 +57,20 @@ import { CircleButton, CirclePicker } from '@/map/CircleSwitcher';
 import { cameraFrame, FRAME_START, framePadding, type FrameSpot, middleSheetHeight, nextFrameStep, whoToFrame } from '@/map/frame';
 import { LiveDotPin } from '@/map/LiveDotPin';
 import { OpenInMapsSheet } from '@/map/OpenInMapsSheet';
-import { boundaryLayers, highwayLayer, nameIn, phoneMapLanguage, placeNameLayers } from '@/map/bearings';
+import {
+  boundaryLayers,
+  CONTINENT_SOURCE,
+  continentSource,
+  highwayLayer,
+  nameIn,
+  phoneMapLanguage,
+  placeNameLayers,
+  PLACES_MIN_ZOOM,
+} from '@/map/bearings';
 import { useDevLook } from '@/map/devLook';
 import { storeLabelLayer } from '@/map/storeLabels';
 import { useLiveRecords } from '@/map/useLiveRecords';
-import { MAP_TILES_URL, useCirclePlaces, useFirstMapHint, useWhereNames, type WhereAsk } from '@/map/useWhereNames';
+import { MAP_TILES_URL, mapDataAt, useCirclePlaces, useFirstMapHint, useWhereNames, type WhereAsk } from '@/map/useWhereNames';
 import { isMoving, type LatLon, metersBetween, type WhereAccess, whereLine } from '@/map/whereLine';
 import { PersonPage } from '@/person/PersonPage';
 import { useMyLivePause } from '@/live/useMyLivePause';
@@ -203,7 +212,7 @@ function mapLayers(c: MapColors): LayerSpecification[] {
  * the loaded layers in place (docs/decisions/2026-12-21-waybi-map.md, "Light and dark").
  */
 function mapStyle(c: MapColors): StyleSpecification {
-  return { version: 8, glyphs: GLYPHS_URL, sources: { openmaptiles: { type: 'vector', url: TILES_URL } }, layers: mapLayers(c) };
+  return { version: 8, glyphs: GLYPHS_URL, sources: { openmaptiles: { type: 'vector', url: TILES_URL }, [CONTINENT_SOURCE]: continentSource() as never }, layers: mapLayers(c) };
 }
 
 /** This phone's time, moved on whenever the app comes back to the front or the map tab is picked again. */
@@ -750,6 +759,10 @@ export default function MapHome() {
   const [styleLoads, setStyleLoads] = useState(0);
   // Dev builds only: the map's zoom, so a screens flow can see that opening Waybi framed the circle.
   const [shownZoom, setShownZoom] = useState<number | null>(null);
+  // Places show only from PLACES_MIN_ZOOM in; set as the camera settles, so it changes only when that line is crossed.
+  const [placesInView, setPlacesInView] = useState(false);
+  // The zoom on show, for the places that would touch someone's pin (src/places/placeOverlap.ts).
+  const [placesZoom, setPlacesZoom] = useState(PLACES_MIN_ZOOM);
   const frameState = useRef(FRAME_START);
   const touched = useRef<string | null>(null);
   const [waitedFor, setWaitedFor] = useState<string | null>(null);
@@ -809,10 +822,14 @@ export default function MapHome() {
     else if (frame) camera.current?.flyTo({ center: frame.center, zoom: frame.zoom, padding: frame.padding, duration: 0 });
   }, [mapSize, mapStarted, frameFor, paddingAt, sheetIndex]);
 
+  // The last look a screens flow asked for, and a count that tells an old check of the map's data from the newest.
+  const lastLook = useRef<{ lat: number; lon: number; zoom: number } | null>(null);
+  const tilesCheck = useRef(0);
   // Development builds only: a screens flow moves the camera to a set zoom (waybi://dev/look, src/app/dev/look.tsx),
   // so the far, state, city and street views get their pictures too.
   useDevLook((look) => {
     touched.current = frameFor;
+    lastLook.current = look;
     // With the sheet's padding, as every other move here, so the spot lands in the part of the map on show.
     camera.current?.jumpTo({ center: [look.lon, look.lat], zoom: look.zoom, padding: paddingAt(sheetIndex) });
   });
@@ -916,6 +933,35 @@ export default function MapHome() {
     tilesDrawnRef.current = drawn;
     setTilesDrawn(drawn);
   }, []);
+  // A frame can finish with no map data in it: a picture once showed a blank map with "tiles drawn" (unfolded Fold,
+  // Dec 28). The map engine can't be asked what it drew (scripts/checkMapNeverAsked.mjs), so after a finished frame
+  // "tiles drawn" also waits for the map service to hand over the data under the look's spot. If it doesn't, the
+  // camera jumps to the same look again every 2 seconds, so the map asks again; a flow's 20-second wait fails the step
+  // if the data never comes.
+  const checkTiles = useCallback(() => {
+    if (!__DEV__ || tilesDrawnRef.current) return;
+    const at = lastLook.current;
+    if (!at) return markTiles(true);
+    const check = ++tilesCheck.current;
+    const look = async (tries: number) => {
+      const ok = await mapDataAt({ lat: at.lat, lon: at.lon }, at.zoom);
+      if (check !== tilesCheck.current) return;
+      // Names fade in after the shapes, so the flag waits a moment more (a streets picture showed no names, Dec 28).
+      if (ok) {
+        setTimeout(() => {
+          if (check === tilesCheck.current) markTiles(true);
+        }, 1500);
+        return;
+      }
+      if (tries <= 1) return;
+      setTimeout(() => {
+        if (check !== tilesCheck.current) return;
+        camera.current?.jumpTo({ center: [at.lon, at.lat], zoom: at.zoom, padding: paddingAt(sheetIndex) });
+        void look(tries - 1);
+      }, 2000);
+    };
+    void look(8);
+  }, [markTiles, paddingAt, sheetIndex]);
 
   const countLine = peopleCount(circle?.members ?? []);
   const hasCircle = circle !== null;
@@ -955,20 +1001,33 @@ export default function MapHome() {
             compass={false}
             touchPitch={false}
             onRegionWillChange={(event) => {
+              tilesCheck.current += 1;
               markTiles(false);
               if (!event.nativeEvent.userInteraction) return;
               touched.current = frameFor;
               following.current = false;
             }}
-            onRegionDidChange={__DEV__ ? (event) => setShownZoom(event.nativeEvent.zoom) : undefined}
+            onRegionDidChange={(event) => {
+              if (__DEV__) setShownZoom(event.nativeEvent.zoom);
+              setPlacesInView(event.nativeEvent.zoom >= PLACES_MIN_ZOOM);
+              setPlacesZoom(event.nativeEvent.zoom);
+            }}
             onDidFinishLoadingStyle={() => setStyleLoads((count) => count + 1)}
-            onDidFinishRenderingFrameFully={__DEV__ ? () => markTiles(true) : undefined}
+            onDidFinishRenderingFrameFully={__DEV__ ? checkTiles : undefined}
           >
             <Camera ref={camera} initialViewState={{ center: [-98.5, 39.5], zoom: 2.5 }} />
             {layers.map((layer) => (
               <Layer key={layer.id} {...layer} />
             ))}
-            <PlacesOnMap places={places} cid={circle?.cid ?? null} pinsKey={pinsKey} />
+            {placesInView ? (
+              <PlacesOnMap
+                places={places}
+                cid={circle?.cid ?? null}
+                pinsKey={pinsKey}
+                people={[...pinned.map((person) => person.spot as LiveSpot), ...(mySpot ? [mySpot] : [])]}
+                zoom={placesZoom}
+              />
+            ) : null}
             {pinned.map((person) => {
               const spot = person.spot as LiveSpot;
               return (
