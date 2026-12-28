@@ -567,6 +567,14 @@ if runs more; then
     # sheet moving away (packages/native-ui/src/Sheet.tsx logs each in test builds): the close that left a sheet that
     # never opened again (#1872). A pass that met some is proof the fix holds; one that met none says so.
     [ "$flow" = circle-list ] && adb logcat -c 2>/dev/null
+    # While location-ask runs, the phone's busiest processes every 3 seconds, so a slow Android question can be told
+    # apart from Waybi keeping the phone busy (#2020, Dec 28: the first ANR came with no CPU list in the log).
+    sampler=""
+    if [ "$flow" = location-ask ]; then
+      : > "$OUT/$flow/top.txt"
+      ( while :; do echo "== $(adb shell date +%H:%M:%S 2>/dev/null)"; adb shell top -b -n 1 -m 6 2>/dev/null | tail -n 7; sleep 3; done ) >> "$OUT/$flow/top.txt" 2>&1 &
+      sampler=$!
+    fi
     if ! (cd .maestro/ci && mtest "More: $flow" "$file" --test-output-dir "../../$OUT/$flow" > "../../$OUT/$flow/maestro.log" 2>&1); then
       status=1
       echo "::error::$file failed ($flow/maestro.log)."
@@ -576,6 +584,32 @@ if runs more; then
       on_screen
       echo "::endgroup::"
       app_log "$flow"
+    fi
+    # How long each of Android's questions took to show after the tap that asks it (location-ask.yaml keeps each time in
+    # a picture's name), and whether Android's own permission screen stopped responding (an ANR, #2020 on Dec 28).
+    [ -n "$sampler" ] && kill "$sampler" 2>/dev/null
+    if [ "$flow" = location-ask ]; then
+      echo "::group::location-ask: the phone's busiest processes every 3 seconds"
+      cat "$OUT/$flow/top.txt"
+      echo "::endgroup::"
+      for which in location while-using all-the-time notifications; do
+        ask=$(find .maestro/ci "$OUT/$flow" -name "screenshot-ask-$which-*ms.png" 2>/dev/null | head -1 | sed -nE 's/.*-([0-9]+)ms\.png$/\1/p')
+        if [ -z "$ask" ]; then
+          echo "Android's $which question: not reached, or not shown within 20 seconds."
+        elif [ "$ask" -gt 10000 ]; then
+          echo "::warning::Android's $which question took $((ask / 1000)) seconds to show (over 10)."
+        else
+          echo "Android's $which question showed after $((ask / 1000)) seconds."
+        fi
+      done
+      anr=$(adb logcat -d -b events,main,system 2>/dev/null | grep -E "ANR in .*permissioncontroller" | head -1)
+      if [ -n "$anr" ]; then
+        echo "::warning::Android's own permission screen stopped responding during location-ask: ${anr}"
+        # The ANR's own report: what each process was using when it happened.
+        echo "::group::location-ask: Android's report of the ANR"
+        adb logcat -d -b main,system 2>/dev/null | grep -A40 -E "ANR in .*permissioncontroller" | head -60
+        echo "::endgroup::"
+      fi
     fi
     if [ "$flow" = circle-list ]; then
       bad=$(adb logcat -d | grep -c "\[Sheet\] closed without moving away" || true)
