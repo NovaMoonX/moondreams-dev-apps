@@ -244,7 +244,9 @@ final class GeofenceController: NSObject, CLLocationManagerDelegate {
       return
     }
     func region(_ o: [String: Any], id: String, exitOnly: Bool) -> CLCircularRegion? {
-      guard let lat = o["lat"] as? Double, let lon = o["lon"] as? Double, let radius = o["radiusM"] as? Double else { return nil }
+      // A place's own geofence is never under 100 m ("fenceM" from the core, PlaceWatch.MIN_FENCE_M); fixes decide arriving.
+      guard let lat = o["lat"] as? Double, let lon = o["lon"] as? Double,
+            let radius = (o["fenceM"] as? Double) ?? (o["radiusM"] as? Double) else { return nil }
       let r = CLCircularRegion(
         center: CLLocationCoordinate2D(latitude: lat, longitude: lon),
         radius: min(radius, location.maximumRegionMonitoringDistance),

@@ -3,26 +3,29 @@
 
 /**
  * How big a place is: the stops the size slider labels, in round numbers of each unit (owner, Dec 22: miles by
- * default, kilometers as a setting, `src/lib/units.ts`), and the range it slides over (Android wants 100 m or more). A place keeps its
+ * default, kilometers as a setting, `src/lib/units.ts`), and the range it slides over. The smallest is 200 ft, 60 m (owner, Dec 27):
+ * the phone's own geofence stays at 100 m or more, which Android and iOS need to wake the phone, and fixes decide whether
+ * someone is inside a smaller place (`PlaceWatch` in the tracking core). Smaller than that, an indoor fix can't show
+ * someone is inside, so arrivals come late or not at all. A place keeps its
  * size in meters whichever unit made it.
  */
 export const PLACE_SIZE_STOPS = {
-  // 350 ft, 500 ft, 0.2 mi, 0.3 mi.
+  // 200 ft, 500 ft, 0.2 mi, 0.3 mi.
   imperial: [
-    { label: 'Building', meters: 107 },
+    { label: 'Building', meters: 61 },
     { label: 'Block', meters: 152 },
     { label: 'Neighborhood', meters: 322 },
     { label: 'Big area', meters: 483 },
   ],
   metric: [
-    { label: 'Building', meters: 100 },
+    { label: 'Building', meters: 60 },
     { label: 'Block', meters: 150 },
     { label: 'Neighborhood', meters: 300 },
     { label: 'Big area', meters: 500 },
   ],
 } as const;
 export type SizeUnit = keyof typeof PLACE_SIZE_STOPS;
-export const MIN_PLACE_RADIUS_M = 100;
+export const MIN_PLACE_RADIUS_M = 60;
 export const MAX_PLACE_RADIUS_M = 500;
 /** A new place starts at Block. */
 export const defaultRadius = (unit: SizeUnit) =>

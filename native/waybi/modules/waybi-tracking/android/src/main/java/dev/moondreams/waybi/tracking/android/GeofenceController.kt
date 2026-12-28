@@ -259,7 +259,7 @@ internal object GeofenceController {
         val fences = c.places.map { place ->
             Geofence.Builder()
                 .setRequestId(place.id)
-                .setCircularRegion(place.lat, place.lon, place.radiusM.toFloat())
+                .setCircularRegion(place.lat, place.lon, place.fenceM.toFloat())
                 .setTransitionTypes(Geofence.GEOFENCE_TRANSITION_ENTER or Geofence.GEOFENCE_TRANSITION_EXIT)
                 .setExpirationDuration(Geofence.NEVER_EXPIRE)
                 // A minute late is fine: a crossing is confirmed over minutes, with fixes.

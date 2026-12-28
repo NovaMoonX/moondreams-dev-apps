@@ -412,4 +412,55 @@ class PlaceWatchTest {
         assertEquals("[]", PlacesJson().audienceNow(saved, "own/elsewhere", "[\"fam\"]"))
         assertEquals("[\"fam\"]", PlacesJson().hearingNow(saved, home.id))
     }
+
+    // A small place (owner, Dec 27: 200 ft, 60 m, is the smallest): the phone's geofence stays 100 m, and only fixes
+    // inside the place itself count.
+    private val smallHome = WatchedPlace("own/small", 40.0, -74.0, 60.0, listOf("fam"))
+    private val watchingSmall = PlaceEvent.SetPlaces(0, listOf(smallHome), PlaceWatch.ANDROID_LIMIT)
+
+    @Test
+    fun aSmallPlaceGetsA100MetreGeofence() {
+        val (_, commands) = run(watchingSmall)
+        val fences = commands.filterIsInstance<PlaceCommand.RegisterFences>().last()
+        assertEquals(100.0, fences.places.single().fenceM)
+        assertEquals(60.0, fences.places.single().radiusM)
+        assertEquals(150.0, home.fenceM, "a place 100 m or bigger keeps its own size")
+    }
+
+    @Test
+    fun aSmallPlaceArrivesWithAnIndoorFixNearTheMiddle() {
+        // Walked in: a 40 m indoor fix 25 m from the pin is inside 60 m (25 + 20 <= 60).
+        val (_, commands) = run(
+            watchingSmall,
+            fixS(0, 500.0, 1.4, smallHome),
+            fixS(240, 200.0, 1.4, smallHome),
+            PlaceEvent.Fence(300_000, smallHome.id, entered = true, atMs = 300_000),
+            fixS(330, 25.0, 1.2, smallHome, accuracyM = 40.0),
+        )
+        assertEquals(listOf(Visit(smallHome.id, VisitKind.ARRIVE, 300_000, listOf("fam"))), visits(commands))
+    }
+
+    @Test
+    fun theHouseNextDoorIsNoArrivalAtASmallPlace() {
+        // Inside the 100 m geofence, but stopped 85 m away: the geofence fires, the fixes never come inside 60 m.
+        val (s, commands) = run(
+            watchingSmall,
+            fixS(0, 800.0, 13.0, smallHome),
+            PlaceEvent.Fence(60_000, smallHome.id, entered = true, atMs = 60_000),
+            fixS(70, 85.0, 0.0, smallHome, accuracyM = 15.0),
+            fixS(200, 85.0, 0.0, smallHome, accuracyM = 15.0),
+            PlaceEvent.Tick(40 * MIN),
+        )
+        assertEquals(emptyList(), visits(commands))
+        assertTrue(s.status.getValue(smallHome.id).presence != Presence.INSIDE)
+    }
+
+    @Test
+    fun theJsonDoorTellsIosTheGeofenceSize() {
+        val reply = PlacesJson().process(
+            null,
+            """{"type": "places", "nowMs": 1, "limit": 20, "places": [{"id": "own/small", "lat": 40.0, "lon": -74.0, "radiusM": 60.0, "reportTo": []}]}""",
+        )
+        assertTrue("\"fenceM\":100.0" in reply, reply)
+    }
 }
