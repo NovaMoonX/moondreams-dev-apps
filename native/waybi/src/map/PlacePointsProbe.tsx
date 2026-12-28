@@ -2,9 +2,9 @@ import type { MapRef } from '@maplibre/maplibre-react-native';
 import { type ComponentRef, type RefObject, useRef, useState } from 'react';
 import { PixelRatio, Pressable, StyleSheet, Text, View } from 'react-native';
 
-// Development builds only: where each place's picture sits on screen, in screen pixels, for the phone check that taps
-// a place's picture on the map and counts how often the tap opens the place (.maestro/screens/place-icon-taps.yaml).
-// Pressing the hidden button writes "Name@x,y …" into the hidden text map-place-points. Release builds draw nothing.
+// Development builds only: where each place's picture, and each person's pin (named pin:Name), sits on screen, in
+// screen pixels, for the measuring run that taps them on the map (.maestro/ci/measure-taps.yaml). Pressing the hidden
+// button writes "Name@x,y ..." into the hidden text map-place-points. Release builds draw nothing.
 
 export function PlacePointsProbe({
   mapRef,

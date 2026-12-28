@@ -57,6 +57,20 @@ mtest() {
 }
 cd .maestro/ci
 status=0
+# THROWAWAY (draft measuring PR, never merged): only the tap measurement, on the OnePlus 12's size, then stop.
+if [ -e measure-taps.yaml ]; then
+  if runs core; then
+    adb shell wm size 1080x2376; adb shell wm density 480
+    adb shell cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.threebutton || true
+    sleep 3
+    mkdir -p "../../$OUT/measure"
+    mtest "Measure taps" measure-taps.yaml --test-output-dir "../../$OUT/measure" > "../../$OUT/measure/maestro.log" 2>&1 || status=$?
+    echo "::group::Measure taps: the flow's log"; cat "../../$OUT/measure/maestro.log"; echo "::endgroup::"
+    grep -h "MEASURE" "../../$OUT/measure/maestro.log" ../../$OUT/measure/*/*.log 2>/dev/null | sort -u | sed 's/^/::notice::/' || true
+    find "../../$OUT/measure" -name "*.log" -exec grep -h "MEASURE" {} + 2>/dev/null | sort -u >> "$GITHUB_STEP_SUMMARY" || true
+  fi
+  exit "$status"
+fi
 # A crash on the phone, whatever its flow: Java exceptions with their first lines (a MapLibre
 # ConcurrentModificationException in onMapReady, say) and native crashes, which the flows' own logs never show.
 # Since #1779's renderer switch a cold start has sometimes left Waybi closed with nothing in the app's log.

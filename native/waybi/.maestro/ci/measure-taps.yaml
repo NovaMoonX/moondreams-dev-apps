@@ -1,0 +1,66 @@
+# A one-off measuring run (coordinator, Dec 28; draft PR, never merged): how often a real tap on the map reaches what
+# it was aimed at, on the OnePlus 12's screen size. Android draws people's pins and place pictures into the map as
+# pictures (`ViewAnnotation`), and taps on them seemed to miss. Four counts, each of ten taps, in the log as
+# "MEASURE <what>: N of 10 taps worked":
+#   1. Kai's School, a place's picture on the real map: opens its page.
+#   2. Kai's own pin, alone on the real map: opens Kai's page.
+#   3. and 4. waybi://dev/marker-taps: the same place picture and a person-sized pin, each drawn today's way and as a
+#      `Marker`, on one plain map; the screen counts each one's taps.
+appId: dev.moondreams.waybi
+---
+- runFlow: ../screens/lib/start.yaml
+- extendedWaitUntil:
+    visible:
+      id: map-screen
+    timeout: 30000
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: 'nothing shows this text'
+    optional: true
+    timeout: 4000
+- takeScreenshot: measure-01-map
+- runFlow:
+    file: subflows/ten-map-taps.yaml
+    env:
+      NAME: School
+      OPENS_ID: place-address
+      OPENS: 1 Fulton Park Pl.*
+      LABEL: place picture on the map (ViewAnnotation)
+- runFlow:
+    file: subflows/ten-map-taps.yaml
+    env:
+      NAME: pin:Kai
+      OPENS_ID: person-page-name
+      OPENS: Kai
+      LABEL: Kai's pin on the map (ViewAnnotation)
+- openLink: waybi://dev/marker-taps
+- extendedWaitUntil:
+    visible:
+      id: marker-taps
+    timeout: 20000
+- extendedWaitUntil:
+    visible: 'nothing shows this text'
+    optional: true
+    timeout: 3000
+- takeScreenshot: measure-02-dev-screen
+- runFlow:
+    file: subflows/ten-dev-taps.yaml
+    env:
+      KEY: va-place
+- runFlow:
+    file: subflows/ten-dev-taps.yaml
+    env:
+      KEY: va-pin
+- runFlow:
+    file: subflows/ten-dev-taps.yaml
+    env:
+      KEY: mk-place
+- runFlow:
+    file: subflows/ten-dev-taps.yaml
+    env:
+      KEY: mk-pin
+- copyTextFrom:
+    id: marker-taps
+- runScript:
+    file: scripts/measure-dev.js
+- takeScreenshot: measure-03-dev-counts

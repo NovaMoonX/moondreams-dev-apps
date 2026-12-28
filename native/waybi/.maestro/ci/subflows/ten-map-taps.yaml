@@ -1,0 +1,49 @@
+# For measure-taps.yaml: ten real taps on one thing on the real map, at the spot the dev probe says it sits, counting
+# how many open the page they should (OPENS_ID and OPENS: an element on that page and its text). NAME is its name in the probe, LABEL its name in the log.
+appId: dev.moondreams.waybi
+---
+- evalScript: ${output.hits = 0; output.tries = 0}
+- repeat:
+    times: 10
+    commands:
+      - tapOn:
+          id: dev-read-place-points
+      - extendedWaitUntil:
+          visible:
+            id: map-place-points
+            text: '.*${NAME}@[0-9]+,[0-9]+.*'
+          timeout: 5000
+      - copyTextFrom:
+          id: map-place-points
+      - evalScript: ${output.at = maestro.copiedText.split(' ').find((s) => s.startsWith(NAME + '@')).split('@')[1]; output.tries += 1}
+      - tapOn:
+          point: ${output.at}
+      - extendedWaitUntil:
+          visible:
+            id: ${OPENS_ID}
+            text: ${OPENS}
+          timeout: 6000
+          optional: true
+      - runFlow:
+          when:
+            visible:
+              id: ${OPENS_ID}
+              text: ${OPENS}
+          commands:
+            - evalScript: ${output.hits += 1}
+      # Back to the map, whatever the tap opened.
+      - runFlow:
+          when:
+            notVisible:
+              id: map-screen
+          commands:
+            - back
+      - extendedWaitUntil:
+          visible:
+            id: map-screen
+          timeout: 10000
+      - waitForAnimationToEnd
+- runScript:
+    file: ../scripts/tap-count.js
+    env:
+      LABEL: ${LABEL}

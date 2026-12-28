@@ -951,7 +951,14 @@ export default function MapHome() {
           // Where each shown place's picture sits on screen, for the check that taps them (place-icon-taps.yaml).
           <PlacePointsProbe
             mapRef={mapRef}
-            places={places.filter((place) => (circle ? place.circleIds.includes(circle.cid) : place.isMine))}
+            places={[
+              ...places.filter((place) => (circle ? place.circleIds.includes(circle.cid) : place.isMine)),
+              ...pinned.map((person) => ({
+                name: `pin:${person.name ?? person.member.uid}`,
+                lat: (person.spot as LiveSpot).lat,
+                lng: (person.spot as LiveSpot).lon,
+              })),
+            ]}
           />
         ) : null}
         {__DEV__ ? (

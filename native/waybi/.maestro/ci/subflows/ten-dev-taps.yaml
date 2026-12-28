@@ -1,0 +1,21 @@
+# For measure-taps.yaml: ten real taps on one of waybi://dev/marker-taps's four, at the spot its probe says. KEY is
+# va-place, va-pin, mk-place or mk-pin; the screen counts the taps each one got.
+appId: dev.moondreams.waybi
+---
+- tapOn:
+    id: dev-read-marker-points
+- extendedWaitUntil:
+    visible:
+      id: marker-points
+      text: '.*${KEY}@[0-9]+,[0-9]+.*'
+    timeout: 5000
+- copyTextFrom:
+    id: marker-points
+- evalScript: ${output.at = maestro.copiedText.split(' ').find((s) => s.startsWith(KEY + '@')).split('@')[1]}
+- repeat:
+    times: 10
+    commands:
+      - tapOn:
+          point: ${output.at}
+      - waitForAnimationToEnd:
+          timeout: 2000
