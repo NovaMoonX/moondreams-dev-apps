@@ -75,6 +75,13 @@ const cases = [
       assert.deepEqual(direct, [], `${read} is read without watchPatiently`);
     }
   }],
+  ['the map reads the shown circle\'s places patiently', () => {
+    // Left or taken out of a circle with the map up (or deleting the account): its places were refused before the
+    // circle list dropped it, and a direct read showed "Couldn't load this circle's places" with nothing wrong.
+    const where = readFileSync(new URL('../src/map/useWhereNames.ts', import.meta.url), 'utf8');
+    const direct = where.split('\n').filter((line) => line.includes('watchCirclePlaces(') && !line.includes('onValue, onError'));
+    assert.deepEqual(direct, [], 'watchCirclePlaces is read without watchPatiently in useWhereNames.ts');
+  }],
   ['the waits are 2, 5 and 15 seconds', () => assert.deepEqual([...RETRY_WAITS_MS], [2_000, 5_000, 15_000])],
 ];
 
