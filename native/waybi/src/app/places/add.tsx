@@ -6,14 +6,19 @@ import {
   useBringToTop,
 } from '@moondreams/native-ui';
 import { router } from 'expo-router';
-import { LocateFixed, Map as MapIcon } from 'lucide-react-native';
+import {
+  ChevronRight,
+  LocateFixed,
+  Lock,
+  Map as MapIcon,
+} from 'lucide-react-native';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { useCSSVariable } from 'uniwind';
 
 import { useAuth } from '@/auth/AuthProvider';
 import {
-  BackButton,
+  PageHeader,
   Copy,
   goBack,
   GroupHeading,
@@ -180,6 +185,7 @@ export default function AddPlace() {
   const [now] = useState(() => Date.now());
   const unit = useUnits();
   const ink = String(useCSSVariable('--color-secondary-foreground') ?? '');
+  const mutedInk = String(useCSSVariable('--color-muted-foreground') ?? '');
   useAndroidBack(goBack);
 
   const isFull = loaded && own.length >= MAX_OWN_PLACES;
@@ -228,19 +234,8 @@ export default function AddPlace() {
     : '';
 
   return (
-    <Screen className='gap-4 pt-14' link={searchSpot.link}>
-      <BackButton />
-      <View className='gap-1'>
-        <Text
-          accessibilityRole='header'
-          className='font-title text-foreground text-[30px] leading-[35px]'
-        >
-          Add a place
-        </Text>
-        <Text className='text-muted-foreground font-sans text-sm'>
-          Only you see it until you add it to a circle.
-        </Text>
-      </View>
+    <Screen className='gap-4 pt-3' link={searchSpot.link}>
+      <PageHeader title='Add a place' />
 
       {isFull ? (
         <View className='gap-3'>
@@ -253,41 +248,6 @@ export default function AddPlace() {
         </View>
       ) : (
         <>
-          {/* While a search has answers, Use where I am steps aside so the answers sit right under the field,
-              above the keyboard, on short screens too (#1843). It's back as soon as the field is left. */}
-          {searching ? null : (
-            <>
-              <Pressable
-                testID='use-where-i-am'
-                accessibilityRole='button'
-                disabled={!live || !loaded}
-                onPress={useWhereIAm}
-                className='bg-muted flex-row items-center gap-3 rounded-[20px] px-4 py-3.5'
-              >
-                <View className='bg-secondary size-[46px] items-center justify-center rounded-[14px]'>
-                  <LocateFixed size={22} color={ink} strokeWidth={2} />
-                </View>
-                <View className='min-w-0 flex-1'>
-                  <Text className='font-sans-extrabold text-foreground text-[17px]'>
-                    Use where I am now
-                  </Text>
-                  <Text className='text-muted-foreground font-sans text-sm'>
-                    {live
-                      ? spotLine(live, street, now)
-                      : live === null
-                        ? "Waybi doesn't have your spot yet. Search for the place instead."
-                        : 'Finding your spot…'}
-                  </Text>
-                </View>
-              </Pressable>
-              {live && now - live.atMs <= FRESH_MS ? (
-                <Text className='text-muted-foreground -mt-2 text-center font-sans text-[13px]'>
-                  {`Your phone knows where you are to within ${(formatAccuracy(live.accuracyM, unit) ?? '').replace(/^About /, 'about ')}.`}
-                </Text>
-              ) : null}
-            </>
-          )}
-
           <View onLayout={searchSpot.onLayout}>
             <SearchRow
               isTyping={typing}
@@ -315,13 +275,12 @@ export default function AddPlace() {
             <View className='gap-1.5'>
               <GroupHeading>Already in your circles</GroupHeading>
               <Group>
-                {fromCircles.map((place, index) => (
+                {fromCircles.map((place) => (
                   <PlaceRow
                     key={place.key}
                     kind={place.kind}
                     name={place.name}
                     line={`In **${circleName(circles, place.circleIds[0])}**${place.addedByName ? `, added by ${place.addedByName}` : ''}`}
-                    isLast={index === fromCircles.length - 1}
                     onPress={() => openPlace(place)}
                   />
                 ))}
@@ -331,7 +290,7 @@ export default function AddPlace() {
 
           {search.kind === 'failed' ? (
             <Text className='text-muted-foreground font-sans text-sm'>
-              <Copy text="Search isn't working right now. You can **Drop a pin on the map instead**." />
+              <Copy text="Search isn't working right now. You can **Drop a pin on the map** instead." />
             </Text>
           ) : null}
           {search.kind === 'searching' ? (
@@ -348,13 +307,12 @@ export default function AddPlace() {
                 </Text>
               ) : (
                 <Group>
-                  {search.places.map((found, index) => (
+                  {search.places.map((found) => (
                     <PlaceRow
                       key={found.id}
                       kind='pin'
                       name={found.name}
                       line={found.detail || ' '}
-                      isLast={index === search.places.length - 1}
                       onPress={() =>
                         openEdit({
                           lat: String(found.lat),
@@ -373,31 +331,81 @@ export default function AddPlace() {
             </View>
           ) : null}
 
-          <Pressable
-            testID='drop-a-pin'
-            accessibilityRole='button'
-            onPress={() => {
-              const start = mySpot ?? NO_SPOT;
-              openEdit({
-                lat: String(start.lat),
-                lng: String(start.lng),
-                ...(mySpot ? {} : { noSpot: '1' }),
-              });
-            }}
-            className='flex-row items-center gap-3 py-1'
-          >
-            <View className='bg-secondary size-9 items-center justify-center rounded-[11px]'>
-              <MapIcon size={18} color={ink} strokeWidth={2} />
+          {/* The other two ways in, as matching rows under the search (owner, Dec 24, the new layout). While a search
+              has answers they step aside, so the answers sit right under the field, above the keyboard (#1843);
+              Cancel brings them back. */}
+          {searching ? null : (
+            <View className='gap-1.5'>
+              <GroupHeading>Or add it another way</GroupHeading>
+              <View className='bg-muted rounded-[20px]'>
+                <Pressable
+                  testID='use-where-i-am'
+                  accessibilityRole='button'
+                  disabled={!live || !loaded}
+                  onPress={useWhereIAm}
+                  className='flex-row items-center gap-3 px-4 py-3.5'
+                >
+                  <View className='bg-secondary size-10 items-center justify-center rounded-xl'>
+                    <LocateFixed size={20} color={ink} strokeWidth={2} />
+                  </View>
+                  <View className='min-w-0 flex-1'>
+                    <Text className='font-sans-extrabold text-foreground text-base'>
+                      Use where I am now
+                    </Text>
+                    <Text
+                      numberOfLines={1}
+                      className='text-muted-foreground font-sans text-[13px]'
+                    >
+                      {live
+                        ? spotLine(live, street, now)
+                        : live === null
+                          ? "Waybi doesn't have your spot yet. Search instead."
+                          : 'Finding your spot…'}
+                    </Text>
+                    {live && now - live.atMs <= FRESH_MS ? (
+                      <Text className='text-muted-foreground font-sans text-[13px]'>
+                        {`Accurate to ${(formatAccuracy(live.accuracyM, unit) ?? '').replace(/^About /, 'about ')}`}
+                      </Text>
+                    ) : null}
+                  </View>
+                  <ChevronRight size={18} color={mutedInk} strokeWidth={2} />
+                </Pressable>
+                {/* Spacing, not a line, between the two ways in (owner, Dec 25: agents over-suggest dividers). */}
+                <Pressable
+                  testID='drop-a-pin'
+                  accessibilityRole='button'
+                  onPress={() => {
+                    const start = mySpot ?? NO_SPOT;
+                    openEdit({
+                      lat: String(start.lat),
+                      lng: String(start.lng),
+                      ...(mySpot ? {} : { noSpot: '1' }),
+                    });
+                  }}
+                  className='flex-row items-center gap-3 px-4 py-3.5'
+                >
+                  <View className='bg-secondary size-10 items-center justify-center rounded-xl'>
+                    <MapIcon size={20} color={ink} strokeWidth={2} />
+                  </View>
+                  <View className='min-w-0 flex-1'>
+                    <Text className='font-sans-extrabold text-foreground text-base'>
+                      Drop a pin on the map
+                    </Text>
+                    <Text className='text-muted-foreground font-sans text-[13px]'>
+                      For a spot with no address
+                    </Text>
+                  </View>
+                  <ChevronRight size={18} color={mutedInk} strokeWidth={2} />
+                </Pressable>
+              </View>
+              <View className='mt-2 flex-row items-center gap-2'>
+                <Lock size={14} color={mutedInk} strokeWidth={2} />
+                <Text className='text-muted-foreground min-w-0 flex-1 font-sans text-[13px]'>
+                  Only you see a new place until you add it to a circle.
+                </Text>
+              </View>
             </View>
-            <View className='min-w-0 flex-1'>
-              <Text className='font-sans-extrabold text-foreground text-base'>
-                Drop a pin on the map instead
-              </Text>
-              <Text className='text-muted-foreground font-sans text-[13px]'>
-                For a spot with no address
-              </Text>
-            </View>
-          </Pressable>
+          )}
         </>
       )}
 

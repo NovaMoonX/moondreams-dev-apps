@@ -6,7 +6,7 @@ import { useAuth } from '@/auth/AuthProvider';
 import { blockedLine } from '@/blocks/blockModel';
 import { BlockedRow } from '@/blocks/BlockedRow';
 import { usePersonSheet } from '@/blocks/PersonSheet';
-import { BackButton, goBack, useAndroidBack } from '@/circles/parts';
+import { goBack, PageHeader, useAndroidBack } from '@/circles/parts';
 import { useMyBlocks } from '@/data/blocks';
 import { useShowError } from '@/debug/DebugDetails';
 
@@ -28,12 +28,7 @@ export default function BlockedPeople() {
   const people = Object.entries(blocks ?? {}).sort(([, a], [, b]) => b.at - a.at);
   return (
     <Screen className='gap-4 pt-3'>
-      <View className='flex-row items-center gap-3'>
-        <BackButton />
-        <Text accessibilityRole='header' className='font-title text-foreground min-w-0 flex-1 text-[26px] leading-[31px]'>
-          People you blocked
-        </Text>
-      </View>
+      <PageHeader title='People you blocked' />
       {blocks !== null && people.length === 0 ? (
         <Text testID='nobody-blocked' className='text-muted-foreground font-sans text-base leading-6'>
           You haven&apos;t blocked anyone. To block someone, open their page from the map or from a circle.

@@ -17,3 +17,5 @@ jobs:
         run: |
           python3 scripts/checks/runInCi.py --self-test
           python3 scripts/checks/runInCi.py
+      - name: The merge train script's own cases
+        run: python3 scripts/mergeTrain.py --self-test

@@ -38,6 +38,7 @@ export const REPORT_SCREENS: Record<string, ReportScreen> = {
   'sign-in-phone': screen('Sign in by phone', 'account'),
   tracking: screen('Tracking test', 'where'),
   welcome: screen('Welcome'),
+  'whats-new': screen("What's new"),
 };
 
 /** The screen for Expo Router's segments. One it doesn't know is treated as showing where people are. */
