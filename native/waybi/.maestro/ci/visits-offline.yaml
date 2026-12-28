@@ -12,6 +12,10 @@ appId: dev.moondreams.waybi
     timeout: 15000
 - assertVisible: 'Heard by: 1 circle'
 - setAirplaneMode: enabled
+# Wait until the phone has really dropped its connection: a write in the moment before goes at once.
+- extendedWaitUntil:
+    visible: 'Database: not connected'
+    timeout: 30000
 - tapOn:
     id: record-test-visit
 - extendedWaitUntil:
@@ -33,6 +37,10 @@ appId: dev.moondreams.waybi
 
 # Arrived while offline, then went Hidden before the phone was back: the arrival never goes.
 - setAirplaneMode: enabled
+# Wait until the phone has really dropped its connection: a write in the moment before goes at once.
+- extendedWaitUntil:
+    visible: 'Database: not connected'
+    timeout: 30000
 - tapOn:
     id: record-test-visit
 - extendedWaitUntil:
