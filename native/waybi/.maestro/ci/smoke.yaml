@@ -7,7 +7,5 @@ appId: dev.moondreams.waybi
 - runFlow: open.yaml
 - runFlow: welcome.yaml
 - runFlow: sign-in.yaml
-- runFlow: sheets.yaml
-# Probe (#1872), before the keyboard flow, which can stop the smoke flow on the same lost tap: never merged.
+# Probe only (#1872, throwaway draft): sign in, then the probe; nothing else runs.
 - runFlow: sheet-swipe.yaml
-- runFlow: ../keyboard.yaml

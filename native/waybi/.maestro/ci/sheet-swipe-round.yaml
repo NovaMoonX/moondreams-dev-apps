@@ -65,6 +65,63 @@ appId: dev.moondreams.waybi
           timeout: 8000
           optional: true
       - takeScreenshot: swipe-${KIND}${N}-after-second-tap
+      # What brings the button back, tried in turn while it stays dead: a tap elsewhere, a scroll, going back.
+      - runFlow:
+          when:
+            notVisible:
+              id: form-last
+          commands:
+            - tapOn: Keyboard check
+            - tapOn:
+                id: open-form
+            - extendedWaitUntil:
+                visible:
+                  id: form-last
+                timeout: 8000
+                optional: true
+            - takeScreenshot: swipe-${KIND}${N}-after-tap-elsewhere
+      - runFlow:
+          when:
+            notVisible:
+              id: form-last
+          commands:
+            - scroll
+            - scrollUntilVisible:
+                element:
+                  id: open-form
+                direction: UP
+            - tapOn:
+                id: open-form
+            - extendedWaitUntil:
+                visible:
+                  id: form-last
+                timeout: 8000
+                optional: true
+            - takeScreenshot: swipe-${KIND}${N}-after-scroll
+      - runFlow:
+          when:
+            notVisible:
+              id: form-last
+          commands:
+            - back
+            - waitForAnimationToEnd:
+                timeout: 3000
+            - runFlow:
+                when:
+                  notVisible: Keyboard check
+                commands:
+                  - openLink: waybi://dev/keyboard
+                  - extendedWaitUntil:
+                      visible: Keyboard check
+                      timeout: 20000
+            - tapOn:
+                id: open-form
+            - extendedWaitUntil:
+                visible:
+                  id: form-last
+                timeout: 8000
+                optional: true
+            - takeScreenshot: swipe-${KIND}${N}-after-back
 - runFlow:
     when:
       visible:
