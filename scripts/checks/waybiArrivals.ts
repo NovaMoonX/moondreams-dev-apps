@@ -129,6 +129,29 @@ const cases: [string, () => void | Promise<void>][] = [
     },
   ],
   [
+    'turning arrivals off takes "Here for 2 hr" away at once, not when they leave the place',
+    async () => {
+      const PLACE_NOW = 'waybi/placeNow/fam/kai';
+      const db = memory({
+        ...world('stream', true),
+        [ON]: true,
+        [PLACE_NOW]: { pid: 'home', sinceMs: 1 },
+      });
+      await syncArrivalsEverywhere(db, 'kai', log);
+      assert.ok(PLACE_NOW in db.data, 'still on: it stays');
+      db.data[ANSWER] = false;
+      await syncArrivalsEverywhere(db, 'kai', log);
+      assert.deepEqual([ON in db.data, PLACE_NOW in db.data], [false, false]);
+      const hidden = memory({
+        ...world('nothing', true),
+        [ON]: true,
+        [PLACE_NOW]: { pid: 'home', sinceMs: 1 },
+      });
+      await syncArrivals(hidden, 'fam', 'kai', log);
+      assert.equal(PLACE_NOW in hidden.data, false, 'Hidden takes it away too');
+    },
+  ],
+  [
     'each circle by its own level, after one answer',
     async () => {
       const db = memory({

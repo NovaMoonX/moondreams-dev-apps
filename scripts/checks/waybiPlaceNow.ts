@@ -37,6 +37,7 @@ const store = (w: World): PlaceNowStore => ({
     Object.keys(w.circles).filter((cid) => uid in w.circles[cid]),
   member: async (cid, uid) => w.circles[cid]?.[uid] ?? null,
   memberIds: async (cid) => Object.keys(w.circles[cid] ?? {}),
+  arrivalsAnswer: async () => true,
   circlePlace: async (cid, pid) => w.places[cid]?.[pid] ?? null,
   isQuiet: async (uid, cid, pid) =>
     (w.quiet ?? []).includes(`${uid}/${cid}/${pid}`),

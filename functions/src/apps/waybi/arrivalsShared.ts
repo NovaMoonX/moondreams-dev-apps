@@ -18,6 +18,8 @@ export const sharesArrivals = (level: unknown, answer: unknown): boolean =>
 export const arrivalsAnswerPath = (uid: string) =>
   `waybi/settings/${uid}/arrivals`;
 const onPath = (cid: string, uid: string) => `waybi/arrivalsOn/${cid}/${uid}`;
+const placeNowPath = (cid: string, uid: string) =>
+  `waybi/placeNow/${cid}/${uid}`;
 
 /** How many times one run writes before it gives up on the level and the answer settling. */
 export const ARRIVALS_ROUNDS = 5;
@@ -46,8 +48,11 @@ export async function syncArrivals(
   for (let round = 0; round < ARRIVALS_ROUNDS; round++) {
     const on = await isOn();
     // Written only when it changes, so a break or a Go Live never touches what the circle reads.
-    if (((await store.read(onPath(cid, uid))) === true) !== on)
+    if (((await store.read(onPath(cid, uid))) === true) !== on) {
       await store.write(onPath(cid, uid), on ? true : null);
+      // Turned off: "Here for 2 hr" goes at once too, not when they next leave the place (placeNow.ts).
+      if (!on) await store.write(placeNowPath(cid, uid), null);
+    }
     if ((await isOn()) === on) return true;
   }
   log.warn('waybi.arrivals.unsettled', { cid, uid, rounds: ARRIVALS_ROUNDS });
