@@ -1,10 +1,11 @@
 name: Other apps' checks
 # The check scripts for Helm, Runway, Pinch, A-List, 9 Lives, Going Once and the shared server code that no workflow
-# ran until Dec 28 (scripts/checks/runInCi.py found them): 3 of them had gone stale unseen. They need no phone and no
+# ran until Dec 28 (scripts/checks/runInCi.py found them): 2 of them had gone stale unseen. They need no phone and no
 # secrets: the rules checks start their own local emulators, and the rest only use made-up web addresses they never
 # open. Every PR and once a day, since most of them read code outside any one app's folder. About 5 minutes.
 # Left out: check:ci (runs the other workflows' checks), check:runway-keys (its emulator uses the real project's id),
-# check:waybi-places-rules (rtdb-rules.yml runs it) and check:waybi-retention-emulator (check-firestore-indexes.yml).
+# check:waybi-places-rules (rtdb-rules.yml runs it), check:waybi-retention-emulator (check-firestore-indexes.yml) and
+# check:connection-sync (its own PR, since fixing it changes server code, which starts the phone checks).
 on:
   pull_request:
   schedule:
