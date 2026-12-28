@@ -209,3 +209,17 @@ export function looksStillShared(
     Object.entries(atMe).filter(([viewer]) => open.some(({ members }) => members.includes(viewer))),
   );
 }
+
+/**
+ * The person's circles for `looksStillShared` with each break picked and not sent yet in place of the database's copy
+ * (src/data/pendingChoices.ts, "Not sent yet"), so a break picked with no signal stops a Look after a restart too.
+ * `waiting` is the break pick by circle: its end time, or null for a break ended with no signal.
+ */
+export function withWaitingBreaks(
+  circles: Record<string, MyCircleForLooks>,
+  waiting: Record<string, number | null>,
+): MyCircleForLooks[] {
+  return Object.entries(circles).map(([cid, circle]) =>
+    Object.hasOwn(waiting, cid) ? { ...circle, breakUntil: waiting[cid] } : circle,
+  );
+}

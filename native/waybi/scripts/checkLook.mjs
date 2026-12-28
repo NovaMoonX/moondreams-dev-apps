@@ -20,6 +20,7 @@ import {
   lookersNow,
   lookingAt,
   looksStillShared,
+  withWaitingBreaks,
   minutesLeft,
   openAsks,
   readLookRecord,
@@ -126,6 +127,10 @@ const cases = [
       );
       assert.deepEqual(looksStillShared(atMe, [{ breakUntil: null, members: ['me', 'sam'] }], NOW), {}, 'no circle with Kai');
       assert.deepEqual(runningLooks(looksStillShared(atMe, [family(NOW - 1)], NOW), NOW).length, 1, 'a break that has ended');
+      // A break picked with no signal, not sent yet (#1833), counts too, also after a restart.
+      const circles = { fam: family(null) };
+      assert.deepEqual(runningLooks(looksStillShared(atMe, withWaitingBreaks(circles, { fam: NOW + MIN }), NOW), NOW), [], 'waiting break');
+      assert.equal(runningLooks(looksStillShared(atMe, withWaitingBreaks({ fam: family(NOW + MIN) }, { fam: null }), NOW), NOW).length, 1, "I'm back, not sent yet");
     },
   ],
   [

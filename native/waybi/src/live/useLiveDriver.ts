@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import {
   type CircleMember,
@@ -8,7 +8,8 @@ import {
   watchMyDirectShares,
 } from '@/data/sharing';
 
-import { type LookRecord, looksStillShared, type MyCircleForLooks, runningLooks } from '@/look/lookModel';
+import { useWaitingSet } from '@/data/pendingChoices';
+import { type LookRecord, looksStillShared, type MyCircleForLooks, runningLooks, withWaitingBreaks } from '@/look/lookModel';
 import { watchLooksAtMe } from '@/look/looks';
 import { stopTrackingAfterLooks } from '@/look/lookTracking';
 
@@ -31,6 +32,16 @@ export function useLiveDriver(uid: string | null) {
   const [shares, setShares] = useState<DirectShare[]>([]);
   const [looks, setLooks] = useState<Record<string, LookRecord>>({});
   const [tick, setTick] = useState(0);
+  // Breaks picked with no signal and not sent yet count at once, also after a restart (#1833's saved picks).
+  const waitingSet = useWaitingSet(uid ?? '');
+  const waitingBreaks = useMemo(
+    () =>
+      Object.fromEntries(
+        Object.values(waitingSet).flatMap((pick) => (pick.field === 'breakUntil' ? [[pick.cid, pick.value]] : [])),
+      ) as Record<string, number | null>,
+    [waitingSet],
+  );
+  const lookCircles = useMemo(() => withWaitingBreaks(forLooks, waitingBreaks), [forLooks, waitingBreaks]);
   const last = useRef<LiveCall | null>(null);
   const wasBatteryLow = useRef(false);
 
@@ -87,16 +98,16 @@ export function useLiveDriver(uid: string | null) {
   // Checked in the effect (not during render, which must not read the clock) on each change to the Looks and each tick.
   useEffect(() => {
     const now = Date.now();
-    if (uid === null || runningLooks(looksStillShared(looks, Object.values(forLooks), now), now).length > 0) return;
+    if (uid === null || runningLooks(looksStillShared(looks, lookCircles, now), now).length > 0) return;
     stopTrackingAfterLooks().catch((error: unknown) => console.warn("Live: couldn't stop tracking after a Look", error));
-  }, [uid, looks, forLooks, tick]);
+  }, [uid, looks, lookCircles, tick]);
 
   useEffect(() => {
     if (!isTrackingAvailable || uid === null) return;
     const inputs = {
       myCircles: Object.values(mine),
       myDirectShares: shares,
-      myLooks: runningLooks(looksStillShared(looks, Object.values(forLooks), Date.now()), Date.now()),
+      myLooks: runningLooks(looksStillShared(looks, lookCircles, Date.now()), Date.now()),
       batteryPct: null,
       powerSaver: false,
       wasBatteryLow: wasBatteryLow.current,
@@ -112,7 +123,7 @@ export function useLiveDriver(uid: string | null) {
     }
     const timer = setTimeout(() => setTick((n) => n + 1), Math.max(1000, nextLookAtMs(inputs) - inputs.nowMs));
     return () => clearTimeout(timer);
-  }, [uid, mine, shares, looks, forLooks, tick]);
+  }, [uid, mine, shares, looks, lookCircles, tick]);
 
   // Signing out turns Live off, so this phone never keeps sending for the last account.
   useEffect(() => {
