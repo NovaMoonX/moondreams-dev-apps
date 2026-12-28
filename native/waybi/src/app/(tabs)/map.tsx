@@ -723,14 +723,19 @@ export default function MapHome() {
     if (to >= 0) setSheetIndex(to);
   };
 
+  // How tall the people sheet is at a rest: the middle rest gives up the What's new card's room (middleHeight).
+  const sheetHeightAt = useCallback(
+    (index: number) => (index === 1 ? middleHeight : areaHeight * SNAPS[Math.min(Math.max(index, 0), TOP_SNAP)]),
+    [areaHeight, middleHeight],
+  );
   const paddingAt = useCallback(
     (index: number) =>
       framePadding({
         areaHeight,
         topCovered: controlsBottom,
-        bottomCovered: (index === 1 ? middleHeight : areaHeight * SNAPS[Math.min(Math.max(index, 0), TOP_SNAP)]) + RIDE_HEIGHT + newsRoom,
+        bottomCovered: sheetHeightAt(index) + RIDE_HEIGHT + newsRoom,
       }),
-    [areaHeight, controlsBottom, middleHeight, newsRoom],
+    [areaHeight, controlsBottom, sheetHeightAt, newsRoom],
   );
 
   // Each circle is framed around everyone on show once its first spots are in, and again only if a slow spot adds
@@ -840,7 +845,9 @@ export default function MapHome() {
   // Where the opened pile's people sit over the map, in points from the map's top left: their places on the ring,
   // lifted together when the lowest would sit under the drawer, so nobody is covered (the dot stays on the real spot).
   const [openPlaces, setOpenPlaces] = useState<{ id: string; x: number; y: number }[] | null>(null);
-  const openRingKey = openPile ? `${openPile.key}:${zoom}:${mapMoved}:${mapSize.width}x${mapSize.height}:${sheetIndex}` : null;
+  const openRingKey = openPile
+    ? `${openPile.key}:${zoom}:${mapMoved}:${mapSize.width}x${mapSize.height}:${sheetIndex}:${newsRoom}:${middleHeight}`
+    : null;
   useEffect(() => {
     const map = mapRef.current;
     if (!openPile || !map) {
@@ -852,7 +859,8 @@ export default function MapHome() {
     Promise.all(openPile.ids.map((id) => map.project(ring[id])))
       .then((points) => {
         if (gone) return;
-        const sheetTop = areaHeight - areaHeight * SNAPS[Math.min(Math.max(sheetIndex, 0), TOP_SNAP)];
+        // Above the sheet and the What's new card riding on it.
+        const sheetTop = areaHeight - sheetHeightAt(sheetIndex) - newsRoom;
         const lowest = Math.max(...points.map(([, y]) => y));
         const lift = Math.max(0, lowest + OPEN_BUTTON_PT / 2 + 8 - sheetTop);
         setOpenPlaces(openPile.ids.map((id, i) => ({ id, x: points[i][0], y: points[i][1] - lift })));
@@ -861,7 +869,7 @@ export default function MapHome() {
     return () => {
       gone = true;
     };
-    // openRingKey stands for the pile, zoom, map position, size and drawer height.
+    // openRingKey stands for the pile, zoom, map position, size, drawer height and the What's new card.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openRingKey]);
   // Dev builds only: where a tapped pile's pins should land, so a screens flow can check they are apart and above the
@@ -937,7 +945,7 @@ export default function MapHome() {
     }
     if (__DEV__ && tap.kind === 'zoom') {
       const pad = paddingAt(sheetIndex);
-      const sheetTop = areaHeight - (areaHeight * SNAPS[Math.min(Math.max(sheetIndex, 0), TOP_SNAP)] + RIDE_HEIGHT);
+      const sheetTop = areaHeight - (sheetHeightAt(sheetIndex) + RIDE_HEIGHT + newsRoom);
       setLastSpread(spreadReport(pilePins.filter((pin) => pile.ids.includes(pin.id)), tap.center, tap.zoom, pad, mapSize, sheetTop));
     }
     touched.current = frameFor;
