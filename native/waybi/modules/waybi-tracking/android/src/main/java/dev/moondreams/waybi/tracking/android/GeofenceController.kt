@@ -110,7 +110,12 @@ internal object GeofenceController {
     /** Development builds only: a visit as if the core had confirmed it, recorded and sent the usual way. */
     fun recordTestVisit(appContext: Context, placeId: String, kind: String) {
         init(appContext)
-        thread.execute { record(Visit(placeId, VisitKind.valueOf(kind), now(), emptyList())) }
+        thread.execute {
+            // As a real one: kept only for circles that hear about the place right now, so nothing while Hidden.
+            val hearing = PlaceWatch.hearingNow(state, placeId)
+            if (hearing.isEmpty()) TrackingController.counters.add("visits.private")
+            else record(Visit(placeId, VisitKind.valueOf(kind), now(), hearing))
+        }
     }
 
     /** At a restart or when Waybi opens: a job sends visits still waiting once there's a connection. */
@@ -303,6 +308,16 @@ internal object GeofenceController {
         if (waiting.isEmpty()) return emptyList()
         val root = FirebaseSetup.database(context).reference
         return waiting.mapNotNull { v ->
+            // Only the circles that still hear about the place now: someone who went Hidden, started a break or turned
+            // the place's switch off after arriving sends nothing, and such a visit never goes.
+            val recordedFor = v.optJSONArray("reportTo").let { a -> (0 until (a?.length() ?: 0)).map { a!!.getString(it) } }
+            val audience = PlaceWatch.audienceNow(state, v.optString("placeId"), recordedFor)
+            if (audience.isEmpty()) {
+                TrackingController.counters.add("visits.private")
+                markSent(v.getLong("atMs"), v.getString("placeId"), v.getString("kind"))
+                return@mapNotNull null
+            }
+            v.put("reportTo", JSONArray(audience))
             val upload = VisitUpload.of(uid, v) ?: run {
                 markSent(v.getLong("atMs"), v.getString("placeId"), v.getString("kind"))
                 return@mapNotNull null

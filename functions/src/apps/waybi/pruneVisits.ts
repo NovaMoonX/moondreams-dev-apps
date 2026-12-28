@@ -1,0 +1,60 @@
+import { getDatabase } from 'firebase-admin/database';
+import { logger } from 'firebase-functions';
+import { onSchedule } from 'firebase-functions/v2/scheduler';
+
+import { pruneOldPoints, type RetentionStore } from './pointRetention.js';
+import { childKeys, shallowKeys } from './prunePoints.js';
+
+const TIMEOUT_SECONDS = 540;
+/** New people stop being started this long before the timeout, so the run always logs and stores where it stopped. */
+const DEADLINE_MARGIN_MS = 60_000;
+const CURSOR_PATH = 'waybi/meta/pruneVisitsCursor';
+
+// Place arrivals and leavings (`waybi/visits/{uid}/{visitId}`, #1707) are kept 30 days, like day history, and go by
+// the server's `recordedAt`: a visit's key starts with the phone's clock, which can be off.
+const store = (): RetentionStore => {
+  const root = getDatabase().ref();
+  return {
+    owners: () => shallowKeys(root, 'waybi/visits'),
+    keysUpTo: async (uid, lastKey, limit) =>
+      childKeys(
+        await root
+          .child(`waybi/visits/${uid}`)
+          .orderByChild('recordedAt')
+          .endAt(Number(lastKey))
+          .limitToFirst(limit)
+          .get(),
+      ),
+    remove: async (paths) => {
+      await root.update(Object.fromEntries(paths.map((path) => [path, null])));
+    },
+    readCursor: async () => {
+      const value = (await root.child(CURSOR_PATH).get()).val();
+      return typeof value === 'string' ? value : null;
+    },
+    writeCursor: async (uid) => {
+      await root.child(CURSOR_PATH).set(uid);
+    },
+  };
+};
+
+/** Removes visits the server recorded 30 days ago or more, once a day, so none is kept more than a day past 30 days. */
+export const pruneWaybiVisits = onSchedule(
+  {
+    schedule: '20 5 * * *',
+    timeZone: 'UTC',
+    region: 'us-central1',
+    timeoutSeconds: TIMEOUT_SECONDS,
+  },
+  async () => {
+    const startedAt = Date.now();
+    const result = await pruneOldPoints(store(), startedAt, {
+      node: 'visits',
+      byKey: false,
+      deadlineMs: startedAt + TIMEOUT_SECONDS * 1000 - DEADLINE_MARGIN_MS,
+    });
+    if (result.stoppedAt !== null)
+      logger.warn('waybi.visits.pruneStopped', result);
+    else logger.info('waybi.visits.pruned', result);
+  },
+);

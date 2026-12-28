@@ -274,6 +274,7 @@
       "visits": {
         "$uid": {
           ".read": "auth != null && auth.uid === $uid",
+          ".indexOn": ["recordedAt"],
           "$vid": {
             ".write": "auth != null && auth.uid === $uid && !data.exists() && newData.exists()",
             ".validate": "newData.hasChildren(['kind', 'atMs', 'pid', 'sentAtMs', 'recordedAt']) && (($vid === newData.child('atMs').val() + '-a-' + newData.child('pid').val() && newData.child('kind').val() === 'arrived') || ($vid === newData.child('atMs').val() + '-l-' + newData.child('pid').val() && newData.child('kind').val() === 'left'))",

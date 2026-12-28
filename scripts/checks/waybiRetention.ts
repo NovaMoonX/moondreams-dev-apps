@@ -176,4 +176,55 @@ await check('The cutoff key sorts the way the times do', async () => {
   assert.ok(key(NOW - POINT_RETENTION_MS + 1) > cutoffKey(NOW));
 });
 
+await check(
+  "Visits go 30 days after the server recorded them, whatever the phone's clock said",
+  async () => {
+    // Visit keys start with the phone's clock (`{atMs}-{a|l}-{pid}`); the store picks what's due by `recordedAt`, as
+    // the visits job does with orderByChild('recordedAt').
+    const edge = NOW - POINT_RETENTION_MS;
+    const visits: Record<string, number> = {
+      // The phone's clock was a year behind; the server recorded it today: stays.
+      [`${NOW - 365 * DAY}-a-placeAAAA`]: NOW - DAY,
+      // The phone's clock ran ahead; the server recorded it 31 days ago: goes.
+      [`${NOW + DAY}-l-placeAAAA`]: NOW - 31 * DAY,
+      [`${edge}-a-placeBBBB`]: edge,
+      [`${edge + 1}-a-placeBBBB`]: edge + 1,
+    };
+    const tree = new Map(Object.entries(visits));
+    const removed: string[] = [];
+    const store: RetentionStore = {
+      owners: async () => ['me'],
+      keysUpTo: async (_uid, lastKey, limit) =>
+        [...tree.entries()]
+          .filter(([, recordedAt]) => recordedAt <= Number(lastKey))
+          .sort((a, b) => a[1] - b[1])
+          .map(([k]) => k)
+          .slice(0, limit),
+      remove: async (paths) => {
+        removed.push(...paths);
+        paths.forEach((path) => tree.delete(path.split('/')[3]));
+      },
+      readCursor: async () => null,
+      writeCursor: async () => {},
+    };
+    const result = await pruneOldPoints(store, NOW, { node: 'visits', byKey: false });
+    assert.deepEqual([...tree.keys()].sort(), [
+      `${NOW - 365 * DAY}-a-placeAAAA`,
+      `${edge + 1}-a-placeBBBB`,
+    ].sort());
+    assert.equal(result.removed, 2);
+    assert.ok(removed.every((path) => path.startsWith('waybi/visits/me/')));
+  },
+);
+
+await check('The visits job is deployed and indexed by the server\'s time', async () => {
+  const { readFileSync } = await import('node:fs');
+  const index = readFileSync('functions/src/index.ts', 'utf8');
+  assert.ok(index.includes('pruneWaybiVisits'), 'functions/src/index.ts does not export pruneWaybiVisits');
+  const job = readFileSync('functions/src/apps/waybi/pruneVisits.ts', 'utf8');
+  assert.ok(job.includes("orderByChild('recordedAt')") && job.includes("node: 'visits'") && job.includes('byKey: false'));
+  const rules = JSON.parse(readFileSync('database.rules.json', 'utf8'));
+  assert.deepEqual(rules.rules.waybi.visits.$uid['.indexOn'], ['recordedAt']);
+});
+
 console.log(`waybi retention checks passed (${passed})`);

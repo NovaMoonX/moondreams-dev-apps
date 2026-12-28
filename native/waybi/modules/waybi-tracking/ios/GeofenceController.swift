@@ -67,7 +67,13 @@ final class GeofenceController: NSObject, CLLocationManagerDelegate {
   /// Development builds only: a visit as if the core had confirmed it, recorded and sent the usual way.
   func recordTestVisit(placeId: String, kind: String) {
     queue.async {
-      self.record(["placeId": placeId, "kind": kind, "atMs": NSNumber(value: Self.now()), "reportTo": [String]()])
+      // As a real one: kept only for circles that hear about the place right now, so nothing while Hidden.
+      let hearing = self.circles((try? self.engine.hearingNow(savedState: self.state, placeId: placeId)) ?? "[]")
+      guard !hearing.isEmpty else {
+        TrackingController.shared.count("visits.private")
+        return
+      }
+      self.record(["placeId": placeId, "kind": kind, "atMs": NSNumber(value: Self.now()), "reportTo": hearing])
     }
   }
 
@@ -285,7 +291,19 @@ final class GeofenceController: NSObject, CLLocationManagerDelegate {
       guard let data = text.data(using: .utf8),
             let v = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
             (v["uid"] as? String) == uid, (v["sent"] as? Bool) == false else { continue }
-      guard let upload = Self.upload(uid: uid, visit: v, timestamp: FirebaseBridge.serverTimestamp) else {
+      // Only the circles that still hear about the place now: someone who went Hidden, started a break or turned the
+      // place's switch off after arriving sends nothing, and such a visit never goes.
+      let recordedFor = (v["reportTo"] as? [String]) ?? []
+      let asked = (try? JSONSerialization.data(withJSONObject: recordedFor)).flatMap { String(data: $0, encoding: .utf8) } ?? "[]"
+      let audience = circles((try? engine.audienceNow(savedState: state, placeId: (v["placeId"] as? String) ?? "", reportToJson: asked)) ?? "[]")
+      guard !audience.isEmpty else {
+        TrackingController.shared.count("visits.private")
+        markSent(text)
+        continue
+      }
+      var toSend = v
+      toSend["reportTo"] = audience
+      guard let upload = Self.upload(uid: uid, visit: toSend, timestamp: FirebaseBridge.serverTimestamp) else {
         markSent(text)
         continue
       }
@@ -330,6 +348,12 @@ final class GeofenceController: NSObject, CLLocationManagerDelegate {
     guard backgroundTask != .invalid else { return }
     UIApplication.shared.endBackgroundTask(backgroundTask)
     backgroundTask = .invalid
+  }
+
+  /// A JSON array of circle ids from the core, as Swift strings; empty if it can't be read.
+  private func circles(_ json: String) -> [String] {
+    guard let data = json.data(using: .utf8), let list = try? JSONSerialization.jsonObject(with: data) as? [String] else { return [] }
+    return list
   }
 
   private func markSent(_ text: String) {

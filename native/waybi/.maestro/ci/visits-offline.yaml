@@ -1,12 +1,16 @@
 # Late alerts (owner, Dec 22): an arrival recorded with no connection reaches the server within a minute of the phone
-# coming back online, without waiting for a location fix. Run once signed in (sign-in.yaml), on the development build:
-# waybi://dev/visits records a test arrival with the phone in airplane mode, then the connection comes back.
+# coming back online, without waiting for a location fix. And nothing goes while no circle can hear (owner, Dec 28:
+# "nothing saved when no circle can hear"): an arrival kept offline isn't sent once the person has gone Hidden or
+# started a break everywhere, and one made while nobody hears isn't kept at all. Run once signed in (sign-in.yaml), on
+# the development build: waybi://dev/visits watches a test place one circle hears about, records test arrivals there,
+# and its "Nobody hears" button stands for going Hidden.
 appId: dev.moondreams.waybi
 ---
 - openLink: waybi://dev/visits
 - extendedWaitUntil:
     visible: Visits check
     timeout: 15000
+- assertVisible: 'Heard by: 1 circle'
 - setAirplaneMode: enabled
 - tapOn:
     id: record-test-visit
@@ -23,5 +27,42 @@ appId: dev.moondreams.waybi
     visible: 'Waiting to send: 0'
     timeout: 60000
 - takeScreenshot: visits-02-sent
-- runScript: visits-on-server.js
-- assertTrue: ${output.visitOnServer === true}
+- runScript:
+    file: visits-on-server.js
+- assertTrue: ${output.visitsOnServer === 1}
+
+# Arrived while offline, then went Hidden before the phone was back: the arrival never goes.
+- setAirplaneMode: enabled
+- tapOn:
+    id: record-test-visit
+- extendedWaitUntil:
+    visible: 'Recorded: 2'
+    timeout: 10000
+- assertVisible: 'Waiting to send: 1'
+- tapOn:
+    id: toggle-heard
+- extendedWaitUntil:
+    visible: 'Heard by: nobody'
+    timeout: 10000
+- setAirplaneMode: disabled
+- extendedWaitUntil:
+    visible: 'Waiting to send: 0'
+    timeout: 60000
+# Nobody hears: an arrival now isn't kept at all.
+- tapOn:
+    id: record-test-visit
+- waitForAnimationToEnd:
+    timeout: 3000
+- assertVisible: 'Recorded: 2'
+# The break ends: nothing from during it is sent, and the server still has only the first arrival.
+- tapOn:
+    id: toggle-heard
+- extendedWaitUntil:
+    visible: 'Heard by: 1 circle'
+    timeout: 10000
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: visits-03-nothing-while-hidden
+- runScript:
+    file: visits-on-server.js
+- assertTrue: ${output.visitsOnServer === 1}

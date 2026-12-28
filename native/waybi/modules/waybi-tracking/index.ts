@@ -63,7 +63,7 @@ export interface WatchedPlaceInput {
   lat: number;
   lon: number;
   radiusM: number;
-  /** The circles that hear about arriving and leaving; empty for the person's own day only. */
+  /** The circles that hear about arriving and leaving; empty when none does, and then nothing is kept or sent. */
   reportTo: string[];
 }
 

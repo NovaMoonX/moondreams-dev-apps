@@ -61,7 +61,20 @@ export async function pruneOldPoints(
     runLimit = PRUNE_RUN_LIMIT,
     deadlineMs = Number.POSITIVE_INFINITY,
     clock = Date.now,
-  }: { runLimit?: number; deadlineMs?: number; clock?: () => number } = {},
+    node = 'points',
+    byKey = true,
+  }: {
+    runLimit?: number;
+    deadlineMs?: number;
+    clock?: () => number;
+    /** The node under `waybi/` whose records are pruned per person: `points`, or `visits` (#1707). */
+    node?: 'points' | 'visits';
+    /**
+     * Whether a key is due by its own value (a point's key is its time). False when the store picks what's due by
+     * something else, as visits go by the server's `recordedAt`, not the phone's clock in their key.
+     */
+    byKey?: boolean;
+  } = {},
 ): Promise<PruneResult> {
   const lastKey = cutoffKey(nowMs);
   const owners = ownersFrom(await store.owners(), await store.readCursor());
@@ -78,10 +91,10 @@ export async function pruneOldPoints(
         : { removed, stoppedAt: null, at: null };
     }
     const keys = (await store.keysUpTo(uid, lastKey, room)).filter(
-      (key) => key <= lastKey,
+      (key) => !byKey || key <= lastKey,
     );
     if (keys.length > 0)
-      await store.remove(keys.map((key) => `waybi/points/${uid}/${key}`));
+      await store.remove(keys.map((key) => `waybi/${node}/${uid}/${key}`));
     const total = removed + keys.length;
     return keys.length < room
       ? { removed: total, stoppedAt: null, at: null }
