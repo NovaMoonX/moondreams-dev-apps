@@ -10,6 +10,10 @@ appId: dev.moondreams.waybi
     commands:
       - takeScreenshot: circles-01-start-or-join
       - tapOn: Maybe later
+# Your circles is on the Sharing tab (the more part starts this flow from the map; its first run, Dec 28, found no
+# Your circles there).
+- tapOn:
+    id: tab-sharing
 - extendedWaitUntil:
     visible: Your circles
     timeout: 10000
