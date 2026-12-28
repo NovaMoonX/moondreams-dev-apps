@@ -1,5 +1,5 @@
 // What helps someone get their bearings on a zoomed-out map: country and state lines, and names that change with the
-// zoom (countries far out, then states, then cities, then towns and neighbourhoods). Every map in the app uses these.
+// zoom (continents far out, then countries, then states, then cities by size, then towns and neighbourhoods). Every map in the app uses these.
 // All of it comes from the tiles the map already loads (OpenMapTiles' `boundary` and `place` layers, served by
 // OpenFreeMap), so there is no new map service or request. Pure, so `npm run check:waybi-map-bearings` checks it on
 // Node. Why: Nova's feedback on 0.1.4, Dec 25 (docs/waybi/feedback-log.md).
@@ -17,13 +17,26 @@ const SOURCE = 'openmaptiles';
 
 /** Country lines show from far out; state lines a little closer, so a world view stays calm. */
 export const STATE_LINE_MIN_ZOOM = 3;
-/** Country names show until this zoom, state names from STATE_NAME_MIN_ZOOM until STATE_NAME_MAX_ZOOM. */
+/**
+ * The usual map ladder (Nova, Dec 28: "follow map zoom level area label standards"): continents farthest out, then
+ * countries, then states, then cities by size, then towns and neighbourhoods, each named only in its own band.
+ */
+export const CONTINENT_NAME_MAX_ZOOM = 2;
+export const COUNTRY_NAME_MIN_ZOOM = 2;
 export const COUNTRY_NAME_MAX_ZOOM = 7;
-export const STATE_NAME_MIN_ZOOM = 3.5;
+export const STATE_NAME_MIN_ZOOM = 4;
 export const STATE_NAME_MAX_ZOOM = 9;
-/** Where each kind of place starts to be named. Below CITY_NAME_MIN_ZOOM, countries and states have the map. */
-export const CITY_NAME_MIN_ZOOM = 5;
-export const TOWN_NAME_MIN_ZOOM = 9;
+/**
+ * Cities come in by size (the tiles' `rank`, 1 for the largest): only the biggest once states are named, more as you
+ * come closer, and every city from CITY_NAME_MIN_ZOOM. Before, every city showed from zoom 5, so a zoomed-out view of
+ * the US was crowded with them (Nova, Dec 28).
+ */
+export const BIG_CITY_MIN_ZOOM = 5.5;
+export const BIG_CITY_MAX_RANK = 2;
+export const MID_CITY_MIN_ZOOM = 7;
+export const MID_CITY_MAX_RANK = 5;
+export const CITY_NAME_MIN_ZOOM = 8.5;
+export const TOWN_NAME_MIN_ZOOM = 10;
 export const NEIGHBOURHOOD_NAME_MIN_ZOOM = 12;
 
 /**
@@ -177,6 +190,42 @@ export function placeNameLayers(
     ['get', 'class'],
     ['literal', classes],
   ];
+  // A city without a rank counts as small, so it waits for the closest band.
+  const rank = ['coalesce', ['get', 'rank'], 99];
+  /** Cities whose rank is at most `maxRank` and above `aboveRank` (null for no bound), from `minzoom`. */
+  const city = (
+    id: string,
+    minzoom: number,
+    maxRank: number | null,
+    aboveRank: number | null,
+  ): Layer => ({
+    id,
+    type: 'symbol',
+    source: SOURCE,
+    'source-layer': 'place',
+    minzoom,
+    filter: [
+      'all',
+      placeIs(['city']),
+      ...(maxRank === null ? [] : [['<=', rank, maxRank]]),
+      ...(aboveRank === null ? [] : [['>', rank, aboveRank]]),
+    ],
+    layout: {
+      'text-field': name,
+      'text-font': ['Noto Sans Bold'],
+      'text-size': [
+        'interpolate',
+        ['linear'],
+        ['zoom'],
+        BIG_CITY_MIN_ZOOM,
+        12,
+        10,
+        14,
+      ],
+      'symbol-sort-key': rank,
+    },
+    paint: halo(c),
+  });
   return [
     {
       id: 'neighbourhood-name',
@@ -212,30 +261,15 @@ export function placeNameLayers(
       },
       paint: halo(c),
     },
-    {
-      id: 'place-name',
-      type: 'symbol',
-      source: SOURCE,
-      'source-layer': 'place',
-      minzoom: CITY_NAME_MIN_ZOOM,
-      filter: placeIs(['city']),
-      layout: {
-        'text-field': name,
-        'text-font': ['Noto Sans Bold'],
-        'text-size': [
-          'interpolate',
-          ['linear'],
-          ['zoom'],
-          CITY_NAME_MIN_ZOOM,
-          12,
-          10,
-          14,
-        ],
-        // The biggest cities first where names crowd each other.
-        'symbol-sort-key': ['get', 'rank'],
-      },
-      paint: halo(c),
-    },
+    // Every city, closest in; then the middle-sized; then the biggest, placed first of the three where they crowd.
+    city('city-name', CITY_NAME_MIN_ZOOM, null, MID_CITY_MAX_RANK),
+    city(
+      'mid-city-name',
+      MID_CITY_MIN_ZOOM,
+      MID_CITY_MAX_RANK,
+      BIG_CITY_MAX_RANK,
+    ),
+    city('big-city-name', BIG_CITY_MIN_ZOOM, BIG_CITY_MAX_RANK, null),
     {
       id: 'state-name',
       type: 'symbol',
@@ -267,6 +301,7 @@ export function placeNameLayers(
       type: 'symbol',
       source: SOURCE,
       'source-layer': 'place',
+      minzoom: COUNTRY_NAME_MIN_ZOOM,
       maxzoom: COUNTRY_NAME_MAX_ZOOM,
       filter: placeIs(['country']),
       layout: {
@@ -278,6 +313,24 @@ export function placeNameLayers(
         'symbol-sort-key': ['get', 'rank'],
       },
       paint: halo(c),
+    },
+    // Continents, farthest out only, placed first of all.
+    {
+      id: 'continent-name',
+      type: 'symbol',
+      source: SOURCE,
+      'source-layer': 'place',
+      maxzoom: CONTINENT_NAME_MAX_ZOOM,
+      filter: placeIs(['continent']),
+      layout: {
+        'text-field': name,
+        'text-font': ['Noto Sans Bold'],
+        'text-size': 14,
+        'text-transform': 'uppercase',
+        'text-letter-spacing': 0.15,
+        'text-max-width': 8,
+      },
+      paint: { ...halo(c), 'text-opacity': 0.85 },
     },
   ];
 }

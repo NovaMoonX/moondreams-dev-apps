@@ -1,9 +1,15 @@
 import assert from 'node:assert/strict';
 
 import {
+  BIG_CITY_MAX_RANK,
+  BIG_CITY_MIN_ZOOM,
   boundaryLayers,
+  CONTINENT_NAME_MAX_ZOOM,
   COUNTRY_NAME_MAX_ZOOM,
+  COUNTRY_NAME_MIN_ZOOM,
   CITY_NAME_MIN_ZOOM,
+  MID_CITY_MAX_RANK,
+  MID_CITY_MIN_ZOOM,
   mapLanguage,
   nameIn,
   placeNameLayers,
@@ -70,20 +76,74 @@ check(
   },
 );
 
-check('countries are named last so they win, and only far out', () => {
-  const layers = placeNameLayers(c, 'en');
-  const ids = layers.map((l) => l.id);
-  assert.equal(ids.at(-1), 'country-name');
-  assert.ok(ids.indexOf('state-name') > ids.indexOf('place-name'));
-  assert.equal(layers.at(-1)?.maxzoom, COUNTRY_NAME_MAX_ZOOM);
-});
+check(
+  'the ladder: continents, then countries, then states, then cities by size, then towns',
+  () => {
+    const layers = placeNameLayers(c, 'en');
+    const ids = layers.map((l) => l.id);
+    // Placed last wins: continents over countries over states over the cities, biggest first.
+    assert.deepEqual(ids, [
+      'neighbourhood-name',
+      'town-name',
+      'city-name',
+      'mid-city-name',
+      'big-city-name',
+      'state-name',
+      'country-name',
+      'continent-name',
+    ]);
+    const at = (id: string) => layers.find((l) => l.id === id)!;
+    assert.equal(at('continent-name').maxzoom, CONTINENT_NAME_MAX_ZOOM);
+    assert.equal(at('country-name').minzoom, COUNTRY_NAME_MIN_ZOOM);
+    assert.equal(at('country-name').maxzoom, COUNTRY_NAME_MAX_ZOOM);
+    assert.ok(
+      CONTINENT_NAME_MAX_ZOOM <= COUNTRY_NAME_MIN_ZOOM,
+      'continents give way to countries',
+    );
+    assert.ok(STATE_NAME_MIN_ZOOM > COUNTRY_NAME_MIN_ZOOM);
+  },
+);
 
-check('cities are not named at the far zoom where countries are', () => {
-  const city = placeNameLayers(c, 'en').find((l) => l.id === 'place-name');
-  assert.equal(city?.minzoom, CITY_NAME_MIN_ZOOM);
-  assert.ok(CITY_NAME_MIN_ZOOM > STATE_NAME_MIN_ZOOM);
-  assert.ok(CITY_NAME_MIN_ZOOM >= 5);
-});
+check(
+  'cities come in by size: none with the countries, the biggest with the states, all only close in',
+  () => {
+    const layers = placeNameLayers(c, 'en');
+    const at = (id: string) => layers.find((l) => l.id === id)!;
+    assert.equal(at('big-city-name').minzoom, BIG_CITY_MIN_ZOOM);
+    assert.equal(at('mid-city-name').minzoom, MID_CITY_MIN_ZOOM);
+    assert.equal(at('city-name').minzoom, CITY_NAME_MIN_ZOOM);
+    assert.ok(
+      BIG_CITY_MIN_ZOOM > STATE_NAME_MIN_ZOOM && BIG_CITY_MIN_ZOOM >= 5,
+    );
+    assert.ok(
+      BIG_CITY_MIN_ZOOM < MID_CITY_MIN_ZOOM &&
+        MID_CITY_MIN_ZOOM < CITY_NAME_MIN_ZOOM,
+    );
+    // Each band takes its own ranks, so no city is named twice and an unranked one waits for the closest band.
+    const f = (id: string) => JSON.stringify(at(id).filter);
+    assert.ok(
+      f('big-city-name').includes(
+        `["<=",["coalesce",["get","rank"],99],${BIG_CITY_MAX_RANK}]`,
+      ),
+    );
+    assert.ok(
+      f('mid-city-name').includes(
+        `[">",["coalesce",["get","rank"],99],${BIG_CITY_MAX_RANK}]`,
+      ),
+    );
+    assert.ok(
+      f('mid-city-name').includes(
+        `["<=",["coalesce",["get","rank"],99],${MID_CITY_MAX_RANK}]`,
+      ),
+    );
+    assert.ok(
+      f('city-name').includes(
+        `[">",["coalesce",["get","rank"],99],${MID_CITY_MAX_RANK}]`,
+      ),
+    );
+    assert.ok(!f('city-name').includes('"<="'));
+  },
+);
 
 check('every name layer uses the phone language', () => {
   for (const layer of placeNameLayers(c, 'es')) {
