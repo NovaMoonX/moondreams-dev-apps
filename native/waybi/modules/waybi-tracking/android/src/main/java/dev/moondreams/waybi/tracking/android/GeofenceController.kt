@@ -296,9 +296,13 @@ internal object GeofenceController {
 
     /**
      * Sends each visit kept for the signed-in account that hasn't gone yet, one write each. The rules take a visit
-     * once: a refusal means it is already there (or never can be), so it counts as sent either way. A write that
-     * can't reach the server waits in the SDK; if the process ends first, the next ask sends it again. On the thread.
+     * once: a refusal means it is already there (or never can be), so it counts as sent either way. On the thread.
      * Returns one task per visit still waiting, true once it is sent or refused (marked sent by then).
+     *
+     * A write is handed to the database only once the server has answered a read of that visit, so the phone is
+     * online at that moment and who still hears is decided then. Handed over offline, the SDK would hold the write and
+     * send it on reconnecting, even to circles that stopped hearing in the meantime (Hidden, a break, a place's switch
+     * off): the emulator check showed exactly that on Dec 28 (#1974). The read also finds a visit already there.
      */
     private fun sendWaiting(): List<Task<Boolean>> {
         val uid = TrackingController.uid ?: return emptyList()
@@ -308,41 +312,72 @@ internal object GeofenceController {
         if (waiting.isEmpty()) return emptyList()
         val root = FirebaseSetup.database(context).reference
         return waiting.mapNotNull { v ->
-            // Only the circles that still hear about the place now: someone who went Hidden, started a break or turned
-            // the place's switch off after arriving sends nothing, and such a visit never goes.
-            val recordedFor = v.optJSONArray("reportTo").let { a -> (0 until (a?.length() ?: 0)).map { a!!.getString(it) } }
-            val audience = PlaceWatch.audienceNow(state, v.optString("placeId"), recordedFor)
-            if (audience.isEmpty()) {
-                TrackingController.counters.add("visits.private")
-                markSent(v.getLong("atMs"), v.getString("placeId"), v.getString("kind"))
-                return@mapNotNull null
-            }
-            v.put("reportTo", JSONArray(audience))
-            val upload = VisitUpload.of(uid, v) ?: run {
-                markSent(v.getLong("atMs"), v.getString("placeId"), v.getString("kind"))
-                return@mapNotNull null
-            }
+            val upload = audienceUpload(uid, v) ?: return@mapNotNull null
             sending[upload.id]?.let { return@mapNotNull it }
             val done = TaskCompletionSource<Boolean>()
             sending[upload.id] = done.task
-            root.child(upload.path).setValue(upload.record).addOnCompleteListener { task ->
+            fun finish(ok: Boolean) {
+                sending.remove(upload.id)
+                done.setResult(ok)
+            }
+            root.child(upload.path).get().addOnCompleteListener { read ->
                 thread.execute {
-                    sending.remove(upload.id)
-                    val refused = task.exception?.let {
-                        it is com.google.firebase.database.DatabaseException ||
-                            it.message?.contains("Permission denied", ignoreCase = true) == true
-                    } ?: false
-                    if (task.isSuccessful || refused) {
-                        TrackingController.counters.add(if (task.isSuccessful) "visits.sent" else "visits.refused")
+                    if (!read.isSuccessful) {
+                        // Offline, or the server didn't answer: nothing handed over, tried again later.
+                        TrackingController.counters.add("visits.waitingOnline")
+                        finish(false)
+                        return@execute
+                    }
+                    if (read.result?.exists() == true) {
+                        TrackingController.counters.add("visits.alreadyThere")
                         markSent(v.getLong("atMs"), v.getString("placeId"), v.getString("kind"))
-                        done.setResult(true)
-                    } else {
-                        TrackingController.counters.add("visits.sendFailed")
-                        done.setResult(false)
+                        finish(true)
+                        return@execute
+                    }
+                    // Who hears is decided now, online, not when the visit was first tried.
+                    val now = audienceUpload(uid, v) ?: run {
+                        finish(true)
+                        return@execute
+                    }
+                    root.child(now.path).setValue(now.record).addOnCompleteListener { task ->
+                        thread.execute {
+                            val refused = task.exception?.let {
+                                it is com.google.firebase.database.DatabaseException ||
+                                    it.message?.contains("Permission denied", ignoreCase = true) == true
+                            } ?: false
+                            if (task.isSuccessful || refused) {
+                                TrackingController.counters.add(if (task.isSuccessful) "visits.sent" else "visits.refused")
+                                markSent(v.getLong("atMs"), v.getString("placeId"), v.getString("kind"))
+                                finish(true)
+                            } else {
+                                TrackingController.counters.add("visits.sendFailed")
+                                finish(false)
+                            }
+                        }
                     }
                 }
             }
             done.task
+        }
+    }
+
+    /**
+     * The upload for a waiting visit, to only the circles that still hear about the place now: someone who went Hidden,
+     * started a break or turned the place's switch off after arriving sends nothing, and such a visit never goes (it is
+     * marked done, and null comes back). Null too for a visit the database could never take. On the thread.
+     */
+    private fun audienceUpload(uid: String, v: org.json.JSONObject): VisitUpload? {
+        val recordedFor = v.optJSONArray("reportTo").let { a -> (0 until (a?.length() ?: 0)).map { a!!.getString(it) } }
+        val audience = PlaceWatch.audienceNow(state, v.optString("placeId"), recordedFor)
+        if (audience.isEmpty()) {
+            TrackingController.counters.add("visits.private")
+            markSent(v.getLong("atMs"), v.getString("placeId"), v.getString("kind"))
+            return null
+        }
+        val toSend = org.json.JSONObject(v.toString()).put("reportTo", JSONArray(audience))
+        return VisitUpload.of(uid, toSend) ?: run {
+            markSent(v.getLong("atMs"), v.getString("placeId"), v.getString("kind"))
+            null
         }
     }
 
