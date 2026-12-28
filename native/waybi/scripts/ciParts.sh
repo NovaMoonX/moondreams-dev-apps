@@ -15,7 +15,7 @@ out="${GITHUB_OUTPUT:?}"
 case "$EVENT" in
   pull_request) app="${APP:-false}" live="${LIVE:-false}" ;;
   push) app="${APP:-false}" live=false ;;
-  *) app=true live=true ;; # a by-hand run (and a scheduled one, if added): core flows and Live with Waybi closed
+  *) app=true live=true ;; # the daily run and a by-hand run: core flows and Live with Waybi closed
 esac
 release=false
 [ "$EVENT" = pull_request ] && [ "${RELEASE:-false}" = true ] && { release=true; app=true; live=true; }
@@ -37,7 +37,7 @@ if [ "$EVENT" = push ]; then
   echo "run-core=build" >> "$out"
   skip screens "pushes to main run no flows."
   skip screens-2 "pushes to main run no flows."
-  skip live "pushes to main run no flows; Live with Waybi closed runs on main by hand."
+  skip live "pushes to main run no flows; Live with Waybi closed runs on main once a day."
 else
   echo "run-core=true" >> "$out"
   if [ "$EVENT" = pull_request ] && { [ "$all_screens" = true ] || [ -n "${SCREENS:-}" ]; }; then
