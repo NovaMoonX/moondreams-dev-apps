@@ -2,13 +2,8 @@ import { useState } from 'react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 
+import type { CatOption } from '../utils/catOptions';
 import CatPillSelector from './CatPillSelector';
-
-interface CatOption {
-  label: string;
-  value: string;
-  photoURL?: string | null;
-}
 
 interface ExpenseCatFilterByPetProps {
   catOptions: CatOption[];
