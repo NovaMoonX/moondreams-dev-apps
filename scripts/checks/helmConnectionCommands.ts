@@ -421,7 +421,8 @@ assert.equal(
 const pet = run([married({ secondWhoId: 'miso' })]);
 assert.equal(pet.creates.length, 0);
 assert.equal(pet.notKept.length, 1);
-assert.ok(pet.notKept[0].includes('pet or an organization'));
+// The line has said "a pet or a business" since #1185 (Nov 18), which named organizations as businesses.
+assert.ok(pet.notKept[0].includes('pet or a business'));
 
 // A private person's name is masked in an unattended turn's line and marks the turn private.
 const secret = run([married({ secondWhoId: 'secret' })], new Map(), true);
