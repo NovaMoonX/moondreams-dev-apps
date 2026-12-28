@@ -139,7 +139,7 @@ const cases = [
   // change of look is a new key and the pin is made again.
   ['a pin is made again when its ring, its initial or the theme changes, and only then', () => {
     const base = { uid: 'sam', scheme: 'light', freshness: 'gettingOld', name: 'Sam' };
-    assert.notEqual(pinKey(base), pinKey({ ...base, freshness: 'lastKnown' }), 'dashed amber to gray past 3 hours');
+    assert.notEqual(pinKey(base), pinKey({ ...base, freshness: 'lastKnown' }), 'faded to faded with a gray ring past 3 hours');
     assert.notEqual(pinKey({ ...base, name: null }), pinKey(base), '"?" to an initial once the name loads');
     assert.notEqual(pinKey(base), pinKey({ ...base, scheme: 'dark' }), 'a light/dark switch');
     assert.equal(pinKey(base), pinKey({ ...base, name: 'Samira' }), 'the same initial keeps the pin');
