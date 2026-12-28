@@ -309,6 +309,8 @@ check('What’s sent shows every detail that is sent: changing any one changes a
       assert.doesNotMatch(rows({ ...DETAILS, [key]: null }), /null|undefined|NaN/, `${key} not known`);
   }
   assert.match(JSON.stringify(sentRows(DETAILS, 'Sam Rivera', true)), /Added by you/);
+  // The connection can rest on a phone with a perfect signal (Dec 28), so a report never says there was none.
+  assert.doesNotMatch(rows({ ...DETAILS, isOnline: false }), /signal/i);
 });
 
 const MIN = 60_000;
