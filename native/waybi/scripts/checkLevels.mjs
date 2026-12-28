@@ -16,7 +16,7 @@ import { peopleCount, peopleLine } from '../src/data/peopleLine.ts';
 import { whoSeesMe } from '../src/data/shareTimes.ts';
 import { isLiveWanted } from '../src/live/liveState.ts';
 import { shortHour } from '../src/sharing/clock.ts';
-import { seesNow, shareSeesNow } from '../src/sharing/seesNow.ts';
+import { asOwnLine, goesUnder, seesNow, shareSeesNow } from '../src/sharing/seesNow.ts';
 
 // The clock-change checks need a zone that changes its clocks, whatever zone CI runs in; Node reads TZ when it changes.
 process.env.TZ = 'America/New_York';
@@ -206,6 +206,16 @@ check("a circle's row goes by the record its badge used, so a break that isn't s
   assert.match(source, /const shown = mine\?\.sees \?\? me;/);
   assert.match(source, /memberShows\(shown, nowMs\)/);
   assert.doesNotMatch(source, /\bme\.(breakUntil|goLive|level)\b/);
+});
+
+check('an end too long to sit beside Live goes under it, in line with the name', () => {
+  // Dec 28: tomorrow's time left a dot hanging on the unfolded Fold, and at large text its AM stood alone, pushed in.
+  assert.deepEqual(['3 people', 'until 9 PM', 'until 11:59 PM'].map((rest) => goesUnder(rest, 1)), [false, false, false]);
+  assert.equal(goesUnder('until Tue 12:05 AM', 1), true);
+  assert.equal(goesUnder('3 people', 1.3), true);
+  assert.equal(asOwnLine('until Tue 12:05 AM'), 'Until Tue 12:05\u00a0AM');
+  const source = readFileSync(new URL('../src/sharing/SeesLine.tsx', import.meta.url), 'utf8');
+  assert.doesNotMatch(source, /\\n/, 'the end is back inside the text beside the dot');
 });
 
 check('an end on the hour drops its minutes only beside AM or PM', () => {
