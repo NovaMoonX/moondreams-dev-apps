@@ -17,7 +17,7 @@ export default function WhatsSentAboutAPerson() {
       <SentRows rows={personSentRows(user?.displayName ?? null, person.name, reason, hasWords)} />
       <StaysOut title='What stays out' body={personLeftOut(person.name)} />
       <Text className='text-muted-foreground font-sans text-sm'>
-        Waybi’s maker reads every report, with help from AI. The picture is deleted after 30 days, and the rest after a year.
+        Only Waybi’s maker reads a report about a person, never AI. The picture is deleted after 30 days, and the rest after a year.
       </Text>
     </ReportPage>
   );

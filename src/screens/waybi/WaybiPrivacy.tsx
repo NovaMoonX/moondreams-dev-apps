@@ -114,8 +114,9 @@ export default function WaybiPrivacy() {
           share with one person ends at the time you set, at most 7 days later.
           A break, a change to what a circle sees, or leaving a circle takes
           effect right away. A problem you report is read by Waybi&apos;s maker,
-          with help from AI, and never by your circles. So is a report about a
-          person, and Waybi doesn&apos;t tell them.
+          with help from AI, and never by your circles. A report about a person
+          is read only by Waybi&apos;s maker, never by AI, and Waybi doesn&apos;t
+          tell them.
         </p>
         <p>
           If you block someone, you stop seeing each other&apos;s location in
@@ -155,11 +156,12 @@ export default function WaybiPrivacy() {
           </li>
           <li>
             <strong>Google Drive and Sheets</strong> hold what people report, in
-            a private folder only Waybi&apos;s maker can open.
+            private folders only Waybi&apos;s maker can open.
           </li>
           <li>
             <strong>Claude, by Anthropic,</strong> is the AI that helps read
-            reports and find what went wrong.{' '}
+            problem reports and find what went wrong. It never gets a report
+            about a person.{' '}
             <a href='https://www.anthropic.com/legal/privacy'>
               Anthropic&apos;s privacy policy
             </a>

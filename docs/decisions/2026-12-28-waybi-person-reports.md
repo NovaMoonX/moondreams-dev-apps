@@ -21,6 +21,7 @@ For the owner's copy:
 - **Report** is on the sheet that opens from a person's page and a circle's list, beside **Block**. Four reasons, words if they want, **What's sent**, Send. Someone blocked can be reported too.
 - `sendWaybiReport` takes `about` (`{ uid, name, reason }`). The server looks up the name and picture as the sender sees them now, so a changed app can't send others in their place. If the two share no circle any more, the name is the one the app knew and there is no picture. It keeps no detail of the phone, no place and no circle.
 - Everything else is the problem report's: 20 a day for both together, a picture kept 30 days and the rest a year, gone with the sender's account. **It also goes with the account of the person it is about.** One sent after that account's deletion began, or once it is over, is refused, and the sender is told why. Where the sign-in stays for the site's other apps, it is kept with no name.
+- **No AI reads one.** The app and the privacy page say so. Nothing in the code sends one anywhere but her Drive.
 - **The sheet holds no name and no word anyone wrote**, since Google keeps a sheet's history and it can't be cleared. Those are in the report's own file, which is deleted for good with it.
 - The folder and the sheet, **Waybi reports about people**, make themselves when the first one comes in, with the sign-in given for problem reports. They are the owner's and shared with nobody.
 - **The person reported is never told**, by a notification, a screen or a changed number.
