@@ -11,10 +11,12 @@ import {
   memberShows,
   nextLocalMorning,
 } from '../src/data/breakTimes.ts';
-import { myBadge } from '../src/circles/myBadge.ts';
+import { myBadge, shareBadge } from '../src/circles/myBadge.ts';
 import { peopleCount, peopleLine } from '../src/data/peopleLine.ts';
+import { whoSeesMe } from '../src/data/shareTimes.ts';
+import { isLiveWanted } from '../src/live/liveState.ts';
 import { shortHour } from '../src/sharing/clock.ts';
-import { seesNow } from '../src/sharing/seesNow.ts';
+import { seesNow, shareSeesNow } from '../src/sharing/seesNow.ts';
 
 // The clock-change checks need a zone that changes its clocks, whatever zone CI runs in; Node reads TZ when it changes.
 process.env.TZ = 'America/New_York';
@@ -159,6 +161,29 @@ check('no screen that shows a circle counts its people another way', () => {
     assert.match(code, /from '@\/data\/peopleLine'/, `${file} counts with src/data/peopleLine.ts`);
     assert.doesNotMatch(code, /'person' : 'people'|\} people`/, `${file} counts people itself`);
   }
+});
+
+// Someone you share with for a while, on Sharing: always Live, and never only until when.
+const share = (phone = {}) =>
+  shareSeesNow(shareBadge({ words, missing: null, pause: null, noSignal: false, ...phone }), '9 PM');
+
+check('sharing with one person says what they see of you, and stays true when Live drops', () => {
+  assert.deepEqual(share(), { sees: 'Live', rest: 'until 9 PM', hasOwnLine: false });
+  for (const [phone, word] of [
+    [{ pause: 'battery' }, 'Live slowed'],
+    [{ pause: 'saver' }, 'Live slowed'],
+    [{ pause: 'closed' }, 'Live paused'],
+    [{ missing: 'location' }, 'Location off'],
+    [{ missing: 'always' }, 'Not updating'],
+    [{ noSignal: true }, 'No signal'],
+  ])
+    // Never "No signal until 9 PM".
+    assert.deepEqual(share(phone), { sees: word, rest: 'Share ends 9 PM', hasOwnLine: true });
+  // A break is one circle's: it neither ends nor hides a share with one person.
+  const onBreak = { ...m('stream', { breakUntil: NOW + HOUR }), goLive: null };
+  assert.ok(isLiveWanted({ myCircles: [onBreak], myDirectShares: [{ until: NOW + HOUR }], nowMs: NOW }));
+  const [seen] = whoSeesMe([], [{ otherUid: 'sam', until: NOW + HOUR, note: null }], { c: { goLiveUntil: null, breakUntil: NOW + HOUR } }, NOW);
+  assert.equal(seen.sees, 'live');
 });
 
 // A circle's row on Sharing (src/sharing/seesNow.ts): the same word as its badge, with when it ends.

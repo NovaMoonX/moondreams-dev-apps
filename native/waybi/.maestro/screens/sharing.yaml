@@ -24,7 +24,8 @@ appId: dev.moondreams.waybi
       id: open-alerts-about-you
     direction: DOWN
 - assertVisible: Walking over to yours
-- assertVisible: Until .*
+# One person sees you Live, whatever the circles see, and the row says so.
+- assertVisible: Live.*until.*
 - waitForAnimationToEnd
 - takeScreenshot: 02-one-person-and-alerts
 

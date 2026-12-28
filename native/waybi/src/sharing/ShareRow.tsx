@@ -1,12 +1,16 @@
 import { Button } from '@moondreams/native-ui';
 
+import { useMyShareBadge } from '@/circles/MyLevelBadge';
 import { PersonPicture } from '@/components/PersonPicture';
 import { useCirclePhotos } from '@/data/photos';
+import type { LivePause } from '@/live/liveDot';
 
 import { shortClock } from './clock';
 import { Row, RowLine } from './parts';
+import { LIVE_UNREAD, SeesLine } from './SeesLine';
+import { shareSeesNow } from './seesNow';
 
-/** Someone you share with one to one: until when, your note to them, and **Stop**. */
+/** Someone you share with one to one: what they see of you now, until when, your note to them, and **Stop**. */
 export function ShareRow({
   uid,
   name,
@@ -14,6 +18,8 @@ export function ShareRow({
   until,
   note,
   nowMs,
+  pause,
+  noSignal,
   onStop,
 }: {
   uid: string;
@@ -23,9 +29,13 @@ export function ShareRow({
   until: number;
   note: string | null;
   nowMs: number;
+  /** Why this phone's Live isn't at full pace, as for a circle's row. */
+  pause: LivePause | null | undefined;
+  noSignal: boolean;
   onStop: () => void;
 }) {
   const photo = useCirclePhotos(cid)[uid] ?? null;
+  const badge = useMyShareBadge({ pause, noSignal }) ?? LIVE_UNREAD;
   return (
     <Row
       testID={`sharing-share-${uid}`}
@@ -44,7 +54,7 @@ export function ShareRow({
         </Button>
       }
     >
-      <RowLine>{`Until ${shortClock(until, nowMs)}`}</RowLine>
+      <SeesLine tone={badge.tone} {...shareSeesNow(badge, shortClock(until, nowMs))} />
       {note ? <RowLine lines={3}>{note}</RowLine> : null}
     </Row>
   );
