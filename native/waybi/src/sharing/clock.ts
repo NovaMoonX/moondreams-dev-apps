@@ -8,5 +8,8 @@ export function clockAt(ms: number, nowMs: number): string {
   return `${at.toLocaleDateString([], { weekday: 'short' })} ${time}`;
 }
 
-/** The short form of an end on the hour: "9 PM", "9:30 PM". */
-export const shortClock = (ms: number, nowMs: number) => clockAt(ms, nowMs).replace(/:00(?=\s|$)/, '');
+/** Drops ":00" before AM or PM only, since "15" alone doesn't read as a time. */
+export const shortHour = (time: string) => time.replace(/:00(?=\s?[ap]\.?\s?m)/i, '');
+
+/** The short form of an end on the hour: "9 PM", "9:30 PM". A 24-hour clock keeps its minutes: "15:00". */
+export const shortClock = (ms: number, nowMs: number) => shortHour(clockAt(ms, nowMs));

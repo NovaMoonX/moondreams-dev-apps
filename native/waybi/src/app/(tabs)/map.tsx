@@ -44,6 +44,7 @@ import { type LiveSpot, watchLiveSpot, watchServerTimeOffset } from '@/data/spot
 import { useShowError } from '@/debug/DebugDetails';
 import { liveDetail, pinLook, readLiveDot, readsFor } from '@/live/liveDot';
 import { formatDistance } from '@/lib/units';
+import { useInFront } from '@/lib/useInFront';
 import { useUnits } from '@/lib/useUnits';
 import { slowedExplainer, viewerPausedLine } from '@/live/liveCopy';
 import { CircleButton, CirclePicker } from '@/map/CircleSwitcher';
@@ -200,17 +201,6 @@ function mapLayers(c: MapColors): LayerSpecification[] {
  */
 function mapStyle(c: MapColors): StyleSpecification {
   return { version: 8, glyphs: GLYPHS_URL, sources: { openmaptiles: { type: 'vector', url: TILES_URL } }, layers: mapLayers(c) };
-}
-
-/** Whether the map is in front of the person: its tab focused and the app not in the background. */
-function useInFront(): boolean {
-  const isFocused = useIsFocused();
-  const [isOpen, setIsOpen] = useState(() => AppState.currentState !== 'background');
-  useEffect(() => {
-    const subscription = AppState.addEventListener('change', (state) => setIsOpen(state !== 'background'));
-    return () => subscription.remove();
-  }, []);
-  return isFocused && isOpen;
 }
 
 /** This phone's time, moved on whenever the app comes back to the front or the map tab is picked again. */
@@ -682,16 +672,24 @@ export default function MapHome() {
   const [controlsBottom, setControlsBottom] = useState(TOP_CONTROLS_BOTTOM);
   // Center on me fades out before it reaches the round buttons above it.
   const [sideBottom, setSideBottom] = useState(SIDE_BUTTONS_BOTTOM);
-  const creditFadeStart = sideBottom + RIDE_HEIGHT;
+  const centerFadeStart = sideBottom + RIDE_HEIGHT;
+  // The credit is on the other side, so it only gives way to the circle button; the card is under both.
+  const creditFadeStart = controlsBottom + RIDE_HEIGHT;
   const position = useSharedValue(0);
   const sheetAt = useSharedValue(1);
   const ridesOnSheet = useAnimatedStyle(() => ({
     transform: [{ translateY: position.value - rideLift.value }],
     opacity: interpolate(position.value - rideLift.value, [creditFadeStart, creditFadeStart + 48], [0, 1], Extrapolation.CLAMP),
   }));
+  // Faded, it sits over the round buttons, so it lets their taps through. In a short window that's at the middle too.
+  const sheetHeight = sheetIndex === 1 ? middleHeight : areaHeight * SNAPS[Math.min(Math.max(sheetIndex, 0), TOP_SNAP)];
+  const centerIsClear = areaHeight === 0 || areaHeight - sheetHeight - newsRoom > centerFadeStart;
+  const centerFades = useAnimatedStyle(() => ({
+    opacity: interpolate(position.value - rideLift.value, [centerFadeStart, centerFadeStart + 48], [0, 1], Extrapolation.CLAMP),
+  }));
   const newsRidesOnSheet = useAnimatedStyle(() => ({
     transform: [{ translateY: position.value }],
-    opacity: interpolate(position.value - rideLift.value, [creditFadeStart, creditFadeStart + 48], [0, 1], Extrapolation.CLAMP),
+    opacity: interpolate(position.value - rideLift.value, [sideBottom, sideBottom + 48], [0, 1], Extrapolation.CLAMP),
   }));
 
   // Where the sheet rests, read from its index as it moves as well as from onAnimate and onChange: onChange alone
@@ -1040,14 +1038,16 @@ export default function MapHome() {
           >
             <Text className='font-sans text-muted-foreground text-[11px]'>© OpenStreetMap · OpenMapTiles · OpenFreeMap</Text>
           </Pressable>
-          <Pressable
-            accessibilityRole='button'
-            accessibilityLabel='Center on me'
-            onPress={centerOnMe}
-            className='bg-popover border-border h-11 w-11 shrink-0 items-center justify-center rounded-full border'
-          >
-            <CenterIcon color={ink} />
-          </Pressable>
+          <Animated.View pointerEvents={centerIsClear ? 'auto' : 'none'} style={[styles.center, centerFades]}>
+            <Pressable
+              accessibilityRole='button'
+              accessibilityLabel='Center on me'
+              onPress={centerOnMe}
+              className='bg-popover border-border h-11 w-11 items-center justify-center rounded-full border'
+            >
+              <CenterIcon color={ink} />
+            </Pressable>
+          </Animated.View>
         </Animated.View>
         {cardWaiting !== null ? (
           <Animated.View
@@ -1250,6 +1250,7 @@ const styles = StyleSheet.create({
   page: { width: '100%', maxWidth: READABLE_WIDTH, alignSelf: 'center' },
   // The people list keeps a readable width when the sheet spans an unfolded Fold (`foldables.md`); the map fills it.
   readable: { width: '100%', maxWidth: READABLE_WIDTH, alignSelf: 'center' },
+  center: { flexShrink: 0 },
   ridesOnSheet: {
     position: 'absolute',
     top: -RIDE_HEIGHT,

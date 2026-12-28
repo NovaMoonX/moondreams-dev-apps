@@ -1,3 +1,4 @@
+import { READABLE_WIDTH } from '@moondreams/native-ui';
 import { type ReactNode, useState } from 'react';
 import { Text, useWindowDimensions, View } from 'react-native';
 
@@ -5,18 +6,30 @@ import { AccountButton } from '@/account/AccountButton';
 
 import { fitsReportWords } from './buttonFit';
 import { ReportButton } from './ReportButton';
+import { topOutset } from './wide';
 
 /**
  * The top of a tab: its title, **Report a problem**, any button of its own and, always in the corner, your picture, with
  * the line under them. They stay on one row at every size: the report button drops its words where they don't fit.
  */
-export function TabTop({ title, line, children }: { title: string; line: string; children?: ReactNode }) {
-  const { fontScale } = useWindowDimensions();
+export function TabTop({
+  title,
+  line,
+  inColumn = false,
+  children,
+}: {
+  title: string;
+  line: string;
+  /** On a `Screen` that isn't `wide`: on an unfolded phone the top still reaches the corners, as on every other tab. */
+  inColumn?: boolean;
+  children?: ReactNode;
+}) {
+  const { fontScale, width } = useWindowDimensions();
   const [row, setRow] = useState(0);
   const [taken, setTaken] = useState(0);
   const isMeasured = row > 0 && taken > 0;
   return (
-    <View className='gap-1'>
+    <View className='gap-1' style={{ marginHorizontal: inColumn ? -topOutset(width, READABLE_WIDTH) : 0 }}>
       <View
         className='flex-row items-center justify-between gap-3'
         onLayout={(event) => setRow(event.nativeEvent.layout.width)}

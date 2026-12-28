@@ -10,7 +10,7 @@ import { startShare } from '@/data/shares';
 import { MAX_GO_LIVE_NOTE_LENGTH } from '@/data/sharing';
 import { useShowError } from '@/debug/DebugDetails';
 
-import { clockAt } from './clock';
+import { clockAt, shortHour } from './clock';
 import type { Person } from './useSharing';
 
 // The canvas board ScreenSharing ("Share with Sam for a while"): pick a person you share a circle with, then 1 hour,
@@ -168,7 +168,7 @@ export function ShareSheet({ isOpen, onDone, ownerUid, people, offsetMs }: Share
   ];
   const lastDay = Math.round((dayStart(nowMs + LATEST_PICK_MS, 0) - dayStart(nowMs, 0)) / DAY);
   const days = Array.from({ length: lastDay + 1 }, (_, day) => day);
-  const hourOf = (minute: number) => clockAt(pickedAt(nowMs, 0, minute - (minute % 60)), nowMs).replace(/:00/, '');
+  const hourOf = (minute: number) => shortHour(clockAt(pickedAt(nowMs, 0, minute - (minute % 60)), nowMs));
   const stepHour = (by: number) =>
     setPick((p) => ({
       ...p,

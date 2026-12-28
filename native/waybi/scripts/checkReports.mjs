@@ -21,6 +21,7 @@ import {
   thanksLine,
   whenLine,
 } from '../src/reports/reportModel.ts';
+import { topOutset } from '../src/reports/wide.ts';
 import { REPORT_SCREENS, reportScreen } from '../src/reports/screens.ts';
 import { leftOutLine, pictureLine, sentRows } from '../src/reports/sentCopy.ts';
 
@@ -386,6 +387,12 @@ check('every tab has your picture in its corner, the one way to Your account', (
     assert.ok(/<(TabTop|AccountButton)\b/.test(source), `${tab} has no picture of you`);
     assert.ok(!source.includes("push('/account')"), `${tab} opens Your account another way too`);
   }
+});
+
+check('on an unfolded phone the top of Places reaches the same corners as Sharing', () => {
+  // A readable column of 600, centred, with 20 inside it, against Sharing's 32 from the edge.
+  for (const width of [731, 800, 840]) assert.equal((width - 600) / 2 + 20 - topOutset(width, 600), 32, `${width}`);
+  for (const width of [360, 412, 600, 690]) assert.equal(topOutset(width, 600), 0, `${width}`);
 });
 
 console.log(`${passed} passed, ${failed} failed`);

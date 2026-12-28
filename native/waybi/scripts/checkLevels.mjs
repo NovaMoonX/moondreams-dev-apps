@@ -1,6 +1,7 @@
 // A circle's level and breaks on a fixed clock (src/data/breakTimes.ts, #1599). The app has no test runner, so this
 // runs the pure functions with Node's type stripping. Run: npm run -s levels:check
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 
 import {
   BREAK_TILL_BACK,
@@ -11,6 +12,7 @@ import {
   nextLocalMorning,
 } from '../src/data/breakTimes.ts';
 import { myBadge } from '../src/circles/myBadge.ts';
+import { shortHour } from '../src/sharing/clock.ts';
 import { seesNow } from '../src/sharing/seesNow.ts';
 
 // The clock-change checks need a zone that changes its clocks, whatever zone CI runs in; Node reads TZ when it changes.
@@ -92,7 +94,15 @@ check("Till I'm back is a time a Date can hold and the rules take", () => {
 // The badge on the map's circle button and in its list (src/circles/myBadge.ts): what's true now, not the level picked.
 const words = { stream: 'Live', live: 'On the map', places: 'Arrive & leave', nothing: 'Hidden' };
 const badge = (member, extra = {}) =>
-  myBadge({ shows: memberShows(member, NOW), words, notSent: false, missing: null, pause: null, noSignal: false, ...extra });
+  myBadge({
+    shows: memberShows(member, NOW),
+    words,
+    notSent: false,
+    missing: null,
+    pause: null,
+    noSignal: false,
+    ...extra,
+  });
 
 check("the badge says the level's own name, and only Live at full pace gets the green dot", () => {
   assert.deepEqual(badge(m('stream')), { word: 'Live', tone: 'live' });
@@ -144,6 +154,20 @@ check('a circle on Sharing says what its badge says, plus when a break or a time
   // Slowed, paused or not sent yet: the end would read as a promise the circle isn't getting.
   assert.equal(row(goingLive, { pause: 'battery' }, { liveEnds: '3 PM' }), 'Live slowed');
   assert.equal(row(m('nothing'), { notSent: true }), 'Not sent yet');
+});
+
+check("a circle's row goes by the record its badge used, so a break that isn't sent yet isn't shown as started", () => {
+  const source = readFileSync(new URL('../src/sharing/CircleRow.tsx', import.meta.url), 'utf8');
+  assert.match(source, /const shown = mine\?\.sees \?\? me;/);
+  assert.match(source, /memberShows\(shown, nowMs\)/);
+  assert.doesNotMatch(source, /\bme\.(breakUntil|goLive|level)\b/);
+});
+
+check('an end on the hour drops its minutes only beside AM or PM', () => {
+  assert.equal(shortHour('9:00 PM'), '9 PM');
+  assert.equal(shortHour('Tue 9:00\u202fPM'), 'Tue 9\u202fPM');
+  assert.equal(shortHour('9:30 PM'), '9:30 PM');
+  assert.equal(shortHour('15:00'), '15:00');
 });
 
 console.log(`Level checks: ${passed}/${passed + failed} passed`);
