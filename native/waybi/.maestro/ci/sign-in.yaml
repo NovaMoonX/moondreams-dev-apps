@@ -34,9 +34,11 @@ appId: dev.moondreams.waybi
     timeout: 30000
 # Maestro grants every permission at launch (open.yaml), so the asks show only when a flow launched with nothing
 # granted; then "I only want to see my people" and Not now. invite-before-sign-in.yaml launches that way and requires them.
+# A flow that answers the asks itself (location-ask.yaml, UNASKED: yes) is left on the location ask.
 - runFlow:
     when:
       visible: Waybi keeps an eye out
+      true: ${typeof UNASKED === 'undefined' || UNASKED != 'yes'}
     commands:
       - takeScreenshot: 03a-location-ask
       # The only way past the location ask without giving location is saying you only want to watch.
