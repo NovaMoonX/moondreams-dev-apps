@@ -4,6 +4,8 @@
 # on 0.1.6's release (#1947, Dec 28), and two would pass it again once the screens flows in open PRs land.
 # scripts/ciShareTest.sh checks that the shares together hold every flow exactly once.
 SCREENS_PARTS=(screens screens-2 screens-3)
+# Spread (five or more changed screens, scripts/ciParts.sh): four runners, each also taking one phone's device pass.
+[ "${SPREAD_SCREENS:-false}" = true ] && SCREENS_PARTS=(screens screens-2 screens-3 screens-4)
 # screens_share PART NAME...: prints the names PART takes, one a line.
 screens_share() {
   local part=$1; shift

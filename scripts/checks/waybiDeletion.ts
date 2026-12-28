@@ -109,6 +109,7 @@ function memoryAccount(siteUsers: string[] = []) {
   const deleted: string[] = [];
   const phonesRemoved: string[] = [];
   const documentsDeleted: string[] = [];
+  const reportsDeleted: string[] = [];
   const state = { fail: 0 };
   const account: AccountPort = {
     usesOtherApps: async (uid) => siteUsers.includes(uid),
@@ -127,8 +128,18 @@ function memoryAccount(siteUsers: string[] = []) {
     deleteDocument: async (path) => {
       documentsDeleted.push(path);
     },
+    deleteReports: async (uid) => {
+      reportsDeleted.push(uid);
+    },
   };
-  return { account, deleted, phonesRemoved, documentsDeleted, state };
+  return {
+    account,
+    deleted,
+    phonesRemoved,
+    documentsDeleted,
+    reportsDeleted,
+    state,
+  };
 }
 
 function memoryLog() {
@@ -216,6 +227,10 @@ async function seedWorld() {
           gone: { jpeg: '/9j/gone', updatedAt: 1 },
           a: { jpeg: '/9j/a', updatedAt: 1 },
         },
+      },
+      // The photo family shows is one they gave it, so it goes with them.
+      circlePicture: {
+        family: { jpeg: '/9j/gonesPhoto', by: 'gone', updatedAt: 1 },
       },
       // Family's current code is one they made, so it holds their id and name; a's code for another circle stays.
       circleInvites: {
@@ -395,8 +410,13 @@ await check(
   'A due account loses everything, and the people it shared with keep each other',
   async () => {
     const db = await seedWorld();
-    const { account, deleted, phonesRemoved, documentsDeleted } =
-      memoryAccount();
+    const {
+      account,
+      deleted,
+      phonesRemoved,
+      documentsDeleted,
+      reportsDeleted,
+    } = memoryAccount();
     const { log, lines } = memoryLog();
     await requestDeletion(db.store, 'gone', 1_000);
     const counts = await deleteDueAccounts(
@@ -416,6 +436,7 @@ await check(
       (node) => !['points', 'inviteMisses'].includes(node),
     ).forEach((root) => assert.notEqual(db.get(`waybi/${root}/a`), null, root));
     // Their Waybi documents in Firestore go too; the site's users/{uid} is never touched.
+    assert.deepEqual(reportsDeleted, ['gone'], 'their problem reports go too');
     assert.deepEqual(documentsDeleted.sort(), [
       'apps/waybi/accessRequests/gone',
       'apps/waybi/usage/gone',
@@ -444,6 +465,7 @@ await check(
     // Their photo copy in the shared circle goes with them; a's stays.
     assert.equal(db.get('waybi/circlePhotos/family/gone'), null);
     assert.notEqual(db.get('waybi/circlePhotos/family/a'), null);
+    assert.equal(db.get('waybi/circlePicture/family'), null);
     // Their id under the others' alerts, check-in asks and day history switches is gone; the rest stays.
     PERSON_KEYS_UNDER_OTHERS.forEach((path) => {
       assert.equal(db.get(path('a', 'gone')), null, path('a', 'gone'));
@@ -725,7 +747,6 @@ await check(
   },
 );
 
-
 await check(
   'two checks that both find the account gone on a cold start sign out once, with no false error',
   async () => {
@@ -734,7 +755,10 @@ await check(
     const signOut = oneAtATime(async () => {
       started += 1;
       await new Promise((resolve) => setTimeout(resolve, 5));
-      if (!signedIn) throw Object.assign(new Error('no user'), { code: 'auth/no-current-user' });
+      if (!signedIn)
+        throw Object.assign(new Error('no user'), {
+          code: 'auth/no-current-user',
+        });
       signedIn = false;
     });
     await Promise.all([signOut(), signOut()]);

@@ -82,6 +82,7 @@ interface TokenDoc {
   createdAt: number;
   lastRefreshedAt: number | null;
   isFixture: boolean;
+  googleAccountId: string | null;
 }
 
 const readTokenDoc = (data: Record<string, unknown>): TokenDoc => ({
@@ -95,6 +96,8 @@ const readTokenDoc = (data: Record<string, unknown>): TokenDoc => ({
   lastRefreshedAt:
     typeof data.lastRefreshedAt === 'number' ? data.lastRefreshedAt : null,
   isFixture: data.isFixture === true,
+  googleAccountId:
+    typeof data.googleAccountId === 'string' ? data.googleAccountId : null,
 });
 
 const toAad = (uid: string, accountId: string) =>
@@ -141,6 +144,8 @@ export async function storeRefreshToken(
     refreshToken: string | null;
     grantedScopes: string[];
     now: number;
+    /** For a sign-in kept under a name of its own: the account (`g_…`) it belongs to at Google. */
+    googleAccountId?: string;
   },
 ) {
   const ref = tokenRef(firestore, uid, accountId);
@@ -166,8 +171,13 @@ export async function storeRefreshToken(
       grantedScopes: input.grantedScopes,
       createdAt: existing?.createdAt || input.now,
       lastRefreshedAt: input.now,
+      ...(input.googleAccountId
+        ? { googleAccountId: input.googleAccountId }
+        : {}),
     });
   });
+  // A token from before a cancelled sign-in no longer works, though it hasn't run out.
+  dropGoogleAccessToken(uid, accountId);
 }
 
 /** Emulators only: a token document the fixture client answers, with nothing sealed. */
@@ -274,6 +284,10 @@ const unsealRefreshToken = (uid: string, accountId: string, doc: TokenDoc) => {
   }
 };
 
+/** Forgets the access token in hand, so the next one asked for is new. */
+export const dropGoogleAccessToken = (uid: string, accountId: string) =>
+  void cache.delete(`${uid}/${accountId}`);
+
 /** A fresh access token for the account, opened and refreshed only inside this module. */
 export const getGoogleAccessToken = async (
   firestore: Firestore,
@@ -333,6 +347,28 @@ export async function revokeRefreshTokenAtGoogle(refreshToken: string) {
   }
 }
 
+/**
+ * Cancels a sign-in at Google unless the account is still in use here: Google cancels everything this site was allowed
+ * on that account at once, so one feature letting go would cut off the others.
+ */
+export async function revokeUnlessUsed(
+  firestore: Firestore,
+  uid: string,
+  accountId: string,
+  refreshToken: string,
+) {
+  const [account, others] = await Promise.all([
+    accountRef(firestore, uid, accountId).get(),
+    firestore
+      .collection(`connectionsServer/${uid}/tokens`)
+      .where('googleAccountId', '==', accountId)
+      .limit(1)
+      .get(),
+  ]);
+  if (account.exists || !others.empty) return;
+  await revokeRefreshTokenAtGoogle(refreshToken);
+}
+
 const readUnsealedToken = (uid: string, accountId: string, doc: TokenDoc) => {
   if (doc.isFixture) return null;
   try {
@@ -368,5 +404,6 @@ export async function revokeUnusedGoogleAccount(
   });
   if (refreshToken === undefined) return;
   cache.delete(`${uid}/${accountId}`);
-  if (refreshToken !== null) await revokeRefreshTokenAtGoogle(refreshToken);
+  if (refreshToken !== null)
+    await revokeUnlessUsed(firestore, uid, accountId, refreshToken);
 }

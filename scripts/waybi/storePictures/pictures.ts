@@ -66,7 +66,7 @@ const framesOn = (phone: Phone): Frame[] => [
   },
   {
     name: '3-hidden',
-    screen: mapScreen(phone, 'dark'),
+    screen: mapScreen(phone, 'dark', { sees: WAYBI_LEVELS.nothing.chip }),
     title: 'Still see where your family is',
     under: 'While your own location stays with you.',
     chip: `You picked **${WAYBI_LEVELS.nothing.chip}** for Family`,
@@ -88,7 +88,7 @@ const framesOn = (phone: Phone): Frame[] => [
   {
     name: '6-arrive-alerts',
     waitsFor: 'arrival notifications (#1707, #1708 and #1723)',
-    screen: mapScreen(phone, 'light', MOM_HOME),
+    screen: mapScreen(phone, 'light', { people: MOM_HOME }),
     title: 'Know when they get home',
     under: "You're notified when they come and go.",
     notified: {
@@ -165,7 +165,7 @@ function frameSvg(frame: Frame, width: number, height: number): string {
     const words = paragraph(text, type, { fill: '#1E1A26', boldFill: PLUM, width: wide, align: 'center' });
     return at(
       left + 16 * scale,
-      top + 114 * scale,
+      top + 126 * scale,
       // It shrinks with the phone, so it never runs over the people under it.
       `<g transform="scale(${shownWidth / 560})"><g filter="url(#lifted)">${box({ width: wide, height: 52, radius: 26, fill: '#FFFFFF' })}</g>${at(0, 12, words.svg)}</g>`,
     );
