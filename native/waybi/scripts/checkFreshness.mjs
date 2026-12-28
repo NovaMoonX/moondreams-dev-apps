@@ -13,6 +13,7 @@ import {
   readFreshness,
   readPace,
   RECENT_MS,
+  STILL_QUIET_MS,
   spotTimeMs,
 } from '../src/data/freshness.ts';
 
@@ -147,6 +148,17 @@ const cases = [
     assert.equal(formatAge(ago(61 * MIN), NOW), '1 hr ago');
     assert.equal(formatAge(ago(26 * 60 * MIN), NOW), '1 day ago');
     assert.equal(formatAge(ago(3 * 24 * 60 * MIN), NOW), '3 days ago');
+  }],
+  ['a still iPhone (stillQuiet) shows its age, not Last seen, up to 24 hours (Nova, Dec 27)', () => {
+    const still = { isLiveLevel: false, pace: 'still', stillQuiet: true };
+    assert.equal(readFreshness(ago(RECENT_MS.still + MIN), NOW, still), 'recent');
+    assert.equal(readFreshness(ago(GETTING_OLD_MS + MIN), NOW, still), 'recent');
+    assert.equal(readFreshness(ago(STILL_QUIET_MS - MIN), NOW, still), 'recent');
+    assert.equal(readFreshness(ago(STILL_QUIET_MS + MIN), NOW, still), 'lastKnown');
+    assert.equal(readFreshness(ago(RECENT_MS.still + MIN), NOW, { isLiveLevel: false, pace: 'still' }), 'gettingOld');
+    // The screen redraws when the 24 hours run out, not only at the usual limits.
+    const at = ago(STILL_QUIET_MS - 30 * MIN);
+    assert.ok(nextChangeAtMs(at, NOW, still) <= at + STILL_QUIET_MS + 1);
   }],
 ];
 

@@ -124,8 +124,23 @@ export function readLiveDot(
   };
 }
 
-/** How long a dot takes to glide to its next spot. */
+/** How long a dot takes to glide to its next spot when the time between spots isn't known (a first glide). */
 export const GLIDE_MS = 800;
+/** The longest a glide lasts: Live sends at least every 2 seconds while moving, so a longer gap is a late update. */
+export const GLIDE_MAX_MS = 2_000;
+/** The shortest glide, so two spots that arrive close together still read as a move. */
+export const GLIDE_MIN_MS = 300;
+
+/**
+ * How long the dot glides to a spot it really received, from the time between that spot and the one before (their own
+ * `atMs`): it fills the gap, so a dot sent every second moves on without stopping between spots, instead of gliding for
+ * 0.8 s and standing still (Dec 28). It only ever glides toward a spot that came in, never ahead of it: when an update
+ * is late, the dot stops where it last was. The guess ahead of #1785 isn't part of this.
+ */
+export function glideMsFor(gapMs: number | null): number {
+  if (gapMs === null || !Number.isFinite(gapMs) || gapMs <= 0) return GLIDE_MS;
+  return Math.min(Math.max(gapMs, GLIDE_MIN_MS), GLIDE_MAX_MS);
+}
 /**
  * How often a gliding dot is drawn again. iPhone moves the pin as a real view, so it can follow every frame; Android
  * draws pins into the map's own data (a symbol per pin), which the map lays out again on a worker each time a pin moves,
@@ -143,10 +158,11 @@ export function glideFrame(
   elapsedMs: number,
   drawnAtMs: number | null,
   frameMs: number,
+  durationMs: number = GLIDE_MS,
 ): { draw: boolean; t: number; done: boolean } {
-  const done = elapsedMs >= GLIDE_MS;
+  const done = elapsedMs >= durationMs;
   const due = drawnAtMs === null || elapsedMs - drawnAtMs >= frameMs - FRAME_SLACK_MS;
-  return { draw: done || due, t: Math.min(Math.max(elapsedMs, 0) / GLIDE_MS, 1), done };
+  return { draw: done || due, t: Math.min(Math.max(elapsedMs, 0) / durationMs, 1), done };
 }
 
 /** Where a gliding dot is drawn a share `t` (0 to 1) of the way from `from` to `to`, easing out at the end. */
@@ -171,6 +187,25 @@ export function liveDetail(dot: LiveDot, pausedLine: (pause: LivePause) => strin
   if (dot.moving === true) return 'On the move';
   if (dot.moving === false) return 'Staying put';
   return 'You see them move as it happens';
+}
+
+/**
+ * A photo's part in its pin's look. "ready" only once the photo has loaded and the map has been ready for pins a moment:
+ * a pin made before then (your own, at open, since your spot is known before the map's style has loaded) was pictured
+ * with its initial and never again, while the list showed the photo (#2019's pictures, Dec 28). Going from "loading" to
+ * "ready" makes the pin again, as a change of freshness does for everyone else's.
+ */
+export function pinPhotoLook(hasPhoto: boolean, loaded: boolean, mapReady: boolean): 'none' | 'loading' | 'ready' {
+  if (!hasPhoto) return 'none';
+  return loaded && mapReady ? 'ready' : 'loading';
+}
+
+/**
+ * Whether a pin is made again when a photo inside it reports loaded: only the first time for that look, so the made-again
+ * pin, whose photo reports loaded too, doesn't start a loop (src/map/pinRefresh.tsx `usePinRemake`).
+ */
+export function remakeAfterLoad(remadeAlready: boolean): { remake: boolean; remade: true } {
+  return { remake: !remadeAlready, remade: true };
 }
 
 /**

@@ -45,6 +45,7 @@ import { AppleLogo, GoogleLogo } from '@/auth/ProviderButtons';
 import { configureGoogle, signOut } from '@/auth/signIn';
 import { BottomBarsRows } from '@/debug/BottomBarsRows';
 import { DebugBlock } from '@/debug/DebugBlock';
+import { PlaceIdeasDebug } from '@/places/PlaceIdeasDebug';
 import { useShowError } from '@/debug/DebugDetails';
 import { formatDistance } from '@/lib/units';
 import { setUnits, useUnits } from '@/lib/useUnits';
@@ -437,6 +438,7 @@ export default function Account() {
       <DebugBlock title='What the phone reports at the bottom of the screen'>
         <BottomBarsRows />
       </DebugBlock>
+      <PlaceIdeasDebug />
     </Screen>
   );
 }

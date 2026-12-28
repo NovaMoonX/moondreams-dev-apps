@@ -138,11 +138,12 @@ use_test_provider() {
 # Feeds spots for $1 seconds and checks every minute that a Live spot arrived in the last 150 seconds (Live sends at
 # least once a minute, moving or still). $2 names the stage for the log.
 watch_live() {
-  local secs=$1 stage=$2 start now at age worst=0
+  local secs=$1 stage=$2 limit=${3:-150} feeding=${4:-on} start now at age worst=0
   start=$(date +%s)
   while :; do
-    for _ in 1 2 3 4; do feed; sleep 15; done
-    if ! fix_moved; then
+    if [ "$feeding" = off ]; then sleep 60; fi
+    [ "$feeding" = off ] || for _ in 1 2 3 4; do feed; sleep 15; done
+    if [ "$feeding" != off ] && ! fix_moved; then
       if [ "$feed_mode" = console ]; then
         note "$stage: the phone's GPS fix stayed at '${last_fix:-none}' though spots were fed; switching to the test provider."
         use_test_provider
@@ -158,7 +159,7 @@ watch_live() {
     age=$(( (now - at) / 1000 ))
     [ "$age" -gt "$worst" ] && worst=$age
     note "$stage, $(( ($(date +%s) - start) / 60 )) min: newest Live spot ${age} s old, the phone's fix at ${last_fix} ($feed_mode)"
-    [ "$age" -le 150 ] || fail "$stage: no Live spot for ${age} seconds (the newest is from $(date -u -d @$((at / 1000)) +%H:%M:%S) UTC)."
+    [ "$age" -le "$limit" ] || fail "$stage: no Live spot for ${age} seconds (the newest is from $(date -u -d @$((at / 1000)) +%H:%M:%S) UTC)."
     [ $(( $(date +%s) - start )) -ge "$secs" ] && break
   done
   note "$stage: passed, newest spot never more than ${worst} s old."
@@ -221,3 +222,21 @@ note "liveCheck.renewed on the phone: ${n:-0}"
 counters "after 13 minutes closed"
 [ "${n:-0}" -ge 2 ] || fail "the tracking service renewed Live only ${n:-0} times in 13 minutes with Waybi closed (its lease is 5 minutes in test builds, #1838)."
 note "Live kept going with Waybi closed: past 10 minutes and past several 5-minute leases, renewed each time."
+
+# 2b. No new fix at all (Dec 25): the phone sits still and Android hands over no location, as indoors. No spot is fed
+# for 15 minutes. Live's still-here must still come every minute or so: without the in-process timer, nothing woke
+# the core once the fixes stopped, and Live went quiet (CI on #1917 and #1698, no alarm wake in 12 minutes).
+watch_live 900 "No new fix" 150 off
+
+# 3. Doze, forced (Dec 25: Live went quiet with no new fix once nothing woke the core). A phone lying still with the
+# screen off goes into Doze: Android ignores wake locks, holds network back between short windows, and lets an app's
+# while-idle alarms fire at most about once every 9 minutes. So a still-here may come up to about 10 minutes apart
+# there, and the check allows 11 (660 s). What it can't show: how a real phone's Doze windows fall over hours, or the
+# battery cost; the screen also stays on here, so only a phone in a pocket shows the rest.
+adb shell dumpsys battery unplug >/dev/null 2>&1 || true
+adb shell dumpsys deviceidle force-idle >/dev/null 2>&1 || true
+note "Doze forced: $(adb shell dumpsys deviceidle get deep < /dev/null 2>/dev/null | tr -d '\r')."
+watch_live 1200 "Doze" 660 off
+adb shell dumpsys deviceidle unforce >/dev/null 2>&1 || true
+adb shell dumpsys battery reset >/dev/null 2>&1 || true
+counters "after Doze"

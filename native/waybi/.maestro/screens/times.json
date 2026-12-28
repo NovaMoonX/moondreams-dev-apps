@@ -1,0 +1,152 @@
+{
+ "_note": "Minutes each screens flow took on Dec 28's runs (#2019, #2020), the median of each: light on the Pixel 7, device over the phone passes. scripts/ciScreensPlan.py shares runs by these; a flow not here counts 2.5.",
+ "account": {
+  "light": 2.0
+ },
+ "account-button": {
+  "device": 2.1,
+  "light": 2.6
+ },
+ "alerts": {
+  "device": 1.6,
+  "light": 1.7
+ },
+ "block": {
+  "light": 3.0,
+  "device": 2.6
+ },
+ "blocked-by-someone": {
+  "device": 1.8,
+  "light": 1.6
+ },
+ "circle-badge": {
+  "device": 2.1,
+  "light": 2.9
+ },
+ "circle-picture": {
+  "light": 1.9
+ },
+ "delete-account-places": {
+  "light": 2.1
+ },
+ "first-circle": {
+  "light": 1.3
+ },
+ "home": {
+  "light": 2.4,
+  "device": 1.3
+ },
+ "intro": {
+  "light": 1.2
+ },
+ "keyboard-fields": {
+  "device": 2.8,
+  "light": 2.6
+ },
+ "last-seen": {
+  "light": 2.6
+ },
+ "leave-circle-places": {
+  "device": 2.8,
+  "light": 3.2
+ },
+ "leave-with-places": {
+  "light": 1.7,
+  "device": 1.5
+ },
+ "level": {
+  "device": 1.9,
+  "light": 1.7
+ },
+ "live-dot": {
+  "light": 2.0,
+  "device": 1.6
+ },
+ "location-ask": {
+  "device": 1.2,
+  "light": 1.3
+ },
+ "map-open": {
+  "light": 2.2
+ },
+ "map-zooms": {
+  "light": 2.0
+ },
+ "not-sent": {
+  "light": 2.3
+ },
+ "opening": {
+  "light": 1.3,
+  "device": 1.3
+ },
+ "page-tops": {
+  "light": 2.6,
+  "device": 2.0
+ },
+ "permission-lines": {
+  "device": 1.6,
+  "light": 1.7
+ },
+ "person": {
+  "device": 1.8,
+  "light": 2.5
+ },
+ "person-pictures": {
+  "light": 1.6
+ },
+ "pin-photos": {
+  "device": 2.0,
+  "light": 2.8
+ },
+ "place-add": {
+  "device": 2.0,
+  "light": 2.1
+ },
+ "place-page": {
+  "light": 2.1
+ },
+ "places-map": {
+  "light": 1.7
+ },
+ "places-tab": {
+  "light": 1.6
+ },
+ "reports": {
+  "light": 4.3
+ },
+ "returning-in-circle": {
+  "light": 2.3
+ },
+ "sharing": {
+  "light": 2.4
+ },
+ "sign-in": {
+  "light": 0.6
+ },
+ "tab-bar": {
+  "light": 1.5,
+  "device": 1.2
+ },
+ "update-required": {
+  "light": 1.5
+ },
+ "watch-only": {
+  "device": 1.4,
+  "light": 2.0
+ },
+ "whats-new": {
+  "light": 2.6
+ },
+ "where-line": {
+  "light": 1.6
+ },
+ "you-row": {
+  "light": 1.8
+ },
+ "your-photo": {
+  "light": 1.7
+ },
+ "your-places": {
+  "light": 1.3
+ }
+}

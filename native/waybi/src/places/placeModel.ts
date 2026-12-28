@@ -143,6 +143,8 @@ export type VisiblePlace = PlaceFields & {
   /** A circle's copy its maker left with that circle: anyone there can change it, and it stands apart per circle. */
   isLeft: boolean;
   circleIds: string[];
+  /** When it was made, from the maker's or the circle's copy (0 when unknown); the new-place card goes by it. */
+  createdAt: number;
 };
 
 /** A path under `waybi` and what goes there; `null` removes it. */
@@ -286,6 +288,7 @@ export function mergePlaces(
     isMine: true,
     isLeft: false,
     circleIds: place.circleIds,
+    createdAt: place.createdAt,
   }));
   const shared = byCircle
     .flat()
@@ -312,6 +315,7 @@ export function mergePlaces(
         isMine: false,
         isLeft,
         circleIds: [place.cid],
+        createdAt: place.createdAt,
       });
     }, new Map());
   return [...mine, ...shared.values()];

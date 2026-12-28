@@ -160,6 +160,7 @@ function Routes() {
         <Stack.Screen name='places/[key]' />
         <Stack.Screen name='alerts/index' />
         <Stack.Screen name='alerts/[uid]' />
+        <Stack.Screen name='check-in/[uid]' />
         <Stack.Screen name='report/index' />
         <Stack.Screen name='report/sent' />
         <Stack.Screen name='report/person' />
@@ -177,6 +178,7 @@ function Routes() {
         <Stack.Screen name='dev/theme' />
         <Stack.Screen name='dev/look' />
         <Stack.Screen name='dev/opening' />
+        <Stack.Screen name='dev/stay' />
       </Stack.Protected>
       {/* Open before the rules are agreed to as well: nobody has to say yes to them to delete their account. */}
       <Stack.Protected guard={signedIn} redirectTo={start}>

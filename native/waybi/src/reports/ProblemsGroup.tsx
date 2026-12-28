@@ -16,25 +16,23 @@ import { useMyReports } from './useMyReports';
 export function ProblemsGroup() {
   const { user } = useAuth();
   const uid = user?.uid ?? null;
-  const line = reportsLine(useMyReports(uid).reports);
-  const waiting = useWaitingReports(uid).length;
+  const under = reportsLine(useMyReports(uid).reports, useWaitingReports(uid).length);
   const isShakeOn = useShakeSetting();
   const showError = useShowError();
   const [muted, plum, knob] = [useColor('muted-foreground'), useColor('primary'), useColor('popover')];
-  const under = line ?? (waiting > 0 ? `${waiting} waiting to be sent` : 'What you told us and where it stands');
   return (
     <View className='gap-2' testID='problems'>
       <GroupHeading>Problems</GroupHeading>
       <Pressable
         testID='open-your-reports'
         accessibilityRole='button'
-        accessibilityLabel={`Your reports. ${under}`}
+        accessibilityLabel={under === null ? 'Your reports' : `Your reports. ${under}`}
         onPress={() => router.push('/reports')}
         className='bg-muted min-h-14 flex-row items-center gap-3 rounded-2xl px-4 py-3 active:opacity-80'
       >
         <View className='min-w-0 flex-1'>
           <Text className='font-sans-extrabold text-foreground text-base'>Your reports</Text>
-          <Text className='text-muted-foreground font-sans text-sm'>{under}</Text>
+          {under === null ? null : <Text className='text-muted-foreground font-sans text-sm'>{under}</Text>}
         </View>
         <ChevronRight size={16} color={muted} strokeWidth={2.5} />
       </Pressable>

@@ -41,7 +41,9 @@ const place = (pid, cid, maker, makerName, fields, ago) => {
     updatedBy: maker,
   });
 };
-place('seedplace-home', fam, kai, 'Kai', { name: 'Home', kind: 'home', lat: 40.6795, lng: -73.9431, radiusM: 150 }, 20);
+// Kai's Home sits clear of live-dot's walk (Elm Street, 40.6782 to 40.6790), which it covered: at 70 m from its
+// middle, Kai's Live spot read "At Home" instead of "On the move" (#2019's screens-4 run, Dec 28).
+place('seedplace-home', fam, kai, 'Kai', { name: 'Home', kind: 'home', lat: 40.672, lng: -73.95, radiusM: 150 }, 20);
 place(
   'seedplace-school',
   fam,

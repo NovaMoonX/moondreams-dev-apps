@@ -16,6 +16,7 @@ import { hasBlockedWord } from '@shared/waybi/words';
 import { forgetKnownCircle } from '@/circles/knownCirclesStore';
 import { makeInviteCache } from '@/data/inviteCache';
 import { dropWaitingChoices, sendChoice } from '@/data/pendingChoices';
+import { watchPatiently } from '@/data/patientWatch';
 import { CallableError, callFunction } from '@/lib/firebase/callable';
 
 import {
@@ -402,9 +403,15 @@ export function useCircle(cid: string): CircleView {
         cid,
       }));
     const failed = (error: Error) => change({ error });
-    const stopMeta = watchCircleMeta(cid, (meta) => change({ meta }), failed);
-    const stopMembers = watchCircleMembers(
-      cid,
+    // Patient, like the map: a refused first read (just put back in the circle, a grant not written yet) is tried
+    // again before the screen shows an error.
+    const stopMeta = watchPatiently<CircleMeta | null>(
+      (onValue, onError) => watchCircleMeta(cid, onValue, onError),
+      (meta) => change({ meta }),
+      failed,
+    );
+    const stopMembers = watchPatiently<CircleMember[]>(
+      (onValue, onError) => watchCircleMembers(cid, onValue, onError),
       (members) => change({ members }),
       failed,
     );

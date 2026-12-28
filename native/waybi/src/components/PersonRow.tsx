@@ -6,7 +6,8 @@ import { useCSSVariable } from 'uniwind';
 
 import { FreshnessBadge } from '@/components/FreshnessBadge';
 import { breakIsOpenEnded } from '@/data/breakTimes';
-import { type Freshness, formatAge, formatClock } from '@/data/freshness';
+import { formatClock } from '@/data/clock';
+import { type Freshness, formatAge } from '@/data/freshness';
 import { detailLine, type PersonStatus } from '@/person/personLine';
 import { PersonPicture } from '@/components/PersonPicture';
 import type { StoredPhoto } from '@/photos/photoModel';
@@ -91,7 +92,7 @@ export function PersonAvatar({ uid, name, freshness, slowed = false, onMap = fal
   );
 }
 
-/** The ring around a pin: a 3pt ring and a 5pt halo for Live, 60pt across, as the canvas draws them; plum for recent. */
+/** The ring around a pin: a 3pt ring and a 5pt halo for Live, 60pt across, as the canvas draws them; a light 3pt border on every other. */
 function mapRing(freshness: Freshness, avatar: ReactNode) {
   if (freshness === 'live') {
     return (
@@ -100,8 +101,10 @@ function mapRing(freshness: Freshness, avatar: ReactNode) {
       </View>
     );
   }
-  if (freshness === 'recent') return <View className='bg-primary rounded-full p-[3px]'>{avatar}</View>;
-  return avatar;
+  // Every other pin, yours included, has the same light 3pt border, so all pins are one size (Nova, Dec 25: "the circles
+  // are different sizes", "I don't like the bold, dark border"). A recent spot needs no mark of its own: the old states
+  // carry theirs inside it (a dashed amber ring, a gray ring and a clock, faded).
+  return <View className='bg-popover rounded-full p-[3px]'>{avatar}</View>;
 }
 
 type RowProps = PersonStatus & {

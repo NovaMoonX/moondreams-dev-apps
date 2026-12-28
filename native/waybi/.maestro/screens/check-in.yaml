@@ -1,0 +1,45 @@
+# Ask to check in (#1679), both sides.
+# 1. Asking: on Kai's page, Check in sits under Directions and Alerts. The phone checks start the Functions emulator,
+#    so the ask really goes out; the line under the button then says when it was asked and when they can ask again.
+# 2. Answering: "Kai is asking how you are" opens from its notification's path (waybi://check-in/<uid>) with Go Live
+#    for 1 hour, I'm OK and Not now stacked, and the line that Waybi isn't an emergency service. It answers Go Live.
+appId: dev.moondreams.waybi
+---
+- runFlow: lib/start.yaml
+- runScript: check-in-kai.js
+- extendedWaitUntil:
+    visible:
+      id: person-row-seed-kai
+    timeout: 30000
+- tapOn:
+    id: person-row-seed-kai
+- extendedWaitUntil:
+    visible:
+      id: person-check-in
+    timeout: 15000
+- takeScreenshot: 01-check-in-button
+- tapOn:
+    id: person-check-in
+- extendedWaitUntil:
+    visible: 'Asked at .*'
+    timeout: 30000
+- takeScreenshot: 02-check-in-asked
+
+- openLink: waybi://check-in/seed-kai
+- extendedWaitUntil:
+    visible: Kai is asking how you are
+    timeout: 15000
+- assertVisible:
+    id: check-in-live
+- assertVisible: I'm OK
+- assertVisible: Not now
+- assertVisible: '.*emergency.*'
+- takeScreenshot: 03-check-in-ask
+- tapOn:
+    id: check-in-live
+- extendedWaitUntil:
+    visible: You went Live for Kai for 1 hour.
+    timeout: 30000
+- assertNotVisible:
+    id: check-in-live
+- takeScreenshot: 04-check-in-answered

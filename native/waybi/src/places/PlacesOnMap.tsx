@@ -11,6 +11,7 @@ import { useCSSVariable } from 'uniwind';
 import { FIRST_LABEL_LAYER } from '@/map/style';
 
 import { PlaceIcon } from './parts';
+import { iconsToDraw, touchesPerson } from './placeOverlap';
 import { circlePolygon } from './PlaceMap';
 import type { VisiblePlace } from './placeModel';
 
@@ -23,12 +24,18 @@ export function PlacesOnMap({
   places,
   cid,
   pinsKey,
+  people,
+  zoom,
 }: {
   places: VisiblePlace[];
   /** The circle the map shows; null shows only the person's own places. */
   cid: string | null;
   /** The map's key suffix that redraws pins after a style reload on Android, where they are pictures in the style. */
   pinsKey: string;
+  /** Where people's pins are (your own too). People come first: a place's icon that would touch one isn't drawn. */
+  people: { lat: number; lon: number }[];
+  /** The map's zoom, to tell what touches on screen. */
+  zoom: number;
 }) {
   const primary = String(useCSSVariable('--color-primary') ?? '');
   const shown = useMemo(
@@ -67,7 +74,10 @@ export function PlacesOnMap({
           }}
         />
       </GeoJSONSource>
-      {shown.map((place) => (
+      {iconsToDraw(
+        shown.filter((place) => !touchesPerson(place, people, zoom)),
+        zoom,
+      ).map((place) => (
         <ViewAnnotation
           key={`place:${place.key}${pinsKey}`}
           id={`place:${place.key}`}
