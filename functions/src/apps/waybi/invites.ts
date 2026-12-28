@@ -1,3 +1,4 @@
+import { hasBlockedWord } from '../../vendor/waybiWords/words.js';
 import { readMemberRecord } from './sharingGrants.js';
 import {
   MAX_CIRCLES_PER_PERSON,
@@ -104,6 +105,15 @@ export const cleanName = (value: unknown): string | null =>
   typeof value === 'string' && value.trim().length > 0 && !value.includes('@')
     ? value.trim().slice(0, NAME_LIMIT)
     : null;
+
+/**
+ * The name others are shown: none when it has a word Waybi doesn't allow. A report about a person keeps the name as it
+ * is (personReports.ts), since the name can be what's wrong.
+ */
+export const nameForOthers = (value: unknown): string | null => {
+  const name = cleanName(value);
+  return name === null || hasBlockedWord(name) ? null : name;
+};
 
 function readInvite(value: unknown): InviteRecord | null {
   const r = asRecord(value);

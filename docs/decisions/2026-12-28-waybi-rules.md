@@ -22,11 +22,11 @@ Google Play asks that people agree to rules before they add anything others can 
 
 ## What we chose
 
-- `src/app/rules.tsx`: four short points, **Read the full rules** (`/waybi/rules`), **I agree** and **Sign out**. A route with its own guard, so nothing else can open until they agree: no permission asks, no invite, no notification's screen, no shake to report. An invite link opened first still waits and opens after.
-- `waybi/rulesOk/{uid}` = `{ version, at }`, written and read only by that person, on the server's clock. It goes with the account. Signing out forgets the phone's copy.
+- `src/app/rules.tsx`: four short points, **Read the full rules** (`/waybi/rules`), **I agree** and **Sign out**. A route with its own guard, so nothing else can open until they agree: no permission asks, no first start of location, no invite, no notification's screen, no shake to report. An invite link opened first still waits and opens after.
+- `waybi/rulesOk/{uid}` = `{ version, at }`, written and read only by that person, on the server's clock. It goes with the account, and a phone never writes back one that did. Signing out forgets the phone's copy.
 - Someone already in Waybi is asked once, after they update. While it is up their circles go on seeing what they share, as before; **Sign out** ends that.
 - The words live in `packages/shared/src/waybi/copy/rules.ts`. A change that matters raises `WAYBI_RULES_VERSION`, and everyone is asked again; a typo doesn't.
-- `hasBlockedWord` (`packages/shared/src/waybi/words`) looks at whole words in a circle's name and a place's name as they are typed, and at the name from someone's sign-in: that name is left out, on the phone and on the server, and they join with no name. The list has slurs, sexual and threatening words, not everyday swearing, and nothing that is also a real name or place.
+- `hasBlockedWord` (`packages/shared/src/waybi/words`) looks at whole words in a circle's name and a place's name as they are typed, and at the name from someone's sign-in: that name is left out of circles and notifications, on the phone and on the server, and they join with no name. A report keeps it, since the name can be what's wrong. The list has slurs, sexual and threatening words, not everyday swearing, and leaves out words that are also a real name or place where we know of one.
 - **This ships after blocking and reporting.** Rule 5 says "You can block or report anyone from their page", so the words can't be live before that is true.
 
 ## Known limits
@@ -34,6 +34,7 @@ Google Play asks that people agree to rules before they add anything others can 
 - No lawyer has read the rules (the owner knows, Dec 28).
 - The word check is in English and is easy to get around. Reporting and blocking are what really protect people.
 - The app asks, not the database: an old version of Waybi keeps working without a yes until the release that has the rules asks it to update.
+- Someone who won't agree can't reach **Delete account** in the app. The full rules page links to how to delete it by email.
 - A photo is not checked by itself. It can be reported, and it goes from view when you block someone.
 
 ## How it is held

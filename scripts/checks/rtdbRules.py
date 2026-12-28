@@ -55,7 +55,7 @@ def seed_sharing(me, live, point, stream):
     seconds before the trigger catches up, and must never let a read through on its own."""
     s = {k: f'{k}-{NOW}' for k in ('blockedMe', 'blockedDirect', 'live', 'stream', 'streamBreak', 'goLive', 'goLiveOver', 'goLiveNothing',
                                    'goLiveBreak', 'goLiveBreakOver', 'places', 'nothing', 'onBreak', 'breakOver', 'removedMe',
-                                   'ownerLeft', 'direct', 'expired', 'stranger', 'leave', 'breakOne', 'pending')}
+                                   'ownerLeft', 'direct', 'expired', 'stranger', 'leave', 'breakOne', 'pending', 'clearing')}
     c = {k: f'c-{k}-{NOW}' for k in ('blockedMe', 'live', 'stream', 'streamBreak', 'goLive', 'goLiveOver', 'goLiveNothing',
                                      'goLiveBreak', 'goLiveBreakOver', 'places', 'nothing', 'onBreak', 'breakOver', 'removedMe',
                                      'ownerLeft', 'leave', 'pending')}
@@ -112,6 +112,7 @@ def seed_sharing(me, live, point, stream):
         call('PUT', f'waybi/blocks/{s[k]}/{me}', {'at': NOW, 'name': 'Me'}, 'owner')
     # Only the deletion callable writes this; the rules hide the person while it stands.
     call('PUT', f'waybi/deletions/{s["pending"]}', {'requestedAt': NOW, 'deleteAt': NOW + 14 * 86400000}, 'owner')
+    call('PUT', f'waybi/deletions/{s["clearing"]}', {'requestedAt': NOW, 'deleteAt': NOW, 'startedAt': NOW}, 'owner')
     # A circle the sharing trigger removed once nobody was left in it: only its tombstone remains.
     c['removed'] = f'c-removed-{NOW}'
     call('PUT', f'waybi/circleTombstones/{c["removed"]}', True, 'owner')
@@ -289,6 +290,8 @@ def sharing_cases(me, me_tok, sharing):
         ('rules: a person writes their own date', 'PUT', f'waybi/rulesOk/{me}', {'version': 1, 'at': 1000}, me_tok, 'deny'),
         ('rules: a person agrees to no version', 'PUT', f'waybi/rulesOk/{me}', {'at': {'.sv': 'timestamp'}}, me_tok, 'deny'),
         ('rules: a yes with something more in it', 'PUT', f'waybi/rulesOk/{me}', {'version': 1, 'at': {'.sv': 'timestamp'}, 'note': 'hi'}, me_tok, 'deny'),
+        ('rules: someone who has asked to delete their account agrees', 'PUT', f'waybi/rulesOk/{s["pending"]}', {'version': 1, 'at': {'.sv': 'timestamp'}}, tok['pending'], 'allow'),
+        ('rules: a phone writes a yes back while the account is being cleared', 'PUT', f'waybi/rulesOk/{s["clearing"]}', {'version': 1, 'at': {'.sv': 'timestamp'}}, tok['clearing'], 'deny'),
         # Problem reports: the server keeps them; a person reads only their own list.
         ('reports: a person reads their own list', 'GET', f'waybi/myReports/{me}', None, me_tok, 'allow'),
         ('reports: someone else in the circle reads a person\'s list', 'GET', f'waybi/myReports/{me}', None, tok['live'], 'deny'),

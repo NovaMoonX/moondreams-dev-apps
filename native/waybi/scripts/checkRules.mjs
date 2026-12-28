@@ -4,9 +4,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 import { WAYBI_RULES, WAYBI_RULES_VERSION } from '../../../packages/shared/src/waybi/copy/rules.ts';
-import { agreedVersion, RULE_POINTS, rulesStep, shouldSendAgain } from '../src/rules/rulesModel.ts';
+import { agreedVersion, fromSaved, RULE_POINTS, rulesStep, shouldSendAgain, toSaved } from '../src/rules/rulesModel.ts';
 
-const known = (saved, server, isTimeUp = false) => ({ saved, server, isTimeUp });
+const known = (saved, server, isTimeUp = false, wasSent = false) => ({ saved, server, isTimeUp, wasSent });
 const source = (file) => readFileSync(new URL(`../src/${file}`, import.meta.url), 'utf8');
 
 const cases = [
@@ -32,9 +32,18 @@ const cases = [
     assert.equal(shouldSendAgain(known(1, 1), 1), false);
     assert.equal(shouldSendAgain(known(0, 0), 1), false);
   }],
+  ['a yes that went with a deleted account is never written back, and they are asked again if they return', () => {
+    assert.equal(shouldSendAgain(known(1, 0, false, true), 1), false);
+    assert.equal(rulesStep(known(1, 0, false, true), 1), 'needed');
+    assert.equal(rulesStep(known(1, undefined, true, true), 1), 'agreed', 'no signal still holds nobody up');
+  }],
+  ['the phone keeps its copy as it was given', () => {
+    assert.deepEqual(fromSaved(toSaved(1, true)), { saved: 1, wasSent: true });
+    assert.deepEqual(fromSaved(toSaved(2, false)), { saved: 2, wasSent: false });
+    for (const text of [null, '', '1', 'nonsense', '[]']) assert.equal(fromSaved(text).saved, 0, String(text));
+  }],
   ['only a whole version number counts as a yes', () => {
     assert.equal(agreedVersion({ version: 1, at: 5 }), 1);
-    assert.equal(agreedVersion('1'), 1);
     for (const nothing of [null, undefined, {}, '', 'yes', -1, 0, 1.5, { version: '' }, true, Number.NaN])
       assert.equal(agreedVersion(nothing), 0, String(nothing));
   }],
@@ -55,7 +64,7 @@ const cases = [
     assert.match(layout, /const isIn = ready && signedIn && agreed;/);
     assert.match(layout, /useAfterSignIn\(isIn &&/);
     assert.match(layout, /useReportNews\(isIn &&/);
-    assert.match(source('permissions/PermissionWatch.tsx'), /OWN_SCREENS = \['\/rules'/);
+    assert.match(source('permissions/PermissionWatch.tsx'), /user && hasAgreed \? <Watch/, 'location never starts before the yes');
     assert.match(source('auth/signIn.ts'), /await forgetRules\(signedIn\)/, 'the next person on this phone is asked themselves');
   }],
 ];

@@ -27,7 +27,6 @@ export const BLOCKED_WORDS: ReadonlySet<string> = new Set([
   '2end4qu32bx',
   '4cx0eejus2',
   '8kietdcp6d',
-  'aig6n3b61m',
   'bcq7rgsvq6',
   'd73tjl5mjq',
   'dkebjtdhd6',
@@ -41,6 +40,5 @@ export const BLOCKED_WORDS: ReadonlySet<string> = new Set([
   'x7nusvndwn',
   'y6yrei4xy3',
   'yu7ia21spl',
-  'z54obeiw0a',
   'za4qngz45v',
 ]);

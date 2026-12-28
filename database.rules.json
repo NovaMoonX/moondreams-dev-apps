@@ -156,7 +156,7 @@
       "rulesOk": {
         "$uid": {
           ".read": "auth != null && auth.uid === $uid",
-          ".write": "auth != null && auth.uid === $uid && newData.exists()",
+          ".write": "auth != null && auth.uid === $uid && newData.exists() && !root.child('waybi/deletions/' + $uid + '/startedAt').exists()",
           ".validate": "newData.hasChildren(['version', 'at'])",
           "version": {
             ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 1000 && newData.val() % 1 === 0"

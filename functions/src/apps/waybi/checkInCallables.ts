@@ -18,6 +18,7 @@ import {
   type Answer,
   type CheckInStore,
 } from './checkIn.js';
+import { nameForOthers } from './invites.js';
 import { pushToWaybi } from './waybiDevices.js';
 
 if (getApps().length === 0) {
@@ -148,7 +149,7 @@ async function tryPush(send: () => Promise<{ sent: number }>): Promise<number> {
 
 async function nameOf(uid: string): Promise<string> {
   try {
-    return (await getAuth().getUser(uid)).displayName ?? '';
+    return nameForOthers((await getAuth().getUser(uid)).displayName) ?? '';
   } catch (error) {
     logger.warn('waybi.checkIn.nameFailed', {
       code: (error as { code?: string })?.code ?? 'unknown',

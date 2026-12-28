@@ -42,6 +42,13 @@ appId: dev.moondreams.waybi
 - takeScreenshot: 02-after-agreeing
 - stopApp
 - openLink: exp+waybi://expo-development-client/?url=http%3A%2F%2F10.0.2.2%3A8081&disableOnboarding=1
+- runFlow:
+    when:
+      visible: Connect
+    commands:
+      - tapOn: http://
+      - inputText: 10.0.2.2:8081
+      - tapOn: Connect
 - extendedWaitUntil:
     visible: Start a circle or join one|Your circles|Map|Not now|A few rules first
     timeout: 120000
