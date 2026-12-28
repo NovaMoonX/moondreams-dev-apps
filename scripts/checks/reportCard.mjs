@@ -33,12 +33,12 @@ await new Promise((resolve) => server.listen(4179, '127.0.0.1', resolve));
 mkdirSync('card-pictures', { recursive: true });
 const browser = await chromium.launch();
 for (const [name, width, colorScheme] of [['phone', 412, 'light'], ['phone-dark', 412, 'dark'], ['wide', 800, 'light']]) {
-  const page = await browser.newPage({ viewport: { width, height: 900 }, deviceScaleFactor: 2, colorScheme });
+  const page = await browser.newPage({ viewport: { width, height: 900 }, deviceScaleFactor: 1.5, colorScheme });
   page.on('pageerror', (error) => console.error('page error', error.message));
   await page.goto('http://127.0.0.1:4179');
   if (colorScheme === 'dark') await page.evaluate(() => { document.documentElement.classList.add('dark'); document.documentElement.dataset.theme = 'dark'; });
   await page.waitForTimeout(800);
-  await page.screenshot({ path: `card-pictures/${name}.png`, fullPage: true });
+  await page.screenshot({ path: `card-pictures/${name}.jpg`, type: 'jpeg', quality: 75, fullPage: true });
   console.log(name, await page.evaluate(() => ({ width: document.documentElement.scrollWidth, text: document.body.innerText })));
 }
 await browser.close();

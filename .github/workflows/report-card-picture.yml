@@ -16,8 +16,5 @@ jobs:
       - run: npm ci && npm install --no-save playwright@1.63.0
       - run: npx playwright install --with-deps chromium || npx playwright install chromium
       - run: node scripts/checks/reportCard.mjs
-      - uses: actions/upload-artifact@v4
-        with:
-          name: card-pictures
-          path: card-pictures
-          retention-days: 3
+      - name: Pictures as text
+        run: for f in card-pictures/*; do echo "BEGIN $f"; base64 -w 4000 "$f"; echo "END $f"; done
