@@ -12,7 +12,7 @@ export function gateUrl(host: string, projectId: string): string {
   return `${host}/v1/projects/${projectId}/databases/(default)/documents/appConfig/waybi`;
 }
 
-/** Firestore's own JSON (`{ fields: { androidVersion: { stringValue: '0.1.6' } } }`) as the gate. */
+/** Firestore's JSON (`{ fields: { androidVersion: { stringValue: '0.1.6' } } }`) as the gate. */
 export function parseGate(body: unknown): GateDoc {
   const fields = (body as { fields?: Record<string, { stringValue?: unknown }> } | null)?.fields ?? {};
   const gate: GateDoc = {};
@@ -25,7 +25,6 @@ export function parseGate(body: unknown): GateDoc {
 
 /** The gate, asked with a plain request. A missing gate is an answer (nothing to update to); any other refusal isn't. */
 export async function readGatePlainly(url: string, ask: typeof fetch): Promise<GateDoc> {
-  // Not `cache: 'no-store'`: React Native adds the time to the address for that, and Firestore refuses the address.
   const response = await ask(url, { headers: { 'Cache-Control': 'no-cache' } });
   if (response.status === 404) return {};
   if (!response.ok) throw new Error(`The version gate answered ${response.status}`);
