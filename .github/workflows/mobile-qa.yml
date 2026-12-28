@@ -46,6 +46,8 @@ jobs:
       run-screens: ${{ steps.parts.outputs.run-screens }}
       run-screens-2: ${{ steps.parts.outputs.run-screens-2 }}
       run-screens-3: ${{ steps.parts.outputs.run-screens-3 }}
+      run-screens-4: ${{ steps.parts.outputs.run-screens-4 }}
+      spread-screens: ${{ steps.parts.outputs.spread-screens }}
       parts: ${{ steps.parts.outputs.parts }}
       run-live: ${{ steps.parts.outputs.run-live }}
       not-run: ${{ steps.parts.outputs.not-run }}
@@ -148,7 +150,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # core, screens, screens-2 and live; screens-3 too when every screen runs (scripts/ciParts.sh).
+        # core, screens, screens-2 and live; screens-3 too when every screen runs, and screens-3 and screens-4 when five
+        # or more screens changed (scripts/ciParts.sh).
         part: ${{ fromJSON(needs.changes.outputs.parts) }}
     # A part with nothing to run says so in its check's name, so a skip never reads as a pass.
     name: waybi-android-flows (${{ matrix.part }})${{ needs.changes.outputs[format('run-{0}', matrix.part)] == 'build' && ', build only, no flows' || (needs.changes.outputs[format('run-{0}', matrix.part)] != 'true' && ', skipped, not run' || '') }}
@@ -319,6 +322,7 @@ jobs:
         env:
           SCREENS_CHANGED: ${{ needs.changes.outputs.screens }}
           ALL_SCREENS: ${{ needs.changes.outputs.all-screens }}
+          SPREAD_SCREENS: ${{ needs.changes.outputs.spread-screens }}
           POWER_SAVE: ${{ needs.changes.outputs.tracking }}
           LIVE_CLOSED: ${{ (needs.changes.outputs.live == 'true' || contains(github.event.pull_request.labels.*.name, 'live-closed')) }}
           DARK_SCREENS: ${{ contains(github.event.pull_request.labels.*.name, 'dark-screens') }}
