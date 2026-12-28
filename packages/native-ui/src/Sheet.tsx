@@ -222,7 +222,11 @@ export function Sheet({ isOpen, onClose, title, description, children, footer, s
 
   return (
     <StillWhileLeaving isHeld={isLeaving}>
+      {/* A new sheet for the library after every close (key), so a closed copy it put back out of sight can never
+          swallow the next present(): on a map that keeps redrawing, the redraw as a sheet finished leaving still put it
+          back now and then, and the button that opens it did nothing (#1979's circle list, Dec 28). */}
       <BottomSheetModal
+        key={dismissals}
         ref={ref}
         onDismiss={onDismissed}
         onAnimate={onAnimate}
