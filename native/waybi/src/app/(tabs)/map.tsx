@@ -1140,7 +1140,7 @@ export default function MapHome() {
               ListEmptyComponent={
                 circles.failed && circles.list.length === 0 ? (
                   couldntLoad
-                ) : blocked.length > 0 ? null : (
+                ) : blocked.length > 0 ? undefined : (
                   <View className='gap-3 py-4'>
                     <Text className='font-sans text-muted-foreground text-base'>
                       {loading
