@@ -33,6 +33,9 @@ changed=0
 [ -n "${SCREENS:-}" ] && changed=$(printf '%s\n' $SCREENS | sed -E 's#.*/##; s#(\.after-theme)?\.yaml$##' | sort -u | grep -c .)
 spread=false
 [ "$EVENT" = pull_request ] && [ "$changed" -ge 5 ] && spread=true
+# With every screen on (all-screens) and any changed flow, each runner already has a third of the light pass, so two
+# phones of changed flows on top come too close to 70 minutes (Dec 28, #1979: four changed flows): spread then too.
+[ "$EVENT" = pull_request ] && [ "$all_screens" = true ] && [ "$changed" -ge 1 ] && spread=true
 echo "spread-screens=$spread" >> "$out"
 if [ "$spread" = true ]; then
   echo 'parts=["core","screens","screens-2","screens-3","screens-4","live"]' >> "$out"
