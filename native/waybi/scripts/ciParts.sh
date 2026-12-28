@@ -38,6 +38,11 @@ if [ "$EVENT" = push ]; then
   skip screens "pushes to main run no flows."
   skip screens-2 "pushes to main run no flows."
   skip live "pushes to main run no flows; Live with Waybi closed runs on main by hand."
+elif [ -f "$(dirname "$0")/../.pin-taps-only" ]; then
+  # Throwaway (one-off draft, never merged): only the screens parts, for pin-piles and single-pin-tap.
+  skip core "one-off run of pin-piles and single-pin-tap only."
+  echo "run-screens=true" >> "$out"; echo "run-screens-2=true" >> "$out"
+  skip live "one-off run of pin-piles and single-pin-tap only."
 else
   echo "run-core=true" >> "$out"
   if [ "$EVENT" = pull_request ] && { [ "$all_screens" = true ] || [ -n "${SCREENS:-}" ]; }; then
