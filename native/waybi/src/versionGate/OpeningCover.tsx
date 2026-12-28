@@ -20,17 +20,22 @@ export function OpeningCover({ children }: { children: ReactNode }) {
       >
         {children}
       </View>
-      {covered ? (
-        <View testID='opening-cover' className='bg-background absolute inset-0 items-center justify-center'>
-          <Image
-            source={require('../../assets/splash-icon.png')}
-            className='size-40'
-            resizeMode='contain'
-            fadeDuration={0}
-            accessibilityLabel='Opening Waybi'
-          />
-        </View>
-      ) : null}
+      {covered ? <PipOverApp /> : null}
+    </View>
+  );
+}
+
+/** Pip on the app's background, over everything. On its own so dev/opening can hold it still for a picture. */
+export function PipOverApp() {
+  return (
+    <View testID='opening-cover' className='bg-background absolute inset-0 items-center justify-center'>
+      <Image
+        source={require('../../assets/splash-icon.png')}
+        className='size-40'
+        resizeMode='contain'
+        fadeDuration={0}
+        accessibilityLabel='Opening Waybi'
+      />
     </View>
   );
 }

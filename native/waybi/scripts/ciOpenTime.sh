@@ -5,6 +5,8 @@
 #   good   a good phone signal: 60 ms there and back, four of those to connect (scripts/ciSlowNet.py)
 #   slow   a weak one: 300 ms there and back
 #   none   no signal: the test servers are cut off (scripts/ciNetCut.sh)
+# Then twice a version that just became too old, on a good signal, with nothing about it saved on the phone: it must
+# reach "Time for an update" and never open the app first (owner, Dec 28: the map flashed before that screen).
 # A usual start with a good signal may add at most OPEN_ADD_MAX_MS. The other two are only reported. A development
 # build loads slower than the one people get, so the app is ready later here and the wait shows smaller than it is:
 # "open" is the time to compare with a real phone's own loading time.
@@ -28,6 +30,38 @@ open_once() {
     line="$(adb logcat -d -T "$since" 2>/dev/null | grep -oE '\[opening\] ready [0-9]+ ms, open [0-9]+ ms, added [0-9]+ ms, [a-z ]+' | tail -1)"
     [ -n "$line" ] && { sed -E 's/\[opening\] ready ([0-9]+) ms, open ([0-9]+) ms, added ([0-9]+) ms, (.*)/\1 \2 \3 \4/' <<< "$line"; return; }
   done
+}
+
+# The oldest version allowed, as the release writes it: "999.0.0" makes this build too old, "off" lets it open.
+GATE_URL='http://127.0.0.1:8080/v1/projects/moondreams-dev-apps/databases/(default)/documents/appConfig/waybi'
+gate_at() {
+  if [ "$1" = off ]; then curl -s -o /dev/null --max-time 10 -X DELETE -H 'Authorization: Bearer owner' "$GATE_URL"; return; fi
+  curl -sf -o /dev/null --max-time 10 --retry 2 -X PATCH -H 'Authorization: Bearer owner' -H 'Content-Type: application/json' \
+    -d "{\"fields\":{\"androidVersion\":{\"stringValue\":\"$1\"}}}" "$GATE_URL"
+}
+
+# A start on a version that just became too old. "[opening]" in the log means the app itself showed.
+old_version() {
+  local n since i seen rc=0
+  for n in 1 2; do
+    gate_at off
+    # Opens once, so the phone's saved copy is the old answer.
+    [ -n "$(open_once)" ] || { echo "::error::Waybi didn't open before the too-old check, start $n."; rc=1; continue; }
+    adb shell am force-stop dev.moondreams.waybi; sleep 2
+    gate_at 999.0.0 || { echo "::error::Couldn't set the oldest version allowed."; rc=1; break; }
+    since="$(phone_clock)"
+    adb shell "am start -a android.intent.action.VIEW -d 'exp+waybi://expo-development-client/?url=http%3A%2F%2F10.0.2.2%3A8081'" >/dev/null 2>&1
+    seen=no
+    for i in $(seq 1 20); do
+      sleep 3
+      adb shell uiautomator dump /sdcard/old.xml >/dev/null 2>&1 && adb exec-out cat /sdcard/old.xml 2>/dev/null | grep -q "Time for an update" && { seen=yes; break; }
+    done
+    if [ "$seen" = no ]; then echo "::error::A version that is too old never reached Time for an update, start $n."; rc=1
+    elif adb logcat -d -T "$since" 2>/dev/null | grep -q '\[opening\] ready'; then echo "::error::A version that is too old showed the app before Time for an update, start $n."; rc=1
+    else echo "Too old, start $n: straight to Time for an update."; fi
+  done
+  gate_at off
+  return "$rc"
 }
 
 open_time() {
@@ -66,6 +100,14 @@ open_time() {
       echo "::error::Opening Waybi with a good signal waits $added ms more than it needs to (limit $OPEN_ADD_MAX_MS)."; rc=1
     fi
   done
+  if [ $(( DEADLINE - $(date +%s) )) -lt 240 ]; then echo "::warning::No time left for the check on a version that is too old."
+  else
+    python3 scripts/ciSlowNet.py "$SLOW_PORT" 8080 60 4 & slow_pid=$!
+    sleep 1
+    # shellcheck disable=SC2086
+    if net_root iptables -t nat -I $SLOW_RULE; then old_version || rc=1; else echo "::error::Couldn't slow the phone's signal (iptables)."; rc=1; fi
+    slow_off
+  fi
   adb shell am force-stop dev.moondreams.waybi
   echo "$table"
   [ -z "${GITHUB_STEP_SUMMARY:-}" ] || printf '%s\n' "$table" >> "$GITHUB_STEP_SUMMARY"
