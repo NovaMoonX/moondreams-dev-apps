@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 import { useCSSVariable } from 'uniwind';
 
+import { ArrivalsRow } from '@/arrivals/ArrivalsRow';
 import { useAuth } from '@/auth/AuthProvider';
 import { peopleLine } from '@/data/circles';
 import { stopShare } from '@/data/shares';
@@ -13,6 +14,10 @@ import { DebugBlock } from '@/debug/DebugBlock';
 import { useShowError } from '@/debug/DebugDetails';
 import { USE_FIREBASE_EMULATORS } from '@/lib/firebase/emulators';
 import { watchSiteVersion } from '@/lib/firebase/siteVersion';
+import { PermissionNudges } from '@/permissions/PermissionNudges';
+import { RequiredBanner } from '@/permissions/RequiredBanner';
+import { ProblemsGroup } from '@/reports/ProblemsGroup';
+import { TabTop } from '@/reports/TabTop';
 import { Card, CircleSeesLabel, clockAt, Heading, joinNames, Pill, SeesLabel } from '@/sharing/parts';
 import { ShareSheet } from '@/sharing/ShareSheet';
 import { type ReadFailure, useSharing } from '@/sharing/useSharing';
@@ -101,12 +106,11 @@ export default function Sharing() {
   return (
     <Screen inTabs className='gap-3.5 pt-6 pb-6'>
       <View testID='sharing-screen'>
-        <Text accessibilityRole='header' className='font-title text-foreground text-[30px] leading-[36px]'>
-          Sharing
-        </Text>
-        <Text className='text-muted-foreground font-sans text-[15px]'>
-          The map shows who you see. This is who sees you.
-        </Text>
+        <TabTop title='Sharing' line='The map shows who you see. This is who sees you.' />
+      </View>
+      <View className='gap-2'>
+        <RequiredBanner />
+        <PermissionNudges />
       </View>
 
       <Shortcuts />
@@ -229,6 +233,8 @@ export default function Sharing() {
         </>
       )}
 
+      <ArrivalsRow uid={uid ?? ''} />
+      <ProblemsGroup />
       <BuildLines />
 
       {uid ? (
@@ -259,6 +265,9 @@ function Shortcuts() {
       </Button>
       <Button testID='sharing-account' size='sm' variant='outline' onPress={() => router.push('/account')}>
         Your account
+      </Button>
+      <Button testID='open-alerts-about-you' size='sm' variant='outline' onPress={() => router.push('/alerts')}>
+        Alerts about you
       </Button>
       {__DEV__ ? (
         <>
