@@ -5,8 +5,6 @@ import {
   Layer,
   type LayerSpecification,
   Map,
-  type MapRef,
-  type PixelPointBounds,
   type StyleSpecification,
 } from '@maplibre/maplibre-react-native';
 import { Button, READABLE_WIDTH, Screen, Sheet, useToast } from '@moondreams/native-ui';
@@ -65,7 +63,7 @@ import {
 import { useDevLook } from '@/map/devLook';
 import { storeLabelLayer } from '@/map/storeLabels';
 import { useLiveRecords } from '@/map/useLiveRecords';
-import { MAP_TILES_URL, useCirclePlaces, useFirstMapHint, useWhereNames, type WhereAsk } from '@/map/useWhereNames';
+import { MAP_TILES_URL, mapDataAt, useCirclePlaces, useFirstMapHint, useWhereNames, type WhereAsk } from '@/map/useWhereNames';
 import { isMoving, type LatLon, metersBetween, type WhereAccess, whereLine } from '@/map/whereLine';
 import { PersonPage } from '@/person/PersonPage';
 import { useReceivedLog } from '@/tracking/useReceivedLog';
@@ -798,10 +796,14 @@ export default function MapHome() {
     else if (frame) camera.current?.flyTo({ center: frame.center, zoom: frame.zoom, padding: frame.padding, duration: 0 });
   }, [mapSize, mapStarted, frameFor, paddingAt, sheetIndex]);
 
+  // The last look a screens flow asked for, and a count that tells an old check of the map's data from the newest.
+  const lastLook = useRef<{ lat: number; lon: number; zoom: number } | null>(null);
+  const tilesCheck = useRef(0);
   // Development builds only: a screens flow moves the camera to a set zoom (waybi://dev/look, src/app/dev/look.tsx),
   // so the far, state, city and street views get their pictures too.
   useDevLook((look) => {
     touched.current = frameFor;
+    lastLook.current = look;
     // With the sheet's padding, as every other move here, so the spot lands in the part of the map on show.
     camera.current?.jumpTo({ center: [look.lon, look.lat], zoom: look.zoom, padding: paddingAt(sheetIndex) });
   });
@@ -887,43 +889,34 @@ export default function MapHome() {
   // after the tiles come in, not while they load (a streets picture once showed a blank map, Dec 28).
   const [tilesDrawn, setTilesDrawn] = useState(false);
   const tilesDrawnRef = useRef(false);
-  const mapRef = useRef<MapRef | null>(null);
-  const tilesCheck = useRef(0);
   const markTiles = useCallback((drawn: boolean) => {
     if (!__DEV__ || tilesDrawnRef.current === drawn) return;
     tilesDrawnRef.current = drawn;
     setTilesDrawn(drawn);
   }, []);
   // A frame can finish with no map data in it: a picture once showed a blank map with "tiles drawn" (unfolded Fold,
-  // Dec 28). So "tiles drawn" waits until the open part of the map (above the people list) shows something from the
-  // map's data and at least one name; it looks again every second for 20 seconds, then a flow's wait fails the step.
+  // Dec 28). The map engine can't be asked what it drew (scripts/checkMapNeverAsked.mjs), so after a finished frame
+  // "tiles drawn" also waits for the map service to hand over the data under the look's spot. If it doesn't, the
+  // camera jumps to the same look again every 2 seconds, so the map asks again; a flow's 20-second wait fails the step
+  // if the data never comes.
   const checkTiles = useCallback(() => {
     if (!__DEV__ || tilesDrawnRef.current) return;
+    const at = lastLook.current;
+    if (!at) return markTiles(true);
     const check = ++tilesCheck.current;
-    const pad = paddingAt(sheetIndex);
-    const box: PixelPointBounds = [
-      [0, pad.top],
-      [mapSize.width, Math.max(pad.top + 1, mapSize.height - pad.bottom)],
-    ];
-    const fromTiles = layers.filter((layer) => 'source' in layer && layer.source === 'openmaptiles').map((layer) => layer.id);
-    const names = layers.filter((layer) => layer.type === 'symbol').map((layer) => layer.id);
     const look = async (tries: number) => {
-      const map = mapRef.current;
-      if (!map || check !== tilesCheck.current) return;
-      try {
-        const [data, named] = await Promise.all([
-          map.queryRenderedFeatures(box, { layers: fromTiles }),
-          map.queryRenderedFeatures(box, { layers: names }),
-        ]);
+      const ok = await mapDataAt({ lat: at.lat, lon: at.lon }, at.zoom);
+      if (check !== tilesCheck.current) return;
+      if (ok) return markTiles(true);
+      if (tries <= 1) return;
+      setTimeout(() => {
         if (check !== tilesCheck.current) return;
-        if (data.length > 0 && named.length > 0) return markTiles(true);
-      } catch {
-        // A query can fail while the style reloads; look again.
-      }
-      if (tries > 1) setTimeout(() => void look(tries - 1), 1000);
+        camera.current?.jumpTo({ center: [at.lon, at.lat], zoom: at.zoom, padding: paddingAt(sheetIndex) });
+        void look(tries - 1);
+      }, 2000);
     };
-    void look(20);
-  }, [layers, mapSize, markTiles, paddingAt, sheetIndex]);
+    void look(8);
+  }, [markTiles, paddingAt, sheetIndex]);
 
   const countLine = `${others.length} ${others.length === 1 ? 'person' : 'people'}`;
   const hasCircle = circle !== null;
@@ -955,7 +948,6 @@ export default function MapHome() {
         {/* Until the map may start, its land colour stands in, so the screen looks the same a beat earlier. */}
         {mapStarted ? (
           <Map
-            ref={mapRef}
             style={StyleSheet.absoluteFill}
             mapStyle={style}
             logo={false}
