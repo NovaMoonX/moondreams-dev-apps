@@ -55,6 +55,12 @@ Each bill holds what confirmed days have set aside for it. For a payment due to 
 - The covered amount is counted in "Held for bills" and nowhere else, so Free to Spend falls by it. Nothing is stored. The cover moves as your bills, pays and money move.
 - A payment already past due isn't covered. It is a to-do on Home ("To pay now"). What Free to Spend can't cover is left short, and that is a Thing to fix.
 
+**Money you move into a bill yourself** counts for the payment you are on:
+
+- It counts for the next payment until that payment's due date, even after the day you set to pay it, or until the day you mark it paid if that is later.
+- A late payment you haven't marked paid still takes money you move for 15 days after its due date. After that, the money counts for the payment that follows.
+- Whatever a payment doesn't need carries on to the next one. If you paid more than planned, less carries on.
+
 Marking a bill paid before it is fully set aside takes the missing part from Free to Spend. The bill's sheet says how much first. The quick tick on a checklist or on Home skips the question and says it in its toast.
 
 ## Envelopes and overspending

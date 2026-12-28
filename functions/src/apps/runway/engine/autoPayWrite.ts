@@ -23,7 +23,7 @@ import {
   PAID_HISTORY_ENGINE_WORDS,
 } from './engineConstants.js';
 import { isTrackingLevel } from './level.js';
-import { getPaidMoveId, type PaidPayment } from './progress.js';
+import { countMarks, getPaidMoveId, type PaidPayment } from './progress.js';
 import { resolveVersion } from './resolve.js';
 
 /** How many marks of one payment a mark's index is looked for among. */
@@ -59,6 +59,30 @@ export const getMarkCardId = (
   dueOn: number,
 ): string | null =>
   isTrackingLevel(level) ? getBillCardId(versions, billId, dueOn) : null;
+
+/** A payment marked paid by hand, as it is written. */
+export const toHandMark = (input: {
+  level: Level;
+  versions: readonly OpenVersion[];
+  moves: Parameters<typeof countMarks>[0];
+  billId: string;
+  payment: BillPayment;
+  amountCents: Cents;
+  today: DateOnly;
+}) => ({
+  billId: input.billId,
+  dueOn: input.payment.dueOn,
+  amountCents: input.amountCents,
+  fundedCents: getHeldFor(input.payment, input.amountCents),
+  paidOn: input.today,
+  cardId: getMarkCardId(
+    input.level,
+    input.versions,
+    input.billId,
+    input.payment.dueOn,
+  ),
+  marks: countMarks(input.moves, input.billId, input.payment.dueOn),
+});
 
 export const toWrittenMark = (
   billId: string,
@@ -142,6 +166,28 @@ export const toMatchedMark = (
     auto: { isEstimate: false, purchaseId: purchase.id },
   }),
 });
+
+/** The mark matching a charge writes: a payment already marked keeps its mark's date, card and set-aside money. */
+export const toMatchNext = (input: {
+  purchase: Pick<OpenPurchase, 'id' | 'amountCents'>;
+  billId: string;
+  dueOn: DateOnly;
+  replace: WrittenPaidMark | null;
+  fundedCents: Cents;
+  cardId: string | null;
+}): Omit<WrittenPaidMark, 'moveId'> =>
+  input.replace
+    ? toReplacement(input.replace, input.purchase.amountCents, {
+        isEstimate: false,
+        purchaseId: input.purchase.id,
+      })
+    : toMatchedMark(
+        input.purchase,
+        input.billId,
+        input.dueOn,
+        input.fundedCents,
+        input.cardId,
+      );
 
 /** Names a bill learns from a charge, newest first, kept to the most a bill remembers. */
 export const mergeKeys = (added: readonly string[], kept: readonly string[]) =>

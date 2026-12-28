@@ -301,12 +301,7 @@ export async function markBillsPaid(
 ): Promise<WrittenPaidMark[]> {
   const payloads = await Promise.all(
     inputs.map(async (input) => {
-      const payload: BillPaidSealed = {
-        amountCents: input.amountCents,
-        paidOn: input.paidOn,
-        fromFreeCents: Math.max(0, input.amountCents - input.fundedCents),
-        cardId: input.cardId,
-      };
+      const payload: BillPaidSealed = toMarkPayload({ ...input, auto: null });
       const sealed = await sealJson(payload, encryption);
       return { input, payload, sealed };
     }),

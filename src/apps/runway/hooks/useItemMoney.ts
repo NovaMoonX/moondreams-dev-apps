@@ -40,12 +40,13 @@ export function useItemMoney(itemId: string): {
         payLineByDay: new Map(days.map((day) => [day.id, day.payLineId])),
       }),
       heldNow,
+      kind === 'bill',
     );
     const isCut =
       recentFrom !== null &&
       inputs.startDate !== null &&
       recentFrom > inputs.startDate;
     return withBroughtForward(held, heldNow, itemId, isCut ? recentFrom : null);
-  }, [isRunning, itemId, inputs, days, heldNow, recentFrom]);
+  }, [isRunning, kind, itemId, inputs, days, heldNow, recentFrom]);
   return isRunning ? { rows, isReady } : null;
 }

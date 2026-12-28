@@ -1,6 +1,11 @@
 import { DAY_MS } from '@apps/runway/engine/dates';
 import { START_DAY_KEY } from '@apps/runway/engine/engineConstants';
+import { getHeldFor } from '@apps/runway/engine/autoPayWrite';
 import type { BillPayment } from '@apps/runway/engine/demands';
+import { getCoveredCents, type BillCover } from '@apps/runway/engine/billCover';
+import { ITEM_SHEET_R2_WORDS } from '@apps/runway/constants';
+import { formatDateOrdinalUTC } from '@/utils/formatUtils';
+import { formatList } from '@/utils/formatUtils';
 import type { Cents, DateOnly } from '@apps/runway/types';
 
 export type BillFillKind = 'start' | 'moved' | 'pay' | 'cover';
@@ -196,3 +201,180 @@ export function getBillFill(
   };
   return result;
 }
+
+interface PaidSide {
+  payments: Readonly<Record<string, readonly BillPayment[]>>;
+  freeCents: Cents;
+  cover: Pick<BillCover, 'payments'> | null;
+}
+
+/** What marking payments paid does, read from the figures without and with the marks. */
+export const getPaidEffect = (input: {
+  marks: readonly {
+    billId: string;
+    payment: BillPayment;
+    amountCents: Cents;
+  }[];
+  before: PaidSide;
+  after: PaidSide;
+}) => {
+  const { marks, before, after } = input;
+  // Spare above a payment's own amount is not money it loses.
+  const toCovered = (entry: BillPayment) =>
+    Math.min(entry.fundedCents, entry.totalCents);
+  const others = [...new Set(marks.map((mark) => mark.billId))].flatMap(
+    (billId) => {
+      const marked = marks
+        .filter((mark) => mark.billId === billId)
+        .map((mark) => mark.payment.dueOn);
+      return (before.payments[billId] ?? []).flatMap((entry) => {
+        if (entry.paid !== null || marked.includes(entry.dueOn)) return [];
+        const next = after.payments[billId]?.find(
+          (later) => later.dueOn === entry.dueOn,
+        );
+        if (!next) return [];
+        const isPassedOver = marked.some((dueOn) => dueOn > entry.dueOn);
+        return [
+          {
+            billId,
+            dueOn: entry.dueOn,
+            lostCents: toCovered(entry) - toCovered(next),
+            isUnheld:
+              isPassedOver &&
+              toCovered(next) +
+                getCoveredCents(after.cover, billId, entry.dueOn) ===
+                0,
+          },
+        ];
+      });
+    },
+  );
+  return {
+    fromFreeCents: marks.reduce(
+      (sum, { billId, payment, amountCents }) =>
+        sum +
+        Math.max(
+          0,
+          amountCents -
+            getHeldFor(payment, amountCents) -
+            getCoveredCents(before.cover, billId, payment.dueOn),
+        ),
+      0,
+    ),
+    freeChangeCents: after.freeCents - before.freeCents,
+    uses: others.flatMap(({ billId, dueOn, lostCents }) =>
+      lostCents > 0 ? [{ billId, cents: lostCents, dueOn }] : [],
+    ),
+    unheld: others.flatMap(({ billId, dueOn, isUnheld }) =>
+      isUnheld ? [{ billId, dueOn }] : [],
+    ),
+  };
+};
+
+export type PaidEffect = ReturnType<typeof getPaidEffect>;
+
+type PaidUse = PaidEffect['uses'][number];
+
+const getDueText = (
+  { billId, dueOn }: Pick<PaidUse, 'billId' | 'dueOn'>,
+  nameOf: ((billId: string) => string) | null,
+) =>
+  nameOf
+    ? `${nameOf(billId)}’s ${formatDateOrdinalUTC(dueOn)}`
+    : formatDateOrdinalUTC(dueOn);
+
+/** The payments and Free to Spend a mark takes from, the two largest named when there are more and the rest added up. */
+const getPaidSources = (
+  { fromFreeCents, freeChangeCents, uses }: PaidEffect,
+  money: (cents: Cents) => string,
+) => {
+  // A mark that frees more than it takes from Free to Spend has no money of its own to name there.
+  const freeCents = freeChangeCents < 0 ? fromFreeCents : 0;
+  const sources = [
+    ...uses.map((use) => ({ cents: use.cents, use })),
+    ...(freeCents > 0 ? [{ cents: freeCents, use: null }] : []),
+  ];
+  const largest = [...sources].sort((a, b) => b.cents - a.cents).slice(0, 2);
+  const named =
+    sources.length > 2
+      ? sources.filter((source) => largest.includes(source))
+      : sources;
+  const rest = sources.filter((source) => !named.includes(source));
+  const restCents = rest.reduce((sum, source) => sum + source.cents, 0);
+  const getRestText = rest.every((source) => source.use)
+    ? ITEM_SHEET_R2_WORDS.otherPayments
+    : ITEM_SHEET_R2_WORDS.otherPlaces;
+  return {
+    named,
+    restText: rest.length === 0 ? [] : [getRestText(money(restCents))],
+    freeCents,
+  };
+};
+
+/** Each source of a mark as its own few words, such as "$400 from Jan 20th"; empty when it takes nothing from anywhere else. */
+export const describePaidSources = (
+  effect: PaidEffect,
+  money: (cents: Cents) => string,
+  nameOf: ((billId: string) => string) | null = null,
+): string[] => {
+  const { named, restText } = getPaidSources(effect, money);
+  const words = ITEM_SHEET_R2_WORDS;
+  return [
+    ...named.map(({ cents, use }) =>
+      use === null
+        ? words.paidFromFreeText(money(cents))
+        : words.fromDate(money(cents), getDueText(use, nameOf)),
+    ),
+    ...restText,
+  ];
+};
+
+/** A mark's effect in at most two sentences without their stops: where the money comes from, then what else changes. */
+export const describePaidEffect = (
+  effect: PaidEffect,
+  money: (cents: Cents) => string,
+  { isDone }: { isDone: boolean },
+  nameOf: ((billId: string) => string) | null = null,
+): string[] => {
+  const { fromFreeCents, freeChangeCents, unheld } = effect;
+  const words = ITEM_SHEET_R2_WORDS;
+  const { named, restText, freeCents } = getPaidSources(effect, money);
+  const getSourceText = () => {
+    if (isDone)
+      return describePaidSources(effect, money, nameOf).join(', ') || null;
+    if (named.length === 0) return null;
+    if (named.length === 1 && named[0].use === null)
+      return words.comesFromFree(money(named[0].cents));
+    const texts = named.map(({ cents, use }) => {
+      if (use === null) return words.paidFromFreeText(money(cents));
+      const date = getDueText(use, nameOf);
+      // A date that carries its year reads badly with an ’s on it.
+      return date.includes(',')
+        ? words.fromDate(money(cents), date)
+        : words.datesShare(date, money(cents));
+    });
+    return words.takes(formatList([...texts, ...restText]));
+  };
+  const getNetText = () => {
+    if (freeChangeCents === -fromFreeCents) return null;
+    if (freeChangeCents === 0) return null;
+    if (freeChangeCents > 0) return words.freeUpText(money(freeChangeCents));
+    const getText =
+      freeCents > 0 ? words.freeDownInAllText : words.freeDownText;
+    return getText(money(-freeChangeCents));
+  };
+  const others = [
+    unheld.length > 0
+      ? words.unheldText(
+          formatList(unheld.map((entry) => getDueText(entry, nameOf))),
+          unheld.length === 1,
+        )
+      : null,
+    getNetText(),
+  ]
+    .filter((text): text is string => text !== null)
+    .join(', and ');
+  return [getSourceText(), others || null].filter(
+    (line): line is string => line !== null,
+  );
+};

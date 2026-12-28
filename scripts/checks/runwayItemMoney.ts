@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 
-import { emptyClosing } from '../../src/apps/runway/engine/closings.ts';
+import {
+  closing,
+  emptyClosing,
+} from '../../src/apps/runway/engine/closings.ts';
 import { deriveBalances } from '../../src/apps/runway/engine/balances.ts';
 import {
   collectItemMoney,
@@ -340,5 +343,271 @@ assert.deepEqual(
   collectItemMoney('groceries', { ...input, startDate: null }),
   [],
 );
+
+// Within a day only a bill is ever reordered, and only so money out that later money in covers waits for it.
+{
+  const shown = (cents: number[], opening: number, isBill: boolean) => {
+    const entries = cents.map((value, index) => ({
+      kind: 'earlier' as const,
+      id: `${index}`,
+      on: d(3),
+      cents: value,
+      before: d(4),
+    }));
+    const now = cents.reduce((sum, value) => sum + value, opening);
+    return withHeldAfter([...entries].reverse(), now, isBill)
+      .reverse()
+      .map((row) => [row.cents, row.heldAfterCents]);
+  };
+  assert.deepEqual(shown([-80, 100], 50, false), [
+    [-80, -30],
+    [100, 70],
+  ]);
+  assert.deepEqual(shown([-80, -30, -10], 50, false), [
+    [-80, -30],
+    [-30, -60],
+    [-10, -70],
+  ]);
+  assert.deepEqual(shown([-80, -30, -10], 50, true), [
+    [-80, -30],
+    [-30, -60],
+    [-10, -70],
+  ]);
+  assert.deepEqual(shown([-80, -10, 100], 50, true), [
+    [100, 150],
+    [-80, 70],
+    [-10, 60],
+  ]);
+  assert.deepEqual(shown([-80, 20], 50, true), [
+    [-80, -30],
+    [20, -10],
+  ]);
+}
+
+// Random days of moves, spends, pays and paid marks: every row holds what a walk in real order held, with and without a closed month behind it.
+{
+  const random = (seed: number) => {
+    let state = seed;
+    return (below: number) => {
+      state = (state * 48_271) % 2_147_483_647;
+      return state % below;
+    };
+  };
+  const ids = ['rent', 'food', 'trip', 'car'] as const;
+  const kinds = {
+    rent: 'bill' as const,
+    food: 'envelope' as const,
+    trip: 'horizon' as const,
+    car: 'goal' as const,
+  };
+  type Item = (typeof ids)[number];
+  interface Step {
+    rowId: string;
+    item: Item;
+    cents: number;
+    on: number;
+    made: number;
+    isPay: boolean;
+    move?: OpenMove;
+    record?: OpenRecord;
+    purchase?: OpenPurchase;
+  }
+  Array.from({ length: 300 }, (_, run) => {
+    const pick = random(run * 7_919 + 13);
+    const opening = 1_000;
+    const held: Record<Item, number> = {
+      rent: opening,
+      food: opening,
+      trip: opening,
+      car: opening,
+    };
+    const toStep = (on: number, at: number): Step => {
+      const id = `s${at}`;
+      const item = ids[pick(4)];
+      const cents = 100 * (1 + pick(20));
+      const made = d(on) + pick(1_000) * 100 + at;
+      const base = { item, on, made, isPay: false };
+      const what = pick(4);
+      if (what === 0) {
+        return {
+          ...base,
+          rowId: `pay_${id}`,
+          cents,
+          isPay: true,
+          record: record(id, id, [{ itemId: item, cents }], {
+            createdAt: made,
+          }),
+        };
+      }
+      const isOut = what > 1;
+      if (what === 3 && item === 'food') {
+        return {
+          ...base,
+          rowId: id,
+          cents: -cents,
+          purchase: {
+            ...purchase(id, d(on), [{ envelopeId: item, cents }]),
+            createdAt: made,
+          },
+        };
+      }
+      if (what === 3 && item === 'rent') {
+        return {
+          ...base,
+          rowId: `${id}_rent`,
+          cents: -cents,
+          move: move({
+            id,
+            kind: 'billPaid',
+            refId: item,
+            date: d(200 + at),
+            createdAt: made,
+            payload: {
+              amountCents: cents,
+              paidOn: d(on),
+              fromFreeCents: 0,
+              cardId: null,
+            },
+          }),
+        };
+      }
+      if (what === 3 && item === 'car') {
+        return {
+          ...base,
+          rowId: `${id}_car`,
+          cents: -cents,
+          move: move({
+            id,
+            kind: 'costPaid',
+            refId: 'other',
+            date: d(200 + at),
+            createdAt: made,
+            payload: {
+              costId: id,
+              dueOn: d(200 + at),
+              amountCents: cents,
+              paidOn: d(on),
+              fromFreeCents: 0,
+              fromGoalCents: cents,
+              goalId: item,
+              mark: 'item',
+              purchaseId: null,
+            },
+          }),
+        };
+      }
+      return {
+        ...base,
+        rowId: id,
+        cents: isOut ? -cents : cents,
+        move: {
+          ...transfer(
+            id,
+            d(on),
+            isOut ? item : null,
+            isOut ? null : item,
+            cents,
+          ),
+          createdAt: made,
+        },
+      };
+    };
+    const inRealOrder = [10, 11, 35, 36]
+      .flatMap((on, day) =>
+        Array.from({ length: 1 + pick(6) }, (_, at) =>
+          toStep(on, day * 10 + at),
+        ),
+      )
+      .sort(
+        (a, b) =>
+          a.on - b.on || Number(b.isPay) - Number(a.isPay) || a.made - b.made,
+      );
+    // A bill is never paid or moved out of past what it holds, as the app's screens allow.
+    const walked = inRealOrder.reduce<(Step & { after: number })[]>(
+      (acc, step) => {
+        if (step.item === 'rent' && held.rent + step.cents < 0) return acc;
+        held[step.item] += step.cents;
+        return [...acc, { ...step, after: held[step.item] }];
+      },
+      [],
+    );
+    const isClosed = run % 2 === 1;
+    const closed = walked.filter(
+      (step) =>
+        isClosed &&
+        step.on < 31 &&
+        !(step.move?.kind === 'billPaid' && step.item === 'rent'),
+    );
+    // Closed paid marks of a bill stay listed beside the closing, so those days hold none.
+    if (
+      isClosed &&
+      walked.some((step) => step.on < 31 && step.move?.kind === 'billPaid')
+    )
+      return run;
+    const live = walked.filter((step) => !closed.includes(step));
+    const starts = ids.map((id) => startMove(id, opening));
+    const ledger = (steps: readonly Step[]) => ({
+      moves: steps.flatMap((step) => (step.move ? [step.move] : [])),
+      records: steps.flatMap((step) => (step.record ? [step.record] : [])),
+      purchases: steps.flatMap((step) =>
+        step.purchase ? [step.purchase] : [],
+      ),
+      days: steps.flatMap((step) =>
+        step.record
+          ? [
+              {
+                id: step.record.dayId,
+                expectedOn: d(step.on),
+                arrivedOn: d(step.on),
+              },
+            ]
+          : [],
+      ),
+    });
+    const before = ledger(closed);
+    const after = ledger(live);
+    const arrivedOn = new Map(after.days.map((day) => [day.id, day.arrivedOn]));
+    const randomInput = {
+      startDate: d(0),
+      moves: [...starts, ...after.moves].reverse(),
+      records: after.records,
+      arrivedOn,
+      expectedOn: arrivedOn,
+      purchases: after.purchases,
+      kinds,
+      closing:
+        closed.length === 0
+          ? null
+          : closing('2026-10', null, {
+              startDate: d(0),
+              ...before,
+              billIds: new Set(['rent']),
+            }),
+    };
+    const balances = deriveBalances(randomInput).assignedByItem;
+    ids.forEach((id) => {
+      const whole = collectItemMoney(id, randomInput);
+      const rows = withBroughtForward(
+        withHeldAfter(whole, balances[id] ?? 0, id === 'rent'),
+        balances[id] ?? 0,
+        id,
+        closed.length === 0 ? null : d(31),
+      );
+      assert.equal(balances[id], held[id], `balance ${run} ${id}`);
+      assert.equal(rows[0].heldAfterCents, held[id], `newest ${run} ${id}`);
+      assert.deepEqual(
+        rows
+          .filter((row) => row.kind !== 'start' && row.kind !== 'earlier')
+          .map((row) => [row.id, row.heldAfterCents]),
+        live
+          .filter((step) => step.item === id)
+          .map((step) => [step.rowId, step.after])
+          .reverse(),
+        `walk ${run} ${id}`,
+      );
+    });
+    return run;
+  });
+}
 
 console.log('runway item money: ok');

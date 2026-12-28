@@ -1,3 +1,4 @@
+import { describePaidEffect } from '@apps/runway/utils/billFill';
 import { Fragment, useRef, useState } from 'react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
@@ -11,7 +12,7 @@ import ShowMoreButton from '@/components/ShowMoreButton';
 import { useAuth } from '@/hooks/useAuth';
 import { store, useAppSelector } from '@/store';
 import { formatDateOrdinalUTC, formatNearDayUTC } from '@/utils/formatUtils';
-import { formatCents } from '@/utils/moneyUtils';
+import { formatCents, formatCentsShort } from '@/utils/moneyUtils';
 import ItemBadge from '@apps/runway/components/ItemBadge';
 import AutoAmountSheet from '@apps/runway/components/AutoAmountSheet';
 import { ChargePickerSheet } from '@apps/runway/components/ChargePickerView';
@@ -155,7 +156,7 @@ function DueBillRow({ due, payment, emoji, today, onOpen }: DueBillRowProps) {
     }
     const result = await paid.markWritten(amountCents);
     if (result === null) return false;
-    const { mark: written } = result;
+    const { mark: written, effect, isNamed } = result;
     if (written === null) {
       addToast({ title: DUE_WORDS.alreadyPaid(name), type: 'info' });
       return true;
@@ -169,31 +170,26 @@ function DueBillRow({ due, payment, emoji, today, onOpen }: DueBillRowProps) {
           due.dueOn,
         )
       : null;
-    const laterDates = due.laterDueOn.filter((on) => on !== today);
-    const isDueAgainToday = due.laterDueOn.includes(today);
-    const missedTitle = DUE_WORDS.paidMissed(
-      name,
-      formatDateOrdinalUTC(due.dueOn),
-      laterDates.map(formatDateOrdinalUTC),
-      isDueAgainToday,
+    const stillDue = due.laterDueOn.length;
+    const effectText = maskText(
+      describePaidEffect(effect, formatCentsShort, {
+        isDone: true,
+      }).join(', and '),
     );
+    const getTitle = () => {
+      const date = formatDateOrdinalUTC(due.dueOn);
+      if (cardName === null)
+        return isNamed
+          ? ITEM_SHEET_R2_WORDS.paymentPaid(name, date)
+          : ITEM_SHEET_R2_WORDS.markedPaid(name);
+      return isNamed
+        ? ITEM_SHEET_R2_WORDS.paymentPaidWith(name, date, cardName)
+        : CARD_WORDS.markedPaidWith(name, cardName);
+    };
     addToast({
-      title:
-        due.laterDueOn.length > 0
-          ? missedTitle
-          : cardName === null
-            ? ITEM_SHEET_R2_WORDS.markedPaid(name)
-            : CARD_WORDS.markedPaidWith(name, cardName),
+      title: getTitle(),
       description:
-        cardName !== null && due.laterDueOn.length > 0
-          ? CARD_WORDS.markedAllWith(cardName)
-          : cardName === null && written.fromFreeCents > 0
-            ? maskText(
-                ITEM_SHEET_R2_WORDS.paidFromFreeText(
-                  formatCents(written.fromFreeCents),
-                ),
-              )
-            : undefined,
+        effectText || (stillDue > 0 ? DUE_WORDS.stillDue(stillDue) : undefined),
       type: 'success',
       duration: UNDO_WINDOW_MS,
       action: {
@@ -249,7 +245,12 @@ function DueBillRow({ due, payment, emoji, today, onOpen }: DueBillRowProps) {
       </span>
       {isAsking && payment && (
         <PaidAmountSheet
-          payment={toBillAmountPayment(due.name, payment, sheetCardName)}
+          payment={toBillAmountPayment(
+            due.name,
+            payment,
+            sheetCardName,
+            paid.getEffect,
+          )}
           onMark={markPaid}
           onClose={() => setIsAsking(false)}
         />

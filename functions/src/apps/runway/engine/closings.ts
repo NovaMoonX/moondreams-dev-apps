@@ -498,6 +498,7 @@ export function deriveBillProgress(
       {
         funded: funded[id] ?? [],
         paid: settleCounted(funded[id] ?? [], paid[id] ?? [], startDate),
+        ...(startDate !== null && funded[id] ? { startDate } : {}),
         ...(costPaid[id] ? { costPaid: costPaid[id] } : {}),
         ...(repaid[id] ? { repaid: repaid[id] } : {}),
       },

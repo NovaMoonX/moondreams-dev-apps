@@ -1,3 +1,4 @@
+import { describePaidEffect } from '@apps/runway/utils/billFill';
 import { useState } from 'react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
@@ -9,7 +10,11 @@ import ModalFooterActions from '@/components/ModalFooterActions';
 import ValuesEyeButton from '@/components/ValuesEyeButton';
 import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
-import { formatCents, parseMoneyToCents } from '@/utils/moneyUtils';
+import {
+  formatCents,
+  parseMoneyToCents,
+  formatCentsShort,
+} from '@/utils/moneyUtils';
 import { MaskedText } from '@apps/runway/components/MaskedText';
 import {
   CARD_WORDS,
@@ -58,24 +63,49 @@ function PaidAmountSheet({
 
   const getNotice = () => {
     if (paidCents === null || isHidden || isCorrection) return null;
-    if (cardName !== null)
+    const effect = payment.getEffect?.(paidCents);
+    const getPlainLines = () => {
+      if (paidCents <= heldCents) return [];
+      const fromFreeCents = paidCents - heldCents;
+      return [
+        fromFreeCents === paidCents
+          ? PAID_AMOUNT_WORDS.allFromFree
+          : PAID_AMOUNT_WORDS.fromFree(formatCents(fromFreeCents)),
+      ];
+    };
+    const sentences = effect
+      ? describePaidEffect(effect, formatCentsShort, {
+          isDone: false,
+        })
+      : getPlainLines();
+    // The card takes one of the notice's two sentences.
+    const lines = (
+      cardName !== null && sentences.length > 1
+        ? [sentences.join(', and ')]
+        : sentences
+    ).map((line) => (line.endsWith('.') ? line : `${line}.`));
+    const staysText =
+      leftCents === 0
+        ? null
+        : PAID_AMOUNT_WORDS.stays(
+            formatCentsShort(leftCents),
+            payment.keeperName,
+          );
+    if (cardName !== null) {
+      const rest =
+        lines.length > 0 || staysText === null ? lines : [`${staysText}.`];
       return (
         <InlineNotice tone='info'>
-          {CARD_WORDS.chargedTo(cardName)}
+          {rest.length > 0
+            ? [`${CARD_WORDS.chargedTo(cardName)}.`, ...rest].join(' ')
+            : CARD_WORDS.chargedTo(cardName)}
         </InlineNotice>
       );
-    if (paidCents > heldCents)
-      return (
-        <InlineNotice tone='warning'>
-          {heldCents === 0
-            ? PAID_AMOUNT_WORDS.allFromFree
-            : PAID_AMOUNT_WORDS.fromFree(formatCents(paidCents - heldCents))}
-        </InlineNotice>
-      );
-    return leftCents === 0 ? null : (
-      <InlineNotice tone='info'>
-        {PAID_AMOUNT_WORDS.stays(formatCents(leftCents), payment.keeperName)}
-      </InlineNotice>
+    }
+    if (lines.length > 0)
+      return <InlineNotice tone='warning'>{lines.join(' ')}</InlineNotice>;
+    return staysText === null ? null : (
+      <InlineNotice tone='info'>{staysText}</InlineNotice>
     );
   };
 

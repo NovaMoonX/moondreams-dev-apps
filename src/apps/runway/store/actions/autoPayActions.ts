@@ -14,7 +14,7 @@ import {
   describeChargeMatch,
   getMarkIndex,
   mergeKeys,
-  toMatchedMark,
+  toMatchNext,
   toPaidPayload,
   toReplacement,
 } from '@apps/runway/engine/autoPayWrite';
@@ -313,18 +313,14 @@ export async function matchChargeToBill(
       uid,
       encryption,
       slot,
-      payment.paid
-        ? toReplacement(payment.paid, purchase.amountCents, {
-            isEstimate: false,
-            purchaseId: purchase.id,
-          })
-        : toMatchedMark(
-            purchase,
-            bill.id,
-            payment.dueOn,
-            payment.fundedCents,
-            input.cardId,
-          ),
+      toMatchNext({
+        purchase,
+        billId: bill.id,
+        dueOn: payment.dueOn,
+        replace: payment.paid,
+        fundedCents: payment.fundedCents,
+        cardId: input.cardId,
+      }),
       bill.name,
       describeChargeMatch(
         bill.name,

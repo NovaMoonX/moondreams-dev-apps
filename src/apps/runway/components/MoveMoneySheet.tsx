@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { useStore } from 'react-redux';
 
 import { ChevronDown, ChevronRight, Lock, Wallet } from 'lucide-react';
 
@@ -7,6 +8,7 @@ import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
 
 import AmountHero from '@/components/AmountHero';
+import ClearOfFooter from '@/components/ClearOfFooter';
 import BackLink from '@/components/BackLink';
 import CodeChip from '@/components/CodeChip';
 import DebugDetails from '@/components/DebugDetails';
@@ -23,7 +25,7 @@ import { useNow } from '@/hooks/useNow';
 import { useQuestionFlow, type QuestionStep } from '@/hooks/useQuestionFlow';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { UNDO_WINDOW_MS } from '@/lib/undo';
-import { useAppSelector } from '@/store';
+import { useAppSelector, type RootState } from '@/store';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { formatCents, parseMoneyToCents } from '@/utils/moneyUtils';
 import AvailableChip from '@apps/runway/components/AvailableChip';
@@ -33,6 +35,7 @@ import { MaskedText } from '@apps/runway/components/MaskedText';
 import MoveSavedView from '@apps/runway/components/MoveSavedView';
 import {
   MAX_PURCHASE_CENTS,
+  LATE_BILL_WORDS,
   MOVE_MONEY_WORDS,
   MOVE_WORDS,
   RUNWAY_SEARCH_THRESHOLD,
@@ -55,6 +58,19 @@ import {
 } from '@apps/runway/store/actions/transferActions';
 import { selectAccountSharesWaiting } from '@apps/runway/store/selectors/waitingMoveSelectors';
 import { selectBalanceInputs } from '@apps/runway/store/selectors/balanceSelectors';
+import {
+  selectBillPaymentsWithMove,
+  withMove,
+} from '@apps/runway/store/selectors/lateBillSelectors';
+import { useDeferredLookahead } from '@apps/runway/useDeferredLookahead';
+import {
+  describeLateRows,
+  describeLateToast,
+  type LateBillSplit,
+  getLateBillSplit,
+  getLateDueOns,
+  getNextUnpaidDueOn,
+} from '@apps/runway/utils/lateBill';
 import { selectBalances } from '@apps/runway/store/selectors/billCoverSelectors';
 import {
   selectAccounts,
@@ -63,7 +79,7 @@ import {
   selectGoals,
   selectMainAccountId,
 } from '@apps/runway/store/selectors/runwaySelectors';
-import type { Cents, OpenAccount, OpenMove } from '@apps/runway/types';
+import type { Cents, OpenAccount } from '@apps/runway/types';
 import { describeAccountLine } from '@apps/runway/utils/accountText';
 import { isOfflineFailure } from '@apps/runway/utils/offlineText';
 
@@ -333,11 +349,21 @@ function MoveMoneySheet({
   const today = todayAsUtcDate(useNow(60_000));
   const accounts = useAppSelector(selectAccounts);
   const mainAccountId = useAppSelector(selectMainAccountId);
-  const shares = useAppSelector((state) =>
+  const liveShares = useAppSelector((state) =>
     selectAccountSharesWaiting(state, today),
   );
-  const balances = useAppSelector(selectBalances);
-  const inputs = useAppSelector(selectBalanceInputs);
+  const liveBalances = useAppSelector(selectBalances);
+  const liveInputs = useAppSelector(selectBalanceInputs);
+  // The save shows its result in the store at once; the sheet keeps the figures it asked about until it closes or the save fails.
+  const [frozen, setFrozen] = useState<{
+    shares: typeof liveShares;
+    balances: typeof liveBalances;
+    inputs: typeof liveInputs;
+    latePreview: LateBillSplit | null;
+  } | null>(null);
+  const shares = frozen?.shares ?? liveShares;
+  const balances = frozen?.balances ?? liveBalances;
+  const inputs = frozen?.inputs ?? liveInputs;
   const envelopes = useAppSelector((state) => selectEnvelopes(state, today));
   const goals = useAppSelector((state) => selectGoals(state, today));
   const bills = useAppSelector((state) => selectBills(state, today));
@@ -521,12 +547,14 @@ function MoveMoneySheet({
       blocker: amountBlocker,
       render: () => (
         <div className='space-y-3'>
-          <AmountHero
-            label={MOVE_MONEY_WORDS.amountLabel}
-            value={amount}
-            onChange={setAmount}
-            disabled={isSaving}
-          />
+          <ClearOfFooter>
+            <AmountHero
+              label={MOVE_MONEY_WORDS.amountLabel}
+              value={amount}
+              onChange={setAmount}
+              disabled={isSaving}
+            />
+          </ClearOfFooter>
           {fromPlace !== null && fromPlace.spareCents !== null && (
             <div className='flex justify-center'>
               <AvailableChip cents={cap} onUse={setAmount} current={amount} />
@@ -571,25 +599,22 @@ function MoveMoneySheet({
     isReady && (fromId !== null || toId !== null)
       ? deriveBalances({
           ...inputs,
-          moves: [
-            ...inputs.moves,
-            {
-              id: moveId,
-              kind: 'transfer',
-              date: today,
-              refId: fromId ?? toId ?? '',
-              reversesMoveId: null,
-              createdAt: today,
-              payload: {
-                fromId,
-                toId,
-                cents,
-                note: null,
-                isOutside: false,
-                route,
-              },
-            } satisfies OpenMove,
-          ],
+          moves: withMove(inputs.moves, {
+            id: moveId,
+            kind: 'transfer',
+            date: today,
+            refId: fromId ?? toId ?? '',
+            reversesMoveId: null,
+            createdAt: today,
+            payload: {
+              fromId,
+              toId,
+              cents,
+              note: null,
+              isOutside: false,
+              route,
+            },
+          }),
         })
       : before;
   const figures = (place: Place, change: Cents) => {
@@ -606,6 +631,37 @@ function MoveMoneySheet({
       formatCents(after.assignedByItem[place.itemId] ?? 0),
     );
   };
+  const lookahead = useDeferredLookahead(today, toPlace?.kind === 'bill');
+  const store = useStore<RootState>();
+  const getLatePreview = () => {
+    if (toPlace?.kind !== 'bill' || toId === null || !isReady) return null;
+    const lateDueOns = getLateDueOns(lookahead, toId, today);
+    if (lateDueOns.length === 0) return null;
+    const payments =
+      selectBillPaymentsWithMove(store.getState(), today, {
+        id: moveId,
+        kind: 'transfer',
+        date: today,
+        refId: toId,
+        reversesMoveId: null,
+        createdAt: today,
+        payload: {
+          fromId,
+          toId,
+          cents,
+          note: null,
+          isOutside: false,
+          route,
+        },
+      })[toId] ?? [];
+    return getLateBillSplit(
+      payments,
+      lateDueOns,
+      getNextUnpaidDueOn(payments, today),
+      today,
+    );
+  };
+  const latePreview = frozen === null ? getLatePreview() : frozen.latePreview;
   const review =
     isReady && fromPlace !== null && toPlace !== null
       ? [
@@ -638,6 +694,7 @@ function MoveMoneySheet({
     setError(null);
     setRawError(null);
     setIsSaving(true);
+    setFrozen({ shares, balances, inputs, latePreview });
     try {
       const encryption = await getRunwayEncryption(user.uid);
       const date = await moveLeftover(user.uid, encryption, {
@@ -653,7 +710,11 @@ function MoveMoneySheet({
         route,
       });
       addToast({
-        title: mask(MOVE_MONEY_WORDS.moved(money, toPlace.name)),
+        title: mask(
+          latePreview === null
+            ? MOVE_MONEY_WORDS.moved(money, toPlace.name)
+            : describeLateToast(latePreview, true, money),
+        ),
         type: 'success',
         duration: UNDO_WINDOW_MS,
         action: {
@@ -691,6 +752,7 @@ function MoveMoneySheet({
       );
       isSavingRef.current = false;
       setIsSaving(false);
+      setFrozen(null);
     }
   };
 
@@ -791,6 +853,21 @@ function MoveMoneySheet({
                 );
               })}
             </ul>
+            {latePreview !== null && (
+              <dl className='space-y-1 text-sm'>
+                <dt className='text-muted-foreground'>
+                  {LATE_BILL_WORDS.after}
+                </dt>
+                {describeLateRows(latePreview).map((row) => (
+                  <dd key={row.key} className='flex justify-between gap-3'>
+                    <span>{row.name}</span>
+                    <span className='font-medium tabular-nums'>
+                      <MaskedText>{row.text}</MaskedText>
+                    </span>
+                  </dd>
+                ))}
+              </dl>
+            )}
             {code === null && route !== null && (
               <p className='text-muted-foreground text-sm'>
                 {MOVE_MONEY_WORDS.noCode}

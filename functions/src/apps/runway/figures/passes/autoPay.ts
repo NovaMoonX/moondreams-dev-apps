@@ -22,10 +22,9 @@ import {
   toAutoMarkSealed,
   toChargeSealed,
   toMarkPayload,
-  toMatchedMark,
+  toMatchNext,
   toPaidPayload,
   toPaymentChangeSealed,
-  toReplacement,
   toWrittenMark,
 } from '../../engine/autoPayWrite.js';
 import { formatSentenceMoney } from '../../engine/doneText.js';
@@ -342,12 +341,14 @@ async function matchOne(
     } = readMemory(ctx, header.get('matchSealed'));
     const learned = mergeKeys(getMerchantKeys(purchase), before);
     const isLearned = learned.join('|') !== before.join('|');
-    const next = replace
-      ? toReplacement(replace, purchase.amountCents, {
-          isEstimate: false,
-          purchaseId: purchase.id,
-        })
-      : toMatchedMark(purchase, billId, dueOn, fundedCents, cardId);
+    const next = toMatchNext({
+      purchase,
+      billId,
+      dueOn,
+      replace,
+      fundedCents,
+      cardId,
+    });
     const written: WrittenPaidMark = { ...next, moveId: nextId };
     const updatedAt = Math.max(Date.now(), purchase.updatedAt + 1);
     markLedgerWrite(transaction, ctx, planSnap, [purchase.date, dueOn]);
