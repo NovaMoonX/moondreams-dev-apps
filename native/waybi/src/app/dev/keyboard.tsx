@@ -25,12 +25,13 @@ export default function KeyboardCheck() {
   if (!__DEV__) return <Redirect href='/' />;
 
   const measureSave = () =>
-    saveRef.current?.measureInWindow((_x: number, y: number, _w: number, h: number) =>
-      setTouch((t) => ({
-        ...t,
-        saveTop: Math.round(y),
-        saveBottom: Math.round(y + h),
-      })),
+    saveRef.current?.measureInWindow(
+      (_x: number, y: number, _w: number, h: number) =>
+        setTouch((t) => ({
+          ...t,
+          saveTop: Math.round(y),
+          saveBottom: Math.round(y + h),
+        })),
     );
   const save = (
     <View
