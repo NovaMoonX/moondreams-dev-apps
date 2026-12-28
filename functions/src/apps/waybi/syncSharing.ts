@@ -3,7 +3,7 @@ import type { Reference } from 'firebase-admin/database';
 import { logger } from 'firebase-functions';
 import { onValueWritten } from 'firebase-functions/v2/database';
 
-import { recordBreak } from './breakIntervals.js';
+import { dayCutUntil, OPEN_CUT_MS, recordBreak } from './breakIntervals.js';
 import { readMemberRecord } from './sharingGrants.js';
 import {
   syncBlock,
@@ -59,9 +59,10 @@ export const syncWaybiCircleMember = onValueWritten(
       log: sharingLog,
     });
     if (written > 0) logger.info('waybi.sharing.grantsWritten', { written });
-    // The break as the record holds it now (none once it is removed), kept for the day history others read.
+    // The break as the record holds it now (none once it is removed), kept for the day history others read; time at
+    // Arrive & leave or Hidden is kept the same way, so a day never shows what that level didn't (`dayCutUntil`).
     const breakUntil = (value: unknown) =>
-      readMemberRecord(value)?.breakUntil ?? null;
+      dayCutUntil(readMemberRecord(value));
     const before = breakUntil(event.data.before.val());
     const after = breakUntil(event.data.after.val());
     // The break's end comes from the phone's clock: moved to the server's by how far off the phone was at its last
@@ -77,7 +78,7 @@ export const syncWaybiCircleMember = onValueWritten(
     );
     const offset = latestOffsetMs(clock);
     const serverAfter =
-      after !== null && offset !== null && Math.abs(offset) > CLOCK_SAME_MS
+      after !== null && after !== OPEN_CUT_MS && offset !== null && Math.abs(offset) > CLOCK_SAME_MS
         ? after + offset
         : after;
     if (before !== after || after !== null)

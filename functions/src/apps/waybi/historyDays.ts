@@ -224,8 +224,8 @@ function mergeBreaks(breaks: ReadonlyArray<readonly [number, number]>) {
 
 /**
  * A day as others see it: every moment inside a break becomes time not known, the way the app shows tracking that
- * was off, so nothing says where the person was or that they moved. A stop or trip that runs into a break is cut at
- * its start and picks up again at its end (a trip's distance in proportion to the time kept); a stop still going
+ * was off, so nothing says where the person was or that they moved. A stop that runs into a break is cut at its start
+ * and picks up again at its end; a trip that touches a break is time not known as a whole; a stop still going
  * ("Here now") stays open after a break that has ended, and ends at the break when the break runs on, with the time
  * not known up to `nowMs`. Touching not-known pieces are joined.
  */
@@ -247,6 +247,15 @@ export function cutBreaks(
     else out.push(entry);
   };
   for (const entry of entries) {
+    // A trip that starts, ends or runs inside a cut shows no trip at all: what's left of it ("Walked 0.4 mi" just
+    // after a break) could hint where they were. It reads as time not known, joined to the cut (Dec 28).
+    if (
+      entry.kind === 'trip' &&
+      cuts.some(([a, b]) => a <= entry.toMs && b >= entry.fromMs)
+    ) {
+      push({ kind: 'unknown', fromMs: entry.fromMs, toMs: entry.toMs });
+      continue;
+    }
     const from = entry.fromMs;
     const open = entry.kind === 'stop' && typeof entry.toMs !== 'number';
     const to = open ? Infinity : (entry.toMs as number);

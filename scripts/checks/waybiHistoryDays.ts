@@ -373,7 +373,7 @@ await check('a break inside a stop becomes time not known', () => {
 });
 
 await check(
-  'a trip cut by a break keeps its share of the distance, and only its last piece is ongoing',
+  'a trip that starts, ends or runs inside a break shows no trip, only time not known (Dec 28)',
   () => {
     const trip: DayEntry = {
       kind: 'trip',
@@ -382,12 +382,14 @@ await check(
       distanceM: 1_000,
       ongoing: true,
     };
-    const out = cutBreaks([trip], [[25, 50]], 1_000);
-    assert.deepEqual(kinds(out), ['trip 0-25', 'unknown 25-50', 'trip 50-100']);
-    assert.deepEqual(
-      out.map((e) => (e.kind === 'trip' ? [e.distanceM, e.ongoing] : null)),
-      [[250, false], null, [500, true]],
-    );
+    assert.deepEqual(kinds(cutBreaks([trip], [[25, 50]], 1_000)), ['unknown 0-100']);
+    // A walk that starts the moment a break ends, before a stop that shows: no "Walked 0.4 mi".
+    const day: DayEntry[] = [
+      { kind: 'trip', fromMs: 50, toMs: 70, distanceM: 600, ongoing: false },
+      { kind: 'stop', ...WORK, fromMs: 70, toMs: 90 },
+      { kind: 'trip', fromMs: 90, toMs: 100, distanceM: 300, ongoing: false },
+    ];
+    assert.deepEqual(kinds(cutBreaks(day, [[0, 50]], 1_000)), ['unknown 50-70', 'stop 70-90', 'trip 90-100']);
   },
 );
 
@@ -426,7 +428,8 @@ await check(
           1_000,
         ),
       ),
-      ['stop 0-40', 'unknown 40-70', 'trip 70-100'],
+      // The trip runs inside the second break, so none of it shows.
+      ['stop 0-40', 'unknown 40-100'],
     );
   },
 );

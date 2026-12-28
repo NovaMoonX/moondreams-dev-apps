@@ -4,6 +4,8 @@ import {
   BREAKS_KEPT_MS,
   readBreaks,
   recordBreak,
+  dayCutUntil,
+  OPEN_CUT_MS,
 } from '../../functions/src/apps/waybi/breakIntervals.ts';
 import {
   bestCircleGrant,
@@ -1077,6 +1079,20 @@ await check('A break is kept from when it starts to its end', async () => {
     readBreaks(db.get('waybi/breaks/o')).map(({ startMs }) => startMs),
     [1_000, 5_000, 30_000],
   );
+});
+
+await check('Time at Arrive & leave or Hidden is cut from the day others read, like a break', async () => {
+  assert.equal(dayCutUntil({ level: 'places', breakUntil: null }), OPEN_CUT_MS);
+  assert.equal(dayCutUntil({ level: 'nothing', breakUntil: null }), OPEN_CUT_MS);
+  assert.equal(dayCutUntil({ level: 'live', breakUntil: null }), null);
+  assert.equal(dayCutUntil({ level: 'stream', breakUntil: 9_000 }), 9_000);
+  assert.equal(dayCutUntil({ level: 'places', breakUntil: 9_000 }), OPEN_CUT_MS);
+  assert.equal(dayCutUntil(null), null);
+  // Down to Arrive & leave at 1s, back to On the map at 5s: that stretch is kept as a cut, and only it.
+  const db = memoryStore();
+  await recordBreak(db.store, 'o', 'c1', dayCutUntil({ level: 'places', breakUntil: null }), 1_000);
+  await recordBreak(db.store, 'o', 'c1', dayCutUntil({ level: 'live', breakUntil: null }), 5_000);
+  assert.deepEqual(db.get('waybi/breaks/o/c1'), { 1000: 5_000 });
 });
 
 await check('Leaving during a break ends it then', async () => {

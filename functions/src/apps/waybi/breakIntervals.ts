@@ -32,6 +32,21 @@ export function readBreaks(value: unknown): BreakInterval[] {
   );
 }
 
+/** The latest time a Date holds: a cut that runs until the person changes their level back. */
+export const OPEN_CUT_MS = 8_640_000_000_000_000;
+
+/**
+ * Until when the day others read is cut for this circle, from the member record now: while the person shares less than
+ * On the map there (Arrive & leave or Hidden), the whole time is cut, since only Live and On the map show where someone
+ * goes (owner, Dec 23); otherwise their break's end, or null with none. A day never shows more than the level allowed
+ * at that moment, so moving to Live later doesn't open up the hours before. Recorded with the breaks (`recordBreak`).
+ */
+export function dayCutUntil(record: { level: string; breakUntil: number | null } | null): number | null {
+  if (!record) return null;
+  if (record.level !== 'stream' && record.level !== 'live') return OPEN_CUT_MS;
+  return record.breakUntil;
+}
+
 /** The span whose shared days changed, so the history function cuts them again; null when nothing moved. */
 export type BreakChange = { fromMs: number; toMs: number } | null;
 
