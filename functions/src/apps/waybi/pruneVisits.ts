@@ -2,7 +2,11 @@ import { getDatabase } from 'firebase-admin/database';
 import { logger } from 'firebase-functions';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 
-import { pruneOldPoints, type RetentionStore } from './pointRetention.js';
+import {
+  pruneOldPoints,
+  type RetentionStore,
+  VISIT_RECORDED_FLOOR,
+} from './pointRetention.js';
 import { childKeys, shallowKeys } from './prunePoints.js';
 
 const TIMEOUT_SECONDS = 540;
@@ -21,6 +25,7 @@ const store = (): RetentionStore => {
         await root
           .child(`waybi/visits/${uid}`)
           .orderByChild('recordedAt')
+          .startAt(VISIT_RECORDED_FLOOR)
           .endAt(Number(lastKey))
           .limitToFirst(limit)
           .get(),

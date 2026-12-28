@@ -217,12 +217,45 @@ await check(
   },
 );
 
+await check('A wrong or missing run clock deletes nothing and leaves the stored place alone', async () => {
+  for (const bad of [Number.NaN, 0, -1, Date.UTC(2025, 11, 31), Date.UTC(2100, 0, 1), Number.POSITIVE_INFINITY]) {
+    const touched: string[] = [];
+    const store: RetentionStore = {
+      owners: async () => {
+        touched.push('owners');
+        return ['me'];
+      },
+      keysUpTo: async () => {
+        touched.push('keys');
+        return [key(0)];
+      },
+      remove: async () => {
+        touched.push('remove');
+      },
+      readCursor: async () => {
+        touched.push('readCursor');
+        return null;
+      },
+      writeCursor: async () => {
+        touched.push('writeCursor');
+      },
+    };
+    for (const node of ['points', 'visits'] as const) {
+      const result = await pruneOldPoints(store, bad, { node, byKey: node === 'points' });
+      assert.deepEqual(result, { owners: 0, removed: 0, stoppedAt: 'clock' }, `clock ${bad}`);
+    }
+    assert.deepEqual(touched, [], `clock ${bad} touched the database`);
+  }
+});
+
 await check('The visits job is deployed and indexed by the server\'s time', async () => {
   const { readFileSync } = await import('node:fs');
   const index = readFileSync('functions/src/index.ts', 'utf8');
   assert.ok(index.includes('pruneWaybiVisits'), 'functions/src/index.ts does not export pruneWaybiVisits');
   const job = readFileSync('functions/src/apps/waybi/pruneVisits.ts', 'utf8');
   assert.ok(job.includes("orderByChild('recordedAt')") && job.includes("node: 'visits'") && job.includes('byKey: false'));
+  // A visit with no server time, or one that isn't a real time, sorts outside these bounds and is never picked.
+  assert.ok(job.includes('.startAt(VISIT_RECORDED_FLOOR)'), 'the visits query must start at VISIT_RECORDED_FLOOR');
   const rules = JSON.parse(readFileSync('database.rules.json', 'utf8'));
   assert.deepEqual(rules.rules.waybi.visits.$uid['.indexOn'], ['recordedAt']);
 });
