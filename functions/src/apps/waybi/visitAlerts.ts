@@ -260,8 +260,9 @@ export function visitPush(
   return {
     title:
       visit.kind === 'arrived'
-        ? `${who} arrived at ${placeName}${at}`
-        : `${who} left ${placeName}${at}`,
+        ? // On time, the words the store picture shows (scripts/waybi/storePictures/screens.ts); late, with the time.
+          `${who} arrived at ${placeName}` + at
+        : `${who} left ${placeName}` + at,
     body:
       visit.kind === 'arrived'
         ? 'Tap to see them on the map.'
