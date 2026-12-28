@@ -247,6 +247,15 @@ check('why nothing reaches you is said once: at the top, or under the places it 
   assert.equal(screen.match(/isQuiet=\{isQuiet\}/g)?.length, 2, 'both bells go lighter where nothing can reach you');
 });
 
+check('the column titles stand as far from the top of their card as the rows do from its sides', () => {
+  const parts = readFileSync(new URL('../src/alerts/AlertParts.tsx', import.meta.url), 'utf8');
+  const screen = readFileSync(new URL('../src/app/alerts/[uid].tsx', import.meta.url), 'utf8');
+  const side = /function Card\([^]*?className='[^']*\bpx-(\d+)/.exec(parts)?.[1];
+  const top = /The column titles[^]*?className='[^']*\bpt-(\d+)/.exec(screen)?.[1];
+  assert.ok(side);
+  assert.equal(top, side);
+});
+
 check("the places heading names the shared circles, since others' places are listed too", () => {
   assert.equal(
     placesHeading(alertsFor('kai', [family, friends], {}, NOW).circles),
