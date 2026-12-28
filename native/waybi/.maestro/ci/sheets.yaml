@@ -63,9 +63,12 @@ appId: dev.moondreams.waybi
     visible: See the components
     timeout: 10000
 - tapOn: See the components
+# Centred, so the answer that shows under the button is on the screen too (the permission lines at the top of this page
+# push the button down to the bottom edge, #2008's run on Dec 28).
 - scrollUntilVisible:
     element: Ask two questions
     direction: DOWN
+    centerElement: true
 - tapOn: Ask two questions
 - extendedWaitUntil:
     visible: First question
