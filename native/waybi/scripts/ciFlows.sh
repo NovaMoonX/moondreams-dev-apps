@@ -359,14 +359,24 @@ if [ ${#screens[@]} -gt 0 ]; then
   ran_file="$OUT/screens/ran-$PART.txt"; : > "$ran_file"
   mapfile -t plan < <(python3 scripts/ciScreensPlan.py --part "$PART")
   # Light and dark on the Pixel 7 as it starts; each phone's size, density, text size and navigation for its runs.
+  # When a flow needed a second tap (lib/to-tab.yaml's second-tap picture), the app's [Tabs], [Nav] and [Route] lines
+  # from that flow (src/debug/navLog.ts, dev builds, which the CI build is: Metro serves it with --dev-client), kept for
+  # the job's summary, since the second tap saves the flow and its log would otherwise never be printed.
+  nav_after() {
+    local name=$1 kind=$2 since=$3
+    ls .maestro/screens/second-tap-*.png > /dev/null 2>&1 || return 0
+    adb logcat -d -T "$since" 2>/dev/null | grep -E "\[(Tabs|Nav|Route)\]" | sed -E 's/^.*(\[(Tabs|Nav|Route)\].*)$/\1/' \
+      | head -n 40 > "$OUT/screens/navlog--$name--$kind.txt"
+  }
   run_mode() {
-    local mode=$1 name=$2 runout rc arc other shot
+    local mode=$1 name=$2 since runout rc arc other shot
     adb shell cmd uimode night "$([ "$mode" = dark ] && echo yes || echo no)"
     runout="$OUT/screens/run-$mode-$name"; mkdir -p "$runout"
     screens_db_reset
     resources
     echo "::group::Screens: $name ($mode)"
     phone_setup "$name" before
+    since=$(phone_clock)
     (cd .maestro/screens && mtest "Screens: $name" "$name.yaml" --test-output-dir "../../$runout" > "../../$runout/maestro.log" 2>&1)
     rc=$?
     phone_setup "$name" after
@@ -380,6 +390,7 @@ if [ ${#screens[@]} -gt 0 ]; then
       echo "::group::On screen when $name stopped ($mode)"; on_screen; echo "::endgroup::"; app_log "${name:-the flow}"
     fi
     # Its screenshots, named for the flow and the mode; Maestro's own failure shots stay in the run's files.
+    nav_after "$name" "$mode" "$since"
     while IFS= read -r shot; do
       mv "$shot" "$OUT/screens/${name}--$(basename "$shot" .png)--$mode.png"
     done < <(flow_shots .maestro/screens "$runout" -not -path '*/after-theme/*')
@@ -439,12 +450,13 @@ if [ ${#screens[@]} -gt 0 ]; then
     if [ "$nav" = threebutton ]; then adb shell cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.gestural || true; sleep 3; fi
   }
   run_phone() {
-    local dev=$1 name=$2 runout rc shot
+    local dev=$1 name=$2 since runout rc shot
     runout="$OUT/screens/run-$dev-$name"; mkdir -p "$runout"
     screens_db_reset
     resources
     echo "::group::Screens: $name ($dev)"
     phone_setup "$name" before
+    since=$(phone_clock)
     (cd .maestro/screens && mtest "Screens: $name" "$name.yaml" --test-output-dir "../../$runout" > "../../$runout/maestro.log" 2>&1)
     rc=$?
     phone_setup "$name" after
@@ -463,6 +475,7 @@ if [ ${#screens[@]} -gt 0 ]; then
       status=1
       adb exec-out screencap -p > "$OUT/screens/tab-bar--labels-covered--$dev.png"
     fi
+    nav_after "$name" "$dev" "$since"
     while IFS= read -r shot; do
       mv "$shot" "$OUT/screens/${name}--$(basename "$shot" .png)--$dev.png"
     done < <(flow_shots .maestro/screens "$runout" -not -path '*/after-theme/*')
@@ -528,7 +541,17 @@ if [ ${#screens[@]} -gt 0 ]; then
   if [ -n "$seconds" ]; then
     {
       echo "### Second taps in the screens flows ($(printf '%s\n' "$seconds" | wc -l))"
-      printf '%s\n' "$seconds" | sed -E 's#.*/([^/]+)--second-tap-(.+)--([^-]+(-[^-]+)*)\.png$#- `\1`: \2, on \3#'
+      while IFS= read -r shot; do
+        line=$(basename "$shot" .png | sed -E 's#^(.+)--second-tap-(.+)--(.+)$#\1|\2|\3#')
+        flow=${line%%|*}; rest=${line#*|}; tab=${rest%%|*}; kind=${rest#*|}
+        echo "- \`$flow\`: $tab, on $kind"
+        nav="$OUT/screens/navlog--$flow--$kind.txt"
+        if [ -s "$nav" ]; then
+          echo '  ```'; sed 's/^/  /' "$nav"; echo '  ```'
+        else
+          echo "  (no [Tabs], [Nav] or [Route] lines from the app in this flow)"
+        fi
+      done <<< "$seconds"
     } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
     printf '%s\n' "$seconds" | sed -E 's#.*/([^/]+)--second-tap-(.+)--(.+)\.png$#::warning::\1 needed a second tap (\2) on \3.#'
   fi
