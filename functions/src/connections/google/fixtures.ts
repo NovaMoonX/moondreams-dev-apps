@@ -176,7 +176,9 @@ const eventsFor = (calendarId: string): FixtureEvent[] | null => {
       meeting('fx-m-hangout', {
         hangoutLink: 'https://meet.google.com/abc-defg-hij',
       }),
-      meeting('fx-m-zoom', { location: 'https://zoom.us/j/123456?pwd=secret' }),
+      meeting('fx-m-video-link', {
+        location: 'https://zoom.us/j/123456?pwd=secret',
+      }),
       meeting('fx-m-phone', {
         conferenceData: {
           entryPoints: [{ entryPointType: 'phone', uri: 'tel:+15551234567' }],
@@ -184,7 +186,7 @@ const eventsFor = (calendarId: string): FixtureEvent[] | null => {
       }),
       meeting('fx-m-address', { location: '  Sweet Layer, 4 Main St  ' }),
       meeting('fx-m-none', {}),
-      meeting('fx-m-zoom-mid', {
+      meeting('fx-m-video-mid', {
         location: 'Zoom: https://zoom.us/j/987654?pwd=hidden',
       }),
       meeting('fx-m-teams-mid', {
