@@ -565,6 +565,17 @@ if runs more; then
       echo "::endgroup::"
       app_log "$flow"
     fi
+    # How long Android's location question took to show after Continue (location-ask.yaml keeps it in a picture's name).
+    if [ "$flow" = location-ask ]; then
+      ask=$(find .maestro/ci "$OUT/$flow" -name 'screenshot-location-question-*ms.png' 2>/dev/null | head -1 | sed -nE 's/.*question-([0-9]+)[^/]*\.png$/\1/p')
+      if [ -z "$ask" ]; then
+        echo "Android's location question didn't show within 20 seconds of Continue."
+      elif [ "$ask" -gt 10000 ]; then
+        echo "::warning::Android's location question took $((ask / 1000)) seconds to show after Continue (over 10)."
+      else
+        echo "Android's location question showed $((ask / 1000)) seconds after Continue."
+      fi
+    fi
     if [ "$flow" = circle-list ]; then
       bad=$(adb logcat -d | grep -c "\[Sheet\] closed without moving away" || true)
       closes=$(adb logcat -d | grep -c "\[Sheet\] closed" || true)

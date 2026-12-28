@@ -20,10 +20,16 @@ appId: dev.moondreams.waybi
 - takeScreenshot: 10-location-ask
 
 # No: the screen for when location is off.
+# Android's question waits up to 20 seconds for its own button, and the time it took is kept in the picture's name, which
+# ciFlows.sh prints: on #2019's 0.1.7 run (Dec 28) it wasn't found in 10 seconds though it was open when the flow stopped,
+# so a slow one shows in the log and isn't hidden by the longer wait.
+- evalScript: ${output.askStart = Date.now()}
 - tapOn: Continue
 - extendedWaitUntil:
     visible: Don.t allow
-    timeout: 10000
+    timeout: 20000
+- evalScript: ${output.askMs = String(Math.round(Date.now() - output.askStart))}
+- takeScreenshot: screenshot-location-question-${output.askMs}ms
 - tapOn: Don.t allow
 - extendedWaitUntil:
     visible: Waybi can.t see where you are
