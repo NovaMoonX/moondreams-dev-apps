@@ -1,0 +1,48 @@
+# Opening Waybi frames the circle (Nova, Dec 25, 11:03 PM CT: the map opened on most of North America, with one pin and
+# her own row stuck on "Finding where you are…"). A camera move asked before the map's style had loaded was dropped,
+# and framing counted as done. The map-zoom probe (dev builds only) says "framed" once the camera is at zoom 9 or closer;
+# the whole country is about 3. Checked on a first open and on a cold start, where the
+# spots come from the phone's cache before the map is ready. Made-up people only.
+appId: dev.moondreams.waybi
+---
+- setLocation:
+    latitude: 40.6782
+    longitude: -73.9442
+- runFlow: lib/start.yaml
+- tapOn:
+    id: tab-map
+- extendedWaitUntil:
+    visible:
+      id: map-zoom
+      text: framed
+    timeout: 20000
+- takeScreenshot: 01-first-open
+# Closed and opened again: a development build stops at its server picker after a cold start (as in not-sent.yaml).
+- stopApp
+- openLink: exp+waybi://expo-development-client/?url=http%3A%2F%2F10.0.2.2%3A8081
+- runFlow:
+    when:
+      visible: Connect
+    commands:
+      - tapOn: http://
+      - inputText: 10.0.2.2:8081
+      - tapOn: Connect
+- extendedWaitUntil:
+    visible:
+      id: tab-map
+    timeout: 120000
+- tapOn:
+    id: tab-map
+- extendedWaitUntil:
+    visible:
+      id: map-zoom
+      text: framed
+    timeout: 20000
+- extendedWaitUntil:
+    notVisible: 'Finding where they are…'
+    timeout: 15000
+# Your own row says it to you; it got stuck there when the map wasn't framed.
+- extendedWaitUntil:
+    notVisible: 'Finding where you are…'
+    timeout: 15000
+- takeScreenshot: 02-cold-start

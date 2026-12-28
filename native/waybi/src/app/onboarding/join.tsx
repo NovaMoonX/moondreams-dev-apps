@@ -5,7 +5,7 @@ import { Check, Link } from 'lucide-react-native';
 import { Text, TextInput, View } from 'react-native';
 import { useCSSVariable } from 'uniwind';
 
-import { BackButton, CodeBoxes, goBack, useAndroidBack } from '@/circles/parts';
+import { PageHeader, CodeBoxes, goBack, useAndroidBack } from '@/circles/parts';
 import {
   cleanCode,
   codeFromText,
@@ -105,7 +105,7 @@ export default function JoinWithCode() {
 
   return (
     <Screen
-      className='gap-[18px] pt-14'
+      className='gap-[18px] pt-3'
       footer={
         found.kind === 'failed' && found.canRetry && found.code === code ? (
           <Button size='full' variant='secondary' onPress={tryAgain}>
@@ -127,14 +127,8 @@ export default function JoinWithCode() {
         )
       }
     >
-      <BackButton />
       <View className='gap-1.5'>
-        <Text
-          accessibilityRole='header'
-          className='font-title text-foreground text-[30px] leading-[35px]'
-        >
-          Join with an invite
-        </Text>
+        <PageHeader title='Join with an invite' />
         <Text className='text-muted-foreground font-sans text-base leading-6'>
           Type the code someone read out or sent you.
         </Text>
