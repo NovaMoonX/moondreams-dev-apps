@@ -1,0 +1,54 @@
+# The Sharing tab (MVP 8) and Share with someone for a while, on the seeded data (lib/10-people-circles-spots.js): Family sees the test
+# person on the map, Friends gets Arrive & leave, and the one-to-one share with Sam shows under For a while with its
+# note. The sheet is photographed with Sam picked, as the canvas board ScreenSharing draws it, then closed by Back,
+# which asks first since a person is picked. Ends on the map, where the next flow starts.
+appId: dev.moondreams.waybi
+---
+- runFlow: lib/start.yaml
+- tapOn:
+    id: tab-sharing
+- extendedWaitUntil:
+    visible:
+      id: sharing-screen
+    timeout: 10000
+- extendedWaitUntil:
+    visible: Walking over to yours
+    timeout: 15000
+- extendedWaitUntil:
+    visible: Arrive & leave
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: sharing-who-sees
+
+- tapOn:
+    id: share-for-a-while
+- extendedWaitUntil:
+    visible:
+      id: share-for-a-while-sheet
+    timeout: 5000
+- tapOn:
+    id: share-person-seed-sam
+- extendedWaitUntil:
+    visible: Share with Sam for a while
+    timeout: 5000
+- assertVisible: Rest of today
+- waitForAnimationToEnd
+- takeScreenshot: sharing-for-a-while
+
+# Back with Sam picked asks first; Discard closes it.
+- back
+- extendedWaitUntil:
+    visible: Leave without sharing\?
+    timeout: 5000
+- tapOn: Discard
+- extendedWaitUntil:
+    notVisible:
+      id: share-for-a-while-sheet
+    timeout: 5000
+
+- tapOn:
+    id: tab-map
+- extendedWaitUntil:
+    visible:
+      id: map-screen
+    timeout: 10000
