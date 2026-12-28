@@ -18,6 +18,9 @@ import {
   needsTimerPush,
 } from '@apps/pinch/utils/cooks';
 
+/** A finished timer is old news this long after it ended. */
+const TIMER_PUSH_USEFUL_FOR_MS = 10 * 60 * 1000;
+
 interface Scheduled {
   reminderId: string;
   endsAt: number;
@@ -82,6 +85,7 @@ export function useTimerPush(
         scheduledFor: timer.endsAt + TIMER_PUSH_GRACE_MS,
         createdBy: uid,
         link: '/pinch',
+        usefulForMs: TIMER_PUSH_USEFUL_FOR_MS,
         inAppToast: false,
       })
         .then(() => setRevision((current) => current + 1))

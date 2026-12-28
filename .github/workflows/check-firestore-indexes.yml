@@ -23,6 +23,7 @@ on:
       - 'native/waybi/assets/pip.svg'
       - 'public/**/*.svg'
       - 'docs/waybi/store-listing.md'
+      - 'docs/waybi/store-pictures.md'
       - 'native/waybi/app.config.js'
       - 'packages/native-ui/**'
       - 'index.html'
@@ -94,6 +95,7 @@ jobs:
       - run: npm run check:waybi-sharing
       - run: npm run check:waybi-art
       - run: npm run check:drawings
+      - run: npm run check:waybi-store-pictures
       - run: npm run check:waybi-copy
       - run: npm run check:waybi-deletion
       - run: npm run check:waybi-place-search
