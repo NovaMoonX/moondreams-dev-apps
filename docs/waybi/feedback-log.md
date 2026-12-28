@@ -12,7 +12,7 @@ Help answer: **Yes** when a person could meet the same thing (with its draft in 
 
 | When (ET) | What she saw or said | What changed | Status | Help answer |
 | --- | --- | --- | --- | --- |
-| 10:14 AM | On opening Waybi on 0.1.5: "before the screen to inform me to update the app appeared, the map screen flashed for a second." | Waybi opened on the map and only then heard from the server that it needed an update. Now it asks as it starts, and Pip stays up until the answer, for 1.5 seconds at most; the app loads underneath (PR_LINK). New check: `version-gate:check` plays each start and return on a made-up clock and fails if the app shows before the update screen. | In progress | No |
+| 10:14 AM | On opening Waybi on 0.1.5: "before the screen to inform me to update the app appeared, the map screen flashed for a second." | Waybi opened on the map and only then heard from the server that it needed an update. Now it asks as it starts, and Pip stays up until the answer, for 1.5 seconds at most; the app loads underneath ([#2001](https://github.com/NovaMoonX/moondreams-dev-apps/pull/2001)). New check: `version-gate:check` plays each start and return on a made-up clock and fails if the app shows before the update screen. | In progress | No |
 
 ## Dec 26
 
