@@ -1,0 +1,30 @@
+name: Cat pictures (throwaway)
+# Before and after pictures for #1991, with made-up cats. Runs only on its own branch and is never merged.
+on:
+  push:
+    branches: [claude/cat-picture-shots]
+permissions:
+  contents: read
+jobs:
+  shots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: |
+          npm ci
+          npm install --no-save playwright@1.63.0
+          npx playwright install --with-deps chromium || npx playwright install chromium
+      - name: Before (main) and after (#1991), with the same harness
+        run: |
+          git worktree add ../after 206463f95f80eea783e42f5bbc3ba3dea5e78e8c
+          cp -r scripts/catShots ../after/scripts/catShots
+          ln -s "$PWD/node_modules" ../after/node_modules
+          node scripts/catShots/shoot.mjs "$PWD" "$(realpath ../after)"
