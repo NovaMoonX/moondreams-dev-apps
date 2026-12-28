@@ -1,0 +1,11 @@
+# Probe (#1872), third round: keyboard.yaml itself, twenty times, each from a fresh start of the signed-in app, after
+# the smoke flow's own sign-in and sheets.yaml. A lost first tap shows as second-tap-* in the steps, with the screen's
+# counters in the log. Throwaway: never merged.
+appId: dev.moondreams.waybi
+---
+- repeat:
+    times: 20
+    commands:
+      - stopApp
+      - launchApp
+      - runFlow: ../keyboard.yaml

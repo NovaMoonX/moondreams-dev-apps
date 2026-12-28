@@ -7,5 +7,6 @@ appId: dev.moondreams.waybi
 - runFlow: open.yaml
 - runFlow: welcome.yaml
 - runFlow: sign-in.yaml
-# Probe only (#1872, throwaway draft): sign in, then the probe; nothing else runs.
-- runFlow: sheet-swipe.yaml
+- runFlow: sheets.yaml
+# Probe only (#1872, throwaway draft): keyboard.yaml twenty times; nothing else runs.
+- runFlow: keyboard-repeat.yaml

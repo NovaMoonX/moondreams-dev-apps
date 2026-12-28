@@ -80,6 +80,7 @@ if [ "$status" -ne 0 ]; then
   echo "::endgroup::"
 fi
 # Probe only (#1872, throwaway draft): Delete account and the map are left out of this run.
+touch "../../$OUT/delete-account.log" "../../$OUT/map.log"
 if false; then
 # Delete account end to end, cold start included (#1660), on its own phone account and in its own run, after the smoke
 # flow so the shared test person is untouched.

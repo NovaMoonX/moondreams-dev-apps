@@ -45,6 +45,16 @@ appId: dev.moondreams.waybi
     commands:
       # The line under the title says where that tap landed and whether Save got press in, press out and press.
       - takeScreenshot: second-tap-save
+      # What the screen counted when this tap did nothing (#1872): where the touch landed, whether the press reached the
+      # button, whether the sheet said it closed. Printed in the flow's log, so the next lost tap explains itself.
+      - copyTextFrom:
+          id: save-touches
+          optional: true
+      - evalScript: "${console.log('Lost tap (Save) ' + maestro.copiedText)}"
+      - copyTextFrom:
+          id: sheet-state
+          optional: true
+      - evalScript: "${console.log('Lost tap (Save) ' + maestro.copiedText)}"
       - tapOn:
           id: screen-save
 
@@ -129,6 +139,16 @@ appId: dev.moondreams.waybi
         id: form-last
     commands:
       - takeScreenshot: second-tap-open-form
+      # What the screen counted when this tap did nothing (#1872): where the touch landed, whether the press reached the
+      # button, whether the sheet said it closed. Printed in the flow's log, so the next lost tap explains itself.
+      - copyTextFrom:
+          id: save-touches
+          optional: true
+      - evalScript: "${console.log('Lost tap (Open the form sheet) ' + maestro.copiedText)}"
+      - copyTextFrom:
+          id: sheet-state
+          optional: true
+      - evalScript: "${console.log('Lost tap (Open the form sheet) ' + maestro.copiedText)}"
       - scrollUntilVisible:
           element:
             id: open-form
