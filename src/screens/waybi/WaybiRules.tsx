@@ -8,8 +8,8 @@ import Rich from './Rich';
 import { WaybiDoc } from './WaybiDoc';
 import { WAYBI_SUPPORT_EMAIL } from './waybiContent';
 
-// Waybi's rules in full: what everyone agrees to before using the app (its rules screen links here, and so do both
-// store pages). The words live in packages/shared/src/waybi/copy/rules.ts.
+// Waybi's rules in full: what everyone agrees to before using the app (its rules screen links here). The words live in
+// packages/shared/src/waybi/copy/rules.ts.
 
 export default function WaybiRules() {
   return (
