@@ -5,13 +5,14 @@ import {
   Layer,
   type LayerSpecification,
   Map,
+  type MapRef,
   type StyleSpecification,
   ViewAnnotation,
 } from '@maplibre/maplibre-react-native';
 import { Button, READABLE_WIDTH, Screen, Sheet, useToast } from '@moondreams/native-ui';
 import { router, useFocusEffect, useIsFocused, useNavigation } from 'expo-router';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, AppState, BackHandler, Image, Linking, Platform, Pressable, StyleSheet, Text, useColorScheme, View } from 'react-native';
+import { type ComponentRef, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AccessibilityInfo, AppState, BackHandler, Image, Linking, PixelRatio, Platform, Pressable, StyleSheet, Text, useColorScheme, View } from 'react-native';
 import Animated, {
   Extrapolation,
   interpolate,
@@ -889,9 +890,35 @@ export default function MapHome() {
     </View>
   );
 
+  // One-off probes (never merged): where Kai's pin and an empty spot are on screen, whether the camera is still, and
+  // what the last real tap reached.
+  const tapMapRef = useRef<MapRef>(null);
+  const tapScreenRef = useRef<ComponentRef<typeof View>>(null);
+  const tapMoves = useRef({ will: 0, did: 0 });
+  const [tapLast, setTapLast] = useState('no press');
+  const [tapPoints, setTapPoints] = useState('not read');
+  const readTapPoints = () => {
+    const map = tapMapRef.current;
+    if (!map || !tapScreenRef.current) return setTapPoints("the map isn't connected to the probe");
+    tapScreenRef.current.measureInWindow((left, top) => {
+      const scale = PixelRatio.get();
+      Promise.all(pinned.map((person) => map.project([(person.spot as LiveSpot).lon, (person.spot as LiveSpot).lat])))
+        .then((points) => {
+          const px = (x: number, y: number) => `${Math.round((left + x) * scale)},${Math.round((top + y) * scale)}`;
+          const named = points.map(([x, y], i) => `${pinned[i].name ?? pinned[i].member.uid}@${px(x, y)}`);
+          const first = points[0];
+          const emptyX = first && first[0] > mapSize.width / 2 ? mapSize.width * 0.12 : mapSize.width * 0.88;
+          const moving = tapMoves.current.will > tapMoves.current.did || Date.now() - tapMoves.current.did < 500;
+          setTapPoints([...named, ...(first ? [`empty@${px(emptyX, first[1])}`] : []), `camera:${moving ? 'moving' : 'still'}`].join(' '));
+        })
+        .catch(() => setTapPoints('could not read'));
+    });
+  };
+
   return (
     <Screen inTabs scroll={false} wide className='px-0'>
       <View
+        ref={tapScreenRef}
         testID='map-screen'
         className='flex-1'
         onLayout={(event) => {
@@ -903,19 +930,25 @@ export default function MapHome() {
         {/* Until the map may start, its land colour stands in, so the screen looks the same a beat earlier. */}
         {mapStarted ? (
           <Map
+            ref={tapMapRef}
             style={StyleSheet.absoluteFill}
+            onPress={() => setTapLast(`map at ${Date.now() % 100000}`)}
             mapStyle={style}
             logo={false}
             attribution={false}
             compass={false}
             touchPitch={false}
             onRegionWillChange={(event) => {
+              tapMoves.current.will = Date.now();
               markTiles(false);
               if (!event.nativeEvent.userInteraction) return;
               touched.current = frameFor;
               following.current = false;
             }}
-            onRegionDidChange={__DEV__ ? (event) => setShownZoom(event.nativeEvent.zoom) : undefined}
+            onRegionDidChange={(event) => {
+              tapMoves.current.did = Date.now();
+              setShownZoom(event.nativeEvent.zoom);
+            }}
             onDidFinishLoadingStyle={() => setStyleLoads((count) => count + 1)}
             onDidFinishRenderingFrameFully={__DEV__ ? () => markTiles(true) : undefined}
           >
@@ -932,7 +965,10 @@ export default function MapHome() {
                   id={person.member.uid}
                   lngLat={[spot.lon, spot.lat]}
                   lookKey={`${pinsKey}:${pinLook(person)}`}
-                  onPress={() => openPage(person)}
+                  onPress={() => {
+                    setTapLast(`pin ${person.name ?? person.member.uid} at ${Date.now() % 100000}`);
+                    openPage(person);
+                  }}
                 >
                   <View accessibilityLabel={pinLabel(person)}>
                     <PersonAvatar
@@ -982,6 +1018,19 @@ export default function MapHome() {
           <Text testID='map-pin-looks' style={styles.probe}>
             {pinned.map((person) => `${person.name ?? person.member.uid}:${person.freshness}`).join(' ') || 'no pins'}
           </Text>
+        ) : null}
+        {__DEV__ ? (
+          <Text testID='map-last-press' style={styles.probe}>
+            {tapLast}
+          </Text>
+        ) : null}
+        {__DEV__ ? (
+          <Text testID='map-pin-points' style={styles.probe}>
+            {tapPoints}
+          </Text>
+        ) : null}
+        {__DEV__ ? (
+          <Pressable testID='dev-read-pin-points' accessibilityLabel='Read where the pins are' style={styles.tapProbe} onPress={readTapPoints} />
         ) : null}
         {__DEV__ ? (
           <Text testID='map-zoom' style={styles.probe}>
@@ -1227,6 +1276,7 @@ export default function MapHome() {
 const styles = StyleSheet.create({
   // Read by Maestro, never seen: a line too small and faint to show, in development builds only.
   probe: { position: 'absolute', left: 0, top: 0, fontSize: 2, lineHeight: 3, opacity: 0.02 },
+  tapProbe: { position: 'absolute', left: 20, top: 0, width: 8, height: 8, opacity: 0.02 },
   sheet: { borderTopLeftRadius: 28, borderTopRightRadius: 28 },
   handle: { width: 40, height: 5, borderRadius: 3 },
   list: { paddingHorizontal: 20, paddingBottom: 24 },

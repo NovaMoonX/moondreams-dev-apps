@@ -24,6 +24,8 @@ echo "live=$live" >> "$out"
 echo "release=$release" >> "$out"
 all_screens=false
 [ "$EVENT" = pull_request ] && { [ "$release" = true ] || [ "${ALL_SCREENS:-false}" = true ] || [ "${SCREENS_LIB:-false}" = true ]; } && all_screens=true
+# Throwaway (one-off draft #1975, never merged): its added flow parts must not turn on every screen.
+[ -f "$(dirname "$0")/../.ci-only" ] && all_screens=false
 echo "all-screens=$all_screens" >> "$out"
 if [ "$all_screens" = true ]; then
   echo 'parts=["core","screens","screens-2","screens-3","live"]' >> "$out"
@@ -38,6 +40,13 @@ if [ "$EVENT" = push ]; then
   skip screens "pushes to main run no flows."
   skip screens-2 "pushes to main run no flows."
   skip live "pushes to main run no flows; Live with Waybi closed runs on main by hand."
+elif [ -f "$(dirname "$0")/../.ci-only" ]; then
+  # Throwaway (one-off draft, never merged): only the screens parts, for pin-piles and single-pin-tap.
+  skip core "one-off run of pin-piles and single-pin-tap only."
+  only="$(sed -n 2p "$(dirname "$0")/../.ci-only")"
+  echo "run-screens=true" >> "$out"
+  if [[ "$only" == *three-button* || "$only" == *oneplus* ]]; then echo "run-screens-2=true" >> "$out"; else skip screens-2 "one-off run: no phone size of its own."; fi
+  skip live "one-off run of pin-piles and single-pin-tap only."
 else
   echo "run-core=true" >> "$out"
   if [ "$EVENT" = pull_request ] && { [ "$all_screens" = true ] || [ -n "${SCREENS:-}" ]; }; then
