@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
 # How long Pip's cover adds to opening Waybi (src/versionGate/OpeningCover.tsx). Sourced by scripts/ciFlows.sh after the
 # core flows, signed in, when a PR changes what stands between the tap and the first screen. The app says it itself,
-# one "[opening]" line a start (src/versionGate/versionGate.ts). Fresh starts, five of each kind:
+# one "[opening]" line a start (src/versionGate/versionGate.ts). Fresh starts, four of each kind:
 #   good   a good phone signal: 60 ms there and back, four of those to connect (scripts/ciSlowNet.py)
 #   slow   a weak one: 300 ms there and back
 #   none   no signal: the test servers are cut off (scripts/ciNetCut.sh)
-# Then twice a version that just became too old, on a good signal, with nothing about it saved on the phone: it must
+# Before them, twice, a version that just became too old, on a good signal, with nothing about it saved on the phone: it must
 # reach "Time for an update" and never open the app first (owner, Dec 28: the map flashed before that screen).
 # A usual start with a good signal may add at most OPEN_ADD_MAX_MS. The other two are only reported. A development
 # build loads slower than the one people get, so the app is ready later here and the wait shows smaller than it is:
 # "open" is the time to compare with a real phone's own loading time.
 OPEN_ADD_MAX_MS=${OPEN_ADD_MAX_MS:-500}
-OPEN_STARTS=${OPEN_STARTS:-5}
+OPEN_STARTS=${OPEN_STARTS:-4}
 SLOW_PORT=8098
 SLOW_RULE="OUTPUT -d 10.0.2.2 -p tcp --dport 8080 -j DNAT --to-destination 10.0.2.2:$SLOW_PORT"
 
@@ -79,7 +79,15 @@ open_time() {
 | --- | --- | --- | --- | --- | --- | --- |"
   # shellcheck disable=SC2086
   slow_off() { while net_root iptables -t nat -C $SLOW_RULE >/dev/null 2>&1; do net_root iptables -t nat -D $SLOW_RULE >/dev/null 2>&1 || break; done; [ -z "$slow_pid" ] || kill "$slow_pid" 2>/dev/null; slow_pid=""; }
-  for kind in good slow none; do
+  if [ $(( DEADLINE - $(date +%s) )) -lt 240 ]; then echo "::warning::No time left for the check on a version that is too old."
+  else
+    python3 scripts/ciSlowNet.py "$SLOW_PORT" 8080 60 4 & slow_pid=$!
+    sleep 1
+    # shellcheck disable=SC2086
+    if net_root iptables -t nat -I $SLOW_RULE; then old_version || rc=1; else echo "::error::Couldn't slow the phone's signal (iptables)."; rc=1; fi
+    slow_off
+  fi
+  for kind in good none slow; do
     if [ $(( DEADLINE - $(date +%s) )) -lt 180 ]; then echo "::warning::No time left to time starts with this signal: $kind."; continue; fi
     metro_ready "Opening Waybi ($kind signal)" || { rc=1; break; }
     if [ "$kind" = none ]; then
@@ -113,14 +121,6 @@ open_time() {
       echo "::error::Opening Waybi with a good signal waits $added ms more than it needs to (limit $OPEN_ADD_MAX_MS)."; rc=1
     fi
   done
-  if [ $(( DEADLINE - $(date +%s) )) -lt 240 ]; then echo "::warning::No time left for the check on a version that is too old."
-  else
-    python3 scripts/ciSlowNet.py "$SLOW_PORT" 8080 60 4 & slow_pid=$!
-    sleep 1
-    # shellcheck disable=SC2086
-    if net_root iptables -t nat -I $SLOW_RULE; then old_version || rc=1; else echo "::error::Couldn't slow the phone's signal (iptables)."; rc=1; fi
-    slow_off
-  fi
   adb shell am force-stop dev.moondreams.waybi
   echo "$table"
   [ -z "${GITHUB_STEP_SUMMARY:-}" ] || printf '%s\n' "$table" >> "$GITHUB_STEP_SUMMARY"

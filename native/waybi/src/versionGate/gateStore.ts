@@ -25,8 +25,8 @@ export function createGateStore(options: {
   required: ((data: GateDoc) => Promise<string | null>) | null;
   /** Asks the server itself, never the phone's saved copy. Rejects with no signal. */
   readServer: () => Promise<GateDoc>;
-  /** The saved copy first, then every change. */
-  watch: (onData: (data: GateDoc) => void, onError: (error: unknown) => void) => void;
+  /** The phone's saved copy first (`saved`), then every change. */
+  watch: (onData: (data: GateDoc, saved: boolean) => void, onError: (error: unknown) => void) => void;
   onError: (error: unknown) => void;
   /** Once per start that opens the app, for the check on how long opening takes (scripts/ciOpenTime.sh). */
   onOpening?: (opening: Opening) => void;
@@ -43,6 +43,8 @@ export function createGateStore(options: {
   let cover = 0;
   /** The cover the server has answered: the next decision takes it off, in the same step. */
   let answered = 0;
+  /** The server has spoken since Waybi started: the saved copy, which can turn up later, no longer counts. */
+  let heard = false;
   let leftAtMs: number | null = null;
   const listeners = new Set<() => void>();
   let startedAtMs = 0;
@@ -89,6 +91,7 @@ export function createGateStore(options: {
     after(ms, () => lift('time up'));
     readServer()
       .then((data) => {
+        heard = true;
         if (mine === cover) answered = mine;
         return decide(data);
       })
@@ -115,9 +118,14 @@ export function createGateStore(options: {
       startedAtMs = leftAtMs = now();
       // An unreadable or missing gate never blocks.
       watch(
-        (data) => void decide(data).catch(onError),
+        (data, saved) => {
+          if (saved && heard) return;
+          if (!saved) heard = true;
+          void decide(data).catch(onError);
+        },
         (error) => {
           onError(error);
+          if (heard) return;
           check += 1;
           set({ minimum: null, covered: false });
           noteLift('no signal');

@@ -32,9 +32,9 @@ const NEW = { androidVersion: '0.1.6' };
 
 /**
  * A phone on 0.1.5 with a made-up clock. `server` is what the server says and how long it takes (null: no signal),
- * `saved` the phone's own copy, there after 20 ms. `log` is every change of what the person sees.
+ * `saved` the phone's own copy, there after 20 ms unless `savedAt` says later. `log` is every change of what the person sees.
  */
-function phone({ server, saved = null, play = async () => null, installed = '0.1.5' }) {
+function phone({ server, saved = null, savedAt = 20, play = async () => null, installed = '0.1.5' }) {
   let clock = 0;
   const timers = [];
   const log = [];
@@ -52,7 +52,7 @@ function phone({ server, saved = null, play = async () => null, installed = '0.1
       }),
     watch: (onData) => {
       line.onData = onData;
-      if (saved !== null) at(20, () => onData(saved));
+      if (saved !== null) at(savedAt, () => onData(saved, true));
     },
     onError: () => {},
     onOpening: (opening) => openings.push(opening),
@@ -175,5 +175,26 @@ check(await added({ ms: 900, data: OLD }, 700), opening(700, 900, 200, 'answered
 check(await added(null, 700), opening(700, START_COVER_MS, START_COVER_MS - 700, 'time up'), 'no answer: up to the limit');
 check(await added({ ms: 800, error: new Error('offline') }, 700), opening(700, 800, 100, 'no signal'), 'told there is no signal');
 check(await added({ ms: 900, data: NEW }, 700), [], 'an update screen is not an opening');
+
+it = await opened({ server: { ms: 300, data: NEW }, saved: OLD, savedAt: 700 });
+check(it.log, [[0, 'Pip'], [300, 'update']], 'a saved copy that turns up after the server cannot bring the app back');
+
+// The plain request, which answers before Firebase's own reader has started.
+const { firstAnswer, gateUrl, parseGate, readGatePlainly } = await import('../src/versionGate/gateRead.ts');
+const says = (status, body) => async () => ({ status, ok: status < 300, json: async () => body });
+const fromServer = {
+  name: 'projects/p/databases/(default)/documents/appConfig/waybi',
+  fields: { androidVersion: { stringValue: '0.1.6' }, iosStoreUrl: { stringValue: 'itms-beta://' }, other: { integerValue: '3' } },
+};
+check(gateUrl('https://firestore.googleapis.com', 'p'), `https://firestore.googleapis.com/v1/${fromServer.name}`, 'the gate address');
+check(await readGatePlainly('u', says(200, fromServer)), { androidVersion: '0.1.6', iosStoreUrl: 'itms-beta://' }, 'the gate as Firestore writes it');
+check([parseGate(null), parseGate({}), parseGate({ fields: { androidVersion: {} } })], [{}, {}, {}], 'an empty gate asks for nothing');
+check(await readGatePlainly('u', says(404, {})), {}, 'no gate at all is an answer');
+await assert.rejects(readGatePlainly('u', says(403, {})), /403/, 'a refusal is not an answer: Firebase\'s own reader decides');
+const later = (ms, value) => new Promise((resolve, reject) => setTimeout(() => (value instanceof Error ? reject(value) : resolve(value)), ms));
+check(await firstAnswer([later(5, 'plain'), later(30, 'Firebase')]), 'plain', 'the first answer counts');
+check(await firstAnswer([later(5, new Error('403')), later(30, 'Firebase')]), 'Firebase', 'one refused: the other decides');
+await assert.rejects(firstAnswer([later(5, new Error('a')), later(10, new Error('b'))]), /b/, 'both failed: no signal');
+checks += 2;
 
 console.log(`version gate checks passed (${checks})`);

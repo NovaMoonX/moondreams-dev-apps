@@ -4,7 +4,10 @@ import * as Application from 'expo-application';
 import { useSyncExternalStore } from 'react';
 import { AppState, Linking, Platform } from 'react-native';
 
+import { EMULATOR_PORTS, FIREBASE_EMULATOR_HOST, USE_FIREBASE_EMULATORS } from '@/lib/firebase/emulators';
+
 import { playUpdate } from '../../modules/waybi-updates';
+import { firstAnswer, gateUrl, readGatePlainly } from './gateRead';
 import { createGateStore } from './gateStore';
 import { type GateDoc, isOlder, requiredVersion } from './required';
 
@@ -53,14 +56,28 @@ export async function openStore(urls: string[]): Promise<void> {
 }
 
 const gateDoc = () => doc(getFirestore(getApp()), 'appConfig', 'waybi');
+const FIRESTORE_HOST = USE_FIREBASE_EMULATORS
+  ? `http://${FIREBASE_EMULATOR_HOST}:${EMULATOR_PORTS.firestore}`
+  : 'https://firestore.googleapis.com';
+
+// A plain request beside Firebase's own reader, which takes longer to start (./gateRead.ts).
+const readServer = () =>
+  firstAnswer<GateDoc>([
+    readGatePlainly(gateUrl(FIRESTORE_HOST, getApp().options.projectId ?? ''), fetch),
+    getDocFromServer(gateDoc()).then((snapshot) => (snapshot.data() ?? {}) as GateDoc),
+  ]);
 
 // One copy for the whole app, so a screen drawn again after Android closed the last one still knows the answer.
 const installed = Application.nativeApplicationVersion;
 const store = createGateStore({
   required: installed ? (data) => requiredVersion(Platform.OS, installed, data, playUpdate) : null,
-  readServer: async () => ((await getDocFromServer(gateDoc())).data() ?? {}) as GateDoc,
+  readServer,
   watch: (onData, onError) => {
-    onSnapshot(gateDoc(), (snapshot) => onData((snapshot.data() ?? {}) as GateDoc), onError);
+    onSnapshot(
+      gateDoc(),
+      (snapshot) => onData((snapshot.data() ?? {}) as GateDoc, snapshot.metadata.fromCache),
+      onError,
+    );
   },
   // Offline, or no read rule yet: kept for the log.
   onError: (error) => console.warn('Version gate unreadable', error),
