@@ -32,27 +32,7 @@ env:
     env:
       PHONE: ${PHONE}
 - runFlow: subflows/past-asks.yaml
-# The tab tap can land while the map's sheet is still settling and do nothing (seen Dec 24 on #1845 and #1833: the
-# screen stayed on the map). Wait for the tab, and tap it once more if it didn't open.
-- waitForAnimationToEnd:
-    timeout: 5000
-- tapOn:
-    id: tab-sharing
-- extendedWaitUntil:
-    visible: Your account
-    timeout: 8000
-    optional: true
-- runFlow:
-    when:
-      notVisible: Your account
-    commands:
-      - takeScreenshot: second-tap-tab-sharing
-      - tapOn:
-          id: tab-sharing
-- extendedWaitUntil:
-    visible: Your account
-    timeout: 20000
-- tapOn: Your account
+- runFlow: to-account.yaml
 # Centred, so the row is clear of the Sign out footer even if a section above it settles after the scroll.
 - scrollUntilVisible:
     element: Delete account
@@ -73,7 +53,8 @@ env:
     text: Delete my account
     index: 1
 # Back on Your account, the day it runs and Cancel deletion at the top. The screen is still scrolled to where Delete
-# account was, so scroll back up to the card.
+# account was, so scroll back up to the card. Its first line is above the button, and the message that says the same
+# words can't be scrolled to instead (#2008's run, Dec 28), so go by the button, then a little further.
 - extendedWaitUntil:
     visible: Waybi deletes your account on .*
     timeout: 30000
@@ -85,6 +66,12 @@ env:
     element: Cancel deletion
     direction: UP
     timeout: 20000
+- swipe:
+    start: 50%, 35%
+    end: 50%, 75%
+    duration: 400
+- waitForAnimationToEnd
+- assertVisible: Cancel deletion
 - assertVisible: Waybi deletes your account on .*
 - takeScreenshot: delete-account-02-asked
 

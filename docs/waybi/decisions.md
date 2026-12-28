@@ -17,6 +17,7 @@ Questions for the owner that can wait. Each lane adds its own here and on its ta
 ### Dec 28
 
 - **Blocking, reporting, removing and Waybi's rules** (1:45 AM CT, "Yes to all"): built as drawn, with the rules text she was sent. A block saves who blocked whom, which only the blocker sees. The person blocked isn't told. The person who made a circle can take someone out of it ([#1940](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1940) blocks and removes; reporting and the rules follow in their own PRs, the rules last, since they promise the other two). Why: [the decision record](../decisions/2026-12-28-waybi-blocking.md).
+- **The map frames the others on show, not you** (10:24 AM ET), as a rule for all of Waybi: "I myself am aware of my location and I'm normally checking the app to see where others are. We should always have that consideration for Waybi." With nobody else on show it frames you; Center on me still goes to you. Record: `docs/decisions/2026-12-21-waybi-map.md`.
 
 ### Dec 24
 

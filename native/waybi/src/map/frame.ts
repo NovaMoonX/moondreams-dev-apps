@@ -46,6 +46,17 @@ export function middleSheetHeight(areaHeight: number, shares: readonly number[],
   return Math.max(areaHeight * shares[1] - cardRoom, Math.min(areaHeight * shares[1], areaHeight * shares[0] + ABOVE_FOLDED));
 }
 
+/**
+ * Who the map frames: the other people on show, never you as well, since you know where you are and open Waybi to see
+ * where they are (Nova, Dec 28: "We should always have that consideration for Waybi"). You're in view anyway when
+ * you're near them, and Center on me goes to you. With nobody else on show (alone, or everyone Hidden or on a break),
+ * it frames you.
+ */
+export function whoToFrame<T>(me: T | null, others: readonly T[]): T[] {
+  if (others.length > 0) return [...others];
+  return me === null ? [] : [me];
+}
+
 /** Where the camera goes to show every spot, or null when there is none. */
 export function cameraFrame(spots: FrameSpot[], padding: FramePadding): CameraFrame | null {
   if (spots.length === 0) return null;

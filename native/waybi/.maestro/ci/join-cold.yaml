@@ -17,7 +17,8 @@ appId: dev.moondreams.waybi
     commands:
       - tapOn: Maybe later
 - extendedWaitUntil:
-    visible: Your circles
+    visible:
+      id: tab-sharing
     timeout: 10000
 
 # The same, left with Android's Back.
@@ -33,13 +34,16 @@ appId: dev.moondreams.waybi
     commands:
       - tapOn: Maybe later
 - extendedWaitUntil:
-    visible: Your circles
+    visible:
+      id: tab-sharing
     timeout: 10000
 - takeScreenshot: join-cold-02-home
 
 # Already in: make a circle, keep its code, open the link cold, open the circle and go Back.
-- tapOn: Your circles
-- tapOn: "Start a circle.*"
+- tapOn:
+    id: tab-sharing
+- tapOn: Start a circle or join one
+- tapOn: "Start a circle. Name it.*"
 - tapOn: Family
 - tapOn: Make circle
 - extendedWaitUntil:
@@ -60,15 +64,16 @@ appId: dev.moondreams.waybi
 - takeScreenshot: join-cold-03-already-in
 - tapOn: Back
 - extendedWaitUntil:
-    visible: Your circles
+    visible:
+      id: tab-sharing
     timeout: 10000
 
 # Leave it again, so the next flow starts from no circle.
-- tapOn: Your circles
+- tapOn:
+    id: tab-sharing
 - tapOn: "Family.*Just you.*"
 - tapOn: Leave Family
 - tapOn: Leave
 - extendedWaitUntil:
     visible: "You're not in a circle yet.*"
     timeout: 10000
-- back

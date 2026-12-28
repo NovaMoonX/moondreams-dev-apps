@@ -177,8 +177,19 @@ export function liveDetail(dot: LiveDot, pausedLine: (pause: LivePause) => strin
  * What a pin's picture depends on. Android draws each pin into the map as a picture, and a change of look that only
  * changed its size used to be redrawn in place; going from Live (60pt) to an old spot (44pt) could leave the half-drawn
  * picture, a plain green dot with no letter, fade or clock (Dec 24, last-seen pictures), so an old spot looked like the
- * strongest pin on the map. Every change of freshness, badge or initial now makes the pin again (src/map/LiveDotPin.tsx).
+ * strongest pin on the map. Every change of freshness, badge, initial or photo now makes the pin again (src/map/LiveDotPin.tsx).
  */
-export function pinLook({ freshness, slowed, name }: { freshness: Freshness; slowed: boolean; name: string | null }) {
-  return `${freshness}:${slowed ? 'slowed' : ''}:${name ?? ''}`;
+export function pinLook({
+  freshness,
+  slowed,
+  name,
+  photo = 'none',
+}: {
+  freshness: Freshness;
+  slowed: boolean;
+  name: string | null;
+  /** A photo turning ready makes the pin again, with the photo in it (src/map/photoReady.tsx). */
+  photo?: 'none' | 'loading' | 'ready';
+}) {
+  return `${freshness}:${slowed ? 'slowed' : ''}:${name ?? ''}:${photo}`;
 }

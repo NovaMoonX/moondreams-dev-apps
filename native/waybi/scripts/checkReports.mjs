@@ -23,6 +23,7 @@ import {
   thanksLine,
   whenLine,
 } from '../src/reports/reportModel.ts';
+import { topOutset } from '../src/reports/wide.ts';
 import { REPORT_SCREENS, reportScreen } from '../src/reports/screens.ts';
 import { leftOutLine, pictureLine, sentRows } from '../src/reports/sentCopy.ts';
 
@@ -196,6 +197,20 @@ check('a report made with no signal waits, and goes at once when the signal is b
   assert.equal(nextToSend(afterTry(tried, 'a', 'later', 1000), 1000, 900), null);
   assert.equal(nextToSend(tried, 30_000).key, 'a');
 });
+check('a try that hung with no signal and ended after it came back is followed by a new one at once, then by waits', () => {
+  // Begun at 0, the signal back at 40 s, given up at 60 s (Dec 28: the report still waited 90 seconds later).
+  const hung = afterTry(addWaiting([], made('a', 0)), 'a', 'unreached', 60_000, 0);
+  assert.equal(nextToSend(hung, 60_000, 40_000).key, 'a');
+  // The signal never came back: it waits from when the try ended, so tries don't run one after the other.
+  assert.equal(nextToSend(hung, 61_000), null);
+  assert.equal(nextToSend(hung, 90_000).key, 'a');
+  // Failing with the signal back, the waits grow as before.
+  const again = (all, fromMs, toMs) => afterTry(all, 'a', 'later', toMs, fromMs);
+  const once = again(hung, 60_000, 70_000);
+  const twice = again(once, 100_000, 110_000);
+  assert.deepEqual([99_000, 100_000].map((ms) => nextToSend(once, ms, 40_000)?.key ?? null), [null, 'a']);
+  assert.deepEqual([169_000, 170_000].map((ms) => nextToSend(twice, ms, 40_000)?.key ?? null), [null, 'a']);
+});
 check('back online, each waiting report gets one try, not the oldest over and over', () => {
   const both = ['old', 'new'].map((key, i) => ({ ...made(key, i), tries: 3, lastTryMs: 0 }));
   const first = nextToSend(both, 1000, 900);
@@ -263,7 +278,7 @@ check('every screen has a name for a report, and no name is left over', () => {
 });
 check('a screen is found from its address, and one it does not know counts as showing where people are', () => {
   assert.equal(reportScreen(['(tabs)', 'map']).name, 'Map');
-  assert.equal(reportScreen(['circles']).name, 'Your circles');
+  assert.equal(reportScreen(['reports']).name, 'Your reports');
   assert.deepEqual(reportScreen(['circles', '[cid]', 'sees']).shows, ['people', 'places']);
   assert.equal(reportScreen([]).name, 'Opening');
   assert.deepEqual(reportScreen(['person', 'uid_9f8e7d']), { name: 'Another screen', shows: ['where'] });
@@ -387,6 +402,44 @@ check('the app and the server agree on the paths, the statuses and the longest r
   assert.equal(Number(/MAX_WORDS = (\d+)/.exec(server)?.[1]), MAX_WORDS);
   const statuses = /REPORT_STATUSES = \[([^\]]+)\]/.exec(server)?.[1].match(/[a-z]+/g);
   assert.deepEqual(statuses, Object.keys(STATUS_LOOK));
+});
+check('Report a problem is the same round button on every tab, with its words for screen readers', () => {
+  const button = readFileSync(join(ROOT, 'native/waybi/src/reports/ReportButton.tsx'), 'utf8');
+  assert.ok(/export function ReportButton\(\)/.test(button), 'it can look different from one tab to the next');
+  assert.ok(!/^\s*Report a problem\s*$/m.test(button), 'it shows its words');
+  assert.ok(/accessibilityLabel=\{[^}]*'Report a problem'\}/s.test(button.replace(/\$\{[^}]*\}/g, '')), 'a screen reader hears no name');
+});
+
+check('every tab has your picture in its corner, the one way to Your account', () => {
+  const app = join(ROOT, 'native/waybi/src/app/(tabs)');
+  for (const tab of ['map', 'places', 'sharing']) {
+    const source = readFileSync(join(app, `${tab}.tsx`), 'utf8');
+    assert.ok(/<(TabTop|AccountButton)\b/.test(source), `${tab} has no picture of you`);
+    assert.ok(!source.includes("push('/account')"), `${tab} opens Your account another way too`);
+  }
+});
+
+check('every address the app names in its code is a screen it has', () => {
+  // A screen that is taken out leaves its address behind in lists and links, where nothing else fails.
+  const here = join(ROOT, 'native/waybi/src');
+  const files = readdirSync(here, { recursive: true }).map(String).filter((file) => /\.tsx?$/.test(file));
+  const screens = files
+    .filter((file) => file.startsWith('app/') && !/^[_+]/.test(file.split('/').at(-1)))
+    .map((file) => file.slice(3, -4).replace(/\/\([^)]*\)/g, '').replace(/\/index$/, '') || '/');
+  const known = screens.map((path) => new RegExp(`^${path.replace(/\[[^\]]+\]/g, '[^/]+')}$`));
+  const lost = files.flatMap((file) =>
+    [...readFileSync(join(here, file), 'utf8').matchAll(/(startsWith\()?'(\/[a-z[\]()/-]*)'/g)]
+      .filter(([, isStart, path]) => !isStart && !known.some((screen) => screen.test(path.replace(/\/\([^)]*\)/g, '') || '/')))
+      .map(([, , path]) => `${file}: ${path}`),
+  );
+  assert.ok(screens.includes('/sharing') && screens.includes('/circles/[cid]'), 'the screens were not found');
+  assert.deepEqual(lost, []);
+});
+
+check('on an unfolded phone the top of Places reaches the same corners as Sharing', () => {
+  // A readable column of 600, centred, with 20 inside it, against Sharing's 32 from the edge.
+  for (const width of [731, 800, 840]) assert.equal((width - 600) / 2 + 20 - topOutset(width, 600), 32, `${width}`);
+  for (const width of [360, 412, 600, 690]) assert.equal(topOutset(width, 600), 0, `${width}`);
 });
 
 check('a report about a person is listed with no name and no words, and is answered, never fixed', () => {

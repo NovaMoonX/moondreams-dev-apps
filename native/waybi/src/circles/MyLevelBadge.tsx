@@ -8,7 +8,7 @@ import type { CircleMember, SharingLevel } from '@/data/sharing';
 import { requiredMissing, usePermissions } from '@/lib/permissions';
 import type { LivePause } from '@/live/liveDot';
 
-import { type MyBadge, myBadge } from './myBadge';
+import { type MyBadge, myBadge, shareBadge } from './myBadge';
 import { notSentLine, stillSees, useNotSentShown } from './NotSentYet';
 
 const WORDS = Object.fromEntries(LEVEL_CHOICES.map(({ level, chip }) => [level, chip])) as Record<SharingLevel, string>;
@@ -28,7 +28,7 @@ type Mine = {
 
 /**
  * What a circle sees of the signed-in person now (src/circles/myBadge.ts): the badge, and the words a screen reader
- * says for it. Null until what it depends on is read, so a badge never shows a guess.
+ * says for it, with the record the circle has (`sees`), for its end times. Null until what it depends on is read, so a badge never shows a guess.
  */
 export function useMyBadge({
   uid,
@@ -38,14 +38,15 @@ export function useMyBadge({
   nowMs,
   pause,
   noSignal,
-}: Mine): { badge: MyBadge; spoken: string } | null {
+}: Mine): { badge: MyBadge; spoken: string; sees: CircleMember } | null {
   const notSent = useNotSentShown(uid, cid);
   const server = useStillOnServer(uid, cid, me);
   const permissions = usePermissions();
   if (me === null || permissions === null) return null;
+  // The phone's own copy already holds a change that hasn't been sent; the circle has what the server has.
+  const sees = { ...me, ...server };
   const badge = myBadge({
-    // The phone's own copy already holds a change that hasn't been sent; the circle has what the server has.
-    shows: memberShows({ ...me, ...server }, nowMs),
+    shows: memberShows(sees, nowMs),
     words: WORDS,
     notSent,
     missing: requiredMissing(permissions),
@@ -55,8 +56,16 @@ export function useMyBadge({
   if (badge === null) return null;
   return {
     badge,
+    sees,
     spoken: notSent ? notSentLine(name, stillSees(server ?? me, nowMs)) : `Your sharing: ${badge.word}.`,
   };
+}
+
+/** What one person you share with for a while sees now. Null until what it depends on is read, as `useMyBadge`. */
+export function useMyShareBadge({ pause, noSignal }: Pick<Mine, 'pause' | 'noSignal'>): MyBadge | null {
+  const permissions = usePermissions();
+  if (permissions === null) return null;
+  return shareBadge({ words: WORDS, missing: requiredMissing(permissions), pause, noSignal });
 }
 
 /**

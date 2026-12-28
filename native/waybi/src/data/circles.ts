@@ -413,13 +413,3 @@ export function useCircle(cid: string): CircleView {
     ? { meta: state.meta, members: state.members, error: state.error }
     : { meta: null, members: null, error: null };
 }
-
-/** "7 people", "Just you", "You and Ash". */
-export function peopleLine(members: CircleMember[], myUid: string): string {
-  if (members.length <= 1) return 'Just you';
-  if (members.length === 2) {
-    const other = members.find((member) => member.uid !== myUid);
-    return other?.name ? `You and ${other.name}` : '2 people';
-  }
-  return `${members.length} people`;
-}

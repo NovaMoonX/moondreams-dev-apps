@@ -1,0 +1,14 @@
+# Pip over the app while the server says whether this version may still be used (src/versionGate/OpeningCover.tsx). On a
+# real start it's gone within a second or so, so a development screen holds it still. It must look as the splash does:
+# Pip in the middle, nothing else. scripts/ciOpenTime.sh times real starts.
+appId: dev.moondreams.waybi
+---
+- runFlow: lib/start.yaml
+- openLink: waybi://dev/opening
+- extendedWaitUntil:
+    visible:
+      id: opening-cover
+    timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: 01-pip
