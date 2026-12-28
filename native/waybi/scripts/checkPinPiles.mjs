@@ -323,6 +323,11 @@ const cases = [
       const right = pillCenter({ x: 370, y: 490 }, { width: 120, height: 44 }, area);
       assert.ok(right.x + 60 <= 392 + 1e-6 && right.y + 22 <= 492 + 1e-6, JSON.stringify(right));
       assert.deepEqual(pillCenter({ x: 200, y: 300 }, { width: 120, height: 44 }, area), { x: 200, y: 300 }, 'room already: unmoved');
+      // Every side, with the widest pill the words allow (four faces, +N and 160pt of words: about 300pt).
+      for (const at of [{ x: 0, y: 300 }, { x: 400, y: 300 }, { x: 200, y: 80 }, { x: 200, y: 500 }]) {
+        const c = pillCenter(at, { width: 300, height: 44 }, area);
+        assert.ok(c.x - 150 >= 8 - 1e-6 && c.x + 150 <= 392 + 1e-6 && c.y - 22 >= 88 - 1e-6 && c.y + 22 <= 492 + 1e-6, JSON.stringify([at, c]));
+      }
     },
   ],
   [

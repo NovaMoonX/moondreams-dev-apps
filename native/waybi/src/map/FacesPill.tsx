@@ -20,10 +20,13 @@ export function FacesPill({ faces: people, words }: { faces: PillFace[]; words: 
       {shown.map((face, i) => (
         <View
           key={face.uid}
-          className={cn('rounded-full border-2', face.live ? 'border-live' : 'border-popover', face.faded && 'opacity-60')}
+          className={cn('bg-popover rounded-full border-2', face.live ? 'border-live' : 'border-popover')}
           style={{ marginLeft: i === 0 ? 0 : PILL_STEP_PT - PILL_FACE_PT, zIndex: faces - i }}
         >
-          <PersonPicture uid={face.uid} name={face.name} photo={face.photo} size={PILL_FACE_PT - 4} />
+          {/* A faded face fades on a solid circle, so the map and the face behind it never show through. */}
+          <View className={cn('rounded-full', face.faded && 'opacity-60')}>
+            <PersonPicture uid={face.uid} name={face.name} photo={face.photo} size={PILL_FACE_PT - 4} />
+          </View>
         </View>
       ))}
       {more > 0 ? (

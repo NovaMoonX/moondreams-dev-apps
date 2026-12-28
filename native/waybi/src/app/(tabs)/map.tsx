@@ -74,7 +74,7 @@ import { boundaryLayers, highwayLayer, nameIn, phoneMapLanguage, placeNameLayers
 import { useDevLook } from '@/map/devLook';
 import { storeLabelLayer } from '@/map/storeLabels';
 import { useLiveRecords } from '@/map/useLiveRecords';
-import { MAP_TILES_URL, useCirclePlaces, useFirstMapHint, useWhereNames, type WhereAsk } from '@/map/useWhereNames';
+import { MAP_TILES_URL, useCirclePlaces, useWhereNames, type WhereAsk } from '@/map/useWhereNames';
 import { isMoving, type LatLon, metersBetween, type WhereAccess, whereLine } from '@/map/whereLine';
 import { PersonPage } from '@/person/PersonPage';
 import { useReceivedLog } from '@/tracking/useReceivedLog';
@@ -132,6 +132,8 @@ const RIDE_GAP = 12;
 /** Where the top controls end, with a little room, until they are laid out (they grow with larger text). */
 const TOP_CONTROLS_BOTTOM = 12 + 52 + 8;
 const TOP_SNAP = SNAPS.length - 1;
+/** How far the edge arrow's middle sits past the pill's side: its base (9pt long) just meets the pill. */
+const ARROW_TOUCH_PT = 3;
 /** The What's new card's height until it is laid out, its gap above the sheet, and the row's gap above it. */
 const NEWS_HEIGHT = 66;
 const NEWS_ABOVE_SHEET = 10;
@@ -648,7 +650,6 @@ export default function MapHome() {
         distance: (meters) => formatDistance(meters, units),
       })
     : null;
-  const showHint = useFirstMapHint(people.some((person) => person.spot !== null));
   const pinned = people.filter((person) => person.spot !== null);
   // Someone who leaves the circle on show closes their own page: the list comes back without them.
   const openPerson = openUid === null ? null : (people.find((person) => person.member.uid === openUid) ?? null);
@@ -1363,9 +1364,9 @@ export default function MapHome() {
               const width = edgeWidths[marker.key] ?? PILL_HEIGHT_PT;
               const cos = Math.cos(marker.angle);
               const sin = Math.sin(marker.angle);
-              // The arrow sits just outside the pill, where the line from its middle along the arrow leaves it.
+              // The arrow touches the pill where the line from its middle along the arrow leaves it, pointing out.
               const at = pillCenter(marker, { width, height: PILL_HEIGHT_PT }, edgeArea);
-              const reach = Math.min(Math.abs(cos) > 1e-6 ? width / 2 / Math.abs(cos) : Infinity, Math.abs(sin) > 1e-6 ? PILL_HEIGHT_PT / 2 / Math.abs(sin) : Infinity) + 6;
+              const reach = Math.min(Math.abs(cos) > 1e-6 ? width / 2 / Math.abs(cos) : Infinity, Math.abs(sin) > 1e-6 ? PILL_HEIGHT_PT / 2 / Math.abs(sin) : Infinity) + ARROW_TOUCH_PT;
               return (
                 <View key={marker.key} pointerEvents='box-none' style={[styles.edgeSlot, { left: at.x - 120, top: at.y - 24 }]}>
                   <Pressable
@@ -1594,11 +1595,6 @@ export default function MapHome() {
                     </Text>
                     {hasCircle ? <Text className='font-sans text-muted-foreground text-sm'>{countLine}</Text> : null}
                   </Pressable>
-                  {showHint ? (
-                    <Text testID='map-first-hint' className='font-sans text-muted-foreground pb-1 text-sm'>
-                      Tap someone to see them on the map.
-                    </Text>
-                  ) : null}
                   {circles.failed && circles.list.length > 0 ? couldntLoad : null}
                 </View>
               }
