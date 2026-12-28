@@ -15,13 +15,14 @@ run() { # name, expected lines (grep -x each), then env assignments
   rm -f "$out"
 }
 base=(EVENT=pull_request APP=true SCREENS= LIVE=false TRACKING=false ALL_SCREENS=false LIVE_LABEL=false)
-run "release PR runs every part" $'release=true\nrun-core=true\nrun-screens=true\nrun-screens-2=true\nrun-live=true' "${base[@]}" RELEASE=true
+run "release PR runs every part" $'release=true\nall-screens=true\nrun-core=true\nrun-screens=true\nrun-screens-2=true\nrun-live=true' "${base[@]}" RELEASE=true
 run "release PR with nothing else changed still runs" $'app=true\nrun-live=true' EVENT=pull_request APP=false RELEASE=true
-run "ordinary PR skips what it doesn't touch" $'release=false\nrun-core=true\nrun-screens=false\nrun-screens-2=false\nrun-live=false' "${base[@]}" RELEASE=false
-run "all-screens label runs the screens parts" $'run-screens=true\nrun-screens-2=true\nrun-live=false' "${base[@]}" ALL_SCREENS=true RELEASE=false
-run "a changed screens flow runs the screens parts" $'run-screens=true' "${base[@]}" SCREENS=native/waybi/.maestro/screens/home.yaml RELEASE=false
+run "ordinary PR skips what it doesn't touch" $'release=false\nall-screens=false\nrun-core=true\nrun-screens=false\nrun-screens-2=false\nrun-live=false' "${base[@]}" RELEASE=false
+run "all-screens label runs the screens parts" $'all-screens=true\nrun-screens=true\nrun-screens-2=true\nrun-live=false' "${base[@]}" ALL_SCREENS=true RELEASE=false
+run "a changed screens flow runs only that flow" $'run-screens=true\nall-screens=false' "${base[@]}" SCREENS=native/waybi/.maestro/screens/home.yaml RELEASE=false
+run "changed test data runs every screens flow" $'all-screens=true\nrun-screens=true\nrun-screens-2=true\nrun-live=false' "${base[@]}" SCREENS_LIB=true RELEASE=false
 run "Live code runs the live part" $'run-live=true' "${base[@]}" LIVE=true RELEASE=false
-run "a push to main only builds" $'run-core=build\nrun-screens=false\nrun-live=false\nrelease=false' EVENT=push APP=true RELEASE=true
+run "a push to main only builds" $'run-core=build\nrun-screens=false\nrun-live=false\nrelease=false\nall-screens=false' EVENT=push APP=true RELEASE=true SCREENS_LIB=true
 run "a by-hand run does core and Live" $'run-core=true\nrun-live=true\nrun-screens=false' EVENT=workflow_dispatch
 [ "$fails" -eq 0 ] || { echo "$fails case(s) failed"; exit 1; }
-echo "ok: which phone parts run, 8 cases"
+echo "ok: which phone parts run, 9 cases"

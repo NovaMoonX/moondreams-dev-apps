@@ -4,7 +4,9 @@
 # A part that doesn't run still shows as a passed check (GitHub can't skip one part of a matrix), so its check is named
 # "skipped, not run" (Dec 25: main's "passed" Live parts were 4-second skips). A PR that changes Waybi's version is a
 # release and runs every part, with no label (Dec 27: 0.1.6's two screens parts passed in 5 seconds as skips).
-# Env: EVENT, APP, SCREENS, LIVE, TRACKING, ALL_SCREENS, LIVE_LABEL, RELEASE. Tested by scripts/ciPartsTest.sh.
+# A change to the screens flows' test data or shared steps (.maestro/screens/lib) runs every screens flow too (Dec 28:
+# new test data folded Your places' Work out of sight, unseen for days).
+# Env: EVENT, APP, SCREENS, LIVE, TRACKING, ALL_SCREENS, LIVE_LABEL, RELEASE, SCREENS_LIB. Tested by scripts/ciPartsTest.sh.
 set -euo pipefail
 out="${GITHUB_OUTPUT:?}"
 case "$EVENT" in
@@ -17,6 +19,9 @@ release=false
 echo "app=$app" >> "$out"
 echo "live=$live" >> "$out"
 echo "release=$release" >> "$out"
+all_screens=false
+[ "$EVENT" = pull_request ] && { [ "$release" = true ] || [ "${ALL_SCREENS:-false}" = true ] || [ "${SCREENS_LIB:-false}" = true ]; } && all_screens=true
+echo "all-screens=$all_screens" >> "$out"
 not_run=""
 skip() { echo "run-$1=false" >> "$out"; not_run+="$1: $2"$'\n'; }
 if [ "$EVENT" = push ]; then
@@ -26,11 +31,11 @@ if [ "$EVENT" = push ]; then
   skip live "pushes to main run no flows; Live with Waybi closed runs on main by hand."
 else
   echo "run-core=true" >> "$out"
-  if [ "$EVENT" = pull_request ] && { [ "$release" = true ] || [ "${ALL_SCREENS:-false}" = true ] || [ -n "${SCREENS:-}" ]; }; then
+  if [ "$EVENT" = pull_request ] && { [ "$all_screens" = true ] || [ -n "${SCREENS:-}" ]; }; then
     echo "run-screens=true" >> "$out"; echo "run-screens-2=true" >> "$out"
   elif [ "$EVENT" = pull_request ]; then
-    skip screens "this PR changes no screens flow and has no all-screens label."
-    skip screens-2 "this PR changes no screens flow and has no all-screens label."
+    skip screens "this PR changes no screens flow or test data and has no all-screens label."
+    skip screens-2 "this PR changes no screens flow or test data and has no all-screens label."
   else
     skip screens "a run on main checks Live, not screens."
     skip screens-2 "a run on main checks Live, not screens."
