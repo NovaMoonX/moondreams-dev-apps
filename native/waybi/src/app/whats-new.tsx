@@ -18,7 +18,7 @@ import { useEffect } from 'react';
 import { Text, View } from 'react-native';
 import { useCSSVariable } from 'uniwind';
 
-import { BackButton, GroupHeading } from '@/circles/parts';
+import { GroupHeading, PageHeader } from '@/circles/parts';
 import { type NewsIcon, WHATS_NEW, type WhatsNewEntry } from '@/constants/whatsNew';
 import { news } from '@/news/news';
 
@@ -81,17 +81,9 @@ export default function WhatsNew() {
   const onTint = String(useCSSVariable('--color-secondary-foreground') ?? '');
   useEffect(() => news.close(), []);
   return (
-    <Screen className='pt-4'>
-      <View testID='whats-new' className='w-full max-w-[560px] gap-4 self-center'>
-        <View className='flex-row items-center gap-3.5'>
-          <BackButton />
-          <Text
-            accessibilityRole='header'
-            className='font-title text-foreground min-w-0 flex-1 text-[30px] leading-[35px]'
-          >
-            What&apos;s new
-          </Text>
-        </View>
+    <Screen className='pt-3'>
+      <View testID='whats-new' className='gap-4'>
+        <PageHeader title="What's new" />
         {WHATS_NEW.map((release, at) => (
           <View
             key={release.version}
