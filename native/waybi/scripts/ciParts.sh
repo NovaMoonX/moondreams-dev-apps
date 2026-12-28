@@ -98,6 +98,8 @@ else
     skip places "a run on main checks Live, not arriving at places."
   fi
 fi
+# Probe only (throwaway, never merged): the more part alone.
+echo 'parts=["more"]' >> "$out"; echo "run-more=true" >> "$out"
 { echo "not-run<<EOF"; printf '%s' "$not_run"; echo "EOF"; } >> "$out"
 [ "$release" = false ] || echo "This PR changes Waybi's version: every part runs."
 [ "$app" = true ] || echo "Nothing in the app changed, so no part runs."
