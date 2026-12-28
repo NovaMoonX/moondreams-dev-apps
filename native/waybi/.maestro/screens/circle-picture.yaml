@@ -24,6 +24,10 @@ appId: dev.moondreams.waybi
 - assertVisible: Choose your own photo
 - waitForAnimationToEnd:
     timeout: 3000
+- assertVisible:
+    id: circle-picture-end
+    above:
+      id: save-circle-picture
 - takeScreenshot: 02-sheet
 - tapOn:
     id: circle-picture-trip
@@ -60,14 +64,22 @@ appId: dev.moondreams.waybi
       STEP: photo
 - tapOn:
     id: change-circle-picture
-# Below the pictures, so out of sight on a short screen or with large text.
-- scrollUntilVisible:
-    element:
+- extendedWaitUntil:
+    visible:
       id: remove-circle-photo
-    direction: DOWN
     timeout: 20000
 - waitForAnimationToEnd:
     timeout: 3000
+# Everything in the sheet is above Save without scrolling, and the two photo buttons share a line. Maestro's `above` and
+# `below` compare the tops, so the end of the sheet is what tells: a button half under Save passed as visible (Dec 28).
+- assertVisible:
+    id: circle-picture-end
+    above:
+      id: save-circle-picture
+- assertNotVisible:
+    id: remove-circle-photo
+    below:
+      id: circle-picture-from-phone
 - takeScreenshot: 05-photo
 - tapOn:
     id: remove-circle-photo
