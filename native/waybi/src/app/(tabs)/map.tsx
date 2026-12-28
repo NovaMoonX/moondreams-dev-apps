@@ -61,6 +61,7 @@ import { YouRow } from '@/map/YouRow';
 import { Pip } from '@/art/WaybiArt';
 import { photoUri } from '@/photos/photoModel';
 import { PlacesOnMap } from '@/places/PlacesOnMap';
+import { PlacePointsProbe } from '@/map/PlacePointsProbe';
 import { usePlaces } from '@/places/usePlaces';
 
 // The map home (canvas boards ScreenMap and DarkMap): the circle on show, everyone in it you can see as an avatar
@@ -945,6 +946,13 @@ export default function MapHome() {
           <Text testID='map-style-loads' style={styles.probe}>
             {`style loads ${styleLoads}, ${scheme}`}
           </Text>
+        ) : null}
+        {__DEV__ ? (
+          // Where each shown place's picture sits on screen, for the check that taps them (place-icon-taps.yaml).
+          <PlacePointsProbe
+            mapRef={mapRef}
+            places={places.filter((place) => (circle ? place.circleIds.includes(circle.cid) : place.isMine))}
+          />
         ) : null}
         {__DEV__ ? (
           // Each pin on the map with the look it was last made with, so a screens flow waits for an old spot's pin to be
