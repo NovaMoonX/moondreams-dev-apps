@@ -45,5 +45,5 @@ export function PlacePointsProbe({
 
 const styles = StyleSheet.create({
   probe: { position: 'absolute', left: 0, top: 4, fontSize: 2, lineHeight: 3, opacity: 0.02 },
-  button: { position: 'absolute', right: 0, bottom: 0, width: 4, height: 4, opacity: 0.02 },
+  button: { position: 'absolute', left: 30, top: 0, width: 8, height: 8, opacity: 0.02 },
 });
