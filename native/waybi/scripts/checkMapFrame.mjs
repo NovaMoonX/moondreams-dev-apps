@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 
 import { pinKey } from '../src/map/pinKey.ts';
-import { cameraFrame, FRAME_START, framePadding, middleSheetHeight, nextFrameStep, SINGLE_SPOT_ZOOM } from '../src/map/frame.ts';
+import { cameraFrame, FRAME_START, framePadding, middleSheetHeight, nextFrameStep, SINGLE_SPOT_ZOOM, whoToFrame } from '../src/map/frame.ts';
 
 const AREA = 800;
 const SHEET_MIDDLE = AREA * 0.52;
@@ -134,6 +134,16 @@ const cases = [
   }],
   ['a circle with nobody on the map yet waits for its first spot', () => {
     assert.deepEqual(framedAt([{ cid: 'work', holders: '', allRead: true }, { cid: 'work', holders: 'sam', allRead: true }]), [1]);
+  }],
+  // Nova, Dec 28: in Florida with everyone in New York and Maine, the map shows the Northeast, not all three.
+  ['the map frames the others on show, not you, and you only when nobody else is on show', () => {
+    const me = { uid: 'me', spot: { lat: 27.95, lon: -82.46 } };
+    const others = [{ uid: 'sam', spot: sam }, { uid: 'pat', spot: { lat: 44.31, lon: -69.78 } }];
+    assert.deepEqual(whoToFrame(me, others), others);
+    const frame = cameraFrame(whoToFrame(me, others).map((entry) => entry.spot), padding);
+    assert.ok(frame.kind === 'fit' && frame.bounds[1] > 40, 'Florida stays out of the frame');
+    assert.deepEqual(whoToFrame(me, []), [me], 'alone, or everyone Hidden or on a break: you');
+    assert.deepEqual(whoToFrame(null, []), []);
   }],
   // Android keeps a pin's old picture when its look changes at the same size (Live lane on #1737, Dec 22), so every
   // change of look is a new key and the pin is made again.

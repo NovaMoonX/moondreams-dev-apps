@@ -14,6 +14,10 @@ Questions for the owner that can wait. Each lane adds its own here and on its ta
 
 ## Log
 
+### Dec 28
+
+- **The map frames the others on show, not you** (10:24 AM ET), as a rule for all of Waybi: "I myself am aware of my location and I'm normally checking the app to see where others are. We should always have that consideration for Waybi." With nobody else on show it frames you; Center on me still goes to you. Record: `docs/decisions/2026-12-21-waybi-map.md`.
+
 ### Dec 24
 
 - **Status pages show only what matters now, and are rewritten, not appended to, in every app** (4:41 AM ET): "can we rewrite the status page to only mention what matters and for it to be written in a way that's easily readable? Should be a given for all status pages going forward." The rule is `docs/conventions/status-pages.md`.
