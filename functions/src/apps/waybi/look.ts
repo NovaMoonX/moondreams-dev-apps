@@ -8,6 +8,7 @@
 // Owner, Dec 23, 9:58 PM ET: the gap before the same person asks again is 5 min; anyone in a circle can be asked,
 // whatever level they share at (a break still ends it); Never is shown to the asker as turned off rather than as a no.
 
+import type { AskDelivery } from './blocks.js';
 import type { WaybiPush } from './waybiPush.js';
 import type { MemberRecord } from './sharingGrants.js';
 
@@ -124,11 +125,30 @@ export function lookEligibility(
   return open.length > 0 ? 'yes' : 'notShared';
 }
 
+/**
+ * The facts as someone the owner blocked may know them (#1940): as Hidden, with no break and no one-to-one share, so
+ * the answer to an ask is the one a Hidden person's would get, never "you already see them Live".
+ */
+export const factsWhenBlocked = (facts: LookFacts): LookFacts => ({
+  ...facts,
+  shared: facts.shared.map((record) => ({
+    ...record,
+    level: 'nothing',
+    breakUntil: null,
+    goLiveUntil: null,
+  })),
+  directUntil: null,
+});
+
 export type LookStore = {
+  /** How a message from `from` to `to` goes out, by who blocked whom (`askDelivery`, blocks.ts). */
+  delivery(from: string, to: string): Promise<AskDelivery>;
   facts(owner: string, viewer: string): Promise<LookFacts>;
   setting(owner: string, viewer: string): Promise<LookSetting>;
-  /** How many asks reached `owner` since `sinceMs`, from anyone. */
-  asksSince(owner: string, sinceMs: number): Promise<number>;
+  /** Takes back Always allow for the viewer, so they are on Ask me; a Never stays. */
+  clearAlways(owner: string, viewer: string): Promise<void>;
+  /** How many asks reached `owner` since `sinceMs`. One by someone `owner` blocked counts only for that `viewer`. */
+  asksSince(owner: string, sinceMs: number, viewer: string): Promise<number>;
   read(owner: string, viewer: string): Promise<LookRecord | null>;
   /** Writes `next` only if the viewer may ask now (`nextAskAtMs` null on the stored record); false when not. */
   claimAsk(
@@ -157,6 +177,8 @@ export type LookStore = {
 export type Refusal =
   | 'self'
   | 'notShared'
+  /** Only ever for the person who made the block. */
+  | 'blocked'
   | 'turnedOff'
   | 'alreadyLive'
   | 'tooSoon'
@@ -166,8 +188,10 @@ export type Refusal =
   | 'notLooking'
   | 'badAnswer';
 
+/** `rehearse`: the person asked blocked the asker, so everything runs but no phone is reached (blocks.ts). */
 export type AskResult =
-  { ok: true; record: LookRecord } | { ok: false; reason: Refusal };
+  | { ok: true; record: LookRecord; rehearse: boolean }
+  | { ok: false; reason: Refusal };
 
 export async function askLook(
   store: LookStore,
@@ -176,15 +200,20 @@ export async function askLook(
   nowMs: number,
 ): Promise<AskResult> {
   if (viewer === owner) return { ok: false, reason: 'self' };
-  const can = lookEligibility(await store.facts(owner, viewer), nowMs);
+  const delivery = await store.delivery(viewer, owner);
+  const rehearse = delivery === 'rehearse';
+  const facts = await store.facts(owner, viewer);
+  const can = lookEligibility(rehearse ? factsWhenBlocked(facts) : facts, nowMs);
   if (can !== 'yes') return { ok: false, reason: can };
+  if (delivery === 'refuse') return { ok: false, reason: 'blocked' };
   const setting = await store.setting(owner, viewer);
   // Never: nothing is written and nobody is notified; the asker's screen already shows asking as turned off.
   if (setting === 'never') return { ok: false, reason: 'turnedOff' };
-  const state = outcomeFor(setting);
+  // An Always allow from before the block never lets them in: the ask is one nobody answers.
+  const state = rehearse ? 'ask' : outcomeFor(setting);
   if (
     state === 'ask' &&
-    (await store.asksSince(owner, nowMs - 60 * 60 * 1000)) >=
+    (await store.asksSince(owner, nowMs - 60 * 60 * 1000, viewer)) >=
       MAX_LOOK_ASKS_PER_HOUR
   )
     return { ok: false, reason: 'tooManyAsks' };
@@ -196,7 +225,7 @@ export async function askLook(
         : { askedAt: nowMs, state };
   if (!(await store.claimAsk(owner, viewer, record, nowMs)))
     return { ok: false, reason: 'tooSoon' };
-  return { ok: true, record };
+  return { ok: true, record, rehearse };
 }
 
 /**
@@ -223,11 +252,41 @@ export async function endLooksNoLongerShared(
   return ended.filter(Boolean).length;
 }
 
+/**
+ * When `blocker` blocks `person`: a running Look between them ends now, either way, as Stop ends it, so the person
+ * looking sees what any ended Look shows. `person` goes from Always allow to Ask me, which `blocker` can also pick any
+ * time. What `person` picked for `blocker` stays, since a change on their own phone would give the block away. An open
+ * ask stays too, and is never answered. Returns how many Looks ended.
+ */
+export async function endLooksOnBlock(
+  store: LookStore,
+  blocker: string,
+  person: string,
+  nowMs: number,
+): Promise<number> {
+  await store.clearAlways(blocker, person);
+  const ended = await Promise.all(
+    [
+      [blocker, person],
+      [person, blocker],
+    ].map(([owner, viewer]) =>
+      store.claimChange(
+        owner,
+        viewer,
+        (now) => isLooking(now, nowMs),
+        (now) => ({ ...now, untilMs: nowMs }),
+      ),
+    ),
+  );
+  return ended.filter((record) => record !== null).length;
+}
+
 export type LookAnswer = 'yes' | 'no' | 'stop';
 export const LOOK_ANSWERS: readonly LookAnswer[] = ['yes', 'no', 'stop'];
 
 export type AnswerResult =
-  { ok: true; record: LookRecord } | { ok: false; reason: Refusal };
+  | { ok: true; record: LookRecord; rehearse: boolean }
+  | { ok: false; reason: Refusal };
 
 /** The owner's answer to an open ask (yes or no), or Stop on a running Look, which ends it now. */
 export async function answerLook(
@@ -250,9 +309,11 @@ export async function answerLook(
       (now) => ({ ...now, untilMs: nowMs }),
     );
     return after
-      ? { ok: true, record: after }
+      ? { ok: true, record: after, rehearse: false }
       : { ok: false, reason: 'notLooking' };
   }
+  const delivery = await store.delivery(owner, viewer);
+  if (delivery === 'refuse') return { ok: false, reason: 'blocked' };
   if (before === null || before.state !== 'ask')
     return { ok: false, reason: 'noAsk' };
   if (!isOpenAsk(before, nowMs)) return { ok: false, reason: 'expired' };
@@ -276,7 +337,9 @@ export async function answerLook(
           }
         : { ...now, state: 'declined', answeredAt: nowMs },
   );
-  return after ? { ok: true, record: after } : { ok: false, reason: 'noAsk' };
+  return after
+    ? { ok: true, record: after, rehearse: delivery === 'rehearse' }
+    : { ok: false, reason: 'noAsk' };
 }
 
 export const firstName = (name: string) =>

@@ -9,6 +9,7 @@ import {
   askLook,
   askLookPush,
   endLooksNoLongerShared,
+  endLooksOnBlock,
   lookEligibility,
   lookingPush,
   nextAskAtMs,
@@ -21,6 +22,7 @@ import {
   type LookSetting,
   type LookStore,
 } from '../../functions/src/apps/waybi/look.ts';
+import { askDelivery } from '../../functions/src/apps/waybi/blocks.ts';
 import type { MemberRecord } from '../../functions/src/apps/waybi/sharingGrants.ts';
 
 // Look now (#1784) against an in-memory database on a fixed clock. Run: npm run check:waybi-look
@@ -48,7 +50,10 @@ const member = (
 function memory(
   facts: Record<string, Partial<LookFacts>>,
   settings: Record<string, LookSetting> = {},
+  blocked: string[] = [],
 ) {
+  /** `owner/person` for each block. */
+  const blocks = new Set(blocked);
   const looks = new Map<string, LookRecord>();
   const s: LookStore = {
     facts: async (o, v) => ({
@@ -58,9 +63,21 @@ function memory(
       ...facts[`${o}/${v}`],
     }),
     setting: async (o, v) => settings[`${o}/${v}`] ?? 'ask',
-    asksSince: async (o, since) =>
+    delivery: (from, to) =>
+      askDelivery(
+        { read: async (path) => (blocks.has(path.replace('waybi/blocks/', '')) ? { at: 1 } : null) },
+        from,
+        to,
+      ),
+    clearAlways: async (o, v) => {
+      if (settings[`${o}/${v}`] === 'always') delete settings[`${o}/${v}`];
+    },
+    asksSince: async (o, since, viewer) =>
       [...looks.entries()].filter(
-        ([k, r]) => k.startsWith(`${o}/`) && r.askedAt >= since,
+        ([k, r]) =>
+          k.startsWith(`${o}/`) &&
+          r.askedAt >= since &&
+          (k === `${o}/${viewer}` || !blocks.has(k)),
       ).length,
     read: async (o, v) => looks.get(`${o}/${v}`) ?? null,
     claimAsk: async (o, v, next, now) => {
@@ -87,7 +104,7 @@ function memory(
       return true;
     },
   };
-  return { store: s, looks };
+  return { store: s, looks, blocks };
 }
 
 const onMap = { shared: [member('live')] };
@@ -233,7 +250,7 @@ await check(
   async () => {
     const db = memory({ 'kai/mom': onMap });
     const r = await askLook(db.store, 'mom', 'kai', NOW);
-    assert.deepEqual(r, { ok: true, record: { askedAt: NOW, state: 'ask' } });
+    assert.deepEqual(r, { ok: true, record: { askedAt: NOW, state: 'ask' }, rehearse: false });
   },
 );
 
@@ -241,14 +258,12 @@ await check('Always allow starts a Look at once, for LOOK_MS', async () => {
   const db = memory({ 'kai/mom': onMap }, { 'kai/mom': 'always' });
   const r = await askLook(db.store, 'mom', 'kai', NOW);
   assert.deepEqual(r, {
-    ok: true,
-    record: {
+    ok: true, record: {
       askedAt: NOW,
       state: 'allowed',
       untilMs: NOW + LOOK_MS,
       answeredAt: NOW,
-    },
-  });
+    }, rehearse: false });
 });
 
 await check('Never: the ask is refused as turned off, nothing is written and nobody is notified', async () => {
@@ -288,14 +303,12 @@ await check(
     await askLook(db.store, 'mom', 'kai', NOW);
     const r = await answerLook(db.store, 'kai', 'mom', 'yes', NOW + MIN);
     assert.deepEqual(r, {
-      ok: true,
-      record: {
+      ok: true, record: {
         askedAt: NOW,
         state: 'allowed',
         untilMs: NOW + MIN + LOOK_MS,
         answeredAt: NOW + MIN,
-      },
-    });
+      }, rehearse: false });
     assert.equal(db.looks.get('kai/sam'), undefined);
   },
 );
@@ -540,5 +553,72 @@ await check(
       );
   },
 );
+
+const settle = async (setting: LookSetting, facts: Partial<LookFacts>, blocks: string[]) => {
+  const world = memory({ 'kai/mia': facts }, { 'kai/mia': setting }, blocks);
+  return { world, result: await askLook(world.store, 'mia', 'kai', NOW) };
+};
+
+await check("a block: an ask gets the answer a Hidden person's would, whatever they share, and reaches no phone", async () => {
+  const hidden = await settle('ask', { shared: [member('nothing')] }, []);
+  assert.deepEqual(hidden.result, { ok: true, record: { askedAt: NOW, state: 'ask' }, rehearse: false });
+  const shares: Partial<LookFacts>[] = [
+    { shared: [member('stream')] },
+    { shared: [member('live', { goLiveUntil: NOW + MIN })] },
+    { shared: [member('places', { breakUntil: NOW + MIN })] },
+    { shared: [member('live')], directUntil: NOW + MIN },
+  ];
+  for (const facts of shares) {
+    const { result, world } = await settle('ask', facts, ['kai/mia']);
+    assert.deepEqual(result, { ...hidden.result, rehearse: true });
+    assert.deepEqual([...world.looks], [...hidden.world.looks]);
+  }
+});
+
+await check('a block: Always allow never lets them in, and a Never still reads as turned off', async () => {
+  const always = await settle('always', onMap, ['kai/mia']);
+  assert.ok(always.result.ok && always.result.record.state === 'ask' && always.result.rehearse);
+  const never = await settle('never', onMap, ['kai/mia']);
+  assert.deepEqual(never.result, { ok: false, reason: 'turnedOff' });
+});
+
+await check('a block: only the person who made it is told, asking or answering', async () => {
+  const { result } = await settle('ask', onMap, ['mia/kai']);
+  assert.deepEqual(result, { ok: false, reason: 'blocked' });
+  // Mia asked, then Kai blocked her: Kai can't say yes by mistake. Then the other way: Mia blocked Kai after asking.
+  const kais = memory({ 'kai/mia': onMap });
+  await askLook(kais.store, 'mia', 'kai', NOW);
+  kais.blocks.add('kai/mia');
+  assert.deepEqual(await answerLook(kais.store, 'kai', 'mia', 'yes', NOW), { ok: false, reason: 'blocked' });
+  const mias = memory({ 'kai/mia': onMap });
+  await askLook(mias.store, 'mia', 'kai', NOW);
+  mias.blocks.add('mia/kai');
+  const yes = await answerLook(mias.store, 'kai', 'mia', 'yes', NOW);
+  assert.ok(yes.ok && yes.rehearse);
+});
+
+await check('a block ends a running Look both ways, as Stop would, and takes back Always allow from the blocker only', async () => {
+  const both = { 'kai/mia': onMap, 'mia/kai': onMap };
+  const w = memory(both, { 'kai/mia': 'always', 'mia/kai': 'always' });
+  await askLook(w.store, 'mia', 'kai', NOW);
+  await askLook(w.store, 'kai', 'mia', NOW);
+  w.blocks.add('kai/mia');
+  assert.equal(await endLooksOnBlock(w.store, 'kai', 'mia', NOW + MIN), 2);
+  for (const pair of ['kai/mia', 'mia/kai'])
+    assert.deepEqual(w.looks.get(pair), { askedAt: NOW, state: 'allowed', answeredAt: NOW, untilMs: NOW + MIN });
+  assert.equal(await w.store.setting('kai', 'mia'), 'ask');
+  assert.equal(await w.store.setting('mia', 'kai'), 'always');
+});
+
+await check("a block: an open ask stays as it was, and their asks don't use up the person's limit for anyone else", async () => {
+  const w = memory({ 'kai/mia': onMap, 'kai/leo': onMap });
+  await askLook(w.store, 'mia', 'kai', NOW);
+  const before = w.looks.get('kai/mia');
+  w.blocks.add('kai/mia');
+  assert.equal(await endLooksOnBlock(w.store, 'kai', 'mia', NOW + 1), 0);
+  assert.deepEqual(w.looks.get('kai/mia'), before);
+  assert.equal(await w.store.asksSince('kai', NOW - MIN, 'leo'), 0);
+  assert.equal(await w.store.asksSince('kai', NOW - MIN, 'mia'), 1);
+});
 
 console.log(`waybi look checks passed (${passed})`);

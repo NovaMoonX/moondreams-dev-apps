@@ -3,7 +3,7 @@ import type { Reference } from 'firebase-admin/database';
 import { logger } from 'firebase-functions';
 import { onValueWritten } from 'firebase-functions/v2/database';
 
-import { endWaybiLooksFor } from './lookCallables.js';
+import { endWaybiLooksFor, endWaybiLooksOnBlock } from './lookCallables.js';
 import {
   syncBlock,
   syncDirectShare,
@@ -76,6 +76,8 @@ export const syncWaybiBlock = onValueWritten(
   { ...TRIGGER_OPTIONS, ref: '/waybi/blocks/{owner}/{person}' },
   async (event) => {
     const { owner, person } = event.params;
+    if (event.data.after.exists())
+      await endWaybiLooksOnBlock(event.data.after.ref.root, owner, person);
     await syncBlock(
       rtdbStore(event.data.after.ref.root),
       owner,

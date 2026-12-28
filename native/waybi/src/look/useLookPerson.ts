@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 
+import { asSeen } from '@/blocks/blockModel';
 import { memberShows } from '@/data/breakTimes';
 import { type CircleMember, watchCircleMembers, watchMyCircleIds } from '@/data/sharing';
 
@@ -41,9 +42,13 @@ export function useOtherPerson(me: string | null, other: string) {
   return { name, shared, inCircle: shared.length > 0 };
 }
 
-/** Whether the signed-in person may ask to look at someone, from what each shared circle shows them now. */
-export const askableNow = (shared: CircleMember[], nowMs: number) =>
-  canAsk(shared.map((member) => memberShows(member, nowMs)));
+/**
+ * Whether the signed-in person may ask to look at someone, from what each shared circle shows them now, as the map
+ * shows it (`asSeen`): with no grant they read as Hidden, so someone who blocked them is never "already Live". Null
+ * until the grant is read.
+ */
+export const askableNow = (shared: CircleMember[], granted: boolean | undefined, nowMs: number) =>
+  granted === undefined ? null : canAsk(shared.map((member) => memberShows(asSeen(member, granted), nowMs)));
 
 /** The signed-in person's ask to `other`, as the server last wrote it. */
 export function useMyLook(me: string | null, other: string): LookRecord | null {

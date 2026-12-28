@@ -5,6 +5,7 @@ import { Text, View } from 'react-native';
 
 import { useAuth } from '@/auth/AuthProvider';
 import { BackButton, Copy, goBack, GroupHeading, useAndroidBack } from '@/circles/parts';
+import { useGrants } from '@/data/grants';
 import { DebugOnly } from '@/debug/DebugBlock';
 import { useShowError } from '@/debug/DebugDetails';
 import { CallableError } from '@/lib/firebase/callable';
@@ -53,7 +54,8 @@ function LookScreen() {
   const look = viewerLook(mine, now);
   const turnedOff = me !== null && theirChoice === 'never' && look.kind !== 'looking';
   const name = person.name ?? 'They';
-  const can = askableNow(person.shared, now);
+  const granted = useGrants(me, [other], true)[other];
+  const can = askableNow(person.shared, granted, now);
   useAndroidBack(goBack);
 
   const ask = async () => {

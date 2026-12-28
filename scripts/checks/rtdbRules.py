@@ -121,6 +121,7 @@ def seed_sharing(me, live, point, stream):
         call('PUT', f'waybi/blocks/{s[k]}/{me}', {'at': NOW, 'name': 'Me'}, 'owner')
     # Looks as the Look callables write them: under the owner (read by the rules) and mirrored under the viewer.
     looks = {
+        'blockedMe': {'askedAt': NOW, 'state': 'allowed', 'untilMs': NOW + hour, 'answeredAt': NOW},
         'look': {'askedAt': NOW, 'state': 'allowed', 'untilMs': NOW + hour, 'answeredAt': NOW},
         'lookOver': {'askedAt': NOW - hour, 'state': 'allowed', 'untilMs': NOW - 1000, 'answeredAt': NOW - hour},
         'lookAsk': {'askedAt': NOW, 'state': 'ask', 'untilMs': NOW + hour},
@@ -176,6 +177,8 @@ def sharing_cases(me, me_tok, sharing):
         ('look: an ended Look cannot be read Live, with no cleanup run', 'GET', f'waybi/stream/{s["lookOver"]}', None, me_tok, 'deny'),
         ('look: an ask not yet answered cannot be read Live', 'GET', f'waybi/stream/{s["lookAsk"]}', None, me_tok, 'deny'),
         ('look: a no cannot be read Live', 'GET', f'waybi/stream/{s["lookDeclined"]}', None, me_tok, 'deny'),
+        ('look: block: a running Look cannot reach past a block', 'GET', f'waybi/stream/{s["blockedMe"]}', None, me_tok, 'deny'),
+        ('look: block: the asker still reads their own ask, as any asker does', 'GET', f'waybi/looks/{s["blockedMe"]}/{me}', None, me_tok, 'allow'),
         ('look: the asker reads their Look', 'GET', f'waybi/looks/{s["look"]}/{me}', None, me_tok, 'allow'),
         ('look: the looked-at person reads every Look at them', 'GET', f'waybi/looks/{s["look"]}', None, tok['look'], 'allow'),
         ('look: the asker reads every Look at that person', 'GET', f'waybi/looks/{s["look"]}', None, me_tok, 'deny'),

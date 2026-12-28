@@ -4,10 +4,12 @@ import { getDatabase, type Reference } from 'firebase-admin/database';
 import { logger } from 'firebase-functions';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
 
+import { askDelivery } from './blocks.js';
 import {
   answerLook,
   askLook,
   endLooksNoLongerShared,
+  endLooksOnBlock,
   askLookPush,
   lookingPush,
   nextAskAtMs,
@@ -38,6 +40,21 @@ const mirror = (
 ) => root.child(`waybi/lookOut/${viewer}/${owner}`).set(record);
 
 const store = (root: Reference): LookStore => ({
+  delivery: (from, to) =>
+    askDelivery(
+      { read: async (path) => (await root.child(path).get()).val() },
+      from,
+      to,
+    ),
+  clearAlways: async (owner, viewer) => {
+    await root
+      .child(`waybi/lookSettings/${owner}/${viewer}`)
+      .transaction(
+        (now: unknown) => (now === 'always' ? null : now),
+        undefined,
+        false,
+      );
+  },
   facts: async (owner, viewer) => {
     const [mine, theirs, direct, deletion] = await Promise.all([
       root.child(`waybi/userCircles/${viewer}`).get(),
@@ -68,14 +85,18 @@ const store = (root: Reference): LookStore => ({
     readLookSetting(
       (await root.child(`waybi/lookSettings/${owner}/${viewer}`).get()).val(),
     ),
-  asksSince: async (owner, sinceMs) => {
+  asksSince: async (owner, sinceMs, viewer) => {
     // One record per asker.
-    const all = (
-      await root.child(`waybi/looks/${owner}`).get()
-    ).val() as Record<string, unknown> | null;
-    return Object.values(all ?? {})
-      .map(readLookRecord)
-      .filter((r) => r !== null && r.askedAt >= sinceMs).length;
+    const [asks, blocks] = await Promise.all([
+      root.child(`waybi/looks/${owner}`).get(),
+      root.child(`waybi/blocks/${owner}`).get(),
+    ]);
+    const blocked = keysOf(blocks.val());
+    return Object.entries((asks.val() as Record<string, unknown>) ?? {}).filter(
+      ([from, raw]) =>
+        (readLookRecord(raw)?.askedAt ?? 0) >= sinceMs &&
+        (from === viewer || !blocked.includes(from)),
+    ).length;
   },
   read: async (owner, viewer) =>
     readLookRecord(
@@ -163,6 +184,22 @@ export async function endWaybiLooksFor(
   }
 }
 
+/** After `blocker` blocks `person` (syncWaybiBlock). Never throws; the rules already refuse the Live reads. */
+export async function endWaybiLooksOnBlock(
+  root: Reference,
+  blocker: string,
+  person: string,
+): Promise<number> {
+  try {
+    return await endLooksOnBlock(store(root), blocker, person, Date.now());
+  } catch (error) {
+    logger.warn('waybi.look.endOnBlockFailed', {
+      code: (error as { code?: string })?.code ?? 'unknown',
+    });
+    return 0;
+  }
+}
+
 const CODES: Record<
   string,
   | 'invalid-argument'
@@ -224,7 +261,7 @@ export const askWaybiLook = onCall(OPTIONS, async (request) => {
   const root = getDatabase().ref();
   const result = await askLook(store(root), viewer, owner, Date.now());
   if (!result.ok) return refuse(result.reason, 'Not asked.');
-  const { record } = result;
+  const { record, rehearse } = result;
   const sent =
     record.state === 'declined'
       ? 0
@@ -236,6 +273,7 @@ export const askWaybiLook = onCall(OPTIONS, async (request) => {
             record.state === 'allowed'
               ? lookingPush(name, viewer, owner, record.untilMs ?? 0)
               : askLookPush(name, viewer),
+            { rehearse },
           );
         });
   logger.info('waybi.look.asked', { state: record.state, sent });
@@ -267,7 +305,9 @@ export const answerWaybiLook = onCall(OPTIONS, async (request) => {
   const sent =
     choice === 'yes'
       ? await tryPush(async () =>
-          pushToWaybi(root, [viewer], yesPush(await nameOf(owner), owner)),
+          pushToWaybi(root, [viewer], yesPush(await nameOf(owner), owner), {
+            rehearse: result.ok && result.rehearse,
+          }),
         )
       : 0;
   logger.info('waybi.look.answered', { answer: choice, sent });
