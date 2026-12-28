@@ -13,10 +13,12 @@ appId: dev.moondreams.waybi
     visible: Family.*
     timeout: 15000
 - tapOn: Family.*
+# Centred, so the row is clear of Invite people, which is pinned over the end of the list.
 - scrollUntilVisible:
     element:
       id: member-row-seed-mom
     direction: DOWN
+    centerElement: true
     timeout: 15000
 - assertVisible: You made this circle
 - waitForAnimationToEnd:
