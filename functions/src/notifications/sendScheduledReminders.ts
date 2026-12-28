@@ -37,6 +37,34 @@ const POLL_INTERVAL_MS = POLL_INTERVAL_MINUTES * 60 * 1000;
 // otherwise flush its whole backlog to people's phones at once.
 const STALE_AFTER_MS = 30 * 60 * 1000;
 
+// For a reminder saved without `usefulForMs`. 9 Lives keeps such ones for years (a birthday), and Waypoint's say how soon an event starts.
+const DEFAULT_USEFUL_FOR_MS = 12 * 60 * 60 * 1000;
+const SAVED_USEFUL_FOR_MS: Record<string, number> = {
+  'nine-lives': 30 * 60 * 60 * 1000,
+  waypoint: 60 * 60 * 1000,
+};
+
+/** How long after its time a reminder still matters. */
+export function getReminderUsefulForMs(reminder: DocumentData): number {
+  const { usefulForMs, appId } = reminder;
+  if (typeof usefulForMs === 'number' && usefulForMs > 0) {
+    return usefulForMs;
+  }
+
+  return typeof appId === 'string' && Object.hasOwn(SAVED_USEFUL_FOR_MS, appId)
+    ? SAVED_USEFUL_FOR_MS[appId]
+    : DEFAULT_USEFUL_FOR_MS;
+}
+
+/** Whether a reminder is too late to send: half an hour past its time, or sooner when it stops mattering sooner. */
+export function isReminderStale(reminder: DocumentData, now: number): boolean {
+  const usefulForMs = Math.min(
+    STALE_AFTER_MS,
+    getReminderUsefulForMs(reminder),
+  );
+  return (reminder.scheduledFor as number) + usefulForMs < now;
+}
+
 const APP_PATHS: Record<string, string> = {
   'worth-the-wait': '/worth-the-wait',
   'nine-lives': '/nine-lives',
@@ -214,6 +242,10 @@ async function deliverReminder(
   await sendPushToUsers(firestore, messaging, normalizeUids(reminder.targetUids), {
     ...words,
     url: resolveReminderLink(reminder),
+    usefulForMs:
+      (reminder.scheduledFor as number) +
+      getReminderUsefulForMs(reminder) -
+      clock(),
   });
 
   if (reminder.recurrence === 'yearly') {
@@ -243,7 +275,6 @@ export async function runScheduledReminders(
   const startedAt = Date.now();
   const clock = () => now + (Date.now() - startedAt);
   const windowEnd = now + POLL_INTERVAL_MS;
-  const staleBefore = now - STALE_AFTER_MS;
 
   // Housekeeping runs beside the sending and never holds it up or fails it.
   const pruning = pruneFinishedReminders(firestore, now)
@@ -269,11 +300,11 @@ export async function runScheduledReminders(
     return;
   }
 
-  const staleDocs = dueRemindersSnapshot.docs.filter(
-    (reminderDoc) => (reminderDoc.get('scheduledFor') as number) < staleBefore,
+  const staleDocs = dueRemindersSnapshot.docs.filter((reminderDoc) =>
+    isReminderStale(reminderDoc.data(), now),
   );
   const upcomingDocs = dueRemindersSnapshot.docs.filter(
-    (reminderDoc) => (reminderDoc.get('scheduledFor') as number) >= staleBefore,
+    (reminderDoc) => !isReminderStale(reminderDoc.data(), now),
   );
 
   if (staleDocs.length > 0) {

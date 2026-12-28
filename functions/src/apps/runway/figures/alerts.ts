@@ -39,6 +39,8 @@ import type {
   PlanItemDoc,
 } from '../runwayTypes.js';
 
+const ALERT_USEFUL_FOR_MS = 24 * 60 * 60 * 1000;
+
 export type SendAlertPush = (
   uids: string[],
   content: PushContent,
@@ -153,6 +155,7 @@ async function sendOnce(
       title: RUNWAY_PUSH_TITLE,
       body: alertBody(fired),
       url,
+      usefulForMs: ALERT_USEFUL_FOR_MS,
     });
     return report.isFailure ? 'failed' : 'sent';
   } catch {

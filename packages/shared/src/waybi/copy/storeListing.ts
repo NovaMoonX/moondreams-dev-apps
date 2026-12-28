@@ -34,6 +34,8 @@ export const WAYBI_STORE_LISTING = {
     ['You choose what each circle gets:', ...levelsInStore].join('\n'),
     "Need a breather? Take a break from a circle for a while, and they'll see you're on a break, not that something's wrong.",
     "Waybi checks where you are often when you're on the move and rarely when you're still, so it's light on your battery.",
+    // Google asks for this one before its first review (owner, Dec 25: "Okay").
+    'Waybi uses your location in the background, even when the app is closed, so your circles stay up to date. You can hide from any circle, take a break or stop sharing whenever you like.',
     WAYBI_PRIVACY_PROMISE,
   ].join('\n\n'),
   appStoreSubtitle: 'Location sharing, your way',

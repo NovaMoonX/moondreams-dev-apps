@@ -3,12 +3,16 @@ import type { ReminderRecurrence } from '@/lib/notifications/types';
 import type { RootState } from '@/store';
 
 export const ONE_DAY_MS = 24 * 60 * 60 * 1000;
+/** A birthday or due date goes out at midnight UTC, the evening before in the Americas, so this lasts through the day itself there. */
+const REMINDER_USEFUL_FOR_MS = 30 * 60 * 60 * 1000;
 
 export interface ReminderSpec {
   title: string;
   body: string;
   scheduledFor: number;
   relatedEntityPath: string;
+  /** How long after its time it still matters; 30 hours when left out. */
+  usefulForMs?: number;
   recurrence?: ReminderRecurrence;
 }
 
@@ -48,6 +52,7 @@ export async function scheduleEntityReminders(
           createdBy: uid,
           relatedEntityPath: spec.relatedEntityPath,
           link: '/nine-lives',
+          usefulForMs: spec.usefulForMs ?? REMINDER_USEFUL_FOR_MS,
           recurrence: spec.recurrence,
         });
 
