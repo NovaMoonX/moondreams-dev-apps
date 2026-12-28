@@ -61,6 +61,7 @@ import { boundaryLayers, highwayLayer, nameIn, phoneMapLanguage, placeNameLayers
 import { useDevLook } from '@/map/devLook';
 import { storeLabelLayer } from '@/map/storeLabels';
 import { useLiveRecords } from '@/map/useLiveRecords';
+import { DayNudge } from '@/history/DayNudge';
 import { MAP_TILES_URL, useCirclePlaces, useFirstMapHint, useWhereNames, type WhereAsk } from '@/map/useWhereNames';
 import { isMoving, type LatLon, metersBetween, type WhereAccess, whereLine } from '@/map/whereLine';
 import { PersonPage } from '@/person/PersonPage';
@@ -1086,6 +1087,12 @@ export default function MapHome() {
           </View>
         </View>
 
+        {hasCircle && sheetIndex !== TOP_SNAP ? (
+          <View pointerEvents='box-none' style={[styles.dayNudge, { top: controlsBottom }]}>
+            <DayNudge circleName={circleName} />
+          </View>
+        ) : null}
+
         {/* The map's own corner: the credit OpenStreetMap asks for, and Center on me, riding just above the sheet. */}
         <Animated.View
           pointerEvents={sheetIndex === TOP_SNAP ? 'none' : 'box-none'}
@@ -1319,6 +1326,7 @@ export default function MapHome() {
 const styles = StyleSheet.create({
   // Read by Maestro, never seen: a line too small and faint to show, in development builds only.
   probe: { position: 'absolute', left: 0, top: 0, fontSize: 2, lineHeight: 3, opacity: 0.02 },
+  dayNudge: { position: 'absolute', left: 16, right: 16 },
   sheet: { borderTopLeftRadius: 28, borderTopRightRadius: 28 },
   handle: { width: 40, height: 5, borderRadius: 3 },
   list: { paddingHorizontal: 20, paddingBottom: 24 },

@@ -11,9 +11,13 @@ members, each person's circle list, direct shares, and the function-written `way
 `waybi/circleInvites` and `waybi/inviteMisses`, which only the invite callables use, nor `waybi/problemReports` and
 `waybi/reportSends`, which only the report functions use), `waybi/myReports/$uid` (a person's own reports, read by them), `waybi/deletions/$uid`
 (a pending account deletion: its owner reads it, only the deletion callables write it, and while it stands nobody
-else reads the person's spot and their phone adds no spot or day history), and places: each
+else reads the person's spot and their phone adds no spot or day history), places: each
 person's own (`waybi/userPlaces/$uid`), a circle's (`waybi/circlePlaces/$cid`, its members; changed by its maker, or by
 anyone there once the maker has left it with the circle) and each member's quiet switches (`waybi/placeQuiet/$uid`), and each person's block list (`waybi/blocks/$owner`, theirs alone; it shuts the people on it out of `live` and `stream`), and each person's photo (`waybi/myPhoto/$uid`, theirs alone; a copy per circle at `waybi/circlePhotos/$cid/$uid`, read by its members), and a circle's own picture (`waybi/circlePicture/$cid`: its members read it and only the one who made the circle changes it).
+anyone there once the maker has left it with the circle), each member's quiet switches (`waybi/placeQuiet/$uid`),
+each person's photo (`waybi/myPhoto/$uid`, theirs alone; a copy per circle at `waybi/circlePhotos/$cid/$uid`, read by its
+members), and day history: `waybi/history/$uid` (the owner's full days), `waybi/historyShared/$uid` (the copy with breaks cut,
+read through a circle's `history` grant), `waybi/historyOff/$uid` (the owner's switches) and `waybi/breaks` (server only).
 Run by `npm run check:rtdb-rules`, which starts the database emulator with this repo's rules. The emulator accepts
 unsigned tokens, so each caller is a token made here rather than an Auth emulator account.
 """
@@ -55,10 +59,12 @@ def seed_sharing(me, live, point, stream):
     seconds before the trigger catches up, and must never let a read through on its own."""
     s = {k: f'{k}-{NOW}' for k in ('blockedMe', 'blockedDirect', 'live', 'stream', 'streamBreak', 'goLive', 'goLiveOver', 'goLiveNothing',
                                    'goLiveBreak', 'goLiveBreakOver', 'places', 'nothing', 'onBreak', 'breakOver', 'removedMe',
-                                   'ownerLeft', 'direct', 'expired', 'stranger', 'leave', 'breakOne', 'pending')}
+                                   'ownerLeft', 'histOffMe', 'histOffCircle', 'direct', 'expired', 'stranger', 'leave', 'breakOne', 'pending',
+                                   'notStarted', 'startLate', 'yesMe', 'yesMeOff')}
     c = {k: f'c-{k}-{NOW}' for k in ('blockedMe', 'live', 'stream', 'streamBreak', 'goLive', 'goLiveOver', 'goLiveNothing',
                                      'goLiveBreak', 'goLiveBreakOver', 'places', 'nothing', 'onBreak', 'breakOver', 'removedMe',
-                                     'ownerLeft', 'leave', 'pending')}
+                                     'ownerLeft', 'histOffMe', 'histOffCircle', 'leave', 'pending',
+                                     'notStarted', 'startLate', 'yesMe', 'yesMeOff')}
     hour = 3600000
     member = lambda level, **extra: {'joinedAt': NOW, 'level': level, **extra}
     rosters = {
@@ -77,10 +83,19 @@ def seed_sharing(me, live, point, stream):
         'breakOver': {s['breakOver']: member('live', breakUntil=NOW - 60000), me: member('live')},
         'removedMe': {s['removedMe']: member('live')},
         'ownerLeft': {me: member('live')},
+        # Day history turned off by the owner: for `me`, and for the circle they share with `me`.
+        'histOffMe': {s['histOffMe']: member('live'), me: member('live')},
+        'histOffCircle': {s['histOffCircle']: member('live'), me: member('live')},
         # Shares Live with `me` in a circle and directly, and has asked for their account to be deleted.
         'pending': {s['pending']: member('stream'), me: member('live')},
         # Shares Live with `me` in a circle, with the grant still there, and has blocked them.
         'blockedMe': {s['blockedMe']: member('stream'), me: member('live')},
+        # Day history off until the owner says yes (owner, Dec 25): never said yes; said yes on Dec 23; turned it off for
+        # the circle they share with `me` but said yes to `me`'s ask on Dec 22; the same, also off for `me` themselves.
+        'notStarted': {s['notStarted']: member('live'), me: member('live')},
+        'startLate': {s['startLate']: member('live'), me: member('live')},
+        'yesMe': {s['yesMe']: member('live'), me: member('live')},
+        'yesMeOff': {s['yesMeOff']: member('live'), me: member('live')},
         # Where `me` leaves during the run: a member at Live with `me` until then.
         'leave': {s['leave']: member('live'), me: member('live')},
     }
@@ -92,7 +107,8 @@ def seed_sharing(me, live, point, stream):
         # since moved to Places only or Nothing, left, or removed `me` hold a stale grant the rule must see through.
         # Every grant also carries a stale Live part: only a circle still on Live, with no break, may honour it.
         grant = {'via': c[k], 'from': NOW + hour if k in ('onBreak', 'streamBreak', 'goLiveBreak') else 0}
-        call('PUT', f'waybi/access/{s[k]}/{me}', {'stream': grant, 'goLive': {'via': c[k], 'from': 0}, 'spot': grant, 'places': grant}, 'owner')
+        call('PUT', f'waybi/access/{s[k]}/{me}', {'stream': grant, 'goLive': {'via': c[k], 'from': 0}, 'spot': grant, 'places': grant,
+                                                  'history': grant}, 'owner')
     # A break is per circle (#1599): this owner is on a break from one circle and still On the map in another they
     # share with `me`, so the trigger points the grant at the other circle and the spot stays readable there.
     for k, level in (('breakOne', member('live', breakUntil=NOW + hour)), ('breakOneOther', member('live'))):
@@ -119,6 +135,21 @@ def seed_sharing(me, live, point, stream):
     call('PUT', 'waybi/invites/K7Q4MD', {'cid': c['live'], 'createdBy': me, 'inviterName': 'Me', 'createdAt': NOW,
                                          'expiresAt': NOW + 7 * 24 * hour, 'usesLeft': 20}, 'owner')
     call('PUT', f'waybi/circleInvites/{c["live"]}', {'code': 'K7Q4MD', 'expiresAt': NOW + 7 * 24 * hour}, 'owner')
+    call('PUT', f'waybi/historyOff/{s["histOffMe"]}', {'people': {me: True}}, 'owner')
+    call('PUT', f'waybi/historyOff/{s["histOffCircle"]}', {'circles': {c['histOffCircle']: True}}, 'owner')
+    for k in ('yesMe', 'yesMeOff'):
+        call('PUT', f'waybi/historyOff/{s[k]}', {'circles': {c[k]: True}, **({'people': {me: True}} if k == 'yesMeOff' else {})}, 'owner')
+        call('PUT', f'waybi/historyYes/{s[k]}/{me}', {'day': '2026-12-22', 'at': NOW}, 'owner')
+    for uid in s.values():
+        if uid == s['notStarted']:
+            continue
+        call('PUT', f'waybi/historyStart/{uid}', {'day': '2026-12-23' if uid == s['startLate'] else '2026-12-01', 'at': NOW}, 'owner')
+    day = {'zone': 'UTC', 'entries': [{'kind': 'unknown', 'fromMs': NOW - 3600000, 'toMs': NOW}], 'computedAt': NOW, 'throughKey': NOW}
+    for uid in s.values():
+        call('PUT', f'waybi/history/{uid}/days/2026-12-22', day, 'owner')
+        call('PUT', f'waybi/historyShared/{uid}/days/2026-12-22', day, 'owner')
+        call('PUT', f'waybi/historyShared/{uid}/days/2026-12-21', day, 'owner')
+        call('PUT', f'waybi/breaks/{uid}/{c["live"]}/{NOW - 7200000}', NOW - 3600000, 'owner')
     for uid in s.values():
         call('PUT', f'waybi/live/{uid}', live, 'owner')
         call('PUT', f'waybi/stream/{uid}', stream, 'owner')
@@ -186,6 +217,76 @@ def sharing_cases(me, me_tok, sharing):
         ('live: a member sets their own level back to On the map', 'PATCH', f'waybi/circles/{c["live"]}/members/{me}', {'level': 'live'}, me_tok, 'allow'),
         ('sharing: kept points stay the owner\'s alone, even for a Live viewer', 'GET', f'waybi/points/{s["live"]}', None, me_tok, 'deny'),
         ('sharing: a direct viewer cannot read kept points', 'GET', f'waybi/points/{s["direct"]}', None, me_tok, 'deny'),
+        # Day history (#1607, owner Dec 22): everyone in a circle with the person where they share more than Nothing reads
+        # the copy with breaks cut out, re-checked at read time like the spot; never on a break, never once the person
+        # turned it off for them or that circle; the full day stays the owner's.
+        ('day history: a circle member at On the map reads the shared day', 'GET', f'waybi/historyShared/{s["live"]}/days/2026-12-22', None, me_tok, 'allow'),
+        ('day history: a circle member at Arrive & leave does not get the whole day', 'GET', f'waybi/historyShared/{s["places"]}/days/2026-12-22', None, me_tok, 'deny'),
+        ('day history: a circle member at Live reads the shared day', 'GET', f'waybi/historyShared/{s["stream"]}/days/2026-12-22', None, me_tok, 'allow'),
+        ('day history: someone who shares Nothing cannot be read (even with a stale grant)', 'GET', f'waybi/historyShared/{s["nothing"]}/days/2026-12-22', None, me_tok, 'deny'),
+        ('day history: someone on a break from the circle cannot be read', 'GET', f'waybi/historyShared/{s["onBreak"]}/days/2026-12-22', None, me_tok, 'deny'),
+        ('day history: a break that has ended is read again', 'GET', f'waybi/historyShared/{s["breakOver"]}/days/2026-12-22', None, me_tok, 'allow'),
+        ('day history: turned off for this person cannot be read', 'GET', f'waybi/historyShared/{s["histOffMe"]}/days/2026-12-22', None, me_tok, 'deny'),
+        ('day history: turned off for this circle cannot be read', 'GET', f'waybi/historyShared/{s["histOffCircle"]}/days/2026-12-22', None, me_tok, 'deny'),
+        ('day history: a member who was removed cannot read', 'GET', f'waybi/historyShared/{s["removedMe"]}/days/2026-12-22', None, me_tok, 'deny'),
+        ('day history: after the owner left the circle it cannot be read', 'GET', f'waybi/historyShared/{s["ownerLeft"]}/days/2026-12-22', None, me_tok, 'deny'),
+        ('day history: a one-to-one share does not give the day', 'GET', f'waybi/historyShared/{s["direct"]}/days/2026-12-22', None, me_tok, 'deny'),
+        ('day history: block: someone the owner blocked cannot read the shared day, even with the grant still there', 'GET', f'waybi/historyShared/{s["blockedMe"]}/days/2026-12-22', None, me_tok, 'deny'),
+        ('day history: a stranger cannot read the shared day', 'GET', f'waybi/historyShared/{s["live"]}/days/2026-12-22', None, tok['stranger'], 'deny'),
+        ('day history: signed out cannot read the shared day', 'GET', f'waybi/historyShared/{s["live"]}/days/2026-12-22', None, None, 'deny'),
+        ('day history: a viewer cannot list every shared day at once', 'GET', f'waybi/historyShared/{s["live"]}/days', None, me_tok, 'deny'),
+        # Off until the owner says yes, and nothing from before their yes (owner, Dec 25).
+        ('day history: an owner who never said yes cannot be read', 'GET', f'waybi/historyShared/{s["notStarted"]}/days/2026-12-22', None, me_tok, 'deny'),
+        ('day history: a day before the owner\'s yes cannot be read', 'GET', f'waybi/historyShared/{s["startLate"]}/days/2026-12-22', None, me_tok, 'deny'),
+        # A yes to one person's ask: through a circle the day is off for, from that day on, ended by a switch for them.
+        ('day history: a yes to my ask reads through a circle the day is off for', 'GET', f'waybi/historyShared/{s["yesMe"]}/days/2026-12-22', None, me_tok, 'allow'),
+        ('day history: a yes to my ask does not reach days before it', 'GET', f'waybi/historyShared/{s["yesMe"]}/days/2026-12-21', None, me_tok, 'deny'),
+        ('day history: a yes to my ask ends once it is turned off for me', 'GET', f'waybi/historyShared/{s["yesMeOff"]}/days/2026-12-22', None, me_tok, 'deny'),
+        ('day history: the circle reads days from before my own yes', 'GET', f'waybi/historyShared/{s["live"]}/days/2026-12-21', None, me_tok, 'allow'),
+        # Asks to see a day: written only by the server; the owner and that asker read it.
+        ('day history: the asker reads their ask', 'GET', f'waybi/historyAsks/{s["live"]}/{me}', None, me_tok, 'allow'),
+        ('day history: the owner reads the asks to them', 'GET', f'waybi/historyAsks/{me}', None, me_tok, 'allow'),
+        ('day history: someone reads another person\'s ask', 'GET', f'waybi/historyAsks/{s["live"]}/{s["stream"]}', None, me_tok, 'deny'),
+        ('day history: someone writes an ask', 'PUT', f'waybi/historyAsks/{s["live"]}/{me}', {'askedAt': NOW}, me_tok, 'deny'),
+        ('day history: the owner answers by writing the ask', 'PUT', f'waybi/historyAsks/{me}/{s["live"]}', {'askedAt': NOW, 'answer': 'yes'}, me_tok, 'deny'),
+        # A yes to one person: the owner writes and reads it, that person reads it.
+        ('day history: says yes to one person', 'PUT', f'waybi/historyYes/{me}/{s["live"]}', {'day': '2026-12-25', 'at': NOW}, me_tok, 'allow'),
+        ('day history: ends a yes to one person', 'DELETE', f'waybi/historyYes/{me}/{s["live"]}', None, me_tok, 'allow'),
+        ('day history: the person said yes to reads it', 'GET', f'waybi/historyYes/{s["yesMe"]}/{me}', None, me_tok, 'allow'),
+        ('day history: reads who else got a yes', 'GET', f'waybi/historyYes/{s["yesMe"]}', None, me_tok, 'deny'),
+        ('day history: gives oneself a yes', 'PUT', f'waybi/historyYes/{s["notStarted"]}/{me}', {'day': '2026-12-01', 'at': NOW}, me_tok, 'deny'),
+        ('day history: a yes to oneself', 'PUT', f'waybi/historyYes/{me}/{me}', {'day': '2026-12-25', 'at': NOW}, me_tok, 'deny'),
+        ('day history: a yes with a day that is not one', 'PUT', f'waybi/historyYes/{me}/{s["live"]}', {'day': 'today', 'at': NOW}, me_tok, 'deny'),
+        ('day history: a yes with more in it', 'PUT', f'waybi/historyYes/{me}/{s["live"]}', {'day': '2026-12-25', 'at': NOW, 'all': True}, me_tok, 'deny'),
+        # The first yes to sharing one's day: written once by the owner (or removed), read by the owner alone.
+        ('day history: first yes to sharing one\'s day', 'PUT', f'waybi/historyStart/{me}', {'day': '2026-12-25', 'at': NOW}, me_tok, 'allow'),
+        ('day history: moves the first yes back to share older days', 'PUT', f'waybi/historyStart/{me}', {'day': '2026-11-01', 'at': NOW}, me_tok, 'deny'),
+        ('day history: reads own first yes', 'GET', f'waybi/historyStart/{me}', None, me_tok, 'allow'),
+        ('day history: reads another person\'s first yes', 'GET', f'waybi/historyStart/{s["live"]}', None, me_tok, 'deny'),
+        ('day history: writes another person\'s first yes', 'PUT', f'waybi/historyStart/{s["notStarted"]}', {'day': '2026-12-25', 'at': NOW}, me_tok, 'deny'),
+        ('day history: takes back the first yes', 'DELETE', f'waybi/historyStart/{me}', None, me_tok, 'allow'),
+        ('day history: a viewer cannot read the full day', 'GET', f'waybi/history/{s["live"]}/days', None, me_tok, 'deny'),
+        ('day history: the owner reads their full day', 'GET', f'waybi/history/{s["live"]}/days/2026-12-22', None, tok['live'], 'allow'),
+        ('day history: the owner reads the copy others see', 'GET', f'waybi/historyShared/{s["live"]}/days', None, tok['live'], 'allow'),
+        ('day history: the owner writes the shared copy', 'PUT', f'waybi/historyShared/{s["live"]}/days/2026-12-22', {'zone': 'UTC'}, tok['live'], 'deny'),
+        ('day history: a viewer writes the shared copy', 'PUT', f'waybi/historyShared/{s["live"]}/days/2026-12-22', {'zone': 'UTC'}, me_tok, 'deny'),
+        ('day history: reads every shared day', 'GET', 'waybi/historyShared', None, me_tok, 'deny'),
+        ('day history: the owner reads their kept breaks', 'GET', f'waybi/breaks/{s["live"]}', None, tok['live'], 'deny'),
+        ('day history: someone writes a break', 'PUT', f'waybi/breaks/{me}/{c["live"]}/{NOW}', NOW + 1000, me_tok, 'deny'),
+        # The owner's switches: only `true` under a person's or a circle's id, written and read by the owner alone.
+        ('day history: turns it off for one person', 'PUT', f'waybi/historyOff/{me}/people/{s["live"]}', True, me_tok, 'allow'),
+        ('day history: turns it off for one circle', 'PUT', f'waybi/historyOff/{me}/circles/{c["live"]}', True, me_tok, 'allow'),
+        ('day history: reads own switches', 'GET', f'waybi/historyOff/{me}', None, me_tok, 'allow'),
+        ('day history: turns it back on for the person', 'DELETE', f'waybi/historyOff/{me}/people/{s["live"]}', None, me_tok, 'allow'),
+        ('day history: a switch set to false', 'PUT', f'waybi/historyOff/{me}/people/{s["live"]}', False, me_tok, 'deny'),
+        ('day history: a switch set to a string', 'PUT', f'waybi/historyOff/{me}/circles/{c["live"]}', 'yes', me_tok, 'deny'),
+        ('day history: a switch for a circle id that is not one', 'PUT', f'waybi/historyOff/{me}/circles/x', True, me_tok, 'deny'),
+        ('day history: a switch for a person id with a tilde', 'PUT', f'waybi/historyOff/{me}/people/a~b', True, me_tok, 'deny'),
+        ('day history: a switch for oneself', 'PUT', f'waybi/historyOff/{me}/people/{me}', True, me_tok, 'deny'),
+        ('day history: something else under the switches', 'PUT', f'waybi/historyOff/{me}/everyone', True, me_tok, 'deny'),
+        ('day history: turns it off for someone else', 'PUT', f'waybi/historyOff/{s["live"]}/people/{me}', True, me_tok, 'deny'),
+        ('day history: turns it back on for someone else', 'DELETE', f'waybi/historyOff/{s["histOffMe"]}/people/{me}', None, me_tok, 'deny'),
+        ('day history: reads another person\'s switches', 'GET', f'waybi/historyOff/{s["histOffMe"]}', None, me_tok, 'deny'),
         # A pending account deletion: nobody else sees the person, and their phone can't add a spot or day history.
         ('deletion: a circle member at Live with a running direct share cannot read the spot of someone whose deletion is pending', 'GET', f'waybi/live/{s["pending"]}', None, me_tok, 'deny'),
         ('deletion: a circle member cannot read the Live record of someone whose deletion is pending', 'GET', f'waybi/stream/{s["pending"]}', None, me_tok, 'deny'),
@@ -552,6 +653,21 @@ def main():
         # Waybi: with no share, a person's latest spot and kept points are theirs alone.
         ('waybi uploads a batch (multi-path update of points and the latest spot)', 'PATCH', 'waybi',
          {f'points/{me}/{at}': point, f'live/{me}': live}, me_tok, 'allow'),
+        # How far off the phone's clock is (#1842): written with each batch, read only by its owner (and the server).
+        ('waybi uploads a batch with its clock mark', 'PATCH', 'waybi',
+         {f'points/{me}/{at}': point, f'live/{me}': live,
+          f'clock/{me}/{at}': {'fromMs': NOW, 'sentAtMs': NOW, 'updatedAt': {'.sv': 'timestamp'}}}, me_tok, 'allow'),
+        ('waybi reads own clock marks', 'GET', f'waybi/clock/{me}', None, me_tok, 'allow'),
+        ('waybi reads another member\'s clock marks', 'GET', f'waybi/clock/{other}', None, me_tok, 'deny'),
+        ('waybi reads every clock mark', 'GET', 'waybi/clock', None, me_tok, 'deny'),
+        ('waybi writes a clock mark for another member', 'PUT', f'waybi/clock/{other}/{at}',
+         {'fromMs': NOW, 'sentAtMs': NOW, 'updatedAt': {'.sv': 'timestamp'}}, me_tok, 'deny'),
+        ('waybi writes a clock mark with a made-up server time', 'PUT', f'waybi/clock/{me}/{at}',
+         {'fromMs': NOW, 'sentAtMs': NOW, 'updatedAt': 1}, me_tok, 'deny'),
+        ('waybi writes a clock mark with an extra field', 'PUT', f'waybi/clock/{me}/{at}',
+         {'fromMs': NOW, 'sentAtMs': NOW, 'updatedAt': {'.sv': 'timestamp'}, 'lat': 1}, me_tok, 'deny'),
+        ('waybi writes a clock mark under a key that is not a time', 'PUT', f'waybi/clock/{me}/abc',
+         {'fromMs': NOW, 'sentAtMs': NOW, 'updatedAt': {'.sv': 'timestamp'}}, me_tok, 'deny'),
         ('waybi reads own latest spot', 'GET', f'waybi/live/{me}', None, me_tok, 'allow'),
         ('waybi reads own points', 'GET', f'waybi/points/{me}', None, me_tok, 'allow'),
         ('waybi deletes own points', 'DELETE', f'waybi/points/{me}', None, me_tok, 'allow'),

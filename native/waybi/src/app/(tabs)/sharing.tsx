@@ -7,6 +7,7 @@ import { ActivityIndicator, Text, useWindowDimensions, View } from 'react-native
 import { useCSSVariable } from 'uniwind';
 
 import { useAuth } from '@/auth/AuthProvider';
+import { WhoSeesYourDay } from '@/history/WhoSeesYourDay';
 import { useMyBlocks } from '@/data/blocks';
 import { memberShows } from '@/data/breakTimes';
 import { useNoSignal } from '@/data/connection';
@@ -227,6 +228,9 @@ export default function Sharing() {
                 onPress={() => router.push('/alerts')}
               />
             </RowGroup>
+
+            {/* Who sees your day, and the asks to see it. */}
+            <WhoSeesYourDay />
           </View>
         </View>
       )}

@@ -32,6 +32,8 @@ const RULE_EXCEPTIONS: Record<string, string> = {
   'circlePicture/$cid .write': "the circle's own picture, changed only by whoever made it",
   'direct/$owner/$viewer .read': 'the end of a one-to-one share; the block ends the share in the same write',
   'access/$owner/$viewer .read': 'the server takes this grant away on a block (`grantUnlessBlocked`)',
+  'historyAsks/$owner/$asker .read': "the asker's own ask; one from someone blocked is kept and never sent (`askDelivery`)",
+  'historyYes/$owner/$viewer .read': 'a yes the owner gave; the rule on the day itself asks about the block',
   'checkIns/$owner/$asker .read':
     "the asker's own ask; one from someone blocked is kept and never sent (`askDelivery`)",
 };
@@ -40,6 +42,7 @@ const RULE_EXCEPTIONS: Record<string, string> = {
 const SERVER_WRITTEN: Record<string, string> = {
   liveWanted: "whether the person's own circles want them Live; names nobody",
   directTo: 'shares running to the person; the block ends the share, and the mirror goes with it',
+  historyShared: "the person's own days; anyone else reads a day only through the block line on `days`",
   myReports: "the person's own reports",
   deletions: "the person's own request to delete their account",
 };
