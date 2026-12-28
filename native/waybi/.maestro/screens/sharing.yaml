@@ -24,8 +24,10 @@ appId: dev.moondreams.waybi
       id: open-alerts-about-you
     direction: DOWN
 - assertVisible: Walking over to yours
-# One person sees you Live, whatever the circles see, and the row says so.
-- assertVisible: Live.*until.*
+# One person sees you Live, whatever the circles see, and the row says so. The end is beside it or, for a long end or
+# larger text, on its own line under it (src/sharing/seesNow.ts, goesUnder), so the two are waited for one by one.
+- assertVisible: Live.*
+- assertVisible: ".*[Uu]ntil.*"
 - waitForAnimationToEnd
 - takeScreenshot: 02-one-person-and-alerts
 

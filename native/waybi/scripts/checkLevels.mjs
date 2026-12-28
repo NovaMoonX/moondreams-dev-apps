@@ -232,6 +232,8 @@ check('an end too long to sit beside Live goes under it, in line with the name',
   assert.deepEqual(seesLines({ ...share(), fontScale: 1.3 }), { level: 'Live', beside: null, under: ['Until 9 PM'] });
   const source = readFileSync(new URL('../src/sharing/SeesLine.tsx', import.meta.url), 'utf8');
   assert.doesNotMatch(source, /\\n/, 'the end is back inside the text beside the dot');
+  const flow = readFileSync(new URL('../.maestro/screens/sharing.yaml', import.meta.url), 'utf8');
+  assert.doesNotMatch(flow, /Live\.\*until/, 'the Sharing flow waits for Live and its end as one text, which larger text splits');
 });
 
 check('a time and its AM or PM always share a line, and one file writes times', () => {
