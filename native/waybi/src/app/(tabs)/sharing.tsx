@@ -8,6 +8,8 @@ import { useAuth } from '@/auth/AuthProvider';
 import { DebugBlock } from '@/debug/DebugBlock';
 import { USE_FIREBASE_EMULATORS } from '@/lib/firebase/emulators';
 import { watchSiteVersion } from '@/lib/firebase/siteVersion';
+import { PermissionNudges } from '@/permissions/PermissionNudges';
+import { RequiredBanner } from '@/permissions/RequiredBanner';
 
 type SiteVersion =
   | { kind: 'reading' }
@@ -41,6 +43,10 @@ export default function Sharing() {
     <Screen inTabs className='gap-2 pt-6'>
       <Text className='font-title text-foreground text-3xl'>Sharing</Text>
       <Text className='font-sans text-muted-foreground text-base'>The map shows who you see. This is who sees you.</Text>
+      <View className='mt-4 gap-2'>
+        <RequiredBanner />
+        <PermissionNudges />
+      </View>
       <View className='mt-8 gap-2'>
         <Button size='full' onPress={() => router.push('/circles')}>
           Your circles

@@ -5,7 +5,8 @@ appId: dev.moondreams.waybi
 ---
 # Maestro grants every permission at launch unless told otherwise. UNASKED=yes starts with nothing granted and nothing
 # asked, as on a real first install (location-ask.yaml: relaunching with location taken away later reads as a
-# permission turned down, which goes to Waybi can't see where you are instead of the ask).
+# permission turned down, which goes to Waybi can't see where you are instead of the ask). A flow that checks the asks
+# after one was turned down passes OPEN_PERMISSIONS: deny so the app starts with nothing granted, as on a real phone.
 - runFlow:
     when:
       true: ${typeof UNASKED === 'undefined' || UNASKED != 'yes'}
@@ -13,6 +14,8 @@ appId: dev.moondreams.waybi
       - launchApp:
           clearState: true
           stopApp: true
+          permissions:
+            all: ${typeof OPEN_PERMISSIONS !== 'undefined' && OPEN_PERMISSIONS ? OPEN_PERMISSIONS : 'allow'}
 - runFlow:
     when:
       true: ${typeof UNASKED !== 'undefined' && UNASKED == 'yes'}
