@@ -88,10 +88,9 @@ export function useArrivalsCard(uid: string | null, isOnScreen: boolean): boolea
     news.hold();
     if (shown?.uid !== uid || shown.atMs !== null) return;
     const atMs = Date.now();
-    setShown({ uid, atMs });
-    AsyncStorage.setItem(shownKey(uid), String(atMs)).catch((error: unknown) =>
-      console.warn('Waybi could not save when it asked about arrivals', error),
-    );
+    AsyncStorage.setItem(shownKey(uid), String(atMs))
+      .then(() => setShown({ uid, atMs }))
+      .catch((error: unknown) => console.warn('Waybi could not save when it asked about arrivals', error));
   }, [uid, isAsking, isOnScreen, shown]);
   return isAsking;
 }
