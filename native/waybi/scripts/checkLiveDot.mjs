@@ -16,6 +16,7 @@ import {
   LIVE_STILL_MS,
   liveDetail,
   pinLook,
+  pinPhotoLook,
   readLiveDot,
   readLiveRecord,
   readsFor,
@@ -298,6 +299,15 @@ const cases = [
       // #2008's pictures (Dec 28): the pin kept the initial after the photo loaded, while the list showed the photo.
       assert.notEqual(look('recent', { photo: 'loading' }), look('recent', { photo: 'ready' }), 'a photo loading in adds no size');
       assert.notEqual(look('recent'), look('recent', { photo: 'ready' }), 'a photo set later adds no size');
+      // #2019's pictures (Dec 28): your own pin, made before the map was ready, kept its initial with the photo loaded.
+      assert.equal(pinPhotoLook(true, true, false), 'loading', 'a photo loaded before the map is ready already reads ready');
+      assert.equal(pinPhotoLook(true, true, true), 'ready', 'a loaded photo once the map is ready never reads ready');
+      assert.equal(pinPhotoLook(false, false, false), 'none', 'no photo reads as a photo');
+      assert.notEqual(
+        look('recent', { photo: pinPhotoLook(true, true, false) }),
+        look('recent', { photo: pinPhotoLook(true, true, true) }),
+        'the map turning ready leaves a pin made before it as it was',
+      );
     },
   ],
 ];
