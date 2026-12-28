@@ -61,4 +61,11 @@ export const AFTER_SEND: Record<Arrival, { title: string; body: string }> = {
   },
   stuck: { title: 'It didn’t go out', body: 'It’s still on your phone. Try again from **Your reports**.' },
 };
+/** Send turned away because the person reported deleted their account. It says what Waybi can still do, not that it's over. */
+export const PERSON_GONE = {
+  title: 'They deleted their Waybi account',
+  description: (email: string) =>
+    `So we can’t take a report about them in the app. If something serious happened, write to us at ${email}.`,
+  button: 'Email us',
+};
 export const DANGER_LINE = 'In danger right now? Call 911 or your local emergency number.';
