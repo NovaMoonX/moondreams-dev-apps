@@ -521,6 +521,17 @@ if [ ${#screens[@]} -gt 0 ]; then
   done
   [ -n "$on_phone" ] && phone_off "$on_phone"
   adb shell cmd uimode night no
+  # Every second tap a flow needed (lib/to-tab.yaml and the like save a picture named second-tap-<what>), in the job's
+  # summary with the flow and the phone, so they can be counted and seen to stop once the app no longer loses taps
+  # (three lost first tab taps on Dec 28).
+  seconds=$(find "$OUT/screens" -maxdepth 1 -name '*--second-tap-*--*.png' 2>/dev/null | sort)
+  if [ -n "$seconds" ]; then
+    {
+      echo "### Second taps in the screens flows ($(printf '%s\n' "$seconds" | wc -l))"
+      printf '%s\n' "$seconds" | sed -E 's#.*/([^/]+)--second-tap-(.+)--([^-]+(-[^-]+)*)\.png$#- `\1`: \2, on \3#'
+    } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
+    printf '%s\n' "$seconds" | sed -E 's#.*/([^/]+)--second-tap-(.+)--(.+)\.png$#::warning::\1 needed a second tap (\2) on \3.#'
+  fi
 fi
 # Tracking after power saving (Dec 24), about 10 minutes, only for PRs that change tracking (mobile-qa.yml sets
 # POWER_SAVE), in the live part, before Live with Waybi closed.
