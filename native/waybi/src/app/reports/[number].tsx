@@ -127,7 +127,8 @@ export default function YourReport() {
   const hasFix = report.fixedIn === null || !isOlder(APP_VERSION, report.fixedIn);
   return (
     <ReportPage title='Your report' footer={<NextStep report={report} hasFix={hasFix} />}>
-      <StatusChip status={report.status} />
+      {/* A question speaks for itself, with its answer box below. */}
+      {report.status === 'question' ? null : <StatusChip status={report.status} />}
       {conversation(report, hasFix).map((message) => (
         <Bubble key={`${message.from}-${message.atMs}`} message={message} nowMs={nowMs} />
       ))}

@@ -86,8 +86,8 @@ export function conversation(report: MyReport, hasFix: boolean): ReportMessage[]
   const words =
     report.status === 'fixed'
       ? hasFix
-        ? 'This is fixed, and you have it.'
-        : 'This is fixed. Get the new Waybi to see it.'
+        ? 'You have the fix.'
+        : 'The fix is in the new Waybi.'
       : SAID[report.status];
   return words === undefined ? said : [...said, { from: 'waybi', atMs: last.atMs, text: words }];
 }
