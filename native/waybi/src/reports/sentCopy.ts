@@ -61,7 +61,8 @@ export function sentRows(details: ReportDetails, name: string | null, hasPicture
     },
     { label: 'Text size', value: textSize(details.textScale) },
     { label: 'Colors', value: theme === null ? NOT_KNOWN : theme === 'dark' ? 'Dark' : 'Light' },
-    { label: 'Signal', value: either(details.isOnline, 'Online', 'No signal') },
+    // Never "No signal": the connection to Waybi can rest by itself on a phone with a perfect signal.
+    { label: 'Connected to Waybi', value: either(details.isOnline, 'Yes', 'No') },
     { label: 'Location', value: locationAccess === null ? NOT_KNOWN : LOCATION[locationAccess] },
     { label: 'Battery saver', value: either(details.isBatterySaverOn, 'On', 'Off') },
     ...(details.errorCode === null ? [] : [{ label: 'Last error', value: details.errorCode }]),
