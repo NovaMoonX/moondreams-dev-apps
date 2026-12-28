@@ -109,6 +109,8 @@ jobs:
       - run: npm run check:waybi-art
       - run: npm run check:drawings
       - run: npm run check:waybi-store-pictures
+      # A person looks the same everywhere, in every app: one shared component draws them (scripts/checks/personPictures.ts).
+      - run: npm run check:person-pictures
       - run: npm run check:waybi-copy
       - run: npm run check:waybi-deletion
       - run: npm run check:waybi-place-search
@@ -124,6 +126,7 @@ jobs:
       - run: npm run check:waybi-reports
       - run: npm run check:waybi-report-desk
       - run: npm run check:waybi-history
+      - run: npm run check:waybi-quiet-phones
       - run: npm run check:waybi-live-wanted
   check_shared:
     runs-on: ubuntu-latest
