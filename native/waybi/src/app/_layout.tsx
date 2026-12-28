@@ -20,6 +20,7 @@ import { RemovedFromCircle } from '@/circles/RemovedFromCircle';
 import { DebugDetailsProvider } from '@/debug/DebugDetails';
 import { useRememberTimeZone } from '@/history/timeZone';
 import { useLiveDriver } from '@/live/useLiveDriver';
+import { useLookPushes } from '@/look/useLookPushes';
 import { startAppCheck } from '@/lib/firebase/appCheck';
 import { useAfterSignIn } from '@/onboarding/afterSignIn';
 import { useDeviceToken } from '@/lib/notifications/deviceToken';
@@ -95,6 +96,8 @@ function Routes() {
   // Signed in with no circle yet, Home moves on to start-or-join (or to an invite link that came before sign-in).
   useAfterSignIn(ready && !gate.updateRequired);
   useDeviceToken(user?.uid ?? null);
+  // Look now: a tap on its notification opens the answer, and its push turns Live on for the Look.
+  useLookPushes(user?.uid ?? null);
   useRememberTimeZone(user?.uid ?? null);
   useResumeOnOpen(user != null);
   // Your photo, copied into each circle you join or make (src/data/photos.ts).
@@ -154,6 +157,8 @@ function Routes() {
         <Stack.Screen name='reports/index' />
         <Stack.Screen name='reports/[number]' />
         <Stack.Screen name='tracking' />
+        <Stack.Screen name='look/[uid]' />
+        <Stack.Screen name='look/from/[uid]' />
         <Stack.Screen name='location-ask' />
         <Stack.Screen name='location-needed' />
         <Stack.Screen name='notify-ask' />
