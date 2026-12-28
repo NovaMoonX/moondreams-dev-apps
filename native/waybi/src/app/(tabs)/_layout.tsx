@@ -11,6 +11,7 @@ import { useCSSVariable } from 'uniwind';
 
 import { usePendingDeletion } from '@/account/PendingDeletion';
 import { useAuth } from '@/auth/AuthProvider';
+import { logTabTap } from '@/debug/navLog';
 import { showOnce } from '@/permissions/shownThisRun';
 import { bottomInset, LABEL_MAX_SCALE, TAB_BAR, tabBarContentHeight } from '@/ui/tabBar';
 
@@ -107,6 +108,8 @@ function Home() {
 
   return (
     <Tabs
+      // Development builds only: says the bar got a tap, for a lost first tap (src/debug/navLog.ts).
+      screenListeners={({ route }) => ({ tabPress: () => logTabTap(route.name) })}
       screenOptions={{
         headerShown: false,
         tabBarActiveTintColor: selected,
