@@ -66,7 +66,7 @@ export async function finishPendingLink(): Promise<PendingLink> {
   pending = null;
   const user = getAuth(getApp()).currentUser;
   if (!held || !user) return null;
-  const tryAgain = `Add ${held.name} from "Your account".`;
+  const tryAgain = `To add ${held.name}, tap your picture at the top right.`;
   if (Date.now() - held.heldAt > HOLD_MS) {
     return {
       notAdded: held.name,

@@ -4,12 +4,10 @@ import { Pressable, Text, View } from 'react-native';
 
 import { useAuth } from '@/auth/AuthProvider';
 
+import { WORDS_MAX_SCALE } from './buttonFit';
 import { useColor } from './parts';
 import { useQuestions } from './useMyReports';
 import { useOpenReport } from './useOpenReport';
-
-/** The words stop growing here, so they fit beside a tab's title at the largest text. */
-const WORDS_MAX_SCALE = 1.1;
 
 /**
  * **Report a problem**, at the top right of every tab (owner, Dec 27: "a clear button in the UI as well"). With its

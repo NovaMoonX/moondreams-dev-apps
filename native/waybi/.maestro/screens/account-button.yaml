@@ -1,0 +1,88 @@
+# Your own picture in the corner of every tab, the way to Your account (owner, Dec 28): with no photo it is your initial
+# with the "You" tag, then with a photo, beside a long circle name on the map, and the page it opens from each tab.
+appId: dev.moondreams.waybi
+---
+- runFlow: lib/start.yaml
+- extendedWaitUntil:
+    visible:
+      id: circle-switcher
+      text: "Family. Your sharing: On the map. Switch circle"
+    timeout: 30000
+- extendedWaitUntil:
+    visible: Kai.*
+    timeout: 20000
+- assertVisible:
+    id: open-account
+# Your picture leads the column: what you can do on the map sits under it.
+- assertVisible:
+    id: open-account
+    above:
+      id: report-a-problem
+- waitForAnimationToEnd
+- takeScreenshot: 01-map-initial
+
+# A long circle name beside the longest level name gives way to it, never the other way round. The new name still comes
+# before Friends: with no circle picked, the map shows the first by name.
+- runScript: lib/pin-photos.js
+- runScript:
+    file: lib/my-circle.js
+    env:
+      LEVEL: places
+      NAME: Family Reunion of the Johnsons
+- extendedWaitUntil:
+    visible:
+      id: circle-switcher
+      text: "Family Reunion of the Johnsons. Your sharing: Arrive & leave. Switch circle"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: 02-map-photo-long-name
+- tapOn:
+    id: open-account
+- extendedWaitUntil:
+    visible: YOUR PHOTO
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: 03-your-account
+- back
+
+- tapOn:
+    id: tab-places
+- extendedWaitUntil:
+    visible:
+      id: add-place
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: 04-places
+- tapOn:
+    id: open-account
+- extendedWaitUntil:
+    visible: YOUR PHOTO
+    timeout: 10000
+- back
+
+- tapOn:
+    id: tab-sharing
+- extendedWaitUntil:
+    visible: The map shows who you see. This is who sees you.
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: 05-sharing
+- tapOn:
+    id: open-account
+- extendedWaitUntil:
+    visible: YOUR PHOTO
+    timeout: 10000
+# What moved here from Sharing.
+- scrollUntilVisible:
+    element:
+      id: shake-switch
+    centerElement: true
+- waitForAnimationToEnd
+- takeScreenshot: 06-your-reports-moved
+- back
+# Back as the seed left it, for the flows after this one.
+- runScript:
+    file: lib/my-circle.js
+    env:
+      LEVEL: live
+      NAME: Family

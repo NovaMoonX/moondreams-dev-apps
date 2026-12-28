@@ -51,8 +51,8 @@ export default function AddPhoto() {
           Add your photo
         </Text>
         <Text className='text-muted-foreground text-center font-sans text-base leading-6'>
-          Your people see it instead of your initial, so they know it&apos;s you. Only your circles see it, and you can
-          change it in <Text className='font-sans-bold'>Your account</Text>.
+          Your people see it instead of your initial, so they know it&apos;s you. Only your circles see it. To change it
+          later, tap your picture at the top right.
         </Text>
       </View>
     </Screen>

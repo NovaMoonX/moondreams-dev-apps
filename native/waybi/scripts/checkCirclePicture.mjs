@@ -95,7 +95,7 @@ check('the picker offers every drawn picture, and nothing that is not drawn', ()
 });
 check("every place that shows a circle shows its picture", () => {
   assert.equal((read('src/map/CircleSwitcher.tsx').match(/<Picture circle=/g) ?? []).length, 2);
-  ['src/app/circles/index.tsx', 'src/app/circles/[cid].tsx', 'src/app/onboarding/ready.tsx'].forEach((file) =>
+  ['src/sharing/CircleRow.tsx', 'src/app/circles/[cid].tsx', 'src/app/onboarding/ready.tsx'].forEach((file) =>
     assert.match(read(file), /<CirclePicture /, file),
   );
   ['src/app/circles/[cid].tsx', 'src/app/onboarding/ready.tsx'].forEach((file) => assert.match(read(file), /<ChangePicture /, file));

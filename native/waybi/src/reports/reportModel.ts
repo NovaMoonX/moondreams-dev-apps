@@ -65,7 +65,7 @@ export function readMyReports(value: unknown): MyReport[] {
 export const questionsWaiting = (reports: readonly MyReport[]): number =>
   reports.filter(({ status }) => status === 'question').length;
 
-/** The line under **Your reports** on Sharing: what waits on the person first, then what is being fixed. */
+/** The line under **Your reports** on Your account: what waits on the person first, then what is being fixed. */
 export function reportsLine(reports: readonly MyReport[]): string | null {
   const questions = questionsWaiting(reports);
   if (questions > 0) return questions === 1 ? 'A question for you' : `${questions} questions for you`;
