@@ -1,0 +1,38 @@
+name: Run the never-run checks once
+# Throwaway (never merged): runs once each check script that nothing in CI runs (#1960's list), to see which fail.
+# No secrets, read-only token, local emulators only. Left out: check:ci (runs the other workflows' checks) and
+# check:runway-keys (its emulator uses the real project's id).
+on:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  run-once:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm ci
+      - name: Run each script once, past failures
+        run: |
+          failed=()
+          for name in check:a-list-email-rules check:a-list-notice-runs check:adapters check:app-config-rules check:connection-sync check:connections-rules check:gate-rules check:helm-answers check:helm-asks check:helm-bring-in check:helm-calendar-sync check:helm-connection-commands check:helm-connections check:helm-contact-import check:helm-day-plan check:helm-day-summary check:helm-delete check:helm-evidence check:helm-family-links check:helm-grouping check:helm-joined check:helm-key-dates check:helm-match-entities check:helm-media check:helm-needs-you check:helm-planner check:helm-projects check:helm-questions check:helm-reflection check:helm-relate check:helm-reminders check:helm-reminders-server check:helm-research check:helm-rest-day check:helm-route check:helm-rules check:helm-same-thing check:helm-sensitive check:helm-topic-grow check:helm-voice check:helm-who-contacts check:hide-details check:mcp check:mcp-rules check:pinch-rules check:runway-alerts-server check:runway-engine check:runway-passes-server check:runway-rules check:runway-sort-server check:sunset-times check:time-ago check:waybi-places-rules check:waybi-retention-emulator check:yearly-dates ; do
+            echo "::group::$name"
+            if timeout 600 npm run -s "$name"; then echo "ok $name"; else failed+=("$name"); fi
+            echo "::endgroup::"
+          done
+          {
+            echo "### Never-run checks, run once"
+            echo "Failed: ${#failed[@]}"
+            printf -- '- %s\n' "${failed[@]}"
+          } >> "$GITHUB_STEP_SUMMARY"
+          printf 'FAILED %s\n' "${failed[@]}"
