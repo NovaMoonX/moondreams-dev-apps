@@ -99,3 +99,46 @@ appId: dev.moondreams.waybi
       id: nobody-blocked
     timeout: 15000
 - takeScreenshot: 07-nobody-blocked
+
+# Again, as fast as a tap can follow: "Block Kai" pressed the moment it shows, over the map that keeps redrawing. A tap
+# there was once lost (#1940, OnePlus 12), very likely because each redraw made the sheet's buttons again
+# (packages/native-ui/src/SheetButtons.tsx).
+# The message sits over Back for four seconds, and a tap on it only closes it.
+- extendedWaitUntil:
+    notVisible: You unblocked Kai\.
+    timeout: 10000
+- tapOn:
+    id: back
+- extendedWaitUntil:
+    visible:
+      id: person-row-seed-kai
+    timeout: 15000
+- tapOn:
+    id: person-row-seed-kai
+- extendedWaitUntil:
+    visible: Directions to Kai
+    timeout: 15000
+- swipe:
+    start: 50%, 75%
+    end: 50%, 20%
+    duration: 400
+- waitForAnimationToEnd:
+    timeout: 3000
+- tapOn:
+    id: person-block
+- extendedWaitUntil:
+    visible:
+      id: person-choice-block
+    timeout: 5000
+- waitForAnimationToEnd:
+    timeout: 3000
+- tapOn:
+    id: person-choice-block
+    waitToSettleTimeoutMs: 50
+- tapOn:
+    id: person-sheet-block
+    waitToSettleTimeoutMs: 50
+- extendedWaitUntil:
+    visible:
+      id: blocked-row-seed-kai
+    timeout: 15000
