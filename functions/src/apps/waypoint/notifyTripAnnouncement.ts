@@ -12,6 +12,9 @@ if (getApps().length === 0) {
   initializeApp();
 }
 
+/** For one with no end of its own. */
+const ANNOUNCEMENT_USEFUL_FOR_MS = 24 * 60 * 60 * 1000;
+
 /** Pushes a new announcement to everyone on the trip except the Admin who posted it. */
 export const notifyTripAnnouncement = onDocumentCreated(
   { document: 'apps/waypoint/trips/{tripId}/announcements/{announcementId}', region: 'us-central1' },
@@ -37,13 +40,18 @@ export const notifyTripAnnouncement = onDocumentCreated(
     }
 
     const content = getAnnouncementPush(announcement, trip.title);
+    const now = Date.now();
+    const usefulForMs =
+      typeof announcement.expiresAt === 'number'
+        ? announcement.expiresAt - now
+        : ANNOUNCEMENT_USEFUL_FOR_MS;
     try {
       const result = await sendBudgetedPush(firestore, getMessaging(), {
         appId: 'waypoint',
         uids: targetUids,
-        content: { ...content, url: toAppUrl(getTripLink(event.params.tripId)) ?? APP_ORIGIN },
+        content: { ...content, url: toAppUrl(getTripLink(event.params.tripId)) ?? APP_ORIGIN, usefulForMs },
         zone: typeof trip.timezone === 'string' ? trip.timezone : null,
-        now: Date.now(),
+        now,
       });
       logger.info('Trip announcement pushed', result);
     } catch (error) {
