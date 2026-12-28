@@ -35,6 +35,7 @@ import {
   rememberStop,
   type SuggestionMemory,
 } from './suggestionsStore';
+import { useTrialStay } from './trialStay';
 
 // The two quiet place offers on the map (owner, Dec 28), on this phone only and never a notification:
 // "You've been here a while" above the people list, and "You're at a new place" for a place someone else in a circle
@@ -47,6 +48,8 @@ export type PlaceOffers = {
   stay: { spot: Spot } | null;
   newPlace: {
     key: string;
+    lat: number;
+    lng: number;
     name: string;
     by: string;
     circle: string;
@@ -74,6 +77,8 @@ export function usePlaceOffers(input: {
   const [memory, setMemory] = useState<SuggestionMemory | null>(null);
   const [version, setVersion] = useState(0);
   const quietNow = isQuiet(mine, now);
+  // A pretend stay from the debug Details or a screens flow stands in for the phone's own points (./trialStay.ts).
+  const trial = useTrialStay();
   // A minute is fine-grained enough for hours-long stays, and keeps this from running on every redraw.
   const minute = Math.floor(now / 60000);
 
@@ -94,13 +99,15 @@ export function usePlaceOffers(input: {
   }, [uid, inFront, version]);
 
   const stayAnswer = useMemo(() => {
-    if (!uid || !inFront || !memory || !isTrackingAvailable) return null;
-    const at = minute * 60000;
-    const points = getPointsBetween(at - LOOK_BACK_MS, at).map((p) => ({
-      lat: p.lat,
-      lng: p.lon,
-      at: p.atMs,
-    }));
+    if (!uid || !inFront || !memory || (!isTrackingAvailable && !trial)) return null;
+    const at = trial ? Math.max(minute * 60000, trial.points[trial.points.length - 1].at) : minute * 60000;
+    const points = trial
+      ? trial.points
+      : getPointsBetween(at - LOOK_BACK_MS, at).map((p) => ({
+          lat: p.lat,
+          lng: p.lon,
+          at: p.atMs,
+        }));
     const quiet = quietSpans(memory, at);
     const stay = currentStay(points, quiet);
     const kinds = stay
@@ -113,7 +120,7 @@ export function usePlaceOffers(input: {
         spots: points,
         places: places.filter((p) => p.isMine || !p.isLeft),
         declinedCells: new Set(memory.declinedCells),
-        lastAskedAt: memory.lastAskedAt,
+        lastAskedAt: trial ? null : memory.lastAskedAt,
         // Tiles not here yet: wait, rather than ask at what may be a shop.
         kind:
           stay && kinds === null
@@ -122,15 +129,16 @@ export function usePlaceOffers(input: {
               ? spotKind(stay.spot, kinds.points, kinds.areas)
               : 'unknown',
         quiet,
-        past: memory.stops,
+        past: trial ? [...memory.stops, ...trial.past] : memory.stops,
         offsetMinutes: new Date(at).getTimezoneOffset(),
       }),
     };
-  }, [uid, inFront, memory, minute, places]);
+  }, [uid, inFront, memory, minute, places, trial]);
 
   const keep = stayAnswer?.keep ?? null;
   useEffect(() => {
-    if (keep && !quietNow) void rememberStop(keep, Date.now());
+    // A pretend stay is never kept as a real one.
+    if (keep && !quietNow && !trial) void rememberStop(keep, Date.now());
   }, [keep?.since, keep?.stayedMs, quietNow]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const fresh =
@@ -178,6 +186,8 @@ export function usePlaceOffers(input: {
     newPlace: place
       ? {
           key: place.key,
+          lat: place.lat,
+          lng: place.lng,
           name: place.name,
           by: place.addedByName ?? 'Someone',
           circle: circleName(place.circleIds[0] ?? ''),
@@ -241,8 +251,11 @@ export function StayCard({ offers }: { offers: PlaceOffers }) {
 const whenLine = (daysAgo: number) =>
   daysAgo <= 0 ? 'today' : daysAgo === 1 ? 'yesterday' : `${daysAgo} days ago`;
 
-/** "You're at a new place": shown once per place, closed with ×. */
-export function NewPlaceCard({ offers }: { offers: PlaceOffers }) {
+/**
+ * "You're at a new place": shown once per place, closed with ×. A tap on its words shows the place close up, where
+ * places are drawn (places show only from a zoom in, bearings.ts' PLACES_MIN_ZOOM once #2000 is in).
+ */
+export function NewPlaceCard({ offers, onShow }: { offers: PlaceOffers; onShow: (spot: Spot) => void }) {
   const muted = String(useCSSVariable('--color-muted-foreground') ?? '');
   const place = offers.newPlace;
   if (!place) return null;
@@ -251,7 +264,13 @@ export function NewPlaceCard({ offers }: { offers: PlaceOffers }) {
       testID='new-place-card'
       className='bg-popover border-border w-full max-w-[560px] flex-row items-center gap-1 rounded-[20px] border py-2 pr-0.5 pl-4'
     >
-      <View className='min-w-0 flex-1'>
+      <Pressable
+        testID='new-place-card-show'
+        accessibilityRole='button'
+        accessibilityLabel={`Show ${place.name} on the map`}
+        onPress={() => onShow({ lat: place.lat, lng: place.lng })}
+        className='min-w-0 flex-1 active:opacity-80'
+      >
         <Text className='font-sans-extrabold text-foreground text-[15px]'>
           {"You're at a new place"}
         </Text>
@@ -259,7 +278,7 @@ export function NewPlaceCard({ offers }: { offers: PlaceOffers }) {
           {place.by} added <Text className='font-sans-bold'>{place.name}</Text>{' '}
           for {place.circle} {whenLine(place.daysAgo)}.
         </Text>
-      </View>
+      </Pressable>
       <Pressable
         testID='new-place-card-close'
         accessibilityRole='button'

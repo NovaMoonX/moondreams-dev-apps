@@ -64,6 +64,7 @@ import { useNewsCard } from '@/news/news';
 import { MyPin } from '@/map/MyPin';
 import { RefreshingPin } from '@/map/pinRefresh';
 import { NewPlaceCard, StayCard, usePlaceOffers } from '@/places/PlaceSuggestionCards';
+import { useTrialStay } from '@/places/trialStay';
 import { PlacesOnMap } from '@/places/PlacesOnMap';
 import { usePlaces } from '@/places/usePlaces';
 
@@ -514,6 +515,7 @@ export default function MapHome() {
   const reads = useSpots(watched, (id) => names[id] ?? 'someone', inFront);
   const liveReads = useLiveRecords(liveWatched, (id) => names[id] ?? 'someone', inFront, refreshNow);
   const mySpot = uid ? (reads[uid]?.spot ?? null) : null;
+  const trialStay = useTrialStay();
   // Two quiet place offers, on this phone only (src/places/PlaceSuggestionCards.tsx).
   const placeOffers = usePlaceOffers({
     uid,
@@ -579,6 +581,8 @@ export default function MapHome() {
   // Where each person is in words, and the viewer's own town to word it from (#1791).
   const whereAsks: WhereAsk[] = [
     ...(mySpot ? [{ key: VIEWER_KEY, spot: mySpot, moving: false }] : []),
+    // A pretend stay's spot, so its map data comes in for the place offer's rules (src/places/trialStay.ts).
+    ...(trialStay ? [{ key: 'trial:stay', spot: { lat: trialStay.spot.lat, lon: trialStay.spot.lng }, moving: false }] : []),
     ...unworded.flatMap((person) =>
       person.spot && person.access === 'street'
         ? [{ key: person.member.uid, spot: person.spot, moving: isMoving(person) }]
@@ -1035,7 +1039,7 @@ export default function MapHome() {
             pointerEvents='box-none'
             onLayout={(event) => setNewPlaceHeight(Math.round(event.nativeEvent.layout.height))}
           >
-            <NewPlaceCard offers={placeOffers} />
+            <NewPlaceCard offers={placeOffers} onShow={(spot) => flyTo({ lat: spot.lat, lon: spot.lng })} />
           </View>
         ) : null}
 

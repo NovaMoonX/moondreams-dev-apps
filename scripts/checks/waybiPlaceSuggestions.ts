@@ -26,6 +26,7 @@ import {
   quietSpans,
   readMemory,
 } from '../../native/waybi/src/places/suggestionsStore.ts';
+import { buildTrialStay } from '../../native/waybi/src/places/trialStay.ts';
 
 // Waybi's two quiet place offers (owner, Dec 28): native/waybi/src/places/suggestions.ts. Sample spots are made up.
 
@@ -387,6 +388,32 @@ check(
     );
     assert.equal(spotKind(here, points, areas), 'skip');
     assert.equal(spotKind(here, [], []), 'unknown');
+  },
+);
+
+check(
+  'the pretend stays for trying the card pass the real rules, and a Not here still keeps it away',
+  () => {
+    for (const mode of ['long', 'days'] as const) {
+      const trial = buildTrialStay(here, mode, NOW, 0);
+      const answer = shouldSuggestPlace({
+        ...base,
+        spots: trial.points,
+        past: trial.past,
+      });
+      assert.equal(
+        answer.ask && answer.why,
+        mode === 'long' ? 'long-stay' : 'repeat-visits',
+        mode,
+      );
+      const declined = shouldSuggestPlace({
+        ...base,
+        spots: trial.points,
+        past: trial.past,
+        declinedCells: new Set(areaCells(here)),
+      });
+      assert.equal(declined.ask, false, `${mode} after Not here`);
+    }
   },
 );
 
