@@ -739,6 +739,8 @@ export default function MapHome() {
   const [shownZoom, setShownZoom] = useState<number | null>(null);
   // Places show only from PLACES_MIN_ZOOM in; set as the camera settles, so it changes only when that line is crossed.
   const [placesInView, setPlacesInView] = useState(false);
+  // The zoom on show, for the places that would touch someone's pin (src/places/placeOverlap.ts).
+  const [placesZoom, setPlacesZoom] = useState(PLACES_MIN_ZOOM);
   const frameState = useRef(FRAME_START);
   const touched = useRef<string | null>(null);
   const [waitedFor, setWaitedFor] = useState<string | null>(null);
@@ -934,6 +936,7 @@ export default function MapHome() {
             onRegionDidChange={(event) => {
               if (__DEV__) setShownZoom(event.nativeEvent.zoom);
               setPlacesInView(event.nativeEvent.zoom >= PLACES_MIN_ZOOM);
+              setPlacesZoom(event.nativeEvent.zoom);
             }}
             onDidFinishLoadingStyle={() => setStyleLoads((count) => count + 1)}
             onDidFinishRenderingFrameFully={__DEV__ ? () => markTiles(true) : undefined}
@@ -942,7 +945,15 @@ export default function MapHome() {
             {layers.map((layer) => (
               <Layer key={layer.id} {...layer} />
             ))}
-            {placesInView ? <PlacesOnMap places={places} cid={circle?.cid ?? null} pinsKey={pinsKey} /> : null}
+            {placesInView ? (
+              <PlacesOnMap
+                places={places}
+                cid={circle?.cid ?? null}
+                pinsKey={pinsKey}
+                people={[...pinned.map((person) => person.spot as LiveSpot), ...(mySpot ? [mySpot] : [])]}
+                zoom={placesZoom}
+              />
+            ) : null}
             {pinned.map((person) => {
               const spot = person.spot as LiveSpot;
               return (

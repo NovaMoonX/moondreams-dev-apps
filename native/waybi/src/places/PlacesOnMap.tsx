@@ -11,6 +11,7 @@ import { useCSSVariable } from 'uniwind';
 import { FIRST_LABEL_LAYER } from '@/map/style';
 
 import { PlaceIcon } from './parts';
+import { touchesPerson } from './placeOverlap';
 import { circlePolygon } from './PlaceMap';
 import type { VisiblePlace } from './placeModel';
 
@@ -23,12 +24,18 @@ export function PlacesOnMap({
   places,
   cid,
   pinsKey,
+  people,
+  zoom,
 }: {
   places: VisiblePlace[];
   /** The circle the map shows; null shows only the person's own places. */
   cid: string | null;
   /** The map's key suffix that redraws pins after a style reload on Android, where they are pictures in the style. */
   pinsKey: string;
+  /** Where people's pins are (your own too). People come first: a place's icon that would touch one isn't drawn. */
+  people: { lat: number; lon: number }[];
+  /** The map's zoom, to tell what touches on screen. */
+  zoom: number;
 }) {
   const primary = String(useCSSVariable('--color-primary') ?? '');
   const shown = useMemo(
@@ -67,30 +74,32 @@ export function PlacesOnMap({
           }}
         />
       </GeoJSONSource>
-      {shown.map((place) => (
-        <ViewAnnotation
-          key={`place:${place.key}${pinsKey}`}
-          id={`place:${place.key}`}
-          lngLat={[place.lng, place.lat]}
-          onPress={() =>
-            router.push({
-              pathname: '/places/[key]',
-              params: { key: place.key },
-            })
-          }
-        >
-          <View
-            // The map draws rings as a layer, which flows can't see: the picture carries the place's name for them.
-            testID={`place-pin-${place.name}`}
-            accessible
-            accessibilityRole='button'
-            accessibilityLabel={`${place.name}, open the place`}
-            className='size-12 items-center justify-center'
+      {shown
+        .filter((place) => !touchesPerson(place, people, zoom))
+        .map((place) => (
+          <ViewAnnotation
+            key={`place:${place.key}${pinsKey}`}
+            id={`place:${place.key}`}
+            lngLat={[place.lng, place.lat]}
+            onPress={() =>
+              router.push({
+                pathname: '/places/[key]',
+                params: { key: place.key },
+              })
+            }
           >
-            <PlaceIcon kind={place.kind} size={26} />
-          </View>
-        </ViewAnnotation>
-      ))}
+            <View
+              // The map draws rings as a layer, which flows can't see: the picture carries the place's name for them.
+              testID={`place-pin-${place.name}`}
+              accessible
+              accessibilityRole='button'
+              accessibilityLabel={`${place.name}, open the place`}
+              className='size-12 items-center justify-center'
+            >
+              <PlaceIcon kind={place.kind} size={26} />
+            </View>
+          </ViewAnnotation>
+        ))}
     </>
   );
 }
