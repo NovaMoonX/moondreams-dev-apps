@@ -821,7 +821,8 @@ const main = async () => {
     );
     assert.equal(lunch?.get('isBusy'), true);
     assert.equal(lunch?.get('isAllDay'), false);
-    assert.equal((await t.grant()).categoryState.events.count, 8);
+    // Nine events since #1043 added fx-planning-call to the list above (Nov 18).
+    assert.equal((await t.grant()).categoryState.events.count, 9);
     const saved = (await t.cursorRef.get()).get('state') as string;
     assert.ok(saved.includes('fixture-sync'), 'the sync token is saved');
 
