@@ -29,6 +29,9 @@ import { UpdateRequired } from '@/versionGate/UpdateRequired';
 import { useVersionGate } from '@/versionGate/versionGate';
 import { useKeepPhotoInCircles } from '@/data/photos';
 import { useWaitingChoices } from '@/data/useWaitingChoices';
+import { useReportOutbox } from '@/reports/outbox';
+import { ShakeToReport } from '@/reports/ShakeToReport';
+import { useReportNews } from '@/reports/useReportNews';
 import { useResumeOnOpen } from '@/tracking/useResumeOnOpen';
 
 // Pip's splash stays up until the fonts are in and any earlier sign-in is restored, so no screen draws in the
@@ -56,6 +59,7 @@ export default function RootLayout() {
           <StatusBar style='auto' />
           <Routes />
           <PermissionWatch />
+          <ShakeToReport />
         </DebugDetailsProvider>
       </AuthProvider>
     </NativeUIProvider>
@@ -84,6 +88,9 @@ function Routes() {
   useResumeOnOpen(user != null);
   // Your photo, copied into each circle you join or make (src/data/photos.ts).
   useKeepPhotoInCircles(user?.uid ?? null);
+  // Problem reports waiting on the phone go out once there's a signal, and a tap on their news opens the report.
+  useReportOutbox(user?.uid ?? null);
+  useReportNews(ready && user !== null && !gate.updateRequired);
 
   useEffect(() => {
     if (ready) SplashScreen.hideAsync();
@@ -125,6 +132,10 @@ function Routes() {
         <Stack.Screen name='places/circles' options={{ gestureEnabled: false }} />
         <Stack.Screen name='places/yours' />
         <Stack.Screen name='places/[key]' />
+        <Stack.Screen name='report/index' />
+        <Stack.Screen name='report/sent' />
+        <Stack.Screen name='reports/index' />
+        <Stack.Screen name='reports/[number]' />
         <Stack.Screen name='tracking' />
         <Stack.Screen name='location-ask' />
         <Stack.Screen name='location-needed' />

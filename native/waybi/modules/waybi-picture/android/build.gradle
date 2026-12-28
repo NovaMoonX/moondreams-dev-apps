@@ -1,0 +1,16 @@
+// A picture of Waybi's own screen, for a problem report.
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'dev.moondreams.waybi'
+version = '0.1.0'
+
+android {
+  namespace 'dev.moondreams.waybi.picture'
+  defaultConfig {
+    versionCode 1
+    versionName '0.1.0'
+  }
+}
