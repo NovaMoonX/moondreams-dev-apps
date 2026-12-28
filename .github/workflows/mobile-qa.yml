@@ -55,6 +55,7 @@ jobs:
       parts: ${{ steps.parts.outputs.parts }}
       run-live: ${{ steps.parts.outputs.run-live }}
       run-places: ${{ steps.parts.outputs.run-places }}
+      run-more: ${{ steps.parts.outputs.run-more }}
       not-run: ${{ steps.parts.outputs.not-run }}
     steps:
       # On a pull request the filter asks GitHub which files changed; on a push to main it reads them from git, so the
@@ -161,7 +162,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # core, screens, screens-2, live and places; screens-3 too when every screen runs, and screens-3 and screens-4
+        # core, screens, screens-2, live, places and more; screens-3 too when every screen runs, and screens-3 and screens-4
         # when five or more screens changed (scripts/ciParts.sh).
         part: ${{ fromJSON(needs.changes.outputs.parts) }}
     # A part with nothing to run says so in its check's name, so a skip never reads as a pass.
@@ -427,7 +428,7 @@ jobs:
             done
           fi
           echo "outcome=$o" >> "$GITHUB_OUTPUT"
-          [ "$o" = success ] || [ "$o" = skipped ] || { echo "::error::A part of the phone checks failed: see waybi-android-flows (core), (screens), (live) and (places)."; exit 1; }
+          [ "$o" = success ] || [ "$o" = skipped ] || { echo "::error::A part of the phone checks failed: see waybi-android-flows (core), (screens), (live), (places) and (more)."; exit 1; }
 
   # The only job that writes: it puts the screenshots on the pr-screenshots branch and keeps one comment on the PR.
   # It runs nothing from the app's dependencies.

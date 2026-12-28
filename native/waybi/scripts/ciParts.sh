@@ -36,13 +36,13 @@ spread=false
 [ "$EVENT" = pull_request ] && [ "$changed" -ge 5 ] && spread=true
 echo "spread-screens=$spread" >> "$out"
 if [ "$spread" = true ]; then
-  echo 'parts=["core","screens","screens-2","screens-3","screens-4","live","places"]' >> "$out"
+  echo 'parts=["core","screens","screens-2","screens-3","screens-4","live","places","more"]' >> "$out"
   echo "run-screens-3=true" >> "$out"; echo "run-screens-4=true" >> "$out"
 elif [ "$all_screens" = true ]; then
-  echo 'parts=["core","screens","screens-2","screens-3","live","places"]' >> "$out"
+  echo 'parts=["core","screens","screens-2","screens-3","live","places","more"]' >> "$out"
   echo "run-screens-3=true" >> "$out"
 else
-  echo 'parts=["core","screens","screens-2","live","places"]' >> "$out"
+  echo 'parts=["core","screens","screens-2","live","places","more"]' >> "$out"
 fi
 not_run=""
 skip() { echo "run-$1=false" >> "$out"; not_run+="$1: $2"$'\n'; }
@@ -52,6 +52,7 @@ if [ "$EVENT" = push ]; then
   skip screens-2 "pushes to main run no flows."
   skip live "pushes to main run no flows; Live with Waybi closed runs on main once a day."
   skip places "pushes to main run no flows."
+  skip more "pushes to main run no flows."
 else
   echo "run-core=true" >> "$out"
   if [ "$EVENT" = pull_request ] && { [ "$all_screens" = true ] || [ -n "${SCREENS:-}" ]; }; then
@@ -67,6 +68,13 @@ else
     echo "run-live=true" >> "$out"
   else
     skip live "this PR changes no Live or tracking code and has no live-closed label."
+  fi
+  # More: circles, places, who hears, open in maps, invites and the location asks (more.yaml, location-ask.yaml), on
+  # their own runner whenever the app changes, since core is near its 40 minutes (Dec 28).
+  if [ "$EVENT" = pull_request ]; then
+    echo "run-more=true" >> "$out"
+  else
+    skip more "a run on main checks Live, not these flows."
   fi
   # Arriving at places (scripts/ciPlaceArrival.sh, visits-offline.yaml) on its own runner: with tracking after power
   # saving it would take the live part past its limit (Dec 28, about 20 to 30 minutes on top of live's 44).
