@@ -851,6 +851,15 @@ export default function MapHome() {
   // however often the theme switches, since a second one is what dropped the pins.
   const pinsKey = `:${scheme}`;
   const [styleLoads, setStyleLoads] = useState(0);
+  // Dev builds only: whether the map has drawn every tile of the view it's on, so a screens flow takes its picture
+  // after the tiles come in, not while they load (a streets picture once showed a blank map, Dec 28).
+  const [tilesDrawn, setTilesDrawn] = useState(false);
+  const tilesDrawnRef = useRef(false);
+  const markTiles = useCallback((drawn: boolean) => {
+    if (!__DEV__ || tilesDrawnRef.current === drawn) return;
+    tilesDrawnRef.current = drawn;
+    setTilesDrawn(drawn);
+  }, []);
 
   const countLine = `${others.length} ${others.length === 1 ? 'person' : 'people'}`;
   const hasCircle = circle !== null;
@@ -890,12 +899,14 @@ export default function MapHome() {
             compass={false}
             touchPitch={false}
             onRegionWillChange={(event) => {
+              markTiles(false);
               if (!event.nativeEvent.userInteraction) return;
               touched.current = frameFor;
               following.current = false;
             }}
             onRegionDidChange={() => setMapMoved((count) => count + 1)}
             onDidFinishLoadingStyle={() => setStyleLoads((count) => count + 1)}
+            onDidFinishRenderingFrameFully={__DEV__ ? () => markTiles(true) : undefined}
           >
             <Camera ref={camera} initialViewState={{ center: [-98.5, 39.5], zoom: 2.5 }} />
             {layers.map((layer) => (
@@ -947,6 +958,11 @@ export default function MapHome() {
         {__DEV__ ? (
           <Text testID='map-style-loads' style={styles.probe}>
             {`style loads ${styleLoads}, ${scheme}`}
+          </Text>
+        ) : null}
+        {__DEV__ ? (
+          <Text testID='map-tiles' style={styles.probe}>
+            {tilesDrawn ? 'tiles drawn' : 'tiles loading'}
           </Text>
         ) : null}
         {__DEV__ ? (

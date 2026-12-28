@@ -27,6 +27,9 @@ appId: dev.moondreams.waybi
     timeout: 10000
 - waitForAnimationToEnd:
     timeout: 8000
+- extendedWaitUntil:
+    visible: tiles drawn
+    timeout: 20000
 - takeScreenshot: 01-far
 
 - openLink: waybi://dev/look?lat=41.2&lon=-75.5&zoom=5.5
@@ -36,6 +39,9 @@ appId: dev.moondreams.waybi
     timeout: 10000
 - waitForAnimationToEnd:
     timeout: 8000
+- extendedWaitUntil:
+    visible: tiles drawn
+    timeout: 20000
 - takeScreenshot: 02-states
 
 - openLink: waybi://dev/look?lat=40.72&lon=-73.95&zoom=9
@@ -45,6 +51,9 @@ appId: dev.moondreams.waybi
     timeout: 10000
 - waitForAnimationToEnd:
     timeout: 8000
+- extendedWaitUntil:
+    visible: tiles drawn
+    timeout: 20000
 - takeScreenshot: 03-city
 
 - openLink: waybi://dev/look?lat=40.69&lon=-73.96&zoom=15
@@ -54,6 +63,9 @@ appId: dev.moondreams.waybi
     timeout: 10000
 - waitForAnimationToEnd:
     timeout: 8000
+- extendedWaitUntil:
+    visible: tiles drawn
+    timeout: 20000
 - takeScreenshot: 04-streets
 
 - openLink: waybi://dev/look?lat=34.5&lon=76.5&zoom=4.5
@@ -63,4 +75,7 @@ appId: dev.moondreams.waybi
     timeout: 10000
 - waitForAnimationToEnd:
     timeout: 8000
+- extendedWaitUntil:
+    visible: tiles drawn
+    timeout: 20000
 - takeScreenshot: 05-disputed-border
