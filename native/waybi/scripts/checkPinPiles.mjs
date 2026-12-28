@@ -9,6 +9,11 @@ import {
   APART_GAP_PT,
   PIN_DRAWN_PT,
   PIN_TOUCH_PT,
+  FACE_STEP_PT,
+  faceOrder,
+  PILE_SLOT_PT,
+  pileFaces,
+  pileWidthPt,
   pilesAt,
   pinsClear,
   pileTap,
@@ -214,6 +219,44 @@ const cases = [
       const sheet = [{ name: 'sheet', box: { left: 0, top: 500, right: 400, bottom: 700 } }];
       assert.equal(pinsClear([{ label: 'me', x: 100, y: 500 - PIN_DRAWN_PT / 2 }], { width: 400, height: 700 }, sheet), 'clear:yes');
       assert.equal(pinsClear([{ label: 'me', x: 100, y: 501 - PIN_DRAWN_PT / 2 }], { width: 400, height: 700 }, sheet), 'clear:no me under sheet');
+    },
+  ],
+  [
+    'a pile shows up to four faces, and from five three faces and +N, never +1 (Nova, Dec 28)',
+    () => {
+      assert.deepEqual(pileFaces(2), { faces: 2, more: 0 });
+      assert.deepEqual(pileFaces(4), { faces: 4, more: 0 });
+      assert.deepEqual(pileFaces(5), { faces: 3, more: 2 });
+      assert.deepEqual(pileFaces(6), { faces: 3, more: 3 });
+      for (let n = 2; n <= 20; n += 1) assert.notEqual(pileFaces(n).more, 1);
+      assert.equal(pileWidthPt(2), PILE_SLOT_PT + FACE_STEP_PT);
+      assert.equal(pileWidthPt(6), PILE_SLOT_PT + 3 * FACE_STEP_PT);
+      // Faces overlap by at most 10pt of a 50pt pin, so an initial next to a Live ring isn't half covered.
+      assert.ok(PIN_DRAWN_PT - FACE_STEP_PT <= 10);
+    },
+  ],
+  [
+    'Live shows first in a pile and you last',
+    () => {
+      assert.deepEqual(faceOrder(['me', 'mom', 'kai'], (id) => id === 'kai', 'me'), ['kai', 'mom', 'me']);
+      assert.deepEqual(faceOrder(['sam', 'me', 'mom'], () => false, 'me'), ['sam', 'mom', 'me']);
+    },
+  ],
+  [
+    "an opened pile puts you lowest, so your You tag sits under nobody's face",
+    () => {
+      const pile = { key: 'kai,mom,me', ids: ['me', 'kai', 'mom'], center: [home.lon, home.lat] };
+      const ring = ringSpots(pile, 15);
+      const ys = Object.fromEntries(Object.entries(ring).map(([id, [lon, lat]]) => [id, worldPoint(lon, lat, 15)[1]]));
+      assert.ok(ys.me >= ys.kai && ys.me >= ys.mom, JSON.stringify(ys));
+    },
+  ],
+  [
+    "a pile's whole row of faces must be clear, not only its middle",
+    () => {
+      const width = pileWidthPt(3);
+      assert.equal(pinsClear([{ label: 'pile', x: 390 - width / 2, y: 300, width }], { width: 400, height: 700 }, []), 'clear:yes');
+      assert.equal(pinsClear([{ label: 'pile', x: 410 - width / 2, y: 300, width }], { width: 400, height: 700 }, []), 'clear:no pile off-screen');
     },
   ],
 ];

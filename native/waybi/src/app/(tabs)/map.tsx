@@ -51,7 +51,23 @@ import { slowedExplainer, viewerPausedLine } from '@/live/liveCopy';
 import { CircleButton, CirclePicker } from '@/map/CircleSwitcher';
 import { cameraFrame, FRAME_START, framePadding, type FrameSpot, middleSheetHeight, nextFrameStep } from '@/map/frame';
 import { LiveDotPin } from '@/map/LiveDotPin';
-import { type Box, PIN_TOUCH_PT, type Pile, type PilePin, pilesAt, pileTap, pinsClear, ringSpots, stillOpen, worldPoint } from '@/map/pinPiles';
+import {
+  type Box,
+  FACE_STEP_PT,
+  faceOrder,
+  PILE_SLOT_PT,
+  PIN_TOUCH_PT,
+  type Pile,
+  type PilePin,
+  pileFaces,
+  pilesAt,
+  pileTap,
+  pileWidthPt,
+  pinsClear,
+  ringSpots,
+  stillOpen,
+  worldPoint,
+} from '@/map/pinPiles';
 import { OpenInMapsSheet } from '@/map/OpenInMapsSheet';
 import { boundaryLayers, highwayLayer, nameIn, phoneMapLanguage, placeNameLayers } from '@/map/bearings';
 import { useDevLook } from '@/map/devLook';
@@ -90,10 +106,15 @@ const tapTime = () => Date.now();
 /** Your own pin's id among the piles; a person's id is their uid, which is never this. */
 const ME = 'me';
 /**
- * A pile pin's fixed box: the avatar and its count, the same size whatever the count, so Android draws it whole. 64pt
- * holds a Live pin's 60pt ring and halo (PersonAvatar); at 56 the halo was cut flat into a rounded square.
+ * A pile pin's fixed box for its number of people, so Android draws it whole: a 64pt slot for each face, which holds a
+ * Live pin's 60pt ring and halo (at 56 the halo was cut flat into a rounded square), overlapping by FACE_STEP_PT.
  */
-const PILE_BOX = { width: 64, height: 64 };
+// With you in it, a 16pt row above holds your "You" tag and an empty one below keeps the faces centered on the spot.
+const TAG_ROW_PT = 16;
+const pileBox = (count: number, withYou: boolean) => ({
+  width: pileWidthPt(count),
+  height: PILE_SLOT_PT + (withYou ? 2 * TAG_ROW_PT : 0),
+});
 /** "Kai, Sam and you". */
 const listNames = (names: string[]) =>
   names.length < 2 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
@@ -902,13 +923,13 @@ export default function MapHome() {
     const map = mapRef.current;
     if (!map || !screenRef.current) return setPinPoints("the map isn't connected to the probe (mapRef is empty)");
     const uidOf = (id: string) => (id === ME ? (uid ?? ME) : id);
-    const spots: { label: string; at: [number, number]; uids: string[] }[] = piles.flatMap((pile) => {
+    const spots: { label: string; at: [number, number]; uids: string[]; width?: number }[] = piles.flatMap((pile) => {
       const label = (id: string) => (id === ME ? 'me' : (byUid[id]?.name ?? id));
       if (pile.ids.length > 1 && pile.key === openPile?.key) {
         const ring = ringSpots(pile, zoom);
         return pile.ids.map((id) => ({ label: label(id), at: ring[id], uids: [uidOf(id)] }));
       }
-      if (pile.ids.length > 1) return [{ label: 'pile', at: pile.center, uids: pile.ids.map(uidOf) }];
+      if (pile.ids.length > 1) return [{ label: 'pile', at: pile.center, uids: pile.ids.map(uidOf), width: pileWidthPt(pile.ids.length) }];
       return [{ label: label(pile.ids[0]), at: pile.center, uids: [uidOf(pile.ids[0])] }];
     });
     const boxOf = (ref: { current: { measureInWindow: (cb: (x: number, y: number, w: number, h: number) => void) => void } | null }) =>
@@ -931,7 +952,7 @@ export default function MapHome() {
             { name: 'credit', box: inMap(credit) },
             { name: 'whats-new', box: inMap(news) },
           ].filter((cover): cover is { name: string; box: Box } => cover.box !== null);
-          const named = points.map(([x, y], i) => ({ label: spots[i].label, x, y }));
+          const named = points.map(([x, y], i) => ({ label: spots[i].label, x, y, width: spots[i].width }));
           // A spot on the map with no pin, for a tap that should close a pile: on the side away from the pile, at the
           // pile's height, and clear of everything over the map.
           const pile = piles.find((candidate) => candidate.ids.length > 1);
@@ -1198,13 +1219,17 @@ export default function MapHome() {
                   }),
                 ];
               }
-              // A pile: the first person's pin with how many share it. A tap zooms in until the pins come apart, or opens
-              // the pile out where zooming can't (src/map/pinPiles.ts).
-              const face = pile.ids.map((id) => byUid[id]).find(Boolean) ?? null;
-              const names = pile.ids.map((id) => (id === ME ? 'you' : (byUid[id]?.name ?? UNNAMED)));
+              // A pile: everyone's faces side by side, Live first and you last, up to four, then "+N" (src/map/pinPiles.ts).
+              // A tap zooms in until the pins come apart, or opens the pile out where zooming can't.
+              const order = faceOrder(pile.ids, (id) => byUid[id]?.freshness === 'live', ME);
+              const { faces, more } = pileFaces(order.length);
+              const shown = order.slice(0, faces);
+              const names = order.map((id) => (id === ME ? 'you' : (byUid[id]?.name ?? UNNAMED)));
+              const slotLeft = (i: number) => i * FACE_STEP_PT;
+              const slotTop = shown.includes(ME) ? TAG_ROW_PT : 0;
               return (
                 <RefreshingPin
-                  key={`pile:${pile.key}${pinsKey}:${face ? pinLook(face) : 'me'}`}
+                  key={`pile:${pile.key}${pinsKey}:${shown.map((id) => (byUid[id] ? pinLook(byUid[id]) : 'me')).join('|')}`}
                   id={`pile:${pile.key}`}
                   lngLat={pile.center}
                   onPress={() => tapPile(pile)}
@@ -1214,24 +1239,42 @@ export default function MapHome() {
                     collapsable={false}
                     accessibilityRole='button'
                     accessibilityLabel={`${pile.ids.length} people here: ${listNames(names)}. Tap to see each one.`}
-                    style={PILE_BOX}
-                    className='items-center justify-center'
+                    style={pileBox(pile.ids.length, shown.includes(ME))}
                   >
-                    {face ? (
-                      <PersonAvatar
-                        uid={face.member.uid}
-                        name={face.name}
-                        photo={photos[face.member.uid] ?? null}
-                        freshness={face.freshness}
-                        slowed={face.slowed}
-                        onMap
-                      />
-                    ) : (
-                      <PersonAvatar uid={user?.uid ?? ''} name={user ? memberName(user) : null} freshness='recent' photo={myPhoto} onMap />
-                    )}
-                    <View className='bg-foreground border-popover absolute right-1 top-1 h-6 min-w-6 items-center justify-center rounded-full border-2 px-1'>
-                      <Text className='font-sans-extrabold text-popover text-xs'>{pile.ids.length}</Text>
-                    </View>
+                    {/* "+N" sits at the end; the faces go on top of each other from the right, so the first is whole. */}
+                    {more > 0 ? (
+                      <View style={[styles.pileSlot, { left: slotLeft(faces), top: slotTop }]}>
+                        <View className='bg-foreground border-popover h-[50px] w-[50px] items-center justify-center rounded-full border-[3px]'>
+                          <Text className='font-sans-extrabold text-popover text-base'>{`+${more}`}</Text>
+                        </View>
+                      </View>
+                    ) : null}
+                    {[...shown].reverse().map((id) => {
+                      const person = byUid[id];
+                      return (
+                        <View key={id} style={[styles.pileSlot, { left: slotLeft(shown.indexOf(id)), top: slotTop }]}>
+                          {person ? (
+                            <PersonAvatar
+                              uid={person.member.uid}
+                              name={person.name}
+                              photo={photos[person.member.uid] ?? null}
+                              freshness={person.freshness}
+                              slowed={person.slowed}
+                              onMap
+                            />
+                          ) : (
+                            <PersonAvatar uid={user?.uid ?? ''} name={user ? memberName(user) : null} freshness='recent' photo={myPhoto} onMap />
+                          )}
+                        </View>
+                      );
+                    })}
+                    {shown.includes(ME) ? (
+                      <View style={[styles.pileTag, { left: slotLeft(shown.indexOf(ME)) }]}>
+                        <View className='bg-primary h-4 justify-center rounded-full px-1.5'>
+                          <Text className='font-sans-extrabold text-primary-foreground text-[11px] leading-[14px]'>You</Text>
+                        </View>
+                      </View>
+                    ) : null}
                   </View>
                 </RefreshingPin>
               );
@@ -1591,6 +1634,8 @@ export default function MapHome() {
 const styles = StyleSheet.create({
   // Read by Maestro, never seen: a line too small and faint to show, in development builds only.
   probe: { position: 'absolute', left: 0, top: 0, fontSize: 2, lineHeight: 3, opacity: 0.02 },
+  pileTag: { position: 'absolute', top: 0, width: PILE_SLOT_PT, height: TAG_ROW_PT, alignItems: 'center' },
+  pileSlot: { position: 'absolute', width: PILE_SLOT_PT, height: PILE_SLOT_PT, alignItems: 'center', justifyContent: 'center' },
   pileButton: { position: 'absolute', width: OPEN_BUTTON_PT, height: OPEN_BUTTON_PT, alignItems: 'center', justifyContent: 'center', overflow: 'visible' },
   probeButton: { position: 'absolute', left: 0, top: 0, width: 8, height: 8, opacity: 0.02 },
   sheet: { borderTopLeftRadius: 28, borderTopRightRadius: 28 },

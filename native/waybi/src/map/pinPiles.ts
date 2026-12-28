@@ -100,12 +100,23 @@ export function pileTap(pile: Pile, pins: PilePin[], zoom: number): PileTap {
  * Where each pin of an opened pile sits: a ring around the pile's spot, in the pile's own order. Two people sit side by
  * side, left then right (what Nova was shown); three or more start at the top and go clockwise. Eight to a ring; a ninth starts a wider ring, so pins never cover each other.
  */
-export function ringSpots(pile: Pile, zoom: number, ringPt = RING_PT): Record<string, [number, number]> {
+export function ringSpots(pile: Pile, zoom: number, ringPt = RING_PT, bottom = 'me'): Record<string, [number, number]> {
   const [cx, cy] = worldPoint(pile.center[0], pile.center[1], zoom);
   const spots: Record<string, [number, number]> = {};
-  pile.ids.forEach((id, i) => {
+  // Your own pin takes the lowest place on the first ring, so its "You" tag sits under nobody's face (the coordinator,
+  // Dec 28). With two people side by side nothing is above either.
+  const ids = [...pile.ids];
+  const first = Math.min(RING_FIRST, ids.length);
+  const mine = ids.indexOf(bottom);
+  if (first >= 3 && mine >= 0 && mine < first) {
+    const lowest = Array.from({ length: first }, (_, i) => i).reduce((best, i) =>
+      Math.sin(-Math.PI / 2 + (i * 2 * Math.PI) / first) > Math.sin(-Math.PI / 2 + (best * 2 * Math.PI) / first) + 1e-9 ? i : best,
+    );
+    [ids[mine], ids[lowest]] = [ids[lowest], ids[mine]];
+  }
+  ids.forEach((id, i) => {
     const ring = Math.floor(i / RING_FIRST);
-    const inRing = Math.min(RING_FIRST, pile.ids.length - ring * RING_FIRST);
+    const inRing = Math.min(RING_FIRST, ids.length - ring * RING_FIRST);
     const start = inRing === 2 ? Math.PI : -Math.PI / 2;
     const angle = start + ((i % RING_FIRST) * 2 * Math.PI) / inRing;
     // Wide enough that neighbors on a full ring don't touch, and each ring a pin's width past the one inside it.
@@ -135,6 +146,28 @@ export function stillOpen(open: string | null, piles: Pile[]): Pile | null {
 /** A pin's drawn size: the 44pt picture and its 3pt border. Its whole circle must be in reach, not only its middle. */
 export const PIN_DRAWN_PT = PIN_TOUCH_PT + 6;
 
+/**
+ * A pile's faces, side by side (Nova, Dec 28: one face and a number hid who else was there): up to four faces, and from
+ * five, three faces and "+N", so it never reads "+1". Each 50pt pin overlaps the next by 10, so an initial beside a
+ * Live ring stays readable.
+ */
+export const FACE_STEP_PT = 40;
+/** One slot holds a Live pin's 60pt ring and halo whole. */
+export const PILE_SLOT_PT = 64;
+export function pileFaces(count: number): { faces: number; more: number } {
+  return count <= 4 ? { faces: count, more: 0 } : { faces: 3, more: count - 3 };
+}
+/** A pile pin's drawn width: one slot, and a step for each further face or the "+N". */
+export function pileWidthPt(count: number): number {
+  const { faces, more } = pileFaces(count);
+  return PILE_SLOT_PT + FACE_STEP_PT * (faces + (more > 0 ? 1 : 0) - 1);
+}
+/** Who shows first in a pile: anyone on Live, then the others in the pile's order, and you last. */
+export function faceOrder(ids: string[], isLive: (id: string) => boolean, me: string): string[] {
+  const rank = (id: string) => (id === me ? 2 : isLive(id) ? 0 : 1);
+  return ids.map((id, i) => ({ id, i })).sort((a, b) => rank(a.id) - rank(b.id) || a.i - b.i).map(({ id }) => id);
+}
+
 export type Box = { left: number; top: number; right: number; bottom: number };
 
 /**
@@ -144,13 +177,15 @@ export type Box = { left: number; top: number; right: number; bottom: number };
  * it, for a screens flow to read (the coordinator, Dec 28: a framed pin sat at the right edge on three phone sizes).
  */
 export function pinsClear(
-  points: { label: string; x: number; y: number }[],
+  points: { label: string; x: number; y: number; width?: number }[],
   map: { width: number; height: number },
   covers: { name: string; box: Box }[],
 ): string {
   const half = PIN_DRAWN_PT / 2;
-  for (const { label, x, y } of points) {
-    const pin = { left: x - half, top: y - half, right: x + half, bottom: y + half };
+  for (const { label, x, y, width } of points) {
+    // A pile is wider than one pin: its whole row of faces must be clear.
+    const halfWide = (width ?? PIN_DRAWN_PT) / 2;
+    const pin = { left: x - halfWide, top: y - half, right: x + halfWide, bottom: y + half };
     if (pin.left < 0 || pin.top < 0 || pin.right > map.width || pin.bottom > map.height) return `clear:no ${label} off-screen`;
     const over = covers.find(
       ({ box }) => pin.left < box.right && pin.right > box.left && pin.top < box.bottom && pin.bottom > box.top,
