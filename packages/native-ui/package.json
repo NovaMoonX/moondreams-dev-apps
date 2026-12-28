@@ -7,6 +7,7 @@
   "types": "src/index.ts",
   "peerDependencies": {
     "@gorhom/bottom-sheet": "^5.2.14",
+    "@gorhom/portal": "1.0.14",
     "react": "*",
     "react-native": "*",
     "react-native-gesture-handler": ">=3.3.0",

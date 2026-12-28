@@ -6,8 +6,10 @@ import {
   BottomSheetModal,
   BottomSheetScrollView,
   BottomSheetView,
+  useBottomSheetModalInternal,
 } from '@gorhom/bottom-sheet';
-import { createContext, memo, type ReactNode, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { usePortal } from '@gorhom/portal';
+import { createContext, memo, type ReactNode, useCallback, useContext, useEffect, useId, useRef, useState } from 'react';
 import { BackHandler, StyleSheet, Text, View } from 'react-native';
 import { KeyboardController } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -56,7 +58,8 @@ type HeldProps = { isHeld: boolean; children: ReactNode };
  * draw, and one that lands just as the sheet has closed puts the closed sheet back in the host, out of sight. The next
  * present() then finds it already there and never opens it, with no error (the map's circle list, Dec 27: a screen
  * that redraws often, as the map does with someone on Live, met it after a few opens). So a sheet that is sliding away
- * isn't drawn again until it has gone.
+ * isn't drawn again until it has gone. It can't hold a draw that began before the app heard the sheet was leaving, which
+ * is why Sheet also clears its place in the host after every close (`removePortal`).
  */
 const StillWhileLeaving = memo(
   function StillWhileLeaving({ children }: HeldProps) {
@@ -99,6 +102,16 @@ export function Sheet({ isOpen, onClose, title, description, children, footer, s
   useEffect(() => {
     newestOnClose.current = onClose;
   }, [onClose]);
+  // The sheet's own place in the library's host, emptied after every close and before the next open. On a phone too busy
+  // to answer for the whole slide, a draw from before it can still put the closed sheet back once it has gone
+  // (StillWhileLeaving can't see that one), and the next open would find it there and show nothing (matched outside the
+  // app with the library's own code; the likely cause of Waybi's circle list staying shut on a busy CI phone, Dec 28).
+  const place = useId();
+  const { hostName } = useBottomSheetModalInternal();
+  const { removePortal } = usePortal(hostName);
+  useEffect(() => {
+    if (dismissals > 0) removePortal(place);
+  }, [dismissals, place, removePortal]);
 
   const close = useCallback(() => {
     if (phase.current === 'open') {
@@ -219,6 +232,7 @@ export function Sheet({ isOpen, onClose, title, description, children, footer, s
     <StillWhileLeaving isHeld={isLeaving}>
       <BottomSheetModal
         ref={ref}
+        name={place}
         onDismiss={onDismissed}
         onAnimate={onAnimate}
         onChange={onChange}

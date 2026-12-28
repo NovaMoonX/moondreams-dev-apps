@@ -19,6 +19,7 @@
       "react-native-gesture-handler": ["./node_modules/react-native-gesture-handler"],
       "react-native-reanimated": ["./node_modules/react-native-reanimated"],
       "@gorhom/bottom-sheet": ["./node_modules/@gorhom/bottom-sheet"],
+      "@gorhom/portal": ["./node_modules/@gorhom/portal"],
       "uniwind": ["./node_modules/uniwind/dist/module/index.d.ts"]
     }
   },

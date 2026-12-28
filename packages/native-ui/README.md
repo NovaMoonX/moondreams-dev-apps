@@ -2,7 +2,7 @@
 
 The React Native components every mobile app under `native/` uses, shaped like Dreamer UI so a name or prop known from the site means the same here. It lives in this repo for now and can move to its own later. Rules: `.claude/rules/native.md`; design: `docs/conventions/mobile-design.md`.
 
-The hard parts come from established libraries, listed as **peer dependencies** (each app installs them once, so there is one copy of each): `react-native-keyboard-controller`, `react-native-safe-area-context`, `@gorhom/bottom-sheet`, Reanimated, gesture handler, and Uniwind for Tailwind classes (`docs/decisions/2026-12-18-mobile-styling-uniwind.md`).
+The hard parts come from established libraries, listed as **peer dependencies** (each app installs them once, so there is one copy of each): `react-native-keyboard-controller`, `react-native-safe-area-context`, `@gorhom/bottom-sheet` (with its own `@gorhom/portal`, at the same version), Reanimated, gesture handler, and Uniwind for Tailwind classes (`docs/decisions/2026-12-18-mobile-styling-uniwind.md`).
 
 ## Setting up an app
 
