@@ -111,6 +111,7 @@ jobs:
       - run: npm run check:waybi-reports
       - run: npm run check:waybi-report-desk
       - run: npm run check:waybi-history
+      - run: npm run check:waybi-quiet-phones
       - run: npm run check:waybi-live-wanted
   check_shared:
     runs-on: ubuntu-latest
