@@ -8,4 +8,16 @@ appId: dev.moondreams.waybi
     commands:
       - stopApp
       - launchApp
+      # A fresh start of someone in no circle lands on start-or-join, which the dev link can't leave (the first try of
+      # this probe stopped there); the smoke flow reaches keyboard.yaml past it, so this does too.
+      - extendedWaitUntil:
+          visible: Start a circle or join one|Map|Sharing
+          timeout: 30000
+      - runFlow:
+          when:
+            visible: Start a circle or join one
+          commands:
+            - tapOn: Maybe later
+            - waitForAnimationToEnd:
+                timeout: 5000
       - runFlow: ../keyboard.yaml
