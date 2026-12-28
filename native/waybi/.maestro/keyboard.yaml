@@ -43,6 +43,7 @@ appId: dev.moondreams.waybi
     when:
       notVisible: A sheet
     commands:
+      # The line under the title says where that tap landed and whether Save got press in, press out and press.
       - takeScreenshot: second-tap-save
       - tapOn:
           id: screen-save
