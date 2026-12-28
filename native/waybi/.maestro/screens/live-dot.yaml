@@ -4,13 +4,34 @@
 # (lib/30-live.js), since Live shows only while it is under 15 seconds old.
 appId: dev.moondreams.waybi
 ---
+# The phone at the test person's seeded spot near Elm Street, so its own fix (your own dot follows the phone, #1783)
+# doesn't put you in another state.
+- setLocation:
+    latitude: 40.6829
+    longitude: -73.9406
 - runFlow: lib/start.yaml
+- tapOn:
+    id: tab-map
 - extendedWaitUntil:
     visible:
       id: map-screen
     timeout: 30000
 - extendedWaitUntil:
     visible: Kai
+    timeout: 20000
+# The map opens on the others (Nova, Dec 28): on Kai here, at zoom 9 or closer, as map-open checks on a first open.
+# Run 2 of #2019's pictures showed the whole country here.
+- extendedWaitUntil:
+    visible:
+      id: map-zoom
+      text: framed
+    timeout: 20000
+# Then down to Elm Street, so the pictures show Kai's dot glide along it.
+- openLink: waybi://dev/look?lat=40.6786&lon=-73.9438&zoom=16
+- waitForAnimationToEnd:
+    timeout: 8000
+- extendedWaitUntil:
+    visible: tiles drawn
     timeout: 20000
 
 # Walking: Kai's dot with its green ring, and Live in the list. Since #1794 the list says where Kai is ("On Brooklyn
