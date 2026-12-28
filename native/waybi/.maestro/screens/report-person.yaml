@@ -36,9 +36,11 @@ appId: dev.moondreams.waybi
 - takeScreenshot: 01-whats-wrong
 - tapOn:
     id: reason-scared
+# Centred, so what's tapped is clear of Send, which is pinned at the bottom.
 - scrollUntilVisible:
     element:
       id: person-report-words
+    centerElement: true
 - tapOn:
     id: person-report-words
 - inputText: They keep asking me to share all day.
@@ -49,6 +51,7 @@ appId: dev.moondreams.waybi
 - scrollUntilVisible:
     element:
       id: open-person-whats-sent
+    centerElement: true
 - tapOn:
     id: open-person-whats-sent
 - extendedWaitUntil:
