@@ -379,6 +379,24 @@ if [ ${#screens[@]} -gt 0 ]; then
     adb logcat -d -T "$since" 2>/dev/null | grep -E "\[(Tabs|Nav|Route)\]" | sed -E 's/^.*(\[(Tabs|Nav|Route)\].*)$/\1/' \
       | head -n 40 > "$OUT/screens/navlog--$name--$kind.txt"
   }
+  # One screens flow. When it fails and the phone's log shows the app couldn't download an asset (a font) from the test
+  # server, the dev-only error box sits over the screen (#2019's run, Dec 28): that's the test server's fault, named as
+  # such, and the flow starts once more from the same test data. Any other failure, or a second, stands.
+  screens_mtest() {
+    local name=$1 runout=$2 kind=$3 since=$4 rc asset
+    (cd .maestro/screens && mtest "Screens: $name" "$name.yaml" --test-output-dir "../../$runout" > "../../$runout/maestro.log" 2>&1)
+    rc=$?
+    { [ "$rc" -eq 0 ] || [ "$rc" -eq 125 ]; } && return "$rc"
+    asset=$(adb logcat -d -T "$since" 2>/dev/null | grep -oE "Unable to download asset from url: http://10\.0\.2\.2:8081[^ ]*" | head -n 1)
+    [ -n "$asset" ] || return "$rc"
+    asset=$(printf '%s' "$asset" | grep -oE "unstable_path=[^&]*" | sed 's/%2F/\//g; s/%40/@/g' | xargs -r basename)
+    echo "::warning::The test server couldn't serve ${asset:-an asset} to the phone during $name ($kind), so the dev error box covered the screen: the test server's fault, not Waybi's. $name starts once more."
+    echo "- \`$name\` on $kind: ${asset:-an asset}" >> "$OUT/screens/asset-retries.txt"
+    cat "$runout/maestro.log"
+    mv "$runout/maestro.log" "$runout/maestro-try1.log"
+    screens_db_reset
+    (cd .maestro/screens && mtest "Screens: $name" "$name.yaml" --test-output-dir "../../$runout" > "../../$runout/maestro.log" 2>&1)
+  }
   run_mode() {
     local mode=$1 name=$2 since runout rc arc other shot
     adb shell cmd uimode night "$([ "$mode" = dark ] && echo yes || echo no)"
@@ -388,7 +406,7 @@ if [ ${#screens[@]} -gt 0 ]; then
     echo "::group::Screens: $name ($mode)"
     phone_setup "$name" before
     since=$(phone_clock)
-    (cd .maestro/screens && mtest "Screens: $name" "$name.yaml" --test-output-dir "../../$runout" > "../../$runout/maestro.log" 2>&1)
+    screens_mtest "$name" "$runout" "$mode" "$since"
     rc=$?
     phone_setup "$name" after
     cat "$runout/maestro.log"
@@ -472,7 +490,7 @@ if [ ${#screens[@]} -gt 0 ]; then
     echo "::group::Screens: $name ($dev)"
     phone_setup "$name" before
     since=$(phone_clock)
-    (cd .maestro/screens && mtest "Screens: $name" "$name.yaml" --test-output-dir "../../$runout" > "../../$runout/maestro.log" 2>&1)
+    screens_mtest "$name" "$runout" "$dev" "$since"
     rc=$?
     phone_setup "$name" after
     cat "$runout/maestro.log"
@@ -556,6 +574,9 @@ if [ ${#screens[@]} -gt 0 ]; then
   # Every second tap a flow needed (lib/to-tab.yaml and the like save a picture named second-tap-<what>), in the job's
   # summary with the flow and the phone, so they can be counted and seen to stop once the app no longer loses taps
   # (three lost first tab taps on Dec 28).
+  if [ -s "$OUT/screens/asset-retries.txt" ]; then
+    { echo "### Flows started once more because the test server couldn't serve an asset ($(wc -l < "$OUT/screens/asset-retries.txt"))"; cat "$OUT/screens/asset-retries.txt"; } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
+  fi
   seconds=$(find "$OUT/screens" -maxdepth 1 -name '*--second-tap-*--*.png' 2>/dev/null | sort)
   if [ -n "$seconds" ]; then
     {
