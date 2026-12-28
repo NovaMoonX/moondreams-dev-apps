@@ -37,7 +37,23 @@ export const MAX_PLACES_PER_CIRCLE = 25;
 export const MAX_OWN_PLACES = 50;
 
 /** The picture a place's row shows. */
-export const PLACE_KINDS = ['home', 'work', 'school', 'gym', 'pin'] as const;
+export const PLACE_KINDS = [
+  'home',
+  'work',
+  'school',
+  'gym',
+  'store',
+  'food',
+  'cafe',
+  'park',
+  'health',
+  'worship',
+  'library',
+  'airport',
+  'hotel',
+  'fuel',
+  'pin',
+] as const;
 export type PlaceKind = (typeof PLACE_KINDS)[number];
 
 /** The names offered under the name field, each with the picture it brings. */
@@ -181,11 +197,76 @@ export function cleanPlaceName(value: string): string | null {
   return name === '' ? null : name;
 }
 
-/** The picture a name suggests: a quick name's own, else a pin. */
-export const kindForName = (name: string): PlaceKind =>
+/**
+ * The picture for the kind of place the address search found, by its category (`commercial.supermarket`): the first
+ * rule whose start matches, or null when none fits.
+ */
+const CATEGORY_KINDS: readonly [string, PlaceKind][] = [
+  ['sport.fitness', 'gym'],
+  // A library is filed under education, so it comes first.
+  ['education.library', 'library'],
+  ['airport', 'airport'],
+  ['accommodation', 'hotel'],
+  ['service.vehicle.fuel', 'fuel'],
+  // A house the search knows as a home. A name alone ("Jordan's") never brings the home picture: it could be a shop.
+  ['building.residential', 'home'],
+  ['catering.cafe', 'cafe'],
+  ['catering', 'food'],
+  ['commercial', 'store'],
+  ['education', 'school'],
+  ['childcare', 'school'],
+  ['healthcare', 'health'],
+  ['leisure.park', 'park'],
+  ['national_park', 'park'],
+  ['natural', 'park'],
+  ['religion', 'worship'],
+  ['office', 'work'],
+];
+export function kindForCategory(
+  category: string | undefined,
+): PlaceKind | null {
+  if (!category) return null;
+  const match = CATEGORY_KINDS.find(
+    ([start]) => category === start || category.startsWith(`${start}.`),
+  );
+  return match ? match[1] : null;
+}
+
+/** Words in a name that say what kind of place it is, checked as whole words, in this order. */
+const NAME_KINDS: readonly [RegExp, PlaceKind][] = [
+  [/\b(gym|fitness|crossfit|yoga)\b/i, 'gym'],
+  [
+    /\b(school|academy|elementary|college|university|daycare|preschool)\b/i,
+    'school',
+  ],
+  [/\b(office|work|hq)\b/i, 'work'],
+  [/\b(cafe|café|coffee|starbucks)\b/i, 'cafe'],
+  [/\b(restaurant|grill|diner|pizza|pizzeria|bistro|kitchen)\b/i, 'food'],
+  [
+    /\b(store|shop|market|mart|supermarket|grocery|mall|target|walmart|costco|depot)\b/i,
+    'store',
+  ],
+  [/\b(park|playground|trail|beach)\b/i, 'park'],
+  [/\b(hospital|clinic|doctor|dentist|pharmacy|urgent care)\b/i, 'health'],
+  [/\b(church|mosque|temple|synagogue|chapel)\b/i, 'worship'],
+  [/\b(library)\b/i, 'library'],
+  [/\b(airport)\b/i, 'airport'],
+  [/\b(hotel|motel)\b/i, 'hotel'],
+  [/\b(gas station)\b/i, 'fuel'],
+  [/\b(home|house)\b/i, 'home'],
+];
+
+/**
+ * The picture a name suggests: a quick name's own, else the kind of place the search found, else a word in the name
+ * ("Lincoln Elementary", "Joe's Pizza"), else a pin. The person can always pick another.
+ */
+export const kindForName = (name: string, category?: string): PlaceKind =>
   QUICK_PLACE_NAMES.find(
     (quick) => quick.name.toLowerCase() === name.trim().toLowerCase(),
-  )?.kind ?? 'pin';
+  )?.kind ??
+  kindForCategory(category) ??
+  NAME_KINDS.find(([words]) => words.test(name))?.[1] ??
+  'pin';
 
 function readFields(record: Record<string, unknown>): PlaceFields | null {
   const { name, kind, lat, lng, radiusM, address } = record;
@@ -344,6 +425,24 @@ export function distanceM(a: Spot, b: Spot): number {
       Math.sin(dLng / 2) ** 2;
   return 2 * EARTH_RADIUS_M * Math.asin(Math.min(1, Math.sqrt(h)));
 }
+
+/**
+ * The place someone standing at a spot is shown with on the map: the smallest that holds them, so overlapping places
+ * never both claim one person. Null when they're in none.
+ */
+export const placeHolding = <T extends PlaceFields>(
+  spot: Spot,
+  places: T[],
+): T | null =>
+  places
+    .filter((place) => distanceM(spot, place) <= place.radiusM)
+    .sort((a, b) => a.radiusM - b.radiusM)[0] ?? null;
+
+/** The places the main map draws: the picked circle's (the person's own among them), or with no circle, their own. */
+export const mapPlacesFor = (places: VisiblePlace[], cid: string | null) =>
+  cid === null
+    ? places.filter((place) => place.isMine)
+    : places.filter((place) => place.circleIds.includes(cid));
 
 /** The places a spot is inside, the nearest centre first: what "already a place here" offers. */
 export const placesAt = <T extends PlaceFields>(spot: Spot, places: T[]): T[] =>
