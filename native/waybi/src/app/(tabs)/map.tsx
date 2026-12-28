@@ -1379,6 +1379,7 @@ export default function MapHome() {
                           key='me'
                           id='me'
                           lngLat={at ?? [spot.lon, spot.lat]}
+                          atMs={at ? null : spot.atMs}
                           lookKey={`me${pinsKey}:${pinPhotoState(myPhoto, readyPhotos, pinsReady)}`}
                           onPress={pressMe}
                         >
