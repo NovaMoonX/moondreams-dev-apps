@@ -14,6 +14,10 @@ Questions for the owner that can wait. Each lane adds its own here and on its ta
 
 ## Log
 
+### Dec 28
+
+- **Blocking, reporting, removing and Waybi's rules** (1:45 AM CT, "Yes to all"): built as drawn, with the rules text she was sent. A block saves who blocked whom, which only the blocker sees. The person blocked isn't told. The person who made a circle can take someone out of it ([#1940](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1940) blocks and removes; reporting and the rules follow in their own PRs, the rules last, since they promise the other two). Why: [the decision record](../decisions/2026-12-28-waybi-blocking.md).
+
 ### Dec 24
 
 - **Status pages show only what matters now, and are rewritten, not appended to, in every app** (4:41 AM ET): "can we rewrite the status page to only mention what matters and for it to be written in a way that's easily readable? Should be a given for all status pages going forward." The rule is `docs/conventions/status-pages.md`.

@@ -42,3 +42,5 @@ Standard flows to reuse when a PR changes these screens (add the `all-screens` l
 - `returning-in-circle.yaml`: someone already in a circle signs in on a fresh install and lands on the map.
 - `live-dot.yaml`: Kai's Live dot on the map, moving, then slowed with its explainer open, and the slowed pin's badge.
 - `person.yaml`: a person's page over the map: Kai on Live, Mom on a break, Kai last seen 50 minutes ago.
+- `block.yaml`, `blocked-by-someone.yaml` and `remove-from-circle.yaml`: blocking Kai and undoing it, how it looks
+  when Kai blocks you, and taking Mom out of a circle and being taken out of one.

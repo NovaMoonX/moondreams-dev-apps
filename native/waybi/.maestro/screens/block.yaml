@@ -1,0 +1,97 @@
+# Blocking someone (#1940): from Kai's page, what it does, Kai at the end of the list and off the map, then People you
+# blocked and Unblock. The rules on the emulator take the real writes, so a refused one stops this flow.
+appId: dev.moondreams.waybi
+---
+- runFlow: lib/start.yaml
+- extendedWaitUntil:
+    visible:
+      id: person-row-seed-kai
+    timeout: 30000
+- tapOn:
+    id: person-row-seed-kai
+- extendedWaitUntil:
+    visible: Directions to Kai
+    timeout: 15000
+# The quiet last row may be a slide away, so the sheet is pulled up first.
+- swipe:
+    start: 50%, 75%
+    end: 50%, 20%
+    duration: 400
+- waitForAnimationToEnd:
+    timeout: 3000
+- assertVisible: Block or remove Kai
+- takeScreenshot: 01-last-row
+- tapOn:
+    id: person-block
+- extendedWaitUntil:
+    visible:
+      id: person-choice-block
+    timeout: 5000
+- assertVisible:
+    id: person-choice-remove
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 02-choices
+- tapOn:
+    id: person-choice-block
+- extendedWaitUntil:
+    visible: Block Kai\?
+    timeout: 5000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 03-what-it-does
+- tapOn:
+    id: person-sheet-block
+- extendedWaitUntil:
+    visible: You blocked Kai\.
+    timeout: 15000
+- extendedWaitUntil:
+    visible:
+      id: blocked-row-seed-kai
+    timeout: 10000
+- assertNotVisible:
+    id: person-page
+- assertNotVisible:
+    id: person-row-seed-kai
+# Their pin is gone too.
+- assertNotVisible:
+    id: map-pin-looks
+    text: .*Kai.*
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: 04-after
+
+# Tapping their row offers to unblock.
+- tapOn:
+    id: blocked-row-seed-kai
+- extendedWaitUntil:
+    visible: Unblock Kai\?
+    timeout: 5000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 05-unblock
+- tapOn: Not now
+- waitForAnimationToEnd:
+    timeout: 3000
+
+# Your account's list, and unblocking from there.
+- openLink: waybi://blocked
+- extendedWaitUntil:
+    visible: Blocked today
+    timeout: 15000
+- takeScreenshot: 06-people-you-blocked
+- tapOn:
+    id: unblock-seed-kai
+- extendedWaitUntil:
+    visible:
+      id: person-sheet-unblock
+    timeout: 5000
+- waitForAnimationToEnd:
+    timeout: 3000
+- tapOn:
+    id: person-sheet-unblock
+- extendedWaitUntil:
+    visible:
+      id: nobody-blocked
+    timeout: 15000
+- takeScreenshot: 07-nobody-blocked

@@ -15,6 +15,7 @@ export const REPORT_SCREENS: Record<string, ReportScreen> = {
   '(tabs)/sharing': screen('Sharing', 'people'),
   account: screen('Your account', 'account'),
   'add-phone': screen('Add your phone number', 'account'),
+  blocked: screen('People you blocked', 'people'),
   'circles/[cid]': screen('A circle', 'people', 'places', 'code'),
   'circles/[cid]/sees': screen('What a circle sees', 'people', 'places'),
   'circles/index': screen('Your circles', 'people'),

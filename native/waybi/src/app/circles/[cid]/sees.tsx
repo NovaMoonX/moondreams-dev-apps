@@ -6,6 +6,7 @@ import { Platform, Pressable, Text, View } from 'react-native';
 import { useCSSVariable } from 'uniwind';
 
 import { useAuth } from '@/auth/AuthProvider';
+import { splitBlocked } from '@/blocks/blockModel';
 import { alsoElsewhereLine, breakUntilLine, stillSeesLine } from '@/circles/breakCopy';
 import { BackButton, Copy, goBack, GroupHeading, useAndroidBack } from '@/circles/parts';
 import { LevelPicker } from '@/circles/LevelPicker';
@@ -18,6 +19,7 @@ import {
   useNowUntil,
   useOtherCircles,
 } from '@/circles/useCircleSees';
+import { useMyBlocks } from '@/data/blocks';
 import { type BreakChoice, onBreak } from '@/data/breakTimes';
 import { peopleLine, useCircle, useMyCircleIds } from '@/data/circles';
 import type { SharingLevel } from '@/data/sharing';
@@ -47,6 +49,7 @@ export default function CircleSeesScreen() {
   const { cids } = useMyCircleIds(uid || null);
   const { others, error: othersError } = useOtherCircles(uid, cids, cid);
   const places = useHeardPlaces(uid, cid);
+  const { blocks } = useMyBlocks(uid || null);
   const showError = useShowError();
   const { addToast } = useToast();
   const muted = String(useCSSVariable('--color-muted-foreground') ?? '');
@@ -112,7 +115,8 @@ export default function CircleSeesScreen() {
       : `Once this is sent, **${name}** sees nothing of you, so a break wouldn't change anything for them.`
     : [
         `People only in **${name}** see **Taking a break** instead of where you are.`,
-        alsoElsewhereLine(members ?? [], uid, othersNow, nowMs),
+        // Someone the person blocked gets nothing of theirs from any circle.
+        alsoElsewhereLine(splitBlocked(members ?? [], blocks ?? {}).seen, uid, othersNow, nowMs),
         stillSeesLine(othersNow, nowMs),
       ]
         .filter(Boolean)

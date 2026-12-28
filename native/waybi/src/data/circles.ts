@@ -12,6 +12,7 @@ import { Share } from 'react-native';
 
 import { INVITE_CODE_CHARS, inviteMessage, inviteUrl } from '@shared/waybi/invite';
 
+import { forgetKnownCircle } from '@/circles/knownCirclesStore';
 import { makeInviteCache } from '@/data/inviteCache';
 import { dropWaitingChoices, sendChoice } from '@/data/pendingChoices';
 import { CallableError, callFunction } from '@/lib/firebase/callable';
@@ -218,6 +219,8 @@ export async function leaveCircle(
   alsoWrite: Record<string, unknown> = {},
 ) {
   await whenConnected();
+  // Their own leaving isn't news: only being taken out is told (src/circles/RemovedFromCircle.tsx).
+  await forgetKnownCircle(uid, cid);
   await confirmedWithin(
     update(ref(getDatabase(), 'waybi'), {
       ...alsoWrite,
@@ -282,6 +285,9 @@ export const getInvite = (cid: string) => invites.get(cid);
 
 /** Starts fetching a circle's code for the screen that shows it next (a new circle's ready screen, Invite). */
 export const prefetchInvite = (cid: string) => invites.prefetch(cid);
+
+/** Drops the code this phone holds for a circle, once taking someone out has ended it on the server. */
+export const forgetInvite = (cid: string) => invites.forget(cid);
 
 export type InviteLook = {
   cid: string;

@@ -6,12 +6,15 @@ import {
   useToast,
 } from '@moondreams/native-ui';
 import { useLocalSearchParams } from 'expo-router';
+import { ChevronRight } from 'lucide-react-native';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Share, Text, View } from 'react-native';
+import { Pressable, Share, Text, View } from 'react-native';
+import { useCSSVariable } from 'uniwind';
 
 import { useAuth } from '@/auth/AuthProvider';
+import { memberLine } from '@/blocks/blockModel';
+import { usePersonSheet } from '@/blocks/PersonSheet';
 import {
-  Avatar,
   BackButton,
   CodeBoxes,
   goBack,
@@ -34,6 +37,9 @@ import {
   shareInvite,
   useCircle,
 } from '@/data/circles';
+import { PersonAvatar } from '@/components/PersonRow';
+import { useMyBlocks } from '@/data/blocks';
+import { useCirclePhotos } from '@/data/photos';
 import type { SharingLevel } from '@/data/sharing';
 import { readMyPlaces, watchMyPlaces } from '@/data/places';
 import { useShowError } from '@/debug/DebugDetails';
@@ -79,6 +85,11 @@ export default function CircleScreen() {
   // A break ending by itself changes what the circle still sees, so the line under a waiting change redraws then.
   const [nowMs] = useNowUntil([mine ?? null]);
   const lastOne = members !== null && members.length <= 1;
+  const { blocks, error: blocksError } = useMyBlocks(uid || null);
+  const blocksRead = blocks !== null || blocksError !== null;
+  const photos = useCirclePhotos(cid);
+  const muted = String(useCSSVariable('--color-muted-foreground') ?? '');
+  const personSheet = usePersonSheet(uid);
   useAndroidBack(goBack);
 
   // A member here may tap Invite next: start fetching the code once they're known to be in, so the sheet opens on it.
@@ -199,17 +210,54 @@ export default function CircleScreen() {
         </>
       ) : null}
       <GroupHeading>In this circle</GroupHeading>
-      <View className='gap-3'>
-        {(members ?? []).map((member) => (
-          <View key={member.uid} className='flex-row items-center gap-3'>
-            <Avatar member={member} />
-            <Text className='font-sans-bold text-foreground flex-1 text-base'>
-              {member.uid === uid
-                ? `${member.name ?? 'You'} (you)`
-                : (member.name ?? 'Someone without a name yet')}
-            </Text>
-          </View>
-        ))}
+      <View className='gap-1'>
+        {(members ?? []).map((member) => {
+          const isMe = member.uid === uid;
+          const isBlocked = blocks !== null && Object.hasOwn(blocks, member.uid);
+          const shownName = isMe
+            ? `${member.name ?? 'You'} (you)`
+            : (member.name ?? 'Someone without a name yet');
+          const line = isBlocked
+            ? 'You blocked them'
+            : memberLine(member, meta?.createdBy ?? null, uid, nowMs);
+          return (
+            <Pressable
+              key={member.uid}
+              testID={`member-row-${member.uid}`}
+              accessibilityRole={isMe ? undefined : 'button'}
+              accessibilityLabel={`${shownName}, ${line}`}
+              // What there is to do about someone (block, unblock, remove); there's nothing of the kind for yourself.
+              disabled={isMe || !meta || !blocksRead}
+              onPress={() =>
+                personSheet.open(
+                  { uid: member.uid, name: member.name, blocked: isBlocked },
+                  { cid, name, canRemove: meta?.createdBy === uid },
+                )
+              }
+              className='min-h-14 flex-row items-center gap-3 py-1.5 active:opacity-70'
+            >
+              <PersonAvatar
+                uid={member.uid}
+                name={member.name}
+                freshness={isBlocked ? 'break' : 'none'}
+                photo={isBlocked || !blocksRead ? null : (photos[member.uid] ?? null)}
+              />
+              <View className='min-w-0 flex-1'>
+                <Text
+                  className={
+                    isBlocked
+                      ? 'font-sans-extrabold text-muted-foreground text-base'
+                      : 'font-sans-extrabold text-foreground text-base'
+                  }
+                >
+                  {shownName}
+                </Text>
+                <Text className='text-muted-foreground font-sans text-sm'>{line}</Text>
+              </View>
+              {isMe ? null : <ChevronRight size={16} color={muted} strokeWidth={2.5} />}
+            </Pressable>
+          );
+        })}
       </View>
       <InviteSheet
         isOpen={inviteOpen}
@@ -224,6 +272,7 @@ export default function CircleScreen() {
         onLeave={(choice) => void leaveNow(choice)}
         onClose={() => setPlacesAsk(false)}
       />
+      {personSheet.sheet}
     </Screen>
   );
 }
