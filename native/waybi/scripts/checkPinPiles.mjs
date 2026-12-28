@@ -9,11 +9,16 @@ import {
   APART_GAP_PT,
   PIN_DRAWN_PT,
   PIN_TOUCH_PT,
-  FACE_STEP_PT,
+  CLOSE_BELOW_ZOOM,
   faceOrder,
-  PILE_SLOT_PT,
+  HOLD_PT,
+  openByZoom,
+  OPEN_FROM_ZOOM,
+  PILL_FACE_PT,
+  PILL_STEP_PT,
   pileFaces,
-  pileWidthPt,
+  pileWords,
+  shortName,
   pilesAt,
   pinsClear,
   pileTap,
@@ -229,10 +234,8 @@ const cases = [
       assert.deepEqual(pileFaces(5), { faces: 3, more: 2 });
       assert.deepEqual(pileFaces(6), { faces: 3, more: 3 });
       for (let n = 2; n <= 20; n += 1) assert.notEqual(pileFaces(n).more, 1);
-      assert.equal(pileWidthPt(2), PILE_SLOT_PT + FACE_STEP_PT);
-      assert.equal(pileWidthPt(6), PILE_SLOT_PT + 3 * FACE_STEP_PT);
-      // Faces overlap by at most 10pt of a 50pt pin, so an initial next to a Live ring isn't half covered.
-      assert.ok(PIN_DRAWN_PT - FACE_STEP_PT <= 10);
+      // Faces overlap by at most 10pt, so an initial next to a Live ring isn't half covered.
+      assert.ok(PILL_FACE_PT - PILL_STEP_PT <= 10);
     },
   ],
   [
@@ -252,11 +255,47 @@ const cases = [
     },
   ],
   [
-    "a pile's whole row of faces must be clear, not only its middle",
+    "a pile's whole pill must be clear, not only its middle",
     () => {
-      const width = pileWidthPt(3);
+      const width = 150;
       assert.equal(pinsClear([{ label: 'pile', x: 390 - width / 2, y: 300, width }], { width: 400, height: 700 }, []), 'clear:yes');
       assert.equal(pinsClear([{ label: 'pile', x: 410 - width / 2, y: 300, width }], { width: 400, height: 700 }, []), 'clear:no pile off-screen');
+    },
+  ],
+  [
+    'the pill says who is there, with long names cut short (Nova, Dec 28)',
+    () => {
+      assert.equal(pileWords(['Mom', 'you']), 'Mom and you');
+      assert.equal(pileWords(['Kai', 'Mom']), 'Kai and Mom');
+      assert.equal(pileWords(['Kai', 'Mom', 'Sam']), 'Kai and 2 more');
+      assert.equal(pileWords(['Kai', 'Mom', 'Sam', 'Ana', 'Leo', 'you']), 'Kai and 5 more');
+      assert.equal(shortName('Christopher Montgomery-Alexander'), 'Christopher…');
+      assert.ok(shortName('Christopher Montgomery-Alexander').length <= 12);
+      assert.equal(shortName('  Kai  '), 'Kai');
+    },
+  ],
+  [
+    'groups open by themselves when zoomed in and close when zoomed out, with no flicker at the line',
+    () => {
+      assert.equal(openByZoom(false, OPEN_FROM_ZOOM - 0.1), false);
+      assert.equal(openByZoom(false, OPEN_FROM_ZOOM), true);
+      assert.equal(openByZoom(true, OPEN_FROM_ZOOM - 0.1), true, 'stays open between the two lines');
+      assert.equal(openByZoom(true, CLOSE_BELOW_ZOOM - 0.01), false);
+      assert.ok(OPEN_FROM_ZOOM > CLOSE_BELOW_ZOOM);
+    },
+  ],
+  [
+    "a pile holds together a little longer, so a Live pin moving along the line doesn't split and join it",
+    () => {
+      // Two pins just past touching at zoom 16: apart when they weren't together, held when they were.
+      const zoom = 16;
+      const [x, y] = worldPoint(home.lon, home.lat, zoom);
+      const [lon, lat] = worldSpot(x + PIN_TOUCH_PT + HOLD_PT / 2, y, zoom);
+      const pins = [{ id: 'kai', ...home }, { id: 'sam', lon, lat }];
+      assert.equal(pilesAt(pins, zoom).length, 2);
+      assert.equal(pilesAt(pins, zoom, PIN_TOUCH_PT, ['kai,sam']).length, 1);
+      const [farLon, farLat] = worldSpot(x + PIN_TOUCH_PT + HOLD_PT + 1, y, zoom);
+      assert.equal(pilesAt([pins[0], { id: 'sam', lon: farLon, lat: farLat }], zoom, PIN_TOUCH_PT, ['kai,sam']).length, 2);
     },
   ],
 ];

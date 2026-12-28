@@ -51,7 +51,10 @@ export function worldSpot(x: number, y: number, zoom: number): [number, number] 
  * The piles at `zoom`: pins that touch, or that touch a pin that touches, share a pile. A pin alone is a pile of one.
  * Piles come in the order of their first pin, so a pile keeps its place as pins move.
  */
-export function pilesAt(pins: PilePin[], zoom: number, touchPt = PIN_TOUCH_PT): Pile[] {
+export function pilesAt(pins: PilePin[], zoom: number, touchPt = PIN_TOUCH_PT, held: readonly string[] = []): Pile[] {
+  // Which pile each pin was in last time, so pins that were together hold together a little longer (HOLD_PT).
+  const heldIn = new Map<string, number>();
+  held.forEach((key, n) => key.split(',').forEach((id) => heldIn.set(id, n)));
   const points = pins.map((pin) => worldPoint(pin.lon, pin.lat, zoom));
   const parent = pins.map((_, i) => i);
   const root = (i: number): number => (parent[i] === i ? i : (parent[i] = root(parent[i])));
@@ -59,7 +62,9 @@ export function pilesAt(pins: PilePin[], zoom: number, touchPt = PIN_TOUCH_PT): 
     for (let j = i + 1; j < pins.length; j++) {
       const dx = points[i][0] - points[j][0];
       const dy = points[i][1] - points[j][1];
-      if (dx * dx + dy * dy < touchPt * touchPt) parent[root(j)] = root(i);
+      const together = heldIn.has(pins[i].id) && heldIn.get(pins[i].id) === heldIn.get(pins[j].id);
+      const reach = together ? touchPt + HOLD_PT : touchPt;
+      if (dx * dx + dy * dy < reach * reach) parent[root(j)] = root(i);
     }
   }
   const groups = new Map<number, number[]>();
@@ -147,21 +152,51 @@ export function stillOpen(open: string | null, piles: Pile[]): Pile | null {
 export const PIN_DRAWN_PT = PIN_TOUCH_PT + 6;
 
 /**
- * A pile's faces, side by side (Nova, Dec 28: one face and a number hid who else was there): up to four faces, and from
- * five, three faces and "+N", so it never reads "+1". Each 50pt pin overlaps the next by 10, so an initial beside a
- * Live ring stays readable.
+ * A pile is a white pill holding its people's faces (Nova, Dec 28: D with a mix of B, "I like the white pill because it
+ * contains it"): up to four faces, and from five, three faces and "+N", so it never reads "+1". Faces are 36pt and
+ * overlap by 10, so an initial beside a Live ring stays readable. From WORDS_FROM_ZOOM the pill also says who is there
+ * ("Kai and 2 more"), with long names cut short; further out it shows faces only, to keep the map clear.
  */
-export const FACE_STEP_PT = 40;
-/** One slot holds a Live pin's 60pt ring and halo whole. */
-export const PILE_SLOT_PT = 64;
+export const PILL_FACE_PT = 36;
+export const PILL_STEP_PT = 26;
+/** The pill's own height: a face and 4pt around it. Its touch area is 48 (the map adds the rest). */
+export const PILL_HEIGHT_PT = PILL_FACE_PT + 8;
+export const WORDS_FROM_ZOOM = 13;
+/** The longest a name runs in a pill before it is cut short with "…". */
+export const PILL_NAME_CHARS = 12;
 export function pileFaces(count: number): { faces: number; more: number } {
   return count <= 4 ? { faces: count, more: 0 } : { faces: 3, more: count - 3 };
 }
-/** A pile pin's drawn width: one slot, and a step for each further face or the "+N". */
-export function pileWidthPt(count: number): number {
-  const { faces, more } = pileFaces(count);
-  return PILE_SLOT_PT + FACE_STEP_PT * (faces + (more > 0 ? 1 : 0) - 1);
+/** A name cut short for the pill: whole when it fits, else its start and "…". */
+export function shortName(name: string, max = PILL_NAME_CHARS): string {
+  const clean = name.trim().replace(/\s+/g, ' ');
+  return clean.length <= max ? clean : `${clean.slice(0, max - 1).trimEnd()}…`;
 }
+/** What the pill says, in face order (Live first, you last): "Kai and you", "Kai and Mom", "Kai and 2 more". */
+export function pileWords(names: string[]): string {
+  if (names.length === 0) return '';
+  const first = names[0] === 'you' ? 'You' : shortName(names[0]);
+  if (names.length === 1) return first;
+  if (names.length === 2) return `${first} and ${names[1] === 'you' ? 'you' : shortName(names[1])}`;
+  return `${first} and ${names.length - 1} more`;
+}
+
+/**
+ * Groups open into separate people by themselves once the map is zoomed in this far, and close again below the
+ * lower level, so a map resting near the line doesn't flicker between the two (Nova, Dec 28: "automatically expand
+ * and collapse the grouping based on zoom level").
+ */
+export const OPEN_FROM_ZOOM = 17;
+export const CLOSE_BELOW_ZOOM = 16.5;
+export function openByZoom(wasOpen: boolean, zoom: number): boolean {
+  return wasOpen ? zoom >= CLOSE_BELOW_ZOOM : zoom >= OPEN_FROM_ZOOM;
+}
+/**
+ * Pins already in a pile stay together until they are this much further apart than touching, so a Live pin moving
+ * along the line doesn't make the pile split and join over and over.
+ */
+export const HOLD_PT = 8;
+
 /** Who shows first in a pile: anyone on Live, then the others in the pile's order, and you last. */
 export function faceOrder(ids: string[], isLive: (id: string) => boolean, me: string): string[] {
   const rank = (id: string) => (id === me ? 2 : isLive(id) ? 0 : 1);

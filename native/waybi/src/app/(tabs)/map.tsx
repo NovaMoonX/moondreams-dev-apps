@@ -9,7 +9,7 @@ import {
   ViewAnnotation,
   type MapRef,
 } from '@maplibre/maplibre-react-native';
-import { Button, READABLE_WIDTH, Screen, Sheet, useToast } from '@moondreams/native-ui';
+import { Button, cn, READABLE_WIDTH, Screen, Sheet, useToast } from '@moondreams/native-ui';
 import { router, useFocusEffect, useIsFocused, useNavigation } from 'expo-router';
 import { type ComponentRef, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, AppState, BackHandler, Linking, PixelRatio, Platform, Pressable, StyleSheet, Text, useColorScheme, View } from 'react-native';
@@ -53,19 +53,22 @@ import { cameraFrame, FRAME_START, framePadding, type FrameSpot, middleSheetHeig
 import { LiveDotPin } from '@/map/LiveDotPin';
 import {
   type Box,
-  FACE_STEP_PT,
   faceOrder,
-  PILE_SLOT_PT,
+  openByZoom,
+  PILL_FACE_PT,
+  PILL_HEIGHT_PT,
+  PILL_STEP_PT,
   PIN_TOUCH_PT,
   type Pile,
   type PilePin,
   pileFaces,
   pilesAt,
   pileTap,
-  pileWidthPt,
+  pileWords,
   pinsClear,
   ringSpots,
   stillOpen,
+  WORDS_FROM_ZOOM,
   worldPoint,
 } from '@/map/pinPiles';
 import { OpenInMapsSheet } from '@/map/OpenInMapsSheet';
@@ -80,6 +83,7 @@ import { useReceivedLog } from '@/tracking/useReceivedLog';
 import { YouRow } from '@/map/YouRow';
 import { NewsCard } from '@/news/NewsCard';
 import { useNewsCard } from '@/news/news';
+import { PersonPicture } from '@/components/PersonPicture';
 import { MyPin } from '@/map/MyPin';
 import { RefreshingPin } from '@/map/pinRefresh';
 import { PlacesOnMap } from '@/places/PlacesOnMap';
@@ -105,16 +109,6 @@ const OPEN_BUTTON_PT = 48;
 const tapTime = () => Date.now();
 /** Your own pin's id among the piles; a person's id is their uid, which is never this. */
 const ME = 'me';
-/**
- * A pile pin's fixed box for its number of people, so Android draws it whole: a 64pt slot for each face, which holds a
- * Live pin's 60pt ring and halo (at 56 the halo was cut flat into a rounded square), overlapping by FACE_STEP_PT.
- */
-// With you in it, a 16pt row above holds your "You" tag and an empty one below keeps the faces centered on the spot.
-const TAG_ROW_PT = 16;
-const pileBox = (count: number, withYou: boolean) => ({
-  width: pileWidthPt(count),
-  height: PILE_SLOT_PT + (withYou ? 2 * TAG_ROW_PT : 0),
-});
 /** "Kai, Sam and you". */
 const listNames = (names: string[]) =>
   names.length < 2 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
@@ -873,30 +867,50 @@ export default function MapHome() {
     }),
     ...(mySpot ? [{ id: ME, lon: mySpot.lon, lat: mySpot.lat }] : []),
   ];
-  const piles = pilesAt(pilePins, zoom);
-  const openPile = stillOpen(openKey, piles);
+  // Pins that were in a pile stay together a little longer (HOLD_PT), so a Live pin moving along the line between
+  // together and apart doesn't make the pile split and join over and over.
+  const [heldPiles, setHeldPiles] = useState<string[]>([]);
+  // Each pill's measured width, so the pins clear check covers the whole pill.
+  const [pillWidths, setPillWidths] = useState<Record<string, number>>({});
+  const piles = pilesAt(pilePins, zoom, PIN_TOUCH_PT, heldPiles);
+  const pileKeys = piles.filter((pile) => pile.ids.length > 1).map((pile) => pile.key).join('|');
+  // Kept as the piles of the last render (React's pattern for state that follows what was drawn): it settles at once,
+  // since holding only keeps pins together that already were.
+  if (heldPiles.join('|') !== pileKeys) setHeldPiles(pileKeys ? pileKeys.split('|') : []);
+  // Zoomed in far enough, every pile opens out by itself; zooming back out past the lower line closes them again
+  // (openByZoom). A tap on a pile at the very same spot opens it at once, at any zoom.
+  const [zoomOpen, setZoomOpen] = useState(false);
+  const tapped = stillOpen(openKey, piles);
+  const openPiles = piles.filter((pile) => pile.ids.length > 1 && (zoomOpen || pile.key === tapped?.key));
+  const isOpen = (pile: Pile) => openPiles.some((open) => open.key === pile.key);
   // Where the opened pile's people sit over the map, in points from the map's top left: their places on the ring,
   // lifted together when the lowest would sit under the drawer, so nobody is covered (the dot stays on the real spot).
-  const [openPlaces, setOpenPlaces] = useState<{ id: string; x: number; y: number }[] | null>(null);
-  const openRingKey = openPile
-    ? `${openPile.key}:${zoom}:${mapMoved}:${mapSize.width}x${mapSize.height}:${sheetIndex}:${newsRoom}:${middleHeight}`
-    : null;
+  const [openPlaces, setOpenPlaces] = useState<{ id: string; key: string; x: number; y: number }[] | null>(null);
+  const openRingKey =
+    openPiles.length > 0
+      ? `${openPiles.map((pile) => pile.key).join('|')}:${zoom}:${mapMoved}:${mapSize.width}x${mapSize.height}:${sheetIndex}:${newsRoom}:${middleHeight}`
+      : null;
   useEffect(() => {
     const map = mapRef.current;
-    if (!openPile || !map) {
+    if (openPiles.length === 0 || !map) {
       setOpenPlaces(null);
       return;
     }
-    const ring = ringSpots(openPile, zoom);
     let gone = false;
-    Promise.all(openPile.ids.map((id) => map.project(ring[id])))
-      .then((points) => {
-        if (gone) return;
-        // Above the sheet and the What's new card riding on it.
-        const sheetTop = areaHeight - sheetHeightAt(sheetIndex) - newsRoom;
-        const lowest = Math.max(...points.map(([, y]) => y));
-        const lift = Math.max(0, lowest + OPEN_BUTTON_PT / 2 + 8 - sheetTop);
-        setOpenPlaces(openPile.ids.map((id, i) => ({ id, x: points[i][0], y: points[i][1] - lift })));
+    // Above the sheet and the What's new card riding on it.
+    const sheetTop = areaHeight - sheetHeightAt(sheetIndex) - newsRoom;
+    Promise.all(
+      openPiles.map((pile) => {
+        const ring = ringSpots(pile, zoom);
+        return Promise.all(pile.ids.map((id) => map.project(ring[id]))).then((points) => {
+          const lowest = Math.max(...points.map(([, y]) => y));
+          const lift = Math.max(0, lowest + OPEN_BUTTON_PT / 2 + 8 - sheetTop);
+          return pile.ids.map((id, i) => ({ id, key: pile.key, x: points[i][0], y: points[i][1] - lift }));
+        });
+      }),
+    )
+      .then((each) => {
+        if (!gone) setOpenPlaces(each.flat());
       })
       .catch(() => setOpenPlaces(null));
     return () => {
@@ -925,11 +939,11 @@ export default function MapHome() {
     const uidOf = (id: string) => (id === ME ? (uid ?? ME) : id);
     const spots: { label: string; at: [number, number]; uids: string[]; width?: number }[] = piles.flatMap((pile) => {
       const label = (id: string) => (id === ME ? 'me' : (byUid[id]?.name ?? id));
-      if (pile.ids.length > 1 && pile.key === openPile?.key) {
+      if (pile.ids.length > 1 && isOpen(pile)) {
         const ring = ringSpots(pile, zoom);
         return pile.ids.map((id) => ({ label: label(id), at: ring[id], uids: [uidOf(id)] }));
       }
-      if (pile.ids.length > 1) return [{ label: 'pile', at: pile.center, uids: pile.ids.map(uidOf), width: pileWidthPt(pile.ids.length) }];
+      if (pile.ids.length > 1) return [{ label: 'pile', at: pile.center, uids: pile.ids.map(uidOf), width: pillWidths[pile.key] }];
       return [{ label: label(pile.ids[0]), at: pile.center, uids: [uidOf(pile.ids[0])] }];
     });
     const boxOf = (ref: { current: { measureInWindow: (cb: (x: number, y: number, w: number, h: number) => void) => void } | null }) =>
@@ -1136,6 +1150,7 @@ export default function MapHome() {
             onRegionDidChange={(event) => {
               if (__DEV__) cameraMoves.current.did = Date.now();
               setZoom(event.nativeEvent.zoom);
+              setZoomOpen((was) => openByZoom(was, event.nativeEvent.zoom));
               if (__DEV__) setShownZoom(event.nativeEvent.zoom);
               setMapMoved((count) => count + 1);
             }}
@@ -1156,7 +1171,7 @@ export default function MapHome() {
               pinsKey={pinsKey}
               // Where pins actually sit: a pile's spot, or each pin of an opened pile on its ring.
               people={piles.flatMap((pile) =>
-                pile.ids.length > 1 && pile.key === openPile?.key
+                pile.ids.length > 1 && isOpen(pile)
                   ? Object.values(ringSpots(pile, zoom)).map(([lon, lat]) => ({ lon, lat }))
                   : [{ lon: pile.center[0], lat: pile.center[1] }],
               )}
@@ -1164,7 +1179,7 @@ export default function MapHome() {
             />
             {piles.map((pile) => {
               // One pin alone, or a pile opened out into a ring: each pin at its own spot (or its place on the ring).
-              if (pile.ids.length === 1 || pile.key === openPile?.key) {
+              if (pile.ids.length === 1 || isOpen(pile)) {
                 const ring = pile.ids.length === 1 ? null : ringSpots(pile, zoom);
                 return [
                   ...(ring
@@ -1219,17 +1234,17 @@ export default function MapHome() {
                   }),
                 ];
               }
-              // A pile: everyone's faces side by side, Live first and you last, up to four, then "+N" (src/map/pinPiles.ts).
-              // A tap zooms in until the pins come apart, or opens the pile out where zooming can't.
+              // A pile: a white pill with everyone's faces, Live first and you last, up to four, then "+N"; closer in it also
+              // says who is there (src/map/pinPiles.ts). A tap zooms in until it opens, or opens it at once where
+              // zooming can't pull them apart.
               const order = faceOrder(pile.ids, (id) => byUid[id]?.freshness === 'live', ME);
               const { faces, more } = pileFaces(order.length);
               const shown = order.slice(0, faces);
               const names = order.map((id) => (id === ME ? 'you' : (byUid[id]?.name ?? UNNAMED)));
-              const slotLeft = (i: number) => i * FACE_STEP_PT;
-              const slotTop = shown.includes(ME) ? TAG_ROW_PT : 0;
+              const words = zoom >= WORDS_FROM_ZOOM ? pileWords(names) : null;
               return (
                 <RefreshingPin
-                  key={`pile:${pile.key}${pinsKey}:${shown.map((id) => (byUid[id] ? pinLook(byUid[id]) : 'me')).join('|')}`}
+                  key={`pile:${pile.key}${pinsKey}:${shown.map((id) => (byUid[id] ? pinLook(byUid[id]) : 'me')).join('|')}:${words ?? ''}`}
                   id={`pile:${pile.key}`}
                   lngLat={pile.center}
                   onPress={() => tapPile(pile)}
@@ -1239,42 +1254,49 @@ export default function MapHome() {
                     collapsable={false}
                     accessibilityRole='button'
                     accessibilityLabel={`${pile.ids.length} people here: ${listNames(names)}. Tap to see each one.`}
-                    style={pileBox(pile.ids.length, shown.includes(ME))}
+                    style={styles.pileTouch}
+                    onLayout={(event) => {
+                      const width = Math.round(event.nativeEvent.layout.width);
+                      setPillWidths((all) => (all[pile.key] === width ? all : { ...all, [pile.key]: width }));
+                    }}
                   >
-                    {/* "+N" sits at the end; the faces go on top of each other from the right, so the first is whole. */}
-                    {more > 0 ? (
-                      <View style={[styles.pileSlot, { left: slotLeft(faces), top: slotTop }]}>
-                        <View className='bg-foreground border-popover h-[50px] w-[50px] items-center justify-center rounded-full border-[3px]'>
-                          <Text className='font-sans-extrabold text-popover text-base'>{`+${more}`}</Text>
-                        </View>
-                      </View>
-                    ) : null}
-                    {[...shown].reverse().map((id) => {
-                      const person = byUid[id];
-                      return (
-                        <View key={id} style={[styles.pileSlot, { left: slotLeft(shown.indexOf(id)), top: slotTop }]}>
-                          {person ? (
-                            <PersonAvatar
-                              uid={person.member.uid}
-                              name={person.name}
-                              photo={photos[person.member.uid] ?? null}
-                              freshness={person.freshness}
-                              slowed={person.slowed}
-                              onMap
+                    <View className='bg-popover flex-row items-center rounded-full p-1' style={styles.pill}>
+                      {shown.map((id, i) => {
+                        const person = byUid[id];
+                        return (
+                          <View
+                            key={id}
+                            className={cn('rounded-full border-2', person?.freshness === 'live' ? 'border-live' : 'border-popover')}
+                            style={{ marginLeft: i === 0 ? 0 : PILL_STEP_PT - PILL_FACE_PT, zIndex: faces - i }}
+                          >
+                            <PersonPicture
+                              uid={person ? person.member.uid : (user?.uid ?? '')}
+                              name={person ? person.name : user ? memberName(user) : null}
+                              photo={person ? (photos[person.member.uid] ?? null) : myPhoto}
+                              size={PILL_FACE_PT - 4}
                             />
-                          ) : (
-                            <PersonAvatar uid={user?.uid ?? ''} name={user ? memberName(user) : null} freshness='recent' photo={myPhoto} onMap />
-                          )}
+                          </View>
+                        );
+                      })}
+                      {more > 0 ? (
+                        <View
+                          className='bg-foreground border-popover items-center justify-center rounded-full border-2'
+                          style={{ marginLeft: PILL_STEP_PT - PILL_FACE_PT, width: PILL_FACE_PT, height: PILL_FACE_PT }}
+                        >
+                          <Text maxFontSizeMultiplier={1.3} className='font-sans-extrabold text-popover text-sm'>{`+${more}`}</Text>
                         </View>
-                      );
-                    })}
-                    {shown.includes(ME) ? (
-                      <View style={[styles.pileTag, { left: slotLeft(shown.indexOf(ME)) }]}>
-                        <View className='bg-primary h-4 justify-center rounded-full px-1.5'>
-                          <Text className='font-sans-extrabold text-primary-foreground text-[11px] leading-[14px]'>You</Text>
-                        </View>
-                      </View>
-                    ) : null}
+                      ) : null}
+                      {words ? (
+                        <Text
+                          numberOfLines={1}
+                          maxFontSizeMultiplier={1.3}
+                          className='font-sans-bold text-foreground ml-2 mr-2 text-sm'
+                          style={styles.pillWords}
+                        >
+                          {words}
+                        </Text>
+                      ) : null}
+                    </View>
                   </View>
                 </RefreshingPin>
               );
@@ -1284,14 +1306,14 @@ export default function MapHome() {
           <View testID='map-waiting' style={[StyleSheet.absoluteFill, { backgroundColor: land }]} />
         )}
         {/* The opened pile's people, as ordinary buttons over the map at their places on the ring (openPlaces). */}
-        {mapStarted && openPile && openPlaces ? (
+        {mapStarted && openPiles.length > 0 && openPlaces ? (
           <View pointerEvents='box-none' style={StyleSheet.absoluteFill}>
-            {openPlaces.map(({ id, x, y }) => {
+            {openPlaces.map(({ id, key, x, y }) => {
               const person = id === ME ? null : byUid[id];
               if (id !== ME && !person) return null;
               return (
                 <Pressable
-                  key={id}
+                  key={`${key}:${id}`}
                   testID={id === ME ? 'pile-person-me' : `pile-person-${person?.member.uid}`}
                   accessibilityRole='button'
                   accessibilityLabel={person ? `${pinLabel(person)}. Open their page` : 'You'}
@@ -1365,7 +1387,7 @@ export default function MapHome() {
         ) : null}
         {__DEV__ ? (
           <Text testID='map-pile-open' style={styles.probe}>
-            {`pile open:${openPile ? 'yes' : 'no'}`}
+            {`pile open:${openPiles.length > 0 ? 'yes' : 'no'}`}
           </Text>
         ) : null}
         {__DEV__ ? (
@@ -1634,8 +1656,11 @@ export default function MapHome() {
 const styles = StyleSheet.create({
   // Read by Maestro, never seen: a line too small and faint to show, in development builds only.
   probe: { position: 'absolute', left: 0, top: 0, fontSize: 2, lineHeight: 3, opacity: 0.02 },
-  pileTag: { position: 'absolute', top: 0, width: PILE_SLOT_PT, height: TAG_ROW_PT, alignItems: 'center' },
-  pileSlot: { position: 'absolute', width: PILE_SLOT_PT, height: PILE_SLOT_PT, alignItems: 'center', justifyContent: 'center' },
+  // The pill's touch area is at least 48pt tall (Nova's rule for anything tapped).
+  pileTouch: { paddingVertical: (48 - PILL_HEIGHT_PT) / 2, alignItems: 'center' },
+  pill: { height: PILL_HEIGHT_PT, elevation: 3, shadowColor: '#000', shadowOpacity: 0.15, shadowRadius: 3, shadowOffset: { width: 0, height: 1 } },
+  // Long names are cut short in the words (shortName), and the line never runs past this.
+  pillWords: { maxWidth: 160 },
   pileButton: { position: 'absolute', width: OPEN_BUTTON_PT, height: OPEN_BUTTON_PT, alignItems: 'center', justifyContent: 'center', overflow: 'visible' },
   probeButton: { position: 'absolute', left: 0, top: 0, width: 8, height: 8, opacity: 0.02 },
   sheet: { borderTopLeftRadius: 28, borderTopRightRadius: 28 },
