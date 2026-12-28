@@ -89,8 +89,11 @@ const OPEN_BUTTON_PT = 48;
 const tapTime = () => Date.now();
 /** Your own pin's id among the piles; a person's id is their uid, which is never this. */
 const ME = 'me';
-/** A pile pin's fixed box: the avatar and its count, the same size whatever the count, so Android draws it whole. */
-const PILE_BOX = { width: 56, height: 56 };
+/**
+ * A pile pin's fixed box: the avatar and its count, the same size whatever the count, so Android draws it whole. 64pt
+ * holds a Live pin's 60pt ring and halo (PersonAvatar); at 56 the halo was cut flat into a rounded square.
+ */
+const PILE_BOX = { width: 64, height: 64 };
 /** "Kai, Sam and you". */
 const listNames = (names: string[]) =>
   names.length < 2 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
@@ -1221,7 +1224,7 @@ export default function MapHome() {
                     ) : (
                       <PersonAvatar uid={user?.uid ?? ''} name={user ? memberName(user) : null} freshness='recent' photo={myPhoto} onMap />
                     )}
-                    <View className='bg-foreground border-popover absolute right-0 top-0 h-6 min-w-6 items-center justify-center rounded-full border-2 px-1'>
+                    <View className='bg-foreground border-popover absolute right-1 top-1 h-6 min-w-6 items-center justify-center rounded-full border-2 px-1'>
                       <Text className='font-sans-extrabold text-popover text-xs'>{pile.ids.length}</Text>
                     </View>
                   </View>
