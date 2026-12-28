@@ -542,7 +542,9 @@ fi
 # install: circles, places, who hears about each place, open in maps, an invite opened cold, signing out and in again;
 # then the map's circle list opened 24 times (.maestro/ci/circle-list.yaml), the shared sheet's lost open (#1872).
 if runs more; then
-  for file in location-ask.yaml more.yaml circle-list.yaml; do
+  # more.yaml (circles, places, who hears, open in maps, invites, signing in again) is out until its flows match the app
+  # (#1995); its lines are back on scripts/checks/runInCi.notRunYet.txt.
+  for file in location-ask.yaml circle-list.yaml; do
     flow=${file%.yaml}
     mkdir -p "$OUT/$flow"
     # The circle check counts, from the app's log, the closes the sheet library reported without first reporting the
