@@ -189,11 +189,9 @@ export default function DeleteAccount() {
         <Text className='text-foreground font-sans text-base'>
           From the moment you ask, nobody sees you on the map, and your phone
           stops saving where you go. To keep your account, tap{' '}
-          <Text className='font-sans-bold'>Cancel deletion</Text> on{' '}
-          <Text className={hasAgreed ? 'font-sans-bold' : ''}>
-            {whereToCancel}
-          </Text>{' '}
-          before the day.
+          {hasAgreed ? 'your picture at the top right, then ' : null}
+          <Text className='font-sans-bold'>Cancel deletion</Text>
+          {hasAgreed ? '' : ' on this screen'}, before the day.
         </Text>
         <Text className='text-muted-foreground font-sans text-sm'>
           If you use other Moondreams Dev apps with this sign-in, you can still

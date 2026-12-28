@@ -81,11 +81,11 @@ const cases = [
     const own = new Set([
       'app/circles/[cid].tsx',
       'app/circles/[cid]/sees.tsx',
-      'app/circles/index.tsx',
       'app/onboarding/ready.tsx',
       'app/places/[key].tsx',
       'circles/useCircleSees.ts',
       'live/useLiveDriver.ts',
+      'sharing/useSharing.ts',
     ]);
     const src = new URL('../src/', import.meta.url);
     const flagged = readdirSync(src, { recursive: true })
@@ -98,6 +98,11 @@ const cases = [
       });
     assert.deepEqual(flagged.filter((file) => !own.has(file)), [], 'Show them through asSeen (src/blocks/blockModel.ts), or a block gives itself away.');
     assert.deepEqual([...own].filter((file) => !flagged.includes(file)), [], 'On the list for nothing: take these off.');
+  }],
+  ['Sharing never offers someone you blocked as a person to share with', () => {
+    const sharing = readFileSync(new URL('../src/app/(tabs)/sharing.tsx', import.meta.url), 'utf8');
+    assert.match(sharing, /const pickable = blocksRead \? people\.filter\(\(p\) => !blocks\?\.\[p\.uid\]\) : \[\];/);
+    assert.match(sharing, /people=\{pickable\}/);
   }],
   ['a read the rules refuse to the end shows as Hidden, with no error', () => {
     assert.equal(isRefusal(new Error('[database/permission-denied] Client does not have permission')), true);

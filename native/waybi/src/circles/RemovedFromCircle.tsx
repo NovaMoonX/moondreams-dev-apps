@@ -13,12 +13,12 @@ import { goneCircles, removedWords, seeCircles, toldAbout } from './knownCircles
 import { clearKnownCircles, loadKnownCircles, saveKnownCircles, useKnownCircles } from './knownCirclesStore';
 
 const START_OR_JOIN = '/onboarding/start-or-join';
-/** The map, their circles, and the step someone with no circle left is sent to before they reach the map. */
-const SHOWN_ON = ['/', '/map', '/circles', START_OR_JOIN];
+/** The map, Sharing with their circles, and the step someone with no circle left is sent to before they reach the map. */
+const SHOWN_ON = ['/', '/map', '/sharing', START_OR_JOIN];
 
 /**
- * Tells the person once, on the map, that they were taken out of a circle, with what it means and a next step. Mounted
- * once in the root layout; ./knownCircles has how the phone knows.
+ * Tells the person once, on the map or on Sharing, that they were taken out of a circle, with what it means and a next
+ * step. Mounted once in the root layout; ./knownCircles has how the phone knows.
  */
 export function RemovedFromCircle() {
   const { user, checking } = useAuth();

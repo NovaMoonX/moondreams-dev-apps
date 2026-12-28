@@ -117,7 +117,7 @@ export async function signInWithApple(): Promise<SignInResult> {
     // Android's Apple page hands back no credential to keep, so Apple is added from the account page afterwards.
     if (code === 'auth/account-exists-with-different-credential') {
       return failed(
-        `Your email already has a Waybi account through Google. Use "Continue with Google", then add Apple from "Your account".`,
+        `Your email already has a Waybi account through Google. Use "Continue with Google". To add Apple after that, tap your picture at the top right.`,
         error,
       );
     }
@@ -166,7 +166,7 @@ export async function signOut(): Promise<void> {
  * signInWithPhoneNumber: on Android that one signs in natively when the phone reads the text or checks the number by
  * itself, and this check would never run (review of #1642).
  */
-const NOT_ON_ACCOUNT = `This number isn't on a Waybi account yet. Sign in with Google or Apple, then add it from "Your account".`;
+const NOT_ON_ACCOUNT = `This number isn't on a Waybi account yet. Sign in with Google or Apple. To add your number after that, tap your picture at the top right.`;
 
 async function finishPhoneSignIn(sent: CodeSent, code?: string): Promise<SignInResult> {
   const auth = getAuth(getApp());

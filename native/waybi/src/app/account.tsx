@@ -49,9 +49,11 @@ import { useShowError } from '@/debug/DebugDetails';
 import { formatDistance } from '@/lib/units';
 import { setUnits, useUnits } from '@/lib/useUnits';
 import { YourPhotoRow } from '@/photos/YourPhoto';
+import { ProblemsGroup } from '@/reports/ProblemsGroup';
 
 // "Your account": the ways this person can sign in (Google, Apple, a phone number), a reminder to add a phone number
-// until there is one, and, for Apple's hidden email, a way to add a real one. Adding a way never asks twice: it opens
+// until there is one, and, for Apple's hidden email, a way to add a real one. Opened by your own picture in the corner
+// of every tab (AccountButton). Adding a way never asks twice: it opens
 // that provider's own screen, and the new way joins this same account. At the end, Delete account; once asked, the
 // day it runs with Cancel deletion takes the top of the screen instead.
 
@@ -337,6 +339,8 @@ export default function Account() {
           );
         })}
       </View>
+
+      <ProblemsGroup />
 
       <Sheet
         isOpen={emailOpen}

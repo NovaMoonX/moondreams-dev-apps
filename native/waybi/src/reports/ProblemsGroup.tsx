@@ -12,7 +12,7 @@ import { reportsLine } from './reportModel';
 import { setShakeSetting, useShakeSetting } from './shakeSetting';
 import { useMyReports } from './useMyReports';
 
-/** The **Problems** group on Sharing: the person's reports, and whether shaking the phone asks for one. */
+/** The **Problems** group on Your account: the person's reports, and whether shaking the phone asks for one. */
 export function ProblemsGroup() {
   const { user } = useAuth();
   const uid = user?.uid ?? null;
@@ -26,7 +26,7 @@ export function ProblemsGroup() {
     <View className='gap-2' testID='problems'>
       <GroupHeading>Problems</GroupHeading>
       <Pressable
-        testID='sharing-your-reports'
+        testID='open-your-reports'
         accessibilityRole='button'
         accessibilityLabel={`Your reports. ${under}`}
         onPress={() => router.push('/reports')}

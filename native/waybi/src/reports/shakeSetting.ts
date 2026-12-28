@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { createStore, useStore } from '@/lib/valueStore';
 
-// **Shake to report** on Sharing, kept on this phone and on until someone turns it off.
+// **Shake to report** on Your account, kept on this phone and on until someone turns it off.
 
 const KEY = 'waybi:shake-to-report';
 const setting = createStore(true);

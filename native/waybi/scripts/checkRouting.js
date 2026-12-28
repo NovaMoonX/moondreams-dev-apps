@@ -168,7 +168,11 @@ function land(tree, stack, state) {
   const routes = stack.filter(isOpen);
   const focused = stack.at(-1);
   const replacement = replacementFor(focused);
-  if (replacement && isOpen(replacement) && (routes.length === 0 || (!isOpen(focused) && routes.at(-1) !== replacement)))
+  if (
+    replacement &&
+    isOpen(replacement) &&
+    (routes.length === 0 || (!isOpen(focused) && routes.at(-1) !== replacement))
+  )
     routes.push(replacement);
   else if (routes.length === 0) {
     const fallback = tree.find((s) => isOpen(s.name));
@@ -214,13 +218,18 @@ const journeyProblems = JOURNEYS.flatMap((j) => {
 // first, so afterSignIn.ts must count that path as Home, or the step never runs (the Mac's check of #1746, Dec 22).
 const tabsLayout = fs.readFileSync(path.join(APP, '(tabs)/_layout.tsx'), 'utf8');
 const firstTab = tabsLayout.match(/<Tabs\.Screen\s+name='([^']+)'/)?.[1];
-const homePaths = (fs.readFileSync(path.join(ROOT, 'src/onboarding/afterSignIn.ts'), 'utf8').match(/HOME_PATHS = \[([^\]]*)\]/)?.[1] ?? '')
+const homePaths = (
+  fs.readFileSync(path.join(ROOT, 'src/onboarding/afterSignIn.ts'), 'utf8').match(/HOME_PATHS = \[([^\]]*)\]/)?.[1] ??
+  ''
+)
   .split(',')
   .map((p) => p.trim().replace(/^'|'$/g, ''));
 const homeProblems =
   firstTab && homePaths.includes(`/${firstTab}`)
     ? []
-    : [`afterSignIn.ts's HOME_PATHS (${homePaths.join(', ') || 'missing'}) doesn't include "/${firstTab}", where a signed-in person lands, so no one is offered Start or join`];
+    : [
+        `afterSignIn.ts's HOME_PATHS (${homePaths.join(', ') || 'missing'}) doesn't include "/${firstTab}", where a signed-in person lands, so no one is offered Start or join`,
+      ];
 
 const problems = [
   ...journeyProblems,
@@ -242,8 +251,41 @@ const problems = [
     .map((guard) => `${guard} names no redirectTo, so Expo Router picks the fallback by route name length`),
   ...screenFiles(APP)
     .filter((name) => !declared.includes(name))
-    .map((name) => `src/app/${name}.tsx isn't declared in _layout.tsx, so no guard keeps it from people who are signed out`),
+    .map(
+      (name) =>
+        `src/app/${name}.tsx isn't declared in _layout.tsx, so no guard keeps it from people who are signed out`,
+    ),
 ];
+
+// A phone flow that opens a screen by link times out late, and unclearly, once that screen is gone.
+const routePattern = (name) =>
+  name
+    .split('/')
+    .filter((part) => !/^\(.*\)$/.test(part) && part !== 'index')
+    .map((part) => (/^\[.*\]$/.test(part) ? '[^/]+' : part.replace(/[.+]/g, '\\$&')))
+    .join('/');
+// An invite link isn't a screen: +native-intent.tsx turns it into the join screen.
+const linkable = [
+  /^join\/[^/]+$/,
+  ...[...screenFiles(APP), ...screenFiles(path.join(APP, '(tabs)'))].map(
+    (name) => new RegExp(`^${routePattern(name)}$`),
+  ),
+];
+const flowFiles = (dir) =>
+  fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const file = path.join(dir, entry.name);
+    if (entry.isDirectory()) return flowFiles(file);
+    return /\.ya?ml$/.test(entry.name) ? [file] : [];
+  });
+for (const file of flowFiles(path.join(ROOT, '.maestro'))) {
+  for (const [, link] of fs
+    .readFileSync(file, 'utf8')
+    .matchAll(/^\s*(?:- openLink|link):\s*['"]?waybi:\/\/([^'"\s?]*)/gm)) {
+    if (!linkable.some((route) => route.test(link))) {
+      problems.push(`${path.relative(ROOT, file)} opens waybi://${link}, which is no screen in src/app`);
+    }
+  }
+}
 
 if (problems.length > 0) {
   console.error(`Waybi routing is wrong:\n  ${problems.join('\n  ')}`);

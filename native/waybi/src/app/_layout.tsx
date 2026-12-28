@@ -27,7 +27,8 @@ import { markIntroSeen, useIntroSeen } from '@/onboarding/introSeen';
 import { startRoute } from '@/onboarding/startRoute';
 import { PermissionWatch } from '@/permissions/PermissionWatch';
 import { UpdateRequired } from '@/versionGate/UpdateRequired';
-import { useVersionGate } from '@/versionGate/versionGate';
+import { OpeningCover } from '@/versionGate/OpeningCover';
+import { appReady, startVersionGate, useVersionGate } from '@/versionGate/versionGate';
 import { useKeepPhotoInCircles } from '@/data/photos';
 import { useWaitingChoices } from '@/data/useWaitingChoices';
 import { useWatchPlaces } from '@/places/useWatchPlaces';
@@ -42,6 +43,8 @@ import { useResumeOnOpen } from '@/tracking/useResumeOnOpen';
 // system font or flashes the sign-in screen first.
 SplashScreen.preventAutoHideAsync();
 startAppCheck();
+// Asked now, so the answer is usually in before the first screen: an old version never shows its map first.
+startVersionGate();
 
 export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts({
@@ -61,10 +64,12 @@ export default function RootLayout() {
       <AuthProvider>
         <DebugDetailsProvider>
           <StatusBar style='auto' />
-          <Routes />
-          <PermissionWatch />
-          <RemovedFromCircle />
-          <ShakeToReport />
+          <OpeningCover>
+            <Routes />
+            <PermissionWatch />
+            <RemovedFromCircle />
+            <ShakeToReport />
+          </OpeningCover>
         </DebugDetailsProvider>
       </AuthProvider>
     </NativeUIProvider>
@@ -109,7 +114,9 @@ function Routes() {
   useEffect(() => reportsAreClosed.set(gate.updateRequired || !agreed), [gate.updateRequired, agreed]);
 
   useEffect(() => {
-    if (ready) SplashScreen.hideAsync();
+    if (!ready) return;
+    SplashScreen.hideAsync();
+    appReady();
   }, [ready]);
 
   // Someone with an account already knows what Waybi is: after signing out they land on sign-in.
@@ -143,7 +150,6 @@ function Routes() {
         <Stack.Screen name='onboarding/join' />
         <Stack.Screen name='onboarding/ready' />
         <Stack.Screen name='onboarding/photo' />
-        <Stack.Screen name='circles/index' />
         <Stack.Screen name='circles/[cid]' />
         <Stack.Screen name='circles/[cid]/sees' />
         <Stack.Screen name='places/add' />
@@ -170,6 +176,7 @@ function Routes() {
         <Stack.Screen name='dev/visits' />
         <Stack.Screen name='dev/theme' />
         <Stack.Screen name='dev/look' />
+        <Stack.Screen name='dev/opening' />
       </Stack.Protected>
       {/* Open before the rules are agreed to as well: nobody has to say yes to them to delete their account. */}
       <Stack.Protected guard={signedIn} redirectTo={start}>

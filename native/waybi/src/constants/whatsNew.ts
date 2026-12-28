@@ -23,6 +23,45 @@ export type WhatsNewRelease = Release<NewsIcon>;
 
 export const WHATS_NEW: WhatsNewRelease[] = [
   {
+    version: '0.1.7',
+    date: '2026-12-28',
+    showModal: true,
+    whoSeesYou:
+      'People in your circles can now choose to be notified when you arrive at or leave a place you share with them. You can turn that off for any place.',
+    entries: [
+      {
+        emoji: '🔔',
+        icon: 'place',
+        title: 'Know when they get there',
+        description: "On someone's page, tap Alerts to be notified when they arrive at or leave a place your circle saved.",
+      },
+      {
+        emoji: '🦉',
+        icon: 'people',
+        title: 'A picture for each circle',
+        description: 'If you made a circle, pick one of the owls or use a photo of your own for it.',
+      },
+      {
+        emoji: '🖼️',
+        icon: 'pin',
+        title: 'Photos everywhere',
+        description: "A person's photo shows on their pin, in a circle's list, when you join, and on Your account.",
+      },
+      {
+        emoji: '☕',
+        icon: 'break',
+        title: 'A break while you update',
+        description: 'When Waybi needs an update, you can take a break from all your circles right from that screen.',
+      },
+      {
+        emoji: '🏠',
+        icon: 'place',
+        title: 'Smaller places',
+        description: 'A place can now be as small as a single building, so it can be just one house.',
+      },
+    ],
+  },
+  {
     version: '0.1.6',
     date: '2026-12-28',
     showModal: true,
@@ -93,7 +132,7 @@ export const WHATS_NEW: WhatsNewRelease[] = [
         title: 'A break from one circle',
         description:
           "Take a break from one circle for 1 hour, till morning or till you're back. Your other circles still see you as usual.",
-        open: { label: 'See your circles', href: '/circles' },
+        open: { label: 'See your circles', href: '/sharing' },
       },
       {
         emoji: '🏡',

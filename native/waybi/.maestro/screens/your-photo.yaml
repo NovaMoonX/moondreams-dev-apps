@@ -16,14 +16,12 @@ appId: dev.moondreams.waybi
       visible: Not now
     commands:
       - tapOn: Not now
-- runFlow:
-    when:
-      visible:
-        id: tab-sharing
-    commands:
-      - tapOn:
-          id: tab-sharing
-- tapOn: Your account
+- extendedWaitUntil:
+    visible:
+      id: open-account
+    timeout: 15000
+- tapOn:
+    id: open-account
 - extendedWaitUntil:
     visible: YOUR PHOTO
     timeout: 10000

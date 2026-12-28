@@ -63,7 +63,7 @@ export default function StartCircle() {
           .then(() => leaveCircle(user.uid, pending.cid))
           .catch((error: unknown) =>
             showError(
-              `Couldn't remove ${trimmed}. Leave it from "Your circles".`,
+              `Couldn't remove ${trimmed}. Leave it from "Sharing".`,
               error,
             ),
           );

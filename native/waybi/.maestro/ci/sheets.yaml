@@ -60,8 +60,14 @@ appId: dev.moondreams.waybi
 
 # Two questions at once: the second opens after the first is dragged away.
 - extendedWaitUntil:
-    visible: See the components
+    visible:
+      id: tab-sharing
     timeout: 10000
+- tapOn:
+    id: tab-sharing
+- scrollUntilVisible:
+    element: See the components
+    direction: DOWN
 - tapOn: See the components
 # Centred, so the answer that shows under the button is on the screen too (the permission lines at the top of this page
 # push the button down to the bottom edge, #2008's run on Dec 28).

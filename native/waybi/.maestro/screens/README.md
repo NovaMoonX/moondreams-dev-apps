@@ -35,6 +35,7 @@ Rules:
 
 Standard flows to reuse when a PR changes these screens (add the `all-screens` label, or touch the flow):
 - `home.yaml`: Home, signed in, with the made-up data.
+- `account-button.yaml`: your picture in the corner of every tab, with and without a photo, beside a long circle name.
 - `account.yaml`: **Your account**, top and each section below it; the Distances choice pictured both ways.
 - `intro.yaml` and `first-circle.yaml`: every drawing of the intro and the first circle (with `dark-screens` when a
   drawing changes).
