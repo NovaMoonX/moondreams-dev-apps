@@ -11,10 +11,12 @@ appId: dev.moondreams.waybi
     file: signed-in.yaml
     env:
       UNASKED: 'yes'
-- openLink: waybi://location-ask?next=%2Fnotify-ask
+# With nothing asked yet, Waybi opens the location ask itself after sign-in, as for a real new person. The flow used
+# to open it again by its link, which put a second copy on top and could end the asks on the map instead of on
+# start-or-join (the more part's run on #1996, Dec 28).
 - extendedWaitUntil:
     visible: Waybi keeps an eye out
-    timeout: 10000
+    timeout: 20000
 - takeScreenshot: 10-location-ask
 
 # No: the screen for when location is off.
@@ -66,12 +68,8 @@ appId: dev.moondreams.waybi
     visible: Allow
     timeout: 10000
 - tapOn: Allow
-# Someone in no circle goes on to start-or-join (the more part's third run, Dec 28); Maybe later goes on to Home.
+# Someone in no circle goes on to start-or-join, never to an empty map; Maybe later then goes on to the map.
 - extendedWaitUntil:
-    visible: Your account|Start a circle or join one
-    timeout: 10000
-- runFlow:
-    when:
-      visible: Start a circle or join one
-    commands:
-      - tapOn: Maybe later
+    visible: Start a circle or join one
+    timeout: 15000
+- tapOn: Maybe later
