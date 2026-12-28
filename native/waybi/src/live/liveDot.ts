@@ -185,6 +185,14 @@ export function pinPhotoLook(hasPhoto: boolean, loaded: boolean, mapReady: boole
 }
 
 /**
+ * Whether a pin is made again when a photo inside it reports loaded: only the first time for that look, so the made-again
+ * pin, whose photo reports loaded too, doesn't start a loop (src/map/pinRefresh.tsx `usePinRemake`).
+ */
+export function remakeAfterLoad(remadeAlready: boolean): { remake: boolean; remade: true } {
+  return { remake: !remadeAlready, remade: true };
+}
+
+/**
  * What a pin's picture depends on. Android draws each pin into the map as a picture, and a change of look that only
  * changed its size used to be redrawn in place; going from Live (60pt) to an old spot (44pt) could leave the half-drawn
  * picture, a plain green dot with no letter, fade or clock (Dec 24, last-seen pictures), so an old spot looked like the
