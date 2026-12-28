@@ -8,6 +8,7 @@ import { useCSSVariable } from 'uniwind';
 import { BackButton } from '@/circles/parts';
 import { PersonAvatar, personLine, spokenLine, UNNAMED } from '@/components/PersonRow';
 import { formatAge, formatSeenAt } from '@/data/freshness';
+import { CheckInAsk } from '@/checkIn/CheckInAsk';
 import { useShowError } from '@/debug/DebugDetails';
 import { directionsFrom } from '@/lib/directions';
 import { formatDistance, type Units } from '@/lib/units';
@@ -203,6 +204,8 @@ export function PersonPage({
         >
           Alerts
         </Button>
+        {/* Ask how they are (#1679): only their own tap on the answer shares anything. */}
+        <CheckInAsk uid={uid} name={shownName} />
       </View>
 
       {/* "{name}'s day" (day history, #1607) goes here, under Alerts, once others can see it. */}

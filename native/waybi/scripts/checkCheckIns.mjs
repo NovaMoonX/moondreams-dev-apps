@@ -2,7 +2,7 @@
 // pure functions with Node's type stripping. Run: npm run -s checkins:check
 import assert from 'node:assert/strict';
 
-import { ASK_HISTORY_MS, readAskReply, readCheckIn, recentAsks } from '../src/data/checkIns.ts';
+import { ASK_GAP_MS, ASK_HISTORY_MS, askState, checkInPathOf, readAskReply, readCheckIn, recentAsks } from '../src/data/checkIns.ts';
 
 const NOW = Date.UTC(2026, 11, 22, 19, 10);
 const HOUR = 3_600_000;
@@ -74,6 +74,34 @@ check('the ask reply says when, whether a phone got it, and how many asks today'
   assert.equal(readAskReply({ delivered: true }), null);
   assert.equal(readAskReply({ askedAt: NOW, delivery: 'maybe', recentAsks: 1 }), null);
   assert.equal(readAskReply(null), null);
+});
+
+const clock = (ms) => `t${(ms - NOW) / 60_000}`;
+check('the asker can ask again only 10 minutes after the last ask, and the line says when', () => {
+  const asked = readCheckIn({ askedAt: NOW, asks: { [NOW]: true } });
+  assert.deepEqual(askState(asked, NOW + 60_000, clock), {
+    canAsk: false,
+    againAt: NOW + ASK_GAP_MS,
+    line: 'Asked at t0. You can ask again at t10',
+  });
+  assert.deepEqual(askState(asked, NOW + ASK_GAP_MS, clock), { canAsk: true, againAt: null, line: 'Asked at t0' });
+  assert.deepEqual(askState(null, NOW, clock), { canAsk: true, againAt: null, line: null });
+});
+check("an answer shows on the asker's side, Not now never does, and a day-old ask is forgotten", () => {
+  const ok = readCheckIn({ askedAt: NOW, answer: 'ok', answeredAt: NOW + 120_000, asks: { [NOW]: true } });
+  assert.equal(askState(ok, NOW + 180_000, clock).line, "Said they're OK at t2");
+  const live = readCheckIn({ askedAt: NOW, answer: 'live', answeredAt: NOW + 60_000 });
+  assert.equal(askState(live, NOW + ASK_GAP_MS, clock).line, 'Went Live for you at t1');
+  const twice = readCheckIn({ askedAt: NOW, asks: { [NOW - HOUR]: true, [NOW]: true } });
+  assert.equal(askState(twice, NOW + ASK_GAP_MS, clock).line, 'Asked 2 times today, last at t0');
+  assert.deepEqual(askState(readCheckIn({ askedAt: NOW }), NOW + ASK_HISTORY_MS + 1, clock), { canAsk: true, againAt: null, line: null });
+});
+check("a notification's tap opens only Waybi's own check-in paths", () => {
+  assert.equal(checkInPathOf('/check-in/seed-kai'), '/check-in/seed-kai');
+  assert.equal(checkInPathOf('/person/seed-kai'), '/');
+  assert.equal(checkInPathOf('/check-in/../account'), null);
+  assert.equal(checkInPathOf('https://example.com'), null);
+  assert.equal(checkInPathOf(undefined), null);
 });
 
 console.log(failed ? `${failed} failed, ${passed} passed` : `check-in checks passed (${passed})`);

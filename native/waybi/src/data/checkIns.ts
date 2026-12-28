@@ -58,3 +58,42 @@ export function readAskReply(value: unknown): AskReply | null {
   if (!delivery) return null;
   return { askedAt: v.askedAt, delivery, delivered: delivery === 'sent', recentAsks: v.recentAsks };
 }
+
+/** One ask per person per this long (the server's `ASK_GAP_MS`). */
+export const ASK_GAP_MS = 10 * 60 * 1000;
+/** An ask can be answered for a day (the server's `ANSWER_WITHIN_MS`). */
+export const ANSWER_WITHIN_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * What the asker's own button and the line under it say, from their record: whether they can ask now (one ask per 10
+ * minutes), and what happened to the last ask. Words stay short and never repeat the person's name, since the button
+ * is on their page (owner, Dec 28). Not now is never on the record, so an unanswered ask reads the same either way.
+ */
+export function askState(
+  record: CheckInRecord | null,
+  nowMs: number,
+  clock: (ms: number) => string,
+): { canAsk: boolean; againAt: number | null; line: string | null } {
+  if (!record) return { canAsk: true, againAt: null, line: null };
+  const againAt = record.askedAt + ASK_GAP_MS;
+  const canAsk = nowMs >= againAt;
+  const { count } = recentAsks(record, nowMs);
+  if (record.answer === 'live' && record.answeredAt !== null)
+    return { canAsk, againAt: canAsk ? null : againAt, line: `Went Live for you at ${clock(record.answeredAt)}` };
+  if (record.answer === 'ok' && record.answeredAt !== null)
+    return { canAsk, againAt: canAsk ? null : againAt, line: `Said they're OK at ${clock(record.answeredAt)}` };
+  if (nowMs - record.askedAt > ANSWER_WITHIN_MS) return { canAsk: true, againAt: null, line: null };
+  const asked = count > 1 ? `Asked ${count} times today, last at ${clock(record.askedAt)}` : `Asked at ${clock(record.askedAt)}`;
+  return { canAsk, againAt: canAsk ? null : againAt, line: canAsk ? asked : `${asked}. You can ask again at ${clock(againAt)}` };
+}
+
+/**
+ * Where a notification's tap goes, for the paths Waybi's functions send: a report, the answer screen of an ask, or (for
+ * "They said they're OK") the map. Anything else opens nothing, so a push never sends someone somewhere unexpected.
+ */
+export function checkInPathOf(value: unknown): `/check-in/${string}` | '/' | null {
+  if (typeof value !== 'string') return null;
+  const ask = /^\/check-in\/([A-Za-z0-9_-]{1,128})$/.exec(value);
+  if (ask) return `/check-in/${ask[1]}`;
+  return /^\/person\/[A-Za-z0-9_-]{1,128}$/.test(value) ? '/' : null;
+}
