@@ -1,12 +1,13 @@
 import { Bug } from 'lucide-react-native';
 import { Button, Disclosure, Form, FormFactories, Input, Label, Screen, Textarea, useActionModal, useToast } from '@moondreams/native-ui';
-import { Redirect } from 'expo-router';
+import { Redirect, router } from 'expo-router';
 import { useState } from 'react';
 import { Text, View } from 'react-native';
 import { DebugIcon } from '@/debug/DebugIcon';
 
 import { PersonAvatar, PersonRow } from '@/components/PersonRow';
 import { type MapsPerson, OpenInMapsSheet } from '@/map/OpenInMapsSheet';
+import { news } from '@/news/news';
 
 // A development screen (waybi://dev/components) showing every shared piece in Waybi's look, for the PR's light and
 // dark screenshots and for trying them with a screen reader. Release builds send it home.
@@ -107,6 +108,17 @@ export default function Components() {
             {lastAnswer}
           </Text>
         ) : null}
+        <Button
+          size='full'
+          variant='outline'
+          onPress={() => {
+            // As on a phone that just updated: the What's new card is back on the map.
+            news.replay();
+            router.back();
+          }}
+        >
+          Bring back the news card
+        </Button>
         <Button size='full' loading>
           Saving
         </Button>

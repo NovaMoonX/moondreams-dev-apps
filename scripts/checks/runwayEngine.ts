@@ -6934,9 +6934,12 @@ const version = (
     lookaheadOf(longItems, longVersions);
     return performance.now() - started;
   }).sort((a, b) => a - b);
+  // 250 ms on a developer's machine (#503). GitHub's shared runners measured this at 183 and 306 ms on Dec 28 with no
+  // code change, so CI allows twice that, and a slowdown of more than double still fails there.
+  const longLimit = process.env.CI ? 500 : 250;
   assert.ok(
-    longTimings[1] < 250,
-    `50 envelopes and 60 bills of five years: lookahead median ${longTimings[1]}ms`,
+    longTimings[1] < longLimit,
+    `50 envelopes and 60 bills of five years: lookahead median ${longTimings[1]}ms (limit ${longLimit} ms)`,
   );
   console.log(
     `runway engine: 50 envelopes and 60 five-year bills, lookahead over ${buildComingDays(longItems, longVersions, today).length} days median ${longTimings[1].toFixed(0)} ms, worst ${longTimings[2].toFixed(0)} ms`,
