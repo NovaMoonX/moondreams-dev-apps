@@ -29,11 +29,12 @@ feed_mode=console
 feed() {
   local lat lon
   if [ "$PLACE" = A ]; then lat=40.680000; lon=-73.950000; else lat=40.682900; lon=-73.940600; fi
-  if [ "$feed_mode" = console ]; then
-    adb emu geo fix "$lon" "$lat" > /dev/null 2>&1 || true
-  else
-    timeout 15 adb shell cmd location providers set-test-provider-location gps --location "$lat,$lon" --accuracy 5 < /dev/null > /dev/null 2>&1 || true
-  fi
+  # THROWAWAY measuring run: every feed goes to the emulator's GPS and to Android's test providers for both GPS and
+  # network location, since a still phone on On the map asks only for low-power (network) fixes every 5 minutes, and
+  # Android's geofences go by network location on most phones.
+  adb emu geo fix "$lon" "$lat" > /dev/null 2>&1 || true
+  timeout 15 adb shell cmd location providers set-test-provider-location gps --location "$lat,$lon" --accuracy 5 < /dev/null > /dev/null 2>&1 || true
+  timeout 15 adb shell cmd location providers set-test-provider-location network --location "$lat,$lon" --accuracy 30 < /dev/null > /dev/null 2>&1 || true
 }
 feed_for() { local end=$(( $(date +%s) + $1 )); while [ "$(date +%s)" -lt "$end" ]; do feed; sleep 5; done; }
 phone_has_location() { timeout 20 adb shell dumpsys location < /dev/null 2>/dev/null | grep -q "last location=Location"; }
@@ -92,6 +93,12 @@ home_arrivals() { visits | grep -c -- "-a-$HOME_PID\$" || true; }
 
 adb shell svc power stayon true > /dev/null 2>&1 || true
 adb shell cmd location set-location-enabled true > /dev/null 2>&1 || true
+timeout 15 adb shell appops set com.android.shell android:mock_location allow < /dev/null || true
+for prov in gps network; do
+  timeout 15 adb shell cmd location providers add-test-provider "$prov" < /dev/null || true
+  timeout 15 adb shell cmd location providers set-test-provider-enabled "$prov" true < /dev/null || true
+done
+note "Feeding the emulator's GPS and Android's test providers for GPS and network location."
 feed_for 20
 if ! phone_has_location; then
   feed_mode=test
