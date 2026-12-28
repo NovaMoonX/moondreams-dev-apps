@@ -6,6 +6,7 @@ import { Platform, Pressable, Text, View } from 'react-native';
 import { useCSSVariable } from 'uniwind';
 
 import { useAuth } from '@/auth/AuthProvider';
+import { splitBlocked } from '@/blocks/blockModel';
 import { alsoElsewhereLine, breakUntilLine, stillSeesLine } from '@/circles/breakCopy';
 import { Copy, goBack, PageHeader, GroupHeading, useAndroidBack } from '@/circles/parts';
 import { LevelPicker } from '@/circles/LevelPicker';
@@ -18,9 +19,11 @@ import {
   useNowUntil,
   useOtherCircles,
 } from '@/circles/useCircleSees';
+import { useMyBlocks } from '@/data/blocks';
 import { type BreakChoice, onBreak } from '@/data/breakTimes';
 import { peopleLine, useCircle, useMyCircleIds } from '@/data/circles';
 import type { SharingLevel } from '@/data/sharing';
+import { isRefusal } from '@/data/patientWatch';
 import { useShowError } from '@/debug/DebugDetails';
 import { liveBatteryNote } from '@/live/liveCopy';
 import { useStillOnServer, useWaitingBreak, useWaitingLevel, useWaitingSet } from '@/data/pendingChoices';
@@ -47,6 +50,7 @@ export default function CircleSeesScreen() {
   const { cids } = useMyCircleIds(uid || null);
   const { others, error: othersError } = useOtherCircles(uid, cids, cid);
   const places = useHeardPlaces(uid, cid);
+  const { blocks } = useMyBlocks(uid || null);
   const showError = useShowError();
   const { addToast } = useToast();
   const muted = String(useCSSVariable('--color-muted-foreground') ?? '');
@@ -74,7 +78,8 @@ export default function CircleSeesScreen() {
   // Removed from the circle, or it is gone: its reads are refused, and there is nothing left to show.
   useEffect(() => {
     if (!error) return;
-    showError("You're no longer in this circle.", error);
+    // Taken out of it: the sheet on the screen under this one says so (src/circles/RemovedFromCircle.tsx).
+    if (!isRefusal(error)) showError("Couldn't load this circle. Try again.", error);
     goBack();
   }, [error, showError]);
 
@@ -112,7 +117,8 @@ export default function CircleSeesScreen() {
       : `Once this is sent, **${name}** sees nothing of you, so a break wouldn't change anything for them.`
     : [
         `People only in **${name}** see **Taking a break** instead of where you are.`,
-        alsoElsewhereLine(members ?? [], uid, othersNow, nowMs),
+        // Someone the person blocked gets nothing of theirs from any circle.
+        alsoElsewhereLine(splitBlocked(members ?? [], blocks ?? {}).seen, uid, othersNow, nowMs),
         stillSeesLine(othersNow, nowMs),
       ]
         .filter(Boolean)
