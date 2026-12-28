@@ -5,6 +5,8 @@ import {
   Layer,
   type LayerSpecification,
   Map,
+  type MapRef,
+  type PixelPointBounds,
   type StyleSpecification,
 } from '@maplibre/maplibre-react-native';
 import { Button, READABLE_WIDTH, Screen, Sheet, useToast } from '@moondreams/native-ui';
@@ -885,11 +887,43 @@ export default function MapHome() {
   // after the tiles come in, not while they load (a streets picture once showed a blank map, Dec 28).
   const [tilesDrawn, setTilesDrawn] = useState(false);
   const tilesDrawnRef = useRef(false);
+  const mapRef = useRef<MapRef | null>(null);
+  const tilesCheck = useRef(0);
   const markTiles = useCallback((drawn: boolean) => {
     if (!__DEV__ || tilesDrawnRef.current === drawn) return;
     tilesDrawnRef.current = drawn;
     setTilesDrawn(drawn);
   }, []);
+  // A frame can finish with no map data in it: a picture once showed a blank map with "tiles drawn" (unfolded Fold,
+  // Dec 28). So "tiles drawn" waits until the open part of the map (above the people list) shows something from the
+  // map's data and at least one name; it looks again every second for 20 seconds, then a flow's wait fails the step.
+  const checkTiles = useCallback(() => {
+    if (!__DEV__ || tilesDrawnRef.current) return;
+    const check = ++tilesCheck.current;
+    const pad = paddingAt(sheetIndex);
+    const box: PixelPointBounds = [
+      [0, pad.top],
+      [mapSize.width, Math.max(pad.top + 1, mapSize.height - pad.bottom)],
+    ];
+    const fromTiles = layers.filter((layer) => 'source' in layer && layer.source === 'openmaptiles').map((layer) => layer.id);
+    const names = layers.filter((layer) => layer.type === 'symbol').map((layer) => layer.id);
+    const look = async (tries: number) => {
+      const map = mapRef.current;
+      if (!map || check !== tilesCheck.current) return;
+      try {
+        const [data, named] = await Promise.all([
+          map.queryRenderedFeatures(box, { layers: fromTiles }),
+          map.queryRenderedFeatures(box, { layers: names }),
+        ]);
+        if (check !== tilesCheck.current) return;
+        if (data.length > 0 && named.length > 0) return markTiles(true);
+      } catch {
+        // A query can fail while the style reloads; look again.
+      }
+      if (tries > 1) setTimeout(() => void look(tries - 1), 1000);
+    };
+    void look(20);
+  }, [layers, mapSize, markTiles, paddingAt, sheetIndex]);
 
   const countLine = `${others.length} ${others.length === 1 ? 'person' : 'people'}`;
   const hasCircle = circle !== null;
@@ -921,6 +955,7 @@ export default function MapHome() {
         {/* Until the map may start, its land colour stands in, so the screen looks the same a beat earlier. */}
         {mapStarted ? (
           <Map
+            ref={mapRef}
             style={StyleSheet.absoluteFill}
             mapStyle={style}
             logo={false}
@@ -928,6 +963,7 @@ export default function MapHome() {
             compass={false}
             touchPitch={false}
             onRegionWillChange={(event) => {
+              tilesCheck.current += 1;
               markTiles(false);
               if (!event.nativeEvent.userInteraction) return;
               touched.current = frameFor;
@@ -939,7 +975,7 @@ export default function MapHome() {
               setPlacesZoom(event.nativeEvent.zoom);
             }}
             onDidFinishLoadingStyle={() => setStyleLoads((count) => count + 1)}
-            onDidFinishRenderingFrameFully={__DEV__ ? () => markTiles(true) : undefined}
+            onDidFinishRenderingFrameFully={__DEV__ ? checkTiles : undefined}
           >
             <Camera ref={camera} initialViewState={{ center: [-98.5, 39.5], zoom: 2.5 }} />
             {layers.map((layer) => (

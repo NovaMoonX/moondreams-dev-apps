@@ -8,6 +8,7 @@
 appId: dev.moondreams.waybi
 ---
 - runFlow: lib/start.yaml
+- runScript: map-zooms-kai.js
 - tapOn:
     id: tab-map
 - extendedWaitUntil:
@@ -67,8 +68,9 @@ appId: dev.moondreams.waybi
 - assertNotVisible:
     id: 'place-pin-.*'
 
-# Closer: states fade, the middle-sized cities join the biggest (New York and Philadelphia on show).
-- openLink: waybi://dev/look?lat=40.3&lon=-74.7&zoom=7.5
+# Closer: states fade, the middle-sized cities join the biggest. San Francisco and San Jose both fit above the people
+# list on the OnePlus 12 at large text, where New York and Philadelphia can't (scripts/checks/waybiMapZoomViews.ts).
+- openLink: waybi://dev/look?lat=37.575&lon=-122.153&zoom=7.5
 - extendedWaitUntil:
     visible:
       id: map-style-loads
@@ -83,6 +85,9 @@ appId: dev.moondreams.waybi
 - assertNotVisible:
     id: 'place-pin-.*'
 
+# The city step: every city's name, places from here in. Kai stands in Queens (map-zooms-kai.js), clear of New
+# York's name (waybiMapZoomViews.ts). The seeded Work place sits on lower Manhattan, so its picture takes New York's
+# name's space, as any place there would.
 - openLink: waybi://dev/look?lat=40.72&lon=-73.95&zoom=9
 - extendedWaitUntil:
     visible:
