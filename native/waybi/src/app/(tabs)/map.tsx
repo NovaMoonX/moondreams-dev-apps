@@ -580,6 +580,7 @@ export default function MapHome() {
     mine: myRecords,
     places,
     here: mySpot ? { lat: mySpot.lat, lng: mySpot.lon } : null,
+    blocked: blocksRead ? new Set(Object.keys(blocks ?? {})) : null,
     circleName: (cid) => switcherCircles.find((c) => c.cid === cid)?.name ?? 'your circle',
   });
   useReceivedLog(
@@ -1492,6 +1493,8 @@ export default function MapHome() {
           <View pointerEvents='box-none' style={StyleSheet.absoluteFill}>
             {edges.map((marker) => {
               const people = marker.ids.map((id) => byUid[id]).filter((person): person is Person => !!person);
+              // Gone from the map since the edges were worked out: no empty pill, with its arrow, for a moment.
+              if (people.length === 0) return null;
               const order = faceOrder(people.map((person) => person.member.uid), (id) => byUid[id]?.freshness === 'live', ME);
               const width = edgeWidths[marker.key] ?? PILL_HEIGHT_PT;
               const cos = Math.cos(marker.angle);

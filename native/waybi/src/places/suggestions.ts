@@ -231,6 +231,8 @@ export type NewPlaceInput = {
   places: readonly CirclePlaceSeen[];
   /** Places this phone already told about (or that were closed), by key. */
   shownKeys: ReadonlySet<string>;
+  /** Who this person blocked: Waybi never brings them up, here either. */
+  blocked: ReadonlySet<string>;
 };
 
 /** The newest place someone else in a circle made in the last NEW_PLACE_MS that this phone stands inside, or null. */
@@ -241,6 +243,7 @@ export function newPlaceHere(input: NewPlaceInput): CirclePlaceSeen | null {
     .filter(
       (place) =>
         place.createdBy !== input.me &&
+        !input.blocked.has(place.createdBy) &&
         !input.shownKeys.has(place.key) &&
         input.now - place.createdAt >= 0 &&
         input.now - place.createdAt <= NEW_PLACE_MS &&

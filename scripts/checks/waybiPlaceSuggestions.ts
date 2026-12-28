@@ -288,9 +288,20 @@ check(
       here,
       places: [place],
       shownKeys: new Set<string>(),
+      blocked: new Set<string>(),
     };
     assert.equal(newPlaceHere(input)?.key, 'p1');
     assert.equal(newPlaceHere({ ...input, shownKeys: new Set(['p1']) }), null);
+    // Nothing about someone you blocked, and another person's place there is still told.
+    assert.equal(newPlaceHere({ ...input, blocked: new Set(['sam']) }), null);
+    assert.equal(
+      newPlaceHere({
+        ...input,
+        places: [place, { ...place, key: 'p2', createdBy: 'kai' }],
+        blocked: new Set(['sam']),
+      })?.key,
+      'p2',
+    );
     assert.equal(
       newPlaceHere({ ...input, places: [{ ...place, createdBy: 'me' }] }),
       null,

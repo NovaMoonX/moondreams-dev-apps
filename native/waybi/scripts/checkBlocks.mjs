@@ -104,6 +104,25 @@ const cases = [
     assert.match(sharing, /const pickable = blocksRead \? people\.filter\(\(p\) => !blocks\?\.\[p\.uid\]\) : \[\];/);
     assert.match(sharing, /people=\{pickable\}/);
   }],
+  ['pills, the count in one and the arrows at the edge are made only from people whose spot is on the map', () => {
+    const map = readFileSync(new URL('../src/app/(tabs)/map.tsx', import.meta.url), 'utf8');
+    // `people` comes from `others`, where a block reads as Hidden and someone you blocked isn't listed at all.
+    assert.match(map, /const unworded: Person\[\] = others\.map\(/);
+    assert.match(map, /const pinned = people\.filter\(\(person\) => person\.spot !== null\);/);
+    assert.match(map, /const pilePins: PilePin\[\] = \[\s*\.\.\.pinned\.map\(/);
+    assert.match(map, /setEdges\(edgeMarkers\(points\.map\(\(\[x, y\], i\) => \(\{ id: pinned\[i\]\.member\.uid/);
+    assert.match(map, /if \(people\.length === 0\) return null;/, 'no empty pill where someone just left the map');
+  }],
+  ['a new place by someone you blocked is never told about, and none is until the blocks are read', () => {
+    const map = readFileSync(new URL('../src/app/(tabs)/map.tsx', import.meta.url), 'utf8');
+    const cards = readFileSync(new URL('../src/places/PlaceSuggestionCards.tsx', import.meta.url), 'utf8');
+    assert.match(map, /blocked: blocksRead \? new Set\(Object\.keys\(blocks \?\? \{\}\)\) : null,/);
+    assert.match(cards, /uid && memory && !quietNow && blocked !== null/);
+  }],
+  ["someone you blocked can't be answered, and the check-in says why in place of its buttons", () => {
+    const screen = readFileSync(new URL('../src/app/check-in/[uid].tsx', import.meta.url), 'utf8');
+    assert.match(screen, /const open = !isBlocked && /);
+  }],
   ['a read the rules refuse to the end shows as Hidden, with no error', () => {
     assert.equal(isRefusal(new Error('[database/permission-denied] Client does not have permission')), true);
     assert.equal(isRefusal(new Error('network')), false);
