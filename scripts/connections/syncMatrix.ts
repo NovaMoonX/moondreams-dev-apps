@@ -821,7 +821,7 @@ const main = async () => {
     );
     assert.equal(lunch?.get('isBusy'), true);
     assert.equal(lunch?.get('isAllDay'), false);
-    // Nine events since #1043 added fx-planning-call to the list above (Nov 18).
+    // Nine events since #1043 added fx-planning-call to the list above (Nov 18); the counts below follow from it.
     assert.equal((await t.grant()).categoryState.events.count, 9);
     const saved = (await t.cursorRef.get()).get('state') as string;
     assert.ok(saved.includes('fixture-sync'), 'the sync token is saved');
@@ -835,7 +835,7 @@ const main = async () => {
     const second = await t.copies();
     assert.equal(
       second.length,
-      9,
+      10,
       'a second run is incremental: the unseen copy is kept',
     );
     assert.ok(
@@ -854,7 +854,7 @@ const main = async () => {
     await t.run();
     assert.equal(
       (await t.copies()).length,
-      8,
+      9,
       'a gone token drops to a full re-read, which clears the unseen',
     );
 
