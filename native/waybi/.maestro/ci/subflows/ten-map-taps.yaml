@@ -17,7 +17,7 @@ appId: dev.moondreams.waybi
       # What the probe says, in the log, so a probe that read nothing names itself.
       - copyTextFrom:
           id: map-place-points
-      - evalScript: ${console.log('probe: ' + maestro.copiedText)}
+      - evalScript: ${console.log('probe ' + maestro.copiedText)}
       - evalScript: ${output.at = maestro.copiedText.split(' ').find((s) => s.startsWith(NAME + '@')).split('@')[1]; output.tries += 1}
       - tapOn:
           point: ${output.at}
