@@ -79,10 +79,23 @@ def reached(start_texts, scripts, script_files):
     return seen_scripts, seen_files
 
 
+def code_only(text):
+    """A text without its comments and a workflow's path filters, so a flow only named there doesn't count as run
+    (Dec 28: visits-offline.yaml was named in mobile-qa.yml's paths, a ciFlows.sh comment and another flow's comment,
+    and still passed once its real call was taken out)."""
+    kept = []
+    for line in text.splitlines():
+        bare = line.strip()
+        if bare.startswith(('#', '//')) or re.fullmatch(r"-\s*['\"]?[\w./*!-]+['\"]?", bare):
+            continue
+        kept.append(re.sub(r'\s(?:#|//).*$', '', line))
+    return '\n'.join(kept)
+
+
 def flows_run(start_texts, flows):
     """Flows that CI runs: named by a reached text, run by folder, or pointed at by a flow that runs."""
     run = {f for f in flows if re.match(re.escape(MAESTRO) + r'/screens/[^/]+\.yaml$', f)}
-    texts = list(start_texts)
+    texts = [code_only(t) for t in start_texts]
     pending = list(run)
     while texts or pending:
         if pending:
@@ -154,7 +167,14 @@ def self_test():
                ('.', 'check:never'): 'tsx n.ts', ('.', 'check:x-more'): 'tsx z.ts'}
     seen, _ = reached(['run: npm run check:x && npm run check:all'], scripts, [])
     assert seen == {('.', 'check:x'), ('.', 'check:all'), ('.', 'check:y')}, seen
-    print('run in CI: 3 cases pass.')
+    read = lambda p: fake.get(p, '')
+    try:
+        named_only = ["paths:\n  - 'native/waybi/.maestro/ci/lone.yaml'\n# lone.yaml waits", 'echo hi  # lone.yaml', '// lone.yaml']
+        assert flows[3] not in flows_run(named_only, flows)
+        assert flows[3] in flows_run(['mtest "Lone" lone.yaml --x'], flows)
+    finally:
+        read = real
+    print('run in CI: 5 cases pass.')
 
 
 if __name__ == '__main__':
