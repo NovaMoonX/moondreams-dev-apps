@@ -10,6 +10,7 @@ import android.os.SystemClock
 import android.util.Log
 import com.google.android.gms.location.Geofence
 import com.google.android.gms.location.GeofencingEvent
+import com.google.android.gms.location.GeofenceStatusCodes
 import com.google.android.gms.location.GeofencingRequest
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
@@ -85,6 +86,16 @@ internal object GeofenceController {
             thread.execute { sendWaiting() }
         }
         if (state.places.isEmpty()) return
+        // Android dropped every geofence ("not available", after network location was off): put them back now that
+        // location works again, rather than wait for tracking to restart.
+        if (fencesLost) {
+            fencesLost = false
+            TrackingController.counters.add("geofence.restored")
+            thread.execute {
+                val r = PlaceWatch.restore(state, now())
+                commit(r.state, r.commands)
+            }
+        }
         send(PlaceEvent.Fix(nowMs, point))
     }
 
@@ -160,6 +171,9 @@ internal object GeofenceController {
         val event = GeofencingEvent.fromIntent(intent)
         if (event == null || event.hasError()) {
             if (event != null) TrackingController.counters.add("errors.geofence")
+            // Android removes all of an app's geofences when it sends this (its geofencing guide): they go back up
+            // with the next fix (see fix).
+            if (event?.errorCode == GeofenceStatusCodes.GEOFENCE_NOT_AVAILABLE) fencesLost = true
             done()
             return
         }
@@ -293,6 +307,7 @@ internal object GeofenceController {
     private val sending = mutableMapOf<String, Task<Boolean>>()
 
     @Volatile private var lastSendTry = 0L
+    @Volatile private var fencesLost = false
 
     /**
      * Sends each visit kept for the signed-in account that hasn't gone yet, one write each. The rules take a visit

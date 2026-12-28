@@ -79,6 +79,12 @@ jobs:
               - 'native/waybi/src/tracking/**'
               - 'native/waybi/scripts/ciPowerSave.sh'
               - 'native/waybi/.maestro/ci/power-save.yaml'
+              # Arriving at places (scripts/ciPlaceArrival.sh, visits-offline.yaml): the places the phone watches.
+              - 'native/waybi/src/places/**'
+              - 'native/waybi/src/app/dev/visits.tsx'
+              - 'native/waybi/scripts/ciPlaceArrival.sh'
+              - 'native/waybi/.maestro/ci/visits-offline.yaml'
+              - 'native/waybi/.maestro/ci/visits-on-server.js'
             # Tracking and Live code also runs the Live-with-Waybi-closed check (scripts/ciLiveClosed.sh, #1805).
             live:
               - 'native/waybi/modules/waybi-tracking/**'
@@ -153,14 +159,14 @@ jobs:
     # A part with nothing to run says so in its check's name, so a skip never reads as a pass.
     name: waybi-android-flows (${{ matrix.part }})${{ needs.changes.outputs[format('run-{0}', matrix.part)] == 'build' && ', build only, no flows' || (needs.changes.outputs[format('run-{0}', matrix.part)] != 'true' && ', skipped, not run' || '') }}
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ (startsWith(matrix.part, 'screens') && (needs.changes.outputs.all-screens == 'true' || needs.changes.outputs.screens != '') && 70) || (matrix.part == 'live' && needs.changes.outputs.tracking == 'true' && 60) || (matrix.part == 'live' && 50) || 40 }}
+    timeout-minutes: ${{ (startsWith(matrix.part, 'screens') && (needs.changes.outputs.all-screens == 'true' || needs.changes.outputs.screens != '') && 70) || (matrix.part == 'live' && needs.changes.outputs.tracking == 'true' && 72) || (matrix.part == 'live' && 50) || 40 }}
     env:
       PART: ${{ matrix.part }}
       # The limit each part stays under: 40 minutes, 70 for the screens part with all-screens or a changed screens flow (Nova, Dec 23; since #1780
       # each changed screen runs four times), 50 for
       # Live with Waybi closed, which has 13 real minutes with Waybi closed in it; 60 when tracking changes, since
       # tracking after power saving (scripts/ciPowerSave.sh, Dec 24) runs in this part too and adds about 10 minutes.
-      LIMIT_MINUTES: ${{ (startsWith(matrix.part, 'screens') && (needs.changes.outputs.all-screens == 'true' || needs.changes.outputs.screens != '') && 70) || (matrix.part == 'live' && needs.changes.outputs.tracking == 'true' && 60) || (matrix.part == 'live' && 50) || 40 }}
+      LIMIT_MINUTES: ${{ (startsWith(matrix.part, 'screens') && (needs.changes.outputs.all-screens == 'true' || needs.changes.outputs.screens != '') && 70) || (matrix.part == 'live' && needs.changes.outputs.tracking == 'true' && 72) || (matrix.part == 'live' && 50) || 40 }}
       # Whether this part has anything to run: true (build and flows), build (pushes to main build the app in the core
       # part, for the Gradle cache, and run no flows) or false (.github/scripts/mobileQaParts.sh).
       RUN_PART: ${{ needs.changes.outputs[format('run-{0}', matrix.part)] }}

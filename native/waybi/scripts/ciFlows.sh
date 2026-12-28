@@ -452,6 +452,34 @@ if runs live && [ "${POWER_SAVE:-false}" = true ]; then
     status=1
   fi
 fi
+# Arriving at places (#1605, the switch-on PR on #1707), about 18 minutes, for PRs that change tracking or places
+# (mobile-qa.yml sets POWER_SAVE for both), in the live part: a real arrival at a watched place is saved, nothing is
+# saved while no circle hears or without location all the time (scripts/ciPlaceArrival.sh), and an arrival kept
+# offline goes once the phone is back, but never once nobody hears (.maestro/ci/visits-offline.yaml).
+if runs live && [ "${POWER_SAVE:-false}" = true ]; then
+  mkdir -p "$OUT/place-arrival"
+  echo "::group::Arriving at places: signing in and starting tracking"
+  (cd .maestro/ci && mtest "Arriving at places" power-save.yaml --test-output-dir "../../$OUT/place-arrival" > "../../$OUT/place-arrival/maestro.log" 2>&1)
+  rc=$?
+  cat "$OUT/place-arrival/maestro.log"
+  echo "::endgroup::"
+  if [ "$rc" -ne 0 ]; then
+    status=1
+    echo "::error::Arriving at places: signing in and starting tracking failed (place-arrival/maestro.log)."
+    adb exec-out screencap -p > "$OUT/place-arrival/stopped-open.png"
+    crash_log "Arriving at places"
+  else
+    bash scripts/ciPlaceArrival.sh || status=1
+    mkdir -p "$OUT/visits-offline"
+    if ! (cd .maestro/ci && mtest "Visits sent once back online" visits-offline.yaml --test-output-dir "../../$OUT/visits-offline" > "../../$OUT/visits-offline/maestro.log" 2>&1); then
+      status=1
+      echo "::error::Visits sent once back online failed (visits-offline/maestro.log)."
+      cat "$OUT/visits-offline/maestro.log"
+      adb exec-out screencap -p > "$OUT/visits-offline/stopped.png"
+      crash_log "Visits sent once back online"
+    fi
+  fi
+fi
 # Live with Waybi closed (#1805), about 20 minutes, so only for releases (a version change in app.config.js), the live-closed label
 # and PRs that change tracking or Live (mobile-qa.yml sets LIVE_CLOSED). It runs last.
 if runs live && [ "${LIVE_CLOSED:-false}" = true ]; then
