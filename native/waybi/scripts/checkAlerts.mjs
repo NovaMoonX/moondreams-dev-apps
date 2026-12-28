@@ -13,6 +13,7 @@ import {
   ownerLine,
   placesHeading,
   quietLine,
+  quietSaidAtTop,
   readAlertChoices,
   toggled,
 } from '../src/data/alertsModel.ts';
@@ -222,6 +223,28 @@ check('a place sends nothing until the break ends only when every circle that wo
   assert.deepEqual(reason([onBreak(family, 'live'), atLevel(friends, 'nothing')]).Home, 'break');
   assert.equal(quietLine('Kai', 'break'), "Nothing reaches you until Kai's break ends");
   assert.equal(quietLine('Kai', 'nothing'), 'Nothing reaches you until Kai shares again');
+});
+
+check('why nothing reaches you is said once: at the top, or under the places it is true for', () => {
+  const kaiIn = (circle, level, breakUntil = null) => ({
+    ...circle,
+    members: circle.members.map((m) => (m.uid === 'kai' ? member('kai', 'Kai', level, breakUntil) : m)),
+  });
+  const saidAtTop = (...circles) => quietSaidAtTop(alertsFor('kai', circles, {}, NOW));
+  // The same everywhere, so the top line has said it: Hidden (and so a block, which reads the same) or a break.
+  assert.equal(saidAtTop(kaiIn(family, 'nothing'), kaiIn(friends, 'nothing')), true);
+  assert.equal(saidAtTop(kaiIn(family, 'live', NOW + HOUR), kaiIn(friends, 'live', NOW + HOUR)), true);
+  // Friends still hears, or is quiet for another reason: the top line can't say which places, so they do.
+  assert.equal(saidAtTop(kaiIn(family, 'nothing'), friends), false);
+  assert.equal(saidAtTop(kaiIn(family, 'live', NOW + HOUR), friends), false);
+  assert.equal(saidAtTop(kaiIn(family, 'live', NOW + HOUR), kaiIn(friends, 'nothing')), false);
+  assert.equal(saidAtTop(family, friends), false);
+  // On a break from a circle that hears nothing anyway: its end wouldn't bring alerts back, so the places say so.
+  assert.equal(saidAtTop(kaiIn(family, 'nothing', NOW + HOUR)), false);
+  const screen = readFileSync(new URL('../src/app/alerts/[uid].tsx', import.meta.url), 'utf8');
+  assert.match(screen, /saysWhy=\{!saidAtTop\}/);
+  assert.match(screen, /place\.quietBecause && saysWhy \?/);
+  assert.equal(screen.match(/isQuiet=\{isQuiet\}/g)?.length, 2, 'both bells go lighter where nothing can reach you');
 });
 
 check("the places heading names the shared circles, since others' places are listed too", () => {
