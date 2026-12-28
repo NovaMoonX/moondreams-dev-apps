@@ -46,7 +46,7 @@ This is also why the question isn't a notice. Closing a message isn't agreeing: 
 
 - **Say what they can do now, not what we built.** "Share with one person", not "Introducing one-to-one sharing". No "exciting", no version number on the card.
 - **An entry with a place to go has a button that goes there** ("Try it", "Show me"). A card or tip always has a button that does what it says.
-- **The card is two lines at most, with its button and a 44pt ×.** It takes the home screen's one spot for cards, and home makes room for it: on a map, people are framed clear of it, and it never covers a person, a control or the system's bars. On a screen too short for it, the card goes at the top of the home screen's list instead. A permission banner in the same spot wins.
+- **The card is two lines at most, with its button and a 48pt ×.** It takes the home screen's one spot for cards, and home makes room for it: on a map, the list under it gives up the room, so the people on the map stay as far apart as without it, and it never covers a person, a control or the system's bars. A permission banner in the same spot wins.
 - **The tag is the word New, never color alone.** A tab's dot says "new" to a screen reader in the tab's label.
 - **A tip sits in the page, above the thing it's about**, so it covers nothing.
 - **Checked like any screen** (`mobile-design.md`): larger text, foldables folded and unfolded, light and dark.
@@ -63,7 +63,7 @@ This is also why the question isn't a notice. Closing a message isn't agreeing: 
 
 | App | Card spot | What's new page | Quiet row for a "Not now" | Built? |
 |---|---|---|---|---|
-| **Waybi** | On the map, just above the people list | **Your account**, **What's new** | **Sharing** | The card and the page are being built ([#1918](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1918)). The tag, the tip and the question card aren't yet |
+| **Waybi** | On the map, just above the people list | **Your account**, **What's new** | **Sharing** | The card and the page ([#1918](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1918)). The tag, the tip and the question card aren't yet |
 | **Angelia** (its own repo) | Uses a What's new pop-up on the feed | **Account**, **What's new** | None | Mostly: once per version per account, unseen versions combined, new accounts skipped. Its tips stay gone once closed but have no end date, and it has no **New** tag or question card |
 
 The parts are built once and shared: the choosing logic in `packages/shared`, the card, tag and tip in `packages/native-ui`, and each app's words in its own `src/constants/`.

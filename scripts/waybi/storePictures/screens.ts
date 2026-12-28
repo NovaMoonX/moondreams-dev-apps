@@ -37,6 +37,8 @@ export const ANDROID: Phone = { width: 390, height: 844, top: 50, bottom: 24, ki
 export const IPHONE: Phone = { width: 390, height: 844, top: 50, bottom: 34, kind: 'iphone' };
 
 const TITLE: Type = { face: 'title', size: 30, line: 35 };
+// A page's title beside Back, as PageHeader draws it (src/circles/parts.tsx).
+const PAGE_TITLE: Type = { face: 'title', size: 26, line: 31 };
 const BODY: Type = { face: 'regular', size: 16, line: 24 };
 const SMALL: Type = { face: 'regular', size: 14, line: 20 };
 const NAME: Type = { face: 'extrabold', size: 16, line: 24 };
@@ -108,6 +110,18 @@ const backButton = (colours: Colours): Piece => ({
   svg: circle(22, 22, 22, colours('muted')) + icon('back', 22, 22, 22, colours('foreground'), 2.5),
   height: 44,
 });
+
+/** A page title the app sets through PageHeader, looked up so a changed title stops the picture being built. */
+const titleFrom = (file: string, title: string): string => {
+  fromApp(file, `<PageHeader title='${title}' />`);
+  return title;
+};
+
+/** Back and the page's title on one row, as PageHeader draws it (src/circles/parts.tsx). */
+const pageHeader = (title: string, colours: Colours): Piece => {
+  const words = line(title, PAGE_TITLE, colours('foreground'));
+  return { svg: backButton(colours).svg + at(56, (44 - words.height) / 2, words.svg), height: 44 };
+};
 
 /** A tappable row on the soft ground: a bold line, a quieter one under it, and what sits at its end. */
 function summaryRow({
@@ -392,10 +406,9 @@ export function mapScreen(phone: Phone, mode: Mode, people: Person[] = PEOPLE): 
 // ---- A circle -----------------------------------------------------------------------------------------------------
 
 const circleTop = (name: string, count: number, width: number, colours: Colours, under: Type): Piece[] => [
-  backButton(colours),
   stack(
     [
-      line(name, TITLE, colours('foreground')),
+      pageHeader(name, colours),
       paragraph(
         `${count} people${fromApp('app/circles/[cid].tsx', ' · each person chooses what this circle sees of them')}`,
         under,
@@ -504,7 +517,7 @@ export function levelsScreen(phone: Phone, mode: Mode): Screen {
   );
   fromApp('app/circles/[cid].tsx', '`What ${name} can see`');
   // Scrolled until all four show above the footer, as someone choosing would have it.
-  const scrolled = 56 - 112;
+  const scrolled = 12 - 112;
   const choicesY = phone.top + scrolled + top.height + 16;
   return page({
     phone,
@@ -566,11 +579,11 @@ export function breakScreen(phone: Phone, mode: Mode): Screen {
     14,
   );
   const pause = stack([heading('On a break from Family', colours), card, info], 14);
-  const breakY = phone.top + 56 + above.height + 14;
+  const breakY = phone.top + 12 + above.height + 14;
   return page({
     phone,
     mode,
-    padTop: 56,
+    padTop: 12,
     content: stack(
       [
         above,
@@ -608,7 +621,6 @@ export function circlesScreen(phone: Phone, mode: Mode): Screen {
       0,
       index * 69,
       [
-        index > 0 ? box({ x: 16, y: -1, width: width - 32, height: 1, fill: colours('border') }) : '',
         at(16, 12, line(name, NAME, colours('foreground')).svg),
         at(16, 36, line(who, SMALL, colours('muted-foreground')).svg),
         box({
@@ -641,11 +653,10 @@ export function circlesScreen(phone: Phone, mode: Mode): Screen {
   return page({
     phone,
     mode,
-    padTop: 56,
+    padTop: 12,
     content: stack(
       [
-        backButton(colours),
-        line(labelFrom(file, 'Your circles'), TITLE, colours('foreground')),
+        pageHeader(titleFrom(file, 'Your circles'), colours),
         list,
         stack(
           [

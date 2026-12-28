@@ -114,7 +114,7 @@ export default function PlaceCircles() {
 
   return (
     <Screen
-      className='gap-4 pt-14'
+      className='gap-4 pt-3'
       footer={
         <View className='gap-2'>
           <Button
