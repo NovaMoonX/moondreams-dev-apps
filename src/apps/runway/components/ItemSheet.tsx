@@ -232,7 +232,6 @@ import {
   selectMainAccountId,
   selectAccounts,
   selectAllHorizonItems,
-  selectEnvelopes,
   selectAllCards,
   selectGroups,
   selectItemNames,
@@ -292,6 +291,7 @@ import { getEachTimeCents } from '@apps/runway/engine/alerts';
 import { useAlerts } from '@apps/runway/hooks/useAlerts';
 import { getAlertsSummary } from '@apps/runway/utils/alertText';
 import { getCardNamer } from '@apps/runway/engine/pairing';
+import { useEnvelopesByUse } from '@apps/runway/hooks/useEnvelopesByUse';
 
 type View =
   | 'menu'
@@ -563,7 +563,7 @@ function ItemSheet({
   const assignedByItem = useAppSelector(
     (state) => selectBalances(state).assignedByItem,
   );
-  const allEnvelopes = useAppSelector((state) => selectEnvelopes(state, today));
+  const { envelopes: allEnvelopes } = useEnvelopesByUse(today);
   const version = useAppSelector(
     (state): OpenVersion | null =>
       resolveCurrentOrNext(state.runway.versions, itemId, today) ?? null,

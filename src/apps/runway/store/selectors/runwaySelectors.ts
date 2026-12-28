@@ -20,6 +20,7 @@ import { toItemLooks } from '@apps/runway/engine/itemLooks';
 import { getItemLogos, getPurchaseBrands } from '@apps/runway/engine/itemLogos';
 import { brandLogoUrl } from '@/utils/brandLogoUtils';
 import { getSyncedBrandsByKey } from '@apps/runway/engine/purchaseBrands';
+import { getEnvelopeUse } from '@apps/runway/utils/envelopeUse';
 import { getBankLogoSrc } from '@apps/runway/utils/bankLogo';
 import { getTwinMergingIds } from '@apps/runway/engine/emailTwins';
 import {
@@ -523,6 +524,12 @@ const isEnvelope = (version: OpenVersion): version is EnvelopeVersion =>
 export const selectEnvelopes = createSelector(
   [selectItems, selectVersions, selectOn],
   resolveEnvelopes,
+);
+
+/** How much the person has been picking each envelope lately, which orders the lists they pick from. */
+export const selectEnvelopeUse = createSelector(
+  [(state: RootState) => state.runway.purchases, selectOn],
+  getEnvelopeUse,
 );
 
 const selectSavedHomePins = (state: RootState) =>

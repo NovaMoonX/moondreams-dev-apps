@@ -20,6 +20,8 @@ import {
 } from '@apps/runway/constants';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import { checkAmount } from '@apps/runway/engine/checkAmount';
+import { useEnvelopesByUse } from '@apps/runway/hooks/useEnvelopesByUse';
+import { sortByUse } from '@apps/runway/utils/envelopeUse';
 import { selectBalances } from '@apps/runway/store/selectors/billCoverSelectors';
 import {
   selectEnvelopes,
@@ -40,6 +42,7 @@ interface CheckAmountScreenProps extends CheckAmountBodyProps {
 export function CheckAmountBody({ presetEnvelopeId }: CheckAmountBodyProps) {
   const today = todayAsUtcDate(useNow(60_000));
   const envelopes = useAppSelector((state) => selectEnvelopes(state, today));
+  const { use } = useEnvelopesByUse(today);
   const balances = useAppSelector(selectBalances);
   const emojiOf = useLiveEmojiResolver();
   const isLedgerReady = useAppSelector(
@@ -95,7 +98,7 @@ export function CheckAmountBody({ presetEnvelopeId }: CheckAmountBodyProps) {
   const pills = (
     <PillGroup
       label={CHECK_WORDS.envelope}
-      options={entries.map((entry) => ({
+      options={sortByUse(entries, ({ id }) => id, use).map((entry) => ({
         value: entry.id,
         label: entry.name,
         emoji: entry.emoji ?? undefined,

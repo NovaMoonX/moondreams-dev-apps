@@ -44,6 +44,7 @@ import {
   getAccountMoveRoute,
   getHolderMoveCode,
 } from '@apps/runway/engine/holderMoves';
+import { useEnvelopesByUse } from '@apps/runway/hooks/useEnvelopesByUse';
 import { useLiveEmojiResolver } from '@apps/runway/hooks/useItemEmoji';
 import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
 import { useUndoTransfer } from '@apps/runway/hooks/useUndoTransfer';
@@ -59,7 +60,6 @@ import { selectBalances } from '@apps/runway/store/selectors/billCoverSelectors'
 import {
   selectAccounts,
   selectBills,
-  selectEnvelopes,
   selectGoals,
   selectMainAccountId,
 } from '@apps/runway/store/selectors/runwaySelectors';
@@ -338,7 +338,7 @@ function MoveMoneySheet({
   );
   const balances = useAppSelector(selectBalances);
   const inputs = useAppSelector(selectBalanceInputs);
-  const envelopes = useAppSelector((state) => selectEnvelopes(state, today));
+  const { envelopes } = useEnvelopesByUse(today);
   const goals = useAppSelector((state) => selectGoals(state, today));
   const bills = useAppSelector((state) => selectBills(state, today));
   const [moveId] = useState(newTransferMoveId);

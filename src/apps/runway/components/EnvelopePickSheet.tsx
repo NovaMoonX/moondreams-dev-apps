@@ -12,8 +12,8 @@ import {
   RUNWAY_SEARCH_THRESHOLD,
 } from '@apps/runway/constants';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
+import { useEnvelopesByUse } from '@apps/runway/hooks/useEnvelopesByUse';
 import {
-  selectEnvelopes,
   selectHorizonItems,
   selectItemLooks,
 } from '@apps/runway/store/selectors/runwaySelectors';
@@ -48,7 +48,7 @@ function EnvelopePickSheet({
   onClose,
 }: EnvelopePickSheetProps) {
   const today = todayAsUtcDate();
-  const envelopes = useAppSelector((state) => selectEnvelopes(state, today));
+  const { envelopes, isByUse } = useEnvelopesByUse(today);
   const horizons = useAppSelector((state) => selectHorizonItems(state, today));
   const looks = useAppSelector(selectItemLooks);
   const { isHidden } = useValuesHidden();
@@ -97,6 +97,11 @@ function EnvelopePickSheet({
               <>
                 {shownHorizons.length > 0 && (
                   <SectionDivider label={NEEDS_HOME_WORDS.bulkEnvelopes} />
+                )}
+                {isByUse && query.trim() === '' && (
+                  <p className='text-muted-foreground text-xs'>
+                    {NEEDS_HOME_WORDS.mostPickedFirst}
+                  </p>
                 )}
                 <ul className='border-border divide-border bg-card divide-y rounded-2xl border'>
                   {shown.map(({ item }) => {

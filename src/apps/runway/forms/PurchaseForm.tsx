@@ -75,6 +75,7 @@ import {
   MAX_RECEIPT_TEXT_LENGTH,
   MAX_NOTE_LENGTH,
   HORIZON_WORDS,
+  NEEDS_HOME_WORDS,
   MAX_PURCHASE_CENTS,
   PURCHASE_COST_WORDS,
   RUNWAY_SEARCH_THRESHOLD,
@@ -132,7 +133,6 @@ import {
   selectAllCards,
   selectCards,
   selectCostPayments,
-  selectEnvelopes,
   selectExpenses,
   selectHorizonItems,
   selectItemLooks,
@@ -163,13 +163,14 @@ import PurchaseEffectNotice, {
   CardChargeNotice,
   SpillNotice,
 } from '@apps/runway/components/PurchaseEffectNotice';
+import { useEnvelopesByUse } from '@apps/runway/hooks/useEnvelopesByUse';
+import { sortByUse } from '@apps/runway/utils/envelopeUse';
 import ValuesEyeButton from '@/components/ValuesEyeButton';
 import DateInput from '@/components/DateInput';
 import { UNDO_WINDOW_MS } from '@/lib/undo';
 
 const ORIGIN_PAGE = 20;
 const MOST_USED_SHOWN = 5;
-const RECENT_PURCHASES = 60;
 const FREE_VALUE = 'free';
 const CASH_VALUE = 'cash';
 const NO_COST_VALUE = 'none';
@@ -381,7 +382,7 @@ function PurchaseFormBody({
   const { addToast } = useToast();
   const isMounted = useRef(true);
   const today = todayAsUtcDate();
-  const envelopes = useAppSelector((state) => selectEnvelopes(state, today));
+  const { envelopes, use, isByUse } = useEnvelopesByUse(today);
   const horizons = useAppSelector((state) => selectHorizonItems(state, today));
   const level = useAppSelector(selectLevel);
   const costPayments = useAppSelector((state) =>
@@ -772,7 +773,10 @@ function PurchaseFormBody({
       emoji: looks.get(id)?.emoji ?? null,
       leftCents: ownCents(id),
     }));
-  const options = [...liveOptions, ...keptOptions];
+  const options = [
+    ...sortByUse(liveOptions, (option) => option.id, use),
+    ...keptOptions,
+  ];
   const others = purchases.filter((purchase) => purchase.id !== editing?.id);
   const refundedCents = editing
     ? others
@@ -1444,33 +1448,13 @@ function PurchaseFormBody({
     ),
   ];
 
-  const usage = purchases
-    .slice(0, RECENT_PURCHASES)
-    .flatMap((purchase) => purchase.lines)
-    .reduce<Record<string, number>>(
-      (acc, line) =>
-        line.envelopeId === null
-          ? acc
-          : { ...acc, [line.envelopeId]: (acc[line.envelopeId] ?? 0) + 1 },
-      {},
-    );
-  const ranked = liveOptions
-    .map((option, index) => ({ option, index }))
-    .sort(
-      (a, b) =>
-        (usage[b.option.id] ?? 0) - (usage[a.option.id] ?? 0) ||
-        a.index - b.index,
-    )
-    .map(({ option }) => option);
   const hasMore = options.length > MOST_USED_SHOWN + 1;
   const shownOptions = hasMore
     ? [
-        ...ranked.slice(0, MOST_USED_SHOWN),
-        ...options.filter(
-          (option) =>
-            option.id === envelopeId &&
-            !ranked.slice(0, MOST_USED_SHOWN).includes(option),
-        ),
+        ...options.slice(0, MOST_USED_SHOWN),
+        ...options
+          .slice(MOST_USED_SHOWN)
+          .filter((option) => option.id === envelopeId),
       ]
     : options;
   const envelopePills = shownOptions.map((option) => ({
@@ -2697,6 +2681,11 @@ function PurchaseFormBody({
           {foundOptions.length === 0 && (
             <p className='text-muted-foreground text-sm'>
               {FORM_FLOW_WORDS.noEnvelopeMatch}
+            </p>
+          )}
+          {isByUse && envelopeSearch.trim() === '' && (
+            <p className='text-muted-foreground text-xs'>
+              {NEEDS_HOME_WORDS.mostPickedFirst}
             </p>
           )}
           <ul className='border-border divide-border max-h-[max(14rem,calc(92dvh-19rem))] divide-y overflow-y-auto rounded-2xl border [@media(max-height:499px)]:max-h-none'>
