@@ -94,8 +94,9 @@ function WaitingCard({ uid, waiting, nowMs }: { uid: string; waiting: Waiting; n
 function SentBanner({ waiting, name }: { waiting: Waiting[]; name: string | null }) {
   const lastSent = useLastSent();
   const isOnline = useIsOnline();
+  const goingOut = waiting.filter((each) => !isStuck(each));
   const isHere = waiting.some(({ key }) => key === lastSent);
-  if (isHere || (lastSent === null && waiting.length > 0))
+  if (goingOut.some(({ key }) => lastSent === null || key === lastSent))
     return isOnline ? (
       <Banner icon={CloudUpload} tone='plain'>
         Saved on your phone. It’s on its way.
@@ -105,7 +106,7 @@ function SentBanner({ waiting, name }: { waiting: Waiting[]; name: string | null
         Saved on your phone. It goes out when you’re back online.
       </Banner>
     );
-  if (lastSent === null) return null;
+  if (lastSent === null || isHere) return null;
   return (
     <Banner icon={Check} tone='done'>
       {thanksLine(name)}
@@ -137,7 +138,7 @@ export default function YourReports() {
         </Button>
       }
     >
-      <SentBanner waiting={waiting.filter((each) => !isStuck(each))} name={user?.displayName ?? null} />
+      <SentBanner waiting={waiting} name={user?.displayName ?? null} />
       {isEmpty ? (
         <Text className='text-muted-foreground font-sans text-base'>
           {loaded

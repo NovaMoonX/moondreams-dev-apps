@@ -31,6 +31,7 @@ import { useKeepPhotoInCircles } from '@/data/photos';
 import { useWaitingChoices } from '@/data/useWaitingChoices';
 import { useReportOutbox } from '@/reports/outbox';
 import { ShakeToReport } from '@/reports/ShakeToReport';
+import { reportsAreClosed } from '@/reports/useOpenReport';
 import { useReportNews } from '@/reports/useReportNews';
 import { useResumeOnOpen } from '@/tracking/useResumeOnOpen';
 
@@ -91,6 +92,7 @@ function Routes() {
   // Problem reports waiting on the phone go out once there's a signal, and a tap on their news opens the report.
   useReportOutbox(user?.uid ?? null);
   useReportNews(ready && user !== null && !gate.updateRequired);
+  useEffect(() => reportsAreClosed.set(gate.updateRequired), [gate.updateRequired]);
 
   useEffect(() => {
     if (ready) SplashScreen.hideAsync();

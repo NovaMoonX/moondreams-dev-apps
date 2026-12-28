@@ -1,18 +1,16 @@
 import { Button, Sheet } from '@moondreams/native-ui';
 import { createShakeDetector, SHAKE_READ_MS } from '@shared/reports/shake';
-import { useSegments } from 'expo-router';
 import { Accelerometer } from 'expo-sensors';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Pressable, Text, View } from 'react-native';
 
-import { useAuth } from '@/auth/AuthProvider';
 import { Copy } from '@/circles/parts';
 
 import type { ScreenPicture } from '../../modules/waybi-picture';
 
 import { throwAwayPicture } from './draft';
 import { useShakeSetting } from './shakeSetting';
-import { isInReports, pictureNow, useOpenReport } from './useOpenReport';
+import { isReporting, pictureNow, useCanReport, useOpenReport } from './useOpenReport';
 
 /** Calls `onShake` when the phone is shaken. The sensor is read only while `isOn` and Waybi is in front. */
 function useShake(isOn: boolean, onShake: () => void) {
@@ -37,20 +35,26 @@ function useShake(isOn: boolean, onShake: () => void) {
  * picture is deleted unless the person goes on to a report. Off while a report is being written or read.
  */
 export function ShakeToReport() {
-  const { user } = useAuth();
   const isWanted = useShakeSetting();
-  const segments = useSegments() as readonly string[];
+  const canReport = useCanReport();
+  const canReportNow = useRef(canReport);
+  useEffect(() => {
+    canReportNow.current = canReport;
+  }, [canReport]);
   const openReport = useOpenReport();
   const [isOpen, setIsOpen] = useState(false);
   const picture = useRef<ScreenPicture | null>(null);
 
   const ask = useCallback(() => {
     void pictureNow().then((taken) => {
+      // The form opened meanwhile and has this same picture.
+      if (isReporting()) return;
+      if (!canReportNow.current) return throwAwayPicture(taken);
       picture.current = taken;
       setIsOpen(true);
     });
   }, []);
-  useShake(user !== null && isWanted && !isOpen && !isInReports(segments), ask);
+  useShake(isWanted && canReport && !isOpen, ask);
 
   const report = () => {
     const taken = picture.current;
@@ -80,7 +84,7 @@ export function ShakeToReport() {
         </View>
       </Sheet>
       {/* The phone checks can't shake an emulator, so a development build has a spot at the left edge that does it. */}
-      {__DEV__ && user !== null ? <Pressable testID='dev-shake' accessibilityLabel='Pretend to shake' onPress={ask} style={DEV_SPOT} /> : null}
+      {__DEV__ && canReport ? <Pressable testID='dev-shake' accessibilityLabel='Pretend to shake' onPress={ask} style={DEV_SPOT} /> : null}
     </>
   );
 }

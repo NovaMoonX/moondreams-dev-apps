@@ -37,12 +37,12 @@ const toCode = (status: unknown) =>
   `functions/${typeof status === 'string' ? status.toLowerCase().replace(/_/g, '-') : 'internal'}`;
 
 /** Calls a signed-in callable with App Check and returns its result, or throws a `CallableError`. */
-export async function callFunction<T>(name: string, data: unknown): Promise<T> {
+export async function callFunction<T>(name: string, data: unknown, timeoutMs = TIMEOUT_MS): Promise<T> {
   const user = getAuth().currentUser;
   if (!user)
     throw new CallableError('functions/unauthenticated', 'Not signed in', null);
   const abort = new AbortController();
-  const timer = setTimeout(() => abort.abort(), TIMEOUT_MS);
+  const timer = setTimeout(() => abort.abort(), timeoutMs);
   try {
     // Inside the try: offline, a token that needs refreshing fails here, and that is the same "couldn't reach".
     const [idToken, appCheck] = await Promise.all([
@@ -86,7 +86,7 @@ export async function callFunction<T>(name: string, data: unknown): Promise<T> {
     throw new CallableError(
       timedOut ? 'functions/deadline-exceeded' : 'functions/unavailable',
       timedOut
-        ? `${name} took longer than ${TIMEOUT_MS / 1000} s`
+        ? `${name} took longer than ${timeoutMs / 1000} s`
         : `${name} could not be reached: ${String(error)}`,
       null,
     );

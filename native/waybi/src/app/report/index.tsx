@@ -7,7 +7,7 @@ import { Text, View } from 'react-native';
 import { useAuth } from '@/auth/AuthProvider';
 import { useShowError } from '@/debug/DebugDetails';
 import { useLeaveGuard } from '@/lib/useLeaveGuard';
-import { dropDraft, useDraft } from '@/reports/draft';
+import { dropDraft, losePicture, useDraft } from '@/reports/draft';
 import { isOnlineNow, sendReport } from '@/reports/outbox';
 import { Chip, LinkRow, ReportPage } from '@/reports/parts';
 import { PictureCard } from '@/reports/PictureCard';
@@ -44,8 +44,11 @@ export default function ReportAProblem() {
       });
       const report = { words: words.trim(), details, log: readLog() };
       const outcome = await sendReport(uid, report, draft.isPictureIn ? draft.picture : null);
-      if (outcome === 'kept') return leave(() => router.replace('/reports'));
-      showError('Too many reports are waiting on your phone. Get online to send them first.', new Error('The outbox is full'));
+      if (outcome === 'kept') return leave(() => router.dismissTo('/reports'));
+      if (outcome === 'picture-gone') {
+        losePicture();
+        showError('The picture is gone from your phone. Send again to go without it.', new Error('No picture file'));
+      } else showError('Too many reports are waiting on your phone. Get online to send them first.', new Error('The outbox is full'));
     } catch (error) {
       showError('Waybi couldn’t save your report. Try again.', error);
     }

@@ -50,6 +50,12 @@ export function setPictureIn(isPictureIn: boolean) {
   if (now?.picture) draft.set({ ...now, isPictureIn });
 }
 
+/** The picture's file has gone, so the form stops offering it. */
+export function losePicture() {
+  const now = draft.get();
+  if (now) draft.set({ ...now, picture: null, isPictureIn: false });
+}
+
 export function dropDraft() {
   throwAwayPicture(draft.get()?.picture ?? null);
   draft.set(null);

@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getDatabase, onValue, ref } from '@react-native-firebase/database';
-import { addWaiting, afterTry, nextToSend, tryAgain, type WaitingReport } from '@shared/reports/outbox';
+import { addWaiting, afterTry, MAX_TRIES, nextToSend, tryAgain, type WaitingReport } from '@shared/reports/outbox';
 import type { HealthLog, ReportDetails } from '@shared/reports/details';
 import { randomUUID } from 'expo-crypto';
 import { Directory, File, Paths } from 'expo-file-system';
@@ -21,8 +21,10 @@ export type Report = { words: string; details: ReportDetails; log: HealthLog; ha
 export type Waiting = WaitingReport<Report>;
 type Outbox = { uid: string | null; waiting: Waiting[] };
 
-/** Why a report the server turned away won't be tried again; everything else is tried later. */
-const NEVER_TAKEN = ['bad-report', 'too-long', 'deleting'];
+/** Turned away for what is in it: trying again by itself won't help, so it stays for the person to decide. */
+const NOT_TAKEN = ['bad-report', 'too-long'];
+/** As long as the server itself works on one, for a picture on a weak signal. */
+const SEND_TIMEOUT_MS = 60_000;
 const LOOK_AGAIN_MS = 30_000;
 
 const outbox = createStore<Outbox>({ uid: null, waiting: [] });
@@ -35,16 +37,26 @@ let backOnlineAtMs: number | null = null;
 let isSending = false;
 /** Who is signed in now, so a list read slowly never comes back after they signed out. */
 let signedInUid: string | null = null;
-let onRefused: (error: unknown) => void = () => undefined;
+let tellPerson: (words: string, error: unknown) => void = () => undefined;
 
 const storageKey = (uid: string) => `waybi.reports.${uid}`;
-const pictureFolder = () => new Directory(Paths.document, 'problem-reports');
-const pictureOf = (key: string) => new File(pictureFolder(), `${key}.jpg`);
+const pictureFolder = (uid: string) => new Directory(Paths.document, 'problem-reports', uid);
+const pictureName = (key: string) => `${key}.jpg`;
+const pictureOf = (uid: string, key: string) => new File(pictureFolder(uid), pictureName(key));
 
-function forgetPicture(key: string) {
+/** Reports being saved right now: their pictures are on the phone a moment before the list has them. */
+const beingSaved = new Set<string>();
+
+/** Deletes every kept picture whose report isn't waiting any more, one left by a crash included. */
+function sweepPictures(uid: string, waiting: readonly Waiting[]) {
   try {
-    const file = pictureOf(key);
-    if (file.exists) file.delete();
+    const folder = pictureFolder(uid);
+    if (!folder.exists) return;
+    const kept = new Set([...waiting.map(({ key }) => key), ...beingSaved].map(pictureName));
+    folder
+      .list()
+      .filter((file) => !kept.has(file.name))
+      .forEach((file) => file.delete());
   } catch (error) {
     console.warn('Waybi could not delete a sent picture', error);
   }
@@ -72,48 +84,61 @@ async function change(uid: string, next: (waiting: Waiting[]) => Waiting[]) {
   if (now.uid !== uid) return;
   const waiting = next(now.waiting);
   outbox.set({ uid, waiting });
-  now.waiting.filter(({ key }) => !waiting.some((kept) => kept.key === key)).forEach(({ key }) => forgetPicture(key));
   await save(uid);
+  // Once the list is saved, so a report is never left pointing at a picture that has gone.
+  const { uid: owner, waiting: left } = outbox.get();
+  if (owner === uid) sweepPictures(uid, left);
 }
 
 async function readWaiting(uid: string): Promise<Waiting[]> {
   const saved = await AsyncStorage.getItem(storageKey(uid));
-  const list: unknown = saved === null ? [] : JSON.parse(saved);
-  return Array.isArray(list) ? (list as Waiting[]) : [];
-}
-
-async function open(uid: string) {
-  const waiting = await readWaiting(uid).catch((error: unknown) => {
-    console.warn('Waybi could not read the reports waiting on this phone', error);
-    return [];
-  });
-  if (signedInUid !== uid) return;
-  // One made while the list was being read stays.
-  const made = outbox.get().uid === uid ? outbox.get().waiting : [];
-  const isNew = ({ key }: Waiting) => !waiting.some((kept) => kept.key === key);
-  outbox.set({ uid, waiting: [...waiting, ...made.filter(isNew)] });
-  void sendDue();
-}
-
-async function trySending(uid: string, { key, report }: Waiting): Promise<'sent' | 'refused' | 'later'> {
   try {
-    const file = pictureOf(key);
+    const list: unknown = saved === null ? [] : JSON.parse(saved);
+    return Array.isArray(list) ? (list as Waiting[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Reads the list saved on the phone. When it can't be read it stays closed, so nothing new is saved over it. */
+async function open(uid: string) {
+  if (outbox.get().uid === uid) return;
+  const waiting = await readWaiting(uid);
+  if (signedInUid !== uid || outbox.get().uid === uid) return;
+  outbox.set({ uid, waiting });
+  sweepPictures(uid, waiting);
+}
+
+/** Opens the list if it isn't yet, then sends what is due. */
+const run = (uid: string) =>
+  open(uid)
+    .then(sendDue)
+    .catch((error: unknown) => console.warn('Waybi could not read the reports waiting on this phone', error));
+
+async function trySending(uid: string, { key, report }: Waiting): Promise<'sent' | 'refused' | 'not-taken' | 'later'> {
+  try {
+    const file = pictureOf(uid, key);
     const picture = report.hasPicture && file.exists ? await file.base64() : null;
     // Never under someone else's account.
     if (signedInUid !== uid) return 'later';
     const { words, details, log } = report;
-    await callFunction('sendWaybiReport', { key, words, picture, details, log });
+    await callFunction('sendWaybiReport', { key, words, picture, details, log }, SEND_TIMEOUT_MS);
     return 'sent';
   } catch (error) {
     const reason = error instanceof CallableError ? error.details?.reason : undefined;
-    if (typeof reason !== 'string' || !NEVER_TAKEN.includes(reason)) {
-      console.warn('A report could not be sent yet', error);
-      return 'later';
+    const isTheirs = signedInUid === uid;
+    if (reason === 'deleting') {
+      // Before the list changes, or Your reports would thank them for a report nobody has.
+      if (lastSent.get() === key) lastSent.set(null);
+      if (isTheirs) tellPerson('Your account is being deleted, so Waybi can’t take a report.', error);
+      return 'refused';
     }
-    // Before the list changes, or Your reports would thank them for a report nobody has.
-    if (lastSent.get() === key) lastSent.set(null);
-    if (signedInUid === uid) onRefused(error);
-    return 'refused';
+    if (typeof reason === 'string' && NOT_TAKEN.includes(reason)) {
+      if (isTheirs) tellPerson('Waybi couldn’t take your report. It’s still on your phone, in Your reports.', error);
+      return 'not-taken';
+    }
+    console.warn('A report could not be sent yet', error);
+    return 'later';
   }
 }
 
@@ -126,34 +151,46 @@ async function sendDue(): Promise<void> {
   isSending = true;
   const outcome = await trySending(uid, next);
   isSending = false;
-  await change(uid, (all) => afterTry(all, next.key, outcome, Date.now())).catch((error: unknown) =>
+  await change(uid, (all) =>
+    outcome === 'not-taken'
+      ? all.map((each) => (each.key === next.key ? { ...each, tries: MAX_TRIES } : each))
+      : afterTry(all, next.key, outcome, Date.now()),
+  ).catch((error: unknown) =>
     // Still right in memory. After a restart the server knows this report by its key and keeps only one.
     console.warn('Waybi could not save its waiting reports', error),
   );
   await sendDue();
 }
 
-/** `full` when too many wait already; the person sends or removes one first. */
+/**
+ * `full` when too many wait already, and `picture-gone` when the phone has cleared the picture: the person decides what
+ * to do. Throws when the report can't be saved.
+ */
 export async function sendReport(
   uid: string,
   report: Omit<Report, 'hasPicture'>,
   picture: ScreenPicture | null,
-): Promise<'kept' | 'full'> {
-  if (outbox.get().uid !== uid) await open(uid);
+): Promise<'kept' | 'full' | 'picture-gone'> {
+  await open(uid);
   const key = randomUUID();
   const made = { key, madeAtMs: Date.now(), report: { ...report, hasPicture: picture !== null } };
   if (addWaiting(outbox.get().waiting, made) === null) return 'full';
-  if (picture !== null) {
-    pictureFolder().create({ intermediates: true, idempotent: true });
-    await new File(picture.uri).copy(pictureOf(key));
-  }
+  if (picture !== null && !new File(picture.uri).exists) return 'picture-gone';
+  beingSaved.add(key);
   try {
+    if (picture !== null) {
+      pictureFolder(uid).create({ intermediates: true, idempotent: true });
+      await new File(picture.uri).copy(pictureOf(uid, key));
+    }
+    if (outbox.get().uid !== uid) throw new Error('Signed out before the report was saved');
     await change(uid, (all) => addWaiting(all, made) ?? all);
   } catch (error) {
+    beingSaved.delete(key);
     // Never told "saved on your phone" when it isn't: it comes off again, and the form keeps the words.
     await change(uid, (all) => all.filter((waiting) => waiting.key !== key)).catch(() => undefined);
     throw error;
   }
+  beingSaved.delete(key);
   lastSent.set(key);
   void sendDue();
   return 'kept';
@@ -165,13 +202,16 @@ export async function sendAgain(uid: string, key: string) {
   void sendDue();
 }
 
-export const removeWaiting = (uid: string, key: string) =>
-  change(uid, (all) => all.filter((waiting) => waiting.key !== key));
+export function removeWaiting(uid: string, key: string) {
+  if (lastSent.get() === key) lastSent.set(null);
+  return change(uid, (all) => all.filter((waiting) => waiting.key !== key));
+}
 
 /** Forgets every waiting report and its picture: the account is being deleted. */
 export async function clearReports(uid: string) {
-  if (outbox.get().uid !== uid) outbox.set({ uid, waiting: await readWaiting(uid).catch(() => []) });
   await change(uid, () => []);
+  await AsyncStorage.removeItem(storageKey(uid));
+  sweepPictures(uid, []);
 }
 
 export const isOnlineNow = () => online.get();
@@ -191,7 +231,7 @@ export const forgetLastSent = () => lastSent.set(null);
 export function useReportOutbox(uid: string | null) {
   const showError = useShowError();
   useEffect(() => {
-    onRefused = (error) => showError('Waybi couldn’t take your report. Try sending it again.', error);
+    tellPerson = showError;
   }, [showError]);
   useEffect(() => {
     signedInUid = uid;
@@ -200,17 +240,17 @@ export function useReportOutbox(uid: string | null) {
       lastSent.set(null);
       return undefined;
     }
-    void open(uid);
+    void run(uid);
     const stop = onValue(ref(getDatabase(), '.info/connected'), (snapshot) => {
       const isBack = snapshot.val() === true;
       if (isBack && online.get() !== true) backOnlineAtMs = Date.now();
       online.set(isBack);
-      void sendDue();
+      void run(uid);
     });
     const front = AppState.addEventListener('change', (state) => {
-      if (state === 'active') void sendDue();
+      if (state === 'active') void run(uid);
     });
-    const timer = setInterval(() => void sendDue(), LOOK_AGAIN_MS);
+    const timer = setInterval(() => void run(uid), LOOK_AGAIN_MS);
     return () => {
       stop();
       front.remove();

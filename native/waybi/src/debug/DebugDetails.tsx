@@ -1,14 +1,12 @@
 import { Code } from 'lucide-react-native';
 import { Button, Disclosure, Sheet, useToast } from '@moondreams/native-ui';
 import * as Application from 'expo-application';
-import { useSegments } from 'expo-router';
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, Share, Text, View } from 'react-native';
 
-import { useAuth } from '@/auth/AuthProvider';
 import { APP_VERSION } from '@/constants/version';
 import { noteErrorCode } from '@/reports/lastError';
-import { isInReports, useOpenReport } from '@/reports/useOpenReport';
+import { useCanReport, useOpenReport } from '@/reports/useOpenReport';
 
 import { useCanSeeDebugDetails } from './debugAccess';
 import { DebugIcon } from './DebugIcon';
@@ -62,14 +60,18 @@ export function DebugDetailsProvider({ children }: { children: ReactNode }) {
   const { addToast } = useToast();
   const canSee = useCanSeeDebugDetails();
   const [open, setOpen] = useState<Failure | null>(null);
-  const { user } = useAuth();
-  const canReport = !isInReports(useSegments() as readonly string[]) && user !== null;
+  const canReport = useCanReport();
   // Read through a ref: the screen changes often, and showError must stay the same function for the effects that use it.
   const openReport = useOpenReport();
   const reporting = useRef({ canReport, openReport });
   useEffect(() => {
     reporting.current = { canReport, openReport };
   }, [canReport, openReport]);
+
+  // Asked again on the tap: the toast can outlive the screen it came up on.
+  const reportNow = useCallback(() => {
+    if (reporting.current.canReport) void reporting.current.openReport();
+  }, []);
 
   const showError = useCallback<ShowError>(
     (title, error) => {
@@ -79,11 +81,11 @@ export function DebugDetailsProvider({ children }: { children: ReactNode }) {
       const action = canSee
         ? { label: 'Details', onClick: () => setOpen(failure) }
         : reporting.current.canReport
-          ? { label: 'Report a problem', onClick: () => void reporting.current.openReport() }
+          ? { label: 'Report a problem', onClick: reportNow }
           : null;
       addToast({ title, type: 'error', ...(action ? { duration: 8000, action } : {}) });
     },
-    [addToast, canSee],
+    [addToast, canSee, reportNow],
   );
 
   const details = open ? describe(open.error) : null;
