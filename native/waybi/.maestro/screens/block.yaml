@@ -40,8 +40,10 @@ appId: dev.moondreams.waybi
 - waitForAnimationToEnd:
     timeout: 3000
 - takeScreenshot: 03-what-it-does
+# The message stays for four seconds, and waiting for the screen to settle can outlast it on a slow phone.
 - tapOn:
     id: person-sheet-block
+    waitToSettleTimeoutMs: 500
 - extendedWaitUntil:
     visible: You blocked Kai\.
     timeout: 15000
@@ -79,6 +81,8 @@ appId: dev.moondreams.waybi
 - extendedWaitUntil:
     visible: Blocked today
     timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 3000
 - takeScreenshot: 06-people-you-blocked
 - tapOn:
     id: unblock-seed-kai
