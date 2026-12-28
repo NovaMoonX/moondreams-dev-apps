@@ -7,7 +7,7 @@ import { useCSSVariable } from 'uniwind';
 
 import { AlertChip, AlertPerson, Card, Note, RowLine } from '@/alerts/AlertParts';
 import { useAuth } from '@/auth/AuthProvider';
-import { BackButton, Copy, goBack, GroupHeading, useAndroidBack } from '@/circles/parts';
+import { Copy, goBack, GroupHeading, PageHeader, useAndroidBack } from '@/circles/parts';
 import { setAlertChoice, useAlertChoices, useMyCircles, useMinuteClock, useNotificationsAllowed } from '@/data/alerts';
 import {
   type AlertKind,
@@ -70,27 +70,23 @@ export default function AlertsForScreen() {
   if (isMe) return <Redirect href='/alerts' />;
 
   return (
-    <Screen className='gap-[14px] pt-14'>
+    <Screen className='gap-[14px] pt-3'>
       <View testID='alerts-for-screen' className='gap-[14px]'>
-        <BackButton />
+        {/* The same page top as every other page (#1959). */}
+        <PageHeader title={view ? `Alerts about ${name}` : ' '} />
         <View className='flex-row items-center gap-[14px]'>
           <AlertPerson uid={ownerUid} name={name} cid={view?.circles[0]?.cid ?? null} />
-          <View className='min-w-0 flex-1'>
-            <Text accessibilityRole='header' className='font-title text-foreground text-[26px] leading-[30px]'>
-              {view ? `Alerts about ${name}` : ' '}
-            </Text>
-            <Text className='text-muted-foreground font-sans text-sm'>
-              {view ? <Copy text={ownerLine(name, view.circles)} /> : ' '}
-            </Text>
-          </View>
+          <Text className='text-muted-foreground min-w-0 flex-1 font-sans text-sm'>
+            {view ? <Copy text={ownerLine(name, view.circles)} /> : ' '}
+          </Text>
         </View>
 
         {notifications === 'not-asked' || notifications === 'off' ? (
           <View className='bg-secondary gap-3 rounded-[20px] p-4' testID='alerts-notifications-off'>
             <Text className='text-secondary-foreground font-sans text-[15px] leading-5'>
               {notifications === 'not-asked'
-                ? 'Turn on notifications so these messages can reach you.'
-                : "Notifications are off on this phone, so these messages can't reach you."}
+                ? 'Turn on notifications so these alerts can reach you.'
+                : "Notifications are off on this phone, so these alerts can't reach you."}
             </Text>
             <Button
               size='full'
@@ -140,7 +136,7 @@ export default function AlertsForScreen() {
             <Note
               icon='eye'
               // Nova, Dec 27: the quiet switch stays private, with this line under the setting ("Yes to both").
-              text={`Alerts only come from places they share. ${name} can turn off messages for any place, and you won't be told. None reach you while ${name} takes a break.`}
+              text={`Alerts only come from places they share. ${name} can turn off alerts for any place, and you won't be told. None reach you while ${name} takes a break.`}
             />
           </>
         ) : null}

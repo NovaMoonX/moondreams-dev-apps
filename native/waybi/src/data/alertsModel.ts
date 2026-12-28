@@ -163,9 +163,9 @@ export const quietLine = (name: string, because: 'break' | 'nothing') =>
     ? `Nothing reaches you until ${name}'s break ends`
     : `Nothing reaches you until ${name} shares again`;
 
-/** "Get a message when Kai gets to Home" / "... leaves Home": what one chip does, for screen readers. */
+/** "Get an alert when Kai gets to Home" / "... leaves Home": what one chip does, for screen readers. */
 export const chipLabel = (name: string, kind: AlertKind, place: string) =>
-  kind === 'arrive' ? `Get a message when ${name} gets to ${place}` : `Get a message when ${name} leaves ${place}`;
+  kind === 'arrive' ? `Get an alert when ${name} gets to ${place}` : `Get an alert when ${name} leaves ${place}`;
 
 /** One place on "Alerts about you": one circle's copy, since the switch is per place and circle. */
 export type MyAlertPlace = {

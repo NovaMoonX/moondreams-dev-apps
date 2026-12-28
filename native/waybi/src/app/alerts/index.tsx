@@ -7,7 +7,7 @@ import { useCSSVariable } from 'uniwind';
 
 import { AlertPerson, Card, Note, RowLine, Toggle } from '@/alerts/AlertParts';
 import { useAuth } from '@/auth/AuthProvider';
-import { BackButton, Copy, goBack, GroupHeading, useAndroidBack } from '@/circles/parts';
+import { Copy, goBack, GroupHeading, PageHeader, useAndroidBack } from '@/circles/parts';
 import { useMinuteClock, useMyCircles, useMyQuietPlaces } from '@/data/alerts';
 import { type AlertsAboutMe, alertsAboutMe, listNames, type MyAlertPlace } from '@/data/alertsModel';
 import { setHeardHere } from '@/data/places';
@@ -45,17 +45,11 @@ export default function AlertsAboutYouScreen() {
     );
 
   return (
-    <Screen className='gap-[14px] pt-14'>
+    <Screen className='gap-[14px] pt-3'>
       <View testID='alerts-about-you-screen' className='gap-[14px]'>
-        <BackButton />
-        <View>
-          <Text accessibilityRole='header' className='font-title text-foreground text-[30px] leading-[35px]'>
-            Alerts about you
-          </Text>
-          <Text className='text-muted-foreground font-sans text-[15px]'>
-            Who can choose to hear when you come and go
-          </Text>
-        </View>
+        {/* The same page top as every other page (#1959). */}
+        <PageHeader title='Alerts about you' />
+        <Text className='text-muted-foreground font-sans text-[15px]'>Who can choose to hear when you come and go</Text>
 
         <View accessibilityRole='tablist' className='bg-muted flex-row rounded-full p-1'>
           <TabButton label='By person' isOn={tab === 'person'} onPress={() => setTab('person')} />
