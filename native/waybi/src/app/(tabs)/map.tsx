@@ -996,37 +996,42 @@ export default function MapHome() {
               // the pile out where zooming can't (src/map/pinPiles.ts).
               const face = pile.ids.map((id) => byUid[id]).find(Boolean) ?? null;
               const names = pile.ids.map((id) => (id === ME ? 'you' : (byUid[id]?.name ?? UNNAMED)));
+              // A pile at a place keeps that place's icon tucked under it, as one pin would (pick D): the place's own
+              // icon is hidden while people are there, so without it the place would vanish under the pile.
+              const pilePlace = placeOf({ lat: pile.center[1], lon: pile.center[0] });
               return (
                 <RefreshingPin
-                  key={`pile:${pile.key}${pinsKey}:${face ? pinLook(face) : 'me'}`}
+                  key={`pile:${pile.key}${pinsKey}:${face ? pinLook(face) : 'me'}:${pilePlace?.key ?? ''}`}
                   id={`pile:${pile.key}`}
                   lngLat={pile.center}
                   onPress={() => tapPile(pile)}
                 >
-                  <View
-                    testID='pin-pile'
-                    collapsable={false}
-                    accessibilityRole='button'
-                    accessibilityLabel={`${pile.ids.length} people here: ${listNames(names)}. Tap to see each one.`}
-                    style={PILE_BOX}
-                    className='items-center justify-center'
-                  >
-                    {face ? (
-                      <PersonAvatar
-                        uid={face.member.uid}
-                        name={face.name}
-                        photo={photos[face.member.uid] ?? null}
-                        freshness={face.freshness}
-                        slowed={face.slowed}
-                        onMap
-                      />
-                    ) : (
-                      <PersonAvatar uid={user?.uid ?? ''} name={user ? memberName(user) : null} freshness='recent' photo={myPhoto} onMap />
-                    )}
-                    <View className='bg-foreground border-popover absolute right-0 top-0 h-6 min-w-6 items-center justify-center rounded-full border-2 px-1'>
-                      <Text className='font-sans-extrabold text-popover text-xs'>{pile.ids.length}</Text>
+                  <PinWithPlace place={pilePlace}>
+                    <View
+                      testID='pin-pile'
+                      collapsable={false}
+                      accessibilityRole='button'
+                      accessibilityLabel={`${pile.ids.length} people here${pilePlace ? `, at ${pilePlace.name}` : ''}: ${listNames(names)}. Tap to see each one.`}
+                      style={PILE_BOX}
+                      className='items-center justify-center'
+                    >
+                      {face ? (
+                        <PersonAvatar
+                          uid={face.member.uid}
+                          name={face.name}
+                          photo={photos[face.member.uid] ?? null}
+                          freshness={face.freshness}
+                          slowed={face.slowed}
+                          onMap
+                        />
+                      ) : (
+                        <PersonAvatar uid={user?.uid ?? ''} name={user ? memberName(user) : null} freshness='recent' photo={myPhoto} onMap />
+                      )}
+                      <View className='bg-foreground border-popover absolute right-0 top-0 h-6 min-w-6 items-center justify-center rounded-full border-2 px-1'>
+                        <Text className='font-sans-extrabold text-popover text-xs'>{pile.ids.length}</Text>
+                      </View>
                     </View>
-                  </View>
+                  </PinWithPlace>
                 </RefreshingPin>
               );
             })}
