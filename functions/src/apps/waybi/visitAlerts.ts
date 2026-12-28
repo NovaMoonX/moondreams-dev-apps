@@ -6,18 +6,13 @@
 // the place must still be one of the circle's places, the person must still share at least Arrive & leave there with
 // no break running, and they must not have turned off "People can hear when I'm here" for that place in that circle.
 // Then only circle members who turned on alerts for this person and place hear, for the kind they chose.
-// The owner's choices, each in one constant or one function:
+// Two choices here wait on the owner (lane note, Dec 22) and each sits in one constant or one function:
 // - who hears: only people who opted in per person and place (`wantsAlert`);
-// - late visits (owner, Dec 28, to "a phone that was off can send one late, with the real time, and none after 3
-//   hours"): one more than 5 minutes late says when it happened (`SAY_TIME_AFTER_MS`), and one more than 3 hours late
-//   is kept but not pushed (`LATE_AFTER_MS`).
+// - a visit that reaches the server more than 30 minutes late is kept but not pushed (`LATE_AFTER_MS`).
 
 import type { WaybiPush } from './waybiPush.js';
 
-export const LATE_AFTER_MS = 3 * 60 * 60 * 1000;
-export const SAY_TIME_AFTER_MS = 5 * 60 * 1000;
-/** How long an alert that is on time may wait to reach a phone before it's no longer news. */
-const ON_TIME_TTL_S = 30 * 60;
+export const LATE_AFTER_MS = 30 * 60 * 1000;
 /** Levels that let a circle hear when someone comes and goes (Live, On the map, Arrive & leave). */
 const HEARS_VISITS: ReadonlySet<string> = new Set(['stream', 'live', 'places']);
 
@@ -50,18 +45,11 @@ export type VisitAlertStore = {
   isQuiet(uid: string, cid: string, pid: string): Promise<boolean>;
   /** What `viewer` asked to hear about `owner` at `pid` (`waybi/alertsFor/{viewer}/{owner}/{pid}`). */
   alertChoice(viewer: string, owner: string, pid: string): Promise<AlertChoice>;
-  /** The viewer's time zone as their phone last saved it (`waybi/history/{uid}/zone`), for a late alert's time. */
-  zoneOf?(uid: string): Promise<string | null>;
 };
 
 export type VisitAlertPlan =
   | { send: false; reason: 'late' | 'bad' | 'noCircle' | 'nobodyAsked' }
-  | {
-      send: true;
-      to: Array<{ uid: string; placeName: string; zone: string | null }>;
-      /** How old the visit is now, free of the phone's clock (`visitAgeMs`). */
-      ageMs: number;
-    };
+  | { send: true; to: Array<{ uid: string; placeName: string }> };
 
 export function readVisit(value: unknown): Visit | null {
   const v = value as Partial<Visit> | null;
@@ -133,8 +121,8 @@ export async function planVisitAlert(
 ): Promise<VisitAlertPlan> {
   const visit = readVisit(raw);
   if (!visit) return { send: false, reason: 'bad' };
-  const ageMs = visitAgeMs(visit, nowMs);
-  if (ageMs > LATE_AFTER_MS) return { send: false, reason: 'late' };
+  if (visitAgeMs(visit, nowMs) > LATE_AFTER_MS)
+    return { send: false, reason: 'late' };
   const circles = await store.circlesOf(uid);
   const hearing = (
     await Promise.all(
@@ -159,67 +147,23 @@ export async function planVisitAlert(
         : null,
     ),
   );
-  const chosen = asked.filter(
+  const to = asked.filter(
     (v): v is { uid: string; placeName: string } => v !== null,
   );
-  if (chosen.length === 0) return { send: false, reason: 'nobodyAsked' };
-  // The time zone matters only for a late one, which says when it happened.
-  const late = ageMs > SAY_TIME_AFTER_MS;
-  const to = await Promise.all(
-    chosen.map(async (v) => ({
-      ...v,
-      zone: late && store.zoneOf ? await store.zoneOf(v.uid) : null,
-    })),
-  );
-  return { send: true, to, ageMs };
+  return to.length === 0
+    ? { send: false, reason: 'nobodyAsked' }
+    : { send: true, to };
 }
 
-/** People grouped by the name they know the place by and their time zone, one push per group. */
+/** People grouped by the name they know the place by, one push per name. */
 export function byPlaceName(
-  to: Array<{ uid: string; placeName: string; zone?: string | null }>,
-): Map<string, { placeName: string; zone: string | null; uids: string[] }> {
-  return to.reduce((m, { uid, placeName, zone = null }) => {
-    const key = JSON.stringify([placeName, zone]);
-    const group = m.get(key) ?? { placeName, zone, uids: [] };
-    return m.set(key, { ...group, uids: [...group.uids, uid] });
-  }, new Map<string, { placeName: string; zone: string | null; uids: string[] }>());
-}
-
-/** "3:42 PM" in `zone` (or "yesterday at 11:58 PM"), or null when the zone can't be used. */
-function clockIn(zone: string, atMs: number, nowMs: number): string | null {
-  try {
-    const time = new Intl.DateTimeFormat('en-US', {
-      timeZone: zone,
-      hour: 'numeric',
-      minute: '2-digit',
-    }).format(atMs);
-    const day = (ms: number) =>
-      new Intl.DateTimeFormat('en-US', {
-        timeZone: zone,
-        dateStyle: 'short',
-      }).format(ms);
-    return day(atMs) === day(nowMs) ? time : `yesterday at ${time}`;
-  } catch {
-    return null;
-  }
-}
-
-/** When a late visit happened, in the viewer's words: their clock time, or how long ago without a time zone. */
-export function lateLine(
-  ageMs: number,
-  nowMs: number,
-  zone: string | null,
-): string {
-  const atMs = nowMs - ageMs;
-  const clock = zone ? clockIn(zone, atMs, nowMs) : null;
-  if (clock)
-    return clock.startsWith('yesterday')
-      ? `This was ${clock}.`
-      : `This was at ${clock}.`;
-  const min = Math.max(1, Math.round(ageMs / 60_000));
-  if (min < 60) return `This was ${min} min ago.`;
-  const hours = Math.round(min / 60);
-  return `This was about ${hours} ${hours === 1 ? 'hour' : 'hours'} ago.`;
+  to: Array<{ uid: string; placeName: string }>,
+): Map<string, string[]> {
+  return to.reduce(
+    (m, { uid, placeName }) =>
+      m.set(placeName, [...(m.get(placeName) ?? []), uid]),
+    new Map<string, string[]>(),
+  );
 }
 
 /** The words of the push: "Kai arrived at Home" / "Kai left Home", with the time in the person's words left to the app. */
@@ -228,26 +172,8 @@ export function visitPush(
   ownerUid: string,
   visit: Visit,
   placeName: string,
-  when: { ageMs: number; nowMs: number; zone: string | null } = {
-    ageMs: 0,
-    nowMs: 0,
-    zone: null,
-  },
 ): WaybiPush {
   const who = personName.trim() || 'Someone';
-  // More than 5 minutes late (a phone that was off or offline): say when it happened, and where they are now.
-  if (when.ageMs > SAY_TIME_AFTER_MS)
-    return {
-      title:
-        visit.kind === 'arrived'
-          ? `${who} arrived at ${placeName}`
-          : `${who} left ${placeName}`,
-      body: `${lateLine(when.ageMs, when.nowMs, when.zone)} Tap to see where they are now.`,
-      path: `/person/${ownerUid}`,
-      collapseKey: `visit-${ownerUid.slice(0, 24)}-${visit.pid.slice(0, 24)}`,
-      // None reaches a phone more than 3 hours after the visit.
-      ttlSeconds: Math.max(60, Math.floor((LATE_AFTER_MS - when.ageMs) / 1000)),
-    };
   return {
     title:
       visit.kind === 'arrived'
@@ -261,6 +187,6 @@ export function visitPush(
     // A newer visit to the same place replaces an older one still showing.
     collapseKey: `visit-${ownerUid.slice(0, 24)}-${visit.pid.slice(0, 24)}`,
     // An alert that couldn't reach the phone within 30 minutes is no longer news.
-    ttlSeconds: ON_TIME_TTL_S,
+    ttlSeconds: 30 * 60,
   };
 }
