@@ -25,6 +25,8 @@ export const REPORT_SCREENS: Record<string, ReportScreen> = {
   index: screen('Opening'),
   'location-ask': screen('Location question'),
   'location-needed': screen('Location needed'),
+  'look/[uid]': screen('Look now at someone', 'people', 'where'),
+  'look/from/[uid]': screen('Answer a Look now', 'people', 'where'),
   'notify-ask': screen('Notifications question'),
   'onboarding/join': screen('Join with an invite', 'people', 'code'),
   'onboarding/photo': screen('Add your photo', 'account'),

@@ -16,6 +16,8 @@ import { MAX_CIRCLES_PER_PERSON } from '@/data/sharing';
 import { DebugBlock } from '@/debug/DebugBlock';
 import { useShowError } from '@/debug/DebugDetails';
 import { USE_FIREBASE_EMULATORS } from '@/lib/firebase/emulators';
+import { LookChoices } from '@/look/LookChoices';
+import { LookingAtYou } from '@/look/LookingAtYou';
 import { watchSiteVersion } from '@/lib/firebase/siteVersion';
 import { useInFront } from '@/lib/useInFront';
 import { useMyLivePause } from '@/live/useMyLivePause';
@@ -166,6 +168,8 @@ export default function Sharing() {
       {/* What the phone is stopping Waybi from doing, above what the circles see, since it changes that. */}
       <RequiredBanner />
       <PermissionNudges className={hasBanner ? '-mt-3' : undefined} />
+      {/* Someone looking at you now, above everything else here, so it's seen at once. */}
+      <LookingAtYou me={uid} />
 
       {cids === null ? (
         <View className='items-start py-4'>
@@ -227,6 +231,9 @@ export default function Sharing() {
                 onPress={() => router.push('/alerts')}
               />
             </RowGroup>
+
+            {/* Who may ask to Look at you, and who gets Always allow. */}
+            <LookChoices me={uid} />
           </View>
         </View>
       )}

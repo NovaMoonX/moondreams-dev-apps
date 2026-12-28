@@ -289,7 +289,8 @@
     "check:waybi-reports": "tsx scripts/checks/waybiReports.ts",
     "check:waybi-report-desk": "tsx scripts/checks/waybiReportDesk.ts",
     "check:waybi-report-sorting": "tsx scripts/checks/waybiReportSorting.ts",
-    "waybi:report-status": "tsx scripts/waybi/reportStatus.ts"
+    "waybi:report-status": "tsx scripts/waybi/reportStatus.ts",
+    "check:waybi-look": "tsx scripts/checks/waybiLook.ts"
   },
   "dependencies": {
     "@diffusionstudio/piper-wasm": "1.0.0",

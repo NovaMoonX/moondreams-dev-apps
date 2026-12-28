@@ -10,7 +10,7 @@ import {
   type MapRef,
 } from '@maplibre/maplibre-react-native';
 import { Button, READABLE_WIDTH, Screen, Sheet, useToast } from '@moondreams/native-ui';
-import { router, useFocusEffect, useIsFocused, useNavigation } from 'expo-router';
+import { router, useFocusEffect, useIsFocused, useLocalSearchParams, useNavigation } from 'expo-router';
 import { type ComponentRef, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, AppState, BackHandler, Linking, PixelRatio, Platform, Pressable, StyleSheet, Text, useColorScheme, View } from 'react-native';
 import Animated, {
@@ -92,6 +92,10 @@ import {
 import { useDevLook } from '@/map/devLook';
 import { storeLabelLayer } from '@/map/storeLabels';
 import { useLiveRecords } from '@/map/useLiveRecords';
+import { DebugOnly } from '@/debug/DebugBlock';
+import { canAsk, type LookRecord, lookingAt } from '@/look/lookModel';
+import { LookingAtYou } from '@/look/LookingAtYou';
+import { watchMyLooks } from '@/look/looks';
 import { MAP_TILES_URL, mapDataAt, useCirclePlaces, useWhereNames, type WhereAsk } from '@/map/useWhereNames';
 import { isMoving, type LatLon, metersBetween, type WhereAccess, whereLine } from '@/map/whereLine';
 import { PersonPage } from '@/person/PersonPage';
@@ -411,6 +415,20 @@ function useSpots(uids: string[], describe: (uid: string) => string, inFront: bo
   return reads;
 }
 
+/** The signed-in person's own Looks, by whom they asked (`waybi/lookOut`). */
+function useMyLooks(uid: string | null): Record<string, LookRecord> {
+  const [looks, setLooks] = useState<Record<string, LookRecord>>({});
+  useEffect(() => {
+    if (uid === null) return;
+    const stop = watchMyLooks(uid, setLooks, (error) => console.warn("Map: couldn't read your looks", error));
+    return () => {
+      stop();
+      setLooks({});
+    };
+  }, [uid]);
+  return looks;
+}
+
 /** A member's name as the circle stores it from their sign-in; never an email address. */
 function nameOf(member: CircleMember): string | null {
   const name = member.name?.trim() ?? '';
@@ -556,15 +574,22 @@ export default function MapHome() {
   const afterGrace = (member: CircleMember) =>
     member.breakUntil === null || member.breakUntil + BREAK_GRACE_MS <= serverNow;
   const seesSpot = (member: CircleMember) => readsFor(memberShows(member, serverNow)).spot;
-  const seesLive = (member: CircleMember) => readsFor(memberShows(member, serverNow)).live;
+  // A running Look (#1784) lets only this viewer read that person's Live record until it ends, even while they're
+  // Hidden to this circle and no grant backs it; someone this person blocked isn't among `others` at all.
+  const myLooks = useMyLooks(uid);
+  const looking = lookingAt(myLooks, serverNow);
+  const lookingNow = (member: CircleMember) => blocksRead && looking.includes(member.uid);
+  const seesLive = (member: CircleMember) => readsFor(memberShows(member, serverNow)).live || lookingNow(member);
   const readsSpot = (member: CircleMember) => seesSpot(member) && afterGrace(member);
   const readsLive = (member: CircleMember) => seesLive(member) && afterGrace(member);
   const shares = (member: CircleMember) => blocksRead && grants[member.uid] === true;
+  // Live reads: through a grant, or through a running Look (the Live rule checks the Look and the block itself).
+  const sharesLive = (member: CircleMember) => shares(member) || lookingNow(member);
   const watched = [
     ...(uid ? [uid] : []),
     ...others.filter((member) => shares(member) && readsSpot(member)).map((member) => member.uid),
   ];
-  const liveWatched = others.filter((member) => shares(member) && readsLive(member)).map((member) => member.uid);
+  const liveWatched = others.filter((member) => sharesLive(member) && readsLive(member)).map((member) => member.uid);
   const names = useMemo(() => Object.fromEntries(others.map((member) => [member.uid, nameOf(member)])), [others]);
   const reads = useSpots(watched, (id) => names[id] ?? 'someone', inFront);
   const liveReads = useLiveRecords(liveWatched, (id) => names[id] ?? 'someone', inFront, refreshNow);
@@ -597,7 +622,7 @@ export default function MapHome() {
       (readsSpot(other) && reads[other.uid]?.refused) || (readsLive(other) && liveReads[other.uid]?.refused);
     const member = refused && shares(other) ? asSeen(other, false) : other;
     const read = shares(member) && readsSpot(member) ? reads[member.uid] : undefined;
-    const liveRead = shares(member) && readsLive(member) ? liveReads[member.uid] : undefined;
+    const liveRead = sharesLive(member) && readsLive(member) ? liveReads[member.uid] : undefined;
     const dot = readsLive(member)
       ? readLiveDot({ live: liveRead?.record ?? null, latest: read?.spot ?? null }, serverNow)
       : null;
@@ -710,6 +735,7 @@ export default function MapHome() {
       person.spotMs === null ? [] : [nextChangeAtMs(person.spotMs, serverNow, { isLiveLevel: false, pace: person.pace, stillQuiet: person.stillQuiet })],
     ),
     ...people.flatMap((person) => (person.liveUntilMs === null ? [] : [person.liveUntilMs])),
+    ...Object.values(myLooks).flatMap(({ untilMs }) => (untilMs !== null && untilMs > serverNow ? [untilMs] : [])),
     ...(openPerson && mySpotMs !== null ? [nextChangeAtMs(mySpotMs, serverNow, myAge)] : []),
     ...others.flatMap(({ breakUntil }) =>
       breakUntil === null ? [] : [breakUntil, breakUntil + BREAK_GRACE_MS].filter((at) => at > serverNow),
@@ -1132,6 +1158,18 @@ export default function MapHome() {
   const sheetCircle: SheetCircle | null = circle
     ? { cid: circle.cid, name: circleName, canRemove: circle.meta !== null && circle.meta.createdBy === uid }
     : null;
+
+  // A tap on a check-in reply or a place alert opens the map on that person (src/look/pushTarget.ts), once their spot
+  // is in; each tap's focus is used once.
+  const { focus } = useLocalSearchParams<{ focus?: string }>();
+  const focused = useRef<string | null>(null);
+  const focusSpot = focus ? (pinned.find((person) => person.member.uid === focus)?.spot ?? null) : null;
+  useEffect(() => {
+    if (!focus || !focusSpot || focused.current === focus) return;
+    focused.current = focus;
+    flyTo(focusSpot);
+    router.setParams({ focus: undefined });
+  }, [focus, focusSpot, flyTo]);
 
   const centerOnMe = () => {
     following.current = false;
@@ -1676,6 +1714,11 @@ export default function MapHome() {
           </View>
         ) : null}
 
+        {/* While someone is looking at you through Look now, a plain line with Stop, just under the top controls. */}
+        <View pointerEvents='box-none' style={[styles.lookingAtYou, { top: controlsBottom }]}>
+          <LookingAtYou me={uid} />
+        </View>
+
         {/* The map's own corner: the credit OpenStreetMap asks for, and Center on me, riding just above the sheet. */}
         <Animated.View
           pointerEvents={sheetIndex === TOP_SNAP ? 'none' : 'box-none'}
@@ -1838,23 +1881,40 @@ export default function MapHome() {
                 ) : undefined
               }
               renderItem={({ item: person }: { item: Person }) => (
-                <PersonRow
-                  uid={person.member.uid}
-                  name={person.name}
-                  photo={photos[person.member.uid] ?? null}
-                  level={person.member.level}
-                  freshness={person.freshness}
-                  spotMs={person.spotMs}
-                  breakUntil={person.member.breakUntil}
-                  loading={person.loading}
-                  failed={person.failed}
-                  nowMs={serverNow}
-                  onPress={() => openPage(person)}
-                  onOpenInMaps={person.spot ? () => setMapsFor({ uid: person.member.uid, isOpen: true }) : undefined}
-                  liveLine={person.liveLine}
-                  whereLine={person.where}
-                  onExplainLive={person.slowed ? () => setExplainingSlowed(true) : undefined}
-                />
+                <View>
+                  <PersonRow
+                    uid={person.member.uid}
+                    name={person.name}
+                    photo={photos[person.member.uid] ?? null}
+                    level={person.member.level}
+                    freshness={person.freshness}
+                    spotMs={person.spotMs}
+                    breakUntil={person.member.breakUntil}
+                    loading={person.loading}
+                    failed={person.failed}
+                    nowMs={serverNow}
+                    onPress={() => openPage(person)}
+                    onOpenInMaps={person.spot ? () => setMapsFor({ uid: person.member.uid, isOpen: true }) : undefined}
+                    liveLine={person.liveLine}
+                    whereLine={person.where}
+                    onExplainLive={person.slowed ? () => setExplainingSlowed(true) : undefined}
+                  />
+                  {/* Look now is for debug viewers until it's checked on phones (an item on its PR). */}
+                  {looking.includes(person.member.uid) || canAsk([memberShows(person.member, serverNow)]) === 'yes' ? (
+                    <DebugOnly fallback={null}>
+                      <Pressable
+                        testID={`look-now-${person.member.uid}`}
+                        accessibilityRole='button'
+                        onPress={() => router.push(`/look/${person.member.uid}`)}
+                        className='ml-[58px] min-h-11 justify-center pb-2'
+                      >
+                        <Text className='font-sans-extrabold text-primary text-sm'>
+                          {looking.includes(person.member.uid) ? 'Looking now' : 'Look now'}
+                        </Text>
+                      </Pressable>
+                    </DebugOnly>
+                  ) : null}
+                </View>
               )}
             />
           )}
@@ -1927,6 +1987,7 @@ const styles = StyleSheet.create({
   pileTouch: { paddingVertical: (48 - PILL_HEIGHT_PT) / 2, alignItems: 'center' },
   pileButton: { position: 'absolute', width: OPEN_BUTTON_PT, height: OPEN_BUTTON_PT, alignItems: 'center', justifyContent: 'center', overflow: 'visible' },
   probeButton: { position: 'absolute', left: 0, top: 0, width: 8, height: 8, opacity: 0.02 },
+  lookingAtYou: { position: 'absolute', left: 16, right: 16 },
   sheet: { borderTopLeftRadius: 28, borderTopRightRadius: 28 },
   handle: { width: 40, height: 5, borderRadius: 3 },
   list: { paddingHorizontal: 20, paddingBottom: 24 },

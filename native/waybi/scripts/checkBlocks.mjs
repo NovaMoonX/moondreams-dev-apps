@@ -72,7 +72,10 @@ const cases = [
     const map = readFileSync(new URL('../src/app/(tabs)/map.tsx', import.meta.url), 'utf8');
     assert.match(map, /const shares = \(member: CircleMember\) => blocksRead && grants\[member\.uid\] === true;/);
     assert.match(map, /others\.filter\(\(member\) => shares\(member\) && readsSpot\(member\)\)/);
-    assert.match(map, /others\.filter\(\(member\) => shares\(member\) && readsLive\(member\)\)/);
+    // Live also reads through a running Look (#1795), which waits for the blocks too; the Live rule checks the block itself.
+    assert.match(map, /const lookingNow = \(member: CircleMember\) => blocksRead && looking\.includes\(member\.uid\);/);
+    assert.match(map, /const sharesLive = \(member: CircleMember\) => shares\(member\) \|\| lookingNow\(member\);/);
+    assert.match(map, /others\.filter\(\(member\) => sharesLive\(member\) && readsLive\(member\)\)/);
     assert.match(map, /splitBlocked\(everyoneElse, blocks/);
     assert.match(map, /seen\.map\(\(member\) => asSeen\(member, grants\[member\.uid\]\)\)/);
   }],

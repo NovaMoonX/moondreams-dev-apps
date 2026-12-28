@@ -1,0 +1,93 @@
+# Look now (#1784), for the person someone wants to look at. Kai asked to see where the test person is right now
+# (lib/40-look.js): the screen a Look notification opens (waybi://look/from/<uid>), with Yes and Not now, and the
+# Looking choice for Kai as a summary row that opens Ask me / Always allow / Never, set to Never and then listed on the
+# Sharing tab so it can be undone (owner, Dec 23). Then a running Look from Mom: the
+# "Mom is looking at where you are" sign with Stop on the map and the Sharing tab, and Mom's screen with Stop now.
+# The asker's side shows only for debug users, and the test person isn't one, so it isn't pictured here.
+appId: dev.moondreams.waybi
+---
+- runFlow: lib/start.yaml
+- extendedWaitUntil:
+    visible:
+      id: map-screen
+    timeout: 30000
+
+# The ask, as its notification opens it.
+- openLink: waybi://look/from/seed-kai
+- extendedWaitUntil:
+    visible: Kai wants to see where you are right now
+    timeout: 15000
+- assertVisible:
+    id: look-yes
+- assertVisible: Not now
+- extendedWaitUntil:
+    visible:
+      id: look-setting-row
+    timeout: 10000
+- assertVisible: '.*Ask me.*'
+- takeScreenshot: 01-ask
+
+# The Looking choice for Kai: three choices, each with a plain line; Ask me is picked.
+- tapOn:
+    id: look-setting-row
+- extendedWaitUntil:
+    visible: Can Kai look at you\?
+    timeout: 5000
+- assertVisible:
+    id: look-setting-always
+- assertVisible:
+    id: look-setting-never
+- assertVisible:
+    id: look-setting-ask
+    checked: true
+- takeScreenshot: 02-looking-choices
+# Never for Kai: the sheet closes on the pick, and the row says what Kai sees now (asking turned off for them).
+- tapOn:
+    id: look-setting-never
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: .*asking is turned off.*
+    timeout: 10000
+- takeScreenshot: 02b-never-for-kai
+
+# Mom's Look is running: the sign with Stop shows on the map, just under the top controls, and on the Sharing tab.
+- runScript:
+    file: lib/40-look.js
+    env:
+      LOOKING: '1'
+# Opened by a link, the screen has nothing to go back to, so its Back button takes you home.
+- tapOn: Back
+- extendedWaitUntil:
+    visible:
+      id: tab-map
+    timeout: 10000
+- tapOn:
+    id: tab-map
+- extendedWaitUntil:
+    visible: Mom is looking at where you are.*
+    timeout: 15000
+- assertVisible:
+    id: looking-at-you-stop
+- takeScreenshot: 03-sign-on-map
+- tapOn:
+    id: tab-sharing
+- extendedWaitUntil:
+    visible: Mom is looking at where you are.*
+    timeout: 10000
+# Below the sign, the list of people with a Looking choice other than Ask me: Sam on Always allow and Kai on Never,
+# each a row to change it (owner, Dec 23: both in one place).
+- scrollUntilVisible:
+    element:
+      id: look-choices
+    timeout: 10000
+- assertVisible: .*Kai can't ask to look at you.*
+- assertVisible: .*Sam can see you Live for 5 min anytime.*
+- takeScreenshot: 04-sign-on-sharing
+
+# A tap on the line opens Mom's Look, with how long is left and Stop now.
+- tapOn: Mom is looking at where you are.*
+- extendedWaitUntil:
+    visible:
+      id: look-stop
+    timeout: 10000
+- takeScreenshot: 05-running-look

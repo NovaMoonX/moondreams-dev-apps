@@ -3,6 +3,7 @@ import type { Reference } from 'firebase-admin/database';
 import { logger } from 'firebase-functions';
 import { onValueWritten } from 'firebase-functions/v2/database';
 
+import { endWaybiLooksFor, endWaybiLooksOnBlock, endWaybiLooksOnHidden } from './lookCallables.js';
 import {
   syncBlock,
   syncDirectShare,
@@ -44,11 +45,20 @@ const rtdbStore = (root: Reference): SharingStore => ({
     (await root.child(path).transaction(update, undefined, false)).committed,
 });
 
-/** Recomputes who sees whom through a circle whenever someone joins, leaves, is removed, or changes their level or break. */
+/**
+ * Recomputes who sees whom through a circle whenever someone joins, leaves, is removed, or changes their level or
+ * break, and ends any Look that the change took off the map.
+ */
 export const syncWaybiCircleMember = onValueWritten(
   { ...TRIGGER_OPTIONS, ref: '/waybi/circles/{cid}/members/{uid}' },
   async (event) => {
     const { cid, uid } = event.params;
+    // A break, a new level, leaving or being removed can end a Look now (#1784); it runs whatever the sync does.
+    await endWaybiLooksFor(event.data.after.ref.root, uid);
+    // Picking Hidden ends the running Looks by this circle's members at once (#1795); a later yes can start one.
+    const levelOf = (value: unknown) => (value as { level?: unknown } | null)?.level;
+    if (levelOf(event.data.after.val()) === 'nothing' && levelOf(event.data.before.val()) !== 'nothing')
+      await endWaybiLooksOnHidden(event.data.after.ref.root, cid, uid);
     const written = await syncMember(
       rtdbStore(event.data.after.ref.root),
       cid,
@@ -70,6 +80,8 @@ export const syncWaybiBlock = onValueWritten(
   { ...TRIGGER_OPTIONS, ref: '/waybi/blocks/{owner}/{person}' },
   async (event) => {
     const { owner, person } = event.params;
+    if (event.data.after.exists())
+      await endWaybiLooksOnBlock(event.data.after.ref.root, owner, person);
     await syncBlock(
       rtdbStore(event.data.after.ref.root),
       owner,
