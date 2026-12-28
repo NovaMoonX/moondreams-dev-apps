@@ -27,6 +27,8 @@ export type WaybiDevice = {
   installId: string;
   token: string;
   platform: 'android' | 'ios';
+  /** The phone's Waybi version, as it saved it (lib/notifications/deviceToken.ts); null before 0.1.7. */
+  appVersion: string | null;
 };
 
 export type PushStore = {
@@ -62,10 +64,11 @@ export function readDevices(
 ): WaybiDevice[] {
   if (rows === null || typeof rows !== 'object') return [];
   return Object.entries(rows).flatMap(([installId, row]): WaybiDevice[] => {
-    const r = row as { token?: unknown; platform?: unknown } | null;
+    const r = row as { token?: unknown; platform?: unknown; appVersion?: unknown } | null;
     if (typeof r?.token !== 'string' || r.token.length === 0) return [];
     if (r.platform !== 'android' && r.platform !== 'ios') return [];
-    return [{ uid, installId, token: r.token, platform: r.platform }];
+    const appVersion = typeof r.appVersion === 'string' ? r.appVersion : null;
+    return [{ uid, installId, token: r.token, platform: r.platform, appVersion }];
   });
 }
 

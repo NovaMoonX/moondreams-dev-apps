@@ -5,7 +5,9 @@ import { type ReactNode, useCallback } from 'react';
 import { ActivityIndicator, BackHandler, Pressable, Text, View } from 'react-native';
 import { useCSSVariable } from 'uniwind';
 
+import { PersonPicture } from '@/components/PersonPicture';
 import { formatCode, LEVEL_CHOICES } from '@/data/circles';
+import type { PhotoOf } from '@/data/photos';
 import type { CircleMember, SharingLevel } from '@/data/sharing';
 
 // The pieces the circle screens share, drawn as the canvas boards draw them (OnbStartCircle, OnbJoinCode,
@@ -71,6 +73,27 @@ export function BackButton({ onPress }: { onPress?: () => void }) {
     >
       <ChevronLeft size={22} color={ink} strokeWidth={2.5} />
     </Pressable>
+  );
+}
+
+/**
+ * The top of a screen opened on top of another: Back and the title on one row, close under the status bar, so the
+ * screen starts with what it's for (owner, Dec 24: Add a place's tall gap and lone Back button read as a "horrible
+ * layout"). A long title wraps to a second line beside Back. `right` holds one quiet action, such as Discard.
+ */
+export function PageHeader({ title, onBack, right }: { title: string; onBack?: () => void; right?: ReactNode }) {
+  return (
+    <View className='flex-row items-center gap-3'>
+      <BackButton onPress={onBack} />
+      <Text
+        accessibilityRole='header'
+        numberOfLines={2}
+        className='font-title text-foreground min-w-0 flex-1 text-[26px] leading-[31px]'
+      >
+        {title}
+      </Text>
+      {right}
+    </View>
   );
 }
 
@@ -303,35 +326,8 @@ export function CodeBoxes({
   );
 }
 
-const initial = (member: CircleMember) =>
-  (member.name ?? '?').trim().charAt(0).toUpperCase() || '?';
-
-/** A member's round initial. */
-export function Avatar({
-  member,
-  size = 'size-11',
-  children,
-}: {
-  member: CircleMember;
-  size?: string;
-  children?: ReactNode;
-}) {
-  return (
-    <View
-      className={cn(
-        'bg-secondary items-center justify-center rounded-full',
-        size,
-      )}
-    >
-      <Text className='font-sans-extrabold text-secondary-foreground'>
-        {children ?? initial(member)}
-      </Text>
-    </View>
-  );
-}
-
-/** Up to three members' initials overlapping, then "+N" for the rest. */
-export function AvatarStack({ members }: { members: CircleMember[] }) {
+/** Up to three members' pictures overlapping, then "+N" for the rest. */
+export function AvatarStack({ members, photoOf }: { members: CircleMember[]; photoOf: PhotoOf }) {
   const shown = members.slice(0, 3);
   const rest = members.length - shown.length;
   return (
@@ -345,7 +341,7 @@ export function AvatarStack({ members }: { members: CircleMember[] }) {
           key={member.uid}
           className='border-background -ml-2 rounded-full border-[3px]'
         >
-          <Avatar member={member} size='size-10' />
+          <PersonPicture uid={member.uid} name={member.name} photo={photoOf(member.uid)} size={40} />
         </View>
       ))}
       {rest > 0 ? (

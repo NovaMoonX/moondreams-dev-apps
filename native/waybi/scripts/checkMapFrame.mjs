@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 
 import { pinKey } from '../src/map/pinKey.ts';
-import { cameraFrame, FRAME_START, framePadding, nextFrameStep, SINGLE_SPOT_ZOOM } from '../src/map/frame.ts';
+import { cameraFrame, FRAME_START, framePadding, middleSheetHeight, nextFrameStep, SINGLE_SPOT_ZOOM } from '../src/map/frame.ts';
 
 const AREA = 800;
 const SHEET_MIDDLE = AREA * 0.52;
@@ -27,6 +27,22 @@ function framedAt(moments) {
 }
 
 const cases = [
+  ["with What's new up the list gives up the room, so the map frames people exactly as without it", () => {
+    // A small iPhone, the folded Fold 8, the OnePlus 12 at larger text, a regular phone and the unfolded Fold 8.
+    const shares = [0.22, 0.52, 0.9];
+    for (const area of [581, 621, 637, 786, 900]) {
+      for (const room of [72, 90]) {
+        const covered = (cardRoom) => middleSheetHeight(area, shares, cardRoom) + RIDE + cardRoom;
+        const frame = (cardRoom) => framePadding({ areaHeight: area, topCovered: TOP, bottomCovered: covered(cardRoom) });
+        assert.ok(Math.abs(frame(room).bottom - frame(0).bottom) < 0.01, `${area}: ${frame(room).bottom} against ${frame(0).bottom}`);
+        assert.ok(area - frame(room).top - frame(room).bottom >= 95.9, `${area}: too little map for two pins`);
+      }
+    }
+  }],
+  ['however tall the card, the middle of the list stays above folded', () => {
+    assert.ok(middleSheetHeight(400, [0.22, 0.52, 0.9], 200) > 400 * 0.22);
+    assert.equal(middleSheetHeight(400, [0.22, 0.52, 0.9], 0), 400 * 0.52);
+  }],
   ['the box holds every spot, own spot included, not only the first', () => {
     const frame = cameraFrame([sam, chris, morgan], padding);
     assert.equal(frame.kind, 'fit');
@@ -123,7 +139,7 @@ const cases = [
   // change of look is a new key and the pin is made again.
   ['a pin is made again when its ring, its initial or the theme changes, and only then', () => {
     const base = { uid: 'sam', scheme: 'light', freshness: 'gettingOld', name: 'Sam' };
-    assert.notEqual(pinKey(base), pinKey({ ...base, freshness: 'lastKnown' }), 'dashed amber to gray past 3 hours');
+    assert.notEqual(pinKey(base), pinKey({ ...base, freshness: 'lastKnown' }), 'faded to faded with a gray ring past 3 hours');
     assert.notEqual(pinKey({ ...base, name: null }), pinKey(base), '"?" to an initial once the name loads');
     assert.notEqual(pinKey(base), pinKey({ ...base, scheme: 'dark' }), 'a light/dark switch');
     assert.equal(pinKey(base), pinKey({ ...base, name: 'Samira' }), 'the same initial keeps the pin');

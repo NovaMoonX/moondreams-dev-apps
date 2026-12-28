@@ -4,6 +4,7 @@ import { getAuth } from '@react-native-firebase/auth';
 import { getDatabase, ref, remove, serverTimestamp, set } from '@react-native-firebase/database';
 import { getId, getInstallations } from '@react-native-firebase/installations';
 import { getMessaging, getToken, onTokenRefresh } from '@react-native-firebase/messaging';
+import * as Application from 'expo-application';
 import { useEffect } from 'react';
 import { Platform } from 'react-native';
 
@@ -29,6 +30,9 @@ async function saveToken(uid: string, token: string): Promise<void> {
   await set(ref(getDatabase(), `waybi/devices/${uid}/${id}`), {
     token,
     platform: Platform.OS === 'ios' ? 'ios' : 'android',
+    // This phone's Waybi version, read only by you and the server: the server sends a check only a version that can
+    // answer it understands (Nova, Dec 28: "Yes to all", the location-stopped notifications, functions quietPhones.ts).
+    ...(Application.nativeApplicationVersion ? { appVersion: Application.nativeApplicationVersion } : {}),
     updatedAt: serverTimestamp(),
   });
   await noteStatus({ ok: true, atMs: Date.now() });

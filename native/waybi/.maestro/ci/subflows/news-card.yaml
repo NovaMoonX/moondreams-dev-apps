@@ -1,0 +1,19 @@
+# Brings the What's new card back on the map, as on a phone that just updated (a fresh install has nothing new to see).
+appId: dev.moondreams.waybi
+---
+- openLink: waybi://dev/components
+# Wait for the screen first: a scroll sent before it opens lands on the map and pulls the people list to the top, where
+# the card hides (the combined 0.1.7 run, Dec 28).
+- extendedWaitUntil:
+    visible: Components
+    timeout: 20000
+- scrollUntilVisible:
+    element: Bring back the news card
+    direction: DOWN
+    timeout: 20000
+    centerElement: true
+- tapOn: Bring back the news card
+- extendedWaitUntil:
+    visible:
+      id: news-card
+    timeout: 10000
