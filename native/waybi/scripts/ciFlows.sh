@@ -307,7 +307,7 @@ if [ ${#screens[@]} -gt 0 ]; then
       screens_db_reset
       resources
       echo "::group::Screens: $name ($mode)"
-      (cd .maestro/screens && mtest "Screens: $name" "$name.yaml" --test-output-dir "../../$runout" > "../../$runout/maestro.log" 2>&1)
+      (cd .maestro/screens && mtest "Screens: $name" -e PHONE="$mode" "$name.yaml" --test-output-dir "../../$runout" > "../../$runout/maestro.log" 2>&1)
       rc=$?
       cat "$runout/maestro.log"
       echo "::endgroup::"
@@ -418,7 +418,7 @@ if [ ${#screens[@]} -gt 0 ]; then
       screens_db_reset
       resources
       echo "::group::Screens: $name ($dev)"
-      (cd .maestro/screens && mtest "Screens: $name" "$name.yaml" --test-output-dir "../../$runout" > "../../$runout/maestro.log" 2>&1)
+      (cd .maestro/screens && mtest "Screens: $name" -e PHONE="$dev" "$name.yaml" --test-output-dir "../../$runout" > "../../$runout/maestro.log" 2>&1)
       rc=$?
       cat "$runout/maestro.log"
       echo "::endgroup::"

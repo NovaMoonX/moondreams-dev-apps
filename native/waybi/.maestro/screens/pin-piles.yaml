@@ -46,7 +46,38 @@ appId: dev.moondreams.waybi
       text: 'opened side-by-side:yes'
     timeout: 10000
 - waitForAnimationToEnd
-# A real tap on one pin of the opened pile opens that person's page.
+# Real taps on the spread-out pins, many times over where the first run missed (three-button, the unfolded Fold 8)
+# and on Nova's phone size: a pin's tap and the map's own tap arrive in either order (Dec 28).
+- runScript: lib/pile-tap-rounds.js
+- repeat:
+    times: ${output.rounds}
+    commands:
+      - runFlow: lib/pile-tap-round.yaml
+- tapOn:
+    id: dev-read-pin-points
+- extendedWaitUntil:
+    visible:
+      id: map-pin-points
+      text: '.*empty@[0-9]+,[0-9]+.*'
+    timeout: 5000
+- copyTextFrom:
+    id: map-pin-points
+- evalScript: ${output.empty = maestro.copiedText.match(/empty@([0-9]+,[0-9]+)/)[1]}
+# A tap on the map away from the pins closes the pile.
+- tapOn:
+    point: ${output.empty}
+- extendedWaitUntil:
+    visible:
+      id: map-pile-open
+      text: 'pile open:no'
+    timeout: 5000
+- tapOn:
+    id: dev-tap-pile
+- extendedWaitUntil:
+    visible:
+      id: map-pile-spread
+      text: 'opened side-by-side:yes'
+    timeout: 10000
 - tapOn:
     id: dev-read-pin-points
 - extendedWaitUntil:

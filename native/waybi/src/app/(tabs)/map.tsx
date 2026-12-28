@@ -78,6 +78,8 @@ const PERSON_ZOOM = 15;
 const INITIAL_ZOOM = 2.5;
 /** How long the map waits after its own press before it closes an opened pile, for a pin's press to arrive. */
 const PIN_TAP_GRACE_MS = 250;
+/** When a tap came in; only ever called from a tap handler. */
+const tapTime = () => Date.now();
 /** Your own pin's id among the piles; a person's id is their uid, which is never this. */
 const ME = 'me';
 /** A pile pin's fixed box: the avatar and its count, the same size whatever the count, so Android draws it whole. */
@@ -800,9 +802,14 @@ export default function MapHome() {
   // Dev builds only: which took the last tap, the map or a pin, for the pin-piles flow's on-screen dump.
   const [lastPress, setLastPress] = useState('no press');
   const pressPin = (person: Person) => {
-    pinPressedAt.current = Date.now();
+    pinPressedAt.current = tapTime();
     if (__DEV__) setLastPress(`pin ${person.name ?? person.member.uid} at ${pinPressedAt.current % 100000}`);
     openPage(person);
+  };
+  // Your own pin in an opened pile takes its tap, so the pile stays open; it has no page of its own to open.
+  const pressMe = () => {
+    pinPressedAt.current = tapTime();
+    if (__DEV__) setLastPress(`pin me at ${pinPressedAt.current % 100000}`);
   };
   const pilePins: PilePin[] = [
     ...pinned.map((person) => {
@@ -834,12 +841,20 @@ export default function MapHome() {
     });
     screenRef.current.measureInWindow((left, top) => {
       const scale = PixelRatio.get();
+      // A spot on the map with no pin: across from the pile, near the map's right edge.
+      const pile = piles.find((candidate) => candidate.ids.length > 1);
       Promise.all(spots.map((spot) => map.project(spot.at)))
         .then((points) =>
           setPinPoints(
             points
               .map(([x, y], i) => `${spots[i].label}@${Math.round((left + x) * scale)},${Math.round((top + y) * scale)}`)
-              .join(' ') || 'no pins',
+              .join(' ')
+              .concat(
+                pile
+                  ? ` empty@${Math.round((left + mapSize.width * 0.9) * scale)},${Math.round((top + (points[spots.findIndex((spot) => spot.label === 'pile' || pile.ids.includes(spot.label))]?.[1] ?? 0)) * scale)}`
+                  : '',
+              )
+              .trim() || 'no pins',
           ),
         )
         .catch(() => setPinPoints('could not read'));
@@ -1043,7 +1058,7 @@ export default function MapHome() {
                     if (id === ME) {
                       const spot = mySpot as LiveSpot;
                       return (
-                        <RefreshingPin key={`me${pinsKey}`} id='me' lngLat={at ?? [spot.lon, spot.lat]}>
+                        <RefreshingPin key={`me${pinsKey}`} id='me' lngLat={at ?? [spot.lon, spot.lat]} onPress={ring ? pressMe : undefined}>
                           <MyPin uid={user?.uid ?? ''} name={user ? memberName(user) : null} photo={myPhoto} />
                         </RefreshingPin>
                       );
@@ -1157,6 +1172,11 @@ export default function MapHome() {
               setLastSpread('closed');
             }}
           />
+        ) : null}
+        {__DEV__ ? (
+          <Text testID='map-pile-open' style={styles.probe}>
+            {`pile open:${openPile ? 'yes' : 'no'}`}
+          </Text>
         ) : null}
         {__DEV__ ? (
           <Text testID='map-last-press' style={styles.probe}>
