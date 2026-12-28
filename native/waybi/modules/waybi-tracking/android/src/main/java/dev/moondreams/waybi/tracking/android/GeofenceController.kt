@@ -124,6 +124,10 @@ internal object GeofenceController {
         thread.execute {
             // As a real one: kept only for circles that hear about the place right now, so nothing while Hidden.
             val hearing = PlaceWatch.hearingNow(state, placeId)
+            // Said in the log, as the counters reach the phone's storage only every 30 seconds (the emulator check
+            // reads this line when a test arrival doesn't show).
+            Log.i(TAG, "test visit at $placeId: ${state.places.size} places watched, heard by ${hearing.size}, " +
+                "signed in ${TrackingController.uid != null}")
             if (hearing.isEmpty()) TrackingController.counters.add("visits.private")
             else record(Visit(placeId, VisitKind.valueOf(kind), now(), hearing))
         }
