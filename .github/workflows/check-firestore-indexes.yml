@@ -123,6 +123,7 @@ jobs:
       - run: npm run check:waybi-place-search
       - run: npm run check:waybi-places
       - run: npm run check:waybi-map-bearings
+      - run: npm run check:waybi-size-labels
       - run: npm run check:waybi-place-watch
       - run: npm run check:waybi-place-overlap
       - run: npm run check:waybi-map-zoom-views

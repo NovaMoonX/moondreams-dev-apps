@@ -336,11 +336,9 @@ export default function EditPlace() {
                 : (formatDistance(radiusM, unit) ?? '')}
             </Text>
           </View>
+          {/* No hint under it: the size's name above and the ring on the map show what it does (owner: no helper text
+              for what the screen already shows; the hint was cut on the folded Fold, Dec 28). */}
           <SizeSlider value={radiusM} unit={unit} onChange={setRadiusM} />
-          <Text className='text-muted-foreground font-sans text-[13px]'>
-            Tap a size or slide in between. You count as here once you&apos;re
-            inside the circle.
-          </Text>
         </View>
       </ScrollView>
     </Screen>

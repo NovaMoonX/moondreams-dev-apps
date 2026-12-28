@@ -38,9 +38,11 @@ appId: dev.moondreams.waybi
     timeout: 2000
 - tapOn: School
 # The smallest size, Building: 200 ft (owner, Dec 27; was 350 ft).
-- tapOn: Building
+- tapOn:
+    id: place-size-0
 - takeScreenshot: 03b-smallest-size
-- tapOn: Neighborhood
+- tapOn:
+    id: place-size-2
 - takeScreenshot: 03-name-and-size
 - tapOn:
     id: place-next
