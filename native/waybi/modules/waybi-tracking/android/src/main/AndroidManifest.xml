@@ -11,6 +11,11 @@
   <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
   <application>
+    <!-- Waybi's other notifications (the server's "Your location isn't updating", #1856) use Pip's outline too. Without
+         it Android draws the app icon in one colour, which shows as a plain white square in the status bar. -->
+    <meta-data
+      android:name="com.google.firebase.messaging.default_notification_icon"
+      android:resource="@drawable/waybi_tracking_notification" />
     <service
       android:name=".TrackingService"
       android:exported="false"
