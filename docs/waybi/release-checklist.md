@@ -2,6 +2,8 @@
 
 Tap through this before a Waybi release merges, on an Android emulator (the Maestro flows in CI, or the owner's Mac session), and again on the owner's phone once the build is in Play's internal testing (`.claude/rules/waybi.md` "How Waybi is checked"). Note anything that fails in the release PR, or as a new issue once it's out.
 
+The release PR (the one that bumps the version) carries the `all-screens` label before its last push, so CI runs every screens flow and not only the ones the PR changes. Without it a release PR changes no flow, both screens parts skip, and its phone checks show green after running only core and live (0.1.6's #1947, Dec 28).
+
 Each line names what to do and what should happen. A line that the Maestro flows already cover says so, and the run's screenshots stand in for tapping it by hand on the emulator; on the phone, tap every line.
 
 ## Getting in
@@ -62,6 +64,7 @@ Each line names what to do and what should happen. A line that the Maestro flows
 ## Units and words on every screen
 
 - [ ] **Distances:** miles by default, kilometres when chosen in settings; close by, the smaller unit (feet, or metres in km mode). Minutes read "min", never a bare number or "m" (owner, Dec 22: "Is this 20 minutes or 20 miles? ... Design should've caught this").
+- [ ] **Store pictures:** any line of `docs/waybi/store-pictures.md` changed since the last release is a picture to make again (`npm run make:waybi-store-pictures -- <folder>`), show Nova and upload with this one.
 
 ## Before 0.1.4 can go out
 
