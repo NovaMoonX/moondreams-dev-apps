@@ -361,7 +361,7 @@
               ".validate": "newData.isNumber() && newData.val() >= -180 && newData.val() <= 180"
             },
             "radiusM": {
-              ".validate": "newData.isNumber() && newData.val() >= 100 && newData.val() <= 500"
+              ".validate": "newData.isNumber() && newData.val() >= 60 && newData.val() <= 500"
             },
             "address": {
               ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 200"
@@ -402,7 +402,7 @@
               ".validate": "newData.isNumber() && newData.val() >= -180 && newData.val() <= 180"
             },
             "radiusM": {
-              ".validate": "newData.isNumber() && newData.val() >= 100 && newData.val() <= 500"
+              ".validate": "newData.isNumber() && newData.val() >= 60 && newData.val() <= 500"
             },
             "address": {
               ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 200"
