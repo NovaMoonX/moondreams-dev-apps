@@ -17,4 +17,25 @@ if [ -n "$bool" ]; then
   echo "::error::A Maestro text selector is a bare Yes, No, On, Off, True or False, which YAML reads as true or false. Quote it: tapOn: \"Yes\"."
   exit 1
 fi
-echo "Maestro selectors: no unescaped pattern characters, no bare yes or no."
+# Every flow is valid YAML: an unquoted value with " : " in it (a ${...} expression with ? :) parses as a mapping, and
+# Maestro stops before the flow's first step with "Parsing Failed" (the third group's first full run, Dec 28).
+if python3 -c 'import yaml' 2>/dev/null; then
+  if ! python3 - <<'PY'
+import glob, sys, yaml
+bad = 0
+for path in sorted(glob.glob('.maestro/**/*.yaml', recursive=True)):
+    try:
+        list(yaml.safe_load_all(open(path)))
+    except yaml.YAMLError as error:
+        bad += 1
+        print(f'{path}: {error}'.replace('\n', ' '))
+sys.exit(1 if bad else 0)
+PY
+  then
+    echo "::error::A Maestro flow isn't valid YAML, so Maestro can't open it. Quote a value that holds \" : \", such as a \${...} expression with ? and :."
+    exit 1
+  fi
+else
+  echo "::warning::PyYAML isn't installed here, so the flows weren't parsed as YAML."
+fi
+echo "Maestro selectors: no unescaped pattern characters, no bare yes or no; every flow parses."
