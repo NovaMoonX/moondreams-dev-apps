@@ -1,7 +1,8 @@
 import { Button, Screen } from '@moondreams/native-ui';
 import { isStuck } from '@shared/reports/outbox';
+import { useNavigation } from 'expo-router';
 import { Check, CloudUpload, type LucideIcon, Phone, WifiOff } from 'lucide-react-native';
-import { useEffect } from 'react';
+import { useCallback, useEffect } from 'react';
 import { Text, View } from 'react-native';
 
 import { useAuth } from '@/auth/AuthProvider';
@@ -24,7 +25,12 @@ export default function ReportThanks() {
   const key = useLastSent();
   const isOnline = useIsOnline();
   const waiting = useWaitingReports(uid).find((each) => each.key === key);
-  const { open, sheet } = usePersonSheet(uid, goBack);
+  const navigation = useNavigation();
+  // Only from here: a block that finishes after this screen was left would close the one under it.
+  const leave = useCallback(() => {
+    if (navigation.isFocused()) goBack();
+  }, [navigation]);
+  const { open, sheet } = usePersonSheet(uid, leave);
   const [live, tint] = [useColor('live'), useColor('secondary-foreground')];
   const primary = useColor('primary');
 
@@ -38,8 +44,8 @@ export default function ReportThanks() {
   // Turned away for good, which the person has just been told, or opened by its address: nothing to say here.
   const isNothing = key === null || draft === null;
   useEffect(() => {
-    if (isNothing) goBack();
-  }, [isNothing]);
+    if (isNothing) leave();
+  }, [isNothing, leave]);
   if (isNothing) return <Screen>{null}</Screen>;
 
   const arrival: Arrival =
@@ -59,7 +65,7 @@ export default function ReportThanks() {
                 {blockTooLabel(person.name)}
               </Button>
             )}
-            <Button testID='report-done' size='full' variant={person.blocked ? 'primary' : 'tertiary'} onPress={goBack}>
+            <Button testID='report-done' size='full' variant={person.blocked ? 'primary' : 'tertiary'} onPress={leave}>
               Done
             </Button>
           </View>

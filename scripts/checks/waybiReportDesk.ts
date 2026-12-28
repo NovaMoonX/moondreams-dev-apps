@@ -174,6 +174,7 @@ function setUp(reports: Record<string, Tree>, answers: unknown[][] = []) {
     reportsWhere: never,
     reportsOf: never,
     reportsAbout: never,
+    hasSignIn: never,
   };
   return {
     store,

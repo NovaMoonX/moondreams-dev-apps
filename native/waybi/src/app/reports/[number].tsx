@@ -116,7 +116,7 @@ export default function YourReport() {
       <ReportPage title='Your report'>
         <Text className='text-muted-foreground font-sans text-base'>
           {loaded
-            ? 'This report isn’t here any more. Reports are deleted after a year.'
+            ? 'This report isn’t here any more. Reports are deleted after a year, or sooner if an account is deleted.'
             : isOnline === false
               ? 'Your report shows here when you’re back online.'
               : 'Getting your report…'}

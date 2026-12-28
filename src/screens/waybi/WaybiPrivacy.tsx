@@ -87,7 +87,7 @@ export default function WaybiPrivacy() {
           </li>
           <li>
             <strong>People you report:</strong> who they are, with their name
-            and photo as you see them, what you say is wrong and what you write.
+            and photo as they are then, what you say is wrong and what you write.
             Waybi doesn&apos;t add where you or they are, or who else is in your
             circles.
           </li>
@@ -199,8 +199,9 @@ export default function WaybiPrivacy() {
           about 30 days after your phone sent it. A picture in a report is
           deleted after 30 days and the rest of the report after a year. Both go
           sooner if you delete your account, and a report about someone also
-          goes when they delete theirs. The words of an answer to you can
-          stay in the history of a private list. Everything else is kept while
+          goes when they delete theirs. The words of an answer to you, and
+          the date and reason of a report without any name, can stay in the
+          history of a private list. Everything else is kept while
           your account is open. When you delete your account in the app, your
           circles stop seeing you right away, and within 14 days your Waybi data
           and phone number are removed for good. Your places go too, unless you

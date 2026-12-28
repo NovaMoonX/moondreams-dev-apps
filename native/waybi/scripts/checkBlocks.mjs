@@ -112,6 +112,8 @@ const cases = [
     assert.deepEqual(choicesFor(alex, { ...family, canRemove: false }).map(({ step }) => step), ['block', 'report']);
     assert.deepEqual(choicesFor({ ...alex, blocked: true }, family).map(({ step }) => step), ['unblock', 'report', 'remove']);
     assert.deepEqual(choicesFor(alex, null).map(({ step }) => step), ['block', 'report']);
+    const map = readFileSync(new URL('../src/app/(tabs)/map.tsx', import.meta.url), 'utf8');
+    assert.match(map, /blocked: false \}, sheetCircle\)/, "their page's row opens every choice, Report included, for everyone");
     assert.equal(pageRowLabel('Alex'), 'Block or report Alex');
     assert.equal(pageRowLabel(null), 'Block or report this person');
   }],

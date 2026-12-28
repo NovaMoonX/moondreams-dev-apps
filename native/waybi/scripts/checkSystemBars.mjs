@@ -2,7 +2,7 @@
 // buttons on a OnePlus 12 and cut off on a folded Galaxy Fold 8). Checks:
 // 1. The tab bar's height fits its contents at every text size it follows, and the tabs layout adds the system's bottom
 //    inset to both the height and the bottom padding.
-// 2. Every screen file draws through `Screen` (or `AskScreen`, which uses it), which owns the safe-area padding, so no
+// 2. Every screen file draws through `Screen` (or `AskScreen` or `ReportPage`, which use it), which owns the safe-area padding, so no
 //    screen places its own content at the edge.
 // 3. No app file pins anything to the bottom edge itself (`position: 'absolute'` with `bottom: 0`) outside
 //    packages/native-ui, whose StickyFooter and Sheet add the inset.
@@ -57,7 +57,7 @@ walk(APP).forEach((file) => {
   const source = fs.readFileSync(file, 'utf8');
   if (rel.startsWith(`dev${path.sep}`) || NOT_SCREENS.has(path.basename(file))) return;
   screens += 1;
-  if (!/<(Screen|AskScreen)\b/.test(source)) problems.push(`${rel}: draw the screen through Screen, which keeps clear of the system's bars.`);
+  if (!/<(Screen|AskScreen|ReportPage)\b/.test(source)) problems.push(`${rel}: draw the screen through Screen, which keeps clear of the system's bars.`);
 });
 walk(path.join(ROOT, 'src')).forEach((file) => {
   const source = fs.readFileSync(file, 'utf8');
@@ -72,7 +72,7 @@ walk(path.join(ROOT, 'src')).forEach((file) => {
   const hooks = source.match(/=\s*useBringToTop\(\)/g) ?? [];
   if (hooks.length === 0) return;
   lifting += 1;
-  const screens = source.match(/<(Screen|AskScreen)\b[^>]*>/g) ?? [];
+  const screens = source.match(/<(Screen|AskScreen|ReportPage)\b[^>]*>/g) ?? [];
   if (screens.length > 0 && !screens.some((tag) => /\blink=\{/.test(tag)))
     problems.push(
       `${path.relative(ROOT, file)}: calls useBringToTop and draws its Screen, so pass the hook's link to the Screen (<Screen link={…}>); otherwise the field never moves.`,

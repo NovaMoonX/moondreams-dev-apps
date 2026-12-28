@@ -19,7 +19,7 @@ For the owner's copy:
 
 - **Report** is on the sheet that opens from a person's page and a circle's list, beside **Block**. Four reasons, words if they want, **What's sent**, Send. Someone blocked can be reported too.
 - `sendWaybiReport` takes `about` (`{ uid, name, reason }`). The server looks up the name and picture as the sender sees them now, so a changed app can't send others in their place. If the two share no circle any more, the name is the one the app knew and there is no picture. It keeps no detail of the phone, no place and no circle.
-- Everything else is the problem report's: 20 a day for both together, a picture kept 30 days and the rest a year, gone with the sender's account. **It also goes with the account of the person it is about.** One sent after that account's deletion began is refused, and the sender is told why.
+- Everything else is the problem report's: 20 a day for both together, a picture kept 30 days and the rest a year, gone with the sender's account. **It also goes with the account of the person it is about.** One sent after that account's deletion began, or once it is over, is refused, and the sender is told why. Where the sign-in stays for the site's other apps, it is kept with no name.
 - **The person reported is never told**, by a notification, a screen or a changed number.
 - The sender's own copy says what was wrong and never who. **Your reports** lists it as **About a person**, in case someone else picks up the phone.
 - The owner is notified on her phone when one comes in, once, with no name or reason, because the app says most are read within a day.

@@ -91,6 +91,8 @@ export type ReportStore = {
   reportsOf(uid: string): Promise<string[]>;
   /** Numbers of the reports about this person. */
   reportsAbout(uid: string): Promise<string[]>;
+  /** Whether this person still has a sign-in: a finished deletion leaves no other mark. */
+  hasSignIn(uid: string): Promise<boolean>;
 };
 
 export type ReportRefusalReason =
@@ -344,6 +346,10 @@ const isBeingDeleted = async (store: ReportStore, uid: string) =>
   typeof fieldsOf(await store.read(`waybi/deletions/${uid}`)).startedAt ===
   'number';
 
+/** Their account is being deleted or already is. In this order, since the deletion's own record goes last. */
+const isGone = async (store: ReportStore, uid: string) =>
+  (await isBeingDeleted(store, uid)) || !(await store.hasSignIn(uid));
+
 /**
  * Keeps one report. Sending the same `key` again answers with the number it already has, so a phone that never heard
  * the answer can't make two; a send that stopped part way is finished under the number it was given.
@@ -359,7 +365,7 @@ export async function sendReport(
   const sentPicture = asked === null ? cleanPicture(sent.picture) : null;
   if (await isBeingDeleted(store, uid))
     throw new ReportRefusal('deleting', 'failed-precondition');
-  if (asked !== null && (await isBeingDeleted(store, asked.uid)))
+  if (asked !== null && (await isGone(store, asked.uid)))
     throw new ReportRefusal('person-gone', 'failed-precondition');
 
   const claim = await claimSend(store, uid, key, now);
@@ -389,7 +395,7 @@ export async function sendReport(
     !(await markSend(store, uid, key, { number }))
   )
     return refuseDeleted(store, number);
-  if (about !== null && (await isBeingDeleted(store, about.uid)))
+  if (about !== null && (await isGone(store, about.uid)))
     return refuseDeleted(store, number, 'person-gone');
   if (picture !== null) await store.savePicture(picturePath(number), picture);
   else if (claim.number !== null)

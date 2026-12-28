@@ -37,9 +37,20 @@ export function readAbout(value: unknown): AboutPerson | null {
   return { uid, name: cleanName(name), reason: reason as PersonReason };
 }
 
+/** Whether Waybi holds anything of theirs. Someone who deleted it but uses the site's other apps has a sign-in and nothing here. */
+const isInWaybi = async (store: Pick<ReportStore, 'read'>, uid: string) =>
+  (
+    await Promise.all(
+      ['userCircles', 'devices', 'live', 'myPhoto'].map((node) =>
+        store.read(`waybi/${node}/${uid}`),
+      ),
+    )
+  ).some((value) => value !== null && value !== undefined);
+
 /**
  * Their name and picture as `viewer` sees them now, read here so a changed app can't send others in their place. When
- * the two share no circle any more there is nothing to read: the name stays the one the app knew them by.
+ * the two share no circle any more there is nothing to read: the name stays the one the app knew them by, unless they
+ * deleted Waybi and the name went with it.
  */
 export async function seenBy(
   store: Pick<ReportStore, 'read'>,
@@ -66,8 +77,10 @@ export async function seenBy(
     }),
   );
   const all = seen.flat();
+  const name = all.find((one) => one.name !== null)?.name ?? null;
   return {
-    name: all.find(({ name }) => name !== null)?.name ?? about.name,
+    name:
+      name ?? ((await isInWaybi(store, about.uid)) ? about.name : null),
     picture: all.find(({ picture }) => picture !== null)?.picture ?? null,
   };
 }

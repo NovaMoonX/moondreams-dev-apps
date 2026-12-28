@@ -1100,13 +1100,8 @@ export default function MapHome() {
                 onExplainLive={openPerson.slowed ? () => setExplainingSlowed(true) : undefined}
                 blockRow={{
                   label: pageRowLabel(openPerson.name),
-                  // With one thing to do, its question comes straight away.
                   onPress: () =>
-                    personSheet.open(
-                      { uid: openPerson.member.uid, name: openPerson.name, blocked: false },
-                      sheetCircle,
-                      sheetCircle?.canRemove ? 'choices' : 'block',
-                    ),
+                    personSheet.open({ uid: openPerson.member.uid, name: openPerson.name, blocked: false }, sheetCircle),
                 }}
               />
             </BottomSheetScrollView>

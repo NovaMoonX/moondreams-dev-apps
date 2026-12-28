@@ -68,6 +68,8 @@ function memoryStore() {
   const tree: Tree = {};
   const pictures = new Map<string, string>();
   const failing = new Set<string>();
+  /** Whose sign-in a deletion took. */
+  const signedOutForGood = new Set<string>();
   const running: { path: string; isEnded: boolean }[] = [];
   const hooks: { afterSave?: () => Promise<void> } = {};
   const parts = (path: string) => path.split('/').filter(Boolean);
@@ -155,6 +157,10 @@ function memoryStore() {
         .filter(([, report]) => report.uid === uid)
         .map(([number]) => number);
     },
+    hasSignIn: async (uid) => {
+      await turn();
+      return !signedOutForGood.has(uid);
+    },
     reportsAbout: async (uid) => {
       await turn();
       return all()
@@ -164,7 +170,7 @@ function memoryStore() {
         .map(([number]) => number);
     },
   };
-  return { store, get, set, pictures, failing, hooks };
+  return { store, get, set, pictures, failing, hooks, signedOutForGood };
 }
 
 const NOW = 1_800_000_000_000;
@@ -805,6 +811,7 @@ await check(
   async () => {
     const db = withAlex();
     db.set('waybi/circles/family/members/alex', null);
+    db.set('waybi/devices/alex', { phone: { token: 't' } });
     await sendReport(
       sam(db.store),
       aboutAlex({ about: { uid: 'alex', name: 'Alex', reason: 'other' } }),
@@ -858,6 +865,24 @@ await check(
     await refused('person-gone', () =>
       sendReport(sam(db.store), aboutAlex({ key: 'a-third-key' })),
     );
+  },
+);
+
+await check(
+  'a report that waited on the phone until the deletion was over is refused, or kept with no name where the sign-in stays',
+  async () => {
+    const db = withAlex();
+    db.set('waybi/circles/family/members/alex', null);
+    db.set('waybi/circlePhotos/family/alex', null);
+    const waited = aboutAlex({
+      about: { uid: 'alex', name: 'Alex', reason: 'scared' },
+    });
+    db.signedOutForGood.add('alex');
+    await refused('person-gone', () => sendReport(sam(db.store), waited));
+    assert.equal(db.get('waybi/problemReports'), null);
+    db.signedOutForGood.clear();
+    await sendReport(sam(db.store), waited);
+    assert.doesNotMatch(JSON.stringify(db.get('waybi')), /Alex/);
   },
 );
 

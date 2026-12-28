@@ -1,4 +1,5 @@
 import { getApps, initializeApp } from 'firebase-admin/app';
+import { getAuth } from 'firebase-admin/auth';
 import { getDatabase } from 'firebase-admin/database';
 import { getStorage } from 'firebase-admin/storage';
 
@@ -60,5 +61,16 @@ export function reportStore(): ReportStore {
       keysOf(
         (await reports.orderByChild('about/uid').equalTo(uid).get()).val(),
       ),
+    hasSignIn: (uid) =>
+      getAuth()
+        .getUser(uid)
+        .then(
+          () => true,
+          (error: unknown) => {
+            if ((error as { code?: unknown }).code === 'auth/user-not-found')
+              return false;
+            throw error;
+          },
+        ),
   };
 }

@@ -36,6 +36,7 @@ const store: ReportStore = {
   reportsWhere: notHere,
   reportsOf: notHere,
   reportsAbout: notHere,
+  hasSignIn: notHere,
 };
 
 const results = await Promise.all(
