@@ -3,6 +3,11 @@
 # only the map inside an opened pile (pin-piles, Dec 28); this checks a pin on its own does open the page.
 appId: dev.moondreams.waybi
 ---
+# The phone's own spot about 1 km north of Kai's, so the map frames both together (on the emulator's own California
+# spot, the frame came down to the whole country, or left your pin off screen when it came in after the frame, Dec 28).
+- setLocation:
+    latitude: 40.6872
+    longitude: -73.9442
 - runFlow: lib/start.yaml
 - extendedWaitUntil:
     visible:

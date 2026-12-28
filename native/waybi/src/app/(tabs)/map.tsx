@@ -760,6 +760,9 @@ export default function MapHome() {
     return () => clearTimeout(timer);
   }, [frameFor, hasHolders, allRead, waitedFor]);
   const latestSpots = useRef(spotsToFrame);
+  // Dev builds only: who the last frame was made around, so the pins clear check covers the framed pins only (a spot
+  // that came in after the frame, far away, is off screen by design).
+  const framedUids = useRef<Set<string>>(new Set());
   useEffect(() => {
     latestSpots.current = spotsToFrame;
   });
@@ -777,6 +780,7 @@ export default function MapHome() {
     });
     frameState.current = step.state;
     if (!step.frame) return;
+    framedUids.current = new Set(latestSpots.current.map((entry) => entry.uid));
     const frame = cameraFrame(latestSpots.current.map((entry) => entry.spot), paddingAt(sheetIndex));
     if (frame?.kind === 'fit') camera.current?.fitBounds(frame.bounds, { padding: frame.padding, duration: 600 });
     else if (frame) camera.current?.flyTo({ center: frame.center, zoom: frame.zoom, padding: frame.padding, duration: 600 });
@@ -886,14 +890,15 @@ export default function MapHome() {
   const readPinPoints = () => {
     const map = mapRef.current;
     if (!map || !screenRef.current) return setPinPoints('no map');
-    const spots: { label: string; at: [number, number] }[] = piles.flatMap((pile) => {
+    const uidOf = (id: string) => (id === ME ? (uid ?? ME) : id);
+    const spots: { label: string; at: [number, number]; uids: string[] }[] = piles.flatMap((pile) => {
       const label = (id: string) => (id === ME ? 'me' : (byUid[id]?.name ?? id));
       if (pile.ids.length > 1 && pile.key === openPile?.key) {
         const ring = ringSpots(pile, zoom);
-        return pile.ids.map((id) => ({ label: label(id), at: ring[id] }));
+        return pile.ids.map((id) => ({ label: label(id), at: ring[id], uids: [uidOf(id)] }));
       }
-      if (pile.ids.length > 1) return [{ label: 'pile', at: pile.center }];
-      return [{ label: label(pile.ids[0]), at: pile.center }];
+      if (pile.ids.length > 1) return [{ label: 'pile', at: pile.center, uids: pile.ids.map(uidOf) }];
+      return [{ label: label(pile.ids[0]), at: pile.center, uids: [uidOf(pile.ids[0])] }];
     });
     const boxOf = (ref: { current: { measureInWindow: (cb: (x: number, y: number, w: number, h: number) => void) => void } | null }) =>
       new Promise<Box | null>((done) => {
@@ -929,7 +934,14 @@ export default function MapHome() {
               ...(pileAt ? [`empty@${px(emptyX, pileAt.y)}`] : []),
               // Center on me's own touch box, so a flow can tap just outside it and see the map take that tap.
               ...(center ? [`center-box@${px(center.left - left, center.top - top)},${px(center.right - left, center.bottom - top)}`] : []),
-              pinsClear(named, mapSize, covers),
+              // Only the pins the frame was made around; before any frame, every pin.
+              pinsClear(
+                named.filter(
+                  (_, i) => framedUids.current.size === 0 || spots[i].uids.some((id) => framedUids.current.has(id)),
+                ),
+                mapSize,
+                covers,
+              ),
             ].join(' ') || 'no pins',
           );
         })
