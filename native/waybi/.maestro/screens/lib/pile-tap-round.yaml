@@ -1,19 +1,10 @@
-# One round of real taps on an opened pile (pin-piles.yaml): Kai's pin opens Kai's page, then your own pin leaves the
-# pile open. The places are read again each time, since opening Kai's page moves the map to Kai.
+# One round of real taps on an opened pile (pin-piles.yaml): Kai's button opens Kai's page and closes the pile, then,
+# with the pile opened again, your own button leaves it open.
 appId: dev.moondreams.waybi
 ---
+- runFlow: open-pile-real-tap.yaml
 - tapOn:
-    id: dev-read-pin-points
-- extendedWaitUntil:
-    visible:
-      id: map-pin-points
-      text: '.*Kai@[0-9]+,[0-9]+.*'
-    timeout: 5000
-- copyTextFrom:
-    id: map-pin-points
-- evalScript: ${output.kai = maestro.copiedText.match(/Kai@([0-9]+,[0-9]+)/)[1]}
-- tapOn:
-    point: ${output.kai}
+    id: pile-person-seed-kai
 - extendedWaitUntil:
     visible:
       id: person-page-name
@@ -25,27 +16,14 @@ appId: dev.moondreams.waybi
       id: person-page
     timeout: 5000
 - waitForAnimationToEnd
-- assertVisible:
-    id: map-pile-open
-    text: 'pile open:yes'
+- runFlow: open-pile-real-tap.yaml
 - tapOn:
-    id: dev-read-pin-points
-- extendedWaitUntil:
-    visible:
-      id: map-pin-points
-      text: '.*me@[0-9]+,[0-9]+.*'
-    timeout: 5000
-- copyTextFrom:
-    id: map-pin-points
-- evalScript: ${output.me = maestro.copiedText.match(/me@([0-9]+,[0-9]+)/)[1]}
-- tapOn:
-    point: ${output.me}
+    id: pile-person-me
 - extendedWaitUntil:
     visible:
       id: map-last-press
       text: 'pin me at .*'
     timeout: 5000
-# Longer than the map's wait before it closes a pile, so a close would have happened by now.
 - extendedWaitUntil:
     visible: 'nothing shows this text'
     optional: true
@@ -53,3 +31,21 @@ appId: dev.moondreams.waybi
 - assertVisible:
     id: map-pile-open
     text: 'pile open:yes'
+# A tap on the map away from the pins closes the pile.
+- tapOn:
+    id: dev-read-pin-points
+- extendedWaitUntil:
+    visible:
+      id: map-pin-points
+      text: '.*empty@[0-9]+,[0-9]+.*'
+    timeout: 5000
+- copyTextFrom:
+    id: map-pin-points
+- evalScript: ${output.empty = maestro.copiedText.match(/empty@([0-9]+,[0-9]+)/)[1]}
+- tapOn:
+    point: ${output.empty}
+- extendedWaitUntil:
+    visible:
+      id: map-pile-open
+      text: 'pile open:no'
+    timeout: 5000

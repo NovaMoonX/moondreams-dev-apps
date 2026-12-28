@@ -1,0 +1,26 @@
+# One real tap on Kai's pin on its own (single-pin-tap.yaml): it opens Kai's page, then back to the map.
+appId: dev.moondreams.waybi
+---
+- tapOn:
+    id: dev-read-pin-points
+- extendedWaitUntil:
+    visible:
+      id: map-pin-points
+      text: '.*Kai@[0-9]+,[0-9]+.*'
+    timeout: 5000
+- copyTextFrom:
+    id: map-pin-points
+- evalScript: ${output.kai = maestro.copiedText.match(/Kai@([0-9]+,[0-9]+)/)[1]}
+- tapOn:
+    point: ${output.kai}
+- extendedWaitUntil:
+    visible:
+      id: person-page-name
+      text: Kai
+    timeout: 10000
+- back
+- extendedWaitUntil:
+    notVisible:
+      id: person-page
+    timeout: 5000
+- waitForAnimationToEnd

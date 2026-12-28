@@ -26,70 +26,16 @@ appId: dev.moondreams.waybi
     optional: true
     timeout: 3000
 - takeScreenshot: 01-pile
-# A real tap on the pile, where the dev screen says it sits, as a finger would; the dev tap below is only for the
-# picture. A miss when aimed at the pile is an app fault (a tap area too small), not the flow's.
-- tapOn:
-    id: dev-read-pin-points
-- extendedWaitUntil:
-    visible:
-      id: map-pin-points
-      text: '.*pile@[0-9]+,[0-9]+.*'
-    timeout: 5000
-- copyTextFrom:
-    id: map-pin-points
-- evalScript: ${output.pile = maestro.copiedText.match(/pile@([0-9]+,[0-9]+)/)[1]}
-- tapOn:
-    point: ${output.pile}
-- extendedWaitUntil:
-    visible:
-      id: map-pile-spread
-      text: 'opened side-by-side:yes'
-    timeout: 10000
-- waitForAnimationToEnd
-# Real taps on the spread-out pins, many times over where the first run missed (three-button, the unfolded Fold 8)
-# and on Nova's phone size: a pin's tap and the map's own tap arrive in either order (Dec 28).
-- runScript: lib/pile-tap-rounds.js
+# Real taps, as a finger would, five rounds on every phone: the pile at the place the dev screen reports, then each
+# person's button over the map (Dec 28: a tap on a pin the map draws often reached only the map). The dev tap below is
+# only for the picture.
 - repeat:
-    times: ${output.rounds}
+    times: 5
     commands:
       - runFlow: lib/pile-tap-round.yaml
+- runFlow: lib/open-pile-real-tap.yaml
 - tapOn:
-    id: dev-read-pin-points
-- extendedWaitUntil:
-    visible:
-      id: map-pin-points
-      text: '.*empty@[0-9]+,[0-9]+.*'
-    timeout: 5000
-- copyTextFrom:
-    id: map-pin-points
-- evalScript: ${output.empty = maestro.copiedText.match(/empty@([0-9]+,[0-9]+)/)[1]}
-# A tap on the map away from the pins closes the pile.
-- tapOn:
-    point: ${output.empty}
-- extendedWaitUntil:
-    visible:
-      id: map-pile-open
-      text: 'pile open:no'
-    timeout: 5000
-- tapOn:
-    id: dev-tap-pile
-- extendedWaitUntil:
-    visible:
-      id: map-pile-spread
-      text: 'opened side-by-side:yes'
-    timeout: 10000
-- tapOn:
-    id: dev-read-pin-points
-- extendedWaitUntil:
-    visible:
-      id: map-pin-points
-      text: '.*Kai@[0-9]+,[0-9]+.*'
-    timeout: 5000
-- copyTextFrom:
-    id: map-pin-points
-- evalScript: ${output.kai = maestro.copiedText.match(/Kai@([0-9]+,[0-9]+)/)[1]}
-- tapOn:
-    point: ${output.kai}
+    id: pile-person-seed-kai
 - extendedWaitUntil:
     visible:
       id: person-page-name
@@ -101,13 +47,7 @@ appId: dev.moondreams.waybi
     notVisible:
       id: person-page
     timeout: 5000
-- tapOn:
-    id: dev-close-pile
-- extendedWaitUntil:
-    visible:
-      id: map-pile-spread
-      text: closed
-    timeout: 5000
+- waitForAnimationToEnd
 - tapOn:
     id: dev-tap-pile
 # Fails here if the pile didn't open.

@@ -76,8 +76,8 @@ const GLYPHS_URL = 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf'
 const COPYRIGHT_URL = 'https://www.openstreetmap.org/copyright';
 const PERSON_ZOOM = 15;
 const INITIAL_ZOOM = 2.5;
-/** How long the map waits after its own press before it closes an opened pile, for a pin's press to arrive. */
-const PIN_TAP_GRACE_MS = 250;
+/** Each opened pile person's button: at least 48pt to tap, and the ring keeps their centers 50pt apart. */
+const OPEN_BUTTON_PT = 48;
 /** When a tap came in; only ever called from a tap handler. */
 const tapTime = () => Date.now();
 /** Your own pin's id among the piles; a person's id is their uid, which is never this. */
@@ -797,19 +797,16 @@ export default function MapHome() {
   const byUid: Record<string, Person> = Object.fromEntries(pinned.map((person) => [person.member.uid, person]));
   // A tap on a pile can reach the map under it too; that one mustn't close the pile it just opened.
   const justOpened = useRef(false);
-  /** When a pin last took a tap, so the map's own press doesn't close the pile under it (onPress below). */
-  const pinPressedAt = useRef(0);
   // Dev builds only: which took the last tap, the map or a pin, for the pin-piles flow's on-screen dump.
   const [lastPress, setLastPress] = useState('no press');
   const pressPin = (person: Person) => {
-    pinPressedAt.current = tapTime();
-    if (__DEV__) setLastPress(`pin ${person.name ?? person.member.uid} at ${pinPressedAt.current % 100000}`);
+    setOpenKey(null);
+    if (__DEV__) setLastPress(`pin ${person.name ?? person.member.uid} at ${tapTime() % 100000}`);
     openPage(person);
   };
-  // Your own pin in an opened pile takes its tap, so the pile stays open; it has no page of its own to open.
+  // Your own button in an opened pile takes its tap and leaves the pile open; you have no page of your own to open.
   const pressMe = () => {
-    pinPressedAt.current = tapTime();
-    if (__DEV__) setLastPress(`pin me at ${pinPressedAt.current % 100000}`);
+    if (__DEV__) setLastPress(`pin me at ${tapTime() % 100000}`);
   };
   const pilePins: PilePin[] = [
     ...pinned.map((person) => {
@@ -820,6 +817,33 @@ export default function MapHome() {
   ];
   const piles = pilesAt(pilePins, zoom);
   const openPile = stillOpen(openKey, piles);
+  // Where the opened pile's people sit over the map, in points from the map's top left: their places on the ring,
+  // lifted together when the lowest would sit under the drawer, so nobody is covered (the dot stays on the real spot).
+  const [openPlaces, setOpenPlaces] = useState<{ id: string; x: number; y: number }[] | null>(null);
+  const openRingKey = openPile ? `${openPile.key}:${zoom}:${mapMoved}:${mapSize.width}x${mapSize.height}:${sheetIndex}` : null;
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!openPile || !map) {
+      setOpenPlaces(null);
+      return;
+    }
+    const ring = ringSpots(openPile, zoom);
+    let gone = false;
+    Promise.all(openPile.ids.map((id) => map.project(ring[id])))
+      .then((points) => {
+        if (gone) return;
+        const sheetTop = areaHeight - areaHeight * SNAPS[Math.min(Math.max(sheetIndex, 0), TOP_SNAP)];
+        const lowest = Math.max(...points.map(([, y]) => y));
+        const lift = Math.max(0, lowest + OPEN_BUTTON_PT / 2 + 8 - sheetTop);
+        setOpenPlaces(openPile.ids.map((id, i) => ({ id, x: points[i][0], y: points[i][1] - lift })));
+      })
+      .catch(() => setOpenPlaces(null));
+    return () => {
+      gone = true;
+    };
+    // openRingKey stands for the pile, zoom, map position, size and drawer height.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openRingKey]);
   // Dev builds only: where a tapped pile's pins should land, so a screens flow can check they are apart and above the
   // sheet (the Mac, Dec 25: they landed under its top edge, still touching).
   const [lastSpread, setLastSpread] = useState<string>('no tap');
@@ -1005,15 +1029,8 @@ export default function MapHome() {
               setMapMoved((count) => count + 1);
             }}
             onPress={() => {
-              // A tap on a pin of an opened pile reaches the map too, sometimes first. Closing the pile at once took the
-              // pin away before its own press arrived, so the person's page didn't open (three-button and unfolded Fold
-              // runs, Dec 28). The pile closes a moment later, unless a pin took the tap.
-              const tappedAt = Date.now();
-              if (__DEV__) setLastPress(`map at ${tappedAt % 100000}`);
-              setTimeout(() => {
-                if (justOpened.current || pinPressedAt.current >= tappedAt - PIN_TAP_GRACE_MS) return;
-                setOpenKey(null);
-              }, PIN_TAP_GRACE_MS);
+              if (__DEV__) setLastPress(`map at ${tapTime() % 100000}`);
+              if (!justOpened.current) setOpenKey(null);
             }}
             onDidFinishLoadingStyle={() => setStyleLoads((count) => count + 1)}
           >
@@ -1053,12 +1070,14 @@ export default function MapHome() {
                         </ViewAnnotation>,
                       ]
                     : []),
-                  ...pile.ids.map((id) => {
+                  // The opened pile's people are ordinary buttons over the map (below), not map pins: a tap on a pin
+                  // the map draws often reached only the map (pin-piles, Dec 28).
+                  ...(ring ? [] : pile.ids).map((id) => {
                     const at = ring?.[id];
                     if (id === ME) {
                       const spot = mySpot as LiveSpot;
                       return (
-                        <RefreshingPin key={`me${pinsKey}`} id='me' lngLat={at ?? [spot.lon, spot.lat]} onPress={ring ? pressMe : undefined}>
+                        <RefreshingPin key={`me${pinsKey}`} id='me' lngLat={at ?? [spot.lon, spot.lat]}>
                           <MyPin uid={user?.uid ?? ''} name={user ? memberName(user) : null} photo={myPhoto} />
                         </RefreshingPin>
                       );
@@ -1130,6 +1149,38 @@ export default function MapHome() {
         ) : (
           <View testID='map-waiting' style={[StyleSheet.absoluteFill, { backgroundColor: land }]} />
         )}
+        {/* The opened pile's people, as ordinary buttons over the map at their places on the ring (openPlaces). */}
+        {mapStarted && openPile && openPlaces ? (
+          <View pointerEvents='box-none' style={StyleSheet.absoluteFill}>
+            {openPlaces.map(({ id, x, y }) => {
+              const person = id === ME ? null : byUid[id];
+              if (id !== ME && !person) return null;
+              return (
+                <Pressable
+                  key={id}
+                  testID={id === ME ? 'pile-person-me' : `pile-person-${person?.member.uid}`}
+                  accessibilityRole='button'
+                  accessibilityLabel={person ? `${pinLabel(person)}. Open their page` : 'You'}
+                  onPress={() => (person ? pressPin(person) : pressMe())}
+                  style={[styles.pileButton, { left: x - OPEN_BUTTON_PT / 2, top: y - OPEN_BUTTON_PT / 2 }]}
+                >
+                  {person ? (
+                    <PersonAvatar
+                      uid={person.member.uid}
+                      name={person.name}
+                      photo={photos[person.member.uid] ?? null}
+                      freshness={person.freshness}
+                      slowed={person.slowed}
+                      onMap
+                    />
+                  ) : (
+                    <MyPin uid={user?.uid ?? ''} name={user ? memberName(user) : null} photo={myPhoto} />
+                  )}
+                </Pressable>
+              );
+            })}
+          </View>
+        ) : null}
         {__DEV__ ? (
           <Text testID='map-style-loads' style={styles.probe}>
             {`style loads ${styleLoads}, ${scheme}`}
@@ -1428,6 +1479,7 @@ export default function MapHome() {
 const styles = StyleSheet.create({
   // Read by Maestro, never seen: a line too small and faint to show, in development builds only.
   probe: { position: 'absolute', left: 0, top: 0, fontSize: 2, lineHeight: 3, opacity: 0.02 },
+  pileButton: { position: 'absolute', width: OPEN_BUTTON_PT, height: OPEN_BUTTON_PT, alignItems: 'center', justifyContent: 'center', overflow: 'visible' },
   probeButton: { position: 'absolute', left: 0, top: 0, width: 8, height: 8, opacity: 0.02 },
   sheet: { borderTopLeftRadius: 28, borderTopRightRadius: 28 },
   handle: { width: 40, height: 5, borderRadius: 3 },
