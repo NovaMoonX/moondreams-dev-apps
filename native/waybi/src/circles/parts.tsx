@@ -1,7 +1,7 @@
 import { cn } from '@moondreams/native-ui';
 import { router, useFocusEffect } from 'expo-router';
 import { ChevronLeft, ChevronRight, Plus, Ticket } from 'lucide-react-native';
-import { useCallback } from 'react';
+import { type ReactNode, useCallback } from 'react';
 import { ActivityIndicator, BackHandler, Pressable, Text, View } from 'react-native';
 import { useCSSVariable } from 'uniwind';
 
