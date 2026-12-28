@@ -907,7 +907,13 @@ export default function MapHome() {
     const look = async (tries: number) => {
       const ok = await mapDataAt({ lat: at.lat, lon: at.lon }, at.zoom);
       if (check !== tilesCheck.current) return;
-      if (ok) return markTiles(true);
+      // Names fade in after the shapes, so the flag waits a moment more (a streets picture showed no names, Dec 28).
+      if (ok) {
+        setTimeout(() => {
+          if (check === tilesCheck.current) markTiles(true);
+        }, 1500);
+        return;
+      }
       if (tries <= 1) return;
       setTimeout(() => {
         if (check !== tilesCheck.current) return;
