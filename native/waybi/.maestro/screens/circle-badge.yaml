@@ -35,7 +35,8 @@ onFlowComplete:
     timeout: 10000
 # The button changes while the list still slides away, so wait until it has gone. This flow opens the list three times
 # on a map that keeps changing (Kai is on Live): a third tap that opens nothing is a closed sheet left behind in the
-# sheet library, never this flow's timing (packages/native-ui/src/Sheet.tsx, Dec 27).
+# sheet library, never this flow's timing (packages/native-ui/src/Sheet.tsx, Dec 27; since Dec 28 the sheet is a new one
+# after every close, #1872).
 - extendedWaitUntil:
     notVisible: Your circles|Bottom sheet backdrop
     timeout: 10000
