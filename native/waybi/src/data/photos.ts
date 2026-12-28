@@ -6,7 +6,7 @@ import {
   serverTimestamp,
   update,
 } from '@react-native-firebase/database';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 
 import { useMyCircleIds } from '@/data/circles';
 import {
@@ -89,6 +89,18 @@ export function useCirclePhotos(cid: string | null): Record<string, StoredPhoto>
     );
   }, [cid]);
   return state.cid === cid ? state.photos : {};
+}
+
+export type PhotoOf = (uid: string) => StoredPhoto | null;
+
+/**
+ * Looks up anyone's photo in a circle, for a screen that lists its people. Yours comes from your own copy, so it shows
+ * even before the circle has it.
+ */
+export function usePhotosIn(cid: string | null, myUid: string | null): PhotoOf {
+  const photos = useCirclePhotos(cid);
+  const { photo: mine, loaded } = useMyPhoto(myUid);
+  return useCallback((uid) => (uid === myUid && loaded ? mine : (photos[uid] ?? null)), [photos, mine, loaded, myUid]);
 }
 
 /**

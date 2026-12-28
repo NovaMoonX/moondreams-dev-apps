@@ -41,6 +41,10 @@ const update = {
   ...Object.fromEntries(
     platforms.map((platform) => [playCheck ? 'androidPlayVersion' : `${platform}Version`, version]),
   ),
+  // When each platform was asked for this version: the server waits a day after a version before relying on what
+  // only that version's phones can do (functions/src/apps/waybi/quietPhones.ts quietReady). Written for a Play-checked
+  // release too, beside androidPlayVersion.
+  ...Object.fromEntries(platforms.map((platform) => [`${platform}VersionAt`, Date.now()])),
   ...storeLinks(app),
 };
 await getFirestore(firebase)

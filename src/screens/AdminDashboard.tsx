@@ -36,6 +36,7 @@ import { usePipelineMerge } from './admin/usePipelineMerge';
 import { usePipelineSettle } from './admin/usePipelineSettle';
 import { useAllAppUsage } from './admin/useAllAppUsage';
 import { useDashboardUrlState } from './admin/useDashboardUrlState';
+import { useReportDriveReturn } from './admin/useReportDriveReturn';
 
 const NO_USERS: UserProfile[] = [];
 
@@ -50,6 +51,10 @@ function AdminDashboard() {
   const titleRef = useRef<HTMLHeadingElement>(null);
   const isWide = useMediaQuery().isAtLeast('lg');
   const url = useDashboardUrlState();
+  useReportDriveReturn(isAdmin, () => {
+    url.showApp('waybi');
+    void url.setSection('settings');
+  });
   const usersQuery = useQuery({
     ...adminUsersQueryOptions(),
     enabled: isAdmin,

@@ -34,6 +34,7 @@ function PeopleSample() {
           key={person.uid}
           uid={person.uid}
           name={person.name}
+          photo={null}
           level='live'
           freshness={person.freshness}
           spotMs={person.spotMs}
@@ -137,9 +138,9 @@ export default function Components() {
           Pins
         </Label>
         <View testID='pin-samples' className='flex-row items-center gap-6 py-2'>
-          <PersonAvatar uid='sample-kai' name='Kai' freshness='recent' onMap />
-          <PersonAvatar uid='sample-sam' name='Sam' freshness='gettingOld' onMap />
-          <PersonAvatar uid='sample-robin' name='Robin' freshness='lastKnown' onMap />
+          <PersonAvatar uid='sample-kai' name='Kai' freshness='recent' photo={null} onMap />
+          <PersonAvatar uid='sample-sam' name='Sam' freshness='gettingOld' photo={null} onMap />
+          <PersonAvatar uid='sample-robin' name='Robin' freshness='lastKnown' photo={null} onMap />
         </View>
       </View>
 
