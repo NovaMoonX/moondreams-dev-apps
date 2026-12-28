@@ -6,6 +6,14 @@
 export type ScreenPoint = { id: string; x: number; y: number };
 /** The part of the map you can see: below the top row, above the sheet and the row riding on it. */
 export type Area = { left: number; top: number; right: number; bottom: number };
+/**
+ * The part of the map on show for edge markers: under everything over the top of the map (the top row, and the new-place
+ * card when it's up: `topCovered`), above the sheet and what rides on it (`bottomCovered`, measured from the bottom).
+ */
+export function visibleArea({ width, height, topCovered, bottomCovered }: { width: number; height: number; topCovered: number; bottomCovered: number }): Area {
+  return { left: 0, top: topCovered, right: width, bottom: height - bottomCovered };
+}
+
 export type EdgeMarker = {
   /** Sorted and joined ids, so the same people keep the same marker. */
   key: string;

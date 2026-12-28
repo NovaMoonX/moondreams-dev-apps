@@ -28,7 +28,7 @@ import {
   worldSpot,
   zoomToSeparate,
 } from '../src/map/pinPiles.ts';
-import { edgeMarkers, pillCenter } from '../src/map/edgeMarkers.ts';
+import { edgeMarkers, pillCenter, visibleArea } from '../src/map/edgeMarkers.ts';
 
 const home = { lon: -73.9442, lat: 40.6782 };
 const kai = { id: 'kai', ...home };
@@ -328,6 +328,21 @@ const cases = [
         const c = pillCenter(at, { width: 300, height: 44 }, area);
         assert.ok(c.x - 150 >= 8 - 1e-6 && c.x + 150 <= 392 + 1e-6 && c.y - 22 >= 88 - 1e-6 && c.y + 22 <= 492 + 1e-6, JSON.stringify([at, c]));
       }
+    },
+  ],
+  [
+    'with the new-place card up, a pill to the north sits just below the card, not under it (Dec 28)',
+    () => {
+      // Top row ends at 80; the card under it is 72 tall plus its 8 gap: topCovered 160. Sheet and its row cover 300.
+      const area = visibleArea({ width: 400, height: 800, topCovered: 80 + 72 + 8, bottomCovered: 300 });
+      assert.deepEqual(area, { left: 0, top: 160, right: 400, bottom: 500 });
+      const [north] = edgeMarkers([{ id: 'kai', x: 200, y: -600 }], area);
+      assert.ok(north.y >= 160, `the marker is under the card (${north.y})`);
+      const at = pillCenter(north, { width: 120, height: 44 }, area);
+      assert.ok(at.y - 22 >= 160 + 8 - 1e-6, `the pill's top clears the card (${at.y - 22})`);
+      assert.ok(at.y - 22 <= 160 + 40, `and sits just below it, not far down (${at.y - 22})`);
+      const bare = visibleArea({ width: 400, height: 800, topCovered: 80, bottomCovered: 300 });
+      assert.ok(pillCenter(edgeMarkers([{ id: 'kai', x: 200, y: -600 }], bare)[0], { width: 120, height: 44 }, bare).y < at.y, 'without the card the pill sits higher');
     },
   ],
   [

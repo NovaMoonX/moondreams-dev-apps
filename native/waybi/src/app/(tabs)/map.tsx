@@ -100,11 +100,13 @@ import { PermissionNudges } from '@/permissions/PermissionNudges';
 import { RequiredBanner, useRequiredBanner } from '@/permissions/RequiredBanner';
 import { NewsCard } from '@/news/NewsCard';
 import { useNewsCard } from '@/news/news';
-import { type EdgeMarker, edgeMarkers, pillCenter } from '@/map/edgeMarkers';
+import { type EdgeMarker, edgeMarkers, pillCenter, visibleArea } from '@/map/edgeMarkers';
 import { FacesPill } from '@/map/FacesPill';
 import { MyPin } from '@/map/MyPin';
 import { pinPhotoState, useMapReadyForPins, usePhotosReady } from '@/map/photoReady';
 import { RefreshingPin } from '@/map/pinRefresh';
+import { NewPlaceCard, StayCard, usePlaceOffers } from '@/places/PlaceSuggestionCards';
+import { useTrialStay } from '@/places/trialStay';
 import { PlacesOnMap } from '@/places/PlacesOnMap';
 import { usePlaces } from '@/places/usePlaces';
 import { ReportButton } from '@/reports/ReportButton';
@@ -156,6 +158,8 @@ const TOP_CONTROLS_BOTTOM = 12 + 44 + 8;
 const TOP_ROW = 10;
 /** Where the round buttons down the right side end, with a little room, until they are laid out. */
 const SIDE_BUTTONS_BOTTOM = 176;
+/** The new-place card keeps clear of the round buttons: their 44, the 16 to the edge and a 12 gap. */
+const CARD_CLEAR_RIGHT = 16 + 44 + 12;
 const TOP_SNAP = SNAPS.length - 1;
 /** How far the edge arrow's middle sits past the pill's side: its base (9pt long) just meets the pill. */
 const ARROW_TOUCH_PT = 3;
@@ -561,6 +565,17 @@ export default function MapHome() {
   const reads = useSpots(watched, (id) => names[id] ?? 'someone', inFront);
   const liveReads = useLiveRecords(liveWatched, (id) => names[id] ?? 'someone', inFront, refreshNow);
   const mySpot = uid ? (reads[uid]?.spot ?? null) : null;
+  const trialStay = useTrialStay();
+  // Two quiet place offers, on this phone only (src/places/PlaceSuggestionCards.tsx).
+  const placeOffers = usePlaceOffers({
+    uid,
+    inFront,
+    now: serverNow,
+    mine: myRecords,
+    places,
+    here: mySpot ? { lat: mySpot.lat, lng: mySpot.lon } : null,
+    circleName: (cid) => switcherCircles.find((c) => c.cid === cid)?.name ?? 'your circle',
+  });
   useReceivedLog(
     others.map((member) => ({ uid: member.uid, name: names[member.uid] ?? null, level: member.level })),
     reads,
@@ -620,6 +635,8 @@ export default function MapHome() {
   // Where each person is in words, and the viewer's own town to word it from (#1791).
   const whereAsks: WhereAsk[] = [
     ...(mySpot ? [{ key: VIEWER_KEY, spot: mySpot, moving: false }] : []),
+    // A pretend stay's spot, so its map data comes in for the place offer's rules (src/places/trialStay.ts).
+    ...(trialStay ? [{ key: 'trial:stay', spot: { lat: trialStay.spot.lat, lon: trialStay.spot.lng }, moving: false }] : []),
     ...unworded.flatMap((person) =>
       person.spot && person.access === 'street'
         ? [{ key: person.member.uid, spot: person.spot, moving: isMoving(person) }]
@@ -741,6 +758,9 @@ export default function MapHome() {
   const [sideBottom, setSideBottom] = useState(SIDE_BUTTONS_BOTTOM);
   const centerFadeStart = sideBottom + RIDE_HEIGHT;
   // The credit is on the other side, so it only gives way to the circle button; the card is under both.
+  // The new-place card sits under the top row, so the map keeps people clear of it too.
+  const [newPlaceHeight, setNewPlaceHeight] = useState(0);
+  const topCovered = controlsBottom + (placeOffers.newPlace ? newPlaceHeight + 8 : 0);
   const creditFadeStart = controlsBottom + RIDE_HEIGHT;
   const position = useSharedValue(0);
   const sheetAt = useSharedValue(1);
@@ -786,10 +806,10 @@ export default function MapHome() {
     (index: number) =>
       framePadding({
         areaHeight,
-        topCovered: controlsBottom,
+        topCovered,
         bottomCovered: sheetHeightAt(index) + RIDE_HEIGHT + newsRoom,
       }),
-    [areaHeight, controlsBottom, sheetHeightAt, newsRoom],
+    [areaHeight, topCovered, sheetHeightAt, newsRoom],
   );
 
   // Each circle is framed around everyone on show once its first spots are in, and again only if a slow spot adds
@@ -1116,17 +1136,19 @@ export default function MapHome() {
   // takes the map to them (Nova, Dec 28; src/map/edgeMarkers.ts). Never you: Center on me does that.
   const reduceMotion = useReducedMotion();
   const [edges, setEdges] = useState<EdgeMarker[]>([]);
-  // The part of the map on show: under the top row, above the sheet, Center on me's row and the What's new card.
-  const edgeArea = {
-    left: 0,
-    top: controlsBottom,
-    right: mapSize.width,
-    bottom: areaHeight - sheetHeightAt(sheetIndex) - RIDE_HEIGHT - newsRoom,
-  };
+  // The part of the map on show: under the top row and any new-place card, above the sheet, Center on me's row and the
+  // What's new card.
+  // The top is under the new-place card when it's up, so a pill to the north sits below the card, not under it.
+  const edgeArea = visibleArea({
+    width: mapSize.width,
+    height: areaHeight,
+    topCovered,
+    bottomCovered: sheetHeightAt(sheetIndex) + RIDE_HEIGHT + newsRoom,
+  });
   const [edgeWidths, setEdgeWidths] = useState<Record<string, number>>({});
   const edgeKey = `${pinned
     .map((person) => `${person.member.uid}@${(person.spot as LiveSpot).lat},${(person.spot as LiveSpot).lon}`)
-    .join('|')}:${mapMoved}:${mapSize.width}x${mapSize.height}:${sheetIndex}:${newsRoom}:${middleHeight}:${controlsBottom}`;
+    .join('|')}:${mapMoved}:${mapSize.width}x${mapSize.height}:${sheetIndex}:${newsRoom}:${middleHeight}:${topCovered}`;
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !mapStarted || pinned.length === 0) {
@@ -1624,6 +1646,17 @@ export default function MapHome() {
             </Animated.View>
           </View>
         </View>
+        {placeOffers.newPlace ? (
+          <View
+            className='absolute items-start'
+            // Left of the round buttons down the right side, under the circle button.
+            style={{ top: controlsBottom, left: 16, right: CARD_CLEAR_RIGHT }}
+            pointerEvents='box-none'
+            onLayout={(event) => setNewPlaceHeight(Math.round(event.nativeEvent.layout.height))}
+          >
+            <NewPlaceCard offers={placeOffers} onShow={(spot) => flyTo({ lat: spot.lat, lon: spot.lng })} />
+          </View>
+        ) : null}
 
         {/* The map's own corner: the credit OpenStreetMap asks for, and Center on me, riding just above the sheet. */}
         <Animated.View
@@ -1730,6 +1763,7 @@ export default function MapHome() {
                       in short, else one closable line (owner, Dec 23: flagged where it matters). Sharing shows them all. */}
                   <RequiredBanner className='mb-2' short />
                   {banner ? null : <PermissionNudges className='mb-2' max={1} />}
+                  <StayCard offers={placeOffers} />
                 </View>
               }
               ListEmptyComponent={
