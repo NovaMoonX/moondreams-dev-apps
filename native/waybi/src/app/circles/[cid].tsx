@@ -12,10 +12,10 @@ import { Share, Text, View } from 'react-native';
 import { useAuth } from '@/auth/AuthProvider';
 import {
   Avatar,
-  BackButton,
   CodeBoxes,
   goBack,
   GroupHeading,
+  PageHeader,
   useAndroidBack,
 } from '@/circles/parts';
 import { CirclePicture } from '@/circles/CirclePicture';
@@ -152,7 +152,7 @@ export default function CircleScreen() {
 
   return (
     <Screen
-      className='gap-4 pt-14'
+      className='gap-4 pt-3'
       footer={
         <View className='gap-2'>
           <Button
@@ -179,13 +179,7 @@ export default function CircleScreen() {
         </View>
       }
     >
-      <BackButton />
-      <Text
-        accessibilityRole='header'
-        className='font-title text-foreground text-[30px] leading-[35px]'
-      >
-        {name || ' '}
-      </Text>
+      <PageHeader title={name || ' '} />
       <View className='flex-row items-center gap-4'>
         <CirclePicture cid={cid} name={name || null} size={80} />
         <View className='min-w-0 flex-1 items-start gap-2'>

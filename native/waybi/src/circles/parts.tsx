@@ -74,6 +74,27 @@ export function BackButton({ onPress }: { onPress?: () => void }) {
   );
 }
 
+/**
+ * The top of a screen opened on top of another: Back and the title on one row, close under the status bar, so the
+ * screen starts with what it's for (owner, Dec 24: Add a place's tall gap and lone Back button read as a "horrible
+ * layout"). A long title wraps to a second line beside Back. `right` holds one quiet action, such as Discard.
+ */
+export function PageHeader({ title, onBack, right }: { title: string; onBack?: () => void; right?: ReactNode }) {
+  return (
+    <View className='flex-row items-center gap-3'>
+      <BackButton onPress={onBack} />
+      <Text
+        accessibilityRole='header'
+        numberOfLines={2}
+        className='font-title text-foreground min-w-0 flex-1 text-[26px] leading-[31px]'
+      >
+        {title}
+      </Text>
+      {right}
+    </View>
+  );
+}
+
 /** A tappable card with a tinted icon, a title, a line under it and a chevron. */
 export function ChoiceRow({
   icon,
