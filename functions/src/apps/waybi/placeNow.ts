@@ -3,7 +3,7 @@ import { circleHears, readVisit, type VisitAlertStore } from './visitAlerts.js';
 // Which of a circle's places someone is at now, and since when, for "Here for 2 hr" when a circle member taps them on
 // the map (owner, Dec 25: "Yes, that's fine"). Kept at `waybi/placeNow/{cid}/{uid}` as `{ pid, sinceMs }`, written only
 // by the server from the person's own visits (#1707). The circle reads it only while the person shares arrivals with
-// it and no break is running (checked again by the rules at read time); a break, going to Nothing or leaving the circle
+// it and no break is running (checked again by the rules at read time, where someone they blocked is refused too, #1940); a break, going to Nothing or leaving the circle
 // removes it, and so does leaving the place.
 
 export type PlaceNow = { pid: string; sinceMs: number };

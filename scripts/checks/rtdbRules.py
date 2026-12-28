@@ -313,13 +313,16 @@ def sharing_cases(me, me_tok, sharing):
 
 def seed_places(me):
     """Waybi's places: a circle `me` shares with its maker, one whose maker has left it there, and one `me` isn't in."""
-    u = {k: f'{k}-{NOW}' for k in ('mom', 'gone', 'outsider')}
-    c = {k: f'c-places-{k}-{NOW}' for k in ('family', 'other', 'onBreak', 'nothing')}
+    u = {k: f'{k}-{NOW}' for k in ('mom', 'gone', 'outsider', 'kai')}
+    c = {k: f'c-places-{k}-{NOW}' for k in ('family', 'other', 'onBreak', 'nothing', 'withKai')}
     p = {k: f'place-{k}-{NOW}' for k in ('mom', 'left', 'other', 'mine')}
     member = {'joinedAt': NOW, 'level': 'live'}
     rosters = {'family': {me: member, u['mom']: member}, 'other': {u['mom']: member},
                'onBreak': {me: member, u['mom']: {**member, 'breakUntil': NOW + 3_600_000}},
-               'nothing': {me: member, u['mom']: {**member, 'level': 'nothing'}}}
+               'nothing': {me: member, u['mom']: {**member, 'level': 'nothing'}},
+               # Kai blocked `me`; `me` blocked nobody. Mom is in it too, with no block either way.
+               'withKai': {me: member, u['mom']: member, u['kai']: member}}
+    call('PUT', f'waybi/blocks/{u["kai"]}/{me}', {'at': NOW, 'name': 'Me'}, 'owner')
     for k, roster in rosters.items():
         call('PUT', f'waybi/circles/{c[k]}', {'meta': {'name': k, 'createdBy': u['mom'], 'createdAt': NOW}, 'members': roster}, 'owner')
         for uid in roster:
@@ -332,7 +335,8 @@ def seed_places(me):
     mom_own = {k: v for k, v in place(u['mom'], 'School').items() if k not in ('createdBy', 'addedByName', 'updatedBy')}
     call('PUT', f'waybi/userPlaces/{u["mom"]}/{p["mom"]}', {**mom_own, 'circles': {c['family']: True}}, 'owner')
     # Where Mom is now, as the server writes it from her visits, in each circle (waybi/placeNow).
-    for k in ('family', 'other', 'onBreak', 'nothing'):
+    call('PUT', f'waybi/placeNow/{c["withKai"]}/{u["kai"]}', {'pid': p['mom'], 'sinceMs': NOW - 7_200_000}, 'owner')
+    for k in ('family', 'other', 'onBreak', 'nothing', 'withKai'):
         call('PUT', f'waybi/placeNow/{c[k]}/{u["mom"]}', {'pid': p['mom'], 'sinceMs': NOW - 7_200_000}, 'owner')
     return {'u': u, 'c': c, 'p': p}
 
@@ -437,6 +441,19 @@ def places_cases(me, me_tok, places):
         ('places: someone sets a switch in a circle they aren\'t in', 'PUT', f'waybi/placeQuiet/{me}/{other}/{p["other"]}', True, me_tok, 'deny'),
         ('places: a member writes something other than on into a switch', 'PUT', f'waybi/placeQuiet/{me}/{fam}/{p["mom"]}', 'off', me_tok, 'deny'),
         ('places: a member removes a place its maker left with the circle', 'DELETE', f'waybi/circlePlaces/{fam}/{p["left"]}', None, me_tok, 'allow'),
+        # Where someone is now ("Here for 2 hr"): the circle reads it while the person shares arrivals and isn't on a break.
+        ('place now: a member reads where another member is now', 'GET', f'waybi/placeNow/{fam}/{u["mom"]}', None, me_tok, 'allow'),
+        ('place now: someone outside the circle reads it', 'GET', f'waybi/placeNow/{other}/{u["mom"]}', None, me_tok, 'deny'),
+        ('place now: an outsider reads it', 'GET', f'waybi/placeNow/{fam}/{u["mom"]}', None, tok['outsider'], 'deny'),
+        ('place now: signed out reads it', 'GET', f'waybi/placeNow/{fam}/{u["mom"]}', None, None, 'deny'),
+        ('place now: a member reads it while the person is on a break', 'GET', f'waybi/placeNow/{c["onBreak"]}/{u["mom"]}', None, me_tok, 'deny'),
+        ('place now: a member reads it while the person shares nothing', 'GET', f'waybi/placeNow/{c["nothing"]}/{u["mom"]}', None, me_tok, 'deny'),
+        ('place now: block: someone Kai blocked reads where Kai is', 'GET', f'waybi/placeNow/{c["withKai"]}/{u["kai"]}', None, me_tok, 'deny'),
+        ('place now: block: they still read a member who hasn\'t blocked them', 'GET', f'waybi/placeNow/{c["withKai"]}/{u["mom"]}', None, me_tok, 'allow'),
+        ('place now: block: the others in the circle still read where Kai is', 'GET', f'waybi/placeNow/{c["withKai"]}/{u["kai"]}', None, tok['mom'], 'allow'),
+        ('place now: a member reads the whole circle at once', 'GET', f'waybi/placeNow/{fam}', None, me_tok, 'deny'),
+        ('place now: the person writes their own', 'PUT', f'waybi/placeNow/{fam}/{u["mom"]}', {'pid': p['mom'], 'sinceMs': NOW}, tok['mom'], 'deny'),
+        ('place now: a member writes another member\'s', 'PUT', f'waybi/placeNow/{fam}/{u["mom"]}', {'pid': p['mom'], 'sinceMs': NOW}, me_tok, 'deny'),
         # Leaving and taking your places: membership, the circle's copies and your switches go in one update.
         ('places: a member leaves and takes their places with them', 'PATCH', 'waybi',
          {f'circles/{fam}/members/{me}': None, f'userCircles/{me}/{fam}': None, f'circlePlaces/{fam}/{mine}': None,
@@ -445,16 +462,6 @@ def places_cases(me, me_tok, places):
         ('circle picture: after leaving, the person reads it', 'GET', f'waybi/circlePicture/{fam}', None, me_tok, 'deny'),
         ('circle picture: after leaving, the person changes it', 'PUT', f'waybi/circlePicture/{fam}', {'pic': 'trip', 'updatedAt': sv}, me_tok, 'deny'),
         ('places: after leaving, the person adds a place to the circle again', 'PUT', f'waybi/circlePlaces/{fam}/{mine}', shared, me_tok, 'deny'),
-        # Where someone is now ("Here for 2 hr"): the circle reads it while the person shares arrivals and isn't on a break.
-        ('place now: a member reads where another member is now', 'GET', f'waybi/placeNow/{fam}/{u["mom"]}', None, me_tok, 'allow'),
-        ('place now: someone outside the circle reads it', 'GET', f'waybi/placeNow/{other}/{u["mom"]}', None, me_tok, 'deny'),
-        ('place now: an outsider reads it', 'GET', f'waybi/placeNow/{fam}/{u["mom"]}', None, tok['outsider'], 'deny'),
-        ('place now: signed out reads it', 'GET', f'waybi/placeNow/{fam}/{u["mom"]}', None, None, 'deny'),
-        ('place now: a member reads it while the person is on a break', 'GET', f'waybi/placeNow/{c["onBreak"]}/{u["mom"]}', None, me_tok, 'deny'),
-        ('place now: a member reads it while the person shares nothing', 'GET', f'waybi/placeNow/{c["nothing"]}/{u["mom"]}', None, me_tok, 'deny'),
-        ('place now: a member reads the whole circle at once', 'GET', f'waybi/placeNow/{fam}', None, me_tok, 'deny'),
-        ('place now: the person writes their own', 'PUT', f'waybi/placeNow/{fam}/{u["mom"]}', {'pid': p['mom'], 'sinceMs': NOW}, tok['mom'], 'deny'),
-        ('place now: a member writes another member\'s', 'PUT', f'waybi/placeNow/{fam}/{u["mom"]}', {'pid': p['mom'], 'sinceMs': NOW}, me_tok, 'deny'),
         ('places: someone still in the circle reads the places left there', 'GET', f'waybi/circlePlaces/{fam}/{p["mom"]}', None, tok['mom'], 'allow'),        ('circle picture: the circle\'s maker leaves', 'DELETE', f'waybi/circles/{fam}/members/{u["mom"]}', None, tok['mom'], 'allow'),
         ('circle picture: after leaving, the circle\'s maker changes it', 'PUT', f'waybi/circlePicture/{fam}', {'pic': 'trip', 'updatedAt': sv}, tok['mom'], 'deny'),
     ]
