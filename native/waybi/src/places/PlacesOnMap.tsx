@@ -11,7 +11,7 @@ import { useCSSVariable } from 'uniwind';
 import { FIRST_LABEL_LAYER } from '@/map/style';
 
 import { PlaceIcon } from './parts';
-import { touchesPerson } from './placeOverlap';
+import { iconsToDraw, touchesPerson } from './placeOverlap';
 import { circlePolygon } from './PlaceMap';
 import type { VisiblePlace } from './placeModel';
 
@@ -74,32 +74,33 @@ export function PlacesOnMap({
           }}
         />
       </GeoJSONSource>
-      {shown
-        .filter((place) => !touchesPerson(place, people, zoom))
-        .map((place) => (
-          <ViewAnnotation
-            key={`place:${place.key}${pinsKey}`}
-            id={`place:${place.key}`}
-            lngLat={[place.lng, place.lat]}
-            onPress={() =>
-              router.push({
-                pathname: '/places/[key]',
-                params: { key: place.key },
-              })
-            }
+      {iconsToDraw(
+        shown.filter((place) => !touchesPerson(place, people, zoom)),
+        zoom,
+      ).map((place) => (
+        <ViewAnnotation
+          key={`place:${place.key}${pinsKey}`}
+          id={`place:${place.key}`}
+          lngLat={[place.lng, place.lat]}
+          onPress={() =>
+            router.push({
+              pathname: '/places/[key]',
+              params: { key: place.key },
+            })
+          }
+        >
+          <View
+            // The map draws rings as a layer, which flows can't see: the picture carries the place's name for them.
+            testID={`place-pin-${place.name}`}
+            accessible
+            accessibilityRole='button'
+            accessibilityLabel={`${place.name}, open the place`}
+            className='size-12 items-center justify-center'
           >
-            <View
-              // The map draws rings as a layer, which flows can't see: the picture carries the place's name for them.
-              testID={`place-pin-${place.name}`}
-              accessible
-              accessibilityRole='button'
-              accessibilityLabel={`${place.name}, open the place`}
-              className='size-12 items-center justify-center'
-            >
-              <PlaceIcon kind={place.kind} size={26} />
-            </View>
-          </ViewAnnotation>
-        ))}
+            <PlaceIcon kind={place.kind} size={26} />
+          </View>
+        </ViewAnnotation>
+      ))}
     </>
   );
 }

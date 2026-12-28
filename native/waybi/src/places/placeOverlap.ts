@@ -40,3 +40,29 @@ export function touchesPerson(
     return (x - px) ** 2 + (y - py) ** 2 < ICON_CLEAR_PT ** 2;
   });
 }
+
+/**
+ * The places whose icons are drawn: closer than an icon's width, two icons would sit half on top of each other, so
+ * only the first is drawn whole (the person's own places first, then the oldest) and the other keeps its ring.
+ */
+export function iconsToDraw<
+  T extends { lat: number; lng: number; isMine?: boolean; createdAt?: number },
+>(places: T[], zoom: number): T[] {
+  const order = [...places].sort(
+    (a, b) =>
+      Number(Boolean(b.isMine)) - Number(Boolean(a.isMine)) ||
+      (a.createdAt ?? 0) - (b.createdAt ?? 0),
+  );
+  const kept: { place: T; at: [number, number] }[] = [];
+  for (const place of order) {
+    const at = worldPoint(place.lng, place.lat, zoom);
+    if (
+      kept.every(
+        (k) =>
+          (k.at[0] - at[0]) ** 2 + (k.at[1] - at[1]) ** 2 >= PLACE_ICON_PT ** 2,
+      )
+    )
+      kept.push({ place, at });
+  }
+  return places.filter((place) => kept.some((k) => k.place === place));
+}

@@ -34,7 +34,7 @@ appId: dev.moondreams.waybi
     visible: tiles drawn
     timeout: 20000
 - takeScreenshot: 00-continents
-# Places show only from the city step in, so they never take a city's name farther out (bearings.ts, PLACES_MIN_ZOOM).
+# Places show only from zoom 11.5 in, so a place's picture never takes a city's name (bearings.ts, PLACES_MIN_ZOOM).
 - assertNotVisible:
     id: 'place-pin-.*'
 
@@ -49,7 +49,7 @@ appId: dev.moondreams.waybi
     visible: tiles drawn
     timeout: 20000
 - takeScreenshot: 01-far
-# Places show only from the city step in, so they never take a city's name farther out (bearings.ts, PLACES_MIN_ZOOM).
+# Places show only from zoom 11.5 in, so a place's picture never takes a city's name (bearings.ts, PLACES_MIN_ZOOM).
 - assertNotVisible:
     id: 'place-pin-.*'
 
@@ -64,7 +64,7 @@ appId: dev.moondreams.waybi
     visible: tiles drawn
     timeout: 20000
 - takeScreenshot: 02-states
-# Places show only from the city step in, so they never take a city's name farther out (bearings.ts, PLACES_MIN_ZOOM).
+# Places show only from zoom 11.5 in, so a place's picture never takes a city's name (bearings.ts, PLACES_MIN_ZOOM).
 - assertNotVisible:
     id: 'place-pin-.*'
 
@@ -81,13 +81,12 @@ appId: dev.moondreams.waybi
     visible: tiles drawn
     timeout: 20000
 - takeScreenshot: 02b-cities
-# Places show only from the city step in, so they never take a city's name farther out (bearings.ts, PLACES_MIN_ZOOM).
+# Places show only from zoom 11.5 in, so a place's picture never takes a city's name (bearings.ts, PLACES_MIN_ZOOM).
 - assertNotVisible:
     id: 'place-pin-.*'
 
-# The city step: every city's name, places from here in. Kai stands in Queens (map-zooms-kai.js), clear of New
-# York's name (waybiMapZoomViews.ts). The seeded Work place sits on lower Manhattan, so its picture takes New York's
-# name's space, as any place there would.
+# The city step: every city's name, and no places yet, so the city's name wins. Kai stands in Queens
+# (map-zooms-kai.js), clear of New York's name (waybiMapZoomViews.ts).
 - openLink: waybi://dev/look?lat=40.72&lon=-73.95&zoom=9
 - extendedWaitUntil:
     visible:
@@ -99,6 +98,9 @@ appId: dev.moondreams.waybi
     visible: tiles drawn
     timeout: 20000
 - takeScreenshot: 03-city
+# Places show only from zoom 11.5 in, so a place's picture never takes a city's name (bearings.ts, PLACES_MIN_ZOOM).
+- assertNotVisible:
+    id: 'place-pin-.*'
 
 - openLink: waybi://dev/look?lat=40.69&lon=-73.96&zoom=15
 - extendedWaitUntil:
