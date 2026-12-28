@@ -3,10 +3,11 @@ import type { ReactNode } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { useCSSVariable } from 'uniwind';
 
-import { PersonAvatar, UNNAMED } from '@/components/PersonRow';
+import { PersonPicture } from '@/components/PersonPicture';
+import { UNNAMED } from '@/components/PersonRow';
 
 /**
- * Someone the person blocked: gray, with no picture and nothing about where they are. In a list a tap opens the sheet
+ * Someone the person blocked: their name in gray, their initial in place of a photo, and nothing about where they are. In a list a tap opens the sheet
  * to unblock them; **People you blocked** gives it an `action` instead.
  */
 export function BlockedRow({
@@ -34,8 +35,8 @@ export function BlockedRow({
         onPress={onPress}
         className='min-h-16 min-w-0 flex-1 flex-row items-center gap-3.5 py-2 active:opacity-70'
       >
-        {/* The gray avatar a break has, without their picture: nothing of them shows. */}
-        <PersonAvatar uid={uid} name={name} freshness='break' photo={null} />
+        {/* Their usual initial and color, never their photo, which this list can't read once you share no circle. */}
+        <PersonPicture uid={uid} name={name} photo={null} />
         <View className='min-w-0 flex-1'>
           <Text numberOfLines={1} className='font-sans-extrabold text-muted-foreground text-base'>
             {shownName}

@@ -5,7 +5,7 @@
 appId: dev.moondreams.waybi
 # Signal back on however the flow ends, so a failure here never leaves the next flows without a network.
 onFlowComplete:
-  - setAirplaneMode: disabled
+  - runFlow: ../net/restore.yaml
 ---
 - runFlow: lib/start.yaml
 - extendedWaitUntil:
@@ -35,7 +35,8 @@ onFlowComplete:
     timeout: 10000
 # The button changes while the list still slides away, so wait until it has gone. This flow opens the list three times
 # on a map that keeps changing (Kai is on Live): a third tap that opens nothing is a closed sheet left behind in the
-# sheet library, never this flow's timing (packages/native-ui/src/Sheet.tsx, Dec 27).
+# sheet library, never this flow's timing (packages/native-ui/src/Sheet.tsx, Dec 27; since Dec 28 the sheet is a new one
+# after every close, #1872).
 - extendedWaitUntil:
     notVisible: Your circles|Bottom sheet backdrop
     timeout: 10000
@@ -107,7 +108,7 @@ onFlowComplete:
 - extendedWaitUntil:
     visible: WHAT FAMILY CAN SEE
     timeout: 20000
-- setAirplaneMode: enabled
+- runFlow: ../net/cut.yaml
 - runFlow:
     when:
       notVisible: You see them, they don't see you
@@ -130,7 +131,7 @@ onFlowComplete:
     timeout: 10000
 - waitForAnimationToEnd
 - takeScreenshot: 05-not-sent-yet
-- setAirplaneMode: disabled
+- runFlow: ../net/restore.yaml
 - extendedWaitUntil:
     visible:
       id: circle-switcher

@@ -15,7 +15,7 @@ out="${GITHUB_OUTPUT:?}"
 case "$EVENT" in
   pull_request) app="${APP:-false}" live="${LIVE:-false}" ;;
   push) app="${APP:-false}" live=false ;;
-  *) app=true live=true ;; # a by-hand run (and a scheduled one, if added): core flows and Live with Waybi closed
+  *) app=true live=true ;; # the daily run and a by-hand run: core flows and Live with Waybi closed
 esac
 release=false
 [ "$EVENT" = pull_request ] && [ "${RELEASE:-false}" = true ] && { release=true; app=true; live=true; }
@@ -25,7 +25,22 @@ echo "release=$release" >> "$out"
 all_screens=false
 [ "$EVENT" = pull_request ] && { [ "$release" = true ] || [ "${ALL_SCREENS:-false}" = true ] || [ "${SCREENS_LIB:-false}" = true ]; } && all_screens=true
 echo "all-screens=$all_screens" >> "$out"
-if [ "$all_screens" = true ]; then
+# Spread: five or more changed screens flows. Each changed screen also runs on four phones (two Fold 8 screens, three
+# buttons, the OnePlus 12), so two runners each taking two of those passed the 70-minute limit (Dec 28: #1926 alone
+# took 63 minutes, and the next group's 13 changed screens came to about 80). Then four screens runners each take one
+# phone and a quarter of the light pass.
+changed=0
+[ -n "${SCREENS:-}" ] && changed=$(printf '%s\n' $SCREENS | sed -E 's#.*/##; s#(\.after-theme)?\.yaml$##' | sort -u | grep -c .)
+spread=false
+[ "$EVENT" = pull_request ] && [ "$changed" -ge 5 ] && spread=true
+# With every screen on (all-screens) and any changed flow, each runner already has a third of the light pass, so two
+# phones of changed flows on top come too close to 70 minutes (Dec 28, #1979: four changed flows): spread then too.
+[ "$EVENT" = pull_request ] && [ "$all_screens" = true ] && [ "$changed" -ge 1 ] && spread=true
+echo "spread-screens=$spread" >> "$out"
+if [ "$spread" = true ]; then
+  echo 'parts=["core","screens","screens-2","screens-3","screens-4","live"]' >> "$out"
+  echo "run-screens-3=true" >> "$out"; echo "run-screens-4=true" >> "$out"
+elif [ "$all_screens" = true ]; then
   echo 'parts=["core","screens","screens-2","screens-3","live"]' >> "$out"
   echo "run-screens-3=true" >> "$out"
 else
@@ -37,7 +52,7 @@ if [ "$EVENT" = push ]; then
   echo "run-core=build" >> "$out"
   skip screens "pushes to main run no flows."
   skip screens-2 "pushes to main run no flows."
-  skip live "pushes to main run no flows; Live with Waybi closed runs on main by hand."
+  skip live "pushes to main run no flows; Live with Waybi closed runs on main once a day."
 else
   echo "run-core=true" >> "$out"
   if [ "$EVENT" = pull_request ] && { [ "$all_screens" = true ] || [ -n "${SCREENS:-}" ]; }; then

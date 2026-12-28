@@ -16,6 +16,7 @@ import { Pressable, Text, View } from 'react-native';
 import { useCSSVariable } from 'uniwind';
 
 import { isAccountGoneCode } from '@/account/accountGone';
+import { QuietAlertsRow } from '@/account/QuietAlertsRow';
 import {
   PendingDeletionCard,
   usePendingDeletion,
@@ -209,7 +210,7 @@ export default function Account() {
         </Text>
         <YourPhotoRow />
         <Text className='text-muted-foreground font-sans text-sm'>
-          Your circles see it on your pin. Without one, you&apos;re Pip on your own map and your initial to others.
+          Your circles see it everywhere you show up. Without one, they see your initial.
         </Text>
       </View>
 
@@ -260,6 +261,13 @@ export default function Account() {
           />
         </View>
       ) : null}
+
+      <View className='gap-2'>
+        <Text className='font-sans-extrabold text-muted-foreground text-xs tracking-wide'>
+          NOTIFICATIONS
+        </Text>
+        <QuietAlertsRow uid={user.uid} />
+      </View>
 
       <View accessibilityRole='radiogroup' className='gap-2'>
         <Text className='font-sans-extrabold text-muted-foreground text-xs tracking-wide'>
