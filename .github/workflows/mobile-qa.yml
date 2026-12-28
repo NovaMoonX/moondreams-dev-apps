@@ -120,6 +120,9 @@ jobs:
               - 'native/waybi/.maestro/ci/open-in-maps.yaml'
               - 'native/waybi/.maestro/ci/join-cold.yaml'
               - 'native/waybi/.maestro/ci/sign-in-again.yaml'
+              - 'native/waybi/.maestro/ci/circle-list.yaml'
+              - 'packages/native-ui/src/Sheet.tsx'
+              - 'native/waybi/src/map/CircleSwitcher.tsx'
             # Tracking and Live code also runs the Live-with-Waybi-closed check (scripts/ciLiveClosed.sh, #1805).
             live:
               - 'native/waybi/modules/waybi-tracking/**'
