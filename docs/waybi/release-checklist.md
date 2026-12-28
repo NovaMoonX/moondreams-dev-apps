@@ -2,6 +2,8 @@
 
 Tap through this before a Waybi release merges, on an Android emulator (the Maestro flows in CI, or the owner's Mac session), and again on the owner's phone once the build is in Play's internal testing (`.claude/rules/waybi.md` "How Waybi is checked"). Note anything that fails in the release PR, or as a new issue once it's out.
 
+The release PR (the one that bumps the version) carries the `all-screens` label before its last push, so CI runs every screens flow and not only the ones the PR changes. Without it a release PR changes no flow, both screens parts skip, and its phone checks show green after running only core and live (0.1.6's #1947, Dec 28).
+
 Each line names what to do and what should happen. A line that the Maestro flows already cover says so, and the run's screenshots stand in for tapping it by hand on the emulator; on the phone, tap every line.
 
 ## Getting in
@@ -91,7 +93,7 @@ Each line names what to do and what should happen. A line that the Maestro flows
 - [ ] **Delete account with a place in a circle:** **Your places in your circles** asks, and **Delete my account** stays off until you pick; with **Keep them**, the circle still shows the place as added by someone who left once the account is gone.
 - [ ] **Fresh install:** the welcome and the four intro pages draw from the shared pictures, nothing overlapping or cut off (#1663).
 
-## Added in 0.1.6
+## Added in 0.1.7
 
 - [ ] **A circle's picture with no signal** ([#1914](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1914)). In a circle you made, tap **Change picture** and pick one, turn on airplane mode, wait a few seconds and tap **Save**: it says it couldn't reach Waybi and your pick stays. Turn the signal back on, tap **Save** again, and the circle shows it. CI's phone can't lose its signal for this one.
 
