@@ -41,6 +41,7 @@ import type {
   VisitReason,
 } from '../types';
 import type { VisitOutcome } from '../store/actions/visitsActions';
+import { getCatOptions } from '../utils/catOptions';
 import { createEmptyLineItem, type LineItemValue } from '../utils/expenseLineItems';
 import { getVisitOptions } from '../utils/visitOptions';
 import CatPicture from './CatPicture';
@@ -1181,7 +1182,7 @@ function VisitFormModal({
         label: 'Cats',
         renderComponent: (props) => (
           <CatPillSelector
-            catOptions={cats.map((cat) => ({ label: cat.name, value: cat.id, photoURL: cat.photoURL }))}
+            catOptions={getCatOptions(cats)}
             value={props.value as string[]}
             onValueChange={props.onValueChange}
             disabled={props.disabled}
