@@ -382,7 +382,7 @@ function PurchaseFormBody({
   const { addToast } = useToast();
   const isMounted = useRef(true);
   const today = todayAsUtcDate();
-  const { envelopes, use, isByUse } = useEnvelopesByUse(today);
+  const { envelopes, use } = useEnvelopesByUse(today);
   const horizons = useAppSelector((state) => selectHorizonItems(state, today));
   const level = useAppSelector(selectLevel);
   const costPayments = useAppSelector((state) =>
@@ -2683,42 +2683,45 @@ function PurchaseFormBody({
               {FORM_FLOW_WORDS.noEnvelopeMatch}
             </p>
           )}
-          {isByUse && envelopeSearch.trim() === '' && (
-            <p className='text-muted-foreground text-xs'>
-              {NEEDS_HOME_WORDS.mostPickedFirst}
-            </p>
-          )}
-          <ul className='border-border divide-border max-h-[max(14rem,calc(92dvh-19rem))] divide-y overflow-y-auto rounded-2xl border [@media(max-height:499px)]:max-h-none'>
-            {foundOptions.map((option) => (
-              <li key={option.id}>
-                <Button
-                  type='button'
-                  variant='tertiary'
-                  aria-pressed={option.id === envelopeId}
-                  className='text-foreground! h-auto min-h-12 w-full items-center justify-between gap-3 px-3! py-2 text-left font-normal whitespace-normal'
-                  onClick={() => {
-                    setEnvelopeId(option.id);
-                    setView('form');
-                    setReopenAfter(null);
-                    if (amount !== null && questions.open?.id === 'envelope')
-                      questions.moveOnFrom('envelope');
-                  }}
-                >
-                  <span className='flex w-full min-w-0 items-center gap-3'>
-                    <ItemBadge name={option.name} emoji={option.emoji} />
-                    <span className='line-clamp-2 min-w-0 flex-1 text-left font-medium break-words'>
-                      {option.name}
+          <div className='space-y-1.5'>
+            {foundOptions.length > 0 &&
+              liveOptions.some((option) => use.has(option.id)) && (
+                <p className='text-muted-foreground text-xs'>
+                  {NEEDS_HOME_WORDS.mostPickedFirst}
+                </p>
+              )}
+            <ul className='border-border divide-border max-h-[max(14rem,calc(92dvh-19rem))] divide-y overflow-y-auto rounded-2xl border [@media(max-height:499px)]:max-h-none'>
+              {foundOptions.map((option) => (
+                <li key={option.id}>
+                  <Button
+                    type='button'
+                    variant='tertiary'
+                    aria-pressed={option.id === envelopeId}
+                    className='text-foreground! h-auto min-h-12 w-full items-center justify-between gap-3 px-3! py-2 text-left font-normal whitespace-normal'
+                    onClick={() => {
+                      setEnvelopeId(option.id);
+                      setView('form');
+                      setReopenAfter(null);
+                      if (amount !== null && questions.open?.id === 'envelope')
+                        questions.moveOnFrom('envelope');
+                    }}
+                  >
+                    <span className='flex w-full min-w-0 items-center gap-3'>
+                      <ItemBadge name={option.name} emoji={option.emoji} />
+                      <span className='line-clamp-2 min-w-0 flex-1 text-left font-medium break-words'>
+                        {option.name}
+                      </span>
+                      <span className='text-muted-foreground shrink-0 text-sm whitespace-nowrap tabular-nums'>
+                        <SensitiveValue>
+                          {formatCents(option.leftCents)}
+                        </SensitiveValue>
+                      </span>
                     </span>
-                    <span className='text-muted-foreground shrink-0 text-sm whitespace-nowrap tabular-nums'>
-                      <SensitiveValue>
-                        {formatCents(option.leftCents)}
-                      </SensitiveValue>
-                    </span>
-                  </span>
-                </Button>
-              </li>
-            ))}
-          </ul>
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          </div>
         </div>
       )}
       <div className={join(view !== 'form' && 'hidden')}>{formBody}</div>

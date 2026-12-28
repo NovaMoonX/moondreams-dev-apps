@@ -6,11 +6,15 @@ import type {
   PurchaseLine,
 } from '../../src/apps/runway/types.ts';
 import {
-  getEnvelopeUse,
+  getEnvelopeUse as scorePicks,
+  listPicks,
   sortByUse,
 } from '../../src/apps/runway/utils/envelopeUse.ts';
 
 const today = Date.UTC(2026, 11, 28);
+
+const getEnvelopeUse = (purchases: OpenPurchase[], on: number) =>
+  scorePicks(listPicks(purchases), on);
 
 const line = (
   envelopeId: string | null,
@@ -76,6 +80,19 @@ assert.equal(
   getEnvelopeUse([purchase(-3, [line('gas')])], today).get('gas'),
   1,
   'a purchase dated ahead counts as today',
+);
+
+// A closed month moves the window's start: what was picked before it still counts.
+const past = listPicks(times(8, 20, 'dining'));
+const recent = listPicks(times(1, 1, 'gas'));
+assert.deepEqual(
+  sortByUse(
+    ['rent', 'gas', 'dining'],
+    (id) => id,
+    scorePicks([...past, ...recent], today),
+  ),
+  ['dining', 'gas', 'rent'],
+  'a habit from before the window outlasts one pick inside it',
 );
 
 console.log('Runway envelope use: ok');

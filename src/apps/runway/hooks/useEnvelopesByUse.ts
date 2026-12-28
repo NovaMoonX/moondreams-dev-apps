@@ -1,18 +1,24 @@
 import { useMemo, useState } from 'react';
 
 import { useAppSelector } from '@/store';
+import { usePastPicks } from '@apps/runway/hooks/usePastPicks';
 import {
   selectEnvelopes,
-  selectEnvelopeUse,
+  selectRecentPicks,
 } from '@apps/runway/store/selectors/runwaySelectors';
 import type { DateOnly } from '@apps/runway/types';
-import { sortByUse } from '@apps/runway/utils/envelopeUse';
+import { getEnvelopeUse, sortByUse } from '@apps/runway/utils/envelopeUse';
 
-/** The live envelopes for a list the person picks from, the ones they pick most lately first. The order is taken when the list opens, so nothing moves under a finger. */
+/** The live envelopes for a list the person picks from, the ones they pick most lately first. The order is taken when the list's screen or sheet opens, so nothing moves under a finger; one opened before the picks are read settles when they are. */
 export function useEnvelopesByUse(today: DateOnly) {
   const envelopes = useAppSelector((state) => selectEnvelopes(state, today));
-  const liveUse = useAppSelector((state) => selectEnvelopeUse(state, today));
-  const [openingUse] = useState(() => (liveUse.size > 0 ? liveUse : null));
+  const recent = useAppSelector(selectRecentPicks);
+  const { picks: past, isReady } = usePastPicks();
+  const liveUse = useMemo(
+    () => getEnvelopeUse([...past, ...recent], today),
+    [past, recent, today],
+  );
+  const [openingUse] = useState(() => (isReady ? liveUse : null));
   const use = openingUse ?? liveUse;
   const sorted = useMemo(
     () => sortByUse(envelopes, ({ item }) => item.id, use),

@@ -129,8 +129,8 @@ function EnvelopePickSheet({
             {RULE_WORDS.bulkNoMatch}
           </p>
         ) : (
-          <>
-            {isByUse && query.trim() === '' && (
+          <div className='space-y-1.5'>
+            {isByUse && (
               <p className='text-muted-foreground text-xs'>
                 {NEEDS_HOME_WORDS.mostPickedFirst}
               </p>
@@ -151,7 +151,7 @@ function EnvelopePickSheet({
                 );
               })}
             </ul>
-          </>
+          </div>
         )}
       </div>
     </FormSheet>
