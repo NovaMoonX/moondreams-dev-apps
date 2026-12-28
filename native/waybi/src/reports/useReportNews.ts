@@ -25,7 +25,9 @@ export function useReportNews(canOpen: boolean) {
     const messaging = getMessaging(getApp());
     const open = (message: RemoteMessage | null) => {
       // A report, or an ask to check in and its answer (src/data/checkIns.ts); anything else opens nothing.
-      const path = reportPathOf(message?.data?.path) ?? checkInPathOf(message?.data?.path);
+      // A check-in's answer (`/person/{uid}`) is left to useLookPushes, which opens the map on that person.
+      const checkIn = checkInPathOf(message?.data?.path);
+      const path = reportPathOf(message?.data?.path) ?? (checkIn === '/' ? null : checkIn);
       if (path) router.push(path);
     };
     if (!hasOpenedFirst) {

@@ -188,8 +188,8 @@ const cases = [
         assert.ok(pushTarget(path) !== null, `a tap on a notification for ${path} opens nothing`);
       }
       assert.deepEqual(pushTarget('/person/abc123'), { pathname: '/(tabs)/map', params: { focus: 'abc123' } });
-      // Until its answer screen lands (#1808), a check-in ask opens the map on whoever asked.
-      assert.deepEqual(pushTarget('/check-in/abc123'), { pathname: '/(tabs)/map', params: { focus: 'abc123' } });
+      // A check-in ask opens its answer screen (#1808).
+      assert.equal(pushTarget('/check-in/abc123'), '/check-in/abc123');
       assert.equal(pushTarget('/look/from/abc123'), '/look/from/abc123');
       assert.equal(pushTarget('/reports/abc123'), '/reports/abc123');
       assert.equal(pushTarget('https://example.com'), null);

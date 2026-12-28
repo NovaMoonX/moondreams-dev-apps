@@ -10,6 +10,9 @@ import { useToast } from '@moondreams/native-ui';
 import { router } from 'expo-router';
 import { useEffect, useRef } from 'react';
 
+import { checkInPathOf } from '@/data/checkIns';
+import { reportPathOf } from '@/reports/reportModel';
+
 import { wake } from './lookWake';
 import { pushTarget } from './pushTarget';
 
@@ -34,6 +37,8 @@ export function useLookPushes(uid: string | null): void {
     if (uid === null) return;
     const messaging = getMessaging(getApp());
     const open = (message: RemoteMessage | null) => {
+      // Reports and check-in asks are opened by useReportNews; opening them here too would open two screens.
+      if (reportPathOf(message?.data?.path) || checkInPathOf(message?.data?.path)?.startsWith('/check-in/')) return;
       const target = pushTarget(message?.data?.path);
       if (target) router.push(target as never);
     };
