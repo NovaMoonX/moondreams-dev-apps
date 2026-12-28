@@ -123,7 +123,7 @@ export default function AlertsForScreen() {
               <Card>
                 {/* The column titles, said once, so each row is the place's name and two buttons. */}
                 <View
-                  className='flex-row items-center justify-end gap-1 pb-1'
+                  className='flex-row items-center justify-end gap-1 pt-4 pb-1'
                   accessibilityElementsHidden
                   importantForAccessibility='no-hide-descendants'
                 >
