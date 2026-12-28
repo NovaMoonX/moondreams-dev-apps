@@ -62,9 +62,10 @@ appId: dev.moondreams.waybi
     visible: Allow
     timeout: 10000
 - tapOn: Allow
-# Someone in no circle goes on to start-or-join (the more part's third run, Dec 28); Maybe later goes on to Home.
+# Someone in no circle goes on to start-or-join or, on newer builds, straight to the map (Your people); the more part's
+# runs, Dec 28. Maybe later goes on from start-or-join.
 - extendedWaitUntil:
-    visible: Your account|Start a circle or join one
+    visible: Your account|Start a circle or join one|Your people
     timeout: 10000
 - runFlow:
     when:
