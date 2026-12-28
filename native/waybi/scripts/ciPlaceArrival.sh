@@ -7,6 +7,8 @@
 #   2. Nobody hears: Family on Nothing. Away to A and back to Home: nothing new is saved.
 #   3. Location switched off and back on (Android drops every geofence then): the geofences go back up with the next
 #      fix (`geofence.restored`), and an arrival at Home is saved again.
+#   3b. A 200 ft place (60 m, the smallest; owner, Dec 27): its geofence is 100 m, so a stop about 85 m from its middle
+#      (the house next door) is inside the geofence but saves nothing; a stop at its middle saves an arrival.
 #   4. No "all the time" location: Family heard again, location all the time taken away, Waybi closed. Away and back:
 #      nothing saved.
 # It leaves the phone at A with location all the time given back, for the checks after it.
@@ -28,7 +30,13 @@ owner=(-H 'Authorization: Bearer owner' -H 'Content-Type: application/json')
 PLACE=A
 feed() {
   local lat lon
-  if [ "$PLACE" = A ]; then lat=40.680000; lon=-73.950000; else lat=40.682900; lon=-73.940600; fi
+  case "$PLACE" in
+    A) lat=40.680000; lon=-73.950000 ;;
+    SMALL) lat=40.690000; lon=-73.970000 ;;
+    # About 85 m east of SMALL's middle: inside its 100 m geofence, outside the 60 m place.
+    NEXT) lat=40.690000; lon=-73.968993 ;;
+    *) lat=40.682900; lon=-73.940600 ;;
+  esac
   # Both GPS and network location: a still phone on On the map asks only for low-power (network) fixes, and Android's
   # geofences go by network location on most phones, so a GPS-only feed is never seen (the run before this showed 16
   # geofences up and nothing after).
@@ -161,6 +169,31 @@ got=no
 for _ in $(seq 1 30); do feed_for 10; [ "$(home_arrivals)" -gt "$ARRIVED_BEFORE" ] && { got=yes; break; }; done
 [ "$got" = yes ] || fail "after location was switched off and on, no arrival at Home was saved within 5 minutes."
 note "Location off and on: the next arrival at Home was saved."
+
+# 3b. A 200 ft place: the house next door is no arrival, its middle is.
+SMALL_PID=ci-small-place-200ft
+small_arrivals() { visits | grep -c -- "-a-$SMALL_PID\$" || true; }
+NOW_MS=$(( $(date +%s) * 1000 ))
+small='{"name":"Small place","kind":"pin","lat":40.69,"lng":-73.97,"radiusM":60,"createdAt":'"$NOW_MS"',"updatedAt":'"$NOW_MS"'}'
+curl -sf "${owner[@]}" -X PUT -d "$(echo "$small" | jq -c --arg fam "$FAM" '. + {circles: {($fam): true}}')" \
+  "$DB/waybi/userPlaces/$ME/$SMALL_PID.json?ns=$NS" > /dev/null || fail "couldn't add the 200 ft place."
+curl -sf "${owner[@]}" -X PUT -d "$(echo "$small" | jq -c --arg me "$ME" '. + {createdBy: $me, addedByName: "Test Person", updatedBy: $me}')" \
+  "$DB/waybi/circlePlaces/$FAM/$SMALL_PID.json?ns=$NS" > /dev/null || fail "couldn't add the 200 ft place to Family."
+PLACE=A
+feed_for 90
+PLACE=NEXT
+feed_for 150
+[ "$(small_arrivals)" = 0 ] || fail "a stop about 85 m from a 200 ft place's middle saved an arrival there: $(visits | tr '\n' ' ')."
+note "200 ft place: a stop about 85 m from its middle, inside its geofence, saved nothing."
+PLACE=SMALL
+got=no
+for _ in $(seq 1 30); do feed_for 10; [ "$(small_arrivals)" -ge 1 ] && { got=yes; break; }; done
+counters "after the 200 ft place"
+[ "$got" = yes ] || fail "no arrival at the 200 ft place was saved within 5 minutes of stopping at its middle."
+note "200 ft place: stopping at its middle saved an arrival."
+echo "Arriving at a place: a 200 ft place took a stop at its middle and not one about 85 m away." >> "$OUT/proved.txt"
+PLACE=A
+feed_for 60
 
 # 4. Heard, but no location all the time, and Waybi closed: away and back saves nothing. Android ends the app when a
 # permission is taken away, and that is the point: with location only while using the app, nothing may wake Waybi to
