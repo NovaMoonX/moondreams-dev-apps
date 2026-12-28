@@ -46,6 +46,8 @@ jobs:
       run-core: ${{ steps.parts.outputs.run-core }}
       run-screens: ${{ steps.parts.outputs.run-screens }}
       run-screens-2: ${{ steps.parts.outputs.run-screens-2 }}
+      run-screens-3: ${{ steps.parts.outputs.run-screens-3 }}
+      parts: ${{ steps.parts.outputs.parts }}
       run-live: ${{ steps.parts.outputs.run-live }}
       not-run: ${{ steps.parts.outputs.not-run }}
     steps:
@@ -70,6 +72,8 @@ jobs:
             # until 0.1.6's release run).
             screens_lib:
               - 'native/waybi/.maestro/screens/lib/**'
+              # How the screens runners share the flows: a change there can drop or double any of them.
+              - 'native/waybi/scripts/ciShare.sh'
             # Tracking code also runs tracking after power saving (scripts/ciPowerSave.sh, Dec 24).
             tracking:
               - 'native/waybi/modules/waybi-tracking/**'
@@ -109,7 +113,7 @@ jobs:
       # matrix), so its check is named "skipped, not run" and the summary and the PR comment say why (Dec 25: main's
       # "passed" Live parts were 4-second skips, and were read as passes).
       - name: Check which parts run
-        run: bash native/waybi/scripts/ciPartsTest.sh
+        run: bash native/waybi/scripts/ciPartsTest.sh && bash native/waybi/scripts/ciShareTest.sh
       # A PR that changes Waybi's version (app.config.js) is a release: every part runs, with no label (Dec 27, 0.1.6).
       - id: release
         if: github.event_name == 'pull_request'
@@ -145,7 +149,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [core, screens, screens-2, live]
+        # core, screens, screens-2 and live; screens-3 too when every screen runs (scripts/ciParts.sh).
+        part: ${{ fromJSON(needs.changes.outputs.parts) }}
     # A part with nothing to run says so in its check's name, so a skip never reads as a pass.
     name: waybi-android-flows (${{ matrix.part }})${{ needs.changes.outputs[format('run-{0}', matrix.part)] == 'build' && ', build only, no flows' || (needs.changes.outputs[format('run-{0}', matrix.part)] != 'true' && ', skipped, not run' || '') }}
     runs-on: ubuntu-latest
@@ -360,6 +365,9 @@ jobs:
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    # To read this run's own jobs, so a part that should have run and has no check fails here.
+    permissions:
+      actions: read
     outputs:
       outcome: ${{ steps.result.outputs.outcome }}
       not-run: ${{ needs.changes.outputs.not-run }}
@@ -371,6 +379,11 @@ jobs:
           APP: ${{ needs.changes.outputs.app }}
           NOT_RUN: ${{ needs.changes.outputs.not-run }}
           RELEASE: ${{ needs.changes.outputs.release }}
+          PARTS: ${{ needs.changes.outputs.parts }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          ATTEMPT: ${{ github.run_attempt }}
         run: |
           # If the step that picks the parts failed, no part ran: that is a failure, never a skip.
           if [ "$CHANGES" != success ]; then
@@ -383,6 +396,16 @@ jobs:
           case "$RESULT" in success) o=success ;; skipped) o=skipped ;; cancelled) o=cancelled ;; *) o=failure ;; esac
           # A release runs every part, so no part may be skipped there.
           if [ "$RELEASE" = true ] && [ "$o" = skipped ]; then o=failure; echo "::error::This PR changes Waybi's version, and no phone part ran."; fi
+          # Every part in the matrix's list has its own passed check, the third screens runner included when every
+          # screen runs: a part that never started can't leave the rest to pass for it.
+          if [ "$o" = success ]; then
+            jobs="$(gh api "repos/$REPO/actions/runs/$RUN_ID/attempts/$ATTEMPT/jobs?per_page=100" --jq '.jobs[] | "\(.name)\t\(.conclusion)"')" || { echo "::error::Couldn't read this run's jobs."; exit 1; }
+            for part in $(printf '%s' "$PARTS" | jq -r '.[]'); do
+              if ! printf '%s\n' "$jobs" | awk -F '\t' -v p="waybi-android-flows ($part)" 'index($1, p) == 1 && $2 == "success" { f = 1 } END { exit !f }'; then
+                o=failure; echo "::error::The $part part of the phone checks has no passed check in this run."
+              fi
+            done
+          fi
           echo "outcome=$o" >> "$GITHUB_OUTPUT"
           [ "$o" = success ] || [ "$o" = skipped ] || { echo "::error::A part of the phone checks failed: see waybi-android-flows (core), (screens) and (live)."; exit 1; }
 
