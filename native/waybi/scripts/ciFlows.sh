@@ -30,6 +30,14 @@ sleep 15
 PART=${PART:-all}
 runs() { [ "$PART" = all ] || [ "$PART" = "$1" ]; }
 OUT_ABS="$(pwd)/$OUT"
+# Throwaway (one-off drafts, never merged): .ci-only names the screens flows to run (line 1) and the phone sizes (line
+# 2); no light pass then, unless line 2 says light.
+ONLY_DEVICES=""
+if [ -f .ci-only ]; then
+  ALL_SCREENS=false
+  SCREENS_CHANGED="$(sed -n 1p .ci-only | tr ' ' '\n' | sed '/^$/d; s#^#native/waybi/.maestro/screens/#; s#$#.yaml#' | tr '\n' ' ')"
+  ONLY_DEVICES="$(sed -n 2p .ci-only)"
+fi
 # Whenever a flow fails: the phone's log, its last screen, and whether Waybi itself closed (scripts/ciPhoneLog.sh).
 source scripts/ciPhoneLog.sh
 # Every flow stops by itself before the job's time limit, so a flow that hangs names itself, and the log and pictures
@@ -337,6 +345,7 @@ if [ ${#screens[@]} -gt 0 ]; then
   # dark-screens label only when it adds a new kind of element or changes dark mode itself. The theme-switch check
   # below still runs on every map screen; its pictures stay in the run's files, not on the PR.
   modes=(light); [ "${DARK_SCREENS:-false}" = true ] && modes=(light dark)
+  if [ -n "$ONLY_DEVICES" ] && [[ " $ONLY_DEVICES " != *" light "* ]]; then modes=(); fi
   # When every screen runs (all-screens, a release or a test data change), the three screens runners share the light
   # pass (scripts/ciShare.sh): one runner for every flow ran past its 70-minute limit on 0.1.6's release PR (#1947,
   # Dec 28), and two would again once the screens flows in open PRs land. home runs first on each, so each runner's
@@ -438,6 +447,9 @@ if [ ${#screens[@]} -gt 0 ]; then
       *) case "$name" in home|tab-bar) device_screens+=("$name") ;; esac ;;
     esac
   done
+  if [ -n "$ONLY_DEVICES" ]; then
+    kept=(); for spec in "${devices[@]}"; do [[ " $ONLY_DEVICES " == *" ${spec%%:*} "* ]] && kept+=("$spec"); done; devices=("${kept[@]}")
+  fi
   for spec in "${devices[@]}"; do
     IFS=: read -r dev size density nav font <<< "$spec"
     if [ -n "$size" ]; then adb shell wm size "$size"; adb shell wm density "$density"; fi

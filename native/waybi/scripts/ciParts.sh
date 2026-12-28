@@ -24,6 +24,8 @@ echo "live=$live" >> "$out"
 echo "release=$release" >> "$out"
 all_screens=false
 [ "$EVENT" = pull_request ] && { [ "$release" = true ] || [ "${ALL_SCREENS:-false}" = true ] || [ "${SCREENS_LIB:-false}" = true ]; } && all_screens=true
+# Throwaway (one-off draft #1975, never merged): its added flow parts must not turn on every screen.
+[ -f "$(dirname "$0")/../.ci-only" ] && all_screens=false
 echo "all-screens=$all_screens" >> "$out"
 # Spread: five or more changed screens flows. Each changed screen also runs on four phones (two Fold 8 screens, three
 # buttons, the OnePlus 12), so two runners each taking two of those passed the 70-minute limit (Dec 28: #1926 alone
@@ -59,6 +61,15 @@ if [ "$EVENT" = push ]; then
   skip live "pushes to main run no flows; Live with Waybi closed runs on main by hand."
   skip places "pushes to main run no flows."
   skip more "pushes to main run no flows."
+elif [ -f "$(dirname "$0")/../.ci-only" ]; then
+  # Throwaway (one-off draft, never merged): only the screens parts, for the flows .ci-only names.
+  skip core "one-off run of the alerts pictures only."
+  only="$(sed -n 2p "$(dirname "$0")/../.ci-only")"
+  echo "run-screens=true" >> "$out"
+  if [[ "$only" == *three-button* || "$only" == *oneplus* ]]; then echo "run-screens-2=true" >> "$out"; else skip screens-2 "one-off run: no phone size of its own."; fi
+  skip live "one-off run of the alerts pictures only."
+  skip places "one-off run of the alerts pictures only."
+  skip more "one-off run of the alerts pictures only."
 else
   echo "run-core=true" >> "$out"
   if [ "$EVENT" = pull_request ] && { [ "$all_screens" = true ] || [ -n "${SCREENS:-}" ]; }; then
