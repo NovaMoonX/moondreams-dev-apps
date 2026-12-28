@@ -52,6 +52,7 @@ jobs:
       parts: ${{ steps.parts.outputs.parts }}
       run-live: ${{ steps.parts.outputs.run-live }}
       run-more: ${{ steps.parts.outputs.run-more }}
+      wait-checks: ${{ steps.parts.outputs.wait-checks }}
       not-run: ${{ steps.parts.outputs.not-run }}
     steps:
       # On a pull request the filter asks GitHub which files changed; on a push to main it reads them from git, so the
@@ -183,10 +184,37 @@ jobs:
   # flow, Delete account and the map. screens: the screens flows this PR changes (every one with all-screens) and their
   # Galaxy Fold 8 and three-button pictures. live: Live with Waybi closed (scripts/ciLiveClosed.sh). A part with nothing
   # to run stops after its first step. Each builds the app itself; the Gradle cache keeps that short.
-  waybi-android-part:
+  # A merge train's phone parts start only once its type checks, lint and Node checks have passed, since phones are
+  # what's short and a train that fails those fails anyway (Dec 28, #1979). It runs on GitHub's plain runner and reads
+  # the other checks' results; waybi-android-flows below fails when it fails, so its skipped phone parts never pass.
+  checks-first:
     needs: changes
-    # A fork's PR gets no secrets, so it can't build with the Firebase config.
-    if: needs.changes.outputs.app == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    if: needs.changes.outputs.wait-checks == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    permissions:
+      checks: read
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: native/waybi/scripts
+      - name: Wait for the type checks, lint and Node checks
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+          CHECKS: typecheck waybi
+        run: bash native/waybi/scripts/ciWaitChecks.sh
+
+  waybi-android-part:
+    needs: [changes, checks-first]
+    # A fork's PR gets no secrets, so it can't build with the Firebase config. checks-first is skipped on every PR but
+    # a merge train, and then the parts go ahead as before.
+    if: >-
+      always() && !cancelled() && needs.changes.result == 'success' &&
+      (needs.checks-first.result == 'success' || needs.checks-first.result == 'skipped') &&
+      needs.changes.outputs.app == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
     strategy:
       fail-fast: false
       matrix:
@@ -410,7 +438,7 @@ jobs:
 
   # The check main can require, by its old name: passes only when every part passed or had nothing to run.
   waybi-android-flows:
-    needs: [changes, waybi-android-part]
+    needs: [changes, checks-first, waybi-android-part]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -425,6 +453,7 @@ jobs:
         env:
           RESULT: ${{ needs.waybi-android-part.result }}
           CHANGES: ${{ needs.changes.result }}
+          CHECKS_FIRST: ${{ needs.checks-first.result }}
           APP: ${{ needs.changes.outputs.app }}
           NOT_RUN: ${{ needs.changes.outputs.not-run }}
           RELEASE: ${{ needs.changes.outputs.release }}
@@ -437,6 +466,11 @@ jobs:
           # If the step that picks the parts failed, no part ran: that is a failure, never a skip.
           if [ "$CHANGES" != success ]; then
             echo "::error::Choosing which phone parts run failed, so none ran: see the changes job."; exit 1
+          fi
+          # A merge train whose other checks failed ran no phone part: that is a failure, never a skip.
+          if [ "$CHECKS_FIRST" != success ] && [ "$CHECKS_FIRST" != skipped ]; then
+            echo "outcome=failure" >> "$GITHUB_OUTPUT"
+            echo "::error::The type checks, lint or Node checks didn't pass, so no phone part ran on this merge train: see checks-first."; exit 1
           fi
           if [ -n "$NOT_RUN" ]; then
             { echo "### Parts skipped, not run"; printf '%s\n' "$NOT_RUN" | sed 's/^/- /'; } >> "$GITHUB_STEP_SUMMARY"

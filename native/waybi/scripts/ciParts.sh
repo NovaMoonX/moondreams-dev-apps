@@ -46,6 +46,10 @@ elif [ "$all_screens" = true ]; then
 else
   echo 'parts=["core","screens","screens-2","live","places","more"]' >> "$out"
 fi
+# A merge train's phone parts wait until the checks that need no phone have passed (scripts/ciWaitChecks.sh).
+wait_checks=false
+[ "$EVENT" = pull_request ] && [ "${TRAIN_LABEL:-false}" = true ] && wait_checks=true
+echo "wait-checks=$wait_checks" >> "$out"
 not_run=""
 skip() { echo "run-$1=false" >> "$out"; not_run+="$1: $2"$'\n'; }
 if [ "$EVENT" = push ]; then

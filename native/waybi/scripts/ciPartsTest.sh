@@ -39,5 +39,7 @@ run "a change to what the more flows cover runs them" $'run-more=true' "${base[@
 run "a merge train runs the more part" $'run-more=true' "${base[@]}" RELEASE=false TRAIN_LABEL=true
 run "a release runs the more part" $'run-more=true' "${base[@]}" RELEASE=true
 run "a push runs no more part" $'run-more=false' EVENT=push APP=true
+run "a merge train's phones wait for the other checks" $'wait-checks=true' "${base[@]}" RELEASE=false TRAIN_LABEL=true
+run "other PRs' phones don't wait" $'wait-checks=false' "${base[@]}" RELEASE=false
 [ "$fails" -eq 0 ] || { echo "$fails case(s) failed"; exit 1; }
-echo "ok: which phone parts run, 23 cases"
+echo "ok: which phone parts run, 25 cases"
