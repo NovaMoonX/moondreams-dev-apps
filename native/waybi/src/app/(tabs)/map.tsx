@@ -9,7 +9,7 @@ import {
   ViewAnnotation,
   type MapRef,
 } from '@maplibre/maplibre-react-native';
-import { Button, cn, READABLE_WIDTH, Screen, Sheet, useToast } from '@moondreams/native-ui';
+import { Button, READABLE_WIDTH, Screen, Sheet, useToast } from '@moondreams/native-ui';
 import { router, useFocusEffect, useIsFocused, useNavigation } from 'expo-router';
 import { type ComponentRef, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, AppState, BackHandler, Linking, PixelRatio, Platform, Pressable, StyleSheet, Text, useColorScheme, View } from 'react-native';
@@ -20,6 +20,7 @@ import Animated, {
   useAnimatedStyle,
   useSharedValue,
   withTiming,
+  useReducedMotion,
 } from 'react-native-reanimated';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { scheduleOnRN } from 'react-native-worklets';
@@ -55,13 +56,10 @@ import {
   type Box,
   faceOrder,
   openByZoom,
-  PILL_FACE_PT,
   PILL_HEIGHT_PT,
-  PILL_STEP_PT,
   PIN_TOUCH_PT,
   type Pile,
   type PilePin,
-  pileFaces,
   pilesAt,
   pileTap,
   pileWords,
@@ -83,7 +81,8 @@ import { useReceivedLog } from '@/tracking/useReceivedLog';
 import { YouRow } from '@/map/YouRow';
 import { NewsCard } from '@/news/NewsCard';
 import { useNewsCard } from '@/news/news';
-import { PersonPicture } from '@/components/PersonPicture';
+import { type EdgeMarker, edgeMarkers } from '@/map/edgeMarkers';
+import { FacesPill } from '@/map/FacesPill';
 import { MyPin } from '@/map/MyPin';
 import { RefreshingPin } from '@/map/pinRefresh';
 import { PlacesOnMap } from '@/places/PlacesOnMap';
@@ -919,6 +918,8 @@ export default function MapHome() {
     // openRingKey stands for the pile, zoom, map position, size, drawer height and the What's new card.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openRingKey]);
+
+
   // Dev builds only: where a tapped pile's pins should land, so a screens flow can check they are apart and above the
   // sheet (the Mac, Dec 25: they landed under its top edge, still touching).
   const [lastSpread, setLastSpread] = useState<string>('no tap');
@@ -1058,6 +1059,48 @@ export default function MapHome() {
     } else addToast({ title: 'Your spot shows here once your phone has sent one.', type: 'info' });
   };
 
+  // People outside the part of the map you can see, shown at its edge in their direction with a small arrow; a tap
+  // takes the map to them (Nova, Dec 28; src/map/edgeMarkers.ts). Never you: Center on me does that.
+  const reduceMotion = useReducedMotion();
+  const [edges, setEdges] = useState<EdgeMarker[]>([]);
+  const [edgeWidths, setEdgeWidths] = useState<Record<string, number>>({});
+  const edgeKey = `${pinned
+    .map((person) => `${person.member.uid}@${(person.spot as LiveSpot).lat},${(person.spot as LiveSpot).lon}`)
+    .join('|')}:${mapMoved}:${mapSize.width}x${mapSize.height}:${sheetIndex}:${newsRoom}:${middleHeight}:${controlsBottom}`;
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapStarted || pinned.length === 0) {
+      setEdges([]);
+      return;
+    }
+    let gone = false;
+    const area = {
+      left: 0,
+      top: controlsBottom,
+      right: mapSize.width,
+      bottom: areaHeight - sheetHeightAt(sheetIndex) - RIDE_HEIGHT - newsRoom,
+    };
+    Promise.all(pinned.map((person) => map.project([(person.spot as LiveSpot).lon, (person.spot as LiveSpot).lat])))
+      .then((points) => {
+        if (!gone) setEdges(edgeMarkers(points.map(([x, y], i) => ({ id: pinned[i].member.uid, x, y })), area));
+      })
+      .catch(() => setEdges([]));
+    return () => {
+      gone = true;
+    };
+    // edgeKey stands for everyone's spot, the map's position and size, the sheet's height and the What's new card.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [edgeKey]);
+  const goToEdge = (marker: EdgeMarker) => {
+    const spots = marker.ids.map((id) => byUid[id]?.spot as LiveSpot | undefined).filter((spot): spot is LiveSpot => !!spot);
+    if (spots.length === 0) return;
+    touched.current = frameFor;
+    following.current = false;
+    const duration = reduceMotion ? 0 : 600;
+    const frame = cameraFrame(spots, paddingAt(sheetIndex));
+    if (frame?.kind === 'fit') camera.current?.fitBounds(frame.bounds, { padding: frame.padding, duration });
+    else if (frame) camera.current?.flyTo({ center: frame.center, zoom: Math.max(zoom, PERSON_ZOOM), padding: frame.padding, duration });
+  };
   // Back closes someone's page, then folds an opened-up list down, before it leaves the map; only while the map is the
   // tab in front.
   const pageOpen = openPerson !== null;
@@ -1238,8 +1281,7 @@ export default function MapHome() {
               // says who is there (src/map/pinPiles.ts). A tap zooms in until it opens, or opens it at once where
               // zooming can't pull them apart.
               const order = faceOrder(pile.ids, (id) => byUid[id]?.freshness === 'live', ME);
-              const { faces, more } = pileFaces(order.length);
-              const shown = order.slice(0, faces);
+              const shown = order;
               const names = order.map((id) => (id === ME ? 'you' : (byUid[id]?.name ?? UNNAMED)));
               const words = zoom >= WORDS_FROM_ZOOM ? pileWords(names) : null;
               return (
@@ -1260,43 +1302,15 @@ export default function MapHome() {
                       setPillWidths((all) => (all[pile.key] === width ? all : { ...all, [pile.key]: width }));
                     }}
                   >
-                    <View className='bg-popover flex-row items-center rounded-full p-1' style={styles.pill}>
-                      {shown.map((id, i) => {
+                    <FacesPill
+                      faces={shown.map((id) => {
                         const person = byUid[id];
-                        return (
-                          <View
-                            key={id}
-                            className={cn('rounded-full border-2', person?.freshness === 'live' ? 'border-live' : 'border-popover')}
-                            style={{ marginLeft: i === 0 ? 0 : PILL_STEP_PT - PILL_FACE_PT, zIndex: faces - i }}
-                          >
-                            <PersonPicture
-                              uid={person ? person.member.uid : (user?.uid ?? '')}
-                              name={person ? person.name : user ? memberName(user) : null}
-                              photo={person ? (photos[person.member.uid] ?? null) : myPhoto}
-                              size={PILL_FACE_PT - 4}
-                            />
-                          </View>
-                        );
+                        return person
+                          ? { uid: person.member.uid, name: person.name, photo: photos[person.member.uid] ?? null, live: person.freshness === 'live', faded: false }
+                          : { uid: user?.uid ?? '', name: user ? memberName(user) : null, photo: myPhoto, live: false, faded: false };
                       })}
-                      {more > 0 ? (
-                        <View
-                          className='bg-foreground border-popover items-center justify-center rounded-full border-2'
-                          style={{ marginLeft: PILL_STEP_PT - PILL_FACE_PT, width: PILL_FACE_PT, height: PILL_FACE_PT }}
-                        >
-                          <Text maxFontSizeMultiplier={1.3} className='font-sans-extrabold text-popover text-sm'>{`+${more}`}</Text>
-                        </View>
-                      ) : null}
-                      {words ? (
-                        <Text
-                          numberOfLines={1}
-                          maxFontSizeMultiplier={1.3}
-                          className='font-sans-bold text-foreground ml-2 mr-2 text-sm'
-                          style={styles.pillWords}
-                        >
-                          {words}
-                        </Text>
-                      ) : null}
-                    </View>
+                      words={words}
+                    />
                   </View>
                 </RefreshingPin>
               );
@@ -1333,6 +1347,47 @@ export default function MapHome() {
                     <MyPin uid={user?.uid ?? ''} name={user ? memberName(user) : null} photo={myPhoto} />
                   )}
                 </Pressable>
+              );
+            })}
+          </View>
+        ) : null}
+        {/* People off the map, at its edge (edges): the same pill as people at one spot, with an arrow toward them. */}
+        {mapStarted && edges.length > 0 ? (
+          <View pointerEvents='box-none' style={StyleSheet.absoluteFill}>
+            {edges.map((marker) => {
+              const people = marker.ids.map((id) => byUid[id]).filter((person): person is Person => !!person);
+              const order = faceOrder(people.map((person) => person.member.uid), (id) => byUid[id]?.freshness === 'live', ME);
+              const width = edgeWidths[marker.key] ?? PILL_HEIGHT_PT;
+              const cos = Math.cos(marker.angle);
+              const sin = Math.sin(marker.angle);
+              // The arrow sits just outside the pill, where the line from its middle along the arrow leaves it.
+              const reach = Math.min(Math.abs(cos) > 1e-6 ? width / 2 / Math.abs(cos) : Infinity, Math.abs(sin) > 1e-6 ? PILL_HEIGHT_PT / 2 / Math.abs(sin) : Infinity) + 6;
+              return (
+                <View key={marker.key} pointerEvents='box-none' style={[styles.edgeSlot, { left: marker.x - 120, top: marker.y - 24 }]}>
+                  <Pressable
+                    testID={`edge-${marker.key}`}
+                    accessibilityRole='button'
+                    accessibilityLabel={`${listNames(people.map((person) => person.name ?? UNNAMED))}, off the map. Go to ${people.length > 1 ? 'them' : 'them on the map'}`}
+                    onPress={() => goToEdge(marker)}
+                    style={styles.edgeTouch}
+                    onLayout={(event) => {
+                      const measured = Math.round(event.nativeEvent.layout.width);
+                      setEdgeWidths((all) => (all[marker.key] === measured ? all : { ...all, [marker.key]: measured }));
+                    }}
+                  >
+                    <FacesPill
+                      faces={order.map((id) => {
+                        const person = byUid[id];
+                        return { uid: id, name: person.name, photo: photos[id] ?? null, live: person.freshness === 'live', faded: person.freshness === 'lastKnown' || person.freshness === 'gettingOld' };
+                      })}
+                      words={zoom >= WORDS_FROM_ZOOM || mapSize.width >= 600 ? pileWords(order.map((id) => byUid[id]?.name ?? UNNAMED)) : null}
+                    />
+                  </Pressable>
+                  <View
+                    pointerEvents='none'
+                    style={[styles.edgeArrow, { transform: [{ translateX: cos * reach }, { translateY: sin * reach }, { rotate: `${marker.angle}rad` }] }]}
+                  />
+                </View>
               );
             })}
           </View>
@@ -1657,10 +1712,22 @@ const styles = StyleSheet.create({
   // Read by Maestro, never seen: a line too small and faint to show, in development builds only.
   probe: { position: 'absolute', left: 0, top: 0, fontSize: 2, lineHeight: 3, opacity: 0.02 },
   // The pill's touch area is at least 48pt tall (Nova's rule for anything tapped).
+  // An edge marker's slot: wide enough for any pill, centered on the marker's spot; the arrow sits on top.
+  edgeSlot: { position: 'absolute', width: 240, height: 48, alignItems: 'center', justifyContent: 'center' },
+  edgeTouch: { minHeight: 48, justifyContent: 'center' },
+  // A small solid arrow pointing east before it's turned toward them (a CSS triangle: no dashes, no picture).
+  edgeArrow: {
+    position: 'absolute',
+    width: 0,
+    height: 0,
+    borderTopWidth: 6,
+    borderBottomWidth: 6,
+    borderLeftWidth: 9,
+    borderTopColor: 'transparent',
+    borderBottomColor: 'transparent',
+    borderLeftColor: '#1E1A26',
+  },
   pileTouch: { paddingVertical: (48 - PILL_HEIGHT_PT) / 2, alignItems: 'center' },
-  pill: { height: PILL_HEIGHT_PT, elevation: 3, shadowColor: '#000', shadowOpacity: 0.15, shadowRadius: 3, shadowOffset: { width: 0, height: 1 } },
-  // Long names are cut short in the words (shortName), and the line never runs past this.
-  pillWords: { maxWidth: 160 },
   pileButton: { position: 'absolute', width: OPEN_BUTTON_PT, height: OPEN_BUTTON_PT, alignItems: 'center', justifyContent: 'center', overflow: 'visible' },
   probeButton: { position: 'absolute', left: 0, top: 0, width: 8, height: 8, opacity: 0.02 },
   sheet: { borderTopLeftRadius: 28, borderTopRightRadius: 28 },

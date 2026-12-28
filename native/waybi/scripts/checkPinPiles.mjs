@@ -28,6 +28,7 @@ import {
   worldSpot,
   zoomToSeparate,
 } from '../src/map/pinPiles.ts';
+import { edgeMarkers } from '../src/map/edgeMarkers.ts';
 
 const home = { lon: -73.9442, lat: 40.6782 };
 const kai = { id: 'kai', ...home };
@@ -296,6 +297,40 @@ const cases = [
       assert.equal(pilesAt(pins, zoom, PIN_TOUCH_PT, ['kai,sam']).length, 1);
       const [farLon, farLat] = worldSpot(x + PIN_TOUCH_PT + HOLD_PT + 1, y, zoom);
       assert.equal(pilesAt([pins[0], { id: 'sam', lon: farLon, lat: farLat }], zoom, PIN_TOUCH_PT, ['kai,sam']).length, 2);
+    },
+  ],
+  [
+    'people off the map show at its edge in their true direction, and nobody on the map gets a marker (Nova, Dec 28)',
+    () => {
+      const area = { left: 0, top: 80, right: 400, bottom: 500 };
+      const marks = edgeMarkers([{ id: 'sam', x: 200, y: 300 }, { id: 'kai', x: 900, y: 290 }, { id: 'mom', x: -300, y: -400 }], area);
+      assert.deepEqual(marks.map((m) => m.key).sort(), ['kai', 'mom']);
+      const kai = marks.find((m) => m.key === 'kai');
+      assert.ok(Math.abs(kai.angle) < 0.1, 'Kai is east');
+      assert.ok(kai.x <= 400 - 30 + 1e-6 && kai.x >= 300, 'on the right edge, inside by the inset');
+      const mom = marks.find((m) => m.key === 'mom');
+      assert.ok(mom.angle < -Math.PI / 2 && mom.angle > -Math.PI, 'Mom is up and to the left');
+      assert.ok(mom.y >= 80 + 30 - 1e-6, 'below the top row');
+    },
+  ],
+  [
+    'a north-east arrow points up and to the right, along the real direction',
+    () => {
+      const area = { left: 0, top: 0, right: 400, bottom: 400 };
+      const [m] = edgeMarkers([{ id: 'kai', x: 800, y: -400 }], area);
+      assert.ok(Math.cos(m.angle) > 0 && Math.sin(m.angle) < 0, String(m.angle));
+    },
+  ],
+  [
+    'people in about the same direction share one marker; far apart directions keep their own',
+    () => {
+      const area = { left: 0, top: 0, right: 400, bottom: 400 };
+      const marks = edgeMarkers(
+        [{ id: 'kai', x: 900, y: 200 }, { id: 'mom', x: 950, y: 230 }, { id: 'ana', x: 1000, y: 180 }, { id: 'leo', x: 200, y: 1200 }],
+        area,
+      );
+      assert.equal(marks.length, 2);
+      assert.deepEqual(marks.find((m) => m.ids.length === 3).key, 'ana,kai,mom');
     },
   ],
 ];
