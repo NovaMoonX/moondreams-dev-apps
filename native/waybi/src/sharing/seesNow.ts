@@ -22,3 +22,13 @@ export function seesNow({ badge, shows, breakEnds, liveEnds }: Now): string {
   if (badge.tone === 'live' && liveEnds !== null) return `${badge.word} until ${liveEnds}`;
   return badge.word;
 }
+
+/**
+ * What one person you share with sees of you now, and when the share ends. While all is well the two are one line
+ * ("Live", "until 9 PM"). Beside a word that says something is off, "until 9 PM" would read as when that ends, so there
+ * the end has its own words and its own line.
+ */
+export function shareSeesNow(badge: MyBadge, ends: string): { sees: string; rest: string; hasOwnLine: boolean } {
+  const isOff = badge.tone === 'attention';
+  return { sees: badge.word, rest: isOff ? `Share ends ${ends}` : `until ${ends}`, hasOwnLine: isOff };
+}

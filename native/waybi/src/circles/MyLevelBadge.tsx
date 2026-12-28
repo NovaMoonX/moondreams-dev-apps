@@ -8,7 +8,7 @@ import type { CircleMember, SharingLevel } from '@/data/sharing';
 import { requiredMissing, usePermissions } from '@/lib/permissions';
 import type { LivePause } from '@/live/liveDot';
 
-import { type MyBadge, myBadge } from './myBadge';
+import { type MyBadge, myBadge, shareBadge } from './myBadge';
 import { notSentLine, stillSees, useNotSentShown } from './NotSentYet';
 
 const WORDS = Object.fromEntries(LEVEL_CHOICES.map(({ level, chip }) => [level, chip])) as Record<SharingLevel, string>;
@@ -59,6 +59,13 @@ export function useMyBadge({
     sees,
     spoken: notSent ? notSentLine(name, stillSees(server ?? me, nowMs)) : `Your sharing: ${badge.word}.`,
   };
+}
+
+/** What one person you share with for a while sees now. Null until what it depends on is read, as `useMyBadge`. */
+export function useMyShareBadge({ pause, noSignal }: Pick<Mine, 'pause' | 'noSignal'>): MyBadge | null {
+  const permissions = usePermissions();
+  if (permissions === null) return null;
+  return shareBadge({ words: WORDS, missing: requiredMissing(permissions), pause, noSignal });
 }
 
 /**

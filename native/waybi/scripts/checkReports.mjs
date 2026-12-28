@@ -415,6 +415,23 @@ check('every tab has your picture in its corner, the one way to Your account', (
   }
 });
 
+check('every address the app names in its code is a screen it has', () => {
+  // A screen that is taken out leaves its address behind in lists and links, where nothing else fails.
+  const here = join(ROOT, 'native/waybi/src');
+  const files = readdirSync(here, { recursive: true }).map(String).filter((file) => /\.tsx?$/.test(file));
+  const screens = files
+    .filter((file) => file.startsWith('app/') && !/^[_+]/.test(file.split('/').at(-1)))
+    .map((file) => file.slice(3, -4).replace(/\/\([^)]*\)/g, '').replace(/\/index$/, '') || '/');
+  const known = screens.map((path) => new RegExp(`^${path.replace(/\[[^\]]+\]/g, '[^/]+')}$`));
+  const lost = files.flatMap((file) =>
+    [...readFileSync(join(here, file), 'utf8').matchAll(/(startsWith\()?'(\/[a-z[\]()/-]*)'/g)]
+      .filter(([, isStart, path]) => !isStart && !known.some((screen) => screen.test(path.replace(/\/\([^)]*\)/g, '') || '/')))
+      .map(([, , path]) => `${file}: ${path}`),
+  );
+  assert.ok(screens.includes('/sharing') && screens.includes('/circles/[cid]'), 'the screens were not found');
+  assert.deepEqual(lost, []);
+});
+
 check('on an unfolded phone the top of Places reaches the same corners as Sharing', () => {
   // A readable column of 600, centred, with 20 inside it, against Sharing's 32 from the edge.
   for (const width of [731, 800, 840]) assert.equal((width - 600) / 2 + 20 - topOutset(width, 600), 32, `${width}`);

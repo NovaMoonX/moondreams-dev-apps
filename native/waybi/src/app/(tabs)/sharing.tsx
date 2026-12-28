@@ -109,7 +109,9 @@ export default function Sharing() {
   const mine = circles.flatMap((circle) => circle.members?.find((member) => member.uid === uid) ?? []);
   // Out of sight it neither listens nor counts time out of touch, so coming back doesn't start with No signal.
   const inFront = useInFront();
-  const pause = useMyLivePause(uid, inFront && mine.some((me) => ['live', 'goLive'].includes(memberShows(me, nowMs))));
+  const isLiveSomewhere =
+    (shares ?? []).length > 0 || mine.some((me) => ['live', 'goLive'].includes(memberShows(me, nowMs)));
+  const pause = useMyLivePause(uid, inFront && isLiveSomewhere);
   const noSignal = useNoSignal(inFront && uid !== null);
   const hasBanner = useRequiredBanner() !== null;
   // An unfolded phone has room for the circles beside the rest, which then all fits without scrolling.
@@ -127,6 +129,8 @@ export default function Sharing() {
           until={share.until}
           note={share.note}
           nowMs={nowMs}
+          pause={pause}
+          noSignal={noSignal}
           onStop={() => stop(share.otherUid, share.until)}
         />
       ))}
