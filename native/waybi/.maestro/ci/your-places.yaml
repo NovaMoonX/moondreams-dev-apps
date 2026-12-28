@@ -3,11 +3,11 @@
 # sheet changes them. Undo after taking Gym out of Family puts it back. Needs the Functions emulator for the search.
 appId: dev.moondreams.waybi
 ---
-- openLink: waybi://circles
+- openLink: waybi://onboarding/start-or-join
 - extendedWaitUntil:
-    visible: "Start a circle.*"
+    visible: "Start a circle. Name it.*"
     timeout: 15000
-- tapOn: "Start a circle.*"
+- tapOn: "Start a circle. Name it.*"
 - extendedWaitUntil:
     visible: Name your circle
     timeout: 5000

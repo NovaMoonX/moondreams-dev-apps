@@ -1,32 +1,37 @@
-import { Button, Screen, useActionModal, useToast } from '@moondreams/native-ui';
+import { Button, cn, Screen, useActionModal, useToast } from '@moondreams/native-ui';
 import { getApp } from '@react-native-firebase/app';
 import { router } from 'expo-router';
-import { ChevronRight } from 'lucide-react-native';
+import { Bell, Plus } from 'lucide-react-native';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, Text, useWindowDimensions, View } from 'react-native';
 import { useCSSVariable } from 'uniwind';
 
 import { useAuth } from '@/auth/AuthProvider';
-import { peopleLine } from '@/data/circles';
+import { memberShows } from '@/data/breakTimes';
+import { useNoSignal } from '@/data/connection';
 import { stopShare } from '@/data/shares';
+import { MAX_CIRCLES_PER_PERSON } from '@/data/sharing';
 import { DebugBlock } from '@/debug/DebugBlock';
 import { useShowError } from '@/debug/DebugDetails';
 import { USE_FIREBASE_EMULATORS } from '@/lib/firebase/emulators';
 import { watchSiteVersion } from '@/lib/firebase/siteVersion';
+import { useInFront } from '@/lib/useInFront';
+import { useMyLivePause } from '@/live/useMyLivePause';
 import { PermissionNudges } from '@/permissions/PermissionNudges';
-import { RequiredBanner } from '@/permissions/RequiredBanner';
-import { ProblemsGroup } from '@/reports/ProblemsGroup';
+import { RequiredBanner, useRequiredBanner } from '@/permissions/RequiredBanner';
 import { TabTop } from '@/reports/TabTop';
-import { Card, CircleSeesLabel, clockAt, Heading, joinNames, Pill, SeesLabel } from '@/sharing/parts';
+import { WIDE_FROM } from '@/reports/wide';
+import { CircleRow } from '@/sharing/CircleRow';
+import { clockAt } from '@/sharing/clock';
+import { IconMark, Row, RowGroup, RowLine } from '@/sharing/parts';
+import { ShareRow } from '@/sharing/ShareRow';
 import { ShareSheet } from '@/sharing/ShareSheet';
 import { type ReadFailure, useSharing } from '@/sharing/useSharing';
 
-// The Sharing tab, as the canvas board ScreenWhoSees draws it: what each of your circles sees of you, who you share
-// with for a while, and Share with someone for a while (the board ScreenSharing's sheet). Who sees you now, one row
-// per person, comes from `whoSeesMe` over the same records the rules read, so it never shows more or less than they
-// allow. Under the title, a compact row of Your account, the tracking test and, in development, the component screens,
-// so the flows that open them find them without scrolling; the lines that prove the build reaches Firebase are at the
-// bottom.
+// The Sharing tab, circle by circle (owner, Dec 28, layout 1 of three): what each of your circles sees of you, with the
+// ways to start or join one; who you share with one to one for a while; and who can be notified when you come and go.
+// Each circle opens its page, where its level is picked and a break is taken. What the phone stops Waybi from doing
+// comes first, since it changes what they see. Your account is behind your own picture, in the corner (TabTop).
 
 const FAILED: Record<ReadFailure['what'], string> = {
   circles: "Couldn't read your circles. Try again in a moment.",
@@ -98,141 +103,121 @@ export default function Sharing() {
   };
 
   const inNoCircle = cids !== null && cids.length === 0;
-  // Someone with a one-to-one share and no circle in common is listed under For a while only.
-  const throughCircles = rows?.filter((row) => row.circles.length > 0) ?? null;
+  const isFull = (cids?.length ?? 0) >= MAX_CIRCLES_PER_PERSON;
   const membersRead = cids !== null && circles.every((circle) => circle.members !== null);
+  const needsPeople = membersRead && people.length === 0;
+  const mine = circles.flatMap((circle) => circle.members?.find((member) => member.uid === uid) ?? []);
+  // Out of sight it neither listens nor counts time out of touch, so coming back doesn't start with No signal.
+  const inFront = useInFront();
+  const pause = useMyLivePause(uid, inFront && mine.some((me) => ['live', 'goLive'].includes(memberShows(me, nowMs))));
+  const noSignal = useNoSignal(inFront && uid !== null);
+  const hasBanner = useRequiredBanner() !== null;
+  // An unfolded phone has room for the circles beside the rest, which then all fits without scrolling.
+  const { width } = useWindowDimensions();
+  const isWide = width >= WIDE_FROM;
+
+  const onePerson = (
+    <RowGroup title='Just one person'>
+      {(shares ?? []).map((share) => (
+        <ShareRow
+          key={share.otherUid}
+          uid={share.otherUid}
+          name={nameOf(share.otherUid)}
+          cid={circles.find((circle) => circle.members?.some((each) => each.uid === share.otherUid))?.cid ?? null}
+          until={share.until}
+          note={share.note}
+          nowMs={nowMs}
+          onStop={() => stop(share.otherUid, share.until)}
+        />
+      ))}
+      {inNoCircle ? null : (
+        <Row
+          testID='share-for-a-while'
+          mark={<IconMark icon={Plus} />}
+          title='Share with someone for a while'
+          hasArrow={false}
+          disabled={!uid || people.length === 0}
+          onPress={() => setSharing(true)}
+        >
+          {needsPeople ? <RowLine>Ask someone to join one of your circles first.</RowLine> : null}
+        </Row>
+      )}
+    </RowGroup>
+  );
 
   return (
-    <Screen inTabs className='gap-3.5 pt-6 pb-6'>
+    <Screen inTabs wide={isWide} className={cn('gap-5 pt-6 pb-6', isWide && 'px-8')}>
       <View testID='sharing-screen'>
         <TabTop title='Sharing' line='The map shows who you see. This is who sees you.' />
       </View>
-      <View className='gap-2'>
-        <RequiredBanner />
-        <PermissionNudges />
-      </View>
+      {/* What the phone is stopping Waybi from doing, above what the circles see, since it changes that. */}
+      <RequiredBanner />
+      <PermissionNudges className={hasBanner ? '-mt-3' : undefined} />
 
-      <Shortcuts />
-
-      <Heading>Circles</Heading>
       {cids === null ? (
         <View className='items-start py-4'>
           <ActivityIndicator color={muted} />
         </View>
       ) : inNoCircle ? (
-        <View className='bg-muted gap-3 rounded-[20px] p-4'>
-          <Text className='text-muted-foreground font-sans text-[15px]'>
-            You&apos;re not in a circle yet, so nobody sees where you are.
-          </Text>
-          <Button size='full' variant='outline' onPress={() => router.push('/onboarding/start-or-join')}>
-            Start a circle or join one
-          </Button>
-        </View>
-      ) : (
-        <Card>
-          {circles.map((circle) => {
-            const me = circle.members?.find((member) => member.uid === uid);
-            return (
-              <Pressable
-                key={circle.cid}
-                testID={`sharing-circle-${circle.cid}`}
-                accessibilityRole='button'
-                onPress={() => router.push(`/circles/${circle.cid}`)}
-                className='min-h-16 flex-row items-center gap-2.5 py-2'
-              >
-                <View className='min-w-0 flex-1'>
-                  <Text className='font-sans-extrabold text-foreground text-base'>{circle.meta?.name ?? ' '}</Text>
-                  <Text className='text-muted-foreground font-sans text-sm'>
-                    {circle.members && uid ? peopleLine(circle.members, uid) : ' '}
-                  </Text>
-                </View>
-                {me ? <CircleSeesLabel me={me} nowMs={nowMs} /> : null}
-                <ChevronRight size={16} color={muted} strokeWidth={2.5} />
-              </Pressable>
-            );
-          })}
-        </Card>
-      )}
-
-      {inNoCircle ? null : (
         <>
-          <Heading>For a while</Heading>
-          {shares && shares.length > 0 ? (
-            <Card>
-              {shares.map((share) => (
-                <Pressable
-                  key={share.otherUid}
-                  testID={`sharing-share-${share.otherUid}`}
-                  accessibilityRole='button'
-                  accessibilityHint={`Asks whether to stop sharing with ${nameOf(share.otherUid)} now`}
-                  onPress={() => stop(share.otherUid, share.until)}
-                  className='min-h-[60px] flex-row items-center gap-2.5 py-2'
-                >
-                  <View className='min-w-0 flex-1'>
-                    <Text className='font-sans-extrabold text-foreground text-base'>{nameOf(share.otherUid)}</Text>
-                    <Text numberOfLines={1} className='text-muted-foreground font-sans text-sm'>
-                      {share.note ?? 'Just the two of you'}
-                    </Text>
-                  </View>
-                  <Pill>{`Until ${clockAt(share.until, nowMs)}`}</Pill>
-                  <Text className='font-sans-extrabold text-primary text-sm'>Stop</Text>
-                </Pressable>
-              ))}
-            </Card>
-          ) : shares !== null ? (
-            <Text className='text-muted-foreground font-sans text-sm'>
-              Nobody right now. A share for a while ends by itself.
+          <View className={cn('bg-muted gap-3 rounded-[20px] p-4', isWide && 'max-w-[560px]')}>
+            <Text className='text-muted-foreground font-sans text-[15px]'>
+              {shares?.length === 0
+                ? "You're not in a circle yet, so nobody sees where you are."
+                : "You're not in a circle yet."}
             </Text>
-          ) : null}
-          <Button
-            testID='share-for-a-while'
-            size='full'
-            variant='outline'
-            disabled={!uid || people.length === 0}
-            onPress={() => setSharing(true)}
-          >
-            Share with someone for a while
-          </Button>
-          {uid && membersRead && people.length === 0 ? (
-            <Text testID='share-needs-people' className='text-muted-foreground font-sans text-sm'>
-              Ask someone to join one of your circles first.
-            </Text>
-          ) : null}
-
-          <Heading>Who sees you now</Heading>
-          {throughCircles === null ? null : throughCircles.length === 0 ? (
-            <Text className='text-muted-foreground font-sans text-sm'>
-              {rows && rows.length > 0
-                ? 'Nobody else right now. Who you share with for a while is listed above.'
-                : 'Nobody sees where you are right now. You still see where your family and friends are.'}
-            </Text>
-          ) : (
-            <Card>
-              {throughCircles.map((row) => {
-                const through = joinNames(row.circles.map(circleName));
-                const line = row.share ? `For a while, and through ${through}` : `Through ${through}`;
-                return (
-                  <View
-                    key={row.uid}
-                    testID={`sharing-sees-${row.uid}`}
-                    className='min-h-[60px] flex-row items-center gap-2.5 py-2'
-                  >
-                    <View className='min-w-0 flex-1'>
-                      <Text className='font-sans-extrabold text-foreground text-base'>{nameOf(row.uid)}</Text>
-                      <Text numberOfLines={1} className='text-muted-foreground font-sans text-sm'>
-                        {line}
-                      </Text>
-                    </View>
-                    <SeesLabel sees={row.sees} />
-                  </View>
-                );
-              })}
-            </Card>
-          )}
+            <Button size='full' variant='outline' onPress={() => router.push('/onboarding/start-or-join')}>
+              Start a circle or join one
+            </Button>
+          </View>
+          {/* A share can outlast the circle you were both in, and still shows where you are. */}
+          {shares && shares.length > 0 ? <View className={cn(isWide && 'max-w-[560px]')}>{onePerson}</View> : null}
         </>
+      ) : (
+        <View className={isWide ? 'flex-row items-start gap-6' : 'gap-5'}>
+          <View className={cn(isWide && 'min-w-0 flex-1')}>
+            <RowGroup title='What each circle sees'>
+              {circles.map((circle) => (
+                <CircleRow
+                  key={circle.cid}
+                  circle={circle}
+                  uid={uid ?? ''}
+                  nowMs={nowMs}
+                  pause={pause}
+                  noSignal={noSignal}
+                />
+              ))}
+              {isFull ? (
+                <Text className='text-muted-foreground px-4 py-2 font-sans text-sm'>
+                  {`You're in ${MAX_CIRCLES_PER_PERSON} circles, the most there can be. Leave one to start or join another.`}
+                </Text>
+              ) : (
+                <Row
+                  testID='start-or-join-circle'
+                  mark={<IconMark icon={Plus} />}
+                  title='Start or join a circle'
+                  hasArrow={false}
+                  onPress={() => router.push('/onboarding/start-or-join')}
+                />
+              )}
+            </RowGroup>
+          </View>
+
+          <View className={cn('gap-5', isWide && 'min-w-0 flex-1')}>
+            {onePerson}
+
+            <RowGroup title='Alerts about you'>
+              <Row
+                testID='open-alerts-about-you'
+                mark={<IconMark icon={Bell} />}
+                title='Who can be notified, and where'
+                onPress={() => router.push('/alerts')}
+              />
+            </RowGroup>
+          </View>
+        </View>
       )}
 
-      <ProblemsGroup />
       <BuildLines />
 
       {uid ? (
@@ -250,38 +235,7 @@ export default function Sharing() {
 
 type SiteVersion = { kind: 'reading' } | { kind: 'read'; version: string | null } | { kind: 'failed'; message: string };
 
-/**
- * Your circles (invites and leaving), Your account and, in development builds, the component screens: one compact row
- * near the top, since other flows (`.maestro/ci/`, `screens/home.yaml`) reach them from this tab. The tracking test is
- * for debug users only, in This build at the bottom (owner, Dec 22: debug tools only for debug users).
- */
-function Shortcuts() {
-  return (
-    <View className='flex-row flex-wrap gap-2'>
-      <Button testID='sharing-circles' size='sm' variant='outline' onPress={() => router.push('/circles')}>
-        Your circles
-      </Button>
-      <Button testID='sharing-account' size='sm' variant='outline' onPress={() => router.push('/account')}>
-        Your account
-      </Button>
-      <Button testID='open-alerts-about-you' size='sm' variant='outline' onPress={() => router.push('/alerts')}>
-        Alerts about you
-      </Button>
-      {__DEV__ ? (
-        <>
-          <Button size='sm' variant='outline' onPress={() => router.push('/dev/components')}>
-            See the components
-          </Button>
-          <Button size='sm' variant='tertiary' onPress={() => router.push('/dev/keyboard')}>
-            Keyboard check
-          </Button>
-        </>
-      ) : null}
-    </View>
-  );
-}
-
-/** The lines that prove the build reaches Firebase, at the bottom. */
+/** At the bottom: development builds' component screens, and for debug users the lines that prove the build reaches Firebase. */
 function BuildLines() {
   const { user } = useAuth();
   const [siteVersion, setSiteVersion] = useState<SiteVersion>({ kind: 'reading' });
@@ -303,7 +257,17 @@ function BuildLines() {
         : `Site version ${siteVersion.version ?? 'not published yet'}`;
 
   return (
-    <View className='mt-4'>
+    <View className='mt-4 gap-2'>
+      {__DEV__ ? (
+        <View className='flex-row flex-wrap gap-2'>
+          <Button size='sm' variant='outline' onPress={() => router.push('/dev/components')}>
+            See the components
+          </Button>
+          <Button size='sm' variant='tertiary' onPress={() => router.push('/dev/keyboard')}>
+            Keyboard check
+          </Button>
+        </View>
+      ) : null}
       <DebugBlock title='This build'>
         <Button size='sm' variant='secondary' className='self-start' onPress={() => router.push('/tracking')}>
           Tracking test
