@@ -113,8 +113,12 @@ export function useAfterSignIn(showing: boolean) {
     });
     if (plan.kind === 'retry-at') return lookAgainAt(plan.at);
     if (plan.kind === 'open' && route) {
+      // Sent again: navigate, which goes to the screen if it did open late rather than stacking a second copy. Only
+      // ever from Home (the check above), so a retry never opens over a screen the person has moved to.
+      const again = pushed.current?.key === plan.key;
       pushed.current = { key: plan.key, at: now };
-      router.push(route);
+      if (again) router.navigate(route);
+      else router.push(route);
       return lookAgainAt(now + RETRY_MS);
     }
     // Once per sign-in: coming back to Home after the step has opened never pushes it again.
@@ -127,8 +131,10 @@ export function useAfterSignIn(showing: boolean) {
     const stepKey = typeof step === 'object' && 'pathname' in step ? String(step.pathname) : String(step);
     if (pushed.current?.key === stepKey && now - pushed.current.at < RETRY_MS)
       return lookAgainAt(pushed.current.at + RETRY_MS);
+    const stepAgain = pushed.current?.key === stepKey;
     pushed.current = { key: stepKey, at: now };
-    router.push(step);
+    if (stepAgain) router.navigate(step);
+    else router.push(step);
     lookAgainAt(now + RETRY_MS);
   }, [showing, permissions, user, cids, pathname, deletion.loaded, deletion.pending, tick]);
 }

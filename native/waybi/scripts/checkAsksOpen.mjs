@@ -121,4 +121,12 @@ check('the steps after sign-in use the plan, and nothing counts a push as shown'
   }
 });
 
+check('a retry goes to the screen rather than stacking a second copy, and only ever from Home', () => {
+  const text = read('src/onboarding/afterSignIn.ts');
+  assert.match(text, /if \(again\) router\.navigate\(route\);\s*else router\.push\(route\);/);
+  assert.match(text, /if \(stepAgain\) router\.navigate\(step\);\s*else router\.push\(step\);/);
+  const gate = text.indexOf('!HOME_PATHS.includes(pathname)');
+  assert.ok(gate > 0 && gate < text.indexOf('planPermissions({'), 'nothing is pushed unless the person is on Home');
+});
+
 console.log(`asks open: ${checks} checks pass.`);
