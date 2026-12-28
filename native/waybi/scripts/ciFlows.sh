@@ -13,6 +13,11 @@ adb reverse tcp:8081 tcp:8081
 # once its first connection went idle (live-closed, Dec 24). Forwarding the phone's own port 9000 to the emulator
 # makes that address work too. Test setup only: real servers give a real address.
 adb reverse tcp:9000 tcp:9000
+# Flows about having no signal cut the phone off from the test servers at the network (scripts/ciNetCut.sh); the
+# helper serves their requests, and the network is always back after each flow and when this script ends.
+source scripts/ciNetCut.sh
+net_helper
+trap 'net_restore >/dev/null 2>&1 || true; kill "${NET_HELPER_PID:-0}" 2>/dev/null || true' EXIT
 # A busy emulator just after boot can show "Pixel Launcher isn't responding" over everything (run 10 of #1652). Hide
 # Android's crash and not-responding dialogs, and give the launcher a moment to settle before the first flow.
 adb shell settings put global hide_error_dialogs 1 || true
@@ -73,6 +78,8 @@ mtest() {
     echo >&3 "::error::$name couldn't load Waybi from Metro (\"There was a problem loading the project\"): a Metro or network failure on the runner, not a Waybi one. Airplane mode: $(adb shell settings get global airplane_mode_on 2>/dev/null | tr -d '\r'); Metro: $(curl -s --max-time 5 http://127.0.0.1:8081/status || echo 'not answering')."
     tail -n 30 "${RUNNER_TEMP:-/tmp}/metro.log" >&3 2>/dev/null || true
   fi
+  # Network back for the next flow, however this one ended (scripts/ciNetCut.sh).
+  if [ "$(net_state 2>/dev/null)" = cut ]; then echo "Network: $name left the phone cut off; restoring it."; net_restore || true; fi
   if [ "$rc" -eq 124 ] || [ "$rc" -eq 137 ]; then
     echo "::error::$name was still running after $(( limit / 60 )) minutes and was stopped. Its log and a picture of the screen are in the run's files."
     adb exec-out screencap -p > "$OUT_ABS/stopped-$(echo "$name" | tr -c 'A-Za-z0-9-' '-').png" 2>/dev/null || true
