@@ -9,6 +9,8 @@ import { PermissionNudges } from '@/permissions/PermissionNudges';
 import { RequiredBanner } from '@/permissions/RequiredBanner';
 
 import { PersonAvatar, PersonRow } from '@/components/PersonRow';
+import { SAMPLE_PHOTO } from '@/dev/samplePhoto';
+import { MyPin } from '@/map/MyPin';
 import { type MapsPerson, OpenInMapsSheet } from '@/map/OpenInMapsSheet';
 import { news } from '@/news/news';
 
@@ -158,6 +160,18 @@ export default function Components() {
       <View className='gap-1'>
         <Label description='As the map lists them, with Open in maps beside each spot on show.'>People</Label>
         <PeopleSample />
+      </View>
+
+      <View className='gap-1'>
+        <Label description='Your own spot on the map, as the map draws it.'>Your pin</Label>
+        <View className='bg-muted items-center rounded-2xl py-6'>
+          <View testID='my-pin-samples' className='flex-row items-center gap-6'>
+            <MyPin uid='sample-you' name='Nova' photo={null} />
+            {/* With a photo, beside someone else's with one: all pins one size, the photo shown once loaded. */}
+            <MyPin uid='sample-you' name='Nova' photo={SAMPLE_PHOTO} />
+            <PersonAvatar uid='sample-kai' name='Kai' freshness='recent' photo={SAMPLE_PHOTO} onMap />
+          </View>
+        </View>
       </View>
 
       <View className='gap-1'>

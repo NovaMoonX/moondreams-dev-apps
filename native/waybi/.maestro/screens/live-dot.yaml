@@ -24,21 +24,13 @@ appId: dev.moondreams.waybi
     timeout: 10000
 - takeScreenshot: 01-live-dot
 
-# A few steps on: the dot glides to the new spot and is still Live. The record is written again after the glide, since
-# waiting for the map to settle can take longer than Live's 15 seconds, and then the list says where Kai last was
-# ("At Home", #2015's run on Dec 28) instead of how Kai is moving.
+# A few steps on: the dot glides to the new spot and is still Live.
 - runScript:
     file: lib/30-live.js
     env:
       STEP: '2'
 - waitForAnimationToEnd
-- runScript:
-    file: lib/30-live.js
-    env:
-      STEP: '2'
-- extendedWaitUntil:
-    visible: 'On the move.*|On .* · [0-9]+ mph.*|On .* · [0-9]+ km/h.*'
-    timeout: 10000
+- assertVisible: 'On the move.*|On .* · [0-9]+ mph.*|On .* · [0-9]+ km/h.*'
 - takeScreenshot: 02-live-dot-moved
 
 # Kai's battery is low: Live is slowed, the list says why, and the info button explains it.

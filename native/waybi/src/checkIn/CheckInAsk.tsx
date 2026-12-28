@@ -1,0 +1,80 @@
+import { Button, useToast } from '@moondreams/native-ui';
+import { HeartHandshake } from 'lucide-react-native';
+import { useEffect, useState } from 'react';
+import { Text, View } from 'react-native';
+import { useCSSVariable } from 'uniwind';
+
+import { useAuth } from '@/auth/AuthProvider';
+import { askState, readAskReply } from '@/data/checkIns';
+import { formatClock } from '@/data/clock';
+import { useShowError } from '@/debug/DebugDetails';
+import { CallableError, callFunction } from '@/lib/firebase/callable';
+
+import { useCheckIn } from './useCheckIn';
+
+/**
+ * **Check in** on someone's page (#1679): asks how they are, and only their own tap on the answer shares anything. Under
+ * it, one short line on the last ask, read from the record both of them can see. The name stays off the button, since
+ * the page is theirs (owner, Dec 28); screen readers keep it.
+ */
+export function CheckInAsk({ uid, name }: { uid: string; name: string }) {
+  const { user } = useAuth();
+  const me = user?.uid ?? null;
+  const record = useCheckIn(uid, me);
+  const showError = useShowError();
+  const { addToast } = useToast();
+  const ink = String(useCSSVariable('--color-foreground') ?? '');
+  const [busy, setBusy] = useState(false);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const state = askState(record ?? null, nowMs, (ms) => formatClock(ms, nowMs));
+
+  // Back on when the 10 minutes are up, and the line's times stay right.
+  useEffect(() => {
+    const wait = state.againAt === null ? 60_000 : Math.max(1_000, state.againAt - Date.now());
+    const timer = setTimeout(() => setNowMs(Date.now()), Math.min(wait, 60_000));
+    return () => clearTimeout(timer);
+  }, [state.againAt, nowMs]);
+
+  if (me === null || me === uid) return null;
+
+  const ask = async () => {
+    setBusy(true);
+    try {
+      const reply = readAskReply(await callFunction<unknown>('askWaybiCheckIn', { to: uid }));
+      setNowMs(Date.now());
+      addToast({
+        title: reply?.delivery === 'noPhone' ? "Asked. Their phone can't get notifications yet." : 'Asked',
+        type: 'success',
+      });
+    } catch (error) {
+      const reason = error instanceof CallableError ? error.details?.reason : undefined;
+      if (reason === 'tooSoon') showError('You asked a few minutes ago. Try again soon.', error);
+      else if (reason === 'tooManyAsks') showError("They've been asked a lot this hour. Try again later.", error);
+      else showError("Couldn't ask. Try again.", error);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <View className='gap-1.5'>
+      <Button
+        testID='person-check-in'
+        variant='outline'
+        size='full'
+        accessibilityLabel={`Ask ${name} to check in`}
+        icon={<HeartHandshake size={20} color={ink} strokeWidth={2.2} />}
+        loading={busy}
+        disabled={busy || record === undefined || !state.canAsk}
+        onPress={ask}
+      >
+        Check in
+      </Button>
+      {state.line ? (
+        <Text testID='person-check-in-line' className='font-sans text-muted-foreground px-1 text-center text-[13px]'>
+          {state.line}
+        </Text>
+      ) : null}
+    </View>
+  );
+}

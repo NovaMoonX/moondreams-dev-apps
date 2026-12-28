@@ -366,6 +366,9 @@ check('a question counts until it is answered, and comes before what is being fi
   assert.equal(reportsLine(read), 'A question for you');
   assert.equal(reportsLine(readMyReports({ 'WB-2': mine('fixing') })), '1 being fixed');
   assert.equal(reportsLine(readMyReports({ 'WB-3': mine('new') })), null);
+  assert.equal(reportsLine([], 2), '2 waiting to be sent');
+  // Nothing to tell, so no line: "What you told us and where it stands" only said what Your reports already says.
+  assert.equal(reportsLine([]), null);
 });
 check('a conversation starts with the report and always ends on an answer once there is one', () => {
   const [asked] = readMyReports({
@@ -408,6 +411,16 @@ check('Report a problem is the same round button on every tab, with its words fo
   assert.ok(/export function ReportButton\(\)/.test(button), 'it can look different from one tab to the next');
   assert.ok(!/^\s*Report a problem\s*$/m.test(button), 'it shows its words');
   assert.ok(/accessibilityLabel=\{[^}]*'Report a problem'\}/s.test(button.replace(/\$\{[^}]*\}/g, '')), 'a screen reader hears no name');
+});
+
+check('no tab explains itself under its title, and the map has no line that says to tap someone', () => {
+  // Nova, Dec 28: no helper text for what the screen already shows.
+  const src = join(ROOT, 'native/waybi/src');
+  const top = readFileSync(join(src, 'reports/TabTop.tsx'), 'utf8');
+  assert.equal(top.match(/<Text\b/g)?.length, 1, 'something is written under the title');
+  for (const tab of ['places', 'sharing'])
+    assert.ok(!/<TabTop\b[^>]*\bline=/.test(readFileSync(join(src, `app/(tabs)/${tab}.tsx`), 'utf8')), tab);
+  assert.ok(!/Tap someone/i.test(readFileSync(join(src, 'app/(tabs)/map.tsx'), 'utf8')), 'the map says to tap someone');
 });
 
 check('every tab has your picture in its corner, the one way to Your account', () => {
