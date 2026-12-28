@@ -1,5 +1,6 @@
 import { pictureFromName } from '../../../native/waybi/src/circles/pictureModel.ts';
-import { formatAge, formatClock } from '../../../native/waybi/src/data/freshness.ts';
+import { formatClock } from '../../../native/waybi/src/data/clock.ts';
+import { formatAge } from '../../../native/waybi/src/data/freshness.ts';
 import { whereLine, type WhereInput } from '../../../native/waybi/src/map/whereLine.ts';
 import { CIRCLE_PICTURES } from '../../../packages/shared/src/waybi/art/index.ts';
 import { WAYBI_LEVELS } from '../../../packages/shared/src/waybi/copy/index.ts';
@@ -214,7 +215,7 @@ const PEOPLE: Person[] = [
     name: 'Jo',
     tone: 4,
     // Node's clock words put a narrow space before PM, which the app's font has no letter for.
-    where: `Taking a break until ${formatClock(new Date(2026, 0, 6, 18).getTime(), NOW).replace(/\u202f/g, ' ')}`,
+    where: `Taking a break until ${formatClock(new Date(2026, 0, 6, 18).getTime(), NOW).replace(/\u00a0/g, ' ')}`,
     badge: 'Break',
     freshness: 'break',
   },
@@ -582,7 +583,7 @@ export function breakScreen(phone: Phone, mode: Mode): Screen {
   fromApp(file, "`You're on a break ${breakUntilLine(breakUntil, nowMs)}`");
   fromApp(file, '`People only in **${name}** see **Taking a break** instead of where you are.`');
   fromApp('circles/breakCopy.ts', "live: ['still sees you move live'");
-  fromApp('circles/breakCopy.ts', ".replace(':00', '')");
+  fromApp('circles/breakCopy.ts', "shortHour(clockTime(ms, 'en-US'))");
   fromApp(file, '`${places.heard.length} of your ${places.total} ${');
   fromApp(file, '`Places ${name} hears about`');
   const done = button(labelFrom(file, "I'm back"), { width: width - 32, colours });

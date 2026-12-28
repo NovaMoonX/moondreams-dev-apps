@@ -1,7 +1,7 @@
 // A circle's level and breaks on a fixed clock (src/data/breakTimes.ts, #1599). The app has no test runner, so this
 // runs the pure functions with Node's type stripping. Run: npm run -s levels:check
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 
 import {
   BREAK_TILL_BACK,
@@ -15,8 +15,8 @@ import { myBadge, shareBadge } from '../src/circles/myBadge.ts';
 import { peopleCount, peopleLine } from '../src/data/peopleLine.ts';
 import { whoSeesMe } from '../src/data/shareTimes.ts';
 import { isLiveWanted } from '../src/live/liveState.ts';
-import { shortHour } from '../src/sharing/clock.ts';
-import { asOwnLine, goesUnder, seesNow, shareSeesNow } from '../src/sharing/seesNow.ts';
+import { clockAt, clockTime, formatClock, formatSeenAt, shortClock, shortHour } from '../src/data/clock.ts';
+import { goesUnder, seesLines, seesNow, shareSeesNow } from '../src/sharing/seesNow.ts';
 
 // The clock-change checks need a zone that changes its clocks, whatever zone CI runs in; Node reads TZ when it changes.
 process.env.TZ = 'America/New_York';
@@ -187,8 +187,12 @@ check('sharing with one person says what they see of you, and stays true when Li
 });
 
 // A circle's row on Sharing (src/sharing/seesNow.ts): the same word as its badge, with when it ends.
-const row = (member, extra = {}, ends = {}) =>
+const now = (member, extra = {}, ends = {}) =>
   seesNow({ badge: badge(member, extra), shows: memberShows(member, NOW), breakEnds: null, liveEnds: null, ...ends });
+const row = (...args) => {
+  const { sees, ends } = now(...args);
+  return ends === null ? sees : `${sees} ${ends}`;
+};
 
 check('a circle on Sharing says what its badge says, plus when a break or a timed Live ends', () => {
   for (const level of ['stream', 'live', 'places', 'nothing']) assert.equal(row(m(level)), badge(m(level)).word);
@@ -213,9 +217,39 @@ check('an end too long to sit beside Live goes under it, in line with the name',
   assert.deepEqual(['3 people', 'until 9 PM', 'until 11:59 PM'].map((rest) => goesUnder(rest, 1)), [false, false, false]);
   assert.equal(goesUnder('until Tue 12:05 AM', 1), true);
   assert.equal(goesUnder('3 people', 1.3), true);
-  assert.equal(asOwnLine('until Tue 12:05 AM'), 'Until Tue 12:05\u00a0AM');
+  // A circle's timed Live the same: each part its own line at larger text, and one line where it fits.
+  const live = { ...now(m('live', { goLive: { until: NOW + HOUR } }), {}, { liveEnds: 'Tue 12:07 AM' }), rest: '3 people' };
+  assert.deepEqual(live, { sees: 'Live', ends: 'until Tue 12:07 AM', rest: '3 people' });
+  const lines = { level: 'Live', beside: null, under: ['Until Tue 12:07 AM', '3 people'] };
+  assert.deepEqual(seesLines({ ...live, fontScale: 1.3 }), lines);
+  assert.deepEqual(seesLines({ ...live, fontScale: 1 }), lines);
+  assert.deepEqual(seesLines({ ...live, ends: 'until 9 PM', fontScale: 1.3 }).under, ['Until 9 PM', '3 people']);
+  assert.deepEqual(seesLines({ ...live, ends: 'until 9 PM', fontScale: 1 }), {
+    level: 'Live until 9 PM',
+    beside: '3 people',
+    under: [],
+  });
+  assert.deepEqual(seesLines({ ...share(), fontScale: 1.3 }), { level: 'Live', beside: null, under: ['Until 9 PM'] });
   const source = readFileSync(new URL('../src/sharing/SeesLine.tsx', import.meta.url), 'utf8');
   assert.doesNotMatch(source, /\\n/, 'the end is back inside the text beside the dot');
+});
+
+check('a time and its AM or PM always share a line, and one file writes times', () => {
+  const at = new Date(2026, 0, 6, 0, 7).getTime();
+  assert.equal(clockTime(at, 'en-US'), '12:07\u00a0AM');
+  assert.equal(clockTime(at + 15 * HOUR, 'en-GB'), '15:07');
+  for (const written of [clockTime(at), clockAt(at, at - 9 * HOUR), shortClock(at, at), formatClock(at, at)])
+    assert.doesNotMatch(written, /[ \u202f][AP]M/, written);
+  // It leaves Waybi for another map app, so it keeps plain spaces.
+  assert.doesNotMatch(formatSeenAt(at), /[\u00a0\u202f]/);
+  const src = new URL('../src/', import.meta.url);
+  const others = readdirSync(src, { recursive: true })
+    .map(String)
+    .filter((file) => /\.tsx?$/.test(file) && file !== 'data/clock.ts')
+    // What only debug users see: the tracking test, and the details of a failed ask.
+    .filter((file) => !['app/tracking.tsx', 'permissions/AskScreen.tsx'].includes(file))
+    .filter((file) => /toLocaleTimeString|hour: 'numeric'/.test(readFileSync(new URL(file, src), 'utf8')));
+  assert.deepEqual(others, [], 'write times with src/data/clock.ts');
 });
 
 check('an end on the hour drops its minutes only beside AM or PM', () => {

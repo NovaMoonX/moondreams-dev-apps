@@ -6,7 +6,8 @@ import { useCSSVariable } from 'uniwind';
 
 import { FreshnessBadge } from '@/components/FreshnessBadge';
 import { breakIsOpenEnded } from '@/data/breakTimes';
-import { type Freshness, formatAge, formatClock } from '@/data/freshness';
+import { formatClock } from '@/data/clock';
+import { type Freshness, formatAge } from '@/data/freshness';
 import { detailLine, type PersonStatus } from '@/person/personLine';
 import { PersonPicture } from '@/components/PersonPicture';
 import type { StoredPhoto } from '@/photos/photoModel';
