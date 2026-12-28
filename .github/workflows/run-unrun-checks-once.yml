@@ -22,6 +22,8 @@ jobs:
           distribution: temurin
           java-version: 21
       - run: npm ci
+      # The server checks import the functions folder, which has its own packages (as typecheck.yml installs them).
+      - run: npm ci --prefix functions
       - name: Run each script once, past failures
         run: |
           failed=()
