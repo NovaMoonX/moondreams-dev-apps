@@ -235,45 +235,62 @@ export const MOM_HOME: Person[] = PEOPLE.map((person) =>
   person.name === 'Mom' ? { ...person, where: where({ places: placed('Home') }), badge: seen(0) } : person,
 );
 
-/** A person's round initial (src/components/PersonRow.tsx `PersonAvatar`), centred on a point. */
+/**
+ * A person's picture (src/components/PersonPicture.tsx), centred on a point: their initial on their own colour, on a
+ * break too. An old spot is faded, and only a fresh pin has a ring (src/components/PersonRow.tsx `PersonAvatar`).
+ */
 export function avatar(
-  person: Person,
+  { initial, tone, freshness }: Pick<Person, 'initial' | 'tone' | 'freshness'>,
   x: number,
   y: number,
   colours: Colours,
   { onMap = false, scale = 1 } = {},
 ): string {
-  const { freshness } = person;
-  const isBreak = freshness === 'break';
-  const ring = !onMap
+  const edge = !onMap
     ? ''
     : freshness === 'live'
       ? circle(0, 0, 30, colours('live-ring')) + circle(0, 0, 25, colours('live'))
       : freshness === 'recent'
         ? circle(0, 0, 25, colours('primary'))
         : '';
-  const stale =
-    freshness === 'gettingOld'
-      ? circle(0, 0, 20.5, 'none', ` stroke="${colours('stale')}" stroke-width="3" stroke-dasharray="6.4 4.33"`)
-      : '';
-  const letter = line(
-    person.initial,
-    NAME,
-    isBreak ? colours('muted-foreground') : colours('avatar-foreground'),
-    0,
-    'center',
-  );
-  const face =
-    circle(0, 0, 22, isBreak ? colours('paused') : colours(`avatar-${person.tone}`)) + stale + at(0, -12, letter.svg);
-  return `<g transform="translate(${x} ${y}) scale(${scale})"${freshness === 'gettingOld' ? ' opacity="0.8"' : ''}>${ring}${face}</g>`;
+  const letter = line(initial, NAME, colours('avatar-foreground'), 0, 'center');
+  const face = circle(0, 0, 22, colours(`avatar-${tone}`)) + at(0, -12, letter.svg);
+  const shown = freshness === 'gettingOld' ? `<g opacity="0.7">${face}</g>` : face;
+  return `<g transform="translate(${x} ${y}) scale(${scale})">${edge}${shown}</g>`;
 }
 export const personNamed = (name: string): Person => {
   const person = PEOPLE.find((each) => each.name === name);
   if (!person) throw new Error(`nobody called ${name} in the store pictures`);
   return person;
 };
-export const youPin = (x: number, y: number, colours: Colours, scale = 1) =>
-  `<g transform="translate(${x} ${y}) scale(${scale})">${circle(0, 0, 18, colours('popover'))}${pipDisc(0, 0, 15, 26)}</g>`;
+/** The person whose phone it is. */
+const YOU = { initial: 'A', tone: 4, freshness: 'recent' } as const;
+/** You, under everyone else in the list and quieter than they are (src/map/YouRow.tsx). */
+const youRow = (colours: Colours): Piece => {
+  fromApp('map/YouRow.tsx', '>You</Text>');
+  const quiet = colours('muted-foreground');
+  return {
+    svg: [
+      avatar(YOU, 22, 32, colours),
+      at(58, 10, line('You', { ...NAME, face: 'bold' }, quiet).svg),
+      at(58, 34, line(where({ names: onRoad('Elm Street') }), SMALL, quiet).svg),
+    ].join(''),
+    height: 64,
+  };
+};
+/** Your own pin: the one your circles see, with a small tag above it (src/map/MyPin.tsx). */
+export const youPin = (x: number, y: number, colours: Colours, scale = 1) => {
+  const tag: Type = { face: 'extrabold', size: 11, line: 14 };
+  fromApp('map/MyPin.tsx', '>You</Text>');
+  const wide = textWidth('You', tag) + 12;
+  return [
+    avatar(YOU, x, y, colours, { onMap: true, scale }),
+    `<g transform="translate(${x} ${y}) scale(${scale})">`,
+    box({ x: -wide / 2, y: -41, width: wide, height: 16, radius: 8, fill: colours('primary') }),
+    at(0, -40, line('You', tag, colours('primary-foreground'), 0, 'center').svg),
+    '</g>',
+  ].join('');
+};
 
 function personRow(person: Person, width: number, colours: Colours): Piece {
   const badgeType: Type = {
@@ -361,14 +378,14 @@ export function mapScreen(
   const credit = fromApp('app/(tabs)/map.tsx', '© OpenStreetMap · OpenMapTiles · OpenFreeMap');
   const creditType: Type = { face: 'regular', size: 11 };
   const rowsY = sheetY + 24 + 50;
-  const rows = people.map((person, index) => ({ y: rowsY + index * 65, piece: personRow(person, inner, colours) }));
+  const rows = people.map((person, index) => ({ y: rowsY + index * 68, piece: personRow(person, inner, colours) }));
   const title: Type = { face: 'title', size: 24, line: 32 };
   fromApp('data/peopleLine.ts', '${members.length} people');
   return {
     phone,
     mode,
     areas: {
-      ages: { x: 8, y: rows[1].y - 2, width: width - 16, height: 65 * 2 + 2 },
+      ages: { x: 8, y: rows[1].y - 2, width: width - 16, height: 68 * 2 + 2 },
     },
     svg: [
       box({ width, height: phone.height, fill: colours('background') }),
@@ -377,7 +394,7 @@ export function mapScreen(
       ...people.map((person) =>
         person.pin ? avatar(person, person.pin[0], top + person.pin[1], colours, { onMap: true }) : '',
       ),
-      youPin(168, top + 224, colours),
+      youPin(168, top + 248, colours),
       '</g>',
       box({
         x: 16,
@@ -416,9 +433,10 @@ export function mapScreen(
       `<path d="M0 ${phone.height}V${sheetY + 28}a28 28 0 0 1 28-28H${width - 28}a28 28 0 0 1 28 28V${phone.height}Z" fill="${colours('popover')}"/>`,
       box({ x: width / 2 - 20, y: sheetY + 10, width: 40, height: 5, radius: 3, fill: colours('handle') }),
       at(20, sheetY + 36, line(circleName, title, colours('foreground')).svg),
-      at(20, sheetY + 44, line(`${people.length} people`, SMALL, colours('muted-foreground'), inner, 'right').svg),
+      at(20, sheetY + 44, line(`${people.length + 1} people`, SMALL, colours('muted-foreground'), inner, 'right').svg),
       ...rows.map(({ y, piece }) => at(20, y, piece.svg)),
-      ...rows.slice(1).map(({ y }) => box({ x: 78, y: y - 1, width: inner - 58, height: 1, fill: colours('border') })),
+      // Cut off by the tab bar, as a list with more to scroll to is.
+      at(20, rowsY + people.length * 68, youRow(colours).svg),
       bar.svg,
       systemBars(phone, colours),
     ].join(''),
