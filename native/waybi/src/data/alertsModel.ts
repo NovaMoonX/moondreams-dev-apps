@@ -157,6 +157,15 @@ export function ownerLine(name: string, circles: SharedCircle[]): string {
 export const placesHeading = (circles: SharedCircle[]) =>
   `Places in ${listNames(circles.map((circle) => circle.name))}`;
 
+/**
+ * Whether the line at the top (`ownerLine`) already says why no place sends anything: every circle you share is quiet, and
+ * every place for that same reason. Then no place repeats it (owner, Dec 28: nothing said twice on a screen). Where some
+ * circle still hears, or they're quiet for different reasons, each quiet place keeps its own line.
+ */
+export const quietSaidAtTop = ({ circles, places }: AlertsFor) =>
+  circles.every(({ state }) => state !== 'hears' && state === circles[0].state) &&
+  places.every(({ quietBecause }) => quietBecause === circles[0]?.state);
+
 /** The line under a place that sends nothing now, from `AlertPlace.quietBecause`. */
 export const quietLine = (name: string, because: 'break' | 'nothing') =>
   because === 'break'
