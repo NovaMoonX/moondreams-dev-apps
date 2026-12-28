@@ -17,6 +17,7 @@ import {
   liveDetail,
   pinLook,
   pinPhotoLook,
+  remakeAfterLoad,
   readLiveDot,
   readLiveRecord,
   readsFor,
@@ -308,6 +309,10 @@ const cases = [
         look('recent', { photo: pinPhotoLook(true, true, true) }),
         'the map turning ready leaves a pin made before it as it was',
       );
+      // A pin made after the map is ready, with its photo already loaded, gets no change of look, so the first load inside
+      // it makes it again once, and only once.
+      assert.equal(remakeAfterLoad(false).remake, true, 'a photo loading inside a pin never makes the pin again');
+      assert.equal(remakeAfterLoad(remakeAfterLoad(false).remade).remake, false, 'the made-again pin makes itself again forever');
     },
   ],
 ];

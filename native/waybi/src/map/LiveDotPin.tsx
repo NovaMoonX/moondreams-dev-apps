@@ -3,7 +3,7 @@ import { type ReactElement, useEffect, useRef, useState } from 'react';
 import { Platform } from 'react-native';
 
 import { GLIDE_FRAME_MS, glideAt, glideFrame, shouldGlide } from '@/live/liveDot';
-import { PinRefreshProvider } from '@/map/pinRefresh';
+import { PinRefreshProvider, usePinRemake } from '@/map/pinRefresh';
 
 const FRAME_MS = Platform.OS === 'ios' ? GLIDE_FRAME_MS.ios : GLIDE_FRAME_MS.android;
 
@@ -56,9 +56,12 @@ export function LiveDotPin({ id, lngLat, lookKey, onPress, children }: Props) {
 
   // The same refresh as every other pin (src/map/pinRefresh.tsx), so a picture inside it can ask to be drawn again.
   const annotation = useRef<ViewAnnotationRef | null>(null);
+  const { round, onLoaded } = usePinRemake(lookKey);
   return (
-    <ViewAnnotation ref={annotation} key={lookKey} id={id} lngLat={shown} onPress={onPress}>
-      <PinRefreshProvider annotation={annotation}>{children}</PinRefreshProvider>
+    <ViewAnnotation ref={annotation} key={`${lookKey}:${round}`} id={id} lngLat={shown} onPress={onPress}>
+      <PinRefreshProvider annotation={annotation} onLoaded={onLoaded}>
+        {children}
+      </PinRefreshProvider>
     </ViewAnnotation>
   );
 }
