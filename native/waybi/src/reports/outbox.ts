@@ -23,8 +23,8 @@ type Outbox = { uid: string | null; waiting: Waiting[] };
 
 /** Turned away for what is in it: trying again by itself won't help, so it stays for the person to decide. */
 const NOT_TAKEN = ['bad-report', 'too-long'];
-/** As long as the server itself works on one, for a picture on a weak signal. */
-const SEND_TIMEOUT_MS = 60_000;
+/** As long as the server itself works on one, for a picture on a weak signal. Words alone get the usual, shorter wait. */
+const PICTURE_TIMEOUT_MS = 60_000;
 const LOOK_AGAIN_MS = 30_000;
 const WATCH_EVERY_MS = 1_000;
 
@@ -39,6 +39,8 @@ const lastSent = createStore<string | null>(null);
 
 let backOnlineAtMs: number | null = null;
 let isSending = false;
+/** Ends the send that is running, once it looks held up: with the signal back, a new try is quicker than the old one. */
+let dropHeldUp: (() => void) | null = null;
 /** Who is signed in now, so a list read slowly never comes back after they signed out. */
 let signedInUid: string | null = null;
 let tellPerson: (words: string, error: unknown) => void = () => undefined;
@@ -124,33 +126,45 @@ const isUnanswered = (error: unknown) =>
   error instanceof CallableError && ['functions/unavailable', 'functions/deadline-exceeded'].includes(error.code);
 
 /** Lets the screens say a send is held up while it still runs; says it once, so coming back online can take it back. */
-function watchSend(uid: string, hasPicture: boolean) {
+function watchSend(uid: string, hasPicture: boolean, abort: AbortController) {
   let sendingForMs = 0;
   const watch = setInterval(() => {
     sendingForMs += WATCH_EVERY_MS;
     if (signedInUid !== uid || !looksOffline(sendingForMs, connected.get() === true, hasPicture)) return;
     reached.set(false);
+    dropHeldUp = () => abort.abort();
     clearInterval(watch);
   }, WATCH_EVERY_MS);
-  return () => clearInterval(watch);
+  return () => {
+    clearInterval(watch);
+    dropHeldUp = null;
+  };
 }
 
-async function trySending(uid: string, { key, report }: Waiting): Promise<'sent' | 'refused' | 'not-taken' | 'later' | 'unreached'> {
-  const stopWatching = watchSend(uid, report.hasPicture);
+async function trySending(
+  uid: string,
+  { key, report }: Waiting,
+  startedAtMs: number,
+): Promise<'sent' | 'refused' | 'not-taken' | 'later' | 'unreached'> {
+  const abort = new AbortController();
+  const stopWatching = watchSend(uid, report.hasPicture, abort);
   try {
     const file = pictureOf(uid, key);
     const picture = report.hasPicture && file.exists ? await file.base64() : null;
     // Never under someone else's account.
     if (signedInUid !== uid) return 'later';
     const { words, details, log } = report;
-    await callFunction('sendWaybiReport', { key, words, picture, details, log }, SEND_TIMEOUT_MS);
+    const timeoutMs = report.hasPicture ? PICTURE_TIMEOUT_MS : undefined;
+    await callFunction('sendWaybiReport', { key, words, picture, details, log }, timeoutMs, abort);
     if (signedInUid === uid) reached.set(true);
     return 'sent';
   } catch (error) {
     const reason = error instanceof CallableError ? error.details?.reason : undefined;
     const isTheirs = signedInUid === uid;
     const unanswered = !reason && isUnanswered(error);
-    if (isTheirs) reached.set(!unanswered);
+    // Begun with no signal, which came back before it ended: the next try goes at once, and this one counts for nothing.
+    const cameBack = unanswered && backOnlineAtMs !== null && startedAtMs < backOnlineAtMs;
+    if (isTheirs && !cameBack) reached.set(!unanswered);
     if (reason === 'deleting') {
       // Before the list changes, or Your reports would thank them for a report nobody has.
       if (lastSent.get() === key) lastSent.set(null);
@@ -162,7 +176,7 @@ async function trySending(uid: string, { key, report }: Waiting): Promise<'sent'
       return 'not-taken';
     }
     console.warn('A report could not be sent yet', error);
-    return unanswered && connected.get() !== true ? 'unreached' : 'later';
+    return cameBack || (unanswered && connected.get() !== true) ? 'unreached' : 'later';
   } finally {
     stopWatching();
   }
@@ -175,12 +189,13 @@ async function sendDue(): Promise<void> {
   const next = nextToSend(waiting, Date.now(), backOnlineAtMs);
   if (next === null) return;
   isSending = true;
-  const outcome = await trySending(uid, next);
+  const startedAtMs = Date.now();
+  const outcome = await trySending(uid, next, startedAtMs);
   isSending = false;
   await change(uid, (all) =>
     outcome === 'not-taken'
       ? all.map((each) => (each.key === next.key ? { ...each, tries: MAX_TRIES } : each))
-      : afterTry(all, next.key, outcome, Date.now()),
+      : afterTry(all, next.key, outcome, Date.now(), startedAtMs),
   ).catch((error: unknown) =>
     // Still right in memory. After a restart the server knows this report by its key and keeps only one.
     console.warn('Waybi could not save its waiting reports', error),
@@ -272,7 +287,10 @@ export function useReportOutbox(uid: string | null) {
     void run(uid);
     const stop = onValue(ref(getDatabase(), '.info/connected'), (snapshot) => {
       const isBack = snapshot.val() === true;
-      if (isBack && connected.get() !== true) backOnlineAtMs = Date.now();
+      if (isBack && connected.get() !== true) {
+        backOnlineAtMs = Date.now();
+        dropHeldUp?.();
+      }
       connected.set(isBack);
       if (isBack) reached.set(true);
       void run(uid);
