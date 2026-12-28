@@ -9,7 +9,12 @@
 // `isLiveLevel: false` here for the age; other screens still pass false until they read that record.
 
 /** Whether the person shares at the Live level (none can yet, so always false for now). */
-export type LiveLevel = { isLiveLevel: boolean; pace?: Pace };
+export type LiveLevel = {
+  isLiveLevel: boolean;
+  pace?: Pace;
+  /** The phone said it's still and sends again only once it moves (an iPhone at rest): its spot may be quiet for hours. */
+  stillQuiet?: boolean;
+};
 
 /** Up to this old, a spot from someone on the Live level shows as Live; anyone else's shows its age. */
 export const LIVE_MS = 2 * 60 * 1000;
@@ -73,6 +78,12 @@ export function readPace({
 export const GETTING_OLD_MS = 3 * 60 * 60 * 1000;
 
 /**
+ * A still iPhone (`stillQuiet`) shows its spot's age, not Last seen, for this long (Nova, Dec 27: "let's go with 24
+ * hours"). It covers a night at home; a phone that dies there looks fine for up to this long, unless someone taps.
+ */
+export const STILL_QUIET_MS = 24 * 60 * 60 * 1000;
+
+/**
  * - `live`: someone on the Live level, with a spot from the last two minutes.
  * - `recent`: older, still where they most likely are.
  * - `gettingOld`: their phone has been quiet longer than its pace allows (`RECENT_MS`): **Last seen**, with a faded pin.
@@ -96,22 +107,24 @@ export function spotAgeMs(atMs: number, nowMs: number): number {
 }
 
 /** How fresh a spot taken at `atMs` is at `nowMs`, or `none` when there is no spot. Only the Live level reads `live`. */
-export function readFreshness(atMs: number | null, nowMs: number, { isLiveLevel, pace }: LiveLevel): Freshness {
+export function readFreshness(atMs: number | null, nowMs: number, { isLiveLevel, pace, stillQuiet = false }: LiveLevel): Freshness {
   if (atMs === null) return 'none';
   const age = spotAgeMs(atMs, nowMs);
   if (isLiveLevel && age <= LIVE_MS) return 'live';
   if (age <= RECENT_MS[pace ?? UNKNOWN_PACE]) return 'recent';
+  // A still iPhone rightly sends nothing until it moves: its spot shows its age with no Last seen, up to 24 hours.
+  if (stillQuiet && age <= STILL_QUIET_MS) return 'recent';
   if (age <= GETTING_OLD_MS) return 'gettingOld';
   return 'lastKnown';
 }
 
 /** A person's freshness in one circle: a break running at `nowMs` hides the spot whatever its age. */
 export function personFreshness(
-  { atMs, breakUntil, isLiveLevel, pace }: { atMs: number | null; breakUntil: number | null } & LiveLevel,
+  { atMs, breakUntil, isLiveLevel, pace, stillQuiet }: { atMs: number | null; breakUntil: number | null } & LiveLevel,
   nowMs: number,
 ): Freshness {
   if (breakUntil !== null && breakUntil > nowMs) return 'break';
-  return readFreshness(atMs, nowMs, { isLiveLevel, pace });
+  return readFreshness(atMs, nowMs, { isLiveLevel, pace, stillQuiet });
 }
 
 const MINUTE = 60 * 1000;
@@ -119,12 +132,12 @@ const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
 /** The first moment after `nowMs` when a spot taken at `atMs` shows differently: a new freshness or a new age. */
-export function nextChangeAtMs(atMs: number, nowMs: number, { isLiveLevel, pace }: LiveLevel): number {
+export function nextChangeAtMs(atMs: number, nowMs: number, { isLiveLevel, pace, stillQuiet = false }: LiveLevel): number {
   const age = spotAgeMs(atMs, nowMs);
   const step = age < HOUR ? MINUTE : age < DAY ? HOUR : DAY;
   const nextAge = (Math.floor(age / step) + 1) * step;
   const recent = RECENT_MS[pace ?? UNKNOWN_PACE];
-  const limits = isLiveLevel ? [LIVE_MS, recent, GETTING_OLD_MS] : [recent, GETTING_OLD_MS];
+  const limits = [...(isLiveLevel ? [LIVE_MS] : []), recent, GETTING_OLD_MS, ...(stillQuiet ? [STILL_QUIET_MS] : [])];
   const nextThreshold = limits.map((limit) => limit + 1).find((limit) => limit > age);
   return atMs + Math.min(nextAge, nextThreshold ?? Infinity);
 }

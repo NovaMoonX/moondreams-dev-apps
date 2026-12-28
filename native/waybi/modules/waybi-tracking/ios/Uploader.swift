@@ -201,6 +201,9 @@ final class Uploader {
       spot["atMs"] = newest.at
       spot["mode"] = state.mode
       spot["freshness"] = state.freshness
+      // A still iPhone sends again only once it moves (significant changes and visits), so it can rightly be quiet
+      // for hours: viewers read this and don't call its spot Last seen too soon (src/data/freshness.ts).
+      if state.mode == "STATIONARY" { spot["stillQuiet"] = true }
       spot["updatedAt"] = FirebaseBridge.serverTimestamp
       if let stopped = state.stopped { spot["stopped"] = stopped }
       updates["waybi/live/\(uid)"] = spot
