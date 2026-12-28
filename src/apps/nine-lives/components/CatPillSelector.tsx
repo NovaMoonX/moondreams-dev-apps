@@ -1,12 +1,7 @@
 import { join } from '@moondreamsdev/dreamer-ui/utils';
 
+import type { CatOption } from '../utils/catOptions';
 import CatPicture from './CatPicture';
-
-interface CatOption {
-  label: string;
-  value: string;
-  photoURL?: string | null;
-}
 
 interface CatPillSelectorProps {
   catOptions: CatOption[];

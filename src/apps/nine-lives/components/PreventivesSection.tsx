@@ -23,6 +23,7 @@ import {
   selectPreventivesByCat,
 } from '../store/selectors';
 import type { Cat, Preventive } from '../types';
+import { getCatOptions } from '../utils/catOptions';
 import PreventiveFormModal, { type PreventiveFormInitialValues } from './PreventiveFormModal';
 import PreventiveTimeline from './PreventiveTimeline';
 
@@ -71,7 +72,7 @@ function PreventivesSection({ householdId, catId, catName, cats }: PreventivesSe
   const [historyRecordId, setHistoryRecordId] = useState<string | null>(null);
   const [handledFocusRequestedAt, setHandledFocusRequestedAt] = useState<number | undefined>(undefined);
 
-  const catOptions = useMemo(() => cats.map((cat) => ({ label: cat.name, value: cat.id })), [cats]);
+  const catOptions = useMemo(() => getCatOptions(cats), [cats]);
 
   if (focusRequest?.kind === 'preventive-log-dose' && focusRequest.requestedAt !== handledFocusRequestedAt) {
     setHandledFocusRequestedAt(focusRequest.requestedAt);
