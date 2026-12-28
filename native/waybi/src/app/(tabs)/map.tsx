@@ -11,8 +11,8 @@ import {
 } from '@maplibre/maplibre-react-native';
 import { Button, Screen, Sheet, useToast } from '@moondreams/native-ui';
 import { router, useFocusEffect, useIsFocused, useNavigation } from 'expo-router';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, AppState, BackHandler, Linking, Platform, Pressable, StyleSheet, Text, useColorScheme, View } from 'react-native';
+import { type ComponentRef, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AccessibilityInfo, AppState, BackHandler, Linking, PixelRatio, Platform, Pressable, StyleSheet, Text, useColorScheme, View } from 'react-native';
 import Animated, {
   Extrapolation,
   interpolate,
@@ -805,6 +805,35 @@ export default function MapHome() {
   // Dev builds only: where a tapped pile's pins should land, so a screens flow can check they are apart and above the
   // sheet (the Mac, Dec 25: they landed under its top edge, still touching).
   const [lastSpread, setLastSpread] = useState<string>('no tap');
+  // Dev builds only: where each pin sits on the phone's screen, in screen pixels, so a screens flow can put a real tap
+  // on a pile or a pin wherever the layout put it (the coordinator, Dec 28: the dev tap alone never checks a finger).
+  const screenRef = useRef<ComponentRef<typeof View>>(null);
+  const [pinPoints, setPinPoints] = useState('not read');
+  const readPinPoints = () => {
+    const map = mapRef.current;
+    if (!map || !screenRef.current) return setPinPoints('no map');
+    const spots: { label: string; at: [number, number] }[] = piles.flatMap((pile) => {
+      const label = (id: string) => (id === ME ? 'me' : (byUid[id]?.name ?? id));
+      if (pile.ids.length > 1 && pile.key === openPile?.key) {
+        const ring = ringSpots(pile, zoom);
+        return pile.ids.map((id) => ({ label: label(id), at: ring[id] }));
+      }
+      if (pile.ids.length > 1) return [{ label: 'pile', at: pile.center }];
+      return [{ label: label(pile.ids[0]), at: pile.center }];
+    });
+    screenRef.current.measureInWindow((left, top) => {
+      const scale = PixelRatio.get();
+      Promise.all(spots.map((spot) => map.project(spot.at)))
+        .then((points) =>
+          setPinPoints(
+            points
+              .map(([x, y], i) => `${spots[i].label}@${Math.round((left + x) * scale)},${Math.round((top + y) * scale)}`)
+              .join(' ') || 'no pins',
+          ),
+        )
+        .catch(() => setPinPoints('could not read'));
+    });
+  };
   const tapPile = (pile: Pile) => {
     const tap = pileTap(pile, pilePins, zoom);
     if (__DEV__ && tap.kind === 'open') {
@@ -920,6 +949,7 @@ export default function MapHome() {
   return (
     <Screen inTabs scroll={false} className='px-0'>
       <View
+        ref={screenRef}
         testID='map-screen'
         className='flex-1'
         onLayout={(event) => {
@@ -1103,7 +1133,24 @@ export default function MapHome() {
             testID='dev-close-pile'
             accessibilityLabel='Close the opened pile'
             style={[styles.probeButton, { left: 10 }]}
-            onPress={() => setOpenKey(null)}
+            onPress={() => {
+              setOpenKey(null);
+              setLastSpread('closed');
+            }}
+          />
+        ) : null}
+        {__DEV__ ? (
+          <Text testID='map-pin-points' style={styles.probe}>
+            {pinPoints}
+          </Text>
+        ) : null}
+        {__DEV__ ? (
+          // Dev builds only: reads where each pin sits on screen into map-pin-points (above).
+          <Pressable
+            testID='dev-read-pin-points'
+            accessibilityLabel='Read where the pins are'
+            style={[styles.probeButton, { left: 20 }]}
+            onPress={readPinPoints}
           />
         ) : null}
 

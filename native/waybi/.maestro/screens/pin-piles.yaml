@@ -26,6 +26,57 @@ appId: dev.moondreams.waybi
     optional: true
     timeout: 3000
 - takeScreenshot: 01-pile
+# A real tap on the pile, where the dev screen says it sits, as a finger would; the dev tap below is only for the
+# picture. A miss when aimed at the pile is an app fault (a tap area too small), not the flow's.
+- tapOn:
+    id: dev-read-pin-points
+- extendedWaitUntil:
+    visible:
+      id: map-pin-points
+      text: '.*pile@[0-9]+,[0-9]+.*'
+    timeout: 5000
+- copyTextFrom:
+    id: map-pin-points
+- evalScript: ${output.pile = maestro.copiedText.match(/pile@([0-9]+,[0-9]+)/)[1]}
+- tapOn:
+    point: ${output.pile}
+- extendedWaitUntil:
+    visible:
+      id: map-pile-spread
+      text: 'opened side-by-side:yes'
+    timeout: 10000
+- waitForAnimationToEnd
+# A real tap on one pin of the opened pile opens that person's page.
+- tapOn:
+    id: dev-read-pin-points
+- extendedWaitUntil:
+    visible:
+      id: map-pin-points
+      text: '.*Kai@[0-9]+,[0-9]+.*'
+    timeout: 5000
+- copyTextFrom:
+    id: map-pin-points
+- evalScript: ${output.kai = maestro.copiedText.match(/Kai@([0-9]+,[0-9]+)/)[1]}
+- tapOn:
+    point: ${output.kai}
+- extendedWaitUntil:
+    visible:
+      id: person-page-name
+      text: Kai
+    timeout: 10000
+- takeScreenshot: 02-real-tap-kai-page
+- back
+- extendedWaitUntil:
+    notVisible:
+      id: person-page
+    timeout: 5000
+- tapOn:
+    id: dev-close-pile
+- extendedWaitUntil:
+    visible:
+      id: map-pile-spread
+      text: closed
+    timeout: 5000
 - tapOn:
     id: dev-tap-pile
 # Fails here if the pile didn't open.
@@ -39,4 +90,4 @@ appId: dev.moondreams.waybi
     visible: 'nothing shows this text'
     optional: true
     timeout: 3000
-- takeScreenshot: 02-pile-opened
+- takeScreenshot: 03-pile-opened
