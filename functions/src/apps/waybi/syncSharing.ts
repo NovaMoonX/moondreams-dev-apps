@@ -9,6 +9,7 @@ import {
   type SharingLog,
   type SharingStore,
 } from './sharingSync.js';
+import { syncArrivals, syncArrivalsEverywhere } from './arrivalsShared.js';
 import { syncLiveWanted } from './liveWanted.js';
 
 if (getApps().length === 0) {
@@ -61,7 +62,19 @@ export const syncWaybiCircleMember = onValueWritten(
     // The person's own phone reads this to keep Live going with Waybi closed (liveWanted.ts). From the record as it
     // is now, never the event's value: runs can finish out of order, and the newest choice must win.
     await syncLiveWanted(rtdbStore(event.data.after.ref.root), cid, uid, sharingLog);
+    await syncArrivals(rtdbStore(event.data.after.ref.root), cid, uid, sharingLog);
   },
+);
+
+/** Tells each of a person's circles whether arrivals are on, once they answer Waybi's question or change it. */
+export const syncWaybiArrivals = onValueWritten(
+  { ...TRIGGER_OPTIONS, ref: '/waybi/settings/{uid}/arrivals' },
+  (event) =>
+    syncArrivalsEverywhere(
+      rtdbStore(event.data.after.ref.root),
+      event.params.uid,
+      sharingLog,
+    ),
 );
 
 /** Keeps the viewer's list of direct shares to them in step with the owner's share, and clears ended entries. */

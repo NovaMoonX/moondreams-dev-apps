@@ -62,3 +62,9 @@ place(
 // The test person keeps Park to themselves in Friends, and hears when Kai gets Home.
 put(`waybi/placeQuiet/${me}`, { [friends]: { 'seedplace-park': true } });
 put(`waybi/alertsFor/${me}/${kai}`, { 'seedplace-home': { arrive: true, leave: false, updatedAt: now } });
+
+// Everyone here has said yes to their circles being notified (owner, Dec 28), so no other flow meets the question on
+// the map. `arrivalsOn` as the server writes it: Friends is on Arrive & leave for the test person and Kai.
+put(`waybi/settings/${me}/arrivals`, true);
+put(`waybi/arrivalsOn/${fam}`, { [me]: true, [kai]: true, 'seed-mom': true });
+put(`waybi/arrivalsOn/${friends}`, { [me]: true, [kai]: true, [sam]: true });

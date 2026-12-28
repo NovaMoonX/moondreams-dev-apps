@@ -13,7 +13,7 @@ members, each person's circle list, direct shares, and the function-written `way
 (a pending account deletion: its owner reads it, only the deletion callables write it, and while it stands nobody
 else reads the person's spot and their phone adds no spot or day history), and places: each
 person's own (`waybi/userPlaces/$uid`), a circle's (`waybi/circlePlaces/$cid`, its members; changed by its maker, or by
-anyone there once the maker has left it with the circle) and each member's quiet switches (`waybi/placeQuiet/$uid`), and each person's photo (`waybi/myPhoto/$uid`, theirs alone; a copy per circle at `waybi/circlePhotos/$cid/$uid`, read by its members), and a circle's own picture (`waybi/circlePicture/$cid`: its members read it and only the one who made the circle changes it).
+anyone there once the maker has left it with the circle) and each member's quiet switches (`waybi/placeQuiet/$uid`), and each person's photo (`waybi/myPhoto/$uid`, theirs alone; a copy per circle at `waybi/circlePhotos/$cid/$uid`, read by its members), and each person's settings (`waybi/settings/$uid`, theirs alone, their answer about arrivals included), and which of a circle's people have arrivals on (`waybi/arrivalsOn/$cid`: its members read on or nothing, only the server writes it), and a circle's own picture (`waybi/circlePicture/$cid`: its members read it and only the one who made the circle changes it).
 Run by `npm run check:rtdb-rules`, which starts the database emulator with this repo's rules. The emulator accepts
 unsigned tokens, so each caller is a token made here rather than an Auth emulator account.
 """
@@ -436,6 +436,22 @@ def places_cases(me, me_tok, places):
         ('photo: someone takes their photo out of a circle', 'DELETE', f'waybi/circlePhotos/{fam}/{me}', None, me_tok, 'allow'),
         ('photo: someone removes their own photo', 'DELETE', f'waybi/myPhoto/{me}', None, me_tok, 'allow'),
         # A circle's own picture: read by its members, changed only by the member who made the circle (here mom).
+        ('arrivals: a person says yes to their circles being notified', 'PUT', f'waybi/settings/{me}/arrivals', True, me_tok, 'allow'),
+        ('arrivals: a person reads their own answer', 'GET', f'waybi/settings/{me}/arrivals', None, me_tok, 'allow'),
+        ('arrivals: a person says no', 'PUT', f'waybi/settings/{me}/arrivals', False, me_tok, 'allow'),
+        ('arrivals: an answer that is neither yes nor no', 'PUT', f'waybi/settings/{me}/arrivals', 'later', me_tok, 'deny'),
+        ('arrivals: someone in their circle reads the answer', 'GET', f'waybi/settings/{me}/arrivals', None, tok['mom'], 'deny'),
+        ('arrivals: someone in their circle reads all their settings', 'GET', f'waybi/settings/{me}', None, tok['mom'], 'deny'),
+        ('arrivals: someone in their circle answers for them', 'PUT', f'waybi/settings/{me}/arrivals', True, tok['mom'], 'deny'),
+        ('arrivals: signed out reads the answer', 'GET', f'waybi/settings/{me}/arrivals', None, None, 'deny'),
+        ('arrivals: a setting nobody knows', 'PUT', f'waybi/settings/{me}/somethingElse', True, me_tok, 'deny'),
+        ('arrivals: a member reads whose arrivals are on in their circle', 'GET', f'waybi/arrivalsOn/{fam}', None, tok['mom'], 'allow'),
+        ('arrivals: a member writes that their own are on', 'PUT', f'waybi/arrivalsOn/{fam}/{me}', True, me_tok, 'deny'),
+        ('arrivals: a member writes that someone else\'s are on', 'PUT', f'waybi/arrivalsOn/{fam}/{u["mom"]}', True, me_tok, 'deny'),
+        ('arrivals: a member reads a circle they aren\'t in', 'GET', f'waybi/arrivalsOn/{other}', None, me_tok, 'deny'),
+        ('arrivals: someone outside the circle reads it', 'GET', f'waybi/arrivalsOn/{fam}', None, tok['outsider'], 'deny'),
+        ('arrivals: signed out reads it', 'GET', f'waybi/arrivalsOn/{fam}', None, None, 'deny'),
+        ('arrivals: someone reads every circle\'s', 'GET', 'waybi/arrivalsOn', None, me_tok, 'deny'),
         ('circle picture: the circle\'s maker picks a ready-made one', 'PUT', f'waybi/circlePicture/{fam}', {'pic': 'family', 'updatedAt': sv}, tok['mom'], 'allow'),
         ('circle picture: another member reads it', 'GET', f'waybi/circlePicture/{fam}', None, me_tok, 'allow'),
         ('circle picture: a member who didn\'t make the circle picks one', 'PUT', f'waybi/circlePicture/{fam}', {'pic': 'trip', 'updatedAt': sv}, me_tok, 'deny'),

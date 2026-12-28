@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 
 import { setWatchedPlaces } from '../../modules/waybi-tracking';
+import { watchArrivalsAnswer } from '@/data/arrivals';
 import { watchPatiently } from '@/data/patientWatch';
 import {
   watchCirclePlaces,
@@ -51,6 +52,7 @@ const sources: WatchSources = {
   circleIds: (uid) => patiently((on, err) => watchMyCircleIds(uid, on, err)),
   myPlaces: (uid) => patiently((on, err) => watchMyPlaces(uid, on, err)),
   quiet: (uid) => patiently((on, err) => watchMyQuietPlaces(uid, on, err)),
+  arrivals: (uid) => patiently((on, err) => watchArrivalsAnswer(uid, on, err)),
   circlePlaces: (cid) => patiently((on, err) => watchCirclePlaces(cid, on, err)),
   membership: (cid, uid) =>
     patiently((on, err) =>

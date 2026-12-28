@@ -63,7 +63,7 @@ This is also why the question isn't a notice. Closing a message isn't agreeing: 
 
 | App | Card spot | What's new page | Quiet row for a "Not now" | Built? |
 |---|---|---|---|---|
-| **Waybi** | On the map, just above the people list | **Your account**, **What's new** | **Sharing** | The card and the page ([#1918](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1918)). The tag, the tip and the question card aren't yet |
+| **Waybi** | On the map, just above the people list | **Your account**, **What's new** | **Sharing** | The card and the page ([#1918](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1918)), and the first question, about arrivals (`src/arrivals/`). The tag and the tip aren't yet |
 | **Angelia** (its own repo) | Uses a What's new pop-up on the feed | **Account**, **What's new** | None | Mostly: once per version per account, unseen versions combined, new accounts skipped. Its tips stay gone once closed but have no end date, and it has no **New** tag or question card |
 
 The parts are built once and shared: the choosing logic in `packages/shared`, the card, tag and tip in `packages/native-ui`, and each app's words in its own `src/constants/`.

@@ -59,6 +59,8 @@ import { isMoving, type LatLon, metersBetween, type WhereAccess, whereLine } fro
 import { PersonPage } from '@/person/PersonPage';
 import { useReceivedLog } from '@/tracking/useReceivedLog';
 import { YouRow } from '@/map/YouRow';
+import { ArrivalsCard } from '@/arrivals/ArrivalsCard';
+import { useArrivalsCard } from '@/arrivals/ask';
 import { NewsCard } from '@/news/NewsCard';
 import { useNewsCard } from '@/news/news';
 import { MyPin } from '@/map/MyPin';
@@ -667,12 +669,15 @@ export default function MapHome() {
   // What's new, one small card just above the list, only in a circle: with no circle the list asks them to start one.
   // It steps aside while someone's page is open, and is back with the list.
   const newsFits = circle !== null && openPerson === null;
-  const newsShown = useNewsCard(inFront && newsFits && sheetIndex < TOP_SNAP);
-  const newsWaiting = newsFits ? newsShown : null;
+  // A question about what circles learn of them comes first; What's new waits for another visit (telling-people.md).
+  const cardOnScreen = inFront && newsFits && sheetIndex < TOP_SNAP;
+  const isAskingArrivals = useArrivalsCard(uid, cardOnScreen);
+  const newsShown = useNewsCard(cardOnScreen && !isAskingArrivals);
+  const cardWaiting = !newsFits ? null : isAskingArrivals ? 'arrivals' : newsShown;
   const [newsHeight, setNewsHeight] = useState(NEWS_HEIGHT);
   // The list gives up the room the card takes, so the map, its people and the row above the card stay where they were.
   // RIDE_HEIGHT already holds the row's own gap above the sheet, which the card's takes the place of.
-  const newsRoom = newsWaiting === null ? 0 : newsHeight + NEWS_ROW_GAP + NEWS_ABOVE_SHEET - RIDE_GAP;
+  const newsRoom = cardWaiting === null ? 0 : newsHeight + NEWS_ROW_GAP + NEWS_ABOVE_SHEET - RIDE_GAP;
   const middleHeight = middleSheetHeight(areaHeight, SNAPS, newsRoom);
   const snapPoints = useMemo(
     () => (areaHeight === 0 || newsRoom === 0 ? SNAP_POINTS : [SNAP_POINTS[0], middleHeight, SNAP_POINTS[TOP_SNAP]]),
@@ -1036,12 +1041,16 @@ export default function MapHome() {
             <CenterIcon color={ink} />
           </Pressable>
         </Animated.View>
-        {newsWaiting !== null ? (
+        {cardWaiting !== null ? (
           <Animated.View
             pointerEvents={sheetIndex === TOP_SNAP ? 'none' : 'box-none'}
             style={[styles.newsOnSheet, { top: -(newsHeight + NEWS_ABOVE_SHEET) }, newsRidesOnSheet]}
           >
-            <NewsCard card={newsWaiting} onLayout={(event) => setNewsHeight(Math.round(event.nativeEvent.layout.height))} />
+            {cardWaiting === 'arrivals' ? (
+              <ArrivalsCard uid={uid ?? ''} onLayout={(event) => setNewsHeight(Math.round(event.nativeEvent.layout.height))} />
+            ) : (
+              <NewsCard card={cardWaiting} onLayout={(event) => setNewsHeight(Math.round(event.nativeEvent.layout.height))} />
+            )}
           </Animated.View>
         ) : null}
 

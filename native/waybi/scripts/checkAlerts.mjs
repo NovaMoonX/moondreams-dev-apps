@@ -2,11 +2,13 @@
 // so this runs the pure functions with Node's type stripping. Run: npm run -s alerts:check
 import assert from 'node:assert/strict';
 
+import { sharesArrivals } from '../src/arrivals/arrivalsModel.ts';
 import {
   alertRecord,
   alertsAboutMe,
   alertsFor,
   chipLabel,
+  hearsAtLevel,
   hearsState,
   ownerLine,
   placesHeading,
@@ -41,12 +43,14 @@ const family = {
     member('mom', 'Mom', 'live', NOW + HOUR),
   ],
   places: [place('p-home', 'Home', 'home'), place('p-school', 'School', 'school')],
+  arrivalsOn: { me: true, kai: true, mom: true },
 };
 const friends = {
   cid: 'fr',
   name: 'Friends',
   members: [member('me', 'Test Person', 'places'), member('kai', 'Kai', 'places'), member('sam', 'Sam', 'live')],
   places: [place('p-park', 'Park'), place('p-home', 'Kai home')],
+  arrivalsOn: { me: true, kai: true, sam: true },
 };
 
 check('a stored choice is read as booleans, and one with both off is left out', () => {
@@ -74,12 +78,12 @@ check('turning both off removes the record; otherwise it carries both and the st
 });
 
 check('a circle hears comings and goings at the same levels as the server, never on a break', () => {
-  assert.equal(hearsState(member('x', 'X', 'stream'), NOW), 'hears');
-  assert.equal(hearsState(member('x', 'X', 'live'), NOW), 'hears');
-  assert.equal(hearsState(member('x', 'X', 'places'), NOW), 'hears');
-  assert.equal(hearsState(member('x', 'X', 'nothing'), NOW), 'nothing');
-  assert.equal(hearsState(member('x', 'X', 'live', NOW + 1), NOW), 'break');
-  assert.equal(hearsState(member('x', 'X', 'live', NOW - 1), NOW), 'hears');
+  assert.equal(hearsState(member('x', 'X', 'stream'), true, NOW), 'hears');
+  assert.equal(hearsState(member('x', 'X', 'live'), true, NOW), 'hears');
+  assert.equal(hearsState(member('x', 'X', 'places'), true, NOW), 'hears');
+  assert.equal(hearsState(member('x', 'X', 'nothing'), true, NOW), 'nothing');
+  assert.equal(hearsState(member('x', 'X', 'live', NOW + 1), true, NOW), 'break');
+  assert.equal(hearsState(member('x', 'X', 'live', NOW - 1), true, NOW), 'hears');
 });
 
 check("alerts about Kai list the shared circles' places once each, with the first circle's name", () => {
@@ -131,7 +135,7 @@ check('the line under the title names the circles that hear, else a break, else 
 });
 
 check('alerts about you: each circle place with its switch, and who could hear about which places', () => {
-  const view = alertsAboutMe('me', [friends, family], { fr: ['p-park'] }, NOW);
+  const view = alertsAboutMe('me', [friends, family], { fr: ['p-park'] }, true, NOW);
   assert.deepEqual(
     view.places.map((p) => [p.circleName, p.name, p.isHeard]),
     [
@@ -154,12 +158,12 @@ check('alerts about you: each circle place with its switch, and who could hear a
 
 check('on a break or at Nothing, nobody in that circle is listed as able to hear', () => {
   const resting = { ...family, members: [member('me', 'Test Person', 'live', NOW + HOUR), ...family.members.slice(1)] };
-  const view = alertsAboutMe('me', [resting], {}, NOW);
+  const view = alertsAboutMe('me', [resting], {}, true, NOW);
   assert.deepEqual(view.listeners, []);
   assert.deepEqual(view.quietCircles, [{ cid: 'fam', name: 'Family', state: 'break' }]);
   const silent = { ...family, members: [member('me', 'Test Person', 'nothing'), ...family.members.slice(1)] };
-  assert.equal(alertsAboutMe('me', [silent], {}, NOW).quietCircles[0].state, 'nothing');
-  const allQuiet = alertsAboutMe('me', [family], { fam: ['p-home', 'p-school'] }, NOW);
+  assert.equal(alertsAboutMe('me', [silent], {}, true, NOW).quietCircles[0].state, 'nothing');
+  const allQuiet = alertsAboutMe('me', [family], { fam: ['p-home', 'p-school'] }, true, NOW);
   assert.deepEqual(allQuiet.listeners, []);
 });
 
@@ -191,6 +195,44 @@ check('a place sends nothing until the break ends only when every circle that wo
   assert.deepEqual(reason([onBreak(family, 'live'), atLevel(friends, 'nothing')]).Home, 'break');
   assert.equal(quietLine('Kai', 'break'), "Nothing reaches you until Kai's break ends");
   assert.equal(quietLine('Kai', 'nothing'), 'Nothing reaches you until Kai shares again');
+});
+
+check('arrivals off: on the map and Live hear nothing, Arrive & leave still does, and the words never say why', () => {
+  for (const level of ['stream', 'live', 'places', 'nothing'])
+    for (const answer of [true, false, null])
+      assert.equal(hearsAtLevel(level, answer === true), sharesArrivals(level, answer), `${level}, ${answer}`);
+  assert.equal(hearsState(member('x', 'X', 'live'), false, NOW), 'off');
+  assert.equal(hearsState(member('x', 'X', 'stream'), false, NOW), 'off');
+  assert.equal(hearsState(member('x', 'X', 'places'), false, NOW), 'hears');
+  assert.equal(hearsState(member('x', 'X', 'nothing'), false, NOW), 'nothing');
+  assert.equal(hearsState(member('x', 'X', 'live', NOW + 1), false, NOW), 'break');
+  const off = { ...family, arrivalsOn: {} };
+  const view = alertsFor('kai', [off], {}, NOW);
+  assert.equal(ownerLine('Kai', view.circles), "Kai isn't sharing arrivals right now");
+  assert.ok(view.places.every((p) => p.quietBecause === 'off'));
+  assert.equal(quietLine('Kai', 'off'), "Kai isn't sharing arrivals right now");
+  // Friends is on Arrive & leave, so Kai is heard there while Family has arrivals off.
+  const both = alertsFor('kai', [off, { ...friends, arrivalsOn: {} }], {}, NOW);
+  assert.equal(ownerLine('Kai', both.circles), 'Kai lets **Friends** know when they come and go');
+  assert.deepEqual(
+    both.places.map((p) => [p.name, p.quietBecause]),
+    [
+      ['Home', null],
+      ['Park', null],
+      ['School', 'off'],
+    ],
+  );
+  // On a break with arrivals off, the end of the break brings no alerts, so the line doesn't promise any.
+  const mom = alertsFor('mom', [off], {}, NOW);
+  assert.ok(mom.places.every((p) => p.quietBecause === 'off'));
+});
+
+check('alerts about you with arrivals off: nobody is listed, by your own answer and not by what the circles read', () => {
+  for (const answer of [false, null]) {
+    const view = alertsAboutMe('me', [family], {}, answer, NOW);
+    assert.deepEqual(view.listeners, []);
+    assert.deepEqual(view.quietCircles, [{ cid: 'fam', name: 'Family', state: 'off' }]);
+  }
 });
 
 check("the places heading names the shared circles, since others' places are listed too", () => {

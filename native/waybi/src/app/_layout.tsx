@@ -113,6 +113,7 @@ function Routes() {
         <Stack.Screen name='(tabs)' />
         <Stack.Screen name='account' />
         <Stack.Screen name='whats-new' />
+        <Stack.Screen name='arrivals' />
         <Stack.Screen name='add-phone' />
         <Stack.Screen name='delete-account' />
         <Stack.Screen name='onboarding/start-or-join' />

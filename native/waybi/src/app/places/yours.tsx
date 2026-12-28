@@ -92,7 +92,7 @@ export default function YourPlaces() {
   const { user } = useAuth();
   const uid = user?.uid ?? '';
   const view = usePlaces(uid);
-  const { loaded, places, circles, byCircle } = view;
+  const { loaded, places, circles, byCircle, arrivals } = view;
   const putInCircle = usePutInCircle(view, uid);
   const [isOpen, setIsOpen] = useState(false);
   // The sheet's place, kept while it slides closed so its title doesn't go blank.
@@ -187,6 +187,7 @@ export default function YourPlaces() {
               circles={circles}
               uid={uid}
               placeName={opened.name}
+              arrivals={arrivals}
               chosen={opened.circleIds}
               countIn={(cid) => (byCircle[cid] ?? []).length}
               disabled={busy}

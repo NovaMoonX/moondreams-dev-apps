@@ -14,6 +14,11 @@ Questions for the owner that can wait. Each lane adds its own here and on its ta
 
 ## Log
 
+### Dec 28
+
+- **Waybi asks each person once before their circles are notified about arrivals** (10:14 AM ET, "Yes to all", to "may Waybi ask each person once before circles are notified about places they already saved? Nobody is notified until they say yes, and no answer in 14 days counts as no"). The answer is `waybi/settings/{uid}/arrivals`, read only by them and our server. Arrive & leave already says the circle is notified, so picking it is the yes for that circle.
+- **A circle may see that someone's arrivals are off** (10:19 AM ET, "Yes to 1", to "may people in the circle see \"Kai isn't sharing arrivals right now\"?"). It learns on or off and nothing more: `waybi/arrivalsOn/{cid}/{uid}`, written by the server, is true or not there. A no, a question closed and a question never answered look the same, and the question says so before anyone picks.
+
 ### Dec 24
 
 - **Status pages show only what matters now, and are rewritten, not appended to, in every app** (4:41 AM ET): "can we rewrite the status page to only mention what matters and for it to be written in a way that's easily readable? Should be a given for all status pages going forward." The rule is `docs/conventions/status-pages.md`.

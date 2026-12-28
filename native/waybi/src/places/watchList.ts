@@ -1,3 +1,4 @@
+import { type ArrivalsAnswer, sharesArrivals } from '../arrivals/arrivalsModel';
 import type { CirclePlace, OwnPlace } from './placeModel';
 
 // Which places this phone watches for arriving and leaving (#1605), as plain data the tracking code can register as
@@ -28,9 +29,9 @@ export type WatchedPlace = {
   reportTo: string[];
 };
 
-/** Whether a circle hears about the person arriving and leaving right now. */
-export const circleHears = (sharing: CircleSharing, now: number) =>
-  sharing.level !== 'nothing' &&
+/** Whether a circle hears about the person arriving and leaving right now, by its level, their answer and any break. */
+export const circleHears = (sharing: CircleSharing, arrivals: ArrivalsAnswer, now: number) =>
+  sharesArrivals(sharing.level, arrivals) &&
   (sharing.breakUntil === null || sharing.breakUntil <= now);
 
 /**
@@ -45,11 +46,13 @@ export function placesToWatch(input: {
   sharing: CircleSharing[];
   /** Circle places the person turned "People can hear when I'm here" off for, by circle. */
   quiet: Record<string, string[]>;
+  /** The person's answer to being asked about arrivals; no answer counts as no. */
+  arrivals: ArrivalsAnswer;
   now: number;
 }): WatchedPlace[] {
-  const { uid, own, byCircle, sharing, quiet, now } = input;
+  const { uid, own, byCircle, sharing, quiet, arrivals, now } = input;
   const hearing = new Set(
-    sharing.filter((circle) => circleHears(circle, now)).map((c) => c.cid),
+    sharing.filter((circle) => circleHears(circle, arrivals, now)).map((c) => c.cid),
   );
   const isQuiet = (cid: string, pid: string) =>
     (quiet[cid] ?? []).includes(pid);
