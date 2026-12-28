@@ -201,6 +201,12 @@ if [ "$status" -ne 0 ]; then
 fi
 fi
 set +e
+# How long opening Waybi takes, when a PR changes what stands between the tap and the first screen (mobile-qa.yml).
+if runs core && [ "${OPEN_TIME:-false}" = true ]; then
+  source scripts/ciOpenTime.sh
+  echo "::group::How long opening Waybi takes"; open_time; rc=$?; echo "::endgroup::"
+  [ "$rc" -eq 0 ] || status=1
+fi
 # Screens in light and dark (.maestro/screens/, README there): each flow a PR adds or changes there, or every one with
 # the all-screens label, runs once with the phone light and once dark. Each starts from a fresh install
 # with the made-up data (lib/start.yaml), so one screen's flow failing doesn't stop the next. Its screenshots go to .qa/ci/screens as

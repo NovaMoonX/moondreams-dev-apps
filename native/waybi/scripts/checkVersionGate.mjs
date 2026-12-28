@@ -40,6 +40,7 @@ function phone({ server, saved = null, play = async () => null, installed = '0.1
   const log = [];
   const at = (ms, run) => timers.push({ at: clock + ms, run });
   const line = { server, onData: null, reads: 0 };
+  const openings = [];
   const store = createGateStore({
     required: installed === null ? null : (data) => requiredVersion('android', installed, data, play),
     readServer: () =>
@@ -54,6 +55,7 @@ function phone({ server, saved = null, play = async () => null, installed = '0.1
       if (saved !== null) at(20, () => onData(saved));
     },
     onError: () => {},
+    onOpening: (opening) => openings.push(opening),
     now: () => clock,
     after: at,
   });
@@ -68,6 +70,7 @@ function phone({ server, saved = null, play = async () => null, installed = '0.1
   return {
     store,
     line,
+    openings,
     log,
     note,
     sees,
@@ -155,5 +158,22 @@ check(it.log.map(([, what]) => what), ['Pip', 'update'], 'started by a notificat
 const layout = readFileSync(new URL('../src/app/_layout.tsx', import.meta.url), 'utf8');
 check(/^startVersionGate\(\);$/m.test(layout), true, 'src/app/_layout.tsx asks before anything draws');
 check(/<OpeningCover>\s*<Routes \/>/.test(layout), true, 'src/app/_layout.tsx keeps every screen under OpeningCover');
+
+// What the wait adds to a start, as scripts/ciOpenTime.sh reads it from a phone: nothing while the app itself loads.
+const added = async (server, readyAt, saved = OLD) => {
+  const start = phone({ server, saved });
+  start.store.start();
+  await start.run(readyAt);
+  start.store.ready();
+  start.store.ready();
+  await start.run(5000);
+  return start.openings;
+};
+const opening = (readyMs, liftedMs, addedMs, why) => [{ readyMs, liftedMs, addedMs, why }];
+check(await added({ ms: 300, data: OLD }, 700), opening(700, 300, 0, 'answered'), 'answered while the app loads: adds nothing');
+check(await added({ ms: 900, data: OLD }, 700), opening(700, 900, 200, 'answered'), 'answered after: adds the rest');
+check(await added(null, 700), opening(700, START_COVER_MS, START_COVER_MS - 700, 'time up'), 'no answer: up to the limit');
+check(await added({ ms: 800, error: new Error('offline') }, 700), opening(700, 800, 100, 'no signal'), 'told there is no signal');
+check(await added({ ms: 900, data: NEW }, 700), [], 'an update screen is not an opening');
 
 console.log(`version gate checks passed (${checks})`);

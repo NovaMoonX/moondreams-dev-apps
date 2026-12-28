@@ -64,6 +64,9 @@ const store = createGateStore({
   },
   // Offline, or no read rule yet: kept for the log.
   onError: (error) => console.warn('Version gate unreadable', error),
+  // Read by scripts/ciOpenTime.sh: keep its words the same there.
+  onOpening: ({ readyMs, liftedMs, addedMs, why }) =>
+    console.log(`[opening] ready ${readyMs} ms, open ${liftedMs} ms, added ${addedMs} ms, ${why}`),
 });
 
 /** Once, as Waybi's code starts and before anything draws: asks which version is needed, and again on coming back. */
@@ -73,6 +76,11 @@ export function startVersionGate(): void {
     if (state === 'active') store.opened();
     else if (state === 'background') store.left();
   });
+}
+
+/** The splash is gone and the app has something to show. */
+export function appReady(): void {
+  store.ready();
 }
 
 /**

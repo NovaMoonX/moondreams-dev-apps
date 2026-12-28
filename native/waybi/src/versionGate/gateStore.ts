@@ -14,6 +14,9 @@ export const RETURN_COVER_MS = 1000;
 /** Away this long, the last answer may be out of date: a new version can be out by now. */
 export const STALE_AFTER_MS = 60 * 60 * 1000;
 
+/** How a start went: when the app was ready to show, when Pip came off, and what the wait added, all in ms. */
+export type Opening = { readyMs: number; liftedMs: number; addedMs: number; why: 'answered' | 'no signal' | 'time up' };
+
 export function createGateStore(options: {
   /**
    * The version this install must reach, if it must update now (./required.ts); null when the phone doesn't say its
@@ -25,6 +28,8 @@ export function createGateStore(options: {
   /** The saved copy first, then every change. */
   watch: (onData: (data: GateDoc) => void, onError: (error: unknown) => void) => void;
   onError: (error: unknown) => void;
+  /** Once per start that opens the app, for the check on how long opening takes (scripts/ciOpenTime.sh). */
+  onOpening?: (opening: Opening) => void;
   now?: () => number;
   after?: (ms: number, run: () => void) => void;
 }) {
@@ -40,6 +45,22 @@ export function createGateStore(options: {
   let answered = 0;
   let leftAtMs: number | null = null;
   const listeners = new Set<() => void>();
+  let startedAtMs = 0;
+  let readyMs: number | null = null;
+  let lifted: { atMs: number; why: Opening['why'] } | null = null;
+  let told = false;
+
+  const tellOpening = () => {
+    if (told || readyMs === null || lifted === null || state.minimum !== null) return;
+    told = true;
+    const addedMs = Math.max(0, lifted.atMs - readyMs);
+    options.onOpening?.({ readyMs, liftedMs: lifted.atMs, addedMs, why: lifted.why });
+  };
+  const noteLift = (why: Opening['why']) => {
+    if (state.covered || lifted !== null) return;
+    lifted = { atMs: now() - startedAtMs, why };
+    tellOpening();
+  };
 
   const set = (next: Partial<GateState>) => {
     state = { ...state, ...next };
@@ -53,16 +74,19 @@ export function createGateStore(options: {
     // Newer data came in the meantime, and decides instead.
     if (mine !== check) return;
     set({ minimum, data, covered: state.covered && answered !== cover });
+    noteLift('answered');
   };
 
   /** Asks the server, with Pip over the app until it answers or `ms` is up. A later answer still counts. */
   const ask = (ms: number) => {
     const mine = (cover += 1);
-    const lift = () => {
-      if (mine === cover && state.covered) set({ covered: false });
+    const lift = (why: Opening['why']) => {
+      if (mine !== cover || !state.covered) return;
+      set({ covered: false });
+      noteLift(why);
     };
     if (!state.covered) set({ covered: true });
-    after(ms, lift);
+    after(ms, () => lift('time up'));
     readServer()
       .then((data) => {
         if (mine === cover) answered = mine;
@@ -71,7 +95,7 @@ export function createGateStore(options: {
       .catch((error: unknown) => {
         // No signal, or a gate that can't be read: the app opens, and the next answer decides.
         onError(error);
-        lift();
+        lift('no signal');
       });
   };
 
@@ -88,7 +112,7 @@ export function createGateStore(options: {
       if (started || required === null) return;
       started = true;
       // A notification can start Waybi's code with nobody looking, hours before someone opens it.
-      leftAtMs = now();
+      startedAtMs = leftAtMs = now();
       // An unreadable or missing gate never blocks.
       watch(
         (data) => void decide(data).catch(onError),
@@ -96,9 +120,16 @@ export function createGateStore(options: {
           onError(error);
           check += 1;
           set({ minimum: null, covered: false });
+          noteLift('no signal');
         },
       );
       ask(START_COVER_MS);
+    },
+    /** The app has something to show: from here on, Pip is only there for the server's answer. */
+    ready() {
+      if (!started || readyMs !== null) return;
+      readyMs = now() - startedAtMs;
+      tellOpening();
     },
     /** The app went to the background. */
     left() {

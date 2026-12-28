@@ -27,7 +27,7 @@ import { startRoute } from '@/onboarding/startRoute';
 import { PermissionWatch } from '@/permissions/PermissionWatch';
 import { UpdateRequired } from '@/versionGate/UpdateRequired';
 import { OpeningCover } from '@/versionGate/OpeningCover';
-import { startVersionGate, useVersionGate } from '@/versionGate/versionGate';
+import { appReady, startVersionGate, useVersionGate } from '@/versionGate/versionGate';
 import { useKeepPhotoInCircles } from '@/data/photos';
 import { useWaitingChoices } from '@/data/useWaitingChoices';
 import { useResumeOnOpen } from '@/tracking/useResumeOnOpen';
@@ -91,7 +91,9 @@ function Routes() {
   useKeepPhotoInCircles(user?.uid ?? null);
 
   useEffect(() => {
-    if (ready) SplashScreen.hideAsync();
+    if (!ready) return;
+    SplashScreen.hideAsync();
+    appReady();
   }, [ready]);
 
   // Someone with an account already knows what Waybi is: after signing out they land on sign-in.
