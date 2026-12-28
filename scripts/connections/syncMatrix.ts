@@ -1043,7 +1043,9 @@ const main = async () => {
     const kept = JSON.stringify(
       result.records.map(({ sourceRef: _ref, title: _title, ...rest }) => rest),
     );
-    const leak = kept.match(/https?:|tel:|zoom|teams\.|secret|hidden|482913|meet\./);
+    const leak = kept.match(
+      /https?:|tel:|zoom|teams\.|secret|hidden|482913|meet\./,
+    );
     assert.ok(
       !leak,
       `no link, number or conference detail is kept (found "${leak?.[0]}")`,
