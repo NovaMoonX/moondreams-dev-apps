@@ -193,6 +193,20 @@ check('a report made with no signal waits, and goes at once when the signal is b
   assert.equal(nextToSend(afterTry(tried, 'a', 'later', 1000), 1000, 900), null);
   assert.equal(nextToSend(tried, 30_000).key, 'a');
 });
+check('a try that hung with no signal and ended after it came back is followed by a new one at once, then by waits', () => {
+  // Begun at 0, the signal back at 40 s, given up at 60 s (Dec 28: the report still waited 90 seconds later).
+  const hung = afterTry(addWaiting([], made('a', 0)), 'a', 'unreached', 60_000, 0);
+  assert.equal(nextToSend(hung, 60_000, 40_000).key, 'a');
+  // The signal never came back: it waits from when the try ended, so tries don't run one after the other.
+  assert.equal(nextToSend(hung, 61_000), null);
+  assert.equal(nextToSend(hung, 90_000).key, 'a');
+  // Failing with the signal back, the waits grow as before.
+  const again = (all, fromMs, toMs) => afterTry(all, 'a', 'later', toMs, fromMs);
+  const once = again(hung, 60_000, 70_000);
+  const twice = again(once, 100_000, 110_000);
+  assert.deepEqual([99_000, 100_000].map((ms) => nextToSend(once, ms, 40_000)?.key ?? null), [null, 'a']);
+  assert.deepEqual([169_000, 170_000].map((ms) => nextToSend(twice, ms, 40_000)?.key ?? null), [null, 'a']);
+});
 check('back online, each waiting report gets one try, not the oldest over and over', () => {
   const both = ['old', 'new'].map((key, i) => ({ ...made(key, i), tries: 3, lastTryMs: 0 }));
   const first = nextToSend(both, 1000, 900);
