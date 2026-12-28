@@ -4,7 +4,9 @@ import {
   isSharing,
   planQuiet,
   QUIET_AFTER_MS,
+  QUIET_FROM_VERSION,
   quietPush,
+  quietReady,
   showsSpot,
   SILENT_WAIT_MS,
   type QuietFacts,
@@ -130,6 +132,12 @@ check('someone at Arrive & leave only hears what their circles miss, not that th
   assert.equal(quietPush('stopped', false).body, 'Your circles may not hear when you arrive or leave. Tap to turn location back on.');
   assert.equal(quietPush('quiet', false).title, "Your location isn't updating");
   assert.equal(quietPush('stopped', false).title, "Waybi can't get your location");
+});
+
+check('the job waits until Android phones are asked for the version that answers the silent push', () => {
+  assert.equal(QUIET_FROM_VERSION, '0.1.7');
+  for (const v of ['0.1.5', '0.1.6', '0.0.9', '', 'x', undefined, null, 17]) assert.equal(quietReady(v), false, String(v));
+  for (const v of ['0.1.7', '0.1.10', '0.2.0', '1.0.0']) assert.equal(quietReady(v), true, v);
 });
 
 console.log(`waybi quiet phone checks passed (${passed})`);

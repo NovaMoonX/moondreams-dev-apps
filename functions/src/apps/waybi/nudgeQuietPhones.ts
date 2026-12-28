@@ -1,10 +1,11 @@
 import { getApps, initializeApp } from 'firebase-admin/app';
 import { getDatabase, type Reference } from 'firebase-admin/database';
+import { getFirestore } from 'firebase-admin/firestore';
 import { getMessaging } from 'firebase-admin/messaging';
 import { logger } from 'firebase-functions';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 
-import { isSharing, planQuiet, quietPush, type QuietState, showsSpot } from './quietPhones.js';
+import { isSharing, planQuiet, QUIET_FROM_VERSION, quietPush, quietReady, type QuietState, showsSpot } from './quietPhones.js';
 import { pushToWaybi } from './waybiDevices.js';
 import { readDevices } from './waybiPush.js';
 
@@ -69,6 +70,13 @@ async function checkOne(root: Reference, uid: string, live: unknown, nowMs: numb
 export const nudgeQuietWaybiPhones = onSchedule(
   { schedule: 'every 15 minutes', region: 'us-central1', timeoutSeconds: 300 },
   async () => {
+    // Off until Android phones are asked for the version that answers the silent push (quietReady).
+    const gate = await getFirestore().collection('appConfig').doc('waybi').get();
+    const androidVersion = gate.get('androidVersion');
+    if (!quietReady(androidVersion)) {
+      logger.info('waybi.quiet.waiting', { androidVersion: String(androidVersion), from: QUIET_FROM_VERSION });
+      return;
+    }
     const root = getDatabase().ref();
     const nowMs = Date.now();
     const [lives, kept] = await Promise.all([root.child('waybi/live').get(), root.child('waybi/quietPhones').get()]);

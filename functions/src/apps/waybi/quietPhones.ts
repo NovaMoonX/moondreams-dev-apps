@@ -58,6 +58,25 @@ export type QuietPlan = {
 
 const nothing = (next: QuietState | null): QuietPlan => ({ silent: false, notify: null, next });
 
+/**
+ * The first version whose phones answer the silent push (#1856's phone part). Until Android phones are asked to
+ * update to it, the job sends nothing: a phone on 0.1.6 or older can't answer, so someone only asleep or sitting
+ * still would be notified for nothing.
+ */
+export const QUIET_FROM_VERSION = '0.1.7';
+
+const parts = (v: string) => v.split('.').map((n) => Number.parseInt(n, 10) || 0);
+
+/** True once appConfig/waybi asks Android phones for QUIET_FROM_VERSION or newer. */
+export function quietReady(androidVersion: unknown): boolean {
+  if (typeof androidVersion !== 'string' || !/^\d+\.\d+\.\d+$/.test(androidVersion)) return false;
+  const [a, b] = [parts(androidVersion), parts(QUIET_FROM_VERSION)];
+  for (let i = 0; i < 3; i += 1) {
+    if (a[i] !== b[i]) return a[i] > b[i];
+  }
+  return true;
+}
+
 export function planQuiet(f: QuietFacts): QuietPlan {
   const { spot, nowMs } = f;
   if (!spot || !f.sharing) return nothing(null);
