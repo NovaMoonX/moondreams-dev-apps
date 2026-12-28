@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 
 import { useNoIndex } from '@/hooks/useNoIndex';
@@ -36,13 +36,48 @@ const getOpenLink = (code: string, platform: Platform) => {
   return androidIntentLink(code, back);
 };
 
-function StoreSoon({ store }: { store: string }) {
+/**
+ * How someone without Waybi gets the test, by phone (owner, Dec 27: family joins through Google Play's internal test
+ * and TestFlight). Waybi isn't in either store's search yet, so every way in goes through the person who invited them.
+ */
+const GET_STEPS: Record<'android' | 'ios', { title: string; steps: ReactNode[] }> = {
+  android: {
+    title: 'On Android',
+    steps: [
+      <>
+        Send the person who invited you the Google email on this phone. To
+        see it, open the Play Store and tap your picture.
+      </>,
+      <>They add you to the Waybi test and send you its join link.</>,
+      <>Open that link, join the test, and install Waybi from Google Play.</>,
+    ],
+  },
+  ios: {
+    title: 'On iPhone',
+    steps: [
+      <>
+        Get <strong>TestFlight</strong> from the App Store. It&apos;s
+        Apple&apos;s free app for trying new apps.
+      </>,
+      <>Ask the person who invited you for Waybi&apos;s TestFlight link.</>,
+      <>
+        Open that link on your iPhone, then tap <strong>Accept</strong> and{' '}
+        <strong>Install</strong>.
+      </>,
+    ],
+  },
+};
+
+function GetSteps({ platform }: { platform: 'android' | 'ios' }) {
+  const { title, steps } = GET_STEPS[platform];
   return (
-    <div className='waybi-chip flex min-h-14 items-center rounded-2xl px-5 py-2.5'>
-      <span className='flex flex-col leading-tight'>
-        <span className='text-xs font-bold'>Coming soon to</span>
-        <span className='text-[17px] font-extrabold'>{store}</span>
-      </span>
+    <div className='flex flex-col gap-2'>
+      <h3 className='text-lg font-extrabold'>{title}</h3>
+      <ol className='flex list-decimal flex-col gap-2 pl-6 leading-relaxed'>
+        {steps.map((step, index) => (
+          <li key={index}>{step}</li>
+        ))}
+      </ol>
     </div>
   );
 }
@@ -147,15 +182,22 @@ export default function WaybiJoin() {
                   : "Don't have Waybi yet?"}
               </h2>
               <p className='leading-relaxed'>
-                Waybi is in a private beta with friends and family for now. Ask
-                the person who invited you to add you as a tester. Once Waybi is
-                on your phone, come back to this link or type the code under{' '}
-                <strong>Join with an invite</strong>.
+                Waybi is a test app for friends and family for now, so you
+                won&apos;t find it by searching the store. Here&apos;s how to
+                get it:
               </p>
-              <div className='flex flex-wrap gap-3 pt-2'>
-                <StoreSoon store='Google Play' />
-                <StoreSoon store='the App Store' />
-              </div>
+              {platform === 'other' ? (
+                <>
+                  <GetSteps platform='android' />
+                  <GetSteps platform='ios' />
+                </>
+              ) : (
+                <GetSteps platform={platform} />
+              )}
+              <p className='leading-relaxed'>
+                Once Waybi is on your phone, come back to this link, or type
+                the code under <strong>Join with an invite</strong>.
+              </p>
             </section>
           </>
         ) : (
