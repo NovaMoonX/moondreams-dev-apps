@@ -1,5 +1,5 @@
 import { cn, Sheet } from '@moondreams/native-ui';
-import { Pressable, Text, View } from 'react-native';
+import { type LayoutChangeEvent, Pressable, Text, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 
 import { Pip } from '@/art/WaybiArt';
@@ -37,9 +37,15 @@ const ChevronDown = ({ color }: { color: string }) => (
 export function CircleButton({
   circle,
   onPress,
+  onLayout,
   chevron,
   ...shared
-}: Shared & { circle: SwitcherCircle; onPress: () => void; chevron: string }) {
+}: Shared & {
+  circle: SwitcherCircle;
+  onPress: () => void;
+  onLayout?: (event: LayoutChangeEvent) => void;
+  chevron: string;
+}) {
   const mine = useMyBadge({ ...shared, cid: circle.cid, name: circle.name, me: meIn(circle, shared.uid) });
   return (
     <Pressable
@@ -47,6 +53,7 @@ export function CircleButton({
       accessibilityRole='button'
       accessibilityLabel={[`${circle.name}.`, mine?.spoken, 'Switch circle'].filter(Boolean).join(' ')}
       onPress={onPress}
+      onLayout={onLayout}
       className='bg-popover border-border min-h-[52px] shrink flex-row items-center gap-2 rounded-[26px] border py-1.5 pl-2.5 pr-4'
     >
       <View className='bg-dusk h-[30px] w-[30px] items-center justify-center rounded-full'>

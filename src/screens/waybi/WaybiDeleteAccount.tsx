@@ -60,6 +60,7 @@ export default function WaybiDeleteAccount() {
             Your places, unless you chose to keep them in your circles. Places
             you keep show as added by someone who left, without your name.
           </li>
+          <li>Problems you reported, with their pictures</li>
         </DocList>
       </DocSection>
 
