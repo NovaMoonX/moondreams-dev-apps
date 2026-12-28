@@ -14,7 +14,7 @@ Next version (0.1.7):
 - If you made a circle, you can take someone out of it.
 - The circle button on the map is one line now: the circle's name with what it sees of you right beside it.
 - Photos show everywhere a person does: in a circle's list, when you join, and on Your account, never Pip.
-- Something not right? Tap "Report a problem" on the map, "Places" or "Sharing", or shake your phone. You can add a picture of the screen. "Your reports" shows what happens next.
+- Something not right? Tap the bug on the map, "Places" or "Sharing", or shake your phone. You can add a picture of the screen. "Your reports" shows what happens next.
 - The map counts you in a circle too, so it says the same number as the circle's page.
 - "Sharing" shows each circle with what it sees of you, and when a break ends. Who you share with one to one and your alerts are right under it.
 - Looking for your account? Tap your own picture, at the top right of every tab. "Your reports" is there too.

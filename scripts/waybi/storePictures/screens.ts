@@ -632,12 +632,9 @@ export function breakScreen(phone: Phone, mode: Mode): Screen {
   });
 }
 
-/** The top of a tab (src/reports/TabTop.tsx): its title, Report a problem and your picture, with the line under them. */
-function tabTop(title: string, under: string, width: number, colours: Colours): Piece {
+/** The top of a tab (src/reports/TabTop.tsx): its title, the round report button and your picture. */
+function tabTop(title: string, width: number, colours: Colours): Piece {
   const words = line(title, TITLE, colours('foreground'));
-  const report = fromApp('reports/ReportButton.tsx', 'Report a problem');
-  const small: Type = { face: 'extrabold', size: 14, line: 20 };
-  const reportWidth = textWidth(report, small) + 46;
   const right = width - 44;
   const tag: Type = { face: 'extrabold', size: 11, line: 14 };
   const you = fromApp('components/YouTag.tsx', 'You');
@@ -646,16 +643,15 @@ function tabTop(title: string, under: string, width: number, colours: Colours): 
     svg: [
       at(0, (56 - words.height) / 2, words.svg),
       box({
-        x: right - 8 - reportWidth,
+        x: right - 8 - 44,
         y: 4,
-        width: reportWidth,
+        width: 44,
         height: 44,
         radius: 22,
         fill: colours('popover'),
         border: colours('border'),
       }),
-      icon('bug', right - 8 - reportWidth + 20, 26, 18, colours('foreground')),
-      at(right - 8 - reportWidth + 34, 16, line(report, small, colours('foreground')).svg),
+      icon('bug', right - 8 - 22, 26, 20, colours('foreground')),
       circle(width - 22, 26, 21.5, colours('popover'), ` stroke="${colours('border')}"`),
       circle(width - 22, 26, 19, colours('avatar-1')),
       at(
@@ -676,7 +672,7 @@ function tabTop(title: string, under: string, width: number, colours: Colours): 
     ].join(''),
     height: 56,
   };
-  return stack([row, paragraph(under, BODY, { fill: colours('muted-foreground'), width })], 4);
+  return row;
 }
 
 /** The Sharing tab, circle by circle: each with what it sees of you (src/app/(tabs)/sharing.tsx). */
@@ -740,7 +736,7 @@ export function circlesScreen(phone: Phone, mode: Mode): Screen {
     padTop: 20,
     content: stack(
       [
-        tabTop('Sharing', fromApp(file, 'The map shows who you see. This is who sees you.'), width, colours),
+        tabTop('Sharing', width, colours),
         group(fromApp(file, 'What each circle sees'), [
           ...circles,
           row({ title: fromApp(file, 'Start or join a circle'), mark: iconMark('plus') }),

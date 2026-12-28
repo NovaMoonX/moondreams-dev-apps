@@ -157,7 +157,7 @@ export default function Sharing() {
   return (
     <Screen inTabs wide={isWide} className={cn('gap-5 pt-6 pb-6', isWide && 'px-8')}>
       <View testID='sharing-screen'>
-        <TabTop title='Sharing' line='The map shows who you see. This is who sees you.' />
+        <TabTop title='Sharing' />
       </View>
       {/* What the phone is stopping Waybi from doing, above what the circles see, since it changes that. */}
       <RequiredBanner />
