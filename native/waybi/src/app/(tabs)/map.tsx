@@ -104,8 +104,8 @@ const BREAK_GRACE_MS = 5000;
 const RIDE_HEIGHT = 56;
 /** The part of RIDE_HEIGHT that is the gap under them (Center on me is 44). */
 const RIDE_GAP = 12;
-/** Where the top controls end, with a little room, until they are laid out (they grow with larger text). */
-const TOP_CONTROLS_BOTTOM = 12 + 52 + 8;
+/** Where the top controls end, with a little room, until they are laid out. */
+const TOP_CONTROLS_BOTTOM = 12 + 44 + 8;
 const TOP_SNAP = SNAPS.length - 1;
 /** The What's new card's height until it is laid out, its gap above the sheet, and the row's gap above it. */
 const NEWS_HEIGHT = 66;
@@ -1029,11 +1029,12 @@ export default function MapHome() {
 
         {shownCircle ? (
           <View
-            className='absolute left-4 right-4 top-3 flex-row items-start justify-between gap-2'
+            className='absolute left-4 right-4 top-2.5 flex-row items-start justify-between gap-3 py-0.5'
             pointerEvents='box-none'
             onLayout={(event) => {
               const { y, height } = event.nativeEvent.layout;
-              setControlsBottom(Math.round(y + height + 8));
+              // 8 under the buttons; the row's own 2 (their touch area) is part of it.
+              setControlsBottom(Math.round(y + height + 6));
             }}
           >
             <CircleButton

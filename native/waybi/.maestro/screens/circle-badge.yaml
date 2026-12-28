@@ -13,6 +13,12 @@ onFlowComplete:
       id: circle-switcher
       text: "Family. Your sharing: On the map. Switch circle"
     timeout: 30000
+# One line, no taller than the buttons beside it (owner, Dec 28): the badge starts above the arrow, which sits in the
+# button's middle. Under the name, as it was until 0.1.7, the badge started below the arrow.
+- assertVisible:
+    id: my-level-badge
+    above:
+      id: circle-switcher-arrow
 - takeScreenshot: 01-on-the-map
 
 - tapOn:
@@ -53,7 +59,7 @@ onFlowComplete:
     notVisible: Your circles|Bottom sheet backdrop
     timeout: 10000
 
-# Live, in a circle with a long name: the name and the badge both fit.
+# Live, in a circle with a long name: the name is cut short, the badge is whole and both stay on one line.
 - runScript:
     file: lib/my-circle.js
     env:
@@ -65,7 +71,35 @@ onFlowComplete:
       text: "Johnson Family Reunion. Your sharing: Live. Switch circle"
     timeout: 15000
 - waitForAnimationToEnd
+- assertVisible:
+    id: my-level-badge
+    above:
+      id: circle-switcher-arrow
 - takeScreenshot: 03-live-long-name
+
+# A long name beside the longest level name.
+- runScript:
+    file: lib/my-circle.js
+    env:
+      LEVEL: places
+      NAME: Johnson Family Reunion
+- extendedWaitUntil:
+    visible:
+      id: circle-switcher
+      text: "Johnson Family Reunion. Your sharing: Arrive & leave. Switch circle"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: 03b-long-name-long-level
+- runScript:
+    file: lib/my-circle.js
+    env:
+      LEVEL: stream
+      NAME: Johnson Family Reunion
+- extendedWaitUntil:
+    visible:
+      id: circle-switcher
+      text: "Johnson Family Reunion. Your sharing: Live. Switch circle"
+    timeout: 15000
 
 # On a break it never says Live, on the button or in the list.
 - runScript:
@@ -148,3 +182,17 @@ onFlowComplete:
     env:
       LEVEL: live
       NAME: Family
+
+# The list pulled all the way up leaves the whole circle button in view, at large text too (#1981). The same drags as
+# ci/map.yaml: folded, then to the top in one.
+- swipe:
+    start: 50%, 50%
+    end: 50%, 92%
+    duration: 400
+- waitForAnimationToEnd
+- swipe:
+    start: 50%, 76%
+    end: 50%, 6%
+    duration: 450
+- waitForAnimationToEnd
+- takeScreenshot: 06-list-at-the-top

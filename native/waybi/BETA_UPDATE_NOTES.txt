@@ -12,6 +12,7 @@ Next version (0.1.7):
 - When Waybi needs an update, you can take a break from all your circles right from that screen, so nobody sees where you are until you've updated.
 - You can block someone from their page or from a circle's list. You stop seeing each other's spot, and we don't tell them. Undo it any time in Your account.
 - If you made a circle, you can take someone out of it.
+- The circle button on the map is one line now: the circle's name with what it sees of you right beside it.
 - Photos show everywhere a person does: in a circle's list, when you join, and on Your account, never Pip.
 
 Shipped over the air:
