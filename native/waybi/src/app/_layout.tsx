@@ -16,6 +16,7 @@ import { useCSSVariable } from 'uniwind';
 
 import { useAccountGone } from '@/account/useAccountGone';
 import { AuthProvider, useAuth } from '@/auth/AuthProvider';
+import { RemovedFromCircle } from '@/circles/RemovedFromCircle';
 import { DebugDetailsProvider } from '@/debug/DebugDetails';
 import { useRememberTimeZone } from '@/history/timeZone';
 import { useLiveDriver } from '@/live/useLiveDriver';
@@ -57,6 +58,7 @@ export default function RootLayout() {
           <StatusBar style='auto' />
           <Routes />
           <PermissionWatch />
+          <RemovedFromCircle />
         </DebugDetailsProvider>
       </AuthProvider>
     </NativeUIProvider>
@@ -115,6 +117,7 @@ function Routes() {
         <Stack.Screen name='whats-new' />
         <Stack.Screen name='arrivals' />
         <Stack.Screen name='add-phone' />
+        <Stack.Screen name='blocked' />
         <Stack.Screen name='delete-account' />
         <Stack.Screen name='onboarding/start-or-join' />
         <Stack.Screen name='onboarding/start' />

@@ -1,6 +1,6 @@
 import { Button } from '@moondreams/native-ui';
 import { router } from 'expo-router';
-import { Bell, CarFront, InfoIcon } from 'lucide-react-native';
+import { Bell, CarFront, InfoIcon, Shield } from 'lucide-react-native';
 import { useEffect } from 'react';
 import { AccessibilityInfo, Linking, Platform, Pressable, Text, View } from 'react-native';
 import { useCSSVariable } from 'uniwind';
@@ -30,6 +30,8 @@ type Props = PersonStatus & {
   onBack: () => void;
   /** Offered while their Live is slowed: says what that means. */
   onExplainLive?: () => void;
+  /** The quiet last row, which opens the sheet to block them (src/blocks/PersonSheet.tsx). */
+  blockRow: { label: string; onPress: () => void };
 };
 
 /** One of the two cards under the name: a small label over a bold value, read aloud as one. */
@@ -61,6 +63,7 @@ export function PersonPage({
   nowMs,
   onBack,
   onExplainLive,
+  blockRow,
   ...status
 }: Props) {
   const showError = useShowError();
@@ -202,8 +205,17 @@ export function PersonPage({
         </Button>
       </View>
 
-      {/* "{name}'s day" (day history, #1607) goes here, under Alerts, once others can see it. The end of the page stays
-          free for a "Block or report {name}" row. */}
+      {/* "{name}'s day" (day history, #1607) goes here, under Alerts, once others can see it. */}
+
+      <Pressable
+        testID='person-block'
+        accessibilityRole='button'
+        onPress={blockRow.onPress}
+        className='min-h-12 flex-row items-center justify-center gap-2 self-center px-4 py-2 active:opacity-70'
+      >
+        <Shield size={18} color={muted} strokeWidth={2} />
+        <Text className='font-sans-bold text-muted-foreground shrink text-[15px]'>{blockRow.label}</Text>
+      </Pressable>
     </View>
   );
 }

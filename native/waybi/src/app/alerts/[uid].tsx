@@ -7,6 +7,7 @@ import { useCSSVariable } from 'uniwind';
 
 import { ALERT_COLUMN, AlertBell, AlertPerson, Card, Note, RowLine } from '@/alerts/AlertParts';
 import { useAuth } from '@/auth/AuthProvider';
+import { asSeen } from '@/blocks/blockModel';
 import { Copy, goBack, GroupHeading, PageHeader, useAndroidBack } from '@/circles/parts';
 import { setAlertChoice, useAlertChoices, useMyCircles, useMinuteClock, useNotificationsAllowed } from '@/data/alerts';
 import {
@@ -20,6 +21,7 @@ import {
   quietLine,
   toggled,
 } from '@/data/alertsModel';
+import { useGrants } from '@/data/grants';
 import { useShowError } from '@/debug/DebugDetails';
 
 /** Places shown before "Show N more places", as the board draws three. */
@@ -49,10 +51,17 @@ export default function AlertsForScreen() {
     if (error) showError("Couldn't load these alerts. Try again.", error);
   }, [error, showError]);
 
-  const view = useMemo(
-    () => (circles && choices ? alertsFor(ownerUid, circles, choices, nowMs) : null),
-    [circles, choices, ownerUid, nowMs],
-  );
+  // They read here as they do on the map: with no grant, as Hidden (`asSeen`), whatever their level or break says. So
+  // someone who blocked this person looks the same on both, and this page never gives the block away.
+  const granted = useGrants(myUid || null, isMe ? [] : [ownerUid], true)[ownerUid];
+  const view = useMemo(() => {
+    if (!circles || !choices || granted === undefined) return null;
+    const seen = circles.map((circle) => ({
+      ...circle,
+      members: circle.members.map((member) => (member.uid === ownerUid ? asSeen(member, granted) : member)),
+    }));
+    return alertsFor(ownerUid, seen, choices, nowMs);
+  }, [circles, choices, granted, ownerUid, nowMs]);
   const name = useMemo(
     () => circles?.flatMap((circle) => circle.members).find((member) => member.uid === ownerUid)?.name ?? 'this person',
     [circles, ownerUid],

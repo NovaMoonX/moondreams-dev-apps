@@ -1,8 +1,10 @@
 // The alerts screens' reads and writes (src/data/alertsModel.ts, MVP 16) on a fixed clock. The app has no test runner,
 // so this runs the pure functions with Node's type stripping. Run: npm run -s alerts:check
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 
 import { sharesArrivals } from '../src/arrivals/arrivalsModel.ts';
+import { asSeen } from '../src/blocks/blockModel.ts';
 import {
   alertRecord,
   alertsAboutMe,
@@ -20,6 +22,7 @@ import {
 
 const NOW = Date.UTC(2026, 11, 22, 18);
 const HOUR = 3_600_000;
+const NOBODY = new Set();
 let passed = 0;
 let failed = 0;
 const check = (name, fn) => {
@@ -136,7 +139,7 @@ check('the line under the title names the circles that hear, else a break, else 
 });
 
 check('alerts about you: each circle place with its switch, and who could hear about which places', () => {
-  const view = alertsAboutMe('me', [friends, family], { fr: ['p-park'] }, true, NOW);
+  const view = alertsAboutMe('me', [friends, family], { fr: ['p-park'] }, true, NOW, NOBODY);
   assert.deepEqual(
     view.places.map((p) => [p.circleName, p.name, p.isHeard]),
     [
@@ -159,13 +162,41 @@ check('alerts about you: each circle place with its switch, and who could hear a
 
 check('on a break or at Nothing, nobody in that circle is listed as able to hear', () => {
   const resting = { ...family, members: [member('me', 'Test Person', 'live', NOW + HOUR), ...family.members.slice(1)] };
-  const view = alertsAboutMe('me', [resting], {}, true, NOW);
+  const view = alertsAboutMe('me', [resting], {}, true, NOW, NOBODY);
   assert.deepEqual(view.listeners, []);
   assert.deepEqual(view.quietCircles, [{ cid: 'fam', name: 'Family', state: 'break' }]);
   const silent = { ...family, members: [member('me', 'Test Person', 'nothing'), ...family.members.slice(1)] };
-  assert.equal(alertsAboutMe('me', [silent], {}, true, NOW).quietCircles[0].state, 'nothing');
-  const allQuiet = alertsAboutMe('me', [family], { fam: ['p-home', 'p-school'] }, true, NOW);
+  assert.equal(alertsAboutMe('me', [silent], {}, true, NOW, NOBODY).quietCircles[0].state, 'nothing');
+  const allQuiet = alertsAboutMe('me', [family], { fam: ['p-home', 'p-school'] }, true, NOW, NOBODY);
   assert.deepEqual(allQuiet.listeners, []);
+});
+
+check("someone I blocked isn't listed as able to hear about me, and everyone else still is", () => {
+  const view = alertsAboutMe('me', [family, friends], {}, true, NOW, new Set(['kai']));
+  assert.deepEqual(
+    view.listeners.map((l) => l.name),
+    ['Mom', 'Sam'],
+  );
+  assert.equal(view.places.length, 4);
+  const screen = readFileSync(new URL('../src/app/alerts/index.tsx', import.meta.url), 'utf8');
+  assert.match(screen, /circles && quiet && answer !== undefined && blockedUids\s+\?/);
+});
+
+check('someone who blocked me reads as Hidden does, whatever they share or however long their break', () => {
+  const kaiAs = (level, breakUntil, granted) => ({
+    ...family,
+    members: family.members.map((m) =>
+      m.uid === 'kai' ? asSeen(member('kai', 'Kai', level, breakUntil), granted) : m,
+    ),
+  });
+  const hidden = alertsFor('kai', [kaiAs('nothing', null, false)], {}, NOW);
+  assert.equal(ownerLine('Kai', hidden.circles), 'Kai shares nothing with **Family** right now');
+  for (const level of ['stream', 'live', 'places', 'nothing'])
+    for (const breakUntil of [null, NOW + HOUR])
+      assert.deepEqual(alertsFor('kai', [kaiAs(level, breakUntil, false)], {}, NOW), hidden);
+  const screen = readFileSync(new URL('../src/app/alerts/[uid].tsx', import.meta.url), 'utf8');
+  assert.match(screen, /granted === undefined\) return null;/);
+  assert.match(screen, /member\.uid === ownerUid \? asSeen\(member, granted\) : member/);
 });
 
 check('a place sends nothing until the break ends only when every circle that would hear Kai is on a break', () => {
@@ -231,9 +262,21 @@ check('arrivals off: on the map and Live hear nothing, Arrive & leave still does
   assert.ok(mom.places.every((p) => p.quietBecause === 'off'));
 });
 
+check('someone who blocked you reads as Hidden whether their arrivals are on or off, so neither gives a block away', () => {
+  const as = (level, arrivalsOn, granted) => {
+    const members = family.members.map((each) => (each.uid === 'kai' ? asSeen({ ...each, level }, granted) : each));
+    const view = alertsFor('kai', [{ ...family, members, arrivalsOn }], {}, NOW);
+    return [ownerLine('Kai', view.circles), view.places.map((p) => [p.name, p.heard, p.quietBecause])];
+  };
+  const hidden = as('nothing', {}, false);
+  assert.deepEqual(as('live', { kai: true }, false), hidden);
+  assert.deepEqual(as('live', {}, false), hidden);
+  assert.notDeepEqual(as('live', {}, true), hidden);
+});
+
 check('alerts about you with arrivals off: nobody is listed, by your own answer and not by what the circles read', () => {
   for (const answer of [false, null]) {
-    const view = alertsAboutMe('me', [family], {}, answer, NOW);
+    const view = alertsAboutMe('me', [family], {}, answer, NOW, NOBODY);
     assert.deepEqual(view.listeners, []);
     assert.deepEqual(view.quietCircles, [{ cid: 'fam', name: 'Family', state: 'off' }]);
   }

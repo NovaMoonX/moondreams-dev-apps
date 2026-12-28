@@ -79,6 +79,7 @@ const cases: [string, () => void | Promise<void>][] = [
             isQuiet: async () => false,
             arrivalsAnswer: async () => answer ?? null,
             alertChoice: async () => ({ arrive: true, leave: true }),
+            unblocked: async (_owner, viewers) => viewers,
             visitsAfter: async () => [],
             zoneOf: async () => null,
           };

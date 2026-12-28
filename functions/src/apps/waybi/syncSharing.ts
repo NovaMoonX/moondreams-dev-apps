@@ -4,6 +4,7 @@ import { logger } from 'firebase-functions';
 import { onValueWritten } from 'firebase-functions/v2/database';
 
 import {
+  syncBlock,
   syncDirectShare,
   syncMember,
   type SharingLog,
@@ -75,6 +76,20 @@ export const syncWaybiArrivals = onValueWritten(
       event.params.uid,
       sharingLog,
     ),
+);
+
+/** Ends or brings back what someone shows a person, in every circle, when they block or unblock them. */
+export const syncWaybiBlock = onValueWritten(
+  { ...TRIGGER_OPTIONS, ref: '/waybi/blocks/{owner}/{person}' },
+  async (event) => {
+    const { owner, person } = event.params;
+    await syncBlock(
+      rtdbStore(event.data.after.ref.root),
+      owner,
+      person,
+      sharingLog,
+    );
+  },
 );
 
 /** Keeps the viewer's list of direct shares to them in step with the owner's share, and clears ended entries. */

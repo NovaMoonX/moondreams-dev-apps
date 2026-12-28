@@ -8,9 +8,9 @@ APP_ID=${APP_ID:-dev.moondreams.waybi}
 # The phone's own clock when a flow starts, for logcat -T.
 phone_clock() { adb shell date +'%m-%d %H:%M:%S.000' 2>/dev/null | tr -d '\r'; }
 # Lines worth keeping from a log on stdin: the app's crashes and errors, Android's crash, not-responding, process-death
-# and low-memory lines, and React Native's own.
+# and low-memory lines, React Native's own, and the Firebase database's own.
 phone_log_keep() {
-  grep -E "FATAL EXCEPTION|Fatal signal|AndroidRuntime|ANR in|Process $APP_ID|$APP_ID.*(died|Killing|kill|stop)|lowmemorykiller|lmkd|am_low_memory|Low on memory|onTrimMemory|ReactNativeJS|ReactNative:|DEBUG +: |backtrace|#[0-9]{2} pc " || true
+  grep -E "FATAL EXCEPTION|Fatal signal|AndroidRuntime|ANR in|Process $APP_ID|$APP_ID.*(died|Killing|kill|stop)|lowmemorykiller|lmkd|am_low_memory|Low on memory|onTrimMemory|ReactNativeJS|ReactNative:|PersistentConnection|RunLoop|WebSocket|RepoOperation|DEBUG +: |backtrace|#[0-9]{2} pc " || true
 }
 # Drops keys, tokens and long secrets from saved lines (the run's files are public).
 phone_log_clean() {
@@ -41,6 +41,8 @@ phone_evidence() {
   adb exec-out screencap -p > "$dir/$slug.png" 2>/dev/null || true
   raw="$( { adb logcat -d -b crash ${since:+-T "$since"} 2>/dev/null; adb logcat -d -b main,system,events ${since:+-T "$since"} 2>/dev/null; } || true)"
   printf '%s\n' "$raw" | phone_log_keep | phone_log_clean | tail -n 400 > "$dir/$slug.log"
+  # The end of it in the job's own log too: not everyone who fixes a check can open the run's files.
+  echo "::group::The phone's log, $name"; tail -n 60 "$dir/$slug.log" | cut -c1-400; echo "::endgroup::"
   ending="$(printf '%s\n' "$raw" | app_ending)"
   if [ "$ending" != running ]; then
     echo "Waybi itself $ending during $name (phone-logs/$slug)." >> "$dir/app-closed.txt"

@@ -12,6 +12,7 @@ import { Share } from 'react-native';
 
 import { INVITE_CODE_CHARS, inviteMessage, inviteUrl } from '@shared/waybi/invite';
 
+import { forgetKnownCircle } from '@/circles/knownCirclesStore';
 import { makeInviteCache } from '@/data/inviteCache';
 import { dropWaitingChoices, sendChoice } from '@/data/pendingChoices';
 import { CallableError, callFunction } from '@/lib/firebase/callable';
@@ -105,7 +106,7 @@ export const OFFLINE_LINE =
  */
 export function whenConnected(): Promise<void> {
   return new Promise((resolve, reject) => {
-    const state = { settled: false, stop: () => {} };
+    const state = { settled: false, said: 'gave no answer', stop: () => {} };
     const settle = (finish: () => void) => {
       if (state.settled) return;
       state.settled = true;
@@ -118,7 +119,8 @@ export function whenConnected(): Promise<void> {
         settle(() =>
           reject(
             new OfflineError(
-              `Not connected to the database after ${CONNECT_WAIT_MS / 1000} s`,
+              // For the error's details: a phone out of touch and a phone that never heard back need different fixes.
+              `Not connected to the database after ${CONNECT_WAIT_MS / 1000} s (it ${state.said})`,
             ),
           ),
         ),
@@ -126,6 +128,7 @@ export function whenConnected(): Promise<void> {
     );
     state.stop = onValue(ref(getDatabase(), '.info/connected'), (snapshot) => {
       if (snapshot.val() === true) settle(resolve);
+      else state.said = 'said it was offline';
     });
     if (state.settled) state.stop();
   });
@@ -218,6 +221,8 @@ export async function leaveCircle(
   alsoWrite: Record<string, unknown> = {},
 ) {
   await whenConnected();
+  // Their own leaving isn't news: only being taken out is told (src/circles/RemovedFromCircle.tsx).
+  await forgetKnownCircle(uid, cid);
   await confirmedWithin(
     update(ref(getDatabase(), 'waybi'), {
       ...alsoWrite,
@@ -282,6 +287,9 @@ export const getInvite = (cid: string) => invites.get(cid);
 
 /** Starts fetching a circle's code for the screen that shows it next (a new circle's ready screen, Invite). */
 export const prefetchInvite = (cid: string) => invites.prefetch(cid);
+
+/** Drops the code this phone holds for a circle, once taking someone out has ended it on the server. */
+export const forgetInvite = (cid: string) => invites.forget(cid);
 
 export type InviteLook = {
   cid: string;

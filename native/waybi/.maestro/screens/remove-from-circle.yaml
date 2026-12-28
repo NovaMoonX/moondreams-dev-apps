@@ -1,0 +1,104 @@
+# Taking someone out of a circle (#1940): the circle's list, what you can do about someone, what removing does, and Mom
+# gone from Family (removeWaybiMember on the Functions emulator does it for real). Then the other side: Sam takes the
+# test person out of Friends, and they're told once on the map.
+appId: dev.moondreams.waybi
+---
+- runFlow: lib/start.yaml
+- extendedWaitUntil:
+    visible:
+      id: person-row-seed-kai
+    timeout: 30000
+- openLink: waybi://circles
+- extendedWaitUntil:
+    visible: Family.*
+    timeout: 15000
+- tapOn: Family.*
+# Centred, so the row is clear of Invite people, which is pinned over the end of the list.
+- scrollUntilVisible:
+    element:
+      id: member-row-seed-mom
+    direction: DOWN
+    centerElement: true
+    timeout: 15000
+- assertVisible: You made this circle
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 01-in-this-circle
+- tapOn:
+    id: member-row-seed-mom
+- extendedWaitUntil:
+    visible: Remove Mom from Family
+    timeout: 5000
+- tapOn:
+    id: person-choice-remove
+- extendedWaitUntil:
+    visible: Remove Mom from Family\?
+    timeout: 5000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 02-what-it-does
+# The message stays for four seconds, and waiting for the screen to settle can outlast it on a slow phone.
+- tapOn:
+    id: person-sheet-remove
+    waitToSettleTimeoutMs: 500
+- extendedWaitUntil:
+    visible: You removed Mom from Family\.
+    timeout: 30000
+- extendedWaitUntil:
+    notVisible:
+      id: member-row-seed-mom
+    timeout: 10000
+# The message sits over Back for four seconds, and a tap on it only closes it.
+- extendedWaitUntil:
+    notVisible: You removed Mom from Family\.
+    timeout: 10000
+- waitForAnimationToEnd:
+    timeout: 3000
+
+# Sam, who made Friends, takes the test person out of it.
+- tapOn:
+    id: back
+- extendedWaitUntil:
+    visible: Your circles
+    timeout: 10000
+- tapOn:
+    id: back
+- extendedWaitUntil:
+    visible:
+      id: map-screen
+    timeout: 10000
+# With the map open on Friends itself: every read of it is refused at once, and only the sheet says so. The wait gives a
+# "Couldn't load" banner beside it time to show (it must not).
+- tapOn:
+    id: circle-switcher
+- extendedWaitUntil:
+    visible:
+      id: circle-row-seed-circle-friends
+    timeout: 20000
+- tapOn:
+    id: circle-row-seed-circle-friends
+- extendedWaitUntil:
+    visible:
+      id: circle-switcher
+      text: Friends\..*
+    timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 5000
+- runScript:
+    file: ../ci/scripts/takenOutOfFriends.js
+- extendedWaitUntil:
+    visible: You're no longer in Friends
+    timeout: 10000
+- extendedWaitUntil:
+    visible: Couldn.t load .*
+    timeout: 6000
+    optional: true
+- assertNotVisible: Couldn.t load .*
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 03-told-once
+- tapOn:
+    id: removed-ok
+- extendedWaitUntil:
+    notVisible: You're no longer in Friends
+    timeout: 5000
