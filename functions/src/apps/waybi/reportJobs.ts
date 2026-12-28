@@ -1,5 +1,5 @@
 import { getAuth } from 'firebase-admin/auth';
-import { type DataSnapshot, getDatabase } from 'firebase-admin/database';
+import { getDatabase } from 'firebase-admin/database';
 import { logger } from 'firebase-functions';
 import { onValueWritten } from 'firebase-functions/v2/database';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
@@ -47,7 +47,7 @@ async function followReport({
   data: { before, after },
 }: {
   params: { number: string };
-  data: { before: DataSnapshot; after: DataSnapshot };
+  data: { before: { val(): unknown }; after: { val(): unknown } };
 }) {
   if (!isReportNumber(number)) return;
   const owner = readReport(after.val()) ?? readReport(before.val());
