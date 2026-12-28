@@ -2,6 +2,10 @@
 # and a very long name, at three zooms: far (faces only), closer (faces and words), and in close (opened by itself).
 appId: dev.moondreams.waybi
 ---
+# The phone itself at Kai's spot, so its own tracking keeps you in the pile (the seed alone was overwritten).
+- setLocation:
+    latitude: 40.6782
+    longitude: -73.9442
 - runFlow: lib/start.yaml
 - tapOn:
     id: tab-map
