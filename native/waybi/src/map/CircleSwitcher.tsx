@@ -63,10 +63,12 @@ export function CircleButton({
       className='bg-popover border-border h-11 shrink flex-row items-center gap-2 rounded-full border pl-1.5 pr-3'
     >
       <Picture circle={circle} size={30} />
+      {/* overflow-visible: Android makes room for "…" at the system's own text size and then draws it at this one, so at
+          large text its last dot fell outside the name and was cut off ("Johns.."). It lands in the gap instead. */}
       <Text
         numberOfLines={1}
         maxFontSizeMultiplier={MAX_SCALE}
-        className='font-sans-extrabold text-foreground max-w-[260px] shrink text-base leading-5'
+        className='font-sans-extrabold text-foreground max-w-[260px] shrink overflow-visible text-base leading-5'
       >
         {circle.name}
       </Text>

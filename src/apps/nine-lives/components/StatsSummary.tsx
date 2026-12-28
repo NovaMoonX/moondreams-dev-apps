@@ -19,6 +19,7 @@ import {
   getLatestFullChangeByBox,
   LITTER_OVERDUE_DAYS,
 } from '../utils/attentionItems';
+import { getCatOptions } from '../utils/catOptions';
 import ExpenseCatFilterByPet from './ExpenseCatFilterByPet';
 import StatTile from './StatTile';
 
@@ -82,15 +83,7 @@ function StatsSummary({ householdId }: StatsSummaryProps) {
   );
   const recurringExpenseTotals = useAppSelector(selectRecurringExpenseTotals);
   const lifetimeExpenseTotals = useAppSelector(selectLifetimeExpenseTotals);
-  const catOptions = useMemo(
-    () =>
-      cats.map((cat) => ({
-        label: cat.name,
-        value: cat.id,
-        photoURL: cat.photoURL,
-      })),
-    [cats],
-  );
+  const catOptions = useMemo(() => getCatOptions(cats), [cats]);
   const completedVisitCount = visits.filter(
     (visit) => visit.status === 'completed',
   ).length;

@@ -8,6 +8,8 @@ import { useAuth } from '@/auth/AuthProvider';
 import { DebugBlock } from '@/debug/DebugBlock';
 import { USE_FIREBASE_EMULATORS } from '@/lib/firebase/emulators';
 import { watchSiteVersion } from '@/lib/firebase/siteVersion';
+import { PermissionNudges } from '@/permissions/PermissionNudges';
+import { RequiredBanner } from '@/permissions/RequiredBanner';
 import { ProblemsGroup } from '@/reports/ProblemsGroup';
 import { TabTop } from '@/reports/TabTop';
 
@@ -42,12 +44,19 @@ export default function Sharing() {
   return (
     <Screen inTabs className='gap-2 pt-6'>
       <TabTop title='Sharing' line='The map shows who you see. This is who sees you.' />
+      <View className='mt-4 gap-2'>
+        <RequiredBanner />
+        <PermissionNudges />
+      </View>
       <View className='mt-8 gap-2'>
         <Button size='full' onPress={() => router.push('/circles')}>
           Your circles
         </Button>
         <Button size='full' variant='outline' onPress={() => router.push('/account')}>
           Your account
+        </Button>
+        <Button size='full' variant='outline' testID='open-alerts-about-you' onPress={() => router.push('/alerts')}>
+          Alerts about you
         </Button>
         {__DEV__ ? (
           <>

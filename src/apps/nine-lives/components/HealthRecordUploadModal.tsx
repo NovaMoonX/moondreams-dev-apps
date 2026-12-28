@@ -32,6 +32,7 @@ import {
 } from '../store/actions/healthRecordsActions';
 import { selectVisitsByHousehold } from '../store/selectors';
 import type { HealthRecord, HealthRecordType } from '../types';
+import type { CatOption } from '../utils/catOptions';
 import { getVisitOptions } from '../utils/visitOptions';
 import CatPillSelector from './CatPillSelector';
 import DeleteIconButton from './DeleteIconButton';
@@ -57,7 +58,7 @@ interface HealthRecordFormValues {
 interface HealthRecordUploadModalProps {
   isOpen: boolean;
   householdId: string;
-  catOptions: { label: string; value: string }[];
+  catOptions: CatOption[];
   uid: string;
   initialRecord?: HealthRecord | null;
   onDelete?: (recordId: string) => Promise<void> | void;

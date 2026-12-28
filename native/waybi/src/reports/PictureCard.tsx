@@ -21,7 +21,7 @@ export function PictureCard({ draft }: { draft: ReportDraft }) {
   if (!isPictureIn)
     return (
       <View className='bg-muted items-start gap-3 rounded-[18px] p-3.5'>
-        <Text className='text-muted-foreground font-sans text-sm'>{`Left out unless you add it. ${line}`}</Text>
+        <Text className='text-muted-foreground font-sans text-sm'>{line}</Text>
         <Button testID='add-picture' size='sm' variant='outline' className='bg-background' onPress={() => setPictureIn(true)}>
           Add the picture
         </Button>

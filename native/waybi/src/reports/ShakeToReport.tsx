@@ -70,7 +70,7 @@ export function ShakeToReport() {
 
   return (
     <>
-      <Sheet isOpen={isOpen} onClose={close} title='Did something go wrong?' description='Tell us so it can be fixed.'>
+      <Sheet isOpen={isOpen} onClose={close} title='Did something go wrong?'>
         <View className='gap-2 pb-2'>
           <Button testID='shake-report' size='full' onPress={report}>
             Report a problem

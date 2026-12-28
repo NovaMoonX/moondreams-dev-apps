@@ -70,6 +70,14 @@ export default function WaybiPrivacy() {
             to.
           </li>
           <li>
+            <strong>When you arrive or leave:</strong> when you get to or leave
+            a place that one of your circles hears about, Waybi saves which
+            place, the time, and which circles could hear. Only you and
+            Waybi&apos;s server can read it, and it holds no spot on the map.
+            Nothing is saved when none of your circles can hear, like when
+            you&apos;re hidden or on a break.
+          </li>
+          <li>
             <strong>Your circles:</strong> who is in them, each circle&apos;s
             picture (a ready-made one, or a small copy of a photo the person
             who made it picks), what each circle can see, any break you
@@ -210,21 +218,22 @@ export default function WaybiPrivacy() {
           the picture, when you leave, or when the circle is gone. When you leave a circle, you pick whether the places you
           added stay there or go with you. Places that stay show as added by
           someone who left, without your name. Each spot on your path is removed
-          about 30 days after your phone sent it. A picture in a report is
-          deleted after 30 days and the rest of the report after a year. All of
-          it goes sooner if you delete your account, and a report about someone
-          also goes when they delete theirs. The copy in Google Drive goes the
-          same day, or as soon as Waybi can reach it. The words of an answer to
-          you, and the date and reason of a report without any name, can stay in
-          the history of a private list. Everything else is kept while your
-          account is open. When you delete your account in the app, your circles
-          stop seeing you right away, and within 14 days your Waybi data and
-          phone number are removed for good. Your places go too, unless you
-          chose to keep them in your circles. If someone blocked you, that block
-          goes too, unless your sign-in stays for other Moondreams Dev apps:
-          then it stays, without your name. Until then you can cancel. Daily
-          backups of some account details are kept for 14 days, so those copies
-          go within 14 days after that. See{' '}
+          about 30 days after your phone sent it, and each time you arrived or
+          left a place is removed about 30 days after Waybi saved it. A picture
+          in a report is deleted after 30 days and the rest of the report after
+          a year. All of it goes sooner if you delete your account, and a report
+          about someone also goes when they delete theirs. The copy in Google
+          Drive goes the same day, or as soon as Waybi can reach it. The words
+          of an answer to you, and the date and reason of a report without any
+          name, can stay in the history of a private list. Everything else is
+          kept while your account is open. When you delete your account in the
+          app, your circles stop seeing you right away, and within 14 days your
+          Waybi data and phone number are removed for good. Your places go too,
+          unless you chose to keep them in your circles. If someone blocked you,
+          that block goes too, unless your sign-in stays for other Moondreams
+          Dev apps: then it stays, without your name. Until then you can cancel.
+          Daily backups of some account details are kept for 14 days, so those
+          copies go within 14 days after that. See{' '}
           <Link to={WAYBI_PATHS.deleteAccount}>Delete your account</Link>.
         </p>
       </DocSection>

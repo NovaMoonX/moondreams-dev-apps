@@ -1,0 +1,97 @@
+# Leaving a circle with the map open (CI lane, Dec 28: a false "Couldn't load this circle's places" banner in the last
+# core picture of #1946's run, in 0.1.4 to 0.1.6). The database refuses a circle's places a moment before the person's
+# list of circles drops it, and the map read them directly. 01: Kai is taken out of Family while the test person's map
+# is open, no banner. 02: the test person is taken out of Family, no banner, and the map moves on to Friends. 03: they
+# open Waybi again, no banner. 04: back in Family, their place there goes while Family stays in their list, a real
+# failure: a "Couldn't load" banner still shows, after the map's waits. Every read of Family is refused at once then
+# (its name, its people, its places) and Waybi keeps the newest 3 messages, so which one is on screen varies (#1950's
+# run, Dec 28: none of the three phones showed the places one within 40 seconds). That the places read itself still
+# reports a lasting refusal is checked on a fake clock (npm run map-reads:check). The banner shows for 8 seconds, so
+# each "no banner" step gives it time to show first.
+appId: dev.moondreams.waybi
+---
+- runFlow: lib/start.yaml
+- tapOn:
+    id: tab-map
+- extendedWaitUntil:
+    visible:
+      id: map-screen
+    timeout: 30000
+- extendedWaitUntil:
+    visible: Family
+    timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 8000
+
+- runScript:
+    file: lib/leave-circle.js
+    env:
+      STEP: kai-leaves
+- extendedWaitUntil:
+    visible: Couldn.t load this circle.s places.*
+    timeout: 6000
+    optional: true
+- assertNotVisible: Couldn.t load this circle.s places.*
+- takeScreenshot: 01-kai-left
+
+- runScript:
+    file: lib/leave-circle.js
+    env:
+      STEP: me-leaves
+- extendedWaitUntil:
+    visible: Couldn.t load this circle.s places.*
+    timeout: 6000
+    optional: true
+- assertNotVisible: Couldn.t load this circle.s places.*
+- extendedWaitUntil:
+    visible: Friends
+    timeout: 20000
+- takeScreenshot: 02-you-left
+
+- stopApp
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: tab-map
+    timeout: 30000
+- tapOn:
+    id: tab-map
+- extendedWaitUntil:
+    visible:
+      id: map-screen
+    timeout: 30000
+- extendedWaitUntil:
+    visible: Couldn.t load this circle.s places.*
+    timeout: 6000
+    optional: true
+- assertNotVisible: Couldn.t load this circle.s places.*
+- takeScreenshot: 03-map-again
+
+- runScript:
+    file: lib/leave-circle.js
+    env:
+      STEP: rejoin
+# The map stays on Friends, the circle it moved to, so switch back to Family.
+- tapOn:
+    id: circle-switcher
+- extendedWaitUntil:
+    visible:
+      id: circle-row-seed-circle-family
+    timeout: 20000
+- tapOn:
+    id: circle-row-seed-circle-family
+- extendedWaitUntil:
+    visible:
+      id: circle-switcher
+      text: Family\..*
+    timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 8000
+- runScript:
+    file: lib/leave-circle.js
+    env:
+      STEP: refuse
+- extendedWaitUntil:
+    visible: Couldn.t load .*
+    timeout: 40000
+- takeScreenshot: 04-real-failure-shows

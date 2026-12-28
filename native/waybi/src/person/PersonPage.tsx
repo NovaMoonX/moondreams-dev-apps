@@ -1,5 +1,6 @@
 import { Button } from '@moondreams/native-ui';
-import { CarFront, InfoIcon, Shield } from 'lucide-react-native';
+import { router } from 'expo-router';
+import { Bell, CarFront, InfoIcon, Shield } from 'lucide-react-native';
 import { useEffect } from 'react';
 import { AccessibilityInfo, Linking, Platform, Pressable, Text, View } from 'react-native';
 import { useCSSVariable } from 'uniwind';
@@ -70,6 +71,7 @@ export function PersonPage({
   const shownName = name ?? UNNAMED;
   const muted = String(useCSSVariable('--color-muted-foreground') ?? '');
   const onPrimary = String(useCSSVariable('--color-primary-foreground') ?? '');
+  const ink = String(useCSSVariable('--color-foreground') ?? '');
   const line = personLine(status, nowMs);
   const age = spotMs === null ? '' : formatAge(spotMs, nowMs);
   const updated = spotMs === null ? null : updatedFact(freshness, age);
@@ -142,6 +144,12 @@ export function PersonPage({
               {whereLine}
             </Text>
           ) : null}
+          {/* How exact the spot is, small, under where they are (Nova, Dec 28: helpful, but quieter). */}
+          {exact ? (
+            <Text testID='person-page-exact' className='font-sans text-muted-foreground text-[13px]'>
+              {exact}
+            </Text>
+          ) : null}
         </View>
         {onExplainLive ? (
           <Pressable
@@ -170,23 +178,34 @@ export function PersonPage({
         </Text>
       ) : null}
 
-      {directions ? (
-        <View className='gap-2'>
+      {/* Directions, then Alerts under it, full width and without the name: the page is already theirs (Nova, Dec 28,
+          who expects more buttons under Directions later). Screen readers keep the name. */}
+      <View className='gap-2.5'>
+        {directions ? (
           <Button
             testID='person-directions'
             size='full'
+            accessibilityLabel={directionsButton(name)}
             icon={<CarFront size={20} color={onPrimary} strokeWidth={2.2} />}
             onPress={openDirections}
           >
-            {directionsButton(name)}
+            Directions
           </Button>
-          <Text className='font-sans text-muted-foreground text-center text-sm'>{directions.subtitle}</Text>
-          {/* Under the button, so the button is in view at large text on a short sheet (OnePlus 12 at 1.3, Dec 25). */}
-          {exact ? <Text className='font-sans text-muted-foreground text-center text-sm'>{exact}</Text> : null}
-        </View>
-      ) : null}
+        ) : null}
+        {/* Their arrive and leave alerts (src/app/alerts/[uid].tsx), on their page so they're found where people look (#1722). */}
+        <Button
+          testID='person-alerts'
+          variant='outline'
+          size='full'
+          accessibilityLabel={`Alerts about ${shownName}`}
+          icon={<Bell size={20} color={ink} strokeWidth={2.2} />}
+          onPress={() => router.push({ pathname: '/alerts/[uid]', params: { uid } })}
+        >
+          Alerts
+        </Button>
+      </View>
 
-      {/* "{name}'s day" (day history, #1607) goes here, under Directions, once others can see it. */}
+      {/* "{name}'s day" (day history, #1607) goes here, under Alerts, once others can see it. */}
 
       <Pressable
         testID='person-block'
