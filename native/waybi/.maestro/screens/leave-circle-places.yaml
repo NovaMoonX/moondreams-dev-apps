@@ -1,14 +1,14 @@
 # Leaving a circle with the map open (CI lane, Dec 28: a false "Couldn't load this circle's places" banner in the last
 # core picture of #1946's run, in 0.1.4 to 0.1.6). The database refuses a circle's places a moment before the person's
 # list of circles drops it, and the map read them directly. 01: Kai is taken out of Family while the test person's map
-# is open, no banner. 02: the test person is taken out of Family, no banner, and the map moves on to Friends. 03: they
-# open Waybi again, no banner. 04: back in Family, someone else takes them out (only Family's member record goes; the
-# server then drops Family from their list, syncSharing.ts): no banner, and the map moves on to Friends. Someone who is
-# no longer a member is moved on quietly. A member whose places can't load still sees the banner; the database lets
-# every member read their circle's places, so that case can't be made here, and it is checked on a fake clock instead
-# (npm run map-reads:check: a lasting refusal is still reported after the waits). The banner shows for 8 seconds, so
-# each "no banner" step gives it time to show first. (Step 4 used to wait for a banner while Family stayed in the
-# list, which the server never allows: #2015's screens-2 run, Dec 28.)
+# is open, no banner. 02: the test person is taken out of Family, no banner, the sheet says so once, and the map moves
+# on to Friends. 03: they open Waybi again, no banner and no sheet. 04: back in Family, someone else takes them out (only
+# Family's member record goes; the server then drops Family from their list, syncSharing.ts): no banner, the sheet, and
+# the map moves on to Friends. Someone who is no longer a member hears it from the sheet alone. A member whose places
+# can't load still sees the banner; the database lets every member read their circle's places, so that case can't be
+# made here, and it is checked on a fake clock instead (npm run map-reads:check: a lasting refusal is still reported
+# after the waits). The banner shows for 8 seconds, so each "no banner" step gives it time to show first. (Step 4 used to
+# wait for a banner while Family stayed in the list, which the server never allows: #2015's screens-2 run, Dec 28.)
 appId: dev.moondreams.waybi
 ---
 - runFlow: lib/start.yaml
@@ -44,6 +44,15 @@ appId: dev.moondreams.waybi
     timeout: 6000
     optional: true
 - assertNotVisible: Couldn.t load this circle.s places.*
+# Someone else took them out, so Waybi tells them, over the map, until they close it (remove-from-circle.yaml).
+- extendedWaitUntil:
+    visible: You're no longer in Family
+    timeout: 10000
+- tapOn:
+    id: removed-ok
+- extendedWaitUntil:
+    notVisible: You're no longer in Family
+    timeout: 5000
 - extendedWaitUntil:
     visible: Friends
     timeout: 20000
@@ -66,6 +75,7 @@ appId: dev.moondreams.waybi
     timeout: 6000
     optional: true
 - assertNotVisible: Couldn.t load this circle.s places.*
+- assertNotVisible: You're no longer in Family
 - takeScreenshot: 03-map-again
 
 - runScript:
@@ -99,6 +109,15 @@ appId: dev.moondreams.waybi
     timeout: 30000
     optional: true
 - assertNotVisible: Couldn.t load .*
+# Someone else took them out, so Waybi tells them, over the map, until they close it (remove-from-circle.yaml).
+- extendedWaitUntil:
+    visible: You're no longer in Family
+    timeout: 10000
+- tapOn:
+    id: removed-ok
+- extendedWaitUntil:
+    notVisible: You're no longer in Family
+    timeout: 5000
 - extendedWaitUntil:
     visible:
       id: circle-switcher
