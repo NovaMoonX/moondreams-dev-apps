@@ -68,9 +68,20 @@ appId: dev.moondreams.waybi
     file: lib/leave-circle.js
     env:
       STEP: rejoin
+# The map stays on Friends, the circle it moved to, so switch back to Family.
+- tapOn:
+    id: circle-switcher
 - extendedWaitUntil:
-    visible: Family
+    visible:
+      id: circle-row-seed-circle-family
     timeout: 20000
+- tapOn:
+    id: circle-row-seed-circle-family
+- extendedWaitUntil:
+    visible:
+      id: circle-switcher
+      text: Family\..*
+    timeout: 15000
 - waitForAnimationToEnd:
     timeout: 8000
 - runScript:
