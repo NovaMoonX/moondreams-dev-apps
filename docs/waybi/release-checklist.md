@@ -83,7 +83,7 @@ Each line names what to do and what should happen. A line that the Maestro flows
 - [ ] **Required: opening Waybi after a gap gets a fresh spot within a minute** (owner, Dec 24, 4:17 PM ET). Leave the phone with Waybi closed long enough that the spot goes stale, then open Waybi: within a minute the person watching sees a new spot and a new time.
 - [ ] **Required: viewers see "Last seen …" on an old spot** (owner, Dec 24, 4:17 PM ET). A spot that's hours old never reads as where someone is now, on the map's list, the pin and the person's page. The owner sees the wording and pictures before it merges.
 - [ ] **Moved to 0.1.5** (its silent push check failed on the 0.1.4 run, Dec 25; owner: anything not ready moves to the next update): **the sharer is notified when Waybi stops updating, with one tap to fix it** (owner, Dec 24, 4:17 PM ET). For example after Battery Saver, or a permission taken away. The owner sees the wording and pictures before it merges.
-- [ ] **What's new names only what's in:** `src/constants/whatsNew.ts` covers what's merged, and a piece left out takes its line with it.
+- [ ] **What's new names only what's in:** `src/constants/whatsNew.ts` covers what's merged, and a piece left out takes its line with it. The first entry is the one the map's card names, and `whoSeesYou` is true of everything merged.
 - [ ] **Target: the missing-permission banner, Physical activity included** ([#1759](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1759)). Deny location, then Physical activity: the map and **Sharing** each say what's missing and how to turn it on. If it isn't ready, the owner decides whether 0.1.4 waits for it.
 
 ## Added in 0.1.4
@@ -94,6 +94,11 @@ Each line names what to do and what should happen. A line that the Maestro flows
 - [ ] **Delete account on a test account:** **Your account**, **Delete account**, **Delete my account** shows the day it runs and **Cancel deletion**; cancelling brings everything back; on the day, the phone signs out with "Your Waybi account was deleted." (#1660; CI runs the closed-app case on every Waybi PR).
 - [ ] **Delete account with a place in a circle:** **Your places in your circles** asks, and **Delete my account** stays off until you pick; with **Keep them**, the circle still shows the place as added by someone who left once the account is gone.
 - [ ] **Fresh install:** the welcome and the four intro pages draw from the shared pictures, nothing overlapping or cut off (#1663).
+
+## Added in 0.1.7
+
+- [ ] **A circle's picture with no signal** ([#1914](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1914)). In a circle you made, tap **Change picture** and pick one, turn on airplane mode, wait a few seconds and tap **Save**: it says it couldn't reach Waybi and your pick stays. Turn the signal back on, tap **Save** again, and the circle shows it. CI's phone can't lose its signal for this one.
+- [ ] **A circle's picture from your own photos** ([#1914](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1914)). In a circle you made, tap **Change picture**, then **Choose your own photo**, pick one and tap **Save**: it shows on the circle's page and on the map's circle button. CI's phone can't open the photo picker.
 
 ## After it's out
 

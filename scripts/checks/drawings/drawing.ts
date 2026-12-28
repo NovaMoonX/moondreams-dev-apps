@@ -114,11 +114,20 @@ export function sharedDrawing(name: string, art: Art, palettes: Palettes = ART_P
       opacity: undefined,
     };
   };
+  // A circle's picture fills its own box, so the page never shows behind it.
+  const [first] = art.nodes;
+  const isFilled =
+    first?.kind === 'rect' &&
+    first.x === 0 &&
+    first.y === 0 &&
+    first.width === art.width &&
+    first.height === art.height &&
+    (first.opacity ?? 1) === 1;
   return {
     name,
     svg: artToSvg(
       { ...art, nodes: art.nodes.map((node) => labelled(node)) },
-      { size: art.width, background: label(toPaint(ground)) },
+      { size: art.width, background: isFilled ? undefined : label(toPaint(ground)) },
     ),
     width: art.width,
     labels,

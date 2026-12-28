@@ -1,0 +1,10 @@
+# No signal, as for a person in a tunnel: airplane mode, and the phone cut off from the test servers at the network,
+# so an open database connection and the tracking service's own sending are cut too (scripts/ciNetCut.sh, #1979).
+# Pair with restore.yaml, and put restore.yaml in the flow's onFlowComplete so a failure never leaves it cut.
+appId: dev.moondreams.waybi
+---
+- runScript:
+    file: net.js
+    env:
+      ACTION: cut
+- setAirplaneMode: enabled

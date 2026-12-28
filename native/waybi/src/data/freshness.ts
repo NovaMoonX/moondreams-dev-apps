@@ -75,7 +75,7 @@ export const GETTING_OLD_MS = 3 * 60 * 60 * 1000;
 /**
  * - `live`: someone on the Live level, with a spot from the last two minutes.
  * - `recent`: older, still where they most likely are.
- * - `gettingOld`: their phone has been quiet longer than its pace allows (`RECENT_MS`): **Last seen**, with a dashed amber ring.
+ * - `gettingOld`: their phone has been quiet longer than its pace allows (`RECENT_MS`): **Last seen**, with a faded pin.
  * - `lastKnown`: only where they were last seen, hours or days ago.
  * - `break`: taking a break from this circle; nothing about where they are.
  * - `none`: no spot to show (not shared with this circle, or none sent yet).

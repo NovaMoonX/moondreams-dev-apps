@@ -1,12 +1,13 @@
 import { Bug } from 'lucide-react-native';
 import { Button, Disclosure, Form, FormFactories, Input, Label, Screen, Textarea, useActionModal, useToast } from '@moondreams/native-ui';
-import { Redirect } from 'expo-router';
+import { Redirect, router } from 'expo-router';
 import { useState } from 'react';
 import { Text, View } from 'react-native';
 import { DebugIcon } from '@/debug/DebugIcon';
 
 import { PersonAvatar, PersonRow } from '@/components/PersonRow';
 import { type MapsPerson, OpenInMapsSheet } from '@/map/OpenInMapsSheet';
+import { news } from '@/news/news';
 
 // A development screen (waybi://dev/components) showing every shared piece in Waybi's look, for the PR's light and
 // dark screenshots and for trying them with a screen reader. Release builds send it home.
@@ -33,6 +34,7 @@ function PeopleSample() {
           key={person.uid}
           uid={person.uid}
           name={person.name}
+          photo={null}
           level='live'
           freshness={person.freshness}
           spotMs={person.spotMs}
@@ -107,6 +109,17 @@ export default function Components() {
             {lastAnswer}
           </Text>
         ) : null}
+        <Button
+          size='full'
+          variant='outline'
+          onPress={() => {
+            // As on a phone that just updated: the What's new card is back on the map.
+            news.replay();
+            router.back();
+          }}
+        >
+          Bring back the news card
+        </Button>
         <Button size='full' loading>
           Saving
         </Button>
@@ -125,9 +138,9 @@ export default function Components() {
           Pins
         </Label>
         <View testID='pin-samples' className='flex-row items-center gap-6 py-2'>
-          <PersonAvatar uid='sample-kai' name='Kai' freshness='recent' onMap />
-          <PersonAvatar uid='sample-sam' name='Sam' freshness='gettingOld' onMap />
-          <PersonAvatar uid='sample-robin' name='Robin' freshness='lastKnown' onMap />
+          <PersonAvatar uid='sample-kai' name='Kai' freshness='recent' photo={null} onMap />
+          <PersonAvatar uid='sample-sam' name='Sam' freshness='gettingOld' photo={null} onMap />
+          <PersonAvatar uid='sample-robin' name='Robin' freshness='lastKnown' photo={null} onMap />
         </View>
       </View>
 

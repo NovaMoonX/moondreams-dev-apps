@@ -1,0 +1,49 @@
+name: Waybi report status
+
+# Moves Waybi problem reports to a new state by number. The repo is public, so its runs, inputs and logs are too: only
+# numbers, a state and a version go in, never anything a person wrote (docs/decisions/2026-12-27-waybi-problem-reports.md).
+# "fixed" notifies the people who reported them, so run it once everyone can install that version.
+on:
+  workflow_dispatch:
+    inputs:
+      reports:
+        description: 'Report numbers, such as WB-12 WB-15'
+        type: string
+        required: true
+      status:
+        description: 'What they become'
+        type: choice
+        options: [fixing, fixed, new]
+        required: true
+      version:
+        description: 'For fixed: the version people can install now, such as 0.1.8'
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  status:
+    # The service account can change live data, so only what is on main ever runs with it.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Write the Firebase service account
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_MOONDREAMS_DEV_APPS }}
+        run: |
+          echo "$FIREBASE_SERVICE_ACCOUNT" > "$RUNNER_TEMP/gcp-sa.json"
+          echo "GOOGLE_APPLICATION_CREDENTIALS=$RUNNER_TEMP/gcp-sa.json" >> "$GITHUB_ENV"
+      - run: npm run waybi:report-status
+        env:
+          REPORTS: ${{ inputs.reports }}
+          STATUS: ${{ inputs.status }}
+          VERSION: ${{ inputs.version }}
