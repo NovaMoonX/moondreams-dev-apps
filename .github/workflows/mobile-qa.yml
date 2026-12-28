@@ -201,6 +201,10 @@ jobs:
       - name: Check the time budget fails a run that skipped screens
         if: env.RUN == 'true'
         run: bash scripts/ciTimeBudgetTest.sh
+      # A failed flow keeps the phone's log and names it when Waybi itself closed; the saved log holds no key or token.
+      - name: Check the phone log on a failed flow
+        if: env.RUN == 'true'
+        run: bash scripts/ciPhoneLogTest.sh
       - uses: actions/setup-node@v4
         if: env.RUN == 'true'
         with:
