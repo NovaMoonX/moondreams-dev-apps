@@ -30,5 +30,10 @@ for bad in AIzaSy eyJhbGci ya29.a0 abcdefgh12345678; do
 done
 grep -qF "Map ready for Test Person" <<< "$clean" || { echo "FAIL: the app's own line was dropped"; fails=$((fails+1)); }
 [ -z "$(printf 'I chatty  : uid=1000 system_server expire 3 lines\n' | phone_log_keep)" ] || { echo "FAIL: an unrelated line was kept"; fails=$((fails+1)); }
+# phone_clock through an adb that does what the real one does: joins its words and hands them to a shell.
+adb() { [ "$1" = shell ] && shift && sh -c "$*"; }
+clock="$(phone_clock)"
+[[ "$clock" =~ ^[0-9]{2}-[0-9]{2}\ [0-9]{2}:[0-9]{2}:[0-9]{2}\.000$ ]] || { echo "FAIL: phone_clock gave \"$clock\", so a failed flow would save the whole phone log"; fails=$((fails+1)); }
+unset -f adb
 [ "$fails" -eq 0 ] || { echo "$fails case(s) failed"; exit 1; }
-echo "ok: how Waybi ended, 10 cases; no key or token in a saved log"
+echo "ok: how Waybi ended, 10 cases; no key or token in a saved log; the phone clock reads"
