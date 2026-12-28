@@ -8,8 +8,8 @@ member the owner shares On the map or Live with and isn't on a break from), `way
 the same, but only through a circle the owner keeps on Live), `waybi/points/$uid` (the owner only), circles and their
 members, each person's circle list, direct shares, and the function-written `waybi/access` and `waybi/directTo`
 (`waybi/circleTombstones` has no client read or write: it retires a removed circle's id; nor have `waybi/invites`,
-`waybi/circleInvites` and `waybi/inviteMisses`, which only the invite callables use, nor `waybi/problemReports` and
-`waybi/reportSends`, which only the report functions use), `waybi/myReports/$uid` (a person's own reports, read by them), `waybi/deletions/$uid`
+`waybi/circleInvites` and `waybi/inviteMisses`, which only the invite callables use, nor `waybi/problemReports`,
+`waybi/personReports` and `waybi/reportSends`, which only the report functions use), `waybi/myReports/$uid` (a person's own reports, read by them), `waybi/deletions/$uid`
 (a pending account deletion: its owner reads it, only the deletion callables write it, and while it stands nobody
 else reads the person's spot and their phone adds no spot or day history), and places: each
 person's own (`waybi/userPlaces/$uid`), a circle's (`waybi/circlePlaces/$cid`, its members; changed by its maker, or by
@@ -110,6 +110,7 @@ def seed_sharing(me, live, point, stream):
     call('PUT', f'waybi/direct/{s["blockedDirect"]}/{me}', {'until': NOW + hour, 'createdAt': NOW}, 'owner')
     for k in ('blockedMe', 'blockedDirect'):
         call('PUT', f'waybi/blocks/{s[k]}/{me}', {'at': NOW, 'name': 'Me'}, 'owner')
+    call('PUT', 'waybi/personReports/WP-1', {'uid': me, 'about': {'uid': s['live'], 'reason': 'other'}, 'words': 'hi'}, 'owner')
     # Only the deletion callable writes this; the rules hide the person while it stands.
     call('PUT', f'waybi/deletions/{s["pending"]}', {'requestedAt': NOW, 'deleteAt': NOW + 14 * 86400000}, 'owner')
     # A circle the sharing trigger removed once nobody was left in it: only its tombstone remains.
@@ -289,6 +290,12 @@ def sharing_cases(me, me_tok, sharing):
         ('reports: the person who made a report reads what the server keeps', 'GET', 'waybi/problemReports/WB-1', None, me_tok, 'deny'),
         ('reports: someone lists every report', 'GET', 'waybi/problemReports', None, me_tok, 'deny'),
         ('reports: someone writes a report themselves', 'PUT', 'waybi/problemReports/WB-9', {'uid': me, 'words': 'hi'}, me_tok, 'deny'),
+        ('reports: the person who reported someone reads what the server keeps', 'GET', 'waybi/personReports/WP-1', None, me_tok, 'deny'),
+        ('reports: the person a report is about reads it', 'GET', 'waybi/personReports/WP-1', None, tok['live'], 'deny'),
+        ('reports: someone lists every report about a person', 'GET', 'waybi/personReports', None, me_tok, 'deny'),
+        ('reports: someone looks for reports about themselves', 'GET', 'waybi/personReports/WP-1/about/uid', None, tok['live'], 'deny'),
+        ('reports: someone writes a report about a person themselves', 'PUT', 'waybi/personReports/WP-9', {'uid': me, 'about': {'uid': s['live'], 'reason': 'other'}, 'words': 'hi'}, me_tok, 'deny'),
+        ('reports: someone deletes a report about themselves', 'DELETE', 'waybi/personReports/WP-1', None, tok['live'], 'deny'),
         ('reports: someone clears how many they sent today', 'DELETE', f'waybi/reportSends/{me}', None, me_tok, 'deny'),
         ('circles: someone makes a circle with only themselves in it, named', 'PATCH', 'waybi',
          {f'circles/{new_cid}n/meta': meta, f'circles/{new_cid}n/members/{me}': {**mine, 'name': 'Nova'}, f'userCircles/{me}/{new_cid}n': True}, me_tok, 'allow'),

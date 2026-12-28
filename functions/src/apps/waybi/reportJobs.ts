@@ -1,5 +1,5 @@
 import { getAuth } from 'firebase-admin/auth';
-import { getDatabase } from 'firebase-admin/database';
+import { type DataSnapshot, getDatabase } from 'firebase-admin/database';
 import { logger } from 'firebase-functions';
 import { onValueWritten } from 'firebase-functions/v2/database';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
@@ -13,6 +13,7 @@ import {
   isReportNumber,
   readReport,
 } from './problemReports.js';
+import { readReportDrive } from './reportDrive.js';
 import { reportStore } from './reportStore.js';
 import { pushToWaybi } from './waybiDevices.js';
 
@@ -22,9 +23,12 @@ const NEWS_TTL_SECONDS = 24 * 60 * 60;
 /** Tells the owner that a report about a person came in, so it is read within a day. Says nothing of who or what. */
 async function tellOwner(number: string) {
   const { uid } = await getAuth().getUserByEmail(ADMIN_EMAIL);
+  const isConnected = (await readReportDrive()) !== null;
   const result = await pushToWaybi(getDatabase().ref(), [uid], {
     title: 'A report about a person',
-    body: 'Read it today, in the People tab of your Waybi reports sheet.',
+    body: isConnected
+      ? 'Read it today. It’s in your Drive, in Waybi reports about people.'
+      : 'Connect Google Drive on the admin page to read it today.',
     collapseKey: `person.${number}`,
     ttlSeconds: NEWS_TTL_SECONDS,
   });
@@ -37,41 +41,54 @@ async function tellOwner(number: string) {
  * Whenever a report changes: the person's copy follows it, and they are notified once when it asks them something, is
  * fixed or stays the same. Reads the report again rather than the event, so late or repeated events end the same way.
  */
+async function followReport({
+  params: { number },
+  data: { before, after },
+}: {
+  params: { number: string };
+  data: { before: DataSnapshot; after: DataSnapshot };
+}) {
+  if (!isReportNumber(number)) return;
+  const owner = readReport(after.val()) ?? readReport(before.val());
+  if (owner === null) return;
+  const store = reportStore();
+  await copyToPerson(store, number, owner.uid);
+  // Never in the way of the person's own news; one that didn't go is in the log, and the report is in the sheet.
+  if (await claimOwnerNews(store, number))
+    await tellOwner(number).catch((error: unknown) =>
+      logger.error('waybi.reports.ownerNotTold', {
+        number,
+        name: error instanceof Error ? error.name : 'unknown',
+      }),
+    );
+  const news = await claimNews(store, number);
+  if (news === null) return;
+  const { uid, ...push } = news;
+  const result = await pushToWaybi(getDatabase().ref(), [uid], {
+    ...push,
+    ttlSeconds: NEWS_TTL_SECONDS,
+  });
+  // Not tried again: writing that down would run this once more, and the person still sees it in Your reports.
+  if (result.sent === 0)
+    logger.warn('waybi.reports.notNotified', { number, ...result });
+  else logger.info('waybi.reports.notified', { number, ...result });
+}
+
+const FOLLOWS = {
+  region: 'us-central1',
+  maxInstances: 5,
+  timeoutSeconds: 60,
+} as const;
+
 export const syncWaybiReport = onValueWritten(
-  {
-    region: 'us-central1',
-    maxInstances: 5,
-    timeoutSeconds: 60,
-    ref: '/waybi/problemReports/{number}',
-  },
-  async (event) => {
-    const { number } = event.params;
-    if (!isReportNumber(number)) return;
-    const owner =
-      readReport(event.data.after.val()) ?? readReport(event.data.before.val());
-    if (owner === null) return;
-    const store = reportStore();
-    await copyToPerson(store, number, owner.uid);
-    // Never in the way of the person's own news; one that didn't go is in the log, and the report is in the sheet.
-    if (await claimOwnerNews(store, number))
-      await tellOwner(number).catch((error: unknown) =>
-        logger.error('waybi.reports.ownerNotTold', {
-          number,
-          name: error instanceof Error ? error.name : 'unknown',
-        }),
-      );
-    const news = await claimNews(store, number);
-    if (news === null) return;
-    const { uid, ...push } = news;
-    const result = await pushToWaybi(getDatabase().ref(), [uid], {
-      ...push,
-      ttlSeconds: NEWS_TTL_SECONDS,
-    });
-    // Not tried again: writing that down would run this once more, and the person still sees it in Your reports.
-    if (result.sent === 0)
-      logger.warn('waybi.reports.notNotified', { number, ...result });
-    else logger.info('waybi.reports.notified', { number, ...result });
-  },
+  { ...FOLLOWS, ref: '/waybi/problemReports/{number}' },
+  followReport,
+);
+
+/** The same for a report about a person, which is kept apart. */
+export const syncWaybiPersonReport = onValueWritten(
+  { ...FOLLOWS, ref: '/waybi/personReports/{number}' },
+  followReport,
 );
 
 /** Once a day: removes pictures 30 days old and reports a year old. */

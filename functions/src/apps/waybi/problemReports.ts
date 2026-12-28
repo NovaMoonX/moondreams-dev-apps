@@ -10,10 +10,10 @@ import {
   seenBy,
 } from './personReports.js';
 
-// A problem someone reports from Waybi: kept by the server at `waybi/problemReports/{number}`, which no phone can read,
+// A problem someone reports from Waybi: kept by the server at `waybi/problemReports/WB-12`, which no phone can read,
 // with its picture in Storage where no rule opens it. The person's own list, `waybi/myReports/{uid}/{number}`, is a
-// smaller copy made from it. A report about a person (personReports.ts) is kept the same way, with who it is about and
-// what is wrong in place of the phone's details. Pure, with a store, so scripts/checks/waybiReports.ts runs it without Firebase.
+// smaller copy made from it. A report about a person (personReports.ts) is kept the same way and apart from these, at
+// `waybi/personReports/WP-3`, with who it is about and what is wrong in place of the phone's details. Pure, with a store, so scripts/checks/waybiReports.ts runs it without Firebase.
 
 export const PICTURE_KEPT_MS = 30 * 24 * 60 * 60 * 1000;
 export const WORDS_KEPT_MS = 365 * 24 * 60 * 60 * 1000;
@@ -119,15 +119,28 @@ export class ReportRefusal extends Error {
   }
 }
 
-const NUMBER = /^WB-[1-9][0-9]{0,8}$/;
+const PROBLEM_NUMBER = /^WB-[1-9][0-9]{0,8}$/;
+/** Its own letters, so a report about a person is never taken for a problem with Waybi. */
+const PERSON_NUMBER = /^WP-[1-9][0-9]{0,8}$/;
 const KEY = /^[A-Za-z0-9_-]{8,64}$/;
 
+export const isProblemNumber = (value: unknown): value is string =>
+  typeof value === 'string' && PROBLEM_NUMBER.test(value);
+export const isPersonNumber = (value: unknown): value is string =>
+  typeof value === 'string' && PERSON_NUMBER.test(value);
+/** Either kind. */
 export const isReportNumber = (value: unknown): value is string =>
-  typeof value === 'string' && NUMBER.test(value);
+  isProblemNumber(value) || isPersonNumber(value);
+
+/** The two kinds are kept apart, so whatever reads the problems never meets a report about a person. */
+export const REPORT_NODES = ['problemReports', 'personReports'] as const;
+const nodeOf = (number: string): (typeof REPORT_NODES)[number] =>
+  isPersonNumber(number) ? 'personReports' : 'problemReports';
 
 export const picturePath = (number: string) =>
-  `apps/waybi/problemReports/${number}.jpg`;
-export const reportPath = (number: string) => `waybi/problemReports/${number}`;
+  `apps/waybi/${nodeOf(number)}/${number}.jpg`;
+export const reportPath = (number: string) =>
+  `waybi/${nodeOf(number)}/${number}`;
 const minePath = (uid: string, number: string) =>
   `waybi/myReports/${uid}/${number}`;
 const sendsPath = (uid: string) => `waybi/reportSends/${uid}`;
@@ -332,14 +345,18 @@ async function claimSend(
   return decisions[decisions.length - 1];
 }
 
-async function nextNumber(store: ReportStore): Promise<string> {
+async function nextNumber(
+  store: ReportStore,
+  isAboutPerson: boolean,
+): Promise<string> {
   const counts: number[] = [];
-  await store.transaction('waybi/meta/problemReportCount', (current) => {
+  const count = isAboutPerson ? 'personReportCount' : 'problemReportCount';
+  await store.transaction(`waybi/meta/${count}`, (current) => {
     const next = numberOr(current, 0) + 1;
     counts.push(next);
     return next;
   });
-  return `WB-${counts[counts.length - 1]}`;
+  return `${isAboutPerson ? 'WP' : 'WB'}-${counts[counts.length - 1]}`;
 }
 
 const isBeingDeleted = async (store: ReportStore, uid: string) =>
@@ -375,10 +392,16 @@ export async function sendReport(
   if (claim.kind === 'full')
     throw new ReportRefusal('too-many', 'resource-exhausted');
 
+  // The same key again is the same report: one that changed kind would be kept in the wrong place.
+  if (
+    claim.number !== null &&
+    isPersonNumber(claim.number) !== (asked !== null)
+  )
+    throw new ReportRefusal('bad-report', 'invalid-argument');
   const seen = asked === null ? null : await seenBy(store, uid, asked);
   const about = asked && seen ? { ...asked, name: seen.name } : null;
   const picture = seen === null ? sentPicture : usable(seen.picture);
-  const number = claim.number ?? (await nextNumber(store));
+  const number = claim.number ?? (await nextNumber(store, about !== null));
   const dates = {
     pictureDueAt: picture === null ? null : now + PICTURE_KEPT_MS,
     deleteAt: now + WORDS_KEPT_MS,

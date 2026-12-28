@@ -66,7 +66,7 @@ Each line names what to do and what should happen. A line that the Maestro flows
 - [ ] **Report a problem from the map, then Add the picture:** the picture shows the map, the people on it, the buttons and the list, with nothing black or missing. **Take it out** leaves it out.
 - [ ] **What's sent:** every line is true of this phone.
 - [ ] **Send with airplane mode on:** **Your reports** says it is saved on your phone. Close Waybi, turn airplane mode off and open it: the report goes out by itself, once.
-- [ ] **Report someone** (a person's page, last row, **Report**; Maestro `report-person.yaml`): **What's sent** is true, their phone shows nothing, **Your reports** says **About a person** with no name, and the owner's phone is notified that one came in.
+- [ ] **Report someone** (a person's page, last row, **Report**; Maestro `report-person.yaml`): **What's sent** is true, their phone shows nothing, **Your reports** says **About a person** with no name, and the owner's phone is notified that one came in. In the owner's Drive, **Waybi reports about people** has it (the first one makes the folder), with no name in the sheet, and **Waybi reports** doesn't.
 - [ ] **A question on a report:** the phone is notified without the report's words, a tap opens that report with Waybi closed or open, and the answer goes out.
 
 ## Location and notifications

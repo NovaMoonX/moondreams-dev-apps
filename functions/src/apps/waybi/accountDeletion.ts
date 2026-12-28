@@ -114,7 +114,8 @@ export const NODES_NOT_KEYED_BY_PERSON = [
   'circleInvites', // keyed by circle: its current code; the sweep removes a code the person made (#1655)
   'invites', // keyed by code: a code the person made goes with them, the rest stay with their circles (#1655)
   'circlePhotos', // keyed by circle: leaving a circle removes their copy there (#1765)
-  'problemReports', // keyed by number: theirs and the ones about them go by `deleteReports`, with their pictures
+  'problemReports', // keyed by number: theirs go by `deleteReports`, with their pictures
+  'personReports', // the same, theirs and the ones about them
   'meta',
 ] as const;
 

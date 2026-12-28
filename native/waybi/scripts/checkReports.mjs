@@ -362,6 +362,7 @@ check('thanks uses the first name only, and a notification opens only a report',
   assert.equal(thanksLine('Sam Rivera'), 'Thanks, Sam. We got it.');
   assert.equal(thanksLine('  '), 'Thanks. We got it.');
   assert.equal(reportPathOf('/reports/WB-12'), '/reports/WB-12');
+  assert.equal(reportPathOf('/reports/WP-3'), '/reports/WP-3');
   for (const other of ['/reports/WB-12/../../account', '/person/abc', 'https://example.com/reports/WB-1', '/reports/', null, 7])
     assert.equal(reportPathOf(other), null);
 });
@@ -383,7 +384,7 @@ check('the map’s button has its words only where they fit, and a longer circle
 });
 
 check('a report about a person is listed with no name and no words, and is answered, never fixed', () => {
-  const [about] = readMyReports({ 'WB-5': mine('same', { words: '', reason: 'scared' }) });
+  const [about] = readMyReports({ 'WP-5': mine('same', { words: '', reason: 'scared' }) });
   assert.equal(reportLine(about), 'About a person');
   assert.equal(reportLine({ words: 'They follow me', reason: 'scared' }), 'About a person');
   assert.equal(statusLook(about).label, 'Answered');
@@ -392,9 +393,9 @@ check('a report about a person is listed with no name and no words, and is answe
     'They scare me or follow me',
     'Thanks for telling us. We looked into it.',
   ]);
-  const [typed] = readMyReports({ 'WB-7': mine('new', { words: 'Every day', reason: 'other' }) });
+  const [typed] = readMyReports({ 'WP-7': mine('new', { words: 'Every day', reason: 'other' }) });
   assert.equal(conversation(typed, true)[0].text, 'Something else\n\nEvery day');
-  assert.equal(readMyReports({ 'WB-8': mine('new', { reason: 'later one' }) })[0].reason, null);
+  assert.equal(readMyReports({ 'WP-8': mine('new', { reason: 'later one' }) })[0].reason, null);
 });
 check('the app and the server offer the same reasons in the same words', () => {
   const server = readFileSync(join(ROOT, 'functions/src/apps/waybi/personReports.ts'), 'utf8');
