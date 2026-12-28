@@ -179,6 +179,8 @@ if [ "${ALL_SCREENS:-false}" = true ]; then
     [ -e "$f" ] && screens+=("$(basename "$f" .yaml)")
   done
 else
+  # Throwaway (one-off draft, never merged): only the two pin tap flows, on every size.
+  [ -f .pin-taps-only ] && SCREENS_CHANGED="native/waybi/.maestro/screens/pin-piles.yaml native/waybi/.maestro/screens/single-pin-tap.yaml"
   for f in ${SCREENS_CHANGED:-}; do
     case "$f" in
       # A change to a flow's after-theme check runs its flow.
