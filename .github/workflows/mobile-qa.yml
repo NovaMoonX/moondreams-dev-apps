@@ -47,6 +47,7 @@ jobs:
       run-screens-2: ${{ steps.parts.outputs.run-screens-2 }}
       run-screens-3: ${{ steps.parts.outputs.run-screens-3 }}
       run-screens-4: ${{ steps.parts.outputs.run-screens-4 }}
+      run-places: ${{ steps.parts.outputs.run-places }}
       spread-screens: ${{ steps.parts.outputs.spread-screens }}
       parts: ${{ steps.parts.outputs.parts }}
       run-live: ${{ steps.parts.outputs.run-live }}
@@ -162,14 +163,16 @@ jobs:
     # A part with nothing to run says so in its check's name, so a skip never reads as a pass.
     name: waybi-android-flows (${{ matrix.part }})${{ needs.changes.outputs[format('run-{0}', matrix.part)] == 'build' && ', build only, no flows' || (needs.changes.outputs[format('run-{0}', matrix.part)] != 'true' && ', skipped, not run' || '') }}
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ (startsWith(matrix.part, 'screens') && (needs.changes.outputs.all-screens == 'true' || needs.changes.outputs.screens != '') && 70) || (matrix.part == 'live' && needs.changes.outputs.tracking == 'true' && 72) || (matrix.part == 'live' && 50) || 40 }}
+    timeout-minutes: ${{ (startsWith(matrix.part, 'screens') && (needs.changes.outputs.all-screens == 'true' || needs.changes.outputs.screens != '') && 70) || (matrix.part == 'live' && needs.changes.outputs.tracking == 'true' && 72) || (matrix.part == 'live' && 50) || (matrix.part == 'places' && 55) || 40 }}
     env:
       PART: ${{ matrix.part }}
       # The limit each part stays under: 40 minutes, 70 for the screens part with all-screens or a changed screens flow (Nova, Dec 23; since #1780
       # each changed screen runs four times), 50 for
       # Live with Waybi closed, which has 13 real minutes with Waybi closed in it; 60 when tracking changes, since
-      # tracking after power saving (scripts/ciPowerSave.sh, Dec 24) runs in this part too and adds about 10 minutes.
-      LIMIT_MINUTES: ${{ (startsWith(matrix.part, 'screens') && (needs.changes.outputs.all-screens == 'true' || needs.changes.outputs.screens != '') && 70) || (matrix.part == 'live' && needs.changes.outputs.tracking == 'true' && 72) || (matrix.part == 'live' && 50) || 40 }}
+      # tracking after power saving (scripts/ciPowerSave.sh, Dec 24) runs in this part too and adds about 10 minutes;
+      # 55 for places, arriving at places (scripts/ciPlaceArrival.sh), with its own sign-in and about 10 to 20 minutes
+      # of waits, moved out of live on Dec 28 so live stays under 60.
+      LIMIT_MINUTES: ${{ (startsWith(matrix.part, 'screens') && (needs.changes.outputs.all-screens == 'true' || needs.changes.outputs.screens != '') && 70) || (matrix.part == 'live' && needs.changes.outputs.tracking == 'true' && 72) || (matrix.part == 'live' && 50) || (matrix.part == 'places' && 55) || 40 }}
       # Whether this part has anything to run: true (build and flows), build (pushes to main build the app in the core
       # part, for the Gradle cache, and run no flows) or false (.github/scripts/mobileQaParts.sh).
       RUN_PART: ${{ needs.changes.outputs[format('run-{0}', matrix.part)] }}
@@ -420,7 +423,7 @@ jobs:
             done
           fi
           echo "outcome=$o" >> "$GITHUB_OUTPUT"
-          [ "$o" = success ] || [ "$o" = skipped ] || { echo "::error::A part of the phone checks failed: see waybi-android-flows (core), (screens) and (live)."; exit 1; }
+          [ "$o" = success ] || [ "$o" = skipped ] || { echo "::error::A part of the phone checks failed: see waybi-android-flows (core), (screens), (live) and (places)."; exit 1; }
 
   # The only job that writes: it puts the screenshots on the pr-screenshots branch and keeps one comment on the PR.
   # It runs nothing from the app's dependencies.

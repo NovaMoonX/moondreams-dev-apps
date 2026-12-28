@@ -521,10 +521,12 @@ if runs live && [ "${POWER_SAVE:-false}" = true ]; then
   fi
 fi
 # Arriving at places (#1605, the switch-on PR on #1707), about 18 minutes, for PRs that change tracking or places
-# (mobile-qa.yml sets POWER_SAVE for both), in the live part: a real arrival at a watched place is saved, nothing is
-# saved while no circle hears or without location all the time (scripts/ciPlaceArrival.sh), and an arrival kept
-# offline goes once the phone is back, but never once nobody hears (.maestro/ci/visits-offline.yaml).
-if runs live && [ "${POWER_SAVE:-false}" = true ]; then
+# (mobile-qa.yml's tracking paths cover both), in its own part, places: a real arrival at a watched place is saved,
+# nothing is saved while no circle hears or without location all the time (scripts/ciPlaceArrival.sh), and an arrival
+# kept offline goes once the phone is back, but never once nobody hears (.maestro/ci/visits-offline.yaml). It runs on
+# every release and whenever tracking or places change; in live, after tracking after power saving, it took that part
+# past its limit (Dec 28).
+if runs places; then
   mkdir -p "$OUT/place-arrival"
   echo "::group::Arriving at places: signing in and starting tracking"
   (cd .maestro/ci && mtest "Arriving at places" power-save.yaml --test-output-dir "../../$OUT/place-arrival" > "../../$OUT/place-arrival/maestro.log" 2>&1)
@@ -549,6 +551,8 @@ if runs live && [ "${POWER_SAVE:-false}" = true ]; then
       echo "::endgroup::"
       crash_log "Visits sent once back online"
     fi
+    # It turns airplane mode on and off; stopped midway it leaves it on, and every later flow loses Metro.
+    adb shell cmd connectivity airplane-mode disable >/dev/null 2>&1 || true
   fi
 fi
 # Live with Waybi closed (#1805), about 20 minutes, so only for releases (a version change in app.config.js), the live-closed label

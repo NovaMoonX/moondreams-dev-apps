@@ -38,13 +38,13 @@ spread=false
 [ "$EVENT" = pull_request ] && [ "$all_screens" = true ] && [ "$changed" -ge 1 ] && spread=true
 echo "spread-screens=$spread" >> "$out"
 if [ "$spread" = true ]; then
-  echo 'parts=["core","screens","screens-2","screens-3","screens-4","live"]' >> "$out"
+  echo 'parts=["core","screens","screens-2","screens-3","screens-4","live","places"]' >> "$out"
   echo "run-screens-3=true" >> "$out"; echo "run-screens-4=true" >> "$out"
 elif [ "$all_screens" = true ]; then
-  echo 'parts=["core","screens","screens-2","screens-3","live"]' >> "$out"
+  echo 'parts=["core","screens","screens-2","screens-3","live","places"]' >> "$out"
   echo "run-screens-3=true" >> "$out"
 else
-  echo 'parts=["core","screens","screens-2","live"]' >> "$out"
+  echo 'parts=["core","screens","screens-2","live","places"]' >> "$out"
 fi
 not_run=""
 skip() { echo "run-$1=false" >> "$out"; not_run+="$1: $2"$'\n'; }
@@ -53,6 +53,7 @@ if [ "$EVENT" = push ]; then
   skip screens "pushes to main run no flows."
   skip screens-2 "pushes to main run no flows."
   skip live "pushes to main run no flows; Live with Waybi closed runs on main by hand."
+  skip places "pushes to main run no flows."
 else
   echo "run-core=true" >> "$out"
   if [ "$EVENT" = pull_request ] && { [ "$all_screens" = true ] || [ -n "${SCREENS:-}" ]; }; then
@@ -68,6 +69,15 @@ else
     echo "run-live=true" >> "$out"
   else
     skip live "this PR changes no Live or tracking code and has no live-closed label."
+  fi
+  # Arriving at places (scripts/ciPlaceArrival.sh, visits-offline.yaml) on its own runner: with tracking after power
+  # saving it would take the live part past its limit (Dec 28, about 20 to 30 minutes on top of live's 44).
+  if [ "$EVENT" = pull_request ] && { [ "$release" = true ] || [ "${TRACKING:-false}" = true ]; }; then
+    echo "run-places=true" >> "$out"
+  elif [ "$EVENT" = pull_request ]; then
+    skip places "this PR changes no tracking or places code and isn't a release."
+  else
+    skip places "a run on main checks Live, not arriving at places."
   fi
 fi
 { echo "not-run<<EOF"; printf '%s' "$not_run"; echo "EOF"; } >> "$out"
