@@ -40,8 +40,10 @@ export type QuietFacts = {
   spot: { atMs: number; stopped?: string | null } | null;
   /** They share with someone now: a circle at a level that sends spots with no break running, or a one-to-one share. */
   sharing: boolean;
-  /** The platforms of their phones that can get a push. */
+  /** The platforms of their phones that can answer the silent check: iPhones, and Android phones on 0.1.7 or newer. */
   platforms: ReadonlyArray<'android' | 'ios'>;
+  /** Every phone that can get a push, any version: enough for a phone that said tracking stopped. */
+  allPlatforms?: ReadonlyArray<'android' | 'ios'>;
   /** Their "Tell me when my location stops updating" setting (on unless they turned it off). */
   alertsOn: boolean;
   state: QuietState | null;
@@ -57,6 +59,37 @@ export type QuietPlan = {
 };
 
 const nothing = (next: QuietState | null): QuietPlan => ({ silent: false, notify: null, next });
+
+/**
+ * The first version whose phones answer the silent push (#1856's phone part). The job sends nothing until Android
+ * phones have been asked to update to it for a day: a phone on 0.1.6 or older can't answer, so someone only asleep or
+ * sitting still would be notified for nothing, and a day gives the people on it time to update.
+ */
+export const QUIET_FROM_VERSION = '0.1.7';
+export const QUIET_WAIT_AFTER_ASK_MS = 24 * HOUR;
+
+const parts = (v: string) => v.split('.').map((n) => Number.parseInt(n, 10) || 0);
+
+/** True once appConfig/waybi has asked Android phones for QUIET_FROM_VERSION or newer for at least a day. */
+/** True when a phone's saved Waybi version is `from` or newer; a phone that saved none is older than 0.1.7. */
+export function versionAtLeast(version: string | null, from = QUIET_FROM_VERSION): boolean {
+  if (version === null || !/^\d+\.\d+\.\d+$/.test(version)) return false;
+  const [a, b] = [parts(version), parts(from)];
+  for (let i = 0; i < 3; i += 1) {
+    if (a[i] !== b[i]) return a[i] > b[i];
+  }
+  return true;
+}
+
+export function quietReady(androidVersion: unknown, androidVersionAt: unknown, nowMs: number): boolean {
+  if (typeof androidVersion !== 'string' || !/^\d+\.\d+\.\d+$/.test(androidVersion)) return false;
+  if (typeof androidVersionAt !== 'number' || nowMs - androidVersionAt < QUIET_WAIT_AFTER_ASK_MS) return false;
+  const [a, b] = [parts(androidVersion), parts(QUIET_FROM_VERSION)];
+  for (let i = 0; i < 3; i += 1) {
+    if (a[i] !== b[i]) return a[i] > b[i];
+  }
+  return true;
+}
 
 export function planQuiet(f: QuietFacts): QuietPlan {
   const { spot, nowMs } = f;
@@ -78,7 +111,8 @@ export function planQuiet(f: QuietFacts): QuietPlan {
   const notified = s.notified ?? 0;
   const dueHours = NOTIFY_AFTER_HOURS[notified];
   if (dueHours === undefined || age < dueHours * HOUR) return nothing(s);
-  const reaches = stopped ? f.platforms.length > 0 : f.platforms.includes('android');
+  // A phone that said tracking stopped is proof whatever its version; a quiet one only counts from a version that answers.
+  const reaches = stopped ? (f.allPlatforms ?? f.platforms).length > 0 : f.platforms.includes('android');
   if (!f.alertsOn || !reaches) return nothing(s);
   return { silent: false, notify: stopped ? 'stopped' : 'quiet', next: { ...s, notified: notified + 1 } };
 }

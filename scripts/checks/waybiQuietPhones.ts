@@ -4,11 +4,15 @@ import {
   isSharing,
   planQuiet,
   QUIET_AFTER_MS,
+  QUIET_FROM_VERSION,
+  QUIET_WAIT_AFTER_ASK_MS,
   quietPush,
+  quietReady,
   showsSpot,
   SILENT_WAIT_MS,
   type QuietFacts,
   type QuietState,
+  versionAtLeast,
 } from '../../functions/src/apps/waybi/quietPhones.ts';
 
 // When a sharer's phone goes quiet (Dec 24): one silent push, a notification only when no spot follows, on Nova's
@@ -130,6 +134,30 @@ check('someone at Arrive & leave only hears what their circles miss, not that th
   assert.equal(quietPush('stopped', false).body, 'Your circles may not hear when you arrive or leave. Tap to turn location back on.');
   assert.equal(quietPush('quiet', false).title, "Your location isn't updating");
   assert.equal(quietPush('stopped', false).title, "Waybi can't get your location");
+});
+
+check('the job waits until Android phones have been asked for the version that answers the silent push for a day', () => {
+  assert.equal(QUIET_FROM_VERSION, '0.1.7');
+  assert.equal(QUIET_WAIT_AFTER_ASK_MS, 24 * HOUR);
+  const now = SPOT;
+  const dayAgo = now - 24 * HOUR;
+  for (const v of ['0.1.5', '0.1.6', '0.0.9', '', 'x', undefined, null, 17]) assert.equal(quietReady(v, dayAgo, now), false, String(v));
+  for (const v of ['0.1.7', '0.1.10', '0.2.0', '1.0.0']) assert.equal(quietReady(v, dayAgo, now), true, v);
+  // Asked for 0.1.7 less than a day ago, or with no time written (before the release run wrote one): still off.
+  assert.equal(quietReady('0.1.7', now - 23 * HOUR, now), false);
+  assert.equal(quietReady('0.1.7', undefined, now), false);
+});
+
+check("a phone's own version decides: an Android phone older than 0.1.7 gets no check and no quiet notification", () => {
+  for (const v of [null, '', '0.1.6', '0.1.5', '0.0.12', 'x']) assert.equal(versionAtLeast(v), false, String(v));
+  for (const v of ['0.1.7', '0.1.10', '0.2.0', '1.0.0']) assert.equal(versionAtLeast(v), true, v);
+  // Only old Android phones: nothing is sent and nobody is notified, however long it stays quiet.
+  const quiet = planQuiet(base({ nowMs: SPOT + 5 * HOUR, platforms: [], allPlatforms: ['android'] }));
+  assert.equal(quiet.silent, false);
+  assert.equal(quiet.notify, null);
+  // A phone that said tracking stopped is proof whatever its version, so its owner is still told.
+  const stopped = planQuiet(base({ nowMs: SPOT + 2 * HOUR, spot: { atMs: SPOT, stopped: 'location-off' }, platforms: [], allPlatforms: ['android'] }));
+  assert.equal(stopped.notify, 'stopped');
 });
 
 console.log(`waybi quiet phone checks passed (${passed})`);

@@ -1,10 +1,20 @@
 import { getApps, initializeApp } from 'firebase-admin/app';
 import { getDatabase, type Reference } from 'firebase-admin/database';
+import { getFirestore } from 'firebase-admin/firestore';
 import { getMessaging } from 'firebase-admin/messaging';
 import { logger } from 'firebase-functions';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 
-import { isSharing, planQuiet, quietPush, type QuietState, showsSpot } from './quietPhones.js';
+import {
+  isSharing,
+  planQuiet,
+  QUIET_FROM_VERSION,
+  quietPush,
+  quietReady,
+  type QuietState,
+  showsSpot,
+  versionAtLeast,
+} from './quietPhones.js';
 import { pushToWaybi } from './waybiDevices.js';
 import { readDevices } from './waybiPush.js';
 
@@ -34,17 +44,21 @@ async function checkOne(root: Reference, uid: string, live: unknown, nowMs: numb
   );
   const directUntils = Object.values((direct.val() ?? {}) as Record<string, { until?: unknown }>).map((d) => d?.until);
   const devices = readDevices(uid, devicesRaw.val());
+  // Only an Android phone on a version that answers the silent check is sent it, or counted as quiet: a phone on 0.1.6
+  // can't answer, so its owner would be notified for nothing (Nova, Dec 28: "Yes to all").
+  const answering = devices.filter((d) => d.platform === 'ios' || versionAtLeast(d.appVersion));
   const state = stateRaw.val() as QuietState | null;
   const plan = planQuiet({
     nowMs,
     spot,
     sharing: isSharing(members, directUntils, nowMs, deletion.exists()),
-    platforms: devices.map((d) => d.platform),
+    platforms: answering.map((d) => d.platform),
+    allPlatforms: devices.map((d) => d.platform),
     alertsOn: setting.val() !== false,
     state: state && typeof state.spotAt === 'number' ? state : null,
   });
   if (plan.silent) {
-    const tokens = devices.filter((d) => d.platform === 'android').map((d) => d.token);
+    const tokens = answering.filter((d) => d.platform === 'android').map((d) => d.token);
     // Data only, high priority: Android wakes Waybi for it and may let it start its tracking service. Nothing shows.
     const answer = await getMessaging().sendEachForMulticast({
       tokens,
@@ -69,8 +83,17 @@ async function checkOne(root: Reference, uid: string, live: unknown, nowMs: numb
 export const nudgeQuietWaybiPhones = onSchedule(
   { schedule: 'every 15 minutes', region: 'us-central1', timeoutSeconds: 300 },
   async () => {
-    const root = getDatabase().ref();
+    // Off until Android phones are asked for the version that answers the silent push (quietReady).
+    const gate = await getFirestore().collection('appConfig').doc('waybi').get();
     const nowMs = Date.now();
+    const androidVersion = gate.get('androidVersion');
+    const at = gate.get('androidVersionAt');
+    // A release on a Play track with a review asks phones through androidPlayVersion instead (publishGate.ts).
+    if (!quietReady(androidVersion, at, nowMs) && !quietReady(gate.get('androidPlayVersion'), at, nowMs)) {
+      logger.info('waybi.quiet.waiting', { androidVersion: String(androidVersion), from: QUIET_FROM_VERSION });
+      return;
+    }
+    const root = getDatabase().ref();
     const [lives, kept] = await Promise.all([root.child('waybi/live').get(), root.child('waybi/quietPhones').get()]);
     const all = (lives.val() ?? {}) as Record<string, unknown>;
     // A person whose spot record is gone still has their kept state cleared.

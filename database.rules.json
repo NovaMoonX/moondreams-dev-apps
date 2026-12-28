@@ -152,6 +152,9 @@
             "updatedAt": {
               ".validate": "newData.val() === now"
             },
+            "appVersion": {
+              ".validate": "newData.isString() && newData.val().matches(/^[0-9]{1,3}\\.[0-9]{1,3}\\.[0-9]{1,4}$/)"
+            },
             "$other": {
               ".validate": false
             }
