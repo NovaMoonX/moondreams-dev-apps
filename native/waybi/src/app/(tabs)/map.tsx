@@ -7,12 +7,11 @@ import {
   Map,
   type MapRef,
   type StyleSpecification,
-  ViewAnnotation,
 } from '@maplibre/maplibre-react-native';
 import { Button, Screen, Sheet, useToast } from '@moondreams/native-ui';
 import { router, useFocusEffect, useIsFocused, useNavigation } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, AppState, BackHandler, Image, Linking, Platform, Pressable, StyleSheet, Text, useColorScheme, View } from 'react-native';
+import { AccessibilityInfo, AppState, BackHandler, Linking, Platform, Pressable, StyleSheet, Text, useColorScheme, View } from 'react-native';
 import Animated, {
   Extrapolation,
   interpolate,
@@ -58,8 +57,8 @@ import { isMoving, type LatLon, metersBetween, type WhereAccess, whereLine } fro
 import { PersonPage } from '@/person/PersonPage';
 import { useReceivedLog } from '@/tracking/useReceivedLog';
 import { YouRow } from '@/map/YouRow';
-import { Pip } from '@/art/WaybiArt';
-import { photoUri } from '@/photos/photoModel';
+import { MyPin } from '@/map/MyPin';
+import { RefreshingPin } from '@/map/pinRefresh';
 import { PlacesOnMap } from '@/places/PlacesOnMap';
 import { usePlaces } from '@/places/usePlaces';
 
@@ -923,19 +922,9 @@ export default function MapHome() {
               );
             })}
             {mySpot ? (
-              <ViewAnnotation key={`me${pinsKey}`} id='me' lngLat={[mySpot.lon, mySpot.lat]}>
-                <View
-                  accessibilityLabel='You'
-                  className='bg-dusk border-popover h-9 w-9 items-center justify-center overflow-hidden rounded-full border-[3px]'
-                >
-                  {/* Your photo in place of Pip, once you've added one (Your account). */}
-                  {myPhoto ? (
-                    <Image source={{ uri: photoUri(myPhoto) }} accessibilityIgnoresInvertColors className='h-full w-full' />
-                  ) : (
-                    <Pip size={26} />
-                  )}
-                </View>
-              </ViewAnnotation>
+              <RefreshingPin key={`me${pinsKey}`} id='me' lngLat={[mySpot.lon, mySpot.lat]}>
+                <MyPin uid={uid ?? ''} name={user ? memberName(user) : null} photo={myPhoto} />
+              </RefreshingPin>
             ) : null}
           </Map>
         ) : (

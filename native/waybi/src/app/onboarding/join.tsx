@@ -1,7 +1,7 @@
 import { Button, Screen } from '@moondreams/native-ui';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Check, Link } from 'lucide-react-native';
+import { Check, Link, Users } from 'lucide-react-native';
 import { Text, TextInput, View } from 'react-native';
 import { useCSSVariable } from 'uniwind';
 
@@ -41,6 +41,7 @@ export default function JoinWithCode() {
   const [attempt, setAttempt] = useState(0);
   const live = String(useCSSVariable('--color-live') ?? '');
   const muted = String(useCSSVariable('--color-muted-foreground') ?? '');
+  const foreground = String(useCSSVariable('--color-foreground') ?? '');
   useAndroidBack(goBack);
 
   useEffect(() => forgetInviteCode(), []);
@@ -176,9 +177,8 @@ export default function JoinWithCode() {
           className='bg-secondary flex-row items-center gap-[14px] rounded-[20px] px-4 py-[14px]'
         >
           <View className='bg-background size-11 items-center justify-center rounded-full'>
-            <Text className='font-sans-extrabold text-foreground'>
-              {(look.inviterName ?? look.name).charAt(0).toUpperCase()}
-            </Text>
+            {/* The circle, not whoever invited you: their picture is only for people already in it. */}
+            <Users size={22} color={foreground} strokeWidth={2.2} />
           </View>
           <View className='min-w-0 flex-1'>
             <Text className='font-sans-extrabold text-foreground text-[17px]'>

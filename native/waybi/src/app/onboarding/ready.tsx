@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Share, Text, useWindowDimensions, View } from 'react-native';
 
 import { useAuth } from '@/auth/AuthProvider';
-import { useMyPhoto } from '@/data/photos';
+import { useMyPhoto, usePhotosIn } from '@/data/photos';
 import {
   AvatarStack,
   CodeBoxes,
@@ -220,6 +220,7 @@ function Joined({
 }) {
   const showError = useShowError();
   const mine = circle.members?.find((member) => member.uid === uid);
+  const photoOf = usePhotosIn(cid, uid || null);
   const level = useWaitingLevel(uid, cid) ?? mine?.level ?? 'places';
 
   const pick = (next: SharingLevel) =>
@@ -244,7 +245,7 @@ function Joined({
         >
           {name ? `You're in ${name}` : "You're in"}
         </Text>
-        {circle.members ? <AvatarStack members={circle.members} /> : null}
+        {circle.members ? <AvatarStack members={circle.members} photoOf={photoOf} /> : null}
       </View>
       <View className='gap-2'>
         <View className='items-center'>
