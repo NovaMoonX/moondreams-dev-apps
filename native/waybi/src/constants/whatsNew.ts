@@ -45,7 +45,7 @@ export const WHATS_NEW: WhatsNewRelease[] = [
         emoji: '🖼️',
         icon: 'pin',
         title: 'Photos everywhere',
-        description: "A person's photo shows on their pin, in a circle's list, when you join, and on Your account.",
+        description: "People in your circles now show with their photo on the map, in a circle's list, and when you join.",
       },
       {
         emoji: '☕',

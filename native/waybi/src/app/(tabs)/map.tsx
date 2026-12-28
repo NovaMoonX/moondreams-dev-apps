@@ -72,7 +72,7 @@ import { RequiredBanner, useRequiredBanner } from '@/permissions/RequiredBanner'
 import { NewsCard } from '@/news/NewsCard';
 import { useNewsCard } from '@/news/news';
 import { MyPin } from '@/map/MyPin';
-import { pinPhotoState, usePhotosReady } from '@/map/photoReady';
+import { pinPhotoState, useMapReadyForPins, usePhotosReady } from '@/map/photoReady';
 import { RefreshingPin } from '@/map/pinRefresh';
 import { PlacesOnMap } from '@/places/PlacesOnMap';
 import { usePlaces } from '@/places/usePlaces';
@@ -903,6 +903,7 @@ export default function MapHome() {
   // however often the theme switches, since a second one is what dropped the pins.
   const pinsKey = `:${scheme}`;
   // Every photo on a pin is loaded off the map first, and its pin is made again once it has (src/map/photoReady.tsx).
+  const pinsReady = useMapReadyForPins(styleLoads);
   const { ready: readyPhotos, warmers: photoWarmers } = usePhotosReady([
     myPhoto,
     ...pinned.map((person) => photos[person.member.uid] ?? null),
@@ -976,7 +977,7 @@ export default function MapHome() {
                   key={person.member.uid}
                   id={person.member.uid}
                   lngLat={[spot.lon, spot.lat]}
-                  lookKey={`${pinsKey}:${pinLook({ ...person, photo: pinPhotoState(photos[person.member.uid] ?? null, readyPhotos) })}`}
+                  lookKey={`${pinsKey}:${pinLook({ ...person, photo: pinPhotoState(photos[person.member.uid] ?? null, readyPhotos, pinsReady) })}`}
                   onPress={() => openPage(person)}
                 >
                   <View accessibilityLabel={pinLabel(person)}>
@@ -994,7 +995,7 @@ export default function MapHome() {
             })}
             {mySpot ? (
               <RefreshingPin
-                key={`me${pinsKey}:${pinPhotoState(myPhoto, readyPhotos)}`}
+                key={`me${pinsKey}:${pinPhotoState(myPhoto, readyPhotos, pinsReady)}`}
                 id='me'
                 lngLat={[mySpot.lon, mySpot.lat]}
               >
