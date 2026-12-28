@@ -70,7 +70,7 @@ crash_log() {
   echo "::endgroup::"
 }
 if runs core; then
-mtest "The smoke flow" smoke.yaml --format junit --output "../../$OUT/report.xml" --test-output-dir "../../$OUT" > "../../$OUT/maestro.log" 2>&1 || status=$?
+FLOW_MAX_MINUTES=45 mtest "The smoke flow" circle-repeat.yaml --format junit --output "../../$OUT/report.xml" --test-output-dir "../../$OUT" > "../../$OUT/maestro.log" 2>&1 || status=$?
 # The screen and the app's log at the moment the smoke flow stopped, before the flows below change both (on Dec 24 the
 # only screen printed was the map flow's, which read as Waybi leaving the keyboard check for the map).
 if [ "$status" -ne 0 ]; then
@@ -82,6 +82,11 @@ if [ "$status" -ne 0 ]; then
   adb logcat -d | grep -E "ReactNativeJS|AndroidRuntime|ReactNative|DevLauncher|expo" | tail -n 120
   echo "::endgroup::"
 fi
+# Probe only (#1872): the circle list repeat replaces the smoke flow; Delete account and the map are left out.
+grep -E "Circle round starts|\[Failed\]|\[Passed\]" "../../$OUT/maestro.log" || true
+echo "::group::Probe: the app's log"; adb logcat -d | grep -E "ReactNativeJS" | tail -n 150; echo "::endgroup::"
+touch "../../$OUT/delete-account.log" "../../$OUT/map.log"
+if false; then
 # Delete account end to end, cold start included (#1660), on its own phone account and in its own run, after the smoke
 # flow so the shared test person is untouched.
 mkdir -p "../../$OUT/delete-account"
@@ -134,6 +139,7 @@ else
   fi
   # The pin check's pictures are for the check, not for review.
   mkdir -p "../../$OUT/checks"; mv "$on_shot" "$off_shot" "../../$OUT/checks/" 2>/dev/null || true
+fi
 fi
 fi
 cd ../..

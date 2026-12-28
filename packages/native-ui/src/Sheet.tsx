@@ -101,6 +101,7 @@ export function Sheet({ isOpen, onClose, title, description, children, footer, s
   }, [onClose]);
 
   const close = useCallback(() => {
+    console.log(`[Sheet] close asked in phase ${phase.current} ${new Date().toISOString()}`); // Probe only (#1872).
     if (phase.current === 'open') {
       phase.current = 'closing';
       ref.current?.dismiss();
@@ -120,6 +121,7 @@ export function Sheet({ isOpen, onClose, title, description, children, footer, s
       // A keyboard up now is a field's on the screen underneath, and the sheet lifts only for its own fields, so it
       // would open hidden behind it: close it first. A close asked while it goes drops the sheet before it presents.
       if (!KeyboardController.isVisible()) {
+        console.log(`[Sheet] present ${title ?? ''} ${new Date().toISOString()}`); // Probe only (#1872).
         ref.current?.present();
       } else {
         const presentIfWanted = () => {
@@ -133,6 +135,7 @@ export function Sheet({ isOpen, onClose, title, description, children, footer, s
         void closeKeyboard().then(presentIfWanted, presentIfWanted);
       }
     } else if (phase.current === 'closing') {
+      console.log(`[Sheet] open asked while closing ${new Date().toISOString()}`); // Probe only (#1872).
       reopenWhenClosed.current = true;
     }
   }, [isOpen, dismissals, close]);
@@ -151,6 +154,7 @@ export function Sheet({ isOpen, onClose, title, description, children, footer, s
   );
   const onAnimate = useCallback(
     (_from: number, toIndex: number) => {
+      console.log(`[Sheet] animate to ${toIndex} ${new Date().toISOString()}`); // Probe only (#1872).
       setIsLeaving(toIndex < 0);
       onStarted(toIndex);
     },
@@ -159,6 +163,7 @@ export function Sheet({ isOpen, onClose, title, description, children, footer, s
   const onChange = useCallback((index: number) => onStarted(index), [onStarted]);
 
   const onDismissed = useCallback(() => {
+    console.log(`[Sheet] dismissed ${new Date().toISOString()}`); // Probe only (#1872).
     phase.current = 'closed';
     setIsLeaving(false);
     if (reopenWhenClosed.current) {

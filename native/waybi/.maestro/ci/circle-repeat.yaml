@@ -1,0 +1,39 @@
+# Probe (#1872), throwaway, never merged: the map's circle list opened and picked from 30 times (60 opens), with Kai on
+# Live so the map keeps redrawing, as in #1979's screens-2 where the second open of the list showed nothing.
+appId: dev.moondreams.waybi
+---
+- runFlow: ../screens/lib/start.yaml
+- extendedWaitUntil:
+    visible:
+      id: circle-switcher
+    timeout: 30000
+- repeat:
+    times: 30
+    commands:
+      - evalScript: "${console.log('Circle round starts ' + new Date().toISOString())}"
+      - tapOn:
+          id: circle-switcher
+      - extendedWaitUntil:
+          visible:
+            id: circle-row-seed-circle-friends
+          timeout: 10000
+      - waitForAnimationToEnd
+      - tapOn:
+          id: circle-row-seed-circle-friends
+      - extendedWaitUntil:
+          notVisible: Your circles|Bottom sheet backdrop
+          timeout: 10000
+      - waitForAnimationToEnd
+      - tapOn:
+          id: circle-switcher
+      - extendedWaitUntil:
+          visible:
+            id: circle-row-seed-circle-family
+          timeout: 10000
+      - waitForAnimationToEnd
+      - tapOn:
+          id: circle-row-seed-circle-family
+      - extendedWaitUntil:
+          notVisible: Your circles|Bottom sheet backdrop
+          timeout: 10000
+      - waitForAnimationToEnd
