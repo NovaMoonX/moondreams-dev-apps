@@ -1,3 +1,4 @@
+import { blockPath } from './blocks.js';
 import {
   removeCircleInvites,
   syncMember,
@@ -86,6 +87,7 @@ export const PERSON_NODES = [
   'historyShared', // the shared copy of their day history (#1698)
   'historyOff', // whom they turned day history off for (#1698)
   'breaks', // their breaks kept for day history, server-only (#1698)
+  'blocks', // whom they blocked; who blocked them is `settleBlocksOf`
   'myReports', // their own list of the problems they reported; the reports go first, by `deleteReports`
   'reportSends', // how many they sent today, and the keys of what they sent
   'liveWanted', // their own level, break and Go Live per circle, for their phone's Live (server-only writes)
@@ -362,6 +364,31 @@ async function clearUnderOthers(
   );
 }
 
+/**
+ * What happens to the blocks other people made of them. A block can outlast every circle the two shared, so all of
+ * them are looked through. Gone with the sign-in; where the sign-in is kept for the site's other apps the block stays,
+ * without their name, or deleting and coming back would be a way out of it.
+ */
+async function settleBlocksOf(
+  store: SharingStore,
+  uid: string,
+  { keepSignIn }: { keepSignIn: boolean },
+) {
+  const all = await store.read('waybi/blocks');
+  if (typeof all !== 'object' || all === null) return;
+  const owners = Object.entries(all)
+    .filter(([, people]) => keysOf(people).includes(uid))
+    .map(([owner]) => owner);
+  await Promise.all(
+    owners.map((owner) =>
+      store.write(
+        keepSignIn ? `${blockPath(owner, uid)}/name` : blockPath(owner, uid),
+        null,
+      ),
+    ),
+  );
+}
+
 /** Clears any grant left naming them, both ways, after the circles have settled. */
 async function clearGrants(store: SharingStore, uid: string) {
   const viewers = keysOf(await store.read(`waybi/access/${uid}`));
@@ -401,6 +428,7 @@ export async function deleteAccount(
     personDocuments(uid).map((path) => account.deleteDocument(path)),
   );
   const keepSignIn = await account.usesOtherApps(uid);
+  await settleBlocksOf(store, uid, { keepSignIn });
   await (keepSignIn ? account.removePhone(uid) : account.deleteUser(uid));
   await store.transaction(deletionPath(uid), (current) =>
     current === null || readDeletion(current)?.startedAt != null

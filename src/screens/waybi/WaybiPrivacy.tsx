@@ -76,6 +76,10 @@ export default function WaybiPrivacy() {
             take, and anyone you share with one to one until
             a time you set.
           </li>
+          <li>
+            <strong>People you block:</strong> who they are, by the name they
+            had then, and when you blocked them. Only you can see this list.
+          </li>
         </DocList>
       </DocSection>
 
@@ -101,6 +105,14 @@ export default function WaybiPrivacy() {
           share with one person ends at the time you set, at most 7 days later.
           A break, a change to what a circle sees, or leaving a circle takes
           effect right away.
+        </p>
+        <p>
+          If you block someone, you stop seeing each other&apos;s location in
+          every circle right away, and what you share just with them ends. They
+          still see your name and photo in circles you&apos;re both in. Waybi
+          doesn&apos;t tell them, though they may notice they can&apos;t see
+          you. The person who made a circle can take someone out of it, which
+          ends what they and that circle see of each other there.
         </p>
       </DocSection>
 
@@ -172,7 +184,9 @@ export default function WaybiPrivacy() {
           your account is open. When you delete your account in the app, your
           circles stop seeing you right away, and within 14 days your Waybi data
           and phone number are removed for good. Your places go too, unless you
-          chose to keep them in your circles. Until then you can cancel. Daily
+          chose to keep them in your circles. If someone blocked you, that block
+          goes too, unless your sign-in stays for other Moondreams Dev apps:
+          then it stays, without your name. Until then you can cancel. Daily
           backups of some account details are kept for 14 days, so those copies
           go within 14 days after that. See{' '}
           <Link to={WAYBI_PATHS.deleteAccount}>Delete your account</Link>.

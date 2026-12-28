@@ -55,6 +55,11 @@ Each line names what to do and what should happen. A line that the Maestro flows
 - [ ] **Map tab:** the picked circle's places (yours among them) show as rings with their picture in the middle; switching circles changes which circle's places show; tapping a picture opens the place.
 - [ ] **Leave a circle where you added a place (with someone else still in it):** the sheet names your places and asks **Keep them in …** or **Take them with me**; **Leave …** stays off until you pick. Taken places drop off the circle and stay under **Yours**; left ones stay for the others, and anyone there can change them.
 
+## Blocking and removing
+
+- [ ] **Block someone** (a person's page, last row; Maestro `block.yaml`), with a second phone signed in as them: their map loses you within seconds and says "You don't see where they are", with no error. Take a break, end it, and close and open Waybi on their phone: the line never changes. **Unblock** in **Your account**, **People you blocked** brings you both back.
+- [ ] **Take someone out of a circle you made:** their phone says "You're no longer in …" once, and the old invite code no longer works.
+
 ## Location and notifications
 
 - [ ] **Location ask, then each refusal** (Maestro `location-ask.yaml`): **Don't allow**, **While using the app** and **Allow all the time** each land where the flow expects, and the last goes on to the notifications ask.

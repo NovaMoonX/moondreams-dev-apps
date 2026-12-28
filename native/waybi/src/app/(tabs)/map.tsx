@@ -25,13 +25,18 @@ import { useCSSVariable } from 'uniwind';
 
 import { useAccountCheckSettled } from '@/account/useAccountGone';
 import { useAuth } from '@/auth/AuthProvider';
+import { asSeen, pageRowLabel, type SheetCircle, splitBlocked } from '@/blocks/blockModel';
+import { BlockedRow } from '@/blocks/BlockedRow';
+import { usePersonSheet } from '@/blocks/PersonSheet';
 import { PersonAvatar, PersonRow, UNNAMED } from '@/components/PersonRow';
+import { useMyBlocks } from '@/data/blocks';
 import { memberChangesAt, memberShows } from '@/data/breakTimes';
 import { memberName } from '@/data/circles';
 import { type Freshness, nextChangeAtMs, type Pace, personFreshness, readFreshness, readPace, spotTimeMs } from '@/data/freshness';
 import { useNoSignal } from '@/data/connection';
+import { useGrants } from '@/data/grants';
 import { watchMyLivePause } from '@/data/liveRecord';
-import { watchPatiently } from '@/data/patientWatch';
+import { isRefusal, watchPatiently } from '@/data/patientWatch';
 import { useCirclePhotos, useMyPhoto } from '@/data/photos';
 import {
   type CircleMember,
@@ -342,11 +347,13 @@ function useMyLivePause(uid: string | null, wanted: boolean): LivePause | null |
   return read !== null && read.uid === uid ? read.pause : undefined;
 }
 
-type SpotRead = { spot: LiveSpot | null; failed: boolean };
+/** `refused`: the rules said no to the end, which shows as Hidden and never as an error (src/blocks/blockModel.ts). */
+type SpotRead = { spot: LiveSpot | null; failed: boolean; refused?: boolean };
 
 /**
  * The newest spot of each person listed, as it changes while the map is up. A refused read is tried again at 2, 5
- * and 15 seconds (a grant the server hasn't written yet), and only then reported, once per person.
+ * and 15 seconds (a grant the server hasn't written yet); one still refused then shows as Hidden, and any other failure
+ * is reported, once per person.
  */
 function useSpots(uids: string[], describe: (uid: string) => string, inFront: boolean): Record<string, SpotRead> {
   const showError = useShowError();
@@ -364,7 +371,9 @@ function useSpots(uids: string[], describe: (uid: string) => string, inFront: bo
         (onValue, onError) => watchLiveSpot(uid, onValue, onError),
         (spot) => setReads((all) => ({ ...all, [uid]: { spot, failed: false } })),
         (error) => {
-          setReads((all) => ({ ...all, [uid]: { spot: null, failed: true } }));
+          const refused = isRefusal(error);
+          setReads((all) => ({ ...all, [uid]: { spot: null, failed: !refused, refused } }));
+          if (refused) return;
           showError(`Couldn't load ${describeRef.current(uid)}'s spot on the map.`, error);
         },
       ),
@@ -467,6 +476,7 @@ export default function MapHome() {
   const serverOffset = useServerOffset(inFront);
   const serverNow = nowMs + serverOffset;
   const { addToast } = useToast();
+  const showError = useShowError();
   const circles = useCircles(uid, inFront);
   const [pickedCid, setPickedCid] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
@@ -495,10 +505,22 @@ export default function MapHome() {
   const noSignal = useNoSignal(inFront);
   const shownCircle = switcherCircles.find(({ cid }) => cid === circle?.cid) ?? null;
 
-  const others = useMemo(
+  const everyoneElse = useMemo(
     () => (circle?.members ?? []).filter((member) => member.uid !== uid).sort((a, b) => a.joinedAt - b.joinedAt),
     [circle, uid],
   );
+  // The people this person blocked go to the end of the list, off the map, with nothing of them read. Until the blocks
+  // are read nobody's spot is asked for, so a blocked person's pin never flashes up; if they can't be, that's said.
+  const { blocks, error: blocksError } = useMyBlocks(uid);
+  useEffect(() => {
+    if (blocksError) showError("Couldn't check who you blocked, so they may show here.", blocksError);
+  }, [blocksError, showError]);
+  const blocksRead = blocks !== null || blocksError !== null;
+  const { seen, blocked } = useMemo(() => splitBlocked(everyoneElse, blocks ?? {}), [everyoneElse, blocks]);
+  // Someone with no grant to this person shows as Hidden (`asSeen`), whatever their level says, and nobody's spot is
+  // asked for before their grant is read.
+  const grants = useGrants(uid, seen.map((member) => member.uid), inFront);
+  const others = useMemo(() => seen.map((member) => asSeen(member, grants[member.uid])), [seen, grants]);
   // What the rules let this circle see of each member (`readsFor`), even where another circle shares more. Each is
   // read again a few seconds after a break ends.
   const afterGrace = (member: CircleMember) =>
@@ -507,8 +529,12 @@ export default function MapHome() {
   const seesLive = (member: CircleMember) => readsFor(memberShows(member, serverNow)).live;
   const readsSpot = (member: CircleMember) => seesSpot(member) && afterGrace(member);
   const readsLive = (member: CircleMember) => seesLive(member) && afterGrace(member);
-  const watched = [...(uid ? [uid] : []), ...others.filter(readsSpot).map((member) => member.uid)];
-  const liveWatched = others.filter(readsLive).map((member) => member.uid);
+  const shares = (member: CircleMember) => blocksRead && grants[member.uid] === true;
+  const watched = [
+    ...(uid ? [uid] : []),
+    ...others.filter((member) => shares(member) && readsSpot(member)).map((member) => member.uid),
+  ];
+  const liveWatched = others.filter((member) => shares(member) && readsLive(member)).map((member) => member.uid);
   const names = useMemo(() => Object.fromEntries(others.map((member) => [member.uid, nameOf(member)])), [others]);
   const reads = useSpots(watched, (id) => names[id] ?? 'someone', inFront);
   const liveReads = useLiveRecords(liveWatched, (id) => names[id] ?? 'someone', inFront, refreshNow);
@@ -522,9 +548,13 @@ export default function MapHome() {
 
   const units = useUnits();
   const circlePlaces = useCirclePlaces(circle?.cid ?? null, inFront);
-  const unworded: Person[] = others.map((member) => {
-    const read = readsSpot(member) ? reads[member.uid] : undefined;
-    const liveRead = readsLive(member) ? liveReads[member.uid] : undefined;
+  const unworded: Person[] = others.map((other) => {
+    // The rules can shut a person out a moment, or longer, before the server takes the grant away.
+    const refused =
+      (readsSpot(other) && reads[other.uid]?.refused) || (readsLive(other) && liveReads[other.uid]?.refused);
+    const member = refused && shares(other) ? asSeen(other, false) : other;
+    const read = shares(member) && readsSpot(member) ? reads[member.uid] : undefined;
+    const liveRead = shares(member) && readsLive(member) ? liveReads[member.uid] : undefined;
     const dot = readsLive(member)
       ? readLiveDot({ live: liveRead?.record ?? null, latest: read?.spot ?? null }, serverNow)
       : null;
@@ -737,7 +767,10 @@ export default function MapHome() {
     ...pinned.map((person) => ({ uid: person.member.uid, spot: person.spot as LiveSpot })),
   ];
   const holders = spotsToFrame.map((entry) => entry.uid).sort().join(',');
-  const allRead = watched.every((id) => id in reads) && liveWatched.every((id) => id in liveReads);
+  const allRead =
+    blocksRead &&
+    seen.every((member) => member.uid in grants) &&
+    watched.every((id) => id in reads) && liveWatched.every((id) => id in liveReads);
   const hasHolders = holders !== '';
   useEffect(() => {
     if (frameFor === null || !hasHolders || allRead || waitedFor === frameFor) return;
@@ -826,6 +859,14 @@ export default function MapHome() {
     AccessibilityInfo.announceForAccessibility(circleName);
   }, [circleName]);
 
+  // Blocking or removing someone from their page puts the list back, with them at its end or gone from it.
+  const personSheet = usePersonSheet(uid ?? '', (step) => {
+    if (step !== 'unblock' && openUid !== null) closePage();
+  });
+  const sheetCircle: SheetCircle | null = circle
+    ? { cid: circle.cid, name: circleName, canRemove: circle.meta !== null && circle.meta.createdBy === uid }
+    : null;
+
   const centerOnMe = () => {
     following.current = false;
     if (mySpot) {
@@ -877,7 +918,7 @@ export default function MapHome() {
     setTilesDrawn(drawn);
   }, []);
 
-  const countLine = `${others.length} ${others.length === 1 ? 'person' : 'people'}`;
+  const countLine = `${everyoneElse.length} ${everyoneElse.length === 1 ? 'person' : 'people'}`;
   const hasCircle = circle !== null;
   const loading = uid !== null && !circles.loaded && !circles.failed && circles.list.length === 0;
   const couldntLoad = (
@@ -1079,6 +1120,16 @@ export default function MapHome() {
                 nowMs={serverNow}
                 onBack={closePage}
                 onExplainLive={openPerson.slowed ? () => setExplainingSlowed(true) : undefined}
+                blockRow={{
+                  label: pageRowLabel(openPerson.name, sheetCircle?.canRemove ?? false),
+                  // With one thing to do, its question comes straight away.
+                  onPress: () =>
+                    personSheet.open(
+                      { uid: openPerson.member.uid, name: openPerson.name, blocked: false },
+                      sheetCircle,
+                      sheetCircle?.canRemove ? 'choices' : 'block',
+                    ),
+                }}
               />
             </BottomSheetScrollView>
           ) : (
@@ -1111,7 +1162,7 @@ export default function MapHome() {
               ListEmptyComponent={
                 circles.failed && circles.list.length === 0 ? (
                   couldntLoad
-                ) : (
+                ) : blocked.length > 0 ? undefined : (
                   <View className='gap-3 py-4'>
                     <Text className='font-sans text-muted-foreground text-base'>
                       {loading
@@ -1137,7 +1188,17 @@ export default function MapHome() {
               ItemSeparatorComponent={() => <View className='h-1' />}
               ListFooterComponent={
                 uid ? (
-                  <View className='pt-1'>
+                  <View className='gap-1 pt-1'>
+                    {blocked.map((member) => (
+                      <BlockedRow
+                        key={member.uid}
+                        uid={member.uid}
+                        name={nameOf(member)}
+                        onPress={() =>
+                          personSheet.open({ uid: member.uid, name: nameOf(member), blocked: true }, sheetCircle, 'unblock')
+                        }
+                      />
+                    ))}
                     <YouRow
                       uid={uid}
                       name={user ? memberName(user) : null}
@@ -1213,6 +1274,7 @@ export default function MapHome() {
         <View />
       </Sheet>
 
+      {personSheet.sheet}
     </Screen>
   );
 }
