@@ -183,9 +183,12 @@ fi
 # The screens part runs on two runners (mobile-qa.yml): screens takes the light pictures and the Galaxy Fold 8 folded
 # and unfolded; screens-2 takes three-button navigation and the owner's OnePlus 12. One runner for all five passes
 # went past its 70-minute limit on 0.1.4's release PR (#1882: eight changed screens).
-runs screens || runs screens-2 || screens=()
-# Each screens runner writes its own failures file, since the two runners' files land in one folder on the PR.
-FAILS_NAME=failures.txt; [ "$PART" = screens-2 ] && FAILS_NAME=failures-2.txt
+# When every screen runs, screens-3 shares the light pass with them (scripts/ciShare.sh) and takes no device pass.
+runs screens || runs screens-2 || runs screens-3 || screens=()
+# Each screens runner writes its own failures file, since the runners' files land in one folder on the PR.
+FAILS_NAME=failures.txt; [ "$PART" = screens-2 ] && FAILS_NAME=failures-2.txt; [ "$PART" = screens-3 ] && FAILS_NAME=failures-3.txt
+# shellcheck source=ciShare.sh
+source scripts/ciShare.sh
 # The same flow named twice (its file and its after-theme file both changed) runs once.
 if [ ${#screens[@]} -gt 0 ]; then
   mapfile -t screens < <(printf '%s\n' "${screens[@]}" | sort -u)
@@ -283,19 +286,13 @@ if [ ${#screens[@]} -gt 0 ]; then
   # dark-screens label only when it adds a new kind of element or changes dark mode itself. The theme-switch check
   # below still runs on every map screen; its pictures stay in the run's files, not on the PR.
   modes=(light); [ "${DARK_SCREENS:-false}" = true ] && modes=(light dark)
-  # With all-screens, both screens runners share the light pass, every other flow each: one runner for every flow in
-  # light ran past its 70-minute limit before the Fold 8 passes on 0.1.6's release PR (#1947, Dec 28: 33 flows). home
-  # runs first on both, so each runner's saved test data is still the copy taken after home. Otherwise only the screens
-  # runner takes the light pass, as before.
+  # When every screen runs (all-screens, a release or a test data change), the three screens runners share the light
+  # pass (scripts/ciShare.sh): one runner for every flow ran past its 70-minute limit on 0.1.6's release PR (#1947,
+  # Dec 28), and two would again once the screens flows in open PRs land. home runs first on each, so each runner's
+  # saved test data is the copy taken after home. Otherwise only the screens runner takes the light pass, as before.
   mode_screens=("${screens[@]}")
   if [ "${ALL_SCREENS:-false}" = true ] && [ "$PART" != all ]; then
-    mode_screens=()
-    for i in "${!screens[@]}"; do
-      if [ "${screens[$i]}" = home ] || { [ "$PART" = screens ] && [ $((i % 2)) -eq 0 ]; } ||
-        { [ "$PART" = screens-2 ] && [ $((i % 2)) -eq 1 ]; }; then
-        mode_screens+=("${screens[$i]}")
-      fi
-    done
+    mapfile -t mode_screens < <(screens_share "$PART" "${screens[@]}")
   else
     runs screens || modes=()
   fi
@@ -365,6 +362,7 @@ if [ ${#screens[@]} -gt 0 ]; then
   case "$PART" in
     screens) devices=("${devices[@]:0:2}") ;;
     screens-2) devices=("${devices[@]:2}") ;;
+    screens-3) devices=() ;;
   esac
   # Which screens: the ones this PR changed, plus Home and the tab bar. With the all-screens label, every screen once
   # in light already takes about 11 minutes, and three more passes of all of them would pass the job's 40-minute limit
