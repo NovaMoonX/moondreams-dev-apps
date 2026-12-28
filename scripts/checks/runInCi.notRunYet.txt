@@ -2,7 +2,6 @@
 /package.json check:ci
 /package.json check:connection-sync
 /package.json check:runway-keys
-/package.json check:waybi-retention-emulator
 native/waybi/.maestro/ci/circles.yaml
 native/waybi/.maestro/ci/first-run.yaml
 native/waybi/.maestro/ci/join-cold.yaml
