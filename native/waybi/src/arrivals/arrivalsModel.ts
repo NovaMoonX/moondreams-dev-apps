@@ -50,15 +50,19 @@ export const ASK_LASTS_MS = 14 * 24 * 60 * 60 * 1000;
 
 export type AskState = 'none' | 'ask' | 'ranOut';
 
-/** Whether the card shows. `answer` undefined: not read yet. `shownAtMs`: when this phone first showed it. */
+/**
+ * Whether the card shows. `answer` undefined: not read yet. `shownAtMs`: when this phone first showed it. `isBannerUp`:
+ * the map says a permission is missing, which comes before any question (telling-people.md).
+ */
 export function askState(input: {
   answer: ArrivalsAnswer | undefined;
   circles: AskCircle[];
   shownAtMs: number | null;
+  isBannerUp: boolean;
   nowMs: number;
 }): AskState {
-  const { answer, circles, shownAtMs, nowMs } = input;
-  if (answer !== null || circlesToAskAbout(circles, nowMs).length === 0) return 'none';
+  const { answer, circles, shownAtMs, isBannerUp, nowMs } = input;
+  if (isBannerUp || answer !== null || circlesToAskAbout(circles, nowMs).length === 0) return 'none';
   return shownAtMs !== null && nowMs - shownAtMs >= ASK_LASTS_MS ? 'ranOut' : 'ask';
 }
 

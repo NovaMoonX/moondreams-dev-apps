@@ -178,6 +178,13 @@ export function ownerLine(name: string, circles: SharedCircle[]): string {
 export const placesHeading = (circles: SharedCircle[]) =>
   `Places in ${listNames(circles.map((circle) => circle.name))}`;
 
+/**
+ * Whether a place needs its own line about why nothing is sent. Arrivals off is one answer for the whole person, so when
+ * the line at the top already says it, no place says it again (owner, Dec 28: don't repeat what the screen shows).
+ */
+export const needsQuietLine = (name: string, because: AlertPlace['quietBecause'], circles: SharedCircle[]): boolean =>
+  because !== null && !(because === 'off' && ownerLine(name, circles) === arrivalsOffLine(name));
+
 /** The line under a place that sends nothing now, from `AlertPlace.quietBecause`. */
 export const quietLine = (name: string, because: Exclude<HearsState, 'hears'>) =>
   because === 'break'

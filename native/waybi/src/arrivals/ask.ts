@@ -33,8 +33,11 @@ export function askCircles(uid: string, circles: CircleRead[]): AskCircle[] {
   });
 }
 
-/** Whether the map shows the question now. `isOnScreen`: its card has room, so its 14 days start. */
-export function useArrivalsCard(uid: string | null, isOnScreen: boolean): boolean {
+/**
+ * Whether the map shows the question now. `isOnScreen`: its card has room, so its 14 days start. `isBannerUp`: the map's
+ * banner about a missing permission shows, and goes first.
+ */
+export function useArrivalsCard(uid: string | null, isOnScreen: boolean, isBannerUp: boolean): boolean {
   const { answer } = useArrivalsAnswer(uid);
   // The circles are read only while there's a question to ask, so nothing extra stays open once it's answered.
   const { circles } = useMyCircles(uid !== null && answer === null ? uid : '');
@@ -71,8 +74,8 @@ export function useArrivalsCard(uid: string | null, isOnScreen: boolean): boolea
     () =>
       uid === null || circles === null || shown === null || shown.uid !== uid
         ? 'none'
-        : askState({ answer, circles: askCircles(uid, circles), shownAtMs: shown.atMs, nowMs }),
-    [uid, circles, shown, answer, nowMs],
+        : askState({ answer, circles: askCircles(uid, circles), shownAtMs: shown.atMs, isBannerUp, nowMs }),
+    [uid, circles, shown, answer, isBannerUp, nowMs],
   );
   const isAsking = state === 'ask' && !held;
 

@@ -33,7 +33,7 @@ const circle = (name, more = {}) => ({
   placeNames: ['Home', 'School'],
   ...more,
 });
-const state = (circles, more = {}) => askState({ answer: null, circles, shownAtMs: null, nowMs: NOW, ...more });
+const state = (circles, more = {}) => askState({ answer: null, circles, shownAtMs: null, isBannerUp: false, nowMs: NOW, ...more });
 
 check('asked while a circle on Live or On the map has a place and someone else in it', () => {
   assert.equal(state([circle('Family')]), 'ask');
@@ -53,6 +53,10 @@ check('never about Arrive & leave (its yes is picking it), Hidden, a break, an e
 });
 check('never before the answer is read, or once there is one', () => {
   for (const answer of [undefined, true, false]) assert.equal(state([circle('Family')], { answer }), 'none');
+});
+check('never while the map says a permission is missing, and the two weeks do not run out behind it', () => {
+  assert.equal(state([circle('Family')], { isBannerUp: true }), 'none');
+  assert.equal(state([circle('Family')], { isBannerUp: true, shownAtMs: NOW - ASK_LASTS_MS }), 'none');
 });
 check('two weeks with no answer runs out, and not a moment sooner', () => {
   assert.equal(state([circle('Family')], { shownAtMs: NOW - ASK_LASTS_MS + 1 }), 'ask');

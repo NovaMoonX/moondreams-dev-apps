@@ -674,7 +674,7 @@ export default function MapHome() {
   const newsFits = circle !== null && openPerson === null;
   // A question about what circles learn of them comes first; What's new waits for another visit (telling-people.md).
   const cardOnScreen = inFront && newsFits && sheetIndex < TOP_SNAP;
-  const isAskingArrivals = useArrivalsCard(uid, cardOnScreen);
+  const isAskingArrivals = useArrivalsCard(uid, cardOnScreen, banner !== null);
   const newsShown = useNewsCard(cardOnScreen && !isAskingArrivals);
   const cardWaiting = !newsFits ? null : isAskingArrivals ? 'arrivals' : newsShown;
   const [newsHeight, setNewsHeight] = useState(NEWS_HEIGHT);

@@ -12,6 +12,7 @@ import {
   hearsState,
   ownerLine,
   placesHeading,
+  needsQuietLine,
   quietLine,
   readAlertChoices,
   toggled,
@@ -211,6 +212,8 @@ check('arrivals off: on the map and Live hear nothing, Arrive & leave still does
   assert.equal(ownerLine('Kai', view.circles), "Kai isn't sharing arrivals right now");
   assert.ok(view.places.every((p) => p.quietBecause === 'off'));
   assert.equal(quietLine('Kai', 'off'), "Kai isn't sharing arrivals right now");
+  // Said once at the top, never again under each place; a place still says it when the top says something else.
+  assert.ok(view.places.every((p) => !needsQuietLine('Kai', p.quietBecause, view.circles)));
   // Friends is on Arrive & leave, so Kai is heard there while Family has arrivals off.
   const both = alertsFor('kai', [off, { ...friends, arrivalsOn: {} }], {}, NOW);
   assert.equal(ownerLine('Kai', both.circles), 'Kai lets **Friends** know when they come and go');
@@ -222,6 +225,7 @@ check('arrivals off: on the map and Live hear nothing, Arrive & leave still does
       ['School', 'off'],
     ],
   );
+  assert.deepEqual(both.places.map((p) => needsQuietLine('Kai', p.quietBecause, both.circles)), [false, false, true]);
   // On a break with arrivals off, the end of the break brings no alerts, so the line doesn't promise any.
   const mom = alertsFor('mom', [off], {}, NOW);
   assert.ok(mom.places.every((p) => p.quietBecause === 'off'));

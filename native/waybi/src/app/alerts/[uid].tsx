@@ -14,6 +14,7 @@ import {
   type AlertPlace,
   alertsFor,
   chipLabel,
+  needsQuietLine,
   ownerLine,
   placesHeading,
   quietLine,
@@ -125,7 +126,12 @@ export default function AlertsForScreen() {
                 {shown.map((place, index) => (
                   <View key={place.pid}>
                     {index > 0 ? <RowLine /> : null}
-                    <PlaceRow place={place} name={name} onFlip={(kind) => flip(place, kind)} />
+                    <PlaceRow
+                      place={place}
+                      name={name}
+                      hasLine={needsQuietLine(name, place.quietBecause, view.circles)}
+                      onFlip={(kind) => flip(place, kind)}
+                    />
                   </View>
                 ))}
                 {hidden > 0 ? (
@@ -157,14 +163,25 @@ export default function AlertsForScreen() {
   );
 }
 
-function PlaceRow({ place, name, onFlip }: { place: AlertPlace; name: string; onFlip: (kind: AlertKind) => void }) {
+function PlaceRow({
+  place,
+  name,
+  hasLine,
+  onFlip,
+}: {
+  place: AlertPlace;
+  name: string;
+  /** The place says why nothing is sent, unless the top of the screen already does. */
+  hasLine: boolean;
+  onFlip: (kind: AlertKind) => void;
+}) {
   return (
     <View className='min-h-[60px] flex-row items-center gap-1 py-1.5'>
       <View className='min-w-0 flex-1'>
         <Text numberOfLines={2} className='font-sans-extrabold text-foreground text-base'>
           {place.name}
         </Text>
-        {place.quietBecause ? (
+        {place.quietBecause && hasLine ? (
           <Text className='text-muted-foreground font-sans text-[13px]'>{quietLine(name, place.quietBecause)}</Text>
         ) : null}
       </View>
