@@ -216,6 +216,8 @@ check('an end too long to sit beside Live goes under it, in line with the name',
   assert.equal(asOwnLine('until Tue 12:05 AM'), 'Until Tue 12:05\u00a0AM');
   const source = readFileSync(new URL('../src/sharing/SeesLine.tsx', import.meta.url), 'utf8');
   assert.doesNotMatch(source, /\\n/, 'the end is back inside the text beside the dot');
+  const flow = readFileSync(new URL('../.maestro/screens/sharing.yaml', import.meta.url), 'utf8');
+  assert.doesNotMatch(flow, /Live\.\*until/, 'the Sharing flow waits for Live and its end as one text, which larger text splits');
 });
 
 check('an end on the hour drops its minutes only beside AM or PM', () => {
