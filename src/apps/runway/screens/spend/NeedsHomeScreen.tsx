@@ -583,7 +583,7 @@ function NeedsHomeList({ onClose }: NeedsHomeScreenProps) {
       onBack={selection.isActive ? selection.exit : undefined}
       headerAction={<ValuesEyeButton />}
     >
-      <div className='space-y-4' data-working-list>
+      <div className='space-y-4'>
         {isLoaded && isPaused && !selection.isActive && <SortingPausedRow />}
         {!isLoaded ? (
           <p className='text-muted-foreground text-sm'>

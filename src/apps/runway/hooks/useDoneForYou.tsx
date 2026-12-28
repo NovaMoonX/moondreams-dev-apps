@@ -402,10 +402,6 @@ export function useDoneForYou() {
     (state) => state.runway.linkHistoryPurchases,
   );
   const purchasesFrom = useAppSelector((state) => state.runway.purchasesFrom);
-  const seenAt = useAppSelector(
-    (state) => state.runway.plan?.doneForYouSeenAt ?? null,
-  );
-  const isReady = useAppSelector((state) => state.runway.isDoneForYouLoaded);
   const sorting = useAppSelector(selectSorting);
   const level = useAppSelector(selectLevel);
   const rules = useAppSelector(selectRules);
@@ -602,9 +598,6 @@ export function useDoneForYou() {
       ...getDoneForYouLook(entry.kind, entry.subject, itemLogos),
     };
   });
-  const hasUnseen = live.some(
-    (entry) => seenAt === null || entry.createdAt > seenAt,
-  );
 
   const undo = async (id: string): Promise<string | null> => {
     const uid = user?.uid;
@@ -633,8 +626,6 @@ export function useDoneForYou() {
 
   return {
     items,
-    hasUnseen,
-    isReady,
     undo,
     coverId: cover?.purchaseId ?? null,
     coverEntryId: cover?.entryId ?? null,
