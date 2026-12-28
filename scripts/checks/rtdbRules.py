@@ -13,7 +13,7 @@ members, each person's circle list, direct shares, and the function-written `way
 (a pending account deletion: its owner reads it, only the deletion callables write it, and while it stands nobody
 else reads the person's spot and their phone adds no spot or day history), and places: each
 person's own (`waybi/userPlaces/$uid`), a circle's (`waybi/circlePlaces/$cid`, its members; changed by its maker, or by
-anyone there once the maker has left it with the circle) and each member's quiet switches (`waybi/placeQuiet/$uid`), and each person's photo (`waybi/myPhoto/$uid`, theirs alone; a copy per circle at `waybi/circlePhotos/$cid/$uid`, read by its members), and a circle's own picture (`waybi/circlePicture/$cid`: its members read it and only the one who made the circle changes it).
+anyone there once the maker has left it with the circle) and each member's quiet switches (`waybi/placeQuiet/$uid`), and each person's photo (`waybi/myPhoto/$uid`, theirs alone; a copy per circle at `waybi/circlePhotos/$cid/$uid`, read by its members), and each person's settings (`waybi/settings/$uid`, theirs alone, their answer about arrivals included), and which of a circle's people have arrivals on (`waybi/arrivalsOn/$cid`: its members read on or nothing, only the server writes it), and a circle's own picture (`waybi/circlePicture/$cid`: its members read it and only the one who made the circle changes it).
 Run by `npm run check:rtdb-rules`, which starts the database emulator with this repo's rules. The emulator accepts
 unsigned tokens, so each caller is a token made here rather than an Auth emulator account.
 """
@@ -311,6 +311,38 @@ def sharing_cases(me, me_tok, sharing):
     ]
 
 
+def visit_cases(me, me_tok, other, other_tok):
+    """Arrivals and departures (#1605) as the phone sends them: one write per visit, each taken once."""
+    pid = f'place{NOW}'
+    vid = f'{NOW}-a-{pid}'
+    visit = {'kind': 'arrived', 'atMs': NOW, 'pid': pid, 'cids': {'c1': True}, 'sentAtMs': NOW + 1000,
+             'recordedAt': {'.sv': 'timestamp'}}
+    left = {**visit, 'kind': 'left'}
+    return [
+        ('visits: the phone sends an arrival', 'PUT', f'waybi/visits/{me}/{vid}', visit, me_tok, 'allow'),
+        ('visits: the same visit again is refused (the alert fires once)', 'PUT', f'waybi/visits/{me}/{vid}', visit, me_tok, 'deny'),
+        ('visits: the person reads their own visits', 'GET', f'waybi/visits/{me}', None, me_tok, 'allow'),
+        ('visits: someone else reads them', 'GET', f'waybi/visits/{me}', None, other_tok, 'deny'),
+        ('visits: someone else writes one', 'PUT', f'waybi/visits/{me}/{NOW}-l-{pid}', left, other_tok, 'deny'),
+        ('visits: the person deletes one', 'DELETE', f'waybi/visits/{me}/{vid}', None, me_tok, 'deny'),
+        ('visits: a departure whose id says arrival', 'PUT', f'waybi/visits/{me}/{NOW + 1}-a-{pid}', {**left, 'atMs': NOW + 1}, me_tok, 'deny'),
+        ('visits: an id that does not match its time', 'PUT', f'waybi/visits/{me}/{NOW + 2}-l-{pid}', left, me_tok, 'deny'),
+        ('visits: a departure with a matching id', 'PUT', f'waybi/visits/{me}/{NOW}-l-{pid}', left, me_tok, 'allow'),
+        ('visits: a visit with coordinates', 'PUT', f'waybi/visits/{me}/{NOW + 3}-a-{pid}', {**visit, 'atMs': NOW + 3, 'lat': 40.7}, me_tok, 'deny'),
+        ('visits: a made-up recorded time', 'PUT', f'waybi/visits/{me}/{NOW + 4}-a-{pid}', {**visit, 'atMs': NOW + 4, 'recordedAt': 1}, me_tok, 'deny'),
+        ('visits: a time that is not 13 digits', 'PUT', f'waybi/visits/{me}/99-a-{pid}', {**visit, 'atMs': 99}, me_tok, 'deny'),
+        ('visits: a place id that is not one', 'PUT', f'waybi/visits/{me}/{NOW + 5}-a-x', {**visit, 'atMs': NOW + 5, 'pid': 'x'}, me_tok, 'deny'),
+        ('visits: a visit with no circles (the person\'s own day only)', 'PUT', f'waybi/visits/{me}/{NOW + 6}-a-{pid}',
+         {k: v for k, v in {**visit, 'atMs': NOW + 6}.items() if k != 'cids'}, me_tok, 'allow'),
+        ('visits: a visit with no send time', 'PUT', f'waybi/visits/{me}/{NOW + 7}-a-{pid}',
+         {k: v for k, v in {**visit, 'atMs': NOW + 7}.items() if k != 'sentAtMs'}, me_tok, 'deny'),
+        ('visits: a send time that is not 13 digits', 'PUT', f'waybi/visits/{me}/{NOW + 8}-a-{pid}',
+         {**visit, 'atMs': NOW + 8, 'sentAtMs': 5}, me_tok, 'deny'),
+        ('visits: a phone clock an hour fast still sends', 'PUT', f'waybi/visits/{me}/{NOW + 3600000}-a-{pid}',
+         {**visit, 'atMs': NOW + 3600000}, me_tok, 'allow'),
+    ]
+
+
 def seed_places(me):
     """Waybi's places: a circle `me` shares with its maker, one whose maker has left it there, and one `me` isn't in."""
     u = {k: f'{k}-{NOW}' for k in ('mom', 'gone', 'outsider')}
@@ -359,7 +391,8 @@ def places_cases(me, me_tok, places):
         ('places: someone lists their place in a circle they aren\'t in', 'PUT', f'waybi/userPlaces/{me}/{mine}/circles/{other}', True, me_tok, 'deny'),
         ('places: someone adds a place to a circle they aren\'t in', 'PUT', f'waybi/circlePlaces/{other}/{mine}', shared, me_tok, 'deny'),
         ('places: someone adds a place in another member\'s name', 'PUT', f'waybi/circlePlaces/{fam}/{mine}x1', {**shared, 'createdBy': u['mom']}, me_tok, 'deny'),
-        ('places: someone saves a place smaller than 100 m', 'PUT', f'waybi/userPlaces/{me}/{mine}x2', {**own, 'radiusM': 50}, me_tok, 'deny'),
+        ('places: someone saves a place smaller than 60 m (200 ft)', 'PUT', f'waybi/userPlaces/{me}/{mine}x2', {**own, 'radiusM': 50}, me_tok, 'deny'),
+        ('places: someone saves a 60 m place, the smallest', 'PUT', f'waybi/userPlaces/{me}/{mine}small', {**own, 'radiusM': 60}, me_tok, 'allow'),
         ('places: someone saves a place larger than 500 m', 'PUT', f'waybi/userPlaces/{me}/{mine}x3', {**own, 'radiusM': 600}, me_tok, 'deny'),
         ('places: someone saves a place with a 41-letter name', 'PUT', f'waybi/userPlaces/{me}/{mine}x4', {**own, 'name': 'x' * 41}, me_tok, 'deny'),
         ('places: someone saves a place with its address', 'PUT', f'waybi/userPlaces/{me}/{mine}x7', {**own, 'address': '12 Oak St, Springfield'}, me_tok, 'allow'),
@@ -403,6 +436,22 @@ def places_cases(me, me_tok, places):
         ('photo: someone takes their photo out of a circle', 'DELETE', f'waybi/circlePhotos/{fam}/{me}', None, me_tok, 'allow'),
         ('photo: someone removes their own photo', 'DELETE', f'waybi/myPhoto/{me}', None, me_tok, 'allow'),
         # A circle's own picture: read by its members, changed only by the member who made the circle (here mom).
+        ('arrivals: a person says yes to their circles being notified', 'PUT', f'waybi/settings/{me}/arrivals', True, me_tok, 'allow'),
+        ('arrivals: a person reads their own answer', 'GET', f'waybi/settings/{me}/arrivals', None, me_tok, 'allow'),
+        ('arrivals: a person says no', 'PUT', f'waybi/settings/{me}/arrivals', False, me_tok, 'allow'),
+        ('arrivals: an answer that is neither yes nor no', 'PUT', f'waybi/settings/{me}/arrivals', 'later', me_tok, 'deny'),
+        ('arrivals: someone in their circle reads the answer', 'GET', f'waybi/settings/{me}/arrivals', None, tok['mom'], 'deny'),
+        ('arrivals: someone in their circle reads all their settings', 'GET', f'waybi/settings/{me}', None, tok['mom'], 'deny'),
+        ('arrivals: someone in their circle answers for them', 'PUT', f'waybi/settings/{me}/arrivals', True, tok['mom'], 'deny'),
+        ('arrivals: signed out reads the answer', 'GET', f'waybi/settings/{me}/arrivals', None, None, 'deny'),
+        ('arrivals: a setting nobody knows', 'PUT', f'waybi/settings/{me}/somethingElse', True, me_tok, 'deny'),
+        ('arrivals: a member reads whose arrivals are on in their circle', 'GET', f'waybi/arrivalsOn/{fam}', None, tok['mom'], 'allow'),
+        ('arrivals: a member writes that their own are on', 'PUT', f'waybi/arrivalsOn/{fam}/{me}', True, me_tok, 'deny'),
+        ('arrivals: a member writes that someone else\'s are on', 'PUT', f'waybi/arrivalsOn/{fam}/{u["mom"]}', True, me_tok, 'deny'),
+        ('arrivals: a member reads a circle they aren\'t in', 'GET', f'waybi/arrivalsOn/{other}', None, me_tok, 'deny'),
+        ('arrivals: someone outside the circle reads it', 'GET', f'waybi/arrivalsOn/{fam}', None, tok['outsider'], 'deny'),
+        ('arrivals: signed out reads it', 'GET', f'waybi/arrivalsOn/{fam}', None, None, 'deny'),
+        ('arrivals: someone reads every circle\'s', 'GET', 'waybi/arrivalsOn', None, me_tok, 'deny'),
         ('circle picture: the circle\'s maker picks a ready-made one', 'PUT', f'waybi/circlePicture/{fam}', {'pic': 'family', 'updatedAt': sv}, tok['mom'], 'allow'),
         ('circle picture: another member reads it', 'GET', f'waybi/circlePicture/{fam}', None, me_tok, 'allow'),
         ('circle picture: a member who didn\'t make the circle picks one', 'PUT', f'waybi/circlePicture/{fam}', {'pic': 'trip', 'updatedAt': sv}, me_tok, 'deny'),
@@ -584,7 +633,7 @@ def main():
         ('waybi history: writes own days', 'PUT', f'waybi/history/{me}/days/2026-12-22', {'zone': 'UTC', 'entries': [], 'computedAt': NOW}, me_tok, 'deny'),
         ('waybi history: writes something else under own history', 'PUT', f'waybi/history/{me}/note', 'x', me_tok, 'deny'),
         ('waybi history: reads the history cursor', 'GET', f'waybi/meta/historyCursor/{me}', None, me_tok, 'deny'),
-    ] + sharing_cases(me, me_tok, sharing) + places_cases(me, me_tok, places)
+    ] + visit_cases(me, me_tok, other, other_tok) + sharing_cases(me, me_tok, sharing) + places_cases(me, me_tok, places)
 
     failures = 0
     checked = 0

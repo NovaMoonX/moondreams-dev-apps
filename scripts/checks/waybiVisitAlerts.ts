@@ -30,6 +30,8 @@ type World = {
   >;
   places: Record<string, Record<string, { name: string }>>;
   quiet?: string[];
+  /** Each person's answer to being asked about arrivals; missing, they haven't answered. */
+  arrivals?: Record<string, boolean>;
   alerts?: Record<string, { arrive?: boolean; leave?: boolean }>;
   /** The person's visits by id, as `waybi/visits/{uid}`. */
   visits?: Record<string, Record<string, unknown>>;
@@ -45,6 +47,7 @@ function store(w: World): VisitAlertStore {
     circlePlace: async (cid, pid) => w.places[cid]?.[pid] ?? null,
     isQuiet: async (uid, cid, pid) =>
       (w.quiet ?? []).includes(`${uid}/${cid}/${pid}`),
+    arrivalsAnswer: async (uid) => w.arrivals?.[uid] ?? null,
     alertChoice: async (viewer, owner, pid) =>
       w.alerts?.[`${viewer}/${owner}/${pid}`] ?? null,
     visitsAfter: async (uid, visitId) =>

@@ -57,6 +57,10 @@ jobs:
       # Every screen shown in place of the app has a button that always shows (scripts/checkWayForward.js).
       - run: npm run check:way-forward
       - run: npm run react:check
+      # Alerts about someone and about you: what each screen lists and what a choice writes (src/data/alertsModel.ts).
+      - run: npm run alerts:check
+      # The one question about arrivals: who is asked, when, its words, and two weeks with no answer counting as no.
+      - run: npm run -s arrivals:check
       # Directions and the words at the top of a person's page (src/lib/directions.ts, src/person/).
       - run: npm run person:check
       # How fresh a spot is, on a fixed clock: a spot past the live threshold never reads as live.
