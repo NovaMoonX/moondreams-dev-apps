@@ -121,7 +121,7 @@ const cases = [
   }],
   ["someone you blocked can't be answered, and the check-in says why in place of its buttons", () => {
     const screen = readFileSync(new URL('../src/app/check-in/[uid].tsx', import.meta.url), 'utf8');
-    assert.match(screen, /const open = !isBlocked && /);
+    assert.match(screen, /const open = blocks !== null && !isBlocked && /);
   }],
   ['a read the rules refuse to the end shows as Hidden, with no error', () => {
     assert.equal(isRefusal(new Error('[database/permission-denied] Client does not have permission')), true);
