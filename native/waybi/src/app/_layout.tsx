@@ -27,7 +27,8 @@ import { markIntroSeen, useIntroSeen } from '@/onboarding/introSeen';
 import { startRoute } from '@/onboarding/startRoute';
 import { PermissionWatch } from '@/permissions/PermissionWatch';
 import { UpdateRequired } from '@/versionGate/UpdateRequired';
-import { useVersionGate } from '@/versionGate/versionGate';
+import { OpeningCover } from '@/versionGate/OpeningCover';
+import { appReady, startVersionGate, useVersionGate } from '@/versionGate/versionGate';
 import { useKeepPhotoInCircles } from '@/data/photos';
 import { useWaitingChoices } from '@/data/useWaitingChoices';
 import { useWatchPlaces } from '@/places/useWatchPlaces';
@@ -37,6 +38,8 @@ import { useResumeOnOpen } from '@/tracking/useResumeOnOpen';
 // system font or flashes the sign-in screen first.
 SplashScreen.preventAutoHideAsync();
 startAppCheck();
+// Asked now, so the answer is usually in before the first screen: an old version never shows its map first.
+startVersionGate();
 
 export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts({
@@ -56,9 +59,11 @@ export default function RootLayout() {
       <AuthProvider>
         <DebugDetailsProvider>
           <StatusBar style='auto' />
-          <Routes />
-          <PermissionWatch />
-          <RemovedFromCircle />
+          <OpeningCover>
+            <Routes />
+            <PermissionWatch />
+            <RemovedFromCircle />
+          </OpeningCover>
         </DebugDetailsProvider>
       </AuthProvider>
     </NativeUIProvider>
@@ -91,7 +96,9 @@ function Routes() {
   useKeepPhotoInCircles(user?.uid ?? null);
 
   useEffect(() => {
-    if (ready) SplashScreen.hideAsync();
+    if (!ready) return;
+    SplashScreen.hideAsync();
+    appReady();
   }, [ready]);
 
   // Someone with an account already knows what Waybi is: after signing out they land on sign-in.
@@ -143,6 +150,7 @@ function Routes() {
         <Stack.Screen name='dev/visits' />
         <Stack.Screen name='dev/theme' />
         <Stack.Screen name='dev/look' />
+        <Stack.Screen name='dev/opening' />
       </Stack.Protected>
       <Stack.Protected guard={user === null} redirectTo={start}>
         {/* Once the intro is seen (Skip, the last page or "I already have an account"), the welcome gives way to
