@@ -43,4 +43,8 @@ appId: dev.moondreams.waybi
 - extendedWaitUntil:
     visible: tiles drawn
     timeout: 20000
+- extendedWaitUntil:
+    visible: 'nothing shows this text'
+    optional: true
+    timeout: 3000
 - takeScreenshot: edge-2-after-a-tap
