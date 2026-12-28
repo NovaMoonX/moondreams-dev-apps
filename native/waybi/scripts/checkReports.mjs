@@ -397,6 +397,13 @@ check('a report about a person is listed with no name and no words, and is answe
   assert.equal(conversation(typed, true)[0].text, 'Something else\n\nEvery day');
   assert.equal(readMyReports({ 'WP-8': mine('new', { reason: 'later one' }) })[0].reason, null);
 });
+check('a report about a person is said to be read by one person and no AI, in the app and on the privacy page', () => {
+  const sent = readFileSync(join(ROOT, 'native/waybi/src/app/report/person-sent.tsx'), 'utf8');
+  assert.match(sent, /Only Waybi’s maker reads a report about a person, never AI\./);
+  const privacy = readFileSync(join(ROOT, 'src/screens/waybi/WaybiPrivacy.tsx'), 'utf8').replace(/\s+/g, ' ');
+  assert.match(privacy, /A report about a person is read only by Waybi&apos;s maker, never by AI/);
+});
+
 check('the app and the server offer the same reasons in the same words', () => {
   const server = readFileSync(join(ROOT, 'functions/src/apps/waybi/personReports.ts'), 'utf8');
   const listed = /PERSON_REASONS = \{([^}]+)\}/.exec(server)?.[1] ?? '';

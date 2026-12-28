@@ -71,8 +71,11 @@ async function makePlace(token: string): Promise<DrivePlace> {
   }
 }
 
-/** Once a day: a folder the owner put in the trash, or that Google no longer shows, gives way to a new one. */
-async function findPlace(token: string): Promise<DrivePlace | null> {
+/**
+ * Once a day, and when the owner connects her Drive again: a folder she put in the trash, or that Google no longer
+ * shows, gives way to a new one.
+ */
+export async function findPersonPlace(token: string): Promise<DrivePlace | null> {
   const { place, oldFolderId } = await readPersonDrive();
   if (place === null) return null;
   const found = await lookForDrive(token, place);
@@ -99,7 +102,7 @@ export const withPersonDrive = (
 ) =>
   withDrive(event, job, async (_, token) => {
     const place = isChecking
-      ? await findPlace(token)
+      ? await findPersonPlace(token)
       : (await readPersonDrive()).place;
     if (place === null && !isMaking) return null;
     return driveDesk(place ?? (await makePlace(token)), token, PEOPLE);

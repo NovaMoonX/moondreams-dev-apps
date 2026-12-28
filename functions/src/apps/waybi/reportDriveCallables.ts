@@ -29,7 +29,11 @@ import {
   revokeUnlessUsed,
   storeRefreshToken,
 } from '../../connections/tokens.js';
-import { PERSON_DRIVE_PATH, readPersonDrive } from './personDrive.js';
+import {
+  findPersonPlace,
+  PERSON_DRIVE_PATH,
+  readPersonDrive,
+} from './personDrive.js';
 import {
   DRIVE_PATH,
   forgetFiles,
@@ -223,6 +227,8 @@ export const finishWaybiReportDrive = onCall(OPTIONS, async (request) => {
     const place = before && (await lookForDrive(token, before));
     // Deleting takes along the files of a folder in the trash. One Google hides is left for the owner to delete.
     if (place === 'missing' || place === 'gone') await forgetFiles(token);
+    // The one for reports about people has the same sign-in; the next report, or the day's match, makes a new one.
+    await findPersonPlace(token);
     const { folderId, sheetId, reportsTabId } =
       before && place === 'there' ? before : await makeReportDrive(token);
     return {
