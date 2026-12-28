@@ -5,13 +5,14 @@ import {
   Screen,
   Sheet,
   useActionModal,
+  useBringToTop,
   useToast,
 } from '@moondreams/native-ui';
 import { getApp } from '@react-native-firebase/app';
 import { getAuth, reload } from '@react-native-firebase/auth';
 import { router, useFocusEffect } from 'expo-router';
 import { ChevronRight, Mail, Phone, ShieldBan, Sparkles, Trash2 } from 'lucide-react-native';
-import { type ReactNode, useCallback, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { useCSSVariable } from 'uniwind';
 
@@ -91,6 +92,21 @@ export default function Account() {
   const [emailOpen, setEmailOpen] = useState(false);
   const [email, setEmail] = useState('');
   const deletion = usePendingDeletion(user?.uid ?? null);
+  // Once deletion is asked for, the card with its day and Cancel deletion takes the top of the screen, but the person
+  // comes back here still scrolled down to where Delete account was, with only a toast to say it worked. So the screen
+  // goes back to its top once, as the card appears; not when the screen opens on a deletion already asked for.
+  const { backToTop, link: screenLink } = useBringToTop();
+  const seenWithout = useRef(false);
+  useEffect(() => {
+    if (!deletion.loaded) return;
+    if (!deletion.pending) {
+      seenWithout.current = true;
+      return;
+    }
+    if (!seenWithout.current) return;
+    seenWithout.current = false;
+    backToTop();
+  }, [deletion.loaded, deletion.pending, backToTop]);
   const destructive = String(useCSSVariable('--color-destructive') ?? '');
   const muted = String(useCSSVariable('--color-muted-foreground') ?? '');
   const units = useUnits();
@@ -146,6 +162,7 @@ export default function Account() {
 
   return (
     <Screen
+      link={screenLink}
       className='gap-5 pt-6'
       footer={
         <View className='gap-2'>
