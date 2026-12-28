@@ -7,5 +7,6 @@ its update number instead (people already have those, so the next What's new lea
 boils "Next version" down into that version's entry in src/constants/whatsNew.ts, then clears both lists.
 
 Next version (0.1.7):
+- When Waybi needs an update, you can take a break from all your circles right from that screen, so nobody sees where you are until you've updated.
 
 Shipped over the air:
