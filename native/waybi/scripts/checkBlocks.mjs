@@ -2,7 +2,7 @@
 // src/circles/knownCircles.ts), with the words of the drawings Nova approved on Dec 28. The app has no test runner, so
 // this runs the pure functions with Node's type stripping. Run: npm run -s blocks:check
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 
 import {
   asSeen,
@@ -75,6 +75,29 @@ const cases = [
     assert.match(map, /others\.filter\(\(member\) => shares\(member\) && readsLive\(member\)\)/);
     assert.match(map, /splitBlocked\(everyoneElse, blocks/);
     assert.match(map, /seen\.map\(\(member\) => asSeen\(member, grants\[member\.uid\]\)\)/);
+  }],
+  ["a screen that reads a circle's members shows someone else's level or break only through asSeen", () => {
+    // Each of these uses only the signed-in person's own level or break, so there is nothing to give away.
+    const own = new Set([
+      'app/circles/[cid].tsx',
+      'app/circles/[cid]/sees.tsx',
+      'app/circles/index.tsx',
+      'app/onboarding/ready.tsx',
+      'app/places/[key].tsx',
+      'circles/useCircleSees.ts',
+      'live/useLiveDriver.ts',
+    ]);
+    const src = new URL('../src/', import.meta.url);
+    const flagged = readdirSync(src, { recursive: true })
+      .filter((file) => /\.tsx?$/.test(file) && !file.startsWith('data/'))
+      .filter((file) => {
+        const text = readFileSync(new URL(encodeURI(file), src), 'utf8');
+        const readsMembers = /\b(watchCircleMembers|useMyCircles|useCircle|useCircleSees|usePlaces)\(/.test(text);
+        const usesLevel = /\.level\b|\blevel:|breakUntil|\bgoLive\b|memberShows|alertsFor\(/.test(text);
+        return readsMembers && usesLevel && !/\basSeen\(/.test(text);
+      });
+    assert.deepEqual(flagged.filter((file) => !own.has(file)), [], 'Show them through asSeen (src/blocks/blockModel.ts), or a block gives itself away.');
+    assert.deepEqual([...own].filter((file) => !flagged.includes(file)), [], 'On the list for nothing: take these off.');
   }],
   ['a read the rules refuse to the end shows as Hidden, with no error', () => {
     assert.equal(isRefusal(new Error('[database/permission-denied] Client does not have permission')), true);
