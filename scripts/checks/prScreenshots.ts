@@ -95,34 +95,48 @@ function findProblems(section: string[]): string[] {
   return [...empty, ...cellProblems, ...linkProblems];
 }
 
-// GitHub answers 503 now and then when many images are fetched at once.
-async function fetchWithRetry(url: string, triesLeft = 2): Promise<Response> {
+// GitHub answers 503 now and then when many images are fetched at once, so
+// images are fetched a few at a time and a 5xx is tried again after a longer wait.
+const FETCH_BATCH_SIZE = 6;
+
+async function fetchWithRetry(url: string, triesLeft = 4): Promise<Response> {
   const response = await fetch(url, {
     redirect: 'follow',
     signal: AbortSignal.timeout(15_000),
   });
   if (response.status < 500 || triesLeft <= 1) return response;
   await response.body?.cancel();
-  await new Promise((resolve) => setTimeout(resolve, 2_000));
+  await new Promise((resolve) => setTimeout(resolve, 2_000 * (5 - triesLeft)));
   return fetchWithRetry(url, triesLeft - 1);
 }
 
+async function checkImage(url: string): Promise<string | null> {
+  try {
+    const response = await fetchWithRetry(url);
+    await response.body?.cancel();
+    const type = response.headers.get('content-type') ?? '';
+    if (!response.ok)
+      return `An image does not load (${response.status}): ${url}`;
+    return type.startsWith('image/')
+      ? null
+      : `An image link is not an image (${type}): ${url}`;
+  } catch (error) {
+    return `An image could not be fetched (${error instanceof Error ? error.message : 'unknown'}): ${url}`;
+  }
+}
+
 async function findDeadImages(urls: string[]): Promise<string[]> {
-  const results = await Promise.all(
-    urls.map(async (url) => {
-      try {
-        const response = await fetchWithRetry(url);
-        await response.body?.cancel();
-        const type = response.headers.get('content-type') ?? '';
-        if (!response.ok)
-          return `An image does not load (${response.status}): ${url}`;
-        return type.startsWith('image/')
-          ? null
-          : `An image link is not an image (${type}): ${url}`;
-      } catch (error) {
-        return `An image could not be fetched (${error instanceof Error ? error.message : 'unknown'}): ${url}`;
-      }
-    }),
+  const batches = Array.from(
+    { length: Math.ceil(urls.length / FETCH_BATCH_SIZE) },
+    (_, index) =>
+      urls.slice(index * FETCH_BATCH_SIZE, (index + 1) * FETCH_BATCH_SIZE),
+  );
+  const results = await batches.reduce<Promise<(string | null)[]>>(
+    async (done, batch) => [
+      ...(await done),
+      ...(await Promise.all(batch.map(checkImage))),
+    ],
+    Promise.resolve([]),
   );
   return results.filter((problem) => problem !== null);
 }
