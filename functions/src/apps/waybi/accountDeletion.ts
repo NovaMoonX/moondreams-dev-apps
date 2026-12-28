@@ -89,6 +89,8 @@ export const PERSON_NODES = [
   'myReports', // their own list of the problems they reported; the reports go first, by `deleteReports`
   'reportSends', // how many they sent today, and the keys of what they sent
   'liveWanted', // their own level, break and Go Live per circle, for their phone's Live (server-only writes)
+  'settings', // their own settings, such as being told when their location stops updating
+  'quietPhones', // the server's note of a quiet phone and the notifications sent about it (server-only)
 ] as const;
 
 /**
