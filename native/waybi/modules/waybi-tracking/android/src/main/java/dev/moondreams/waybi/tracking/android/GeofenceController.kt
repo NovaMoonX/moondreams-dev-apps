@@ -68,6 +68,9 @@ internal object GeofenceController {
 
     private fun prefs() = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
+    /** Between resume (tracking on) and Stop: only then do fixes, readings and crossings count. */
+    private fun watching() = prefs().getBoolean(ACTIVE, false)
+
     // ---- what the app, tracking and the receivers call ------------------------------------------
 
     /** The places to watch, as JSON from the app (`src/places/watchList.ts`). */
@@ -85,7 +88,8 @@ internal object GeofenceController {
             lastSendTry = nowMs
             thread.execute { sendWaiting() }
         }
-        if (state.places.isEmpty()) return
+        // After Stop nothing more is watched: a late fix (passive, or the answer to a crossing's fix) records no visit.
+        if (state.places.isEmpty() || !watching()) return
         // Android dropped every geofence ("not available", after network location was off): put them back now that
         // location works again, rather than wait for tracking to restart.
         if (fencesLost) {
@@ -102,7 +106,7 @@ internal object GeofenceController {
     /** A confident activity reading, for arrivals by car (#1605): walking after a stop inside counts at once. */
     fun moving(appContext: Context, nowMs: Long, activity: Activity) {
         init(appContext)
-        if (state.places.isEmpty() || (activity != Activity.WALKING && activity != Activity.DRIVING)) return
+        if (state.places.isEmpty() || !watching() || (activity != Activity.WALKING && activity != Activity.DRIVING)) return
         send(PlaceEvent.Moving(nowMs, activity, nowMs))
     }
 
@@ -180,6 +184,11 @@ internal object GeofenceController {
             // Android removes all of an app's geofences when it sends this (its geofencing guide): they go back up
             // with the next fix (see fix).
             if (event?.errorCode == GeofenceStatusCodes.GEOFENCE_NOT_AVAILABLE) fencesLost = true
+            done()
+            return
+        }
+        // A crossing that Android delivers after Stop is dropped, as the fences are removed then.
+        if (!watching()) {
             done()
             return
         }

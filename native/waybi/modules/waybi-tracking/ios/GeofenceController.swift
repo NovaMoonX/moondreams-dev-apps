@@ -109,7 +109,8 @@ final class GeofenceController: NSObject, CLLocationManagerDelegate {
         self.lastSendTry = Self.now()
         self.sendWaiting()
       }
-      guard self.placesKnown else { return }
+      // After Stop nothing more is watched: a late fix records no visit.
+      guard self.placesKnown, self.active else { return }
       let speed = (sample["speedMps"] as? Double).map { ",\"speedMps\":\($0)" } ?? ""
       self.process("{\"type\":\"fix\",\"nowMs\":\(Self.now()),\"atMs\":\(atMs),\"lat\":\(lat),\"lon\":\(lon),\"accuracyM\":\(accuracy)\(speed)}")
     }
@@ -119,7 +120,7 @@ final class GeofenceController: NSObject, CLLocationManagerDelegate {
   func moving(_ activity: String) {
     guard activity == "WALKING" || activity == "DRIVING" else { return }
     queue.async {
-      guard self.placesKnown else { return }
+      guard self.placesKnown, self.active else { return }
       let now = Self.now()
       self.process("{\"type\":\"moving\",\"nowMs\":\(now),\"activity\":\"\(activity)\",\"atMs\":\(now)}")
     }
@@ -182,6 +183,8 @@ final class GeofenceController: NSObject, CLLocationManagerDelegate {
     let id = region.identifier
     let now = Self.now()
     queue.async {
+      // A crossing delivered after Stop is dropped, as the regions are removed then.
+      guard self.active else { return }
       if id == Self.ringId {
         if !entered { self.process("{\"type\":\"leftRing\",\"nowMs\":\(now)}") }
         return
@@ -191,9 +194,9 @@ final class GeofenceController: NSObject, CLLocationManagerDelegate {
         "type": "fence", "nowMs": now, "placeId": id, "entered": entered, "atMs": now,
       ]), let json = String(data: data, encoding: .utf8) else { return }
       self.process(json)
+      // A place crossing is backed by a fix, never by the region alone: ask for one (not for the ring, as on Android).
+      DispatchQueue.main.async { TrackingController.shared.requestFix() }
     }
-    // A crossing is backed by a fix, never by the region alone: ask for one.
-    DispatchQueue.main.async { TrackingController.shared.requestFix() }
   }
 
   // MARK: Carrying out the core's commands (on the queue)

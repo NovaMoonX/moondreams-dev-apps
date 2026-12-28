@@ -322,7 +322,8 @@ class TrackingEngine(val config: TrackingConfig = TrackingConfig()) {
     /**
      * [state] with its remembered times moved back, if its last fix is dated after now by more than the slack. Only the
      * phone's clock moving back can do that: a fix is dated `now - its age`, so a late or cached fix is old, never
-     * ahead. The shift puts the last fix just before [p]. Deadlines set from outside (Live, a viewer's wish) stay.
+     * ahead. The shift puts the last fix just before [p]. Deadlines set from outside (Live's lease, a viewer's wish) move
+     * back too: they were set on the old clock, so left as they are they would run as much longer as the clock went back.
      */
     private fun clockWentBack(state: State, p: Point, nowMs: Long): State {
         val last = state.lastAccepted ?: return state
@@ -339,6 +340,8 @@ class TrackingEngine(val config: TrackingConfig = TrackingConfig()) {
             stillCenter = state.stillCenter?.back(),
             stillSinceMs = state.stillSinceMs?.back(),
             demandStartedMs = state.demandStartedMs?.back(),
+            demandUntilMs = state.demandUntilMs?.back(),
+            liveUntilMs = state.liveUntilMs?.back(),
             demandLastEndMs = state.demandLastEndMs?.back(),
             demandCooldownUntilMs = state.demandCooldownUntilMs?.back(),
             wakeAtMs = state.wakeAtMs?.back(),

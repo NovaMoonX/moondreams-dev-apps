@@ -27,7 +27,8 @@ export default function CheckInScreen() {
   const { addToast } = useToast();
   const { circles } = useMyCircles(me);
   const record = useCheckIn(me || null, asker || null);
-  // Someone blocked since they asked can't be answered (the server refuses it), so this says so in place of the buttons.
+  // Someone blocked since they asked can't be answered (the server refuses it), so this says so in place of the buttons;
+  // the buttons wait for the blocks to be read, so they never show for a moment and go.
   const { blocks } = useMyBlocks(me || null);
   const isBlocked = blocks !== null && Object.hasOwn(blocks, asker);
   const [busy, setBusy] = useState<Answer | null>(null);
@@ -39,7 +40,7 @@ export default function CheckInScreen() {
     () => circles?.flatMap((circle) => circle.members).find((member) => member.uid === asker)?.name ?? 'Someone',
     [circles, asker],
   );
-  const open = !isBlocked && !!record && record.answer === null && said === null && nowMs - record.askedAt <= ANSWER_WITHIN_MS;
+  const open = blocks !== null && !isBlocked && !!record && record.answer === null && said === null && nowMs - record.askedAt <= ANSWER_WITHIN_MS;
   const answered = said ?? record?.answer ?? null;
 
   const answer = async (choice: Answer) => {

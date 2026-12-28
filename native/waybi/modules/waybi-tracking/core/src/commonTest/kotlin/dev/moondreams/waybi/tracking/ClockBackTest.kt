@@ -49,6 +49,18 @@ class ClockBackTest {
     }
 
     @Test
+    fun liveEndsAsSoonAfterTheClockWentBackAsBefore() {
+        // Live's lease was set on the old clock: it ends 10 minutes after it was given, not 2 hours and 10 minutes.
+        val t = 1_800_000_000_000L
+        var s = tracking(t)
+        s = engine.process(s, Event.Live(t, LiveMode.ON, t + 10 * 60_000L)).state
+        val back = t - 2 * hour + 10_000
+        s = engine.process(s, Event.Sample(back, fix(back, lat = 40.0001))).state
+        val left = (s.liveUntilMs ?: 0) - back
+        assertTrue(left in 1..10 * 60_000L, "Live has ${left / 60_000} min left after the clock went back")
+    }
+
+    @Test
     fun aLateFixIsNotAClockChange() {
         // A fix that waited (dated by its age, so before now) stays out of order, and the state is not moved.
         val t = 1_800_000_000_000L
