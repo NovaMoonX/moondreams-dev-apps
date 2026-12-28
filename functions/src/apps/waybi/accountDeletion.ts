@@ -115,6 +115,7 @@ export const NODES_NOT_KEYED_BY_PERSON = [
   'invites', // keyed by code: a code the person made goes with them, the rest stay with their circles (#1655)
   'circlePhotos', // keyed by circle: leaving a circle removes their copy there (#1765)
   'problemReports', // keyed by number: the person's go by `deleteReports`, with their pictures
+  'circlePicture', // keyed by circle: the circle's own picture; leaving a circle removes a photo they gave it
   'meta',
 ] as const;
 

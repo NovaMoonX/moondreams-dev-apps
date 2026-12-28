@@ -18,6 +18,9 @@ import {
   PageHeader,
   useAndroidBack,
 } from '@/circles/parts';
+import { CirclePicture } from '@/circles/CirclePicture';
+import { ChangePicture } from '@/circles/CirclePictureSheet';
+import { canChangePicture } from '@/circles/pictureModel';
 import { LevelPicker } from '@/circles/LevelPicker';
 import { SeesLink } from '@/circles/SeesLink';
 import {
@@ -178,13 +181,17 @@ export default function CircleScreen() {
         </View>
       }
     >
-      <View className='gap-1'>
-        <PageHeader title={name || ' '} />
-        <Text className='text-muted-foreground font-sans text-sm'>
-          {members
-            ? `${peopleLine(members, uid)} · each person chooses what this circle sees of them`
-            : ' '}
-        </Text>
+      <PageHeader title={name || ' '} />
+      <View className='flex-row items-center gap-4'>
+        <CirclePicture cid={cid} name={name || null} size={80} />
+        <View className='min-w-0 flex-1 items-start gap-2'>
+          <Text className='text-muted-foreground font-sans text-sm'>
+            {members
+              ? `${peopleLine(members, uid)} · each person chooses what this circle sees of them`
+              : ' '}
+          </Text>
+          {canChangePicture(meta, uid) ? <ChangePicture cid={cid} name={name} uid={uid} /> : null}
+        </View>
       </View>
       {mine ? (
         <>
