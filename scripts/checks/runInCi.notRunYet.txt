@@ -53,7 +53,6 @@
 /package.json check:runway-sort-server
 /package.json check:sunset-times
 /package.json check:time-ago
-/package.json check:waybi-places-rules
 /package.json check:waybi-retention-emulator
 /package.json check:yearly-dates
 native/waybi/.maestro/ci/circles.yaml
