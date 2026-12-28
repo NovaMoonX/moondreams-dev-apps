@@ -159,6 +159,7 @@ const cases = [
       // Until its answer screen lands (#1808), a check-in ask opens the map on whoever asked.
       assert.deepEqual(pushTarget('/check-in/abc123'), { pathname: '/(tabs)/map', params: { focus: 'abc123' } });
       assert.equal(pushTarget('/look/from/abc123'), '/look/from/abc123');
+      assert.equal(pushTarget('/reports/abc123'), '/reports/abc123');
       assert.equal(pushTarget('https://example.com'), null);
     },
   ],
