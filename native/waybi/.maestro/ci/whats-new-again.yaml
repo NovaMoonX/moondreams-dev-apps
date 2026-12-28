@@ -15,14 +15,14 @@ appId: dev.moondreams.waybi
 - repeat:
     times: 3
     commands:
-      - runFlow: ../screens/lib/news-card.yaml
+      - runFlow: subflows/news-card.yaml
       - tapOn:
           id: news-card-close
       - extendedWaitUntil:
           notVisible:
             id: news-card
           timeout: 5000
-      - runFlow: ../screens/lib/news-card.yaml
+      - runFlow: subflows/news-card.yaml
       - tapOn:
           id: news-card-see
       - extendedWaitUntil:

@@ -14,7 +14,7 @@ appId: dev.moondreams.waybi
 # A new phone sees no card.
 - assertNotVisible:
     id: news-card
-- runFlow: lib/news-card.yaml
+- runFlow: ../ci/subflows/news-card.yaml
 - waitForAnimationToEnd
 - assertVisible: New in Waybi
 - assertVisible: Center on me
@@ -41,7 +41,7 @@ appId: dev.moondreams.waybi
     notVisible:
       id: news-card
     timeout: 5000
-- runFlow: lib/news-card.yaml
+- runFlow: ../ci/subflows/news-card.yaml
 - tapOn:
     id: news-card-see
 - extendedWaitUntil:
