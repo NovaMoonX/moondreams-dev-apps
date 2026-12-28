@@ -50,6 +50,25 @@ Which change gets a card, a **New** tag, a tip or a question, and when each goes
 - **Labels are made by the owner.** `ota` and `eas-build` exist once in the repo; no workflow creates them.
 - **Releases are opt-in per app: nothing builds, ships, tags or prompts until `<APP>_RELEASES` is `on`.** The repository variable (`WAYBI_RELEASES`) is set by the app's `npm run release:setup` as its very last step, only once every other step and the preflight are in place (`release:check` says whether it is on). Until then all three workflows leave the app out with a notice and end green, PR builds included. Once it is on, a missing secret fails the run. Every workflow takes `dry_run` by hand, which runs without the variable so the owner can test; `mobile-release.yml` also takes `publish_ota`.
 
+## Permissions and store forms
+
+Every permission a native app carries and every store form that asks about one is answered before it ships (owner,
+Dec 28: "Should always be considered for all future store listings for all apps").
+
+- **One table per app, `docs/<app>/permissions.md`.** A row for each Android permission (the app's own modules, its
+  config, Expo's starting template and each library's manifest), each iPhone purpose text, and each store form that
+  asks about them (Google Play's **App content** forms, including Health apps, Financial features and Government apps,
+  which every published app answers even with none; Apple's App Privacy and purpose texts). Each row says who asks,
+  our answer, and where the app itself explains it before the system prompt. Waybi's table is the first.
+- **Read the libraries too.** A dependency can add a permission the app never asked for. The table lists every
+  dependency with the version its Android manifest was read at; a new or changed one is read again.
+- **Block what the app doesn't use** (`android.blockedPermissions` in `app.config.js`, or the plugin's own `false`
+  option) rather than explaining it in a form.
+- **`npm run check:store-permissions`** fails a PR that adds a permission, purpose text or dependency without its row.
+  In CI it reads the app's own manifests, its config and the dependency list; with the app's `node_modules`
+  installed it reads the libraries' manifests as well. It can't see what a native SDK adds at build time (Firebase,
+  Google Play services), so check those rows against the built app before a store review.
+
 ## Rolling back
 
 - **A bad update is replaced, not deleted**: republish the last good commit as the next update number. A bad build is replaced by a new version; the prompt is lowered back to the last good version for the platform that needs it. Backend changes roll back on their own lane, always compatible with both versions.
