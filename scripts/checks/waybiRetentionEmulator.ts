@@ -171,5 +171,84 @@ await check(
   },
 );
 
+// Place arrivals and leavings (`pruneWaybiVisits`, #1707), with the database's own ordering of recordedAt.
+const { pruneWaybiVisits } =
+  await import('../../functions/src/apps/waybi/pruneVisits.ts');
+const runVisits = () =>
+  pruneWaybiVisits.run({
+    scheduleTime: new Date(NOW).toISOString(),
+    jobName: 'check',
+  });
+const visit = (atMs: number, recordedAt: unknown) => ({
+  kind: 'arrived',
+  atMs,
+  pid: 'placeAAAA',
+  cids: { c1: true },
+  sentAtMs: atMs,
+  ...(recordedAt === undefined ? {} : { recordedAt }),
+});
+const visitsOf = async (uid: string) =>
+  Object.keys(
+    ((await read(`waybi/visits/${uid}`)) as object | null) ?? {},
+  ).sort();
+const VISITS = {
+  // Due: the server recorded these 31 days ago and exactly 30 days ago.
+  old: visit(NOW - 31 * DAY, NOW - 31 * DAY),
+  edge: visit(NOW - 30 * DAY, NOW - 30 * DAY),
+  // Kept: a millisecond newer than 30 days, and yesterday.
+  newer: visit(NOW - 30 * DAY + 1, NOW - 30 * DAY + 1),
+  recent: visit(NOW - DAY, NOW - DAY),
+  // Kept: the phone's clock was a year behind, but the server recorded it yesterday.
+  phoneBehind: visit(NOW - 365 * DAY, NOW - DAY),
+  // Kept: no server time, or one that isn't a real time. Only an owner write could store these (the rules require now).
+  missing: visit(NOW - 40 * DAY, undefined),
+  asText: visit(NOW - 40 * DAY, String(NOW - 40 * DAY)),
+  asTrue: visit(NOW - 40 * DAY, true),
+  asFalse: visit(NOW - 40 * DAY, false),
+  tooSmall: visit(NOW - 40 * DAY, 5),
+  ahead: visit(NOW - 40 * DAY, NOW + 365 * DAY),
+};
+
+await check(
+  'Visits go only once the server recorded them 30 days ago or more, from the visits path alone',
+  async () => {
+    const others = {
+      points: { alice: points([40, 1]) },
+      live: { alice: SPOT },
+      circles: { c1: { meta: { name: 'Family', createdBy: 'alice', createdAt: 1 } } },
+      visitAlerts: { alice: { x: { at: NOW - 40 * DAY } } },
+    };
+    await call('PUT', '', {
+      waybi: { ...others, visits: { alice: VISITS, bob: { old: VISITS.old } } },
+    });
+    await runVisits();
+    assert.deepEqual(
+      await visitsOf('alice'),
+      Object.keys(VISITS)
+        .filter((k) => k !== 'old' && k !== 'edge')
+        .sort(),
+    );
+    assert.equal(await read('waybi/visits/bob'), null);
+    // Nothing outside waybi/visits changed, old points included (they go by their own job).
+    for (const [node, value] of Object.entries(others))
+      assert.deepEqual(await read(`waybi/${node}`), value, `waybi/${node} changed`);
+    assert.equal(await read('waybi/meta/pruneVisitsCursor'), null);
+  },
+);
+
+await check('A wrong or missing clock on the run deletes no visit', async () => {
+  await call('PUT', '', { waybi: { visits: { alice: VISITS } } });
+  const before = await read('');
+  for (const bad of [0, Number.NaN, Date.UTC(2101, 0, 1)]) {
+    Date.now = () => bad;
+    try {
+      await runVisits();
+    } finally {
+      Date.now = () => NOW;
+    }
+    assert.deepEqual(await read(''), before, `clock ${bad} deleted something`);
+  }
+});
+
 console.log(`waybi retention emulator checks passed (${passed})`);
 process.exit(0);
