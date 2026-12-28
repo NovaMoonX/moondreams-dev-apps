@@ -15,6 +15,8 @@ const TOGETHER_DEG = 0.001;
 /** Room around the box for a pin's own size, past the top controls and the sheet. */
 const EDGE = 32;
 const SIDE = 48;
+/** The right side past the round buttons (44, 16 from the edge) and half a pin, so nobody's pin is under one of them. */
+const BUTTONS_SIDE = 16 + 44 + 8 + 30;
 /**
  * The framed area never gets shorter than this (a pin and a little room); the sheet is allowed to cover the rest when
  * it's opened up. It was 160, which on a folded Galaxy Fold's short cover screen won over the room kept for the map
@@ -56,7 +58,7 @@ export function cameraFrame(spots: FrameSpot[], padding: FramePadding): CameraFr
   if (east - west < TOGETHER_DEG && north - south < TOGETHER_DEG) {
     return { kind: 'center', center: [(west + east) / 2, (south + north) / 2], zoom: SINGLE_SPOT_ZOOM, padding };
   }
-  return { kind: 'fit', bounds: [west, south, east, north], padding };
+  return { kind: 'fit', bounds: [west, south, east, north], padding: { ...padding, right: BUTTONS_SIDE } };
 }
 
 /** What framing has done for the circle on show. */

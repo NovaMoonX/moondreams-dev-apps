@@ -3,6 +3,9 @@
 appId: dev.moondreams.waybi
 ---
 - runFlow: lib/start.yaml
+# The server takes no report about someone whose account is gone, so Kai needs one.
+- runScript:
+    file: lib/kai-account.js
 - extendedWaitUntil:
     visible:
       id: person-row-seed-kai

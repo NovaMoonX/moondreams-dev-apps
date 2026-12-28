@@ -1,5 +1,5 @@
 import { cn, Sheet } from '@moondreams/native-ui';
-import { type LayoutChangeEvent, Pressable, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 
 import { CirclePicture } from '@/circles/CirclePicture';
@@ -35,22 +35,21 @@ const ChevronDown = ({ color }: { color: string }) => (
   </Svg>
 );
 
+/** Large text stops growing here in the button, as on the tab bar, so the level still fits beside a name. */
+const MAX_SCALE = 1.3;
+
 /**
- * The button: the circle's name with the badge under it, so a long name and a long level both fit at large text on a
- * narrow phone. The whole button is one target that opens the list; the badge does nothing of its own.
+ * The button: one line, as tall as the round buttons beside it (owner, Dec 28: with the level under the name it "is
+ * tall, which is odd"). The level always shows whole and a long name gives way with "…"; the picture and the list still
+ * say which circle it is. At 360 points wide and MAX_SCALE the name keeps about 60 points beside the longest level. The
+ * whole button is one target that opens the list; the badge does nothing of its own.
  */
 export function CircleButton({
   circle,
   onPress,
-  onLayout,
   chevron,
   ...shared
-}: Shared & {
-  circle: SwitcherCircle;
-  onPress: () => void;
-  onLayout?: (event: LayoutChangeEvent) => void;
-  chevron: string;
-}) {
+}: Shared & { circle: SwitcherCircle; onPress: () => void; chevron: string }) {
   const mine = useMyBadge({ ...shared, cid: circle.cid, name: circle.name, me: meIn(circle, shared.uid) });
   return (
     <Pressable
@@ -58,17 +57,24 @@ export function CircleButton({
       accessibilityRole='button'
       accessibilityLabel={[`${circle.name}.`, mine?.spoken, 'Switch circle'].filter(Boolean).join(' ')}
       onPress={onPress}
-      onLayout={onLayout}
-      className='bg-popover border-border min-h-[52px] shrink flex-row items-center gap-2 rounded-[26px] border py-1.5 pl-2.5 pr-4'
+      // Drawn at 44 points, it takes touches over 48, the least Android asks for. The map's row leaves the 2 above and
+      // below, since a touch area ends where its parent does.
+      hitSlop={{ top: 2, bottom: 2 }}
+      className='bg-popover border-border h-11 shrink flex-row items-center gap-2 rounded-full border pl-1.5 pr-3'
     >
-      <Picture circle={circle} size={34} />
-      <View className='shrink items-start gap-0.5'>
-        <Text numberOfLines={1} className='font-sans-extrabold text-foreground max-w-[260px] text-base leading-5'>
-          {circle.name}
-        </Text>
-        {mine ? <MyLevelBadge badge={mine.badge} /> : null}
+      <Picture circle={circle} size={30} />
+      <Text
+        numberOfLines={1}
+        maxFontSizeMultiplier={MAX_SCALE}
+        className='font-sans-extrabold text-foreground max-w-[260px] shrink text-base leading-5'
+      >
+        {circle.name}
+      </Text>
+      {mine ? <MyLevelBadge badge={mine.badge} maxScale={MAX_SCALE} /> : null}
+      {/* Its middle is the button's. The phone flow checks the badge starts above it, so the badge is beside the name. */}
+      <View testID='circle-switcher-arrow' collapsable={false} className='-ml-1'>
+        <ChevronDown color={chevron} />
       </View>
-      <ChevronDown color={chevron} />
     </Pressable>
   );
 }
@@ -105,7 +111,7 @@ function CircleRow({
   );
 }
 
-/** The list the button opens: tap a circle to show it on the map. The badge sits under the name, as on the button. */
+/** The list the button opens: tap a circle to show it on the map. Here the badge sits under the name, which has the room. */
 export function CirclePicker({
   circles,
   selectedCid,

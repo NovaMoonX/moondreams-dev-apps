@@ -59,20 +59,36 @@ export function useMyBadge({
   };
 }
 
-/** `onTint` for a badge on a tinted row, where the usual fill would disappear. */
-export function MyLevelBadge({ badge, onTint = false }: { badge: MyBadge; onTint?: boolean }) {
+/**
+ * `onTint` for a badge on a tinted row, where the usual fill would disappear. `maxScale` where the badge shares one line
+ * with a name: its words stop growing there and are never cut short, so the name gives way instead.
+ */
+export function MyLevelBadge({
+  badge,
+  onTint = false,
+  maxScale,
+}: {
+  badge: MyBadge;
+  onTint?: boolean;
+  maxScale?: number;
+}) {
   return (
     <View
       testID='my-level-badge'
       className={cn(
-        'shrink flex-row items-center gap-1.5 rounded-full px-2 py-0.5',
+        'flex-row items-center gap-1.5 rounded-full px-2 py-0.5',
+        maxScale === undefined ? 'shrink' : 'shrink-0',
         onTint ? 'bg-popover' : 'bg-secondary',
       )}
     >
       {badge.tone === 'plain' ? null : (
         <View className={cn('h-2 w-2 rounded-full', badge.tone === 'live' ? 'bg-live' : 'bg-stale')} />
       )}
-      <Text numberOfLines={1} className='font-sans-extrabold text-secondary-foreground shrink text-[12px]'>
+      <Text
+        numberOfLines={1}
+        maxFontSizeMultiplier={maxScale}
+        className='font-sans-extrabold text-secondary-foreground shrink text-[12px]'
+      >
         {badge.word}
       </Text>
     </View>

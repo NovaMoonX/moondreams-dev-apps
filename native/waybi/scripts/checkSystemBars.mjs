@@ -9,6 +9,8 @@
 // 4. Nothing behind the keyboard: a file that calls `useBringToTop` and also draws the `Screen` passes the hook's
 //    `link` to that Screen. A hook above its Screen can't read the Screen's context, and with an empty default the
 //    field never moves, without any error (#1843: Add a place and Places, six phone check runs).
+// 5. The shared Sheet hands the sheet library one footer function for as long as it's open. A new one on each draw makes
+//    its buttons again, and a press halfway through is lost (very likely #1940's "Block Kai", tapped over a map that was redrawing).
 // Run by `npm run bars:check` and the Mobile checks workflow. docs/conventions/foldables.md has the rules behind it.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -79,6 +81,13 @@ walk(path.join(ROOT, 'src')).forEach((file) => {
     );
 });
 assert.ok(lifting >= 3, 'useBringToTop is used on Add a place, Places and the phone steps');
+
+// 5. A sheet's buttons survive a redraw.
+const sheet = fs.readFileSync(path.join(ROOT, '../../packages/native-ui/src/Sheet.tsx'), 'utf8');
+const footerDeps = sheet.match(/const renderFooter = useCallback\([\s\S]*?\n {4}\[([^\]]*)\],\n {2}\);/)?.[1];
+assert.ok(footerDeps !== undefined && /footerComponent=\{footer \? renderFooter : undefined\}/.test(sheet), "Sheet's footer function was found");
+if (/\bfooter\b/.test(footerDeps))
+  problems.push("packages/native-ui/src/Sheet.tsx: renderFooter changes with the buttons, so every redraw makes them again and a press is lost. Pass them through the store (SheetButtons.tsx).");
 
 if (problems.length > 0) {
   problems.forEach((line) => console.error(`::error::${line}`));

@@ -14,6 +14,7 @@ Next version (0.1.7):
 - If you made a circle, you can take someone out of it.
 - You can report someone from the same place. Only Waybi's maker reads it, and we don't tell them.
 - Waybi has a few short rules now. You'll see them once, right after you update.
+- The circle button on the map is one line now: the circle's name with what it sees of you right beside it.
 - Photos show everywhere a person does: in a circle's list, when you join, and on Your account, never Pip.
 - Something not right? Tap "Report a problem" on the map, "Places" or "Sharing", or shake your phone. You can add a picture of the screen. "Your reports" shows what happens next.
 
