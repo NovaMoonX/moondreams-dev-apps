@@ -1,17 +1,17 @@
 import { useRef } from 'react';
 import type { RefObject } from 'react';
 
-import { Avatar, Modal } from '@moondreamsdev/dreamer-ui/components';
+import { Modal } from '@moondreamsdev/dreamer-ui/components';
 import { useActionModal, useToast } from '@moondreamsdev/dreamer-ui/hooks';
 
 import PhotoPicker from '@/components/forms/PhotoPicker';
 import { useSheetHistory } from '@/hooks/useBackHistory';
 import { useImageUpload } from '@/hooks/useImageUpload';
-import { getInitials } from '@/utils/accountUtils';
 import { getErrorMessage, getStorageErrorMessage } from '@/utils/errorUtils';
 import { deleteFile, uploadFile } from '@lib/firebase/storage';
 
 import type { Cat } from '../types';
+import CatPicture from './CatPicture';
 import CatProfileForm from './CatProfileForm';
 
 interface CatDetailsModalProps {
@@ -126,13 +126,7 @@ function CatDetailsModalContent({
   return (
     <>
       <div className='mb-4 flex flex-col items-center gap-2'>
-        <Avatar
-          src={photoUpload.previewUrl ?? undefined}
-          alt={cat.name}
-          initials={photoUpload.previewUrl ? undefined : getInitials(cat.name)}
-          size='2xl'
-          shape='circle'
-        />
+        <CatPicture name={cat.name} photoURL={photoUpload.previewUrl} size='2xl' />
         <h2 className='text-lg font-semibold'>{cat.name}</h2>
         <PhotoPicker
           photoUrl={photoUpload.previewUrl}

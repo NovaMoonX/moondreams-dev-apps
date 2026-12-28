@@ -10,14 +10,17 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Share, Text, View } from 'react-native';
 
 import { useAuth } from '@/auth/AuthProvider';
+import { PersonPicture } from '@/components/PersonPicture';
 import {
-  Avatar,
-  BackButton,
   CodeBoxes,
   goBack,
   GroupHeading,
+  PageHeader,
   useAndroidBack,
 } from '@/circles/parts';
+import { CirclePicture } from '@/circles/CirclePicture';
+import { ChangePicture } from '@/circles/CirclePictureSheet';
+import { canChangePicture } from '@/circles/pictureModel';
 import { LevelPicker } from '@/circles/LevelPicker';
 import { SeesLink } from '@/circles/SeesLink';
 import {
@@ -35,6 +38,7 @@ import {
   useCircle,
 } from '@/data/circles';
 import type { SharingLevel } from '@/data/sharing';
+import { usePhotosIn } from '@/data/photos';
 import { readMyPlaces, watchMyPlaces } from '@/data/places';
 import { useShowError } from '@/debug/DebugDetails';
 import { NotSentYet, stillSees } from '@/circles/NotSentYet';
@@ -54,6 +58,7 @@ export default function CircleScreen() {
   const { user } = useAuth();
   const uid = user?.uid ?? '';
   const { meta, members, error } = useCircle(cid);
+  const photoOf = usePhotosIn(cid, uid || null);
   const { confirm } = useActionModal();
   const { addToast } = useToast();
   const showError = useShowError();
@@ -149,7 +154,7 @@ export default function CircleScreen() {
 
   return (
     <Screen
-      className='gap-4 pt-14'
+      className='gap-4 pt-3'
       footer={
         <View className='gap-2'>
           <Button
@@ -176,19 +181,17 @@ export default function CircleScreen() {
         </View>
       }
     >
-      <BackButton />
-      <View className='gap-1'>
-        <Text
-          accessibilityRole='header'
-          className='font-title text-foreground text-[30px] leading-[35px]'
-        >
-          {name || ' '}
-        </Text>
-        <Text className='text-muted-foreground font-sans text-sm'>
-          {members
-            ? `${peopleLine(members, uid)} · each person chooses what this circle sees of them`
-            : ' '}
-        </Text>
+      <PageHeader title={name || ' '} />
+      <View className='flex-row items-center gap-4'>
+        <CirclePicture cid={cid} name={name || null} size={80} />
+        <View className='min-w-0 flex-1 items-start gap-2'>
+          <Text className='text-muted-foreground font-sans text-sm'>
+            {members
+              ? `${peopleLine(members, uid)} · each person chooses what this circle sees of them`
+              : ' '}
+          </Text>
+          {canChangePicture(meta, uid) ? <ChangePicture cid={cid} name={name} uid={uid} /> : null}
+        </View>
       </View>
       {mine ? (
         <>
@@ -202,7 +205,7 @@ export default function CircleScreen() {
       <View className='gap-3'>
         {(members ?? []).map((member) => (
           <View key={member.uid} className='flex-row items-center gap-3'>
-            <Avatar member={member} />
+            <PersonPicture uid={member.uid} name={member.name} photo={photoOf(member.uid)} />
             <Text className='font-sans-bold text-foreground flex-1 text-base'>
               {member.uid === uid
                 ? `${member.name ?? 'You'} (you)`

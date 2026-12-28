@@ -2,7 +2,7 @@
 
 Waybi's MVP is built by four sessions side by side, one per lane (owner, Dec 22: "Yes, split it up", then "Set these up" and "Do all five"). This page says who owns what, which files need a heads-up before anyone changes them, and how a PR gets from a lane onto main. Every lane reads it before touching shared code, and again when it picks up after a break. The owner's decisions, and the questions still open for her, are in [decisions.md](decisions.md).
 
-Every lane weighs its work against [Waybi's principles](principles.md) (simple, transparent, trustworthy) and gives each PR the section they ask for; feedback from the owner is logged in [feedback-log.md](feedback-log.md), and the PR that answers it updates its entry.
+Every lane weighs its work against [Waybi's principles](principles.md) (intuitive, transparent, trustworthy) and gives each PR the section they ask for; feedback from the owner is logged in [feedback-log.md](feedback-log.md), and the PR that answers it updates its entry.
 
 A lane's thread is its Claude Duet thread, and the coordinator is the channel session that briefs the lanes and talks to the owner.
 
@@ -53,6 +53,14 @@ The Live level, Go Live and Ask to check in (#1673 to #1679).
 - The Live record `waybi/stream/{uid}` and Go Live on member records: its rules in `database.rules.json` and its grants in `functions/src/apps/waybi/sharingGrants.ts`, both shared files.
 - `docs/decisions/2026-12-22-waybi-live-record.md`, and the Live and Go Live screens as they are added.
 - The 2-second pace while moving (#1674) changes the tracking module, so its timing is agreed with the build lane first.
+
+### Block and report
+
+Blocking, removing and reporting someone, and the rules people agree to, built for store review (#1935, #1938). Three PRs in order: #1940 (block, unblock, remove: server and screens), then the rules screen after sign-in, then reporting someone on top of #1933.
+
+- New in `database.rules.json`: who blocked whom (only the blocker reads it) and when each person agreed to the rules; the Live and Live-record reads check blocks.
+- Shared files it changes: `database.rules.json`, `sharingSync.ts`, `checkIn.ts`, `checkInCallables.ts`, `visitAlerts.ts`, `waybiDevices.ts`, `accountDeletion.ts`, `invites.ts`, and on the phone `map.tsx`, `PersonPage.tsx`, `PersonRow.tsx`, `circles/[cid].tsx`, `account.tsx`, `_layout.tsx`.
+- Once #1940 is on main, #1795 (Look now) and #1911 can't merge without its askDelivery check, so a blocked person's ask never reaches the person who blocked them. Whichever of them lands last adds it.
 
 ### No lane yet
 

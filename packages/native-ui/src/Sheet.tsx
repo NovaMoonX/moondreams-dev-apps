@@ -7,13 +7,14 @@ import {
   BottomSheetScrollView,
   BottomSheetView,
 } from '@gorhom/bottom-sheet';
-import { createContext, type ReactNode, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { createContext, memo, type ReactNode, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { BackHandler, StyleSheet, Text, View } from 'react-native';
 import { KeyboardController } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useCSSVariable } from 'uniwind';
 
 import { cn } from './cn';
+import { READABLE_WIDTH } from './Screen';
 import { FOOTER_GAP } from './StickyFooter';
 
 export type SheetProps = {
@@ -48,6 +49,22 @@ export function useIsInSheet(): boolean {
   return useContext(InSheet);
 }
 
+type HeldProps = { isHeld: boolean; children: ReactNode };
+
+/**
+ * Leaves what it holds alone while `isHeld`. @gorhom/bottom-sheet hands a sheet's content to its host again on every
+ * draw, and one that lands just as the sheet has closed puts the closed sheet back in the host, out of sight. The next
+ * present() then finds it already there and never opens it, with no error (the map's circle list, Dec 27: a screen
+ * that redraws often, as the map does with someone on Live, met it after a few opens). So a sheet that is sliding away
+ * isn't drawn again until it has gone.
+ */
+const StillWhileLeaving = memo(
+  function StillWhileLeaving({ children }: HeldProps) {
+    return children;
+  },
+  (_shown, next) => next.isHeld,
+);
+
 /**
  * A bottom sheet that sizes to its content, lifts above the keyboard while one of its fields is focused, and
  * settles back with no gap when the keyboard closes. A keyboard the screen underneath left open is closed before it
@@ -75,6 +92,13 @@ export function Sheet({ isOpen, onClose, title, description, children, footer, s
   const closeWhenOpen = useRef(false);
   const reopenWhenClosed = useRef(false);
   const [dismissals, setDismissals] = useState(0);
+  // Sliding away, however it was asked to close (StillWhileLeaving above).
+  const [isLeaving, setIsLeaving] = useState(false);
+  // The parent's newest onClose, since a sheet sliding away keeps the props it had when it started to.
+  const newestOnClose = useRef(onClose);
+  useEffect(() => {
+    newestOnClose.current = onClose;
+  }, [onClose]);
 
   const close = useCallback(() => {
     if (phase.current === 'open') {
@@ -125,21 +149,28 @@ export function Sheet({ isOpen, onClose, title, description, children, footer, s
     },
     [close],
   );
-  const onAnimate = useCallback((_from: number, toIndex: number) => onStarted(toIndex), [onStarted]);
+  const onAnimate = useCallback(
+    (_from: number, toIndex: number) => {
+      setIsLeaving(toIndex < 0);
+      onStarted(toIndex);
+    },
+    [onStarted],
+  );
   const onChange = useCallback((index: number) => onStarted(index), [onStarted]);
 
   const onDismissed = useCallback(() => {
     phase.current = 'closed';
+    setIsLeaving(false);
     if (reopenWhenClosed.current) {
       // Asked for again while it slid away: that ask still stands, so it isn't a close for the parent.
       reopenWhenClosed.current = false;
       setDismissals((count) => count + 1);
       return;
     }
-    onClose();
+    newestOnClose.current();
     // If the parent keeps it open (a next question in the same render), the effect presents it again.
     setDismissals((count) => count + 1);
-  }, [onClose]);
+  }, []);
 
   // Android's back button closes the sheet, not the screen under it (the sheet library leaves it to the app).
   useEffect(() => {
@@ -167,7 +198,7 @@ export function Sheet({ isOpen, onClose, title, description, children, footer, s
           style={{ paddingBottom: padBottom }}
           onLayout={(event) => setFooterHeight(event.nativeEvent.layout.height)}
         >
-          {footer}
+          <View style={styles.readable}>{footer}</View>
         </View>
       </BottomSheetFooter>
     ),
@@ -175,7 +206,8 @@ export function Sheet({ isOpen, onClose, title, description, children, footer, s
   );
 
   const body = (
-    <View className={cn('px-5', className)}>
+    // A readable width on a wide screen (`foldables.md`): the sheet spans the screen, its words and rows don't.
+    <View className={cn('px-5', className)} style={styles.readable}>
       {title ? <Text className='font-title text-popover-foreground pt-2 text-2xl'>{title}</Text> : null}
       {description ? <Text className='font-sans text-muted-foreground mt-1 text-base'>{description}</Text> : null}
       <View className={title || description ? 'mt-4' : undefined}>{children}</View>
@@ -184,36 +216,44 @@ export function Sheet({ isOpen, onClose, title, description, children, footer, s
   const endPadding = { paddingBottom: footer ? footerHeight : padBottom };
 
   return (
-    <BottomSheetModal
-      ref={ref}
-      onDismiss={onDismissed}
-      onAnimate={onAnimate}
-      onChange={onChange}
-      enableDynamicSizing
-      enablePanDownToClose
-      keyboardBehavior='interactive'
-      keyboardBlurBehavior='restore'
-      topInset={insets.top}
-      backdropComponent={renderBackdrop}
-      footerComponent={footer ? renderFooter : undefined}
-      backgroundStyle={[styles.background, { backgroundColor: surface }]}
-      handleIndicatorStyle={[styles.handle, { backgroundColor: handle }]}
-    >
-      <InSheet.Provider value>
-        {scroll ? (
-          <BottomSheetScrollView keyboardShouldPersistTaps='handled' contentContainerStyle={endPadding}>
-            {body}
-          </BottomSheetScrollView>
-        ) : (
-          <BottomSheetView style={endPadding}>{body}</BottomSheetView>
-        )}
-      </InSheet.Provider>
-    </BottomSheetModal>
+    <StillWhileLeaving isHeld={isLeaving}>
+      {/* A new sheet for the library after every close (key), so a closed copy it put back out of sight can never
+          swallow the next present(). The library now and then reports a close without first reporting the sheet moving
+          away, so StillWhileLeaving never held it, and a map that keeps redrawing put the closed sheet back: the next
+          open did nothing, about 1 open in 10 (#1979's circle list, Dec 28; #1872). */}
+      <BottomSheetModal
+        key={dismissals}
+        ref={ref}
+        onDismiss={onDismissed}
+        onAnimate={onAnimate}
+        onChange={onChange}
+        enableDynamicSizing
+        enablePanDownToClose
+        keyboardBehavior='interactive'
+        keyboardBlurBehavior='restore'
+        topInset={insets.top}
+        backdropComponent={renderBackdrop}
+        footerComponent={footer ? renderFooter : undefined}
+        backgroundStyle={[styles.background, { backgroundColor: surface }]}
+        handleIndicatorStyle={[styles.handle, { backgroundColor: handle }]}
+      >
+        <InSheet.Provider value>
+          {scroll ? (
+            <BottomSheetScrollView keyboardShouldPersistTaps='handled' contentContainerStyle={endPadding}>
+              {body}
+            </BottomSheetScrollView>
+          ) : (
+            <BottomSheetView style={endPadding}>{body}</BottomSheetView>
+          )}
+        </InSheet.Provider>
+      </BottomSheetModal>
+    </StillWhileLeaving>
   );
 }
 
 // Rounded 28pt at the top and no shadow: the edge is the sheet's only lift (Waybi's look and feel canvas).
 const styles = StyleSheet.create({
+  readable: { width: '100%', maxWidth: READABLE_WIDTH, alignSelf: 'center' },
   background: { borderTopLeftRadius: 28, borderTopRightRadius: 28 },
   handle: { width: 40, height: 5, borderRadius: 3 },
 });

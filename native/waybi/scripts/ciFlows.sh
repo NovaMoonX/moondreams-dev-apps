@@ -13,6 +13,11 @@ adb reverse tcp:8081 tcp:8081
 # once its first connection went idle (live-closed, Dec 24). Forwarding the phone's own port 9000 to the emulator
 # makes that address work too. Test setup only: real servers give a real address.
 adb reverse tcp:9000 tcp:9000
+# Flows about having no signal cut the phone off from the test servers at the network (scripts/ciNetCut.sh); the
+# helper serves their requests, and the network is always back after each flow and when this script ends.
+source scripts/ciNetCut.sh
+net_helper
+trap 'net_restore >/dev/null 2>&1 || true; kill "${NET_HELPER_PID:-0}" 2>/dev/null || true' EXIT
 # A busy emulator just after boot can show "Pixel Launcher isn't responding" over everything (run 10 of #1652). Hide
 # Android's crash and not-responding dialogs, and give the launcher a moment to settle before the first flow.
 adb shell settings put global hide_error_dialogs 1 || true
@@ -25,12 +30,33 @@ sleep 15
 PART=${PART:-all}
 runs() { [ "$PART" = all ] || [ "$PART" = "$1" ]; }
 OUT_ABS="$(pwd)/$OUT"
+# Whenever a flow fails: the phone's log, its last screen, and whether Waybi itself closed (scripts/ciPhoneLog.sh).
+source scripts/ciPhoneLog.sh
 # Every flow stops by itself before the job's time limit, so a flow that hangs names itself, and the log and pictures
 # are still saved by the steps after this one (#1854 and #1856 hit the job limit three times on Dec 24 with nothing
 # kept). One flow gets at most FLOW_MAX_MINUTES, and never past 6 minutes before the job's limit (LIMIT_MINUTES counted
 # from STARTED, both set in mobile-qa.yml), which leaves time to save the log and pictures.
 FLOW_MAX_MINUTES=${FLOW_MAX_MINUTES:-20}
 DEADLINE=$(( ${STARTED:-$(date +%s)} + (${LIMIT_MINUTES:-40} - 6) * 60 ))
+# The dev build loads the app from Metro on the runner (10.0.2.2:8081 from the emulator), so before each flow: the
+# phone's airplane mode is off and Metro answers. Dec 28 (#1962's live run): visits-offline.yaml stopped with airplane
+# mode still on, and the next flow's fresh start showed "There was a problem loading the project", read as a Waybi
+# failure. Airplane mode left on is put right; Metro not answering is named as Metro.
+# Fd 3 is the job's own log: flows' output often goes to their maestro.log, and a Metro error must show in the job.
+exec 3>&1
+metro_ready() {
+  local name=$1 i
+  if [ "$(adb shell settings get global airplane_mode_on 2>/dev/null | tr -d '\r')" = 1 ]; then
+    echo >&3 "::warning::Airplane mode was still on before $name (a flow before it stopped midway): turning it off."
+    adb shell cmd connectivity airplane-mode disable >/dev/null 2>&1 || true
+    for i in $(seq 1 15); do adb shell ping -c 1 -W 1 10.0.2.2 >/dev/null 2>&1 && break; sleep 2; done
+  fi
+  if ! curl -sf --max-time 10 http://127.0.0.1:8081/status | grep -q running; then
+    echo >&3 "::error::Metro, the server the test build loads Waybi from, isn't answering before $name: this run can't test the app, and says nothing about Waybi."
+    tail -n 30 "${RUNNER_TEMP:-/tmp}/metro.log" >&3 2>/dev/null || true
+    return 1
+  fi
+}
 # mtest <name> <maestro test arguments...>: maestro test with that limit. Exit 124 means the flow was stopped.
 mtest() {
   local name=$1 left limit rc
@@ -42,13 +68,24 @@ mtest() {
     echo "::error::$name didn't run: less than a minute was left before the job's time limit."
     return 124
   fi
+  metro_ready "$name" || return 1
   rc=0
+  local since; since="$(phone_clock)"
   timeout -k 20 "$limit" maestro test "$@" || rc=$?
+  # A fresh start that couldn't load the app is Metro's failure, not Waybi's: say so, with what Metro last logged.
+  if [ "$rc" -ne 0 ] && adb shell uiautomator dump /sdcard/metro-check.xml >/dev/null 2>&1 &&
+    adb exec-out cat /sdcard/metro-check.xml 2>/dev/null | grep -q "There was a problem loading the project"; then
+    echo >&3 "::error::$name couldn't load Waybi from Metro (\"There was a problem loading the project\"): a Metro or network failure on the runner, not a Waybi one. Airplane mode: $(adb shell settings get global airplane_mode_on 2>/dev/null | tr -d '\r'); Metro: $(curl -s --max-time 5 http://127.0.0.1:8081/status || echo 'not answering')."
+    tail -n 30 "${RUNNER_TEMP:-/tmp}/metro.log" >&3 2>/dev/null || true
+  fi
+  # Network back for the next flow, however this one ended (scripts/ciNetCut.sh).
+  if [ "$(net_state 2>/dev/null)" = cut ]; then echo "Network: $name left the phone cut off; restoring it."; net_restore || true; fi
   if [ "$rc" -eq 124 ] || [ "$rc" -eq 137 ]; then
     echo "::error::$name was still running after $(( limit / 60 )) minutes and was stopped. Its log and a picture of the screen are in the run's files."
     adb exec-out screencap -p > "$OUT_ABS/stopped-$(echo "$name" | tr -c 'A-Za-z0-9-' '-').png" 2>/dev/null || true
     rc=124
   fi
+  [ "$rc" -eq 0 ] || phone_evidence "$name" "$since"
   return "$rc"
 }
 cd .maestro/ci
@@ -60,6 +97,9 @@ crash_log() {
   echo "::group::$1: crashes on the phone"
   adb logcat -d -b crash 2>/dev/null | tail -n 80 || true
   adb logcat -d | grep -E -A12 "FATAL EXCEPTION|Fatal signal|ANR in dev.moondreams.waybi" | tail -n 80 || true
+  # Android closing Waybi without a crash (low memory, a restart, a freeze) leaves only these lines.
+  adb logcat -d -b events 2>/dev/null | grep -E "am_(crash|kill|proc_died|anr|low_memory).*|wm_(finish_activity|task_to_back|on_destroy_called)" | grep -E "moondreams|low_memory" | tail -n 30 || true
+  adb logcat -d 2>/dev/null | grep -iE "lowmemorykiller|lmkd|Killing [0-9]+:dev.moondreams|dev.moondreams.waybi.* (has died|exited)|Force finishing activity" | tail -n 30 || true
   echo "::endgroup::"
 }
 if runs core; then
@@ -183,9 +223,13 @@ fi
 # The screens part runs on two runners (mobile-qa.yml): screens takes the light pictures and the Galaxy Fold 8 folded
 # and unfolded; screens-2 takes three-button navigation and the owner's OnePlus 12. One runner for all five passes
 # went past its 70-minute limit on 0.1.4's release PR (#1882: eight changed screens).
-runs screens || runs screens-2 || screens=()
-# Each screens runner writes its own failures file, since the two runners' files land in one folder on the PR.
-FAILS_NAME=failures.txt; [ "$PART" = screens-2 ] && FAILS_NAME=failures-2.txt
+# When every screen runs, screens-3 shares the light pass with them (scripts/ciShare.sh) and takes no device pass.
+# With five or more changed screens (spread), screens to screens-4 each take a quarter of the light pass and one phone.
+runs screens || runs screens-2 || runs screens-3 || runs screens-4 || screens=()
+# Each screens runner writes its own failures file, since the runners' files land in one folder on the PR.
+FAILS_NAME=failures.txt; [ "$PART" = screens-2 ] && FAILS_NAME=failures-2.txt; [ "$PART" = screens-3 ] && FAILS_NAME=failures-3.txt; [ "$PART" = screens-4 ] && FAILS_NAME=failures-4.txt
+# shellcheck source=ciShare.sh
+source scripts/ciShare.sh
 # The same flow named twice (its file and its after-theme file both changed) runs once.
 if [ ${#screens[@]} -gt 0 ]; then
   mapfile -t screens < <(printf '%s\n' "${screens[@]}" | sort -u)
@@ -283,10 +327,20 @@ if [ ${#screens[@]} -gt 0 ]; then
   # dark-screens label only when it adds a new kind of element or changes dark mode itself. The theme-switch check
   # below still runs on every map screen; its pictures stay in the run's files, not on the PR.
   modes=(light); [ "${DARK_SCREENS:-false}" = true ] && modes=(light dark)
-  runs screens || modes=()
+  # When every screen runs (all-screens, a release or a test data change), the three screens runners share the light
+  # pass (scripts/ciShare.sh): one runner for every flow ran past its 70-minute limit on 0.1.6's release PR (#1947,
+  # Dec 28), and two would again once the screens flows in open PRs land. home runs first on each, so each runner's
+  # saved test data is the copy taken after home. Otherwise only the screens runner takes the light pass, as before.
+  mode_screens=("${screens[@]}")
+  # Spread (five or more changed screens): the four screens runners share it the same way, even without all-screens.
+  if { [ "${ALL_SCREENS:-false}" = true ] || [ "${SPREAD_SCREENS:-false}" = true ]; } && [ "$PART" != all ]; then
+    mapfile -t mode_screens < <(screens_share "$PART" "${screens[@]}")
+  else
+    runs screens || modes=()
+  fi
   for mode in "${modes[@]}"; do
     adb shell cmd uimode night "$([ "$mode" = dark ] && echo yes || echo no)"
-    for name in "${screens[@]}"; do
+    for name in "${mode_screens[@]}"; do
       if out_of_time; then not_run+=("$name ($mode)"); continue; fi
       runout="$OUT/screens/run-$mode-$name"; mkdir -p "$runout"
       screens_db_reset
@@ -347,10 +401,23 @@ if [ ${#screens[@]} -gt 0 ]; then
   # the largest text the tab labels follow (1.3): on 0.1.3 its Map and Sharing labels were still cut off by the buttons.
   devices=("fold-folded:1248x1972:420:gesture" "fold-unfolded:1828x2448:400:gesture" "three-button:::threebutton"
     "oneplus-12:1080x2376:480:threebutton:1.3")
-  case "$PART" in
-    screens) devices=("${devices[@]:0:2}") ;;
-    screens-2) devices=("${devices[@]:2}") ;;
-  esac
+  # Spread (five or more changed screens, scripts/ciParts.sh): one phone on each of the four screens runners, since two
+  # on one runner came to about 80 minutes with the second group's 13 changed screens (Dec 28). The folded Fold 8, with
+  # the keyboard check, stays on screens.
+  if [ "${SPREAD_SCREENS:-false}" = true ]; then
+    case "$PART" in
+      screens) devices=("${devices[@]:0:1}") ;;
+      screens-2) devices=("${devices[@]:1:1}") ;;
+      screens-3) devices=("${devices[@]:2:1}") ;;
+      screens-4) devices=("${devices[@]:3:1}") ;;
+    esac
+  else
+    case "$PART" in
+      screens) devices=("${devices[@]:0:2}") ;;
+      screens-2) devices=("${devices[@]:2}") ;;
+      screens-3) devices=() ;;
+    esac
+  fi
   # Which screens: the ones this PR changed, plus Home and the tab bar. With the all-screens label, every screen once
   # in light already takes about 11 minutes, and three more passes of all of them would pass the job's 40-minute limit
   # (#1780's first run), so all-screens adds no extra device pictures beyond those.
@@ -401,6 +468,7 @@ if [ ${#screens[@]} -gt 0 ]; then
         echo "\`$name\` failed on $dev." >> "$OUT/screens/$FAILS_NAME"
         adb exec-out screencap -p > "$OUT/screens/${name}--stopped--$dev.png"
         echo "::group::On screen when $name stopped ($dev)"; on_screen; echo "::endgroup::"
+        crash_log "$name on $dev"
       fi
       # The tab bar flow ends on Sharing with the bar showing: check its labels against where Android draws its own bar.
       if [ "$name" = tab-bar ] && [ "$rc" -eq 0 ] && ! tab_labels_clear "$dev"; then
@@ -411,6 +479,30 @@ if [ ${#screens[@]} -gt 0 ]; then
         mv "$shot" "$OUT/screens/${name}--$(basename "$shot" .png)--$dev.png"
       done < <(flow_shots .maestro/screens "$runout" -not -path '*/after-theme/*')
     done
+    # Coming back to the map with the What's new card, over and over from a fresh start: on Dec 27 Waybi closed by itself
+    # there once, on this screen only, and left no reason (#1918). Runs when a PR changes the What's new screens.
+    if [ "$dev" = fold-unfolded ] && [[ " ${device_screens[*]} " == *" whats-new "* ]]; then
+      for n in 1 2 3 4 5; do
+        if out_of_time; then not_run+=("whats-new-again $n ($dev)"); continue; fi
+        runout="$OUT/screens/run-$dev-whats-new-again-$n"; mkdir -p "$runout"
+        screens_db_reset
+        resources
+        adb logcat -c || true
+        echo "::group::Back to the map with the card, start $n of 5 ($dev)"
+        (cd .maestro/ci && mtest "Back to the map with the card, start $n" whats-new-again.yaml --test-output-dir "../../$runout" > "../../$runout/maestro.log" 2>&1)
+        rc=$?
+        cat "$runout/maestro.log"
+        echo "::endgroup::"
+        if [ "$rc" -ne 0 ]; then
+          status=1
+          echo "::error::Coming back to the map with the What's new card failed on $dev, start $n of 5."
+          echo "Coming back to the map with the What's new card failed on $dev, start $n of 5." >> "$OUT/screens/$FAILS_NAME"
+          adb exec-out screencap -p > "$OUT/screens/whats-new-again--stopped-$n--$dev.png"
+          echo "::group::On screen when it stopped ($dev)"; on_screen; echo "::endgroup::"
+          crash_log "Back to the map with the card, start $n"
+        fi
+      done
+    fi
     if [ -n "$size" ]; then adb shell wm size reset; adb shell wm density reset; fi
     if [ -n "$font" ]; then adb shell settings put system font_scale 1.0; fi
     if [ "$nav" = threebutton ]; then adb shell cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.gestural || true; sleep 3; fi
@@ -455,4 +547,5 @@ if runs live && [ "${LIVE_CLOSED:-false}" = true ]; then
   fi
 fi
 report_not_run
+report_app_closed
 exit "$status"

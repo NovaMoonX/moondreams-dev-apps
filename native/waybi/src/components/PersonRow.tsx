@@ -1,21 +1,15 @@
 import { cn } from '@moondreams/native-ui';
 import { BatteryLow, Clock, InfoIcon, MapIcon } from 'lucide-react-native';
 import type { ReactNode } from 'react';
-import { Image, Pressable, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import { useCSSVariable } from 'uniwind';
 
 import { FreshnessBadge } from '@/components/FreshnessBadge';
+import { breakIsOpenEnded } from '@/data/breakTimes';
 import { type Freshness, formatAge, formatClock } from '@/data/freshness';
-import type { SharingLevel } from '@/data/sharing';
-import { photoUri, type StoredPhoto } from '@/photos/photoModel';
-
-const TONES = ['bg-avatar-1', 'bg-avatar-2', 'bg-avatar-3', 'bg-avatar-4'] as const;
-
-/** The same soft tone for a person everywhere, picked from their account id. */
-function toneFor(uid: string): (typeof TONES)[number] {
-  const sum = [...uid].reduce((total, char) => total + char.charCodeAt(0), 0);
-  return TONES[sum % TONES.length];
-}
+import { detailLine, type PersonStatus } from '@/person/personLine';
+import { PersonPicture } from '@/components/PersonPicture';
+import type { StoredPhoto } from '@/photos/photoModel';
 
 /** Shown until the circle has a person's name from their sign-in. */
 export const UNNAMED = 'Circle member';
@@ -27,7 +21,7 @@ type AvatarProps = {
   slowed?: boolean;
   onMap?: boolean;
   /** Their photo, shown in place of their initial (src/photos/photoModel.ts). */
-  photo?: StoredPhoto | null;
+  photo: StoredPhoto | null;
 };
 
 /**
@@ -60,40 +54,21 @@ function LastSeenBadge() {
 }
 
 /**
- * A person's round 44pt avatar with their initial. On the map its ring says how fresh the spot is: plum for recent,
- * outside the avatar, and a dashed amber ring for getting old and a gray one with a clock for last known, both faded,
- * so an old spot never looks like where they are now. A green ring with a halo is for Live, only while a Live sharer's updates keep coming
- * (`src/live/liveDot.ts`). A slowed Live sharer's pin adds a low-battery badge and keeps the ring for its spot's age.
- * In the list an old spot looks as it does on the map (faded, the clock once hours old) and a break is marked; a recent
- * spot has no ring there, since the time beside it says it's fresh.
+ * A person's picture (`PersonPicture`) with what its spot says around it. On the map every pin has the same light
+ * border, and how faded it is says how fresh the spot is: faded for getting old, more faded with a gray ring and a clock
+ * for last known, so an old spot never looks like where they are now. No dashed or amber ring (Nova, Dec 25: "I don't
+ * really like the dash look at all"). A green ring with a halo is for Live, only
+ * while a Live sharer's updates keep coming (`src/live/liveDot.ts`). A slowed Live sharer's pin adds a low-battery badge
+ * and keeps the ring for its spot's age. In the list an old spot looks as it does on the map (faded, the clock once hours
+ * old). A recent spot has no ring there, since the time beside it says it's fresh, and someone on a break keeps their own
+ * picture, since the row's words say it.
  */
-export function PersonAvatar({ uid, name, freshness, slowed = false, onMap = false, photo = null }: AvatarProps) {
-  const initial = (name?.trim()[0] ?? '?').toUpperCase();
-  const onBreak = freshness === 'break';
+export function PersonAvatar({ uid, name, freshness, slowed = false, onMap = false, photo }: AvatarProps) {
+  const ring = freshness === 'lastKnown' ? 'border-muted-foreground' : null;
   const avatar = (
-    <View
-      className={cn(
-        'h-11 w-11 items-center justify-center rounded-full',
-        onBreak ? 'bg-paused' : toneFor(uid),
-        freshness === 'gettingOld' && 'border-stale border-[3px] border-dashed',
-        freshness === 'lastKnown' && 'border-muted-foreground border-[3px]',
-        freshness === 'gettingOld' && 'opacity-80',
-        freshness === 'lastKnown' && 'opacity-60',
-        photo && 'overflow-hidden',
-      )}
-    >
-      {photo ? (
-        // A break keeps the photo but fades it, so "Taking a break" still reads at a glance.
-        <Image
-          source={{ uri: photoUri(photo) }}
-          accessibilityIgnoresInvertColors
-          className={cn('h-full w-full rounded-full', onBreak && 'opacity-50')}
-        />
-      ) : (
-        <Text className={cn('font-sans-extrabold text-base', onBreak ? 'text-muted-foreground' : 'text-avatar-foreground')}>
-          {initial}
-        </Text>
-      )}
+    <View className={cn(freshness === 'gettingOld' && 'opacity-70', freshness === 'lastKnown' && 'opacity-60')}>
+      <PersonPicture uid={uid} name={name} photo={photo} />
+      {ring ? <View className={cn('absolute inset-0 rounded-full border-[3px]', ring)} /> : null}
     </View>
   );
   // The list marks an old spot the same way the map does: faded, and the clock once it's hours old.
@@ -129,69 +104,41 @@ function mapRing(freshness: Freshness, avatar: ReactNode) {
   return avatar;
 }
 
-type RowProps = {
+type RowProps = PersonStatus & {
   uid: string;
   name: string | null;
   photo?: StoredPhoto | null;
-  /** Their level in the circle on show: only `live` lets the viewer see a spot. */
-  level: SharingLevel;
-  freshness: Freshness;
-  /** When their spot was taken, in the server's time (`spotTimeMs`). */
-  spotMs: number | null;
-  breakUntil: number | null;
-  /** Their spot is still on its way from the database. */
-  loading: boolean;
-  /** Their spot couldn't be read (the failure itself went through `useShowError`). */
-  failed: boolean;
   /** Now in the server's time, so ages match `spotMs`. */
   nowMs: number;
+  /** Opens their page (src/person/PersonPage.tsx). */
   onPress?: () => void;
   /** Offered only while the viewer can see the person's spot: opens it in the phone's own map app. */
   onOpenInMaps?: () => void;
-  /** For someone sharing Live: why Live is slowed or paused, or what they're doing (`liveDetail`). */
-  liveLine?: string | null;
-  /**
-   * Where they are in words, as far as the viewer's level lets them see (src/map/whereLine.ts): "At Home",
-   * "On I-35 · 62 mph", "Near 2nd Street, Round Rock · 3.2 mi away". Null keeps the row's own line.
-   */
-  whereLine?: string | null;
   /** Offered while their Live is slowed: says what that means. */
   onExplainLive?: () => void;
 };
 
-type Status = Omit<RowProps, 'uid' | 'name' | 'onPress' | 'onOpenInMaps' | 'onExplainLive'>;
+type Status = Omit<RowProps, 'uid' | 'name' | 'photo' | 'onPress' | 'onOpenInMaps' | 'onExplainLive'>;
 
-/**
- * What the line under a person's name says, in what the viewer experiences rather than a setting's name. The badge
- * beside it already gives a spot's age, so the line never repeats it as a time. Where they are (`whereLine`) comes
- * after a break, a paused or slowed Live and anything that kept their spot from loading.
- */
-function detailLine({ level, freshness, spotMs, breakUntil, loading, failed, nowMs, liveLine, whereLine }: Status) {
-  if (freshness === 'break' && breakUntil !== null) return `Taking a break until ${formatClock(breakUntil, nowMs)}`;
-  if (liveLine) return liveLine;
-  if (level === 'places') return whereLine ?? 'You hear when they come and go';
-  if (level === 'nothing') return "You don't see where they are";
-  if (failed) return "Couldn't load their spot";
-  if (loading) return 'Finding their spot…';
-  if (spotMs === null) return 'Nothing from their phone yet';
-  if (whereLine) return whereLine;
-  if (freshness === 'live') return 'You see them move as it happens';
-  return 'Finding where they are…';
-}
+/** The line under someone's name, with this phone's clock (`detailLine`, src/person/personLine.ts). */
+export const personLine = (status: PersonStatus, nowMs: number) =>
+  detailLine(status, { clock: (ms) => formatClock(ms, nowMs), openEnded: breakIsOpenEnded });
+
+/** "·" reads oddly aloud, so a screen reader hears a comma there. */
+export const spokenLine = (line: string) => line.replace(/ · /g, ', ');
 
 /** What a screen reader says for the row: the spot's age in words where the screen shows it in the badge. */
 function spokenDetail(status: Status, detail: string) {
   const { freshness, spotMs, nowMs } = status;
   const showsAge = freshness === 'recent' || freshness === 'gettingOld' || freshness === 'lastKnown';
   const age = showsAge && spotMs !== null ? `seen ${formatAge(spotMs, nowMs).toLowerCase()}` : null;
-  // "·" reads oddly aloud, so a screen reader hears a comma there.
-  const said = detail.replace(/ · /g, ', ');
+  const said = spokenLine(detail);
   return age ? `${said}, ${age}` : said;
 }
 
 /** One person in the map's list: avatar, name, what their spot says, and how fresh it is. */
 export function PersonRow({ uid, name, photo = null, onPress, onOpenInMaps, onExplainLive, ...status }: RowProps) {
-  const detail = detailLine(status);
+  const detail = personLine(status, status.nowMs);
   const shownName = name ?? UNNAMED;
   const iconColor = String(useCSSVariable('--color-muted-foreground') ?? '');
   // Open in maps sits beside the row's own press, not inside it, so a screen reader reaches it as its own button. It is
@@ -199,6 +146,7 @@ export function PersonRow({ uid, name, photo = null, onPress, onOpenInMaps, onEx
   return (
     <View className='min-h-16 flex-row items-center gap-3'>
       <Pressable
+        testID={`person-row-${uid}`}
         onPress={onPress}
         disabled={!onPress}
         accessibilityRole={onPress ? 'button' : undefined}

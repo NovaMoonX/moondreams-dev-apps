@@ -9,6 +9,8 @@ import type {
   DeletionLog,
   DeletionStore,
 } from './accountDeletion.js';
+import { deleteReportsOf } from './problemReports.js';
+import { reportStore } from './reportStore.js';
 
 if (getApps().length === 0) {
   initializeApp();
@@ -54,6 +56,9 @@ export const adminAccount: AccountPort = {
   deleteDocument: async (path) => {
     // Firestore's delete is fine when the document is missing.
     await getFirestore().doc(path).delete();
+  },
+  deleteReports: async (uid) => {
+    await deleteReportsOf(reportStore(), uid);
   },
   removePhone: async (uid) => {
     await getAuth()

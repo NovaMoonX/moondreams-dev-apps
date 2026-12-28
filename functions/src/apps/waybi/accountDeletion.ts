@@ -50,6 +50,8 @@ export type AccountPort = {
   removePhone: (uid: string) => Promise<void>;
   /** Deletes one Firestore document; one already gone counts as deleted. */
   deleteDocument: (path: string) => Promise<void>;
+  /** Deletes every problem they reported, pictures included; throws when any is left. */
+  deleteReports: (uid: string) => Promise<void>;
 };
 
 export type DeletionLog = SharingLog & {
@@ -84,7 +86,11 @@ export const PERSON_NODES = [
   'historyShared', // the shared copy of their day history (#1698)
   'historyOff', // whom they turned day history off for (#1698)
   'breaks', // their breaks kept for day history, server-only (#1698)
+  'myReports', // their own list of the problems they reported; the reports go first, by `deleteReports`
+  'reportSends', // how many they sent today, and the keys of what they sent
   'liveWanted', // their own level, break and Go Live per circle, for their phone's Live (server-only writes)
+  'settings', // their own settings, such as being told when their location stops updating
+  'quietPhones', // the server's note of a quiet phone and the notifications sent about it (server-only)
 ] as const;
 
 /**
@@ -109,6 +115,8 @@ export const NODES_NOT_KEYED_BY_PERSON = [
   'invites', // keyed by code: a code the person made goes with them, the rest stay with their circles (#1655)
   'circlePhotos', // keyed by circle: leaving a circle removes their copy there (#1765)
   'placeNow', // keyed by circle: leaving a circle (deleting the account leaves each) removes their entry (dropWaybiPlaceNow)
+  'problemReports', // keyed by number: the person's go by `deleteReports`, with their pictures
+  'circlePicture', // keyed by circle: the circle's own picture; leaving a circle removes a photo they gave it
   'meta',
 ] as const;
 
@@ -367,7 +375,7 @@ async function clearGrants(store: SharingStore, uid: string) {
 /**
  * Deletes one due account: their places in their circles settled by their answer (`settlePlaces`), out of every circle (an emptied circle is removed the way leaving removes it), every
  * direct share both ways, every grant, their id under their contacts' alerts, asks and switches
- * (`PERSON_KEYS_UNDER_OTHERS`), everything under their own id (`PERSON_NODES`) and their Waybi documents in
+ * (`PERSON_KEYS_UNDER_OTHERS`), every problem they reported with its picture, everything under their own id (`PERSON_NODES`) and their Waybi documents in
  * Firestore, then the sign-in account with its phone
  * number. The request goes last, so a run that fails part way leaves it started and the next sweep finishes the job;
  * every step is safe to run again. Returns null when the request was cancelled or isn't due.
@@ -388,6 +396,7 @@ export async function deleteAccount(
   const shares = await endDirectShares(store, uid);
   await clearGrants(store, uid);
   await clearUnderOthers(store, uid, contacts);
+  await account.deleteReports(uid);
   await Promise.all(personPaths(uid).map((path) => store.write(path, null)));
   await Promise.all(
     personDocuments(uid).map((path) => account.deleteDocument(path)),

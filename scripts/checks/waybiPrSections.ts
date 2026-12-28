@@ -1,8 +1,9 @@
 // Two checks on a Waybi PR's body and labels (.github/workflows/waybi-pr-sections.yml):
 // 1. A PR that changes Waybi for the people who use it (the app, its server functions, its web pages or their shared
-//    copy) has a "## How this meets Waybi's principles" section with a line each for Simple, Transparent and
+//    copy) has a "## How this meets Waybi's principles" section with a line each for Intuitive, Transparent and
 //    Trustworthy (docs/waybi/principles.md; the owner, Dec 23: every Waybi PR shows it was evaluated against them,
-//    and later the same day: only PRs that affect the product for customers), and a "**Checked against personas:**"
+//    and later the same day: only PRs that affect the product for customers; Dec 25: Intuitive in place of Simple,
+//    and a PR written before then may still say **Simple**), and a "**Checked against personas:**"
 //    line walking it as each of Waybi's people (native/waybi/PRODUCT.md; the owner, Dec 23, every app). Tests,
 //    fixtures, CI flows, scripts and docs don't count, so a PR that changes only those needs neither.
 // 2. A PR labelled `feedback` (it answers something the owner reported) adds or changes its entry in
@@ -23,9 +24,14 @@
 // --self-test runs the cases below.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 export const PRINCIPLES_HEADING = "## How this meets Waybi's principles";
-export const PRINCIPLES = ['Simple', 'Transparent', 'Trustworthy'] as const;
+export const PRINCIPLES = ['Intuitive', 'Transparent', 'Trustworthy'] as const;
+/** Older names still accepted for a principle's line, so PRs opened before the rename don't start failing. */
+const FORMER: Partial<Record<(typeof PRINCIPLES)[number], string>> = { Intuitive: 'Simple' };
 export const FEEDBACK_LOG = 'docs/waybi/feedback-log.md';
 export const PERSONAS_LINE = /\*\*Checked against personas:?\*\*:?\s*\S/;
 
@@ -67,12 +73,38 @@ const NOT_SCREEN = [
   /(^|\/)(__tests__|tests?|fixtures)\//,
   /^native\/[^/]+\/src\/app\/dev\//,
 ];
-export function screenFiles(changed: string[]): string[] {
+// A layout line that only registers a development screen: `<Stack.Screen name='dev/visits' />`, nothing else on it.
+const DEV_SCREEN_LINE = /^\s*<[A-Za-z]+(\.[A-Za-z]+)?\.Screen\s+name=(['"])dev\/[\w-]+\2\s*\/>\s*$/;
+/**
+ * Whether a `_layout.tsx` diff only adds or removes development screens (#1707, Dec 27): every changed line registers
+ * a `dev/` screen and nothing else. Any other layout change (a header, a tab, an option, a guard) can change what
+ * people see, so it still needs a design review.
+ */
+export function devOnlyLayoutDiff(diff: string): boolean {
+  // Only lines inside hunks: the file header's "--- a/" and "+++ b/" come before the first "@@".
+  const lines = diff.split('\n');
+  const firstHunk = lines.findIndex((line) => line.startsWith('@@'));
+  const changedLines = (firstHunk < 0 ? [] : lines.slice(firstHunk))
+    .filter((line) => /^[+-]/.test(line))
+    .map((line) => line.slice(1));
+  return changedLines.length > 0 && changedLines.every((line) => DEV_SCREEN_LINE.test(line));
+}
+/** The screen files among `changed`. With `diffOf`, a `_layout.tsx` whose diff only registers dev screens isn't one. */
+export function screenFiles(changed: string[], diffOf?: (path: string) => string | null): string[] {
   return changed.filter(
     (path) =>
       SCREEN_PATHS.some((pattern) => pattern.test(path)) &&
-      !NOT_SCREEN.some((pattern) => pattern.test(path)),
+      !NOT_SCREEN.some((pattern) => pattern.test(path)) &&
+      !(diffOf && /\/_layout\.tsx$/.test(path) && devOnlyLayoutDiff(diffOf(path) ?? '')),
   );
+}
+/** One file's diff between two commits, or null when git can't give it. */
+export function gitDiff(from: string, to: string, path: string): string | null {
+  try {
+    return execFileSync('git', ['diff', '-U0', from, to, '--', path], { encoding: 'utf8' });
+  } catch {
+    return null;
+  }
 }
 // A new screen: a route file a phone app adds (not a layout or a development screen).
 export function newScreens(added: string[]): string[] {
@@ -87,12 +119,35 @@ export const DESIGN_HEADING = '## Design review';
 export const DESIGN_SIZES = ['Regular phone', 'Fold 8 folded', 'Fold 8 unfolded'] as const;
 export const LAYOUTS_LINE = /\*\*Layouts considered:?\*\*:?\s*\S/;
 
+/**
+ * Files this PR itself changed after the reviewed commit: its own commits since then that aren't on main (base), plus
+ * any file a merge of main changed beyond both sides (a conflict solved by hand). A clean merge of main brings in work
+ * reviewed in its own PR, so it doesn't ask for a new review (Dec 28: every main merge asked #1802 for one).
+ */
+export function ownChangesSince(reviewed: string, head: string, base: string): string[] | null {
+  const git = (args: string[]) => execFileSync('git', args, { encoding: 'utf8' });
+  const lines = (out: string) => out.split('\n').map((line) => line.trim()).filter(Boolean);
+  try {
+    execFileSync('git', ['merge-base', '--is-ancestor', reviewed, head], { stdio: 'ignore' });
+    const own = lines(git(['log', '--no-merges', '--format=', '--name-only', `${reviewed}..${head}`, `^${base}`]));
+    const solved = lines(git(['log', '--merges', '--format=%H', `${reviewed}..${head}`])).flatMap((merge) =>
+      lines(git(['diff-tree', '--cc', '--name-only', '--no-commit-id', '-r', merge])),
+    );
+    return [...new Set([...own, ...solved])];
+  } catch {
+    return null;
+  }
+}
+
 /** Screen files changed between a reviewed commit and the head, or null when the commit can't be found. */
 export function screensChangedSince(reviewed: string, head: string): string[] | null {
   try {
     execFileSync('git', ['merge-base', '--is-ancestor', reviewed, head], { stdio: 'ignore' });
     const out = execFileSync('git', ['diff', '--name-only', reviewed, head], { encoding: 'utf8' });
-    return screenFiles(out.split('\n').map((line) => line.trim()).filter(Boolean));
+    return screenFiles(
+      out.split('\n').map((line) => line.trim()).filter(Boolean),
+      (path) => gitDiff(reviewed, head, path),
+    );
   } catch {
     return null;
   }
@@ -164,9 +219,10 @@ export function problems(
   changed: string[],
   added: string[] = [],
   sinceReview: (sha: string) => string[] | null = () => [],
+  diffOf?: (path: string) => string | null,
 ): string[] {
   const found: string[] = [];
-  if (screenFiles(changed).length > 0) found.push(...designReviewProblems(body, sinceReview));
+  if (screenFiles(changed, diffOf).length > 0) found.push(...designReviewProblems(body, sinceReview));
   if (newScreens(added).length > 0 && !LAYOUTS_LINE.test(body))
     found.push(
       `This PR adds a screen (${newScreens(added).join(', ')}): add a "**Layouts considered:**" line saying which of the two or three drawn layouts it built and why (mobile-design.md).`,
@@ -179,9 +235,10 @@ export function problems(
       );
     else
       PRINCIPLES.forEach((name) => {
-        // A line that names the principle in bold and says something after it: "- **Simple:** one tap fewer".
+        // A line that names the principle in bold and says something after it: "- **Intuitive:** one tap fewer".
+        const names = [name, FORMER[name]].filter(Boolean).join('|');
         const line = new RegExp(
-          `\\*\\*${name}\\*\\*:?\\s*:?\\s*\\S|\\*\\*${name}:\\*\\*\\s*\\S`,
+          `\\*\\*(${names})\\*\\*:?\\s*:?\\s*\\S|\\*\\*(${names}):\\*\\*\\s*\\S`,
         );
         if (!line.test(text))
           found.push(
@@ -209,7 +266,7 @@ if (process.argv.includes('--self-test')) {
   // A product change with no screen in it, for the principle and feedback cases.
   const app = ['native/waybi/src/data/places.ts'];
   const scr = ['native/waybi/src/app/(tabs)/map.tsx'];
-  const good = `## Before\nx\n${PRINCIPLES_HEADING}\n- **Simple:** one tap fewer.\n- **Transparent:** No change, nothing new is shown.\n- **Trustworthy:** the rule still refuses others.\n**Checked against personas:** the watcher sees no change.\n## Checks\n`;
+  const good = `## Before\nx\n${PRINCIPLES_HEADING}\n- **Intuitive:** one tap fewer.\n- **Transparent:** No change, nothing new is shown.\n- **Trustworthy:** the rule still refuses others.\n**Checked against personas:** the watcher sees no change.\n## Checks\n`;
   assert.deepEqual(problems(good, [], app), []);
   assert.equal(problems('## Before\n', [], app).length, 2);
   assert.equal(
@@ -232,9 +289,12 @@ if (process.argv.includes('--self-test')) {
     1,
   );
   assert.equal(
-    problems(`${PRINCIPLES_HEADING}\n- **Simple:**\n`, [], app).length,
+    problems(`${PRINCIPLES_HEADING}\n- **Intuitive:**\n`, [], app).length,
     4,
   );
+  // A PR written before Dec 25 with **Simple** still passes; an empty **Simple** line still doesn't.
+  assert.deepEqual(problems(good.replace('**Intuitive:**', '**Simple:**'), [], app), []);
+  assert.equal(problems(`${PRINCIPLES_HEADING}\n- **Simple:**\n`, [], app).length, 4);
   assert.deepEqual(problems('', [], ['src/screens/runway/x.tsx']), []);
   assert.equal(
     problems('', [], ['functions/src/apps/waybi/invites.ts']).length,
@@ -283,13 +343,66 @@ if (process.argv.includes('--self-test')) {
   assert.deepEqual(problems(review, [], scr, [], () => []), []);
   assert.deepEqual(screenFiles(['native/waybi/src/app/dev/keyboard.tsx', 'native/waybi/src/data/places.ts', 'native/waybi/src/x.test.tsx']), []);
   assert.deepEqual(screenFiles(['packages/native-ui/src/Sheet.tsx']), ['packages/native-ui/src/Sheet.tsx']);
+  // A layout change that only registers a development screen needs no design review (#1707, Dec 27); any other
+  // layout change, or a mixed one, still does, since headers and tabs are what people see.
+  const layout = 'native/waybi/src/app/_layout.tsx';
+  const hdr = 'diff --git a/x b/x\n--- a/x\n+++ b/x\n';
+  const devAdd = `${hdr}@@ -133,0 +134 @@ function Routes() {\n+        <Stack.Screen name='dev/visits' />\n`;
+  const devSwap = `${hdr}@@ -10 +10 @@\n-      <Stack.Screen name="dev/old-check" />\n+      <Tabs.Screen name='dev/new-check'/>\n`;
+  const mixed = `${devAdd}@@ -20 +21 @@\n-      <Stack.Screen name='map' options={{ title: 'Map' }} />\n+      <Stack.Screen name='map' options={{ title: 'Your map' }} />\n`;
+  const devWithOptions = `${hdr}@@ -1,0 +2 @@\n+        <Stack.Screen name='dev/visits' options={{ headerShown: true }} />\n`;
+  const notDev = `${hdr}@@ -1,0 +2 @@\n+        <Stack.Screen name='visits' />\n`;
+  const removedComment = `${hdr}@@ -5 +4,0 @@\n--- a header-looking line\n`;
+  assert.equal(devOnlyLayoutDiff(devAdd), true);
+  assert.equal(devOnlyLayoutDiff(devSwap), true);
+  assert.equal(devOnlyLayoutDiff(mixed), false);
+  assert.equal(devOnlyLayoutDiff(devWithOptions), false);
+  assert.equal(devOnlyLayoutDiff(notDev), false);
+  assert.equal(devOnlyLayoutDiff(removedComment), false);
+  assert.equal(devOnlyLayoutDiff(''), false);
+  assert.equal(devOnlyLayoutDiff(hdr), false);
+  assert.deepEqual(screenFiles([layout], () => devAdd), []);
+  assert.deepEqual(screenFiles([layout], () => mixed), [layout]);
+  assert.deepEqual(screenFiles([layout], () => null), [layout]);
+  assert.deepEqual(screenFiles([layout]), [layout]);
+  assert.deepEqual(problems(good, [], [layout, 'native/waybi/src/app/dev/visits.tsx'], [], () => [], () => devAdd), []);
+  assert.equal(problems(good, [], [layout], [], () => [], () => mixed).length, 1);
+  // Another screen in the same PR still asks, even when the layout's own change is dev-only.
+  assert.equal(problems(good, [], [layout, ...scr], [], () => [], (path) => (path === layout ? devAdd : null)).length, 1);
   // #1692 (Add a place, Dec 23) as it was opened: no design review and no layouts line, so it fails both.
   const pr1692 = ['native/waybi/src/app/(tabs)/places.tsx', 'native/waybi/src/app/places/add.tsx', 'native/waybi/src/app/places/[key].tsx', 'native/waybi/src/places/PlaceMap.tsx', 'native/waybi/src/data/places.ts', 'native/waybi/.maestro/screens/place-add.yaml'];
   const p1692 = problems(good, [], pr1692, ['native/waybi/src/app/places/add.tsx', 'native/waybi/src/app/places/[key].tsx', 'native/waybi/src/places/PlaceMap.tsx']);
   assert.equal(p1692.length, 2);
   assert.ok(p1692[0].includes(DESIGN_HEADING) && p1692[1].includes('Layouts considered'));
   assert.deepEqual(problems(`${review}**Layouts considered:** B, the list with the search first, since it puts typing first.\n`, [], pr1692, ['native/waybi/src/app/places/add.tsx']), []);
-  console.log('Waybi PR sections: 28 cases pass.');
+  // A design review stays valid across a clean merge of main, but not across the PR's own screen change after it, nor a
+  // merge of main whose conflict in a screen was solved by hand.
+  {
+    const dir = mkdtempSync(join(tmpdir(), 'review-'));
+    const sh = (cmd: string) => execFileSync('sh', ['-c', cmd], { cwd: dir, encoding: 'utf8' }).trim();
+    const since = (from: string) => {
+      const before = process.cwd();
+      process.chdir(dir);
+      try {
+        return ownChangesSince(from, 'HEAD', 'main');
+      } finally {
+        process.chdir(before);
+      }
+    };
+    sh('git init -q -b main && git config user.email t@t && git config user.name t && mkdir s && echo a > s/map.tsx && echo a > s/row.tsx && git add . && git commit -qm init');
+    sh('git checkout -qb pr && echo pr >> s/map.tsx && git commit -qam pr');
+    const reviewed = sh('git rev-parse HEAD');
+    sh('git checkout -q main && echo main >> s/row.tsx && git commit -qam row && git checkout -q pr && git merge -q --no-edit main');
+    const clean = sh('git rev-parse HEAD');
+    assert.deepEqual(since(reviewed), []);
+    sh('echo again >> s/map.tsx && git commit -qam again');
+    assert.deepEqual(since(reviewed), ['s/map.tsx']);
+    sh(`git reset -q --hard ${clean} && git checkout -q main && echo mainmap > s/map.tsx && git commit -qam map && git checkout -q pr`);
+    sh('git merge -q --no-edit main || true; echo solved > s/map.tsx && git add s/map.tsx && git commit -qm solved');
+    assert.deepEqual(since(reviewed), ['s/map.tsx']);
+    rmSync(dir, { recursive: true, force: true });
+  }
+  console.log('Waybi PR sections: 31 cases pass.');
 } else {
   const labels = (process.env.PR_LABELS ?? '')
     .split(',')
@@ -304,13 +417,35 @@ if (process.argv.includes('--self-test')) {
     .map((path) => path.trim())
     .filter(Boolean);
   const head = process.env.HEAD_SHA ?? 'HEAD';
+  const base = process.env.BASE_SHA;
+  // The PR's own diff of a layout file, from where it left main (the three dots), to tell a dev-screen-only change.
+  const diffOf = base
+    ? (path: string) => {
+        try {
+          return execFileSync('git', ['diff', '-U0', `${base}...${head}`, '--', path], { encoding: 'utf8' });
+        } catch {
+          return null;
+        }
+      }
+    : undefined;
   // Only this PR's own screens count: a screen that came in from main when the branch was brought up to date doesn't
   // need a new review of this PR.
-  const own = new Set(screenFiles(changed));
-  const found = problems(process.env.PR_BODY ?? '', labels, changed, added, (sha) => {
-    const since = screensChangedSince(sha, head);
-    return since === null ? null : since.filter((path) => own.has(path));
-  });
+  const own = new Set(screenFiles(changed, diffOf));
+  const found = problems(
+    process.env.PR_BODY ?? '',
+    labels,
+    changed,
+    added,
+    (sha) => {
+      const since = screensChangedSince(sha, head);
+      if (since === null) return null;
+      // Only what the PR itself changed after the review: a clean merge of main doesn't count, a conflict solved by
+      // hand in a screen does.
+      const mine = base ? ownChangesSince(sha, head, base) : null;
+      return since.filter((path) => own.has(path) && (mine === null || mine.includes(path)));
+    },
+    diffOf,
+  );
   if (found.length > 0) {
     found.forEach((line) => console.log(`::error::${line}`));
     process.exit(1);

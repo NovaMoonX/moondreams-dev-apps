@@ -95,7 +95,9 @@ function Routes() {
   }, [user, introSeen]);
 
   if (!ready) return null;
-  if (gate.updateRequired) return <UpdateRequired minimum={gate.minimum} storeUrl={gate.storeUrl} />;
+  if (gate.updateRequired) {
+    return <UpdateRequired installed={gate.installed} minimum={gate.minimum} store={gate.store} />;
+  }
   // Every guard names where a blocked screen goes. Without one, Expo Router falls back to the shortest route name
   // (sign-in beat welcome), not the first screen written here, so a fresh install skipped the intro. Both groups go
   // to `start`, so signing in and out always lands where startRoute says: a screen that draws something, never one
@@ -107,6 +109,7 @@ function Routes() {
         <Stack.Screen name='index' />
         <Stack.Screen name='(tabs)' />
         <Stack.Screen name='account' />
+        <Stack.Screen name='whats-new' />
         <Stack.Screen name='add-phone' />
         <Stack.Screen name='delete-account' />
         <Stack.Screen name='onboarding/start-or-join' />
@@ -130,6 +133,7 @@ function Routes() {
         <Stack.Screen name='dev/components' />
         <Stack.Screen name='dev/keyboard' />
         <Stack.Screen name='dev/theme' />
+        <Stack.Screen name='dev/look' />
       </Stack.Protected>
       <Stack.Protected guard={user === null} redirectTo={start}>
         {/* Once the intro is seen (Skip, the last page or "I already have an account"), the welcome gives way to
