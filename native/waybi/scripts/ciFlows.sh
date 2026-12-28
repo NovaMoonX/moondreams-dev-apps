@@ -25,6 +25,8 @@ sleep 15
 PART=${PART:-all}
 runs() { [ "$PART" = all ] || [ "$PART" = "$1" ]; }
 OUT_ABS="$(pwd)/$OUT"
+# Whenever a flow fails: the phone's log, its last screen, and whether Waybi itself closed (scripts/ciPhoneLog.sh).
+source scripts/ciPhoneLog.sh
 # Every flow stops by itself before the job's time limit, so a flow that hangs names itself, and the log and pictures
 # are still saved by the steps after this one (#1854 and #1856 hit the job limit three times on Dec 24 with nothing
 # kept). One flow gets at most FLOW_MAX_MINUTES, and never past 6 minutes before the job's limit (LIMIT_MINUTES counted
@@ -43,12 +45,14 @@ mtest() {
     return 124
   fi
   rc=0
+  local since; since="$(phone_clock)"
   timeout -k 20 "$limit" maestro test "$@" || rc=$?
   if [ "$rc" -eq 124 ] || [ "$rc" -eq 137 ]; then
     echo "::error::$name was still running after $(( limit / 60 )) minutes and was stopped. Its log and a picture of the screen are in the run's files."
     adb exec-out screencap -p > "$OUT_ABS/stopped-$(echo "$name" | tr -c 'A-Za-z0-9-' '-').png" 2>/dev/null || true
     rc=124
   fi
+  [ "$rc" -eq 0 ] || phone_evidence "$name" "$since"
   return "$rc"
 }
 cd .maestro/ci
@@ -183,9 +187,12 @@ fi
 # The screens part runs on two runners (mobile-qa.yml): screens takes the light pictures and the Galaxy Fold 8 folded
 # and unfolded; screens-2 takes three-button navigation and the owner's OnePlus 12. One runner for all five passes
 # went past its 70-minute limit on 0.1.4's release PR (#1882: eight changed screens).
-runs screens || runs screens-2 || screens=()
-# Each screens runner writes its own failures file, since the two runners' files land in one folder on the PR.
-FAILS_NAME=failures.txt; [ "$PART" = screens-2 ] && FAILS_NAME=failures-2.txt
+# When every screen runs, screens-3 shares the light pass with them (scripts/ciShare.sh) and takes no device pass.
+runs screens || runs screens-2 || runs screens-3 || screens=()
+# Each screens runner writes its own failures file, since the runners' files land in one folder on the PR.
+FAILS_NAME=failures.txt; [ "$PART" = screens-2 ] && FAILS_NAME=failures-2.txt; [ "$PART" = screens-3 ] && FAILS_NAME=failures-3.txt
+# shellcheck source=ciShare.sh
+source scripts/ciShare.sh
 # The same flow named twice (its file and its after-theme file both changed) runs once.
 if [ ${#screens[@]} -gt 0 ]; then
   mapfile -t screens < <(printf '%s\n' "${screens[@]}" | sort -u)
@@ -283,10 +290,19 @@ if [ ${#screens[@]} -gt 0 ]; then
   # dark-screens label only when it adds a new kind of element or changes dark mode itself. The theme-switch check
   # below still runs on every map screen; its pictures stay in the run's files, not on the PR.
   modes=(light); [ "${DARK_SCREENS:-false}" = true ] && modes=(light dark)
-  runs screens || modes=()
+  # When every screen runs (all-screens, a release or a test data change), the three screens runners share the light
+  # pass (scripts/ciShare.sh): one runner for every flow ran past its 70-minute limit on 0.1.6's release PR (#1947,
+  # Dec 28), and two would again once the screens flows in open PRs land. home runs first on each, so each runner's
+  # saved test data is the copy taken after home. Otherwise only the screens runner takes the light pass, as before.
+  mode_screens=("${screens[@]}")
+  if [ "${ALL_SCREENS:-false}" = true ] && [ "$PART" != all ]; then
+    mapfile -t mode_screens < <(screens_share "$PART" "${screens[@]}")
+  else
+    runs screens || modes=()
+  fi
   for mode in "${modes[@]}"; do
     adb shell cmd uimode night "$([ "$mode" = dark ] && echo yes || echo no)"
-    for name in "${screens[@]}"; do
+    for name in "${mode_screens[@]}"; do
       if out_of_time; then not_run+=("$name ($mode)"); continue; fi
       runout="$OUT/screens/run-$mode-$name"; mkdir -p "$runout"
       screens_db_reset
@@ -350,6 +366,7 @@ if [ ${#screens[@]} -gt 0 ]; then
   case "$PART" in
     screens) devices=("${devices[@]:0:2}") ;;
     screens-2) devices=("${devices[@]:2}") ;;
+    screens-3) devices=() ;;
   esac
   # Which screens: the ones this PR changed, plus Home and the tab bar. With the all-screens label, every screen once
   # in light already takes about 11 minutes, and three more passes of all of them would pass the job's 40-minute limit
@@ -455,4 +472,5 @@ if runs live && [ "${LIVE_CLOSED:-false}" = true ]; then
   fi
 fi
 report_not_run
+report_app_closed
 exit "$status"
