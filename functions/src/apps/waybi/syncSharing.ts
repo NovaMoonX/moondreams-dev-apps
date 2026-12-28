@@ -3,7 +3,7 @@ import type { Reference } from 'firebase-admin/database';
 import { logger } from 'firebase-functions';
 import { onValueWritten } from 'firebase-functions/v2/database';
 
-import { endWaybiLooksFor, endWaybiLooksOnBlock } from './lookCallables.js';
+import { endWaybiLooksFor, endWaybiLooksOnBlock, endWaybiLooksOnHidden } from './lookCallables.js';
 import {
   syncBlock,
   syncDirectShare,
@@ -55,6 +55,10 @@ export const syncWaybiCircleMember = onValueWritten(
     const { cid, uid } = event.params;
     // A break, a new level, leaving or being removed can end a Look now (#1784); it runs whatever the sync does.
     await endWaybiLooksFor(event.data.after.ref.root, uid);
+    // Picking Hidden ends the running Looks by this circle's members at once (#1795); a later yes can start one.
+    const levelOf = (value: unknown) => (value as { level?: unknown } | null)?.level;
+    if (levelOf(event.data.after.val()) === 'nothing' && levelOf(event.data.before.val()) !== 'nothing')
+      await endWaybiLooksOnHidden(event.data.after.ref.root, cid, uid);
     const written = await syncMember(
       rtdbStore(event.data.after.ref.root),
       cid,

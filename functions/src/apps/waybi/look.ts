@@ -281,6 +281,33 @@ export async function endLooksOnBlock(
   return ended.filter((record) => record !== null).length;
 }
 
+/**
+ * When `owner` picks Hidden for a circle while Looks at them are running: every running Look by someone in that circle
+ * ends now, as Stop ends it, so the wait before asking again starts. Someone who taps Hidden expects to be gone now
+ * (#1795). A yes given while already Hidden, or Always allow on a new ask after the wait, can start a new one.
+ * Returns how many Looks ended.
+ */
+export async function endLooksOnHidden(
+  store: LookStore,
+  owner: string,
+  circleMembers: string[],
+  nowMs: number,
+): Promise<number> {
+  const ended = await Promise.all(
+    circleMembers
+      .filter((viewer) => viewer !== owner)
+      .map((viewer) =>
+        store.claimChange(
+          owner,
+          viewer,
+          (now) => isLooking(now, nowMs),
+          (now) => ({ ...now, untilMs: nowMs }),
+        ),
+      ),
+  );
+  return ended.filter((record) => record !== null).length;
+}
+
 export type LookAnswer = 'yes' | 'no' | 'stop';
 export const LOOK_ANSWERS: readonly LookAnswer[] = ['yes', 'no', 'stop'];
 

@@ -29,6 +29,8 @@ export function useLiveDriver(uid: string | null) {
   const [mine, setMine] = useState<Record<string, Mine>>({});
   // Each circle's members, beside this person's own break there, so a break stops a Look's Live on the phone at once.
   const [forLooks, setForLooks] = useState<Record<string, MyCircleForLooks>>({});
+  const levels = useRef<Record<string, string>>({});
+  const hiddenSince = useRef<Record<string, number>>({});
   const [shares, setShares] = useState<DirectShare[]>([]);
   const [looks, setLooks] = useState<Record<string, LookRecord>>({});
   const [tick, setTick] = useState(0);
@@ -41,7 +43,19 @@ export function useLiveDriver(uid: string | null) {
       ) as Record<string, number | null>,
     [waitingSet],
   );
-  const lookCircles = useMemo(() => withWaitingBreaks(forLooks, waitingBreaks), [forLooks, waitingBreaks]);
+  const waitingHidden = useMemo(
+    () =>
+      Object.fromEntries(
+        Object.values(waitingSet).flatMap((pick) =>
+          pick.field === 'level' && pick.value === 'nothing' && pick.was !== 'nothing' ? [[pick.cid, pick.atMs]] : [],
+        ),
+      ) as Record<string, number>,
+    [waitingSet],
+  );
+  const lookCircles = useMemo(
+    () => withWaitingBreaks(forLooks, waitingBreaks, waitingHidden),
+    [forLooks, waitingBreaks, waitingHidden],
+  );
   const last = useRef<LiveCall | null>(null);
   const wasBatteryLow = useRef(false);
 
@@ -60,6 +74,8 @@ export function useLiveDriver(uid: string | null) {
       setLooks({});
       setMine({});
       setForLooks({});
+      levels.current = {};
+      hiddenSince.current = {};
     };
   }, [uid]);
 
@@ -77,9 +93,17 @@ export function useLiveDriver(uid: string | null) {
             else delete next[cid];
             return next;
           });
+          // Hidden picked while this circle showed them: remembered from the moment the phone saw it (#1795).
+          const before = levels.current[cid];
+          if (me?.level === 'nothing') {
+            if (before !== undefined && before !== 'nothing') hiddenSince.current[cid] = Date.now();
+          } else delete hiddenSince.current[cid];
+          if (me) levels.current[cid] = me.level;
+          else delete levels.current[cid];
+          const hiddenAt = hiddenSince.current[cid] ?? null;
           setForLooks((all) => {
             const next = { ...all };
-            if (me) next[cid] = { breakUntil: me.breakUntil, members: members.map((member) => member.uid) };
+            if (me) next[cid] = { breakUntil: me.breakUntil, members: members.map((member) => member.uid), hiddenAt };
             else delete next[cid];
             return next;
           });

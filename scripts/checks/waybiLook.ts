@@ -10,6 +10,7 @@ import {
   askLookPush,
   endLooksNoLongerShared,
   endLooksOnBlock,
+  endLooksOnHidden,
   lookEligibility,
   lookingPush,
   nextAskAtMs,
@@ -608,6 +609,18 @@ await check('a block ends a running Look both ways, as Stop would, and takes bac
     assert.deepEqual(w.looks.get(pair), { askedAt: NOW, state: 'allowed', answeredAt: NOW, untilMs: NOW + MIN });
   assert.equal(await w.store.setting('kai', 'mia'), 'ask');
   assert.equal(await w.store.setting('mia', 'kai'), 'always');
+});
+
+await check('picking Hidden ends a running Look by that circle at once, as Stop would; a new yes can start one later', async () => {
+  const w = memory({ 'kai/mia': onMap, 'kai/leo': onMap });
+  await askLook(w.store, 'mia', 'kai', NOW);
+  assert.ok((await answerLook(w.store, 'kai', 'mia', 'yes', NOW)).ok);
+  assert.equal(await endLooksOnHidden(w.store, 'kai', ['kai', 'mia'], NOW + MIN), 1);
+  assert.equal(w.looks.get('kai/mia')?.untilMs, NOW + MIN, 'ended now, so the wait before asking again starts now');
+  assert.equal(await endLooksOnHidden(w.store, 'kai', ['kai', 'leo'], NOW + MIN), 0, 'nobody else was looking');
+  // Asking again within the wait is refused, so Always allow can't start it again by itself in the same minute.
+  const again = await askLook(w.store, 'mia', 'kai', NOW + 2 * MIN);
+  assert.equal(again.ok, false);
 });
 
 await check("a block: an open ask stays as it was, and their asks don't use up the person's limit for anyone else", async () => {

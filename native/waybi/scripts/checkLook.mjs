@@ -131,6 +131,16 @@ const cases = [
       const circles = { fam: family(null) };
       assert.deepEqual(runningLooks(looksStillShared(atMe, withWaitingBreaks(circles, { fam: NOW + MIN }), NOW), NOW), [], 'waiting break');
       assert.equal(runningLooks(looksStillShared(atMe, withWaitingBreaks({ fam: family(NOW + MIN) }, { fam: null }), NOW), NOW).length, 1, "I'm back, not sent yet");
+      // Hidden picked while the Look ran ends it on the phone at once; a yes given after Hidden still runs.
+      const hid = { breakUntil: null, members: ['me', 'kai'], hiddenAt: NOW };
+      assert.deepEqual(runningLooks(looksStillShared(atMe, [hid], NOW + 1), NOW + 1), [], 'Hidden after the yes');
+      const laterYes = { kai: { ...allowed(NOW + 2 * MIN + LOOK_MS), answeredAt: NOW + 2 * MIN } };
+      assert.equal(runningLooks(looksStillShared(laterYes, [hid], NOW + 2 * MIN), NOW + 2 * MIN).length, 1, 'a yes given while Hidden');
+      assert.deepEqual(
+        runningLooks(looksStillShared(atMe, withWaitingBreaks(circles, {}, { fam: NOW }), NOW + 1), NOW + 1),
+        [],
+        'Hidden picked with no signal, not sent yet',
+      );
     },
   ],
   [

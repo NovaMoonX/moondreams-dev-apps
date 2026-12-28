@@ -192,7 +192,12 @@ export function viewerLine(look: ViewerLook, name: string, nowMs: number): strin
 export const LOOK_TIMES = { LOOK_MIN, GAP_MIN };
 
 /** One of this person's circles as their own phone sees it: their break there, and who is in it. */
-export type MyCircleForLooks = { breakUntil: number | null; members: string[] };
+export type MyCircleForLooks = {
+  breakUntil: number | null;
+  members: string[];
+  /** When the person picked Hidden for this circle while it showed them, if they did: Looks answered before then end. */
+  hiddenAt?: number | null;
+};
 
 /**
  * The Looks at this person whose asker still shares a circle with them where they aren't on a break, as the server's
@@ -205,8 +210,16 @@ export function looksStillShared(
   nowMs: number,
 ): Record<string, LookRecord> {
   const open = circles.filter(({ breakUntil }) => breakUntil === null || breakUntil <= nowMs);
+  // Picking Hidden ends a Look by that circle at once (#1795); a yes given after it can start a new one.
+  const hidOn = (viewer: string, record: LookRecord) =>
+    circles.some(
+      ({ hiddenAt, members }) =>
+        hiddenAt != null && members.includes(viewer) && (record.answeredAt ?? record.askedAt) <= hiddenAt,
+    );
   return Object.fromEntries(
-    Object.entries(atMe).filter(([viewer]) => open.some(({ members }) => members.includes(viewer))),
+    Object.entries(atMe).filter(
+      ([viewer, record]) => open.some(({ members }) => members.includes(viewer)) && !hidOn(viewer, record),
+    ),
   );
 }
 
@@ -218,8 +231,12 @@ export function looksStillShared(
 export function withWaitingBreaks(
   circles: Record<string, MyCircleForLooks>,
   waiting: Record<string, number | null>,
+  /** Hidden picked and not sent yet, by circle: when it was picked. */
+  waitingHidden: Record<string, number> = {},
 ): MyCircleForLooks[] {
-  return Object.entries(circles).map(([cid, circle]) =>
-    Object.hasOwn(waiting, cid) ? { ...circle, breakUntil: waiting[cid] } : circle,
-  );
+  return Object.entries(circles).map(([cid, circle]) => {
+    const withBreak = Object.hasOwn(waiting, cid) ? { ...circle, breakUntil: waiting[cid] } : circle;
+    const hidden = waitingHidden[cid];
+    return hidden === undefined ? withBreak : { ...withBreak, hiddenAt: Math.max(withBreak.hiddenAt ?? 0, hidden) };
+  });
 }

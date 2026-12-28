@@ -9,6 +9,7 @@ import {
   answerLook,
   askLook,
   endLooksNoLongerShared,
+  endLooksOnHidden,
   endLooksOnBlock,
   askLookPush,
   lookingPush,
@@ -185,6 +186,27 @@ export async function endWaybiLooksFor(
 }
 
 /** After `blocker` blocks `person` (syncWaybiBlock). Never throws; the rules already refuse the Live reads. */
+/** After `owner` picks Hidden for `cid` (syncWaybiCircleMember): ends the running Looks by its members. Never throws. */
+export async function endWaybiLooksOnHidden(
+  root: Reference,
+  cid: string,
+  owner: string,
+): Promise<number> {
+  try {
+    const members = Object.keys(
+      ((await root.child(`waybi/circles/${cid}/members`).get()).val() as Record<string, unknown> | null) ?? {},
+    );
+    const ended = await endLooksOnHidden(store(root), owner, members, Date.now());
+    if (ended > 0) logger.info('waybi.look.endedOnHidden', { ended });
+    return ended;
+  } catch (error) {
+    logger.warn('waybi.look.endOnHiddenFailed', {
+      code: (error as { code?: string })?.code ?? 'unknown',
+    });
+    return 0;
+  }
+}
+
 export async function endWaybiLooksOnBlock(
   root: Reference,
   blocker: string,
