@@ -63,6 +63,13 @@ appId: dev.moondreams.waybi
 - tapOn:
     id: tab-sharing
 - extendedWaitUntil:
+    visible: What each circle sees
+    timeout: 15000
+- scrollUntilVisible:
+    element:
+      id: open-alerts-about-you
+    direction: DOWN
+- extendedWaitUntil:
     visible:
       id: arrivals-row
     timeout: 15000

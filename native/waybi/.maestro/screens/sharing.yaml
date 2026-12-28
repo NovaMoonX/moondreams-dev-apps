@@ -1,7 +1,7 @@
-# The Sharing tab (MVP 8) and Share with someone for a while, on the seeded data (lib/10-people-circles-spots.js): Family sees the test
-# person on the map, Friends gets Arrive & leave, and the one-to-one share with Sam shows under For a while with its
-# note. The sheet is photographed with Sam picked, as the canvas board ScreenSharing draws it, then closed by Back,
-# which asks first since a person is picked. Ends on the map, where the next flow starts.
+# The Sharing tab, circle by circle (owner, Dec 28), on the seeded data (lib/10-people-circles-spots.js): Family sees the
+# test person on the map, Friends gets Arrive & leave, and the one-to-one share with Sam shows with its end and its note.
+# Then a break and Live in a circle with a long name, the sheet that shares with someone (with Sam picked, closed by
+# Back, which asks first), and where each row leads. Ends on the map, where the next flow starts.
 appId: dev.moondreams.waybi
 ---
 - runFlow: lib/start.yaml
@@ -9,17 +9,88 @@ appId: dev.moondreams.waybi
     id: tab-sharing
 - extendedWaitUntil:
     visible:
-      id: sharing-screen
-    timeout: 10000
-- extendedWaitUntil:
-    visible: Walking over to yours
+      id: sharing-circle-seed-circle-family
+      text: "Family. Your sharing: On the map. 3 people."
     timeout: 15000
 - extendedWaitUntil:
-    visible: Arrive & leave
+    visible:
+      id: sharing-circle-seed-circle-friends
+      text: "Friends. Your sharing: Arrive & leave. 3 people."
     timeout: 10000
 - waitForAnimationToEnd
-- takeScreenshot: sharing-who-sees
+- takeScreenshot: 01-circles
+- scrollUntilVisible:
+    element:
+      id: open-alerts-about-you
+    direction: DOWN
+- assertVisible: Walking over to yours
+- assertVisible: Until .*
+- waitForAnimationToEnd
+- takeScreenshot: 02-one-person-and-alerts
 
+# The end of a break is on the circle's own row, and a long name gives way to nothing but itself.
+- runScript:
+    file: lib/my-circle.js
+    env:
+      LEVEL: stream
+      NAME: Johnson Family Reunion in the Mountains
+- runScript:
+    file: lib/level-break.js
+    env:
+      BREAK: take
+- scrollUntilVisible:
+    element:
+      id: sharing-circle-seed-circle-family
+    direction: UP
+- extendedWaitUntil:
+    visible:
+      id: sharing-circle-seed-circle-family
+      text: "Johnson Family Reunion in the Mountains. Your sharing: Break until .*"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: 03-break-long-name
+- runScript:
+    file: lib/level-break.js
+    env:
+      BREAK: end
+- extendedWaitUntil:
+    visible:
+      id: sharing-circle-seed-circle-family
+      text: "Johnson Family Reunion in the Mountains. Your sharing: Live.*"
+    timeout: 15000
+- runScript:
+    file: lib/my-circle.js
+    env:
+      LEVEL: live
+      NAME: Family
+- extendedWaitUntil:
+    visible:
+      id: sharing-circle-seed-circle-family
+      text: "Family. Your sharing: On the map. 3 people."
+    timeout: 15000
+
+# A row opens its circle; Start or join opens both ways in.
+- tapOn:
+    id: sharing-circle-seed-circle-family
+- extendedWaitUntil:
+    visible: Invite people
+    timeout: 10000
+- back
+- scrollUntilVisible:
+    element:
+      id: start-or-join-circle
+    direction: DOWN
+- tapOn:
+    id: start-or-join-circle
+- extendedWaitUntil:
+    visible: Start a circle or join one
+    timeout: 5000
+- tapOn: Maybe later
+
+- scrollUntilVisible:
+    element:
+      id: share-for-a-while
+    direction: DOWN
 - tapOn:
     id: share-for-a-while
 - extendedWaitUntil:
@@ -33,7 +104,7 @@ appId: dev.moondreams.waybi
     timeout: 5000
 - assertVisible: Rest of today
 - waitForAnimationToEnd
-- takeScreenshot: sharing-for-a-while
+- takeScreenshot: 04-share-sheet
 
 # Back with Sam picked asks first; Discard closes it.
 - back
@@ -45,6 +116,20 @@ appId: dev.moondreams.waybi
     notVisible:
       id: share-for-a-while-sheet
     timeout: 5000
+
+# Stop asks first, and says what Sam still sees.
+- scrollUntilVisible:
+    element:
+      id: stop-share-seed-sam
+    direction: UP
+- tapOn:
+    id: stop-share-seed-sam
+- extendedWaitUntil:
+    visible: Stop sharing with Sam\?
+    timeout: 5000
+- waitForAnimationToEnd
+- takeScreenshot: 05-stop-sharing
+- tapOn: Cancel
 
 - tapOn:
     id: tab-map

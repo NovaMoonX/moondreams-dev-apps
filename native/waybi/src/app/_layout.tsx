@@ -130,7 +130,6 @@ function Routes() {
         <Stack.Screen name='onboarding/join' />
         <Stack.Screen name='onboarding/ready' />
         <Stack.Screen name='onboarding/photo' />
-        <Stack.Screen name='circles/index' />
         <Stack.Screen name='circles/[cid]' />
         <Stack.Screen name='circles/[cid]/sees' />
         <Stack.Screen name='places/add' />

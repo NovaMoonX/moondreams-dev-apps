@@ -20,7 +20,6 @@ export const REPORT_SCREENS: Record<string, ReportScreen> = {
   'add-phone': screen('Add your phone number', 'account'),
   'circles/[cid]': screen('A circle', 'people', 'places', 'code'),
   'circles/[cid]/sees': screen('What a circle sees', 'people', 'places'),
-  'circles/index': screen('Your circles', 'people'),
   'delete-account': screen('Delete account', 'places'),
   index: screen('Opening'),
   'location-ask': screen('Location question'),

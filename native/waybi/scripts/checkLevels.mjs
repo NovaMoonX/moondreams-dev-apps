@@ -11,6 +11,7 @@ import {
   nextLocalMorning,
 } from '../src/data/breakTimes.ts';
 import { myBadge } from '../src/circles/myBadge.ts';
+import { seesNow } from '../src/sharing/seesNow.ts';
 
 // The clock-change checks need a zone that changes its clocks, whatever zone CI runs in; Node reads TZ when it changes.
 process.env.TZ = 'America/New_York';
@@ -128,6 +129,21 @@ check('a slowed Live or a missing location changes no badge it has nothing to do
   assert.equal(badge(m('live', { breakUntil: NOW + HOUR }), { missing: 'location' }).word, 'On a break');
   // Hidden picked with no signal: the circle still sees the old level, so the badge doesn't say Hidden yet.
   assert.equal(badge(m('nothing'), { notSent: true }).word, 'Not sent yet');
+});
+
+// A circle's row on Sharing (src/sharing/seesNow.ts): the same word as its badge, with when it ends.
+const row = (member, extra = {}, ends = {}) =>
+  seesNow({ badge: badge(member, extra), shows: memberShows(member, NOW), breakEnds: null, liveEnds: null, ...ends });
+
+check('a circle on Sharing says what its badge says, plus when a break or a timed Live ends', () => {
+  for (const level of ['stream', 'live', 'places', 'nothing']) assert.equal(row(m(level)), badge(m(level)).word);
+  assert.equal(row(m('live', { breakUntil: NOW + HOUR }), {}, { breakEnds: '6 PM' }), 'Break until 6 PM');
+  assert.equal(row(m('live', { breakUntil: BREAK_TILL_BACK })), "Break until you're back");
+  const goingLive = m('live', { goLive: { until: NOW + HOUR } });
+  assert.equal(row(goingLive, {}, { liveEnds: '3 PM' }), 'Live until 3 PM');
+  // Slowed, paused or not sent yet: the end would read as a promise the circle isn't getting.
+  assert.equal(row(goingLive, { pause: 'battery' }, { liveEnds: '3 PM' }), 'Live slowed');
+  assert.equal(row(m('nothing'), { notSent: true }), 'Not sent yet');
 });
 
 console.log(`Level checks: ${passed}/${passed + failed} passed`);

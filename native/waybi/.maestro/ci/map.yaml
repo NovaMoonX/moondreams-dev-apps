@@ -82,7 +82,7 @@ appId: dev.moondreams.waybi
 - extendedWaitUntil:
     visible: The map shows who you see. This is who sees you.
     timeout: 5000
-- assertVisible: Your circles
+- assertVisible: "You're not in a circle yet.*"
 - assertVisible:
     id: open-account
 - assertNotVisible: Tracking test

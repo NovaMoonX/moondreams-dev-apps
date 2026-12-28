@@ -31,7 +31,6 @@ import { memberChangesAt, memberShows } from '@/data/breakTimes';
 import { memberName } from '@/data/circles';
 import { type Freshness, nextChangeAtMs, type Pace, personFreshness, readFreshness, readPace, spotTimeMs } from '@/data/freshness';
 import { useNoSignal } from '@/data/connection';
-import { watchMyLivePause } from '@/data/liveRecord';
 import { watchPatiently } from '@/data/patientWatch';
 import { useCirclePhotos, useMyPhoto } from '@/data/photos';
 import {
@@ -43,9 +42,9 @@ import {
 } from '@/data/sharing';
 import { type LiveSpot, watchLiveSpot, watchServerTimeOffset } from '@/data/spots';
 import { useShowError } from '@/debug/DebugDetails';
+import { liveDetail, pinLook, readLiveDot, readsFor } from '@/live/liveDot';
 import { formatDistance } from '@/lib/units';
 import { useUnits } from '@/lib/useUnits';
-import { liveDetail, type LivePause, pinLook, readLiveDot, readsFor } from '@/live/liveDot';
 import { slowedExplainer, viewerPausedLine } from '@/live/liveCopy';
 import { CircleButton, CirclePicker } from '@/map/CircleSwitcher';
 import { cameraFrame, FRAME_START, framePadding, type FrameSpot, middleSheetHeight, nextFrameStep } from '@/map/frame';
@@ -58,6 +57,7 @@ import { useLiveRecords } from '@/map/useLiveRecords';
 import { MAP_TILES_URL, useCirclePlaces, useFirstMapHint, useWhereNames, type WhereAsk } from '@/map/useWhereNames';
 import { isMoving, type LatLon, metersBetween, type WhereAccess, whereLine } from '@/map/whereLine';
 import { PersonPage } from '@/person/PersonPage';
+import { useMyLivePause } from '@/live/useMyLivePause';
 import { useReceivedLog } from '@/tracking/useReceivedLog';
 import { YouRow } from '@/map/YouRow';
 import { ArrivalsCard } from '@/arrivals/ArrivalsCard';
@@ -330,28 +330,6 @@ function useCircles(uid: string | null, inFront: boolean): Circles {
     setAttempt((count) => count + 1);
   }, []);
   return { loaded: ids !== null && list.length === ids.length, failed, list, retry };
-}
-
-/**
- * Why this phone's own Live isn't at full pace, read only while one of the circles gets Live: the same value those
- * circles read, so the badge can't say more than they see. Undefined until it is read.
- */
-function useMyLivePause(uid: string | null, wanted: boolean): LivePause | null | undefined {
-  const showError = useShowError();
-  const [read, setRead] = useState<{ uid: string; pause: LivePause | null } | null>(null);
-  useEffect(() => {
-    if (uid === null || !wanted) return;
-    const stop = watchPatiently<LivePause | null>(
-      (onValue, onError) => watchMyLivePause(uid, onValue, onError),
-      (pause) => setRead({ uid, pause }),
-      (error) => showError("Couldn't check whether your Live is slowed.", error),
-    );
-    return () => {
-      stop();
-      setRead(null);
-    };
-  }, [uid, wanted, showError]);
-  return read !== null && read.uid === uid ? read.pause : undefined;
 }
 
 type SpotRead = { spot: LiveSpot | null; failed: boolean };

@@ -247,7 +247,7 @@ check('every screen has a name for a report, and no name is left over', () => {
 });
 check('a screen is found from its address, and one it does not know counts as showing where people are', () => {
   assert.equal(reportScreen(['(tabs)', 'map']).name, 'Map');
-  assert.equal(reportScreen(['circles']).name, 'Your circles');
+  assert.equal(reportScreen(['reports']).name, 'Your reports');
   assert.deepEqual(reportScreen(['circles', '[cid]', 'sees']).shows, ['people', 'places']);
   assert.equal(reportScreen([]).name, 'Opening');
   assert.deepEqual(reportScreen(['person', 'uid_9f8e7d']), { name: 'Another screen', shows: ['where'] });

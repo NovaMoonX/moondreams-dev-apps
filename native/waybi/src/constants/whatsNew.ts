@@ -93,7 +93,7 @@ export const WHATS_NEW: WhatsNewRelease[] = [
         title: 'A break from one circle',
         description:
           "Take a break from one circle for 1 hour, till morning or till you're back. Your other circles still see you as usual.",
-        open: { label: 'See your circles', href: '/circles' },
+        open: { label: 'See your circles', href: '/sharing' },
       },
       {
         emoji: '🏡',

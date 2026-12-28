@@ -21,6 +21,11 @@ Each line names what to do and what should happen. A line that the Maestro flows
 - [ ] **Sign out again:** it opens a second time, and **Sign out** signs you out.
 - [ ] **Two questions in a row** (**See the components**, in development builds only, so on the emulator): the second opens after the first is closed by dragging it down.
 
+## Sharing
+
+- [ ] **Each circle on Sharing says the same as its badge on the map:** switch one to **Hidden**, then take a break from another. Both read the same in both places, and the break says when it ends.
+- [ ] **A long circle name** is cut short on its row, and what it sees of you still shows whole.
+
 ## Your account
 
 - [ ] **Your picture is at the top right of Map, Places and Sharing,** with a small **You** under it, and opens **Your account** from each. With a photo set it's your photo.
