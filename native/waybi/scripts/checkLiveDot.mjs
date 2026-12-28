@@ -9,7 +9,9 @@ import { formatAge, readFreshness } from '../src/data/freshness.ts';
 import { slowedExplainer, viewerPausedLine } from '../src/live/liveCopy.ts';
 import {
   GLIDE_FRAME_MS,
+  GLIDE_MAX_MS,
   GLIDE_MS,
+  glideFor,
   glideAt,
   glideFrame,
   LIVE_MOVING_MS,
@@ -275,6 +277,28 @@ const cases = [
           'never steps back',
         );
       });
+    },
+  ],
+  [
+    'while Live updates stream in, a glide fills the whole gap, so the dot keeps moving (Dec 23 drive, #1784)',
+    () => {
+      assert.deepEqual(glideFor(2_000), { ms: 2_000, following: true });
+      assert.deepEqual(glideFor(300), { ms: GLIDE_MS, following: true }, 'never shorter than a plain glide');
+      assert.deepEqual(glideFor(null), { ms: GLIDE_MS, following: false }, 'a first spot glides as before');
+      assert.deepEqual(glideFor(GLIDE_MAX_MS + 1), { ms: GLIDE_MS, following: false }, 'a lone update after a pause');
+      assert.equal(GLIDE_MAX_MS, 2_500);
+      const glide = glideFor(2_000);
+      assert.equal(glideFrame(1_000, 960, GLIDE_FRAME_MS.android, glide.ms).done, false, 'still moving halfway');
+      assert.equal(glideFrame(2_000, 1_960, GLIDE_FRAME_MS.android, glide.ms).done, true);
+    },
+  ],
+  [
+    'a following glide moves at a steady pace, so the dot never slows and speeds up at each update',
+    () => {
+      assert.deepEqual(glideAt([0, 0], [1, 0], 0.5, true), [0.5, 0]);
+      assert.deepEqual(glideAt([0, 0], [1, 0], 0.25, true), [0.25, 0]);
+      const steps = drawnFrames(60, GLIDE_FRAME_MS.android).map((at) => glideAt([0, 0], [1, 0], at / 2_000, true)[0]);
+      assert.ok(steps.every((share, i) => i === 0 || share >= steps[i - 1]), 'never steps back');
     },
   ],
   [

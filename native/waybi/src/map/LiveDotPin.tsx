@@ -2,7 +2,7 @@ import { ViewAnnotation } from '@maplibre/maplibre-react-native';
 import { type ReactElement, useEffect, useRef, useState } from 'react';
 import { Platform } from 'react-native';
 
-import { GLIDE_FRAME_MS, glideAt, glideFrame, shouldGlide } from '@/live/liveDot';
+import { GLIDE_FRAME_MS, glideAt, glideFor, glideFrame, shouldGlide } from '@/live/liveDot';
 
 const FRAME_MS = Platform.OS === 'ios' ? GLIDE_FRAME_MS.ios : GLIDE_FRAME_MS.android;
 
@@ -27,6 +27,8 @@ export function LiveDotPin({ id, lngLat, lookKey, onPress, children }: Props) {
   const [lon, lat] = lngLat;
   const [shown, setShown] = useState<[number, number]>(lngLat);
   const shownRef = useRef(shown);
+  // When the last new spot arrived, so a glide can last until the next one (glideFor).
+  const lastArrivedAt = useRef<number | null>(null);
   useEffect(() => {
     shownRef.current = shown;
   });
@@ -35,17 +37,20 @@ export function LiveDotPin({ id, lngLat, lookKey, onPress, children }: Props) {
     const from = shownRef.current;
     const to: [number, number] = [lon, lat];
     if (!shouldGlide(from, to)) {
+      lastArrivedAt.current = null;
       const jump = setTimeout(() => setShown(to), 0);
       return () => clearTimeout(jump);
     }
     const startedAt = Date.now();
+    const glide = glideFor(lastArrivedAt.current === null ? null : startedAt - lastArrivedAt.current);
+    lastArrivedAt.current = startedAt;
     const run: { frame: number; drawnAtMs: number | null } = { frame: 0, drawnAtMs: null };
     const tick = () => {
       const elapsedMs = Date.now() - startedAt;
-      const step = glideFrame(elapsedMs, run.drawnAtMs, FRAME_MS);
+      const step = glideFrame(elapsedMs, run.drawnAtMs, FRAME_MS, glide.ms);
       if (step.draw) {
         run.drawnAtMs = elapsedMs;
-        setShown(glideAt(from, to, step.t));
+        setShown(glideAt(from, to, step.t, glide.following));
       }
       if (!step.done) run.frame = requestAnimationFrame(tick);
     };
