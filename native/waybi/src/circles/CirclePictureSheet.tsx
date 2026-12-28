@@ -121,7 +121,7 @@ function CirclePictureSheet({ cid, name, uid, isOpen, onClose }: CircleProps & {
         </Button>
       }
     >
-      <View testID='circle-picture-sheet' className='gap-5 pb-2'>
+      <View testID='circle-picture-sheet' className='gap-5'>
         <PictureDisc picture={loaded ? shown : null} size={112} className='self-center' />
         <View accessibilityRole='radiogroup' className='w-full max-w-[480px] gap-y-3 self-center'>
           {/* Rows of flexed cells: five cells of a fifth each can round up past the row and wrap to four. */}
@@ -150,29 +150,47 @@ function CirclePictureSheet({ cid, name, uid, isOpen, onClose }: CircleProps & {
             </View>
           ))}
         </View>
-        <Button
-          testID='circle-picture-from-phone'
-          size='full'
-          variant='outline'
-          icon={<ImagePlus size={20} color={ink} />}
-          loading={busy === 'picking'}
-          disabled={busy !== null}
-          onPress={() => void fromPhone()}
-        >
-          {shown.kind === 'photo' ? 'Choose another photo' : 'Choose your own photo'}
-        </Button>
         {shown.kind === 'photo' ? (
+          // Side by side, so the sheet is no taller with a photo and Remove stays clear of Save (OnePlus 12 at large text,
+          // Dec 28). Text larger than that puts them on two lines.
+          <View className='flex-row flex-wrap gap-2'>
+            <Button
+              testID='circle-picture-from-phone'
+              variant='outline'
+              className='grow'
+              loading={busy === 'picking'}
+              disabled={busy !== null}
+              onPress={() => void fromPhone()}
+            >
+              Change photo
+            </Button>
+            <Button
+              testID='remove-circle-photo'
+              variant='tertiary'
+              className='grow'
+              accessibilityLabel='Remove photo'
+              disabled={busy !== null}
+              onPress={() => setDraft(shownPicture(null, name))}
+            >
+              Remove
+            </Button>
+          </View>
+        ) : (
           <Button
-            testID='remove-circle-photo'
-            variant='tertiary'
-            className='w-full'
+            testID='circle-picture-from-phone'
+            size='full'
+            variant='outline'
+            icon={<ImagePlus size={20} color={ink} />}
+            loading={busy === 'picking'}
             disabled={busy !== null}
-            onPress={() => setDraft(shownPicture(null, name))}
+            onPress={() => void fromPhone()}
           >
-            Remove photo
+            Choose your own photo
           </Button>
-        ) : null}
+        )}
       </View>
+      {/* The room above Save. The phone flow checks this end is above it, so nothing starts out hidden under Save. */}
+      <View testID='circle-picture-end' collapsable={false} className='h-2' />
     </Sheet>
   );
 }

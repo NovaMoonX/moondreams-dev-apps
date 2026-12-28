@@ -109,6 +109,17 @@ check('with no signal a save sends nothing, says so, and keeps the sheet and the
   assert.match(failed, /error instanceof OfflineError \? OFFLINE_LINE/);
   assert.doesNotMatch(failed, /close\(\)|setDraft/);
 });
+check('the two photo buttons share a line, and the phone flow checks the sheet ends above Save', () => {
+  // Dec 28: Remove photo on its own line started half under Save on a OnePlus 12 at large text, and the flow passed.
+  const sheet = read('src/circles/CirclePictureSheet.tsx');
+  const pair = sheet.split("<View className='flex-row flex-wrap gap-2'>")[1]?.split('</View>')[0] ?? '';
+  assert.match(pair, /testID='circle-picture-from-phone'[\s\S]*testID='remove-circle-photo'/);
+  assert.match(sheet, /testID='circle-picture-end'[^>]*\/>\s*<\/Sheet>/, 'the end marker is the last thing in the sheet');
+  const flow = read('.maestro/screens/circle-picture.yaml');
+  const endAboveSave = /id: circle-picture-end\n\s+above:\n\s+id: save-circle-picture/g;
+  assert.equal(flow.match(endAboveSave)?.length, 2, 'checked as the sheet opens and with a photo');
+  assert.match(flow, /assertNotVisible:\n\s+id: remove-circle-photo\n\s+below:\n\s+id: circle-picture-from-phone/);
+});
 check('only members read it, and an invite never carries it', () => {
   const rules = JSON.parse(fs.readFileSync(path.join(ROOT, '../../database.rules.json'), 'utf8')).rules.waybi;
   assert.match(rules.circlePicture.$cid['.read'], /members\/' \+ auth\.uid\)\.exists\(\)/);
