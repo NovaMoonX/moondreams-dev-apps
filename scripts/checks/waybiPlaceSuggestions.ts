@@ -25,7 +25,7 @@ import {
 import {
   quietSpans,
   readMemory,
-} from '../../native/waybi/src/places/suggestionsStore.ts';
+} from '../../native/waybi/src/places/suggestionsMemory.ts';
 import { buildTrialStay } from '../../native/waybi/src/places/trialStay.ts';
 
 // Waybi's two quiet place offers (owner, Dec 28): native/waybi/src/places/suggestions.ts. Sample spots are made up.

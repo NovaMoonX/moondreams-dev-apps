@@ -1,11 +1,9 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-import {
-  keepRecentStops,
-  REPEAT_WINDOW_MS,
-  type PastStop,
-  type QuietSpan,
-} from './suggestions';
+import { keepRecentStops, REPEAT_WINDOW_MS } from './suggestions';
+import { empty, type KeptStop, quietSpans, readMemory, type SuggestionMemory } from './suggestionsMemory';
+
+export { quietSpans, readMemory, type SuggestionMemory };
 
 // What the two place offers remember, on this phone only and never sent anywhere (src/places/suggestions.ts):
 // the areas someone said "Not here" to, when Waybi last asked, which new circle places it already told about, and
@@ -17,69 +15,6 @@ const KEY = 'waybi:place-suggestions';
 /** A "Not here" is kept for good, but the list stays small: the oldest go past this many. */
 const MAX_DECLINED = 200;
 const MAX_SHOWN = 200;
-
-type KeptStop = PastStop & { since: number };
-export type SuggestionMemory = {
-  declinedCells: string[];
-  lastAskedAt: number | null;
-  shownNewPlaces: string[];
-  stops: KeptStop[];
-  /** Hidden and break times seen on this phone, so their spots never count; open while one is going on. */
-  quiet: QuietSpan[];
-  quietSince: number | null;
-};
-const empty = (): SuggestionMemory => ({
-  declinedCells: [],
-  lastAskedAt: null,
-  shownNewPlaces: [],
-  stops: [],
-  quiet: [],
-  quietSince: null,
-});
-const isStop = (x: unknown): x is KeptStop => {
-  const s = x as Partial<KeptStop> | null;
-  return (
-    !!s &&
-    [s.lat, s.lng, s.since, s.stayedMs, s.endedAt].every(
-      (n) => typeof n === 'number' && Number.isFinite(n),
-    ) &&
-    typeof s.day === 'string'
-  );
-};
-
-export function readMemory(
-  raw: string | null,
-  now = Date.now(),
-): SuggestionMemory {
-  if (!raw) return empty();
-  try {
-    const value = JSON.parse(raw) as Partial<SuggestionMemory>;
-    const strings = (list: unknown) =>
-      Array.isArray(list)
-        ? list.filter((x): x is string => typeof x === 'string')
-        : [];
-    return {
-      declinedCells: strings(value.declinedCells),
-      lastAskedAt:
-        typeof value.lastAskedAt === 'number' ? value.lastAskedAt : null,
-      shownNewPlaces: strings(value.shownNewPlaces),
-      quiet: (Array.isArray(value.quiet) ? value.quiet : []).filter(
-        (q): q is QuietSpan =>
-          typeof q?.from === 'number' &&
-          typeof q?.to === 'number' &&
-          now - q.to <= REPEAT_WINDOW_MS,
-      ),
-      quietSince:
-        typeof value.quietSince === 'number' ? value.quietSince : null,
-      stops: keepRecentStops(
-        Array.isArray(value.stops) ? value.stops.filter(isStop) : [],
-        now,
-      ),
-    };
-  } catch {
-    return empty();
-  }
-}
 
 let memory: SuggestionMemory | null = null;
 async function load(): Promise<SuggestionMemory> {
@@ -149,15 +84,6 @@ export async function noteQuiet(
     await save({ ...current, quiet, quietSince: null });
   }
 }
-
-/** Every quiet time to leave out, an open one running to now. */
-export const quietSpans = (
-  memory: SuggestionMemory,
-  now: number,
-): QuietSpan[] =>
-  memory.quietSince === null
-    ? memory.quiet
-    : [...memory.quiet, { from: memory.quietSince, to: now }];
 
 /** For sign-out and account deletion. */
 export async function forgetSuggestionMemory() {
