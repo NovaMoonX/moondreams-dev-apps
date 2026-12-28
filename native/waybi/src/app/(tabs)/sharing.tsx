@@ -48,6 +48,9 @@ export default function Sharing() {
         <Button size='full' variant='outline' onPress={() => router.push('/account')}>
           Your account
         </Button>
+        <Button size='full' variant='outline' testID='open-alerts-about-you' onPress={() => router.push('/alerts')}>
+          Alerts about you
+        </Button>
         {__DEV__ ? (
           <>
             <Button size='full' onPress={() => router.push('/dev/components')}>
