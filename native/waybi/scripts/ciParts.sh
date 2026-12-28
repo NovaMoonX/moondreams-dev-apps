@@ -10,7 +10,7 @@
 # isn't in the matrix at all, so ordinary PRs keep two screens runners (about three phone machines run at once).
 # Arriving at places has its own part, places, which runs on every release and whenever tracking changes.
 # parts is the matrix's list of parts, as JSON.
-# Env: EVENT, APP, SCREENS, LIVE, TRACKING, ALL_SCREENS, LIVE_LABEL, RELEASE, SCREENS_LIB. Tested by scripts/ciPartsTest.sh.
+# Env: EVENT, APP, MORE, TRAIN_LABEL, SCREENS, LIVE, TRACKING, ALL_SCREENS, LIVE_LABEL, RELEASE, SCREENS_LIB. Tested by scripts/ciPartsTest.sh.
 set -euo pipefail
 out="${GITHUB_OUTPUT:?}"
 case "$EVENT" in
@@ -70,11 +70,17 @@ else
     skip live "this PR changes no Live or tracking code and has no live-closed label."
   fi
   # More: circles, places, who hears, open in maps, invites and the location asks (more.yaml, location-ask.yaml), on
-  # their own runner whenever the app changes, since core is near its 40 minutes (Dec 28).
-  if [ "$EVENT" = pull_request ]; then
+  # their own runner, since core is near its 40 minutes (Dec 28).
+  # Phones are what's short, so only where it matters: a release, a merge train (its merge-train label), a PR that
+  # changes what these flows cover, and the daily run on main (the coordinator, Dec 28).
+  if [ "$EVENT" = pull_request ] && { [ "$release" = true ] || [ "${TRAIN_LABEL:-false}" = true ] || [ "${MORE:-false}" = true ]; }; then
+    echo "run-more=true" >> "$out"
+  elif [ "$EVENT" = pull_request ]; then
+    skip more "this PR changes no sign-in, circles, places, invites or location asks, isn't a release and isn't a merge train."
+  elif [ "$EVENT" = schedule ]; then
     echo "run-more=true" >> "$out"
   else
-    skip more "a run on main checks Live, not these flows."
+    skip more "a run on main by hand checks core and Live."
   fi
   # Arriving at places (scripts/ciPlaceArrival.sh, visits-offline.yaml) on its own runner: with tracking after power
   # saving it would take the live part past its limit (Dec 28, about 20 to 30 minutes on top of live's 44).
