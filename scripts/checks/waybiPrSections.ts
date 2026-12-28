@@ -24,6 +24,9 @@
 // --self-test runs the cases below.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 export const PRINCIPLES_HEADING = "## How this meets Waybi's principles";
 export const PRINCIPLES = ['Intuitive', 'Transparent', 'Trustworthy'] as const;
@@ -115,6 +118,26 @@ export function newScreens(added: string[]): string[] {
 export const DESIGN_HEADING = '## Design review';
 export const DESIGN_SIZES = ['Regular phone', 'Fold 8 folded', 'Fold 8 unfolded'] as const;
 export const LAYOUTS_LINE = /\*\*Layouts considered:?\*\*:?\s*\S/;
+
+/**
+ * Files this PR itself changed after the reviewed commit: its own commits since then that aren't on main (base), plus
+ * any file a merge of main changed beyond both sides (a conflict solved by hand). A clean merge of main brings in work
+ * reviewed in its own PR, so it doesn't ask for a new review (Dec 28: every main merge asked #1802 for one).
+ */
+export function ownChangesSince(reviewed: string, head: string, base: string): string[] | null {
+  const git = (args: string[]) => execFileSync('git', args, { encoding: 'utf8' });
+  const lines = (out: string) => out.split('\n').map((line) => line.trim()).filter(Boolean);
+  try {
+    execFileSync('git', ['merge-base', '--is-ancestor', reviewed, head], { stdio: 'ignore' });
+    const own = lines(git(['log', '--no-merges', '--format=', '--name-only', `${reviewed}..${head}`, `^${base}`]));
+    const solved = lines(git(['log', '--merges', '--format=%H', `${reviewed}..${head}`])).flatMap((merge) =>
+      lines(git(['diff-tree', '--cc', '--name-only', '--no-commit-id', '-r', merge])),
+    );
+    return [...new Set([...own, ...solved])];
+  } catch {
+    return null;
+  }
+}
 
 /** Screen files changed between a reviewed commit and the head, or null when the commit can't be found. */
 export function screensChangedSince(reviewed: string, head: string): string[] | null {
@@ -352,7 +375,34 @@ if (process.argv.includes('--self-test')) {
   assert.equal(p1692.length, 2);
   assert.ok(p1692[0].includes(DESIGN_HEADING) && p1692[1].includes('Layouts considered'));
   assert.deepEqual(problems(`${review}**Layouts considered:** B, the list with the search first, since it puts typing first.\n`, [], pr1692, ['native/waybi/src/app/places/add.tsx']), []);
-  console.log('Waybi PR sections: 28 cases pass.');
+  // A design review stays valid across a clean merge of main, but not across the PR's own screen change after it, nor a
+  // merge of main whose conflict in a screen was solved by hand.
+  {
+    const dir = mkdtempSync(join(tmpdir(), 'review-'));
+    const sh = (cmd: string) => execFileSync('sh', ['-c', cmd], { cwd: dir, encoding: 'utf8' }).trim();
+    const since = (from: string) => {
+      const before = process.cwd();
+      process.chdir(dir);
+      try {
+        return ownChangesSince(from, 'HEAD', 'main');
+      } finally {
+        process.chdir(before);
+      }
+    };
+    sh('git init -q -b main && git config user.email t@t && git config user.name t && mkdir s && echo a > s/map.tsx && echo a > s/row.tsx && git add . && git commit -qm init');
+    sh('git checkout -qb pr && echo pr >> s/map.tsx && git commit -qam pr');
+    const reviewed = sh('git rev-parse HEAD');
+    sh('git checkout -q main && echo main >> s/row.tsx && git commit -qam row && git checkout -q pr && git merge -q --no-edit main');
+    const clean = sh('git rev-parse HEAD');
+    assert.deepEqual(since(reviewed), []);
+    sh('echo again >> s/map.tsx && git commit -qam again');
+    assert.deepEqual(since(reviewed), ['s/map.tsx']);
+    sh(`git reset -q --hard ${clean} && git checkout -q main && echo mainmap > s/map.tsx && git commit -qam map && git checkout -q pr`);
+    sh('git merge -q --no-edit main || true; echo solved > s/map.tsx && git add s/map.tsx && git commit -qm solved');
+    assert.deepEqual(since(reviewed), ['s/map.tsx']);
+    rmSync(dir, { recursive: true, force: true });
+  }
+  console.log('Waybi PR sections: 31 cases pass.');
 } else {
   const labels = (process.env.PR_LABELS ?? '')
     .split(',')
@@ -388,7 +438,11 @@ if (process.argv.includes('--self-test')) {
     added,
     (sha) => {
       const since = screensChangedSince(sha, head);
-      return since === null ? null : since.filter((path) => own.has(path));
+      if (since === null) return null;
+      // Only what the PR itself changed after the review: a clean merge of main doesn't count, a conflict solved by
+      // hand in a screen does.
+      const mine = base ? ownChangesSince(sha, head, base) : null;
+      return since.filter((path) => own.has(path) && (mine === null || mine.includes(path)));
     },
     diffOf,
   );
