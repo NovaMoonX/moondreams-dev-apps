@@ -245,7 +245,8 @@ jobs:
       # each changed screen runs four times), 50 for
       # Live with Waybi closed, which has 13 real minutes with Waybi closed in it; 60 when tracking changes, since
       # tracking after power saving (scripts/ciPowerSave.sh, Dec 24) runs in this part too and adds about 10 minutes;
-      # 15 more for Live with no new fix at all (#1922's 15 quiet minutes with Waybi closed), so 65 and 87;
+      # 15 more for Live with no new fix at all (#1922's 15 quiet minutes with Waybi closed), so 65 and 87, inside the
+      # 90 Nova OK'd for the Live part on Dec 24 (#1817); never past 90;
       # 55 for places, arriving at places (scripts/ciPlaceArrival.sh), with its own sign-in and about 10 to 20 minutes
       # of waits, moved out of live on Dec 28 so live stays under 60.
       LIMIT_MINUTES: ${{ (startsWith(matrix.part, 'screens') && (needs.changes.outputs.all-screens == 'true' || needs.changes.outputs.screens != '') && 70) || (matrix.part == 'live' && needs.changes.outputs.tracking == 'true' && 87) || (matrix.part == 'live' && 65) || (matrix.part == 'places' && 55) || 40 }}
