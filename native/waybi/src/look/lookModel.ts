@@ -190,3 +190,22 @@ export function viewerLine(look: ViewerLook, name: string, nowMs: number): strin
 }
 
 export const LOOK_TIMES = { LOOK_MIN, GAP_MIN };
+
+/** One of this person's circles as their own phone sees it: their break there, and who is in it. */
+export type MyCircleForLooks = { breakUntil: number | null; members: string[] };
+
+/**
+ * The Looks at this person whose asker still shares a circle with them where they aren't on a break, as the server's
+ * own test has it (functions/src/apps/waybi/look.ts). A break wins on the phone at once: the moment it starts, a Look it
+ * covers stops counting, so Live stops sending, even before the server ends the Look or with no signal at all.
+ */
+export function looksStillShared(
+  atMe: Record<string, LookRecord>,
+  circles: MyCircleForLooks[],
+  nowMs: number,
+): Record<string, LookRecord> {
+  const open = circles.filter(({ breakUntil }) => breakUntil === null || breakUntil <= nowMs);
+  return Object.fromEntries(
+    Object.entries(atMe).filter(([viewer]) => open.some(({ members }) => members.includes(viewer))),
+  );
+}

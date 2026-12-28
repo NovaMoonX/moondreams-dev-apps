@@ -19,6 +19,7 @@ import {
   LOOKING_AT_YOU,
   lookersNow,
   lookingAt,
+  looksStillShared,
   minutesLeft,
   openAsks,
   readLookRecord,
@@ -109,6 +110,22 @@ const cases = [
       assert.deepEqual(lookersNow({}, NOW), []);
       assert.equal(`Robin ${LOOKING_AT_YOU}`, server.lookingPush('Robin', 'robin', 'kai', NOW + LOOK_MS).title);
       assert.ok(!/\bnote\b/i.test(LOOKING_AT_YOU));
+    },
+  ],
+  [
+    'a break stops a Look on the phone at once, signal or not, unless another circle with the asker has no break',
+    () => {
+      const atMe = { kai: allowed(NOW + LOOK_MS) };
+      const family = (breakUntil) => ({ breakUntil, members: ['me', 'kai'] });
+      assert.deepEqual(runningLooks(looksStillShared(atMe, [family(null)], NOW), NOW), [{ until: NOW + LOOK_MS }]);
+      assert.deepEqual(runningLooks(looksStillShared(atMe, [family(NOW + MIN)], NOW), NOW), [], 'on a break: Live stops');
+      assert.deepEqual(
+        runningLooks(looksStillShared(atMe, [family(NOW + MIN), { breakUntil: null, members: ['me', 'kai'] }], NOW), NOW),
+        [{ until: NOW + LOOK_MS }],
+        'still shared in another circle with no break',
+      );
+      assert.deepEqual(looksStillShared(atMe, [{ breakUntil: null, members: ['me', 'sam'] }], NOW), {}, 'no circle with Kai');
+      assert.deepEqual(runningLooks(looksStillShared(atMe, [family(NOW - 1)], NOW), NOW).length, 1, 'a break that has ended');
     },
   ],
   [

@@ -8,7 +8,7 @@ import {
   watchMyDirectShares,
 } from '@/data/sharing';
 
-import { type LookRecord, runningLooks } from '@/look/lookModel';
+import { type LookRecord, looksStillShared, type MyCircleForLooks, runningLooks } from '@/look/lookModel';
 import { watchLooksAtMe } from '@/look/looks';
 import { stopTrackingAfterLooks } from '@/look/lookTracking';
 
@@ -26,6 +26,8 @@ type Mine = Pick<CircleMember, 'level' | 'breakUntil' | 'goLive'>;
 export function useLiveDriver(uid: string | null) {
   const [cids, setCids] = useState<string[]>([]);
   const [mine, setMine] = useState<Record<string, Mine>>({});
+  // Each circle's members, beside this person's own break there, so a break stops a Look's Live on the phone at once.
+  const [forLooks, setForLooks] = useState<Record<string, MyCircleForLooks>>({});
   const [shares, setShares] = useState<DirectShare[]>([]);
   const [looks, setLooks] = useState<Record<string, LookRecord>>({});
   const [tick, setTick] = useState(0);
@@ -46,6 +48,7 @@ export function useLiveDriver(uid: string | null) {
       setShares([]);
       setLooks({});
       setMine({});
+      setForLooks({});
     };
   }, [uid]);
 
@@ -63,6 +66,12 @@ export function useLiveDriver(uid: string | null) {
             else delete next[cid];
             return next;
           });
+          setForLooks((all) => {
+            const next = { ...all };
+            if (me) next[cid] = { breakUntil: me.breakUntil, members: members.map((member) => member.uid) };
+            else delete next[cid];
+            return next;
+          });
         },
         (error) => console.warn(`Live: couldn't read circle ${cid}`, error),
       ),
@@ -70,22 +79,24 @@ export function useLiveDriver(uid: string | null) {
     return () => {
       stops.forEach((stop) => stop());
       setMine((all) => Object.fromEntries(Object.entries(all).filter(([cid]) => key.split(',').includes(cid))));
+      setForLooks((all) => Object.fromEntries(Object.entries(all).filter(([cid]) => key.split(',').includes(cid))));
     };
   }, [uid, key]);
 
   // Tracking that started only for a Look (someone on Watch only said yes) stops once no Look at them is running.
   // Checked in the effect (not during render, which must not read the clock) on each change to the Looks and each tick.
   useEffect(() => {
-    if (uid === null || runningLooks(looks, Date.now()).length > 0) return;
+    const now = Date.now();
+    if (uid === null || runningLooks(looksStillShared(looks, Object.values(forLooks), now), now).length > 0) return;
     stopTrackingAfterLooks().catch((error: unknown) => console.warn("Live: couldn't stop tracking after a Look", error));
-  }, [uid, looks, tick]);
+  }, [uid, looks, forLooks, tick]);
 
   useEffect(() => {
     if (!isTrackingAvailable || uid === null) return;
     const inputs = {
       myCircles: Object.values(mine),
       myDirectShares: shares,
-      myLooks: runningLooks(looks, Date.now()),
+      myLooks: runningLooks(looksStillShared(looks, Object.values(forLooks), Date.now()), Date.now()),
       batteryPct: null,
       powerSaver: false,
       wasBatteryLow: wasBatteryLow.current,
@@ -101,7 +112,7 @@ export function useLiveDriver(uid: string | null) {
     }
     const timer = setTimeout(() => setTick((n) => n + 1), Math.max(1000, nextLookAtMs(inputs) - inputs.nowMs));
     return () => clearTimeout(timer);
-  }, [uid, mine, shares, looks, tick]);
+  }, [uid, mine, shares, looks, forLooks, tick]);
 
   // Signing out turns Live off, so this phone never keeps sending for the last account.
   useEffect(() => {
