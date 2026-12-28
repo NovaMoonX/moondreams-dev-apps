@@ -1,4 +1,5 @@
 import { Button, Screen } from '@moondreams/native-ui';
+import { getDatabase, onValue, ref } from '@react-native-firebase/database';
 import { Redirect } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Text } from 'react-native';
@@ -7,8 +8,8 @@ import {
   getPlaceVisits,
   type PlaceVisit,
   recordTestVisit,
-  setWatchedPlaces,
 } from '../../../modules/waybi-tracking';
+import { holdForTest } from '@/places/useWatchPlaces';
 
 // A development screen (waybi://dev/visits) for the emulator check that an arrival recorded with no connection
 // reaches the server once the phone is back online (.maestro/ci/visits-offline.yaml). Release builds send it home.
@@ -17,9 +18,17 @@ const TEST_PLACE = 'ci-test-place-1';
 const PLACE_ID = `own/${TEST_PLACE}`;
 // Far out at sea, so no real crossing ever happens there; one circle hears about it until "Nobody hears" is tapped,
 // as going Hidden or starting a break everywhere does (.maestro/ci/visits-offline.yaml).
+// The person's real places (src/places/useWatchPlaces.ts) wait while this screen is open.
 const watch = (heard: boolean) =>
-  setWatchedPlaces([
-    { id: PLACE_ID, lat: 0, lon: -30, radiusM: 100, reportTo: heard ? ['ci-test-circle'] : [] },
+  holdForTest([
+    {
+      id: PLACE_ID,
+      name: 'Test place',
+      lat: 0,
+      lon: -30,
+      radiusM: 100,
+      reportTo: heard ? ['ci-test-circle'] : [],
+    },
   ]);
 
 export default function VisitsCheck() {
@@ -28,6 +37,7 @@ export default function VisitsCheck() {
   useEffect(() => {
     if (__DEV__) watch(heard);
   }, [heard]);
+  useEffect(() => () => holdForTest(null), []);
   useEffect(() => {
     const read = () =>
       setVisits(
@@ -37,6 +47,16 @@ export default function VisitsCheck() {
     const timer = setInterval(read, 1000);
     return () => clearInterval(timer);
   }, []);
+  // Whether the database connection is up, so the check waits for airplane mode to really cut it before recording:
+  // a write made in the second or two before the phone drops its connection goes at once (Dec 28, #1974).
+  const [connected, setConnected] = useState<boolean | null>(null);
+  useEffect(
+    () =>
+      onValue(ref(getDatabase(), '.info/connected'), (snapshot) =>
+        setConnected(snapshot.val() === true),
+      ),
+    [],
+  );
   if (!__DEV__) return <Redirect href='/' />;
   const waiting = visits.filter((v) => !v.sent).length;
 
@@ -56,13 +76,22 @@ export default function VisitsCheck() {
       >
         {heard ? 'Nobody hears' : 'A circle hears'}
       </Button>
-      <Text testID='visits-heard' className='text-foreground font-sans text-base'>
+      <Text
+        testID='visits-heard'
+        className='text-foreground font-sans text-base'
+      >
         {heard ? 'Heard by: 1 circle' : 'Heard by: nobody'}
       </Text>
       <Text
         testID='visits-recorded'
         className='text-foreground font-sans text-base'
       >{`Recorded: ${visits.length}`}</Text>
+      <Text
+        testID='visits-connection'
+        className='text-foreground font-sans text-base'
+      >
+        {connected ? 'Database: connected' : 'Database: not connected'}
+      </Text>
       <Text
         testID='visits-waiting'
         className='text-foreground font-sans text-base'
