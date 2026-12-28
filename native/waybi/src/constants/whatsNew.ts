@@ -15,6 +15,28 @@ export type WhatsNewRelease = {
 
 export const WHATS_NEW: WhatsNewRelease[] = [
   {
+    version: '0.1.6',
+    date: '2026-12-28',
+    showModal: true,
+    entries: [
+      {
+        emoji: '👀',
+        title: 'What each circle sees',
+        description: 'The circle button on the map shows what that circle sees of you, like Live or On a break.',
+      },
+      {
+        emoji: '👋',
+        title: "Someone's page",
+        description: 'Tap someone on the map to see how fresh their spot is, how far away they are, and how to get there.',
+      },
+      {
+        emoji: '☕',
+        title: 'Clearer breaks',
+        description: 'When someone takes a break with no end time, their circle sees "Taking a break" and no wrong date.',
+      },
+    ],
+  },
+  {
     version: '0.1.5',
     date: '2026-12-25',
     showModal: true,
