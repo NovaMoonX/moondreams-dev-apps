@@ -21,6 +21,13 @@ export default function KeyboardCheck() {
     pressOut: 0,
     press: 0,
   });
+  // The sheets' side: how often the sheet told the screen it closed, and what reached Open the form sheet (#1872: after a
+  // sheet is swiped closed, taps on it sometimes do nothing).
+  const [sheets, setSheets] = useState({
+    sheetClosed: 0,
+    formIn: 0,
+    formPress: 0,
+  });
   const saveRef = useRef<ComponentRef<typeof View>>(null);
   if (!__DEV__) return <Redirect href='/' />;
 
@@ -80,10 +87,20 @@ export default function KeyboardCheck() {
         >
           {`Last touch y ${touch.lastY}; Save ${touch.saveTop} to ${touch.saveBottom}; in ${touch.pressIn}, out ${touch.pressOut}, press ${touch.press}`}
         </Text>
+        <Text
+          testID='sheet-state'
+          className='font-sans text-muted-foreground text-sm'
+        >
+          {`Sheet ${sheetOpen ? 'open' : 'closed'}, closed ${sheets.sheetClosed}; form ${formOpen ? 'open' : 'closed'}; form tap in ${sheets.formIn}, press ${sheets.formPress}`}
+        </Text>
         <Button
           testID='open-form'
           variant='secondary'
-          onPress={() => setFormOpen(true)}
+          onPressIn={() => setSheets((t) => ({ ...t, formIn: t.formIn + 1 }))}
+          onPress={() => {
+            setSheets((t) => ({ ...t, formPress: t.formPress + 1 }));
+            setFormOpen(true);
+          }}
         >
           Open the form sheet
         </Button>
@@ -101,7 +118,10 @@ export default function KeyboardCheck() {
 
         <Sheet
           isOpen={sheetOpen}
-          onClose={() => setSheetOpen(false)}
+          onClose={() => {
+            setSheets((t) => ({ ...t, sheetClosed: t.sheetClosed + 1 }));
+            setSheetOpen(false);
+          }}
           title='A sheet'
           description='Its field stays above the keyboard.'
         >

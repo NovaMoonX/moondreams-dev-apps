@@ -1,0 +1,52 @@
+# Probe for the lost tap (#1872): a sheet swiped closed, then one tap on Open the form sheet, fifteen times, with no
+# keyboard and no scrolling, so a tap that does nothing can only be the app. The dev screen's sheet line says whether
+# the sheet told the screen it closed and whether the tap reached the button. Throwaway: never merged.
+appId: dev.moondreams.waybi
+---
+- openLink: waybi://dev/keyboard
+- extendedWaitUntil:
+    visible: Keyboard check
+    timeout: 20000
+- evalScript: ${output.round = 0}
+- repeat:
+    times: 15
+    commands:
+      - evalScript: ${output.round = output.round + 1}
+      - tapOn:
+          id: screen-save
+      - extendedWaitUntil:
+          visible: A sheet
+          timeout: 10000
+      - waitForAnimationToEnd:
+          timeout: 3000
+      - swipe:
+          start: 50%, 82%
+          end: 50%, 99%
+          duration: 400
+      - extendedWaitUntil:
+          notVisible: A sheet
+          timeout: 10000
+      - waitForAnimationToEnd:
+          timeout: 3000
+      - takeScreenshot: swipe-${output.round}-before-tap
+      - tapOn:
+          id: open-form
+      - extendedWaitUntil:
+          visible:
+            id: form-last
+          timeout: 8000
+          optional: true
+      - runFlow:
+          when:
+            notVisible:
+              id: form-last
+          commands:
+            - takeScreenshot: swipe-${output.round}-LOST-TAP
+            - assertVisible:
+                id: form-last
+      - back
+      - extendedWaitUntil:
+          notVisible: A form sheet
+          timeout: 10000
+      - waitForAnimationToEnd:
+          timeout: 3000
