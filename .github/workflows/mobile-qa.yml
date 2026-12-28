@@ -367,14 +367,22 @@ jobs:
       - id: result
         env:
           RESULT: ${{ needs.waybi-android-part.result }}
+          CHANGES: ${{ needs.changes.result }}
           APP: ${{ needs.changes.outputs.app }}
           NOT_RUN: ${{ needs.changes.outputs.not-run }}
+          RELEASE: ${{ needs.changes.outputs.release }}
         run: |
+          # If the step that picks the parts failed, no part ran: that is a failure, never a skip.
+          if [ "$CHANGES" != success ]; then
+            echo "::error::Choosing which phone parts run failed, so none ran: see the changes job."; exit 1
+          fi
           if [ -n "$NOT_RUN" ]; then
             { echo "### Parts skipped, not run"; printf '%s\n' "$NOT_RUN" | sed 's/^/- /'; } >> "$GITHUB_STEP_SUMMARY"
           fi
           # skipped: no part ran (the app didn't change, or a fork's PR). The parts' own logs say what failed.
           case "$RESULT" in success) o=success ;; skipped) o=skipped ;; cancelled) o=cancelled ;; *) o=failure ;; esac
+          # A release runs every part, so no part may be skipped there.
+          if [ "$RELEASE" = true ] && [ "$o" = skipped ]; then o=failure; echo "::error::This PR changes Waybi's version, and no phone part ran."; fi
           echo "outcome=$o" >> "$GITHUB_OUTPUT"
           [ "$o" = success ] || [ "$o" = skipped ] || { echo "::error::A part of the phone checks failed: see waybi-android-flows (core), (screens) and (live)."; exit 1; }
 
