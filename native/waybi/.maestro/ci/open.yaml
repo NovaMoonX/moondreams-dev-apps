@@ -3,9 +3,25 @@
 # address into it.
 appId: dev.moondreams.waybi
 ---
-- launchApp:
-    clearState: true
-    stopApp: true
+# Maestro grants every permission at launch unless told otherwise. UNASKED=yes starts with nothing granted and nothing
+# asked, as on a real first install (location-ask.yaml: relaunching with location taken away later reads as a
+# permission turned down, which goes to Waybi can't see where you are instead of the ask).
+- runFlow:
+    when:
+      true: ${typeof UNASKED === 'undefined' || UNASKED != 'yes'}
+    commands:
+      - launchApp:
+          clearState: true
+          stopApp: true
+- runFlow:
+    when:
+      true: ${typeof UNASKED !== 'undefined' && UNASKED == 'yes'}
+    commands:
+      - launchApp:
+          clearState: true
+          stopApp: true
+          permissions:
+            all: unset
 # If Android still says something isn't responding, wait for it rather than closing it.
 - runFlow:
     when:
