@@ -10,7 +10,9 @@ const AREA = 800;
 const SHEET_MIDDLE = AREA * 0.52;
 const RIDE = 56;
 const TOP = 64;
-const padding = framePadding({ areaHeight: AREA, topCovered: TOP, bottomCovered: SHEET_MIDDLE + RIDE });
+/** The round buttons down the right side of the map, with their distance to the edge. */
+const RIGHT = 60;
+const padding = framePadding({ areaHeight: AREA, topCovered: TOP, rightCovered: RIGHT, bottomCovered: SHEET_MIDDLE + RIDE });
 const sam = { lat: 40.7128, lon: -74.006 };
 const chris = { lat: 40.758, lon: -73.9855 };
 const morgan = { lat: 40.6782, lon: -73.9442 };
@@ -33,7 +35,7 @@ const cases = [
     for (const area of [581, 621, 637, 786, 900]) {
       for (const room of [72, 90]) {
         const covered = (cardRoom) => middleSheetHeight(area, shares, cardRoom) + RIDE + cardRoom;
-        const frame = (cardRoom) => framePadding({ areaHeight: area, topCovered: TOP, bottomCovered: covered(cardRoom) });
+        const frame = (cardRoom) => framePadding({ areaHeight: area, topCovered: TOP, rightCovered: RIGHT, bottomCovered: covered(cardRoom) });
         assert.ok(Math.abs(frame(room).bottom - frame(0).bottom) < 0.01, `${area}: ${frame(room).bottom} against ${frame(0).bottom}`);
         assert.ok(area - frame(room).top - frame(room).bottom >= 95.9, `${area}: too little map for two pins`);
       }
@@ -53,11 +55,11 @@ const cases = [
     assert.ok(padding.top > TOP, `top ${padding.top}`);
   }],
   ['folded, the bottom padding shrinks with the sheet', () => {
-    const folded = framePadding({ areaHeight: AREA, topCovered: TOP, bottomCovered: AREA * 0.22 + RIDE });
+    const folded = framePadding({ areaHeight: AREA, topCovered: TOP, rightCovered: RIGHT, bottomCovered: AREA * 0.22 + RIDE });
     assert.ok(folded.bottom < padding.bottom && folded.bottom >= AREA * 0.22 + RIDE);
   }],
   ['opened up, the framed area keeps room to show the pins', () => {
-    const open = framePadding({ areaHeight: AREA, topCovered: TOP, bottomCovered: AREA * 0.9 + RIDE });
+    const open = framePadding({ areaHeight: AREA, topCovered: TOP, rightCovered: RIGHT, bottomCovered: AREA * 0.9 + RIDE });
     assert.ok(AREA - open.top - open.bottom >= 96, `visible ${AREA - open.top - open.bottom}`);
   }],
   ['on a folded Fold the sheet in the middle still keeps pins clear of the map credit', () => {
@@ -65,8 +67,11 @@ const cases = [
     // the sheet and the credit riding on it.
     const area = 620;
     const covered = area * 0.52 + RIDE;
-    const fold = framePadding({ areaHeight: area, topCovered: TOP, bottomCovered: covered });
+    const fold = framePadding({ areaHeight: area, topCovered: TOP, rightCovered: RIGHT, bottomCovered: covered });
     assert.ok(fold.bottom >= covered + 30, `bottom ${fold.bottom}, covered ${covered}`);
+  }],
+  ['a pin at the right edge stays clear of the round buttons there, a Live one with its halo included', () => {
+    assert.ok(padding.right >= RIGHT + 30, `right ${padding.right}`);
   }],
   ['one spot centres at street level', () => {
     const frame = cameraFrame([chris], padding);

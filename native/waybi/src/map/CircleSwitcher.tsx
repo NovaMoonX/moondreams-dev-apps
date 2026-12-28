@@ -1,5 +1,5 @@
 import { cn, Sheet } from '@moondreams/native-ui';
-import { type LayoutChangeEvent, Pressable, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 
 import { CirclePicture } from '@/circles/CirclePicture';
@@ -47,13 +47,11 @@ const MAX_SCALE = 1.3;
 export function CircleButton({
   circle,
   onPress,
-  onLayout,
   chevron,
   ...shared
 }: Shared & {
   circle: SwitcherCircle;
   onPress: () => void;
-  onLayout?: (event: LayoutChangeEvent) => void;
   chevron: string;
 }) {
   const mine = useMyBadge({ ...shared, cid: circle.cid, name: circle.name, me: meIn(circle, shared.uid) });
@@ -63,7 +61,6 @@ export function CircleButton({
       accessibilityRole='button'
       accessibilityLabel={[`${circle.name}.`, mine?.spoken, 'Switch circle'].filter(Boolean).join(' ')}
       onPress={onPress}
-      onLayout={onLayout}
       // Drawn at 44 points, it takes touches over 48, the least Android asks for. The map's row leaves the 2 above and
       // below, since a touch area ends where its parent does.
       hitSlop={{ top: 2, bottom: 2 }}

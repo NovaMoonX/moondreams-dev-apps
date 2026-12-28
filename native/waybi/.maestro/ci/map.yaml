@@ -83,6 +83,7 @@ appId: dev.moondreams.waybi
     visible: The map shows who you see. This is who sees you.
     timeout: 5000
 - assertVisible: Your circles
-- assertVisible: Your account
+- assertVisible:
+    id: open-account
 - assertNotVisible: Tracking test
 - takeScreenshot: 08-sharing

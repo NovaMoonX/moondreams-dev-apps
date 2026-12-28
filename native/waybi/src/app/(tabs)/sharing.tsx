@@ -16,7 +16,6 @@ import { USE_FIREBASE_EMULATORS } from '@/lib/firebase/emulators';
 import { watchSiteVersion } from '@/lib/firebase/siteVersion';
 import { PermissionNudges } from '@/permissions/PermissionNudges';
 import { RequiredBanner } from '@/permissions/RequiredBanner';
-import { ProblemsGroup } from '@/reports/ProblemsGroup';
 import { TabTop } from '@/reports/TabTop';
 import { Card, CircleSeesLabel, clockAt, Heading, joinNames, Pill, SeesLabel } from '@/sharing/parts';
 import { ShareSheet } from '@/sharing/ShareSheet';
@@ -25,7 +24,7 @@ import { type ReadFailure, useSharing } from '@/sharing/useSharing';
 // The Sharing tab, as the canvas board ScreenWhoSees draws it: what each of your circles sees of you, who you share
 // with for a while, and Share with someone for a while (the board ScreenSharing's sheet). Who sees you now, one row
 // per person, comes from `whoSeesMe` over the same records the rules read, so it never shows more or less than they
-// allow. Under the title, a compact row of Your account, the tracking test and, in development, the component screens,
+// allow. Under the title, a compact row of your circles, the tracking test and, in development, the component screens,
 // so the flows that open them find them without scrolling; the lines that prove the build reaches Firebase are at the
 // bottom.
 
@@ -234,7 +233,6 @@ export default function Sharing() {
       )}
 
       <ArrivalsRow uid={uid ?? ''} />
-      <ProblemsGroup />
       <BuildLines />
 
       {uid ? (
@@ -253,7 +251,7 @@ export default function Sharing() {
 type SiteVersion = { kind: 'reading' } | { kind: 'read'; version: string | null } | { kind: 'failed'; message: string };
 
 /**
- * Your circles (invites and leaving), Your account and, in development builds, the component screens: one compact row
+ * Your circles (invites and leaving), Alerts about you and, in development builds, the component screens: one compact row
  * near the top, since other flows (`.maestro/ci/`, `screens/home.yaml`) reach them from this tab. The tracking test is
  * for debug users only, in This build at the bottom (owner, Dec 22: debug tools only for debug users).
  */
@@ -262,9 +260,6 @@ function Shortcuts() {
     <View className='flex-row flex-wrap gap-2'>
       <Button testID='sharing-circles' size='sm' variant='outline' onPress={() => router.push('/circles')}>
         Your circles
-      </Button>
-      <Button testID='sharing-account' size='sm' variant='outline' onPress={() => router.push('/account')}>
-        Your account
       </Button>
       <Button testID='open-alerts-about-you' size='sm' variant='outline' onPress={() => router.push('/alerts')}>
         Alerts about you

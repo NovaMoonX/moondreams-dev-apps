@@ -369,14 +369,23 @@ check('the app and the server agree on the paths, the statuses and the longest r
   const statuses = /REPORT_STATUSES = \[([^\]]+)\]/.exec(server)?.[1].match(/[a-z]+/g);
   assert.deepEqual(statuses, Object.keys(STATUS_LOOK));
 });
-check('the map’s button has its words only where they fit, and a longer circle name takes them away again', () => {
-  const fits = (row, taken, fontScale = 1) => fitsReportWords({ row, taken, fontScale });
-  assert.ok(fits(812, 200, 1.3), 'unfolded Fold 8, large text');
-  assert.ok(!fits(380, 190, 1.3), 'OnePlus 12, large text');
-  assert.ok(!fits(0, 0), 'not measured yet');
-  // Squeezed beside the words, a circle button leaves no room over, whatever its name's length.
-  const words = 46 + 116;
-  assert.ok(!fits(400, 400 - 60 - words));
+check('Report a problem shows its words beside a tab’s title only where they fit', () => {
+  // The row is the screen without its 20 point margins; the titles are as wide as Fredoka draws them at 30 points.
+  const fits = (row, taken, beside, fontScale = 1) => fitsReportWords({ row, taken, fontScale, beside });
+  assert.ok(fits(371, 104, 1), 'Sharing on a Pixel 7');
+  assert.ok(!fits(320, 104 * 1.3, 1, 1.3), 'Sharing on a OnePlus 12, large text');
+  assert.ok(fits(600, 90 * 1.3, 2, 1.3), 'Places on an unfolded Fold 8, large text');
+  assert.ok(!fits(320, 90 * 1.3, 2, 1.3), 'Places on a OnePlus 12, large text');
+  assert.ok(!fits(0, 0, 1), 'not measured yet');
+});
+
+check('every tab has your picture in its corner, the one way to Your account', () => {
+  const app = join(ROOT, 'native/waybi/src/app/(tabs)');
+  for (const tab of ['map', 'places', 'sharing']) {
+    const source = readFileSync(join(app, `${tab}.tsx`), 'utf8');
+    assert.ok(/<(TabTop|AccountButton)\b/.test(source), `${tab} has no picture of you`);
+    assert.ok(!source.includes("push('/account')"), `${tab} opens Your account another way too`);
+  }
 });
 
 console.log(`${passed} passed, ${failed} failed`);

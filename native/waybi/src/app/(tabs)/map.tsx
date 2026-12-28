@@ -10,7 +10,7 @@ import {
 import { Button, READABLE_WIDTH, Screen, Sheet, useToast } from '@moondreams/native-ui';
 import { router, useFocusEffect, useIsFocused, useNavigation } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, AppState, BackHandler, Linking, Platform, Pressable, StyleSheet, Text, useColorScheme, useWindowDimensions, View } from 'react-native';
+import { AccessibilityInfo, AppState, BackHandler, Linking, Platform, Pressable, StyleSheet, Text, useColorScheme, View } from 'react-native';
 import Animated, {
   Extrapolation,
   interpolate,
@@ -23,6 +23,7 @@ import Svg, { Circle, Path } from 'react-native-svg';
 import { scheduleOnRN } from 'react-native-worklets';
 import { useCSSVariable } from 'uniwind';
 
+import { AccountButton } from '@/account/AccountButton';
 import { useAccountCheckSettled } from '@/account/useAccountGone';
 import { useAuth } from '@/auth/AuthProvider';
 import { PersonAvatar, PersonRow, UNNAMED } from '@/components/PersonRow';
@@ -70,7 +71,6 @@ import { RefreshingPin } from '@/map/pinRefresh';
 import { PlacesOnMap } from '@/places/PlacesOnMap';
 import { usePlaces } from '@/places/usePlaces';
 import { ReportButton } from '@/reports/ReportButton';
-import { fitsReportWords } from '@/reports/buttonFit';
 
 // The map home (canvas boards ScreenMap and DarkMap): the circle on show, everyone in it you can see as an avatar
 // at their spot, and a sheet listing them with how fresh each spot is (src/data/freshness.ts), redrawn whenever what
@@ -105,6 +105,12 @@ const RIDE_HEIGHT = 56;
 const RIDE_GAP = 12;
 /** Where the top controls end, with a little room, until they are laid out. */
 const TOP_CONTROLS_BOTTOM = 12 + 44 + 8;
+/** How far under the top of the map the top controls start. */
+const TOP_ROW = 10;
+/** The round buttons down the right side, with their distance to the edge. */
+const RIGHT_COVERED = 16 + 44;
+/** Where those round buttons end, with a little room, until they are laid out. */
+const SIDE_BUTTONS_BOTTOM = 176;
 const TOP_SNAP = SNAPS.length - 1;
 /** The What's new card's height until it is laid out, its gap above the sheet, and the row's gap above it. */
 const NEWS_HEIGHT = 66;
@@ -696,10 +702,9 @@ export default function MapHome() {
   // The map's size, so folding or unfolding the phone frames the circle again (below).
   const [mapSize, setMapSize] = useState({ width: 0, height: 0 });
   const [controlsBottom, setControlsBottom] = useState(TOP_CONTROLS_BOTTOM);
-  const [controlsWidth, setControlsWidth] = useState(0);
-  const [circleWidth, setCircleWidth] = useState(0);
-  const { fontScale } = useWindowDimensions();
-  const creditFadeStart = controlsBottom + RIDE_HEIGHT;
+  // Center on me fades out before it reaches the round buttons above it.
+  const [sideBottom, setSideBottom] = useState(SIDE_BUTTONS_BOTTOM);
+  const creditFadeStart = sideBottom + RIDE_HEIGHT;
   const position = useSharedValue(0);
   const sheetAt = useSharedValue(1);
   const ridesOnSheet = useAnimatedStyle(() => ({
@@ -731,6 +736,7 @@ export default function MapHome() {
       framePadding({
         areaHeight,
         topCovered: controlsBottom,
+        rightCovered: RIGHT_COVERED,
         bottomCovered: (index === 1 ? middleHeight : areaHeight * SNAPS[Math.min(Math.max(index, 0), TOP_SNAP)]) + RIDE_HEIGHT + newsRoom,
       }),
     [areaHeight, controlsBottom, middleHeight, newsRoom],
@@ -997,31 +1003,36 @@ export default function MapHome() {
         ) : null}
 
         <View
-          className='absolute left-4 right-4 top-2.5 flex-row items-start justify-end gap-2 py-0.5'
+          className='absolute left-4 right-4 top-2.5 flex-row items-start justify-between gap-3'
           pointerEvents='box-none'
-          onLayout={(event) => {
-            const { y, width, height } = event.nativeEvent.layout;
-            // 8 under the buttons; the row's own 2 (their touch area) is part of it.
-            setControlsBottom(Math.round(y + height + 6));
-            setControlsWidth(width);
-          }}
         >
-          {shownCircle ? (
-            <CircleButton
-              onLayout={(event) => setCircleWidth(event.nativeEvent.layout.width)}
-              uid={uid ?? ''}
-              circle={shownCircle}
-              nowMs={serverNow}
-              pause={myPause}
-              noSignal={noSignal}
-              chevron={muted}
-              onPress={() => setPicking(true)}
-            />
-          ) : null}
-          <View className='ml-auto shrink-0 flex-row gap-2' pointerEvents='box-none'>
-            <ReportButton
-              isRound={!fitsReportWords({ row: controlsWidth, taken: shownCircle ? circleWidth : 0, fontScale })}
-            />
+          <View
+            // As tall as the circle button from the start, so the map isn't framed again when the circles arrive.
+            className='min-h-12 shrink py-0.5'
+            pointerEvents='box-none'
+            // The button's 2 above and below are its touch area. The map is framed under this button; the round ones
+            // beside it are kept clear at the side (RIGHT_COVERED).
+            onLayout={(event) => setControlsBottom(Math.round(TOP_ROW + event.nativeEvent.layout.height + 6))}
+          >
+            {shownCircle ? (
+              <CircleButton
+                uid={uid ?? ''}
+                circle={shownCircle}
+                nowMs={serverNow}
+                pause={myPause}
+                noSignal={noSignal}
+                chevron={muted}
+                onPress={() => setPicking(true)}
+              />
+            ) : null}
+          </View>
+          {/* You in the corner, as on every tab, with what you can do here under you. */}
+          <View
+            className='shrink-0 items-center gap-2 pt-0.5'
+            pointerEvents='box-none'
+            onLayout={(event) => setSideBottom(Math.round(TOP_ROW + event.nativeEvent.layout.height + 8))}
+          >
+            <AccountButton />
             {shownCircle ? (
               <Pressable
                 accessibilityRole='button'
@@ -1035,6 +1046,7 @@ export default function MapHome() {
                 <AddPersonIcon color={ink} />
               </Pressable>
             ) : null}
+            <ReportButton isRound />
           </View>
         </View>
 

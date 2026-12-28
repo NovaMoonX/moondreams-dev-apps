@@ -23,13 +23,19 @@ const SIDE = 48;
 const MIN_VISIBLE = 96;
 
 /**
- * The padding that keeps a framed spot in the part of the map the person can see: below the top controls, above
+ * The padding that keeps a framed spot in the part of the map the person can see: below the circle button, clear of
+ * the round buttons down the right side, above
  * the sheet at `sheetHeight` (and whatever rides on it), with at least MIN_VISIBLE left between.
  */
-export function framePadding(layout: { areaHeight: number; topCovered: number; bottomCovered: number }): FramePadding {
+export function framePadding(layout: {
+  areaHeight: number;
+  topCovered: number;
+  rightCovered: number;
+  bottomCovered: number;
+}): FramePadding {
   const top = layout.topCovered + EDGE;
   const roomForBottom = Math.max(EDGE, layout.areaHeight - top - MIN_VISIBLE);
-  return { top, right: SIDE, bottom: Math.min(layout.bottomCovered + EDGE, roomForBottom), left: SIDE };
+  return { top, right: layout.rightCovered + EDGE, bottom: Math.min(layout.bottomCovered + EDGE, roomForBottom), left: SIDE };
 }
 
 /** The middle rest of the sheet stays at least this much taller than folded, however tall the card is. */

@@ -79,7 +79,7 @@ export function ShakeToReport() {
             Not now
           </Button>
           <Text className='text-muted-foreground font-sans text-[13px]'>
-            <Copy text='You can turn off shaking in **Sharing**.' />
+            <Copy text='You can turn off shaking in **Your account**.' />
           </Text>
         </View>
       </Sheet>
