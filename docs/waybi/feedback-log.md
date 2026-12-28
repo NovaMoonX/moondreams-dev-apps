@@ -12,7 +12,7 @@ Help answer: **Yes** when a person could meet the same thing (with its draft in 
 
 | When (ET) | What she saw or said | What changed | Status | Help answer |
 | --------- | -------------------- | ------------ | ------ | ----------- |
-| 10:14 AM | On the map's circle button: "showing the share level in the circle dropdown, it should be inline. We should truncate the circle name as needed to ensure a proper gap between this content and the options to the right side (add user, bug report). Right now, the select is tall, which is odd." | The level sits beside the name on one line, and the button is as tall as the round buttons next to it. A long name is cut short with "…", the level never is, and there is always a gap before the buttons ([#PRNUM](https://github.com/NovaMoonX/moondreams-dev-apps/pull/PRNUM)). New check: `circle-badge.yaml` fails if the level drops under the name. | In progress | No |
+| 10:14 AM | On the map's circle button: "showing the share level in the circle dropdown, it should be inline. We should truncate the circle name as needed to ensure a proper gap between this content and the options to the right side (add user, bug report). Right now, the select is tall, which is odd." | The level sits beside the name on one line, and the button is as tall as the round buttons next to it. A long name is cut short with "…", the level never is, and there is always a gap before the buttons ([#1999](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1999)). New check: `circle-badge.yaml` fails if the level drops under the name. | In progress | No |
 
 ## Dec 26
 
