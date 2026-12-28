@@ -1,0 +1,83 @@
+# One-off (never merged): where a real tap goes on the unfolded Fold 8 (#1975: the first tap on the pile reached
+# nothing, not even the map). Waits for the camera to be still, taps an empty spot first (must reach the map), then
+# the pile twice at the same place, and logs what each tap reached.
+appId: dev.moondreams.waybi
+---
+- setLocation:
+    latitude: 40.6782
+    longitude: -73.9442
+- runFlow: lib/start.yaml
+- runScript: lib/45-pile.js
+- extendedWaitUntil:
+    visible:
+      id: map-zoom
+      text: framed
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: 01-before-taps
+- tapOn:
+    id: dev-read-pin-points
+- copyTextFrom:
+    id: map-pin-points
+- evalScript: ${console.log('PROBE before taps: ' + maestro.copiedText)}
+- extendedWaitUntil:
+    visible:
+      id: map-pin-points
+      text: '.*camera:still.*'
+    timeout: 1000
+    optional: true
+- evalScript: ${output.empty = maestro.copiedText.match(/empty@([0-9]+,[0-9]+)/)[1]; output.pile = maestro.copiedText.match(/pile@([0-9]+,[0-9]+)/)[1]}
+- tapOn:
+    point: ${output.empty}
+- extendedWaitUntil:
+    visible:
+      id: map-last-press
+      text: 'map at .*'
+    timeout: 3000
+    optional: true
+- copyTextFrom:
+    id: map-last-press
+- evalScript: ${console.log('TAP 1 empty spot at ' + output.empty + ' reached: ' + maestro.copiedText)}
+- tapOn:
+    point: ${output.pile}
+- extendedWaitUntil:
+    visible:
+      id: pile-person-seed-kai
+    timeout: 4000
+    optional: true
+- copyTextFrom:
+    id: map-pile-open
+- evalScript: ${console.log('TAP 2 pile at ' + output.pile + ': ' + maestro.copiedText)}
+- copyTextFrom:
+    id: map-last-press
+- evalScript: ${console.log('TAP 2 last press: ' + maestro.copiedText)}
+- copyTextFrom:
+    id: map-pile-spread
+- evalScript: ${console.log('TAP 2 pile spread: ' + maestro.copiedText)}
+- takeScreenshot: 02-after-first-pile-tap
+- tapOn:
+    id: dev-close-pile
+- tapOn:
+    point: ${output.pile}
+- extendedWaitUntil:
+    visible:
+      id: pile-person-seed-kai
+    timeout: 4000
+    optional: true
+- copyTextFrom:
+    id: map-pile-open
+- evalScript: ${console.log('TAP 3 pile again at ' + output.pile + ': ' + maestro.copiedText)}
+- copyTextFrom:
+    id: map-last-press
+- evalScript: ${console.log('TAP 3 last press: ' + maestro.copiedText)}
+- copyTextFrom:
+    id: map-pile-spread
+- evalScript: ${console.log('TAP 3 pile spread: ' + maestro.copiedText)}
+- tapOn:
+    id: dev-read-pin-points
+- copyTextFrom:
+    id: map-pin-points
+- evalScript: ${console.log('PROBE after taps: ' + maestro.copiedText)}
+- takeScreenshot: 03-after-second-pile-tap
+# Ends by failing on purpose, so the run prints every dev probe's text on screen.
+- assertVisible: 'one-off end, probes printed below'
