@@ -18,6 +18,7 @@ import {
   ownerLine,
   placesHeading,
   quietLine,
+  quietSaidAtTop,
   toggled,
 } from '@/data/alertsModel';
 import { useGrants } from '@/data/grants';
@@ -74,6 +75,7 @@ export default function AlertsForScreen() {
   const places = view?.places ?? [];
   const shown = showAll ? places : places.slice(0, FIRST_PLACES);
   const hidden = places.length - shown.length;
+  const saidAtTop = view !== null && quietSaidAtTop(view);
   const circleNames = view?.circles.map((circle) => `**${circle.name}**`) ?? [];
 
   if (isMe) return <Redirect href='/alerts' />;
@@ -134,7 +136,12 @@ export default function AlertsForScreen() {
                 {shown.map((place, index) => (
                   <View key={place.pid}>
                     {index > 0 ? <RowLine /> : null}
-                    <PlaceRow place={place} name={name} onFlip={(kind) => flip(place, kind)} />
+                    <PlaceRow
+                      place={place}
+                      name={name}
+                      saysWhy={!saidAtTop}
+                      onFlip={(kind) => flip(place, kind)}
+                    />
                   </View>
                 ))}
                 {hidden > 0 ? (
@@ -166,20 +173,33 @@ export default function AlertsForScreen() {
   );
 }
 
-function PlaceRow({ place, name, onFlip }: { place: AlertPlace; name: string; onFlip: (kind: AlertKind) => void }) {
+function PlaceRow({
+  place,
+  name,
+  saysWhy,
+  onFlip,
+}: {
+  place: AlertPlace;
+  name: string;
+  /** Says why it sends nothing now, unless the top of the page has said it for every place. */
+  saysWhy: boolean;
+  onFlip: (kind: AlertKind) => void;
+}) {
+  const isQuiet = place.quietBecause !== null;
   return (
     <View className='min-h-[60px] flex-row items-center gap-1 py-1.5'>
       <View className='min-w-0 flex-1'>
         <Text numberOfLines={2} className='font-sans-extrabold text-foreground text-base'>
           {place.name}
         </Text>
-        {place.quietBecause ? (
+        {place.quietBecause && saysWhy ? (
           <Text className='text-muted-foreground font-sans text-[13px]'>{quietLine(name, place.quietBecause)}</Text>
         ) : null}
       </View>
       <View className={ALERT_COLUMN}>
         <AlertBell
           isOn={place.choice.arrive}
+          isQuiet={isQuiet}
           onPress={() => onFlip('arrive')}
           accessibilityLabel={chipLabel(name, 'arrive', place.name)}
           testID={`alert-arrive-${place.pid}`}
@@ -188,6 +208,7 @@ function PlaceRow({ place, name, onFlip }: { place: AlertPlace; name: string; on
       <View className={ALERT_COLUMN}>
         <AlertBell
           isOn={place.choice.leave}
+          isQuiet={isQuiet}
           onPress={() => onFlip('leave')}
           accessibilityLabel={chipLabel(name, 'leave', place.name)}
           testID={`alert-leave-${place.pid}`}
