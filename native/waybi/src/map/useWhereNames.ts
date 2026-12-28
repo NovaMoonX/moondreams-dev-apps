@@ -233,3 +233,23 @@ export function useFirstMapHint(hasSomeone: boolean): boolean {
   }, [hasSomeone, showing]);
   return showing;
 }
+
+/**
+ * Development builds only (the map-zooms screens flow): whether the map service hands over the map's data under a
+ * spot at a zoom, with at least one feature in it. The map engine can't be asked what it drew (it once closed Waybi,
+ * scripts/checkMapNeverAsked.mjs), so "tiles drawn" asks the service the map reads from instead.
+ */
+export async function mapDataAt(spot: LatLon, zoom: number): Promise<boolean> {
+  const id = tileAt(spot, Math.max(0, Math.min(14, Math.floor(zoom))));
+  try {
+    const pattern = await tileTemplate();
+    const response = await fetch(
+      pattern.replace('{z}', String(id.z)).replace('{x}', String(id.x)).replace('{y}', String(id.y)),
+    );
+    if (!response.ok) return false;
+    const tile = new VectorTile(new PbfReader(new Uint8Array(await response.arrayBuffer())));
+    return Object.values(tile.layers).some((layer) => layer.length > 0);
+  } catch {
+    return false;
+  }
+}
