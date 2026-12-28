@@ -22,9 +22,14 @@ on:
       - 'native/waybi/global.css'
       - 'native/waybi/assets/pip.svg'
       - 'public/**/*.svg'
+      - 'docs/waybi/report-sorting.md'
       - 'docs/waybi/store-listing.md'
       - 'docs/waybi/store-pictures.md'
       - 'native/waybi/app.config.js'
+      - 'native/*/app.config.js'
+      - 'native/*/package.json'
+      - 'native/*/modules/**/AndroidManifest.xml'
+      - 'docs/*/permissions.md'
       - 'packages/native-ui/**'
       - 'index.html'
       - 'scripts/ownerInbox/**'
@@ -96,7 +101,11 @@ jobs:
       - run: npm run check:waybi-art
       - run: npm run check:drawings
       - run: npm run check:waybi-store-pictures
+      # A person looks the same everywhere, in every app: one shared component draws them (scripts/checks/personPictures.ts).
+      - run: npm run check:person-pictures
       - run: npm run check:waybi-copy
+      # Every permission and iPhone purpose text has a row in the app's permissions table (docs/conventions/mobile-release.md).
+      - run: npm run check:store-permissions
       - run: npm run check:waybi-deletion
       - run: npm run check:waybi-place-search
       - run: npm run check:waybi-places
@@ -106,7 +115,11 @@ jobs:
       - run: npm run check:waybi-push
       - run: npm run check:waybi-check-in
       - run: npm run check:waybi-visit-alerts
+      - run: npm run check:waybi-reports
+      - run: npm run check:waybi-report-desk
+      - run: npm run check:waybi-report-sorting
       - run: npm run check:waybi-history
+      - run: npm run check:waybi-quiet-phones
       - run: npm run check:waybi-live-wanted
   check_shared:
     runs-on: ubuntu-latest

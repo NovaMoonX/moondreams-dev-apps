@@ -9,6 +9,7 @@ import {
   type ArtPalette,
   type ArtRole,
   artToSvg,
+  CIRCLE_PICTURES,
   PIP_ART,
   WAYBI_ART,
 } from '../../packages/shared/src/waybi/art/index.ts';
@@ -72,6 +73,7 @@ const PAGES = ['bg', 'surface', 'sheet'] as const satisfies readonly ArtRole[];
 const rolePaint = (role: ArtRole) => ({ name: role, light: ART_PALETTE.light[role], dark: ART_PALETTE.dark[role] });
 const sharedArt: [string, Art][] = [
   ...Object.entries(WAYBI_ART),
+  ...Object.entries(CIRCLE_PICTURES).map(([id, art]): [string, Art] => [`circle picture ${id}`, art]),
   ['pip', PIP_ART],
   // The maps in the store pictures, which show the app in light and in dark.
   ...Object.entries(STORE_MAPS),

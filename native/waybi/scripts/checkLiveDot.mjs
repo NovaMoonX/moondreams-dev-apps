@@ -292,7 +292,7 @@ const cases = [
       const look = (freshness, extra = {}) => pinLook({ freshness, slowed: false, name: 'Kai', ...extra });
       assert.notEqual(look('live'), look('recent'), 'Live to recent changes size, and a redraw in place can be left half drawn');
       assert.notEqual(look('live'), look('lastKnown'), 'Live to an old spot left a plain green dot (Dec 24)');
-      assert.notEqual(look('gettingOld'), look('lastKnown'), 'dashed amber to gray is the same size');
+      assert.notEqual(look('gettingOld'), look('lastKnown'), 'faded to gray ring is the same size');
       assert.notEqual(look('recent'), look('recent', { slowed: true }), 'the slowed badge adds no size');
       assert.notEqual(look('recent', { name: null }), look('recent'), 'a new initial adds no size');
     },
