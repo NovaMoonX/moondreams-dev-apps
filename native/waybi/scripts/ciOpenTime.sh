@@ -18,16 +18,25 @@ SLOW_RULE="OUTPUT -d 10.0.2.2 -p tcp --dport 8080 -j DNAT --to-destination 10.0.
 # The middle one of the numbers on stdin.
 middle() { sort -n | awk '{ v[NR] = $1 } END { if (NR) print v[int((NR + 1) / 2)] }'; }
 
-# One fresh start: prints "<ready> <open> <added> <why>", or nothing if Waybi never said.
-open_once() {
-  local since line i
+# Starts Waybi afresh, on Metro.
+open_afresh() {
   adb shell am force-stop dev.moondreams.waybi
   sleep 2
-  since="$(phone_clock)"
   adb shell "am start -a android.intent.action.VIEW -d 'exp+waybi://expo-development-client/?url=http%3A%2F%2F10.0.2.2%3A8081'" >/dev/null 2>&1
-  for i in $(seq 1 45); do
+}
+# What Waybi logged since it started: a fresh start has its own process, so nothing older is in it.
+its_log() {
+  local pid; pid="$(adb shell pidof dev.moondreams.waybi 2>/dev/null | tr -d '\r' | awk '{print $1}')"
+  [ -z "$pid" ] || adb logcat -d --pid="$pid" 2>/dev/null
+}
+
+# One fresh start: prints "<ready> <open> <added> <why>", or nothing if Waybi never said.
+open_once() {
+  local line i
+  open_afresh
+  for i in $(seq 1 30); do
     sleep 2
-    line="$(adb logcat -d -T "$since" 2>/dev/null | grep -oE '\[opening\] ready [0-9]+ ms, open [0-9]+ ms, added [0-9]+ ms, [a-z ]+' | tail -1)"
+    line="$(its_log | grep -oE '\[opening\] ready [0-9]+ ms, open [0-9]+ ms, added [0-9]+ ms, [a-z ]+' | tail -1)"
     [ -n "$line" ] && { sed -E 's/\[opening\] ready ([0-9]+) ms, open ([0-9]+) ms, added ([0-9]+) ms, (.*)/\1 \2 \3 \4/' <<< "$line"; return; }
   done
 }
@@ -42,22 +51,21 @@ gate_at() {
 
 # A start on a version that just became too old. "[opening]" in the log means the app itself showed.
 old_version() {
-  local n since i seen rc=0
+  local n i seen rc=0
   for n in 1 2; do
     gate_at off
     # Opens once, so the phone's saved copy is the old answer.
     [ -n "$(open_once)" ] || { echo "::error::Waybi didn't open before the too-old check, start $n."; rc=1; continue; }
-    adb shell am force-stop dev.moondreams.waybi; sleep 2
+    adb shell am force-stop dev.moondreams.waybi
     gate_at 999.0.0 || { echo "::error::Couldn't set the oldest version allowed."; rc=1; break; }
-    since="$(phone_clock)"
-    adb shell "am start -a android.intent.action.VIEW -d 'exp+waybi://expo-development-client/?url=http%3A%2F%2F10.0.2.2%3A8081'" >/dev/null 2>&1
+    open_afresh
     seen=no
     for i in $(seq 1 20); do
       sleep 3
       adb shell uiautomator dump /sdcard/old.xml >/dev/null 2>&1 && adb exec-out cat /sdcard/old.xml 2>/dev/null | grep -q "Time for an update" && { seen=yes; break; }
     done
     if [ "$seen" = no ]; then echo "::error::A version that is too old never reached Time for an update, start $n."; rc=1
-    elif adb logcat -d -T "$since" 2>/dev/null | grep -q '\[opening\] ready'; then echo "::error::A version that is too old showed the app before Time for an update, start $n."; rc=1
+    elif its_log | grep -q '\[opening\] ready'; then echo "::error::A version that is too old showed the app before Time for an update, start $n."; rc=1
     else echo "Too old, start $n: straight to Time for an update."; fi
   done
   gate_at off
@@ -87,7 +95,12 @@ open_time() {
       [ $(( DEADLINE - $(date +%s) )) -ge 100 ] || break
       one="$(open_once)"
       echo "$kind signal, start $n: ${one:-Waybi never said it opened}"
-      [ -z "$one" ] || all+="$one"$'\n'
+      if [ -n "$one" ]; then all+="$one"$'\n'; continue; fi
+      # Why it said nothing: what's on screen, and Waybi's last lines.
+      adb shell uiautomator dump /sdcard/open.xml >/dev/null 2>&1 && adb exec-out cat /sdcard/open.xml 2>/dev/null | grep -o 'text="[^"]*"' | grep -v '=""' | head -12
+      its_log | grep -E "ReactNativeJS|AndroidRuntime" | phone_log_clean | tail -n 15
+      # Two in a row with nothing: the rest would only use up the time.
+      [ "$n" -lt 2 ] || [ -n "$all" ] || break
     done
     if [ "$kind" = none ]; then net_restore || true; else slow_off; fi
     n=$(printf '%s' "$all" | grep -c .)
