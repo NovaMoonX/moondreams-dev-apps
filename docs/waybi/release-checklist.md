@@ -62,6 +62,7 @@ Each line names what to do and what should happen. A line that the Maestro flows
 ## Units and words on every screen
 
 - [ ] **Distances:** miles by default, kilometres when chosen in settings; close by, the smaller unit (feet, or metres in km mode). Minutes read "min", never a bare number or "m" (owner, Dec 22: "Is this 20 minutes or 20 miles? ... Design should've caught this").
+- [ ] **Store pictures:** any line of `docs/waybi/store-pictures.md` changed since the last release is a picture to make again (`npm run make:waybi-store-pictures -- <folder>`), show Nova and upload with this one.
 
 ## Before 0.1.4 can go out
 

@@ -14,6 +14,7 @@ import {
   WAYBI_ART,
 } from '../../packages/shared/src/waybi/art/index.ts';
 import { APP_REGISTRY } from '../../src/lib/app/app.registry.ts';
+import { STORE_MAPS } from '../waybi/storePictures/maps.ts';
 import { illustrationBoxes } from './drawings/boxes.ts';
 import { drawingProblems, filePair, pairProblem, sceneProblems, sharedDrawing } from './drawings/drawing.ts';
 
@@ -24,7 +25,7 @@ import { drawingProblems, filePair, pairProblem, sceneProblems, sharedDrawing } 
 // - two colours that are clearly different in light look alike in dark,
 // - words are too faint on what is behind them, in either,
 // - in a map scene, a park or a label runs over a road (a park showing on both sides of a street).
-// It covers Waybi's shared art, every mark in public/ whose light and dark files are the same shapes (it names the ones
+// It covers Waybi's shared art and the maps in its store pictures, every mark in public/ whose light and dark files are the same shapes (it names the ones
 // it can't compare), and drawings made in code, which are listed below; words are read in the shared art only. It proves itself first on the drawings that got through.
 //
 // Run: npm run check:drawings. For pictures of every one of Waybi's drawings in light and dark to look at:
@@ -73,6 +74,8 @@ const sharedArt: [string, Art][] = [
   ...Object.entries(WAYBI_ART),
   ...Object.entries(CIRCLE_PICTURES).map(([id, art]): [string, Art] => [`circle picture ${id}`, art]),
   ['pip', PIP_ART],
+  // The maps in the store pictures, which show the app in light and in dark.
+  ...Object.entries(STORE_MAPS),
 ];
 const sharedProblems = sharedArt.flatMap(([id, art]) => {
   const card = art.card;
