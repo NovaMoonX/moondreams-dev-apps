@@ -18,7 +18,6 @@ const SHARED = ['src/ui/UserAvatar.tsx', 'native/waybi/src/components/PersonPict
 
 /** Files that draw an avatar or a letter for something else, and what it is. */
 const NOT_A_PERSON: Record<string, string> = {
-  'src/ui/AvatarStack.tsx': 'several overlapping, people or cats, each with the photo its caller gives',
   'src/components/forms/PhotoPicker.tsx': 'the photo being picked, before it is saved',
   'src/components/emailForwarding/EmailMessageSheet.tsx': "an email's sender",
   'src/apps/a-list/components/friends/FriendsCalendarsSheet.tsx': 'a friend added from a link, a name with no account',
