@@ -1,0 +1,17 @@
+# The more part (scripts/ciFlows.sh): flows that ran in no part until Dec 28, each from the map on one signed-in
+# install. Circles and who hears about a place are what other people see of you, so they come first. Signing out and
+# back in goes last, since it ends the session the others use.
+appId: dev.moondreams.waybi
+---
+- runFlow: signed-in.yaml
+- runFlow: to-map.yaml
+- runFlow: circles.yaml
+- runFlow: to-map.yaml
+- runFlow: places.yaml
+- runFlow: to-map.yaml
+- runFlow: your-places.yaml
+- runFlow: to-map.yaml
+- runFlow: open-in-maps.yaml
+- runFlow: to-map.yaml
+- runFlow: join-cold.yaml
+- runFlow: sign-in-again.yaml

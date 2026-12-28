@@ -149,8 +149,12 @@ export function Sheet({ isOpen, onClose, title, description, children, footer, s
     },
     [close],
   );
+  // Test builds log each close, and whether the library reported the sheet moving away first: a close without that
+  // report is the one that left a sheet that never opened again (#1872), and the phone checks count them.
+  const sawLeaving = useRef(false);
   const onAnimate = useCallback(
     (_from: number, toIndex: number) => {
+      if (toIndex < 0) sawLeaving.current = true;
       setIsLeaving(toIndex < 0);
       onStarted(toIndex);
     },
@@ -159,6 +163,8 @@ export function Sheet({ isOpen, onClose, title, description, children, footer, s
   const onChange = useCallback((index: number) => onStarted(index), [onStarted]);
 
   const onDismissed = useCallback(() => {
+    if (__DEV__) console.log(sawLeaving.current ? '[Sheet] closed' : '[Sheet] closed without moving away');
+    sawLeaving.current = false;
     phase.current = 'closed';
     setIsLeaving(false);
     if (reopenWhenClosed.current) {

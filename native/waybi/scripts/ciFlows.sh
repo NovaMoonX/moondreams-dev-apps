@@ -13,6 +13,11 @@ adb reverse tcp:8081 tcp:8081
 # once its first connection went idle (live-closed, Dec 24). Forwarding the phone's own port 9000 to the emulator
 # makes that address work too. Test setup only: real servers give a real address.
 adb reverse tcp:9000 tcp:9000
+# Flows about having no signal cut the phone off from the test servers at the network (scripts/ciNetCut.sh); the
+# helper serves their requests, and the network is always back after each flow and when this script ends.
+source scripts/ciNetCut.sh
+net_helper
+trap 'net_restore >/dev/null 2>&1 || true; kill "${NET_HELPER_PID:-0}" 2>/dev/null || true' EXIT
 # A busy emulator just after boot can show "Pixel Launcher isn't responding" over everything (run 10 of #1652). Hide
 # Android's crash and not-responding dialogs, and give the launcher a moment to settle before the first flow.
 adb shell settings put global hide_error_dialogs 1 || true
@@ -73,6 +78,8 @@ mtest() {
     echo >&3 "::error::$name couldn't load Waybi from Metro (\"There was a problem loading the project\"): a Metro or network failure on the runner, not a Waybi one. Airplane mode: $(adb shell settings get global airplane_mode_on 2>/dev/null | tr -d '\r'); Metro: $(curl -s --max-time 5 http://127.0.0.1:8081/status || echo 'not answering')."
     tail -n 30 "${RUNNER_TEMP:-/tmp}/metro.log" >&3 2>/dev/null || true
   fi
+  # Network back for the next flow, however this one ended (scripts/ciNetCut.sh).
+  if [ "$(net_state 2>/dev/null)" = cut ]; then echo "Network: $name left the phone cut off; restoring it."; net_restore || true; fi
   if [ "$rc" -eq 124 ] || [ "$rc" -eq 137 ]; then
     echo "::error::$name was still running after $(( limit / 60 )) minutes and was stopped. Its log and a picture of the screen are in the run's files."
     adb exec-out screencap -p > "$OUT_ABS/stopped-$(echo "$name" | tr -c 'A-Za-z0-9-' '-').png" 2>/dev/null || true
@@ -265,6 +272,16 @@ tab_labels_clear() {
   return "$ok"
 }
 
+# The app's own log when a flow stopped: the last lines Waybi wrote, sheet opens and closes and warnings included.
+# #1979's circle list (Dec 28) failed with only the screen to go on.
+app_log() {
+  echo "::group::The app's log when $1 stopped"
+  adb logcat -d | grep -E "ReactNativeJS|AndroidRuntime" | tail -n 60 || true
+  echo "::endgroup::"
+  # The whole log too, as a file in the run's files, since 60 lines can miss what led up to it.
+  local file; file="$(git rev-parse --show-toplevel)/native/waybi/$OUT/app-log-$(printf '%s' "$1" | tr -c 'A-Za-z0-9-' '-').txt"
+  mkdir -p "$(dirname "$file")"; adb logcat -d > "$file" 2>/dev/null || true
+}
 on_screen() {
   adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 && adb exec-out cat /sdcard/ui.xml \
     | grep -o 'text="[^"]*"\|content-desc="[^"]*"\|resource-id="[^"]*"' | grep -v '=""' | head -80
@@ -348,7 +365,7 @@ if [ ${#screens[@]} -gt 0 ]; then
         echo "::error::The screens flow $name failed with the phone $mode."
         echo "\`$name\` failed with the phone $mode." >> "$OUT/screens/$FAILS_NAME"
         adb exec-out screencap -p > "$OUT/screens/${name}--stopped--$mode.png"
-        echo "::group::On screen when $name stopped ($mode)"; on_screen; echo "::endgroup::"
+        echo "::group::On screen when $name stopped ($mode)"; on_screen; echo "::endgroup::"; app_log "${name:-the flow}"
       fi
       # Its screenshots, named for the flow and the mode; Maestro's own failure shots stay in the run's files.
       while IFS= read -r shot; do
@@ -371,7 +388,7 @@ if [ ${#screens[@]} -gt 0 ]; then
           echo "::error::$name lost what it checks when the phone switched from $mode to $other with the screen open (a bug people would see)."
           echo "\`$name\` lost what it checks when the phone switched from $mode to $other with the screen open: a bug people would see." >> "$OUT/screens/$FAILS_NAME"
           adb exec-out screencap -p > "$OUT/screens/${name}--after-switch-stopped--$mode.png"
-          echo "::group::On screen when $name stopped after the switch ($mode)"; on_screen; echo "::endgroup::"
+          echo "::group::On screen when $name stopped after the switch ($mode)"; on_screen; echo "::endgroup::"; app_log "${name:-the flow}"
         fi
         # Pictures taken after the switch keep the theme they started in, with after-switch in their name.
         mkdir -p "$OUT/screens/theme-switch"
@@ -460,7 +477,7 @@ if [ ${#screens[@]} -gt 0 ]; then
         echo "::error::The screens flow $name failed on $dev."
         echo "\`$name\` failed on $dev." >> "$OUT/screens/$FAILS_NAME"
         adb exec-out screencap -p > "$OUT/screens/${name}--stopped--$dev.png"
-        echo "::group::On screen when $name stopped ($dev)"; on_screen; echo "::endgroup::"
+        echo "::group::On screen when $name stopped ($dev)"; on_screen; echo "::endgroup::"; app_log "${name:-the flow}"
         crash_log "$name on $dev"
       fi
       # The tab bar flow ends on Sharing with the bar showing: check its labels against where Android draws its own bar.
@@ -491,7 +508,7 @@ if [ ${#screens[@]} -gt 0 ]; then
           echo "::error::Coming back to the map with the What's new card failed on $dev, start $n of 5."
           echo "Coming back to the map with the What's new card failed on $dev, start $n of 5." >> "$OUT/screens/$FAILS_NAME"
           adb exec-out screencap -p > "$OUT/screens/whats-new-again--stopped-$n--$dev.png"
-          echo "::group::On screen when it stopped ($dev)"; on_screen; echo "::endgroup::"
+          echo "::group::On screen when it stopped ($dev)"; on_screen; echo "::endgroup::"; app_log "${name:-the flow}"
           crash_log "Back to the map with the card, start $n"
         fi
       done
@@ -519,6 +536,39 @@ if runs live && [ "${POWER_SAVE:-false}" = true ]; then
   elif ! bash scripts/ciPowerSave.sh; then
     status=1
   fi
+fi
+# The more part (mobile-qa.yml): flows nothing ran until Dec 28, on their own runner since core is near its limit.
+# The location asks first, on a fresh install with nothing granted; then .maestro/ci/more.yaml on one signed-in
+# install: circles, places, who hears about each place, open in maps, an invite opened cold, signing out and in again;
+# then the map's circle list opened 24 times (.maestro/ci/circle-list.yaml), the shared sheet's lost open (#1872).
+if runs more; then
+  for file in location-ask.yaml more.yaml circle-list.yaml; do
+    flow=${file%.yaml}
+    mkdir -p "$OUT/$flow"
+    # The circle check counts, from the app's log, the closes the sheet library reported without first reporting the
+    # sheet moving away (packages/native-ui/src/Sheet.tsx logs each in test builds): the close that left a sheet that
+    # never opened again (#1872). A pass that met some is proof the fix holds; one that met none says so.
+    [ "$flow" = circle-list ] && adb logcat -c 2>/dev/null
+    if ! (cd .maestro/ci && mtest "More: $flow" "$file" --test-output-dir "../../$OUT/$flow" > "../../$OUT/$flow/maestro.log" 2>&1); then
+      status=1
+      echo "::error::$file failed ($flow/maestro.log)."
+      cat "$OUT/$flow/maestro.log"
+      crash_log "More: $flow"
+      echo "::group::$flow: on screen when it stopped"
+      on_screen
+      echo "::endgroup::"
+      app_log "$flow"
+    fi
+    if [ "$flow" = circle-list ]; then
+      bad=$(adb logcat -d | grep -c "\[Sheet\] closed without moving away" || true)
+      closes=$(adb logcat -d | grep -c "\[Sheet\] closed" || true)
+      if [ "${bad:-0}" -gt 0 ]; then
+        echo "The circle list met ${bad} of ${closes} closes reported without the sheet moving away first, the kind that left a sheet that never opened again (#1872)."
+      else
+        echo "The circle list met none of the closes reported without the sheet moving away first (of ${closes} closes), so this run doesn't test #1872's fix."
+      fi
+    fi
+  done
 fi
 # Arriving at places (#1605, the switch-on PR on #1707), about 18 minutes, for PRs that change tracking or places
 # (mobile-qa.yml's tracking paths cover both), in its own part, places: a real arrival at a watched place is saved,

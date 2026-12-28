@@ -187,10 +187,26 @@ const STANDALONE = `{
   });
 }`;
 
+// Where each walk is, so a walk that never ends says what it was waiting on (#1940's runs hung twice, once for three
+// hours, in "two releases, then one tap in the account view", with no word of where).
+const stepOf = new Map<string, string>();
+const WALK_LIMIT_MS = 3 * 60 * 1000;
+const withLimit = <T>(work: Promise<T>, ms: number, what: string) =>
+  Promise.race([
+    work,
+    new Promise<never>((_, reject) => setTimeout(() => reject(new Error(`${what} took over ${Math.round(ms / 1000)} seconds`)), ms).unref()),
+  ]);
+
 const walk = async (
   label: string,
-  steps: (page: Page, site: Awaited<ReturnType<typeof openSite>>['site']) => Promise<void>,
+  steps: (
+    page: Page,
+    site: Awaited<ReturnType<typeof openSite>>['site'],
+    at: (step: string) => void,
+  ) => Promise<void>,
 ) => {
+  const at = (step: string) => stepOf.set(label, step);
+  at('opening the site');
   const { site, origin, close } = await openSite();
   const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
   // As the installed app sees itself.
@@ -202,17 +218,27 @@ const walk = async (
     await page.goto(`${origin}/waypoint`);
     await waitForVersion(page, '1.0.0');
     await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller), '', LONG);
-    await steps(page, site);
+    at('the walk itself');
+    await withLimit(steps(page, site, at), WALK_LIMIT_MS, `the step "${stepOf.get(label)}"`).catch((error: unknown) => {
+      throw new Error(String(error).includes('took over') ? `stopped waiting at "${stepOf.get(label)}": ${String(error)}` : String(error));
+    });
   } catch (error) {
     const text = await page.evaluate(() => document.body.innerText.slice(0, 160)).catch(() => '');
     const running = await readRunningVersion(page).catch(() => null);
     report(label, false, `on ${running}: ${String(error).split('\n')[0]} | ${text.replace(/\s+/g, ' ')} | ${errors.slice(0, 2).join('; ')}`);
   } finally {
+    stepOf.delete(label);
     site.release();
-    await context.close();
+    await withLimit(context.close(), 20000, 'closing the browser page').catch((error: unknown) => console.log(`     (${String(error)})`));
     close();
   }
 };
+// The whole check gets 10 minutes, then names every walk still going and the step it was on.
+setTimeout(() => {
+  const left = Array.from(stepOf, ([label, step]) => `${label}: waiting at "${step}"`);
+  console.error(`app-update hadn't finished after 10 minutes.\n${left.join('\n') || 'No walk was still going: building or closing the browser.'}`);
+  process.exit(1);
+}, 10 * 60 * 1000).unref();
 
 const expectSettledOn = async (label: string, page: Page, version: Version) => {
   await waitForVersion(page, version);
@@ -268,17 +294,22 @@ const checkIconAddresses = async () => {
 
 const tapAfterTwoReleases = (place: 'strip' | 'account view') => {
   const label = `two releases, then one tap in the ${place}: lands on the newest and is not offered again`;
-  return walk(label, async (page, site) => {
+  return walk(label, async (page, site, at) => {
     // A check already under way when the release lands can miss it, as in life; the next one finds it.
     const takeover = waitForNewWorker(page);
     site.live = '1.1.0';
+    at('coming back to the page twice');
     await comeBack(page);
     await page.waitForTimeout(1500);
     await comeBack(page);
+    at('the new worker taking over');
     await takeover;
+    at('the Update button');
     await waitForButton(page, 'Update');
     site.live = '1.2.0';
+    at(`the tap in the ${place}`);
     await (place === 'strip' ? strip(page) : account(page)).click();
+    at('settling on 1.2.0');
     await expectSettledOn(label, page, '1.2.0');
   });
 };
