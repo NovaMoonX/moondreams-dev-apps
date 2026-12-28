@@ -491,6 +491,12 @@ if runs places; then
     if ! (cd .maestro/ci && mtest "Visits sent once back online" visits-offline.yaml --test-output-dir "../../$OUT/visits-offline" > "../../$OUT/visits-offline/maestro.log" 2>&1); then
       status=1
       echo "::error::Visits sent once back online failed (visits-offline/maestro.log)."
+      echo "::group::Visits: counters on the phone"
+      for f in $(timeout 20 adb shell "run-as dev.moondreams.waybi ls shared_prefs" < /dev/null 2>/dev/null | tr -d '\r'); do
+        timeout 20 adb shell "run-as dev.moondreams.waybi cat shared_prefs/$f" < /dev/null 2>/dev/null || true
+      done | grep -oE '[a-zA-Z]+\.[a-zA-Z_.]+&quot;:[0-9]+' | sed 's/&quot;//' | sort -u || true
+      adb logcat -d -s WaybiPlaces:V WaybiTracking:V ReactNativeJS:V < /dev/null | grep -v Reanimated | tail -n 60 || true
+      echo "::endgroup::"
       cat "$OUT/visits-offline/maestro.log"
       adb exec-out screencap -p > "$OUT/visits-offline/stopped.png"
       crash_log "Visits sent once back online"

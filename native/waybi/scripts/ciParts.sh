@@ -78,6 +78,11 @@ else
     skip places "a run on main checks Live, not arriving at places."
   fi
 fi
+# THROWAWAY (measuring PR, never merged): only the places part runs.
+if [ -n "${GITHUB_RUN_ID:-}" ] && [ -e native/waybi/.places-only ]; then
+  for p in core screens screens-2 live; do skip "$p" "a throwaway run of arriving at places only."; done
+  echo "run-places=true" >> "$out"
+fi
 { echo "not-run<<EOF"; printf '%s' "$not_run"; echo "EOF"; } >> "$out"
 [ "$release" = false ] || echo "This PR changes Waybi's version: every part runs."
 [ "$app" = true ] || echo "Nothing in the app changed, so no part runs."

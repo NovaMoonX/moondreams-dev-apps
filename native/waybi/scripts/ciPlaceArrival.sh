@@ -48,7 +48,9 @@ counters() {
   echo "::group::Place counters on the phone${1:+ ($1)}"
   for f in $(timeout 20 adb shell "run-as $PKG ls shared_prefs" < /dev/null 2>/dev/null | tr -d '\r'); do
     timeout 20 adb shell "run-as $PKG cat shared_prefs/$f" < /dev/null 2>/dev/null || true
-  done | grep -oE '(geofence|visits|errors)\.[a-zA-Z_.]+&quot;:[0-9]+' | sed 's/&quot;//' | sort -u || true
+  done | grep -oE '[a-zA-Z]+\.[a-zA-Z_.]+&quot;:[0-9]+' | sed 's/&quot;//' | sort -u || true
+  echo "location providers: $(timeout 20 adb shell dumpsys location < /dev/null 2>/dev/null | grep -oE '(gps|network|fused|passive) provider' | sort -u | tr '\n' ' ')"
+  echo "tracking mode: $(timeout 20 adb shell "run-as $PKG cat shared_prefs/waybi_tracking.xml" < /dev/null 2>/dev/null | sed 's/&quot;/"/g' | grep -oE '"mode":"[A-Z_]+"' | head -1)"
   echo "::endgroup::"
 }
 # One tracking counter's value on the phone, 0 if it has none.
@@ -66,7 +68,7 @@ fail() {
   adb exec-out screencap -p > "$OUT/stopped.png" 2>/dev/null || true
   echo "::group::Arriving at a place: the phone's geofences and log"
   timeout 20 adb shell dumpsys activity service com.google.android.gms/.chimera.GmsIntentOperationService < /dev/null 2>/dev/null | grep -iE "geofence" | head -n 10 || true
-  adb logcat -d -s WaybiTracking:V ReactNativeJS:V < /dev/null | grep -v "Reanimated" | tail -n 80 || true
+  adb logcat -d -s WaybiTracking:V WaybiPlaces:V ReactNativeJS:V < /dev/null | grep -v "Reanimated" | tail -n 80 || true
   echo "::endgroup::"
   counters
   restore_phone
@@ -106,9 +108,24 @@ feed_for 60
 BEFORE=$(count)
 PLACE=HOME
 got=no
-for _ in $(seq 1 30); do feed_for 10; [ "$(home_arrivals)" -ge 1 ] && { got=yes; break; }; done
-counters "after arriving"
-[ "$got" = yes ] || fail "no arrival at Home reached the database within 5 minutes of reaching it, with Family hearing."
+for _ in $(seq 1 24); do feed_for 10; [ "$(home_arrivals)" -ge 1 ] && { got=yes; break; }; done
+counters "after arriving, On the map"
+# THROWAWAY measuring run: On the map didn't record it, so try once more on Live (fixes every few seconds), to tell a
+# phone that never wakes on the emulator from one that wouldn't record an arrival at all.
+if [ "$got" = no ]; then
+  note "MEASURE On the map: no arrival at Home within 4 minutes."
+  set_level stream
+  PLACE=A
+  feed_for 90
+  PLACE=HOME
+  for _ in $(seq 1 24); do feed_for 10; [ "$(home_arrivals)" -ge 1 ] && { got=live; break; }; done
+  counters "after arriving, Live"
+  note "MEASURE Live: arrival at Home $([ "$got" = live ] && echo saved || echo 'not saved') within 4 minutes."
+  set_level live
+else
+  note "MEASURE On the map: arrival at Home saved."
+fi
+[ "$got" != no ] || fail "no arrival at Home reached the database within 4 minutes on On the map, nor on Live."
 note "Heard: the arrival at Home was saved ($(visits | tr '\n' ' '))."
 # What the server saved: the circles that could hear, and no map position.
 REC=$(curl -sf "${owner[@]}" "$DB/waybi/visits/$ME.json?ns=$NS" | jq -c "to_entries | map(select(.key | endswith(\"-a-$HOME_PID\"))) | .[0].value")
