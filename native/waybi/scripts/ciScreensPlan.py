@@ -26,8 +26,9 @@ TIMES = SCREENS_DIR / "times.json"
 # About 12 minutes go to the build and the emulator before the first flow (#2019, Dec 28): 37 of flows makes about 50.
 BUDGET_MIN = 37.0
 MAX_RUNNERS = 6
-# The job's limit is 85 minutes (a safety net, mobile-qa.yml): a share past this many minutes of flows can't finish in it.
-HARD_MIN = 85.0 - 13.0
+# The screens parts' job limit is 70 minutes (Nova, Dec 23; mobile-qa.yml), build and emulator included: a share past
+# this many minutes of flows can't finish in it.
+HARD_MIN = 70.0 - 13.0
 SWITCH_MIN = 0.4  # changing the emulator to another phone
 DEFAULT_MIN = 2.5  # a flow with no measured time yet
 PHONES = ["fold-folded", "fold-unfolded", "three-button", "oneplus-12"]
