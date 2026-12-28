@@ -76,6 +76,16 @@ const cases = [
     }
   }],
   ['the waits are 2, 5 and 15 seconds', () => assert.deepEqual([...RETRY_WAITS_MS], [2_000, 5_000, 15_000])],
+  ['Places reads every circle, its people and its places patiently', () => {
+    // It runs under the map too. Someone taken out of a circle saw "Couldn't load who's in one of your circles" beside
+    // the sheet that says they're no longer in it (#1950's phone run).
+    const places = readFileSync(new URL('../src/places/usePlaces.ts', import.meta.url), 'utf8');
+    for (const read of ['watchCircleMeta', 'watchCircleMembers', 'watchCirclePlaces']) {
+      const direct = places.split('\n').filter((line) => line.includes(`${read}(`) && !line.includes('onValue, onError'));
+      assert.deepEqual(direct, [], `${read} is read without watchPatiently in usePlaces.ts`);
+      assert.ok(places.includes(`${read}(cid`), `${read} is no longer read in usePlaces.ts`);
+    }
+  }],
 ];
 
 const failures = cases.flatMap(([name, run]) => {

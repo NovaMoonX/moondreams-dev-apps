@@ -57,11 +57,33 @@ appId: dev.moondreams.waybi
     visible:
       id: map-screen
     timeout: 10000
+# With the map open on Friends itself: every read of it is refused at once, and only the sheet says so. The wait gives a
+# "Couldn't load" banner beside it time to show (it must not).
+- tapOn:
+    id: circle-switcher
+- extendedWaitUntil:
+    visible:
+      id: circle-row-seed-circle-friends
+    timeout: 20000
+- tapOn:
+    id: circle-row-seed-circle-friends
+- extendedWaitUntil:
+    visible:
+      id: circle-switcher
+      text: Friends\..*
+    timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 5000
 - runScript:
     file: ../ci/scripts/takenOutOfFriends.js
 - extendedWaitUntil:
     visible: You're no longer in Friends
     timeout: 10000
+- extendedWaitUntil:
+    visible: Couldn.t load .*
+    timeout: 6000
+    optional: true
+- assertNotVisible: Couldn.t load .*
 - waitForAnimationToEnd:
     timeout: 3000
 - takeScreenshot: 03-told-once
