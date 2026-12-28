@@ -1,3 +1,4 @@
+import { blockPath, grantUnlessBlocked } from './blocks.js';
 import {
   bestCircleGrant,
   isSameGrant,
@@ -58,6 +59,8 @@ type View = {
   rosters: Map<string, Map<string, MemberRecord>>;
   /** Everyone the person's grants name, which a person who left must still settle with. */
   granted: string[];
+  /** Blocks between the person and the others, as `owner/person` (blocks.ts). */
+  blocked: Set<string>;
   truncated: boolean;
 };
 
@@ -93,6 +96,13 @@ async function readView(
   );
   const rosters = new Map([[cid, roster]]);
   kept.forEach((other, i) => rosters.set(other, readRoster(lists[i])));
+  const people = [...new Set([...keysOf(members), ...keysOf(grants)])].filter(
+    (other) => other !== uid,
+  );
+  const [mine, theirs] = await Promise.all([
+    store.read(`waybi/blocks/${uid}`),
+    Promise.all(people.map((other) => store.read(blockPath(other, uid)))),
+  ]);
   return {
     isMember: roster.has(uid),
     indexed: indexed === true,
@@ -101,6 +111,12 @@ async function readView(
     cidMembers: keysOf(members),
     rosters,
     granted: keysOf(grants),
+    blocked: new Set([
+      ...keysOf(mine).map((other) => `${uid}/${other}`),
+      ...people.flatMap((other, i) =>
+        (theirs[i] ?? null) === null ? [] : [`${other}/${uid}`],
+      ),
+    ]),
     truncated: others.length > kept.length,
   };
 }
@@ -117,12 +133,15 @@ function grantsFor(
   ]);
   others.delete(uid);
   const grantFrom = (owner: string, viewer: string) =>
-    bestCircleGrant(
-      [...view.rosters].flatMap(([cid, roster]) => {
-        const record = roster.get(owner);
-        return record && roster.has(viewer) ? [{ cid, owner: record }] : [];
-      }),
-      nowMs,
+    grantUnlessBlocked(
+      bestCircleGrant(
+        [...view.rosters].flatMap(([cid, roster]) => {
+          const record = roster.get(owner);
+          return record && roster.has(viewer) ? [{ cid, owner: record }] : [];
+        }),
+        nowMs,
+      ),
+      view.blocked.has(`${owner}/${viewer}`),
     );
   const wanted = new Map<string, AccessGrant | null>();
   [...others].sort().forEach((other) => {
@@ -303,6 +322,56 @@ export async function syncMember(
     return settle(next, round + 1, total);
   };
   return settle(await readView(store, cid, uid), 1, 0);
+}
+
+/**
+ * After `owner` blocks or unblocks `viewer`: puts right the one grant a block changes, what `owner` shows `viewer`.
+ * What `viewer` shows `owner` is left as it is, so nothing on their side moves (blocks.ts). Reads again after writing,
+ * as `syncMember` does. Returns how many times it wrote.
+ */
+export async function syncBlock(
+  store: SharingStore,
+  owner: string,
+  viewer: string,
+  log: SharingLog = quietLog,
+): Promise<number> {
+  const nowMs = Date.now();
+  const wanted = async () => {
+    const [index, block] = await Promise.all([
+      store.read(`waybi/userCircles/${owner}`),
+      store.read(blockPath(owner, viewer)),
+    ]);
+    const cids = keysOf(index).sort().slice(0, MAX_CIRCLES_PER_PERSON);
+    const shared = await Promise.all(
+      cids.map(async (cid) => {
+        const [mine, theirs] = await Promise.all(
+          [owner, viewer].map(async (uid) =>
+            readMemberRecord(
+              await store.read(`waybi/circles/${cid}/members/${uid}`),
+            ),
+          ),
+        );
+        return mine && theirs ? [{ cid, owner: mine }] : [];
+      }),
+    );
+    return grantUnlessBlocked(
+      bestCircleGrant(shared.flat(), nowMs),
+      (block ?? null) !== null,
+    );
+  };
+  const settle = async (round: number, written: number): Promise<number> => {
+    const grant = await wanted();
+    const total =
+      written +
+      (await writeChanged(store, new Map([[`${owner}/${viewer}`, grant]])));
+    if (isSameGrant(grant, await wanted())) return total;
+    if (round >= SETTLE_ROUNDS) {
+      log.warn('waybi.sharing.notSettled', { owner, viewer, rounds: round });
+      throw new SharingNotSettled();
+    }
+    return settle(round + 1, total);
+  };
+  return settle(1, 0);
 }
 
 const untilOf = (value: unknown) => {

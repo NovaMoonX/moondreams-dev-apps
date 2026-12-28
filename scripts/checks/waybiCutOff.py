@@ -2,8 +2,7 @@
 """Someone removed from a Waybi circle, or blocked, stops seeing spots at once, on listeners that are already open.
 
 Run by `npm run check:waybi-cut-off`, which starts the database emulator with this repo's rules. Nothing here runs the
-sharing sync: the grants stay as they were, so each cut-off shown is the rules' own. The rule for blocking isn't in
-database.rules.json yet (it waits for the owner's yes), so `with_blocks` adds it to the emulator only.
+sharing sync: the grants stay as they were, so each cut-off shown is the rules' own.
 """
 import base64, json, os, sys, threading, time, urllib.error, urllib.request
 
@@ -14,26 +13,6 @@ NOW = int(time.time() * 1000)
 WAIT_S = 5
 SV = {'.sv': 'timestamp'}
 failures = []
-
-
-def with_blocks(rules):
-    """The proposed rule: a block is its maker's alone to read and write, and shuts the other person out of both spots."""
-    waybi = rules['rules']['waybi']
-    waybi['blocks'] = {'$owner': {
-        '.read': 'auth != null && auth.uid === $owner',
-        '$person': {
-            '.write': 'auth != null && auth.uid === $owner && $person !== $owner && $person.matches(/^[A-Za-z0-9_-]{1,128}$/)',
-            '.validate': "newData.hasChildren(['at'])",
-            'at': {'.validate': 'newData.val() === now'},
-            '$other': {'.validate': False},
-        },
-    }}
-    pending = "!root.child('waybi/deletions/' + $uid).exists() && "
-    for node in ('live', 'stream'):
-        read = waybi[node]['$uid']['.read']
-        assert read.count(pending) == 1, node
-        waybi[node]['$uid']['.read'] = read.replace(pending, pending + "!root.child('waybi/blocks/' + $uid + '/' + auth.uid).exists() && ")
-    return rules
 
 
 def token(uid):
@@ -100,9 +79,6 @@ def spot():
 
 
 def main():
-    rules = with_blocks(json.load(open('database.rules.json')))
-    status, body = call('PUT', '.settings/rules', rules, 'admin')
-    assert status == 200, body
     people = ('nia', 'alex', 'kai', 'mom')
     member = {'joinedAt': NOW, 'level': 'stream'}
     grant = {'via': 'circle-fam', 'from': 0}

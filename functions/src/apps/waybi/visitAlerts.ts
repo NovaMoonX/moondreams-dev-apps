@@ -45,6 +45,8 @@ export type VisitAlertStore = {
   isQuiet(uid: string, cid: string, pid: string): Promise<boolean>;
   /** What `viewer` asked to hear about `owner` at `pid` (`waybi/alertsFor/{viewer}/{owner}/{pid}`). */
   alertChoice(viewer: string, owner: string, pid: string): Promise<AlertChoice>;
+  /** Who of `viewers` has no block with `owner`, either way (`mayHearAbout`, blocks.ts). */
+  unblocked(owner: string, viewers: string[]): Promise<string[]>;
 };
 
 export type VisitAlertPlan =
@@ -147,9 +149,14 @@ export async function planVisitAlert(
         : null,
     ),
   );
-  const to = asked.filter(
+  const wanting = asked.filter(
     (v): v is { uid: string; placeName: string } => v !== null,
   );
+  const hear = await store.unblocked(
+    uid,
+    wanting.map((v) => v.uid),
+  );
+  const to = wanting.filter((v) => hear.includes(v.uid));
   return to.length === 0
     ? { send: false, reason: 'nobodyAsked' }
     : { send: true, to };

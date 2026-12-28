@@ -11,6 +11,7 @@ import {
   MAX_CIRCLES_PER_PERSON,
   MAX_MEMBERS_PER_CIRCLE,
   SharingNotSettled,
+  syncBlock,
   syncDirectShare,
   syncMember,
   type SharingLog,
@@ -701,6 +702,79 @@ await check(
     // A share that has already ended when its trigger runs is not mirrored at all.
     await syncDirectShare(db.store, 'p', 'v', 1_000);
     assert.equal(db.get('waybi/directTo/v/p'), null);
+  },
+);
+
+const familyOfThree = () =>
+  memoryStore(
+    seed({
+      c1: { o: member('live'), v: member('stream'), w: member('live') },
+      c2: { o: member('stream'), v: member('live') },
+    }),
+  );
+
+await check(
+  'A block ends what its maker shows them in every circle, and moves nothing on their side',
+  async () => {
+    const db = familyOfThree();
+    await syncMember(db.store, 'c1', 'o');
+    await syncMember(db.store, 'c1', 'v');
+    const theirs = db.get('waybi/access/v');
+    const third = db.get('waybi/access/o/w');
+    assert.notEqual(db.get('waybi/access/o/v'), null);
+    db.set('waybi/blocks/o/v', { at: 1 });
+    assert.equal(await syncBlock(db.store, 'o', 'v'), 1);
+    assert.equal(db.get('waybi/access/o/v'), null);
+    assert.deepEqual(db.get('waybi/access/v'), theirs);
+    assert.deepEqual(db.get('waybi/access/o/w'), third);
+  },
+);
+
+await check(
+  'A block holds whatever either of them changes next: a level, a break, a new circle',
+  async () => {
+    const db = familyOfThree();
+    db.set('waybi/blocks/o/v', { at: 1 });
+    for (const uid of ['o', 'v', 'w']) {
+      await syncMember(db.store, 'c1', uid);
+      assert.equal(db.get('waybi/access/o/v'), null, uid);
+    }
+    assert.notEqual(db.get('waybi/access/v/o'), null);
+    db.set('waybi/circles/c3/members', {
+      o: member('stream'),
+      v: member('live'),
+    });
+    await syncMember(db.store, 'c3', 'v', { joined: true });
+    assert.equal(db.get('waybi/access/o/v'), null);
+  },
+);
+
+await check(
+  'Unblocking brings the circle grant back as it would be without the block',
+  async () => {
+    const plain = familyOfThree();
+    await syncMember(plain.store, 'c1', 'o');
+    const db = familyOfThree();
+    db.set('waybi/blocks/o/v', { at: 1 });
+    await syncMember(db.store, 'c1', 'o');
+    db.set('waybi/blocks/o/v', null);
+    assert.equal(await syncBlock(db.store, 'o', 'v'), 1);
+    assert.deepEqual(db.get('waybi/access/o/v'), plain.get('waybi/access/o/v'));
+  },
+);
+
+await check(
+  'A block made while a member sync runs still wins, whichever finishes last',
+  async () => {
+    const tree = seed({ c1: { o: member('live'), v: member('live') } });
+    const state = { done: false };
+    const db: ReturnType<typeof memoryStore> = memoryStore(tree, (path) => {
+      if (path !== 'waybi/access/o/v' || state.done) return;
+      state.done = true;
+      db.set('waybi/blocks/o/v', { at: 1 });
+    });
+    await syncMember(db.store, 'c1', 'o');
+    assert.equal(db.get('waybi/access/o/v'), null);
   },
 );
 

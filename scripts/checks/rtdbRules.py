@@ -12,7 +12,7 @@ members, each person's circle list, direct shares, and the function-written `way
 (a pending account deletion: its owner reads it, only the deletion callables write it, and while it stands nobody
 else reads the person's spot and their phone adds no spot or day history), and places: each
 person's own (`waybi/userPlaces/$uid`), a circle's (`waybi/circlePlaces/$cid`, its members; changed by its maker, or by
-anyone there once the maker has left it with the circle) and each member's quiet switches (`waybi/placeQuiet/$uid`), and each person's photo (`waybi/myPhoto/$uid`, theirs alone; a copy per circle at `waybi/circlePhotos/$cid/$uid`, read by its members).
+anyone there once the maker has left it with the circle) and each member's quiet switches (`waybi/placeQuiet/$uid`), and each person's block list (`waybi/blocks/$owner`, theirs alone; it shuts the people on it out of `live` and `stream`), and each person's photo (`waybi/myPhoto/$uid`, theirs alone; a copy per circle at `waybi/circlePhotos/$cid/$uid`, read by its members).
 Run by `npm run check:rtdb-rules`, which starts the database emulator with this repo's rules. The emulator accepts
 unsigned tokens, so each caller is a token made here rather than an Auth emulator account.
 """
@@ -52,10 +52,10 @@ def seed_sharing(me, live, point, stream):
     """Waybi's sharing: one owner per situation, each sharing (or not) with `me`, seeded as the Admin SDK
     writes it: membership by the invite callable, `access` by the sharing trigger. A stale `access` node stands for the
     seconds before the trigger catches up, and must never let a read through on its own."""
-    s = {k: f'{k}-{NOW}' for k in ('live', 'stream', 'streamBreak', 'goLive', 'goLiveOver', 'goLiveNothing',
+    s = {k: f'{k}-{NOW}' for k in ('blockedMe', 'blockedDirect', 'live', 'stream', 'streamBreak', 'goLive', 'goLiveOver', 'goLiveNothing',
                                    'goLiveBreak', 'goLiveBreakOver', 'places', 'nothing', 'onBreak', 'breakOver', 'removedMe',
                                    'ownerLeft', 'direct', 'expired', 'stranger', 'leave', 'breakOne', 'pending')}
-    c = {k: f'c-{k}-{NOW}' for k in ('live', 'stream', 'streamBreak', 'goLive', 'goLiveOver', 'goLiveNothing',
+    c = {k: f'c-{k}-{NOW}' for k in ('blockedMe', 'live', 'stream', 'streamBreak', 'goLive', 'goLiveOver', 'goLiveNothing',
                                      'goLiveBreak', 'goLiveBreakOver', 'places', 'nothing', 'onBreak', 'breakOver', 'removedMe',
                                      'ownerLeft', 'leave', 'pending')}
     hour = 3600000
@@ -78,6 +78,8 @@ def seed_sharing(me, live, point, stream):
         'ownerLeft': {me: member('live')},
         # Shares Live with `me` in a circle and directly, and has asked for their account to be deleted.
         'pending': {s['pending']: member('stream'), me: member('live')},
+        # Shares Live with `me` in a circle, with the grant still there, and has blocked them.
+        'blockedMe': {s['blockedMe']: member('stream'), me: member('live')},
         # Where `me` leaves during the run: a member at Live with `me` until then.
         'leave': {s['leave']: member('live'), me: member('live')},
     }
@@ -104,6 +106,9 @@ def seed_sharing(me, live, point, stream):
     call('PUT', f'waybi/direct/{s["expired"]}/{me}', {'until': NOW - 1000, 'createdAt': NOW - hour}, 'owner')
     call('PUT', f'waybi/directTo/{me}/{s["direct"]}', {'until': NOW + hour}, 'owner')
     call('PUT', f'waybi/direct/{s["pending"]}/{me}', {'until': NOW + hour, 'createdAt': NOW}, 'owner')
+    call('PUT', f'waybi/direct/{s["blockedDirect"]}/{me}', {'until': NOW + hour, 'createdAt': NOW}, 'owner')
+    for k in ('blockedMe', 'blockedDirect'):
+        call('PUT', f'waybi/blocks/{s[k]}/{me}', {'at': NOW, 'name': 'Me'}, 'owner')
     # Only the deletion callable writes this; the rules hide the person while it stands.
     call('PUT', f'waybi/deletions/{s["pending"]}', {'requestedAt': NOW, 'deleteAt': NOW + 14 * 86400000}, 'owner')
     # A circle the sharing trigger removed once nobody was left in it: only its tombstone remains.
@@ -196,6 +201,26 @@ def sharing_cases(me, me_tok, sharing):
         ('deletion: the person moves their own deletion date', 'PATCH', f'waybi/deletions/{s["pending"]}', {'deleteAt': NOW + 60000}, tok['pending'], 'deny'),
         ('deletion: someone asks for their own deletion by writing the request', 'PUT', f'waybi/deletions/{me}', {'requestedAt': NOW, 'deleteAt': NOW + 60000}, me_tok, 'deny'),
         ('deletion: someone marks another person for deletion', 'PUT', f'waybi/deletions/{s["live"]}', {'requestedAt': NOW, 'deleteAt': NOW}, me_tok, 'deny'),
+        # Blocking: one person's own list, which shuts the other out of their spot and tells them nothing.
+        ('block: a blocked circle member cannot read the spot, even with the grant still there', 'GET', f'waybi/live/{s["blockedMe"]}', None, me_tok, 'deny'),
+        ('block: a blocked circle member cannot read the Live record', 'GET', f'waybi/stream/{s["blockedMe"]}', None, me_tok, 'deny'),
+        ('block: a one-to-one share cannot reach past a block', 'GET', f'waybi/live/{s["blockedDirect"]}', None, me_tok, 'deny'),
+        ('block: a one-to-one share cannot reach past a block, Live', 'GET', f'waybi/stream/{s["blockedDirect"]}', None, me_tok, 'deny'),
+        ('block: the person who blocked still reads their own spot', 'GET', f'waybi/live/{s["blockedMe"]}', None, tok['blockedMe'], 'allow'),
+        ('block: a blocked person reads whether they are blocked', 'GET', f'waybi/blocks/{s["blockedMe"]}/{me}', None, me_tok, 'deny'),
+        ('block: a blocked person reads the list they are on', 'GET', f'waybi/blocks/{s["blockedMe"]}', None, me_tok, 'deny'),
+        ('block: someone reads every block', 'GET', 'waybi/blocks', None, me_tok, 'deny'),
+        ('block: signed out reads a block list', 'GET', f'waybi/blocks/{s["blockedMe"]}', None, None, 'deny'),
+        ('block: a blocked person lifts the block', 'DELETE', f'waybi/blocks/{s["blockedMe"]}/{me}', None, me_tok, 'deny'),
+        ('block: someone blocks in another person\'s name', 'PUT', f'waybi/blocks/{s["live"]}/{me}', {'at': sv}, me_tok, 'deny'),
+        ('block: someone blocks themselves', 'PUT', f'waybi/blocks/{me}/{me}', {'at': sv}, me_tok, 'deny'),
+        ('block: someone blocks with a made-up time', 'PUT', f'waybi/blocks/{me}/{s["stranger"]}', {'at': 1}, me_tok, 'deny'),
+        ('block: someone blocks with an extra field', 'PUT', f'waybi/blocks/{me}/{s["stranger"]}', {'at': sv, 'why': 'x'}, me_tok, 'deny'),
+        ('block: someone blocks with a name past 60 characters', 'PUT', f'waybi/blocks/{me}/{s["stranger"]}', {'at': sv, 'name': 'x' * 61}, me_tok, 'deny'),
+        ('block: someone blocks a person and ends what they share with them alone', 'PATCH', 'waybi',
+         {f'blocks/{me}/{s["stranger"]}': {'at': sv, 'name': 'Sam'}, f'direct/{me}/{s["stranger"]}': None}, me_tok, 'allow'),
+        ('block: someone reads their own list', 'GET', f'waybi/blocks/{me}', None, me_tok, 'allow'),
+        ('block: someone unblocks', 'DELETE', f'waybi/blocks/{me}/{s["stranger"]}', None, me_tok, 'allow'),
         # The derived grants: only the sharing function writes them.
         ('sharing: a viewer writes their own grant', 'PUT', f'waybi/access/{s["stranger"]}/{me}', {'spot': {'via': c['live'], 'from': 0}}, me_tok, 'deny'),
         ('sharing: an owner writes a grant to someone', 'PUT', f'waybi/access/{me}/{s["stranger"]}', {'spot': {'via': c['live'], 'from': 0}}, me_tok, 'deny'),

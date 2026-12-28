@@ -61,23 +61,27 @@ const pushStore = (root: Reference): PushStore => ({
   },
 });
 
-/** For Waybi's triggers: sends `push` to every phone of `uids` through FCM, on the database at `root`. */
+/**
+ * For Waybi's functions: sends `push` to every phone of `uids` through FCM, on the database at `root`. `rehearse` runs
+ * all of it as FCM's own dry run, so the result is a send's and no phone gets anything (blocks.ts).
+ */
 export async function pushToWaybi(
   root: Reference,
   uids: string[],
   push: WaybiPush,
+  { rehearse = false }: { rehearse?: boolean } = {},
 ) {
   const messaging = getMessaging();
   const result = await sendWaybiPush(
     pushStore(root),
     async (tokens, p) => {
-      const answer = await messaging.sendEachForMulticast({
+      const message = {
         tokens,
         notification: { title: p.title, body: p.body },
         data: p.path ? { path: p.path } : {},
         // An alert that couldn't reach the phone in time is dropped rather than shown late.
         android: {
-          priority: 'high',
+          priority: 'high' as const,
           ttl: p.ttlSeconds * 1000,
           ...(p.collapseKey ? { collapseKey: p.collapseKey } : {}),
         },
@@ -89,7 +93,8 @@ export async function pushToWaybi(
             ...(p.collapseKey ? { 'apns-collapse-id': p.collapseKey } : {}),
           },
         },
-      });
+      };
+      const answer = await messaging.sendEachForMulticast(message, rehearse);
       return answer.responses.map((r) => ({
         success: r.success,
         errorCode: r.error?.code,

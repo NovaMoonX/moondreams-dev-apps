@@ -2,8 +2,7 @@ import type { AccessGrant } from './sharingGrants.js';
 import type { SharingStore } from './sharingSync.js';
 
 // Whether two people have blocked each other, and what that means for what one sees or hears of the other. A block is
-// `waybi/blocks/{owner}/{person}`, read by its owner alone. Pure, with a store. Nothing calls this yet: the paths have
-// no rule until the owner says yes to the design.
+// `waybi/blocks/{owner}/{person}`, written by the owner's phone and read by nobody else. Pure, with a store.
 //
 // The person who was blocked must not find out from Waybi, so on their side a block looks like Hidden plus silence:
 // - The server takes away only what the owner shows them. What they show the owner keeps its grant, and the owner's app
@@ -68,12 +67,3 @@ export async function askDelivery(
   return byAsked ? 'rehearse' : 'send';
 }
 
-/** The one update that blocks `person`: the record, and the end of anything `owner` shares with them alone. */
-export const blockWrites = (
-  owner: string,
-  person: string,
-  nowMs: number,
-): Record<string, unknown> => ({
-  [blockPath(owner, person)]: { at: nowMs },
-  [`waybi/direct/${owner}/${person}`]: null,
-});

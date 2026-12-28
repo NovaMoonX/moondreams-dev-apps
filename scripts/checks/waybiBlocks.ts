@@ -2,8 +2,6 @@ import assert from 'node:assert/strict';
 
 import {
   askDelivery,
-  blockPath,
-  blockWrites,
   grantUnlessBlocked,
   hasBlocked,
   mayHearAbout,
@@ -120,11 +118,6 @@ await check('a block costs the same reads as no block, so the wait says nothing'
     }),
   );
   assert.deepEqual(counts[0], counts[1]);
-});
-
-await check('blocking is one update, and touches nothing the other person can see but the share that ends', () => {
-  const writes = blockWrites('nia', 'alex', NOW);
-  assert.deepEqual(writes, { [blockPath('nia', 'alex')]: { at: NOW }, 'waybi/direct/nia/alex': null });
 });
 
 const member = (level = 'live') => ({ joinedAt: 1, level });

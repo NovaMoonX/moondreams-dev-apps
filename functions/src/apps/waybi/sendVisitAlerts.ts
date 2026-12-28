@@ -4,6 +4,7 @@ import type { Reference } from 'firebase-admin/database';
 import { logger } from 'firebase-functions';
 import { onValueCreated } from 'firebase-functions/v2/database';
 
+import { mayHearAbout } from './blocks.js';
 import {
   byPlaceName,
   planVisitAlert,
@@ -35,6 +36,12 @@ const visitStore = (root: Reference): VisitAlertStore => ({
     true,
   alertChoice: async (viewer, owner, pid) =>
     (await root.child(`waybi/alertsFor/${viewer}/${owner}/${pid}`).get()).val(),
+  unblocked: (owner, viewers) =>
+    mayHearAbout(
+      { read: async (path) => (await root.child(path).get()).val() },
+      owner,
+      viewers,
+    ),
 });
 
 async function personName(uid: string): Promise<string> {

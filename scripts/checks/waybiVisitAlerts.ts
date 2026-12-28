@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 
+import { mayHearAbout } from '../../functions/src/apps/waybi/blocks.ts';
 import {
   byPlaceName,
   LATE_AFTER_MS,
@@ -29,6 +30,8 @@ type World = {
   places: Record<string, Record<string, { name: string }>>;
   quiet?: string[];
   alerts?: Record<string, { arrive?: boolean; leave?: boolean }>;
+  /** `owner/person` for each block. */
+  blocks?: string[];
 };
 
 function store(w: World): VisitAlertStore {
@@ -42,6 +45,17 @@ function store(w: World): VisitAlertStore {
       (w.quiet ?? []).includes(`${uid}/${cid}/${pid}`),
     alertChoice: async (viewer, owner, pid) =>
       w.alerts?.[`${viewer}/${owner}/${pid}`] ?? null,
+    unblocked: (owner, viewers) =>
+      mayHearAbout(
+        {
+          read: async (path) =>
+            (w.blocks ?? []).includes(path.replace('waybi/blocks/', ''))
+              ? { at: 1 }
+              : null,
+        },
+        owner,
+        viewers,
+      ),
   };
 }
 
@@ -306,6 +320,27 @@ await check(
       send: false,
       reason: 'late',
     });
+  },
+);
+
+await check(
+  'a block either way keeps the two from being notified about each other, and nobody else',
+  async () => {
+    const both = await planVisitAlert(store(family()), 'kai', arrived, NOW);
+    assert.ok(both.send && both.to.length === 2);
+    for (const blocks of [['kai/mom'], ['mom/kai']]) {
+      const plan = await planVisitAlert(
+        store({ ...family(), blocks }),
+        'kai',
+        arrived,
+        NOW,
+      );
+      assert.ok(plan.send);
+      assert.deepEqual(
+        plan.to.map((v) => v.uid),
+        ['dad'],
+      );
+    }
   },
 );
 

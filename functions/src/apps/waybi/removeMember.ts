@@ -2,7 +2,7 @@ import type { InviteStore } from './invites.js';
 import { readMemberRecord } from './sharingGrants.js';
 
 // Taking someone out of a circle. Only the person who made the circle can, while they're still in it. Pure, with a
-// store. Nothing calls this yet: it waits for the owner's yes to the design.
+// store; `removeWaybiMember` (inviteCallables.ts) runs it.
 //
 // The rules check membership at every read, so the update below ends both sides' reads by itself, listeners already
 // open included; the sharing sync only tidies the grants after it.

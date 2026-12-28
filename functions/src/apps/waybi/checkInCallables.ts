@@ -8,6 +8,7 @@ import {
 import { logger } from 'firebase-functions';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
 
+import { askDelivery } from './blocks.js';
 import {
   ASK_GAP_MS,
   answer,
@@ -36,15 +37,27 @@ const store = (root: Reference): CheckInStore => ({
     ).val();
     return typeof until === 'number' && until > nowMs;
   },
-  asksSince: async (owner, sinceMs) => {
+  asksSince: async (owner, sinceMs, asker) => {
     // One entry per asker, and a person shares circles with at most a few hundred people.
-    const all = (
-      await root.child(`waybi/checkIns/${owner}`).get()
-    ).val() as Record<string, { askedAt?: unknown }> | null;
-    return Object.values(all ?? {}).filter(
-      (r) => typeof r?.askedAt === 'number' && r.askedAt >= sinceMs,
+    const [asks, blocks] = await Promise.all([
+      root.child(`waybi/checkIns/${owner}`).get(),
+      root.child(`waybi/blocks/${owner}`).get(),
+    ]);
+    const all = asks.val() as Record<string, { askedAt?: unknown }> | null;
+    const blocked = keysOf(blocks.val());
+    return Object.entries(all ?? {}).filter(
+      ([from, r]) =>
+        typeof r?.askedAt === 'number' &&
+        r.askedAt >= sinceMs &&
+        (from === asker || !blocked.includes(from)),
     ).length;
   },
+  delivery: (from, to) =>
+    askDelivery(
+      { read: async (path) => (await root.child(path).get()).val() },
+      from,
+      to,
+    ),
   readAsk: async (owner, asker) =>
     (await root.child(`waybi/checkIns/${owner}/${asker}`).get()).val(),
   claimAsk: async (owner, asker, nowMs) => {
@@ -157,7 +170,9 @@ export const askWaybiCheckIn = onCall(OPTIONS, async (request) => {
   const result = await ask(store(root), asker, to, Date.now());
   if (!result.ok) refuse(result.reason, 'Not asked.');
   const sent = await tryPush(async () =>
-    pushToWaybi(root, [to], askPush(await nameOf(asker), asker)),
+    pushToWaybi(root, [to], askPush(await nameOf(asker), asker), {
+      rehearse: result.ok && result.rehearse,
+    }),
   );
   logger.info('waybi.checkIn.asked', { sent });
   // The asker's phone says when the person has no phone that can hear it yet.
@@ -178,7 +193,9 @@ export const answerWaybiCheckIn = onCall(OPTIONS, async (request) => {
   const reply = replyFor(choice as Answer);
   const sent = reply
     ? await tryPush(async () =>
-        pushToWaybi(root, [from], reply(await nameOf(owner), owner)),
+        pushToWaybi(root, [from], reply(await nameOf(owner), owner), {
+          rehearse: result.rehearse,
+        }),
       )
     : 0;
   logger.info('waybi.checkIn.answered', { answer: choice, sent });
