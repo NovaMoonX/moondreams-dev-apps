@@ -4,6 +4,8 @@
 # on by itself. Ends back on Home.
 appId: dev.moondreams.waybi
 ---
+# A fresh install, signed in, with no permission granted yet.
+- runFlow: signed-in.yaml
 - openLink: waybi://location-ask?next=%2Fnotify-ask
 - extendedWaitUntil:
     visible: Waybi keeps an eye out

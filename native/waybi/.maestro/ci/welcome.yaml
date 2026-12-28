@@ -1,4 +1,7 @@
-# Pip's welcome is what a fresh install shows, never sign-in, and its words sit above its buttons (#1661).
+# Pip's welcome is what a fresh install shows, never sign-in, and its words sit above its buttons (#1661). The smoke
+# flow runs it right after open.yaml's fresh install; first-run.yaml, which ran just those two, went on Dec 28. On a
+# 16:9 phone the line under the title once slid under Get started: to check that by hand,
+#   adb shell wm size 1080x1920 && adb shell wm density 480   (put back with: adb shell wm size reset && adb shell wm density reset)
 appId: dev.moondreams.waybi
 ---
 - assertNotVisible: Keep an eye out for your people, privately.
