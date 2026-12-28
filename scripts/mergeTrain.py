@@ -6,7 +6,8 @@ main and costs it another phone run (Dec 28). This script only builds the branch
 
 It refuses a PR, naming why, when:
 - one of its items for Nova (a `- [ ]` line tagged `(who: owner)` or `(who: Nova)`, in its body or a status comment)
-  is still unanswered;
+  is still unanswered, or ticked without her own words quoted on it (Nova, Dec 28: "..."), since the train copies
+  answers from each PR as they stand and never fills one in;
 - a check on its head failed, was cancelled or is still running;
 - it changes the app but its phone checks never really ran on its head: only a passed `waybi-android-flows (core)`
   counts, never one named "skipped, not run" or "build only";
@@ -52,14 +53,27 @@ def gh_pages(path):
 
 
 def owner_items(texts):
-    """Every item for Nova in the PR's texts: (answered, the line as written)."""
+    """Every item for Nova in the PR's texts: (answered, the item as written, with the lines indented under it)."""
     found = []
     for text in texts:
-        for line in (text or '').splitlines():
+        rows = (text or '').splitlines()
+        for i, line in enumerate(rows):
             m = OWNER_BOX.match(line)
-            if m:
-                found.append((m.group(1) != ' ', m.group(2).strip()))
+            if not m:
+                continue
+            depth = len(line) - len(line.lstrip())
+            item = [m.group(2).strip()]
+            for more in rows[i + 1:]:
+                if not more.strip() or len(more) - len(more.lstrip()) <= depth or OWNER_BOX.match(more):
+                    break
+                item.append(more.strip())
+            found.append((m.group(1) != ' ', ' '.join(item)))
     return found
+
+
+# Her answer is her own words, quoted on the PR and named as hers (Nova, Dec 28: "..."). A ticked box without them is
+# no answer: the train copies answers from the PR as they stand there and never fills one in.
+HER_WORDS = re.compile(r'\bNova\b[^"\u201c\n]{0,80}["\u201c][^"\u201d]+["\u201d]')
 
 
 def latest_runs(runs):
@@ -81,6 +95,8 @@ def refusals(pr, runs, texts, files):
     for answered, line in owner_items(texts):
         if not answered:
             why.append(f'an item for Nova is unanswered: "{line}"')
+        elif not HER_WORDS.search(line):
+            why.append(f'an item for Nova is ticked, but her words aren\'t quoted on it: "{line}"')
     latest = [r for r in latest_runs(runs) if r['name'] not in NOT_COUNTED]
     for run in latest:
         if run['status'] != 'completed':
@@ -176,6 +192,11 @@ def self_test():
     pr = {'state': 'open', 'draft': False}
     app = ['native/waybi/src/app/(tabs)/map.tsx']
     assert refusals(pr, [ok, core], ['- [x] Fine? (who: owner) Nova: "Yes"'], app) == []
+    assert any('words aren' in w for w in refusals(pr, [ok, core], ['- [x] Fine? (who: owner) Suggested: yes'], app)), \
+        'a box ticked without her quoted words is no answer'
+    under = '- [x] Fine? (who: owner) Suggested: keep it.\n  Nova, Dec 28: "Okay, these all sound good."\n'
+    assert refusals(pr, [ok, core], [under], app) == [], 'her words on the line under the item count'
+    assert 'Okay, these all sound good.' in owner_items([under])[0][1]
     assert 'unanswered' in refusals(pr, [ok, core], ['- [ ] Fine? (who: Nova)'], app)[0]
     assert refusals(pr, [ok, core], ['- [ ] A note for the build lane (who: build lane)'], app) == []
     skipped = dict(core, name=PHONE_CORE + ', skipped, not run')
@@ -194,7 +215,7 @@ def self_test():
     text = body('train', [entry])
     assert '[#7](https://github.com/NovaMoonX/moondreams-dev-apps/pull/7) at aaaaaaaa' in text
     assert 'Fine? (who: owner) Nova: "Yes"' in text and '- [x] [#7]' in text
-    print('merge train: 11 cases pass.')
+    print('merge train: 14 cases pass.')
 
 
 if __name__ == '__main__':
