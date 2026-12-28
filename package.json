@@ -89,6 +89,7 @@
     "check:waybi-place-search": "tsx scripts/checks/waybiPlaceSearch.ts",
     "check:waybi-places": "tsx scripts/checks/waybiPlaces.ts",
     "check:waybi-map-bearings": "tsx scripts/checks/waybiMapBearings.ts",
+    "check:waybi-size-labels": "tsx scripts/checks/waybiSizeLabels.ts",
     "check:waybi-place-watch": "tsx scripts/checks/waybiPlaceWatch.ts",
     "check:waybi-place-overlap": "tsx scripts/checks/waybiPlaceOverlap.ts",
     "check:waybi-map-zoom-views": "tsx scripts/checks/waybiMapZoomViews.ts",
