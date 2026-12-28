@@ -40,7 +40,10 @@ same goes for anything Google Play services adds.
 | Notifications | No purpose text; iOS asks on its own | Device ID (push token), App functionality |
 
 Shaking to report a problem reads the accelerometer while Waybi is open. Neither phone asks for that, and nothing it
-reads is kept or sent.
+reads is kept or sent. It works with physical activity turned off: in expo-sensors only step counting and device
+motion ask for `ACTIVITY_RECOGNITION`, and Waybi uses neither. The library's own line can't be blocked with
+`android.blockedPermissions`, which would take the permission from Waybi's tracking too. If tracking ever stops
+needing it, block it then, so this library doesn't keep it in the app.
 
 ## Store forms
 
