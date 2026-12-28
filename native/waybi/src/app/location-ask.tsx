@@ -55,7 +55,7 @@ export default function LocationAsk() {
       lines={[
         { icon: 'people', text: 'Only people you choose can see you.' },
         { icon: 'pause', text: 'Pause or stop sharing any time.' },
-        { icon: 'battery', text: 'It checks in only as often as it needs to, so your battery lasts.' },
+        { icon: 'battery', text: "It uses motion to tell when you're still, so your battery lasts." },
       ]}
       primary={{ label: 'Continue', onPress: ask, loading: asking }}
       onNotNow={notNow}
