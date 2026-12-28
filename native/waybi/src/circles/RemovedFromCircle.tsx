@@ -13,8 +13,8 @@ import { goneCircles, removedWords, seeCircles, toldAbout } from './knownCircles
 import { clearKnownCircles, loadKnownCircles, saveKnownCircles, useKnownCircles } from './knownCirclesStore';
 
 const START_OR_JOIN = '/onboarding/start-or-join';
-/** The map, and the step someone with no circle left is sent to before they reach it. */
-const SHOWN_ON = ['/', '/map', START_OR_JOIN];
+/** The map, their circles, and the step someone with no circle left is sent to before they reach the map. */
+const SHOWN_ON = ['/', '/map', '/circles', START_OR_JOIN];
 
 /**
  * Tells the person once, on the map, that they were taken out of a circle, with what it means and a next step. Mounted
@@ -82,7 +82,10 @@ function Watch({ uid }: { uid: string }) {
   return (
     <Sheet
       isOpen={isOpen}
-      onClose={told}
+      // Closed because another screen opened over it, it hasn't been read: it comes back with the map.
+      onClose={() => {
+        if (isOpen) told();
+      }}
       title={words?.title}
       footer={
         <View className='gap-2'>

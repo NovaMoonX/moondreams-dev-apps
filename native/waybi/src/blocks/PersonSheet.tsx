@@ -13,12 +13,13 @@ import {
   Users,
   UserX,
 } from 'lucide-react-native';
-import { type ReactNode, useCallback, useEffect, useState } from 'react';
+import { useFocusEffect } from 'expo-router';
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { useCSSVariable } from 'uniwind';
 
 import { UNNAMED } from '@/components/PersonRow';
-import { blockPerson, removeFromCircle, unblockPerson } from '@/data/blocks';
+import { blockPerson, NOT_CONFIRMED_LINE, NotConfirmedError, removeFromCircle, unblockPerson } from '@/data/blocks';
 import { OFFLINE_LINE, OfflineError } from '@/data/circles';
 import { watchCirclePlaces } from '@/data/places';
 import { useShowError } from '@/debug/DebugDetails';
@@ -56,24 +57,29 @@ type Open = (person: SheetPerson, circle: SheetCircle | null, step?: Step) => vo
 const offline = (error: unknown) =>
   error instanceof OfflineError ||
   (error instanceof CallableError && ['functions/unavailable', 'functions/deadline-exceeded'].includes(error.code));
-/** Someone else took them out, or they left, while the sheet was open: what was asked for is already so. */
-const alreadyGone = (error: unknown) => error instanceof CallableError && error.details?.reason === 'not-in-circle';
 
 /** `open` shows the sheet for someone; `sheet` goes at the end of the screen. `onDone` runs once an act has worked. */
 export function usePersonSheet(uid: string, onDone?: (step: Exclude<Step, 'choices'>) => void): { open: Open; sheet: ReactNode } {
   const [shown, setShown] = useState<Shown | null>(null);
   const [isOpen, setIsOpen] = useState(false);
-  const [busy, setBusy] = useState(false);
+  // The act on its way, by the question it answered; another one opened meanwhile is left alone.
+  const [busy, setBusy] = useState<Shown | null>(null);
+  const latest = useRef<Shown | null>(null);
   const { addToast } = useToast();
   const showError = useShowError();
   const ink = String(useCSSVariable('--color-popover-foreground') ?? '');
   const muted = String(useCSSVariable('--color-muted-foreground') ?? '');
 
   const open = useCallback<Open>((person, circle, step = 'choices') => {
-    setShown({ person, circle, step });
+    const next = { person, circle, step };
+    latest.current = next;
+    setShown(next);
     setIsOpen(true);
   }, []);
   const close = useCallback(() => setIsOpen(false), []);
+  // A sheet goes when its screen is left without telling anyone, so it is closed here too, or the next tap on the same
+  // row would change nothing.
+  useFocusEffect(useCallback(() => close, [close]));
 
   // Removing someone takes the places they added too, so the question names them. Until they're read, or if they
   // can't be, it leaves that line out.
@@ -91,24 +97,24 @@ export function usePersonSheet(uid: string, onDone?: (step: Exclude<Step, 'choic
     );
   }, [cid, them]);
 
-  const act = async (step: Exclude<Step, 'choices'>, { person, circle }: Shown) => {
+  const act = async (step: Exclude<Step, 'choices'>, asked: Shown) => {
+    const { person, circle } = asked;
     const words = stepWords(step, person, circle);
-    setBusy(true);
+    setBusy(asked);
     try {
       if (step === 'block') await blockPerson(uid, person.uid, person.name);
       else if (step === 'unblock') await unblockPerson(uid, person.uid);
-      else if (circle) {
-        await removeFromCircle(circle.cid, person.uid).catch((error: unknown) => {
-          if (!alreadyGone(error)) throw error;
-        });
-      }
+      else if (circle) await removeFromCircle(circle.cid, person.uid);
       addToast({ title: words.done, type: 'success' });
       onDone?.(step);
     } catch (error) {
-      showError(offline(error) ? OFFLINE_LINE : words.failed, error);
+      showError(
+        error instanceof NotConfirmedError ? NOT_CONFIRMED_LINE : offline(error) ? OFFLINE_LINE : words.failed,
+        error,
+      );
     } finally {
-      setBusy(false);
-      close();
+      setBusy((now) => (now === asked ? null : now));
+      if (latest.current === asked) close();
     }
   };
 
@@ -129,12 +135,12 @@ export function usePersonSheet(uid: string, onDone?: (step: Exclude<Step, 'choic
               testID={`person-sheet-${step}`}
               size='full'
               variant={step === 'unblock' ? 'primary' : 'destructive'}
-              loading={busy}
+              loading={busy !== null && busy === shown}
               onPress={() => void act(step, shown)}
             >
               {words.button}
             </Button>
-            <Button variant='tertiary' className='w-full' disabled={busy} onPress={close}>
+            <Button variant='tertiary' className='w-full' disabled={busy !== null && busy === shown} onPress={close}>
               Not now
             </Button>
           </View>
@@ -167,7 +173,7 @@ export function usePersonSheet(uid: string, onDone?: (step: Exclude<Step, 'choic
                 testID={`person-choice-${choice.step}`}
                 accessibilityRole='button'
                 accessibilityLabel={`${choice.title}. ${choice.line}`}
-                onPress={() => setShown({ ...shown, step: choice.step })}
+                onPress={() => open(shown.person, shown.circle, choice.step)}
                 className='bg-muted min-h-[62px] flex-row items-center gap-3.5 rounded-[18px] px-4 py-3 active:opacity-80'
               >
                 <Icon size={22} color={ink} strokeWidth={2} />

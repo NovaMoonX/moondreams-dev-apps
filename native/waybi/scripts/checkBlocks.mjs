@@ -23,6 +23,7 @@ import {
   toldAbout,
 } from '../src/circles/knownCircles.ts';
 import { memberShows } from '../src/data/breakTimes.ts';
+import { isRefusal } from '../src/data/patientWatch.ts';
 import { detailLine } from '../src/person/personLine.ts';
 
 const NOW = new Date(2026, 11, 28, 12).getTime();
@@ -44,31 +45,44 @@ const line = (m) =>
   );
 
 const cases = [
-  ['someone who blocked you looks exactly like someone Hidden, whatever their level says', () => {
+  ['someone who blocked you looks exactly like someone Hidden, whatever their record says', () => {
+    const hidden = asSeen(member({ level: 'nothing' }), false);
+    assert.equal(line(hidden), "You don't see where they are");
     for (const breakUntil of [null, NOW + 60_000]) {
-      const hidden = member({ level: 'nothing', breakUntil });
       for (const level of ['stream', 'live', 'places', 'nothing']) {
         for (const goLive of [null, { until: NOW + 60_000, note: 'hi' }]) {
-          const seen = asSeen(member({ level, goLive, breakUntil }), false);
-          assert.deepEqual(seen, hidden);
-          assert.equal(memberShows(seen, NOW), memberShows(hidden, NOW));
-          assert.equal(line(seen), line(hidden));
+          // Their break too: one that started or ended would tell a block from Hidden.
+          assert.deepEqual(asSeen(member({ level, goLive, breakUntil }), false), hidden);
         }
       }
     }
-    assert.equal(line(asSeen(member(), false)), "You don't see where they are");
   }],
-  ['with a grant, or before it is read, a member shows as their level says', () => {
-    const live = member({ level: 'stream' });
-    assert.equal(asSeen(live, true), live);
-    assert.equal(asSeen(live, undefined), live);
+  ['before the grant is read, nobody shows their own level, the Hidden and the blocker alike', () => {
+    const unread = asSeen(member({ level: 'nothing' }), undefined);
+    for (const level of ['stream', 'live', 'places']) {
+      assert.deepEqual(asSeen(member({ level, breakUntil: NOW + 60_000 }), undefined), unread);
+    }
+    assert.equal(memberShows(unread, NOW), 'spot');
+  }],
+  ['with a grant, a member shows as their own record says, a break included', () => {
+    const onBreak = member({ level: 'stream', breakUntil: NOW + 60_000 });
+    assert.equal(asSeen(onBreak, true), onBreak);
   }],
   ['the map asks for no spot until it knows who is blocked, and never draws a blocked person', () => {
     const map = readFileSync(new URL('../src/app/(tabs)/map.tsx', import.meta.url), 'utf8');
-    assert.match(map, /blocksRead \? others\.filter\(readsSpot\)/);
-    assert.match(map, /blocksRead \? others\.filter\(readsLive\)/);
+    assert.match(map, /const shares = \(member: CircleMember\) => blocksRead && grants\[member\.uid\] === true;/);
+    assert.match(map, /others\.filter\(\(member\) => shares\(member\) && readsSpot\(member\)\)/);
+    assert.match(map, /others\.filter\(\(member\) => shares\(member\) && readsLive\(member\)\)/);
     assert.match(map, /splitBlocked\(everyoneElse, blocks/);
     assert.match(map, /seen\.map\(\(member\) => asSeen\(member, grants\[member\.uid\]\)\)/);
+  }],
+  ['a read the rules refuse to the end shows as Hidden, with no error', () => {
+    assert.equal(isRefusal(new Error('[database/permission-denied] Client does not have permission')), true);
+    assert.equal(isRefusal(new Error('network')), false);
+    for (const file of ['../src/app/(tabs)/map.tsx', '../src/map/useLiveRecords.ts']) {
+      const text = readFileSync(new URL(file, import.meta.url), 'utf8');
+      assert.match(text, /if \(refused\) return;\n\s+showError\(`Couldn't load/);
+    }
   }],
   ['the people you blocked are split off, in the same order', () => {
     const people = ['kai', 'alex', 'mom'].map((uid) => ({ uid }));

@@ -37,7 +37,7 @@ import { type Freshness, nextChangeAtMs, type Pace, personFreshness, readFreshne
 import { useNoSignal } from '@/data/connection';
 import { useGrants } from '@/data/grants';
 import { watchMyLivePause } from '@/data/liveRecord';
-import { watchPatiently } from '@/data/patientWatch';
+import { isRefusal, watchPatiently } from '@/data/patientWatch';
 import { useCirclePhotos, useMyPhoto } from '@/data/photos';
 import {
   type CircleMember,
@@ -367,11 +367,13 @@ function useMyLivePause(uid: string | null, wanted: boolean): LivePause | null |
   return read !== null && read.uid === uid ? read.pause : undefined;
 }
 
-type SpotRead = { spot: LiveSpot | null; failed: boolean };
+/** `refused`: the rules said no to the end, which shows as Hidden and never as an error (src/blocks/blockModel.ts). */
+type SpotRead = { spot: LiveSpot | null; failed: boolean; refused?: boolean };
 
 /**
  * The newest spot of each person listed, as it changes while the map is up. A refused read is tried again at 2, 5
- * and 15 seconds (a grant the server hasn't written yet), and only then reported, once per person.
+ * and 15 seconds (a grant the server hasn't written yet); one still refused then shows as Hidden, and any other failure
+ * is reported, once per person.
  */
 function useSpots(uids: string[], describe: (uid: string) => string, inFront: boolean): Record<string, SpotRead> {
   const showError = useShowError();
@@ -389,7 +391,9 @@ function useSpots(uids: string[], describe: (uid: string) => string, inFront: bo
         (onValue, onError) => watchLiveSpot(uid, onValue, onError),
         (spot) => setReads((all) => ({ ...all, [uid]: { spot, failed: false } })),
         (error) => {
-          setReads((all) => ({ ...all, [uid]: { spot: null, failed: true } }));
+          const refused = isRefusal(error);
+          setReads((all) => ({ ...all, [uid]: { spot: null, failed: !refused, refused } }));
+          if (refused) return;
           showError(`Couldn't load ${describeRef.current(uid)}'s spot on the map.`, error);
         },
       ),
@@ -528,7 +532,8 @@ export default function MapHome() {
   }, [blocksError, showError]);
   const blocksRead = blocks !== null || blocksError !== null;
   const { seen, blocked } = useMemo(() => splitBlocked(everyoneElse, blocks ?? {}), [everyoneElse, blocks]);
-  // Someone with no grant to this person shows as Hidden at once (`asSeen`), whatever their level says.
+  // Someone with no grant to this person shows as Hidden (`asSeen`), whatever their level says, and nobody's spot is
+  // asked for before their grant is read.
   const grants = useGrants(uid, seen.map((member) => member.uid), inFront);
   const others = useMemo(() => seen.map((member) => asSeen(member, grants[member.uid])), [seen, grants]);
   // What the rules let this circle see of each member (`readsFor`), even where another circle shares more. Each is
@@ -539,8 +544,12 @@ export default function MapHome() {
   const seesLive = (member: CircleMember) => readsFor(memberShows(member, serverNow)).live;
   const readsSpot = (member: CircleMember) => seesSpot(member) && afterGrace(member);
   const readsLive = (member: CircleMember) => seesLive(member) && afterGrace(member);
-  const watched = [...(uid ? [uid] : []), ...(blocksRead ? others.filter(readsSpot).map((member) => member.uid) : [])];
-  const liveWatched = blocksRead ? others.filter(readsLive).map((member) => member.uid) : [];
+  const shares = (member: CircleMember) => blocksRead && grants[member.uid] === true;
+  const watched = [
+    ...(uid ? [uid] : []),
+    ...others.filter((member) => shares(member) && readsSpot(member)).map((member) => member.uid),
+  ];
+  const liveWatched = others.filter((member) => shares(member) && readsLive(member)).map((member) => member.uid);
   const names = useMemo(() => Object.fromEntries(others.map((member) => [member.uid, nameOf(member)])), [others]);
   const reads = useSpots(watched, (id) => names[id] ?? 'someone', inFront);
   const liveReads = useLiveRecords(liveWatched, (id) => names[id] ?? 'someone', inFront, refreshNow);
@@ -554,9 +563,13 @@ export default function MapHome() {
 
   const units = useUnits();
   const circlePlaces = useCirclePlaces(circle?.cid ?? null, inFront);
-  const unworded: Person[] = others.map((member) => {
-    const read = readsSpot(member) ? reads[member.uid] : undefined;
-    const liveRead = readsLive(member) ? liveReads[member.uid] : undefined;
+  const unworded: Person[] = others.map((other) => {
+    // The rules can shut a person out a moment, or longer, before the server takes the grant away.
+    const refused =
+      (readsSpot(other) && reads[other.uid]?.refused) || (readsLive(other) && liveReads[other.uid]?.refused);
+    const member = refused && shares(other) ? asSeen(other, false) : other;
+    const read = shares(member) && readsSpot(member) ? reads[member.uid] : undefined;
+    const liveRead = shares(member) && readsLive(member) ? liveReads[member.uid] : undefined;
     const dot = readsLive(member)
       ? readLiveDot({ live: liveRead?.record ?? null, latest: read?.spot ?? null }, serverNow)
       : null;
@@ -743,7 +756,10 @@ export default function MapHome() {
     ...pinned.map((person) => ({ uid: person.member.uid, spot: person.spot as LiveSpot })),
   ];
   const holders = spotsToFrame.map((entry) => entry.uid).sort().join(',');
-  const allRead = blocksRead && watched.every((id) => id in reads) && liveWatched.every((id) => id in liveReads);
+  const allRead =
+    blocksRead &&
+    seen.every((member) => member.uid in grants) &&
+    watched.every((id) => id in reads) && liveWatched.every((id) => id in liveReads);
   const hasHolders = holders !== '';
   useEffect(() => {
     if (frameFor === null || !hasHolders || allRead || waitedFor === frameFor) return;

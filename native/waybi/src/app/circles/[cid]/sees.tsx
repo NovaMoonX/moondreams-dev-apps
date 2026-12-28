@@ -23,6 +23,7 @@ import { useMyBlocks } from '@/data/blocks';
 import { type BreakChoice, onBreak } from '@/data/breakTimes';
 import { peopleLine, useCircle, useMyCircleIds } from '@/data/circles';
 import type { SharingLevel } from '@/data/sharing';
+import { isRefusal } from '@/data/patientWatch';
 import { useShowError } from '@/debug/DebugDetails';
 import { liveBatteryNote } from '@/live/liveCopy';
 import { useStillOnServer, useWaitingBreak, useWaitingLevel, useWaitingSet } from '@/data/pendingChoices';
@@ -77,7 +78,8 @@ export default function CircleSeesScreen() {
   // Removed from the circle, or it is gone: its reads are refused, and there is nothing left to show.
   useEffect(() => {
     if (!error) return;
-    showError("You're no longer in this circle.", error);
+    // Taken out of it: the sheet on the screen under this one says so (src/circles/RemovedFromCircle.tsx).
+    if (!isRefusal(error)) showError("Couldn't load this circle. Try again.", error);
     goBack();
   }, [error, showError]);
 

@@ -42,6 +42,7 @@ import { useMyBlocks } from '@/data/blocks';
 import { useCirclePhotos } from '@/data/photos';
 import type { SharingLevel } from '@/data/sharing';
 import { readMyPlaces, watchMyPlaces } from '@/data/places';
+import { isRefusal } from '@/data/patientWatch';
 import { useShowError } from '@/debug/DebugDetails';
 import { NotSentYet, stillSees } from '@/circles/NotSentYet';
 import { useNowUntil } from '@/circles/useCircleSees';
@@ -100,7 +101,8 @@ export default function CircleScreen() {
   // Removed from the circle, or it is gone: its reads are refused, and there is nothing left to show.
   useEffect(() => {
     if (!error || leaving.current) return;
-    showError("You're no longer in this circle.", error);
+    // Taken out of it: the sheet on the screen under this one says so (src/circles/RemovedFromCircle.tsx).
+    if (!isRefusal(error)) showError("Couldn't load this circle. Try again.", error);
     goBack();
   }, [error, showError]);
 

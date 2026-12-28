@@ -30,12 +30,18 @@ export const blockWrites = (me: string, them: string, name: string | null, stamp
 });
 
 /**
- * A member as I may see them. With no grant from them there is nothing to read, whatever their level says, so they
- * show as Hidden does: the same line, with no failed read and no error first. That is also how someone who blocked me
- * looks, so nothing on my phone tells the two apart. `granted` is undefined until it is read.
+ * A member as I may see them. With no grant from them there is nothing to read, whatever their record says, so they
+ * show as Hidden does: the same line, with no break, no failed read and no error first. That is also how someone who
+ * blocked me looks, so nothing on my phone tells the two apart. Someone who shares keeps a grant during a break, so
+ * theirs still shows. Until the grant is read (`undefined`) everyone is a spot on its way, the Hidden included, so
+ * nobody's own level shows for a moment first.
  */
-export function asSeen<M extends Pick<CircleMember, 'level' | 'goLive'>>(member: M, granted: boolean | undefined): M {
-  return granted === false ? { ...member, level: 'nothing', goLive: null } : member;
+export function asSeen<M extends Pick<CircleMember, 'level' | 'goLive' | 'breakUntil'>>(
+  member: M,
+  granted: boolean | undefined,
+): M {
+  if (granted) return member;
+  return { ...member, level: granted === undefined ? 'live' : 'nothing', goLive: null, breakUntil: null };
 }
 
 /** The members I see as usual, and the ones I blocked, who go last. */

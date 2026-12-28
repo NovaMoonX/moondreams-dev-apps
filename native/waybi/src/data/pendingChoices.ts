@@ -3,6 +3,7 @@ import { get, getDatabase, onValue, ref, update } from '@react-native-firebase/d
 import { useSyncExternalStore } from 'react';
 
 import { holdTrackingUploads } from '../../modules/waybi-tracking';
+import { isRefusal } from './patientWatch';
 import {
   addPending,
   decide,
@@ -54,9 +55,6 @@ async function save(uid: string, next: PendingSet) {
 }
 
 const memberPath = (cid: string, uid: string) => `waybi/circles/${cid}/members/${uid}`;
-
-/** The database's answer for a write the rules refused (anything else, such as no signal, just waits). */
-const isRefusal = (error: unknown) => /permission|denied/i.test(String((error as { message?: string })?.message ?? error));
 
 /**
  * Saves the pick on the phone, writes it, and takes it off once the server has it. Rejects only when the rules

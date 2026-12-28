@@ -30,7 +30,7 @@ How does a person stop someone from seeing them, and how does a wrong person lea
 - Blocking is one update: the block, and the end of what the owner shares just with them. Unblocking brings back circles, never the one-to-one share.
 - The sync takes away only the grant from the owner to the blocked person. What the blocked person shows the owner keeps its grant, and the owner's app hides it (no pin, no picture, a gray row at the end): were it removed, their own list of who sees them would lose a name.
 - An ask from a blocked person is recorded, limited and answered like any other, with its push sent as Firebase's dry run. Only the person who made a block is ever refused.
-- The app reads whether it holds a grant from each member (`waybi/access/{owner}/{me}`). Without one, a member shows as Hidden at once (`asSeen`), so a block, a sync that is behind and Hidden all look the same. Before this, a refused read was tried for 22 seconds and then said the spot couldn't load.
+- The app reads whether it holds a grant from each member (`waybi/access/{owner}/{me}`). Without one, a member shows as Hidden (`asSeen`), their break included, since a break that came and went would tell a block from Hidden. Until the grant is read everyone reads "Finding their spot…", the Hidden too, so nobody's own level flashes up first. A spot the rules refuse to the end, before the sync has taken the grant away, shows as Hidden too. Before this, a refused read was tried for 22 seconds and then said the spot couldn't load.
 - Removing goes through `removeWaybiMember`, which checks who made the circle. No rule lets one person write another's record.
 - When an account is deleted its blocks go, and so do blocks naming it. If the sign-in stays for the site's other apps, those blocks stay without the name: deleting Waybi and coming back must not be a way out of a block.
 
@@ -41,7 +41,9 @@ The rules decide who reads a spot on every version of the app, so the promise th
 What still gives it away, on purpose or not:
 - The circle's member record holds the blocker's level, so someone reading Waybi's data by hand could work it out. The app never shows it.
 - An app from before this change (0.1.6 and older) keeps the old behavior: it tries for 22 seconds, then says the spot couldn't load. It gets no spot. Blocking starts with the first version that has the screens, and that release asks older ones to update.
-- A sync that never runs now shows as Hidden rather than an error, on both sides.
+- Because the two must look alike, a sync that is broken now also shows as Hidden rather than as an error. Its logs (`waybi.sharing.notSettled`) are where that is seen.
+- A block that is sent but not confirmed shows on the blocker's phone at once; the app says it isn't sent yet and to stay open, since the database forgets it if Waybi closes first.
+- Someone who leaves a circle on one phone is told on their other phone that they're no longer in it. True, though they know.
 
 ## How it is held
 
@@ -51,4 +53,4 @@ What still gives it away, on purpose or not:
 
 - A new way for one person to reach or see another (Look now, day history, place alerts in new forms): it asks `askDelivery` or `mayHearAbout`, or it is a hole.
 - Roles in a circle: who may remove people.
-- The Sharing tab's **Who sees you now** reads the same grants: it must not list the owner side of a block as an error.
+- The Sharing tab ([#1900](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1900)): **Who sees you now** reads the same grants, and one-to-one shares get their screens. Someone you blocked must not be offered there, since the rules refuse the read and they would see a share that never loads. The removed person's sheet says "People there can't see you now", which a running one-to-one share makes untrue.
