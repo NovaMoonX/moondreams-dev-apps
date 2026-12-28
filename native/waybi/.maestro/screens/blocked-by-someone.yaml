@@ -32,3 +32,14 @@ appId: dev.moondreams.waybi
 - waitForAnimationToEnd:
     timeout: 3000
 - takeScreenshot: 02-their-page
+
+# Alerts about Kai reads as it does for someone Hidden too, never Kai's own level or break.
+- tapOn:
+    id: person-alerts
+- extendedWaitUntil:
+    visible: Kai shares nothing with .*
+    timeout: 10000
+- assertNotVisible: Kai lets .*
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 03-alerts-about-them
