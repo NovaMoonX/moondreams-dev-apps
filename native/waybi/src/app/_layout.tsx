@@ -18,6 +18,7 @@ import { useAccountGone } from '@/account/useAccountGone';
 import { AuthProvider, useAuth } from '@/auth/AuthProvider';
 import { RemovedFromCircle } from '@/circles/RemovedFromCircle';
 import { DebugDetailsProvider } from '@/debug/DebugDetails';
+import { logRouterMoves, useRouteLog } from '@/debug/navLog';
 import { useRememberTimeZone } from '@/history/timeZone';
 import { useLiveDriver } from '@/live/useLiveDriver';
 import { startAppCheck } from '@/lib/firebase/appCheck';
@@ -78,8 +79,12 @@ export default function RootLayout() {
 // Signed out, only the sign-in screens are reachable, with the welcome intro in front of them until this phone has
 // been through it once; signed in, everything but them. An install older than the version gate sees only the update
 // screen.
+// Development builds only: which way a lost first tap went (src/debug/navLog.ts).
+logRouterMoves();
+
 function Routes() {
   const { user, checking } = useAuth();
+  useRouteLog();
   // Live sending follows the person's own sharing wherever they are in the app, not only on the map.
   useLiveDriver(user?.uid ?? null);
   // Level changes and breaks made with no signal go up once there's one, even after Waybi was closed (#1832).
