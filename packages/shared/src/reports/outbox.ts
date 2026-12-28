@@ -7,7 +7,10 @@ export type WaitingReport<T> = {
   key: string;
   madeAtMs: number;
   tries: number;
+  /** When the last try ended, which the wait before the next one counts from. */
   lastTryMs: number | null;
+  /** When it began: one that hangs with no signal can end after the signal is back, and still never had it. */
+  lastTryFromMs?: number;
   report: T;
 };
 
@@ -36,16 +39,17 @@ export const isStuck = <T>(waiting: WaitingReport<T>) => waiting.tries >= MAX_TR
 
 /**
  * The oldest report due a try now, or null.
- * `backOnlineAtMs` is when the signal last came back: a report not tried since then goes at once, whatever its wait.
+ * `backOnlineAtMs` is when the signal last came back: a report with no try begun since then goes at once, whatever its
+ * wait.
  */
 export function nextToSend<T>(
   all: readonly WaitingReport<T>[],
   nowMs: number,
   backOnlineAtMs: number | null = null,
 ): WaitingReport<T> | null {
-  const isDue = ({ tries, lastTryMs }: WaitingReport<T>) =>
+  const isDue = ({ tries, lastTryMs, lastTryFromMs }: WaitingReport<T>) =>
     lastTryMs === null ||
-    (backOnlineAtMs !== null && lastTryMs < backOnlineAtMs) ||
+    (backOnlineAtMs !== null && (lastTryFromMs ?? lastTryMs) < backOnlineAtMs) ||
     nowMs < lastTryMs ||
     nowMs - lastTryMs >= waitAfter(tries);
   return [...all].sort((a, b) => a.madeAtMs - b.madeAtMs).find((waiting) => !isStuck(waiting) && isDue(waiting)) ?? null;
@@ -60,11 +64,12 @@ export function afterTry<T>(
   key: string,
   outcome: 'sent' | 'refused' | 'later' | 'unreached',
   nowMs: number,
+  startedAtMs = nowMs,
 ): WaitingReport<T>[] {
   if (outcome === 'sent' || outcome === 'refused') return all.filter((waiting) => waiting.key !== key);
   const used = outcome === 'later' ? 1 : 0;
   return all.map((waiting) =>
-    waiting.key === key ? { ...waiting, tries: waiting.tries + used, lastTryMs: nowMs } : waiting,
+    waiting.key === key ? { ...waiting, tries: waiting.tries + used, lastTryMs: nowMs, lastTryFromMs: startedAtMs } : waiting,
   );
 }
 

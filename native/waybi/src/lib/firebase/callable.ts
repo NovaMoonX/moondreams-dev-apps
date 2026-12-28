@@ -36,12 +36,19 @@ function endpoint(name: string): string {
 const toCode = (status: unknown) =>
   `functions/${typeof status === 'string' ? status.toLowerCase().replace(/_/g, '-') : 'internal'}`;
 
-/** Calls a signed-in callable with App Check and returns its result, or throws a `CallableError`. */
-export async function callFunction<T>(name: string, data: unknown, timeoutMs = TIMEOUT_MS): Promise<T> {
+/**
+ * Calls a signed-in callable with App Check and returns its result, or throws a `CallableError`. Aborting `abort` ends
+ * the wait early, as if the time had run out: the server may still have taken the call.
+ */
+export async function callFunction<T>(
+  name: string,
+  data: unknown,
+  timeoutMs = TIMEOUT_MS,
+  abort = new AbortController(),
+): Promise<T> {
   const user = getAuth().currentUser;
   if (!user)
     throw new CallableError('functions/unauthenticated', 'Not signed in', null);
-  const abort = new AbortController();
   const timer = setTimeout(() => abort.abort(), timeoutMs);
   try {
     // Inside the try: offline, a token that needs refreshing fails here, and that is the same "couldn't reach".
@@ -86,7 +93,7 @@ export async function callFunction<T>(name: string, data: unknown, timeoutMs = T
     throw new CallableError(
       timedOut ? 'functions/deadline-exceeded' : 'functions/unavailable',
       timedOut
-        ? `${name} took longer than ${timeoutMs / 1000} s`
+        ? `${name} gave no answer within ${timeoutMs / 1000} s, or was stopped first`
         : `${name} could not be reached: ${String(error)}`,
       null,
     );
