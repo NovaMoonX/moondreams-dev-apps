@@ -71,9 +71,11 @@ export function usePlaceOffers(input: {
   mine: readonly CircleMember[];
   places: readonly VisiblePlace[];
   here: Spot | null;
+  /** Who this person blocked; null until read, and nobody's new place is told about before then. */
+  blocked: ReadonlySet<string> | null;
   circleName: (cid: string) => string;
 }): PlaceOffers {
-  const { uid, inFront, now, mine, places, here, circleName } = input;
+  const { uid, inFront, now, mine, places, here, blocked, circleName } = input;
   const [memory, setMemory] = useState<SuggestionMemory | null>(null);
   const [version, setVersion] = useState(0);
   const quietNow = isQuiet(mine, now);
@@ -142,7 +144,7 @@ export function usePlaceOffers(input: {
   }, [keep?.since, keep?.stayedMs, quietNow]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const fresh =
-    uid && memory && !quietNow
+    uid && memory && !quietNow && blocked !== null
       ? newPlaceHere({
           now,
           me: uid,
@@ -158,6 +160,7 @@ export function usePlaceOffers(input: {
               createdBy: p.createdBy,
             })),
           shownKeys: new Set(memory.shownNewPlaces),
+          blocked,
         })
       : null;
   const freshPlace = fresh

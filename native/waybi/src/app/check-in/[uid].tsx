@@ -7,6 +7,7 @@ import { useAuth } from '@/auth/AuthProvider';
 import { useCheckIn } from '@/checkIn/useCheckIn';
 import { goBack, PageHeader, useAndroidBack } from '@/circles/parts';
 import { useMyCircles } from '@/data/alerts';
+import { useMyBlocks } from '@/data/blocks';
 import { ANSWER_WITHIN_MS } from '@/data/checkIns';
 import { useShowError } from '@/debug/DebugDetails';
 import { callFunction } from '@/lib/firebase/callable';
@@ -26,6 +27,9 @@ export default function CheckInScreen() {
   const { addToast } = useToast();
   const { circles } = useMyCircles(me);
   const record = useCheckIn(me || null, asker || null);
+  // Someone blocked since they asked can't be answered (the server refuses it), so this says so in place of the buttons.
+  const { blocks } = useMyBlocks(me || null);
+  const isBlocked = blocks !== null && Object.hasOwn(blocks, asker);
   const [busy, setBusy] = useState<Answer | null>(null);
   const [said, setSaid] = useState<Answer | null>(null);
   const [nowMs] = useState(() => Date.now());
@@ -35,7 +39,7 @@ export default function CheckInScreen() {
     () => circles?.flatMap((circle) => circle.members).find((member) => member.uid === asker)?.name ?? 'Someone',
     [circles, asker],
   );
-  const open = !!record && record.answer === null && said === null && nowMs - record.askedAt <= ANSWER_WITHIN_MS;
+  const open = !isBlocked && !!record && record.answer === null && said === null && nowMs - record.askedAt <= ANSWER_WITHIN_MS;
   const answered = said ?? record?.answer ?? null;
 
   const answer = async (choice: Answer) => {
@@ -55,15 +59,17 @@ export default function CheckInScreen() {
   const line =
     record === undefined
       ? ' '
-      : open
-        ? `Go Live lets only ${name} see where you are, for 1 hour.`
-        : answered === 'live'
-          ? `You went Live for ${name} for 1 hour.`
-          : answered === 'ok'
-            ? `You told ${name} you're OK.`
-            : answered === 'notNow'
-              ? `${name} isn't told.`
-              : `This check-in is over. If ${name} asks again, you'll be notified.`;
+      : isBlocked
+        ? `You blocked ${name}, so you can't answer this check-in.`
+        : open
+          ? `Go Live lets only ${name} see where you are, for 1 hour.`
+          : answered === 'live'
+            ? `You went Live for ${name} for 1 hour.`
+            : answered === 'ok'
+              ? `You told ${name} you're OK.`
+              : answered === 'notNow'
+                ? `${name} isn't told.`
+                : `This check-in is over. If ${name} asks again, you'll be notified.`;
 
   return (
     <Screen
