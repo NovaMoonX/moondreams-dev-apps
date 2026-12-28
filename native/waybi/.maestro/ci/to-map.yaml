@@ -1,0 +1,20 @@
+# Back to the map between the more part's flows (more.yaml): Waybi opened again without clearing it, past start-or-join
+# for someone in no circle, until the Places tab shows.
+appId: dev.moondreams.waybi
+---
+- launchApp:
+    stopApp: true
+- runFlow:
+    when:
+      visible: Start a circle or join one
+    commands:
+      - tapOn: Maybe later
+- extendedWaitUntil:
+    visible:
+      id: tab-map
+    timeout: 20000
+- tapOn:
+    id: tab-map
+- extendedWaitUntil:
+    visible: Places
+    timeout: 15000

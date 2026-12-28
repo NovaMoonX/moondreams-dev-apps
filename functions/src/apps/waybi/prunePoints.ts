@@ -20,7 +20,7 @@ const CURSOR_PATH = 'waybi/meta/prunePointsCursor';
 
 // The Admin SDK has no shallow read, so the owners come from the REST API's `shallow=true`, which returns only the
 // keys of `waybi/points`: everyone with kept points, including someone whose live spot is gone.
-async function shallowKeys(root: Reference, path: string): Promise<string[]> {
+export async function shallowKeys(root: Reference, path: string): Promise<string[]> {
   const url = new URL(root.toString());
   url.pathname = `/${path}.json`;
   url.searchParams.set('shallow', 'true');
@@ -55,7 +55,7 @@ async function accessToken(emulator: boolean): Promise<string> {
 }
 
 // Keys from `forEach`, not from `val()`, so a point's body isn't read and a list of keys is never turned into an array.
-const childKeys = (snapshot: DataSnapshot) => {
+export const childKeys = (snapshot: DataSnapshot) => {
   const keys: string[] = [];
   snapshot.forEach((child) => {
     if (child.key !== null) keys.push(child.key);

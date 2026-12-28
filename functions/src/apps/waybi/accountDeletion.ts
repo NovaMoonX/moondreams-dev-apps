@@ -116,6 +116,7 @@ export const NODES_NOT_KEYED_BY_PERSON = [
   'circlePhotos', // keyed by circle: leaving a circle removes their copy there (#1765)
   'placeNow', // keyed by circle: leaving a circle (deleting the account leaves each) removes their entry (dropWaybiPlaceNow)
   'problemReports', // keyed by number: the person's go by `deleteReports`, with their pictures
+  'arrivalsOn', // keyed by circle: who its people may be notified about; leaving a circle removes theirs
   'circlePicture', // keyed by circle: the circle's own picture; leaving a circle removes a photo they gave it
   'meta',
 ] as const;

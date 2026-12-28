@@ -1,0 +1,41 @@
+# The map's circle list opened and picked from 12 times (24 opens), with Kai on Live so the map keeps redrawing. On
+# Dec 28 the shared sheet missed about 1 open in 10 this way: the sheet library reported a close without first
+# reporting the sheet moving away, and the next open showed nothing (#1979's circle-badge, probe #1983). 24 opens catch
+# a 1-in-10 miss about 9 times in 10. packages/native-ui/src/Sheet.tsx now gives the library a new sheet after every
+# close (#1872).
+appId: dev.moondreams.waybi
+---
+- runFlow: ../screens/lib/start.yaml
+- extendedWaitUntil:
+    visible:
+      id: circle-switcher
+    timeout: 30000
+- repeat:
+    times: 12
+    commands:
+      - tapOn:
+          id: circle-switcher
+      - extendedWaitUntil:
+          visible:
+            id: circle-row-seed-circle-friends
+          timeout: 10000
+      - waitForAnimationToEnd
+      - tapOn:
+          id: circle-row-seed-circle-friends
+      - extendedWaitUntil:
+          notVisible: Your circles|Bottom sheet backdrop
+          timeout: 10000
+      - waitForAnimationToEnd
+      - tapOn:
+          id: circle-switcher
+      - extendedWaitUntil:
+          visible:
+            id: circle-row-seed-circle-family
+          timeout: 10000
+      - waitForAnimationToEnd
+      - tapOn:
+          id: circle-row-seed-circle-family
+      - extendedWaitUntil:
+          notVisible: Your circles|Bottom sheet backdrop
+          timeout: 10000
+      - waitForAnimationToEnd

@@ -4,6 +4,7 @@ import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 
+import { ArrivalsRow } from '@/arrivals/ArrivalsRow';
 import { useAuth } from '@/auth/AuthProvider';
 import { DebugBlock } from '@/debug/DebugBlock';
 import { USE_FIREBASE_EMULATORS } from '@/lib/firebase/emulators';
@@ -48,6 +49,10 @@ export default function Sharing() {
         <Button size='full' variant='outline' onPress={() => router.push('/account')}>
           Your account
         </Button>
+        <Button size='full' variant='outline' testID='open-alerts-about-you' onPress={() => router.push('/alerts')}>
+          Alerts about you
+        </Button>
+        {user ? <ArrivalsRow uid={user.uid} /> : null}
         {__DEV__ ? (
           <>
             <Button size='full' onPress={() => router.push('/dev/components')}>

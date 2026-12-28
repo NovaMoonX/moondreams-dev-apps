@@ -5,6 +5,7 @@
 // Who hears is checked now, at send time, never from the visit's own `cids` hint: for each circle the person is in,
 // the place must still be one of the circle's places, the person must still share at least Arrive & leave there with
 // no break running, and they must not have turned off "People can hear when I'm here" for that place in that circle.
+// On Live and On the map the person must also have said yes to being asked about arrivals (arrivalsShared.ts).
 // Then only circle members who turned on alerts for this person and place hear, for the kind they chose.
 // Who hears: only people who opted in per person and place (`wantsAlert`).
 // How late is too late (owner, Dec 22; Dec 25: saying someone arrived when it was 10 minutes ago is misleading), by
@@ -16,12 +17,11 @@
 // - over 3 hours, or a later visit to the same place already recorded (they left, or came back): no alert.
 // The visit itself is always kept, so it still shows in their day.
 
+import { sharesArrivals } from './arrivalsShared.js';
 import type { WaybiPush } from './waybiPush.js';
 
 export const LATE_AFTER_MS = 5 * 60 * 1000;
 export const TOO_LATE_AFTER_MS = 3 * 60 * 60 * 1000;
-/** Levels that let a circle hear when someone comes and goes (Live, On the map, Arrive & leave). */
-const HEARS_VISITS: ReadonlySet<string> = new Set(['stream', 'live', 'places']);
 
 export type Visit = {
   kind: 'arrived' | 'left';
@@ -44,6 +44,8 @@ export type VisitAlertStore = {
     cid: string,
     uid: string,
   ): Promise<{ level?: unknown; breakUntil?: unknown } | null>;
+  /** The person's own answer to being asked about arrivals (`waybi/settings/{uid}/arrivals`), or null. */
+  arrivalsAnswer(uid: string): Promise<unknown>;
   /** Everyone in the circle now. */
   memberIds(cid: string): Promise<string[]>;
   /** The circle's place (`name`), or null. */
@@ -146,14 +148,14 @@ export async function circleHears(
   visit: Visit,
   nowMs: number,
 ) {
-  const [place, member, quiet] = await Promise.all([
+  const [place, member, quiet, answer] = await Promise.all([
     store.circlePlace(cid, visit.pid),
     store.member(cid, uid),
     store.isQuiet(uid, cid, visit.pid),
+    store.arrivalsAnswer(uid),
   ]);
   if (!place || !member || quiet) return null;
-  if (typeof member.level !== 'string' || !HEARS_VISITS.has(member.level))
-    return null;
+  if (!sharesArrivals(member.level, answer)) return null;
   // A break running when they got there, or now, keeps it quiet: a late upload never leaks a visit made on a break.
   if (
     typeof member.breakUntil === 'number' &&

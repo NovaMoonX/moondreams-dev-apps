@@ -1,0 +1,283 @@
+// What the alerts screens show and write, with no Firebase here, so `npm run alerts:check` runs it with plain Node.
+// `src/data/alerts.ts` reads and writes the database with it.
+//
+// Under the database rules a viewer reads only their own `waybi/alertsFor/{viewer}`, the circles they're in (each
+// member's level and break) and those circles' places; nobody reads another person's own places or quiet switches.
+// So "Alerts for you" lists the places of the circles you share with that person, and "Alerts about you" shows who
+// could choose to hear about you and each place's "People can hear when I'm here" switch, never who did choose.
+
+import type { CircleMember, SharingLevel } from './sharing';
+
+/** `waybi/alertsFor/{viewer}/{owner}/{pid}`: what the viewer asked to hear about the owner at one place. */
+export type AlertChoice = { arrive: boolean; leave: boolean };
+export type AlertKind = keyof AlertChoice;
+
+const OFF: AlertChoice = { arrive: false, leave: false };
+
+/**
+ * Whether a circle at this level hears when someone comes and goes, by whether their arrivals are on there. The same
+ * rule as `sharesArrivals` in src/arrivals/arrivalsModel.ts and on the server (arrivalsShared.ts), spelled out so plain
+ * Node can load this file; the check compares them.
+ */
+export const hearsAtLevel = (level: SharingLevel, arrivalsOn: boolean): boolean =>
+  level === 'places' || (level !== 'nothing' && arrivalsOn);
+
+const asRecord = (value: unknown): Record<string, unknown> =>
+  typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : {};
+
+/** A viewer's `waybi/alertsFor/{viewer}/{owner}` value, by place id; a row with neither alert on is left out. */
+export function readAlertChoices(value: unknown): Record<string, AlertChoice> {
+  return Object.fromEntries(
+    Object.entries(asRecord(value)).flatMap(([pid, raw]) => {
+      const record = asRecord(raw);
+      const choice = { arrive: record.arrive === true, leave: record.leave === true };
+      return choice.arrive || choice.leave ? [[pid, choice]] : [];
+    }),
+  );
+}
+
+/** One alert turned on or off, the other kept as it was. */
+export const toggled = (choice: AlertChoice | undefined, kind: AlertKind): AlertChoice => {
+  const now = choice ?? OFF;
+  return { ...now, [kind]: !now[kind] };
+};
+
+/** What goes at `waybi/alertsFor/{viewer}/{owner}/{pid}`: the choice with its stamp, or null to remove the record. */
+export function alertRecord<Stamp>(
+  choice: AlertChoice,
+  stamp: Stamp,
+): { arrive: boolean; leave: boolean; updatedAt: Stamp } | null {
+  return choice.arrive || choice.leave ? { arrive: choice.arrive, leave: choice.leave, updatedAt: stamp } : null;
+}
+
+/** A circle as the screens read it: its name, members and places. */
+export type CircleRead = {
+  cid: string;
+  name: string;
+  members: CircleMember[];
+  places: { pid: string; name: string; kind: string }[];
+  /** Who has arrivals on here, by uid (`waybi/arrivalsOn/{cid}`): on, or nothing for a no and no answer alike. */
+  arrivalsOn: Record<string, true>;
+};
+
+/**
+ * Whether a member's circle hears when they come and go now: why not, if it doesn't. `off`: the circle sees them on
+ * the map, and their arrivals are off.
+ */
+export type HearsState = 'hears' | 'break' | 'off' | 'nothing';
+
+export function hearsState(member: CircleMember, arrivalsOn: boolean, nowMs: number): HearsState {
+  if (member.breakUntil !== null && member.breakUntil > nowMs) return 'break';
+  if (member.level === 'nothing') return 'nothing';
+  return hearsAtLevel(member.level, arrivalsOn) ? 'hears' : 'off';
+}
+
+/** One shared circle on "Alerts for you": its name and whether the person's comings and goings reach it now. */
+export type SharedCircle = { cid: string; name: string; state: HearsState };
+
+/** One place on "Alerts for you", once whichever shared circles hold it (alerts are kept by place id). */
+export type AlertPlace = {
+  pid: string;
+  name: string;
+  kind: string;
+  circleNames: string[];
+  /** Some circle holding it hears the person now; else nothing is sent until one does. */
+  heard: boolean;
+  /**
+   * Why nothing is sent now, when `heard` is false: `break` when every circle holding it that would hear the person
+   * is on a break (so the alerts start again when it ends), `off` when a circle holding it sees them on the map but
+   * their arrivals are off, else `nothing`. Null while it's heard.
+   */
+  quietBecause: Exclude<HearsState, 'hears'> | null;
+  choice: AlertChoice;
+};
+
+export type AlertsFor = { circles: SharedCircle[]; places: AlertPlace[] };
+
+/**
+ * What "Alerts for you" shows about `ownerUid`: the circles the viewer shares with them and those circles' places.
+ * A place's name is the first shared circle's (by circle name), as the server picks one name per viewer. Whether the
+ * person turned "People can hear when I'm here" off for a place isn't readable, so `heard` can't count it.
+ */
+export function alertsFor(
+  ownerUid: string,
+  circles: CircleRead[],
+  choices: Record<string, AlertChoice>,
+  nowMs: number,
+): AlertsFor {
+  const shared = circles
+    .flatMap((circle) => {
+      const owner = circle.members.find((member) => member.uid === ownerUid);
+      if (!owner) return [];
+      const isOn = circle.arrivalsOn[ownerUid] === true;
+      // A break hides the level; whether the circle hears again once it ends is the level's own answer.
+      const afterBreak = hearsAtLevel(owner.level, isOn);
+      return [{ circle, state: hearsState(owner, isOn, nowMs), afterBreak, isOff: owner.level !== 'nothing' && !afterBreak }];
+    })
+    .sort((a, b) => a.circle.name.localeCompare(b.circle.name));
+  const byPid = new Map<string, AlertPlace & { resting: boolean; isOff: boolean }>();
+  shared.forEach(({ circle, state, afterBreak, isOff }) =>
+    circle.places.forEach((place) => {
+      const resting = state === 'break' && afterBreak;
+      const known = byPid.get(place.pid);
+      if (known) {
+        known.circleNames.push(circle.name);
+        known.heard = known.heard || state === 'hears';
+        known.resting = known.resting || resting;
+        known.isOff = known.isOff || isOff;
+        return;
+      }
+      byPid.set(place.pid, {
+        pid: place.pid,
+        name: place.name,
+        kind: place.kind,
+        circleNames: [circle.name],
+        heard: state === 'hears',
+        quietBecause: null,
+        choice: choices[place.pid] ?? OFF,
+        resting,
+        isOff,
+      });
+    }),
+  );
+  const places = [...byPid.values()].map(({ resting, isOff, ...row }): AlertPlace => {
+    if (row.heard) return row;
+    return { ...row, quietBecause: resting ? 'break' : isOff ? 'off' : 'nothing' };
+  });
+  return {
+    circles: shared.map(({ circle, state }) => ({ cid: circle.cid, name: circle.name, state })),
+    places: places.sort((a, b) => a.name.localeCompare(b.name)),
+  };
+}
+
+/** "Family and Friends", "Family, Friends and Work". */
+export function listNames(names: string[]): string {
+  if (names.length <= 1) return names[0] ?? '';
+  return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+}
+
+/** The same words whether they said no or haven't answered (owner, Dec 28): the circle learns only on or off. */
+export const arrivalsOffLine = (name: string) => `${name} isn't sharing arrivals right now`;
+
+/**
+ * The line under "Alerts about Kai": which circles hear when Kai comes and goes, with **bold** circle names (they
+ * name other parts of the app). Never names the sharing setting.
+ */
+export function ownerLine(name: string, circles: SharedCircle[]): string {
+  const bold = (list: SharedCircle[]) => listNames(list.map((circle) => `**${circle.name}**`));
+  const hearing = circles.filter((circle) => circle.state === 'hears');
+  const resting = circles.filter((circle) => circle.state === 'break');
+  if (circles.length === 0) return `You're not in a circle with ${name} anymore.`;
+  if (hearing.length > 0) return `${name} lets ${bold(hearing)} know when they come and go`;
+  if (resting.length > 0) return `${name} is taking a break from ${bold(resting)}`;
+  if (circles.some((circle) => circle.state === 'off')) return arrivalsOffLine(name);
+  return `${name} shares nothing with ${bold(circles)} right now`;
+}
+
+/** The heading over Kai's places: "Places in Family and Friends · Tell me when Kai". */
+export const placesHeading = (name: string, circles: SharedCircle[]) =>
+  `Places in ${listNames(circles.map((circle) => circle.name))} · Tell me when ${name}`;
+
+/** The line under a place that sends nothing now, from `AlertPlace.quietBecause`. */
+export const quietLine = (name: string, because: Exclude<HearsState, 'hears'>) =>
+  because === 'break'
+    ? `Nothing reaches you until ${name}'s break ends`
+    : because === 'off'
+      ? arrivalsOffLine(name)
+      : `Nothing reaches you until ${name} shares again`;
+
+/** "Get an alert when Kai gets to Home" / "... leaves Home": what one chip does, for screen readers. */
+export const chipLabel = (name: string, kind: AlertKind, place: string) =>
+  kind === 'arrive' ? `Get an alert when ${name} gets to ${place}` : `Get an alert when ${name} leaves ${place}`;
+
+/** One place on "Alerts about you": one circle's copy, since the switch is per place and circle. */
+export type MyAlertPlace = {
+  cid: string;
+  circleName: string;
+  pid: string;
+  name: string;
+  kind: string;
+  /** The person's own "People can hear when I'm here" switch for it (on unless `waybi/placeQuiet` holds it). */
+  isHeard: boolean;
+  /** The circle hears when they come and go now (not on a break, not at Nothing, and arrivals on). */
+  circleState: HearsState;
+};
+
+/** One person on "Alerts about you": someone who could choose to hear about the signed-in person. */
+export type Listener = {
+  uid: string;
+  name: string | null;
+  /** The places they could hear about, by name, each once. */
+  placeNames: string[];
+  circleNames: string[];
+  /** The circles they share with you, so their picture can be read from one (src/data/photos.ts). */
+  cids: string[];
+};
+
+export type AlertsAboutMe = {
+  places: MyAlertPlace[];
+  listeners: Listener[];
+  /** Circles that hear nothing now, and why: a break, arrivals off, or Nothing. */
+  quietCircles: { cid: string; name: string; state: Exclude<HearsState, 'hears'> }[];
+};
+
+/**
+ * What "Alerts about you" can show from readable data: every place of the person's circles with their switch, and
+ * the people in circles that hear them who could turn alerts on there. Who actually turned them on is each viewer's
+ * own record, which the rules keep from everyone else.
+ */
+export function alertsAboutMe(
+  myUid: string,
+  circles: CircleRead[],
+  quiet: Record<string, string[]>,
+  /** Your own answer, read from your settings: it counts at once, before the server has told the circles. */
+  arrivals: boolean | null,
+  nowMs: number,
+): AlertsAboutMe {
+  const sorted = [...circles].sort((a, b) => a.name.localeCompare(b.name));
+  const places: MyAlertPlace[] = [];
+  const listeners = new Map<string, Listener>();
+  const quietCircles: AlertsAboutMe['quietCircles'] = [];
+  sorted.forEach((circle) => {
+    const me = circle.members.find((member) => member.uid === myUid);
+    if (!me) return;
+    const circleState = hearsState(me, arrivals === true, nowMs);
+    if (circleState !== 'hears') quietCircles.push({ cid: circle.cid, name: circle.name, state: circleState });
+    const quietHere = new Set(quiet[circle.cid] ?? []);
+    const rows = circle.places.map((place) => ({
+      cid: circle.cid,
+      circleName: circle.name,
+      pid: place.pid,
+      name: place.name,
+      kind: place.kind,
+      isHeard: !quietHere.has(place.pid),
+      circleState,
+    }));
+    places.push(...rows);
+    const heardNames = circleState === 'hears' ? rows.filter((row) => row.isHeard).map((row) => row.name) : [];
+    if (heardNames.length === 0) return;
+    circle.members
+      .filter((member) => member.uid !== myUid)
+      .forEach((member) => {
+        const known = listeners.get(member.uid) ?? {
+          uid: member.uid,
+          name: member.name,
+          placeNames: [],
+          circleNames: [],
+          cids: [],
+        };
+        known.name = known.name ?? member.name;
+        heardNames.forEach((name) => {
+          if (!known.placeNames.includes(name)) known.placeNames.push(name);
+        });
+        known.circleNames.push(circle.name);
+        known.cids.push(circle.cid);
+        listeners.set(member.uid, known);
+      });
+  });
+  return {
+    places,
+    listeners: [...listeners.values()].sort((a, b) => (a.name ?? '').localeCompare(b.name ?? '')),
+    quietCircles,
+  };
+}

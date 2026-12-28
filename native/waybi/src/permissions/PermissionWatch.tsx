@@ -4,7 +4,7 @@ import { useCallback, useEffect } from 'react';
 import { useAuth } from '@/auth/AuthProvider';
 import { useShowError } from '@/debug/DebugDetails';
 import { usePermissionWatch } from '@/lib/permissions';
-import { news } from '@/news/news';
+import { holdCards } from '@/news/holdCards';
 
 // The permission screens, and **Your account**, which the blocking screen opens so signing out never waits on it.
 const ASK_SCREENS = ['/location-ask', '/location-needed', '/notify-ask'];
@@ -38,9 +38,9 @@ function Watch() {
   useEffect(() => {
     if (ready && lost && !OWN_SCREENS.includes(pathname)) router.push('/location-needed');
   }, [ready, lost, pathname]);
-  // A missing permission goes first: What's new waits for the next time they open Waybi.
+  // A missing permission goes first: the map's cards wait for the next time they open Waybi.
   useEffect(() => {
-    if (ASK_SCREENS.includes(pathname)) news.hold();
+    if (ASK_SCREENS.includes(pathname)) holdCards();
   }, [pathname]);
   return null;
 }

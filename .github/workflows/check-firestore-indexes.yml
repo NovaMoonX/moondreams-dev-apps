@@ -110,7 +110,15 @@ jobs:
       - run: npm run check:waybi-place-search
       - run: npm run check:waybi-places
       - run: npm run check:waybi-map-bearings
+      - run: npm run check:waybi-place-watch
       - run: npm run check:waybi-retention
+      # The daily jobs that delete old points and visits, run for real on the database emulator (its own ordering,
+      # index and multi-path removal), so a change that deletes the wrong things fails here.
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npx --yes firebase-tools@15.27.0 emulators:exec --only database --project demo-waybi-retention "npx tsx scripts/checks/waybiRetentionEmulator.ts"
       - run: npm run check:waybi-invites
       - run: npm run check:waybi-push
       - run: npm run check:waybi-check-in
@@ -122,6 +130,8 @@ jobs:
       - run: npm run check:waybi-history
       - run: npm run check:waybi-quiet-phones
       - run: npm run check:waybi-live-wanted
+      # Arrivals: who a circle may be notified about, and that it learns only on or off (owner, Dec 28).
+      - run: npm run check:waybi-arrivals
   check_shared:
     runs-on: ubuntu-latest
     steps:

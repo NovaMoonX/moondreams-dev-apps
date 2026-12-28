@@ -1,5 +1,6 @@
 import { Button } from '@moondreams/native-ui';
-import { CarFront, InfoIcon } from 'lucide-react-native';
+import { router } from 'expo-router';
+import { Bell, CarFront, InfoIcon } from 'lucide-react-native';
 import { useEffect } from 'react';
 import { AccessibilityInfo, Linking, Platform, Pressable, Text, View } from 'react-native';
 import { useCSSVariable } from 'uniwind';
@@ -67,6 +68,7 @@ export function PersonPage({
   const shownName = name ?? UNNAMED;
   const muted = String(useCSSVariable('--color-muted-foreground') ?? '');
   const onPrimary = String(useCSSVariable('--color-primary-foreground') ?? '');
+  const ink = String(useCSSVariable('--color-foreground') ?? '');
   const line = personLine(status, nowMs);
   const age = spotMs === null ? '' : formatAge(spotMs, nowMs);
   const updated = spotMs === null ? null : updatedFact(freshness, age);
@@ -183,7 +185,19 @@ export function PersonPage({
         </View>
       ) : null}
 
-      {/* "{name}'s day" (day history, #1607) goes here, under Directions, once others can see it. */}
+      {/* Their arrive and leave alerts (src/app/alerts/[uid].tsx), on their page so they're found where people look (#1722). */}
+      <Button
+        testID='person-alerts'
+        variant='outline'
+        size='full'
+        icon={<Bell size={20} color={ink} strokeWidth={2.2} />}
+        onPress={() => router.push({ pathname: '/alerts/[uid]', params: { uid } })}
+      >
+        {`Alerts about ${shownName}`}
+      </Button>
+
+      {/* "{name}'s day" (day history, #1607) goes here, under Alerts, once others can see it. The end of the page stays
+          free for a "Block or report {name}" row. */}
     </View>
   );
 }
