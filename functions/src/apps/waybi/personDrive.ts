@@ -2,6 +2,7 @@ import { getDatabase } from 'firebase-admin/database';
 import { logger } from 'firebase-functions';
 
 import { PEOPLE } from './personDesk.js';
+import { holdToClear, holdToMake, readKeptPlace } from './personPlace.js';
 import type { Desk } from './reportDesk.js';
 import {
   driveDesk,
@@ -16,44 +17,16 @@ import {
 // the owner gave for problem reports. Nobody else has access: the folder is hers and is shared with no one.
 
 export const PERSON_DRIVE_PATH = 'waybi/meta/personDrive';
-/** Longer than it takes to make them; a run that stopped half way is taken over after this. */
-const MAKING_MS = 5 * 60 * 1000;
-
-type Kept = {
-  place: DrivePlace | null;
-  /** One made before that Google no longer lets this server reach: only the owner can delete it. */
-  oldFolderId: string | null;
-  makingAt: number | null;
-};
-
-const readKept = (value: unknown): Kept => {
-  const { folderId, sheetId, reportsTabId, oldFolderId, makingAt } = (value ??
-    {}) as Record<string, unknown>;
-  return {
-    place:
-      typeof folderId === 'string' &&
-      typeof sheetId === 'string' &&
-      typeof reportsTabId === 'number'
-        ? { folderId, sheetId, reportsTabId }
-        : null,
-    oldFolderId: typeof oldFolderId === 'string' ? oldFolderId : null,
-    makingAt: typeof makingAt === 'number' ? makingAt : null,
-  };
-};
 
 export const readPersonDrive = async () =>
-  readKept((await getDatabase().ref(PERSON_DRIVE_PATH).get()).val());
+  readKeptPlace((await getDatabase().ref(PERSON_DRIVE_PATH).get()).val());
 
 /** Makes the folder and the sheet, one run at a time, so there are never two of them. */
 async function makePlace(token: string): Promise<DrivePlace> {
   const kept = getDatabase().ref(PERSON_DRIVE_PATH);
-  const now = Date.now();
-  const { committed } = await kept.transaction((current: unknown) => {
-    const { place, makingAt, oldFolderId } = readKept(current);
-    if (place !== null || (makingAt !== null && now - makingAt < MAKING_MS))
-      return undefined;
-    return { makingAt: now, oldFolderId };
-  });
+  const { committed } = await kept.transaction((current: unknown) =>
+    holdToMake(current, Date.now()),
+  );
   if (!committed) {
     const { place } = await readPersonDrive();
     if (place !== null) return place;
@@ -62,11 +35,11 @@ async function makePlace(token: string): Promise<DrivePlace> {
   }
   try {
     const place = await makeReportDrive(token, PEOPLE);
-    await kept.update({ ...place, makingAt: null });
+    await kept.update({ ...place, heldAt: null });
     logger.info('waybi.personReports.folderMade');
     return place;
   } catch (error) {
-    await kept.child('makingAt').remove();
+    await kept.child('heldAt').remove();
     throw error;
   }
 }
@@ -75,19 +48,30 @@ async function makePlace(token: string): Promise<DrivePlace> {
  * Once a day, and when the owner connects her Drive again: a folder she put in the trash, or that Google no longer
  * shows, gives way to a new one.
  */
-export async function findPersonPlace(token: string): Promise<DrivePlace | null> {
-  const { place, oldFolderId } = await readPersonDrive();
+async function findPlace(token: string): Promise<DrivePlace | null> {
+  const { place } = await readPersonDrive();
   if (place === null) return null;
   const found = await lookForDrive(token, place);
   if (found === 'there') return place;
-  await forgetFiles(token, PEOPLE);
-  await getDatabase()
-    .ref(PERSON_DRIVE_PATH)
-    .set({
-      // One Google hides is left for the owner to delete; the admin page says so.
-      oldFolderId: found === 'gone' ? place.folderId : oldFolderId,
-    });
+  const kept = getDatabase().ref(PERSON_DRIVE_PATH);
+  // One Google hides is left for the owner to delete; the admin page says so.
+  const { committed } = await kept.transaction((current: unknown) =>
+    holdToClear(
+      current,
+      { folderId: place.folderId, isHidden: found === 'gone' },
+      Date.now(),
+    ),
+  );
+  if (!committed) return (await readPersonDrive()).place;
   logger.warn('waybi.personReports.folderGone', { found });
+  try {
+    await forgetFiles(token, PEOPLE);
+  } catch (error) {
+    // Looked for again next time, so no file is left written down as kept.
+    await kept.update({ ...place, heldAt: null });
+    throw error;
+  }
+  await kept.child('heldAt').remove();
   return null;
 }
 
@@ -102,7 +86,7 @@ export const withPersonDrive = (
 ) =>
   withDrive(event, job, async (_, token) => {
     const place = isChecking
-      ? await findPersonPlace(token)
+      ? await findPlace(token)
       : (await readPersonDrive()).place;
     if (place === null && !isMaking) return null;
     return driveDesk(place ?? (await makePlace(token)), token, PEOPLE);
