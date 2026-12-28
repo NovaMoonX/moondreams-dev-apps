@@ -51,6 +51,7 @@ What still gives it away, on purpose or not:
 
 ## When to revisit
 
+- A new screen that shows someone's level or break: it goes through `asSeen` with their grant, as the map, the person page and **Alerts about** someone do, or it gives a block away. A list of who can see or hear about you leaves out the people you blocked, and never the people who blocked you.
 - A new way for one person to reach or see another (Look now, day history, place alerts in new forms): it asks `askDelivery` or `mayHearAbout`, or it is a hole.
 - Roles in a circle: who may remove people.
 - The Sharing tab ([#1900](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1900)): **Who sees you now** reads the same grants, and one-to-one shares get their screens. Someone you blocked must not be offered there, since the rules refuse the read and they would see a share that never loads. The removed person's sheet says "People there can't see you now", which a running one-to-one share makes untrue.

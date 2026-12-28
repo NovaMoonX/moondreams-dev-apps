@@ -201,13 +201,15 @@ export type AlertsAboutMe = {
 /**
  * What "Alerts about you" can show from readable data: every place of the person's circles with their switch, and
  * the people in circles that hear them who could turn alerts on there. Who actually turned them on is each viewer's
- * own record, which the rules keep from everyone else.
+ * own record, which the rules keep from everyone else. Someone the person blocked hears nothing, so they aren't
+ * listed; someone who blocked them stays, as someone Hidden would, so the list never gives a block away.
  */
 export function alertsAboutMe(
   myUid: string,
   circles: CircleRead[],
   quiet: Record<string, string[]>,
   nowMs: number,
+  blocked: ReadonlySet<string>,
 ): AlertsAboutMe {
   const sorted = [...circles].sort((a, b) => a.name.localeCompare(b.name));
   const places: MyAlertPlace[] = [];
@@ -232,7 +234,7 @@ export function alertsAboutMe(
     const heardNames = circleState === 'hears' ? rows.filter((row) => row.isHeard).map((row) => row.name) : [];
     if (heardNames.length === 0) return;
     circle.members
-      .filter((member) => member.uid !== myUid)
+      .filter((member) => member.uid !== myUid && !blocked.has(member.uid))
       .forEach((member) => {
         const known = listeners.get(member.uid) ?? {
           uid: member.uid,
