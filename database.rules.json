@@ -10,6 +10,18 @@
       }
     },
     "waybi": {
+      "settings": {
+        "$uid": {
+          ".read": "auth != null && auth.uid === $uid",
+          ".write": "auth != null && auth.uid === $uid",
+          "quietAlerts": {
+            ".validate": "newData.isBoolean()"
+          },
+          "$other": {
+            ".validate": false
+          }
+        }
+      },
       "live": {
         "$uid": {
           ".read": "auth != null && (auth.uid === $uid || (!root.child('waybi/deletions/' + $uid).exists() && !root.child('waybi/blocks/' + $uid + '/' + auth.uid).exists() && ((root.child('waybi/direct/' + $uid + '/' + auth.uid + '/until').isNumber() && root.child('waybi/direct/' + $uid + '/' + auth.uid + '/until').val() > now) || (root.child('waybi/access/' + $uid + '/' + auth.uid + '/spot/via').isString() && root.child('waybi/circles/' + root.child('waybi/access/' + $uid + '/' + auth.uid + '/spot/via').val() + '/members/' + auth.uid).exists() && (root.child('waybi/circles/' + root.child('waybi/access/' + $uid + '/' + auth.uid + '/spot/via').val() + '/members/' + $uid + '/level').val() === 'live' || root.child('waybi/circles/' + root.child('waybi/access/' + $uid + '/' + auth.uid + '/spot/via').val() + '/members/' + $uid + '/level').val() === 'stream') && (!root.child('waybi/circles/' + root.child('waybi/access/' + $uid + '/' + auth.uid + '/spot/via').val() + '/members/' + $uid + '/breakUntil').exists() || root.child('waybi/circles/' + root.child('waybi/access/' + $uid + '/' + auth.uid + '/spot/via').val() + '/members/' + $uid + '/breakUntil').val() <= now)))))",
@@ -139,6 +151,9 @@
             },
             "updatedAt": {
               ".validate": "newData.val() === now"
+            },
+            "appVersion": {
+              ".validate": "newData.isString() && newData.val().matches(/^[0-9]{1,3}\\.[0-9]{1,3}\\.[0-9]{1,4}$/)"
             },
             "$other": {
               ".validate": false
@@ -476,6 +491,28 @@
             "$other": {
               ".validate": false
             }
+          }
+        }
+      },
+      "circlePicture": {
+        "$cid": {
+          ".read": "auth != null && root.child('waybi/circles/' + $cid + '/members/' + auth.uid).exists()",
+          ".write": "auth != null && root.child('waybi/circles/' + $cid + '/members/' + auth.uid).exists() && root.child('waybi/circles/' + $cid + '/meta/createdBy').val() === auth.uid && (!newData.hasChild('jpeg') || newData.child('by').val() === auth.uid)",
+          ".validate": "newData.hasChild('updatedAt') && ((newData.hasChild('pic') && !newData.hasChild('jpeg') && !newData.hasChild('by')) || (newData.hasChildren(['jpeg', 'by']) && !newData.hasChild('pic')))",
+          "pic": {
+            ".validate": "newData.isString() && newData.val().matches(/^[a-z]{1,16}$/)"
+          },
+          "jpeg": {
+            ".validate": "newData.isString() && newData.val().length >= 100 && newData.val().length <= 60000 && newData.val().beginsWith('/9j/')"
+          },
+          "by": {
+            ".validate": "newData.val() === auth.uid"
+          },
+          "updatedAt": {
+            ".validate": "newData.val() === now"
+          },
+          "$other": {
+            ".validate": false
           }
         }
       },

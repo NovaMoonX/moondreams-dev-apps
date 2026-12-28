@@ -41,6 +41,7 @@ Standard flows to reuse when a PR changes these screens (add the `all-screens` l
 - `whats-new.yaml`: the What's new card on the map, closed with ×, the page it opens, and its row on **Your account**.
 - `sign-in.yaml`: sign-in before the test person is signed in.
 - `returning-in-circle.yaml`: someone already in a circle signs in on a fresh install and lands on the map.
+- `person-pictures.yaml`: the same people, with and without a photo, on every screen that shows them.
 - `live-dot.yaml`: Kai's Live dot on the map, moving, then slowed with its explainer open, and the slowed pin's badge.
 - `reports.yaml`: **Report a problem** on every tab, the form with its picture in and out, **What’s sent**, **Your reports**, a
   question and a fix.

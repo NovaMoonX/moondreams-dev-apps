@@ -5,14 +5,14 @@
 appId: dev.moondreams.waybi
 # Signal back on however the flow ends, so a failure here never leaves the next flows without a network.
 onFlowComplete:
-  - setAirplaneMode: disabled
+  - runFlow: ../net/restore.yaml
 ---
 - runFlow: lib/start.yaml
 - openLink: waybi://circles/seed-circle-family
 - extendedWaitUntil:
     visible: WHAT FAMILY CAN SEE
     timeout: 20000
-- setAirplaneMode: enabled
+- runFlow: ../net/cut.yaml
 # The choice is folded to one row once set (#1721): open it first.
 - runFlow:
     when:
@@ -38,7 +38,7 @@ onFlowComplete:
 # development build, stops at the server picker without Waybi's own code: so the change that reaches the server here
 # was sent by Android's tracking itself (SyncWorker), as it would be with Waybi closed (seen Dec 24, run 51579379020).
 - stopApp
-- setAirplaneMode: disabled
+- runFlow: ../net/restore.yaml
 - openLink: waybi://circles/seed-circle-family
 - runScript:
     file: lib/member-level.js

@@ -91,6 +91,8 @@ export const PERSON_NODES = [
   'myReports', // their own list of the problems they reported; the reports go first, by `deleteReports`
   'reportSends', // how many they sent today, and the keys of what they sent
   'liveWanted', // their own level, break and Go Live per circle, for their phone's Live (server-only writes)
+  'settings', // their own settings, such as being told when their location stops updating
+  'quietPhones', // the server's note of a quiet phone and the notifications sent about it (server-only)
 ] as const;
 
 /**
@@ -116,6 +118,7 @@ export const NODES_NOT_KEYED_BY_PERSON = [
   'circlePhotos', // keyed by circle: leaving a circle removes their copy there (#1765)
   'problemReports', // keyed by number: theirs go by `deleteReports`, with their pictures
   'personReports', // the same, theirs and the ones about them
+  'circlePicture', // keyed by circle: the circle's own picture; leaving a circle removes a photo they gave it
   'meta',
 ] as const;
 

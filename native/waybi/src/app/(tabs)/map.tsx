@@ -6,12 +6,11 @@ import {
   type LayerSpecification,
   Map,
   type StyleSpecification,
-  ViewAnnotation,
 } from '@maplibre/maplibre-react-native';
 import { Button, READABLE_WIDTH, Screen, Sheet, useToast } from '@moondreams/native-ui';
 import { router, useFocusEffect, useIsFocused, useNavigation } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, AppState, BackHandler, Image, Linking, Platform, Pressable, StyleSheet, Text, useColorScheme, useWindowDimensions, View } from 'react-native';
+import { AccessibilityInfo, AppState, BackHandler, Linking, Platform, Pressable, StyleSheet, Text, useColorScheme, useWindowDimensions, View } from 'react-native';
 import Animated, {
   Extrapolation,
   interpolate,
@@ -65,10 +64,10 @@ import { isMoving, type LatLon, metersBetween, type WhereAccess, whereLine } fro
 import { PersonPage } from '@/person/PersonPage';
 import { useReceivedLog } from '@/tracking/useReceivedLog';
 import { YouRow } from '@/map/YouRow';
-import { Pip } from '@/art/WaybiArt';
-import { photoUri } from '@/photos/photoModel';
 import { NewsCard } from '@/news/NewsCard';
 import { useNewsCard } from '@/news/news';
+import { MyPin } from '@/map/MyPin';
+import { RefreshingPin } from '@/map/pinRefresh';
 import { PlacesOnMap } from '@/places/PlacesOnMap';
 import { usePlaces } from '@/places/usePlaces';
 import { ReportButton } from '@/reports/ReportButton';
@@ -497,7 +496,12 @@ export default function MapHome() {
   const photos = useCirclePhotos(circle?.cid ?? null);
   const circleName = circle?.meta?.name ?? 'Your circle';
   // The signed-in person's own record in each circle, for the badge that says what each one sees of them.
-  const switcherCircles = circles.list.map(({ cid, meta, members }) => ({ cid, name: meta?.name ?? 'Your circle', members }));
+  const switcherCircles = circles.list.map(({ cid, meta, members }) => ({
+    cid,
+    name: meta?.name ?? 'Your circle',
+    named: meta !== null,
+    members,
+  }));
   const myRecords = circles.list.flatMap(({ members }) => members.filter((member) => member.uid === uid));
   const myPause = useMyLivePause(uid, inFront && myRecords.some((me) => readsFor(memberShows(me, serverNow)).live));
   const noSignal = useNoSignal(inFront);
@@ -994,19 +998,9 @@ export default function MapHome() {
               );
             })}
             {mySpot ? (
-              <ViewAnnotation key={`me${pinsKey}`} id='me' lngLat={[mySpot.lon, mySpot.lat]}>
-                <View
-                  accessibilityLabel='You'
-                  className='bg-dusk border-popover h-9 w-9 items-center justify-center overflow-hidden rounded-full border-[3px]'
-                >
-                  {/* Your photo in place of Pip, once you've added one (Your account). */}
-                  {myPhoto ? (
-                    <Image source={{ uri: photoUri(myPhoto) }} accessibilityIgnoresInvertColors className='h-full w-full' />
-                  ) : (
-                    <Pip size={26} />
-                  )}
-                </View>
-              </ViewAnnotation>
+              <RefreshingPin key={`me${pinsKey}`} id='me' lngLat={[mySpot.lon, mySpot.lat]}>
+                <MyPin uid={uid ?? ''} name={user ? memberName(user) : null} photo={myPhoto} />
+              </RefreshingPin>
             ) : null}
           </Map>
         ) : (

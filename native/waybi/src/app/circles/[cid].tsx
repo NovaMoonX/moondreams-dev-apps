@@ -14,6 +14,7 @@ import { useCSSVariable } from 'uniwind';
 import { useAuth } from '@/auth/AuthProvider';
 import { memberLine } from '@/blocks/blockModel';
 import { usePersonSheet } from '@/blocks/PersonSheet';
+import { PersonPicture } from '@/components/PersonPicture';
 import {
   CodeBoxes,
   goBack,
@@ -21,6 +22,9 @@ import {
   PageHeader,
   useAndroidBack,
 } from '@/circles/parts';
+import { CirclePicture } from '@/circles/CirclePicture';
+import { ChangePicture } from '@/circles/CirclePictureSheet';
+import { canChangePicture } from '@/circles/pictureModel';
 import { LevelPicker } from '@/circles/LevelPicker';
 import { SeesLink } from '@/circles/SeesLink';
 import {
@@ -37,10 +41,9 @@ import {
   shareInvite,
   useCircle,
 } from '@/data/circles';
-import { PersonAvatar } from '@/components/PersonRow';
 import { useMyBlocks } from '@/data/blocks';
-import { useCirclePhotos } from '@/data/photos';
 import type { SharingLevel } from '@/data/sharing';
+import { usePhotosIn } from '@/data/photos';
 import { readMyPlaces, watchMyPlaces } from '@/data/places';
 import { isRefusal } from '@/data/patientWatch';
 import { useShowError } from '@/debug/DebugDetails';
@@ -61,6 +64,7 @@ export default function CircleScreen() {
   const { user } = useAuth();
   const uid = user?.uid ?? '';
   const { meta, members, error } = useCircle(cid);
+  const photoOf = usePhotosIn(cid, uid || null);
   const { confirm } = useActionModal();
   const { addToast } = useToast();
   const showError = useShowError();
@@ -88,7 +92,6 @@ export default function CircleScreen() {
   const lastOne = members !== null && members.length <= 1;
   const { blocks, error: blocksError } = useMyBlocks(uid || null);
   const blocksRead = blocks !== null || blocksError !== null;
-  const photos = useCirclePhotos(cid);
   const muted = String(useCSSVariable('--color-muted-foreground') ?? '');
   const personSheet = usePersonSheet(uid);
   useAndroidBack(goBack);
@@ -189,13 +192,17 @@ export default function CircleScreen() {
         </View>
       }
     >
-      <View className='gap-1'>
-        <PageHeader title={name || ' '} />
-        <Text className='text-muted-foreground font-sans text-sm'>
-          {members
-            ? `${peopleLine(members, uid)} · each person chooses what this circle sees of them`
-            : ' '}
-        </Text>
+      <PageHeader title={name || ' '} />
+      <View className='flex-row items-center gap-4'>
+        <CirclePicture cid={cid} name={name || null} size={80} />
+        <View className='min-w-0 flex-1 items-start gap-2'>
+          <Text className='text-muted-foreground font-sans text-sm'>
+            {members
+              ? `${peopleLine(members, uid)} · each person chooses what this circle sees of them`
+              : ' '}
+          </Text>
+          {canChangePicture(meta, uid) ? <ChangePicture cid={cid} name={name} uid={uid} /> : null}
+        </View>
       </View>
       {mine ? (
         <>
@@ -232,11 +239,10 @@ export default function CircleScreen() {
               }
               className='min-h-14 flex-row items-center gap-3 py-1.5 active:opacity-70'
             >
-              <PersonAvatar
+              <PersonPicture
                 uid={member.uid}
                 name={member.name}
-                freshness={isBlocked ? 'break' : 'none'}
-                photo={isBlocked || !blocksRead ? null : (photos[member.uid] ?? null)}
+                photo={isBlocked || !blocksRead ? null : photoOf(member.uid)}
               />
               <View className='min-w-0 flex-1'>
                 <Text
