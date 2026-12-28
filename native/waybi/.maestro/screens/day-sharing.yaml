@@ -21,7 +21,7 @@ appId: dev.moondreams.waybi
     visible:
       id: share-day-screen
     timeout: 10000
-- assertVisible: 'Share your day too?'
+- assertVisible: 'Share your day too\?'
 - takeScreenshot: day-share-your-day-too
 - scrollUntilVisible:
     element:

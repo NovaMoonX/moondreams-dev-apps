@@ -42,7 +42,6 @@ const RULE_EXCEPTIONS: Record<string, string> = {
 const SERVER_WRITTEN: Record<string, string> = {
   liveWanted: "whether the person's own circles want them Live; names nobody",
   directTo: 'shares running to the person; the block ends the share, and the mirror goes with it',
-  historyShared: "the person's own days; anyone else reads a day only through the block line on `days`",
   myReports: "the person's own reports",
   deletions: "the person's own request to delete their account",
 };
