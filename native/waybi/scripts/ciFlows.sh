@@ -33,6 +33,25 @@ source scripts/ciPhoneLog.sh
 # from STARTED, both set in mobile-qa.yml), which leaves time to save the log and pictures.
 FLOW_MAX_MINUTES=${FLOW_MAX_MINUTES:-20}
 DEADLINE=$(( ${STARTED:-$(date +%s)} + (${LIMIT_MINUTES:-40} - 6) * 60 ))
+# The dev build loads the app from Metro on the runner (10.0.2.2:8081 from the emulator), so before each flow: the
+# phone's airplane mode is off and Metro answers. Dec 28 (#1962's live run): visits-offline.yaml stopped with airplane
+# mode still on, and the next flow's fresh start showed "There was a problem loading the project", read as a Waybi
+# failure. Airplane mode left on is put right; Metro not answering is named as Metro.
+# Fd 3 is the job's own log: flows' output often goes to their maestro.log, and a Metro error must show in the job.
+exec 3>&1
+metro_ready() {
+  local name=$1 i
+  if [ "$(adb shell settings get global airplane_mode_on 2>/dev/null | tr -d '\r')" = 1 ]; then
+    echo >&3 "::warning::Airplane mode was still on before $name (a flow before it stopped midway): turning it off."
+    adb shell cmd connectivity airplane-mode disable >/dev/null 2>&1 || true
+    for i in $(seq 1 15); do adb shell ping -c 1 -W 1 10.0.2.2 >/dev/null 2>&1 && break; sleep 2; done
+  fi
+  if ! curl -sf --max-time 10 http://127.0.0.1:8081/status | grep -q running; then
+    echo >&3 "::error::Metro, the server the test build loads Waybi from, isn't answering before $name: this run can't test the app, and says nothing about Waybi."
+    tail -n 30 "${RUNNER_TEMP:-/tmp}/metro.log" >&3 2>/dev/null || true
+    return 1
+  fi
+}
 # mtest <name> <maestro test arguments...>: maestro test with that limit. Exit 124 means the flow was stopped.
 mtest() {
   local name=$1 left limit rc
@@ -44,9 +63,16 @@ mtest() {
     echo "::error::$name didn't run: less than a minute was left before the job's time limit."
     return 124
   fi
+  metro_ready "$name" || return 1
   rc=0
   local since; since="$(phone_clock)"
   timeout -k 20 "$limit" maestro test "$@" || rc=$?
+  # A fresh start that couldn't load the app is Metro's failure, not Waybi's: say so, with what Metro last logged.
+  if [ "$rc" -ne 0 ] && adb shell uiautomator dump /sdcard/metro-check.xml >/dev/null 2>&1 &&
+    adb exec-out cat /sdcard/metro-check.xml 2>/dev/null | grep -q "There was a problem loading the project"; then
+    echo >&3 "::error::$name couldn't load Waybi from Metro (\"There was a problem loading the project\"): a Metro or network failure on the runner, not a Waybi one. Airplane mode: $(adb shell settings get global airplane_mode_on 2>/dev/null | tr -d '\r'); Metro: $(curl -s --max-time 5 http://127.0.0.1:8081/status || echo 'not answering')."
+    tail -n 30 "${RUNNER_TEMP:-/tmp}/metro.log" >&3 2>/dev/null || true
+  fi
   if [ "$rc" -eq 124 ] || [ "$rc" -eq 137 ]; then
     echo "::error::$name was still running after $(( limit / 60 )) minutes and was stopped. Its log and a picture of the screen are in the run's files."
     adb exec-out screencap -p > "$OUT_ABS/stopped-$(echo "$name" | tr -c 'A-Za-z0-9-' '-').png" 2>/dev/null || true
@@ -64,6 +90,9 @@ crash_log() {
   echo "::group::$1: crashes on the phone"
   adb logcat -d -b crash 2>/dev/null | tail -n 80 || true
   adb logcat -d | grep -E -A12 "FATAL EXCEPTION|Fatal signal|ANR in dev.moondreams.waybi" | tail -n 80 || true
+  # Android closing Waybi without a crash (low memory, a restart, a freeze) leaves only these lines.
+  adb logcat -d -b events 2>/dev/null | grep -E "am_(crash|kill|proc_died|anr|low_memory).*|wm_(finish_activity|task_to_back|on_destroy_called)" | grep -E "moondreams|low_memory" | tail -n 30 || true
+  adb logcat -d 2>/dev/null | grep -iE "lowmemorykiller|lmkd|Killing [0-9]+:dev.moondreams|dev.moondreams.waybi.* (has died|exited)|Force finishing activity" | tail -n 30 || true
   echo "::endgroup::"
 }
 if runs core; then
@@ -191,8 +220,7 @@ fi
 # With five or more changed screens (spread), screens to screens-4 each take a quarter of the light pass and one phone.
 runs screens || runs screens-2 || runs screens-3 || runs screens-4 || screens=()
 # Each screens runner writes its own failures file, since the runners' files land in one folder on the PR.
-FAILS_NAME=failures.txt; [ "$PART" = screens-2 ] && FAILS_NAME=failures-2.txt; [ "$PART" = screens-3 ] && FAILS_NAME=failures-3.txt
-[ "$PART" = screens-4 ] && FAILS_NAME=failures-4.txt
+FAILS_NAME=failures.txt; [ "$PART" = screens-2 ] && FAILS_NAME=failures-2.txt; [ "$PART" = screens-3 ] && FAILS_NAME=failures-3.txt; [ "$PART" = screens-4 ] && FAILS_NAME=failures-4.txt
 # shellcheck source=ciShare.sh
 source scripts/ciShare.sh
 # The same flow named twice (its file and its after-theme file both changed) runs once.
@@ -433,6 +461,7 @@ if [ ${#screens[@]} -gt 0 ]; then
         echo "\`$name\` failed on $dev." >> "$OUT/screens/$FAILS_NAME"
         adb exec-out screencap -p > "$OUT/screens/${name}--stopped--$dev.png"
         echo "::group::On screen when $name stopped ($dev)"; on_screen; echo "::endgroup::"
+        crash_log "$name on $dev"
       fi
       # The tab bar flow ends on Sharing with the bar showing: check its labels against where Android draws its own bar.
       if [ "$name" = tab-bar ] && [ "$rc" -eq 0 ] && ! tab_labels_clear "$dev"; then
@@ -443,6 +472,30 @@ if [ ${#screens[@]} -gt 0 ]; then
         mv "$shot" "$OUT/screens/${name}--$(basename "$shot" .png)--$dev.png"
       done < <(flow_shots .maestro/screens "$runout" -not -path '*/after-theme/*')
     done
+    # Coming back to the map with the What's new card, over and over from a fresh start: on Dec 27 Waybi closed by itself
+    # there once, on this screen only, and left no reason (#1918). Runs when a PR changes the What's new screens.
+    if [ "$dev" = fold-unfolded ] && [[ " ${device_screens[*]} " == *" whats-new "* ]]; then
+      for n in 1 2 3 4 5; do
+        if out_of_time; then not_run+=("whats-new-again $n ($dev)"); continue; fi
+        runout="$OUT/screens/run-$dev-whats-new-again-$n"; mkdir -p "$runout"
+        screens_db_reset
+        resources
+        adb logcat -c || true
+        echo "::group::Back to the map with the card, start $n of 5 ($dev)"
+        (cd .maestro/ci && mtest "Back to the map with the card, start $n" whats-new-again.yaml --test-output-dir "../../$runout" > "../../$runout/maestro.log" 2>&1)
+        rc=$?
+        cat "$runout/maestro.log"
+        echo "::endgroup::"
+        if [ "$rc" -ne 0 ]; then
+          status=1
+          echo "::error::Coming back to the map with the What's new card failed on $dev, start $n of 5."
+          echo "Coming back to the map with the What's new card failed on $dev, start $n of 5." >> "$OUT/screens/$FAILS_NAME"
+          adb exec-out screencap -p > "$OUT/screens/whats-new-again--stopped-$n--$dev.png"
+          echo "::group::On screen when it stopped ($dev)"; on_screen; echo "::endgroup::"
+          crash_log "Back to the map with the card, start $n"
+        fi
+      done
+    fi
     if [ -n "$size" ]; then adb shell wm size reset; adb shell wm density reset; fi
     if [ -n "$font" ]; then adb shell settings put system font_scale 1.0; fi
     if [ "$nav" = threebutton ]; then adb shell cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.gestural || true; sleep 3; fi
@@ -468,11 +521,11 @@ if runs live && [ "${POWER_SAVE:-false}" = true ]; then
   fi
 fi
 # Arriving at places (#1605, the switch-on PR on #1707), about 18 minutes, for PRs that change tracking or places
-# (mobile-qa.yml's tracking paths cover both), in its own part, places: a real arrival at a watched place is saved, nothing is
-# saved while no circle hears or without location all the time (scripts/ciPlaceArrival.sh), and an arrival kept
-# offline goes once the phone is back, but never once nobody hears (.maestro/ci/visits-offline.yaml).
-# The places part runs on every release and whenever tracking changes; in live, after tracking after power saving, it
-# took that part past its limit (Dec 28).
+# (mobile-qa.yml's tracking paths cover both), in its own part, places: a real arrival at a watched place is saved,
+# nothing is saved while no circle hears or without location all the time (scripts/ciPlaceArrival.sh), and an arrival
+# kept offline goes once the phone is back, but never once nobody hears (.maestro/ci/visits-offline.yaml). It runs on
+# every release and whenever tracking or places change; in live, after tracking after power saving, it took that part
+# past its limit (Dec 28).
 if runs places; then
   mkdir -p "$OUT/place-arrival"
   echo "::group::Arriving at places: signing in and starting tracking"
@@ -504,6 +557,8 @@ if runs places; then
       echo "::endgroup::"
       crash_log "Visits sent once back online"
     fi
+    # It turns airplane mode on and off; stopped midway it leaves it on, and every later flow loses Metro.
+    adb shell cmd connectivity airplane-mode disable >/dev/null 2>&1 || true
   fi
 fi
 # Live with Waybi closed (#1805), about 20 minutes, so only for releases (a version change in app.config.js), the live-closed label

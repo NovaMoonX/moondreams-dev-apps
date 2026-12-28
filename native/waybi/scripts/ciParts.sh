@@ -27,13 +27,16 @@ all_screens=false
 [ "$EVENT" = pull_request ] && { [ "$release" = true ] || [ "${ALL_SCREENS:-false}" = true ] || [ "${SCREENS_LIB:-false}" = true ]; } && all_screens=true
 echo "all-screens=$all_screens" >> "$out"
 # Spread: five or more changed screens flows. Each changed screen also runs on four phones (two Fold 8 screens, three
-# buttons, the OnePlus 12), so two runners each taking two of those passed the 70-minute limit (Dec 28: the second
-# group's 13 changed screens came to about 80 minutes). Then four screens runners each take one phone and a quarter of
-# the light pass.
+# buttons, the OnePlus 12), so two runners each taking two of those passed the 70-minute limit (Dec 28: #1926 alone
+# took 63 minutes, and the next group's 13 changed screens came to about 80). Then four screens runners each take one
+# phone and a quarter of the light pass.
 changed=0
 [ -n "${SCREENS:-}" ] && changed=$(printf '%s\n' $SCREENS | sed -E 's#.*/##; s#(\.after-theme)?\.yaml$##' | sort -u | grep -c .)
 spread=false
 [ "$EVENT" = pull_request ] && [ "$changed" -ge 5 ] && spread=true
+# With every screen on (all-screens) and any changed flow, each runner already has a third of the light pass, so two
+# phones of changed flows on top come too close to 70 minutes (Dec 28, #1979: four changed flows): spread then too.
+[ "$EVENT" = pull_request ] && [ "$all_screens" = true ] && [ "$changed" -ge 1 ] && spread=true
 echo "spread-screens=$spread" >> "$out"
 if [ "$spread" = true ]; then
   echo 'parts=["core","screens","screens-2","screens-3","screens-4","live","places"]' >> "$out"
@@ -50,7 +53,7 @@ if [ "$EVENT" = push ]; then
   echo "run-core=build" >> "$out"
   skip screens "pushes to main run no flows."
   skip screens-2 "pushes to main run no flows."
-  skip live "pushes to main run no flows; Live with Waybi closed runs on main once a day."
+  skip live "pushes to main run no flows; Live with Waybi closed runs on main by hand."
   skip places "pushes to main run no flows."
 else
   echo "run-core=true" >> "$out"
@@ -73,15 +76,10 @@ else
   if [ "$EVENT" = pull_request ] && { [ "$release" = true ] || [ "${TRACKING:-false}" = true ]; }; then
     echo "run-places=true" >> "$out"
   elif [ "$EVENT" = pull_request ]; then
-    skip places "this PR changes no tracking code and isn't a release."
+    skip places "this PR changes no tracking or places code and isn't a release."
   else
     skip places "a run on main checks Live, not arriving at places."
   fi
-fi
-# THROWAWAY (measuring PR, never merged): only the places part runs.
-if [ -n "${GITHUB_RUN_ID:-}" ] && [ -e native/waybi/.places-only ]; then
-  for p in core screens screens-2 live; do skip "$p" "a throwaway run of arriving at places only."; done
-  echo "run-places=true" >> "$out"
 fi
 { echo "not-run<<EOF"; printf '%s' "$not_run"; echo "EOF"; } >> "$out"
 [ "$release" = false ] || echo "This PR changes Waybi's version: every part runs."

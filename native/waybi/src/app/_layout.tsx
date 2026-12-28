@@ -112,6 +112,7 @@ function Routes() {
         <Stack.Screen name='index' />
         <Stack.Screen name='(tabs)' />
         <Stack.Screen name='account' />
+        <Stack.Screen name='whats-new' />
         <Stack.Screen name='add-phone' />
         <Stack.Screen name='delete-account' />
         <Stack.Screen name='onboarding/start-or-join' />
@@ -128,6 +129,8 @@ function Routes() {
         <Stack.Screen name='places/circles' options={{ gestureEnabled: false }} />
         <Stack.Screen name='places/yours' />
         <Stack.Screen name='places/[key]' />
+        <Stack.Screen name='alerts/index' />
+        <Stack.Screen name='alerts/[uid]' />
         <Stack.Screen name='tracking' />
         <Stack.Screen name='location-ask' />
         <Stack.Screen name='location-needed' />
@@ -136,6 +139,7 @@ function Routes() {
         <Stack.Screen name='dev/keyboard' />
         <Stack.Screen name='dev/visits' />
         <Stack.Screen name='dev/theme' />
+        <Stack.Screen name='dev/look' />
       </Stack.Protected>
       <Stack.Protected guard={user === null} redirectTo={start}>
         {/* Once the intro is seen (Skip, the last page or "I already have an account"), the welcome gives way to

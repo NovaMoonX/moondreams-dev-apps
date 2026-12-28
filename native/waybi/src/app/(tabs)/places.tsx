@@ -95,14 +95,13 @@ function Section({
         ) : null}
       </View>
       <Group>
-        {shown.map((place, index) => (
+        {shown.map((place) => (
           <PlaceRow
             key={place.key}
             testID={`place-${place.name}`}
             kind={place.kind}
             name={place.name}
             line={placeLine(place, circles)}
-            isLast={index === shown.length - 1}
             onPress={() => openPlace(place)}
           />
         ))}

@@ -1,4 +1,5 @@
 import { Button, Screen } from '@moondreams/native-ui';
+import { getDatabase, onValue, ref } from '@react-native-firebase/database';
 import { Redirect } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Text } from 'react-native';
@@ -46,6 +47,16 @@ export default function VisitsCheck() {
     const timer = setInterval(read, 1000);
     return () => clearInterval(timer);
   }, []);
+  // Whether the database connection is up, so the check waits for airplane mode to really cut it before recording:
+  // a write made in the second or two before the phone drops its connection goes at once (Dec 28, #1974).
+  const [connected, setConnected] = useState<boolean | null>(null);
+  useEffect(
+    () =>
+      onValue(ref(getDatabase(), '.info/connected'), (snapshot) =>
+        setConnected(snapshot.val() === true),
+      ),
+    [],
+  );
   if (!__DEV__) return <Redirect href='/' />;
   const waiting = visits.filter((v) => !v.sent).length;
 
@@ -65,13 +76,22 @@ export default function VisitsCheck() {
       >
         {heard ? 'Nobody hears' : 'A circle hears'}
       </Button>
-      <Text testID='visits-heard' className='text-foreground font-sans text-base'>
+      <Text
+        testID='visits-heard'
+        className='text-foreground font-sans text-base'
+      >
         {heard ? 'Heard by: 1 circle' : 'Heard by: nobody'}
       </Text>
       <Text
         testID='visits-recorded'
         className='text-foreground font-sans text-base'
       >{`Recorded: ${visits.length}`}</Text>
+      <Text
+        testID='visits-connection'
+        className='text-foreground font-sans text-base'
+      >
+        {connected ? 'Database: connected' : 'Database: not connected'}
+      </Text>
       <Text
         testID='visits-waiting'
         className='text-foreground font-sans text-base'

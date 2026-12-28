@@ -8,6 +8,8 @@ on:
     paths:
       - 'database.rules.json'
       - 'scripts/checks/rtdbRules.py'
+      - 'scripts/checks/waybiPlacesRules.ts'
+      - 'native/waybi/src/places/placeModel.ts'
       - 'firebase.json'
       - '.github/workflows/rtdb-rules.yml'
 permissions:
@@ -34,3 +36,7 @@ jobs:
       # The same pinned Firebase CLI the phone checks use (mobile-qa.yml), run with npx so the job installs nothing else.
       - name: Run the rules matrix on the database emulator
         run: npx --yes firebase-tools@15.27.0 emulators:exec --only database --project demo-rules-matrix "python3 scripts/checks/rtdbRules.py"
+      # Waybi's places (who hears about a place you save) as the phone writes them, against the same emulator. Nothing
+      # ran it until Dec 28. tsx pinned to the lockfile's version.
+      - name: Run Waybi's places rules on the database emulator
+        run: npx --yes firebase-tools@15.27.0 emulators:exec --only database --project demo-rules-matrix "npx --yes tsx@4.23.12 scripts/checks/waybiPlacesRules.ts"
