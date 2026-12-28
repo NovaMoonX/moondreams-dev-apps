@@ -5,9 +5,9 @@ import { createRoot } from 'react-dom/client';
 import { Provider } from 'react-redux';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 
-import CatAnniversaryBanners from '@apps/nine-lives/components/CatAnniversaryBanners';
-import CatPillSelector from '@apps/nine-lives/components/CatPillSelector';
-import CatsSection from '@apps/nine-lives/components/CatsSection';
+import ExpensesSection from '@apps/nine-lives/components/ExpensesSection';
+import HealthRecordsSection from '@apps/nine-lives/components/HealthRecordsSection';
+import QuickAddPreventiveModal from '@apps/nine-lives/components/QuickAddPreventiveModal';
 import { AttentionFocusContext } from '@apps/nine-lives/context/attentionFocusContext';
 import { setCats } from '@apps/nine-lives/store/slices/catsSlice';
 import type { Cat } from '@apps/nine-lives/types';
@@ -59,23 +59,18 @@ const cats = [
 ];
 store.dispatch(setCats(cats));
 
-const auth = { user: null, loading: false, isAdmin: false, rememberedAccounts: [] } as unknown as AuthContextValue;
-const options = cats.map(({ id, name, photoURL }) => ({ value: id, label: name, photoURL }));
+const auth = { user: { uid: 'sample', displayName: 'Sample' }, loading: false, isAdmin: false, rememberedAccounts: [] } as unknown as AuthContextValue;
+const which = new URLSearchParams(window.location.search).get('show');
 
 function Screen() {
-  const [value, setValue] = useState(['biscuit']);
+  const [isOpen, setIsOpen] = useState(true);
   return (
-    <main className='bg-background text-foreground min-h-dvh space-y-4 p-4'>
-      <div data-shot='banners'>
-        <CatAnniversaryBanners householdId='sample' />
-      </div>
-      <div data-shot='cats'>
-        <CatsSection householdId='sample' />
-      </div>
-      <div data-shot='picker' className='bg-card border-border space-y-3 rounded-lg border p-4'>
-        <CatPillSelector catOptions={options} value={value} onValueChange={setValue} />
-        <CatPillSelector catOptions={options} value={value} onValueChange={setValue} size='sm' />
-      </div>
+    <main className='bg-background text-foreground min-h-dvh p-4'>
+      {which === 'expense' ? <ExpensesSection householdId='sample' /> : null}
+      {which === 'record' ? <HealthRecordsSection householdId='sample' /> : null}
+      {which === 'dose' ? (
+        <QuickAddPreventiveModal isOpen={isOpen} householdId='sample' cats={cats} onClose={() => setIsOpen(false)} />
+      ) : null}
     </main>
   );
 }

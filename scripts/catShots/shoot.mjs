@@ -67,28 +67,22 @@ async function shoot(repo) {
   const page = await context.newPage();
   page.on('pageerror', (error) => console.log(`page error: ${error.message}`));
   await page.clock.setFixedTime(new Date('2026-12-28T18:00:00Z'));
-  await page.goto(origin);
-  await page.locator('[data-shot="cats"] img').first().waitFor({ timeout: 20000 });
   const shots = {};
   const spoken = {};
-  const take = async (name, target) => {
+  for (const [show, section, add] of [['expense', 'Expenses', 'Log'], ['record', 'Records', 'Add'], ['dose', null, null]]) {
+    await page.goto(`${origin}/?show=${show}`);
+    if (section) {
+      await page.getByText(section, { exact: true }).first().click();
+      await page.getByRole('button', { name: add, exact: true }).click();
+    }
+    const picker = page.getByRole('group', { name: 'Cats' });
+    await picker.waitFor({ timeout: 20000 });
+    await picker.getByRole('button', { name: 'Biscuit' }).click();
     await page.mouse.move(0, 0);
-    await page.waitForTimeout(700);
-    shots[name] = (await target.screenshot({ animations: 'disabled' })).toString('base64');
-    spoken[name] = await target.ariaSnapshot();
-  };
-  const cats = page.locator('[data-shot="cats"]');
-  const tile = (name) => cats.locator('button', { hasText: name }).first();
-  await take('cat-list', cats);
-  await take('banners', page.locator('[data-shot="banners"]'));
-  await take('picker', page.locator('[data-shot="picker"]'));
-  await tile('Biscuit').click();
-  await take('cat-page-photo', cats);
-  await tile('Juniper').click();
-  await take('cat-page-no-photo', cats);
-  await cats.locator('button', { hasText: 'Edit' }).last().click();
-  await page.waitForTimeout(800);
-  await take('edit-no-photo', page.locator('dialog[open], [role="dialog"]').first());
+    await page.waitForTimeout(900);
+    shots[show] = (await page.screenshot({ animations: 'disabled' })).toString('base64');
+    spoken[show] = await picker.ariaSnapshot();
+  }
   await context.close();
   return { shots, spoken };
 }
