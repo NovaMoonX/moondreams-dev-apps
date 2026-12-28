@@ -38,6 +38,12 @@ public final class WaybiTrackingModule: Module {
     // (src/lib/firebase/appCheck.ts), and uploads wait for it, so nothing touches the database before.
     Function("configureUploads") { (_: String?, _: Int?, _: Bool) in Uploader.firebaseConfigured = true }
 
+    // #1605: the places to watch for arriving and leaving, as JSON from src/places/watchList.ts, and the visits kept.
+    Function("setWatchedPlaces") { (placesJson: String) in GeofenceController.shared.setPlaces(json: placesJson) }
+
+    Function("getVisits") { (limit: Int) -> [String] in
+      GeofenceController.shared.visits(limit: max(1, min(limit, 200)))
+    }
     // iOS uploads nothing until Waybi opens, so the app sends the waiting picks itself; only the hold is kept here.
     Function("holdUploads") { (held: Bool, _: String?, _: String?) in TrackingController.shared.holdUploads(held) }
 
@@ -60,7 +66,10 @@ public final class WaybiTrackingModule: Module {
 /// Resumes tracking at launch, including when iOS relaunches the app in the background for a location event.
 public final class WaybiTrackingAppDelegate: ExpoAppDelegateSubscriber {
   public func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
-    if launchOptions?[.location] != nil { TrackingController.shared.prepareForLocationLaunch() }
+    if launchOptions?[.location] != nil {
+      TrackingController.shared.prepareForLocationLaunch()
+      GeofenceController.shared.prepareForLocationLaunch()
+    }
     TrackingController.shared.resumeIfTracking()
     return true
   }

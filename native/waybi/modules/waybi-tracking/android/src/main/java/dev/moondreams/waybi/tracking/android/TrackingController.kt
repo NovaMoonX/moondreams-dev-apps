@@ -114,6 +114,7 @@ internal object TrackingController {
                     commit(r.state, r.commands, account = null)
                 }
                 store.keepOnly(signedIn)
+                GeofenceController.reset(context)
                 counters.add(if (signedIn == null) "account.signedOut" else "account.signedIn")
                 if (signedIn != null) SyncWorker.Scheduler.request(context, dev.moondreams.waybi.tracking.SyncUrgency.NOW)
             }
@@ -127,6 +128,7 @@ internal object TrackingController {
         if (!startService(needBackground = false)) return
         saveStoppedReason(null)
         send(Event.Start(now()))
+        GeofenceController.resume(context) // #1605: places are watched while tracking runs
     }
 
     /**
@@ -138,6 +140,7 @@ internal object TrackingController {
         // Saved before the stop is queued: the upload the stop asks for reads it.
         saveStoppedReason(reason?.takeIf { it in STOPPED_REASONS })
         send(Event.Stop(now()))
+        GeofenceController.pause(context)
     }
 
     /** Why tracking is stopped, while it is; null once it runs again or when nobody gave a reason. */
@@ -158,6 +161,8 @@ internal object TrackingController {
     fun resumeIfTracking(appContext: Context, opened: Boolean = false) {
         init(appContext)
         if (state.mode == Mode.STOPPED) return
+        // Geofences need no service: after a restart they go back up even if Android refuses the service just then.
+        GeofenceController.resume(context)
         // A refused start still restores: with no service the profile it sets goes to the fallback request, so the
         // fresh spot after a gap is still asked for.
         // A service Android left running but out of the foreground is asked back in; with no service, one is started.
@@ -257,6 +262,7 @@ internal object TrackingController {
             source = source,
         )
         send(Event.Sample(now, point))
+        GeofenceController.fix(context, now, point)
     }
 
     /** Fixes from the fallback request: dropped once the service is back, since it has its own. */
