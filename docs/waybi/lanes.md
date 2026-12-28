@@ -14,6 +14,7 @@ A lane's thread is its Claude Duet thread, and the coordinator is the channel se
 | ci | `lane:ci` | `cmsg_01MBGmdcHP6UxaDpHw43gVv2Jb2ws1uiGhs2zphz82pajt` | Issue #1533, PR #1652 |
 | places | `lane:places` | `cmsg_01MBGmdcHP6UxaDpHw43gVv2Eg317a9YGLsZ9c6xgUFhtG` | Issue #1604, PR #1685 |
 | live | `lane:live` | `cmsg_01MBGmdcHP6UxaDpHw43gVv245E7Md7QqysCvYHdFgSo5U` | Issues #1673 to #1679, #1598 (one-to-one sharing), #1599 (breaks per circle), #1602 (a person's page with Directions), #1606 (push and alerts), #1607 (day history); PRs #1680, #1682, #1686, #1689, #1690, #1691, #1693, #1698, #1705, #1708, #1711 |
+| reports | `lane:reports` | `cmsg_01MBGmdcHP6UxaDpHw43gVv2CGUqSgaWR3Fr1DCWy2wKay` | **Report a problem**: PRs #1928 shared rules, #1933 server, #1939 the owner's Drive and Sheet, #1956 the app |
 
 A new issue or PR takes its lane's label when it is opened. Never add or remove `eas-build`: that label is the owner's, and it starts a build for her phone.
 
@@ -29,6 +30,13 @@ Feedback fixes, the tracking service and both uploaders, the battery test, relea
 - Sign-in, account and intro: `native/waybi/src/auth/`, `native/waybi/src/account/`, `native/waybi/src/app/account.tsx`, `sign-in*.tsx`, `add-phone.tsx`, `welcome.tsx`, `native/waybi/src/onboarding/`.
 - Update screen and debug details: `native/waybi/src/versionGate/`, `native/waybi/src/debug/`.
 - Releases: `native/waybi/app.config.js`, `eas.json`, `BETA_UPDATE_NOTES.txt`, `src/constants/version.ts`, `src/constants/whatsNew.ts`, `.github/workflows/mobile-release*.yml`, `mobile-pr-builds*.yml`, `mobile-version-gate.yml`, `docs/waybi/release-checklist.md`.
+
+### reports
+
+**Report a problem** in the app, what keeps and answers a report, and the owner's side of it.
+
+- App: `native/waybi/src/reports/`, `native/waybi/src/app/report/`, `native/waybi/src/app/reports/`, `native/waybi/modules/waybi-picture/`.
+- Server: `functions/src/apps/waybi/problemReports.ts` and the `report*.ts` files beside it; shared rules in `packages/shared/src/reports/`.
 
 ### ci
 

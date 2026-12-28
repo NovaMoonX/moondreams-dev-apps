@@ -73,6 +73,7 @@ import { MyPin } from '@/map/MyPin';
 import { RefreshingPin } from '@/map/pinRefresh';
 import { PlacesOnMap } from '@/places/PlacesOnMap';
 import { usePlaces } from '@/places/usePlaces';
+import { ReportButton } from '@/reports/ReportButton';
 
 // The map home (canvas boards ScreenMap and DarkMap): the circle on show, everyone in it you can see as an avatar
 // at their spot, and a sheet listing them with how fresh each spot is (src/data/freshness.ts), redrawn whenever what
@@ -107,6 +108,8 @@ const RIDE_HEIGHT = 56;
 const RIDE_GAP = 12;
 /** Where the top controls end, with a little room, until they are laid out. */
 const TOP_CONTROLS_BOTTOM = 12 + 44 + 8;
+/** **Report a problem** sits under Add someone, so the row's names keep their room: its height and the gap above it. */
+const REPORT_ROOM = 44 + 8;
 const TOP_SNAP = SNAPS.length - 1;
 /** The What's new card's height until it is laid out, its gap above the sheet, and the row's gap above it. */
 const NEWS_HEIGHT = 66;
@@ -720,12 +723,17 @@ export default function MapHome() {
   // The map's size, so folding or unfolding the phone frames the circle again (below).
   const [mapSize, setMapSize] = useState({ width: 0, height: 0 });
   const [controlsBottom, setControlsBottom] = useState(TOP_CONTROLS_BOTTOM);
-  const creditFadeStart = controlsBottom + RIDE_HEIGHT;
+  const reportBottom = controlsBottom + REPORT_ROOM;
+  const creditFadeStart = reportBottom + RIDE_HEIGHT;
   const position = useSharedValue(0);
   const sheetAt = useSharedValue(1);
   const ridesOnSheet = useAnimatedStyle(() => ({
     transform: [{ translateY: position.value - rideLift.value }],
     opacity: interpolate(position.value - rideLift.value, [creditFadeStart, creditFadeStart + 48], [0, 1], Extrapolation.CLAMP),
+  }));
+  // Opened up, the list covers this button's place, so it goes before the list reaches it.
+  const clearsSheet = useAnimatedStyle(() => ({
+    opacity: interpolate(position.value, [reportBottom, reportBottom + 32], [0, 1], Extrapolation.CLAMP),
   }));
   const newsRidesOnSheet = useAnimatedStyle(() => ({
     transform: [{ translateY: position.value }],
@@ -1031,7 +1039,7 @@ export default function MapHome() {
 
         {shownCircle ? (
           <View
-            className='absolute left-4 right-4 top-2.5 flex-row items-start justify-between gap-3 py-0.5'
+            className='absolute left-4 right-3.5 top-2.5 flex-row items-start justify-between gap-3 py-0.5 pr-0.5'
             pointerEvents='box-none'
             onLayout={(event) => {
               const { y, height } = event.nativeEvent.layout;
@@ -1051,6 +1059,7 @@ export default function MapHome() {
             <Pressable
               accessibilityRole='button'
               accessibilityLabel='Add someone'
+              hitSlop={2}
               onPress={() => {
                 // The circle's own page has its invite link and code.
                 if (circle) router.push({ pathname: '/circles/[cid]', params: { cid: circle.cid } });
@@ -1061,6 +1070,15 @@ export default function MapHome() {
             </Pressable>
           </View>
         ) : null}
+        {/* Under Add someone, and in its place for someone in no circle. The 2 around it are its touch area. */}
+        <Animated.View
+          pointerEvents={sheetIndex === TOP_SNAP ? 'none' : 'box-none'}
+          importantForAccessibility={sheetIndex === TOP_SNAP ? 'no-hide-descendants' : 'auto'}
+          accessibilityElementsHidden={sheetIndex === TOP_SNAP}
+          style={[styles.report, { top: shownCircle || loading ? controlsBottom - 2 : 10 }, clearsSheet]}
+        >
+          <ReportButton isRound />
+        </Animated.View>
 
         {/* The map's own corner: the credit OpenStreetMap asks for, and Center on me, riding just above the sheet. */}
         <Animated.View
@@ -1291,6 +1309,7 @@ export default function MapHome() {
 
 // Rounded 28pt at the top with the 40×5 handle and no shadow, as the shared Sheet draws it.
 const styles = StyleSheet.create({
+  report: { position: 'absolute', right: 14, padding: 2 },
   // Read by Maestro, never seen: a line too small and faint to show, in development builds only.
   probe: { position: 'absolute', left: 0, top: 0, fontSize: 2, lineHeight: 3, opacity: 0.02 },
   sheet: { borderTopLeftRadius: 28, borderTopRightRadius: 28 },

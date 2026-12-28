@@ -1,0 +1,186 @@
+# Reporting a problem, from the map's button to the answer: the form with its picture in and out, What's sent, the report
+# arriving at the server, Your reports, a question, a fix, a report with no signal, the button on every tab and the shake question.
+appId: dev.moondreams.waybi
+# Signal back on however the flow ends, so later flows keep a network.
+onFlowComplete:
+  - runFlow: ../net/restore.yaml
+---
+- runFlow: lib/start.yaml
+- extendedWaitUntil:
+    visible:
+      id: circle-switcher
+    timeout: 30000
+- extendedWaitUntil:
+    visible: Kai.*
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: 01-map-button
+
+# The shake question, then Not now.
+- tapOn:
+    id: dev-shake
+- extendedWaitUntil:
+    visible: Did something go wrong\?
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: 02-shake
+- tapOn:
+    id: shake-not-now
+- extendedWaitUntil:
+    notVisible: Did something go wrong\?
+    timeout: 5000
+
+# The form, with the picture out, then in.
+- tapOn:
+    id: report-a-problem
+- extendedWaitUntil:
+    visible: What happened\?
+    timeout: 10000
+- tapOn:
+    id: report-words
+- inputText: The map opened zoomed out to the whole state.
+- hideKeyboard
+- waitForAnimationToEnd
+- takeScreenshot: 03-form
+- tapOn:
+    id: add-picture
+- extendedWaitUntil:
+    visible:
+      id: picture-in
+    timeout: 5000
+- waitForAnimationToEnd
+- takeScreenshot: 04-picture-in
+- tapOn:
+    id: take-picture-out
+- scrollUntilVisible:
+    element:
+      id: open-whats-sent
+- tapOn:
+    id: open-whats-sent
+- extendedWaitUntil:
+    visible: As you typed them
+    timeout: 5000
+- waitForAnimationToEnd
+- takeScreenshot: 05-whats-sent
+- tapOn:
+    id: back
+- extendedWaitUntil:
+    visible: What happened\?
+    timeout: 5000
+
+# Leaving with words typed asks first.
+- tapOn:
+    id: back
+- extendedWaitUntil:
+    visible: Leave without sending\?
+    timeout: 5000
+- tapOn: Keep writing
+- extendedWaitUntil:
+    notVisible: Leave without sending\?
+    timeout: 5000
+
+# Sent: the thanks shows only once the server has it.
+- tapOn:
+    id: send-report
+- extendedWaitUntil:
+    visible: Thanks, Test. We got it.
+    timeout: 45000
+- assertVisible: The map opened zoomed out to the whole state.
+- runScript: ../ci/scripts/reportsSeed.js
+- extendedWaitUntil:
+    visible: A question for you
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: 06-your-reports
+
+# A question, and the answer box over the keyboard.
+- scrollUntilVisible:
+    element:
+      id: report-WB-901
+- tapOn:
+    id: report-WB-901
+- extendedWaitUntil:
+    visible: Had you just switched to another circle\?
+    timeout: 5000
+- waitForAnimationToEnd
+- takeScreenshot: 07-question
+- tapOn:
+    id: back
+- scrollUntilVisible:
+    element:
+      id: report-WB-902
+- tapOn:
+    id: report-WB-902
+- extendedWaitUntil:
+    visible: Get the update
+    timeout: 5000
+- waitForAnimationToEnd
+- takeScreenshot: 08-fixed
+- tapOn:
+    id: back
+- extendedWaitUntil:
+    visible: Your reports
+    timeout: 5000
+
+# With no signal the report stays on the phone and says so, and goes out by itself once the signal is back.
+- runFlow: ../net/cut.yaml
+- tapOn:
+    id: report-another
+- extendedWaitUntil:
+    visible: What happened\?
+    timeout: 10000
+- tapOn:
+    id: report-words
+- inputText: The list stayed empty in the tunnel.
+- hideKeyboard
+- tapOn:
+    id: send-report
+- extendedWaitUntil:
+    visible: Saved on your phone. It goes out when you’re back online.
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: 09-no-signal
+- runFlow: ../net/restore.yaml
+- extendedWaitUntil:
+    visible: Thanks, Test. We got it.
+    timeout: 90000
+- tapOn:
+    id: back
+
+# The button on the other tabs, with a question waiting.
+- extendedWaitUntil:
+    visible:
+      id: map-screen
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: 10-map-question
+# The list opened up covers the button's place, so the button is gone, and back with the list folded.
+- tapOn:
+    id: people-sheet-header
+- waitForAnimationToEnd
+- assertNotVisible:
+    id: report-a-problem
+- takeScreenshot: 10b-list-up
+- back
+- extendedWaitUntil:
+    visible:
+      id: report-a-problem
+    timeout: 5000
+- tapOn:
+    id: tab-places
+- extendedWaitUntil:
+    visible:
+      id: add-place
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: 11-places
+- tapOn:
+    id: tab-sharing
+- extendedWaitUntil:
+    visible: The map shows who you see. This is who sees you.
+    timeout: 10000
+- scrollUntilVisible:
+    element:
+      id: shake-switch
+- waitForAnimationToEnd
+- takeScreenshot: 12-sharing

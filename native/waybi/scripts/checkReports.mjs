@@ -2,15 +2,26 @@
 // location, name or id can), what waits on the phone with no signal, and that every screen has a name for a report.
 // The app has no test runner, so this runs the pure files with Node's type stripping. Run: npm run -s reports:check
 import assert from 'node:assert/strict';
-import { readdirSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { cleanErrorCode, healthLog, reportDetails } from '../../../packages/shared/src/reports/details.ts';
 import { addWaiting, afterTry, isStuck, MAX_TRIES, MAX_WAITING, nextToSend, tryAgain } from '../../../packages/shared/src/reports/outbox.ts';
 import { createShakeDetector, SHAKE_READ_MS } from '../../../packages/shared/src/reports/shake.ts';
+import {
+  conversation,
+  MAX_WORDS,
+  questionsWaiting,
+  readMyReports,
+  reportPathOf,
+  reportsLine,
+  STATUS_LOOK,
+  thanksLine,
+  whenLine,
+} from '../src/reports/reportModel.ts';
 import { REPORT_SCREENS, reportScreen } from '../src/reports/screens.ts';
-import { leftOutLine, pictureLine } from '../src/reports/sentCopy.ts';
+import { leftOutLine, pictureLine, sentRows } from '../src/reports/sentCopy.ts';
 
 let passed = 0;
 let failed = 0;
@@ -213,6 +224,11 @@ check('a report leaves only once it is sent or refused, and the same one is not 
   assert.equal(addWaiting(one, made('a', 0)).length, 1);
   assert.deepEqual(afterTry(one, 'a', 'sent', 1), []);
   assert.deepEqual(afterTry(one, 'a', 'refused', 1), []);
+  // No signal: kept, tried again a little later, and no try used up.
+  const cutOff = afterTry(one, 'a', 'unreached', 1000);
+  assert.equal(cutOff[0].tries, 0);
+  assert.equal(nextToSend(cutOff, 1001), null);
+  assert.equal(nextToSend(cutOff, 31_000).key, 'a');
   assert.equal(afterTry(one, 'b', 'sent', 1).length, 1);
 });
 check('a full list refuses the new report and keeps every old one', () => {
@@ -221,6 +237,7 @@ check('a full list refuses the new report and keeps every old one', () => {
   assert.equal(addWaiting(full, made('one more', 99)), null);
 });
 
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const APP = join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'app');
 const routes = readdirSync(APP, { recursive: true })
   .map((file) => String(file).replaceAll('\\', '/'))
@@ -248,6 +265,113 @@ check('the words follow what is in the report: a picture that shows people is ne
   assert.match(pictureLine(reportScreen(['places', '[key]']).shows), /places/);
   assert.match(pictureLine(reportScreen(['circles', '[cid]']).shows), /people in your circles, your places and an invite code\.$/);
   assert.equal(pictureLine(reportScreen(['welcome']).shows), 'It shows this screen as it was.');
+});
+
+const DETAILS = reportDetails({
+  appVersion: '0.1.7',
+  build: '12',
+  platform: 'android',
+  systemVersion: '16',
+  phone: 'OnePlus CPH2583',
+  screen: 'Map',
+  textScale: 1.3,
+  windowWidth: 412,
+  windowHeight: 915,
+  theme: 'light',
+  isOnline: true,
+  locationAccess: 'always',
+  isBatterySaverOn: false,
+  errorCode: 'functions/unavailable',
+});
+const OTHER = {
+  appVersion: '9.9.9',
+  build: '99',
+  platform: 'ios',
+  systemVersion: '99',
+  phone: 'iPhone',
+  screen: 'Places',
+  textScale: 2,
+  windowWidth: 999,
+  windowHeight: 999,
+  theme: 'dark',
+  isOnline: false,
+  locationAccess: 'off',
+  isBatterySaverOn: true,
+  errorCode: 'auth/internal-error',
+};
+const ALWAYS_KNOWN = ['appVersion', 'platform', 'screen'];
+check('What’s sent shows every detail that is sent: changing any one changes a row', () => {
+  const rows = (details) => JSON.stringify(sentRows(details, 'Sam Rivera', false));
+  for (const key of Object.keys(DETAILS)) {
+    assert.ok(key in OTHER, `give ${key} another value here`);
+    assert.notEqual(rows({ ...DETAILS, [key]: OTHER[key] }), rows(DETAILS), `${key} is sent but has no row in sentRows`);
+    if (!ALWAYS_KNOWN.includes(key))
+      assert.doesNotMatch(rows({ ...DETAILS, [key]: null }), /null|undefined|NaN/, `${key} not known`);
+  }
+  assert.match(JSON.stringify(sentRows(DETAILS, 'Sam Rivera', true)), /Added by you/);
+});
+
+const MIN = 60_000;
+const at = (text) => new Date(text).getTime();
+const mine = (status, more = {}) => ({ words: 'The map is blank', sentAt: 1000, status, ...more });
+
+check('a person’s own reports read newest first, and a broken row is left out', () => {
+  const read = readMyReports({
+    'WB-1': mine('new'),
+    'WB-2': mine('fixed', { sentAt: 3000, fixedIn: '0.1.8' }),
+    'WB-3': { status: 'new' },
+    'not-a-number': mine('new'),
+    'WB-4': mine('something later', { sentAt: 2000 }),
+  });
+  assert.deepEqual(read.map(({ number, status }) => [number, status]), [
+    ['WB-2', 'fixed'],
+    ['WB-4', 'new'],
+    ['WB-1', 'new'],
+  ]);
+  assert.equal(read[0].fixedIn, '0.1.8');
+  for (const nothing of [null, undefined, 'x', 7]) assert.deepEqual(readMyReports(nothing), []);
+});
+check('a question counts until it is answered, and comes before what is being fixed', () => {
+  const read = readMyReports({ 'WB-1': mine('question'), 'WB-2': mine('fixing'), 'WB-3': mine('new') });
+  assert.equal(questionsWaiting(read), 1);
+  assert.equal(reportsLine(read), 'A question for you');
+  assert.equal(reportsLine(readMyReports({ 'WB-2': mine('fixing') })), '1 being fixed');
+  assert.equal(reportsLine(readMyReports({ 'WB-3': mine('new') })), null);
+});
+check('a conversation starts with the report and always ends on an answer once there is one', () => {
+  const [asked] = readMyReports({
+    'WB-1': mine('question', { messages: { b: { from: 'waybi', at: 3000, text: 'Which circle?' }, a: { from: 'you', at: 2000, text: 'More' }, bad: { from: 'someone', at: 1, text: 'x' } } }),
+  });
+  assert.deepEqual(conversation(asked, false).map(({ text }) => text), ['The map is blank', 'More', 'Which circle?']);
+  const [fixed] = readMyReports({ 'WB-1': mine('fixed', { fixedIn: '9.0.0' }) });
+  assert.match(conversation(fixed, false).at(-1).text, /in the new Waybi/);
+  assert.match(conversation(fixed, true).at(-1).text, /have the fix/);
+  assert.equal(conversation(readMyReports({ 'WB-1': mine('new') })[0], true).length, 1);
+});
+check('when something was said reads as people say it', () => {
+  const now = at('2026-12-28T15:00:00');
+  assert.equal(whenLine(now - MIN, now), 'Just now');
+  assert.equal(whenLine(now + MIN, now), 'Just now');
+  assert.equal(whenLine(now + 60 * MIN, now), 'Today');
+  assert.equal(whenLine(at('2026-12-28T00:05:00'), now), 'Today');
+  assert.equal(whenLine(at('2026-12-27T23:55:00'), now), 'Yesterday');
+  assert.equal(whenLine(at('2026-12-22T12:00:00'), now), 'Tuesday');
+  assert.equal(whenLine(at('2026-12-21T12:00:00'), now), 'Dec 21');
+  assert.equal(whenLine(at('2025-12-28T12:00:00'), now), 'Dec 28, 2025');
+});
+check('thanks uses the first name only, and a notification opens only a report', () => {
+  assert.equal(thanksLine('Sam Rivera'), 'Thanks, Sam. We got it.');
+  assert.equal(thanksLine('  '), 'Thanks. We got it.');
+  assert.equal(reportPathOf('/reports/WB-12'), '/reports/WB-12');
+  for (const other of ['/reports/WB-12/../../account', '/person/abc', 'https://example.com/reports/WB-1', '/reports/', null, 7])
+    assert.equal(reportPathOf(other), null);
+});
+check('the app and the server agree on the paths, the statuses and the longest report', () => {
+  const server = readFileSync(join(ROOT, 'functions/src/apps/waybi/problemReports.ts'), 'utf8');
+  assert.ok(server.includes('path: `/reports/${number}`'), 'the server opens another path');
+  assert.equal(Number(/MAX_WORDS = (\d+)/.exec(server)?.[1]), MAX_WORDS);
+  const statuses = /REPORT_STATUSES = \[([^\]]+)\]/.exec(server)?.[1].match(/[a-z]+/g);
+  assert.deepEqual(statuses, Object.keys(STATUS_LOOK));
 });
 
 console.log(`${passed} passed, ${failed} failed`);

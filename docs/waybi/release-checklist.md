@@ -60,6 +60,14 @@ Each line names what to do and what should happen. A line that the Maestro flows
 - [ ] **Block someone** (a person's page, last row; Maestro `block.yaml`), with a second phone signed in as them: their map loses you within seconds and says "You don't see where they are", with no error. Take a break, end it, and close and open Waybi on their phone: the line never changes. **Unblock** in **Your account**, **People you blocked** brings you both back.
 - [ ] **Take someone out of a circle you made:** their phone says "You're no longer in …" once, and the old invite code no longer works.
 
+## Reporting a problem
+
+- [ ] **Shake the phone on the map** (a phone only, an emulator can't be shaken): **Did something go wrong?** opens once. Walking, running for a bus or putting the phone down never opens it. Turning off **Shake to report** on **Sharing** stops it.
+- [ ] **Report a problem from the map, then Add the picture:** the picture shows the map, the people on it, the buttons and the list, with nothing black or missing. **Take it out** leaves it out.
+- [ ] **What's sent:** every line is true of this phone.
+- [ ] **Send with airplane mode on:** **Your reports** says it is saved on your phone. Close Waybi, turn airplane mode off and open it: the report goes out by itself, once.
+- [ ] **A question on a report:** the phone is notified without the report's words, a tap opens that report with Waybi closed or open, and the answer goes out.
+
 ## Location and notifications
 
 - [ ] **Location ask, then each refusal** (Maestro `location-ask.yaml`): **Don't allow**, **While using the app** and **Allow all the time** each land where the flow expects, and the last goes on to the notifications ask.

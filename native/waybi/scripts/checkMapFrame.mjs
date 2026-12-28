@@ -68,6 +68,12 @@ const cases = [
     const fold = framePadding({ areaHeight: area, topCovered: TOP, bottomCovered: covered });
     assert.ok(fold.bottom >= covered + 30, `bottom ${fold.bottom}, covered ${covered}`);
   }],
+  ['the pin furthest up and to the right clears Report a problem, and one person stays in the middle', () => {
+    // The round buttons end 60 dp from the right edge; a pin is 60 dp across.
+    assert.ok(cameraFrame([sam, chris], padding).padding.right - 30 >= 60 + 8);
+    const { left, right } = cameraFrame([chris], padding).padding;
+    assert.equal(left, right);
+  }],
   ['one spot centres at street level', () => {
     const frame = cameraFrame([chris], padding);
     assert.equal(frame.kind, 'center');

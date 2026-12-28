@@ -88,6 +88,13 @@ export default function WaybiPrivacy() {
             <strong>People you block:</strong> who they are, by the name they
             had then, and when you blocked them. Only you can see this list.
           </li>
+          <li>
+            <strong>Problems you report:</strong> your name, what you write, a
+            picture of your screen if you add one, and details about your phone
+            and how Waybi was running, like its version, signal and battery. The
+            app lists all of it before you send. Waybi doesn&apos;t add where
+            you are, but a picture can show it.
+          </li>
         </DocList>
       </DocSection>
 
@@ -112,7 +119,8 @@ export default function WaybiPrivacy() {
           has an invite doesn&apos;t see it until they join. Nobody but you sees the path you took. A
           share with one person ends at the time you set, at most 7 days later.
           A break, a change to what a circle sees, or leaving a circle takes
-          effect right away.
+          effect right away. A problem you report is read by Waybi&apos;s maker,
+          with help from AI, and never by your circles.
         </p>
         <p>
           If you block someone, you stop seeing each other&apos;s location in
@@ -135,8 +143,9 @@ export default function WaybiPrivacy() {
       <DocSection title='Services Waybi uses'>
         <DocList>
           <li>
-            <strong>Google Firebase</strong> stores your account, circles and
-            location, signs you in and sends the texts with your sign-in codes.{' '}
+            <strong>Google Firebase</strong> stores your account, circles,
+            location and the problems you report, signs you in and sends the
+            texts with your sign-in codes.{' '}
             <a href='https://policies.google.com/privacy'>
               Google&apos;s privacy policy
             </a>
@@ -147,6 +156,18 @@ export default function WaybiPrivacy() {
             name and email with Waybi when you choose them.{' '}
             <a href='https://www.apple.com/legal/privacy/'>
               Apple&apos;s privacy policy
+            </a>
+            .
+          </li>
+          <li>
+            <strong>Google Drive and Sheets</strong> hold a copy of the problems
+            people report, in a private folder only Waybi&apos;s maker can open.
+          </li>
+          <li>
+            <strong>Claude, by Anthropic,</strong> is the AI that helps read
+            problem reports and find what went wrong.{' '}
+            <a href='https://www.anthropic.com/legal/privacy'>
+              Anthropic&apos;s privacy policy
             </a>
             .
           </li>
@@ -189,7 +210,12 @@ export default function WaybiPrivacy() {
           added stay there or go with you. Places that stay show as added by
           someone who left, without your name. Each spot on your path is removed
           about 30 days after your phone sent it, and each time you arrived or
-          left a place is removed about 30 days after Waybi saved it. Everything
+          left a place is removed about 30 days after Waybi saved it. A picture
+          in a problem report is deleted after 30 days and the rest of the
+          report after a year. All of a report goes sooner if you delete your
+          account. The copy in Google Drive goes the same day, or as soon as
+          Waybi can reach it. The words of an answer to you can stay in the
+          history of a private list. Everything
           else is kept while your account is open. When you delete your account
           in the app, your circles stop seeing you right away, and within 14
           days your Waybi data and phone number are removed for good. Your
