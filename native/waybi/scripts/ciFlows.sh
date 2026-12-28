@@ -60,6 +60,9 @@ crash_log() {
   echo "::group::$1: crashes on the phone"
   adb logcat -d -b crash 2>/dev/null | tail -n 80 || true
   adb logcat -d | grep -E -A12 "FATAL EXCEPTION|Fatal signal|ANR in dev.moondreams.waybi" | tail -n 80 || true
+  # Android closing Waybi without a crash (low memory, a restart, a freeze) leaves only these lines.
+  adb logcat -d -b events 2>/dev/null | grep -E "am_(crash|kill|proc_died|anr|low_memory).*|wm_(finish_activity|task_to_back|on_destroy_called)" | grep -E "moondreams|low_memory" | tail -n 30 || true
+  adb logcat -d 2>/dev/null | grep -iE "lowmemorykiller|lmkd|Killing [0-9]+:dev.moondreams|dev.moondreams.waybi.* (has died|exited)|Force finishing activity" | tail -n 30 || true
   echo "::endgroup::"
 }
 if runs core; then
@@ -412,6 +415,31 @@ if [ ${#screens[@]} -gt 0 ]; then
         mv "$shot" "$OUT/screens/${name}--$(basename "$shot" .png)--$dev.png"
       done < <(flow_shots .maestro/screens "$runout" -not -path '*/after-theme/*')
     done
+    # Coming back to the map with the What's new card, over and over from a fresh start: on Dec 27 Waybi closed by itself
+    # there once, on this screen only, and left no reason (#1918). Runs when a PR changes the What's new screens.
+    if [ "$dev" = fold-unfolded ] && [[ " ${device_screens[*]} " == *" whats-new "* ]]; then
+      for n in 1 2 3 4 5; do
+        if out_of_time; then not_run+=("whats-new-again $n ($dev)"); continue; fi
+        runout="$OUT/screens/run-$dev-whats-new-again-$n"; mkdir -p "$runout"
+        screens_db_reset
+        resources
+        adb logcat -c || true
+        echo "::group::Back to the map with the card, start $n of 5 ($dev)"
+        (cd .maestro/ci && mtest "Back to the map with the card" whats-new-again.yaml --test-output-dir "../../$runout" > "../../$runout/maestro.log" 2>&1)
+        rc=$?
+        cat "$runout/maestro.log"
+        echo "::endgroup::"
+        if [ "$rc" -ne 0 ]; then
+          status=1
+          echo "::error::Coming back to the map with the What's new card failed on $dev, start $n of 5."
+          echo "Coming back to the map with the What's new card failed on $dev, start $n of 5." >> "$OUT/screens/$FAILS_NAME"
+          adb exec-out screencap -p > "$OUT/screens/whats-new-again--stopped-$n--$dev.png"
+          echo "::group::On screen when it stopped ($dev)"; on_screen; echo "::endgroup::"
+          crash_log "Back to the map with the card, start $n"
+          adb logcat -d > "$runout/phone.log" 2>&1 || true
+        fi
+      done
+    fi
     if [ -n "$size" ]; then adb shell wm size reset; adb shell wm density reset; fi
     if [ -n "$font" ]; then adb shell settings put system font_scale 1.0; fi
     if [ "$nav" = threebutton ]; then adb shell cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.gestural || true; sleep 3; fi
