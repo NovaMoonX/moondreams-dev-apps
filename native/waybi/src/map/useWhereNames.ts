@@ -1,4 +1,3 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { VectorTile } from '@mapbox/vector-tile';
 import { PbfReader } from 'pbf';
 import { useEffect, useRef, useState } from 'react';
@@ -211,46 +210,6 @@ export function useCirclePlaces(cid: string | null, inFront: boolean): WherePlac
     );
   }, [cid, inFront, showError]);
   return places !== null && places.cid === cid ? places.list : [];
-}
-
-const HINT_KEY = 'waybi:map-hint-seen';
-let hintSeen: boolean | null = null;
-
-/**
- * Whether to show the one-time "tap someone" hint: on this phone's first visit to a map with someone on it, then never
- * again. It stays up for the rest of that visit once shown.
- */
-export function useFirstMapHint(hasSomeone: boolean): boolean {
-  const [showing, setShowing] = useState(false);
-  useEffect(() => {
-    if (!hasSomeone || showing || hintSeen === true) return;
-    let stopped = false;
-    const show = () => {
-      if (stopped) return;
-      hintSeen = true;
-      setShowing(true);
-      AsyncStorage.setItem(HINT_KEY, 'true').catch((error) => {
-        // The hint shows once more next time; nothing else depends on it.
-        console.warn('Waybi could not remember that the map hint was shown', error);
-      });
-    };
-    if (hintSeen === false) show();
-    else
-      AsyncStorage.getItem(HINT_KEY)
-        .then((value) => {
-          hintSeen = value === 'true';
-          if (!hintSeen) show();
-        })
-        .catch((error) => {
-          // Unreadable storage skips the hint: it is only a hint.
-          console.warn('Waybi could not read whether the map hint was shown', error);
-          hintSeen = true;
-        });
-    return () => {
-      stopped = true;
-    };
-  }, [hasSomeone, showing]);
-  return showing;
 }
 
 /**

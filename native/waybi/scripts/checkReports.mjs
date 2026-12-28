@@ -406,6 +406,16 @@ check('Report a problem is the same round button on every tab, with its words fo
   assert.ok(/accessibilityLabel=\{[^}]*'Report a problem'\}/s.test(button.replace(/\$\{[^}]*\}/g, '')), 'a screen reader hears no name');
 });
 
+check('no tab explains itself under its title, and the map has no line that says to tap someone', () => {
+  // Nova, Dec 28: no helper text for what the screen already shows.
+  const src = join(ROOT, 'native/waybi/src');
+  const top = readFileSync(join(src, 'reports/TabTop.tsx'), 'utf8');
+  assert.equal(top.match(/<Text\b/g)?.length, 1, 'something is written under the title');
+  for (const tab of ['places', 'sharing'])
+    assert.ok(!/<TabTop\b[^>]*\bline=/.test(readFileSync(join(src, `app/(tabs)/${tab}.tsx`), 'utf8')), tab);
+  assert.ok(!/Tap someone/i.test(readFileSync(join(src, 'app/(tabs)/map.tsx'), 'utf8')), 'the map says to tap someone');
+});
+
 check('every tab has your picture in its corner, the one way to Your account', () => {
   const app = join(ROOT, 'native/waybi/src/app/(tabs)');
   for (const tab of ['map', 'places', 'sharing']) {
