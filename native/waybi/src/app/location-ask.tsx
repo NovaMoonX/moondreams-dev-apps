@@ -1,5 +1,5 @@
-import { type Href, router, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
+import { type Href, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useCallback, useState } from 'react';
 
 import { useShowError } from '@/debug/DebugDetails';
 import {
@@ -9,6 +9,7 @@ import {
   skipAsk,
 } from '@/lib/permissions';
 import { AskScreen } from '@/permissions/AskScreen';
+import { markOpened } from '@/permissions/shownThisRun';
 import {
   chooseWatchOnly,
   setWatchMode,
@@ -24,6 +25,8 @@ import { Button } from '@moondreams/native-ui';
 
 export default function LocationAsk() {
   const { next } = useLocalSearchParams<{ next?: string }>();
+  // This screen has really opened: only now does Home stop asking for it (src/permissions/shownThisRun.ts).
+  useFocusEffect(useCallback(() => markOpened('/location-ask'), []));
   const showError = useShowError();
   const { user } = useAuth();
   const uid = user?.uid ?? null;

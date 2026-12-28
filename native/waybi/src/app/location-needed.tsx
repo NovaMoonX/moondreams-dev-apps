@@ -1,11 +1,5 @@
 import { Button } from '@moondreams/native-ui';
-import {
-  type Href,
-  router,
-  Stack,
-  useFocusEffect,
-  useLocalSearchParams,
-} from 'expo-router';
+import { type Href, router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
 import { BackHandler, Platform, View } from 'react-native';
 
@@ -20,6 +14,7 @@ import {
   usePermissions,
 } from '@/lib/permissions';
 import { AskScreen } from '@/permissions/AskScreen';
+import { markOpened } from '@/permissions/shownThisRun';
 import {
   chooseWatchOnly,
   setWatchMode,
@@ -85,6 +80,8 @@ function copyFor(missing: Missing, canAsk: boolean, returning: boolean): Copy {
 export default function LocationNeeded() {
   const { next, from } = useLocalSearchParams<{
     next?: string;
+  // This screen has really opened: only now does Home stop asking for it (src/permissions/shownThisRun.ts).
+  useFocusEffect(useCallback(() => markOpened('/location-needed'), []));
     from?: string;
   }>();
   const showError = useShowError();

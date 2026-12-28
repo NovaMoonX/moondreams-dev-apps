@@ -1,12 +1,14 @@
 import { type Href, router, usePathname } from 'expo-router';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { usePendingDeletion } from '@/account/PendingDeletion';
 import { useAuth } from '@/auth/AuthProvider';
 import { useMyCircleIds } from '@/data/circles';
 import { usePermissionsFirst } from '@/lib/permissions';
-import { showOnce } from '@/permissions/shownThisRun';
+import { forgetOpened, permissionsShown } from '@/permissions/shownThisRun';
 import { useWatchMode } from '@/permissions/watchOnly';
+
+import { planPermissions, RETRY_MS } from './afterSignInPlan';
 
 // The steps after sign-in. Someone with no circle is taken to **Start a circle or join one** when they land on Home (the map);
 // an invite link opened before sign-in waits here and opens **Join with an invite** once they are in. "Maybe later"
@@ -34,11 +36,7 @@ export function skipCirclesForNow() {
 }
 
 function nextStep(hasCircle: boolean): Href | null {
-  if (pendingInviteCode) {
-    const code = pendingInviteCode;
-    pendingInviteCode = null;
-    return { pathname: '/onboarding/join', params: { code } };
-  }
+  if (pendingInviteCode) return { pathname: '/onboarding/join', params: { code: pendingInviteCode } };
   return hasCircle || laterThisRun ? null : '/onboarding/start-or-join';
 }
 
@@ -53,8 +51,28 @@ export function useAfterSignIn(showing: boolean) {
   // Someone whose account is set to be deleted goes to Your account first (tabs layout); the permission asks and the
   // circle step wait for that read and never open over it (CI on #1770).
   const deletion = usePendingDeletion(user?.uid ?? null);
+  // The circle step, once per sign-in: done once its screen has really opened, not when it was only pushed.
   const sentFor = useRef<string | null>(null);
   const signedInAs = useRef<string | null>(null);
+  // The last push of a permission screen or the circle step, so a push lost while another screen was still leaving is
+  // sent again after RETRY_MS (src/onboarding/afterSignInPlan.ts), and a push on its way isn't sent twice.
+  const pushed = useRef<{ key: string; at: number } | null>(null);
+  const [tick, setTick] = useState(0);
+  const retry = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (retry.current) clearTimeout(retry.current);
+  }, []);
+  const lookAgainAt = (at: number) => {
+    if (retry.current) clearTimeout(retry.current);
+    retry.current = setTimeout(() => setTick((t) => t + 1), Math.max(0, at - Date.now()) + 50);
+  };
+
+  // The circle step's screen opening is what marks it done for this sign-in, and what lets an invite's code go.
+  useEffect(() => {
+    if (!user || !pathname.startsWith('/onboarding/')) return;
+    sentFor.current = user.uid;
+    if (pathname === '/onboarding/join') pendingInviteCode = null;
+  }, [pathname, user]);
 
   // Signing out ends the run's choices: the next person on this phone gets the circle step, and no one's code waits.
   useEffect(() => {
@@ -63,6 +81,8 @@ export function useAfterSignIn(showing: boolean) {
       laterThisRun = false;
       pendingInviteCode = null;
       sentFor.current = null;
+      pushed.current = null;
+      forgetOpened();
     }
     signedInAs.current = uid;
   }, [user]);
@@ -78,19 +98,37 @@ export function useAfterSignIn(showing: boolean) {
     )
       return;
     // Permissions first, on every path into the app (sign-in, an invite link, a later open): each ask opens once per
-    // run from Home, and the circle step waits until each one still waiting has opened. Each ask goes back to Home
-    // when answered or put off, which runs this again for the next. Opening here, in an effect, and not from the
+    // run from Home, and the circle step waits until each one still waiting has really opened (the screen marks
+    // itself). A push that never showed its screen is sent again (Dec 28, #1996). Each ask goes back to Home when
+    // answered or put off, which runs this again for the next. Opening here, in an effect, and not from the
     // tabs' render, is what keeps the two from racing (owner, Dec 23: a partner reached a circle never asked).
-    if (permissions.route) {
-      if (showOnce(permissions.route)) {
-        router.push(permissions.route);
-        return;
-      }
+    const now = Date.now();
+    const route = permissions.route;
+    const key = route ? (typeof route === 'object' && 'pathname' in route ? String(route.pathname) : String(route)) : null;
+    const plan = planPermissions({
+      now,
+      route: key,
+      opened: key !== null && permissionsShown(key),
+      sentAt: key !== null && pushed.current?.key === key ? pushed.current.at : null,
+    });
+    if (plan.kind === 'retry-at') return lookAgainAt(plan.at);
+    if (plan.kind === 'open' && route) {
+      pushed.current = { key: plan.key, at: now };
+      router.push(route);
+      return lookAgainAt(now + RETRY_MS);
     }
-    // Once per sign-in: coming back to Home later never pushes the step again.
+    // Once per sign-in: coming back to Home after the step has opened never pushes it again.
     if (sentFor.current === user.uid && !pendingInviteCode) return;
-    sentFor.current = user.uid;
     const step = nextStep(cids.length > 0);
-    if (step) router.push(step);
-  }, [showing, permissions, user, cids, pathname, deletion.loaded, deletion.pending]);
+    if (!step) {
+      sentFor.current = user.uid;
+      return;
+    }
+    const stepKey = typeof step === 'object' && 'pathname' in step ? String(step.pathname) : String(step);
+    if (pushed.current?.key === stepKey && now - pushed.current.at < RETRY_MS)
+      return lookAgainAt(pushed.current.at + RETRY_MS);
+    pushed.current = { key: stepKey, at: now };
+    router.push(step);
+    lookAgainAt(now + RETRY_MS);
+  }, [showing, permissions, user, cids, pathname, deletion.loaded, deletion.pending, tick]);
 }
