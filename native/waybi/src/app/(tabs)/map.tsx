@@ -1377,6 +1377,7 @@ export default function MapHome() {
                         key={person.member.uid}
                         id={person.member.uid}
                         lngLat={at ?? [spot.lon, spot.lat]}
+                        atMs={at ? null : spot.atMs}
                         lookKey={`${pinsKey}:${pinLook({ ...person, photo: pinPhotoState(photos[person.member.uid] ?? null, readyPhotos, pinsReady) })}`}
                         onPress={() => pressPin(person)}
                       >
