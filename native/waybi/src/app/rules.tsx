@@ -1,18 +1,22 @@
 import { Button, Screen } from '@moondreams/native-ui';
 import { WAYBI_URLS } from '@shared/waybi/copy';
+import { router } from 'expo-router';
 import { Heart, type LucideIcon, MapPin, Shield, UserRound } from 'lucide-react-native';
 import { useState } from 'react';
 import { Linking, Pressable, Text, View } from 'react-native';
 import { useCSSVariable } from 'uniwind';
 
+import { usePendingDeletion } from '@/account/PendingDeletion';
 import { useAuth } from '@/auth/AuthProvider';
 import { signOut } from '@/auth/signIn';
+import { BreakFromAll } from '@/circles/BreakFromAll';
 import { useShowError } from '@/debug/DebugDetails';
 import { RULE_POINTS, type RulesIcon } from '@/rules/rulesModel';
 import { agreeToRules } from '@/rules/rulesOk';
 
 // A few rules first (drawing approved Dec 28): once after signing in and before anything else, and again only when the
-// rules change in a way that matters. Both stores ask for it. The way on is **I agree**; the way out is **Sign out**.
+// rules change in a way that matters. Both stores ask for it. The way on is **I agree**. Nobody is held here: someone
+// already in Waybi can take a break from their circles, and anyone can sign out or delete their account (Apple 5.1.1(v)).
 
 const ICONS: Record<RulesIcon, LucideIcon> = { spot: MapPin, shield: Shield, heart: Heart, person: UserRound };
 
@@ -21,6 +25,7 @@ const WIDTH = 'w-full max-w-[560px] self-center';
 export default function Rules() {
   const { user } = useAuth();
   const showError = useShowError();
+  const deletion = usePendingDeletion(user?.uid ?? null);
   const [isLeaving, setIsLeaving] = useState(false);
   const ink = String(useCSSVariable('--color-secondary-foreground') ?? '');
 
@@ -53,9 +58,15 @@ export default function Rules() {
           <Button testID='agree-to-rules' size='full' onPress={agree}>
             I agree
           </Button>
-          <Button testID='rules-sign-out' variant='tertiary' className='w-full' loading={isLeaving} onPress={() => void leave()}>
-            Sign out
-          </Button>
+          <BreakFromAll after='After you agree' testID='rules-break' />
+          <View className='flex-row flex-wrap justify-center gap-x-2'>
+            <Button testID='rules-sign-out' variant='tertiary' loading={isLeaving} onPress={() => void leave()}>
+              Sign out
+            </Button>
+            <Button testID='rules-delete-account' variant='tertiary' onPress={() => router.push('/delete-account')}>
+              {deletion.pending ? 'Cancel deletion' : 'Delete account'}
+            </Button>
+          </View>
         </View>
       }
     >

@@ -53,3 +53,37 @@ appId: dev.moondreams.waybi
     visible: Start a circle or join one|Your circles|Map|Not now|A few rules first
     timeout: 120000
 - assertNotVisible: A few rules first
+
+# Someone already in circles is asked too, after an update. Their phone may be sharing meanwhile, so they can stop that,
+# or delete their account, without agreeing to anything. The next flow's seed puts their circle records back.
+- runFlow: lib/start.yaml
+- runScript: ../ci/scripts/rulesNotYet.js
+- extendedWaitUntil:
+    visible: A few rules first
+    timeout: 30000
+- extendedWaitUntil:
+    visible:
+      id: rules-break
+    timeout: 15000
+- takeScreenshot: 03-already-in-circles
+- tapOn:
+    id: rules-delete-account
+- extendedWaitUntil:
+    visible: Delete your account
+    timeout: 15000
+- tapOn: Keep my account
+- extendedWaitUntil:
+    visible: A few rules first
+    timeout: 15000
+- tapOn:
+    id: rules-break
+- extendedWaitUntil:
+    visible:
+      id: rules-break-done
+    timeout: 15000
+- takeScreenshot: 04-on-a-break
+- tapOn:
+    id: agree-to-rules
+- extendedWaitUntil:
+    notVisible: A few rules first
+    timeout: 15000

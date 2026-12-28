@@ -65,6 +65,9 @@ const cases = [
     assert.match(layout, /useAfterSignIn\(isIn &&/);
     assert.match(layout, /useReportNews\(isIn &&/);
     assert.match(source('permissions/PermissionWatch.tsx'), /user && hasAgreed \? <Watch/, 'location never starts before the yes');
+    const screen = source('app/rules.tsx');
+    assert.match(screen, /<BreakFromAll\b/, 'someone already sharing can stop being seen without agreeing');
+    assert.match(screen, /push\('\/delete-account'\)/, 'and delete their account (Apple 5.1.1(v))');
     assert.match(source('auth/signIn.ts'), /await forgetRules\(signedIn\)/, 'the next person on this phone is asked themselves');
   }],
 ];

@@ -134,7 +134,6 @@ function Routes() {
         <Stack.Screen name='account' />
         <Stack.Screen name='add-phone' />
         <Stack.Screen name='blocked' />
-        <Stack.Screen name='delete-account' />
         <Stack.Screen name='onboarding/start-or-join' />
         <Stack.Screen name='onboarding/start' />
         <Stack.Screen name='onboarding/join' />
@@ -163,6 +162,10 @@ function Routes() {
         <Stack.Screen name='dev/components' />
         <Stack.Screen name='dev/keyboard' />
         <Stack.Screen name='dev/theme' />
+      </Stack.Protected>
+      {/* Open before the rules are agreed to as well: nobody has to say yes to them to delete their account. */}
+      <Stack.Protected guard={signedIn} redirectTo={start}>
+        <Stack.Screen name='delete-account' />
       </Stack.Protected>
       <Stack.Protected guard={!signedIn} redirectTo={start}>
         {/* Once the intro is seen (Skip, the last page or "I already have an account"), the welcome gives way to

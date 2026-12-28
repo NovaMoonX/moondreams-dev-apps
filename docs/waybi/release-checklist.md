@@ -10,7 +10,7 @@ Each line names what to do and what should happen. A line that the Maestro flows
 
 ## Getting in
 
-- [ ] **The rules:** signing in on a fresh install shows **A few rules first** before anything else, and so does the first opening after an update from a version without them. **Read the full rules** opens the page, **Sign out** goes back to sign-in, and after **I agree** it isn't shown again, with airplane mode on too.
+- [ ] **The rules:** signing in on a fresh install shows **A few rules first** before anything else, and so does the first opening after an update from a version without them. **Read the full rules** opens the page, **Sign out** goes back to sign-in, **Delete account** opens its page and comes back, someone in a circle can **Take a break from all circles** (their circles see it at once), and after **I agree** it isn't shown again, with airplane mode on too.
 - [ ] **Fresh install:** the welcome from Pip shows, then the four pages. **Skip** and **I already have an account** both reach sign-in.
 - [ ] **Sign in with Google:** lands on Home. Light and dark both look right.
 - [ ] **Signed up on an iPhone? Continue with Apple** (Android): opens Apple, or says Apple "isn't ready yet" while its Firebase setup is open.

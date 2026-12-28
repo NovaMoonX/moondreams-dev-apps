@@ -82,6 +82,20 @@ const JOURNEYS = [
     expected: 'sign-in',
   },
   {
+    name: 'Delete account opened from the rules',
+    before: { signedIn: true, agreed: false, introSeen: true },
+    stack: ['rules', 'delete-account'],
+    after: { signedIn: true, agreed: false, introSeen: true },
+    expected: 'delete-account',
+  },
+  {
+    name: 'an account deleted before the rules were agreed to',
+    before: { signedIn: true, agreed: false, introSeen: true },
+    stack: ['rules', 'delete-account'],
+    after: { signedIn: false, introSeen: true },
+    expected: 'sign-in',
+  },
+  {
     name: 'a link into the app before the rules are agreed to',
     before: { signedIn: true, introSeen: true },
     stack: ['onboarding/join'],
