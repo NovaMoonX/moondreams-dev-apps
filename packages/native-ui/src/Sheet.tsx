@@ -14,7 +14,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useCSSVariable } from 'uniwind';
 
 import { cn } from './cn';
-import { READABLE_WIDTH } from './Screen';
+import { FOOTER_WIDTH, READABLE_WIDTH } from './readable';
 import { FOOTER_GAP } from './StickyFooter';
 
 export type SheetProps = {
@@ -204,7 +204,7 @@ export function Sheet({ isOpen, onClose, title, description, children, footer, s
           style={{ paddingBottom: padBottom }}
           onLayout={(event) => setFooterHeight(event.nativeEvent.layout.height)}
         >
-          <View style={styles.readable}>{footer}</View>
+          <View style={styles.footer}>{footer}</View>
         </View>
       </BottomSheetFooter>
     ),
@@ -260,6 +260,7 @@ export function Sheet({ isOpen, onClose, title, description, children, footer, s
 // Rounded 28pt at the top and no shadow: the edge is the sheet's only lift (Waybi's look and feel canvas).
 const styles = StyleSheet.create({
   readable: { width: '100%', maxWidth: READABLE_WIDTH, alignSelf: 'center' },
+  footer: { width: '100%', maxWidth: FOOTER_WIDTH, alignSelf: 'center' },
   background: { borderTopLeftRadius: 28, borderTopRightRadius: 28 },
   handle: { width: 40, height: 5, borderRadius: 3 },
 });
