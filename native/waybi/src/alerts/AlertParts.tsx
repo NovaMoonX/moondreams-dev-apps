@@ -1,5 +1,5 @@
 import { cn } from '@moondreams/native-ui';
-import { Bell, BellOff, Check, Eye, Info } from 'lucide-react-native';
+import { Bell, BellOff, Eye, Info } from 'lucide-react-native';
 import type { ReactNode } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { useCSSVariable } from 'uniwind';
@@ -13,8 +13,9 @@ import { useCirclePhotos } from '@/data/photos';
 const useColor = (name: string) => String(useCSSVariable(`--color-${name}`) ?? '');
 
 /**
- * An Arrives or Leaves button under its column title (Nova, Dec 28: icons give the place names room). 48 across. On: filled,
- * a bell and a small check. Off: an outline and a bell with a slash, so the two differ by more than color.
+ * An Arrives or Leaves button under its column title (Nova, Dec 28: icons give the place names room). 48 across. On: filled
+ * with a bell (no check: "the purple state already shows that it's selected"). Off: an outline and a bell with a slash, so
+ * the two differ by more than color.
  */
 export function AlertBell({
   isOn,
@@ -29,7 +30,6 @@ export function AlertBell({
 }) {
   const onPrimary = useColor('primary-foreground');
   const muted = useColor('muted-foreground');
-  const live = useColor('live');
   return (
     <Pressable
       accessibilityRole='switch'
@@ -43,14 +43,6 @@ export function AlertBell({
       )}
     >
       {isOn ? <Bell size={20} color={onPrimary} strokeWidth={2.2} /> : <BellOff size={20} color={muted} strokeWidth={2} />}
-      {isOn ? (
-        <View
-          className='border-background absolute -right-0.5 -top-0.5 h-[18px] w-[18px] items-center justify-center rounded-full border-[1.5px]'
-          style={{ backgroundColor: live }}
-        >
-          <Check size={10} color='#FFFFFF' strokeWidth={3.5} />
-        </View>
-      ) : null}
     </Pressable>
   );
 }

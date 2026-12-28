@@ -175,14 +175,13 @@ export function PersonPage({
         </Text>
       ) : null}
 
-      {/* Directions and Alerts side by side, without the name: the page is already theirs (Nova, Dec 28). Screen
-          readers keep the name. At large text they wrap onto two rows when one row can't hold both. */}
-      <View className='flex-row flex-wrap gap-2.5'>
+      {/* Directions, then Alerts under it, full width and without the name: the page is already theirs (Nova, Dec 28,
+          who expects more buttons under Directions later). Screen readers keep the name. */}
+      <View className='gap-2.5'>
         {directions ? (
           <Button
             testID='person-directions'
-            size='lg'
-            className='min-w-[150px] flex-1'
+            size='full'
             accessibilityLabel={directionsButton(name)}
             icon={<CarFront size={20} color={onPrimary} strokeWidth={2.2} />}
             onPress={openDirections}
@@ -194,8 +193,7 @@ export function PersonPage({
         <Button
           testID='person-alerts'
           variant='outline'
-          size='lg'
-          className='min-w-[150px] flex-1'
+          size='full'
           accessibilityLabel={`Alerts about ${shownName}`}
           icon={<Bell size={20} color={ink} strokeWidth={2.2} />}
           onPress={() => router.push({ pathname: '/alerts/[uid]', params: { uid } })}
