@@ -70,11 +70,20 @@ import {
   worldPoint,
 } from '@/map/pinPiles';
 import { OpenInMapsSheet } from '@/map/OpenInMapsSheet';
-import { boundaryLayers, highwayLayer, nameIn, phoneMapLanguage, placeNameLayers } from '@/map/bearings';
+import {
+  boundaryLayers,
+  CONTINENT_SOURCE,
+  continentSource,
+  highwayLayer,
+  nameIn,
+  phoneMapLanguage,
+  placeNameLayers,
+  PLACES_MIN_ZOOM,
+} from '@/map/bearings';
 import { useDevLook } from '@/map/devLook';
 import { storeLabelLayer } from '@/map/storeLabels';
 import { useLiveRecords } from '@/map/useLiveRecords';
-import { MAP_TILES_URL, useCirclePlaces, useWhereNames, type WhereAsk } from '@/map/useWhereNames';
+import { MAP_TILES_URL, mapDataAt, useCirclePlaces, useWhereNames, type WhereAsk } from '@/map/useWhereNames';
 import { isMoving, type LatLon, metersBetween, type WhereAccess, whereLine } from '@/map/whereLine';
 import { PersonPage } from '@/person/PersonPage';
 import { useReceivedLog } from '@/tracking/useReceivedLog';
@@ -221,7 +230,7 @@ function mapLayers(c: MapColors): LayerSpecification[] {
  * the loaded layers in place (docs/decisions/2026-12-21-waybi-map.md, "Light and dark").
  */
 function mapStyle(c: MapColors): StyleSpecification {
-  return { version: 8, glyphs: GLYPHS_URL, sources: { openmaptiles: { type: 'vector', url: TILES_URL } }, layers: mapLayers(c) };
+  return { version: 8, glyphs: GLYPHS_URL, sources: { openmaptiles: { type: 'vector', url: TILES_URL }, [CONTINENT_SOURCE]: continentSource() as never }, layers: mapLayers(c) };
 }
 
 /** Whether the map is in front of the person: its tab focused and the app not in the background. */
@@ -766,6 +775,10 @@ export default function MapHome() {
   const [styleLoads, setStyleLoads] = useState(0);
   // Dev builds only: the map's zoom, so a screens flow can see that opening Waybi framed the circle.
   const [shownZoom, setShownZoom] = useState<number | null>(null);
+  // Places show only from PLACES_MIN_ZOOM in; set as the camera settles, so it changes only when that line is crossed.
+  const [placesInView, setPlacesInView] = useState(false);
+  // The zoom on show, for the places that would touch someone's pin (src/places/placeOverlap.ts).
+  const [placesZoom, setPlacesZoom] = useState(PLACES_MIN_ZOOM);
   const frameState = useRef(FRAME_START);
   const touched = useRef<string | null>(null);
   const [waitedFor, setWaitedFor] = useState<string | null>(null);
@@ -825,10 +838,14 @@ export default function MapHome() {
     else if (frame) camera.current?.flyTo({ center: frame.center, zoom: frame.zoom, padding: frame.padding, duration: 0 });
   }, [mapSize, mapStarted, frameFor, paddingAt, sheetIndex]);
 
+  // The last look a screens flow asked for, and a count that tells an old check of the map's data from the newest.
+  const lastLook = useRef<{ lat: number; lon: number; zoom: number } | null>(null);
+  const tilesCheck = useRef(0);
   // Development builds only: a screens flow moves the camera to a set zoom (waybi://dev/look, src/app/dev/look.tsx),
   // so the far, state, city and street views get their pictures too.
   useDevLook((look) => {
     touched.current = frameFor;
+    lastLook.current = look;
     // With the sheet's padding, as every other move here, so the spot lands in the part of the map on show.
     camera.current?.jumpTo({ center: [look.lon, look.lat], zoom: look.zoom, padding: paddingAt(sheetIndex) });
   });
@@ -1147,6 +1164,29 @@ export default function MapHome() {
     tilesDrawnRef.current = drawn;
     setTilesDrawn(drawn);
   }, []);
+  // A frame can finish with no map data in it: a picture once showed a blank map with "tiles drawn" (unfolded Fold,
+  // Dec 28). The map engine can't be asked what it drew (scripts/checkMapNeverAsked.mjs), so after a finished frame
+  // "tiles drawn" also waits for the map service to hand over the data under the look's spot. If it doesn't, the
+  // camera jumps to the same look again every 2 seconds, so the map asks again; a flow's 20-second wait fails the step
+  // if the data never comes.
+  const checkTiles = useCallback(() => {
+    if (!__DEV__ || tilesDrawnRef.current) return;
+    const at = lastLook.current;
+    if (!at) return markTiles(true);
+    const check = ++tilesCheck.current;
+    const look = async (tries: number) => {
+      const ok = await mapDataAt({ lat: at.lat, lon: at.lon }, at.zoom);
+      if (check !== tilesCheck.current) return;
+      if (ok) return markTiles(true);
+      if (tries <= 1) return;
+      setTimeout(() => {
+        if (check !== tilesCheck.current) return;
+        camera.current?.jumpTo({ center: [at.lon, at.lat], zoom: at.zoom, padding: paddingAt(sheetIndex) });
+        void look(tries - 1);
+      }, 2000);
+    };
+    void look(8);
+  }, [markTiles, paddingAt, sheetIndex]);
 
   const countLine = `${others.length} ${others.length === 1 ? 'person' : 'people'}`;
   const hasCircle = circle !== null;
@@ -1188,6 +1228,7 @@ export default function MapHome() {
             touchPitch={false}
             onRegionWillChange={(event) => {
               if (__DEV__) cameraMoves.current.will = Date.now();
+              tilesCheck.current += 1;
               markTiles(false);
               if (!event.nativeEvent.userInteraction) return;
               touched.current = frameFor;
@@ -1199,6 +1240,8 @@ export default function MapHome() {
               setZoom(event.nativeEvent.zoom);
               setZoomOpen((was) => openByZoom(was, event.nativeEvent.zoom));
               if (__DEV__) setShownZoom(event.nativeEvent.zoom);
+              setPlacesInView(event.nativeEvent.zoom >= PLACES_MIN_ZOOM);
+              setPlacesZoom(event.nativeEvent.zoom);
               setMapMoved((count) => count + 1);
             }}
             onPress={() => {
@@ -1206,24 +1249,26 @@ export default function MapHome() {
               if (!justOpened.current) setOpenKey(null);
             }}
             onDidFinishLoadingStyle={() => setStyleLoads((count) => count + 1)}
-            onDidFinishRenderingFrameFully={__DEV__ ? () => markTiles(true) : undefined}
+            onDidFinishRenderingFrameFully={__DEV__ ? checkTiles : undefined}
           >
             <Camera ref={camera} initialViewState={{ center: [-98.5, 39.5], zoom: INITIAL_ZOOM }} />
             {layers.map((layer) => (
               <Layer key={layer.id} {...layer} />
             ))}
-            <PlacesOnMap
-              places={places}
-              cid={circle?.cid ?? null}
-              pinsKey={pinsKey}
-              // Where pins actually sit: a pile's spot, or each pin of an opened pile on its ring.
-              people={piles.flatMap((pile) =>
-                pile.ids.length > 1 && isOpen(pile)
-                  ? Object.values(ringSpots(pile, zoom)).map(([lon, lat]) => ({ lon, lat }))
-                  : [{ lon: pile.center[0], lat: pile.center[1] }],
-              )}
-              zoom={zoom}
-            />
+            {placesInView ? (
+              <PlacesOnMap
+                places={places}
+                cid={circle?.cid ?? null}
+                pinsKey={pinsKey}
+                // Where pins actually sit: a pile's spot, or each pin of an opened pile on its ring.
+                people={piles.flatMap((pile) =>
+                  pile.ids.length > 1 && isOpen(pile)
+                    ? Object.values(ringSpots(pile, zoom)).map(([lon, lat]) => ({ lon, lat }))
+                    : [{ lon: pile.center[0], lat: pile.center[1] }],
+                )}
+                zoom={placesZoom}
+              />
+            ) : null}
             {piles.map((pile) => {
               // One pin alone, or a pile opened out into a ring: each pin at its own spot (or its place on the ring).
               if (pile.ids.length === 1 || isOpen(pile)) {
@@ -1383,7 +1428,7 @@ export default function MapHome() {
                     <FacesPill
                       faces={order.map((id) => {
                         const person = byUid[id];
-                        return { uid: id, name: person.name, photo: photos[id] ?? null, live: person.freshness === 'live', faded: person.freshness === 'lastKnown' || person.freshness === 'gettingOld' };
+                        return { uid: id, name: person.name, photo: photos[id] ?? null, live: person.freshness === 'live', faded: false };
                       })}
                       words={zoom >= WORDS_FROM_ZOOM || mapSize.width >= 600 ? pileWords(order.map((id) => byUid[id]?.name ?? UNNAMED)) : null}
                     />

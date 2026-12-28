@@ -15,6 +15,7 @@ import {
   calculateExpenseItemsTotal,
   getRecurringCycleCount,
 } from '../utils/budgetCalculators';
+import type { CatOption } from '../utils/catOptions';
 import { createEmptyLineItem, type LineItemValue } from '../utils/expenseLineItems';
 import { getVisitOptions } from '../utils/visitOptions';
 import CategoryField from './CategoryField';
@@ -47,7 +48,7 @@ interface ExpenseFormModalProps {
   isOpen: boolean;
   householdId?: string;
   /** Renders a "Cats" checkbox group as the first field so the expense can be attached to multiple cats. */
-  catOptions: { label: string; value: string }[];
+  catOptions: CatOption[];
   initialExpense?: Partial<Expense> | null;
   isSubmitting?: boolean;
   onSubmit: (

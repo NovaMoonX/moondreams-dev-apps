@@ -1,7 +1,6 @@
 import { useState } from 'react';
 
 import {
-  Avatar,
   Badge,
   Button,
   Tabs,
@@ -11,11 +10,11 @@ import {
 } from '@moondreamsdev/dreamer-ui/components';
 import AppSelect from '@/components/AppSelect';
 
-import { getInitials } from '@/utils/accountUtils';
 import { toWebLink } from '@/utils/urlUtils';
 
 import type { Cat } from '../types';
 import CatConditionsSection from './CatConditionsSection';
+import CatPicture from './CatPicture';
 import PreventivesSection from './PreventivesSection';
 import SymptomsSection from './SymptomsSection';
 import VaccinationsSection from './VaccinationsSection';
@@ -58,13 +57,7 @@ function SelectedCatPanel({ householdId, cats, selectedCat, onEditDetails }: Sel
     <div className='mt-6 rounded-lg border border-border bg-background p-4'>
       <div className='mb-4 flex items-center justify-between gap-2'>
         <div className='flex items-center gap-3'>
-          <Avatar
-            src={selectedCat.photoURL ?? undefined}
-            alt={selectedCat.name}
-            initials={selectedCat.photoURL ? undefined : getInitials(selectedCat.name)}
-            size='lg'
-            shape='circle'
-          />
+          <CatPicture name={selectedCat.name} photoURL={selectedCat.photoURL} size='lg' />
           <div>
             <h3 className='text-lg font-semibold'>{selectedCat.name}</h3>
             <div className='flex flex-wrap items-center gap-1.5'>
