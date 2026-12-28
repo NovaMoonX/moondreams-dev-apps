@@ -1103,4 +1103,21 @@ await check('Stored breaks are read defensively', () => {
   assert.deepEqual(readBreaks(null), []);
 });
 
+await check('A block holds when the owner changes who sees their day, and an unblock gives the day back', async () => {
+  const tree = seed({ b: { o: member('live'), v: member('live'), w: member('live') } });
+  (tree.waybi as Record<string, unknown>).historyStart = { o: STARTED };
+  const db = memoryStore(tree);
+  await syncMember(db.store, 'b', 'o');
+  const before = db.get('waybi/access/o/v') as { history?: unknown };
+  assert.ok(before.history);
+  db.set('waybi/blocks/o/v', { at: 1 });
+  await syncBlock(db.store, 'o', 'v');
+  await syncHistoryOff(db.store, 'o');
+  assert.equal(db.get('waybi/access/o/v'), null);
+  assert.ok(db.get('waybi/access/o/w'));
+  db.set('waybi/blocks/o/v', null);
+  await syncBlock(db.store, 'o', 'v');
+  assert.deepEqual(db.get('waybi/access/o/v'), before);
+});
+
 console.log(`waybi sharing checks passed (${passed})`);

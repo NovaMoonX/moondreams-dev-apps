@@ -11,6 +11,7 @@ import {
   type HistoryAskRecord,
   type HistoryAskStore,
 } from '../../functions/src/apps/waybi/historyAsk.ts';
+import { askDelivery } from '../../functions/src/apps/waybi/blocks.ts';
 
 // Asking to see someone's day (owner, Dec 25) against an in-memory database on a fixed clock.
 // Run: npm run check:waybi-history-ask
@@ -27,8 +28,10 @@ const DAY = 24 * 60 * 60 * 1000;
 
 function memory(
   circles: Record<string, string[]>,
-  opts: { never?: string[]; reaches?: string[]; start?: DayChoice } = {},
+  opts: { never?: string[]; reaches?: string[]; start?: DayChoice; blocks?: string[] } = {},
 ) {
+  /** `owner/person` for each block. */
+  const blocks = new Set(opts.blocks ?? []);
   const asks = new Map<string, HistoryAskRecord>();
   const yes = new Map<string, DayChoice>();
   let start: DayChoice | null = opts.start ?? null;
@@ -36,9 +39,18 @@ function memory(
     circlesOf: async (uid) => circles[uid] ?? [],
     turnedOff: async (o, a) => (opts.never ?? []).includes(`${o}/${a}`),
     dayReaches: async (o, a) => (opts.reaches ?? []).includes(`${o}/${a}`),
-    asksSince: async (o, since) =>
+    delivery: (from, to) =>
+      askDelivery(
+        { read: async (path) => (blocks.has(path.replace('waybi/blocks/', '')) ? { at: 1 } : null) },
+        from,
+        to,
+      ),
+    asksSince: async (o, since, asker) =>
       [...asks.entries()].filter(
-        ([k, r]) => k.startsWith(`${o}/`) && r.askedAt >= since,
+        ([k, r]) =>
+          k.startsWith(`${o}/`) &&
+          r.askedAt >= since &&
+          (k === `${o}/${asker}` || !blocks.has(k)),
       ).length,
     readAsk: async (o, a) => asks.get(`${o}/${a}`) ?? null,
     claimAsk: async (o, a, now) => {
@@ -63,6 +75,7 @@ function memory(
   };
   return {
     store,
+    blocks,
     asks,
     yes,
     get start() {
@@ -76,14 +89,14 @@ const CIRCLES = { kai: ['family', 'book'], maya: ['book'], sam: ['work'] };
 
 await check('someone in a shared circle can ask, once per 7 days', async () => {
   const db = memory(CIRCLES);
-  assert.deepEqual(await askForDay(db.store, 'maya', 'kai', NOW), { ok: true });
+  assert.deepEqual(await askForDay(db.store, 'maya', 'kai', NOW), { ok: true, rehearse: false });
   assert.deepEqual(await askForDay(db.store, 'maya', 'kai', NOW + DAY), {
     ok: false,
     reason: 'tooSoon',
   });
   assert.deepEqual(
     await askForDay(db.store, 'maya', 'kai', NOW + HISTORY_ASK_GAP_MS),
-    { ok: true },
+    { ok: true, rehearse: false },
   );
 });
 
@@ -146,7 +159,7 @@ await check(
     const db = memory(CIRCLES);
     await askForDay(db.store, 'maya', 'kai', NOW);
     const r = await answerDayAsk(db.store, 'kai', 'maya', 'yes', NOW + 1000);
-    assert.deepEqual(r, { ok: true, day: '2026-12-25', tellAsker: true });
+    assert.deepEqual(r, { ok: true, day: '2026-12-25', tellAsker: true, rehearse: false });
     assert.deepEqual(db.yes.get('kai/maya'), {
       day: '2026-12-25',
       at: NOW + 1000,
@@ -166,7 +179,7 @@ await check('Not now tells the asker nothing and shares nothing', async () => {
   const db = memory(CIRCLES);
   await askForDay(db.store, 'maya', 'kai', NOW);
   const r = await answerDayAsk(db.store, 'kai', 'maya', 'notNow', NOW);
-  assert.deepEqual(r, { ok: true, tellAsker: false });
+  assert.deepEqual(r, { ok: true, tellAsker: false, rehearse: false });
   assert.equal(db.yes.size, 0);
   assert.equal(db.start, null);
   // Maya still can't ask again until the 7 days are up.
@@ -246,5 +259,41 @@ await check(
       assert.ok(!/\bnote\b/i.test(`${push.title} ${push.body}`));
   },
 );
+
+await check("a block: an ask gets the answer a Hidden person's would, and reaches no phone", async () => {
+  const hidden = memory(CIRCLES);
+  const plain = await askForDay(hidden.store, 'maya', 'kai', NOW);
+  // The day still reaching her for a moment after the block doesn't change the answer.
+  const db = memory(CIRCLES, { blocks: ['kai/maya'], reaches: ['kai/maya'] });
+  const asked = await askForDay(db.store, 'maya', 'kai', NOW);
+  assert.deepEqual(asked, { ...plain, rehearse: true });
+  assert.deepEqual([...db.asks], [...hidden.asks]);
+  assert.deepEqual(await askForDay(db.store, 'maya', 'kai', NOW + DAY), { ok: false, reason: 'tooSoon' });
+});
+
+await check('a block: only the person who made it is told, asking or answering', async () => {
+  const mine = memory(CIRCLES, { blocks: ['maya/kai'] });
+  assert.deepEqual(await askForDay(mine.store, 'maya', 'kai', NOW), { ok: false, reason: 'blocked' });
+  assert.equal(mine.asks.size, 0);
+  // Maya asked, then Kai blocked her: a yes by mistake shares nothing.
+  const kais = memory(CIRCLES);
+  await askForDay(kais.store, 'maya', 'kai', NOW);
+  kais.blocks.add('kai/maya');
+  assert.deepEqual(await answerDayAsk(kais.store, 'kai', 'maya', 'yes', NOW), { ok: false, reason: 'blocked' });
+  assert.equal(kais.yes.size, 0);
+  // Maya asked, then blocked Kai: Kai answers as ever, and she isn't notified.
+  const mayas = memory(CIRCLES);
+  await askForDay(mayas.store, 'maya', 'kai', NOW);
+  mayas.blocks.add('maya/kai');
+  const yes = await answerDayAsk(mayas.store, 'kai', 'maya', 'yes', NOW);
+  assert.ok(yes.ok && yes.rehearse);
+});
+
+await check("a block: their asks don't use up the person's daily limit for anyone else", async () => {
+  const db = memory(CIRCLES, { blocks: ['kai/maya'] });
+  await askForDay(db.store, 'maya', 'kai', NOW);
+  assert.equal(await db.store.asksSince('kai', NOW - DAY, 'sam'), 0);
+  assert.equal(await db.store.asksSince('kai', NOW - DAY, 'maya'), 1);
+});
 
 console.log(`waybi history ask checks passed (${passed})`);

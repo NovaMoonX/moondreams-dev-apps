@@ -231,6 +231,7 @@ def sharing_cases(me, me_tok, sharing):
         ('day history: a member who was removed cannot read', 'GET', f'waybi/historyShared/{s["removedMe"]}/days/2026-12-22', None, me_tok, 'deny'),
         ('day history: after the owner left the circle it cannot be read', 'GET', f'waybi/historyShared/{s["ownerLeft"]}/days/2026-12-22', None, me_tok, 'deny'),
         ('day history: a one-to-one share does not give the day', 'GET', f'waybi/historyShared/{s["direct"]}/days/2026-12-22', None, me_tok, 'deny'),
+        ('day history: block: someone the owner blocked cannot read the shared day, even with the grant still there', 'GET', f'waybi/historyShared/{s["blockedMe"]}/days/2026-12-22', None, me_tok, 'deny'),
         ('day history: a stranger cannot read the shared day', 'GET', f'waybi/historyShared/{s["live"]}/days/2026-12-22', None, tok['stranger'], 'deny'),
         ('day history: signed out cannot read the shared day', 'GET', f'waybi/historyShared/{s["live"]}/days/2026-12-22', None, None, 'deny'),
         ('day history: a viewer cannot list every shared day at once', 'GET', f'waybi/historyShared/{s["live"]}/days', None, me_tok, 'deny'),

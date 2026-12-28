@@ -10,6 +10,7 @@
 // scripts/checks/waybiHistoryAsk.ts runs it on a fixed clock, as checkIn.ts does for Ask to check in.
 
 import { firstName } from './checkIn.js';
+import type { AskDelivery } from './blocks.js';
 import type { WaybiPush } from './waybiPush.js';
 
 /** One ask per pair this long: a day is a bigger ask than a check-in or a 5-minute Look. */
@@ -33,13 +34,18 @@ export type HistoryAskRecord = {
 export type DayChoice = { day: string; at: number };
 
 export type HistoryAskStore = {
+  /** How a message from `from` to `to` goes out, by who blocked whom (`askDelivery`, blocks.ts). */
+  delivery(from: string, to: string): Promise<AskDelivery>;
   circlesOf(uid: string): Promise<string[]>;
   /** Whether the owner set this person to Never for Looks, which stops every ask from them. */
   turnedOff(owner: string, asker: string): Promise<boolean>;
   /** Whether the owner's day already reaches the asker (`waybi/access/{owner}/{asker}/history`). */
   dayReaches(owner: string, asker: string): Promise<boolean>;
-  /** How many asks to see their day reached `owner` since `sinceMs`, from anyone. */
-  asksSince(owner: string, sinceMs: number): Promise<number>;
+  /**
+   * How many asks to see their day reached `owner` since `sinceMs`. One by someone `owner` blocked counts only for
+   * that `asker`.
+   */
+  asksSince(owner: string, sinceMs: number, asker: string): Promise<number>;
   readAsk(owner: string, asker: string): Promise<HistoryAskRecord | null>;
   /** Writes the ask only if none was made within the gap; false when one was. */
   claimAsk(owner: string, asker: string, nowMs: number): Promise<boolean>;
@@ -61,6 +67,8 @@ export type HistoryAskStore = {
 export type HistoryRefusal =
   | 'self'
   | 'notConnected'
+  /** Only ever for the person who made the block. */
+  | 'blocked'
   | 'turnedOff'
   | 'alreadyShared'
   | 'tooSoon'
@@ -70,8 +78,9 @@ export type HistoryRefusal =
   | 'expired'
   | 'badAnswer';
 
+/** `rehearse`: the person asked blocked the asker, so everything runs but no phone is reached (blocks.ts). */
 export type HistoryAskResult =
-  { ok: true } | { ok: false; reason: HistoryRefusal };
+  { ok: true; rehearse: boolean } | { ok: false; reason: HistoryRefusal };
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -97,22 +106,27 @@ export async function askForDay(
   if (asker === owner) return { ok: false, reason: 'self' };
   if (!(await connected(store, asker, owner)))
     return { ok: false, reason: 'notConnected' };
+  const delivery = await store.delivery(asker, owner);
+  if (delivery === 'refuse') return { ok: false, reason: 'blocked' };
+  const rehearse = delivery === 'rehearse';
   // Never says no to every ask from this person, without telling them so: their refusal reads like any other.
   if (await store.turnedOff(owner, asker))
     return { ok: false, reason: 'turnedOff' };
-  if (await store.dayReaches(owner, asker))
+  // Right after a block the grant can still be there for a moment; the rules already refuse the day.
+  if (!rehearse && (await store.dayReaches(owner, asker)))
     return { ok: false, reason: 'alreadyShared' };
   if (
-    (await store.asksSince(owner, nowMs - DAY_MS)) >= MAX_HISTORY_ASKS_PER_DAY
+    (await store.asksSince(owner, nowMs - DAY_MS, asker)) >=
+    MAX_HISTORY_ASKS_PER_DAY
   )
     return { ok: false, reason: 'tooManyAsks' };
   if (!(await store.claimAsk(owner, asker, nowMs)))
     return { ok: false, reason: 'tooSoon' };
-  return { ok: true };
+  return { ok: true, rehearse };
 }
 
 export type HistoryAnswerResult =
-  | { ok: true; day?: string; tellAsker: boolean }
+  | { ok: true; day?: string; tellAsker: boolean; rehearse: boolean }
   | { ok: false; reason: HistoryRefusal };
 
 export async function answerDayAsk(
@@ -130,17 +144,20 @@ export async function answerDayAsk(
   if (record.answer) return { ok: false, reason: 'answered' };
   if (nowMs - record.askedAt > HISTORY_ANSWER_WITHIN_MS)
     return { ok: false, reason: 'expired' };
+  const delivery = await store.delivery(owner, asker);
+  if (delivery === 'refuse') return { ok: false, reason: 'blocked' };
+  const rehearse = delivery === 'rehearse';
   // Leaving every shared circle since the ask ends the right to their day through it.
   if (choice === 'yes' && !(await connected(store, asker, owner)))
     return { ok: false, reason: 'notConnected' };
   if (!(await store.claimAnswer(owner, asker, choice, nowMs)))
     return { ok: false, reason: 'answered' };
-  if (choice === 'notNow') return { ok: true, tellAsker: false };
+  if (choice === 'notNow') return { ok: true, tellAsker: false, rehearse };
   // Their own tap: from today on, for this one person.
   const yes = { day: await store.todayFor(owner, nowMs), at: nowMs };
   await store.writeStartIfNone(owner, yes);
   await store.writeYes(owner, asker, yes);
-  return { ok: true, day: yes.day, tellAsker: true };
+  return { ok: true, day: yes.day, tellAsker: true, rehearse };
 }
 
 export function dayAskPush(askerName: string, askerUid: string): WaybiPush {

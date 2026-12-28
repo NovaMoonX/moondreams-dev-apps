@@ -156,15 +156,19 @@ async function readView(
   };
 }
 
-/** The grant `owner`'s shared circles give `viewer`, with the owner's day history switches for that viewer. */
+/**
+ * The grant `owner`'s shared circles give `viewer`, with the owner's day history switches for that viewer; none when
+ * `owner` blocked them. Every grant is made here, so no sync can hand one back past a block.
+ */
 function grantBetween(
   rosters: Map<string, Map<string, MemberRecord>>,
   owner: string,
   viewer: string,
   nowMs: number,
   historyOff: Map<string, unknown>,
+  isBlocked: boolean,
 ): AccessGrant | null {
-  return bestCircleGrant(
+  const grant = bestCircleGrant(
     [...rosters].flatMap(([cid, roster]) => {
       const record = roster.get(owner);
       return record && roster.has(viewer) ? [{ cid, owner: record }] : [];
@@ -172,6 +176,7 @@ function grantBetween(
     nowMs,
     readHistoryOff(historyOff.get(owner) ?? null, viewer),
   );
+  return grantUnlessBlocked(grant, isBlocked);
 }
 
 /** Every pair this run settles, as `owner/viewer`, with the grant its circles back now (null for none). */
@@ -186,8 +191,12 @@ function grantsFor(
   ]);
   others.delete(uid);
   const grantFrom = (owner: string, viewer: string) =>
-    grantUnlessBlocked(
-      grantBetween(view.rosters, owner, viewer, nowMs, view.historyOff),
+    grantBetween(
+      view.rosters,
+      owner,
+      viewer,
+      nowMs,
+      view.historyOff,
       view.blocked.has(`${owner}/${viewer}`),
     );
   const wanted = new Map<string, AccessGrant | null>();
@@ -393,25 +402,32 @@ export async function syncBlock(
 ): Promise<number> {
   const nowMs = Date.now();
   const wanted = async () => {
-    const [index, block] = await Promise.all([
+    const [index, block, choices] = await Promise.all([
       store.read(`waybi/userCircles/${owner}`),
       store.read(blockPath(owner, viewer)),
+      readHistoryChoices(store, owner),
     ]);
     const cids = keysOf(index).sort().slice(0, MAX_CIRCLES_PER_PERSON);
-    const shared = await Promise.all(
+    const lists = await Promise.all(
       cids.map(async (cid) => {
         const [mine, theirs] = await Promise.all(
-          [owner, viewer].map(async (uid) =>
-            readMemberRecord(
-              await store.read(`waybi/circles/${cid}/members/${uid}`),
-            ),
+          [owner, viewer].map((uid) =>
+            store.read(`waybi/circles/${cid}/members/${uid}`),
           ),
         );
-        return mine && theirs ? [{ cid, owner: mine }] : [];
+        return [
+          cid,
+          readRoster({ [owner]: mine, [viewer]: theirs }),
+        ] as const;
       }),
     );
-    return grantUnlessBlocked(
-      bestCircleGrant(shared.flat(), nowMs),
+    // With their day history choices, so an unblock gives back the day too, not only the spot.
+    return grantBetween(
+      new Map(lists),
+      owner,
+      viewer,
+      nowMs,
+      new Map([[owner, choices]]),
       (block ?? null) !== null,
     );
   };
@@ -444,10 +460,11 @@ export async function syncHistoryOff(
 ): Promise<number> {
   const nowMs = Date.now();
   const read = async () => {
-    const [index, grants, historyOff] = await Promise.all([
+    const [index, grants, historyOff, blocks] = await Promise.all([
       store.read(`waybi/userCircles/${owner}`),
       store.read(`waybi/access/${owner}`),
       readHistoryChoices(store, owner),
+      store.read(`waybi/blocks/${owner}`),
     ]);
     const cids = keysOf(index).sort().slice(0, MAX_CIRCLES_PER_PERSON);
     const lists = await Promise.all(
@@ -460,12 +477,20 @@ export async function syncHistoryOff(
     ]);
     viewers.delete(owner);
     const offs = new Map([[owner, historyOff]]);
+    const blocked = new Set(keysOf(blocks));
     return new Map(
       [...viewers]
         .sort()
         .map((viewer) => [
           `${owner}/${viewer}`,
-          grantBetween(rosters, owner, viewer, nowMs, offs),
+          grantBetween(
+            rosters,
+            owner,
+            viewer,
+            nowMs,
+            offs,
+            blocked.has(viewer),
+          ),
         ]),
     );
   };

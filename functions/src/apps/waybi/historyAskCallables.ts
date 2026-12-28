@@ -4,6 +4,7 @@ import { getDatabase, type Reference } from 'firebase-admin/database';
 import { logger } from 'firebase-functions';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
 
+import { askDelivery } from './blocks.js';
 import { dayKey, zoneOrDefault } from './historyDays.js';
 import {
   HISTORY_ASK_GAP_MS,
@@ -25,6 +26,12 @@ const keysOf = (v: unknown) =>
   v && typeof v === 'object' ? Object.keys(v) : [];
 
 const store = (root: Reference): HistoryAskStore => ({
+  delivery: (from, to) =>
+    askDelivery(
+      { read: async (path) => (await root.child(path).get()).val() },
+      from,
+      to,
+    ),
   circlesOf: async (uid) =>
     keysOf((await root.child(`waybi/userCircles/${uid}`).get()).val()),
   turnedOff: async (owner, asker) =>
@@ -34,13 +41,19 @@ const store = (root: Reference): HistoryAskStore => ({
     typeof (
       await root.child(`waybi/access/${owner}/${asker}/history/via`).get()
     ).val() === 'string',
-  asksSince: async (owner, sinceMs) => {
+  asksSince: async (owner, sinceMs, asker) => {
     // One entry per asker, and a person shares circles with at most a few hundred people.
-    const all = (
-      await root.child(`waybi/historyAsks/${owner}`).get()
-    ).val() as Record<string, { askedAt?: unknown }> | null;
-    return Object.values(all ?? {}).filter(
-      (r) => typeof r?.askedAt === 'number' && r.askedAt >= sinceMs,
+    const [asks, blocks] = await Promise.all([
+      root.child(`waybi/historyAsks/${owner}`).get(),
+      root.child(`waybi/blocks/${owner}`).get(),
+    ]);
+    const all = asks.val() as Record<string, { askedAt?: unknown }> | null;
+    const blocked = keysOf(blocks.val());
+    return Object.entries(all ?? {}).filter(
+      ([from, r]) =>
+        typeof r?.askedAt === 'number' &&
+        r.askedAt >= sinceMs &&
+        (from === asker || !blocked.includes(from)),
     ).length;
   },
   readAsk: async (owner, asker) =>
@@ -152,7 +165,9 @@ export const askWaybiDay = onCall(OPTIONS, async (request) => {
   const result = await askForDay(store(root), asker, to, Date.now());
   if (!result.ok) refuse(result.reason, 'Not asked.');
   const sent = await tryPush(async () =>
-    pushToWaybi(root, [to], dayAskPush(await nameOf(asker), asker)),
+    pushToWaybi(root, [to], dayAskPush(await nameOf(asker), asker), {
+      rehearse: result.ok && result.rehearse,
+    }),
   );
   logger.info('waybi.dayAsk.asked', { sent });
   return { asked: true };
@@ -177,7 +192,9 @@ export const answerWaybiDay = onCall(OPTIONS, async (request) => {
   if (!result.ok) return refuse(result.reason, 'Not answered.');
   const sent = result.tellAsker
     ? await tryPush(async () =>
-        pushToWaybi(root, [from], dayYesPush(await nameOf(owner), owner)),
+        pushToWaybi(root, [from], dayYesPush(await nameOf(owner), owner), {
+          rehearse: result.ok && result.rehearse,
+        }),
       )
     : 0;
   logger.info('waybi.dayAsk.answered', { answer: choice, sent });
