@@ -5,6 +5,10 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
+import {
+  CITY_NAME_MIN_ZOOM,
+  MID_CITY_MIN_ZOOM,
+} from '../../native/waybi/src/map/bearings';
 import { worldPoint } from '../../native/waybi/src/places/placeOverlap';
 
 const OPEN = {
@@ -18,7 +22,7 @@ const OPEN = {
 /** Room a name needs around its point: half a long name's width, half its height and the attribution's top edge. */
 const NAME_HALF_W = 48;
 const NAME_HALF_H = 9;
-const ATTRIBUTION_TOP = 320;
+const ATTRIBUTION_TOP = 288; // the two-line attribution's top, measured on run 52368698291's cities picture (291)
 
 let passed = 0;
 function check(name: string, run: () => void) {
@@ -70,6 +74,10 @@ check(
   'the cities step shows two city names above the list on the OnePlus 12',
   () => {
     const view = look('02b-cities');
+    assert.ok(
+      view.zoom >= MID_CITY_MIN_ZOOM && view.zoom < CITY_NAME_MIN_ZOOM,
+      'the middle-sized cities band',
+    );
     const cities = {
       'San Francisco': [37.7749, -122.4194],
       'San Jose': [37.3382, -121.8863],
@@ -100,10 +108,7 @@ check(
       `Kai ${Math.round(apart)} points from New York`,
     );
     assert.match(
-      readFileSync(
-        'native/waybi/.maestro/screens/map-zooms-kai.js',
-        'utf8',
-      ),
+      readFileSync('native/waybi/.maestro/screens/map-zooms-kai.js', 'utf8'),
       /lat: 40\.66, lon: -73\.86/,
     );
   },
