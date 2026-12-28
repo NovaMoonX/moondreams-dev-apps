@@ -58,7 +58,8 @@ function LastSeenBadge() {
  * last known, both faded, so an old spot never looks like where they are now. A green ring with a halo is for Live, only
  * while a Live sharer's updates keep coming (`src/live/liveDot.ts`). A slowed Live sharer's pin adds a low-battery badge
  * and keeps the ring for its spot's age. In the list an old spot looks as it does on the map (faded, the clock once hours
- * old) and a break is marked; a recent spot has no ring there, since the time beside it says it's fresh.
+ * old). A recent spot has no ring there, since the time beside it says it's fresh, and someone on a break keeps their own
+ * picture, since the row's words say it.
  */
 export function PersonAvatar({ uid, name, freshness, slowed = false, onMap = false, photo }: AvatarProps) {
   const ring =
@@ -69,7 +70,7 @@ export function PersonAvatar({ uid, name, freshness, slowed = false, onMap = fal
         : null;
   const avatar = (
     <View className={cn(freshness === 'gettingOld' && 'opacity-80', freshness === 'lastKnown' && 'opacity-60')}>
-      <PersonPicture uid={uid} name={name} photo={photo} onBreak={freshness === 'break'} />
+      <PersonPicture uid={uid} name={name} photo={photo} />
       {ring ? <View className={cn('absolute inset-0 rounded-full border-[3px]', ring)} /> : null}
     </View>
   );

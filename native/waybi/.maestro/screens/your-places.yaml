@@ -10,6 +10,8 @@ appId: dev.moondreams.waybi
 - extendedWaitUntil:
     visible: Your places
     timeout: 10000
+# The list shows three until it's opened up, and the test data holds five since Buoy (0.1.4).
+- tapOn: Show 2 more places
 - extendedWaitUntil:
     visible:
       id: your-place-Work

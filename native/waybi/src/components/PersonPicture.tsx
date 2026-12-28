@@ -21,8 +21,6 @@ type Props = {
   photo: StoredPhoto | null;
   /** How far across, in points. A list row and a map pin use the usual 44. */
   size?: number;
-  /** On a break: gray behind an initial, or a faded photo, so "Taking a break" reads at a glance. */
-  onBreak?: boolean;
 };
 
 /**
@@ -35,7 +33,7 @@ type Props = {
  * The initial sits under the photo until the photo has loaded, and stays if it fails. Inside a map pin, Android has
  * pictured the pin by then, so the photo asks for it to be pictured again (src/map/pinRefresh.tsx).
  */
-export function PersonPicture({ uid, name, photo, size = 44, onBreak = false }: Props) {
+export function PersonPicture({ uid, name, photo, size = 44 }: Props) {
   const refresh = usePinRefresh();
   const [read, setRead] = useState<{ uri: string; ok: boolean } | null>(null);
   const uri = photo ? photoUri(photo) : null;
@@ -48,14 +46,14 @@ export function PersonPicture({ uid, name, photo, size = 44, onBreak = false }: 
   return (
     <View
       testID={uri && loaded !== false ? 'person-photo' : 'person-initial'}
-      className={cn('items-center justify-center overflow-hidden rounded-full', onBreak ? 'bg-paused' : toneFor(uid))}
+      className={cn('items-center justify-center overflow-hidden rounded-full', toneFor(uid))}
       style={{ width: size, height: size }}
     >
       {/* Gone once the photo is in, so it never shows through a faded one. */}
       {loaded ? null : (
         <Text
           maxFontSizeMultiplier={1.3}
-          className={cn('font-sans-extrabold', onBreak ? 'text-muted-foreground' : 'text-avatar-foreground')}
+          className='font-sans-extrabold text-avatar-foreground'
           style={{ fontSize: Math.round(size * 0.37) }}
         >
           {initial}
@@ -67,7 +65,7 @@ export function PersonPicture({ uid, name, photo, size = 44, onBreak = false }: 
           accessibilityIgnoresInvertColors
           onLoad={() => settle(true)}
           onError={() => settle(false)}
-          className={cn('absolute inset-0 h-full w-full rounded-full', onBreak && 'opacity-50')}
+          className='absolute inset-0 h-full w-full rounded-full'
         />
       ) : null}
     </View>
