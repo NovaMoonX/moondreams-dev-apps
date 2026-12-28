@@ -2,8 +2,11 @@
 appId: dev.moondreams.waybi
 ---
 - runFlow: lib/start.yaml
-- tapOn:
-    id: tab-places
+- runFlow:
+    file: lib/to-tab.yaml
+    env:
+      TAB: tab-places
+      SCREEN: add-place
 - tapOn:
     id: add-place
 - extendedWaitUntil:

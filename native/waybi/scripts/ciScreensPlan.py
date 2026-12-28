@@ -23,12 +23,16 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 SCREENS_DIR = HERE.parent / ".maestro" / "screens"
 TIMES = SCREENS_DIR / "times.json"
-# About 12 minutes go to the build and the emulator before the first flow (#2019, Dec 28): 37 of flows makes about 50.
-BUDGET_MIN = 37.0
+# 11 to 14 minutes go to the build and the emulator before the first flow (#2020's six screens runners, Dec 28), and
+# each runner's flows end by minute 60, so a failure's waits and diagnostics still fit in the 70-minute limit (the
+# coordinator, Dec 28, after one failure used up a runner's last minutes on #2020).
+SETUP_MIN = 14.0
+END_BY_MIN = 60.0
+BUDGET_MIN = END_BY_MIN - SETUP_MIN
 MAX_RUNNERS = 6
 # The screens parts' job limit is 70 minutes (Nova, Dec 23; mobile-qa.yml), build and emulator included: a share past
 # this many minutes of flows can't finish in it.
-HARD_MIN = 70.0 - 13.0
+HARD_MIN = 70.0 - SETUP_MIN
 SWITCH_MIN = 0.4  # changing the emulator to another phone
 DEFAULT_MIN = 2.5  # a flow with no measured time yet
 PHONES = ["fold-folded", "fold-unfolded", "three-button", "oneplus-12"]
@@ -111,9 +115,27 @@ def share(n, modes, screens, device_screens, table):
         phone = item.split("|", 1)[0]
         new_phone = phone in PHONES and not any(x.split("|", 1)[0] == phone for x in parts[k][:-1])
         loads[k] += cost(item, table) + (SWITCH_MIN if new_phone else 0)
-    kinds = modes + PHONES
-    ordered = [home + sorted(p, key=lambda i: (kinds.index(i.split("|", 1)[0]), rank[i])) for p in parts]
+    # In each runner: home first, then each mode or phone's runs together (one switch each), longest first, with the
+    # phone whose longest run is longest first, so a runner short of time leaves only its shortest runs unstarted.
+    ordered = []
+    for p in parts:
+        groups = {}
+        for item in p:
+            groups.setdefault(item.split("|", 1)[0], []).append(item)
+        for kind in groups:
+            groups[kind].sort(key=lambda i: (-cost(i, table), rank[i]))
+        light = [k for k in modes if k in groups]
+        phones = sorted((k for k in groups if k not in modes), key=lambda k: (-cost(groups[k][0], table), PHONES.index(k)))
+        ordered.append(home + [i for k in light + phones for i in groups[k]])
     return ordered, loads
+
+
+def needed(modes, screens, device_screens, table):
+    """How many runners would end every share by END_BY_MIN, with no cap (for the message when it's over six)."""
+    for n in range(1, 4 * MAX_RUNNERS + 1):
+        if max(share(n, modes, screens, device_screens, table)[1]) <= BUDGET_MIN:
+            return n
+    return None
 
 
 def plan(env):
@@ -133,6 +155,15 @@ def main(argv):
     if len(argv) >= 2 and argv[1] == "--count":
         parts, loads = plan(env)
         print(len(parts))
+        if loads and max(loads) > BUDGET_MIN:
+            modes, screens, device_screens = inputs(env)
+            n = needed(modes, screens, device_screens, times())
+            print(
+                f"::warning::The screens runs need {n} runners to end by minute {END_BY_MIN:.0f}; with {MAX_RUNNERS},"
+                f" the longest share is about {max(loads):.0f} minutes of flows, ending near minute"
+                f" {max(loads) + SETUP_MIN:.0f} of the {70}.",
+                file=sys.stderr,
+            )
         if loads and max(loads) > HARD_MIN:
             runs = sum(len(v) for v in parts.values())
             print(

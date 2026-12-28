@@ -22,12 +22,18 @@ appId: dev.moondreams.waybi
 - assertVisible: Your circles can lose you when your phone is put away.
 # One at a time on the map: the banner wins, and the Physical activity line waits for the Sharing tab.
 - assertNotVisible: .*Turn on Physical activity.*
-# The short banner leaves room for at least one person under it, at larger text too.
-- assertVisible: Mom
+# The short banner leaves room for at least one person under it, at larger text too: any person's row, since which one
+# is first and how tall it is depend on the seed (on #2019's 0.1.7 run, Dec 28, Kai's longer street line left only his
+# row under the banner on the OnePlus 12, so a check for Mom by name failed though the room was there).
+- assertVisible:
+    id: person-row-.*
 - waitForAnimationToEnd
 - takeScreenshot: 01-map-restricted
-- tapOn:
-    id: tab-sharing
+- runFlow:
+    file: lib/to-tab.yaml
+    env:
+      TAB: tab-sharing
+      SCREEN: sharing-screen
 - extendedWaitUntil:
     visible:
       id: restricted-banner

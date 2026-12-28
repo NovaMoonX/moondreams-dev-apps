@@ -359,14 +359,24 @@ if [ ${#screens[@]} -gt 0 ]; then
   ran_file="$OUT/screens/ran-$PART.txt"; : > "$ran_file"
   mapfile -t plan < <(python3 scripts/ciScreensPlan.py --part "$PART")
   # Light and dark on the Pixel 7 as it starts; each phone's size, density, text size and navigation for its runs.
+  # When a flow needed a second tap (lib/to-tab.yaml's second-tap picture), the app's [Tabs], [Nav] and [Route] lines
+  # from that flow (src/debug/navLog.ts, dev builds, which the CI build is: Metro serves it with --dev-client), kept for
+  # the job's summary, since the second tap saves the flow and its log would otherwise never be printed.
+  nav_after() {
+    local name=$1 kind=$2 since=$3
+    ls .maestro/screens/second-tap-*.png > /dev/null 2>&1 || return 0
+    adb logcat -d -T "$since" 2>/dev/null | grep -E "\[(Tabs|Nav|Route)\]" | sed -E 's/^.*(\[(Tabs|Nav|Route)\].*)$/\1/' \
+      | head -n 40 > "$OUT/screens/navlog--$name--$kind.txt"
+  }
   run_mode() {
-    local mode=$1 name=$2 runout rc arc other shot
+    local mode=$1 name=$2 since runout rc arc other shot
     adb shell cmd uimode night "$([ "$mode" = dark ] && echo yes || echo no)"
     runout="$OUT/screens/run-$mode-$name"; mkdir -p "$runout"
     screens_db_reset
     resources
     echo "::group::Screens: $name ($mode)"
     phone_setup "$name" before
+    since=$(phone_clock)
     (cd .maestro/screens && mtest "Screens: $name" "$name.yaml" --test-output-dir "../../$runout" > "../../$runout/maestro.log" 2>&1)
     rc=$?
     phone_setup "$name" after
@@ -380,6 +390,7 @@ if [ ${#screens[@]} -gt 0 ]; then
       echo "::group::On screen when $name stopped ($mode)"; on_screen; echo "::endgroup::"; app_log "${name:-the flow}"
     fi
     # Its screenshots, named for the flow and the mode; Maestro's own failure shots stay in the run's files.
+    nav_after "$name" "$mode" "$since"
     while IFS= read -r shot; do
       mv "$shot" "$OUT/screens/${name}--$(basename "$shot" .png)--$mode.png"
     done < <(flow_shots .maestro/screens "$runout" -not -path '*/after-theme/*')
@@ -439,12 +450,13 @@ if [ ${#screens[@]} -gt 0 ]; then
     if [ "$nav" = threebutton ]; then adb shell cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.gestural || true; sleep 3; fi
   }
   run_phone() {
-    local dev=$1 name=$2 runout rc shot
+    local dev=$1 name=$2 since runout rc shot
     runout="$OUT/screens/run-$dev-$name"; mkdir -p "$runout"
     screens_db_reset
     resources
     echo "::group::Screens: $name ($dev)"
     phone_setup "$name" before
+    since=$(phone_clock)
     (cd .maestro/screens && mtest "Screens: $name" "$name.yaml" --test-output-dir "../../$runout" > "../../$runout/maestro.log" 2>&1)
     rc=$?
     phone_setup "$name" after
@@ -463,6 +475,7 @@ if [ ${#screens[@]} -gt 0 ]; then
       status=1
       adb exec-out screencap -p > "$OUT/screens/tab-bar--labels-covered--$dev.png"
     fi
+    nav_after "$name" "$dev" "$since"
     while IFS= read -r shot; do
       mv "$shot" "$OUT/screens/${name}--$(basename "$shot" .png)--$dev.png"
     done < <(flow_shots .maestro/screens "$runout" -not -path '*/after-theme/*')
@@ -521,6 +534,27 @@ if [ ${#screens[@]} -gt 0 ]; then
   done
   [ -n "$on_phone" ] && phone_off "$on_phone"
   adb shell cmd uimode night no
+  # Every second tap a flow needed (lib/to-tab.yaml and the like save a picture named second-tap-<what>), in the job's
+  # summary with the flow and the phone, so they can be counted and seen to stop once the app no longer loses taps
+  # (three lost first tab taps on Dec 28).
+  seconds=$(find "$OUT/screens" -maxdepth 1 -name '*--second-tap-*--*.png' 2>/dev/null | sort)
+  if [ -n "$seconds" ]; then
+    {
+      echo "### Second taps in the screens flows ($(printf '%s\n' "$seconds" | wc -l))"
+      while IFS= read -r shot; do
+        line=$(basename "$shot" .png | sed -E 's#^(.+)--second-tap-(.+)--(.+)$#\1|\2|\3#')
+        flow=${line%%|*}; rest=${line#*|}; tab=${rest%%|*}; kind=${rest#*|}
+        echo "- \`$flow\`: $tab, on $kind"
+        nav="$OUT/screens/navlog--$flow--$kind.txt"
+        if [ -s "$nav" ]; then
+          echo '  ```'; sed 's/^/  /' "$nav"; echo '  ```'
+        else
+          echo "  (no [Tabs], [Nav] or [Route] lines from the app in this flow)"
+        fi
+      done <<< "$seconds"
+    } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
+    printf '%s\n' "$seconds" | sed -E 's#.*/([^/]+)--second-tap-(.+)--(.+)\.png$#::warning::\1 needed a second tap (\2) on \3.#'
+  fi
 fi
 # Tracking after power saving (Dec 24), about 10 minutes, only for PRs that change tracking (mobile-qa.yml sets
 # POWER_SAVE), in the live part, before Live with Waybi closed.
@@ -555,8 +589,55 @@ if runs more; then
     # sheet moving away (packages/native-ui/src/Sheet.tsx logs each in test builds): the close that left a sheet that
     # never opened again (#1872). A pass that met some is proof the fix holds; one that met none says so.
     [ "$flow" = circle-list ] && adb logcat -c 2>/dev/null
-    if ! (cd .maestro/ci && mtest "More: $flow" "$file" --test-output-dir "../../$OUT/$flow" > "../../$OUT/$flow/maestro.log" 2>&1); then
+    # While location-ask runs, the phone's busiest processes every 3 seconds, so a slow Android question can be told
+    # apart from Waybi keeping the phone busy (#2020, Dec 28: the first ANR came with no CPU list in the log).
+    sampler=""
+    if [ "$flow" = location-ask ]; then
+      : > "$OUT/$flow/top.txt"
+      ( while :; do echo "== $(adb shell date +%H:%M:%S 2>/dev/null)"; adb shell top -b -n 1 -m 6 2>/dev/null | tail -n 7; sleep 3; done ) >> "$OUT/$flow/top.txt" 2>&1 &
+      sampler=$!
+    fi
+    # location-ask is the first flow on a phone that booted a minute before. Let it settle: wait until the phone's load
+    # (1-minute average, 2 cores) is under 2 or 60 seconds have passed, and print it either way (Dec 28: Android's own
+    # permission screen stopped responding there twice, on #2019 and #2020).
+    if [ "$flow" = location-ask ]; then
+      settle_start=$(date +%s); load=""
+      while :; do
+        load=$(adb shell cat /proc/loadavg 2>/dev/null | cut -d' ' -f1)
+        awk -v l="${load:-9}" 'BEGIN { exit !(l < 2) }' && break
+        [ $(( $(date +%s) - settle_start )) -ge 60 ] && break
+        sleep 5
+      done
+      echo "Before location-ask: the phone's load was ${load:-unknown} after $(( $(date +%s) - settle_start )) seconds of waiting (under 2 is settled)."
+      adb logcat -c 2>/dev/null
+    fi
+    tries=1
+    while :; do
+      (cd .maestro/ci && mtest "More: $flow" "$file" --test-output-dir "../../$OUT/$flow" > "../../$OUT/$flow/maestro.log" 2>&1)
+      rc=$?
+      # Once only, and only when Android closed its own permission screen (its ANR, or its force-closing): location-ask
+      # runs again from a fresh install (its open.yaml clears the app's state). Any other failure, or a second, fails.
+      if [ "$rc" -ne 0 ] && [ "$flow" = location-ask ] && [ "$tries" -eq 1 ] &&
+        adb logcat -d -b main,system,events 2>/dev/null | grep -qE "ANR in .*permissioncontroller|Force finishing activity com\.google\.android\.permissioncontroller"; then
+        echo "::warning::Android closed its own permission screen during location-ask (try 1 of 2), so location-ask runs once more from a fresh install. The first try's log:"
+        cat "$OUT/$flow/maestro.log"
+        echo "::group::location-ask try 1: Android closing its permission screen, and its ANR report if it wrote one"
+        adb logcat -d -b main,system,events 2>/dev/null | grep -E "Force finishing activity" | head -5
+        adb logcat -d -b main,system 2>/dev/null | grep -A40 -E "ANR in .*permissioncontroller" | head -60
+        echo "::endgroup::"
+        mv "$OUT/$flow/maestro.log" "$OUT/$flow/maestro-try1.log"
+        # The second try's question times replace the first's.
+        find .maestro/ci -maxdepth 1 -name 'screenshot-ask-*.png' -delete 2>/dev/null
+        tries=2
+        adb logcat -c 2>/dev/null
+        continue
+      fi
+      break
+    done
+    [ "$tries" -eq 2 ] && [ "$rc" -eq 0 ] && echo "::warning::location-ask passed on its second try, after Android closed its own permission screen on the first (2 tries)."
+    if [ "$rc" -ne 0 ]; then
       status=1
+      [ "$tries" -eq 2 ] && echo "::error::location-ask failed on its second try too (2 tries)."
       echo "::error::$file failed ($flow/maestro.log)."
       cat "$OUT/$flow/maestro.log"
       crash_log "More: $flow"
@@ -565,15 +646,30 @@ if runs more; then
       echo "::endgroup::"
       app_log "$flow"
     fi
-    # How long Android's location question took to show after Continue (location-ask.yaml keeps it in a picture's name).
+    # How long each of Android's questions took to show after the tap that asks it (location-ask.yaml keeps each time in
+    # a picture's name), and whether Android's own permission screen stopped responding (an ANR, #2020 on Dec 28).
+    [ -n "$sampler" ] && kill "$sampler" 2>/dev/null
     if [ "$flow" = location-ask ]; then
-      ask=$(find .maestro/ci "$OUT/$flow" -name 'screenshot-location-question-*ms.png' 2>/dev/null | head -1 | sed -nE 's/.*question-([0-9]+)[^/]*\.png$/\1/p')
-      if [ -z "$ask" ]; then
-        echo "Android's location question didn't show within 20 seconds of Continue."
-      elif [ "$ask" -gt 10000 ]; then
-        echo "::warning::Android's location question took $((ask / 1000)) seconds to show after Continue (over 10)."
-      else
-        echo "Android's location question showed $((ask / 1000)) seconds after Continue."
+      echo "::group::location-ask: the phone's busiest processes every 3 seconds"
+      cat "$OUT/$flow/top.txt"
+      echo "::endgroup::"
+      for which in location while-using all-the-time notifications; do
+        ask=$(find .maestro/ci "$OUT/$flow" -name "screenshot-ask-$which-*ms.png" 2>/dev/null | head -1 | sed -nE 's/.*-([0-9]+)ms\.png$/\1/p')
+        if [ -z "$ask" ]; then
+          echo "Android's $which question: not reached, or not shown within 20 seconds."
+        elif [ "$ask" -gt 10000 ]; then
+          echo "::warning::Android's $which question took $((ask / 1000)) seconds to show (over 10)."
+        else
+          echo "Android's $which question showed after $((ask / 1000)) seconds."
+        fi
+      done
+      anr=$(adb logcat -d -b events,main,system 2>/dev/null | grep -E "ANR in .*permissioncontroller" | head -1)
+      if [ -n "$anr" ]; then
+        echo "::warning::Android's own permission screen stopped responding during location-ask: ${anr}"
+        # The ANR's own report: what each process was using when it happened.
+        echo "::group::location-ask: Android's report of the ANR"
+        adb logcat -d -b main,system 2>/dev/null | grep -A40 -E "ANR in .*permissioncontroller" | head -60
+        echo "::endgroup::"
       fi
     fi
     if [ "$flow" = circle-list ]; then
