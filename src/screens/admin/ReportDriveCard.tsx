@@ -93,7 +93,7 @@ function ReportDriveCard() {
           )}
         </div>
         {oldFolderUrl === null ? null : (
-          <div className='space-y-2'>
+          <div className='space-y-4'>
             <p className='text-foreground text-sm'>
               An older{' '}
               <a
@@ -104,7 +104,7 @@ function ReportDriveCard() {
               >
                 Waybi reports folder
               </a>{' '}
-              may still be in your Drive. Waybi can&apos;t reach it any more, so
+              may still be in your Drive. Waybi can&apos;t reach it anymore, so
               delete it there to keep old reports from staying.
             </p>
             <Button
