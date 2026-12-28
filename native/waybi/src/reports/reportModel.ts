@@ -65,12 +65,16 @@ export function readMyReports(value: unknown): MyReport[] {
 export const questionsWaiting = (reports: readonly MyReport[]): number =>
   reports.filter(({ status }) => status === 'question').length;
 
-/** The line under **Your reports** on Your account: what waits on the person first, then what is being fixed. */
-export function reportsLine(reports: readonly MyReport[]): string | null {
+/**
+ * The line under **Your reports** on Your account: what waits on the person first, then what is being fixed, then what
+ * is still on the phone. Null with nothing to tell: the row's name says what it is (owner, Dec 28).
+ */
+export function reportsLine(reports: readonly MyReport[], waitingToSend = 0): string | null {
   const questions = questionsWaiting(reports);
   if (questions > 0) return questions === 1 ? 'A question for you' : `${questions} questions for you`;
   const fixing = reports.filter(({ status }) => status === 'fixing').length;
-  return fixing > 0 ? `${fixing} being fixed` : null;
+  if (fixing > 0) return `${fixing} being fixed`;
+  return waitingToSend > 0 ? `${waitingToSend} waiting to be sent` : null;
 }
 
 /** Waybi's words where a status came with none of its own. */
