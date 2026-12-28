@@ -2,7 +2,9 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { MapRef } from '@maplibre/maplibre-react-native';
 import { type RefObject, useEffect, useRef, useState } from 'react';
 
+import { watchPatiently } from '@/data/patientWatch';
 import { watchCirclePlaces } from '@/data/places';
+import { type CirclePlace } from '@/places/placeModel';
 import { useShowError } from '@/debug/DebugDetails';
 import { callFunction } from '@/lib/firebase/callable';
 import {
@@ -172,8 +174,11 @@ export function useCirclePlaces(cid: string | null, inFront: boolean): WherePlac
   const [places, setPlaces] = useState<{ cid: string; list: WherePlace[] } | null>(null);
   useEffect(() => {
     if (cid === null || !inFront) return;
-    return watchCirclePlaces(
-      cid,
+    // Patient, as the map's other circle reads are: leaving a circle, being taken out of it or deleting the account
+    // refuses its places a moment before the list of circles drops it, and that change stops this watch before anyone
+    // is told. A refusal that lasts through the waits, in a circle that's still theirs, still shows.
+    return watchPatiently<CirclePlace[]>(
+      (onValue, onError) => watchCirclePlaces(cid, onValue, onError),
       (list) => setPlaces({ cid, list }),
       (error) => showError("Couldn't load this circle's places.", error),
     );
