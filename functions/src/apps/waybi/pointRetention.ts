@@ -1,6 +1,22 @@
 /** How long kept points stay: day history is kept for 30 days (owner, Dec 18), and nothing older is kept at all. */
 export const POINT_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 
+/**
+ * The smallest server time a visit's `recordedAt` can hold (13 digits, as the rules write it). The visits query starts
+ * here, so a visit with no `recordedAt`, or one that isn't a real time, is never picked: in the database's order those
+ * sort before every number (missing, then true and false) or after them all (text).
+ */
+export const VISIT_RECORDED_FLOOR = 1_000_000_000_000;
+
+/**
+ * The run's own clock has to read a time between Jan 1, 2026 and Jan 1, 2100, or the run deletes nothing: a clock
+ * reading of 0, a missing one or one far ahead would otherwise make everything look 30 days old.
+ */
+export const EARLIEST_RUN_MS = Date.UTC(2026, 0, 1);
+export const LATEST_RUN_MS = Date.UTC(2100, 0, 1);
+export const runClockIsSensible = (nowMs: number) =>
+  Number.isFinite(nowMs) && nowMs >= EARLIEST_RUN_MS && nowMs < LATEST_RUN_MS;
+
 /** Points removed per write; a multi-path update of this many stays far under the database's write limits. */
 export const PRUNE_BATCH = 500;
 
@@ -24,7 +40,7 @@ export type PruneResult = {
   owners: number;
   removed: number;
   /** Why the run stopped before everyone was done (the next run carries on from that person), or null. */
-  stoppedAt: 'limit' | 'time' | null;
+  stoppedAt: 'limit' | 'time' | 'clock' | null;
 };
 
 /**
@@ -45,7 +61,7 @@ export function ownersFrom(owners: string[], cursor: string | null): string[] {
 
 type Progress = {
   removed: number;
-  stoppedAt: PruneResult['stoppedAt'];
+  stoppedAt: 'limit' | 'time' | null;
   at: string | null;
 };
 
@@ -61,8 +77,24 @@ export async function pruneOldPoints(
     runLimit = PRUNE_RUN_LIMIT,
     deadlineMs = Number.POSITIVE_INFINITY,
     clock = Date.now,
-  }: { runLimit?: number; deadlineMs?: number; clock?: () => number } = {},
+    node = 'points',
+    byKey = true,
+  }: {
+    runLimit?: number;
+    deadlineMs?: number;
+    clock?: () => number;
+    /** The node under `waybi/` whose records are pruned per person: `points`, or `visits` (#1707). */
+    node?: 'points' | 'visits';
+    /**
+     * Whether a key is due by its own value (a point's key is its time). False when the store picks what's due by
+     * something else, as visits go by the server's `recordedAt`, not the phone's clock in their key.
+     */
+    byKey?: boolean;
+  } = {},
 ): Promise<PruneResult> {
+  // A wrong or missing clock deletes nothing and leaves the stored place alone; the next day's run tries again.
+  if (!runClockIsSensible(nowMs))
+    return { owners: 0, removed: 0, stoppedAt: 'clock' };
   const lastKey = cutoffKey(nowMs);
   const owners = ownersFrom(await store.owners(), await store.readCursor());
   const pruneOwner = async (
@@ -78,10 +110,10 @@ export async function pruneOldPoints(
         : { removed, stoppedAt: null, at: null };
     }
     const keys = (await store.keysUpTo(uid, lastKey, room)).filter(
-      (key) => key <= lastKey,
+      (key) => !byKey || key <= lastKey,
     );
     if (keys.length > 0)
-      await store.remove(keys.map((key) => `waybi/points/${uid}/${key}`));
+      await store.remove(keys.map((key) => `waybi/${node}/${uid}/${key}`));
     const total = removed + keys.length;
     return keys.length < room
       ? { removed: total, stoppedAt: null, at: null }

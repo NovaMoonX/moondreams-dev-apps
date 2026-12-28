@@ -344,8 +344,8 @@ check('a conversation starts with the report and always ends on an answer once t
   });
   assert.deepEqual(conversation(asked, false).map(({ text }) => text), ['The map is blank', 'More', 'Which circle?']);
   const [fixed] = readMyReports({ 'WB-1': mine('fixed', { fixedIn: '9.0.0' }) });
-  assert.match(conversation(fixed, false).at(-1).text, /Get the new Waybi/);
-  assert.match(conversation(fixed, true).at(-1).text, /you have it/);
+  assert.match(conversation(fixed, false).at(-1).text, /in the new Waybi/);
+  assert.match(conversation(fixed, true).at(-1).text, /have the fix/);
   assert.equal(conversation(readMyReports({ 'WB-1': mine('new') })[0], true).length, 1);
 });
 check('when something was said reads as people say it', () => {
