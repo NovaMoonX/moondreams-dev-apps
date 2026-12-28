@@ -8,5 +8,6 @@ boils "Next version" down into that version's entry in src/constants/whatsNew.ts
 
 Next version (0.1.7):
 - Each circle has its own picture. If you made the circle, you can pick one of the owls or use a photo of your own.
+- When Waybi needs an update, you can take a break from all your circles right from that screen, so nobody sees where you are until you've updated.
 
 Shipped over the air:

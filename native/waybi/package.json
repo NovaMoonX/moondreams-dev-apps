@@ -51,7 +51,8 @@
     "circle-picture:check": "node --experimental-strip-types --no-warnings scripts/checkCirclePicture.mjs",
     "bars:check": "node --experimental-strip-types --no-warnings scripts/checkSystemBars.mjs",
     "invite:check": "node --experimental-strip-types --no-warnings scripts/checkInviteReady.mjs",
-    "reports:check": "node --experimental-strip-types --no-warnings scripts/checkReports.mjs"
+    "reports:check": "node --experimental-strip-types --no-warnings scripts/checkReports.mjs",
+    "version-gate:check": "node --experimental-strip-types --no-warnings scripts/checkVersionGate.mjs"
   },
   "dependencies": {
     "@expo-google-fonts/fredoka": "^0.4.1",
