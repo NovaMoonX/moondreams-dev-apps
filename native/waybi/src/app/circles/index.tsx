@@ -8,10 +8,10 @@ import { CirclePicture } from '@/circles/CirclePicture';
 import { PageHeader, ChoiceRow } from '@/circles/parts';
 import {
   LEVEL_CHOICES,
-  peopleLine,
   useCircle,
   useMyCircleIds,
 } from '@/data/circles';
+import { peopleLine } from '@/data/peopleLine';
 import { MAX_CIRCLES_PER_PERSON } from '@/data/sharing';
 import { useShowError } from '@/debug/DebugDetails';
 
