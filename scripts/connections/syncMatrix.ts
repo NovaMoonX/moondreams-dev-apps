@@ -1038,11 +1038,15 @@ const main = async () => {
       "an event the plan wrote carries its ref, read from the event's private extended properties",
     );
     assert.equal(siteRefOf('fx-m-none'), null, 'any other event has none');
+    // The fixtures' ids, which are also their titles, name what they test (fx-m-zoom): the event's own title is kept
+    // by design, so the scan reads everything else (Dec 28: the ids alone failed it since #1043).
+    const kept = JSON.stringify(
+      result.records.map(({ sourceRef: _ref, title: _title, ...rest }) => rest),
+    );
+    const leak = kept.match(/https?:|tel:|zoom|teams\.|secret|hidden|482913|meet\./);
     assert.ok(
-      !JSON.stringify(result.records).match(
-        /https?:|tel:|zoom|teams\.|secret|hidden|482913|meet\./,
-      ),
-      'no link, number or conference detail is kept',
+      !leak,
+      `no link, number or conference detail is kept (found "${leak?.[0]}")`,
     );
   }
 
