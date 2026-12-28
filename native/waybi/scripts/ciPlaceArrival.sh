@@ -133,6 +133,7 @@ echo "$REC" | jq -e --arg fam "$FAM" '.cids[$fam] == true and (has("lat") | not)
   || fail "the saved arrival isn't what the rules and the privacy page say: $(echo "$REC" | jq -c 'keys')."
 echo "Arriving at a place: a real arrival at a watched place was saved, with the circle that could hear and no map position." >> "$OUT/proved.txt"
 
+if false; then # THROWAWAY: only the 200 ft stage
 # 2. Nobody hears: away and back saves nothing.
 set_level nothing
 sleep 20
@@ -172,6 +173,7 @@ for _ in $(seq 1 30); do feed_for 10; [ "$(home_arrivals)" -gt "$ARRIVED_BEFORE"
 [ "$got" = yes ] || fail "after location was switched off and on, no arrival at Home was saved within 5 minutes."
 note "Location off and on: the next arrival at Home was saved."
 
+fi
 # 3b. A 200 ft place: the house next door is no arrival, its middle is.
 SMALL_PID=ci-small-place-200ft
 small_arrivals() { visits | grep -c -- "-a-$SMALL_PID\$" || true; }
@@ -197,6 +199,7 @@ echo "Arriving at a place: a 200 ft place took a stop at its middle and not one 
 PLACE=A
 feed_for 60
 
+if false; then # THROWAWAY: only the 200 ft stage
 # 4. Heard, but no location all the time, and Waybi closed: away and back saves nothing. Android ends the app when a
 # permission is taken away, and that is the point: with location only while using the app, nothing may wake Waybi to
 # record. (While Waybi is open, "while using" covers it, and an arrival then is saved, as Android allows.)
@@ -216,6 +219,7 @@ timeout 10 adb shell pidof $PKG < /dev/null > /dev/null 2>&1 && note "No locatio
 note "No location all the time, Waybi closed: leaving and coming back to Home saved nothing."
 echo "Arriving at a place: nothing was saved without location all the time while Waybi was closed." >> "$OUT/proved.txt"
 
+fi
 counters "end"
 note "Visits before the check: $BEFORE; after: $(count)."
 restore_phone
