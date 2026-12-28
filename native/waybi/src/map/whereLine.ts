@@ -1,5 +1,5 @@
 // The line under a person's name on the map's list: where they are, in words (#1791; owner's picks Dec 23, 4:29 PM).
-// The first that applies: at one of the circle's places ("At Home"), moving along a road ("On I-35 · 62 mph", speed on
+// The first that applies: at one of the circle's places ("At Home"), moving along a road ("On I-35, Round Rock · 62 mph", speed after the town, on
 // Live only), or near a street or a named spot ("Near 2nd Street", "At Zilker Park"), worded from where the viewer is:
 // "Near you" up close, the town only when it isn't the viewer's, and "· 3.2 mi away" only past 1 mile and not at a
 // place. Names come from the map data around the spot at one fixed zoom, so they depend only on the spot
@@ -142,7 +142,7 @@ export function whereLine(input: WhereInput): string | null {
   if (isMoving(input)) {
     const speed = input.freshness === 'live' && input.speedMps !== null ? ` · ${formatSpeed(input.speedMps, units)}` : '';
     const road = names?.road ?? null;
-    return `${road ? `On ${road}` : 'On the move'}${speed}${townPart}${awayPart}`;
+    return `${road ? `On ${road}` : 'On the move'}${townPart}${speed}${awayPart}`;
   }
 
   if (away !== null && away <= NEAR_YOU_M) return lead('Near you');
