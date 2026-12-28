@@ -5,6 +5,7 @@
 //   until their page lands with #1722 and takes over.
 // - A problem report's news (`/reports/{number}`): that report's own page (#1956).
 // - A check-in ask (`/check-in/{uid}`): its answer screen (#1808).
+// - An ask to see your day (`/day-ask/{uid}`): its answer screen.
 // Reports and check-in asks are opened by src/reports/useReportNews.ts, so useLookPushes leaves those two to it and a
 // tap never opens two screens.
 
@@ -16,7 +17,7 @@ export function pushTarget(path: unknown): PushTarget {
   if (typeof path !== 'string') return null;
   if (new RegExp(`^/look/(from/)?${ID}$`).test(path)) return path;
   if (new RegExp(`^/reports/${ID}$`).test(path)) return path;
-  if (new RegExp(`^/check-in/${ID}$`).test(path)) return path;
+  if (new RegExp(`^/(?:check-in|day-ask)/${ID}$`).test(path)) return path;
   const person = new RegExp(`^/person/(${ID})$`).exec(path);
   if (person) return { pathname: '/(tabs)/map', params: { focus: person[1] } };
   return null;

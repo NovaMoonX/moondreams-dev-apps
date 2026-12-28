@@ -190,6 +190,7 @@ const cases = [
       assert.deepEqual(pushTarget('/person/abc123'), { pathname: '/(tabs)/map', params: { focus: 'abc123' } });
       // A check-in ask opens its answer screen (#1808).
       assert.equal(pushTarget('/check-in/abc123'), '/check-in/abc123');
+      assert.equal(pushTarget('/day-ask/abc123'), '/day-ask/abc123');
       assert.equal(pushTarget('/look/from/abc123'), '/look/from/abc123');
       assert.equal(pushTarget('/reports/abc123'), '/reports/abc123');
       assert.equal(pushTarget('https://example.com'), null);
