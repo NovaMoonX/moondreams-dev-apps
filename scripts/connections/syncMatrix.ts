@@ -1096,10 +1096,16 @@ const main = async () => {
       'a gone token on a later page restarts the read in full',
     );
     assert.deepEqual((await t.grant()).errors, []);
-    assert.equal(
-      (await t.copies()).length,
-      6,
+    // The personal calendar's seven events (fx-planning-call joined them in #1043), and the stray one gone.
+    const restarted = await t.copies();
+    assert.ok(
+      !restarted.some((doc) => doc.get('sourceRef') === 'stray'),
       'a restarted read removes the copy the source no longer has',
+    );
+    assert.equal(
+      restarted.length,
+      7,
+      'a restarted read keeps every event the source still has',
     );
   }
 
