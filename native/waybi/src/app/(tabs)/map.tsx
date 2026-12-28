@@ -460,6 +460,9 @@ function useMapCanStart(uid: string | null): boolean {
   return started;
 }
 
+/** One-off probes' clock, outside render (React's purity lint). */
+const tapClock = () => Date.now();
+
 export default function MapHome() {
   const { user } = useAuth();
   const uid = user?.uid ?? null;
@@ -896,6 +899,16 @@ export default function MapHome() {
   const tapScreenRef = useRef<ComponentRef<typeof View>>(null);
   const tapMoves = useRef({ will: 0, did: 0 });
   const [tapLast, setTapLast] = useState('no press');
+  // Every read and every press in order, with the time since the first, for the run's log.
+  const tapLog = useRef<string[]>([]);
+  const tapT0 = useRef(0);
+  const [tapLogText, setTapLogText] = useState('log:');
+  const logTap = (entry: string) => {
+    const now = tapClock();
+    if (tapT0.current === 0) tapT0.current = now;
+    tapLog.current.push(`${((now - tapT0.current) / 1000).toFixed(1)}s ${entry}`);
+    setTapLogText(`log: ${tapLog.current.join(' | ')}`);
+  };
   const [tapPoints, setTapPoints] = useState('not read');
   const readTapPoints = () => {
     const map = tapMapRef.current;
@@ -908,8 +921,10 @@ export default function MapHome() {
           const named = points.map(([x, y], i) => `${pinned[i].name ?? pinned[i].member.uid}@${px(x, y)}`);
           const first = points[0];
           const emptyX = first && first[0] > mapSize.width / 2 ? mapSize.width * 0.12 : mapSize.width * 0.88;
-          const moving = tapMoves.current.will > tapMoves.current.did || Date.now() - tapMoves.current.did < 500;
-          setTapPoints([...named, ...(first ? [`empty@${px(emptyX, first[1])}`] : []), `camera:${moving ? 'moving' : 'still'}`].join(' '));
+          const moving = tapMoves.current.will > tapMoves.current.did || tapClock() - tapMoves.current.did < 500;
+          const text = [...named, ...(first ? [`empty@${px(emptyX, first[1])}`] : []), `camera:${moving ? 'moving' : 'still'}`].join(' ');
+          setTapPoints(text);
+          logTap(`read ${text.replace(/ empty@[0-9,]+/, '')}`);
         })
         .catch(() => setTapPoints('could not read'));
     });
@@ -932,21 +947,24 @@ export default function MapHome() {
           <Map
             ref={tapMapRef}
             style={StyleSheet.absoluteFill}
-            onPress={() => setTapLast(`map at ${Date.now() % 100000}`)}
+            onPress={() => {
+              setTapLast(`map at ${tapClock() % 100000}`);
+              logTap('press:map');
+            }}
             mapStyle={style}
             logo={false}
             attribution={false}
             compass={false}
             touchPitch={false}
             onRegionWillChange={(event) => {
-              tapMoves.current.will = Date.now();
+              tapMoves.current.will = tapClock();
               markTiles(false);
               if (!event.nativeEvent.userInteraction) return;
               touched.current = frameFor;
               following.current = false;
             }}
             onRegionDidChange={(event) => {
-              tapMoves.current.did = Date.now();
+              tapMoves.current.did = tapClock();
               setShownZoom(event.nativeEvent.zoom);
             }}
             onDidFinishLoadingStyle={() => setStyleLoads((count) => count + 1)}
@@ -966,7 +984,8 @@ export default function MapHome() {
                   lngLat={[spot.lon, spot.lat]}
                   lookKey={`${pinsKey}:${pinLook(person)}`}
                   onPress={() => {
-                    setTapLast(`pin ${person.name ?? person.member.uid} at ${Date.now() % 100000}`);
+                    setTapLast(`pin ${person.name ?? person.member.uid} at ${tapClock() % 100000}`);
+                    logTap(`press:pin ${person.name ?? person.member.uid}`);
                     openPage(person);
                   }}
                 >
@@ -1022,6 +1041,11 @@ export default function MapHome() {
         {__DEV__ ? (
           <Text testID='map-last-press' style={styles.probe}>
             {tapLast}
+          </Text>
+        ) : null}
+        {__DEV__ ? (
+          <Text testID='map-tap-log' style={styles.probe}>
+            {tapLogText}
           </Text>
         ) : null}
         {__DEV__ ? (

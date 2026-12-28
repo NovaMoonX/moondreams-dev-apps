@@ -1,0 +1,27 @@
+# One try at Kai's pin a second after the last (unfolded-taps-main.yaml): wait a second, re-read where Kai's pin is
+# and whether the camera is still, tap there, and go back if his page opened. Each read and press goes to map-tap-log.
+appId: dev.moondreams.waybi
+---
+- extendedWaitUntil:
+    visible: 'nothing shows this text'
+    optional: true
+    timeout: 1000
+- tapOn:
+    id: dev-read-pin-points
+- copyTextFrom:
+    id: map-pin-points
+- evalScript: "${output.kai = maestro.copiedText.match(/Kai@([0-9]+,[0-9]+)/)[1]}"
+- tapOn:
+    point: ${output.kai}
+- extendedWaitUntil:
+    visible:
+      id: person-page-name
+      text: Kai
+    timeout: 1500
+    optional: true
+- runFlow:
+    when:
+      visible:
+        id: person-page
+    commands:
+      - back

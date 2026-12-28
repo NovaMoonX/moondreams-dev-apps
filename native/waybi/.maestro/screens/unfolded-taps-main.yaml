@@ -1,9 +1,8 @@
-# One-off (never merged): where a real tap goes on the unfolded Fold 8 on plain main, with single pins (#1975: on the
-# pin piles branch, the first real tap there reached nothing). Waits for a framed, still map, taps an empty spot
-# (must reach the map), then Kai's pin twice, and logs what each tap reached.
+# One-off (never merged): on plain main, how long Kai's pin takes to answer a tap again after his page is closed, on
+# the unfolded Fold 8 and on a regular phone. Reads before every tap, so a pin that moved and a camera still moving
+# show apart from a still pin that missed. Every read and press is written to map-tap-log, printed at the end.
 appId: dev.moondreams.waybi
 ---
-# The phone's own spot about 1 km north of Kai's, so the map frames both.
 - setLocation:
     latitude: 40.6872
     longitude: -73.9442
@@ -14,7 +13,6 @@ appId: dev.moondreams.waybi
       text: framed
     timeout: 30000
 - waitForAnimationToEnd
-- takeScreenshot: 01-before-taps
 - tapOn:
     id: dev-read-pin-points
 - extendedWaitUntil:
@@ -24,19 +22,9 @@ appId: dev.moondreams.waybi
     timeout: 5000
 - copyTextFrom:
     id: map-pin-points
-- evalScript: "${console.log('PROBE before taps: ' + maestro.copiedText)}"
-- evalScript: ${output.empty = maestro.copiedText.match(/empty@([0-9]+,[0-9]+)/)[1]; output.kai = maestro.copiedText.match(/Kai@([0-9]+,[0-9]+)/)[1]}
+- evalScript: "${output.empty = maestro.copiedText.match(/empty@([0-9]+,[0-9]+)/)[1]; output.kai = maestro.copiedText.match(/Kai@([0-9]+,[0-9]+)/)[1]}"
 - tapOn:
     point: ${output.empty}
-- extendedWaitUntil:
-    visible:
-      id: map-last-press
-      text: 'map at .*'
-    timeout: 3000
-    optional: true
-- copyTextFrom:
-    id: map-last-press
-- evalScript: "${console.log('TAP 1 empty spot at ' + output.empty + ' reached: ' + maestro.copiedText)}"
 - tapOn:
     point: ${output.kai}
 - extendedWaitUntil:
@@ -45,28 +33,15 @@ appId: dev.moondreams.waybi
       text: Kai
     timeout: 5000
     optional: true
-- copyTextFrom:
-    id: map-last-press
-- evalScript: "${console.log('TAP 2 Kai at ' + output.kai + ' reached: ' + maestro.copiedText)}"
-- takeScreenshot: 02-after-first-kai-tap
-- runFlow:
-    when:
-      visible:
-        id: person-page
+- takeScreenshot: 01-first-kai-tap
+- back
+# Five more tries, a second apart, each at Kai's spot as read just before.
+- repeat:
+    times: 5
     commands:
-      - back
-      - waitForAnimationToEnd
+      - runFlow: lib/retap-kai.yaml
 - tapOn:
-    point: ${output.kai}
-- extendedWaitUntil:
-    visible:
-      id: person-page-name
-      text: Kai
-    timeout: 5000
-    optional: true
-- copyTextFrom:
-    id: map-last-press
-- evalScript: "${console.log('TAP 3 Kai again at ' + output.kai + ' reached: ' + maestro.copiedText)}"
-- takeScreenshot: 03-after-second-kai-tap
-# Ends by failing on purpose, so the run prints every dev probe's text on screen.
+    id: dev-read-pin-points
+- takeScreenshot: 02-after-tries
+# Ends by failing on purpose, so the run prints every dev probe's text, map-tap-log included.
 - assertVisible: 'one-off end, probes printed below'
