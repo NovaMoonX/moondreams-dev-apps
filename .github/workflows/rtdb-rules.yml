@@ -1,0 +1,36 @@
+name: Database rules matrix
+# The Realtime Database rules decide who can see where a person is (database.rules.json), and scripts/checks/rtdbRules.py
+# checks them for a signed-out caller, the owner and another member, path by path. No workflow ran it until Dec 27, so a
+# rules change could merge with the matrix red. It runs here on an ordinary runner (the database emulator only, no
+# phone), for any PR that changes the rules, the matrix or how it is started.
+on:
+  pull_request:
+    paths:
+      - 'database.rules.json'
+      - 'scripts/checks/rtdbRules.py'
+      - 'firebase.json'
+      - '.github/workflows/rtdb-rules.yml'
+permissions:
+  contents: read
+concurrency:
+  group: rtdb-rules-${{ github.head_ref }}
+  cancel-in-progress: true
+jobs:
+  rtdb-rules:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # firebase-tools 15 needs Java 21 or newer for its emulators.
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      # The same pinned Firebase CLI the phone checks use (mobile-qa.yml), run with npx so the job installs nothing else.
+      - name: Run the rules matrix on the database emulator
+        run: npx --yes firebase-tools@15.27.0 emulators:exec --only database --project demo-rules-matrix "python3 scripts/checks/rtdbRules.py"

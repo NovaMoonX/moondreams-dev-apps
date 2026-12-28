@@ -11,6 +11,8 @@ A flow here gets its screen photographed on the CI emulator in light, with the p
    only when the PR adds a new kind of element or changes dark mode itself (the owner's rule for every app, Dec 22):
    add the `dark-screens` label and push again, and each flow also runs dark, side by side with light.
    To run every flow here, add the `all-screens` label and push again.
+   Every flow here also runs by itself when the PR changes the test data or shared steps in `lib/`, or changes
+   Waybi's version (a release), since either can break a flow that the PR doesn't touch.
 
 Rules:
 - Text selectors are patterns, as in `.maestro/ci`: escape `?`, `(`, `)`, `+` and `*` with a backslash, unquoted or in
@@ -39,3 +41,4 @@ Standard flows to reuse when a PR changes these screens (add the `all-screens` l
 - `sign-in.yaml`: sign-in before the test person is signed in.
 - `returning-in-circle.yaml`: someone already in a circle signs in on a fresh install and lands on the map.
 - `live-dot.yaml`: Kai's Live dot on the map, moving, then slowed with its explainer open, and the slowed pin's badge.
+- `person.yaml`: a person's page over the map: Kai on Live, Mom on a break, Kai last seen 50 minutes ago.
