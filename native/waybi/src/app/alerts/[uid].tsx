@@ -149,7 +149,7 @@ function PlaceRow({ place, name, onFlip }: { place: AlertPlace; name: string; on
   return (
     <View className='min-h-[58px] flex-row items-center gap-2 py-2'>
       <View className='min-w-0 flex-1'>
-        <Text numberOfLines={1} className='font-sans-extrabold text-foreground text-base'>
+        <Text numberOfLines={2} className='font-sans-extrabold text-foreground text-base'>
           {place.name}
         </Text>
         {place.quietBecause ? (
