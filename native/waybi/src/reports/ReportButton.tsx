@@ -4,15 +4,17 @@ import { Pressable, Text, View } from 'react-native';
 
 import { useAuth } from '@/auth/AuthProvider';
 
-import { WORDS_MAX_SCALE } from './buttonFit';
 import { useColor } from './parts';
 import { useQuestions } from './useMyReports';
 import { useOpenReport } from './useOpenReport';
 
+/** The words stop growing here, so they fit beside a tab's title at the largest text. */
+const WORDS_MAX_SCALE = 1.1;
+
 /**
- * **Report a problem**, in the same spot on every tab (owner, Dec 27: "a clear button in the UI as well"). With its
- * words wherever they fit; `isRound` where they don't, on a narrow map. A small number shows while a report has a
- * question for the person.
+ * **Report a problem**, at the top right of every tab (owner, Dec 27: "a clear button in the UI as well"). With its
+ * words beside a tab's title; `isRound` on the map, where the circle's name needs the room. A small number shows while
+ * a report has a question for the person. Drawn at 44 points, it takes touches over 48, the least Android asks for.
  */
 export function ReportButton({ isRound = false }: { isRound?: boolean }) {
   const { user } = useAuth();
@@ -26,6 +28,7 @@ export function ReportButton({ isRound = false }: { isRound?: boolean }) {
       accessibilityRole='button'
       accessibilityLabel={questions > 0 ? `Report a problem. ${waiting}` : 'Report a problem'}
       onPress={() => void openReport()}
+      hitSlop={2}
       className={cn(
         'bg-popover border-border h-11 shrink-0 flex-row items-center justify-center gap-1.5 rounded-full border active:opacity-80',
         isRound ? 'w-11' : 'pl-2.5 pr-3',

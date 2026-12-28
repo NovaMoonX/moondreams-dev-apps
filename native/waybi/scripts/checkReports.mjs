@@ -9,7 +9,6 @@ import { fileURLToPath } from 'node:url';
 import { cleanErrorCode, healthLog, reportDetails } from '../../../packages/shared/src/reports/details.ts';
 import { addWaiting, afterTry, isStuck, MAX_TRIES, MAX_WAITING, nextToSend, tryAgain } from '../../../packages/shared/src/reports/outbox.ts';
 import { createShakeDetector, SHAKE_READ_MS } from '../../../packages/shared/src/reports/shake.ts';
-import { fitsReportWords } from '../src/reports/buttonFit.ts';
 import {
   conversation,
   MAX_WORDS,
@@ -373,15 +372,6 @@ check('the app and the server agree on the paths, the statuses and the longest r
   assert.equal(Number(/MAX_WORDS = (\d+)/.exec(server)?.[1]), MAX_WORDS);
   const statuses = /REPORT_STATUSES = \[([^\]]+)\]/.exec(server)?.[1].match(/[a-z]+/g);
   assert.deepEqual(statuses, Object.keys(STATUS_LOOK));
-});
-check('the map’s button has its words only where they fit, and a longer circle name takes them away again', () => {
-  const fits = (row, taken, fontScale = 1) => fitsReportWords({ row, taken, fontScale });
-  assert.ok(fits(812, 200, 1.3), 'unfolded Fold 8, large text');
-  assert.ok(!fits(380, 190, 1.3), 'OnePlus 12, large text');
-  assert.ok(!fits(0, 0), 'not measured yet');
-  // Squeezed beside the words, a circle button leaves no room over, whatever its name's length.
-  const words = 46 + 116;
-  assert.ok(!fits(400, 400 - 60 - words));
 });
 
 console.log(`${passed} passed, ${failed} failed`);
