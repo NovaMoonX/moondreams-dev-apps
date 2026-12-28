@@ -363,6 +363,9 @@ check('a question counts until it is answered, and comes before what is being fi
   assert.equal(reportsLine(read), 'A question for you');
   assert.equal(reportsLine(readMyReports({ 'WB-2': mine('fixing') })), '1 being fixed');
   assert.equal(reportsLine(readMyReports({ 'WB-3': mine('new') })), null);
+  assert.equal(reportsLine([], 2), '2 waiting to be sent');
+  // Nothing to tell, so no line: "What you told us and where it stands" only said what Your reports already says.
+  assert.equal(reportsLine([]), null);
 });
 check('a conversation starts with the report and always ends on an answer once there is one', () => {
   const [asked] = readMyReports({
