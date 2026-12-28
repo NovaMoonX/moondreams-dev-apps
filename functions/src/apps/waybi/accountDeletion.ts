@@ -87,6 +87,7 @@ export const PERSON_NODES = [
   'historyShared', // the shared copy of their day history (#1698)
   'historyOff', // whom they turned day history off for (#1698)
   'breaks', // their breaks kept for day history, server-only (#1698)
+  'rulesOk', // which rules they agreed to, and when
   'blocks', // whom they blocked; who blocked them is `settleBlocksOf`
   'myReports', // their own list of the problems they reported; the reports go first, by `deleteReports`
   'reportSends', // how many they sent today, and the keys of what they sent

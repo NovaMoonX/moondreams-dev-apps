@@ -39,6 +39,7 @@ Standard flows to reuse when a PR changes these screens (add the `all-screens` l
 - `intro.yaml` and `first-circle.yaml`: every drawing of the intro and the first circle (with `dark-screens` when a
   drawing changes).
 - `sign-in.yaml`: sign-in before the test person is signed in.
+- `rules.yaml`: Waybi's rules after signing in, Sign out, and I agree.
 - `returning-in-circle.yaml`: someone already in a circle signs in on a fresh install and lands on the map.
 - `live-dot.yaml`: Kai's Live dot on the map, moving, then slowed with its explainer open, and the slowed pin's badge.
 - `reports.yaml`: **Report a problem** on every tab, the form with its picture in and out, **What’s sent**, **Your reports**, a

@@ -5,8 +5,9 @@ import { useAuth } from '@/auth/AuthProvider';
 import { useShowError } from '@/debug/DebugDetails';
 import { usePermissionWatch } from '@/lib/permissions';
 
-// The permission screens, and **Your account**, which the blocking screen opens so signing out never waits on it.
-const OWN_SCREENS = ['/location-ask', '/location-needed', '/notify-ask', '/account'];
+// The permission screens, **Your account**, which the blocking screen opens so signing out never waits on it, and the
+// rules, which come before everything.
+const OWN_SCREENS = ['/rules', '/location-ask', '/location-needed', '/notify-ask', '/account'];
 
 /**
  * While someone is signed in: keeps tracking in step with what is granted, and brings back the location screen when

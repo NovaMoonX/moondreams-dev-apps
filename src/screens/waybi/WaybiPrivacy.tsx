@@ -75,6 +75,11 @@ export default function WaybiPrivacy() {
             a time you set.
           </li>
           <li>
+            <strong>Waybi&apos;s rules:</strong> which{' '}
+            <Link to={WAYBI_PATHS.rules}>version of the rules</Link> you agreed
+            to, and when. Only you can see it.
+          </li>
+          <li>
             <strong>People you block:</strong> who they are, by the name they
             had then, and when you blocked them. Only you can see this list.
           </li>

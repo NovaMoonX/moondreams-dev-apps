@@ -41,6 +41,7 @@ export const REPORT_SCREENS: Record<string, ReportScreen> = {
   'report/thanks': screen('After reporting someone', 'people'),
   'reports/[number]': screen('Your report'),
   'reports/index': screen('Your reports'),
+  rules: screen('The rules'),
   'sign-in': screen('Sign in'),
   'sign-in-phone': screen('Sign in by phone', 'account'),
   tracking: screen('Tracking test', 'where'),

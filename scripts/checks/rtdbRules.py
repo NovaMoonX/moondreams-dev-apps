@@ -9,7 +9,7 @@ the same, but only through a circle the owner keeps on Live), `waybi/points/$uid
 members, each person's circle list, direct shares, and the function-written `waybi/access` and `waybi/directTo`
 (`waybi/circleTombstones` has no client read or write: it retires a removed circle's id; nor have `waybi/invites`,
 `waybi/circleInvites` and `waybi/inviteMisses`, which only the invite callables use, nor `waybi/problemReports` and
-`waybi/reportSends`, which only the report functions use), `waybi/myReports/$uid` (a person's own reports, read by them), `waybi/deletions/$uid`
+`waybi/reportSends`, which only the report functions use), `waybi/myReports/$uid` (a person's own reports, read by them), `waybi/rulesOk/$uid` (which rules they agreed to, theirs alone), `waybi/deletions/$uid`
 (a pending account deletion: its owner reads it, only the deletion callables write it, and while it stands nobody
 else reads the person's spot and their phone adds no spot or day history), and places: each
 person's own (`waybi/userPlaces/$uid`), a circle's (`waybi/circlePlaces/$cid`, its members; changed by its maker, or by
@@ -281,6 +281,14 @@ def sharing_cases(me, me_tok, sharing):
         ('invites: someone gives an invite more uses', 'PATCH', 'waybi/invites/K7Q4MD', {'usesLeft': 99}, me_tok, 'deny'),
         ('invites: a member reads their circle\'s current code', 'GET', f'waybi/circleInvites/{c["live"]}', None, me_tok, 'deny'),
         ('invites: someone clears their own wrong guesses', 'DELETE', f'waybi/inviteMisses/{me}', None, me_tok, 'deny'),
+        # Waybi's rules: only the person says they agreed, on the server's clock, and only they can read it.
+        ('rules: a person agrees', 'PUT', f'waybi/rulesOk/{me}', {'version': 1, 'at': {'.sv': 'timestamp'}}, me_tok, 'allow'),
+        ('rules: a person reads their own yes', 'GET', f'waybi/rulesOk/{me}', None, me_tok, 'allow'),
+        ('rules: someone in their circle reads it', 'GET', f'waybi/rulesOk/{me}', None, tok['live'], 'deny'),
+        ('rules: someone agrees for another person', 'PUT', f'waybi/rulesOk/{s["live"]}', {'version': 1, 'at': {'.sv': 'timestamp'}}, me_tok, 'deny'),
+        ('rules: a person writes their own date', 'PUT', f'waybi/rulesOk/{me}', {'version': 1, 'at': 1000}, me_tok, 'deny'),
+        ('rules: a person agrees to no version', 'PUT', f'waybi/rulesOk/{me}', {'at': {'.sv': 'timestamp'}}, me_tok, 'deny'),
+        ('rules: a yes with something more in it', 'PUT', f'waybi/rulesOk/{me}', {'version': 1, 'at': {'.sv': 'timestamp'}, 'note': 'hi'}, me_tok, 'deny'),
         # Problem reports: the server keeps them; a person reads only their own list.
         ('reports: a person reads their own list', 'GET', f'waybi/myReports/{me}', None, me_tok, 'allow'),
         ('reports: someone else in the circle reads a person\'s list', 'GET', f'waybi/myReports/{me}', None, tok['live'], 'deny'),

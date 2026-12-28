@@ -32,6 +32,7 @@ appId: dev.moondreams.waybi
     notVisible:
       id: emulator-sign-in
     timeout: 30000
+- runFlow: subflows/agree-to-rules.yaml
 - runFlow:
     when:
       notVisible:

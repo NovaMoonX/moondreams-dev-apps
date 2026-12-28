@@ -15,6 +15,7 @@
     "firebase:config": "bash scripts/addFirebaseConfig.sh",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
+    "rules:check": "node --experimental-strip-types --no-warnings scripts/checkRules.mjs",
     "blocks:check": "node --experimental-strip-types --no-warnings scripts/checkBlocks.mjs",
     "levels:check": "node --experimental-strip-types --no-warnings scripts/checkLevels.mjs",
     "lint:check": "node scripts/checkLintRules.js",

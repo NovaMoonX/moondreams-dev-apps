@@ -10,6 +10,7 @@ import {
   onCall,
 } from 'firebase-functions/v2/https';
 
+import { hasBlockedWord } from '../../vendor/waybiWords/words.js';
 import { isRunningInEmulator } from '../../emulator.js';
 import {
   cleanName,
@@ -72,7 +73,13 @@ async function contextFor(
   const name = withName
     ? cleanName((await getAuth().getUser(auth.uid)).displayName)
     : null;
-  return { store: adminStore(), uid: auth.uid, now: Date.now(), name };
+  return {
+    store: adminStore(),
+    uid: auth.uid,
+    now: Date.now(),
+    // A name with a word Waybi doesn't allow stays out of the circle: they join as someone with no name set.
+    name: name !== null && hasBlockedWord(name) ? null : name,
+  };
 }
 
 async function answer<T>(event: string, run: () => Promise<T>): Promise<T> {

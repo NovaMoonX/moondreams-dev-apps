@@ -10,9 +10,18 @@ import {
 import { getApp } from '@react-native-firebase/app';
 import { getAuth, reload } from '@react-native-firebase/auth';
 import { router, useFocusEffect } from 'expo-router';
-import { ChevronRight, Mail, Phone, ShieldBan, Trash2 } from 'lucide-react-native';
+import { WAYBI_URLS } from '@shared/waybi/copy';
+import {
+  ChevronRight,
+  ExternalLink,
+  Mail,
+  Phone,
+  ScrollText,
+  ShieldBan,
+  Trash2,
+} from 'lucide-react-native';
 import { type ReactNode, useCallback, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Linking, Pressable, Text, View } from 'react-native';
 import { useCSSVariable } from 'uniwind';
 
 import { isAccountGoneCode } from '@/account/accountGone';
@@ -365,6 +374,24 @@ export default function Account() {
         <ShieldBan size={20} color={foreground} strokeWidth={2} />
         <Text className='font-sans-bold text-foreground min-w-0 flex-1 text-base'>People you blocked</Text>
         <ChevronRight size={16} color={foreground} strokeWidth={2.5} />
+      </Pressable>
+
+      <Pressable
+        testID='account-rules'
+        accessibilityRole='link'
+        onPress={() =>
+          void Linking.openURL(WAYBI_URLS.rules).catch((error: unknown) =>
+            showError(
+              'Couldn’t open the rules. Check your connection and try again.',
+              error,
+            ),
+          )
+        }
+        className='bg-muted min-h-14 flex-row items-center gap-3 rounded-2xl px-4 py-3 active:opacity-80'
+      >
+        <ScrollText size={20} color={foreground} strokeWidth={2} />
+        <Text className='font-sans-bold text-foreground min-w-0 flex-1 text-base'>Waybi’s rules</Text>
+        <ExternalLink size={16} color={foreground} strokeWidth={2.5} />
       </Pressable>
 
       {deletion.loaded && !deletion.pending ? (

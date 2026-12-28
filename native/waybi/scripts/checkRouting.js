@@ -25,12 +25,15 @@ function loadTs(file) {
   return loaded.exports;
 }
 
-const { startRoute } = loadTs(path.join(ROOT, 'src/onboarding/startRoute.ts'));
+const { startRoute: startRouteFor } = loadTs(path.join(ROOT, 'src/onboarding/startRoute.ts'));
+// Most cases are about someone who agreed to the rules long ago; the others say so.
+const startRoute = (state) => startRouteFor({ agreed: true, ...state });
 
 const CASES = [
   { name: 'a fresh install (nothing saved, signed out)', signedIn: false, introSeen: false, expected: 'welcome' },
   { name: 'signed out after the intro', signedIn: false, introSeen: true, expected: 'sign-in' },
   { name: 'signed in, intro seen', signedIn: true, introSeen: true, expected: '(tabs)' },
+  { name: 'signed in, the rules not agreed to', signedIn: true, agreed: false, introSeen: true, expected: 'rules' },
   { name: 'signed in before the intro existed', signedIn: true, introSeen: false, expected: '(tabs)' },
 ];
 
@@ -56,6 +59,34 @@ const JOURNEYS = [
     stack: ['welcome'],
     after: { signedIn: true, introSeen: false },
     expected: '(tabs)',
+  },
+  {
+    name: 'signed in for the first time, with the rules to agree to',
+    before: { signedIn: false, introSeen: true },
+    stack: ['sign-in'],
+    after: { signedIn: true, agreed: false, introSeen: true },
+    expected: 'rules',
+  },
+  {
+    name: 'agreed to the rules',
+    before: { signedIn: true, agreed: false, introSeen: true },
+    stack: ['rules'],
+    after: { signedIn: true, introSeen: true },
+    expected: '(tabs)',
+  },
+  {
+    name: 'signed out from the rules',
+    before: { signedIn: true, agreed: false, introSeen: true },
+    stack: ['rules'],
+    after: { signedIn: false, introSeen: true },
+    expected: 'sign-in',
+  },
+  {
+    name: 'a link into the app before the rules are agreed to',
+    before: { signedIn: true, introSeen: true },
+    stack: ['onboarding/join'],
+    after: { signedIn: true, agreed: false, introSeen: true },
+    expected: 'rules',
   },
   {
     name: 'signed out from Your account',
@@ -96,10 +127,9 @@ function readGuardTree(source) {
 
 // The layout's own expressions, run with what Routes() has in scope for that state.
 function evaluate(expression, state) {
-  const user = state.signedIn ? { uid: 'someone' } : null;
-  const introSeen = state.introSeen;
+  const { signedIn, introSeen, agreed = true } = state;
   const start = startRoute(state);
-  return new Function('user', 'introSeen', 'start', `return (${expression});`)(user, introSeen, start);
+  return new Function('signedIn', 'agreed', 'introSeen', 'start', `return (${expression});`)(signedIn, agreed, introSeen, start);
 }
 
 // Where Expo Router sends a stack when the guards change under it (StackRouter's getStateForDeclaredRoutes): screens

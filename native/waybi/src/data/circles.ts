@@ -11,6 +11,7 @@ import { useEffect, useState } from 'react';
 import { Share } from 'react-native';
 
 import { INVITE_CODE_CHARS, inviteMessage, inviteUrl } from '@shared/waybi/invite';
+import { hasBlockedWord } from '@shared/waybi/words';
 
 import { forgetKnownCircle } from '@/circles/knownCirclesStore';
 import { makeInviteCache } from '@/data/inviteCache';
@@ -78,10 +79,13 @@ export const LEVEL_CHOICES: readonly {
   },
 ];
 
-/** The name a circle shows for the signed-in person: their sign-in name, never an email address. */
+/**
+ * The name a circle shows for the signed-in person: their sign-in name, never an email address, and none when it has a
+ * word Waybi doesn't allow (the server does the same when they join one).
+ */
 export function memberName(user: User): string | null {
   const name = user.displayName?.trim() ?? '';
-  return name.length > 0 && !name.includes('@')
+  return name.length > 0 && !name.includes('@') && !hasBlockedWord(name)
     ? name.slice(0, CIRCLE_NAME_LIMIT)
     : null;
 }
