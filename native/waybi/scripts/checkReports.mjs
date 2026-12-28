@@ -7,7 +7,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { cleanErrorCode, healthLog, reportDetails } from '../../../packages/shared/src/reports/details.ts';
-import { addWaiting, afterTry, isStuck, MAX_TRIES, MAX_WAITING, nextToSend, tryAgain } from '../../../packages/shared/src/reports/outbox.ts';
+import { addWaiting, afterTry, isStuck, looksOffline, MAX_TRIES, MAX_WAITING, nextToSend, tryAgain } from '../../../packages/shared/src/reports/outbox.ts';
 import { createShakeDetector, SHAKE_READ_MS } from '../../../packages/shared/src/reports/shake.ts';
 import {
   conversation,
@@ -230,6 +230,15 @@ check('a report leaves only once it is sent or refused, and the same one is not 
   assert.equal(nextToSend(cutOff, 1001), null);
   assert.equal(nextToSend(cutOff, 31_000).key, 'a');
   assert.equal(afterTry(one, 'b', 'sent', 1).length, 1);
+});
+check('a send with no answer soon says it waits for a signal, and the send itself is left alone', () => {
+  // On a phone that knows it is offline, after a few seconds.
+  assert.deepEqual([4_000, 5_000].map((ms) => looksOffline(ms, false, false)), [false, true]);
+  // The signal just dropped and the phone hasn't noticed (Dec 28: "It's on its way" still stood after 30 seconds).
+  assert.deepEqual([9_000, 10_000].map((ms) => looksOffline(ms, true, false)), [false, true]);
+  // A picture on a live connection is only slow.
+  assert.equal(looksOffline(50_000, true, true), false);
+  assert.equal(looksOffline(5_000, false, true), true);
 });
 check('a full list refuses the new report and keeps every old one', () => {
   const full = Array.from({ length: MAX_WAITING }, (_, i) => i).reduce((all, i) => addWaiting(all, made(`r${i}`, i)), []);
