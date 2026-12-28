@@ -39,8 +39,4 @@ appId: dev.moondreams.waybi
 - tapOn: You
 - waitForAnimationToEnd:
     timeout: 5000
-- assertVisible:
-    id: pin-pile
-- assertVisible:
-    id: map-place-tab
 - takeScreenshot: 03-pile-at-home

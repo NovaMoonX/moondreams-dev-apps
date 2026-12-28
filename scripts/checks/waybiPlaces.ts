@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 
 import {
@@ -609,5 +610,14 @@ check(
     );
   },
 );
+
+check("a pile at a place keeps the place's icon under it, as one pin does (pick D)", () => {
+  // Two people at Home: the place's own icon hides while people are there, and the pile once drew none of its own,
+  // so Home vanished under the pile (places-map.yaml, 03-pile-at-home). Android draws pins as pictures Maestro
+  // can't read, so this reads the map screen itself.
+  const map = readFileSync('native/waybi/src/app/(tabs)/map.tsx', 'utf8');
+  const pile = map.slice(map.indexOf("testID='pin-pile'") - 400, map.indexOf("testID='pin-pile'"));
+  assert.ok(pile.includes('<PinWithPlace place={pilePlace}>'), 'the pile pin is not wrapped in PinWithPlace');
+});
 
 console.log(`waybi places: ${passed} checks passed`);

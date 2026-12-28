@@ -72,7 +72,7 @@ export function PlaceIcon({
 /** The small place icon tucked under a person's pin on the map while they're there (owner's pick D, Dec 25). */
 export function PlaceTab({ kind }: { kind: PlaceKind }) {
   return (
-    <View testID='map-place-tab' collapsable={false} className='border-popover -mt-2 rounded-[8px] border-2'>
+    <View className='border-popover -mt-2 rounded-[8px] border-2'>
       <PlaceIcon kind={kind} size={20} />
     </View>
   );
