@@ -4,7 +4,7 @@ import { useSyncExternalStore } from 'react';
 // Whether this phone has been through the welcome intro (src/app/welcome.tsx). Once someone reaches sign-in from it,
 // or signs in at all, later sign-outs open on sign-in. null until the phone's answer is read.
 
-const KEY = 'waybi:intro-seen';
+export const INTRO_SEEN_KEY = 'waybi:intro-seen';
 
 let seen: boolean | null = null;
 const listeners = new Set<() => void>();
@@ -15,7 +15,7 @@ function set(value: boolean) {
   listeners.forEach((listener) => listener());
 }
 
-AsyncStorage.getItem(KEY)
+AsyncStorage.getItem(INTRO_SEEN_KEY)
   .then((value) => {
     if (seen === null) set(value === 'true');
   })
@@ -27,7 +27,7 @@ AsyncStorage.getItem(KEY)
 
 export function markIntroSeen() {
   set(true);
-  AsyncStorage.setItem(KEY, 'true').catch((error) => {
+  AsyncStorage.setItem(INTRO_SEEN_KEY, 'true').catch((error) => {
     // The intro shows once more next time; nothing else depends on it.
     console.warn('Waybi could not remember that the intro was seen', error);
   });
