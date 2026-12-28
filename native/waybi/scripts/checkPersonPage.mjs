@@ -125,8 +125,8 @@ check('while you move, the distance says it counts from your last spot', () => {
 });
 
 check('how exact the spot is has a line of its own', () => {
-  assert.equal(exactLine(12), 'Most likely within 50 ft of this spot.');
-  assert.equal(exactLine(12, 'metric'), 'Most likely within 20 meters of this spot.');
+  assert.equal(exactLine(12), 'Most likely within 50 ft');
+  assert.equal(exactLine(12, 'metric'), 'Most likely within 20 meters');
   assert.equal(exactLine(null), null);
 });
 

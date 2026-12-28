@@ -175,8 +175,8 @@ export function ownerLine(name: string, circles: SharedCircle[]): string {
 }
 
 /** The heading over Kai's places: "Places in Family and Friends · Tell me when Kai". */
-export const placesHeading = (name: string, circles: SharedCircle[]) =>
-  `Places in ${listNames(circles.map((circle) => circle.name))} · Tell me when ${name}`;
+export const placesHeading = (circles: SharedCircle[]) =>
+  `Places in ${listNames(circles.map((circle) => circle.name))}`;
 
 /** The line under a place that sends nothing now, from `AlertPlace.quietBecause`. */
 export const quietLine = (name: string, because: Exclude<HearsState, 'hears'>) =>
@@ -188,7 +188,7 @@ export const quietLine = (name: string, because: Exclude<HearsState, 'hears'>) =
 
 /** "Get an alert when Kai gets to Home" / "... leaves Home": what one chip does, for screen readers. */
 export const chipLabel = (name: string, kind: AlertKind, place: string) =>
-  kind === 'arrive' ? `Get an alert when ${name} gets to ${place}` : `Get an alert when ${name} leaves ${place}`;
+  kind === 'arrive' ? `Tell me when ${name} arrives at ${place}` : `Tell me when ${name} leaves ${place}`;
 
 /** One place on "Alerts about you": one circle's copy, since the switch is per place and circle. */
 export type MyAlertPlace = {

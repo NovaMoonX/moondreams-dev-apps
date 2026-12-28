@@ -10,6 +10,10 @@ appId: dev.moondreams.waybi
     commands:
       - takeScreenshot: circles-01-start-or-join
       - tapOn: Maybe later
+# Your circles is on the Sharing tab (the more part starts this flow from the map; its first run, Dec 28, found no
+# Your circles there).
+- tapOn:
+    id: tab-sharing
 - extendedWaitUntil:
     visible: Your circles
     timeout: 10000
@@ -59,6 +63,20 @@ appId: dev.moondreams.waybi
       visible: Add your phone number
     commands:
       - tapOn: Not now
+# A first circle also asks for a photo for your pin, and then the phone number (the more part's runs, Dec 28).
+- runFlow:
+    when:
+      visible: Add your photo
+    commands:
+      - tapOn: Not now
+- runFlow:
+    when:
+      visible: Add your phone number
+    commands:
+      - tapOn: Not now
+# Go to the map lands on the map; Your circles is on the Sharing tab.
+- tapOn:
+    id: tab-sharing
 - extendedWaitUntil:
     visible: Your circles
     timeout: 10000

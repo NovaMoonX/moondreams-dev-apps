@@ -83,6 +83,8 @@ jobs:
       - run: npm run -s invite:check
       # The app never asks the map engine what it has drawn: that call closed Waybi by itself (Dec 28).
       - run: npm run -s map-asks:check
+      # The asks after sign-in and the circle step never wait on a screen that never opened (Dec 28, #1996).
+      - run: npm run -s asks:check
       # When the What's new card shows, and that every version says what others see of the person.
       - run: npm run -s whats-new:check
       # Share end times and the "who sees you" list (src/data/shareTimes.ts).

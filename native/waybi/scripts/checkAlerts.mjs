@@ -131,7 +131,7 @@ check('the line under the title names the circles that hear, else a break, else 
   );
   assert.equal(ownerLine('Ash', []), "You're not in a circle with Ash anymore.");
   assert.ok(!/level/i.test(ownerLine('Kai', [{ cid: 'f', name: 'Family', state: 'hears' }])));
-  assert.equal(chipLabel('Kai', 'arrive', 'Home'), 'Get an alert when Kai gets to Home');
+  assert.equal(chipLabel('Kai', 'arrive', 'Home'), 'Tell me when Kai arrives at Home');
 });
 
 check('alerts about you: each circle place with its switch, and who could hear about which places', () => {
@@ -237,8 +237,8 @@ check('alerts about you with arrivals off: nobody is listed, by your own answer 
 
 check("the places heading names the shared circles, since others' places are listed too", () => {
   assert.equal(
-    placesHeading('Kai', alertsFor('kai', [family, friends], {}, NOW).circles),
-    'Places in Family and Friends · Tell me when Kai',
+    placesHeading(alertsFor('kai', [family, friends], {}, NOW).circles),
+    'Places in Family and Friends',
   );
 });
 
