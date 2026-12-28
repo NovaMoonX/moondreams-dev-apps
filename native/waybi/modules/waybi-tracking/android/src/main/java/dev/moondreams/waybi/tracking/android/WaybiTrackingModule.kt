@@ -76,6 +76,14 @@ class WaybiTrackingModule : Module() {
             )
         }
 
+        // The last fix alone, for your own dot each second: no count of stored points, which getStatus reads.
+        Function("getLastPoint") {
+            TrackingController.init(context)
+            TrackingController.state.lastAccepted?.let {
+                mapOf("atMs" to it.atMs.toDouble(), "lat" to it.lat, "lon" to it.lon, "accuracyM" to it.accuracyM, "source" to it.source.name)
+            }
+        }
+
         Function("getStatus") {
             TrackingController.init(context)
             val s = TrackingController.state

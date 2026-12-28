@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 
-import { getTrackingStatus, isTrackingAvailable } from '../../modules/waybi-tracking';
+import { getLastTrackedPoint, isTrackingAvailable } from '../../modules/waybi-tracking';
 import { MY_FIX_POLL_MS, type PhoneFix } from './mySpotPick';
 
 /**
@@ -14,7 +14,8 @@ export function useMyFix(inFront: boolean): PhoneFix | null {
     let stopped = false;
     const read = async () => {
       try {
-        const point = (await getTrackingStatus()).lastPoint;
+        // The last fix alone: the full status also counts the stored points, which isn't needed each second.
+        const point = getLastTrackedPoint();
         if (stopped || point === null) return;
         setFix((now) =>
           now !== null && now.atMs === point.atMs
