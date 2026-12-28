@@ -9,7 +9,7 @@
 # When every screen runs, a third screens runner, screens-3, shares the light pass (scripts/ciShare.sh); otherwise it
 # isn't in the matrix at all, so ordinary PRs keep two screens runners (about three phone machines run at once).
 # parts is the matrix's list of parts, as JSON.
-# Env: EVENT, APP, SCREENS, LIVE, TRACKING, ALL_SCREENS, LIVE_LABEL, RELEASE, SCREENS_LIB. Tested by scripts/ciPartsTest.sh.
+# Env: EVENT, APP, MORE, TRAIN_LABEL, SCREENS, LIVE, TRACKING, ALL_SCREENS, LIVE_LABEL, RELEASE, SCREENS_LIB. Tested by scripts/ciPartsTest.sh.
 set -euo pipefail
 out="${GITHUB_OUTPUT:?}"
 case "$EVENT" in
@@ -38,13 +38,13 @@ spread=false
 [ "$EVENT" = pull_request ] && [ "$all_screens" = true ] && [ "$changed" -ge 1 ] && spread=true
 echo "spread-screens=$spread" >> "$out"
 if [ "$spread" = true ]; then
-  echo 'parts=["core","screens","screens-2","screens-3","screens-4","live","places"]' >> "$out"
+  echo 'parts=["core","screens","screens-2","screens-3","screens-4","live","places","more"]' >> "$out"
   echo "run-screens-3=true" >> "$out"; echo "run-screens-4=true" >> "$out"
 elif [ "$all_screens" = true ]; then
-  echo 'parts=["core","screens","screens-2","screens-3","live","places"]' >> "$out"
+  echo 'parts=["core","screens","screens-2","screens-3","live","places","more"]' >> "$out"
   echo "run-screens-3=true" >> "$out"
 else
-  echo 'parts=["core","screens","screens-2","live","places"]' >> "$out"
+  echo 'parts=["core","screens","screens-2","live","places","more"]' >> "$out"
 fi
 not_run=""
 skip() { echo "run-$1=false" >> "$out"; not_run+="$1: $2"$'\n'; }
@@ -54,6 +54,7 @@ if [ "$EVENT" = push ]; then
   skip screens-2 "pushes to main run no flows."
   skip live "pushes to main run no flows; Live with Waybi closed runs on main by hand."
   skip places "pushes to main run no flows."
+  skip more "pushes to main run no flows."
 else
   echo "run-core=true" >> "$out"
   if [ "$EVENT" = pull_request ] && { [ "$all_screens" = true ] || [ -n "${SCREENS:-}" ]; }; then
@@ -69,6 +70,19 @@ else
     echo "run-live=true" >> "$out"
   else
     skip live "this PR changes no Live or tracking code and has no live-closed label."
+  fi
+  # More: circles, places, who hears, open in maps, invites and the location asks (more.yaml, location-ask.yaml), on
+  # their own runner, since core is near its 40 minutes (Dec 28).
+  # Phones are what's short, so only where it matters: a release, a merge train (its merge-train label), a PR that
+  # changes what these flows cover, and the daily run on main (the coordinator, Dec 28).
+  if [ "$EVENT" = pull_request ] && { [ "$release" = true ] || [ "${TRAIN_LABEL:-false}" = true ] || [ "${MORE:-false}" = true ]; }; then
+    echo "run-more=true" >> "$out"
+  elif [ "$EVENT" = pull_request ]; then
+    skip more "this PR changes no sign-in, circles, places, invites or location asks, isn't a release and isn't a merge train."
+  elif [ "$EVENT" = schedule ]; then
+    echo "run-more=true" >> "$out"
+  else
+    skip more "a run on main by hand checks core and Live."
   fi
   # Arriving at places (scripts/ciPlaceArrival.sh, visits-offline.yaml) on its own runner: with tracking after power
   # saving it would take the live part past its limit (Dec 28, about 20 to 30 minutes on top of live's 44).

@@ -520,6 +520,24 @@ if runs live && [ "${POWER_SAVE:-false}" = true ]; then
     status=1
   fi
 fi
+# The more part (mobile-qa.yml): flows nothing ran until Dec 28, on their own runner since core is near its limit.
+# The location asks first, on a fresh install with nothing granted; then .maestro/ci/more.yaml on one signed-in
+# install: circles, places, who hears about each place, open in maps, an invite opened cold, signing out and in again.
+if runs more; then
+  for file in location-ask.yaml more.yaml; do
+    flow=${file%.yaml}
+    mkdir -p "$OUT/$flow"
+    if ! (cd .maestro/ci && mtest "More: $flow" "$file" --test-output-dir "../../$OUT/$flow" > "../../$OUT/$flow/maestro.log" 2>&1); then
+      status=1
+      echo "::error::$file failed ($flow/maestro.log)."
+      cat "$OUT/$flow/maestro.log"
+      crash_log "More: $flow"
+      echo "::group::$flow: on screen when it stopped"
+      on_screen
+      echo "::endgroup::"
+    fi
+  done
+fi
 # Arriving at places (#1605, the switch-on PR on #1707), about 18 minutes, for PRs that change tracking or places
 # (mobile-qa.yml's tracking paths cover both), in its own part, places: a real arrival at a watched place is saved,
 # nothing is saved while no circle hears or without location all the time (scripts/ciPlaceArrival.sh), and an arrival

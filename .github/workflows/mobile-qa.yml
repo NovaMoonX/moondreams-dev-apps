@@ -51,6 +51,7 @@ jobs:
       spread-screens: ${{ steps.parts.outputs.spread-screens }}
       parts: ${{ steps.parts.outputs.parts }}
       run-live: ${{ steps.parts.outputs.run-live }}
+      run-more: ${{ steps.parts.outputs.run-more }}
       not-run: ${{ steps.parts.outputs.not-run }}
     steps:
       # On a pull request the filter asks GitHub which files changed; on a push to main it reads them from git, so the
@@ -88,6 +89,36 @@ jobs:
               - 'native/waybi/scripts/ciPlaceArrival.sh'
               - 'native/waybi/.maestro/ci/visits-offline.yaml'
               - 'native/waybi/.maestro/ci/visits-on-server.js'
+            # What the more part's flows cover (more.yaml, location-ask.yaml): sign-in, circles, places, invites, open in
+            # maps and the location asks. Other PRs skip that part; releases, merge trains and the daily run always run it.
+            more:
+              - 'native/waybi/src/app/sign-in*.tsx'
+              - 'native/waybi/src/auth/**'
+              - 'native/waybi/src/onboarding/**'
+              - 'native/waybi/src/app/onboarding/**'
+              - 'native/waybi/src/app/circles/**'
+              - 'native/waybi/src/circles/**'
+              - 'native/waybi/src/data/circles.ts'
+              - 'native/waybi/src/data/inviteCache.ts'
+              - 'native/waybi/src/app/(tabs)/places.tsx'
+              - 'native/waybi/src/app/places/**'
+              - 'native/waybi/src/places/**'
+              - 'native/waybi/src/data/places.ts'
+              - 'native/waybi/src/map/OpenInMapsSheet.tsx'
+              - 'native/waybi/src/map/openInMaps.ts'
+              - 'native/waybi/src/app/location-ask.tsx'
+              - 'native/waybi/src/app/location-needed.tsx'
+              - 'native/waybi/src/app/notify-ask.tsx'
+              - 'functions/src/apps/waybi/**'
+              - 'native/waybi/.maestro/ci/more.yaml'
+              - 'native/waybi/.maestro/ci/to-map.yaml'
+              - 'native/waybi/.maestro/ci/location-ask.yaml'
+              - 'native/waybi/.maestro/ci/circles.yaml'
+              - 'native/waybi/.maestro/ci/places.yaml'
+              - 'native/waybi/.maestro/ci/your-places.yaml'
+              - 'native/waybi/.maestro/ci/open-in-maps.yaml'
+              - 'native/waybi/.maestro/ci/join-cold.yaml'
+              - 'native/waybi/.maestro/ci/sign-in-again.yaml'
             # Tracking and Live code also runs the Live-with-Waybi-closed check (scripts/ciLiveClosed.sh, #1805).
             live:
               - 'native/waybi/modules/waybi-tracking/**'
@@ -144,6 +175,8 @@ jobs:
           LIVE_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'live-closed') }}
           RELEASE: ${{ steps.release.outputs.is }}
           SCREENS_LIB: ${{ steps.filter.outputs.screens_lib }}
+          MORE: ${{ steps.filter.outputs.more }}
+          TRAIN_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'merge-train') }}
         run: bash native/waybi/scripts/ciParts.sh
   # The phone checks in three parts, each on its own runner at the same time, so none runs long: GitHub stopped a single
   # 55-minute run partway, twice (#1780), likely for using one runner's CPU and disk for that long. core: the smoke
@@ -157,8 +190,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # core, screens, screens-2 and live; screens-3 too when every screen runs, and screens-3 and screens-4 when five
-        # or more screens changed (scripts/ciParts.sh).
+        # core, screens, screens-2, live, places and more; screens-3 too when every screen runs, and screens-3 and screens-4
+        # when five or more screens changed (scripts/ciParts.sh).
         part: ${{ fromJSON(needs.changes.outputs.parts) }}
     # A part with nothing to run says so in its check's name, so a skip never reads as a pass.
     name: waybi-android-flows (${{ matrix.part }})${{ needs.changes.outputs[format('run-{0}', matrix.part)] == 'build' && ', build only, no flows' || (needs.changes.outputs[format('run-{0}', matrix.part)] != 'true' && ', skipped, not run' || '') }}
@@ -423,7 +456,7 @@ jobs:
             done
           fi
           echo "outcome=$o" >> "$GITHUB_OUTPUT"
-          [ "$o" = success ] || [ "$o" = skipped ] || { echo "::error::A part of the phone checks failed: see waybi-android-flows (core), (screens), (live) and (places)."; exit 1; }
+          [ "$o" = success ] || [ "$o" = skipped ] || { echo "::error::A part of the phone checks failed: see waybi-android-flows (core), (screens), (live), (places) and (more)."; exit 1; }
 
   # The only job that writes: it puts the screenshots on the pr-screenshots branch and keeps one comment on the PR.
   # It runs nothing from the app's dependencies.

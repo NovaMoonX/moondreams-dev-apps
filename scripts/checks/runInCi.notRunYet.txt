@@ -2,11 +2,3 @@
 /package.json check:ci
 /package.json check:connection-sync
 /package.json check:runway-keys
-native/waybi/.maestro/ci/circles.yaml
-native/waybi/.maestro/ci/first-run.yaml
-native/waybi/.maestro/ci/join-cold.yaml
-native/waybi/.maestro/ci/location-ask.yaml
-native/waybi/.maestro/ci/open-in-maps.yaml
-native/waybi/.maestro/ci/places.yaml
-native/waybi/.maestro/ci/sign-in-again.yaml
-native/waybi/.maestro/ci/your-places.yaml
