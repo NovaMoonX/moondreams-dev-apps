@@ -20,7 +20,7 @@ the libraries' own manifests on Dec 28 (Waybi 0.1.7).
 | `RECEIVE_BOOT_COMPLETED` | Waybi tracking module | Nobody (normal permission) | Restarts sharing after the phone restarts, if it was on | Not shown; no form asks |
 | `INTERNET`, `ACCESS_NETWORK_STATE`, `WAKE_LOCK` | Expo, Firebase, MapLibre, expo-updates | Nobody (normal permissions) | Sending spots and loading the map | Not needed |
 | `VIBRATE` | Expo's starting template | Nobody (normal permission) | Notifications can buzz | Not needed |
-| `SYSTEM_ALERT_WINDOW` | Expo's starting template | Android lists it as "display over other apps"; no Play form | Waybi doesn't use it. It should be removed with `android.blockedPermissions` (flag on the PR that adds this file) | Not shown |
+| `SYSTEM_ALERT_WINDOW` | Expo's starting template | Nobody once blocked | Blocked in every build (`android.blockedPermissions` in `app.config.js`, [#2007](https://github.com/NovaMoonX/moondreams-dev-apps/pull/2007)); Waybi never used it | Not shown |
 | `READ_EXTERNAL_STORAGE`, `WRITE_EXTERNAL_STORAGE` | Expo's template, expo-image-picker, expo-file-system, Android 12 and older only (`maxSdkVersion` 32) | Android prompt on old phones only; no Play form (the photo and video policy covers `READ_MEDIA_*`, which Waybi doesn't ask for) | Picking your photo on Android 12 and older | The photo step |
 | `CAMERA` | expo-image-picker | Blocked (`cameraPermission: false`), so not in the app | | |
 | `RECORD_AUDIO` | expo-image-picker | Blocked (`microphonePermission: false`), so not in the app | | |
