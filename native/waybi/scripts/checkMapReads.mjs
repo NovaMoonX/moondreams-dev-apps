@@ -81,6 +81,10 @@ const cases = [
     const where = readFileSync(new URL('../src/map/useWhereNames.ts', import.meta.url), 'utf8');
     const direct = where.split('\n').filter((line) => line.includes('watchCirclePlaces(') && !line.includes('onValue, onError'));
     assert.deepEqual(direct, [], 'watchCirclePlaces is read without watchPatiently in useWhereNames.ts');
+    // A refusal that outlasts the waits, in a circle that's still theirs, must still show the banner (the case above
+    // shows watchPatiently hands it on once the waits run out).
+    const read = where.slice(where.indexOf('watchPatiently<CirclePlace[]>('), where.indexOf('watchPatiently<CirclePlace[]>(') + 400);
+    assert.ok(read.includes(`showError("Couldn't load this circle's places."`), 'a lasting refusal of circle places no longer shows the banner');
   }],
   ['the waits are 2, 5 and 15 seconds', () => assert.deepEqual([...RETRY_WAITS_MS], [2_000, 5_000, 15_000])],
 ];
