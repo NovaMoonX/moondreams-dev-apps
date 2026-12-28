@@ -52,7 +52,7 @@ import { useUnits } from '@/lib/useUnits';
 import { liveDetail, type LivePause, pinLook, readLiveDot, readsFor } from '@/live/liveDot';
 import { slowedExplainer, viewerPausedLine } from '@/live/liveCopy';
 import { CircleButton, CirclePicker } from '@/map/CircleSwitcher';
-import { cameraFrame, FRAME_START, framePadding, type FrameSpot, middleSheetHeight, nextFrameStep } from '@/map/frame';
+import { cameraFrame, FRAME_START, framePadding, type FrameSpot, middleSheetHeight, nextFrameStep, whoToFrame } from '@/map/frame';
 import { LiveDotPin } from '@/map/LiveDotPin';
 import { OpenInMapsSheet } from '@/map/OpenInMapsSheet';
 import { boundaryLayers, highwayLayer, nameIn, phoneMapLanguage, placeNameLayers } from '@/map/bearings';
@@ -765,10 +765,11 @@ export default function MapHome() {
   const touched = useRef<string | null>(null);
   const [waitedFor, setWaitedFor] = useState<string | null>(null);
   const frameFor = circle?.cid ?? null;
-  const spotsToFrame: { uid: string; spot: FrameSpot }[] = [
-    ...(uid && mySpot ? [{ uid, spot: mySpot }] : []),
-    ...pinned.map((person) => ({ uid: person.member.uid, spot: person.spot as LiveSpot })),
-  ];
+  // The others on show, not you (src/map/frame.ts whoToFrame); you only when nobody else is.
+  const spotsToFrame: { uid: string; spot: FrameSpot }[] = whoToFrame(
+    uid && mySpot ? { uid, spot: mySpot as FrameSpot } : null,
+    pinned.map((person) => ({ uid: person.member.uid, spot: person.spot as LiveSpot })),
+  );
   const holders = spotsToFrame.map((entry) => entry.uid).sort().join(',');
   const allRead =
     blocksRead &&
