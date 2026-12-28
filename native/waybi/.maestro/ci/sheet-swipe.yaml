@@ -1,52 +1,38 @@
-# Probe for the lost tap (#1872): a sheet swiped closed, then one tap on Open the form sheet, fifteen times, with no
-# keyboard and no scrolling, so a tap that does nothing can only be the app. The dev screen's sheet line says whether
-# the sheet told the screen it closed and whether the tap reached the button. Throwaway: never merged.
+# Probe for the lost tap (#1872), second round. #1963 showed 15 of 15 taps working after a plain swipe, with no
+# keyboard and no scroll; the smoke flow loses its tap after typing in the sheet, hiding the keyboard, swiping it
+# closed and scrolling back up (#1959's run 52266410025: two dead taps, 8 seconds apart). Three kinds of round, six
+# each, tell which step matters:
+#   A: type in the sheet, hide the keyboard, swipe it closed, tap at once (no scroll).
+#   B: no typing; swipe it closed, scroll down and back up, tap.
+#   C: the smoke flow's own order: type, hide the keyboard, swipe, scroll up, tap.
+# A lost tap takes a picture named for its round (the sheet line on the screen says whether the press reached the
+# button and whether the sheet said it closed), then a second tap 8 seconds later, as the smoke flow does, and the
+# rounds go on. The flow fails at the end if any tap was lost. Throwaway: never merged.
 appId: dev.moondreams.waybi
 ---
 - openLink: waybi://dev/keyboard
 - extendedWaitUntil:
     visible: Keyboard check
     timeout: 20000
-- evalScript: ${output.round = 0}
-- repeat:
-    times: 15
-    commands:
-      - evalScript: ${output.round = output.round + 1}
-      - tapOn:
-          id: screen-save
-      - extendedWaitUntil:
-          visible: A sheet
-          timeout: 10000
-      - waitForAnimationToEnd:
-          timeout: 3000
-      - swipe:
-          start: 50%, 82%
-          end: 50%, 99%
-          duration: 400
-      - extendedWaitUntil:
-          notVisible: A sheet
-          timeout: 10000
-      - waitForAnimationToEnd:
-          timeout: 3000
-      - takeScreenshot: swipe-${output.round}-before-tap
-      - tapOn:
-          id: open-form
-      - extendedWaitUntil:
-          visible:
-            id: form-last
-          timeout: 8000
-          optional: true
-      - runFlow:
-          when:
-            notVisible:
-              id: form-last
-          commands:
-            - takeScreenshot: swipe-${output.round}-LOST-TAP
-            - assertVisible:
-                id: form-last
-      - back
-      - extendedWaitUntil:
-          notVisible: A form sheet
-          timeout: 10000
-      - waitForAnimationToEnd:
-          timeout: 3000
+- evalScript: ${output.lost = 0}
+- runFlow: { file: sheet-swipe-round.yaml, env: { KIND: A, N: '1' } }
+- runFlow: { file: sheet-swipe-round.yaml, env: { KIND: B, N: '1' } }
+- runFlow: { file: sheet-swipe-round.yaml, env: { KIND: C, N: '1' } }
+- runFlow: { file: sheet-swipe-round.yaml, env: { KIND: A, N: '2' } }
+- runFlow: { file: sheet-swipe-round.yaml, env: { KIND: B, N: '2' } }
+- runFlow: { file: sheet-swipe-round.yaml, env: { KIND: C, N: '2' } }
+- runFlow: { file: sheet-swipe-round.yaml, env: { KIND: A, N: '3' } }
+- runFlow: { file: sheet-swipe-round.yaml, env: { KIND: B, N: '3' } }
+- runFlow: { file: sheet-swipe-round.yaml, env: { KIND: C, N: '3' } }
+- runFlow: { file: sheet-swipe-round.yaml, env: { KIND: A, N: '4' } }
+- runFlow: { file: sheet-swipe-round.yaml, env: { KIND: B, N: '4' } }
+- runFlow: { file: sheet-swipe-round.yaml, env: { KIND: C, N: '4' } }
+- runFlow: { file: sheet-swipe-round.yaml, env: { KIND: A, N: '5' } }
+- runFlow: { file: sheet-swipe-round.yaml, env: { KIND: B, N: '5' } }
+- runFlow: { file: sheet-swipe-round.yaml, env: { KIND: C, N: '5' } }
+- runFlow: { file: sheet-swipe-round.yaml, env: { KIND: A, N: '6' } }
+- runFlow: { file: sheet-swipe-round.yaml, env: { KIND: B, N: '6' } }
+- runFlow: { file: sheet-swipe-round.yaml, env: { KIND: C, N: '6' } }
+- takeScreenshot: swipe-probe-end
+# Fails if any of the 18 taps on Open the form sheet was lost.
+- assertTrue: ${output.lost == 0}

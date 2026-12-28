@@ -1,0 +1,78 @@
+# One round of sheet-swipe.yaml: KIND A, B or C (see there), N its number.
+appId: dev.moondreams.waybi
+---
+- scrollUntilVisible:
+    element:
+      id: screen-save
+    direction: DOWN
+- tapOn:
+    id: screen-save
+- extendedWaitUntil:
+    visible: A sheet
+    timeout: 10000
+- waitForAnimationToEnd:
+    timeout: 3000
+- runFlow:
+    when:
+      true: ${KIND != 'B'}
+    commands:
+      - tapOn:
+          id: sheet-field
+      - inputText: Work
+      - hideKeyboard
+- swipe:
+    start: 50%, 82%
+    end: 50%, 99%
+    duration: 400
+- extendedWaitUntil:
+    notVisible: A sheet
+    timeout: 10000
+- waitForAnimationToEnd:
+    timeout: 3000
+- runFlow:
+    when:
+      true: ${KIND == 'B'}
+    commands:
+      - scroll
+- runFlow:
+    when:
+      true: ${KIND != 'A'}
+    commands:
+      - scrollUntilVisible:
+          element:
+            id: open-form
+          direction: UP
+- takeScreenshot: swipe-${KIND}${N}-before-tap
+- tapOn:
+    id: open-form
+- extendedWaitUntil:
+    visible:
+      id: form-last
+    timeout: 8000
+    optional: true
+- runFlow:
+    when:
+      notVisible:
+        id: form-last
+    commands:
+      - evalScript: ${output.lost = output.lost + 1}
+      - takeScreenshot: swipe-${KIND}${N}-LOST-TAP
+      - tapOn:
+          id: open-form
+      - extendedWaitUntil:
+          visible:
+            id: form-last
+          timeout: 8000
+          optional: true
+      - takeScreenshot: swipe-${KIND}${N}-after-second-tap
+- runFlow:
+    when:
+      visible:
+        id: form-last
+    commands:
+      - back
+      - extendedWaitUntil:
+          notVisible: A form sheet
+          timeout: 10000
+- waitForAnimationToEnd:
+    timeout: 3000
