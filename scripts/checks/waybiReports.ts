@@ -95,7 +95,10 @@ function memoryStore() {
   };
   const turn = () => new Promise<void>((resolve) => setImmediate(resolve));
   const all = () =>
-    Object.entries((get('waybi/problemReports') ?? {}) as Record<string, Tree>);
+    Object.entries({
+      ...((get('waybi/problemReports') ?? {}) as Record<string, Tree>),
+      ...((get('waybi/personReports') ?? {}) as Record<string, Tree>),
+    });
   const store: ReportStore = {
     read: async (path) => {
       await turn();
@@ -764,13 +767,13 @@ await check(
         lat: 40.1,
       }),
     );
-    const kept = db.get('waybi/problemReports/WB-1') as Tree;
+    const kept = db.get('waybi/personReports/WP-1') as Tree;
     assert.deepEqual(kept.about, {
       uid: 'alex',
       name: 'Alex',
       reason: 'scared',
     });
-    assert.equal(db.pictures.get(picturePath('WB-1')), PICTURE);
+    assert.equal(db.pictures.get(picturePath('WP-1')), PICTURE);
     assert.equal(kept.pictureDueAt, NOW + PICTURE_KEPT_MS);
     assert.equal(kept.deleteAt, NOW + WORDS_KEPT_MS);
     assert.deepEqual(
@@ -783,11 +786,39 @@ await check(
 );
 
 await check(
+  'the two kinds are kept apart, each with its own numbers, and one key never makes both',
+  async () => {
+    const db = withAlex();
+    const numbers = [
+      await sendReport(sam(db.store), words({ key: 'another-key' })),
+      await sendReport(sam(db.store), aboutAlex()),
+      await sendReport(sam(db.store), aboutAlex({ key: 'a-third-key' })),
+    ].map(({ number }) => number);
+    assert.deepEqual(numbers, ['WB-1', 'WP-1', 'WP-2']);
+    assert.deepEqual(Object.keys(db.get('waybi/problemReports') as Tree), [
+      'WB-1',
+    ]);
+    assert.deepEqual(Object.keys(db.get('waybi/personReports') as Tree), [
+      'WP-1',
+      'WP-2',
+    ]);
+    assert.match(picturePath('WP-1'), /personReports/);
+    db.set('waybi/reportSends/sam/sent/half-a-send', {
+      at: NOW - SEND_LEASE_MS - 1,
+      number: 'WB-7',
+    });
+    await refused('bad-report', () =>
+      sendReport(sam(db.store), aboutAlex({ key: 'half-a-send' })),
+    );
+  },
+);
+
+await check(
   "the person's own copy says what was wrong and never who",
   async () => {
     const db = withAlex();
     await sendReport(sam(db.store), aboutAlex({ words: 'All day long.' }));
-    assert.deepEqual(db.get('waybi/myReports/sam/WB-1'), {
+    assert.deepEqual(db.get('waybi/myReports/sam/WP-1'), {
       words: 'All day long.',
       reason: 'scared',
       sentAt: NOW,
@@ -795,7 +826,7 @@ await check(
       changedAt: NOW,
     });
     await answerReport(sam(db.store, NOW + 5), {
-      number: 'WB-1',
+      number: 'WP-1',
       key: 'answer-key-1',
       words: 'Again today.',
     });
@@ -816,7 +847,7 @@ await check(
       sam(db.store),
       aboutAlex({ about: { uid: 'alex', name: 'Alex', reason: 'other' } }),
     );
-    const kept = db.get('waybi/problemReports/WB-1') as Tree;
+    const kept = db.get('waybi/personReports/WP-1') as Tree;
     assert.equal((kept.about as Tree).name, 'Alex');
     assert.equal(kept.hasPicture, false);
     assert.equal(db.pictures.size, 0);
@@ -850,11 +881,12 @@ await check(
     await sendReport(sam(db.store), aboutAlex());
     await sendReport(sam(db.store), words({ key: 'another-key' }));
     await deleteReportsOf(db.store, 'alex');
+    assert.equal(db.get('waybi/personReports'), null);
     assert.deepEqual(Object.keys(db.get('waybi/problemReports') as Tree), [
-      'WB-2',
+      'WB-1',
     ]);
     assert.deepEqual(Object.keys(db.get('waybi/myReports/sam') as Tree), [
-      'WB-2',
+      'WB-1',
     ]);
     assert.equal(db.pictures.size, 0);
     db.set('waybi/deletions/alex', {
@@ -879,7 +911,7 @@ await check(
     });
     db.signedOutForGood.add('alex');
     await refused('person-gone', () => sendReport(sam(db.store), waited));
-    assert.equal(db.get('waybi/problemReports'), null);
+    assert.equal(db.get('waybi/personReports'), null);
     db.signedOutForGood.clear();
     await sendReport(sam(db.store), waited);
     assert.doesNotMatch(JSON.stringify(db.get('waybi')), /Alex/);
@@ -900,7 +932,7 @@ await check(
     };
     await refused('person-gone', () => sendReport(sam(db.store), aboutAlex()));
     assert.equal(db.pictures.size, 0);
-    assert.equal(db.get('waybi/problemReports'), null);
+    assert.equal(db.get('waybi/personReports'), null);
     assert.equal(db.get('waybi/myReports'), null);
   },
 );
@@ -912,14 +944,14 @@ await check(
     await sendReport(sam(db.store), aboutAlex());
     await sendReport(sam(db.store), words({ key: 'another-key' }));
     const told = await Promise.all(
-      ['WB-1', 'WB-1', 'WB-2', 'WB-9'].map((number) =>
+      ['WP-1', 'WP-1', 'WB-1', 'WP-9'].map((number) =>
         claimOwnerNews(db.store, number),
       ),
     );
     assert.deepEqual(told.filter(Boolean).length, 1);
-    assert.equal(await claimOwnerNews(db.store, 'WB-2'), false);
+    assert.equal(await claimOwnerNews(db.store, 'WB-1'), false);
     assert.equal(
-      (db.get('waybi/problemReports/WB-1') as Tree).deleteAt,
+      (db.get('waybi/personReports/WP-1') as Tree).deleteAt,
       NOW + WORDS_KEPT_MS,
     );
   },

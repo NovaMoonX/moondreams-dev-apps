@@ -29,8 +29,10 @@ import {
   revokeUnlessUsed,
   storeRefreshToken,
 } from '../../connections/tokens.js';
+import { PERSON_DRIVE_PATH, readPersonDrive } from './personDrive.js';
 import {
   DRIVE_PATH,
+  forgetFiles,
   lookForDrive,
   makeReportDrive,
   readReportDrive,
@@ -80,13 +82,22 @@ export const readWaybiReportDrive = onCall(OPTIONS, async (request) => {
   const { isOldFolderDeleted } = (request.data ?? {}) as {
     isOldFolderDeleted?: unknown;
   };
+  // The one on the page is the first of the two, so that is the one she says is deleted.
   if (isOldFolderDeleted === true)
-    await getDatabase().ref(`${DRIVE_PATH}/oldFolderId`).remove();
+    await getDatabase()
+      .ref(
+        (await readReportDrive())?.oldFolderId
+          ? `${DRIVE_PATH}/oldFolderId`
+          : `${PERSON_DRIVE_PATH}/oldFolderId`,
+      )
+      .remove();
   const drive = await readReportDrive();
   if (drive === null)
     return { state: 'off', folderUrl: null, oldFolderUrl: null };
   const folderUrl = folderUrlOf(drive.folderId);
-  const oldFolderUrl = drive.oldFolderId && folderUrlOf(drive.oldFolderId);
+  const oldFolderId =
+    drive.oldFolderId ?? (await readPersonDrive()).oldFolderId;
+  const oldFolderUrl = oldFolderId && folderUrlOf(oldFolderId);
   if (drive.needsReconnect)
     return { state: 'needsReconnect', folderUrl, oldFolderUrl };
   try {
@@ -156,22 +167,6 @@ const isZone = (value: unknown): value is string => {
     return false;
   }
 };
-
-/** Starts the files over, deleting the ones this server can still reach. The daily match makes them again. */
-async function forgetFiles(token: string) {
-  const files = getDatabase().ref('waybi/meta/reportFiles');
-  const kept = ((await files.get()).val() ?? {}) as Record<
-    string,
-    { words?: string; picture?: string }
-  >;
-  await Promise.all(
-    Object.values(kept)
-      .flatMap(({ words, picture }) => [words, picture])
-      .filter((id) => id !== undefined)
-      .map((id) => removeFile(token, id)),
-  );
-  await files.remove();
-}
 
 /** Ends the trip to Google: keeps the sign-in sealed, and makes the folder and the sheet, or finds the ones made before. */
 export const finishWaybiReportDrive = onCall(OPTIONS, async (request) => {

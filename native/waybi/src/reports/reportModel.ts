@@ -40,7 +40,8 @@ export const reportLine = ({ words, reason }: { words: string; reason: PersonRea
 type Fields = Record<string, unknown>;
 const fieldsOf = (value: unknown): Fields => (typeof value === 'object' && value !== null ? (value as Fields) : {});
 
-const NUMBER = /^WB-[1-9][0-9]{0,8}$/;
+/** `WB-` for a problem with Waybi, `WP-` for a report about a person, which the server keeps apart. */
+const NUMBER = /^W[BP]-[1-9][0-9]{0,8}$/;
 export const isReportNumber = (value: unknown): value is string => typeof value === 'string' && NUMBER.test(value);
 
 function readMessages(value: unknown): ReportMessage[] {
