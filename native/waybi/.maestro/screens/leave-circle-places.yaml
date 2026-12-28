@@ -12,8 +12,11 @@
 appId: dev.moondreams.waybi
 ---
 - runFlow: lib/start.yaml
-- tapOn:
-    id: tab-map
+- runFlow:
+    file: lib/to-tab.yaml
+    env:
+      TAB: tab-map
+      SCREEN: map-screen
 - extendedWaitUntil:
     visible:
       id: map-screen
@@ -64,8 +67,11 @@ appId: dev.moondreams.waybi
     visible:
       id: tab-map
     timeout: 30000
-- tapOn:
-    id: tab-map
+- runFlow:
+    file: lib/to-tab.yaml
+    env:
+      TAB: tab-map
+      SCREEN: map-screen
 - extendedWaitUntil:
     visible:
       id: map-screen
