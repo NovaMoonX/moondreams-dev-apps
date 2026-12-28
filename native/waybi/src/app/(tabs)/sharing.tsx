@@ -7,6 +7,8 @@ import { Text, View } from 'react-native';
 import { useAuth } from '@/auth/AuthProvider';
 import { DebugBlock } from '@/debug/DebugBlock';
 import { USE_FIREBASE_EMULATORS } from '@/lib/firebase/emulators';
+import { LookChoices } from '@/look/LookChoices';
+import { LookingAtYou } from '@/look/LookingAtYou';
 import { watchSiteVersion } from '@/lib/firebase/siteVersion';
 import { PermissionNudges } from '@/permissions/PermissionNudges';
 import { RequiredBanner } from '@/permissions/RequiredBanner';
@@ -47,6 +49,8 @@ export default function Sharing() {
         <RequiredBanner />
         <PermissionNudges />
       </View>
+      <LookingAtYou me={user?.uid ?? null} className='mt-6' />
+      <LookChoices me={user?.uid ?? null} className='mt-6' />
       <View className='mt-8 gap-2'>
         <Button size='full' onPress={() => router.push('/circles')}>
           Your circles

@@ -90,6 +90,9 @@ export const PERSON_NODES = [
   'blocks', // whom they blocked; who blocked them is `settleBlocksOf`
   'myReports', // their own list of the problems they reported; the reports go first, by `deleteReports`
   'reportSends', // how many they sent today, and the keys of what they sent
+  'looks', // Looks others asked of them, server-only (#1795)
+  'lookOut', // Looks they asked of others, server-only (#1795)
+  'lookSettings', // who may Look at them (#1795)
   'liveWanted', // their own level, break and Go Live per circle, for their phone's Live (server-only writes)
   'settings', // their own settings, such as being told when their location stops updating
   'quietPhones', // the server's note of a quiet phone and the notifications sent about it (server-only)
@@ -105,6 +108,9 @@ export const PERSON_KEYS_UNDER_OTHERS = [
   (other: string, uid: string) => `waybi/alertsFor/${other}/${uid}`, // #1708
   (other: string, uid: string) => `waybi/checkIns/${other}/${uid}`, // #1711
   (other: string, uid: string) => `waybi/historyOff/${other}/people/${uid}`, // #1698
+  (other: string, uid: string) => `waybi/looks/${other}/${uid}`, // their Looks at others (#1795)
+  (other: string, uid: string) => `waybi/lookOut/${other}/${uid}`, // others' Looks at them (#1795)
+  (other: string, uid: string) => `waybi/lookSettings/${other}/${uid}`, // others' Look choice for them (#1795)
 ] as const;
 
 /**
