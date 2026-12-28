@@ -19,21 +19,13 @@ appId: dev.moondreams.waybi
     visible:
       id: restricted-banner
     timeout: 120000
-- assertVisible: Android can pause Waybi
-# At larger text (the OnePlus 12 part) the note or the banner fills the sheet's first height, and the rest is a
-# tap on the sheet's heading away, as for a person.
-- runFlow:
-    when:
-      notVisible: .*Turn on Physical activity.*
-    commands:
-      - tapOn:
-          id: people-sheet-header
-      - waitForAnimationToEnd
-- extendedWaitUntil:
-    visible: .*Turn on Physical activity.*
-    timeout: 15000
+- assertVisible: Your circles can lose you when your phone is put away.
+# One at a time on the map: the banner wins, and the Physical activity line waits for the Sharing tab.
+- assertNotVisible: .*Turn on Physical activity.*
+# The short banner leaves room for at least one person under it, at larger text too.
+- assertVisible: Mom
 - waitForAnimationToEnd
-- takeScreenshot: 01-map-restricted-and-activity
+- takeScreenshot: 01-map-restricted
 - tapOn:
     id: tab-sharing
 - extendedWaitUntil:

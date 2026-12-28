@@ -30,8 +30,32 @@ const LINES: Record<Missing, string> = {
     'Waybi sees where you are only while it is open, so your circles lose you when you put your phone away.',
 };
 
-/** `preview` draws the banner for a made-up state (the dev components screen's pictures), never the phone's own. */
-export function RequiredBanner({ className, preview }: { className?: string; preview?: PermissionState }) {
+/** Which banner shows now, if any: the map shows the encouraged lines only when none does. */
+export function useRequiredBanner(preview?: PermissionState): 'watching' | 'restricted' | 'missing' | null {
+  const read = usePermissions();
+  const state = preview ?? read;
+  const { user } = useAuth();
+  const watching = useWatchOnly(user?.uid ?? null) && !preview;
+  const missing = state ? requiredMissing(state) : null;
+  if (watching) return 'watching';
+  if (!missing && state?.backgroundRestricted) return 'restricted';
+  return missing ? 'missing' : null;
+}
+
+/**
+ * `preview` draws the banner for a made-up state (the dev components screen's pictures), never the phone's own.
+ * `short` is the map's: the same banner in fewer words, so at larger text a person still shows under it in the people
+ * sheet; the Sharing tab keeps the full reason.
+ */
+export function RequiredBanner({
+  className,
+  preview,
+  short = false,
+}: {
+  className?: string;
+  preview?: PermissionState;
+  short?: boolean;
+}) {
   const read = usePermissions();
   const state = preview ?? read;
   const pathname = usePathname();
@@ -77,7 +101,11 @@ export function RequiredBanner({ className, preview }: { className?: string; pre
           {'Android can pause Waybi'}
         </Text>
         <Text className='text-secondary-foreground font-sans text-sm leading-5'>
-          <Copy bold='text-secondary-foreground' text="Waybi's battery setting is Restricted, so Android can stop it when your phone is put away, and your circles lose you, Live too. In **Battery**, pick **Optimized** or **Unrestricted**." />
+          {short ? (
+            'Your circles can lose you when your phone is put away.'
+          ) : (
+            <Copy bold='text-secondary-foreground' text="Waybi's battery setting is Restricted, so Android can stop it when your phone is put away, and your circles lose you, Live too. In **Battery**, pick **Optimized** or **Unrestricted**." />
+          )}
         </Text>
         <Button
           testID='restricted-banner-fix'
