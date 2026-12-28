@@ -33,6 +33,25 @@ source scripts/ciPhoneLog.sh
 # from STARTED, both set in mobile-qa.yml), which leaves time to save the log and pictures.
 FLOW_MAX_MINUTES=${FLOW_MAX_MINUTES:-20}
 DEADLINE=$(( ${STARTED:-$(date +%s)} + (${LIMIT_MINUTES:-40} - 6) * 60 ))
+# The dev build loads the app from Metro on the runner (10.0.2.2:8081 from the emulator), so before each flow: the
+# phone's airplane mode is off and Metro answers. Dec 28 (#1962's live run): visits-offline.yaml stopped with airplane
+# mode still on, and the next flow's fresh start showed "There was a problem loading the project", read as a Waybi
+# failure. Airplane mode left on is put right; Metro not answering is named as Metro.
+# Fd 3 is the job's own log: flows' output often goes to their maestro.log, and a Metro error must show in the job.
+exec 3>&1
+metro_ready() {
+  local name=$1 i
+  if [ "$(adb shell settings get global airplane_mode_on 2>/dev/null | tr -d '\r')" = 1 ]; then
+    echo >&3 "::warning::Airplane mode was still on before $name (a flow before it stopped midway): turning it off."
+    adb shell cmd connectivity airplane-mode disable >/dev/null 2>&1 || true
+    for i in $(seq 1 15); do adb shell ping -c 1 -W 1 10.0.2.2 >/dev/null 2>&1 && break; sleep 2; done
+  fi
+  if ! curl -sf --max-time 10 http://127.0.0.1:8081/status | grep -q running; then
+    echo >&3 "::error::Metro, the server the test build loads Waybi from, isn't answering before $name: this run can't test the app, and says nothing about Waybi."
+    tail -n 30 "${RUNNER_TEMP:-/tmp}/metro.log" >&3 2>/dev/null || true
+    return 1
+  fi
+}
 # mtest <name> <maestro test arguments...>: maestro test with that limit. Exit 124 means the flow was stopped.
 mtest() {
   local name=$1 left limit rc
@@ -44,9 +63,16 @@ mtest() {
     echo "::error::$name didn't run: less than a minute was left before the job's time limit."
     return 124
   fi
+  metro_ready "$name" || return 1
   rc=0
   local since; since="$(phone_clock)"
   timeout -k 20 "$limit" maestro test "$@" || rc=$?
+  # A fresh start that couldn't load the app is Metro's failure, not Waybi's: say so, with what Metro last logged.
+  if [ "$rc" -ne 0 ] && adb shell uiautomator dump /sdcard/metro-check.xml >/dev/null 2>&1 &&
+    adb exec-out cat /sdcard/metro-check.xml 2>/dev/null | grep -q "There was a problem loading the project"; then
+    echo >&3 "::error::$name couldn't load Waybi from Metro (\"There was a problem loading the project\"): a Metro or network failure on the runner, not a Waybi one. Airplane mode: $(adb shell settings get global airplane_mode_on 2>/dev/null | tr -d '\r'); Metro: $(curl -s --max-time 5 http://127.0.0.1:8081/status || echo 'not answering')."
+    tail -n 30 "${RUNNER_TEMP:-/tmp}/metro.log" >&3 2>/dev/null || true
+  fi
   if [ "$rc" -eq 124 ] || [ "$rc" -eq 137 ]; then
     echo "::error::$name was still running after $(( limit / 60 )) minutes and was stopped. Its log and a picture of the screen are in the run's files."
     adb exec-out screencap -p > "$OUT_ABS/stopped-$(echo "$name" | tr -c 'A-Za-z0-9-' '-').png" 2>/dev/null || true
@@ -495,6 +521,8 @@ if runs places; then
       adb exec-out screencap -p > "$OUT/visits-offline/stopped.png"
       crash_log "Visits sent once back online"
     fi
+    # It turns airplane mode on and off; stopped midway it leaves it on, and every later flow loses Metro.
+    adb shell cmd connectivity airplane-mode disable >/dev/null 2>&1 || true
   fi
 fi
 # Live with Waybi closed (#1805), about 20 minutes, so only for releases (a version change in app.config.js), the live-closed label
