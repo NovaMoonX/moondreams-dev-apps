@@ -9,6 +9,8 @@
 // 4. Nothing behind the keyboard: a file that calls `useBringToTop` and also draws the `Screen` passes the hook's
 //    `link` to that Screen. A hook above its Screen can't read the Screen's context, and with an empty default the
 //    field never moves, without any error (#1843: Add a place and Places, six phone check runs).
+// 5. Unfolded, a pinned footer's buttons line up with the rows above them: StickyFooter and Sheet both cap their footer
+//    at FOOTER_WIDTH (a sheet's was 40 points wider than its rows on the unfolded Fold 8, Dec 28).
 // Run by `npm run bars:check` and the Mobile checks workflow. docs/conventions/foldables.md has the rules behind it.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -80,8 +82,21 @@ walk(path.join(ROOT, 'src')).forEach((file) => {
 });
 assert.ok(lifting >= 3, 'useBringToTop is used on Add a place, Places and the phone steps');
 
+// 5. Both pinned footers share one width.
+const SHARED = path.join(ROOT, '../../packages/native-ui/src');
+[
+  ['StickyFooter.tsx', 'readable', 'children'],
+  ['Sheet.tsx', 'footer', 'footer'],
+].forEach(([file, style, content]) => {
+  const source = fs.readFileSync(path.join(SHARED, file), 'utf8');
+  const capped = new RegExp(`\\b${style}: \\{[^}]*maxWidth: FOOTER_WIDTH\\b`).test(source);
+  const used = source.includes(`<View style={styles.${style}}>{${content}}</View>`);
+  if (!capped || !used)
+    problems.push(`packages/native-ui ${file}: cap the pinned footer at FOOTER_WIDTH, so its buttons line up with the rows above unfolded.`);
+});
+
 if (problems.length > 0) {
   problems.forEach((line) => console.error(`::error::${line}`));
   process.exit(1);
 }
-console.log(`System bars OK: the tab bar fits at every text size, ${screens} screens draw through Screen, nothing pinned under the bars, ${lifting} screens that bring a field above the keyboard are connected.`);
+console.log(`System bars OK: the tab bar fits at every text size, ${screens} screens draw through Screen, nothing pinned under the bars, ${lifting} screens that bring a field above the keyboard are connected, both pinned footers line up unfolded.`);
