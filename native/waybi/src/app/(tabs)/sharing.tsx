@@ -7,6 +7,7 @@ import { ActivityIndicator, Text, useWindowDimensions, View } from 'react-native
 import { useCSSVariable } from 'uniwind';
 
 import { useAuth } from '@/auth/AuthProvider';
+import { WhoSeesYourDay } from '@/history/WhoSeesYourDay';
 import { useMyBlocks } from '@/data/blocks';
 import { memberShows } from '@/data/breakTimes';
 import { clockAt } from '@/data/clock';
@@ -234,6 +235,8 @@ export default function Sharing() {
 
             {/* Who may ask to Look at you, and who gets Always allow. */}
             <LookChoices me={uid} />
+            {/* Who sees your day, and the asks to see it. */}
+            <WhoSeesYourDay />
           </View>
         </View>
       )}

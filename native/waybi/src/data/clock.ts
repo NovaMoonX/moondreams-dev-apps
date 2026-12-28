@@ -30,3 +30,15 @@ export const formatClock = (ms: number, nowMs: number): string =>
 /** A moment with its date, for words kept outside Waybi (a pin in another map app), so in plain spaces: "Dec 22, 8:20 AM". */
 export const formatSeenAt = (ms: number): string =>
   `${new Date(ms).toLocaleDateString([], { month: 'short', day: 'numeric' })}, ${clockTime(ms).replace(NBSP, ' ')}`;
+
+export type ClockStyle = '12h' | '24h';
+
+/** The phone's own clock style, from its locale: 24-hour where the locale's hour cycle is h23 or h24. */
+export function phoneClockStyle(): ClockStyle {
+  try {
+    const cycle = new Intl.DateTimeFormat(undefined, { hour: 'numeric' }).resolvedOptions().hourCycle;
+    return cycle === 'h23' || cycle === 'h24' ? '24h' : '12h';
+  } catch {
+    return '12h';
+  }
+}

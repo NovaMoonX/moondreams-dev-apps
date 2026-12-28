@@ -1,6 +1,6 @@
 // Your photo (owner, Dec 22: photo upload in 0.1.4, a skippable step after the first circle and in Your account, the
 // photo replacing your initial on your own pin). Checks the pure rules in src/photos/photoModel.ts and that the screens use them:
-// the first circle leads to the photo step, Your account has the photo row, the map draws photos, and the root keeps the
+// the first circle asks about sharing your day, then leads to the photo step, Your account has the photo row, the map draws photos, and the root keeps the
 // circles' copies in step. The database rules have their own rows in the root's check:rtdb-rules.
 // Run by `npm run photo:check` and the Mobile checks workflow.
 import assert from 'node:assert/strict';
@@ -46,9 +46,11 @@ check('removing your photo takes it out of every circle that still has it', () =
   assert.deepEqual(circlesToUpdate(null, { a: 5, b: null }), { add: [], remove: ['a'] });
 });
 
-check('the first circle leads to the photo step, then the phone number', () => {
+check('the first circle asks about sharing your day, then leads to the photo step, then the phone number', () => {
   const ready = read('src/app/onboarding/ready.tsx');
-  assert.match(ready, /if \(first && !photo\) router\.push\('\/onboarding\/photo'\)/);
+  assert.match(ready, /first && !photo \? '\/onboarding\/photo' : first && !user\?\.phoneNumber \? '\/add-phone\?from=onboarding'/);
+  assert.match(ready, /if \(first\) router\.push\(\{ pathname: '\/share-day', params: next \? \{ next \} : \{\} \}\)/);
+  assert.match(read('src/app/share-day.tsx'), /next \? router\.replace\(next as Href\)/);
   assert.match(read('src/app/onboarding/photo.tsx'), /Not now/);
   assert.match(read('src/app/_layout.tsx'), /<Stack\.Screen name='onboarding\/photo' \/>/);
 });

@@ -34,6 +34,8 @@ const RULE_EXCEPTIONS: Record<string, string> = {
   'access/$owner/$viewer .read': 'the server takes this grant away on a block (`grantUnlessBlocked`)',
   'looks/$owner/$viewer .read': "the asker's own ask; the Live rule asks about the block, and a block ends a running Look",
   'lookSettings/$owner/$viewer .read': 'whether they may ask; a block puts Always allow back to Ask me',
+  'historyAsks/$owner/$asker .read': "the asker's own ask; one from someone blocked is kept and never sent (`askDelivery`)",
+  'historyYes/$owner/$viewer .read': 'a yes the owner gave; the rule on the day itself asks about the block',
   'checkIns/$owner/$asker .read':
     "the asker's own ask; one from someone blocked is kept and never sent (`askDelivery`)",
 };

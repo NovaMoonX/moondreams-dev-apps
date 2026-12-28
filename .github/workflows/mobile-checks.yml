@@ -103,6 +103,8 @@ jobs:
       - run: npm run -s reports:check
       # Who must update now: the store-wide version at once, the Play version only once Google Play has the update (#1935).
       - run: npm run -s version-gate:check
+      # What the History tab shows of a stored day: times in the day's zone, names, metres, nothing stale shown as now.
+      - run: npm run day:check
       # Whether the phone sends Live: circles, Go Live, breaks, Nothing and the battery rule, on a fixed clock.
       - run: npm run live:check
       # What a viewer sees of a Live sharer: who is read, the Live label windows, slowed and paused, on a fixed clock.

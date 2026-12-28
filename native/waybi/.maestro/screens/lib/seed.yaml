@@ -8,3 +8,4 @@ appId: dev.moondreams.waybi
 - runScript: 30-live.js
 - runScript: 50-alerts.js
 - runScript: 40-look.js
+- runScript: 60-history.js

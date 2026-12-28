@@ -97,6 +97,7 @@ import { canAsk, type LookRecord, lookingAt } from '@/look/lookModel';
 import { LookingAtYou } from '@/look/LookingAtYou';
 import { watchMyLooks } from '@/look/looks';
 import { MAP_TILES_URL, mapDataAt, useCirclePlaces, useWhereNames, type WhereAsk } from '@/map/useWhereNames';
+import { DayNudge } from '@/history/DayNudge';
 import { isMoving, type LatLon, metersBetween, type WhereAccess, whereLine } from '@/map/whereLine';
 import { PersonPage } from '@/person/PersonPage';
 import { useMyLivePause } from '@/live/useMyLivePause';
@@ -1719,6 +1720,12 @@ export default function MapHome() {
           <LookingAtYou me={uid} />
         </View>
 
+        {hasCircle && sheetIndex !== TOP_SNAP ? (
+          <View pointerEvents='box-none' style={[styles.dayNudge, { top: controlsBottom }]}>
+            <DayNudge circleName={circleName} />
+          </View>
+        ) : null}
+
         {/* The map's own corner: the credit OpenStreetMap asks for, and Center on me, riding just above the sheet. */}
         <Animated.View
           pointerEvents={sheetIndex === TOP_SNAP ? 'none' : 'box-none'}
@@ -1988,6 +1995,7 @@ const styles = StyleSheet.create({
   pileButton: { position: 'absolute', width: OPEN_BUTTON_PT, height: OPEN_BUTTON_PT, alignItems: 'center', justifyContent: 'center', overflow: 'visible' },
   probeButton: { position: 'absolute', left: 0, top: 0, width: 8, height: 8, opacity: 0.02 },
   lookingAtYou: { position: 'absolute', left: 16, right: 16 },
+  dayNudge: { position: 'absolute', left: 16, right: 16 },
   sheet: { borderTopLeftRadius: 28, borderTopRightRadius: 28 },
   handle: { width: 40, height: 5, borderRadius: 3 },
   list: { paddingHorizontal: 20, paddingBottom: 24 },
