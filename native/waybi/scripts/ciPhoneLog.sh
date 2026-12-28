@@ -5,8 +5,10 @@
 # The repo is public and so are the run's files: the phone has only test accounts and made-up places, and the saved
 # lines drop anything shaped like a key or token (phone_log_clean). scripts/ciPhoneLogTest.sh checks both parts.
 APP_ID=${APP_ID:-dev.moondreams.waybi}
-# The phone's own clock when a flow starts, for logcat -T.
-phone_clock() { adb shell date +'%m-%d %H:%M:%S.000' 2>/dev/null | tr -d '\r'; }
+# The phone's own clock when a flow starts, for logcat -T. adb shell joins its words with spaces and the phone's shell
+# splits them again, so the format goes in one quoted word: unquoted, date got "%H:%M:%S.000" as a second word, printed
+# nothing, and a failed flow saved the whole phone log, earlier flows included (the more part on #1996, Dec 28).
+phone_clock() { adb shell "date '+%m-%d %H:%M:%S.000'" 2>/dev/null | tr -d '\r'; }
 # Lines worth keeping from a log on stdin: the app's crashes and errors, Android's crash, not-responding, process-death
 # and low-memory lines, and React Native's own.
 phone_log_keep() {
