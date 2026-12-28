@@ -35,6 +35,10 @@ const visitStore = (root: Reference): VisitAlertStore => ({
     true,
   alertChoice: async (viewer, owner, pid) =>
     (await root.child(`waybi/alertsFor/${viewer}/${owner}/${pid}`).get()).val(),
+  zoneOf: async (uid) => {
+    const zone = (await root.child(`waybi/history/${uid}/zone`).get()).val();
+    return typeof zone === 'string' && zone.length > 0 ? zone : null;
+  },
 });
 
 async function personName(uid: string): Promise<string> {
@@ -89,9 +93,18 @@ export const sendWaybiVisitAlerts = onValueCreated(
       return;
     }
     const name = await personName(uid);
+    const nowMs = Date.now();
     const results = await Promise.all(
-      [...byPlaceName(plan.to)].map(([placeName, uids]) =>
-        pushToWaybi(root, uids, visitPush(name, uid, visit, placeName)),
+      [...byPlaceName(plan.to).values()].map(({ placeName, zone, uids }) =>
+        pushToWaybi(
+          root,
+          uids,
+          visitPush(name, uid, visit, placeName, {
+            ageMs: plan.ageMs,
+            nowMs,
+            zone,
+          }),
+        ),
       ),
     );
     const total = results.reduce(

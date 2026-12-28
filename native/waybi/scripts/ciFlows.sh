@@ -452,7 +452,7 @@ if runs live && [ "${POWER_SAVE:-false}" = true ]; then
     status=1
   fi
 fi
-# Arriving at places (#1605, the switch-on PR on #1707), about 12 minutes, for PRs that change tracking or places
+# Arriving at places (#1605, the switch-on PR on #1707), about 18 minutes, for PRs that change tracking or places
 # (mobile-qa.yml sets POWER_SAVE for both), in the live part: a real arrival at a watched place is saved, nothing is
 # saved while no circle hears or without location all the time (scripts/ciPlaceArrival.sh), and an arrival kept
 # offline goes once the phone is back, but never once nobody hears (.maestro/ci/visits-offline.yaml).
