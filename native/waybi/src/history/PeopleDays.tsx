@@ -4,6 +4,7 @@ import { Pressable, Text, View } from 'react-native';
 import { useCSSVariable } from 'uniwind';
 
 import { useAuth } from '@/auth/AuthProvider';
+import { useMyBlocks } from '@/data/blocks';
 import { PersonAvatar, UNNAMED } from '@/components/PersonRow';
 
 import { openAsks, useAsksToMe } from './dayChoices';
@@ -22,7 +23,14 @@ export function AsksToYou({ nowMs }: { nowMs: number }) {
   const asks = useAsksToMe(me);
   const people = usePeopleInMyCircles(me);
   const muted = String(useCSSVariable('--color-muted-foreground') ?? '');
-  const open = asks.value === undefined ? [] : openAsks(asks.value, nowMs);
+  // An ask from someone you blocked is kept so it looks sent to them, and never shown to you.
+  const { blocks, error: blocksError } = useMyBlocks(me);
+  const open =
+    asks.value === undefined || (blocks === null && !blocksError)
+      ? []
+      : openAsks(asks.value, nowMs).filter(
+          ({ asker }) => !Object.hasOwn(blocks ?? {}, asker),
+        );
   if (open.length === 0 || people === undefined) return null;
   return (
     <View className='gap-2'>

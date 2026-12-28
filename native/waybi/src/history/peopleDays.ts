@@ -1,6 +1,8 @@
 import { getDatabase, onValue, ref } from '@react-native-firebase/database';
 import { useEffect, useMemo, useState } from 'react';
 
+import { splitBlocked } from '@/blocks/blockModel';
+import { useMyBlocks } from '@/data/blocks';
 import { useMyCircleIds } from '@/data/circles';
 import { type CircleMember, watchCircleMembers } from '@/data/sharing';
 
@@ -12,11 +14,15 @@ import { readSharedDay, type SharedDay } from './historySharing';
 
 export type DayPerson = { uid: string; name: string | null };
 
-/** Everyone in the person's circles but themselves, once each, sorted by name; undefined until every circle is read. */
+/**
+ * Everyone in the person's circles but themselves and anyone they blocked, once each, sorted by name; undefined until
+ * every circle and the blocks are read. Someone who blocked them stays, as someone who shares no day would.
+ */
 export function usePeopleInMyCircles(
   uid: string | null,
 ): DayPerson[] | undefined {
   const { cids } = useMyCircleIds(uid);
+  const { blocks, error: blocksError } = useMyBlocks(uid);
   const key = (cids ?? []).join(',');
   const [byCircle, setByCircle] = useState<{
     key: string;
@@ -49,7 +55,7 @@ export function usePeopleInMyCircles(
     return () => stops.forEach((stop) => stop());
   }, [key]);
   return useMemo(() => {
-    if (cids === null) return undefined;
+    if (cids === null || (blocks === null && !blocksError)) return undefined;
     const members = byCircle.key === key ? byCircle.members : {};
     if (Object.keys(members).length < cids.length) return undefined;
     const seen = new Map<string, DayPerson>();
@@ -61,10 +67,10 @@ export function usePeopleInMyCircles(
         if (!was || (!was.name && member.name))
           seen.set(member.uid, { uid: member.uid, name: member.name });
       });
-    return [...seen.values()].sort((a, b) =>
+    return splitBlocked([...seen.values()], blocks ?? {}).seen.sort((a, b) =>
       (a.name ?? '').localeCompare(b.name ?? ''),
     );
-  }, [cids, byCircle, key, uid]);
+  }, [cids, byCircle, key, uid, blocks, blocksError]);
 }
 
 /** Whether `owner`'s day reaches the person now; undefined until read. */

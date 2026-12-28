@@ -84,7 +84,9 @@ const cases = [
       'app/circles/index.tsx',
       'app/onboarding/ready.tsx',
       'app/places/[key].tsx',
+      'app/share-day.tsx',
       'circles/useCircleSees.ts',
+      'history/WhoSeesYourDay.tsx',
       'live/useLiveDriver.ts',
     ]);
     const src = new URL('../src/', import.meta.url);
@@ -98,6 +100,11 @@ const cases = [
       });
     assert.deepEqual(flagged.filter((file) => !own.has(file)), [], 'Show them through asSeen (src/blocks/blockModel.ts), or a block gives itself away.');
     assert.deepEqual([...own].filter((file) => !flagged.includes(file)), [], 'On the list for nothing: take these off.');
+  }],
+  ["someone you blocked isn't in Their days, and an ask of theirs to see your day never shows", () => {
+    const read = (file) => readFileSync(new URL(`../src/history/${file}`, import.meta.url), 'utf8');
+    assert.match(read('peopleDays.ts'), /return splitBlocked\(\[\.\.\.seen\.values\(\)\], blocks \?\? \{\}\)\.seen/);
+    assert.match(read('PeopleDays.tsx'), /openAsks\(asks\.value, nowMs\)\.filter\(\s*\(\{ asker \}\) => !Object\.hasOwn\(blocks \?\? \{\}, asker\)/);
   }],
   ['a read the rules refuse to the end shows as Hidden, with no error', () => {
     assert.equal(isRefusal(new Error('[database/permission-denied] Client does not have permission')), true);
