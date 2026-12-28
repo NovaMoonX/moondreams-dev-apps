@@ -38,6 +38,13 @@ class WaybiTrackingModule : Module() {
             manager != null && LocationManagerCompat.isLocationEnabled(manager)
         }
 
+        // Android's battery setting for Waybi set to Restricted: the service can be stopped in the background, and Live
+        // and the spot stop with it until Waybi opens again.
+        Function("isBackgroundRestricted") {
+            val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
+            android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P && manager?.isBackgroundRestricted == true
+        }
+
         // What Android says sits at the bottom of the screen, in dp, for the tab bar (owner, Dec 24: on her OnePlus 12
         // the Map and Sharing labels were under the three buttons though CI's emulator, at her size, showed them clear).
         // The app's safe-area inset is one of these; the tab bar takes the largest of the ones that mean "something is

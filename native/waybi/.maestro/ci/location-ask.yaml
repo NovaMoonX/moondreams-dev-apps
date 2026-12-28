@@ -20,6 +20,10 @@ appId: dev.moondreams.waybi
     visible: Waybi can.t see where you are
     timeout: 10000
 - assertVisible: Until then, Waybi shares nothing with your circles.
+# The only way past it without location is saying you only want to watch (owner, Dec 23).
+- assertVisible:
+    id: watch-only
+- assertNotVisible: Not now
 - takeScreenshot: 11-location-off
 
 # Only while using: the second step, location all the time. The activity question comes with the first yes.

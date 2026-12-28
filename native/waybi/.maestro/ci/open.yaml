@@ -3,9 +3,13 @@
 # address into it.
 appId: dev.moondreams.waybi
 ---
+# Maestro grants every permission at launch unless told otherwise; a flow that checks the asks passes
+# OPEN_PERMISSIONS: deny so the app starts with nothing granted, as on a real phone.
 - launchApp:
     clearState: true
     stopApp: true
+    permissions:
+      all: ${OPEN_PERMISSIONS || 'allow'}
 # If Android still says something isn't responding, wait for it rather than closing it.
 - runFlow:
     when:
