@@ -286,6 +286,11 @@ final class GeofenceController: NSObject, CLLocationManagerDelegate {
 
   /// Sends each visit kept for the signed-in account that hasn't gone yet, one write each. The rules take a visit
   /// once, so a refusal counts as sent. Waits until the app's Firebase setup is done, as uploads do. On the queue.
+  ///
+  /// A write is handed to the database only once the server has answered a read of that visit, so the phone is online
+  /// at that moment and who still hears is decided then. Handed over offline, the SDK would hold the write and send it
+  /// on reconnecting, even to circles that stopped hearing in the meantime (as Android's emulator check showed on
+  /// Dec 28, #1974). The read also finds a visit already there.
   private func sendWaiting() {
     guard Uploader.firebaseConfigured, FirebaseBridge.isConfigured, let uid = FirebaseBridge.currentUid else { return }
     let all = UserDefaults.standard.stringArray(forKey: Self.visitsKey) ?? []
@@ -293,44 +298,74 @@ final class GeofenceController: NSObject, CLLocationManagerDelegate {
       guard let data = text.data(using: .utf8),
             let v = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
             (v["uid"] as? String) == uid, (v["sent"] as? Bool) == false else { continue }
-      // Only the circles that still hear about the place now: someone who went Hidden, started a break or turned the
-      // place's switch off after arriving sends nothing, and such a visit never goes.
-      let recordedFor = (v["reportTo"] as? [String]) ?? []
-      let asked = (try? JSONSerialization.data(withJSONObject: recordedFor)).flatMap { String(data: $0, encoding: .utf8) } ?? "[]"
-      let audience = circles((try? engine.audienceNow(savedState: state, placeId: (v["placeId"] as? String) ?? "", reportToJson: asked)) ?? "[]")
-      guard !audience.isEmpty else {
-        TrackingController.shared.count("visits.private")
-        markSent(text)
-        continue
-      }
-      var toSend = v
-      toSend["reportTo"] = audience
-      guard let upload = Self.upload(uid: uid, visit: toSend, timestamp: FirebaseBridge.serverTimestamp) else {
-        markSent(text)
-        continue
-      }
+      guard let upload = audienceUpload(uid: uid, visit: v, text: text) else { continue }
       guard !sending.contains(upload.id) else { continue }
       sending.insert(upload.id)
       holdBackgroundTime()
-      let sent = FirebaseBridge.update([upload.path: upload.record]) { [weak self] error in
+      let asked = FirebaseBridge.read(upload.path) { [weak self] exists, error in
         self?.queue.async {
           guard let self else { return }
-          self.sending.remove(upload.id)
-          if self.sending.isEmpty { self.releaseBackgroundTime() }
-          let refused = error.map { $0.code == 1 || $0.localizedDescription.localizedCaseInsensitiveContains("permission") } ?? false
-          if error == nil || refused {
-            TrackingController.shared.count(error == nil ? "visits.sent" : "visits.refused")
-            self.markSent(text)
-          } else {
-            TrackingController.shared.count("visits.sendFailed")
+          guard error == nil, let exists else {
+            // Offline, or the server didn't answer: nothing handed over, tried again later.
+            TrackingController.shared.count("visits.waitingOnline")
+            self.doneSending(upload.id)
+            return
           }
+          if exists {
+            TrackingController.shared.count("visits.alreadyThere")
+            self.markSent(text)
+            self.doneSending(upload.id)
+            return
+          }
+          // Who hears is decided now, online, not when the visit was first tried.
+          guard let now = self.audienceUpload(uid: uid, visit: v, text: text) else {
+            self.doneSending(upload.id)
+            return
+          }
+          let sent = FirebaseBridge.update([now.path: now.record]) { [weak self] error in
+            self?.queue.async {
+              guard let self else { return }
+              let refused = error.map { $0.code == 1 || $0.localizedDescription.localizedCaseInsensitiveContains("permission") } ?? false
+              if error == nil || refused {
+                TrackingController.shared.count(error == nil ? "visits.sent" : "visits.refused")
+                self.markSent(text)
+              } else {
+                TrackingController.shared.count("visits.sendFailed")
+              }
+              self.doneSending(upload.id)
+            }
+          }
+          if !sent { self.doneSending(upload.id) }
         }
       }
-      if !sent {
-        sending.remove(upload.id)
-        if sending.isEmpty { releaseBackgroundTime() }
-      }
+      if !asked { doneSending(upload.id) }
     }
+  }
+
+  /// The upload for a waiting visit, to only the circles that still hear about the place now: someone who went Hidden,
+  /// started a break or turned the place's switch off after arriving sends nothing, and such a visit never goes (it is
+  /// marked done, and nil comes back). Nil too for a visit the database could never take. On the queue.
+  private func audienceUpload(uid: String, visit v: [String: Any], text: String) -> (id: String, path: String, record: [String: Any])? {
+    let recordedFor = (v["reportTo"] as? [String]) ?? []
+    let asked = (try? JSONSerialization.data(withJSONObject: recordedFor)).flatMap { String(data: $0, encoding: .utf8) } ?? "[]"
+    let audience = circles((try? engine.audienceNow(savedState: state, placeId: (v["placeId"] as? String) ?? "", reportToJson: asked)) ?? "[]")
+    guard !audience.isEmpty else {
+      TrackingController.shared.count("visits.private")
+      markSent(text)
+      return nil
+    }
+    var toSend = v
+    toSend["reportTo"] = audience
+    guard let upload = Self.upload(uid: uid, visit: toSend, timestamp: FirebaseBridge.serverTimestamp) else {
+      markSent(text)
+      return nil
+    }
+    return (upload.id, upload.path, upload.record)
+  }
+
+  private func doneSending(_ id: String) {
+    sending.remove(id)
+    if sending.isEmpty { releaseBackgroundTime() }
   }
 
   private func holdBackgroundTime() {
