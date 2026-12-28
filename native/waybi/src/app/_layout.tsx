@@ -26,7 +26,8 @@ import { markIntroSeen, useIntroSeen } from '@/onboarding/introSeen';
 import { startRoute } from '@/onboarding/startRoute';
 import { PermissionWatch } from '@/permissions/PermissionWatch';
 import { UpdateRequired } from '@/versionGate/UpdateRequired';
-import { useVersionGate } from '@/versionGate/versionGate';
+import { OpeningCover } from '@/versionGate/OpeningCover';
+import { startVersionGate, useVersionGate } from '@/versionGate/versionGate';
 import { useKeepPhotoInCircles } from '@/data/photos';
 import { useWaitingChoices } from '@/data/useWaitingChoices';
 import { useResumeOnOpen } from '@/tracking/useResumeOnOpen';
@@ -35,6 +36,8 @@ import { useResumeOnOpen } from '@/tracking/useResumeOnOpen';
 // system font or flashes the sign-in screen first.
 SplashScreen.preventAutoHideAsync();
 startAppCheck();
+// Asked now, so the answer is usually in before the first screen: an old version never shows its map first.
+startVersionGate();
 
 export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts({
@@ -54,8 +57,10 @@ export default function RootLayout() {
       <AuthProvider>
         <DebugDetailsProvider>
           <StatusBar style='auto' />
-          <Routes />
-          <PermissionWatch />
+          <OpeningCover>
+            <Routes />
+            <PermissionWatch />
+          </OpeningCover>
         </DebugDetailsProvider>
       </AuthProvider>
     </NativeUIProvider>

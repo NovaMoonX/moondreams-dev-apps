@@ -1,6 +1,9 @@
 // The version gate's decision (src/versionGate/required.ts), with Google Play's answer made up (#1935): the store-wide
-// version asks at once, the Play version only when Play has the update, and no answer never blocks.
+// version asks at once, the Play version only when Play has the update, and no answer never blocks. Then the start
+// itself (src/versionGate/gateStore.ts), on a made-up clock: a version that must update never shows its map first (the
+// map flashed before "Time for an update" on 0.1.5, owner, Dec 28), and no signal never keeps the app shut.
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 
 const { requiredVersion, isOlder } = await import('../src/versionGate/required.ts');
 
@@ -20,4 +23,137 @@ for (const [title, os, installed, data, ask, want] of cases) {
   assert.equal(await requiredVersion(os, installed, data, ask), want, title);
 }
 assert.equal(isOlder('0.9.3', '0.10.0'), true);
-console.log(`version gate checks passed (${cases.length + 1})`);
+
+const { createGateStore, RETURN_COVER_MS, STALE_AFTER_MS, START_COVER_MS } = await import(
+  '../src/versionGate/gateStore.ts'
+);
+const OLD = { androidVersion: '0.1.5' };
+const NEW = { androidVersion: '0.1.6' };
+
+/**
+ * A phone on 0.1.5 with a made-up clock. `server` is what the server says and how long it takes (null: no signal),
+ * `saved` the phone's own copy, there after 20 ms. `log` is every change of what the person sees.
+ */
+function phone({ server, saved = null, play = async () => null, installed = '0.1.5' }) {
+  let clock = 0;
+  const timers = [];
+  const log = [];
+  const at = (ms, run) => timers.push({ at: clock + ms, run });
+  const line = { server, onData: null, reads: 0 };
+  const store = createGateStore({
+    required: installed === null ? null : (data) => requiredVersion('android', installed, data, play),
+    readServer: () =>
+      new Promise((resolve, reject) => {
+        line.reads += 1;
+        const answer = line.server;
+        if (answer === null) return;
+        at(answer.ms, () => (answer.error ? reject(answer.error) : resolve(answer.data)));
+      }),
+    watch: (onData) => {
+      line.onData = onData;
+      if (saved !== null) at(20, () => onData(saved));
+    },
+    onError: () => {},
+    now: () => clock,
+    after: at,
+  });
+  const sees = () => (store.get().minimum !== null ? 'update' : store.get().covered ? 'Pip' : 'app');
+  const note = () => {
+    if (log.at(-1)?.[1] !== sees()) log.push([clock, sees()]);
+  };
+  store.subscribe(note);
+  const settle = async () => {
+    for (let turn = 0; turn < 20; turn += 1) await null;
+  };
+  return {
+    store,
+    line,
+    log,
+    note,
+    sees,
+    async run(ms) {
+      const end = clock + ms;
+      for (;;) {
+        await settle();
+        const next = timers.filter((timer) => timer.at <= end).sort((a, b) => a.at - b.at)[0];
+        if (!next) break;
+        timers.splice(timers.indexOf(next), 1);
+        clock = next.at;
+        next.run();
+      }
+      clock = end;
+      await settle();
+    },
+  };
+}
+async function opened(options, ms = 5000) {
+  const it = phone(options);
+  it.store.start();
+  it.note();
+  await it.run(ms);
+  return it;
+}
+
+let checks = cases.length + 1;
+const check = (got, want, title) => {
+  assert.deepEqual(got, want, title);
+  checks += 1;
+};
+
+// Opening Waybi.
+let it = await opened({ server: { ms: 900, data: NEW }, saved: OLD });
+check(it.log, [[0, 'Pip'], [900, 'update']], 'a version released since last time: never the app first');
+it = await opened({ server: { ms: 900, data: NEW } });
+check(it.log, [[0, 'Pip'], [900, 'update']], 'the same with nothing saved on the phone');
+it = await opened({ server: { ms: 900, data: NEW }, saved: NEW });
+check(it.log, [[0, 'Pip'], [20, 'update']], 'already told once: at once from the saved copy');
+it = await opened({ server: null, saved: NEW });
+check(it.log, [[0, 'Pip'], [20, 'update']], 'and with no signal too');
+it = await opened({ server: { ms: 300, data: OLD }, saved: OLD });
+check(it.log, [[0, 'Pip'], [300, 'app']], 'up to date: the app as soon as the server answers');
+it = await opened({ server: null, saved: OLD });
+check(it.log, [[0, 'Pip'], [START_COVER_MS, 'app']], 'no signal: the app opens anyway');
+it = await opened({ server: { ms: 100, error: new Error('unavailable') }, saved: OLD });
+check(it.log, [[0, 'Pip'], [100, 'app']], 'a gate that cannot be read never blocks, or waits');
+it = await opened({ server: { ms: 4000, data: NEW }, saved: OLD });
+check(it.log, [[0, 'Pip'], [START_COVER_MS, 'app'], [4000, 'update']], 'a slow answer still counts');
+it = await opened({ server: { ms: 300, data: OLD }, installed: null });
+check([it.log, it.line.reads], [[[0, 'app']], 0], 'a phone that does not say its version is never held');
+check(START_COVER_MS <= 1500 && RETURN_COVER_MS <= 1000, true, 'nobody waits long on a poor signal');
+const slowPlay = { server: { ms: 300, data: { androidPlayVersion: '0.1.6' } } };
+it = await opened({ ...slowPlay, play: async () => ({ availability: 'available', versionCode: 7 }) });
+check(it.log, [[0, 'Pip'], [300, 'update']], 'a version waiting on Google Play, once Play has it');
+
+// Coming back to Waybi.
+const back = async (awayMs, answer) => {
+  const phone_ = await opened({ server: { ms: 300, data: OLD }, saved: OLD });
+  phone_.log.length = 0;
+  phone_.store.left();
+  await phone_.run(awayMs);
+  phone_.line.server = answer;
+  phone_.store.opened();
+  phone_.note();
+  await phone_.run(5000);
+  const openedAt = 5000 + awayMs;
+  return phone_.log.map(([ms, what]) => [ms - openedAt, what]);
+};
+check(await back(STALE_AFTER_MS, { ms: 400, data: NEW }), [[0, 'Pip'], [400, 'update']], 'back after hours to a new version');
+check(await back(STALE_AFTER_MS, { ms: 400, data: OLD }), [[0, 'Pip'], [400, 'app']], 'back after hours, still up to date');
+check(await back(STALE_AFTER_MS, null), [[0, 'Pip'], [RETURN_COVER_MS, 'app']], 'back after hours with no signal');
+check(await back(STALE_AFTER_MS - 1, { ms: 400, data: OLD }), [[0, 'app']], 'back within the hour: nothing in the way');
+
+// Started by a notification hours ago, with nobody looking, then opened.
+it = await opened({ server: { ms: 300, data: OLD }, saved: OLD }, 2 * STALE_AFTER_MS);
+it.line.server = { ms: 400, data: NEW };
+it.log.length = 0;
+it.store.opened();
+it.note();
+await it.run(5000);
+check(it.log.map(([, what]) => what), ['Pip', 'update'], 'started by a notification, opened hours later');
+
+// The app itself uses it: asked as the code starts, and every screen sits under the cover.
+const layout = readFileSync(new URL('../src/app/_layout.tsx', import.meta.url), 'utf8');
+check(/^startVersionGate\(\);$/m.test(layout), true, 'src/app/_layout.tsx asks before anything draws');
+check(/<OpeningCover>\s*<Routes \/>/.test(layout), true, 'src/app/_layout.tsx keeps every screen under OpeningCover');
+
+console.log(`version gate checks passed (${checks})`);

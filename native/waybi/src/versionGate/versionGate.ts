@@ -1,10 +1,11 @@
 import { getApp } from '@react-native-firebase/app';
-import { doc, getFirestore, onSnapshot } from '@react-native-firebase/firestore';
+import { doc, getDocFromServer, getFirestore, onSnapshot } from '@react-native-firebase/firestore';
 import * as Application from 'expo-application';
-import { useEffect, useState } from 'react';
+import { useSyncExternalStore } from 'react';
 import { AppState, Linking, Platform } from 'react-native';
 
 import { playUpdate } from '../../modules/waybi-updates';
+import { createGateStore } from './gateStore';
 import { type GateDoc, isOlder, requiredVersion } from './required';
 
 export { isOlder };
@@ -15,7 +16,7 @@ export { isOlder };
 export type Store = { name: string; urls: string[] };
 
 export type Gate =
-  { updateRequired: false } | { updateRequired: true; installed: string; minimum: string; store: Store };
+  { updateRequired: false; covered: boolean } | { updateRequired: true; installed: string; minimum: string; store: Store };
 
 const PACKAGE = 'dev.moondreams.waybi';
 
@@ -51,51 +52,36 @@ export async function openStore(urls: string[]): Promise<void> {
   }
 }
 
+const gateDoc = () => doc(getFirestore(getApp()), 'appConfig', 'waybi');
+
+// One copy for the whole app, so a screen drawn again after Android closed the last one still knows the answer.
+const installed = Application.nativeApplicationVersion;
+const store = createGateStore({
+  required: installed ? (data) => requiredVersion(Platform.OS, installed, data, playUpdate) : null,
+  readServer: async () => ((await getDocFromServer(gateDoc())).data() ?? {}) as GateDoc,
+  watch: (onData, onError) => {
+    onSnapshot(gateDoc(), (snapshot) => onData((snapshot.data() ?? {}) as GateDoc), onError);
+  },
+  // Offline, or no read rule yet: kept for the log.
+  onError: (error) => console.warn('Version gate unreadable', error),
+});
+
+/** Once, as Waybi's code starts and before anything draws: asks which version is needed, and again on coming back. */
+export function startVersionGate(): void {
+  store.start();
+  AppState.addEventListener('change', (state) => {
+    if (state === 'active') store.opened();
+    else if (state === 'background') store.left();
+  });
+}
+
 /**
- * Whether this install must update before it can be used. An unreadable or missing gate never blocks: the app
- * opens, and the next read decides. With a version waiting on Google Play, Play is asked again each time Waybi comes
- * back to the front, since its answer changes without the gate changing.
+ * Whether this install must update before it can be used, and whether Pip still covers the app while the server is
+ * asked (./gateStore.ts). An unreadable or missing gate never blocks: the app opens, and the next read decides.
  */
 export function useVersionGate(): Gate {
-  const [gate, setGate] = useState<Gate>({ updateRequired: false });
-  useEffect(() => {
-    const installed = Application.nativeApplicationVersion;
-    if (!installed) return;
-    let latest: GateDoc = {};
-    let check = 0;
-    const decide = () => {
-      const data = latest;
-      const mine = (check += 1);
-      void requiredVersion(Platform.OS, installed, data, playUpdate).then((minimum) => {
-        if (mine !== check) return;
-        const override = (Platform.OS === 'ios' ? data.iosStoreUrl : data.androidStoreUrl) ?? null;
-        setGate(
-          minimum
-            ? { updateRequired: true, installed, minimum, store: storeFor(Platform.OS, override) }
-            : { updateRequired: false },
-        );
-      });
-    };
-    const unsubscribe = onSnapshot(
-      doc(getFirestore(getApp()), 'appConfig', 'waybi'),
-      (snapshot) => {
-        latest = (snapshot.data() ?? {}) as GateDoc;
-        decide();
-      },
-      (error) => {
-        // Unreadable (offline, or no read rule yet): the app opens, and the error is kept for the log.
-        console.error('Version gate unreadable', error);
-        check += 1;
-        setGate({ updateRequired: false });
-      },
-    );
-    const foreground = AppState.addEventListener('change', (state) => {
-      if (state === 'active' && latest.androidPlayVersion) decide();
-    });
-    return () => {
-      unsubscribe();
-      foreground.remove();
-    };
-  }, []);
-  return gate;
+  const { minimum, data, covered } = useSyncExternalStore(store.subscribe, store.get);
+  if (minimum === null || !installed) return { updateRequired: false, covered };
+  const override = (Platform.OS === 'ios' ? data.iosStoreUrl : data.androidStoreUrl) ?? null;
+  return { updateRequired: true, installed, minimum, store: storeFor(Platform.OS, override) };
 }
