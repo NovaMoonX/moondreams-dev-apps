@@ -51,6 +51,7 @@ PLAIN_CHECKS = [
     ['bash', 'native/waybi/scripts/ciPartsTest.sh'],
     ['bash', 'native/waybi/scripts/ciShareTest.sh'],
     ['bash', 'native/waybi/scripts/ciTimeBudgetTest.sh'],
+    ['node', 'scripts/checks/tsSyntax.cjs'],
 ]
 
 

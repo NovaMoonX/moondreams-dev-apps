@@ -80,10 +80,10 @@ function copyFor(missing: Missing, canAsk: boolean, returning: boolean): Copy {
 export default function LocationNeeded() {
   const { next, from } = useLocalSearchParams<{
     next?: string;
-  // This screen has really opened: only now does Home stop asking for it (src/permissions/shownThisRun.ts).
-  useFocusEffect(useCallback(() => markOpened('/location-needed'), []));
     from?: string;
   }>();
+  // This screen has really opened: only now does Home stop asking for it (src/permissions/shownThisRun.ts).
+  useFocusEffect(useCallback(() => markOpened('/location-needed'), []));
   const showError = useShowError();
   const state = usePermissions();
   const missing = state ? requiredMissing(state) : null;
