@@ -4,17 +4,29 @@ appId: dev.moondreams.waybi
 ---
 - launchApp:
     stopApp: true
+- extendedWaitUntil:
+    visible:
+      id: tab-map
+    timeout: 20000
+# Start-or-join can open over the tabs a moment after they draw, once the app has read that the person is in no circle
+# (the first run of the more part, on #1974: the tabs showed, then start-or-join covered them before the tap). So the
+# tap may miss once; then close start-or-join and tap again.
+- waitForAnimationToEnd:
+    timeout: 5000
+- tapOn:
+    id: tab-map
+    optional: true
 - runFlow:
     when:
       visible: Start a circle or join one
     commands:
       - tapOn: Maybe later
-- extendedWaitUntil:
-    visible:
-      id: tab-map
-    timeout: 20000
-- tapOn:
-    id: tab-map
+      - extendedWaitUntil:
+          visible:
+            id: tab-map
+          timeout: 10000
+      - tapOn:
+          id: tab-map
 - extendedWaitUntil:
     visible: Places
     timeout: 15000

@@ -5,7 +5,12 @@
 appId: dev.moondreams.waybi
 ---
 # A fresh install, signed in, with no permission granted yet.
-- runFlow: signed-in.yaml
+# Maestro's launches grant every permission unless told otherwise (the first run of the more part, on #1974: the location
+# question never came), so this one starts with nothing granted and nothing asked.
+- runFlow:
+    file: signed-in.yaml
+    env:
+      UNASKED: 'yes'
 - openLink: waybi://location-ask?next=%2Fnotify-ask
 - extendedWaitUntil:
     visible: Waybi keeps an eye out
@@ -57,6 +62,12 @@ appId: dev.moondreams.waybi
     visible: Allow
     timeout: 10000
 - tapOn: Allow
+# Someone in no circle goes on to start-or-join (the more part's third run, Dec 28); Maybe later goes on to Home.
 - extendedWaitUntil:
-    visible: Your account
+    visible: Your account|Start a circle or join one
     timeout: 10000
+- runFlow:
+    when:
+      visible: Start a circle or join one
+    commands:
+      - tapOn: Maybe later
