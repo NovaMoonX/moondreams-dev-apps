@@ -20,6 +20,7 @@ export { cancelWaybiAccountDeletion } from './apps/waybi/deletionCallables.js';
 export { deleteDueWaybiAccounts } from './apps/waybi/deleteDueWaybiAccounts.js';
 export { searchWaybiPlaces } from './apps/waybi/placeSearchCallable.js';
 export { pruneWaybiPoints } from './apps/waybi/prunePoints.js';
+export { moveWaybiReviewDemo } from './apps/waybi/reviewDemoJob.js';
 export { createWaybiInvite } from './apps/waybi/inviteCallables.js';
 export { redeemWaybiInvite } from './apps/waybi/inviteCallables.js';
 export { claimWaybiDevice } from './apps/waybi/waybiDevices.js';

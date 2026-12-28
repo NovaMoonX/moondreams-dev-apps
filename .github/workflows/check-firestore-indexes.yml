@@ -112,6 +112,7 @@ jobs:
       - run: npm run check:waybi-map-bearings
       - run: npm run check:waybi-retention
       - run: npm run check:waybi-invites
+      - run: npm run check:waybi-review-demo
       - run: npm run check:waybi-push
       - run: npm run check:waybi-check-in
       - run: npm run check:waybi-visit-alerts

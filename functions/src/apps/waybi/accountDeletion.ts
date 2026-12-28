@@ -117,6 +117,7 @@ export const NODES_NOT_KEYED_BY_PERSON = [
   'problemReports', // keyed by number: the person's go by `deleteReports`, with their pictures
   'circlePicture', // keyed by circle: the circle's own picture; leaving a circle removes a photo they gave it
   'meta',
+  'serverConfig', // server-only switches, such as the store reviewers' made-up person's off switch (#1937)
 ] as const;
 
 /**
