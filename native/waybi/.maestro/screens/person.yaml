@@ -65,6 +65,23 @@ appId: dev.moondreams.waybi
 - waitForAnimationToEnd:
     timeout: 3000
 - takeScreenshot: 02-mom-on-a-break
+# Her page also leads to the alerts about her (#1722); the sheet scrolls to it at large text.
+- scrollUntilVisible:
+    element:
+      id: person-alerts
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: person-alerts
+- extendedWaitUntil:
+    visible:
+      id: alerts-for-screen
+    timeout: 10000
+- back
+- extendedWaitUntil:
+    visible:
+      id: person-page
+    timeout: 10000
 - tapOn:
     id: back
 - extendedWaitUntil:
