@@ -63,6 +63,7 @@ import { NewsCard } from '@/news/NewsCard';
 import { useNewsCard } from '@/news/news';
 import { MyPin } from '@/map/MyPin';
 import { RefreshingPin } from '@/map/pinRefresh';
+import { NewPlaceCard, StayCard, usePlaceOffers } from '@/places/PlaceSuggestionCards';
 import { PlacesOnMap } from '@/places/PlacesOnMap';
 import { usePlaces } from '@/places/usePlaces';
 
@@ -513,6 +514,16 @@ export default function MapHome() {
   const reads = useSpots(watched, (id) => names[id] ?? 'someone', inFront);
   const liveReads = useLiveRecords(liveWatched, (id) => names[id] ?? 'someone', inFront, refreshNow);
   const mySpot = uid ? (reads[uid]?.spot ?? null) : null;
+  // Two quiet place offers, on this phone only (src/places/PlaceSuggestionCards.tsx).
+  const placeOffers = usePlaceOffers({
+    uid,
+    inFront,
+    now: serverNow,
+    mine: myRecords,
+    places,
+    here: mySpot ? { lat: mySpot.lat, lng: mySpot.lon } : null,
+    circleName: (cid) => switcherCircles.find((c) => c.cid === cid)?.name ?? 'your circle',
+  });
   useReceivedLog(
     others.map((member) => ({ uid: member.uid, name: names[member.uid] ?? null, level: member.level })),
     reads,
@@ -686,6 +697,9 @@ export default function MapHome() {
   // The map's size, so folding or unfolding the phone frames the circle again (below).
   const [mapSize, setMapSize] = useState({ width: 0, height: 0 });
   const [controlsBottom, setControlsBottom] = useState(TOP_CONTROLS_BOTTOM);
+  // The new-place card sits under the top row, so the map keeps people clear of it too.
+  const [newPlaceHeight, setNewPlaceHeight] = useState(0);
+  const topCovered = controlsBottom + (placeOffers.newPlace ? newPlaceHeight + 8 : 0);
   const creditFadeStart = controlsBottom + RIDE_HEIGHT;
   const position = useSharedValue(0);
   const sheetAt = useSharedValue(1);
@@ -717,10 +731,10 @@ export default function MapHome() {
     (index: number) =>
       framePadding({
         areaHeight,
-        topCovered: controlsBottom,
+        topCovered,
         bottomCovered: (index === 1 ? middleHeight : areaHeight * SNAPS[Math.min(Math.max(index, 0), TOP_SNAP)]) + RIDE_HEIGHT + newsRoom,
       }),
-    [areaHeight, controlsBottom, middleHeight, newsRoom],
+    [areaHeight, topCovered, middleHeight, newsRoom],
   );
 
   // Each circle is framed around everyone on show once its first spots are in, and again only if a slow spot adds
@@ -1014,6 +1028,16 @@ export default function MapHome() {
             </Pressable>
           </View>
         ) : null}
+        {placeOffers.newPlace ? (
+          <View
+            className='absolute left-4 right-4 items-center'
+            style={{ top: controlsBottom }}
+            pointerEvents='box-none'
+            onLayout={(event) => setNewPlaceHeight(Math.round(event.nativeEvent.layout.height))}
+          >
+            <NewPlaceCard offers={placeOffers} />
+          </View>
+        ) : null}
 
         {/* The map's own corner: the credit OpenStreetMap asks for, and Center on me, riding just above the sheet. */}
         <Animated.View
@@ -1106,6 +1130,7 @@ export default function MapHome() {
                     </Text>
                   ) : null}
                   {circles.failed && circles.list.length > 0 ? couldntLoad : null}
+                  <StayCard offers={placeOffers} />
                 </View>
               }
               ListEmptyComponent={

@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 
+import { kindsAround } from '../../native/waybi/src/map/whereLine.ts';
+
 import {
   AREA_CELL_M,
   areaCells,
@@ -321,6 +323,70 @@ check(
       { from: NOW - 3 * H, to: NOW - 2 * H },
       { from: NOW - H, to: NOW },
     ]);
+  },
+);
+
+check(
+  'the map tiles are read into named spots and the areas a spot is inside',
+  () => {
+    const tile = {
+      roads: [],
+      parks: [],
+      places: [],
+      spots: [
+        {
+          properties: { class: 'restaurant' },
+          geometry: {
+            type: 'Point',
+            coordinates: [here.lng, here.lat + 0.0002],
+          },
+        },
+      ],
+      areas: [
+        {
+          properties: { class: 'retail', layerName: 'landuse' },
+          geometry: {
+            type: 'Polygon',
+            coordinates: [
+              [
+                [-74.01, 40.69],
+                [-73.99, 40.69],
+                [-73.99, 40.71],
+                [-74.01, 40.71],
+                [-74.01, 40.69],
+              ],
+            ],
+          },
+        },
+        {
+          properties: { class: 'aerodrome', layerName: 'aeroway' },
+          geometry: {
+            type: 'Polygon',
+            coordinates: [
+              [
+                [-73.8, 40.6],
+                [-73.7, 40.6],
+                [-73.7, 40.7],
+                [-73.8, 40.6],
+              ],
+            ],
+          },
+        },
+      ],
+    };
+    const { points, areas } = kindsAround({ lat: here.lat, lon: here.lng }, [
+      tile,
+    ]);
+    assert.deepEqual(
+      points.map((p) => p.cls),
+      ['restaurant'],
+    );
+    assert.deepEqual(
+      areas.map((a) => `${a.layer}:${a.cls}`),
+      ['landuse:retail'],
+    );
+    assert.equal(spotKind(here, points, areas), 'skip');
+    assert.equal(spotKind(here, [], []), 'unknown');
   },
 );
 

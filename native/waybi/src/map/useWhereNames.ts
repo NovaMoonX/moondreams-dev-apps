@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 import { watchCirclePlaces } from '@/data/places';
 import { useShowError } from '@/debug/DebugDetails';
 import {
+  kindsAround,
   type LatLon,
   type MapFeature,
   NAME_ZOOM,
@@ -69,7 +70,15 @@ function readTile(buffer: ArrayBuffer, id: TileId): TileFeatures {
     for (let i = 0; i < layer.length; i += 1) out.push(layer.feature(i).toGeoJSON(id.x, id.y, id.z) as MapFeature);
     return out;
   };
-  return { roads: read(LAYERS.roads), spots: read(LAYERS.spots), parks: read(LAYERS.parks), places: read(LAYERS.places) };
+  const named = (name: string) =>
+    read(name).map((f) => ({ ...f, properties: { ...(f.properties ?? {}), layerName: name } }));
+  return {
+    roads: read(LAYERS.roads),
+    spots: read(LAYERS.spots),
+    parks: read(LAYERS.parks),
+    places: read(LAYERS.places),
+    areas: [...named('landuse'), ...named('aeroway')],
+  };
 }
 
 /** Fetches a tile unless it's here, on its way, or failed less than RETRY_MS ago. */
@@ -114,6 +123,16 @@ function namesNow(spot: LatLon): WhereNames | null {
   const townTile = tiles.get(tileKey(tileAt(spot, TOWN_ZOOM)));
   if (townTile === undefined) return null;
   return namesFromTiles(spot, nameTiles, townTile);
+}
+
+/**
+ * What the map says is at a spot, from tiles already on the phone (the viewer's own spot is always asked for names,
+ * so its tiles come with the map): null while any is missing. For place suggestions only; nothing is fetched here.
+ */
+export function kindsAtSpot(spot: LatLon) {
+  const near = tilesFor(spot).map((id) => tiles.get(tileKey(id)));
+  if (near.some((tile) => tile === undefined)) return null;
+  return kindsAround(spot, near as TileFeatures[]);
 }
 
 /** The tiles a spot still needs: its own at NAME_ZOOM, then the town tile only if those name no town. */

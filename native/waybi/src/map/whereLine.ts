@@ -336,7 +336,38 @@ export type TileFeatures = {
   spots: MapFeature[];
   parks: MapFeature[];
   places: MapFeature[];
+  /** `landuse` and `aeroway` areas, for what kind of spot a long stay is at (src/places/suggestions.ts). */
+  areas?: MapFeature[];
 };
+
+/**
+ * What the tiles say about a spot, for place suggestions: the named spots near it with their kind, and the areas
+ * around it with theirs. src/places/suggestions.ts decides from these; this only reads them.
+ */
+export function kindsAround(
+  spot: LatLon,
+  tiles: readonly TileFeatures[],
+): {
+  points: { lat: number; lng: number; layer: 'poi'; cls: string }[];
+  areas: { layer: 'landuse' | 'aeroway'; cls: string; contains: (s: { lat: number; lng: number }) => boolean }[];
+} {
+  const points = tiles.flatMap((tile) =>
+    tile.spots.flatMap((feature) => {
+      const at = pointOf(feature.geometry);
+      const cls = text(feature.properties?.class);
+      return at && cls ? [{ lat: at.lat, lng: at.lon, layer: 'poi' as const, cls }] : [];
+    }),
+  );
+  const areas = tiles.flatMap((tile) =>
+    (tile.areas ?? []).flatMap((feature) => {
+      const cls = text(feature.properties?.class);
+      const layer = feature.properties?.layerName === 'aeroway' ? ('aeroway' as const) : ('landuse' as const);
+      if (!cls || inside(spot, feature.geometry) === false) return [];
+      return [{ layer, cls, contains: (s: { lat: number; lng: number }) => inside({ lat: s.lat, lon: s.lng }, feature.geometry) }];
+    }),
+  );
+  return { points, areas };
+}
 
 const merge = (tiles: TileFeatures[]): TileFeatures => ({
   roads: tiles.flatMap((tile) => tile.roads),
