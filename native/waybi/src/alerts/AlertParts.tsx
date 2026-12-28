@@ -1,5 +1,5 @@
 import { cn } from '@moondreams/native-ui';
-import { Check, Eye, Info } from 'lucide-react-native';
+import { Bell, BellOff, Check, Eye, Info } from 'lucide-react-native';
 import type { ReactNode } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { useCSSVariable } from 'uniwind';
@@ -12,21 +12,24 @@ import { useCirclePhotos } from '@/data/photos';
 
 const useColor = (name: string) => String(useCSSVariable(`--color-${name}`) ?? '');
 
-/** An Arrives or Leaves chip: filled with a tick when on, an outline when off. */
-export function AlertChip({
-  label,
+/**
+ * An Arrives or Leaves button under its column title (Nova, Dec 28: icons give the place names room). 48 across. On: filled,
+ * a bell and a small check. Off: an outline and a bell with a slash, so the two differ by more than color.
+ */
+export function AlertBell({
   isOn,
   onPress,
   accessibilityLabel,
   testID,
 }: {
-  label: string;
   isOn: boolean;
   onPress: () => void;
   accessibilityLabel: string;
   testID?: string;
 }) {
   const onPrimary = useColor('primary-foreground');
+  const muted = useColor('muted-foreground');
+  const live = useColor('live');
   return (
     <Pressable
       accessibilityRole='switch'
@@ -34,24 +37,26 @@ export function AlertChip({
       accessibilityLabel={accessibilityLabel}
       onPress={onPress}
       testID={testID}
-      hitSlop={4}
       className={cn(
-        'h-9 flex-row items-center gap-[5px] rounded-full px-3',
-        isOn ? 'bg-primary' : 'border-border border-[1.5px]',
+        'h-12 w-12 items-center justify-center rounded-full active:opacity-80',
+        isOn ? 'bg-primary' : 'bg-background border-border border-[1.5px]',
       )}
     >
-      {isOn ? <Check size={14} color={onPrimary} strokeWidth={3} /> : null}
-      <Text
-        className={cn(
-          'text-[13px]',
-          isOn ? 'font-sans-extrabold text-primary-foreground' : 'font-sans-bold text-muted-foreground',
-        )}
-      >
-        {label}
-      </Text>
+      {isOn ? <Bell size={20} color={onPrimary} strokeWidth={2.2} /> : <BellOff size={20} color={muted} strokeWidth={2} />}
+      {isOn ? (
+        <View
+          className='border-background absolute -right-0.5 -top-0.5 h-[18px] w-[18px] items-center justify-center rounded-full border-[1.5px]'
+          style={{ backgroundColor: live }}
+        >
+          <Check size={10} color='#FFFFFF' strokeWidth={3.5} />
+        </View>
+      ) : null}
     </Pressable>
   );
 }
+
+/** The width of one Arrives or Leaves column, its title over its buttons. */
+export const ALERT_COLUMN = 'w-[64px] items-center';
 
 /** An on and off switch, 48 by 30, as the boards draw it. */
 export function Toggle({
