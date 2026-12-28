@@ -1,22 +1,15 @@
 import { cn } from '@moondreams/native-ui';
 import { BatteryLow, Clock, InfoIcon, MapIcon } from 'lucide-react-native';
 import type { ReactNode } from 'react';
-import { Image, Pressable, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import { useCSSVariable } from 'uniwind';
 
 import { FreshnessBadge } from '@/components/FreshnessBadge';
 import { breakIsOpenEnded } from '@/data/breakTimes';
 import { type Freshness, formatAge, formatClock } from '@/data/freshness';
 import { detailLine, type PersonStatus } from '@/person/personLine';
-import { photoUri, type StoredPhoto } from '@/photos/photoModel';
-
-const TONES = ['bg-avatar-1', 'bg-avatar-2', 'bg-avatar-3', 'bg-avatar-4'] as const;
-
-/** The same soft tone for a person everywhere, picked from their account id. */
-export function toneFor(uid: string): (typeof TONES)[number] {
-  const sum = [...uid].reduce((total, char) => total + char.charCodeAt(0), 0);
-  return TONES[sum % TONES.length];
-}
+import { PersonPicture } from '@/components/PersonPicture';
+import type { StoredPhoto } from '@/photos/photoModel';
 
 /** Shown until the circle has a person's name from their sign-in. */
 export const UNNAMED = 'Circle member';
@@ -28,7 +21,7 @@ type AvatarProps = {
   slowed?: boolean;
   onMap?: boolean;
   /** Their photo, shown in place of their initial (src/photos/photoModel.ts). */
-  photo?: StoredPhoto | null;
+  photo: StoredPhoto | null;
 };
 
 /**
@@ -61,40 +54,25 @@ function LastSeenBadge() {
 }
 
 /**
- * A person's round 44pt avatar with their initial. On the map its ring says how fresh the spot is: plum for recent,
- * outside the avatar, and a dashed amber ring for getting old and a gray one with a clock for last known, both faded,
- * so an old spot never looks like where they are now. A green ring with a halo is for Live, only while a Live sharer's updates keep coming
- * (`src/live/liveDot.ts`). A slowed Live sharer's pin adds a low-battery badge and keeps the ring for its spot's age.
- * In the list an old spot looks as it does on the map (faded, the clock once hours old) and a break is marked; a recent
- * spot has no ring there, since the time beside it says it's fresh.
+ * A person's picture (`PersonPicture`) with what its spot says around it. On the map every pin has the same light
+ * border, and its ring says how fresh the spot is: a dashed amber ring for getting old and a gray one with a clock for
+ * last known, both faded, so an old spot never looks like where they are now. A green ring with a halo is for Live, only
+ * while a Live sharer's updates keep coming (`src/live/liveDot.ts`). A slowed Live sharer's pin adds a low-battery badge
+ * and keeps the ring for its spot's age. In the list an old spot looks as it does on the map (faded, the clock once hours
+ * old). A recent spot has no ring there, since the time beside it says it's fresh, and someone on a break keeps their own
+ * picture, since the row's words say it.
  */
-export function PersonAvatar({ uid, name, freshness, slowed = false, onMap = false, photo = null }: AvatarProps) {
-  const initial = (name?.trim()[0] ?? '?').toUpperCase();
-  const onBreak = freshness === 'break';
+export function PersonAvatar({ uid, name, freshness, slowed = false, onMap = false, photo }: AvatarProps) {
+  const ring =
+    freshness === 'gettingOld'
+      ? 'border-stale border-dashed'
+      : freshness === 'lastKnown'
+        ? 'border-muted-foreground'
+        : null;
   const avatar = (
-    <View
-      className={cn(
-        'h-11 w-11 items-center justify-center rounded-full',
-        onBreak ? 'bg-paused' : toneFor(uid),
-        freshness === 'gettingOld' && 'border-stale border-[3px] border-dashed',
-        freshness === 'lastKnown' && 'border-muted-foreground border-[3px]',
-        freshness === 'gettingOld' && 'opacity-80',
-        freshness === 'lastKnown' && 'opacity-60',
-        photo && 'overflow-hidden',
-      )}
-    >
-      {photo ? (
-        // A break keeps the photo but fades it, so "Taking a break" still reads at a glance.
-        <Image
-          source={{ uri: photoUri(photo) }}
-          accessibilityIgnoresInvertColors
-          className={cn('h-full w-full rounded-full', onBreak && 'opacity-50')}
-        />
-      ) : (
-        <Text className={cn('font-sans-extrabold text-base', onBreak ? 'text-muted-foreground' : 'text-avatar-foreground')}>
-          {initial}
-        </Text>
-      )}
+    <View className={cn(freshness === 'gettingOld' && 'opacity-80', freshness === 'lastKnown' && 'opacity-60')}>
+      <PersonPicture uid={uid} name={name} photo={photo} />
+      {ring ? <View className={cn('absolute inset-0 rounded-full border-[3px]', ring)} /> : null}
     </View>
   );
   // The list marks an old spot the same way the map does: faded, and the clock once it's hours old.
@@ -144,7 +122,7 @@ type RowProps = PersonStatus & {
   onExplainLive?: () => void;
 };
 
-type Status = Omit<RowProps, 'uid' | 'name' | 'onPress' | 'onOpenInMaps' | 'onExplainLive'>;
+type Status = Omit<RowProps, 'uid' | 'name' | 'photo' | 'onPress' | 'onOpenInMaps' | 'onExplainLive'>;
 
 /** The line under someone's name, with this phone's clock (`detailLine`, src/person/personLine.ts). */
 export const personLine = (status: PersonStatus, nowMs: number) =>

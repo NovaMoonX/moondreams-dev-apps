@@ -1,11 +1,13 @@
 import { cn } from '@moondreams/native-ui';
 import { router, useFocusEffect } from 'expo-router';
 import { ChevronLeft, ChevronRight, Plus, Ticket } from 'lucide-react-native';
-import { type ReactNode, useCallback } from 'react';
+import { useCallback } from 'react';
 import { ActivityIndicator, BackHandler, Pressable, Text, View } from 'react-native';
 import { useCSSVariable } from 'uniwind';
 
+import { PersonPicture } from '@/components/PersonPicture';
 import { formatCode, LEVEL_CHOICES } from '@/data/circles';
+import type { PhotoOf } from '@/data/photos';
 import type { CircleMember, SharingLevel } from '@/data/sharing';
 
 // The pieces the circle screens share, drawn as the canvas boards draw them (OnbStartCircle, OnbJoinCode,
@@ -324,35 +326,8 @@ export function CodeBoxes({
   );
 }
 
-const initial = (member: CircleMember) =>
-  (member.name ?? '?').trim().charAt(0).toUpperCase() || '?';
-
-/** A member's round initial. */
-export function Avatar({
-  member,
-  size = 'size-11',
-  children,
-}: {
-  member: CircleMember;
-  size?: string;
-  children?: ReactNode;
-}) {
-  return (
-    <View
-      className={cn(
-        'bg-secondary items-center justify-center rounded-full',
-        size,
-      )}
-    >
-      <Text className='font-sans-extrabold text-secondary-foreground'>
-        {children ?? initial(member)}
-      </Text>
-    </View>
-  );
-}
-
-/** Up to three members' initials overlapping, then "+N" for the rest. */
-export function AvatarStack({ members }: { members: CircleMember[] }) {
+/** Up to three members' pictures overlapping, then "+N" for the rest. */
+export function AvatarStack({ members, photoOf }: { members: CircleMember[]; photoOf: PhotoOf }) {
   const shown = members.slice(0, 3);
   const rest = members.length - shown.length;
   return (
@@ -366,7 +341,7 @@ export function AvatarStack({ members }: { members: CircleMember[] }) {
           key={member.uid}
           className='border-background -ml-2 rounded-full border-[3px]'
         >
-          <Avatar member={member} size='size-10' />
+          <PersonPicture uid={member.uid} name={member.name} photo={photoOf(member.uid)} size={40} />
         </View>
       ))}
       {rest > 0 ? (

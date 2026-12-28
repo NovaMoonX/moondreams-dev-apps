@@ -10,8 +10,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Share, Text, View } from 'react-native';
 
 import { useAuth } from '@/auth/AuthProvider';
+import { PersonPicture } from '@/components/PersonPicture';
 import {
-  Avatar,
   CodeBoxes,
   goBack,
   GroupHeading,
@@ -35,6 +35,7 @@ import {
   useCircle,
 } from '@/data/circles';
 import type { SharingLevel } from '@/data/sharing';
+import { usePhotosIn } from '@/data/photos';
 import { readMyPlaces, watchMyPlaces } from '@/data/places';
 import { useShowError } from '@/debug/DebugDetails';
 import { NotSentYet, stillSees } from '@/circles/NotSentYet';
@@ -54,6 +55,7 @@ export default function CircleScreen() {
   const { user } = useAuth();
   const uid = user?.uid ?? '';
   const { meta, members, error } = useCircle(cid);
+  const photoOf = usePhotosIn(cid, uid || null);
   const { confirm } = useActionModal();
   const { addToast } = useToast();
   const showError = useShowError();
@@ -196,7 +198,7 @@ export default function CircleScreen() {
       <View className='gap-3'>
         {(members ?? []).map((member) => (
           <View key={member.uid} className='flex-row items-center gap-3'>
-            <Avatar member={member} />
+            <PersonPicture uid={member.uid} name={member.name} photo={photoOf(member.uid)} />
             <Text className='font-sans-bold text-foreground flex-1 text-base'>
               {member.uid === uid
                 ? `${member.name ?? 'You'} (you)`
