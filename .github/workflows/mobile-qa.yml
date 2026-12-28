@@ -15,17 +15,21 @@ on:
       - 'native/waybi/**'
       - 'packages/native-ui/**'
       - '.github/workflows/mobile-qa.yml'
-  # Live with Waybi closed, for real, on main by hand (Actions, "Run workflow"), for instance before a release: pull
-  # requests run it only when they touch Live or tracking, and pushes to main only build. A by-hand run does the core
-  # flows and Live with Waybi closed; it has no PR, so no comment and no pictures.
+  # Live with Waybi closed, for real, on main once a day and by hand (Actions, "Run workflow"), for instance before a
+  # release: pull requests run it only when they touch Live or tracking, and pushes to main only build, so without the
+  # daily run nothing showed when main itself broke Live (Dec 25). A scheduled or by-hand run does the core flows and
+  # Live with Waybi closed; it has no PR, so no comment and no pictures. A failed daily run is red in the Actions tab,
+  # and GitHub may email it to whoever last changed this schedule (Nova said yes to that, Dec 28).
+  schedule:
+    - cron: '17 9 * * *'
   workflow_dispatch:
 # Read only. The one step that writes (screenshots and the PR comment) is its own job, so no install script, Gradle
 # plugin or installer in the phone-check job can read a token that writes.
 permissions:
   contents: read
 concurrency:
-  # A PR's runs replace each other; main's pushes and a by-hand run each have their own group, so a push
-  # to main never cancels a by-hand Live run.
+  # A PR's runs replace each other; main's pushes, the daily run and a by-hand run each have their own group, so a
+  # push to main never cancels the daily Live run.
   group: mobile-qa-${{ github.head_ref || github.event_name }}
   cancel-in-progress: true
 jobs:
@@ -46,6 +50,8 @@ jobs:
       run-screens: ${{ steps.parts.outputs.run-screens }}
       run-screens-2: ${{ steps.parts.outputs.run-screens-2 }}
       run-screens-3: ${{ steps.parts.outputs.run-screens-3 }}
+      run-screens-4: ${{ steps.parts.outputs.run-screens-4 }}
+      spread-screens: ${{ steps.parts.outputs.spread-screens }}
       parts: ${{ steps.parts.outputs.parts }}
       run-live: ${{ steps.parts.outputs.run-live }}
       not-run: ${{ steps.parts.outputs.not-run }}
@@ -148,7 +154,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # core, screens, screens-2 and live; screens-3 too when every screen runs (scripts/ciParts.sh).
+        # core, screens, screens-2 and live; screens-3 too when every screen runs, and screens-3 and screens-4 when five
+        # or more screens changed (scripts/ciParts.sh).
         part: ${{ fromJSON(needs.changes.outputs.parts) }}
     # A part with nothing to run says so in its check's name, so a skip never reads as a pass.
     name: waybi-android-flows (${{ matrix.part }})${{ needs.changes.outputs[format('run-{0}', matrix.part)] == 'build' && ', build only, no flows' || (needs.changes.outputs[format('run-{0}', matrix.part)] != 'true' && ', skipped, not run' || '') }}
@@ -201,6 +208,10 @@ jobs:
       - name: Check the time budget fails a run that skipped screens
         if: env.RUN == 'true'
         run: bash scripts/ciTimeBudgetTest.sh
+      # A failed flow keeps the phone's log and names it when Waybi itself closed; the saved log holds no key or token.
+      - name: Check the phone log on a failed flow
+        if: env.RUN == 'true'
+        run: bash scripts/ciPhoneLogTest.sh
       - uses: actions/setup-node@v4
         if: env.RUN == 'true'
         with:
@@ -315,6 +326,7 @@ jobs:
         env:
           SCREENS_CHANGED: ${{ needs.changes.outputs.screens }}
           ALL_SCREENS: ${{ needs.changes.outputs.all-screens }}
+          SPREAD_SCREENS: ${{ needs.changes.outputs.spread-screens }}
           POWER_SAVE: ${{ needs.changes.outputs.tracking }}
           LIVE_CLOSED: ${{ (needs.changes.outputs.live == 'true' || contains(github.event.pull_request.labels.*.name, 'live-closed')) }}
           DARK_SCREENS: ${{ contains(github.event.pull_request.labels.*.name, 'dark-screens') }}

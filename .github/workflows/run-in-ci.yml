@@ -1,0 +1,21 @@
+name: Run in CI
+# Every phone flow and every check:* script is run by something in CI (scripts/checks/runInCi.py): visits-offline.yaml
+# was written and never ran because nothing called it (Dec 28).
+on:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  run-in-ci:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Every phone flow and check script runs somewhere
+        run: |
+          python3 scripts/checks/runInCi.py --self-test
+          python3 scripts/checks/runInCi.py
+      - name: The merge train script's own cases
+        run: python3 scripts/mergeTrain.py --self-test

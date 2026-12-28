@@ -136,6 +136,7 @@ function memoryStore() {
       if (failing.has('delete')) throw new Error('storage is down');
       pictures.delete(path);
     },
+    readPicture: async (path) => pictures.get(path) ?? null,
     reportsWhere: async (field, upTo) => {
       await turn();
       return all()

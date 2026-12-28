@@ -7,5 +7,10 @@ its update number instead (people already have those, so the next What's new lea
 boils "Next version" down into that version's entry in src/constants/whatsNew.ts, then clears both lists.
 
 Next version (0.1.7):
+- Each circle has its own picture. If you made the circle, you can pick one of the owls or use a photo of your own.
+- After an update, a small card on the map names what's new. Tap "See" for the whole list. It's always under "What's new" on "Your account".
+- When Waybi needs an update, you can take a break from all your circles right from that screen, so nobody sees where you are until you've updated.
+- Photos show everywhere a person does: in a circle's list, when you join, and on Your account, never Pip.
+- Something not right? Tap "Report a problem" on the map, "Places" or "Sharing", or shake your phone. You can add a picture of the screen. "Your reports" shows what happens next.
 
 Shipped over the air:

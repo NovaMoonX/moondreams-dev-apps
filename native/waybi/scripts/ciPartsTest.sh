@@ -23,6 +23,12 @@ run "a changed screens flow runs only that flow" $'run-screens=true\nall-screens
 run "changed test data runs every screens flow" $'all-screens=true\nrun-screens=true\nrun-screens-2=true\nrun-screens-3=true\nrun-live=false' "${base[@]}" SCREENS_LIB=true RELEASE=false
 run "Live code runs the live part" $'run-live=true' "${base[@]}" LIVE=true RELEASE=false
 run "a push to main only builds" $'run-core=build\nrun-screens=false\nrun-live=false\nrelease=false\nall-screens=false\nparts=["core","screens","screens-2","live"]' EVENT=push APP=true RELEASE=true SCREENS_LIB=true
-run "a by-hand run does core and Live" $'run-core=true\nrun-live=true\nrun-screens=false' EVENT=workflow_dispatch
+run "the daily run does core and Live" $'run-core=true\nrun-live=true\nrun-screens=false' EVENT=schedule
+S=native/waybi/.maestro/screens
+run "five changed screens spread over four screens runners" $'spread-screens=true\nparts=["core","screens","screens-2","screens-3","screens-4","live"]\nrun-screens-3=true\nrun-screens-4=true\nrun-screens=true' "${base[@]}" RELEASE=false SCREENS="$S/a.yaml $S/b.yaml $S/c.yaml $S/d.yaml $S/e.yaml"
+run "a screen and its after-theme file count once" $'spread-screens=false\nparts=["core","screens","screens-2","live"]' "${base[@]}" RELEASE=false SCREENS="$S/a.yaml $S/a.after-theme.yaml $S/b.yaml $S/c.yaml $S/d.yaml"
+run "spread with all-screens keeps four runners" $'spread-screens=true\nall-screens=true\nrun-screens-4=true' "${base[@]}" RELEASE=false ALL_SCREENS=true SCREENS="$S/a.yaml $S/b.yaml $S/c.yaml $S/d.yaml $S/e.yaml"
+run "all-screens with one changed flow spreads too" $'spread-screens=true\nall-screens=true\nparts=["core","screens","screens-2","screens-3","screens-4","live"]\nrun-screens-4=true' "${base[@]}" RELEASE=false ALL_SCREENS=true SCREENS="$S/a.yaml"
+run "all-screens with no changed flow keeps three runners" $'spread-screens=false\nall-screens=true\nparts=["core","screens","screens-2","screens-3","live"]' "${base[@]}" RELEASE=false ALL_SCREENS=true
 [ "$fails" -eq 0 ] || { echo "$fails case(s) failed"; exit 1; }
-echo "ok: which phone parts run, 9 cases"
+echo "ok: which phone parts run, 14 cases"

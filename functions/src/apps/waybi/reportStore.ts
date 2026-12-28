@@ -38,6 +38,11 @@ export function reportStore(): ReportStore {
     deletePicture: async (path) => {
       await getStorage().bucket().file(path).delete({ ignoreNotFound: true });
     },
+    readPicture: async (path) => {
+      const file = getStorage().bucket().file(path);
+      const [exists] = await file.exists();
+      return exists ? (await file.download())[0].toString('base64') : null;
+    },
     reportsWhere: async (field, upTo) =>
       keysOf(
         (

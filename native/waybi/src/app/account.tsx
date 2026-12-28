@@ -10,12 +10,13 @@ import {
 import { getApp } from '@react-native-firebase/app';
 import { getAuth, reload } from '@react-native-firebase/auth';
 import { router, useFocusEffect } from 'expo-router';
-import { Mail, Phone, Trash2 } from 'lucide-react-native';
+import { ChevronRight, Mail, Phone, Sparkles, Trash2 } from 'lucide-react-native';
 import { type ReactNode, useCallback, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { useCSSVariable } from 'uniwind';
 
 import { isAccountGoneCode } from '@/account/accountGone';
+import { QuietAlertsRow } from '@/account/QuietAlertsRow';
 import {
   PendingDeletionCard,
   usePendingDeletion,
@@ -89,6 +90,7 @@ export default function Account() {
   const [email, setEmail] = useState('');
   const deletion = usePendingDeletion(user?.uid ?? null);
   const destructive = String(useCSSVariable('--color-destructive') ?? '');
+  const muted = String(useCSSVariable('--color-muted-foreground') ?? '');
   const units = useUnits();
 
   // Back from adding a phone number or opening an email link: read the account again.
@@ -208,7 +210,7 @@ export default function Account() {
         </Text>
         <YourPhotoRow />
         <Text className='text-muted-foreground font-sans text-sm'>
-          Your circles see it on your pin. Without one, you&apos;re Pip on your own map and your initial to others.
+          Your circles see it everywhere you show up. Without one, they see your initial.
         </Text>
       </View>
 
@@ -259,6 +261,13 @@ export default function Account() {
           />
         </View>
       ) : null}
+
+      <View className='gap-2'>
+        <Text className='font-sans-extrabold text-muted-foreground text-xs tracking-wide'>
+          NOTIFICATIONS
+        </Text>
+        <QuietAlertsRow uid={user.uid} />
+      </View>
 
       <View accessibilityRole='radiogroup' className='gap-2'>
         <Text className='font-sans-extrabold text-muted-foreground text-xs tracking-wide'>
@@ -355,6 +364,19 @@ export default function Account() {
           onChangeText={setEmail}
         />
       </Sheet>
+
+      <Pressable
+        testID='account-whats-new'
+        accessibilityRole='button'
+        onPress={() => router.push('/whats-new')}
+        className='bg-muted min-h-14 flex-row items-center gap-3 rounded-2xl px-4 py-3 active:opacity-80'
+      >
+        <Sparkles size={20} color={foreground} />
+        <Text className='font-sans-bold text-foreground flex-1 text-base'>
+          What&apos;s new
+        </Text>
+        <ChevronRight size={16} color={muted} strokeWidth={2.5} />
+      </Pressable>
 
       {deletion.loaded && !deletion.pending ? (
         <Pressable

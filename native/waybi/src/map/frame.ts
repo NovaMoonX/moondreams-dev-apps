@@ -32,6 +32,18 @@ export function framePadding(layout: { areaHeight: number; topCovered: number; b
   return { top, right: SIDE, bottom: Math.min(layout.bottomCovered + EDGE, roomForBottom), left: SIDE };
 }
 
+/** The middle rest of the sheet stays at least this much taller than folded, however tall the card is. */
+const ABOVE_FOLDED = 24;
+
+/**
+ * How tall the people sheet is at its middle rest. With the What's new card up the list gives up the card's room, so
+ * the map keeps its height and its people stay as far apart as before (a map shortened by the card drew two people on
+ * top of each other at the owner's text size).
+ */
+export function middleSheetHeight(areaHeight: number, shares: readonly number[], cardRoom: number): number {
+  return Math.max(areaHeight * shares[1] - cardRoom, Math.min(areaHeight * shares[1], areaHeight * shares[0] + ABOVE_FOLDED));
+}
+
 /** Where the camera goes to show every spot, or null when there is none. */
 export function cameraFrame(spots: FrameSpot[], padding: FramePadding): CameraFrame | null {
   if (spots.length === 0) return null;
