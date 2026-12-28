@@ -5,7 +5,6 @@ import {
   Layer,
   type LayerSpecification,
   Map,
-  type MapRef,
   type StyleSpecification,
   ViewAnnotation,
 } from '@maplibre/maplibre-react-native';
@@ -56,7 +55,7 @@ import { boundaryLayers, highwayLayer, nameIn, phoneMapLanguage, placeNameLayers
 import { useDevLook } from '@/map/devLook';
 import { storeLabelLayer } from '@/map/storeLabels';
 import { useLiveRecords } from '@/map/useLiveRecords';
-import { useCirclePlaces, useFirstMapHint, useWhereNames, WHERE_LAYERS, type WhereAsk } from '@/map/useWhereNames';
+import { MAP_TILES_URL, useCirclePlaces, useFirstMapHint, useWhereNames, type WhereAsk } from '@/map/useWhereNames';
 import { isMoving, type LatLon, metersBetween, type WhereAccess, whereLine } from '@/map/whereLine';
 import { PersonPage } from '@/person/PersonPage';
 import { useReceivedLog } from '@/tracking/useReceivedLog';
@@ -75,7 +74,7 @@ import { usePlaces } from '@/places/usePlaces';
 // while the map is out of sight, since the tracking service keeps the app running in the background. Tiles and
 // attribution: docs/decisions/2026-12-21-waybi-map.md.
 
-const TILES_URL = 'https://tiles.openfreemap.org/planet';
+const TILES_URL = MAP_TILES_URL;
 const GLYPHS_URL = 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf';
 const COPYRIGHT_URL = 'https://www.openstreetmap.org/copyright';
 /** The phone's language for the map's names, read once. */
@@ -176,31 +175,6 @@ function mapLayers(c: MapColors): LayerSpecification[] {
           'text-size': 11,
         },
         paint: { 'text-color': c.label, 'text-halo-color': c.halo, 'text-halo-width': 1.5 },
-      },
-      // Read, never seen: the names the line under each person's name comes from (src/map/useWhereNames.ts). The map
-      // only answers a feature query for a layer it draws, so these draw at a sliver of opacity in the land colour.
-      {
-        id: WHERE_LAYERS.roads,
-        type: 'line',
-        source: 'openmaptiles',
-        'source-layer': 'transportation_name',
-        paint: { 'line-color': c.land, 'line-opacity': 0.01, 'line-width': 1 },
-      },
-      {
-        id: WHERE_LAYERS.spots,
-        type: 'circle',
-        source: 'openmaptiles',
-        'source-layer': 'poi',
-        minzoom: 14,
-        paint: { 'circle-color': c.land, 'circle-opacity': 0.01, 'circle-radius': 1 },
-      },
-      {
-        id: WHERE_LAYERS.towns,
-        type: 'circle',
-        source: 'openmaptiles',
-        'source-layer': 'place',
-        filter: ['in', ['get', 'class'], ['literal', ['city', 'town', 'village', 'hamlet']]],
-        paint: { 'circle-color': c.land, 'circle-opacity': 0.01, 'circle-radius': 1 },
       },
       // Names by zoom: countries far out, then states, cities, towns and neighbourhoods (src/map/bearings.ts).
       ...(placeNameLayers({ label: c.label, halo: c.halo }, MAP_LANGUAGE) as LayerSpecification[]),
@@ -588,9 +562,6 @@ export default function MapHome() {
     };
   });
   // Where each person is in words, and the viewer's own town to word it from (#1791).
-  const [mapMoved, setMapMoved] = useState(0);
-  const mapRef = useRef<MapRef>(null);
-  const [mapSize, setMapSize] = useState({ width: 0, height: 0 });
   const whereAsks: WhereAsk[] = [
     ...(mySpot ? [{ key: VIEWER_KEY, spot: mySpot, moving: false }] : []),
     ...unworded.flatMap((person) =>
@@ -599,7 +570,7 @@ export default function MapHome() {
         : [],
     ),
   ];
-  const whereNames = useWhereNames(whereAsks, mapRef, mapSize.width, mapSize.height, inFront, mapMoved);
+  const whereNames = useWhereNames(whereAsks, inFront);
   const whereOf = (person: Person, distance: (meters: number) => string | null) =>
     whereLine({
       access: person.access,
@@ -708,6 +679,8 @@ export default function MapHome() {
   useEffect(() => {
     rideLift.set(withTiming(newsRoom, { duration: 250 }));
   }, [rideLift, newsRoom]);
+  // The map's size, so folding or unfolding the phone frames the circle again (below).
+  const [mapSize, setMapSize] = useState({ width: 0, height: 0 });
   const [controlsBottom, setControlsBottom] = useState(TOP_CONTROLS_BOTTOM);
   const creditFadeStart = controlsBottom + RIDE_HEIGHT;
   const position = useSharedValue(0);
@@ -930,7 +903,6 @@ export default function MapHome() {
         {/* Until the map may start, its land colour stands in, so the screen looks the same a beat earlier. */}
         {mapStarted ? (
           <Map
-            ref={mapRef}
             style={StyleSheet.absoluteFill}
             mapStyle={style}
             logo={false}
@@ -943,10 +915,7 @@ export default function MapHome() {
               touched.current = frameFor;
               following.current = false;
             }}
-            onRegionDidChange={(event) => {
-              setMapMoved((count) => count + 1);
-              if (__DEV__) setShownZoom(event.nativeEvent.zoom);
-            }}
+            onRegionDidChange={__DEV__ ? (event) => setShownZoom(event.nativeEvent.zoom) : undefined}
             onDidFinishLoadingStyle={() => setStyleLoads((count) => count + 1)}
             onDidFinishRenderingFrameFully={__DEV__ ? () => markTiles(true) : undefined}
           >
