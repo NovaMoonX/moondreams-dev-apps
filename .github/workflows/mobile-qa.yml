@@ -40,6 +40,7 @@ jobs:
       tracking: ${{ steps.filter.outputs.tracking }}
       live: ${{ steps.parts.outputs.live }}
       release: ${{ steps.parts.outputs.release }}
+      all-screens: ${{ steps.parts.outputs.all-screens }}
       # Whether each part runs its flows, and why a part doesn't (below).
       run-core: ${{ steps.parts.outputs.run-core }}
       run-screens: ${{ steps.parts.outputs.run-screens }}
@@ -63,6 +64,11 @@ jobs:
           filters: |
             screens:
               - added|modified: 'native/waybi/.maestro/screens/*.yaml'
+            # The screens flows' test data and shared steps: a change there can break any screens flow, so all of them
+            # run (Dec 28: Buoy joined the test data in #1886 and folded Work out of sight in Your places, unseen
+            # until 0.1.6's release run).
+            screens_lib:
+              - 'native/waybi/.maestro/screens/lib/**'
             # Tracking code also runs tracking after power saving (scripts/ciPowerSave.sh, Dec 24).
             tracking:
               - 'native/waybi/modules/waybi-tracking/**'
@@ -124,6 +130,7 @@ jobs:
           ALL_SCREENS: ${{ contains(github.event.pull_request.labels.*.name, 'all-screens') }}
           LIVE_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'live-closed') }}
           RELEASE: ${{ steps.release.outputs.is }}
+          SCREENS_LIB: ${{ steps.filter.outputs.screens_lib }}
         run: bash native/waybi/scripts/ciParts.sh
   # The phone checks in three parts, each on its own runner at the same time, so none runs long: GitHub stopped a single
   # 55-minute run partway, twice (#1780), likely for using one runner's CPU and disk for that long. core: the smoke
@@ -141,14 +148,14 @@ jobs:
     # A part with nothing to run says so in its check's name, so a skip never reads as a pass.
     name: waybi-android-flows (${{ matrix.part }})${{ needs.changes.outputs[format('run-{0}', matrix.part)] == 'build' && ', build only, no flows' || (needs.changes.outputs[format('run-{0}', matrix.part)] != 'true' && ', skipped, not run' || '') }}
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ (startsWith(matrix.part, 'screens') && (needs.changes.outputs.release == 'true' || contains(github.event.pull_request.labels.*.name, 'all-screens') || needs.changes.outputs.screens != '') && 70) || (matrix.part == 'live' && needs.changes.outputs.tracking == 'true' && 60) || (matrix.part == 'live' && 50) || 40 }}
+    timeout-minutes: ${{ (startsWith(matrix.part, 'screens') && (needs.changes.outputs.all-screens == 'true' || needs.changes.outputs.screens != '') && 70) || (matrix.part == 'live' && needs.changes.outputs.tracking == 'true' && 60) || (matrix.part == 'live' && 50) || 40 }}
     env:
       PART: ${{ matrix.part }}
       # The limit each part stays under: 40 minutes, 70 for the screens part with all-screens or a changed screens flow (Nova, Dec 23; since #1780
       # each changed screen runs four times), 50 for
       # Live with Waybi closed, which has 13 real minutes with Waybi closed in it; 60 when tracking changes, since
       # tracking after power saving (scripts/ciPowerSave.sh, Dec 24) runs in this part too and adds about 10 minutes.
-      LIMIT_MINUTES: ${{ (startsWith(matrix.part, 'screens') && (needs.changes.outputs.release == 'true' || contains(github.event.pull_request.labels.*.name, 'all-screens') || needs.changes.outputs.screens != '') && 70) || (matrix.part == 'live' && needs.changes.outputs.tracking == 'true' && 60) || (matrix.part == 'live' && 50) || 40 }}
+      LIMIT_MINUTES: ${{ (startsWith(matrix.part, 'screens') && (needs.changes.outputs.all-screens == 'true' || needs.changes.outputs.screens != '') && 70) || (matrix.part == 'live' && needs.changes.outputs.tracking == 'true' && 60) || (matrix.part == 'live' && 50) || 40 }}
       # Whether this part has anything to run: true (build and flows), build (pushes to main build the app in the core
       # part, for the Gradle cache, and run no flows) or false (.github/scripts/mobileQaParts.sh).
       RUN_PART: ${{ needs.changes.outputs[format('run-{0}', matrix.part)] }}
@@ -302,7 +309,7 @@ jobs:
         uses: reactivecircus/android-emulator-runner@v2
         env:
           SCREENS_CHANGED: ${{ needs.changes.outputs.screens }}
-          ALL_SCREENS: ${{ needs.changes.outputs.release == 'true' || contains(github.event.pull_request.labels.*.name, 'all-screens') }}
+          ALL_SCREENS: ${{ needs.changes.outputs.all-screens }}
           POWER_SAVE: ${{ needs.changes.outputs.tracking }}
           LIVE_CLOSED: ${{ (needs.changes.outputs.live == 'true' || contains(github.event.pull_request.labels.*.name, 'live-closed')) }}
           DARK_SCREENS: ${{ contains(github.event.pull_request.labels.*.name, 'dark-screens') }}
