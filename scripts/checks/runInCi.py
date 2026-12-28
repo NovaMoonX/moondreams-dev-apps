@@ -65,7 +65,7 @@ def reached(start_texts, scripts, script_files):
         for (pkg, name), cmd in scripts.items():
             if (pkg, name) in seen_scripts:
                 continue
-            if re.search(r'(?:npm|pnpm|yarn)(?:\s+--?\S+)*\s+(?:run(?:-script)?\s+)?' + re.escape(name) + r'(?![\w:-])', text):
+            if re.search(r'(?:npm|pnpm|yarn)(?:\s+--?\S+)*\s+(?:run(?:-script)?(?:\s+--?\S+)*\s+)?' + re.escape(name) + r'(?![\w:-])', text):
                 seen_scripts.add((pkg, name))
                 texts.append(cmd)
         for path in script_files:
@@ -165,7 +165,7 @@ def self_test():
         read = real
     scripts = {('.', 'check:x'): 'tsx x.ts', ('.', 'check:all'): 'npm run check:y', ('.', 'check:y'): 'tsx y.ts',
                ('.', 'check:never'): 'tsx n.ts', ('.', 'check:x-more'): 'tsx z.ts'}
-    seen, _ = reached(['run: npm run check:x && npm run check:all'], scripts, [])
+    seen, _ = reached(['run: npm run -s check:x && npm run check:all'], scripts, [])
     assert seen == {('.', 'check:x'), ('.', 'check:all'), ('.', 'check:y')}, seen
     read = lambda p: fake.get(p, '')
     try:

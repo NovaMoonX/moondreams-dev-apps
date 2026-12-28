@@ -5,11 +5,10 @@ import {
   Layer,
   type LayerSpecification,
   Map,
-  type MapRef,
   type StyleSpecification,
   ViewAnnotation,
 } from '@maplibre/maplibre-react-native';
-import { Button, Screen, Sheet, useToast } from '@moondreams/native-ui';
+import { Button, READABLE_WIDTH, Screen, Sheet, useToast } from '@moondreams/native-ui';
 import { router, useFocusEffect, useIsFocused, useNavigation } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, AppState, BackHandler, Image, Linking, Platform, Pressable, StyleSheet, Text, useColorScheme, View } from 'react-native';
@@ -19,6 +18,7 @@ import Animated, {
   useAnimatedReaction,
   useAnimatedStyle,
   useSharedValue,
+  withTiming,
 } from 'react-native-reanimated';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { scheduleOnRN } from 'react-native-worklets';
@@ -48,12 +48,14 @@ import { useUnits } from '@/lib/useUnits';
 import { liveDetail, type LivePause, pinLook, readLiveDot, readsFor } from '@/live/liveDot';
 import { slowedExplainer, viewerPausedLine } from '@/live/liveCopy';
 import { CircleButton, CirclePicker } from '@/map/CircleSwitcher';
-import { cameraFrame, FRAME_START, framePadding, type FrameSpot, nextFrameStep } from '@/map/frame';
+import { cameraFrame, FRAME_START, framePadding, type FrameSpot, middleSheetHeight, nextFrameStep } from '@/map/frame';
 import { LiveDotPin } from '@/map/LiveDotPin';
 import { OpenInMapsSheet } from '@/map/OpenInMapsSheet';
+import { boundaryLayers, highwayLayer, nameIn, phoneMapLanguage, placeNameLayers } from '@/map/bearings';
+import { useDevLook } from '@/map/devLook';
 import { storeLabelLayer } from '@/map/storeLabels';
 import { useLiveRecords } from '@/map/useLiveRecords';
-import { useCirclePlaces, useFirstMapHint, useWhereNames, WHERE_LAYERS, type WhereAsk } from '@/map/useWhereNames';
+import { MAP_TILES_URL, useCirclePlaces, useFirstMapHint, useWhereNames, type WhereAsk } from '@/map/useWhereNames';
 import { isMoving, type LatLon, metersBetween, type WhereAccess, whereLine } from '@/map/whereLine';
 import { PersonPage } from '@/person/PersonPage';
 import { useReceivedLog } from '@/tracking/useReceivedLog';
@@ -62,6 +64,8 @@ import { Pip } from '@/art/WaybiArt';
 import { PermissionNudges } from '@/permissions/PermissionNudges';
 import { RequiredBanner, useRequiredBanner } from '@/permissions/RequiredBanner';
 import { photoUri } from '@/photos/photoModel';
+import { NewsCard } from '@/news/NewsCard';
+import { useNewsCard } from '@/news/news';
 import { PlacesOnMap } from '@/places/PlacesOnMap';
 import { usePlaces } from '@/places/usePlaces';
 
@@ -72,14 +76,18 @@ import { usePlaces } from '@/places/usePlaces';
 // while the map is out of sight, since the tracking service keeps the app running in the background. Tiles and
 // attribution: docs/decisions/2026-12-21-waybi-map.md.
 
-const TILES_URL = 'https://tiles.openfreemap.org/planet';
+const TILES_URL = MAP_TILES_URL;
 const GLYPHS_URL = 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf';
 const COPYRIGHT_URL = 'https://www.openstreetmap.org/copyright';
+/** The phone's language for the map's names, read once. */
+const MAP_LANGUAGE = phoneMapLanguage();
 const PERSON_ZOOM = 15;
 /** The viewer's own spot among the names looked up, for their town; never a person's id, which has no colon. */
 const VIEWER_KEY = 'viewer:me';
 /** How long framing waits for a slow spot once the first has come in, before framing what it has. */
 const FRAME_WAIT_MS = 1500;
+/** Dev probe: a map at this zoom or closer shows a circle, not the whole country (about 3). Read by map-open.yaml. */
+const FRAMED_MIN_ZOOM = 9;
 /** The list folded down, at the canvas's height, and opened up; the map keeps its people above the first two. */
 const SNAPS = [0.22, 0.52, 0.9];
 const SNAP_POINTS = SNAPS.map((share) => `${share * 100}%`);
@@ -90,9 +98,15 @@ const MAX_WAIT_MS = 60 * 60 * 1000;
 const BREAK_GRACE_MS = 5000;
 /** The credit and Center on me ride this far above the sheet; they fade out before reaching the top controls. */
 const RIDE_HEIGHT = 56;
+/** The part of RIDE_HEIGHT that is the gap under them (Center on me is 44). */
+const RIDE_GAP = 12;
 /** Where the top controls end, with a little room, until they are laid out (they grow with larger text). */
 const TOP_CONTROLS_BOTTOM = 12 + 52 + 8;
 const TOP_SNAP = SNAPS.length - 1;
+/** The What's new card's height until it is laid out, its gap above the sheet, and the row's gap above it. */
+const NEWS_HEIGHT = 66;
+const NEWS_ABOVE_SHEET = 10;
+const NEWS_ROW_GAP = 8;
 
 type MapColors = { land: string; water: string; park: string; road: string; label: string; halo: string; building: string };
 
@@ -119,6 +133,9 @@ function mapLayers(c: MapColors): LayerSpecification[] {
         'source-layer': 'waterway',
         paint: { 'line-color': c.water, 'line-width': 2 },
       },
+      // Country and state lines under the roads and every name (src/map/bearings.ts).
+      ...(boundaryLayers({ label: c.label, halo: c.halo }) as LayerSpecification[]),
+      highwayLayer({ label: c.label, halo: c.halo }) as LayerSpecification,
       {
         id: 'building',
         type: 'fill',
@@ -155,50 +172,14 @@ function mapLayers(c: MapColors): LayerSpecification[] {
         minzoom: 14,
         layout: {
           'symbol-placement': 'line',
-          'text-field': ['get', 'name'],
+          'text-field': nameIn(MAP_LANGUAGE) as never,
           'text-font': ['Noto Sans Regular'],
           'text-size': 11,
         },
         paint: { 'text-color': c.label, 'text-halo-color': c.halo, 'text-halo-width': 1.5 },
       },
-      // Read, never seen: the names the line under each person's name comes from (src/map/useWhereNames.ts). The map
-      // only answers a feature query for a layer it draws, so these draw at a sliver of opacity in the land colour.
-      {
-        id: WHERE_LAYERS.roads,
-        type: 'line',
-        source: 'openmaptiles',
-        'source-layer': 'transportation_name',
-        paint: { 'line-color': c.land, 'line-opacity': 0.01, 'line-width': 1 },
-      },
-      {
-        id: WHERE_LAYERS.spots,
-        type: 'circle',
-        source: 'openmaptiles',
-        'source-layer': 'poi',
-        minzoom: 14,
-        paint: { 'circle-color': c.land, 'circle-opacity': 0.01, 'circle-radius': 1 },
-      },
-      {
-        id: WHERE_LAYERS.towns,
-        type: 'circle',
-        source: 'openmaptiles',
-        'source-layer': 'place',
-        filter: ['in', ['get', 'class'], ['literal', ['city', 'town', 'village', 'hamlet']]],
-        paint: { 'circle-color': c.land, 'circle-opacity': 0.01, 'circle-radius': 1 },
-      },
-      {
-        id: 'place-name',
-        type: 'symbol',
-        source: 'openmaptiles',
-        'source-layer': 'place',
-        filter: ['in', ['get', 'class'], ['literal', ['city', 'town', 'village', 'suburb', 'neighbourhood']]],
-        layout: {
-          'text-field': ['get', 'name'],
-          'text-font': ['Noto Sans Bold'],
-          'text-size': ['match', ['get', 'class'], ['city', 'town'], 14, 12] as never,
-        },
-        paint: { 'text-color': c.label, 'text-halo-color': c.halo, 'text-halo-width': 1.5 },
-      },
+      // Names by zoom: countries far out, then states, cities, towns and neighbourhoods (src/map/bearings.ts).
+      ...(placeNameLayers({ label: c.label, halo: c.halo }, MAP_LANGUAGE) as LayerSpecification[]),
   ];
 }
 
@@ -584,9 +565,6 @@ export default function MapHome() {
     };
   });
   // Where each person is in words, and the viewer's own town to word it from (#1791).
-  const [mapMoved, setMapMoved] = useState(0);
-  const mapRef = useRef<MapRef>(null);
-  const [mapSize, setMapSize] = useState({ width: 0, height: 0 });
   const whereAsks: WhereAsk[] = [
     ...(mySpot ? [{ key: VIEWER_KEY, spot: mySpot, moving: false }] : []),
     ...unworded.flatMap((person) =>
@@ -595,7 +573,7 @@ export default function MapHome() {
         : [],
     ),
   ];
-  const whereNames = useWhereNames(whereAsks, mapRef, mapSize.width, mapSize.height, inFront, mapMoved);
+  const whereNames = useWhereNames(whereAsks, inFront);
   const whereOf = (person: Person, distance: (meters: number) => string | null) =>
     whereLine({
       access: person.access,
@@ -629,9 +607,10 @@ export default function MapHome() {
         names: whereNames[VIEWER_KEY] ?? null,
         places: circlePlaces,
         atPlaceName: null,
-        waiting: 'Finding where you are…',
         // Worded from nowhere in particular, so it never says "Near you" about you.
         viewer: { spot: null, town: null },
+        // Your own row speaks to you (Nova, Dec 25: it said "Finding where they are…").
+        waiting: 'Finding where you are…',
         units,
         distance: (meters) => formatDistance(meters, units),
       })
@@ -684,13 +663,38 @@ export default function MapHome() {
   const sheet = useRef<BottomSheet>(null);
   const [sheetIndex, setSheetIndex] = useState(1);
   const [areaHeight, setAreaHeight] = useState(0);
+  // What's new, one small card just above the list, only in a circle: with no circle the list asks them to start one.
+  // It steps aside while someone's page is open, and is back with the list.
+  const newsFits = circle !== null && openPerson === null;
+  const newsShown = useNewsCard(inFront && newsFits && sheetIndex < TOP_SNAP);
+  const newsWaiting = newsFits ? newsShown : null;
+  const [newsHeight, setNewsHeight] = useState(NEWS_HEIGHT);
+  // The list gives up the room the card takes, so the map, its people and the row above the card stay where they were.
+  // RIDE_HEIGHT already holds the row's own gap above the sheet, which the card's takes the place of.
+  const newsRoom = newsWaiting === null ? 0 : newsHeight + NEWS_ROW_GAP + NEWS_ABOVE_SHEET - RIDE_GAP;
+  const middleHeight = middleSheetHeight(areaHeight, SNAPS, newsRoom);
+  const snapPoints = useMemo(
+    () => (areaHeight === 0 || newsRoom === 0 ? SNAP_POINTS : [SNAP_POINTS[0], middleHeight, SNAP_POINTS[TOP_SNAP]]),
+    [areaHeight, newsRoom, middleHeight],
+  );
+  /** How far the credit and Center on me stand above their usual place over the sheet, moving as the sheet does. */
+  const rideLift = useSharedValue(0);
+  useEffect(() => {
+    rideLift.set(withTiming(newsRoom, { duration: 250 }));
+  }, [rideLift, newsRoom]);
+  // The map's size, so folding or unfolding the phone frames the circle again (below).
+  const [mapSize, setMapSize] = useState({ width: 0, height: 0 });
   const [controlsBottom, setControlsBottom] = useState(TOP_CONTROLS_BOTTOM);
   const creditFadeStart = controlsBottom + RIDE_HEIGHT;
   const position = useSharedValue(0);
   const sheetAt = useSharedValue(1);
   const ridesOnSheet = useAnimatedStyle(() => ({
+    transform: [{ translateY: position.value - rideLift.value }],
+    opacity: interpolate(position.value - rideLift.value, [creditFadeStart, creditFadeStart + 48], [0, 1], Extrapolation.CLAMP),
+  }));
+  const newsRidesOnSheet = useAnimatedStyle(() => ({
     transform: [{ translateY: position.value }],
-    opacity: interpolate(position.value, [creditFadeStart, creditFadeStart + 48], [0, 1], Extrapolation.CLAMP),
+    opacity: interpolate(position.value - rideLift.value, [creditFadeStart, creditFadeStart + 48], [0, 1], Extrapolation.CLAMP),
   }));
 
   // Where the sheet rests, read from its index as it moves as well as from onAnimate and onChange: onChange alone
@@ -713,13 +717,16 @@ export default function MapHome() {
       framePadding({
         areaHeight,
         topCovered: controlsBottom,
-        bottomCovered: areaHeight * SNAPS[Math.min(Math.max(index, 0), TOP_SNAP)] + RIDE_HEIGHT,
+        bottomCovered: (index === 1 ? middleHeight : areaHeight * SNAPS[Math.min(Math.max(index, 0), TOP_SNAP)]) + RIDE_HEIGHT + newsRoom,
       }),
-    [areaHeight, controlsBottom],
+    [areaHeight, controlsBottom, middleHeight, newsRoom],
   );
 
   // Each circle is framed around everyone on show once its first spots are in, and again only if a slow spot adds
   // someone; once the person moves the map or taps someone, it stays where they put it.
+  const [styleLoads, setStyleLoads] = useState(0);
+  // Dev builds only: the map's zoom, so a screens flow can see that opening Waybi framed the circle.
+  const [shownZoom, setShownZoom] = useState<number | null>(null);
   const frameState = useRef(FRAME_START);
   const touched = useRef<string | null>(null);
   const [waitedFor, setWaitedFor] = useState<string | null>(null);
@@ -741,8 +748,10 @@ export default function MapHome() {
     latestSpots.current = spotsToFrame;
   });
   useEffect(() => {
-    // The camera exists only once the map has started; framing waits for it instead of being spent on nothing.
-    if (areaHeight === 0 || !mapStarted) return;
+    // The camera exists only once the map has started; framing waits for it instead of being spent on nothing. It also
+    // waits for the map's style to load: a camera move asked before then is dropped, and framing was already marked
+    // done, so a quick open (spots read from the phone's cache) left the map on the whole country (Nova, Dec 25).
+    if (areaHeight === 0 || !mapStarted || styleLoads === 0) return;
     const step = nextFrameStep(frameState.current, {
       cid: frameFor,
       holders,
@@ -755,7 +764,7 @@ export default function MapHome() {
     const frame = cameraFrame(latestSpots.current.map((entry) => entry.spot), paddingAt(sheetIndex));
     if (frame?.kind === 'fit') camera.current?.fitBounds(frame.bounds, { padding: frame.padding, duration: 600 });
     else if (frame) camera.current?.flyTo({ center: frame.center, zoom: frame.zoom, padding: frame.padding, duration: 600 });
-  }, [frameFor, holders, allRead, waitedFor, areaHeight, paddingAt, sheetIndex, mapStarted]);
+  }, [frameFor, holders, allRead, waitedFor, areaHeight, paddingAt, sheetIndex, mapStarted, styleLoads]);
 
   // Folding or unfolding a phone changes the map's size under a frame made for the old size, which can leave a pin
   // under the sheet or the map credit (Galaxy Fold folded, Dec 24). Unless the person has moved the map, the circle is
@@ -772,6 +781,13 @@ export default function MapHome() {
     if (frame?.kind === 'fit') camera.current?.fitBounds(frame.bounds, { padding: frame.padding, duration: 0 });
     else if (frame) camera.current?.flyTo({ center: frame.center, zoom: frame.zoom, padding: frame.padding, duration: 0 });
   }, [mapSize, mapStarted, frameFor, paddingAt, sheetIndex]);
+
+  // Development builds only: a screens flow moves the camera to a set zoom (waybi://dev/look, src/app/dev/look.tsx),
+  // so the far, state, city and street views get their pictures too.
+  useDevLook((look) => {
+    touched.current = frameFor;
+    camera.current?.jumpTo({ center: [look.lon, look.lat], zoom: look.zoom });
+  });
 
   const flyTo = useCallback(
     (spot: LatLon) => {
@@ -850,7 +866,15 @@ export default function MapHome() {
   // Development builds count the style loads for the Maestro theme-switch flow (.maestro/ci/map-theme.yaml): one load
   // however often the theme switches, since a second one is what dropped the pins.
   const pinsKey = `:${scheme}`;
-  const [styleLoads, setStyleLoads] = useState(0);
+  // Dev builds only: whether the map has drawn every tile of the view it's on, so a screens flow takes its picture
+  // after the tiles come in, not while they load (a streets picture once showed a blank map, Dec 28).
+  const [tilesDrawn, setTilesDrawn] = useState(false);
+  const tilesDrawnRef = useRef(false);
+  const markTiles = useCallback((drawn: boolean) => {
+    if (!__DEV__ || tilesDrawnRef.current === drawn) return;
+    tilesDrawnRef.current = drawn;
+    setTilesDrawn(drawn);
+  }, []);
 
   const countLine = `${others.length} ${others.length === 1 ? 'person' : 'people'}`;
   const hasCircle = circle !== null;
@@ -869,7 +893,7 @@ export default function MapHome() {
   );
 
   return (
-    <Screen inTabs scroll={false} className='px-0'>
+    <Screen inTabs scroll={false} wide className='px-0'>
       <View
         testID='map-screen'
         className='flex-1'
@@ -882,7 +906,6 @@ export default function MapHome() {
         {/* Until the map may start, its land colour stands in, so the screen looks the same a beat earlier. */}
         {mapStarted ? (
           <Map
-            ref={mapRef}
             style={StyleSheet.absoluteFill}
             mapStyle={style}
             logo={false}
@@ -890,12 +913,14 @@ export default function MapHome() {
             compass={false}
             touchPitch={false}
             onRegionWillChange={(event) => {
+              markTiles(false);
               if (!event.nativeEvent.userInteraction) return;
               touched.current = frameFor;
               following.current = false;
             }}
-            onRegionDidChange={() => setMapMoved((count) => count + 1)}
+            onRegionDidChange={__DEV__ ? (event) => setShownZoom(event.nativeEvent.zoom) : undefined}
             onDidFinishLoadingStyle={() => setStyleLoads((count) => count + 1)}
+            onDidFinishRenderingFrameFully={__DEV__ ? () => markTiles(true) : undefined}
           >
             <Camera ref={camera} initialViewState={{ center: [-98.5, 39.5], zoom: 2.5 }} />
             {layers.map((layer) => (
@@ -950,10 +975,20 @@ export default function MapHome() {
           </Text>
         ) : null}
         {__DEV__ ? (
+          <Text testID='map-tiles' style={styles.probe}>
+            {tilesDrawn ? 'tiles drawn' : 'tiles loading'}
+          </Text>
+        ) : null}
+        {__DEV__ ? (
           // Each pin on the map with the look it was last made with, so a screens flow waits for an old spot's pin to be
           // made again before its picture (a half-redrawn pin once showed as a plain green dot, Dec 24).
           <Text testID='map-pin-looks' style={styles.probe}>
             {pinned.map((person) => `${person.name ?? person.member.uid}:${person.freshness}`).join(' ') || 'no pins'}
+          </Text>
+        ) : null}
+        {__DEV__ ? (
+          <Text testID='map-zoom' style={styles.probe}>
+            {shownZoom === null ? 'zoom not set' : shownZoom >= FRAMED_MIN_ZOOM ? 'framed' : `not framed, zoom ${Math.round(shownZoom)}`}
           </Text>
         ) : null}
 
@@ -1010,11 +1045,19 @@ export default function MapHome() {
             <CenterIcon color={ink} />
           </Pressable>
         </Animated.View>
+        {newsWaiting !== null ? (
+          <Animated.View
+            pointerEvents={sheetIndex === TOP_SNAP ? 'none' : 'box-none'}
+            style={[styles.newsOnSheet, { top: -(newsHeight + NEWS_ABOVE_SHEET) }, newsRidesOnSheet]}
+          >
+            <NewsCard card={newsWaiting} onLayout={(event) => setNewsHeight(Math.round(event.nativeEvent.layout.height))} />
+          </Animated.View>
+        ) : null}
 
         <BottomSheet
           ref={sheet}
           index={1}
-          snapPoints={SNAP_POINTS}
+          snapPoints={snapPoints}
           enableDynamicSizing={false}
           animatedPosition={position}
           animatedIndex={sheetAt}
@@ -1051,7 +1094,7 @@ export default function MapHome() {
             <BottomSheetFlatList
               data={people}
               keyExtractor={(person: Person) => person.member.uid}
-              contentContainerStyle={styles.list}
+              contentContainerStyle={[styles.list, styles.readable]}
               ListHeaderComponent={
                 <View>
                   <Pressable
@@ -1103,11 +1146,11 @@ export default function MapHome() {
                   </View>
                 )
               }
-              ItemSeparatorComponent={() => <View className='bg-border ml-[58px] h-px' />}
+              // Spacing, not lines, between people (owner, Dec 25: agents over-suggest dividers).
+              ItemSeparatorComponent={() => <View className='h-1' />}
               ListFooterComponent={
                 uid ? (
-                  <View>
-                    <View className='bg-border ml-[58px] h-px' />
+                  <View className='pt-1'>
                     <YouRow
                       uid={uid}
                       name={user ? memberName(user) : null}
@@ -1194,8 +1237,11 @@ const styles = StyleSheet.create({
   sheet: { borderTopLeftRadius: 28, borderTopRightRadius: 28 },
   handle: { width: 40, height: 5, borderRadius: 3 },
   list: { paddingHorizontal: 20, paddingBottom: 24 },
+  newsOnSheet: { position: 'absolute', left: 16, right: 16, alignItems: 'center' },
   // Unfolded, the page keeps a readable width, centred, and the map fills the screen (docs/conventions/foldables.md).
-  page: { width: '100%', maxWidth: 600, alignSelf: 'center' },
+  page: { width: '100%', maxWidth: READABLE_WIDTH, alignSelf: 'center' },
+  // The people list keeps a readable width when the sheet spans an unfolded Fold (`foldables.md`); the map fills it.
+  readable: { width: '100%', maxWidth: READABLE_WIDTH, alignSelf: 'center' },
   ridesOnSheet: {
     position: 'absolute',
     top: -RIDE_HEIGHT,
