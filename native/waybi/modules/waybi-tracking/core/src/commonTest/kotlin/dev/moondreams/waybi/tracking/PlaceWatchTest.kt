@@ -365,4 +365,51 @@ class PlaceWatchTest {
         assertTrue("\"ARRIVE\"" in reply, reply)
         assertTrue("\"reportTo\":[\"fam\"]" in reply, reply)
     }
+
+    @Test
+    fun nothingIsRecordedWhileNoCircleHearsAboutThePlaceAndNoVisitComesLater() {
+        // Hidden, Nothing, a break everywhere, or the place's switch off: the app watches it with nobody to tell.
+        val quiet = home.copy(reportTo = emptyList())
+        val (s, commands) = run(
+            PlaceEvent.SetPlaces(0, listOf(quiet), PlaceWatch.ANDROID_LIMIT),
+            fix(0, 2_000.0),
+            fix(10, 0.0),
+            fix(11, 20.0),
+        )
+        assertEquals(emptyList(), visits(commands), "an arrival nobody may hear about is not kept")
+        assertEquals(Presence.INSIDE, s.status.getValue(home.id).presence)
+        // The break ends while they're still home: that is not a new arrival.
+        val (_, after) = run(watching, fix(20, 10.0), fix(21, 15.0), start = s)
+        assertEquals(emptyList(), visits(after), "the end of a break doesn't send an arrival from during it")
+    }
+
+    @Test
+    fun aKeptVisitGoesOnlyToCirclesThatStillHearWhenItIsSent() {
+        val two = home.copy(reportTo = listOf("fam", "friends"))
+        val state = PlaceWatch.process(PlacesState(), PlaceEvent.SetPlaces(0, listOf(two), PlaceWatch.ANDROID_LIMIT)).state
+        assertEquals(listOf("fam", "friends"), PlaceWatch.audienceNow(state, home.id, listOf("friends", "fam")))
+        // A break from Family started after the arrival, before it was sent.
+        val noFam = PlaceWatch.process(state, PlaceEvent.SetPlaces(1, listOf(home.copy(reportTo = listOf("friends"))), PlaceWatch.ANDROID_LIMIT)).state
+        assertEquals(listOf("friends"), PlaceWatch.audienceNow(noFam, home.id, listOf("fam", "friends")))
+        // Gone Hidden before it was sent: nobody, so it isn't sent at all.
+        val hidden = PlaceWatch.process(state, PlaceEvent.SetPlaces(2, listOf(home.copy(reportTo = emptyList())), PlaceWatch.ANDROID_LIMIT)).state
+        assertEquals(emptyList(), PlaceWatch.audienceNow(hidden, home.id, listOf("fam", "friends")))
+        // A circle that started hearing since isn't told about an arrival from before.
+        val joined = PlaceWatch.process(state, PlaceEvent.SetPlaces(3, listOf(home.copy(reportTo = listOf("fam", "work"))), PlaceWatch.ANDROID_LIMIT)).state
+        assertEquals(listOf("fam"), PlaceWatch.audienceNow(joined, home.id, listOf("fam")))
+        // No longer watched at all (left the circle, deleted the place): nobody.
+        val gone = PlaceWatch.process(state, PlaceEvent.SetPlaces(4, emptyList(), PlaceWatch.ANDROID_LIMIT)).state
+        assertEquals(emptyList(), PlaceWatch.audienceNow(gone, home.id, listOf("fam")))
+        assertEquals(listOf("fam", "friends"), PlaceWatch.hearingNow(state, home.id))
+        assertEquals(emptyList(), PlaceWatch.hearingNow(gone, home.id))
+    }
+
+    @Test
+    fun theJsonDoorAnswersWhoMayHearForIphones() {
+        val state = PlaceWatch.process(PlacesState(), PlaceEvent.SetPlaces(0, listOf(home), PlaceWatch.ANDROID_LIMIT)).state
+        val saved = PlacesCodec.encode(state)
+        assertEquals("[\"fam\"]", PlacesJson().audienceNow(saved, home.id, "[\"fam\",\"friends\"]"))
+        assertEquals("[]", PlacesJson().audienceNow(saved, "own/elsewhere", "[\"fam\"]"))
+        assertEquals("[\"fam\"]", PlacesJson().hearingNow(saved, home.id))
+    }
 }

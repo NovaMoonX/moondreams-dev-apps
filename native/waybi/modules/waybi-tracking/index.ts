@@ -63,7 +63,7 @@ export interface WatchedPlaceInput {
   lat: number;
   lon: number;
   radiusM: number;
-  /** The circles that hear about arriving and leaving; empty for the person's own day only. */
+  /** The circles that hear about arriving and leaving; empty when none does, and then nothing is kept or sent. */
   reportTo: string[];
 }
 
@@ -74,6 +74,8 @@ export interface PlaceVisit {
   atMs: number;
   reportTo: string[];
   uid: string;
+  /** False until the server has it (`waybi/visits`). */
+  sent: boolean;
 }
 /**
  * Why the app stopped tracking, kept on the native side while tracking stays stopped and sent with every upload of the
@@ -108,6 +110,7 @@ interface NativeTracking {
   ): void;
   setWatchedPlaces?(placesJson: string): void;
   getVisits?(limit: number): string[];
+  recordTestVisit?(placeId: string, kind: string): void;
   holdUploads?(held: boolean, uid: string | null, picksJson: string | null): void;
   /** iOS only: asks for When In Use, then Always, as iOS requires. */
   requestPermission?(): Promise<'granted' | 'foreground-only' | 'denied'>;
@@ -263,6 +266,14 @@ export const clearTrackingData = () => need().clearData();
  */
 export function setWatchedPlaces(places: WatchedPlaceInput[]) {
   native?.setWatchedPlaces?.(JSON.stringify(places));
+}
+
+/**
+ * Development builds only: records a visit as if the phone had confirmed it, so the emulator check can prove that a
+ * visit recorded offline reaches the server once the phone is back online. Release builds ignore it.
+ */
+export function recordTestVisit(placeId: string, kind: 'ARRIVE' | 'LEAVE') {
+  native?.recordTestVisit?.(placeId, kind);
 }
 
 /** The newest visits the phone confirmed, newest first. */

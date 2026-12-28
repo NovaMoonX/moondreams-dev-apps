@@ -301,6 +301,38 @@ def sharing_cases(me, me_tok, sharing):
     ]
 
 
+def visit_cases(me, me_tok, other, other_tok):
+    """Arrivals and departures (#1605) as the phone sends them: one write per visit, each taken once."""
+    pid = f'place{NOW}'
+    vid = f'{NOW}-a-{pid}'
+    visit = {'kind': 'arrived', 'atMs': NOW, 'pid': pid, 'cids': {'c1': True}, 'sentAtMs': NOW + 1000,
+             'recordedAt': {'.sv': 'timestamp'}}
+    left = {**visit, 'kind': 'left'}
+    return [
+        ('visits: the phone sends an arrival', 'PUT', f'waybi/visits/{me}/{vid}', visit, me_tok, 'allow'),
+        ('visits: the same visit again is refused (the alert fires once)', 'PUT', f'waybi/visits/{me}/{vid}', visit, me_tok, 'deny'),
+        ('visits: the person reads their own visits', 'GET', f'waybi/visits/{me}', None, me_tok, 'allow'),
+        ('visits: someone else reads them', 'GET', f'waybi/visits/{me}', None, other_tok, 'deny'),
+        ('visits: someone else writes one', 'PUT', f'waybi/visits/{me}/{NOW}-l-{pid}', left, other_tok, 'deny'),
+        ('visits: the person deletes one', 'DELETE', f'waybi/visits/{me}/{vid}', None, me_tok, 'deny'),
+        ('visits: a departure whose id says arrival', 'PUT', f'waybi/visits/{me}/{NOW + 1}-a-{pid}', {**left, 'atMs': NOW + 1}, me_tok, 'deny'),
+        ('visits: an id that does not match its time', 'PUT', f'waybi/visits/{me}/{NOW + 2}-l-{pid}', left, me_tok, 'deny'),
+        ('visits: a departure with a matching id', 'PUT', f'waybi/visits/{me}/{NOW}-l-{pid}', left, me_tok, 'allow'),
+        ('visits: a visit with coordinates', 'PUT', f'waybi/visits/{me}/{NOW + 3}-a-{pid}', {**visit, 'atMs': NOW + 3, 'lat': 40.7}, me_tok, 'deny'),
+        ('visits: a made-up recorded time', 'PUT', f'waybi/visits/{me}/{NOW + 4}-a-{pid}', {**visit, 'atMs': NOW + 4, 'recordedAt': 1}, me_tok, 'deny'),
+        ('visits: a time that is not 13 digits', 'PUT', f'waybi/visits/{me}/99-a-{pid}', {**visit, 'atMs': 99}, me_tok, 'deny'),
+        ('visits: a place id that is not one', 'PUT', f'waybi/visits/{me}/{NOW + 5}-a-x', {**visit, 'atMs': NOW + 5, 'pid': 'x'}, me_tok, 'deny'),
+        ('visits: a visit with no circles (the person\'s own day only)', 'PUT', f'waybi/visits/{me}/{NOW + 6}-a-{pid}',
+         {k: v for k, v in {**visit, 'atMs': NOW + 6}.items() if k != 'cids'}, me_tok, 'allow'),
+        ('visits: a visit with no send time', 'PUT', f'waybi/visits/{me}/{NOW + 7}-a-{pid}',
+         {k: v for k, v in {**visit, 'atMs': NOW + 7}.items() if k != 'sentAtMs'}, me_tok, 'deny'),
+        ('visits: a send time that is not 13 digits', 'PUT', f'waybi/visits/{me}/{NOW + 8}-a-{pid}',
+         {**visit, 'atMs': NOW + 8, 'sentAtMs': 5}, me_tok, 'deny'),
+        ('visits: a phone clock an hour fast still sends', 'PUT', f'waybi/visits/{me}/{NOW + 3600000}-a-{pid}',
+         {**visit, 'atMs': NOW + 3600000}, me_tok, 'allow'),
+    ]
+
+
 def seed_places(me):
     """Waybi's places: a circle `me` shares with its maker, one whose maker has left it there, and one `me` isn't in."""
     u = {k: f'{k}-{NOW}' for k in ('mom', 'gone', 'outsider')}
@@ -542,7 +574,7 @@ def main():
         ('waybi history: writes own days', 'PUT', f'waybi/history/{me}/days/2026-12-22', {'zone': 'UTC', 'entries': [], 'computedAt': NOW}, me_tok, 'deny'),
         ('waybi history: writes something else under own history', 'PUT', f'waybi/history/{me}/note', 'x', me_tok, 'deny'),
         ('waybi history: reads the history cursor', 'GET', f'waybi/meta/historyCursor/{me}', None, me_tok, 'deny'),
-    ] + sharing_cases(me, me_tok, sharing) + places_cases(me, me_tok, places)
+    ] + visit_cases(me, me_tok, other, other_tok) + sharing_cases(me, me_tok, sharing) + places_cases(me, me_tok, places)
 
     failures = 0
     checked = 0

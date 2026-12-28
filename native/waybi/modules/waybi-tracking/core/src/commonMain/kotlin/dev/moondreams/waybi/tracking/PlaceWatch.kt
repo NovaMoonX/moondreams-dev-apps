@@ -2,6 +2,7 @@ package dev.moondreams.waybi.tracking
 
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
@@ -234,6 +235,20 @@ object PlaceWatch {
     }
 
     /** After a restart (the phone restarted, or the app was updated): register the fences again and ask for the wake again. */
+    /**
+     * Who may hear about a kept visit now, as it is about to be sent: the circles it was recorded for that still hear
+     * about its place. Empty when the person has since gone Hidden, set Nothing, started a break, turned the place's
+     * switch off or no longer watches the place; such a visit is never sent. A circle added since isn't told.
+     */
+    fun audienceNow(state: PlacesState, placeId: String, reportTo: List<String>): List<String> {
+        val now = state.places.firstOrNull { it.id == placeId }?.reportTo?.toSet() ?: return emptyList()
+        return reportTo.filter { it in now }.distinct().sorted()
+    }
+
+    /** The circles that hear about a watched place right now (empty if none, or it isn't watched): for a test visit. */
+    fun hearingNow(state: PlacesState, placeId: String): List<String> =
+        state.places.firstOrNull { it.id == placeId }?.reportTo?.distinct()?.sorted() ?: emptyList()
+
     fun restore(state: PlacesState, nowMs: Long): PlacesResult {
         if (state.places.isEmpty()) return process(state.copy(wakeAtMs = null), PlaceEvent.Tick(nowMs))
         // Picked again from scratch, so the fences go up even when the same ones were up before the restart.
@@ -381,7 +396,9 @@ object PlaceWatch {
             val due = dueAt(c, place, state.lastDriveMs)
             when {
                 due != null && now >= due -> {
-                    commands += PlaceCommand.RecordVisit(Visit(id, c.kind, c.sinceMs, place.reportTo))
+                    // Nothing is kept or sent while no circle hears about this place (Hidden, Nothing, a break, or
+                    // "People can hear when I'm here" off): the presence still moves on, so no visit comes later.
+                    if (place.reportTo.isNotEmpty()) commands += PlaceCommand.RecordVisit(Visit(id, c.kind, c.sinceMs, place.reportTo))
                     st.copy(presence = if (c.kind == VisitKind.ARRIVE) Presence.INSIDE else Presence.OUTSIDE, crossing = null)
                 }
                 now >= c.sinceMs + CROSSING_GIVES_UP_MS -> st.copy(crossing = null)
@@ -469,6 +486,19 @@ class PlacesJson {
 
     @Throws(Throwable::class)
     fun restore(savedState: String?, nowMs: Long): String = reply(PlaceWatch.restore(PlacesCodec.decode(savedState), nowMs))
+
+    /** [PlaceWatch.audienceNow], with `reportTo` and the answer as JSON arrays of circle ids. */
+    @Throws(Throwable::class)
+    fun audienceNow(savedState: String?, placeId: String, reportToJson: String): String =
+        json.encodeToString(
+            ListSerializer(String.serializer()),
+            PlaceWatch.audienceNow(PlacesCodec.decode(savedState), placeId, json.decodeFromString(ListSerializer(String.serializer()), reportToJson)),
+        )
+
+    /** [PlaceWatch.hearingNow], as a JSON array of circle ids. */
+    @Throws(Throwable::class)
+    fun hearingNow(savedState: String?, placeId: String): String =
+        json.encodeToString(ListSerializer(String.serializer()), PlaceWatch.hearingNow(PlacesCodec.decode(savedState), placeId))
 
     private fun event(text: String): PlaceEvent {
         val o = json.parseToJsonElement(text) as JsonObject
