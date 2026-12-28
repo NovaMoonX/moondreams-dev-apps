@@ -54,8 +54,7 @@ function AvatarStack({
     );
   }
 
-  const stackedSize: 'xs' | 'sm' =
-    size === 'lg' ? 'sm' : 'xs';
+  const stackedSize: 'xs' | 'sm' = size === 'lg' ? 'sm' : 'xs';
   const visiblePeople = people.slice(0, max);
   const overflowCount = people.length - visiblePeople.length;
   const overlapClassName = direction === 'vertical' ? '-mt-2' : '-ml-2';
