@@ -575,8 +575,47 @@ if runs more; then
       ( while :; do echo "== $(adb shell date +%H:%M:%S 2>/dev/null)"; adb shell top -b -n 1 -m 6 2>/dev/null | tail -n 7; sleep 3; done ) >> "$OUT/$flow/top.txt" 2>&1 &
       sampler=$!
     fi
-    if ! (cd .maestro/ci && mtest "More: $flow" "$file" --test-output-dir "../../$OUT/$flow" > "../../$OUT/$flow/maestro.log" 2>&1); then
+    # location-ask is the first flow on a phone that booted a minute before. Let it settle: wait until the phone's load
+    # (1-minute average, 2 cores) is under 2 or 60 seconds have passed, and print it either way (Dec 28: Android's own
+    # permission screen stopped responding there twice, on #2019 and #2020).
+    if [ "$flow" = location-ask ]; then
+      settle_start=$(date +%s); load=""
+      while :; do
+        load=$(adb shell cat /proc/loadavg 2>/dev/null | cut -d' ' -f1)
+        awk -v l="${load:-9}" 'BEGIN { exit !(l < 2) }' && break
+        [ $(( $(date +%s) - settle_start )) -ge 60 ] && break
+        sleep 5
+      done
+      echo "Before location-ask: the phone's load was ${load:-unknown} after $(( $(date +%s) - settle_start )) seconds of waiting (under 2 is settled)."
+      adb logcat -c 2>/dev/null
+    fi
+    tries=1
+    while :; do
+      (cd .maestro/ci && mtest "More: $flow" "$file" --test-output-dir "../../$OUT/$flow" > "../../$OUT/$flow/maestro.log" 2>&1)
+      rc=$?
+      # Once only, and only when Android closed its own permission screen (its ANR, or its force-closing): location-ask
+      # runs again from a fresh install (its open.yaml clears the app's state). Any other failure, or a second, fails.
+      if [ "$rc" -ne 0 ] && [ "$flow" = location-ask ] && [ "$tries" -eq 1 ] &&
+        adb logcat -d -b main,system,events 2>/dev/null | grep -qE "ANR in .*permissioncontroller|Force finishing activity com\.google\.android\.permissioncontroller"; then
+        echo "::warning::Android closed its own permission screen during location-ask (try 1 of 2), so location-ask runs once more from a fresh install. The first try's log:"
+        cat "$OUT/$flow/maestro.log"
+        echo "::group::location-ask try 1: Android closing its permission screen, and its ANR report if it wrote one"
+        adb logcat -d -b main,system,events 2>/dev/null | grep -E "Force finishing activity" | head -5
+        adb logcat -d -b main,system 2>/dev/null | grep -A40 -E "ANR in .*permissioncontroller" | head -60
+        echo "::endgroup::"
+        mv "$OUT/$flow/maestro.log" "$OUT/$flow/maestro-try1.log"
+        # The second try's question times replace the first's.
+        find .maestro/ci -maxdepth 1 -name 'screenshot-ask-*.png' -delete 2>/dev/null
+        tries=2
+        adb logcat -c 2>/dev/null
+        continue
+      fi
+      break
+    done
+    [ "$tries" -eq 2 ] && [ "$rc" -eq 0 ] && echo "::warning::location-ask passed on its second try, after Android closed its own permission screen on the first (2 tries)."
+    if [ "$rc" -ne 0 ]; then
       status=1
+      [ "$tries" -eq 2 ] && echo "::error::location-ask failed on its second try too (2 tries)."
       echo "::error::$file failed ($flow/maestro.log)."
       cat "$OUT/$flow/maestro.log"
       crash_log "More: $flow"
