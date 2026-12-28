@@ -1,10 +1,13 @@
+import { getAuth } from 'firebase-admin/auth';
 import { getDatabase } from 'firebase-admin/database';
 import { logger } from 'firebase-functions';
 import { onValueWritten } from 'firebase-functions/v2/database';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 
+import { ADMIN_EMAIL } from '../../appAccess.js';
 import {
   claimNews,
+  claimOwnerNews,
   clearOldReports,
   copyToPerson,
   isReportNumber,
@@ -15,6 +18,20 @@ import { pushToWaybi } from './waybiDevices.js';
 
 /** News waits a day for a phone that is off: it is still true tomorrow. */
 const NEWS_TTL_SECONDS = 24 * 60 * 60;
+
+/** Tells the owner that a report about a person came in, so it is read within a day. Says nothing of who or what. */
+async function tellOwner(number: string) {
+  const { uid } = await getAuth().getUserByEmail(ADMIN_EMAIL);
+  const result = await pushToWaybi(getDatabase().ref(), [uid], {
+    title: 'A report about a person',
+    body: 'Read it today, in the People tab of your Waybi reports sheet.',
+    collapseKey: `person.${number}`,
+    ttlSeconds: NEWS_TTL_SECONDS,
+  });
+  if (result.sent === 0)
+    logger.error('waybi.reports.ownerNotTold', { number, ...result });
+  else logger.info('waybi.reports.ownerTold', { number, ...result });
+}
 
 /**
  * Whenever a report changes: the person's copy follows it, and they are notified once when it asks them something, is
@@ -35,6 +52,14 @@ export const syncWaybiReport = onValueWritten(
     if (owner === null) return;
     const store = reportStore();
     await copyToPerson(store, number, owner.uid);
+    // Never in the way of the person's own news; one that didn't go is in the log, and the report is in the sheet.
+    if (await claimOwnerNews(store, number))
+      await tellOwner(number).catch((error: unknown) =>
+        logger.error('waybi.reports.ownerNotTold', {
+          number,
+          name: error instanceof Error ? error.name : 'unknown',
+        }),
+      );
     const news = await claimNews(store, number);
     if (news === null) return;
     const { uid, ...push } = news;

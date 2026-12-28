@@ -1,6 +1,8 @@
 // What the app shows of the reports a person made: their own copy at `waybi/myReports/{uid}/{number}`, which the
 // server writes (functions/src/apps/waybi/problemReports.ts). Pure: `npm run reports:check` runs it.
 
+import { ABOUT_A_PERSON, isReason, type PersonReason, reasonLabel } from './personReport.ts';
+
 export type ReportStatus = 'new' | 'fixing' | 'question' | 'fixed' | 'same';
 export type ReportMessage = { from: 'you' | 'waybi'; atMs: number; text: string };
 export type MyReport = {
@@ -11,6 +13,8 @@ export type MyReport = {
   /** The version a fix is in, once people can install it. */
   fixedIn: string | null;
   messages: ReportMessage[];
+  /** What was wrong, for a report about a person; null for a problem with Waybi. It never says who. */
+  reason: PersonReason | null;
 };
 
 /** The server's own limit on a report's words and on an answer's. */
@@ -24,6 +28,14 @@ export const STATUS_LOOK: Record<ReportStatus, { label: string; tone: 'plain' | 
   fixed: { label: 'Fixed', tone: 'done' },
   same: { label: 'Staying the same', tone: 'plain' },
 };
+
+/** A report about a person is answered, never fixed or kept the same. */
+export const statusLook = ({ status, reason }: Pick<MyReport, 'status' | 'reason'>) =>
+  reason !== null && status === 'same' ? { ...STATUS_LOOK.same, label: 'Answered' } : STATUS_LOOK[status];
+
+/** What a report is called in a list. */
+export const reportLine = ({ words, reason }: { words: string; reason: PersonReason | null }) =>
+  reason === null ? words : ABOUT_A_PERSON;
 
 type Fields = Record<string, unknown>;
 const fieldsOf = (value: unknown): Fields => (typeof value === 'object' && value !== null ? (value as Fields) : {});
@@ -46,7 +58,7 @@ function readMessages(value: unknown): ReportMessage[] {
 export function readMyReports(value: unknown): MyReport[] {
   return Object.entries(fieldsOf(value))
     .flatMap(([number, entry]) => {
-      const { words, sentAt, status, fixedIn, messages } = fieldsOf(entry);
+      const { words, sentAt, status, fixedIn, messages, reason } = fieldsOf(entry);
       if (!isReportNumber(number) || typeof words !== 'string' || typeof sentAt !== 'number') return [];
       return [
         {
@@ -56,6 +68,7 @@ export function readMyReports(value: unknown): MyReport[] {
           status: typeof status === 'string' && Object.hasOwn(STATUS_LOOK, status) ? (status as ReportStatus) : 'new',
           fixedIn: typeof fixedIn === 'string' ? fixedIn : null,
           messages: readMessages(messages),
+          reason: isReason(reason) ? reason : null,
         },
       ];
     })
@@ -80,7 +93,9 @@ const SAID: Partial<Record<ReportStatus, string>> = {
 
 /** The conversation, oldest first. `hasFix` is whether this phone's Waybi already has the fix. */
 export function conversation(report: MyReport, hasFix: boolean): ReportMessage[] {
-  const said: ReportMessage[] = [{ from: 'you', atMs: report.sentAtMs, text: report.words }, ...report.messages];
+  const { words: typed, reason } = report;
+  const text = reason === null ? typed : [reasonLabel(reason), typed].filter((part) => part !== '').join('\n\n');
+  const said: ReportMessage[] = [{ from: 'you', atMs: report.sentAtMs, text }, ...report.messages];
   const last = said[said.length - 1];
   if (last.from === 'waybi') return said;
   const words =
@@ -88,7 +103,9 @@ export function conversation(report: MyReport, hasFix: boolean): ReportMessage[]
       ? hasFix
         ? 'This is fixed, and you have it.'
         : 'This is fixed. Get the new Waybi to see it.'
-      : SAID[report.status];
+      : report.reason !== null && report.status === 'same'
+        ? 'Thanks for telling us. We looked into it.'
+        : SAID[report.status];
   return words === undefined ? said : [...said, { from: 'waybi', atMs: last.atMs, text: words }];
 }
 

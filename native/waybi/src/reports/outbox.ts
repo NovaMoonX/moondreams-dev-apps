@@ -13,11 +13,21 @@ import { createStore, useStore } from '@/lib/valueStore';
 
 import type { ScreenPicture } from '../../modules/waybi-picture';
 
+import type { AboutPerson } from './personReport';
+
 // Reports on their way to the server. Each is saved on the phone first and sent from there, so one made with no signal
 // goes out later, even after Waybi was closed. The rules (when to try again, when to stop) are the shared, tested ones
 // in packages/shared/src/reports/outbox.ts; this file keeps the list, the pictures and the sending.
 
-export type Report = { words: string; details: ReportDetails; log: HealthLog; hasPicture: boolean };
+export type Report = {
+  words: string;
+  /** Both null in a report about a person, which says nothing about the phone. */
+  details: ReportDetails | null;
+  log: HealthLog | null;
+  hasPicture: boolean;
+  /** Set in a report about a person. */
+  about?: AboutPerson;
+};
 export type Waiting = WaitingReport<Report>;
 type Outbox = { uid: string | null; waiting: Waiting[] };
 
@@ -121,8 +131,9 @@ async function trySending(uid: string, { key, report }: Waiting): Promise<'sent'
     const picture = report.hasPicture && file.exists ? await file.base64() : null;
     // Never under someone else's account.
     if (signedInUid !== uid) return 'later';
-    const { words, details, log } = report;
-    await callFunction('sendWaybiReport', { key, words, picture, details, log }, SEND_TIMEOUT_MS);
+    const { words, details, log, about } = report;
+    const sent = about ? { key, words, about } : { key, words, picture, details, log };
+    await callFunction('sendWaybiReport', sent, SEND_TIMEOUT_MS);
     return 'sent';
   } catch (error) {
     const reason = error instanceof CallableError ? error.details?.reason : undefined;
@@ -131,6 +142,11 @@ async function trySending(uid: string, { key, report }: Waiting): Promise<'sent'
       // Before the list changes, or Your reports would thank them for a report nobody has.
       if (lastSent.get() === key) lastSent.set(null);
       if (isTheirs) tellPerson('Your account is being deleted, so Waybi can’t take a report.', error);
+      return 'refused';
+    }
+    if (reason === 'person-gone') {
+      if (lastSent.get() === key) lastSent.set(null);
+      if (isTheirs) tellPerson('They deleted their Waybi account, so there’s nothing left to report.', error);
       return 'refused';
     }
     if (typeof reason === 'string' && NOT_TAKEN.includes(reason)) {

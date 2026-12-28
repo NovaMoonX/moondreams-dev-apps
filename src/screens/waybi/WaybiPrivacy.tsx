@@ -85,6 +85,12 @@ export default function WaybiPrivacy() {
             lists all of it before you send. Waybi doesn&apos;t add where you
             are, but a picture can show it.
           </li>
+          <li>
+            <strong>People you report:</strong> who they are, with their name
+            and photo as you see them, what you say is wrong and what you write.
+            Waybi doesn&apos;t add where you or they are, or who else is in your
+            circles.
+          </li>
         </DocList>
       </DocSection>
 
@@ -108,7 +114,8 @@ export default function WaybiPrivacy() {
           share with one person ends at the time you set, at most 7 days later.
           A break, a change to what a circle sees, or leaving a circle takes
           effect right away. A problem you report is read by Waybi&apos;s maker,
-          with help from AI, and never by your circles.
+          with help from AI, and never by your circles. So is a report about a
+          person, and Waybi doesn&apos;t tell them.
         </p>
         <p>
           If you block someone, you stop seeing each other&apos;s location in
@@ -147,12 +154,12 @@ export default function WaybiPrivacy() {
             .
           </li>
           <li>
-            <strong>Google Drive and Sheets</strong> hold the problems people
-            report, in a private folder only Waybi&apos;s maker can open.
+            <strong>Google Drive and Sheets</strong> hold what people report, in
+            a private folder only Waybi&apos;s maker can open.
           </li>
           <li>
             <strong>Claude, by Anthropic,</strong> is the AI that helps read
-            problem reports and find what went wrong.{' '}
+            reports and find what went wrong.{' '}
             <a href='https://www.anthropic.com/legal/privacy'>
               Anthropic&apos;s privacy policy
             </a>
@@ -189,9 +196,10 @@ export default function WaybiPrivacy() {
           copy there. When you leave a circle, you pick whether the places you
           added stay there or go with you. Places that stay show as added by
           someone who left, without your name. Each spot on your path is removed
-          about 30 days after your phone sent it. A picture in a problem report
-          is deleted after 30 days and the rest of the report after a year, or
-          sooner if you delete your account. The words of an answer to you can
+          about 30 days after your phone sent it. A picture in a report is
+          deleted after 30 days and the rest of the report after a year. Both go
+          sooner if you delete your account, and a report about someone also
+          goes when they delete theirs. The words of an answer to you can
           stay in the history of a private list. Everything else is kept while
           your account is open. When you delete your account in the app, your
           circles stop seeing you right away, and within 14 days your Waybi data

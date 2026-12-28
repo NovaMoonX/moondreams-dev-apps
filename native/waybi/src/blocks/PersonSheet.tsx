@@ -5,6 +5,7 @@ import {
   ChevronRight,
   Eye,
   EyeOff,
+  Flag,
   type LucideIcon,
   MapPinOff,
   MessageCircle,
@@ -13,7 +14,7 @@ import {
   Users,
   UserX,
 } from 'lucide-react-native';
-import { useFocusEffect } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { useCSSVariable } from 'uniwind';
@@ -24,9 +25,11 @@ import { OFFLINE_LINE, OfflineError } from '@/data/circles';
 import { watchCirclePlaces } from '@/data/places';
 import { useShowError } from '@/debug/DebugDetails';
 import { CallableError } from '@/lib/firebase/callable';
+import { startPersonDraft } from '@/reports/personDraft';
 
 import {
   choicesFor,
+  type SheetChoice,
   type SheetCircle,
   type SheetIcon,
   type SheetPerson,
@@ -34,13 +37,14 @@ import {
   stepWords,
 } from './blockModel';
 
-// The one sheet for blocking, unblocking and taking someone out of a circle (drawings approved by Nova, Dec 28), opened
+// The one sheet for blocking, reporting, unblocking and taking someone out of a circle (drawings approved by Nova, Dec 28), opened
 // from their page on the map, a circle's list and **People you blocked**. It says what each does before the tap.
 
 const ICONS: Record<SheetIcon, LucideIcon> = {
   ban: Ban,
   eye: Eye,
   eyeOff: EyeOff,
+  flag: Flag,
   userX: UserX,
   userMinus: UserMinus,
   users: Users,
@@ -118,6 +122,13 @@ export function usePersonSheet(uid: string, onDone?: (step: Exclude<Step, 'choic
     }
   };
 
+  const pick = (choice: SheetChoice['step'], { person, circle }: Shown) => {
+    if (choice !== 'report') return open(person, circle, choice);
+    close();
+    startPersonDraft(person, circle);
+    router.push('/report/person');
+  };
+
   const step = shown?.step ?? 'choices';
   const placeNames = shown?.circle && places?.key === `${shown.circle.cid}/${shown.person.uid}` ? places.names : [];
   const words = shown && step !== 'choices' ? stepWords(step, shown.person, shown.circle, placeNames) : null;
@@ -173,7 +184,7 @@ export function usePersonSheet(uid: string, onDone?: (step: Exclude<Step, 'choic
                 testID={`person-choice-${choice.step}`}
                 accessibilityRole='button'
                 accessibilityLabel={`${choice.title}. ${choice.line}`}
-                onPress={() => open(shown.person, shown.circle, choice.step)}
+                onPress={() => pick(choice.step, shown)}
                 className='bg-muted min-h-[62px] flex-row items-center gap-3.5 rounded-[18px] px-4 py-3 active:opacity-80'
               >
                 <Icon size={22} color={ink} strokeWidth={2} />

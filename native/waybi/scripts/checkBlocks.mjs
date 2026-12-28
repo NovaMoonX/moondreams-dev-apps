@@ -108,13 +108,12 @@ const cases = [
     assert.deepEqual(readBlocks(null), {});
   }],
   ['only the person who made the circle can remove someone', () => {
-    assert.deepEqual(choicesFor(alex, family).map(({ title }) => title), ['Block Alex', 'Remove Alex from Family']);
-    assert.deepEqual(choicesFor(alex, { ...family, canRemove: false }).map(({ step }) => step), ['block']);
-    assert.deepEqual(choicesFor({ ...alex, blocked: true }, family).map(({ step }) => step), ['unblock', 'remove']);
-    assert.deepEqual(choicesFor(alex, null).map(({ step }) => step), ['block']);
-    assert.equal(pageRowLabel('Alex', true), 'Block or remove Alex');
-    assert.equal(pageRowLabel('Alex', false), 'Block Alex');
-    assert.equal(pageRowLabel(null, false), 'Block this person');
+    assert.deepEqual(choicesFor(alex, family).map(({ title }) => title), ['Block Alex', 'Report Alex', 'Remove Alex from Family']);
+    assert.deepEqual(choicesFor(alex, { ...family, canRemove: false }).map(({ step }) => step), ['block', 'report']);
+    assert.deepEqual(choicesFor({ ...alex, blocked: true }, family).map(({ step }) => step), ['unblock', 'report', 'remove']);
+    assert.deepEqual(choicesFor(alex, null).map(({ step }) => step), ['block', 'report']);
+    assert.equal(pageRowLabel('Alex'), 'Block or report Alex');
+    assert.equal(pageRowLabel(null), 'Block or report this person');
   }],
   ['the block question says what the drawing says', () => {
     const { title, lines, button, done } = stepWords('block', alex, family);

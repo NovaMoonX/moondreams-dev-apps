@@ -10,14 +10,17 @@ import { cleanErrorCode, healthLog, reportDetails } from '../../../packages/shar
 import { addWaiting, afterTry, isStuck, MAX_TRIES, MAX_WAITING, nextToSend, tryAgain } from '../../../packages/shared/src/reports/outbox.ts';
 import { createShakeDetector, SHAKE_READ_MS } from '../../../packages/shared/src/reports/shake.ts';
 import { fitsReportWords } from '../src/reports/buttonFit.ts';
+import { AFTER_SEND, personLeftOut, personSentRows, REASONS, reportTitle } from '../src/reports/personReport.ts';
 import {
   conversation,
   MAX_WORDS,
   questionsWaiting,
   readMyReports,
+  reportLine,
   reportPathOf,
   reportsLine,
   STATUS_LOOK,
+  statusLook,
   thanksLine,
   whenLine,
 } from '../src/reports/reportModel.ts';
@@ -377,6 +380,37 @@ check('the map’s button has its words only where they fit, and a longer circle
   // Squeezed beside the words, a circle button leaves no room over, whatever its name's length.
   const words = 46 + 116;
   assert.ok(!fits(400, 400 - 60 - words));
+});
+
+check('a report about a person is listed with no name and no words, and is answered, never fixed', () => {
+  const [about] = readMyReports({ 'WB-5': mine('same', { words: '', reason: 'scared' }) });
+  assert.equal(reportLine(about), 'About a person');
+  assert.equal(reportLine({ words: 'They follow me', reason: 'scared' }), 'About a person');
+  assert.equal(statusLook(about).label, 'Answered');
+  assert.equal(statusLook(readMyReports({ 'WB-6': mine('same') })[0]).label, 'Staying the same');
+  assert.deepEqual(conversation(about, true).map(({ text }) => text), [
+    'They scare me or follow me',
+    'Thanks for telling us. We looked into it.',
+  ]);
+  const [typed] = readMyReports({ 'WB-7': mine('new', { words: 'Every day', reason: 'other' }) });
+  assert.equal(conversation(typed, true)[0].text, 'Something else\n\nEvery day');
+  assert.equal(readMyReports({ 'WB-8': mine('new', { reason: 'later one' }) })[0].reason, null);
+});
+check('the app and the server offer the same reasons in the same words', () => {
+  const server = readFileSync(join(ROOT, 'functions/src/apps/waybi/personReports.ts'), 'utf8');
+  const listed = /PERSON_REASONS = \{([^}]+)\}/.exec(server)?.[1] ?? '';
+  const reasons = [...listed.matchAll(/(\w+): '([^']+)'/g)].map(([, reason, label]) => ({ reason, label }));
+  assert.deepEqual(reasons, REASONS);
+});
+check('What’s sent about a person has a row for all of it, and thanks shows only once it has arrived', () => {
+  const rows = personSentRows('Nia Rivera', 'Alex', 'scared', true);
+  assert.deepEqual(rows.map(({ label }) => label), ['From', 'About', 'What’s wrong', 'Your words', 'Alex’s name and picture']);
+  assert.equal(rows[2].value, 'They scare me or follow me');
+  assert.match(personLeftOut('Alex'), /where you are, where Alex is, or who else is in your circles/);
+  assert.equal(reportTitle(null), 'Report this person');
+  assert.deepEqual(Object.entries(AFTER_SEND).filter(([, { title }]) => /got it/.test(title)).map(([arrival]) => arrival), ['here']);
+  const outbox = readFileSync(join(ROOT, 'native/waybi/src/reports/outbox.ts'), 'utf8');
+  assert.match(outbox, /about \? \{ key, words, about \} :/, 'nothing about the phone goes with a report about a person');
 });
 
 console.log(`${passed} passed, ${failed} failed`);

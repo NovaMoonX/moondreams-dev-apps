@@ -56,5 +56,9 @@ export function reportStore(): ReportStore {
       ),
     reportsOf: async (uid) =>
       keysOf((await reports.orderByChild('uid').equalTo(uid).get()).val()),
+    reportsAbout: async (uid) =>
+      keysOf(
+        (await reports.orderByChild('about/uid').equalTo(uid).get()).val(),
+      ),
   };
 }

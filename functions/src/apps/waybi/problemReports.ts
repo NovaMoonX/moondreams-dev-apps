@@ -3,10 +3,17 @@ import {
   reportDetails,
   type ReportDetails,
 } from '../../vendor/reportDetails.js';
+import {
+  type AboutPerson,
+  type PersonReason,
+  readAbout,
+  seenBy,
+} from './personReports.js';
 
 // A problem someone reports from Waybi: kept by the server at `waybi/problemReports/{number}`, which no phone can read,
 // with its picture in Storage where no rule opens it. The person's own list, `waybi/myReports/{uid}/{number}`, is a
-// smaller copy made from it. Pure, with a store, so scripts/checks/waybiReports.ts runs it without Firebase.
+// smaller copy made from it. A report about a person (personReports.ts) is kept the same way, with who it is about and
+// what is wrong in place of the phone's details. Pure, with a store, so scripts/checks/waybiReports.ts runs it without Firebase.
 
 export const PICTURE_KEPT_MS = 30 * 24 * 60 * 60 * 1000;
 export const WORDS_KEPT_MS = 365 * 24 * 60 * 60 * 1000;
@@ -48,13 +55,20 @@ export type ProblemReport = {
   messages: Record<string, ReportMessage>;
   /** What the person was last notified about, so the same news never goes twice. */
   notifiedFor: string | null;
+  /** Who it is about, for a report about a person; null for a problem with Waybi. */
+  about: AboutPerson | null;
+  /** Whether the owner was told about a report about a person. */
+  isOwnerTold: boolean;
 };
 
 /** What the person's phone reads about their own report. */
 export type MyReport = Pick<
   ProblemReport,
   'words' | 'sentAt' | 'status' | 'changedAt' | 'fixedIn' | 'messages'
->;
+> & {
+  /** Set for a report about a person: what was wrong, and never who, in case someone else holds the phone. */
+  reason: PersonReason | null;
+};
 
 export type ReportStore = {
   read(path: string): Promise<unknown>;
@@ -75,6 +89,8 @@ export type ReportStore = {
     upTo: number,
   ): Promise<string[]>;
   reportsOf(uid: string): Promise<string[]>;
+  /** Numbers of the reports about this person. */
+  reportsAbout(uid: string): Promise<string[]>;
 };
 
 export type ReportRefusalReason =
@@ -83,7 +99,8 @@ export type ReportRefusalReason =
   | 'still-sending'
   | 'deleting'
   | 'not-yours'
-  | 'too-long';
+  | 'too-long'
+  | 'person-gone';
 
 export class ReportRefusal extends Error {
   constructor(
@@ -155,6 +172,8 @@ export function readReport(value: unknown): ProblemReport | null {
     hasPicture: r.hasPicture === true,
     messages: readMessages(r.messages),
     notifiedFor: typeof r.notifiedFor === 'string' ? r.notifiedFor : null,
+    about: readAbout(r.about),
+    isOwnerTold: r.isOwnerTold === true,
   };
 }
 
@@ -165,6 +184,7 @@ export const toMyReport = ({
   changedAt,
   fixedIn,
   messages,
+  about,
 }: ProblemReport): MyReport => ({
   words,
   sentAt,
@@ -172,14 +192,25 @@ export const toMyReport = ({
   changedAt,
   fixedIn,
   messages,
+  reason: about?.reason ?? null,
 });
 
-const cleanWords = (value: unknown): string => {
+const cleanWords = (value: unknown, canBeBlank = false): string => {
   const words = typeof value === 'string' ? value.trim() : '';
-  if (words === '') throw new ReportRefusal('bad-report', 'invalid-argument');
+  if (words === '' && !canBeBlank)
+    throw new ReportRefusal('bad-report', 'invalid-argument');
   if (words.length > MAX_WORDS)
     throw new ReportRefusal('too-long', 'invalid-argument');
   return words;
+};
+
+/** Who the report is about, or null for a problem with Waybi. Someone can't report themselves. */
+const cleanAbout = (value: unknown, sender: string): AboutPerson | null => {
+  if (value === null || value === undefined) return null;
+  const about = readAbout(value);
+  if (about === null || about.uid === sender)
+    throw new ReportRefusal('bad-report', 'invalid-argument');
+  return about;
 };
 
 const cleanKey = (value: unknown): string => {
@@ -199,6 +230,15 @@ const cleanPicture = (value: unknown): string | null => {
   )
     throw new ReportRefusal('bad-report', 'invalid-argument');
   return value;
+};
+
+/** Someone's stored picture, or null when it isn't one that can be kept: the report then goes without it. */
+const usable = (jpeg: string | null): string | null => {
+  try {
+    return cleanPicture(jpeg);
+  } catch {
+    return null;
+  }
 };
 
 function cleanLog(value: unknown): string {
@@ -314,10 +354,13 @@ export async function sendReport(
 ): Promise<{ number: string; isRepeat: boolean }> {
   const sent = fieldsOf(data);
   const key = cleanKey(sent.key);
-  const words = cleanWords(sent.words);
-  const picture = cleanPicture(sent.picture);
+  const asked = cleanAbout(sent.about, uid);
+  const words = cleanWords(sent.words, asked !== null);
+  const sentPicture = asked === null ? cleanPicture(sent.picture) : null;
   if (await isBeingDeleted(store, uid))
     throw new ReportRefusal('deleting', 'failed-precondition');
+  if (asked !== null && (await isBeingDeleted(store, asked.uid)))
+    throw new ReportRefusal('person-gone', 'failed-precondition');
 
   const claim = await claimSend(store, uid, key, now);
   if (claim.kind === 'done') return { number: claim.number, isRepeat: true };
@@ -326,14 +369,18 @@ export async function sendReport(
   if (claim.kind === 'full')
     throw new ReportRefusal('too-many', 'resource-exhausted');
 
+  const seen = asked === null ? null : await seenBy(store, uid, asked);
+  const about = asked && seen ? { ...asked, name: seen.name } : null;
+  const picture = seen === null ? sentPicture : usable(seen.picture);
   const number = claim.number ?? (await nextNumber(store));
   const dates = {
     pictureDueAt: picture === null ? null : now + PICTURE_KEPT_MS,
     deleteAt: now + WORDS_KEPT_MS,
   };
-  // Whose it is and when it goes come first, so a picture is never kept without a record that takes it away again.
+  // Whose it is, who it is about and when it goes come first, so a picture is never kept without a record that takes it
+  // away again.
   await store.transaction(reportPath(number), (current) =>
-    readReport(current) === null ? { uid, ...dates } : current,
+    readReport(current) === null ? { uid, about, ...dates } : current,
   );
   // Then the account is checked again: a deletion that starts after this finds the record, and one that has finished
   // took the send with it.
@@ -342,6 +389,8 @@ export async function sendReport(
     !(await markSend(store, uid, key, { number }))
   )
     return refuseDeleted(store, number);
+  if (about !== null && (await isBeingDeleted(store, about.uid)))
+    return refuseDeleted(store, number, 'person-gone');
   if (picture !== null) await store.savePicture(picturePath(number), picture);
   else if (claim.number !== null)
     await store.deletePicture(picturePath(number));
@@ -361,13 +410,24 @@ export async function sendReport(
     hasPicture: picture !== null,
     messages: {},
     notifiedFor: null,
+    about,
+    isOwnerTold: false,
   };
+  // A report about a person says nothing about the phone, whatever a changed app sends.
+  const kept =
+    about === null ? report : { ...report, details: null, log: null };
   await store.transaction(reportPath(number), (current) => {
     if (fieldsOf(current).uid !== uid) return null;
-    return readReport(current) === null ? { ...report, ...dates } : current;
+    return readReport(current) === null ? { ...kept, ...dates } : current;
   });
   if (readReport(await store.read(reportPath(number))) === null)
-    return refuseDeleted(store, number);
+    return refuseDeleted(
+      store,
+      number,
+      (await isBeingDeleted(store, uid)) || about === null
+        ? 'deleting'
+        : 'person-gone',
+    );
   await copyToPerson(store, number, uid);
   await markSend(store, uid, key, { isDone: true });
   return { number, isRepeat: false };
@@ -398,9 +458,10 @@ async function markSend(
 async function refuseDeleted(
   store: ReportStore,
   number: string,
+  reason: 'deleting' | 'person-gone' = 'deleting',
 ): Promise<never> {
   await removeReport(store, number);
-  throw new ReportRefusal('deleting', 'failed-precondition');
+  throw new ReportRefusal(reason, 'failed-precondition');
 }
 
 export type ReportContext = {
@@ -460,7 +521,8 @@ export async function answerReport(
 /**
  * Changes a report from Waybi's side: a new state, an answer the owner approved, or the version a fix is in. All in one
  * write, so the person is notified once, and only on a report that is still there. The same `key` adds its words once.
- * Answers false when the report is gone.
+ * Answers false when the report is gone, and for a report about a person unless it is the owner's own answer: nobody is
+ * told that a person was fixed.
  */
 export async function changeReport(
   store: ReportStore,
@@ -476,8 +538,10 @@ export async function changeReport(
   const reply = change.reply ?? null;
   await store.transaction(reportPath(number), (current) => {
     const report = readReport(current);
-    found.push(report !== null);
-    if (report === null) return current;
+    const isTheirs =
+      report !== null && (report.about === null || reply !== null);
+    found.push(isTheirs);
+    if (report === null || !isTheirs) return current;
     if (reply !== null && Object.hasOwn(report.messages, reply.key))
       return current;
     return {
@@ -580,6 +644,25 @@ export async function claimNews(
   };
 }
 
+/** True once for each report about a person, so the owner is told when one comes in and never twice. */
+export async function claimOwnerNews(
+  store: ReportStore,
+  number: string,
+): Promise<boolean> {
+  const isUntold = (value: unknown) => {
+    const report = readReport(value);
+    return report !== null && report.about !== null && !report.isOwnerTold;
+  };
+  if (!isUntold(await store.read(reportPath(number)))) return false;
+  const claims: boolean[] = [];
+  await store.transaction(reportPath(number), (current) => {
+    const isNews = isUntold(current);
+    claims.push(isNews);
+    return isNews ? { ...fieldsOf(current), isOwnerTold: true } : current;
+  });
+  return claims[claims.length - 1];
+}
+
 const settled = async (jobs: Promise<unknown>[]) =>
   (await Promise.allSettled(jobs)).filter(({ status }) => status === 'rejected')
     .length;
@@ -594,12 +677,20 @@ async function removeReport(store: ReportStore, number: string) {
   });
 }
 
-/** Everything one person ever reported, pictures included, when their account goes. Throws so the sweep tries again. */
+/**
+ * Everything one person ever reported and every report about them, pictures included, when their account goes. Throws
+ * so the sweep tries again.
+ */
 export async function deleteReportsOf(
   store: ReportStore,
   uid: string,
 ): Promise<number> {
-  const numbers = await store.reportsOf(uid);
+  const numbers = [
+    ...new Set([
+      ...(await store.reportsOf(uid)),
+      ...(await store.reportsAbout(uid)),
+    ]),
+  ];
   const failed = await settled(
     numbers.map((number) => removeReport(store, number)),
   );

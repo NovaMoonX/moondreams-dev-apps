@@ -1,4 +1,4 @@
-// Blocking someone, taking someone out of a circle and what each looks like: the words of the approved drawings and
+// Blocking someone, reporting them, taking someone out of a circle and what each looks like: the words of the approved drawings and
 // the rules behind them. Pure, with type imports only, so scripts/checkBlocks.mjs runs it (`npm run blocks:check`).
 // Why it works this way: docs/decisions/2026-12-28-waybi-blocking.md.
 
@@ -61,6 +61,7 @@ export type SheetIcon =
   | 'ban'
   | 'eye'
   | 'eyeOff'
+  | 'flag'
   | 'userX'
   | 'userMinus'
   | 'users'
@@ -69,7 +70,8 @@ export type SheetIcon =
   | 'ticketX'
   | 'message';
 export type SheetLine = { icon: SheetIcon; text: string };
-export type SheetChoice = { step: Exclude<Step, 'choices'>; icon: SheetIcon; title: string; line: string };
+/** `report` opens its own screen (src/app/report/person.tsx); the others are the sheet's next step. */
+export type SheetChoice = { step: Exclude<Step, 'choices'> | 'report'; icon: SheetIcon; title: string; line: string };
 
 const who = (name: string | null) => name?.trim() || 'this person';
 const Who = (name: string | null) => name?.trim() || 'This person';
@@ -80,9 +82,16 @@ export function choicesFor(person: SheetPerson, circle: SheetCircle | null): She
   const first: SheetChoice = person.blocked
     ? { step: 'unblock', icon: 'eye', title: `Unblock ${them}`, line: 'You see what you each share again.' }
     : { step: 'block', icon: 'ban', title: `Block ${them}`, line: 'You stop seeing each other in Waybi.' };
-  if (!circle?.canRemove) return [first];
+  const report: SheetChoice = {
+    step: 'report',
+    icon: 'flag',
+    title: `Report ${them}`,
+    line: 'Tell us if something is wrong.',
+  };
+  if (!circle?.canRemove) return [first, report];
   return [
     first,
+    report,
     {
       step: 'remove',
       icon: 'userMinus',
@@ -93,8 +102,7 @@ export function choicesFor(person: SheetPerson, circle: SheetCircle | null): She
 }
 
 /** The quiet last row on someone's page. */
-export const pageRowLabel = (name: string | null, canRemove: boolean) =>
-  canRemove ? `Block or remove ${who(name)}` : `Block ${who(name)}`;
+export const pageRowLabel = (name: string | null) => `Block or report ${who(name)}`;
 
 export type StepWords = { title: string; lines: SheetLine[]; button: string; done: string; failed: string };
 

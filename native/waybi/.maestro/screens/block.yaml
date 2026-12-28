@@ -19,7 +19,7 @@ appId: dev.moondreams.waybi
     duration: 400
 - waitForAnimationToEnd:
     timeout: 3000
-- assertVisible: Block or remove Kai
+- assertVisible: Block or report Kai
 - takeScreenshot: 01-last-row
 - tapOn:
     id: person-block

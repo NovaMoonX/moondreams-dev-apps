@@ -8,7 +8,13 @@ import {
   getGoogleAccessToken,
   ReconnectNeeded,
 } from '../../connections/tokens.js';
-import { type Desk, HEADINGS, lastColumn, ANSWER_WORDS } from './reportDesk.js';
+import {
+  ANSWER_WORDS,
+  type Desk,
+  HEADINGS,
+  lastColumn,
+  type Tab,
+} from './reportDesk.js';
 
 // Problem reports in the owner's own Drive, with Google's narrowest Drive permission: it reaches only the files this
 // server made. Nothing here reads or lists anything else of hers.
@@ -25,6 +31,7 @@ const REQUEST_TIMEOUT_MS = 30_000;
 /** Google takes 60 reads and 60 writes of a sheet a minute; a change is at most two of either. */
 const PAUSE_MS = 2_000;
 const ANSWERS_TAB_ID = 1;
+const PEOPLE_TAB_ID = 2;
 const ANSWER_ROWS = 1000;
 
 /** Where the reports go, kept at `waybi/meta/reportDrive` once the owner connects her Drive. */
@@ -118,15 +125,40 @@ export function driveDesk(
 ): Desk {
   const cells = (tab: string, area: string) =>
     `${SHEETS}/${sheetId}/values/${encodeURIComponent(`'${tab}'!${area}`)}`;
+  const change = (requests: unknown[]) =>
+    ask(
+      token,
+      'POST',
+      `${SHEETS}/${sheetId}:batchUpdate`,
+      asJson({ requests }),
+    );
+  const read = async (tab: Tab) =>
+    (
+      await ask<{ values?: unknown[][] }>(
+        token,
+        'GET',
+        `${cells(tab, `A1:${lastColumn(tab)}`)}?valueRenderOption=UNFORMATTED_VALUE`,
+      )
+    )?.values ?? [];
   return {
-    rows: async (tab) =>
-      (
-        await ask<{ values?: unknown[][] }>(
-          token,
-          'GET',
-          `${cells(tab, `A1:${lastColumn(tab)}`)}?valueRenderOption=UNFORMATTED_VALUE`,
-        )
-      )?.values ?? [],
+    rows: (tab) =>
+      read(tab).catch(async (error: unknown) => {
+        // Google answers 400 for a tab that isn't there. **People** is made the first time it is looked for, so a sheet
+        // from before it gets one too.
+        if (tab !== 'People' || !hasStatus(error, 400)) throw error;
+        await change([
+          {
+            addSheet: {
+              properties: {
+                sheetId: PEOPLE_TAB_ID,
+                title: 'People',
+                gridProperties: { frozenRowCount: 1 },
+              },
+            },
+          },
+        ]);
+        return [];
+      }),
     write: async (tab, row, column, values) => {
       const last = columnName(column + values.length - 1);
       await ask(
@@ -136,34 +168,27 @@ export function driveDesk(
         asJson({ values: [values] }),
       );
     },
-    append: async (values) => {
+    append: async (tab, values) => {
       await ask(
         token,
         'POST',
-        `${cells('Reports', `A1:${lastColumn('Reports')}1`)}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`,
+        `${cells(tab, `A1:${lastColumn(tab)}1`)}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`,
         asJson({ values: [values] }),
       );
     },
-    removeRow: async (row) => {
-      await ask(
-        token,
-        'POST',
-        `${SHEETS}/${sheetId}:batchUpdate`,
-        asJson({
-          requests: [
-            {
-              deleteDimension: {
-                range: {
-                  sheetId: reportsTabId,
-                  dimension: 'ROWS',
-                  startIndex: row - 1,
-                  endIndex: row,
-                },
-              },
+    removeRow: async (tab, row) => {
+      await change([
+        {
+          deleteDimension: {
+            range: {
+              sheetId: tab === 'Reports' ? reportsTabId : PEOPLE_TAB_ID,
+              dimension: 'ROWS',
+              startIndex: row - 1,
+              endIndex: row,
             },
-          ],
-        }),
-      );
+          },
+        },
+      ]);
     },
     pause: () => new Promise((resolve) => setTimeout(resolve, PAUSE_MS)),
     newId: async () => {
@@ -306,7 +331,7 @@ async function makeSheet(
       endColumnIndex: at + 1,
     };
   };
-  const words = (tab: keyof typeof HEADINGS) => ({
+  const words = (tab: 'Reports' | 'Answers') => ({
     rows: [
       {
         values: HEADINGS[tab].map((stringValue) => ({

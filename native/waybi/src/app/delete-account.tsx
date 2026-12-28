@@ -35,7 +35,7 @@ const WHAT_GOES = [
   'Your places, apart from any you choose below to keep in your circles',
   'You, from every circle. A circle where nobody else is left goes too.',
   'Every share you made, and every share made to you',
-  'Problems you reported, with their pictures',
+  'Reports you made, with their pictures',
 ];
 
 // Deleting an account (Google Play asks for it in the app): what goes and when, then a red confirm. The request is the

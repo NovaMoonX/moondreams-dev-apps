@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 
 import {
+  changeReport,
   readReport,
   type ReportStore,
 } from '../../functions/src/apps/waybi/problemReports.ts';
@@ -79,6 +80,7 @@ function setUp(reports: Record<string, Tree>, answers: unknown[][] = []) {
   };
   const tabs: Record<Tab, unknown[][]> = {
     Reports: [],
+    People: [],
     Answers: answers.length > 0 ? [[...HEADINGS.Answers], ...answers] : [],
   };
   const calls: string[] = [];
@@ -117,14 +119,14 @@ function setUp(reports: Record<string, Tree>, answers: unknown[][] = []) {
         target[column - 1 + i] = value;
       });
     },
-    append: async (values) => {
+    append: async (tab, values) => {
       calls.push('append');
       if (values[0] === hooks.refuse) throw new Error('refused');
-      tabs.Reports.push([...values]);
+      tabs[tab].push([...values]);
     },
-    removeRow: async (row) => {
+    removeRow: async (tab, row) => {
       calls.push('remove');
-      tabs.Reports.splice(row - 1, 1);
+      tabs[tab].splice(row - 1, 1);
     },
     newId: async () => {
       drive();
@@ -171,6 +173,7 @@ function setUp(reports: Record<string, Tree>, answers: unknown[][] = []) {
     deletePicture: never,
     reportsWhere: never,
     reportsOf: never,
+    reportsAbout: never,
   };
   return {
     store,
@@ -401,7 +404,7 @@ await check(
       fixed: 0,
       failed: 0,
     });
-    assert.deepEqual(s.calls, ['read']);
+    assert.deepEqual(s.calls, ['read', 'read'], 'one look at each tab');
   },
 );
 
@@ -541,6 +544,84 @@ await check(
     assert.ok(s.tabs.Answers.slice(1).every((row) => row[3] === false));
     assert.equal(s.stored('WB-3')!.status, 'new');
     assert.equal(s.stored('WB-9'), null);
+  },
+);
+
+/** A report about a person, as problemReports.ts stores one: nothing about the phone. */
+const aboutAlex = (extra: Tree = {}): Tree => {
+  const { details: _details, log: _log, ...rest } = report();
+  return {
+    ...rest,
+    words: '',
+    about: { uid: 'alex-uid', name: 'Alex', reason: 'scared' },
+    ...extra,
+  };
+};
+
+await check(
+  'a report about a person goes to its own tab, with no name in the sheet, and never among the problems',
+  async () => {
+    const s = setUp({ 'WB-1': report(), 'WB-2': aboutAlex() });
+    await s.copy('WB-1');
+    assert.equal(await s.copy('WB-2'), 'added');
+    assert.equal(await s.copy('WB-2'), 'nothing');
+    assert.deepEqual(s.numbers(), ['WB-1']);
+    assert.deepEqual(s.tabs.People[0], [...HEADINGS.People]);
+    assert.deepEqual(s.tabs.People[1].slice(0, 4), [
+      'WB-2',
+      'New',
+      s.tabs.Reports[1][2],
+      'They scare me or follow me',
+    ]);
+    assert.doesNotMatch(JSON.stringify(s.tabs), /Alex|alex|Sam|sam/);
+    const file = [...s.files.values()].find(({ name }) => name === 'WB-2.txt')!;
+    assert.match(file.body, /Only the owner reads it/);
+    assert.match(file.body, /About Alex/);
+    assert.match(file.body, /What's wrong:\nThey scare me or follow me/);
+    assert.match(file.body, /Their words:\nNone/);
+    assert.doesNotMatch(file.body, /alex-uid|Phone and app|counts/);
+  },
+);
+
+await check(
+  'a report about a person leaves its tab and its files when it goes, and the daily match keeps both tabs right',
+  async () => {
+    const reports = { 'WB-1': report(), 'WB-2': aboutAlex() };
+    const s = setUp(reports);
+    await matchDesk(s.store, s.sheet, reports, 'UTC');
+    const people = () => s.tabs.People.slice(1).map(([number]) => number);
+    assert.deepEqual([s.numbers(), people()], [['WB-1'], ['WB-2']]);
+    s.calls.length = 0;
+    await matchDesk(s.store, s.sheet, reports, 'UTC');
+    assert.deepEqual(s.calls, ['read', 'read']);
+    s.set('WB-2', null);
+    assert.equal(await s.copy('WB-2'), 'removed');
+    assert.deepEqual([s.numbers(), people()], [['WB-1'], []]);
+    assert.deepEqual(s.fileNames(), ['WB-1.jpg', 'WB-1.txt']);
+  },
+);
+
+await check(
+  'an answer about a person reads as answered, never as staying the same',
+  async () => {
+    const s = setUp({ 'WB-2': aboutAlex() }, [
+      ['WB-2', 'Thanks for telling us.', 'Answered', true],
+    ]);
+    assert.deepEqual(await s.send(), { sent: 1, heldBack: 0 });
+    assert.equal(s.stored('WB-2')!.status, 'same');
+    await s.copy('WB-2');
+    assert.equal(s.tabs.People[1][1], 'Answered');
+  },
+);
+
+await check(
+  'the public workflow never moves a report about a person',
+  async () => {
+    const s = setUp({ 'WB-1': report(), 'WB-2': aboutAlex() });
+    const fix = (number: string) =>
+      changeReport(s.store, number, { status: 'fixed', fixedIn: '0.1.9' }, NOW);
+    assert.deepEqual([await fix('WB-1'), await fix('WB-2')], [true, false]);
+    assert.equal(s.stored('WB-2')!.status, 'new');
   },
 );
 

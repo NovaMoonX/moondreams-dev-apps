@@ -246,7 +246,7 @@
         ".write": false
       },
       "problemReports": {
-        ".indexOn": ["uid", "pictureDueAt", "deleteAt"],
+        ".indexOn": ["uid", "about/uid", "pictureDueAt", "deleteAt"],
         ".read": false,
         ".write": false
       },
