@@ -985,11 +985,12 @@ export default function MapHome() {
 
         {shownCircle ? (
           <View
-            className='absolute left-4 right-4 top-3 flex-row items-start justify-between gap-3'
+            className='absolute left-4 right-4 top-2.5 flex-row items-start justify-between gap-3 py-0.5'
             pointerEvents='box-none'
             onLayout={(event) => {
               const { y, height } = event.nativeEvent.layout;
-              setControlsBottom(Math.round(y + height + 8));
+              // 8 under the buttons; the row's own 2 (their touch area) is part of it.
+              setControlsBottom(Math.round(y + height + 6));
             }}
           >
             <CircleButton

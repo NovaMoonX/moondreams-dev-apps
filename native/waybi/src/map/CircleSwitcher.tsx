@@ -57,6 +57,9 @@ export function CircleButton({
       accessibilityRole='button'
       accessibilityLabel={[`${circle.name}.`, mine?.spoken, 'Switch circle'].filter(Boolean).join(' ')}
       onPress={onPress}
+      // Drawn at 44 points, it takes touches over 48, the least Android asks for. The map's row leaves the 2 above and
+      // below, since a touch area ends where its parent does.
+      hitSlop={{ top: 2, bottom: 2 }}
       className='bg-popover border-border h-11 shrink flex-row items-center gap-2 rounded-full border pl-1.5 pr-3'
     >
       <Picture circle={circle} size={30} />
