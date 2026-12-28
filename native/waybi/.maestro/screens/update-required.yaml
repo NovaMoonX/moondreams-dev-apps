@@ -30,6 +30,17 @@ onFlowComplete:
       id: update-action
     timeout: 10000
 - takeScreenshot: 02-store-link
+# While the update waits, the phone may keep sharing: a break from every circle stops that (#1912). The next flow's
+# seed puts the test person's circle records back as they were.
+- assertVisible:
+    id: update-break
+- tapOn:
+    id: update-break
+- extendedWaitUntil:
+    visible:
+      id: update-break-done
+    timeout: 15000
+- takeScreenshot: 03-on-a-break
 - runScript:
     file: lib/gate.js
     env:

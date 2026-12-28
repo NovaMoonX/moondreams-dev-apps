@@ -32,8 +32,15 @@ const firebase = initializeApp(
 // even one prompted before the links existed (owner, Dec 25: "Keep these screens actionable"). The links don't depend
 // on the version, so writing iOS's link while prompting only Android changes nothing for iPhones. Until the app is in
 // the App Store, an iPhone's link opens TestFlight.
+// PLAY_CHECK=1 (a release on a Play track with a review, #1935) writes androidPlayVersion instead: phones below it are
+// asked to update only once Google Play tells them it has the update, and builds from before that check ignore it.
+const playCheck = process.env.PLAY_CHECK === '1';
+if (playCheck && platforms.some((platform) => platform !== 'android'))
+  throw new Error('PLAY_CHECK is for Android only: set PLATFORMS=android.');
 const update = {
-  ...Object.fromEntries(platforms.map((platform) => [`${platform}Version`, version])),
+  ...Object.fromEntries(
+    platforms.map((platform) => [playCheck ? 'androidPlayVersion' : `${platform}Version`, version]),
+  ),
   ...storeLinks(app),
 };
 await getFirestore(firebase)
