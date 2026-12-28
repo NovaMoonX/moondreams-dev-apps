@@ -1,0 +1,37 @@
+# One round of pill-pictures.yaml: COUNT people at Kai's spot, pictured at zoom 12, 14 and 17.5.
+appId: dev.moondreams.waybi
+---
+- runScript:
+    file: 46-crowd.js
+    env:
+      COUNT: ${COUNT}
+- openLink: waybi://dev/look?lat=40.6782&lon=-73.9442&zoom=12
+- waitForAnimationToEnd:
+    timeout: 8000
+- extendedWaitUntil:
+    visible: tiles drawn
+    timeout: 20000
+- extendedWaitUntil:
+    visible:
+      id: pin-pile
+    timeout: 15000
+- takeScreenshot: ${COUNT}-people-1-far
+- openLink: waybi://dev/look?lat=40.6782&lon=-73.9442&zoom=14
+- waitForAnimationToEnd:
+    timeout: 8000
+- extendedWaitUntil:
+    visible: tiles drawn
+    timeout: 20000
+- takeScreenshot: ${COUNT}-people-2-closer
+- openLink: waybi://dev/look?lat=40.6782&lon=-73.9442&zoom=17.5
+- waitForAnimationToEnd:
+    timeout: 8000
+- extendedWaitUntil:
+    visible: tiles drawn
+    timeout: 20000
+- extendedWaitUntil:
+    visible:
+      id: map-pile-open
+      text: 'pile open:yes'
+    timeout: 10000
+- takeScreenshot: ${COUNT}-people-3-in-close

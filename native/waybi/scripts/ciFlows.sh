@@ -391,6 +391,18 @@ if [ ${#screens[@]} -gt 0 ]; then
       while IFS= read -r shot; do
         mv "$shot" "$OUT/screens/${name}--$(basename "$shot" .png)--$mode.png"
       done < <(flow_shots .maestro/screens "$runout" -not -path '*/after-theme/*')
+      # Pins drawn right, read from the pixels (scripts/checkPinPixels.py): CI's emulator draws pins but Maestro can't read
+      # them, so a blank pin or a missing count only shows in the pictures.
+      # Only where the map centers a spot at 50% across and 27% down: the unfolded Fold puts the sheet beside the map and
+      # larger text makes the sheet taller, so the pile sits elsewhere there. Their pictures are still saved, and the
+      # flow's own checks (side by side, apart and above the sheet) run on every phone.
+      if [ "$name" = pin-looks ] && [ "$rc" -eq 0 ] && [ "$mode" != fold-unfolded ] && [ "$mode" != oneplus-12 ]; then
+        python3 -c 'import PIL' 2>/dev/null || python3 -m pip install --quiet --user pillow >/dev/null 2>&1 || true
+        if ! python3 scripts/checkPinPixels.py "$OUT/screens" "$mode"; then
+          status=1
+          echo "\`pin-looks\` found a pin drawn wrong in its pictures with the phone $mode: a bug people would see." >> "$OUT/screens/$FAILS_NAME"
+        fi
+      fi
       # Switching the phone's theme with the screen open (#1653: Android map pins vanished on a theme switch): a flow
       # with <name>.after-theme.yaml beside it is left on its screen, the phone switches to the other theme, and that
       # file checks what must still be there (the pins, the key words) and takes its pictures. The app is never restarted.

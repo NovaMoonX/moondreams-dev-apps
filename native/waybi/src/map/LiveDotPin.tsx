@@ -2,6 +2,7 @@ import { ViewAnnotation, type ViewAnnotationRef } from '@maplibre/maplibre-react
 import { type ReactElement, useEffect, useRef, useState } from 'react';
 import { Platform } from 'react-native';
 
+import { PinRefreshProvider } from '@/map/pinRefresh';
 import { GLIDE_FRAME_MS, glideAt, glideFrame, shouldGlide } from '@/live/liveDot';
 import { PinRefreshProvider } from '@/map/pinRefresh';
 
@@ -28,6 +29,7 @@ export function LiveDotPin({ id, lngLat, lookKey, onPress, children }: Props) {
   const [lon, lat] = lngLat;
   const [shown, setShown] = useState<[number, number]>(lngLat);
   const shownRef = useRef(shown);
+  const annotation = useRef<ViewAnnotationRef | null>(null);
   useEffect(() => {
     shownRef.current = shown;
   });
