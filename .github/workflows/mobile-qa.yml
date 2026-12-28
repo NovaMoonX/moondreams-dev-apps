@@ -42,6 +42,7 @@ jobs:
       app: ${{ steps.parts.outputs.app }}
       screens: ${{ steps.filter.outputs.screens_files }}
       tracking: ${{ steps.filter.outputs.tracking }}
+      opening: ${{ steps.filter.outputs.opening }}
       live: ${{ steps.parts.outputs.live }}
       release: ${{ steps.parts.outputs.release }}
       all-screens: ${{ steps.parts.outputs.all-screens }}
@@ -79,6 +80,12 @@ jobs:
               - 'native/waybi/.maestro/screens/lib/**'
               # How the screens runners share the flows: a change there can drop or double any of them.
               - 'native/waybi/scripts/ciShare.sh'
+            # What stands between opening Waybi and the first screen: times fresh starts (scripts/ciOpenTime.sh).
+            opening:
+              - 'native/waybi/src/versionGate/**'
+              - 'native/waybi/src/app/_layout.tsx'
+              - 'native/waybi/scripts/ciOpenTime.sh'
+              - 'native/waybi/scripts/ciSlowNet.py'
             # Tracking code also runs tracking after power saving (scripts/ciPowerSave.sh, Dec 24).
             tracking:
               - 'native/waybi/modules/waybi-tracking/**'
@@ -328,6 +335,7 @@ jobs:
           ALL_SCREENS: ${{ needs.changes.outputs.all-screens }}
           SPREAD_SCREENS: ${{ needs.changes.outputs.spread-screens }}
           POWER_SAVE: ${{ needs.changes.outputs.tracking }}
+          OPEN_TIME: ${{ needs.changes.outputs.opening }}
           LIVE_CLOSED: ${{ (needs.changes.outputs.live == 'true' || contains(github.event.pull_request.labels.*.name, 'live-closed')) }}
           DARK_SCREENS: ${{ contains(github.event.pull_request.labels.*.name, 'dark-screens') }}
           MAESTRO_CLI_NO_ANALYTICS: '1'
