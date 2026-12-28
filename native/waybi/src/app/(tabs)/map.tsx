@@ -64,6 +64,7 @@ import { RequiredBanner, useRequiredBanner } from '@/permissions/RequiredBanner'
 import { NewsCard } from '@/news/NewsCard';
 import { useNewsCard } from '@/news/news';
 import { MyPin } from '@/map/MyPin';
+import { pinPhotoState, usePhotosReady } from '@/map/photoReady';
 import { RefreshingPin } from '@/map/pinRefresh';
 import { PlacesOnMap } from '@/places/PlacesOnMap';
 import { usePlaces } from '@/places/usePlaces';
@@ -870,6 +871,11 @@ export default function MapHome() {
   // Development builds count the style loads for the Maestro theme-switch flow (.maestro/ci/map-theme.yaml): one load
   // however often the theme switches, since a second one is what dropped the pins.
   const pinsKey = `:${scheme}`;
+  // Every photo on a pin is loaded off the map first, and its pin is made again once it has (src/map/photoReady.tsx).
+  const { ready: readyPhotos, warmers: photoWarmers } = usePhotosReady([
+    myPhoto,
+    ...pinned.map((person) => photos[person.member.uid] ?? null),
+  ]);
   // Dev builds only: whether the map has drawn every tile of the view it's on, so a screens flow takes its picture
   // after the tiles come in, not while they load (a streets picture once showed a blank map, Dec 28).
   const [tilesDrawn, setTilesDrawn] = useState(false);
@@ -907,6 +913,7 @@ export default function MapHome() {
           setMapSize({ width, height });
         }}
       >
+        {photoWarmers}
         {/* Until the map may start, its land colour stands in, so the screen looks the same a beat earlier. */}
         {mapStarted ? (
           <Map
@@ -938,7 +945,7 @@ export default function MapHome() {
                   key={person.member.uid}
                   id={person.member.uid}
                   lngLat={[spot.lon, spot.lat]}
-                  lookKey={`${pinsKey}:${pinLook(person)}`}
+                  lookKey={`${pinsKey}:${pinLook({ ...person, photo: pinPhotoState(photos[person.member.uid] ?? null, readyPhotos) })}`}
                   onPress={() => openPage(person)}
                 >
                   <View accessibilityLabel={pinLabel(person)}>
@@ -955,7 +962,11 @@ export default function MapHome() {
               );
             })}
             {mySpot ? (
-              <RefreshingPin key={`me${pinsKey}`} id='me' lngLat={[mySpot.lon, mySpot.lat]}>
+              <RefreshingPin
+                key={`me${pinsKey}:${pinPhotoState(myPhoto, readyPhotos)}`}
+                id='me'
+                lngLat={[mySpot.lon, mySpot.lat]}
+              >
                 <MyPin uid={uid ?? ''} name={user ? memberName(user) : null} photo={myPhoto} />
               </RefreshingPin>
             ) : null}

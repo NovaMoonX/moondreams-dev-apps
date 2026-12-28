@@ -295,6 +295,9 @@ const cases = [
       assert.notEqual(look('gettingOld'), look('lastKnown'), 'faded to gray ring is the same size');
       assert.notEqual(look('recent'), look('recent', { slowed: true }), 'the slowed badge adds no size');
       assert.notEqual(look('recent', { name: null }), look('recent'), 'a new initial adds no size');
+      // #2008's pictures (Dec 28): the pin kept the initial after the photo loaded, while the list showed the photo.
+      assert.notEqual(look('recent', { photo: 'loading' }), look('recent', { photo: 'ready' }), 'a photo loading in adds no size');
+      assert.notEqual(look('recent'), look('recent', { photo: 'ready' }), 'a photo set later adds no size');
     },
   ],
 ];
