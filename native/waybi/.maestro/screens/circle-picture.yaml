@@ -32,14 +32,15 @@ appId: dev.moondreams.waybi
 # the database's port over adb (in runs 52149707257 and 52158036420 the sheet closed, as after a save). circle-picture:check holds
 # it in code, and the release checklist has it on a real phone.
 - takeScreenshot: 03-picked
-- retry:
-    maxRetries: 3
-    commands:
-      - tapOn:
-          id: save-circle-picture
-      - extendedWaitUntil:
-          visible: Family has a new picture
-          timeout: 15000
+# The message shows for four seconds and a tap waits for the screen to settle, which ran past it (run 52231290256, as in
+# .maestro/ci/sheets.yaml), so it is looked for but not required: what the database holds proves the save.
+- tapOn:
+    id: save-circle-picture
+    waitToSettleTimeoutMs: 500
+- extendedWaitUntil:
+    visible: Family has a new picture
+    timeout: 5000
+    optional: true
 - runScript:
     file: lib/circle-picture.js
     env:
@@ -48,6 +49,9 @@ appId: dev.moondreams.waybi
 - extendedWaitUntil:
     notVisible: Picture for Family
     timeout: 10000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 04-saved
 
 # A photo of theirs shows here at once, and Remove photo is offered.
 - runScript:
@@ -64,7 +68,7 @@ appId: dev.moondreams.waybi
     timeout: 20000
 - waitForAnimationToEnd:
     timeout: 3000
-- takeScreenshot: 04-photo
+- takeScreenshot: 05-photo
 - tapOn:
     id: remove-circle-photo
 - extendedWaitUntil:
@@ -84,7 +88,7 @@ appId: dev.moondreams.waybi
     timeout: 20000
 - assertNotVisible:
     id: change-circle-picture
-- takeScreenshot: 05-someone-elses-circle
+- takeScreenshot: 06-someone-elses-circle
 
 # The map's button and list. Family's page may still be under this one.
 - back
@@ -116,7 +120,7 @@ appId: dev.moondreams.waybi
     timeout: 10000
 - waitForAnimationToEnd:
     timeout: 3000
-- takeScreenshot: 06-map-circles
+- takeScreenshot: 07-map-circles
 - runScript:
     file: lib/circle-picture.js
     env:
