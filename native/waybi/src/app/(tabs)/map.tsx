@@ -828,7 +828,8 @@ export default function MapHome() {
   // so the far, state, city and street views get their pictures too.
   useDevLook((look) => {
     touched.current = frameFor;
-    camera.current?.jumpTo({ center: [look.lon, look.lat], zoom: look.zoom });
+    // With the sheet's padding, as every other move here, so the spot lands in the part of the map on show.
+    camera.current?.jumpTo({ center: [look.lon, look.lat], zoom: look.zoom, padding: paddingAt(sheetIndex) });
   });
 
   const flyTo = useCallback(
