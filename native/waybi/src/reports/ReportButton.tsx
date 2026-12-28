@@ -13,8 +13,9 @@ const WORDS_MAX_SCALE = 1.1;
 
 /**
  * **Report a problem**, at the top right of every tab (owner, Dec 27: "a clear button in the UI as well"). With its
- * words beside a tab's title; `isRound` on the map, where the circle's name needs the room. A small number shows while
- * a report has a question for the person. Drawn at 44 points, it takes touches over 48, the least Android asks for.
+ * words beside a tab's title; `isRound` on the map, where the circle's name needs the room, and wherever the words
+ * don't fit. A small number shows while a report has a question for the person. Drawn at 44 points, it takes touches
+ * over 48, the least Android asks for.
  */
 export function ReportButton({ isRound = false }: { isRound?: boolean }) {
   const { user } = useAuth();
