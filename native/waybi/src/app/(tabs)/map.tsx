@@ -1083,6 +1083,7 @@ export default function MapHome() {
         {/* Until the map may start, its land colour stands in, so the screen looks the same a beat earlier. */}
         {mapStarted ? (
           <Map
+            ref={mapRef}
             style={StyleSheet.absoluteFill}
             mapStyle={style}
             logo={false}
