@@ -7,6 +7,7 @@ import { ActivityIndicator, Text, useWindowDimensions, View } from 'react-native
 import { useCSSVariable } from 'uniwind';
 
 import { useAuth } from '@/auth/AuthProvider';
+import { useMyBlocks } from '@/data/blocks';
 import { memberShows } from '@/data/breakTimes';
 import { useNoSignal } from '@/data/connection';
 import { stopShare } from '@/data/shares';
@@ -62,6 +63,10 @@ export default function Sharing() {
     told.current.delete(what);
   }, []);
   const { cids, circles, people, shares, rows, nowMs, offsetMs } = useSharing(uid, onFailure, onRead);
+  const { blocks, error: blocksError } = useMyBlocks(uid);
+  useEffect(() => {
+    if (blocksError) showError("Couldn't load who you blocked. Try again.", blocksError);
+  }, [blocksError, showError]);
   const [sharing, setSharing] = useState(false);
   const muted = String(useCSSVariable('--color-muted-foreground') ?? '');
 
@@ -105,7 +110,11 @@ export default function Sharing() {
   const inNoCircle = cids !== null && cids.length === 0;
   const isFull = (cids?.length ?? 0) >= MAX_CIRCLES_PER_PERSON;
   const membersRead = cids !== null && circles.every((circle) => circle.members !== null);
-  const needsPeople = membersRead && people.length === 0;
+  // Nobody you blocked is offered. It waits for the blocks, so none of them shows for a moment; if they can't be read,
+  // the error says so, and the server still never lets a blocked person see a spot.
+  const blocksRead = blocks !== null || blocksError !== null;
+  const pickable = blocksRead ? people.filter((p) => !blocks?.[p.uid]) : [];
+  const needsPeople = membersRead && blocksRead && pickable.length === 0;
   const mine = circles.flatMap((circle) => circle.members?.find((member) => member.uid === uid) ?? []);
   // Out of sight it neither listens nor counts time out of touch, so coming back doesn't start with No signal.
   const inFront = useInFront();
@@ -136,7 +145,7 @@ export default function Sharing() {
           mark={<IconMark icon={Plus} />}
           title='Share with someone for a while'
           hasArrow={false}
-          disabled={!uid || people.length === 0}
+          disabled={!uid || pickable.length === 0}
           onPress={() => setSharing(true)}
         >
           {needsPeople ? <RowLine>Ask someone to join one of your circles first.</RowLine> : null}
@@ -225,7 +234,7 @@ export default function Sharing() {
           isOpen={sharing}
           onDone={() => setSharing(false)}
           ownerUid={uid}
-          people={people}
+          people={pickable}
           offsetMs={offsetMs}
         />
       ) : null}
