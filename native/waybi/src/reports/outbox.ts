@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getDatabase, onValue, ref } from '@react-native-firebase/database';
-import { addWaiting, afterTry, MAX_TRIES, nextToSend, tryAgain, type WaitingReport } from '@shared/reports/outbox';
+import { addWaiting, afterTry, looksOffline, MAX_TRIES, nextToSend, tryAgain, type WaitingReport } from '@shared/reports/outbox';
 import type { HealthLog, ReportDetails } from '@shared/reports/details';
 import { randomUUID } from 'expo-crypto';
 import { Directory, File, Paths } from 'expo-file-system';
@@ -26,12 +26,13 @@ const NOT_TAKEN = ['bad-report', 'too-long'];
 /** As long as the server itself works on one, for a picture on a weak signal. */
 const SEND_TIMEOUT_MS = 60_000;
 const LOOK_AGAIN_MS = 30_000;
+const WATCH_EVERY_MS = 1_000;
 
 const outbox = createStore<Outbox>({ uid: null, waiting: [] });
 /** Whether the database is connected; null until it has said. It also lets go after a minute with nothing to read, so
  * this being false is no reason to hold a report back. */
 const connected = createStore<boolean | null>(null);
-/** False from a send that couldn't reach the server until something does. */
+/** False from a send that gets no answer, or is slow to, until something reaches the server. */
 const reached = createStore<boolean | null>(null);
 /** The last report the person sent in this run, for the thanks on **Your reports**. */
 const lastSent = createStore<string | null>(null);
@@ -118,13 +119,24 @@ const run = (uid: string) =>
     .then(sendDue)
     .catch((error: unknown) => console.warn('Waybi could not read the reports waiting on this phone', error));
 
-/** No answer came and the database isn't connected either: no signal, not something wrong with the report. */
-const isUnreached = (error: unknown) =>
-  error instanceof CallableError &&
-  ['functions/unavailable', 'functions/deadline-exceeded'].includes(error.code) &&
-  connected.get() !== true;
+/** The server never answered. With the database not connected either that is no signal, not a fault in the report. */
+const isUnanswered = (error: unknown) =>
+  error instanceof CallableError && ['functions/unavailable', 'functions/deadline-exceeded'].includes(error.code);
+
+/** Lets the screens say a send is held up while it still runs; says it once, so coming back online can take it back. */
+function watchSend(uid: string, hasPicture: boolean) {
+  let sendingForMs = 0;
+  const watch = setInterval(() => {
+    sendingForMs += WATCH_EVERY_MS;
+    if (signedInUid !== uid || !looksOffline(sendingForMs, connected.get() === true, hasPicture)) return;
+    reached.set(false);
+    clearInterval(watch);
+  }, WATCH_EVERY_MS);
+  return () => clearInterval(watch);
+}
 
 async function trySending(uid: string, { key, report }: Waiting): Promise<'sent' | 'refused' | 'not-taken' | 'later' | 'unreached'> {
+  const stopWatching = watchSend(uid, report.hasPicture);
   try {
     const file = pictureOf(uid, key);
     const picture = report.hasPicture && file.exists ? await file.base64() : null;
@@ -132,10 +144,13 @@ async function trySending(uid: string, { key, report }: Waiting): Promise<'sent'
     if (signedInUid !== uid) return 'later';
     const { words, details, log } = report;
     await callFunction('sendWaybiReport', { key, words, picture, details, log }, SEND_TIMEOUT_MS);
+    if (signedInUid === uid) reached.set(true);
     return 'sent';
   } catch (error) {
     const reason = error instanceof CallableError ? error.details?.reason : undefined;
     const isTheirs = signedInUid === uid;
+    const unanswered = !reason && isUnanswered(error);
+    if (isTheirs) reached.set(!unanswered);
     if (reason === 'deleting') {
       // Before the list changes, or Your reports would thank them for a report nobody has.
       if (lastSent.get() === key) lastSent.set(null);
@@ -147,7 +162,9 @@ async function trySending(uid: string, { key, report }: Waiting): Promise<'sent'
       return 'not-taken';
     }
     console.warn('A report could not be sent yet', error);
-    return !reason && isUnreached(error) ? 'unreached' : 'later';
+    return unanswered && connected.get() !== true ? 'unreached' : 'later';
+  } finally {
+    stopWatching();
   }
 }
 
@@ -160,7 +177,6 @@ async function sendDue(): Promise<void> {
   isSending = true;
   const outcome = await trySending(uid, next);
   isSending = false;
-  if (signedInUid === uid) reached.set(outcome !== 'unreached');
   await change(uid, (all) =>
     outcome === 'not-taken'
       ? all.map((each) => (each.key === next.key ? { ...each, tries: MAX_TRIES } : each))

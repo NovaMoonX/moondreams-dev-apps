@@ -68,6 +68,18 @@ export function afterTry<T>(
   );
 }
 
+/** A send that needs a signal says so after this long, though the try itself goes on. */
+const SLOW_MS = 5_000;
+/** As long again when the phone still thinks it's connected: a dropped signal can take most of a minute to notice. */
+const SLOW_CONNECTED_MS = 10_000;
+
+/**
+ * Whether a send still running should be shown as waiting for a signal. A picture on a live connection is only slow, so
+ * it stays on its way. This changes what a screen says, never the send: that one try runs to its end.
+ */
+export const looksOffline = (sendingForMs: number, isConnected: boolean, hasPicture: boolean): boolean =>
+  isConnected ? !hasPicture && sendingForMs >= SLOW_CONNECTED_MS : sendingForMs >= SLOW_MS;
+
 /** Starts a stuck report's tries over, when the person asks for it. */
 export const tryAgain = <T>(all: readonly WaitingReport<T>[], key: string): WaitingReport<T>[] =>
   all.map((waiting) => (waiting.key === key ? { ...waiting, tries: 0, lastTryMs: null } : waiting));
