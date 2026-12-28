@@ -1,0 +1,48 @@
+# Test only (#1918): a fresh install, signed in, then one trip back to the map, as in the run where Waybi closed.
+# VARIANT card: the development button brings the What's new card back and returns. plain: main has no card, so the
+# same page is left with Back.
+appId: dev.moondreams.waybi
+---
+- runFlow: ../screens/lib/start.yaml
+- extendedWaitUntil:
+    visible:
+      id: map-screen
+    timeout: 30000
+- extendedWaitUntil:
+    visible: Kai
+    timeout: 20000
+- assertNotVisible:
+    id: news-card
+- openLink: waybi://dev/components
+- runFlow:
+    when:
+      true: ${VARIANT == 'card'}
+    commands:
+      - scrollUntilVisible:
+          element: Bring back the news card
+          direction: DOWN
+          timeout: 20000
+          centerElement: true
+      - tapOn: Bring back the news card
+      - extendedWaitUntil:
+          visible:
+            id: news-card
+          timeout: 10000
+- runFlow:
+    when:
+      true: ${VARIANT == 'plain'}
+    commands:
+      - scrollUntilVisible:
+          element: Ask two questions
+          direction: DOWN
+          timeout: 20000
+          centerElement: true
+      - back
+- extendedWaitUntil:
+    visible:
+      id: map-screen
+    timeout: 10000
+- waitForAnimationToEnd:
+    timeout: 4000
+- assertVisible:
+    id: map-screen
