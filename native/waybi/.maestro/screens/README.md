@@ -38,6 +38,7 @@ Standard flows to reuse when a PR changes these screens (add the `all-screens` l
 - `account.yaml`: **Your account**, top and each section below it; the Distances choice pictured both ways.
 - `intro.yaml` and `first-circle.yaml`: every drawing of the intro and the first circle (with `dark-screens` when a
   drawing changes).
+- `whats-new.yaml`: the What's new card on the map, closed with ×, the page it opens, and its row on **Your account**.
 - `sign-in.yaml`: sign-in before the test person is signed in.
 - `rules.yaml`: Waybi's rules after signing in, Sign out, and I agree.
 - `returning-in-circle.yaml`: someone already in a circle signs in on a fresh install and lands on the map.

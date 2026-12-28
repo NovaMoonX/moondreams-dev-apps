@@ -18,6 +18,7 @@ import {
   Phone,
   ScrollText,
   ShieldBan,
+  Sparkles,
   Trash2,
 } from 'lucide-react-native';
 import { type ReactNode, useCallback, useState } from 'react';
@@ -98,6 +99,7 @@ export default function Account() {
   const [email, setEmail] = useState('');
   const deletion = usePendingDeletion(user?.uid ?? null);
   const destructive = String(useCSSVariable('--color-destructive') ?? '');
+  const muted = String(useCSSVariable('--color-muted-foreground') ?? '');
   const units = useUnits();
 
   // Back from adding a phone number or opening an email link: read the account again.
@@ -373,7 +375,20 @@ export default function Account() {
       >
         <ShieldBan size={20} color={foreground} strokeWidth={2} />
         <Text className='font-sans-bold text-foreground min-w-0 flex-1 text-base'>People you blocked</Text>
-        <ChevronRight size={16} color={foreground} strokeWidth={2.5} />
+        <ChevronRight size={16} color={muted} strokeWidth={2.5} />
+      </Pressable>
+
+      <Pressable
+        testID='account-whats-new'
+        accessibilityRole='button'
+        onPress={() => router.push('/whats-new')}
+        className='bg-muted min-h-14 flex-row items-center gap-3 rounded-2xl px-4 py-3 active:opacity-80'
+      >
+        <Sparkles size={20} color={foreground} />
+        <Text className='font-sans-bold text-foreground flex-1 text-base'>
+          What&apos;s new
+        </Text>
+        <ChevronRight size={16} color={muted} strokeWidth={2.5} />
       </Pressable>
 
       <Pressable
@@ -391,7 +406,7 @@ export default function Account() {
       >
         <ScrollText size={20} color={foreground} strokeWidth={2} />
         <Text className='font-sans-bold text-foreground min-w-0 flex-1 text-base'>Waybi’s rules</Text>
-        <ExternalLink size={16} color={foreground} strokeWidth={2.5} />
+        <ExternalLink size={16} color={muted} strokeWidth={2.5} />
       </Pressable>
 
       {deletion.loaded && !deletion.pending ? (

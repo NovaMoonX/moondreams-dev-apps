@@ -20,7 +20,7 @@ import {
 import { useKeyboardState } from 'react-native-keyboard-controller';
 
 import { useAuth } from '@/auth/AuthProvider';
-import { BackButton, goBack, useAndroidBack } from '@/circles/parts';
+import { goBack, PageHeader, useAndroidBack } from '@/circles/parts';
 import { memberName, OFFLINE_LINE, OfflineError } from '@/data/circles';
 import {
   changeLeftPlace,
@@ -228,7 +228,7 @@ export default function EditPlace() {
     <Screen
       // The map takes drags; a page that scrolls would take them first on Android.
       scroll={false}
-      className='gap-4 pt-14'
+      className='gap-4 pt-3'
       footer={
         <Button
           size='full'
@@ -241,16 +241,10 @@ export default function EditPlace() {
         </Button>
       }
     >
-      <View className='flex-row items-center gap-3'>
-        <BackButton onPress={leave} />
-        <Text
-          accessibilityRole='header'
-          numberOfLines={1}
-          className='font-title text-foreground flex-1 text-2xl'
-        >
-          {isNew ? 'Name this place' : `Change ${params.name ?? 'place'}`}
-        </Text>
-      </View>
+      <PageHeader
+        title={isNew ? 'Name this place' : `Change ${params.name ?? 'place'}`}
+        onBack={leave}
+      />
 
       <View
         testID='place-map-fold'

@@ -7,6 +7,7 @@ its update number instead (people already have those, so the next What's new lea
 boils "Next version" down into that version's entry in src/constants/whatsNew.ts, then clears both lists.
 
 Next version (0.1.7):
+- After an update, a small card on the map names what's new. Tap "See" for the whole list. It's always under "What's new" on "Your account".
 - When Waybi needs an update, you can take a break from all your circles right from that screen, so nobody sees where you are until you've updated.
 - You can block someone from their page or from a circle's list. You stop seeing each other's spot, and we don't tell them. Undo it any time in Your account.
 - If you made a circle, you can take someone out of it.

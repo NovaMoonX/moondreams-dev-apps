@@ -37,8 +37,10 @@ appId: dev.moondreams.waybi
 - waitForAnimationToEnd:
     timeout: 3000
 - takeScreenshot: 02-what-it-does
+# The message stays for four seconds, and waiting for the screen to settle can outlast it on a slow phone.
 - tapOn:
     id: person-sheet-remove
+    waitToSettleTimeoutMs: 500
 - extendedWaitUntil:
     visible: You removed Mom from Family\.
     timeout: 30000

@@ -2,7 +2,7 @@ import { Button, Screen } from '@moondreams/native-ui';
 import { WAYBI_URLS } from '@shared/waybi/copy';
 import { router } from 'expo-router';
 import { Heart, type LucideIcon, MapPin, Shield, UserRound } from 'lucide-react-native';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Linking, Pressable, Text, View } from 'react-native';
 import { useCSSVariable } from 'uniwind';
 
@@ -11,6 +11,7 @@ import { useAuth } from '@/auth/AuthProvider';
 import { signOut } from '@/auth/signIn';
 import { BreakFromAll } from '@/circles/BreakFromAll';
 import { useShowError } from '@/debug/DebugDetails';
+import { news } from '@/news/news';
 import { RULE_POINTS, type RulesIcon } from '@/rules/rulesModel';
 import { agreeToRules } from '@/rules/rulesOk';
 
@@ -28,6 +29,9 @@ export default function Rules() {
   const deletion = usePendingDeletion(user?.uid ?? null);
   const [isLeaving, setIsLeaving] = useState(false);
   const ink = String(useCSSVariable('--color-secondary-foreground') ?? '');
+
+  // One thing at a time: What's new waits for the next time they open Waybi, as it does after a missing permission.
+  useEffect(() => news.hold(), []);
 
   const agree = () => {
     if (user) agreeToRules(user.uid);
