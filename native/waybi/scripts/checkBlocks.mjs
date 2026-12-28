@@ -108,25 +108,28 @@ const cases = [
     assert.deepEqual(readBlocks(null), {});
   }],
   ['only the person who made the circle can remove someone', () => {
-    assert.deepEqual(choicesFor(alex, family).map(({ title }) => title), ['Block Alex', 'Report Alex', 'Remove Alex from Family']);
+    // The name is at the top of the sheet, so the buttons leave it out; a screen reader still says it.
+    assert.deepEqual(choicesFor(alex, family).map(({ title }) => title), ['Block', 'Report', 'Remove from Family']);
+    assert.deepEqual(choicesFor(alex, family).map(({ spoken }) => spoken), ['Block Alex', 'Report Alex', 'Remove Alex from Family']);
     assert.deepEqual(choicesFor(alex, { ...family, canRemove: false }).map(({ step }) => step), ['block', 'report']);
     assert.deepEqual(choicesFor({ ...alex, blocked: true }, family).map(({ step }) => step), ['unblock', 'report', 'remove']);
     assert.deepEqual(choicesFor(alex, null).map(({ step }) => step), ['block', 'report']);
     const map = readFileSync(new URL('../src/app/(tabs)/map.tsx', import.meta.url), 'utf8');
     assert.match(map, /blocked: false \}, sheetCircle\)/, "their page's row opens every choice, Report included, for everyone");
-    assert.equal(pageRowLabel('Alex'), 'Block or report Alex');
-    assert.equal(pageRowLabel(null), 'Block or report this person');
+    assert.deepEqual(pageRowLabel('Alex'), { label: 'Block or report', spoken: 'Block or report Alex' });
+    assert.equal(pageRowLabel(null).spoken, 'Block or report this person');
   }],
   ['the block question says what the drawing says', () => {
-    const { title, lines, button, done } = stepWords('block', alex, family);
+    const { title, lines, button, spoken, done } = stepWords('block', alex, family);
     assert.deepEqual(
-      [title, ...lines.map(({ text }) => text), button, done],
+      [title, ...lines.map(({ text }) => text), button, spoken, done],
       [
         'Block Alex?',
         "You won't see each other's spot or be notified about each other, in any circle.",
         'What you share just with Alex ends.',
         'You both stay in Family. Alex still sees your name and picture there.',
         "We don't tell Alex. They may notice they can't see you.",
+        'Block',
         'Block Alex',
         'You blocked Alex.',
       ],
