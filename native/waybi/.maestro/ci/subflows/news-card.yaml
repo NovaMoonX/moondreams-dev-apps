@@ -1,0 +1,14 @@
+# Brings the What's new card back on the map, as on a phone that just updated (a fresh install has nothing new to see).
+appId: dev.moondreams.waybi
+---
+- openLink: waybi://dev/components
+- scrollUntilVisible:
+    element: Bring back the news card
+    direction: DOWN
+    timeout: 20000
+    centerElement: true
+- tapOn: Bring back the news card
+- extendedWaitUntil:
+    visible:
+      id: news-card
+    timeout: 10000

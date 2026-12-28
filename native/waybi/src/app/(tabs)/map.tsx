@@ -19,6 +19,7 @@ import Animated, {
   useAnimatedReaction,
   useAnimatedStyle,
   useSharedValue,
+  withTiming,
 } from 'react-native-reanimated';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { scheduleOnRN } from 'react-native-worklets';
@@ -48,7 +49,7 @@ import { useUnits } from '@/lib/useUnits';
 import { liveDetail, type LivePause, pinLook, readLiveDot, readsFor } from '@/live/liveDot';
 import { slowedExplainer, viewerPausedLine } from '@/live/liveCopy';
 import { CircleButton, CirclePicker } from '@/map/CircleSwitcher';
-import { cameraFrame, FRAME_START, framePadding, type FrameSpot, nextFrameStep } from '@/map/frame';
+import { cameraFrame, FRAME_START, framePadding, type FrameSpot, middleSheetHeight, nextFrameStep } from '@/map/frame';
 import { LiveDotPin } from '@/map/LiveDotPin';
 import { OpenInMapsSheet } from '@/map/OpenInMapsSheet';
 import { boundaryLayers, highwayLayer, nameIn, phoneMapLanguage, placeNameLayers } from '@/map/bearings';
@@ -62,6 +63,8 @@ import { useReceivedLog } from '@/tracking/useReceivedLog';
 import { YouRow } from '@/map/YouRow';
 import { Pip } from '@/art/WaybiArt';
 import { photoUri } from '@/photos/photoModel';
+import { NewsCard } from '@/news/NewsCard';
+import { useNewsCard } from '@/news/news';
 import { PlacesOnMap } from '@/places/PlacesOnMap';
 import { usePlaces } from '@/places/usePlaces';
 
@@ -94,9 +97,15 @@ const MAX_WAIT_MS = 60 * 60 * 1000;
 const BREAK_GRACE_MS = 5000;
 /** The credit and Center on me ride this far above the sheet; they fade out before reaching the top controls. */
 const RIDE_HEIGHT = 56;
+/** The part of RIDE_HEIGHT that is the gap under them (Center on me is 44). */
+const RIDE_GAP = 12;
 /** Where the top controls end, with a little room, until they are laid out (they grow with larger text). */
 const TOP_CONTROLS_BOTTOM = 12 + 52 + 8;
 const TOP_SNAP = SNAPS.length - 1;
+/** The What's new card's height until it is laid out, its gap above the sheet, and the row's gap above it. */
+const NEWS_HEIGHT = 66;
+const NEWS_ABOVE_SHEET = 10;
+const NEWS_ROW_GAP = 8;
 
 type MapColors = { land: string; water: string; park: string; road: string; label: string; halo: string; building: string };
 
@@ -680,13 +689,36 @@ export default function MapHome() {
   const sheet = useRef<BottomSheet>(null);
   const [sheetIndex, setSheetIndex] = useState(1);
   const [areaHeight, setAreaHeight] = useState(0);
+  // What's new, one small card just above the list, only in a circle: with no circle the list asks them to start one.
+  // It steps aside while someone's page is open, and is back with the list.
+  const newsFits = circle !== null && openPerson === null;
+  const newsShown = useNewsCard(inFront && newsFits && sheetIndex < TOP_SNAP);
+  const newsWaiting = newsFits ? newsShown : null;
+  const [newsHeight, setNewsHeight] = useState(NEWS_HEIGHT);
+  // The list gives up the room the card takes, so the map, its people and the row above the card stay where they were.
+  // RIDE_HEIGHT already holds the row's own gap above the sheet, which the card's takes the place of.
+  const newsRoom = newsWaiting === null ? 0 : newsHeight + NEWS_ROW_GAP + NEWS_ABOVE_SHEET - RIDE_GAP;
+  const middleHeight = middleSheetHeight(areaHeight, SNAPS, newsRoom);
+  const snapPoints = useMemo(
+    () => (areaHeight === 0 || newsRoom === 0 ? SNAP_POINTS : [SNAP_POINTS[0], middleHeight, SNAP_POINTS[TOP_SNAP]]),
+    [areaHeight, newsRoom, middleHeight],
+  );
+  /** How far the credit and Center on me stand above their usual place over the sheet, moving as the sheet does. */
+  const rideLift = useSharedValue(0);
+  useEffect(() => {
+    rideLift.set(withTiming(newsRoom, { duration: 250 }));
+  }, [rideLift, newsRoom]);
   const [controlsBottom, setControlsBottom] = useState(TOP_CONTROLS_BOTTOM);
   const creditFadeStart = controlsBottom + RIDE_HEIGHT;
   const position = useSharedValue(0);
   const sheetAt = useSharedValue(1);
   const ridesOnSheet = useAnimatedStyle(() => ({
+    transform: [{ translateY: position.value - rideLift.value }],
+    opacity: interpolate(position.value - rideLift.value, [creditFadeStart, creditFadeStart + 48], [0, 1], Extrapolation.CLAMP),
+  }));
+  const newsRidesOnSheet = useAnimatedStyle(() => ({
     transform: [{ translateY: position.value }],
-    opacity: interpolate(position.value, [creditFadeStart, creditFadeStart + 48], [0, 1], Extrapolation.CLAMP),
+    opacity: interpolate(position.value - rideLift.value, [creditFadeStart, creditFadeStart + 48], [0, 1], Extrapolation.CLAMP),
   }));
 
   // Where the sheet rests, read from its index as it moves as well as from onAnimate and onChange: onChange alone
@@ -709,9 +741,9 @@ export default function MapHome() {
       framePadding({
         areaHeight,
         topCovered: controlsBottom,
-        bottomCovered: areaHeight * SNAPS[Math.min(Math.max(index, 0), TOP_SNAP)] + RIDE_HEIGHT,
+        bottomCovered: (index === 1 ? middleHeight : areaHeight * SNAPS[Math.min(Math.max(index, 0), TOP_SNAP)]) + RIDE_HEIGHT + newsRoom,
       }),
-    [areaHeight, controlsBottom],
+    [areaHeight, controlsBottom, middleHeight, newsRoom],
   );
 
   // Each circle is framed around everyone on show once its first spots are in, and again only if a slow spot adds
@@ -1041,11 +1073,19 @@ export default function MapHome() {
             <CenterIcon color={ink} />
           </Pressable>
         </Animated.View>
+        {newsWaiting !== null ? (
+          <Animated.View
+            pointerEvents={sheetIndex === TOP_SNAP ? 'none' : 'box-none'}
+            style={[styles.newsOnSheet, { top: -(newsHeight + NEWS_ABOVE_SHEET) }, newsRidesOnSheet]}
+          >
+            <NewsCard card={newsWaiting} onLayout={(event) => setNewsHeight(Math.round(event.nativeEvent.layout.height))} />
+          </Animated.View>
+        ) : null}
 
         <BottomSheet
           ref={sheet}
           index={1}
-          snapPoints={SNAP_POINTS}
+          snapPoints={snapPoints}
           enableDynamicSizing={false}
           animatedPosition={position}
           animatedIndex={sheetAt}
@@ -1221,6 +1261,7 @@ const styles = StyleSheet.create({
   sheet: { borderTopLeftRadius: 28, borderTopRightRadius: 28 },
   handle: { width: 40, height: 5, borderRadius: 3 },
   list: { paddingHorizontal: 20, paddingBottom: 24 },
+  newsOnSheet: { position: 'absolute', left: 16, right: 16, alignItems: 'center' },
   // Unfolded, the page keeps a readable width, centred, and the map fills the screen (docs/conventions/foldables.md).
   page: { width: '100%', maxWidth: READABLE_WIDTH, alignSelf: 'center' },
   // The people list keeps a readable width when the sheet spans an unfolded Fold (`foldables.md`); the map fills it.
