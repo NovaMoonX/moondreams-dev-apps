@@ -384,6 +384,23 @@ class PlaceWatchTest {
     }
 
     @Test
+    fun aVisitSentAfterHiddenAndBackGoesOnlyToCirclesThatHeardBothThenAndNow() {
+        // Kept while Family heard; then Hidden for a while; then sharing again, now with Friends too. When it finally
+        // goes, it is judged by the narrower of the two: who heard when it happened and who hears now.
+        val back = PlaceWatch.process(
+            PlacesState(),
+            PlaceEvent.SetPlaces(9, listOf(home.copy(reportTo = listOf("fam", "friends"))), PlaceWatch.ANDROID_LIMIT),
+        ).state
+        assertEquals(listOf("fam"), PlaceWatch.audienceNow(back, home.id, listOf("fam")))
+        // Back, but only to Friends: Family, which heard then, has stopped hearing, so nobody is told.
+        val friendsOnly = PlaceWatch.process(
+            PlacesState(),
+            PlaceEvent.SetPlaces(10, listOf(home.copy(reportTo = listOf("friends"))), PlaceWatch.ANDROID_LIMIT),
+        ).state
+        assertEquals(emptyList(), PlaceWatch.audienceNow(friendsOnly, home.id, listOf("fam")))
+    }
+
+    @Test
     fun aKeptVisitGoesOnlyToCirclesThatStillHearWhenItIsSent() {
         val two = home.copy(reportTo = listOf("fam", "friends"))
         val state = PlaceWatch.process(PlacesState(), PlaceEvent.SetPlaces(0, listOf(two), PlaceWatch.ANDROID_LIMIT)).state

@@ -131,11 +131,16 @@ onFlowComplete:
 - waitForAnimationToEnd
 - takeScreenshot: 05-not-sent-yet
 - runFlow: ../net/restore.yaml
+# The database library can take up to about a minute to reconnect (#1990): wait 90 s, and log the real time.
 - extendedWaitUntil:
     visible:
       id: circle-switcher
       text: "Family. Your sharing: Hidden. Switch circle"
-    timeout: 30000
+    timeout: 90000
+- runScript:
+    file: ../net/cleared.js
+    env:
+      WHAT: circle-badge-Hidden-sent
 # Back as the seed left it, for the flows after this one.
 - runScript:
     file: lib/my-circle.js
