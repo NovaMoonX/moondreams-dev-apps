@@ -59,6 +59,23 @@ saves battery. It isn't used for health or fitness."
 **Gap:** Google asks apps with `ACTIVITY_RECOGNITION` to say plainly how they use it. **Waybi keeps an eye out** says
 it checks only as often as it needs to, but doesn't name physical activity before Android asks for it.
 
+## From the update with Report a problem
+
+Not in 0.1.7. No new permission: shaking to report reads the motion sensor only while Waybi is open, and
+`expo-sensors@~58.0.5` carries `ACTIVITY_RECOGNITION`, which Waybi already asks for and explains above. Add the
+library to the list below in the PR that adds it.
+
+| What a report holds | Google Play, Data safety | Apple, App Privacy |
+| --- | --- | --- |
+| Who sent it and their name | User IDs, Name | User ID, Name |
+| Their words and answers | Other user-generated content | Customer Support |
+| A screen picture, only if they add one | Photos | Photos or Videos |
+| Phone model, version, signal, battery over 3 days, permissions, counts, the last error's code (never its message) | Diagnostics (not Crash logs: no crash data or stack traces) | Performance Data (the battery log is energy use), Other Diagnostic Data |
+
+Optional, linked to the person, not used to track, encrypted on the way, kept a year (pictures 30 days) or until the
+account is deleted. Firebase, Google Drive and Anthropic handle reports on Nova's behalf, which Google doesn't count as
+sharing. Checked against Google's Data safety help (answer 10787469) and Apple's App Privacy Details page, Dec 28.
+
 ## Libraries checked
 
 Each native app dependency, with the version its permissions were read at. A new or changed one needs its manifest
