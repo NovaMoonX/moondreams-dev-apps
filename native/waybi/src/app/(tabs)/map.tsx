@@ -885,6 +885,9 @@ export default function MapHome() {
   const [pinPoints, setPinPoints] = useState('not read');
   // What lies over the map, measured where it is now: Center on me, the map credit and the What's new card.
   const centerRef = useRef<ComponentRef<typeof Pressable>>(null);
+  // Dev builds only: when the camera last started and stopped moving, so a flow taps only once the map is still (a tap
+  // during a camera move only stops the move).
+  const cameraMoves = useRef({ will: 0, did: 0 });
   const creditRef = useRef<ComponentRef<typeof Pressable>>(null);
   const newsRef = useRef<ComponentRef<typeof Animated.View>>(null);
   const readPinPoints = () => {
@@ -924,9 +927,10 @@ export default function MapHome() {
           // A spot on the map with no pin, for a tap that should close a pile: on the side away from the pile, at the
           // pile's height, and clear of everything over the map.
           const pile = piles.find((candidate) => candidate.ids.length > 1);
-          const pileAt = pile
-            ? named.find((point) => point.label === 'pile' || pile.ids.some((id) => (id === ME ? 'me' : byUid[id]?.name) === point.label))
-            : undefined;
+          const pileAt =
+            (pile
+              ? named.find((point) => point.label === 'pile' || pile.ids.some((id) => (id === ME ? 'me' : byUid[id]?.name) === point.label))
+              : undefined) ?? named.find((point) => point.label !== 'me');
           const emptyX = pileAt && pileAt.x > mapSize.width / 2 ? mapSize.width * 0.12 : mapSize.width * 0.88;
           setPinPoints(
             [
@@ -935,6 +939,8 @@ export default function MapHome() {
               // Center on me's own touch box, so a flow can tap just outside it and see the map take that tap.
               ...(center ? [`center-box@${px(center.left - left, center.top - top)},${px(center.right - left, center.bottom - top)}`] : []),
               // Only the pins the frame was made around; before any frame, every pin.
+              // Still once the last move has ended and nothing has moved for half a second.
+              `camera:${cameraMoves.current.will > cameraMoves.current.did || Date.now() - cameraMoves.current.did < 500 ? 'moving' : 'still'}`,
               pinsClear(
                 named.filter(
                   (_, i) => framedUids.current.size === 0 || spots[i].uids.some((id) => framedUids.current.has(id)),
@@ -1091,6 +1097,7 @@ export default function MapHome() {
             compass={false}
             touchPitch={false}
             onRegionWillChange={(event) => {
+              if (__DEV__) cameraMoves.current.will = Date.now();
               markTiles(false);
               if (!event.nativeEvent.userInteraction) return;
               touched.current = frameFor;
@@ -1098,6 +1105,7 @@ export default function MapHome() {
               setOpenKey(null);
             }}
             onRegionDidChange={(event) => {
+              if (__DEV__) cameraMoves.current.did = Date.now();
               setZoom(event.nativeEvent.zoom);
               if (__DEV__) setShownZoom(event.nativeEvent.zoom);
               setMapMoved((count) => count + 1);
