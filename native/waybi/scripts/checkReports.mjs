@@ -20,7 +20,6 @@ import {
   thanksLine,
   whenLine,
 } from '../src/reports/reportModel.ts';
-import { fitsReportWords } from '../src/reports/buttonFit.ts';
 import { topOutset } from '../src/reports/wide.ts';
 import { REPORT_SCREENS, reportScreen } from '../src/reports/screens.ts';
 import { leftOutLine, pictureLine, sentRows } from '../src/reports/sentCopy.ts';
@@ -400,14 +399,11 @@ check('the app and the server agree on the paths, the statuses and the longest r
   const statuses = /REPORT_STATUSES = \[([^\]]+)\]/.exec(server)?.[1].match(/[a-z]+/g);
   assert.deepEqual(statuses, Object.keys(STATUS_LOOK));
 });
-check('Report a problem shows its words beside a tab’s title only where they fit', () => {
-  // The row is the screen without its 20 point margins; the titles are as wide as Fredoka draws them at 30 points.
-  const fits = (row, taken, beside, fontScale = 1) => fitsReportWords({ row, taken, fontScale, beside });
-  assert.ok(fits(371, 104, 1), 'Sharing on a Pixel 7');
-  assert.ok(!fits(320, 104 * 1.3, 1, 1.3), 'Sharing on a OnePlus 12, large text');
-  assert.ok(fits(600, 90 * 1.3, 2, 1.3), 'Places on an unfolded Fold 8, large text');
-  assert.ok(!fits(320, 90 * 1.3, 2, 1.3), 'Places on a OnePlus 12, large text');
-  assert.ok(!fits(0, 0, 1), 'not measured yet');
+check('Report a problem is the same round button on every tab, with its words for screen readers', () => {
+  const button = readFileSync(join(ROOT, 'native/waybi/src/reports/ReportButton.tsx'), 'utf8');
+  assert.ok(/export function ReportButton\(\)/.test(button), 'it can look different from one tab to the next');
+  assert.ok(!/^\s*Report a problem\s*$/m.test(button), 'it shows its words');
+  assert.ok(/accessibilityLabel=\{[^}]*'Report a problem'\}/s.test(button.replace(/\$\{[^}]*\}/g, '')), 'a screen reader hears no name');
 });
 
 check('every tab has your picture in its corner, the one way to Your account', () => {

@@ -178,7 +178,8 @@ onFlowComplete:
 - tapOn:
     id: tab-sharing
 - extendedWaitUntil:
-    visible: The map shows who you see. This is who sees you.
+    visible:
+      id: sharing-screen
     timeout: 10000
 - waitForAnimationToEnd
 - takeScreenshot: 11-sharing

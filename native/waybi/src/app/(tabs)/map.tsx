@@ -1027,7 +1027,7 @@ export default function MapHome() {
                   <AddPersonIcon color={ink} />
                 </Pressable>
               ) : null}
-              <ReportButton isRound />
+              <ReportButton />
             </Animated.View>
           </View>
         </View>
