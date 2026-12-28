@@ -38,6 +38,6 @@ appId: dev.moondreams.waybi
         id: tab-map
     commands:
       - extendedWaitUntil:
-          visible: Your account|Start a circle or join one|Your circles|Map
+          visible: Your account|Start a circle or join one|Your circles|Map|Waybi keeps an eye out
           timeout: 20000
 - takeScreenshot: 03-home
