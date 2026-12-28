@@ -1,12 +1,11 @@
-import { Avatar } from '@moondreamsdev/dreamer-ui/components';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
 import { shallowEqual } from 'react-redux';
 
 import { useAppSelector } from '@/store';
-import { getInitials } from '@/utils/accountUtils';
 
 import { selectCatsByHousehold } from '../store/selectors';
 import { getRecentAdoptionAnniversaries, getUpcomingBirthdays } from '../utils/catAnniversaries';
+import CatPicture from './CatPicture';
 
 interface CatAnniversaryBannersProps {
   householdId: string;
@@ -66,12 +65,7 @@ function CatAnniversaryBanners({ householdId }: CatAnniversaryBannersProps) {
 
               return (
                 <li key={cat.id} className='flex items-center gap-2'>
-                  <Avatar
-                    src={cat.photoURL ?? undefined}
-                    initials={cat.photoURL ? undefined : getInitials(cat.name)}
-                    size='sm'
-                    className='shrink-0'
-                  />
+                  <CatPicture name={cat.name} photoURL={cat.photoURL} className='shrink-0' />
                   <span className='text-sm font-medium text-amber-950 dark:text-amber-100'>
                     {cat.name} — {getBirthdayCopy(entry.daysUntil)}
                   </span>
@@ -97,12 +91,7 @@ function CatAnniversaryBanners({ householdId }: CatAnniversaryBannersProps) {
 
               return (
                 <li key={cat.id} className='flex items-center gap-2'>
-                  <Avatar
-                    src={cat.photoURL ?? undefined}
-                    initials={cat.photoURL ? undefined : getInitials(cat.name)}
-                    size='sm'
-                    className='shrink-0'
-                  />
+                  <CatPicture name={cat.name} photoURL={cat.photoURL} className='shrink-0' />
                   <span className='text-sm font-medium text-sky-950 dark:text-sky-100'>
                     {cat.name} — {getAnniversaryCopy(entry.daysSince, entry.yearsSinceAdoption)}
                   </span>

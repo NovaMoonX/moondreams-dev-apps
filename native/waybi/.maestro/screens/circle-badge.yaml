@@ -177,3 +177,17 @@ onFlowComplete:
     env:
       LEVEL: live
       NAME: Family
+
+# The list pulled all the way up leaves the whole circle button in view, at large text too (#1981). The same drags as
+# ci/map.yaml: folded, then to the top in one.
+- swipe:
+    start: 50%, 50%
+    end: 50%, 92%
+    duration: 400
+- waitForAnimationToEnd
+- swipe:
+    start: 50%, 76%
+    end: 50%, 6%
+    duration: 450
+- waitForAnimationToEnd
+- takeScreenshot: 06-list-at-the-top
