@@ -10,6 +10,7 @@ import {
   type SharingStore,
 } from './sharingSync.js';
 import { syncLiveWanted } from './liveWanted.js';
+import { quietEndedAt } from './visitAlerts.js';
 
 if (getApps().length === 0) {
   initializeApp();
@@ -48,6 +49,17 @@ export const syncWaybiCircleMember = onValueWritten(
   { ...TRIGGER_OPTIONS, ref: '/waybi/circles/{cid}/members/{uid}' },
   async (event) => {
     const { cid, uid } = event.params;
+    // Hidden turned off or a break ended early: kept first, so a visit from the quiet time that uploads right after
+    // finds it (sendVisitAlerts). Server-only, with no rule, so no phone reads or writes it.
+    const quietEnded = quietEndedAt(
+      event.data.before.val(),
+      event.data.after.val(),
+      Date.now(),
+    );
+    if (quietEnded !== null)
+      await event.data.after.ref.root
+        .child(`waybi/visitQuiet/${uid}/${cid}`)
+        .set(quietEnded);
     const written = await syncMember(
       rtdbStore(event.data.after.ref.root),
       cid,

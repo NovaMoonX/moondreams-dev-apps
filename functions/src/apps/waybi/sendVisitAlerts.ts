@@ -29,6 +29,8 @@ const visitStore = (root: Reference): VisitAlertStore => ({
   memberIds: async (cid) =>
     // Shallow would be lighter, but member records are small and a circle holds at most 50 people.
     keysOf((await root.child(`waybi/circles/${cid}/members`).get()).val()),
+  quietUntil: async (uid, cid) =>
+    (await root.child(`waybi/visitQuiet/${uid}/${cid}`).get()).val(),
   circlePlace: async (cid, pid) =>
     (await root.child(`waybi/circlePlaces/${cid}/${pid}`).get()).val(),
   isQuiet: async (uid, cid, pid) =>
