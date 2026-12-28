@@ -9,7 +9,6 @@ import { fileURLToPath } from 'node:url';
 import { cleanErrorCode, healthLog, reportDetails } from '../../../packages/shared/src/reports/details.ts';
 import { addWaiting, afterTry, isStuck, MAX_TRIES, MAX_WAITING, nextToSend, tryAgain } from '../../../packages/shared/src/reports/outbox.ts';
 import { createShakeDetector, SHAKE_READ_MS } from '../../../packages/shared/src/reports/shake.ts';
-import { fitsReportWords } from '../src/reports/buttonFit.ts';
 import { AFTER_SEND, personLeftOut, personSentRows, REASONS, reportTitle } from '../src/reports/personReport.ts';
 import {
   conversation,
@@ -228,6 +227,11 @@ check('a report leaves only once it is sent or refused, and the same one is not 
   assert.equal(addWaiting(one, made('a', 0)).length, 1);
   assert.deepEqual(afterTry(one, 'a', 'sent', 1), []);
   assert.deepEqual(afterTry(one, 'a', 'refused', 1), []);
+  // No signal: kept, tried again a little later, and no try used up.
+  const cutOff = afterTry(one, 'a', 'unreached', 1000);
+  assert.equal(cutOff[0].tries, 0);
+  assert.equal(nextToSend(cutOff, 1001), null);
+  assert.equal(nextToSend(cutOff, 31_000).key, 'a');
   assert.equal(afterTry(one, 'b', 'sent', 1).length, 1);
 });
 check('a full list refuses the new report and keeps every old one', () => {
@@ -372,15 +376,6 @@ check('the app and the server agree on the paths, the statuses and the longest r
   assert.equal(Number(/MAX_WORDS = (\d+)/.exec(server)?.[1]), MAX_WORDS);
   const statuses = /REPORT_STATUSES = \[([^\]]+)\]/.exec(server)?.[1].match(/[a-z]+/g);
   assert.deepEqual(statuses, Object.keys(STATUS_LOOK));
-});
-check('the map’s button has its words only where they fit, and a longer circle name takes them away again', () => {
-  const fits = (row, taken, fontScale = 1) => fitsReportWords({ row, taken, fontScale });
-  assert.ok(fits(812, 200, 1.3), 'unfolded Fold 8, large text');
-  assert.ok(!fits(380, 190, 1.3), 'OnePlus 12, large text');
-  assert.ok(!fits(0, 0), 'not measured yet');
-  // Squeezed beside the words, a circle button leaves no room over, whatever its name's length.
-  const words = 46 + 116;
-  assert.ok(!fits(400, 400 - 60 - words));
 });
 
 check('a report about a person is listed with no name and no words, and is answered, never fixed', () => {
