@@ -8,6 +8,7 @@
 # new test data folded Your places' Work out of sight, unseen for days).
 # When every screen runs, a third screens runner, screens-3, shares the light pass (scripts/ciShare.sh); otherwise it
 # isn't in the matrix at all, so ordinary PRs keep two screens runners (about three phone machines run at once).
+# Arriving at places has its own part, places, which runs on every release and whenever tracking changes.
 # parts is the matrix's list of parts, as JSON.
 # Env: EVENT, APP, SCREENS, LIVE, TRACKING, ALL_SCREENS, LIVE_LABEL, RELEASE, SCREENS_LIB. Tested by scripts/ciPartsTest.sh.
 set -euo pipefail
@@ -25,11 +26,23 @@ echo "release=$release" >> "$out"
 all_screens=false
 [ "$EVENT" = pull_request ] && { [ "$release" = true ] || [ "${ALL_SCREENS:-false}" = true ] || [ "${SCREENS_LIB:-false}" = true ]; } && all_screens=true
 echo "all-screens=$all_screens" >> "$out"
-if [ "$all_screens" = true ]; then
-  echo 'parts=["core","screens","screens-2","screens-3","live"]' >> "$out"
+# Spread: five or more changed screens flows. Each changed screen also runs on four phones (two Fold 8 screens, three
+# buttons, the OnePlus 12), so two runners each taking two of those passed the 70-minute limit (Dec 28: the second
+# group's 13 changed screens came to about 80 minutes). Then four screens runners each take one phone and a quarter of
+# the light pass.
+changed=0
+[ -n "${SCREENS:-}" ] && changed=$(printf '%s\n' $SCREENS | sed -E 's#.*/##; s#(\.after-theme)?\.yaml$##' | sort -u | grep -c .)
+spread=false
+[ "$EVENT" = pull_request ] && [ "$changed" -ge 5 ] && spread=true
+echo "spread-screens=$spread" >> "$out"
+if [ "$spread" = true ]; then
+  echo 'parts=["core","screens","screens-2","screens-3","screens-4","live","places"]' >> "$out"
+  echo "run-screens-3=true" >> "$out"; echo "run-screens-4=true" >> "$out"
+elif [ "$all_screens" = true ]; then
+  echo 'parts=["core","screens","screens-2","screens-3","live","places"]' >> "$out"
   echo "run-screens-3=true" >> "$out"
 else
-  echo 'parts=["core","screens","screens-2","live"]' >> "$out"
+  echo 'parts=["core","screens","screens-2","live","places"]' >> "$out"
 fi
 not_run=""
 skip() { echo "run-$1=false" >> "$out"; not_run+="$1: $2"$'\n'; }
@@ -38,6 +51,7 @@ if [ "$EVENT" = push ]; then
   skip screens "pushes to main run no flows."
   skip screens-2 "pushes to main run no flows."
   skip live "pushes to main run no flows; Live with Waybi closed runs on main by hand."
+  skip places "pushes to main run no flows."
 else
   echo "run-core=true" >> "$out"
   if [ "$EVENT" = pull_request ] && { [ "$all_screens" = true ] || [ -n "${SCREENS:-}" ]; }; then
@@ -53,6 +67,15 @@ else
     echo "run-live=true" >> "$out"
   else
     skip live "this PR changes no Live or tracking code and has no live-closed label."
+  fi
+  # Arriving at places (scripts/ciPlaceArrival.sh, visits-offline.yaml) on its own runner: with tracking after power
+  # saving it would take the live part past its limit (Dec 28, about 20 to 30 minutes on top of live's 44).
+  if [ "$EVENT" = pull_request ] && { [ "$release" = true ] || [ "${TRACKING:-false}" = true ]; }; then
+    echo "run-places=true" >> "$out"
+  elif [ "$EVENT" = pull_request ]; then
+    skip places "this PR changes no tracking code and isn't a release."
+  else
+    skip places "a run on main checks Live, not arriving at places."
   fi
 fi
 { echo "not-run<<EOF"; printf '%s' "$not_run"; echo "EOF"; } >> "$out"

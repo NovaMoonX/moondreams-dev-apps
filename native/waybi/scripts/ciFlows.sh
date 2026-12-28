@@ -188,9 +188,11 @@ fi
 # and unfolded; screens-2 takes three-button navigation and the owner's OnePlus 12. One runner for all five passes
 # went past its 70-minute limit on 0.1.4's release PR (#1882: eight changed screens).
 # When every screen runs, screens-3 shares the light pass with them (scripts/ciShare.sh) and takes no device pass.
-runs screens || runs screens-2 || runs screens-3 || screens=()
+# With five or more changed screens (spread), screens to screens-4 each take a quarter of the light pass and one phone.
+runs screens || runs screens-2 || runs screens-3 || runs screens-4 || screens=()
 # Each screens runner writes its own failures file, since the runners' files land in one folder on the PR.
 FAILS_NAME=failures.txt; [ "$PART" = screens-2 ] && FAILS_NAME=failures-2.txt; [ "$PART" = screens-3 ] && FAILS_NAME=failures-3.txt
+[ "$PART" = screens-4 ] && FAILS_NAME=failures-4.txt
 # shellcheck source=ciShare.sh
 source scripts/ciShare.sh
 # The same flow named twice (its file and its after-theme file both changed) runs once.
@@ -295,7 +297,8 @@ if [ ${#screens[@]} -gt 0 ]; then
   # Dec 28), and two would again once the screens flows in open PRs land. home runs first on each, so each runner's
   # saved test data is the copy taken after home. Otherwise only the screens runner takes the light pass, as before.
   mode_screens=("${screens[@]}")
-  if [ "${ALL_SCREENS:-false}" = true ] && [ "$PART" != all ]; then
+  # Spread (five or more changed screens): the four screens runners share it the same way, even without all-screens.
+  if { [ "${ALL_SCREENS:-false}" = true ] || [ "${SPREAD_SCREENS:-false}" = true ]; } && [ "$PART" != all ]; then
     mapfile -t mode_screens < <(screens_share "$PART" "${screens[@]}")
   else
     runs screens || modes=()
@@ -363,11 +366,23 @@ if [ ${#screens[@]} -gt 0 ]; then
   # the largest text the tab labels follow (1.3): on 0.1.3 its Map and Sharing labels were still cut off by the buttons.
   devices=("fold-folded:1248x1972:420:gesture" "fold-unfolded:1828x2448:400:gesture" "three-button:::threebutton"
     "oneplus-12:1080x2376:480:threebutton:1.3")
-  case "$PART" in
-    screens) devices=("${devices[@]:0:2}") ;;
-    screens-2) devices=("${devices[@]:2}") ;;
-    screens-3) devices=() ;;
-  esac
+  # Spread (five or more changed screens, scripts/ciParts.sh): one phone on each of the four screens runners, since two
+  # on one runner came to about 80 minutes with the second group's 13 changed screens (Dec 28). The folded Fold 8, with
+  # the keyboard check, stays on screens.
+  if [ "${SPREAD_SCREENS:-false}" = true ]; then
+    case "$PART" in
+      screens) devices=("${devices[@]:0:1}") ;;
+      screens-2) devices=("${devices[@]:1:1}") ;;
+      screens-3) devices=("${devices[@]:2:1}") ;;
+      screens-4) devices=("${devices[@]:3:1}") ;;
+    esac
+  else
+    case "$PART" in
+      screens) devices=("${devices[@]:0:2}") ;;
+      screens-2) devices=("${devices[@]:2}") ;;
+      screens-3) devices=() ;;
+    esac
+  fi
   # Which screens: the ones this PR changed, plus Home and the tab bar. With the all-screens label, every screen once
   # in light already takes about 11 minutes, and three more passes of all of them would pass the job's 40-minute limit
   # (#1780's first run), so all-screens adds no extra device pictures beyond those.
@@ -453,10 +468,12 @@ if runs live && [ "${POWER_SAVE:-false}" = true ]; then
   fi
 fi
 # Arriving at places (#1605, the switch-on PR on #1707), about 18 minutes, for PRs that change tracking or places
-# (mobile-qa.yml sets POWER_SAVE for both), in the live part: a real arrival at a watched place is saved, nothing is
+# (mobile-qa.yml's tracking paths cover both), in its own part, places: a real arrival at a watched place is saved, nothing is
 # saved while no circle hears or without location all the time (scripts/ciPlaceArrival.sh), and an arrival kept
 # offline goes once the phone is back, but never once nobody hears (.maestro/ci/visits-offline.yaml).
-if runs live && [ "${POWER_SAVE:-false}" = true ]; then
+# The places part runs on every release and whenever tracking changes; in live, after tracking after power saving, it
+# took that part past its limit (Dec 28).
+if runs places; then
   mkdir -p "$OUT/place-arrival"
   echo "::group::Arriving at places: signing in and starting tracking"
   (cd .maestro/ci && mtest "Arriving at places" power-save.yaml --test-output-dir "../../$OUT/place-arrival" > "../../$OUT/place-arrival/maestro.log" 2>&1)
