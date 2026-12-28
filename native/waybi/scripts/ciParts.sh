@@ -25,7 +25,19 @@ echo "release=$release" >> "$out"
 all_screens=false
 [ "$EVENT" = pull_request ] && { [ "$release" = true ] || [ "${ALL_SCREENS:-false}" = true ] || [ "${SCREENS_LIB:-false}" = true ]; } && all_screens=true
 echo "all-screens=$all_screens" >> "$out"
-if [ "$all_screens" = true ]; then
+# Spread: five or more changed screens flows. Each changed screen also runs on four phones (two Fold 8 screens, three
+# buttons, the OnePlus 12), so two runners each taking two of those passed the 70-minute limit (Dec 28: #1926 alone
+# took 63 minutes, and the next group's 13 changed screens came to about 80). Then four screens runners each take one
+# phone and a quarter of the light pass.
+changed=0
+[ -n "${SCREENS:-}" ] && changed=$(printf '%s\n' $SCREENS | sed -E 's#.*/##; s#(\.after-theme)?\.yaml$##' | sort -u | grep -c .)
+spread=false
+[ "$EVENT" = pull_request ] && [ "$changed" -ge 5 ] && spread=true
+echo "spread-screens=$spread" >> "$out"
+if [ "$spread" = true ]; then
+  echo 'parts=["core","screens","screens-2","screens-3","screens-4","live"]' >> "$out"
+  echo "run-screens-3=true" >> "$out"; echo "run-screens-4=true" >> "$out"
+elif [ "$all_screens" = true ]; then
   echo 'parts=["core","screens","screens-2","screens-3","live"]' >> "$out"
   echo "run-screens-3=true" >> "$out"
 else
