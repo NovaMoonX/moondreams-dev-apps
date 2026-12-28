@@ -18,10 +18,11 @@ export function PictureCard({ draft }: { draft: ReportDraft }) {
       </View>
     );
   const line = pictureLine(about.shows);
+  // The first sentence is a promise about what isn't sent, so it stays though the button hints at it.
   if (!isPictureIn)
     return (
       <View className='bg-muted items-start gap-3 rounded-[18px] p-3.5'>
-        <Text className='text-muted-foreground font-sans text-sm'>{line}</Text>
+        <Text className='text-muted-foreground font-sans text-sm'>{`Left out unless you add it. ${line}`}</Text>
         <Button testID='add-picture' size='sm' variant='outline' className='bg-background' onPress={() => setPictureIn(true)}>
           Add the picture
         </Button>
