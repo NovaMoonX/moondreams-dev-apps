@@ -6,6 +6,7 @@
 # pr-wrap-up's publish-screenshots.sh.
 # Needs GH_TOKEN, PR, RUN_ID, RUN_URL, HEAD_SHA, GITHUB_REPOSITORY and OUTCOME: success, failure, cancelled, or skipped
 # (a step before the flows failed).
+# NOT_RUN, if set: one line per part that didn't run, "part: why".
 set -uo pipefail
 OUT=.qa/ci
 SLUG="$GITHUB_REPOSITORY"
@@ -105,6 +106,13 @@ case "$OUTCOME" in
     [ -z "$failed" ] && failed="$(grep -m1 -E '^\[Failed\]' "$OUT/delete-account.log" 2>/dev/null | sed 's/^/Delete account: /' || true)"
     head="**Failed.** ${failed:-The flows didn't finish; the run's log says where it stopped.}" ;;
 esac
+# A part that didn't run is named here, so its passed check is never read as a pass (Dec 25).
+if [ -n "${NOT_RUN:-}" ]; then
+  head+="
+
+**Skipped, not run:**
+$(printf '%s\n' "$NOT_RUN" | sed '/^$/d; s/^\([^:]*\): /- \1: /')"
+fi
 body="$MARK
 ### Phone checks on an Android emulator
 $head
@@ -112,7 +120,7 @@ $head
 Commit \`${HEAD_SHA:0:7}\` · [run and its files]($RUN_URL)
 
 $imgs"
-# The two screens runners each write their own failures file (failures.txt and failures-2.txt).
+# Each screens runner writes its own failures file (failures.txt, failures-2.txt, failures-3.txt, failures-4.txt).
 fails="$(cat "$OUT"/screens/failures*.txt 2>/dev/null || true)"
 if [ -n "$fails" ]; then
   body+="

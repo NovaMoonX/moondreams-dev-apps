@@ -66,7 +66,7 @@ interface AttentionRow {
   doctorName?: string | null;
 }
 
-type AvatarSize = 'xs' | 'sm' | 'md' | 'lg' | 'xl' | '2xl';
+type AvatarSize = 'xs' | 'sm' | 'md' | 'lg';
 
 /** Matches dreamer-ui's real Avatar size scale, so the litter-box icon circle lines up exactly with cat avatars next to it. */
 const AVATAR_SIZE_CLASSES: Record<AvatarSize, string> = {
@@ -74,8 +74,6 @@ const AVATAR_SIZE_CLASSES: Record<AvatarSize, string> = {
   sm: 'h-10 w-10',
   md: 'h-12 w-12',
   lg: 'h-16 w-16',
-  xl: 'h-20 w-20',
-  '2xl': 'h-24 w-24',
 };
 
 /** Kept as a plain top-level helper (rather than inline in the component) so `Date.now()` isn't called directly in render. */
