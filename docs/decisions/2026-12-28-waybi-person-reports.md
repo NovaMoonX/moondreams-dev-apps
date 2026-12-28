@@ -40,6 +40,7 @@ There is no button for this yet; the owner does it in the Firebase console, from
 ## Known limits
 
 - The reason (one of four, with no name) stays in the sheet's version history, which Google keeps.
+- What the owner writes in **Answers** leaves the sheet once it is sent, but Google keeps it in the sheet's history. So an answer there shouldn't name anyone.
 - Someone reported can make their report go by deleting their account. That takes 14 days, and the report is read long before.
 - The owner's notification needs Waybi on her phone, signed in as the owner. Without it the report is in the sheet, and the log says she wasn't told (`waybi.reports.ownerNotTold`).
 

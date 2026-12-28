@@ -33,6 +33,8 @@ export type Book = {
   answer: string;
   isNumber(value: unknown): value is string;
   exampleNumber: string;
+  /** Whether the owner's words leave the sheet once they are sent; they are in the report's own file from then on. */
+  isAnswerCleared: boolean;
   /** What each choice in **Then** turns a report into. */
   answers: Record<string, ReportStatus>;
   toFileText(number: string, report: ProblemReport, zone: string): string;
@@ -162,6 +164,7 @@ export const PROBLEMS: Book = {
   answer: 'waybi/meta/reportAnswer',
   isNumber: isProblemNumber,
   exampleNumber: 'WB-12',
+  isAnswerCleared: false,
   answers: Object.fromEntries(
     AFTER_ANSWER.map((status) => [STATUS_WORDS[status], status]),
   ),
@@ -551,11 +554,12 @@ export async function sendAnswers(
       at > 0 && isTicked(row[3]) && isSameAnswer(toAnswer(row), answer),
   );
   // Not there any more: she changed it while it went, and what she has now is read as a new answer.
-  if (index !== -1)
-    await sheet.write('Answers', index + 1, 4, [
-      false,
-      why ?? `Sent ${shownAt(now, zone)}`,
-    ]);
+  if (index !== -1) {
+    const outcome = [false, why ?? `Sent ${shownAt(now, zone)}`];
+    if (why === null && bookOf(sheet).isAnswerCleared)
+      await sheet.write('Answers', index + 1, 2, ['', answer.then, ...outcome]);
+    else await sheet.write('Answers', index + 1, 4, outcome);
+  }
   await store.update({ [bookOf(sheet).answer]: null });
   await sheet.pause();
   return sendAnswers(store, sheet, now, zone, {

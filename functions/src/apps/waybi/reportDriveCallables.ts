@@ -29,11 +29,8 @@ import {
   revokeUnlessUsed,
   storeRefreshToken,
 } from '../../connections/tokens.js';
-import {
-  findPersonPlace,
-  PERSON_DRIVE_PATH,
-  readPersonDrive,
-} from './personDrive.js';
+import { matchPersonReports } from './personDeskJobs.js';
+import { PERSON_DRIVE_PATH, readPersonDrive } from './personDrive.js';
 import {
   DRIVE_PATH,
   forgetFiles,
@@ -52,6 +49,8 @@ if (getApps().length === 0) {
 }
 
 const ADMIN_EMAIL = 'nova@moondreams.dev';
+/** The most connecting waits for reports about people to go in. */
+const PEOPLE_WAIT_MS = 45_000;
 const CONNECTOR = 'waybi:reports';
 const OPTIONS: CallableOptions = {
   region: 'us-central1',
@@ -227,8 +226,6 @@ export const finishWaybiReportDrive = onCall(OPTIONS, async (request) => {
     const place = before && (await lookForDrive(token, before));
     // Deleting takes along the files of a folder in the trash. One Google hides is left for the owner to delete.
     if (place === 'missing' || place === 'gone') await forgetFiles(token);
-    // The one for reports about people has the same sign-in; the next report, or the day's match, makes a new one.
-    await findPersonPlace(token);
     const { folderId, sheetId, reportsTabId } =
       before && place === 'there' ? before : await makeReportDrive(token);
     return {
@@ -245,6 +242,12 @@ export const finishWaybiReportDrive = onCall(OPTIONS, async (request) => {
     };
   });
   await getDatabase().ref(DRIVE_PATH).set(drive);
+  // Reports about people are read within a day, so the ones that waited go in now rather than with the day's match. It
+  // has the same sign-in and a folder of its own; whatever Google doesn't take now, the match does.
+  await Promise.race([
+    matchPersonReports().catch(() => undefined),
+    new Promise((resolve) => setTimeout(resolve, PEOPLE_WAIT_MS)),
+  ]);
   logger.info('waybi.reports.driveConnected', {
     isKept: before?.folderId === drive.folderId,
   });

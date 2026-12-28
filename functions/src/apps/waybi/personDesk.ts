@@ -40,6 +40,7 @@ export const PEOPLE: Book = {
   answer: 'waybi/meta/personReportAnswer',
   isNumber: isPersonNumber,
   exampleNumber: 'WP-3',
+  isAnswerCleared: true,
   answers: { 'A question for them': 'question', Answered: 'same' },
   toFileText: (number, report, zone) =>
     [

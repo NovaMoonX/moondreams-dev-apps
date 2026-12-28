@@ -23,7 +23,8 @@ const NEWS_TTL_SECONDS = 24 * 60 * 60;
 /** Tells the owner that a report about a person came in, so it is read within a day. Says nothing of who or what. */
 async function tellOwner(number: string) {
   const { uid } = await getAuth().getUserByEmail(ADMIN_EMAIL);
-  const isConnected = (await readReportDrive()) !== null;
+  const drive = await readReportDrive();
+  const isConnected = drive !== null && !drive.needsReconnect;
   const result = await pushToWaybi(getDatabase().ref(), [uid], {
     title: 'A report about a person',
     body: isConnected

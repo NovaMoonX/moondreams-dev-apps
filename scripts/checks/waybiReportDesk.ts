@@ -7,6 +7,11 @@ import {
 } from '../../functions/src/apps/waybi/problemReports.ts';
 import { PEOPLE } from '../../functions/src/apps/waybi/personDesk.ts';
 import {
+  HOLD_MS,
+  holdToClear,
+  holdToMake,
+} from '../../functions/src/apps/waybi/personPlace.ts';
+import {
   copyToDesk,
   HEADINGS,
   lastColumn,
@@ -624,6 +629,31 @@ await check(
 );
 
 await check(
+  'one run at a time makes or clears the folder for reports about people, and never one that another run made',
+  async () => {
+    const place = { folderId: 'F1', sheetId: 'S1', reportsTabId: 0 };
+    assert.deepEqual(holdToMake(null, NOW), { heldAt: NOW, oldFolderId: null });
+    assert.equal(holdToMake({ heldAt: NOW - 1 }, NOW), undefined);
+    assert.equal(holdToMake(place, NOW), undefined);
+    assert.equal(holdToMake({ heldAt: NOW - HOLD_MS }, NOW)?.heldAt, NOW);
+    const gone = { folderId: 'F1', isHidden: false };
+    const held = holdToClear({ ...place, oldFolderId: 'F0' }, gone, NOW);
+    assert.deepEqual(held, { heldAt: NOW, oldFolderId: 'F0' });
+    assert.equal(holdToMake(held, NOW + 1), undefined, 'not while it clears');
+    assert.equal(
+      holdToClear({ ...place, folderId: 'F2' }, gone, NOW),
+      undefined,
+      'a new folder stays',
+    );
+    assert.equal(
+      holdToClear(place, { ...gone, isHidden: true }, NOW)?.oldFolderId,
+      'F1',
+    );
+    assert.equal(holdToClear(null, gone, NOW), null);
+  },
+);
+
+await check(
   'an answer about a person reads as answered, never as staying the same',
   async () => {
     const s = setUp(
@@ -636,6 +666,12 @@ await check(
     );
     assert.deepEqual(await s.send(), { sent: 1, heldBack: 1 });
     assert.equal(s.stored('WP-2')!.status, 'same');
+    assert.deepEqual(
+      s.tabs.Answers[1].slice(0, 4),
+      ['WP-2', '', 'Answered', false],
+      'what she wrote leaves the sheet once it is sent',
+    );
+    assert.equal(s.tabs.Answers[2][1], 'Thanks.', 'and stays when it is not');
     await s.copy('WP-2');
     assert.equal(s.tabs.Reports[1][1], 'Answered');
   },

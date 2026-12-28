@@ -22,7 +22,8 @@ export const copyWaybiPersonReportToDrive = onValueWritten(
   {
     ...JOB,
     concurrency: 1,
-    timeoutSeconds: 120,
+    // Long enough to make the folder too, so a run never stops half way through it.
+    timeoutSeconds: 300,
     ref: '/waybi/personReports/{number}',
   },
   async (event) => {
@@ -60,7 +61,23 @@ export const sendWaybiPersonReportAnswers = onSchedule(
   },
 );
 
-/** Once a day, after old reports are cleared: Drive matches the reports again. */
+/** Makes the owner's sheet match the reports about people: every report has its files and one row, and nothing else does. */
+export async function matchPersonReports() {
+  const reports = ((await getDatabase().ref('waybi/personReports').get()).val() ??
+    {}) as Record<string, unknown>;
+  await withPersonDrive(
+    'waybi.personReports.match',
+    async (desk, zone) => {
+      const counts = await matchDesk(reportStore(), desk, reports, zone);
+      if (counts.failed > 0)
+        logger.error('waybi.personReports.matchPartly', counts);
+      else logger.info('waybi.personReports.matched', counts);
+    },
+    { isMaking: Object.keys(reports).length > 0, isChecking: true },
+  );
+}
+
+/** Once a day, after old reports are cleared. */
 export const matchWaybiPersonReportDrive = onSchedule(
   {
     ...JOB,
@@ -69,18 +86,6 @@ export const matchWaybiPersonReportDrive = onSchedule(
     timeoutSeconds: 540,
   },
   async () => {
-    const reports = ((
-      await getDatabase().ref('waybi/personReports').get()
-    ).val() ?? {}) as Record<string, unknown>;
-    await withPersonDrive(
-      'waybi.personReports.match',
-      async (desk, zone) => {
-        const counts = await matchDesk(reportStore(), desk, reports, zone);
-        if (counts.failed > 0)
-          logger.error('waybi.personReports.matchPartly', counts);
-        else logger.info('waybi.personReports.matched', counts);
-      },
-      { isMaking: Object.keys(reports).length > 0, isChecking: true },
-    );
+    await matchPersonReports();
   },
 );
