@@ -250,7 +250,7 @@ export async function clearReports(uid: string) {
   sweepPictures(uid, []);
 }
 
-/** Whether the phone is connected, for a report's details and for what a screen reads. */
+/** Whether Waybi's connection is up, for a report's details and what a screen reads. False isn't always no signal. */
 export const isOnlineNow = () => connected.get();
 export const useIsOnline = () => useStore(connected);
 /** False while reports wait for a signal. */
