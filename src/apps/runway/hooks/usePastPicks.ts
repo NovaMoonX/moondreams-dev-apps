@@ -10,7 +10,7 @@ import type { EnvelopePick } from '@apps/runway/utils/envelopeUse';
 
 const NO_PICKS: EnvelopePick[] = [];
 
-/** The picks from before the recent window, read once a visit. Ready also when the read failed, since the window's own picks still order a list. */
+/** The picks from before the recent window, read once a visit. Ready also when the read failed or is waiting for a connection, since the window's own picks still order a list. */
 export function usePastPicks() {
   const { user } = useAuth();
   const uid = user?.uid ?? null;
@@ -18,10 +18,11 @@ export function usePastPicks() {
   const isTrack = useAppSelector((state) =>
     isTrackingLevel(selectLevel(state)),
   );
-  const { data, isPending } = useQuery({
+  const { data, isFetched, fetchStatus } = useQuery({
     ...pastPicksQueryOptions(uid ?? '', recentFrom ?? 0),
     enabled: uid !== null && recentFrom !== null && isTrack,
   });
-  const isReady = recentFrom !== null && (!isTrack || !isPending);
+  const isReady =
+    recentFrom !== null && (!isTrack || isFetched || fetchStatus === 'paused');
   return { picks: data ?? NO_PICKS, isReady };
 }

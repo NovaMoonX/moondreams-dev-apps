@@ -9,7 +9,7 @@ import {
 import { db } from '@lib/firebase/config';
 import { createSealedReader } from '@lib/security';
 import { DAY_MS } from '@apps/runway/engine/dates';
-import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
+import { openRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
 import { openJson } from '@apps/runway/security';
 import { openPurchase } from '@apps/runway/store/listeners/openLedger';
 import type { DateOnly, PurchaseDoc } from '@apps/runway/types';
@@ -23,7 +23,10 @@ export function pastPicksQueryOptions(uid: string, recentFrom: DateOnly) {
   return queryOptions({
     queryKey: ['runway', 'pastPicks', uid, recentFrom] as const,
     queryFn: async () => {
-      const read = createSealedReader(await getRunwayEncryption(uid), openJson);
+      const read = createSealedReader(
+        await openRunwayEncryption(uid),
+        openJson,
+      );
       const snapshot = await getDocsFromServer(
         query(
           collection(db, 'apps', 'runway', 'plans', uid, 'purchases'),

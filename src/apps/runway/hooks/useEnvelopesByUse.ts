@@ -9,7 +9,7 @@ import {
 import type { DateOnly } from '@apps/runway/types';
 import { getEnvelopeUse, sortByUse } from '@apps/runway/utils/envelopeUse';
 
-/** The live envelopes for a list the person picks from, the ones they pick most lately first. The order is taken when the list's screen or sheet opens, so nothing moves under a finger; one opened before the picks are read settles when they are. */
+/** The live envelopes for a list the person picks from, the ones they pick most lately first. The order is taken when the list's screen or sheet opens, so nothing moves under a finger; one opened before the picks are read settles once, when they are. */
 export function useEnvelopesByUse(today: DateOnly) {
   const envelopes = useAppSelector((state) => selectEnvelopes(state, today));
   const recent = useAppSelector(selectRecentPicks);
@@ -18,8 +18,9 @@ export function useEnvelopesByUse(today: DateOnly) {
     () => getEnvelopeUse([...past, ...recent], today),
     [past, recent, today],
   );
-  const [openingUse] = useState(() => (isReady ? liveUse : null));
-  const use = openingUse ?? liveUse;
+  const [heldUse, setHeldUse] = useState(() => (isReady ? liveUse : null));
+  if (heldUse === null && isReady) setHeldUse(liveUse);
+  const use = heldUse ?? liveUse;
   const sorted = useMemo(
     () => sortByUse(envelopes, ({ item }) => item.id, use),
     [envelopes, use],
