@@ -283,6 +283,7 @@
     "check:waybi-words": "tsx scripts/checks/waybiWords.ts",
     "waybi:blocked-words": "tsx scripts/waybi/blockedWords.ts",
     "check:waybi-blocks": "tsx scripts/checks/waybiBlocks.ts",
+    "check:waybi-block-gate": "tsx scripts/checks/waybiBlockGate.ts",
     "check:waybi-cut-off": "firebase emulators:exec --only database --project demo-waybi-cut-off \"python3 scripts/checks/waybiCutOff.py\"",
     "check:waybi-reports": "tsx scripts/checks/waybiReports.ts",
     "check:waybi-report-desk": "tsx scripts/checks/waybiReportDesk.ts",

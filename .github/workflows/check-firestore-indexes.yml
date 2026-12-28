@@ -137,6 +137,7 @@ jobs:
       - run: npm run check:waybi-visit-alerts
       - run: npm run check:waybi-blocks
       - run: npm run check:waybi-words
+      - run: npm run check:waybi-block-gate
       - run: npm run check:waybi-reports
       - run: npm run check:waybi-report-desk
       - run: npm run check:waybi-history
