@@ -287,6 +287,7 @@
     "check:waybi-cut-off": "firebase emulators:exec --only database --project demo-waybi-cut-off \"python3 scripts/checks/waybiCutOff.py\"",
     "check:waybi-reports": "tsx scripts/checks/waybiReports.ts",
     "check:waybi-report-desk": "tsx scripts/checks/waybiReportDesk.ts",
+    "check:waybi-report-sorting": "tsx scripts/checks/waybiReportSorting.ts",
     "waybi:report-status": "tsx scripts/waybi/reportStatus.ts"
   },
   "dependencies": {
