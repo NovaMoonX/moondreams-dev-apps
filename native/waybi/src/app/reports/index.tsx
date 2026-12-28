@@ -12,6 +12,7 @@ import {
   forgetLastSent,
   removeWaiting,
   sendAgain,
+  useCanSend,
   useIsOnline,
   useLastSent,
   useWaitingReports,
@@ -65,7 +66,7 @@ function ReportCard({ report, nowMs }: { report: MyReport; nowMs: number }) {
 
 function WaitingCard({ uid, waiting, nowMs }: { uid: string; waiting: Waiting; nowMs: number }) {
   const showError = useShowError();
-  const isOnline = useIsOnline();
+  const canSend = useCanSend();
   const stuck = isStuck(waiting);
   const save = (change: Promise<void>) =>
     void change.catch((error: unknown) => showError('Waybi couldn’t save that. Try again.', error));
@@ -74,7 +75,7 @@ function WaitingCard({ uid, waiting, nowMs }: { uid: string; waiting: Waiting; n
       <Card
         words={waiting.report.words}
         when={whenLine(waiting.madeAtMs, nowMs)}
-        chip={<Chip label={stuck ? 'Not sent' : isOnline && waiting.tries === 0 ? 'Sending' : 'Waiting'} />}
+        chip={<Chip label={stuck ? 'Not sent' : canSend && waiting.tries === 0 ? 'Sending' : 'Waiting'} />}
       />
       {stuck ? (
         <View className='flex-row flex-wrap gap-2'>
@@ -93,11 +94,11 @@ function WaitingCard({ uid, waiting, nowMs }: { uid: string; waiting: Waiting; n
 /** Where the report sent just now is: arrived, on its way, or still on the phone. */
 function SentBanner({ waiting, name }: { waiting: Waiting[]; name: string | null }) {
   const lastSent = useLastSent();
-  const isOnline = useIsOnline();
+  const canSend = useCanSend();
   const goingOut = waiting.filter((each) => !isStuck(each));
   const isHere = waiting.some(({ key }) => key === lastSent);
   if (goingOut.some(({ key }) => lastSent === null || key === lastSent))
-    return isOnline ? (
+    return canSend ? (
       <Banner icon={CloudUpload} tone='plain'>
         Saved on your phone. It’s on its way.
       </Banner>

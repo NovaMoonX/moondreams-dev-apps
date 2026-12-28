@@ -28,8 +28,11 @@ const SEND_TIMEOUT_MS = 60_000;
 const LOOK_AGAIN_MS = 30_000;
 
 const outbox = createStore<Outbox>({ uid: null, waiting: [] });
-/** Null until the phone has said whether it has a signal. */
-const online = createStore<boolean | null>(null);
+/** Whether the database is connected; null until it has said. It also lets go after a minute with nothing to read, so
+ * this being false is no reason to hold a report back. */
+const connected = createStore<boolean | null>(null);
+/** False from a send that couldn't reach the server until something does. */
+const reached = createStore<boolean | null>(null);
 /** The last report the person sent in this run, for the thanks on **Your reports**. */
 const lastSent = createStore<string | null>(null);
 
@@ -115,7 +118,13 @@ const run = (uid: string) =>
     .then(sendDue)
     .catch((error: unknown) => console.warn('Waybi could not read the reports waiting on this phone', error));
 
-async function trySending(uid: string, { key, report }: Waiting): Promise<'sent' | 'refused' | 'not-taken' | 'later'> {
+/** No answer came and the database isn't connected either: no signal, not something wrong with the report. */
+const isUnreached = (error: unknown) =>
+  error instanceof CallableError &&
+  ['functions/unavailable', 'functions/deadline-exceeded'].includes(error.code) &&
+  connected.get() !== true;
+
+async function trySending(uid: string, { key, report }: Waiting): Promise<'sent' | 'refused' | 'not-taken' | 'later' | 'unreached'> {
   try {
     const file = pictureOf(uid, key);
     const picture = report.hasPicture && file.exists ? await file.base64() : null;
@@ -138,19 +147,20 @@ async function trySending(uid: string, { key, report }: Waiting): Promise<'sent'
       return 'not-taken';
     }
     console.warn('A report could not be sent yet', error);
-    return 'later';
+    return !reason && isUnreached(error) ? 'unreached' : 'later';
   }
 }
 
 /** Sends what is due, oldest first, one at a time. */
 async function sendDue(): Promise<void> {
   const { uid, waiting } = outbox.get();
-  if (isSending || uid === null || online.get() !== true) return;
+  if (isSending || uid === null) return;
   const next = nextToSend(waiting, Date.now(), backOnlineAtMs);
   if (next === null) return;
   isSending = true;
   const outcome = await trySending(uid, next);
   isSending = false;
+  if (signedInUid === uid) reached.set(outcome !== 'unreached');
   await change(uid, (all) =>
     outcome === 'not-taken'
       ? all.map((each) => (each.key === next.key ? { ...each, tries: MAX_TRIES } : each))
@@ -214,8 +224,11 @@ export async function clearReports(uid: string) {
   sweepPictures(uid, []);
 }
 
-export const isOnlineNow = () => online.get();
-export const useIsOnline = () => useStore(online);
+/** Whether the phone is connected, for a report's details and for what a screen reads. */
+export const isOnlineNow = () => connected.get();
+export const useIsOnline = () => useStore(connected);
+/** False while reports wait for a signal. */
+export const useCanSend = () => useStore(reached) !== false;
 
 /** The reports still on this phone, newest first. */
 export function useWaitingReports(uid: string | null): Waiting[] {
@@ -243,8 +256,9 @@ export function useReportOutbox(uid: string | null) {
     void run(uid);
     const stop = onValue(ref(getDatabase(), '.info/connected'), (snapshot) => {
       const isBack = snapshot.val() === true;
-      if (isBack && online.get() !== true) backOnlineAtMs = Date.now();
-      online.set(isBack);
+      if (isBack && connected.get() !== true) backOnlineAtMs = Date.now();
+      connected.set(isBack);
+      if (isBack) reached.set(true);
       void run(uid);
     });
     const front = AppState.addEventListener('change', (state) => {
@@ -255,7 +269,8 @@ export function useReportOutbox(uid: string | null) {
       stop();
       front.remove();
       clearInterval(timer);
-      online.set(null);
+      connected.set(null);
+      reached.set(null);
     };
   }, [uid]);
 }

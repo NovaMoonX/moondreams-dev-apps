@@ -225,6 +225,11 @@ check('a report leaves only once it is sent or refused, and the same one is not 
   assert.equal(addWaiting(one, made('a', 0)).length, 1);
   assert.deepEqual(afterTry(one, 'a', 'sent', 1), []);
   assert.deepEqual(afterTry(one, 'a', 'refused', 1), []);
+  // No signal: kept, tried again a little later, and no try used up.
+  const cutOff = afterTry(one, 'a', 'unreached', 1000);
+  assert.equal(cutOff[0].tries, 0);
+  assert.equal(nextToSend(cutOff, 1001), null);
+  assert.equal(nextToSend(cutOff, 31_000).key, 'a');
   assert.equal(afterTry(one, 'b', 'sent', 1).length, 1);
 });
 check('a full list refuses the new report and keeps every old one', () => {
