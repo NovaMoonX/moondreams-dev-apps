@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   byPlaceName,
   LATE_AFTER_MS,
+  lateLine,
   planVisitAlert,
   visitPush,
   type VisitAlertStore,
@@ -70,14 +71,16 @@ await check(
       {
         send: true,
         to: [
-          { uid: 'mom', placeName: 'Home' },
-          { uid: 'dad', placeName: 'Home' },
+          { uid: 'mom', placeName: 'Home', zone: null },
+          { uid: 'dad', placeName: 'Home', zone: null },
         ],
+        ageMs: 60_000,
       },
     );
     assert.deepEqual(await planVisitAlert(store(family()), 'kai', left, NOW), {
       send: true,
-      to: [{ uid: 'dad', placeName: 'Home' }],
+      to: [{ uid: 'dad', placeName: 'Home', zone: null }],
+      ageMs: 60_000,
     });
   },
 );
@@ -158,13 +161,47 @@ await check(
 );
 
 await check(
-  'a visit more than 30 minutes late is kept but not pushed',
+  'late visits (owner, Dec 28): on time to 5 min, the real time after that, none after 3 hours',
   async () => {
-    const late = { ...arrived, atMs: NOW - LATE_AFTER_MS - 1 };
-    assert.deepEqual(await planVisitAlert(store(family()), 'kai', late, NOW), {
+    const MIN = 60_000;
+    const zoned: VisitAlertStore = {
+      ...store(family()),
+      zoneOf: async (uid) => (uid === 'mom' ? 'America/New_York' : null),
+    };
+    const at = (ageMs: number) => ({ ...arrived, atMs: NOW - ageMs });
+    const pushFor = async (ageMs: number) => {
+      const plan = await planVisitAlert(zoned, 'kai', at(ageMs), NOW);
+      if (!plan.send) return null;
+      const mom = [...byPlaceName(plan.to).values()].find((g) => g.uids.includes('mom'))!;
+      return visitPush('Kai', 'kai', at(ageMs), 'Home', { ageMs: plan.ageMs, nowMs: NOW, zone: mom.zone });
+    };
+    // 4 minutes: an ordinary alert, no time in it.
+    const four = await pushFor(4 * MIN);
+    assert.ok(four, '4 minutes late sent nothing');
+    assert.equal(four.body, 'Tap to see them on the map.');
+    assert.equal(four.ttlSeconds, 1800);
+    // 6 minutes: says when, in the viewer's own time zone (NOW is 6 PM in New York).
+    const six = await pushFor(6 * MIN);
+    assert.ok(six, '6 minutes late sent nothing');
+    assert.equal(six.title, 'Kai arrived at Home');
+    assert.equal(six.body, 'This was at 5:54 PM. Tap to see where they are now.');
+    // 2 hours 59 minutes: still sent, with the time, and it can't reach a phone past 3 hours.
+    const late = await pushFor(179 * MIN);
+    assert.ok(late, '2 hours 59 minutes late sent nothing');
+    assert.equal(late.body, 'This was at 3:01 PM. Tap to see where they are now.');
+    assert.ok(late.ttlSeconds <= 60, `ttl ${late.ttlSeconds}`);
+    // 3 hours 1 minute: kept on the server, pushed to nobody.
+    assert.deepEqual(await planVisitAlert(zoned, 'kai', at(181 * MIN), NOW), {
       send: false,
       reason: 'late',
     });
+    assert.equal(LATE_AFTER_MS, 3 * 60 * MIN);
+    // With no time zone saved, it says how long ago instead.
+    assert.equal(lateLine(6 * MIN, NOW, null), 'This was 6 min ago.');
+    assert.equal(lateLine(150 * MIN, NOW, null), 'This was about 3 hours ago.');
+    assert.equal(lateLine(6 * MIN, NOW, 'Not/AZone'), 'This was 6 min ago.');
+    // Across midnight in the viewer's zone.
+    assert.equal(lateLine(19 * 60 * MIN, NOW, 'America/New_York'), 'This was yesterday at 11:00 PM.');
   },
 );
 
@@ -244,7 +281,9 @@ await check(
     w.alerts![`sam/kai/${HOME}`] = { arrive: true };
     const plan = await planVisitAlert(store(w), 'kai', arrived, NOW);
     assert.ok(plan.send);
-    const names = plan.send ? byPlaceName(plan.to) : new Map();
+    const names = new Map(
+      [...(plan.send ? byPlaceName(plan.to).values() : [])].map((g) => [g.placeName, g.uids]),
+    );
     assert.deepEqual(names.get('Home'), ['mom', 'dad']);
     assert.deepEqual(names.get("Dr. Lee's clinic"), ['sam']);
   },
@@ -294,11 +333,11 @@ await check(
 );
 
 await check(
-  'a visit that waited 40 minutes on the phone is late, whatever its clock says',
+  'a visit that waited over 3 hours on the phone is late, whatever its clock says',
   async () => {
     const visit = {
       ...arrived,
-      atMs: NOW + 5_000_000 - 40 * 60_000,
+      atMs: NOW + 5_000_000 - 190 * 60_000,
       sentAtMs: NOW + 5_000_000,
       recordedAt: NOW,
     };

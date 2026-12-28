@@ -5,7 +5,9 @@
 # crossing. The test person's Home (seed-place-home, 150 m, in Family) is about 850 m from place A.
 #   1. Heard: Family on On the map. Fixes at A, then at Home: an arrival at Home reaches waybi/visits within 5 minutes.
 #   2. Nobody hears: Family on Nothing. Away to A and back to Home: nothing new is saved.
-#   3. No "all the time" location: Family heard again, location all the time taken away. Away and back: nothing saved.
+#   3. Location switched off and back on (Android drops every geofence then): the geofences go back up with the next
+#      fix (`geofence.restored`), and an arrival at Home is saved again.
+#   4. No "all the time" location: Family heard again, location all the time taken away. Away and back: nothing saved.
 # It leaves the phone at A with location all the time given back, for the checks after it.
 set -uo pipefail
 cd "$(dirname "$0")/.."
@@ -48,6 +50,15 @@ counters() {
     timeout 20 adb shell "run-as $PKG cat shared_prefs/$f" < /dev/null 2>/dev/null || true
   done | grep -oE '(geofence|visits|errors)\.[a-zA-Z_.]+&quot;:[0-9]+' | sed 's/&quot;//' | sort -u || true
   echo "::endgroup::"
+}
+# One tracking counter's value on the phone, 0 if it has none.
+counter() {
+  local f v total=0
+  for f in $(timeout 20 adb shell "run-as $PKG ls shared_prefs" < /dev/null 2>/dev/null | tr -d '\r'); do
+    v=$(timeout 20 adb shell "run-as $PKG cat shared_prefs/$f" < /dev/null 2>/dev/null | grep -oE "$1&quot;:[0-9]+" | grep -oE '[0-9]+$' | head -1)
+    [ -n "$v" ] && total=$(( total + v ))
+  done
+  echo "$total"
 }
 fail() {
   echo "::error::Arriving at a place: $1"
@@ -117,9 +128,34 @@ feed_for 120
 note "Nobody hears: leaving and coming back to Home saved nothing."
 echo "Arriving at a place: nothing was saved while no circle could hear." >> "$OUT/proved.txt"
 
-# 3. Heard again, but no location all the time: away and back saves nothing.
+# 3. Location off and back on: Android drops the geofences ("not available"); they go back up with the next fix.
 set_level live
 sleep 10
+PLACE=A
+feed_for 60
+LOST_BEFORE=$(counter errors.geofence)
+BACK_BEFORE=$(counter geofence.restored)
+ARRIVED_BEFORE=$(home_arrivals)
+adb shell cmd location set-location-enabled false > /dev/null 2>&1 || true
+sleep 30
+adb shell cmd location set-location-enabled true > /dev/null 2>&1 || true
+feed_for 60
+LOST_AFTER=$(counter errors.geofence)
+BACK_AFTER=$(counter geofence.restored)
+if [ "$LOST_AFTER" -gt "$LOST_BEFORE" ]; then
+  [ "$BACK_AFTER" -gt "$BACK_BEFORE" ] || fail "Android dropped the geofences with location off, and they didn't go back up with the next fix."
+  note "Location off and on: Android dropped the geofences, and they went back up with the next fix."
+  echo "Arriving at a place: geofences Android dropped went back up with the next fix." >> "$OUT/proved.txt"
+else
+  note "Location off and on: Android didn't report the geofences dropped on this emulator, so putting them back wasn't proved here (reported, not failed)."
+fi
+PLACE=HOME
+got=no
+for _ in $(seq 1 30); do feed_for 10; [ "$(home_arrivals)" -gt "$ARRIVED_BEFORE" ] && { got=yes; break; }; done
+[ "$got" = yes ] || fail "after location was switched off and on, no arrival at Home was saved within 5 minutes."
+note "Location off and on: the next arrival at Home was saved."
+
+# 4. Heard, but no location all the time: away and back saves nothing.
 timeout 15 adb shell pm revoke $PKG android.permission.ACCESS_BACKGROUND_LOCATION < /dev/null || fail "couldn't take location all the time away."
 sleep 3
 adb shell am start -a android.intent.action.VIEW -d "waybi://" $PKG < /dev/null > /dev/null 2>&1 || true
