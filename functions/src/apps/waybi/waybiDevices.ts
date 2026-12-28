@@ -1,6 +1,6 @@
 import { getApps, initializeApp } from 'firebase-admin/app';
 import type { Reference } from 'firebase-admin/database';
-import { getMessaging } from 'firebase-admin/messaging';
+import { getMessaging, type MulticastMessage } from 'firebase-admin/messaging';
 import { logger } from 'firebase-functions';
 import { onValueWritten } from 'firebase-functions/v2/database';
 
@@ -75,13 +75,13 @@ export async function pushToWaybi(
   const result = await sendWaybiPush(
     pushStore(root),
     async (tokens, p) => {
-      const message = {
+      const message: MulticastMessage = {
         tokens,
         notification: { title: p.title, body: p.body },
         data: p.path ? { path: p.path } : {},
         // An alert that couldn't reach the phone in time is dropped rather than shown late.
         android: {
-          priority: 'high' as const,
+          priority: 'high',
           ttl: p.ttlSeconds * 1000,
           ...(p.collapseKey ? { collapseKey: p.collapseKey } : {}),
         },
