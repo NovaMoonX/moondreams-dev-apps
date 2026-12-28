@@ -19,7 +19,7 @@ appId: dev.moondreams.waybi
     id: dev-read-pin-points
 - copyTextFrom:
     id: map-pin-points
-- evalScript: ${console.log('PROBE before taps: ' + maestro.copiedText)}
+- evalScript: "${console.log('PROBE before taps: ' + maestro.copiedText)}"
 - extendedWaitUntil:
     visible:
       id: map-pin-points
@@ -37,7 +37,7 @@ appId: dev.moondreams.waybi
     optional: true
 - copyTextFrom:
     id: map-last-press
-- evalScript: ${console.log('TAP 1 empty spot at ' + output.empty + ' reached: ' + maestro.copiedText)}
+- evalScript: "${console.log('TAP 1 empty spot at ' + output.empty + ' reached: ' + maestro.copiedText)}"
 - tapOn:
     point: ${output.pile}
 - extendedWaitUntil:
@@ -47,13 +47,13 @@ appId: dev.moondreams.waybi
     optional: true
 - copyTextFrom:
     id: map-pile-open
-- evalScript: ${console.log('TAP 2 pile at ' + output.pile + ': ' + maestro.copiedText)}
+- evalScript: "${console.log('TAP 2 pile at ' + output.pile + ': ' + maestro.copiedText)}"
 - copyTextFrom:
     id: map-last-press
-- evalScript: ${console.log('TAP 2 last press: ' + maestro.copiedText)}
+- evalScript: "${console.log('TAP 2 last press: ' + maestro.copiedText)}"
 - copyTextFrom:
     id: map-pile-spread
-- evalScript: ${console.log('TAP 2 pile spread: ' + maestro.copiedText)}
+- evalScript: "${console.log('TAP 2 pile spread: ' + maestro.copiedText)}"
 - takeScreenshot: 02-after-first-pile-tap
 - tapOn:
     id: dev-close-pile
@@ -66,18 +66,18 @@ appId: dev.moondreams.waybi
     optional: true
 - copyTextFrom:
     id: map-pile-open
-- evalScript: ${console.log('TAP 3 pile again at ' + output.pile + ': ' + maestro.copiedText)}
+- evalScript: "${console.log('TAP 3 pile again at ' + output.pile + ': ' + maestro.copiedText)}"
 - copyTextFrom:
     id: map-last-press
-- evalScript: ${console.log('TAP 3 last press: ' + maestro.copiedText)}
+- evalScript: "${console.log('TAP 3 last press: ' + maestro.copiedText)}"
 - copyTextFrom:
     id: map-pile-spread
-- evalScript: ${console.log('TAP 3 pile spread: ' + maestro.copiedText)}
+- evalScript: "${console.log('TAP 3 pile spread: ' + maestro.copiedText)}"
 - tapOn:
     id: dev-read-pin-points
 - copyTextFrom:
     id: map-pin-points
-- evalScript: ${console.log('PROBE after taps: ' + maestro.copiedText)}
+- evalScript: "${console.log('PROBE after taps: ' + maestro.copiedText)}"
 - takeScreenshot: 03-after-second-pile-tap
 # Ends by failing on purpose, so the run prints every dev probe's text on screen.
 - assertVisible: 'one-off end, probes printed below'
