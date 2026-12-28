@@ -20,16 +20,17 @@ appId: dev.moondreams.waybi
 - takeScreenshot: 10-location-ask
 
 # No: the screen for when location is off.
-# Android's question waits up to 20 seconds for its own button, and the time it took is kept in the picture's name, which
-# ciFlows.sh prints: on #2019's 0.1.7 run (Dec 28) it wasn't found in 10 seconds though it was open when the flow stopped,
-# so a slow one shows in the log and isn't hidden by the longer wait.
+# Each of Android's questions in this flow waits up to 20 seconds for its own button, and the time it took is kept in a
+# picture's name (screenshot-ask-<which>-<ms>ms), which ciFlows.sh prints: on Dec 28 the first wasn't found in 10 seconds
+# on #2019's 0.1.7 run though it was open when the flow stopped, and on #2020 Android's own permission screen stopped
+# responding (an ANR) at the second. So a slow one shows in the log and isn't hidden by the longer wait.
 - evalScript: ${output.askStart = Date.now()}
 - tapOn: Continue
 - extendedWaitUntil:
     visible: Don.t allow
     timeout: 20000
 - evalScript: ${output.askMs = String(Math.round(Date.now() - output.askStart))}
-- takeScreenshot: screenshot-location-question-${output.askMs}ms
+- takeScreenshot: screenshot-ask-location-${output.askMs}ms
 - tapOn: Don.t allow
 - extendedWaitUntil:
     visible: Waybi can.t see where you are
@@ -42,10 +43,13 @@ appId: dev.moondreams.waybi
 - takeScreenshot: 11-location-off
 
 # Only while using: the second step, location all the time. The activity question comes with the first yes.
+- evalScript: ${output.askStart = Date.now()}
 - tapOn: Turn on location
 - extendedWaitUntil:
     visible: While using the app
-    timeout: 10000
+    timeout: 20000
+- evalScript: ${output.askMs = String(Math.round(Date.now() - output.askStart))}
+- takeScreenshot: screenshot-ask-while-using-${output.askMs}ms
 - tapOn: While using the app
 - waitForAnimationToEnd
 - runFlow:
@@ -59,20 +63,26 @@ appId: dev.moondreams.waybi
 - takeScreenshot: 12-only-while-using
 
 # Yes, all the time: Android's settings page, and back. Waybi goes on to the notifications ask by itself.
+- evalScript: ${output.askStart = Date.now()}
 - tapOn: Open settings
 - extendedWaitUntil:
     visible: Allow all the time
-    timeout: 10000
+    timeout: 20000
+- evalScript: ${output.askMs = String(Math.round(Date.now() - output.askStart))}
+- takeScreenshot: screenshot-ask-all-the-time-${output.askMs}ms
 - tapOn: Allow all the time
 - back
 - extendedWaitUntil:
     visible: Know when they get home
     timeout: 15000
 - takeScreenshot: 13-notify-ask
+- evalScript: ${output.askStart = Date.now()}
 - tapOn: Continue
 - extendedWaitUntil:
     visible: Allow
-    timeout: 10000
+    timeout: 20000
+- evalScript: ${output.askMs = String(Math.round(Date.now() - output.askStart))}
+- takeScreenshot: screenshot-ask-notifications-${output.askMs}ms
 - tapOn: Allow
 # Someone in no circle goes on to start-or-join, never to an empty map; Maybe later then goes on to the map.
 - extendedWaitUntil:
