@@ -76,6 +76,8 @@ const GLYPHS_URL = 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf'
 const COPYRIGHT_URL = 'https://www.openstreetmap.org/copyright';
 const PERSON_ZOOM = 15;
 const INITIAL_ZOOM = 2.5;
+/** How long the map waits after its own press before it closes an opened pile, for a pin's press to arrive. */
+const PIN_TAP_GRACE_MS = 250;
 /** Your own pin's id among the piles; a person's id is their uid, which is never this. */
 const ME = 'me';
 /** A pile pin's fixed box: the avatar and its count, the same size whatever the count, so Android draws it whole. */
@@ -793,6 +795,15 @@ export default function MapHome() {
   const byUid: Record<string, Person> = Object.fromEntries(pinned.map((person) => [person.member.uid, person]));
   // A tap on a pile can reach the map under it too; that one mustn't close the pile it just opened.
   const justOpened = useRef(false);
+  /** When a pin last took a tap, so the map's own press doesn't close the pile under it (onPress below). */
+  const pinPressedAt = useRef(0);
+  // Dev builds only: which took the last tap, the map or a pin, for the pin-piles flow's on-screen dump.
+  const [lastPress, setLastPress] = useState('no press');
+  const pressPin = (person: Person) => {
+    pinPressedAt.current = Date.now();
+    if (__DEV__) setLastPress(`pin ${person.name ?? person.member.uid} at ${pinPressedAt.current % 100000}`);
+    openPage(person);
+  };
   const pilePins: PilePin[] = [
     ...pinned.map((person) => {
       const spot = person.spot as LiveSpot;
@@ -979,7 +990,15 @@ export default function MapHome() {
               setMapMoved((count) => count + 1);
             }}
             onPress={() => {
-              if (!justOpened.current) setOpenKey(null);
+              // A tap on a pin of an opened pile reaches the map too, sometimes first. Closing the pile at once took the
+              // pin away before its own press arrived, so the person's page didn't open (three-button and unfolded Fold
+              // runs, Dec 28). The pile closes a moment later, unless a pin took the tap.
+              const tappedAt = Date.now();
+              if (__DEV__) setLastPress(`map at ${tappedAt % 100000}`);
+              setTimeout(() => {
+                if (justOpened.current || pinPressedAt.current >= tappedAt - PIN_TAP_GRACE_MS) return;
+                setOpenKey(null);
+              }, PIN_TAP_GRACE_MS);
             }}
             onDidFinishLoadingStyle={() => setStyleLoads((count) => count + 1)}
           >
@@ -1037,7 +1056,7 @@ export default function MapHome() {
                         id={person.member.uid}
                         lngLat={at ?? [spot.lon, spot.lat]}
                         lookKey={`${pinsKey}:${pinLook(person)}`}
-                        onPress={() => openPage(person)}
+                        onPress={() => pressPin(person)}
                       >
                         <View accessibilityLabel={pinLabel(person)}>
                           <PersonAvatar
@@ -1138,6 +1157,11 @@ export default function MapHome() {
               setLastSpread('closed');
             }}
           />
+        ) : null}
+        {__DEV__ ? (
+          <Text testID='map-last-press' style={styles.probe}>
+            {lastPress}
+          </Text>
         ) : null}
         {__DEV__ ? (
           <Text testID='map-pin-points' style={styles.probe}>
