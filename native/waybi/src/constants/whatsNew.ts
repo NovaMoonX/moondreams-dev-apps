@@ -27,7 +27,7 @@ export const WHATS_NEW: WhatsNewRelease[] = [
     date: '2026-12-28',
     showModal: true,
     whoSeesYou:
-      "People in your circles can now choose to be notified when you arrive at or leave a place you share with them. You can turn that off for any place, and they won't be told.",
+      'People in your circles can now choose to be notified when you arrive at or leave a place you share with them. You can turn that off for any place.',
     entries: [
       {
         emoji: '🔔',
@@ -54,10 +54,10 @@ export const WHATS_NEW: WhatsNewRelease[] = [
         description: 'When Waybi needs an update, you can take a break from all your circles right from that screen.',
       },
       {
-        emoji: '✨',
-        icon: 'sparkles',
-        title: "What's new",
-        description: "After an update, a small card on the map names what's new. It's always on Your account too.",
+        emoji: '🏠',
+        icon: 'place',
+        title: 'Smaller places',
+        description: 'A place can now be as small as a single building, so it can be just one house.',
       },
     ],
   },
