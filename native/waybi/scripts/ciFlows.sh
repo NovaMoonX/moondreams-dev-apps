@@ -25,6 +25,8 @@ sleep 15
 PART=${PART:-all}
 runs() { [ "$PART" = all ] || [ "$PART" = "$1" ]; }
 OUT_ABS="$(pwd)/$OUT"
+# Throwaway (one-off draft #1975, never merged): only the two pin tap flows, on every size and every runner.
+[ -f .pin-taps-only ] && { ALL_SCREENS=false; SCREENS_CHANGED="native/waybi/.maestro/screens/pin-piles.yaml native/waybi/.maestro/screens/single-pin-tap.yaml"; }
 # Whenever a flow fails: the phone's log, its last screen, and whether Waybi itself closed (scripts/ciPhoneLog.sh).
 source scripts/ciPhoneLog.sh
 # Every flow stops by itself before the job's time limit, so a flow that hangs names itself, and the log and pictures
@@ -179,8 +181,6 @@ if [ "${ALL_SCREENS:-false}" = true ]; then
     [ -e "$f" ] && screens+=("$(basename "$f" .yaml)")
   done
 else
-  # Throwaway (one-off draft, never merged): only the two pin tap flows, on every size.
-  [ -f .pin-taps-only ] && SCREENS_CHANGED="native/waybi/.maestro/screens/pin-piles.yaml native/waybi/.maestro/screens/single-pin-tap.yaml"
   for f in ${SCREENS_CHANGED:-}; do
     case "$f" in
       # A change to a flow's after-theme check runs its flow.

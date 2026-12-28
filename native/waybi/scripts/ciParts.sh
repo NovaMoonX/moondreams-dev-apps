@@ -24,6 +24,8 @@ echo "live=$live" >> "$out"
 echo "release=$release" >> "$out"
 all_screens=false
 [ "$EVENT" = pull_request ] && { [ "$release" = true ] || [ "${ALL_SCREENS:-false}" = true ] || [ "${SCREENS_LIB:-false}" = true ]; } && all_screens=true
+# Throwaway (one-off draft #1975, never merged): its added flow parts must not turn on every screen.
+[ -f "$(dirname "$0")/../.pin-taps-only" ] && all_screens=false
 echo "all-screens=$all_screens" >> "$out"
 if [ "$all_screens" = true ]; then
   echo 'parts=["core","screens","screens-2","screens-3","live"]' >> "$out"
