@@ -1,0 +1,8 @@
+# The signal back after cut.yaml: airplane mode off and the test servers reachable again.
+appId: dev.moondreams.waybi
+---
+- setAirplaneMode: disabled
+- runScript:
+    file: net.js
+    env:
+      ACTION: restore
