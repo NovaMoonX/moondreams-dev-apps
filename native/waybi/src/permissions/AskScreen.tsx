@@ -1,7 +1,7 @@
 import { Button, Screen } from '@moondreams/native-ui';
 import { BatteryMedium, Bell, CirclePause, Eye, MapPin, ToggleRight, UserCheck, type LucideIcon } from 'lucide-react-native';
 import type { ReactNode } from 'react';
-import { Text, View } from 'react-native';
+import { PixelRatio, Text, View } from 'react-native';
 import { useCSSVariable } from 'uniwind';
 
 import { getTrackingStatus, isTrackingAvailable } from '../../modules/waybi-tracking';
@@ -56,9 +56,15 @@ type Props = {
   top?: 'location' | 'notify';
   /** A quiet way elsewhere, under the card of lines (the blocking screen's **Your account**). */
   below?: ReactNode;
+  /**
+   * A quiet second way on, under the buttons, where it shows at every phone and text size without scrolling
+   * ("I only want to see my people": at larger text, under the card of lines it fell below the screen's edge).
+   */
+  footerLink?: ReactNode;
 };
 
-export function AskScreen({ title, body, lines, primary, onNotNow, extra, top = 'location', below }: Props) {
+export function AskScreen({ title, body, lines, primary, onNotNow, extra, top = 'location', below, footerLink }: Props) {
+  const bigText = PixelRatio.getFontScale() > 1.15;
   return (
     <Screen
       className={top === 'location' ? 'gap-[22px] px-6 pt-12' : 'gap-5 px-6 pt-7'}
@@ -72,11 +78,16 @@ export function AskScreen({ title, body, lines, primary, onNotNow, extra, top = 
               Not now
             </Button>
           ) : null}
+          {footerLink}
         </View>
       }
     >
-      <View className='bg-secondary size-[180px] items-center justify-center self-center rounded-full'>
-        <Pip size={140} />
+      {/* Smaller at larger text, so the points under the title still fit above the buttons (OnePlus 12, Dec 27). */}
+      <View
+        className='bg-secondary items-center justify-center self-center rounded-full'
+        style={{ width: bigText ? 120 : 180, height: bigText ? 120 : 180 }}
+      >
+        <Pip size={bigText ? 92 : 140} />
       </View>
       {extra}
       <View className='gap-2.5'>

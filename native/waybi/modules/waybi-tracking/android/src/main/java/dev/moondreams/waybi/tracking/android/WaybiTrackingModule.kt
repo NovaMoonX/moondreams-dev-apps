@@ -38,6 +38,13 @@ class WaybiTrackingModule : Module() {
             manager != null && LocationManagerCompat.isLocationEnabled(manager)
         }
 
+        // Android's battery setting for Waybi set to Restricted: the service can be stopped in the background, and Live
+        // and the spot stop with it until Waybi opens again.
+        Function("isBackgroundRestricted") {
+            val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
+            android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P && manager?.isBackgroundRestricted == true
+        }
+
         // What Android says sits at the bottom of the screen, in dp, for the tab bar (owner, Dec 24: on her OnePlus 12
         // the Map and Sharing labels were under the three buttons though CI's emulator, at her size, showed them clear).
         // The app's safe-area inset is one of these; the tab bar takes the largest of the ones that mean "something is
@@ -146,6 +153,23 @@ class WaybiTrackingModule : Module() {
         Function("configureUploads") { emulatorHost: String?, emulatorPort: Int?, debugAppCheck: Boolean ->
             TrackingController.init(context)
             TrackingController.saveFirebaseSettings(emulatorHost, emulatorPort, debugAppCheck)
+            // Visits recorded while Waybi was closed or offline go now that it's open.
+            GeofenceController.sendLaterIfWaiting(context)
+        }
+
+        // #1605: the places to watch for arriving and leaving, as JSON from src/places/watchList.ts, and the visits kept.
+        Function("setWatchedPlaces") { placesJson: String -> GeofenceController.setPlaces(context, placesJson) }
+
+        // Development builds only (the emulator check that a visit recorded offline goes once back online).
+        Function("recordTestVisit") { placeId: String, kind: String ->
+            if (context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0) {
+                GeofenceController.recordTestVisit(context, placeId, kind)
+            }
+        }
+
+        Function("getVisits") { limit: Int ->
+            GeofenceController.init(context)
+            GeofenceController.visits(limit.coerceIn(1, 200))
         }
 
         Function("holdUploads") { held: Boolean, uid: String?, picksJson: String? ->

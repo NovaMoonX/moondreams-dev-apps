@@ -93,6 +93,7 @@ export const PERSON_NODES = [
   'liveWanted', // their own level, break and Go Live per circle, for their phone's Live (server-only writes)
   'settings', // their own settings, such as being told when their location stops updating
   'quietPhones', // the server's note of a quiet phone and the notifications sent about it (server-only)
+  'watchMode', // "I only want to see my people", kept on the account (#1759)
 ] as const;
 
 /**
