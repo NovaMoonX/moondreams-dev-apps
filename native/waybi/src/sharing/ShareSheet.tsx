@@ -4,12 +4,13 @@ import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import { Pressable, Text, View } from 'react-native';
 import { useCSSVariable } from 'uniwind';
 
+import { GroupHeading } from '@/circles/parts';
 import { LATEST_PICK_MS, nextLocalMidnight, type ShareChoice, shareEnd } from '@/data/shareTimes';
 import { startShare } from '@/data/shares';
 import { MAX_GO_LIVE_NOTE_LENGTH } from '@/data/sharing';
 import { useShowError } from '@/debug/DebugDetails';
 
-import { clockAt, Heading } from './parts';
+import { clockAt, shortHour } from './clock';
 import type { Person } from './useSharing';
 
 // The canvas board ScreenSharing ("Share with Sam for a while"): pick a person you share a circle with, then 1 hour,
@@ -167,7 +168,7 @@ export function ShareSheet({ isOpen, onDone, ownerUid, people, offsetMs }: Share
   ];
   const lastDay = Math.round((dayStart(nowMs + LATEST_PICK_MS, 0) - dayStart(nowMs, 0)) / DAY);
   const days = Array.from({ length: lastDay + 1 }, (_, day) => day);
-  const hourOf = (minute: number) => clockAt(pickedAt(nowMs, 0, minute - (minute % 60)), nowMs).replace(/:00/, '');
+  const hourOf = (minute: number) => shortHour(clockAt(pickedAt(nowMs, 0, minute - (minute % 60)), nowMs));
   const stepHour = (by: number) =>
     setPick((p) => ({
       ...p,
@@ -193,7 +194,7 @@ export function ShareSheet({ isOpen, onDone, ownerUid, people, offsetMs }: Share
     >
       <View testID='share-for-a-while-sheet' className='gap-4 pb-2'>
         <View className='gap-2'>
-          <Heading>Who</Heading>
+          <GroupHeading>Who</GroupHeading>
           <View accessibilityRole='radiogroup' className='flex-row flex-wrap gap-2'>
             {people.map((p) => {
               const chosen = p.uid === who;

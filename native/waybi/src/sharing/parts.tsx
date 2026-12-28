@@ -1,102 +1,100 @@
 import { cn } from '@moondreams/native-ui';
+import { ChevronRight } from 'lucide-react-native';
 import type { ReactNode } from 'react';
-import { Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
+import { useCSSVariable } from 'uniwind';
 
-import { breakIsOpenEnded, memberShows } from '@/data/breakTimes';
-import type { Sees } from '@/data/shareTimes';
-import type { CircleMember } from '@/data/sharing';
+// The pieces of the Sharing tab (layout "Circle by circle", owner, Dec 28): a heading over a soft card, and rows that
+// all start with a round mark (a circle's picture, a person, an icon) with a name and a line beside it.
 
-// The pieces of the Sharing tab, drawn as the canvas board ScreenWhoSees draws them: a tinted pill for a time or for
-// Arrive & leave, a dot and coloured words for what shows a dot, and muted words for a break or Nothing.
+const useColor = (name: string) => String(useCSSVariable(`--color-${name}`) ?? '');
 
-/** "9:00 PM" today, "Tue 9:00 PM" on another day this week (a share runs at most 7 days). */
-export function clockAt(ms: number, nowMs: number): string {
-  const at = new Date(ms);
-  const time = at.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-  if (at.toDateString() === new Date(nowMs).toDateString()) return time;
-  return `${at.toLocaleDateString([], { weekday: 'short' })} ${time}`;
-}
-
-/** The board's short form for a break's end: "9 PM", "9:30 PM". */
-const shortClock = (ms: number, nowMs: number) => clockAt(ms, nowMs).replace(/:00(?=\s|$)/, '');
-
-/** A tinted pill: "Until 9:00 PM", "Arrive & leave". */
-export function Pill({ children }: { children: string }) {
+/** A heading and the card of rows under it. Rows are set apart by their spacing, never by lines. */
+export function RowGroup({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <View className='bg-secondary rounded-full px-2.5 py-1'>
-      <Text className='font-sans-extrabold text-secondary-foreground text-[13px]'>{children}</Text>
+    <View className='gap-2'>
+      <Text accessibilityRole='header' className='font-sans-extrabold text-muted-foreground px-1 text-sm'>
+        {title}
+      </Text>
+      <View className='bg-muted rounded-[20px] py-1.5'>{children}</View>
     </View>
   );
 }
 
-/**
- * A dot and its words. Green is kept for Live, as the map keeps it (owner, Dec 21: the green dot is only for someone
- * at Live); On the map takes the plum.
- */
-function Dot({ live, children }: { live: boolean; children: string }) {
+/** An icon on the round tint that lines up with the pictures above and below it. */
+export function IconMark({ icon: Icon }: { icon: typeof ChevronRight }) {
+  const ink = useColor('secondary-foreground');
   return (
-    <View className='flex-row items-center gap-1.5'>
-      <View className={cn('size-2 rounded-full', live ? 'bg-live' : 'bg-primary')} />
-      <Text className={cn('font-sans-extrabold text-[13px]', live ? 'text-live' : 'text-primary')}>{children}</Text>
+    <View className='size-11 items-center justify-center'>
+      <View className='bg-secondary size-10 items-center justify-center rounded-full'>
+        <Icon size={20} color={ink} strokeWidth={2} />
+      </View>
     </View>
   );
 }
 
-const Quiet = ({ children }: { children: string }) => (
-  <Text className='font-sans-bold text-muted-foreground text-[13px]'>{children}</Text>
-);
+type RowProps = {
+  testID: string;
+  mark: ReactNode;
+  title: string;
+  /** Two lines at most for a name someone typed; a row's own words may wrap. */
+  isName?: boolean;
+  /** Under the title: a line of words, or what a circle sees. */
+  children?: ReactNode;
+  /** What the row is set to, before its arrow: "On". */
+  value?: string;
+  /** Said for the whole row by a screen reader, when its parts don't read well alone. */
+  spoken?: string;
+  /** A row that opens something. Without it the row only shows, and `action` holds its own button. */
+  onPress?: () => void;
+  disabled?: boolean;
+  action?: ReactNode;
+  /** A row that starts something new has a plus as its mark, and no arrow. */
+  hasArrow?: boolean;
+};
 
-/** What one viewer sees of the person now. */
-export function SeesLabel({ sees }: { sees: Sees }) {
-  if (sees === 'live') return <Dot live>Live</Dot>;
-  if (sees === 'spot') return <Dot live={false}>On the map</Dot>;
-  return <Pill>Arrive &amp; leave</Pill>;
-}
-
-/** What a circle sees of the person now, from their own member record there, as the rules decide it. */
-export function CircleSeesLabel({ me, nowMs }: { me: CircleMember; nowMs: number }) {
-  const shows = memberShows(me, nowMs);
-  const goLiveEnds = me.goLive && me.goLive.until > nowMs ? me.goLive.until : null;
-  if (shows === 'onBreak')
+export function Row(props: RowProps) {
+  const { testID, mark, title, isName = false, children, value, spoken, onPress, disabled = false, action } = props;
+  const muted = useColor('muted-foreground');
+  const body = (
+    <>
+      {mark}
+      <View className='min-w-0 flex-1'>
+        <Text numberOfLines={isName ? 2 : undefined} className='font-sans-extrabold text-foreground text-base'>
+          {title}
+        </Text>
+        {children}
+      </View>
+      {value ? <Text className='font-sans-bold text-muted-foreground text-[15px]'>{value}</Text> : null}
+      {action}
+      {onPress && props.hasArrow !== false ? <ChevronRight size={16} color={muted} strokeWidth={2.5} /> : null}
+    </>
+  );
+  const look = 'min-h-[60px] flex-row items-center gap-3 px-3.5 py-2';
+  if (!onPress)
     return (
-      <Quiet>
-        {breakIsOpenEnded(me.breakUntil)
-          ? "Break until you're back"
-          : `Break until ${shortClock(me.breakUntil!, nowMs)}`}
-      </Quiet>
+      <View testID={testID} className={look}>
+        {body}
+      </View>
     );
-  if (shows === 'nothing') return <Quiet>Hidden</Quiet>;
-  if (shows === 'live' || shows === 'goLive')
-    return <Dot live>{goLiveEnds && me.level !== 'stream' ? `Live until ${clockAt(goLiveEnds, nowMs)}` : 'Live'}</Dot>;
-  if (shows === 'spot') return <Dot live={false}>On the map</Dot>;
-  return <Pill>Arrive &amp; leave</Pill>;
-}
-
-/** "YOUR CIRCLES": the board's small capitals over a card. */
-export function Heading({ children }: { children: string }) {
   return (
-    <Text accessibilityRole='header' className='font-sans-extrabold text-muted-foreground mt-1 text-[13px]'>
-      {children.toUpperCase()}
-    </Text>
+    <Pressable
+      testID={testID}
+      accessibilityRole='button'
+      accessibilityLabel={spoken}
+      accessibilityState={{ disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      className={cn(look, 'active:opacity-80', disabled && 'opacity-60')}
+    >
+      {body}
+    </Pressable>
   );
 }
 
-/** The board's rounded card, its rows split by a hairline. */
-export function Card({ children }: { children: ReactNode[] }) {
-  return (
-    <View className='bg-muted rounded-[20px] px-4'>
-      {children.map((child, index) => (
-        <View key={index}>
-          {index > 0 ? <View className='bg-border h-px' /> : null}
-          {child}
-        </View>
-      ))}
-    </View>
-  );
-}
-
-/** "Kai and Sam", "Kai, Mom and Sam". */
-export function joinNames(names: string[]): string {
-  if (names.length <= 1) return names[0] ?? '';
-  return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
-}
+/** The quiet line under a row's title. */
+export const RowLine = ({ children, lines }: { children: string; lines?: number }) => (
+  <Text numberOfLines={lines} className='text-muted-foreground font-sans text-sm'>
+    {children}
+  </Text>
+);

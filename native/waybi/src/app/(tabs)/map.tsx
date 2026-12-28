@@ -23,6 +23,7 @@ import Svg, { Circle, Path } from 'react-native-svg';
 import { scheduleOnRN } from 'react-native-worklets';
 import { useCSSVariable } from 'uniwind';
 
+import { AccountButton } from '@/account/AccountButton';
 import { useAccountCheckSettled } from '@/account/useAccountGone';
 import { useAuth } from '@/auth/AuthProvider';
 import { PersonAvatar, PersonRow, UNNAMED } from '@/components/PersonRow';
@@ -30,7 +31,6 @@ import { memberChangesAt, memberShows } from '@/data/breakTimes';
 import { memberName } from '@/data/circles';
 import { type Freshness, nextChangeAtMs, type Pace, personFreshness, readFreshness, readPace, spotTimeMs } from '@/data/freshness';
 import { useNoSignal } from '@/data/connection';
-import { watchMyLivePause } from '@/data/liveRecord';
 import { watchPatiently } from '@/data/patientWatch';
 import { peopleCount } from '@/data/peopleLine';
 import { useCirclePhotos, useMyPhoto } from '@/data/photos';
@@ -43,9 +43,10 @@ import {
 } from '@/data/sharing';
 import { type LiveSpot, watchLiveSpot, watchServerTimeOffset } from '@/data/spots';
 import { useShowError } from '@/debug/DebugDetails';
+import { liveDetail, pinLook, readLiveDot, readsFor } from '@/live/liveDot';
 import { formatDistance } from '@/lib/units';
+import { useInFront } from '@/lib/useInFront';
 import { useUnits } from '@/lib/useUnits';
-import { liveDetail, type LivePause, pinLook, readLiveDot, readsFor } from '@/live/liveDot';
 import { slowedExplainer, viewerPausedLine } from '@/live/liveCopy';
 import { CircleButton, CirclePicker } from '@/map/CircleSwitcher';
 import { cameraFrame, FRAME_START, framePadding, type FrameSpot, middleSheetHeight, nextFrameStep } from '@/map/frame';
@@ -58,6 +59,7 @@ import { useLiveRecords } from '@/map/useLiveRecords';
 import { MAP_TILES_URL, useCirclePlaces, useFirstMapHint, useWhereNames, type WhereAsk } from '@/map/useWhereNames';
 import { isMoving, type LatLon, metersBetween, type WhereAccess, whereLine } from '@/map/whereLine';
 import { PersonPage } from '@/person/PersonPage';
+import { useMyLivePause } from '@/live/useMyLivePause';
 import { useReceivedLog } from '@/tracking/useReceivedLog';
 import { YouRow } from '@/map/YouRow';
 import { PermissionNudges } from '@/permissions/PermissionNudges';
@@ -103,8 +105,10 @@ const RIDE_HEIGHT = 56;
 const RIDE_GAP = 12;
 /** Where the top controls end, with a little room, until they are laid out. */
 const TOP_CONTROLS_BOTTOM = 12 + 44 + 8;
-/** **Report a problem** sits under Add someone, so the row's names keep their room: its height and the gap above it. */
-const REPORT_ROOM = 44 + 8;
+/** How far under the top of the map the top controls start. */
+const TOP_ROW = 10;
+/** Where the round buttons down the right side end, with a little room, until they are laid out. */
+const SIDE_BUTTONS_BOTTOM = 176;
 const TOP_SNAP = SNAPS.length - 1;
 /** The What's new card's height until it is laid out, its gap above the sheet, and the row's gap above it. */
 const NEWS_HEIGHT = 66;
@@ -194,17 +198,6 @@ function mapLayers(c: MapColors): LayerSpecification[] {
  */
 function mapStyle(c: MapColors): StyleSpecification {
   return { version: 8, glyphs: GLYPHS_URL, sources: { openmaptiles: { type: 'vector', url: TILES_URL } }, layers: mapLayers(c) };
-}
-
-/** Whether the map is in front of the person: its tab focused and the app not in the background. */
-function useInFront(): boolean {
-  const isFocused = useIsFocused();
-  const [isOpen, setIsOpen] = useState(() => AppState.currentState !== 'background');
-  useEffect(() => {
-    const subscription = AppState.addEventListener('change', (state) => setIsOpen(state !== 'background'));
-    return () => subscription.remove();
-  }, []);
-  return isFocused && isOpen;
 }
 
 /** This phone's time, moved on whenever the app comes back to the front or the map tab is picked again. */
@@ -324,28 +317,6 @@ function useCircles(uid: string | null, inFront: boolean): Circles {
     setAttempt((count) => count + 1);
   }, []);
   return { loaded: ids !== null && list.length === ids.length, failed, list, retry };
-}
-
-/**
- * Why this phone's own Live isn't at full pace, read only while one of the circles gets Live: the same value those
- * circles read, so the badge can't say more than they see. Undefined until it is read.
- */
-function useMyLivePause(uid: string | null, wanted: boolean): LivePause | null | undefined {
-  const showError = useShowError();
-  const [read, setRead] = useState<{ uid: string; pause: LivePause | null } | null>(null);
-  useEffect(() => {
-    if (uid === null || !wanted) return;
-    const stop = watchPatiently<LivePause | null>(
-      (onValue, onError) => watchMyLivePause(uid, onValue, onError),
-      (pause) => setRead({ uid, pause }),
-      (error) => showError("Couldn't check whether your Live is slowed.", error),
-    );
-    return () => {
-      stop();
-      setRead(null);
-    };
-  }, [uid, wanted, showError]);
-  return read !== null && read.uid === uid ? read.pause : undefined;
 }
 
 type SpotRead = { spot: LiveSpot | null; failed: boolean };
@@ -693,21 +664,29 @@ export default function MapHome() {
   // The map's size, so folding or unfolding the phone frames the circle again (below).
   const [mapSize, setMapSize] = useState({ width: 0, height: 0 });
   const [controlsBottom, setControlsBottom] = useState(TOP_CONTROLS_BOTTOM);
-  const reportBottom = controlsBottom + REPORT_ROOM;
-  const creditFadeStart = reportBottom + RIDE_HEIGHT;
+  // Center on me fades out before it reaches the round buttons above it.
+  const [sideBottom, setSideBottom] = useState(SIDE_BUTTONS_BOTTOM);
+  const centerFadeStart = sideBottom + RIDE_HEIGHT;
+  // The credit is on the other side, so it only gives way to the circle button; the card is under both.
+  const creditFadeStart = controlsBottom + RIDE_HEIGHT;
   const position = useSharedValue(0);
   const sheetAt = useSharedValue(1);
   const ridesOnSheet = useAnimatedStyle(() => ({
     transform: [{ translateY: position.value - rideLift.value }],
     opacity: interpolate(position.value - rideLift.value, [creditFadeStart, creditFadeStart + 48], [0, 1], Extrapolation.CLAMP),
   }));
-  // Opened up, the list covers this button's place, so it goes before the list reaches it.
   const clearsSheet = useAnimatedStyle(() => ({
-    opacity: interpolate(position.value, [reportBottom, reportBottom + 32], [0, 1], Extrapolation.CLAMP),
+    opacity: interpolate(position.value, [sideBottom, sideBottom + 32], [0, 1], Extrapolation.CLAMP),
+  }));
+  // Faded, it sits over the round buttons, so it lets their taps through. In a short window that's at the middle too.
+  const sheetHeight = sheetIndex === 1 ? middleHeight : areaHeight * SNAPS[Math.min(Math.max(sheetIndex, 0), TOP_SNAP)];
+  const centerIsClear = areaHeight === 0 || areaHeight - sheetHeight - newsRoom > centerFadeStart;
+  const centerFades = useAnimatedStyle(() => ({
+    opacity: interpolate(position.value - rideLift.value, [centerFadeStart, centerFadeStart + 48], [0, 1], Extrapolation.CLAMP),
   }));
   const newsRidesOnSheet = useAnimatedStyle(() => ({
     transform: [{ translateY: position.value }],
-    opacity: interpolate(position.value - rideLift.value, [creditFadeStart, creditFadeStart + 48], [0, 1], Extrapolation.CLAMP),
+    opacity: interpolate(position.value - rideLift.value, [sideBottom, sideBottom + 48], [0, 1], Extrapolation.CLAMP),
   }));
 
   // Where the sheet rests, read from its index as it moves as well as from onAnimate and onChange: onChange alone
@@ -995,48 +974,63 @@ export default function MapHome() {
           </Text>
         ) : null}
 
-        {shownCircle ? (
-          <View
-            className='absolute left-4 right-3.5 top-2.5 flex-row items-start justify-between gap-3 py-0.5 pr-0.5'
-            pointerEvents='box-none'
-            onLayout={(event) => {
-              const { y, height } = event.nativeEvent.layout;
-              // 8 under the buttons; the row's own 2 (their touch area) is part of it.
-              setControlsBottom(Math.round(y + height + 6));
-            }}
-          >
-            <CircleButton
-              uid={uid ?? ''}
-              circle={shownCircle}
-              nowMs={serverNow}
-              pause={myPause}
-              noSignal={noSignal}
-              chevron={muted}
-              onPress={() => setPicking(true)}
-            />
-            <Pressable
-              accessibilityRole='button'
-              accessibilityLabel='Add someone'
-              hitSlop={2}
-              onPress={() => {
-                // The circle's own page has its invite link and code.
-                if (circle) router.push({ pathname: '/circles/[cid]', params: { cid: circle.cid } });
-              }}
-              className='bg-popover border-border h-11 w-11 shrink-0 items-center justify-center rounded-full border'
-            >
-              <AddPersonIcon color={ink} />
-            </Pressable>
-          </View>
-        ) : null}
-        {/* Under Add someone, and in its place for someone in no circle. The 2 around it are its touch area. */}
-        <Animated.View
-          pointerEvents={sheetIndex === TOP_SNAP ? 'none' : 'box-none'}
-          importantForAccessibility={sheetIndex === TOP_SNAP ? 'no-hide-descendants' : 'auto'}
-          accessibilityElementsHidden={sheetIndex === TOP_SNAP}
-          style={[styles.report, { top: shownCircle || loading ? controlsBottom - 2 : 10 }, clearsSheet]}
+        <View
+          className='absolute left-4 right-4 top-2.5 flex-row items-start justify-between gap-3'
+          pointerEvents='box-none'
         >
-          <ReportButton isRound />
-        </Animated.View>
+          <View
+            // As tall as the circle button from the start, so the map isn't framed again when the circles arrive.
+            className='min-h-12 shrink py-0.5'
+            pointerEvents='box-none'
+            // The button's 2 above and below are its touch area. The map is framed under this button; the round ones
+            // beside it are kept clear at the side (BUTTONS_SIDE in src/map/frame.ts).
+            onLayout={(event) => setControlsBottom(Math.round(TOP_ROW + event.nativeEvent.layout.height + 6))}
+          >
+            {shownCircle ? (
+              <CircleButton
+                uid={uid ?? ''}
+                circle={shownCircle}
+                nowMs={serverNow}
+                pause={myPause}
+                noSignal={noSignal}
+                chevron={muted}
+                onPress={() => setPicking(true)}
+              />
+            ) : null}
+          </View>
+          {/* You in the corner, as on every tab, with what you can do here under you. */}
+          <View
+            className='shrink-0 items-center gap-2 pt-0.5'
+            pointerEvents='box-none'
+            onLayout={(event) => setSideBottom(Math.round(TOP_ROW + event.nativeEvent.layout.height + 8))}
+          >
+            <AccountButton />
+            {/* Opened up, the list covers these two, so they go before it reaches them. */}
+            <Animated.View
+              className='items-center gap-2'
+              pointerEvents={sheetIndex === TOP_SNAP ? 'none' : 'box-none'}
+              importantForAccessibility={sheetIndex === TOP_SNAP ? 'no-hide-descendants' : 'auto'}
+              accessibilityElementsHidden={sheetIndex === TOP_SNAP}
+              style={clearsSheet}
+            >
+              {shownCircle ? (
+                <Pressable
+                  accessibilityRole='button'
+                  accessibilityLabel='Add someone'
+                  hitSlop={2}
+                  onPress={() => {
+                    // The circle's own page has its invite link and code.
+                    if (circle) router.push({ pathname: '/circles/[cid]', params: { cid: circle.cid } });
+                  }}
+                  className='bg-popover border-border h-11 w-11 shrink-0 items-center justify-center rounded-full border'
+                >
+                  <AddPersonIcon color={ink} />
+                </Pressable>
+              ) : null}
+              <ReportButton isRound />
+            </Animated.View>
+          </View>
+        </View>
 
         {/* The map's own corner: the credit OpenStreetMap asks for, and Center on me, riding just above the sheet. */}
         <Animated.View
@@ -1050,14 +1044,16 @@ export default function MapHome() {
           >
             <Text className='font-sans text-muted-foreground text-[11px]'>© OpenStreetMap · OpenMapTiles · OpenFreeMap</Text>
           </Pressable>
-          <Pressable
-            accessibilityRole='button'
-            accessibilityLabel='Center on me'
-            onPress={centerOnMe}
-            className='bg-popover border-border h-11 w-11 shrink-0 items-center justify-center rounded-full border'
-          >
-            <CenterIcon color={ink} />
-          </Pressable>
+          <Animated.View pointerEvents={centerIsClear ? 'auto' : 'none'} style={[styles.center, centerFades]}>
+            <Pressable
+              accessibilityRole='button'
+              accessibilityLabel='Center on me'
+              onPress={centerOnMe}
+              className='bg-popover border-border h-11 w-11 items-center justify-center rounded-full border'
+            >
+              <CenterIcon color={ink} />
+            </Pressable>
+          </Animated.View>
         </Animated.View>
         {newsWaiting !== null ? (
           <Animated.View
@@ -1246,7 +1242,6 @@ export default function MapHome() {
 
 // Rounded 28pt at the top with the 40×5 handle and no shadow, as the shared Sheet draws it.
 const styles = StyleSheet.create({
-  report: { position: 'absolute', right: 14, padding: 2 },
   // Read by Maestro, never seen: a line too small and faint to show, in development builds only.
   probe: { position: 'absolute', left: 0, top: 0, fontSize: 2, lineHeight: 3, opacity: 0.02 },
   sheet: { borderTopLeftRadius: 28, borderTopRightRadius: 28 },
@@ -1257,6 +1252,7 @@ const styles = StyleSheet.create({
   page: { width: '100%', maxWidth: READABLE_WIDTH, alignSelf: 'center' },
   // The people list keeps a readable width when the sheet spans an unfolded Fold (`foldables.md`); the map fills it.
   readable: { width: '100%', maxWidth: READABLE_WIDTH, alignSelf: 'center' },
+  center: { flexShrink: 0 },
   ridesOnSheet: {
     position: 'absolute',
     top: -RIDE_HEIGHT,

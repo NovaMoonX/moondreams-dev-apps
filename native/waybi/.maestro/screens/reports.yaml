@@ -180,8 +180,14 @@ onFlowComplete:
 - extendedWaitUntil:
     visible: The map shows who you see. This is who sees you.
     timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: 11-sharing
+# Your reports and the shake switch are on Your account, behind your picture.
+- tapOn:
+    id: open-account
 - scrollUntilVisible:
     element:
       id: shake-switch
+    centerElement: true
 - waitForAnimationToEnd
-- takeScreenshot: 12-sharing
+- takeScreenshot: 12-your-account

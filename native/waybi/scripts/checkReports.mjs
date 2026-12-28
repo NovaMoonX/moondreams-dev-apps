@@ -20,6 +20,8 @@ import {
   thanksLine,
   whenLine,
 } from '../src/reports/reportModel.ts';
+import { fitsReportWords } from '../src/reports/buttonFit.ts';
+import { topOutset } from '../src/reports/wide.ts';
 import { REPORT_SCREENS, reportScreen } from '../src/reports/screens.ts';
 import { leftOutLine, pictureLine, sentRows } from '../src/reports/sentCopy.ts';
 
@@ -274,7 +276,7 @@ check('every screen has a name for a report, and no name is left over', () => {
 });
 check('a screen is found from its address, and one it does not know counts as showing where people are', () => {
   assert.equal(reportScreen(['(tabs)', 'map']).name, 'Map');
-  assert.equal(reportScreen(['circles']).name, 'Your circles');
+  assert.equal(reportScreen(['reports']).name, 'Your reports');
   assert.deepEqual(reportScreen(['circles', '[cid]', 'sees']).shows, ['people', 'places']);
   assert.equal(reportScreen([]).name, 'Opening');
   assert.deepEqual(reportScreen(['person', 'uid_9f8e7d']), { name: 'Another screen', shows: ['where'] });
@@ -397,6 +399,30 @@ check('the app and the server agree on the paths, the statuses and the longest r
   assert.equal(Number(/MAX_WORDS = (\d+)/.exec(server)?.[1]), MAX_WORDS);
   const statuses = /REPORT_STATUSES = \[([^\]]+)\]/.exec(server)?.[1].match(/[a-z]+/g);
   assert.deepEqual(statuses, Object.keys(STATUS_LOOK));
+});
+check('Report a problem shows its words beside a tab’s title only where they fit', () => {
+  // The row is the screen without its 20 point margins; the titles are as wide as Fredoka draws them at 30 points.
+  const fits = (row, taken, beside, fontScale = 1) => fitsReportWords({ row, taken, fontScale, beside });
+  assert.ok(fits(371, 104, 1), 'Sharing on a Pixel 7');
+  assert.ok(!fits(320, 104 * 1.3, 1, 1.3), 'Sharing on a OnePlus 12, large text');
+  assert.ok(fits(600, 90 * 1.3, 2, 1.3), 'Places on an unfolded Fold 8, large text');
+  assert.ok(!fits(320, 90 * 1.3, 2, 1.3), 'Places on a OnePlus 12, large text');
+  assert.ok(!fits(0, 0, 1), 'not measured yet');
+});
+
+check('every tab has your picture in its corner, the one way to Your account', () => {
+  const app = join(ROOT, 'native/waybi/src/app/(tabs)');
+  for (const tab of ['map', 'places', 'sharing']) {
+    const source = readFileSync(join(app, `${tab}.tsx`), 'utf8');
+    assert.ok(/<(TabTop|AccountButton)\b/.test(source), `${tab} has no picture of you`);
+    assert.ok(!source.includes("push('/account')"), `${tab} opens Your account another way too`);
+  }
+});
+
+check('on an unfolded phone the top of Places reaches the same corners as Sharing', () => {
+  // A readable column of 600, centred, with 20 inside it, against Sharing's 32 from the edge.
+  for (const width of [731, 800, 840]) assert.equal((width - 600) / 2 + 20 - topOutset(width, 600), 32, `${width}`);
+  for (const width of [360, 412, 600, 690]) assert.equal(topOutset(width, 600), 0, `${width}`);
 });
 
 console.log(`${passed} passed, ${failed} failed`);
