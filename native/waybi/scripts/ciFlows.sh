@@ -499,6 +499,9 @@ if runs places; then
       echo "::endgroup::"
       cat "$OUT/visits-offline/maestro.log"
       adb exec-out screencap -p > "$OUT/visits-offline/stopped.png"
+      echo "::group::Visits sent once back online: what the phone's place watch said"
+      adb logcat -d -s WaybiPlaces:V < /dev/null | tail -n 40 || true
+      echo "::endgroup::"
       crash_log "Visits sent once back online"
     fi
   fi
