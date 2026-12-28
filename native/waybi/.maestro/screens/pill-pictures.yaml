@@ -1,0 +1,22 @@
+# One-off (never merged): the pill for people at one spot (Nova, Dec 28: D with a mix of B), with 2, 3 and 6 people
+# and a very long name, at three zooms: far (faces only), closer (faces and words), and in close (opened by itself).
+appId: dev.moondreams.waybi
+---
+- runFlow: lib/start.yaml
+- tapOn:
+    id: tab-map
+- extendedWaitUntil:
+    visible: Kai
+    timeout: 20000
+- runFlow:
+    file: lib/pill-round.yaml
+    env:
+      COUNT: '2'
+- runFlow:
+    file: lib/pill-round.yaml
+    env:
+      COUNT: '3'
+- runFlow:
+    file: lib/pill-round.yaml
+    env:
+      COUNT: '6'
