@@ -59,17 +59,19 @@ export type QuietPlan = {
 const nothing = (next: QuietState | null): QuietPlan => ({ silent: false, notify: null, next });
 
 /**
- * The first version whose phones answer the silent push (#1856's phone part). Until Android phones are asked to
- * update to it, the job sends nothing: a phone on 0.1.6 or older can't answer, so someone only asleep or sitting
- * still would be notified for nothing.
+ * The first version whose phones answer the silent push (#1856's phone part). The job sends nothing until Android
+ * phones have been asked to update to it for a day: a phone on 0.1.6 or older can't answer, so someone only asleep or
+ * sitting still would be notified for nothing, and a day gives the people on it time to update.
  */
 export const QUIET_FROM_VERSION = '0.1.7';
+export const QUIET_WAIT_AFTER_ASK_MS = 24 * HOUR;
 
 const parts = (v: string) => v.split('.').map((n) => Number.parseInt(n, 10) || 0);
 
-/** True once appConfig/waybi asks Android phones for QUIET_FROM_VERSION or newer. */
-export function quietReady(androidVersion: unknown): boolean {
+/** True once appConfig/waybi has asked Android phones for QUIET_FROM_VERSION or newer for at least a day. */
+export function quietReady(androidVersion: unknown, androidVersionAt: unknown, nowMs: number): boolean {
   if (typeof androidVersion !== 'string' || !/^\d+\.\d+\.\d+$/.test(androidVersion)) return false;
+  if (typeof androidVersionAt !== 'number' || nowMs - androidVersionAt < QUIET_WAIT_AFTER_ASK_MS) return false;
   const [a, b] = [parts(androidVersion), parts(QUIET_FROM_VERSION)];
   for (let i = 0; i < 3; i += 1) {
     if (a[i] !== b[i]) return a[i] > b[i];

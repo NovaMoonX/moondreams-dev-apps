@@ -5,6 +5,7 @@ import {
   planQuiet,
   QUIET_AFTER_MS,
   QUIET_FROM_VERSION,
+  QUIET_WAIT_AFTER_ASK_MS,
   quietPush,
   quietReady,
   showsSpot,
@@ -134,10 +135,16 @@ check('someone at Arrive & leave only hears what their circles miss, not that th
   assert.equal(quietPush('stopped', false).title, "Waybi can't get your location");
 });
 
-check('the job waits until Android phones are asked for the version that answers the silent push', () => {
+check('the job waits until Android phones have been asked for the version that answers the silent push for a day', () => {
   assert.equal(QUIET_FROM_VERSION, '0.1.7');
-  for (const v of ['0.1.5', '0.1.6', '0.0.9', '', 'x', undefined, null, 17]) assert.equal(quietReady(v), false, String(v));
-  for (const v of ['0.1.7', '0.1.10', '0.2.0', '1.0.0']) assert.equal(quietReady(v), true, v);
+  assert.equal(QUIET_WAIT_AFTER_ASK_MS, 24 * HOUR);
+  const now = SPOT;
+  const dayAgo = now - 24 * HOUR;
+  for (const v of ['0.1.5', '0.1.6', '0.0.9', '', 'x', undefined, null, 17]) assert.equal(quietReady(v, dayAgo, now), false, String(v));
+  for (const v of ['0.1.7', '0.1.10', '0.2.0', '1.0.0']) assert.equal(quietReady(v, dayAgo, now), true, v);
+  // Asked for 0.1.7 less than a day ago, or with no time written (before the release run wrote one): still off.
+  assert.equal(quietReady('0.1.7', now - 23 * HOUR, now), false);
+  assert.equal(quietReady('0.1.7', undefined, now), false);
 });
 
 console.log(`waybi quiet phone checks passed (${passed})`);

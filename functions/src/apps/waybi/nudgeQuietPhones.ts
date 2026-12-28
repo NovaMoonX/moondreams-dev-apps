@@ -72,13 +72,13 @@ export const nudgeQuietWaybiPhones = onSchedule(
   async () => {
     // Off until Android phones are asked for the version that answers the silent push (quietReady).
     const gate = await getFirestore().collection('appConfig').doc('waybi').get();
+    const nowMs = Date.now();
     const androidVersion = gate.get('androidVersion');
-    if (!quietReady(androidVersion)) {
+    if (!quietReady(androidVersion, gate.get('androidVersionAt'), nowMs)) {
       logger.info('waybi.quiet.waiting', { androidVersion: String(androidVersion), from: QUIET_FROM_VERSION });
       return;
     }
     const root = getDatabase().ref();
-    const nowMs = Date.now();
     const [lives, kept] = await Promise.all([root.child('waybi/live').get(), root.child('waybi/quietPhones').get()]);
     const all = (lives.val() ?? {}) as Record<string, unknown>;
     // A person whose spot record is gone still has their kept state cleared.

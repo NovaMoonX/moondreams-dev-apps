@@ -34,6 +34,9 @@ const firebase = initializeApp(
 // the App Store, an iPhone's link opens TestFlight.
 const update = {
   ...Object.fromEntries(platforms.map((platform) => [`${platform}Version`, version])),
+  // When each platform was asked for this version: the server waits a day after a version before relying on what
+  // only that version's phones can do (functions/src/apps/waybi/quietPhones.ts quietReady).
+  ...Object.fromEntries(platforms.map((platform) => [`${platform}VersionAt`, Date.now()])),
   ...storeLinks(app),
 };
 await getFirestore(firebase)
