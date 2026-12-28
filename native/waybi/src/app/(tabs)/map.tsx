@@ -9,7 +9,7 @@ import {
   type StyleSpecification,
   ViewAnnotation,
 } from '@maplibre/maplibre-react-native';
-import { Button, Screen, Sheet, useToast } from '@moondreams/native-ui';
+import { Button, READABLE_WIDTH, Screen, Sheet, useToast } from '@moondreams/native-ui';
 import { router, useFocusEffect, useIsFocused, useNavigation } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, AppState, BackHandler, Image, Linking, Platform, Pressable, StyleSheet, Text, useColorScheme, View } from 'react-native';
@@ -885,7 +885,7 @@ export default function MapHome() {
   );
 
   return (
-    <Screen inTabs scroll={false} className='px-0'>
+    <Screen inTabs scroll={false} wide className='px-0'>
       <View
         testID='map-screen'
         className='flex-1'
@@ -1082,7 +1082,7 @@ export default function MapHome() {
             <BottomSheetFlatList
               data={people}
               keyExtractor={(person: Person) => person.member.uid}
-              contentContainerStyle={styles.list}
+              contentContainerStyle={[styles.list, styles.readable]}
               ListHeaderComponent={
                 <View>
                   <Pressable
@@ -1130,11 +1130,11 @@ export default function MapHome() {
                   </View>
                 )
               }
-              ItemSeparatorComponent={() => <View className='bg-border ml-[58px] h-px' />}
+              // Spacing, not lines, between people (owner, Dec 25: agents over-suggest dividers).
+              ItemSeparatorComponent={() => <View className='h-1' />}
               ListFooterComponent={
                 uid ? (
-                  <View>
-                    <View className='bg-border ml-[58px] h-px' />
+                  <View className='pt-1'>
                     <YouRow
                       uid={uid}
                       name={user ? memberName(user) : null}
@@ -1222,7 +1222,9 @@ const styles = StyleSheet.create({
   handle: { width: 40, height: 5, borderRadius: 3 },
   list: { paddingHorizontal: 20, paddingBottom: 24 },
   // Unfolded, the page keeps a readable width, centred, and the map fills the screen (docs/conventions/foldables.md).
-  page: { width: '100%', maxWidth: 600, alignSelf: 'center' },
+  page: { width: '100%', maxWidth: READABLE_WIDTH, alignSelf: 'center' },
+  // The people list keeps a readable width when the sheet spans an unfolded Fold (`foldables.md`); the map fills it.
+  readable: { width: '100%', maxWidth: READABLE_WIDTH, alignSelf: 'center' },
   ridesOnSheet: {
     position: 'absolute',
     top: -RIDE_HEIGHT,
