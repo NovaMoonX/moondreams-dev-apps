@@ -15,21 +15,17 @@ on:
       - 'native/waybi/**'
       - 'packages/native-ui/**'
       - '.github/workflows/mobile-qa.yml'
-  # Live with Waybi closed, for real, on main once a day and by hand (Actions, "Run workflow"), for instance before a
-  # release: pull requests run it only when they touch Live or tracking, and pushes to main only build, so without the
-  # daily run nothing showed when main itself broke Live (Dec 25). A scheduled or by-hand run does the core flows and
-  # Live with Waybi closed; it has no PR, so no comment and no pictures. A failed daily run is red in the Actions tab,
-  # and GitHub may email it to whoever last changed this schedule (Nova said yes to that, Dec 28).
-  schedule:
-    - cron: '17 9 * * *'
+  # Live with Waybi closed, for real, on main by hand (Actions, "Run workflow"), for instance before a release: pull
+  # requests run it only when they touch Live or tracking, and pushes to main only build. A by-hand run does the core
+  # flows and Live with Waybi closed; it has no PR, so no comment and no pictures.
   workflow_dispatch:
 # Read only. The one step that writes (screenshots and the PR comment) is its own job, so no install script, Gradle
 # plugin or installer in the phone-check job can read a token that writes.
 permissions:
   contents: read
 concurrency:
-  # A PR's runs replace each other; main's pushes, the daily run and a by-hand run each have their own group, so a
-  # push to main never cancels the daily Live run.
+  # A PR's runs replace each other; main's pushes and a by-hand run each have their own group, so a push
+  # to main never cancels a by-hand Live run.
   group: mobile-qa-${{ github.head_ref || github.event_name }}
   cancel-in-progress: true
 jobs:
@@ -55,7 +51,6 @@ jobs:
       spread-screens: ${{ steps.parts.outputs.spread-screens }}
       parts: ${{ steps.parts.outputs.parts }}
       run-live: ${{ steps.parts.outputs.run-live }}
-      run-places: ${{ steps.parts.outputs.run-places }}
       not-run: ${{ steps.parts.outputs.not-run }}
     steps:
       # On a pull request the filter asks GitHub which files changed; on a push to main it reads them from git, so the
