@@ -192,3 +192,9 @@ onFlowComplete:
     centerElement: true
 - waitForAnimationToEnd
 - takeScreenshot: 12-your-account
+# The same form from its row in words here.
+- tapOn:
+    id: account-report
+- extendedWaitUntil:
+    visible: What happened\?
+    timeout: 10000
