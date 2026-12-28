@@ -628,7 +628,6 @@ export default function MapHome() {
         names: whereNames[VIEWER_KEY] ?? null,
         places: circlePlaces,
         atPlaceName: null,
-        waiting: 'Finding where you are…',
         // Worded from nowhere in particular, so it never says "Near you" about you.
         viewer: { spot: null, town: null },
         // Your own row speaks to you (Nova, Dec 25: it said "Finding where they are…").
