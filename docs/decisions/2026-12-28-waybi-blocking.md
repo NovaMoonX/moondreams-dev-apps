@@ -47,7 +47,7 @@ What still gives it away, on purpose or not:
 
 ## How it is held
 
-`.claude/rules/waybi.md` (the blocking bullet); `npm run check:rtdb-rules` (the block rows) and `check:waybi-cut-off` (open maps cut off, and the refusal word for word the same as Hidden's); `check:waybi-blocks`, `check:waybi-sharing`, `check:waybi-check-in`, `check:waybi-visit-alerts` and `check:waybi-deletion`; in the app `npm run blocks:check` and the screens flows `block`, `blocked-by-someone` and `remove-from-circle`.
+`.claude/rules/waybi.md` (the blocking bullet); `npm run check:rtdb-rules` (the block rows) and `check:waybi-cut-off` (open maps cut off, and the refusal word for word the same as Hidden's); `check:waybi-block-gate` (every rule, callable and notification asks about a block, or is on its list with a reason); `check:waybi-blocks`, `check:waybi-sharing`, `check:waybi-check-in`, `check:waybi-visit-alerts` and `check:waybi-deletion`; in the app `npm run blocks:check` and the screens flows `block`, `blocked-by-someone` and `remove-from-circle`.
 
 ## When to revisit
 
