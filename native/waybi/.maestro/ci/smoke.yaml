@@ -7,7 +7,6 @@ appId: dev.moondreams.waybi
 - runFlow: open.yaml
 - runFlow: welcome.yaml
 - runFlow: sign-in.yaml
-# Probe only (#1872): fifteen sheet swipes, each followed by one tap on Open the form sheet.
 - runFlow: sheets.yaml
 # Probe (#1872), before the keyboard flow, which can stop the smoke flow on the same lost tap: never merged.
 - runFlow: sheet-swipe.yaml
