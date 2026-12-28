@@ -64,6 +64,8 @@ import { isMoving, type LatLon, metersBetween, type WhereAccess, whereLine } fro
 import { PersonPage } from '@/person/PersonPage';
 import { useReceivedLog } from '@/tracking/useReceivedLog';
 import { YouRow } from '@/map/YouRow';
+import { PermissionNudges } from '@/permissions/PermissionNudges';
+import { RequiredBanner, useRequiredBanner } from '@/permissions/RequiredBanner';
 import { NewsCard } from '@/news/NewsCard';
 import { useNewsCard } from '@/news/news';
 import { MyPin } from '@/map/MyPin';
@@ -474,6 +476,7 @@ export default function MapHome() {
   const { user } = useAuth();
   const uid = user?.uid ?? null;
   const myPhoto = useMyPhoto(uid).photo;
+  const banner = useRequiredBanner();
   const inFront = useInFront();
   const [nowMs, refreshNow] = useNow();
   const serverOffset = useServerOffset(inFront);
@@ -1171,6 +1174,10 @@ export default function MapHome() {
                     </Text>
                   ) : null}
                   {circles.failed && circles.list.length > 0 ? couldntLoad : null}
+                  {/* One at a time on the map, most important first, so the people stay in view at larger text: the banner
+                      in short, else one closable line (owner, Dec 23: flagged where it matters). Sharing shows them all. */}
+                  <RequiredBanner className='mb-2' short />
+                  {banner ? null : <PermissionNudges className='mb-2' max={1} />}
                 </View>
               }
               ListEmptyComponent={

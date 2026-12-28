@@ -1,13 +1,19 @@
 import type { ReactNode } from 'react';
-import { Text, View } from 'react-native';
+import { Text, useWindowDimensions, View } from 'react-native';
 
 import { ReportButton } from './ReportButton';
 
+/** Narrower than this, counted at normal text size, the words don't fit beside a title and a tab's own button. */
+const WORDS_NEED_WIDTH = 340;
+
 /**
- * The top of a tab: its title, **Report a problem** and any button of its own on one row, and the line under them.
- * Where the title and the buttons don't fit side by side, the buttons go under the title.
+ * The top of a tab: its title, **Report a problem** and any button of its own on one row, and the line under them. On a
+ * narrow phone with large text **Report a problem** goes round beside the tab's own button, as on the map, so the row
+ * stays one line.
  */
 export function TabTop({ title, line, children }: { title: string; line: string; children?: ReactNode }) {
+  const { width, fontScale } = useWindowDimensions();
+  const isTight = children !== undefined && width / fontScale < WORDS_NEED_WIDTH;
   return (
     <View className='gap-0.5'>
       <View className='flex-row flex-wrap items-center justify-between gap-x-3 gap-y-2'>
@@ -15,7 +21,7 @@ export function TabTop({ title, line, children }: { title: string; line: string;
           {title}
         </Text>
         <View className='flex-row items-center gap-2'>
-          <ReportButton />
+          <ReportButton isRound={isTight} />
           {children}
         </View>
       </View>

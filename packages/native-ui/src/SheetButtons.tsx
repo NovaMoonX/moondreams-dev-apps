@@ -4,7 +4,7 @@ import { StyleSheet, View } from 'react-native';
 import { useAnimatedReaction } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 
-import { READABLE_WIDTH } from './Screen';
+import { FOOTER_WIDTH } from './readable';
 
 // The buttons pinned to the bottom of a Sheet. Two faults of handing them straight to the library's footer are kept out:
 // 1. The library takes a new footer function for a new footer, so every redraw of the screen behind threw the buttons
@@ -100,7 +100,7 @@ export function SheetButtons({ store, padBottom, onHeight, ...props }: SheetButt
         <View
           // Kept as a view of its own, or hiding it would take the buttons out of one view and put them in another.
           collapsable={false}
-          style={[styles.readable, isUnseen && styles.unseen]}
+          style={[styles.footer, isUnseen && styles.unseen]}
           pointerEvents={isUnseen ? 'none' : 'auto'}
         >
           {buttons}
@@ -111,6 +111,6 @@ export function SheetButtons({ store, padBottom, onHeight, ...props }: SheetButt
 }
 
 const styles = StyleSheet.create({
-  readable: { width: '100%', maxWidth: READABLE_WIDTH, alignSelf: 'center' },
+  footer: { width: '100%', maxWidth: FOOTER_WIDTH, alignSelf: 'center' },
   unseen: { opacity: 0 },
 });

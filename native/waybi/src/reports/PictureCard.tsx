@@ -18,6 +18,7 @@ export function PictureCard({ draft }: { draft: ReportDraft }) {
       </View>
     );
   const line = pictureLine(about.shows);
+  // The first sentence is a promise about what isn't sent, so it stays though the button hints at it.
   if (!isPictureIn)
     return (
       <View className='bg-muted items-start gap-3 rounded-[18px] p-3.5'>

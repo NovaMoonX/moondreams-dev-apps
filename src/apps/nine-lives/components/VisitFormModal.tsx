@@ -2,7 +2,6 @@ import { useMemo, useRef, useState } from 'react';
 import type { RefObject } from 'react';
 
 import {
-  Avatar,
   Badge,
   Button,
   Form,
@@ -23,7 +22,6 @@ import {
   toLocalDateInputValue,
   toLocalTimeInputValue,
 } from '@/utils';
-import { getInitials } from '@/utils/accountUtils';
 
 import { useBackStep, useSheetHistory } from '@/hooks/useBackHistory';
 import { useDiscardGuard } from '@/hooks/useDiscardGuard';
@@ -43,8 +41,10 @@ import type {
   VisitReason,
 } from '../types';
 import type { VisitOutcome } from '../store/actions/visitsActions';
+import { getCatOptions } from '../utils/catOptions';
 import { createEmptyLineItem, type LineItemValue } from '../utils/expenseLineItems';
 import { getVisitOptions } from '../utils/visitOptions';
+import CatPicture from './CatPicture';
 import CatPillSelector from './CatPillSelector';
 import DeleteIconButton from './DeleteIconButton';
 import DetailsDisclosure from './DetailsDisclosure';
@@ -425,13 +425,7 @@ function VisitOutcomeCatCard({
     >
       <span className='flex w-full items-center justify-between gap-3'>
         <span className='flex items-center gap-3'>
-          <Avatar
-            src={cat.photoURL ?? undefined}
-            alt={cat.name}
-            initials={cat.photoURL ? undefined : getInitials(cat.name)}
-            size='sm'
-            shape='circle'
-          />
+          <CatPicture name={cat.name} photoURL={cat.photoURL} />
           <span className='font-medium'>{cat.name}</span>
         </span>
         <span className='flex items-center gap-2'>
@@ -508,13 +502,7 @@ function VisitOutcomeCatDetail({
       </div>
 
       <div className='flex items-center gap-3'>
-        <Avatar
-          src={cat.photoURL ?? undefined}
-          alt={cat.name}
-          initials={cat.photoURL ? undefined : getInitials(cat.name)}
-          size='sm'
-          shape='circle'
-        />
+        <CatPicture name={cat.name} photoURL={cat.photoURL} />
         <span className='font-medium'>{cat.name}</span>
       </div>
 
@@ -1194,7 +1182,7 @@ function VisitFormModal({
         label: 'Cats',
         renderComponent: (props) => (
           <CatPillSelector
-            catOptions={cats.map((cat) => ({ label: cat.name, value: cat.id, photoURL: cat.photoURL }))}
+            catOptions={getCatOptions(cats)}
             value={props.value as string[]}
             onValueChange={props.onValueChange}
             disabled={props.disabled}

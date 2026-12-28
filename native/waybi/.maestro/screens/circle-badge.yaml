@@ -166,14 +166,33 @@ onFlowComplete:
 - waitForAnimationToEnd
 - takeScreenshot: 05-not-sent-yet
 - runFlow: ../net/restore.yaml
+# The database library can take up to about a minute to reconnect (#1990): wait 90 s, and log the real time.
 - extendedWaitUntil:
     visible:
       id: circle-switcher
       text: "Family. Your sharing: Hidden. Switch circle"
-    timeout: 30000
+    timeout: 90000
+- runScript:
+    file: ../net/cleared.js
+    env:
+      WHAT: circle-badge-Hidden-sent
 # Back as the seed left it, for the flows after this one.
 - runScript:
     file: lib/my-circle.js
     env:
       LEVEL: live
       NAME: Family
+
+# The list pulled all the way up leaves the whole circle button in view, at large text too (#1981). The same drags as
+# ci/map.yaml: folded, then to the top in one.
+- swipe:
+    start: 50%, 50%
+    end: 50%, 92%
+    duration: 400
+- waitForAnimationToEnd
+- swipe:
+    start: 50%, 76%
+    end: 50%, 6%
+    duration: 450
+- waitForAnimationToEnd
+- takeScreenshot: 06-list-at-the-top

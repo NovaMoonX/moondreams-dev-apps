@@ -14,7 +14,7 @@ const report = (words, daysAgo, status, answer, fixedIn) => ({
 });
 const reports = {
   'WB-901': report('The map opened zoomed out to the whole state.', 3, 'question', 'Had you just switched to another circle?'),
-  'WB-902': report("Kai's photo is cut off", 9, 'fixed', 'This is fixed. Get the new Waybi to see it.', '99.0.0'),
+  'WB-902': report("Kai's photo is cut off", 9, 'fixed', 'The fix is in the new Waybi.', '99.0.0'),
   'WB-903': report('I want the map to be green', 12, 'same', "Thanks for the idea. We're keeping these colors so people stand out on the map."),
 };
 const res = http.request(`${DB}/waybi/myReports/${output.me}.json?ns=${NS}`, {

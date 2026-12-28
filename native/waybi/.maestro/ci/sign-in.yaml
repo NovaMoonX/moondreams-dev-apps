@@ -33,12 +33,26 @@ appId: dev.moondreams.waybi
       id: emulator-sign-in
     timeout: 30000
 - runFlow: subflows/agree-to-rules.yaml
+# Maestro grants every permission at launch (open.yaml), so the asks show only when a flow launched with nothing
+# granted; then "I only want to see my people" and Not now. invite-before-sign-in.yaml launches that way and requires them.
+- runFlow:
+    when:
+      visible: Waybi keeps an eye out
+    commands:
+      - takeScreenshot: 03a-location-ask
+      # The only way past the location ask without giving location is saying you only want to watch.
+      - tapOn:
+          id: watch-only
+      - extendedWaitUntil:
+          visible: Know when they get home
+          timeout: 15000
+      - tapOn: Not now
 - runFlow:
     when:
       notVisible:
         id: tab-map
     commands:
       - extendedWaitUntil:
-          visible: Your account|Start a circle or join one|Your circles|Map
+          visible: Your account|Start a circle or join one|Your circles|Map|Waybi keeps an eye out
           timeout: 20000
 - takeScreenshot: 03-home

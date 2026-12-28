@@ -25,6 +25,10 @@ on:
       - 'docs/waybi/store-listing.md'
       - 'docs/waybi/store-pictures.md'
       - 'native/waybi/app.config.js'
+      - 'native/*/app.config.js'
+      - 'native/*/package.json'
+      - 'native/*/modules/**/AndroidManifest.xml'
+      - 'docs/*/permissions.md'
       - 'packages/native-ui/**'
       - 'index.html'
       - 'scripts/ownerInbox/**'
@@ -112,11 +116,21 @@ jobs:
       # A person looks the same everywhere, in every app: one shared component draws them (scripts/checks/personPictures.ts).
       - run: npm run check:person-pictures
       - run: npm run check:waybi-copy
+      # Every permission and iPhone purpose text has a row in the app's permissions table (docs/conventions/mobile-release.md).
+      - run: npm run check:store-permissions
       - run: npm run check:waybi-deletion
       - run: npm run check:waybi-place-search
       - run: npm run check:waybi-places
       - run: npm run check:waybi-map-bearings
+      - run: npm run check:waybi-place-watch
       - run: npm run check:waybi-retention
+      # The daily jobs that delete old points and visits, run for real on the database emulator (its own ordering,
+      # index and multi-path removal), so a change that deletes the wrong things fails here.
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npx --yes firebase-tools@15.27.0 emulators:exec --only database --project demo-waybi-retention "npx tsx scripts/checks/waybiRetentionEmulator.ts"
       - run: npm run check:waybi-invites
       - run: npm run check:waybi-push
       - run: npm run check:waybi-check-in
