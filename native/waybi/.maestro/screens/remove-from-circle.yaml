@@ -8,11 +8,14 @@ appId: dev.moondreams.waybi
     visible:
       id: person-row-seed-kai
     timeout: 30000
-- openLink: waybi://circles
+# The circles are listed on Sharing since #2008 (the old Your circles page is gone).
+- openLink: waybi://sharing
 - extendedWaitUntil:
-    visible: Family.*
-    timeout: 15000
-- tapOn: Family.*
+    visible:
+      id: sharing-circle-seed-circle-family
+    timeout: 20000
+- tapOn:
+    id: sharing-circle-seed-circle-family
 # Centred, so the row is clear of Invite people, which is pinned over the end of the list.
 - scrollUntilVisible:
     element:
@@ -59,10 +62,11 @@ appId: dev.moondreams.waybi
 - tapOn:
     id: back
 - extendedWaitUntil:
-    visible: Your circles
+    visible:
+      id: sharing-circle-seed-circle-family
     timeout: 10000
 - tapOn:
-    id: back
+    id: tab-map
 - extendedWaitUntil:
     visible:
       id: map-screen
