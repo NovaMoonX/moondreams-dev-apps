@@ -20,7 +20,7 @@ onFlowComplete:
 - extendedWaitUntil:
     visible:
       id: circle-row-seed-circle-friends
-      text: "Friends. 2 people. Your sharing: Arrive & leave."
+      text: "Friends. 3 people. Your sharing: Arrive & leave."
     timeout: 10000
 - waitForAnimationToEnd
 - takeScreenshot: 02-list
@@ -81,7 +81,7 @@ onFlowComplete:
 - extendedWaitUntil:
     visible:
       id: circle-row-seed-circle-family
-      text: "Johnson Family Reunion. 2 people. Your sharing: On a break."
+      text: "Johnson Family Reunion. 3 people. Your sharing: On a break."
     timeout: 10000
 - waitForAnimationToEnd
 - takeScreenshot: 04-list-on-a-break

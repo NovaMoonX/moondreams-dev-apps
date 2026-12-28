@@ -1,6 +1,7 @@
 // A circle's level and breaks on a fixed clock (src/data/breakTimes.ts, #1599). The app has no test runner, so this
 // runs the pure functions with Node's type stripping. Run: npm run -s levels:check
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 
 import {
   BREAK_TILL_BACK,
@@ -11,6 +12,7 @@ import {
   nextLocalMorning,
 } from '../src/data/breakTimes.ts';
 import { myBadge } from '../src/circles/myBadge.ts';
+import { peopleCount, peopleLine } from '../src/data/peopleLine.ts';
 
 // The clock-change checks need a zone that changes its clocks, whatever zone CI runs in; Node reads TZ when it changes.
 process.env.TZ = 'America/New_York';
@@ -128,6 +130,25 @@ check('a slowed Live or a missing location changes no badge it has nothing to do
   assert.equal(badge(m('live', { breakUntil: NOW + HOUR }), { missing: 'location' }).word, 'On a break');
   // Hidden picked with no signal: the circle still sees the old level, so the badge doesn't say Hidden yet.
   assert.equal(badge(m('nothing'), { notSent: true }).word, 'Not sent yet');
+});
+
+check('a circle counts everyone, you too, the same on the map and on its own page', () => {
+  const people = [{ uid: 'me', name: 'Nova' }, { uid: 'kai', name: 'Kai' }, { uid: 'mom', name: 'Mom' }];
+  assert.equal(peopleCount(people), '3 people');
+  assert.equal(peopleLine(people, 'me'), '3 people');
+  assert.equal(peopleCount(people.slice(0, 2)), '2 people');
+  assert.equal(peopleLine(people.slice(0, 2), 'me'), 'You and Kai');
+  assert.equal(peopleLine([people[0], { uid: 'kai', name: null }], 'me'), '2 people');
+  assert.equal(peopleCount(people.slice(0, 1)), 'Just you');
+  assert.equal(peopleLine(people.slice(0, 1), 'me'), 'Just you');
+});
+
+check('no screen that shows a circle counts its people another way', () => {
+  for (const file of ['app/(tabs)/map.tsx', 'map/CircleSwitcher.tsx', 'app/circles/index.tsx', 'app/circles/[cid].tsx', 'app/circles/[cid]/sees.tsx']) {
+    const code = readFileSync(new URL(`../src/${file}`, import.meta.url), 'utf8');
+    assert.match(code, /from '@\/data\/peopleLine'/, `${file} counts with src/data/peopleLine.ts`);
+    assert.doesNotMatch(code, /'person' : 'people'|\} people`/, `${file} counts people itself`);
+  }
 });
 
 console.log(`Level checks: ${passed}/${passed + failed} passed`);

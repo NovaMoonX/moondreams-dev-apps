@@ -4,6 +4,7 @@ import Svg, { Path } from 'react-native-svg';
 
 import { Pip } from '@/art/WaybiArt';
 import { MyLevelBadge, useMyBadge } from '@/circles/MyLevelBadge';
+import { peopleCount } from '@/data/peopleLine';
 import type { CircleMember } from '@/data/sharing';
 import type { LivePause } from '@/live/liveDot';
 
@@ -70,8 +71,7 @@ function CircleRow({
   ...shared
 }: Shared & { circle: SwitcherCircle; selected: boolean; onPress: () => void }) {
   const mine = useMyBadge({ ...shared, cid: circle.cid, name: circle.name, me: meIn(circle, shared.uid) });
-  const count = circle.members.filter((member) => member.uid !== shared.uid).length;
-  const people = `${count} ${count === 1 ? 'person' : 'people'}`;
+  const people = peopleCount(circle.members);
   return (
     <Pressable
       testID={`circle-row-${circle.cid}`}

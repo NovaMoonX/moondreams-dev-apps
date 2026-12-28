@@ -336,7 +336,7 @@ export function mapScreen(phone: Phone, mode: Mode, people: Person[] = PEOPLE): 
   const rowsY = sheetY + 24 + 50;
   const rows = people.map((person, index) => ({ y: rowsY + index * 65, piece: personRow(person, inner, colours) }));
   const title: Type = { face: 'title', size: 24, line: 32 };
-  fromApp('app/(tabs)/map.tsx', "others.length === 1 ? 'person' : 'people'");
+  fromApp('data/peopleLine.ts', '${members.length} people');
   return {
     phone,
     mode,

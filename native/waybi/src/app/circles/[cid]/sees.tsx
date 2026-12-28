@@ -19,7 +19,8 @@ import {
   useOtherCircles,
 } from '@/circles/useCircleSees';
 import { type BreakChoice, onBreak } from '@/data/breakTimes';
-import { peopleLine, useCircle, useMyCircleIds } from '@/data/circles';
+import { useCircle, useMyCircleIds } from '@/data/circles';
+import { peopleLine } from '@/data/peopleLine';
 import type { SharingLevel } from '@/data/sharing';
 import { useShowError } from '@/debug/DebugDetails';
 import { liveBatteryNote } from '@/live/liveCopy';
