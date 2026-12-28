@@ -22,6 +22,7 @@ on:
       - 'native/waybi/global.css'
       - 'native/waybi/assets/pip.svg'
       - 'public/**/*.svg'
+      - 'docs/waybi/report-sorting.md'
       - 'docs/waybi/store-listing.md'
       - 'docs/waybi/store-pictures.md'
       - 'native/waybi/app.config.js'
@@ -107,6 +108,7 @@ jobs:
       - run: npm run check:waybi-visit-alerts
       - run: npm run check:waybi-reports
       - run: npm run check:waybi-report-desk
+      - run: npm run check:waybi-report-sorting
       - run: npm run check:waybi-history
       - run: npm run check:waybi-live-wanted
   check_shared:
