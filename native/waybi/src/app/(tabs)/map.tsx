@@ -103,7 +103,7 @@ import { useNewsCard } from '@/news/news';
 import { type EdgeMarker, edgeMarkers, pillCenter } from '@/map/edgeMarkers';
 import { FacesPill } from '@/map/FacesPill';
 import { MyPin } from '@/map/MyPin';
-import { pinPhotoState, usePhotosReady } from '@/map/photoReady';
+import { pinPhotoState, useMapReadyForPins, usePhotosReady } from '@/map/photoReady';
 import { RefreshingPin } from '@/map/pinRefresh';
 import { PlacesOnMap } from '@/places/PlacesOnMap';
 import { usePlaces } from '@/places/usePlaces';
@@ -1190,6 +1190,7 @@ export default function MapHome() {
   // however often the theme switches, since a second one is what dropped the pins.
   const pinsKey = `:${scheme}`;
   // Every photo on a pin is loaded off the map first, and its pin is made again once it has (src/map/photoReady.tsx).
+  const pinsReady = useMapReadyForPins(styleLoads);
   const { ready: readyPhotos, warmers: photoWarmers } = usePhotosReady([
     myPhoto,
     ...pinned.map((person) => photos[person.member.uid] ?? null),
@@ -1342,7 +1343,7 @@ export default function MapHome() {
                     if (id === ME) {
                       const spot = mySpot as LiveSpot;
                       return (
-                        <RefreshingPin key={`me${pinsKey}:${pinPhotoState(myPhoto, readyPhotos)}`} id='me' lngLat={at ?? [spot.lon, spot.lat]}>
+                        <RefreshingPin key={`me${pinsKey}:${pinPhotoState(myPhoto, readyPhotos, pinsReady)}`} id='me' lngLat={at ?? [spot.lon, spot.lat]}>
                           <MyPin uid={user?.uid ?? ''} name={user ? memberName(user) : null} photo={myPhoto} />
                         </RefreshingPin>
                       );
@@ -1354,7 +1355,7 @@ export default function MapHome() {
                         key={person.member.uid}
                         id={person.member.uid}
                         lngLat={at ?? [spot.lon, spot.lat]}
-                        lookKey={`${pinsKey}:${pinLook({ ...person, photo: pinPhotoState(photos[person.member.uid] ?? null, readyPhotos) })}`}
+                        lookKey={`${pinsKey}:${pinLook({ ...person, photo: pinPhotoState(photos[person.member.uid] ?? null, readyPhotos, pinsReady) })}`}
                         onPress={() => pressPin(person)}
                       >
                         <View accessibilityLabel={pinLabel(person)}>
@@ -1381,7 +1382,7 @@ export default function MapHome() {
               const words = zoom >= WORDS_FROM_ZOOM ? pileWords(names) : null;
               return (
                 <RefreshingPin
-                  key={`pile:${pile.key}${pinsKey}:${shown.map((id) => (byUid[id] ? pinLook({ ...byUid[id], photo: pinPhotoState(photos[id] ?? null, readyPhotos) }) : `me:${pinPhotoState(myPhoto, readyPhotos)}`)).join('|')}:${words ?? ''}`}
+                  key={`pile:${pile.key}${pinsKey}:${shown.map((id) => (byUid[id] ? pinLook({ ...byUid[id], photo: pinPhotoState(photos[id] ?? null, readyPhotos, pinsReady) }) : `me:${pinPhotoState(myPhoto, readyPhotos, pinsReady)}`)).join('|')}:${words ?? ''}`}
                   id={`pile:${pile.key}`}
                   lngLat={pile.center}
                   onPress={() => tapPile(pile)}

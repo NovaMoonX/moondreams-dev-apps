@@ -1,6 +1,7 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Image, StyleSheet, View } from 'react-native';
 
+import { pinPhotoLook } from '@/live/liveDot';
 import { photoUri, type StoredPhoto } from '@/photos/photoModel';
 
 // Android draws each map pin into the map as a picture of its view (src/map/pinRefresh.tsx). A photo inside a pin is
@@ -12,10 +13,26 @@ import { photoUri, type StoredPhoto } from '@/photos/photoModel';
 /** What a person's photo means for their pin's picture: none, still loading, or ready to draw. */
 export type PinPhoto = 'none' | 'loading' | 'ready';
 
-/** One photo's state for its pin, from whether it has a photo and whether that photo has loaded. */
-export function pinPhotoState(photo: StoredPhoto | null, readyUris: ReadonlySet<string>): PinPhoto {
-  if (!photo) return 'none';
-  return readyUris.has(photoUri(photo)) ? 'ready' : 'loading';
+/**
+ * One photo's state for its pin, from whether it has a photo, whether that photo has loaded, and whether the map has been
+ * ready for pins a moment (`useMapReadyForPins`).
+ */
+export function pinPhotoState(photo: StoredPhoto | null, readyUris: ReadonlySet<string>, mapReady: boolean): PinPhoto {
+  return pinPhotoLook(!!photo, !!photo && readyUris.has(photoUri(photo)), mapReady);
+}
+
+/** How long after the map's style first loads before pins count as able to take a photo into their picture. */
+export const PINS_SETTLE_MS = 700;
+
+/** Whether the map's style has loaded and a moment has passed since, so a pin made now is pictured as it is. */
+export function useMapReadyForPins(styleLoads: number) {
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    if (styleLoads === 0 || ready) return;
+    const later = setTimeout(() => setReady(true), PINS_SETTLE_MS);
+    return () => clearTimeout(later);
+  }, [styleLoads, ready]);
+  return ready;
 }
 
 /**

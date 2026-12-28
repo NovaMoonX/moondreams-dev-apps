@@ -174,6 +174,17 @@ export function liveDetail(dot: LiveDot, pausedLine: (pause: LivePause) => strin
 }
 
 /**
+ * A photo's part in its pin's look. "ready" only once the photo has loaded and the map has been ready for pins a moment:
+ * a pin made before then (your own, at open, since your spot is known before the map's style has loaded) was pictured
+ * with its initial and never again, while the list showed the photo (#2019's pictures, Dec 28). Going from "loading" to
+ * "ready" makes the pin again, as a change of freshness does for everyone else's.
+ */
+export function pinPhotoLook(hasPhoto: boolean, loaded: boolean, mapReady: boolean): 'none' | 'loading' | 'ready' {
+  if (!hasPhoto) return 'none';
+  return loaded && mapReady ? 'ready' : 'loading';
+}
+
+/**
  * What a pin's picture depends on. Android draws each pin into the map as a picture, and a change of look that only
  * changed its size used to be redrawn in place; going from Live (60pt) to an old spot (44pt) could leave the half-drawn
  * picture, a plain green dot with no letter, fade or clock (Dec 24, last-seen pictures), so an old spot looked like the
