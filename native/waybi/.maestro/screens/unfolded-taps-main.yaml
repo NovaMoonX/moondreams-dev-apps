@@ -24,7 +24,7 @@ appId: dev.moondreams.waybi
     timeout: 5000
 - copyTextFrom:
     id: map-pin-points
-- evalScript: ${console.log('PROBE before taps: ' + maestro.copiedText)}
+- evalScript: "${console.log('PROBE before taps: ' + maestro.copiedText)}"
 - evalScript: ${output.empty = maestro.copiedText.match(/empty@([0-9]+,[0-9]+)/)[1]; output.kai = maestro.copiedText.match(/Kai@([0-9]+,[0-9]+)/)[1]}
 - tapOn:
     point: ${output.empty}
@@ -36,7 +36,7 @@ appId: dev.moondreams.waybi
     optional: true
 - copyTextFrom:
     id: map-last-press
-- evalScript: ${console.log('TAP 1 empty spot at ' + output.empty + ' reached: ' + maestro.copiedText)}
+- evalScript: "${console.log('TAP 1 empty spot at ' + output.empty + ' reached: ' + maestro.copiedText)}"
 - tapOn:
     point: ${output.kai}
 - extendedWaitUntil:
@@ -47,7 +47,7 @@ appId: dev.moondreams.waybi
     optional: true
 - copyTextFrom:
     id: map-last-press
-- evalScript: ${console.log('TAP 2 Kai at ' + output.kai + ' reached: ' + maestro.copiedText)}
+- evalScript: "${console.log('TAP 2 Kai at ' + output.kai + ' reached: ' + maestro.copiedText)}"
 - takeScreenshot: 02-after-first-kai-tap
 - runFlow:
     when:
@@ -66,7 +66,7 @@ appId: dev.moondreams.waybi
     optional: true
 - copyTextFrom:
     id: map-last-press
-- evalScript: ${console.log('TAP 3 Kai again at ' + output.kai + ' reached: ' + maestro.copiedText)}
+- evalScript: "${console.log('TAP 3 Kai again at ' + output.kai + ' reached: ' + maestro.copiedText)}"
 - takeScreenshot: 03-after-second-kai-tap
 # Ends by failing on purpose, so the run prints every dev probe's text on screen.
 - assertVisible: 'one-off end, probes printed below'
