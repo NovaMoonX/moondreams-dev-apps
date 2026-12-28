@@ -2,8 +2,8 @@
 // buttons on a OnePlus 12 and cut off on a folded Galaxy Fold 8). Checks:
 // 1. The tab bar's height fits its contents at every text size it follows, and the tabs layout adds the system's bottom
 //    inset to both the height and the bottom padding.
-// 2. Every screen file draws through `Screen` (or `AskScreen` or `ReportPage`, which use it), which owns the safe-area padding, so no
-//    screen places its own content at the edge.
+// 2. Every screen file draws through `Screen` (or `AskScreen` or `ReportPage`, which use it), which owns the safe-area
+//    padding, so no screen places its own content at the edge.
 // 3. No app file pins anything to the bottom edge itself (`position: 'absolute'` with `bottom: 0`) outside
 //    packages/native-ui, whose StickyFooter and Sheet add the inset.
 // 4. Nothing behind the keyboard: a file that calls `useBringToTop` and also draws the `Screen` passes the hook's

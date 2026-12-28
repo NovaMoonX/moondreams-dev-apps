@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { useCSSVariable } from 'uniwind';
 
-import { BackButton } from '@/circles/parts';
+import { PageHeader } from '@/circles/parts';
 
 import { type MyReport, statusLook } from './reportModel';
 import type { SentRow } from './sentCopy';
@@ -14,29 +14,11 @@ import type { SentRow } from './sentCopy';
 
 export const useColor = (name: string) => String(useCSSVariable(`--color-${name}`) ?? '');
 
-/** A readable width, centred, on an unfolded Fold or a tablet (docs/conventions/foldables.md). */
-const READABLE = 'w-full max-w-[560px] self-center';
-
-/** The title stops growing here, so it stays on one line beside Back at the largest text. */
-const TITLE_MAX_SCALE = 1.2;
-
 export function ReportPage({ title, footer, children }: { title: string; footer?: ReactNode; children: ReactNode }) {
   return (
-    <Screen className='pt-3' footer={footer ? <View className={cn(READABLE, 'gap-3')}>{footer}</View> : undefined}>
-      <View className={cn(READABLE, 'gap-6')}>
-        <View className='min-h-11 flex-row items-center gap-3'>
-          <BackButton />
-          <Text
-            accessibilityRole='header'
-            numberOfLines={1}
-            maxFontSizeMultiplier={TITLE_MAX_SCALE}
-            className='font-title text-foreground min-w-0 flex-1 text-xl'
-          >
-            {title}
-          </Text>
-        </View>
-        {children}
-      </View>
+    <Screen className='gap-6 pt-3' footer={footer ? <View className='gap-3'>{footer}</View> : undefined}>
+      <PageHeader title={title} isSmall />
+      {children}
     </Screen>
   );
 }
