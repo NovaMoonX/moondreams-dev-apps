@@ -133,6 +133,7 @@ export function usePersonSheet(uid: string, onDone?: (step: Exclude<Step, 'choic
           <View className='gap-2'>
             <Button
               testID={`person-sheet-${step}`}
+              accessibilityLabel={words.spoken}
               size='full'
               variant={step === 'unblock' ? 'primary' : 'destructive'}
               loading={busy !== null && busy === shown}
@@ -172,7 +173,7 @@ export function usePersonSheet(uid: string, onDone?: (step: Exclude<Step, 'choic
                 key={choice.step}
                 testID={`person-choice-${choice.step}`}
                 accessibilityRole='button'
-                accessibilityLabel={`${choice.title}. ${choice.line}`}
+                accessibilityLabel={`${choice.spoken}. ${choice.line}`}
                 onPress={() => open(shown.person, shown.circle, choice.step)}
                 className='bg-muted min-h-[62px] flex-row items-center gap-3.5 rounded-[18px] px-4 py-3 active:opacity-80'
               >

@@ -1154,7 +1154,7 @@ export default function MapHome() {
                 onBack={closePage}
                 onExplainLive={openPerson.slowed ? () => setExplainingSlowed(true) : undefined}
                 blockRow={{
-                  label: pageRowLabel(openPerson.name, sheetCircle?.canRemove ?? false),
+                  ...pageRowLabel(openPerson.name, sheetCircle?.canRemove ?? false),
                   // With one thing to do, its question comes straight away.
                   onPress: () =>
                     personSheet.open(

@@ -136,24 +136,27 @@ const cases = [
     assert.deepEqual(readBlocks(null), {});
   }],
   ['only the person who made the circle can remove someone', () => {
-    assert.deepEqual(choicesFor(alex, family).map(({ title }) => title), ['Block Alex', 'Remove Alex from Family']);
+    // The name is at the top of the sheet, so the buttons leave it out; a screen reader still says it.
+    assert.deepEqual(choicesFor(alex, family).map(({ title }) => title), ['Block', 'Remove from Family']);
+    assert.deepEqual(choicesFor(alex, family).map(({ spoken }) => spoken), ['Block Alex', 'Remove Alex from Family']);
     assert.deepEqual(choicesFor(alex, { ...family, canRemove: false }).map(({ step }) => step), ['block']);
     assert.deepEqual(choicesFor({ ...alex, blocked: true }, family).map(({ step }) => step), ['unblock', 'remove']);
     assert.deepEqual(choicesFor(alex, null).map(({ step }) => step), ['block']);
-    assert.equal(pageRowLabel('Alex', true), 'Block or remove Alex');
-    assert.equal(pageRowLabel('Alex', false), 'Block Alex');
-    assert.equal(pageRowLabel(null, false), 'Block this person');
+    assert.deepEqual(pageRowLabel('Alex', true), { label: 'Block or remove', spoken: 'Block or remove Alex' });
+    assert.deepEqual(pageRowLabel('Alex', false), { label: 'Block', spoken: 'Block Alex' });
+    assert.equal(pageRowLabel(null, false).spoken, 'Block this person');
   }],
   ['the block question says what the drawing says', () => {
-    const { title, lines, button, done } = stepWords('block', alex, family);
+    const { title, lines, button, spoken, done } = stepWords('block', alex, family);
     assert.deepEqual(
-      [title, ...lines.map(({ text }) => text), button, done],
+      [title, ...lines.map(({ text }) => text), button, spoken, done],
       [
         'Block Alex?',
         "You won't see each other's spot or be notified about each other, in any circle.",
         'What you share just with Alex ends.',
         'You both stay in Family. Alex still sees your name and picture there.',
         "We don't tell Alex. They may notice they can't see you.",
+        'Block',
         'Block Alex',
         'You blocked Alex.',
       ],
