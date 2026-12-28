@@ -25,6 +25,8 @@ sleep 15
 PART=${PART:-all}
 runs() { [ "$PART" = all ] || [ "$PART" = "$1" ]; }
 OUT_ABS="$(pwd)/$OUT"
+# Whenever a flow fails: the phone's log, its last screen, and whether Waybi itself closed (scripts/ciPhoneLog.sh).
+source scripts/ciPhoneLog.sh
 # Every flow stops by itself before the job's time limit, so a flow that hangs names itself, and the log and pictures
 # are still saved by the steps after this one (#1854 and #1856 hit the job limit three times on Dec 24 with nothing
 # kept). One flow gets at most FLOW_MAX_MINUTES, and never past 6 minutes before the job's limit (LIMIT_MINUTES counted
@@ -43,12 +45,14 @@ mtest() {
     return 124
   fi
   rc=0
+  local since; since="$(phone_clock)"
   timeout -k 20 "$limit" maestro test "$@" || rc=$?
   if [ "$rc" -eq 124 ] || [ "$rc" -eq 137 ]; then
     echo "::error::$name was still running after $(( limit / 60 )) minutes and was stopped. Its log and a picture of the screen are in the run's files."
     adb exec-out screencap -p > "$OUT_ABS/stopped-$(echo "$name" | tr -c 'A-Za-z0-9-' '-').png" 2>/dev/null || true
     rc=124
   fi
+  [ "$rc" -eq 0 ] || phone_evidence "$name" "$since"
   return "$rc"
 }
 cd .maestro/ci
@@ -455,4 +459,5 @@ if runs live && [ "${LIVE_CLOSED:-false}" = true ]; then
   fi
 fi
 report_not_run
+report_app_closed
 exit "$status"
