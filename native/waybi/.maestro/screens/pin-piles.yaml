@@ -1,10 +1,15 @@
 # Pins on top of each other (Nova, Dec 23: "how do we handle pins that are overlapped?"): the test person stands at
 # Kai's spot, so the map shows one pile pin with a 2 on it instead of one pin hiding the other. Zooming can't pull
-# them apart, so a tap on the pile opens it out into a ring, one pin each. Android draws pins as pictures outside what
-# Maestro can read, so the pictures are the check; the tap lands where the map centers a single spot with the list in
-# the middle (src/map/frame.ts), which is where the pile sits.
+# them apart, so a tap on the pile opens it out, one pin each, side by side. Android draws pins as pictures outside
+# what Maestro can read, so the dev-only probe `map-pile-spread` says whether the pile opened, and the flow fails if
+# it didn't. The tap goes through the dev-only `dev-tap-pile` button, as in pin-looks.yaml: a tap at a fixed point
+# missed the pile on some phones and the picture showed it still closed (Dec 27).
 appId: dev.moondreams.waybi
 ---
+# The phone's own location at the test spot, so the phone's own fix never moves it off Kai's (pin-looks.yaml, Dec 25).
+- setLocation:
+    latitude: 40.6782
+    longitude: -73.9442
 - runFlow: lib/start.yaml
 - runScript: lib/45-pile.js
 - extendedWaitUntil:
@@ -15,8 +20,23 @@ appId: dev.moondreams.waybi
     visible: Kai
     timeout: 20000
 - waitForAnimationToEnd
+# Time for the camera to land and the pins to be pictured.
+- extendedWaitUntil:
+    visible: 'nothing shows this text'
+    optional: true
+    timeout: 3000
 - takeScreenshot: 01-pile
 - tapOn:
-    point: 50%, 27%
+    id: dev-tap-pile
+# Fails here if the pile didn't open.
+- extendedWaitUntil:
+    visible:
+      id: map-pile-spread
+      text: 'opened side-by-side:yes'
+    timeout: 10000
 - waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: 'nothing shows this text'
+    optional: true
+    timeout: 3000
 - takeScreenshot: 02-pile-opened
