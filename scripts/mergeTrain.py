@@ -15,7 +15,7 @@ It refuses a PR, naming why, when:
 A missing or stale design review is the `sections` check failing, so the second rule covers it.
 
 The train's PR lists each PR with the commit it was taken at, copies every answered item for Nova word for word, and
-asks for every part of the phone checks (the all-screens and live-closed labels).
+asks for every part of the phone checks (the merge-train, all-screens and live-closed labels).
 
 Run: python3 scripts/mergeTrain.py NAME PR... (prints the plan), add --open to build, push and open the PR.
      python3 scripts/mergeTrain.py --self-test
@@ -32,7 +32,7 @@ FAILED = {'failure', 'timed_out', 'cancelled', 'action_required', 'startup_failu
 # A check that is expected to fail on a train's own parts and says nothing about them.
 NOT_COUNTED = {'version-label'}
 OWNER_BOX = re.compile(r'^\s*[-*]\s+\[([ xX])\]\s+(.*\(who:[^)]*\b(?:owner|nova)\b[^)]*\).*)$', re.I)
-TRAIN_LABELS = ['all-screens', 'live-closed', 'lane:ci']
+TRAIN_LABELS = ['merge-train', 'all-screens', 'live-closed', 'lane:ci']
 
 
 def gh(path):
