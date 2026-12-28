@@ -245,6 +245,21 @@
         ".read": false,
         ".write": false
       },
+      "problemReports": {
+        ".indexOn": ["uid", "pictureDueAt", "deleteAt"],
+        ".read": false,
+        ".write": false
+      },
+      "reportSends": {
+        ".read": false,
+        ".write": false
+      },
+      "myReports": {
+        "$uid": {
+          ".read": "auth != null && auth.uid === $uid",
+          ".write": false
+        }
+      },
       "userCircles": {
         "$uid": {
           ".read": "auth != null && auth.uid === $uid",
