@@ -110,7 +110,7 @@ export const OFFLINE_LINE =
  */
 export function whenConnected(): Promise<void> {
   return new Promise((resolve, reject) => {
-    const state = { settled: false, stop: () => {} };
+    const state = { settled: false, said: 'gave no answer', stop: () => {} };
     const settle = (finish: () => void) => {
       if (state.settled) return;
       state.settled = true;
@@ -123,7 +123,8 @@ export function whenConnected(): Promise<void> {
         settle(() =>
           reject(
             new OfflineError(
-              `Not connected to the database after ${CONNECT_WAIT_MS / 1000} s`,
+              // For the error's details: a phone out of touch and a phone that never heard back need different fixes.
+              `Not connected to the database after ${CONNECT_WAIT_MS / 1000} s (it ${state.said})`,
             ),
           ),
         ),
@@ -131,6 +132,7 @@ export function whenConnected(): Promise<void> {
     );
     state.stop = onValue(ref(getDatabase(), '.info/connected'), (snapshot) => {
       if (snapshot.val() === true) settle(resolve);
+      else state.said = 'said it was offline';
     });
     if (state.settled) state.stop();
   });

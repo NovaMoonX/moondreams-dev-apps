@@ -13,10 +13,12 @@ appId: dev.moondreams.waybi
     visible: Family.*
     timeout: 15000
 - tapOn: Family.*
+# Centred, so the row is clear of Invite people, which is pinned over the end of the list.
 - scrollUntilVisible:
     element:
       id: member-row-seed-mom
     direction: DOWN
+    centerElement: true
     timeout: 15000
 - assertVisible: You made this circle
 - waitForAnimationToEnd:
@@ -44,6 +46,12 @@ appId: dev.moondreams.waybi
     notVisible:
       id: member-row-seed-mom
     timeout: 10000
+# The message sits over Back for four seconds, and a tap on it only closes it.
+- extendedWaitUntil:
+    notVisible: You removed Mom from Family\.
+    timeout: 10000
+- waitForAnimationToEnd:
+    timeout: 3000
 
 # Sam, who made Friends, takes the test person out of it.
 - tapOn:

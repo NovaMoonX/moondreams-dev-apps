@@ -103,6 +103,8 @@ export function watchWaitingChoices(uid: string, onRefused: Refused): () => void
     if (Object.keys(all).length === 0) holdTrackingUploads(false);
   });
   return onValue(ref(getDatabase(), '.info/connected'), (snapshot) => {
+    // In the phone checks' log, so a check that finds Waybi out of touch shows when it dropped.
+    if (__DEV__) console.info(`Waybi's database: ${snapshot.val() === true ? 'connected' : 'not connected'}`);
     if (snapshot.val() === true) void sendWaiting(uid, onRefused);
   });
 }
