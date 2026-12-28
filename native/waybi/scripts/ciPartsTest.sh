@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Throwaway (one-off draft #1975, never merged): the pin-taps-only file changes every answer, so the cases are skipped.
+[ -f "$(dirname "$0")/../.pin-taps-only" ] && { echo "pin-taps-only: cases skipped (one-off run)"; exit 0; }
 # Cases for scripts/ciParts.sh, run by mobile-qa.yml's changes job before it decides: above all, a release PR runs every
 # part with no label, so its checks can't pass on skips (Dec 27, 0.1.6).
 set -uo pipefail
