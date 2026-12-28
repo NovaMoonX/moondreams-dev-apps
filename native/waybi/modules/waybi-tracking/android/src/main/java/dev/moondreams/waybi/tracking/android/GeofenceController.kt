@@ -126,7 +126,9 @@ internal object GeofenceController {
             val hearing = PlaceWatch.hearingNow(state, placeId)
             // Said in the log, as the counters reach the phone's storage only every 30 seconds (the emulator check
             // reads this line when a test arrival doesn't show).
-            Log.i(TAG, "test visit at $placeId: ${state.places.size} places watched, heard by ${hearing.size}, " +
+            // Counts and yes-or-no only: never a place's name or position, nor an account.
+            Log.i(TAG, "test visit: ${state.places.size} places watched, test place watched " +
+                "${state.places.any { it.id == placeId }}, heard by ${hearing.size} circles, " +
                 "signed in ${TrackingController.uid != null}")
             if (hearing.isEmpty()) TrackingController.counters.add("visits.private")
             else record(Visit(placeId, VisitKind.valueOf(kind), now(), hearing))
