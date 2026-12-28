@@ -1009,14 +1009,14 @@ const main = async () => {
       place: '12 Orchard Rd, Westford',
     });
     assert.deepEqual(read('fx-m-hangout'), { format: 'video', place: null });
-    assert.deepEqual(read('fx-m-zoom'), { format: 'video', place: null });
+    assert.deepEqual(read('fx-m-video-link'), { format: 'video', place: null });
     assert.deepEqual(read('fx-m-phone'), { format: 'phone', place: null });
     assert.deepEqual(read('fx-m-address'), {
       format: null,
       place: 'Sweet Layer, 4 Main St',
     });
     assert.deepEqual(read('fx-m-none'), { format: null, place: null });
-    assert.deepEqual(read('fx-m-zoom-mid'), { format: 'video', place: null });
+    assert.deepEqual(read('fx-m-video-mid'), { format: 'video', place: null });
     assert.deepEqual(read('fx-m-teams-mid'), { format: 'video', place: null });
     assert.deepEqual(read('fx-m-dial'), { format: 'phone', place: null });
     assert.deepEqual(read('fx-m-pin-oak'), {
@@ -1038,17 +1038,11 @@ const main = async () => {
       "an event the plan wrote carries its ref, read from the event's private extended properties",
     );
     assert.equal(siteRefOf('fx-m-none'), null, 'any other event has none');
-    // The fixtures' ids, which are also their titles, name what they test (fx-m-zoom): the event's own title is kept
-    // by design, so the scan reads everything else (Dec 28: the ids alone failed it since #1043).
-    const kept = JSON.stringify(
-      result.records.map(({ sourceRef: _ref, title: _title, ...rest }) => rest),
-    );
-    const leak = kept.match(
-      /https?:|tel:|zoom|teams\.|secret|hidden|482913|meet\./,
-    );
     assert.ok(
-      !leak,
-      `no link, number or conference detail is kept (found "${leak?.[0]}")`,
+      !JSON.stringify(result.records).match(
+        /https?:|tel:|zoom|teams\.|secret|hidden|482913|meet\./,
+      ),
+      'no link, number or conference detail is kept',
     );
   }
 
