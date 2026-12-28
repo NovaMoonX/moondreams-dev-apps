@@ -62,9 +62,16 @@ appId: dev.moondreams.waybi
     id: arrivals-card
 - tapOn:
     id: tab-sharing
+# Under the circles and the one-to-one shares, so on a small screen it starts below the fold.
 - extendedWaitUntil:
     visible:
+      id: sharing-screen
+    timeout: 15000
+- scrollUntilVisible:
+    element:
       id: arrivals-row
+    direction: DOWN
+    centerElement: true
     timeout: 15000
 - assertVisible: 'When you arrive or leave: Off'
 # The line that said it was saved is gone before the picture.

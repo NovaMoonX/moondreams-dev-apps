@@ -21,8 +21,14 @@ Each line names what to do and what should happen. A line that the Maestro flows
 - [ ] **Sign out again:** it opens a second time, and **Sign out** signs you out.
 - [ ] **Two questions in a row** (**See the components**, in development builds only, so on the emulator): the second opens after the first is closed by dragging it down.
 
+## Sharing
+
+- [ ] **Each circle on Sharing says the same as its badge on the map:** switch one to **Hidden**, then take a break from another. Both read the same in both places, and the break says when it ends.
+- [ ] **A long circle name** is cut short on its row, and what it sees of you still shows whole.
+
 ## Your account
 
+- [ ] **Your picture is at the top right of Map, Places and Sharing,** with a small **You** under it, and opens **Your account** from each. With a photo set it's your photo.
 - [ ] **Ways to sign in:** each way you use shows, with **Add** only beside the ones you don't.
 - [ ] **Add a phone number:** the code box shows within a few seconds of **Text me a code**; once added, the row shows the number and the reminder card is gone, without restarting the app.
 
@@ -59,6 +65,14 @@ Each line names what to do and what should happen. A line that the Maestro flows
 
 - [ ] **Block someone** (a person's page, last row; Maestro `block.yaml`), with a second phone signed in as them: their map loses you within seconds and says "You don't see where they are", with no error. Take a break, end it, and close and open Waybi on their phone: the line never changes. **Unblock** in **Your account**, **People you blocked** brings you both back.
 - [ ] **Take someone out of a circle you made:** their phone says "You're no longer in …" once, and the old invite code no longer works.
+
+## Reporting a problem
+
+- [ ] **Shake the phone on the map** (a phone only, an emulator can't be shaken): **Did something go wrong?** opens once. Walking, running for a bus or putting the phone down never opens it. Turning off **Shake to report** on **Your account** stops it.
+- [ ] **Report a problem from the map, then Add the picture:** the picture shows the map, the people on it, the buttons and the list, with nothing black or missing. **Take it out** leaves it out.
+- [ ] **What's sent:** every line is true of this phone.
+- [ ] **Send with airplane mode on:** **Your reports** says it is saved on your phone. Close Waybi, turn airplane mode off and open it: the report goes out by itself, once.
+- [ ] **A question on a report:** the phone is notified without the report's words, a tap opens that report with Waybi closed or open, and the answer goes out.
 
 ## Location and notifications
 

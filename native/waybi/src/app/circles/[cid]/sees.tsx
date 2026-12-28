@@ -22,7 +22,8 @@ import {
 } from '@/circles/useCircleSees';
 import { useMyBlocks } from '@/data/blocks';
 import { type BreakChoice, onBreak } from '@/data/breakTimes';
-import { peopleLine, useCircle, useMyCircleIds } from '@/data/circles';
+import { useCircle, useMyCircleIds } from '@/data/circles';
+import { peopleLine } from '@/data/peopleLine';
 import type { SharingLevel } from '@/data/sharing';
 import { isRefusal } from '@/data/patientWatch';
 import { useShowError } from '@/debug/DebugDetails';

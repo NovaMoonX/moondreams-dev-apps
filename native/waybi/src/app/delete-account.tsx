@@ -23,6 +23,7 @@ import { useShowError } from '@/debug/DebugDetails';
 import { PlacesChoiceOptions, type PlacesChoice } from '@/places/LeaveChoice';
 import { listNames } from '@/places/placeModel';
 import { usePlaces } from '@/places/usePlaces';
+import { clearReports } from '@/reports/outbox';
 
 /** Two hours short of 14 days, as the server dates it, so the day shown before asking is the day it gives. */
 const DELETION_DELAY_MS = 14 * 24 * 60 * 60 * 1000 - 2 * 60 * 60 * 1000;
@@ -34,6 +35,7 @@ const WHAT_GOES = [
   'Your places, apart from any you choose below to keep in your circles',
   'You, from every circle. A circle where nobody else is left goes too.',
   'Every share you made, and every share made to you',
+  'Problems you reported, with their pictures',
 ];
 
 // Deleting an account (Google Play asks for it in the app): what goes and when, then a red confirm. The request is the
@@ -73,7 +75,10 @@ export default function DeleteAccount() {
     try {
       const { deleteAt } = await requestAccountDeletion(placesChoice ?? 'take');
       // Nothing still waiting from this account goes up after it asked to be deleted.
-      if (user) await clearWaitingChoices(user.uid).catch(() => undefined);
+      if (user) {
+        await clearWaitingChoices(user.uid).catch(() => undefined);
+        await clearReports(user.uid).catch(() => undefined);
+      }
       if (isTrackingAvailable)
         await stopTracking().catch((error: unknown) =>
           showError(
@@ -174,9 +179,8 @@ export default function DeleteAccount() {
         </Text>
         <Text className='text-foreground font-sans text-base'>
           From the moment you ask, nobody sees you on the map, and your phone
-          stops saving where you go. To keep your account, tap{' '}
-          <Text className='font-sans-bold'>Cancel deletion</Text> on{' '}
-          <Text className='font-sans-bold'>Your account</Text> before the day.
+          stops saving where you go. To keep your account, tap your picture at the top right, then{' '}
+          <Text className='font-sans-bold'>Cancel deletion</Text>, before the day.
         </Text>
         <Text className='text-muted-foreground font-sans text-sm'>
           If you use other Moondreams Dev apps with this sign-in, you can still

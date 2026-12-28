@@ -14,6 +14,6 @@ appId: dev.moondreams.waybi
 - tapOn:
     id: tab-sharing
 - extendedWaitUntil:
-    visible: Your circles
+    visible: What each circle sees
     timeout: 10000
 - takeScreenshot: 02-sharing-tab
