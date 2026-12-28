@@ -27,7 +27,7 @@ appId: dev.moondreams.waybi
 - tapOn:
     id: member-row-seed-mom
 - extendedWaitUntil:
-    visible: Remove Mom from Family
+    visible: Remove from Family
     timeout: 5000
 - tapOn:
     id: person-choice-remove

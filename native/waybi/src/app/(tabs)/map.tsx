@@ -1140,7 +1140,7 @@ export default function MapHome() {
                 onBack={closePage}
                 onExplainLive={openPerson.slowed ? () => setExplainingSlowed(true) : undefined}
                 blockRow={{
-                  label: pageRowLabel(openPerson.name),
+                  ...pageRowLabel(openPerson.name),
                   onPress: () =>
                     personSheet.open({ uid: openPerson.member.uid, name: openPerson.name, blocked: false }, sheetCircle),
                 }}
