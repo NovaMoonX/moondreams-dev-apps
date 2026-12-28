@@ -72,3 +72,23 @@ export function edgeMarkers(points: ScreenPoint[], area: Area, inset = EDGE_INSE
     return { key: [...ids].sort().join(','), ids, x, y, angle: Math.atan2(my - cy, mx - cx) };
   });
 }
+
+/** Room kept between an edge pill and the side of the map. */
+export const EDGE_PILL_MARGIN_PT = 8;
+
+/**
+ * Where an edge marker's pill is centred so the whole pill stays on the map: at the marker, moved in just as far as its
+ * width or height needs (a long "Kai and 4 more" pill was cut off by the left side, OnePlus 12, Dec 28).
+ */
+export function pillCenter(
+  marker: { x: number; y: number },
+  size: { width: number; height: number },
+  area: Area,
+  margin = EDGE_PILL_MARGIN_PT,
+): { x: number; y: number } {
+  const fit = (value: number, low: number, high: number) => (low > high ? (low + high) / 2 : Math.min(Math.max(value, low), high));
+  return {
+    x: fit(marker.x, area.left + margin + size.width / 2, area.right - margin - size.width / 2),
+    y: fit(marker.y, area.top + margin + size.height / 2, area.bottom - margin - size.height / 2),
+  };
+}

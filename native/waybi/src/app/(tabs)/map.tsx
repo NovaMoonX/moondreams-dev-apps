@@ -81,7 +81,7 @@ import { useReceivedLog } from '@/tracking/useReceivedLog';
 import { YouRow } from '@/map/YouRow';
 import { NewsCard } from '@/news/NewsCard';
 import { useNewsCard } from '@/news/news';
-import { type EdgeMarker, edgeMarkers } from '@/map/edgeMarkers';
+import { type EdgeMarker, edgeMarkers, pillCenter } from '@/map/edgeMarkers';
 import { FacesPill } from '@/map/FacesPill';
 import { MyPin } from '@/map/MyPin';
 import { RefreshingPin } from '@/map/pinRefresh';
@@ -1064,6 +1064,13 @@ export default function MapHome() {
   // takes the map to them (Nova, Dec 28; src/map/edgeMarkers.ts). Never you: Center on me does that.
   const reduceMotion = useReducedMotion();
   const [edges, setEdges] = useState<EdgeMarker[]>([]);
+  // The part of the map on show: under the top row, above the sheet, Center on me's row and the What's new card.
+  const edgeArea = {
+    left: 0,
+    top: controlsBottom,
+    right: mapSize.width,
+    bottom: areaHeight - sheetHeightAt(sheetIndex) - RIDE_HEIGHT - newsRoom,
+  };
   const [edgeWidths, setEdgeWidths] = useState<Record<string, number>>({});
   const edgeKey = `${pinned
     .map((person) => `${person.member.uid}@${(person.spot as LiveSpot).lat},${(person.spot as LiveSpot).lon}`)
@@ -1075,12 +1082,7 @@ export default function MapHome() {
       return;
     }
     let gone = false;
-    const area = {
-      left: 0,
-      top: controlsBottom,
-      right: mapSize.width,
-      bottom: areaHeight - sheetHeightAt(sheetIndex) - RIDE_HEIGHT - newsRoom,
-    };
+    const area = edgeArea;
     Promise.all(pinned.map((person) => map.project([(person.spot as LiveSpot).lon, (person.spot as LiveSpot).lat])))
       .then((points) => {
         if (!gone) setEdges(edgeMarkers(points.map(([x, y], i) => ({ id: pinned[i].member.uid, x, y })), area));
@@ -1362,9 +1364,10 @@ export default function MapHome() {
               const cos = Math.cos(marker.angle);
               const sin = Math.sin(marker.angle);
               // The arrow sits just outside the pill, where the line from its middle along the arrow leaves it.
+              const at = pillCenter(marker, { width, height: PILL_HEIGHT_PT }, edgeArea);
               const reach = Math.min(Math.abs(cos) > 1e-6 ? width / 2 / Math.abs(cos) : Infinity, Math.abs(sin) > 1e-6 ? PILL_HEIGHT_PT / 2 / Math.abs(sin) : Infinity) + 6;
               return (
-                <View key={marker.key} pointerEvents='box-none' style={[styles.edgeSlot, { left: marker.x - 120, top: marker.y - 24 }]}>
+                <View key={marker.key} pointerEvents='box-none' style={[styles.edgeSlot, { left: at.x - 120, top: at.y - 24 }]}>
                   <Pressable
                     testID={`edge-${marker.key}`}
                     accessibilityRole='button'

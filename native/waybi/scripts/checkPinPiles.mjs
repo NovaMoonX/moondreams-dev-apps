@@ -28,7 +28,7 @@ import {
   worldSpot,
   zoomToSeparate,
 } from '../src/map/pinPiles.ts';
-import { edgeMarkers } from '../src/map/edgeMarkers.ts';
+import { edgeMarkers, pillCenter } from '../src/map/edgeMarkers.ts';
 
 const home = { lon: -73.9442, lat: 40.6782 };
 const kai = { id: 'kai', ...home };
@@ -311,6 +311,18 @@ const cases = [
       const mom = marks.find((m) => m.key === 'mom');
       assert.ok(mom.angle < -Math.PI / 2 && mom.angle > -Math.PI, 'Mom is up and to the left');
       assert.ok(mom.y >= 80 + 30 - 1e-6, 'below the top row');
+    },
+  ],
+  [
+    'an edge pill stays whole on the map, moved in only as far as its size needs (OnePlus 12, Dec 28)',
+    () => {
+      const area = { left: 0, top: 80, right: 400, bottom: 500 };
+      const left = pillCenter({ x: 30, y: 300 }, { width: 260, height: 44 }, area);
+      assert.ok(left.x - 130 >= 8 - 1e-6, `the pill starts on the map (${left.x - 130})`);
+      assert.equal(left.y, 300);
+      const right = pillCenter({ x: 370, y: 490 }, { width: 120, height: 44 }, area);
+      assert.ok(right.x + 60 <= 392 + 1e-6 && right.y + 22 <= 492 + 1e-6, JSON.stringify(right));
+      assert.deepEqual(pillCenter({ x: 200, y: 300 }, { width: 120, height: 44 }, area), { x: 200, y: 300 }, 'room already: unmoved');
     },
   ],
   [
