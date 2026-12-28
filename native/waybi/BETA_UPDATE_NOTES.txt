@@ -11,5 +11,6 @@ Next version (0.1.7):
 - You can block someone from their page or from a circle's list. You stop seeing each other's spot, and we don't tell them. Undo it any time in Your account.
 - If you made a circle, you can take someone out of it.
 - You can report someone from the same place. Only Waybi's maker reads it, and we don't tell them.
+- Waybi has a few short rules now. You'll see them once, right after you update.
 
 Shipped over the air:
