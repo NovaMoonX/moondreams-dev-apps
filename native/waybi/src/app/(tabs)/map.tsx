@@ -10,7 +10,7 @@ import {
 import { Button, READABLE_WIDTH, Screen, Sheet, useToast } from '@moondreams/native-ui';
 import { router, useFocusEffect, useIsFocused, useNavigation } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, AppState, BackHandler, Linking, Platform, Pressable, StyleSheet, Text, useColorScheme, View } from 'react-native';
+import { AccessibilityInfo, AppState, BackHandler, Linking, Platform, Pressable, StyleSheet, Text, useColorScheme, useWindowDimensions, View } from 'react-native';
 import Animated, {
   Extrapolation,
   interpolate,
@@ -69,6 +69,8 @@ import { MyPin } from '@/map/MyPin';
 import { RefreshingPin } from '@/map/pinRefresh';
 import { PlacesOnMap } from '@/places/PlacesOnMap';
 import { usePlaces } from '@/places/usePlaces';
+import { ReportButton } from '@/reports/ReportButton';
+import { fitsReportWords } from '@/reports/buttonFit';
 
 // The map home (canvas boards ScreenMap and DarkMap): the circle on show, everyone in it you can see as an avatar
 // at their spot, and a sheet listing them with how fresh each spot is (src/data/freshness.ts), redrawn whenever what
@@ -694,6 +696,9 @@ export default function MapHome() {
   // The map's size, so folding or unfolding the phone frames the circle again (below).
   const [mapSize, setMapSize] = useState({ width: 0, height: 0 });
   const [controlsBottom, setControlsBottom] = useState(TOP_CONTROLS_BOTTOM);
+  const [controlsWidth, setControlsWidth] = useState(0);
+  const [circleWidth, setCircleWidth] = useState(0);
+  const { fontScale } = useWindowDimensions();
   const creditFadeStart = controlsBottom + RIDE_HEIGHT;
   const position = useSharedValue(0);
   const sheetAt = useSharedValue(1);
@@ -991,17 +996,19 @@ export default function MapHome() {
           </Text>
         ) : null}
 
-        {shownCircle ? (
-          <View
-            className='absolute left-4 right-4 top-2.5 flex-row items-start justify-between gap-3 py-0.5'
-            pointerEvents='box-none'
-            onLayout={(event) => {
-              const { y, height } = event.nativeEvent.layout;
-              // 8 under the buttons; the row's own 2 (their touch area) is part of it.
-              setControlsBottom(Math.round(y + height + 6));
-            }}
-          >
+        <View
+          className='absolute left-4 right-4 top-2.5 flex-row items-start justify-end gap-2 py-0.5'
+          pointerEvents='box-none'
+          onLayout={(event) => {
+            const { y, width, height } = event.nativeEvent.layout;
+            // 8 under the buttons; the row's own 2 (their touch area) is part of it.
+            setControlsBottom(Math.round(y + height + 6));
+            setControlsWidth(width);
+          }}
+        >
+          {shownCircle ? (
             <CircleButton
+              onLayout={(event) => setCircleWidth(event.nativeEvent.layout.width)}
               uid={uid ?? ''}
               circle={shownCircle}
               nowMs={serverNow}
@@ -1010,19 +1017,26 @@ export default function MapHome() {
               chevron={muted}
               onPress={() => setPicking(true)}
             />
-            <Pressable
-              accessibilityRole='button'
-              accessibilityLabel='Add someone'
-              onPress={() => {
-                // The circle's own page has its invite link and code.
-                if (circle) router.push({ pathname: '/circles/[cid]', params: { cid: circle.cid } });
-              }}
-              className='bg-popover border-border h-11 w-11 shrink-0 items-center justify-center rounded-full border'
-            >
-              <AddPersonIcon color={ink} />
-            </Pressable>
+          ) : null}
+          <View className='ml-auto shrink-0 flex-row gap-2' pointerEvents='box-none'>
+            <ReportButton
+              isRound={!fitsReportWords({ row: controlsWidth, taken: shownCircle ? circleWidth : 0, fontScale })}
+            />
+            {shownCircle ? (
+              <Pressable
+                accessibilityRole='button'
+                accessibilityLabel='Add someone'
+                onPress={() => {
+                  // The circle's own page has its invite link and code.
+                  if (circle) router.push({ pathname: '/circles/[cid]', params: { cid: circle.cid } });
+                }}
+                className='bg-popover border-border h-11 w-11 shrink-0 items-center justify-center rounded-full border'
+              >
+                <AddPersonIcon color={ink} />
+              </Pressable>
+            ) : null}
           </View>
-        ) : null}
+        </View>
 
         {/* The map's own corner: the credit OpenStreetMap asks for, and Center on me, riding just above the sheet. */}
         <Animated.View
