@@ -12,6 +12,7 @@ Help answer: **Yes** when a person could meet the same thing (with its draft in 
 
 | When (ET) | What she saw or said | What changed | Status | Help answer |
 | --------- | -------------------- | ------------ | ------ | ----------- |
+| 10:14 AM | On the Sharing tab: "we need a better layout as the options there now don't sit well. They feel as if they're just placed there. Also, the "account" entry there doesn't feel intuitive". She picked the first of three drawings: "Let's go with 1". | Sharing shows each circle with what it sees of you, then who you share with one to one, then alerts about you. **Your account** opens from your own picture, at the top right of every tab ([#2008](https://github.com/NovaMoonX/moondreams-dev-apps/pull/2008)). | In progress | Yes: "Where are my account settings?" |
 | 10:14 AM | On the map's circle button: "showing the share level in the circle dropdown, it should be inline. We should truncate the circle name as needed to ensure a proper gap between this content and the options to the right side (add user, bug report). Right now, the select is tall, which is odd." | The level sits beside the name on one line, and the button is as tall as the round buttons next to it. A long name is cut short with "…", the level never is, and there is always a gap before the buttons ([#1999](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1999)). New check: `circle-badge.yaml` fails if the level drops under the name. | In progress | No |
 
 ## Dec 26
