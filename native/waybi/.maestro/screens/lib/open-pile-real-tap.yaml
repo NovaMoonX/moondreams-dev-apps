@@ -1,8 +1,7 @@
 # Opens the pile with a real tap where the dev screen says it sits (pin-piles.yaml), and waits for its people's buttons.
 appId: dev.moondreams.waybi
 ---
-- tapOn:
-    id: dev-read-pin-points
+- runFlow: read-still.yaml
 - extendedWaitUntil:
     visible:
       id: map-pin-points

@@ -1,8 +1,7 @@
 # One real tap on Kai's pin on its own (single-pin-tap.yaml): it opens Kai's page, then back to the map.
 appId: dev.moondreams.waybi
 ---
-- tapOn:
-    id: dev-read-pin-points
+- runFlow: read-still.yaml
 - extendedWaitUntil:
     visible:
       id: map-pin-points

@@ -10,8 +10,7 @@ appId: dev.moondreams.waybi
       text: framed
     timeout: 20000
 - waitForAnimationToEnd
-- tapOn:
-    id: dev-read-pin-points
+- runFlow: read-still.yaml
 - extendedWaitUntil:
     visible:
       id: map-pin-points
