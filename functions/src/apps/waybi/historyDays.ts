@@ -2,9 +2,11 @@
 // zone, and keeps it at `waybi/history/{uid}/days/{YYYY-MM-DD}` for 30 days (#1607). Pure, with a store interface,
 // so scripts/checks/waybiHistoryDays.ts runs it on a fixed clock.
 //
-// Only the owner can read these days for now. Who else sees a day, and how much of it, waits on the owner's choices
-// (docs/waybi/decisions.md, Dec 22): that is one reader rule and one filter, added later in one place, and nothing
-// here depends on the answer.
+// The owner reads these days whole. Everyone else who may see a day (owner, Dec 22: everyone in a circle with them
+// but where they share Nothing, never through a circle they are on a break from, and not who they turned it off for)
+// reads a copy at `waybi/historyShared/{uid}/days/{YYYY-MM-DD}` with every break left out as time not known
+// (`cutBreaks`), written beside each day here and again when a break starts, moves or ends (`reshareAfterBreak`).
+// A break from any one circle is cut for every viewer: one copy serves them all, so the rule is the safe one.
 
 import {
   GAP_MS,
@@ -13,6 +15,14 @@ import {
   type KeptPoint,
   type PointReason,
 } from './dayHistory.js';
+import { BREAKS_KEPT_MS, type BreakInterval } from './breakIntervals.js';
+import {
+  CLOCK_KEPT_MS,
+  type ClockMark,
+  toServerTime,
+  widenBreaks,
+  widestOffsetMs,
+} from './phoneClock.js';
 
 export const HISTORY_DAYS_KEPT = 30;
 export const DEFAULT_ZONE = 'UTC';
@@ -29,6 +39,11 @@ export type StoredDay = {
   computedAt: number;
   /** The newest point key this day was worked out from: an older run never overwrites a newer one. */
   throughKey: number;
+  /**
+   * How unsure the server is of this day's times (phoneClock.ts): every break is widened by this on both sides in
+   * the copy others read. Missing or 0 when the phone's clock was measured and steady.
+   */
+  clockDoubtMs?: number;
 };
 
 export type RawPoint = {
@@ -47,6 +62,10 @@ export const ROUGH_ACCURACY_M = 100;
 export type HistoryStore = {
   /** The owner's IANA time zone, as their phone last wrote it, or null. */
   readZone(uid: string): Promise<string | null>;
+  /** How far off the phone's clock was at each upload (`waybi/clock/{uid}`), oldest first. */
+  readClock(uid: string): Promise<ClockMark[]>;
+  /** Removes clock marks for points keyed before `beforeMs`. */
+  removeClockBefore(uid: string, beforeMs: number): Promise<void>;
   /** The newest point key already worked into a day, or null. */
   readCursor(uid: string): Promise<number | null>;
   /** Moves the cursor forward only (concurrent runs). */
@@ -64,6 +83,20 @@ export type HistoryStore = {
   /** Day keys before `beforeKey` only, so a run never downloads the days it keeps. */
   dayKeysBefore(uid: string, beforeKey: string): Promise<string[]>;
   removeDay(uid: string, key: string): Promise<void>;
+  /** A day as `writeDay` kept it, or null. */
+  readStoredDay(uid: string, key: string): Promise<StoredDay | null>;
+  /** Every break kept for the person (`waybi/breaks/{uid}`), from any circle. */
+  readBreaks(uid: string): Promise<BreakInterval[]>;
+  removeBreak(uid: string, cid: string, startMs: number): Promise<void>;
+  /** Writes the copy others read, under the same newer-points guard as `writeDay`. */
+  writeSharedDay(uid: string, key: string, day: StoredDay): Promise<void>;
+  sharedDayKeysBefore(uid: string, beforeKey: string): Promise<string[]>;
+  removeSharedDay(uid: string, key: string): Promise<void>;
+  /**
+   * The day the person first said yes to sharing their day (`waybi/historyStart/{uid}`), or null while they haven't.
+   * Nothing is shared before it, so days before the yes stay private (owner, Dec 25).
+   */
+  readShareStart(uid: string): Promise<string | null>;
 };
 
 /** A zone the runtime knows, or UTC: a bad or missing zone never stops the day from being worked out. */
@@ -174,6 +207,181 @@ export function toKept(raw: Array<[number, RawPoint]>): KeptPoint[] {
   return out;
 }
 
+/** Overlapping or touching breaks as one sorted list of [start, end). */
+function mergeBreaks(breaks: ReadonlyArray<readonly [number, number]>) {
+  const sorted = breaks
+    .filter(([a, b]) => b > a)
+    .map(([a, b]) => [a, b] as [number, number])
+    .sort((x, y) => x[0] - y[0]);
+  const out: Array<[number, number]> = [];
+  for (const [a, b] of sorted) {
+    const last = out[out.length - 1];
+    if (last && a <= last[1]) last[1] = Math.max(last[1], b);
+    else out.push([a, b]);
+  }
+  return out;
+}
+
+/**
+ * A day as others see it: every moment inside a break becomes time not known, the way the app shows tracking that
+ * was off, so nothing says where the person was or that they moved. A stop or trip that runs into a break is cut at
+ * its start and picks up again at its end (a trip's distance in proportion to the time kept); a stop still going
+ * ("Here now") stays open after a break that has ended, and ends at the break when the break runs on, with the time
+ * not known up to `nowMs`. Touching not-known pieces are joined.
+ */
+export function cutBreaks(
+  entries: DayEntry[],
+  breaks: ReadonlyArray<readonly [number, number]>,
+  nowMs: number,
+): DayEntry[] {
+  const cuts = mergeBreaks(breaks);
+  const out: DayEntry[] = [];
+  const push = (entry: DayEntry) => {
+    const last = out[out.length - 1];
+    if (
+      entry.kind === 'unknown' &&
+      last?.kind === 'unknown' &&
+      entry.fromMs <= last.toMs
+    )
+      last.toMs = Math.max(last.toMs, entry.toMs);
+    else out.push(entry);
+  };
+  for (const entry of entries) {
+    const from = entry.fromMs;
+    const open = entry.kind === 'stop' && typeof entry.toMs !== 'number';
+    const to = open ? Infinity : (entry.toMs as number);
+    // The pieces of [from, to) outside every break, and the cut-out parts between them.
+    let at = from;
+    const piece = (a: number, b: number) => {
+      if (b <= a) return;
+      if (entry.kind === 'stop')
+        push({ ...entry, fromMs: a, toMs: b === Infinity ? null : b });
+      else if (entry.kind === 'trip')
+        push({
+          ...entry,
+          fromMs: a,
+          toMs: b,
+          distanceM:
+            to > from
+              ? Math.round((entry.distanceM * (b - a)) / (to - from))
+              : entry.distanceM,
+          ongoing: entry.ongoing && b === to,
+        });
+      else push({ kind: 'unknown', fromMs: a, toMs: b });
+    };
+    for (const [a, b] of cuts) {
+      if (b <= at || a >= to) continue;
+      piece(at, Math.max(at, a));
+      const gapFrom = Math.max(at, a);
+      const gapTo = Math.min(to, b, open ? Math.max(nowMs, gapFrom) : Infinity);
+      if (gapTo > gapFrom)
+        push({ kind: 'unknown', fromMs: gapFrom, toMs: gapTo });
+      at = Math.min(to, b);
+      if (open && b > nowMs) at = Infinity;
+    }
+    if (at < to) piece(at, to);
+  }
+  return out;
+}
+
+const breakSpans = (breaks: BreakInterval[]) =>
+  breaks.map(({ startMs, endMs }) => [startMs, endMs] as const);
+
+const sameBreaks = (a: BreakInterval[], b: BreakInterval[]) => {
+  const key = (list: BreakInterval[]) =>
+    list
+      .map(({ cid, startMs, endMs }) => `${cid}/${startMs}/${endMs}`)
+      .sort()
+      .join(',');
+  return key(a) === key(b);
+};
+
+/**
+ * Writes the copy others read of each of `keys` from the owner's kept day, cut at every break, leaving out every day
+ * before the owner first said yes to sharing (none at all until they do); reads the breaks again
+ * after writing and cuts once more when one moved meanwhile, so a break written mid-run is never left out.
+ */
+export async function shareDays(
+  store: HistoryStore,
+  uid: string,
+  keys: string[],
+  nowMs: number,
+): Promise<void> {
+  const start = await store.readShareStart(uid);
+  if (start === null) return;
+  const shared = keys.filter((key) => key >= start);
+  if (shared.length === 0) return;
+  let breaks = await store.readBreaks(uid);
+  for (let round = 0; round < 3; round += 1) {
+    for (const key of shared) {
+      const day = await store.readStoredDay(uid, key);
+      if (day === null) continue;
+      await store.writeSharedDay(uid, key, {
+        ...day,
+        entries: cutBreaks(
+          day.entries,
+          widenBreaks(breakSpans(breaks), day.clockDoubtMs ?? 0),
+          nowMs,
+        ),
+      });
+    }
+    const again = await store.readBreaks(uid);
+    if (sameBreaks(breaks, again)) return;
+    breaks = again;
+  }
+}
+
+/**
+ * After a break started, moved or ended (`waybi/breaks/{uid}/{cid}/{startMs}` written): cuts again the shared copy of
+ * every kept day the break's span touches, up to today, in the owner's zone.
+ */
+export async function reshareAfterBreak(
+  store: HistoryStore,
+  uid: string,
+  fromMs: number,
+  toMs: number,
+  nowMs: number,
+): Promise<string[]> {
+  const zone = zoneOrDefault(await store.readZone(uid));
+  const oldestKept = dayKey(nowMs - HISTORY_DAYS_KEPT * 86_400_000, zone);
+  const today = dayKey(nowMs, zone);
+  let key = dayKey(Math.min(fromMs, nowMs), zone);
+  if (key < oldestKept) key = oldestKept;
+  const last = dayKey(Math.min(toMs, nowMs), zone);
+  const keys: string[] = [];
+  while (key <= last && key <= today) {
+    keys.push(key);
+    key = nextDayKey(key);
+  }
+  await shareDays(store, uid, keys, nowMs);
+  return keys;
+}
+
+/**
+ * After the owner first says yes to sharing their day, or takes it back (`waybi/historyStart/{uid}` written): shares
+ * every kept day from that day on, or removes the whole shared copy once there is no yes. Returns the days shared.
+ */
+export async function reshareFromStart(
+  store: HistoryStore,
+  uid: string,
+  nowMs: number,
+): Promise<string[]> {
+  const start = await store.readShareStart(uid);
+  if (start === null) {
+    const shared = await store.sharedDayKeysBefore(uid, '9999-12-31');
+    await Promise.all(shared.map((key) => store.removeSharedDay(uid, key)));
+    return [];
+  }
+  const kept = (await store.dayKeysBefore(uid, '9999-12-31')).filter(
+    (key) => key >= start,
+  );
+  // Days the owner had before saying yes were never shared; one written by a run racing the yes goes too.
+  const early = await store.sharedDayKeysBefore(uid, start);
+  await Promise.all(early.map((key) => store.removeSharedDay(uid, key)));
+  await shareDays(store, uid, kept, nowMs);
+  return kept;
+}
+
 export type HistoryRun = { days: string[]; removed: string[] };
 
 /**
@@ -204,22 +412,36 @@ export async function updateHistory(
     }
     // The cursor moves only past points this run read, so a point written while it runs is picked up next time.
     let seen = cursor ?? -1;
+    // Points are keyed by the phone's clock and dated here by the server's (phoneClock.ts), so a day's points are read
+    // from keys as far outside its bounds as the phone's clock was ever off.
+    const marks = await store.readClock(uid);
+    const wide = widestOffsetMs(marks);
     for (const key of days) {
       const [start, end] = dayBounds(key, zone);
       // The point before the day tells readDay where they were at midnight.
-      const raw = await store.pointsBetween(uid, start - GAP_MS, end - 1);
+      const raw = await store.pointsBetween(
+        uid,
+        start - GAP_MS - wide,
+        end - 1 + wide,
+      );
       let throughKey = -1;
       for (const [at] of raw) if (at > throughKey) throughKey = at;
       if (throughKey > seen) seen = throughKey;
-      const entries = readDay(toKept(raw), start, end, nowMs);
+      const dated = toServerTime(marks, raw);
+      const inDay = dated.points.filter(
+        ([at]) => at >= start - GAP_MS && at <= end - 1,
+      );
+      const entries = readDay(toKept(inDay), start, end, nowMs);
       await store.writeDay(uid, key, {
         zone,
         entries,
         computedAt: nowMs,
         throughKey,
+        ...(dated.doubtMs > 0 ? { clockDoubtMs: dated.doubtMs } : {}),
       });
     }
     if (seen > (cursor ?? -1)) await store.writeCursor(uid, seen);
+    await shareDays(store, uid, days, nowMs);
   }
   const removed: string[] = [];
   // Only this function writes days (rules), so every key is a day: the pattern is a guard.
@@ -229,5 +451,13 @@ export async function updateHistory(
       removed.push(key);
     }
   }
+  for (const key of await store.sharedDayKeysBefore(uid, oldestKept))
+    if (!DAY_KEY.test(key) || key < oldestKept)
+      await store.removeSharedDay(uid, key);
+  await store.removeClockBefore(uid, nowMs - CLOCK_KEPT_MS);
+  // Breaks are kept as long as the days they cut.
+  for (const { cid, startMs, endMs } of await store.readBreaks(uid))
+    if (endMs < nowMs - BREAKS_KEPT_MS)
+      await store.removeBreak(uid, cid, startMs);
   return { days, removed };
 }

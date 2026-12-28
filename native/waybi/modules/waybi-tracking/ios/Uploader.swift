@@ -193,6 +193,12 @@ final class Uploader {
     running = true
     var updates: [String: Any] = [:]
     for (at, row) in batch { updates["waybi/points/\(uid)/\(at)"] = row }
+    // How far off this phone's clock is, for day history (functions/src/apps/waybi/phoneClock.ts, #1842).
+    updates["waybi/clock/\(uid)/\(newest.at)"] = [
+      "fromMs": batch.first?.at ?? newest.at,
+      "sentAtMs": Int64(Date().timeIntervalSince1970 * 1000),
+      "updatedAt": FirebaseBridge.serverTimestamp,
+    ]
     // Catching up oldest first after days offline: the latest spot only ever moves forward.
     let sentBefore = store.newestUploadedAt(uid: uid)
     if sentBefore == nil || newest.at >= sentBefore! {

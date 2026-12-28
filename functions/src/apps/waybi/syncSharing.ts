@@ -3,13 +3,17 @@ import type { Reference } from 'firebase-admin/database';
 import { logger } from 'firebase-functions';
 import { onValueWritten } from 'firebase-functions/v2/database';
 
+import { recordBreak } from './breakIntervals.js';
+import { readMemberRecord } from './sharingGrants.js';
 import {
   syncBlock,
   syncDirectShare,
+  syncHistoryOff,
   syncMember,
   type SharingLog,
   type SharingStore,
 } from './sharingSync.js';
+import { CLOCK_SAME_MS, latestOffsetMs, readClockMarks } from './phoneClock.js';
 import { syncLiveWanted } from './liveWanted.js';
 
 if (getApps().length === 0) {
@@ -49,19 +53,57 @@ export const syncWaybiCircleMember = onValueWritten(
   { ...TRIGGER_OPTIONS, ref: '/waybi/circles/{cid}/members/{uid}' },
   async (event) => {
     const { cid, uid } = event.params;
-    const written = await syncMember(
-      rtdbStore(event.data.after.ref.root),
-      cid,
-      uid,
-      {
-        joined: !event.data.before.exists() && event.data.after.exists(),
-        log: sharingLog,
-      },
-    );
+    const store = rtdbStore(event.data.after.ref.root);
+    const written = await syncMember(store, cid, uid, {
+      joined: !event.data.before.exists() && event.data.after.exists(),
+      log: sharingLog,
+    });
     if (written > 0) logger.info('waybi.sharing.grantsWritten', { written });
+    // The break as the record holds it now (none once it is removed), kept for the day history others read.
+    const breakUntil = (value: unknown) =>
+      readMemberRecord(value)?.breakUntil ?? null;
+    const before = breakUntil(event.data.before.val());
+    const after = breakUntil(event.data.after.val());
+    // The break's end comes from the phone's clock: moved to the server's by how far off the phone was at its last
+    // upload (phoneClock.ts), so a wrong clock can't end the cut early or late.
+    const clock = readClockMarks(
+      (
+        await event.data.after.ref.root
+          .child(`waybi/clock/${uid}`)
+          .orderByKey()
+          .limitToLast(20)
+          .get()
+      ).val(),
+    );
+    const offset = latestOffsetMs(clock);
+    const serverAfter =
+      after !== null && offset !== null && Math.abs(offset) > CLOCK_SAME_MS
+        ? after + offset
+        : after;
+    if (before !== after || after !== null)
+      await recordBreak(
+        store,
+        uid,
+        cid,
+        serverAfter,
+        Date.parse(event.time) || Date.now(),
+      );
     // The person's own phone reads this to keep Live going with Waybi closed (liveWanted.ts). From the record as it
     // is now, never the event's value: runs can finish out of order, and the newest choice must win.
-    await syncLiveWanted(rtdbStore(event.data.after.ref.root), cid, uid, sharingLog);
+    await syncLiveWanted(store, cid, uid, sharingLog);
+  },
+);
+
+/** Points each grant's day history part at a circle the owner still lets see their day, after a switch changes. */
+export const syncWaybiHistoryOff = onValueWritten(
+  { ...TRIGGER_OPTIONS, ref: '/waybi/historyOff/{uid}' },
+  async (event) => {
+    const written = await syncHistoryOff(
+      rtdbStore(event.data.after.ref.root),
+      event.params.uid,
+      sharingLog,
+    );
+    if (written > 0) logger.info('waybi.sharing.grantsWritten', { written });
   },
 );
 
@@ -91,5 +133,31 @@ export const syncWaybiDirectShare = onValueWritten(
       Date.now(),
       sharingLog,
     );
+  },
+);
+
+/** The same, after the owner first says yes to sharing their day, or takes it back (`waybi/historyStart/{uid}`). */
+export const syncWaybiHistoryStart = onValueWritten(
+  { ...TRIGGER_OPTIONS, ref: '/waybi/historyStart/{uid}' },
+  async (event) => {
+    const written = await syncHistoryOff(
+      rtdbStore(event.data.after.ref.root),
+      event.params.uid,
+      sharingLog,
+    );
+    if (written > 0) logger.info('waybi.sharing.grantsWritten', { written });
+  },
+);
+
+/** The same, after the owner says yes to one person's ask, or ends it (`waybi/historyYes/{uid}/{viewer}`). */
+export const syncWaybiHistoryYes = onValueWritten(
+  { ...TRIGGER_OPTIONS, ref: '/waybi/historyYes/{uid}/{viewer}' },
+  async (event) => {
+    const written = await syncHistoryOff(
+      rtdbStore(event.data.after.ref.root),
+      event.params.uid,
+      sharingLog,
+    );
+    if (written > 0) logger.info('waybi.sharing.grantsWritten', { written });
   },
 );

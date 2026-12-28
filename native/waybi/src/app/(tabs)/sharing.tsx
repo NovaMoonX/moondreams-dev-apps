@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 
 import { useAuth } from '@/auth/AuthProvider';
+import { WhoSeesYourDay } from '@/history/WhoSeesYourDay';
 import { DebugBlock } from '@/debug/DebugBlock';
 import { USE_FIREBASE_EMULATORS } from '@/lib/firebase/emulators';
 import { watchSiteVersion } from '@/lib/firebase/siteVersion';
@@ -48,6 +49,7 @@ export default function Sharing() {
         <PermissionNudges />
       </View>
       <View className='mt-8 gap-2'>
+        <WhoSeesYourDay />
         <Button size='full' onPress={() => router.push('/circles')}>
           Your circles
         </Button>

@@ -20,6 +20,11 @@ export { requestWaybiAccountDeletion } from './apps/waybi/deletionCallables.js';
 export { cancelWaybiAccountDeletion } from './apps/waybi/deletionCallables.js';
 export { deleteDueWaybiAccounts } from './apps/waybi/deleteDueWaybiAccounts.js';
 export { searchWaybiPlaces } from './apps/waybi/placeSearchCallable.js';
+export {
+  syncWaybiHistoryOff,
+  syncWaybiHistoryStart,
+  syncWaybiHistoryYes,
+} from './apps/waybi/syncSharing.js';
 export { pruneWaybiPoints } from './apps/waybi/prunePoints.js';
 export { pruneWaybiVisits } from './apps/waybi/pruneVisits.js';
 export { createWaybiInvite } from './apps/waybi/inviteCallables.js';
@@ -28,6 +33,7 @@ export { removeWaybiMember } from './apps/waybi/inviteCallables.js';
 export { claimWaybiDevice } from './apps/waybi/waybiDevices.js';
 export { askWaybiCheckIn } from './apps/waybi/checkInCallables.js';
 export { answerWaybiCheckIn } from './apps/waybi/checkInCallables.js';
+export { askWaybiDay, answerWaybiDay } from './apps/waybi/historyAskCallables.js';
 export { sendWaybiVisitAlerts } from './apps/waybi/sendVisitAlerts.js';
 export { nudgeQuietWaybiPhones } from './apps/waybi/nudgeQuietPhones.js';
 export { updateWaybiHistoryOnUpload } from './apps/waybi/syncHistory.js';
@@ -43,6 +49,8 @@ export { warnWaybiReportDrive } from './apps/waybi/reportDeskJobs.js';
 export { readWaybiReportDrive } from './apps/waybi/reportDriveCallables.js';
 export { startWaybiReportDrive } from './apps/waybi/reportDriveCallables.js';
 export { finishWaybiReportDrive } from './apps/waybi/reportDriveCallables.js';
+export { shareWaybiHistoryOnBreak } from './apps/waybi/syncHistory.js';
+export { reshareWaybiHistoryOnStart } from './apps/waybi/syncHistory.js';
 export { sendEatSoonDigest } from './apps/pinch/sendEatSoonDigest.js';
 export { searchRecipeImages } from './apps/pinch/searchRecipeImages.js';
 export { getPinchShare } from './apps/pinch/getPinchShare.js';
