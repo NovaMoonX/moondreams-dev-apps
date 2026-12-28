@@ -1,0 +1,22 @@
+# Once the map has framed the circle, every pin on show sits fully on screen and clear of the circle button row,
+# Center on me, the map credit, the What's new card and the people sheet (the coordinator, Dec 28: framed pins sat at
+# the right edge on three phone sizes, under Center on me or past the screen). The dev screen names the first pin that
+# isn't clear and what's over it, so a failure says which.
+appId: dev.moondreams.waybi
+---
+- extendedWaitUntil:
+    visible:
+      id: map-zoom
+      text: framed
+    timeout: 20000
+- waitForAnimationToEnd
+- tapOn:
+    id: dev-read-pin-points
+- extendedWaitUntil:
+    visible:
+      id: map-pin-points
+      text: '.*clear:[a-z]+.*'
+    timeout: 5000
+- assertVisible:
+    id: map-pin-points
+    text: '.*clear:yes.*'

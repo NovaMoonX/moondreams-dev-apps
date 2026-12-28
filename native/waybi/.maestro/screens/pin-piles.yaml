@@ -26,11 +26,13 @@ appId: dev.moondreams.waybi
     optional: true
     timeout: 3000
 - takeScreenshot: 01-pile
-# Real taps, as a finger would, five rounds on every phone: the pile at the place the dev screen reports, then each
+# First, the fault a person would meet: the pile and every pin fully on screen and clear of what lies over the map.
+- runFlow: lib/pins-clear.yaml
+# Real taps, as a finger would, three rounds on every phone (five ran past 3 minutes on the unfolded Fold 8): the pile at the place the dev screen reports, then each
 # person's button over the map (Dec 28: a tap on a pin the map draws often reached only the map). The dev tap below is
 # only for the picture.
 - repeat:
-    times: 5
+    times: 3
     commands:
       - runFlow: lib/pile-tap-round.yaml
 - runFlow: lib/open-pile-real-tap.yaml

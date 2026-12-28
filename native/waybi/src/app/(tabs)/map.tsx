@@ -51,7 +51,7 @@ import { slowedExplainer, viewerPausedLine } from '@/live/liveCopy';
 import { CircleButton, CirclePicker } from '@/map/CircleSwitcher';
 import { cameraFrame, FRAME_START, framePadding, type FrameSpot, middleSheetHeight, nextFrameStep } from '@/map/frame';
 import { LiveDotPin } from '@/map/LiveDotPin';
-import { PIN_TOUCH_PT, type Pile, type PilePin, pilesAt, pileTap, ringSpots, stillOpen, worldPoint } from '@/map/pinPiles';
+import { type Box, PIN_TOUCH_PT, type Pile, type PilePin, pilesAt, pileTap, pinsClear, ringSpots, stillOpen, worldPoint } from '@/map/pinPiles';
 import { OpenInMapsSheet } from '@/map/OpenInMapsSheet';
 import { boundaryLayers, highwayLayer, nameIn, phoneMapLanguage, placeNameLayers } from '@/map/bearings';
 import { useDevLook } from '@/map/devLook';
@@ -871,6 +871,10 @@ export default function MapHome() {
   // on a pile or a pin wherever the layout put it (the coordinator, Dec 28: the dev tap alone never checks a finger).
   const screenRef = useRef<ComponentRef<typeof View>>(null);
   const [pinPoints, setPinPoints] = useState('not read');
+  // What lies over the map, measured where it is now: Center on me, the map credit and the What's new card.
+  const centerRef = useRef<ComponentRef<typeof Pressable>>(null);
+  const creditRef = useRef<ComponentRef<typeof Pressable>>(null);
+  const newsRef = useRef<ComponentRef<typeof Animated.View>>(null);
   const readPinPoints = () => {
     const map = mapRef.current;
     if (!map || !screenRef.current) return setPinPoints('no map');
@@ -883,24 +887,44 @@ export default function MapHome() {
       if (pile.ids.length > 1) return [{ label: 'pile', at: pile.center }];
       return [{ label: label(pile.ids[0]), at: pile.center }];
     });
+    const boxOf = (ref: { current: { measureInWindow: (cb: (x: number, y: number, w: number, h: number) => void) => void } | null }) =>
+      new Promise<Box | null>((done) => {
+        if (!ref.current) return done(null);
+        ref.current.measureInWindow((x, y, w, h) => done(w > 0 && h > 0 ? { left: x, top: y, right: x + w, bottom: y + h } : null));
+      });
     screenRef.current.measureInWindow((left, top) => {
       const scale = PixelRatio.get();
-      // A spot on the map with no pin: across from the pile, near the map's right edge.
-      const pile = piles.find((candidate) => candidate.ids.length > 1);
-      Promise.all(spots.map((spot) => map.project(spot.at)))
-        .then((points) =>
+      const inMap = (box: Box | null) =>
+        box && { left: box.left - left, top: box.top - top, right: box.right - left, bottom: box.bottom - top };
+      Promise.all([Promise.all(spots.map((spot) => map.project(spot.at))), boxOf(centerRef), boxOf(creditRef), boxOf(newsRef)])
+        .then(([points, center, credit, news]) => {
+          const px = (x: number, y: number) => `${Math.round((left + x) * scale)},${Math.round((top + y) * scale)}`;
+          const covers = [
+            { name: 'top-controls', box: { left: 0, top: 0, right: mapSize.width, bottom: controlsBottom } as Box | null },
+            // The sheet only covers the map below its top edge while it rests there; at the top rest the map is hidden.
+            { name: 'sheet', box: { left: 0, top: position.value, right: mapSize.width, bottom: mapSize.height } as Box | null },
+            { name: 'center-on-me', box: inMap(center) },
+            { name: 'credit', box: inMap(credit) },
+            { name: 'whats-new', box: inMap(news) },
+          ].filter((cover): cover is { name: string; box: Box } => cover.box !== null);
+          const named = points.map(([x, y], i) => ({ label: spots[i].label, x, y }));
+          // A spot on the map with no pin, for a tap that should close a pile: on the side away from the pile, at the
+          // pile's height, and clear of everything over the map.
+          const pile = piles.find((candidate) => candidate.ids.length > 1);
+          const pileAt = pile
+            ? named.find((point) => point.label === 'pile' || pile.ids.some((id) => (id === ME ? 'me' : byUid[id]?.name) === point.label))
+            : undefined;
+          const emptyX = pileAt && pileAt.x > mapSize.width / 2 ? mapSize.width * 0.12 : mapSize.width * 0.88;
           setPinPoints(
-            points
-              .map(([x, y], i) => `${spots[i].label}@${Math.round((left + x) * scale)},${Math.round((top + y) * scale)}`)
-              .join(' ')
-              .concat(
-                pile
-                  ? ` empty@${Math.round((left + mapSize.width * 0.9) * scale)},${Math.round((top + (points[spots.findIndex((spot) => spot.label === 'pile' || pile.ids.includes(spot.label))]?.[1] ?? 0)) * scale)}`
-                  : '',
-              )
-              .trim() || 'no pins',
-          ),
-        )
+            [
+              ...named.map((point) => `${point.label}@${px(point.x, point.y)}`),
+              ...(pileAt ? [`empty@${px(emptyX, pileAt.y)}`] : []),
+              // Center on me's own touch box, so a flow can tap just outside it and see the map take that tap.
+              ...(center ? [`center-box@${px(center.left - left, center.top - top)},${px(center.right - left, center.bottom - top)}`] : []),
+              pinsClear(named, mapSize, covers),
+            ].join(' ') || 'no pins',
+          );
+        })
         .catch(() => setPinPoints('could not read'));
     });
   };
@@ -1328,6 +1352,7 @@ export default function MapHome() {
           style={[styles.ridesOnSheet, ridesOnSheet]}
         >
           <Pressable
+            ref={creditRef}
             accessibilityRole='link'
             onPress={() => Linking.openURL(COPYRIGHT_URL)}
             className='bg-popover shrink rounded-full px-2 py-1'
@@ -1335,6 +1360,7 @@ export default function MapHome() {
             <Text className='font-sans text-muted-foreground text-[11px]'>© OpenStreetMap · OpenMapTiles · OpenFreeMap</Text>
           </Pressable>
           <Pressable
+            ref={centerRef}
             accessibilityRole='button'
             accessibilityLabel='Center on me'
             onPress={centerOnMe}
@@ -1345,6 +1371,7 @@ export default function MapHome() {
         </Animated.View>
         {newsWaiting !== null ? (
           <Animated.View
+            ref={newsRef}
             pointerEvents={sheetIndex === TOP_SNAP ? 'none' : 'box-none'}
             style={[styles.newsOnSheet, { top: -(newsHeight + NEWS_ABOVE_SHEET) }, newsRidesOnSheet]}
           >

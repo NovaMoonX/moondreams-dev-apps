@@ -7,8 +7,10 @@ import { readFileSync } from 'node:fs';
 import {
   PILE_MAX_ZOOM,
   APART_GAP_PT,
+  PIN_DRAWN_PT,
   PIN_TOUCH_PT,
   pilesAt,
+  pinsClear,
   pileTap,
   ringSpots,
   stillOpen,
@@ -182,6 +184,36 @@ const cases = [
         /\{pinned\.map\(\(person\) => \{\s*const spot/,
         "people's pins are drawn outside the piles",
       );
+    },
+  ],
+  [
+    'a pin fully in open map is clear',
+    () => assert.equal(pinsClear([{ label: 'Kai', x: 200, y: 300 }], { width: 400, height: 700 }, []), 'clear:yes'),
+  ],
+  [
+    'a pin half past the right edge is off screen (OnePlus 12, Dec 28)',
+    () =>
+      assert.equal(
+        pinsClear([{ label: 'pile', x: 400 - PIN_DRAWN_PT / 2 + 1, y: 300 }], { width: 400, height: 700 }, []),
+        'clear:no pile off-screen',
+      ),
+  ],
+  [
+    'a pin touching Center on me is not clear (folded Fold 8, Dec 28)',
+    () =>
+      assert.equal(
+        pinsClear([{ label: 'Kai', x: 350, y: 500 }], { width: 400, height: 700 }, [
+          { name: 'center-on-me', box: { left: 340, top: 520, right: 384, bottom: 564 } },
+        ]),
+        'clear:no Kai under center-on-me',
+      ),
+  ],
+  [
+    'a pin just above the sheet is clear, one point lower is not',
+    () => {
+      const sheet = [{ name: 'sheet', box: { left: 0, top: 500, right: 400, bottom: 700 } }];
+      assert.equal(pinsClear([{ label: 'me', x: 100, y: 500 - PIN_DRAWN_PT / 2 }], { width: 400, height: 700 }, sheet), 'clear:yes');
+      assert.equal(pinsClear([{ label: 'me', x: 100, y: 501 - PIN_DRAWN_PT / 2 }], { width: 400, height: 700 }, sheet), 'clear:no me under sheet');
     },
   ],
 ];

@@ -131,3 +131,31 @@ export function stillOpen(open: string | null, piles: Pile[]): Pile | null {
   const kept = pile.ids.filter((id) => first.includes(id)).length;
   return kept >= Math.min(2, first.length) ? pile : null;
 }
+
+/** A pin's drawn size: the 44pt picture and its 3pt border. Its whole circle must be in reach, not only its middle. */
+export const PIN_DRAWN_PT = PIN_TOUCH_PT + 6;
+
+export type Box = { left: number; top: number; right: number; bottom: number };
+
+/**
+ * Whether every pin on show sits fully on the map and clear of what lies over it: the circle button row at the top,
+ * Center on me, and the people sheet. `points` are each pin's middle in the map's own points; `covers` are the boxes
+ * over the map, in the same points. Answers "clear:yes", or "clear:no" with the first pin that isn't and what's over
+ * it, for a screens flow to read (the coordinator, Dec 28: a framed pin sat at the right edge on three phone sizes).
+ */
+export function pinsClear(
+  points: { label: string; x: number; y: number }[],
+  map: { width: number; height: number },
+  covers: { name: string; box: Box }[],
+): string {
+  const half = PIN_DRAWN_PT / 2;
+  for (const { label, x, y } of points) {
+    const pin = { left: x - half, top: y - half, right: x + half, bottom: y + half };
+    if (pin.left < 0 || pin.top < 0 || pin.right > map.width || pin.bottom > map.height) return `clear:no ${label} off-screen`;
+    const over = covers.find(
+      ({ box }) => pin.left < box.right && pin.right > box.left && pin.top < box.bottom && pin.bottom > box.top,
+    );
+    if (over) return `clear:no ${label} under ${over.name}`;
+  }
+  return 'clear:yes';
+}
