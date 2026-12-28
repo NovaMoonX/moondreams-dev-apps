@@ -6,6 +6,7 @@ import { useCSSVariable } from 'uniwind';
 import { useAuth } from '@/auth/AuthProvider';
 import { useMyBlocks } from '@/data/blocks';
 import { PersonAvatar, UNNAMED } from '@/components/PersonRow';
+import { useCirclePhotos } from '@/data/photos';
 
 import { openAsks, useAsksToMe } from './dayChoices';
 import { useDayReachesMe, usePeopleInMyCircles } from './peopleDays';
@@ -79,6 +80,7 @@ export function TheirDays() {
           key={person.uid}
           uid={person.uid}
           name={person.name}
+          cid={person.cid}
           me={me}
         />
       ))}
@@ -89,13 +91,16 @@ export function TheirDays() {
 function PersonDayRow({
   uid,
   name,
+  cid,
   me,
 }: {
   uid: string;
   name: string | null;
+  cid: string;
   me: string | null;
 }) {
   const reaches = useDayReachesMe(me, uid);
+  const photos = useCirclePhotos(cid);
   const muted = String(useCSSVariable('--color-muted-foreground') ?? '');
   const first = firstName(name);
   return (
@@ -105,7 +110,7 @@ function PersonDayRow({
       onPress={() => router.push(`/day/${uid}`)}
       className='min-h-14 flex-row items-center gap-3 py-1.5'
     >
-      <PersonAvatar uid={uid} name={name} freshness='recent' />
+      <PersonAvatar uid={uid} name={name} freshness='recent' photo={photos[uid] ?? null} />
       <View className='min-w-0 flex-1'>
         <Text
           numberOfLines={1}

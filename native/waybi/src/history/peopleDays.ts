@@ -12,7 +12,8 @@ import { readSharedDay, type SharedDay } from './historySharing';
 // person's day reaches them now (`waybi/access/{owner}/{me}/history`, written by the server, read by the viewer
 // alone). The read rule re-checks everything at read time, so this only decides what the screen offers.
 
-export type DayPerson = { uid: string; name: string | null };
+/** `cid` is a circle shared with them, for their photo (one picture of a person everywhere, owner Dec 25). */
+export type DayPerson = { uid: string; name: string | null; cid: string };
 
 /**
  * Everyone in the person's circles but themselves and anyone they blocked, once each, sorted by name; undefined until
@@ -59,14 +60,14 @@ export function usePeopleInMyCircles(
     const members = byCircle.key === key ? byCircle.members : {};
     if (Object.keys(members).length < cids.length) return undefined;
     const seen = new Map<string, DayPerson>();
-    Object.values(members)
-      .flat()
-      .forEach((member) => {
+    Object.entries(members).forEach(([cid, list]) =>
+      list.forEach((member) => {
         if (member.uid === uid) return;
         const was = seen.get(member.uid);
         if (!was || (!was.name && member.name))
-          seen.set(member.uid, { uid: member.uid, name: member.name });
-      });
+          seen.set(member.uid, { uid: member.uid, name: member.name, cid: was?.cid ?? cid });
+      }),
+    );
     return splitBlocked([...seen.values()], blocks ?? {}).seen.sort((a, b) =>
       (a.name ?? '').localeCompare(b.name ?? ''),
     );

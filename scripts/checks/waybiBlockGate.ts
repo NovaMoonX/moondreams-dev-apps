@@ -44,6 +44,7 @@ const SERVER_WRITTEN: Record<string, string> = {
   directTo: 'shares running to the person; the block ends the share, and the mirror goes with it',
   myReports: "the person's own reports",
   deletions: "the person's own request to delete their account",
+  historyShared: "the person's own days; anyone else reads a day only through the block line on `days`",
 };
 
 /** Files with a callable or a notification that never use blocks.ts, and why. */
