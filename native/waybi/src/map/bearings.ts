@@ -47,6 +47,12 @@ export const STATE_NAME_MAX_ZOOM = 9;
  * the US was crowded with them (Nova, Dec 28).
  */
 export const BIG_CITY_MIN_ZOOM = 5.5;
+/**
+ * Places (their rings and pictures) show from about the city step in (Nova, Dec 25: places only from a certain zoom).
+ * Farther out a place's picture took the space of a city's name, so the cities step showed no names (Dec 28). People
+ * always show, at every zoom.
+ */
+export const PLACES_MIN_ZOOM = 9;
 export const BIG_CITY_MAX_RANK = 2;
 export const MID_CITY_MIN_ZOOM = 7;
 export const MID_CITY_MAX_RANK = 5;

@@ -50,7 +50,7 @@ import { CircleButton, CirclePicker } from '@/map/CircleSwitcher';
 import { cameraFrame, FRAME_START, framePadding, type FrameSpot, middleSheetHeight, nextFrameStep } from '@/map/frame';
 import { LiveDotPin } from '@/map/LiveDotPin';
 import { OpenInMapsSheet } from '@/map/OpenInMapsSheet';
-import { boundaryLayers, highwayLayer, nameIn, phoneMapLanguage, placeNameLayers } from '@/map/bearings';
+import { boundaryLayers, highwayLayer, nameIn, phoneMapLanguage, placeNameLayers, PLACES_MIN_ZOOM } from '@/map/bearings';
 import { useDevLook } from '@/map/devLook';
 import { storeLabelLayer } from '@/map/storeLabels';
 import { useLiveRecords } from '@/map/useLiveRecords';
@@ -728,6 +728,8 @@ export default function MapHome() {
   const [styleLoads, setStyleLoads] = useState(0);
   // Dev builds only: the map's zoom, so a screens flow can see that opening Waybi framed the circle.
   const [shownZoom, setShownZoom] = useState<number | null>(null);
+  // Places show only from PLACES_MIN_ZOOM in; set as the camera settles, so it changes only when that line is crossed.
+  const [placesInView, setPlacesInView] = useState(false);
   const frameState = useRef(FRAME_START);
   const touched = useRef<string | null>(null);
   const [waitedFor, setWaitedFor] = useState<string | null>(null);
@@ -919,7 +921,10 @@ export default function MapHome() {
               touched.current = frameFor;
               following.current = false;
             }}
-            onRegionDidChange={__DEV__ ? (event) => setShownZoom(event.nativeEvent.zoom) : undefined}
+            onRegionDidChange={(event) => {
+              if (__DEV__) setShownZoom(event.nativeEvent.zoom);
+              setPlacesInView(event.nativeEvent.zoom >= PLACES_MIN_ZOOM);
+            }}
             onDidFinishLoadingStyle={() => setStyleLoads((count) => count + 1)}
             onDidFinishRenderingFrameFully={__DEV__ ? () => markTiles(true) : undefined}
           >
@@ -927,7 +932,7 @@ export default function MapHome() {
             {layers.map((layer) => (
               <Layer key={layer.id} {...layer} />
             ))}
-            <PlacesOnMap places={places} cid={circle?.cid ?? null} pinsKey={pinsKey} />
+            {placesInView ? <PlacesOnMap places={places} cid={circle?.cid ?? null} pinsKey={pinsKey} /> : null}
             {pinned.map((person) => {
               const spot = person.spot as LiveSpot;
               return (

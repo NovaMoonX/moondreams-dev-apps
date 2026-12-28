@@ -6,6 +6,7 @@ import {
   boundaryLayers,
   CONTINENT_NAME_MAX_ZOOM,
   COUNTRY_NAME_MAX_ZOOM,
+  PLACES_MIN_ZOOM,
   COUNTRY_NAME_MIN_ZOOM,
   CITY_NAME_MIN_ZOOM,
   MID_CITY_MAX_RANK,
@@ -163,6 +164,32 @@ check(
       assert.ok(filter.includes(`"${name}"`), name);
     assert.ok(!filter.includes('Afro-Eurasia'));
     assert.ok(filter.includes('"in",["coalesce",["get","name_en"]'));
+  },
+);
+
+check(
+  'every zoom from 0 to 18 has a name layer, so no step of the map is blank',
+  () => {
+    const layers = placeNameLayers(c, 'en') as {
+      minzoom?: number;
+      maxzoom?: number;
+    }[];
+    for (let z = 0; z <= 18; z += 0.25) {
+      const on = layers.filter(
+        (l) => (l.minzoom ?? 0) <= z && z < (l.maxzoom ?? 24),
+      );
+      assert.ok(on.length > 0, `nothing is named at zoom ${z}`);
+    }
+  },
+);
+
+check(
+  'places show only from the city step in, so a place never hides a city name farther out',
+  () => {
+    assert.ok(
+      PLACES_MIN_ZOOM >= CITY_NAME_MIN_ZOOM,
+      `${PLACES_MIN_ZOOM} >= ${CITY_NAME_MIN_ZOOM}`,
+    );
   },
 );
 
