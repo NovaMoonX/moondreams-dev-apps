@@ -81,17 +81,17 @@ export default function WaybiPrivacy() {
             had then, and when you blocked them. Only you can see this list.
           </li>
           <li>
-            <strong>Problems you report:</strong> what you write, a picture of
-            your screen if you add one, and details about your phone and how
-            Waybi was running, like its version, signal and battery. The app
-            lists all of it before you send. Waybi doesn&apos;t add where you
-            are, but a picture can show it.
+            <strong>Problems you report:</strong> your name, what you write, a
+            picture of your screen if you add one, and details about your phone
+            and how Waybi was running, like its version, signal and battery. The
+            app lists all of it before you send. Waybi doesn&apos;t add where
+            you are, but a picture can show it.
           </li>
           <li>
-            <strong>People you report:</strong> who they are, with their name
-            and photo as they are then, what you say is wrong and what you write.
-            Waybi doesn&apos;t add where you or they are, or who else is in your
-            circles.
+            <strong>People you report:</strong> your name, who they are, with
+            their name and photo as they are then, what you say is wrong and what
+            you write. Waybi doesn&apos;t add where you or they are, or who else
+            is in your circles.
           </li>
         </DocList>
       </DocSection>
@@ -143,8 +143,9 @@ export default function WaybiPrivacy() {
       <DocSection title='Services Waybi uses'>
         <DocList>
           <li>
-            <strong>Google Firebase</strong> stores your account, circles and
-            location, signs you in and sends the texts with your sign-in codes.{' '}
+            <strong>Google Firebase</strong> stores your account, circles,
+            location and the problems you report, signs you in and sends the
+            texts with your sign-in codes.{' '}
             <a href='https://policies.google.com/privacy'>
               Google&apos;s privacy policy
             </a>
@@ -159,8 +160,8 @@ export default function WaybiPrivacy() {
             .
           </li>
           <li>
-            <strong>Google Drive and Sheets</strong> hold what people report, in
-            private folders only Waybi&apos;s maker can open.
+            <strong>Google Drive and Sheets</strong> hold a copy of what people
+            report, in private folders only Waybi&apos;s maker can open.
           </li>
           <li>
             <strong>Claude, by Anthropic,</strong> is the AI that helps read
@@ -210,14 +211,15 @@ export default function WaybiPrivacy() {
           added stay there or go with you. Places that stay show as added by
           someone who left, without your name. Each spot on your path is removed
           about 30 days after your phone sent it. A picture in a report is
-          deleted after 30 days and the rest of the report after a year. Both go
-          sooner if you delete your account, and a report about someone also
-          goes when they delete theirs. The words of an answer to you, and
-          the date and reason of a report without any name, can stay in the
-          history of a private list. Everything else is kept while
-          your account is open. When you delete your account in the app, your
-          circles stop seeing you right away, and within 14 days your Waybi data
-          and phone number are removed for good. Your places go too, unless you
+          deleted after 30 days and the rest of the report after a year. All of
+          it goes sooner if you delete your account, and a report about someone
+          also goes when they delete theirs. The copy in Google Drive goes the
+          same day, or as soon as Waybi can reach it. The words of an answer to
+          you, and the date and reason of a report without any name, can stay in
+          the history of a private list. Everything else is kept while your
+          account is open. When you delete your account in the app, your circles
+          stop seeing you right away, and within 14 days your Waybi data and
+          phone number are removed for good. Your places go too, unless you
           chose to keep them in your circles. If someone blocked you, that block
           goes too, unless your sign-in stays for other Moondreams Dev apps:
           then it stays, without your name. Until then you can cancel. Daily
