@@ -2,12 +2,22 @@ import type { StyleSpecification } from '@maplibre/maplibre-react-native';
 import { useMemo } from 'react';
 import { useCSSVariable } from 'uniwind';
 
+import {
+  boundaryLayers,
+  highwayLayer,
+  nameIn,
+  phoneMapLanguage,
+  placeNameLayers,
+} from './bearings';
+
 // Waybi's map look, for every map in the app: OpenStreetMap's data in the canvas's calm colours, light and dark.
 // Tiles and attribution: docs/decisions/2026-12-21-waybi-map.md.
 
 const TILES_URL = 'https://tiles.openfreemap.org/planet';
 const GLYPHS_URL =
   'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf';
+/** The phone's language for the map's names, read once. */
+const MAP_LANGUAGE = phoneMapLanguage();
 export const COPYRIGHT_URL = 'https://www.openstreetmap.org/copyright';
 /** The first label layer in `mapStyle`: rings and areas drawn on top of the map go under it, so names stay readable. */
 export const FIRST_LABEL_LAYER = 'road-name';
@@ -71,6 +81,9 @@ export function mapStyle(c: MapColors): StyleSpecification {
         'source-layer': 'waterway',
         paint: { 'line-color': c.water, 'line-width': 2 },
       },
+      // Country and state lines under the roads and every name (./bearings.ts).
+      ...(boundaryLayers({ label: c.label, halo: c.halo }) as never[]),
+      highwayLayer({ label: c.label, halo: c.halo }) as never,
       {
         id: 'building',
         type: 'fill',
@@ -116,7 +129,7 @@ export function mapStyle(c: MapColors): StyleSpecification {
         minzoom: 14,
         layout: {
           'symbol-placement': 'line',
-          'text-field': ['get', 'name'],
+          'text-field': nameIn(MAP_LANGUAGE) as never,
           'text-font': ['Noto Sans Regular'],
           'text-size': 11,
         },
@@ -126,33 +139,11 @@ export function mapStyle(c: MapColors): StyleSpecification {
           'text-halo-width': 1.5,
         },
       },
-      {
-        id: 'place-name',
-        type: 'symbol',
-        source: 'openmaptiles',
-        'source-layer': 'place',
-        filter: [
-          'in',
-          ['get', 'class'],
-          ['literal', ['city', 'town', 'village', 'suburb', 'neighbourhood']],
-        ],
-        layout: {
-          'text-field': ['get', 'name'],
-          'text-font': ['Noto Sans Bold'],
-          'text-size': [
-            'match',
-            ['get', 'class'],
-            ['city', 'town'],
-            14,
-            12,
-          ] as never,
-        },
-        paint: {
-          'text-color': c.label,
-          'text-halo-color': c.halo,
-          'text-halo-width': 1.5,
-        },
-      },
+      // Names by zoom: countries far out, then states, cities, towns and neighbourhoods (./bearings.ts).
+      ...(placeNameLayers(
+        { label: c.label, halo: c.halo },
+        MAP_LANGUAGE,
+      ) as never[]),
     ],
   };
 }

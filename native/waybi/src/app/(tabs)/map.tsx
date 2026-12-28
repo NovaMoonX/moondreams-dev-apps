@@ -51,6 +51,8 @@ import { CircleButton, CirclePicker } from '@/map/CircleSwitcher';
 import { cameraFrame, FRAME_START, framePadding, type FrameSpot, nextFrameStep } from '@/map/frame';
 import { LiveDotPin } from '@/map/LiveDotPin';
 import { OpenInMapsSheet } from '@/map/OpenInMapsSheet';
+import { boundaryLayers, highwayLayer, nameIn, phoneMapLanguage, placeNameLayers } from '@/map/bearings';
+import { useDevLook } from '@/map/devLook';
 import { storeLabelLayer } from '@/map/storeLabels';
 import { useLiveRecords } from '@/map/useLiveRecords';
 import { useCirclePlaces, useFirstMapHint, useWhereNames, WHERE_LAYERS, type WhereAsk } from '@/map/useWhereNames';
@@ -73,6 +75,8 @@ import { usePlaces } from '@/places/usePlaces';
 const TILES_URL = 'https://tiles.openfreemap.org/planet';
 const GLYPHS_URL = 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf';
 const COPYRIGHT_URL = 'https://www.openstreetmap.org/copyright';
+/** The phone's language for the map's names, read once. */
+const MAP_LANGUAGE = phoneMapLanguage();
 const PERSON_ZOOM = 15;
 /** The viewer's own spot among the names looked up, for their town; never a person's id, which has no colon. */
 const VIEWER_KEY = 'viewer:me';
@@ -119,6 +123,9 @@ function mapLayers(c: MapColors): LayerSpecification[] {
         'source-layer': 'waterway',
         paint: { 'line-color': c.water, 'line-width': 2 },
       },
+      // Country and state lines under the roads and every name (src/map/bearings.ts).
+      ...(boundaryLayers({ label: c.label, halo: c.halo }) as LayerSpecification[]),
+      highwayLayer({ label: c.label, halo: c.halo }) as LayerSpecification,
       {
         id: 'building',
         type: 'fill',
@@ -155,7 +162,7 @@ function mapLayers(c: MapColors): LayerSpecification[] {
         minzoom: 14,
         layout: {
           'symbol-placement': 'line',
-          'text-field': ['get', 'name'],
+          'text-field': nameIn(MAP_LANGUAGE) as never,
           'text-font': ['Noto Sans Regular'],
           'text-size': 11,
         },
@@ -186,19 +193,8 @@ function mapLayers(c: MapColors): LayerSpecification[] {
         filter: ['in', ['get', 'class'], ['literal', ['city', 'town', 'village', 'hamlet']]],
         paint: { 'circle-color': c.land, 'circle-opacity': 0.01, 'circle-radius': 1 },
       },
-      {
-        id: 'place-name',
-        type: 'symbol',
-        source: 'openmaptiles',
-        'source-layer': 'place',
-        filter: ['in', ['get', 'class'], ['literal', ['city', 'town', 'village', 'suburb', 'neighbourhood']]],
-        layout: {
-          'text-field': ['get', 'name'],
-          'text-font': ['Noto Sans Bold'],
-          'text-size': ['match', ['get', 'class'], ['city', 'town'], 14, 12] as never,
-        },
-        paint: { 'text-color': c.label, 'text-halo-color': c.halo, 'text-halo-width': 1.5 },
-      },
+      // Names by zoom: countries far out, then states, cities, towns and neighbourhoods (src/map/bearings.ts).
+      ...(placeNameLayers({ label: c.label, halo: c.halo }, MAP_LANGUAGE) as LayerSpecification[]),
   ];
 }
 
@@ -778,6 +774,13 @@ export default function MapHome() {
     else if (frame) camera.current?.flyTo({ center: frame.center, zoom: frame.zoom, padding: frame.padding, duration: 0 });
   }, [mapSize, mapStarted, frameFor, paddingAt, sheetIndex]);
 
+  // Development builds only: a screens flow moves the camera to a set zoom (waybi://dev/look, src/app/dev/look.tsx),
+  // so the far, state, city and street views get their pictures too.
+  useDevLook((look) => {
+    touched.current = frameFor;
+    camera.current?.jumpTo({ center: [look.lon, look.lat], zoom: look.zoom });
+  });
+
   const flyTo = useCallback(
     (spot: LatLon) => {
       touched.current = frameFor;
@@ -855,6 +858,15 @@ export default function MapHome() {
   // Development builds count the style loads for the Maestro theme-switch flow (.maestro/ci/map-theme.yaml): one load
   // however often the theme switches, since a second one is what dropped the pins.
   const pinsKey = `:${scheme}`;
+  // Dev builds only: whether the map has drawn every tile of the view it's on, so a screens flow takes its picture
+  // after the tiles come in, not while they load (a streets picture once showed a blank map, Dec 28).
+  const [tilesDrawn, setTilesDrawn] = useState(false);
+  const tilesDrawnRef = useRef(false);
+  const markTiles = useCallback((drawn: boolean) => {
+    if (!__DEV__ || tilesDrawnRef.current === drawn) return;
+    tilesDrawnRef.current = drawn;
+    setTilesDrawn(drawn);
+  }, []);
 
   const countLine = `${others.length} ${others.length === 1 ? 'person' : 'people'}`;
   const hasCircle = circle !== null;
@@ -894,6 +906,7 @@ export default function MapHome() {
             compass={false}
             touchPitch={false}
             onRegionWillChange={(event) => {
+              markTiles(false);
               if (!event.nativeEvent.userInteraction) return;
               touched.current = frameFor;
               following.current = false;
@@ -903,6 +916,7 @@ export default function MapHome() {
               if (__DEV__) setShownZoom(event.nativeEvent.zoom);
             }}
             onDidFinishLoadingStyle={() => setStyleLoads((count) => count + 1)}
+            onDidFinishRenderingFrameFully={__DEV__ ? () => markTiles(true) : undefined}
           >
             <Camera ref={camera} initialViewState={{ center: [-98.5, 39.5], zoom: 2.5 }} />
             {layers.map((layer) => (
@@ -954,6 +968,11 @@ export default function MapHome() {
         {__DEV__ ? (
           <Text testID='map-style-loads' style={styles.probe}>
             {`style loads ${styleLoads}, ${scheme}`}
+          </Text>
+        ) : null}
+        {__DEV__ ? (
+          <Text testID='map-tiles' style={styles.probe}>
+            {tilesDrawn ? 'tiles drawn' : 'tiles loading'}
           </Text>
         ) : null}
         {__DEV__ ? (
