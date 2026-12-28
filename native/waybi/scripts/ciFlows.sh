@@ -265,6 +265,13 @@ tab_labels_clear() {
   return "$ok"
 }
 
+# The app's own log when a flow stopped: the last lines Waybi wrote, sheet opens and closes and warnings included.
+# #1979's circle list (Dec 28) failed with only the screen to go on.
+app_log() {
+  echo "::group::The app's log when $1 stopped"
+  adb logcat -d | grep -E "ReactNativeJS|AndroidRuntime" | tail -n 60 || true
+  echo "::endgroup::"
+}
 on_screen() {
   adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 && adb exec-out cat /sdcard/ui.xml \
     | grep -o 'text="[^"]*"\|content-desc="[^"]*"\|resource-id="[^"]*"' | grep -v '=""' | head -80
@@ -348,7 +355,7 @@ if [ ${#screens[@]} -gt 0 ]; then
         echo "::error::The screens flow $name failed with the phone $mode."
         echo "\`$name\` failed with the phone $mode." >> "$OUT/screens/$FAILS_NAME"
         adb exec-out screencap -p > "$OUT/screens/${name}--stopped--$mode.png"
-        echo "::group::On screen when $name stopped ($mode)"; on_screen; echo "::endgroup::"
+        echo "::group::On screen when $name stopped ($mode)"; on_screen; echo "::endgroup::"; app_log "${name:-the flow}"
       fi
       # Its screenshots, named for the flow and the mode; Maestro's own failure shots stay in the run's files.
       while IFS= read -r shot; do
@@ -371,7 +378,7 @@ if [ ${#screens[@]} -gt 0 ]; then
           echo "::error::$name lost what it checks when the phone switched from $mode to $other with the screen open (a bug people would see)."
           echo "\`$name\` lost what it checks when the phone switched from $mode to $other with the screen open: a bug people would see." >> "$OUT/screens/$FAILS_NAME"
           adb exec-out screencap -p > "$OUT/screens/${name}--after-switch-stopped--$mode.png"
-          echo "::group::On screen when $name stopped after the switch ($mode)"; on_screen; echo "::endgroup::"
+          echo "::group::On screen when $name stopped after the switch ($mode)"; on_screen; echo "::endgroup::"; app_log "${name:-the flow}"
         fi
         # Pictures taken after the switch keep the theme they started in, with after-switch in their name.
         mkdir -p "$OUT/screens/theme-switch"
@@ -460,7 +467,7 @@ if [ ${#screens[@]} -gt 0 ]; then
         echo "::error::The screens flow $name failed on $dev."
         echo "\`$name\` failed on $dev." >> "$OUT/screens/$FAILS_NAME"
         adb exec-out screencap -p > "$OUT/screens/${name}--stopped--$dev.png"
-        echo "::group::On screen when $name stopped ($dev)"; on_screen; echo "::endgroup::"
+        echo "::group::On screen when $name stopped ($dev)"; on_screen; echo "::endgroup::"; app_log "${name:-the flow}"
         crash_log "$name on $dev"
       fi
       # The tab bar flow ends on Sharing with the bar showing: check its labels against where Android draws its own bar.
@@ -491,7 +498,7 @@ if [ ${#screens[@]} -gt 0 ]; then
           echo "::error::Coming back to the map with the What's new card failed on $dev, start $n of 5."
           echo "Coming back to the map with the What's new card failed on $dev, start $n of 5." >> "$OUT/screens/$FAILS_NAME"
           adb exec-out screencap -p > "$OUT/screens/whats-new-again--stopped-$n--$dev.png"
-          echo "::group::On screen when it stopped ($dev)"; on_screen; echo "::endgroup::"
+          echo "::group::On screen when it stopped ($dev)"; on_screen; echo "::endgroup::"; app_log "${name:-the flow}"
           crash_log "Back to the map with the card, start $n"
         fi
       done
