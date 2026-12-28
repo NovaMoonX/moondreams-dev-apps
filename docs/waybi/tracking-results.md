@@ -38,6 +38,7 @@ The tracking prototype's real-phone results ([#1595](https://github.com/NovaMoon
 
 - `samples.requested` and `samples.passive`: fixes from Waybi's own requests, and free ones other apps paid for. `samples.passiveOwn` are copies of Waybi's own fixes, not free; a passive fix waits 1.5 s so Waybi's own copy of it always counts first. `samples.repeated` is a fix Waybi's own request handed over twice, and `samples.passiveLate` a free fix that a newer one overtook while it waited. `samples.fallback`: fixes that came while the tracking service was gone (below).
 - Every fix is timed on the phone's own clock (its age on the elapsed-time clock), never the fix's own time, so GPS time and network time can't put two fixes out of order.
+- When the phone's clock goes back by more than a minute, tracking carries on from the next fix (#1841). Points kept before the change keep the times the clock gave them, so a day's history can show the replayed hour twice.
 - `discarded.*`: fixes the rules ignored (too old, too inaccurate, out of order, an impossible jump).
 - `kept.*`: points kept, by reason (start, heartbeat, moving, stop, demand).
 - `profileMs.*`: minutes spent at each effort level. High accuracy should be short and only while someone looks.
