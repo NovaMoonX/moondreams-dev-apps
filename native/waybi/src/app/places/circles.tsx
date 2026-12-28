@@ -39,7 +39,7 @@ export default function PlaceCircles() {
   const params = useLocalSearchParams<Params>();
   const { user } = useAuth();
   const uid = user?.uid ?? '';
-  const { circles, byCircle, myCircleIds, loaded } = usePlaces(uid);
+  const { circles, byCircle, myCircleIds, arrivals, loaded } = usePlaces(uid);
   const { confirm } = useActionModal();
   const { addToast } = useToast();
   const showError = useShowError();
@@ -114,7 +114,7 @@ export default function PlaceCircles() {
 
   return (
     <Screen
-      className='gap-4 pt-14'
+      className='gap-4 pt-3'
       footer={
         <View className='gap-2'>
           <Button
@@ -156,6 +156,7 @@ export default function PlaceCircles() {
         circles={circles}
         uid={uid}
         placeName={name}
+        arrivals={arrivals}
         chosen={chosen}
         countIn={(cid) => (byCircle[cid] ?? []).length}
         disabled={isSaving}

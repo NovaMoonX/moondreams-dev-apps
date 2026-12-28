@@ -120,7 +120,7 @@ $head
 Commit \`${HEAD_SHA:0:7}\` · [run and its files]($RUN_URL)
 
 $imgs"
-# The two screens runners each write their own failures file (failures.txt and failures-2.txt).
+# Each screens runner writes its own failures file (failures.txt, failures-2.txt, failures-3.txt, failures-4.txt).
 fails="$(cat "$OUT"/screens/failures*.txt 2>/dev/null || true)"
 if [ -n "$fails" ]; then
   body+="

@@ -1,5 +1,6 @@
 import { Text, View } from 'react-native';
 
+import { type ArrivalsAnswer, sharesArrivals } from '@/arrivals/arrivalsModel';
 import { Copy } from '@/circles/parts';
 
 import { Group, SwitchRow } from './parts';
@@ -17,12 +18,14 @@ export function circleSwitchLine({
   circle,
   uid,
   placeName,
+  arrivals,
   isOn,
   isFull,
 }: {
   circle: PlaceCircle;
   uid: string;
   placeName: string;
+  arrivals: ArrivalsAnswer;
   isOn: boolean;
   isFull: boolean;
 }): string {
@@ -44,6 +47,8 @@ export function circleSwitchLine({
     return isOn
       ? `Anyone who joins **${circle.name}** will see **${placeName}**.`
       : `Nobody else is in **${circle.name}** yet.`;
+  if (isOn && !sharesArrivals(level ?? 'nothing', arrivals))
+    return `${who} ${people.length === 1 ? 'sees' : 'see'} **${placeName}**. Nobody there is notified when you arrive, since arrivals are off on **Sharing**.`;
   if (isOn)
     return `${who} ${people.length === 1 ? 'sees' : 'see'} **${placeName}** and can choose to hear when you get there or leave.`;
   return `${who} won't see **${placeName}**.`;
@@ -53,6 +58,7 @@ export function CircleSwitches({
   circles,
   uid,
   placeName,
+  arrivals,
   chosen,
   onChange,
   countIn,
@@ -62,6 +68,8 @@ export function CircleSwitches({
   circles: PlaceCircle[];
   uid: string;
   placeName: string;
+  /** The person's answer to being asked about arrivals. */
+  arrivals: ArrivalsAnswer;
   chosen: string[];
   onChange: (cid: string, isOn: boolean) => Promise<unknown> | void;
   /** How many places a circle already has, to keep it under the cap. */
@@ -78,7 +86,7 @@ export function CircleSwitches({
     );
   return (
     <Group>
-      {circles.map((circle, index) => {
+      {circles.map((circle) => {
         const isOn = chosen.includes(circle.cid);
         const isFull = countIn(circle.cid) >= MAX_PLACES_PER_CIRCLE;
         return (
@@ -86,10 +94,9 @@ export function CircleSwitches({
             <SwitchRow
               testID={`circle-switch-${circle.name}`}
               title={`**${circle.name}**`}
-              line={circleSwitchLine({ circle, uid, placeName, isOn, isFull })}
+              line={circleSwitchLine({ circle, uid, placeName, arrivals, isOn, isFull })}
               value={isOn}
               disabled={disabled || (isFull && !isOn)}
-              isLast={index === circles.length - 1}
               onChange={(value) => onChange(circle.cid, value)}
             />
           </View>

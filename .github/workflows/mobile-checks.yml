@@ -57,6 +57,10 @@ jobs:
       # Every screen shown in place of the app has a button that always shows (scripts/checkWayForward.js).
       - run: npm run check:way-forward
       - run: npm run react:check
+      # Alerts about someone and about you: what each screen lists and what a choice writes (src/data/alertsModel.ts).
+      - run: npm run alerts:check
+      # The one question about arrivals: who is asked, when, its words, and two weeks with no answer counting as no.
+      - run: npm run -s arrivals:check
       # Directions and the words at the top of a person's page (src/lib/directions.ts, src/person/).
       - run: npm run person:check
       # How fresh a spot is, on a fixed clock: a spot past the live threshold never reads as live.
@@ -71,10 +75,16 @@ jobs:
       - run: npm run -s routing:check
       # Your photo: its rules, the step after the first circle, Your account and the map (src/photos/).
       - run: npm run -s photo:check
+      # A circle's picture: the one from its name, what is stored, and where it shows (src/circles/pictureModel.ts).
+      - run: npm run -s circle-picture:check
       # Nothing sits under the system bars: the tab bar fits its labels, every screen uses Screen (docs/conventions/foldables.md).
       - run: npm run -s bars:check
       # The invite code is on its way before its screen opens, and says so while it travels (src/data/inviteCache.ts).
       - run: npm run -s invite:check
+      # The app never asks the map engine what it has drawn: that call closed Waybi by itself (Dec 28).
+      - run: npm run -s map-asks:check
+      # When the What's new card shows, and that every version says what others see of the person.
+      - run: npm run -s whats-new:check
       # Share end times and the "who sees you" list (src/data/shareTimes.ts).
       - run: npm run shares:check
       # Break end times and what a circle sees of each member (src/data/breakTimes.ts).
@@ -83,6 +93,8 @@ jobs:
       - run: npm run history:check
       # A problem report: when a shake counts, that no location, name or id can go, reports waiting for a signal (src/reports/).
       - run: npm run -s reports:check
+      # Who must update now: the store-wide version at once, the Play version only once Google Play has the update (#1935).
+      - run: npm run -s version-gate:check
       # Whether the phone sends Live: circles, Go Live, breaks, Nothing and the battery rule, on a fixed clock.
       - run: npm run live:check
       # What a viewer sees of a Live sharer: who is read, the Live label windows, slowed and paused, on a fixed clock.

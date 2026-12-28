@@ -14,6 +14,9 @@ export const REPORT_SCREENS: Record<string, ReportScreen> = {
   '(tabs)/places': screen('Places', 'places'),
   '(tabs)/sharing': screen('Sharing', 'people'),
   account: screen('Your account', 'account'),
+  'alerts/[uid]': screen('Alerts about someone', 'people', 'places'),
+  'alerts/index': screen('Alerts about you', 'people', 'places'),
+  arrivals: screen('When you arrive or leave', 'people', 'places'),
   'add-phone': screen('Add your phone number', 'account'),
   'circles/[cid]': screen('A circle', 'people', 'places', 'code'),
   'circles/[cid]/sees': screen('What a circle sees', 'people', 'places'),
@@ -37,6 +40,7 @@ export const REPORT_SCREENS: Record<string, ReportScreen> = {
   'sign-in-phone': screen('Sign in by phone', 'account'),
   tracking: screen('Tracking test', 'where'),
   welcome: screen('Welcome'),
+  'whats-new': screen("What's new"),
 };
 
 /** The screen for Expo Router's segments. One it doesn't know is treated as showing where people are. */

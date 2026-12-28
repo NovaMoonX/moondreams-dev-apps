@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 
+import type { ArrivalsAnswer } from '@/arrivals/arrivalsModel';
+import { useArrivalsAnswer } from '@/data/arrivals';
 import { useMyCircleIds } from '@/data/circles';
 import {
   watchCirclePlaces,
@@ -35,6 +37,8 @@ export type PlacesView = {
   byCircle: Record<string, CirclePlace[]>;
   /** Circle places the person turned "People can hear when I'm here" off for, by circle. */
   quiet: Record<string, string[]>;
+  /** The person's answer to being asked about arrivals; null until they answer, and until it's read. */
+  arrivals: ArrivalsAnswer;
   places: VisiblePlace[];
   myCircleIds: string[];
   /** Circles whose members or places couldn't be read; they're left out until they can. */
@@ -56,6 +60,7 @@ export function usePlaces(
   const showError = useShowError();
   const reader = enabled ? uid : '';
   const { cids, error: circlesError } = useMyCircleIds(reader || null);
+  const { answer } = useArrivalsAnswer(reader || null);
   const [own, setOwn] = useState<{ uid: string; list: OwnPlace[] } | null>(
     null,
   );
@@ -174,6 +179,7 @@ export function usePlaces(
     own: ownList ?? [],
     byCircle: shared,
     quiet,
+    arrivals: answer ?? null,
     places,
     myCircleIds: ids,
     failedCircleIds: failedIds,

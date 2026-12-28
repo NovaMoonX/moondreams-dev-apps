@@ -5,6 +5,7 @@ import { useAppDispatch } from '@/store';
 
 import { createPreventive, type PreventiveFormSubmission } from '../store/actions/preventivesActions';
 import type { Cat } from '../types';
+import { getCatOptions } from '../utils/catOptions';
 import PreventiveFormModal from './PreventiveFormModal';
 
 interface QuickAddPreventiveModalProps {
@@ -19,7 +20,7 @@ function QuickAddPreventiveModal({ isOpen, householdId, cats, onClose }: QuickAd
   const dispatch = useAppDispatch();
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const catOptions = useMemo(() => cats.map((cat) => ({ label: cat.name, value: cat.id })), [cats]);
+  const catOptions = useMemo(() => getCatOptions(cats), [cats]);
 
   const handleSubmit = async (preventive: PreventiveFormSubmission) => {
     if (!user?.uid) {

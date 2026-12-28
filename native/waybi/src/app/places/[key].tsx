@@ -8,9 +8,10 @@ import { router, useIsFocused, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Text, View } from 'react-native';
 
+import { sharesArrivals } from '@/arrivals/arrivalsModel';
 import { useAuth } from '@/auth/AuthProvider';
 import {
-  BackButton,
+  PageHeader,
   Copy,
   goBack,
   GroupHeading,
@@ -49,7 +50,7 @@ type PartProps = {
 };
 
 function OwnPlace({ place, view, uid, onRemoving }: PartProps) {
-  const { circles, own, byCircle, myCircleIds, loaded } = view;
+  const { circles, own, byCircle, myCircleIds, arrivals, loaded } = view;
   const { confirm } = useActionModal();
   const { addToast } = useToast();
   const showError = useShowError();
@@ -101,6 +102,7 @@ function OwnPlace({ place, view, uid, onRemoving }: PartProps) {
         circles={circles}
         uid={uid}
         placeName={place.name}
+        arrivals={arrivals}
         chosen={place.circleIds}
         countIn={(cid) => (byCircle[cid] ?? []).length}
         disabled={isBusy || !loaded}
@@ -146,7 +148,7 @@ function OwnPlace({ place, view, uid, onRemoving }: PartProps) {
 }
 
 function CirclePlace({ place, view, uid, onRemoving }: PartProps) {
-  const { circles, quiet } = view;
+  const { circles, quiet, arrivals } = view;
   const { confirm } = useActionModal();
   const { addToast } = useToast();
   const showError = useShowError();
@@ -163,6 +165,12 @@ function CirclePlace({ place, view, uid, onRemoving }: PartProps) {
     (circle) =>
       circle.members.find((member) => member.uid === uid)?.level === 'nothing',
   );
+
+  // Circles that see them on the map while arrivals are off: nobody there is notified, whatever this switch says.
+  const offIn = inCircles.filter((circle) => {
+    const level = circle.members.find((member) => member.uid === uid)?.level;
+    return level !== undefined && level !== 'nothing' && !sharesArrivals(level, arrivals);
+  });
 
   const setHeard = (value: boolean) =>
     Promise.all(
@@ -205,7 +213,9 @@ function CirclePlace({ place, view, uid, onRemoving }: PartProps) {
   const unseenLine =
     unseenIn.length > 0
       ? `${circlesLine(unseenIn.map((circle) => circle.name))} ${unseenIn.length === 1 ? "doesn't" : "don't"} see you right now, so nobody there hears when you come and go. You still see where they are. Turn this off to keep your visits to **${place.name}** to yourself if you share with them again.`
-      : `Turn off to keep your visits to **${place.name}** to yourself.`;
+      : offIn.length === inCircles.length && offIn.length > 0
+        ? 'Arrivals are off, so nobody is notified when you come and go. You can turn them on from **Sharing**.'
+        : `Turn off to keep your visits to **${place.name}** to yourself.`;
 
   return (
     <>
@@ -216,7 +226,6 @@ function CirclePlace({ place, view, uid, onRemoving }: PartProps) {
           line={unseenLine}
           value={isHeard}
           onChange={setHeard}
-          isLast
         />
       </Group>
       {place.isLeft && first ? (
@@ -308,7 +317,7 @@ export default function PlaceScreen() {
     goBack();
   }, [loaded, place, isFocused, key, places.length, showError, addToast]);
 
-  if (!place) return <Screen className='pt-14'>{null}</Screen>;
+  if (!place) return <Screen className='pt-3'>{null}</Screen>;
   const names = circles
     .filter((circle) => place.circleIds.includes(circle.cid))
     .map((circle) => circle.name);
@@ -327,15 +336,9 @@ export default function PlaceScreen() {
   };
 
   return (
-    <Screen className='gap-4 pt-14'>
-      <BackButton />
+    <Screen className='gap-4 pt-3'>
       <View className='gap-1'>
-        <Text
-          accessibilityRole='header'
-          className='font-title text-foreground text-[30px] leading-[35px]'
-        >
-          {place.name}
-        </Text>
+        <PageHeader title={place.name} />
         {/* With no address, the spot's map numbers, labelled so nobody wonders what they are. Long-press copies the
             address or just the numbers, for a map app. */}
         {place.address ? (

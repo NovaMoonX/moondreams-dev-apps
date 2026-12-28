@@ -12,6 +12,7 @@ import {
   visitPush,
   type VisitAlertStore,
 } from './visitAlerts.js';
+import { arrivalsAnswerPath } from './arrivalsShared.js';
 import { pushToWaybi } from './waybiDevices.js';
 
 if (getApps().length === 0) {
@@ -21,11 +22,13 @@ if (getApps().length === 0) {
 const keysOf = (value: unknown) =>
   value && typeof value === 'object' ? Object.keys(value) : [];
 
-const visitStore = (root: Reference): VisitAlertStore => ({
+export const visitStore = (root: Reference): VisitAlertStore => ({
   circlesOf: async (uid) =>
     keysOf((await root.child(`waybi/userCircles/${uid}`).get()).val()),
   member: async (cid, uid) =>
     (await root.child(`waybi/circles/${cid}/members/${uid}`).get()).val(),
+  arrivalsAnswer: async (uid) =>
+    (await root.child(arrivalsAnswerPath(uid)).get()).val(),
   memberIds: async (cid) =>
     // Shallow would be lighter, but member records are small and a circle holds at most 50 people.
     keysOf((await root.child(`waybi/circles/${cid}/members`).get()).val()),

@@ -14,6 +14,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useCSSVariable } from 'uniwind';
 
 import { cn } from './cn';
+import { READABLE_WIDTH } from './Screen';
 import { FOOTER_GAP } from './StickyFooter';
 
 export type SheetProps = {
@@ -148,8 +149,12 @@ export function Sheet({ isOpen, onClose, title, description, children, footer, s
     },
     [close],
   );
+  // Test builds log each close, and whether the library reported the sheet moving away first: a close without that
+  // report is the one that left a sheet that never opened again (#1872), and the phone checks count them.
+  const sawLeaving = useRef(false);
   const onAnimate = useCallback(
     (_from: number, toIndex: number) => {
+      if (toIndex < 0) sawLeaving.current = true;
       setIsLeaving(toIndex < 0);
       onStarted(toIndex);
     },
@@ -158,6 +163,8 @@ export function Sheet({ isOpen, onClose, title, description, children, footer, s
   const onChange = useCallback((index: number) => onStarted(index), [onStarted]);
 
   const onDismissed = useCallback(() => {
+    if (__DEV__) console.log(sawLeaving.current ? '[Sheet] closed' : '[Sheet] closed without moving away');
+    sawLeaving.current = false;
     phase.current = 'closed';
     setIsLeaving(false);
     if (reopenWhenClosed.current) {
@@ -197,7 +204,7 @@ export function Sheet({ isOpen, onClose, title, description, children, footer, s
           style={{ paddingBottom: padBottom }}
           onLayout={(event) => setFooterHeight(event.nativeEvent.layout.height)}
         >
-          {footer}
+          <View style={styles.readable}>{footer}</View>
         </View>
       </BottomSheetFooter>
     ),
@@ -205,7 +212,8 @@ export function Sheet({ isOpen, onClose, title, description, children, footer, s
   );
 
   const body = (
-    <View className={cn('px-5', className)}>
+    // A readable width on a wide screen (`foldables.md`): the sheet spans the screen, its words and rows don't.
+    <View className={cn('px-5', className)} style={styles.readable}>
       {title ? <Text className='font-title text-popover-foreground pt-2 text-2xl'>{title}</Text> : null}
       {description ? <Text className='font-sans text-muted-foreground mt-1 text-base'>{description}</Text> : null}
       <View className={title || description ? 'mt-4' : undefined}>{children}</View>
@@ -215,7 +223,12 @@ export function Sheet({ isOpen, onClose, title, description, children, footer, s
 
   return (
     <StillWhileLeaving isHeld={isLeaving}>
+      {/* A new sheet for the library after every close (key), so a closed copy it put back out of sight can never
+          swallow the next present(). The library now and then reports a close without first reporting the sheet moving
+          away, so StillWhileLeaving never held it, and a map that keeps redrawing put the closed sheet back: the next
+          open did nothing, about 1 open in 10 (#1979's circle list, Dec 28; #1872). */}
       <BottomSheetModal
+        key={dismissals}
         ref={ref}
         onDismiss={onDismissed}
         onAnimate={onAnimate}
@@ -246,6 +259,7 @@ export function Sheet({ isOpen, onClose, title, description, children, footer, s
 
 // Rounded 28pt at the top and no shadow: the edge is the sheet's only lift (Waybi's look and feel canvas).
 const styles = StyleSheet.create({
+  readable: { width: '100%', maxWidth: READABLE_WIDTH, alignSelf: 'center' },
   background: { borderTopLeftRadius: 28, borderTopRightRadius: 28 },
   handle: { width: 40, height: 5, borderRadius: 3 },
 });

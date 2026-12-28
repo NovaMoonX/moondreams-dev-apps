@@ -10,10 +10,10 @@ import { WAYBI_POLICY_DATE, WAYBI_SUPPORT_EMAIL } from './waybiContent';
 // WAYBI_POLICY_DATE too (.claude/rules/waybi.md). Places' data and address search (Geoapify, through our server,
 // with the typed text and an area rounded to about 11 km or a spot to about 110 m) are on main (#1685) and now have
 // their screens (#1692), so their lines are below; the Live level's data (#1682) gets its lines with its screen PR.
-// The street lookup also names where someone is on the map's list (#1791). Leaving a circle and deleting your account
+// The map's list names where someone is from OpenFreeMap's map data around them, fetched by the phone (#1874). Leaving a circle and deleting your account
 // each ask what happens to your places there (#1695, #1774), and those PRs change the Keeping and deleting lines here
 // and on the deletion page. Lines waiting on their
-// PR: arrive and leave notes (#1604), the map from OpenFreeMap (#1653: it gets the IP address and the map area on screen, never the location),
+// PR: arrive and leave notes (#1604),
 // notifications through Firebase and Apple, and Delete account (#1660, which this page and the deletion page already
 // describe). The 30-day path cleanup is on main (#1689, pruneWaybiPoints runs daily), so the path lines say 30 days.
 // Backups: Firestore daily, kept 14 days (owner, Dec 21); Realtime Database backups aren't on yet, and get a line when they are.
@@ -70,8 +70,21 @@ export default function WaybiPrivacy() {
             to.
           </li>
           <li>
-            <strong>Your circles:</strong> who is in them, what each circle can
-            see, any break you take, and anyone you share with one to one until
+            <strong>When you arrive or leave:</strong> when you get to or leave
+            a place that one of your circles hears about, Waybi saves which
+            place, the time, and which circles could hear. Only you and
+            Waybi&apos;s server can read it, and it holds no spot on the map.
+            Nothing is saved when none of your circles can hear, like when
+            you&apos;re hidden or on a break. Waybi asks you once before a
+            circle that sees you on the map can be notified, and saves your yes
+            or no with your account. Until you say yes, nobody there is
+            notified. Only you and Waybi&apos;s server can read your answer.
+          </li>
+          <li>
+            <strong>Your circles:</strong> who is in them, each circle&apos;s
+            picture (a ready-made one, or a small copy of a photo the person
+            who made it picks), what each circle can see, any break you
+            take, and anyone you share with one to one until
             a time you set.
           </li>
         </DocList>
@@ -91,9 +104,17 @@ export default function WaybiPrivacy() {
           People in your circles see only what you picked for that circle: where
           you are now, with how accurate it is, how fast you&apos;re going and
           whether you&apos;re still, or nothing. People in a circle see the
-          places you add to it, with their addresses and your name. Your photo,
+          places you add to it, with their addresses and your name. When
+          you&apos;re at one of a circle&apos;s places, that circle sees which
+          place and since when, unless you turned off{' '}
+          <strong>People can hear when I&apos;m here</strong> for it; a break,
+          sharing nothing or leaving the place removes it. Your photo,
           if you added one, shows on your pin for everyone in your circles,
-          whatever they see of you. Nobody but you sees the path you took. A
+          whatever they see of you. They can also see whether you share when
+          you arrive and leave, on or off. If it&apos;s off, Waybi doesn&apos;t
+          tell them if you said no or haven&apos;t answered. Everyone in a circle sees its picture, and
+          only the person who made the circle can change it. Someone who only
+          has an invite doesn&apos;t see it until they join. Nobody but you sees the path you took. A
           share with one person ends at the time you set, at most 7 days later.
           A break, a change to what a circle sees, or leaving a circle takes
           effect right away.
@@ -136,12 +157,18 @@ export default function WaybiPrivacy() {
             <a href='https://expo.dev/privacy'>Expo&apos;s privacy policy</a>.
           </li>
           <li>
+            <strong>OpenFreeMap</strong> sends the map you see, with the names
+            on it. It gets your IP address and the part of the map on your
+            screen, which is often the area around you, but never who you are.
+            To name where each person you can see is, your phone also asks it
+            for the map around them, about 1.5 miles across, even when your map
+            shows somewhere else.
+          </li>
+          <li>
             <strong>Geoapify</strong> finds the address you type when you add a
-            place, and names the street near a spot, so the people who can see
-            where you are read &quot;Near 2nd Street&quot; when the map on their
-            phone has no name there. Waybi&apos;s server sends it the words you
-            typed and a rough area, or the spot rounded to about 360 feet, never
-            who you are.{' '}
+            place, and names the street near a pin you drop. Waybi&apos;s server
+            sends it the words you typed and a rough area, or the pin rounded to
+            about 360 feet, never who you are.{' '}
             <a href='https://www.geoapify.com/privacy-policy/'>
               Geoapify&apos;s privacy policy
             </a>
@@ -154,16 +181,18 @@ export default function WaybiPrivacy() {
         <p>
           Your current spot is replaced each time it updates. Removing your
           photo deletes it and every copy, and leaving a circle deletes your
-          copy there. When you leave a circle, you pick whether the places you
+          copy there. A photo you gave a circle is deleted when you change
+          the picture, when you leave, or when the circle is gone. When you leave a circle, you pick whether the places you
           added stay there or go with you. Places that stay show as added by
           someone who left, without your name. Each spot on your path is removed
-          about 30 days after your phone sent it. Everything else is kept while
-          your account is open. When you delete your account in the app, your
-          circles stop seeing you right away, and within 14 days your Waybi data
-          and phone number are removed for good. Your places go too, unless you
-          chose to keep them in your circles. Until then you can cancel. Daily
-          backups of some account details are kept for 14 days, so those copies
-          go within 14 days after that. See{' '}
+          about 30 days after your phone sent it, and each time you arrived or
+          left a place is removed about 30 days after Waybi saved it. Everything
+          else is kept while your account is open. When you delete your account
+          in the app, your circles stop seeing you right away, and within 14
+          days your Waybi data and phone number are removed for good. Your
+          places go too, unless you chose to keep them in your circles. Until
+          then you can cancel. Daily backups of some account details are kept
+          for 14 days, so those copies go within 14 days after that. See{' '}
           <Link to={WAYBI_PATHS.deleteAccount}>Delete your account</Link>.
         </p>
       </DocSection>

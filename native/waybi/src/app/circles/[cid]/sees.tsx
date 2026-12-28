@@ -5,9 +5,10 @@ import { useEffect } from 'react';
 import { Platform, Pressable, Text, View } from 'react-native';
 import { useCSSVariable } from 'uniwind';
 
+import { sharesArrivals } from '@/arrivals/arrivalsModel';
 import { useAuth } from '@/auth/AuthProvider';
 import { alsoElsewhereLine, breakUntilLine, stillSeesLine } from '@/circles/breakCopy';
-import { BackButton, Copy, goBack, GroupHeading, useAndroidBack } from '@/circles/parts';
+import { Copy, goBack, PageHeader, GroupHeading, useAndroidBack } from '@/circles/parts';
 import { LevelPicker } from '@/circles/LevelPicker';
 import { NotSentYet, STILL_SEES, stillSees, useNotSentShown } from '@/circles/NotSentYet';
 import {
@@ -23,6 +24,7 @@ import { peopleLine, useCircle, useMyCircleIds } from '@/data/circles';
 import type { SharingLevel } from '@/data/sharing';
 import { useShowError } from '@/debug/DebugDetails';
 import { liveBatteryNote } from '@/live/liveCopy';
+import { useArrivalsAnswer } from '@/data/arrivals';
 import { useStillOnServer, useWaitingBreak, useWaitingLevel, useWaitingSet } from '@/data/pendingChoices';
 import { stillOnServer } from '@/data/pendingModel';
 
@@ -47,6 +49,7 @@ export default function CircleSeesScreen() {
   const { cids } = useMyCircleIds(uid || null);
   const { others, error: othersError } = useOtherCircles(uid, cids, cid);
   const places = useHeardPlaces(uid, cid);
+  const { answer: arrivals } = useArrivalsAnswer(uid || null);
   const showError = useShowError();
   const { addToast } = useToast();
   const muted = String(useCSSVariable('--color-muted-foreground') ?? '');
@@ -119,13 +122,10 @@ export default function CircleSeesScreen() {
         .join(' ');
 
   return (
-    <Screen className='gap-[14px] pt-14'>
+    <Screen className='gap-[14px] pt-3'>
       <View testID='circle-sees-screen' className='gap-[14px]'>
-        <BackButton />
         <View className='gap-1'>
-          <Text accessibilityRole='header' className='font-title text-foreground text-[30px] leading-[35px]'>
-            {name || ' '}
-          </Text>
+          <PageHeader title={name || ' '} />
           <Text className='text-muted-foreground font-sans text-[15px]'>
             {members ? `${peopleLine(members, uid)} · each person chooses what this circle sees of them` : ' '}
           </Text>
@@ -193,6 +193,12 @@ export default function CircleSeesScreen() {
         {places.heard !== null ? (
           <>
             <GroupHeading>{`Places ${name} hears about`}</GroupHeading>
+            {/* On the map or Live with arrivals off, this circle isn't notified about any of them (owner, Dec 28). */}
+            {level !== undefined && level !== 'nothing' && arrivals !== undefined && !sharesArrivals(level, arrivals) ? (
+              <Text testID='circle-sees-arrivals-off' className='text-muted-foreground font-sans text-sm leading-5'>
+                <Copy text={`Arrivals are off, so **${name}** isn't notified when you come and go. Turn them on from **Sharing**.`} />
+              </Text>
+            ) : null}
             <Pressable
               testID='circle-sees-places'
               accessibilityRole='button'

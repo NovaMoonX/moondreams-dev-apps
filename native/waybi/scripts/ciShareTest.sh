@@ -33,6 +33,10 @@ check "25 more flows" "${more[@]}"
 check "home alone" home
 check "two flows" home a
 check "no home" a b c d
+SPREAD_SCREENS=true . "$here/ciShare.sh"
+check "spread: today's flows over four runners" "${today[@]}"
+check "spread: 25 more flows over four runners" "${more[@]}"
+[ "${#SCREENS_PARTS[@]}" -eq 4 ] || { echo "FAIL: spread doesn't use four runners"; fails=$((fails+1)); }
 [ -z "$(screens_share core a b)" ] || { echo "FAIL: a part that isn't a screens runner got flows"; fails=$((fails+1)); }
 [ "$fails" -eq 0 ] || { echo "$fails case(s) failed"; exit 1; }
-echo "ok: the three screens shares hold every light flow exactly once"
+echo "ok: the three (and, spread, four) screens shares hold every light flow exactly once"

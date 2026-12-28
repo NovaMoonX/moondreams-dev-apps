@@ -4,9 +4,11 @@ import { useCallback, useEffect } from 'react';
 import { useAuth } from '@/auth/AuthProvider';
 import { useShowError } from '@/debug/DebugDetails';
 import { usePermissionWatch } from '@/lib/permissions';
+import { holdCards } from '@/news/holdCards';
 
 // The permission screens, and **Your account**, which the blocking screen opens so signing out never waits on it.
-const OWN_SCREENS = ['/location-ask', '/location-needed', '/notify-ask', '/account'];
+const ASK_SCREENS = ['/location-ask', '/location-needed', '/notify-ask'];
+const OWN_SCREENS = [...ASK_SCREENS, '/account'];
 
 /**
  * While someone is signed in: keeps tracking in step with what is granted, and brings back the location screen when
@@ -36,5 +38,9 @@ function Watch() {
   useEffect(() => {
     if (ready && lost && !OWN_SCREENS.includes(pathname)) router.push('/location-needed');
   }, [ready, lost, pathname]);
+  // A missing permission goes first: the map's cards wait for the next time they open Waybi.
+  useEffect(() => {
+    if (ASK_SCREENS.includes(pathname)) holdCards();
+  }, [pathname]);
   return null;
 }

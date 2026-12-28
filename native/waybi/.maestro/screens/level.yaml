@@ -5,7 +5,7 @@
 appId: dev.moondreams.waybi
 # Signal back on however the flow ends (its break step turns it off), so later flows keep a network.
 onFlowComplete:
-  - setAirplaneMode: disabled
+  - runFlow: ../net/restore.yaml
 ---
 - runFlow: lib/start.yaml
 - openLink: waybi://circles/seed-circle-family
@@ -62,7 +62,7 @@ onFlowComplete:
 - takeScreenshot: level-break
 
 # A level changed with no signal while the break runs: the circle still sees **Taking a break**, so the line says so.
-- setAirplaneMode: enabled
+- runFlow: ../net/cut.yaml
 - runFlow:
     when:
       notVisible: They hear when you come and go
@@ -78,10 +78,15 @@ onFlowComplete:
     visible: "Not sent yet. Until you're back online, Family still sees that you're taking a break."
     timeout: 10000
 - takeScreenshot: level-break-not-sent
-- setAirplaneMode: disabled
+- runFlow: ../net/restore.yaml
+# The database library can take up to about a minute to reconnect (#1990): wait 90 s, and log the real time.
 - extendedWaitUntil:
     notVisible: "Not sent yet. .*"
-    timeout: 30000
+    timeout: 90000
+- runScript:
+    file: ../net/cleared.js
+    env:
+      WHAT: level-Not-sent-yet
 
 # End the break so later flows see the normal seed.
 - runScript:
@@ -95,7 +100,7 @@ onFlowComplete:
 
 # A break taken with no signal: Family has no break yet, so the line says what it still sees, not the break (seen
 # Dec 24 on the iPhone check, where it read "still sees that you're taking a break" while Family saw the dot).
-- setAirplaneMode: enabled
+- runFlow: ../net/cut.yaml
 - scrollUntilVisible:
     element:
       id: take-break-hour
@@ -109,11 +114,15 @@ onFlowComplete:
     timeout: 10000
 - assertVisible: "Until you're back online, Family still hears when you come and go."
 - takeScreenshot: level-break-offline
-- setAirplaneMode: disabled
+- runFlow: ../net/restore.yaml
 - extendedWaitUntil:
     notVisible:
       id: break-not-sent
-    timeout: 30000
+    timeout: 90000
+- runScript:
+    file: ../net/cleared.js
+    env:
+      WHAT: level-break-Not-sent-yet
 
 # End the break again, then go back to the map.
 - runScript:

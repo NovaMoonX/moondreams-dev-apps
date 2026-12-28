@@ -23,6 +23,7 @@ Misalignment is what people notice first, so it is measured, never eyeballed. "L
 - **A connector reaches what it connects.** A line, rail or stub ends on the dot, avatar or card it points to, its length derived from the same layout constants as the rows it joins.
 - **A centred column centres every child**, including children with their own `alignSelf`.
 - **Equal things get equal gaps**, and a card's inner padding is the same on both sides.
+- **Controls that share a row are one height, and a name in one is cut short, never stacked** (owner, Dec 28, Waybi's circle button: the sharing level sat under the circle's name, so the button stood taller than the buttons beside it). Whatever a control shows beside its name (a level, a count) sits inline on the same line; the name is truncated with an ellipsis so the longest real name keeps a clear gap, at least 8dp, to the controls beside it. The design review measures it (`.claude/agents/design-reviewer.md` "Controls on one row"). Web apps follow the same rule.
 - **Optical nudges are per platform.** Apple and Noto (Android) draw the same emoji with different side bearings, so a nudge is measured on each and set with `Platform.select`.
 
 ## Fit
@@ -66,8 +67,11 @@ What a web screen never has, every mobile plan and review covers.
 - **Light and dark follow the system**, and text keeps 4.5:1 contrast on its own background in both, including a small tag on a filled button.
 - **Tinted surfaces keep text neutral.** A notice or badge on a light tint uses the theme's text colours and carries its accent in one small element (an icon, a left rule).
 
+- **A map is reviewed at every zoom it can show**, far out to street level, not only the close view where people usually are: far out it still needs borders and the names people get their bearings by (Waybi's map, Dec 25).
+
 ## Weight and calm
 
+- **Spacing before dividers:** see "Space separates" in `docs/conventions/design-ux.md`.
 - **One primary per screen or sheet**; destructive actions are red and confirmed with the shared confirm sheet.
 - **Tap targets are at least 44pt (iOS) and 48dp (Android)**, even when the drawn mark is smaller (`hitSlop` or padding), and neighbouring targets don't overlap.
 - **Every state is designed:** loading (the shape of the content), empty (with the next step), error (what happened and what to do), pressed and disabled.

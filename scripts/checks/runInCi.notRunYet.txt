@@ -1,0 +1,4 @@
+# Phone flows and check scripts nothing ran in CI on Dec 28 (scripts/checks/runInCi.py). Take a line off once it runs.
+/package.json check:ci
+/package.json check:connection-sync
+/package.json check:runway-keys
