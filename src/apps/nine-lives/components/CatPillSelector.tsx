@@ -1,7 +1,6 @@
-import { Avatar } from '@moondreamsdev/dreamer-ui/components';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
 
-import { getInitials } from '@/utils/accountUtils';
+import CatPicture from './CatPicture';
 
 interface CatOption {
   label: string;
@@ -59,7 +58,7 @@ function CatPillSelector({ catOptions, value, onValueChange, disabled, singleSel
             onClick={() => toggleCat(cat.value)}
             className={pillClassName(isSelected)}
           >
-            <Avatar src={cat.photoURL ?? undefined} initials={getInitials(cat.label)} size={isCompact ? 'xs' : 'sm'} />
+            <CatPicture name={cat.label} photoURL={cat.photoURL} size={isCompact ? 'xs' : 'sm'} />
             {cat.label}
           </button>
         );

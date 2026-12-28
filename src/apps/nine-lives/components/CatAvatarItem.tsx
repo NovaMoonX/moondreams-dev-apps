@@ -1,9 +1,7 @@
-import { Avatar } from '@moondreamsdev/dreamer-ui/components';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
 
-import { getInitials } from '@/utils/accountUtils';
-
 import type { Cat } from '../types';
+import CatPicture from './CatPicture';
 
 interface CatAvatarItemProps {
   cat: Cat;
@@ -21,13 +19,7 @@ function CatAvatarItem({ cat, selected = false, onClick }: CatAvatarItemProps) {
         selected && 'bg-muted/60 ring-2 ring-primary',
       )}
     >
-      <Avatar
-        src={cat.photoURL ?? undefined}
-        alt={cat.name}
-        initials={cat.photoURL ? undefined : getInitials(cat.name)}
-        size='2xl'
-        shape='circle'
-      />
+      <CatPicture name={cat.name} photoURL={cat.photoURL} size='2xl' />
       <div>
         <p className='font-medium leading-tight'>{cat.name}</p>
         <p className='text-sm text-muted-foreground leading-tight'>{cat.breed}</p>
