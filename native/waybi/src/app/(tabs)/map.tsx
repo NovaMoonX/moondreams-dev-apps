@@ -59,6 +59,8 @@ import { slowedExplainer, viewerPausedLine } from '@/live/liveCopy';
 import { CircleButton, CirclePicker } from '@/map/CircleSwitcher';
 import { cameraFrame, FRAME_START, framePadding, type FrameSpot, middleSheetHeight, nextFrameStep, whoToFrame } from '@/map/frame';
 import { LiveDotPin } from '@/map/LiveDotPin';
+import { pickMySpot } from '@/map/mySpotPick';
+import { useMyFix } from '@/map/useMyFix';
 import {
   type Box,
   faceOrder,
@@ -564,7 +566,9 @@ export default function MapHome() {
   const names = useMemo(() => Object.fromEntries(others.map((member) => [member.uid, nameOf(member)])), [others]);
   const reads = useSpots(watched, (id) => names[id] ?? 'someone', inFront);
   const liveReads = useLiveRecords(liveWatched, (id) => names[id] ?? 'someone', inFront, refreshNow);
-  const mySpot = uid ? (reads[uid]?.spot ?? null) : null;
+  // Your own dot follows this phone's latest fix, not just the upload every few minutes (owner, Dec 23 drive).
+  const myFix = useMyFix(inFront);
+  const mySpot = uid ? pickMySpot(reads[uid]?.spot ?? null, myFix) : null;
   const trialStay = useTrialStay();
   // Two quiet place offers, on this phone only (src/places/PlaceSuggestionCards.tsx).
   const placeOffers = usePlaceOffers({
@@ -1365,9 +1369,16 @@ export default function MapHome() {
                     if (id === ME) {
                       const spot = mySpot as LiveSpot;
                       return (
-                        <RefreshingPin key={`me${pinsKey}:${pinPhotoState(myPhoto, readyPhotos, pinsReady)}`} id='me' lngLat={at ?? [spot.lon, spot.lat]}>
+                        // Glides to each new fix of this phone, as Live dots do (useMyFix reads it once a second).
+                        <LiveDotPin
+                          key='me'
+                          id='me'
+                          lngLat={at ?? [spot.lon, spot.lat]}
+                          lookKey={`me${pinsKey}:${pinPhotoState(myPhoto, readyPhotos, pinsReady)}`}
+                          onPress={pressMe}
+                        >
                           <MyPin uid={user?.uid ?? ''} name={user ? memberName(user) : null} photo={myPhoto} />
-                        </RefreshingPin>
+                        </LiveDotPin>
                       );
                     }
                     const person = byUid[id];

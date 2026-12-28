@@ -24,6 +24,7 @@
     "person:check": "node --experimental-strip-types --no-warnings scripts/checkPersonPage.mjs",
     "react:check": "node scripts/checkOneReact.js",
     "freshness:check": "node --experimental-strip-types --no-warnings scripts/checkFreshness.mjs",
+    "my-spot:check": "node --experimental-strip-types --no-warnings scripts/checkMySpot.mjs",
     "map-reads:check": "node --experimental-strip-types --no-warnings scripts/checkMapReads.mjs",
     "map-frame:check": "node --experimental-strip-types --no-warnings scripts/checkMapFrame.mjs",
     "pin-piles:check": "node --experimental-strip-types --no-warnings scripts/checkPinPiles.mjs",
