@@ -1,6 +1,6 @@
 import { Button, FormSheet, Input, Screen, Sheet } from '@moondreams/native-ui';
 import { Redirect } from 'expo-router';
-import { useRef, useState } from 'react';
+import { type ComponentRef, useRef, useState } from 'react';
 import { Text, View } from 'react-native';
 
 // A development screen (waybi://dev/keyboard) for the shared components' keyboard handling: a field at the bottom
@@ -21,11 +21,11 @@ export default function KeyboardCheck() {
     pressOut: 0,
     press: 0,
   });
-  const saveRef = useRef<View>(null);
+  const saveRef = useRef<ComponentRef<typeof View>>(null);
   if (!__DEV__) return <Redirect href='/' />;
 
   const measureSave = () =>
-    saveRef.current?.measureInWindow((_x, y, _w, h) =>
+    saveRef.current?.measureInWindow((_x: number, y: number, _w: number, h: number) =>
       setTouch((t) => ({
         ...t,
         saveTop: Math.round(y),

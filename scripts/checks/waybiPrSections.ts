@@ -47,6 +47,9 @@ const NOT_PRODUCT = [
   /\.(test|spec)\.[cm]?[jt]sx?$/,
   /(^|\/)(__tests__|tests?|fixtures)\//,
   /\.md$/,
+  // Development-only screens: release builds send them home, so nobody who uses Waybi ever sees one (Dec 28: a probe
+  // on the dev keyboard screen in #1946 was asked for a principles section and personas).
+  /^native\/waybi\/src\/app\/dev\//,
 ];
 
 export function changesProduct(changed: string[]): boolean {
@@ -318,6 +321,8 @@ if (process.argv.includes('--self-test')) {
   assert.equal(problems(review, [], scr, [], () => null).length, 1);
   // A push that changes no screen keeps the review; a development screen or a test needs none.
   assert.deepEqual(problems(review, [], scr, [], () => []), []);
+  assert.equal(changesProduct(['native/waybi/src/app/dev/keyboard.tsx']), false);
+  assert.equal(changesProduct(['native/waybi/src/app/dev/keyboard.tsx', 'native/waybi/src/data/places.ts']), true);
   assert.deepEqual(screenFiles(['native/waybi/src/app/dev/keyboard.tsx', 'native/waybi/src/data/places.ts', 'native/waybi/src/x.test.tsx']), []);
   assert.deepEqual(screenFiles(['packages/native-ui/src/Sheet.tsx']), ['packages/native-ui/src/Sheet.tsx']);
   // A layout change that only registers a development screen needs no design review (#1707, Dec 27); any other
@@ -352,7 +357,7 @@ if (process.argv.includes('--self-test')) {
   assert.equal(p1692.length, 2);
   assert.ok(p1692[0].includes(DESIGN_HEADING) && p1692[1].includes('Layouts considered'));
   assert.deepEqual(problems(`${review}**Layouts considered:** B, the list with the search first, since it puts typing first.\n`, [], pr1692, ['native/waybi/src/app/places/add.tsx']), []);
-  console.log('Waybi PR sections: 28 cases pass.');
+  console.log('Waybi PR sections: 30 cases pass.');
 } else {
   const labels = (process.env.PR_LABELS ?? '')
     .split(',')
