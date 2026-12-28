@@ -30,13 +30,6 @@ export async function markDoneForYouUndone(uid: string, id: string) {
   await updateDoc(doc(listRef(uid), id), { undoneAt: Date.now() });
 }
 
-/** Stamps the plan with when the person last opened the list, touching no other plan field. */
-export async function setDoneForYouSeen(uid: string) {
-  await updateDoc(doc(db, 'apps', 'runway', 'plans', uid), {
-    doneForYouSeenAt: Date.now(),
-  });
-}
-
 /** Removes entries past their 30 days, at most 100; best effort. */
 export async function pruneDoneForYou(uid: string) {
   try {
