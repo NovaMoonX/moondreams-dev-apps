@@ -295,10 +295,25 @@ if [ ${#screens[@]} -gt 0 ]; then
   # dark-screens label only when it adds a new kind of element or changes dark mode itself. The theme-switch check
   # below still runs on every map screen; its pictures stay in the run's files, not on the PR.
   modes=(light); [ "${DARK_SCREENS:-false}" = true ] && modes=(light dark)
-  runs screens || modes=()
+  # With all-screens, both screens runners share the light pass, every other flow each: one runner for every flow in
+  # light ran past its 70-minute limit before the Fold 8 passes on 0.1.6's release PR (#1947, Dec 28: 33 flows). home
+  # runs first on both, so each runner's saved test data is still the copy taken after home. Otherwise only the screens
+  # runner takes the light pass, as before.
+  mode_screens=("${screens[@]}")
+  if [ "${ALL_SCREENS:-false}" = true ] && [ "$PART" != all ]; then
+    mode_screens=()
+    for i in "${!screens[@]}"; do
+      if [ "${screens[$i]}" = home ] || { [ "$PART" = screens ] && [ $((i % 2)) -eq 0 ]; } ||
+        { [ "$PART" = screens-2 ] && [ $((i % 2)) -eq 1 ]; }; then
+        mode_screens+=("${screens[$i]}")
+      fi
+    done
+  else
+    runs screens || modes=()
+  fi
   for mode in "${modes[@]}"; do
     adb shell cmd uimode night "$([ "$mode" = dark ] && echo yes || echo no)"
-    for name in "${screens[@]}"; do
+    for name in "${mode_screens[@]}"; do
       if out_of_time; then not_run+=("$name ($mode)"); continue; fi
       runout="$OUT/screens/run-$mode-$name"; mkdir -p "$runout"
       screens_db_reset
