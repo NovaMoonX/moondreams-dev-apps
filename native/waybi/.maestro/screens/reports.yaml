@@ -135,6 +135,7 @@ onFlowComplete:
 - hideKeyboard
 - tapOn:
     id: send-report
+# Said within 10 seconds, though the try itself can hang for a minute; the rest of the wait is for a slow test phone.
 - extendedWaitUntil:
     visible: Saved on your phone. It goes out when you’re back online.
     timeout: 30000
