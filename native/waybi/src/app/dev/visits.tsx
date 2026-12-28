@@ -51,7 +51,10 @@ export default function VisitsCheck() {
   // a write made in the second or two before the phone drops its connection goes at once (Dec 28, #1974).
   const [connected, setConnected] = useState<boolean | null>(null);
   useEffect(
-    () => onValue(ref(getDatabase(), '.info/connected'), (snapshot) => setConnected(snapshot.val() === true)),
+    () =>
+      onValue(ref(getDatabase(), '.info/connected'), (snapshot) =>
+        setConnected(snapshot.val() === true),
+      ),
     [],
   );
   if (!__DEV__) return <Redirect href='/' />;
@@ -73,7 +76,10 @@ export default function VisitsCheck() {
       >
         {heard ? 'Nobody hears' : 'A circle hears'}
       </Button>
-      <Text testID='visits-heard' className='text-foreground font-sans text-base'>
+      <Text
+        testID='visits-heard'
+        className='text-foreground font-sans text-base'
+      >
         {heard ? 'Heard by: 1 circle' : 'Heard by: nobody'}
       </Text>
       <Text
@@ -83,7 +89,9 @@ export default function VisitsCheck() {
       <Text
         testID='visits-connection'
         className='text-foreground font-sans text-base'
-      >{connected ? 'Database: connected' : 'Database: not connected'}</Text>
+      >
+        {connected ? 'Database: connected' : 'Database: not connected'}
+      </Text>
       <Text
         testID='visits-waiting'
         className='text-foreground font-sans text-base'
