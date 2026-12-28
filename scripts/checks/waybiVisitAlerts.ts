@@ -6,6 +6,7 @@ import {
   TOO_LATE_AFTER_MS,
   planVisitAlert,
   quietEndedAt,
+  staleQuietPaths,
   visitPush,
   type VisitAlertStore,
 } from '../../functions/src/apps/waybi/visitAlerts.ts';
@@ -360,6 +361,21 @@ await check(
     assert.equal(quietEndedAt(null, { level: 'places' }, NOW), null);
   },
 );
+
+await check('a saved quiet end is removed once no alert can use it (3 hours)', async () => {
+  assert.deepEqual(
+    staleQuietPaths(
+      {
+        kai: { fam: NOW - TOO_LATE_AFTER_MS - 1, work: NOW - TOO_LATE_AFTER_MS },
+        sam: { fam: 'bad' },
+        ivy: 5,
+      },
+      NOW,
+    ),
+    ['waybi/visitQuiet/kai/fam', 'waybi/visitQuiet/sam/fam', 'waybi/visitQuiet/ivy'],
+  );
+  assert.deepEqual(staleQuietPaths(null, NOW), []);
+});
 
 await check('a phone clock running fast still counts as on time', async () => {
   assert.equal(
