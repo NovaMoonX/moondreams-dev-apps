@@ -889,7 +889,7 @@ export default function MapHome() {
   const newsRef = useRef<ComponentRef<typeof Animated.View>>(null);
   const readPinPoints = () => {
     const map = mapRef.current;
-    if (!map || !screenRef.current) return setPinPoints('no map');
+    if (!map || !screenRef.current) return setPinPoints("the map isn't connected to the probe (mapRef is empty)");
     const uidOf = (id: string) => (id === ME ? (uid ?? ME) : id);
     const spots: { label: string; at: [number, number]; uids: string[] }[] = piles.flatMap((pile) => {
       const label = (id: string) => (id === ME ? 'me' : (byUid[id]?.name ?? id));
