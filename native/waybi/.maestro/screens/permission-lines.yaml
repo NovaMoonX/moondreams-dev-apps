@@ -26,8 +26,11 @@ appId: dev.moondreams.waybi
 - assertVisible: Mom
 - waitForAnimationToEnd
 - takeScreenshot: 01-map-restricted
-- tapOn:
-    id: tab-sharing
+- runFlow:
+    file: lib/to-tab.yaml
+    env:
+      TAB: tab-sharing
+      SCREEN: sharing-screen
 - extendedWaitUntil:
     visible:
       id: restricted-banner

@@ -5,8 +5,11 @@
 appId: dev.moondreams.waybi
 ---
 - runFlow: lib/start.yaml
-- tapOn:
-    id: tab-sharing
+- runFlow:
+    file: lib/to-tab.yaml
+    env:
+      TAB: tab-sharing
+      SCREEN: sharing-screen
 - extendedWaitUntil:
     visible:
       id: sharing-circle-seed-circle-family
