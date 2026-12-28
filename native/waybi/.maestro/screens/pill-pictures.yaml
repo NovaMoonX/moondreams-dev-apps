@@ -20,3 +20,23 @@ appId: dev.moondreams.waybi
     file: lib/pill-round.yaml
     env:
       COUNT: '6'
+# The six off the map to the south-west: one marker at the edge, the same pill, an arrow toward them; then a tap.
+- openLink: waybi://dev/look?lat=40.705&lon=-73.905&zoom=14
+- waitForAnimationToEnd:
+    timeout: 8000
+- extendedWaitUntil:
+    visible: tiles drawn
+    timeout: 20000
+- extendedWaitUntil:
+    visible:
+      id: 'edge-.*'
+    timeout: 15000
+- takeScreenshot: edge-1-off-the-map
+- tapOn:
+    id: 'edge-.*'
+- waitForAnimationToEnd:
+    timeout: 8000
+- extendedWaitUntil:
+    visible: tiles drawn
+    timeout: 20000
+- takeScreenshot: edge-2-after-a-tap
