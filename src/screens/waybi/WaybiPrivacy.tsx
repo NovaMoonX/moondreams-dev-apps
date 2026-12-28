@@ -70,6 +70,14 @@ export default function WaybiPrivacy() {
             to.
           </li>
           <li>
+            <strong>When you arrive or leave:</strong> when you get to or leave
+            a place that one of your circles hears about, Waybi saves which
+            place, the time, and which circles could hear. Only you and
+            Waybi&apos;s server can read it, and it holds no spot on the map.
+            Nothing is saved when none of your circles can hear, like when
+            you&apos;re hidden or on a break.
+          </li>
+          <li>
             <strong>Your circles:</strong> who is in them, what each circle can
             see, any break you take, and anyone you share with one to one until
             a time you set.
@@ -163,13 +171,14 @@ export default function WaybiPrivacy() {
           copy there. When you leave a circle, you pick whether the places you
           added stay there or go with you. Places that stay show as added by
           someone who left, without your name. Each spot on your path is removed
-          about 30 days after your phone sent it. Everything else is kept while
-          your account is open. When you delete your account in the app, your
-          circles stop seeing you right away, and within 14 days your Waybi data
-          and phone number are removed for good. Your places go too, unless you
-          chose to keep them in your circles. Until then you can cancel. Daily
-          backups of some account details are kept for 14 days, so those copies
-          go within 14 days after that. See{' '}
+          about 30 days after your phone sent it, and each time you arrived or
+          left a place is removed about 30 days after Waybi saved it. Everything
+          else is kept while your account is open. When you delete your account
+          in the app, your circles stop seeing you right away, and within 14
+          days your Waybi data and phone number are removed for good. Your
+          places go too, unless you chose to keep them in your circles. Until
+          then you can cancel. Daily backups of some account details are kept
+          for 14 days, so those copies go within 14 days after that. See{' '}
           <Link to={WAYBI_PATHS.deleteAccount}>Delete your account</Link>.
         </p>
       </DocSection>
