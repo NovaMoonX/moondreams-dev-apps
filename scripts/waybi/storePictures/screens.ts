@@ -116,12 +116,6 @@ const backButton = (colours: Colours): Piece => ({
   height: 44,
 });
 
-/** A page title the app sets through PageHeader, looked up so a changed title stops the picture being built. */
-const titleFrom = (file: string, title: string): string => {
-  fromApp(file, `<PageHeader title='${title}' />`);
-  return title;
-};
-
 /** Back and the page's title on one row, as PageHeader draws it (src/circles/parts.tsx). */
 const pageHeader = (title: string, colours: Colours): Piece => {
   const words = line(title, PAGE_TITLE, colours('foreground'));
