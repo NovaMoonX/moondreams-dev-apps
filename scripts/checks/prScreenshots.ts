@@ -96,17 +96,23 @@ function findProblems(section: string[]): string[] {
 }
 
 // GitHub answers 503 now and then when many images are fetched at once, so
-// images are fetched a few at a time and a 5xx is tried again after a longer wait.
+// images are fetched a few at a time and a 5xx is tried again after a longer wait each time.
 const FETCH_BATCH_SIZE = 6;
+const FETCH_ATTEMPTS = 4;
 
-async function fetchWithRetry(url: string, triesLeft = 4): Promise<Response> {
+async function fetchWithRetry(
+  url: string,
+  triesLeft = FETCH_ATTEMPTS,
+): Promise<Response> {
   const response = await fetch(url, {
     redirect: 'follow',
     signal: AbortSignal.timeout(15_000),
   });
   if (response.status < 500 || triesLeft <= 1) return response;
   await response.body?.cancel();
-  await new Promise((resolve) => setTimeout(resolve, 2_000 * (5 - triesLeft)));
+  await new Promise((resolve) =>
+    setTimeout(resolve, 2_000 * (FETCH_ATTEMPTS + 1 - triesLeft)),
+  );
   return fetchWithRetry(url, triesLeft - 1);
 }
 
