@@ -122,15 +122,24 @@ function ByPerson({ view }: { view: AlertsAboutMe }) {
           {view.listeners.map((person, index) => (
             <View key={person.uid}>
               {index > 0 ? <RowLine /> : null}
-              <View className='flex-row items-center gap-3 py-[14px]'>
+              {/* "Can choose to hear" is said once at the top; each person's places are tags (Nova, Dec 28). */}
+              <View
+                accessible
+                accessibilityLabel={`${person.name ?? 'Someone without a name yet'} can choose to hear about ${listNames(person.placeNames)}`}
+                className='flex-row items-start gap-3 py-3'
+              >
                 <AlertPerson uid={person.uid} name={person.name} cid={person.cids[0] ?? null} />
-                <View className='min-w-0 flex-1'>
+                <View className='min-w-0 flex-1 gap-2'>
                   <Text className='font-sans-extrabold text-foreground text-base'>
                     {person.name ?? 'Someone without a name yet'}
                   </Text>
-                  <Text className='text-muted-foreground font-sans text-sm leading-5'>
-                    {`Can choose to hear about ${listNames(person.placeNames)}`}
-                  </Text>
+                  <View className='flex-row flex-wrap gap-1.5'>
+                    {person.placeNames.map((place) => (
+                      <View key={place} className='bg-background border-border rounded-full border-[1.5px] px-2.5 py-1'>
+                        <Text className='font-sans-bold text-foreground text-[13px]'>{place}</Text>
+                      </View>
+                    ))}
+                  </View>
                 </View>
               </View>
             </View>
@@ -164,7 +173,7 @@ function ByPlace({ view, onFlip }: { view: AlertsAboutMe; onFlip: (place: MyAler
                 {index > 0 ? <RowLine /> : null}
                 <View className='min-h-[60px] flex-row items-center gap-[10px] py-2'>
                   <View className='min-w-0 flex-1'>
-                    <Text numberOfLines={1} className='font-sans-extrabold text-foreground text-base'>
+                    <Text numberOfLines={2} className='font-sans-extrabold text-foreground text-base'>
                       {place.name}
                     </Text>
                     <Text className='text-muted-foreground font-sans text-[13px]'>

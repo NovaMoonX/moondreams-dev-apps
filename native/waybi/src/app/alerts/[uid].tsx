@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { useCSSVariable } from 'uniwind';
 
-import { AlertChip, AlertPerson, Card, Note, RowLine } from '@/alerts/AlertParts';
+import { ALERT_COLUMN, AlertBell, AlertPerson, Card, Note, RowLine } from '@/alerts/AlertParts';
 import { useAuth } from '@/auth/AuthProvider';
 import { Copy, goBack, GroupHeading, PageHeader, useAndroidBack } from '@/circles/parts';
 import { setAlertChoice, useAlertChoices, useMyCircles, useMinuteClock, useNotificationsAllowed } from '@/data/alerts';
@@ -101,7 +101,7 @@ export default function AlertsForScreen() {
 
         {view && view.circles.length > 0 ? (
           <>
-            <GroupHeading>{placesHeading(name, view.circles)}</GroupHeading>
+            <GroupHeading>{placesHeading(view.circles)}</GroupHeading>
             {places.length === 0 ? (
               <Text className='text-muted-foreground font-sans text-[15px] leading-5'>
                 <Copy
@@ -110,6 +110,18 @@ export default function AlertsForScreen() {
               </Text>
             ) : (
               <Card>
+                {/* The column titles, said once, so each row is the place's name and two buttons. */}
+                <View
+                  className='flex-row items-center justify-end gap-1 pb-1'
+                  accessibilityElementsHidden
+                  importantForAccessibility='no-hide-descendants'
+                >
+                  {['Arrives', 'Leaves'].map((title) => (
+                    <View key={title} className={ALERT_COLUMN}>
+                      <Text className='font-sans-bold text-muted-foreground text-[13px]'>{title}</Text>
+                    </View>
+                  ))}
+                </View>
                 {shown.map((place, index) => (
                   <View key={place.pid}>
                     {index > 0 ? <RowLine /> : null}
@@ -147,7 +159,7 @@ export default function AlertsForScreen() {
 
 function PlaceRow({ place, name, onFlip }: { place: AlertPlace; name: string; onFlip: (kind: AlertKind) => void }) {
   return (
-    <View className='min-h-[58px] flex-row items-center gap-2 py-2'>
+    <View className='min-h-[60px] flex-row items-center gap-1 py-1.5'>
       <View className='min-w-0 flex-1'>
         <Text numberOfLines={2} className='font-sans-extrabold text-foreground text-base'>
           {place.name}
@@ -156,20 +168,22 @@ function PlaceRow({ place, name, onFlip }: { place: AlertPlace; name: string; on
           <Text className='text-muted-foreground font-sans text-[13px]'>{quietLine(name, place.quietBecause)}</Text>
         ) : null}
       </View>
-      <AlertChip
-        label='Arrives'
-        isOn={place.choice.arrive}
-        onPress={() => onFlip('arrive')}
-        accessibilityLabel={chipLabel(name, 'arrive', place.name)}
-        testID={`alert-arrive-${place.pid}`}
-      />
-      <AlertChip
-        label='Leaves'
-        isOn={place.choice.leave}
-        onPress={() => onFlip('leave')}
-        accessibilityLabel={chipLabel(name, 'leave', place.name)}
-        testID={`alert-leave-${place.pid}`}
-      />
+      <View className={ALERT_COLUMN}>
+        <AlertBell
+          isOn={place.choice.arrive}
+          onPress={() => onFlip('arrive')}
+          accessibilityLabel={chipLabel(name, 'arrive', place.name)}
+          testID={`alert-arrive-${place.pid}`}
+        />
+      </View>
+      <View className={ALERT_COLUMN}>
+        <AlertBell
+          isOn={place.choice.leave}
+          onPress={() => onFlip('leave')}
+          accessibilityLabel={chipLabel(name, 'leave', place.name)}
+          testID={`alert-leave-${place.pid}`}
+        />
+      </View>
     </View>
   );
 }

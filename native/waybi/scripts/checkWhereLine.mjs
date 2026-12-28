@@ -105,8 +105,14 @@ check('the town shows only when it isn\'t the viewer\'s own (or the viewer\'s is
   assert.equal(line({ names: roundRock, viewer: { spot: VIEWER, town: null } }), 'Near Main Street, Round Rock');
   assert.equal(
     line({ freshness: 'live', moving: true, speedMps: 27.7, names: names({ road: 'I-35', town: 'Round Rock' }) }),
-    'On I-35 · 62 mph, Round Rock',
+    'On I-35, Round Rock · 62 mph',
   );
+});
+
+check('moving: the speed comes after the street and town, never between them', () => {
+  const moving = { freshness: 'live', moving: true, speedMps: 1.34, names: names({ road: 'Brooklyn Avenue', town: 'New York' }) };
+  assert.equal(line(moving), 'On Brooklyn Avenue, New York · 3 mph');
+  assert.equal(line({ ...moving, names: names({ road: null, town: 'New York' }) }), 'On the move, New York · 3 mph');
 });
 
 check('"Near you" within about 0.2 miles; nothing about distance up to 1 mile', () => {
