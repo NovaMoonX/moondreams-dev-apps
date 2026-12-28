@@ -7,7 +7,8 @@
 #   2. Nobody hears: Family on Nothing. Away to A and back to Home: nothing new is saved.
 #   3. Location switched off and back on (Android drops every geofence then): the geofences go back up with the next
 #      fix (`geofence.restored`), and an arrival at Home is saved again.
-#   4. No "all the time" location: Family heard again, location all the time taken away. Away and back: nothing saved.
+#   4. No "all the time" location: Family heard again, location all the time taken away, Waybi closed. Away and back:
+#      nothing saved.
 # It leaves the phone at A with location all the time given back, for the checks after it.
 set -uo pipefail
 cd "$(dirname "$0")/.."
@@ -25,22 +26,29 @@ note() { echo "$*" | tee -a "$LOG"; }
 owner=(-H 'Authorization: Bearer owner' -H 'Content-Type: application/json')
 
 PLACE=A
-feed_mode=console
 feed() {
   local lat lon
   if [ "$PLACE" = A ]; then lat=40.680000; lon=-73.950000; else lat=40.682900; lon=-73.940600; fi
-  # THROWAWAY measuring run: every feed goes to the emulator's GPS and to Android's test providers for both GPS and
-  # network location, since a still phone on On the map asks only for low-power (network) fixes every 5 minutes, and
-  # Android's geofences go by network location on most phones.
+  # Both GPS and network location: a still phone on On the map asks only for low-power (network) fixes, and Android's
+  # geofences go by network location on most phones, so a GPS-only feed is never seen (the run before this showed 16
+  # geofences up and nothing after).
   adb emu geo fix "$lon" "$lat" > /dev/null 2>&1 || true
-  timeout 15 adb shell cmd location providers set-test-provider-location gps --location "$lat,$lon" --accuracy 5 < /dev/null > /dev/null 2>&1 || true
-  timeout 15 adb shell cmd location providers set-test-provider-location network --location "$lat,$lon" --accuracy 30 < /dev/null > /dev/null 2>&1 || true
+  for prov in gps network; do
+    timeout 15 adb shell cmd location providers set-test-provider-location "$prov" --location "$lat,$lon" \
+      --accuracy "$([ "$prov" = gps ] && echo 5 || echo 30)" < /dev/null > /dev/null 2>&1 || true
+  done
 }
 feed_for() { local end=$(( $(date +%s) + $1 )); while [ "$(date +%s)" -lt "$end" ]; do feed; sleep 5; done; }
-phone_has_location() { timeout 20 adb shell dumpsys location < /dev/null 2>/dev/null | grep -q "last location=Location"; }
 
 restore_phone() {
   timeout 15 adb shell pm grant $PKG android.permission.ACCESS_BACKGROUND_LOCATION < /dev/null > /dev/null 2>&1 || true
+  # Taking a permission away ends the app (stage 4): open it again through the development build's own link, as the
+  # checks after this one expect it open and signed in. A plain waybi:// link would stop at the build's launcher.
+  if ! timeout 10 adb shell pidof $PKG < /dev/null > /dev/null 2>&1; then
+    adb shell am start -a android.intent.action.VIEW \
+      -d "exp+waybi://expo-development-client/?url=http%3A%2F%2F10.0.2.2%3A8081&disableOnboarding=1" $PKG < /dev/null > /dev/null 2>&1 || true
+    sleep 25
+  fi
   curl -sf "${owner[@]}" -X PUT -d '"live"' "$DB/waybi/circles/$FAM/members/$ME/level.json?ns=$NS" > /dev/null 2>&1 || true
   PLACE=A
   feed; sleep 3; feed; sleep 3; feed
@@ -93,20 +101,12 @@ home_arrivals() { visits | grep -c -- "-a-$HOME_PID\$" || true; }
 
 adb shell svc power stayon true > /dev/null 2>&1 || true
 adb shell cmd location set-location-enabled true > /dev/null 2>&1 || true
+feed_for 20
 timeout 15 adb shell appops set com.android.shell android:mock_location allow < /dev/null || true
 for prov in gps network; do
   timeout 15 adb shell cmd location providers add-test-provider "$prov" < /dev/null || true
   timeout 15 adb shell cmd location providers set-test-provider-enabled "$prov" true < /dev/null || true
 done
-note "Feeding the emulator's GPS and Android's test providers for GPS and network location."
-feed_for 20
-if ! phone_has_location; then
-  feed_mode=test
-  timeout 15 adb shell appops set com.android.shell android:mock_location allow < /dev/null || true
-  timeout 15 adb shell cmd location providers add-test-provider gps < /dev/null || true
-  timeout 15 adb shell cmd location providers set-test-provider-enabled gps true < /dev/null || true
-  note "No location from the emulator's console; feeding spots through Android's test provider for GPS."
-fi
 
 # 1. Heard: a real arrival at Home is saved.
 set_level live
@@ -115,24 +115,9 @@ feed_for 60
 BEFORE=$(count)
 PLACE=HOME
 got=no
-for _ in $(seq 1 24); do feed_for 10; [ "$(home_arrivals)" -ge 1 ] && { got=yes; break; }; done
-counters "after arriving, On the map"
-# THROWAWAY measuring run: On the map didn't record it, so try once more on Live (fixes every few seconds), to tell a
-# phone that never wakes on the emulator from one that wouldn't record an arrival at all.
-if [ "$got" = no ]; then
-  note "MEASURE On the map: no arrival at Home within 4 minutes."
-  set_level stream
-  PLACE=A
-  feed_for 90
-  PLACE=HOME
-  for _ in $(seq 1 24); do feed_for 10; [ "$(home_arrivals)" -ge 1 ] && { got=live; break; }; done
-  counters "after arriving, Live"
-  note "MEASURE Live: arrival at Home $([ "$got" = live ] && echo saved || echo 'not saved') within 4 minutes."
-  set_level live
-else
-  note "MEASURE On the map: arrival at Home saved."
-fi
-[ "$got" != no ] || fail "no arrival at Home reached the database within 4 minutes on On the map, nor on Live."
+for _ in $(seq 1 30); do feed_for 10; [ "$(home_arrivals)" -ge 1 ] && { got=yes; break; }; done
+counters "after arriving"
+[ "$got" = yes ] || fail "no arrival at Home reached the database within 5 minutes of reaching it, with Family hearing."
 note "Heard: the arrival at Home was saved ($(visits | tr '\n' ' '))."
 # What the server saved: the circles that could hear, and no map position.
 REC=$(curl -sf "${owner[@]}" "$DB/waybi/visits/$ME.json?ns=$NS" | jq -c "to_entries | map(select(.key | endswith(\"-a-$HOME_PID\"))) | .[0].value")
@@ -179,19 +164,24 @@ for _ in $(seq 1 30); do feed_for 10; [ "$(home_arrivals)" -gt "$ARRIVED_BEFORE"
 [ "$got" = yes ] || fail "after location was switched off and on, no arrival at Home was saved within 5 minutes."
 note "Location off and on: the next arrival at Home was saved."
 
-# 4. Heard, but no location all the time: away and back saves nothing.
+# 4. Heard, but no location all the time, and Waybi closed: away and back saves nothing. Android ends the app when a
+# permission is taken away, and that is the point: with location only while using the app, nothing may wake Waybi to
+# record. (While Waybi is open, "while using" covers it, and an arrival then is saved, as Android allows.)
 timeout 15 adb shell pm revoke $PKG android.permission.ACCESS_BACKGROUND_LOCATION < /dev/null || fail "couldn't take location all the time away."
-sleep 3
-adb shell am start -a android.intent.action.VIEW -d "waybi://" $PKG < /dev/null > /dev/null 2>&1 || true
-sleep 10
+sleep 5
+if timeout 10 adb shell pidof $PKG < /dev/null > /dev/null 2>&1; then
+  adb shell am force-stop $PKG < /dev/null > /dev/null 2>&1 || true
+  note "No location all the time: Android didn't end Waybi when the permission went, so the check closed it."
+fi
 NO_ALWAYS=$(count)
 PLACE=A
 feed_for 90
 PLACE=HOME
 feed_for 120
 [ "$(count)" = "$NO_ALWAYS" ] || fail "without location all the time, leaving and coming back to Home saved something: $(visits | tr '\n' ' ')."
-note "No location all the time: leaving and coming back to Home saved nothing."
-echo "Arriving at a place: nothing was saved without location all the time." >> "$OUT/proved.txt"
+timeout 10 adb shell pidof $PKG < /dev/null > /dev/null 2>&1 && note "No location all the time: something started Waybi again while it was closed."
+note "No location all the time, Waybi closed: leaving and coming back to Home saved nothing."
+echo "Arriving at a place: nothing was saved without location all the time while Waybi was closed." >> "$OUT/proved.txt"
 
 counters "end"
 note "Visits before the check: $BEFORE; after: $(count)."
