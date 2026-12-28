@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { cleanErrorCode, healthLog, reportDetails } from '../../../packages/shared/src/reports/details.ts';
 import { addWaiting, afterTry, isStuck, MAX_TRIES, MAX_WAITING, nextToSend, tryAgain } from '../../../packages/shared/src/reports/outbox.ts';
 import { createShakeDetector, SHAKE_READ_MS } from '../../../packages/shared/src/reports/shake.ts';
-import { AFTER_SEND, personLeftOut, personSentRows, REASONS, reportTitle } from '../src/reports/personReport.ts';
+import { AFTER_SEND, PERSON_GONE, personLeftOut, personSentRows, REASONS, reportTitle } from '../src/reports/personReport.ts';
 import {
   conversation,
   MAX_WORDS,
@@ -411,6 +411,13 @@ check('What’s sent about a person has a row for all of it, and thanks shows on
   assert.equal(rows[2].value, 'They scare me or follow me');
   assert.match(personLeftOut('Alex'), /where you are, where Alex is, or who else is in your circles/);
   assert.equal(reportTitle(null), 'Report this person');
+  // Someone hurt by a person who has since deleted their account still gets a way to reach Waybi, and time to read it.
+  const gone = `${PERSON_GONE.title} ${PERSON_GONE.description('help@example.com')}`;
+  assert.match(gone, /can’t take a report.*serious.*write to us at help@example\.com/);
+  assert.doesNotMatch(gone, /nothing left/);
+  const sending = readFileSync(join(ROOT, 'native/waybi/src/reports/outbox.ts'), 'utf8');
+  assert.match(sending, /reason === 'person-gone'\)[^}]*tellPersonGone\(error\)/);
+  assert.match(sending, /mailto:\$\{WAYBI_SUPPORT_EMAIL\}/);
   assert.deepEqual(Object.entries(AFTER_SEND).filter(([, { title }]) => /got it/.test(title)).map(([arrival]) => arrival), ['here']);
   const outbox = readFileSync(join(ROOT, 'native/waybi/src/reports/outbox.ts'), 'utf8');
   assert.match(outbox, /about \? \{ key, words, about \} :/, 'nothing about the phone goes with a report about a person');
