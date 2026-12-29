@@ -276,7 +276,7 @@ tab_labels_clear() {
 # #1979's circle list (Dec 28) failed with only the screen to go on.
 app_log() {
   echo "::group::The app's log when $1 stopped"
-  adb logcat -d | grep -E "ReactNativeJS|AndroidRuntime" | tail -n 60 || true
+  adb logcat -d | grep -E "ReactNativeJS|AndroidRuntime|WaybiNet" | grep -v "\[Reanimated\] Dependencies" | tail -n 60 || true
   echo "::endgroup::"
   # The whole log too, as a file in the run's files, since 60 lines can miss what led up to it.
   local file; file="$(git rev-parse --show-toplevel)/native/waybi/$OUT/app-log-$(printf '%s' "$1" | tr -c 'A-Za-z0-9-' '-').txt"

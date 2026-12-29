@@ -89,6 +89,8 @@ internal object TrackingController {
         state = StateCodec.decode(prefs.getString(STATE, null))
         lastBatteryLogMs = runCatching { store.newestBatteryAt() }.getOrNull() ?: 0L
         watchAccount(prefs)
+        // The database connects as soon as a working network is back, not after its own growing wait (#1990).
+        ConnectionNudge.start(context)
     }
 
     /** The account signed in now, whose points these are. */

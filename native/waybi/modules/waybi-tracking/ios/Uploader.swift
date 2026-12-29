@@ -85,6 +85,10 @@ final class Uploader {
       let nowOnline = path.status == .satisfied
       let cameBack = nowOnline && !self.online
       self.online = nowOnline
+      // The database connects as soon as a working network is back, for the app's own waiting changes too (#1990).
+      if cameBack, Uploader.firebaseConfigured {
+        NSLog("WaybiNet: network back, database asked to connect now: %@", FirebaseBridge.reconnectNow() ? "yes" : "no")
+      }
       guard cameBack, self.waitingForNetwork || self.retryDelay > 0, !self.running else { return }
       // Back online: what waited for the network, or for a retry, goes now.
       self.waitingForNetwork = false

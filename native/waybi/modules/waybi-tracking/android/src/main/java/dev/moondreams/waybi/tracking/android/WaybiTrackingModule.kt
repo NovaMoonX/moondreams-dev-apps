@@ -161,6 +161,8 @@ class WaybiTrackingModule : Module() {
         Function("configureUploads") { emulatorHost: String?, emulatorPort: Int?, debugAppCheck: Boolean ->
             TrackingController.init(context)
             TrackingController.saveFirebaseSettings(emulatorHost, emulatorPort, debugAppCheck)
+            // The app's Firebase is set up in this process now, so the network nudge may use the database (#1990).
+            ConnectionNudge.appConfigured = true
             // Visits recorded while Waybi was closed or offline go now that it's open.
             GeofenceController.sendLaterIfWaiting(context)
         }

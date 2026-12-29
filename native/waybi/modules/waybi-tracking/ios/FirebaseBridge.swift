@@ -46,6 +46,17 @@ enum FirebaseBridge {
     return true
   }
 
+  /// Has the database try to connect now rather than after its own growing wait between tries (#1990): offline, then
+  /// online again. Writes that wait stay queued. False when the database isn't reachable through the bridge.
+  @discardableResult
+  static func reconnectNow() -> Bool {
+    guard let database, database.responds(to: NSSelectorFromString("goOffline")),
+      database.responds(to: NSSelectorFromString("goOnline")) else { return false }
+    _ = database.perform(NSSelectorFromString("goOffline"))
+    _ = database.perform(NSSelectorFromString("goOnline"))
+    return true
+  }
+
   /// The database's "now" placeholder, so the server stamps the time.
   static var serverTimestamp: Any {
     if let placeholder = call(classNamed("FIRServerValue"), "timestamp") { return placeholder }
