@@ -1,7 +1,6 @@
 import {
   BottomSheetBackdrop,
   type BottomSheetBackdropProps,
-  BottomSheetFooter,
   type BottomSheetFooterProps,
   BottomSheetModal,
   BottomSheetScrollView,
@@ -14,7 +13,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useCSSVariable } from 'uniwind';
 
 import { cn } from './cn';
-import { FOOTER_WIDTH, READABLE_WIDTH } from './readable';
+import { READABLE_WIDTH } from './readable';
+import { HandButtonsOver, SheetButtons, sheetButtonsStore } from './SheetButtons';
 import { FOOTER_GAP } from './StickyFooter';
 
 export type SheetProps = {
@@ -196,19 +196,13 @@ export function Sheet({ isOpen, onClose, title, description, children, footer, s
   );
 
   const padBottom = Math.max(insets.bottom, FOOTER_GAP);
+  // The same function for as long as the sheet is there; the buttons reach it through the store (SheetButtons.tsx).
+  const [buttons] = useState(sheetButtonsStore);
   const renderFooter = useCallback(
     (props: BottomSheetFooterProps) => (
-      <BottomSheetFooter {...props}>
-        <View
-          className='bg-popover px-5 pt-3'
-          style={{ paddingBottom: padBottom }}
-          onLayout={(event) => setFooterHeight(event.nativeEvent.layout.height)}
-        >
-          <View style={styles.footer}>{footer}</View>
-        </View>
-      </BottomSheetFooter>
+      <SheetButtons {...props} store={buttons} padBottom={padBottom} onHeight={setFooterHeight} />
     ),
-    [footer, padBottom],
+    [buttons, padBottom],
   );
 
   const body = (
@@ -243,6 +237,7 @@ export function Sheet({ isOpen, onClose, title, description, children, footer, s
         backgroundStyle={[styles.background, { backgroundColor: surface }]}
         handleIndicatorStyle={[styles.handle, { backgroundColor: handle }]}
       >
+        <HandButtonsOver store={buttons} buttons={footer} />
         <InSheet.Provider value>
           {scroll ? (
             <BottomSheetScrollView keyboardShouldPersistTaps='handled' contentContainerStyle={endPadding}>
@@ -260,7 +255,6 @@ export function Sheet({ isOpen, onClose, title, description, children, footer, s
 // Rounded 28pt at the top and no shadow: the edge is the sheet's only lift (Waybi's look and feel canvas).
 const styles = StyleSheet.create({
   readable: { width: '100%', maxWidth: READABLE_WIDTH, alignSelf: 'center' },
-  footer: { width: '100%', maxWidth: FOOTER_WIDTH, alignSelf: 'center' },
   background: { borderTopLeftRadius: 28, borderTopRightRadius: 28 },
   handle: { width: 40, height: 5, borderRadius: 3 },
 });

@@ -23,15 +23,21 @@ import Svg, { Circle, Path } from 'react-native-svg';
 import { scheduleOnRN } from 'react-native-worklets';
 import { useCSSVariable } from 'uniwind';
 
+import { AccountButton } from '@/account/AccountButton';
 import { useAccountCheckSettled } from '@/account/useAccountGone';
 import { useAuth } from '@/auth/AuthProvider';
+import { asSeen, pageRowLabel, type SheetCircle, splitBlocked } from '@/blocks/blockModel';
+import { BlockedRow } from '@/blocks/BlockedRow';
+import { usePersonSheet } from '@/blocks/PersonSheet';
 import { PersonAvatar, PersonRow, UNNAMED } from '@/components/PersonRow';
+import { useMyBlocks } from '@/data/blocks';
 import { memberChangesAt, memberShows } from '@/data/breakTimes';
 import { memberName } from '@/data/circles';
 import { type Freshness, nextChangeAtMs, type Pace, personFreshness, readFreshness, readPace, spotTimeMs } from '@/data/freshness';
 import { useNoSignal } from '@/data/connection';
-import { watchMyLivePause } from '@/data/liveRecord';
-import { watchPatiently } from '@/data/patientWatch';
+import { useGrants } from '@/data/grants';
+import { isRefusal, watchPatiently } from '@/data/patientWatch';
+import { peopleCount } from '@/data/peopleLine';
 import { useCirclePhotos, useMyPhoto } from '@/data/photos';
 import {
   type CircleMember,
@@ -42,12 +48,13 @@ import {
 } from '@/data/sharing';
 import { type LiveSpot, watchLiveSpot, watchServerTimeOffset } from '@/data/spots';
 import { useShowError } from '@/debug/DebugDetails';
+import { liveDetail, pinLook, readLiveDot, readsFor } from '@/live/liveDot';
 import { formatDistance } from '@/lib/units';
+import { useInFront } from '@/lib/useInFront';
 import { useUnits } from '@/lib/useUnits';
-import { liveDetail, type LivePause, pinLook, readLiveDot, readsFor } from '@/live/liveDot';
 import { slowedExplainer, viewerPausedLine } from '@/live/liveCopy';
 import { CircleButton, CirclePicker } from '@/map/CircleSwitcher';
-import { cameraFrame, FRAME_START, framePadding, type FrameSpot, middleSheetHeight, nextFrameStep } from '@/map/frame';
+import { cameraFrame, FRAME_START, framePadding, type FrameSpot, middleSheetHeight, nextFrameStep, whoToFrame } from '@/map/frame';
 import { LiveDotPin } from '@/map/LiveDotPin';
 import { OpenInMapsSheet } from '@/map/OpenInMapsSheet';
 import { boundaryLayers, highwayLayer, nameIn, phoneMapLanguage, placeNameLayers } from '@/map/bearings';
@@ -57,6 +64,7 @@ import { useLiveRecords } from '@/map/useLiveRecords';
 import { MAP_TILES_URL, useCirclePlaces, useFirstMapHint, useWhereNames, type WhereAsk } from '@/map/useWhereNames';
 import { isMoving, type LatLon, metersBetween, type WhereAccess, whereLine } from '@/map/whereLine';
 import { PersonPage } from '@/person/PersonPage';
+import { useMyLivePause } from '@/live/useMyLivePause';
 import { useReceivedLog } from '@/tracking/useReceivedLog';
 import { YouRow } from '@/map/YouRow';
 import { PermissionNudges } from '@/permissions/PermissionNudges';
@@ -68,6 +76,7 @@ import { pinPhotoState, useMapReadyForPins, usePhotosReady } from '@/map/photoRe
 import { RefreshingPin } from '@/map/pinRefresh';
 import { PlacesOnMap } from '@/places/PlacesOnMap';
 import { usePlaces } from '@/places/usePlaces';
+import { ReportButton } from '@/reports/ReportButton';
 
 // The map home (canvas boards ScreenMap and DarkMap): the circle on show, everyone in it you can see as an avatar
 // at their spot, and a sheet listing them with how fresh each spot is (src/data/freshness.ts), redrawn whenever what
@@ -100,8 +109,12 @@ const BREAK_GRACE_MS = 5000;
 const RIDE_HEIGHT = 56;
 /** The part of RIDE_HEIGHT that is the gap under them (Center on me is 44). */
 const RIDE_GAP = 12;
-/** Where the top controls end, with a little room, until they are laid out (they grow with larger text). */
-const TOP_CONTROLS_BOTTOM = 12 + 52 + 8;
+/** Where the top controls end, with a little room, until they are laid out. */
+const TOP_CONTROLS_BOTTOM = 12 + 44 + 8;
+/** How far under the top of the map the top controls start. */
+const TOP_ROW = 10;
+/** Where the round buttons down the right side end, with a little room, until they are laid out. */
+const SIDE_BUTTONS_BOTTOM = 176;
 const TOP_SNAP = SNAPS.length - 1;
 /** The What's new card's height until it is laid out, its gap above the sheet, and the row's gap above it. */
 const NEWS_HEIGHT = 66;
@@ -191,17 +204,6 @@ function mapLayers(c: MapColors): LayerSpecification[] {
  */
 function mapStyle(c: MapColors): StyleSpecification {
   return { version: 8, glyphs: GLYPHS_URL, sources: { openmaptiles: { type: 'vector', url: TILES_URL } }, layers: mapLayers(c) };
-}
-
-/** Whether the map is in front of the person: its tab focused and the app not in the background. */
-function useInFront(): boolean {
-  const isFocused = useIsFocused();
-  const [isOpen, setIsOpen] = useState(() => AppState.currentState !== 'background');
-  useEffect(() => {
-    const subscription = AppState.addEventListener('change', (state) => setIsOpen(state !== 'background'));
-    return () => subscription.remove();
-  }, []);
-  return isFocused && isOpen;
 }
 
 /** This phone's time, moved on whenever the app comes back to the front or the map tab is picked again. */
@@ -323,33 +325,13 @@ function useCircles(uid: string | null, inFront: boolean): Circles {
   return { loaded: ids !== null && list.length === ids.length, failed, list, retry };
 }
 
-/**
- * Why this phone's own Live isn't at full pace, read only while one of the circles gets Live: the same value those
- * circles read, so the badge can't say more than they see. Undefined until it is read.
- */
-function useMyLivePause(uid: string | null, wanted: boolean): LivePause | null | undefined {
-  const showError = useShowError();
-  const [read, setRead] = useState<{ uid: string; pause: LivePause | null } | null>(null);
-  useEffect(() => {
-    if (uid === null || !wanted) return;
-    const stop = watchPatiently<LivePause | null>(
-      (onValue, onError) => watchMyLivePause(uid, onValue, onError),
-      (pause) => setRead({ uid, pause }),
-      (error) => showError("Couldn't check whether your Live is slowed.", error),
-    );
-    return () => {
-      stop();
-      setRead(null);
-    };
-  }, [uid, wanted, showError]);
-  return read !== null && read.uid === uid ? read.pause : undefined;
-}
-
-type SpotRead = { spot: LiveSpot | null; failed: boolean };
+/** `refused`: the rules said no to the end, which shows as Hidden and never as an error (src/blocks/blockModel.ts). */
+type SpotRead = { spot: LiveSpot | null; failed: boolean; refused?: boolean };
 
 /**
  * The newest spot of each person listed, as it changes while the map is up. A refused read is tried again at 2, 5
- * and 15 seconds (a grant the server hasn't written yet), and only then reported, once per person.
+ * and 15 seconds (a grant the server hasn't written yet); one still refused then shows as Hidden, and any other failure
+ * is reported, once per person.
  */
 function useSpots(uids: string[], describe: (uid: string) => string, inFront: boolean): Record<string, SpotRead> {
   const showError = useShowError();
@@ -367,7 +349,9 @@ function useSpots(uids: string[], describe: (uid: string) => string, inFront: bo
         (onValue, onError) => watchLiveSpot(uid, onValue, onError),
         (spot) => setReads((all) => ({ ...all, [uid]: { spot, failed: false } })),
         (error) => {
-          setReads((all) => ({ ...all, [uid]: { spot: null, failed: true } }));
+          const refused = isRefusal(error);
+          setReads((all) => ({ ...all, [uid]: { spot: null, failed: !refused, refused } }));
+          if (refused) return;
           showError(`Couldn't load ${describeRef.current(uid)}'s spot on the map.`, error);
         },
       ),
@@ -471,6 +455,7 @@ export default function MapHome() {
   const serverOffset = useServerOffset(inFront);
   const serverNow = nowMs + serverOffset;
   const { addToast } = useToast();
+  const showError = useShowError();
   const circles = useCircles(uid, inFront);
   const [pickedCid, setPickedCid] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
@@ -499,10 +484,22 @@ export default function MapHome() {
   const noSignal = useNoSignal(inFront);
   const shownCircle = switcherCircles.find(({ cid }) => cid === circle?.cid) ?? null;
 
-  const others = useMemo(
+  const everyoneElse = useMemo(
     () => (circle?.members ?? []).filter((member) => member.uid !== uid).sort((a, b) => a.joinedAt - b.joinedAt),
     [circle, uid],
   );
+  // The people this person blocked go to the end of the list, off the map, with nothing of them read. Until the blocks
+  // are read nobody's spot is asked for, so a blocked person's pin never flashes up; if they can't be, that's said.
+  const { blocks, error: blocksError } = useMyBlocks(uid);
+  useEffect(() => {
+    if (blocksError) showError("Couldn't check who you blocked, so they may show here.", blocksError);
+  }, [blocksError, showError]);
+  const blocksRead = blocks !== null || blocksError !== null;
+  const { seen, blocked } = useMemo(() => splitBlocked(everyoneElse, blocks ?? {}), [everyoneElse, blocks]);
+  // Someone with no grant to this person shows as Hidden (`asSeen`), whatever their level says, and nobody's spot is
+  // asked for before their grant is read.
+  const grants = useGrants(uid, seen.map((member) => member.uid), inFront);
+  const others = useMemo(() => seen.map((member) => asSeen(member, grants[member.uid])), [seen, grants]);
   // What the rules let this circle see of each member (`readsFor`), even where another circle shares more. Each is
   // read again a few seconds after a break ends.
   const afterGrace = (member: CircleMember) =>
@@ -511,8 +508,12 @@ export default function MapHome() {
   const seesLive = (member: CircleMember) => readsFor(memberShows(member, serverNow)).live;
   const readsSpot = (member: CircleMember) => seesSpot(member) && afterGrace(member);
   const readsLive = (member: CircleMember) => seesLive(member) && afterGrace(member);
-  const watched = [...(uid ? [uid] : []), ...others.filter(readsSpot).map((member) => member.uid)];
-  const liveWatched = others.filter(readsLive).map((member) => member.uid);
+  const shares = (member: CircleMember) => blocksRead && grants[member.uid] === true;
+  const watched = [
+    ...(uid ? [uid] : []),
+    ...others.filter((member) => shares(member) && readsSpot(member)).map((member) => member.uid),
+  ];
+  const liveWatched = others.filter((member) => shares(member) && readsLive(member)).map((member) => member.uid);
   const names = useMemo(() => Object.fromEntries(others.map((member) => [member.uid, nameOf(member)])), [others]);
   const reads = useSpots(watched, (id) => names[id] ?? 'someone', inFront);
   const liveReads = useLiveRecords(liveWatched, (id) => names[id] ?? 'someone', inFront, refreshNow);
@@ -526,9 +527,13 @@ export default function MapHome() {
 
   const units = useUnits();
   const circlePlaces = useCirclePlaces(circle?.cid ?? null, inFront);
-  const unworded: Person[] = others.map((member) => {
-    const read = readsSpot(member) ? reads[member.uid] : undefined;
-    const liveRead = readsLive(member) ? liveReads[member.uid] : undefined;
+  const unworded: Person[] = others.map((other) => {
+    // The rules can shut a person out a moment, or longer, before the server takes the grant away.
+    const refused =
+      (readsSpot(other) && reads[other.uid]?.refused) || (readsLive(other) && liveReads[other.uid]?.refused);
+    const member = refused && shares(other) ? asSeen(other, false) : other;
+    const read = shares(member) && readsSpot(member) ? reads[member.uid] : undefined;
+    const liveRead = shares(member) && readsLive(member) ? liveReads[member.uid] : undefined;
     const dot = readsLive(member)
       ? readLiveDot({ live: liveRead?.record ?? null, latest: read?.spot ?? null }, serverNow)
       : null;
@@ -690,6 +695,10 @@ export default function MapHome() {
   // The map's size, so folding or unfolding the phone frames the circle again (below).
   const [mapSize, setMapSize] = useState({ width: 0, height: 0 });
   const [controlsBottom, setControlsBottom] = useState(TOP_CONTROLS_BOTTOM);
+  // Center on me fades out before it reaches the round buttons above it.
+  const [sideBottom, setSideBottom] = useState(SIDE_BUTTONS_BOTTOM);
+  const centerFadeStart = sideBottom + RIDE_HEIGHT;
+  // The credit is on the other side, so it only gives way to the circle button; the card is under both.
   const creditFadeStart = controlsBottom + RIDE_HEIGHT;
   const position = useSharedValue(0);
   const sheetAt = useSharedValue(1);
@@ -697,9 +706,18 @@ export default function MapHome() {
     transform: [{ translateY: position.value - rideLift.value }],
     opacity: interpolate(position.value - rideLift.value, [creditFadeStart, creditFadeStart + 48], [0, 1], Extrapolation.CLAMP),
   }));
+  const clearsSheet = useAnimatedStyle(() => ({
+    opacity: interpolate(position.value, [sideBottom, sideBottom + 32], [0, 1], Extrapolation.CLAMP),
+  }));
+  // Faded, it sits over the round buttons, so it lets their taps through. In a short window that's at the middle too.
+  const sheetHeight = sheetIndex === 1 ? middleHeight : areaHeight * SNAPS[Math.min(Math.max(sheetIndex, 0), TOP_SNAP)];
+  const centerIsClear = areaHeight === 0 || areaHeight - sheetHeight - newsRoom > centerFadeStart;
+  const centerFades = useAnimatedStyle(() => ({
+    opacity: interpolate(position.value - rideLift.value, [centerFadeStart, centerFadeStart + 48], [0, 1], Extrapolation.CLAMP),
+  }));
   const newsRidesOnSheet = useAnimatedStyle(() => ({
     transform: [{ translateY: position.value }],
-    opacity: interpolate(position.value - rideLift.value, [creditFadeStart, creditFadeStart + 48], [0, 1], Extrapolation.CLAMP),
+    opacity: interpolate(position.value - rideLift.value, [sideBottom, sideBottom + 48], [0, 1], Extrapolation.CLAMP),
   }));
 
   // Where the sheet rests, read from its index as it moves as well as from onAnimate and onChange: onChange alone
@@ -736,12 +754,16 @@ export default function MapHome() {
   const touched = useRef<string | null>(null);
   const [waitedFor, setWaitedFor] = useState<string | null>(null);
   const frameFor = circle?.cid ?? null;
-  const spotsToFrame: { uid: string; spot: FrameSpot }[] = [
-    ...(uid && mySpot ? [{ uid, spot: mySpot }] : []),
-    ...pinned.map((person) => ({ uid: person.member.uid, spot: person.spot as LiveSpot })),
-  ];
+  // The others on show, not you (src/map/frame.ts whoToFrame); you only when nobody else is.
+  const spotsToFrame: { uid: string; spot: FrameSpot }[] = whoToFrame(
+    uid && mySpot ? { uid, spot: mySpot as FrameSpot } : null,
+    pinned.map((person) => ({ uid: person.member.uid, spot: person.spot as LiveSpot })),
+  );
   const holders = spotsToFrame.map((entry) => entry.uid).sort().join(',');
-  const allRead = watched.every((id) => id in reads) && liveWatched.every((id) => id in liveReads);
+  const allRead =
+    blocksRead &&
+    seen.every((member) => member.uid in grants) &&
+    watched.every((id) => id in reads) && liveWatched.every((id) => id in liveReads);
   const hasHolders = holders !== '';
   useEffect(() => {
     if (frameFor === null || !hasHolders || allRead || waitedFor === frameFor) return;
@@ -831,6 +853,14 @@ export default function MapHome() {
     AccessibilityInfo.announceForAccessibility(circleName);
   }, [circleName]);
 
+  // Blocking or removing someone from their page puts the list back, with them at its end or gone from it.
+  const personSheet = usePersonSheet(uid ?? '', (step) => {
+    if (step !== 'unblock' && openUid !== null) closePage();
+  });
+  const sheetCircle: SheetCircle | null = circle
+    ? { cid: circle.cid, name: circleName, canRemove: circle.meta !== null && circle.meta.createdBy === uid }
+    : null;
+
   const centerOnMe = () => {
     following.current = false;
     if (mySpot) {
@@ -888,7 +918,7 @@ export default function MapHome() {
     setTilesDrawn(drawn);
   }, []);
 
-  const countLine = `${others.length} ${others.length === 1 ? 'person' : 'people'}`;
+  const countLine = peopleCount(circle?.members ?? []);
   const hasCircle = circle !== null;
   const loading = uid !== null && !circles.loaded && !circles.failed && circles.list.length === 0;
   const couldntLoad = (
@@ -999,37 +1029,63 @@ export default function MapHome() {
           </Text>
         ) : null}
 
-        {shownCircle ? (
+        <View
+          className='absolute left-4 right-4 top-2.5 flex-row items-start justify-between gap-3'
+          pointerEvents='box-none'
+        >
           <View
-            className='absolute left-4 right-4 top-3 flex-row items-start justify-between gap-2'
+            // As tall as the circle button from the start, so the map isn't framed again when the circles arrive.
+            className='min-h-12 shrink py-0.5'
             pointerEvents='box-none'
-            onLayout={(event) => {
-              const { y, height } = event.nativeEvent.layout;
-              setControlsBottom(Math.round(y + height + 8));
-            }}
+            // The button's 2 above and below are its touch area. The map is framed under this button; the round ones
+            // beside it are kept clear at the side (BUTTONS_SIDE in src/map/frame.ts).
+            onLayout={(event) => setControlsBottom(Math.round(TOP_ROW + event.nativeEvent.layout.height + 6))}
           >
-            <CircleButton
-              uid={uid ?? ''}
-              circle={shownCircle}
-              nowMs={serverNow}
-              pause={myPause}
-              noSignal={noSignal}
-              chevron={muted}
-              onPress={() => setPicking(true)}
-            />
-            <Pressable
-              accessibilityRole='button'
-              accessibilityLabel='Add someone'
-              onPress={() => {
-                // The circle's own page has its invite link and code.
-                if (circle) router.push({ pathname: '/circles/[cid]', params: { cid: circle.cid } });
-              }}
-              className='bg-popover border-border h-11 w-11 shrink-0 items-center justify-center rounded-full border'
-            >
-              <AddPersonIcon color={ink} />
-            </Pressable>
+            {shownCircle ? (
+              <CircleButton
+                uid={uid ?? ''}
+                circle={shownCircle}
+                nowMs={serverNow}
+                pause={myPause}
+                noSignal={noSignal}
+                chevron={muted}
+                onPress={() => setPicking(true)}
+              />
+            ) : null}
           </View>
-        ) : null}
+          {/* You in the corner, as on every tab, with what you can do here under you. */}
+          <View
+            className='shrink-0 items-center gap-2 pt-0.5'
+            pointerEvents='box-none'
+            onLayout={(event) => setSideBottom(Math.round(TOP_ROW + event.nativeEvent.layout.height + 8))}
+          >
+            <AccountButton />
+            {/* Opened up, the list covers these two, so they go before it reaches them. */}
+            <Animated.View
+              className='items-center gap-2'
+              pointerEvents={sheetIndex === TOP_SNAP ? 'none' : 'box-none'}
+              importantForAccessibility={sheetIndex === TOP_SNAP ? 'no-hide-descendants' : 'auto'}
+              accessibilityElementsHidden={sheetIndex === TOP_SNAP}
+              style={clearsSheet}
+            >
+              {shownCircle ? (
+                <Pressable
+                  accessibilityRole='button'
+                  accessibilityLabel='Add someone'
+                  hitSlop={2}
+                  onPress={() => {
+                    // The circle's own page has its invite link and code.
+                    if (circle) router.push({ pathname: '/circles/[cid]', params: { cid: circle.cid } });
+                  }}
+                  className='bg-popover border-border h-11 w-11 shrink-0 items-center justify-center rounded-full border'
+                >
+                  <AddPersonIcon color={ink} />
+                </Pressable>
+              ) : null}
+              <ReportButton />
+            </Animated.View>
+          </View>
+        </View>
 
         {/* The map's own corner: the credit OpenStreetMap asks for, and Center on me, riding just above the sheet. */}
         <Animated.View
@@ -1043,14 +1099,16 @@ export default function MapHome() {
           >
             <Text className='font-sans text-muted-foreground text-[11px]'>© OpenStreetMap · OpenMapTiles · OpenFreeMap</Text>
           </Pressable>
-          <Pressable
-            accessibilityRole='button'
-            accessibilityLabel='Center on me'
-            onPress={centerOnMe}
-            className='bg-popover border-border h-11 w-11 shrink-0 items-center justify-center rounded-full border'
-          >
-            <CenterIcon color={ink} />
-          </Pressable>
+          <Animated.View pointerEvents={centerIsClear ? 'auto' : 'none'} style={[styles.center, centerFades]}>
+            <Pressable
+              accessibilityRole='button'
+              accessibilityLabel='Center on me'
+              onPress={centerOnMe}
+              className='bg-popover border-border h-11 w-11 items-center justify-center rounded-full border'
+            >
+              <CenterIcon color={ink} />
+            </Pressable>
+          </Animated.View>
         </Animated.View>
         {newsWaiting !== null ? (
           <Animated.View
@@ -1095,6 +1153,16 @@ export default function MapHome() {
                 nowMs={serverNow}
                 onBack={closePage}
                 onExplainLive={openPerson.slowed ? () => setExplainingSlowed(true) : undefined}
+                blockRow={{
+                  ...pageRowLabel(openPerson.name, sheetCircle?.canRemove ?? false),
+                  // With one thing to do, its question comes straight away.
+                  onPress: () =>
+                    personSheet.open(
+                      { uid: openPerson.member.uid, name: openPerson.name, blocked: false },
+                      sheetCircle,
+                      sheetCircle?.canRemove ? 'choices' : 'block',
+                    ),
+                }}
               />
             </BottomSheetScrollView>
           ) : (
@@ -1131,7 +1199,7 @@ export default function MapHome() {
               ListEmptyComponent={
                 circles.failed && circles.list.length === 0 ? (
                   couldntLoad
-                ) : (
+                ) : blocked.length > 0 ? undefined : (
                   <View className='gap-3 py-4'>
                     <Text className='font-sans text-muted-foreground text-base'>
                       {loading
@@ -1157,7 +1225,17 @@ export default function MapHome() {
               ItemSeparatorComponent={() => <View className='h-1' />}
               ListFooterComponent={
                 uid ? (
-                  <View className='pt-1'>
+                  <View className='gap-1 pt-1'>
+                    {blocked.map((member) => (
+                      <BlockedRow
+                        key={member.uid}
+                        uid={member.uid}
+                        name={nameOf(member)}
+                        onPress={() =>
+                          personSheet.open({ uid: member.uid, name: nameOf(member), blocked: true }, sheetCircle, 'unblock')
+                        }
+                      />
+                    ))}
                     <YouRow
                       uid={uid}
                       name={user ? memberName(user) : null}
@@ -1233,6 +1311,7 @@ export default function MapHome() {
         <View />
       </Sheet>
 
+      {personSheet.sheet}
     </Screen>
   );
 }
@@ -1249,6 +1328,7 @@ const styles = StyleSheet.create({
   page: { width: '100%', maxWidth: READABLE_WIDTH, alignSelf: 'center' },
   // The people list keeps a readable width when the sheet spans an unfolded Fold (`foldables.md`); the map fills it.
   readable: { width: '100%', maxWidth: READABLE_WIDTH, alignSelf: 'center' },
+  center: { flexShrink: 0 },
   ridesOnSheet: {
     position: 'absolute',
     top: -RIDE_HEIGHT,

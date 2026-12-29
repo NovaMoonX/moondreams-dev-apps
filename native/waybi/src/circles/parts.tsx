@@ -76,19 +76,34 @@ export function BackButton({ onPress }: { onPress?: () => void }) {
   );
 }
 
+/** A small title stops growing here, so it stays on one line beside Back at the largest text. */
+const SMALL_TITLE_MAX_SCALE = 1.2;
+
 /**
  * The top of a screen opened on top of another: Back and the title on one row, close under the status bar, so the
  * screen starts with what it's for (owner, Dec 24: Add a place's tall gap and lone Back button read as a "horrible
- * layout"). A long title wraps to a second line beside Back. `right` holds one quiet action, such as Discard.
+ * layout"). A long title wraps to a second line beside Back. `right` holds one quiet action, such as Discard. `isSmall`
+ * is the report screens' title, which the owner found too large at the usual size (Dec 27); it keeps to one line.
  */
-export function PageHeader({ title, onBack, right }: { title: string; onBack?: () => void; right?: ReactNode }) {
+export function PageHeader({
+  title,
+  onBack,
+  right,
+  isSmall = false,
+}: {
+  title: string;
+  onBack?: () => void;
+  right?: ReactNode;
+  isSmall?: boolean;
+}) {
   return (
     <View className='flex-row items-center gap-3'>
       <BackButton onPress={onBack} />
       <Text
         accessibilityRole='header'
-        numberOfLines={2}
-        className='font-title text-foreground min-w-0 flex-1 text-[26px] leading-[31px]'
+        numberOfLines={isSmall ? 1 : 2}
+        maxFontSizeMultiplier={isSmall ? SMALL_TITLE_MAX_SCALE : undefined}
+        className={cn('font-title text-foreground min-w-0 flex-1', isSmall ? 'text-xl' : 'text-[26px] leading-[31px]')}
       >
         {title}
       </Text>

@@ -10,6 +10,7 @@ import { useAuth } from '@/auth/AuthProvider';
 import { Copy, goBack, GroupHeading, PageHeader, useAndroidBack } from '@/circles/parts';
 import { useMinuteClock, useMyCircles, useMyQuietPlaces } from '@/data/alerts';
 import { type AlertsAboutMe, alertsAboutMe, listNames, type MyAlertPlace } from '@/data/alertsModel';
+import { useMyBlocks } from '@/data/blocks';
 import { setHeardHere } from '@/data/places';
 import { useShowError } from '@/debug/DebugDetails';
 
@@ -24,19 +25,25 @@ export default function AlertsAboutYouScreen() {
   const showError = useShowError();
   const { circles, error: circlesError } = useMyCircles(uid);
   const { quiet, error: quietError } = useMyQuietPlaces(uid);
+  const { blocks, error: blocksError } = useMyBlocks(uid || null);
   const [tab, setTab] = useState<Tab>('person');
   const muted = String(useCSSVariable('--color-muted-foreground') ?? '');
   const nowMs = useMinuteClock();
   useAndroidBack(goBack);
 
-  const error = circlesError ?? quietError;
+  const error = circlesError ?? quietError ?? blocksError;
   useEffect(() => {
     if (error) showError("Couldn't load who hears about you. Try again.", error);
   }, [error, showError]);
 
+  // Waits for the blocks, so someone blocked never shows here for a moment; if they can't be read, the error says so.
+  const blockedUids = useMemo(
+    () => (blocks || blocksError ? new Set(Object.keys(blocks ?? {})) : null),
+    [blocks, blocksError],
+  );
   const view = useMemo(
-    () => (circles && quiet ? alertsAboutMe(uid, circles, quiet, nowMs) : null),
-    [circles, quiet, uid, nowMs],
+    () => (circles && quiet && blockedUids ? alertsAboutMe(uid, circles, quiet, nowMs, blockedUids) : null),
+    [circles, quiet, uid, nowMs, blockedUids],
   );
 
   const flip = (place: MyAlertPlace) =>

@@ -54,3 +54,10 @@ export function myBadge({ shows, words, notSent, missing, pause, noSignal }: Bad
   }
   return { word: shows === 'spot' ? words.live : words.places, tone: 'plain' };
 }
+
+/**
+ * The badge for one person you share with for a while. Such a share is always Live (the rules let its viewer read the
+ * Live record until it ends) and goes on through a break in a circle, so only the phone and its signal can change it.
+ */
+export const shareBadge = (phone: Omit<BadgeInputs, 'shows' | 'notSent'>): MyBadge | null =>
+  myBadge({ ...phone, shows: 'live', notSent: false });
