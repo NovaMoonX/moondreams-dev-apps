@@ -51,8 +51,9 @@ export const ROUGH_ACCURACY_M = 100;
 
 /**
  * How far behind the newest point the kept walk stops, so every upload reads at least this much again. The phone dates
- * a STOP back to the arrival and sends it after MOVING points that are newer, so the end of nearly every trip lands
- * behind the cursor; the core never dates one further back than its silence rule.
+ * a STOP back to the arrival, which it knows 3 minutes later, and sends it after MOVING points that are newer, so the
+ * end of nearly every trip lands behind the cursor. One dated further back (a silence first) goes up with the point
+ * that showed it.
  */
 export const SETTLE_MS = MOVING_SILENCE_MS;
 /**
@@ -94,7 +95,7 @@ export type HistoryStore = {
     fromMs: number,
     toMs: number,
   ): Promise<Array<[number, RawPoint]>>;
-  /** Writes the day unless one in the same zone was worked out from newer points (concurrent runs). */
+  /** Writes the day if `replacesDay` says so, in a transaction (concurrent runs). */
   writeDay(uid: string, key: string, day: StoredDay): Promise<void>;
   /** Day keys before `beforeKey` only, so a run never downloads the days it keeps. */
   dayKeysBefore(uid: string, beforeKey: string): Promise<string[]>;
@@ -103,7 +104,6 @@ export type HistoryStore = {
   readWork(uid: string): Promise<unknown>;
   /** Keeps the walk if `replacesWork` says so, in a transaction (concurrent runs). */
   writeWork(uid: string, work: HistoryWork): Promise<void>;
-  removeWork(uid: string): Promise<void>;
 };
 
 /** A zone the runtime knows, or UTC: a bad or missing zone never stops the day from being worked out. */
@@ -270,6 +270,35 @@ type WorkedDay = {
   work: HistoryWork | null;
 };
 
+/** Kept in the walk's place when it misses points: nothing carries on from it, so the next upload reads the day whole. */
+const wholeNext = (zone: string, day: string, nowMs: number): HistoryWork => ({
+  version: WORK_VERSION,
+  zone,
+  day,
+  throughMs: 0,
+  wholeAtMs: nowMs,
+  walk: { done: [], open: null },
+});
+
+/**
+ * Whether `next` takes a stored day's place when two runs finish at once: never over newer points, nor over a run that
+ * started later on the same ones (one that began before midnight would leave the day "here now" for good).
+ */
+export function replacesDay(
+  stored: Partial<StoredDay> | null,
+  next: StoredDay,
+): boolean {
+  if (
+    stored === null ||
+    stored.zone !== next.zone ||
+    typeof stored.throughKey !== 'number'
+  )
+    return true;
+  return stored.throughKey === next.throughKey
+    ? (stored.computedAt ?? 0) <= next.computedAt
+    : stored.throughKey < next.throughKey;
+}
+
 /** One day from its points: only those after `held` when there is one, else all of them. */
 async function workOutDay(
   store: HistoryStore,
@@ -338,14 +367,15 @@ export async function updateHistory(
   const days: string[] = [];
   let pointsRead = first === null ? 0 : 1;
   let carriedOn = false;
-  // A late batch with nothing newer: its points are worked in with the next newer one, which has to read them all.
+  // A late batch with nothing newer: its points are worked in with the next newer one, which has to read them all. The
+  // walk is replaced rather than removed, so a run still going can't put its own back.
   if (
     first === null &&
     cursor !== null &&
     spotAtMs !== null &&
     spotAtMs <= cursor - SETTLE_MS
   )
-    await store.removeWork(uid);
+    await store.writeWork(uid, wholeNext(zone, today, nowMs));
   if (first !== null) {
     // From the day of the last point already worked in: that day may have ended "here now", and the days since may
     // have no points at all (phone off), so each is worked out again up to today.
@@ -366,6 +396,7 @@ export async function updateHistory(
       stored !== null &&
       stored.zone === zone &&
       stored.day === today &&
+      stored.throughMs > 0 &&
       nowMs - stored.wholeAtMs < WHOLE_AGAIN_MS &&
       (spotAtMs === null || spotAtMs > stored.throughMs)
         ? stored
@@ -410,13 +441,21 @@ export type WorkCleanupStore = {
   remove(uid: string): Promise<void>;
 };
 
-/** The daily job: removes every kept walk that ends more than `WORK_KEPT_MS` ago or has no time. Returns how many. */
+/**
+ * The daily job: removes every kept walk that ends more than `WORK_KEPT_MS` ago or has no time, until `deadlineMs`; the
+ * next day's run finds the rest. Returns how many.
+ */
 export async function removeOldWork(
   store: WorkCleanupStore,
   nowMs: number,
+  {
+    deadlineMs = Number.POSITIVE_INFINITY,
+    clock = Date.now,
+  }: { deadlineMs?: number; clock?: () => number } = {},
 ): Promise<number> {
   let removed = 0;
   for (const uid of await store.owners()) {
+    if (clock() >= deadlineMs) break;
     const throughMs = await store.readThrough(uid);
     if (throughMs !== null && throughMs >= nowMs - WORK_KEPT_MS) continue;
     await store.remove(uid);

@@ -108,7 +108,7 @@ const workStore = (): WorkCleanupStore => {
 
 /**
  * Removes kept points 30 days old or more, once a day, so a person's path is removed within a day of turning 30 days
- * old. First it removes what working out a day left behind for a phone that stopped uploading (`waybi/historyWork`).
+ * old. Then it removes what working out a day left behind for a phone that stopped uploading (`waybi/historyWork`).
  */
 export const pruneWaybiPoints = onSchedule(
   {
@@ -119,20 +119,23 @@ export const pruneWaybiPoints = onSchedule(
   },
   async () => {
     const startedAt = Date.now();
-    // Caught on its own, so it never stops the points from being removed.
-    try {
-      const removed = await removeOldWork(workStore(), startedAt);
-      logger.info('waybi.historyWork.pruned', { removed });
-    } catch (error) {
-      logger.error('waybi.historyWork.pruneFailed', {
-        message: (error as Error)?.message ?? 'unknown',
-      });
-    }
     const result = await pruneOldPoints(store(), startedAt, {
       deadlineMs: startedAt + TIMEOUT_SECONDS * 1000 - DEADLINE_MARGIN_MS,
     });
     if (result.stoppedAt !== null)
       logger.warn('waybi.points.pruneStopped', result);
     else logger.info('waybi.points.pruned', result);
+    // After the points, in the time left, so it never holds them up.
+    try {
+      const removed = await removeOldWork(workStore(), startedAt, {
+        deadlineMs:
+          startedAt + TIMEOUT_SECONDS * 1000 - DEADLINE_MARGIN_MS / 2,
+      });
+      logger.info('waybi.historyWork.pruned', { removed });
+    } catch (error) {
+      logger.error('waybi.historyWork.pruneFailed', {
+        message: (error as Error)?.message ?? 'unknown',
+      });
+    }
   },
 );
