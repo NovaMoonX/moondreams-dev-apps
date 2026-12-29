@@ -93,6 +93,11 @@ def seed_sharing(me, live, point, stream):
         # Every grant also carries a stale Live part: only a circle still on Live, with no break, may honour it.
         grant = {'via': c[k], 'from': NOW + hour if k in ('onBreak', 'streamBreak', 'goLiveBreak') else 0}
         call('PUT', f'waybi/access/{s[k]}/{me}', {'stream': grant, 'goLive': {'via': c[k], 'from': 0}, 'spot': grant, 'places': grant}, 'owner')
+    # What each person may see of the others' choices, as the sharing trigger writes it (circleViews.ts): a block is Hidden.
+    call('PUT', f'waybi/circleViews/{c["blockedMe"]}', {
+        me: {me: {'joinedAt': NOW}, s['blockedMe']: {'joinedAt': NOW, 'level': 'nothing'}},
+        s['blockedMe']: {s['blockedMe']: {'joinedAt': NOW}, me: member('live')}}, 'owner')
+    call('PUT', f'waybi/circleViews/{c["removedMe"]}/{me}', {me: {'joinedAt': NOW}, s['removedMe']: member('live')}, 'owner')
     # A break is per circle (#1599): this owner is on a break from one circle and still On the map in another they
     # share with `me`, so the trigger points the grant at the other circle and the spot stays readable there.
     for k, level in (('breakOne', member('live', breakUntil=NOW + hour)), ('breakOneOther', member('live'))):
@@ -272,6 +277,16 @@ def sharing_cases(me, me_tok, sharing):
         ('leaving: right after leaving, the member list is refused', 'GET', f'waybi/circles/{c["leave"]}/members', None, me_tok, 'deny'),
         ('leaving: right after leaving, the circle\'s name is refused', 'GET', f'waybi/circles/{c["leave"]}/meta', None, me_tok, 'deny'),
         ('leaving: the one who left writes themselves back in', 'PUT', f'waybi/circles/{c["leave"]}/members/{me}', mine, me_tok, 'deny'),
+        # Each person's own list of what the others show them: theirs alone, and only while they're in the circle.
+        ('circle views: someone reads their own list', 'GET', f'waybi/circleViews/{c["blockedMe"]}/{me}', None, me_tok, 'allow'),
+        ('circle views: someone reads another member\'s list', 'GET', f'waybi/circleViews/{c["blockedMe"]}/{s["blockedMe"]}', None, me_tok, 'deny'),
+        ('circle views: someone reads what another member is shown of them', 'GET', f'waybi/circleViews/{c["blockedMe"]}/{s["blockedMe"]}/{me}', None, me_tok, 'deny'),
+        ('circle views: a member reads every list in the circle', 'GET', f'waybi/circleViews/{c["blockedMe"]}', None, me_tok, 'deny'),
+        ('circle views: a stranger reads a list', 'GET', f'waybi/circleViews/{c["blockedMe"]}/{me}', None, tok['stranger'], 'deny'),
+        ('circle views: signed out reads a list', 'GET', f'waybi/circleViews/{c["blockedMe"]}/{me}', None, None, 'deny'),
+        ('circle views: someone removed reads the list they had', 'GET', f'waybi/circleViews/{c["removedMe"]}/{me}', None, me_tok, 'deny'),
+        ('circle views: someone changes their own list', 'PUT', f'waybi/circleViews/{c["blockedMe"]}/{me}/{s["blockedMe"]}', mine, me_tok, 'deny'),
+        ('circle views: someone changes what another member is shown', 'PUT', f'waybi/circleViews/{c["blockedMe"]}/{s["blockedMe"]}/{me}', mine, me_tok, 'deny'),
         # Names on member records, which the circle's members see.
         ('circles: a member sets the name the circle sees', 'PATCH', f'waybi/circles/{c["live"]}/members/{me}', {'name': 'Nova'}, me_tok, 'allow'),
         ('circles: a member sets a name past 60 characters', 'PATCH', f'waybi/circles/{c["live"]}/members/{me}', {'name': 'x' * 61}, me_tok, 'deny'),

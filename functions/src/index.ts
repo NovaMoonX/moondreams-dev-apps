@@ -16,6 +16,7 @@ export { triggerBoxAction } from './apps/worth-the-wait/triggerBoxAction.js';
 export { syncWaybiCircleMember } from './apps/waybi/syncSharing.js';
 export { syncWaybiDirectShare } from './apps/waybi/syncSharing.js';
 export { syncWaybiBlock } from './apps/waybi/syncSharing.js';
+export { mendWaybiCircleViews } from './apps/waybi/circleViewJobs.js';
 export { requestWaybiAccountDeletion } from './apps/waybi/deletionCallables.js';
 export { cancelWaybiAccountDeletion } from './apps/waybi/deletionCallables.js';
 export { deleteDueWaybiAccounts } from './apps/waybi/deleteDueWaybiAccounts.js';

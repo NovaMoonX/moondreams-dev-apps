@@ -88,11 +88,14 @@ def main():
         'userCircles': {p: {'circle-fam': True} for p in people},
         'circlePlaces': {'circle-fam': {'place-home-1': {'name': 'Home', 'createdBy': 'nia'}}},
         'access': {o: {v: {'spot': grant, 'stream': grant, 'places': grant} for v in people if v != o} for o in people},
+        # What each may see of the others' choices, as the sharing trigger writes it (circleViews.ts).
+        'circleViews': {'circle-fam': {v: {**{o: member for o in people}, v: {'joinedAt': NOW}, 'mom': {**member, 'level': 'nothing'}}
+                                       for v in people}},
         'live': {p: spot() for p in people}, 'stream': {p: spot() for p in people},
     }, 'admin')
 
     print('\nRemoving alex from the circle')
-    alex = [Listener(p, 'alex') for p in ('waybi/live/nia', 'waybi/stream/nia', 'waybi/live/kai', 'waybi/circles/circle-fam/members', 'waybi/circlePlaces/circle-fam')]
+    alex = [Listener(p, 'alex') for p in ('waybi/live/nia', 'waybi/stream/nia', 'waybi/live/kai', 'waybi/circles/circle-fam/members', 'waybi/circleViews/circle-fam/alex', 'waybi/circlePlaces/circle-fam')]
     of_alex = [Listener('waybi/live/alex', 'nia'), Listener('waybi/stream/alex', 'kai')]
     kai = Listener('waybi/live/nia', 'kai')
     for l in (*alex, *of_alex, kai):

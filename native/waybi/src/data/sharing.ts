@@ -1,4 +1,7 @@
+import { getAuth } from '@react-native-firebase/auth';
 import { getDatabase, onValue, ref } from '@react-native-firebase/database';
+
+import { watchCircleAs } from './circleView';
 
 // Who sees whom: circles with a level per member, direct shares with an end time, and the grants the server derives
 // from them. The database rules decide every read; these readers only mirror the shapes.
@@ -181,22 +184,25 @@ export const watchCircleMeta = (
     onError,
   );
 
-/** A circle's members with each one's level and break; readable by its members only. */
+/**
+ * A circle's members with what each one shows the signed-in person: their level, break and Go Live. Read by its members
+ * only, from the list the server writes for each of them, where a block reads as Hidden (./circleView.ts).
+ */
 export const watchCircleMembers = (
   cid: string,
   onChange: (members: CircleMember[]) => void,
   onError: (error: Error) => void,
-) =>
-  watch(
-    `waybi/circles/${cid}/members`,
-    (value) =>
-      Object.entries(asRecord(value)).flatMap(([uid, record]) => {
-        const member = readMember(uid, record);
-        return member ? [member] : [];
-      }),
+): Unsubscribe => {
+  const uid = getAuth().currentUser?.uid;
+  if (!uid) return () => undefined;
+  return watchCircleAs(
+    (path, onValueAt, onErrorAt) =>
+      watch(path, (value) => value, onValueAt, onErrorAt),
+    { cid, uid, readMember },
     onChange,
     onError,
   );
+};
 
 /** The signed-in person's own record in one circle (level and break), or null once they aren't a member. */
 export const watchMyMembership = (

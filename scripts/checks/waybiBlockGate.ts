@@ -39,6 +39,8 @@ const RULE_EXCEPTIONS: Record<string, string> = {
 /** Records only the server writes, each read by the one person named, and whether they say anything about others. */
 const SERVER_WRITTEN: Record<string, string> = {
   liveWanted: "whether the person's own circles want them Live; names nobody",
+  circleViews:
+    "what the person may see of the others' choices in a circle; the server writes a block there as Hidden (`shownTo`)",
   directTo: 'shares running to the person; the block ends the share, and the mirror goes with it',
   myReports: "the person's own reports",
   deletions: "the person's own request to delete their account",

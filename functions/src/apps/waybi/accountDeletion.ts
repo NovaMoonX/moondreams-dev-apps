@@ -114,6 +114,7 @@ export const PERSON_KEYS_UNDER_OTHERS = [
 export const NODES_NOT_KEYED_BY_PERSON = [
   'circles',
   'circleTombstones',
+  'circleViews', // keyed by circle: leaving a circle removes their list there and their entry in everyone else's
   'circlePlaces', // circle-owned: settled by the places lane's leave-or-take rule
   'circleInvites', // keyed by circle: its current code; the sweep removes a code the person made (#1655)
   'invites', // keyed by code: a code the person made goes with them, the rest stay with their circles (#1655)
