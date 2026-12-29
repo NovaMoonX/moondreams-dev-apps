@@ -365,12 +365,20 @@ timeout 20 adb shell dumpsys notification --noredact < /dev/null 2>/dev/null | g
 adb exec-out screencap -p > "$OUT/power-save-notice.png" 2>/dev/null || true
 if [ "$posted" = yes ]; then
   note "Power saving notice: power saving on with Waybi tracking closed posted \"Power saving may pause sharing\"."
+  # The phone marks on its own device row that it notified its person (powerSaveAt), so the server skips its next one.
+  told_count() { curl -sf -H 'Authorization: Bearer owner' "$DB/waybi/devices/$ME.json?ns=$NS" | jq '[.[]? | .powerSaveAt | numbers] | length' 2>/dev/null || echo 0; }
+  sleep 5
+  note "Power saving notice: the device row says it already notified its person: $([ "$(told_count)" -ge 1 ] && echo yes || echo no)."
   adb shell settings put global low_power 0 < /dev/null
   adb shell dumpsys battery reset < /dev/null
   gone=no
   for _ in $(seq 1 10); do sleep 2; [ "$(notice_count)" -eq 0 ] && { gone=yes; break; }; done
   note "Power saving notice: power saving off took it away: $gone."
   [ "$gone" = yes ] || fail "the power saving notice stayed after power saving turned off."
+  # The next spot sent with power saving off clears the mark (reported: a spot may take longer than this wait).
+  cleared=no
+  for _ in $(seq 1 30); do sleep 4; [ "$(told_count)" -eq 0 ] && { cleared=yes; break; }; done
+  note "Power saving notice: the next spot with power saving off cleared the device row's mark: $cleared."
   adb shell dumpsys battery unplug < /dev/null
   adb shell settings put global low_power 1 < /dev/null
   for _ in $(seq 1 10); do sleep 2; [ "$(notice_count)" -ge 1 ] && break; done

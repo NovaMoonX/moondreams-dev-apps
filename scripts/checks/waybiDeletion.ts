@@ -786,4 +786,13 @@ await check(
   },
 );
 
+await check(
+  'deleting an account removes the power saving marks: the spot (saverAtMs) and the phone rows (powerSaveAt)',
+  () => {
+    // Both live inside nodes deleted whole: `waybi/live/{uid}` and `waybi/devices/{uid}` (Dec 29).
+    assert.ok(PERSON_NODES.includes('live'));
+    assert.ok(PERSON_NODES.includes('devices'));
+  },
+);
+
 console.log(`waybi deletion checks passed (${passed})`);

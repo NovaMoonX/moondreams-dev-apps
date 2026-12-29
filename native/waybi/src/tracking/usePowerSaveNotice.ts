@@ -1,4 +1,6 @@
+import { getApp } from '@react-native-firebase/app';
 import { getDatabase, onValue, ref } from '@react-native-firebase/database';
+import { getId, getInstallations } from '@react-native-firebase/installations';
 import { useEffect, useState } from 'react';
 import { Platform } from 'react-native';
 
@@ -12,6 +14,7 @@ import {
 import {
   isTrackingAvailable,
   savePowerSaveNotice,
+  setDevicePath,
   setSharingWindow,
 } from '../../modules/waybi-tracking';
 import { sharingWindow } from './sharingWindow';
@@ -44,6 +47,25 @@ export function usePowerSaveNotice(uid: string | null): void {
     return () => {
       stopIds();
       stopShares();
+    };
+  }, [on, uid]);
+
+  // This phone's row in `waybi/devices` (src/lib/notifications/deviceToken.ts), where tracking marks that it already
+  // notified its person, so the server skips its next "quiet" notification (Nova's yes, Dec 29).
+  useEffect(() => {
+    if (!on) return;
+    if (uid === null) {
+      setDevicePath(null);
+      return;
+    }
+    let live = true;
+    getId(getInstallations(getApp()))
+      .then((id) => {
+        if (live) setDevicePath(`waybi/devices/${uid}/${id}`);
+      })
+      .catch((error) => console.warn('Could not read this phone\'s install id for power saving', error));
+    return () => {
+      live = false;
     };
   }, [on, uid]);
 

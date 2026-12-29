@@ -72,6 +72,9 @@ class SyncWorker(context: Context, params: WorkerParameters) : Worker(context, p
             is BatchUpload.Step.Landed -> {
                 val batch = step.batch
                 TrackingController.uploaded(batch)
+                // The latest spot went up: with power saving off, the "already notified" mark goes too (PowerSaveNotice).
+                val power = applicationContext.getSystemService(Context.POWER_SERVICE) as? android.os.PowerManager
+                PowerSaveNotice.spotSent(applicationContext, power?.isPowerSaveMode == true)
                 counters.add("sync.batches")
                 counters.add("sync.points", batch.size.toLong())
                 // More may be waiting: a full batch, or the points kept while an earlier batch was still queued.
