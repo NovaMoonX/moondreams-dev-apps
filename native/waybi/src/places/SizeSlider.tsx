@@ -7,7 +7,7 @@ import { formatDistance, type Units } from '@/lib/units';
 
 import { PLACE_SIZE_STOPS, settleRadius } from './placeModel';
 
-// How big a place is: a track from 100 to 500 m (350 ft to 0.3 mi) with the four labeled stops, in the person's unit to tap (owner, Dec 21: "a slider with
+// How big a place is: a track from 60 to 500 m (200 ft to 0.3 mi) with the four labeled stops, in the person's unit to tap (owner, Dec 21: "a slider with
 // labeled stops", any size in between). The stops sit evenly along the track, so their labels never crowd, and the
 // sizes between two stops spread evenly between them. Dragging settles on a stop when it lands close to one.
 
@@ -140,7 +140,12 @@ export function SizeSlider({
               accessibilityState={{ selected: isOn }}
               onPress={() => onChange(stop.meters)}
               className='absolute h-11 justify-center'
-              style={position}
+              // The middle labels keep a little space on each side, so a long one never runs into its neighbour. The
+              // space is on the button, not the text, so the text shrinks to the narrower width instead of being cut.
+              style={[
+                position,
+                index > 0 && index < LAST ? { paddingHorizontal: 4 } : null,
+              ]}
             >
               <Text
                 numberOfLines={1}

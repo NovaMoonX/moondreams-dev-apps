@@ -8,6 +8,7 @@ import Foundation
 enum FirebaseBridge {
   private typealias AuthListener = @convention(block) (AnyObject?, AnyObject?) -> Void
   private typealias UpdateDone = @convention(block) (NSError?, AnyObject?) -> Void
+  private typealias ReadDone = @convention(block) (NSError?, AnyObject?) -> Void
 
   /// The class object, which answers class methods such as `+[FIRAuth auth]`.
   private static func classNamed(_ name: String) -> AnyObject? {
@@ -59,6 +60,23 @@ enum FirebaseBridge {
     guard let root = call(database, "reference"), root.responds(to: selector) else { return false }
     let completion: UpdateDone = { error, _ in done(error) }
     _ = root.perform(selector, with: values as NSDictionary, with: completion as AnyObject)
+    return true
+  }
+
+  /// One read of [path] from the server (`getDataWithCompletionBlock:`). [done] gets whether something is there, or
+  /// the error when the server couldn't be reached. False when the database isn't reachable through the bridge.
+  @discardableResult
+  static func read(_ path: String, done: @escaping (Bool?, NSError?) -> Void) -> Bool {
+    let childSelector = NSSelectorFromString("child:")
+    let getSelector = NSSelectorFromString("getDataWithCompletionBlock:")
+    guard let root = call(database, "reference"), root.responds(to: childSelector),
+          let ref = root.perform(childSelector, with: path)?.takeUnretainedValue() as? NSObject,
+          ref.responds(to: getSelector) else { return false }
+    let completion: ReadDone = { error, snapshot in
+      if let error { done(nil, error); return }
+      done(((snapshot as? NSObject)?.value(forKey: "exists") as? Bool) ?? false, nil)
+    }
+    _ = ref.perform(getSelector, with: completion as AnyObject)
     return true
   }
 }

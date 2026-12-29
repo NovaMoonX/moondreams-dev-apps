@@ -24,7 +24,6 @@ import {
 } from '@apps/runway/constants';
 import {
   selectBills,
-  selectEnvelopes,
   selectGoals,
   selectResolvedPlan,
 } from '@apps/runway/store/selectors/runwaySelectors';
@@ -33,6 +32,7 @@ import BillForm from '@apps/runway/forms/BillForm';
 import EnvelopeForm from '@apps/runway/forms/EnvelopeForm';
 import GoalForm from '@apps/runway/forms/GoalForm';
 import IncomeForm from '@apps/runway/forms/IncomeForm';
+import { useEnvelopesByUse } from '@apps/runway/hooks/useEnvelopesByUse';
 import type { PlanSection } from '@apps/runway/types';
 import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
 
@@ -148,7 +148,7 @@ function PlanChangePickerView({
   const { showOnPlan } = useRunwayUrlState();
   const sources = useAppSelector((state) => selectResolvedPlan(state, today));
   const bills = useAppSelector((state) => selectBills(state, today));
-  const envelopes = useAppSelector((state) => selectEnvelopes(state, today));
+  const { envelopes } = useEnvelopesByUse(today);
   const goals = useAppSelector((state) => selectGoals(state, today));
   const [query, setQuery] = useState('');
   const [step, setStep] = useState<'pick' | 'kind' | 'date'>(

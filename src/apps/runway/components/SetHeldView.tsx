@@ -40,6 +40,7 @@ import {
   getAccountMoveRoute,
   getHolderMoveCode,
 } from '@apps/runway/engine/holderMoves';
+import { useEnvelopesByUse } from '@apps/runway/hooks/useEnvelopesByUse';
 import { useUndoTransfer } from '@apps/runway/hooks/useUndoTransfer';
 import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
 import {
@@ -51,7 +52,6 @@ import { selectBalanceInputs } from '@apps/runway/store/selectors/balanceSelecto
 import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import {
   selectAccounts,
-  selectEnvelopes,
   selectGoals,
   selectItemLooks,
   selectMainAccountId,
@@ -154,7 +154,7 @@ function SetHeldView({
   const shares = useAppSelector((state) =>
     selectAccountSharesWaiting(state, today),
   );
-  const envelopes = useAppSelector((state) => selectEnvelopes(state, today));
+  const { envelopes } = useEnvelopesByUse(today);
   const goals = useAppSelector((state) => selectGoals(state, today));
   // The account's own share of Free to Spend is what in it can still be moved, the same figure Move money reads.
   const ownShare =

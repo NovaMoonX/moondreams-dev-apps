@@ -65,7 +65,6 @@ import {
   selectAllCards,
   selectAllHorizonItems,
   selectCostPaid,
-  selectEnvelopes,
   selectGoals,
   selectItemNames,
   selectStoppedBills,
@@ -84,6 +83,7 @@ import { describeCostWhen, describeCost } from '@apps/runway/utils/horizonText';
 import { isOfflineFailure } from '@apps/runway/utils/offlineText';
 import { UNDO_WINDOW_MS } from '@/lib/undo';
 import { getCardNamer } from '@apps/runway/engine/pairing';
+import { useEnvelopesByUse } from '@apps/runway/hooks/useEnvelopesByUse';
 
 const MAX_STOPS_SHOWN = 3;
 
@@ -163,7 +163,7 @@ function HorizonEndView({
   const emojiOf = useLiveEmojiResolver();
   const balances = useAppSelector(selectBalances);
   const paid = useAppSelector(selectCostPaid)[itemId];
-  const envelopes = useAppSelector((state) => selectEnvelopes(state, today));
+  const { envelopes } = useEnvelopesByUse(today);
   const goals = useAppSelector((state) => selectGoals(state, today));
   const versions = useAppSelector((state) => state.runway.versions);
   const items = useAppSelector((state) => state.runway.items);

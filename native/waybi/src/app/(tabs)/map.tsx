@@ -60,9 +60,12 @@ import { isMoving, type LatLon, metersBetween, type WhereAccess, whereLine } fro
 import { PersonPage } from '@/person/PersonPage';
 import { useReceivedLog } from '@/tracking/useReceivedLog';
 import { YouRow } from '@/map/YouRow';
+import { PermissionNudges } from '@/permissions/PermissionNudges';
+import { RequiredBanner, useRequiredBanner } from '@/permissions/RequiredBanner';
 import { NewsCard } from '@/news/NewsCard';
 import { useNewsCard } from '@/news/news';
 import { MyPin } from '@/map/MyPin';
+import { pinPhotoState, useMapReadyForPins, usePhotosReady } from '@/map/photoReady';
 import { RefreshingPin } from '@/map/pinRefresh';
 import { PlacesOnMap } from '@/places/PlacesOnMap';
 import { usePlaces } from '@/places/usePlaces';
@@ -463,6 +466,7 @@ export default function MapHome() {
   const { user } = useAuth();
   const uid = user?.uid ?? null;
   const myPhoto = useMyPhoto(uid).photo;
+  const banner = useRequiredBanner();
   const inFront = useInFront();
   const [nowMs, refreshNow] = useNow();
   const serverOffset = useServerOffset(inFront);
@@ -788,7 +792,8 @@ export default function MapHome() {
   // so the far, state, city and street views get their pictures too.
   useDevLook((look) => {
     touched.current = frameFor;
-    camera.current?.jumpTo({ center: [look.lon, look.lat], zoom: look.zoom });
+    // With the sheet's padding, as every other move here, so the spot lands in the part of the map on show.
+    camera.current?.jumpTo({ center: [look.lon, look.lat], zoom: look.zoom, padding: paddingAt(sheetIndex) });
   });
 
   const flyTo = useCallback(
@@ -868,6 +873,12 @@ export default function MapHome() {
   // Development builds count the style loads for the Maestro theme-switch flow (.maestro/ci/map-theme.yaml): one load
   // however often the theme switches, since a second one is what dropped the pins.
   const pinsKey = `:${scheme}`;
+  // Every photo on a pin is loaded off the map first, and its pin is made again once it has (src/map/photoReady.tsx).
+  const pinsReady = useMapReadyForPins(styleLoads);
+  const { ready: readyPhotos, warmers: photoWarmers } = usePhotosReady([
+    myPhoto,
+    ...pinned.map((person) => photos[person.member.uid] ?? null),
+  ]);
   // Dev builds only: whether the map has drawn every tile of the view it's on, so a screens flow takes its picture
   // after the tiles come in, not while they load (a streets picture once showed a blank map, Dec 28).
   const [tilesDrawn, setTilesDrawn] = useState(false);
@@ -905,6 +916,7 @@ export default function MapHome() {
           setMapSize({ width, height });
         }}
       >
+        {photoWarmers}
         {/* Until the map may start, its land colour stands in, so the screen looks the same a beat earlier. */}
         {mapStarted ? (
           <Map
@@ -936,7 +948,7 @@ export default function MapHome() {
                   key={person.member.uid}
                   id={person.member.uid}
                   lngLat={[spot.lon, spot.lat]}
-                  lookKey={`${pinsKey}:${pinLook(person)}`}
+                  lookKey={`${pinsKey}:${pinLook({ ...person, photo: pinPhotoState(photos[person.member.uid] ?? null, readyPhotos, pinsReady) })}`}
                   onPress={() => openPage(person)}
                 >
                   <View accessibilityLabel={pinLabel(person)}>
@@ -953,7 +965,11 @@ export default function MapHome() {
               );
             })}
             {mySpot ? (
-              <RefreshingPin key={`me${pinsKey}`} id='me' lngLat={[mySpot.lon, mySpot.lat]}>
+              <RefreshingPin
+                key={`me${pinsKey}:${pinPhotoState(myPhoto, readyPhotos, pinsReady)}`}
+                id='me'
+                lngLat={[mySpot.lon, mySpot.lat]}
+              >
                 <MyPin uid={uid ?? ''} name={user ? memberName(user) : null} photo={myPhoto} />
               </RefreshingPin>
             ) : null}
@@ -1107,6 +1123,10 @@ export default function MapHome() {
                     </Text>
                   ) : null}
                   {circles.failed && circles.list.length > 0 ? couldntLoad : null}
+                  {/* One at a time on the map, most important first, so the people stay in view at larger text: the banner
+                      in short, else one closable line (owner, Dec 23: flagged where it matters). Sharing shows them all. */}
+                  <RequiredBanner className='mb-2' short />
+                  {banner ? null : <PermissionNudges className='mb-2' max={1} />}
                 </View>
               }
               ListEmptyComponent={

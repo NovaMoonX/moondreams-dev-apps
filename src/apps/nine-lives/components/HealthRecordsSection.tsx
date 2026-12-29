@@ -14,6 +14,7 @@ import {
   selectIngestionDraftCountByHousehold,
 } from '../store/selectors';
 import type { HealthRecord } from '../types';
+import { getCatOptions } from '../utils/catOptions';
 import CountBadge from './CountBadge';
 import DetailsDisclosure from './DetailsDisclosure';
 import HealthRecordTimeline from './HealthRecordTimeline';
@@ -39,10 +40,7 @@ function HealthRecordsSection({ householdId }: HealthRecordsSectionProps) {
   const [modalOpenCount, setModalOpenCount] = useState(0);
   const [isIngestionOpen, setIsIngestionOpen] = useState(false);
 
-  const catOptions = useMemo(
-    () => cats.map((cat) => ({ label: cat.name, value: cat.id })),
-    [cats],
-  );
+  const catOptions = useMemo(() => getCatOptions(cats), [cats]);
 
   const openCreate = () => {
     setEditingRecord(null);

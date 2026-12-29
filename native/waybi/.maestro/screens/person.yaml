@@ -29,12 +29,13 @@ appId: dev.moondreams.waybi
     env:
       STEP: '1'
 - extendedWaitUntil:
-    visible: Directions to Kai
+    visible:
+      id: person-directions
     timeout: 15000
 - assertVisible: How close.*
 - assertVisible: Updated.*
-# The line on how exact the spot is sits under the button and may need a scroll at large text, so it isn't checked here
-# (npm run person:check has its words).
+- assertVisible:
+    id: person-page-exact
 - assertNotVisible:
     id: people-sheet-header
 - waitForAnimationToEnd:
@@ -65,6 +66,23 @@ appId: dev.moondreams.waybi
 - waitForAnimationToEnd:
     timeout: 3000
 - takeScreenshot: 02-mom-on-a-break
+# Her page also leads to the alerts about her (#1722); the sheet scrolls to it at large text.
+- scrollUntilVisible:
+    element:
+      id: person-alerts
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: person-alerts
+- extendedWaitUntil:
+    visible:
+      id: alerts-for-screen
+    timeout: 10000
+- back
+- extendedWaitUntil:
+    visible:
+      id: person-page
+    timeout: 10000
 - tapOn:
     id: back
 - extendedWaitUntil:
@@ -89,7 +107,8 @@ appId: dev.moondreams.waybi
     timeout: 20000
 - assertVisible: That spot is.*
 - assertNotVisible: How close.*
-- assertVisible: Directions to Kai
+- assertVisible:
+    id: person-directions
 - waitForAnimationToEnd:
     timeout: 3000
 - takeScreenshot: 03-kai-last-seen
