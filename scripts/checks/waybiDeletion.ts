@@ -263,14 +263,18 @@ async function seedWorld() {
           gone: { place1234: { arrive: true, leave: true, updatedAt: 1 } },
           b: { place1234: { arrive: true, leave: false, updatedAt: 1 } },
         },
+        // Someone they no longer share anything with (left the circle first): still cleared.
+        left: { gone: { place1234: { arrive: true, leave: true, updatedAt: 1 } } },
       },
       checkIns: {
         gone: { a: { kept: true } },
         a: { gone: { askedAt: 1 }, b: { askedAt: 1 } },
+        left: { gone: { askedAt: 1 } },
       },
       historyOff: {
         gone: { people: { a: true } },
         a: { people: { gone: true, b: true } },
+        left: { people: { gone: true } },
       },
       // One record in every other per-person node, so a node dropped from the list is caught here too.
       ...Object.fromEntries(
@@ -469,6 +473,8 @@ await check(
     // Their id under the others' alerts, check-in asks and day history switches is gone; the rest stays.
     PERSON_KEYS_UNDER_OTHERS.forEach((path) => {
       assert.equal(db.get(path('a', 'gone')), null, path('a', 'gone'));
+      // Also under someone they no longer shared anything with.
+      assert.equal(db.get(path('left', 'gone')), null, path('left', 'gone'));
     });
     assert.notEqual(db.get('waybi/alertsFor/a/b'), null);
     assert.notEqual(db.get('waybi/checkIns/a/b'), null);
