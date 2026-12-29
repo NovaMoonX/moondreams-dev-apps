@@ -402,9 +402,15 @@ check('the app and the server agree on the paths, the statuses and the longest r
   const statuses = /REPORT_STATUSES = \[([^\]]+)\]/.exec(server)?.[1].match(/[a-z]+/g);
   assert.deepEqual(statuses, Object.keys(STATUS_LOOK));
 });
-check('Report a problem is the same round button on every tab, with its words for screen readers', () => {
+check('Report a problem is a round button on the map only, and a row in words on Your account', () => {
   const button = readFileSync(join(ROOT, 'native/waybi/src/reports/ReportButton.tsx'), 'utf8');
-  assert.ok(/export function ReportButton\(\)/.test(button), 'it can look different from one tab to the next');
+  // Owner, Dec 29: "the bug icon only needs to be on the map tab". TabTop is the top of every other tab.
+  const drawsIt = (file) => /<ReportButton\b/.test(readFileSync(join(ROOT, `native/waybi/src/${file}.tsx`), 'utf8'));
+  assert.ok(drawsIt('app/(tabs)/map'), 'the map has no bug button');
+  for (const file of ['app/(tabs)/places', 'app/(tabs)/sharing', 'reports/TabTop'])
+    assert.ok(!drawsIt(file), `${file} has the bug button`);
+  const group = readFileSync(join(ROOT, 'native/waybi/src/reports/ProblemsGroup.tsx'), 'utf8');
+  assert.match(group, /title='Report a problem' onPress=\{\(\) => void openReport\(\)\}/);
   assert.ok(!/^\s*Report a problem\s*$/m.test(button), 'it shows its words');
   assert.ok(/accessibilityLabel=\{[^}]*'Report a problem'\}/s.test(button.replace(/\$\{[^}]*\}/g, '')), 'a screen reader hears no name');
 });

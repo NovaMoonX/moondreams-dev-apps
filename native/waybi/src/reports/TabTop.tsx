@@ -4,12 +4,11 @@ import { Text, useWindowDimensions, View } from 'react-native';
 
 import { AccountButton } from '@/account/AccountButton';
 
-import { ReportButton } from './ReportButton';
 import { topOutset } from './wide';
 
 /**
- * The top of a tab: its title, the round **Report a problem** button, any button of its own and, always in the corner,
- * your picture. They stay on one row at every size. `line` is only for what the screen under it doesn't already say.
+ * The top of a tab: its title, any button of its own and, always in the corner, your picture. They stay on one row at
+ * every size. `line` is only for what the screen under it doesn't already say.
  */
 export function TabTop({
   title,
@@ -38,7 +37,6 @@ export function TabTop({
           </Text>
         </View>
         <View className='shrink-0 flex-row items-start gap-2 pt-1'>
-          <ReportButton />
           {children}
           <AccountButton />
         </View>
