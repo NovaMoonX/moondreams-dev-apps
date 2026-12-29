@@ -66,6 +66,16 @@ export type PlaceOffers = {
 export const isQuiet = (mine: readonly CircleMember[], now: number) =>
   mine.some((me) => me.level === 'nothing' || onBreak(me.breakUntil, now));
 
+/** Dev readout: where the stay was and the nearest place to it, so "a-place" or "too-soon" says which. */
+function devWhere(at: { lat: number; lng: number; points: number } | null, places: readonly VisiblePlace[]) {
+  if (!at) return ', no stay';
+  const near = places
+    .map((p) => ({ p, m: Math.hypot((p.lat - at.lat) * 111320, (p.lng - at.lng) * 111320 * Math.cos((at.lat * Math.PI) / 180)) }))
+    .sort((a, b) => a.m - b.m)[0];
+  const where = `${at.lat.toFixed(4)},${at.lng.toFixed(4)} from ${at.points} points`;
+  return near ? `, stay ${where}, nearest ${near.p.key} ${Math.round(near.m)} m r${near.p.radiusM}` : `, stay ${where}`;
+}
+
 /** How many times, 2 s apart, a stay waits for its spot's map data before giving up until the map is opened again. */
 const TILES_TRIES = 30;
 
@@ -124,6 +134,8 @@ export function usePlaceOffers(input: {
       ? kindsAtSpot({ lat: stay.spot.lat, lon: stay.spot.lng })
       : null;
     return {
+      // For the dev readout only: the stay's spot and how long it ran.
+      stayAt: stay ? { lat: stay.spot.lat, lng: stay.spot.lng, points: points.length } : null,
       waitsForTiles: !!stay && kinds === null,
       keep: stopToKeep(stay, new Date(at).getTimezoneOffset()),
       answer: shouldSuggestPlace({
@@ -205,7 +217,7 @@ export function usePlaceOffers(input: {
         ? `waiting for map data (try ${tilesTry})`
         : stayAnswer.answer.ask
           ? 'ask'
-          : stayAnswer.answer.why;
+          : `${stayAnswer.answer.why}${devWhere(stayAnswer.stayAt, places)}`;
   const askKey = askNow ? areaCells(askNow)[4] : null;
   const stay = askNow && askKey !== answered ? askNow : null;
   const place = freshPlace && freshPlace.key !== answered ? freshPlace : null;
