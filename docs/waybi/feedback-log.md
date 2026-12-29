@@ -8,6 +8,12 @@ Everything the owner reports about Waybi, newest first: what she saw, where, wha
 
 Help answer: **Yes** when a person could meet the same thing (with its draft in `help/` once written), **No** when only the build could.
 
+## Dec 29
+
+| When (ET) | What she saw or said | What changed | Status | Help answer |
+| --------- | -------------------- | ------------ | ------ | ----------- |
+| 10:39 AM | On **Report a problem** being a bug icon on every tab, with a row in words on Your account: "No, the bug icon only needs to be on the map tab. We can keep "Report a problem", though." | The bug is on the map only; Places and Sharing no longer have it. **Your account** starts its Problems group with **Report a problem**, and shaking still asks ([#2020](https://github.com/NovaMoonX/moondreams-dev-apps/pull/2020)). `reports:check` fails if the bug comes back to another tab. | In progress ([#2020](https://github.com/NovaMoonX/moondreams-dev-apps/pull/2020)) | Yes: "How do I report a problem?" |
+
 ## Dec 28
 
 | When (ET) | What she saw or said | What changed | Status | Help answer |
