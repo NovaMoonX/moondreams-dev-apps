@@ -87,14 +87,16 @@ export const PERSON_NODES = [
   'historyAsks', // asks to see their day made to them; theirs to others are in PERSON_KEYS_UNDER_OTHERS
   'historyYes', // the people they said yes to, one by one
   'historyStart', // when they first said yes to sharing their day
+  'lookSettings', // who may Look at them (#1795); read here to stop asks from someone set to Never
   'breaks', // their breaks kept for day history, server-only (#1698)
   'liveWanted', // their own level, break and Go Live per circle, for their phone's Live (server-only writes)
 ] as const;
 
 /**
  * Their id as the second key under someone else's: what others asked to hear about them, the asks to check in they
- * made, and others' day history switches that name them. Cleared for everyone they were in a circle with, shared
- * with or were granted by, read before they leave.
+ * made, others' day history switches that name them, the asks to see a day they made and the yeses others gave them.
+ * Cleared under everyone who holds one (`holdersOf`), so someone they stopped sharing with before they deleted their
+ * account is cleared too, not only today's contacts (ported from #2033).
  */
 export const PERSON_KEYS_UNDER_OTHERS = [
   (other: string, uid: string) => `waybi/alertsFor/${other}/${uid}`, // #1708
@@ -102,6 +104,7 @@ export const PERSON_KEYS_UNDER_OTHERS = [
   (other: string, uid: string) => `waybi/historyOff/${other}/people/${uid}`, // #1698
   (other: string, uid: string) => `waybi/historyAsks/${other}/${uid}`, // asks to see a day they made
   (other: string, uid: string) => `waybi/historyYes/${other}/${uid}`, // yeses others gave them
+  (other: string, uid: string) => `waybi/lookSettings/${other}/${uid}`, // others' Look choice for them (#1795)
 ] as const;
 
 /**
@@ -346,6 +349,28 @@ async function contactsOf(store: SharingStore, uid: string) {
 }
 
 /** Clears their id under each contact's alerts, check-in asks and day history switches. */
+/**
+ * Everyone whose records under PERSON_KEYS_UNDER_OTHERS still name them, found by reading those nodes: someone they
+ * left a circle with, or stopped sharing with, is no longer a contact but can still hold one. Each node holds small
+ * settings and ask times, read once per deletion.
+ */
+async function holdersOf(store: SharingStore, uid: string): Promise<string[]> {
+  const holders = new Set<string>();
+  await Promise.all(
+    PERSON_KEYS_UNDER_OTHERS.map(async (path) => {
+      // The node is the path up to the holder's key: waybi/alertsFor, waybi/checkIns, waybi/historyOff and so on.
+      const node = path('\u0000', uid).split('/\u0000/')[0];
+      const tree = await store.read(node);
+      if (!tree || typeof tree !== 'object') return;
+      for (const other of Object.keys(tree)) {
+        if (other !== uid && (await store.read(path(other, uid))) !== null)
+          holders.add(other);
+      }
+    }),
+  );
+  return [...holders];
+}
+
 async function clearUnderOthers(
   store: SharingStore,
   uid: string,
@@ -392,7 +417,8 @@ export async function deleteAccount(
   const circles = await leaveCircles(store, uid, log);
   const shares = await endDirectShares(store, uid);
   await clearGrants(store, uid);
-  await clearUnderOthers(store, uid, contacts);
+  const holders = await holdersOf(store, uid);
+  await clearUnderOthers(store, uid, [...new Set([...contacts, ...holders])]);
   await Promise.all(personPaths(uid).map((path) => store.write(path, null)));
   await Promise.all(
     personDocuments(uid).map((path) => account.deleteDocument(path)),

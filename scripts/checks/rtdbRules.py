@@ -235,8 +235,13 @@ def sharing_cases(me, me_tok, sharing):
         ('day history: a yes to my ask does not reach days before it', 'GET', f'waybi/historyShared/{s["yesMe"]}/days/2026-12-21', None, me_tok, 'deny'),
         ('day history: a yes to my ask ends once it is turned off for me', 'GET', f'waybi/historyShared/{s["yesMeOff"]}/days/2026-12-22', None, me_tok, 'deny'),
         ('day history: the circle reads days from before my own yes', 'GET', f'waybi/historyShared/{s["live"]}/days/2026-12-21', None, me_tok, 'allow'),
-        # Asks to see a day: written only by the server; the owner and that asker read it.
-        ('day history: the asker reads their ask', 'GET', f'waybi/historyAsks/{s["live"]}/{me}', None, me_tok, 'allow'),
+        # Asks to see a day: written only by the server. The owner reads all of it; the asker reads only when they
+        # asked, never the answer, so a Not now and no answer look the same even in the database (owner, Dec 29).
+        ('day history: the asker reads when they asked', 'GET', f'waybi/historyAsks/{s["live"]}/{me}/askedAt', None, me_tok, 'allow'),
+        ('day history: the asker cannot read the whole ask', 'GET', f'waybi/historyAsks/{s["live"]}/{me}', None, me_tok, 'deny'),
+        ('day history: the asker cannot read the answer', 'GET', f'waybi/historyAsks/{s["live"]}/{me}/answer', None, me_tok, 'deny'),
+        ('day history: the asker cannot read when it was answered', 'GET', f'waybi/historyAsks/{s["live"]}/{me}/answeredAt', None, me_tok, 'deny'),
+        ('day history: the owner reads one ask whole', 'GET', f'waybi/historyAsks/{me}/{s["live"]}', None, me_tok, 'allow'),
         ('day history: the owner reads the asks to them', 'GET', f'waybi/historyAsks/{me}', None, me_tok, 'allow'),
         ('day history: someone reads another person\'s ask', 'GET', f'waybi/historyAsks/{s["live"]}/{s["stream"]}', None, me_tok, 'deny'),
         ('day history: someone writes an ask', 'PUT', f'waybi/historyAsks/{s["live"]}/{me}', {'askedAt': NOW}, me_tok, 'deny'),

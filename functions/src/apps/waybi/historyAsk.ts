@@ -22,7 +22,11 @@ export const HISTORY_ANSWER_WITHIN_MS = HISTORY_ASK_GAP_MS;
 export type HistoryAnswer = 'yes' | 'notNow';
 export const HISTORY_ANSWERS: readonly HistoryAnswer[] = ['yes', 'notNow'];
 
-/** `waybi/historyAsks/{owner}/{asker}`: written only by the server; the owner and that asker read it. */
+/**
+ * `waybi/historyAsks/{owner}/{asker}`: written only by the server. The owner reads it all; the asker reads only
+ * `askedAt`, so a Not now and no answer look the same to them even in the database (a Yes reaches them through
+ * `waybi/historyYes/{owner}/{asker}`).
+ */
 export type HistoryAskRecord = {
   askedAt: number;
   answer?: HistoryAnswer;
@@ -163,4 +167,119 @@ export function dayYesPush(ownerName: string, ownerUid: string): WaybiPush {
     collapseKey: `dayyes-${ownerUid.slice(0, 40)}`,
     ttlSeconds: 24 * 60 * 60,
   };
+}
+
+/** An ended ask (answered, or past its 7 days) is deleted by the daily job within 30 days of ending. */
+export const ENDED_ASK_KEPT_MS = 29 * DAY_MS;
+
+/** When an ask ended: its answer, or the end of its 7 days to answer. Null for a record that is no ask at all. */
+export function askEndedAt(value: unknown): number | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const { askedAt, answeredAt } = value as Record<string, unknown>;
+  if (typeof askedAt !== 'number') return null;
+  return typeof answeredAt === 'number'
+    ? answeredAt
+    : askedAt + HISTORY_ANSWER_WITHIN_MS;
+}
+
+/** Whether the daily job deletes this record: it ended 29 days ago or more, or it isn't an ask at all. */
+export const askIsDone = (value: unknown, nowMs: number): boolean => {
+  const ended = askEndedAt(value);
+  return ended === null || nowMs - ended >= ENDED_ASK_KEPT_MS;
+};
+
+/** What the daily job and the leave-a-circle trigger need, so scripts/checks/waybiHistoryAsk.ts runs them on plain objects. */
+export type DayAskRetentionStore = {
+  /** Everyone with asks made to them (the keys of `waybi/historyAsks`). */
+  askOwners(): Promise<string[]>;
+  /** The asks made to `owner`, by asker. */
+  asksTo(owner: string): Promise<Record<string, unknown>>;
+  /**
+   * Deletes `waybi/historyAsks/{owner}/{asker}` in a transaction, only if `done` still holds for what is there then,
+   * so a new ask written meanwhile is never lost. True when it was deleted.
+   */
+  removeAskIf(
+    owner: string,
+    asker: string,
+    done: (value: unknown) => boolean,
+  ): Promise<boolean>;
+  /** Everyone who gave a yes (the keys of `waybi/historyYes`). */
+  yesOwners(): Promise<string[]>;
+  /** The people `owner` said yes to. */
+  yesesOf(owner: string): Promise<string[]>;
+  /** Everyone in the circle now. */
+  membersOf(cid: string): Promise<string[]>;
+  /** Whether the two are both in any circle, at any level, a break included. */
+  shareACircle(a: string, b: string): Promise<boolean>;
+  /** Removes both people's yes to each other. */
+  removeYeses(a: string, b: string): Promise<void>;
+};
+
+/**
+ * After `uid` leaves `cid` or is taken out of it: a yes between them and anyone they no longer share any circle with
+ * is removed, both ways, so coming back together means being asked again. A break isn't leaving, so it keeps the yes.
+ * Mirrors forgetChoicesNoLongerShared for Looks. Returns how many pairs were cleared.
+ */
+export async function forgetYesesNoLongerShared(
+  store: DayAskRetentionStore,
+  uid: string,
+  cid: string,
+): Promise<number> {
+  // The circle's others come from the circle; a circle that is gone leaves only `uid`'s own yeses to go by, and each
+  // other member's own leaving runs this for them too.
+  const [mine, members] = await Promise.all([
+    store.yesesOf(uid),
+    store.membersOf(cid),
+  ]);
+  const others = [...new Set([...mine, ...members])].filter((o) => o !== uid);
+  const cleared = await Promise.all(
+    others.map(async (other) => {
+      if (await store.shareACircle(uid, other)) return false;
+      await store.removeYeses(uid, other);
+      return true;
+    }),
+  );
+  return cleared.filter(Boolean).length;
+}
+
+export type DayAskPruneResult = {
+  asks: number;
+  yeses: number;
+  /** True when the run stopped at its deadline; the next day's run carries on. */
+  stopped: boolean;
+};
+
+/**
+ * The daily job: deletes every ask that ended 29 days ago or more (so within 30 days of ending), and every yes between
+ * two people who no longer share a circle (a leave the trigger missed). Stops starting new people at `deadlineMs`.
+ */
+export async function pruneDayAsks(
+  store: DayAskRetentionStore,
+  nowMs: number,
+  {
+    deadlineMs = Number.POSITIVE_INFINITY,
+    clock = Date.now,
+  }: { deadlineMs?: number; clock?: () => number } = {},
+): Promise<DayAskPruneResult> {
+  let asks = 0;
+  let yeses = 0;
+  for (const owner of await store.askOwners()) {
+    if (clock() >= deadlineMs) return { asks, yeses, stopped: true };
+    for (const [asker, value] of Object.entries(await store.asksTo(owner)))
+      if (
+        askIsDone(value, nowMs) &&
+        (await store.removeAskIf(owner, asker, (v) => askIsDone(v, nowMs)))
+      )
+        asks += 1;
+  }
+  for (const owner of await store.yesOwners()) {
+    if (clock() >= deadlineMs) return { asks, yeses, stopped: true };
+    for (const viewer of await store.yesesOf(owner)) {
+      if (viewer === owner || (await store.shareACircle(owner, viewer)))
+        continue;
+      await store.removeYeses(owner, viewer);
+      yeses += 1;
+    }
+  }
+  return { asks, yeses, stopped: false };
 }

@@ -443,8 +443,38 @@ export async function updateHistory(
     if (seen > (cursor ?? -1)) await store.writeCursor(uid, seen);
     await shareDays(store, uid, days, nowMs);
   }
+  const removed = await removeOldHistory(store, uid, nowMs, zone);
+  return { days, removed };
+}
+
+/** What removing old history needs: the daily job runs it for everyone without the rest of the store. */
+export type HistoryCleanupStore = Pick<
+  HistoryStore,
+  | 'readZone'
+  | 'dayKeysBefore'
+  | 'removeDay'
+  | 'sharedDayKeysBefore'
+  | 'removeSharedDay'
+  | 'removeClockBefore'
+  | 'readBreaks'
+  | 'removeBreak'
+>;
+
+/**
+ * Removes a person's days older than 30 days (theirs and the copy others read), their clock marks past keeping and
+ * their breaks that ended more than 30 days ago. Run on every upload (updateHistory) and once a day for everyone
+ * (pruneWaybiPoints), so a phone that stops uploading still has its old history removed. Returns the days removed.
+ */
+export async function removeOldHistory(
+  store: HistoryCleanupStore,
+  uid: string,
+  nowMs: number,
+  knownZone?: string,
+): Promise<string[]> {
+  const zone = knownZone ?? zoneOrDefault(await store.readZone(uid));
+  const oldestKept = dayKey(nowMs - HISTORY_DAYS_KEPT * 86_400_000, zone);
   const removed: string[] = [];
-  // Only this function writes days (rules), so every key is a day: the pattern is a guard.
+  // Only updateHistory writes days (rules), so every key is a day: the pattern is a guard.
   for (const key of await store.dayKeysBefore(uid, oldestKept)) {
     if (!DAY_KEY.test(key) || key < oldestKept) {
       await store.removeDay(uid, key);
@@ -459,5 +489,32 @@ export async function updateHistory(
   for (const { cid, startMs, endMs } of await store.readBreaks(uid))
     if (endMs < nowMs - BREAKS_KEPT_MS)
       await store.removeBreak(uid, cid, startMs);
-  return { days, removed };
+  return removed;
+}
+
+export type HistoryCleanupResult = {
+  people: number;
+  days: number;
+  /** True when the run stopped at its deadline; the next day's run carries on. */
+  stopped: boolean;
+};
+
+/** The daily job: removeOldHistory for everyone with any day history, clock marks or breaks kept. */
+export async function removeOldHistoryForAll(
+  store: HistoryCleanupStore,
+  owners: string[],
+  nowMs: number,
+  {
+    deadlineMs = Number.POSITIVE_INFINITY,
+    clock = Date.now,
+  }: { deadlineMs?: number; clock?: () => number } = {},
+): Promise<HistoryCleanupResult> {
+  let people = 0;
+  let days = 0;
+  for (const uid of [...new Set(owners)].sort()) {
+    if (clock() >= deadlineMs) return { people, days, stopped: true };
+    days += (await removeOldHistory(store, uid, nowMs)).length;
+    people += 1;
+  }
+  return { people, days, stopped: false };
 }

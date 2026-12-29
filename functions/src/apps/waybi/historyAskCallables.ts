@@ -11,6 +11,8 @@ import {
   askForDay,
   dayAskPush,
   dayYesPush,
+  forgetYesesNoLongerShared,
+  type DayAskRetentionStore,
   type HistoryAnswer,
   type HistoryAskStore,
 } from './historyAsk.js';
@@ -183,3 +185,93 @@ export const answerWaybiDay = onCall(OPTIONS, async (request) => {
   logger.info('waybi.dayAsk.answered', { answer: choice, sent });
   return { day: result.day ?? null };
 });
+
+// The REST API's shallow read gives only a node's keys, without each person's records under it.
+async function keysUnder(root: Reference, path: string): Promise<string[]> {
+  const keys: string[] = [];
+  (await root.child(path).get()).forEach((child) => {
+    if (child.key !== null) keys.push(child.key);
+  });
+  return keys;
+}
+
+/** The daily job's and the leave trigger's view of `waybi/historyAsks` and `waybi/historyYes`. */
+export const dayAskRetentionStore = (
+  root: Reference,
+  ownersOf: (path: string) => Promise<string[]> = (path) =>
+    keysUnder(root, path),
+): DayAskRetentionStore => ({
+  askOwners: () => ownersOf('waybi/historyAsks'),
+  asksTo: async (owner) =>
+    ((await root.child(`waybi/historyAsks/${owner}`).get()).val() ??
+      {}) as Record<string, unknown>,
+  removeAskIf: async (owner, asker, done) => {
+    // The first pass may run on a cached value: "leave it" returns what it was given, so the server's value decides.
+    let removed = false;
+    const r = await root
+      .child(`waybi/historyAsks/${owner}/${asker}`)
+      .transaction(
+        (now: unknown) => {
+          removed = now !== null && done(now);
+          return removed ? null : now;
+        },
+        undefined,
+        false,
+      );
+    return r.committed && removed && !r.snapshot.exists();
+  },
+  yesOwners: () => ownersOf('waybi/historyYes'),
+  yesesOf: async (owner) =>
+    keysOf((await root.child(`waybi/historyYes/${owner}`).get()).val()),
+  membersOf: async (cid) =>
+    keysOf((await root.child(`waybi/circles/${cid}/members`).get()).val()),
+  shareACircle: async (a, b) => {
+    const [mine, theirs] = await Promise.all([
+      keysOf((await root.child(`waybi/userCircles/${a}`).get()).val()),
+      keysOf((await root.child(`waybi/userCircles/${b}`).get()).val()),
+    ]);
+    const both = mine.filter((cid) => theirs.includes(cid));
+    // In a circle together means both member records are there, whatever level or break.
+    const there = await Promise.all(
+      both.map(async (cid) => {
+        const [x, y] = await Promise.all([
+          root.child(`waybi/circles/${cid}/members/${a}`).get(),
+          root.child(`waybi/circles/${cid}/members/${b}`).get(),
+        ]);
+        return x.exists() && y.exists();
+      }),
+    );
+    return there.some(Boolean);
+  },
+  removeYeses: async (a, b) => {
+    await root.update({
+      [`waybi/historyYes/${a}/${b}`]: null,
+      [`waybi/historyYes/${b}/${a}`]: null,
+    });
+  },
+});
+
+/**
+ * After `uid`'s record in `cid` is removed (syncWaybiCircleMember): a yes to see the other's day between them and
+ * anyone they no longer share a circle with is removed. Never throws, so the sharing sync isn't held up.
+ */
+export async function forgetWaybiDayYesesFor(
+  root: Reference,
+  cid: string,
+  uid: string,
+): Promise<number> {
+  try {
+    const cleared = await forgetYesesNoLongerShared(
+      dayAskRetentionStore(root),
+      uid,
+      cid,
+    );
+    if (cleared > 0) logger.info('waybi.dayAsk.yesesForgotten', { cleared });
+    return cleared;
+  } catch (error) {
+    logger.warn('waybi.dayAsk.forgetFailed', {
+      code: (error as { code?: string })?.code ?? 'unknown',
+    });
+    return 0;
+  }
+}

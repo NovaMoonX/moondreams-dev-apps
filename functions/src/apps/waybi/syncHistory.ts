@@ -99,7 +99,7 @@ const keysBefore = async (at: Reference, beforeKey: string) => {
   return keys;
 };
 
-const historyStore = (root: Reference): HistoryStore => ({
+export const historyStore = (root: Reference): HistoryStore => ({
   readZone: async (uid) =>
     (await root.child(`waybi/history/${uid}/zone`).get()).val(),
   readClock: async (uid) =>

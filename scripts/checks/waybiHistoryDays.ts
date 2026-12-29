@@ -7,6 +7,7 @@ import {
   dayBounds,
   dayKey,
   reshareAfterBreak,
+  removeOldHistoryForAll,
   reshareFromStart,
   toKept,
   updateHistory,
@@ -684,5 +685,60 @@ await check(
     assert.equal(db.shared.size, 0);
   },
 );
+
+// Owner, Dec 29: the 30-day cleanup runs on the server every day too, not only when the phone uploads, so a phone
+// that stops uploading still has its old days, the copy others read, clock marks and breaks removed.
+await check(
+  'the daily job removes old history for a phone that stopped uploading',
+  async () => {
+    const db = memory(NY);
+    const now = Date.UTC(2026, 11, 29, 17);
+    const day = (): StoredDay => ({
+      zone: NY,
+      entries: [],
+      computedAt: 1,
+      throughKey: 1,
+    });
+    for (const key of ['2026-11-01', '2026-11-28', '2026-12-20']) {
+      db.days.set(key, day());
+      db.shared.set(key, day());
+    }
+    db.mark(now - 40 * DAY, now - 40 * DAY, 0);
+    db.mark(now - 2 * DAY, now - 2 * DAY, 0);
+    db.breaks = [
+      { cid: 'family', startMs: now - 40 * DAY, endMs: now - 39 * DAY },
+      { cid: 'family', startMs: now - 3 * DAY, endMs: now - 2 * DAY },
+    ];
+    // No points and no upload: only the daily job runs.
+    const r = await removeOldHistoryForAll(db.store, ['kai', 'kai'], now);
+    assert.deepEqual(r, { people: 1, days: 2, stopped: false });
+    assert.deepEqual([...db.days.keys()], ['2026-12-20']);
+    assert.deepEqual([...db.shared.keys()], ['2026-12-20']);
+    assert.deepEqual(
+      db.clock.map((m) => m.throughMs),
+      [now - 2 * DAY],
+    );
+    assert.deepEqual(
+      db.breaks.map((b) => b.startMs),
+      [now - 3 * DAY],
+    );
+    assert.equal(db.points.size, 0);
+  },
+);
+
+await check('the daily job stops at its deadline and says so', async () => {
+  const db = memory(NY);
+  let t = 0;
+  const r = await removeOldHistoryForAll(
+    db.store,
+    ['a', 'b', 'c'],
+    Date.UTC(2026, 11, 29),
+    {
+      deadlineMs: 2,
+      clock: () => t++,
+    },
+  );
+  assert.deepEqual(r, { people: 2, days: 0, stopped: true });
+});
 
 console.log(`waybi history checks passed (${passed})`);

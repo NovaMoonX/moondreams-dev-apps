@@ -248,14 +248,37 @@ async function seedWorld() {
           gone: { place1234: { arrive: true, leave: true, updatedAt: 1 } },
           b: { place1234: { arrive: true, leave: false, updatedAt: 1 } },
         },
+        // Someone they no longer share anything with (left the circle first): still cleared.
+        left: {
+          gone: { place1234: { arrive: true, leave: true, updatedAt: 1 } },
+        },
       },
       checkIns: {
         gone: { a: { kept: true } },
         a: { gone: { askedAt: 1 }, b: { askedAt: 1 } },
+        left: { gone: { askedAt: 1 } },
       },
       historyOff: {
         gone: { people: { a: true } },
         a: { people: { gone: true, b: true } },
+        left: { people: { gone: true } },
+      },
+      // Asks to see a day they made, and yeses others gave them, under a contact and a former contact.
+      historyAsks: {
+        gone: { a: { askedAt: 1 } },
+        a: {
+          gone: { askedAt: 1, answer: 'notNow', answeredAt: 2 },
+          b: { askedAt: 1 },
+        },
+        left: { gone: { askedAt: 1 } },
+      },
+      historyYes: {
+        gone: { a: { day: '2026-12-01', at: 1 } },
+        a: {
+          gone: { day: '2026-12-01', at: 1 },
+          b: { day: '2026-12-01', at: 1 },
+        },
+        left: { gone: { day: '2026-12-01', at: 1 } },
       },
       // One record in every other per-person node, so a node dropped from the list is caught here too.
       ...Object.fromEntries(
@@ -269,6 +292,8 @@ async function seedWorld() {
               'alertsFor',
               'checkIns',
               'historyOff',
+              'historyAsks',
+              'historyYes',
             ].includes(node),
         ).map((node) => [node, { gone: { kept: true }, a: { kept: true } }]),
       ),
@@ -447,7 +472,11 @@ await check(
     // Their id under the others' alerts, check-in asks and day history switches is gone; the rest stays.
     PERSON_KEYS_UNDER_OTHERS.forEach((path) => {
       assert.equal(db.get(path('a', 'gone')), null, path('a', 'gone'));
+      // Also under someone they no longer shared anything with.
+      assert.equal(db.get(path('left', 'gone')), null, path('left', 'gone'));
     });
+    assert.notEqual(db.get('waybi/historyAsks/a/b'), null);
+    assert.notEqual(db.get('waybi/historyYes/a/b'), null);
     assert.notEqual(db.get('waybi/alertsFor/a/b'), null);
     assert.notEqual(db.get('waybi/checkIns/a/b'), null);
     assert.equal(db.get('waybi/historyOff/a/people/b'), true);
@@ -725,7 +754,6 @@ await check(
   },
 );
 
-
 await check(
   'two checks that both find the account gone on a cold start sign out once, with no false error',
   async () => {
@@ -734,7 +762,10 @@ await check(
     const signOut = oneAtATime(async () => {
       started += 1;
       await new Promise((resolve) => setTimeout(resolve, 5));
-      if (!signedIn) throw Object.assign(new Error('no user'), { code: 'auth/no-current-user' });
+      if (!signedIn)
+        throw Object.assign(new Error('no user'), {
+          code: 'auth/no-current-user',
+        });
       signedIn = false;
     });
     await Promise.all([signOut(), signOut()]);
