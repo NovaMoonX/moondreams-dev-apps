@@ -1,3 +1,4 @@
+# Probe run for #2028's place icons beside people (throwaway, never merged).
 # Pins drawn as they should be (Nova, Dec 25: her pin was an empty circle though she had set a photo; the Mac's
 # emulator then showed pins as blank white discs; dots must never cover each other). CI's emulator draws pins, so
 # scripts/checkPinPixels.py reads these pictures after the run and fails the run on a blank pin, a pin with no
