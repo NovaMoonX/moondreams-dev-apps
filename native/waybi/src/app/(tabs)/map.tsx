@@ -1040,7 +1040,7 @@ export default function MapHome() {
             { name: 'sheet', box: { left: 0, top: position.value, right: mapSize.width, bottom: mapSize.height } as Box | null },
             // You, Add someone and Report a problem down the right side, which reach below the top controls (on the OnePlus 12
             // and the folded Fold 8 the empty tap still opened Report a problem, #2022's second run).
-            { name: 'side-buttons', box: { left: mapSize.width - 72, top: 0, right: mapSize.width, bottom: sideBottom } as Box | null },
+            { name: 'side-buttons', box: sideColumn as Box | null },
             { name: 'center-on-me', box: inMap(center) },
             { name: 'credit', box: inMap(credit) },
             { name: 'whats-new', box: inMap(news) },
@@ -1175,6 +1175,10 @@ export default function MapHome() {
     bottomCovered: sheetHeightAt(sheetIndex) + RIDE_HEIGHT + newsRoom,
   });
   const [edgeWidths, setEdgeWidths] = useState<Record<string, number>>({});
+  // You, Add someone and Report a problem down the right side reach below the top row: no edge pill sits under them
+  // (a pill to the east showed only its arrow, OnePlus 12 and folded Fold 8, #2022's third run). The pile's empty tap
+  // keeps clear of the same column.
+  const sideColumn = { left: mapSize.width - SIDE_COLUMN_PT, top: 0, right: mapSize.width, bottom: sideBottom };
   const edgeKey = `${pinned
     .map((person) => `${person.member.uid}@${(person.spot as LiveSpot).lat},${(person.spot as LiveSpot).lon}`)
     .join('|')}:${mapMoved}:${mapSize.width}x${mapSize.height}:${sheetIndex}:${newsRoom}:${middleHeight}:${topCovered}`;
@@ -1519,7 +1523,7 @@ export default function MapHome() {
               const cos = Math.cos(marker.angle);
               const sin = Math.sin(marker.angle);
               // The arrow touches the pill where the line from its middle along the arrow leaves it, pointing out.
-              const at = pillCenter(marker, { width, height: PILL_HEIGHT_PT }, edgeArea);
+              const at = pillCenter(marker, { width, height: PILL_HEIGHT_PT }, edgeArea, undefined, [sideColumn]);
               const reach = Math.min(Math.abs(cos) > 1e-6 ? width / 2 / Math.abs(cos) : Infinity, Math.abs(sin) > 1e-6 ? PILL_HEIGHT_PT / 2 / Math.abs(sin) : Infinity) + ARROW_TOUCH_PT;
               return (
                 <View key={marker.key} pointerEvents='box-none' style={[styles.edgeSlot, { left: at.x - 120, top: at.y - 24 }]}>
@@ -1928,6 +1932,9 @@ export default function MapHome() {
 }
 
 // Rounded 28pt at the top with the 40×5 handle and no shadow, as the shared Sheet draws it.
+/** The column of round buttons down the right side: 44pt buttons, 16pt from the edge, and room around them. */
+const SIDE_COLUMN_PT = 72;
+
 const styles = StyleSheet.create({
   // Read by Maestro, never seen: a line too small and faint to show, in development builds only.
   probe: { position: 'absolute', left: 0, top: 0, fontSize: 2, lineHeight: 3, opacity: 0.02 },

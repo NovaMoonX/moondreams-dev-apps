@@ -133,6 +133,39 @@ export function alertsFor(
   };
 }
 
+/** One heading's places on Alerts about someone: the circle(s) they come from, or none with one shared circle. */
+export type AlertPlaceGroup = { key: string; heading: string | null; cid: string | null; places: AlertPlace[] };
+
+/**
+ * The places grouped by the circle they come from when you share more than one circle with the person, so two places
+ * called Home, one in each circle, can be told apart (build lane, #2020's review). A place both circles hold sits under
+ * both names together ("Family and Friends"), once, since its alert is one switch. With one shared circle there is one
+ * group and no heading, as before.
+ */
+export function placeGroups(view: AlertsFor): AlertPlaceGroup[] {
+  if (view.circles.length <= 1) return [{ key: 'all', heading: null, cid: null, places: view.places }];
+  const order = view.circles.map((circle) => circle.name);
+  const groups = new Map<string, AlertPlaceGroup>();
+  for (const place of view.places) {
+    const names = [...place.circleNames].sort((a, b) => order.indexOf(a) - order.indexOf(b));
+    const key = names.join('\u0000');
+    const group = groups.get(key) ?? {
+      key,
+      heading: listNames(names),
+      cid: view.circles.find((circle) => circle.name === names[0])?.cid ?? null,
+      places: [],
+    };
+    group.places.push(place);
+    groups.set(key, group);
+  }
+  // One circle's own places first, in the circles' order, then places held by more than one.
+  return [...groups.values()].sort((a, b) => {
+    const as = a.key.split('\u0000');
+    const bs = b.key.split('\u0000');
+    return as.length - bs.length || order.indexOf(as[0]) - order.indexOf(bs[0]);
+  });
+}
+
 /** "Family and Friends", "Family, Friends and Work". */
 export function listNames(names: string[]): string {
   if (names.length <= 1) return names[0] ?? '';

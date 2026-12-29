@@ -37,10 +37,9 @@ appId: dev.moondreams.waybi
 - tapOn:
     id: person-check-in
 # The button says Asked once the ask went (on three-button the tap did go: the line was under the fold, #2022).
+# The label is the button's child, so it's matched by its words alone (whole text, so not "Asked at ...").
 - extendedWaitUntil:
-    visible:
-      id: person-check-in
-      text: Asked
+    visible: Asked
     timeout: 30000
 # The line can sit under the fold of the sheet (three-button phones): scrolled to, as a person would.
 - scrollUntilVisible:

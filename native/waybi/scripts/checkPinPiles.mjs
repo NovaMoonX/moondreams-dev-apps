@@ -331,6 +331,24 @@ const cases = [
     },
   ],
   [
+    'an edge pill never sits under a control: the round buttons down the right side (#2022, OnePlus 12 and folded Fold 8)',
+    () => {
+      const area = { left: 0, top: 80, right: 400, bottom: 500 };
+      // You, Add someone and Report a problem: a 72pt column at the right, reaching to 240 (below the top row).
+      const side = { left: 328, top: 0, right: 400, bottom: 240 };
+      const overlaps = (c, w, h, b) => c.x - w / 2 < b.right && c.x + w / 2 > b.left && c.y - h / 2 < b.bottom && c.y + h / 2 > b.top;
+      for (const at of [{ x: 400, y: 120 }, { x: 400, y: 200 }, { x: 370, y: 80 }, { x: 400, y: 239 }]) {
+        for (const width of [80, 160, 300]) {
+          const c = pillCenter(at, { width, height: 44 }, area, 8, [side]);
+          assert.ok(!overlaps(c, width, 44, side), `clear of the buttons: ${JSON.stringify([at, width, c])}`);
+          assert.ok(c.x - width / 2 >= 8 - 1e-6 && c.x + width / 2 <= 392 + 1e-6 && c.y - 22 >= 88 - 1e-6 && c.y + 22 <= 492 + 1e-6, `on the map: ${JSON.stringify([at, width, c])}`);
+        }
+      }
+      // A pill already clear of the column doesn't move.
+      assert.deepEqual(pillCenter({ x: 370, y: 400 }, { width: 80, height: 44 }, area, 8, [side]), { x: 352, y: 400 });
+    },
+  ],
+  [
     'with the new-place card up, a pill to the north sits just below the card, not under it (Dec 28)',
     () => {
       // Top row ends at 80; the card under it is 72 tall plus its 8 gap: topCovered 160. Sheet and its row cover 300.
