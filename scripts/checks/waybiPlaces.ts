@@ -623,6 +623,7 @@ check(
       createdBy: 'me',
       addedByName: null,
       isLeft: false,
+      createdAt: 0,
     };
     const mine = { ...base, key: 'mine', isMine: true, circleIds: [] };
     const fam = { ...base, key: 'fam', isMine: false, circleIds: ['fam'] };
