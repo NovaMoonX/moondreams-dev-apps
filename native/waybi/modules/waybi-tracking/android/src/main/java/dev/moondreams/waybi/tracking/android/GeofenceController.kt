@@ -24,6 +24,9 @@ import dev.moondreams.waybi.tracking.Point
 import dev.moondreams.waybi.tracking.Visit
 import dev.moondreams.waybi.tracking.VisitKind
 import com.google.android.gms.tasks.Task
+import com.google.firebase.database.DataSnapshot
+import com.google.firebase.database.DatabaseError
+import com.google.firebase.database.ValueEventListener
 import com.google.android.gms.tasks.TaskCompletionSource
 import com.google.android.gms.tasks.Tasks
 import org.json.JSONArray
@@ -334,6 +337,24 @@ internal object GeofenceController {
      * send it on reconnecting, even to circles that stopped hearing in the meantime (Hidden, a break, a place's switch
      * off): the emulator check showed exactly that on Dec 28 (#1974). The read also finds a visit already there.
      */
+    /** The database connection as the SDK reports it (`.info/connected`), watched once a run from the first send. */
+    @Volatile private var connected = false
+    @Volatile private var watchingConnection = false
+    private fun watchConnection(root: com.google.firebase.database.DatabaseReference) {
+        if (watchingConnection) return
+        watchingConnection = true
+        root.child(".info/connected").addValueEventListener(object : ValueEventListener {
+            override fun onDataChange(snapshot: DataSnapshot) {
+                val now = snapshot.getValue(Boolean::class.java) == true
+                val cameBack = now && !connected
+                connected = now
+                // Back online: send what waited, deciding who hears now.
+                if (cameBack) thread.execute { sendWaiting() }
+            }
+            override fun onCancelled(error: DatabaseError) = Unit
+        })
+    }
+
     private fun sendWaiting(): List<Task<Boolean>> {
         val uid = TrackingController.uid ?: return emptyList()
         val all = JSONArray(prefs().getString(VISITS, "[]"))
@@ -341,6 +362,14 @@ internal object GeofenceController {
             .filter { it.optString("uid") == uid && !it.optBoolean("sent", true) }
         if (waiting.isEmpty()) return emptyList()
         val root = FirebaseSetup.database(context).reference
+        // Only while the database is connected: offline, the read below can be answered from the phone's own copy and
+        // the write queued in the SDK, which then goes once back online even if the person has gone Hidden, started a
+        // break or turned the place off meanwhile (visits-offline.yaml, Dec 28). Online, who hears is decided first.
+        watchConnection(root)
+        if (!connected) {
+            TrackingController.counters.add("visits.waitingOnline")
+            return emptyList()
+        }
         return waiting.mapNotNull { v ->
             val upload = audienceUpload(uid, v) ?: return@mapNotNull null
             sending[upload.id]?.let { return@mapNotNull it }
@@ -417,6 +446,12 @@ internal object GeofenceController {
      */
     fun sendWaitingAndWait(appContext: Context): Boolean {
         init(appContext)
+        // The job runs once the phone has a network; the database connects a moment later. Wait for it, and if it
+        // doesn't come, ask to run again rather than report the visits sent.
+        watchConnection(FirebaseSetup.database(context).reference)
+        val until = SystemClock.elapsedRealtime() + 15_000
+        while (!connected && SystemClock.elapsedRealtime() < until) Thread.sleep(250)
+        if (!connected) return false
         val tasks = thread.submit<List<Task<Boolean>>> { sendWaiting() }.get(10, TimeUnit.SECONDS)
         if (tasks.isEmpty()) return true
         return try {
