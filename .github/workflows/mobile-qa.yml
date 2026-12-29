@@ -342,6 +342,12 @@ jobs:
         if: env.RUN == 'true'
         run: |
           npm ci
+      # The NDK the build needs, ahead of Gradle and with three tries (scripts/ciSdkGet.sh): one broken download failed a
+      # whole phone part 1 minute into its build (#2019, Dec 28). Not kept in the Actions cache: how full that is can't
+      # be seen, and pushing the Gradle cache out would cost every run more than a rare second download.
+      - name: Get the Android NDK
+        if: env.RUN == 'true'
+        run: bash scripts/ciSdkGet.sh
       - name: Build the development app for Android
         if: env.RUN == 'true'
         run: |
