@@ -12,6 +12,7 @@ import {
   hearsState,
   ownerLine,
   placesHeading,
+  placeGroups,
   quietLine,
   quietSaidAtTop,
   readAlertChoices,
@@ -261,6 +262,31 @@ check("the places heading names the shared circles, since others' places are lis
     placesHeading(alertsFor('kai', [family, friends], {}, NOW).circles),
     'Places in Family and Friends',
   );
+});
+
+check('with two shared circles, the places sit under each circle, so two places called Home can be told apart', () => {
+  const work = {
+    cid: 'wk',
+    name: 'Work',
+    members: [member('me', 'Test Person', 'live'), member('kai', 'Kai', 'places')],
+    places: [place('w-home', 'Home', 'home'), place('p-park', 'Park')],
+  };
+  const groups = placeGroups(alertsFor('kai', [family, work, friends], {}, NOW));
+  // One circle's own places first, in the circles' order; a place two circles hold, once, under both names.
+  assert.deepEqual(
+    groups.map((g) => [g.heading, g.cid, g.places.map((p) => p.name)]),
+    [
+      ['Family', 'fam', ['School']],
+      ['Work', 'wk', ['Home']],
+      ['Family and Friends', 'fam', ['Home']],
+      ['Friends and Work', 'fr', ['Park']],
+    ],
+  );
+});
+
+check('with one shared circle, one group and no heading, as before', () => {
+  const groups = placeGroups(alertsFor('kai', [family], {}, NOW));
+  assert.deepEqual(groups.map((g) => [g.heading, g.places.length]), [[null, 2]]);
 });
 
 console.log(`Alert checks: ${passed}/${passed + failed} passed`);
