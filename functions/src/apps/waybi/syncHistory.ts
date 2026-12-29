@@ -4,6 +4,7 @@ import { logger } from 'firebase-functions';
 import { onValueWritten } from 'firebase-functions/v2/database';
 
 import {
+  replacesWork,
   updateHistory,
   type HistoryStore,
   type RawPoint,
@@ -89,12 +90,27 @@ const historyStore = (root: Reference): HistoryStore => ({
   removeDay: async (uid, key) => {
     await root.child(`waybi/history/${uid}/days/${key}`).remove();
   },
+  readWork: async (uid) =>
+    (await root.child(`waybi/historyWork/${uid}`).get()).val(),
+  writeWork: async (uid, work) => {
+    await root
+      .child(`waybi/historyWork/${uid}`)
+      .transaction(
+        (now: unknown) => (replacesWork(now, work) ? work : undefined),
+        undefined,
+        false,
+      );
+  },
+  removeWork: async (uid) => {
+    await root.child(`waybi/historyWork/${uid}`).remove();
+  },
 });
 
 /**
  * Works out a person's days again whenever their phone uploads (each upload batch rewrites `waybi/live/{uid}` once),
  * or their time zone changes. No `retry`, as with the sharing triggers: a missed run is caught up by the next upload,
- * since the cursor only moves past points that were read.
+ * since the cursor only moves past points that were read. An upload reads the points since the kept walk
+ * (`waybi/historyWork/{uid}`), not the whole day: `pointsRead` in the log should stay about the same all day.
  */
 const OPTIONS = {
   region: 'us-central1',
@@ -102,12 +118,18 @@ const OPTIONS = {
   timeoutSeconds: 120,
 } as const;
 
-async function run(root: Reference, uid: string): Promise<void> {
-  const r = await updateHistory(historyStore(root), uid, Date.now());
+async function run(
+  root: Reference,
+  uid: string,
+  spotAtMs: number | null,
+): Promise<void> {
+  const r = await updateHistory(historyStore(root), uid, Date.now(), spotAtMs);
   if (r.days.length > 0 || r.removed.length > 0) {
     logger.info('waybi.history.updated', {
       days: r.days.length,
       removed: r.removed.length,
+      pointsRead: r.pointsRead,
+      carriedOn: r.carriedOn,
     });
   }
 }
@@ -116,7 +138,12 @@ export const updateWaybiHistoryOnUpload = onValueWritten(
   { ...OPTIONS, ref: '/waybi/live/{uid}' },
   async (event) => {
     if (!event.data.after.exists()) return;
-    await run(event.data.after.ref.root, event.params.uid);
+    const spotAtMs: unknown = event.data.after.child('atMs').val();
+    await run(
+      event.data.after.ref.root,
+      event.params.uid,
+      typeof spotAtMs === 'number' ? spotAtMs : null,
+    );
   },
 );
 
@@ -128,10 +155,11 @@ export const updateWaybiHistoryOnZone = onValueWritten(
       event.data.before.val() === event.data.after.val()
     )
       return;
-    // A new zone moves every midnight: the cursor is dropped so the kept days are worked out again in it.
+    // A new zone moves every midnight: the cursor and the walk are dropped so the kept days are worked out again in it.
     const root = event.data.after.ref.root;
     await root.child(`waybi/meta/historyCursor/${event.params.uid}`).remove();
+    await root.child(`waybi/historyWork/${event.params.uid}`).remove();
     await root.child(`waybi/history/${event.params.uid}/days`).remove();
-    await run(root, event.params.uid);
+    await run(root, event.params.uid, null);
   },
 );

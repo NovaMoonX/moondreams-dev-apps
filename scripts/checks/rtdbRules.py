@@ -649,6 +649,11 @@ def main():
         ('waybi history: writes own days', 'PUT', f'waybi/history/{me}/days/2026-12-22', {'zone': 'UTC', 'entries': [], 'computedAt': NOW}, me_tok, 'deny'),
         ('waybi history: writes something else under own history', 'PUT', f'waybi/history/{me}/note', 'x', me_tok, 'deny'),
         ('waybi history: reads the history cursor', 'GET', f'waybi/meta/historyCursor/{me}', None, me_tok, 'deny'),
+        # Where the server got to in working out today: it holds places, and only the server reads or writes it.
+        ('waybi history work: reads their own', 'GET', f'waybi/historyWork/{me}', None, me_tok, 'deny'),
+        ('waybi history work: reads another person\'s', 'GET', f'waybi/historyWork/{other}', None, me_tok, 'deny'),
+        ('waybi history work: writes their own', 'PUT', f'waybi/historyWork/{me}', {'version': 1}, me_tok, 'deny'),
+        ('waybi history work: signed out', 'GET', f'waybi/historyWork/{me}', None, None, 'deny'),
     ] + visit_cases(me, me_tok, other, other_tok) + sharing_cases(me, me_tok, sharing) + places_cases(me, me_tok, places)
 
     failures = 0
