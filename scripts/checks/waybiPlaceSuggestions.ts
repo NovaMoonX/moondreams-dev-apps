@@ -34,7 +34,7 @@ import {
   labelGaps,
   LABEL_SAMPLES,
   namesCountry,
-} from '../../native/waybi/src/places/labelGaps.ts';
+} from '../../native/waybi/src/map/labelGaps.ts';
 
 // Waybi's two quiet place offers (owner, Dec 28): native/waybi/src/places/suggestions.ts. Sample spots are made up.
 

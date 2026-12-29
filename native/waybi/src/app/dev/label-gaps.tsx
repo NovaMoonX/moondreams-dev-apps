@@ -9,7 +9,7 @@ import {
   LABEL_SAMPLES,
   labelGaps,
   namesCountry,
-} from '@/places/labelGaps';
+} from '@/map/labelGaps';
 
 // A development screen (waybi://dev/label-gaps) that reads the map data at three sample areas, a downtown, a suburb
 // and a mall, with the place offer's own skip rule, and says how often a spot has no kind (#2012's "Map labels have

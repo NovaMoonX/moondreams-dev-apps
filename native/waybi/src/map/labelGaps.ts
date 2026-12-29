@@ -2,9 +2,9 @@
 // #2012's "Map labels have gaps"). Development builds read it at three sample areas through src/app/dev/label-gaps.tsx,
 // with the same map data and the same rule the offer uses. The samples are public spots, nobody's places.
 
-import { kindsAround, type TileFeatures } from '../map/whereLine';
+import { kindsAround, type TileFeatures } from './whereLine';
 
-import { spotKind, type Spot } from './suggestions';
+import { spotKind, type Spot } from '../places/suggestions';
 
 export type LabelSample = { key: string; name: string } & Spot;
 
