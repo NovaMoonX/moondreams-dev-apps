@@ -46,10 +46,13 @@ net_state() {
   if net_root iptables -C ${NET_CUT_RULES[0]} >/dev/null 2>&1; then echo cut; else echo open; fi
 }
 
-# A small HTTP server on the runner, for the flows: POST /cut, POST /restore, GET /state. Started once per job.
+# A small HTTP server on the runner, for the flows: POST /cut, POST /restore, GET /state, and POST /cleared/<what>,
+# which prints to the job log how long <what> took to clear after the last restore (a slow database reconnect is
+# a known wait, #1990, so the flows wait long and the log keeps the real time). Started once per job.
 net_helper() {
   NET_CUT_SCRIPT="${BASH_SOURCE[0]}" python3 - "$NET_CUT_PORT" <<'PY' &
-import http.server, os, subprocess, sys
+import http.server, os, subprocess, sys, time
+restored = [None]
 port = int(sys.argv[1])
 script = os.environ["NET_CUT_SCRIPT"]
 def run(fn):
@@ -60,6 +63,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
         body = text.encode()
         self.send_response(code); self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body)
     def do_POST(self):
+        if self.path.startswith("/cleared/"):
+            what = self.path[len("/cleared/"):].replace("-", " ")
+            took = "unknown" if restored[0] is None else f"{time.monotonic() - restored[0]:.1f} s"
+            print(f"::notice::{what} cleared {took} after the signal came back", flush=True)
+            return self.reply(200, took)
+        if self.path == "/restore": restored[0] = time.monotonic()
         fn = {"/cut": "net_cut", "/restore": "net_restore && net_state"}.get(self.path)
         if not fn: return self.reply(404, "unknown")
         rc, out = run(fn)

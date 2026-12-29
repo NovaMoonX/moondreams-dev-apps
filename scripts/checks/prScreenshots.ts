@@ -1,7 +1,8 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 
-const USAGE = `Checks a PR body's Screenshots section: every table cell there shows an image that loads.
+const USAGE = `Checks a PR body's Screenshots section: every table cell there shows an image that loads, or, with no
+images in it, that it links to where the pictures are (the phone check's or the status comment, Dec 28).
 
   npm run check:pr-screenshots -- 1298            reads the PR's body with gh
   npm run check:pr-screenshots -- --body-file body.md
@@ -153,6 +154,16 @@ if (section === null) {
   process.exit(0);
 }
 const urls = Array.from(new Set(imageUrls(section.join('\n'))));
+// GitHub now shows pictures embedded in a PR description as plain text (Dec 28), and the owner keeps pictures out of PR
+// bodies: a section with no images that links to the comment holding them passes.
+const LINK =
+  /\bhttps:\/\/github\.com\/[^\s)]+#issuecomment-\d+|\(#issuecomment-\d+\)/;
+if (urls.length === 0 && LINK.test(section.join('\n'))) {
+  console.log(
+    'Screenshots: linked to the comment that holds them, none embedded.',
+  );
+  process.exit(0);
+}
 const problems = [...findProblems(section), ...(await findDeadImages(urls))];
 if (problems.length > 0) {
   problems.forEach((problem) => console.log(`::error::${problem}`));

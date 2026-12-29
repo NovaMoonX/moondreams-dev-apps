@@ -57,6 +57,26 @@ export interface TrackingStatus {
   locationAccess?: 'always' | 'while-using' | 'off';
 }
 
+/** One place for the phone to watch (#1605), as `src/places/watchList.ts` picks them. */
+export interface WatchedPlaceInput {
+  id: string;
+  lat: number;
+  lon: number;
+  radiusM: number;
+  /** The circles that hear about arriving and leaving; empty when none does, and then nothing is kept or sent. */
+  reportTo: string[];
+}
+
+/** An arrival or departure the phone confirmed, kept on the phone with the account signed in at the time. */
+export interface PlaceVisit {
+  placeId: string;
+  kind: 'ARRIVE' | 'LEAVE';
+  atMs: number;
+  reportTo: string[];
+  uid: string;
+  /** False until the server has it (`waybi/visits`). */
+  sent: boolean;
+}
 /**
  * Why the app stopped tracking, kept on the native side while tracking stays stopped and sent with every upload of the
  * latest spot (`waybi/live/{uid}/stopped`), so an upload never wipes it. Only these values: database.rules.json
@@ -88,6 +108,9 @@ interface NativeTracking {
     emulatorPort: number | null,
     debugAppCheck: boolean,
   ): void;
+  setWatchedPlaces?(placesJson: string): void;
+  getVisits?(limit: number): string[];
+  recordTestVisit?(placeId: string, kind: string): void;
   holdUploads?(held: boolean, uid: string | null, picksJson: string | null): void;
   /** iOS only: asks for When In Use, then Always, as iOS requires. */
   requestPermission?(): Promise<'granted' | 'foreground-only' | 'denied'>;
@@ -97,6 +120,7 @@ interface NativeTracking {
   requestNotificationPermission?(): Promise<IosAnswer>;
   /** Android only: the phone-wide Location switch, which turns location off whatever the app's permission says. */
   isLocationEnabled?(): boolean;
+  isBackgroundRestricted?(): boolean;
   /** Android only: what Android reports at the bottom of the screen, in dp (`getBottomBars`). */
   getBottomBars?(): BottomBars | null;
 }
@@ -158,6 +182,10 @@ export const requestIosNotificationPermission = async () =>
 /** Android: whether the phone's own Location switch is on. True where it can't be read (iOS reports it as denied). */
 export const isPhoneLocationOn = () =>
   native?.isLocationEnabled ? native.isLocationEnabled() : true;
+
+/** Android: whether Waybi's battery setting is Restricted, which lets Android stop tracking in the background. */
+export const isBackgroundRestricted = () =>
+  native?.isBackgroundRestricted ? native.isBackgroundRestricted() : false;
 
 /** Starts tracking. Location permission, background location included, must already be granted. */
 export const startTracking = () => need().start();
@@ -236,3 +264,26 @@ export const markBattery = async (reason: string) =>
 
 /** Deletes the phone's kept points and counters, to start a test run clean. The battery log stays. */
 export const clearTrackingData = () => need().clearData();
+
+/**
+ * The places to watch for arriving and leaving (#1605): the whole list each time it changes. The phone registers
+ * geofences for them (on an iPhone, the nearest 19) while tracking runs. Does nothing where tracking isn't available.
+ */
+export function setWatchedPlaces(places: WatchedPlaceInput[]) {
+  native?.setWatchedPlaces?.(JSON.stringify(places));
+}
+
+/**
+ * Development builds only: records a visit as if the phone had confirmed it, so the emulator check can prove that a
+ * visit recorded offline reaches the server once the phone is back online. Release builds ignore it.
+ */
+export function recordTestVisit(placeId: string, kind: 'ARRIVE' | 'LEAVE') {
+  native?.recordTestVisit?.(placeId, kind);
+}
+
+/** The newest visits the phone confirmed, newest first. */
+export function getPlaceVisits(limit = 50): PlaceVisit[] {
+  return (native?.getVisits?.(limit) ?? []).map(
+    (text) => JSON.parse(text) as PlaceVisit,
+  );
+}

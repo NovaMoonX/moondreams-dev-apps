@@ -18,6 +18,7 @@ const SHARED = ['src/ui/UserAvatar.tsx', 'native/waybi/src/components/PersonPict
 
 /** Files that draw an avatar or a letter for something else, and what it is. */
 const NOT_A_PERSON: Record<string, string> = {
+  'native/waybi/src/map/photoReady.tsx': 'hidden 2-point images that only load photos so the map pins can draw them; nobody sees them',
   'src/components/forms/PhotoPicker.tsx': 'the photo being picked, before it is saved',
   'src/components/emailForwarding/EmailMessageSheet.tsx': "an email's sender",
   'src/apps/a-list/components/friends/FriendsCalendarsSheet.tsx': 'a friend added from a link, a name with no account',

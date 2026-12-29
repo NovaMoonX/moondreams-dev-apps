@@ -1,0 +1,11 @@
+# The location ask before Android's own prompt (#1600), with the wording Google's first review asks for: every
+# feature that uses location in the background is named (owner, Dec 25).
+appId: dev.moondreams.waybi
+---
+- runFlow: lib/start.yaml
+- openLink: waybi://location-ask?next=%2Fnotify-ask
+- extendedWaitUntil:
+    visible: Waybi keeps an eye out
+    timeout: 10000
+- assertVisible: .*hear when you arrive at or leave places you.ve saved.*
+- takeScreenshot: 01-location-ask
