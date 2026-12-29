@@ -1,14 +1,14 @@
 import { cn } from '@moondreams/native-ui';
 import { BatteryLow, Clock, InfoIcon, MapIcon } from 'lucide-react-native';
 import type { ReactNode } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, Text, useWindowDimensions, View } from 'react-native';
 import { useCSSVariable } from 'uniwind';
 
 import { FreshnessBadge } from '@/components/FreshnessBadge';
 import { breakIsOpenEnded } from '@/data/breakTimes';
 import { formatClock } from '@/data/clock';
 import { type Freshness, formatAge } from '@/data/freshness';
-import { detailLine, type PersonStatus } from '@/person/personLine';
+import { detailLine, type PersonStatus, whereLines } from '@/person/personLine';
 import { PersonPicture } from '@/components/PersonPicture';
 import type { StoredPhoto } from '@/photos/photoModel';
 
@@ -142,6 +142,7 @@ function spokenDetail(status: Status, detail: string) {
 /** One person in the map's list: avatar, name, what their spot says, and how fresh it is. */
 export function PersonRow({ uid, name, photo = null, onPress, onOpenInMaps, onExplainLive, ...status }: RowProps) {
   const detail = personLine(status, status.nowMs);
+  const { fontScale } = useWindowDimensions();
   const shownName = name ?? UNNAMED;
   const iconColor = String(useCSSVariable('--color-muted-foreground') ?? '');
   // Open in maps sits beside the row's own press, not inside it, so a screen reader reaches it as its own button. It is
@@ -163,12 +164,16 @@ export function PersonRow({ uid, name, photo = null, onPress, onOpenInMaps, onEx
           </Text>
           {/* No line limit, so where they are or why Live slowed is never cut short (owner, Dec 24): at larger text two
               lines still cut "Last seen near …" (OnePlus 12, Dec 25). The text is Waybi's own short line, so it stays small. */}
-          <Text
-            testID='person-where'
-            className='font-sans text-muted-foreground text-sm'
-          >
-            {detail}
-          </Text>
+          {/* Each part on its own line at larger text, never a line that starts with a dot (whereLines). */}
+          {whereLines(detail, fontScale).map((line, i) => (
+            <Text
+              key={line}
+              testID={i === 0 ? 'person-where' : undefined}
+              className='font-sans text-muted-foreground text-sm'
+            >
+              {line}
+            </Text>
+          ))}
         </View>
         <FreshnessBadge freshness={status.freshness} spotMs={status.spotMs} nowMs={status.nowMs} />
       </Pressable>

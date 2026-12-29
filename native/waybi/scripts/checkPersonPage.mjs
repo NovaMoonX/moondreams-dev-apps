@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 
 import { directionsFrom } from '../src/lib/directions.ts';
 import { openInMapsAction } from '../src/map/openInMaps.ts';
-import { detailLine } from '../src/person/personLine.ts';
+import { detailLine, whereLines } from '../src/person/personLine.ts';
 import { closeFact, directionsButton, exactLine, howClose, updatedFact } from '../src/person/personSummary.ts';
 import { BREAK_TILL_BACK, breakIsOpenEnded } from '../src/data/breakTimes.ts';
 import { formatDistance } from '../src/lib/units.ts';
@@ -154,6 +154,12 @@ check('the line under a name says where they are, or why it can\'t', () => {
   assert.equal(line({ spotMs: null }), 'Nothing from their phone yet');
   assert.equal(line({ spotMs: null, loading: true }), 'Finding their spot…');
   assert.equal(line({ spotMs: null, failed: true }), "Couldn't load their spot");
+});
+
+check('the line under a name never starts a line with a dot: own lines at larger text, the dot held to the word before it otherwise', () => {
+  assert.deepEqual(whereLines('On Brooklyn Avenue, New York · 2,573 mi away', 1.3), ['On Brooklyn Avenue, New York', '2,573 mi away']);
+  assert.deepEqual(whereLines('On Brooklyn Avenue · 2 mi away', 1), ['On Brooklyn Avenue\u00a0· 2 mi away']);
+  assert.deepEqual(whereLines('Hidden', 1.3), ['Hidden']);
 });
 
 console.log(`Person page checks: ${passed}/${passed + failed} passed`);

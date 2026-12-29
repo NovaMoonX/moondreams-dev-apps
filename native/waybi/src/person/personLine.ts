@@ -45,3 +45,18 @@ export function detailLine(status: PersonStatus, { clock, openEnded }: LineWords
   if (freshness === 'live') return 'You see them move as it happens';
   return 'Finding where they are…';
 }
+
+/** From this text size on, each part of the line under a name has its own line (as Sharing's rows, src/sharing/seesNow.ts). */
+const LARGE_TEXT = 1.15;
+
+/**
+ * The line under someone's name as the map's list draws it, so a dot never starts a line when it wraps: at larger text
+ * each part on its own line, without the dot ("On Brooklyn Avenue, New York", "2,573 mi away"); otherwise one line with
+ * the dot held to the word before it, so a wrap falls after it.
+ */
+export function whereLines(detail: string, fontScale: number): string[] {
+  const parts = detail.split(' · ').filter((part) => part.length > 0);
+  if (parts.length < 2) return [detail];
+  if (fontScale >= LARGE_TEXT) return parts.map((part) => part.charAt(0).toUpperCase() + part.slice(1));
+  return [parts.join('\u00a0· ')];
+}
