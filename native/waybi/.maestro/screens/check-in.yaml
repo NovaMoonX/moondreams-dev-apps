@@ -26,6 +26,12 @@ appId: dev.moondreams.waybi
     timeout: 10000
 - waitForAnimationToEnd:
     timeout: 3000
+# Greyed until the last ask has been read (useCheckIn); a tap before that does nothing (#2022's three-button runs).
+- extendedWaitUntil:
+    visible:
+      id: person-check-in
+      enabled: true
+    timeout: 20000
 - takeScreenshot: 01-check-in-button
 - tapOn:
     id: person-check-in

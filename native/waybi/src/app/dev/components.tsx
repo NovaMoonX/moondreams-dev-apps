@@ -178,7 +178,7 @@ export default function Components() {
         <Label description="Pins as the map draws them (CI's emulator draws no map pins): recent, quiet past its mark (45 min for a still phone), last seen hours ago.">
           Pins
         </Label>
-        <View testID='pin-samples' className='flex-row items-center gap-6 py-2'>
+        <View testID='pin-samples' collapsable={false} className='flex-row items-center gap-6 py-2'>
           <PersonAvatar uid='sample-kai' name='Kai' freshness='recent' photo={null} onMap />
           <PersonAvatar uid='sample-sam' name='Sam' freshness='gettingOld' photo={null} onMap />
           <PersonAvatar uid='sample-robin' name='Robin' freshness='lastKnown' photo={null} onMap />

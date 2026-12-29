@@ -16,8 +16,15 @@ export function useCheckIn(owner: string | null, asker: string | null): CheckInR
     if (!owner || !asker || owner === asker) return undefined;
     return onValue(
       ref(getDatabase(), `waybi/checkIns/${owner}/${asker}`),
-      (snapshot) => setRecord({ key: `${owner}/${asker}`, value: readCheckIn(snapshot.val()) }),
-      (error) => showError("Couldn't read this check-in.", error),
+      (snapshot) => {
+        // In the phone checks' log: Check in stays greyed until this first answer comes (#2022's three-button runs).
+        if (__DEV__) console.info(`[CheckIn] read ${snapshot.exists() ? 'a record' : 'nothing yet'}`);
+        setRecord({ key: `${owner}/${asker}`, value: readCheckIn(snapshot.val()) });
+      },
+      (error) => {
+        if (__DEV__) console.info(`[CheckIn] read refused: ${String(error)}`);
+        showError("Couldn't read this check-in.", error);
+      },
     ) as () => void;
   }, [owner, asker, showError]);
   if (!owner || !asker) return null;

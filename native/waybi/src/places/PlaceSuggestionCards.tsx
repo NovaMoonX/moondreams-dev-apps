@@ -55,6 +55,8 @@ export type PlaceOffers = {
     circle: string;
     daysAgo: number;
   } | null;
+  /** Development builds' readout (the map's place-offer-why line): why the stay offer is up or not. */
+  why: string;
   addStay: () => void;
   notHere: () => void;
   closeNewPlace: () => void;
@@ -195,6 +197,15 @@ export function usePlaceOffers(input: {
   const [answered, setAnswered] = useState<string | null>(null);
   const askNow =
     !quietNow && stayAnswer?.answer.ask ? stayAnswer.answer.spot : null;
+  const why = quietNow
+    ? 'quiet'
+    : !stayAnswer
+      ? `not read${memory ? '' : ', no memory'}${inFront ? '' : ', not in front'}`
+      : stayAnswer.waitsForTiles
+        ? `waiting for map data (try ${tilesTry})`
+        : stayAnswer.answer.ask
+          ? 'ask'
+          : stayAnswer.answer.why;
   const askKey = askNow ? areaCells(askNow)[4] : null;
   const stay = askNow && askKey !== answered ? askNow : null;
   const place = freshPlace && freshPlace.key !== answered ? freshPlace : null;
@@ -207,6 +218,7 @@ export function usePlaceOffers(input: {
   }, [placeKey]);
 
   return {
+    why: `offer: ${why}`,
     stay: stay ? { spot: stay } : null,
     newPlace: place
       ? {

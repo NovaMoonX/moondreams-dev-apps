@@ -73,11 +73,18 @@ appId: dev.moondreams.waybi
     timeout: 20000
 # Not centred: with "Your pin" above it now (#2022), centring the row kept the scroll going until the time ran out
 # though the row was on screen (screens-5, light).
+# Scrolled by text first, then the row (kept as its own view, collapsable={false}): at large text the row was on screen
+# and still never counted as seen (#2022's second run, OnePlus 12).
+- scrollUntilVisible:
+    element: 'Pins as the map draws them.*'
+    direction: DOWN
+    timeout: 15000
 - scrollUntilVisible:
     element:
       id: pin-samples
     direction: DOWN
-    timeout: 15000
+    timeout: 10000
+    visibilityPercentage: 90
 - waitForAnimationToEnd:
     timeout: 3000
 - assertVisible:

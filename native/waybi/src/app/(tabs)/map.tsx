@@ -1038,6 +1038,9 @@ export default function MapHome() {
             { name: 'top-controls', box: { left: 0, top: 0, right: mapSize.width, bottom: controlsBottom } as Box | null },
             // The sheet only covers the map below its top edge while it rests there; at the top rest the map is hidden.
             { name: 'sheet', box: { left: 0, top: position.value, right: mapSize.width, bottom: mapSize.height } as Box | null },
+            // You, Add someone and Report a problem down the right side, which reach below the top controls (on the OnePlus 12
+            // and the folded Fold 8 the empty tap still opened Report a problem, #2022's second run).
+            { name: 'side-buttons', box: { left: mapSize.width - 72, top: 0, right: mapSize.width, bottom: sideBottom } as Box | null },
             { name: 'center-on-me', box: inMap(center) },
             { name: 'credit', box: inMap(credit) },
             { name: 'whats-new', box: inMap(news) },
@@ -1619,6 +1622,12 @@ export default function MapHome() {
             style={[styles.probeButton, { left: 20 }]}
             onPress={readPinPoints}
           />
+        ) : null}
+        {__DEV__ ? (
+          // Dev builds only: why the place offer is up or not, so a screens flow that waits for it says why it didn't come.
+          <Text testID='place-offer-why' style={styles.probe}>
+            {placeOffers.why}
+          </Text>
         ) : null}
         {__DEV__ ? (
           <Text testID='map-zoom' style={styles.probe}>
