@@ -75,6 +75,7 @@ export const PERSON_NODES = [
   'stream', // Live record (#1680)
   'points', // day history points
   'history', // day history (#1698)
+  'historyWork', // where working out today's day got to (server-only)
   'visits', // place arrivals and leavings (#1707)
   'devices', // push tokens (#1705)
   'alertsFor', // alerts waiting for them (#1708)

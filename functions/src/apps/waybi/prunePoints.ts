@@ -7,6 +7,7 @@ import {
 import { logger } from 'firebase-functions';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 
+import { removeOldWork, type WorkCleanupStore } from './historyDays.js';
 import { pruneOldPoints, type RetentionStore } from './pointRetention.js';
 
 if (getApps().length === 0) {
@@ -89,7 +90,26 @@ const store = (): RetentionStore => {
   };
 };
 
-/** Removes kept points 30 days old or more, once a day, so a person's path is removed within a day of turning 30 days old. */
+const workStore = (): WorkCleanupStore => {
+  const root = getDatabase().ref();
+  return {
+    owners: () => shallowKeys(root, 'waybi/historyWork'),
+    readThrough: async (uid) => {
+      const value = (
+        await root.child(`waybi/historyWork/${uid}/throughMs`).get()
+      ).val();
+      return typeof value === 'number' ? value : null;
+    },
+    remove: async (uid) => {
+      await root.child(`waybi/historyWork/${uid}`).remove();
+    },
+  };
+};
+
+/**
+ * Removes kept points 30 days old or more, once a day, so a person's path is removed within a day of turning 30 days
+ * old. First it removes what working out a day left behind for a phone that stopped uploading (`waybi/historyWork`).
+ */
 export const pruneWaybiPoints = onSchedule(
   {
     schedule: '50 4 * * *',
@@ -99,6 +119,15 @@ export const pruneWaybiPoints = onSchedule(
   },
   async () => {
     const startedAt = Date.now();
+    // Caught on its own, so it never stops the points from being removed.
+    try {
+      const removed = await removeOldWork(workStore(), startedAt);
+      logger.info('waybi.historyWork.pruned', { removed });
+    } catch (error) {
+      logger.error('waybi.historyWork.pruneFailed', {
+        message: (error as Error)?.message ?? 'unknown',
+      });
+    }
     const result = await pruneOldPoints(store(), startedAt, {
       deadlineMs: startedAt + TIMEOUT_SECONDS * 1000 - DEADLINE_MARGIN_MS,
     });
