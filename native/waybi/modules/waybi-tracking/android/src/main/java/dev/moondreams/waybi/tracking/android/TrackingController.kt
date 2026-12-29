@@ -177,6 +177,8 @@ internal object TrackingController {
         val running = service
         if (running == null) startService(needBackground = true) else running.ensureForeground()
         restoreState(opened)
+        // Opened (a tap on the notification is one), woken by the server, or power saving is over: sharing is back.
+        if (opened || !powerSave()) PowerSaveNotice.clear(context)
     }
 
     /** The system restarted the service itself: the state picks up, without starting it again. */
@@ -198,7 +200,18 @@ internal object TrackingController {
     fun powerSaveChanged(on: Boolean) {
         counters.add(if (on) "powerSave.on" else "powerSave.off")
         thread.execute { logBattery(if (on) "saverOn" else "saverOff") }
-        if (!on) resumeIfTracking(context)
+        if (!on) {
+            PowerSaveNotice.clear(context)
+            resumeIfTracking(context)
+            return
+        }
+        // Power saving may close Waybi next (Samsung's Maximum power saving does, Dec 29): one last spot if the phone
+        // gives one, and a quiet notification so the person can start sharing again with a tap.
+        if (state.mode == Mode.STOPPED) return
+        service?.lastSpot()
+        val skipped = PowerSaveNotice.post(context)
+        counters.add(if (skipped == null) "powerSave.notified" else "powerSave.skipped.$skipped")
+        counters.flush()
     }
 
     fun send(event: Event) {

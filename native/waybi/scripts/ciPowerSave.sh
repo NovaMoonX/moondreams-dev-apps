@@ -10,7 +10,12 @@
 #      spot from B follows within 3 minutes. This stage only reports.
 #   4. Waybi opened: a spot from B must reach the database within 60 seconds.
 #   5. Unrestricted, service left running: opening Waybi brings it back into the foreground.
-#   6. The server's silent push wakes Waybi closed for a fresh spot; its notifications pictured (#1856).
+#   6. The server's silent push wakes Waybi closed for a fresh spot, after power saving went on and off; its
+#      notifications pictured (#1856). Then Waybi is force stopped with them showing, to prove whether Android takes
+#      them away (Dec 29: Samsung's Maximum power saving may force stop Waybi). Reports, never fails, on that.
+#   7. The phone's own quiet notification (Dec 29): power saving turned on while Waybi tracks posts "Power saving
+#      may pause sharing" on its own silent channel; turned off, it goes away. Then posted again and Waybi force stopped,
+#      reporting whether Android took it away.
 # What it doesn't prove: Samsung's own power saving does more than Android's (sleeping apps), and a real phone is in
 # a pocket, not on a desk with the screen on. Nova's partner's phone is the real test after 0.1.4.
 # Feeds spots the way the Live-with-Waybi-closed check does (#1817). Run by ciFlows.sh for PRs that change tracking.
@@ -202,6 +207,27 @@ note "Unrestricted: opening Waybi brought the tracking service back into the for
 restore_phone
 note "Tracking after power saving: passed."
 
+# Waybi's notifications showing now, by tag; then a force stop, and the count again.
+waybi_notifications() {
+  timeout 20 adb shell dumpsys notification --noredact < /dev/null 2>/dev/null | grep -c "pkg=$PKG.*tag=waybi-quiet" || true
+}
+force_stop_proof() {
+  local before after
+  before=$(waybi_notifications)
+  timeout 15 adb shell am force-stop $PKG < /dev/null || true
+  sleep 3
+  after=$(waybi_notifications)
+  if [ "${before:-0}" -ge 1 ] && [ "${after:-0}" -eq 0 ]; then
+    note "Force stop ($1): showing before: $before, after: $after. Android REMOVED Waybi's notification when Waybi was force stopped."
+    echo "Force stopping Waybi removed $1 from the shade (dumpsys notification: $before before, 0 after)." >> "$OUT/proved.txt"
+  elif [ "${before:-0}" -ge 1 ]; then
+    note "Force stop ($1): showing before: $before, after: $after. Android KEPT Waybi's notification after the force stop."
+    echo "Force stopping Waybi kept $1 in the shade (dumpsys notification: $before before, $after after)." >> "$OUT/proved.txt"
+  else
+    note "Force stop ($1): nothing was showing before the force stop, so this proves nothing."
+  fi
+}
+
 # 6. The server's silent push (#1856): Waybi closed and its process ended, power saving off, standing still at B (where
 # Waybi last was: A would read as a 22 km jump). The
 # push must wake Waybi and bring a fresh spot, as functions/src/apps/waybi/quietPhones.ts counts on. Then the two
@@ -235,6 +261,10 @@ if timeout 30 adb root < /dev/null > /dev/null 2>&1 && timeout 30 adb wait-for-d
   # tracking service would start it again at once (Dec 25 and 27: the process was back before the push), so Android's
   # background limit holds it down while it is ended and the spots are fed, then is lifted just before the push, as when power saving turns off.
   timeout 15 adb shell cmd appops set $PKG RUN_ANY_IN_BACKGROUND ignore < /dev/null > /dev/null 2>&1 || true
+  # Power saving on while Waybi is held down, and off again before the push: the order the server's retries count on
+  # (one push lands after the mode ends).
+  adb shell dumpsys battery unplug < /dev/null
+  adb shell settings put global low_power 1 < /dev/null
   for _ in 1 2 3 4 5; do
     PID=$(adb shell pidof $PKG < /dev/null | tr -d '\r')
     [ -z "$PID" ] && break
@@ -248,9 +278,11 @@ if timeout 30 adb root < /dev/null > /dev/null 2>&1 && timeout 30 adb wait-for-d
   ALIVE=$(adb shell pidof $PKG < /dev/null | tr -d '\r')
   # The push has to be what starts Waybi, or this proves nothing about a closed Waybi.
   [ -z "$ALIVE" ] || fail "Waybi's process ($ALIVE) was running before the silent push, so the push can't be shown to start it."
+  adb shell settings put global low_power 0 < /dev/null
+  adb shell dumpsys battery reset < /dev/null
   timeout 15 adb shell cmd appops set $PKG RUN_ANY_IN_BACKGROUND allow < /dev/null > /dev/null 2>&1 || true
   BEFORE=$(newest_key)
-  note "Silent push: Waybi closed, process before the push: ${ALIVE:-none}."
+  note "Silent push: power saving went on and off with Waybi closed, process before the push: ${ALIVE:-none}."
   MARK="waybi-ci-push-$(date +%s)"
   timeout 15 adb shell log -t WaybiCI "$MARK" < /dev/null || true
   after_push() { timeout 15 adb logcat -d < /dev/null 2>/dev/null | sed -n "/$MARK/,\$p"; }
@@ -301,10 +333,64 @@ if timeout 30 adb root < /dev/null > /dev/null 2>&1 && timeout 30 adb wait-for-d
   [ "${shown:-0}" -ge 1 ] || fail "the quiet-phone notification wasn't posted (dumpsys notification shows none tagged waybi-quiet)."
   note "Notifications: the quiet-phone notification was posted ($shown)."
   timeout 20 adb shell dumpsys notification --noredact < /dev/null 2>/dev/null | grep -A3 "pkg=$PKG" | grep -E "icon=|tag=" | head -n 4 || true
+  # Does Android take Waybi's notifications away when Waybi is force stopped? Samsung's Maximum power saving may do
+  # that, and then the person would never see "Your location isn't updating" (Dec 29). Reported plainly, not failed.
+  force_stop_proof "the server's quiet-phone notification"
   timeout 30 adb unroot < /dev/null > /dev/null 2>&1 || true; timeout 30 adb wait-for-device < /dev/null || true
   sleep 3; reverse || fail "couldn't put back the port forwards after adb unroot."
   restore_phone
 else
   note "Silent push: skipped, this emulator gives no root to hand Waybi a push."
 fi
+# 7. The phone's own quiet notification when power saving pauses sharing (Dec 29, PowerSaveNotice.kt). Waybi opened
+# so it is tracking and has told the phone the test person shares (the seeded family circle), then closed from
+# recents with the service running. Power saving on must post it, on its own channel with no sound and no buzz; off
+# must take it away. Then on again, and Waybi force stopped, to report whether Android takes it away.
+notice_count() {
+  timeout 20 adb shell dumpsys notification --noredact < /dev/null 2>/dev/null | grep -c "pkg=$PKG.*tag=waybi-quiet.*waybi-power-save\|pkg=$PKG.*waybi-power-save.*tag=waybi-quiet" || true
+}
+adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 < /dev/null > /dev/null 2>&1
+PLACE=B
+feed_for 15
+adb shell input keyevent KEYCODE_HOME; sleep 2
+TASK=$(adb shell dumpsys activity recents < /dev/null | grep -E "Recent #[0-9]+: Task\{[^}]* A=[0-9]*:$PKG" | head -n 1 | grep -oE 'Task\{[0-9a-f]+ #[0-9]+' | grep -oE '[0-9]+$')
+[ -n "$TASK" ] && adb shell am stack remove "$TASK" < /dev/null
+sleep 3
+adb shell dumpsys battery unplug < /dev/null
+adb shell settings put global low_power 1 < /dev/null
+posted=no
+for _ in $(seq 1 10); do sleep 2; [ "$(notice_count)" -ge 1 ] && { posted=yes; break; }; done
+counters "power saving notice"
+timeout 20 adb shell dumpsys notification --noredact < /dev/null 2>/dev/null | grep -A12 "mId='waybi-power-save'\|id=waybi-power-save" | grep -E "mId|mImportance|importance=|mSound|sound=|mVibrationEnabled|vibration" | head -n 6 || true
+adb exec-out screencap -p > "$OUT/power-save-notice.png" 2>/dev/null || true
+if [ "$posted" = yes ]; then
+  note "Power saving notice: power saving on with Waybi tracking closed posted \"Power saving may pause sharing\"."
+  # The phone marks on its own device row that it notified its person (powerSaveAt), so the server skips its next one.
+  told_count() { curl -sf -H 'Authorization: Bearer owner' "$DB/waybi/devices/$ME.json?ns=$NS" | jq '[.[]? | .powerSaveAt | numbers] | length' 2>/dev/null || echo 0; }
+  sleep 5
+  note "Power saving notice: the device row says it already notified its person: $([ "$(told_count)" -ge 1 ] && echo yes || echo no)."
+  adb shell settings put global low_power 0 < /dev/null
+  adb shell dumpsys battery reset < /dev/null
+  gone=no
+  for _ in $(seq 1 10); do sleep 2; [ "$(notice_count)" -eq 0 ] && { gone=yes; break; }; done
+  note "Power saving notice: power saving off took it away: $gone."
+  [ "$gone" = yes ] || fail "the power saving notice stayed after power saving turned off."
+  # The next spot sent with power saving off clears the mark (reported: a spot may take longer than this wait).
+  cleared=no
+  for _ in $(seq 1 30); do sleep 4; [ "$(told_count)" -eq 0 ] && { cleared=yes; break; }; done
+  note "Power saving notice: the next spot with power saving off cleared the device row's mark: $cleared."
+  adb shell dumpsys battery unplug < /dev/null
+  adb shell settings put global low_power 1 < /dev/null
+  for _ in $(seq 1 10); do sleep 2; [ "$(notice_count)" -ge 1 ] && break; done
+  force_stop_proof "the phone's power saving notice"
+else
+  # Reported, not failed, until a run shows the emulator posts it: the seeded person must share, and Android may hold
+  # notifications back on a fresh install (counters above: powerSave.notified or powerSave.skipped.*).
+  note "Power saving notice: not posted within 20 seconds of power saving turning on (see powerSave.* above)."
+fi
+restore_phone
+adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 < /dev/null > /dev/null 2>&1
+for _ in $(seq 1 10); do sleep 2; in_foreground && break; done
+note "Power saving notice: Waybi opened again afterwards, tracking in the foreground: $(in_foreground && echo yes || echo no)."
+
 note "Tracking after power saving and the silent push: passed."
