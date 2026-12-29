@@ -1217,6 +1217,16 @@ export default function MapHome() {
     ? { cid: circle.cid, name: circleName, canRemove: circle.meta !== null && circle.meta.createdBy === uid }
     : null;
 
+  // The new-place card's words show the place close up. The card already covers the top of the map, so the list folds
+  // down and the place is framed in the map left between them (at the OnePlus 12's text size the middle rest left
+  // too little, and the place landed under the map credit, #2026's run 52463724751).
+  const showNewPlace = (spot: { lat: number; lng: number }) => {
+    touched.current = frameFor;
+    following.current = false;
+    sheet.current?.snapToIndex(0);
+    camera.current?.flyTo({ center: [spot.lng, spot.lat], zoom: PERSON_ZOOM, padding: paddingAt(0), duration: 600 });
+  };
+
   const centerOnMe = () => {
     following.current = false;
     if (mySpot) {
@@ -1812,7 +1822,7 @@ export default function MapHome() {
             pointerEvents='box-none'
             onLayout={(event) => setNewPlaceHeight(Math.round(event.nativeEvent.layout.height))}
           >
-            <NewPlaceCard offers={placeOffers} onShow={(spot) => flyTo({ lat: spot.lat, lon: spot.lng })} />
+            <NewPlaceCard offers={placeOffers} onShow={showNewPlace} />
           </View>
         ) : null}
 
