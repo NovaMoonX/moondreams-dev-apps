@@ -48,6 +48,10 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+      # The functions' entry file needs Node 22.12 or later to be read at deploy.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
       - name: Work out the version
         id: version
         env:

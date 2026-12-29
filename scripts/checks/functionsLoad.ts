@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
 import { promisify } from 'node:util';
 
 const run = promisify(execFile);
@@ -23,31 +22,21 @@ assert.ok(expected.length > 100, 'Could not read functions/src/index.ts');
 
 const PROBE = `
 const m = await import(process.env.LIB);
+const { getApps } = await import('firebase-admin/app');
 const shape = (value) => typeof value === 'function' ? JSON.stringify(value.__endpoint ?? null) : typeof value;
-console.log(JSON.stringify(Object.fromEntries(Object.keys(m).sort().map((key) => [key, shape(m[key])]))));
+console.log(JSON.stringify({ apps: getApps().length, shapes: Object.fromEntries(Object.keys(m).sort().map((key) => [key, shape(m[key])])) }));
 `;
 
 type Shapes = Record<string, string>;
+interface Loaded {
+  apps: number;
+  shapes: Shapes;
+}
 
-const importsOf = (file: string) =>
-  [
-    ...readFileSync(file, 'utf8').matchAll(
-      /(?:from|import\()\s*'(\.[^']+)\.js'/g,
-    ),
-  ].map((match) => resolve(dirname(file), `${match[1]}.ts`));
+// These read a public page and never touch Firebase Admin.
+const NO_ADMIN = ['fetchLinkMetadata', 'fetchPageContent'];
 
-const closureOf = (entry: string) => {
-  const seen = new Set<string>();
-  const visit = (file: string) => {
-    if (seen.has(file) || !existsSync(file)) return;
-    seen.add(file);
-    importsOf(file).forEach(visit);
-  };
-  visit(entry);
-  return [...seen].map((file) => readFileSync(file, 'utf8'));
-};
-
-const load = async (env: Record<string, string>): Promise<Shapes> => {
+const load = async (env: Record<string, string>): Promise<Loaded> => {
   const base: NodeJS.ProcessEnv = {
     ...process.env,
     LIB,
@@ -61,7 +50,7 @@ const load = async (env: Record<string, string>): Promise<Shapes> => {
     ['--input-type=module', '-e', PROBE],
     { cwd: 'functions', env: { ...base, ...env }, maxBuffer: 16 * 1024 * 1024 },
   );
-  return JSON.parse(stdout.trim().split('\n').pop() ?? '{}');
+  return JSON.parse(stdout.trim().split('\n').pop() ?? '{}') as Loaded;
 };
 
 const inBatches = async <T, R>(items: T[], work: (item: T) => Promise<R>) => {
@@ -83,7 +72,7 @@ assert.equal(
   'index.ts exports a name twice',
 );
 
-const full = await load({});
+const { shapes: full } = await load({});
 assert.deepEqual(
   Object.keys(full).sort(),
   [...names].sort(),
@@ -101,7 +90,7 @@ assert.deepEqual(
 const failures: string[] = [];
 const alone = await inBatches(expected, async ({ name, path }) => {
   try {
-    return { name, path, shapes: await load({ FUNCTION_TARGET: name }) };
+    return { name, path, ...(await load({ FUNCTION_TARGET: name })) };
   } catch (error) {
     failures.push(
       `${name} did not load alone: ${error instanceof Error ? error.message.split('\n').slice(0, 6).join(' | ') : String(error)}`,
@@ -129,26 +118,17 @@ alone.forEach((result) => {
   );
 });
 
-const needsOwnInit = [...new Set(expected.map(({ path }) => path))].filter(
-  (path) => {
-    const sources = closureOf(resolve('functions/src', `${path}.ts`));
-    return (
-      sources.some((source) =>
-        /from 'firebase-admin\/(firestore|database|storage|messaging|auth|app-check)'/.test(
-          source,
-        ),
-      ) && !sources.some((source) => /initializeApp\(\)/.test(source))
-    );
-  },
+const withoutApp = alone.flatMap((result) =>
+  result && result.apps === 0 ? [result.name] : [],
 );
 assert.deepEqual(
-  needsOwnInit,
+  withoutApp.filter((name) => !NO_ADMIN.includes(name)),
   [],
-  `these modules use firebase-admin but nothing they import calls initializeApp, so they only work while another function's module has: ${needsOwnInit.join(', ')}`,
+  'these functions load alone without setting up Firebase Admin, so their first request would fail: add the `getApps().length === 0` guard to their module, or to NO_ADMIN here if they never use Admin',
 );
 
 const everything = async (label: string, env: Record<string, string>) => {
-  const shapes = await load(env);
+  const { shapes } = await load(env);
   assert.deepEqual(
     shapes,
     full,
