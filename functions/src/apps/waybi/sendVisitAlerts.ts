@@ -4,10 +4,12 @@ import type { Reference } from 'firebase-admin/database';
 import { logger } from 'firebase-functions';
 import { onValueCreated } from 'firebase-functions/v2/database';
 
+import { mayHearAbout } from './blocks.js';
 import {
   byWording,
   planVisitAlert,
   readVisit,
+  staleQuietPaths,
   visitAgeMs,
   visitPush,
   type VisitAlertStore,
@@ -29,6 +31,16 @@ const visitStore = (root: Reference): VisitAlertStore => ({
   memberIds: async (cid) =>
     // Shallow would be lighter, but member records are small and a circle holds at most 50 people.
     keysOf((await root.child(`waybi/circles/${cid}/members`).get()).val()),
+  quietUntil: async (uid, cid) => {
+    const path = `waybi/visitQuiet/${uid}/${cid}`;
+    const at = (await root.child(path).get()).val();
+    // Past the latest an alert can be, it keeps nothing quiet: removed now rather than at the daily cleanup.
+    if (staleQuietPaths({ [uid]: { [cid]: at } }, Date.now()).length > 0 && at !== null) {
+      await root.child(path).remove();
+      return null;
+    }
+    return at;
+  },
   circlePlace: async (cid, pid) =>
     (await root.child(`waybi/circlePlaces/${cid}/${pid}`).get()).val(),
   isQuiet: async (uid, cid, pid) =>
@@ -36,6 +48,12 @@ const visitStore = (root: Reference): VisitAlertStore => ({
     true,
   alertChoice: async (viewer, owner, pid) =>
     (await root.child(`waybi/alertsFor/${viewer}/${owner}/${pid}`).get()).val(),
+  unblocked: (owner, viewers) =>
+    mayHearAbout(
+      { read: async (path) => (await root.child(path).get()).val() },
+      owner,
+      viewers,
+    ),
   visitsAfter: async (uid, visitId) => {
     // Read only for a late visit; a person records a few dozen visits a day, so 50 reaches well past 3 hours.
     const later = await root

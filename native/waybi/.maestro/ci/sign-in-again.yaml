@@ -30,12 +30,11 @@ env:
     file: subflows/sign-in-by-phone.yaml
     env:
       PHONE: ${PHONE}
-- extendedWaitUntil:
-    visible: Your account
-    timeout: 20000
+# In no circle yet, so start a circle or join one comes up over the tabs first.
+- runFlow: subflows/past-asks.yaml
 
 # Sign out from Your account; the stack lands on sign-in.
-- tapOn: Your account
+- runFlow: to-account.yaml
 - tapOn: Sign out
 - tapOn:
     text: Sign out
@@ -49,11 +48,11 @@ env:
     file: subflows/sign-in-by-phone.yaml
     env:
       PHONE: ${PHONE}
+- runFlow: subflows/past-asks.yaml
 - extendedWaitUntil:
     visible: Your account
     timeout: 20000
-- assertVisible: Your account
-# The gear alone isn't home: the blank screen on the map branch showed only it (#1653). The tabs must be there too.
+# Your picture alone isn't home: the blank screen on the map branch showed only it (#1653). The tabs must be there too.
 - assertVisible:
     id: tab-map
 - takeScreenshot: sign-in-again-home

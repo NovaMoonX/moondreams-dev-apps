@@ -17,10 +17,12 @@ onFlowComplete:
 # No signal: airplane mode, and the phone cut off from the test servers at the network (an open connection through
 # adb reverse outlives airplane mode alone).
 - runFlow: ../net/cut.yaml
-# Wait until the phone has really dropped its connection: a write in the moment before goes at once.
+# Wait until the phone has really dropped its connection: a write in the moment before goes at once. Up to 60 seconds:
+# the cut only resets the connection when the database next sends on it, and an idle one sends its keep-alive every 45
+# seconds, so the second cut on #2020's places run (Dec 28) wasn't seen within 30.
 - extendedWaitUntil:
     visible: 'Database: not connected'
-    timeout: 30000
+    timeout: 60000
 - tapOn:
     id: record-test-visit
 - extendedWaitUntil:
@@ -44,10 +46,12 @@ onFlowComplete:
 # No signal: airplane mode, and the phone cut off from the test servers at the network (an open connection through
 # adb reverse outlives airplane mode alone).
 - runFlow: ../net/cut.yaml
-# Wait until the phone has really dropped its connection: a write in the moment before goes at once.
+# Wait until the phone has really dropped its connection: a write in the moment before goes at once. Up to 60 seconds:
+# the cut only resets the connection when the database next sends on it, and an idle one sends its keep-alive every 45
+# seconds, so the second cut on #2020's places run (Dec 28) wasn't seen within 30.
 - extendedWaitUntil:
     visible: 'Database: not connected'
-    timeout: 30000
+    timeout: 60000
 - tapOn:
     id: record-test-visit
 - extendedWaitUntil:

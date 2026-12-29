@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict';
 
+import { mayHearAbout } from '../../functions/src/apps/waybi/blocks.ts';
 import {
   byWording,
   LATE_AFTER_MS,
   TOO_LATE_AFTER_MS,
   planVisitAlert,
+  quietEndedAt,
+  staleQuietPaths,
   visitPush,
   type VisitAlertStore,
 } from '../../functions/src/apps/waybi/visitAlerts.ts';
@@ -31,9 +34,13 @@ type World = {
   places: Record<string, Record<string, { name: string }>>;
   quiet?: string[];
   alerts?: Record<string, { arrive?: boolean; leave?: boolean }>;
+  /** `owner/person` for each block. */
+  blocks?: string[];
   /** The person's visits by id, as `waybi/visits/{uid}`. */
   visits?: Record<string, Record<string, unknown>>;
   zones?: Record<string, unknown>;
+  /** `waybi/visitQuiet/{uid}/{cid}`, by `uid/cid`. */
+  quietUntil?: Record<string, number>;
 };
 
 function store(w: World): VisitAlertStore {
@@ -47,12 +54,24 @@ function store(w: World): VisitAlertStore {
       (w.quiet ?? []).includes(`${uid}/${cid}/${pid}`),
     alertChoice: async (viewer, owner, pid) =>
       w.alerts?.[`${viewer}/${owner}/${pid}`] ?? null,
+    unblocked: (owner, viewers) =>
+      mayHearAbout(
+        {
+          read: async (path) =>
+            (w.blocks ?? []).includes(path.replace('waybi/blocks/', ''))
+              ? { at: 1 }
+              : null,
+        },
+        owner,
+        viewers,
+      ),
     visitsAfter: async (uid, visitId) =>
       Object.entries(w.visits?.[uid] ?? {})
         .filter(([id]) => id > visitId)
         .sort(([a], [b]) => (a < b ? -1 : 1))
         .map(([, v]) => v),
     zoneOf: async (uid) => w.zones?.[uid] ?? null,
+    quietUntil: async (uid, cid) => w.quietUntil?.[`${uid}/${cid}`] ?? null,
   };
 }
 
@@ -285,6 +304,93 @@ await check(
   },
 );
 
+await check(
+  'Hidden turned off, or a break ended early, after the visit keeps it quiet (set on another phone)',
+  async () => {
+    // Kai was Hidden, or on a break, when they got there; it has ended since, so the record looks open now.
+    const w = family();
+    w.quietUntil = { 'kai/fam': NOW - 10_000 };
+    assert.deepEqual(await planVisitAlert(store(w), 'kai', ID, arrived, NOW), {
+      send: false,
+      reason: 'noCircle',
+    });
+    // Ended before they got there: they arrived while sharing, so it goes.
+    w.quietUntil = { 'kai/fam': arrived.atMs - 1 };
+    assert.equal(
+      (await planVisitAlert(store(w), 'kai', ID, arrived, NOW)).send,
+      true,
+    );
+    // A phone clock running ahead can't date the visit after the quiet ended: the server's own reckoning counts.
+    w.quietUntil = { 'kai/fam': NOW - 10_000 };
+    const ahead = {
+      ...arrived,
+      atMs: NOW + 60 * 60_000,
+      sentAtMs: NOW + 60 * 60_000 + 30_000,
+      recordedAt: NOW - 1_000,
+    };
+    assert.equal(
+      (await planVisitAlert(store(w), 'kai', ID, ahead, NOW)).send,
+      false,
+    );
+  },
+);
+
+await check(
+  'the member trigger marks when Hidden or a running break ends, and nothing else',
+  async () => {
+    assert.equal(
+      quietEndedAt({ level: 'nothing' }, { level: 'places' }, NOW),
+      NOW,
+    );
+    assert.equal(
+      quietEndedAt(
+        { level: 'places', breakUntil: NOW + 60_000 },
+        { level: 'places' },
+        NOW,
+      ),
+      NOW,
+    );
+    assert.equal(quietEndedAt({ level: 'nothing' }, null, NOW), NOW);
+    assert.equal(
+      quietEndedAt({ level: 'places' }, { level: 'nothing' }, NOW),
+      null,
+    );
+    assert.equal(
+      quietEndedAt({ level: 'places' }, { level: 'live' }, NOW),
+      null,
+    );
+    assert.equal(
+      quietEndedAt({ level: 'nothing' }, { level: 'nothing' }, NOW),
+      null,
+    );
+    // A break that ran out by itself is already over: its breakUntil stays and covers its visits.
+    assert.equal(
+      quietEndedAt(
+        { level: 'places', breakUntil: NOW - 1 },
+        { level: 'places' },
+        NOW,
+      ),
+      null,
+    );
+    assert.equal(quietEndedAt(null, { level: 'places' }, NOW), null);
+  },
+);
+
+await check('a saved quiet end is removed once no alert can use it (3 hours)', async () => {
+  assert.deepEqual(
+    staleQuietPaths(
+      {
+        kai: { fam: NOW - TOO_LATE_AFTER_MS - 1, work: NOW - TOO_LATE_AFTER_MS },
+        sam: { fam: 'bad' },
+        ivy: 5,
+      },
+      NOW,
+    ),
+    ['waybi/visitQuiet/kai/fam', 'waybi/visitQuiet/sam/fam', 'waybi/visitQuiet/ivy'],
+  );
+  assert.deepEqual(staleQuietPaths(null, NOW), []);
+});
+
 await check('a phone clock running fast still counts as on time', async () => {
   assert.equal(
     (
@@ -513,6 +619,28 @@ await check(
         { placeName: 'Home', at: ' at 3:30 PM', uids: ['dad'] },
       ],
     );
+  },
+);
+
+await check(
+  'a block either way keeps the two from being notified about each other, and nobody else',
+  async () => {
+    const both = await planVisitAlert(store(family()), 'kai', ID, arrived, NOW);
+    assert.ok(both.send && both.to.length === 2);
+    for (const blocks of [['kai/mom'], ['mom/kai']]) {
+      const plan = await planVisitAlert(
+        store({ ...family(), blocks }),
+        'kai',
+        ID,
+        arrived,
+        NOW,
+      );
+      assert.ok(plan.send);
+      assert.deepEqual(
+        plan.to.map((v) => v.uid),
+        ['dad'],
+      );
+    }
   },
 );
 

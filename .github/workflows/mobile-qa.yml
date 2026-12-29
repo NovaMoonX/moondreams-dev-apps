@@ -42,6 +42,7 @@ jobs:
       app: ${{ steps.parts.outputs.app }}
       screens: ${{ steps.filter.outputs.screens_files }}
       tracking: ${{ steps.filter.outputs.tracking }}
+      opening: ${{ steps.filter.outputs.opening }}
       live: ${{ steps.parts.outputs.live }}
       release: ${{ steps.parts.outputs.release }}
       all-screens: ${{ steps.parts.outputs.all-screens }}
@@ -51,8 +52,11 @@ jobs:
       run-screens-2: ${{ steps.parts.outputs.run-screens-2 }}
       run-screens-3: ${{ steps.parts.outputs.run-screens-3 }}
       run-screens-4: ${{ steps.parts.outputs.run-screens-4 }}
+      run-screens-5: ${{ steps.parts.outputs.run-screens-5 }}
+      run-screens-6: ${{ steps.parts.outputs.run-screens-6 }}
+      # How many screens runners share the screens runs (scripts/ciScreensPlan.py), 0 when none run.
+      screens-runners: ${{ steps.parts.outputs.screens-runners }}
       run-places: ${{ steps.parts.outputs.run-places }}
-      spread-screens: ${{ steps.parts.outputs.spread-screens }}
       parts: ${{ steps.parts.outputs.parts }}
       run-live: ${{ steps.parts.outputs.run-live }}
       run-more: ${{ steps.parts.outputs.run-more }}
@@ -81,7 +85,14 @@ jobs:
             screens_lib:
               - 'native/waybi/.maestro/screens/lib/**'
               # How the screens runners share the flows: a change there can drop or double any of them.
-              - 'native/waybi/scripts/ciShare.sh'
+              - 'native/waybi/scripts/ciScreensPlan.py'
+              - 'native/waybi/.maestro/screens/times.json'
+            # What stands between opening Waybi and the first screen: times fresh starts (scripts/ciOpenTime.sh).
+            opening:
+              - 'native/waybi/src/versionGate/**'
+              - 'native/waybi/src/app/_layout.tsx'
+              - 'native/waybi/scripts/ciOpenTime.sh'
+              - 'native/waybi/scripts/ciSlowNet.py'
             # Tracking code also runs tracking after power saving (scripts/ciPowerSave.sh, Dec 24).
             tracking:
               - 'native/waybi/modules/waybi-tracking/**'
@@ -160,7 +171,7 @@ jobs:
       # matrix), so its check is named "skipped, not run" and the summary and the PR comment say why (Dec 25: main's
       # "passed" Live parts were 4-second skips, and were read as passes).
       - name: Check which parts run
-        run: bash native/waybi/scripts/ciPartsTest.sh && bash native/waybi/scripts/ciShareTest.sh
+        run: bash native/waybi/scripts/ciPartsTest.sh && bash native/waybi/scripts/ciScreensPlanTest.sh
       # A PR that changes Waybi's version (app.config.js) is a release: every part runs, with no label (Dec 27, 0.1.6).
       - id: release
         if: github.event_name == 'pull_request'
@@ -329,6 +340,12 @@ jobs:
         if: env.RUN == 'true'
         run: |
           npm ci
+      # The NDK the build needs, ahead of Gradle and with three tries (scripts/ciSdkGet.sh): one broken download failed a
+      # whole phone part 1 minute into its build (#2019, Dec 28). Not kept in the Actions cache: how full that is can't
+      # be seen, and pushing the Gradle cache out would cost every run more than a rare second download.
+      - name: Get the Android NDK
+        if: env.RUN == 'true'
+        run: bash scripts/ciSdkGet.sh
       - name: Build the development app for Android
         if: env.RUN == 'true'
         run: |
@@ -386,6 +403,8 @@ jobs:
           curl -sf http://127.0.0.1:8081/status
           # Bundle once now, so the app's first open doesn't wait on it.
           curl -sf -o /dev/null "http://127.0.0.1:8081/index.bundle?platform=android&dev=true&minify=false" || echo "::warning::Metro's first bundle didn't finish; the app will ask again."
+          # And every font the app loads, so the first flow's phone never waits on Metro for one (#2019, Dec 28).
+          bash scripts/ciAssetsWarm.sh
       - name: Install Maestro
         if: env.RUN_PART == 'true'
         run: |
@@ -399,8 +418,8 @@ jobs:
         env:
           SCREENS_CHANGED: ${{ needs.changes.outputs.screens }}
           ALL_SCREENS: ${{ needs.changes.outputs.all-screens }}
-          SPREAD_SCREENS: ${{ needs.changes.outputs.spread-screens }}
           POWER_SAVE: ${{ needs.changes.outputs.tracking }}
+          OPEN_TIME: ${{ needs.changes.outputs.opening }}
           LIVE_CLOSED: ${{ (needs.changes.outputs.live == 'true' || contains(github.event.pull_request.labels.*.name, 'live-closed')) }}
           DARK_SCREENS: ${{ contains(github.event.pull_request.labels.*.name, 'dark-screens') }}
           MAESTRO_CLI_NO_ANALYTICS: '1'
@@ -456,8 +475,28 @@ jobs:
       outcome: ${{ steps.result.outputs.outcome }}
       not-run: ${{ needs.changes.outputs.not-run }}
     steps:
+      # To hold the screens runners' runs to the plan they were shared by (scripts/ciScreensPlan.py --verify): the plan's
+      # script and times, and every part's files, where each screens runner listed the runs it made (ran-<part>.txt).
+      - uses: actions/checkout@v4
+        if: needs.changes.outputs.screens-runners != '' && needs.changes.outputs.screens-runners != '0'
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            native/waybi/scripts
+            native/waybi/.maestro/screens
+      - uses: actions/download-artifact@v4
+        if: needs.changes.outputs.screens-runners != '' && needs.changes.outputs.screens-runners != '0'
+        continue-on-error: true
+        with:
+          pattern: waybi-flows-results-*
+          merge-multiple: true
+          path: native/waybi/.qa/ci
       - id: result
         env:
+          SCREENS_RUNNERS: ${{ needs.changes.outputs.screens-runners }}
+          SCREENS_CHANGED: ${{ needs.changes.outputs.screens }}
+          ALL_SCREENS: ${{ needs.changes.outputs.all-screens }}
+          DARK_SCREENS: ${{ contains(github.event.pull_request.labels.*.name, 'dark-screens') }}
           RESULT: ${{ needs.waybi-android-part.result }}
           CHANGES: ${{ needs.changes.result }}
           CHECKS_FIRST: ${{ needs.checks-first.result }}
@@ -495,6 +534,11 @@ jobs:
                 o=failure; echo "::error::The $part part of the phone checks has no passed check in this run."
               fi
             done
+          fi
+          # Every screens run in the plan ran exactly once, on the runner it was shared to, and none is missing: a run cut off
+          # by the time limit or lost with its runner can't pass behind its part's green check.
+          if [ "$o" = success ] && [ "${SCREENS_RUNNERS:-0}" != 0 ]; then
+            python3 native/waybi/scripts/ciScreensPlan.py --verify native/waybi/.qa/ci/screens || o=failure
           fi
           echo "outcome=$o" >> "$GITHUB_OUTPUT"
           [ "$o" = success ] || [ "$o" = skipped ] || { echo "::error::A part of the phone checks failed: see waybi-android-flows (core), (screens), (live), (places) and (more)."; exit 1; }

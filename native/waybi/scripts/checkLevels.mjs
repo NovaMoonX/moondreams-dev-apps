@@ -1,6 +1,7 @@
 // A circle's level and breaks on a fixed clock (src/data/breakTimes.ts, #1599). The app has no test runner, so this
 // runs the pure functions with Node's type stripping. Run: npm run -s levels:check
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 
 import {
   BREAK_TILL_BACK,
@@ -10,7 +11,12 @@ import {
   memberShows,
   nextLocalMorning,
 } from '../src/data/breakTimes.ts';
-import { myBadge } from '../src/circles/myBadge.ts';
+import { myBadge, shareBadge } from '../src/circles/myBadge.ts';
+import { peopleCount, peopleLine } from '../src/data/peopleLine.ts';
+import { whoSeesMe } from '../src/data/shareTimes.ts';
+import { isLiveWanted } from '../src/live/liveState.ts';
+import { shortHour } from '../src/sharing/clock.ts';
+import { asOwnLine, goesUnder, seesNow, shareSeesNow } from '../src/sharing/seesNow.ts';
 
 // The clock-change checks need a zone that changes its clocks, whatever zone CI runs in; Node reads TZ when it changes.
 process.env.TZ = 'America/New_York';
@@ -91,7 +97,15 @@ check("Till I'm back is a time a Date can hold and the rules take", () => {
 // The badge on the map's circle button and in its list (src/circles/myBadge.ts): what's true now, not the level picked.
 const words = { stream: 'Live', live: 'On the map', places: 'Arrive & leave', nothing: 'Hidden' };
 const badge = (member, extra = {}) =>
-  myBadge({ shows: memberShows(member, NOW), words, notSent: false, missing: null, pause: null, noSignal: false, ...extra });
+  myBadge({
+    shows: memberShows(member, NOW),
+    words,
+    notSent: false,
+    missing: null,
+    pause: null,
+    noSignal: false,
+    ...extra,
+  });
 
 check("the badge says the level's own name, and only Live at full pace gets the green dot", () => {
   assert.deepEqual(badge(m('stream')), { word: 'Live', tone: 'live' });
@@ -128,6 +142,89 @@ check('a slowed Live or a missing location changes no badge it has nothing to do
   assert.equal(badge(m('live', { breakUntil: NOW + HOUR }), { missing: 'location' }).word, 'On a break');
   // Hidden picked with no signal: the circle still sees the old level, so the badge doesn't say Hidden yet.
   assert.equal(badge(m('nothing'), { notSent: true }).word, 'Not sent yet');
+});
+
+check('a circle counts everyone, you too, the same on the map and on its own page', () => {
+  const people = [{ uid: 'me', name: 'Nova' }, { uid: 'kai', name: 'Kai' }, { uid: 'mom', name: 'Mom' }];
+  assert.equal(peopleCount(people), '3 people');
+  assert.equal(peopleLine(people, 'me'), '3 people');
+  assert.equal(peopleCount(people.slice(0, 2)), '2 people');
+  assert.equal(peopleLine(people.slice(0, 2), 'me'), 'You and Kai');
+  assert.equal(peopleLine([people[0], { uid: 'kai', name: null }], 'me'), '2 people');
+  assert.equal(peopleCount(people.slice(0, 1)), 'Just you');
+  assert.equal(peopleLine(people.slice(0, 1), 'me'), 'Just you');
+});
+
+check('no screen that shows a circle counts its people another way', () => {
+  for (const file of ['app/(tabs)/map.tsx', 'map/CircleSwitcher.tsx', 'sharing/CircleRow.tsx', 'app/circles/[cid].tsx', 'app/circles/[cid]/sees.tsx']) {
+    const code = readFileSync(new URL(`../src/${file}`, import.meta.url), 'utf8');
+    assert.match(code, /from '@\/data\/peopleLine'/, `${file} counts with src/data/peopleLine.ts`);
+    assert.doesNotMatch(code, /'person' : 'people'|\} people`/, `${file} counts people itself`);
+  }
+});
+
+// Someone you share with for a while, on Sharing: always Live, and never only until when.
+const share = (phone = {}) =>
+  shareSeesNow(shareBadge({ words, missing: null, pause: null, noSignal: false, ...phone }), '9 PM');
+
+check('sharing with one person says what they see of you, and stays true when Live drops', () => {
+  assert.deepEqual(share(), { sees: 'Live', rest: 'until 9 PM', hasOwnLine: false });
+  for (const [phone, word] of [
+    [{ pause: 'battery' }, 'Live slowed'],
+    [{ pause: 'saver' }, 'Live slowed'],
+    [{ pause: 'closed' }, 'Live paused'],
+    [{ missing: 'location' }, 'Location off'],
+    [{ missing: 'always' }, 'Not updating'],
+    [{ noSignal: true }, 'No signal'],
+  ])
+    // Never "No signal until 9 PM".
+    assert.deepEqual(share(phone), { sees: word, rest: 'Share ends 9 PM', hasOwnLine: true });
+  // A break is one circle's: it neither ends nor hides a share with one person.
+  const onBreak = { ...m('stream', { breakUntil: NOW + HOUR }), goLive: null };
+  assert.ok(isLiveWanted({ myCircles: [onBreak], myDirectShares: [{ until: NOW + HOUR }], nowMs: NOW }));
+  const [seen] = whoSeesMe([], [{ otherUid: 'sam', until: NOW + HOUR, note: null }], { c: { goLiveUntil: null, breakUntil: NOW + HOUR } }, NOW);
+  assert.equal(seen.sees, 'live');
+});
+
+// A circle's row on Sharing (src/sharing/seesNow.ts): the same word as its badge, with when it ends.
+const row = (member, extra = {}, ends = {}) =>
+  seesNow({ badge: badge(member, extra), shows: memberShows(member, NOW), breakEnds: null, liveEnds: null, ...ends });
+
+check('a circle on Sharing says what its badge says, plus when a break or a timed Live ends', () => {
+  for (const level of ['stream', 'live', 'places', 'nothing']) assert.equal(row(m(level)), badge(m(level)).word);
+  assert.equal(row(m('live', { breakUntil: NOW + HOUR }), {}, { breakEnds: '6 PM' }), 'Break until 6 PM');
+  assert.equal(row(m('live', { breakUntil: BREAK_TILL_BACK })), "Break until you're back");
+  const goingLive = m('live', { goLive: { until: NOW + HOUR } });
+  assert.equal(row(goingLive, {}, { liveEnds: '3 PM' }), 'Live until 3 PM');
+  // Slowed, paused or not sent yet: the end would read as a promise the circle isn't getting.
+  assert.equal(row(goingLive, { pause: 'battery' }, { liveEnds: '3 PM' }), 'Live slowed');
+  assert.equal(row(m('nothing'), { notSent: true }), 'Not sent yet');
+});
+
+check("a circle's row goes by the record its badge used, so a break that isn't sent yet isn't shown as started", () => {
+  const source = readFileSync(new URL('../src/sharing/CircleRow.tsx', import.meta.url), 'utf8');
+  assert.match(source, /const shown = mine\?\.sees \?\? me;/);
+  assert.match(source, /memberShows\(shown, nowMs\)/);
+  assert.doesNotMatch(source, /\bme\.(breakUntil|goLive|level)\b/);
+});
+
+check('an end too long to sit beside Live goes under it, in line with the name', () => {
+  // Dec 28: tomorrow's time left a dot hanging on the unfolded Fold, and at large text its AM stood alone, pushed in.
+  assert.deepEqual(['3 people', 'until 9 PM', 'until 11:59 PM'].map((rest) => goesUnder(rest, 1)), [false, false, false]);
+  assert.equal(goesUnder('until Tue 12:05 AM', 1), true);
+  assert.equal(goesUnder('3 people', 1.3), true);
+  assert.equal(asOwnLine('until Tue 12:05 AM'), 'Until Tue 12:05\u00a0AM');
+  const source = readFileSync(new URL('../src/sharing/SeesLine.tsx', import.meta.url), 'utf8');
+  assert.doesNotMatch(source, /\\n/, 'the end is back inside the text beside the dot');
+  const flow = readFileSync(new URL('../.maestro/screens/sharing.yaml', import.meta.url), 'utf8');
+  assert.doesNotMatch(flow, /Live\.\*until/, 'the Sharing flow waits for Live and its end as one text, which larger text splits');
+});
+
+check('an end on the hour drops its minutes only beside AM or PM', () => {
+  assert.equal(shortHour('9:00 PM'), '9 PM');
+  assert.equal(shortHour('Tue 9:00\u202fPM'), 'Tue 9\u202fPM');
+  assert.equal(shortHour('9:30 PM'), '9:30 PM');
+  assert.equal(shortHour('15:00'), '15:00');
 });
 
 console.log(`Level checks: ${passed}/${passed + failed} passed`);

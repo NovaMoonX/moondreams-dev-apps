@@ -4,12 +4,14 @@ import { logger } from 'firebase-functions';
 import { onValueWritten } from 'firebase-functions/v2/database';
 
 import {
+  syncBlock,
   syncDirectShare,
   syncMember,
   type SharingLog,
   type SharingStore,
 } from './sharingSync.js';
 import { syncLiveWanted } from './liveWanted.js';
+import { quietEndedAt } from './visitAlerts.js';
 
 if (getApps().length === 0) {
   initializeApp();
@@ -48,6 +50,17 @@ export const syncWaybiCircleMember = onValueWritten(
   { ...TRIGGER_OPTIONS, ref: '/waybi/circles/{cid}/members/{uid}' },
   async (event) => {
     const { cid, uid } = event.params;
+    // Hidden turned off or a break ended early: kept first, so a visit from the quiet time that uploads right after
+    // finds it (sendVisitAlerts). Server-only, with no rule, so no phone reads or writes it.
+    const quietEnded = quietEndedAt(
+      event.data.before.val(),
+      event.data.after.val(),
+      Date.now(),
+    );
+    if (quietEnded !== null)
+      await event.data.after.ref.root
+        .child(`waybi/visitQuiet/${uid}/${cid}`)
+        .set(quietEnded);
     const written = await syncMember(
       rtdbStore(event.data.after.ref.root),
       cid,
@@ -61,6 +74,20 @@ export const syncWaybiCircleMember = onValueWritten(
     // The person's own phone reads this to keep Live going with Waybi closed (liveWanted.ts). From the record as it
     // is now, never the event's value: runs can finish out of order, and the newest choice must win.
     await syncLiveWanted(rtdbStore(event.data.after.ref.root), cid, uid, sharingLog);
+  },
+);
+
+/** Ends or brings back what someone shows a person, in every circle, when they block or unblock them. */
+export const syncWaybiBlock = onValueWritten(
+  { ...TRIGGER_OPTIONS, ref: '/waybi/blocks/{owner}/{person}' },
+  async (event) => {
+    const { owner, person } = event.params;
+    await syncBlock(
+      rtdbStore(event.data.after.ref.root),
+      owner,
+      person,
+      sharingLog,
+    );
   },
 );
 

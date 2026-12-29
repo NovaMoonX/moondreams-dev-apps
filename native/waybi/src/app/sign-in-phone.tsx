@@ -31,8 +31,8 @@ export default function SignInPhone() {
         Sign in with your phone
       </Text>
       <Text className='text-muted-foreground font-sans text-base'>
-        This works once you&apos;ve added your number from{' '}
-        <Text className='font-sans-bold text-foreground'>Your account</Text>.
+        This works once your number is on your account. To add it, sign in another way, then tap your picture at the top
+        right.
       </Text>
       <PhoneCodeSteps
         busy={busy}

@@ -17,6 +17,7 @@ import { Pip } from '@/art/WaybiArt';
 import { circlesLine, Group, PlaceRow, SearchRow } from '@/places/parts';
 import type { VisiblePlace } from '@/places/placeModel';
 import { type PlaceCircle, usePlaces } from '@/places/usePlaces';
+import { TabTop } from '@/reports/TabTop';
 
 // Places (canvas boards "Places and alerts" and "Your places", walkthrough step 1): the person's own places first,
 // then one group for each circle's places, each folded after a few rows. Built for about 5 circles of 8 places, so a
@@ -201,18 +202,7 @@ export default function Places() {
 
   return (
     <Screen inTabs className='gap-4 pt-6' link={searchSpot.link}>
-      <View className='flex-row items-start'>
-        <View className='flex-1 gap-0.5'>
-          <Text
-            accessibilityRole='header'
-            className='font-title text-foreground text-3xl'
-          >
-            Places
-          </Text>
-          <Text className='text-muted-foreground font-sans text-base'>
-            Spots your circles care about
-          </Text>
-        </View>
+      <TabTop title='Places' line='Spots your circles care about' inColumn>
         <Pressable
           testID='add-place'
           accessibilityRole='button'
@@ -222,7 +212,7 @@ export default function Places() {
         >
           <Plus size={22} color={onPrimary} strokeWidth={2.5} />
         </Pressable>
-      </View>
+      </TabTop>
 
       {hasFilters ? (
         <View className='gap-2.5' onLayout={searchSpot.onLayout}>
