@@ -334,3 +334,90 @@ export function yesPush(ownerName: string, ownerUid: string): WaybiPush {
     ttlSeconds: Math.round(LOOK_MS / 1000),
   };
 }
+
+/**
+ * How long an ended Look, a no or an unanswered ask is kept before the daily job removes it. Nothing reads one long
+ * after it ends: the wait before asking again is 10 min at most, and the hourly count of asks reaches back one hour.
+ * A day leaves room for clocks and a missed run, and keeps far less than 30 days.
+ */
+export const LOOK_KEEP_AFTER_END_MS = 24 * 60 * 60 * 1000;
+
+/** When a record stopped mattering: a Look's end, a no, or the end of the time to answer an ask. */
+export const lookEndedAtMs = (record: LookRecord) =>
+  record.state === 'allowed'
+    ? (record.untilMs ?? record.askedAt)
+    : record.state === 'declined'
+      ? (record.answeredAt ?? record.askedAt)
+      : record.askedAt + ANSWER_WITHIN_MS;
+
+/** Whether the daily job removes this record now: it ended a day ago or more, or it isn't a record at all. */
+export const isLookDue = (record: LookRecord | null, nowMs: number) =>
+  record === null || lookEndedAtMs(record) + LOOK_KEEP_AFTER_END_MS <= nowMs;
+
+/** One stored Look, at `waybi/looks/{owner}/{viewer}` or its copy at `waybi/lookOut/{viewer}/{owner}`. */
+export type StoredLook = { path: string; record: LookRecord | null };
+
+export type LookRetentionStore = {
+  /** Every record under `waybi/looks` and `waybi/lookOut`, copies included, so a copy left alone is found too. */
+  all(): Promise<StoredLook[]>;
+  /** Removes the record at `path` only if `ok` holds for what is stored there now; false when it didn't. */
+  removeIf(
+    path: string,
+    ok: (now: LookRecord | null) => boolean,
+  ): Promise<boolean>;
+};
+
+/**
+ * Removes every Look, no and ask that ended a day ago or more, both copies, once a day (pruneWaybiPoints). Each one
+ * is checked again as it is removed, so a new ask written since the read is never lost. Returns how many went.
+ */
+export async function pruneEndedLooks(
+  store: LookRetentionStore,
+  nowMs: number,
+): Promise<number> {
+  const due = (r: LookRecord | null) => isLookDue(r, nowMs);
+  const removed = await Promise.all(
+    (await store.all())
+      .filter(({ record }) => due(record))
+      .map(({ path }) => store.removeIf(path, due)),
+  );
+  return removed.filter(Boolean).length;
+}
+
+export type LookChoiceStore = {
+  /** Whom `uid` made a Looking choice for (`waybi/lookSettings/{uid}`). */
+  choicesOf(uid: string): Promise<string[]>;
+  /** Everyone in the circle now. */
+  membersOf(cid: string): Promise<string[]>;
+  /** Whether the two are both in any circle, at any level, a break included. */
+  shareACircle(a: string, b: string): Promise<boolean>;
+  /** Removes both people's choices for each other. */
+  removeChoices(a: string, b: string): Promise<void>;
+};
+
+/**
+ * After `uid` leaves `cid` or is taken out of it: each person they no longer share any circle with loses the Always
+ * allow or Never they set for `uid`, and `uid` loses theirs, both ways. Coming back together means being asked again
+ * (Ask me). A break isn't leaving, so it keeps the choice. Returns how many pairs were cleared.
+ */
+export async function forgetChoicesNoLongerShared(
+  store: LookChoiceStore,
+  uid: string,
+  cid: string,
+): Promise<number> {
+  // The circle's others are found from the circle; a circle that is gone leaves only `uid`'s own choices to go by,
+  // and each other member's own leaving runs this for them too.
+  const [mine, members] = await Promise.all([
+    store.choicesOf(uid),
+    store.membersOf(cid),
+  ]);
+  const others = [...new Set([...mine, ...members])].filter((o) => o !== uid);
+  const cleared = await Promise.all(
+    others.map(async (other) => {
+      if (await store.shareACircle(uid, other)) return false;
+      await store.removeChoices(uid, other);
+      return true;
+    }),
+  );
+  return cleared.filter(Boolean).length;
+}

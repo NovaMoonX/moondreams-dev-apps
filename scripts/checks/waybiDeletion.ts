@@ -248,14 +248,43 @@ async function seedWorld() {
           gone: { place1234: { arrive: true, leave: true, updatedAt: 1 } },
           b: { place1234: { arrive: true, leave: false, updatedAt: 1 } },
         },
+        // Someone they no longer share anything with (left the circle first): still cleared.
+        left: { gone: { place1234: { arrive: true, leave: true, updatedAt: 1 } } },
       },
       checkIns: {
         gone: { a: { kept: true } },
         a: { gone: { askedAt: 1 }, b: { askedAt: 1 } },
+        left: { gone: { askedAt: 1 } },
       },
       historyOff: {
         gone: { people: { a: true } },
         a: { people: { gone: true, b: true } },
+        left: { people: { gone: true } },
+      },
+      // Looks both ways, each with its copy, and Looking choices both ways (#1795), with a and with 'left', who
+      // no longer shares a circle with them; b's with a stay.
+      looks: {
+        gone: { a: { askedAt: 1, state: 'declined' } },
+        a: {
+          gone: { askedAt: 1, state: 'ask' },
+          b: { askedAt: 1, state: 'ask' },
+        },
+        b: { a: { askedAt: 1, state: 'declined' } },
+        left: { gone: { askedAt: 1, state: 'declined' } },
+      },
+      lookOut: {
+        gone: { a: { askedAt: 1, state: 'ask' }, left: { askedAt: 1, state: 'declined' } },
+        a: {
+          gone: { askedAt: 1, state: 'declined' },
+          b: { askedAt: 1, state: 'declined' },
+        },
+        b: { a: { askedAt: 1, state: 'ask' } },
+        left: { gone: { askedAt: 1, state: 'declined' } },
+      },
+      lookSettings: {
+        gone: { a: 'always' },
+        a: { gone: 'never', b: 'always' },
+        left: { gone: 'always' },
       },
       // One record in every other per-person node, so a node dropped from the list is caught here too.
       ...Object.fromEntries(
@@ -269,6 +298,9 @@ async function seedWorld() {
               'alertsFor',
               'checkIns',
               'historyOff',
+              'looks',
+              'lookOut',
+              'lookSettings',
             ].includes(node),
         ).map((node) => [node, { gone: { kept: true }, a: { kept: true } }]),
       ),
@@ -447,8 +479,13 @@ await check(
     // Their id under the others' alerts, check-in asks and day history switches is gone; the rest stays.
     PERSON_KEYS_UNDER_OTHERS.forEach((path) => {
       assert.equal(db.get(path('a', 'gone')), null, path('a', 'gone'));
+      // Also under someone they no longer shared anything with.
+      assert.equal(db.get(path('left', 'gone')), null, path('left', 'gone'));
     });
     assert.notEqual(db.get('waybi/alertsFor/a/b'), null);
+    assert.notEqual(db.get('waybi/looks/a/b'), null);
+    assert.notEqual(db.get('waybi/lookOut/b/a'), null);
+    assert.equal(db.get('waybi/lookSettings/a/b'), 'always');
     assert.notEqual(db.get('waybi/checkIns/a/b'), null);
     assert.equal(db.get('waybi/historyOff/a/people/b'), true);
     // Nothing anywhere in the database still names them, as a key or a value.

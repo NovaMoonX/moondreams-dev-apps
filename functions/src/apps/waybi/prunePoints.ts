@@ -7,6 +7,7 @@ import {
 import { logger } from 'firebase-functions';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 
+import { pruneWaybiLooks } from './lookCallables.js';
 import { pruneOldPoints, type RetentionStore } from './pointRetention.js';
 
 if (getApps().length === 0) {
@@ -89,7 +90,10 @@ const store = (): RetentionStore => {
   };
 };
 
-/** Removes kept points 30 days old or more, once a day, so a person's path is removed within a day of turning 30 days old. */
+/**
+ * Removes kept points 30 days old or more, once a day, so a person's path is removed within a day of turning 30 days
+ * old. First it removes Looks that ended a day ago or more.
+ */
 export const pruneWaybiPoints = onSchedule(
   {
     schedule: '50 4 * * *',
@@ -99,6 +103,13 @@ export const pruneWaybiPoints = onSchedule(
   },
   async () => {
     const startedAt = Date.now();
+    // Looks, nos and asks that ended a day ago or more (#1795) go first: a quick pass, and a failure there is logged
+    // and leaves the points run to go on, so tomorrow's run tries again.
+    await pruneWaybiLooks(getDatabase().ref(), startedAt).catch((error) =>
+      logger.warn('waybi.looks.pruneFailed', {
+        code: (error as { code?: string })?.code ?? 'unknown',
+      }),
+    );
     const result = await pruneOldPoints(store(), startedAt, {
       deadlineMs: startedAt + TIMEOUT_SECONDS * 1000 - DEADLINE_MARGIN_MS,
     });

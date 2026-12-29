@@ -8,16 +8,23 @@ import {
   answerLook,
   askLook,
   askLookPush,
+  LOOK_KEEP_AFTER_END_MS,
   endLooksNoLongerShared,
+  forgetChoicesNoLongerShared,
+  isLookDue,
   lookEligibility,
+  lookEndedAtMs,
+  pruneEndedLooks,
   lookingPush,
   nextAskAtMs,
   outcomeFor,
   readLookRecord,
   readLookSetting,
   yesPush,
+  type LookChoiceStore,
   type LookFacts,
   type LookRecord,
+  type LookRetentionStore,
   type LookSetting,
   type LookStore,
 } from '../../functions/src/apps/waybi/look.ts';
@@ -538,6 +545,179 @@ await check(
         !/\bnote\b/i.test(`${p.title} ${p.body}`),
         'a notification is never called a note',
       );
+  },
+);
+
+await check(
+  'an ended Look, a no and an unanswered ask are removed a day after they end, both copies, and nothing sooner',
+  async () => {
+    const DAY = 24 * 60 * MIN;
+    assert.equal(LOOK_KEEP_AFTER_END_MS, DAY);
+    // Nothing reads a record after an hour: the hourly count of asks is the longest look back.
+    assert.ok(LOOK_KEEP_AFTER_END_MS >= 60 * MIN + ANSWER_WITHIN_MS);
+    assert.ok(LOOK_KEEP_AFTER_END_MS <= 30 * DAY);
+    const looked: LookRecord = {
+      askedAt: NOW - DAY - LOOK_MS - MIN,
+      state: 'allowed',
+      untilMs: NOW - DAY - MIN,
+      answeredAt: NOW - DAY - LOOK_MS - MIN,
+    };
+    const no: LookRecord = {
+      askedAt: NOW - 2 * DAY,
+      state: 'declined',
+      answeredAt: NOW - 2 * DAY,
+    };
+    const unanswered: LookRecord = {
+      askedAt: NOW - DAY - ANSWER_WITHIN_MS,
+      state: 'ask',
+    };
+    const recent: LookRecord = {
+      askedAt: NOW - DAY + MIN,
+      state: 'declined',
+      answeredAt: NOW - DAY + MIN,
+    };
+    // Asked just under a day and five minutes ago and never answered: the time to answer ended under a day ago.
+    const lateAsk: LookRecord = {
+      askedAt: NOW - DAY - ANSWER_WITHIN_MS + MIN,
+      state: 'ask',
+    };
+    const running: LookRecord = {
+      askedAt: NOW - MIN,
+      state: 'allowed',
+      untilMs: NOW + LOOK_MS,
+      answeredAt: NOW - MIN,
+    };
+    assert.equal(lookEndedAtMs(looked), NOW - DAY - MIN);
+    assert.equal(lookEndedAtMs(unanswered), NOW - DAY);
+    assert.equal(isLookDue(lateAsk, NOW), false);
+    const db = new Map<string, LookRecord | null>([
+      ['waybi/looks/kai/robin', looked],
+      ['waybi/lookOut/robin/kai', looked],
+      ['waybi/looks/kai/sam', no],
+      ['waybi/lookOut/sam/kai', no],
+      ['waybi/looks/ana/robin', unanswered],
+      // A copy whose record is already gone is still removed once it's due.
+      ['waybi/lookOut/lee/ana', no],
+      ['waybi/looks/ana/sam', recent],
+      ['waybi/lookOut/sam/ana', recent],
+      ['waybi/looks/ana/lee', lateAsk],
+      ['waybi/looks/lee/kai', running],
+      ['waybi/lookOut/kai/lee', running],
+      // Not a record at all: nothing reads it, so it goes too.
+      ['waybi/looks/lee/bad', null],
+    ]);
+    const store: LookRetentionStore = {
+      all: async () =>
+        [...db.entries()].map(([path, record]) => ({ path, record })),
+      removeIf: async (path, ok) => {
+        if (!db.has(path) || !ok(db.get(path) ?? null)) return false;
+        db.delete(path);
+        return true;
+      },
+    };
+    assert.equal(await pruneEndedLooks(store, NOW), 7);
+    assert.deepEqual([...db.keys()].sort(), [
+      'waybi/lookOut/kai/lee',
+      'waybi/lookOut/sam/ana',
+      'waybi/looks/ana/lee',
+      'waybi/looks/ana/sam',
+      'waybi/looks/lee/kai',
+    ]);
+    // A new ask written after the read, before the removal, is never lost.
+    const raced = new Map<string, LookRecord | null>([
+      ['waybi/looks/kai/robin', looked],
+    ]);
+    const fresh: LookRecord = { askedAt: NOW, state: 'ask' };
+    const racing: LookRetentionStore = {
+      all: async () => {
+        const read = [...raced.entries()].map(([path, record]) => ({
+          path,
+          record,
+        }));
+        raced.set('waybi/looks/kai/robin', fresh);
+        return read;
+      },
+      removeIf: async (path, ok) => {
+        if (!raced.has(path) || !ok(raced.get(path) ?? null)) return false;
+        raced.delete(path);
+        return true;
+      },
+    };
+    assert.equal(await pruneEndedLooks(racing, NOW), 0);
+    assert.deepEqual(raced.get('waybi/looks/kai/robin'), fresh);
+  },
+);
+
+function circles(
+  start: Record<string, string[]>,
+  choices: Record<string, LookSetting>,
+) {
+  const members = new Map(
+    Object.entries(start).map(([cid, uids]) => [cid, new Set(uids)]),
+  );
+  const settings = new Map(Object.entries(choices));
+  const store: LookChoiceStore = {
+    choicesOf: async (uid) =>
+      [...settings.keys()]
+        .filter((k) => k.startsWith(`${uid}/`))
+        .map((k) => k.split('/')[1]),
+    membersOf: async (cid) => [...(members.get(cid) ?? [])],
+    shareACircle: async (a, b) =>
+      [...members.values()].some((m) => m.has(a) && m.has(b)),
+    removeChoices: async (a, b) => {
+      settings.delete(`${a}/${b}`);
+      settings.delete(`${b}/${a}`);
+    },
+  };
+  return { store, members, settings };
+}
+
+await check(
+  'leaving the last circle you share with someone forgets Always allow and Never both ways; a shared circle left keeps them',
+  async () => {
+    const world = circles(
+      { family: ['kai', 'robin', 'sam'], friends: ['kai', 'sam'] },
+      {
+        'kai/robin': 'always',
+        'robin/kai': 'never',
+        'kai/sam': 'always',
+        'sam/kai': 'never',
+        'robin/sam': 'always',
+      },
+    );
+    world.members.get('family')?.delete('kai');
+    // Robin is found from the circle and from kai's own choices; sam still shares friends with kai.
+    assert.equal(
+      await forgetChoicesNoLongerShared(world.store, 'kai', 'family'),
+      1,
+    );
+    assert.deepEqual([...world.settings.keys()].sort(), [
+      'kai/sam',
+      'robin/sam',
+      'sam/kai',
+    ]);
+    // Back together: nothing stored, so it's Ask me again.
+    world.members.get('family')?.add('kai');
+    assert.equal(await world.store.shareACircle('kai', 'robin'), true);
+    assert.equal(world.settings.has('robin/kai'), false);
+  },
+);
+
+await check(
+  "a circle removed whole still forgets choices: each member's own leaving finds the people they made a choice for",
+  async () => {
+    const world = circles({ duo: ['kai', 'robin'] }, { 'robin/kai': 'always' });
+    world.members.delete('duo');
+    // Kai made no choice and the circle is gone, so kai's run finds nobody; robin's run finds kai.
+    assert.equal(
+      await forgetChoicesNoLongerShared(world.store, 'kai', 'duo'),
+      0,
+    );
+    assert.equal(
+      await forgetChoicesNoLongerShared(world.store, 'robin', 'duo'),
+      1,
+    );
+    assert.equal(world.settings.size, 0);
   },
 );
 

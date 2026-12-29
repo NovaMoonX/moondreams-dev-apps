@@ -8,13 +8,17 @@ import {
   answerLook,
   askLook,
   endLooksNoLongerShared,
+  forgetChoicesNoLongerShared,
+  pruneEndedLooks,
   askLookPush,
   lookingPush,
   nextAskAtMs,
   readLookRecord,
   readLookSetting,
   yesPush,
+  type LookChoiceStore,
   type LookRecord,
+  type LookRetentionStore,
   type LookStore,
 } from './look.js';
 import { readMemberRecord, type MemberRecord } from './sharingGrants.js';
@@ -161,6 +165,110 @@ export async function endWaybiLooksFor(
     });
     return 0;
   }
+}
+
+/** Both people's circles, by id. */
+const circlesOf = async (root: Reference, uid: string) =>
+  keysOf((await root.child(`waybi/userCircles/${uid}`).get()).val());
+
+const choiceStore = (root: Reference): LookChoiceStore => ({
+  choicesOf: async (uid) =>
+    keysOf((await root.child(`waybi/lookSettings/${uid}`).get()).val()),
+  membersOf: async (cid) =>
+    keysOf((await root.child(`waybi/circles/${cid}/members`).get()).val()),
+  shareACircle: async (a, b) => {
+    const [mine, theirs] = await Promise.all([
+      circlesOf(root, a),
+      circlesOf(root, b),
+    ]);
+    const both = mine.filter((cid) => theirs.includes(cid));
+    // In a circle together means both member records are there, whatever level or break.
+    const there = await Promise.all(
+      both.map(async (cid) => {
+        const [x, y] = await Promise.all([
+          root.child(`waybi/circles/${cid}/members/${a}`).get(),
+          root.child(`waybi/circles/${cid}/members/${b}`).get(),
+        ]);
+        return x.exists() && y.exists();
+      }),
+    );
+    return there.some(Boolean);
+  },
+  removeChoices: async (a, b) => {
+    await root.update({
+      [`waybi/lookSettings/${a}/${b}`]: null,
+      [`waybi/lookSettings/${b}/${a}`]: null,
+    });
+  },
+});
+
+/**
+ * After `uid`'s record in `cid` is removed (syncWaybiCircleMember): the Always allow or Never choices between them
+ * and anyone they no longer share a circle with are removed. Never throws, so the sharing sync isn't held up.
+ */
+export async function forgetWaybiLookChoicesFor(
+  root: Reference,
+  cid: string,
+  uid: string,
+): Promise<number> {
+  try {
+    const cleared = await forgetChoicesNoLongerShared(
+      choiceStore(root),
+      uid,
+      cid,
+    );
+    if (cleared > 0) logger.info('waybi.look.choicesForgotten', { cleared });
+    return cleared;
+  } catch (error) {
+    logger.warn('waybi.look.forgetFailed', {
+      code: (error as { code?: string })?.code ?? 'unknown',
+    });
+    return 0;
+  }
+}
+
+const retentionStore = (root: Reference): LookRetentionStore => ({
+  all: async () => {
+    // One small record per pair that asked in the last day or so; the job keeps both nodes that small.
+    const [looks, out] = await Promise.all([
+      root.child('waybi/looks').get(),
+      root.child('waybi/lookOut').get(),
+    ]);
+    const entries = (v: unknown) =>
+      v && typeof v === 'object'
+        ? Object.entries(v as Record<string, unknown>)
+        : [];
+    const list = (node: string, tree: unknown) =>
+      entries(tree).flatMap(([first, under]) =>
+        entries(under).map(([second, value]) => ({
+          path: `waybi/${node}/${first}/${second}`,
+          record: readLookRecord(value),
+        })),
+      );
+    return [...list('looks', looks.val()), ...list('lookOut', out.val())];
+  },
+  removeIf: async (path, ok) => {
+    let removed = false;
+    const r = await root.child(path).transaction(
+      (now: unknown) => {
+        removed = now !== null && ok(readLookRecord(now));
+        return removed ? null : now;
+      },
+      undefined,
+      false,
+    );
+    return r.committed && removed;
+  },
+});
+
+/** For the daily job (pruneWaybiPoints): removes the Looks, nos and asks that ended a day ago or more. */
+export async function pruneWaybiLooks(
+  root: Reference,
+  nowMs: number,
+): Promise<number> {
+  const removed = await pruneEndedLooks(retentionStore(root), nowMs);
+  logger.info('waybi.looks.pruned', { removed });
+  return removed;
 }
 
 const CODES: Record<
