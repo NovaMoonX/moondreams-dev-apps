@@ -47,9 +47,12 @@ const inside = (area: Area, { x, y }: ScreenPoint) => x >= area.left && x <= are
 /**
  * The markers for everyone outside `area`: each on the area's edge where the line from its middle to them crosses it,
  * the arrow along that true direction, and people in about the same direction sharing one marker (its arrow toward
- * the middle of them). Inside the area nobody gets one; you never get one either (the caller leaves you out).
+ * the middle of them). Inside the area nobody gets one; you never get one either (the caller leaves you out). With the
+ * people list pulled up too little map is left for a whole marker, so nobody gets one there: it would sit behind the
+ * circle's button (you-row--01, Dec 29).
  */
 export function edgeMarkers(points: ScreenPoint[], area: Area, inset = EDGE_INSET_PT, merge = EDGE_MERGE_PT): EdgeMarker[] {
+  if (area.bottom - area.top < inset * 2) return [];
   const cx = (area.left + area.right) / 2;
   const cy = (area.top + area.bottom) / 2;
   const out = points
