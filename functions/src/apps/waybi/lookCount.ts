@@ -27,7 +27,7 @@ export const NOTIFY_GAP_MS = 5 * 60 * 1000;
 export type LookKind = 'seen' | 'opened';
 
 /**
- * One viewer's looks at one person. Only today's is kept: a new day's look replaces it, and `clearOldWaybiLooks`
+ * One viewer's looks at one person. Only today's is kept: a new day's look replaces it, and `clearOldLooks`
  * deletes it within about an hour of midnight in any case.
  */
 export type LookCount = {
@@ -228,9 +228,11 @@ export function overLooks(
   });
 }
 
+const PEOPLE_AT_ONCE = 20;
+
 /**
- * Deletes what is over for each person, one at a time: a few reads each, and nobody waits for this. A failure is told
- * and left for the next hour, and never stops the people after it.
+ * Deletes what is over for each person, a few people at a time: two small reads each. A failure is told and left for
+ * the next hour, and never stops the others.
  */
 export async function clearOver(
   store: Pick<LookCountStore, 'read' | 'removeOver'>,
@@ -240,7 +242,7 @@ export async function clearOver(
 ): Promise<{ removed: number; failed: number }> {
   let removed = 0;
   let failed = 0;
-  for (const person of people) {
+  const clearOne = async (person: string) => {
     try {
       const [records, zone] = await Promise.all([
         store.read(`waybi/whoLooked/${person}`),
@@ -251,16 +253,21 @@ export async function clearOver(
         zone,
         nowMs,
       );
-      if (over.length > 0)
-        removed += await store.removeOver(
+      if (over.length > 0) {
+        // Added after the wait: people are cleared side by side.
+        const gone = await store.removeOver(
           person,
           over,
           (now) => overLooks({ now }, zone, nowMs).length > 0,
         );
+        removed += gone;
+      }
     } catch (error) {
       failed += 1;
       onError(error);
     }
-  }
+  };
+  for (let i = 0; i < people.length; i += PEOPLE_AT_ONCE)
+    await Promise.all(people.slice(i, i + PEOPLE_AT_ONCE).map(clearOne));
   return { removed, failed };
 }

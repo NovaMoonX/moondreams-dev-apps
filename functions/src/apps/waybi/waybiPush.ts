@@ -17,6 +17,11 @@ export type WaybiPush = {
   collapseKey?: string;
   /** Shown without a sound or a pop-up, for news that can wait (who looked, #1771). */
   quiet?: boolean;
+  /**
+   * Android only: notifications with the same tag replace each other in the shade, even one the phone posted itself
+   * (the quiet-phone ones and the phone's own power-saving one, Dec 29). Same rules as collapseKey.
+   */
+  tag?: string;
   /** How long FCM keeps trying a phone that's off before dropping the message. Default an hour, at most 4 weeks. */
   ttlSeconds?: number;
 };
@@ -94,6 +99,7 @@ export function cleanPush(push: WaybiPush): CleanPush {
     ...(path ? { path } : {}),
     ...(key ? { collapseKey: key } : {}),
     ...(push.quiet === true ? { quiet: true } : {}),
+    ...(cleanKey(push.tag) ? { tag: push.tag } : {}),
     ttlSeconds: Number.isFinite(ttl)
       ? Math.min(Math.max(0, Math.floor(ttl)), MAX_TTL_SECONDS)
       : DEFAULT_TTL_SECONDS,

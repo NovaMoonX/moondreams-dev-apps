@@ -168,6 +168,15 @@ await check('more than 500 phones go in batches of 500', async () => {
 });
 
 await check(
+  'an Android tag (one notification that replaces the last, Dec 29) is kept when clean and dropped otherwise',
+  () => {
+    assert.equal(cleanPush({ title: 'x', body: 'y', tag: 'waybi-quiet' }).tag, 'waybi-quiet');
+    assert.equal(cleanPush({ title: 'x', body: 'y', tag: 'no spaces here' }).tag, undefined);
+    assert.equal('tag' in cleanPush({ title: 'x', body: 'y' }), false);
+  },
+);
+
+await check(
   'every push has a lifetime, and a key APNs would refuse is dropped',
   () => {
     assert.equal(cleanPush({ title: 'x', body: 'y' }).ttlSeconds, 3600);

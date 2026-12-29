@@ -91,6 +91,7 @@ jobs:
       - run: npm run -s whats-new:check
       # Share end times and the "who sees you" list (src/data/shareTimes.ts).
       - run: npm run shares:check
+      - run: npm run sharing-window:check
       # Blocking, removing and being removed: what each sees, and the words before each tap (src/blocks/, src/circles/).
       - run: npm run blocks:check
       # Waybi's rules: who is asked to agree, when, and that nothing runs ahead of it (src/rules/).

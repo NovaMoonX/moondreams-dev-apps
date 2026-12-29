@@ -89,7 +89,14 @@ export async function pushToWaybi(
           priority: 'high',
           ttl: p.ttlSeconds * 1000,
           ...(p.collapseKey ? { collapseKey: p.collapseKey } : {}),
-          ...(p.quiet ? { notification: { channelId: QUIET_CHANNEL } } : {}),
+          ...(p.quiet || p.tag
+            ? {
+                notification: {
+                  ...(p.quiet ? { channelId: QUIET_CHANNEL } : {}),
+                  ...(p.tag ? { tag: p.tag } : {}),
+                },
+              }
+            : {}),
         },
         apns: {
           headers: {

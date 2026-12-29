@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 
 import {
   canSeeSpot,
@@ -212,6 +213,12 @@ await check('the hourly deletion takes yesterday, keeps today, and one failure s
   // Just after midnight in New York the 28th is over, and goes at the next run.
   await clearOver(store, ['kai'], Date.UTC(2026, 11, 29, 5, 30), () => {});
   assert.deepEqual(lists['waybi/whoLooked/kai'], {});
+});
+
+await check('the hourly account job deletes old counts first, and a failure there keeps it from counting as done', () => {
+  const job = readFileSync(new URL('../../functions/src/apps/waybi/deleteDueWaybiAccounts.ts', import.meta.url), 'utf8');
+  assert.match(job, /const looks = await clearOldLooks\(\);\s+const counts = await deleteDueAccounts\(/);
+  assert.match(job, /counts\.failed === 0 && looks\.failed === 0\)\s+await markJobDone\(/);
 });
 
 console.log(`waybi look count checks passed (${passed})`);
