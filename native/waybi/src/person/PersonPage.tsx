@@ -6,6 +6,7 @@ import { useCSSVariable } from 'uniwind';
 
 import { BackButton } from '@/circles/parts';
 import { PersonAvatar, personLine, spokenLine, UNNAMED } from '@/components/PersonRow';
+import type { FromSpot } from '@/data/alertsModel';
 import { formatSeenAt } from '@/data/clock';
 import { formatAge } from '@/data/freshness';
 import { CheckInAsk } from '@/checkIn/CheckInAsk';
@@ -27,6 +28,8 @@ type Props = PersonStatus & {
   spot: { lat: number; lon: number; accuracyM: number } | null;
   /** The circle's place they're at, the one the line under their name says; null anywhere else. */
   place: PlaceNow | null;
+  /** Where they are when it isn't a place yet and could be one (src/person/bellModel.ts, `somewhereNew`). */
+  somewhere: FromSpot | null;
   /** Meters from the viewer's own spot; null when this phone has sent none lately. */
   metersAway: number | null;
   mySpot: MySpot;
@@ -68,6 +71,7 @@ export function PersonPage({
   photo,
   spot,
   place,
+  somewhere,
   metersAway,
   mySpot,
   units,
@@ -167,7 +171,14 @@ export function PersonPage({
             </Text>
           ) : null}
         </View>
-        <AlertsBell uid={uid} name={shownName} freshness={freshness} place={place} seesSpot={spot !== null} />
+        <AlertsBell
+          uid={uid}
+          name={shownName}
+          freshness={freshness}
+          place={place}
+          somewhere={somewhere}
+          seesSpot={spot !== null}
+        />
       </View>
 
       {updated ? (

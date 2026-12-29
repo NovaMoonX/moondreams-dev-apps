@@ -6,6 +6,7 @@ import { useCSSVariable } from 'uniwind';
 
 import { useAuth } from '@/auth/AuthProvider';
 import { useAlertChoices, useNotificationsAllowed } from '@/data/alerts';
+import type { FromSpot } from '@/data/alertsModel';
 import type { Freshness } from '@/data/freshness';
 
 import { alertsBell, alertsParams, type PlaceNow } from './bellModel';
@@ -16,12 +17,15 @@ export function AlertsBell({
   name,
   freshness,
   place,
+  somewhere,
   seesSpot,
 }: {
   uid: string;
   name: string;
   freshness: Freshness;
   place: PlaceNow | null;
+  /** Where they are when it isn't a place yet, for **Add this place**. */
+  somewhere: FromSpot | null;
   seesSpot: boolean;
 }) {
   const { user } = useAuth();
@@ -37,7 +41,7 @@ export function AlertsBell({
       testID='person-alerts'
       accessibilityRole='button'
       accessibilityLabel={spoken}
-      onPress={() => router.push({ pathname: '/alerts/[uid]', params: alertsParams(uid, place, freshness) })}
+      onPress={() => router.push({ pathname: '/alerts/[uid]', params: alertsParams(uid, place, freshness, somewhere) })}
       className={cn(
         'h-12 w-12 shrink-0 items-center justify-center rounded-full active:opacity-70',
         isOn ? 'bg-secondary' : 'bg-muted',

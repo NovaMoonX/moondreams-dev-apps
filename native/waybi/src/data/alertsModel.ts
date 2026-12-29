@@ -51,7 +51,17 @@ export type CircleRead = {
   name: string;
   members: CircleMember[];
   /** Who added each one (`createdBy`, `addedByName`), so two places with one name can be told apart. */
-  places: { pid: string; name: string; kind: string; createdBy?: string; addedByName?: string | null }[];
+  places: {
+    pid: string;
+    name: string;
+    kind: string;
+    createdBy?: string;
+    addedByName?: string | null;
+    /** Where it is, to tell whether someone's spot is in it. */
+    lat?: number;
+    lng?: number;
+    radiusM?: number;
+  }[];
 };
 
 /** Whether a member's circle hears when they come and go now: why not, if it doesn't. */
@@ -171,6 +181,44 @@ export function placeNow(
   });
   if (!place || !isSeen) return null;
   return { place, heading: openedAt.isOld || openForMs > NOW_LASTS_MS ? 'Last seen there' : 'There now' };
+}
+
+/** Where someone is that isn't a place yet, as the bell on their page hands it over, and the circle they were seen in. */
+export type FromSpot = { cid: string; lat: number; lng: number; words: string };
+
+const EARTH_M = 6371000;
+const rad = (deg: number) => (deg * Math.PI) / 180;
+/** Whether a spot is in a place, by the same measure as the map's line under their name (`placeAt`). */
+export function isIn(spot: { lat: number; lng: number }, place: { lat?: number; lng?: number; radiusM?: number }) {
+  if (place.lat === undefined || place.lng === undefined || place.radiusM === undefined) return false;
+  const h =
+    Math.sin(rad(place.lat - spot.lat) / 2) ** 2 +
+    Math.cos(rad(spot.lat)) * Math.cos(rad(place.lat)) * Math.sin(rad(place.lng - spot.lng) / 2) ** 2;
+  return 2 * EARTH_M * Math.asin(Math.min(1, Math.sqrt(h))) <= place.radiusM;
+}
+
+/**
+ * What the alerts open on when they're somewhere the circle on the map has no place for. Another circle you share may
+ * have one: `place`, and it opens on that. Otherwise `add`, for **Add this place** in the circle you saw them in. Null,
+ * so the plain list, once that circle doesn't show you their spot (a break, Hidden, a block, Arrive & leave) or the
+ * spot is no longer new.
+ */
+export function newHere(
+  ownerUid: string,
+  circles: CircleRead[],
+  from: FromSpot | null,
+  openForMs: number,
+  nowMs: number,
+): { place: OpenedAt } | { add: FromSpot & { circleName: string } } | null {
+  if (from === null || openForMs > NOW_LASTS_MS) return null;
+  const seenIn = circles.filter((circle) =>
+    circle.members.some((member) => member.uid === ownerUid && showsSpot(member, nowMs)),
+  );
+  const circle = seenIn.find(({ cid }) => cid === from.cid);
+  if (!circle) return null;
+  const known = seenIn.flatMap(({ places }) => places).find((place) => isIn(from, place));
+  if (known) return { place: { pid: known.pid, isOld: false } };
+  return { add: { ...from, circleName: circle.name } };
 }
 
 /** How long "There now" stays true on a screen left open. */

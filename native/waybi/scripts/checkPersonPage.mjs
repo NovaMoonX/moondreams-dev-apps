@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 
 import { directionsFrom } from '../src/lib/directions.ts';
 import { openInMapsAction } from '../src/map/openInMaps.ts';
-import { alertsBell, alertsParams } from '../src/person/bellModel.ts';
+import { alertsBell, alertsParams, readSomewhereNew, somewhereNew } from '../src/person/bellModel.ts';
 import { detailLine, keepUnits, whereLines } from '../src/person/personLine.ts';
 import { closeFact, directionsButton, updatedFact } from '../src/person/personSummary.ts';
 import { BREAK_TILL_BACK, breakIsOpenEnded } from '../src/data/breakTimes.ts';
@@ -167,6 +167,36 @@ check('the page has one bell, no exactness line, and always ends with Block or r
 check('no button on the page takes the full width', () => {
   const buttons = read('../src/person/PersonPage.tsx') + read('../src/checkIn/CheckInAsk.tsx');
   assert.ok(!/size='full'/.test(buttons));
+});
+
+check('Add this place is offered where they are now, never on the move, for an old or rough spot, or with nothing to see', () => {
+  const now = {
+    cid: 'fam',
+    spot: { lat: 40.7, lon: -74, accuracyM: 12 },
+    place: null,
+    freshness: 'recent',
+    isMoving: false,
+    roughM: 100,
+    words: 'Near Halsey Street',
+  };
+  const here = { cid: 'fam', lat: 40.7, lng: -74, words: 'Near Halsey Street' };
+  assert.deepEqual(somewhereNew(now), here);
+  assert.deepEqual(somewhereNew({ ...now, freshness: 'live' }), here);
+  for (const not of [
+    { isMoving: true },
+    { freshness: 'gettingOld' },
+    { freshness: 'lastKnown' },
+    { freshness: 'break' },
+    { spot: { lat: 40.7, lon: -74, accuracyM: 101 } },
+    { spot: null },
+    { cid: null },
+    { place: { pid: 'p-school', name: 'School' } },
+  ])
+    assert.equal(somewhereNew({ ...now, ...not }), null, JSON.stringify(not));
+  // Handed to the alerts screen and read back the same.
+  assert.deepEqual(readSomewhereNew(alertsParams('kai', null, 'recent', here)), here);
+  assert.equal(readSomewhereNew(alertsParams('kai', null, 'recent')), null);
+  assert.equal(readSomewhereNew({ cid: 'fam', lat: 'x', lng: '1', words: 'Near' }), null);
 });
 
 const status = (extra) => ({

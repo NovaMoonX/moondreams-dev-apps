@@ -94,7 +94,8 @@ import { useDevLook } from '@/map/devLook';
 import { storeLabelLayer } from '@/map/storeLabels';
 import { useLiveRecords } from '@/map/useLiveRecords';
 import { MAP_TILES_URL, mapDataAt, useCirclePlaces, useWhereNames, type WhereAsk } from '@/map/useWhereNames';
-import { isMoving, type LatLon, metersBetween, placeAt, type WhereAccess, whereLine } from '@/map/whereLine';
+import { isMoving, type LatLon, metersBetween, placeAt, ROUGH_M, type WhereAccess, whereLine } from '@/map/whereLine';
+import { somewhereNew } from '@/person/bellModel';
 import { PersonPage } from '@/person/PersonPage';
 import { useMyLivePause } from '@/live/useMyLivePause';
 import { useReceivedLog } from '@/tracking/useReceivedLog';
@@ -674,6 +675,20 @@ export default function MapHome() {
       units,
       distance,
     }) ?? person.liveActivity;
+  // Only where they are, with nothing about you: the name of a spot that could become a place.
+  const whereOnly = (person: Person) =>
+    whereLine({
+      access: person.access,
+      spot: person.spot,
+      accuracyM: person.spot?.accuracyM ?? null,
+      freshness: 'recent',
+      moving: false,
+      speedMps: null,
+      names: whereNames[person.member.uid] ?? null,
+      viewer: { spot: null, town: whereNames[person.member.uid]?.town ?? null },
+      units,
+      distance: () => null,
+    });
   const people: Person[] = unworded.map((person) => ({
     ...person,
     where: whereOf(person, (meters) => formatDistance(meters, units)),
@@ -1831,6 +1846,15 @@ export default function MapHome() {
                 // How far away they are has its own card on the page.
                 whereLine={whereOf(openPerson, () => null)}
                 place={openPerson.access === 'street' && openPerson.spot ? placeAt(openPerson.spot, circlePlaces) : null}
+                somewhere={somewhereNew({
+                  cid: circle?.cid ?? null,
+                  spot: openPerson.access === 'street' ? openPerson.spot : null,
+                  place: openPerson.spot ? placeAt(openPerson.spot, circlePlaces) : null,
+                  freshness: openPerson.freshness,
+                  isMoving: isMoving(openPerson),
+                  roughM: ROUGH_M,
+                  words: whereOnly(openPerson),
+                })}
                 metersAway={recentMySpot && openPerson.spot ? metersBetween(recentMySpot, openPerson.spot) : null}
                 mySpot={myPace === 'moving' ? 'moving' : 'still'}
                 units={units}

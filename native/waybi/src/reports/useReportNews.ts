@@ -9,6 +9,7 @@ import { router } from 'expo-router';
 import { useEffect } from 'react';
 
 import { checkInPathOf } from '@/data/checkIns';
+import { addedPlaceKeyOf } from '@/places/placeModel';
 
 import { reportPathOf } from './reportModel';
 
@@ -16,7 +17,7 @@ import { reportPathOf } from './reportModel';
 let hasOpenedFirst = false;
 
 /**
- * A tap on Waybi's notification opens what it's about (a report, or an ask to check in), whether Waybi was closed or
+ * A tap on Waybi's notification opens what it's about (a report, an ask to check in, or a place added where you were), whether Waybi was closed or
  * only out of sight.
  */
 export function useReportNews(canOpen: boolean) {
@@ -26,7 +27,9 @@ export function useReportNews(canOpen: boolean) {
     const open = (message: RemoteMessage | null) => {
       // A report, or an ask to check in and its answer (src/data/checkIns.ts); anything else opens nothing.
       const path = reportPathOf(message?.data?.path) ?? checkInPathOf(message?.data?.path);
-      if (path) router.push(path);
+      if (path) return router.push(path);
+      const key = addedPlaceKeyOf(message?.data?.path);
+      if (key) router.push({ pathname: '/places/[key]', params: { key } });
     };
     if (!hasOpenedFirst) {
       hasOpenedFirst = true;

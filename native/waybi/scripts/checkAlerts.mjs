@@ -16,6 +16,8 @@ import {
   addedByLine,
   placeGroups,
   placeNow,
+  isIn,
+  newHere,
   NOW_LASTS_MS,
   saysWhyQuiet,
   showsSpot,
@@ -25,6 +27,8 @@ import {
   toggled,
   withoutPlace,
 } from '../src/data/alertsModel.ts';
+import { placeAt } from '../src/map/whereLine.ts';
+import { fromSpotLine, refusalLine } from '../src/places/fromSpot.ts';
 
 const NOW = Date.UTC(2026, 11, 22, 18);
 const HOUR = 3_600_000;
@@ -378,6 +382,61 @@ check('two places with one name in a list say who added each; a name used once s
 check('with one shared circle, one group and no heading, as before', () => {
   const groups = placeGroups(alertsFor('kai', [family], {}, NOW));
   assert.deepEqual(groups.map((g) => [g.heading, g.places.length]), [[null, 2]]);
+});
+
+// Add this place (Nova, Dec 29), from where Kai is when it's no place yet.
+const HERE = { cid: 'fam', lat: 40.7, lng: -74, words: 'Near Halsey Street' };
+const gymAt = { ...place('p-gym', 'Gym', 'gym'), lat: 40.7001, lng: -74, radiusM: 150 };
+const withKai = (circle, kai, places = circle.places) => ({
+  ...circle,
+  places,
+  members: circle.members.map((m) => (m.uid === 'kai' ? { ...m, ...kai } : m)),
+});
+
+check("Add this place shows only in a circle where you see where they are now, and only while it's now", () => {
+  assert.deepEqual(newHere('kai', [family, friends], HERE, 0, NOW), { add: { ...HERE, circleName: 'Family' } });
+  assert.equal(newHere('kai', [family], null, 0, NOW), null);
+  assert.equal(newHere('kai', [family], HERE, NOW_LASTS_MS + 1, NOW), null, 'a screen left open stops saying now');
+  // Hidden (a block reads the same, through asSeen), a break and Arrive & leave all give the plain list.
+  for (const kai of [{ level: 'nothing' }, { breakUntil: NOW + HOUR }, { level: 'places' }])
+    assert.equal(newHere('kai', [withKai(family, kai)], HERE, 0, NOW), null);
+  assert.equal(newHere('kai', [withKai(family, asSeen(family.members[1], false))], HERE, 0, NOW), null);
+  assert.equal(newHere('kai', [friends], HERE, 0, NOW), null, 'not a circle you saw them in');
+});
+
+check("a place another circle has there opens on that place, but only if that circle shows you where they are", () => {
+  const seen = withKai(friends, { level: 'live' }, [gymAt]);
+  assert.deepEqual(newHere('kai', [family, seen], HERE, 0, NOW), { place: { pid: 'p-gym', isOld: false } });
+  assert.ok('add' in newHere('kai', [family, withKai(friends, { level: 'places' }, [gymAt])], HERE, 0, NOW));
+  // Someone who isn't in that circle at all is never put at its place.
+  const without = { ...seen, members: seen.members.filter(({ uid }) => uid !== 'kai') };
+  assert.ok('add' in newHere('kai', [family, without], HERE, 0, NOW));
+});
+
+check('being in a place is measured as the map measures it', () => {
+  for (const lat of [40.7, 40.7014, 40.7015, 40.702])
+    assert.equal(isIn({ lat, lng: -74 }, gymAt), placeAt({ lat, lon: -74 }, [gymAt]) !== null, String(lat));
+  assert.equal(isIn(HERE, place('p', 'No spot')), false);
+});
+
+check('the last step says who sees it and that the person is notified, before Save, and never that they can remove it', () => {
+  assert.equal(
+    fromSpotLine('Kai', 'Family', 'Gym', true),
+    'Everyone in **Family** sees **Gym** and its address, and can choose to be notified there. Kai is notified that you added it.',
+  );
+  assert.match(fromSpotLine('Kai', 'Family', 'Gym', false), /sees \*\*Gym\*\* and where it is/);
+  const step = readFileSync(new URL('../src/app/places/from-spot.tsx', import.meta.url), 'utf8');
+  assert.ok(step.includes('fromSpotLine(') && !/can remove/.test(step));
+  // Saved by the server, which notifies them; never written from the phone, where nobody would be.
+  assert.ok(step.includes('addPlaceFromSpot(') && !step.includes('savePlace('));
+});
+
+check("a refusal says what to do and never why someone can't be seen", () => {
+  const line = refusalLine('not-seen', 'Kai', 'Family', { inCircle: 25, own: 50 });
+  assert.equal(line, "You can't see where Kai is right now, so this wasn't added.");
+  assert.doesNotMatch(line, /block|hidden|break/i);
+  for (const reason of ['not-there', 'circle-full', 'too-many']) assert.ok(refusalLine(reason, 'Kai', 'Family', { inCircle: 25, own: 50 }));
+  assert.equal(refusalLine('bad-place', 'Kai', 'Family', { inCircle: 25, own: 50 }), null);
 });
 
 console.log(`Alert checks: ${passed}/${passed + failed} passed`);

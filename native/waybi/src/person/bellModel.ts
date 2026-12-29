@@ -2,7 +2,7 @@
 // current place"), and where the alerts screen opens from it ("we should consider their intent"). Pure, with type
 // imports only, so scripts/checkPersonPage.mjs runs it with Node.
 
-import type { AlertChoice } from '../data/alertsModel';
+import type { AlertChoice, FromSpot } from '../data/alertsModel';
 import type { Freshness } from '../data/freshness';
 import type { NotificationsState } from '../data/alerts';
 
@@ -44,6 +44,48 @@ export function alertsBell({ name, freshness, place, seesSpot, choice, notificat
   return { isOn: true, spoken: `${title}. On for ${at}` };
 }
 
-/** What the bell hands the alerts screen: the person, and the place to open on, so it starts with what they came for. */
-export const alertsParams = (uid: string, place: PlaceNow | null, freshness: Freshness) =>
-  place === null ? { uid } : { uid, at: place.pid, seen: isOldSpot(freshness) ? 'last' : 'now' };
+/**
+ * Where they are when it isn't a place yet, for **Add this place** on the alerts screen, or null when it can't be one
+ * now: on the move, an old spot, a rough one (it can be a street away), or no spot at all. `words` is the line under
+ * their name with nothing about you or how far away you are ("Near Halsey Street").
+ */
+export function somewhereNew(input: {
+  cid: string | null;
+  spot: { lat: number; lon: number; accuracyM?: number | null } | null;
+  place: PlaceNow | null;
+  freshness: Freshness;
+  isMoving: boolean;
+  roughM: number;
+  words: string | null;
+}): FromSpot | null {
+  const { cid, spot, place, freshness, isMoving, roughM, words } = input;
+  if (cid === null || spot === null || place !== null || isMoving) return null;
+  if (freshness !== 'live' && freshness !== 'recent') return null;
+  if ((spot.accuracyM ?? 0) > roughM) return null;
+  return { cid, lat: spot.lat, lng: spot.lon, words: words ?? 'Their spot is on the map' };
+}
+
+/** What the bell hands the alerts screen: the person, and where they are, so it starts with what they came for. */
+export const alertsParams = (
+  uid: string,
+  place: PlaceNow | null,
+  freshness: Freshness,
+  here: FromSpot | null = null,
+) => {
+  if (place !== null) return { uid, at: place.pid, seen: isOldSpot(freshness) ? 'last' : 'now' };
+  if (here === null) return { uid };
+  return { uid, cid: here.cid, lat: String(here.lat), lng: String(here.lng), words: here.words };
+};
+
+/** The same, read back on the alerts screen; null when any part is missing. */
+export function readSomewhereNew(params: {
+  cid?: string;
+  lat?: string;
+  lng?: string;
+  words?: string;
+}): FromSpot | null {
+  const { cid, lat, lng, words } = params;
+  if (!cid || !lat || !lng || !words) return null;
+  const spot = { lat: Number(lat), lng: Number(lng) };
+  return Number.isFinite(spot.lat) && Number.isFinite(spot.lng) ? { cid, ...spot, words } : null;
+}

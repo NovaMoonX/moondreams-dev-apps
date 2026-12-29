@@ -1,10 +1,11 @@
 import { Button, Screen } from '@moondreams/native-ui';
-import { Redirect, useLocalSearchParams } from 'expo-router';
+import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import { ChevronDown } from 'lucide-react-native';
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { useCSSVariable } from 'uniwind';
 
+import { NewHereCard, PlaceNowCard } from '@/alerts/PlaceNowCard';
 import { ALERT_COLUMN, AlertBell, AlertPerson, Card, CircleHeading, Note, RowLine } from '@/alerts/AlertParts';
 import { useAuth } from '@/auth/AuthProvider';
 import { asSeen } from '@/blocks/blockModel';
@@ -16,6 +17,8 @@ import {
   type AlertPlace,
   alertsFor,
   chipLabel,
+  isIn,
+  newHere,
   ownerLine,
   placeGroups,
   placeNow,
@@ -27,9 +30,10 @@ import {
   withoutPlace,
 } from '@/data/alertsModel';
 import { useGrants } from '@/data/grants';
-import { PlaceIcon } from '@/places/parts';
-import type { PlaceKind } from '@/places/placeModel';
+import { watchMyPlaces } from '@/data/places';
 import { useShowError } from '@/debug/DebugDetails';
+import { readSomewhereNew } from '@/person/bellModel';
+import type { OwnPlace } from '@/places/placeModel';
 
 /** Places shown before "Show N more places", as the board draws three. */
 const FIRST_PLACES = 3;
@@ -38,16 +42,24 @@ const FIRST_PLACES = 3;
 // share with them, whether you get a message when they get there and when they leave. Only the places of shared
 // circles are listed: the rules keep a person's own places to themselves. Opened from the bell on their page, it starts
 // with the place they're at now (`at` and `seen`, src/person/bellModel.ts; Nova, Dec 29: "we should consider their
-// intent"); opened any other way, or once that isn't theirs to see, it's the plain list.
+// intent"), or with where they are and **Add this place** when it isn't one yet; opened any other way, or once that isn't theirs to see, it's the plain list.
 export default function AlertsForScreen() {
   const {
     uid: ownerUid = '',
     at,
     seen,
+    cid,
+    lat,
+    lng,
+    words,
   } = useLocalSearchParams<{
     uid: string;
     at?: string;
     seen?: string;
+    cid?: string;
+    lat?: string;
+    lng?: string;
+    words?: string;
   }>();
   const { user } = useAuth();
   const myUid = user?.uid ?? '';
@@ -83,10 +95,15 @@ export default function AlertsForScreen() {
     () => (seenCircles && choices ? alertsFor(ownerUid, seenCircles, choices, nowMs) : null),
     [seenCircles, choices, ownerUid, nowMs],
   );
-  const now =
-    view && seenCircles
-      ? placeNow(view, ownerUid, seenCircles, at ? { pid: at, isOld: seen === 'last' } : null, nowMs - openedMs, nowMs)
-      : null;
+  const openForMs = nowMs - openedMs;
+  const from = at ? null : readSomewhereNew({ cid, lat, lng, words });
+  const here = view && seenCircles ? newHere(ownerUid, seenCircles, from, openForMs, nowMs) : null;
+  const openedAt = at ? { pid: at, isOld: seen === 'last' } : here && 'place' in here ? here.place : null;
+  const now = view && seenCircles ? placeNow(view, ownerUid, seenCircles, openedAt, openForMs, nowMs) : null;
+  const add = here && 'add' in here ? here.add : null;
+  // If it's one of your own places already, that one goes into the circle instead of a second.
+  const mine = useOwnPlaces(from ? myUid : '');
+  const known = add && mine ? (mine.find((place) => isIn(add, place)) ?? null) : null;
   const rest = view ? withoutPlace(view, now?.place.pid ?? null) : null;
   const name = useMemo(
     () => circles?.flatMap((circle) => circle.members).find((member) => member.uid === ownerUid)?.name ?? 'this person',
@@ -156,6 +173,44 @@ export default function AlertsForScreen() {
                 />
               </>
             ) : null}
+            {add && mine ? (
+              <>
+                <GroupHeading>There now</GroupHeading>
+                <NewHereCard
+                  kind={known?.kind ?? 'pin'}
+                  title={known?.name ?? add.words}
+                  line={known ? `One of your places, not in **${add.circleName}** yet` : 'Not a place yet'}
+                  button={known ? `Add to ${add.circleName}` : 'Add this place'}
+                  onAdd={() =>
+                    known
+                      ? router.push({
+                          pathname: '/places/from-spot',
+                          params: {
+                            uid: ownerUid,
+                            cid: add.cid,
+                            pid: known.pid,
+                            name: known.name,
+                            kind: known.kind,
+                            lat: String(known.lat),
+                            lng: String(known.lng),
+                            radiusM: String(known.radiusM),
+                            address: known.address,
+                          },
+                        })
+                      : router.push({
+                          pathname: '/places/edit',
+                          params: {
+                            mode: 'new',
+                            forUid: ownerUid,
+                            forCid: add.cid,
+                            lat: String(add.lat),
+                            lng: String(add.lng),
+                          },
+                        })
+                  }
+                />
+              </>
+            ) : null}
             {grouped || (now && places.length === 0) ? null : (
               <GroupHeading>{placesHeading(view.circles, now !== null)}</GroupHeading>
             )}
@@ -204,49 +259,6 @@ export default function AlertsForScreen() {
         ) : null}
       </View>
     </Screen>
-  );
-}
-
-/** The place they're at, with its two alerts as rows: leaving first, since they're already there. */
-function PlaceNowCard({
-  place,
-  name,
-  addedBy,
-  onFlip,
-}: {
-  place: AlertPlace;
-  name: string;
-  addedBy: string | null;
-  onFlip: (kind: AlertKind) => void;
-}) {
-  const rows = [
-    { kind: 'leave', words: 'When they leave' },
-    { kind: 'arrive', words: 'When they arrive' },
-  ] as const;
-  return (
-    <View testID='alerts-place-now'>
-      <Card>
-        <View className='flex-row items-center gap-3 pt-4 pb-1'>
-          <PlaceIcon kind={place.kind as PlaceKind} />
-          <View className='min-w-0 flex-1'>
-            <Text className='font-sans-extrabold text-foreground text-lg'>{place.name}</Text>
-            {addedBy ? <Text className='text-muted-foreground font-sans text-[13px]'>{addedBy}</Text> : null}
-          </View>
-        </View>
-        {rows.map(({ kind, words }) => (
-          <View key={kind} className='min-h-[60px] flex-row items-center gap-3 py-1.5'>
-            <Text className='font-sans-bold text-foreground min-w-0 flex-1 text-base'>{words}</Text>
-            <AlertBell
-              isOn={place.choice[kind]}
-              onPress={() => onFlip(kind)}
-              accessibilityLabel={chipLabel(name, kind, place.name)}
-              testID={`alert-${kind}-${place.pid}`}
-            />
-          </View>
-        ))}
-        <RowLine />
-      </Card>
-    </View>
   );
 }
 
@@ -349,4 +361,19 @@ function PlaceRow({
       </View>
     </View>
   );
+}
+
+/** Your own places, read only while there's a spot to look for among them; null until read. */
+function useOwnPlaces(uid: string): OwnPlace[] | null {
+  const showError = useShowError();
+  const [read, setRead] = useState<{ uid: string; list: OwnPlace[] } | null>(null);
+  useEffect(() => {
+    if (!uid) return undefined;
+    return watchMyPlaces(
+      uid,
+      (list) => setRead({ uid, list }),
+      (error) => showError("Couldn't load your places. Try again.", error),
+    );
+  }, [uid, showError]);
+  return read !== null && read.uid === uid ? read.list : null;
 }

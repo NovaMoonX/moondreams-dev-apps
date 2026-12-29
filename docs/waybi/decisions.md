@@ -16,7 +16,8 @@ Questions for the owner that can wait. Each lane adds its own here and on its ta
 
 ### Dec 29
 
-- **A person's page has a bell in the corner and no stacked buttons** (11:09 AM and 11:26 AM ET, "These look great!"): **Directions** and **Check in** share a row, and the bell replaces the **Alerts** button. The bell is solid only when an alert is on for the place they're at now. It opens the alerts on that place, "either modify the alerts for the current place or create a new place"; adding a place from someone else's spot is still open. "Most likely within 50 ft" leaves the page for the help center. As a rule for every screen: "We should also consider/weigh user likely-intent like this."
+- **A person's page has a bell in the corner and no stacked buttons** (11:09 AM and 11:26 AM ET, "These look great!"): **Directions** and **Check in** share a row, and the bell replaces the **Alerts** button. The bell is solid only when an alert is on for the place they're at now. It opens the alerts on that place, "either modify the alerts for the current place or create a new place". "Most likely within 50 ft" leaves the page for the help center. As a rule for every screen: "We should also consider/weigh user likely-intent like this."
+- **You can add a place from where someone in your circle is now, and they're notified** (11:36 AM ET, "Yes, we should notify them"). It goes in the one circle you saw them in, and only while it shows you their spot. Only the person who added a place can remove it, as before ("I thought only those created by the user can be removed by them"), so nothing new is saved. Anyone can stop alerts about themselves at any place. A place counts only in the circles it was added to, for names on the map and for alerts. Each of these gets a help center answer.
 
 ### Dec 28
 

@@ -552,4 +552,70 @@ await check(
   },
 );
 
+// Nova, Dec 29: "do we only respect a place for when its part of the users circle?" Yes: a place added to one circle is
+// nothing to anyone else, whatever alert records or visits say.
+const GYM = 'place-gym-1';
+const twoCircles = (kaiIn: ('fam' | 'friends')[]): World => ({
+  circles: {
+    fam: {
+      mom: { level: 'live' },
+      sam: { level: 'live' },
+      ...(kaiIn.includes('fam') ? { kai: { level: 'live' } } : {}),
+    },
+    friends: {
+      alex: { level: 'live' },
+      sam: { level: 'live' },
+      ...(kaiIn.includes('friends') ? { kai: { level: 'live' } } : {}),
+    },
+  },
+  places: { friends: { [GYM]: { name: 'Gym' } } },
+  alerts: Object.fromEntries(
+    ['mom', 'sam', 'alex'].map((viewer) => [
+      `${viewer}/kai/${GYM}`,
+      { arrive: true, leave: true },
+    ]),
+  ),
+});
+const gymVisits = (['arrived', 'left'] as const).map((kind) => ({
+  kind,
+  atMs: NOW - 60_000,
+  pid: GYM,
+}));
+
+await check(
+  "someone in only one of two circles sends nothing about the other circle's place, not even to a person in both",
+  async () => {
+    for (const visit of gymVisits)
+      assert.equal(
+        (
+          await planVisitAlert(
+            store(twoCircles(['fam'])),
+            'kai',
+            `${NOW - 60_000}-a-${GYM}`,
+            visit,
+            NOW,
+          )
+        ).send,
+        false,
+      );
+  },
+);
+
+await check(
+  'someone in both circles is only told about by people in the circle the place was added to',
+  async () => {
+    for (const visit of gymVisits) {
+      const plan = await planVisitAlert(
+        store(twoCircles(['fam', 'friends'])),
+        'kai',
+        `${NOW - 60_000}-a-${GYM}`,
+        visit,
+        NOW,
+      );
+      assert.ok(plan.send);
+      assert.deepEqual(plan.to.map(({ uid }) => uid).sort(), ['alex', 'sam']);
+    }
+  },
+);
+
 console.log(`waybi visit alert checks passed (${passed})`);
