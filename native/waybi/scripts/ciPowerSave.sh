@@ -281,6 +281,21 @@ if timeout 30 adb root < /dev/null > /dev/null 2>&1 && timeout 30 adb wait-for-d
   adb shell settings put global low_power 0 < /dev/null
   adb shell dumpsys battery reset < /dev/null
   timeout 15 adb shell cmd appops set $PKG RUN_ANY_IN_BACKGROUND allow < /dev/null > /dev/null 2>&1 || true
+  # Nova, Dec 29: sharing has to pick up once power saving is off, so a new spot must reach the server. The push's
+  # resume asks for a fresh spot only once the last one kept is older than the still pace (TrackingEngine.afterGap,
+  # stationaryIntervalMs, 5 min); the first run's spot was under a minute old at the push, so none was due. Wait,
+  # with Waybi still closed and the mode off, until the newest spot on the server is past that age, as on a real phone
+  # where the server pushes only after 45 quiet minutes.
+  PACE_MS=300000
+  for _ in $(seq 1 90); do
+    phone_ms=$(timeout 10 adb shell date +%s%3N < /dev/null | tr -d '\r')
+    age_ms=$(( ${phone_ms:-0} - $(newest_key) ))
+    [ "$age_ms" -gt $(( PACE_MS + 20000 )) ] && break
+    feed; sleep 5
+  done
+  note "Silent push: the newest spot was $(( age_ms / 1000 )) s old when the push was sent."
+  ALIVE=$(adb shell pidof $PKG < /dev/null | tr -d '\r')
+  [ -z "$ALIVE" ] || fail "Waybi's process ($ALIVE) started while waiting with Waybi closed, so the push can't be shown to start it."
   BEFORE=$(newest_key)
   note "Silent push: power saving went on and off with Waybi closed, process before the push: ${ALIVE:-none}."
   MARK="waybi-ci-push-$(date +%s)"
@@ -292,21 +307,24 @@ if timeout 30 adb root < /dev/null > /dev/null 2>&1 && timeout 30 adb wait-for-d
   # is still, so the right answer is no new spot (#1881's run kept none, Dec 25). The server only pushes after 45 min
   # with no spot; that case, the old spot let go and a fresh one kept at once, is ResumeTest's
   # openingAfterAGapAsksForAFreshSpotAndLetsTheOldOneGo, the same resume (opened) this handler calls.
-  woke=no; fresh=no
-  for _ in $(seq 1 12); do
+  woke=no; fresh=no; PUSHED=$(date +%s)
+  for _ in $(seq 1 36); do
     # grep reads to the end (no -q): with pipefail, an early exit leaves the log reader killed by SIGPIPE, the pipeline
     # fails and a push that did arrive reads as lost (#2022, Dec 28: "tracking resumed" was in the log 6 s after it).
     feed_for 5
     after_push | grep "Waybi quiet check: tracking resumed" > /dev/null && woke=yes
     [ "$(newest_key)" != "$BEFORE" ] && at_b && fresh=yes
-    [ "$woke" = yes ] && break
+    [ "$woke" = yes ] && [ "$fresh" = yes ] && break
   done
+  TOOK=$(( $(date +%s) - PUSHED ))
   counters "silent push"
   echo "::group::Silent push: the phone's log after the push"
   after_push | grep -E "RNFirebase|FirebaseMessaging|HeadlessJs|ReactNativeJS|WaybiTracking|ActivityManager.*$PKG" | tail -n 60 || true
   echo "::endgroup::"
-  [ "$woke" = yes ] || fail "the server's silent push didn't reach Waybi's tracking within 60 seconds with Waybi closed."
-  note "Silent push: the push reached Waybi closed and resumed tracking; a new spot came: $fresh."
+  [ "$woke" = yes ] || fail "the server's silent push didn't reach Waybi's tracking within 3 minutes with Waybi closed."
+  note "Silent push: the push reached Waybi closed and resumed tracking; a new spot came: $fresh (${TOOK} s after the push)."
+  [ "$fresh" = yes ] || fail "the silent push resumed tracking, but no new spot reached the server within 3 minutes."
+
   echo "The server's silent push started Waybi after Android had ended its process, and resumed tracking (#1856)." >> "$OUT/proved.txt"
   # The notifications, with Waybi in the background so Android shows them itself, as it would from the server.
   adb shell cmd uimode night no < /dev/null > /dev/null 2>&1 || true
