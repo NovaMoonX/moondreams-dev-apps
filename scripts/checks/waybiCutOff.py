@@ -95,7 +95,7 @@ def main():
     }, 'admin')
 
     print('\nRemoving alex from the circle')
-    alex = [Listener(p, 'alex') for p in ('waybi/live/nia', 'waybi/stream/nia', 'waybi/live/kai', 'waybi/circles/circle-fam/members', 'waybi/circleViews/circle-fam/alex', 'waybi/circlePlaces/circle-fam')]
+    alex = [Listener(p, 'alex') for p in ('waybi/live/nia', 'waybi/stream/nia', 'waybi/live/kai', 'waybi/circleViews/circle-fam/alex', 'waybi/circlePlaces/circle-fam')]
     of_alex = [Listener('waybi/live/alex', 'nia'), Listener('waybi/stream/alex', 'kai')]
     kai = Listener('waybi/live/nia', 'kai')
     for l in (*alex, *of_alex, kai):
@@ -122,6 +122,15 @@ def main():
     cut(live, since)
     blocked, hidden = call('GET', 'waybi/live/nia', None, 'kai'), call('GET', 'waybi/live/mom', None, 'kai')
     check('the refusal kai gets is word for word the one for someone Hidden', blocked == hidden and blocked[0] == 401, str(blocked))
+    # The sync's own work, which no function does here: the grant goes, and kai's list says Hidden (circleViews.ts).
+    call('PATCH', 'waybi', {'access/nia/kai': None, 'access/mom/kai': None,
+                            'circleViews/circle-fam/kai/nia': {**member, 'level': 'nothing'}}, 'admin')
+    reads = [f'waybi/{p}' for p in ('live/{0}', 'stream/{0}', 'access/{0}/kai', 'circles/circle-fam/members/{0}',
+                                    'circles/circle-fam/members/{0}/level', 'circles/circle-fam/members/{0}/breakUntil',
+                                    'circleViews/circle-fam/kai/{0}', 'circleViews/circle-fam/{0}/kai')]
+    for path in reads:
+        check(f'kai reads the same of nia, who blocked them, as of mom, who is Hidden: {path}',
+              call('GET', path.format('nia'), None, 'kai') == call('GET', path.format('mom'), None, 'kai'))
     check("kai's own list of who sees them is unchanged", call('GET', 'waybi/access/kai', None, 'kai') == own_before)
     check('kai can still share with nia for a while, so no refusal gives it away',
           call('PUT', 'waybi/direct/kai/nia', {'until': NOW + 3600000, 'createdAt': SV}, 'kai')[0] == 200)
@@ -132,6 +141,7 @@ def main():
     check('nia reads their own list', call('GET', 'waybi/blocks/nia', None, 'nia')[0] == 200)
     check('nia cannot block themselves', call('PUT', 'waybi/blocks/nia/nia', {'at': SV}, 'nia')[0] == 401)
     check('nia unblocks', call('DELETE', 'waybi/blocks/nia/kai', None, 'nia')[0] == 200)
+    call('PUT', 'waybi/access/nia/kai', {'spot': grant, 'stream': grant, 'places': grant}, 'admin')  # the sync's work again
     check('kai sees nia again', call('GET', 'waybi/live/nia', None, 'kai')[0] == 200)
 
     print(f"\n{len(failures)} failed" if failures else '\nall passed')

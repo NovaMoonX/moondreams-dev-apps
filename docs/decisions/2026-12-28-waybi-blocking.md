@@ -39,7 +39,6 @@ How does a person stop someone from seeing them, and how does a wrong person lea
 The rules decide who reads a spot on every version of the app, so the promise that matters ("they can't see you") doesn't wait on a sync or an update. The rest is about not telling: each place where a block could have looked different from Hidden was found by walking the blocked person's screens and asks.
 
 What still gives it away, on purpose or not:
-- Until its second step is in, the circle's member record can still be read by everyone in the circle, and holds the blocker's level, so someone reading Waybi's data by hand could work it out. The app never shows it. See "Closing the raw data" below.
 - Someone else in the circle can still say "I can see them". Nothing Waybi stores changes that.
 - An app from before this change (0.1.6 and older) keeps the old behavior: it tries for 22 seconds, then says the spot couldn't load. It gets no spot. Blocking starts with the first version that has the screens, and that release asks older ones to update.
 - Because the two must look alike, a sync that is broken now also shows as Hidden rather than as an error. Its logs (`waybi.sharing.notSettled`) are where that is seen.
@@ -56,7 +55,7 @@ A blocked person could read the blocker's real level, break and Go Live in `wayb
 
 It takes two steps, since the rules change for every phone the moment they merge, and a phone on an older version reads the old list:
 1. The server writes the lists, once a day mends any that are missing, and the app reads them. The old list still opens.
-2. Once every phone is on that version and the daily run finds nothing to mend, each person's record opens only for them.
+2. Each person's record opens only for them. This waits until every phone is on that version and the daily run finds nothing to mend.
 
 A list can be a moment late. It never lets anyone read a spot: the rules on `live` and `stream` go by the real record, as before.
 

@@ -23,8 +23,6 @@ const FUNCTIONS = 'functions/src/apps/waybi';
 const RULE_EXCEPTIONS: Record<string, string> = {
   'circles/$cid/meta .read': "the circle's name; a block leaves both in the circle",
   'circles/$cid/meta .write': "a circle being made: nobody else is in it yet, or its maker's own name for it",
-  'circles/$cid/members .read':
-    'who is in the circle, which both still see; the app shows a level only through `asSeen`, so a block reads as Hidden',
   'circlePlaces/$cid .read': "the circle's own places, which stay with it",
   'circlePlaces/$cid/$pid .write': "the circle's own places, which its members keep together",
   'circlePhotos/$cid .read': 'the picture beside each name in the circle; one that went away would give the block away',

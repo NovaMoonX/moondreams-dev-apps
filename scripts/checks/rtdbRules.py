@@ -174,7 +174,7 @@ def sharing_cases(me, me_tok, sharing):
         ('live: signed out cannot read Live', 'GET', f'waybi/stream/{s["stream"]}', None, None, 'deny'),
         ('live: a member reads every Live record', 'GET', 'waybi/stream', None, me_tok, 'deny'),
         ('go live: a circle member reads the Live record during a Go Live from Arrive & leave', 'GET', f'waybi/stream/{s["goLive"]}', None, me_tok, 'allow'),
-        ('go live: a circle member reads the Go Live note', 'GET', f'waybi/circles/{c["goLive"]}/members', None, me_tok, 'allow'),
+        ('go live: a circle member reads the Go Live note from the record', 'GET', f'waybi/circles/{c["goLive"]}/members/{s["goLive"]}/goLive', None, me_tok, 'deny'),
         ('go live: a stranger cannot read the Go Live note', 'GET', f'waybi/circles/{c["goLive"]}/members', None, tok['stranger'], 'deny'),
         ('go live: an ended Go Live cannot be read Live, with no cleanup run', 'GET', f'waybi/stream/{s["goLiveOver"]}', None, me_tok, 'deny'),
         ('go live: a Go Live never reaches a circle set to Nothing', 'GET', f'waybi/stream/{s["goLiveNothing"]}', None, me_tok, 'deny'),
@@ -239,9 +239,12 @@ def sharing_cases(me, me_tok, sharing):
         ('sharing: a stranger reads someone\'s grant', 'GET', f'waybi/access/{s["live"]}/{me}', None, tok['stranger'], 'deny'),
         # Circles: what members see and change.
         ('circles: a member reads the circle\'s name', 'GET', f'waybi/circles/{c["live"]}/meta', None, me_tok, 'allow'),
-        ('circles: a member reads the member list', 'GET', f'waybi/circles/{c["live"]}/members', None, me_tok, 'allow'),
+        ('circles: a member reads everyone\'s records', 'GET', f'waybi/circles/{c["live"]}/members', None, me_tok, 'deny'),
+        ('circles: a member reads their own record', 'GET', f'waybi/circles/{c["live"]}/members/{me}', None, me_tok, 'allow'),
+        ('circles: a blocked person reads the real level of the one who blocked them', 'GET', f'waybi/circles/{c["blockedMe"]}/members/{s["blockedMe"]}/level', None, me_tok, 'deny'),
+        ('circles: a member reads the level of someone who shares with them', 'GET', f'waybi/circles/{c["live"]}/members/{s["live"]}/level', None, me_tok, 'deny'),
         # The name each member shows the circle, which the map and the member list read.
-        ('circles: a member reads another member\'s name', 'GET', f'waybi/circles/{c["live"]}/members/{s["live"]}/name', None, me_tok, 'allow'),
+        ('circles: a member reads another member\'s name from their record', 'GET', f'waybi/circles/{c["live"]}/members/{s["live"]}/name', None, me_tok, 'deny'),
         ('circles: a non-member reads a member\'s name', 'GET', f'waybi/circles/{c["live"]}/members/{s["live"]}/name', None, tok['stranger'], 'deny'),
         ('circles: a removed member reads a member\'s name', 'GET', f'waybi/circles/{c["removedMe"]}/members/{s["removedMe"]}/name', None, me_tok, 'deny'),
         ('circles: a non-member reads the circle\'s name', 'GET', f'waybi/circles/{c["live"]}/meta', None, tok['stranger'], 'deny'),
