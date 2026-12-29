@@ -46,7 +46,8 @@ final class GeofenceController: NSObject, CLLocationManagerDelegate {
 
   /// Back online: visits that waited for the network go at once, not with the next fix (owner, Dec 22, late alerts).
   private let network = NWPathMonitor()
-  private var online = true
+  /// False until the network monitor first answers (at once, on start), so nothing is handed over before it is known.
+  private var online = false
   /// Keeps the app running in the background while visit writes are under way, so iOS doesn't suspend it mid-write.
   private var backgroundTask: UIBackgroundTaskIdentifier = .invalid
 
@@ -293,6 +294,13 @@ final class GeofenceController: NSObject, CLLocationManagerDelegate {
   /// Dec 28, #1974). The read also finds a visit already there.
   private func sendWaiting() {
     guard Uploader.firebaseConfigured, FirebaseBridge.isConfigured, let uid = FirebaseBridge.currentUid else { return }
+    // Only with a network: offline, the read below can be answered from the phone's own copy and the write queued, which
+    // then goes once back online even if the person has gone Hidden, started a break or turned the place off meanwhile
+    // (visits-offline.yaml, Dec 28). The network coming back sends what waited (init), deciding who hears then.
+    guard online else {
+      TrackingController.shared.count("visits.waitingOnline")
+      return
+    }
     let all = UserDefaults.standard.stringArray(forKey: Self.visitsKey) ?? []
     for text in all {
       guard let data = text.data(using: .utf8),
