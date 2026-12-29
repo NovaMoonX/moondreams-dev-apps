@@ -1,5 +1,4 @@
 # Ask to check in (#1679), both sides.
-# Probe run for #2022 (throwaway branch waybi-g56-probe, never merged): this line only makes the flow run.
 # 1. Asking: on Kai's page, Check in sits under Directions and Alerts. The phone checks start the Functions emulator,
 #    so the ask really goes out; the line under the button then says when it was asked and when they can ask again.
 # 2. Answering: "Kai is asking how you are" opens from its notification's path (waybi://check-in/<uid>) with Go Live
