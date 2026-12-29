@@ -8,6 +8,7 @@ import {
   VISIT_RECORDED_FLOOR,
 } from './pointRetention.js';
 import { childKeys, shallowKeys } from './prunePoints.js';
+import { markJobDone } from './jobRunsDone.js';
 
 const TIMEOUT_SECONDS = 540;
 /** New people stop being started this long before the timeout, so the run always logs and stores where it stopped. */
@@ -60,6 +61,10 @@ export const pruneWaybiVisits = onSchedule(
     });
     if (result.stoppedAt !== null)
       logger.warn('waybi.visits.pruneStopped', result);
-    else logger.info('waybi.visits.pruned', result);
+    else {
+      logger.info('waybi.visits.pruned', result);
+      // Only a whole pass counts: one that stopped at the deadline picks up tomorrow (waybi-job-runs.yml).
+      await markJobDone('pruneWaybiVisits');
+    }
   },
 );

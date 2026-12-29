@@ -118,6 +118,7 @@ export const NODES_NOT_KEYED_BY_PERSON = [
   'problemReports', // keyed by number: the person's go by `deleteReports`, with their pictures
   'circlePicture', // keyed by circle: the circle's own picture; leaving a circle removes a photo they gave it
   'meta',
+  'jobRuns', // keyed by job name: when each scheduled job last finished well, no one's data (jobRuns.ts)
 ] as const;
 
 /**
