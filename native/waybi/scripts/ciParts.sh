@@ -6,10 +6,10 @@
 # release and runs every part, with no label (Dec 27: 0.1.6's two screens parts passed in 5 seconds as skips).
 # A change to the screens flows' test data or shared steps (.maestro/screens/lib) runs every screens flow too (Dec 28:
 # new test data folded Your places' Work out of sight, unseen for days).
-# When every screen runs, a third screens runner, screens-3, shares the light pass (scripts/ciShare.sh); otherwise it
-# isn't in the matrix at all, so ordinary PRs keep two screens runners (about three phone machines run at once).
+# The screens runs are shared by measured time over one to six screens runners (scripts/ciScreensPlan.py), only as many
+# as the work needs; the matrix lists screens and screens-2 always and screens-3 to screens-6 when the plan uses them.
 # parts is the matrix's list of parts, as JSON.
-# Env: EVENT, APP, MORE, TRAIN_LABEL, SCREENS, LIVE, TRACKING, ALL_SCREENS, LIVE_LABEL, RELEASE, SCREENS_LIB. Tested by scripts/ciPartsTest.sh.
+# Env: EVENT, APP, MORE, TRAIN_LABEL, SCREENS, LIVE, TRACKING, ALL_SCREENS, DARK_SCREENS, LIVE_LABEL, RELEASE, SCREENS_LIB. Tested by scripts/ciPartsTest.sh.
 set -euo pipefail
 out="${GITHUB_OUTPUT:?}"
 case "$EVENT" in
@@ -25,27 +25,17 @@ echo "release=$release" >> "$out"
 all_screens=false
 [ "$EVENT" = pull_request ] && { [ "$release" = true ] || [ "${ALL_SCREENS:-false}" = true ] || [ "${SCREENS_LIB:-false}" = true ]; } && all_screens=true
 echo "all-screens=$all_screens" >> "$out"
-# Spread: five or more changed screens flows. Each changed screen also runs on four phones (two Fold 8 screens, three
-# buttons, the OnePlus 12), so two runners each taking two of those passed the 70-minute limit (Dec 28: #1926 alone
-# took 63 minutes, and the next group's 13 changed screens came to about 80). Then four screens runners each take one
-# phone and a quarter of the light pass.
-changed=0
-[ -n "${SCREENS:-}" ] && changed=$(printf '%s\n' $SCREENS | sed -E 's#.*/##; s#(\.after-theme)?\.yaml$##' | sort -u | grep -c .)
-spread=false
-[ "$EVENT" = pull_request ] && [ "$changed" -ge 5 ] && spread=true
-# With every screen on (all-screens) and any changed flow, each runner already has a third of the light pass, so two
-# phones of changed flows on top come too close to 70 minutes (Dec 28, #1979: four changed flows): spread then too.
-[ "$EVENT" = pull_request ] && [ "$all_screens" = true ] && [ "$changed" -ge 1 ] && spread=true
-echo "spread-screens=$spread" >> "$out"
-if [ "$spread" = true ]; then
-  echo 'parts=["core","screens","screens-2","screens-3","screens-4","live","places","more"]' >> "$out"
-  echo "run-screens-3=true" >> "$out"; echo "run-screens-4=true" >> "$out"
-elif [ "$all_screens" = true ]; then
-  echo 'parts=["core","screens","screens-2","screens-3","live","places","more"]' >> "$out"
-  echo "run-screens-3=true" >> "$out"
-else
-  echo 'parts=["core","screens","screens-2","live","places","more"]' >> "$out"
+# How many screens runners the screens runs need (scripts/ciScreensPlan.py): 0 when none run. It stops here, failing the
+# changes job, when even six can't finish in the job's limit, so such a PR is split instead of running out of time.
+runners=0
+if [ "$EVENT" = pull_request ] && { [ "$all_screens" = true ] || [ -n "${SCREENS:-}" ]; }; then
+  here="$(cd "$(dirname "$0")" && pwd)"
+  runners="$(SCREENS_CHANGED="${SCREENS:-}" ALL_SCREENS="$all_screens" DARK_SCREENS="${DARK_SCREENS:-false}" python3 "$here/ciScreensPlan.py" --count)"
 fi
+echo "screens-runners=$runners" >> "$out"
+list='"core","screens","screens-2"'
+for k in 3 4 5 6; do [ "$runners" -ge "$k" ] && list+=",\"screens-$k\"" && echo "run-screens-$k=true" >> "$out"; done
+echo "parts=[$list,\"live\",\"places\",\"more\"]" >> "$out"
 # A merge train's phone parts wait until the checks that need no phone have passed (scripts/ciWaitChecks.sh).
 wait_checks=false
 [ "$EVENT" = pull_request ] && [ "${TRAIN_LABEL:-false}" = true ] && wait_checks=true
@@ -61,8 +51,9 @@ if [ "$EVENT" = push ]; then
   skip more "pushes to main run no flows."
 else
   echo "run-core=true" >> "$out"
-  if [ "$EVENT" = pull_request ] && { [ "$all_screens" = true ] || [ -n "${SCREENS:-}" ]; }; then
-    echo "run-screens=true" >> "$out"; echo "run-screens-2=true" >> "$out"
+  if [ "$runners" -ge 1 ]; then
+    echo "run-screens=true" >> "$out"
+    if [ "$runners" -ge 2 ]; then echo "run-screens-2=true" >> "$out"; else skip screens-2 "the screens runs fit on one runner."; fi
   elif [ "$EVENT" = pull_request ]; then
     skip screens "this PR changes no screens flow or test data and has no all-screens label."
     skip screens-2 "this PR changes no screens flow or test data and has no all-screens label."

@@ -5,13 +5,14 @@ import {
   Screen,
   Sheet,
   useActionModal,
+  useBringToTop,
   useToast,
 } from '@moondreams/native-ui';
 import { getApp } from '@react-native-firebase/app';
 import { getAuth, reload } from '@react-native-firebase/auth';
 import { router, useFocusEffect } from 'expo-router';
-import { ChevronRight, Mail, Phone, Sparkles, Trash2 } from 'lucide-react-native';
-import { type ReactNode, useCallback, useState } from 'react';
+import { ChevronRight, Mail, Phone, ShieldBan, Sparkles, Trash2 } from 'lucide-react-native';
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { useCSSVariable } from 'uniwind';
 
@@ -39,9 +40,11 @@ import { useShowError } from '@/debug/DebugDetails';
 import { formatDistance } from '@/lib/units';
 import { setUnits, useUnits } from '@/lib/useUnits';
 import { YourPhotoRow } from '@/photos/YourPhoto';
+import { ProblemsGroup } from '@/reports/ProblemsGroup';
 
 // "Your account": the ways this person can sign in (Google, Apple, a phone number), a reminder to add a phone number
-// until there is one, and, for Apple's hidden email, a way to add a real one. Adding a way never asks twice: it opens
+// until there is one, and, for Apple's hidden email, a way to add a real one. Opened by your own picture in the corner
+// of every tab (AccountButton). Adding a way never asks twice: it opens
 // that provider's own screen, and the new way joins this same account. At the end, Delete account; once asked, the
 // day it runs with Cancel deletion takes the top of the screen instead.
 
@@ -89,6 +92,21 @@ export default function Account() {
   const [emailOpen, setEmailOpen] = useState(false);
   const [email, setEmail] = useState('');
   const deletion = usePendingDeletion(user?.uid ?? null);
+  // Once deletion is asked for, the card with its day and Cancel deletion takes the top of the screen, but the person
+  // comes back here still scrolled down to where Delete account was, with only a toast to say it worked. So the screen
+  // goes back to its top once, as the card appears; not when the screen opens on a deletion already asked for.
+  const { backToTop, link: screenLink } = useBringToTop();
+  const seenWithout = useRef(false);
+  useEffect(() => {
+    if (!deletion.loaded) return;
+    if (!deletion.pending) {
+      seenWithout.current = true;
+      return;
+    }
+    if (!seenWithout.current) return;
+    seenWithout.current = false;
+    backToTop();
+  }, [deletion.loaded, deletion.pending, backToTop]);
   const destructive = String(useCSSVariable('--color-destructive') ?? '');
   const muted = String(useCSSVariable('--color-muted-foreground') ?? '');
   const units = useUnits();
@@ -144,6 +162,7 @@ export default function Account() {
 
   return (
     <Screen
+      link={screenLink}
       className='gap-5 pt-6'
       footer={
         <View className='gap-2'>
@@ -328,6 +347,8 @@ export default function Account() {
         })}
       </View>
 
+      <ProblemsGroup />
+
       <Sheet
         isOpen={emailOpen}
         onClose={() => setEmailOpen(false)}
@@ -364,6 +385,17 @@ export default function Account() {
           onChangeText={setEmail}
         />
       </Sheet>
+
+      <Pressable
+        testID='account-blocked'
+        accessibilityRole='button'
+        onPress={() => router.push('/blocked')}
+        className='bg-muted min-h-14 flex-row items-center gap-3 rounded-2xl px-4 py-3 active:opacity-80'
+      >
+        <ShieldBan size={20} color={foreground} strokeWidth={2} />
+        <Text className='font-sans-bold text-foreground min-w-0 flex-1 text-base'>People you blocked</Text>
+        <ChevronRight size={16} color={muted} strokeWidth={2.5} />
+      </Pressable>
 
       <Pressable
         testID='account-whats-new'

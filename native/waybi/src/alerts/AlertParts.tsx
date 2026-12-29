@@ -15,20 +15,24 @@ const useColor = (name: string) => String(useCSSVariable(`--color-${name}`) ?? '
 /**
  * An Arrives or Leaves button under its column title (Nova, Dec 28: icons give the place names room). 48 across. On: filled
  * with a bell (no check: "the purple state already shows that it's selected"). Off: an outline and a bell with a slash, so
- * the two differ by more than color.
+ * the two differ by more than color. `isQuiet`, on where nothing can reach you now: the choice is kept, in a lighter
+ * color, so it doesn't look as if alerts are coming.
  */
 export function AlertBell({
   isOn,
+  isQuiet = false,
   onPress,
   accessibilityLabel,
   testID,
 }: {
   isOn: boolean;
+  isQuiet?: boolean;
   onPress: () => void;
   accessibilityLabel: string;
   testID?: string;
 }) {
   const onPrimary = useColor('primary-foreground');
+  const onSecondary = useColor('secondary-foreground');
   const muted = useColor('muted-foreground');
   return (
     <Pressable
@@ -39,10 +43,14 @@ export function AlertBell({
       testID={testID}
       className={cn(
         'h-12 w-12 items-center justify-center rounded-full active:opacity-80',
-        isOn ? 'bg-primary' : 'bg-background border-border border-[1.5px]',
+        isOn ? (isQuiet ? 'bg-secondary' : 'bg-primary') : 'bg-background border-border border-[1.5px]',
       )}
     >
-      {isOn ? <Bell size={20} color={onPrimary} strokeWidth={2.2} /> : <BellOff size={20} color={muted} strokeWidth={2} />}
+      {isOn ? (
+        <Bell size={20} color={isQuiet ? onSecondary : onPrimary} strokeWidth={2.2} />
+      ) : (
+        <BellOff size={20} color={muted} strokeWidth={2} />
+      )}
     </Pressable>
   );
 }

@@ -5,6 +5,10 @@
 /** The waits before each new try after a refused read; once they run out the refusal is reported. */
 export const RETRY_WAITS_MS: readonly number[] = [2_000, 5_000, 15_000];
 
+/** The database's answer for a read or write its rules refuse; anything else, such as no signal, isn't one. */
+export const isRefusal = (error: unknown) =>
+  /permission|denied/i.test(String((error as { message?: string } | null)?.message ?? error));
+
 type Stop = () => void;
 type Watch<T> = (onValue: (value: T) => void, onError: (error: Error) => void) => Stop;
 export type Timers = {

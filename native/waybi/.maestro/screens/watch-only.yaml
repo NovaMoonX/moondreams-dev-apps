@@ -39,7 +39,8 @@ appId: dev.moondreams.waybi
 - tapOn:
     id: tab-sharing
 - extendedWaitUntil:
-    visible: The map shows who you see.*
+    visible:
+      id: sharing-screen
     timeout: 10000
 - assertVisible:
     id: watch-only-note

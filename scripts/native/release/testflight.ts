@@ -51,7 +51,10 @@ async function whatToTest(): Promise<string> {
   return [
     ...(lines.length > 0 ? lines : [`${app.name} ${APP_VERSION}.`]),
     '',
-    'Tell us what you think with Share Beta Feedback in TestFlight.',
+    // Waybi takes reports itself, with the details that help fix them.
+    app.id === 'waybi'
+      ? 'Something wrong? Shake your phone, or tap Report a problem in Waybi.'
+      : 'Tell us what you think with Share Beta Feedback in TestFlight.',
   ]
     .join('\n')
     .slice(0, WHAT_TO_TEST_MAX);
