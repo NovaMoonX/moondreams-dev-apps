@@ -10,6 +10,7 @@ import { formatClock } from '@/data/clock';
 import { type Freshness, formatAge } from '@/data/freshness';
 import { detailLine, type PersonStatus, whereLines } from '@/person/personLine';
 import { PersonPicture } from '@/components/PersonPicture';
+import { SavingBadge } from '@/components/SavingMark';
 import type { StoredPhoto } from '@/photos/photoModel';
 
 /** Shown until the circle has a person's name from their sign-in. */
@@ -20,6 +21,8 @@ type AvatarProps = {
   name: string | null;
   freshness: Freshness;
   slowed?: boolean;
+  /** Their power saving is on, as far as their phone last said (src/data/saverMark.ts). */
+  saving?: boolean;
   onMap?: boolean;
   /** Their photo, shown in place of their initial (src/photos/photoModel.ts). */
   photo: StoredPhoto | null;
@@ -60,11 +63,12 @@ function LastSeenBadge() {
  * for last known, so an old spot never looks like where they are now. No dashed or amber ring (Nova, Dec 25: "I don't
  * really like the dash look at all"). A green ring with a halo is for Live, only
  * while a Live sharer's updates keep coming (`src/live/liveDot.ts`). A slowed Live sharer's pin adds a low-battery badge
- * and keeps the ring for its spot's age. In the list an old spot looks as it does on the map (faded, the clock once hours
+ * and keeps the ring for its spot's age. While someone's power saving is on, its own mark takes the place of the clock
+ * and of the low battery, on the map, in the list and on their page (Nova, Dec 29), so one mark always means one thing. In the list an old spot looks as it does on the map (faded, the clock once hours
  * old). A recent spot has no ring there, since the time beside it says it's fresh, and someone on a break keeps their own
  * picture, since the row's words say it.
  */
-export function PersonAvatar({ uid, name, freshness, slowed = false, onMap = false, photo }: AvatarProps) {
+export function PersonAvatar({ uid, name, freshness, slowed = false, saving = false, onMap = false, photo }: AvatarProps) {
   const ring = freshness === 'lastKnown' ? 'border-muted-foreground' : null;
   const avatar = (
     <View className={cn(freshness === 'gettingOld' && 'opacity-70', freshness === 'lastKnown' && 'opacity-60')}>
@@ -74,20 +78,20 @@ export function PersonAvatar({ uid, name, freshness, slowed = false, onMap = fal
   );
   // The list marks an old spot the same way the map does: faded, and the clock once it's hours old.
   if (!onMap) {
-    if (freshness !== 'lastKnown') return avatar;
+    if (!saving && freshness !== 'lastKnown') return avatar;
     return (
       <View>
         {avatar}
-        <LastSeenBadge />
+        {saving ? <SavingBadge /> : <LastSeenBadge />}
       </View>
     );
   }
   const pin = mapRing(freshness, avatar);
-  if (!slowed && freshness !== 'lastKnown') return pin;
+  if (!saving && !slowed && freshness !== 'lastKnown') return pin;
   return (
     <View>
       {pin}
-      {slowed ? <SlowedBadge /> : <LastSeenBadge />}
+      {saving ? <SavingBadge /> : slowed ? <SlowedBadge /> : <LastSeenBadge />}
     </View>
   );
 }
@@ -113,6 +117,8 @@ type RowProps = PersonStatus & {
   photo?: StoredPhoto | null;
   /** Now in the server's time, so ages match `spotMs`. */
   nowMs: number;
+  /** Their power saving is on: the mark on their picture says so, with no line of its own (Nova, Dec 29). */
+  saving?: boolean;
   /** Opens their page (src/person/PersonPage.tsx). */
   onPress?: () => void;
   /** Offered only while the viewer can see the person's spot: opens it in the phone's own map app. */
@@ -121,7 +127,7 @@ type RowProps = PersonStatus & {
   onExplainLive?: () => void;
 };
 
-type Status = Omit<RowProps, 'uid' | 'name' | 'photo' | 'onPress' | 'onOpenInMaps' | 'onExplainLive'>;
+type Status = Omit<RowProps, 'uid' | 'name' | 'photo' | 'saving' | 'onPress' | 'onOpenInMaps' | 'onExplainLive'>;
 
 /** The line under someone's name, with this phone's clock (`detailLine`, src/person/personLine.ts). */
 export const personLine = (status: PersonStatus, nowMs: number) =>
@@ -140,7 +146,7 @@ function spokenDetail(status: Status, detail: string) {
 }
 
 /** One person in the map's list: avatar, name, what their spot says, and how fresh it is. */
-export function PersonRow({ uid, name, photo = null, onPress, onOpenInMaps, onExplainLive, ...status }: RowProps) {
+export function PersonRow({ uid, name, photo = null, saving = false, onPress, onOpenInMaps, onExplainLive, ...status }: RowProps) {
   const detail = personLine(status, status.nowMs);
   const { fontScale } = useWindowDimensions();
   const shownName = name ?? UNNAMED;
@@ -154,10 +160,10 @@ export function PersonRow({ uid, name, photo = null, onPress, onOpenInMaps, onEx
         onPress={onPress}
         disabled={!onPress}
         accessibilityRole={onPress ? 'button' : undefined}
-        accessibilityLabel={`${shownName}, ${spokenDetail(status, detail)}`}
+        accessibilityLabel={`${shownName}, ${spokenDetail(status, detail)}${saving ? ', power saving is on' : ''}`}
         className='min-h-16 min-w-0 flex-1 flex-row items-center gap-3.5 py-2'
       >
-        <PersonAvatar uid={uid} name={name} freshness={status.freshness} photo={photo} />
+        <PersonAvatar uid={uid} name={name} freshness={status.freshness} saving={saving} photo={photo} />
         <View className='min-w-0 flex-1'>
           <Text numberOfLines={1} className='font-sans-extrabold text-foreground text-base'>
             {shownName}

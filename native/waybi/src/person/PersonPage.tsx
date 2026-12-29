@@ -5,6 +5,7 @@ import { AccessibilityInfo, Linking, Platform, Pressable, Text, View } from 'rea
 import { useCSSVariable } from 'uniwind';
 
 import { BackButton } from '@/circles/parts';
+import { SavingIcon } from '@/components/SavingMark';
 import { PersonAvatar, personLine, spokenLine, UNNAMED } from '@/components/PersonRow';
 import type { FromSpot } from '@/data/alertsModel';
 import { formatSeenAt } from '@/data/clock';
@@ -36,6 +37,8 @@ type Props = PersonStatus & {
   units: Units;
   /** Now in the server's time, so ages match `spotMs`. */
   nowMs: number;
+  /** Their power saving is on, as far as their phone last said. */
+  saving: boolean;
   onBack: () => void;
   /** Offered while their Live is slowed: says what that means. */
   onExplainLive?: () => void;
@@ -61,6 +64,27 @@ function FactCard({ label, value, dot }: { label: string; value: string; dot?: '
 }
 
 /**
+ * Why their spot may be behind, in words for now, never the past (Nova, Dec 29), and what brings it back, so someone who
+ * needs to know can tell them. A phone that keeps sending through power saving only gets the softer line.
+ */
+function SavingCard({ isOld }: { isOld: boolean }) {
+  const ink = String(useCSSVariable('--color-secondary-foreground') ?? '');
+  return (
+    <View testID='person-saving' accessible className='bg-muted flex-row items-center gap-3 rounded-[20px] px-4 py-3'>
+      <View className='bg-secondary h-10 w-10 items-center justify-center rounded-full'>
+        <SavingIcon size={22} color={ink} />
+      </View>
+      <View className='min-w-0 flex-1'>
+        <Text className='font-sans-extrabold text-foreground text-base'>Power saving is on</Text>
+        <Text className='text-muted-foreground font-sans text-sm'>
+          {isOld ? 'Their spot may not update until they open Waybi.' : 'Their spot may update less often.'}
+        </Text>
+      </View>
+    </View>
+  );
+}
+
+/**
  * A person's page (#1602; canvas boards ScreenPerson and DarkPerson): who they are, where, how fresh and how close, and
  * what you can do. The layout is Nova's pick of Dec 29 (third of three, with the bell in the corner). It takes the place of the list in the map's own sheet, so the map stays live above it and
  * everything it says comes from the same reading as their row and pin (src/app/(tabs)/map.tsx).
@@ -76,6 +100,7 @@ export function PersonPage({
   mySpot,
   units,
   nowMs,
+  saving,
   onBack,
   onExplainLive,
   blockRow,
@@ -133,7 +158,7 @@ export function PersonPage({
         <BackButton onPress={onBack} />
         {/* The name beside it says who this is, so a screen reader skips the initial. */}
         <View accessibilityElementsHidden importantForAccessibility='no-hide-descendants'>
-          <PersonAvatar uid={uid} name={name} freshness={freshness} photo={photo} />
+          <PersonAvatar uid={uid} name={name} freshness={freshness} saving={saving} photo={photo} />
         </View>
         <View className='min-w-0 flex-1'>
           <Text
@@ -191,6 +216,9 @@ export function PersonPage({
           {close ? <FactCard {...close} /> : null}
         </View>
       ) : null}
+
+      {/* A Live that slowed for it already says so in the line above. */}
+      {saving && !liveLine ? <SavingCard isOld={freshness === 'lastKnown'} /> : null}
 
       {/* What you can do now shares a row and wraps when larger text needs it (Nova, Dec 29: not every button needs the
           full width). Without the name, since the page is already theirs; screen readers keep it. */}

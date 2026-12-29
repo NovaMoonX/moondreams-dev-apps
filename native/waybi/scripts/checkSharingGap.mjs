@@ -5,6 +5,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 import { showsSpot } from '../src/data/breakTimes.ts';
+import { SAVER_MARK_MS, savingSince } from '../src/data/saverMark.ts';
+import { pinLook } from '../src/live/liveDot.ts';
 import { findGap, GAP_MS, gapWords, GIVE_UP_MS, nextPhase, phaseAtOpen, saverAt } from '../src/sharingGap/gapModel.ts';
 
 const MIN = 60_000;
@@ -20,6 +22,11 @@ const rows = read('../src/account/StoppedAlertsRows.tsx');
 const rules = JSON.parse(read('../../../database.rules.json')).rules.waybi.settings.$uid;
 
 const stoppedAt = NOW - 32 * HOUR;
+/** Someone else's spot as the viewer reads it, with when their phone last said power saving is on. */
+const theirs = (saverAtMs) => ({ lat: 1, lon: 1, accuracyM: 9, atMs: NOW - 6 * HOUR, updatedAt: null, saverAtMs });
+const since = (latest, live = null) => savingSince({ latest, live, nowMs: NOW });
+const row = read('../src/components/PersonRow.tsx');
+const page = read('../src/person/PersonPage.tsx');
 const cases = [
   [
     'a phone that kept its spots has no stop',
@@ -180,6 +187,59 @@ const cases = [
     () => {
       assert.match(map, /sharesSpot: myRecords\.length === 0 \? null : myRecords\.some\(\(me\) => showsSpot\(/);
       assert.match(map, /isBlocked: banner !== null/);
+    },
+  ],
+  [
+    'the mark shows only while power saving is on, as far as their phone last said',
+    () => {
+      assert.equal(since(theirs(NOW - 6 * HOUR)), NOW - 6 * HOUR);
+      assert.equal(since(theirs(null)), null);
+      assert.equal(since(null), null);
+    },
+  ],
+  [
+    'with no newer spot the mark ends after 10 hours, and the clock is back',
+    () => {
+      assert.equal(SAVER_MARK_MS, 10 * HOUR);
+      assert.equal(since(theirs(NOW - 10 * HOUR)), null);
+      assert.equal(since(theirs(NOW - 10 * HOUR + 1)), NOW - 10 * HOUR + 1);
+    },
+  ],
+  [
+    'Live slowed for power saving has the same mark, and a newer Live without it ends the mark',
+    () => {
+      assert.equal(since(null, { current: true, pause: 'saver', atMs: NOW - MIN }), NOW - MIN);
+      assert.equal(since(null, { current: true, pause: 'saver', atMs: NOW - 11 * HOUR }), null);
+      assert.equal(since(null, { current: true, pause: 'battery', atMs: NOW - MIN }), null);
+      assert.equal(since(theirs(NOW - 5 * MIN), { current: true, pause: null, atMs: NOW }), null);
+      // Live stopped in the same moment power saving came on: the last word still counts.
+      assert.equal(since(theirs(NOW - 5 * MIN), { current: true, pause: null, atMs: NOW - 6 * MIN }), NOW - 5 * MIN);
+    },
+  ],
+  [
+    'a pin is made again when the mark comes or goes',
+    () => {
+      const look = (saving, slowed = false) => pinLook({ freshness: 'lastKnown', slowed, saving, name: 'Kai' });
+      assert.notEqual(look(true), look(false));
+      assert.notEqual(look(true, true), look(false, true));
+    },
+  ],
+  [
+    'someone on a break, or with no spot to see, never has the mark',
+    () => assert.match(map, /onBreak \|\| spot === null\s+\? null\s+: savingSince\(/),
+  ],
+  [
+    'the mark takes the place of the clock in the list too, with no line of its own',
+    () => {
+      assert.match(row, /saving \? <SavingBadge \/> : <LastSeenBadge \/>/);
+      assert.doesNotMatch(row, />\s*Power saving/);
+    },
+  ],
+  [
+    'their page says it for now, never the past',
+    () => {
+      assert.match(page, />Power saving is on</);
+      for (const text of [page, row]) assert.doesNotMatch(text, /was saving power|power saving was on/i);
     },
   ],
   [

@@ -1,7 +1,8 @@
 # Sharing that stopped, and power saving (Nova, Dec 29): each card on the map, put there by the dev screen
 # (waybi://dev/gap, src/sharingGap/trialGap.ts), since a real stop takes hours. scripts/checkSharingGap.mjs checks when
 # each one shows. 01: starting again. 02: not back yet, with its button. 03: back, with its times. 04: where Learn more
-# goes. 05: power saving on now. 06: the map again.
+# goes. 05: power saving on now. 06: the map again. 07: what others see: Kai's old spot with the saving mark in place of
+# the clock. 08: Kai's page, which says it. 09: 11 hours on, the clock is back. 10: the pins, from the components screen.
 appId: dev.moondreams.waybi
 ---
 - runFlow: lib/start.yaml
@@ -63,3 +64,63 @@ appId: dev.moondreams.waybi
       id: power-saving-card
     timeout: 10000
 - takeScreenshot: 06-map
+# What others see. Kai is moved to On the map first, with an old spot.
+- runScript:
+    file: lib/last-seen.js
+    env:
+      AGE_MIN: '360'
+      ACCURACY: '20'
+- runScript:
+    file: power-saving-kai.js
+    env:
+      AGE_MIN: '360'
+- extendedWaitUntil:
+    visible: 6 hr ago
+    timeout: 20000
+- extendedWaitUntil:
+    visible:
+      id: pin-saving-badge
+    timeout: 15000
+- extendedWaitUntil:
+    visible:
+      id: map-pin-looks
+      text: '.*Kai:lastKnown.*'
+    timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 07-others-see
+- tapOn:
+    id: person-row-seed-kai
+- extendedWaitUntil:
+    visible:
+      id: person-saving
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: 08-kais-page
+- runScript:
+    file: power-saving-kai.js
+    env:
+      AGE_MIN: '660'
+- extendedWaitUntil:
+    notVisible:
+      id: person-saving
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: 09-after-10-hours
+- openLink: waybi://dev/components
+- extendedWaitUntil:
+    visible: Components
+    timeout: 20000
+- scrollUntilVisible:
+    element: 'Pins as the map draws them.*'
+    direction: DOWN
+    timeout: 15000
+- scrollUntilVisible:
+    element:
+      id: pin-saving-samples
+    direction: DOWN
+    timeout: 10000
+    visibilityPercentage: 90
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 10-pins

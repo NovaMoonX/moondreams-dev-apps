@@ -50,7 +50,7 @@ const PARTS = [
     title: 'It can stop Waybi',
     body: 'Some phones stop apps while power saving is on. Open Waybi after it ends to start sharing again.',
   },
-  { title: 'What your circles see', body: 'Your last spot, faded, with how old it is.' },
+  { title: 'What your circles see', body: 'Your last spot, faded, with how old it is and a small battery mark.' },
   {
     title: 'You can leave it on',
     body: "Some phones let you pick apps that keep running. It's in your battery settings, if you'd like to try it.",

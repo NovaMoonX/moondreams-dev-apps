@@ -38,6 +38,7 @@ import { memberChangesAt, memberShows, showsSpot } from '@/data/breakTimes';
 import { memberName } from '@/data/circles';
 import { type Freshness, nextChangeAtMs, type Pace, personFreshness, readFreshness, readPace, spotTimeMs } from '@/data/freshness';
 import { useNoSignal } from '@/data/connection';
+import { SAVER_MARK_MS, savingSince } from '@/data/saverMark';
 import { useGrants } from '@/data/grants';
 import { isRefusal, watchPatiently } from '@/data/patientWatch';
 import { peopleCount } from '@/data/peopleLine';
@@ -445,6 +446,10 @@ type Person = {
   /** Where they are in words. */
   where: string | null;
   slowed: boolean;
+  /** Their power saving is on, as far as their phone last said (src/data/saverMark.ts). */
+  saving: boolean;
+  /** When that mark gives way to the clock with no newer spot. */
+  savingUntilMs: number | null;
   /** When **Live** gives way to the spot's age. */
   liveUntilMs: number | null;
   /** How often their phone sends right now, which sets when **Last seen** shows (src/data/freshness.ts `readPace`). */
@@ -454,8 +459,8 @@ type Person = {
 };
 
 /** What a screen reader says for a person's pin: their name, and Live or why it is slowed. */
-const pinLabel = ({ name, freshness, slowed, liveLine }: Person) =>
-  [name ?? UNNAMED, freshness === 'live' ? 'Live' : null, slowed ? liveLine : null].filter(Boolean).join(', ');
+const pinLabel = ({ name, freshness, slowed, saving, liveLine }: Person) =>
+  [name ?? UNNAMED, freshness === 'live' ? 'Live' : null, slowed ? liveLine : saving ? 'power saving is on' : null].filter(Boolean).join(', ');
 
 const AddPersonIcon = ({ color }: { color: string }) => (
   <Svg width={22} height={22} viewBox='0 0 24 24' fill='none' stroke={color} strokeWidth={2} strokeLinecap='round'>
@@ -629,6 +634,14 @@ export default function MapHome() {
     const shows = memberShows(member, serverNow);
     const access: WhereAccess =
       shows === 'live' || shows === 'spot' || shows === 'goLive' ? 'street' : shows === 'places' ? 'places' : 'none';
+    const savingAt =
+      onBreak || spot === null
+        ? null
+        : savingSince({
+            latest: read?.spot ?? null,
+            live: dot ? { current: dot.current, pause: dot.pause, atMs: spotMs } : null,
+            nowMs: serverNow,
+          });
     const pending = (seesSpot(member) && read === undefined) || (seesLive(member) && liveRead === undefined);
     return {
       member,
@@ -645,6 +658,8 @@ export default function MapHome() {
       speedMps: dot?.speedMps ?? null,
       where: null,
       slowed: !onBreak && (dot?.slowed ?? false),
+      saving: savingAt !== null,
+      savingUntilMs: savingAt === null ? null : savingAt + SAVER_MARK_MS,
       liveUntilMs: onBreak ? null : (dot?.liveUntilMs ?? null),
       pace,
       stillQuiet,
@@ -733,6 +748,7 @@ export default function MapHome() {
       person.spotMs === null ? [] : [nextChangeAtMs(person.spotMs, serverNow, { isLiveLevel: false, pace: person.pace, stillQuiet: person.stillQuiet })],
     ),
     ...people.flatMap((person) => (person.liveUntilMs === null ? [] : [person.liveUntilMs])),
+    ...people.flatMap((person) => (person.savingUntilMs === null ? [] : [person.savingUntilMs])),
     ...(openPerson && mySpotMs !== null ? [nextChangeAtMs(mySpotMs, serverNow, myAge)] : []),
     ...others.flatMap(({ breakUntil }) =>
       breakUntil === null ? [] : [breakUntil, breakUntil + BREAK_GRACE_MS].filter((at) => at > serverNow),
@@ -1511,6 +1527,7 @@ export default function MapHome() {
                               photo={photos[person.member.uid] ?? null}
                               freshness={person.freshness}
                               slowed={person.slowed}
+                              saving={person.saving}
                               onMap
                             />
                           </View>
@@ -1589,6 +1606,7 @@ export default function MapHome() {
                       photo={photos[person.member.uid] ?? null}
                       freshness={person.freshness}
                       slowed={person.slowed}
+                      saving={person.saving}
                       onMap
                     />
                   ) : (
@@ -1868,6 +1886,7 @@ export default function MapHome() {
                 loading={openPerson.loading}
                 failed={openPerson.failed}
                 liveLine={openPerson.liveLine}
+                saving={openPerson.saving}
                 // How far away they are has its own card on the page.
                 whereLine={whereOf(openPerson, () => null)}
                 place={openPerson.access === 'street' && openPerson.spot ? placeAt(openPerson.spot, circlePlaces) : null}
@@ -1996,6 +2015,7 @@ export default function MapHome() {
                   onPress={() => openPage(person)}
                   onOpenInMaps={person.spot ? () => setMapsFor({ uid: person.member.uid, isOpen: true }) : undefined}
                   liveLine={person.liveLine}
+                  saving={person.saving}
                   whereLine={person.where}
                   onExplainLive={person.slowed ? () => setExplainingSlowed(true) : undefined}
                 />

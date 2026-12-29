@@ -217,14 +217,17 @@ export function remakeAfterLoad(remadeAlready: boolean): { remake: boolean; rema
 export function pinLook({
   freshness,
   slowed,
+  saving = false,
   name,
   photo = 'none',
 }: {
   freshness: Freshness;
   slowed: boolean;
+  /** Their power saving is on, which has its own mark. */
+  saving?: boolean;
   name: string | null;
   /** A photo turning ready makes the pin again, with the photo in it (src/map/photoReady.tsx). */
   photo?: 'none' | 'loading' | 'ready';
 }) {
-  return `${freshness}:${slowed ? 'slowed' : ''}:${name ?? ''}:${photo}`;
+  return `${freshness}:${saving ? 'saving' : slowed ? 'slowed' : ''}:${name ?? ''}:${photo}`;
 }
