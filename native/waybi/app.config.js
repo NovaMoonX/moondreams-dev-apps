@@ -74,6 +74,9 @@ module.exports = {
     },
     android: {
       package: APP_ID,
+      // Android's own backup would copy what Waybi keeps only on the phone (place idea stops, Hidden and break times,
+      // a report waiting to send) to the person's Google account. Waybi says those never leave the phone, so it's off.
+      allowBackup: false,
       adaptiveIcon: {
         foregroundImage: './assets/adaptive-icon.png',
         monochromeImage: './assets/adaptive-monochrome.png',

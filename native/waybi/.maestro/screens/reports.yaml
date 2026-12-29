@@ -1,5 +1,6 @@
 # Reporting a problem, from the map's button to the answer: the form with its picture in and out, What's sent, the report
-# arriving at the server, Your reports, a question, a fix, a report with no signal, the button on every tab and the shake question.
+# arriving at the server, Your reports, a question, a fix, a report with no signal, the button on the map only,
+# its row on Your account and the shake question.
 appId: dev.moondreams.waybi
 # Signal back on however the flow ends, so later flows keep a network.
 onFlowComplete:
@@ -174,6 +175,9 @@ onFlowComplete:
       id: add-place
     timeout: 10000
 - waitForAnimationToEnd
+# The bug is on the map only (owner, Dec 29).
+- assertNotVisible:
+    id: report-a-problem
 - takeScreenshot: 11-places
 - tapOn:
     id: tab-sharing
@@ -182,6 +186,8 @@ onFlowComplete:
       id: sharing-screen
     timeout: 10000
 - waitForAnimationToEnd
+- assertNotVisible:
+    id: report-a-problem
 - takeScreenshot: 11-sharing
 # Your reports and the shake switch are on Your account, behind your picture.
 - tapOn:
@@ -192,3 +198,9 @@ onFlowComplete:
     centerElement: true
 - waitForAnimationToEnd
 - takeScreenshot: 12-your-account
+# The same form from its row in words here.
+- tapOn:
+    id: account-report
+- extendedWaitUntil:
+    visible: What happened\?
+    timeout: 10000
