@@ -19,6 +19,7 @@ import {
   PAY_ITEMS_WORDS,
   RUNWAY_SEARCH_THRESHOLD,
 } from '@apps/runway/constants';
+import { useEnvelopesByUse } from '@apps/runway/hooks/useEnvelopesByUse';
 import {
   usePayMembers,
   type PayMember,
@@ -110,11 +111,12 @@ function PayItemsView({
   onBack,
   onEditPairings,
 }: PayItemsViewProps) {
-  const { members, payLineIds, plan, bills, envelopes, goals } = usePayMembers(
+  const { members, payLineIds, plan, bills, goals } = usePayMembers(
     itemId,
     kind,
     today,
   );
+  const { envelopes } = useEnvelopesByUse(today);
   const billPayments = useAppSelector((state) =>
     selectBillPayments(state, today),
   );

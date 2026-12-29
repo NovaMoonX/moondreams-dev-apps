@@ -567,8 +567,55 @@ if runs more; then
     # sheet moving away (packages/native-ui/src/Sheet.tsx logs each in test builds): the close that left a sheet that
     # never opened again (#1872). A pass that met some is proof the fix holds; one that met none says so.
     [ "$flow" = circle-list ] && adb logcat -c 2>/dev/null
-    if ! (cd .maestro/ci && mtest "More: $flow" "$file" --test-output-dir "../../$OUT/$flow" > "../../$OUT/$flow/maestro.log" 2>&1); then
+    # While location-ask runs, the phone's busiest processes every 3 seconds, so a slow Android question can be told
+    # apart from Waybi keeping the phone busy (#2020, Dec 28: the first ANR came with no CPU list in the log).
+    sampler=""
+    if [ "$flow" = location-ask ]; then
+      : > "$OUT/$flow/top.txt"
+      ( while :; do echo "== $(adb shell date +%H:%M:%S 2>/dev/null)"; adb shell top -b -n 1 -m 6 2>/dev/null | tail -n 7; sleep 3; done ) >> "$OUT/$flow/top.txt" 2>&1 &
+      sampler=$!
+    fi
+    # location-ask is the first flow on a phone that booted a minute before. Let it settle: wait until the phone's load
+    # (1-minute average, 2 cores) is under 2 or 60 seconds have passed, and print it either way (Dec 28: Android's own
+    # permission screen stopped responding there twice, on #2019 and #2020).
+    if [ "$flow" = location-ask ]; then
+      settle_start=$(date +%s); load=""
+      while :; do
+        load=$(adb shell cat /proc/loadavg 2>/dev/null | cut -d' ' -f1)
+        awk -v l="${load:-9}" 'BEGIN { exit !(l < 2) }' && break
+        [ $(( $(date +%s) - settle_start )) -ge 60 ] && break
+        sleep 5
+      done
+      echo "Before location-ask: the phone's load was ${load:-unknown} after $(( $(date +%s) - settle_start )) seconds of waiting (under 2 is settled)."
+      adb logcat -c 2>/dev/null
+    fi
+    tries=1
+    while :; do
+      (cd .maestro/ci && mtest "More: $flow" "$file" --test-output-dir "../../$OUT/$flow" > "../../$OUT/$flow/maestro.log" 2>&1)
+      rc=$?
+      # Once only, and only when Android closed its own permission screen (its ANR, or its force-closing): location-ask
+      # runs again from a fresh install (its open.yaml clears the app's state). Any other failure, or a second, fails.
+      if [ "$rc" -ne 0 ] && [ "$flow" = location-ask ] && [ "$tries" -eq 1 ] &&
+        adb logcat -d -b main,system,events 2>/dev/null | grep -qE "ANR in .*permissioncontroller|Force finishing activity com\.google\.android\.permissioncontroller"; then
+        echo "::warning::Android closed its own permission screen during location-ask (try 1 of 2), so location-ask runs once more from a fresh install. The first try's log:"
+        cat "$OUT/$flow/maestro.log"
+        echo "::group::location-ask try 1: Android closing its permission screen, and its ANR report if it wrote one"
+        adb logcat -d -b main,system,events 2>/dev/null | grep -E "Force finishing activity" | head -5
+        adb logcat -d -b main,system 2>/dev/null | grep -A40 -E "ANR in .*permissioncontroller" | head -60
+        echo "::endgroup::"
+        mv "$OUT/$flow/maestro.log" "$OUT/$flow/maestro-try1.log"
+        # The second try's question times replace the first's.
+        find .maestro/ci -maxdepth 1 -name 'screenshot-ask-*.png' -delete 2>/dev/null
+        tries=2
+        adb logcat -c 2>/dev/null
+        continue
+      fi
+      break
+    done
+    [ "$tries" -eq 2 ] && [ "$rc" -eq 0 ] && echo "::warning::location-ask passed on its second try, after Android closed its own permission screen on the first (2 tries)."
+    if [ "$rc" -ne 0 ]; then
       status=1
+      [ "$tries" -eq 2 ] && echo "::error::location-ask failed on its second try too (2 tries)."
       echo "::error::$file failed ($flow/maestro.log)."
       cat "$OUT/$flow/maestro.log"
       crash_log "More: $flow"
@@ -576,6 +623,32 @@ if runs more; then
       on_screen
       echo "::endgroup::"
       app_log "$flow"
+    fi
+    # How long each of Android's questions took to show after the tap that asks it (location-ask.yaml keeps each time in
+    # a picture's name), and whether Android's own permission screen stopped responding (an ANR, #2020 on Dec 28).
+    [ -n "$sampler" ] && kill "$sampler" 2>/dev/null
+    if [ "$flow" = location-ask ]; then
+      echo "::group::location-ask: the phone's busiest processes every 3 seconds"
+      cat "$OUT/$flow/top.txt"
+      echo "::endgroup::"
+      for which in location while-using all-the-time notifications; do
+        ask=$(find .maestro/ci "$OUT/$flow" -name "screenshot-ask-$which-*ms.png" 2>/dev/null | head -1 | sed -nE 's/.*-([0-9]+)ms\.png$/\1/p')
+        if [ -z "$ask" ]; then
+          echo "Android's $which question: not reached, or not shown within 20 seconds."
+        elif [ "$ask" -gt 10000 ]; then
+          echo "::warning::Android's $which question took $((ask / 1000)) seconds to show (over 10)."
+        else
+          echo "Android's $which question showed after $((ask / 1000)) seconds."
+        fi
+      done
+      anr=$(adb logcat -d -b events,main,system 2>/dev/null | grep -E "ANR in .*permissioncontroller" | head -1)
+      if [ -n "$anr" ]; then
+        echo "::warning::Android's own permission screen stopped responding during location-ask: ${anr}"
+        # The ANR's own report: what each process was using when it happened.
+        echo "::group::location-ask: Android's report of the ANR"
+        adb logcat -d -b main,system 2>/dev/null | grep -A40 -E "ANR in .*permissioncontroller" | head -60
+        echo "::endgroup::"
+      fi
     fi
     if [ "$flow" = circle-list ]; then
       bad=$(adb logcat -d | grep -c "\[Sheet\] closed without moving away" || true)

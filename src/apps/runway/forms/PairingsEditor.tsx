@@ -43,10 +43,10 @@ import { ChangeFlowContext } from '@apps/runway/forms/changeFlowContext';
 import { useChangeFlow } from '@apps/runway/forms/useChangeFlow';
 import { takesWholePay } from '@apps/runway/engine/comingDays';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
+import { useEnvelopesByUse } from '@apps/runway/hooks/useEnvelopesByUse';
 import {
   selectBillPayments,
   selectBills,
-  selectEnvelopes,
   selectGoals,
   selectItemNames,
 } from '@apps/runway/store/selectors/runwaySelectors';
@@ -214,7 +214,7 @@ function PairingsEditor({
   const billPayments = useAppSelector((state) =>
     selectBillPayments(state, today),
   );
-  const envelopes = useAppSelector((state) => selectEnvelopes(state, today));
+  const { envelopes } = useEnvelopesByUse(today);
   const bills = useAppSelector((state) => selectBills(state, today));
   const goals = useAppSelector((state) => selectGoals(state, today));
   const items = useAppSelector((state) => state.runway.items);

@@ -31,6 +31,7 @@ import ValuesHiddenProvider from '@/components/ValuesHiddenProvider';
 import Loading from '@/ui/Loading';
 import { MaskedText } from '@apps/runway/components/MaskedText';
 import { useDoneForYou } from '@apps/runway/hooks/useDoneForYou';
+import { usePastPicks } from '@apps/runway/hooks/usePastPicks';
 import { useKeepRefillMarks } from '@apps/runway/hooks/useKeepRefillMarks';
 import { pruneDoneForYou } from '@apps/runway/store/actions/doneForYouActions';
 import PriorityDial from '@apps/runway/components/PriorityDial';
@@ -454,6 +455,8 @@ function RunwayContent() {
   );
   const historyStatus = useAppSelector((state) => selectHistory(state).status);
   const isHistoryShown = useAppSelector(selectIsWindowLoaded);
+  // Read ahead, so the first list of envelopes opens already in its order.
+  usePastPicks();
 
   const tryAgain = () => {
     dispatch(setKeyStatus('loading'));
