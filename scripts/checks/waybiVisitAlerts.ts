@@ -6,7 +6,9 @@ import {
   LATE_AFTER_MS,
   TOO_LATE_AFTER_MS,
   planVisitAlert,
+  placeQuietEndedAt,
   quietEndedAt,
+  stalePlaceQuietPaths,
   staleQuietPaths,
   visitPush,
   type VisitAlertStore,
@@ -41,6 +43,8 @@ type World = {
   zones?: Record<string, unknown>;
   /** `waybi/visitQuiet/{uid}/{cid}`, by `uid/cid`. */
   quietUntil?: Record<string, number>;
+  /** `waybi/placeQuietEnded/{uid}/{cid}/{pid}`, by `uid/cid/pid`. */
+  placeQuietUntil?: Record<string, number>;
 };
 
 function store(w: World): VisitAlertStore {
@@ -72,6 +76,8 @@ function store(w: World): VisitAlertStore {
         .map(([, v]) => v),
     zoneOf: async (uid) => w.zones?.[uid] ?? null,
     quietUntil: async (uid, cid) => w.quietUntil?.[`${uid}/${cid}`] ?? null,
+    placeQuietUntil: async (uid, cid, pid) =>
+      w.placeQuietUntil?.[`${uid}/${cid}/${pid}`] ?? null,
   };
 }
 
@@ -390,6 +396,32 @@ await check('a saved quiet end is removed once no alert can use it (3 hours)', a
   );
   assert.deepEqual(staleQuietPaths(null, NOW), []);
 });
+
+await check(
+  "a visit from while the place's switch was off stays quiet once it is back on",
+  async () => {
+    const w = family();
+    w.placeQuietUntil = { [`kai/fam/${HOME}`]: NOW - 10_000 };
+    assert.equal((await planVisitAlert(store(w), 'kai', ID, arrived, NOW)).send, false);
+    // Turned back on before they got there: it goes.
+    w.placeQuietUntil = { [`kai/fam/${HOME}`]: arrived.atMs - 1 };
+    assert.equal((await planVisitAlert(store(w), 'kai', ID, arrived, NOW)).send, true);
+    // Another place's switch changes nothing here.
+    w.placeQuietUntil = { ['kai/fam/other']: NOW - 10_000 };
+    assert.equal((await planVisitAlert(store(w), 'kai', ID, arrived, NOW)).send, true);
+    assert.equal(placeQuietEndedAt(true, null, NOW), NOW);
+    assert.equal(placeQuietEndedAt(true, false, NOW), NOW);
+    assert.equal(placeQuietEndedAt(null, true, NOW), null);
+    assert.equal(placeQuietEndedAt(null, null, NOW), null);
+    assert.deepEqual(
+      stalePlaceQuietPaths(
+        { kai: { fam: { [HOME]: NOW - TOO_LATE_AFTER_MS - 1, b: NOW } }, ivy: 5 },
+        NOW,
+      ),
+      [`waybi/placeQuietEnded/kai/fam/${HOME}`, 'waybi/placeQuietEnded/ivy'],
+    );
+  },
+);
 
 await check('a phone clock running fast still counts as on time', async () => {
   assert.equal(
