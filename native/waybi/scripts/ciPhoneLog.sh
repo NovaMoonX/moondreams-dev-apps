@@ -26,7 +26,10 @@ phone_log_clean() {
 # running. A stop by the flow itself (Maestro's launchApp and stopApp force-stop it) isn't a close.
 app_ending() {
   local log; log="$(cat)"
-  if grep -qE "FATAL EXCEPTION|Fatal signal" <<< "$log" && grep -qE "Process: $APP_ID|>>> $APP_ID|$APP_ID" <<< "$log"; then echo crashed; return; fi
+  # Waybi's own crash: Android names the process on the line after FATAL EXCEPTION ("Process: <id>"), and a native
+  # crash names it on the Fatal signal line itself. Any other app's crash, with Waybi only named somewhere else in the
+  # log, isn't Waybi's (#2022's counting run, Dec 29: "crashed" with no Waybi crash line in what the job's log showed).
+  if grep -qE "Process: $APP_ID, PID|Fatal signal .*\($APP_ID\)|>>> $APP_ID <<<" <<< "$log"; then echo crashed; return; fi
   if grep -qE "ANR in $APP_ID" <<< "$log"; then echo "not responding"; return; fi
   if grep -qE "(lowmemorykiller|lmkd).*$APP_ID|$APP_ID.*(low memory|lowmem)" <<< "$log"; then echo "closed for low memory"; return; fi
   local died stopped
@@ -45,6 +48,10 @@ phone_evidence() {
   printf '%s\n' "$raw" | phone_log_keep | phone_log_clean | tail -n 400 > "$dir/$slug.log"
   # The end of it in the job's own log too: not everyone who fixes a check can open the run's files.
   echo "::group::The phone's log, $name"; tail -n 60 "$dir/$slug.log" | cut -c1-400; echo "::endgroup::"
+  # Crash lines come first in the saved log (the crash buffer), so the 60 lines above can miss them: print them too.
+  if grep -qE "FATAL EXCEPTION|Fatal signal" "$dir/$slug.log"; then
+    echo "::group::Crash lines, $name"; grep -E -A 12 "FATAL EXCEPTION|Fatal signal" "$dir/$slug.log" | head -n 80 | cut -c1-400; echo "::endgroup::"
+  fi
   ending="$(printf '%s\n' "$raw" | app_ending)"
   if [ "$ending" != running ]; then
     echo "Waybi itself $ending during $name (phone-logs/$slug)." >> "$dir/app-closed.txt"
