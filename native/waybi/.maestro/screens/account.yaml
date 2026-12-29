@@ -37,21 +37,29 @@ appId: dev.moondreams.waybi
       - assertVisible:
           text: Miles and feet,.*
           checked: true
-# Notifications (Dec 24): "When my location stops updating", on by default, turned off and back on.
+# If your location stops being shared (Nova, Dec 24 and Dec 29): two switches, each on by default, each turned off and
+# back on by itself.
 - scrollUntilVisible:
     element:
-      text: When my location stops updating
+      id: quiet-alerts-switch
     direction: DOWN
     timeout: 15000
     centerElement: true
-    optional: true
-- runFlow:
-    when:
-      visible: When my location stops updating
-    commands:
-      - takeScreenshot: 04-notifications-on
-      - tapOn:
-          id: quiet-alerts-switch
-      - takeScreenshot: 05-notifications-off
-      - tapOn:
-          id: quiet-alerts-switch
+- assertVisible: Tell me right away
+- assertVisible: Keep reminding me
+- waitForAnimationToEnd
+- takeScreenshot: 04-stopped-alerts-on
+- tapOn:
+    id: stop-alerts-switch
+- assertVisible:
+    id: stop-alerts-switch
+    checked: false
+- assertVisible:
+    id: quiet-alerts-switch
+    checked: true
+- takeScreenshot: 05-right-away-off
+- tapOn:
+    id: stop-alerts-switch
+- assertVisible:
+    id: stop-alerts-switch
+    checked: true

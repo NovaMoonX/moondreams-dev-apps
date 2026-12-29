@@ -610,6 +610,15 @@ def main():
         ('waybi signed out marks a spot stopped', 'PATCH', f'waybi/live/{me}', {'stopped': 'location-off'}, None, 'deny'),
         ('waybi marks a spot that was never uploaded (nothing to mark yet)', 'PATCH', f'waybi/live/fresh-{NOW}', {'stopped': 'location-off'}, token(f'fresh-{NOW}'), 'deny'),
         ('waybi writes a point with no reason', 'PUT', f'waybi/points/{me}/{at}', {k: v for k, v in point.items() if k != 'reason'}, me_tok, 'deny'),
+        # Their notification switches (Dec 24, Dec 29): on or off, read and written by their owner only.
+        ('waybi settings: turns off being told right away', 'PUT', f'waybi/settings/{me}/stopAlerts', False, me_tok, 'allow'),
+        ('waybi settings: turns off the reminders', 'PUT', f'waybi/settings/{me}/quietAlerts', False, me_tok, 'allow'),
+        ('waybi settings: reads their own', 'GET', f'waybi/settings/{me}', None, me_tok, 'allow'),
+        ('waybi settings: anything but on or off', 'PUT', f'waybi/settings/{me}/stopAlerts', 'later', me_tok, 'deny'),
+        ('waybi settings: a switch there is no such thing as', 'PUT', f'waybi/settings/{me}/otherAlerts', True, me_tok, 'deny'),
+        ('waybi settings: reads another person\'s', 'GET', f'waybi/settings/{other}', None, me_tok, 'deny'),
+        ('waybi settings: changes another person\'s', 'PUT', f'waybi/settings/{other}/stopAlerts', False, me_tok, 'deny'),
+        ('waybi settings: signed out', 'GET', f'waybi/settings/{me}', None, None, 'deny'),
         # Push devices (#1606): each phone keeps its own token under its account; only the owner reads or writes them.
         ('waybi devices: saves this phone\'s token', 'PUT', f'waybi/devices/{me}/install-abc123', {'token': 'fcm-token', 'platform': 'android', 'updatedAt': {'.sv': 'timestamp'}}, me_tok, 'allow'),
         # A Firebase installation ID is URL-safe base64, so about a third of phones have one with an underscore: their

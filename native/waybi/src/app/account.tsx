@@ -27,7 +27,7 @@ import { Linking, Pressable, Text, View } from 'react-native';
 import { useCSSVariable } from 'uniwind';
 
 import { isAccountGoneCode } from '@/account/accountGone';
-import { QuietAlertsRow } from '@/account/QuietAlertsRow';
+import { StoppedAlertsRows } from '@/account/StoppedAlertsRows';
 import {
   PendingDeletionCard,
   usePendingDeletion,
@@ -294,9 +294,9 @@ export default function Account() {
 
       <View className='gap-2'>
         <Text className='font-sans-extrabold text-muted-foreground text-xs tracking-wide'>
-          NOTIFICATIONS
+          IF YOUR LOCATION STOPS BEING SHARED
         </Text>
-        <QuietAlertsRow uid={user.uid} />
+        <StoppedAlertsRows uid={user.uid} />
       </View>
 
       <View accessibilityRole='radiogroup' className='gap-2'>

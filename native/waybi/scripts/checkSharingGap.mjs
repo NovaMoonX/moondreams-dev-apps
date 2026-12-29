@@ -1,0 +1,209 @@
+// What Waybi says when sharing stopped for a while (Nova, Dec 29: a phone's nightly power saving left one spot up for
+// 32 hours, and nothing told the person). Runs src/sharingGap/gapModel.ts with Node's type stripping on a fixed clock,
+// and checks the map and the account screen use it. Run: npm run -s sharing-gap:check
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+import { showsSpot } from '../src/data/breakTimes.ts';
+import { findGap, GAP_MS, gapWords, GIVE_UP_MS, nextPhase, phaseAtOpen, saverAt } from '../src/sharingGap/gapModel.ts';
+
+const MIN = 60_000;
+const HOUR = 60 * MIN;
+const NOW = 100 * HOUR;
+/** A spot every 15 minutes from `from` to `to`, as a still phone keeps them. */
+const steady = (from, to) =>
+  Array.from({ length: Math.floor((to - from) / (15 * MIN)) + 1 }, (_, i) => from + i * 15 * MIN);
+const find = (over) => findGap({ times: [], openedBeforeMs: null, nowMs: NOW, quiet: [], saverRows: [], ...over });
+const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
+const map = read('../src/app/(tabs)/map.tsx');
+const rows = read('../src/account/StoppedAlertsRows.tsx');
+const rules = JSON.parse(read('../../../database.rules.json')).rules.waybi.settings.$uid;
+
+const stoppedAt = NOW - 32 * HOUR;
+const cases = [
+  [
+    'a phone that kept its spots has no stop',
+    () => assert.equal(find({ times: steady(NOW - 9 * HOUR, NOW - 5 * MIN) }), null),
+  ],
+  [
+    'a phone lying still in deep sleep for an hour is no stop',
+    () => assert.equal(find({ times: [NOW - 70 * MIN] }), null),
+  ],
+  ['no spot ever kept (a new phone) is no stop', () => assert.equal(find({}), null)],
+  [
+    '32 hours without a spot, still going',
+    () =>
+      assert.deepEqual(find({ times: steady(stoppedAt - HOUR, stoppedAt) }), {
+        fromMs: stoppedAt,
+        toMs: null,
+        saver: false,
+      }),
+  ],
+  [
+    'a stop that ended by itself has both times',
+    () => {
+      const times = [...steady(NOW - 12 * HOUR, NOW - 9 * HOUR), ...steady(NOW - HOUR, NOW - 5 * MIN)];
+      assert.deepEqual(find({ times }), { fromMs: NOW - 9 * HOUR, toMs: NOW - HOUR, saver: false });
+    },
+  ],
+  [
+    'a stop that ended before Waybi was last open is not told again',
+    () => {
+      const times = [...steady(NOW - 12 * HOUR, NOW - 9 * HOUR), ...steady(NOW - 3 * HOUR, NOW - 5 * MIN)];
+      assert.equal(find({ times, openedBeforeMs: NOW - 2 * HOUR }), null);
+    },
+  ],
+  [
+    'the order the phone gives its spots in does not matter',
+    () => assert.equal(find({ times: steady(stoppedAt - HOUR, stoppedAt).reverse() })?.fromMs, stoppedAt),
+  ],
+  [
+    'Hidden or a break for the whole time is never a stop',
+    () => assert.equal(find({ times: [stoppedAt], quiet: [{ from: stoppedAt - MIN, to: NOW }] }), null),
+  ],
+  [
+    'only the part outside a break counts',
+    () =>
+      assert.deepEqual(find({ times: [NOW - 10 * HOUR], quiet: [{ from: NOW - 10 * HOUR, to: NOW - 4 * HOUR }] }), {
+        fromMs: NOW - 4 * HOUR,
+        toMs: null,
+        saver: false,
+      }),
+  ],
+  [
+    'a stop that ran into their own break is over, not still going',
+    () =>
+      assert.equal(
+        find({ times: [NOW - 10 * HOUR], quiet: [{ from: NOW - 4 * HOUR, to: NOW }] })?.toMs,
+        NOW - 4 * HOUR,
+      ),
+  ],
+  [
+    'power saving noted seconds after the last spot is the reason',
+    () =>
+      assert.equal(
+        find({ times: [stoppedAt], saverRows: [{ atMs: stoppedAt + 19_000, reason: 'saverOn' }] })?.saver,
+        true,
+      ),
+  ],
+  [
+    'power saving that was off again by then is not',
+    () =>
+      assert.equal(
+        saverAt(stoppedAt, [
+          { atMs: stoppedAt - 3 * HOUR, reason: 'saverOn' },
+          { atMs: stoppedAt - HOUR, reason: 'saverOff' },
+        ]),
+        false,
+      ),
+  ],
+  [
+    'power saving turned on hours later is not',
+    () => assert.equal(saverAt(stoppedAt, [{ atMs: stoppedAt + 3 * HOUR, reason: 'saverOn' }]), false),
+  ],
+  [
+    'other battery rows say nothing',
+    () => assert.equal(saverAt(stoppedAt, [{ atMs: stoppedAt, reason: 'interval' }]), false),
+  ],
+  [
+    'a stop still going starts again, closed before or not',
+    () => {
+      const gap = { fromMs: stoppedAt, toMs: null, saver: true };
+      assert.equal(phaseAtOpen(gap, false, NOW)?.kind, 'starting');
+      assert.equal(phaseAtOpen(gap, true, NOW)?.kind, 'starting');
+    },
+  ],
+  [
+    'one that ended is told once: never again after the card was closed',
+    () => {
+      const gap = { fromMs: stoppedAt, toMs: NOW - HOUR, saver: true };
+      assert.equal(phaseAtOpen(gap, false, NOW)?.kind, 'back');
+      assert.equal(phaseAtOpen(gap, true, NOW), null);
+    },
+  ],
+  [
+    'a first spot that beat the check still waits for the server',
+    () =>
+      assert.equal(phaseAtOpen({ fromMs: stoppedAt, toMs: NOW - 2_000, saver: true }, false, NOW)?.kind, 'starting'),
+  ],
+  [
+    'it is back only once the server has a new spot',
+    () => {
+      const start = { kind: 'starting', gap: { fromMs: stoppedAt, toMs: null, saver: true }, sinceMs: NOW };
+      assert.equal(nextPhase(start, stoppedAt, NOW + 5_000), start);
+      assert.equal(nextPhase(start, null, NOW + 5_000), start);
+      assert.deepEqual(nextPhase(start, NOW + 4_000, NOW + 5_000), {
+        kind: 'back',
+        gap: { ...start.gap, toMs: NOW + 4_000 },
+      });
+      assert.equal(nextPhase(start, stoppedAt, NOW + GIVE_UP_MS).kind, 'failed');
+      assert.equal(
+        nextPhase({ kind: 'failed', gap: start.gap }, NOW + 2 * GIVE_UP_MS, NOW + 3 * GIVE_UP_MS).kind,
+        'back',
+      );
+    },
+  ],
+  [
+    'the words give both times, and power saving only when it was the reason',
+    () => {
+      const clock = (ms) => (ms === stoppedAt ? '12:02 AM' : '8:14 AM');
+      const back = (saver) => gapWords({ kind: 'back', gap: { fromMs: stoppedAt, toMs: NOW, saver } }, clock).body;
+      assert.equal(back(true), 'It stopped from 12:02 AM to 8:14 AM, while your phone was saving power.');
+      assert.equal(back(false), 'It stopped from 12:02 AM to 8:14 AM.');
+    },
+  ],
+  [
+    'no card promises that sharing starts again by itself',
+    () => {
+      for (const file of ['../src/sharingGap/PowerSaving.tsx', '../src/sharingGap/gapModel.ts'])
+        assert.doesNotMatch(
+          read(file),
+          /(starts?|resumes?|come back) (again )?(by itself|on its own|automatically)['".]/,
+        );
+    },
+  ],
+  ['longer than the server waits before it counts a failure', () => assert.ok(GAP_MS > 60 * MIN)],
+  [
+    'Hidden, a break and Arrive & leave show no spot, so nothing is said',
+    () =>
+      assert.deepEqual(['nothing', 'onBreak', 'places', 'spot', 'live', 'goLive'].map(showsSpot), [
+        false,
+        false,
+        false,
+        true,
+        true,
+        true,
+      ]),
+  ],
+  [
+    'the map asks with what the circles see now, and a missing permission keeps it quiet',
+    () => {
+      assert.match(map, /sharesSpot: myRecords\.length === 0 \? null : myRecords\.some\(\(me\) => showsSpot\(/);
+      assert.match(map, /isBlocked: banner !== null/);
+    },
+  ],
+  [
+    'each switch saves its own setting, and the rules take it as on or off only',
+    () => {
+      for (const setting of ['stopAlerts', 'quietAlerts']) {
+        assert.match(rows, new RegExp(`setting='${setting}'`));
+        assert.equal(rules[setting]?.['.validate'], 'newData.isBoolean()');
+      }
+      assert.equal(rules['.read'], 'auth != null && auth.uid === $uid');
+    },
+  ],
+];
+
+const failures = cases.flatMap(([name, run]) => {
+  try {
+    run();
+    return [];
+  } catch (error) {
+    return [`${name}: ${error.message}`];
+  }
+});
+if (failures.length > 0) {
+  console.error(`What Waybi says about sharing that stopped is wrong:\n  ${failures.join('\n  ')}`);
+  process.exit(1);
+}
+console.log(`Sharing that stopped OK: ${cases.length} cases.`);

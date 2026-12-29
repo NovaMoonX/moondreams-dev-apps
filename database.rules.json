@@ -17,6 +17,9 @@
           "quietAlerts": {
             ".validate": "newData.isBoolean()"
           },
+          "stopAlerts": {
+            ".validate": "newData.isBoolean()"
+          },
           "$other": {
             ".validate": false
           }

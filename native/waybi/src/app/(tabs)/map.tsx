@@ -34,7 +34,7 @@ import { BlockedRow } from '@/blocks/BlockedRow';
 import { usePersonSheet } from '@/blocks/PersonSheet';
 import { PersonAvatar, PersonRow, UNNAMED } from '@/components/PersonRow';
 import { useMyBlocks } from '@/data/blocks';
-import { memberChangesAt, memberShows } from '@/data/breakTimes';
+import { memberChangesAt, memberShows, showsSpot } from '@/data/breakTimes';
 import { memberName } from '@/data/circles';
 import { type Freshness, nextChangeAtMs, type Pace, personFreshness, readFreshness, readPace, spotTimeMs } from '@/data/freshness';
 import { useNoSignal } from '@/data/connection';
@@ -110,6 +110,9 @@ import { MyPin } from '@/map/MyPin';
 import { pinPhotoState, useMapReadyForPins, usePhotosReady } from '@/map/photoReady';
 import { RefreshingPin } from '@/map/pinRefresh';
 import { NewPlaceCard, StayCard, usePlaceOffers } from '@/places/PlaceSuggestionCards';
+import { PowerSavingCard, PowerSavingSheet } from '@/sharingGap/PowerSaving';
+import { SharingGapCard } from '@/sharingGap/SharingGapCard';
+import { useSharingGap } from '@/sharingGap/useSharingGap';
 import { useTrialStay } from '@/places/trialStay';
 import { PlacesOnMap } from '@/places/PlacesOnMap';
 import { PlaceTab } from '@/places/parts';
@@ -764,12 +767,23 @@ export default function MapHome() {
   // What's new, one small card just above the list, only in a circle: with no circle the list asks them to start one.
   // It steps aside while someone's page is open, and is back with the list.
   const newsFits = circle !== null && openPerson === null;
-  const newsShown = useNewsCard(inFront && newsFits && sheetIndex < TOP_SNAP);
-  const newsWaiting = newsFits ? newsShown : null;
+  // Sharing that stopped, and power saving now (Nova, Dec 29): the first takes the What's new card's place while it's up.
+  const mineSent = uid ? (reads[uid]?.spot ?? null) : null;
+  const gap = useSharingGap({
+    inFront,
+    sharesSpot: myRecords.length === 0 ? null : myRecords.some((me) => showsSpot(memberShows(me, serverNow))),
+    sentMs: mineSent ? spotTimeMs(mineSent) : null,
+    isBlocked: banner !== null,
+  });
+  const [explainingSaving, setExplainingSaving] = useState(false);
+  const gapShown = newsFits ? gap.phase : null;
+  const newsShown = useNewsCard(inFront && newsFits && gapShown === null && sheetIndex < TOP_SNAP);
+  const newsWaiting = newsFits && gapShown === null ? newsShown : null;
+  const cardUp = gapShown !== null || newsWaiting !== null;
   const [newsHeight, setNewsHeight] = useState(NEWS_HEIGHT);
   // The list gives up the room the card takes, so the map, its people and the row above the card stay where they were.
   // RIDE_HEIGHT already holds the row's own gap above the sheet, which the card's takes the place of.
-  const newsRoom = newsWaiting === null ? 0 : newsHeight + NEWS_ROW_GAP + NEWS_ABOVE_SHEET - RIDE_GAP;
+  const newsRoom = !cardUp ? 0 : newsHeight + NEWS_ROW_GAP + NEWS_ABOVE_SHEET - RIDE_GAP;
   const middleHeight = middleSheetHeight(areaHeight, SNAPS, newsRoom);
   const snapPoints = useMemo(
     () => (areaHeight === 0 || newsRoom === 0 ? SNAP_POINTS : [SNAP_POINTS[0], middleHeight, SNAP_POINTS[TOP_SNAP]]),
@@ -1807,13 +1821,24 @@ export default function MapHome() {
             </Pressable>
           </Animated.View>
         </Animated.View>
-        {newsWaiting !== null ? (
+        {cardUp ? (
           <Animated.View
             ref={newsRef}
             pointerEvents={sheetIndex === TOP_SNAP ? 'none' : 'box-none'}
             style={[styles.newsOnSheet, { top: -(newsHeight + NEWS_ABOVE_SHEET) }, newsRidesOnSheet]}
           >
-            <NewsCard card={newsWaiting} onLayout={(event) => setNewsHeight(Math.round(event.nativeEvent.layout.height))} />
+            {gapShown !== null ? (
+              <SharingGapCard
+                phase={gapShown}
+                nowMs={nowMs}
+                onClose={gap.closeBack}
+                onLearnMore={() => setExplainingSaving(true)}
+                onStartAgain={gap.startAgain}
+                onLayout={(event) => setNewsHeight(Math.round(event.nativeEvent.layout.height))}
+              />
+            ) : newsWaiting !== null ? (
+              <NewsCard card={newsWaiting} onLayout={(event) => setNewsHeight(Math.round(event.nativeEvent.layout.height))} />
+            ) : null}
           </Animated.View>
         ) : null}
 
@@ -1891,7 +1916,15 @@ export default function MapHome() {
                   {/* One at a time on the map, most important first, so the people stay in view at larger text: the banner
                       in short, else one closable line (owner, Dec 23: flagged where it matters). Sharing shows them all. */}
                   <RequiredBanner className='mb-2' short />
-                  {banner ? null : <PermissionNudges className='mb-2' max={1} />}
+                  {banner ? null : gap.isSaving ? (
+                    <PowerSavingCard
+                      className='mb-2'
+                      onClose={gap.closeSaving}
+                      onLearnMore={() => setExplainingSaving(true)}
+                    />
+                  ) : (
+                    <PermissionNudges className='mb-2' max={1} />
+                  )}
                   <StayCard offers={placeOffers} />
                 </View>
               }
@@ -2009,6 +2042,8 @@ export default function MapHome() {
       >
         <View />
       </Sheet>
+
+      <PowerSavingSheet isOpen={explainingSaving} onClose={() => setExplainingSaving(false)} />
 
       {personSheet.sheet}
     </Screen>
