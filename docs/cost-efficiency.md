@@ -2,7 +2,7 @@
 
 What the site costs to run on Google Cloud, what drives it, and every change made to bring it down. Add a row to the log for each change, and fill in its result once a full week of billing has passed. An estimate stays marked as one until the bill confirms it.
 
-The monthly budget is $10 (billing account "Firebase Payment"). The bill is in the [billing report](https://console.cloud.google.com/billing/017CD2-97A487-ECD15C/reports;grouping=GROUP_BY_SKU?project=moondreams-dev-apps), grouped by SKU.
+The monthly budget is $10. The bill is in the Google Cloud console under Billing, Reports, grouped by SKU. This repo is public, so account IDs and links that carry them stay out of this doc.
 
 ## Where the money goes
 
