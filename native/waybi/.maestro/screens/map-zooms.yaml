@@ -88,9 +88,10 @@ appId: dev.moondreams.waybi
 - assertNotVisible:
     id: 'place-pin-.*'
 
-# The city step: every city's name, and no places yet, so the city's name wins. Kai stands in Queens
-# (map-zooms-kai.js), clear of New York's name (waybiMapZoomViews.ts).
-- openLink: waybi://dev/look?lat=40.72&lon=-73.95&zoom=9
+# The city step: every city's name, and no places yet, so the city's name wins. Close enough (9.8, before towns at 10)
+# that your own pin at Home in Brooklyn and Kai in Queens (map-zooms-kai.js) both stand clear of New York's name
+# (waybiMapZoomViews.ts).
+- openLink: waybi://dev/look?lat=40.71&lon=-73.95&zoom=9.8
 - extendedWaitUntil:
     visible:
       id: map-style-loads

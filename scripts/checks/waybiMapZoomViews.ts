@@ -1,4 +1,4 @@
-// Waybi map-zooms pictures (native/waybi/.maestro/screens/map-zooms.yaml): the views are worked out with numbers, not
+// Waybi map-zooms and places-map pictures (native/waybi/.maestro/screens/map-zooms.yaml and places-map.yaml): the views are worked out with numbers, not
 // by eye (the coordinator, Dec 28). The OnePlus 12 at large text is the tightest phone: 360 points wide, and the part
 // of the map open above the people list runs from 123 to 320 points down, with the camera's middle at 211 (measured
 // from run 52357407856's city picture, where Kai's pin sat). Run: npx tsx scripts/checks/waybiMapZoomViews.ts
@@ -8,6 +8,8 @@ import { readFileSync } from 'node:fs';
 import {
   CITY_NAME_MIN_ZOOM,
   MID_CITY_MIN_ZOOM,
+  PLACES_MIN_ZOOM,
+  TOWN_NAME_MIN_ZOOM,
 } from '../../native/waybi/src/map/bearings';
 import { worldPoint } from '../../native/waybi/src/places/placeOverlap';
 
@@ -36,7 +38,9 @@ const flow = readFileSync(
   'utf8',
 );
 const looks = [
-  ...flow.matchAll(
+  ...(
+    flow + readFileSync('native/waybi/.maestro/screens/places-map.yaml', 'utf8')
+  ).matchAll(
     /look\?lat=([-\d.]+)&lon=([-\d.]+)&zoom=([\d.]+)\n- extendedWaitUntil[\s\S]*?takeScreenshot: (\S+)/g,
   ),
 ].map((m) => ({
@@ -89,28 +93,71 @@ check(
   },
 );
 
+/** A pin's half width (44) and a place icon's (48), and the right side the round buttons take (16 + 44 + 12). */
+const PIN_HALF = 22;
+const ICON_HALF = 24;
+const BUTTONS_LEFT = 360 - 72;
+/** A name's box and a pin's box don't touch. */
+const clearOfName = (pin: [number, number], name: [number, number]) =>
+  Math.abs(pin[0] - name[0]) >= NAME_HALF_W + PIN_HALF ||
+  Math.abs(pin[1] - name[1]) >= NAME_HALF_H + PIN_HALF;
+const pinOnMap = ([x, y]: [number, number]) =>
+  x - PIN_HALF >= 0 &&
+  x + PIN_HALF <= BUTTONS_LEFT &&
+  y - PIN_HALF >= OPEN.top &&
+  y + PIN_HALF <= ATTRIBUTION_TOP;
+
+// Your own spot in the screens flows: Home in Brooklyn (the test phone's starting spot, lib/10-people-circles-spots.js).
+const YOU = [40.6829, -73.9406] as const;
+
 check(
-  'the city step has Kai beside New York, on the map and clear of its name',
+  'the city step names New York, with you and Kai on the map, both clear of its name, before towns and places',
   () => {
     const view = look('03-city');
-    const kai = onScreen(view, 40.66, -73.86);
+    assert.ok(
+      view.zoom >= CITY_NAME_MIN_ZOOM &&
+        view.zoom < TOWN_NAME_MIN_ZOOM &&
+        view.zoom < PLACES_MIN_ZOOM,
+      'the city band',
+    );
+    const kaiSpot = readFileSync(
+      'native/waybi/.maestro/screens/map-zooms-kai.js',
+      'utf8',
+    ).match(/lat: ([-\d.]+), lon: ([-\d.]+)/);
+    assert.ok(kaiSpot, "Kai's spot in map-zooms-kai.js");
     const newYork = onScreen(view, 40.7128, -74.006);
-    assert.ok(
-      kai[0] > 30 &&
-        kai[0] < 330 &&
-        kai[1] > OPEN.top + 22 &&
-        kai[1] < OPEN.bottom - 22,
-      `Kai at ${kai}`,
-    );
-    const apart = Math.hypot(kai[0] - newYork[0], kai[1] - newYork[1]);
-    assert.ok(
-      apart > NAME_HALF_W + 22,
-      `Kai ${Math.round(apart)} points from New York`,
-    );
-    assert.match(
-      readFileSync('native/waybi/.maestro/screens/map-zooms-kai.js', 'utf8'),
-      /lat: 40\.66, lon: -73\.86/,
-    );
+    assert.ok(nameFits(newYork), `New York at ${newYork.map(Math.round)}`);
+    for (const [who, lat, lon] of [
+      ['Kai', Number(kaiSpot[1]), Number(kaiSpot[2])],
+      ['you', ...YOU],
+    ] as const) {
+      const at = onScreen(view, lat, lon);
+      assert.ok(pinOnMap(at), `${who} at ${at.map(Math.round)}`);
+      assert.ok(clearOfName(at, newYork), `${who} on New York's name`);
+    }
+  },
+);
+
+check(
+  "the places map shows Family's places in Brooklyn, each icon clear of the round buttons",
+  () => {
+    const view = look('01-map');
+    assert.ok(view.zoom >= PLACES_MIN_ZOOM, 'places show at this zoom');
+    const places = {
+      Home: [40.6829, -73.9406],
+      School: [40.6745, -73.9567],
+      'Swim club': [40.6865, -73.9776],
+    } as const;
+    for (const [name, [lat, lon]] of Object.entries(places)) {
+      const [x, y] = onScreen(view, lat, lon);
+      assert.ok(
+        x - ICON_HALF >= 0 &&
+          x + ICON_HALF <= BUTTONS_LEFT &&
+          y - ICON_HALF >= OPEN.top &&
+          y + ICON_HALF <= ATTRIBUTION_TOP,
+        `${name} at ${Math.round(x)},${Math.round(y)}`,
+      );
+    }
   },
 );
 
