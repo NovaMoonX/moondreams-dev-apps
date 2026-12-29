@@ -9,6 +9,7 @@ import {
 } from './pointRetention.js';
 import { childKeys, shallowKeys } from './prunePoints.js';
 import { markJobDone } from './jobRunsDone.js';
+import { staleQuietPaths } from './visitAlerts.js';
 
 const TIMEOUT_SECONDS = 540;
 /** New people stop being started this long before the timeout, so the run always logs and stores where it stopped. */
@@ -61,10 +62,19 @@ export const pruneWaybiVisits = onSchedule(
     });
     if (result.stoppedAt !== null)
       logger.warn('waybi.visits.pruneStopped', result);
-    else {
-      logger.info('waybi.visits.pruned', result);
-      // Only a whole pass counts: one that stopped at the deadline picks up tomorrow (waybi-job-runs.yml).
-      await markJobDone('pruneWaybiVisits');
-    }
+    else logger.info('waybi.visits.pruned', result);
+    // When sharing came back on, kept for arrival alerts: no alert can use one past 3 hours (visitAlerts.ts). One
+    // number per person and circle, so the whole node is read at once.
+    const stale = staleQuietPaths(
+      (await getDatabase().ref('waybi/visitQuiet').get()).val(),
+      Date.now(),
+    );
+    if (stale.length > 0)
+      await getDatabase()
+        .ref()
+        .update(Object.fromEntries(stale.map((path) => [path, null])));
+    logger.info('waybi.visitQuiet.pruned', { removed: stale.length });
+    // Only a whole pass counts: one that stopped at the deadline picks up tomorrow (waybi-job-runs.yml).
+    if (result.stoppedAt === null) await markJobDone('pruneWaybiVisits');
   },
 );
