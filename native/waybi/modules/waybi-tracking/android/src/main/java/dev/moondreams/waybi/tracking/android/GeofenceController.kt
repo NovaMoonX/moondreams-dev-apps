@@ -23,6 +23,7 @@ import dev.moondreams.waybi.tracking.PlacesState
 import dev.moondreams.waybi.tracking.Point
 import dev.moondreams.waybi.tracking.Visit
 import dev.moondreams.waybi.tracking.VisitKind
+import dev.moondreams.waybi.tracking.VisitSend
 import com.google.android.gms.tasks.Task
 import com.google.android.gms.tasks.TaskCompletionSource
 import com.google.android.gms.tasks.Tasks
@@ -363,18 +364,24 @@ internal object GeofenceController {
         val upload = thread.submit<VisitUpload?> { audienceUpload(uid, v) }.get() ?: return true
         val sent = { thread.submit(Runnable { markSent(v.getLong("atMs"), v.getString("placeId"), v.getString("kind")) }).get() }
         return when (VisitRest.put(context, upload.path, upload.record)) {
-            VisitRest.Result.SENT -> {
+            VisitSend.Outcome.SENT -> {
                 TrackingController.counters.add("visits.sent")
                 sent()
                 true
             }
-            // Already there (a retry after a lost answer writes the same key), or one the rules never take.
-            VisitRest.Result.REFUSED -> {
+            // A retry after a lost answer writes the same key and finds it there.
+            VisitSend.Outcome.ALREADY_THERE -> {
+                TrackingController.counters.add("visits.alreadyThere")
+                sent()
+                true
+            }
+            // The rules refuse it with tokens that work: it never can go.
+            VisitSend.Outcome.REFUSED -> {
                 TrackingController.counters.add("visits.refused")
                 sent()
                 true
             }
-            VisitRest.Result.WAITING -> {
+            VisitSend.Outcome.WAITING -> {
                 TrackingController.counters.add("visits.waitingOnline")
                 false
             }
