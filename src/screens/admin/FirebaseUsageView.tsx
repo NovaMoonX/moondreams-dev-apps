@@ -359,9 +359,9 @@ function FirebaseUsageView({ apps }: FirebaseUsageViewProps) {
           </ul>
           {product === 'Functions' ? (
             <p className='text-muted-foreground text-xs'>
-              Compute time is Google&apos;s own count of CPU and memory held,
-              and it reads higher than what the bill charges. Use it to see the
-              trend, not to predict the bill.
+              CPU and memory time are estimates: Google&apos;s own count runs
+              higher than the bill, so they are scaled to match December
+              2026&apos;s.
             </p>
           ) : null}
         </section>

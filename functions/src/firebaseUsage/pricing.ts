@@ -14,6 +14,8 @@ export interface UsageMetricSpec {
   freeAmount: number;
   /** Blaze price in USD per one `unit` over the free amount. */
   pricePerUnit: number;
+  /** The part of the reading the bill charges for, where Google's metric counts more; 1 when left out. */
+  billedShare?: number;
 }
 
 const GB = 1024 ** 3;
@@ -21,6 +23,9 @@ const MB = 1024 ** 2;
 
 /** Free amounts and prices are from firebase.google.com/pricing and the Firestore (nam5), Cloud Storage and Cloud Run pricing pages, checked 2026-10-21. Storage prices assume a us-central1 bucket. */
 export const PRICING_LAST_CHECKED = '2026-10-21';
+
+/** December 2026's bill charged 442,125 vCPU-seconds where the metric read 597,491. */
+const COMPUTE_BILLED_SHARE = 0.74;
 
 export const USAGE_METRICS: UsageMetricSpec[] = [
   {
@@ -102,6 +107,7 @@ export const USAGE_METRICS: UsageMetricSpec[] = [
     period: 'month',
     freeAmount: 180_000,
     pricePerUnit: 0.000024,
+    billedShare: COMPUTE_BILLED_SHARE,
   },
   {
     id: 'functions-memory',
@@ -112,6 +118,7 @@ export const USAGE_METRICS: UsageMetricSpec[] = [
     period: 'month',
     freeAmount: 360_000,
     pricePerUnit: 0.0000025,
+    billedShare: COMPUTE_BILLED_SHARE,
   },
 ];
 
@@ -193,7 +200,7 @@ export function priceMetric({ spec, daily, daysElapsed, daysInMonth }: PriceInpu
     return { ...base, used: latest, isOver: daysOver > 0, daysOver, monthToDateCostUsd: monthToDateCost, projectedCostUsd: projected };
   }
 
-  const total = daily.reduce((sum, day) => sum + day, 0);
+  const total = daily.reduce((sum, day) => sum + day, 0) * (spec.billedShare ?? 1);
   const projectedTotal = daysElapsed > 0 ? (total / daysElapsed) * daysInMonth : 0;
   return {
     ...base,

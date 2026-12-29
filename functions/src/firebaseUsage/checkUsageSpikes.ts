@@ -181,29 +181,42 @@ export async function runUsageSpikeCheck(firestore: Firestore, now: number) {
   }
 
   const { announce, memos } = planAlerts(flags, state.memos, day);
+  const quiet = flags
+    .filter((flag) => !announce.includes(flag))
+    .map((flag) => `${flag.id}:${flag.reason}`);
   if (announce.length === 0) {
-    await firestore.doc(STATE_PATH).update({ memos });
-    logger.info('usageSpikes.nothingToTell', { day, flagged: flags.length });
+    await saveMemos(firestore, memos);
+    logger.info('usageSpikes.nothingToTell', { day, quiet });
     return;
   }
 
-  try {
-    const reached = await tellAdmin(firestore, announce, now);
-    if (reached === 0) {
+  const reached = await tellAdmin(firestore, announce, now).catch(
+    async (error: unknown) => {
       await releaseDay(firestore);
-      return;
-    }
-    await firestore.doc(STATE_PATH).update({ memos });
-    logger.info('usageSpikes.told', {
-      day,
-      flags: announce.map((flag) => `${flag.id}:${flag.reason}`),
-      reached,
-    });
-  } catch (error) {
+      throw error;
+    },
+  );
+  if (reached === 0) {
     await releaseDay(firestore);
-    logger.error('usageSpikes.sendFailed', { error: String(error) });
+    return;
   }
+  await saveMemos(firestore, memos);
+  logger.info('usageSpikes.told', {
+    day,
+    flags: announce.map((flag) => `${flag.id}:${flag.reason}`),
+    quiet,
+    reached,
+  });
 }
+
+/** A failed save never releases the day: the push has already gone out. */
+const saveMemos = (firestore: Firestore, memos: Record<string, AlertMemo>) =>
+  firestore
+    .doc(STATE_PATH)
+    .update({ memos })
+    .catch((error: unknown) =>
+      logger.error('usageSpikes.memosNotSaved', { error: String(error) }),
+    );
 
 async function tellAdmin(
   firestore: Firestore,
@@ -232,7 +245,8 @@ async function tellAdmin(
     now,
   });
   if (result.reached === 0) {
-    logger.warn('usageSpikes.notReached', {
+    logger.error('usageSpikes.notReached', {
+      flags: flags.map((flag) => `${flag.id}:${flag.reason}`),
       devices: result.devices,
       quiet: result.quiet,
       capped: result.capped,
@@ -251,6 +265,7 @@ export const checkUsageSpikes = onSchedule(
     region: 'us-central1',
     timeoutSeconds: 120,
     maxInstances: 1,
+    retryCount: 2,
   },
   async () => {
     await runUsageSpikeCheck(getFirestore(), Date.now());

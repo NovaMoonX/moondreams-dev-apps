@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 
 import {
+  priceMetric,
+  USAGE_METRICS,
+} from '../../functions/src/firebaseUsage/pricing.ts';
+import {
   buildSpikePush,
   CPU_FLOOR_VCPU_SECONDS,
   CPU_GROWTH_FLOOR,
@@ -135,7 +139,7 @@ assert.deepEqual(
   'a is 1.1 times what was told; b is 1.8 times',
 );
 assert.equal(
-  second.memos.a.toldValue,
+  second.memos['a:spike'].toldValue,
   1000,
   'a keeps the figure the person was told',
 );
@@ -177,6 +181,45 @@ assert.deepEqual(
   planAlerts([flag('toString', 9)], {}, '2026-12-31').announce.length,
   1,
 );
+
+// A big spike never hides the climb that follows it, and a quiet climb never hides a spike.
+const bigSpike = planAlerts([flag('a', 2_560)], {}, '2026-12-01').memos;
+const afterSpike = planAlerts([climbFlag(1000)], bigSpike, '2026-12-02');
+assert.equal(afterSpike.announce.length, 1);
+assert.equal(
+  planAlerts([climbFlag(1000)], afterSpike.memos, '2026-12-03').announce.length,
+  0,
+);
+assert.equal(
+  planAlerts([flag('a', 1040)], afterSpike.memos, '2026-12-04').announce.length,
+  1,
+);
+
+// A day of missing data in the week before never makes a normal week a climb.
+assert.equal(
+  judgeMetric(
+    'x',
+    [
+      ...Array.from({ length: 4 }, () => 100_000),
+      0,
+      0,
+      0,
+      ...Array.from({ length: 7 }, () => 100_000),
+    ],
+    1000,
+  ).status,
+  'ok',
+);
+
+// December's compute line prices near its bill, $6.29.
+const cpuSpec = USAGE_METRICS.find((spec) => spec.id === 'functions-cpu')!;
+const cpuLine = priceMetric({
+  spec: cpuSpec,
+  daily: [597_491],
+  daysElapsed: 29,
+  daysInMonth: 31,
+});
+assert.ok(Math.abs(cpuLine.monthToDateCostUsd - 6.29) < 0.02);
 
 // The words.
 const words = buildSpikePush([

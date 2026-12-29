@@ -127,9 +127,10 @@ const median = (values: number[]) => {
 
 const toWeekMean = (days: number[], daysBack: number) => {
   const end = days.length - daysBack;
-  return end >= GROWTH_WEEK_DAYS
-    ? mean(days.slice(end - GROWTH_WEEK_DAYS, end))
-    : null;
+  if (end < GROWTH_WEEK_DAYS) return null;
+  const week = days.slice(end - GROWTH_WEEK_DAYS, end);
+  // A day that reads 0 is more likely missing data than no use, and would make a normal week look like a climb.
+  return week.includes(0) ? null : mean(week);
 };
 
 /** Whether the latest of `days` (complete days, oldest first) is a spike, or the last week is a climb on the week before or on four weeks earlier. Too few earlier days read as no alert. */
@@ -183,6 +184,10 @@ export function judgeMetric(
   return { status: 'ok', flag: null, ...reading };
 }
 
+/** A spike is one day and a climb a week's average, so each is remembered on its own and never compared with the other. */
+const toMemoKey = (flag: SpikeFlag) =>
+  `${flag.id}:${flag.reason === 'spike' ? 'spike' : 'climb'}`;
+
 export interface AlertMemo {
   day: string;
   toldValue: number;
@@ -204,7 +209,7 @@ export function planAlerts(
     ),
   );
   const toMemo = (flag: SpikeFlag) =>
-    Object.hasOwn(recent, flag.id) ? recent[flag.id] : null;
+    Object.hasOwn(recent, toMemoKey(flag)) ? recent[toMemoKey(flag)] : null;
   const announce = flags.filter((flag) => {
     const memo = toMemo(flag);
     const quietDays = flag.reason === 'spike' ? 1 : GROWTH_QUIET_DAYS;
@@ -217,7 +222,7 @@ export function planAlerts(
       const toldValue = isTold
         ? flag.latest
         : (toMemo(flag)?.toldValue ?? flag.latest);
-      return [flag.id, { day, toldValue }];
+      return [toMemoKey(flag), { day, toldValue }];
     }),
   );
   return { announce, memos: { ...recent, ...flagged } };
