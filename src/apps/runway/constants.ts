@@ -6104,6 +6104,7 @@ export const NEEDS_HOME_WORDS = {
     count === 1
       ? 'For the 1 charge you ticked'
       : `For the ${count} charges you ticked`,
+  mostPickedFirst: 'Most picked first',
   bulkSearch: 'Search your envelopes',
   bulkSearchAll: 'Envelopes or events',
   bulkEnvelopes: 'Envelopes',
