@@ -39,6 +39,7 @@
     "preemulators:seed:reset": "npm --prefix functions run build && tsx scripts/appKeys/pinDevKeyrings.ts",
     "emulators:seed:reset": "firebase emulators:exec --project moondreams-dev-apps --only auth,firestore,database,functions,storage \"npm run seed:reset\"",
     "check:apps": "tsx scripts/checks/appWiring.ts && tsx scripts/checkAppWiring.ts",
+    "check:merge-markers": "node scripts/checks/mergeMarkers.cjs",
     "check:pr-screenshots": "NODE_USE_ENV_PROXY=1 NODE_NO_WARNINGS=1 tsx scripts/checks/prScreenshots.ts",
     "users:move-emails": "tsx scripts/users/moveEmails.ts",
     "users:move-device-tokens": "tsx scripts/users/moveDeviceTokens.ts",
@@ -100,6 +101,7 @@
     "check:waybi-history": "tsx scripts/checks/waybiHistoryDays.ts",
     "check:waybi-quiet-phones": "tsx scripts/checks/waybiQuietPhones.ts",
     "check:waybi-live-wanted": "tsx scripts/checks/waybiLiveWanted.ts",
+    "check:waybi-job-runs": "tsx scripts/checks/waybiJobRuns.ts",
     "check:rtdb-rules": "firebase emulators:exec --only database --project demo-rules-matrix \"python3 scripts/checks/rtdbRules.py\"",
     "check:gate-rules": "firebase emulators:exec --only auth,firestore --project demo-gate-rules \"python3 scripts/checks/gateRules.py\"",
     "check:app-config-rules": "firebase emulators:exec --only firestore --project demo-rules-matrix \"python3 scripts/checks/appConfigRules.py\"",
@@ -292,7 +294,8 @@
     "check:waybi-reports": "tsx scripts/checks/waybiReports.ts",
     "check:waybi-report-desk": "tsx scripts/checks/waybiReportDesk.ts",
     "check:waybi-report-sorting": "tsx scripts/checks/waybiReportSorting.ts",
-    "waybi:report-status": "tsx scripts/waybi/reportStatus.ts"
+    "waybi:report-status": "tsx scripts/waybi/reportStatus.ts",
+    "waybi:job-runs": "tsx scripts/waybi/jobRunsStale.ts"
   },
   "dependencies": {
     "@diffusionstudio/piper-wasm": "1.0.0",

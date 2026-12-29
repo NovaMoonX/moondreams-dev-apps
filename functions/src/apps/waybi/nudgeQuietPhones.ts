@@ -15,6 +15,7 @@ import {
   showsSpot,
   versionAtLeast,
 } from './quietPhones.js';
+import { markJobDone } from './jobRunsDone.js';
 import { pushToWaybi } from './waybiDevices.js';
 import { readDevices } from './waybiPush.js';
 
@@ -91,6 +92,8 @@ export const nudgeQuietWaybiPhones = onSchedule(
     // A release on a Play track with a review asks phones through androidPlayVersion instead (publishGate.ts).
     if (!quietReady(androidVersion, at, nowMs) && !quietReady(gate.get('androidPlayVersion'), at, nowMs)) {
       logger.info('waybi.quiet.waiting', { androidVersion: String(androidVersion), from: QUIET_FROM_VERSION });
+      // Waiting for phones that answer the silent push is this job working as meant.
+      await markJobDone('nudgeQuietWaybiPhones');
       return;
     }
     const root = getDatabase().ref();
@@ -108,5 +111,6 @@ export const nudgeQuietWaybiPhones = onSchedule(
       }
     }
     logger.info('waybi.quiet.checked', { people: uids.length, failed });
+    if (failed === 0) await markJobDone('nudgeQuietWaybiPhones');
   },
 );
