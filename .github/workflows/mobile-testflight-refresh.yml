@@ -1,0 +1,149 @@
+name: Mobile TestFlight refresh
+
+# DRAFT (build lane, Dec 29): not scheduled, and a dry run unless someone runs it by hand with dry_run off.
+#
+# A TestFlight build stops working 90 days after it was uploaded, and testers then can't open the app at all. Waybi's
+# releases come often, but a quiet stretch could leave the team's iPhones on an expired build. This job rebuilds the
+# newest released version from its own tag and uploads it to TestFlight once that version's build is about 75 days old,
+# so there are always about two weeks to spare. It changes nothing a phone reads: no new version, no update prompt, no
+# What's new, no tag moved. EAS's remote counter gives the build a new number, so TestFlight takes it as a newer build of
+# the same version.
+#
+# Open before it is scheduled (owner's yes needed, since it puts a build on testers' phones by itself):
+#   - Turn on `schedule` below (once a day is enough; the age check makes most runs end at once).
+#   - With an external TestFlight group (family), the new build also has to be handed to the group and pass Beta App
+#     Review, as mobile-version-gate.yml does for a release; today there is no such group, so the team's own testers
+#     get it once Apple has processed it.
+#   - The release tag's `ios-build:` line keeps the original number; the version gate reads it only for a new version,
+#     so nothing reads the refresh build's number. Record it in the run's summary only.
+on:
+  workflow_dispatch:
+    inputs:
+      app:
+        description: 'The mobile app (its folder under native/)'
+        type: string
+        default: waybi
+      days:
+        description: 'Rebuild once the newest release is at least this many days old'
+        type: number
+        default: 75
+      force:
+        description: 'Rebuild whatever the age'
+        type: boolean
+        default: false
+      dry_run:
+        description: 'Dry run: say which version would be rebuilt and why; build and upload nothing'
+        type: boolean
+        default: true
+  # schedule:
+  #   - cron: '17 14 * * *'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mobile-testflight-refresh-${{ inputs.app || 'waybi' }}
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      rebuild: ${{ steps.age.outputs.rebuild }}
+      tag: ${{ steps.age.outputs.tag }}
+      version: ${{ steps.age.outputs.version }}
+      prefix: ${{ steps.age.outputs.prefix }}
+    env:
+      APP: ${{ inputs.app || 'waybi' }}
+      DAYS: ${{ inputs.days || 75 }}
+      FORCE: ${{ inputs.force && 'true' || 'false' }}
+      REPO_VARS: ${{ toJSON(vars) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: age
+        run: |
+          prefix=$(printf '%s' "$APP" | tr 'a-z-' 'A-Z_')
+          echo "prefix=$prefix" >> "$GITHUB_OUTPUT"
+          # The newest store release: <app>-mobile-v<x.y.z>, never an -ota tag, a gate tag or a platform tag.
+          tag=$(git tag --list "$APP-mobile-v*" --sort=-v:refname | grep -E "^$APP-mobile-v[0-9]+\.[0-9]+\.[0-9]+$" | head -1)
+          if [ -z "$tag" ]; then echo "::notice::$APP has no store release yet."; echo "rebuild=false" >> "$GITHUB_OUTPUT"; exit 0; fi
+          version=${tag#"$APP-mobile-v"}
+          # The tag is made right after both stores have the build, so its date stands for the upload's.
+          made=$(git for-each-ref --format='%(taggerdate:unix)' "refs/tags/$tag")
+          [ -n "$made" ] || made=$(git log -1 --format=%ct "$tag")
+          age=$(( ($(date +%s) - made) / 86400 ))
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [ "$FORCE" = true ] || [ "$age" -ge "$DAYS" ]; then
+            echo "rebuild=true" >> "$GITHUB_OUTPUT"
+            echo "::notice::$APP $version's TestFlight build is $age days old (rebuild at $DAYS; TestFlight stops it at 90): rebuilding from $tag."
+          else
+            echo "rebuild=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::$APP $version's TestFlight build is $age days old; nothing to do until day $DAYS."
+          fi
+          releases=$(printf '%s' "$REPO_VARS" | jq -r --arg k "${prefix}_RELEASES" '.[$k] // ""')
+          if [ "$releases" != on ]; then echo "::notice::${prefix}_RELEASES isn't on, so only a dry run can go further."; fi
+
+  build-ios:
+    needs: check
+    if: needs.check.outputs.rebuild == 'true' && !inputs.dry_run && vars[format('{0}_RELEASES', needs.check.outputs.prefix)] == 'on'
+    runs-on: ${{ vars.MOBILE_IOS_RUNNER || 'macos-latest' }}
+    timeout-minutes: 180
+    env:
+      APP: ${{ inputs.app || 'waybi' }}
+      PREFIX: ${{ needs.check.outputs.prefix }}
+      ASC_APP_ID: ${{ vars[format('{0}_ASC_APP_ID', needs.check.outputs.prefix)] }}
+    defaults:
+      run:
+        working-directory: native/${{ inputs.app || 'waybi' }}
+    steps:
+      # The released source, not main: the rebuild is the same app people already have.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.check.outputs.tag }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: native/${{ inputs.app || 'waybi' }}/package-lock.json
+      # Runs before the Expo token is in the job's environment, so no install script can read it.
+      - run: npm ci
+      - uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+      - name: Point iOS submissions at the App Store Connect app
+        run: |
+          [ -n "$ASC_APP_ID" ] || { echo "::error::Set the ${PREFIX}_ASC_APP_ID repository variable (npm run release:setup in native/$APP)."; exit 1; }
+          node -e "const fs=require('fs');const j=JSON.parse(fs.readFileSync('eas.json','utf8'));j.submit.production.ios={ascAppId:process.env.ASC_APP_ID};fs.writeFileSync('eas.json',JSON.stringify(j,null,2))"
+      - name: Write the Firebase app config files
+        env:
+          PLIST_B64: ${{ secrets[format('{0}_GOOGLE_SERVICE_INFO_PLIST_B64', needs.check.outputs.prefix)] }}
+          JSON_B64: ${{ secrets[format('{0}_GOOGLE_SERVICES_JSON_B64', needs.check.outputs.prefix)] }}
+        run: |
+          [ -n "$PLIST_B64" ] && [ -n "$JSON_B64" ] || { echo "::error::Add the ${PREFIX}_GOOGLE_SERVICE_INFO_PLIST_B64 and ${PREFIX}_GOOGLE_SERVICES_JSON_B64 secrets (npm run release:setup in native/$APP)."; exit 1; }
+          echo "$PLIST_B64" | base64 --decode > GoogleService-Info.plist
+          echo "$JSON_B64" | base64 --decode > google-services.json
+      # The tag's own build action, so the rebuild is made the way the release was.
+      - name: Build iOS
+        id: build
+        uses: ./.github/actions/mobile-store-build
+        with:
+          app: ${{ inputs.app || 'waybi' }}
+          platform: ios
+          profile: production
+          message: TestFlight refresh of ${{ needs.check.outputs.version }} (${{ needs.check.outputs.tag }})
+          github-token: ${{ github.token }}
+      - name: Upload to TestFlight
+        env:
+          SOURCE: ${{ steps.build.outputs.source }}
+          BUILD_PATH: ${{ steps.build.outputs.path }}
+          BUILD_ID: ${{ steps.build.outputs.build-id }}
+          BUILD_NUMBER: ${{ steps.build.outputs.build-number }}
+          VERSION: ${{ needs.check.outputs.version }}
+        run: |
+          if [ "$SOURCE" = github ]; then from=(--path "$BUILD_PATH"); else from=(--id "$BUILD_ID"); fi
+          eas submit --platform ios --profile production "${from[@]}" --non-interactive --wait
+          echo "- $APP $VERSION rebuilt as iOS build $BUILD_NUMBER and uploaded to TestFlight (no new version, no prompt)" >> "$GITHUB_STEP_SUMMARY"
