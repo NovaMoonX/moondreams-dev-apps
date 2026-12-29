@@ -83,3 +83,21 @@ export const quietSpans = (
   memory.quietSince === null
     ? memory.quiet
     : [...memory.quiet, { from: memory.quietSince, to: now }];
+
+/** Where an account's "off" choice for place ideas is kept on this phone: the choice alone, kept through sign-out. */
+export const ideasOffKey = (uid: string) => `waybi:place-ideas-off:${uid}`;
+
+/**
+ * Place ideas on or off. Off deletes the stops and the Hidden and break times kept, and keeps none; on counts nothing
+ * from before (no Hidden or break times were kept meanwhile, so that time is one quiet span, kept 7 days like any
+ * other). "Not here" areas stay either way.
+ */
+export function withPlaceIdeas(
+  memory: SuggestionMemory,
+  on: boolean,
+  now: number,
+): SuggestionMemory {
+  return on
+    ? { ...memory, ideasOff: false, quiet: [{ from: 0, to: now }], quietSince: null }
+    : { ...memory, ideasOff: true, stops: [], quiet: [], quietSince: null };
+}

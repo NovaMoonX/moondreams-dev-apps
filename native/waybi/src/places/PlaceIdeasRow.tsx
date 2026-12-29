@@ -12,9 +12,9 @@ import {
  * Place ideas on or off (owner, Dec 29: on by default, and a person can turn it off). On, Waybi may ask "You've been
  * here a while" and this phone keeps stops of an hour or more for 7 days to know when; off, it keeps none and asks
  * nothing, and turning it off deletes the stops kept. On this phone only, like the stops themselves
- * (src/places/suggestionsStore.ts).
+ * (src/places/suggestionsStore.ts); an off choice is kept for the account through sign-out.
  */
-export function PlaceIdeasRow() {
+export function PlaceIdeasRow({ uid }: { uid: string }) {
   const [on, setOn] = useState<boolean | null>(null);
   const plum = String(useCSSVariable('--color-primary') ?? '');
   const knob = String(useCSSVariable('--color-popover') ?? '');
@@ -26,7 +26,7 @@ export function PlaceIdeasRow() {
   }, []);
   const change = (next: boolean) => {
     setOn(next);
-    void setPlaceIdeas(next);
+    void setPlaceIdeas(uid, next);
   };
   return (
     <View className='bg-muted min-h-14 flex-row items-center gap-3 rounded-2xl px-4 py-3'>

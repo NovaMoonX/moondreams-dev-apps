@@ -304,7 +304,7 @@ export default function Account() {
         <Text className='font-sans-extrabold text-muted-foreground text-xs tracking-wide'>
           PLACES
         </Text>
-        <PlaceIdeasRow />
+        <PlaceIdeasRow uid={user.uid} />
       </View>
 
       <View accessibilityRole='radiogroup' className='gap-2'>

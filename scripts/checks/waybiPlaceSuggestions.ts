@@ -23,9 +23,13 @@ import {
   type TimedSpot,
 } from '../../native/waybi/src/places/suggestions.ts';
 import {
+  empty,
+  ideasOffKey,
   quietSpans,
   readMemory,
+  withPlaceIdeas,
 } from '../../native/waybi/src/places/suggestionsMemory.ts';
+import { readFileSync } from 'node:fs';
 import { buildTrialStay } from '../../native/waybi/src/places/trialStay.ts';
 
 // Waybi's two quiet place offers (owner, Dec 28): native/waybi/src/places/suggestions.ts. Sample spots are made up.
@@ -436,6 +440,31 @@ check('place ideas turned off are read back off, and missing means on', () => {
   assert.equal(readMemory(null).ideasOff, false);
   assert.equal(readMemory(JSON.stringify({ stops: [] })).ideasOff, false);
   assert.equal(readMemory(JSON.stringify({ ideasOff: true })).ideasOff, true);
+});
+
+check('turning place ideas off deletes the stops and quiet times, and the choice outlives sign-out', () => {
+  const kept = {
+    ...empty(),
+    declinedCells: ['a'],
+    stops: [{ lat: 1, lng: 2, day: '2026-12-28', stayedMs: 3_600_000, endedAt: 5, since: 1 }],
+    quiet: [{ from: 1, to: 2 }],
+    quietSince: 3,
+  };
+  const off = withPlaceIdeas(kept, false, 10);
+  assert.deepEqual([off.ideasOff, off.stops, off.quiet, off.quietSince], [true, [], [], null]);
+  assert.deepEqual(off.declinedCells, ['a']);
+  const on = withPlaceIdeas(off, true, 10);
+  assert.equal(on.ideasOff, false);
+  assert.deepEqual(on.quiet, [{ from: 0, to: 10 }]);
+  // The choice has its own key per account, which sign-out leaves and deleting the account removes.
+  const store = readFileSync('native/waybi/src/places/suggestionsStore.ts', 'utf8');
+  const forget = store.slice(store.indexOf('export async function forgetSuggestionMemory'));
+  assert.ok(!forget.slice(0, forget.indexOf('\n}')).includes('ideasOffKey'));
+  assert.match(ideasOffKey('u1'), /u1$/);
+  const gone = readFileSync('native/waybi/src/account/useAccountGone.ts', 'utf8');
+  assert.ok(gone.includes('forgetPlaceIdeasChoice(uid)'));
+  const offers = readFileSync('native/waybi/src/places/PlaceSuggestionCards.tsx', 'utf8');
+  assert.ok(offers.indexOf('applyPlaceIdeasChoice(uid)') < offers.indexOf('noteQuiet(quietNow'));
 });
 
 console.log(`${passed} checks passed`);

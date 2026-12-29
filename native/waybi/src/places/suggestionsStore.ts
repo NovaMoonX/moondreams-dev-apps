@@ -1,7 +1,15 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { keepRecentStops, REPEAT_WINDOW_MS } from './suggestions';
-import { empty, type KeptStop, quietSpans, readMemory, type SuggestionMemory } from './suggestionsMemory';
+import {
+  empty,
+  ideasOffKey,
+  type KeptStop,
+  quietSpans,
+  readMemory,
+  type SuggestionMemory,
+  withPlaceIdeas,
+} from './suggestionsMemory';
 
 export { quietSpans, readMemory, type SuggestionMemory };
 
@@ -99,25 +107,38 @@ export async function noteQuiet(
 }
 
 /**
- * Place ideas on or off (Account, on by default; owner, Dec 29). Off deletes the stops kept so far and keeps no new
- * ones; the areas someone said "Not here" to stay, so turning it back on never brings those questions back.
+ * Place ideas on or off for this account (Account, on by default; owner, Dec 29). Off deletes the stops and the Hidden
+ * and break times kept so far and keeps none; the areas someone said "Not here" to stay, so turning it back on never
+ * brings those questions back. The off choice is also kept for the account on its own (ideasOffKey), through
+ * sign-out, so signing back in stays off.
  */
-export async function setPlaceIdeas(on: boolean) {
-  const current = await load();
-  const now = Date.now();
-  await save(
-    on
-      ? // Nothing from before it was turned on counts: no Hidden or break times were kept meanwhile, so that time is
-        // treated as one quiet span (kept 7 days like any other).
-        { ...current, ideasOff: false, quiet: [{ from: 0, to: now }], quietSince: null }
-      : { ...current, ideasOff: true, stops: [], quiet: [], quietSince: null },
+export async function setPlaceIdeas(uid: string, on: boolean) {
+  await save(withPlaceIdeas(await load(), on, Date.now()));
+  await (on ? AsyncStorage.removeItem(ideasOffKey(uid)) : AsyncStorage.setItem(ideasOffKey(uid), '1')).catch(
+    (error) => console.warn('Waybi could not remember the place ideas choice', error),
   );
   listeners.forEach((listener) => listener());
 }
 
-/** For sign-out and account deletion. */
+/** Whether this account turned place ideas off on this phone, kept through sign-out. */
+export async function placeIdeasOffFor(uid: string): Promise<boolean> {
+  return (await AsyncStorage.getItem(ideasOffKey(uid)).catch(() => null)) === '1';
+}
+
+/** After sign-in: an account that turned place ideas off finds them off again, with nothing kept. */
+export async function applyPlaceIdeasChoice(uid: string) {
+  const current = await load();
+  if (!current.ideasOff && (await placeIdeasOffFor(uid))) await save(withPlaceIdeas(current, false, Date.now()));
+}
+
+/** For sign-out and account deletion. An account's place ideas choice (ideasOffKey) stays; see forgetPlaceIdeasChoice. */
 export async function forgetSuggestionMemory() {
   memory = empty();
   listeners.forEach((listener) => listener());
   await AsyncStorage.removeItem(KEY).catch(() => undefined);
+}
+
+/** For account deletion only: the account's place ideas choice goes too. */
+export async function forgetPlaceIdeasChoice(uid: string) {
+  await AsyncStorage.removeItem(ideasOffKey(uid)).catch(() => undefined);
 }

@@ -27,6 +27,7 @@ import {
 } from './suggestions';
 import {
   loadSuggestionMemory,
+  applyPlaceIdeasChoice,
   noteQuiet,
   onSuggestionMemory,
   quietSpans,
@@ -108,7 +109,10 @@ export function usePlaceOffers(input: {
 
   useEffect(() => {
     if (!uid || mine.length === 0) return;
-    void noteQuiet(quietNow, Date.now()).then(() => setVersion((v) => v + 1));
+    // An account that turned place ideas off finds them off again after signing in, before anything is kept.
+    void applyPlaceIdeasChoice(uid)
+      .then(() => noteQuiet(quietNow, Date.now()))
+      .then(() => setVersion((v) => v + 1));
   }, [uid, quietNow, mine.length, settingTick]);
 
   useEffect(() => {
