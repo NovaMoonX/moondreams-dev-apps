@@ -9,7 +9,7 @@ the same, but only through a circle the owner keeps on Live), `waybi/points/$uid
 members, each person's circle list, direct shares, and the function-written `waybi/access` and `waybi/directTo`
 (`waybi/circleTombstones` has no client read or write: it retires a removed circle's id; nor have `waybi/invites`,
 `waybi/circleInvites` and `waybi/inviteMisses`, which only the invite callables use, nor `waybi/problemReports`,
-`waybi/personReports` and `waybi/reportSends`, which only the report functions use), `waybi/myReports/$uid` (a person's own reports, read by them), `waybi/rulesOk/$uid` (which rules they agreed to, theirs alone), `waybi/deletions/$uid`
+`waybi/personReports` and `waybi/reportSends`, which only the report functions use), `waybi/myReports/$uid` (a person's own reports, read by them), `waybi/whoLooked/$uid` (who looked at them today, read by them, written by the server), `waybi/rulesOk/$uid` (which rules they agreed to, theirs alone), `waybi/deletions/$uid`
 (a pending account deletion: its owner reads it, only the deletion callables write it, and while it stands nobody
 else reads the person's spot and their phone adds no spot or day history), and places: each
 person's own (`waybi/userPlaces/$uid`), a circle's (`waybi/circlePlaces/$cid`, its members; changed by its maker, or by
@@ -657,6 +657,17 @@ def main():
         ('live wanted: a person reads their own', 'GET', f'waybi/liveWanted/{me}', None, me_tok, 'allow'),
         ('live wanted: someone else reads it', 'GET', f'waybi/liveWanted/{other}', None, me_tok, 'deny'),
         ('live wanted: a person writes their own', 'PUT', f'waybi/liveWanted/{me}/c1', {'level': 'stream'}, me_tok, 'deny'),
+        # Who looked at you today (#1771): the server counts, and only the person looked at reads it. The viewer never does.
+        ('who looked: a person reads who looked at them', 'GET', f'waybi/whoLooked/{me}', None, me_tok, 'allow'),
+        ('who looked: a viewer reads the count of their own looks', 'GET', f'waybi/whoLooked/{other}/{me}', None, me_tok, 'deny'),
+        ('who looked: someone else reads the list', 'GET', f'waybi/whoLooked/{other}', None, me_tok, 'deny'),
+        ('who looked: signed out', 'GET', f'waybi/whoLooked/{me}', None, None, 'deny'),
+        ('who looked: a person changes their own list', 'PUT', f'waybi/whoLooked/{me}/{other}', {'day': '2026-12-29', 'count': 1, 'countedAt': NOW}, me_tok, 'deny'),
+        ('who looked: a viewer clears their looks', 'DELETE', f'waybi/whoLooked/{other}/{me}', None, me_tok, 'deny'),
+        ('look alerts: a person turns them on', 'PUT', f'waybi/settings/{me}/lookAlerts', True, me_tok, 'allow'),
+        ('look alerts: a value that is not yes or no', 'PUT', f'waybi/settings/{me}/lookAlerts', 'yes', me_tok, 'deny'),
+        ('look alerts: a viewer reads whether someone is notified', 'GET', f'waybi/settings/{other}/lookAlerts', None, me_tok, 'deny'),
+        ('look alerts: someone else turns them off', 'PUT', f'waybi/settings/{other}/lookAlerts', False, me_tok, 'deny'),
         # "I only want to see my people", kept on the account (#1759).
         ('watch mode: a person sets their own', 'PUT', f'waybi/watchMode/{me}', 'watching', me_tok, 'allow'),
         ('watch mode: a person reads their own', 'GET', f'waybi/watchMode/{me}', None, me_tok, 'allow'),

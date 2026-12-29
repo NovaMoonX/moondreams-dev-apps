@@ -1,0 +1,118 @@
+# Who looked at you today (#1771). First the message shown once: opening Kai says that people can see when you look, and
+# nothing is counted before it (noteWaybiLooks on the Functions emulator does the counting for real). Then the Sharing
+# tab: Mom three times and Kai once, never Sam's looks from yesterday, the switch that notifies you, and Nobody yet.
+# Ends on the map, where the next flow starts.
+appId: dev.moondreams.waybi
+---
+- runFlow:
+    file: lib/start.yaml
+    env:
+      LOOKED_TOLD: 'no'
+- extendedWaitUntil:
+    visible:
+      id: person-row-seed-kai
+    timeout: 30000
+- runScript:
+    file: lib/look-counted.js
+    env:
+      WANT: none
+- tapOn:
+    id: person-row-seed-kai
+- extendedWaitUntil:
+    visible: Looking goes both ways
+    timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 01-told-once
+- runScript:
+    file: lib/look-counted.js
+    env:
+      WANT: none
+- tapOn:
+    id: looked-told-ok
+- extendedWaitUntil:
+    notVisible: Looking goes both ways
+    timeout: 5000
+# Kai's page is still open under it, and this look counts.
+- assertVisible:
+    id: person-page
+- runScript:
+    file: lib/look-counted.js
+    env:
+      WANT: one
+
+# Once is once: opening Kai again goes straight to the page.
+- back
+- extendedWaitUntil:
+    visible:
+      id: people-sheet-header
+    timeout: 5000
+- tapOn:
+    id: person-row-seed-kai
+- extendedWaitUntil:
+    visible:
+      id: person-directions
+    timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 3000
+- assertNotVisible: Looking goes both ways
+- back
+- extendedWaitUntil:
+    visible:
+      id: people-sheet-header
+    timeout: 5000
+
+# The Sharing tab.
+- runScript: lib/who-looked.js
+- runFlow:
+    file: lib/to-tab.yaml
+    env:
+      TAB: tab-sharing
+      SCREEN: sharing-screen
+- scrollUntilVisible:
+    element:
+      id: look-alerts
+    direction: DOWN
+    centerElement: true
+- extendedWaitUntil:
+    visible:
+      id: looked-seed-mom
+    timeout: 10000
+- assertVisible: 3 times
+- assertVisible:
+    id: looked-seed-kai
+- assertVisible: Once
+- assertNotVisible:
+    id: looked-seed-sam
+- assertVisible:
+    id: look-alerts-switch
+    checked: false
+- waitForAnimationToEnd
+- takeScreenshot: 02-who-looked
+- tapOn:
+    id: look-alerts-switch
+- extendedWaitUntil:
+    visible:
+      id: look-alerts-switch
+      checked: true
+    timeout: 5000
+- waitForAnimationToEnd
+- takeScreenshot: 03-notify-me
+
+- runScript:
+    file: lib/who-looked.js
+    env:
+      NOBODY: 'yes'
+- extendedWaitUntil:
+    visible:
+      id: nobody-looked
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: 04-nobody-yet
+
+- tapOn:
+    id: tab-map
+- extendedWaitUntil:
+    visible:
+      id: map-screen
+    timeout: 10000

@@ -4,7 +4,12 @@ import { getMessaging, type MulticastMessage } from 'firebase-admin/messaging';
 import { logger } from 'firebase-functions';
 import { onValueWritten } from 'firebase-functions/v2/database';
 
-import { sendWaybiPush, type PushStore, type WaybiPush } from './waybiPush.js';
+import {
+  QUIET_CHANNEL,
+  sendWaybiPush,
+  type PushStore,
+  type WaybiPush,
+} from './waybiPush.js';
 
 if (getApps().length === 0) {
   initializeApp();
@@ -84,6 +89,7 @@ export async function pushToWaybi(
           priority: 'high',
           ttl: p.ttlSeconds * 1000,
           ...(p.collapseKey ? { collapseKey: p.collapseKey } : {}),
+          ...(p.quiet ? { notification: { channelId: QUIET_CHANNEL } } : {}),
         },
         apns: {
           headers: {
@@ -92,6 +98,10 @@ export async function pushToWaybi(
             ),
             ...(p.collapseKey ? { 'apns-collapse-id': p.collapseKey } : {}),
           },
+          // Passive: added to the list without lighting up the screen.
+          ...(p.quiet
+            ? { payload: { aps: { 'interruption-level': 'passive' } } }
+            : {}),
         },
       };
       const answer = await messaging.sendEachForMulticast(message, rehearse);

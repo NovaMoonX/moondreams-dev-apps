@@ -11,6 +11,7 @@ import {
   type SharingStore,
 } from './sharingSync.js';
 import { syncLiveWanted } from './liveWanted.js';
+import { whoLookedPath } from './lookCount.js';
 
 if (getApps().length === 0) {
   initializeApp();
@@ -70,12 +71,12 @@ export const syncWaybiBlock = onValueWritten(
   { ...TRIGGER_OPTIONS, ref: '/waybi/blocks/{owner}/{person}' },
   async (event) => {
     const { owner, person } = event.params;
-    await syncBlock(
-      rtdbStore(event.data.after.ref.root),
-      owner,
-      person,
-      sharingLog,
-    );
+    const store = rtdbStore(event.data.after.ref.root);
+    await syncBlock(store, owner, person, sharingLog);
+    // Their looks leave the blocker's list. The blocker's own looks stay on theirs until the day is over: a row that
+    // went away the moment someone blocked them would tell them (lookCount.ts).
+    if (event.data.after.exists())
+      await store.write(whoLookedPath(owner, person), null);
   },
 );
 

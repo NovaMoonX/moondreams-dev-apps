@@ -67,6 +67,7 @@ import {
   openByZoom,
   PILL_HEIGHT_PT,
   PIN_TOUCH_PT,
+  pileFaces,
   type Pile,
   type PilePin,
   pilesAt,
@@ -96,6 +97,9 @@ import { MAP_TILES_URL, mapDataAt, useCirclePlaces, useWhereNames, type WhereAsk
 import { isMoving, type LatLon, metersBetween, type WhereAccess, whereLine } from '@/map/whereLine';
 import { PersonPage } from '@/person/PersonPage';
 import { useMyLivePause } from '@/live/useMyLivePause';
+import { inClearView } from '@/looked/lookedModel';
+import { LookedTold } from '@/looked/LookedTold';
+import { useLooks } from '@/looked/useLooks';
 import { useReceivedLog } from '@/tracking/useReceivedLog';
 import { YouRow } from '@/map/YouRow';
 import { PermissionNudges } from '@/permissions/PermissionNudges';
@@ -1165,6 +1169,8 @@ export default function MapHome() {
   // takes the map to them (Nova, Dec 28; src/map/edgeMarkers.ts). Never you: Center on me does that.
   const reduceMotion = useReducedMotion();
   const [edges, setEdges] = useState<EdgeMarker[]>([]);
+  // Everyone in clear view, for who looked at whom (src/looked/lookedModel.ts).
+  const [inClear, setInClear] = useState<string[]>([]);
   // The part of the map on show: under the top row and any new-place card, above the sheet, Center on me's row and the
   // What's new card.
   // The top is under the new-place card when it's up, so a pill to the north sits below the card, not under it.
@@ -1186,21 +1192,41 @@ export default function MapHome() {
     const map = mapRef.current;
     if (!map || !mapStarted || pinned.length === 0) {
       setEdges([]);
+      setInClear([]);
       return;
     }
     let gone = false;
     const area = edgeArea;
     Promise.all(pinned.map((person) => map.project([(person.spot as LiveSpot).lon, (person.spot as LiveSpot).lat])))
       .then((points) => {
-        if (!gone) setEdges(edgeMarkers(points.map(([x, y], i) => ({ id: pinned[i].member.uid, x, y })), area));
+        if (gone) return;
+        setEdges(edgeMarkers(points.map(([x, y], i) => ({ id: pinned[i].member.uid, x, y })), area));
+        setInClear(pinned.filter((_, i) => inClearView({ x: points[i][0], y: points[i][1] }, area, zoom)).map((person) => person.member.uid));
       })
-      .catch(() => setEdges([]));
+      .catch(() => {
+        setEdges([]);
+        setInClear([]);
+      });
     return () => {
       gone = true;
     };
     // edgeKey stands for everyone's spot, the map's position and size, the sheet's height and the What's new card.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [edgeKey]);
+  // Tells the server whose spot this person looked at (#1771). In a pile, only the people whose faces show.
+  const behind = new Set(
+    piles.flatMap((pile) =>
+      pile.ids.length === 1 || isOpen(pile)
+        ? []
+        : faceOrder(pile.ids, (id) => byUid[id]?.freshness === 'live', ME).slice(pileFaces(pile.ids.length).faces),
+    ),
+  );
+  const looks = useLooks({
+    me: uid,
+    inFront,
+    seen: picking || explainingSlowed || mapsFor?.isOpen ? [] : inClear.filter((id) => !behind.has(id)),
+    openUid: openPerson?.spot ? openPerson.member.uid : null,
+  });
   const goToEdge = (marker: EdgeMarker) => {
     const spots = marker.ids.map((id) => byUid[id]?.spot as LiveSpot | undefined).filter((spot): spot is LiveSpot => !!spot);
     if (spots.length === 0) return;
@@ -1925,6 +1951,8 @@ export default function MapHome() {
       >
         <View />
       </Sheet>
+
+      <LookedTold isOpen={looks.isTelling} onTold={looks.onTold} />
 
       {personSheet.sheet}
     </Screen>

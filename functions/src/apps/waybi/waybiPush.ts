@@ -15,6 +15,8 @@ export type WaybiPush = {
   path?: string;
   /** Messages with the same key replace each other on the phone, such as one per person and place. ASCII, ≤ 64. */
   collapseKey?: string;
+  /** Shown without a sound or a pop-up, for news that can wait (who looked, #1771). */
+  quiet?: boolean;
   /** How long FCM keeps trying a phone that's off before dropping the message. Default an hour, at most 4 weeks. */
   ttlSeconds?: number;
 };
@@ -42,6 +44,9 @@ export type PushSender = (
   tokens: string[],
   push: CleanPush,
 ) => Promise<SendResult[]>;
+
+/** Android's quiet channel, made by the app (WaybiTrackingModule.kt). Without it Android uses its default, with a sound. */
+export const QUIET_CHANNEL = 'waybi-quiet';
 
 export const MAX_TITLE = 80;
 export const MAX_BODY = 240;
@@ -88,6 +93,7 @@ export function cleanPush(push: WaybiPush): CleanPush {
     body: clip(push.body.trim(), MAX_BODY),
     ...(path ? { path } : {}),
     ...(key ? { collapseKey: key } : {}),
+    ...(push.quiet === true ? { quiet: true } : {}),
     ttlSeconds: Number.isFinite(ttl)
       ? Math.min(Math.max(0, Math.floor(ttl)), MAX_TTL_SECONDS)
       : DEFAULT_TTL_SECONDS,

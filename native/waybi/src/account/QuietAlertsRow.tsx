@@ -1,9 +1,7 @@
-import { getDatabase, onValue, ref, set } from '@react-native-firebase/database';
-import { useEffect, useState } from 'react';
 import { Switch, Text, View } from 'react-native';
 import { useCSSVariable } from 'uniwind';
 
-import { useShowError } from '@/debug/DebugDetails';
+import { useMySetting } from '@/data/mySetting';
 
 /**
  * Your account's notification setting for a quiet phone (Dec 24, Nova: one on/off, on by default): the server notifies
@@ -12,26 +10,9 @@ import { useShowError } from '@/debug/DebugDetails';
  * its tracking each time it opens and shows what's missing on the map.
  */
 export function QuietAlertsRow({ uid }: { uid: string }) {
-  const [on, setOn] = useState<boolean | null>(null);
-  const showError = useShowError();
+  const { on, change } = useMySetting(uid, 'quietAlerts', true);
   const plum = String(useCSSVariable('--color-primary') ?? '');
   const knob = String(useCSSVariable('--color-popover') ?? '');
-  useEffect(
-    () =>
-      onValue(
-        ref(getDatabase(), `waybi/settings/${uid}/quietAlerts`),
-        (snap) => setOn(snap.val() !== false),
-        (error) => showError("Couldn't read this setting.", error),
-      ),
-    [uid, showError],
-  );
-  const change = (next: boolean) => {
-    setOn(next);
-    set(ref(getDatabase(), `waybi/settings/${uid}/quietAlerts`), next).catch((error) => {
-      setOn(!next);
-      showError("Couldn't save this setting. Try again.", error);
-    });
-  };
   return (
     <View className='bg-muted min-h-14 flex-row items-center gap-3 rounded-2xl px-4 py-3'>
       <View className='flex-1'>

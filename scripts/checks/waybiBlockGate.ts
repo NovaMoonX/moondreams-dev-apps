@@ -40,6 +40,8 @@ const RULE_EXCEPTIONS: Record<string, string> = {
 const SERVER_WRITTEN: Record<string, string> = {
   liveWanted: "whether the person's own circles want them Live; names nobody",
   directTo: 'shares running to the person; the block ends the share, and the mirror goes with it',
+  whoLooked:
+    'who looked at the person today; a block stops the counting both ways, and takes the blocked person off the list of whoever blocked them (`lookCount.ts`)',
   myReports: "the person's own reports",
   deletions: "the person's own request to delete their account",
 };
@@ -48,6 +50,7 @@ const SERVER_WRITTEN: Record<string, string> = {
 const FUNCTION_EXCEPTIONS: Record<string, string> = {
   'deletionCallables.ts': "the caller's own account",
   'inviteCallables.ts': 'making, using and removing from a circle; what members see of each other is up to the grants',
+  'lookCountCallables.ts': '`recordLook` (lookCount.ts) asks `hasBlocked` both ways before anything is counted or sent',
   'nudgeQuietPhones.ts': 'notifies people about their own phone',
   'placeSearchCallable.ts': 'looks up addresses, not people',
   'reportCallables.ts': "the caller's own report",

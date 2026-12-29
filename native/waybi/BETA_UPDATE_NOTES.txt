@@ -16,5 +16,6 @@ Next version (0.1.8):
 - The map counts you in a circle too, so it says the same number as the circle's page.
 - "Sharing" shows each circle with what it sees of you, and when a break ends. Who you share with one to one and your alerts are right under it.
 - Looking for your account? Tap your own picture, at the top right of every tab. "Your reports" is there too.
+- "Sharing" shows who looked at you today, and how many times. You can be notified when someone looks. It goes both ways: they can see when you look at them.
 
 Shipped over the air:

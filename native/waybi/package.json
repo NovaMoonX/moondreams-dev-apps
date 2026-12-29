@@ -54,6 +54,7 @@
     "checkins:check": "node --experimental-strip-types --no-warnings scripts/checkCheckIns.mjs",
     "photo:check": "node --experimental-strip-types --no-warnings scripts/checkPhoto.mjs",
     "circle-picture:check": "node --experimental-strip-types --no-warnings scripts/checkCirclePicture.mjs",
+    "looked:check": "node --experimental-strip-types --no-warnings scripts/checkLooked.mjs",
     "bars:check": "node --experimental-strip-types --no-warnings scripts/checkSystemBars.mjs",
     "whats-new:check": "node --experimental-strip-types --no-warnings scripts/checkWhatsNew.mjs",
     "map-asks:check": "node scripts/checkMapNeverAsked.mjs",

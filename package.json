@@ -100,6 +100,7 @@
     "check:waybi-history": "tsx scripts/checks/waybiHistoryDays.ts",
     "check:waybi-quiet-phones": "tsx scripts/checks/waybiQuietPhones.ts",
     "check:waybi-live-wanted": "tsx scripts/checks/waybiLiveWanted.ts",
+    "check:waybi-look-count": "tsx scripts/checks/waybiLookCount.ts",
     "check:rtdb-rules": "firebase emulators:exec --only database --project demo-rules-matrix \"python3 scripts/checks/rtdbRules.py\"",
     "check:gate-rules": "firebase emulators:exec --only auth,firestore --project demo-gate-rules \"python3 scripts/checks/gateRules.py\"",
     "check:app-config-rules": "firebase emulators:exec --only firestore --project demo-rules-matrix \"python3 scripts/checks/appConfigRules.py\"",

@@ -19,6 +19,7 @@ import { USE_FIREBASE_EMULATORS } from '@/lib/firebase/emulators';
 import { watchSiteVersion } from '@/lib/firebase/siteVersion';
 import { useInFront } from '@/lib/useInFront';
 import { useMyLivePause } from '@/live/useMyLivePause';
+import { WhoLooked } from '@/looked/WhoLooked';
 import { PermissionNudges } from '@/permissions/PermissionNudges';
 import { RequiredBanner, useRequiredBanner } from '@/permissions/RequiredBanner';
 import { TabTop } from '@/reports/TabTop';
@@ -30,7 +31,8 @@ import { ShareSheet } from '@/sharing/ShareSheet';
 import { type ReadFailure, useSharing } from '@/sharing/useSharing';
 
 // The Sharing tab, circle by circle (owner, Dec 28, layout 1 of three): what each of your circles sees of you, with the
-// ways to start or join one; who you share with one to one for a while; and who can be notified when you come and go.
+// ways to start or join one; who you share with one to one for a while; who can be notified when you come and go; and
+// who looked at you today.
 // Each circle opens its page, where its level is picked and a break is taken. What the phone stops Waybi from doing
 // comes first, since it changes what they see. Your account is behind your own picture, in the corner (TabTop).
 
@@ -67,6 +69,10 @@ export default function Sharing() {
   useEffect(() => {
     if (blocksError) showError("Couldn't load who you blocked. Try again.", blocksError);
   }, [blocksError, showError]);
+  const onLookedError = useCallback(
+    (error: Error) => showError("Couldn't load who looked at you today. Try again in a moment.", error),
+    [showError],
+  );
   const [sharing, setSharing] = useState(false);
   const muted = String(useCSSVariable('--color-muted-foreground') ?? '');
 
@@ -227,6 +233,15 @@ export default function Sharing() {
                 onPress={() => router.push('/alerts')}
               />
             </RowGroup>
+
+            {uid ? (
+              <WhoLooked
+                uid={uid}
+                circles={circles}
+                blocks={blocksRead ? (blocks ?? {}) : null}
+                onError={onLookedError}
+              />
+            ) : null}
           </View>
         </View>
       )}

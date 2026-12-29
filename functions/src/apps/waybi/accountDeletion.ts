@@ -94,6 +94,7 @@ export const PERSON_NODES = [
   'liveWanted', // their own level, break and Go Live per circle, for their phone's Live (server-only writes)
   'settings', // their own settings, such as being told when their location stops updating
   'quietPhones', // the server's note of a quiet phone and the notifications sent about it (server-only)
+  'whoLooked', // who looked at them today, server-only (#1771)
   'watchMode', // "I only want to see my people", kept on the account (#1759)
 ] as const;
 
@@ -105,6 +106,7 @@ export const PERSON_NODES = [
 export const PERSON_KEYS_UNDER_OTHERS = [
   (other: string, uid: string) => `waybi/alertsFor/${other}/${uid}`, // #1708
   (other: string, uid: string) => `waybi/checkIns/${other}/${uid}`, // #1711
+  (other: string, uid: string) => `waybi/whoLooked/${other}/${uid}`, // their looks at others (#1771)
   (other: string, uid: string) => `waybi/historyOff/${other}/people/${uid}`, // #1698
 ] as const;
 

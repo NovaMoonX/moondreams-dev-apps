@@ -20,3 +20,13 @@ appId: dev.moondreams.waybi
     commands:
       - tapOn: Maybe later
 - runFlow: seed.yaml
+# "Looking goes both ways" shows once, the first time someone opens a person (#1771), and would cover the first person
+# page of every flow. So the test person counts as told; who-looked.yaml, which is about it, passes LOOKED_TOLD: 'no'.
+- runFlow:
+    when:
+      true: ${typeof LOOKED_TOLD === 'undefined' || LOOKED_TOLD != 'no'}
+    commands:
+      - openLink: waybi://dev/told
+      - extendedWaitUntil:
+          notVisible: Counting you as told.*
+          timeout: 10000
