@@ -74,7 +74,7 @@ mtest() {
   timeout -k 20 "$limit" maestro test "$@" || rc=$?
   # A fresh start that couldn't load the app is Metro's failure, not Waybi's: say so, with what Metro last logged.
   if [ "$rc" -ne 0 ] && adb shell uiautomator dump /sdcard/metro-check.xml >/dev/null 2>&1 &&
-    adb exec-out cat /sdcard/metro-check.xml 2>/dev/null | grep -q "There was a problem loading the project"; then
+    adb exec-out cat /sdcard/metro-check.xml 2>/dev/null | grep "There was a problem loading the project" > /dev/null; then
     echo >&3 "::error::$name couldn't load Waybi from Metro (\"There was a problem loading the project\"): a Metro or network failure on the runner, not a Waybi one. Airplane mode: $(adb shell settings get global airplane_mode_on 2>/dev/null | tr -d '\r'); Metro: $(curl -s --max-time 5 http://127.0.0.1:8081/status || echo 'not answering')."
     tail -n 30 "${RUNNER_TEMP:-/tmp}/metro.log" >&3 2>/dev/null || true
   fi
@@ -433,11 +433,11 @@ if [ ${#screens[@]} -gt 0 ]; then
     fi
     # Check the phone really changed, so a typo in a device line can't pass with the wrong pictures (#1780's first green
     # run showed gesture navigation under "Three-button navigation").
-    if [ -n "$size" ] && ! adb shell wm size | grep -q "Override size: $size"; then
+    if [ -n "$size" ] && ! adb shell wm size | grep "Override size: $size" > /dev/null; then
       status=1; echo "::error::The emulator did not switch to $size for $dev."
       echo "The emulator did not switch to the $dev screen size." >> "$OUT/screens/$FAILS_NAME"
     fi
-    if [ "$nav" = threebutton ] && ! adb shell cmd overlay list | grep -qF '[x] com.android.internal.systemui.navbar.threebutton'; then
+    if [ "$nav" = threebutton ] && ! adb shell cmd overlay list | grep -F '[x] com.android.internal.systemui.navbar.threebutton' > /dev/null; then
       status=1; echo "::error::The emulator did not switch to three-button navigation."
       echo "The emulator did not switch to three-button navigation." >> "$OUT/screens/$FAILS_NAME"
     fi
@@ -618,7 +618,7 @@ if runs more; then
       # Once only, and only when Android closed its own permission screen (its ANR, or its force-closing): location-ask
       # runs again from a fresh install (its open.yaml clears the app's state). Any other failure, or a second, fails.
       if [ "$rc" -ne 0 ] && [ "$flow" = location-ask ] && [ "$tries" -eq 1 ] &&
-        adb logcat -d -b main,system,events 2>/dev/null | grep -qE "ANR in .*permissioncontroller|Force finishing activity com\.google\.android\.permissioncontroller"; then
+        adb logcat -d -b main,system,events 2>/dev/null | grep -E "ANR in .*permissioncontroller|Force finishing activity com\.google\.android\.permissioncontroller" > /dev/null; then
         echo "::warning::Android closed its own permission screen during location-ask (try 1 of 2), so location-ask runs once more from a fresh install. The first try's log:"
         cat "$OUT/$flow/maestro.log"
         echo "::group::location-ask try 1: Android closing its permission screen, and its ANR report if it wrote one"

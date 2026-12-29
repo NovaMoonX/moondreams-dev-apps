@@ -111,7 +111,7 @@ feed() {
   step=$((step + 1))
 }
 phone_has_location() {
-  timeout 20 adb shell dumpsys location < /dev/null 2>/dev/null | grep -q "last location=Location"
+  timeout 20 adb shell dumpsys location < /dev/null 2>/dev/null | grep "last location=Location" > /dev/null
 }
 # Where Android's own GPS fix is now ("lat,lon", or nothing). The emulator's console feed can keep answering OK while
 # Android stops taking its spots: in #1917's and #1698's failures (Dec 25) the fix froze about 3.5 minutes after the
