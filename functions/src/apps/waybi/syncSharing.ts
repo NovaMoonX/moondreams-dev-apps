@@ -10,7 +10,7 @@ import {
   type SharingStore,
 } from './sharingSync.js';
 import { syncLiveWanted } from './liveWanted.js';
-import { quietEndedAt } from './visitAlerts.js';
+import { placeQuietEndedAt, quietEndedAt } from './visitAlerts.js';
 
 if (getApps().length === 0) {
   initializeApp();
@@ -77,6 +77,20 @@ export const syncWaybiCircleMember = onValueWritten(
 );
 
 /** Keeps the viewer's list of direct shares to them in step with the owner's share, and clears ended entries. */
+/**
+ * "People can hear when I'm here" turned back on for a place: kept, so a visit from while it was off that uploads late
+ * stays quiet (sendVisitAlerts). Server-only, like `waybi/visitQuiet`.
+ */
+export const markWaybiPlaceHeard = onValueWritten(
+  { ...TRIGGER_OPTIONS, ref: '/waybi/placeQuiet/{uid}/{cid}/{pid}' },
+  async (event) => {
+    const { uid, cid, pid } = event.params;
+    const at = placeQuietEndedAt(event.data.before.val(), event.data.after.val(), Date.now());
+    if (at !== null)
+      await event.data.after.ref.root.child(`waybi/placeQuietEnded/${uid}/${cid}/${pid}`).set(at);
+  },
+);
+
 export const syncWaybiDirectShare = onValueWritten(
   { ...TRIGGER_OPTIONS, ref: '/waybi/direct/{owner}/{viewer}' },
   async (event) => {
