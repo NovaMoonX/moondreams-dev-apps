@@ -10,6 +10,7 @@ import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { removeOldWork, type WorkCleanupStore } from './historyDays.js';
 import { pruneOldPoints, type RetentionStore } from './pointRetention.js';
 import { markJobDone } from './jobRunsDone.js';
+import { runPointsCleanup } from './pointsCleanup.js';
 
 if (getApps().length === 0) {
   initializeApp();
@@ -120,24 +121,21 @@ export const pruneWaybiPoints = onSchedule(
   },
   async () => {
     const startedAt = Date.now();
-    // Caught on its own, so it never stops the points from being removed.
-    try {
-      const removed = await removeOldWork(workStore(), startedAt);
-      logger.info('waybi.historyWork.pruned', { removed });
-    } catch (error) {
-      logger.error('waybi.historyWork.pruneFailed', {
-        message: (error as Error)?.message ?? 'unknown',
-      });
-    }
-    const result = await pruneOldPoints(store(), startedAt, {
-      deadlineMs: startedAt + TIMEOUT_SECONDS * 1000 - DEADLINE_MARGIN_MS,
+    // The working copy goes first, caught on its own; the job counts as done only if it and a whole points pass
+    // both worked (pointsCleanup.ts), so a failed removal opens the stopped-job issue (waybi-job-runs.yml).
+    const run = await runPointsCleanup({
+      removeOldWork: () => removeOldWork(workStore(), startedAt),
+      prunePoints: () =>
+        pruneOldPoints(store(), startedAt, {
+          deadlineMs: startedAt + TIMEOUT_SECONDS * 1000 - DEADLINE_MARGIN_MS,
+        }),
+      markDone: () => markJobDone('pruneWaybiPoints'),
     });
-    if (result.stoppedAt !== null)
-      logger.warn('waybi.points.pruneStopped', result);
-    else {
-      logger.info('waybi.points.pruned', result);
-      // Only a whole pass counts: one that stopped at the deadline picks up tomorrow (waybi-job-runs.yml).
-      await markJobDone('pruneWaybiPoints');
-    }
+    if (run.workError !== null)
+      logger.error('waybi.historyWork.pruneFailed', { message: run.workError });
+    else logger.info('waybi.historyWork.pruned', { removed: run.workRemoved });
+    if (run.points.stoppedAt !== null)
+      logger.warn('waybi.points.pruneStopped', run.points);
+    else logger.info('waybi.points.pruned', run.points);
   },
 );

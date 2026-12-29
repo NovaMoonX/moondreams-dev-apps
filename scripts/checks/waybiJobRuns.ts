@@ -8,6 +8,7 @@ import {
   WATCHING_SINCE_KEY,
   WAYBI_JOBS,
 } from '../../functions/src/apps/waybi/jobRuns.ts';
+import { runPointsCleanup } from '../../functions/src/apps/waybi/pointsCleanup.ts';
 
 // When one of Waybi's scheduled jobs counts as stopped, so waybi-job-runs.yml opens an issue (Dec 29), and that every
 // scheduled job saves its finish. On a fixed clock. Run: npm run check:waybi-job-runs
@@ -109,5 +110,40 @@ check('every Waybi onSchedule job is listed and saves its finish', () => {
       `${job.name} must call markJobDone('${job.name}') when it finishes well`,
     );
 });
+
+// The daily points cleanup: a failed removal of the working copy (it holds places) still lets the points go, but the
+// job isn't counted as done, so the check opens its issue (Dec 29).
+{
+  const calls: string[] = [];
+  const steps = (workFails: boolean, stoppedAt: string | null) => ({
+    removeOldWork: async () => {
+      calls.push('work');
+      if (workFails) throw new Error('read failed');
+      return 2;
+    },
+    prunePoints: async () => {
+      calls.push('points');
+      return { stoppedAt, removed: 5 };
+    },
+    markDone: async () => {
+      calls.push('done');
+    },
+  });
+  const failed = await runPointsCleanup(steps(true, null));
+  assert.deepEqual(calls, ['work', 'points']);
+  assert.equal(failed.markedDone, false);
+  assert.equal(failed.workError, 'read failed');
+  assert.equal(failed.points.removed, 5);
+  calls.length = 0;
+  const whole = await runPointsCleanup(steps(false, null));
+  assert.deepEqual(calls, ['work', 'points', 'done']);
+  assert.equal(whole.workRemoved, 2);
+  calls.length = 0;
+  const stopped = await runPointsCleanup(steps(false, 'time'));
+  assert.deepEqual(calls, ['work', 'points']);
+  assert.equal(stopped.markedDone, false);
+  passed += 1;
+  console.log('ok   a failed working-copy removal still removes the points, but the job is not marked done');
+}
 
 console.log(`\n${passed} checks passed`);
