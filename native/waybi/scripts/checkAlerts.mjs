@@ -283,6 +283,8 @@ check('alerts about you with arrivals off: nobody is listed, by your own answer 
     assert.deepEqual(view.listeners, []);
     assert.deepEqual(view.quietCircles, [{ cid: 'fam', name: 'Family', state: 'off' }]);
   }
+});
+
 check('why nothing reaches you is said once: at the top, or under the places it is true for', () => {
   const kaiIn = (circle, level, breakUntil = null) => ({
     ...circle,
