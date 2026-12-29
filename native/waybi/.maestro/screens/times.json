@@ -1,5 +1,5 @@
 {
- "_note": "Minutes each screens flow took, from the start of its run to the start of the next (phone switches and failures' diagnostics included): the median over #2022's run on 7a9fd27 (Dec 29, 02:06 UTC) where it ran, else the earlier Dec 28 runs: light on the Pixel 7, device over the phone passes. scripts/ciScreensPlan.py shares runs by these; a flow not here counts 2.5.",
+ "_note": "Minutes each screens flow took, from the start of its run to the start of the next (phone switches and failures' diagnostics included): the median over #2022's run on 7a9fd27 (Dec 29, 02:06 UTC) where it ran, else the earlier Dec 28 runs: light on the Pixel 7, device over the phone passes. scripts/ciScreensPlan.py shares runs by these; a flow not here counts 5.",
  "account": {
   "light": 1.7
  },

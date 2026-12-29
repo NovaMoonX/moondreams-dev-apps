@@ -34,7 +34,9 @@ MAX_RUNNERS = 6
 # this many minutes of flows can't finish in it.
 HARD_MIN = 70.0 - SETUP_MIN
 SWITCH_MIN = 0.4  # changing the emulator to another phone
-DEFAULT_MIN = 2.5  # a flow with no measured time yet
+# A flow with no measured time yet: counted high, since a new flow counted at 2.5 that took 3.5 to 7.5 sent a runner
+# past the 70 minutes on #2022 (Dec 29). Once it has run, times.json gets its real time.
+DEFAULT_MIN = 5.0
 PHONES = ["fold-folded", "fold-unfolded", "three-button", "oneplus-12"]
 AGAIN = "whats-new-again"  # five starts of .maestro/ci/whats-new-again.yaml on the unfolded Fold 8
 PARTS = ["screens"] + [f"screens-{n}" for n in range(2, MAX_RUNNERS + 1)]
