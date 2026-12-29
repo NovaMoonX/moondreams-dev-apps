@@ -69,10 +69,10 @@ export function distanceM(
 }
 
 // While walking the points: the entry being built, with its last point, and the finished ones.
-type Open =
+export type Open =
   | { kind: 'stop'; place: KeptPoint; fromMs: number; last: KeptPoint }
   | { kind: 'trip'; fromMs: number; distanceM: number; last: KeptPoint };
-type Walk = { done: DayEntry[]; open: Open | null };
+export type Walk = { done: DayEntry[]; open: Open | null };
 
 const openFor = (p: KeptPoint): Open =>
   p.reason === 'MOVING'
@@ -160,27 +160,46 @@ const joinShortStops = (entries: DayEntry[]): DayEntry[] =>
   }, []);
 
 /**
- * The day's stops, trips and unknown stretches from `dayStartMs` to `dayEndMs` (the person's own midnights), oldest
- * first, as of `nowMs`. The caller passes the day's points and the one point before the day, which says where the day
- * began if it is recent (a heartbeat before midnight); an older one is ignored. Today's last stop is "Here now" only
- * while its points are recent, and a trip is ongoing only while points keep coming.
+ * The points a day is read from: its own, after the one just before midnight, which says where the day began if it is
+ * recent (a heartbeat before midnight); an older one is ignored.
  */
-export function readDay(
+export function pointsOfDay(
   allPoints: KeptPoint[],
   dayStartMs: number,
   dayEndMs: number,
-  nowMs: number,
-): DayEntry[] {
+): KeptPoint[] {
   const sorted = [...allPoints].sort((a, b) => a.atMs - b.atMs);
   const before = sorted.filter((p) => p.atMs < dayStartMs).slice(-1);
   const recentBefore = before
     .filter((p) => dayStartMs - p.atMs <= GAP_MS)
     .map((p): KeptPoint => ({ ...p, atMs: dayStartMs }));
-  const points = [
+  return [
     ...recentBefore,
     ...sorted.filter((p) => p.atMs >= dayStartMs && p.atMs < dayEndMs),
   ];
-  const { done, open } = points.reduce<Walk>(step, { done: [], open: null });
+}
+
+/**
+ * Carries a walk on over the next points, oldest first, leaving `from` as it was. Walking a day in parts gives the
+ * same walk as walking it at once, which is what lets the server keep one and read only the points after it.
+ */
+export function walkOn(from: Walk | null, points: KeptPoint[]): Walk {
+  const { done, open } = points.reduce<Walk>(step, {
+    done: [...(from?.done ?? [])],
+    open: from?.open ?? null,
+  });
+  return { done: joinShortStops(done), open };
+}
+
+/**
+ * The walked day as of `nowMs`. Today's last stop is "Here now" only while its points are recent, and a trip is ongoing
+ * only while points keep coming.
+ */
+export function finishDay(
+  { done, open }: Walk,
+  dayEndMs: number,
+  nowMs: number,
+): DayEntry[] {
   if (open === null) return [];
   const end = Math.min(nowMs, dayEndMs);
   const isToday = nowMs < dayEndMs;
@@ -201,6 +220,23 @@ export function readDay(
             { kind: 'unknown', fromMs: open.last.atMs, toMs: end },
           ];
   return joinShortStops([...done, ...last]);
+}
+
+/**
+ * The day's stops, trips and unknown stretches from `dayStartMs` to `dayEndMs` (the person's own midnights), oldest
+ * first, as of `nowMs`. The caller passes the day's points and the one point before the day.
+ */
+export function readDay(
+  allPoints: KeptPoint[],
+  dayStartMs: number,
+  dayEndMs: number,
+  nowMs: number,
+): DayEntry[] {
+  return finishDay(
+    walkOn(null, pointsOfDay(allPoints, dayStartMs, dayEndMs)),
+    dayEndMs,
+    nowMs,
+  );
 }
 
 /**

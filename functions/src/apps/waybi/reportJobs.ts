@@ -10,6 +10,7 @@ import {
   isReportNumber,
   readReport,
 } from './problemReports.js';
+import { markJobDone } from './jobRunsDone.js';
 import { reportStore } from './reportStore.js';
 import { pushToWaybi } from './waybiDevices.js';
 
@@ -60,6 +61,9 @@ export const clearOldWaybiReports = onSchedule(
   async () => {
     const cleared = await clearOldReports(reportStore(), Date.now());
     if (cleared.failed > 0) logger.error('waybi.reports.clearFailed', cleared);
-    else logger.info('waybi.reports.cleared', cleared);
+    else {
+      logger.info('waybi.reports.cleared', cleared);
+      await markJobDone('clearOldWaybiReports');
+    }
   },
 );
