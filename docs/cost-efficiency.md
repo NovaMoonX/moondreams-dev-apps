@@ -37,7 +37,7 @@ The monthly budget is $10. The bill is in the Google Cloud console under Billing
 | `syncRunwayAccounts` (bank sync, at :05) | about 26,000 | 14% |
 | Everything else, open pages included | about 84,000 | 44% |
 
-Google doesn't report reads by function, so these come from matching each hour's peak to the job running in that minute. The connections sync reads about 3,300 documents an hour, because all 11 live connections are synced every hour whether or not their app changed.
+Google doesn't report reads by function, so these come from matching each hour's peak to the job running in that minute. The connections sync reads about 3,300 documents an hour. All 11 live connections are synced every hour, and each run reads Helm's own copies three times (to compare, to clean up and to count) even when nothing in the source app changed.
 
 ## Log
 
@@ -45,10 +45,10 @@ Newest first. "Expected" is an estimate; "Result" is from the bill.
 
 | Date | Change | PR | Expected | Result |
 |---|---|---|---|---|
-| Planned | Connections sync skips a source that hasn't changed | – | Most of 80,000 reads a day, about $1 a month | – |
 | Planned | One small job checks what is due; heavier jobs run only then | – | About $1–2 a month in Scheduler, plus CPU | – |
 | Planned | Waybi's history reads only new points | – | About $2 a month, and stops it growing with use | – |
 | Building | Each function loads only its own code | – | Part of $2–3 a month in CPU | – |
+| Building | Connections sync leaves Helm's copies alone when the source hasn't changed | – | Over half of its 80,000 reads a day, about $0.75–1 a month | – |
 | Building | Daily alert when a service's usage jumps | – | Catches a spike the next day | – |
 | 2026-12-29 | Review rules for repeat reads and new scheduled jobs | This doc's PR | Stops new costs of the same kind | – |
 
