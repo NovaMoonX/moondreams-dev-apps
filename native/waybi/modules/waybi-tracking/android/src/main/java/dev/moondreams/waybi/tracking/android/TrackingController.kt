@@ -121,6 +121,7 @@ internal object TrackingController {
                 }
                 store.keepOnly(signedIn)
                 GeofenceController.reset(context)
+                SpotFence.remove(context)
                 counters.add(if (signedIn == null) "account.signedOut" else "account.signedIn")
                 if (signedIn != null) SyncWorker.Scheduler.request(context, dev.moondreams.waybi.tracking.SyncUrgency.NOW)
             }
@@ -147,6 +148,7 @@ internal object TrackingController {
         saveStoppedReason(reason?.takeIf { it in STOPPED_REASONS })
         send(Event.Stop(now()))
         GeofenceController.pause(context)
+        SpotFence.remove(context)
     }
 
     /** Why tracking is stopped, while it is; null once it runs again or when nobody gave a reason. */
@@ -191,6 +193,30 @@ internal object TrackingController {
 
     fun isServiceRunning() = service != null
 
+    /**
+     * The 15-minute check found the service missing (#2051): put the spot fence up around the last spot, so its event
+     * can start the service. Counted as spotFence.asked or spotFence.skipped.<why>.
+     */
+    fun spotFenceCheck(appContext: Context) {
+        init(appContext)
+        if (state.mode == Mode.STOPPED || service != null) return
+        val at = state.lastPersisted ?: state.lastAccepted ?: run { counters.add("spotFence.skipped.noSpot"); return }
+        val why = SpotFence.putIfDue(context, at.lat, at.lon, PowerSaveNotice.sharingNow(context), now())
+        counters.add(if (why == null) "spotFence.asked" else "spotFence.skipped.$why")
+    }
+
+    /** The spot fence fired: Android allows a service start from a geofence event, so start it and pick tracking up. */
+    fun resumeFromSpotFence(appContext: Context) {
+        init(appContext)
+        if (state.mode == Mode.STOPPED) return
+        if (service != null) {
+            counters.add("spotFence.serviceAlready")
+            return
+        }
+        counters.add(if (startService(needBackground = true)) "spotFence.serviceStarted" else "spotFence.serviceRefused")
+        restoreState()
+    }
+
     fun powerSave(): Boolean = context.getSystemService(android.os.PowerManager::class.java)?.isPowerSaveMode == true
 
     /**
@@ -224,6 +250,7 @@ internal object TrackingController {
     fun attach(s: TrackingService) {
         service = s
         counters.add("service.started")
+        SpotFence.serviceBack(context)
         serviceStarting = false
         thread.execute {
             endFallback()

@@ -20,8 +20,11 @@ class TrackingWatchdog(context: Context, params: WorkerParameters) : Worker(cont
     override fun doWork(): Result {
         TrackingController.init(applicationContext)
         TrackingController.counters.add("watchdog.runs")
-        if (!TrackingController.isServiceRunning()) TrackingController.counters.add("watchdog.serviceMissing")
+        val missing = !TrackingController.isServiceRunning()
+        if (missing) TrackingController.counters.add("watchdog.serviceMissing")
         TrackingController.resumeIfTracking(applicationContext)
+        // Android often refuses the start from here; a geofence event may start it instead (SpotFence, #2051).
+        if (missing) TrackingController.spotFenceCheck(applicationContext)
         return Result.success()
     }
 

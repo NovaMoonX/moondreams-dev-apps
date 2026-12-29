@@ -10,8 +10,10 @@
 #      spot from B follows within 3 minutes. This stage only reports.
 #   4. Waybi opened: a spot from B must reach the database within 60 seconds.
 #   5. Unrestricted, service left running: opening Waybi brings it back into the foreground.
-#   6. The server's silent push wakes Waybi closed for a fresh spot, after power saving went on and off; its
-#      notifications pictured (#1856). Then Waybi is force stopped with them showing, to prove whether Android takes
+#   6. The morning after power saving (#2051): the server's one high-priority push spent while the mode holds Waybi
+#      down, the last spot over 20 minutes old, the mode off and nothing more sent; Waybi's own check and its spot fence
+#      must bring a new spot within 20 minutes (MORNING_CASE still or moved). Then the server's two notifications
+#      pictured (#1856). Then Waybi is force stopped with them showing, to prove whether Android takes
 #      them away (Dec 29: Samsung's Maximum power saving may force stop Waybi). Reports, never fails, on that.
 #   7. The phone's own quiet notification (Dec 29): power saving turned on while Waybi tracks posts "Power saving
 #      may pause sharing" on its own silent channel; turned off, it goes away. Then posted again and Waybi force stopped,
@@ -91,7 +93,8 @@ PLACE=A
 feed_mode=console
 feed() {
   local lat lon
-  if [ "$PLACE" = A ]; then lat=40.680000; lon=-73.950000; else lat=40.880000; lon=-73.950000; fi
+  # C: 300 m north of B, for the morning case where the phone moved while power saving was on.
+  case "$PLACE" in A) lat=40.680000; lon=-73.950000 ;; C) lat=40.882700; lon=-73.950000 ;; *) lat=40.880000; lon=-73.950000 ;; esac
   if [ "$feed_mode" = console ]; then
     adb emu geo fix "$lon" "$lat" > /dev/null 2>&1 || true
   else
@@ -101,6 +104,7 @@ feed() {
 phone_has_location() { timeout 20 adb shell dumpsys location < /dev/null 2>/dev/null | grep "last location=Location" > /dev/null; }
 feed_for() { local end=$(( $(date +%s) + $1 )); while [ "$(date +%s)" -lt "$end" ]; do feed; sleep 5; done; }
 at_b() { awk -v l="$(newest_lat)" 'BEGIN { exit !(l > 40.85) }'; }
+at_c() { awk -v l="$(newest_lat)" 'BEGIN { exit !(l > 40.8815) }'; }
 
 adb shell svc power stayon true > /dev/null 2>&1 || true
 adb shell cmd location set-location-enabled true > /dev/null 2>&1 || true
@@ -290,70 +294,64 @@ if timeout 30 adb root < /dev/null > /dev/null 2>&1 && timeout 30 adb wait-for-d
     timeout 15 adb logcat -d < /dev/null 2>/dev/null | grep -E "Start proc [0-9]+:$PKG|ActivityManager.*$PKG" | tail -n 12 || true
     fail "Waybi's process ($ALIVE) was running before the silent push, so the push can't be shown to start it."
   fi
+  # The morning after a night of power saving (#2051, the coordinator's case, Dec 29). On a real phone the server's one
+  # high-priority push, 45 minutes after the last spot, goes out while the mode still holds Waybi back, so it is spent;
+  # the hourly pushes after it are normal priority, which Android never lets start a location service. So here: that
+  # push is sent while Waybi is held down, the mode stays on until the last spot is past staleAfterMs (20 minutes),
+  # then it goes off and nothing more is sent. Waybi's own 15-minute check runs by itself, finds its service missing
+  # and puts the spot fence up (SpotFence), whose event may start the service. A new spot must then reach the server
+  # within 20 minutes of the mode ending: up to 15 for the check, 5 for the event, a fix and the upload. MORNING_CASE
+  # is still (the phone stays where its last spot was) or moved (it moved 300 m while the mode was on).
+  MORNING_CASE=${MORNING_CASE:-still}
+  note "Silent push: the server's first push, sent while Waybi is held down by the mode (spent): $(push --es kind waybi-quiet-check)"
+  sleep 10
+  for _ in 1 2 3; do
+    PID=$(adb shell pidof $PKG < /dev/null | tr -d '\r')
+    [ -z "$PID" ] && break
+    timeout 15 adb shell am kill $PKG < /dev/null > /dev/null 2>&1 || true
+    timeout 15 adb shell "kill -9 $PID" < /dev/null > /dev/null 2>&1 || true
+    sleep 2
+  done
+  [ "$MORNING_CASE" = moved ] && PLACE=C
+  HELD=$(date +%s)
+  while :; do
+    phone_ms=$(timeout 10 adb shell date +%s%3N < /dev/null | tr -d '\r')
+    age_ms=$(( ${phone_ms:-0} - $(newest_key) ))
+    [ "$age_ms" -gt 1230000 ] && break
+    [ $(( $(date +%s) - HELD )) -gt 1800 ] && fail "the last spot didn't pass 20 minutes old with the mode on."
+    feed; sleep 10
+  done
+  ALIVE=$(adb shell pidof $PKG < /dev/null | tr -d '\r')
+  [ -z "$ALIVE" ] || { timeout 15 adb shell "kill -9 $ALIVE" < /dev/null > /dev/null 2>&1 || true; sleep 2; }
   adb shell settings put global low_power 0 < /dev/null
   adb shell dumpsys battery reset < /dev/null
   timeout 15 adb shell cmd appops set $PKG RUN_ANY_IN_BACKGROUND allow < /dev/null > /dev/null 2>&1 || true
-  # Nova, Dec 29: sharing has to pick up once power saving is off, so a new spot must reach the server. The push's
-  # resume asks for a fresh spot only once the last one kept is older than the still pace (TrackingEngine.afterGap,
-  # stationaryIntervalMs, 5 min); the first run's spot was under a minute old at the push, so none was due. Wait,
-  # with Waybi still closed and the mode off, until the newest spot on the server is past that age, as on a real phone
-  # where the server pushes only after 45 quiet minutes.
-  PACE_MS=300000
-  for _ in $(seq 1 90); do
-    phone_ms=$(timeout 10 adb shell date +%s%3N < /dev/null | tr -d '\r')
-    age_ms=$(( ${phone_ms:-0} - $(newest_key) ))
-    [ "$age_ms" -gt $(( PACE_MS + 20000 )) ] && break
-    feed; sleep 5
-  done
-  # Waybi's own 15-minute check (TrackingWatchdog) may start it first once the mode is off (the first probe: it did,
-  # about 5 minutes after). That is the faster way back, so it counts too: then no push is sent, and the step below
-  # still needs a new spot on the server.
-  SELF=$(adb shell pidof $PKG < /dev/null | tr -d '\r')
-  if [ -n "$SELF" ]; then
-    note "Silent push: Waybi started again by itself while closed, with the mode off, before the push (counters below say which wake)."
-  else
-    note "Silent push: the newest spot was $(( age_ms / 1000 )) s old when the push was sent."
-  fi
+  note "Morning ($MORNING_CASE): the mode is off, the last spot $(( age_ms / 1000 )) s old, nothing more sent."
+  SELF=""
   BEFORE=$(newest_key)
-  note "Silent push: power saving went on and off with Waybi closed, process before the push: ${ALIVE:-none}."
-  MARK="waybi-ci-push-$(date +%s)"
+  MARK="waybi-ci-morning-$(date +%s)"
   timeout 15 adb shell log -t WaybiCI "$MARK" < /dev/null || true
   after_push() { timeout 15 adb logcat -d < /dev/null 2>/dev/null | sed -n "/$MARK/,\$p"; }
-  [ -n "$SELF" ] || note "Silent push: Android's answer to the broadcast: $(push --es kind waybi-quiet-check)"
-  # What this proves: the push reaches Waybi closed and its handler resumes tracking. Whether that resume takes a new
-  # spot depends on how old the saved one is: here it is a few minutes old, under the 5-minute pace for a phone that
-  # is still, so the right answer is no new spot (#1881's run kept none, Dec 25). The server only pushes after 45 min
-  # with no spot; that case, the old spot let go and a fresh one kept at once, is ResumeTest's
-  # openingAfterAGapAsksForAFreshSpotAndLetsTheOldOneGo, the same resume (opened) this handler calls.
-  # A still phone sends a heartbeat spot every 15 minutes (TrackingConfig.heartbeatMs), and only a gap past 20 minutes
-  # (staleAfterMs) makes a resume take a fresh spot at once; the wait here is shorter than that, so the new spot is the
-  # next heartbeat: up to 15 minutes after the last one kept. On a real phone the mode lasts longer, so the resume's
-  # fresh spot comes at once (TrackingEngine.afterGap). A heartbeat alone is one waiting point, so it goes up in the
-  # next batch, 5 minutes later (SyncWorker, BATCHED); the probe's fourth run kept it on the phone but stopped 2.5
-  # minutes before that upload. So up to 21 minutes: one heartbeat, one batch and a minute to spare.
-  woke=no; fresh=no; PUSHED=$(date +%s)
-  while [ $(( $(date +%s) - PUSHED )) -lt 1260 ]; do
-    # grep reads to the end (no -q): with pipefail, an early exit leaves the log reader killed by SIGPIPE, the pipeline
-    # fails and a push that did arrive reads as lost (#2022, Dec 28: "tracking resumed" was in the log 6 s after it).
+  woke=yes; fresh=no; PUSHED=$(date +%s)
+  while [ $(( $(date +%s) - PUSHED )) -lt 1200 ]; do
     feed_for 5
-    { [ -n "$SELF" ] || after_push | grep "Waybi quiet check: tracking resumed" > /dev/null; } && woke=yes
-    [ "$(newest_key)" != "$BEFORE" ] && at_b && fresh=yes
-    [ "$woke" = yes ] && [ "$fresh" = yes ] && break
+    if [ "$(newest_key)" != "$BEFORE" ]; then
+      if [ "$MORNING_CASE" = moved ]; then at_c && fresh=yes; else at_b && fresh=yes; fi
+    fi
+    [ "$fresh" = yes ] && break
   done
   TOOK=$(( $(date +%s) - PUSHED ))
-  counters "silent push"
-  echo "::group::Silent push: the phone's log after the push"
-  after_push | grep -E "RNFirebase|FirebaseMessaging|HeadlessJs|ReactNativeJS|WaybiTracking|ActivityManager.*$PKG" | tail -n 60 || true
+  counters "the morning after power saving ($MORNING_CASE)"
+  echo "::group::Morning: the phone's log after the mode ended"
+  after_push | grep -E "WaybiTracking|WaybiCI|ActivityManager.*$PKG|can not have location|SpotFence|Geofence" | tail -n 60 || true
   echo "::endgroup::"
-  [ "$woke" = yes ] || fail "the server's silent push didn't reach Waybi's tracking within 21 minutes with Waybi closed."
-  if [ -n "$SELF" ]; then
-    note "Silent push: not needed, Waybi's own check had started it; a new spot came: $fresh (${TOOK} s after the wait)."
-  else
-    note "Silent push: the push reached Waybi closed and resumed tracking; a new spot came: $fresh (${TOOK} s after the push)."
+  if after_push | grep -q "can not have location"; then
+    note "Morning ($MORNING_CASE): Android started the service from the background WITHOUT location access."
   fi
-  [ "$fresh" = yes ] || fail "tracking was resumed after power saving, but no new spot reached the server within 21 minutes (one heartbeat and its upload)."
+  note "Morning ($MORNING_CASE): a new spot came: $fresh (${TOOK} s after the mode ended)."
+  [ "$fresh" = yes ] || fail "the morning after power saving ($MORNING_CASE): no new spot reached the server within 20 minutes of the mode ending."
+  echo "Tracking after power saving: the morning case ($MORNING_CASE), with the first push spent, brought a new spot ${TOOK} s after the mode ended." >> "$OUT/proved.txt"
 
-  echo "The server's silent push started Waybi after Android had ended its process, and resumed tracking (#1856)." >> "$OUT/proved.txt"
   # The notifications, with Waybi in the background so Android shows them itself, as it would from the server.
   adb shell cmd uimode night no < /dev/null > /dev/null 2>&1 || true
   shade() {
