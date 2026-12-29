@@ -28,6 +28,7 @@ The rest of the conventions live in `docs/conventions/`, one file per topic, so 
 | Firestore reads or writes, listeners, queries, Redux, performance | `state-data.md` |
 | `firestore.rules`, `storage.rules`, `database.rules.json`, indexes | `firestore-rules.md` |
 | `functions/` | `cloud-functions.md` |
+| What something costs to run: a scheduled job, a trigger, a sync, a cost fix (add its row to the log) | `docs/cost-efficiency.md`, `cloud-functions.md` |
 | Sharing, exports, copies, public pages, pushes, previews | `security-privacy.md` |
 | Another app's data, sharing between apps, Nomos, a connected Google service, or any change to what an app stores | `connections.md` |
 | Checking your work (typecheck, browser, timezones, docs) | `validation.md` |
