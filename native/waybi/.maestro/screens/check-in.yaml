@@ -31,6 +31,19 @@ appId: dev.moondreams.waybi
     id: person-check-in
 - extendedWaitUntil:
     visible: 'Asked at .*'
+    timeout: 15000
+    optional: true
+# On three-button the first tap once went nowhere with the sheet just settled (#2022's screens-4): tap once more, with a
+# picture named for it so it shows in the run's files and is never silent.
+- runFlow:
+    when:
+      notVisible: 'Asked at .*'
+    commands:
+      - takeScreenshot: second-tap-check-in
+      - tapOn:
+          id: person-check-in
+- extendedWaitUntil:
+    visible: 'Asked at .*'
     timeout: 30000
 - takeScreenshot: 02-check-in-asked
 
