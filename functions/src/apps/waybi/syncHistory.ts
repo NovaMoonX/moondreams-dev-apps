@@ -101,6 +101,9 @@ const historyStore = (root: Reference): HistoryStore => ({
         false,
       );
   },
+  removeWork: async (uid) => {
+    await root.child(`waybi/historyWork/${uid}`).remove();
+  },
 });
 
 /**

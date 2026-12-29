@@ -103,6 +103,7 @@ export type HistoryStore = {
   readWork(uid: string): Promise<unknown>;
   /** Keeps the walk if `replacesWork` says so, in a transaction (concurrent runs). */
   writeWork(uid: string, work: HistoryWork): Promise<void>;
+  removeWork(uid: string): Promise<void>;
 };
 
 /** A zone the runtime knows, or UTC: a bad or missing zone never stops the day from being worked out. */
@@ -337,6 +338,14 @@ export async function updateHistory(
   const days: string[] = [];
   let pointsRead = first === null ? 0 : 1;
   let carriedOn = false;
+  // A late batch with nothing newer: its points are worked in with the next newer one, which has to read them all.
+  if (
+    first === null &&
+    cursor !== null &&
+    spotAtMs !== null &&
+    spotAtMs <= cursor - SETTLE_MS
+  )
+    await store.removeWork(uid);
   if (first !== null) {
     // From the day of the last point already worked in: that day may have ended "here now", and the days since may
     // have no points at all (phone off), so each is worked out again up to today.

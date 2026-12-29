@@ -86,6 +86,9 @@ function memory(zone: string | null) {
     writeWork: async (_u, next) => {
       if (replacesWork(work, next)) work = asStored(next);
     },
+    removeWork: async () => {
+      work = null;
+    },
   };
   return {
     store,
@@ -559,6 +562,20 @@ await check(
     );
     assert.equal(run.carriedOn, false);
     assert.deepEqual(said.days.get(key), whole(said, key, now + MIN));
+    // The same batch with nothing newer beside it runs first and works nothing out; the next upload has to find it.
+    const alone = memory(NY);
+    await liveDrive(alone, midnight, 3);
+    late(alone);
+    const none = await updateHistory(
+      alone.store,
+      'kai',
+      now + 1,
+      lunch + 35 * MIN,
+    );
+    assert.deepEqual(none.days, []);
+    alone.add(now + MIN, HOME, 'MOVING');
+    await updateHistory(alone.store, 'kai', now + MIN, now + MIN);
+    assert.deepEqual(alone.days.get(key), whole(alone, key, now + MIN));
     // Nothing says so: the next whole read finds them, and the end of the day always does.
     const silent = memory(NY);
     await liveDrive(silent, midnight, 3);

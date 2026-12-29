@@ -16,7 +16,7 @@ Every upload worked today's history out from all of the day's points, so each on
 
 - `waybi/historyWork/{uid}` keeps the walk (`Walk` in `dayHistory.ts`) for today only, up to 10 minutes before the newest point. The next upload reads the points after that and carries on. Walking a day in parts gives the same walk as walking it at once.
 - 10 minutes is the core's silence rule, the furthest back it dates a STOP.
-- The whole day is read when the record is missing, from another day, zone or version of the code; when the uploaded spot is older than the record, which means the whole batch is; once every 2 hours; and always once the day has ended.
+- The whole day is read when the record is missing, from another day, zone or version of the code; when the uploaded spot is older than the record, which means the whole batch is (with nothing newer to work in, the record is dropped, so the next upload reads the day whole); once every 2 hours; and always once the day has ended.
 - When two runs finish at once, the record from the later whole read wins, then the one that got further.
 - The record holds places. It has no rule, so no client can read or write it. Account deletion removes it, and `pruneWaybiPoints` removes one that ends more than 2 days ago.
 
