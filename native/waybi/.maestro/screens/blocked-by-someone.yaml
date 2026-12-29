@@ -32,6 +32,10 @@ appId: dev.moondreams.waybi
 - waitForAnimationToEnd:
     timeout: 3000
 - takeScreenshot: 02-their-page
+# The same words as for someone Hidden or on a break.
+- assertVisible:
+    id: person-alerts
+    text: Alerts about Kai
 
 # Alerts about Kai reads as it does for someone Hidden too, never Kai's own level or break.
 - tapOn:
@@ -52,7 +56,7 @@ appId: dev.moondreams.waybi
     commands:
       - tapOn: Show .* more place.*
 - scrollUntilVisible:
-    element: Alerts only come from places they share.*
+    element: Kai can turn off any of these.*
     direction: DOWN
     visibilityPercentage: 100
 - swipe:

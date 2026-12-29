@@ -94,7 +94,7 @@ import { useDevLook } from '@/map/devLook';
 import { storeLabelLayer } from '@/map/storeLabels';
 import { useLiveRecords } from '@/map/useLiveRecords';
 import { MAP_TILES_URL, mapDataAt, useCirclePlaces, useWhereNames, type WhereAsk } from '@/map/useWhereNames';
-import { isMoving, type LatLon, metersBetween, type WhereAccess, whereLine } from '@/map/whereLine';
+import { isMoving, type LatLon, metersBetween, placeAt, type WhereAccess, whereLine } from '@/map/whereLine';
 import { PersonPage } from '@/person/PersonPage';
 import { useMyLivePause } from '@/live/useMyLivePause';
 import { useReceivedLog } from '@/tracking/useReceivedLog';
@@ -1830,6 +1830,7 @@ export default function MapHome() {
                 liveLine={openPerson.liveLine}
                 // How far away they are has its own card on the page.
                 whereLine={whereOf(openPerson, () => null)}
+                place={openPerson.access === 'street' && openPerson.spot ? placeAt(openPerson.spot, circlePlaces) : null}
                 metersAway={recentMySpot && openPerson.spot ? metersBetween(recentMySpot, openPerson.spot) : null}
                 mySpot={myPace === 'moving' ? 'moving' : 'still'}
                 units={units}

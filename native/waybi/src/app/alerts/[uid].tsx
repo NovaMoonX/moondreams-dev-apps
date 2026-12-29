@@ -18,12 +18,17 @@ import {
   chipLabel,
   ownerLine,
   placeGroups,
+  placeNow,
   placesHeading,
   quietLine,
   quietSaidAtTop,
+  saysWhyQuiet,
   toggled,
+  withoutPlace,
 } from '@/data/alertsModel';
 import { useGrants } from '@/data/grants';
+import { PlaceIcon } from '@/places/parts';
+import type { PlaceKind } from '@/places/placeModel';
 import { useShowError } from '@/debug/DebugDetails';
 
 /** Places shown before "Show N more places", as the board draws three. */
@@ -31,9 +36,19 @@ const FIRST_PLACES = 3;
 
 // Alerts for you about one person (MVP 16, boards AlertsFor and DarkAlertsFor): for each place of the circles you
 // share with them, whether you get a message when they get there and when they leave. Only the places of shared
-// circles are listed: the rules keep a person's own places to themselves.
+// circles are listed: the rules keep a person's own places to themselves. Opened from the bell on their page, it starts
+// with the place they're at now (`at` and `seen`, src/person/bellModel.ts; Nova, Dec 29: "we should consider their
+// intent"); opened any other way, or once that isn't theirs to see, it's the plain list.
 export default function AlertsForScreen() {
-  const { uid: ownerUid = '' } = useLocalSearchParams<{ uid: string }>();
+  const {
+    uid: ownerUid = '',
+    at,
+    seen,
+  } = useLocalSearchParams<{
+    uid: string;
+    at?: string;
+    seen?: string;
+  }>();
   const { user } = useAuth();
   const myUid = user?.uid ?? '';
   // Nobody hears about themselves (the rules refuse a viewer's record about their own uid), so a link to your own
@@ -46,6 +61,7 @@ export default function AlertsForScreen() {
   const [showAll, setShowAll] = useState(false);
   const muted = String(useCSSVariable('--color-muted-foreground') ?? '');
   const nowMs = useMinuteClock();
+  const [openedMs] = useState(() => Date.now());
   useAndroidBack(goBack);
 
   const error = circlesError ?? choicesError;
@@ -56,14 +72,22 @@ export default function AlertsForScreen() {
   // They read here as they do on the map: with no grant, as Hidden (`asSeen`), whatever their level or break says. So
   // someone who blocked this person looks the same on both, and this page never gives the block away.
   const granted = useGrants(myUid || null, isMe ? [] : [ownerUid], true)[ownerUid];
-  const view = useMemo(() => {
-    if (!circles || !choices || granted === undefined) return null;
-    const seen = circles.map((circle) => ({
+  const seenCircles = useMemo(() => {
+    if (!circles || granted === undefined) return null;
+    return circles.map((circle) => ({
       ...circle,
       members: circle.members.map((member) => (member.uid === ownerUid ? asSeen(member, granted) : member)),
     }));
-    return alertsFor(ownerUid, seen, choices, nowMs);
-  }, [circles, choices, granted, ownerUid, nowMs]);
+  }, [circles, granted, ownerUid]);
+  const view = useMemo(
+    () => (seenCircles && choices ? alertsFor(ownerUid, seenCircles, choices, nowMs) : null),
+    [seenCircles, choices, ownerUid, nowMs],
+  );
+  const now =
+    view && seenCircles
+      ? placeNow(view, ownerUid, seenCircles, at ? { pid: at, isOld: seen === 'last' } : null, nowMs - openedMs, nowMs)
+      : null;
+  const rest = view ? withoutPlace(view, now?.place.pid ?? null) : null;
   const name = useMemo(
     () => circles?.flatMap((circle) => circle.members).find((member) => member.uid === ownerUid)?.name ?? 'this person',
     [circles, ownerUid],
@@ -74,10 +98,10 @@ export default function AlertsForScreen() {
       showError(`Couldn't change the alert for ${place.name}. Try again.`, failure),
     );
 
-  const places = view?.places ?? [];
+  const places = rest?.places ?? [];
   // More than one shared circle: each circle's places under its own name and picture, so two places called Home can be
   // told apart (build lane, #2020's review). One circle: one list, no heading, as before.
-  const groups = view ? placeGroups(view) : [];
+  const groups = rest ? placeGroups(rest) : [];
   const grouped = groups.length > 0 && groups[0].heading !== null;
   const shown = showAll || grouped ? places : places.slice(0, FIRST_PLACES);
   const hidden = places.length - shown.length;
@@ -91,12 +115,15 @@ export default function AlertsForScreen() {
       <View testID='alerts-for-screen' className='gap-[14px]'>
         {/* The same page top as every other page (#1959). */}
         <PageHeader title={view ? `Alerts about ${name}` : ' '} />
-        <View className='flex-row items-center gap-[14px]'>
-          <AlertPerson uid={ownerUid} name={name} cid={view?.circles[0]?.cid ?? null} />
-          <Text className='text-muted-foreground min-w-0 flex-1 font-sans text-sm'>
-            {view ? <Copy text={ownerLine(name, view.circles)} /> : ' '}
-          </Text>
-        </View>
+        {/* Only when nothing reaches you: the list itself says the rest (Nova, Dec 29's drawing). */}
+        {view && saysWhyQuiet(view) ? (
+          <View className='flex-row items-center gap-[14px]' testID='alerts-why-quiet'>
+            <AlertPerson uid={ownerUid} name={name} cid={view.circles[0]?.cid ?? null} />
+            <Text className='text-muted-foreground min-w-0 flex-1 font-sans text-sm'>
+              <Copy text={ownerLine(name, view.circles)} />
+            </Text>
+          </View>
+        ) : null}
 
         {notifications === 'not-asked' || notifications === 'off' ? (
           <View className='bg-secondary gap-3 rounded-[20px] p-4' testID='alerts-notifications-off'>
@@ -118,8 +145,21 @@ export default function AlertsForScreen() {
 
         {view && view.circles.length > 0 ? (
           <>
-            {grouped ? null : <GroupHeading>{placesHeading(view.circles)}</GroupHeading>}
-            {places.length === 0 ? (
+            {now ? (
+              <>
+                <GroupHeading>{now.heading}</GroupHeading>
+                <PlaceNowCard
+                  place={now.place}
+                  name={name}
+                  addedBy={addedByLine(now.place, view.places, myUid)}
+                  onFlip={(kind) => flip(now.place, kind)}
+                />
+              </>
+            ) : null}
+            {grouped || (now && places.length === 0) ? null : (
+              <GroupHeading>{placesHeading(view.circles, now !== null)}</GroupHeading>
+            )}
+            {places.length === 0 && now ? null : places.length === 0 ? (
               <Text className='text-muted-foreground font-sans text-[15px] leading-5'>
                 <Copy
                   text={`No places in ${circleNames.join(' or ')} yet. Once someone adds one on **Places**, you can choose to hear about it here.`}
@@ -158,12 +198,55 @@ export default function AlertsForScreen() {
             <Note
               icon='eye'
               // Nova, Dec 27: the quiet switch stays private, with this line under the setting ("Yes to both").
-              text={`Alerts only come from places they share. ${name} can turn off alerts for any place, and you won't be told. None reach you while ${name} takes a break.`}
+              text={`${name} can turn off any of these, and you won't be told.`}
             />
           </>
         ) : null}
       </View>
     </Screen>
+  );
+}
+
+/** The place they're at, with its two alerts as rows: leaving first, since they're already there. */
+function PlaceNowCard({
+  place,
+  name,
+  addedBy,
+  onFlip,
+}: {
+  place: AlertPlace;
+  name: string;
+  addedBy: string | null;
+  onFlip: (kind: AlertKind) => void;
+}) {
+  const rows = [
+    { kind: 'leave', words: 'When they leave' },
+    { kind: 'arrive', words: 'When they arrive' },
+  ] as const;
+  return (
+    <View testID='alerts-place-now'>
+      <Card>
+        <View className='flex-row items-center gap-3 pt-4 pb-1'>
+          <PlaceIcon kind={place.kind as PlaceKind} />
+          <View className='min-w-0 flex-1'>
+            <Text className='font-sans-extrabold text-foreground text-lg'>{place.name}</Text>
+            {addedBy ? <Text className='text-muted-foreground font-sans text-[13px]'>{addedBy}</Text> : null}
+          </View>
+        </View>
+        {rows.map(({ kind, words }) => (
+          <View key={kind} className='min-h-[60px] flex-row items-center gap-3 py-1.5'>
+            <Text className='font-sans-bold text-foreground min-w-0 flex-1 text-base'>{words}</Text>
+            <AlertBell
+              isOn={place.choice[kind]}
+              onPress={() => onFlip(kind)}
+              accessibilityLabel={chipLabel(name, kind, place.name)}
+              testID={`alert-${kind}-${place.pid}`}
+            />
+          </View>
+        ))}
+        <RowLine />
+      </Card>
+    </View>
   );
 }
 

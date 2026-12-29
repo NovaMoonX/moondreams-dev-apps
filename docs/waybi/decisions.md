@@ -14,6 +14,10 @@ Questions for the owner that can wait. Each lane adds its own here and on its ta
 
 ## Log
 
+### Dec 29
+
+- **A person's page has a bell in the corner and no stacked buttons** (11:09 AM and 11:26 AM ET, "These look great!"): **Directions** and **Check in** share a row, and the bell replaces the **Alerts** button. The bell is solid only when an alert is on for the place they're at now. It opens the alerts on that place, "either modify the alerts for the current place or create a new place"; adding a place from someone else's spot is still open. "Most likely within 50 ft" leaves the page for the help center. As a rule for every screen: "We should also consider/weigh user likely-intent like this."
+
 ### Dec 28
 
 - **Blocking, reporting, removing and Waybi's rules** (1:45 AM CT, "Yes to all"): built as drawn, with the rules text she was sent. A block saves who blocked whom, which only the blocker sees. The person blocked isn't told. The person who made a circle can take someone out of it ([#1940](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1940) blocks and removes; reporting and the rules follow in their own PRs, the rules last, since they promise the other two). Why: [the decision record](../decisions/2026-12-28-waybi-blocking.md).

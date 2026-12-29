@@ -139,6 +139,47 @@ export function alertsFor(
   };
 }
 
+/** Whether a member's circle sees their spot now (`memberShows` in breakTimes.ts: `live`, `spot` or `goLive`). */
+export const showsSpot = ({ level, breakUntil, goLive }: CircleMember, nowMs: number): boolean => {
+  if (level === 'nothing' || (breakUntil !== null && breakUntil > nowMs)) return false;
+  return level !== 'places' || (goLive !== null && goLive.until > nowMs);
+};
+
+/** What the bell on their page hands over: the place they're at, and whether that was now or an older spot. */
+export type OpenedAt = { pid: string; isOld: boolean };
+
+/**
+ * The place the alerts open on when they come from the bell on someone's page (Nova, Dec 29): the one they're at, first
+ * and ready to change. Null, so the list stays as it is, unless a circle holding that place shows the viewer their spot
+ * right now. So a break, Hidden, a block or Arrive & leave never says where they are, even if it starts while this is
+ * open. The words come from the hand-over, since nothing here reads their spot: after `NOW_LASTS_MS` it isn't "now".
+ */
+export function placeNow(
+  view: AlertsFor,
+  ownerUid: string,
+  circles: CircleRead[],
+  openedAt: OpenedAt | null,
+  openForMs: number,
+  nowMs: number,
+): { place: AlertPlace; heading: string } | null {
+  if (openedAt === null) return null;
+  const place = view.places.find(({ pid }) => pid === openedAt.pid);
+  const isSeen = circles.some((circle) => {
+    const owner = circle.members.find((member) => member.uid === ownerUid);
+    if (!owner || !circle.places.some(({ pid }) => pid === openedAt.pid)) return false;
+    return showsSpot(owner, nowMs);
+  });
+  if (!place || !isSeen) return null;
+  return { place, heading: openedAt.isOld || openForMs > NOW_LASTS_MS ? 'Last seen there' : 'There now' };
+}
+
+/** How long "There now" stays true on a screen left open. */
+export const NOW_LASTS_MS = 5 * 60 * 1000;
+
+/** The rest of the places, once one is on top. */
+export const withoutPlace = (view: AlertsFor, pid: string | null): AlertsFor =>
+  pid === null ? view : { ...view, places: view.places.filter((place) => place.pid !== pid) };
+
 /** One heading's places on Alerts about someone: the circle(s) they come from, or none with one shared circle. */
 export type AlertPlaceGroup = { key: string; heading: string | null; cid: string | null; places: AlertPlace[] };
 
@@ -202,9 +243,12 @@ export function ownerLine(name: string, circles: SharedCircle[]): string {
   return `${name} shares nothing with ${bold(circles)} right now`;
 }
 
-/** The heading over Kai's places: "Places in Family and Friends · Tell me when Kai". */
-export const placesHeading = (circles: SharedCircle[]) =>
-  `Places in ${listNames(circles.map((circle) => circle.name))}`;
+/** Whether the line under the title is needed: only when nothing reaches you, or you share no circle anymore. */
+export const saysWhyQuiet = ({ circles }: AlertsFor) => circles.every(({ state }) => state !== 'hears');
+
+/** The heading over Kai's places: "Places in Family and Friends", or "Other places" under the one they're at. */
+export const placesHeading = (circles: SharedCircle[], hasPlaceNow = false) =>
+  hasPlaceNow ? 'Other places' : `Places in ${listNames(circles.map((circle) => circle.name))}`;
 
 /**
  * Whether the line at the top (`ownerLine`) already says why no place sends anything: every circle you share is quiet, and

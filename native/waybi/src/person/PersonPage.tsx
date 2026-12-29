@@ -1,6 +1,5 @@
 import { Button } from '@moondreams/native-ui';
-import { router } from 'expo-router';
-import { Bell, CarFront, InfoIcon, Shield } from 'lucide-react-native';
+import { InfoIcon, Shield } from 'lucide-react-native';
 import { useEffect } from 'react';
 import { AccessibilityInfo, Linking, Platform, Pressable, Text, View } from 'react-native';
 import { useCSSVariable } from 'uniwind';
@@ -14,8 +13,11 @@ import { useShowError } from '@/debug/DebugDetails';
 import { directionsFrom } from '@/lib/directions';
 import { formatDistance, type Units } from '@/lib/units';
 import { openInMapsAction } from '@/map/openInMaps';
+import { type PlaceNow } from '@/person/bellModel';
+import { AlertsBell } from '@/person/AlertsBell';
+import { DirectionsIcon } from '@/person/DirectionsIcon';
 import { keepUnits, type PersonStatus } from '@/person/personLine';
-import { closeFact, directionsButton, exactLine, type MySpot, updatedFact } from '@/person/personSummary';
+import { closeFact, directionsButton, type MySpot, updatedFact } from '@/person/personSummary';
 import type { StoredPhoto } from '@/photos/photoModel';
 
 type Props = PersonStatus & {
@@ -23,6 +25,8 @@ type Props = PersonStatus & {
   name: string | null;
   photo: StoredPhoto | null;
   spot: { lat: number; lon: number; accuracyM: number } | null;
+  /** The circle's place they're at, the one the line under their name says; null anywhere else. */
+  place: PlaceNow | null;
   /** Meters from the viewer's own spot; null when this phone has sent none lately. */
   metersAway: number | null;
   mySpot: MySpot;
@@ -39,7 +43,11 @@ type Props = PersonStatus & {
 /** One of the two cards under the name: a small label over a bold value, read aloud as one. */
 function FactCard({ label, value, dot }: { label: string; value: string; dot?: 'live' | 'stale' }) {
   return (
-    <View accessible accessibilityLabel={`${label}, ${value}`} className='bg-muted min-w-[140px] flex-1 rounded-[18px] px-3.5 py-3'>
+    <View
+      accessible
+      accessibilityLabel={`${label}, ${value}`}
+      className='bg-muted min-w-[140px] flex-1 rounded-[18px] px-3.5 py-3'
+    >
       <Text className='font-sans-bold text-muted-foreground text-[13px]'>{label}</Text>
       <View className='flex-row items-center gap-2'>
         {dot ? <View className={`h-[9px] w-[9px] rounded-full ${dot === 'live' ? 'bg-live' : 'bg-stale'}`} /> : null}
@@ -51,7 +59,7 @@ function FactCard({ label, value, dot }: { label: string; value: string; dot?: '
 
 /**
  * A person's page (#1602; canvas boards ScreenPerson and DarkPerson): who they are, where, how fresh and how close, and
- * **Directions to {name}**. It takes the place of the list in the map's own sheet, so the map stays live above it and
+ * what you can do. The layout is Nova's pick of Dec 29 (third of three, with the bell in the corner). It takes the place of the list in the map's own sheet, so the map stays live above it and
  * everything it says comes from the same reading as their row and pin (src/app/(tabs)/map.tsx).
  */
 export function PersonPage({
@@ -59,6 +67,7 @@ export function PersonPage({
   name,
   photo,
   spot,
+  place,
   metersAway,
   mySpot,
   units,
@@ -73,7 +82,6 @@ export function PersonPage({
   const shownName = name ?? UNNAMED;
   const muted = String(useCSSVariable('--color-muted-foreground') ?? '');
   const onPrimary = String(useCSSVariable('--color-primary-foreground') ?? '');
-  const ink = String(useCSSVariable('--color-foreground') ?? '');
   const line = personLine(status, nowMs);
   const age = spotMs === null ? '' : formatAge(spotMs, nowMs);
   const updated = spotMs === null ? null : updatedFact(freshness, age);
@@ -81,7 +89,6 @@ export function PersonPage({
     { meters: metersAway, accuracyM: spot?.accuracyM ?? null, freshness, mine: mySpot },
     (meters) => formatDistance(meters, units),
   );
-  const exact = spot === null || updated === null ? null : exactLine(spot.accuracyM > 0 ? spot.accuracyM : null, units);
   const platform = Platform.OS === 'ios' ? 'ios' : 'android';
   const action =
     spotMs === null
@@ -133,84 +140,70 @@ export function PersonPage({
           >
             {shownName}
           </Text>
-          <Text
-            testID='person-page-line'
-            accessibilityLabel={spokenLine(line)}
-            className='font-sans text-muted-foreground text-[15px]'
+          {/* While Live is slowed the line says why, and a tap on it says what that means. */}
+          <Pressable
+            testID={onExplainLive ? 'person-page-live-info' : undefined}
+            disabled={!onExplainLive}
+            accessible={onExplainLive !== undefined}
+            accessibilityRole={onExplainLive ? 'button' : undefined}
+            accessibilityLabel={onExplainLive ? `${spokenLine(line)}. What this means` : undefined}
+            hitSlop={{ top: 10, bottom: 14 }}
+            onPress={onExplainLive}
+            className='flex-row items-center gap-1.5 self-start active:opacity-70'
           >
-            {keepUnits(line)}
-          </Text>
+            <Text
+              testID='person-page-line'
+              accessibilityLabel={spokenLine(line)}
+              className='font-sans text-muted-foreground shrink text-[15px]'
+            >
+              {keepUnits(line)}
+            </Text>
+            {onExplainLive ? <InfoIcon size={18} color={muted} strokeWidth={2} /> : null}
+          </Pressable>
           {/* Why Live slowed takes the line, so where they are follows it here, where there's room for both. */}
           {liveLine && whereLine ? (
             <Text accessibilityLabel={spokenLine(whereLine)} className='font-sans text-muted-foreground text-[15px]'>
               {keepUnits(whereLine)}
             </Text>
           ) : null}
-          {/* How exact the spot is, small, under where they are (Nova, Dec 28: helpful, but quieter). */}
-          {exact ? (
-            <Text testID='person-page-exact' className='font-sans text-muted-foreground text-[13px]'>
-              {exact}
-            </Text>
-          ) : null}
         </View>
-        {onExplainLive ? (
-          <Pressable
-            testID='person-page-live-info'
-            accessibilityRole='button'
-            accessibilityLabel='What Live slowed means'
-            onPress={onExplainLive}
-            className='-mr-3 h-12 w-12 items-center justify-center rounded-full'
-          >
-            <InfoIcon size={20} color={muted} strokeWidth={2} />
-          </Pressable>
-        ) : null}
+        <AlertsBell uid={uid} name={shownName} freshness={freshness} place={place} seesSpot={spot !== null} />
       </View>
 
       {updated ? (
         // The cards wrap onto two rows when larger text needs the width.
         <View className='flex-row flex-wrap gap-2.5'>
-          <FactCard {...updated} dot={freshness === 'live' ? 'live' : freshness === 'gettingOld' ? 'stale' : undefined} />
+          <FactCard
+            {...updated}
+            dot={freshness === 'live' ? 'live' : freshness === 'gettingOld' ? 'stale' : undefined}
+          />
           {close ? <FactCard {...close} /> : null}
         </View>
       ) : null}
 
-      {freshness === 'break' ? (
-        <Text className='font-sans text-muted-foreground px-1 text-[15px]'>
-          While they take a break, you don&apos;t see where they are.
-        </Text>
-      ) : null}
+      {/* What you can do now shares a row and wraps when larger text needs it (Nova, Dec 29: not every button needs the
+          full width). Without the name, since the page is already theirs; screen readers keep it. */}
+      <CheckInAsk
+        uid={uid}
+        name={shownName}
+        beside={
+          directions ? (
+            <Button
+              testID='person-directions'
+              size='half'
+              accessibilityLabel={directionsButton(name)}
+              icon={<DirectionsIcon color={onPrimary} />}
+              onPress={openDirections}
+            >
+              Directions
+            </Button>
+          ) : null
+        }
+      />
 
-      {/* Directions, then Alerts under it, full width and without the name: the page is already theirs (Nova, Dec 28,
-          who expects more buttons under Directions later). Screen readers keep the name. */}
-      <View className='gap-2.5'>
-        {directions ? (
-          <Button
-            testID='person-directions'
-            size='full'
-            accessibilityLabel={directionsButton(name)}
-            icon={<CarFront size={20} color={onPrimary} strokeWidth={2.2} />}
-            onPress={openDirections}
-          >
-            Directions
-          </Button>
-        ) : null}
-        {/* Their arrive and leave alerts (src/app/alerts/[uid].tsx), on their page so they're found where people look (#1722). */}
-        <Button
-          testID='person-alerts'
-          variant='outline'
-          size='full'
-          accessibilityLabel={`Alerts about ${shownName}`}
-          icon={<Bell size={20} color={ink} strokeWidth={2.2} />}
-          onPress={() => router.push({ pathname: '/alerts/[uid]', params: { uid } })}
-        >
-          Alerts
-        </Button>
-        {/* Ask how they are (#1679): only their own tap on the answer shares anything. */}
-        <CheckInAsk uid={uid} name={shownName} />
-      </View>
+      {/* **Their day** (day history, #1607) goes here as a row, once others can see it. */}
 
-      {/* "{name}'s day" (day history, #1607) goes here, under Alerts, once others can see it. */}
-
+      {/* Always the last thing on the page, whatever they share (Nova asked, Dec 29). */}
       <Pressable
         testID='person-block'
         accessibilityRole='button'

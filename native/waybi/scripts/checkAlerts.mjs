@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
+import { memberShows } from '../src/data/breakTimes.ts';
 import { asSeen } from '../src/blocks/blockModel.ts';
 import {
   alertRecord,
@@ -14,10 +15,15 @@ import {
   placesHeading,
   addedByLine,
   placeGroups,
+  placeNow,
+  NOW_LASTS_MS,
+  saysWhyQuiet,
+  showsSpot,
   quietLine,
   quietSaidAtTop,
   readAlertChoices,
   toggled,
+  withoutPlace,
 } from '../src/data/alertsModel.ts';
 
 const NOW = Date.UTC(2026, 11, 22, 18);
@@ -225,6 +231,68 @@ check('a place sends nothing until the break ends only when every circle that wo
   assert.deepEqual(reason([onBreak(family, 'live'), atLevel(friends, 'nothing')]).Home, 'break');
   assert.equal(quietLine('Kai', 'break'), "Nothing reaches you until Kai's break ends");
   assert.equal(quietLine('Kai', 'nothing'), 'Nothing reaches you until Kai shares again');
+});
+
+check("opened from the bell, the place they're at comes first and isn't listed twice (Nova, Dec 29)", () => {
+  const circles = [family, friends];
+  const view = alertsFor('kai', circles, { 'p-school': { arrive: false, leave: true } }, NOW);
+  const at = (over = {}, openFor = 0, now = NOW) =>
+    placeNow(view, 'kai', circles, { pid: 'p-school', isOld: false, ...over }, openFor, now);
+  assert.equal(at().heading, 'There now');
+  assert.equal(at().place.name, 'School');
+  assert.deepEqual(at().place.choice, { arrive: false, leave: true });
+  assert.ok(!withoutPlace(view, 'p-school').places.some((p) => p.pid === 'p-school'));
+  assert.equal(withoutPlace(view, null), view);
+  assert.equal(placesHeading(view.circles, true), 'Other places');
+  // Never "now" for an old spot, or on a screen left open.
+  assert.equal(at({ isOld: true }).heading, 'Last seen there');
+  assert.equal(at({}, NOW_LASTS_MS + 1).heading, 'Last seen there');
+  // Opened another way, or for a place that has gone.
+  assert.equal(placeNow(view, 'kai', circles, null, 0, NOW), null);
+  assert.equal(at({ pid: 'p-gone' }), null);
+});
+
+check("a break, Hidden, a block or Arrive & leave never says where they are, even once it's open", () => {
+  const as = (level, breakUntil = null, granted = true, goLive = null) => [
+    {
+      ...family,
+      members: family.members.map((m) =>
+        m.uid === 'kai' ? asSeen({ ...member('kai', 'Kai', level, breakUntil), goLive }, granted) : m,
+      ),
+    },
+  ];
+  const now = (circles) =>
+    placeNow(alertsFor('kai', circles, {}, NOW), 'kai', circles, { pid: 'p-school', isOld: false }, 0, NOW);
+  assert.notEqual(now(as('live')), null);
+  assert.notEqual(now(as('places', null, true, { until: NOW + HOUR, note: null })), null);
+  assert.equal(now(as('live', NOW + HOUR)), null);
+  assert.equal(now(as('nothing')), null);
+  assert.equal(now(as('places')), null);
+  assert.equal(now(as('stream', null, false)), null);
+  // Friends sees Kai's spot, but School is Family's, which is on a break: still nothing.
+  const both = [...as('live', NOW + HOUR), { ...friends, members: friends.members.map((m) => (m.uid === 'kai' ? member('kai', 'Kai', 'live') : m)) }];
+  assert.equal(now(both), null);
+});
+
+check('who shows their spot is the same answer as the map gives', () => {
+  for (const level of ['stream', 'live', 'places', 'nothing'])
+    for (const breakUntil of [null, NOW + HOUR, NOW - HOUR])
+      for (const goLive of [null, { until: NOW + HOUR, note: null }, { until: NOW - HOUR, note: null }]) {
+        const m = { ...member('kai', 'Kai', level, breakUntil), goLive };
+        assert.equal(showsSpot(m, NOW), ['live', 'spot', 'goLive'].includes(memberShows(m, NOW)), JSON.stringify(m));
+      }
+});
+
+check('the line under the title shows only when nothing reaches you', () => {
+  const kaiIn = (level, breakUntil = null) => ({
+    ...family,
+    members: family.members.map((m) => (m.uid === 'kai' ? member('kai', 'Kai', level, breakUntil) : m)),
+  });
+  assert.equal(saysWhyQuiet(alertsFor('kai', [family, friends], {}, NOW)), false);
+  assert.equal(saysWhyQuiet(alertsFor('kai', [kaiIn('nothing'), friends], {}, NOW)), false);
+  assert.equal(saysWhyQuiet(alertsFor('kai', [kaiIn('nothing')], {}, NOW)), true);
+  assert.equal(saysWhyQuiet(alertsFor('kai', [kaiIn('live', NOW + HOUR)], {}, NOW)), true);
+  assert.equal(saysWhyQuiet(alertsFor('nobody', [family], {}, NOW)), true);
 });
 
 check('why nothing reaches you is said once: at the top, or under the places it is true for', () => {
