@@ -73,7 +73,7 @@ function devWhere(at: { lat: number; lng: number; points: number } | null, place
     .map((p) => ({ p, m: Math.hypot((p.lat - at.lat) * 111320, (p.lng - at.lng) * 111320 * Math.cos((at.lat * Math.PI) / 180)) }))
     .sort((a, b) => a.m - b.m)[0];
   const where = `${at.lat.toFixed(4)},${at.lng.toFixed(4)} from ${at.points} points`;
-  return near ? `, stay ${where}, nearest ${near.p.key} ${Math.round(near.m)} m r${near.p.radiusM}` : `, stay ${where}`;
+  return near ? `, stay ${where}, nearest ${near.p.key} ${Math.round(near.m)} meters, radius ${near.p.radiusM} meters` : `, stay ${where}`;
 }
 
 /** How many times, 2 s apart, a stay waits for its spot's map data before giving up until the map is opened again. */
