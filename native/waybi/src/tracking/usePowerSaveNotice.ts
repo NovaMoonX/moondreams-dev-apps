@@ -1,0 +1,92 @@
+import { useEffect, useState } from 'react';
+import { Platform } from 'react-native';
+
+import {
+  type CircleMember,
+  watchMyCircleIds,
+  watchMyDirectShares,
+  watchMyMembership,
+} from '@/data/sharing';
+
+import {
+  isTrackingAvailable,
+  setSharingWindow,
+} from '../../modules/waybi-tracking';
+import { sharingWindow } from './sharingWindow';
+
+/**
+ * Keeps the phone told when the person shares with someone, so its quiet power-saving notification (Dec 29,
+ * PowerSaveNotice.kt) never shows to someone Hidden everywhere or on a break everywhere. Reads only the person's own
+ * records: their circle list, their own member record in each, and their one-to-one shares. Android only.
+ */
+export function usePowerSaveNotice(uid: string | null): void {
+  const [cids, setCids] = useState<string[] | null>(null);
+  const [mine, setMine] = useState<Record<string, CircleMember | null>>({});
+  const [untils, setUntils] = useState<number[] | null>(null);
+  const [tick, setTick] = useState(0);
+  const on = Platform.OS === 'android' && isTrackingAvailable && uid !== null;
+
+  useEffect(() => {
+    if (!on || uid === null) return;
+    const fail = (error: Error) =>
+      console.warn(
+        'Could not read sharing for the power saving notification',
+        error,
+      );
+    const stopIds = watchMyCircleIds(uid, setCids, fail);
+    const stopShares = watchMyDirectShares(
+      uid,
+      (shares) => setUntils(shares.map((s) => s.until)),
+      fail,
+    );
+    return () => {
+      stopIds();
+      stopShares();
+    };
+  }, [on, uid]);
+
+  const key = (cids ?? []).slice().sort().join(',');
+  useEffect(() => {
+    if (!on || uid === null) return;
+    const ids = key ? key.split(',') : [];
+    const fail = (error: Error) =>
+      console.warn(
+        'Could not read a circle for the power saving notification',
+        error,
+      );
+    const stops = ids.map((cid) =>
+      watchMyMembership(
+        cid,
+        uid,
+        (m) => setMine((now) => ({ ...now, [cid]: m })),
+        fail,
+      ),
+    );
+    return () => stops.forEach((stop) => stop());
+  }, [on, uid, key]);
+
+  useEffect(() => {
+    // Told only once every read is in, so a half-read list never says "not sharing" or "sharing" by mistake.
+    if (
+      !on ||
+      cids === null ||
+      untils === null ||
+      cids.some((cid) => !(cid in mine))
+    )
+      return;
+    const members = cids.map((cid) => mine[cid] ?? null);
+    const nowMs = Date.now();
+    const w = sharingWindow(members, untils, nowMs);
+    setSharingWindow(w.fromMs, w.untilMs);
+    // A break or a share that ends while nothing else changes: worked out again then (at most an hour apart).
+    const next = [w.fromMs, w.untilMs].filter(
+      (t) => t > nowMs && Number.isFinite(t),
+    );
+    if (next.length === 0) return;
+    const timer = setTimeout(
+      () => setTick((n) => n + 1),
+      Math.min(Math.min(...next) - nowMs + 1000, 60 * 60 * 1000),
+    );
+    return () => clearTimeout(timer);
+  }, [on, cids, mine, untils, tick]);
+}

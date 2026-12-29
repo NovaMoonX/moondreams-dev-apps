@@ -213,6 +213,31 @@ class TrackingService : Service() {
     }
 
     /**
+     * One fix now, as power saving turns on (TrackingController.powerSaveChanged): it may close Waybi next, so the spot
+     * the circles see is as new as the phone allows. Goes through the core like any fix (it keeps it or not), and what
+     * waits goes up at once. Best effort: power saving may hold GPS back.
+     */
+    fun lastSpot() {
+        main.post {
+            try {
+                fused.getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, com.google.android.gms.tasks.CancellationTokenSource().token)
+                    .addOnSuccessListener { l ->
+                        if (l != null && isNewFix(l, withinMs = 0)) {
+                            TrackingController.sample(l, passive = false)
+                            TrackingController.counters.add("powerSave.lastSpot")
+                        } else {
+                            TrackingController.counters.add("powerSave.lastSpotNone")
+                        }
+                        SyncWorker.Scheduler.request(this, dev.moondreams.waybi.tracking.SyncUrgency.NOW)
+                    }
+                    .addOnFailureListener { TrackingController.counters.add("powerSave.lastSpotNone") }
+            } catch (e: SecurityException) {
+                TrackingController.counters.add("errors.permission")
+            }
+        }
+    }
+
+    /**
      * Back in the foreground if Android took that away while the service kept running (Dec 24, Nova's Mac: with power
      * saving and background limits, the service stayed alive without its notification, and nothing ever asked again,
      * so it only got background spots, even with Waybi open). Called when Waybi opens or a check runs; Android allows

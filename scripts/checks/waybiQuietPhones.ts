@@ -5,6 +5,8 @@ import {
   planQuiet,
   QUIET_AFTER_MS,
   QUIET_FROM_VERSION,
+  QUIET_TAG,
+  RETRY_AFTER_MS,
   QUIET_WAIT_AFTER_ASK_MS,
   quietPush,
   quietReady,
@@ -15,7 +17,7 @@ import {
   versionAtLeast,
 } from '../../functions/src/apps/waybi/quietPhones.ts';
 
-// When a sharer's phone goes quiet (Dec 24): one silent push, a notification only when no spot follows, on Nova's
+// When a sharer's phone goes quiet (Dec 24): a silent push, again now and then (Dec 29), a notification only when no spot follows, on Nova's
 // timing, never for a phone that is only still. On a fixed clock. Run: npm run check:waybi-quiet-phones
 
 let passed = 0;
@@ -43,15 +45,20 @@ function run(over: Partial<QuietFacts>, toMs: number, spots: number[] = []) {
   let state: QuietState | null = null;
   let spotAt = SPOT;
   const silent: number[] = [];
+  const priorities: string[] = [];
   const notified: number[] = [];
   for (let t = SPOT; t <= toMs; t += 15 * MIN) {
     spotAt = Math.max(spotAt, ...spots.filter((s) => s <= t));
-    const plan = planQuiet(base({ ...over, nowMs: t, spot: { atMs: spotAt, stopped: over.spot?.stopped }, state }));
-    if (plan.silent) silent.push((t - spotAt) / MIN);
+    const announcedAt = typeof over.announcedAt === 'number' && over.announcedAt <= t ? over.announcedAt : null;
+    const plan = planQuiet(base({ ...over, nowMs: t, spot: { atMs: spotAt, stopped: over.spot?.stopped }, announcedAt, state }));
+    if (plan.silent) {
+      silent.push((t - spotAt) / MIN);
+      priorities.push(plan.priority ?? 'none');
+    }
     if (plan.notify) notified.push((t - spotAt) / HOUR);
     state = plan.next;
   }
-  return { silent, notified, state };
+  return { silent, priorities, notified, state };
 }
 
 check('a phone sending spots is left alone', () => {
@@ -69,15 +76,68 @@ check('a still Android phone that answers the silent push with a spot is never n
 
 check("Nova's timing: silent first, then 1 hour, 4 hours and once a day for 3 days, then nothing", () => {
   const r = run({}, SPOT + 6 * 24 * HOUR);
-  assert.deepEqual(r.silent, [45]);
+  assert.deepEqual(r.silent, [45, 90, 180, 360, 720, 1440]);
   assert.deepEqual(r.notified, [1, 4, 28, 52, 76]);
+});
+
+check('retries: the silent push again at 1.5, 3, 6, 12 and 24 hours, high priority first and normal after', () => {
+  assert.deepEqual(RETRY_AFTER_MS, [1.5 * HOUR, 3 * HOUR, 6 * HOUR, 12 * HOUR, 24 * HOUR]);
+  const r = run({}, SPOT + 3 * 24 * HOUR);
+  assert.deepEqual(r.silent, [45, 90, 180, 360, 720, 1440]);
+  assert.deepEqual(r.priorities, ['high', 'normal', 'normal', 'normal', 'normal', 'normal']);
+});
+
+check('retries stop once a spot comes: a phone that answers the 3-hour retry gets nothing more', () => {
+  const back = SPOT + 3 * HOUR + 2 * MIN;
+  const r = run({}, back + 30 * MIN, [back]);
+  assert.deepEqual(r.silent, [45, 90, 180]);
+  assert.equal(r.state, null, 'a fresh spot clears what was kept');
+});
+
+check('retries only go to Android phones, and never to someone Hidden or on a break everywhere', () => {
+  assert.deepEqual(run({ platforms: ['ios'] }, SPOT + 2 * 24 * HOUR).silent, []);
+  assert.deepEqual(run({ sharing: false }, SPOT + 2 * 24 * HOUR).silent, []);
+  // isSharing is what makes `sharing` false for Hidden everywhere or a break everywhere (checked below).
+  assert.equal(isSharing([{ level: 'nothing' }, { level: 'live', breakUntil: SPOT + 30 * HOUR }], [], SPOT + HOUR), false);
+});
+
+check('retries go whatever the notification setting says: they fix tracking, they show nothing', () => {
+  const r = run({ alertsOn: false }, SPOT + 2 * 24 * HOUR);
+  assert.deepEqual(r.silent, [45, 90, 180, 360, 720, 1440]);
+  assert.deepEqual(r.notified, []);
+});
+
+check('a first check that comes late sends one push, not every retry already past', () => {
+  const first = planQuiet(base({ nowMs: SPOT + 7 * HOUR }));
+  assert.equal(first.silent, true);
+  assert.equal(first.priority, 'high');
+  assert.equal(first.next?.retries, 3, '1.5, 3 and 6 hours count as done');
+  const next = planQuiet(base({ nowMs: SPOT + 7 * HOUR + SILENT_WAIT_MS, state: first.next }));
+  assert.equal(next.silent, false, 'the next retry is at 12 hours');
+  // A state kept before retries existed (no count) picks up from when its first push went.
+  const old = planQuiet(base({ nowMs: SPOT + 3 * HOUR, state: { spotAt: SPOT, silentAt: SPOT + 45 * MIN, notified: 1 } }));
+  assert.equal(old.silent, true);
+  assert.equal(old.priority, 'normal');
+});
+
+check("the phone's own power-saving notification stands for the server's next quiet one, not for later ones", () => {
+  // Power saving on 10 minutes after the last spot: the phone notified its person itself.
+  const r = run({ announcedAt: SPOT + 10 * MIN }, SPOT + 6 * 24 * HOUR);
+  assert.deepEqual(r.notified, [4, 28, 52, 76], 'the 1-hour one is skipped; the rest go, in case Android took the phone\'s away');
+  assert.deepEqual(r.silent, [45, 90, 180, 360, 720, 1440], 'retries still go');
+  // Announced after the 1-hour notification: the 4-hour one is the one skipped.
+  assert.deepEqual(run({ announcedAt: SPOT + 2 * HOUR }, SPOT + 30 * HOUR).notified, [1, 28]);
+  // An announcement from before this spot is about an earlier spell, and skips nothing.
+  assert.deepEqual(run({ announcedAt: SPOT - MIN }, SPOT + 5 * HOUR).notified, [1, 4]);
+  // A phone that said tracking stopped (a permission off) is told so whatever it announced.
+  assert.deepEqual(run({ announcedAt: SPOT + 10 * MIN, spot: { atMs: SPOT, stopped: 'location-off' } }, SPOT + 5 * HOUR).notified, [1, 4]);
 });
 
 check('a new spot starts over', () => {
   const back = SPOT + 5 * HOUR;
   const r = run({}, back + 2 * HOUR, [back]);
   assert.deepEqual(r.notified, [1, 4, 1]);
-  assert.deepEqual(r.silent, [45, 45]);
+  assert.deepEqual(r.silent, [45, 90, 180, 45, 90]);
 });
 
 check('the silent push gets its wait before any notification', () => {
@@ -134,6 +194,10 @@ check('someone at Arrive & leave only hears what their circles miss, not that th
   assert.equal(quietPush('stopped', false).body, 'Your circles may not hear when you arrive or leave. Tap to turn location back on.');
   assert.equal(quietPush('quiet', false).title, "Your location isn't updating");
   assert.equal(quietPush('stopped', false).title, "Waybi can't get your location");
+  // One tag, shared with the phone's own power-saving notification, so a later one replaces an earlier one.
+  assert.equal(QUIET_TAG, 'waybi-quiet');
+  assert.equal(quietPush('quiet').tag, QUIET_TAG);
+  assert.equal(quietPush('stopped').tag, QUIET_TAG);
 });
 
 check('the job waits until Android phones have been asked for the version that answers the silent push for a day', () => {

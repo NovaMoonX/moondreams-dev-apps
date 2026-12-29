@@ -48,6 +48,13 @@ async function checkOne(root: Reference, uid: string, live: unknown, nowMs: numb
   // can't answer, so its owner would be notified for nothing (Nova, Dec 28: "Yes to all").
   const answering = devices.filter((d) => d.platform === 'ios' || versionAtLeast(d.appVersion));
   const state = stateRaw.val() as QuietState | null;
+  // When a phone said it notified its person that power saving paused sharing (`powerSaveAt` on its device row).
+  // TODO(rule): the phone can't write this yet: `waybi/devices/{uid}/{install}` refuses any field it doesn't list, and
+  // adding `powerSaveAt` (a number, owner-only like the rest of the row) is a database rule change that waits on Nova.
+  // Until then this reads nothing and every quiet notification goes as before.
+  const announcedAt = Object.values((devicesRaw.val() ?? {}) as Record<string, { powerSaveAt?: unknown } | null>).reduce<
+    number | null
+  >((at, row) => (typeof row?.powerSaveAt === 'number' && row.powerSaveAt > (at ?? 0) ? row.powerSaveAt : at), null);
   const plan = planQuiet({
     nowMs,
     spot,
@@ -55,17 +62,21 @@ async function checkOne(root: Reference, uid: string, live: unknown, nowMs: numb
     platforms: answering.map((d) => d.platform),
     allPlatforms: devices.map((d) => d.platform),
     alertsOn: setting.val() !== false,
+    announcedAt,
     state: state && typeof state.spotAt === 'number' ? state : null,
   });
   if (plan.silent) {
     const tokens = answering.filter((d) => d.platform === 'android').map((d) => d.token);
-    // Data only, high priority: Android wakes Waybi for it and may let it start its tracking service. Nothing shows.
+    // Data only: Android wakes Waybi for it and may let it start its tracking service. Nothing shows. The first is high
+    // priority; the retries are normal, delivered when the phone next wakes (after power saving, say), so they keep a
+    // longer life to wait for that.
+    const priority = plan.priority ?? 'high';
     const answer = await getMessaging().sendEachForMulticast({
       tokens,
       data: { kind: 'waybi-quiet-check' },
-      android: { priority: 'high', ttl: 15 * 60 * 1000, collapseKey: 'waybi-quiet-check' },
+      android: { priority, ttl: (priority === 'high' ? 15 : 90) * 60 * 1000, collapseKey: 'waybi-quiet-check' },
     });
-    logger.info('waybi.quiet.silent', { sent: answer.successCount, failed: answer.failureCount });
+    logger.info('waybi.quiet.silent', { priority, sent: answer.successCount, failed: answer.failureCount });
   }
   if (plan.notify) {
     await pushToWaybi(root, [uid], quietPush(plan.notify, showsSpot(members, directUntils, nowMs)));
@@ -79,7 +90,10 @@ async function checkOne(root: Reference, uid: string, live: unknown, nowMs: numb
   }
 }
 
-/** Every 15 minutes: a silent push to a sharer's quiet phone, then a notification only if no spot follows (quietPhones.ts). */
+/**
+ * Every 15 minutes: a silent push to a sharer's quiet phone, sent again now and then while it stays quiet, and a
+ * notification only if no spot follows (quietPhones.ts).
+ */
 export const nudgeQuietWaybiPhones = onSchedule(
   { schedule: 'every 15 minutes', region: 'us-central1', timeoutSeconds: 300 },
   async () => {

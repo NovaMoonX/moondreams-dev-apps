@@ -144,6 +144,23 @@ class WaybiTrackingModule : Module() {
             TrackingController.resumeIfTracking(context, opened = true)
         }
 
+        // The server's silent push woke Waybi (src/tracking/quietCheck.ts): the same check as opening it, counted apart
+        // so the tracking log tells what brought tracking back.
+        AsyncFunction("resumeFromPush") {
+            TrackingController.init(context)
+            TrackingController.counters.add("wakes.push")
+            TrackingController.resumeIfTracking(context, opened = true)
+        }
+
+        // The quiet notification when power saving pauses sharing (PowerSaveNotice): the person's setting, and when
+        // they share with someone (src/tracking/powerSaveNotice.ts works it out from their circles and shares).
+        Function("getPowerSaveNotice") { PowerSaveNotice.isOn(context) }
+        Function("setPowerSaveNotice") { on: Boolean -> PowerSaveNotice.setOn(context, on) }
+        Function("setSharingWindow") { fromMs: Double, untilMs: Double ->
+            fun asMs(v: Double) = if (v.isFinite()) v.toLong() else if (v > 0) Long.MAX_VALUE else 0L
+            PowerSaveNotice.setWindow(context, asMs(fromMs), asMs(untilMs))
+        }
+
         AsyncFunction("setDemand") { untilMs: Double ->
             TrackingController.init(context)
             TrackingController.send(Event.Demand(TrackingController.now(), untilMs.toLong()))
