@@ -16,7 +16,9 @@ import { useCSSVariable } from 'uniwind';
 
 import { useAccountGone } from '@/account/useAccountGone';
 import { AuthProvider, useAuth } from '@/auth/AuthProvider';
+import { RemovedFromCircle } from '@/circles/RemovedFromCircle';
 import { DebugDetailsProvider } from '@/debug/DebugDetails';
+import { logRouterMoves, useRouteLog } from '@/debug/navLog';
 import { useRememberTimeZone } from '@/history/timeZone';
 import { useLiveDriver } from '@/live/useLiveDriver';
 import { startAppCheck } from '@/lib/firebase/appCheck';
@@ -26,16 +28,23 @@ import { markIntroSeen, useIntroSeen } from '@/onboarding/introSeen';
 import { startRoute } from '@/onboarding/startRoute';
 import { PermissionWatch } from '@/permissions/PermissionWatch';
 import { UpdateRequired } from '@/versionGate/UpdateRequired';
-import { useVersionGate } from '@/versionGate/versionGate';
+import { OpeningCover } from '@/versionGate/OpeningCover';
+import { appReady, startVersionGate, useVersionGate } from '@/versionGate/versionGate';
 import { useKeepPhotoInCircles } from '@/data/photos';
 import { useWaitingChoices } from '@/data/useWaitingChoices';
 import { useWatchPlaces } from '@/places/useWatchPlaces';
+import { useReportOutbox } from '@/reports/outbox';
+import { ShakeToReport } from '@/reports/ShakeToReport';
+import { reportsAreClosed } from '@/reports/useOpenReport';
+import { useReportNews } from '@/reports/useReportNews';
 import { useResumeOnOpen } from '@/tracking/useResumeOnOpen';
 
 // Pip's splash stays up until the fonts are in and any earlier sign-in is restored, so no screen draws in the
 // system font or flashes the sign-in screen first.
 SplashScreen.preventAutoHideAsync();
 startAppCheck();
+// Asked now, so the answer is usually in before the first screen: an old version never shows its map first.
+startVersionGate();
 
 export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts({
@@ -55,8 +64,12 @@ export default function RootLayout() {
       <AuthProvider>
         <DebugDetailsProvider>
           <StatusBar style='auto' />
-          <Routes />
-          <PermissionWatch />
+          <OpeningCover>
+            <Routes />
+            <PermissionWatch />
+            <RemovedFromCircle />
+            <ShakeToReport />
+          </OpeningCover>
         </DebugDetailsProvider>
       </AuthProvider>
     </NativeUIProvider>
@@ -66,8 +79,12 @@ export default function RootLayout() {
 // Signed out, only the sign-in screens are reachable, with the welcome intro in front of them until this phone has
 // been through it once; signed in, everything but them. An install older than the version gate sees only the update
 // screen.
+// Development builds only: which way a lost first tap went (src/debug/navLog.ts).
+logRouterMoves();
+
 function Routes() {
   const { user, checking } = useAuth();
+  useRouteLog();
   // Live sending follows the person's own sharing wherever they are in the app, not only on the map.
   useLiveDriver(user?.uid ?? null);
   // Level changes and breaks made with no signal go up once there's one, even after Waybi was closed (#1832).
@@ -87,9 +104,15 @@ function Routes() {
   useResumeOnOpen(user != null);
   // Your photo, copied into each circle you join or make (src/data/photos.ts).
   useKeepPhotoInCircles(user?.uid ?? null);
+  // Problem reports waiting on the phone go out once there's a signal, and a tap on their news opens the report.
+  useReportOutbox(user?.uid ?? null);
+  useReportNews(ready && user !== null && !gate.updateRequired);
+  useEffect(() => reportsAreClosed.set(gate.updateRequired), [gate.updateRequired]);
 
   useEffect(() => {
-    if (ready) SplashScreen.hideAsync();
+    if (!ready) return;
+    SplashScreen.hideAsync();
+    appReady();
   }, [ready]);
 
   // Someone with an account already knows what Waybi is: after signing out they land on sign-in.
@@ -114,13 +137,13 @@ function Routes() {
         <Stack.Screen name='account' />
         <Stack.Screen name='whats-new' />
         <Stack.Screen name='add-phone' />
+        <Stack.Screen name='blocked' />
         <Stack.Screen name='delete-account' />
         <Stack.Screen name='onboarding/start-or-join' />
         <Stack.Screen name='onboarding/start' />
         <Stack.Screen name='onboarding/join' />
         <Stack.Screen name='onboarding/ready' />
         <Stack.Screen name='onboarding/photo' />
-        <Stack.Screen name='circles/index' />
         <Stack.Screen name='circles/[cid]' />
         <Stack.Screen name='circles/[cid]/sees' />
         <Stack.Screen name='places/add' />
@@ -131,6 +154,10 @@ function Routes() {
         <Stack.Screen name='places/[key]' />
         <Stack.Screen name='alerts/index' />
         <Stack.Screen name='alerts/[uid]' />
+        <Stack.Screen name='report/index' />
+        <Stack.Screen name='report/sent' />
+        <Stack.Screen name='reports/index' />
+        <Stack.Screen name='reports/[number]' />
         <Stack.Screen name='tracking' />
         <Stack.Screen name='location-ask' />
         <Stack.Screen name='location-needed' />
@@ -140,6 +167,7 @@ function Routes() {
         <Stack.Screen name='dev/visits' />
         <Stack.Screen name='dev/theme' />
         <Stack.Screen name='dev/look' />
+        <Stack.Screen name='dev/opening' />
       </Stack.Protected>
       <Stack.Protected guard={user === null} redirectTo={start}>
         {/* Once the intro is seen (Skip, the last page or "I already have an account"), the welcome gives way to

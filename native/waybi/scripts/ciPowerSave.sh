@@ -93,7 +93,7 @@ feed() {
     timeout 15 adb shell cmd location providers set-test-provider-location gps --location "$lat,$lon" --accuracy 5 < /dev/null > /dev/null 2>&1 || true
   fi
 }
-phone_has_location() { timeout 20 adb shell dumpsys location < /dev/null 2>/dev/null | grep -q "last location=Location"; }
+phone_has_location() { timeout 20 adb shell dumpsys location < /dev/null 2>/dev/null | grep "last location=Location" > /dev/null; }
 feed_for() { local end=$(( $(date +%s) + $1 )); while [ "$(date +%s)" -lt "$end" ]; do feed; sleep 5; done; }
 at_b() { awk -v l="$(newest_lat)" 'BEGIN { exit !(l > 40.85) }'; }
 
@@ -179,7 +179,7 @@ if [ "$self" = no ]; then
 fi
 adb exec-out screencap -p > "$OUT/power-save-02-after.png" 2>/dev/null || true
 counters "end"
-in_foreground() { timeout 20 adb shell dumpsys activity services "$PKG/.tracking.android.TrackingService" < /dev/null 2>/dev/null | grep -q "isForeground=true"; }
+in_foreground() { timeout 20 adb shell dumpsys activity services "$PKG/.tracking.android.TrackingService" < /dev/null 2>/dev/null | grep "isForeground=true" > /dev/null; }
 in_foreground || fail "Waybi opened after power saving: the tracking service isn't in the foreground (no tracking notification)."
 
 # 5. Unrestricted battery, with the service left running (Nova's Mac, Dec 24): Android limits Waybi in the background
@@ -262,8 +262,10 @@ if timeout 30 adb root < /dev/null > /dev/null 2>&1 && timeout 30 adb wait-for-d
   # openingAfterAGapAsksForAFreshSpotAndLetsTheOldOneGo, the same resume (opened) this handler calls.
   woke=no; fresh=no
   for _ in $(seq 1 12); do
+    # grep reads to the end (no -q): with pipefail, an early exit leaves the log reader killed by SIGPIPE, the pipeline
+    # fails and a push that did arrive reads as lost (#2022, Dec 28: "tracking resumed" was in the log 6 s after it).
     feed_for 5
-    after_push | grep -q "Waybi quiet check: tracking resumed" && woke=yes
+    after_push | grep "Waybi quiet check: tracking resumed" > /dev/null && woke=yes
     [ "$(newest_key)" != "$BEFORE" ] && at_b && fresh=yes
     [ "$woke" = yes ] && break
   done

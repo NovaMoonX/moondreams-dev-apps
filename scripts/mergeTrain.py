@@ -49,7 +49,7 @@ PLAIN_CHECKS = [
     ['node', '--experimental-strip-types', '--no-warnings', 'scripts/checks/personPictures.ts'],
     ['bash', 'native/waybi/scripts/maestroLint.sh'],
     ['bash', 'native/waybi/scripts/ciPartsTest.sh'],
-    ['bash', 'native/waybi/scripts/ciShareTest.sh'],
+    ['bash', 'native/waybi/scripts/ciScreensPlanTest.sh'],
     ['bash', 'native/waybi/scripts/ciTimeBudgetTest.sh'],
     ['node', 'scripts/checks/tsSyntax.cjs'],
     ['node', 'scripts/checks/mergeMarkers.cjs'],

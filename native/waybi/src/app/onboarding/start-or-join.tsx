@@ -6,7 +6,7 @@ import { ChoiceRow } from '@/circles/parts';
 import { skipCirclesForNow } from '@/onboarding/afterSignIn';
 import { WaybiArt } from '@/art/WaybiArt';
 
-// The canvas's OnbStartJoin: the step after sign-in for someone in no circle yet, also reached from **Your circles**.
+// The canvas's OnbStartJoin: the step after sign-in for someone in no circle yet, also reached from **Sharing**.
 export default function StartOrJoin() {
   return (
     <Screen

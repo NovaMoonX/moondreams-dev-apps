@@ -8,9 +8,14 @@ out_of_time() {
 }
 # Call last: sets status=1 and writes the list to failures.txt when any run didn't start.
 report_not_run() {
+  # Flows that mtest found no time to start (ciFlows.sh), in the same list.
+  local name
+  if [ -s "${OUT_ABS:-$OUT}/didnt-run.txt" ]; then
+    while IFS= read -r name; do [ -n "$name" ] && not_run+=("$name"); done < "${OUT_ABS:-$OUT}/didnt-run.txt"
+  fi
   [ ${#not_run[@]} -gt 0 ] || return 0
   status=1
-  echo "::error::Out of time: ${#not_run[@]} screens runs didn't start before the ${LIMIT_MINUTES}-minute limit: ${not_run[*]}."
+  echo "::error::Out of time: ${#not_run[@]} runs didn't start before the ${LIMIT_MINUTES}-minute limit: ${not_run[*]}."
   mkdir -p "$OUT/screens"
   echo "Out of time before the ${LIMIT_MINUTES}-minute limit, so these didn't run: ${not_run[*]}." >> "$OUT/screens/${FAILS_NAME:-failures.txt}"
 }

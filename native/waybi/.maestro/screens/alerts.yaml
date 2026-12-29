@@ -47,9 +47,12 @@ appId: dev.moondreams.waybi
 
 - openLink: waybi://sharing
 - extendedWaitUntil:
-    visible:
-      id: open-alerts-about-you
+    visible: What each circle sees
     timeout: 20000
+- scrollUntilVisible:
+    element:
+      id: open-alerts-about-you
+    direction: DOWN
 - tapOn:
     id: open-alerts-about-you
 - extendedWaitUntil:
