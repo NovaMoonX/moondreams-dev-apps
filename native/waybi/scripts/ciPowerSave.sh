@@ -244,10 +244,22 @@ if timeout 30 adb root < /dev/null > /dev/null 2>&1 && timeout 30 adb wait-for-d
   done
   BEFORE=$(newest_key)
   PLACE=B
-  feed_for 20
-  ALIVE=$(adb shell pidof $PKG < /dev/null | tr -d '\r')
-  # The push has to be what starts Waybi, or this proves nothing about a closed Waybi.
-  [ -z "$ALIVE" ] || fail "Waybi's process ($ALIVE) was running before the silent push, so the push can't be shown to start it."
+  # The push has to be what starts Waybi, or this proves nothing about a closed Waybi. Something can still start it
+  # while held down (the probe's third run, Dec 29: back within 20 s, cause not in the log), so end it again up to
+  # three times, and say what started it if it keeps coming back.
+  for try in 1 2 3; do
+    feed_for 20
+    ALIVE=$(adb shell pidof $PKG < /dev/null | tr -d '\r')
+    [ -z "$ALIVE" ] && break
+    note "Silent push: Waybi's process ($ALIVE) came back while held down (try $try); ending it again."
+    timeout 15 adb shell am kill $PKG < /dev/null > /dev/null 2>&1 || true
+    timeout 15 adb shell "kill -9 $ALIVE" < /dev/null > /dev/null 2>&1 || true
+    sleep 2
+  done
+  if [ -n "$ALIVE" ]; then
+    timeout 15 adb logcat -d < /dev/null 2>/dev/null | grep -E "Start proc [0-9]+:$PKG|ActivityManager.*$PKG" | tail -n 12 || true
+    fail "Waybi's process ($ALIVE) was running before the silent push, so the push can't be shown to start it."
+  fi
   timeout 15 adb shell cmd appops set $PKG RUN_ANY_IN_BACKGROUND allow < /dev/null > /dev/null 2>&1 || true
   # Nova, Dec 29: sharing has to pick up once power saving is off, so a new spot must reach the server. The push's
   # resume asks for a fresh spot only once the last one kept is older than the still pace (TrackingEngine.afterGap,
