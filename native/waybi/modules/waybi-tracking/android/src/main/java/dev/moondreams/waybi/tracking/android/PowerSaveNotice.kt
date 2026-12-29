@@ -6,6 +6,8 @@ import android.app.PendingIntent
 import android.content.Context
 import android.os.Build
 import androidx.core.app.NotificationCompat
+import com.google.firebase.database.DatabaseError
+import com.google.firebase.database.ServerValue
 import androidx.core.app.NotificationManagerCompat
 
 /**
@@ -92,9 +94,8 @@ internal object PowerSaveNotice {
         return try {
             manager.notify(TAG, ID, notification)
             p.edit().putBoolean(POSTED, true).apply()
-            // TODO(rule): tell the server this phone already told its person (`waybi/devices/{uid}/{install}/powerSaveAt`,
-            // read by functions/src/apps/waybi/nudgeQuietPhones.ts), so its next "quiet" notification is skipped. Not
-            // written yet: the device row's rules refuse fields they don't list, and the rule change waits on Nova.
+            // Tell the server this phone already notified its person, so its next "quiet" one is skipped (Nova's yes, Dec 29).
+            setTold(context, TOLD_SET)
             null
         } catch (e: SecurityException) {
             "refused"
@@ -110,6 +111,58 @@ internal object PowerSaveNotice {
     }
 
     private const val ID_REQUEST = 4121
+
+    // `waybi/devices/{uid}/{install}/powerSaveAt`: this phone already notified its person (Dec 29, Nova's "Yes"). Only
+    // the person and our server read it. Written apart from the spots, so a missing rule never holds an upload back, and
+    // kept as waiting here until a write lands, so a bad signal is put right by the next try (every upload asks).
+    private const val DEVICE_PATH = "devicePath"
+    private const val TOLD = "told"
+    private const val TOLD_SET = "set"      // to write
+    private const val TOLD_SENT = "sent"    // written
+    private const val TOLD_CLEAR = "clear"  // to remove: a spot went up with power saving off
+
+    /** Where this phone's device row is (the app knows its install id), or null once signed out. */
+    fun setDevicePath(context: Context, path: String?) {
+        prefs(context).edit().putString(DEVICE_PATH, path).apply()
+        if (path == null) prefs(context).edit().remove(TOLD).apply() else syncTold(context)
+    }
+
+    /** A spot reached the server. With power saving off, the mark goes: "deleted with their next spot". */
+    fun spotSent(context: Context, saverOn: Boolean) {
+        val told = prefs(context).getString(TOLD, null)
+        if (!saverOn && (told == TOLD_SET || told == TOLD_SENT)) prefs(context).edit().putString(TOLD, TOLD_CLEAR).apply()
+        syncTold(context)
+    }
+
+    private fun setTold(context: Context, state: String) {
+        prefs(context).edit().putString(TOLD, state).apply()
+        syncTold(context)
+    }
+
+    /** Sends what waits, if anything. A refusal (no rule yet, or the row is gone) is dropped rather than tried forever. */
+    fun syncTold(context: Context) {
+        val p = prefs(context)
+        val path = p.getString(DEVICE_PATH, null) ?: return
+        val told = p.getString(TOLD, null) ?: return
+        if (told == TOLD_SENT) return
+        val value: Any? = if (told == TOLD_SET) ServerValue.TIMESTAMP else null
+        FirebaseSetup.ensure(context)
+        FirebaseSetup.database(context).reference.child("$path/powerSaveAt").setValue(value) { error, _ ->
+            // Only moves on from the state it sent: a newer change made meanwhile is sent by the next try.
+            if (p.getString(TOLD, null) != told) return@setValue
+            when {
+                error == null -> {
+                    if (told == TOLD_SET) p.edit().putString(TOLD, TOLD_SENT).apply() else p.edit().remove(TOLD).apply()
+                    TrackingController.counters.add("powerSave.told.$told")
+                }
+                error.code == DatabaseError.PERMISSION_DENIED -> {
+                    p.edit().remove(TOLD).apply()
+                    TrackingController.counters.add("powerSave.told.refused")
+                }
+                else -> TrackingController.counters.add("powerSave.told.failed")
+            }
+        }
+    }
     private const val STOP_CHANNEL = "waybi-stopped"
     private const val STOP_POSTED = "stopPosted"
 

@@ -55,9 +55,7 @@ async function checkOne(root: Reference, uid: string, live: unknown, nowMs: numb
   const answering = devices.filter((d) => d.platform === 'ios' || versionAtLeast(d.appVersion));
   const state = stateRaw.val() as QuietState | null;
   // When a phone said it notified its person that power saving paused sharing (`powerSaveAt` on its device row).
-  // TODO(rule): the phone can't write this yet: `waybi/devices/{uid}/{install}` refuses any field it doesn't list, and
-  // adding `powerSaveAt` (a number, owner-only like the rest of the row) is a database rule change that waits on Nova.
-  // Until then this reads nothing and every quiet notification goes as before.
+  // Only the person and our server read it; the phone clears it with its next spot sent with power saving off.
   const announcedAt = Object.values((devicesRaw.val() ?? {}) as Record<string, { powerSaveAt?: unknown } | null>).reduce<
     number | null
   >((at, row) => (typeof row?.powerSaveAt === 'number' && row.powerSaveAt > (at ?? 0) ? row.powerSaveAt : at), null);
