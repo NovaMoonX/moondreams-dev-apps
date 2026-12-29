@@ -1,0 +1,151 @@
+# The Sharing tab, circle by circle (owner, Dec 28), on the seeded data (lib/10-people-circles-spots.js): Family sees the
+# test person on the map, Friends gets Arrive & leave, and the one-to-one share with Sam shows with its end and its note.
+# Then a break and Live in a circle with a long name, the sheet that shares with someone (with Sam picked, closed by
+# Back, which asks first), and where each row leads. Ends on the map, where the next flow starts.
+appId: dev.moondreams.waybi
+---
+- runFlow: lib/start.yaml
+- runFlow:
+    file: lib/to-tab.yaml
+    env:
+      TAB: tab-sharing
+      SCREEN: sharing-screen
+- extendedWaitUntil:
+    visible:
+      id: sharing-circle-seed-circle-family
+      text: "Family. Your sharing: On the map. 3 people."
+    timeout: 15000
+- extendedWaitUntil:
+    visible:
+      id: sharing-circle-seed-circle-friends
+      text: "Friends. Your sharing: Arrive & leave. 3 people."
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: 01-circles
+- scrollUntilVisible:
+    element:
+      id: open-alerts-about-you
+    direction: DOWN
+- assertVisible: Walking over to yours
+# One person sees you Live, whatever the circles see, and the row says so. The end is beside it or, for a long end or
+# larger text, on its own line under it (src/sharing/seesNow.ts, goesUnder), so the two are waited for one by one.
+- assertVisible: Live.*
+- assertVisible: ".*[Uu]ntil.*"
+- waitForAnimationToEnd
+- takeScreenshot: 02-one-person-and-alerts
+
+# The end of a break is on the circle's own row, and a long name gives way to nothing but itself.
+- runScript:
+    file: lib/my-circle.js
+    env:
+      LEVEL: stream
+      NAME: Family Reunion of the Johnsons in the Mountains
+- runScript:
+    file: lib/level-break.js
+    env:
+      BREAK: take
+- scrollUntilVisible:
+    element:
+      id: sharing-circle-seed-circle-family
+    direction: UP
+- extendedWaitUntil:
+    visible:
+      id: sharing-circle-seed-circle-family
+      text: "Family Reunion of the Johnsons in the Mountains. Your sharing: Break until .*"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: 03-break-long-name
+- runScript:
+    file: lib/level-break.js
+    env:
+      BREAK: end
+- extendedWaitUntil:
+    visible:
+      id: sharing-circle-seed-circle-family
+      text: "Family Reunion of the Johnsons in the Mountains. Your sharing: Live.*"
+    timeout: 15000
+- runScript:
+    file: lib/my-circle.js
+    env:
+      LEVEL: live
+      NAME: Family
+# The row is shorter again, so what was in view can move.
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: sharing-circle-seed-circle-family
+    direction: UP
+- extendedWaitUntil:
+    visible:
+      id: sharing-circle-seed-circle-family
+      text: "Family. Your sharing: On the map. 3 people."
+    timeout: 15000
+
+# A row opens its circle; Start or join opens both ways in.
+- tapOn:
+    id: sharing-circle-seed-circle-family
+- extendedWaitUntil:
+    visible: Invite people
+    timeout: 10000
+- back
+- scrollUntilVisible:
+    element:
+      id: start-or-join-circle
+    direction: DOWN
+- tapOn:
+    id: start-or-join-circle
+- extendedWaitUntil:
+    visible: Start a circle or join one
+    timeout: 5000
+- tapOn: Maybe later
+
+- scrollUntilVisible:
+    element:
+      id: share-for-a-while
+    direction: DOWN
+- tapOn:
+    id: share-for-a-while
+- extendedWaitUntil:
+    visible:
+      id: share-for-a-while-sheet
+    timeout: 5000
+- tapOn:
+    id: share-person-seed-sam
+- extendedWaitUntil:
+    visible: Share with Sam for a while
+    timeout: 5000
+- assertVisible: Rest of today
+- waitForAnimationToEnd
+- takeScreenshot: 04-share-sheet
+
+# Back with Sam picked asks first; Discard closes it.
+- back
+- extendedWaitUntil:
+    visible: Leave without sharing\?
+    timeout: 5000
+- tapOn: Discard
+- extendedWaitUntil:
+    notVisible:
+      id: share-for-a-while-sheet
+    timeout: 5000
+
+# Stop asks first, and says what Sam still sees.
+- scrollUntilVisible:
+    element:
+      id: stop-share-seed-sam
+    direction: UP
+- tapOn:
+    id: stop-share-seed-sam
+- extendedWaitUntil:
+    visible: Stop sharing with Sam\?
+    timeout: 5000
+- waitForAnimationToEnd
+- takeScreenshot: 05-stop-sharing
+- tapOn: Cancel
+
+- tapOn:
+    id: tab-map
+- extendedWaitUntil:
+    visible:
+      id: map-screen
+    timeout: 10000

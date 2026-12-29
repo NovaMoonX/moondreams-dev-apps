@@ -3,6 +3,7 @@ import { get, getDatabase, onValue, ref, update } from '@react-native-firebase/d
 import { useSyncExternalStore } from 'react';
 
 import { holdTrackingUploads } from '../../modules/waybi-tracking';
+import { isRefusal } from './patientWatch';
 import {
   addPending,
   decide,
@@ -55,9 +56,6 @@ async function save(uid: string, next: PendingSet) {
 
 const memberPath = (cid: string, uid: string) => `waybi/circles/${cid}/members/${uid}`;
 
-/** The database's answer for a write the rules refused (anything else, such as no signal, just waits). */
-const isRefusal = (error: unknown) => /permission|denied/i.test(String((error as { message?: string })?.message ?? error));
-
 /**
  * Saves the pick on the phone, writes it, and takes it off once the server has it. Rejects only when the rules
  * refused it; then the pick is gone, and the screen shows what the server still holds.
@@ -105,6 +103,8 @@ export function watchWaitingChoices(uid: string, onRefused: Refused): () => void
     if (Object.keys(all).length === 0) holdTrackingUploads(false);
   });
   return onValue(ref(getDatabase(), '.info/connected'), (snapshot) => {
+    // In the phone checks' log, so a check that finds Waybi out of touch shows when it dropped.
+    if (__DEV__) console.info(`Waybi's database: ${snapshot.val() === true ? 'connected' : 'not connected'}`);
     if (snapshot.val() === true) void sendWaiting(uid, onRefused);
   });
 }

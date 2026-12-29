@@ -14,7 +14,7 @@ the libraries' own manifests on Dec 28 (Waybi 0.1.7).
 | `ACCESS_BACKGROUND_LOCATION` | Waybi tracking module | Play **Location permissions** declaration, with a video | Keeps your spot up to date while the app is closed, which is the app's main feature | Same screen ("also when the app is closed"), then **One more step** before Android's settings page |
 | `FOREGROUND_SERVICE` | Waybi tracking module | Nobody (normal permission) | Needed to run the location service | The sharing notification |
 | `FOREGROUND_SERVICE_LOCATION` | Waybi tracking module | Play **Foreground service permissions** declaration, with a video | User-started location sharing; the notification shows while it runs | The sharing notification |
-| `ACTIVITY_RECOGNITION` | Waybi tracking module | Android prompt ("physical activity"); Play **Health apps** declaration (Google lists it as health-related) | Tells whether the phone is moving or still, so Waybi checks location less and saves battery. Never health or fitness. If someone says no, sharing still works from location alone | The battery line on **Waybi keeps an eye out** (see "Gap" below), and a reminder on the Sharing tab if it's off |
+| `ACTIVITY_RECOGNITION` | Waybi tracking module, expo-sensors (which carries it for step counting, never used here) | Android prompt ("physical activity"); Play **Health apps** declaration (Google lists it as health-related) | Tells whether the phone is moving or still, so Waybi checks location less and saves battery. Never health or fitness. If someone says no, sharing still works from location alone | The battery line on **Waybi keeps an eye out** (see "Gap" below), and a reminder on the Sharing tab if it's off |
 | `com.google.android.gms.permission.ACTIVITY_RECOGNITION` | Waybi tracking module, Android 9 and older only | Same as above | Same as above | Same as above |
 | `POST_NOTIFICATIONS` | Waybi tracking module, Firebase messaging | Android prompt | Tells you when someone arrives, leaves or asks you to check in | **Know when they get home**, before Android's prompt |
 | `RECEIVE_BOOT_COMPLETED` | Waybi tracking module | Nobody (normal permission) | Restarts sharing after the phone restarts, if it was on | Not shown; no form asks |
@@ -38,6 +38,12 @@ same goes for anything Google Play services adds.
 | `NSMotionUsageDescription` | Waybi uses motion to tell when you are still, so it checks your location less and saves battery. | Not collected: motion stays on the phone |
 | `NSPhotoLibraryUsageDescription` | Waybi uses the photo you pick for your pin or a circle's picture. Only the people in your circles see it. | Photos, App functionality, linked to you |
 | Notifications | No purpose text; iOS asks on its own | Device ID (push token), App functionality |
+
+Shaking to report a problem reads the accelerometer while Waybi is open. Neither phone asks for that, and nothing it
+reads is kept or sent. It works with physical activity turned off: in expo-sensors only step counting and device
+motion ask for `ACTIVITY_RECOGNITION`, and Waybi uses neither. The library's own line can't be blocked with
+`android.blockedPermissions`, which would take the permission from Waybi's tracking too. If tracking ever stops
+needing it, block it then, so this library doesn't keep it in the app.
 
 ## Store forms
 
@@ -73,8 +79,8 @@ read again and this list updated.
 `@react-native-google-signin/google-signin@^17.0.0`, `expo@~58.1.4`, `expo-apple-authentication@~58.0.3`,
 `expo-application@~58.1.2`, `expo-build-properties@~58.0.12`, `expo-constants@~58.0.16`, `expo-crypto@~58.0.9`,
 `expo-dev-client@~58.0.23`, `expo-file-system@~58.0.18`, `expo-font@~58.0.12`, `expo-image-manipulator@~58.0.16`,
-`expo-image-picker@~58.0.10`, `expo-linking@~58.0.17`, `expo-router@~58.1.1`, `expo-sharing@~58.0.24`,
-`expo-splash-screen@~58.0.15`, `expo-status-bar@~58.0.6`, `expo-system-ui@~58.0.7`, `expo-updates@~58.0.24`,
+`expo-image-picker@~58.0.10`, `expo-linking@~58.0.17`, `expo-router@~58.1.1`, `expo-sensors@~58.0.5`,
+`expo-sharing@~58.0.24`, `expo-splash-screen@~58.0.15`, `expo-status-bar@~58.0.6`, `expo-system-ui@~58.0.7`, `expo-updates@~58.0.24`,
 `lucide-react-native@1.94.0`, `pbf@5.2.1`, `react@19.3.0`, `react-dom@19.3.0`, `react-native@0.88.2`,
 `react-native-gesture-handler@~3.3.0`, `react-native-keyboard-controller@1.22.7`, `react-native-reanimated@4.7.1`,
 `react-native-safe-area-context@~5.11.1`, `react-native-screens@~4.31.0`, `react-native-svg@15.16.0`,

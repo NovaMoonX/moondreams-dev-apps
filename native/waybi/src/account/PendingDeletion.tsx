@@ -80,7 +80,7 @@ export function PendingDeletionCard({ pending }: { pending: PendingDeletion }) {
 
   if (pending.startedAt !== null)
     return (
-      <View className='bg-muted gap-1 rounded-2xl p-4'>
+      <View testID='pending-deletion' className='bg-muted gap-1 rounded-2xl p-4'>
         <Text className='font-sans-extrabold text-foreground text-base'>
           Waybi is deleting your account
         </Text>
@@ -91,7 +91,7 @@ export function PendingDeletionCard({ pending }: { pending: PendingDeletion }) {
     );
 
   return (
-    <View className='bg-muted gap-3 rounded-2xl p-4'>
+    <View testID='pending-deletion' className='bg-muted gap-3 rounded-2xl p-4'>
       <View className='gap-1'>
         <Text className='font-sans-extrabold text-foreground text-base'>
           {`Waybi deletes your account on ${deletionDay(pending.deleteAt)}`}
