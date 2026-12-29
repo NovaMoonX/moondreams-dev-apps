@@ -1,15 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
 
 import { watchLiveRecord } from '@/data/liveRecord';
-import { watchPatiently } from '@/data/patientWatch';
+import { isRefusal, watchPatiently } from '@/data/patientWatch';
 import { useShowError } from '@/debug/DebugDetails';
 import type { LiveRecord } from '@/live/liveDot';
 
-export type LiveRead = { record: LiveRecord | null; failed: boolean };
+/** `refused`: the rules said no to the end, which shows as Hidden and never as an error (src/blocks/blockModel.ts). */
+export type LiveRead = { record: LiveRecord | null; failed: boolean; refused?: boolean };
 
 /**
  * The Live record of each person listed, as it changes while the map is up. A refused read is tried again at 2, 5
- * and 15 seconds (a Live grant the server hasn't moved yet), and only then reported, once per person. `onArrive` runs
+ * and 15 seconds (a Live grant the server hasn't moved yet); one still refused then shows as Hidden, and any other
+ * failure is reported, once per person. `onArrive` runs
  * with each record, so the screen moves its clock on and **Live** ends on time once the records stop.
  */
 export function useLiveRecords(
@@ -38,7 +40,9 @@ export function useLiveRecords(
           setReads((all) => ({ ...all, [uid]: { record, failed: false } }));
         },
         (error) => {
-          setReads((all) => ({ ...all, [uid]: { record: null, failed: true } }));
+          const refused = isRefusal(error);
+          setReads((all) => ({ ...all, [uid]: { record: null, failed: !refused, refused } }));
+          if (refused) return;
           showError(`Couldn't load ${describeRef.current(uid)}'s Live updates.`, error);
         },
       ),

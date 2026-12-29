@@ -276,6 +276,12 @@ async function seedWorld() {
         a: { people: { gone: true, b: true } },
         left: { people: { gone: true } },
       },
+      // They blocked a; a blocked them and sam; and someone they share no circle with any more blocked them.
+      blocks: {
+        gone: { a: { at: 1, name: 'A' } },
+        a: { gone: { at: 1, name: 'Them' }, sam: { at: 1 } },
+        old: { gone: { at: 1, name: 'Them' } },
+      },
       // One record in every other per-person node, so a node dropped from the list is caught here too.
       ...Object.fromEntries(
         PERSON_NODES.filter(
@@ -288,6 +294,7 @@ async function seedWorld() {
               'alertsFor',
               'checkIns',
               'historyOff',
+              'blocks',
             ].includes(node),
         ).map((node) => [node, { gone: { kept: true }, a: { kept: true } }]),
       ),
@@ -479,6 +486,7 @@ await check(
     assert.notEqual(db.get('waybi/alertsFor/a/b'), null);
     assert.notEqual(db.get('waybi/checkIns/a/b'), null);
     assert.equal(db.get('waybi/historyOff/a/people/b'), true);
+    assert.deepEqual(db.get('waybi/blocks'), { a: { sam: { at: 1 } } });
     // Nothing anywhere in the database still names them, as a key or a value.
     const naming: string[] = [];
     const walk = (node: unknown, path: string) => {
@@ -516,6 +524,11 @@ await check(
     await deleteDueAccounts(db.store, account, 1_000 + DELETION_DELAY_MS, log);
     assert.deepEqual(deleted, []);
     assert.deepEqual(phonesRemoved, ['gone']);
+    // The same sign-in can come back, so who blocked them still has, without their name.
+    assert.deepEqual(db.get('waybi/blocks'), {
+      a: { gone: { at: 1 }, sam: { at: 1 } },
+      old: { gone: { at: 1 } },
+    });
     assert.equal(db.get('waybi/circles/family/members/gone'), null);
     assert.equal(db.get('waybi/deletions/gone'), null);
   },

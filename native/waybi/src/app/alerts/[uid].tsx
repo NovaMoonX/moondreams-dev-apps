@@ -7,6 +7,7 @@ import { useCSSVariable } from 'uniwind';
 
 import { ALERT_COLUMN, AlertBell, AlertPerson, Card, Note, RowLine } from '@/alerts/AlertParts';
 import { useAuth } from '@/auth/AuthProvider';
+import { asSeen } from '@/blocks/blockModel';
 import { Copy, goBack, GroupHeading, PageHeader, useAndroidBack } from '@/circles/parts';
 import { setAlertChoice, useAlertChoices, useMyCircles, useMinuteClock, useNotificationsAllowed } from '@/data/alerts';
 import {
@@ -17,8 +18,10 @@ import {
   ownerLine,
   placesHeading,
   quietLine,
+  quietSaidAtTop,
   toggled,
 } from '@/data/alertsModel';
+import { useGrants } from '@/data/grants';
 import { useShowError } from '@/debug/DebugDetails';
 
 /** Places shown before "Show N more places", as the board draws three. */
@@ -48,10 +51,17 @@ export default function AlertsForScreen() {
     if (error) showError("Couldn't load these alerts. Try again.", error);
   }, [error, showError]);
 
-  const view = useMemo(
-    () => (circles && choices ? alertsFor(ownerUid, circles, choices, nowMs) : null),
-    [circles, choices, ownerUid, nowMs],
-  );
+  // They read here as they do on the map: with no grant, as Hidden (`asSeen`), whatever their level or break says. So
+  // someone who blocked this person looks the same on both, and this page never gives the block away.
+  const granted = useGrants(myUid || null, isMe ? [] : [ownerUid], true)[ownerUid];
+  const view = useMemo(() => {
+    if (!circles || !choices || granted === undefined) return null;
+    const seen = circles.map((circle) => ({
+      ...circle,
+      members: circle.members.map((member) => (member.uid === ownerUid ? asSeen(member, granted) : member)),
+    }));
+    return alertsFor(ownerUid, seen, choices, nowMs);
+  }, [circles, choices, granted, ownerUid, nowMs]);
   const name = useMemo(
     () => circles?.flatMap((circle) => circle.members).find((member) => member.uid === ownerUid)?.name ?? 'this person',
     [circles, ownerUid],
@@ -65,6 +75,7 @@ export default function AlertsForScreen() {
   const places = view?.places ?? [];
   const shown = showAll ? places : places.slice(0, FIRST_PLACES);
   const hidden = places.length - shown.length;
+  const saidAtTop = view !== null && quietSaidAtTop(view);
   const circleNames = view?.circles.map((circle) => `**${circle.name}**`) ?? [];
 
   if (isMe) return <Redirect href='/alerts' />;
@@ -112,7 +123,7 @@ export default function AlertsForScreen() {
               <Card>
                 {/* The column titles, said once, so each row is the place's name and two buttons. */}
                 <View
-                  className='flex-row items-center justify-end gap-1 pb-1'
+                  className='flex-row items-center justify-end gap-1 pt-4 pb-1'
                   accessibilityElementsHidden
                   importantForAccessibility='no-hide-descendants'
                 >
@@ -125,7 +136,12 @@ export default function AlertsForScreen() {
                 {shown.map((place, index) => (
                   <View key={place.pid}>
                     {index > 0 ? <RowLine /> : null}
-                    <PlaceRow place={place} name={name} onFlip={(kind) => flip(place, kind)} />
+                    <PlaceRow
+                      place={place}
+                      name={name}
+                      saysWhy={!saidAtTop}
+                      onFlip={(kind) => flip(place, kind)}
+                    />
                   </View>
                 ))}
                 {hidden > 0 ? (
@@ -157,20 +173,33 @@ export default function AlertsForScreen() {
   );
 }
 
-function PlaceRow({ place, name, onFlip }: { place: AlertPlace; name: string; onFlip: (kind: AlertKind) => void }) {
+function PlaceRow({
+  place,
+  name,
+  saysWhy,
+  onFlip,
+}: {
+  place: AlertPlace;
+  name: string;
+  /** Says why it sends nothing now, unless the top of the page has said it for every place. */
+  saysWhy: boolean;
+  onFlip: (kind: AlertKind) => void;
+}) {
+  const isQuiet = place.quietBecause !== null;
   return (
     <View className='min-h-[60px] flex-row items-center gap-1 py-1.5'>
       <View className='min-w-0 flex-1'>
         <Text numberOfLines={2} className='font-sans-extrabold text-foreground text-base'>
           {place.name}
         </Text>
-        {place.quietBecause ? (
+        {place.quietBecause && saysWhy ? (
           <Text className='text-muted-foreground font-sans text-[13px]'>{quietLine(name, place.quietBecause)}</Text>
         ) : null}
       </View>
       <View className={ALERT_COLUMN}>
         <AlertBell
           isOn={place.choice.arrive}
+          isQuiet={isQuiet}
           onPress={() => onFlip('arrive')}
           accessibilityLabel={chipLabel(name, 'arrive', place.name)}
           testID={`alert-arrive-${place.pid}`}
@@ -179,6 +208,7 @@ function PlaceRow({ place, name, onFlip }: { place: AlertPlace; name: string; on
       <View className={ALERT_COLUMN}>
         <AlertBell
           isOn={place.choice.leave}
+          isQuiet={isQuiet}
           onPress={() => onFlip('leave')}
           accessibilityLabel={chipLabel(name, 'leave', place.name)}
           testID={`alert-leave-${place.pid}`}

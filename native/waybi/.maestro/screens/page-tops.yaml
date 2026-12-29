@@ -4,8 +4,11 @@
 appId: dev.moondreams.waybi
 ---
 - runFlow: lib/start.yaml
-- tapOn:
-    id: tab-places
+- runFlow:
+    file: lib/to-tab.yaml
+    env:
+      TAB: tab-places
+      SCREEN: add-place
 - extendedWaitUntil:
     visible:
       id: place-Work
@@ -51,11 +54,6 @@ appId: dev.moondreams.waybi
     visible: Add School to your circles\?
     timeout: 10000
 - takeScreenshot: 05-add-to-circles
-- openLink: waybi://circles
-- extendedWaitUntil:
-    visible: Your circles
-    timeout: 20000
-- takeScreenshot: 06-your-circles
 - openLink: waybi://circles/seed-circle-family
 - extendedWaitUntil:
     visible:

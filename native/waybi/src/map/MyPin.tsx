@@ -1,6 +1,7 @@
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
 
 import { PersonAvatar } from '@/components/PersonRow';
+import { YouTag } from '@/components/YouTag';
 import type { StoredPhoto } from '@/photos/photoModel';
 
 /**
@@ -13,9 +14,7 @@ import type { StoredPhoto } from '@/photos/photoModel';
 export function MyPin({ uid, name, photo }: { uid: string; name: string | null; photo: StoredPhoto | null }) {
   return (
     <View accessibilityLabel='You, your spot on the map' testID='my-pin' className='items-center'>
-      <View className='bg-primary h-4 justify-center rounded-full px-1.5'>
-        <Text className='font-sans-extrabold text-primary-foreground text-[11px] leading-[14px]'>You</Text>
-      </View>
+      <YouTag />
       <PersonAvatar uid={uid} name={name} freshness='recent' photo={photo} onMap />
       <View className='h-4' />
     </View>

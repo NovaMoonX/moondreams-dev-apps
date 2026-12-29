@@ -35,6 +35,7 @@ Rules:
 
 Standard flows to reuse when a PR changes these screens (add the `all-screens` label, or touch the flow):
 - `home.yaml`: Home, signed in, with the made-up data.
+- `account-button.yaml`: your picture in the corner of every tab, with and without a photo, beside a long circle name.
 - `account.yaml`: **Your account**, top and each section below it; the Distances choice pictured both ways.
 - `intro.yaml` and `first-circle.yaml`: every drawing of the intro and the first circle (with `dark-screens` when a
   drawing changes).
@@ -43,4 +44,8 @@ Standard flows to reuse when a PR changes these screens (add the `all-screens` l
 - `returning-in-circle.yaml`: someone already in a circle signs in on a fresh install and lands on the map.
 - `person-pictures.yaml`: the same people, with and without a photo, on every screen that shows them.
 - `live-dot.yaml`: Kai's Live dot on the map, moving, then slowed with its explainer open, and the slowed pin's badge.
+- `reports.yaml`: **Report a problem** from the map and from **Your account**, the form with its picture in and out, **What’s sent**, **Your reports**, a
+  question and a fix.
 - `person.yaml`: a person's page over the map: Kai on Live, Mom on a break, Kai last seen 50 minutes ago.
+- `block.yaml`, `blocked-by-someone.yaml` and `remove-from-circle.yaml`: blocking Kai and undoing it, how it looks
+  when Kai blocks you, and taking Mom out of a circle and being taken out of one.
