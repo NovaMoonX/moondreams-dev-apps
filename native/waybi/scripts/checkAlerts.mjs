@@ -329,6 +329,7 @@ check('with two shared circles, the places sit under each circle, so two places 
     name: 'Work',
     members: [member('me', 'Test Person', 'live'), member('kai', 'Kai', 'places')],
     places: [place('w-home', 'Home', 'home'), place('p-park', 'Park')],
+    arrivalsOn: { me: true },
   };
   const groups = placeGroups(alertsFor('kai', [family, work, friends], {}, NOW));
   // One circle's own places first, in the circles' order; a place two circles hold, once, under both names.
