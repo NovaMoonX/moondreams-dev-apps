@@ -35,22 +35,17 @@ appId: dev.moondreams.waybi
 - takeScreenshot: 01-check-in-button
 - tapOn:
     id: person-check-in
+# The button says Asked once the ask went (on three-button the tap did go: the line was under the fold, #2022).
 - extendedWaitUntil:
-    visible: 'Asked at .*'
-    timeout: 15000
-    optional: true
-# On three-button the first tap once went nowhere with the sheet just settled (#2022's screens-4): tap once more, with a
-# picture named for it so it shows in the run's files and is never silent.
-- runFlow:
-    when:
-      notVisible: 'Asked at .*'
-    commands:
-      - takeScreenshot: second-tap-check-in
-      - tapOn:
-          id: person-check-in
-- extendedWaitUntil:
-    visible: 'Asked at .*'
+    visible:
+      id: person-check-in
+      text: Asked
     timeout: 30000
+# The line can sit under the fold of the sheet (three-button phones): scrolled to, as a person would.
+- scrollUntilVisible:
+    element: 'Asked at .*'
+    direction: DOWN
+    timeout: 15000
 - takeScreenshot: 02-check-in-asked
 
 - openLink: waybi://check-in/seed-kai

@@ -48,7 +48,7 @@ export default function Rules() {
 
   return (
     <Screen
-      className='pt-14'
+      className='pt-6'
       footer={
         <View className={`${WIDTH} gap-2`}>
           <Pressable

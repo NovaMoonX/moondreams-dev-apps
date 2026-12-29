@@ -56,19 +56,23 @@ export function CheckInAsk({ uid, name }: { uid: string; name: string }) {
     }
   };
 
+  // Greyed after an ask, the button itself says so, since the line under it can sit below the fold of the sheet
+  // (three-button phones, #2022's run): a grey button with nothing said reads as broken.
+  const asked = record !== undefined && record !== null && !state.canAsk;
+
   return (
     <View className='gap-1.5'>
       <Button
         testID='person-check-in'
         variant='outline'
         size='full'
-        accessibilityLabel={`Ask ${name} to check in`}
+        accessibilityLabel={asked ? `Asked ${name} to check in` : `Ask ${name} to check in`}
         icon={<HeartHandshake size={20} color={ink} strokeWidth={2.2} />}
         loading={busy}
         disabled={busy || record === undefined || !state.canAsk}
         onPress={ask}
       >
-        Check in
+        {asked ? 'Asked' : 'Check in'}
       </Button>
       {state.line ? (
         <Text testID='person-check-in-line' className='font-sans text-muted-foreground px-1 text-center text-[13px]'>
