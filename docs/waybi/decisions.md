@@ -14,6 +14,10 @@ Questions for the owner that can wait. Each lane adds its own here and on its ta
 
 ## Log
 
+### Dec 29
+
+- **One limit of a block is fine while only family tests** (9:39 AM CT, "Yes, that's fine"): someone blocked sees Hidden and never gets a spot, but could work out the block from Waybi's raw data. The full fix ([#2027](https://github.com/NovaMoonX/moondreams-dev-apps/pull/2027)) goes in before Waybi goes public. Record: `docs/decisions/2026-12-28-waybi-blocking.md`.
+
 ### Dec 28
 
 - **Blocking, reporting, removing and Waybi's rules** (1:45 AM CT, "Yes to all"): built as drawn, with the rules text she was sent. A block saves who blocked whom, which only the blocker sees. The person blocked isn't told. The person who made a circle can take someone out of it ([#1940](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1940) blocks and removes; reporting and the rules follow in their own PRs, the rules last, since they promise the other two). Why: [the decision record](../decisions/2026-12-28-waybi-blocking.md).
