@@ -110,7 +110,7 @@ const workStore = (): WorkCleanupStore => {
 
 /**
  * Removes kept points 30 days old or more, once a day, so a person's path is removed within a day of turning 30 days
- * old. First it removes what working out a day left behind for a phone that stopped uploading (`waybi/historyWork`).
+ * old. Then it removes what working out a day left behind for a phone that stopped uploading (`waybi/historyWork`).
  */
 export const pruneWaybiPoints = onSchedule(
   {
@@ -121,21 +121,25 @@ export const pruneWaybiPoints = onSchedule(
   },
   async () => {
     const startedAt = Date.now();
-    // The working copy goes first, caught on its own; the job counts as done only if it and a whole points pass
-    // both worked (pointsCleanup.ts), so a failed removal opens the stopped-job issue (waybi-job-runs.yml).
+    // The points go first and the working copies in the time left, so neither holds the other up; the job counts as
+    // done only if both were finished (pointsCleanup.ts), else the stopped-job issue opens (waybi-job-runs.yml).
     const run = await runPointsCleanup({
-      removeOldWork: () => removeOldWork(workStore(), startedAt),
       prunePoints: () =>
         pruneOldPoints(store(), startedAt, {
           deadlineMs: startedAt + TIMEOUT_SECONDS * 1000 - DEADLINE_MARGIN_MS,
         }),
+      removeOldWork: () =>
+        removeOldWork(workStore(), startedAt, {
+          deadlineMs:
+            startedAt + TIMEOUT_SECONDS * 1000 - DEADLINE_MARGIN_MS / 2,
+        }),
       markDone: () => markJobDone('pruneWaybiPoints'),
     });
-    if (run.workError !== null)
-      logger.error('waybi.historyWork.pruneFailed', { message: run.workError });
-    else logger.info('waybi.historyWork.pruned', { removed: run.workRemoved });
     if (run.points.stoppedAt !== null)
       logger.warn('waybi.points.pruneStopped', run.points);
     else logger.info('waybi.points.pruned', run.points);
+    if (run.workError !== null)
+      logger.error('waybi.historyWork.pruneFailed', { message: run.workError });
+    else logger.info('waybi.historyWork.pruned', { removed: run.workRemoved });
   },
 );

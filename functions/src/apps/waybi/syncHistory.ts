@@ -4,10 +4,12 @@ import { logger } from 'firebase-functions';
 import { onValueWritten } from 'firebase-functions/v2/database';
 
 import {
+  replacesDay,
   replacesWork,
   updateHistory,
   type HistoryStore,
   type RawPoint,
+  type StoredDay,
 } from './historyDays.js';
 
 if (getApps().length === 0) {
@@ -63,13 +65,8 @@ const historyStore = (root: Reference): HistoryStore => ({
     await root
       .child(`waybi/history/${uid}/days/${key}`)
       .transaction(
-        (now: { zone?: unknown; throughKey?: unknown } | null) =>
-          now !== null &&
-          now.zone === day.zone &&
-          typeof now.throughKey === 'number' &&
-          now.throughKey > day.throughKey
-            ? undefined
-            : day,
+        (now: Partial<StoredDay> | null) =>
+          replacesDay(now, day) ? day : undefined,
         undefined,
         false,
       );
@@ -100,9 +97,6 @@ const historyStore = (root: Reference): HistoryStore => ({
         undefined,
         false,
       );
-  },
-  removeWork: async (uid) => {
-    await root.child(`waybi/historyWork/${uid}`).remove();
   },
 });
 

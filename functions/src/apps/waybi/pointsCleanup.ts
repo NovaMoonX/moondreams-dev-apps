@@ -1,7 +1,7 @@
 /**
  * The order of the daily points cleanup (`pruneWaybiPoints`), kept free of Firebase so `check:waybi-job-runs` runs it.
  * The working copy of today's day (`waybi/historyWork`) holds places, so the 30-day promise covers it too: its removal
- * goes first and is caught on its own, so a failure there never stops the points from being removed, but the job only
+ * goes after the points and is caught on its own, so neither its failing nor its taking long stops them, but the job only
  * counts as done (`markJobDone`, which keeps waybi-job-runs.yml quiet) when both the removal and a whole points pass
  * worked. A failed removal therefore opens the stopped-job issue a day later, like a points pass that stopped.
  */
@@ -24,6 +24,7 @@ export type PointsCleanupOutcome<R> = {
 export async function runPointsCleanup<R extends { stoppedAt: unknown }>(
   steps: PointsCleanupSteps<R>,
 ): Promise<PointsCleanupOutcome<R>> {
+  const points = await steps.prunePoints();
   let workRemoved: number | null = null;
   let workError: string | null = null;
   try {
@@ -31,7 +32,6 @@ export async function runPointsCleanup<R extends { stoppedAt: unknown }>(
   } catch (error) {
     workError = (error as Error)?.message ?? 'unknown';
   }
-  const points = await steps.prunePoints();
   const markedDone = workError === null && points.stoppedAt === null;
   if (markedDone) await steps.markDone();
   return { workRemoved, workError, points, markedDone };

@@ -5,6 +5,7 @@ import {
   dayKey,
   nextDayKey,
   removeOldWork,
+  replacesDay,
   replacesWork,
   SETTLE_MS,
   toKept,
@@ -72,10 +73,7 @@ function memory(zone: string | null) {
         .sort((a, b) => a[0] - b[0]);
     },
     writeDay: async (_u, key, day) => {
-      const now = days.get(key);
-      if (now && now.zone === day.zone && now.throughKey > day.throughKey)
-        return;
-      days.set(key, day);
+      if (replacesDay(days.get(key) ?? null, day)) days.set(key, day);
     },
     dayKeysBefore: async (_u, before) =>
       [...days.keys()].filter((k) => k < before).sort(),
@@ -85,9 +83,6 @@ function memory(zone: string | null) {
     readWork: async () => work,
     writeWork: async (_u, next) => {
       if (replacesWork(work, next)) work = asStored(next);
-    },
-    removeWork: async () => {
-      work = null;
     },
   };
   return {
@@ -643,6 +638,76 @@ await check(
   },
 );
 
+await check(
+  'a run that started earlier never undoes what a later one worked out',
+  async () => {
+    const midnight = Date.UTC(2026, 11, 22, 5);
+    const key = dayKey(midnight, NY);
+    /** Runs `slow` up to its first write of `on`, then `fast` whole, then lets `slow` finish. */
+    const overlap = async (
+      db: ReturnType<typeof memory>,
+      on: 'writeDay' | 'writeWork',
+      slow: (store: HistoryStore) => Promise<unknown>,
+      fast: () => Promise<unknown>,
+    ) => {
+      let open = () => {};
+      let reached = () => {};
+      const gate = new Promise<void>((done) => (open = done));
+      const atGate = new Promise<void>((done) => (reached = done));
+      const held: HistoryStore = {
+        ...db.store,
+        [on]: async (...args: never[]) => {
+          reached();
+          await gate;
+          return (db.store[on] as (...a: never[]) => Promise<void>)(...args);
+        },
+      };
+      const running = slow(held);
+      await atGate;
+      await fast();
+      open();
+      await running;
+    };
+    // One starts just before midnight; one just after closes the day, with a late point the first never saw.
+    const db = memory(NY);
+    const last = midnight + DAY - MIN;
+    for (let t = midnight; t <= last - 15 * MIN; t += 15 * MIN)
+      db.add(t, HOME, 'HEARTBEAT');
+    await updateHistory(db.store, 'kai', last - 10 * MIN, last - 10 * MIN);
+    db.add(last, HOME, 'HEARTBEAT');
+    const after = midnight + DAY + 2 * MIN;
+    await overlap(
+      db,
+      'writeDay',
+      (store) => updateHistory(store, 'kai', last, last),
+      async () => {
+        db.add(midnight + 9 * HOUR + 7, WORK, 'STOP');
+        db.add(after, HOME, 'HEARTBEAT');
+        await updateHistory(db.store, 'kai', after, after);
+      },
+    );
+    assert.deepEqual(db.days.get(key), whole(db, key, after));
+    // A batch that says it is late, while an ordinary run is about to keep its walk.
+    const late = memory(NY);
+    const now = (await liveDrive(late, midnight, 3)).at(-1)!.now;
+    late.add(now, HOME, 'MOVING');
+    await overlap(
+      late,
+      'writeWork',
+      (store) => updateHistory(store, 'kai', now, now),
+      async () => {
+        late.cursor = now;
+        late.add(midnight + 8 * HOUR + 7, WORK, 'STOP');
+        const at = midnight + 8 * HOUR + 7;
+        await updateHistory(late.store, 'kai', now + 1, at);
+      },
+    );
+    late.add(now + MIN, HOME, 'MOVING');
+    await updateHistory(late.store, 'kai', now + MIN, now + MIN);
+    assert.deepEqual(late.days.get(key), whole(late, key, now + MIN));
+  },
+);
+
 await check('two runs at once keep the walk that knows more', () => {
   const walk = { done: [], open: null };
   const at = (over: Partial<HistoryWork>): HistoryWork => ({
@@ -694,6 +759,19 @@ await check(
     );
     assert.equal(removed, 2);
     assert.deepEqual([...kept.keys()], ['today']);
+    // Out of time isn't finished, so the job isn't counted as done.
+    await assert.rejects(
+      removeOldWork(
+        {
+          owners: async () => ['left'],
+          readThrough: async () => null,
+          remove: async () => {},
+        },
+        now,
+        { deadlineMs: 1, clock: () => 1 },
+      ),
+      /out of time/,
+    );
   },
 );
 

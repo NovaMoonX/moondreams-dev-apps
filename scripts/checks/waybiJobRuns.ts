@@ -130,17 +130,17 @@ check('every Waybi onSchedule job is listed and saves its finish', () => {
     },
   });
   const failed = await runPointsCleanup(steps(true, null));
-  assert.deepEqual(calls, ['work', 'points']);
+  assert.deepEqual(calls, ['points', 'work']);
   assert.equal(failed.markedDone, false);
   assert.equal(failed.workError, 'read failed');
   assert.equal(failed.points.removed, 5);
   calls.length = 0;
   const whole = await runPointsCleanup(steps(false, null));
-  assert.deepEqual(calls, ['work', 'points', 'done']);
+  assert.deepEqual(calls, ['points', 'work', 'done']);
   assert.equal(whole.workRemoved, 2);
   calls.length = 0;
   const stopped = await runPointsCleanup(steps(false, 'time'));
-  assert.deepEqual(calls, ['work', 'points']);
+  assert.deepEqual(calls, ['points', 'work']);
   assert.equal(stopped.markedDone, false);
   passed += 1;
   console.log('ok   a failed working-copy removal still removes the points, but the job is not marked done');
