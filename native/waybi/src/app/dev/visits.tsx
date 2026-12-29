@@ -9,7 +9,6 @@ import {
   type PlaceVisit,
   recordTestVisit,
 } from '../../../modules/waybi-tracking';
-import { useAuth } from '@/auth/AuthProvider';
 import { holdForTest } from '@/places/useWatchPlaces';
 
 // A development screen (waybi://dev/visits) for the emulator check that an arrival recorded with no connection
@@ -58,14 +57,6 @@ export default function VisitsCheck() {
       ),
     [],
   );
-  // With this on, the phone keeps a copy of the person's visits, so a read of a visit made offline is answered from that
-  // copy; off, it fails (visits-offline.yaml runs the Hidden check both ways, so it can't pass by luck).
-  const { user } = useAuth();
-  const [keepRead, setKeepRead] = useState(false);
-  useEffect(() => {
-    if (!keepRead || !user) return undefined;
-    return onValue(ref(getDatabase(), `waybi/visits/${user.uid}`), () => undefined);
-  }, [keepRead, user]);
   if (!__DEV__) return <Redirect href='/' />;
   const waiting = visits.filter((v) => !v.sent).length;
 
@@ -90,16 +81,6 @@ export default function VisitsCheck() {
         className='text-foreground font-sans text-base'
       >
         {heard ? 'Heard by: 1 circle' : 'Heard by: nobody'}
-      </Text>
-      <Button
-        testID='toggle-keep-read'
-        variant='secondary'
-        onPress={() => setKeepRead((now) => !now)}
-      >
-        {keepRead ? 'Stop keeping visits' : 'Keep visits on the phone'}
-      </Button>
-      <Text className='text-foreground font-sans text-base'>
-        {keepRead ? 'Visits kept on the phone' : 'Visits not kept on the phone'}
       </Text>
       <Text
         testID='visits-recorded'
