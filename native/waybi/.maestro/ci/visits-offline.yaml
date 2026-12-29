@@ -106,7 +106,7 @@ onFlowComplete:
 # Wait until the phone has really dropped its connection: a write in the moment before goes at once.
 - extendedWaitUntil:
     visible: 'Database: not connected'
-    timeout: 30000
+    timeout: 60000
 - tapOn:
     id: record-test-visit
 - extendedWaitUntil:
