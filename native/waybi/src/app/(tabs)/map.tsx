@@ -66,6 +66,7 @@ import {
   faceOrder,
   openByZoom,
   PILL_HEIGHT_PT,
+  PIN_DRAWN_PT,
   PIN_TOUCH_PT,
   type Pile,
   type PilePin,
@@ -102,7 +103,7 @@ import { PermissionNudges } from '@/permissions/PermissionNudges';
 import { RequiredBanner, useRequiredBanner } from '@/permissions/RequiredBanner';
 import { NewsCard } from '@/news/NewsCard';
 import { useNewsCard } from '@/news/news';
-import { type EdgeMarker, edgeMarkers, pillCenter, visibleArea } from '@/map/edgeMarkers';
+import { type Area, type EdgeMarker, edgeMarkers, pillCenter, visibleArea } from '@/map/edgeMarkers';
 import { FacesPill } from '@/map/FacesPill';
 import { MyPin } from '@/map/MyPin';
 import { pinPhotoState, useMapReadyForPins, usePhotosReady } from '@/map/photoReady';
@@ -1191,6 +1192,9 @@ export default function MapHome() {
     bottomCovered: sheetHeightAt(sheetIndex) + RIDE_HEIGHT + newsRoom,
   });
   const [edgeWidths, setEdgeWidths] = useState<Record<string, number>>({});
+  // The pins on show, with the room kept above (the "You" tag) and below (a place's icon): an edge pill keeps clear of
+  // them, so it never covers a person or the place they're at (OnePlus 12, #2029: Kai's pill sat on your Home icon).
+  const [pinBoxes, setPinBoxes] = useState<Area[]>([]);
   // You, Add someone and Report a problem down the right side reach below the top row: no edge pill sits under them
   // (a pill to the east showed only its arrow, OnePlus 12 and folded Fold 8, #2022's third run). The pile's empty tap
   // keeps clear of the same column.
@@ -1202,15 +1206,26 @@ export default function MapHome() {
     const map = mapRef.current;
     if (!map || !mapStarted || pinned.length === 0) {
       setEdges([]);
+      setPinBoxes([]);
       return;
     }
     let gone = false;
     const area = edgeArea;
     Promise.all(pinned.map((person) => map.project([(person.spot as LiveSpot).lon, (person.spot as LiveSpot).lat])))
       .then((points) => {
-        if (!gone) setEdges(edgeMarkers(points.map(([x, y], i) => ({ id: pinned[i].member.uid, x, y })), area));
+        if (gone) return;
+        setEdges(edgeMarkers(points.map(([x, y], i) => ({ id: pinned[i].member.uid, x, y })), area));
+        const half = PIN_DRAWN_PT / 2;
+        setPinBoxes(
+          points
+            .filter(([x, y]) => x >= area.left && x <= area.right && y >= area.top && y <= area.bottom)
+            .map(([x, y]) => ({ left: x - half, right: x + half, top: y - half - PIN_ROOM_PT, bottom: y + half + PIN_ROOM_PT })),
+        );
       })
-      .catch(() => setEdges([]));
+      .catch(() => {
+        setEdges([]);
+        setPinBoxes([]);
+      });
     return () => {
       gone = true;
     };
@@ -1564,7 +1579,7 @@ export default function MapHome() {
               const cos = Math.cos(marker.angle);
               const sin = Math.sin(marker.angle);
               // The arrow touches the pill where the line from its middle along the arrow leaves it, pointing out.
-              const at = pillCenter(marker, { width, height: PILL_HEIGHT_PT }, edgeArea, undefined, [sideColumn]);
+              const at = pillCenter(marker, { width, height: PILL_HEIGHT_PT }, edgeArea, undefined, [sideColumn, ...pinBoxes]);
               const reach = Math.min(Math.abs(cos) > 1e-6 ? width / 2 / Math.abs(cos) : Infinity, Math.abs(sin) > 1e-6 ? PILL_HEIGHT_PT / 2 / Math.abs(sin) : Infinity) + ARROW_TOUCH_PT;
               return (
                 <View key={marker.key} pointerEvents='box-none' style={[styles.edgeSlot, { left: at.x - 120, top: at.y - 24 }]}>
@@ -2052,6 +2067,9 @@ function PinWithPlace({
     </View>
   );
 }
+
+/** Room an edge pill keeps above and below a pin on show: the "You" tag above, a place's icon below. */
+const PIN_ROOM_PT = 22;
 
 /** The height the tucked-in place icon adds under a pin, matched above so the pin stays on its spot. */
 const TAB_SPACE = 16;
