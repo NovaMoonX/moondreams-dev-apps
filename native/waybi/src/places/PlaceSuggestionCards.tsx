@@ -1,7 +1,7 @@
 import { Button } from '@moondreams/native-ui';
 import { router } from 'expo-router';
 import { MapPin, X } from 'lucide-react-native';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { useCSSVariable } from 'uniwind';
 
@@ -146,12 +146,16 @@ export function usePlaceOffers(input: {
   const waitsForTiles = stayAnswer?.waitsForTiles === true;
   // Only with the map in front, and 30 tries at most (a minute); the next time the map comes to the front starts over.
   // Each try reads map data already on the phone (kindsAtSpot); fetching it is useWhereNames' job.
+  const triesLeft = useRef(TILES_TRIES);
   useEffect(() => {
-    if (!inFront) setTilesTry(0);
+    if (!inFront) triesLeft.current = TILES_TRIES;
   }, [inFront]);
   useEffect(() => {
-    if (!waitsForTiles || !inFront || tilesTry >= TILES_TRIES) return undefined;
-    const timer = setTimeout(() => setTilesTry((n) => n + 1), 2000);
+    if (!waitsForTiles || !inFront || triesLeft.current <= 0) return undefined;
+    const timer = setTimeout(() => {
+      triesLeft.current -= 1;
+      setTilesTry((n) => n + 1);
+    }, 2000);
     return () => clearTimeout(timer);
   }, [waitsForTiles, inFront, tilesTry]);
 
