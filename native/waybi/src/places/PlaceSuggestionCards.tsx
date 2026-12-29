@@ -64,6 +64,9 @@ export type PlaceOffers = {
 export const isQuiet = (mine: readonly CircleMember[], now: number) =>
   mine.some((me) => me.level === 'nothing' || onBreak(me.breakUntil, now));
 
+/** How many times, 2 s apart, a stay waits for its spot's map data before giving up until the map is opened again. */
+const TILES_TRIES = 30;
+
 export function usePlaceOffers(input: {
   uid: string | null;
   inFront: boolean;
@@ -141,8 +144,13 @@ export function usePlaceOffers(input: {
     };
   }, [uid, inFront, memory, minute, places, trial, tilesTry]); // eslint-disable-line react-hooks/exhaustive-deps -- tilesTry reads the map data again
   const waitsForTiles = stayAnswer?.waitsForTiles === true;
+  // Only with the map in front, and 30 tries at most (a minute); the next time the map comes to the front starts over.
+  // Each try reads map data already on the phone (kindsAtSpot); fetching it is useWhereNames' job.
   useEffect(() => {
-    if (!waitsForTiles || !inFront) return undefined;
+    if (!inFront) setTilesTry(0);
+  }, [inFront]);
+  useEffect(() => {
+    if (!waitsForTiles || !inFront || tilesTry >= TILES_TRIES) return undefined;
     const timer = setTimeout(() => setTilesTry((n) => n + 1), 2000);
     return () => clearTimeout(timer);
   }, [waitsForTiles, inFront, tilesTry]);
