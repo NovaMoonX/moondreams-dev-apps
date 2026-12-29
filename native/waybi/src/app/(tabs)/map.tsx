@@ -1796,7 +1796,7 @@ export default function MapHome() {
                     accessibilityRole='button'
                     accessibilityLabel={hasCircle ? `${circleName}, ${countLine}. Show everyone` : 'Your people'}
                     onPress={() => sheet.current?.snapToIndex(2)}
-                    className='flex-row items-baseline justify-between pb-1.5 pt-3.5'
+                    className='flex-row items-baseline justify-between gap-3 pb-1.5 pt-3.5'
                   >
                     <Text numberOfLines={1} className='font-title text-foreground flex-1 text-2xl'>
                       {hasCircle ? circleName : 'Your people'}

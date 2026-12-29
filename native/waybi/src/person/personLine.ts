@@ -46,6 +46,10 @@ export function detailLine(status: PersonStatus, { clock, openEnded }: LineWords
   return 'Finding where they are…';
 }
 
+/** Keeps a number with its unit and its "away" ("3 mph", "2,573 mi away"), so a line never ends between them. */
+export const keepUnits = (line: string) =>
+  line.replace(/(\d) (mi|ft|mph|km\/h|km|meters?)\b( away)?/g, (_, number, unit, away) => `${number}\u00a0${unit}${away ? '\u00a0away' : ''}`);
+
 /** From this text size on, each part of the line under a name has its own line (as Sharing's rows, src/sharing/seesNow.ts). */
 const LARGE_TEXT = 1.15;
 
@@ -55,8 +59,8 @@ const LARGE_TEXT = 1.15;
  * the dot held to the word before it, so a wrap falls after it.
  */
 export function whereLines(detail: string, fontScale: number): string[] {
-  const parts = detail.split(' · ').filter((part) => part.length > 0);
-  if (parts.length < 2) return [detail];
+  const parts = keepUnits(detail).split(' · ').filter((part) => part.length > 0);
+  if (parts.length < 2) return [keepUnits(detail)];
   if (fontScale >= LARGE_TEXT) return parts.map((part) => part.charAt(0).toUpperCase() + part.slice(1));
   return [parts.join('\u00a0· ')];
 }

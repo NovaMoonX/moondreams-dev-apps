@@ -364,6 +364,15 @@ const cases = [
     },
   ],
   [
+    'with the people list pulled up, nobody gets a marker behind the circle button (you-row--01, Dec 29)',
+    () => {
+      const strip = visibleArea({ width: 400, height: 800, topCovered: 110, bottomCovered: 700 });
+      assert.deepEqual(edgeMarkers([{ id: 'kai', x: 200, y: 900 }], strip), []);
+      const enough = visibleArea({ width: 400, height: 800, topCovered: 110, bottomCovered: 620 });
+      assert.equal(edgeMarkers([{ id: 'kai', x: 200, y: 900 }], enough).length, 1);
+    },
+  ],
+  [
     'a north-east arrow points up and to the right, along the real direction',
     () => {
       const area = { left: 0, top: 0, right: 400, bottom: 400 };

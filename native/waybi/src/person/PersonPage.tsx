@@ -14,7 +14,7 @@ import { useShowError } from '@/debug/DebugDetails';
 import { directionsFrom } from '@/lib/directions';
 import { formatDistance, type Units } from '@/lib/units';
 import { openInMapsAction } from '@/map/openInMaps';
-import type { PersonStatus } from '@/person/personLine';
+import { keepUnits, type PersonStatus } from '@/person/personLine';
 import { closeFact, directionsButton, exactLine, type MySpot, updatedFact } from '@/person/personSummary';
 import type { StoredPhoto } from '@/photos/photoModel';
 
@@ -138,12 +138,12 @@ export function PersonPage({
             accessibilityLabel={spokenLine(line)}
             className='font-sans text-muted-foreground text-[15px]'
           >
-            {line}
+            {keepUnits(line)}
           </Text>
           {/* Why Live slowed takes the line, so where they are follows it here, where there's room for both. */}
           {liveLine && whereLine ? (
             <Text accessibilityLabel={spokenLine(whereLine)} className='font-sans text-muted-foreground text-[15px]'>
-              {whereLine}
+              {keepUnits(whereLine)}
             </Text>
           ) : null}
           {/* How exact the spot is, small, under where they are (Nova, Dec 28: helpful, but quieter). */}
