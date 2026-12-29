@@ -46,6 +46,11 @@ export type VisitAlertStore = {
   ): Promise<{ level?: unknown; breakUntil?: unknown } | null>;
   /** Everyone in the circle now. */
   memberIds(cid: string): Promise<string[]>;
+  /**
+   * When the person last stopped being quiet in this circle (`waybi/visitQuiet/{uid}/{cid}`, written by the
+   * member trigger with `quietEndedAt`): Hidden turned off, or a break ended early or taken off. Null if never.
+   */
+  quietUntil(uid: string, cid: string): Promise<unknown>;
   /** The circle's place (`name`), or null. */
   circlePlace(cid: string, pid: string): Promise<{ name?: unknown } | null>;
   /** True when the person turned off "People can hear when I'm here" for this place in this circle. */
@@ -148,14 +153,20 @@ async function circleHears(
   visit: Visit,
   nowMs: number,
 ) {
-  const [place, member, quiet] = await Promise.all([
+  const [place, member, quiet, quietUntil] = await Promise.all([
     store.circlePlace(cid, visit.pid),
     store.member(cid, uid),
     store.isQuiet(uid, cid, visit.pid),
+    store.quietUntil(uid, cid),
   ]);
   if (!place || !member || quiet) return null;
   if (typeof member.level !== 'string' || !HEARS_VISITS.has(member.level))
     return null;
+  // Hidden, or a break, may have ended since the visit (picked on another phone, or with this one's list out of date):
+  // a visit from before that moment stays quiet. When it happened is the earlier of the phone's time for it and the
+  // server's own reckoning, so a phone clock running ahead can't date it after the quiet ended.
+  const happenedAt = Math.min(visit.atMs, nowMs - visitAgeMs(visit, nowMs));
+  if (typeof quietUntil === 'number' && quietUntil > happenedAt) return null;
   // A break running when they got there, or now, keeps it quiet: a late upload never leaks a visit made on a break.
   if (
     typeof member.breakUntil === 'number' &&
@@ -169,6 +180,45 @@ async function circleHears(
         ? place.name
         : 'a place',
   };
+}
+
+/** A member record as the alert and the trigger read it. */
+type MemberQuiet = { level?: unknown; breakUntil?: unknown } | null;
+
+const quietAt = (member: MemberQuiet, nowMs: number) =>
+  member !== null &&
+  (member.level === 'nothing' ||
+    (typeof member.breakUntil === 'number' && member.breakUntil > nowMs));
+
+/**
+ * For the member trigger: `nowMs` when this write ends a quiet stretch (Hidden turned off, or a running break ended
+ * early or taken off), else null. A break that runs out by itself writes nothing, and needs nothing: its own
+ * `breakUntil` stays on the record and keeps visits made before it quiet.
+ */
+export function quietEndedAt(
+  before: MemberQuiet,
+  after: MemberQuiet,
+  nowMs: number,
+): number | null {
+  if (!quietAt(before, nowMs)) return null;
+  if (after !== null && quietAt(after, nowMs)) return null;
+  return nowMs;
+}
+
+/**
+ * The saved quiet ends (`waybi/visitQuiet`, as `{uid: {cid: ms}}`) that no alert can use any more: older than
+ * TOO_LATE_AFTER_MS, the latest a visit still alerts. The daily visits cleanup removes them, and an alert that reads
+ * one removes it too.
+ */
+export function staleQuietPaths(tree: unknown, nowMs: number): string[] {
+  if (!tree || typeof tree !== 'object') return [];
+  return Object.entries(tree as Record<string, unknown>).flatMap(([uid, circles]) =>
+    circles && typeof circles === 'object'
+      ? Object.entries(circles as Record<string, unknown>)
+          .filter(([, at]) => typeof at !== 'number' || nowMs - at > TOO_LATE_AFTER_MS)
+          .map(([cid]) => `waybi/visitQuiet/${uid}/${cid}`)
+      : [`waybi/visitQuiet/${uid}`],
+  );
 }
 
 export async function planVisitAlert(
