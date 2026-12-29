@@ -16,6 +16,7 @@ import { useAuth } from '@/auth/AuthProvider';
 import { signOut } from '@/auth/signIn';
 import { watchPendingDeletion } from '@/data/accountDeletion';
 import { type ShowError, useShowError } from '@/debug/DebugDetails';
+import { clearReports } from '@/reports/outbox';
 
 // Signs the phone out once its Waybi account is gone, on start and on each return to the app (at most once a minute),
 // and the moment a deletion request it saw is taken by the sweep. The sign-in screen then says why
@@ -84,6 +85,7 @@ const signOutOnce = oneAtATime(() => signOut());
 export async function signOutDeletedAccount(uid: string, showError: ShowError) {
   setDeletedNotice(true);
   AsyncStorage.removeItem(seenKey(uid)).catch((error) => console.warn('Waybi could not forget a deletion', error));
+  clearReports(uid).catch((error) => console.warn('Waybi could not forget the reports waiting on this phone', error));
   await signOutOnce().catch((error) => {
     if (isAlreadySignedOutCode((error as { code?: string }).code)) return;
     showError("Your Waybi account was deleted, but Waybi couldn't sign you out. Close and reopen the app.", error);

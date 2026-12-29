@@ -4,6 +4,7 @@ import type { Reference } from 'firebase-admin/database';
 import { logger } from 'firebase-functions';
 import { onValueCreated } from 'firebase-functions/v2/database';
 
+import { mayHearAbout } from './blocks.js';
 import {
   byWording,
   planVisitAlert,
@@ -57,6 +58,12 @@ const visitStore = (root: Reference): VisitAlertStore => ({
     true,
   alertChoice: async (viewer, owner, pid) =>
     (await root.child(`waybi/alertsFor/${viewer}/${owner}/${pid}`).get()).val(),
+  unblocked: (owner, viewers) =>
+    mayHearAbout(
+      { read: async (path) => (await root.child(path).get()).val() },
+      owner,
+      viewers,
+    ),
   visitsAfter: async (uid, visitId) => {
     // Read only for a late visit; a person records a few dozen visits a day, so 50 reaches well past 3 hours.
     const later = await root

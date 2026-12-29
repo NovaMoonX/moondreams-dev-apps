@@ -41,12 +41,12 @@ import {
   getHolderMoveCode,
   getHolderMoveRoute,
 } from '@apps/runway/engine/holderMoves';
+import { useEnvelopesByUse } from '@apps/runway/hooks/useEnvelopesByUse';
 import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import { selectBalances } from '@apps/runway/store/selectors/billCoverSelectors';
 import {
   selectAccounts,
   selectComingDays,
-  selectEnvelopes,
   selectGoals,
   selectMainAccountId,
 } from '@apps/runway/store/selectors/runwaySelectors';
@@ -89,7 +89,7 @@ function PutTowardView({
   const accounts = useAppSelector(selectAccounts);
   const mainAccountId = useAppSelector(selectMainAccountId);
   const balances = useAppSelector(selectBalances);
-  const envelopes = useAppSelector((state) => selectEnvelopes(state, today));
+  const { envelopes } = useEnvelopesByUse(today);
   const goals = useAppSelector((state) => selectGoals(state, today));
   const comingDays = useAppSelector((state) => selectComingDays(state, today));
   const emojiOf = useLiveEmojiResolver();

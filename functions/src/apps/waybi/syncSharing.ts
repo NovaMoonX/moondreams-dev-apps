@@ -4,6 +4,7 @@ import { logger } from 'firebase-functions';
 import { onValueWritten } from 'firebase-functions/v2/database';
 
 import {
+  syncBlock,
   syncDirectShare,
   syncMember,
   type SharingLog,
@@ -73,6 +74,20 @@ export const syncWaybiCircleMember = onValueWritten(
     // The person's own phone reads this to keep Live going with Waybi closed (liveWanted.ts). From the record as it
     // is now, never the event's value: runs can finish out of order, and the newest choice must win.
     await syncLiveWanted(rtdbStore(event.data.after.ref.root), cid, uid, sharingLog);
+  },
+);
+
+/** Ends or brings back what someone shows a person, in every circle, when they block or unblock them. */
+export const syncWaybiBlock = onValueWritten(
+  { ...TRIGGER_OPTIONS, ref: '/waybi/blocks/{owner}/{person}' },
+  async (event) => {
+    const { owner, person } = event.params;
+    await syncBlock(
+      rtdbStore(event.data.after.ref.root),
+      owner,
+      person,
+      sharingLog,
+    );
   },
 );
 

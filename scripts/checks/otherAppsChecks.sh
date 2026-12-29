@@ -14,6 +14,7 @@ check npm run -s check:a-list-email-rules
 check npm run -s check:a-list-notice-runs
 check npm run -s check:adapters
 check npm run -s check:app-config-rules
+check npm run -s check:connection-sync
 check npm run -s check:connections-rules
 check npm run -s check:gate-rules
 check npm run -s check:helm-answers

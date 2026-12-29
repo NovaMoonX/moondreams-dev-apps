@@ -1,6 +1,6 @@
 import { getApps, initializeApp } from 'firebase-admin/app';
 import type { Reference } from 'firebase-admin/database';
-import { getMessaging } from 'firebase-admin/messaging';
+import { getMessaging, type MulticastMessage } from 'firebase-admin/messaging';
 import { logger } from 'firebase-functions';
 import { onValueWritten } from 'firebase-functions/v2/database';
 
@@ -61,17 +61,21 @@ const pushStore = (root: Reference): PushStore => ({
   },
 });
 
-/** For Waybi's triggers: sends `push` to every phone of `uids` through FCM, on the database at `root`. */
+/**
+ * For Waybi's functions: sends `push` to every phone of `uids` through FCM, on the database at `root`. `rehearse` runs
+ * all of it as FCM's own dry run, so the result is a send's and no phone gets anything (blocks.ts).
+ */
 export async function pushToWaybi(
   root: Reference,
   uids: string[],
   push: WaybiPush,
+  { rehearse = false }: { rehearse?: boolean } = {},
 ) {
   const messaging = getMessaging();
   const result = await sendWaybiPush(
     pushStore(root),
     async (tokens, p) => {
-      const answer = await messaging.sendEachForMulticast({
+      const message: MulticastMessage = {
         tokens,
         notification: { title: p.title, body: p.body },
         data: p.path ? { path: p.path } : {},
@@ -89,7 +93,8 @@ export async function pushToWaybi(
             ...(p.collapseKey ? { 'apns-collapse-id': p.collapseKey } : {}),
           },
         },
-      });
+      };
+      const answer = await messaging.sendEachForMulticast(message, rehearse);
       return answer.responses.map((r) => ({
         success: r.success,
         errorCode: r.error?.code,

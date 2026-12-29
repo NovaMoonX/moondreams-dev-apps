@@ -116,12 +116,6 @@ const backButton = (colours: Colours): Piece => ({
   height: 44,
 });
 
-/** A page title the app sets through PageHeader, looked up so a changed title stops the picture being built. */
-const titleFrom = (file: string, title: string): string => {
-  fromApp(file, `<PageHeader title='${title}' />`);
-  return title;
-};
-
 /** Back and the page's title on one row, as PageHeader draws it (src/circles/parts.tsx). */
 const pageHeader = (title: string, colours: Colours): Piece => {
   const words = line(title, PAGE_TITLE, colours('foreground'));
@@ -363,7 +357,7 @@ export function mapScreen(
   const rowsY = sheetY + 24 + 50;
   const rows = people.map((person, index) => ({ y: rowsY + index * 65, piece: personRow(person, inner, colours) }));
   const title: Type = { face: 'title', size: 24, line: 32 };
-  fromApp('app/(tabs)/map.tsx', "others.length === 1 ? 'person' : 'people'");
+  fromApp('data/peopleLine.ts', '${members.length} people');
   return {
     phone,
     mode,
@@ -638,73 +632,116 @@ export function breakScreen(phone: Phone, mode: Mode): Screen {
   });
 }
 
-/** Your circles, each with what it sees of you (src/app/circles/index.tsx). */
+/** The top of a tab (src/reports/TabTop.tsx): its title and your picture. */
+function tabTop(title: string, width: number, colours: Colours): Piece {
+  const words = line(title, TITLE, colours('foreground'));
+  const tag: Type = { face: 'extrabold', size: 11, line: 14 };
+  const you = fromApp('components/YouTag.tsx', 'You');
+  const tagWidth = textWidth(you, tag) + 12;
+  const row: Piece = {
+    svg: [
+      at(0, (56 - words.height) / 2, words.svg),
+      circle(width - 22, 26, 21.5, colours('popover'), ` stroke="${colours('border')}"`),
+      circle(width - 22, 26, 19, colours('avatar-1')),
+      at(
+        0,
+        16,
+        line('S', { face: 'extrabold', size: 14, line: 20 }, colours('avatar-foreground'), width - 22, 'center').svg,
+      ),
+      box({
+        x: width - 22 - tagWidth / 2 - 2,
+        y: 36,
+        width: tagWidth + 4,
+        height: 20,
+        radius: 10,
+        fill: colours('background'),
+      }),
+      box({ x: width - 22 - tagWidth / 2, y: 38, width: tagWidth, height: 16, radius: 8, fill: colours('primary') }),
+      at(0, 39, line(you, tag, colours('primary-foreground'), width - 22, 'center').svg),
+    ].join(''),
+    height: 56,
+  };
+  return row;
+}
+
+/** The Sharing tab, circle by circle: each with what it sees of you (src/app/(tabs)/sharing.tsx). */
 export function circlesScreen(phone: Phone, mode: Mode): Screen {
   const colours = coloursFor(mode);
   const width = phone.width - 40;
-  const file = 'app/circles/index.tsx';
-  const chipType: Type = { face: 'extrabold', size: 13 };
-  const rows = [
+  const file = 'app/(tabs)/sharing.tsx';
+  const strong: Type = { face: 'extrabold', size: 14, line: 20 };
+  type Mark = Parameters<typeof icon>[0];
+  type RowOf = { title: string; mark: (x: number, y: number) => string; under?: string; end?: string };
+  const iconMark = (mark: Mark) => (x: number, y: number) =>
+    circle(x, y, 20, colours('secondary')) + icon(mark, x, y, 20, colours('secondary-foreground'));
+  const row = ({ title, mark, under = '', end = '' }: RowOf): Piece => ({
+    svg: [
+      mark(36, 30),
+      at(70, under ? 9 : 18, line(title, NAME, colours('foreground')).svg),
+      under ? at(70, 32, under) : '',
+      end,
+    ].join(''),
+    height: 60,
+  });
+  const arrow = icon('next', width - 22, 30, 16, colours('muted-foreground'), 2.5);
+  const quiet = (words: string) => line(words, SMALL, colours('muted-foreground')).svg;
+  const group = (title: string, rows: Piece[]): Piece => {
+    const inner = stack(rows, 0);
+    const heading = line(title, strong, colours('muted-foreground'));
+    return stack(
+      [
+        padded(heading, 4),
+        {
+          svg: box({ width, height: inner.height + 12, radius: 20, fill: colours('muted') }) + at(0, 6, inner.svg),
+          height: inner.height + 12,
+        },
+      ],
+      8,
+    );
+  };
+  const circles = [
     ['Us two', 'You and Ash', WAYBI_LEVELS.live.chip],
     ['Family', '5 people', WAYBI_LEVELS.onMap.chip],
     ['Friends', '7 people', WAYBI_LEVELS.arriveLeave.chip],
     ['Book club', '6 people', WAYBI_LEVELS.nothing.chip],
-  ].map(([name, who, chip], index) => {
-    const chipWidth = textWidth(chip, chipType) + 24;
-    const chipHeight = lineHeight(chipType) + 12;
-    return at(
-      0,
-      index * 69,
-      [
-        at(16, 12, circlePicture(name, 44, mode).svg),
-        at(72, 12, line(name, NAME, colours('foreground')).svg),
-        at(72, 36, line(who, SMALL, colours('muted-foreground')).svg),
-        box({
-          x: width - 16 - chipWidth,
-          y: 34 - chipHeight / 2,
-          width: chipWidth,
-          height: chipHeight,
-          radius: 20,
-          fill: colours('secondary'),
-        }),
-        at(0, 34 - chipHeight / 2 + 6, line(chip, chipType, colours('secondary-foreground'), width - 28, 'right').svg),
-      ].join(''),
-    );
+  ].map(([name, who, chip]) => {
+    const isLive = chip === WAYBI_LEVELS.live.chip;
+    const colour = isLive ? 'live' : chip === WAYBI_LEVELS.nothing.chip ? 'muted-foreground' : 'primary';
+    const start = isLive ? 14 : 0;
+    return row({
+      title: name,
+      mark: (x, y) => at(x - 22, y - 22, circlePicture(name, 44, mode).svg),
+      under:
+        (isLive ? circle(4, 10, 4, colours('live')) : '') +
+        at(start, 0, line(chip, strong, colours(colour)).svg) +
+        at(start + textWidth(chip, strong), 0, quiet(` · ${who}`)),
+      end: arrow,
+    });
   });
-  const list: Piece = {
-    svg: box({ width, height: 69 * 4 - 1, radius: 20, fill: colours('muted') }) + rows.join(''),
-    height: 69 * 4 - 1,
-  };
-  const choice = (mark: 'plus' | 'ticket', title: string, under: string): Piece => ({
-    svg: [
-      box({ width, height: 76, radius: 20, fill: colours('muted') }),
-      box({ x: 16, y: 15, width: 46, height: 46, radius: 14, fill: colours('secondary') }),
-      icon(mark, 39, 38, 24, colours('secondary-foreground'), mark === 'plus' ? 2.5 : 2),
-      at(76, 16, line(title, { face: 'extrabold', size: 17 }, colours('foreground')).svg),
-      at(76, 39, line(under, SMALL, colours('muted-foreground')).svg),
-      icon('next', width - 24, 38, 16, colours('muted-foreground'), 2.5),
-    ].join(''),
-    height: 76,
-  });
-  return page({
+  const bar = tabBar(phone, colours, 'Sharing');
+  const screen = page({
     phone,
     mode,
-    padTop: 12,
+    padTop: 20,
     content: stack(
       [
-        pageHeader(titleFrom(file, 'Your circles'), colours),
-        list,
-        stack(
-          [
-            choice('plus', fromApp(file, 'Start a circle'), fromApp(file, 'Name it, then invite people')),
-            choice('ticket', fromApp(file, 'Join with an invite'), fromApp(file, 'Use a link or a code')),
-          ],
-          10,
-        ),
+        tabTop('Sharing', width, colours),
+        group(fromApp(file, 'What each circle sees'), [
+          ...circles,
+          row({ title: fromApp(file, 'Start or join a circle'), mark: iconMark('plus') }),
+        ]),
+        group(fromApp(file, 'Just one person'), [
+          row({ title: fromApp(file, 'Share with someone for a while'), mark: iconMark('plus') }),
+        ]),
+        // Goes on under the tab bar, as it does on a phone this size.
+        group(fromApp(file, 'Alerts about you'), [
+          row({ title: fromApp(file, 'Who can be notified, and where'), mark: iconMark('bell') }),
+        ]),
       ],
-      16,
+      20,
     ),
   });
+  return { ...screen, svg: screen.svg + bar.svg + systemBars(phone, colours) };
 }
 
 /** A new circle with its invite code (src/app/onboarding/ready.tsx). */
