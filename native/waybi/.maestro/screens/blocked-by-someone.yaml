@@ -1,0 +1,64 @@
+# The other side of a block (#1940): Kai blocks the test person. Kai's row says what it says for someone Hidden, at
+# once, with no pin and no "Couldn't load": nothing tells the test person which it is.
+appId: dev.moondreams.waybi
+---
+- runFlow: lib/start.yaml
+- extendedWaitUntil:
+    visible:
+      id: map-pin-looks
+      text: .*Kai.*
+    timeout: 30000
+- runScript:
+    file: ../ci/scripts/blockedByKai.js
+- extendedWaitUntil:
+    visible: You don't see where they are
+    timeout: 8000
+- assertNotVisible:
+    id: map-pin-looks
+    text: .*Kai.*
+- assertNotVisible: Couldn't load.*
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: 01-their-list
+- tapOn:
+    id: person-row-seed-kai
+- extendedWaitUntil:
+    visible:
+      id: person-page-line
+      text: You don't see where they are
+    timeout: 10000
+- assertNotVisible:
+    id: person-directions
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 02-their-page
+
+# Alerts about Kai reads as it does for someone Hidden too, never Kai's own level or break.
+- tapOn:
+    id: person-alerts
+- extendedWaitUntil:
+    visible: Kai shares nothing with .*
+    timeout: 10000
+- assertNotVisible: Kai lets .*
+# The top line has said why, so no place says it again.
+- assertNotVisible: Nothing reaches you.*
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 03-alerts-about-them
+# With every place listed the page is longer than the screen: its last line comes clear of the system's buttons.
+- runFlow:
+    when:
+      visible: Show .* more place.*
+    commands:
+      - tapOn: Show .* more place.*
+- scrollUntilVisible:
+    element: Alerts only come from places they share.*
+    direction: DOWN
+    visibilityPercentage: 100
+- swipe:
+    start: 50%, 70%
+    end: 50%, 30%
+    duration: 400
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 04-alerts-end

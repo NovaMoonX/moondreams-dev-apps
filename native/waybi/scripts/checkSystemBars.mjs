@@ -2,8 +2,8 @@
 // buttons on a OnePlus 12 and cut off on a folded Galaxy Fold 8). Checks:
 // 1. The tab bar's height fits its contents at every text size it follows, and the tabs layout adds the system's bottom
 //    inset to both the height and the bottom padding.
-// 2. Every screen file draws through `Screen` (or `AskScreen`, which uses it), which owns the safe-area padding, so no
-//    screen places its own content at the edge.
+// 2. Every screen file draws through `Screen` (or `AskScreen` or `ReportPage`, which use it), which owns the safe-area
+//    padding, so no screen places its own content at the edge.
 // 3. No app file pins anything to the bottom edge itself (`position: 'absolute'` with `bottom: 0`) outside
 //    packages/native-ui, whose StickyFooter and Sheet add the inset.
 // 4. Nothing behind the keyboard: a file that calls `useBringToTop` and also draws the `Screen` passes the hook's
@@ -11,6 +11,8 @@
 //    field never moves, without any error (#1843: Add a place and Places, six phone check runs).
 // 5. Unfolded, a pinned footer's buttons line up with the rows above them: StickyFooter and Sheet both cap their footer
 //    at FOOTER_WIDTH (a sheet's was 40 points wider than its rows on the unfolded Fold 8, Dec 28).
+// 6. The shared Sheet hands the sheet library one footer function for as long as it's open. A new one on each draw makes
+//    its buttons again, and a press halfway through is lost (very likely #1940's "Block Kai", tapped over a map that was redrawing).
 // Run by `npm run bars:check` and the Mobile checks workflow. docs/conventions/foldables.md has the rules behind it.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -59,7 +61,7 @@ walk(APP).forEach((file) => {
   const source = fs.readFileSync(file, 'utf8');
   if (rel.startsWith(`dev${path.sep}`) || NOT_SCREENS.has(path.basename(file))) return;
   screens += 1;
-  if (!/<(Screen|AskScreen)\b/.test(source)) problems.push(`${rel}: draw the screen through Screen, which keeps clear of the system's bars.`);
+  if (!/<(Screen|AskScreen|ReportPage)\b/.test(source)) problems.push(`${rel}: draw the screen through Screen, which keeps clear of the system's bars.`);
 });
 walk(path.join(ROOT, 'src')).forEach((file) => {
   const source = fs.readFileSync(file, 'utf8');
@@ -85,15 +87,22 @@ assert.ok(lifting >= 3, 'useBringToTop is used on Add a place, Places and the ph
 // 5. Both pinned footers share one width.
 const SHARED = path.join(ROOT, '../../packages/native-ui/src');
 [
-  ['StickyFooter.tsx', 'readable', 'children'],
-  ['Sheet.tsx', 'footer', 'footer'],
-].forEach(([file, style, content]) => {
+  ['StickyFooter.tsx', 'readable', '<View style={styles.readable}>{children}</View>'],
+  ['SheetButtons.tsx', 'footer', 'style={[styles.footer, isUnseen && styles.unseen]}'],
+].forEach(([file, style, use]) => {
   const source = fs.readFileSync(path.join(SHARED, file), 'utf8');
   const capped = new RegExp(`\\b${style}: \\{[^}]*maxWidth: FOOTER_WIDTH\\b`).test(source);
-  const used = source.includes(`<View style={styles.${style}}>{${content}}</View>`);
+  const used = source.includes(use);
   if (!capped || !used)
     problems.push(`packages/native-ui ${file}: cap the pinned footer at FOOTER_WIDTH, so its buttons line up with the rows above unfolded.`);
 });
+
+// 6. A sheet's buttons survive a redraw.
+const sheet = fs.readFileSync(path.join(ROOT, '../../packages/native-ui/src/Sheet.tsx'), 'utf8');
+const footerDeps = sheet.match(/const renderFooter = useCallback\([\s\S]*?\n {4}\[([^\]]*)\],\n {2}\);/)?.[1];
+assert.ok(footerDeps !== undefined && /footerComponent=\{footer \? renderFooter : undefined\}/.test(sheet), "Sheet's footer function was found");
+if (/\bfooter\b/.test(footerDeps))
+  problems.push("packages/native-ui/src/Sheet.tsx: renderFooter changes with the buttons, so every redraw makes them again and a press is lost. Pass them through the store (SheetButtons.tsx).");
 
 if (problems.length > 0) {
   problems.forEach((line) => console.error(`::error::${line}`));

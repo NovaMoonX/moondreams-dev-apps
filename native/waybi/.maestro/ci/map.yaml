@@ -32,7 +32,8 @@ appId: dev.moondreams.waybi
 - tapOn:
     id: tab-sharing
 - extendedWaitUntil:
-    visible: The map shows who you see. This is who sees you.
+    visible:
+      id: sharing-screen
     timeout: 5000
 - back
 - waitForAnimationToEnd
@@ -80,9 +81,11 @@ appId: dev.moondreams.waybi
 - tapOn:
     id: tab-sharing
 - extendedWaitUntil:
-    visible: The map shows who you see. This is who sees you.
+    visible:
+      id: sharing-screen
     timeout: 5000
-- assertVisible: Your circles
-- assertVisible: Your account
+- assertVisible: "You're not in a circle yet.*"
+- assertVisible:
+    id: open-account
 - assertNotVisible: Tracking test
 - takeScreenshot: 08-sharing

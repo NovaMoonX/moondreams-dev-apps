@@ -52,6 +52,8 @@ export type VisitAlertStore = {
   isQuiet(uid: string, cid: string, pid: string): Promise<boolean>;
   /** What `viewer` asked to hear about `owner` at `pid` (`waybi/alertsFor/{viewer}/{owner}/{pid}`). */
   alertChoice(viewer: string, owner: string, pid: string): Promise<AlertChoice>;
+  /** Who of `viewers` has no block with `owner`, either way (`mayHearAbout`, blocks.ts). */
+  unblocked(owner: string, viewers: string[]): Promise<string[]>;
   /** The person's visits recorded after `visitId` (ids are `{atMs}-{a|l}-{pid}`, so key order is time order). */
   visitsAfter(uid: string, visitId: string): Promise<unknown[]>;
   /** The IANA zone the person's app last wrote (`waybi/history/{uid}/zone`), or null. Read only for a late visit. */
@@ -210,7 +212,12 @@ export async function planVisitAlert(
         : null,
     ),
   );
-  const to = asked.filter((v): v is Recipient => v !== null);
+  const wanting = asked.filter((v): v is Recipient => v !== null);
+  const hear = await store.unblocked(
+    uid,
+    wanting.map((v) => v.uid),
+  );
+  const to = wanting.filter((v) => hear.includes(v.uid));
   if (to.length === 0) return { send: false, reason: 'nobodyAsked' };
   if (band === 'onTime') return { send: true, to };
   // Late: say when, by the server's own reckoning of when it happened (free of the phone's clock), in the viewer's

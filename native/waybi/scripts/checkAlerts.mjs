@@ -1,7 +1,9 @@
 // The alerts screens' reads and writes (src/data/alertsModel.ts, MVP 16) on a fixed clock. The app has no test runner,
 // so this runs the pure functions with Node's type stripping. Run: npm run -s alerts:check
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 
+import { asSeen } from '../src/blocks/blockModel.ts';
 import {
   alertRecord,
   alertsAboutMe,
@@ -11,12 +13,14 @@ import {
   ownerLine,
   placesHeading,
   quietLine,
+  quietSaidAtTop,
   readAlertChoices,
   toggled,
 } from '../src/data/alertsModel.ts';
 
 const NOW = Date.UTC(2026, 11, 22, 18);
 const HOUR = 3_600_000;
+const NOBODY = new Set();
 let passed = 0;
 let failed = 0;
 const check = (name, fn) => {
@@ -131,7 +135,7 @@ check('the line under the title names the circles that hear, else a break, else 
 });
 
 check('alerts about you: each circle place with its switch, and who could hear about which places', () => {
-  const view = alertsAboutMe('me', [friends, family], { fr: ['p-park'] }, NOW);
+  const view = alertsAboutMe('me', [friends, family], { fr: ['p-park'] }, NOW, NOBODY);
   assert.deepEqual(
     view.places.map((p) => [p.circleName, p.name, p.isHeard]),
     [
@@ -154,13 +158,41 @@ check('alerts about you: each circle place with its switch, and who could hear a
 
 check('on a break or at Nothing, nobody in that circle is listed as able to hear', () => {
   const resting = { ...family, members: [member('me', 'Test Person', 'live', NOW + HOUR), ...family.members.slice(1)] };
-  const view = alertsAboutMe('me', [resting], {}, NOW);
+  const view = alertsAboutMe('me', [resting], {}, NOW, NOBODY);
   assert.deepEqual(view.listeners, []);
   assert.deepEqual(view.quietCircles, [{ cid: 'fam', name: 'Family', state: 'break' }]);
   const silent = { ...family, members: [member('me', 'Test Person', 'nothing'), ...family.members.slice(1)] };
-  assert.equal(alertsAboutMe('me', [silent], {}, NOW).quietCircles[0].state, 'nothing');
-  const allQuiet = alertsAboutMe('me', [family], { fam: ['p-home', 'p-school'] }, NOW);
+  assert.equal(alertsAboutMe('me', [silent], {}, NOW, NOBODY).quietCircles[0].state, 'nothing');
+  const allQuiet = alertsAboutMe('me', [family], { fam: ['p-home', 'p-school'] }, NOW, NOBODY);
   assert.deepEqual(allQuiet.listeners, []);
+});
+
+check("someone I blocked isn't listed as able to hear about me, and everyone else still is", () => {
+  const view = alertsAboutMe('me', [family, friends], {}, NOW, new Set(['kai']));
+  assert.deepEqual(
+    view.listeners.map((l) => l.name),
+    ['Mom', 'Sam'],
+  );
+  assert.equal(view.places.length, 4);
+  const screen = readFileSync(new URL('../src/app/alerts/index.tsx', import.meta.url), 'utf8');
+  assert.match(screen, /circles && quiet && blockedUids \?/);
+});
+
+check('someone who blocked me reads as Hidden does, whatever they share or however long their break', () => {
+  const kaiAs = (level, breakUntil, granted) => ({
+    ...family,
+    members: family.members.map((m) =>
+      m.uid === 'kai' ? asSeen(member('kai', 'Kai', level, breakUntil), granted) : m,
+    ),
+  });
+  const hidden = alertsFor('kai', [kaiAs('nothing', null, false)], {}, NOW);
+  assert.equal(ownerLine('Kai', hidden.circles), 'Kai shares nothing with **Family** right now');
+  for (const level of ['stream', 'live', 'places', 'nothing'])
+    for (const breakUntil of [null, NOW + HOUR])
+      assert.deepEqual(alertsFor('kai', [kaiAs(level, breakUntil, false)], {}, NOW), hidden);
+  const screen = readFileSync(new URL('../src/app/alerts/[uid].tsx', import.meta.url), 'utf8');
+  assert.match(screen, /granted === undefined\) return null;/);
+  assert.match(screen, /member\.uid === ownerUid \? asSeen\(member, granted\) : member/);
 });
 
 check('a place sends nothing until the break ends only when every circle that would hear Kai is on a break', () => {
@@ -191,6 +223,37 @@ check('a place sends nothing until the break ends only when every circle that wo
   assert.deepEqual(reason([onBreak(family, 'live'), atLevel(friends, 'nothing')]).Home, 'break');
   assert.equal(quietLine('Kai', 'break'), "Nothing reaches you until Kai's break ends");
   assert.equal(quietLine('Kai', 'nothing'), 'Nothing reaches you until Kai shares again');
+});
+
+check('why nothing reaches you is said once: at the top, or under the places it is true for', () => {
+  const kaiIn = (circle, level, breakUntil = null) => ({
+    ...circle,
+    members: circle.members.map((m) => (m.uid === 'kai' ? member('kai', 'Kai', level, breakUntil) : m)),
+  });
+  const saidAtTop = (...circles) => quietSaidAtTop(alertsFor('kai', circles, {}, NOW));
+  // The same everywhere, so the top line has said it: Hidden (and so a block, which reads the same) or a break.
+  assert.equal(saidAtTop(kaiIn(family, 'nothing'), kaiIn(friends, 'nothing')), true);
+  assert.equal(saidAtTop(kaiIn(family, 'live', NOW + HOUR), kaiIn(friends, 'live', NOW + HOUR)), true);
+  // Friends still hears, or is quiet for another reason: the top line can't say which places, so they do.
+  assert.equal(saidAtTop(kaiIn(family, 'nothing'), friends), false);
+  assert.equal(saidAtTop(kaiIn(family, 'live', NOW + HOUR), friends), false);
+  assert.equal(saidAtTop(kaiIn(family, 'live', NOW + HOUR), kaiIn(friends, 'nothing')), false);
+  assert.equal(saidAtTop(family, friends), false);
+  // On a break from a circle that hears nothing anyway: its end wouldn't bring alerts back, so the places say so.
+  assert.equal(saidAtTop(kaiIn(family, 'nothing', NOW + HOUR)), false);
+  const screen = readFileSync(new URL('../src/app/alerts/[uid].tsx', import.meta.url), 'utf8');
+  assert.match(screen, /saysWhy=\{!saidAtTop\}/);
+  assert.match(screen, /place\.quietBecause && saysWhy \?/);
+  assert.equal(screen.match(/isQuiet=\{isQuiet\}/g)?.length, 2, 'both bells go lighter where nothing can reach you');
+});
+
+check('the column titles stand as far from the top of their card as the rows do from its sides', () => {
+  const parts = readFileSync(new URL('../src/alerts/AlertParts.tsx', import.meta.url), 'utf8');
+  const screen = readFileSync(new URL('../src/app/alerts/[uid].tsx', import.meta.url), 'utf8');
+  const side = /function Card\([^]*?className='[^']*\bpx-(\d+)/.exec(parts)?.[1];
+  const top = /The column titles[^]*?className='[^']*\bpt-(\d+)/.exec(screen)?.[1];
+  assert.ok(side);
+  assert.equal(top, side);
 });
 
 check("the places heading names the shared circles, since others' places are listed too", () => {
