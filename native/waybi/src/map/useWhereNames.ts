@@ -7,6 +7,7 @@ import { watchCirclePlaces } from '@/data/places';
 import { type CirclePlace } from '@/places/placeModel';
 import { useShowError } from '@/debug/DebugDetails';
 import {
+  EDGE_M,
   kindsAround,
   type LatLon,
   type MapFeature,
@@ -134,6 +135,17 @@ export function kindsAtSpot(spot: LatLon) {
   const near = tilesFor(spot).map((id) => tiles.get(tileKey(id)));
   if (near.some((tile) => tile === undefined)) return null;
   return kindsAround(spot, near as TileFeatures[]);
+}
+
+/**
+ * Development builds only (src/app/dev/label-gaps.tsx): the map data around a sample spot at zoom `z`, fetched the
+ * same way as the data for the names under people, reaching `reachM` from it. Null when any of it didn't come.
+ */
+export async function tilesAround(spot: LatLon, z: number = NAME_ZOOM, reachM: number = EDGE_M): Promise<TileFeatures[] | null> {
+  const ids = tilesFor(spot, z, reachM);
+  await Promise.all(ids.map(fetchTile));
+  const got = ids.map((id) => tiles.get(tileKey(id)));
+  return got.some((tile) => tile === undefined) ? null : (got as TileFeatures[]);
 }
 
 /** The tiles a spot still needs: its own at NAME_ZOOM, then the town tile only if those name no town. */

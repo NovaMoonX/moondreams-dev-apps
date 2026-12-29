@@ -1,0 +1,16 @@
+# How often the map's labels leave a spot with no kind (#2012's "Map labels have gaps"): the development screen
+# waybi://dev/label-gaps (src/app/dev/label-gaps.tsx) reads the map data at a sample downtown, suburb and mall with
+# the place offer's own skip rule, and whether the data names Canada at the far map's zooms (#2000). The same
+# lines go to the phone's log as WAYBI_LABEL_GAPS. The samples are public spots, nobody's places.
+appId: dev.moondreams.waybi
+---
+- runFlow: lib/start.yaml
+- extendedWaitUntil:
+    visible:
+      id: map-screen
+    timeout: 30000
+- openLink: waybi://dev/label-gaps
+- extendedWaitUntil:
+    visible: Label gaps done
+    timeout: 90000
+- takeScreenshot: 01-label-gaps

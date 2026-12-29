@@ -27,6 +27,14 @@ import {
   readMemory,
 } from '../../native/waybi/src/places/suggestionsMemory.ts';
 import { buildTrialStay } from '../../native/waybi/src/places/trialStay.ts';
+import {
+  GRID_SIDE,
+  GRID_STEP_M,
+  gridAround,
+  labelGaps,
+  LABEL_SAMPLES,
+  namesCountry,
+} from '../../native/waybi/src/places/labelGaps.ts';
 
 // Waybi's two quiet place offers (owner, Dec 28): native/waybi/src/places/suggestions.ts. Sample spots are made up.
 
@@ -294,8 +302,20 @@ check(
     assert.equal(newPlaceHere({ ...input, shownKeys: new Set(['p1']) }), null);
     // Made a moment "after" now by this phone's clock (the map's clock moves by the minute, a phone can run behind):
     // still just made. Far in the future is not (#2026's run on three-button).
-    assert.equal(newPlaceHere({ ...input, places: [{ ...place, createdAt: NOW + 40_000 }] })?.key, 'p1');
-    assert.equal(newPlaceHere({ ...input, places: [{ ...place, createdAt: NOW + 60 * 60 * 1000 }] }), null);
+    assert.equal(
+      newPlaceHere({
+        ...input,
+        places: [{ ...place, createdAt: NOW + 40_000 }],
+      })?.key,
+      'p1',
+    );
+    assert.equal(
+      newPlaceHere({
+        ...input,
+        places: [{ ...place, createdAt: NOW + 60 * 60 * 1000 }],
+      }),
+      null,
+    );
     // Nothing about someone you blocked, and another person's place there is still told.
     assert.equal(newPlaceHere({ ...input, blocked: new Set(['sam']) }), null);
     assert.equal(
@@ -429,6 +449,46 @@ check(
       });
       assert.equal(declined.ask, false, `${mode} after Not here`);
     }
+  },
+);
+
+check(
+  "the label gaps readout reads a grid of spots with the offer's own rule, at public sample spots",
+  () => {
+    const center = { lat: 40.7, lng: -74 };
+    const grid = gridAround(center);
+    assert.equal(grid.length, GRID_SIDE * GRID_SIDE);
+    const sorted = [...grid].sort((a, b) => a.lng - b.lng || a.lat - b.lat);
+    assert.ok(Math.abs(metersBetween(sorted[0], sorted[1]) - GRID_STEP_M) < 1);
+    // A shop in the middle: the spots within reach of it are skipped, the rest have no kind.
+    const tile = {
+      roads: [],
+      parks: [],
+      places: [
+        {
+          properties: { class: 'country', name: 'Canada', 'name:en': 'Canada' },
+          geometry: { type: 'Point', coordinates: [-100, 60] },
+        },
+      ],
+      spots: [
+        {
+          properties: { class: 'shop' },
+          geometry: { type: 'Point', coordinates: [center.lng, center.lat] },
+        },
+      ],
+      areas: [],
+    } as never;
+    const gaps = labelGaps(center, [tile]);
+    assert.equal(gaps.spots, GRID_SIDE * GRID_SIDE);
+    assert.equal(gaps.skipped, 1);
+    assert.equal(gaps.noKind, gaps.spots - 1);
+    assert.equal(gaps.namedSpots, 1);
+    assert.equal(namesCountry([tile], 'Canada'), true);
+    assert.equal(namesCountry([tile], 'Mexico'), false);
+    assert.deepEqual(
+      LABEL_SAMPLES.map((sample) => sample.key),
+      ['downtown', 'suburb', 'mall'],
+    );
   },
 );
 
