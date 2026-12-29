@@ -94,6 +94,7 @@ export const PERSON_NODES = [
   'settings', // their own settings, such as being told when their location stops updating
   'quietPhones', // the server's note of a quiet phone and the notifications sent about it (server-only)
   'watchMode', // "I only want to see my people", kept on the account (#1759)
+  'visitQuiet', // when they last stopped being Hidden or on a break, per circle, for arrival alerts (server-only)
 ] as const;
 
 /**
