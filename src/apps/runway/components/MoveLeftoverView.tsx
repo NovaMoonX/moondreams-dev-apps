@@ -43,6 +43,7 @@ import {
   getHolderMoveCode,
   getHolderMoveRoute,
 } from '@apps/runway/engine/holderMoves';
+import { useEnvelopesByUse } from '@apps/runway/hooks/useEnvelopesByUse';
 import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
 import { useUndoTransfer } from '@apps/runway/hooks/useUndoTransfer';
 import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
@@ -55,7 +56,6 @@ import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import { selectAccountSharesWaiting } from '@apps/runway/store/selectors/waitingMoveSelectors';
 import {
   selectAccounts,
-  selectEnvelopes,
   selectGoals,
   selectMainAccountId,
 } from '@apps/runway/store/selectors/runwaySelectors';
@@ -103,7 +103,7 @@ function MoveLeftoverView({
   const level = useAppSelector(selectLevel);
   const accounts = useAppSelector(selectAccounts);
   const mainAccountId = useAppSelector(selectMainAccountId);
-  const envelopes = useAppSelector((state) => selectEnvelopes(state, today));
+  const { envelopes } = useEnvelopesByUse(today);
   const goals = useAppSelector((state) => selectGoals(state, today));
   const emojiOf = useLiveEmojiResolver();
   const [moveId] = useState(newTransferMoveId);

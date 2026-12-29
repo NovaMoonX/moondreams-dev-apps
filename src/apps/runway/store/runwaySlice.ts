@@ -127,7 +127,6 @@ export interface RunwayState {
   startedPayments: OpenStartedPayment[];
   /** What the app did on its own in the last 30 days, newest first, and whether it has been read once. */
   doneForYou: OpenDoneForYou[];
-  isDoneForYouLoaded: boolean;
   /** Every alert the person set, and where each stands (written by the server only). */
   alerts: OpenAlert[];
   isAlertsLoaded: boolean;
@@ -402,7 +401,6 @@ const initialState: RunwayState = {
   memories: [],
   startedPayments: [],
   doneForYou: [],
-  isDoneForYouLoaded: false,
   alerts: [],
   isAlertsLoaded: false,
   alertStates: [],
@@ -644,7 +642,6 @@ export const runwaySlice = createSlice({
     },
     setDoneForYou: (state, action: PayloadAction<OpenDoneForYou[]>) => {
       state.doneForYou = action.payload;
-      state.isDoneForYouLoaded = true;
     },
     setAlerts: (state, action: PayloadAction<OpenAlert[]>) => {
       state.alerts = action.payload;

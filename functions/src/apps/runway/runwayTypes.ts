@@ -190,7 +190,7 @@ export interface PlanDoc {
   sealed: Sealed | null;
   /** The sealed totals-and-names summary a connected app reads; null when Free to Spend is unknown, and absent on a plan made before it existed. */
   shareSummary: Sealed | null;
-  /** Epoch ms the person last opened Done for you; null before they have, and on a plan made before it existed. */
+  /** @deprecated Done for you no longer marks what is new; older plans keep their stamp, a new one writes null, and nothing reads it. */
   doneForYouSeenAt: number | null;
   /** Epoch ms the person last landed on Spend; a purchase that arrived after it counts as new on the Wallet card. Null before they have, and missing on a plan made before it existed. */
   spendSeenAt: number | null;
