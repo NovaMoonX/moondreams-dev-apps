@@ -5,8 +5,11 @@
 appId: dev.moondreams.waybi
 ---
 - runFlow: lib/start.yaml
-- tapOn:
-    id: tab-places
+- runFlow:
+    file: lib/to-tab.yaml
+    env:
+      TAB: tab-places
+      SCREEN: add-place
 # The list can still be settling as the tab opens; a tap then opened Gym instead of Work (run on 1a16ca1, Pixel).
 - extendedWaitUntil:
     visible:

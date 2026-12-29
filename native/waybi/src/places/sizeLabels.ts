@@ -1,6 +1,6 @@
-// The names under the place size slider (src/places/SizeSlider.tsx). Only the two ends are named, "Building" on the
+// The names under the place size slider (src/places/SizeSlider.tsx). Only the two ends are named, "Block" on the
 // left and "Big area" on the right, each in its own half of the slider: the picked size's name and distance already
-// show above the slider ("Neighborhood, 0.2 mi"), and four names across a phone touched at larger text since 0.1.4
+// show above the slider ("Neighborhood, 0.2 mi"), and four names (three since Dec 29) across a phone touched at larger text since 0.1.4
 // (#1887). The middle stops keep their dots on the track and their tap areas. Pure, so a check runs it on Node.
 
 /** Room kept between the two names, in points. */

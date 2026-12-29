@@ -17,6 +17,8 @@ export type SuggestionMemory = {
   /** Hidden and break times seen on this phone, so their spots never count; open while one is going on. */
   quiet: QuietSpan[];
   quietSince: number | null;
+  /** The person turned place ideas off (Account): no stops are kept and nothing is asked. Missing means on. */
+  ideasOff: boolean;
 };
 export const empty = (): SuggestionMemory => ({
   declinedCells: [],
@@ -25,6 +27,7 @@ export const empty = (): SuggestionMemory => ({
   stops: [],
   quiet: [],
   quietSince: null,
+  ideasOff: false,
 });
 const isStop = (x: unknown): x is KeptStop => {
   const s = x as Partial<KeptStop> | null;
@@ -61,6 +64,7 @@ export function readMemory(
       ),
       quietSince:
         typeof value.quietSince === 'number' ? value.quietSince : null,
+      ideasOff: value.ideasOff === true,
       stops: keepRecentStops(
         Array.isArray(value.stops) ? value.stops.filter(isStop) : [],
         now,
@@ -79,3 +83,21 @@ export const quietSpans = (
   memory.quietSince === null
     ? memory.quiet
     : [...memory.quiet, { from: memory.quietSince, to: now }];
+
+/** Where an account's "off" choice for place ideas is kept on this phone: the choice alone, kept through sign-out. */
+export const ideasOffKey = (uid: string) => `waybi:place-ideas-off:${uid}`;
+
+/**
+ * Place ideas on or off. Off deletes the stops and the Hidden and break times kept, and keeps none; on counts nothing
+ * from before (no Hidden or break times were kept meanwhile, so that time is one quiet span, kept 7 days like any
+ * other). "Not here" areas stay either way.
+ */
+export function withPlaceIdeas(
+  memory: SuggestionMemory,
+  on: boolean,
+  now: number,
+): SuggestionMemory {
+  return on
+    ? { ...memory, ideasOff: false, quiet: [{ from: 0, to: now }], quietSince: null }
+    : { ...memory, ideasOff: true, stops: [], quiet: [], quietSince: null };
+}

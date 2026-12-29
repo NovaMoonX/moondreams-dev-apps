@@ -38,6 +38,8 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
+      # To read this PR's earlier runs of this workflow (scripts/ciCarry.sh).
+      actions: read
     outputs:
       app: ${{ steps.parts.outputs.app }}
       screens: ${{ steps.filter.outputs.screens_files }}
@@ -62,6 +64,10 @@ jobs:
       run-more: ${{ steps.parts.outputs.run-more }}
       wait-checks: ${{ steps.parts.outputs.wait-checks }}
       not-run: ${{ steps.parts.outputs.not-run }}
+      # An earlier commit's passed run that still counts, when only docs changed since (scripts/ciCarry.sh).
+      carried: ${{ steps.carry.outputs.carried }}
+      carried-sha: ${{ steps.carry.outputs.carried-sha }}
+      run-outputs: ${{ toJSON(steps.parts.outputs) }}
     steps:
       # On a pull request the filter asks GitHub which files changed; on a push to main it reads them from git, so the
       # code has to be checked out first. Without this every push to main failed here and never saved the Gradle cache.
@@ -197,6 +203,22 @@ jobs:
           MORE: ${{ steps.filter.outputs.more }}
           TRAIN_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'merge-train') }}
         run: bash native/waybi/scripts/ciParts.sh
+      # Whether an earlier commit's passed run still counts, because only docs or root Markdown changed since. A release
+      # never carries, and anything unclear runs in full (scripts/ciCarry.sh; Nova's yes before this merges).
+      - name: Check whether an earlier passed run still counts
+        run: bash native/waybi/scripts/ciCarryTest.sh
+      - id: carry
+        env:
+          EVENT: ${{ github.event_name }}
+          RELEASE: ${{ steps.release.outputs.is }}
+          RUN_OUTPUTS: ${{ toJSON(steps.parts.outputs) }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+        run: bash native/waybi/scripts/ciCarry.sh pick
   # The phone checks in three parts, each on its own runner at the same time, so none runs long: GitHub stopped a single
   # 55-minute run partway, twice (#1780), likely for using one runner's CPU and disk for that long. core: the smoke
   # flow, Delete account and the map. screens: the screens flows this PR changes (every one with all-screens) and their
@@ -232,7 +254,7 @@ jobs:
     if: >-
       always() && !cancelled() && needs.changes.result == 'success' &&
       (needs.checks-first.result == 'success' || needs.checks-first.result == 'skipped') &&
-      needs.changes.outputs.app == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+      needs.changes.outputs.app == 'true' && needs.changes.outputs.carried == '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
     strategy:
       fail-fast: false
       matrix:
@@ -342,6 +364,12 @@ jobs:
         if: env.RUN == 'true'
         run: |
           npm ci
+      # The NDK the build needs, ahead of Gradle and with three tries (scripts/ciSdkGet.sh): one broken download failed a
+      # whole phone part 1 minute into its build (#2019, Dec 28). Not kept in the Actions cache: how full that is can't
+      # be seen, and pushing the Gradle cache out would cost every run more than a rare second download.
+      - name: Get the Android NDK
+        if: env.RUN == 'true'
+        run: bash scripts/ciSdkGet.sh
       - name: Build the development app for Android
         if: env.RUN == 'true'
         run: |
@@ -471,17 +499,16 @@ jobs:
       outcome: ${{ steps.result.outputs.outcome }}
       not-run: ${{ needs.changes.outputs.not-run }}
     steps:
-      # To hold the screens runners' runs to the plan they were shared by (scripts/ciScreensPlan.py --verify): the plan's
-      # script and times, and every part's files, where each screens runner listed the runs it made (ran-<part>.txt).
+      # To check a carried run again against the two trees (full history), and to hold the screens runners' runs to the
+      # plan they were shared by (scripts/ciScreensPlan.py --verify): the plan's script and times, and every part's
+      # files, where each screens runner listed the runs it made (ran-<part>.txt).
       - uses: actions/checkout@v4
-        if: needs.changes.outputs.screens-runners != '' && needs.changes.outputs.screens-runners != '0'
+        if: needs.changes.outputs.carried != '' || (needs.changes.outputs.screens-runners != '' && needs.changes.outputs.screens-runners != '0')
         with:
           persist-credentials: false
-          sparse-checkout: |
-            native/waybi/scripts
-            native/waybi/.maestro/screens
+          fetch-depth: ${{ needs.changes.outputs.carried != '' && '0' || '1' }}
       - uses: actions/download-artifact@v4
-        if: needs.changes.outputs.screens-runners != '' && needs.changes.outputs.screens-runners != '0'
+        if: needs.changes.outputs.carried == '' && needs.changes.outputs.screens-runners != '' && needs.changes.outputs.screens-runners != '0'
         continue-on-error: true
         with:
           pattern: waybi-flows-results-*
@@ -489,6 +516,11 @@ jobs:
           path: native/waybi/.qa/ci
       - id: result
         env:
+          CARRIED: ${{ needs.changes.outputs.carried }}
+          CARRIED_SHA: ${{ needs.changes.outputs.carried-sha }}
+          RUN_OUTPUTS: ${{ needs.changes.outputs.run-outputs }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           SCREENS_RUNNERS: ${{ needs.changes.outputs.screens-runners }}
           SCREENS_CHANGED: ${{ needs.changes.outputs.screens }}
           ALL_SCREENS: ${{ needs.changes.outputs.all-screens }}
@@ -508,6 +540,14 @@ jobs:
           # If the step that picks the parts failed, no part ran: that is a failure, never a skip.
           if [ "$CHANGES" != success ]; then
             echo "::error::Choosing which phone parts run failed, so none ran: see the changes job."; exit 1
+          fi
+          # A carried run is checked again here, and passes only if it still passes every test it was picked by.
+          if [ -n "$CARRIED" ]; then
+            if [ "$RELEASE" != true ] && bash native/waybi/scripts/ciCarry.sh verify; then
+              echo "Carried from ${CARRIED_SHA:0:9}, run $CARRIED: only docs or root Markdown changed since." >> "$GITHUB_STEP_SUMMARY"
+              echo "outcome=carried" >> "$GITHUB_OUTPUT"; exit 0
+            fi
+            echo "::error::The phone result carried from run $CARRIED no longer holds, so this commit has no passed phone checks. Push again or re-run to run them in full."; exit 1
           fi
           # A merge train whose other checks failed ran no phone part: that is a failure, never a skip.
           if [ "$CHECKS_FIRST" != success ] && [ "$CHECKS_FIRST" != skipped ]; then
@@ -543,7 +583,7 @@ jobs:
   # It runs nothing from the app's dependencies.
   publish:
     needs: waybi-android-flows
-    if: always() && !cancelled() && github.event_name == 'pull_request' && needs.waybi-android-flows.outputs.outcome != 'skipped'
+    if: always() && !cancelled() && github.event_name == 'pull_request' && needs.waybi-android-flows.outputs.outcome != 'skipped' && needs.waybi-android-flows.outputs.outcome != 'carried'
     runs-on: ubuntu-latest
     permissions:
       contents: write

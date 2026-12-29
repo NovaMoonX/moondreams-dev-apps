@@ -582,6 +582,9 @@ def main():
         ('waybi writes a latest spot with a latitude past 90', 'PUT', f'waybi/live/{me}', {**live, 'lat': 91}, me_tok, 'deny'),
         ('waybi writes a latest spot with an extra field', 'PUT', f'waybi/live/{me}', {**live, 'note': 'x'}, me_tok, 'deny'),
         ('waybi writes a latest spot with a made-up update time', 'PUT', f'waybi/live/{me}', {**live, 'updatedAt': 1}, me_tok, 'deny'),
+        # Power saving on (Dec 29): the server's time, nothing the phone makes up; read under the spot's own rule.
+        ('waybi writes a latest spot saying power saving is on', 'PUT', f'waybi/live/{me}', {**live, 'saverAtMs': {'.sv': 'timestamp'}}, me_tok, 'allow'),
+        ('waybi writes a latest spot with a made-up power saving time', 'PUT', f'waybi/live/{me}', {**live, 'saverAtMs': 1}, me_tok, 'deny'),
         ('waybi writes a point under a key that is not a time', 'PUT', f'waybi/points/{me}/abc', point, me_tok, 'deny'),
         # A phone whose clock runs fast still uploads: its fix times come from its own clock.
         ('waybi writes a latest spot measured by a clock an hour fast', 'PUT', f'waybi/live/{me}', {**live, 'atMs': NOW + 3600000}, me_tok, 'allow'),
@@ -616,6 +619,12 @@ def main():
         # token was refused, and no push reached them (seen on the emulator, Dec 24).
         ('waybi devices: saves this phone\'s Waybi version beside its token', 'PUT', f'waybi/devices/{me}/install-abc123', {'token': 'fcm-token', 'platform': 'android', 'appVersion': '0.1.7', 'updatedAt': {'.sv': 'timestamp'}}, me_tok, 'allow'),
         ('waybi devices: refuses a version that is not three numbers', 'PUT', f'waybi/devices/{me}/install-abc123', {'token': 'fcm-token', 'platform': 'android', 'appVersion': '0.1.7; x', 'updatedAt': {'.sv': 'timestamp'}}, me_tok, 'deny'),
+        # This phone already notified its person that power saving may pause sharing (Dec 29, Nova's yes): the owner
+        # and the server only, a server time, cleared with the next spot sent with power saving off.
+        ('waybi devices: saves that this phone notified its person about power saving', 'PUT', f'waybi/devices/{me}/install-abc123/powerSaveAt', {'.sv': 'timestamp'}, me_tok, 'allow'),
+        ('waybi devices: refuses a made-up power saving time', 'PUT', f'waybi/devices/{me}/install-abc123/powerSaveAt', 12345, me_tok, 'deny'),
+        ('waybi devices: another member reads this phone\'s power saving notice', 'GET', f'waybi/devices/{me}/install-abc123/powerSaveAt', None, other_tok, 'deny'),
+        ('waybi devices: clears its own power saving notice', 'DELETE', f'waybi/devices/{me}/install-abc123/powerSaveAt', None, me_tok, 'allow'),
         ('waybi devices: saves a token under an installation ID with an underscore', 'PUT', f'waybi/devices/{me}/cA1b_C2d-E3f_G4h5I6j7K', {'token': 'fcm-token', 'platform': 'android', 'updatedAt': {'.sv': 'timestamp'}}, me_tok, 'allow'),
         ('waybi devices: an installation ID too short to be one', 'PUT', f'waybi/devices/{me}/c_1', {'token': 'fcm-token', 'platform': 'android', 'updatedAt': {'.sv': 'timestamp'}}, me_tok, 'deny'),
         ('waybi devices: reads own devices', 'GET', f'waybi/devices/{me}', None, me_tok, 'allow'),
@@ -674,6 +683,11 @@ def main():
         ('waybi history: writes own days', 'PUT', f'waybi/history/{me}/days/2026-12-22', {'zone': 'UTC', 'entries': [], 'computedAt': NOW}, me_tok, 'deny'),
         ('waybi history: writes something else under own history', 'PUT', f'waybi/history/{me}/note', 'x', me_tok, 'deny'),
         ('waybi history: reads the history cursor', 'GET', f'waybi/meta/historyCursor/{me}', None, me_tok, 'deny'),
+        # Where the server got to in working out today: it holds places, and only the server reads or writes it.
+        ('waybi history work: reads their own', 'GET', f'waybi/historyWork/{me}', None, me_tok, 'deny'),
+        ('waybi history work: reads another person\'s', 'GET', f'waybi/historyWork/{other}', None, me_tok, 'deny'),
+        ('waybi history work: writes their own', 'PUT', f'waybi/historyWork/{me}', {'version': 1}, me_tok, 'deny'),
+        ('waybi history work: signed out', 'GET', f'waybi/historyWork/{me}', None, None, 'deny'),
     ] + visit_cases(me, me_tok, other, other_tok) + sharing_cases(me, me_tok, sharing) + places_cases(me, me_tok, places)
 
     failures = 0
