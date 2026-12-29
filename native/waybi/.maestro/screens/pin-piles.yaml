@@ -1,5 +1,4 @@
 # Pins on top of each other (Nova, Dec 23: "how do we handle pins that are overlapped?"): the test person stands at
-# Probe run for #2022 (throwaway branch waybi-g56-probe, never merged): this line only makes the flow run.
 # Kai's spot, so the map shows one pile pin with a 2 on it instead of one pin hiding the other. Zooming can't pull
 # them apart, so a tap on the pile opens it out, one pin each, side by side. Android draws pins as pictures outside
 # what Maestro can read, so the dev-only probe `map-pile-spread` says whether the pile opened, and the flow fails if
