@@ -201,7 +201,7 @@ internal object TrackingController {
         init(appContext)
         if (state.mode == Mode.STOPPED || service != null) return
         val at = state.lastPersisted ?: state.lastAccepted ?: run { counters.add("spotFence.skipped.noSpot"); return }
-        val why = SpotFence.putIfDue(context, at.lat, at.lon, PowerSaveNotice.sharingNow(context), now())
+        val why = SpotFence.putIfDue(context, at.lat, at.lon, PowerSaveNotice.sharingNow(context), powerSave(), now())
         counters.add(if (why == null) "spotFence.asked" else "spotFence.skipped.$why")
     }
 
