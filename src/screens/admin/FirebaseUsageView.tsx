@@ -357,6 +357,13 @@ function FirebaseUsageView({ apps }: FirebaseUsageViewProps) {
                 <UsageRow key={line.id} line={line} />
               ))}
           </ul>
+          {product === 'Functions' ? (
+            <p className='text-muted-foreground text-xs'>
+              Compute time is Google&apos;s own count of CPU and memory held,
+              and it reads higher than what the bill charges. Use it to see the
+              trend, not to predict the bill.
+            </p>
+          ) : null}
         </section>
       ))}
 

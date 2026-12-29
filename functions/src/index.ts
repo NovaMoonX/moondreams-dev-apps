@@ -136,6 +136,7 @@ export { sendExpenseWrapUp } from './apps/waypoint/sendExpenseWrapUp.js';
 export { sendMorningPush } from './apps/waypoint/sendMorningPush.js';
 export { registerAppUsage } from './appUsage/registerAppUsage.js';
 export { getFirebaseUsage } from './firebaseUsage/getFirebaseUsage.js';
+export { checkUsageSpikes } from './firebaseUsage/checkUsageSpikes.js';
 export { fetchLinkMetadata } from './linkMetadata/fetchLinkMetadata.js';
 export { fetchPageContent } from './linkMetadata/fetchPageContent.js';
 export { getVideoChannel } from './videoSearch/videoChannel.js';

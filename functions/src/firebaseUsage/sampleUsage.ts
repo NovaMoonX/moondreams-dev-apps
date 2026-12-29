@@ -10,6 +10,8 @@ const SAMPLE_SHARE: Record<string, number> = {
   'storage-stored': 0.18,
   'storage-download': 0.1,
   'functions-calls': 1.25,
+  'functions-cpu': 1.5,
+  'functions-memory': 0.3,
 };
 
 /** Made-up readings in the shape `readMetric` returns, for emulators that can't reach Cloud Monitoring. Emulators only. */

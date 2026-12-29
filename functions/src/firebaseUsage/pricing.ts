@@ -93,6 +93,26 @@ export const USAGE_METRICS: UsageMetricSpec[] = [
     freeAmount: 2_000_000,
     pricePerUnit: 0.4 / 1_000_000,
   },
+  {
+    id: 'functions-cpu',
+    product: 'Functions',
+    label: 'Function CPU time (vCPU-seconds)',
+    metricType: 'run.googleapis.com/container/cpu/allocation_time',
+    unit: 'count',
+    period: 'month',
+    freeAmount: 180_000,
+    pricePerUnit: 0.000024,
+  },
+  {
+    id: 'functions-memory',
+    product: 'Functions',
+    label: 'Function memory time (GiB-seconds)',
+    metricType: 'run.googleapis.com/container/memory/allocation_time',
+    unit: 'count',
+    period: 'month',
+    freeAmount: 360_000,
+    pricePerUnit: 0.0000025,
+  },
 ];
 
 /** Download limits differ by bucket: legacy `.appspot.com` buckets get 1 GB a day, newer `.firebasestorage.app` ones 100 GB a month (in us-central1, us-west1 and us-east1 only). */
