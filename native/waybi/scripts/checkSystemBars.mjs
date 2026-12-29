@@ -13,12 +13,15 @@
 //    at FOOTER_WIDTH (a sheet's was 40 points wider than its rows on the unfolded Fold 8, Dec 28).
 // 6. The shared Sheet hands the sheet library one footer function for as long as it's open. A new one on each draw makes
 //    its buttons again, and a press halfway through is lost (very likely #1940's "Block Kai", tapped over a map that was redrawing).
+// 7. A screen with no footer ends above Android's three buttons, so its text doesn't show faintly behind them while it
+//    scrolls (What's sent on a OnePlus 12, Dec 28).
 // Run by `npm run bars:check` and the Mobile checks workflow. docs/conventions/foldables.md has the rules behind it.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { buttonsRoom } from '../../../packages/native-ui/src/barRoom.ts';
 import { bottomInset, LABEL_MAX_SCALE, TAB_BAR, tabBarContentHeight } from '../src/ui/tabBar.ts';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -103,6 +106,13 @@ const footerDeps = sheet.match(/const renderFooter = useCallback\([\s\S]*?\n {4}
 assert.ok(footerDeps !== undefined && /footerComponent=\{footer \? renderFooter : undefined\}/.test(sheet), "Sheet's footer function was found");
 if (/\bfooter\b/.test(footerDeps))
   problems.push("packages/native-ui/src/Sheet.tsx: renderFooter changes with the buttons, so every redraw makes them again and a press is lost. Pass them through the store (SheetButtons.tsx).");
+
+// 7. Nothing shows behind Android's three buttons.
+assert.deepEqual([48, 31, 24, 0].map((inset) => buttonsRoom('android', inset)), [48, 31, 0, 0]);
+assert.equal(buttonsRoom('ios', 34), 0, "an iPhone's content passes under its line");
+const screenSource = fs.readFileSync(path.join(SHARED, 'Screen.tsx'), 'utf8');
+if (!/barRoom = footer \|\| inTabs \? 0 : buttonsRoom\(Platform\.OS, insets\.bottom\)/.test(screenSource) || !/paddingBottom: barRoom\b/.test(screenSource))
+  problems.push("packages/native-ui/src/Screen.tsx: a screen with no footer must end above Android's three buttons (buttonsRoom).");
 
 if (problems.length > 0) {
   problems.forEach((line) => console.error(`::error::${line}`));
