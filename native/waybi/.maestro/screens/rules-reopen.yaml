@@ -1,0 +1,92 @@
+# Throwaway probe (#2022's counting run, Dec 29): the rules screen's Sign out, signing in again, I agree, then Waybi
+# stopped and opened again, 15 times through the dev client link and 15 times as a person opens it from the home
+# screen. The screens run's rules flow once found no Waybi after the reopen (phone, light) and once no rules screen
+# after signing in again (Fold 8 folded). On a failure the run prints the crash lines and how Waybi's process ended.
+appId: dev.moondreams.waybi
+---
+- runScript: ../ci/scripts/rulesNotYet.js
+- runFlow: ../ci/open.yaml
+- tapOn: I already have an account
+- extendedWaitUntil:
+    visible:
+      id: emulator-sign-in
+    timeout: 20000
+- tapOn:
+    id: emulator-sign-in
+- extendedWaitUntil:
+    visible: A few rules first
+    timeout: 30000
+- tapOn:
+    id: agree-to-rules
+- extendedWaitUntil:
+    notVisible: A few rules first
+    timeout: 15000
+
+# Through the dev client link, as the rules flow does.
+- repeat:
+    times: 15
+    commands:
+      - runScript: ../ci/scripts/rulesNotYet.js
+      - extendedWaitUntil:
+          visible: A few rules first
+          timeout: 30000
+      - tapOn:
+          id: rules-sign-out
+      - extendedWaitUntil:
+          visible:
+            id: emulator-sign-in
+          timeout: 20000
+      - tapOn:
+          id: emulator-sign-in
+      - extendedWaitUntil:
+          visible: A few rules first
+          timeout: 30000
+      - tapOn:
+          id: agree-to-rules
+      - extendedWaitUntil:
+          notVisible: A few rules first
+          timeout: 15000
+      - waitForAnimationToEnd:
+          timeout: 3000
+      - stopApp
+      - openLink: exp+waybi://expo-development-client/?url=http%3A%2F%2F10.0.2.2%3A8081&disableOnboarding=1
+      - runFlow:
+          when:
+            visible: Connect
+          commands:
+            - tapOn: http://
+            - inputText: 10.0.2.2:8081
+            - tapOn: Connect
+      - extendedWaitUntil:
+          visible: Start a circle or join one|Your circles|Map|Not now
+          timeout: 120000
+
+# As a person opens it: Waybi's own icon, with no link.
+- repeat:
+    times: 15
+    commands:
+      - runScript: ../ci/scripts/rulesNotYet.js
+      - extendedWaitUntil:
+          visible: A few rules first
+          timeout: 30000
+      - tapOn:
+          id: agree-to-rules
+      - extendedWaitUntil:
+          notVisible: A few rules first
+          timeout: 15000
+      - waitForAnimationToEnd:
+          timeout: 3000
+      - stopApp
+      - launchApp:
+          stopApp: false
+      - runFlow:
+          when:
+            visible: Connect
+          commands:
+            - tapOn: http://
+            - inputText: 10.0.2.2:8081
+            - tapOn: Connect
+      - extendedWaitUntil:
+          visible: Start a circle or join one|Your circles|Map|Not now
+          timeout: 120000
+- takeScreenshot: 01-after-30-reopens
