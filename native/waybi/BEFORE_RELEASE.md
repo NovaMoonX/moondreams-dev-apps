@@ -17,7 +17,7 @@ where it stands and who decides. Read this whole list before the first public re
 
 ## To decide (Nova)
 
-- **Nobody with legal knowledge has read the rules people agree to** ([#1967](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1967)). Nova said yes to them on Dec 28 knowing no lawyer had read them. Same for the privacy page: written by sessions, not checked by a lawyer.
+- **Nobody with legal knowledge has read the rules people agree to** ([#1967](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1967)). Nova said yes to them on Dec 28 knowing no lawyer had read them.
 
 - **When should an update block entry?** Today every older version is blocked until it updates (Nova, Dec 25: "just block users as we do today"), and that stays for the beta and the family. Nova, Dec 29, for before global release: what if someone has no space left and doesn't need the update? Suggestion, not a decision: block only when an old version would be unsafe or no longer work with our server; otherwise show a card people can close; and even when blocked, people can still go Hidden or take a break (#1930 covers breaks from circles; #1912 the rest).
 - **Public store listings.** iPhone family testing is on TestFlight for now (Nova, Dec 28: "we just go with test flight for now, since that's what people are familiar with. Because I do eventually plan to go public"). Going public means App Store review and Google Play's production track, with the listing text in `docs/waybi/store-listing.md` and every permission explained in both stores' forms.
