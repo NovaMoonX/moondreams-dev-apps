@@ -26,6 +26,13 @@ export type LiveSpot = {
   saverAtMs?: number | null;
 };
 
+/** How long the power saving mark lasts with no newer spot: a phone closed by the mode can't say it ended. */
+export const SAVER_MARK_MS = 10 * 60 * 60 * 1000;
+
+/** Whether to show that this person's power saving is on, at server time `nowMs`. */
+export const saverOn = (spot: LiveSpot | null, nowMs: number): boolean =>
+  typeof spot?.saverAtMs === 'number' && nowMs - spot.saverAtMs < SAVER_MARK_MS;
+
 /** A `waybi/live/{uid}` value, or null when it is missing or not a spot. */
 export function readLiveSpot(value: unknown): LiveSpot | null {
   if (typeof value !== 'object' || value === null) return null;

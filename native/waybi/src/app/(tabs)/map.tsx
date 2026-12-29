@@ -38,7 +38,7 @@ import { memberChangesAt, memberShows, showsSpot } from '@/data/breakTimes';
 import { memberName } from '@/data/circles';
 import { type Freshness, nextChangeAtMs, type Pace, personFreshness, readFreshness, readPace, spotTimeMs } from '@/data/freshness';
 import { useNoSignal } from '@/data/connection';
-import { SAVER_MARK_MS, savingSince } from '@/data/saverMark';
+import { lastSaverWord } from '@/data/saverMark';
 import { useGrants } from '@/data/grants';
 import { isRefusal, watchPatiently } from '@/data/patientWatch';
 import { peopleCount } from '@/data/peopleLine';
@@ -50,7 +50,7 @@ import {
   watchCircleMeta,
   watchMyCircleIds,
 } from '@/data/sharing';
-import { type LiveSpot, watchLiveSpot, watchServerTimeOffset } from '@/data/spots';
+import { type LiveSpot, SAVER_MARK_MS, saverOn, watchLiveSpot, watchServerTimeOffset } from '@/data/spots';
 import { useShowError } from '@/debug/DebugDetails';
 import { liveDetail, pinLook, readLiveDot, readsFor } from '@/live/liveDot';
 import { formatDistance } from '@/lib/units';
@@ -446,7 +446,7 @@ type Person = {
   /** Where they are in words. */
   where: string | null;
   slowed: boolean;
-  /** Their power saving is on, as far as their phone last said (src/data/saverMark.ts). */
+  /** Their power saving is on, as far as their phone last said (`saverOn`, src/data/spots.ts). */
   saving: boolean;
   /** When that mark gives way to the clock with no newer spot. */
   savingUntilMs: number | null;
@@ -634,14 +634,11 @@ export default function MapHome() {
     const shows = memberShows(member, serverNow);
     const access: WhereAccess =
       shows === 'live' || shows === 'spot' || shows === 'goLive' ? 'street' : shows === 'places' ? 'places' : 'none';
-    const savingAt =
+    const saverAtMs =
       onBreak || spot === null
         ? null
-        : savingSince({
-            latest: read?.spot ?? null,
-            live: dot ? { current: dot.current, pause: dot.pause, atMs: spotMs } : null,
-            nowMs: serverNow,
-          });
+        : lastSaverWord(read?.spot ?? null, dot ? { current: dot.current, pause: dot.pause, atMs: spotMs } : null);
+    const saving = spot !== null && saverOn({ ...spot, saverAtMs }, serverNow);
     const pending = (seesSpot(member) && read === undefined) || (seesLive(member) && liveRead === undefined);
     return {
       member,
@@ -658,8 +655,8 @@ export default function MapHome() {
       speedMps: dot?.speedMps ?? null,
       where: null,
       slowed: !onBreak && (dot?.slowed ?? false),
-      saving: savingAt !== null,
-      savingUntilMs: savingAt === null ? null : savingAt + SAVER_MARK_MS,
+      saving,
+      savingUntilMs: saving && saverAtMs !== null ? saverAtMs + SAVER_MARK_MS : null,
       liveUntilMs: onBreak ? null : (dot?.liveUntilMs ?? null),
       pace,
       stillQuiet,

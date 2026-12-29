@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 import { showsSpot } from '../src/data/breakTimes.ts';
-import { SAVER_MARK_MS, savingSince } from '../src/data/saverMark.ts';
+import { lastSaverWord } from '../src/data/saverMark.ts';
 import { pinLook } from '../src/live/liveDot.ts';
 import { findGap, GAP_MS, gapWords, GIVE_UP_MS, nextPhase, phaseAtOpen, saverAt } from '../src/sharingGap/gapModel.ts';
 
@@ -24,7 +24,16 @@ const rules = JSON.parse(read('../../../database.rules.json')).rules.waybi.setti
 const stoppedAt = NOW - 32 * HOUR;
 /** Someone else's spot as the viewer reads it, with when their phone last said power saving is on. */
 const theirs = (saverAtMs) => ({ lat: 1, lon: 1, accuracyM: 9, atMs: NOW - 6 * HOUR, updatedAt: null, saverAtMs });
-const since = (latest, live = null) => savingSince({ latest, live, nowMs: NOW });
+// spots.ts imports Firebase, so its own rule is read out of the file and run here, never written again.
+const spots = read('../src/data/spots.ts');
+const MARK_MS = Function(`return ${/export const SAVER_MARK_MS = ([^;]+);/.exec(spots)[1]}`)();
+const saverOnBody = /export const saverOn = \([^)]*\): boolean =>\s*([^;]+);/.exec(spots)[1];
+const saverOn = Function('spot', 'nowMs', 'SAVER_MARK_MS', `return ${saverOnBody}`);
+/** When the phone last said it, or null when the map shows no mark. */
+const since = (latest, live = null) => {
+  const saverAtMs = lastSaverWord(latest, live);
+  return saverOn({ saverAtMs }, NOW, MARK_MS) ? saverAtMs : null;
+};
 const row = read('../src/components/PersonRow.tsx');
 const page = read('../src/person/PersonPage.tsx');
 const cases = [
@@ -200,7 +209,7 @@ const cases = [
   [
     'with no newer spot the mark ends after 10 hours, and the clock is back',
     () => {
-      assert.equal(SAVER_MARK_MS, 10 * HOUR);
+      assert.equal(MARK_MS, 10 * HOUR);
       assert.equal(since(theirs(NOW - 10 * HOUR)), null);
       assert.equal(since(theirs(NOW - 10 * HOUR + 1)), NOW - 10 * HOUR + 1);
     },
@@ -217,6 +226,15 @@ const cases = [
     },
   ],
   [
+    'only spots.ts says how long the mark lasts, and the map asks its saverOn',
+    () => {
+      assert.match(map, /saverOn\(\{ \.\.\.spot, saverAtMs \}, serverNow\)/);
+      const mark = read('../src/data/saverMark.ts');
+      for (const text of [mark, map, row, page])
+        assert.doesNotMatch(text, /const SAVER_MARK_MS|const saverOn\b|10 \* 60 \* 60/);
+    },
+  ],
+  [
     'a pin is made again when the mark comes or goes',
     () => {
       const look = (saving, slowed = false) => pinLook({ freshness: 'lastKnown', slowed, saving, name: 'Kai' });
@@ -226,7 +244,7 @@ const cases = [
   ],
   [
     'someone on a break, or with no spot to see, never has the mark',
-    () => assert.match(map, /onBreak \|\| spot === null\s+\? null\s+: savingSince\(/),
+    () => assert.match(map, /onBreak \|\| spot === null\s+\? null\s+: lastSaverWord\(/),
   ],
   [
     'the mark takes the place of the clock in the list too, with no line of its own',

@@ -21,7 +21,7 @@ type AvatarProps = {
   name: string | null;
   freshness: Freshness;
   slowed?: boolean;
-  /** Their power saving is on, as far as their phone last said (src/data/saverMark.ts). */
+  /** Their power saving is on, as far as their phone last said (`saverOn`, src/data/spots.ts). */
   saving?: boolean;
   onMap?: boolean;
   /** Their photo, shown in place of their initial (src/photos/photoModel.ts). */
