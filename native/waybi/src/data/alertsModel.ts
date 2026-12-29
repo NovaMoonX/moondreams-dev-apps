@@ -50,7 +50,8 @@ export type CircleRead = {
   cid: string;
   name: string;
   members: CircleMember[];
-  places: { pid: string; name: string; kind: string }[];
+  /** Who added each one (`createdBy`, `addedByName`), so two places with one name can be told apart. */
+  places: { pid: string; name: string; kind: string; createdBy?: string; addedByName?: string | null }[];
 };
 
 /** Whether a member's circle hears when they come and go now: why not, if it doesn't. */
@@ -69,6 +70,9 @@ export type AlertPlace = {
   pid: string;
   name: string;
   kind: string;
+  /** Who added it, as the circle's copy says: their uid and name. */
+  createdBy: string | null;
+  addedByName: string | null;
   circleNames: string[];
   /** Some circle holding it hears the person now; else nothing is sent until one does. */
   heard: boolean;
@@ -115,6 +119,8 @@ export function alertsFor(
         pid: place.pid,
         name: place.name,
         kind: place.kind,
+        createdBy: place.createdBy ?? null,
+        addedByName: place.addedByName ?? null,
         circleNames: [circle.name],
         heard: state === 'hears',
         quietBecause: null,
@@ -164,6 +170,16 @@ export function placeGroups(view: AlertsFor): AlertPlaceGroup[] {
     const bs = b.key.split('\u0000');
     return as.length - bs.length || order.indexOf(as[0]) - order.indexOf(bs[0]);
   });
+}
+
+/**
+ * The line under a place's name when another place in the same list has the same name: who added it ("Added by Kai",
+ * "Added by you"), so two Homes in one circle can be told apart (#2022's alerts pictures). Null when the name is unique.
+ */
+export function addedByLine(place: AlertPlace, list: readonly AlertPlace[], myUid: string): string | null {
+  if (list.filter((other) => other.name === place.name).length < 2) return null;
+  if (place.createdBy === myUid) return 'Added by you';
+  return place.addedByName ? `Added by ${place.addedByName}` : null;
 }
 
 /** "Family and Friends", "Family, Friends and Work". */

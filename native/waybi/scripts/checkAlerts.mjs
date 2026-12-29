@@ -12,6 +12,7 @@ import {
   hearsState,
   ownerLine,
   placesHeading,
+  addedByLine,
   placeGroups,
   quietLine,
   quietSaidAtTop,
@@ -280,6 +281,28 @@ check('with two shared circles, the places sit under each circle, so two places 
       ['Work', 'wk', ['Home']],
       ['Family and Friends', 'fam', ['Home']],
       ['Friends and Work', 'fr', ['Park']],
+    ],
+  );
+});
+
+check('two places with one name in a list say who added each; a name used once says nothing', () => {
+  const both = {
+    cid: 'fam',
+    name: 'Family',
+    members: [member('me', 'Test Person', 'live'), member('kai', 'Kai', 'stream')],
+    places: [
+      { pid: 'a', name: 'Home', kind: 'home', createdBy: 'me', addedByName: 'Test Person' },
+      { pid: 'b', name: 'Home', kind: 'home', createdBy: 'kai', addedByName: 'Kai' },
+      { pid: 'c', name: 'Park', kind: 'pin', createdBy: 'kai', addedByName: 'Kai' },
+    ],
+  };
+  const list = alertsFor('kai', [both], {}, NOW).places;
+  assert.deepEqual(
+    list.map((p) => [p.pid, addedByLine(p, list, 'me')]),
+    [
+      ['a', 'Added by you'],
+      ['b', 'Added by Kai'],
+      ['c', null],
     ],
   );
 });
