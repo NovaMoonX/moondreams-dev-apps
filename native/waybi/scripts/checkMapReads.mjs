@@ -6,6 +6,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { RETRY_WAITS_MS, watchPatiently } from '../src/data/patientWatch.ts';
+import { markWaiting, notCurrentYet } from '../src/map/waitingSpots.ts';
 
 /** A clock that runs only when told, and a watch whose answers the case scripts. */
 function harness(answers) {
@@ -86,6 +87,61 @@ const cases = [
     // shows watchPatiently hands it on once the waits run out).
     const read = where.slice(where.indexOf('watchPatiently<CirclePlace[]>('), where.indexOf('watchPatiently<CirclePlace[]>(') + 400);
     assert.ok(read.includes(`showError("Couldn't load this circle's places."`), 'a lasting refusal of circle places no longer shows the banner');
+  }],
+  // Owner, Dec 29: a refused spot reads as Hidden after the first refusal, not after three tries over about 22 seconds.
+  ['the first refusal is heard at once, and the tries go on quietly', () => {
+    const h = harness(['refuse', 'refuse', { at: 2 }]);
+    const heard = [];
+    watchPatiently(h.watch, (v) => h.log.values.push(v), (e) => h.log.gaveUp.push(e), RETRY_WAITS_MS, h.timers, (e) => heard.push(e));
+    assert.equal(heard.length, 1, 'the first refusal is not heard before any wait');
+    assert.equal(h.log.waits.length, 0);
+    h.runAll();
+    assert.equal(heard.length, 2);
+    assert.deepEqual(h.log.values, [{ at: 2 }], 'a try let in after the refusal shows them again');
+    assert.equal(h.log.gaveUp.length, 0);
+  }],
+  ['a refusal to the end is heard at each try, then given up once', () => {
+    const h = harness([]);
+    const heard = [];
+    watchPatiently(h.watch, () => {}, (e) => h.log.gaveUp.push(e), RETRY_WAITS_MS, h.timers, (e) => heard.push(e));
+    h.runAll();
+    assert.equal(heard.length, RETRY_WAITS_MS.length);
+    assert.equal(h.log.gaveUp.length, 1);
+  }],
+  ['the map\'s spot and Live reads show Hidden on the first refusal', () => {
+    const map = readFileSync(new URL('../src/app/(tabs)/map.tsx', import.meta.url), 'utf8');
+    const live = readFileSync(new URL('../src/map/useLiveRecords.ts', import.meta.url), 'utf8');
+    for (const [name, text, read] of [['map.tsx', map, 'watchLiveSpot'], ['useLiveRecords.ts', live, 'watchLiveRecord']]) {
+      const at = text.indexOf(`(onValue, onError) => ${read}(`);
+      assert.ok(at > 0, `${name}: ${read} is not read through watchPatiently`);
+      const call = text.slice(at, at + 900);
+      assert.match(call, /RETRY_WAITS_MS,\s*undefined,\s*refuse,?\s*\)/, `${name}: the first refusal of ${read} waits for the tries`);
+    }
+  }],
+  // Owner, Dec 29: coming back to Waybi or the map, a kept spot is greyed until its first read answers.
+  ['a kept spot waits for its read when the map comes back', () => {
+    const all = { a: { spot: { at: 1 }, failed: false }, b: { spot: null, failed: false, refused: true }, c: { spot: null, failed: true } };
+    const marked = markWaiting(all, ['a', 'b', 'c', 'gone']);
+    assert.equal(marked.a.waiting, true);
+    assert.equal(marked.b.waiting, undefined, 'a refused read has nothing to grey');
+    assert.equal(marked.c.waiting, undefined, 'a failed read has nothing to grey');
+    assert.equal('gone' in marked, false);
+    assert.equal(markWaiting(marked, ['a']), marked, 'marking twice changes nothing');
+    assert.equal(markWaiting(all, ['zzz']), all);
+  }],
+  ['a waiting spot never shows as current', () => {
+    assert.equal(notCurrentYet('live', true), 'gettingOld');
+    assert.equal(notCurrentYet('recent', true), 'gettingOld');
+    for (const f of ['gettingOld', 'lastKnown', 'break', 'none']) assert.equal(notCurrentYet(f, true), f);
+    for (const f of ['live', 'recent', 'gettingOld', 'lastKnown', 'break', 'none']) assert.equal(notCurrentYet(f, false), f);
+  }],
+  ['the map greys kept spots on pins and in the list', () => {
+    const map = readFileSync(new URL('../src/app/(tabs)/map.tsx', import.meta.url), 'utf8');
+    const live = readFileSync(new URL('../src/map/useLiveRecords.ts', import.meta.url), 'utf8');
+    assert.match(map, /if \(away\.current\) setReads\(\(all\) => markWaiting\(all, ids\)\)/, 'map.tsx: spots kept are not marked waiting when the map comes back');
+    assert.match(live, /if \(away\.current\) setReads\(\(all\) => markWaiting\(all, ids\)\)/, 'useLiveRecords.ts: Live records kept are not marked waiting');
+    // One freshness feeds the pin, the row and the where line, so greying it there covers all three.
+    assert.match(map, /const freshness = notCurrentYet\(/, 'map.tsx: a person\'s freshness is not greyed while waiting');
   }],
   ['the waits are 2, 5 and 15 seconds', () => assert.deepEqual([...RETRY_WAITS_MS], [2_000, 5_000, 15_000])],
   ['taken out of a circle and put back: the read comes back without a restart', () => {
