@@ -3,6 +3,7 @@
 // day whose last point is too old never showing someone still somewhere. The app has no test runner, so this runs the pure functions with Node's type
 // stripping. Run: npm run -s day:check
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 
 import * as rule from '../src/history/dayHistory.ts';
 import {
@@ -12,6 +13,7 @@ import {
   dayRows,
   dayStartIn,
   minutesLine,
+  nearStreetTitle,
   pickerDays,
   readStoredDay,
   timeRange,
@@ -281,6 +283,49 @@ check('a past day whose last point was near midnight runs its last stop to the e
   const rows = dayRows({ rule, day, dayKey: '2026-12-22', places, nowMs: at(33), clock: '12h' });
   assert.equal(rows[6].time, 'From 10:30 AM');
   assert.equal(rows.length, 7);
+});
+
+// Owner, Dec 29: a stop with no saved place shows the street it's near, "Near Halsey Street".
+check('a stop with no saved place reads the street it is near, and a saved place still wins', () => {
+  const day = readStoredDay(stored(at(10, 50)));
+  const asked = [];
+  const streetAt = (stop) => {
+    asked.push(stop);
+    return 'Halsey Street';
+  };
+  const rows = dayRows({ rule, day, dayKey: '2026-12-22', places, nowMs: at(10, 50), clock: '12h', streetAt });
+  const stops = rows.filter((r) => r.kind === 'stop');
+  assert.deepEqual(
+    stops.map((r) => r.title),
+    ['Home', 'School', 'Near Halsey Street', 'Elm Street Library'],
+  );
+  assert.equal(stops[2].isNamed, false);
+  assert.equal(asked.length, 1, 'only the stop no place names asks for a street');
+  // No street known (or an empty one): it stays Unnamed spot.
+  const none = dayRows({ rule, day, dayKey: '2026-12-22', places, nowMs: at(10, 50), clock: '12h', streetAt: () => '  ' });
+  assert.equal(none.filter((r) => r.kind === 'stop')[2].title, UNNAMED_STOP);
+  assert.equal(nearStreetTitle(null), null);
+  assert.equal(nearStreetTitle(' Halsey Street '), 'Near Halsey Street');
+});
+
+// Owner, Dec 29: the asker reads only when they asked (the rules refuse the rest), so the app watches just that.
+check('the asker\'s app reads only when they asked, never the answer', () => {
+  const source = readFileSync(new URL('../src/history/dayChoices.ts', import.meta.url), 'utf8');
+  const mine = source.slice(source.indexOf('export const useMyAsk'));
+  assert.match(mine.slice(0, 300), /waybi\/historyAsks\/\$\{owner\}\/\$\{uid\}\/askedAt/);
+  assert.match(source, /export const askStands = \(ask: MyAsk \| null/);
+});
+
+// Owner, Dec 29: the phone key for the closed "Share your day" card goes on sign-out, before Firebase signs out.
+check('signing out forgets the closed day card for that account', () => {
+  const source = readFileSync(new URL('../src/auth/signIn.ts', import.meta.url), 'utf8');
+  const body = source.slice(source.indexOf('export async function signOut'));
+  const forget = body.indexOf('forgetDayNudge(signedIn)');
+  assert.ok(forget > 0, 'signOut calls forgetDayNudge');
+  assert.ok(forget < body.indexOf('firebaseSignOut('), 'before Firebase signs out');
+  const choices = readFileSync(new URL('../src/history/dayChoices.ts', import.meta.url), 'utf8');
+  assert.match(choices, /removeItem\(nudgeKey\(uid\)\)/);
+  assert.match(choices, /`waybi\.dayNudgeClosed\.\$\{uid\}`/);
 });
 
 console.log(`\n${passed} passed, ${failed} failed`);

@@ -23,8 +23,15 @@ import { readHistoryOff } from './historySharing';
 /** A yes, as `waybi/historyStart` and `waybi/historyYes` keep it: the day it counts from and when it was given. */
 export type DayChoice = { day: string; at: number };
 
-/** An ask to see someone's day (`waybi/historyAsks/{owner}/{asker}`), as the server keeps it. */
+/** An ask to see someone's day (`waybi/historyAsks/{owner}/{asker}`), as the server keeps it; only the owner reads it whole. */
 export type DayAsk = { askedAt: number; answer: 'yes' | 'notNow' | null };
+
+/**
+ * The asker's own view of their ask: only when they asked (`waybi/historyAsks/{owner}/{asker}/askedAt`). The rules
+ * never let them read the answer, so a Not now and no answer look the same, even in the database; a Yes reaches them
+ * through `waybi/historyYes/{owner}/{asker}`.
+ */
+export type MyAsk = { askedAt: number };
 
 /** How long before someone can ask the same person again: the server's own limit (historyAsk.ts). */
 export const DAY_ASK_GAP_MS = 7 * 24 * 60 * 60 * 1000;
@@ -50,6 +57,9 @@ export function readDayAsk(value: unknown): DayAsk | null {
   };
 }
 
+export const readMyAsk = (value: unknown): MyAsk | null =>
+  typeof value === 'number' ? { askedAt: value } : null;
+
 /** Every open ask to the person, newest first: asked within the 7 days and not answered yet. */
 export function openAsks(
   value: unknown,
@@ -70,7 +80,7 @@ export function openAsks(
 }
 
 /** Whether an ask still stands for the asker's button: "Asked" until the 7 days are up, whatever the answer. */
-export const askStands = (ask: DayAsk | null, nowMs: number) =>
+export const askStands = (ask: MyAsk | null, nowMs: number) =>
   ask !== null && nowMs - ask.askedAt < DAY_ASK_GAP_MS;
 
 const checkId = (id: string, what: string) => {
@@ -114,11 +124,11 @@ export const useHistoryOff = (uid: string | null) =>
 export const useAsksToMe = (uid: string | null) =>
   useWatch(uid ? `waybi/historyAsks/${uid}` : null, (value: unknown) => value);
 
-/** One ask the person made to `owner`, or null. */
+/** When the person last asked `owner`, or null: the only part of their ask the rules let them read. */
 export const useMyAsk = (uid: string | null, owner: string | null) =>
   useWatch(
-    uid && owner ? `waybi/historyAsks/${owner}/${uid}` : null,
-    readDayAsk,
+    uid && owner ? `waybi/historyAsks/${owner}/${uid}/askedAt` : null,
+    readMyAsk,
   );
 
 /** A yes `owner` gave the person, or null. */
@@ -178,6 +188,10 @@ export const answerDayAsk = (asker: string, answer: 'yes' | 'notNow') => {
 };
 
 const nudgeKey = (uid: string) => `waybi.dayNudgeClosed.${uid}`;
+
+/** Forgets on this phone that `uid` closed the map's "Share your day" card; signing out calls it (auth/signIn.ts). */
+export const forgetDayNudge = (uid: string) =>
+  AsyncStorage.removeItem(nudgeKey(uid));
 
 /**
  * Whether the map's "Share your day" card was closed with ×: it comes once and never again on this phone (owner,

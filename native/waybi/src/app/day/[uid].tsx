@@ -17,6 +17,7 @@ import {
   phoneClockStyle,
   pickerDays,
 } from '@/history/dayRows';
+import { useStopStreets } from '@/history/stopStreets';
 import { useHistoryZone, useNamedPlaces, useNow } from '@/history/days';
 import {
   useDayReachesMe,
@@ -55,6 +56,11 @@ export default function TheirDayScreen() {
   const day = useTheirDay(reaches ? (owner ?? null) : null, dayKey);
   const { places } = useNamedPlaces(me);
 
+  const streetAt = useStopStreets(
+    day.value && day.value !== 'refused' ? day.value.entries : null,
+    places,
+  );
+
   const rows = useMemo(
     () =>
       day.value && day.value !== 'refused' && dayKey
@@ -65,9 +71,10 @@ export default function TheirDayScreen() {
             nowMs: now,
             clock,
             rule: dayRule,
+            streetAt,
           })
         : ([] as DayRow[]),
-    [day.value, dayKey, places, now, clock],
+    [day.value, dayKey, places, now, clock, streetAt],
   );
 
   return (

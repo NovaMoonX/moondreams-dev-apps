@@ -231,8 +231,17 @@ export function placeFor(stop: { lat: number; lon: number }, places: NamedPlace[
   return best?.place ?? null;
 }
 
-/** A stop with no saved place around it. */
+/** A stop with no saved place around it, and no street known near it yet. */
 export const UNNAMED_STOP = 'Unnamed spot';
+
+/**
+ * A stop with no saved place takes the street it's near (owner, Dec 29: "Near Halsey Street"), the way the map's line
+ * reads it; '' or null when no street is known, and the stop keeps UNNAMED_STOP.
+ */
+export function nearStreetTitle(road: string | null | undefined): string | null {
+  const name = road?.trim() ?? '';
+  return name ? `Near ${name}` : null;
+}
 
 /**
  * The day's entries as of `nowMs`, judged as the rule's readDay judges its last entry: from when the person was last
@@ -289,8 +298,10 @@ export function dayRows(input: {
   nowMs: number;
   clock: ClockStyle;
   rule: DayRule;
+  /** The street a stop with no saved place is near, once known (useStopStreets); none leaves it UNNAMED_STOP. */
+  streetAt?: (stop: { lat: number; lon: number }) => string | null;
 }): DayRow[] {
-  const { day, dayKey, places, nowMs, clock, rule } = input;
+  const { day, dayKey, places, nowMs, clock, rule, streetAt } = input;
   const zone = day.zone;
   const start = dayStartIn(dayKey, zone);
   const end = dayStartIn(addDays(dayKey, 1), zone);
@@ -305,7 +316,7 @@ export function dayRows(input: {
     return {
       kind: 'stop',
       key,
-      title: place?.name ?? UNNAMED_STOP,
+      title: place?.name ?? (nearStreetTitle(streetAt?.(entry)) || UNNAMED_STOP),
       isNamed: place !== null,
       time: isHereNow
         ? entry.fromMs <= start

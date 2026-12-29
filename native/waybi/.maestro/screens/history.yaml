@@ -20,8 +20,10 @@ appId: dev.moondreams.waybi
 - assertVisible: '.*Here now'
 - takeScreenshot: history-today
 - tapOn: Yesterday
+# A stop no saved place names shows the street it's near; the emulator's street lookup answers Maple Avenue, and
+# Unnamed spot shows until it does.
 - extendedWaitUntil:
-    visible: 'Unnamed spot.*'
+    visible: '(Near Maple Avenue|Unnamed spot).*'
     timeout: 10000
 - takeScreenshot: history-yesterday
 - tapOn:

@@ -123,6 +123,9 @@ function Routes() {
         <Stack.Screen name='places/circles' options={{ gestureEnabled: false }} />
         <Stack.Screen name='places/yours' />
         <Stack.Screen name='places/[key]' />
+        <Stack.Screen name='day/[uid]' />
+        <Stack.Screen name='day-ask/[uid]' />
+        <Stack.Screen name='share-day' />
         <Stack.Screen name='tracking' />
         <Stack.Screen name='location-ask' />
         <Stack.Screen name='location-needed' />

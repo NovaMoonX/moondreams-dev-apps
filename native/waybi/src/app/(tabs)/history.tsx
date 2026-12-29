@@ -11,6 +11,7 @@ import {
   phoneClockStyle,
   pickerDays,
 } from '@/history/dayRows';
+import { useStopStreets } from '@/history/stopStreets';
 import { DayPicker, Note, Timeline } from '@/history/DayParts';
 import { WhoSeesYourDay } from '@/history/WhoSeesYourDay';
 import { AsksToYou, TheirDays } from '@/history/PeopleDays';
@@ -59,6 +60,8 @@ export default function History() {
       );
   }, [placesError, showError]);
 
+  const streetAt = useStopStreets(day.value ? day.value.entries : null, places);
+
   const rows = useMemo(
     () =>
       day.value && dayKey
@@ -69,9 +72,10 @@ export default function History() {
             nowMs: now,
             clock,
             rule: dayRule,
+            streetAt,
           })
         : ([] as DayRow[]),
-    [day.value, dayKey, places, now, clock],
+    [day.value, dayKey, places, now, clock, streetAt],
   );
 
   return (
