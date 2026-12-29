@@ -105,6 +105,25 @@ const cases = [
     assert.match(sharing, /const pickable = blocksRead \? people\.filter\(\(p\) => !blocks\?\.\[p\.uid\]\) : \[\];/);
     assert.match(sharing, /people=\{pickable\}/);
   }],
+  ['pills, the count in one and the arrows at the edge are made only from people whose spot is on the map', () => {
+    const map = readFileSync(new URL('../src/app/(tabs)/map.tsx', import.meta.url), 'utf8');
+    // `people` comes from `others`, where a block reads as Hidden and someone you blocked isn't listed at all.
+    assert.match(map, /const unworded: Person\[\] = others\.map\(/);
+    assert.match(map, /const pinned = people\.filter\(\(person\) => person\.spot !== null\);/);
+    assert.match(map, /const pilePins: PilePin\[\] = \[\s*\.\.\.pinned\.map\(/);
+    assert.match(map, /setEdges\(edgeMarkers\(points\.map\(\(\[x, y\], i\) => \(\{ id: pinned\[i\]\.member\.uid/);
+    assert.match(map, /if \(people\.length === 0\) return null;/, 'no empty pill where someone just left the map');
+  }],
+  ['a new place by someone you blocked is never told about, and none is until the blocks are read', () => {
+    const map = readFileSync(new URL('../src/app/(tabs)/map.tsx', import.meta.url), 'utf8');
+    const cards = readFileSync(new URL('../src/places/PlaceSuggestionCards.tsx', import.meta.url), 'utf8');
+    assert.match(map, /blocked: blocksRead \? new Set\(Object\.keys\(blocks \?\? \{\}\)\) : null,/);
+    assert.match(cards, /uid && memory && !quietNow && blocked !== null/);
+  }],
+  ["someone you blocked can't be answered, and the check-in says why in place of its buttons", () => {
+    const screen = readFileSync(new URL('../src/app/check-in/[uid].tsx', import.meta.url), 'utf8');
+    assert.match(screen, /const open = blocks !== null && !isBlocked && /);
+  }],
   ['a read the rules refuse to the end shows as Hidden, with no error', () => {
     assert.equal(isRefusal(new Error('[database/permission-denied] Client does not have permission')), true);
     assert.equal(isRefusal(new Error('network')), false);
@@ -137,24 +156,28 @@ const cases = [
     assert.deepEqual(readBlocks(null), {});
   }],
   ['only the person who made the circle can remove someone', () => {
-    assert.deepEqual(choicesFor(alex, family).map(({ title }) => title), ['Block Alex', 'Remove Alex from Family']);
-    assert.deepEqual(choicesFor(alex, { ...family, canRemove: false }).map(({ step }) => step), ['block']);
-    assert.deepEqual(choicesFor({ ...alex, blocked: true }, family).map(({ step }) => step), ['unblock', 'remove']);
-    assert.deepEqual(choicesFor(alex, null).map(({ step }) => step), ['block']);
-    assert.equal(pageRowLabel('Alex', true), 'Block or remove Alex');
-    assert.equal(pageRowLabel('Alex', false), 'Block Alex');
-    assert.equal(pageRowLabel(null, false), 'Block this person');
+    // The name is at the top of the sheet, so the buttons leave it out; a screen reader still says it.
+    assert.deepEqual(choicesFor(alex, family).map(({ title }) => title), ['Block', 'Report', 'Remove from Family']);
+    assert.deepEqual(choicesFor(alex, family).map(({ spoken }) => spoken), ['Block Alex', 'Report Alex', 'Remove Alex from Family']);
+    assert.deepEqual(choicesFor(alex, { ...family, canRemove: false }).map(({ step }) => step), ['block', 'report']);
+    assert.deepEqual(choicesFor({ ...alex, blocked: true }, family).map(({ step }) => step), ['unblock', 'report', 'remove']);
+    assert.deepEqual(choicesFor(alex, null).map(({ step }) => step), ['block', 'report']);
+    const map = readFileSync(new URL('../src/app/(tabs)/map.tsx', import.meta.url), 'utf8');
+    assert.match(map, /blocked: false \}, sheetCircle\)/, "their page's row opens every choice, Report included, for everyone");
+    assert.deepEqual(pageRowLabel('Alex'), { label: 'Block or report', spoken: 'Block or report Alex' });
+    assert.equal(pageRowLabel(null).spoken, 'Block or report this person');
   }],
   ['the block question says what the drawing says', () => {
-    const { title, lines, button, done } = stepWords('block', alex, family);
+    const { title, lines, button, spoken, done } = stepWords('block', alex, family);
     assert.deepEqual(
-      [title, ...lines.map(({ text }) => text), button, done],
+      [title, ...lines.map(({ text }) => text), button, spoken, done],
       [
         'Block Alex?',
         "You won't see each other's spot or be notified about each other, in any circle.",
         'What you share just with Alex ends.',
         'You both stay in Family. Alex still sees your name and picture there.',
         "We don't tell Alex. They may notice they can't see you.",
+        'Block',
         'Block Alex',
         'You blocked Alex.',
       ],

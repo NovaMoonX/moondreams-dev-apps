@@ -5,14 +5,25 @@ import {
   Screen,
   Sheet,
   useActionModal,
+  useBringToTop,
   useToast,
 } from '@moondreams/native-ui';
 import { getApp } from '@react-native-firebase/app';
 import { getAuth, reload } from '@react-native-firebase/auth';
 import { router, useFocusEffect } from 'expo-router';
-import { ChevronRight, Mail, Phone, ShieldBan, Sparkles, Trash2 } from 'lucide-react-native';
-import { type ReactNode, useCallback, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { WAYBI_URLS } from '@shared/waybi/copy';
+import {
+  ChevronRight,
+  ExternalLink,
+  Mail,
+  Phone,
+  ScrollText,
+  ShieldBan,
+  Sparkles,
+  Trash2,
+} from 'lucide-react-native';
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { Linking, Pressable, Text, View } from 'react-native';
 import { useCSSVariable } from 'uniwind';
 
 import { isAccountGoneCode } from '@/account/accountGone';
@@ -35,6 +46,7 @@ import { AppleLogo, GoogleLogo } from '@/auth/ProviderButtons';
 import { configureGoogle, signOut } from '@/auth/signIn';
 import { BottomBarsRows } from '@/debug/BottomBarsRows';
 import { DebugBlock } from '@/debug/DebugBlock';
+import { PlaceIdeasDebug } from '@/places/PlaceIdeasDebug';
 import { useShowError } from '@/debug/DebugDetails';
 import { formatDistance } from '@/lib/units';
 import { setUnits, useUnits } from '@/lib/useUnits';
@@ -91,6 +103,21 @@ export default function Account() {
   const [emailOpen, setEmailOpen] = useState(false);
   const [email, setEmail] = useState('');
   const deletion = usePendingDeletion(user?.uid ?? null);
+  // Once deletion is asked for, the card with its day and Cancel deletion takes the top of the screen, but the person
+  // comes back here still scrolled down to where Delete account was, with only a toast to say it worked. So the screen
+  // goes back to its top once, as the card appears; not when the screen opens on a deletion already asked for.
+  const { backToTop, link: screenLink } = useBringToTop();
+  const seenWithout = useRef(false);
+  useEffect(() => {
+    if (!deletion.loaded) return;
+    if (!deletion.pending) {
+      seenWithout.current = true;
+      return;
+    }
+    if (!seenWithout.current) return;
+    seenWithout.current = false;
+    backToTop();
+  }, [deletion.loaded, deletion.pending, backToTop]);
   const destructive = String(useCSSVariable('--color-destructive') ?? '');
   const muted = String(useCSSVariable('--color-muted-foreground') ?? '');
   const units = useUnits();
@@ -146,6 +173,7 @@ export default function Account() {
 
   return (
     <Screen
+      link={screenLink}
       className='gap-5 pt-6'
       footer={
         <View className='gap-2'>
@@ -393,6 +421,24 @@ export default function Account() {
         <ChevronRight size={16} color={muted} strokeWidth={2.5} />
       </Pressable>
 
+      <Pressable
+        testID='account-rules'
+        accessibilityRole='link'
+        onPress={() =>
+          void Linking.openURL(WAYBI_URLS.rules).catch((error: unknown) =>
+            showError(
+              'Couldn’t open the rules. Check your connection and try again.',
+              error,
+            ),
+          )
+        }
+        className='bg-muted min-h-14 flex-row items-center gap-3 rounded-2xl px-4 py-3 active:opacity-80'
+      >
+        <ScrollText size={20} color={foreground} strokeWidth={2} />
+        <Text className='font-sans-bold text-foreground min-w-0 flex-1 text-base'>Waybi’s rules</Text>
+        <ExternalLink size={16} color={muted} strokeWidth={2.5} />
+      </Pressable>
+
       {deletion.loaded && !deletion.pending ? (
         <Pressable
           accessibilityRole='button'
@@ -409,6 +455,7 @@ export default function Account() {
       <DebugBlock title='What the phone reports at the bottom of the screen'>
         <BottomBarsRows />
       </DebugBlock>
+      <PlaceIdeasDebug />
     </Screen>
   );
 }

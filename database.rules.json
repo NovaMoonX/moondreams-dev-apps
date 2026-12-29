@@ -62,6 +62,9 @@
           },
           "stopped": {
             ".validate": "newData.isString() && (newData.val() === 'location-off' || newData.val() === 'precise-off' || newData.val() === 'background-off')"
+          },
+          "stillQuiet": {
+            ".validate": "newData.isBoolean()"
           }
         }
       },
@@ -178,6 +181,22 @@
           }
         }
       },
+      "rulesOk": {
+        "$uid": {
+          ".read": "auth != null && auth.uid === $uid",
+          ".write": "auth != null && auth.uid === $uid && newData.exists() && !root.child('waybi/deletions/' + $uid + '/startedAt').exists()",
+          ".validate": "newData.hasChildren(['version', 'at'])",
+          "version": {
+            ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 1000 && newData.val() % 1 === 0"
+          },
+          "at": {
+            ".validate": "newData.val() === now"
+          },
+          "$other": {
+            ".validate": false
+          }
+        }
+      },
       "blocks": {
         "$owner": {
           ".read": "auth != null && auth.uid === $owner",
@@ -272,6 +291,11 @@
       },
       "problemReports": {
         ".indexOn": ["uid", "pictureDueAt", "deleteAt"],
+        ".read": false,
+        ".write": false
+      },
+      "personReports": {
+        ".indexOn": ["uid", "about/uid", "pictureDueAt", "deleteAt"],
         ".read": false,
         ".write": false
       },

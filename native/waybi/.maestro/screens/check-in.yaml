@@ -1,0 +1,67 @@
+# Ask to check in (#1679), both sides.
+# 1. Asking: on Kai's page, Check in sits under Directions and Alerts. The phone checks start the Functions emulator,
+#    so the ask really goes out; the line under the button then says when it was asked and when they can ask again.
+# 2. Answering: "Kai is asking how you are" opens from its notification's path (waybi://check-in/<uid>) with Go Live
+#    for 1 hour, I'm OK and Not now stacked, and the line that Waybi isn't an emergency service. It answers Go Live.
+appId: dev.moondreams.waybi
+---
+- runFlow: lib/start.yaml
+- runScript: check-in-kai.js
+- extendedWaitUntil:
+    visible:
+      id: person-row-seed-kai
+    timeout: 30000
+- tapOn:
+    id: person-row-seed-kai
+- extendedWaitUntil:
+    visible:
+      id: person-check-in
+    timeout: 15000
+    optional: true
+# Below Alerts, so at large text (the OnePlus 12) the sheet scrolls to it, as person.yaml does for Alerts.
+- scrollUntilVisible:
+    element:
+      id: person-check-in
+    direction: DOWN
+    timeout: 10000
+- waitForAnimationToEnd:
+    timeout: 3000
+# Greyed until the last ask has been read (useCheckIn); a tap before that does nothing (#2022's three-button runs).
+- extendedWaitUntil:
+    visible:
+      id: person-check-in
+      enabled: true
+    timeout: 20000
+- takeScreenshot: 01-check-in-button
+- tapOn:
+    id: person-check-in
+# The button says Asked once the ask went (on three-button the tap did go: the line was under the fold, #2022).
+# The label is the button's child, so it's matched by its words alone (whole text, so not "Asked at ...").
+- extendedWaitUntil:
+    visible: Asked
+    timeout: 30000
+# The line can sit under the fold of the sheet (three-button phones): scrolled to, as a person would.
+- scrollUntilVisible:
+    element: 'Asked at .*'
+    direction: DOWN
+    timeout: 15000
+- takeScreenshot: 02-check-in-asked
+
+- openLink: waybi://check-in/seed-kai
+- extendedWaitUntil:
+    visible: Kai is asking how you are
+    timeout: 15000
+- assertVisible:
+    id: check-in-live
+- assertVisible: I'm OK
+- assertVisible: Not now
+- assertVisible: '.*emergency.*'
+- takeScreenshot: 03-check-in-ask
+- tapOn:
+    id: check-in-live
+- extendedWaitUntil:
+    visible: You went Live for Kai for 1 hour.
+    timeout: 30000
+- assertNotVisible:
+    id: check-in-live
+- takeScreenshot: 04-check-in-answered

@@ -88,6 +88,11 @@ export default function WaybiPrivacy() {
             a time you set.
           </li>
           <li>
+            <strong>Waybi&apos;s rules:</strong> which{' '}
+            <Link to={WAYBI_PATHS.rules}>version of the rules</Link> you agreed
+            to, and when. Only you can see it.
+          </li>
+          <li>
             <strong>People you block:</strong> who they are, by the name they
             had then, and when you blocked them. Only you can see this list.
           </li>
@@ -97,6 +102,12 @@ export default function WaybiPrivacy() {
             and how Waybi was running, like its version, signal and battery. The
             app lists all of it before you send. Waybi doesn&apos;t add where
             you are, but a picture can show it.
+          </li>
+          <li>
+            <strong>People you report:</strong> your name, who they are, with
+            their name and photo as they are then, what you say is wrong and what
+            you write. Waybi doesn&apos;t add where you or they are, or who else
+            is in your circles.
           </li>
         </DocList>
       </DocSection>
@@ -125,7 +136,9 @@ export default function WaybiPrivacy() {
           share with one person ends at the time you set, at most 7 days later.
           A break, a change to what a circle sees, or leaving a circle takes
           effect right away. A problem you report is read by Waybi&apos;s maker,
-          with help from AI, and never by your circles.
+          with help from AI, and never by your circles. A report about a person
+          is read only by Waybi&apos;s maker, never by AI, and Waybi doesn&apos;t
+          tell them.
         </p>
         <p>
           If you block someone, you stop seeing each other&apos;s location in
@@ -165,12 +178,13 @@ export default function WaybiPrivacy() {
             .
           </li>
           <li>
-            <strong>Google Drive and Sheets</strong> hold a copy of the problems
-            people report, in a private folder only Waybi&apos;s maker can open.
+            <strong>Google Drive and Sheets</strong> hold a copy of what people
+            report, in private folders only Waybi&apos;s maker can open.
           </li>
           <li>
             <strong>Claude, by Anthropic,</strong> is the AI that helps read
-            problem reports and find what went wrong.{' '}
+            problem reports and find what went wrong. It never gets a report
+            about a person.{' '}
             <a href='https://www.anthropic.com/legal/privacy'>
               Anthropic&apos;s privacy policy
             </a>
@@ -216,19 +230,20 @@ export default function WaybiPrivacy() {
           someone who left, without your name. Each spot on your path is removed
           about 30 days after your phone sent it, and each time you arrived or
           left a place is removed about 30 days after Waybi saved it. A picture
-          in a problem report is deleted after 30 days and the rest of the
-          report after a year. All of a report goes sooner if you delete your
-          account. The copy in Google Drive goes the same day, or as soon as
-          Waybi can reach it. The words of an answer to you can stay in the
-          history of a private list. Everything
-          else is kept while your account is open. When you delete your account
-          in the app, your circles stop seeing you right away, and within 14
-          days your Waybi data and phone number are removed for good. Your
-          places go too, unless you chose to keep them in your circles. If
-          someone blocked you, that block goes too, unless your sign-in stays
-          for other Moondreams Dev apps: then it stays, without your name. Until
-          then you can cancel. Daily backups of some account details are kept
-          for 14 days, so those copies go within 14 days after that. See{' '}
+          in a report is deleted after 30 days and the rest of the report after
+          a year. All of it goes sooner if you delete your account, and a report
+          about someone also goes when they delete theirs. The copy in Google
+          Drive goes the same day, or as soon as Waybi can reach it. The words
+          of an answer to you, and the date and reason of a report without any
+          name, can stay in the history of a private list. Everything else is
+          kept while your account is open. When you delete your account in the
+          app, your circles stop seeing you right away, and within 14 days your
+          Waybi data and phone number are removed for good. Your places go too,
+          unless you chose to keep them in your circles. If someone blocked you,
+          that block goes too, unless your sign-in stays for other Moondreams
+          Dev apps: then it stays, without your name. Until then you can cancel.
+          Daily backups of some account details are kept for 14 days, so those
+          copies go within 14 days after that. See{' '}
           <Link to={WAYBI_PATHS.deleteAccount}>Delete your account</Link>.
         </p>
       </DocSection>

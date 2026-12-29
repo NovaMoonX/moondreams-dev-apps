@@ -5,6 +5,7 @@ import { useAuth } from '@/auth/AuthProvider';
 import { useShowError } from '@/debug/DebugDetails';
 import { usePermissionWatch } from '@/lib/permissions';
 import { holdCards } from '@/news/holdCards';
+import { useHasAgreed } from '@/rules/rulesOk';
 
 // The permission screens, and **Your account**, which the blocking screen opens so signing out never waits on it.
 const ASK_SCREENS = ['/location-ask', '/location-needed', '/notify-ask'];
@@ -16,7 +17,9 @@ const OWN_SCREENS = [...ASK_SCREENS, '/account'];
  */
 export function PermissionWatch() {
   const { user } = useAuth();
-  return user ? <Watch /> : null;
+  // Not before Waybi's rules are agreed to: with location allowed already, this is what starts sharing it.
+  const hasAgreed = useHasAgreed(user?.uid ?? null);
+  return user && hasAgreed ? <Watch /> : null;
 }
 
 function Watch() {

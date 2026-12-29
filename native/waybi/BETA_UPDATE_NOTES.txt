@@ -10,6 +10,8 @@ Next version (0.1.8):
 - Waybi asks you once if your circles can be notified when you arrive or leave. Nobody is until you say yes. Change it any time on Sharing.
 - You can block someone from their page or from a circle's list. You stop seeing each other's spot, and we don't tell them. Undo it any time in Your account.
 - If you made a circle, you can take someone out of it.
+- You can report someone from the same place. Only Waybi's maker reads it, and we don't tell them.
+- Waybi has a few short rules now. You'll see them once, right after you update.
 - The circle button on the map is one line now: the circle's name with what it sees of you right beside it.
 - Something not right? Tap the bug on the map, "Places" or "Sharing", or shake your phone. You can add a picture of the screen. "Your reports" shows what happens next.
 - The map counts you in a circle too, so it says the same number as the circle's page.

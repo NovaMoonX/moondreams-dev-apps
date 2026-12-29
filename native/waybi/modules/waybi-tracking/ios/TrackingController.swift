@@ -139,6 +139,10 @@ final class TrackingController: NSObject, CLLocationManagerDelegate {
     }
   }
 
+  func lastPoint() -> [String: Any]? {
+    queue.sync { reply["lastPoint"] as? [String: Any] }
+  }
+
   func status() -> [String: Any] {
     queue.sync {
       let (kept, waiting) = store.counts()

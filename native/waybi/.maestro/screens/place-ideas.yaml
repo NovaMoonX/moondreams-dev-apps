@@ -1,0 +1,62 @@
+# The quiet place offer (Nova, Dec 28): after a long stay at a spot that isn't a place yet, the map's list opens with
+# "You've been here a while", on this phone only. A pretend stay stands in for hours of real points
+# (waybi://dev/stay, src/places/trialStay.ts); the real rules still decide. The spots are on Prospect Park's Long Meadow,
+# at least 250 m clear of every test place's edge and the 75 m around it: the first spot sat 360 m from the middle of
+# Sam's 500 m Park (lib/50-alerts.js), so the rules rightly said it was a place (#2026's run, Dec 29).
+# 01: the offer after 13 hours there. 02: after "Not here" it's gone, and a
+# third day this week at the same spot doesn't bring it back (Nova: a "Not here" is remembered). 03: a spot about
+# 700 m away, its own area, still gets the offer. 04 to 06: the new-place card, below.
+appId: dev.moondreams.waybi
+---
+- runFlow: lib/start.yaml
+- extendedWaitUntil:
+    visible:
+      id: map-screen
+    timeout: 30000
+- extendedWaitUntil:
+    visible: Kai
+    timeout: 20000
+- openLink: waybi://dev/stay?lat=40.6700&lon=-73.9700&mode=long
+# Waits for the spot's map data, which the rules read to skip shops and the like; the offer can take a minute.
+- extendedWaitUntil:
+    visible:
+      id: place-suggestion
+    timeout: 90000
+- assertVisible: "You've been here a while"
+- takeScreenshot: 01-been-here-a-while
+- tapOn:
+    id: place-suggestion-not-here
+- waitForAnimationToEnd
+- assertNotVisible:
+    id: place-suggestion
+- openLink: waybi://dev/stay?lat=40.6700&lon=-73.9700&mode=days
+- waitForAnimationToEnd:
+    timeout: 5000
+# The spot's map data is already here, so the rules answer at once: still no offer there.
+- assertNotVisible:
+    id: place-suggestion
+- takeScreenshot: 02-not-here-remembered
+- openLink: waybi://dev/stay?lat=40.6655&lon=-73.9760&mode=long
+- extendedWaitUntil:
+    visible:
+      id: place-suggestion
+    timeout: 90000
+- takeScreenshot: 03-another-area
+- openLink: waybi://dev/stay?mode=end
+# 04: Kai makes a place right where the phone is (place-ideas-new-place.js), with a long name: "You're at a new place"
+# under the circle button, left of the round buttons. 05: its words show the place close up. 06: closed, it stays gone.
+- runScript: place-ideas-new-place.js
+- extendedWaitUntil:
+    visible:
+      id: new-place-card
+    timeout: 30000
+- takeScreenshot: 04-new-place
+- tapOn:
+    id: new-place-card-show
+- waitForAnimationToEnd
+- takeScreenshot: 05-new-place-close-up
+- tapOn:
+    id: new-place-card-close
+- waitForAnimationToEnd
+- assertNotVisible:
+    id: new-place-card

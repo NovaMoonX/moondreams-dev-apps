@@ -7,7 +7,9 @@ import { useCSSVariable } from 'uniwind';
 
 import { BackButton } from '@/circles/parts';
 import { PersonAvatar, personLine, spokenLine, UNNAMED } from '@/components/PersonRow';
-import { formatAge, formatSeenAt } from '@/data/freshness';
+import { formatSeenAt } from '@/data/clock';
+import { formatAge } from '@/data/freshness';
+import { CheckInAsk } from '@/checkIn/CheckInAsk';
 import { useShowError } from '@/debug/DebugDetails';
 import { directionsFrom } from '@/lib/directions';
 import { formatDistance, type Units } from '@/lib/units';
@@ -31,7 +33,7 @@ type Props = PersonStatus & {
   /** Offered while their Live is slowed: says what that means. */
   onExplainLive?: () => void;
   /** The quiet last row, which opens the sheet to block them (src/blocks/PersonSheet.tsx). */
-  blockRow: { label: string; onPress: () => void };
+  blockRow: { label: string; spoken: string; onPress: () => void };
 };
 
 /** One of the two cards under the name: a small label over a bold value, read aloud as one. */
@@ -203,6 +205,8 @@ export function PersonPage({
         >
           Alerts
         </Button>
+        {/* Ask how they are (#1679): only their own tap on the answer shares anything. */}
+        <CheckInAsk uid={uid} name={shownName} />
       </View>
 
       {/* "{name}'s day" (day history, #1607) goes here, under Alerts, once others can see it. */}
@@ -210,6 +214,7 @@ export function PersonPage({
       <Pressable
         testID='person-block'
         accessibilityRole='button'
+        accessibilityLabel={blockRow.spoken}
         onPress={blockRow.onPress}
         className='min-h-12 flex-row items-center justify-center gap-2 self-center px-4 py-2 active:opacity-70'
       >

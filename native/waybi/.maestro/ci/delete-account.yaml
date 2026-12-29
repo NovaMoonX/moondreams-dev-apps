@@ -52,27 +52,21 @@ env:
 - tapOn:
     text: Delete my account
     index: 1
-# Back on Your account, the day it runs and Cancel deletion at the top. The screen is still scrolled to where Delete
-# account was, so scroll back up to the card. Its first line is above the button, and the message that says the same
-# words can't be scrolled to instead (#2008's run, Dec 28), so go by the button, then a little further.
+# Back on Your account, the day it runs and Cancel deletion at the top, which the screen scrolls back up to by itself
+# once the card appears (the person came back scrolled down to where Delete account was). So no scrolling here: the
+# card itself, by its id, must come into view, since its first line says the same words as the toast.
 - extendedWaitUntil:
-    visible: Waybi deletes your account on .*
+    visible:
+      id: pending-deletion
     timeout: 30000
 - runScript:
     file: scripts/emulatorDeletion.js
     env:
       STEP: peek
-- scrollUntilVisible:
-    element: Cancel deletion
-    direction: UP
-    timeout: 20000
-- swipe:
-    start: 50%, 35%
-    end: 50%, 75%
-    duration: 400
 - waitForAnimationToEnd
+- assertVisible:
+    id: pending-deletion
 - assertVisible: Cancel deletion
-- assertVisible: Waybi deletes your account on .*
 - takeScreenshot: delete-account-02-asked
 
 # Three cold starts into the pending account. Each goes straight to Your account, and the app must still be there a

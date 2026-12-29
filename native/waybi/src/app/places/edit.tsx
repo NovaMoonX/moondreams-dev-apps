@@ -6,6 +6,7 @@ import {
   useActionModal,
   useToast,
 } from '@moondreams/native-ui';
+import { hasBlockedWord, NOT_ALLOWED_NAME } from '@shared/waybi/words';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
 import {
@@ -97,6 +98,7 @@ export default function EditPlace() {
   const [newPid] = useState(newPlaceId);
   const isNew = params.mode === 'new';
   const cleanName = cleanPlaceName(name);
+  const isUnkind = hasBlockedWord(name);
   const isChanged =
     center.lat !== start.lat ||
     center.lng !== start.lng ||
@@ -231,7 +233,7 @@ export default function EditPlace() {
         <Button
           size='full'
           testID='place-next'
-          disabled={!cleanName || isSaving || (!isNew && !loaded)}
+          disabled={!cleanName || isUnkind || isSaving || (!isNew && !loaded)}
           loading={isSaving}
           onPress={isNew ? next : save}
         >
@@ -290,6 +292,7 @@ export default function EditPlace() {
             placeholder='Name it, like Home'
             maxLength={40}
             accessibilityLabel='Place name'
+            errorMessage={isUnkind ? NOT_ALLOWED_NAME : undefined}
           />
           <View className='flex-row flex-wrap gap-2'>
             {QUICK_PLACE_NAMES.map((quick) => {
@@ -333,11 +336,9 @@ export default function EditPlace() {
                 : (formatDistance(radiusM, unit) ?? '')}
             </Text>
           </View>
+          {/* No hint under it: the size's name above and the ring on the map show what it does (owner: no helper text
+              for what the screen already shows; the hint was cut on the folded Fold, Dec 28). */}
           <SizeSlider value={radiusM} unit={unit} onChange={setRadiusM} />
-          <Text className='text-muted-foreground font-sans text-[13px]'>
-            Tap a size or slide in between. You count as here once you&apos;re
-            inside the circle.
-          </Text>
         </View>
       </ScrollView>
     </Screen>

@@ -17,12 +17,14 @@ export type LiveSpot = {
    * the spot, so only viewers the rules let read the spot (On the map and Live) ever have it.
    */
   mode?: string | null;
+  /** The phone is still and sends again only once it moves (an iPhone at rest), so a quiet spell is expected. */
+  stillQuiet?: boolean;
 };
 
 /** A `waybi/live/{uid}` value, or null when it is missing or not a spot. */
 export function readLiveSpot(value: unknown): LiveSpot | null {
   if (typeof value !== 'object' || value === null) return null;
-  const { lat, lon, accuracyM, atMs, updatedAt, mode } = value as Record<string, unknown>;
+  const { lat, lon, accuracyM, atMs, updatedAt, mode, stillQuiet } = value as Record<string, unknown>;
   if (typeof lat !== 'number' || typeof lon !== 'number' || typeof atMs !== 'number') return null;
   return {
     lat,
@@ -31,6 +33,7 @@ export function readLiveSpot(value: unknown): LiveSpot | null {
     atMs,
     updatedAt: typeof updatedAt === 'number' ? updatedAt : null,
     mode: typeof mode === 'string' ? mode : null,
+    stillQuiet: stillQuiet === true,
   };
 }
 

@@ -35,6 +35,8 @@ const store: ReportStore = {
   readPicture: notHere,
   reportsWhere: notHere,
   reportsOf: notHere,
+  reportsAbout: notHere,
+  hasSignIn: notHere,
 };
 
 const results = await Promise.all(
@@ -45,7 +47,7 @@ const results = await Promise.all(
       { status: request.status, fixedIn: request.fixedIn },
       Date.now(),
     );
-    console.log(`${number}: ${isThere ? request.status : 'no such report'}`);
+    console.log(`${number}: ${isThere ? request.status : 'no such problem report'}`);
     return isThere;
   }),
 );

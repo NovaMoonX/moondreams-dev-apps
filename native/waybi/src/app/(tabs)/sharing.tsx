@@ -10,6 +10,7 @@ import { ArrivalsRow } from '@/arrivals/ArrivalsRow';
 import { useAuth } from '@/auth/AuthProvider';
 import { useMyBlocks } from '@/data/blocks';
 import { memberShows } from '@/data/breakTimes';
+import { clockAt } from '@/data/clock';
 import { useNoSignal } from '@/data/connection';
 import { stopShare } from '@/data/shares';
 import { MAX_CIRCLES_PER_PERSON } from '@/data/sharing';
@@ -24,7 +25,6 @@ import { RequiredBanner, useRequiredBanner } from '@/permissions/RequiredBanner'
 import { TabTop } from '@/reports/TabTop';
 import { WIDE_FROM } from '@/reports/wide';
 import { CircleRow } from '@/sharing/CircleRow';
-import { clockAt } from '@/sharing/clock';
 import { IconMark, Row, RowGroup, RowLine } from '@/sharing/parts';
 import { ShareRow } from '@/sharing/ShareRow';
 import { ShareSheet } from '@/sharing/ShareSheet';

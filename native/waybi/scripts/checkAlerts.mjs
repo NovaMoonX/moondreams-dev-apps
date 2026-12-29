@@ -14,8 +14,9 @@ import {
   hearsState,
   ownerLine,
   placesHeading,
-  needsQuietLine,
+  placeGroups,
   quietLine,
+  quietSaidAtTop,
   readAlertChoices,
   toggled,
 } from '../src/data/alertsModel.ts';
@@ -244,7 +245,7 @@ check('arrivals off: on the map and Live hear nothing, Arrive & leave still does
   assert.ok(view.places.every((p) => p.quietBecause === 'off'));
   assert.equal(quietLine('Kai', 'off'), "Kai isn't sharing arrivals right now");
   // Said once at the top, never again under each place; a place still says it when the top says something else.
-  assert.ok(view.places.every((p) => !needsQuietLine('Kai', p.quietBecause, view.circles)));
+  assert.equal(quietSaidAtTop(view), true);
   // Friends is on Arrive & leave, so Kai is heard there while Family has arrivals off.
   const both = alertsFor('kai', [off, { ...friends, arrivalsOn: {} }], {}, NOW);
   assert.equal(ownerLine('Kai', both.circles), 'Kai lets **Friends** know when they come and go');
@@ -256,10 +257,12 @@ check('arrivals off: on the map and Live hear nothing, Arrive & leave still does
       ['School', 'off'],
     ],
   );
-  assert.deepEqual(both.places.map((p) => needsQuietLine('Kai', p.quietBecause, both.circles)), [false, false, true]);
+  assert.equal(quietSaidAtTop(both), false);
   // On a break with arrivals off, the end of the break brings no alerts, so the line doesn't promise any.
   const mom = alertsFor('mom', [off], {}, NOW);
   assert.ok(mom.places.every((p) => p.quietBecause === 'off'));
+  // The top says "taking a break" there, so the places say what the break's end won't change.
+  assert.equal(quietSaidAtTop(mom), false);
 });
 
 check('someone who blocked you reads as Hidden whether their arrivals are on or off, so neither gives a block away', () => {
@@ -280,6 +283,35 @@ check('alerts about you with arrivals off: nobody is listed, by your own answer 
     assert.deepEqual(view.listeners, []);
     assert.deepEqual(view.quietCircles, [{ cid: 'fam', name: 'Family', state: 'off' }]);
   }
+check('why nothing reaches you is said once: at the top, or under the places it is true for', () => {
+  const kaiIn = (circle, level, breakUntil = null) => ({
+    ...circle,
+    members: circle.members.map((m) => (m.uid === 'kai' ? member('kai', 'Kai', level, breakUntil) : m)),
+  });
+  const saidAtTop = (...circles) => quietSaidAtTop(alertsFor('kai', circles, {}, NOW));
+  // The same everywhere, so the top line has said it: Hidden (and so a block, which reads the same) or a break.
+  assert.equal(saidAtTop(kaiIn(family, 'nothing'), kaiIn(friends, 'nothing')), true);
+  assert.equal(saidAtTop(kaiIn(family, 'live', NOW + HOUR), kaiIn(friends, 'live', NOW + HOUR)), true);
+  // Friends still hears, or is quiet for another reason: the top line can't say which places, so they do.
+  assert.equal(saidAtTop(kaiIn(family, 'nothing'), friends), false);
+  assert.equal(saidAtTop(kaiIn(family, 'live', NOW + HOUR), friends), false);
+  assert.equal(saidAtTop(kaiIn(family, 'live', NOW + HOUR), kaiIn(friends, 'nothing')), false);
+  assert.equal(saidAtTop(family, friends), false);
+  // On a break from a circle that hears nothing anyway: its end wouldn't bring alerts back, so the places say so.
+  assert.equal(saidAtTop(kaiIn(family, 'nothing', NOW + HOUR)), false);
+  const screen = readFileSync(new URL('../src/app/alerts/[uid].tsx', import.meta.url), 'utf8');
+  assert.match(screen, /saysWhy=\{!saidAtTop\}/);
+  assert.match(screen, /place\.quietBecause && saysWhy \?/);
+  assert.equal(screen.match(/isQuiet=\{isQuiet\}/g)?.length, 2, 'both bells go lighter where nothing can reach you');
+});
+
+check('the column titles stand as far from the top of their card as the rows do from its sides', () => {
+  const parts = readFileSync(new URL('../src/alerts/AlertParts.tsx', import.meta.url), 'utf8');
+  const screen = readFileSync(new URL('../src/app/alerts/[uid].tsx', import.meta.url), 'utf8');
+  const side = /function Card\([^]*?className='[^']*\bpx-(\d+)/.exec(parts)?.[1];
+  const top = /The column titles[^]*?className='[^']*\bpt-(\d+)/.exec(screen)?.[1];
+  assert.ok(side);
+  assert.equal(top, side);
 });
 
 check("the places heading names the shared circles, since others' places are listed too", () => {
@@ -287,6 +319,31 @@ check("the places heading names the shared circles, since others' places are lis
     placesHeading(alertsFor('kai', [family, friends], {}, NOW).circles),
     'Places in Family and Friends',
   );
+});
+
+check('with two shared circles, the places sit under each circle, so two places called Home can be told apart', () => {
+  const work = {
+    cid: 'wk',
+    name: 'Work',
+    members: [member('me', 'Test Person', 'live'), member('kai', 'Kai', 'places')],
+    places: [place('w-home', 'Home', 'home'), place('p-park', 'Park')],
+  };
+  const groups = placeGroups(alertsFor('kai', [family, work, friends], {}, NOW));
+  // One circle's own places first, in the circles' order; a place two circles hold, once, under both names.
+  assert.deepEqual(
+    groups.map((g) => [g.heading, g.cid, g.places.map((p) => p.name)]),
+    [
+      ['Family', 'fam', ['School']],
+      ['Work', 'wk', ['Home']],
+      ['Family and Friends', 'fam', ['Home']],
+      ['Friends and Work', 'fr', ['Park']],
+    ],
+  );
+});
+
+check('with one shared circle, one group and no heading, as before', () => {
+  const groups = placeGroups(alertsFor('kai', [family], {}, NOW));
+  assert.deepEqual(groups.map((g) => [g.heading, g.places.length]), [[null, 2]]);
 });
 
 console.log(`Alert checks: ${passed}/${passed + failed} passed`);

@@ -11,13 +11,14 @@ import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useCSSVariable } from 'uniwind';
 
 import { useAccountGone } from '@/account/useAccountGone';
 import { AuthProvider, useAuth } from '@/auth/AuthProvider';
 import { RemovedFromCircle } from '@/circles/RemovedFromCircle';
 import { DebugDetailsProvider } from '@/debug/DebugDetails';
+import { logRouterMoves, useRouteLog } from '@/debug/navLog';
 import { useRememberTimeZone } from '@/history/timeZone';
 import { useLiveDriver } from '@/live/useLiveDriver';
 import { startAppCheck } from '@/lib/firebase/appCheck';
@@ -36,6 +37,7 @@ import { useReportOutbox } from '@/reports/outbox';
 import { ShakeToReport } from '@/reports/ShakeToReport';
 import { reportsAreClosed } from '@/reports/useOpenReport';
 import { useReportNews } from '@/reports/useReportNews';
+import { useRulesStep } from '@/rules/rulesOk';
 import { useResumeOnOpen } from '@/tracking/useResumeOnOpen';
 
 // Pip's splash stays up until the fonts are in and any earlier sign-in is restored, so no screen draws in the
@@ -76,10 +78,14 @@ export default function RootLayout() {
 }
 
 // Signed out, only the sign-in screens are reachable, with the welcome intro in front of them until this phone has
-// been through it once; signed in, everything but them. An install older than the version gate sees only the update
+// been through it once; signed in, the rules until they're agreed to, then everything but these. An install older than the version gate sees only the update
 // screen.
+// Development builds only: which way a lost first tap went (src/debug/navLog.ts).
+logRouterMoves();
+
 function Routes() {
   const { user, checking } = useAuth();
+  useRouteLog();
   // Live sending follows the person's own sharing wherever they are in the app, not only on the map.
   useLiveDriver(user?.uid ?? null);
   // Level changes and breaks made with no signal go up once there's one, even after Waybi was closed (#1832).
@@ -89,11 +95,19 @@ function Routes() {
   const introSeen = useIntroSeen();
   const gate = useVersionGate();
   const background = String(useCSSVariable('--color-background') ?? '');
-  const ready = !checking && introSeen !== null;
+  // The rules come before anything else (src/app/rules.tsx). While it isn't known whether someone agreed, the splash
+  // stays up on a cold start, and a sign-in in the app keeps its own screen: nothing flashes by on the way.
+  const rules = useRulesStep(user?.uid ?? null);
+  const [hasOpened, setHasOpened] = useState(false);
+  const signedIn = user !== null && rules !== 'checking';
+  const agreed = rules === 'agreed';
+  const ready = !checking && introSeen !== null && (user === null || signedIn || hasOpened);
+  if (ready && !hasOpened) setHasOpened(true);
+  const isIn = ready && signedIn && agreed;
   // A deleted account signs out here, wherever the person is in the app.
   useAccountGone();
   // Signed in with no circle yet, Home moves on to start-or-join (or to an invite link that came before sign-in).
-  useAfterSignIn(ready && !gate.updateRequired);
+  useAfterSignIn(isIn && !gate.updateRequired);
   useDeviceToken(user?.uid ?? null);
   useRememberTimeZone(user?.uid ?? null);
   useResumeOnOpen(user != null);
@@ -101,8 +115,8 @@ function Routes() {
   useKeepPhotoInCircles(user?.uid ?? null);
   // Problem reports waiting on the phone go out once there's a signal, and a tap on their news opens the report.
   useReportOutbox(user?.uid ?? null);
-  useReportNews(ready && user !== null && !gate.updateRequired);
-  useEffect(() => reportsAreClosed.set(gate.updateRequired), [gate.updateRequired]);
+  useReportNews(isIn && !gate.updateRequired);
+  useEffect(() => reportsAreClosed.set(gate.updateRequired || !agreed), [gate.updateRequired, agreed]);
 
   useEffect(() => {
     if (!ready) return;
@@ -120,13 +134,16 @@ function Routes() {
     return <UpdateRequired installed={gate.installed} minimum={gate.minimum} store={gate.store} />;
   }
   // Every guard names where a blocked screen goes. Without one, Expo Router falls back to the shortest route name
-  // (sign-in beat welcome), not the first screen written here, so a fresh install skipped the intro. Both groups go
+  // (sign-in beat welcome), not the first screen written here, so a fresh install skipped the intro. Every group goes
   // to `start`, so signing in and out always lands where startRoute says: a screen that draws something, never one
   // that only redirects (signing back in by phone on iOS once showed a blank screen, #1653).
-  const start = startRoute({ signedIn: user !== null, introSeen: introSeen === true });
+  const start = startRoute({ signedIn, agreed, introSeen: introSeen === true });
   return (
     <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: background } }}>
-      <Stack.Protected guard={user !== null} redirectTo={start}>
+      <Stack.Protected guard={signedIn && !agreed} redirectTo={start}>
+        <Stack.Screen name='rules' />
+      </Stack.Protected>
+      <Stack.Protected guard={signedIn && agreed} redirectTo={start}>
         <Stack.Screen name='index' />
         <Stack.Screen name='(tabs)' />
         <Stack.Screen name='account' />
@@ -134,7 +151,6 @@ function Routes() {
         <Stack.Screen name='arrivals' />
         <Stack.Screen name='add-phone' />
         <Stack.Screen name='blocked' />
-        <Stack.Screen name='delete-account' />
         <Stack.Screen name='onboarding/start-or-join' />
         <Stack.Screen name='onboarding/start' />
         <Stack.Screen name='onboarding/join' />
@@ -150,8 +166,12 @@ function Routes() {
         <Stack.Screen name='places/[key]' />
         <Stack.Screen name='alerts/index' />
         <Stack.Screen name='alerts/[uid]' />
+        <Stack.Screen name='check-in/[uid]' />
         <Stack.Screen name='report/index' />
         <Stack.Screen name='report/sent' />
+        <Stack.Screen name='report/person' />
+        <Stack.Screen name='report/person-sent' />
+        <Stack.Screen name='report/thanks' />
         <Stack.Screen name='reports/index' />
         <Stack.Screen name='reports/[number]' />
         <Stack.Screen name='tracking' />
@@ -164,8 +184,13 @@ function Routes() {
         <Stack.Screen name='dev/theme' />
         <Stack.Screen name='dev/look' />
         <Stack.Screen name='dev/opening' />
+        <Stack.Screen name='dev/stay' />
       </Stack.Protected>
-      <Stack.Protected guard={user === null} redirectTo={start}>
+      {/* Open before the rules are agreed to as well: nobody has to say yes to them to delete their account. */}
+      <Stack.Protected guard={signedIn} redirectTo={start}>
+        <Stack.Screen name='delete-account' />
+      </Stack.Protected>
+      <Stack.Protected guard={!signedIn} redirectTo={start}>
         {/* Once the intro is seen (Skip, the last page or "I already have an account"), the welcome gives way to
             sign-in in the same render. */}
         <Stack.Protected guard={!introSeen} redirectTo='sign-in'>

@@ -1,11 +1,11 @@
 import { Button, Screen } from '@moondreams/native-ui';
 import { Redirect, useLocalSearchParams } from 'expo-router';
 import { ChevronDown } from 'lucide-react-native';
-import { useEffect, useMemo, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { useCSSVariable } from 'uniwind';
 
-import { ALERT_COLUMN, AlertBell, AlertPerson, Card, Note, RowLine } from '@/alerts/AlertParts';
+import { ALERT_COLUMN, AlertBell, AlertPerson, Card, CircleHeading, Note, RowLine } from '@/alerts/AlertParts';
 import { useAuth } from '@/auth/AuthProvider';
 import { asSeen } from '@/blocks/blockModel';
 import { Copy, goBack, GroupHeading, PageHeader, useAndroidBack } from '@/circles/parts';
@@ -15,10 +15,11 @@ import {
   type AlertPlace,
   alertsFor,
   chipLabel,
-  needsQuietLine,
   ownerLine,
+  placeGroups,
   placesHeading,
   quietLine,
+  quietSaidAtTop,
   toggled,
 } from '@/data/alertsModel';
 import { useGrants } from '@/data/grants';
@@ -73,8 +74,13 @@ export default function AlertsForScreen() {
     );
 
   const places = view?.places ?? [];
-  const shown = showAll ? places : places.slice(0, FIRST_PLACES);
+  // More than one shared circle: each circle's places under its own name and picture, so two places called Home can be
+  // told apart (build lane, #2020's review). One circle: one list, no heading, as before.
+  const groups = view ? placeGroups(view) : [];
+  const grouped = groups.length > 0 && groups[0].heading !== null;
+  const shown = showAll || grouped ? places : places.slice(0, FIRST_PLACES);
   const hidden = places.length - shown.length;
+  const saidAtTop = view !== null && quietSaidAtTop(view);
   const circleNames = view?.circles.map((circle) => `**${circle.name}**`) ?? [];
 
   if (isMe) return <Redirect href='/alerts' />;
@@ -111,41 +117,28 @@ export default function AlertsForScreen() {
 
         {view && view.circles.length > 0 ? (
           <>
-            <GroupHeading>{placesHeading(view.circles)}</GroupHeading>
+            {grouped ? null : <GroupHeading>{placesHeading(view.circles)}</GroupHeading>}
             {places.length === 0 ? (
               <Text className='text-muted-foreground font-sans text-[15px] leading-5'>
                 <Copy
                   text={`No places in ${circleNames.join(' or ')} yet. Once someone adds one on **Places**, you can choose to hear about it here.`}
                 />
               </Text>
-            ) : (
-              <Card>
-                {/* The column titles, said once, so each row is the place's name and two buttons. */}
-                <View
-                  className='flex-row items-center justify-end gap-1 pb-1'
-                  accessibilityElementsHidden
-                  importantForAccessibility='no-hide-descendants'
-                >
-                  {['Arrives', 'Leaves'].map((title) => (
-                    <View key={title} className={ALERT_COLUMN}>
-                      <Text className='font-sans-bold text-muted-foreground text-[13px]'>{title}</Text>
-                    </View>
-                  ))}
+            ) : grouped ? (
+              groups.map((group) => (
+                <View key={group.key} className='gap-2' testID={`alerts-group-${group.cid ?? 'all'}`}>
+                  <CircleHeading cid={group.cid} name={group.heading ?? ''} />
+                  <PlaceCard places={group.places} name={name} saysWhy={!saidAtTop} onFlip={flip} />
                 </View>
-                {shown.map((place, index) => (
-                  <View key={place.pid}>
-                    {index > 0 ? <RowLine /> : null}
-                    <PlaceRow
-                      place={place}
-                      name={name}
-                      hasLine={needsQuietLine(name, place.quietBecause, view.circles)}
-                      onFlip={(kind) => flip(place, kind)}
-                    />
-                  </View>
-                ))}
-                {hidden > 0 ? (
-                  <>
-                    <RowLine />
+              ))
+            ) : (
+              <PlaceCard
+                places={shown}
+                name={name}
+                saysWhy={!saidAtTop}
+                onFlip={flip}
+                more={
+                  hidden > 0 ? (
                     <Pressable
                       accessibilityRole='button'
                       onPress={() => setShowAll(true)}
@@ -156,9 +149,9 @@ export default function AlertsForScreen() {
                       </Text>
                       <ChevronDown size={14} color={muted} strokeWidth={2.5} />
                     </Pressable>
-                  </>
-                ) : null}
-              </Card>
+                  ) : null
+                }
+              />
             )}
             <Note
               icon='eye'
@@ -172,31 +165,77 @@ export default function AlertsForScreen() {
   );
 }
 
+/** One card of places with the Arrives and Leaves columns, and an optional last row (Show N more). */
+function PlaceCard({
+  places,
+  name,
+  saysWhy,
+  onFlip,
+  more = null,
+}: {
+  places: AlertPlace[];
+  name: string;
+  saysWhy: boolean;
+  onFlip: (place: AlertPlace, kind: AlertKind) => void;
+  more?: ReactNode;
+}) {
+  return (
+    <Card>
+      {/* The column titles, said once, so each row is the place's name and two buttons. */}
+      <View
+        className='flex-row items-center justify-end gap-1 pt-4 pb-1'
+        accessibilityElementsHidden
+        importantForAccessibility='no-hide-descendants'
+      >
+        {['Arrives', 'Leaves'].map((title) => (
+          <View key={title} className={ALERT_COLUMN}>
+            <Text className='font-sans-bold text-muted-foreground text-[13px]'>{title}</Text>
+          </View>
+        ))}
+      </View>
+      {places.map((place, index) => (
+        <View key={place.pid}>
+          {index > 0 ? <RowLine /> : null}
+          <PlaceRow place={place} name={name} saysWhy={saysWhy} onFlip={(kind) => onFlip(place, kind)} />
+        </View>
+      ))}
+      {more ? (
+        <>
+          <RowLine />
+          {more}
+        </>
+      ) : null}
+    </Card>
+  );
+}
+
 function PlaceRow({
   place,
   name,
-  hasLine,
+  saysWhy,
   onFlip,
 }: {
   place: AlertPlace;
   name: string;
-  /** The place says why nothing is sent, unless the top of the screen already does. */
-  hasLine: boolean;
+  /** Says why it sends nothing now, unless the top of the page has said it for every place. */
+  saysWhy: boolean;
   onFlip: (kind: AlertKind) => void;
 }) {
+  const isQuiet = place.quietBecause !== null;
   return (
     <View className='min-h-[60px] flex-row items-center gap-1 py-1.5'>
       <View className='min-w-0 flex-1'>
         <Text numberOfLines={2} className='font-sans-extrabold text-foreground text-base'>
           {place.name}
         </Text>
-        {place.quietBecause && hasLine ? (
+        {place.quietBecause && saysWhy ? (
           <Text className='text-muted-foreground font-sans text-[13px]'>{quietLine(name, place.quietBecause)}</Text>
         ) : null}
       </View>
       <View className={ALERT_COLUMN}>
         <AlertBell
           isOn={place.choice.arrive}
+          isQuiet={isQuiet}
           onPress={() => onFlip('arrive')}
           accessibilityLabel={chipLabel(name, 'arrive', place.name)}
           testID={`alert-arrive-${place.pid}`}
@@ -205,6 +244,7 @@ function PlaceRow({
       <View className={ALERT_COLUMN}>
         <AlertBell
           isOn={place.choice.leave}
+          isQuiet={isQuiet}
           onPress={() => onFlip('leave')}
           accessibilityLabel={chipLabel(name, 'leave', place.name)}
           testID={`alert-leave-${place.pid}`}

@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { useCSSVariable } from 'uniwind';
 
+import { CirclePicture } from '@/circles/CirclePicture';
 import { Copy } from '@/circles/parts';
 import { PersonAvatar } from '@/components/PersonRow';
 import { useCirclePhotos } from '@/data/photos';
@@ -15,20 +16,24 @@ const useColor = (name: string) => String(useCSSVariable(`--color-${name}`) ?? '
 /**
  * An Arrives or Leaves button under its column title (Nova, Dec 28: icons give the place names room). 48 across. On: filled
  * with a bell (no check: "the purple state already shows that it's selected"). Off: an outline and a bell with a slash, so
- * the two differ by more than color.
+ * the two differ by more than color. `isQuiet`, on where nothing can reach you now: the choice is kept, in a lighter
+ * color, so it doesn't look as if alerts are coming.
  */
 export function AlertBell({
   isOn,
+  isQuiet = false,
   onPress,
   accessibilityLabel,
   testID,
 }: {
   isOn: boolean;
+  isQuiet?: boolean;
   onPress: () => void;
   accessibilityLabel: string;
   testID?: string;
 }) {
   const onPrimary = useColor('primary-foreground');
+  const onSecondary = useColor('secondary-foreground');
   const muted = useColor('muted-foreground');
   return (
     <Pressable
@@ -39,10 +44,14 @@ export function AlertBell({
       testID={testID}
       className={cn(
         'h-12 w-12 items-center justify-center rounded-full active:opacity-80',
-        isOn ? 'bg-primary' : 'bg-background border-border border-[1.5px]',
+        isOn ? (isQuiet ? 'bg-secondary' : 'bg-primary') : 'bg-background border-border border-[1.5px]',
       )}
     >
-      {isOn ? <Bell size={20} color={onPrimary} strokeWidth={2.2} /> : <BellOff size={20} color={muted} strokeWidth={2} />}
+      {isOn ? (
+        <Bell size={20} color={isQuiet ? onSecondary : onPrimary} strokeWidth={2.2} />
+      ) : (
+        <BellOff size={20} color={muted} strokeWidth={2} />
+      )}
     </Pressable>
   );
 }
@@ -116,4 +125,19 @@ export function RowLine() {
 export function AlertPerson({ uid, name, cid }: { uid: string; name: string | null; cid: string | null }) {
   const photos = useCirclePhotos(cid);
   return <PersonAvatar uid={uid} name={name} freshness='recent' photo={photos[uid] ?? null} />;
+}
+
+/**
+ * A circle's name over its places, with the circle's own picture (CirclePicture), on Alerts about you and on Alerts
+ * about someone you share more than one circle with. `cid` null: the name alone.
+ */
+export function CircleHeading({ cid, name }: { cid: string | null; name: string }) {
+  return (
+    <View className='mt-2 flex-row items-center gap-2'>
+      {cid ? <CirclePicture cid={cid} name={name} size={24} /> : null}
+      <Text accessibilityRole='header' className='font-sans-extrabold text-muted-foreground min-w-0 flex-1 text-[13px]'>
+        {name.toUpperCase()}
+      </Text>
+    </View>
+  );
 }

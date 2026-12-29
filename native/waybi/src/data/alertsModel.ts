@@ -150,6 +150,39 @@ export function alertsFor(
   };
 }
 
+/** One heading's places on Alerts about someone: the circle(s) they come from, or none with one shared circle. */
+export type AlertPlaceGroup = { key: string; heading: string | null; cid: string | null; places: AlertPlace[] };
+
+/**
+ * The places grouped by the circle they come from when you share more than one circle with the person, so two places
+ * called Home, one in each circle, can be told apart (build lane, #2020's review). A place both circles hold sits under
+ * both names together ("Family and Friends"), once, since its alert is one switch. With one shared circle there is one
+ * group and no heading, as before.
+ */
+export function placeGroups(view: AlertsFor): AlertPlaceGroup[] {
+  if (view.circles.length <= 1) return [{ key: 'all', heading: null, cid: null, places: view.places }];
+  const order = view.circles.map((circle) => circle.name);
+  const groups = new Map<string, AlertPlaceGroup>();
+  for (const place of view.places) {
+    const names = [...place.circleNames].sort((a, b) => order.indexOf(a) - order.indexOf(b));
+    const key = names.join('\u0000');
+    const group = groups.get(key) ?? {
+      key,
+      heading: listNames(names),
+      cid: view.circles.find((circle) => circle.name === names[0])?.cid ?? null,
+      places: [],
+    };
+    group.places.push(place);
+    groups.set(key, group);
+  }
+  // One circle's own places first, in the circles' order, then places held by more than one.
+  return [...groups.values()].sort((a, b) => {
+    const as = a.key.split('\u0000');
+    const bs = b.key.split('\u0000');
+    return as.length - bs.length || order.indexOf(as[0]) - order.indexOf(bs[0]);
+  });
+}
+
 /** "Family and Friends", "Family, Friends and Work". */
 export function listNames(names: string[]): string {
   if (names.length <= 1) return names[0] ?? '';
@@ -179,11 +212,13 @@ export const placesHeading = (circles: SharedCircle[]) =>
   `Places in ${listNames(circles.map((circle) => circle.name))}`;
 
 /**
- * Whether a place needs its own line about why nothing is sent. Arrivals off is one answer for the whole person, so when
- * the line at the top already says it, no place says it again (owner, Dec 28: don't repeat what the screen shows).
+ * Whether the line at the top (`ownerLine`) already says why no place sends anything: every circle you share is quiet, and
+ * every place for that same reason. Then no place repeats it (owner, Dec 28: nothing said twice on a screen). Where some
+ * circle still hears, or they're quiet for different reasons, each quiet place keeps its own line.
  */
-export const needsQuietLine = (name: string, because: AlertPlace['quietBecause'], circles: SharedCircle[]): boolean =>
-  because !== null && !(because === 'off' && ownerLine(name, circles) === arrivalsOffLine(name));
+export const quietSaidAtTop = ({ circles, places }: AlertsFor) =>
+  circles.every(({ state }) => state !== 'hears' && state === circles[0].state) &&
+  places.every(({ quietBecause }) => quietBecause === circles[0]?.state);
 
 /** The line under a place that sends nothing now, from `AlertPlace.quietBecause`. */
 export const quietLine = (name: string, because: Exclude<HearsState, 'hears'>) =>

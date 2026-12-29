@@ -26,6 +26,8 @@ export interface BatteryReading {
   chargeUah: number | null;
   charging: boolean;
   plugged?: string | null;
+  /** Battery Saver is on. Read with the live battery only; logged rows leave it out. */
+  powerSaver?: boolean;
   /** Why the row was logged: `interval`, `mode`, `profile`, `clear`, `trip-start`, `trip-end`. */
   reason?: string | null;
   mode?: TrackingMode | null;
@@ -121,6 +123,8 @@ interface NativeTracking {
   /** Android only: the phone-wide Location switch, which turns location off whatever the app's permission says. */
   isLocationEnabled?(): boolean;
   isBackgroundRestricted?(): boolean;
+  /** The last accepted fix alone, without the counts getStatus reads from storage (your own dot reads it each second). */
+  getLastPoint?(): TrackedPoint | null;
   /** Android only: what Android reports at the bottom of the screen, in dp (`getBottomBars`). */
   getBottomBars?(): BottomBars | null;
 }
@@ -194,6 +198,11 @@ export const stopTracking = (reason: StoppedReason | null = null) =>
   need().stop(reason);
 export const getTrackingStatus = () => need().getStatus();
 export const getRecentPoints = (limit = 50) => need().getRecentPoints(limit);
+/** The last accepted fix, read without touching stored points; a build without getLastPoint reads it from the status. */
+export const getLastTrackedPoint = (): TrackedPoint | null => {
+  const tracking = need();
+  return tracking.getLastPoint ? tracking.getLastPoint() : tracking.getStatus().lastPoint;
+};
 /**
  * Waybi came to the front: if tracking is on, make sure it runs (Android may have ended it, with power saving for one)
  * and, after a long gap with no spot, get a fresh one at once rather than at the slow still-phone pace.

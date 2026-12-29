@@ -51,7 +51,7 @@ export type AccountPort = {
   removePhone: (uid: string) => Promise<void>;
   /** Deletes one Firestore document; one already gone counts as deleted. */
   deleteDocument: (path: string) => Promise<void>;
-  /** Deletes every problem they reported, pictures included; throws when any is left. */
+  /** Deletes every report they made and every report about them, pictures included; throws when any is left. */
   deleteReports: (uid: string) => Promise<void>;
 };
 
@@ -87,6 +87,7 @@ export const PERSON_NODES = [
   'historyShared', // the shared copy of their day history (#1698)
   'historyOff', // whom they turned day history off for (#1698)
   'breaks', // their breaks kept for day history, server-only (#1698)
+  'rulesOk', // which rules they agreed to, and when
   'blocks', // whom they blocked; who blocked them is `settleBlocksOf`
   'myReports', // their own list of the problems they reported; the reports go first, by `deleteReports`
   'reportSends', // how many they sent today, and the keys of what they sent
@@ -117,7 +118,8 @@ export const NODES_NOT_KEYED_BY_PERSON = [
   'circleInvites', // keyed by circle: its current code; the sweep removes a code the person made (#1655)
   'invites', // keyed by code: a code the person made goes with them, the rest stay with their circles (#1655)
   'circlePhotos', // keyed by circle: leaving a circle removes their copy there (#1765)
-  'problemReports', // keyed by number: the person's go by `deleteReports`, with their pictures
+  'problemReports', // keyed by number: theirs go by `deleteReports`, with their pictures
+  'personReports', // the same, theirs and the ones about them
   'arrivalsOn', // keyed by circle: who its people may be notified about; leaving a circle removes theirs
   'circlePicture', // keyed by circle: the circle's own picture; leaving a circle removes a photo they gave it
   'meta',
@@ -403,7 +405,7 @@ async function clearGrants(store: SharingStore, uid: string) {
 /**
  * Deletes one due account: their places in their circles settled by their answer (`settlePlaces`), out of every circle (an emptied circle is removed the way leaving removes it), every
  * direct share both ways, every grant, their id under their contacts' alerts, asks and switches
- * (`PERSON_KEYS_UNDER_OTHERS`), every problem they reported with its picture, everything under their own id (`PERSON_NODES`) and their Waybi documents in
+ * (`PERSON_KEYS_UNDER_OTHERS`), every report they made and every one about them with its picture, everything under their own id (`PERSON_NODES`) and their Waybi documents in
  * Firestore, then the sign-in account with its phone
  * number. The request goes last, so a run that fails part way leaves it started and the next sweep finishes the job;
  * every step is safe to run again. Returns null when the request was cancelled or isn't due.

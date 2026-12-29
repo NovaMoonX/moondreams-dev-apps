@@ -123,7 +123,11 @@ jobs:
       - run: npm run check:waybi-place-search
       - run: npm run check:waybi-places
       - run: npm run check:waybi-map-bearings
+      - run: npm run check:waybi-size-labels
       - run: npm run check:waybi-place-watch
+      - run: npm run check:waybi-place-overlap
+      - run: npm run check:waybi-map-zoom-views
+      - run: npm run check:waybi-place-suggestions
       - run: npm run check:waybi-retention
       # The daily jobs that delete old points and visits, run for real on the database emulator (its own ordering,
       # index and multi-path removal), so a change that deletes the wrong things fails here.
@@ -137,6 +141,7 @@ jobs:
       - run: npm run check:waybi-check-in
       - run: npm run check:waybi-visit-alerts
       - run: npm run check:waybi-blocks
+      - run: npm run check:waybi-words
       - run: npm run check:waybi-block-gate
       - run: npm run check:waybi-reports
       - run: npm run check:waybi-report-desk

@@ -4,6 +4,8 @@ import { useCSSVariable } from 'uniwind';
 
 import {
   boundaryLayers,
+  CONTINENT_SOURCE,
+  continentSource,
   highwayLayer,
   nameIn,
   phoneMapLanguage,
@@ -49,7 +51,7 @@ export function mapStyle(c: MapColors): StyleSpecification {
   return {
     version: 8,
     glyphs: GLYPHS_URL,
-    sources: { openmaptiles: { type: 'vector', url: TILES_URL } },
+    sources: { openmaptiles: { type: 'vector', url: TILES_URL }, [CONTINENT_SOURCE]: continentSource() as never },
     layers: [
       { id: 'land', type: 'background', paint: { 'background-color': c.land } },
       {

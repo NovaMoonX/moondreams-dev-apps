@@ -1,4 +1,4 @@
-// Blocking someone, taking someone out of a circle and what each looks like: the words of the approved drawings and
+// Blocking someone, reporting them, taking someone out of a circle and what each looks like: the words of the approved drawings and
 // the rules behind them. Pure, with type imports only, so scripts/checkBlocks.mjs runs it (`npm run blocks:check`).
 // Why it works this way: docs/decisions/2026-12-28-waybi-blocking.md.
 
@@ -61,6 +61,7 @@ export type SheetIcon =
   | 'ban'
   | 'eye'
   | 'eyeOff'
+  | 'flag'
   | 'userX'
   | 'userMinus'
   | 'users'
@@ -69,34 +70,47 @@ export type SheetIcon =
   | 'ticketX'
   | 'message';
 export type SheetLine = { icon: SheetIcon; text: string };
-export type SheetChoice = { step: Exclude<Step, 'choices'>; icon: SheetIcon; title: string; line: string };
+/** `report` opens its own screen (src/app/report/person.tsx); the others are the sheet's next step. */
+export type SheetChoice = { step: Exclude<Step, 'choices'> | 'report'; icon: SheetIcon; title: string; spoken: string; line: string };
 
 const who = (name: string | null) => name?.trim() || 'this person';
 const Who = (name: string | null) => name?.trim() || 'This person';
 
-/** What I can do about someone, from their page or a circle's list. Remove is only for whoever made the circle. */
+/**
+ * What I can do about someone, from their page or a circle's list. Remove is only for whoever made the circle. Under
+ * someone's own name a button doesn't repeat it (owner, Dec 28); `spoken` keeps it for a screen reader.
+ */
 export function choicesFor(person: SheetPerson, circle: SheetCircle | null): SheetChoice[] {
   const them = who(person.name);
   const first: SheetChoice = person.blocked
-    ? { step: 'unblock', icon: 'eye', title: `Unblock ${them}`, line: 'You see what you each share again.' }
-    : { step: 'block', icon: 'ban', title: `Block ${them}`, line: 'You stop seeing each other in Waybi.' };
-  if (!circle?.canRemove) return [first];
+    ? { step: 'unblock', icon: 'eye', title: 'Unblock', spoken: `Unblock ${them}`, line: 'You see what you each share again.' }
+    : { step: 'block', icon: 'ban', title: 'Block', spoken: `Block ${them}`, line: 'You stop seeing each other in Waybi.' };
+  const report: SheetChoice = {
+    step: 'report',
+    icon: 'flag',
+    title: 'Report',
+    spoken: `Report ${them}`,
+    line: 'Tell us if something is wrong.',
+  };
+  if (!circle?.canRemove) return [first, report];
   return [
     first,
+    report,
     {
       step: 'remove',
       icon: 'userMinus',
-      title: `Remove ${them} from ${circle.name}`,
+      title: `Remove from ${circle.name}`,
+      spoken: `Remove ${them} from ${circle.name}`,
       line: `You can do this since you made ${circle.name}.`,
     },
   ];
 }
 
 /** The quiet last row on someone's page. */
-export const pageRowLabel = (name: string | null, canRemove: boolean) =>
-  canRemove ? `Block or remove ${who(name)}` : `Block ${who(name)}`;
+export const pageRowLabel = (name: string | null) => ({ label: 'Block or report', spoken: `Block or report ${who(name)}` });
 
-export type StepWords = { title: string; lines: SheetLine[]; button: string; done: string; failed: string };
+/** The question names them, so nobody blocks the wrong person; the button under it doesn't have to. */
+export type StepWords = { title: string; lines: SheetLine[]; button: string; spoken: string; done: string; failed: string };
 
 /** What each answer does, said before the tap. `placeNames` are the places they added to the circle. */
 export function stepWords(
@@ -121,7 +135,8 @@ export function stepWords(
         },
         { icon: 'bellOff', text: `We don't tell ${them}. They may notice they can't see you.` },
       ],
-      button: `Block ${them}`,
+      button: 'Block',
+      spoken: `Block ${them}`,
       done: `You blocked ${them}.`,
       failed: `Couldn't block ${them}. Try again.`,
     };
@@ -139,7 +154,8 @@ export function stepWords(
         { icon: 'userX', text: `What you shared just with ${them} stays off until you start it again.` },
         { icon: 'bellOff', text: `We don't tell ${them}.` },
       ],
-      button: `Unblock ${them}`,
+      button: 'Unblock',
+      spoken: `Unblock ${them}`,
       done: `You unblocked ${them}.`,
       failed: `Couldn't unblock ${them}. Try again.`,
     };
@@ -155,7 +171,8 @@ export function stepWords(
       { icon: 'ticketX', text: 'The invite code you sent stops working. You can make a new one.' },
       { icon: 'message', text: `${They} sees that they're no longer in ${circleName}.` },
     ],
-    button: `Remove ${them}`,
+    button: 'Remove',
+    spoken: `Remove ${them}`,
     done: `You removed ${them} from ${circleName}.`,
     failed: `Couldn't remove ${them}. Try again.`,
   };

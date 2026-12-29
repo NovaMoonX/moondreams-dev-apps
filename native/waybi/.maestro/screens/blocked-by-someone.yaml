@@ -40,6 +40,25 @@ appId: dev.moondreams.waybi
     visible: Kai shares nothing with .*
     timeout: 10000
 - assertNotVisible: Kai lets .*
+# The top line has said why, so no place says it again.
+- assertNotVisible: Nothing reaches you.*
 - waitForAnimationToEnd:
     timeout: 3000
 - takeScreenshot: 03-alerts-about-them
+# With every place listed the page is longer than the screen: its last line comes clear of the system's buttons.
+- runFlow:
+    when:
+      visible: Show .* more place.*
+    commands:
+      - tapOn: Show .* more place.*
+- scrollUntilVisible:
+    element: Alerts only come from places they share.*
+    direction: DOWN
+    visibilityPercentage: 100
+- swipe:
+    start: 50%, 70%
+    end: 50%, 30%
+    duration: 400
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 04-alerts-end

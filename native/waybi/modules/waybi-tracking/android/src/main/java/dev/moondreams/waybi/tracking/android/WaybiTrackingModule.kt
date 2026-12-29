@@ -76,6 +76,14 @@ class WaybiTrackingModule : Module() {
             )
         }
 
+        // The last fix alone, for your own dot each second: no count of stored points, which getStatus reads.
+        Function("getLastPoint") {
+            TrackingController.init(context)
+            TrackingController.state.lastAccepted?.let {
+                mapOf("atMs" to it.atMs.toDouble(), "lat" to it.lat, "lon" to it.lon, "accuracyM" to it.accuracyM, "source" to it.source.name)
+            }
+        }
+
         Function("getStatus") {
             TrackingController.init(context)
             val s = TrackingController.state
@@ -153,6 +161,8 @@ class WaybiTrackingModule : Module() {
         Function("configureUploads") { emulatorHost: String?, emulatorPort: Int?, debugAppCheck: Boolean ->
             TrackingController.init(context)
             TrackingController.saveFirebaseSettings(emulatorHost, emulatorPort, debugAppCheck)
+            // The app's Firebase is set up in this process now, so the network nudge may use the database (#1990).
+            ConnectionNudge.appConfigured = true
             // Visits recorded while Waybi was closed or offline go now that it's open.
             GeofenceController.sendLaterIfWaiting(context)
         }
