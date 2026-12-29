@@ -2,11 +2,7 @@
 appId: dev.moondreams.waybi
 ---
 - runFlow: lib/start.yaml
-- openLink: waybi://circles
-- extendedWaitUntil:
-    visible: "Friends.*"
-    timeout: 15000
-- tapOn: "Friends.*"
+- openLink: waybi://circles/seed-circle-friends
 - extendedWaitUntil:
     visible: Leave Friends
     timeout: 10000

@@ -40,6 +40,9 @@ const ICONS: Record<NewsIcon, LucideIcon> = {
   update: CircleArrowUp,
 };
 
+/** Back to the tabs already open under this page: pushed, they would open a second time, map and all. */
+const TABS = ['/map', '/places', '/sharing'];
+
 /** "Dec 25", read as the day itself, so no time zone moves it. */
 function dayOf(date: string): string {
   const [year, month, day] = date.split('-').map(Number);
@@ -67,7 +70,9 @@ function Entry({ entry }: { entry: WhatsNewEntry }) {
             variant='outline'
             size='sm'
             className='mt-2.5 self-start'
-            onPress={() => router.push(open.href as Href)}
+            onPress={() =>
+              TABS.includes(open.href) ? router.dismissTo(open.href as Href) : router.push(open.href as Href)
+            }
           >
             {open.label}
           </Button>

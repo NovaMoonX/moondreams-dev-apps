@@ -7,6 +7,7 @@
 // One choice here waits on the owner (lane note, Dec 22), kept in one place: Not now tells the asker nothing
 // (`replyFor`), so nobody reads worry into it.
 
+import type { AskDelivery } from './blocks.js';
 import type { WaybiPush } from './waybiPush.js';
 
 /** One ask per person per this long, so asking can't turn into a stream of pings. */
@@ -31,8 +32,10 @@ export type CheckInStore = {
   circlesOf(uid: string): Promise<string[]>;
   /** Whether `owner` runs a one-to-one share to `viewer` now (the owner's own grant, never the asker's). */
   sharesWith(owner: string, viewer: string, nowMs: number): Promise<boolean>;
-  /** How many asks reached `owner` since `sinceMs`, from anyone. */
-  asksSince(owner: string, sinceMs: number): Promise<number>;
+  /** How many asks reached `owner` since `sinceMs`. One by someone `owner` blocked counts only for that `asker`. */
+  asksSince(owner: string, sinceMs: number, asker: string): Promise<number>;
+  /** How a message from `from` to `to` goes out, by who blocked whom (`askDelivery`, blocks.ts). */
+  delivery(from: string, to: string): Promise<AskDelivery>;
   readAsk(owner: string, asker: string): Promise<CheckInRecord | null>;
   /** Writes the ask only if none was made within the gap; false when one was. */
   claimAsk(owner: string, asker: string, nowMs: number): Promise<boolean>;
@@ -56,6 +59,8 @@ export type CheckInStore = {
 export type Refusal =
   | 'self'
   | 'notConnected'
+  /** Only ever for the person who made the block. */
+  | 'blocked'
   | 'tooSoon'
   | 'tooManyAsks'
   | 'noAsk'
@@ -63,7 +68,10 @@ export type Refusal =
   | 'expired'
   | 'badAnswer';
 
-export type AskResult = { ok: true } | { ok: false; reason: Refusal };
+/** `rehearse`: the person asked blocked the asker, so everything runs but no phone is reached (blocks.ts). */
+export type AskResult =
+  | { ok: true; rehearse: boolean }
+  | { ok: false; reason: Refusal };
 
 /**
  * Someone may ask `owner` only on something `owner` granted: a circle they're both in, or `owner`'s own running
@@ -94,17 +102,20 @@ export async function ask(
   if (asker === owner) return { ok: false, reason: 'self' };
   if (!(await mayAsk(store, asker, owner, nowMs)))
     return { ok: false, reason: 'notConnected' };
+  const delivery = await store.delivery(asker, owner);
+  if (delivery === 'refuse') return { ok: false, reason: 'blocked' };
   if (
-    (await store.asksSince(owner, nowMs - 60 * 60 * 1000)) >= MAX_ASKS_PER_HOUR
+    (await store.asksSince(owner, nowMs - 60 * 60 * 1000, asker)) >=
+    MAX_ASKS_PER_HOUR
   )
     return { ok: false, reason: 'tooManyAsks' };
   if (!(await store.claimAsk(owner, asker, nowMs)))
     return { ok: false, reason: 'tooSoon' };
-  return { ok: true };
+  return { ok: true, rehearse: delivery === 'rehearse' };
 }
 
 export type AnswerResult =
-  | { ok: true; liveUntil?: number; tellAsker: boolean }
+  | { ok: true; liveUntil?: number; tellAsker: boolean; rehearse: boolean }
   | { ok: false; reason: Refusal };
 
 export async function answer(
@@ -122,20 +133,23 @@ export async function answer(
   if (record.answer) return { ok: false, reason: 'answered' };
   if (nowMs - record.askedAt > ANSWER_WITHIN_MS)
     return { ok: false, reason: 'expired' };
+  const delivery = await store.delivery(owner, asker);
+  if (delivery === 'refuse') return { ok: false, reason: 'blocked' };
+  const rehearse = delivery === 'rehearse';
   // Leaving a circle since the ask ends the right to see them Live through this answer.
   if (choice === 'live' && !(await mayAsk(store, asker, owner, nowMs)))
     return { ok: false, reason: 'notConnected' };
   if (!(await store.claimAnswer(owner, asker, choice, nowMs)))
     return { ok: false, reason: 'answered' };
   if (choice !== 'live')
-    return { ok: true, tellAsker: replyFor(choice) !== null };
+    return { ok: true, tellAsker: replyFor(choice) !== null, rehearse };
   // Their own tap: a one-to-one share for an hour, never shortening one that already runs longer.
   const until = Math.max(
     (await store.directUntil(owner, asker)) ?? 0,
     nowMs + ANSWER_LIVE_MS,
   );
   await store.writeDirect(owner, asker, until, nowMs);
-  return { ok: true, liveUntil: until, tellAsker: true };
+  return { ok: true, liveUntil: until, tellAsker: true, rehearse };
 }
 
 export const firstName = (name: string) =>

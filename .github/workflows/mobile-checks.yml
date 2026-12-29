@@ -87,6 +87,8 @@ jobs:
       - run: npm run -s whats-new:check
       # Share end times and the "who sees you" list (src/data/shareTimes.ts).
       - run: npm run shares:check
+      # Blocking, removing and being removed: what each sees, and the words before each tap (src/blocks/, src/circles/).
+      - run: npm run blocks:check
       # Break end times and what a circle sees of each member (src/data/breakTimes.ts).
       - run: npm run levels:check
       # A person's day as stops and trips from their kept points, on a fixed clock.

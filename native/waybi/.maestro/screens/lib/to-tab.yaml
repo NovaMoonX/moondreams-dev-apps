@@ -1,0 +1,27 @@
+# Opens a tab and waits for its screen: TAB is the tab's id (tab-sharing), SCREEN its screen's id (sharing-screen).
+# A tab tap right after Waybi opens on the map can be lost while the map's sheet settles (#2020's screens-4 run, Dec 28:
+# permission-lines and sharing both stayed on the map; Dec 24 on #1845 too). So wait, tap, and tap once more if the
+# screen didn't come, with a picture named for the second tap so it shows in the run's files and is never silent.
+appId: dev.moondreams.waybi
+---
+- waitForAnimationToEnd:
+    timeout: 5000
+- tapOn:
+    id: ${TAB}
+- extendedWaitUntil:
+    visible:
+      id: ${SCREEN}
+    timeout: 8000
+    optional: true
+- runFlow:
+    when:
+      notVisible:
+        id: ${SCREEN}
+    commands:
+      - takeScreenshot: second-tap-${TAB}
+      - tapOn:
+          id: ${TAB}
+- extendedWaitUntil:
+    visible:
+      id: ${SCREEN}
+    timeout: 15000

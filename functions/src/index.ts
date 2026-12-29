@@ -15,6 +15,7 @@ export { rotateAListEmailAddress } from './apps/a-list/email/rotateAListEmailAdd
 export { triggerBoxAction } from './apps/worth-the-wait/triggerBoxAction.js';
 export { syncWaybiCircleMember } from './apps/waybi/syncSharing.js';
 export { syncWaybiDirectShare } from './apps/waybi/syncSharing.js';
+export { syncWaybiBlock } from './apps/waybi/syncSharing.js';
 export { requestWaybiAccountDeletion } from './apps/waybi/deletionCallables.js';
 export { cancelWaybiAccountDeletion } from './apps/waybi/deletionCallables.js';
 export { deleteDueWaybiAccounts } from './apps/waybi/deleteDueWaybiAccounts.js';
@@ -23,6 +24,7 @@ export { pruneWaybiPoints } from './apps/waybi/prunePoints.js';
 export { pruneWaybiVisits } from './apps/waybi/pruneVisits.js';
 export { createWaybiInvite } from './apps/waybi/inviteCallables.js';
 export { redeemWaybiInvite } from './apps/waybi/inviteCallables.js';
+export { removeWaybiMember } from './apps/waybi/inviteCallables.js';
 export { claimWaybiDevice } from './apps/waybi/waybiDevices.js';
 export { askWaybiCheckIn } from './apps/waybi/checkInCallables.js';
 export { answerWaybiCheckIn } from './apps/waybi/checkInCallables.js';

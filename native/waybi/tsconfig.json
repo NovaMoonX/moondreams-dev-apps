@@ -18,6 +18,7 @@
       "react-native-keyboard-controller": ["./node_modules/react-native-keyboard-controller"],
       "react-native-gesture-handler": ["./node_modules/react-native-gesture-handler"],
       "react-native-reanimated": ["./node_modules/react-native-reanimated"],
+      "react-native-worklets": ["./node_modules/react-native-worklets"],
       "@gorhom/bottom-sheet": ["./node_modules/@gorhom/bottom-sheet"],
       "uniwind": ["./node_modules/uniwind/dist/module/index.d.ts"]
     }
