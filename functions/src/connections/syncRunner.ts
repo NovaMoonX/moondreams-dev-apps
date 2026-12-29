@@ -478,15 +478,10 @@ async function settle(
       ...results.map((result) => result.category),
     ]),
   );
-  const isUntouched =
-    results.length > 0 && results.every((result) => result.isUnchanged);
+  // Runs even when nothing changed: it is what clears copies left by a failed delete.
   await Promise.all(
     categoryIds
       .filter((id) => fresh.categories[id]?.isOn !== true)
-      .filter(
-        (id) =>
-          !isUntouched || results.some((result) => result.category === id),
-      )
       .map((id) =>
         Promise.all([
           session.deleteCategory(grantId, id),

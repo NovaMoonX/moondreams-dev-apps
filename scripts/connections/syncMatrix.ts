@@ -67,11 +67,11 @@ process.env.FUNCTIONS_EMULATOR = 'true';
 if (getApps().length === 0) initializeApp({ projectId: 'demo-sync' });
 const firestore = getFirestore();
 
+// `all` is what Firestore charges, at least 1 a query; `copies` is only the copies looked up or returned.
 const reads = { all: 0, copies: 0 };
 const countReads = (collectionId: string | null, size: number) => {
-  const n = Math.max(1, size);
-  reads.all += n;
-  if (collectionId === 'synced') reads.copies += n;
+  reads.all += Math.max(1, size);
+  if (collectionId === 'synced') reads.copies += size;
 };
 const queryGet = Query.prototype.get;
 Query.prototype.get = async function (this: Query) {
@@ -360,7 +360,7 @@ const readsScenario = async (isChecked: boolean) => {
   assert.equal((await t.copies()).length, FOUR.length * PER_CATEGORY);
   assert.equal(rows[1].copies, 0);
   assert.ok(
-    rows[1].all <= 20,
+    rows[1].all <= 25,
     'a run that finds nothing new costs a small constant',
   );
   assert.equal(rows[3].copies, 0);
@@ -776,12 +776,12 @@ const main = async () => {
       category: 'plannedMeals',
       sourceRef: 'x',
     });
-    t.setNow(NOW + 25 * 3_600_000);
+    t.setNow(NOW + 3_600_000);
     await t.run();
     assert.deepEqual(
       refs(await t.copies()),
       ['a'],
-      'the first sync a day on clears copies of a category that is off',
+      'the next sync clears copies of a category that is off, even when nothing else changed',
     );
   }
 
