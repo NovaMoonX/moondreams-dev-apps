@@ -6,7 +6,6 @@ import com.google.firebase.FirebaseApp
 import com.google.firebase.appcheck.FirebaseAppCheck
 import com.google.firebase.auth.FirebaseAuth
 import org.json.JSONObject
-import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
@@ -18,6 +17,10 @@ import java.util.concurrent.TimeUnit
  * (Hidden, a break, a place's switch off; visits-offline.yaml, Dec 28). Here a write either goes now, after the
  * audience was decided, or fails and the visit stays on the phone for the next try. The same rules apply as for any
  * write: the request carries the person's sign-in token, and App Check's where the app has one.
+ *
+ * The token goes in the address (the REST API's `auth` parameter), so nothing here logs the address, the response or
+ * an error, and nothing it returns carries them. A retry after a lost answer writes the same key (the visit's own id),
+ * which the rules take only once: the second try is refused and counts as sent, so a visit is saved and told once.
  */
 internal object VisitRest {
     enum class Result { SENT, REFUSED, WAITING }
@@ -49,8 +52,9 @@ internal object VisitRest {
                 401, 403 -> Result.REFUSED
                 else -> Result.WAITING
             }
-        } catch (e: IOException) {
-            // No signal, or the server didn't answer: nothing was written, so it's tried again later.
+        } catch (e: Exception) {
+            // No signal, or the server didn't answer: nothing was written, so it's tried again later. Never logged or
+            // passed on: the address carries the sign-in token, and an error's text can repeat it.
             Result.WAITING
         }
     }

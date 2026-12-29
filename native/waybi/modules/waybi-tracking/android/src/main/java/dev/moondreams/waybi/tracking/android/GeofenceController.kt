@@ -345,34 +345,39 @@ internal object GeofenceController {
             sending[first.id] = done.task
             // Off this thread: the request waits on the network, and arrivals keep being recorded meanwhile.
             io.execute {
-                val result = thread.submit<Pair<VisitUpload?, Boolean>> {
-                    // Who hears is decided now, as the request goes, not when the visit was first tried.
-                    val now = audienceUpload(uid, v)
-                    now to (now == null)
-                }.get()
-                val upload = result.first
-                val ok = if (upload == null) true else when (VisitRest.put(context, upload.path, upload.record)) {
-                    VisitRest.Result.SENT -> {
-                        TrackingController.counters.add("visits.sent")
-                        thread.submit { markSent(v.getLong("atMs"), v.getString("placeId"), v.getString("kind")) }.get()
-                        true
+                var ok = false
+                try { ok = sendOne(uid, v) } finally {
+                    thread.execute {
+                        sending.remove(first.id)
+                        done.setResult(ok)
                     }
-                    VisitRest.Result.REFUSED -> {
-                        TrackingController.counters.add("visits.refused")
-                        thread.submit { markSent(v.getLong("atMs"), v.getString("placeId"), v.getString("kind")) }.get()
-                        true
-                    }
-                    VisitRest.Result.WAITING -> {
-                        TrackingController.counters.add("visits.waitingOnline")
-                        false
-                    }
-                }
-                thread.execute {
-                    sending.remove(first.id)
-                    done.setResult(ok)
                 }
             }
             done.task
+        }
+    }
+
+    /** One waiting visit by one web request, on the sending thread. True once it is sent or refused (marked sent). */
+    private fun sendOne(uid: String, v: org.json.JSONObject): Boolean {
+        // Who hears is decided now, as the request goes, not when the visit was first tried.
+        val upload = thread.submit<VisitUpload?> { audienceUpload(uid, v) }.get() ?: return true
+        val sent = { thread.submit(Runnable { markSent(v.getLong("atMs"), v.getString("placeId"), v.getString("kind")) }).get() }
+        return when (VisitRest.put(context, upload.path, upload.record)) {
+            VisitRest.Result.SENT -> {
+                TrackingController.counters.add("visits.sent")
+                sent()
+                true
+            }
+            // Already there (a retry after a lost answer writes the same key), or one the rules never take.
+            VisitRest.Result.REFUSED -> {
+                TrackingController.counters.add("visits.refused")
+                sent()
+                true
+            }
+            VisitRest.Result.WAITING -> {
+                TrackingController.counters.add("visits.waitingOnline")
+                false
+            }
         }
     }
 
