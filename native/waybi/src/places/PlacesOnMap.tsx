@@ -13,7 +13,7 @@ import { FIRST_LABEL_LAYER } from '@/map/style';
 import { PlaceIcon } from './parts';
 import { iconsToDraw, touchesPerson } from './placeOverlap';
 import { circlePolygon } from './PlaceMap';
-import type { VisiblePlace } from './placeModel';
+import { mapPlacesFor, type VisiblePlace } from './placeModel';
 
 /**
  * Places drawn on the main map: the picked circle's places (the person's own among them), each as its ring with its
@@ -24,10 +24,13 @@ export function PlacesOnMap({
   places,
   cid,
   pinsKey,
+  taken = new Set<string>(),
   people,
   zoom,
 }: {
   places: VisiblePlace[];
+  /** Places someone on the map stands in: their icon goes under that person's pin instead (owner's pick D, Dec 25). */
+  taken?: ReadonlySet<string>;
   /** The circle the map shows; null shows only the person's own places. */
   cid: string | null;
   /** The map's key suffix that redraws pins after a style reload on Android, where they are pictures in the style. */
@@ -38,13 +41,7 @@ export function PlacesOnMap({
   zoom: number;
 }) {
   const primary = String(useCSSVariable('--color-primary') ?? '');
-  const shown = useMemo(
-    () =>
-      cid === null
-        ? places.filter((place) => place.isMine)
-        : places.filter((place) => place.circleIds.includes(cid)),
-    [places, cid],
-  );
+  const shown = useMemo(() => mapPlacesFor(places, cid), [places, cid]);
   const rings = useMemo<GeoJSON.FeatureCollection>(
     () => ({
       type: 'FeatureCollection',
@@ -75,7 +72,10 @@ export function PlacesOnMap({
         />
       </GeoJSONSource>
       {iconsToDraw(
-        shown.filter((place) => !touchesPerson(place, people, zoom)),
+        shown.filter(
+          (place) =>
+            !taken.has(place.key) && !touchesPerson(place, people, zoom),
+        ),
         zoom,
       ).map((place) => (
         <ViewAnnotation

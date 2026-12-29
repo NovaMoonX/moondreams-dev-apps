@@ -6104,6 +6104,7 @@ export const NEEDS_HOME_WORDS = {
     count === 1
       ? 'For the 1 charge you ticked'
       : `For the ${count} charges you ticked`,
+  mostPickedFirst: 'Most picked first',
   bulkSearch: 'Search your envelopes',
   bulkSearchAll: 'Envelopes or events',
   bulkEnvelopes: 'Envelopes',
@@ -6828,9 +6829,6 @@ export const PLAN_SELECT_WORDS = {
 /** Words for Done for you, the list of what Runway did on its own. */
 export const DONE_FOR_YOU_WORDS = {
   title: 'Done for you',
-  summary: (count: number) =>
-    count === 1 ? 'Sorted 1 thing' : `Sorted ${count} things`,
-  view: 'View',
   empty: 'Nothing done for you yet',
   emptyBody:
     'When Runway sorts or matches something on its own, it shows here for 30 days.',

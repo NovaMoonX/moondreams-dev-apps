@@ -12,6 +12,7 @@ import { Copy, goBack, GroupHeading, PageHeader, useAndroidBack } from '@/circle
 import { setAlertChoice, useAlertChoices, useMyCircles, useMinuteClock, useNotificationsAllowed } from '@/data/alerts';
 import {
   type AlertKind,
+  addedByLine,
   type AlertPlace,
   alertsFor,
   chipLabel,
@@ -128,13 +129,14 @@ export default function AlertsForScreen() {
               groups.map((group) => (
                 <View key={group.key} className='gap-2' testID={`alerts-group-${group.cid ?? 'all'}`}>
                   <CircleHeading cid={group.cid} name={group.heading ?? ''} />
-                  <PlaceCard places={group.places} name={name} saysWhy={!saidAtTop} onFlip={flip} />
+                  <PlaceCard places={group.places} name={name} myUid={myUid} saysWhy={!saidAtTop} onFlip={flip} />
                 </View>
               ))
             ) : (
               <PlaceCard
                 places={shown}
                 name={name}
+                myUid={myUid}
                 saysWhy={!saidAtTop}
                 onFlip={flip}
                 more={
@@ -169,12 +171,14 @@ export default function AlertsForScreen() {
 function PlaceCard({
   places,
   name,
+  myUid,
   saysWhy,
   onFlip,
   more = null,
 }: {
   places: AlertPlace[];
   name: string;
+  myUid: string;
   saysWhy: boolean;
   onFlip: (place: AlertPlace, kind: AlertKind) => void;
   more?: ReactNode;
@@ -196,7 +200,13 @@ function PlaceCard({
       {places.map((place, index) => (
         <View key={place.pid}>
           {index > 0 ? <RowLine /> : null}
-          <PlaceRow place={place} name={name} saysWhy={saysWhy} onFlip={(kind) => onFlip(place, kind)} />
+          <PlaceRow
+            place={place}
+            name={name}
+            addedBy={addedByLine(place, places, myUid)}
+            saysWhy={saysWhy}
+            onFlip={(kind) => onFlip(place, kind)}
+          />
         </View>
       ))}
       {more ? (
@@ -212,11 +222,14 @@ function PlaceCard({
 function PlaceRow({
   place,
   name,
+  addedBy,
   saysWhy,
   onFlip,
 }: {
   place: AlertPlace;
   name: string;
+  /** Who added it, when another place in the list has the same name (addedByLine). */
+  addedBy: string | null;
   /** Says why it sends nothing now, unless the top of the page has said it for every place. */
   saysWhy: boolean;
   onFlip: (kind: AlertKind) => void;
@@ -228,6 +241,7 @@ function PlaceRow({
         <Text numberOfLines={2} className='font-sans-extrabold text-foreground text-base'>
           {place.name}
         </Text>
+        {addedBy ? <Text className='text-muted-foreground font-sans text-[13px]'>{addedBy}</Text> : null}
         {place.quietBecause && saysWhy ? (
           <Text className='text-muted-foreground font-sans text-[13px]'>{quietLine(name, place.quietBecause)}</Text>
         ) : null}

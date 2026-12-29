@@ -57,16 +57,20 @@ metro_ready() {
     return 1
   fi
 }
-# mtest <name> <maestro test arguments...>: maestro test with that limit. Exit 124 means the flow was stopped.
+# mtest <name> <maestro test arguments...>: maestro test with that limit. Exit 124 means the flow was stopped, 125 that it
+# never started (no time left).
 mtest() {
   local name=$1 left limit rc
   shift
   left=$(( DEADLINE - $(date +%s) ))
   limit=$(( FLOW_MAX_MINUTES * 60 ))
   [ "$left" -lt "$limit" ] && limit=$left
+  # Not started is its own outcome (125): the flow goes on the "didn't run" list and gets no "failed" line and no
+  # picture, which two lanes read as a failure of the flow itself on Dec 28. The run still fails (report_not_run).
   if [ "$limit" -lt 60 ]; then
-    echo "::error::$name didn't run: less than a minute was left before the job's time limit."
-    return 124
+    echo "$name didn't run: less than a minute was left before the job's time limit."
+    echo "$name" >> "$OUT_ABS/didnt-run.txt"
+    return 125
   fi
   metro_ready "$name" || return 1
   rc=0
@@ -106,7 +110,8 @@ if runs core; then
 mtest "The smoke flow" smoke.yaml --format junit --output "../../$OUT/report.xml" --test-output-dir "../../$OUT" > "../../$OUT/maestro.log" 2>&1 || status=$?
 # The screen and the app's log at the moment the smoke flow stopped, before the flows below change both (on Dec 24 the
 # only screen printed was the map flow's, which read as Waybi leaving the keyboard check for the map).
-if [ "$status" -ne 0 ]; then
+[ "$status" -eq 125 ] && status=1 && smoke_unstarted=1
+if [ "$status" -ne 0 ] && [ -z "${smoke_unstarted:-}" ]; then
   adb exec-out screencap -p > "../../$OUT/smoke-stopped.png" || true
   echo "::group::Smoke: on screen when it stopped"
   adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 && adb exec-out cat /sdcard/ui.xml | grep -o 'text="[^"]*"\|content-desc="[^"]*"' | grep -v '=""' | head -60
@@ -118,7 +123,10 @@ fi
 # Delete account end to end, cold start included (#1660), on its own phone account and in its own run, after the smoke
 # flow so the shared test person is untouched.
 mkdir -p "../../$OUT/delete-account"
-if ! mtest "Delete account" delete-account.yaml --test-output-dir "../../$OUT/delete-account" > "../../$OUT/delete-account.log" 2>&1; then
+rc=0; mtest "Delete account" delete-account.yaml --test-output-dir "../../$OUT/delete-account" > "../../$OUT/delete-account.log" 2>&1 || rc=$?
+if [ "$rc" -eq 125 ]; then
+  status=1
+elif [ "$rc" -ne 0 ]; then
   status=1
   echo "::error::Delete account's flow failed (log: delete-account.log)."
   # What was on screen and what the app said, since the step names only the line it stopped at.
@@ -139,7 +147,10 @@ fi
 # #1653's map drew no pins at all). The map area is the screen above the people sheet, rows 140 to 1120 on the
 # 1080 x 2400 emulator; the threshold of 400 pixels is well under one pin and well over the map's own noise.
 mkdir -p "../../$OUT/map"
-if ! mtest "The map flow" map-pins.yaml --test-output-dir "../../$OUT/map" > "../../$OUT/map.log" 2>&1; then
+rc=0; mtest "The map flow" map-pins.yaml --test-output-dir "../../$OUT/map" > "../../$OUT/map.log" 2>&1 || rc=$?
+if [ "$rc" -eq 125 ]; then
+  status=1
+elif [ "$rc" -ne 0 ]; then
   status=1
   echo "::error::The map flow failed (log: map.log)."
   crash_log "Map"
@@ -368,6 +379,24 @@ if [ ${#screens[@]} -gt 0 ]; then
     adb logcat -d -T "$since" 2>/dev/null | grep -E "\[(Tabs|Nav|Route)\]" | sed -E 's/^.*(\[(Tabs|Nav|Route)\].*)$/\1/' \
       | head -n 40 > "$OUT/screens/navlog--$name--$kind.txt"
   }
+  # One screens flow. When it fails and the phone's log shows the app couldn't download an asset (a font) from the test
+  # server, the dev-only error box sits over the screen (#2019's run, Dec 28): that's the test server's fault, named as
+  # such, and the flow starts once more from the same test data. Any other failure, or a second, stands.
+  screens_mtest() {
+    local name=$1 runout=$2 kind=$3 since=$4 rc asset
+    (cd .maestro/screens && mtest "Screens: $name" "$name.yaml" --test-output-dir "../../$runout" > "../../$runout/maestro.log" 2>&1)
+    rc=$?
+    { [ "$rc" -eq 0 ] || [ "$rc" -eq 125 ]; } && return "$rc"
+    asset=$(adb logcat -d -T "$since" 2>/dev/null | grep -oE "Unable to download asset from url: http://10\.0\.2\.2:8081[^ ]*" | head -n 1)
+    [ -n "$asset" ] || return "$rc"
+    asset=$(printf '%s' "$asset" | grep -oE "unstable_path=[^&]*" | sed 's/%2F/\//g; s/%40/@/g' | xargs -r basename)
+    echo "::warning::The test server couldn't serve ${asset:-an asset} to the phone during $name ($kind), so the dev error box covered the screen: the test server's fault, not Waybi's. $name starts once more."
+    echo "- \`$name\` on $kind: ${asset:-an asset}" >> "$OUT/screens/asset-retries.txt"
+    cat "$runout/maestro.log"
+    mv "$runout/maestro.log" "$runout/maestro-try1.log"
+    screens_db_reset
+    (cd .maestro/screens && mtest "Screens: $name" "$name.yaml" --test-output-dir "../../$runout" > "../../$runout/maestro.log" 2>&1)
+  }
   run_mode() {
     local mode=$1 name=$2 since runout rc arc other shot
     adb shell cmd uimode night "$([ "$mode" = dark ] && echo yes || echo no)"
@@ -377,12 +406,14 @@ if [ ${#screens[@]} -gt 0 ]; then
     echo "::group::Screens: $name ($mode)"
     phone_setup "$name" before
     since=$(phone_clock)
-    (cd .maestro/screens && mtest "Screens: $name" "$name.yaml" --test-output-dir "../../$runout" > "../../$runout/maestro.log" 2>&1)
+    screens_mtest "$name" "$runout" "$mode" "$since"
     rc=$?
     phone_setup "$name" after
     cat "$runout/maestro.log"
     echo "::endgroup::"
-    if [ "$rc" -ne 0 ]; then
+    if [ "$rc" -eq 125 ]; then
+      status=1; return 125
+    elif [ "$rc" -ne 0 ]; then
       status=1
       echo "::error::The screens flow $name failed with the phone $mode."
       echo "\`$name\` failed with the phone $mode." >> "$OUT/screens/$FAILS_NAME"
@@ -406,7 +437,9 @@ if [ ${#screens[@]} -gt 0 ]; then
       arc=$?
       cat "$runout/after-theme.log"
       echo "::endgroup::"
-      if [ "$arc" -ne 0 ]; then
+      if [ "$arc" -eq 125 ]; then
+        status=1
+      elif [ "$arc" -ne 0 ]; then
         status=1
         echo "::error::$name lost what it checks when the phone switched from $mode to $other with the screen open (a bug people would see)."
         echo "\`$name\` lost what it checks when the phone switched from $mode to $other with the screen open: a bug people would see." >> "$OUT/screens/$FAILS_NAME"
@@ -457,12 +490,14 @@ if [ ${#screens[@]} -gt 0 ]; then
     echo "::group::Screens: $name ($dev)"
     phone_setup "$name" before
     since=$(phone_clock)
-    (cd .maestro/screens && mtest "Screens: $name" "$name.yaml" --test-output-dir "../../$runout" > "../../$runout/maestro.log" 2>&1)
+    screens_mtest "$name" "$runout" "$dev" "$since"
     rc=$?
     phone_setup "$name" after
     cat "$runout/maestro.log"
     echo "::endgroup::"
-    if [ "$rc" -ne 0 ]; then
+    if [ "$rc" -eq 125 ]; then
+      status=1; return 125
+    elif [ "$rc" -ne 0 ]; then
       status=1
       echo "::error::The screens flow $name failed on $dev."
       echo "\`$name\` failed on $dev." >> "$OUT/screens/$FAILS_NAME"
@@ -495,7 +530,9 @@ if [ ${#screens[@]} -gt 0 ]; then
       rc=$?
       cat "$runout/maestro.log"
       echo "::endgroup::"
-      if [ "$rc" -ne 0 ]; then
+      if [ "$rc" -eq 125 ]; then
+        status=1
+      elif [ "$rc" -ne 0 ]; then
         status=1
         echo "::error::Coming back to the map with the What's new card failed on $dev, start $n of 5."
         echo "Coming back to the map with the What's new card failed on $dev, start $n of 5." >> "$OUT/screens/$FAILS_NAME"
@@ -512,7 +549,7 @@ if [ ${#screens[@]} -gt 0 ]; then
       light|dark)
         [ -n "$on_phone" ] && { phone_off "$on_phone"; on_phone=""; }
         if out_of_time; then not_run+=("$name ($kind)"); continue; fi
-        run_mode "$kind" "$name"
+        run_mode "$kind" "$name" || [ $? -ne 125 ] || continue
         ;;
       *)
         spec=""; for s in "${devices[@]}"; do [ "${s%%:*}" = "$kind" ] && spec=$s; done
@@ -526,7 +563,7 @@ if [ ${#screens[@]} -gt 0 ]; then
           run_again "$kind"
         else
           if out_of_time; then not_run+=("$name ($kind)"); continue; fi
-          run_phone "$kind" "$name"
+          run_phone "$kind" "$name" || [ $? -ne 125 ] || continue
         fi
         ;;
     esac
@@ -537,6 +574,9 @@ if [ ${#screens[@]} -gt 0 ]; then
   # Every second tap a flow needed (lib/to-tab.yaml and the like save a picture named second-tap-<what>), in the job's
   # summary with the flow and the phone, so they can be counted and seen to stop once the app no longer loses taps
   # (three lost first tab taps on Dec 28).
+  if [ -s "$OUT/screens/asset-retries.txt" ]; then
+    { echo "### Flows started once more because the test server couldn't serve an asset ($(wc -l < "$OUT/screens/asset-retries.txt"))"; cat "$OUT/screens/asset-retries.txt"; } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
+  fi
   seconds=$(find "$OUT/screens" -maxdepth 1 -name '*--second-tap-*--*.png' 2>/dev/null | sort)
   if [ -n "$seconds" ]; then
     {
@@ -565,7 +605,9 @@ if runs live && [ "${POWER_SAVE:-false}" = true ]; then
   rc=$?
   cat "$OUT/power-save/maestro.log"
   echo "::endgroup::"
-  if [ "$rc" -ne 0 ]; then
+  if [ "$rc" -eq 125 ]; then
+    status=1
+  elif [ "$rc" -ne 0 ]; then
     status=1
     echo "::error::Tracking after power saving: the part with Waybi open failed (power-save/maestro.log)."
     adb exec-out screencap -p > "$OUT/power-save/stopped-open.png"
@@ -635,7 +677,9 @@ if runs more; then
       break
     done
     [ "$tries" -eq 2 ] && [ "$rc" -eq 0 ] && echo "::warning::location-ask passed on its second try, after Android closed its own permission screen on the first (2 tries)."
-    if [ "$rc" -ne 0 ]; then
+    if [ "$rc" -eq 125 ]; then
+      status=1
+    elif [ "$rc" -ne 0 ]; then
       status=1
       [ "$tries" -eq 2 ] && echo "::error::location-ask failed on its second try too (2 tries)."
       echo "::error::$file failed ($flow/maestro.log)."
@@ -696,7 +740,9 @@ if runs places; then
   rc=$?
   cat "$OUT/place-arrival/maestro.log"
   echo "::endgroup::"
-  if [ "$rc" -ne 0 ]; then
+  if [ "$rc" -eq 125 ]; then
+    status=1
+  elif [ "$rc" -ne 0 ]; then
     status=1
     echo "::error::Arriving at places: signing in and starting tracking failed (place-arrival/maestro.log)."
     adb exec-out screencap -p > "$OUT/place-arrival/stopped-open.png"
@@ -704,7 +750,10 @@ if runs places; then
   else
     bash scripts/ciPlaceArrival.sh || status=1
     mkdir -p "$OUT/visits-offline"
-    if ! (cd .maestro/ci && mtest "Visits sent once back online" visits-offline.yaml --test-output-dir "../../$OUT/visits-offline" > "../../$OUT/visits-offline/maestro.log" 2>&1); then
+    rc=0; (cd .maestro/ci && mtest "Visits sent once back online" visits-offline.yaml --test-output-dir "../../$OUT/visits-offline" > "../../$OUT/visits-offline/maestro.log" 2>&1) || rc=$?
+    if [ "$rc" -eq 125 ]; then
+      status=1
+    elif [ "$rc" -ne 0 ]; then
       status=1
       echo "::error::Visits sent once back online failed (visits-offline/maestro.log)."
       cat "$OUT/visits-offline/maestro.log"
@@ -727,7 +776,9 @@ if runs live && [ "${LIVE_CLOSED:-false}" = true ]; then
   rc=$?
   cat "$OUT/live-closed/maestro.log"
   echo "::endgroup::"
-  if [ "$rc" -ne 0 ]; then
+  if [ "$rc" -eq 125 ]; then
+    status=1
+  elif [ "$rc" -ne 0 ]; then
     status=1
     echo "::error::Live with Waybi closed: the part with Waybi open failed (live-closed/maestro.log)."
     adb exec-out screencap -p > "$OUT/live-closed/stopped-open.png"

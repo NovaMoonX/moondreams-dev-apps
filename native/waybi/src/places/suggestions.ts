@@ -236,6 +236,9 @@ export type NewPlaceInput = {
 };
 
 /** The newest place someone else in a circle made in the last NEW_PLACE_MS that this phone stands inside, or null. */
+/** How far ahead of this phone's clock a place's making time may read and still count as just made. */
+const CLOCK_GRACE_MS = 5 * 60 * 1000;
+
 export function newPlaceHere(input: NewPlaceInput): CirclePlaceSeen | null {
   if (!input.here) return null;
   const here = input.here;
@@ -245,7 +248,9 @@ export function newPlaceHere(input: NewPlaceInput): CirclePlaceSeen | null {
         place.createdBy !== input.me &&
         !input.blocked.has(place.createdBy) &&
         !input.shownKeys.has(place.key) &&
-        input.now - place.createdAt >= 0 &&
+        // A few minutes' grace: the map's clock moves by the minute and a phone's clock can run behind, so a place made
+        // a moment ago can read as from the future (three-button, #2026's run: the card never came in 30 s).
+        input.now - place.createdAt >= -CLOCK_GRACE_MS &&
         input.now - place.createdAt <= NEW_PLACE_MS &&
         metersBetween(place, here) <= place.radiusM,
     )

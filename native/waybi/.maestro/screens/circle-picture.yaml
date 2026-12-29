@@ -119,8 +119,11 @@ appId: dev.moondreams.waybi
     visible:
       id: tab-map
     timeout: 10000
-- tapOn:
-    id: tab-map
+- runFlow:
+    file: lib/to-tab.yaml
+    env:
+      TAB: tab-map
+      SCREEN: map-screen
 - extendedWaitUntil:
     visible:
       id: circle-switcher

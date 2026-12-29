@@ -254,6 +254,14 @@ check('a time and its AM or PM always share a line, and one file writes times', 
   assert.deepEqual(others, [], 'write times with src/data/clock.ts');
 });
 
+check('the dot stays level with Live at larger text, and hidden from circles never reads as seen by nobody', () => {
+  const read = (file) => readFileSync(new URL(`../src/${file}`, import.meta.url), 'utf8');
+  // #2020's rehearsal, OnePlus 12: a fixed height left the dot above the middle of the word.
+  assert.match(read('sharing/SeesLine.tsx'), /height: LINE \* fontScale/);
+  // The same run: "You're only watching" stood above a person who sees them Live.
+  assert.doesNotMatch(read('permissions/RequiredBanner.tsx'), /['"]You're only watching/);
+});
+
 check('an end on the hour drops its minutes only beside AM or PM', () => {
   assert.equal(shortHour('9:00 PM'), '9 PM');
   assert.equal(shortHour('Tue 9:00\u202fPM'), 'Tue 9\u202fPM');

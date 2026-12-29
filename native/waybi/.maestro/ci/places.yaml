@@ -37,7 +37,7 @@ appId: dev.moondreams.waybi
     timeout: 5000
 - tapOn: Gym
 - tapOn:
-    id: place-size-2
+    id: place-size-1
 - assertVisible: 'Neighborhood, 0.2 mi'
 - takeScreenshot: places-04-name-size
 # Back with changes asks first; keep editing.

@@ -342,6 +342,12 @@ jobs:
         if: env.RUN == 'true'
         run: |
           npm ci
+      # The NDK the build needs, ahead of Gradle and with three tries (scripts/ciSdkGet.sh): one broken download failed a
+      # whole phone part 1 minute into its build (#2019, Dec 28). Not kept in the Actions cache: how full that is can't
+      # be seen, and pushing the Gradle cache out would cost every run more than a rare second download.
+      - name: Get the Android NDK
+        if: env.RUN == 'true'
+        run: bash scripts/ciSdkGet.sh
       - name: Build the development app for Android
         if: env.RUN == 'true'
         run: |
@@ -399,6 +405,8 @@ jobs:
           curl -sf http://127.0.0.1:8081/status
           # Bundle once now, so the app's first open doesn't wait on it.
           curl -sf -o /dev/null "http://127.0.0.1:8081/index.bundle?platform=android&dev=true&minify=false" || echo "::warning::Metro's first bundle didn't finish; the app will ask again."
+          # And every font the app loads, so the first flow's phone never waits on Metro for one (#2019, Dec 28).
+          bash scripts/ciAssetsWarm.sh
       - name: Install Maestro
         if: env.RUN_PART == 'true'
         run: |

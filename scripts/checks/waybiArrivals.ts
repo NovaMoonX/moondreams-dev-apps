@@ -77,6 +77,7 @@ const cases: [string, () => void | Promise<void>][] = [
             memberIds: async () => ['kai', 'mom'],
             circlePlace: async () => ({ name: 'Home' }),
             isQuiet: async () => false,
+            quietUntil: async () => null,
             arrivalsAnswer: async () => answer ?? null,
             alertChoice: async () => ({ arrive: true, leave: true }),
             unblocked: async (_owner, viewers) => viewers,
