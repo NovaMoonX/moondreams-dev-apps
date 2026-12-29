@@ -13,4 +13,7 @@ appId: dev.moondreams.waybi
 - extendedWaitUntil:
     visible: Label gaps done
     timeout: 90000
+# Every area and both zooms were read, not only the screen's last line.
+- assertVisible: 'Roosevelt Field mall: .*'
+- assertVisible: 'Canada in the map data at zoom 3: .*'
 - takeScreenshot: 01-label-gaps
