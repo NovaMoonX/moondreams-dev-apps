@@ -7,8 +7,11 @@
 appId: dev.moondreams.waybi
 ---
 - runFlow: lib/start.yaml
-- tapOn:
-    id: tab-places
+- runFlow:
+    file: lib/to-tab.yaml
+    env:
+      TAB: tab-places
+      SCREEN: add-place
 # On the folded Fold 8 the School row starts below the fold, so wait for the list's first heading instead.
 - extendedWaitUntil:
     visible:
