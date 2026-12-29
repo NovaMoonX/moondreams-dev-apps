@@ -633,26 +633,15 @@ export function breakScreen(phone: Phone, mode: Mode): Screen {
   });
 }
 
-/** The top of a tab (src/reports/TabTop.tsx): its title, the round report button and your picture. */
+/** The top of a tab (src/reports/TabTop.tsx): its title and your picture. */
 function tabTop(title: string, width: number, colours: Colours): Piece {
   const words = line(title, TITLE, colours('foreground'));
-  const right = width - 44;
   const tag: Type = { face: 'extrabold', size: 11, line: 14 };
   const you = fromApp('components/YouTag.tsx', 'You');
   const tagWidth = textWidth(you, tag) + 12;
   const row: Piece = {
     svg: [
       at(0, (56 - words.height) / 2, words.svg),
-      box({
-        x: right - 8 - 44,
-        y: 4,
-        width: 44,
-        height: 44,
-        radius: 22,
-        fill: colours('popover'),
-        border: colours('border'),
-      }),
-      icon('bug', right - 8 - 22, 26, 20, colours('foreground')),
       circle(width - 22, 26, 21.5, colours('popover'), ` stroke="${colours('border')}"`),
       circle(width - 22, 26, 19, colours('avatar-1')),
       at(

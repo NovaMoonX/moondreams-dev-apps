@@ -8,9 +8,10 @@ import { useQuestions } from './useMyReports';
 import { useOpenReport } from './useOpenReport';
 
 /**
- * **Report a problem**, at the top right of every tab (owner, Dec 27: "a clear button in the UI as well"): the same
- * round button everywhere, with its words for screen readers. A small number shows while a report has a question for
- * the person. Drawn at 44 points, it takes touches over 48, the least Android asks for.
+ * **Report a problem** on the map, and only there (owner, Dec 29: "the bug icon only needs to be on the map tab"): a
+ * round button with its words for screen readers. In words it is a row on Your account (ProblemsGroup). A small number
+ * shows while a report has a question for the person. Drawn at 44 points, it takes touches over 48, the least Android
+ * asks for.
  */
 export function ReportButton() {
   const { user } = useAuth();
