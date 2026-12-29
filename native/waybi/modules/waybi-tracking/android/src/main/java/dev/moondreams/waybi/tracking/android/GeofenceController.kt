@@ -24,9 +24,6 @@ import dev.moondreams.waybi.tracking.Point
 import dev.moondreams.waybi.tracking.Visit
 import dev.moondreams.waybi.tracking.VisitKind
 import com.google.android.gms.tasks.Task
-import com.google.firebase.database.DataSnapshot
-import com.google.firebase.database.DatabaseError
-import com.google.firebase.database.ValueEventListener
 import com.google.android.gms.tasks.TaskCompletionSource
 import com.google.android.gms.tasks.Tasks
 import org.json.JSONArray
@@ -328,103 +325,60 @@ internal object GeofenceController {
     @Volatile private var fencesLost = false
 
     /**
-     * Sends each visit kept for the signed-in account that hasn't gone yet, one write each. The rules take a visit
-     * once: a refusal means it is already there (or never can be), so it counts as sent either way. On the thread.
+     * Sends each visit kept for the signed-in account that hasn't gone yet, one web request each (VisitRest), never
+     * through the database library, which would hold a write made offline and send it later to circles that may have
+     * stopped hearing (Hidden, a break, a place's switch off; visits-offline.yaml, Dec 28). Who hears is decided just
+     * before each request, and a request either lands now or fails and the visit waits for the next try. The rules
+     * take a visit once: a refusal means it is already there (or never can be), so it counts as sent either way.
      * Returns one task per visit still waiting, true once it is sent or refused (marked sent by then).
-     *
-     * A write is handed to the database only once the server has answered a read of that visit, so the phone is
-     * online at that moment and who still hears is decided then. Handed over offline, the SDK would hold the write and
-     * send it on reconnecting, even to circles that stopped hearing in the meantime (Hidden, a break, a place's switch
-     * off): the emulator check showed exactly that on Dec 28 (#1974). The read also finds a visit already there.
      */
-    /** The database connection as the SDK reports it (`.info/connected`), watched once a run from the first send. */
-    @Volatile private var connected = false
-    @Volatile private var watchingConnection = false
-    private fun watchConnection(root: com.google.firebase.database.DatabaseReference) {
-        if (watchingConnection) return
-        watchingConnection = true
-        root.child(".info/connected").addValueEventListener(object : ValueEventListener {
-            override fun onDataChange(snapshot: DataSnapshot) {
-                val now = snapshot.getValue(Boolean::class.java) == true
-                val cameBack = now && !connected
-                connected = now
-                // Back online: send what waited, deciding who hears now.
-                if (cameBack) thread.execute { sendWaiting() }
-            }
-            override fun onCancelled(error: DatabaseError) = Unit
-        })
-    }
-
     private fun sendWaiting(): List<Task<Boolean>> {
         val uid = TrackingController.uid ?: return emptyList()
         val all = JSONArray(prefs().getString(VISITS, "[]"))
         val waiting = (0 until all.length()).map { org.json.JSONObject(all.getString(it)) }
             .filter { it.optString("uid") == uid && !it.optBoolean("sent", true) }
         if (waiting.isEmpty()) return emptyList()
-        val root = FirebaseSetup.database(context).reference
-        // Only while the database is connected: offline, the read below can be answered from the phone's own copy and
-        // the write queued in the SDK, which then goes once back online even if the person has gone Hidden, started a
-        // break or turned the place off meanwhile (visits-offline.yaml, Dec 28). Online, who hears is decided first.
-        watchConnection(root)
-        if (!connected) {
-            TrackingController.counters.add("visits.waitingOnline")
-            return emptyList()
-        }
         return waiting.mapNotNull { v ->
-            val upload = audienceUpload(uid, v) ?: return@mapNotNull null
-            sending[upload.id]?.let { return@mapNotNull it }
+            val first = audienceUpload(uid, v) ?: return@mapNotNull null
+            sending[first.id]?.let { return@mapNotNull it }
             val done = TaskCompletionSource<Boolean>()
-            sending[upload.id] = done.task
-            fun finish(ok: Boolean) {
-                sending.remove(upload.id)
-                done.setResult(ok)
-            }
-            root.child(upload.path).get().addOnCompleteListener { read ->
-                thread.execute {
-                    if (!read.isSuccessful) {
-                        // Offline, or the server didn't answer: nothing handed over, tried again later.
+            sending[first.id] = done.task
+            // Off this thread: the request waits on the network, and arrivals keep being recorded meanwhile.
+            io.execute {
+                val result = thread.submit<Pair<VisitUpload?, Boolean>> {
+                    // Who hears is decided now, as the request goes, not when the visit was first tried.
+                    val now = audienceUpload(uid, v)
+                    now to (now == null)
+                }.get()
+                val upload = result.first
+                val ok = if (upload == null) true else when (VisitRest.put(context, upload.path, upload.record)) {
+                    VisitRest.Result.SENT -> {
+                        TrackingController.counters.add("visits.sent")
+                        thread.submit { markSent(v.getLong("atMs"), v.getString("placeId"), v.getString("kind")) }.get()
+                        true
+                    }
+                    VisitRest.Result.REFUSED -> {
+                        TrackingController.counters.add("visits.refused")
+                        thread.submit { markSent(v.getLong("atMs"), v.getString("placeId"), v.getString("kind")) }.get()
+                        true
+                    }
+                    VisitRest.Result.WAITING -> {
                         TrackingController.counters.add("visits.waitingOnline")
-                        finish(false)
-                        return@execute
+                        false
                     }
-                    if (read.result?.exists() == true) {
-                        TrackingController.counters.add("visits.alreadyThere")
-                        markSent(v.getLong("atMs"), v.getString("placeId"), v.getString("kind"))
-                        finish(true)
-                        return@execute
-                    }
-                    // Who hears is decided now, online, not when the visit was first tried.
-                    val now = audienceUpload(uid, v) ?: run {
-                        finish(true)
-                        return@execute
-                    }
-                    root.child(now.path).setValue(now.record).addOnCompleteListener { task ->
-                        thread.execute {
-                            val refused = task.exception?.let {
-                                it is com.google.firebase.database.DatabaseException ||
-                                    it.message?.contains("Permission denied", ignoreCase = true) == true
-                            } ?: false
-                            if (task.isSuccessful || refused) {
-                                TrackingController.counters.add(if (task.isSuccessful) "visits.sent" else "visits.refused")
-                                markSent(v.getLong("atMs"), v.getString("placeId"), v.getString("kind"))
-                                finish(true)
-                            } else {
-                                TrackingController.counters.add("visits.sendFailed")
-                                finish(false)
-                            }
-                        }
-                    }
+                }
+                thread.execute {
+                    sending.remove(first.id)
+                    done.setResult(ok)
                 }
             }
             done.task
         }
     }
 
-    /**
-     * The upload for a waiting visit, to only the circles that still hear about the place now: someone who went Hidden,
-     * started a break or turned the place's switch off after arriving sends nothing, and such a visit never goes (it is
-     * marked done, and null comes back). Null too for a visit the database could never take. On the thread.
-     */
+    /** Where the web requests for visits run, so the places thread never waits on the network. */
+    private val io = Executors.newSingleThreadExecutor { Thread(it, "waybi-visits-send") }
+
     private fun audienceUpload(uid: String, v: org.json.JSONObject): VisitUpload? {
         val recordedFor = v.optJSONArray("reportTo").let { a -> (0 until (a?.length() ?: 0)).map { a!!.getString(it) } }
         val audience = PlaceWatch.audienceNow(state, v.optString("placeId"), recordedFor)
@@ -446,19 +400,14 @@ internal object GeofenceController {
      */
     fun sendWaitingAndWait(appContext: Context): Boolean {
         init(appContext)
-        // The job runs once the phone has a network; the database connects a moment later. Wait for it, and if it
-        // doesn't come, ask to run again rather than report the visits sent.
-        watchConnection(FirebaseSetup.database(context).reference)
-        val until = SystemClock.elapsedRealtime() + 15_000
-        while (!connected && SystemClock.elapsedRealtime() < until) Thread.sleep(250)
-        if (!connected) return false
+        // The account has to be ready in this process before anything can be sent; until then, run again later.
+        if (TrackingController.uid == null) return false
         val tasks = thread.submit<List<Task<Boolean>>> { sendWaiting() }.get(10, TimeUnit.SECONDS)
         if (tasks.isEmpty()) return true
         return try {
-            Tasks.await(Tasks.whenAllComplete(tasks), 45, TimeUnit.SECONDS)
+            Tasks.await(Tasks.whenAllComplete(tasks), 60, TimeUnit.SECONDS)
             tasks.all { it.isSuccessful && it.result == true }
         } catch (e: TimeoutException) {
-            // Still queued in the SDK: it goes when it can, and the retry checks again.
             TrackingController.counters.add("visits.sendTimedOut")
             false
         }
