@@ -29,6 +29,7 @@ jobs:
       - run: npm run typecheck
       # Every server function, not only the ones a script imports: a miss stopped the phone checks and would stop the deploy.
       - run: npm --prefix functions run build
+      - run: npm run check:functions-load
       # Also run before every build, where a miss would stop the deploy after the merge.
       - run: npm run check:apps
       - run: npm run check:journeys

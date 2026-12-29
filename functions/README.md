@@ -753,6 +753,8 @@ The emulator UI at `http://127.0.0.1:4001` shows Firestore and Realtime Database
 ## Adding or changing a function
 
 - **Location:** export it from `functions/src/index.ts`, with app code under `functions/src/apps/<app>/`.
+- **One line, in one shape:** `export { name } from './path.js';`, one per line and nothing grouped (the build, `fb:invoker` and the Helm checks all read that shape). `npm --prefix functions run build` then rewrites `lib/index.js` (`functions/scripts/lazyEntry.mjs`) so an instance loads only its own module: a deployed function and each emulator worker get `FUNCTION_TARGET` (the function's name) and load just the file that exports it, so a scheduled job no longer starts Helm, Runway and `sharp` with it. Deploy discovery (`FUNCTIONS_CONTROL_API`, `FUNCTIONS_MANIFEST_OUTPUT_PATH`), a missing target and a target the list doesn't name load every function as before.
+- **A module that uses Admin initialises it itself:** `if (getApps().length === 0) { initializeApp(); }` at the top of the file or of something it imports, since no other function's module is loaded beside it to have done it. `npm run check:functions-load` (after the build) loads each function alone and fails a module that doesn't.
 - **Update this README in the same PR:**
   - the table row;
   - a "Secrets and config" row for any new secret or env var;

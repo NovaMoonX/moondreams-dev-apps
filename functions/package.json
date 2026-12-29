@@ -4,7 +4,7 @@
   "type": "module",
   "main": "lib/index.js",
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "tsc -p tsconfig.json && node scripts/lazyEntry.mjs",
     "start": "firebase emulators:start --only functions",
     "serve": "firebase emulators:start --only functions",
     "deploy": "firebase deploy --only functions",

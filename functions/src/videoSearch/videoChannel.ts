@@ -1,3 +1,4 @@
+import { getApps, initializeApp } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
 
@@ -13,6 +14,10 @@ import {
   VIDEOS_ENDPOINT,
   VIDEO_ID,
 } from './youtube.js';
+
+if (getApps().length === 0) {
+  initializeApp();
+}
 
 const CHANNELS_ENDPOINT = 'https://www.googleapis.com/youtube/v3/channels';
 const DEADLINE_MS = 10_000;
