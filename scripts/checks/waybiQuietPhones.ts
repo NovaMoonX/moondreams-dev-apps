@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 
 import {
+  atNight,
   isSharing,
   planQuiet,
   QUIET_AFTER_MS,
@@ -50,7 +51,7 @@ function run(over: Partial<QuietFacts>, toMs: number, spots: number[] = []) {
   for (let t = SPOT; t <= toMs; t += 15 * MIN) {
     spotAt = Math.max(spotAt, ...spots.filter((s) => s <= t));
     const announcedAt = typeof over.announcedAt === 'number' && over.announcedAt <= t ? over.announcedAt : null;
-    const plan = planQuiet(base({ ...over, nowMs: t, spot: { atMs: spotAt, stopped: over.spot?.stopped }, announcedAt, state }));
+    const plan = planQuiet(base({ ...over, nowMs: t, spot: { atMs: spotAt, stopped: over.spot?.stopped, saverAtMs: over.spot?.saverAtMs }, announcedAt, state }));
     if (plan.silent) {
       silent.push((t - spotAt) / MIN);
       priorities.push(plan.priority ?? 'none');
@@ -131,6 +132,21 @@ check("the phone's own power-saving notification stands for the server's next qu
   assert.deepEqual(run({ announcedAt: SPOT - MIN }, SPOT + 5 * HOUR).notified, [1, 4]);
   // A phone that said tracking stopped (a permission off) is told so whatever it announced.
   assert.deepEqual(run({ announcedAt: SPOT + 10 * MIN, spot: { atMs: SPOT, stopped: 'location-off' } }, SPOT + 5 * HOUR).notified, [1, 4]);
+});
+
+check('power saving last on: the reminder waits for 8 AM where the person is, then goes once', () => {
+  // SPOT is 3 AM in New York. Without the hold: 1 hour (4 AM) and 4 hours (7 AM).
+  const night = run({ zone: 'America/New_York', spot: { atMs: SPOT, saverAtMs: SPOT } }, SPOT + 30 * HOUR);
+  assert.deepEqual(night.notified, [5, 29], 'held to 8 AM (5 hours), once; the next day\'s, due at 7 AM (28 hours), waits for 8 AM too');
+  assert.deepEqual(run({ zone: 'America/New_York', spot: { atMs: SPOT, saverAtMs: SPOT } }, SPOT + 30 * HOUR).silent.length > 0, true, 'silent pushes never wait');
+  // No power saving, or no zone known: as before.
+  assert.deepEqual(run({ zone: 'America/New_York' }, SPOT + 5 * HOUR).notified, [1, 4]);
+  assert.deepEqual(run({ spot: { atMs: SPOT, saverAtMs: SPOT } }, SPOT + 5 * HOUR).notified, [1, 4]);
+  // Location turned off is told at any hour.
+  assert.deepEqual(run({ zone: 'America/New_York', spot: { atMs: SPOT, stopped: 'location-off', saverAtMs: SPOT } }, SPOT + 5 * HOUR).notified, [1, 4]);
+  assert.equal(atNight(SPOT, 'America/New_York'), true);
+  assert.equal(atNight(SPOT + 5 * HOUR, 'America/New_York'), false);
+  assert.equal(atNight(SPOT, 'Not/AZone'), false);
 });
 
 check('a new spot starts over', () => {

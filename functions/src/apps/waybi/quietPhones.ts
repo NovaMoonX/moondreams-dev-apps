@@ -62,7 +62,9 @@ export type QuietState = {
 export type QuietFacts = {
   nowMs: number;
   /** Their newest spot (`waybi/live/{uid}`), with the reason the phone gave for stopping, if any. */
-  spot: { atMs: number; stopped?: string | null } | null;
+  spot: { atMs: number; stopped?: string | null; saverAtMs?: number | null } | null;
+  /** The person's IANA time zone, as their phone last wrote it (`waybi/history/{uid}/zone`), or null. */
+  zone?: string | null;
   /** They share with someone now: a circle at a level that sends spots with no break running, or a one-to-one share. */
   sharing: boolean;
   /** The platforms of their phones that can answer the silent check: iPhones, and Android phones on 0.1.7 or newer. */
@@ -163,13 +165,34 @@ function noticeFor(f: QuietFacts, s: QuietState, age: number, stopped: boolean):
   // A phone that said tracking stopped is proof whatever its version; a quiet one only counts from a version that answers.
   const reaches = stopped ? (f.allPlatforms ?? f.platforms).length > 0 : f.platforms.includes('android');
   if (!f.alertsOn || !reaches) return { notify: null, next: s };
-  const next = { ...s, notified: notified + 1, notifiedAt: f.nowMs };
+  // Their phone last said power saving was on (a nightly sleep mode, say): the quiet reminder waits for 8 AM where they
+  // are, or for them to be back (a fresh spot ends the spell), so nobody is notified at 1 AM and 4 AM.
+  if (!stopped && typeof f.spot?.saverAtMs === 'number' && atNight(f.nowMs, f.zone ?? null)) return { notify: null, next: s };
+  // Every time already past counts as done, so a reminder held for the morning goes once, not two in a row.
+  const passed = NOTIFY_AFTER_HOURS.filter((h) => h * HOUR <= age).length;
+  const next = { ...s, notified: Math.max(notified + 1, passed), notifiedAt: f.nowMs };
   // The phone already told them (power saving paused sharing) since the last one: that notification stands for this one.
   const announced = f.announcedAt ?? null;
   if (!stopped && announced !== null && announced >= s.spotAt && announced > (s.notifiedAt ?? s.spotAt)) {
     return { notify: null, next };
   }
   return { notify: stopped ? 'stopped' : 'quiet', next };
+}
+
+/** Morning starts at this hour, and night at NIGHT_FROM_HOUR, in the person's own time zone. */
+export const MORNING_HOUR = 8;
+export const NIGHT_FROM_HOUR = 22;
+
+/** True from 10 PM to 8 AM in `zone`. With no zone known, never: the reminder goes as before rather than being lost. */
+export function atNight(nowMs: number, zone: string | null): boolean {
+  if (zone === null) return false;
+  let hour: number;
+  try {
+    hour = Number(new Intl.DateTimeFormat('en-US', { timeZone: zone, hour: 'numeric', hourCycle: 'h23' }).format(nowMs));
+  } catch {
+    return false;
+  }
+  return hour >= NIGHT_FROM_HOUR || hour < MORNING_HOUR;
 }
 
 /**

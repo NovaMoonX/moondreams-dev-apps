@@ -9,7 +9,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 
 /**
- * The quiet notification for when power saving pauses sharing (Dec 29). Samsung's Maximum power saving closes Waybi,
+ * The quiet notification for when power saving may pause sharing (Dec 29; "may", since milder modes don't stop Waybi). Samsung's Maximum power saving closes Waybi,
  * and tracking didn't come back after the mode ended. When power saving turns on while tracking runs, the person is
  * told, with no sound and no buzz, and a tap opens Waybi, which starts tracking again. It goes away when tracking
  * resumes or power saving turns off.
@@ -80,8 +80,8 @@ internal object PowerSaveNotice {
         }
         val notification = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.waybi_tracking_notification)
-            .setContentTitle("Power saving paused sharing")
-            .setContentText("Tap to start sharing again.")
+            .setContentTitle("Power saving may pause sharing")
+            .setContentText("Once it's off, tap to start sharing again.")
             .setContentIntent(open)
             .setAutoCancel(true)
             .setOnlyAlertOnce(true)
@@ -110,4 +110,54 @@ internal object PowerSaveNotice {
     }
 
     private const val ID_REQUEST = 4121
+    private const val STOP_CHANNEL = "waybi-stopped"
+    private const val STOP_POSTED = "stopPosted"
+
+    /**
+     * Location switched off on this phone while sharing (the drawings Nova said yes to, Dec 29): "You're not sharing
+     * your location", with sound, once per stop. Same switch, same sharing window and same tag as the quiet one, so
+     * only one shows. The tap opens Waybi, which shows its location screen. Why it wasn't posted, or null once it was.
+     */
+    fun postLocationOff(context: Context): String? {
+        if (!isOn(context)) return "settingOff"
+        val p = prefs(context)
+        if (p.getBoolean(STOP_POSTED, false)) return "alreadyPosted"
+        if (!p.getBoolean(KNOWN, false)) return "notKnown"
+        if (!sharingAt(context, System.currentTimeMillis())) return "notSharing"
+        if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return "notificationsOff"
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return "noManager"
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && manager.getNotificationChannel(STOP_CHANNEL) == null) {
+            manager.createNotificationChannel(
+                NotificationChannel(STOP_CHANNEL, "When you stop sharing your location", NotificationManager.IMPORTANCE_DEFAULT),
+            )
+        }
+        // Opening Waybi with location off brings up its location screen by itself (src/permissions/PermissionWatch.tsx).
+        val open = context.packageManager.getLaunchIntentForPackage(context.packageName)?.let {
+            PendingIntent.getActivity(context, ID_REQUEST + 1, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        }
+        val notification = NotificationCompat.Builder(context, STOP_CHANNEL)
+            .setSmallIcon(R.drawable.waybi_tracking_notification)
+            .setContentTitle("You're not sharing your location")
+            .setContentText("Location is off on this phone. Tap to turn it back on.")
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .setOnlyAlertOnce(true)
+            .setCategory(NotificationCompat.CATEGORY_STATUS)
+            .build()
+        return try {
+            manager.notify(TAG, ID, notification)
+            p.edit().putBoolean(POSTED, true).putBoolean(STOP_POSTED, true).apply()
+            null
+        } catch (e: SecurityException) {
+            "refused"
+        }
+    }
+
+    /** Location is back on: takes the notification away and lets the next stop be told again. */
+    fun locationBack(context: Context) {
+        val p = prefs(context)
+        if (!p.getBoolean(STOP_POSTED, false)) return
+        p.edit().putBoolean(STOP_POSTED, false).apply()
+        clear(context)
+    }
 }

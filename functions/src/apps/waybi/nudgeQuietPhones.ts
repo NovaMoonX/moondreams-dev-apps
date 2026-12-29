@@ -26,18 +26,24 @@ const keysOf = (value: unknown) => (value && typeof value === 'object' ? Object.
 
 /** One sharer: works out the plan from what the database holds, then carries it out. */
 async function checkOne(root: Reference, uid: string, live: unknown, nowMs: number) {
-  const record = live as { atMs?: unknown; stopped?: unknown } | null;
+  const record = live as { atMs?: unknown; stopped?: unknown; saverAtMs?: unknown } | null;
   const spot =
     record && typeof record.atMs === 'number'
-      ? { atMs: record.atMs, stopped: typeof record.stopped === 'string' ? record.stopped : null }
+      ? {
+          atMs: record.atMs,
+          stopped: typeof record.stopped === 'string' ? record.stopped : null,
+          saverAtMs: typeof record.saverAtMs === 'number' ? record.saverAtMs : null,
+        }
       : null;
-  const [circles, direct, devicesRaw, setting, stateRaw, deletion] = await Promise.all([
+  const [circles, direct, devicesRaw, setting, stateRaw, deletion, zoneRaw] = await Promise.all([
     root.child(`waybi/userCircles/${uid}`).get(),
     root.child(`waybi/direct/${uid}`).get(),
     root.child(`waybi/devices/${uid}`).get(),
     root.child(`waybi/settings/${uid}/quietAlerts`).get(),
     root.child(`waybi/quietPhones/${uid}`).get(),
     root.child(`waybi/deletions/${uid}`).get(),
+    // Already saved by the app for day history (native/waybi/src/history/timeZone.ts); nothing new is kept.
+    root.child(`waybi/history/${uid}/zone`).get(),
   ]);
   const members = await Promise.all(
     keysOf(circles.val()).map(async (cid) => (await root.child(`waybi/circles/${cid}/members/${uid}`).get()).val()),
@@ -63,6 +69,7 @@ async function checkOne(root: Reference, uid: string, live: unknown, nowMs: numb
     allPlatforms: devices.map((d) => d.platform),
     alertsOn: setting.val() !== false,
     announcedAt,
+    zone: typeof zoneRaw.val() === 'string' ? (zoneRaw.val() as string) : null,
     state: state && typeof state.spotAt === 'number' ? state : null,
   });
   if (plan.silent) {

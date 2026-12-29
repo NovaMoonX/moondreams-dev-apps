@@ -14,7 +14,7 @@
 #      notifications pictured (#1856). Then Waybi is force stopped with them showing, to prove whether Android takes
 #      them away (Dec 29: Samsung's Maximum power saving may force stop Waybi). Reports, never fails, on that.
 #   7. The phone's own quiet notification (Dec 29): power saving turned on while Waybi tracks posts "Power saving
-#      paused sharing" on its own silent channel; turned off, it goes away. Then posted again and Waybi force stopped,
+#      may pause sharing" on its own silent channel; turned off, it goes away. Then posted again and Waybi force stopped,
 #      reporting whether Android took it away.
 # What it doesn't prove: Samsung's own power saving does more than Android's (sleeping apps), and a real phone is in
 # a pocket, not on a desk with the screen on. Nova's partner's phone is the real test after 0.1.4.
@@ -364,7 +364,7 @@ counters "power saving notice"
 timeout 20 adb shell dumpsys notification --noredact < /dev/null 2>/dev/null | grep -A12 "mId='waybi-power-save'\|id=waybi-power-save" | grep -E "mId|mImportance|importance=|mSound|sound=|mVibrationEnabled|vibration" | head -n 6 || true
 adb exec-out screencap -p > "$OUT/power-save-notice.png" 2>/dev/null || true
 if [ "$posted" = yes ]; then
-  note "Power saving notice: power saving on with Waybi tracking closed posted \"Power saving paused sharing\"."
+  note "Power saving notice: power saving on with Waybi tracking closed posted \"Power saving may pause sharing\"."
   adb shell settings put global low_power 0 < /dev/null
   adb shell dumpsys battery reset < /dev/null
   gone=no

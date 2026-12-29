@@ -14,6 +14,7 @@ import android.os.PowerManager
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.location.Location
+import android.location.LocationManager
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -22,6 +23,7 @@ import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
+import androidx.core.location.LocationManagerCompat
 import com.google.android.gms.location.ActivityRecognition
 import com.google.android.gms.location.FusedLocationProviderClient
 import com.google.android.gms.location.LocationCallback
@@ -86,6 +88,20 @@ class TrackingService : Service() {
         fused = LocationServices.getFusedLocationProviderClient(this)
         // Sent only to receivers registered while the app runs, so the service listens while it is up.
         ContextCompat.registerReceiver(this, powerSave, IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED), ContextCompat.RECEIVER_NOT_EXPORTED)
+        ContextCompat.registerReceiver(this, locationSwitch, IntentFilter(LocationManager.PROVIDERS_CHANGED_ACTION), ContextCompat.RECEIVER_NOT_EXPORTED)
+    }
+
+    /** Location switched off or back on in the phone's settings while Waybi runs (Dec 29: told right away, with sound). */
+    private val locationSwitch = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            val manager = context.getSystemService(LocationManager::class.java) ?: return
+            if (LocationManagerCompat.isLocationEnabled(manager)) {
+                PowerSaveNotice.locationBack(context)
+            } else {
+                val skipped = PowerSaveNotice.postLocationOff(context)
+                TrackingController.counters.add(if (skipped == null) "locationOff.notified" else "locationOff.skipped.$skipped")
+            }
+        }
     }
 
     private val powerSave = object : BroadcastReceiver() {
@@ -121,6 +137,7 @@ class TrackingService : Service() {
     override fun onDestroy() {
         TrackingController.counters.flush()
         runCatching { unregisterReceiver(powerSave) }
+        runCatching { unregisterReceiver(locationSwitch) }
         main.removeCallbacksAndMessages(null)
         stopUpdates()
         TrackingController.detach(this)
