@@ -4,6 +4,7 @@ import { onValueWritten } from 'firebase-functions/v2/database';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 
 import { GOOGLE_SECRETS } from '../../connections/tokens.js';
+import { markJobDone } from './jobRunsDone.js';
 import { withPersonDrive } from './personDrive.js';
 import { isPersonNumber } from './problemReports.js';
 import { copyToDesk, matchDesk, sendAnswers } from './reportDesk.js';
@@ -49,7 +50,7 @@ export const sendWaybiPersonReportAnswers = onSchedule(
     timeoutSeconds: 540,
   },
   async () => {
-    await withPersonDrive(
+    const outcome = await withPersonDrive(
       'waybi.personReports.answers',
       async (desk, zone) => {
         const counts = await sendAnswers(reportStore(), desk, Date.now(), zone);
@@ -58,23 +59,29 @@ export const sendWaybiPersonReportAnswers = onSchedule(
       },
       { isMaking: false },
     );
+    // As sendWaybiReportAnswers: no Drive connected means nothing to send, a good finish; reconnect or failed isn't.
+    if (outcome === 'done' || outcome === 'not-connected') await markJobDone('sendWaybiPersonReportAnswers');
   },
 );
 
 /** Makes the owner's sheet match the reports about people: every report has its files and one row, and nothing else does. */
-export async function matchPersonReports() {
+export async function matchPersonReports(): Promise<boolean> {
   const reports = ((await getDatabase().ref('waybi/personReports').get()).val() ??
     {}) as Record<string, unknown>;
-  await withPersonDrive(
+  let partly = false;
+  const outcome = await withPersonDrive(
     'waybi.personReports.match',
     async (desk, zone) => {
       const counts = await matchDesk(reportStore(), desk, reports, zone);
-      if (counts.failed > 0)
+      partly = counts.failed > 0;
+      if (partly)
         logger.error('waybi.personReports.matchPartly', counts);
       else logger.info('waybi.personReports.matched', counts);
     },
     { isMaking: Object.keys(reports).length > 0, isChecking: true },
   );
+  // A whole pass only: a row or file left unmatched is tried again tomorrow, and the job doesn't count as finished.
+  return (outcome === 'done' && !partly) || outcome === 'not-connected';
 }
 
 /** Once a day, after old reports are cleared. */
@@ -86,6 +93,6 @@ export const matchWaybiPersonReportDrive = onSchedule(
     timeoutSeconds: 540,
   },
   async () => {
-    await matchPersonReports();
+    if (await matchPersonReports()) await markJobDone('matchWaybiPersonReportDrive');
   },
 );
