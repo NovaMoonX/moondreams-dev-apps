@@ -184,7 +184,10 @@ jobs:
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
         run: |
-          if git diff "$BASE"...HEAD -- native/waybi/app.config.js | grep -qE "^[+-][[:space:]]*version:"; then
+          # The diff is read whole before grep: with pipefail, grep -q can stop reading early and the pipe's status then
+          # reads a release as an ordinary change (Dec 29). A failed git diff fails the step here, never a quiet "false".
+          diff="$(git diff "$BASE"...HEAD -- native/waybi/app.config.js)"
+          if grep -qE "^[+-][[:space:]]*version:" <<<"$diff"; then
             echo "is=true" >> "$GITHUB_OUTPUT"; echo "This PR changes Waybi's version."
           else
             echo "is=false" >> "$GITHUB_OUTPUT"
