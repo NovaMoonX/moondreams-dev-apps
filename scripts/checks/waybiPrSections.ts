@@ -26,8 +26,12 @@
 //    and the FAQ entry it needs or why none (the owner, Dec 29: "That's the type of technical info which should be
 //    raised in sessions, without me prompting it", and a FAQ entry "I shouldn't need to propose").
 // 7. Any PR, in every app: each open item for the owner (`- [ ] … (who: owner)` or `(who: Nova)`) says which kind it is,
-//    `why: people`, `why: no undo`, `why: her call` or `why: her step` (CLAUDE.md "Only four kinds of question reach
+//    `why: people`, `why: no undo`, `why: his call` or `why: his step` (CLAUDE.md "Only four kinds of question reach
 //    the owner"; the owner, Dec 29: "Why is this necessary? And why are you stopping to ask me?").
+// 8. Any PR that changes the product for the people who use it has a "**Setting:**" line: whether people can turn the
+//    feature off (or on), and why or why not. Above all when it uses someone's history or location (the owner, Dec 29:
+//    "Giving this functionality a setting is a respect towards our principals. We should always consider if/when a
+//    setting should be added.").
 // Input: PR_BODY, PR_LABELS (comma-separated), CHANGED and ADDED (newline-separated paths) and HEAD_SHA. `tsx` with
 // --self-test runs the cases below.
 import assert from 'node:assert/strict';
@@ -57,7 +61,7 @@ const RULE_FILES = ['database.rules.json', 'firestore.rules', 'storage.rules'];
 const WAYBI_DATA_CODE = [/^native\/waybi\/src\/data\//, /^native\/waybi\/modules\//, /^functions\/src\/apps\/waybi\//];
 // An added line that names a database path: ref('waybi/…'), child(`…`), doc('…'), collection("…").
 const NEW_PATH = /^\+(?!\+).*\b(?:ref|child|doc|collection|collectionGroup)\(\s*(?:\w+\s*,\s*)?[`'"]/m;
-export const KINDS = ['people', 'no undo', 'her call', 'her step'] as const;
+export const KINDS = ['people', 'no undo', 'his call', 'his step'] as const;
 const OPEN_OWNER_ITEM = /^\s*[-*]\s+\[ \]\s+.*\(who:[^)]*\b(?:owner|nova)\b[^)]*\)/gim;
 
 // What ships to the people who use Waybi: the app's code, art and native modules, its server functions, its web pages
@@ -142,6 +146,7 @@ export function newScreens(added: string[]): string[] {
 }
 export const DESIGN_HEADING = '## Design review';
 export const DESIGN_SIZES = ['Regular phone', 'Fold 8 folded', 'Fold 8 unfolded'] as const;
+export const SETTING_LINE = /\*\*Setting:?\*\*:?\s*\S/;
 export const LAYOUTS_LINE = /\*\*Layouts considered:?\*\*:?\s*\S/;
 
 /**
@@ -301,6 +306,10 @@ export function problems(
             `The principles section needs a line for **${name}** with what the change does for it.`,
           );
       });
+    if (!SETTING_LINE.test(body))
+      found.push(
+        'Add a "**Setting:**" line: can people turn this off (or on), and why or why not? Weigh it most when the feature uses their history or location (CLAUDE.md "Each new feature asks whether it needs a setting").',
+      );
     if (!PERSONAS_LINE.test(body))
       found.push(
         'Add a "**Checked against personas:**" line: each person in native/waybi/PRODUCT.md the change touches, and what changes for them.',
@@ -314,7 +323,7 @@ export function problems(
   if (savesData(changed, diffOf)) found.push(...savedDataProblems(body));
   unsortedOwnerItems(body).forEach((item) =>
     found.push(
-      `Owner item "${item}…" doesn't say which kind it is: add why: people, why: no undo, why: her call or why: her step inside its (who: …), or settle it yourself and write what you chose and why under **Decisions I made for you** (CLAUDE.md "Only four kinds of question reach the owner").`,
+      `Owner item "${item}…" doesn't say which kind it is: add why: people, why: no undo, why: his call or why: his step inside its (who: …), or settle it yourself and write what you chose and why under **Decisions I made for you** (CLAUDE.md "Only four kinds of question reach the owner").`,
     ),
   );
   if (labels.includes('feedback') && !changed.includes(FEEDBACK_LOG))
@@ -328,9 +337,10 @@ if (process.argv.includes('--self-test')) {
   // A product change with no screen in it, for the principle and feedback cases.
   const app = ['native/waybi/src/data/places.ts'];
   const scr = ['native/waybi/src/app/(tabs)/map.tsx'];
-  const good = `## Before\nx\n${PRINCIPLES_HEADING}\n- **Intuitive:** one tap fewer.\n- **Transparent:** No change, nothing new is shown.\n- **Trustworthy:** the rule still refuses others.\n**Checked against personas:** the watcher sees no change.\n## Checks\n`;
+  const good = `## Before\nx\n${PRINCIPLES_HEADING}\n- **Intuitive:** one tap fewer.\n- **Transparent:** No change, nothing new is shown.\n- **Trustworthy:** the rule still refuses others.\n**Checked against personas:** the watcher sees no change.\n**Setting:** none, since it only fixes the rule.\n## Checks\n`;
   assert.deepEqual(problems(good, [], app), []);
-  assert.equal(problems('## Before\n', [], app).length, 2);
+  assert.equal(problems('## Before\n', [], app).length, 3);
+  assert.equal(problems(good.replace('**Setting:** none, since it only fixes the rule.\n', ''), [], app).length, 1);
   assert.equal(
     problems(
       good.replace(
@@ -352,15 +362,15 @@ if (process.argv.includes('--self-test')) {
   );
   assert.equal(
     problems(`${PRINCIPLES_HEADING}\n- **Intuitive:**\n`, [], app).length,
-    4,
+    5,
   );
   // A PR written before Dec 25 with **Simple** still passes; an empty **Simple** line still doesn't.
   assert.deepEqual(problems(good.replace('**Intuitive:**', '**Simple:**'), [], app), []);
-  assert.equal(problems(`${PRINCIPLES_HEADING}\n- **Simple:**\n`, [], app).length, 4);
+  assert.equal(problems(`${PRINCIPLES_HEADING}\n- **Simple:**\n`, [], app).length, 5);
   assert.deepEqual(problems('', [], ['src/screens/runway/x.tsx']), []);
   assert.equal(
     problems('', [], ['functions/src/apps/waybi/invites.ts']).length,
-    2,
+    3,
   );
   assert.equal(problems(good, ['feedback'], app).length, 1);
   assert.deepEqual(problems(good, ['feedback'], [...app, FEEDBACK_LOG]), []);
@@ -391,8 +401,8 @@ if (process.argv.includes('--self-test')) {
     ),
     [],
   );
-  assert.equal(problems('', [], ['native/waybi/app.config.js']).length, 2);
-  assert.equal(problems('', [], ['packages/shared/src/waybi/copy/levels.ts']).length, 2);
+  assert.equal(problems('', [], ['native/waybi/app.config.js']).length, 3);
+  assert.equal(problems('', [], ['packages/shared/src/waybi/copy/levels.ts']).length, 3);
   // A phone screen's look needs a design review of pictures (Dec 24, after Add a place).
   const review = `${good}${DESIGN_HEADING}\nReviewed at: \`abc1234\`\n- Regular phone: https://example.com/a.png\n- Fold 8 folded: https://example.com/b.png\n- Fold 8 unfolded: https://example.com/c.png\n**Verdict:** the search sits first; nothing better.\n`;
   assert.deepEqual(problems(review, [], scr), []);
@@ -475,10 +485,10 @@ if (process.argv.includes('--self-test')) {
     assert.equal(savesData(['native/waybi/src/data/shares.test.ts'], diff), false);
     const item = (tail: string) => `## Items for Nova\n- [ ] Is this fine? (who: Nova${tail})\n`;
     assert.equal(problems(item(''), [], []).length, 1);
-    assert.deepEqual(problems(item(', why: her call'), [], []), []);
+    assert.deepEqual(problems(item(', why: his call'), [], []), []);
     assert.deepEqual(problems('- [x] Is this fine? (who: Nova) Nova: "Yes"\n', [], []), []);
   }
-  console.log('Waybi PR sections: 40 cases pass.');
+  console.log('Waybi PR sections: 41 cases pass.');
 } else {
   const labels = (process.env.PR_LABELS ?? '')
     .split(',')
