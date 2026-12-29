@@ -1,4 +1,5 @@
 # The quiet place offer (Nova, Dec 28): after a long stay at a spot that isn't a place yet, the map's list opens with
+# Probe run for #2022 (throwaway branch waybi-g56-probe, never merged): this line only makes the flow run.
 # "You've been here a while", on this phone only. A pretend stay stands in for hours of real points
 # (waybi://dev/stay, src/places/trialStay.ts); the real rules still decide. The spot is in the middle of Prospect Park,
 # far from every test place and from shops. 01: the offer after 13 hours there. 02: after "Not here" it's gone, and a

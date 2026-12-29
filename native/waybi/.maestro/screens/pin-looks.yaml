@@ -1,4 +1,5 @@
 # Pins drawn as they should be (Nova, Dec 25: her pin was an empty circle though she had set a photo; the Mac's
+# Probe run for #2022 (throwaway branch waybi-g56-probe, never merged): this line only makes the flow run.
 # emulator then showed pins as blank white discs; dots must never cover each other). CI's emulator draws pins, so
 # scripts/checkPinPixels.py reads these pictures after the run and fails the run on a blank pin, a pin with no
 # count where two share a spot, or a photo that never shows. Made-up people and the made-up face only.
