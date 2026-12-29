@@ -29,6 +29,7 @@ import {
   sendPhoneCode,
 } from './accountLinks';
 import { forgetThisDevice } from '@/lib/notifications/deviceToken';
+import { stopTrackingAfterLooks } from '@/look/lookTracking';
 
 // Sign-in with Google or Apple through Firebase Auth. The site signs in with Google only; on phones Apple's rule
 // 4.8 asks for a private option beside Google, so Waybi offers both (the owner's decision, the native apps plan).
@@ -151,6 +152,9 @@ export async function signOut(): Promise<void> {
   dropPendingLink();
   // While still signed in, so the rules let it remove this phone's push row; never waits long when offline.
   await forgetThisDevice();
+  // Tracking that only a Look started stops, and the phone forgets it, so the next account to sign in here doesn't
+  // inherit it (waybi.look.startedTracking).
+  await stopTrackingAfterLooks().catch((error) => console.warn('Waybi could not stop Look tracking', error));
   await firebaseSignOut(getAuth(getApp()));
 }
 
