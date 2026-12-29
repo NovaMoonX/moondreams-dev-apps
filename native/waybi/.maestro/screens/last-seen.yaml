@@ -71,12 +71,15 @@ appId: dev.moondreams.waybi
 - extendedWaitUntil:
     visible: Components
     timeout: 20000
+# Not centred: with "Your pin" above it now (#2022), centring the row kept the scroll going until the time ran out
+# though the row was on screen (screens-5, light).
 - scrollUntilVisible:
     element:
       id: pin-samples
     direction: DOWN
     timeout: 15000
-    centerElement: true
+- waitForAnimationToEnd:
+    timeout: 3000
 - assertVisible:
     id: pin-last-seen-badge
 - takeScreenshot: 04-pins
