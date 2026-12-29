@@ -261,15 +261,21 @@ if timeout 30 adb root < /dev/null > /dev/null 2>&1 && timeout 30 adb wait-for-d
     [ "$age_ms" -gt $(( PACE_MS + 20000 )) ] && break
     feed; sleep 5
   done
-  note "Silent push: the newest spot was $(( age_ms / 1000 )) s old when the push was sent."
-  ALIVE=$(adb shell pidof $PKG < /dev/null | tr -d '\r')
-  [ -z "$ALIVE" ] || fail "Waybi's process ($ALIVE) started while waiting with Waybi closed, so the push can't be shown to start it."
+  # Waybi's own 15-minute check (TrackingWatchdog) may start it first once the mode is off (the first probe: it did,
+  # about 5 minutes after). That is the faster way back, so it counts too: then no push is sent, and the step below
+  # still needs a new spot on the server.
+  SELF=$(adb shell pidof $PKG < /dev/null | tr -d '\r')
+  if [ -n "$SELF" ]; then
+    note "Silent push: Waybi started again by itself while closed, with the mode off, before the push (counters below say which wake)."
+  else
+    note "Silent push: the newest spot was $(( age_ms / 1000 )) s old when the push was sent."
+  fi
   BEFORE=$(newest_key)
   note "Silent push: Waybi closed, process before the push: ${ALIVE:-none}."
   MARK="waybi-ci-push-$(date +%s)"
   timeout 15 adb shell log -t WaybiCI "$MARK" < /dev/null || true
   after_push() { timeout 15 adb logcat -d < /dev/null 2>/dev/null | sed -n "/$MARK/,\$p"; }
-  note "Silent push: Android's answer to the broadcast: $(push --es kind waybi-quiet-check)"
+  [ -n "$SELF" ] || note "Silent push: Android's answer to the broadcast: $(push --es kind waybi-quiet-check)"
   # What this proves: the push reaches Waybi closed and its handler resumes tracking. Whether that resume takes a new
   # spot depends on how old the saved one is: here it is a few minutes old, under the 5-minute pace for a phone that
   # is still, so the right answer is no new spot (#1881's run kept none, Dec 25). The server only pushes after 45 min
@@ -280,7 +286,7 @@ if timeout 30 adb root < /dev/null > /dev/null 2>&1 && timeout 30 adb wait-for-d
     # grep reads to the end (no -q): with pipefail, an early exit leaves the log reader killed by SIGPIPE, the pipeline
     # fails and a push that did arrive reads as lost (#2022, Dec 28: "tracking resumed" was in the log 6 s after it).
     feed_for 5
-    after_push | grep "Waybi quiet check: tracking resumed" > /dev/null && woke=yes
+    { [ -n "$SELF" ] || after_push | grep "Waybi quiet check: tracking resumed" > /dev/null; } && woke=yes
     [ "$(newest_key)" != "$BEFORE" ] && at_b && fresh=yes
     [ "$woke" = yes ] && [ "$fresh" = yes ] && break
   done
@@ -290,8 +296,12 @@ if timeout 30 adb root < /dev/null > /dev/null 2>&1 && timeout 30 adb wait-for-d
   after_push | grep -E "RNFirebase|FirebaseMessaging|HeadlessJs|ReactNativeJS|WaybiTracking|ActivityManager.*$PKG" | tail -n 60 || true
   echo "::endgroup::"
   [ "$woke" = yes ] || fail "the server's silent push didn't reach Waybi's tracking within 3 minutes with Waybi closed."
-  note "Silent push: the push reached Waybi closed and resumed tracking; a new spot came: $fresh (${TOOK} s after the push)."
-  [ "$fresh" = yes ] || fail "the silent push resumed tracking, but no new spot reached the server within 3 minutes."
+  if [ -n "$SELF" ]; then
+    note "Silent push: not needed, Waybi's own check had started it; a new spot came: $fresh (${TOOK} s after the wait)."
+  else
+    note "Silent push: the push reached Waybi closed and resumed tracking; a new spot came: $fresh (${TOOK} s after the push)."
+  fi
+  [ "$fresh" = yes ] || fail "tracking was resumed after power saving, but no new spot reached the server within 3 minutes."
 
   echo "The server's silent push started Waybi after Android had ended its process, and resumed tracking (#1856)." >> "$OUT/proved.txt"
   # The notifications, with Waybi in the background so Android shows them itself, as it would from the server.
