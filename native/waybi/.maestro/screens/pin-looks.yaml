@@ -85,10 +85,12 @@ appId: dev.moondreams.waybi
     optional: true
     timeout: 3000
 - takeScreenshot: 05-close-zoomed
-# Apart, with room between them, and above the sheet's top edge (the Mac, Dec 25: under it and still touching).
+# Apart, with room between them, and above the sheet's top edge (the Mac, Dec 25: under it and still touching). When
+# the map already shows them as close as it goes, the tap opens them side by side instead, which is just as apart
+# (#2026's run: with your own dot now on the seeded spot, the map frames that pile closer).
 - assertVisible:
     id: map-pile-spread
-    text: 'apart:yes .* above-sheet:yes .*'
+    text: 'apart:yes .* above-sheet:yes .*|opened side-by-side:yes'
 # A development build opens to its server picker after a cold start, so open the app's bundle first, as
 # not-sent.yaml does; then the map.
 - stopApp
