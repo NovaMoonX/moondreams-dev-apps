@@ -6,8 +6,8 @@
 # release and runs every part, with no label (Dec 27: 0.1.6's two screens parts passed in 5 seconds as skips).
 # A change to the screens flows' test data or shared steps (.maestro/screens/lib) runs every screens flow too (Dec 28:
 # new test data folded Your places' Work out of sight, unseen for days).
-# The screens runs are shared by measured time over one to six screens runners (scripts/ciScreensPlan.py), only as many
-# as the work needs; the matrix lists screens and screens-2 always and screens-3 to screens-6 when the plan uses them.
+# The screens runs are shared by measured time over one to ten screens runners (scripts/ciScreensPlan.py), only as many
+# as the work needs; the matrix lists screens and screens-2 always and screens-3 to screens-10 when the plan uses them.
 # parts is the matrix's list of parts, as JSON.
 # Env: EVENT, APP, MORE, TRAIN_LABEL, SCREENS, LIVE, TRACKING, ALL_SCREENS, DARK_SCREENS, LIVE_LABEL, RELEASE, SCREENS_LIB. Tested by scripts/ciPartsTest.sh.
 set -euo pipefail
@@ -26,7 +26,7 @@ all_screens=false
 [ "$EVENT" = pull_request ] && { [ "$release" = true ] || [ "${ALL_SCREENS:-false}" = true ] || [ "${SCREENS_LIB:-false}" = true ]; } && all_screens=true
 echo "all-screens=$all_screens" >> "$out"
 # How many screens runners the screens runs need (scripts/ciScreensPlan.py): 0 when none run. It stops here, failing the
-# changes job, when even six can't finish in the job's limit, so such a PR is split instead of running out of time.
+# changes job, when even ten can't finish in the job's limit, so such a PR is split instead of running out of time.
 runners=0
 if [ "$EVENT" = pull_request ] && { [ "$all_screens" = true ] || [ -n "${SCREENS:-}" ]; }; then
   here="$(cd "$(dirname "$0")" && pwd)"
@@ -34,7 +34,7 @@ if [ "$EVENT" = pull_request ] && { [ "$all_screens" = true ] || [ -n "${SCREENS
 fi
 echo "screens-runners=$runners" >> "$out"
 list='"core","screens","screens-2"'
-for k in 3 4 5 6; do [ "$runners" -ge "$k" ] && list+=",\"screens-$k\"" && echo "run-screens-$k=true" >> "$out"; done
+for k in 3 4 5 6 7 8 9 10; do [ "$runners" -ge "$k" ] && list+=",\"screens-$k\"" && echo "run-screens-$k=true" >> "$out"; done
 echo "parts=[$list,\"live\",\"places\",\"more\"]" >> "$out"
 # A merge train's phone parts wait until the checks that need no phone have passed (scripts/ciWaitChecks.sh).
 wait_checks=false

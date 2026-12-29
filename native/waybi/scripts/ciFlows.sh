@@ -237,7 +237,7 @@ else
     esac
   done
 fi
-# The screens runs are shared over one to six screens runners (scripts/ciScreensPlan.py, below); a part with none runs none.
+# The screens runs are shared over one to ten screens runners (scripts/ciScreensPlan.py, below); a part with none runs none.
 case "$PART" in all|screens|screens-[2-6]) ;; *) screens=() ;; esac
 # Each screens runner writes its own failures file, since the runners' files land in one folder on the PR.
 FAILS_NAME=failures.txt; case "$PART" in screens-[2-6]) FAILS_NAME="failures-${PART#screens-}.txt" ;; esac
@@ -361,7 +361,7 @@ if [ ${#screens[@]} -gt 0 ]; then
   # below still runs on every map screen; its pictures stay in the run's files, not on the PR.
   modes=(light); [ "${DARK_SCREENS:-false}" = true ] && modes=(light dark)
   # Which runs this runner makes: scripts/ciScreensPlan.py shares every (mode or phone, flow) run over the screens runners
-  # by how long each took on Dec 28's runs (.maestro/screens/times.json), with only as many runners as the work needs (six
+  # by how long each took on the latest measured runs (.maestro/screens/times.json), with only as many runners as the work needs (ten
   # at most). Before, a spread run gave each runner one phone's whole pass, and #2020's 24 changed flows ran three of them
   # past the 70-minute limit. home runs first on each runner, so each runner's saved test data is the copy taken after home.
   # Each run made is written to ran-<part>.txt, and the closing check holds them to the plan: each once, none missing.

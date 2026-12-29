@@ -17,18 +17,21 @@ run() { # name, expected lines (grep -x each), then env assignments
 # The screens runners by the plan's rule, not a fixed count (the count moves with the flows and their measured times):
 # between one and six, the parts list names exactly that many, each runner's flows end by minute 60 (or it's six), and
 # one fewer wouldn't (scripts/ciScreensPlan.py).
-by_rule() { # name, then env assignments for ciParts.sh; ALL_SCREENS=true is planned as every flow in light
+by_rule() { # name, then env assignments for ciParts.sh; planned with the same changed flows and all-screens it gets
   local name=$1; shift
   local out; out="$(mktemp)"
   env -i PATH="$PATH" GITHUB_OUTPUT="$out" "$@" bash "$here/ciParts.sh" > /dev/null || { echo "FAIL $name: the script failed"; fails=$((fails+1)); return; }
   local n parts want k
   n=$(sed -n 's/^screens-runners=//p' "$out"); parts=$(sed -n 's/^parts=//p' "$out")
   want='["core","screens"'; for k in $(seq 2 "${n:-0}"); do want+=",\"screens-$k\""; done; want+=',"live","places","more"]'
-  if [ -z "$n" ] || [ "$n" -lt 1 ] || [ "$n" -gt 6 ]; then
-    echo "FAIL $name: $n screens runners, not between one and six"; fails=$((fails+1))
+  local a sc="" all; for a in "$@"; do case "$a" in SCREENS=*) sc="${a#SCREENS=}" ;; esac; done
+  all=$(sed -n 's/^all-screens=//p' "$out")
+  local max; max=$(python3 -c "import sys; sys.path.insert(0, '$here'); import ciScreensPlan as p; print(p.MAX_RUNNERS)")
+  if [ -z "$n" ] || [ "$n" -lt 1 ] || [ "$n" -gt "$max" ]; then
+    echo "FAIL $name: $n screens runners, not between one and $max"; fails=$((fails+1))
   elif [ "$parts" != "$want" ]; then
     echo "FAIL $name: parts=$parts for $n runners"; fails=$((fails+1))
-  elif ! ALL_SCREENS=true python3 - "$here" "$n" <<'PY'
+  elif ! ALL_SCREENS="$all" SCREENS_CHANGED="$sc" python3 - "$here" "$n" <<'PY'
 import importlib.util, os, sys
 spec = importlib.util.spec_from_file_location("plan", os.path.join(sys.argv[1], "ciScreensPlan.py"))
 plan = importlib.util.module_from_spec(spec); spec.loader.exec_module(plan)
@@ -39,7 +42,7 @@ print(f"    {n} runners, the last ending near minute {ends:.0f}")
 sys.exit(0 if (ends <= plan.END_BY_MIN or n == plan.MAX_RUNNERS) and not fewer else 1)
 PY
   then
-    echo "FAIL $name: $n runners breaks the rule (end by minute 60, at most six, no more than needed)"; fails=$((fails+1))
+    echo "FAIL $name: $n runners breaks the rule (end by END_BY_MIN, at most MAX_RUNNERS, no more than needed)"; fails=$((fails+1))
   fi
   rm -f "$out"
 }
@@ -62,7 +65,7 @@ some() { local n=$1 o="" f; for f in "${real[@]:0:$n}"; do o+=" $S/$f.yaml"; don
 run "two changed flows fit one screens runner" $'screens-runners=1\nparts=["core","screens","screens-2","live","places","more"]\nrun-screens=true\nrun-screens-2=false' "${base[@]}" RELEASE=false SCREENS="$(some 2)"
 run "eight changed flows take two or more" $'run-screens=true\nrun-screens-2=true' "${base[@]}" RELEASE=false SCREENS="$(some 8)"
 run "a flow and its after-theme file count once" $'screens-runners=1\nrun-screens=true\nrun-screens-2=false' "${base[@]}" RELEASE=false SCREENS="$S/${real[0]}.yaml $S/${real[0]}.after-theme.yaml"
-run "24 changed flows take six screens runners" $'screens-runners=6\nparts=["core","screens","screens-2","screens-3","screens-4","screens-5","screens-6","live","places","more"]\nrun-screens-6=true' "${base[@]}" RELEASE=false SCREENS="$(some 24)"
+by_rule "24 changed flows' screens runners" "${base[@]}" RELEASE=false SCREENS="$(some 24)"
 run "all-screens with no changed flow runs every flow" $'all-screens=true\nrun-screens=true' "${base[@]}" RELEASE=false ALL_SCREENS=true
 by_rule "all-screens' screens runners" "${base[@]}" RELEASE=false ALL_SCREENS=true
 run "tracking code runs arriving at places" $'run-places=true\nrun-live=true' "${base[@]}" TRACKING=true RELEASE=false
