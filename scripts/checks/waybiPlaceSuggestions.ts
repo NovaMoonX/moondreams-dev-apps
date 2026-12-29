@@ -292,6 +292,10 @@ check(
     };
     assert.equal(newPlaceHere(input)?.key, 'p1');
     assert.equal(newPlaceHere({ ...input, shownKeys: new Set(['p1']) }), null);
+    // Made a moment "after" now by this phone's clock (the map's clock moves by the minute, a phone can run behind):
+    // still just made. Far in the future is not (#2026's run on three-button).
+    assert.equal(newPlaceHere({ ...input, places: [{ ...place, createdAt: NOW + 40_000 }] })?.key, 'p1');
+    assert.equal(newPlaceHere({ ...input, places: [{ ...place, createdAt: NOW + 60 * 60 * 1000 }] }), null);
     // Nothing about someone you blocked, and another person's place there is still told.
     assert.equal(newPlaceHere({ ...input, blocked: new Set(['sam']) }), null);
     assert.equal(
