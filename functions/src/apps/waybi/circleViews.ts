@@ -154,19 +154,29 @@ export async function syncCircleViews(
 
 /**
  * Goes through every circle and puts right any copy that is missing or old: the first run writes them for circles made
- * before there were any, and later ones mend a run that failed. One circle that can't be read never stops the rest.
+ * before there were any, and later ones mend a run that failed. A list left behind by someone who has gone from the
+ * circle, or by a circle that is gone, is deleted. One circle that can't be read never stops the rest.
  */
 export async function mendCircleViews(
   store: ViewStore,
 ): Promise<{ circles: number; written: number; failed: number }> {
-  const circles = Object.entries(asRecord(await store.read('waybi/circles')));
-  return circles.reduce(
-    async (before, [cid, circle]) => {
+  const [stored, views] = await Promise.all([
+    store.read('waybi/circles'),
+    store.read('waybi/circleViews'),
+  ]);
+  const circles = asRecord(stored);
+  const lists = asRecord(views);
+  // Who is in a circle is read again for each person, so someone who joined since keeps their list.
+  const cids = [...new Set([...Object.keys(circles), ...Object.keys(lists)])];
+  return cids.reduce(
+    async (before, cid) => {
       const done = await before;
+      const people = new Set([
+        ...Object.keys(asRecord(asRecord(circles[cid]).members)),
+        ...Object.keys(asRecord(lists[cid])),
+      ]);
       try {
-        const written = await Object.keys(
-          asRecord(asRecord(circle).members),
-        ).reduce(
+        const written = await [...people].reduce(
           async (count, uid) =>
             (await count) + (await syncCircleViews(store, cid, uid)),
           Promise.resolve(0),
@@ -176,6 +186,6 @@ export async function mendCircleViews(
         return { ...done, failed: done.failed + 1 };
       }
     },
-    Promise.resolve({ circles: circles.length, written: 0, failed: 0 }),
+    Promise.resolve({ circles: cids.length, written: 0, failed: 0 }),
   );
 }

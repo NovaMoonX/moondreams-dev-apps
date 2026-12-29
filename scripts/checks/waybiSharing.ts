@@ -912,4 +912,17 @@ await check('The daily mend writes the lists of circles that have none, blocks i
   assert.deepEqual(await mendCircleViews(db.store), { circles: 1, written: 0, failed: 0 });
 });
 
+await check('The daily mend deletes the list of someone who left, and the lists of a circle that is gone', async () => {
+  const db = inC1({ o: chosen('live'), v: chosen('live') });
+  await mendCircleViews(db.store);
+  // A run that failed left these behind: v has gone from the circle, and c9 is no longer there.
+  db.set('waybi/circles/c1/members/v', null);
+  db.set('waybi/circleViews/c9/x', { x: { joinedAt: 1 }, y: { joinedAt: 1, name: 'Kai', level: 'live' } });
+  assert.equal((await mendCircleViews(db.store)).failed, 0);
+  assert.deepEqual(Object.keys(db.get('waybi/circleViews/c1') as object), ['o']);
+  assert.deepEqual(Object.keys(db.get('waybi/circleViews/c1/o') as object), ['o']);
+  assert.ok(!db.get('waybi/circleViews/c9/x'));
+  assert.equal((await mendCircleViews(db.store)).written, 0);
+});
+
 console.log(`waybi sharing checks passed (${passed})`);
