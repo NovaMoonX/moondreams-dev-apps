@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 import { showsSpot } from '../src/data/breakTimes.ts';
-import { lastSaverWord } from '../src/data/saverMark.ts';
+import { lastSaverWord, mayNeedOpening } from '../src/data/saverMark.ts';
 import { pinLook } from '../src/live/liveDot.ts';
 import { findGap, GAP_MS, gapWords, GIVE_UP_MS, nextPhase, phaseAtOpen, saverAt } from '../src/sharingGap/gapModel.ts';
 
@@ -256,8 +256,42 @@ const cases = [
   [
     'their page says it for now, never the past',
     () => {
-      assert.match(page, />Power saving is on</);
+      assert.match(page, /title='Power saving is on'/);
       for (const text of [page, row]) assert.doesNotMatch(text, /was saving power|power saving was on/i);
+    },
+  ],
+  [
+    'their page suggests asking them to open Waybi once the mark has ended, until the next spot',
+    () => {
+      const asks = (latest, { live = null, freshness = 'lastKnown', pause = null } = {}) =>
+        mayNeedOpening({
+          saverAtMs: lastSaverWord(latest, live),
+          saving: since(latest, live) !== null,
+          freshness,
+          pause,
+        });
+      const quiet = theirs(NOW - 10 * HOUR);
+      assert.equal(asks(theirs(NOW - 10 * HOUR + 1)), false);
+      assert.equal(asks(quiet), true);
+      // The next spot has no word about power saving, or comes in as Live.
+      assert.equal(asks(theirs(null)), false);
+      assert.equal(asks(quiet, { live: { current: true, pause: null, atMs: NOW }, freshness: 'live' }), false);
+      // A slowed Live that went quiet asks too; one paused for another reason already says why.
+      const live = { current: true, pause: 'saver', atMs: NOW - 11 * HOUR };
+      assert.equal(asks(null, { live, pause: 'saver' }), true);
+      assert.equal(asks(quiet, { pause: 'closed' }), false);
+      assert.equal(asks(quiet, { pause: 'locationOff' }), false);
+      // Hidden, a break, a block and Arrive & leave: no spot to read, so no word about their phone.
+      assert.equal(asks(null), false);
+      assert.equal(asks(quiet, { freshness: 'break' }), false);
+    },
+  ],
+  [
+    'those words live on their page only, name no cause, and open no share sheet',
+    () => {
+      assert.match(page, /title='Sharing may be paused'\s+body='Ask them to open Waybi\.'/);
+      assert.doesNotMatch(row, /may be paused|open Waybi/);
+      assert.doesNotMatch(page, /Share\.share/);
     },
   ],
   [

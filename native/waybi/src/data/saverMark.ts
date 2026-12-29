@@ -2,6 +2,7 @@
 // is `saverOn`'s to say (./spots), the only place that knows how long the mark lasts. Pure, with type imports only, so
 // scripts/checkSharingGap.mjs runs it.
 import type { LivePause } from '../live/liveDot';
+import type { Freshness } from './freshness';
 import type { LiveSpot } from './spots';
 
 /**
@@ -20,3 +21,18 @@ export function lastSaverWord(
   const endedAt = live?.current ? live.atMs : null;
   return saidAt !== null && endedAt !== null && endedAt > saidAt ? null : saidAt;
 }
+
+/**
+ * Whether to suggest asking someone to open Waybi (Nova, Dec 29): their phone's last word was that power saving is on,
+ * and it has been quiet for so long that the mark has ended. The phone may have stopped Waybi, or have no signal; nobody
+ * else can tell which, so the words are true for both. The next spot ends it, as does a pause with its own reason.
+ */
+export const mayNeedOpening = (
+  /** `lastSaverWord`: null on a break and for anyone whose spot the viewer can't read. */
+  {
+    saverAtMs,
+    saving,
+    freshness,
+    pause,
+  }: { saverAtMs: number | null; saving: boolean; freshness: Freshness; pause: LivePause | null },
+): boolean => saverAtMs !== null && !saving && freshness === 'lastKnown' && (pause === null || pause === 'saver');

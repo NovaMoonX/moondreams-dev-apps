@@ -1,6 +1,6 @@
 import { Button } from '@moondreams/native-ui';
-import { InfoIcon, Shield } from 'lucide-react-native';
-import { useEffect } from 'react';
+import { InfoIcon, Shield, Smartphone } from 'lucide-react-native';
+import { type ReactNode, useEffect } from 'react';
 import { AccessibilityInfo, Linking, Platform, Pressable, Text, View } from 'react-native';
 import { useCSSVariable } from 'uniwind';
 
@@ -39,6 +39,8 @@ type Props = PersonStatus & {
   nowMs: number;
   /** Their power saving is on, as far as their phone last said. */
   saving: boolean;
+  /** That ended with no newer spot (`mayNeedOpening`, src/data/saverMark.ts). */
+  mayNeedOpening: boolean;
   onBack: () => void;
   /** Offered while their Live is slowed: says what that means. */
   onExplainLive?: () => void;
@@ -63,6 +65,19 @@ function FactCard({ label, value, dot }: { label: string; value: string; dot?: '
   );
 }
 
+/** About their phone, under the facts: a sign, what's so, and what that means or what would help. */
+function PhoneCard({ testID, icon, title, body }: { testID: string; icon: ReactNode; title: string; body: string }) {
+  return (
+    <View testID={testID} accessible className='bg-muted flex-row items-center gap-3 rounded-[20px] px-4 py-3'>
+      <View className='bg-secondary h-10 w-10 items-center justify-center rounded-full'>{icon}</View>
+      <View className='min-w-0 flex-1'>
+        <Text className='font-sans-extrabold text-foreground text-base'>{title}</Text>
+        <Text className='text-muted-foreground font-sans text-sm'>{body}</Text>
+      </View>
+    </View>
+  );
+}
+
 /**
  * Why their spot may be behind, in words for now, never the past (Nova, Dec 29), and what brings it back, so someone who
  * needs to know can tell them. A phone that keeps sending through power saving only gets the softer line.
@@ -70,17 +85,28 @@ function FactCard({ label, value, dot }: { label: string; value: string; dot?: '
 function SavingCard({ isOld }: { isOld: boolean }) {
   const ink = String(useCSSVariable('--color-secondary-foreground') ?? '');
   return (
-    <View testID='person-saving' accessible className='bg-muted flex-row items-center gap-3 rounded-[20px] px-4 py-3'>
-      <View className='bg-secondary h-10 w-10 items-center justify-center rounded-full'>
-        <SavingIcon size={22} color={ink} />
-      </View>
-      <View className='min-w-0 flex-1'>
-        <Text className='font-sans-extrabold text-foreground text-base'>Power saving is on</Text>
-        <Text className='text-muted-foreground font-sans text-sm'>
-          {isOld ? 'Their spot may not update until they open Waybi.' : 'Their spot may update less often.'}
-        </Text>
-      </View>
-    </View>
+    <PhoneCard
+      testID='person-saving'
+      icon={<SavingIcon size={22} color={ink} />}
+      title='Power saving is on'
+      body={isOld ? 'Their spot may not update until they open Waybi.' : 'Their spot may update less often.'}
+    />
+  );
+}
+
+/**
+ * Once the power saving mark has ended with no newer spot. True for a phone that stopped Waybi and for one with no
+ * signal, so it names neither. Words only, no share button: people tell each other themselves (Nova, Dec 29).
+ */
+function AskToOpenCard() {
+  const ink = String(useCSSVariable('--color-secondary-foreground') ?? '');
+  return (
+    <PhoneCard
+      testID='person-may-be-paused'
+      icon={<Smartphone size={20} color={ink} strokeWidth={2} />}
+      title='Sharing may be paused'
+      body='Ask them to open Waybi.'
+    />
   );
 }
 
@@ -101,6 +127,7 @@ export function PersonPage({
   units,
   nowMs,
   saving,
+  mayNeedOpening,
   onBack,
   onExplainLive,
   blockRow,
@@ -218,7 +245,11 @@ export function PersonPage({
       ) : null}
 
       {/* A Live that slowed for it already says so in the line above. */}
-      {saving && !liveLine ? <SavingCard isOld={freshness === 'lastKnown'} /> : null}
+      {saving && !liveLine ? (
+        <SavingCard isOld={freshness === 'lastKnown'} />
+      ) : mayNeedOpening ? (
+        <AskToOpenCard />
+      ) : null}
 
       {/* What you can do now shares a row and wraps when larger text needs it (Nova, Dec 29: not every button needs the
           full width). Without the name, since the page is already theirs; screen readers keep it. */}

@@ -38,7 +38,7 @@ import { memberChangesAt, memberShows, showsSpot } from '@/data/breakTimes';
 import { memberName } from '@/data/circles';
 import { type Freshness, nextChangeAtMs, type Pace, personFreshness, readFreshness, readPace, spotTimeMs } from '@/data/freshness';
 import { useNoSignal } from '@/data/connection';
-import { lastSaverWord } from '@/data/saverMark';
+import { lastSaverWord, mayNeedOpening } from '@/data/saverMark';
 import { useGrants } from '@/data/grants';
 import { isRefusal, watchPatiently } from '@/data/patientWatch';
 import { peopleCount } from '@/data/peopleLine';
@@ -450,6 +450,8 @@ type Person = {
   saving: boolean;
   /** When that mark gives way to the clock with no newer spot. */
   savingUntilMs: number | null;
+  /** That mark ended with no newer spot, so someone may need to ask them to open Waybi (src/data/saverMark.ts). */
+  mayNeedOpening: boolean;
   /** When **Live** gives way to the spot's age. */
   liveUntilMs: number | null;
   /** How often their phone sends right now, which sets when **Last seen** shows (src/data/freshness.ts `readPace`). */
@@ -639,6 +641,8 @@ export default function MapHome() {
         ? null
         : lastSaverWord(read?.spot ?? null, dot ? { current: dot.current, pause: dot.pause, atMs: spotMs } : null);
     const saving = spot !== null && saverOn({ ...spot, saverAtMs }, serverNow);
+    // From then on nothing says power saving is on, a slowed Live's own line and badge included.
+    const needsOpening = mayNeedOpening({ saverAtMs, saving, freshness, pause: dot?.pause ?? null });
     const pending = (seesSpot(member) && read === undefined) || (seesLive(member) && liveRead === undefined);
     return {
       member,
@@ -648,15 +652,16 @@ export default function MapHome() {
       spotMs: onBreak ? null : spotMs,
       loading: sees && spot === null && pending,
       failed: spot === null && !pending && ((read?.failed ?? false) || (liveRead?.failed ?? false)),
-      liveLine: dot && !onBreak && dot.pause !== null ? liveDetail(dot, viewerPausedLine) : null,
+      liveLine: dot && !onBreak && !needsOpening && dot.pause !== null ? liveDetail(dot, viewerPausedLine) : null,
       liveActivity: dot && !onBreak && dot.pause === null ? liveDetail(dot, viewerPausedLine) : null,
       access,
       moving: dot?.moving ?? null,
       speedMps: dot?.speedMps ?? null,
       where: null,
-      slowed: !onBreak && (dot?.slowed ?? false),
+      slowed: !onBreak && !needsOpening && (dot?.slowed ?? false),
       saving,
       savingUntilMs: saving && saverAtMs !== null ? saverAtMs + SAVER_MARK_MS : null,
+      mayNeedOpening: needsOpening,
       liveUntilMs: onBreak ? null : (dot?.liveUntilMs ?? null),
       pace,
       stillQuiet,
@@ -1884,6 +1889,7 @@ export default function MapHome() {
                 failed={openPerson.failed}
                 liveLine={openPerson.liveLine}
                 saving={openPerson.saving}
+                mayNeedOpening={openPerson.mayNeedOpening}
                 // How far away they are has its own card on the page.
                 whereLine={whereOf(openPerson, () => null)}
                 place={openPerson.access === 'street' && openPerson.spot ? placeAt(openPerson.spot, circlePlaces) : null}

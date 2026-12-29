@@ -105,8 +105,22 @@ appId: dev.moondreams.waybi
     notVisible:
       id: person-saving
     timeout: 20000
+- extendedWaitUntil:
+    visible:
+      id: person-may-be-paused
+    timeout: 10000
 - waitForAnimationToEnd
 - takeScreenshot: 09-after-10-hours
+# The next spot, with power saving off, takes the card away.
+- runScript:
+    file: lib/last-seen.js
+    env:
+      AGE_MIN: '5'
+      ACCURACY: '20'
+- extendedWaitUntil:
+    notVisible:
+      id: person-may-be-paused
+    timeout: 20000
 - openLink: waybi://dev/components
 - extendedWaitUntil:
     visible: Components
