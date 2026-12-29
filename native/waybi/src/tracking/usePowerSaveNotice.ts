@@ -1,3 +1,4 @@
+import { getDatabase, onValue, ref } from '@react-native-firebase/database';
 import { useEffect, useState } from 'react';
 import { Platform } from 'react-native';
 
@@ -10,6 +11,7 @@ import {
 
 import {
   isTrackingAvailable,
+  savePowerSaveNotice,
   setSharingWindow,
 } from '../../modules/waybi-tracking';
 import { sharingWindow } from './sharingWindow';
@@ -43,6 +45,17 @@ export function usePowerSaveNotice(uid: string | null): void {
       stopIds();
       stopShares();
     };
+  }, [on, uid]);
+
+  // "Tell me right away" (`waybi/settings/{uid}/stopAlerts`, only the person and our server read it; missing means on).
+  // Its row and rule come from the store pictures lane's screens PR; the phone only follows it.
+  useEffect(() => {
+    if (!on || uid === null) return;
+    return onValue(
+      ref(getDatabase(), `waybi/settings/${uid}/stopAlerts`),
+      (snap) => savePowerSaveNotice(snap.val() !== false),
+      (error) => console.warn('Could not read the stop notification setting', error),
+    );
   }, [on, uid]);
 
   const key = (cids ?? []).slice().sort().join(',');

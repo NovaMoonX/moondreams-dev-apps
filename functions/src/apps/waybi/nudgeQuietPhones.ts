@@ -68,13 +68,13 @@ async function checkOne(root: Reference, uid: string, live: unknown, nowMs: numb
   if (plan.silent) {
     const tokens = answering.filter((d) => d.platform === 'android').map((d) => d.token);
     // Data only: Android wakes Waybi for it and may let it start its tracking service. Nothing shows. The first is high
-    // priority; the retries are normal, delivered when the phone next wakes (after power saving, say), so they keep a
+    // priority; the retries are normal, sent every hour for a day, each kept for an hour, so they keep a
     // longer life to wait for that.
     const priority = plan.priority ?? 'high';
     const answer = await getMessaging().sendEachForMulticast({
       tokens,
       data: { kind: 'waybi-quiet-check' },
-      android: { priority, ttl: (priority === 'high' ? 15 : 90) * 60 * 1000, collapseKey: 'waybi-quiet-check' },
+      android: { priority, ttl: (priority === 'high' ? 15 : 60) * 60 * 1000, collapseKey: 'waybi-quiet-check' },
     });
     logger.info('waybi.quiet.silent', { priority, sent: answer.successCount, failed: answer.failureCount });
   }

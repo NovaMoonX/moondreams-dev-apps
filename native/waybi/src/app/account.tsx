@@ -17,7 +17,6 @@ import { Pressable, Text, View } from 'react-native';
 import { useCSSVariable } from 'uniwind';
 
 import { isAccountGoneCode } from '@/account/accountGone';
-import { PowerSaveNoticeRow } from '@/account/PowerSaveNoticeRow';
 import { QuietAlertsRow } from '@/account/QuietAlertsRow';
 import {
   PendingDeletionCard,
@@ -287,7 +286,6 @@ export default function Account() {
           NOTIFICATIONS
         </Text>
         <QuietAlertsRow uid={user.uid} />
-        <PowerSaveNoticeRow />
       </View>
 
       <View accessibilityRole='radiogroup' className='gap-2'>

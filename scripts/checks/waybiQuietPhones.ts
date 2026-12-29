@@ -76,21 +76,21 @@ check('a still Android phone that answers the silent push with a spot is never n
 
 check("Nova's timing: silent first, then 1 hour, 4 hours and once a day for 3 days, then nothing", () => {
   const r = run({}, SPOT + 6 * 24 * HOUR);
-  assert.deepEqual(r.silent, [45, 90, 180, 360, 720, 1440]);
+  assert.deepEqual(r.silent, [45, 120, 180, 240, 300, 360, 420, 480, 540, 600, 660, 720, 780, 840, 900, 960, 1020, 1080, 1140, 1200, 1260, 1320, 1380, 1440]);
   assert.deepEqual(r.notified, [1, 4, 28, 52, 76]);
 });
 
-check('retries: the silent push again at 1.5, 3, 6, 12 and 24 hours, high priority first and normal after', () => {
-  assert.deepEqual(RETRY_AFTER_MS, [1.5 * HOUR, 3 * HOUR, 6 * HOUR, 12 * HOUR, 24 * HOUR]);
+check('retries: the silent push again every hour from 2 to 24 hours, high priority first and normal after', () => {
+  assert.deepEqual(RETRY_AFTER_MS, Array.from({ length: 23 }, (_, i) => (i + 2) * HOUR));
   const r = run({}, SPOT + 3 * 24 * HOUR);
-  assert.deepEqual(r.silent, [45, 90, 180, 360, 720, 1440]);
-  assert.deepEqual(r.priorities, ['high', 'normal', 'normal', 'normal', 'normal', 'normal']);
+  assert.deepEqual(r.silent, [45, 120, 180, 240, 300, 360, 420, 480, 540, 600, 660, 720, 780, 840, 900, 960, 1020, 1080, 1140, 1200, 1260, 1320, 1380, 1440]);
+  assert.deepEqual(r.priorities, ['high', ...Array(23).fill('normal')]);
 });
 
 check('retries stop once a spot comes: a phone that answers the 3-hour retry gets nothing more', () => {
   const back = SPOT + 3 * HOUR + 2 * MIN;
   const r = run({}, back + 30 * MIN, [back]);
-  assert.deepEqual(r.silent, [45, 90, 180]);
+  assert.deepEqual(r.silent, [45, 120, 180]);
   assert.equal(r.state, null, 'a fresh spot clears what was kept');
 });
 
@@ -103,7 +103,7 @@ check('retries only go to Android phones, and never to someone Hidden or on a br
 
 check('retries go whatever the notification setting says: they fix tracking, they show nothing', () => {
   const r = run({ alertsOn: false }, SPOT + 2 * 24 * HOUR);
-  assert.deepEqual(r.silent, [45, 90, 180, 360, 720, 1440]);
+  assert.deepEqual(r.silent, [45, 120, 180, 240, 300, 360, 420, 480, 540, 600, 660, 720, 780, 840, 900, 960, 1020, 1080, 1140, 1200, 1260, 1320, 1380, 1440]);
   assert.deepEqual(r.notified, []);
 });
 
@@ -111,9 +111,9 @@ check('a first check that comes late sends one push, not every retry already pas
   const first = planQuiet(base({ nowMs: SPOT + 7 * HOUR }));
   assert.equal(first.silent, true);
   assert.equal(first.priority, 'high');
-  assert.equal(first.next?.retries, 3, '1.5, 3 and 6 hours count as done');
+  assert.equal(first.next?.retries, 6, '2 to 7 hours count as done');
   const next = planQuiet(base({ nowMs: SPOT + 7 * HOUR + SILENT_WAIT_MS, state: first.next }));
-  assert.equal(next.silent, false, 'the next retry is at 12 hours');
+  assert.equal(next.silent, false, 'the next retry is at 8 hours');
   // A state kept before retries existed (no count) picks up from when its first push went.
   const old = planQuiet(base({ nowMs: SPOT + 3 * HOUR, state: { spotAt: SPOT, silentAt: SPOT + 45 * MIN, notified: 1 } }));
   assert.equal(old.silent, true);
@@ -124,7 +124,7 @@ check("the phone's own power-saving notification stands for the server's next qu
   // Power saving on 10 minutes after the last spot: the phone notified its person itself.
   const r = run({ announcedAt: SPOT + 10 * MIN }, SPOT + 6 * 24 * HOUR);
   assert.deepEqual(r.notified, [4, 28, 52, 76], 'the 1-hour one is skipped; the rest go, in case Android took the phone\'s away');
-  assert.deepEqual(r.silent, [45, 90, 180, 360, 720, 1440], 'retries still go');
+  assert.deepEqual(r.silent, [45, 120, 180, 240, 300, 360, 420, 480, 540, 600, 660, 720, 780, 840, 900, 960, 1020, 1080, 1140, 1200, 1260, 1320, 1380, 1440], 'retries still go');
   // Announced after the 1-hour notification: the 4-hour one is the one skipped.
   assert.deepEqual(run({ announcedAt: SPOT + 2 * HOUR }, SPOT + 30 * HOUR).notified, [1, 28]);
   // An announcement from before this spot is about an earlier spell, and skips nothing.
@@ -137,7 +137,7 @@ check('a new spot starts over', () => {
   const back = SPOT + 5 * HOUR;
   const r = run({}, back + 2 * HOUR, [back]);
   assert.deepEqual(r.notified, [1, 4, 1]);
-  assert.deepEqual(r.silent, [45, 90, 180, 45, 90]);
+  assert.deepEqual(r.silent, [45, 120, 180, 240, 45, 120]);
 });
 
 check('the silent push gets its wait before any notification', () => {

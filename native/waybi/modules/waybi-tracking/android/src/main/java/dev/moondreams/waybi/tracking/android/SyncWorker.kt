@@ -106,12 +106,17 @@ class SyncWorker(context: Context, params: WorkerParameters) : Worker(context, p
             val state = TrackingController.state
             // This write replaces the whole spot, so the reason the app put on it while stopped goes up with it.
             val stopped = TrackingController.stoppedReason()?.let { mapOf("stopped" to it) } ?: emptyMap()
+            // While power saving is on, the spot says so with the server's time, so the people who already see this
+            // spot see the power saving mark (Nova's yes, Dec 29). Closed by the mode, Waybi can't say it ended, so
+            // viewers show the mark for at most 10 hours after this time; the next spot without it clears it.
+            val power = applicationContext.getSystemService(Context.POWER_SERVICE) as? android.os.PowerManager
+            val saver = if (power?.isPowerSaveMode == true) mapOf("saverAtMs" to ServerValue.TIMESTAMP) else emptyMap()
             updates["waybi/live/$uid"] = newest.filterKeys { it != "reason" } + mapOf(
                 "atMs" to newestAt,
                 "mode" to state.mode.name,
                 "freshness" to state.freshness.name,
                 "updatedAt" to ServerValue.TIMESTAMP,
-            ) + stopped
+            ) + stopped + saver
         }
         return updates to batch.map { (at, row) -> at to (row["reason"] as String) }
     }

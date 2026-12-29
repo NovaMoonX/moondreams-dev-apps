@@ -38,9 +38,8 @@ internal object PowerSaveNotice {
     fun isOn(context: Context) = prefs(context).getBoolean(ON, true)
 
     /**
-     * TODO(rule): Nova asked for this to sit beside "When my location stops updating" (`waybi/settings/{uid}`), but
-     * those rules refuse any field they don't list, so it would need a database rule (`powerSaveAlerts`, a boolean).
-     * Until that rule is added it is kept on this phone, and a second phone has its own.
+     * Follows "Tell me right away" (`waybi/settings/{uid}/stopAlerts`, missing means on), which the app reads and
+     * hands over here (usePowerSaveNotice), so the phone can decide while Waybi's screens are closed.
      */
     fun setOn(context: Context, on: Boolean) {
         prefs(context).edit().putBoolean(ON, on).apply()

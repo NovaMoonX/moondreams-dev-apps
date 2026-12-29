@@ -7,7 +7,7 @@
 //
 // Retries (Dec 29): Samsung's Maximum power saving closes Waybi, and tracking never came back after the mode ended. A
 // push sent while the mode is on finds Waybi held back, so the silent push is sent again at RETRY_AFTER_MS of quiet, at
-// normal priority (Android delivers it when the phone next wakes, and it costs no high-priority allowance). One of
+// normal priority, every hour for the first day (delivered at once when the phone isn't asleep, and it costs no high-priority allowance; whether one sent during the mode survives isn't known, so the next one tries again). One of
 // those lands after the mode is off and starts tracking again. A force-stopped Waybi gets no push at all; only
 // opening it helps, which the notifications ask for.
 //
@@ -34,8 +34,13 @@ export const SILENT_WAIT_MS = 15 * MIN;
 /** Hours of quiet (since the newest spot) at which the person is notified: after 1 hour, 4 hours, then daily for 3 days. */
 export const NOTIFY_AFTER_HOURS: readonly number[] = [1, 4, 28, 52, 76];
 
-/** Hours of quiet at which the silent push is sent again, at normal priority, after the first one at QUIET_AFTER_MS. */
-export const RETRY_AFTER_MS: readonly number[] = [1.5 * HOUR, 3 * HOUR, 6 * HOUR, 12 * HOUR, 24 * HOUR];
+/**
+ * Quiet at which the silent push is sent again, at normal priority, after the first one at QUIET_AFTER_MS: every hour
+ * from 2 hours to 24, so sharing picks up within about an hour of power saving ending (Nova, Dec 29: picking sharing
+ * back up once the mode is off comes first). Normal priority has no limit that hourly sends would hit (Firebase's
+ * message priority page); a push sent while the mode holds Waybi back may be lost, so the next one tries again.
+ */
+export const RETRY_AFTER_MS: readonly number[] = Array.from({ length: 23 }, (_, i) => (i + 2) * HOUR);
 
 /** The Android notification tag shared by the server's quiet-phone notifications and the phone's power-saving one. */
 export const QUIET_TAG = 'waybi-quiet';
