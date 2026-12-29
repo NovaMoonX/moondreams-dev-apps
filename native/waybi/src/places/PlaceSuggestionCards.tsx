@@ -78,6 +78,9 @@ export function usePlaceOffers(input: {
   const { uid, inFront, now, mine, places, here, blocked, circleName } = input;
   const [memory, setMemory] = useState<SuggestionMemory | null>(null);
   const [version, setVersion] = useState(0);
+  // Bumped while a stay waits for its spot's map data, so the offer is decided again once the data is in (the map's
+  // clock only moves on a redraw, which can be minutes away; #2022's place-ideas run waited 90 s for nothing).
+  const [tilesTry, setTilesTry] = useState(0);
   const quietNow = isQuiet(mine, now);
   // A pretend stay from the debug Details or a screens flow stands in for the phone's own points (./trialStay.ts).
   const trial = useTrialStay();
@@ -116,6 +119,7 @@ export function usePlaceOffers(input: {
       ? kindsAtSpot({ lat: stay.spot.lat, lon: stay.spot.lng })
       : null;
     return {
+      waitsForTiles: !!stay && kinds === null,
       keep: stopToKeep(stay, new Date(at).getTimezoneOffset()),
       answer: shouldSuggestPlace({
         now: at,
@@ -135,7 +139,13 @@ export function usePlaceOffers(input: {
         offsetMinutes: new Date(at).getTimezoneOffset(),
       }),
     };
-  }, [uid, inFront, memory, minute, places, trial]);
+  }, [uid, inFront, memory, minute, places, trial, tilesTry]); // eslint-disable-line react-hooks/exhaustive-deps -- tilesTry reads the map data again
+  const waitsForTiles = stayAnswer?.waitsForTiles === true;
+  useEffect(() => {
+    if (!waitsForTiles || !inFront) return undefined;
+    const timer = setTimeout(() => setTilesTry((n) => n + 1), 2000);
+    return () => clearTimeout(timer);
+  }, [waitsForTiles, inFront, tilesTry]);
 
   const keep = stayAnswer?.keep ?? null;
   useEffect(() => {

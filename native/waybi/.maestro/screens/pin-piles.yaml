@@ -10,7 +10,10 @@ appId: dev.moondreams.waybi
 - setLocation:
     latitude: 40.6782
     longitude: -73.9442
-- runFlow: lib/start.yaml
+- runFlow:
+    file: lib/start.yaml
+    env:
+      PHONE_SET: 'yes'
 - runScript: lib/45-pile.js
 - extendedWaitUntil:
     visible:

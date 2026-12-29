@@ -1050,11 +1050,27 @@ export default function MapHome() {
             (pile
               ? named.find((point) => point.label === 'pile' || pile.ids.some((id) => (id === ME ? 'me' : byUid[id]?.name) === point.label))
               : undefined) ?? named.find((point) => point.label !== 'me');
-          const emptyX = pileAt && pileAt.x > mapSize.width / 2 ? mapSize.width * 0.12 : mapSize.width * 0.88;
+          // The side away from the pile first, then the other side, then just under the top controls: the first spot
+          // under no cover and 56pt from every pin (on the OnePlus 12 at large text the pile's height met the top controls,
+          // and the tap opened Report a problem, #2022's run).
+          const away = pileAt && pileAt.x > mapSize.width / 2 ? 0.12 : 0.88;
+          const clearY = controlsBottom + 32;
+          const emptyAt = pileAt
+            ? ([
+                [mapSize.width * away, pileAt.y],
+                [mapSize.width * (1 - away), pileAt.y],
+                [mapSize.width * away, clearY],
+                [mapSize.width * (1 - away), clearY],
+              ] as const).find(
+                ([x, y]) =>
+                  !covers.some(({ box }) => x >= box.left && x <= box.right && y >= box.top && y <= box.bottom) &&
+                  named.every((point) => Math.hypot(point.x - x, point.y - y) >= 56),
+              ) ?? [mapSize.width * away, pileAt.y]
+            : null;
           setPinPoints(
             [
               ...named.map((point) => `${point.label}@${px(point.x, point.y)}`),
-              ...(pileAt ? [`empty@${px(emptyX, pileAt.y)}`] : []),
+              ...(emptyAt ? [`empty@${px(emptyAt[0], emptyAt[1])}`] : []),
               // Center on me's own touch box, so a flow can tap just outside it and see the map take that tap.
               ...(center ? [`center-box@${px(center.left - left, center.top - top)},${px(center.right - left, center.bottom - top)}`] : []),
               // Only the pins the frame was made around; before any frame, every pin.
