@@ -1,12 +1,20 @@
 # Waybi feedback log
 
-Everything the owner reports about Waybi, newest first: what she saw, where, what changed because of it and where it stands. It feeds the help center (`docs/waybi/help/`): a report that a person could meet too gets a help answer, which comes to the owner for review before it's published (owner, Dec 23).
+Everything the owner reports about Waybi, newest first: what she saw, where, what changed because of it and where it stands. It feeds the help center (`docs/waybi/help/`): a report that a person could meet too gets a help answer, checked against the copy guide in review; the owner sees one only when she asks (owner, Dec 29: "Telling me something has or will have a FAQ entry is sufficient").
 
 **How it stays current.** The channel passes each new piece of feedback to the build lane as an entry here. A PR that answers feedback carries the `feedback` label and updates its entry (status and PR) in the same PR; the `Waybi PR sections` check fails a `feedback` PR that leaves this file alone. The lane check audits this log against the owner's messages every two hours.
 
 **Status** is one of: **Fixed in** (a release or PR on main), **In progress** (a PR is open), **Planned** (in a named release, no PR yet), **Rule** (a way of working, written down), **Looking into it**.
 
 Help answer: **Yes** when a person could meet the same thing (with its draft in `help/` once written), **No** when only the build could.
+
+## Dec 29
+
+| When (ET) | What she saw or said | What changed | Status | Help answer |
+| --------- | -------------------- | ------------ | ------ | ----------- |
+| 10:56 AM | On FAQ entries: "I don't need to see the FAQ entry unless I request. Telling me something has or will have a FAQ entry is sufficient." | FAQ entries are still written with every saved-data change and checked against the copy guide in review, but no longer come to her as items. | Rule | No |
+| 10:47 AM | On how long the server keeps the time you start sharing again ([#2023](https://github.com/NovaMoonX/moondreams-dev-apps/pull/2023)): a FAQ entry is "the type of information we'd add and I shouldn't need to propose it first", and what deletes saved data "should be raised in sessions, without me prompting it". | Every PR that saves, keeps or shares personal data has a **Saved data** section: what's saved, who can read it, what deletes it and when, what if that fails, account deletion, and its FAQ entry. The PR sections check fails one that changes a data rule or a stored path without it. | Rule | No |
+| 10:42 AM | On reading the public map around sample areas ([#2012](https://github.com/NovaMoonX/moondreams-dev-apps/pull/2012)): "Why is this necessary? And why are you stopping to ask me?", then "when something shouldn't have reached me, we should always consider how to prevent it from happening again." | What let it through: any open question could be an owner item. Now an item says which of four kinds it is (what people see or what's saved, no undo, her call, her step), and the PR sections check fails one that doesn't; anything else the session settles and lists. | Rule | No |
 
 ## Dec 28
 

@@ -20,6 +20,14 @@
 //    (the owner, Dec 24: "it should have caught it").
 // 5. Any PR that adds a phone screen says which of two or three drawn layouts it built and why, on a
 //    "**Layouts considered:**" line (mobile-design.md "Draw two or three layouts before building a screen").
+// 6. Any PR, in every app, that changes a data rule (database.rules.json, firestore.rules, storage.rules) or adds a
+//    stored path in Waybi's data code has a "## Saved data" section saying, in plain words, what is saved, who can read
+//    it, what deletes it and when at the latest, what happens if that deletion fails, that account deletion covers it,
+//    and the FAQ entry it needs or why none (the owner, Dec 29: "That's the type of technical info which should be
+//    raised in sessions, without me prompting it", and a FAQ entry "I shouldn't need to propose").
+// 7. Any PR, in every app: each open item for the owner (`- [ ] … (who: owner)` or `(who: Nova)`) says which kind it is,
+//    `why: people`, `why: no undo`, `why: her call` or `why: her step` (CLAUDE.md "Only four kinds of question reach
+//    the owner"; the owner, Dec 29: "Why is this necessary? And why are you stopping to ask me?").
 // Input: PR_BODY, PR_LABELS (comma-separated), CHANGED and ADDED (newline-separated paths) and HEAD_SHA. `tsx` with
 // --self-test runs the cases below.
 import assert from 'node:assert/strict';
@@ -34,6 +42,23 @@ export const PRINCIPLES = ['Intuitive', 'Transparent', 'Trustworthy'] as const;
 const FORMER: Partial<Record<(typeof PRINCIPLES)[number], string>> = { Intuitive: 'Simple' };
 export const FEEDBACK_LOG = 'docs/waybi/feedback-log.md';
 export const PERSONAS_LINE = /\*\*Checked against personas:?\*\*:?\s*\S/;
+export const SAVED_HEADING = '## Saved data';
+export const SAVED_LINES = [
+  "What's saved",
+  'Who can read it',
+  'What deletes it',
+  'If deletion fails',
+  'Account deletion',
+  'FAQ',
+] as const;
+// A data rule in any app: who may read or write what.
+const RULE_FILES = ['database.rules.json', 'firestore.rules', 'storage.rules'];
+// Waybi's code that writes to the database: a new path here is new data saved about someone.
+const WAYBI_DATA_CODE = [/^native\/waybi\/src\/data\//, /^native\/waybi\/modules\//, /^functions\/src\/apps\/waybi\//];
+// An added line that names a database path: ref('waybi/…'), child(`…`), doc('…'), collection("…").
+const NEW_PATH = /^\+(?!\+).*\b(?:ref|child|doc|collection|collectionGroup)\(\s*(?:\w+\s*,\s*)?[`'"]/m;
+export const KINDS = ['people', 'no undo', 'her call', 'her step'] as const;
+const OPEN_OWNER_ITEM = /^\s*[-*]\s+\[ \]\s+.*\(who:[^)]*\b(?:owner|nova)\b[^)]*\)/gim;
 
 // What ships to the people who use Waybi: the app's code, art and native modules, its server functions, its web pages
 // and the copy they share.
@@ -212,6 +237,37 @@ export function bareReferences(body: string): string[] {
   return [...new Set(text.match(/(?<![\w/&#])#\d{3,}\b/g) ?? [])];
 }
 
+/** Whether the PR changes a data rule, or adds a stored path in Waybi's data code (read from the PR's own diff). */
+export function savesData(changed: string[], diffOf?: (path: string) => string | null): boolean {
+  if (changed.some((path) => RULE_FILES.includes(path))) return true;
+  return changed.some(
+    (path) =>
+      WAYBI_DATA_CODE.some((pattern) => pattern.test(path)) &&
+      !NOT_PRODUCT.some((pattern) => pattern.test(path)) &&
+      diffOf !== undefined &&
+      NEW_PATH.test(diffOf(path) ?? ''),
+  );
+}
+
+/** What the saved data section is missing. */
+export function savedDataProblems(body: string): string[] {
+  const text = section(body, SAVED_HEADING);
+  if (text === null)
+    return [
+      `This PR changes a data rule or adds a stored path: add a "${SAVED_HEADING}" section with a line each for ${SAVED_LINES.map((name) => `**${name}:**`).join(', ')} (CLAUDE.md "Saved data is explained up front").`,
+    ];
+  return SAVED_LINES.filter(
+    (name) => !new RegExp(`\\*\\*${name.replace(/'/g, "['’]")}:?\\*\\*:?\\s*:?\\s*\\S`).test(text),
+  ).map((name) => `The saved data section needs a "**${name}:**" line.`);
+}
+
+/** Open items for the owner that don't say which of the four kinds they are. */
+export function unsortedOwnerItems(body: string): string[] {
+  return (body.match(OPEN_OWNER_ITEM) ?? [])
+    .filter((line) => !new RegExp(`\\bwhy:\\s*(?:${KINDS.join('|')})\\b`, 'i').test(line))
+    .map((line) => line.trim().replace(/^[-*]\s+\[ \]\s+/, '').slice(0, 80));
+}
+
 /** What is missing, as lines for the job's output; empty when the PR passes. */
 export function problems(
   body: string,
@@ -255,6 +311,12 @@ export function problems(
     found.push(
       `Link every PR and issue the body names, as [#1234](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1234): ${bare.join(', ')} ${bare.length === 1 ? 'is' : 'are'} not linked.`,
     );
+  if (savesData(changed, diffOf)) found.push(...savedDataProblems(body));
+  unsortedOwnerItems(body).forEach((item) =>
+    found.push(
+      `Owner item "${item}…" doesn't say which kind it is: add why: people, why: no undo, why: her call or why: her step inside its (who: …), or settle it yourself and write what you chose and why under **Decisions I made for you** (CLAUDE.md "Only four kinds of question reach the owner").`,
+    ),
+  );
   if (labels.includes('feedback') && !changed.includes(FEEDBACK_LOG))
     found.push(
       `This PR is labelled feedback: add or update its entry in ${FEEDBACK_LOG}.`,
@@ -402,7 +464,21 @@ if (process.argv.includes('--self-test')) {
     assert.deepEqual(since(reviewed), ['s/map.tsx']);
     rmSync(dir, { recursive: true, force: true });
   }
-  console.log('Waybi PR sections: 31 cases pass.');
+  {
+    const saved = `${SAVED_HEADING}\n- **What's saved:** the time you start sharing again.\n- **Who can read it:** only the server.\n- **What deletes it:** \`expireRestarts\`, within a day.\n- **If deletion fails:** the next run takes it.\n- **Account deletion:** \`deleteDueAccounts\` removes it.\n- **FAQ:** none, since nobody sees it.\n`;
+    assert.equal(problems('', [], ['database.rules.json']).length, 1);
+    assert.deepEqual(problems(saved, [], ['database.rules.json']), []);
+    assert.equal(problems(saved.replace(/- \*\*FAQ:\*\*.*\n/, ''), [], ['firestore.rules']).length, 1);
+    const diff = () => "@@ -1 +1 @@\n+  await set(ref(db, `waybi/restarts/${uid}`), now);\n";
+    assert.equal(savesData(['native/waybi/src/data/shares.ts'], diff), true);
+    assert.equal(savesData(['native/waybi/src/data/shares.ts'], () => '@@ -1 +1 @@\n+const x = 1;\n'), false);
+    assert.equal(savesData(['native/waybi/src/data/shares.test.ts'], diff), false);
+    const item = (tail: string) => `## Items for Nova\n- [ ] Is this fine? (who: Nova${tail})\n`;
+    assert.equal(problems(item(''), [], []).length, 1);
+    assert.deepEqual(problems(item(', why: her call'), [], []), []);
+    assert.deepEqual(problems('- [x] Is this fine? (who: Nova) Nova: "Yes"\n', [], []), []);
+  }
+  console.log('Waybi PR sections: 40 cases pass.');
 } else {
   const labels = (process.env.PR_LABELS ?? '')
     .split(',')
