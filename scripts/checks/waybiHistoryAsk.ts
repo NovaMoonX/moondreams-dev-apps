@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 
 import {
   HISTORY_ASK_GAP_MS,
@@ -7,6 +8,12 @@ import {
   askForDay,
   dayAskPush,
   dayYesPush,
+  ENDED_ASK_KEPT_MS,
+  HISTORY_ANSWER_WITHIN_MS,
+  askIsDone,
+  forgetYesesNoLongerShared,
+  pruneDayAsks,
+  type DayAskRetentionStore,
   type DayChoice,
   type HistoryAskRecord,
   type HistoryAskStore,
@@ -246,5 +253,183 @@ await check(
       assert.ok(!/\bnote\b/i.test(`${push.title} ${push.body}`));
   },
 );
+
+// The rules: the asker reads only when they asked, never the answer, so a Not now can't be told from no answer, even
+// by reading the database (owner, Dec 29). The emulator run (rtdbRules.py) checks the same reads live.
+await check('the asker can read only when they asked, never the answer', () => {
+  const rules = JSON.parse(readFileSync('database.rules.json', 'utf8'));
+  const asks = rules.rules.waybi.historyAsks.$owner;
+  assert.equal(asks['.read'], 'auth != null && auth.uid === $owner');
+  assert.equal(
+    asks.$asker['.read'],
+    undefined,
+    'the asker reads the whole ask',
+  );
+  assert.equal(
+    asks.$asker.askedAt['.read'],
+    'auth != null && auth.uid === $asker',
+  );
+  assert.deepEqual(Object.keys(asks.$asker), ['askedAt']);
+  assert.equal(asks['.write'], undefined);
+});
+
+// The daily job and leaving a circle, against an in-memory database.
+function retention(
+  asks: Record<string, Record<string, unknown>>,
+  yeses: Record<string, Record<string, DayChoice>>,
+  circles: Record<string, string[]>,
+  opts: { onRemove?: (owner: string, asker: string) => void } = {},
+) {
+  const store: DayAskRetentionStore = {
+    askOwners: async () => Object.keys(asks),
+    asksTo: async (o) => ({ ...(asks[o] ?? {}) }),
+    removeAskIf: async (o, a, done) => {
+      opts.onRemove?.(o, a);
+      const now = asks[o]?.[a] ?? null;
+      if (now === null || !done(now)) return false;
+      delete asks[o][a];
+      return true;
+    },
+    yesOwners: async () => Object.keys(yeses),
+    yesesOf: async (o) => Object.keys(yeses[o] ?? {}),
+    membersOf: async (cid) =>
+      Object.keys(circles).filter((u) => circles[u].includes(cid)),
+    shareACircle: async (a, b) =>
+      (circles[a] ?? []).some((cid) => (circles[b] ?? []).includes(cid)),
+    removeYeses: async (a, b) => {
+      delete yeses[a]?.[b];
+      delete yeses[b]?.[a];
+    },
+  };
+  return store;
+}
+
+const yesOn = { day: '2026-12-01', at: NOW - 30 * DAY };
+
+await check(
+  'an ended ask goes within 30 days of ending, an open or recent one stays',
+  async () => {
+    const answeredLongAgo = {
+      askedAt: NOW - 40 * DAY,
+      answer: 'notNow',
+      answeredAt: NOW - ENDED_ASK_KEPT_MS,
+    };
+    const answeredLately = {
+      askedAt: NOW - 40 * DAY,
+      answer: 'yes',
+      answeredAt: NOW - ENDED_ASK_KEPT_MS + 1,
+    };
+    const unansweredLongAgo = {
+      askedAt: NOW - HISTORY_ANSWER_WITHIN_MS - ENDED_ASK_KEPT_MS,
+    };
+    const open = { askedAt: NOW - DAY };
+    assert.equal(askIsDone(answeredLongAgo, NOW), true);
+    assert.equal(askIsDone(answeredLately, NOW), false);
+    assert.equal(askIsDone(unansweredLongAgo, NOW), true);
+    assert.equal(askIsDone(open, NOW), false);
+    assert.equal(
+      askIsDone({ junk: true }, NOW),
+      true,
+      'a record that is no ask goes',
+    );
+    // Never later than 30 days after it ended, with the job running daily.
+    assert.ok(ENDED_ASK_KEPT_MS + DAY <= 30 * DAY);
+    const asks = {
+      kai: {
+        maya: answeredLongAgo,
+        sam: answeredLately,
+        ana: unansweredLongAgo,
+        bo: open,
+      },
+    };
+    const r = await pruneDayAsks(retention(asks, {}, {}), NOW);
+    assert.deepEqual(r, { asks: 2, yeses: 0, stopped: false });
+    assert.deepEqual(Object.keys(asks.kai).sort(), ['bo', 'sam']);
+  },
+);
+
+await check('a new ask written while the job runs is never lost', async () => {
+  const asks: Record<string, Record<string, unknown>> = {
+    kai: { maya: { askedAt: NOW - 60 * DAY } },
+  };
+  // Maya asks again between the job's read and its delete: the delete sees the new ask and leaves it.
+  const store = retention(
+    asks,
+    {},
+    {},
+    {
+      onRemove: (o, a) => {
+        asks[o][a] = { askedAt: NOW };
+      },
+    },
+  );
+  const r = await pruneDayAsks(store, NOW);
+  assert.equal(r.asks, 0);
+  assert.deepEqual(asks.kai.maya, { askedAt: NOW });
+});
+
+await check(
+  'the daily job removes a yes between people who share no circle now',
+  async () => {
+    const yeses = { kai: { maya: yesOn, sam: yesOn } };
+    const r = await pruneDayAsks(
+      retention({}, yeses, { kai: ['book'], maya: ['book'], sam: ['work'] }),
+      NOW,
+    );
+    assert.deepEqual(r, { asks: 0, yeses: 1, stopped: false });
+    assert.deepEqual(Object.keys(yeses.kai), ['maya']);
+  },
+);
+
+await check('the daily job stops at its deadline and says so', async () => {
+  const asks = { kai: { maya: { askedAt: 1 } }, lee: { maya: { askedAt: 1 } } };
+  let t = 0;
+  const r = await pruneDayAsks(retention(asks, {}, {}), NOW, {
+    deadlineMs: 1,
+    clock: () => t++,
+  });
+  assert.equal(r.stopped, true);
+  assert.equal(r.asks, 1);
+});
+
+await check(
+  'leaving the last shared circle removes the yes both ways; coming back means asking again',
+  async () => {
+    const yeses = { kai: { maya: yesOn, ana: yesOn }, maya: { kai: yesOn } };
+    // Maya just left Book club; Ana is still in Family with Kai.
+    const circles = {
+      kai: ['book', 'family'],
+      maya: [],
+      ana: ['family', 'book'],
+    };
+    const cleared = await forgetYesesNoLongerShared(
+      retention({}, yeses, circles),
+      'maya',
+      'book',
+    );
+    // Every pair that no longer shares a circle is cleared (Kai and Ana both), whether or not a yes was there.
+    assert.equal(cleared, 2);
+    assert.equal(yeses.kai.maya, undefined);
+    assert.equal(yeses.maya.kai, undefined);
+    assert.notEqual(yeses.kai.ana, undefined);
+    // Back in Book club: no yes, so the day reaches Maya only once Kai says yes again.
+    circles.maya = ['book'];
+    const db = memory({ kai: ['book'], maya: ['book'] }, { start: yesOn });
+    assert.deepEqual(await askForDay(db.store, 'maya', 'kai', NOW), {
+      ok: true,
+    });
+  },
+);
+
+await check('a break keeps the yes: still in the circle together', async () => {
+  const yeses = { kai: { maya: yesOn } };
+  const cleared = await forgetYesesNoLongerShared(
+    retention({}, yeses, { kai: ['book'], maya: ['book'] }),
+    'kai',
+    'book',
+  );
+  assert.equal(cleared, 0);
+  assert.notEqual(yeses.kai.maya, undefined);
+});
 
 console.log(`waybi history ask checks passed (${passed})`);

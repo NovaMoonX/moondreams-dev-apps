@@ -4,6 +4,7 @@ import { logger } from 'firebase-functions';
 import { onValueWritten } from 'firebase-functions/v2/database';
 
 import { recordBreak } from './breakIntervals.js';
+import { forgetWaybiDayYesesFor } from './historyAskCallables.js';
 import { readMemberRecord } from './sharingGrants.js';
 import {
   syncDirectShare,
@@ -47,11 +48,19 @@ const rtdbStore = (root: Reference): SharingStore => ({
     (await root.child(path).transaction(update, undefined, false)).committed,
 });
 
-/** Recomputes who sees whom through a circle whenever someone joins, leaves, is removed, or changes their level or break. */
+/**
+ * Recomputes who sees whom through a circle whenever someone joins, leaves, is removed, or changes their level or
+ * break, and on leaving removes a yes to see the other's day between them and anyone they no longer share a circle
+ * with.
+ */
 export const syncWaybiCircleMember = onValueWritten(
   { ...TRIGGER_OPTIONS, ref: '/waybi/circles/{cid}/members/{uid}' },
   async (event) => {
     const { cid, uid } = event.params;
+    // Leaving or being removed: coming back together means being asked again (owner, Dec 29). Before the sync, so
+    // the grant it writes already goes without that yes.
+    if (!event.data.after.exists())
+      await forgetWaybiDayYesesFor(event.data.after.ref.root, cid, uid);
     const store = rtdbStore(event.data.after.ref.root);
     const written = await syncMember(store, cid, uid, {
       joined: !event.data.before.exists() && event.data.after.exists(),

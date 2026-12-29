@@ -7,7 +7,11 @@ import {
 import { logger } from 'firebase-functions';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 
+import { pruneDayAsks } from './historyAsk.js';
+import { dayAskRetentionStore } from './historyAskCallables.js';
+import { removeOldHistoryForAll } from './historyDays.js';
 import { pruneOldPoints, type RetentionStore } from './pointRetention.js';
+import { historyStore } from './syncHistory.js';
 
 if (getApps().length === 0) {
   initializeApp();
@@ -89,7 +93,12 @@ const store = (): RetentionStore => {
   };
 };
 
-/** Removes kept points 30 days old or more, once a day, so a person's path is removed within a day of turning 30 days old. */
+/**
+ * Once a day: removes day history past keeping for everyone (days and the copy others read older than 30 days, clock
+ * marks and breaks past keeping, even for a phone that stopped uploading), asks to see a day that ended 29 days ago or
+ * more, and yeses between people who no longer share a circle; then kept points 30 days old or more, so a person's
+ * path is removed within a day of turning 30 days old. The small jobs go first: the points carry on from a cursor.
+ */
 export const pruneWaybiPoints = onSchedule(
   {
     schedule: '50 4 * * *',
@@ -99,8 +108,46 @@ export const pruneWaybiPoints = onSchedule(
   },
   async () => {
     const startedAt = Date.now();
+    const deadlineMs = startedAt + TIMEOUT_SECONDS * 1000 - DEADLINE_MARGIN_MS;
+    const root = getDatabase().ref();
+    // Each step is caught on its own, so one failing never stops the others.
+    try {
+      const owners = (
+        await Promise.all(
+          [
+            'waybi/history',
+            'waybi/historyShared',
+            'waybi/clock',
+            'waybi/breaks',
+          ].map((path) => shallowKeys(root, path)),
+        )
+      ).flat();
+      const history = await removeOldHistoryForAll(
+        historyStore(root),
+        owners,
+        startedAt,
+        { deadlineMs },
+      );
+      logger.info('waybi.history.pruned', history);
+    } catch (error) {
+      logger.error('waybi.history.pruneFailed', {
+        message: (error as Error)?.message ?? 'unknown',
+      });
+    }
+    try {
+      const asks = await pruneDayAsks(
+        dayAskRetentionStore(root, (path) => shallowKeys(root, path)),
+        startedAt,
+        { deadlineMs },
+      );
+      logger.info('waybi.dayAsk.pruned', asks);
+    } catch (error) {
+      logger.error('waybi.dayAsk.pruneFailed', {
+        message: (error as Error)?.message ?? 'unknown',
+      });
+    }
     const result = await pruneOldPoints(store(), startedAt, {
-      deadlineMs: startedAt + TIMEOUT_SECONDS * 1000 - DEADLINE_MARGIN_MS,
+      deadlineMs,
     });
     if (result.stoppedAt !== null)
       logger.warn('waybi.points.pruneStopped', result);
