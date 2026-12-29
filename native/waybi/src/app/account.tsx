@@ -28,6 +28,7 @@ import { useCSSVariable } from 'uniwind';
 
 import { isAccountGoneCode } from '@/account/accountGone';
 import { QuietAlertsRow } from '@/account/QuietAlertsRow';
+import { PlaceIdeasRow } from '@/places/PlaceIdeasRow';
 import {
   PendingDeletionCard,
   usePendingDeletion,
@@ -297,6 +298,13 @@ export default function Account() {
           NOTIFICATIONS
         </Text>
         <QuietAlertsRow uid={user.uid} />
+      </View>
+
+      <View className='gap-2'>
+        <Text className='font-sans-extrabold text-muted-foreground text-xs tracking-wide'>
+          PLACES
+        </Text>
+        <PlaceIdeasRow />
       </View>
 
       <View accessibilityRole='radiogroup' className='gap-2'>

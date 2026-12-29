@@ -17,6 +17,8 @@ export type SuggestionMemory = {
   /** Hidden and break times seen on this phone, so their spots never count; open while one is going on. */
   quiet: QuietSpan[];
   quietSince: number | null;
+  /** The person turned place ideas off (Account): no stops are kept and nothing is asked. Missing means on. */
+  ideasOff: boolean;
 };
 export const empty = (): SuggestionMemory => ({
   declinedCells: [],
@@ -25,6 +27,7 @@ export const empty = (): SuggestionMemory => ({
   stops: [],
   quiet: [],
   quietSince: null,
+  ideasOff: false,
 });
 const isStop = (x: unknown): x is KeptStop => {
   const s = x as Partial<KeptStop> | null;
@@ -61,6 +64,7 @@ export function readMemory(
       ),
       quietSince:
         typeof value.quietSince === 'number' ? value.quietSince : null,
+      ideasOff: value.ideasOff === true,
       stops: keepRecentStops(
         Array.isArray(value.stops) ? value.stops.filter(isStop) : [],
         now,

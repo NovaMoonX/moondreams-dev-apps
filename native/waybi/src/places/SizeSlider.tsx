@@ -8,7 +8,7 @@ import { formatDistance, type Units } from '@/lib/units';
 import { PLACE_SIZE_STOPS, settleRadius } from './placeModel';
 import { sizeLabelBoxes } from './sizeLabels';
 
-// How big a place is: a track from 60 to 500 m (200 ft to 0.3 mi) with four stops to tap, in the person's unit (owner,
+// How big a place is: a track from 107 to 500 m (350 ft to 0.3 mi) with four stops to tap, in the person's unit (owner,
 // Dec 21: "a slider with labeled stops", any size in between). The picked size is named above the slider, and the two
 // ends under it (./sizeLabels.ts). The sizes between two stops spread evenly between them. Dragging settles on a stop
 // when it lands close to one.

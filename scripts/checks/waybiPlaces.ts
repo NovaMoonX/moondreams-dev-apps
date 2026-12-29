@@ -19,6 +19,8 @@ import {
   placeHolding,
   kindForName,
   leavePlacesWrites,
+  MIN_PLACE_RADIUS_M,
+  OLDEST_MIN_PLACE_RADIUS_M,
   listNames,
   mergePlaces,
   ownPlacesIn,
@@ -59,15 +61,15 @@ const school = {
 };
 
 check('a size stays in range and lands on a nearby stop', () => {
-  assert.equal(settleRadius(40, 'metric'), 60);
+  assert.equal(settleRadius(40, 'metric'), 110);
   assert.equal(settleRadius(9000, 'metric'), 500);
   assert.equal(settleRadius(158, 'metric'), 150);
   assert.equal(settleRadius(220.4, 'metric'), 220);
   assert.equal(settleRadius(291, 'metric'), 300);
-  // In miles the stops are 200 ft, 500 ft, 0.2 mi and 0.3 mi.
+  // In miles the stops are 350 ft, 500 ft, 0.2 mi and 0.3 mi.
   assert.equal(settleRadius(158, 'imperial'), 152);
   assert.equal(settleRadius(313, 'imperial'), 322);
-  assert.equal(settleRadius(40, 'imperial'), 61);
+  assert.equal(settleRadius(40, 'imperial'), 107);
   // Saving keeps a size as it is, only in range, so a mile stop isn't moved onto a meter one.
   assert.equal(clampRadius(152), 152);
   assert.equal(clampRadius(640.2), 500);
@@ -474,14 +476,37 @@ check(
   },
 );
 
+check(
+  'a place saved smaller by an older version reads as 350 ft, and the rules still take it',
+  () => {
+    assert.equal(MIN_PLACE_RADIUS_M, 107);
+    const [own] = readOwnPlaces({
+      a: { ...school, radiusM: 60, createdAt: 1 },
+    });
+    assert.equal(own.radiusM, MIN_PLACE_RADIUS_M);
+    const [shared] = readCirclePlaces('c1', {
+      a: { ...school, radiusM: 61, createdBy: 'mom', addedByName: 'Mom' },
+    });
+    assert.equal(shared.radiusM, MIN_PLACE_RADIUS_M);
+    // Older phones can still save down to 60 m until they are blocked, so the database rule stays there for now.
+    const rules = readFileSync('database.rules.json', 'utf8');
+    assert.equal(OLDEST_MIN_PLACE_RADIUS_M, 60);
+    assert.ok(
+      rules.includes(
+        `newData.val() >= ${OLDEST_MIN_PLACE_RADIUS_M} && newData.val() <= 500`,
+      ),
+    );
+  },
+);
+
 check('the size stops read as round numbers in miles', () => {
   const stops = PLACE_SIZE_STOPS.imperial.map((stop) =>
     formatDistance(stop.meters, 'imperial'),
   );
-  assert.deepEqual(stops, ['200 ft', '500 ft', '0.2 mi', '0.3 mi']);
+  assert.deepEqual(stops, ['350 ft', '500 ft', '0.2 mi', '0.3 mi']);
   assert.deepEqual(
     PLACE_SIZE_STOPS.metric.map((stop) => stop.meters),
-    [60, 150, 300, 500],
+    [110, 150, 300, 500],
   );
 });
 

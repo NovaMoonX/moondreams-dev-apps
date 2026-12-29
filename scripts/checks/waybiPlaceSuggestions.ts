@@ -432,4 +432,10 @@ check(
   },
 );
 
+check('place ideas turned off are read back off, and missing means on', () => {
+  assert.equal(readMemory(null).ideasOff, false);
+  assert.equal(readMemory(JSON.stringify({ stops: [] })).ideasOff, false);
+  assert.equal(readMemory(JSON.stringify({ ideasOff: true })).ideasOff, true);
+});
+
 console.log(`${passed} checks passed`);

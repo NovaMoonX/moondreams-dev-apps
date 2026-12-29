@@ -9,7 +9,8 @@ export { quietSpans, readMemory, type SuggestionMemory };
 // the areas someone said "Not here" to, when Waybi last asked, which new circle places it already told about, and
 // long stops from the last 7 days (where, which day, how long; never Hidden or break time). Stops older than 7 days
 // are removed on every read and write. Signing out and deleting the account clear all of it, and so does deleting
-// the app.
+// the app. With place ideas turned off (Account), no stops and no Hidden or break times are kept, and turning it off
+// deletes both.
 
 const KEY = 'waybi:place-suggestions';
 /** A "Not here" is kept for good, but the list stays small: the oldest go past this many. */
@@ -17,6 +18,15 @@ const MAX_DECLINED = 200;
 const MAX_SHOWN = 200;
 
 let memory: SuggestionMemory | null = null;
+const listeners = new Set<() => void>();
+/**
+ * Called when place ideas are turned on or off, or the memory is cleared, so an open map and the Account switch
+ * follow. Not on other saves: the map reads the memory once per visit, so a card stays up until answered.
+ */
+export function onSuggestionMemory(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
 async function load(): Promise<SuggestionMemory> {
   memory ??= readMemory(await AsyncStorage.getItem(KEY).catch(() => null));
   return memory;
@@ -59,6 +69,7 @@ export async function rememberNewPlaceShown(key: string) {
 /** Keeps (or updates) the current long stop, and drops any older than 7 days. */
 export async function rememberStop(stop: KeptStop, now: number) {
   const current = await load();
+  if (current.ideasOff) return;
   const others = current.stops.filter((kept) => kept.since !== stop.since);
   await save({ ...current, stops: keepRecentStops([...others, stop], now) });
 }
@@ -74,6 +85,8 @@ export async function noteQuiet(
   endedAt: number = now,
 ) {
   const current = await load();
+  // Hidden and break times are kept only so place ideas never count those stops; with place ideas off, none are kept.
+  if (current.ideasOff) return;
   if (quietNow && current.quietSince === null)
     await save({ ...current, quietSince: now });
   if (!quietNow && current.quietSince !== null) {
@@ -85,8 +98,26 @@ export async function noteQuiet(
   }
 }
 
+/**
+ * Place ideas on or off (Account, on by default; owner, Dec 29). Off deletes the stops kept so far and keeps no new
+ * ones; the areas someone said "Not here" to stay, so turning it back on never brings those questions back.
+ */
+export async function setPlaceIdeas(on: boolean) {
+  const current = await load();
+  const now = Date.now();
+  await save(
+    on
+      ? // Nothing from before it was turned on counts: no Hidden or break times were kept meanwhile, so that time is
+        // treated as one quiet span (kept 7 days like any other).
+        { ...current, ideasOff: false, quiet: [{ from: 0, to: now }], quietSince: null }
+      : { ...current, ideasOff: true, stops: [], quiet: [], quietSince: null },
+  );
+  listeners.forEach((listener) => listener());
+}
+
 /** For sign-out and account deletion. */
 export async function forgetSuggestionMemory() {
   memory = empty();
+  listeners.forEach((listener) => listener());
   await AsyncStorage.removeItem(KEY).catch(() => undefined);
 }
