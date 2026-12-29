@@ -281,8 +281,12 @@ if timeout 30 adb root < /dev/null > /dev/null 2>&1 && timeout 30 adb wait-for-d
   # is still, so the right answer is no new spot (#1881's run kept none, Dec 25). The server only pushes after 45 min
   # with no spot; that case, the old spot let go and a fresh one kept at once, is ResumeTest's
   # openingAfterAGapAsksForAFreshSpotAndLetsTheOldOneGo, the same resume (opened) this handler calls.
+  # A still phone sends a heartbeat spot every 15 minutes (TrackingConfig.heartbeatMs), and only a gap past 20 minutes
+  # (staleAfterMs) makes a resume take a fresh spot at once; the wait here is shorter than that, so the new spot is the
+  # next heartbeat: up to 15 minutes after the last one kept. On a real phone the mode lasts longer, so the resume's
+  # fresh spot comes at once (TrackingEngine.afterGap). Up to 12 minutes, then: the heartbeat must land.
   woke=no; fresh=no; PUSHED=$(date +%s)
-  for _ in $(seq 1 36); do
+  for _ in $(seq 1 150); do
     # grep reads to the end (no -q): with pipefail, an early exit leaves the log reader killed by SIGPIPE, the pipeline
     # fails and a push that did arrive reads as lost (#2022, Dec 28: "tracking resumed" was in the log 6 s after it).
     feed_for 5
@@ -295,13 +299,13 @@ if timeout 30 adb root < /dev/null > /dev/null 2>&1 && timeout 30 adb wait-for-d
   echo "::group::Silent push: the phone's log after the push"
   after_push | grep -E "RNFirebase|FirebaseMessaging|HeadlessJs|ReactNativeJS|WaybiTracking|ActivityManager.*$PKG" | tail -n 60 || true
   echo "::endgroup::"
-  [ "$woke" = yes ] || fail "the server's silent push didn't reach Waybi's tracking within 3 minutes with Waybi closed."
+  [ "$woke" = yes ] || fail "the server's silent push didn't reach Waybi's tracking within 12 minutes with Waybi closed."
   if [ -n "$SELF" ]; then
     note "Silent push: not needed, Waybi's own check had started it; a new spot came: $fresh (${TOOK} s after the wait)."
   else
     note "Silent push: the push reached Waybi closed and resumed tracking; a new spot came: $fresh (${TOOK} s after the push)."
   fi
-  [ "$fresh" = yes ] || fail "tracking was resumed after power saving, but no new spot reached the server within 3 minutes."
+  [ "$fresh" = yes ] || fail "tracking was resumed after power saving, but no new spot reached the server within 12 minutes (one heartbeat)."
 
   echo "The server's silent push started Waybi after Android had ended its process, and resumed tracking (#1856)." >> "$OUT/proved.txt"
   # The notifications, with Waybi in the background so Android shows them itself, as it would from the server.
