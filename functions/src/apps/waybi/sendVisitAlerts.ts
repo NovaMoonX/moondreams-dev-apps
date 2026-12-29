@@ -10,6 +10,8 @@ import {
   byWording,
   planVisitAlert,
   readVisit,
+  stalePlaceQuietPaths,
+  staleQuietPaths,
   visitAgeMs,
   visitPush,
   type VisitAlertStore,
@@ -31,6 +33,25 @@ const visitStore = (root: Reference): VisitAlertStore => ({
   memberIds: async (cid) =>
     // Shallow would be lighter, but member records are small and a circle holds at most 50 people.
     keysOf((await root.child(`waybi/circles/${cid}/members`).get()).val()),
+  quietUntil: async (uid, cid) => {
+    const path = `waybi/visitQuiet/${uid}/${cid}`;
+    const at = (await root.child(path).get()).val();
+    // Past the latest an alert can be, it keeps nothing quiet: removed now rather than at the daily cleanup.
+    if (staleQuietPaths({ [uid]: { [cid]: at } }, Date.now()).length > 0 && at !== null) {
+      await root.child(path).remove();
+      return null;
+    }
+    return at;
+  },
+  placeQuietUntil: async (uid, cid, pid) => {
+    const path = `waybi/placeQuietEnded/${uid}/${cid}/${pid}`;
+    const at = (await root.child(path).get()).val();
+    if (at !== null && stalePlaceQuietPaths({ [uid]: { [cid]: { [pid]: at } } }, Date.now()).length > 0) {
+      await root.child(path).remove();
+      return null;
+    }
+    return at;
+  },
   circlePlace: async (cid, pid) =>
     (await root.child(`waybi/circlePlaces/${cid}/${pid}`).get()).val(),
   isQuiet: async (uid, cid, pid) =>

@@ -138,6 +138,13 @@ export default function WaybiPrivacy() {
           tell them.
         </p>
         <p>
+          To suggest places, your phone keeps where you stopped for an hour or
+          more, and when you were Hidden or on a break, for 7 days. It stays on
+          your phone and is never sent anywhere. Turn off Suggest places on your
+          account page and your phone keeps none of it and deletes what it
+          kept.
+        </p>
+        <p>
           If you block someone, you stop seeing each other&apos;s location in
           every circle right away, and what you share just with them ends. They
           still see your name and photo in circles you&apos;re both in. Waybi

@@ -60,6 +60,9 @@
           "source": {
             ".validate": "newData.isString() && newData.val().length <= 16"
           },
+          "saverAtMs": {
+            ".validate": "newData.val() === now"
+          },
           "stopped": {
             ".validate": "newData.isString() && (newData.val() === 'location-off' || newData.val() === 'precise-off' || newData.val() === 'background-off')"
           },
@@ -163,6 +166,9 @@
               ".validate": "newData.val() === 'android' || newData.val() === 'ios'"
             },
             "updatedAt": {
+              ".validate": "newData.val() === now"
+            },
+            "powerSaveAt": {
               ".validate": "newData.val() === now"
             },
             "appVersion": {

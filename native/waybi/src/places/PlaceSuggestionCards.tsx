@@ -27,7 +27,9 @@ import {
 } from './suggestions';
 import {
   loadSuggestionMemory,
+  applyPlaceIdeasChoice,
   noteQuiet,
+  onSuggestionMemory,
   quietSpans,
   rememberAsked,
   rememberNewPlaceShown,
@@ -101,11 +103,17 @@ export function usePlaceOffers(input: {
   const trial = useTrialStay();
   // A minute is fine-grained enough for hours-long stays, and keeps this from running on every redraw.
   const minute = Math.floor(now / 60000);
+  // The Account switch for place ideas changes the memory while the map may be open.
+  const [settingTick, setSettingTick] = useState(0);
+  useEffect(() => onSuggestionMemory(() => setSettingTick((v) => v + 1)), []);
 
   useEffect(() => {
     if (!uid || mine.length === 0) return;
-    void noteQuiet(quietNow, Date.now()).then(() => setVersion((v) => v + 1));
-  }, [uid, quietNow, mine.length]);
+    // An account that turned place ideas off finds them off again after signing in, before anything is kept.
+    void applyPlaceIdeasChoice(uid)
+      .then(() => noteQuiet(quietNow, Date.now()))
+      .then(() => setVersion((v) => v + 1));
+  }, [uid, quietNow, mine.length, settingTick]);
 
   useEffect(() => {
     if (!uid || !inFront) return;
@@ -116,10 +124,10 @@ export function usePlaceOffers(input: {
     return () => {
       stopped = true;
     };
-  }, [uid, inFront, version]);
+  }, [uid, inFront, version, settingTick]);
 
   const stayAnswer = useMemo(() => {
-    if (!uid || !inFront || !memory || (!isTrackingAvailable && !trial)) return null;
+    if (!uid || !inFront || !memory || memory.ideasOff || (!isTrackingAvailable && !trial)) return null;
     const at = trial ? Math.max(minute * 60000, trial.points[trial.points.length - 1].at) : minute * 60000;
     const points = trial
       ? trial.points
@@ -212,7 +220,7 @@ export function usePlaceOffers(input: {
   const why = quietNow
     ? 'quiet'
     : !stayAnswer
-      ? `not read${memory ? '' : ', no memory'}${inFront ? '' : ', not in front'}`
+      ? `not read${memory ? '' : ', no memory'}${memory?.ideasOff ? ', place ideas off' : ''}${inFront ? '' : ', not in front'}`
       : stayAnswer.waitsForTiles
         ? `waiting for map data (try ${tilesTry})`
         : stayAnswer.answer.ask

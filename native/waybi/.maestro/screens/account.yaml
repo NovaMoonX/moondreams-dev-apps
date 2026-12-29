@@ -1,6 +1,6 @@
 # Your account, the standard way to picture it for any PR that changes it: the top of the screen, then each section
 # further down. The Distances choice (#1731) is picked both ways, with a picture of each, and put back to miles.
-# Sections a branch doesn't have yet are skipped, so this flow works before and after they land.
+# Places has "Suggest places" (Dec 29). Sections a branch doesn't have yet are skipped, so this flow works before and after they land.
 appId: dev.moondreams.waybi
 ---
 - runFlow: lib/start.yaml
@@ -63,3 +63,21 @@ appId: dev.moondreams.waybi
 - assertVisible:
     id: stop-alerts-switch
     checked: true
+# Places (Dec 29): "Suggest places", on by default, turned off and back on.
+- scrollUntilVisible:
+    element:
+      text: Suggest places
+    direction: DOWN
+    timeout: 15000
+    centerElement: true
+    optional: true
+- runFlow:
+    when:
+      visible: Suggest places
+    commands:
+      - takeScreenshot: 06-place-ideas-on
+      - tapOn:
+          id: place-ideas-switch
+      - takeScreenshot: 07-place-ideas-off
+      - tapOn:
+          id: place-ideas-switch

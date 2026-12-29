@@ -95,6 +95,13 @@ interface NativeTracking {
   getRecentPoints(limit: number): TrackedPoint[];
   setDemand(untilMs: number): Promise<void>;
   resume(): Promise<void>;
+  /** Android only: the same check as resume, counted as woken by the server's silent push (`wakes.push`). */
+  resumeFromPush?(): Promise<void>;
+  /** Android only: the quiet notification when power saving pauses sharing, its setting and when it may show. */
+  getPowerSaveNotice?(): boolean;
+  setPowerSaveNotice?(on: boolean): void;
+  setSharingWindow?(fromMs: number, untilMs: number): void;
+  setDevicePath?(path: string | null): void;
   setLive(
     mode: LiveMode,
     untilMs: number,
@@ -208,6 +215,21 @@ export const getLastTrackedPoint = (): TrackedPoint | null => {
  * and, after a long gap with no spot, get a fresh one at once rather than at the slow still-phone pace.
  */
 export const resumeTracking = () => need().resume();
+/** The server's silent push woke Waybi (src/tracking/quietCheck.ts): resume, counted as a push wake where it can be. */
+export const resumeTrackingFromPush = () => {
+  const n = need();
+  return n.resumeFromPush ? n.resumeFromPush() : n.resume();
+};
+/**
+ * Android: the quiet notification when power saving pauses sharing (Dec 29). Null where the phone has none (iOS,
+ * older builds), so the setting isn't shown there.
+ */
+export const readPowerSaveNotice = (): boolean | null => native?.getPowerSaveNotice?.() ?? null;
+export const savePowerSaveNotice = (on: boolean) => native?.setPowerSaveNotice?.(on);
+/** When the person shares with someone, from `fromMs` until `untilMs` (Infinity for no end, a start of Infinity for never). */
+export const setSharingWindow = (fromMs: number, untilMs: number) => native?.setSharingWindow?.(fromMs, untilMs);
+/** Where this phone's row in `waybi/devices` is, so tracking can mark there that it already notified its person. */
+export const setDevicePath = (path: string | null) => native?.setDevicePath?.(path);
 /** Asks for fresher spots until `untilMs`, as a viewer would; a time in the past ends it. */
 export const setTrackingDemand = (untilMs: number) => need().setDemand(untilMs);
 /**

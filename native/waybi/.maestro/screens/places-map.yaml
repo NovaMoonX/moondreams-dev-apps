@@ -12,8 +12,11 @@ appId: dev.moondreams.waybi
     latitude: 40.6829
     longitude: -73.9406
 - runFlow: lib/start.yaml
-- tapOn:
-    id: tab-map
+- runFlow:
+    file: lib/to-tab.yaml
+    env:
+      TAB: tab-map
+      SCREEN: map-screen
 - extendedWaitUntil:
     visible:
       id: map-style-loads

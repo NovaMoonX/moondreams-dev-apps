@@ -12,14 +12,11 @@ appId: dev.moondreams.waybi
       - tapOn: Maybe later
 # Your circles is on the Sharing tab (the more part starts this flow from the map; its first run, Dec 28, found no
 # Your circles there).
-- tapOn:
-    id: tab-sharing
-- extendedWaitUntil:
-    visible:
-      id: tab-sharing
-    timeout: 10000
-- tapOn:
-    id: tab-sharing
+- runFlow:
+    file: ../screens/lib/to-tab.yaml
+    env:
+      TAB: tab-sharing
+      SCREEN: sharing-screen
 - extendedWaitUntil:
     visible: Start a circle or join one
     timeout: 10000
@@ -81,16 +78,13 @@ appId: dev.moondreams.waybi
     commands:
       - tapOn: Not now
 # Go to the map lands on the map; Your circles is on the Sharing tab.
-- tapOn:
-    id: tab-sharing
-- extendedWaitUntil:
-    visible:
-      id: tab-sharing
-    timeout: 10000
+- runFlow:
+    file: ../screens/lib/to-tab.yaml
+    env:
+      TAB: tab-sharing
+      SCREEN: sharing-screen
 
 # Open it from Sharing and invite from there: the same code.
-- tapOn:
-    id: tab-sharing
 - extendedWaitUntil:
     visible: "Family.*Just you.*"
     timeout: 10000
