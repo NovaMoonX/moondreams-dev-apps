@@ -22,8 +22,11 @@ appId: dev.moondreams.waybi
       visible: Add your phone number
     commands:
       - tapOn: Not now
-- tapOn:
-    id: tab-places
+- runFlow:
+    file: ../screens/lib/to-tab.yaml
+    env:
+      TAB: tab-places
+      SCREEN: add-place
 - tapOn:
     id: add-place
 - tapOn:
