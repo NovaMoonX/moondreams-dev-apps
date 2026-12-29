@@ -1,7 +1,7 @@
-# Who looked at you today (#1771). First the message shown once: opening Kai says that people can see when you look, and
-# nothing is counted before it (noteWaybiLooks on the Functions emulator does the counting for real). Then the Sharing
-# tab: Mom three times and Kai once, never Sam's looks from yesterday, the switch that notifies you, and Nobody yet.
-# Ends on the map, where the next flow starts.
+# Who looked at you today (#1771). First the message shown once: with Kai in view on the map for 5 seconds, Waybi says
+# that people can see when you look, and nothing is counted until Got it (noteWaybiLooks on the Functions emulator does
+# the counting for real). Then the Sharing tab: Mom three times and Kai once, never Sam's looks from yesterday, the
+# switch that notifies you, and Nobody yet. Ends on the map, where the next flow starts.
 appId: dev.moondreams.waybi
 ---
 - runFlow:
@@ -9,18 +9,17 @@ appId: dev.moondreams.waybi
     env:
       LOOKED_TOLD: 'no'
 - extendedWaitUntil:
-    visible:
-      id: person-row-seed-kai
+    visible: Looking goes both ways|Kai.*
     timeout: 30000
-- runScript:
-    file: lib/look-counted.js
-    env:
-      WANT: none
-- tapOn:
-    id: person-row-seed-kai
+# Kai in the middle of a close map, unless the map already opened close enough and said it by itself.
+- runFlow:
+    when:
+      notVisible: Looking goes both ways
+    commands:
+      - openLink: waybi://dev/look?lat=40.6782&lon=-73.9442&zoom=15
 - extendedWaitUntil:
     visible: Looking goes both ways
-    timeout: 15000
+    timeout: 20000
 - waitForAnimationToEnd:
     timeout: 3000
 - takeScreenshot: 01-told-once
@@ -33,20 +32,12 @@ appId: dev.moondreams.waybi
 - extendedWaitUntil:
     notVisible: Looking goes both ways
     timeout: 5000
-# Kai's page is still open under it, and this look counts.
-- assertVisible:
-    id: person-page
 - runScript:
     file: lib/look-counted.js
     env:
       WANT: one
 
-# Once is once: opening Kai again goes straight to the page.
-- back
-- extendedWaitUntil:
-    visible:
-      id: people-sheet-header
-    timeout: 5000
+# Once is once: opening Kai goes straight to the page.
 - tapOn:
     id: person-row-seed-kai
 - extendedWaitUntil:

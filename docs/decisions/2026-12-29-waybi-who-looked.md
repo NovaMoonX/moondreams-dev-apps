@@ -28,7 +28,7 @@ For how the day ends:
 - The day is the day of the person looked at, from the time zone their phone keeps.
 - `clearOldWaybiLooks` deletes counts from days that are over, every hour. If it can't reach one, the others still go, and it tries again an hour later. Meanwhile the app doesn't show the old count, and a new look replaces it.
 - Counts go with an account, both ways: who looked at them, and their looks at others.
-- **Nobody can turn off being counted**, also while Hidden: seeing others without being seen is what the list is for. So everyone is told once, the first time they open someone, and nothing of theirs is counted before that.
+- **Nobody can turn off being counted**, also while Hidden: seeing others without being seen is what the list is for. So everyone is told once, the first time a look of theirs would count, on the map or by opening someone. That look counts only once they close the message, and nothing before it does.
 - **A block never shows.** Neither one's looks at the other count from then on, and the server's answer is the same. The person who blocked stops seeing the other in their list at once. The person blocked keeps the looks already there until the day ends, because a name that disappears would tell them.
 - The notification is off until someone turns it on. It makes no sound, comes only when someone opens you, and at most once in 5 minutes for each person.
 

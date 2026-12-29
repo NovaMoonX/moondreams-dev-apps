@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { callFunction } from '@/lib/firebase/callable';
 
@@ -19,8 +19,8 @@ import { markTold, useTold } from './told';
  * `openUid` whose page is open, with a spot on it. The server decides what counts.
  *
  * Nothing is said before the person has been told that people can see when they look: `isTelling` is true the first
- * time they open someone, until they close the message (LookedTold.tsx). A look that couldn't be sent is dropped, never
- * sent later, since it would be counted at the wrong time.
+ * time a look would count, on the map or by opening someone, until they close the message (LookedTold.tsx). A look that
+ * couldn't be sent is dropped, never sent later, since it would be counted at the wrong time.
  */
 export function useLooks({
   me,
@@ -55,13 +55,20 @@ export function useLooks({
     );
   }, []);
 
-  const isOn = told === true && inFront && me !== null;
-  const seenKey = isOn ? [...seen].sort().join(',') : '';
+  const isLooking = told !== null && inFront && me !== null;
+  const isOn = isLooking && told;
+  // Not told yet, and someone was in clear view long enough for a look: the message is due, and stays until it's read.
+  const [wouldCount, setWouldCount] = useState<string | null>(null);
+  const seenKey = isLooking ? [...seen].sort().join(',') : '';
   useEffect(() => {
     inView.current = stillInView(inView.current, seenKey ? seenKey.split(',') : [], Date.now());
     let timer: ReturnType<typeof setTimeout> | null = null;
     const next = () => {
       const { due, waitMs } = looksDue(inView.current, said.current, Date.now());
+      if (due.length > 0 && !isOn) {
+        setWouldCount(me);
+        return;
+      }
       if (due.length > 0) say(due, 'seen');
       const wait = due.length > 0 ? looksDue(inView.current, said.current, Date.now()).waitMs : waitMs;
       timer = wait === null ? null : setTimeout(next, Math.max(wait, 250));
@@ -70,7 +77,7 @@ export function useLooks({
     return () => {
       if (timer !== null) clearTimeout(timer);
     };
-  }, [seenKey, say]);
+  }, [seenKey, isOn, me, say]);
 
   // Opening someone is a look at once. Coming back to Waybi with them still open is one after 5 seconds.
   const openedBefore = useRef<string | null>(null);
@@ -89,7 +96,7 @@ export function useLooks({
   }, [isOn, openUid, say]);
 
   return {
-    isTelling: told === false && inFront && openUid !== null,
+    isTelling: told === false && inFront && (openUid !== null || (wouldCount !== null && wouldCount === me)),
     onTold: () => {
       if (me !== null) markTold(me);
     },

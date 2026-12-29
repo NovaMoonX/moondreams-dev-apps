@@ -15,5 +15,5 @@ if (WANT === 'none') {
     }
     count = read();
   }
-  if (!(count >= 1)) throw new Error('opening Kai was never counted');
+  if (!(count >= 1)) throw new Error('the look at Kai was never counted');
 }

@@ -101,7 +101,11 @@ const cases = [
     assert.deepEqual(['/sharing', '/reports/3', '', undefined].map(lookedPathOf), ['/sharing', null, null, null])],
   ['nothing is said before the person was told, and the message says what others see', () => {
     const hook = source('looked/useLooks.ts');
-    assert.match(hook, /const isOn = told === true && inFront/);
+    assert.match(hook, /const isLooking = told !== null && inFront/);
+    assert.match(hook, /const isOn = isLooking && told;/);
+    // A look on the map that is due before that shows the message in its place, and counts only once it's closed.
+    assert.match(hook, /due\.length > 0 && !isOn\) \{\s+setWouldCount\(me\);\s+return;/);
+    assert.match(hook, /isTelling: told === false && inFront && \(openUid !== null \|\| /);
     assert.equal(hook.match(/\bsay\(/g)?.length, 3, 'every call to say() is behind isOn: seen, opened, and coming back');
     assert.match(TOLD_LINE, /they can see that you looked/);
   }],
