@@ -228,6 +228,8 @@ async function seedWorld() {
           a: { jpeg: '/9j/a', updatedAt: 1 },
         },
       },
+      // Arrivals are on for them and a in family: theirs goes with them (no trigger runs here), a's stays.
+      arrivalsOn: { family: { gone: true, a: true } },
       // The photo family shows is one they gave it, so it goes with them.
       circlePicture: {
         family: { jpeg: '/9j/gonesPhoto', by: 'gone', updatedAt: 1 },
@@ -472,6 +474,9 @@ await check(
     // Their photo copy in the shared circle goes with them; a's stays.
     assert.equal(db.get('waybi/circlePhotos/family/gone'), null);
     assert.notEqual(db.get('waybi/circlePhotos/family/a'), null);
+    // What family reads about their arrivals goes too, by the sweep itself.
+    assert.equal(db.get('waybi/arrivalsOn/family/gone'), null);
+    assert.equal(db.get('waybi/arrivalsOn/family/a'), true);
     assert.equal(db.get('waybi/circlePicture/family'), null);
     // Their id under the others' alerts, check-in asks and day history switches is gone; the rest stays.
     PERSON_KEYS_UNDER_OTHERS.forEach((path) => {

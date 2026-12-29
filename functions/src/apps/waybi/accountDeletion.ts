@@ -121,7 +121,7 @@ export const NODES_NOT_KEYED_BY_PERSON = [
   'circlePhotos', // keyed by circle: leaving a circle removes their copy there (#1765)
   'problemReports', // keyed by number: theirs go by `deleteReports`, with their pictures
   'personReports', // the same, theirs and the ones about them
-  'arrivalsOn', // keyed by circle: who its people may be notified about; leaving a circle removes theirs
+  'arrivalsOn', // keyed by circle: who its people may be notified about; `leaveCircles` removes theirs
   'circlePicture', // keyed by circle: the circle's own picture; leaving a circle removes a photo they gave it
   'meta',
 ] as const;
@@ -317,6 +317,8 @@ async function leaveCircles(store: SharingStore, uid: string, log: SharingLog) {
       await removeCircleInvites(store, cid);
     await store.write(`waybi/circles/${cid}/members/${uid}`, null);
     await syncMember(store, cid, uid, { log });
+    // The member trigger removes this too, but a run of it that fails is never tried again, and this sweep is.
+    await store.write(`waybi/arrivalsOn/${cid}/${uid}`, null);
   }, Promise.resolve());
   return cids.length;
 }

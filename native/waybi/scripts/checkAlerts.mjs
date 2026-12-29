@@ -355,6 +355,7 @@ check('two places with one name in a list say who added each; a name used once s
       { pid: 'b', name: 'Home', kind: 'home', createdBy: 'kai', addedByName: 'Kai' },
       { pid: 'c', name: 'Park', kind: 'pin', createdBy: 'kai', addedByName: 'Kai' },
     ],
+    arrivalsOn: { kai: true },
   };
   const list = alertsFor('kai', [both], {}, NOW).places;
   assert.deepEqual(
