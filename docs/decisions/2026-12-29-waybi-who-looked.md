@@ -29,7 +29,8 @@ For how the day ends:
 - `clearOldWaybiLooks` deletes counts from days that are over, every hour. If it can't reach one, the others still go, and it tries again an hour later. Meanwhile the app doesn't show the old count, and a new look replaces it.
 - Counts go with an account, both ways: who looked at them, and their looks at others.
 - **Nobody can turn off being counted**, also while Hidden: seeing others without being seen is what the list is for. So everyone is told once, the first time a look of theirs would count, on the map or by opening someone. That look counts only once they close the message, and nothing before it does.
-- **A block never shows.** Neither one's looks at the other count from then on, and the server's answer is the same. The person who blocked stops seeing the other in their list at once. The person blocked keeps the looks already there until the day ends, because a name that disappears would tell them.
+- **Nothing here tells of a block.** Neither one's looks at the other count from then on, and the server's answer is the same. The person who blocked stops seeing the other in their list at once. The person blocked keeps the looks already there until the day ends, because a name that disappears would tell them.
+- **One weak sign of a block stays.** Once Kai blocks Sam, Kai's looks at Sam stop for good, while the looks of someone Hidden still count. Sam can't tell that from Kai not looking, so we leave it: a made-up look would be a lie.
 - The notification is off until someone turns it on. It makes no sound, comes only when someone opens you, and at most once in 5 minutes for each person.
 
 ## What this rules out
@@ -41,3 +42,4 @@ For how the day ends:
 
 - People say that a look they didn't mean to take was counted, or that the list says nobody looked when someone had.
 - **Look now** ([#1795](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1795)) goes live: asking for a fresh spot is a look too, and `canSeeSpot` has to know that way of seeing someone.
+- Others can see in some other way that someone opened Waybi, like a "last opened" line. The weak sign of a block above would get stronger.
